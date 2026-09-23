@@ -10,7 +10,7 @@ green and a commit.
   - Verify: `tests/lua/run.sh` passes unchanged; `xmake smoke`.
   - Files: `src/runtime/runtime.{c,h}`, `src/cmd/cmd_run.c`, `xmake.lua`. (S)
 
-- [ ] **T2: `luna.internal.compile`**
+- [x] **T2: `luna.internal.compile`**
   - Acceptance: returns bytecode + `requires {name,line}` + `dynamic {line}`; syntax error with file:line; the four literal forms, nested functions, comments/strings without false positives, `pcall(require, …)` and aliases as dynamic.
   - Verify: `tests/build/unit/compile_test.lua` (written first, fails, then passes) via `luna run`.
   - Files: `src/core/compiler.{c,h}`, `src/cmd/cmd_run.c` (preload), `tests/build/unit/compile_test.lua`, `tests/build/run.sh`, `xmake.lua`. (M)

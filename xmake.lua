@@ -188,7 +188,8 @@ else
             end
         end)
 
-        add_files("src/main.c", "src/cmd/cmd_run.c", "src/std/*.c", "src/runtime/*.c")
+        add_files("src/main.c", "src/cmd/cmd_run.c", "src/std/*.c", "src/runtime/*.c",
+                  "src/core/compiler.c")
         add_includedirs("src", "src/backend")
 
         -- Fetched into deps/ (scripts/deps.lock): luna itself compiles them, so
@@ -226,6 +227,7 @@ task("smoke")
         os.cd(os.projectdir())
         os.execv("sh", {"tests/compiler/smoke.sh"})
         os.execv("sh", {"tests/lua/run.sh"})
+        os.execv("sh", {"tests/build/run.sh"})
     end)
     set_menu({
         usage = "xmake smoke",
@@ -293,6 +295,7 @@ task("bootstrap")
         local envs = {LUNA = path.absolute(gen3)}
         os.execv("sh", {"tests/compiler/smoke.sh"}, {envs = envs})
         os.execv("sh", {"tests/lua/run.sh"}, {envs = envs})
+        os.execv("sh", {"tests/build/run.sh"}, {envs = envs})
     end)
     set_menu({
         usage = "xmake bootstrap",
