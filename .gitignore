@@ -35,3 +35,7 @@ docs/.vitepress/cache
 node_modules
 package-lock.json
 .claude
+
+# Luna: third-party C sources, fetched from scripts/deps.lock.
+/deps/
+/src/std/*/deps/
