@@ -189,7 +189,7 @@ else
         end)
 
         add_files("src/main.c", "src/cmd/cmd_run.c", "src/cmd/cmd_build.c", "src/std/*.c",
-                  "src/runtime/*.c", "src/core/compiler.c")
+                  "src/runtime/*.c", "src/core/compiler.c", "src/core/sha256.c")
         add_includedirs("src", "src/backend")
 
         -- The `luna build` pipeline (src/build/*.lua) is embedded as

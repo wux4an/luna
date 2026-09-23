@@ -18,6 +18,8 @@
 #include "core/compiler.h"
 
 #include "core/embedded.h"
+#include "core/sha256.h"
+#include "luna_backend.h"
 
 #include "lauxlib.h"
 
@@ -28,7 +30,17 @@
 #include "lopcodes.h"
 #include "lstate.h"
 
+#include <dirent.h>
+#include <errno.h>
+#include <limits.h>
+#include <spawn.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+extern char **environ;
 
 static const char *string_constant(const Proto *p, int index) {
     const TValue *k = &p->k[index];
@@ -124,6 +136,219 @@ static int compile(lua_State *L) {
     return 1;
 }
 
+/* nil, "<what>: <strerror(errno)>" */
+static int fail_errno(lua_State *L, const char *what) {
+    int saved = errno;
+    lua_pushnil(L);
+    lua_pushfstring(L, "%s: %s", what, strerror(saved));
+    return 2;
+}
+
+/* sha256(data) -> lowercase hex */
+static int sha256(lua_State *L) {
+    size_t size;
+    const char *data = luaL_checklstring(L, 1, &size);
+    unsigned char digest[32];
+    luna_sha256(data, size, digest);
+    char hex[64];
+    for (int i = 0; i < 32; ++i) {
+        hex[2 * i] = "0123456789abcdef"[digest[i] >> 4];
+        hex[2 * i + 1] = "0123456789abcdef"[digest[i] & 15];
+    }
+    lua_pushlstring(L, hex, sizeof(hex));
+    return 1;
+}
+
+/* stat(path) -> {type = "file"|"directory"|"other", size, mtime} | nil */
+static int stat_path(lua_State *L) {
+    struct stat info;
+    if (stat(luaL_checkstring(L, 1), &info) != 0) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_createtable(L, 0, 3);
+    lua_pushstring(L, S_ISREG(info.st_mode) ? "file" : S_ISDIR(info.st_mode) ? "directory" : "other");
+    lua_setfield(L, -2, "type");
+    lua_pushnumber(L, (lua_Number)info.st_size);
+    lua_setfield(L, -2, "size");
+    lua_pushnumber(L, (lua_Number)info.st_mtime);
+    lua_setfield(L, -2, "mtime");
+    return 1;
+}
+
+/* mkdir_p(path) -> true | nil, error. Idempotent. */
+static int mkdir_p(lua_State *L) {
+    size_t size;
+    const char *path = luaL_checklstring(L, 1, &size);
+    /* Own copy: Lua strings are interned and must not be modified. */
+    char *copy = (char *)malloc(size + 1);
+    if (!copy)
+        return luaL_error(L, "out of memory");
+    memcpy(copy, path, size + 1);
+    for (char *p = copy + 1; ; ++p) {
+        if (*p != '/' && *p != '\0')
+            continue;
+        char saved = *p;
+        *p = '\0';
+        if (mkdir(copy, 0755) != 0 && errno != EEXIST) {
+            int result = fail_errno(L, copy);
+            free(copy);
+            return result;
+        }
+        *p = saved;
+        if (saved == '\0')
+            break;
+    }
+    free(copy);
+    struct stat info;
+    if (stat(path, &info) != 0 || !S_ISDIR(info.st_mode)) {
+        lua_pushnil(L);
+        lua_pushfstring(L, "%s: not a directory", path);
+        return 2;
+    }
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* list(dir) -> {names, unordered, without . and ..} | nil, error */
+static int list(lua_State *L) {
+    const char *path = luaL_checkstring(L, 1);
+    DIR *dir = opendir(path);
+    if (!dir)
+        return fail_errno(L, path);
+    lua_newtable(L);
+    int count = 0;
+    struct dirent *entry;
+    while ((entry = readdir(dir)) != NULL) {
+        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0)
+            continue;
+        lua_pushstring(L, entry->d_name);
+        lua_rawseti(L, -2, ++count);
+    }
+    closedir(dir);
+    return 1;
+}
+
+static int online_cpus(void) {
+    long cpus = sysconf(_SC_NPROCESSORS_ONLN);
+    return cpus > 0 ? (int)cpus : 1;
+}
+
+/* run({{args...}, ...}, [max]) -> true | nil, index, code
+ * Runs `luna <args...>` for each job, up to `max` at a time (default: the
+ * cores). After the first failure it starts no more jobs, but waits for the
+ * running ones. Each job inherits stdout/stderr, so its diagnostics show as is.
+ * The arguments are validated before anything is started. */
+static int run(lua_State *L) {
+    luaL_checktype(L, 1, LUA_TTABLE);
+    int max = (int)luaL_optinteger(L, 2, online_cpus());
+    luaL_argcheck(L, max > 0, 2, "must be greater than 0");
+    int jobs = (int)lua_objlen(L, 1);
+    size_t longest = 0;
+    for (int i = 1; i <= jobs; ++i) {
+        lua_rawgeti(L, 1, i);
+        luaL_argcheck(L, lua_istable(L, -1), 1, "each job must be a table of strings");
+        int count = (int)lua_objlen(L, -1);
+        for (int j = 1; j <= count; ++j) {
+            lua_rawgeti(L, -1, j);
+            luaL_argcheck(L, lua_type(L, -1) == LUA_TSTRING, 1, "each argument must be a string");
+            lua_pop(L, 1);
+        }
+        if ((size_t)count > longest)
+            longest = (size_t)count;
+        lua_pop(L, 1);
+    }
+
+    /* From here on no Lua errors are raised: there are children running. */
+    pid_t *pids = (pid_t *)calloc((size_t)(jobs > 0 ? jobs : 1), sizeof(pid_t));
+    const char **argv = (const char **)calloc(longest + 2, sizeof(char *));
+    if (!pids || !argv) {
+        free(pids);
+        free(argv);
+        return luaL_error(L, "out of memory");
+    }
+    int next = 1, running = 0, failed = 0, failed_code = 0;
+    while (next <= jobs || running > 0) {
+        while (!failed && running < max && next <= jobs) {
+            lua_rawgeti(L, 1, next);
+            int count = (int)lua_objlen(L, -1);
+            argv[0] = "luna";
+            for (int j = 1; j <= count; ++j) {
+                lua_rawgeti(L, -1, j);
+                argv[j] = lua_tostring(L, -1); /* still alive: the job references it */
+                lua_pop(L, 1);
+            }
+            argv[count + 1] = NULL;
+            lua_pop(L, 1);
+            pid_t pid;
+            if (posix_spawn(&pid, "/proc/self/exe", NULL, NULL, (char *const *)argv, environ) != 0) {
+                failed = next;
+                failed_code = 127;
+            } else {
+                pids[next - 1] = pid;
+                ++running;
+            }
+            ++next;
+        }
+        if (running == 0)
+            break;
+        int status;
+        pid_t done = waitpid(-1, &status, 0);
+        if (done < 0) {
+            if (errno == EINTR)
+                continue;
+            break;
+        }
+        for (int i = 0; i < jobs; ++i) {
+            if (pids[i] != done)
+                continue;
+            pids[i] = 0;
+            --running;
+            int code = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+            if (code != 0 && !failed) {
+                failed = i + 1;
+                failed_code = code;
+            }
+            break;
+        }
+    }
+    free(pids);
+    free(argv);
+
+    if (failed) {
+        lua_pushnil(L);
+        lua_pushinteger(L, failed);
+        lua_pushinteger(L, failed_code);
+        return 3;
+    }
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+static int prefix(lua_State *L) {
+    lua_pushstring(L, luna_backend_prefix());
+    return 1;
+}
+
+static int self_exe(lua_State *L) {
+    char path[PATH_MAX];
+    ssize_t size = readlink("/proc/self/exe", path, sizeof(path));
+    if (size < 0 || (size_t)size >= sizeof(path))
+        return fail_errno(L, "/proc/self/exe");
+    lua_pushlstring(L, path, (size_t)size);
+    return 1;
+}
+
+static int cpus(lua_State *L) {
+    lua_pushinteger(L, online_cpus());
+    return 1;
+}
+
+static int pid(lua_State *L) {
+    lua_pushinteger(L, (lua_Integer)getpid());
+    return 1;
+}
+
 /* Host triple, fixed when luna is compiled: the bytecode luna generates is
  * this machine's. */
 #if defined(__x86_64__)
@@ -144,7 +369,16 @@ static int host_triple(lua_State *L) {
 static int luaopen_luna_internal(lua_State *L) {
     static const luaL_Reg functions[] = {
         {"compile", compile},
+        {"cpus", cpus},
         {"host_triple", host_triple},
+        {"list", list},
+        {"mkdir_p", mkdir_p},
+        {"pid", pid},
+        {"prefix", prefix},
+        {"run", run},
+        {"self_exe", self_exe},
+        {"sha256", sha256},
+        {"stat", stat_path},
         {NULL, NULL},
     };
     lua_newtable(L);

@@ -103,6 +103,11 @@ bool expand_response_files(llvm::SmallVectorImpl<const char *> &args,
 
 extern "C" unsigned luna_backend_api_version(void) { return LUNA_BACKEND_API_VERSION; }
 
+extern "C" const char *luna_backend_prefix(void) {
+    static const std::string prefix = install_prefix(self_path());
+    return prefix.c_str();
+}
+
 extern "C" int luna_cc(int argc, const char *const *argv) {
     const char **init_argv = const_cast<const char **>(argv);
     llvm::InitLLVM init(argc, init_argv);

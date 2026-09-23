@@ -30,8 +30,8 @@ green and a commit.
   - Verify: `tests/build/unit/resolve_test.lua` with fixture trees.
   - Files: `src/build/resolve.lua`, `tests/build/unit/resolve_test.lua`, `tests/build/fixtures/…`. (S)
 
-- [ ] **T5: Native helpers and prefix**
-  - Acceptance: `luna.internal` exposes `mkdir_p`, `list`, `stat`, `sha256`, `run_jobs(argv_list, max)`, `self_exe`, `prefix`; `luna_backend_prefix()` in the C API.
+- [x] **T5: Native helpers and prefix**
+  - Acceptance: `luna.internal` exposes `mkdir_p`, `list`, `stat`, `sha256`, `run_jobs(argv_list, max)`, `self_exe`, `prefix`, `cpus`, `pid` (`run` instead of `run_jobs`); `luna_backend_prefix()` in the C API.
   - Verify: `tests/build/unit/internal_test.lua` (sha256 against known vectors, run_jobs with failures); `xmake bootstrap`.
   - Files: `src/core/compiler.c`, `src/backend/{luna_backend.h,driver.cpp}`, `tests/build/unit/internal_test.lua`. (M)
 

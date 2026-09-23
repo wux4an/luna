@@ -36,6 +36,11 @@ unsigned luna_backend_api_version(void);
  * invoked as clang/clang++/cc/c++/ld.lld (symlinks). Sets *handled to 0 otherwise. */
 int luna_backend_main(int argc, const char *const *argv, int *handled);
 
+/* Install prefix: the first directory, from the executable's up to three
+ * levels above it, that contains lib/luna. It is the same search the driver
+ * uses to find the target bundles. */
+const char *luna_backend_prefix(void);
+
 /* Full Clang driver. argv[0] is the mode: "cc" or "c++". Runs each job by
  * re-launching the executable itself (`luna -cc1 ...`, `luna ld.lld ...`). */
 int luna_cc(int argc, const char *const *argv);
