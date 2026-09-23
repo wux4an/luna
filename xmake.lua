@@ -1,0 +1,289 @@
+--[[
+ ____________________________
+< Luna Build Configuration  >
+ ----------------------------
+       \   ,__,
+        \  (oo)____
+           (__)    )\
+              ||--|| *
+--]]
+
+-- Host dependencies: xmake and docker. The gen 0 toolchain (LLVM, Clang,
+-- LLD and the target packages) lives in the scripts/gen0 container; the
+-- full luna is compiled by Luna's own compiler. See
+-- docs/compiler.md.
+--
+--   xmake                  builds ./luna
+--   xmake bundle <arch>    installs the <arch>-linux-musl target (aarch64, riscv64, ...)
+--   xmake smoke            runs every test
+--   xmake bootstrap        self-hosting: gen 1 -> gen 2 -> gen 3, checks gen 2 == gen 3
+--   LUNA_JOBS=N xmake      parallelism inside the container (default 2)
+
+-- NOTE: Rules
+add_rules("mode.debug", "mode.release")
+-- gnu11 and not c11: Lua with LUA_USE_POSIX uses _longjmp, which musl only
+-- declares outside strict mode.
+set_languages("gnu11", "cxx17")
+
+-- The same file describes two sides: inside the gen 0 container
+-- (LUNA_LLVM_ROOT set) and on the host.
+local in_gen0 = os.getenv("LUNA_LLVM_ROOT") ~= nil
+-- Inside gen 0: the LLVM clone whose Clang and LLVM tool sources are
+-- compiled unchanged into the backend (scripts/gen0/build.sh).
+local llvm_src = os.getenv("LUNA_LLVM_SRC") or ""
+
+-- What any generation needs to link a luna without recompiling C++: the
+-- backend (ld -r) and its runtime (docs/compiler.md, "Generations").
+local host_bundle = "lib/luna/host/x86_64-unknown-linux-musl"
+
+if in_gen0 then
+    -- NOTE: Gen 0 (Alpine container)
+
+    --- Backend: the only C++ in the project, compiled only here ---
+    target("luna_backend_objs")
+        set_kind("static")
+        set_default(false)
+        set_targetdir("build/gen0")
+        add_files("src/backend/*.cpp")
+        add_files(path.join(llvm_src, "clang/tools/driver/cc1_main.cpp"),
+                  path.join(llvm_src, "clang/tools/driver/cc1as_main.cpp"))
+        add_includedirs("src/backend")
+        add_sysincludedirs("vendor/backend/include")
+
+    --- Host bundle: backend + only the LLVM/Clang/LLD members it uses ---
+    -- A single relocatable object (ld -r): the full libs weigh ~2.5 GB and
+    -- there is no need to take them out of the image.
+    target("luna_backend")
+        set_kind("phony")
+        set_default(false)
+        add_deps("luna_backend_objs")
+        on_build(function (target)
+            local objs = target:dep("luna_backend_objs"):targetfile()
+            local host = path.join(os.projectdir(), host_bundle)
+            local out = path.join(host, "libluna_backend.a")
+            if os.isfile(out) and os.mtime(out) >= os.mtime(objs) then
+                return
+            end
+
+            local llvm = os.getenv("LUNA_LLVM_ROOT")
+            local libs = {}
+            for _, pattern in ipairs({path.join(os.projectdir(), "vendor/backend/lib/liblld*.a"),
+                                      path.join(llvm, "lib/libclang*.a"),
+                                      path.join(llvm, "lib/libLLVM*.a")}) do
+                for _, lib in ipairs(os.files(pattern)) do
+                    -- libclang.a is libclang's C API (CIndex); we do not use it.
+                    if path.filename(lib) ~= "libclang.a" then
+                        table.insert(libs, lib)
+                    end
+                end
+            end
+            assert(#libs > 2, "the static LLVM/Clang/LLD libs were not found")
+
+            -- --start-group/--end-group: the libs have circular dependencies.
+            local relocatable = path.join(os.projectdir(), "build/gen0/luna_backend.o")
+            local args = {"-r", "-o", relocatable, "--whole-archive", objs, "--no-whole-archive", "--start-group"}
+            table.join2(args, libs)
+            table.insert(args, "--end-group")
+            os.vrunv("ld", args)
+
+            os.mkdir(host)
+            os.tryrm(out)
+            os.vrunv("ar", {"rcs", out, relocatable})
+            os.rm(relocatable)
+            -- C++ runtime of the backend (Alpine's libstdc++, same musl as the
+            -- target bundle) and dependencies of libLLVMSupport.
+            for _, lib in ipairs({"libstdc++.a", "libzstd.a", "libz.a"}) do
+                os.cp(path.join("/usr/lib", lib), host)
+            end
+        end)
+
+    --- gen 0 compiler: backend without the Lua runtime ---
+    target("luna_gen0")
+        set_kind("binary")
+        set_default(false)
+        set_basename("luna")
+        set_targetdir("build/gen0")
+        add_files("src/backend/gen0_main.c")
+        add_includedirs("src/backend")
+        add_deps("luna_backend")
+
+        -- Data luna looks for next to its install: the default target bundle
+        -- and Clang's internal headers (the compiler's, not the target's).
+        before_build(function (target)
+            os.vexec("sh scripts/target.sh x86_64")
+            local headers = path.join(os.projectdir(), "lib/clang/22/include")
+            if not os.isdir(headers) then
+                os.cp(path.join(os.getenv("LUNA_LLVM_ROOT"), "lib/clang/22/include"), headers)
+            end
+        end)
+
+        -- Names under which xmake recognizes it as a regular clang.
+        after_build(function (target)
+            for _, name in ipairs({"clang", "clang++"}) do
+                os.vrunv("ln", {"-sf", "luna", path.join(target:targetdir(), name)})
+            end
+        end)
+
+        add_linkdirs(host_bundle)
+        add_links("luna_backend", "stdc++", "zstd", "z")
+        add_ldflags("-static", {force = true})
+else
+    add_rules("plugin.compile_commands.autoupdate", {outputdir = "."})
+
+    -- NOTE: Toolchain
+    --- luna: the gen 0 compiler (build/gen0/clang, clang++) ---
+    toolchain("luna")
+        set_kind("standalone")
+        set_description("Luna compiler (embedded Clang/LLD, see docs/compiler.md)")
+        on_check(function (toolchain)
+            import("gen0", {rootdir = path.join(os.projectdir(), "scripts/xmake")})
+            return gen0.compiler() ~= nil
+        end)
+        on_load(function (toolchain)
+            local gen0 = path.join(os.projectdir(), "build/gen0")
+            toolchain:set("toolset", "cc", path.join(gen0, "clang"))
+            toolchain:set("toolset", "cxx", path.join(gen0, "clang++"))
+            toolchain:set("toolset", "as", path.join(gen0, "clang"))
+            toolchain:set("toolset", "ld", path.join(gen0, "clang++"))
+        end)
+    toolchain_end()
+
+    -- NOTE: Main targets
+
+    --- Gen 0: backend and bootstrap compiler, inside the container ---
+    target("gen0")
+        set_kind("phony")
+        -- luna is compiled with what this target produces: nothing that depends
+        -- on it starts compiling until it finishes.
+        set_policy("build.fence", true)
+        on_build(function (target)
+            import("gen0", {rootdir = path.join(os.projectdir(), "scripts/xmake")})
+            gen0.run({"sh", "scripts/gen0/build.sh"})
+        end)
+
+    --- Third-party C sources ---
+    -- Fetched from scripts/deps.lock before any target that compiles them
+    -- loads (scripts/xmake/deps.lua).
+    target("deps")
+        set_kind("phony")
+        on_load(function ()
+            import("deps", {rootdir = path.join(os.projectdir(), "scripts/xmake")}).fetch()
+        end)
+
+    --- Main binary ---
+    target("luna")
+        set_kind("binary")
+        set_targetdir(".")
+        set_toolchains("luna")
+        add_deps("gen0", "deps")
+
+        add_files("src/main.c", "src/cmd/cmd_run.c", "src/std/*.c")
+        add_includedirs("src", "src/backend")
+
+        -- Fetched into deps/ (scripts/deps.lock): luna itself compiles them, so
+        -- no glibc objects from the system get mixed into a static musl binary.
+        add_files("deps/argparse-1.1.0/argparse.c")
+        add_files("deps/lua-5.1.5/src/*.c|lua.c|luac.c|print.c",
+                  {cflags = "-Wno-parentheses-equality"})
+        add_includedirs("deps/argparse-1.1.0", "deps/lua-5.1.5/src")
+        add_defines("LUA_USE_POSIX")
+
+        -- libstdc++.a (xmake passes it as -l:libstdc++.a) and not stdc++: Clang's
+        -- driver rewrites -lstdc++ to the configured stdlib
+        -- (libc++ in luna.cfg).
+        add_linkdirs(host_bundle)
+        add_links("luna_backend", "libstdc++.a", "unwind", "zstd", "z")
+end
+
+-- NOTE: Tasks
+
+task("bundle")
+    set_category("plugin")
+    on_run(function ()
+        import("core.base.option")
+        import("gen0", {rootdir = path.join(os.projectdir(), "scripts/xmake")})
+        gen0.run({"sh", "scripts/target.sh", option.get("arch")})
+    end)
+    set_menu({
+        usage = "xmake bundle [arch]",
+        description = "Installs a target bundle <arch>-linux-musl from Alpine's packages.",
+        options = {{nil, "arch", "v", "x86_64", "Architecture (x86_64, aarch64, riscv64, ...)."}}})
+
+task("smoke")
+    set_category("plugin")
+    on_run(function ()
+        os.cd(os.projectdir())
+        os.execv("sh", {"tests/compiler/smoke.sh"})
+        os.execv("sh", {"tests/lua/run.sh"})
+    end)
+    set_menu({
+        usage = "xmake smoke",
+        description = "Runs every test (compiler, tools, luna run/test/build, @std), with an empty environment.",
+        options = {}})
+
+-- Self-hosting: gen N compiles the full luna with its embedded Clang and
+-- links it with the host bundle -> gen N+1. The files and flags come from
+-- the luna target above. It uses neither docker nor anything from the system.
+task("bootstrap")
+    set_category("plugin")
+    on_run(function ()
+        import("core.project.config")
+        import("core.project.project")
+        local root = os.projectdir()
+        os.cd(root)
+        assert(os.isfile("luna"), "./luna (gen 1) is missing: run `xmake` first")
+        config.load()
+        local luna = project.target("luna")
+
+        local flags = {"-O2"}
+        for _, define in ipairs(table.wrap(luna:get("defines"))) do
+            table.insert(flags, "-D" .. define)
+        end
+        for _, dir in ipairs(table.wrap(luna:get("includedirs"))) do
+            table.insert(flags, "-I" .. dir)
+        end
+        local sources = {}
+        for _, file in ipairs(luna:sourcefiles()) do
+            table.insert(sources, path.relative(file, root))
+        end
+        local libs = {}
+        for _, dir in ipairs(table.wrap(luna:get("linkdirs"))) do
+            table.insert(libs, "-L" .. dir)
+        end
+        for _, link in ipairs(table.wrap(luna:get("links"))) do
+            -- Same as xmake: a name with an extension goes as -l:<file>.
+            table.insert(libs, (link:endswith(".a") and "-l:" or "-l") .. link)
+        end
+
+        local function build(compiler, gen)
+            -- luna finds the project's lib/ by walking up from its directory.
+            -- rm -rf and not os.tryrm: os.tryrm follows symlinks to directories and
+            -- deletes their real contents.
+            local dir = path.join("build/bootstrap", "gen" .. gen)
+            os.vrunv("rm", {"-rf", dir})
+            os.mkdir(dir)
+            local out = path.join(dir, "luna")
+            print("gen %d: %s cc (%d files) -> %s", gen, compiler, #sources, out)
+            local args = {"-i", compiler, "cc"}
+            table.join2(args, flags, sources, libs, {"-o", out})
+            os.execv("env", args)
+            return out
+        end
+
+        local gen2 = build(path.absolute("luna"), 2)
+        local gen3 = build(path.absolute(gen2), 3)
+        local h2, h3 = hash.sha256(gen2), hash.sha256(gen3)
+        print("gen 2 sha256 %s", h2)
+        print("gen 3 sha256 %s", h3)
+        if h2 ~= h3 then
+            raise("self-hosting NOT reproducible: gen 2 != gen 3")
+        end
+        print("✅ fixed point: gen 2 == gen 3 byte for byte")
+        local envs = {LUNA = path.absolute(gen3)}
+        os.execv("sh", {"tests/compiler/smoke.sh"}, {envs = envs})
+        os.execv("sh", {"tests/lua/run.sh"}, {envs = envs})
+    end)
+    set_menu({
+        usage = "xmake bootstrap",
+        description = "Self-hosting: gen 1 -> gen 2 -> gen 3 and checks gen 2 == gen 3.",
+        options = {}})

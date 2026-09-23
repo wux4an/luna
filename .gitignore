@@ -36,6 +36,10 @@ node_modules
 package-lock.json
 .claude
 
-# Luna: third-party C sources, fetched from scripts/deps.lock.
+# Luna: binary, data next to it and gen 0 artifacts (xmake regenerates them).
+/luna
+/lib/
+/vendor/
+/.downloads/
 /deps/
 /src/std/*/deps/
