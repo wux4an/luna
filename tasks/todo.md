@@ -35,7 +35,7 @@ green and a commit.
   - Verify: `tests/build/unit/internal_test.lua` (sha256 against known vectors, run_jobs with failures); `xmake bootstrap`.
   - Files: `src/core/compiler.c`, `src/backend/{luna_backend.h,driver.cpp}`, `tests/build/unit/internal_test.lua`. (M)
 
-- [ ] **T6: Runtime per target and cache**
+- [x] **T6: Runtime per target and cache**
   - Acceptance: target not installed = clear error; sources in `lib/luna/runtime/`; `runtime.o` per (target, mode) compiled in parallel, joined with `ld.lld -r`, written atomically; the second build reuses it; no cache variable = explicit error.
   - Verify: `tests/build/build.sh` cache cases.
   - Files: `src/build/runtime.lua`, `xmake.lua`, `tests/build/build.sh`. (M)

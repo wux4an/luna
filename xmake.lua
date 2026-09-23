@@ -186,6 +186,33 @@ else
             if os.isfile(out) and os.mtime(gen0) > os.mtime(out) then
                 os.vrunv("rm", {"-rf", target:objectdir(), out})
             end
+
+            -- Sources `luna build` compiles per target: Lua 5.1.5 (without
+            -- the lua/luac programs) and the common entry. lib/luna/runtime
+            -- is an exact mirror; only what changed is rewritten.
+            local sources = {}
+            for _, pattern in ipairs({"deps/lua-5.1.5/src/*.c", "deps/lua-5.1.5/src/*.h",
+                                      "src/runtime/*.c", "src/runtime/*.h"}) do
+                for _, file in ipairs(os.files(path.join(os.projectdir(), pattern))) do
+                    local name = path.filename(file)
+                    if name ~= "lua.c" and name ~= "luac.c" and name ~= "print.c" then
+                        sources[name] = file
+                    end
+                end
+            end
+            local dest = path.join(os.projectdir(), "lib/luna/runtime")
+            os.mkdir(dest)
+            for name, file in pairs(sources) do
+                local copy = path.join(dest, name)
+                if not os.isfile(copy) or io.readfile(copy) ~= io.readfile(file) then
+                    os.cp(file, copy)
+                end
+            end
+            for _, copy in ipairs(os.files(path.join(dest, "*"))) do
+                if not sources[path.filename(copy)] then
+                    os.rm(copy)
+                end
+            end
         end)
 
         add_files("src/main.c", "src/cmd/cmd_run.c", "src/cmd/cmd_build.c", "src/std/*.c",
