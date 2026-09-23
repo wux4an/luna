@@ -19,6 +19,7 @@
 
 #include "argparse.h"
 #include "luna_backend.h"
+#include "cmd/cmd_build.h"
 #include "cmd/cmd_run.h"
 
 #define LUNA_VERSION "0.1.0"
@@ -31,6 +32,7 @@ static const char *const usages[] = {
 static const char commands[] =
     "\nCommands:\n"
     "    run <script.lua>      Run a Lua script\n"
+    "    build <input.lua>     Compile a Lua program into a static executable\n"
     "    cc, c++ [flags]       Compile C/C++ (full Clang driver)\n";
 
 int main(int argc, const char **argv)
@@ -64,6 +66,8 @@ int main(int argc, const char **argv)
     }
     if (strcmp(argv[0], "run") == 0)
         return cmd_run(argc - 1, argv + 1);
+    if (strcmp(argv[0], "build") == 0)
+        return cmd_build(argc, argv);
 
     fprintf(stderr, "luna: unknown command: %s\n\n", argv[0]);
     argparse_usage(&argparse);

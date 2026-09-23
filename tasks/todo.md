@@ -15,13 +15,13 @@ green and a commit.
   - Verify: `tests/build/unit/compile_test.lua` (written first, fails, then passes) via `luna run`.
   - Files: `src/core/compiler.{c,h}`, `src/cmd/cmd_run.c` (preload), `tests/build/unit/compile_test.lua`, `tests/build/run.sh`, `xmake.lua`. (M)
 
-- [ ] **T3: Embedded pipeline, CLI and targets**
-  - Acceptance: xmake embeds `src/build/*.lua`; `luna build --help` and argument errors; `targets.resolve` accepts `os/arch`, `arch` and triples, rejects unsupported and uninstalled ones with a clear message.
+- [x] **T3: Embedded pipeline, CLI and targets**
+  - Acceptance: xmake embeds `src/build/*.lua`; `luna build --help` and argument errors; `targets.resolve` accepts `os/arch`, `arch` and triples, rejects unsupported ones with a clear message (the "not installed" check moved to T6, which has the prefix).
   - Verify: `tests/build/unit/targets_test.lua`, `tests/build/unit/cli_test.lua`; a rebuild without changes recompiles nothing.
   - Files: `src/cmd/cmd_build.{c,h}`, `src/main.c`, `src/build/{main,cli,targets}.lua`, `xmake.lua`. (M)
 
 ### Checkpoint 1
-- [ ] `xmake smoke` and `xmake bootstrap` green (the generated file does not break the fixed point)
+- [x] `xmake smoke` and `xmake bootstrap` green (the generated file does not break the fixed point)
 
 ## Phase 2: Pipeline
 
@@ -36,7 +36,7 @@ green and a commit.
   - Files: `src/core/compiler.c`, `src/backend/{luna_backend.h,driver.cpp}`, `tests/build/unit/internal_test.lua`. (M)
 
 - [ ] **T6: Runtime per target and cache**
-  - Acceptance: sources in `lib/luna/runtime/`; `runtime.o` per (target, mode) compiled in parallel, joined with `ld.lld -r`, written atomically; the second build reuses it; no cache variable = explicit error.
+  - Acceptance: target not installed = clear error; sources in `lib/luna/runtime/`; `runtime.o` per (target, mode) compiled in parallel, joined with `ld.lld -r`, written atomically; the second build reuses it; no cache variable = explicit error.
   - Verify: `tests/build/build.sh` cache cases.
   - Files: `src/build/runtime.lua`, `xmake.lua`, `tests/build/build.sh`. (M)
 

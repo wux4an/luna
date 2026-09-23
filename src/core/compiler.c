@@ -17,6 +17,8 @@
 
 #include "core/compiler.h"
 
+#include "core/embedded.h"
+
 #include "lauxlib.h"
 
 /* Internal headers of Lua 5.1.5: used only here, to walk the compiled
@@ -122,13 +124,58 @@ static int compile(lua_State *L) {
     return 1;
 }
 
+/* Host triple, fixed when luna is compiled: the bytecode luna generates is
+ * this machine's. */
+#if defined(__x86_64__)
+#define LUNA_HOST_ARCH "x86_64"
+#elif defined(__aarch64__)
+#define LUNA_HOST_ARCH "aarch64"
+#elif defined(__riscv) && __riscv_xlen == 64
+#define LUNA_HOST_ARCH "riscv64"
+#else
+#error "unsupported host architecture"
+#endif
+
+static int host_triple(lua_State *L) {
+    lua_pushliteral(L, LUNA_HOST_ARCH "-unknown-linux-musl");
+    return 1;
+}
+
 static int luaopen_luna_internal(lua_State *L) {
     static const luaL_Reg functions[] = {
         {"compile", compile},
+        {"host_triple", host_triple},
         {NULL, NULL},
     };
     lua_newtable(L);
     luaL_register(L, NULL, functions);
+    return 1;
+}
+
+static const struct luna_embedded_lua *find_embedded(const char *name) {
+    for (const struct luna_embedded_lua *m = luna_embedded_lua; m->name; ++m) {
+        if (strcmp(m->name, name) == 0)
+            return m;
+    }
+    return NULL;
+}
+
+int luna_compiler_load(lua_State *L, const char *name) {
+    const struct luna_embedded_lua *m = find_embedded(name);
+    if (!m) {
+        lua_pushfstring(L, "no such embedded module: %s", name);
+        return LUA_ERRFILE;
+    }
+    return luaL_loadbuffer(L, (const char *)m->data, m->size, m->chunkname);
+}
+
+/* package.preload loader for an embedded module (name in the upvalue). */
+static int require_embedded(lua_State *L) {
+    const char *name = lua_tostring(L, lua_upvalueindex(1));
+    if (luna_compiler_load(L, name) != 0)
+        return lua_error(L);
+    lua_pushstring(L, name);
+    lua_call(L, 1, 1);
     return 1;
 }
 
@@ -137,5 +184,10 @@ void luna_compiler_preload(lua_State *L) {
     lua_getfield(L, -1, "preload");
     lua_pushcfunction(L, luaopen_luna_internal);
     lua_setfield(L, -2, "luna.internal");
+    for (const struct luna_embedded_lua *m = luna_embedded_lua; m->name; ++m) {
+        lua_pushstring(L, m->name);
+        lua_pushcclosure(L, require_embedded, 1);
+        lua_setfield(L, -2, m->name);
+    }
     lua_pop(L, 2);
 }

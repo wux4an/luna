@@ -188,9 +188,19 @@ else
             end
         end)
 
-        add_files("src/main.c", "src/cmd/cmd_run.c", "src/std/*.c", "src/runtime/*.c",
-                  "src/core/compiler.c")
+        add_files("src/main.c", "src/cmd/cmd_run.c", "src/cmd/cmd_build.c", "src/std/*.c",
+                  "src/runtime/*.c", "src/core/compiler.c")
         add_includedirs("src", "src/backend")
+
+        -- The `luna build` pipeline (src/build/*.lua) is embedded as
+        -- source; see src/core/embedded.h.
+        on_load(function (target)
+            import("embed_lua", {rootdir = path.join(os.projectdir(), "scripts/xmake")})
+            local output = path.join(os.projectdir(), "build/gen/embedded_lua.c")
+            os.mkdir(path.directory(output))
+            target:add("files", embed_lua.generate(path.join(os.projectdir(), "src/build"),
+                                                   "luna.build", output))
+        end)
 
         -- Fetched into deps/ (scripts/deps.lock): luna itself compiles them, so
         -- no glibc objects from the system get mixed into a static musl binary.
