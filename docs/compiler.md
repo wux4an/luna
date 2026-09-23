@@ -70,7 +70,7 @@ The options evaluated:
 | Ubuntu prebuilt (`awakecoding/llvm-prebuilt`) | **Discarded.** Built against glibc + libstdc++ (`std::__cxx11`, `__memcpy_chk`, `__libc_single_threaded`): it does not link with musl. |
 | Building LLVM from scratch locally | **Discarded.** The development hardware (Ryzen 3 3250U, 5.7 GB RAM, little disk) cannot take it. |
 | `nixpkgs#pkgsStatic.llvmPackages_22` | **Discarded.** Not in the binary cache: it builds from scratch. |
-| **Alpine `llvm22-static` + `clang22-static`** | **Chosen.** Static LLVM/Clang 22.1.8, built against musl. |
+| **Alpine `llvm22-static` + `clang22-static`** | **Chosen.** Static LLVM/Clang 22 (Alpine v3.24), built against musl. |
 
 Alpine does not publish a static LLD (only `.so`), so **LLD is built
 locally**, inside an Alpine container and against Alpine's LLVM. It is
@@ -79,7 +79,24 @@ cheap compared with LLVM (only `lldELF` + `lldCommon` for now).
 The backend therefore uses **musl + libstdc++ (from Alpine)**. That only
 affects the host; user programs use the libc++ of their target bundle.
 
-**Future improvement:** a CI job (e.g. GitHub Actions) that builds LLVM +
+### Pinned versions: `scripts/alpine.lock`
+
+Alpine branch, LLVM tag and the exact version of every package, for both gen 0
+(`Dockerfile`) and the target bundles (`target.sh`). It uses a **stable**
+branch (v3.24) and not edge: edge deletes old versions and moves per
+architecture (at one point libc++ was at 23.1.2 on x86_64 and at 23.1.1 on
+aarch64). On v3.24 the whole toolchain is at 22.1.3, just like Clang.
+
+If Alpine stops serving a pinned version, `target.sh` fails with an explicit
+message instead of silently switching versions. The `.apk` files stay in
+`.downloads/alpine/`, so regenerating a bundle needs no network.
+
+When the lock changes, gen 0 detects it (hash in `build/`) and regenerates
+LLD, the host bundle, the headers and the bundles; those of other
+architectures are reinstalled with `xmake bundle <arch>`. Clang's and the LLVM
+tools' sources come from gen 0's clone of the new `llvm-tag`: nothing to copy.
+
+**Future improvement (after V1):** a CI job (e.g. GitHub Actions) that builds LLVM +
 Clang + LLD for musl with libc++ and **only the needed backends** (X86,
 AArch64, RISCV, WebAssembly), and publishes it as a release. It would shrink
 the binary a lot (today `InitializeAllTargets` links every backend).
@@ -190,8 +207,9 @@ A detail to keep in mind: the driver is Alpine's, with its patches (it
 adds `usr/include/fortify` and `-lssp_nonshared`). Alpine's packages cover
 both.
 
-Zig is no longer used. **Windows and macOS** will need another source (mingw-w64 and
-a macOS SDK, respectively); Zig ships both and is an option.
+Zig is no longer used. **macOS** will copy Zig's approach: libSystem headers
+and packaged `.tbd` stubs, linked with LLD's Mach-O driver, without Apple's
+SDK. **Windows** will need mingw-w64 and LLD's COFF driver.
 
 **Later on:** package the libc *sources* (as Zig does) and have Luna
 compile each target's crt/libc on demand, with a cache.

@@ -3,15 +3,35 @@
 -- the generated files are not owned by root.
 import("lib.detect.find_tool")
 
-local image = "luna-gen0:22.1.8-r1"
+-- scripts/alpine.lock -> {branch = ..., llvm_tag = ..., gen0 = {"pkg=ver", ...}}
+function lock()
+    local result = {gen0 = {}}
+    for line in io.lines(path.join(os.projectdir(), "scripts/alpine.lock")) do
+        local fields = line:gsub("#.*", ""):split("%s+")
+        if fields[1] == "branch" then
+            result.branch = fields[2]
+        elseif fields[1] == "llvm-tag" then
+            result.llvm_tag = fields[2]
+        elseif fields[1] == "gen0" then
+            table.insert(result.gen0, fields[2] .. "=" .. fields[3])
+        end
+    end
+    assert(result.branch and result.llvm_tag and #result.gen0 > 0, "scripts/alpine.lock is incomplete")
+    return result
+end
 
 function run(argv)
     local docker = find_tool("docker")
     assert(docker, "luna needs docker on the host (the toolchain lives in scripts/gen0)")
 
     local root = os.projectdir()
+    local pinned = lock()
+    local image = "luna-gen0:" .. pinned.llvm_tag
     local user = os.iorun("id -u"):trim() .. ":" .. os.iorun("id -g"):trim()
-    os.vrunv(docker.program, {"build", "--quiet", "-t", image, path.join(root, "scripts/gen0")})
+    os.vrunv(docker.program, {"build", "--quiet", "-t", image,
+                              "--build-arg", "ALPINE_BRANCH=" .. pinned.branch:gsub("^v", ""),
+                              "--build-arg", "PACKAGES=" .. table.concat(pinned.gen0, " "),
+                              path.join(root, "scripts/gen0")})
 
     local args = {"run", "--rm", "--user", user,
                   "-e", "HOME=/tmp", "-e", "LUNA_JOBS=" .. (os.getenv("LUNA_JOBS") or "2"),

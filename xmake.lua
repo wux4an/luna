@@ -177,6 +177,17 @@ else
         set_toolchains("luna")
         add_deps("gen0", "deps")
 
+        -- xmake does not notice changes in the compiler (same path) nor in the
+        -- libs linked with -l: if gen 0 is newer than luna, everything is
+        -- recompiled and linked again.
+        before_build(function (target)
+            local gen0 = path.join(os.projectdir(), "build/gen0/luna")
+            local out = target:targetfile()
+            if os.isfile(out) and os.mtime(gen0) > os.mtime(out) then
+                os.vrunv("rm", {"-rf", target:objectdir(), out})
+            end
+        end)
+
         add_files("src/main.c", "src/cmd/cmd_run.c", "src/std/*.c")
         add_includedirs("src", "src/backend")
 

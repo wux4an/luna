@@ -10,14 +10,28 @@ set -eu
 root="$(pwd)"
 jobs="${LUNA_JOBS:-2}"
 llvm="$LUNA_LLVM_ROOT"
-llvm_tag="llvmorg-22.1.8"
-src="$root/.downloads/llvm-project-22.1.8"
+llvm_tag="$(awk '$1 == "llvm-tag" { print $2 }' scripts/alpine.lock)"
+src="$root/.downloads/llvm-project-${llvm_tag#llvmorg-}"
 # What luna takes from the LLVM clone: LLD's sources and, compiled unchanged
 # into the backend (xmake.lua reads LUNA_LLVM_SRC), Clang's cc1_main/
 # cc1as_main and the LLVM tools.
 llvm_paths="lld cmake libunwind/include clang/tools/driver"
 export LUNA_LLVM_SRC="$src"
 backend="$root/vendor/backend"
+
+# --- 0. scripts/alpine.lock ---------------------------------------------------
+# If it changed, everything derived from the previous image is regenerated:
+# LLD and the headers, the host bundle, gen 0 and the target bundles (those
+# of other architectures are reinstalled with `xmake bundle <arch>`).
+lock_sum="$(sha256sum scripts/alpine.lock | cut -d' ' -f1)"
+stamp="$root/build/alpine.lock.sha256"
+if [ "$(cat "$stamp" 2>/dev/null)" != "$lock_sum" ]; then
+    echo "== scripts/alpine.lock changed: regenerating gen 0 =="
+    rm -rf "$backend" "$root/build/lld" "$root/build/gen0" "$root/build/xmake-gen0" \
+           "$root/lib/clang" "$root/lib/luna"
+    mkdir -p "$root/build"
+    echo "$lock_sum" > "$stamp"
+fi
 
 # --- 1. LLD -------------------------------------------------------------------
 # Only lld/, cmake/ and libunwind/include from the monorepo (sparse clone: a

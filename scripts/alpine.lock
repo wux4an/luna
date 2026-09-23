@@ -1,0 +1,33 @@
+# Pinned Alpine versions: the single source of truth for gen 0
+# (scripts/gen0/Dockerfile) and the target bundles (scripts/target.sh).
+# They are the same on every architecture.
+#
+# To update: change the branch and the versions together, and llvm-tag to
+# the llvm22 version. When this file changes, gen 0 and the bundles are
+# regenerated; bundles of other architectures are reinstalled with `xmake bundle <arch>`.
+# gen 0 compiles Clang's cc1_main/cc1as_main and the LLVM tools from that tag.
+
+branch    v3.24
+llvm-tag  llvmorg-22.1.3
+
+# gen 0 container: host toolchain and static LLVM/Clang.
+gen0   g++                    15.2.0-r5
+gen0   libstdc++-dev          15.2.0-r5
+gen0   musl-dev               1.2.6-r2
+gen0   zlib-static            1.3.2-r0
+gen0   zstd-static            1.5.7-r2
+gen0   llvm22-dev             22.1.3-r0
+gen0   llvm22-static          22.1.3-r0
+gen0   llvm22-gtest           22.1.3-r0
+gen0   clang22-dev            22.1.3-r2
+gen0   clang22-static         22.1.3-r2
+
+# Target bundles <arch>-unknown-linux-musl.
+target musl-dev               1.2.6-r2
+target linux-headers          7.0.0-r1
+target fortify-headers        3.0.1-r2
+target libc++-dev             22.1.3-r0
+target libc++-static          22.1.3-r0
+target llvm-libunwind-dev     22.1.3-r0
+target llvm-libunwind-static  22.1.3-r0
+target compiler-rt            22.1.3-r0

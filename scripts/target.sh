@@ -1,6 +1,6 @@
 #!/bin/sh
 # scripts/target.sh <arch> - Materializes the target bundle <arch>-unknown-linux-musl
-# from Alpine's packages for that architecture (see CONCLUSION.md,
+# from Alpine's packages for that architecture (see docs/compiler.md,
 # "Host/target separation").
 #
 #   lib/luna/targets/<triple>/usr/{include,lib}   standard sysroot
@@ -9,45 +9,47 @@
 #
 # It only downloads and extracts files: it installs and emulates nothing, so
 # it works for any arch Alpine publishes (x86_64, aarch64, riscv64, ...).
-# Idempotent; to regenerate, delete lib/luna/targets/<triple>/.
+# Branch and versions: scripts/alpine.lock. Idempotent; regenerated when the
+# lock changes.
 set -eu
 
 arch="${1:-x86_64}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
+lock="$root/scripts/alpine.lock"
 clang_major=22
 triple="$arch-unknown-linux-musl"
-mirror="${LUNA_ALPINE_MIRROR:-https://dl-cdn.alpinelinux.org/alpine/edge}"
+branch="$(awk '$1 == "branch" { print $2 }' "$lock")"
+mirror="${LUNA_ALPINE_MIRROR:-https://dl-cdn.alpinelinux.org/alpine}/$branch"
 bundle="$root/lib/luna/targets/$triple"
 rtdir="$root/lib/clang/$clang_major/lib/$triple"
 cache="$root/.downloads/alpine/$arch"
 
-test -f "$bundle/.complete" && exit 0
-echo "== target bundle $triple (Alpine edge) =="
+lock_sum="$(sha256sum "$lock" | cut -d' ' -f1)"
+test "$(cat "$bundle/.complete" 2>/dev/null)" = "$lock_sum" && exit 0
+echo "== target bundle $triple (Alpine $branch) =="
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$cache"
 
-# The index is always downloaded when (re)generating: edge deletes old versions.
-for repo in main community; do
-    curl -fsSL "$mirror/$repo/$arch/APKINDEX.tar.gz" | tar -xzO APKINDEX > "$work/APKINDEX.$repo"
-done
-
-# fetch <package> -> extracts into $work/pkg/<package>/
+# fetch <package> -> extracts the pinned version into $work/pkg/<package>/.
+# The .apk files stay in .downloads/alpine, so regenerating needs no network.
 fetch() {
-    for repo in main community; do
-        version="$(awk -v p="$1" '/^P:/ { m = (substr($0, 3) == p) } m && /^V:/ { print substr($0, 3); exit }' \
-            "$work/APKINDEX.$repo")"
-        test -n "$version" || continue
-        apk="$cache/$1-$version.apk"
-        test -f "$apk" || curl -fsSL -o "$apk" "$mirror/$repo/$arch/$1-$version.apk"
-        mkdir -p "$work/pkg/$1"
-        tar -xzf "$apk" -C "$work/pkg/$1" 2>/dev/null
-        echo "$1 $version" >> "$work/packages"
-        return 0
-    done
-    echo "!! package not found for $arch: $1" >&2
-    exit 1
+    version="$(awk -v p="$1" '$1 == "target" && $2 == p { print $3 }' "$lock")"
+    test -n "$version" || { echo "!! $1 is not in scripts/alpine.lock" >&2; exit 1; }
+    apk="$cache/$1-$version.apk"
+    if [ ! -f "$apk" ]; then
+        curl -fsSL -o "$apk.part" "$mirror/main/$arch/$1-$version.apk" ||
+            curl -fsSL -o "$apk.part" "$mirror/community/$arch/$1-$version.apk" || {
+            rm -f "$apk.part"
+            echo "!! Alpine $branch no longer serves $1-$version for $arch: update scripts/alpine.lock" >&2
+            exit 1
+        }
+        mv "$apk.part" "$apk"
+    fi
+    mkdir -p "$work/pkg/$1"
+    tar -xzf "$apk" -C "$work/pkg/$1" 2>/dev/null
+    echo "$1 $version" >> "$work/packages"
 }
 
 sysroot_pkgs="musl-dev linux-headers fortify-headers libc++-dev libc++-static
@@ -100,5 +102,5 @@ cat > "$bundle/luna.cfg" <<EOF
 EOF
 
 cp "$work/packages" "$bundle/.packages"
-touch "$bundle/.complete"
+echo "$lock_sum" > "$bundle/.complete"
 echo "   done: $(tr '\n' ' ' < "$bundle/.packages")"
