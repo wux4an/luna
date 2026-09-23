@@ -1,0 +1,123 @@
+-- From the entry file to the Lua modules that go into the binary: each
+-- file is compiled (luna.internal.compile) and its literal requires are
+-- followed recursively.
+local internal = require("luna.internal")
+
+local resolve = {}
+
+-- Lua 5.1 libraries the VM already has.
+local LUA_STDLIB = {
+    _G = true, coroutine = true, debug = true, io = true, math = true,
+    os = true, package = true, string = true, table = true,
+}
+
+-- @std modules that can go into a binary (none yet) and the ones that only
+-- exist inside luna.
+local STD_LINKABLE = {}
+local STD_LUNA_ONLY = {cc = true}
+
+local function directory(file)
+    return file:match("^(.*)/[^/]*$") or "."
+end
+
+local function read(file)
+    local handle = io.open(file, "rb")
+    if not handle then
+        return nil
+    end
+    local data = handle:read("*a")
+    handle:close()
+    return data
+end
+
+-- Search templates: the same ones `luna run` puts in package.path
+-- (src/cmd/cmd_run.c), so a program finds the same modules, with the same
+-- file names in tracebacks, in both modes.
+function resolve.templates(entry)
+    local dir = directory(entry)
+    return {dir .. "/?.lua", dir .. "/lib/?.lua"}
+end
+
+-- entry: path of the entry .lua.
+-- -> {entry = {path, chunkname, bytecode},
+--     modules = {{name, path, chunkname, bytecode}, ...},  -- DFS, in require order
+--     warnings = {"file:line: ...", ...}}
+--    | nil, error
+function resolve.program(entry)
+    local source = read(entry)
+    if not source then
+        return nil, "cannot read " .. entry
+    end
+
+    local templates = resolve.templates(entry)
+    local program = {modules = {}, warnings = {}}
+    local seen = {}
+    local add_module
+
+    local function visit(file, text)
+        local compiled, err = internal.compile(text, "@" .. file)
+        if not compiled then
+            return nil, err
+        end
+        for _, dynamic in ipairs(compiled.dynamic) do
+            program.warnings[#program.warnings + 1] = ("%s:%d: non-static require: the module must be "
+                .. "included with a literal require or it will fail at runtime"):format(file, dynamic.line)
+        end
+        for _, required in ipairs(compiled.requires) do
+            local ok, add_err = add_module(required.name, file, required.line)
+            if not ok then
+                return nil, add_err
+            end
+        end
+        return compiled
+    end
+
+    function add_module(name, from, line)
+        if LUA_STDLIB[name] or seen[name] then
+            return true
+        end
+        local where = ("%s:%d: "):format(from, line)
+        local std = name:match("^@std%.(.+)$") or name:match("^std%.(.+)$")
+        if std then
+            if STD_LUNA_ONLY[std] then
+                return nil, where .. name .. " only exists inside luna (luna run); it cannot go into a binary"
+            end
+            if not STD_LINKABLE[std] then
+                return nil, where .. "unknown @std module: " .. name
+            end
+        end
+        if name:match("^luna%.") then
+            return nil, where .. name .. " is an internal luna module"
+        end
+
+        seen[name] = true
+        local relative = name:gsub("%.", "/")
+        local tried = {}
+        for _, template in ipairs(templates) do
+            local file = template:gsub("%?", (relative:gsub("%%", "%%%%")))
+            local text = read(file)
+            if text then
+                local module = {name = name, path = file, chunkname = "@" .. file}
+                program.modules[#program.modules + 1] = module
+                local compiled, err = visit(file, text)
+                if not compiled then
+                    return nil, err
+                end
+                module.bytecode = compiled.bytecode
+                return true
+            end
+            tried[#tried + 1] = file
+        end
+        return nil, where .. "module not found: " .. name .. "\n  searched in:\n    "
+            .. table.concat(tried, "\n    ")
+    end
+
+    local compiled, err = visit(entry, source)
+    if not compiled then
+        return nil, err
+    end
+    program.entry = {path = entry, chunkname = "@" .. entry, bytecode = compiled.bytecode}
+    return program
+end
+
+return resolve

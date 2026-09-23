@@ -25,7 +25,7 @@ green and a commit.
 
 ## Phase 2: Pipeline
 
-- [ ] **T4: Module resolution**
+- [x] **T4: Module resolution**
   - Acceptance: resolves from the entry's directory and `lib/`, recursively, with cycles; ignores Lua's stdlib; rejects `@std.cc`; missing module = error with the paths tried and file:line; dynamic ones = warning.
   - Verify: `tests/build/unit/resolve_test.lua` with fixture trees.
   - Files: `src/build/resolve.lua`, `tests/build/unit/resolve_test.lua`, `tests/build/fixtures/…`. (S)

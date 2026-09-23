@@ -25,6 +25,17 @@ if [ $? -ne 0 ] && echo "$got" | grep -q "^luna: cannot open .*missing.lua"; the
     pass "luna run: a missing script is an error with exit code != 0"
 else fail "luna run: a missing script is an error with exit code != 0" "$got"; fi
 
+got="$(env -i "$luna" run tests/build/fixtures/app/main.lua 2>&1)"
+[ "$got" = "$(printf 'util\tpkg.sub\thelper:util\tcycle_a\tOK')" ] \
+    && pass "luna run: modules next to the entry and in lib/ (from another cwd)" \
+    || fail "luna run: modules next to the entry and in lib/ (from another cwd)" "$got"
+
+printf 'print(package.path, package.cpath)\n' > "$out/paths.lua"
+got="$(env -i "$luna" run "$out/paths.lua" 2>&1)"
+[ "$got" = "$(printf '%s/?.lua;%s/lib/?.lua\t' "$out" "$out")" ] \
+    && pass "luna run: package.path same as luna build's, no cpath" \
+    || fail "luna run: package.path same as luna build's, no cpath" "$got"
+
 printf 'print(arg[0], arg[1], ...)\n' > "$out/args.lua"
 got="$(env -i "$luna" run "$out/args.lua" one two 2>&1)"
 [ "$got" = "$(printf '%s\tone\tone\ttwo' "$out/args.lua")" ] && pass "luna run: arg and ..." \
