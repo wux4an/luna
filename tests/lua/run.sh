@@ -20,6 +20,11 @@ if [ $? -ne 0 ] && echo "$got" | grep -q "boom" && echo "$got" | grep -q "traceb
     pass "luna run: error with a traceback and exit code != 0"
 else fail "luna run: error with a traceback and exit code != 0" "$got"; fi
 
+got="$(env -i "$luna" run "$out/missing.lua" 2>&1)"
+if [ $? -ne 0 ] && echo "$got" | grep -q "^luna: cannot open .*missing.lua"; then
+    pass "luna run: a missing script is an error with exit code != 0"
+else fail "luna run: a missing script is an error with exit code != 0" "$got"; fi
+
 printf 'print(arg[0], arg[1], ...)\n' > "$out/args.lua"
 got="$(env -i "$luna" run "$out/args.lua" one two 2>&1)"
 [ "$got" = "$(printf '%s\tone\tone\ttwo' "$out/args.lua")" ] && pass "luna run: arg and ..." \

@@ -5,7 +5,7 @@ green and a commit.
 
 ## Phase 1: Foundation
 
-- [ ] **T1: Common entry in `src/runtime/`** (refactor, no behavior change)
+- [x] **T1: Common entry in `src/runtime/`** (refactor, no behavior change)
   - Acceptance: `luna run` uses `runtime.c`; output, `arg`, traceback and exit code identical to today.
   - Verify: `tests/lua/run.sh` passes unchanged; `xmake smoke`.
   - Files: `src/runtime/runtime.{c,h}`, `src/cmd/cmd_run.c`, `xmake.lua`. (S)

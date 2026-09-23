@@ -188,7 +188,7 @@ else
             end
         end)
 
-        add_files("src/main.c", "src/cmd/cmd_run.c", "src/std/*.c")
+        add_files("src/main.c", "src/cmd/cmd_run.c", "src/std/*.c", "src/runtime/*.c")
         add_includedirs("src", "src/backend")
 
         -- Fetched into deps/ (scripts/deps.lock): luna itself compiles them, so
