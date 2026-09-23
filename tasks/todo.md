@@ -56,11 +56,11 @@ green and a commit.
   - Verify: `tests/build/build.sh`.
   - Files: `src/build/{main,runtime,codegen}.lua`, `tests/build/build.sh`. (S)
 
-- [ ] **T9: Documentation**
+- [x] **T9: Documentation**
   - Acceptance: `AGENTS.md` (status, layout, internal `luna.*`), spec marked as implemented, `docs/compiler.md` if anything in the backend changed.
   - Verify: review.
   - Files: `AGENTS.md`, `docs/specs/luna-build.md`, `docs/compiler.md`. (S)
 
 ### Final checkpoint
-- [ ] Every success criterion of the spec met
-- [ ] `xmake smoke` and `xmake bootstrap` green
+- [x] Every success criterion of the spec met
+- [x] `xmake smoke` and `xmake bootstrap` green

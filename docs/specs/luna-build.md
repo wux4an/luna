@@ -1,6 +1,7 @@
 # Spec: `luna build`
 
-Status: **approved**. Implementation plan: `tasks/plan.md`.
+Status: **implemented** (Linux musl: x86_64, aarch64, riscv64). Plan and
+tasks: `tasks/plan.md`, `tasks/todo.md`. Tests: `tests/build/`.
 
 ## Objective
 
@@ -141,10 +142,12 @@ public (`luna.internal`, not in `@std`):
 - `compile(source, chunkname)` → bytecode (via `luaU_dump`) and the list of
   literal `require`s `{name, line}` + the unresolvable ones, or a syntax error
   with file:line
-- `mkdir_p(path)`, `list(path)`, `stat(path)`, `rename(a, b)`
-- `self_exe()`, `prefix()` (what the backend already computes)
+- `mkdir_p(path)`, `list(path)`, `stat(path)` (renaming: `os.rename`)
+- `self_exe()`, `prefix()` (`luna_backend_prefix()`: the same search as the
+  driver), `host_triple()`, `cpus()`, `pid()`
 - `sha256(data)` for the cache keys
-- `exec(argv)` → exit code (launches luna the way `@std.cc` does)
+- `run({args...}, max)` → launches luna jobs in parallel; stops after the
+  first failure and returns which one failed and its code
 
 ### Location
 
@@ -236,3 +239,28 @@ xmake bootstrap        self-hosting
    like Zig.
 3. Pipeline in embedded Lua; native helpers in `luna.internal`.
 4. `luna.internal` lives in `src/core/compiler.c`.
+
+### Taken during implementation
+
+5. **`require` detected on the bytecode**, not with regexes, a custom lexer or
+   LuaLS. LuaLS is another parser and another runtime; Lua 5.1.5's already compiles
+   every file and is, by definition, the one that decides what gets loaded.
+6. **`luna run` looks up modules just like `luna build`**: `package.path` =
+   `<entry dir>/?.lua;<dir>/lib/?.lua`, empty `cpath`. It used to use
+   Lua's default `package.path` (`./?.lua`, system paths and
+   `.so`), so the same program could load different modules depending on the
+   mode or the current directory. In binaries both stay empty: nothing is
+   looked up on disk.
+7. **The generated `main.c` is data only.** Module loading and the entry
+   live in `src/runtime/runtime.c`, shared with `luna run` and compiled
+   once per target; that way the behavior of both modes cannot
+   diverge.
+8. **The cache key includes the size and mtime of the `luna` executable.** There
+   is no reliable version of the embedded compiler to use instead; the
+   cost is recompiling the runtime (~5 s per target and mode) after every
+   rebuild of luna.
+9. **`luna.*` is also preloaded in `luna run`**, to test the pipeline
+   with Lua scripts. It is internal and unstable; it never goes into `@std` or into
+   the binaries.
+10. **The "target not installed" check lives in `runtime.object`**,
+    the first step that needs the bundle (and the install prefix).

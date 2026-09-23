@@ -125,6 +125,10 @@ int luna_cc1(int argc, const char *const *argv);
 /* Embedded LLD. argv[0] picks the format, as in lld: "ld.lld" (ELF);
  * later "lld-link" (COFF), "ld64.lld" (Mach-O), "wasm-ld". */
 int luna_link(int argc, const char *const *argv);
+
+/* Install prefix (the one containing lib/luna): the same search the
+ * driver uses for the target bundles. */
+const char *luna_backend_prefix(void);
 ```
 
 Today diagnostics go to stderr and there is no state between calls, so no
@@ -270,8 +274,8 @@ Met: the hash is the same between gen 2 and gen 3, and across runs too.
    Alpine arch (tested on x86_64, aarch64 and riscv64 with qemu).
    Tests: `xmake smoke`.
 3. ✅ **C API + Lua binding:** the compiler lives in `luna-c`, which is compiled
-   with luna itself; `luna run` + `@std.cc`. Still to do: use it from
-   `luna build`.
+   with luna itself; `luna run` + `@std.cc`; `luna build` uses it to
+   compile the runtime and link the binaries (`docs/specs/luna-build.md`).
 4. ✅ **Self-hosting:** gen 1 → gen 2 → gen 3 with a fixed-point check
    (`xmake bootstrap`).
 5. **More targets:** Windows (COFF, brings libxml2 back), macOS, Wasm; LLVM with
