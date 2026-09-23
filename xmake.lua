@@ -265,6 +265,7 @@ task("smoke")
         os.execv("sh", {"tests/compiler/smoke.sh"})
         os.execv("sh", {"tests/lua/run.sh"})
         os.execv("sh", {"tests/build/run.sh"})
+        os.execv("sh", {"tests/build/build.sh"})
     end)
     set_menu({
         usage = "xmake smoke",
@@ -333,6 +334,7 @@ task("bootstrap")
         os.execv("sh", {"tests/compiler/smoke.sh"}, {envs = envs})
         os.execv("sh", {"tests/lua/run.sh"}, {envs = envs})
         os.execv("sh", {"tests/build/run.sh"}, {envs = envs})
+        os.execv("sh", {"tests/build/build.sh"}, {envs = envs})
     end)
     set_menu({
         usage = "xmake bootstrap",

@@ -19,6 +19,8 @@
 
 #include "lua.h"
 
+#include <stddef.h>
+
 /* Common entry of `luna run` and of `luna build` binaries: same state,
  * same `arg` table, same traceback and same exit code. It is also
  * compiled per target from lib/luna/runtime/, so it depends on nothing
@@ -37,5 +39,21 @@ typedef int (*luna_load_fn)(lua_State *L, void *data);
  * "<progname>: <message>" with a traceback. Returns the exit code. */
 int luna_runtime_main(const char *progname, int argc, const char **argv,
                       luna_preload_fn preload, luna_load_fn load, void *data);
+
+/* A chunk embedded in a `luna build` binary. */
+struct luna_bundle_module {
+    const char *name;      /* name for require (NULL for the entry) */
+    const char *chunkname; /* "@path.lua", same as in `luna run` */
+    const unsigned char *bytecode;
+    size_t size;
+};
+
+/* main() of `luna build` binaries: registers `modules` in
+ * package.preload, leaves package.path and cpath empty (nothing is looked
+ * up on disk) and runs `entry` as `luna run` would run the script. Errors
+ * are prefixed with the program name. */
+int luna_runtime_bundle_main(int argc, const char **argv,
+                             const struct luna_bundle_module *entry,
+                             const struct luna_bundle_module *modules, size_t count);
 
 #endif

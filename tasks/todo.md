@@ -40,13 +40,14 @@ green and a commit.
   - Verify: `tests/build/build.sh` cache cases.
   - Files: `src/build/runtime.lua`, `xmake.lua`, `tests/build/build.sh`. (M)
 
-- [ ] **T7: Codegen and link — hello world end to end**
+- [x] **T7: Codegen and link — hello world end to end**
   - Acceptance: `luna build hello.lua` produces a static binary that runs under `env -i`; local modules and modules from `lib/`; `arg`, `...`, `os.exit`, error with a traceback and code ≠ 0 same as `luna run`; atomic output; hello world < 400 KB.
   - Verify: `tests/build/build.sh`.
   - Files: `src/build/{codegen,main}.lua`, `src/runtime/runtime.c`, `tests/build/build.sh`, `tests/build/fixtures/…`. (M)
 
 ### Checkpoint 2
-- [ ] The full flow works; `xmake smoke` and `xmake bootstrap` green; review with a human
+- [x] The full flow works; `xmake smoke` and `xmake bootstrap` green
+- [ ] Review with a human
 
 ## Phase 3: Completion
 
