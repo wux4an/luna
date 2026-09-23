@@ -95,6 +95,61 @@ if [ $? -eq 0 ] && [ -x "$out/hello2" ] && ! echo "$got" | grep -q "ld.lld -r"; 
     pass "cache: the second build does not recompile the runtime"
 else fail "cache: the second build does not recompile the runtime" "$got"; fi
 
+# --- optimization modes ------------------------------------------------------
+for mode in speed size debug; do
+    log="$(build tests/build/fixtures/hello/hello.lua -o "$out/hello-$mode" -O "$mode" -v 2>&1)"
+    link="$(echo "$log" | grep -- "-o $out/.hello-$mode" || true)"
+    case "$mode" in
+        speed) want="-O2"; strip=yes ;;
+        size) want="-Os"; strip=yes ;;
+        debug) want="-O0 -g"; strip=no ;;
+    esac
+    if ! echo "$link" | grep -q -- "$want"; then fail "-O $mode: C flags ($want)" "$log"; continue; fi
+    if [ "$strip" = yes ] && ! echo "$link" | grep -q -- "-Wl,--gc-sections -s"; then
+        fail "-O $mode: --gc-sections and strip" "$link"; continue
+    fi
+    if [ "$strip" = no ] && echo "$link" | grep -q -- "--gc-sections"; then
+        fail "-O $mode: no --gc-sections and no strip" "$link"; continue
+    fi
+    got="$(env -i "$out/hello-$mode" 2>&1)"
+    [ "$got" = "hello from a binary" ] && pass "-O $mode: right flags and the binary runs" \
+        || fail "-O $mode: the binary runs" "$got"
+done
+size="$(wc -c < "$out/hello-size")"
+[ "$size" -lt 409600 ] && pass "-O size: $size bytes (< 400 KB)" || fail "-O size: $size bytes (< 400 KB)"
+if readelf -SW "$out/hello-debug" 2>/dev/null | grep -q "\.debug_info"; then
+    pass "-O debug: keeps the debug information"
+else fail "-O debug: keeps the debug information"; fi
+
+# --- cross: every installed bundle that is not the host's -----------------------
+expected="$(env -i "$luna" run tests/build/fixtures/app/main.lua 2>&1)"
+for bundle in "$root"/lib/luna/targets/*; do
+    triple="$(basename "$bundle")"
+    arch="${triple%%-*}"
+    case "$arch" in
+        x86_64) continue ;;
+        aarch64) machine=183 ;;
+        riscv64) machine=243 ;;
+        *) continue ;;
+    esac
+    if ! log="$(build tests/build/fixtures/app/main.lua -o "$out/app-$arch" -t "linux/$arch" 2>&1)"; then
+        fail "cross $arch: compiles" "$log"; continue
+    fi
+    got="$(od -An -tu2 -j18 -N2 "$out/app-$arch" | tr -d ' ')"
+    [ "$got" = "$machine" ] && pass "cross $arch: $arch ELF (e_machine $machine)" \
+        || fail "cross $arch: $arch ELF (e_machine $machine)" "e_machine = $got"
+    qemu="$(command -v "qemu-$arch" || true)"
+    if [ -n "$qemu" ]; then
+        got="$(cd / && env -i "$qemu" "$out/app-$arch" 2>&1)"
+        [ "$got" = "$expected" ] && pass "cross $arch: same as luna run (qemu)" \
+            || fail "cross $arch: same as luna run (qemu)" "expected: $expected
+got: $got"
+    fi
+done
+
+expect_build_error "error: unknown architecture" "unknown architecture: sparc" \
+    tests/build/fixtures/hello/hello.lua -t linux/sparc
+
 echo
 [ "$fails" -eq 0 ] && echo "all luna build tests passed" || echo "$fails luna build test(s) failed"
 exit "$fails"

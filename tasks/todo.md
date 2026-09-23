@@ -47,11 +47,11 @@ green and a commit.
 
 ### Checkpoint 2
 - [x] The full flow works; `xmake smoke` and `xmake bootstrap` green
-- [ ] Review with a human
+- [x] Review with a human
 
 ## Phase 3: Completion
 
-- [ ] **T8: Modes, cross and errors**
+- [x] **T8: Modes, cross and errors**
   - Acceptance: `-O speed|size|debug` with the spec's flags; `--target linux/arm64` and `linux/rv64` run under qemu; every build error of the spec tested; `-v` shows commands.
   - Verify: `tests/build/build.sh`.
   - Files: `src/build/{main,runtime,codegen}.lua`, `tests/build/build.sh`. (S)
