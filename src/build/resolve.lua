@@ -12,8 +12,15 @@ local LUA_STDLIB = {
 }
 
 -- @std modules that only exist inside luna. The ones that can go into a
--- binary: those written in Lua, embedded in luna (luna.internal.embedded).
+-- binary: those written in Lua, embedded in luna (luna.internal.embedded),
+-- and the native ones installed in lib/luna/std/<name>/ (docs/specs/std.md).
 local STD_LUNA_ONLY = {cc = true}
+
+-- Is there a native @std module installed with this name?
+function resolve.std_native(name)
+    local info = internal.stat(("%s/lib/luna/std/%s/native.c"):format(internal.prefix(), name))
+    return info ~= nil and info.type == "file"
+end
 
 local function directory(file)
     return file:match("^(.*)/[^/]*$") or "."
@@ -41,6 +48,7 @@ end
 -- -> {entry = {path, chunkname, bytecode},
 --     modules = {{name, path, chunkname, bytecode}, ...},  -- DFS, in require order;
 --                                                          -- @std ones have no path
+--     natives = {"json", ...},  -- native @std modules used, in require order
 --     warnings = {"file:line: ...", ...}}
 --    | nil, error
 function resolve.program(entry)
@@ -50,7 +58,7 @@ function resolve.program(entry)
     end
 
     local templates = resolve.templates(entry)
-    local program = {modules = {}, warnings = {}}
+    local program = {modules = {}, natives = {}, warnings = {}}
     local seen = {}
     local add_module
 
@@ -86,7 +94,12 @@ function resolve.program(entry)
         end
         local source, chunkname = internal.embedded(canonical)
         if not source then
-            return nil, where .. "unknown @std module: " .. name
+            if not std:match("^[%w_]+$") or not resolve.std_native(std) then
+                return nil, where .. "unknown @std module: " .. name
+            end
+            seen[canonical] = true
+            program.natives[#program.natives + 1] = std
+            return true
         end
         seen[canonical] = true
         local module = {name = canonical, chunkname = chunkname}

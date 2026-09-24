@@ -219,32 +219,50 @@ else
                 os.vrunv("rm", {"-rf", target:objectdir(), out})
             end
 
-            -- Sources `luna build` compiles per target: Lua 5.1.5 (without
-            -- the lua/luac programs) and the common entry. lib/luna/runtime
-            -- is an exact mirror; only what changed is rewritten.
-            local sources = {}
-            for _, pattern in ipairs({"deps/lua-5.1.5/src/*.c", "deps/lua-5.1.5/src/*.h",
-                                      "src/runtime/*.c", "src/runtime/*.h"}) do
-                for _, file in ipairs(os.files(path.join(os.projectdir(), pattern))) do
-                    local name = path.filename(file)
-                    if name ~= "lua.c" and name ~= "luac.c" and name ~= "print.c" then
-                        sources[name] = file
+            -- Sources `luna build` compiles per target, as an exact mirror (only
+            -- what changed is rewritten; whatever is left over is deleted):
+            --   lib/luna/runtime/  Lua 5.1.5 (without the lua/luac programs) and
+            --                      the common entry
+            --   lib/luna/std/      native @std modules (native.c + deps/)
+            --                      and std.h, which declares their luaopen_std_*
+            local root = os.projectdir()
+            local function mirror(files, dest)
+                for relative, file in pairs(files) do
+                    local copy = path.join(dest, relative)
+                    if not os.isfile(copy) or io.readfile(copy) ~= io.readfile(file) then
+                        os.mkdir(path.directory(copy))
+                        os.cp(file, copy)
+                    end
+                end
+                for _, copy in ipairs(os.files(path.join(dest, "**"))) do
+                    if not files[path.relative(copy, dest)] then
+                        os.rm(copy)
                     end
                 end
             end
-            local dest = path.join(os.projectdir(), "lib/luna/runtime")
-            os.mkdir(dest)
-            for name, file in pairs(sources) do
-                local copy = path.join(dest, name)
-                if not os.isfile(copy) or io.readfile(copy) ~= io.readfile(file) then
-                    os.cp(file, copy)
+
+            local runtime = {}
+            for _, pattern in ipairs({"deps/lua-5.1.5/src/*.c", "deps/lua-5.1.5/src/*.h",
+                                      "src/runtime/*.c", "src/runtime/*.h"}) do
+                for _, file in ipairs(os.files(path.join(root, pattern))) do
+                    local name = path.filename(file)
+                    if name ~= "lua.c" and name ~= "luac.c" and name ~= "print.c" then
+                        runtime[name] = file
+                    end
                 end
             end
-            for _, copy in ipairs(os.files(path.join(dest, "*"))) do
-                if not sources[path.filename(copy)] then
-                    os.rm(copy)
+            mirror(runtime, path.join(root, "lib/luna/runtime"))
+
+            local std = {["std.h"] = path.join(root, "src/std/std.h")}
+            for _, native in ipairs(os.files(path.join(root, "src/std/*/native.c"))) do
+                local dir = path.directory(native)
+                local name = path.filename(dir)
+                std[path.join(name, "native.c")] = native
+                for _, file in ipairs(os.files(path.join(dir, "deps/**"))) do
+                    std[path.join(name, path.relative(file, dir))] = file
                 end
             end
+            mirror(std, path.join(root, "lib/luna/std"))
         end)
 
         add_files("src/main.c", "src/cmd/cmd_run.c", "src/cmd/cmd_build.c", "src/cmd/cmd_test.c", "src/std/*.c",

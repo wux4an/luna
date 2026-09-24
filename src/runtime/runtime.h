@@ -48,12 +48,19 @@ struct luna_bundle_module {
     size_t size;
 };
 
-/* main() of `luna build` binaries: registers `modules` in
+/* A native @std module linked into a binary (docs/specs/std.md). */
+struct luna_bundle_native {
+    const char *name; /* "@std.json" */
+    lua_CFunction open; /* luaopen_std_json */
+};
+
+/* main() of `luna build` binaries: registers `modules` and `natives` in
  * package.preload, leaves package.path and cpath empty (nothing is looked
  * up on disk) and runs `entry` as `luna run` would run the script. Errors
  * are prefixed with the program name. */
 int luna_runtime_bundle_main(int argc, const char **argv,
                              const struct luna_bundle_module *entry,
-                             const struct luna_bundle_module *modules, size_t count);
+                             const struct luna_bundle_module *modules, size_t count,
+                             const struct luna_bundle_native *natives, size_t native_count);
 
 #endif

@@ -1,5 +1,6 @@
 -- `luna build`: entry of the pipeline. It gets the arguments as `...`.
---   arguments -> target -> modules (bytecode) -> cached runtime -> main.c -> link
+--   arguments -> target -> modules (bytecode) -> cached runtime and native
+--   @std objects -> main.c -> link
 local cli = require("luna.build.cli")
 local codegen = require("luna.build.codegen")
 local resolve = require("luna.build.resolve")
@@ -63,10 +64,20 @@ for _, warning in ipairs(program.warnings) do
     io.stderr:write("luna build: warning: ", warning, "\n")
 end
 
+-- The runtime and, from @std, only the native modules the program uses.
+local objects = {}
 local object
 object, err = runtime.object(target, options.optimize, {verbose = options.verbose})
 if not object then
     fail(err)
+end
+objects[1] = object
+for _, name in ipairs(program.natives) do
+    object, err = runtime.std_object(name, target, options.optimize, {verbose = options.verbose})
+    if not object then
+        fail(err)
+    end
+    objects[#objects + 1] = object
 end
 
 -- main.c in a work directory of this process; the binary is written next
@@ -85,9 +96,11 @@ handle:close()
 local temporary = ("%s/.%s.luna-%d"):format(directory(output), basename(output), internal.pid())
 local link = {"cc", "--target=" .. target.triple}
 for _, flag in ipairs(runtime.CFLAGS[options.optimize]) do link[#link + 1] = flag end
-for _, flag in ipairs({"-I" .. runtime.source_dir(), main_c, object, "-o", temporary}) do
-    link[#link + 1] = flag
-end
+link[#link + 1] = "-I" .. runtime.source_dir()
+link[#link + 1] = main_c
+for _, file in ipairs(objects) do link[#link + 1] = file end
+link[#link + 1] = "-o"
+link[#link + 1] = temporary
 for _, flag in ipairs(LDFLAGS[options.optimize]) do link[#link + 1] = flag end
 if options.verbose then
     io.stderr:write("luna ", table.concat(link, " "), "\n")

@@ -41,7 +41,7 @@ runtime also need `xmake bootstrap`.
   - Verify: `tests/build/build.sh`, `resolve` unit tests.
   - Files: `src/build/resolve.lua`, `src/core/compiler.c`, `tests/build/`. (M)
 
-- [ ] **T8: `luna build` with native modules**
+- [x] **T8: `luna build` with native modules**
   - Acceptance: `lib/luna/std/<name>/` installed; object per (target, mode, module) cached; only the used ones; json binary on the three targets (qemu); hello without `cJSON_` symbols and with the same size.
   - Verify: `tests/build/build.sh`, `runtime`/`codegen` unit tests; `xmake bootstrap`.
   - Files: `src/build/{runtime,codegen,main}.lua`, `src/runtime/runtime.{c,h}`, `xmake.lua`, `tests/build/`. (L → if it grows, split compilation/cache and codegen)

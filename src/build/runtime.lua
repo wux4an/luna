@@ -49,20 +49,40 @@ function runtime.source_dir()
     return internal.prefix() .. "/lib/luna/runtime"
 end
 
+-- Regular files under dir, recursively: sorted relative paths | nil.
+local function files_under(dir, base, out)
+    local names = internal.list(dir)
+    if not names then
+        return nil
+    end
+    out = out or {}
+    table.sort(names)
+    for _, name in ipairs(names) do
+        local relative = base and (base .. "/" .. name) or name
+        local info = internal.stat(dir .. "/" .. name)
+        if info and info.type == "directory" then
+            files_under(dir .. "/" .. name, relative, out)
+        elseif info and info.type == "file" then
+            out[#out + 1] = relative
+        end
+    end
+    return out
+end
+
 -- Cache key: everything that changes the object produced. The identity of
 -- the executable (size + mtime) stands for the embedded compiler: a new
 -- luna never reuses another one's objects.
-local function cache_key(target, mode, source_dir, files, bundle)
+local function cache_key(target, mode, spec, bundle)
     local exe = assert(internal.stat(internal.self_exe()))
     local parts = {
-        "luna-runtime-1", target.triple, mode,
+        "luna-object-1", spec.name, target.triple, mode,
         table.concat(runtime.CFLAGS[mode], " "), table.concat(COMMON, " "),
         exe.size .. ":" .. exe.mtime,
         read(bundle .. "/luna.cfg") or "", read(bundle .. "/.packages") or "",
     }
-    for _, name in ipairs(files) do
-        parts[#parts + 1] = name
-        parts[#parts + 1] = assert(read(source_dir .. "/" .. name))
+    for _, input in ipairs(spec.inputs) do
+        parts[#parts + 1] = input.name
+        parts[#parts + 1] = assert(read(input.path))
     end
     return internal.sha256(table.concat(parts, "\0"))
 end
@@ -74,55 +94,49 @@ local function remove_tree(dir)
     os.remove(dir)
 end
 
--- target: {triple, arch}; mode: speed|size|debug; options: {verbose, getenv}
--- -> path of runtime.o, cached (bool) | nil, error
-function runtime.object(target, mode, options)
+-- Compiles the .c files of spec and joins them (ld.lld -r) into a
+-- relocatable object, cached in <cache>/<spec.name>/<key>/<spec.name>.o.
+-- spec: {name, label ("the runtime"), root, sources (.c relative to root),
+--        inputs ({name, path}: what goes into the key), includes (dirs)}
+-- -> path of the object, cached (bool) | nil, error
+local function cached_object(target, mode, options, spec)
     options = options or {}
-    local prefix = internal.prefix()
-    local bundle = prefix .. "/lib/luna/targets/" .. target.triple
+    local bundle = internal.prefix() .. "/lib/luna/targets/" .. target.triple
     if not internal.stat(bundle .. "/luna.cfg") then
         return nil, ("target not installed: %s (missing %s)"):format(target.triple, bundle)
     end
-    local source_dir = runtime.source_dir()
-    local files = internal.list(source_dir)
-    if not files then
-        return nil, "runtime sources missing in " .. source_dir
-    end
-    table.sort(files)
     local cache, cache_err = runtime.cache_dir(options.getenv)
     if not cache then
         return nil, cache_err
     end
 
-    local key = cache_key(target, mode, source_dir, files, bundle)
-    local final_dir = ("%s/runtime/%s"):format(cache, key:sub(1, 32))
-    local final = final_dir .. "/runtime.o"
+    local key = cache_key(target, mode, spec, bundle)
+    local final_dir = ("%s/%s/%s"):format(cache, spec.name, key:sub(1, 32))
+    local final = ("%s/%s.o"):format(final_dir, spec.name)
     if internal.stat(final) then
         return final, true
     end
 
     -- It is compiled in a directory of this process and the result is
     -- published with rename (atomic): parallel builds do not collide.
-    local work = ("%s/tmp/%d-%s"):format(cache, internal.pid(), key:sub(1, 16))
+    local work = ("%s/tmp/%d-%s-%s"):format(cache, internal.pid(), spec.name, key:sub(1, 16))
     local ok, err = internal.mkdir_p(work)
     if not ok then
         return nil, err
     end
-    local jobs, objects, sources = {}, {}, {}
-    for _, name in ipairs(files) do
-        if name:match("%.c$") then
-            local object = work .. "/" .. (name:gsub("%.c$", ".o"))
-            sources[#sources + 1] = name
-            local job = {"cc", "--target=" .. target.triple, "-I" .. source_dir}
-            for _, flag in ipairs(runtime.CFLAGS[mode]) do job[#job + 1] = flag end
-            for _, flag in ipairs(COMMON) do job[#job + 1] = flag end
-            job[#job + 1] = "-c"
-            job[#job + 1] = source_dir .. "/" .. name
-            job[#job + 1] = "-o"
-            job[#job + 1] = object
-            jobs[#jobs + 1] = job
-            objects[#objects + 1] = object
-        end
+    local jobs, objects = {}, {}
+    for _, source in ipairs(spec.sources) do
+        local object = work .. "/" .. (source:gsub("/", "_"):gsub("%.c$", ".o"))
+        local job = {"cc", "--target=" .. target.triple}
+        for _, dir in ipairs(spec.includes) do job[#job + 1] = "-I" .. dir end
+        for _, flag in ipairs(runtime.CFLAGS[mode]) do job[#job + 1] = flag end
+        for _, flag in ipairs(COMMON) do job[#job + 1] = flag end
+        job[#job + 1] = "-c"
+        job[#job + 1] = spec.root .. "/" .. source
+        job[#job + 1] = "-o"
+        job[#job + 1] = object
+        jobs[#jobs + 1] = job
+        objects[#objects + 1] = object
     end
     if options.verbose then
         for _, job in ipairs(jobs) do
@@ -132,28 +146,88 @@ function runtime.object(target, mode, options)
     local compiled, failed = internal.run(jobs)
     if not compiled then
         remove_tree(work)
-        return nil, "compiling the runtime failed: " .. sources[failed] .. " (see the error above)"
+        return nil, ("compiling %s failed: %s (see the error above)"):format(spec.label, spec.sources[failed])
     end
 
-    local link = {"ld.lld", "-r", "-o", work .. "/runtime.o"}
+    local joined = ("%s/%s.o"):format(work, spec.name)
+    local link = {"ld.lld", "-r", "-o", joined}
     for _, object in ipairs(objects) do link[#link + 1] = object end
     if options.verbose then
         io.stderr:write("luna ", table.concat(link, " "), "\n")
     end
     if not internal.run({link}, 1) then
         remove_tree(work)
-        return nil, "linking the runtime failed (see the error above)"
+        return nil, ("linking %s failed (see the error above)"):format(spec.label)
     end
 
     ok, err = internal.mkdir_p(final_dir)
     if ok then
-        ok, err = os.rename(work .. "/runtime.o", final)
+        ok, err = os.rename(joined, final)
     end
     remove_tree(work)
     if not ok then
         return nil, err
     end
     return final, false
+end
+
+local function c_sources(files)
+    local sources = {}
+    for _, file in ipairs(files) do
+        if file:match("%.c$") then
+            sources[#sources + 1] = file
+        end
+    end
+    return sources
+end
+
+local function inputs_of(dir, files, label)
+    local inputs = {}
+    for _, file in ipairs(files) do
+        inputs[#inputs + 1] = {name = label .. file, path = dir .. "/" .. file}
+    end
+    return inputs
+end
+
+-- The runtime: Lua VM + src/runtime/runtime.c.
+-- target: {triple, arch}; mode: speed|size|debug; options: {verbose, getenv}
+-- -> path of runtime.o, cached (bool) | nil, error
+function runtime.object(target, mode, options)
+    local source_dir = runtime.source_dir()
+    local files = files_under(source_dir)
+    if not files then
+        return nil, "runtime sources missing in " .. source_dir
+    end
+    return cached_object(target, mode, options, {
+        name = "runtime", label = "the runtime", root = source_dir,
+        sources = c_sources(files), inputs = inputs_of(source_dir, files, ""),
+        includes = {source_dir},
+    })
+end
+
+-- A native @std module (lib/luna/std/<name>/: native.c + deps/), with the
+-- Lua headers of the runtime and std/std.h.
+-- -> path of the object, cached (bool) | nil, error
+function runtime.std_object(name, target, mode, options)
+    local std_dir = internal.prefix() .. "/lib/luna/std"
+    local root = std_dir .. "/" .. name
+    local files = files_under(root)
+    if not files or not internal.stat(root .. "/native.c") then
+        return nil, ("native module not installed: @std.%s (missing %s/native.c)"):format(name, root)
+    end
+    local source_dir = runtime.source_dir()
+    local inputs = inputs_of(root, files, name .. "/")
+    inputs[#inputs + 1] = {name = "std.h", path = std_dir .. "/std.h"}
+    for _, header in ipairs(files_under(source_dir) or {}) do
+        if header:match("%.h$") then
+            inputs[#inputs + 1] = {name = "runtime/" .. header, path = source_dir .. "/" .. header}
+        end
+    end
+    return cached_object(target, mode, options, {
+        name = "std-" .. name, label = "@std." .. name, root = root,
+        sources = c_sources(files), inputs = inputs,
+        includes = {internal.prefix() .. "/lib/luna", source_dir},
+    })
 end
 
 return runtime

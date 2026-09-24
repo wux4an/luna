@@ -1,5 +1,6 @@
--- The main.c of a binary: data only (bytecode and module table). The
--- loading logic is in src/runtime/runtime.c, compiled once per target.
+-- The main.c of a binary: data only (bytecode, table of modules and of
+-- native @std modules). The loading logic is in src/runtime/runtime.c,
+-- compiled once per target.
 local codegen = {}
 
 -- Safe C literal for any string (paths with quotes, \, UTF-8...).
@@ -43,9 +44,26 @@ function codegen.main_c(program)
         rows[#rows + 1] = "};"
         parts[#parts + 1] = table.concat(rows, "\n")
     end
+    -- Native @std modules: each one exports luaopen_std_<name> (its object is
+    -- linked separately, see luna.build.runtime.std_object).
+    local natives = program.natives or {}
+    if #natives == 0 then
+        parts[#parts + 1] = "static const struct luna_bundle_native natives[1] = {{0, 0}};"
+    else
+        local rows = {}
+        for _, name in ipairs(natives) do
+            rows[#rows + 1] = ("int luaopen_std_%s(lua_State *L);"):format(name)
+        end
+        rows[#rows + 1] = "static const struct luna_bundle_native natives[] = {"
+        for _, name in ipairs(natives) do
+            rows[#rows + 1] = ("    {%s, luaopen_std_%s},"):format(codegen.c_string("@std." .. name), name)
+        end
+        rows[#rows + 1] = "};"
+        parts[#parts + 1] = table.concat(rows, "\n")
+    end
     parts[#parts + 1] = ("int main(int argc, char **argv) {\n"
-        .. "    return luna_runtime_bundle_main(argc, (const char **)argv, &entry, modules, %d);\n}\n")
-        :format(#program.modules)
+        .. "    return luna_runtime_bundle_main(argc, (const char **)argv, &entry, modules, %d, natives, %d);\n}\n")
+        :format(#program.modules, #natives)
     return table.concat(parts, "\n\n")
 end
 

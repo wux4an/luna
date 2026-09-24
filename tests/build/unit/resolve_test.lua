@@ -79,6 +79,16 @@ test("Lua @std: goes in once, under its canonical name, from the embedded copy",
     test.eq(module.bytecode:sub(1, 4), "\27Lua")
 end)
 
+test("native @std: goes to natives, once, without bytecode", function()
+    local program = assert(resolve.program(FIXTURES .. "/stdjson/main.lua"))
+    test.eq(program.natives, {"json"})
+    test.eq(#program.modules, 0)
+end)
+
+test("no native @std modules: empty natives", function()
+    test.eq(assert(resolve.program(FIXTURES .. "/app/main.lua")).natives, {})
+end)
+
 test("unknown @std: error with file:line", function()
     local program, err = resolve.program(FIXTURES .. "/stdunknown/main.lua")
     test.eq(program, nil)

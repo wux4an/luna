@@ -106,6 +106,8 @@ int luna_runtime_main(const char *progname, int argc, const char **argv,
  * (the preload callback receives no data). */
 static const struct luna_bundle_module *bundle_modules;
 static size_t bundle_count;
+static const struct luna_bundle_native *bundle_natives;
+static size_t bundle_native_count;
 
 /* package.preload loader: like `luna run`, it runs the chunk with the
  * module name as argument and returns its result. */
@@ -130,6 +132,10 @@ static void preload_bundle(lua_State *L) {
         lua_pushcclosure(L, require_bundled, 1);
         lua_setfield(L, -2, bundle_modules[i].name);
     }
+    for (size_t i = 0; i < bundle_native_count; ++i) {
+        lua_pushcfunction(L, bundle_natives[i].open);
+        lua_setfield(L, -2, bundle_natives[i].name);
+    }
     lua_pop(L, 2);
 }
 
@@ -140,9 +146,12 @@ static int load_entry(lua_State *L, void *data) {
 
 int luna_runtime_bundle_main(int argc, const char **argv,
                              const struct luna_bundle_module *entry,
-                             const struct luna_bundle_module *modules, size_t count) {
+                             const struct luna_bundle_module *modules, size_t count,
+                             const struct luna_bundle_native *natives, size_t native_count) {
     bundle_modules = modules;
     bundle_count = count;
+    bundle_natives = natives;
+    bundle_native_count = native_count;
     const char *slash = strrchr(argv[0], '/');
     const char *progname = slash ? slash + 1 : argv[0];
     return luna_runtime_main(progname, argc, argv, preload_bundle, load_entry, (void *)entry);

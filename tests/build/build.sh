@@ -76,6 +76,30 @@ if log="$(build tests/build/fixtures/stdlua/main.lua -o "$out/stdlua" 2>&1)"; th
         || fail "@std.test in a binary: same as luna run, alias included" "$(printf 'expected:\n%s\ngot:\n%s' "$expected" "$got")"
 else fail "@std.test in a binary: compiles" "$log"; fi
 
+# --- native @std (json) ----------------------------------------------------------
+expected="$(env -i "$luna" run tests/build/fixtures/stdjson/main.lua 2>&1)"
+if log="$(build tests/build/fixtures/stdjson/main.lua -o "$out/stdjson" 2>&1)"; then
+    got="$(cd / && env -i "$out/stdjson" 2>&1)"
+    [ "$got" = "$expected" ] && pass "@std.json in a binary: same as luna run" \
+        || fail "@std.json in a binary: same as luna run" "$(printf 'expected:\n%s\ngot:\n%s' "$expected" "$got")"
+else fail "@std.json in a binary: compiles" "$log"; fi
+
+got="$(build tests/build/fixtures/stdjson/main.lua -o "$out/stdjson2" -v 2>&1)"
+if [ $? -eq 0 ] && ! echo "$got" | grep -q "ld.lld -r"; then
+    pass "@std.json: the second build uses the cache (runtime and module)"
+else fail "@std.json: the second build uses the cache (runtime and module)" "$got"; fi
+
+# Only the native modules used go in: symbols with -O debug (speed/size strip the table).
+build tests/build/fixtures/hello/hello.lua -O debug -o "$out/hello-syms" >/dev/null 2>&1
+build tests/build/fixtures/stdjson/main.lua -O debug -o "$out/stdjson-syms" >/dev/null 2>&1
+hello_syms="$(env -i "$luna" nm "$out/hello-syms" 2>&1)"
+json_syms="$(env -i "$luna" nm "$out/stdjson-syms" 2>&1)"
+if echo "$hello_syms" | grep -q " main$" && ! echo "$hello_syms" | grep -q "cJSON_\|luaopen_std_"; then
+    pass "hello carries no native modules"
+else fail "hello carries no native modules" "$(echo "$hello_syms" | grep "cJSON_\|luaopen_std_\| main$" | head)"; fi
+echo "$json_syms" | grep -q " T luaopen_std_json$" && echo "$json_syms" | grep -q " T cJSON_Parse" \
+    && pass "the json app carries @std.json and cJSON" || fail "the json app carries @std.json and cJSON" "$(echo "$json_syms" | head)"
+
 # --- build errors ------------------------------------------------------------
 expect_build_error() { # name, pattern, arguments...
     name="$1"; pattern="$2"; shift 2
@@ -156,6 +180,13 @@ for bundle in "$root"/lib/luna/targets/*; do
         [ "$got" = "$expected" ] && pass "cross $arch: same as luna run (qemu)" \
             || fail "cross $arch: same as luna run (qemu)" "expected: $expected
 got: $got"
+        json_expected="$(env -i "$luna" run tests/build/fixtures/stdjson/main.lua 2>&1)"
+        if log="$(build tests/build/fixtures/stdjson/main.lua -o "$out/stdjson-$arch" -t "linux/$arch" 2>&1)"; then
+            got="$(cd / && env -i "$qemu" "$out/stdjson-$arch" 2>&1)"
+            [ "$got" = "$json_expected" ] && pass "cross $arch: @std.json same as luna run (qemu)" \
+                || fail "cross $arch: @std.json same as luna run (qemu)" "expected: $json_expected
+got: $got"
+        else fail "cross $arch: @std.json compiles" "$log"; fi
     fi
 done
 
