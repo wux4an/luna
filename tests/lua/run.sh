@@ -55,7 +55,7 @@ else fail "std.x alias: a missing module is still a require error" "$got"; fi
 # @std.test: live output, messages with file:line, deep eq, raises,
 # describe/each and errors outside a test. Tracebacks (errors of the test
 # itself) are checked apart: their frames are not part of the contract.
-f=tests/lua/fixtures/std_test.lua
+f=tests/lua/fixtures/std_fixture.lua
 got="$(env -i "$luna" run "$f" 2>&1)"; code=$?
 expected="$(cat <<EOF
   ✓ passes

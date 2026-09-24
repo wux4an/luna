@@ -1,4 +1,11 @@
 {
   "runtime.version": "Lua 5.1",
-  "workspace.ignoreDir": ["deps", "build", "lib", "vendor", ".downloads"]
+  "workspace.ignoreDir": [
+    "deps",
+    "build",
+    "lib",
+    "vendor",
+    ".downloads",
+    "tests/test/fixtures/crash_syntax.lua"
+  ]
 }

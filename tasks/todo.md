@@ -18,7 +18,7 @@ runtime also need `xmake bootstrap`.
   - Verify: fixtures in `tests/lua/` run with `luna run`.
   - Files: `src/std/test/test.lua`, `tests/lua/`. (M)
 
-- [ ] **T4: `luna test`**
+- [x] **T4: `luna test`**
   - Acceptance: discovery in files/directories, `--filter`, one process per file, crash = failure, summary, exit code; in `luna --help`.
   - Verify: `tests/test/run.sh` (new, in `xmake smoke`); `tests/compiler/tools.sh` (help).
   - Files: `src/test/*.lua`, `src/cmd/cmd_test.{c,h}`, `src/main.c`, `xmake.lua`, `tests/test/`. (M)
