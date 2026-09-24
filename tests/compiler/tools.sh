@@ -42,6 +42,31 @@ if run "$out/ar" rcs "$out/libsym.a" "$out/util.o" 2>/dev/null && run "$out/ranl
     pass "ar and ranlib invoked through a symlink"
 else fail "ar and ranlib invoked through a symlink"; fi
 
+# --- objcopy / strip ---------------------------------------------------------------
+size_of() { wc -c < "$1"; }
+run "$luna" cc -O0 "$src/hello.c" -o "$out/hello_syms" 2>/dev/null
+if log="$(run "$luna" strip -o "$out/hello_stripped" "$out/hello_syms" 2>&1)"; then
+    got="$(run "$out/hello_stripped" 2>&1)"
+    if [ "$(size_of "$out/hello_stripped")" -lt "$(size_of "$out/hello_syms")" ] && [ "$got" = "hello from C" ]; then
+        pass "strip: shrinks the binary and it still runs"
+    else fail "strip: shrinks the binary and it still runs" "$got"; fi
+else fail "strip" "$log"; fi
+
+run "$luna" cc -g -c "$src/hello.c" -o "$out/hello_g.o" 2>/dev/null
+if log="$(run "$luna" objcopy --strip-debug "$out/hello_g.o" "$out/hello_nodebug.o" 2>&1)" &&
+   log="$(run "$luna" cc "$out/hello_nodebug.o" -o "$out/hello_nodebug" 2>&1)"; then
+    got="$(run "$out/hello_nodebug" 2>&1)"
+    if [ "$(size_of "$out/hello_nodebug.o")" -lt "$(size_of "$out/hello_g.o")" ] && [ "$got" = "hello from C" ]; then
+        pass "objcopy --strip-debug: removes debug info and the object still links"
+    else fail "objcopy --strip-debug: removes debug info and the object still links" "$got"; fi
+else fail "objcopy --strip-debug" "$log"; fi
+
+for tool in strip objcopy; do ln -s "$luna" "$out/$tool"; done
+if run "$out/strip" -o "$out/hello_sym_strip" "$out/hello_syms" 2>/dev/null &&
+   run "$out/objcopy" --strip-debug "$out/hello_g.o" "$out/hello_sym_objcopy.o" 2>/dev/null; then
+    pass "strip and objcopy invoked through a symlink"
+else fail "strip and objcopy invoked through a symlink"; fi
+
 # --- compiler-rt ---------------------------------------------------------------
 cat > "$out/overflow.c" <<'EOF'
 #include <limits.h>

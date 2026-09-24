@@ -39,16 +39,42 @@ local host_bundle = "lib/luna/host/x86_64-unknown-linux-musl"
 if in_gen0 then
     -- NOTE: Gen 0 (Alpine container)
 
+    --- Options of the LLVM tools: .td -> .inc with the image's llvm-tblgen ---
+    -- Each tool generates into build/gen0/tblgen/<tool>/ (several of them
+    -- produce an "Opts.inc") and its .cpp files compile with that directory.
+    -- before_buildcmd_file runs before the target's .cpp files are compiled.
+    rule("llvm.tablegen")
+        set_extensions(".td")
+        before_buildcmd_file(function (target, batchcmds, sourcefile, opt)
+            local llvm = os.getenv("LUNA_LLVM_ROOT")
+            local tooldir = path.directory(sourcefile)
+            local outputdir = path.join(os.projectdir(), "build/gen0/tblgen", path.filename(tooldir))
+            local output = path.join(outputdir, path.basename(sourcefile) .. ".inc")
+            batchcmds:show_progress(opt.progress, "${color.build.object}tablegen %s", sourcefile)
+            batchcmds:mkdir(outputdir)
+            batchcmds:vrunv(path.join(llvm, "bin/llvm-tblgen"), {"-gen-opt-parser-defs",
+                "-I", path.join(llvm, "include"), "-I", tooldir, sourcefile, "-o", output})
+            -- The .td files include each other (CommonOpts.td): any of them invalidates.
+            batchcmds:add_depfiles(os.files(path.join(tooldir, "*.td")))
+            batchcmds:set_depmtime(os.mtime(output))
+            batchcmds:set_depcache(target:dependfile(output))
+        end)
+    rule_end()
+
     --- Backend: the only C++ in the project, compiled only here ---
     target("luna_backend_objs")
         set_kind("static")
         set_default(false)
         set_targetdir("build/gen0")
+        add_rules("llvm.tablegen")
         add_files("src/backend/*.cpp")
         add_files(path.join(llvm_src, "clang/tools/driver/cc1_main.cpp"),
                   path.join(llvm_src, "clang/tools/driver/cc1as_main.cpp"))
-        -- LLVM tools, unchanged, from the LLVM clone.
+        -- LLVM tools, unchanged, from the LLVM clone. The .td files that
+        -- are only included from others produce no .inc of their own.
         add_files(path.join(llvm_src, "llvm/tools/llvm-ar/*.cpp"))
+        add_files(path.join(llvm_src, "llvm/tools/llvm-objcopy/*.td|CommonOpts.td"))
+        add_files(path.join(llvm_src, "llvm/tools/llvm-objcopy/*.cpp"), {includedirs = "build/gen0/tblgen/llvm-objcopy"})
         add_includedirs("src/backend")
         add_sysincludedirs("vendor/backend/include")
 

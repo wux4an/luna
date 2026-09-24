@@ -16,7 +16,7 @@ green and a commit.
 ### Checkpoint 1
 - [x] `xmake smoke` and `xmake bootstrap` green
 
-- [ ] **T3: TableGen in gen 0 + `luna objcopy`/`strip`**
+- [x] **T3: TableGen in gen 0 + `luna objcopy`/`strip`**
   - Acceptance: `.inc` files generated in the container; strip removes `.symtab`; `objcopy --strip-debug` removes `.debug_*`.
   - Verify: `tests/compiler/tools.sh`.
   - Files: `src/backend/tools.cpp`, `xmake.lua`. (M)

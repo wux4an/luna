@@ -21,6 +21,7 @@
 #include "llvm/Support/LLVMDriver.h"
 
 int llvm_ar_main(int argc, char **argv, const llvm::ToolContext &);
+int llvm_objcopy_main(int argc, char **argv, const llvm::ToolContext &);
 
 namespace {
 
@@ -33,6 +34,8 @@ struct Tool {
 constexpr Tool kTools[] = {
     {"ar", llvm_ar_main},
     {"ranlib", llvm_ar_main},
+    {"objcopy", llvm_objcopy_main},
+    {"strip", llvm_objcopy_main},
 };
 
 const Tool *find_tool(llvm::StringRef name) {
