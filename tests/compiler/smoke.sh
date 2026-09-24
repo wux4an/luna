@@ -65,8 +65,9 @@ if run "$luna" cc -c "$src/broken.c" -o "$out/broken.o" >/dev/null 2>&1; then
 else echo "ok    compile error returns != 0"; fi
 
 for f in "$out/hello_c" "$out/hello_cpp"; do
-    if readelf -lW "$f" 2>/dev/null | grep -q INTERP; then
-        echo "FAIL  $(basename "$f") is not static"; fails=$((fails + 1)); fi
+    segs="$(run "$luna" readelf -lW "$f" 2>&1)"
+    if ! echo "$segs" | grep -q LOAD || echo "$segs" | grep -q INTERP; then
+        echo "FAIL  $(basename "$f") is not static"; echo "$segs" | sed 's/^/      /'; fails=$((fails + 1)); fi
 done
 
 for bundle in "$root"/lib/luna/targets/*; do

@@ -75,6 +75,10 @@ if in_gen0 then
         add_files(path.join(llvm_src, "llvm/tools/llvm-ar/*.cpp"))
         add_files(path.join(llvm_src, "llvm/tools/llvm-objcopy/*.td|CommonOpts.td"))
         add_files(path.join(llvm_src, "llvm/tools/llvm-objcopy/*.cpp"), {includedirs = "build/gen0/tblgen/llvm-objcopy"})
+        add_files(path.join(llvm_src, "llvm/tools/llvm-nm/*.td"))
+        add_files(path.join(llvm_src, "llvm/tools/llvm-nm/*.cpp"), {includedirs = "build/gen0/tblgen/llvm-nm"})
+        add_files(path.join(llvm_src, "llvm/tools/llvm-readobj/*.td"))
+        add_files(path.join(llvm_src, "llvm/tools/llvm-readobj/*.cpp"), {includedirs = "build/gen0/tblgen/llvm-readobj"})
         add_includedirs("src/backend")
         add_sysincludedirs("vendor/backend/include")
 

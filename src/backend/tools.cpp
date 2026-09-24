@@ -22,6 +22,8 @@
 
 int llvm_ar_main(int argc, char **argv, const llvm::ToolContext &);
 int llvm_objcopy_main(int argc, char **argv, const llvm::ToolContext &);
+int llvm_nm_main(int argc, char **argv, const llvm::ToolContext &);
+int llvm_readobj_main(int argc, char **argv, const llvm::ToolContext &);
 
 namespace {
 
@@ -36,6 +38,8 @@ constexpr Tool kTools[] = {
     {"ranlib", llvm_ar_main},
     {"objcopy", llvm_objcopy_main},
     {"strip", llvm_objcopy_main},
+    {"nm", llvm_nm_main},
+    {"readelf", llvm_readobj_main},
 };
 
 const Tool *find_tool(llvm::StringRef name) {

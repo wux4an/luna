@@ -67,6 +67,37 @@ if run "$out/strip" -o "$out/hello_sym_strip" "$out/hello_syms" 2>/dev/null &&
     pass "strip and objcopy invoked through a symlink"
 else fail "strip and objcopy invoked through a symlink"; fi
 
+# --- nm / readelf ------------------------------------------------------------------
+got="$(run "$luna" nm "$out/util.o" 2>&1)"
+echo "$got" | grep -q " T util_value$" && pass "nm: lists the defined symbol" || fail "nm: lists the defined symbol" "$got"
+
+got="$(run "$luna" nm -u "$out/hello_g.o" 2>&1)"
+echo "$got" | grep -q " U puts$\| U printf$" && pass "nm -u: lists the undefined symbols" \
+    || fail "nm -u: lists the undefined symbols" "$got"
+
+got="$(run "$luna" readelf -h "$out/hello_syms" 2>&1)"
+echo "$got" | grep -q "Advanced Micro Devices X86-64" && echo "$got" | grep -q "EXEC\|DYN" \
+    && pass "readelf -h: reads the ELF header" || fail "readelf -h: reads the ELF header" "$got"
+
+got="$(run "$luna" readelf -lW "$out/hello_syms" 2>&1)"
+echo "$got" | grep -q "LOAD" && ! echo "$got" | grep -q "INTERP" \
+    && pass "readelf -l: static, no INTERP" || fail "readelf -l: static, no INTERP" "$got"
+
+# strip and objcopy, checked section by section with luna readelf.
+sections() { run "$luna" readelf -SW "$1" 2>&1; }
+if sections "$out/hello_syms" | grep -q " \.symtab " && ! sections "$out/hello_stripped" | grep -q " \.symtab "; then
+    pass "strip: removes .symtab"
+else fail "strip: removes .symtab" "$(sections "$out/hello_stripped")"; fi
+if sections "$out/hello_g.o" | grep -q " \.debug_info " && ! sections "$out/hello_nodebug.o" | grep -q " \.debug_"; then
+    pass "objcopy --strip-debug: removes the .debug_* sections"
+else fail "objcopy --strip-debug: removes the .debug_* sections" "$(sections "$out/hello_nodebug.o")"; fi
+
+for tool in nm readelf; do ln -s "$luna" "$out/$tool"; done
+if run "$out/nm" "$out/util.o" 2>/dev/null | grep -q "util_value" &&
+   run "$out/readelf" -h "$out/util.o" 2>/dev/null | grep -q "REL"; then
+    pass "nm and readelf invoked through a symlink"
+else fail "nm and readelf invoked through a symlink"; fi
+
 # --- compiler-rt ---------------------------------------------------------------
 cat > "$out/overflow.c" <<'EOF'
 #include <limits.h>

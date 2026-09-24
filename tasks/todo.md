@@ -21,7 +21,7 @@ green and a commit.
   - Verify: `tests/compiler/tools.sh`.
   - Files: `src/backend/tools.cpp`, `xmake.lua`. (M)
 
-- [ ] **T4: `luna nm` and `luna readelf`**
+- [x] **T4: `luna nm` and `luna readelf`**
   - Acceptance: symbols and headers of the three targets; existing tests without the host's `readelf`/`od`.
   - Verify: every suite.
   - Files: `src/backend/tools.cpp`, `xmake.lua`, `tests/…`. (M)

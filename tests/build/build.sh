@@ -22,9 +22,10 @@ if log="$(build tests/build/fixtures/hello/hello.lua -o "$out/hello" 2>&1)"; the
 else fail "hello: compiles" "$log"; fi
 got="$(env -i "$out/hello" 2>&1)"
 [ "$got" = "hello from a binary" ] && pass "hello: runs in an empty environment" || fail "hello: runs in an empty environment" "$got"
-if [ -f "$out/hello" ] && ! readelf -lW "$out/hello" 2>/dev/null | grep -q INTERP; then
+segs="$(env -i "$luna" readelf -lW "$out/hello" 2>&1)"
+if echo "$segs" | grep -q LOAD && ! echo "$segs" | grep -q INTERP; then
     pass "hello: static"
-else fail "hello: static"; fi
+else fail "hello: static" "$segs"; fi
 size="$(wc -c < "$out/hello" 2>/dev/null || echo 999999999)"
 [ "$size" -lt 409600 ] && pass "hello: $size bytes (< 400 KB)" || fail "hello: $size bytes (< 400 KB)"
 
@@ -117,7 +118,7 @@ for mode in speed size debug; do
 done
 size="$(wc -c < "$out/hello-size")"
 [ "$size" -lt 409600 ] && pass "-O size: $size bytes (< 400 KB)" || fail "-O size: $size bytes (< 400 KB)"
-if readelf -SW "$out/hello-debug" 2>/dev/null | grep -q "\.debug_info"; then
+if env -i "$luna" readelf -SW "$out/hello-debug" 2>&1 | grep -q "\.debug_info"; then
     pass "-O debug: keeps the debug information"
 else fail "-O debug: keeps the debug information"; fi
 
@@ -128,16 +129,16 @@ for bundle in "$root"/lib/luna/targets/*; do
     arch="${triple%%-*}"
     case "$arch" in
         x86_64) continue ;;
-        aarch64) machine=183 ;;
-        riscv64) machine=243 ;;
+        aarch64) machine=AArch64 ;;
+        riscv64) machine=RISC-V ;;
         *) continue ;;
     esac
     if ! log="$(build tests/build/fixtures/app/main.lua -o "$out/app-$arch" -t "linux/$arch" 2>&1)"; then
         fail "cross $arch: compiles" "$log"; continue
     fi
-    got="$(od -An -tu2 -j18 -N2 "$out/app-$arch" | tr -d ' ')"
-    [ "$got" = "$machine" ] && pass "cross $arch: $arch ELF (e_machine $machine)" \
-        || fail "cross $arch: $arch ELF (e_machine $machine)" "e_machine = $got"
+    got="$(env -i "$luna" readelf -h "$out/app-$arch" 2>&1 | sed -n 's/^ *Machine: *//p')"
+    [ "$got" = "$machine" ] && pass "cross $arch: $arch ELF (Machine: $machine)" \
+        || fail "cross $arch: $arch ELF (Machine: $machine)" "Machine: $got"
     qemu="$(command -v "qemu-$arch" || true)"
     if [ -n "$qemu" ]; then
         got="$(cd / && env -i "$qemu" "$out/app-$arch" 2>&1)"

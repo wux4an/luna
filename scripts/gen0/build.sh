@@ -15,7 +15,7 @@ src="$root/.downloads/llvm-project-${llvm_tag#llvmorg-}"
 # What luna takes from the LLVM clone: LLD's sources and, compiled unchanged
 # into the backend (xmake.lua reads LUNA_LLVM_SRC), Clang's cc1_main/
 # cc1as_main and the LLVM tools.
-llvm_paths="lld cmake libunwind/include clang/tools/driver llvm/tools/llvm-ar llvm/tools/llvm-objcopy"
+llvm_paths="lld cmake libunwind/include clang/tools/driver llvm/tools/llvm-ar llvm/tools/llvm-nm llvm/tools/llvm-objcopy llvm/tools/llvm-readobj"
 export LUNA_LLVM_SRC="$src"
 backend="$root/vendor/backend"
 
