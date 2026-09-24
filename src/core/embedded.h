@@ -19,12 +19,14 @@
 
 #include <stddef.h>
 
-/* Lua modules embedded in luna as source (today: the `luna build`
- * pipeline, the .lua files of src/build/). xmake generates the table
- * (scripts/xmake/embed_lua.lua) and it ends with an entry whose name is NULL. */
+/* Lua modules embedded in luna as source: the internal `luna.*` ones (the
+ * `luna build` pipeline, src/build/) and the `@std.*` ones written in Lua
+ * (src/std/<name>/<name>.lua). xmake generates the table
+ * (scripts/xmake/embed_lua.lua), sorted by name, and it ends with an
+ * entry whose name is NULL. */
 struct luna_embedded_lua {
-    const char *name;      /* name for require: "luna.build.cli" */
-    const char *chunkname; /* "@src/build/cli.lua", for tracebacks */
+    const char *name;      /* name for require: "luna.build.cli", "@std.test" */
+    const char *chunkname; /* "@src/build/cli.lua", "@std/test.lua": tracebacks */
     const unsigned char *data;
     size_t size;
 };

@@ -248,17 +248,32 @@ else
         end)
 
         add_files("src/main.c", "src/cmd/cmd_run.c", "src/cmd/cmd_build.c", "src/std/*.c",
-                  "src/runtime/*.c", "src/core/compiler.c", "src/core/sha256.c")
+                  "src/std/*/native.c", "src/runtime/*.c", "src/core/compiler.c", "src/core/sha256.c")
         add_includedirs("src", "src/backend")
 
-        -- The `luna build` pipeline (src/build/*.lua) is embedded as
-        -- source; see src/core/embedded.h.
+        -- Embedded Lua sources (src/core/embedded.h): the `luna build`
+        -- pipeline (src/build/*.lua -> luna.build.*) and the @std modules
+        -- written in Lua (src/std/<name>/<name>.lua without native.c, which in a
+        -- native module is only the annotation stub).
         on_load(function (target)
             import("embed_lua", {rootdir = path.join(os.projectdir(), "scripts/xmake")})
-            local output = path.join(os.projectdir(), "build/gen/embedded_lua.c")
+            local root = os.projectdir()
+            local modules = {}
+            for _, file in ipairs(os.files(path.join(root, "src/build/*.lua"))) do
+                table.insert(modules, {name = "luna.build." .. path.basename(file), file = file,
+                                       chunkname = "@" .. path.relative(file, root)})
+            end
+            for _, dir in ipairs(os.dirs(path.join(root, "src/std/*"))) do
+                local name = path.filename(dir)
+                local file = path.join(dir, name .. ".lua")
+                if os.isfile(file) and not os.isfile(path.join(dir, "native.c")) then
+                    table.insert(modules, {name = "@std." .. name, file = file,
+                                           chunkname = "@std/" .. name .. ".lua"})
+                end
+            end
+            local output = path.join(root, "build/gen/embedded_lua.c")
             os.mkdir(path.directory(output))
-            target:add("files", embed_lua.generate(path.join(os.projectdir(), "src/build"),
-                                                   "luna.build", output))
+            target:add("files", embed_lua.generate(modules, output))
         end)
 
         -- Fetched into deps/ (scripts/deps.lock): luna itself compiles them, so

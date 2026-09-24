@@ -19,8 +19,12 @@
 
 #include "lua.h"
 
-/* Registers the `@std.*` modules in package.preload: they load with
- * require("@std.<name>") and are compiled into the binary. */
+/* Registers the `@std.*` modules in package.preload, native and Lua (docs/
+ * specs/std.md): they load with require("@std.<name>"). The runtime adds
+ * the `std.<name>` alias (src/runtime/runtime.c). */
 void luna_std_preload(lua_State *L);
+
+/* Native modules: src/std/<name>/native.c. */
+int luaopen_std_cc(lua_State *L);
 
 #endif

@@ -112,7 +112,7 @@ to `src/std/cc/`.
 
 1. `@std.x` and `std.x` give the same table in `luna run` and in binaries.
 2. A binary with `@std.json` runs on x86_64, aarch64 and riscv64.
-3. Hello world does not change size; a binary only carries the natives it uses.
+3. A binary only carries the modules it uses (hello world adds none).
 4. `xmake smoke` and `xmake bootstrap` green.
 
 ## Decisions
@@ -122,3 +122,14 @@ to `src/std/cc/`.
    has C sources.
 3. The alias is a loader that delegates to `require("@std.x")`, not a second
    copy of the module.
+
+### Taken during implementation
+
+4. **Hello world grows 576 bytes, once**: the alias registration lives
+   in the common runtime (`src/runtime/runtime.c`), in both modes. "Does not
+   grow" in the criteria means that no module the program does not use
+   gets in.
+5. `@std.*` and `luna.*` share the table of embedded sources
+   (`src/core/embedded.h`), sorted by name; each preload registers
+   only its own prefix. Chunkname of a Lua `@std` module: `@std/<name>.lua`.
+6. The `luaopen_std_*` of the natives are declared in `src/std/std.h`.

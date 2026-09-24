@@ -32,6 +32,42 @@ static int traceback(lua_State *L) {
     return 1;
 }
 
+/* Loader of the std.X alias: delegates to require("@std.X") (name in the
+ * upvalue), so both names return the same table. */
+static int require_std_alias(lua_State *L) {
+    lua_getglobal(L, "require");
+    lua_pushvalue(L, lua_upvalueindex(1));
+    lua_call(L, 1, 1);
+    return 1;
+}
+
+/* For each @std.X in package.preload, registers std.X (docs/specs/std.md).
+ * The names are collected first: adding keys during lua_next is not
+ * valid. */
+static void add_std_aliases(lua_State *L) {
+    lua_getglobal(L, "package");
+    lua_getfield(L, -1, "preload");
+    lua_newtable(L);
+    int count = 0;
+    lua_pushnil(L);
+    while (lua_next(L, -3) != 0) {
+        lua_pop(L, 1);
+        if (lua_type(L, -1) == LUA_TSTRING && strncmp(lua_tostring(L, -1), "@std.", 5) == 0) {
+            lua_pushvalue(L, -1);
+            lua_rawseti(L, -3, ++count);
+        }
+    }
+    for (int i = 1; i <= count; ++i) {
+        lua_rawgeti(L, -1, i);
+        lua_pushstring(L, lua_tostring(L, -1) + 1); /* "std.X" */
+        lua_insert(L, -2);
+        lua_pushcclosure(L, require_std_alias, 1);
+        lua_setfield(L, -4, lua_tostring(L, -2));
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 3);
+}
+
 int luna_runtime_main(const char *progname, int argc, const char **argv,
                       luna_preload_fn preload, luna_load_fn load, void *data) {
     lua_State *L = luaL_newstate();
@@ -42,6 +78,7 @@ int luna_runtime_main(const char *progname, int argc, const char **argv,
     luaL_openlibs(L);
     if (preload)
         preload(L);
+    add_std_aliases(L);
 
     lua_createtable(L, argc - 1, 1);
     for (int i = 0; i < argc; ++i) {

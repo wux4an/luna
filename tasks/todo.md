@@ -8,7 +8,7 @@ runtime also need `xmake bootstrap`.
   - Acceptance: `docs/specs/{std,luna-test,std-json}.md`, `tasks/plan.md`, `tasks/todo.md`.
   - Files: `docs/specs/`, `tasks/`. (S)
 
-- [ ] **T2: std-core in `luna run`**
+- [x] **T2: std-core in `luna run`**
   - Acceptance: `@std.cc` in `src/std/cc/`; Lua `@std` modules embedded and preloaded; `require("std.cc") == require("@std.cc")`.
   - Verify: `tests/lua/run.sh`; `xmake bootstrap`.
   - Files: `src/std/`, `scripts/xmake/embed_lua.lua`, `src/core/compiler.c`, `src/runtime/runtime.c`, `xmake.lua`. (M)

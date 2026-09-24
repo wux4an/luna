@@ -16,19 +16,39 @@
 
 #include "std/std.h"
 
-#include "std/cc.h"
+#include "core/embedded.h"
 
 #include "lauxlib.h"
 
+#include <string.h>
+
+/* package.preload loader for an embedded Lua module (its entry is the
+ * upvalue): like require, it calls the chunk with the module name. */
+static int require_embedded(lua_State *L) {
+    const struct luna_embedded_lua *m = (const struct luna_embedded_lua *)lua_touserdata(L, lua_upvalueindex(1));
+    if (luaL_loadbuffer(L, (const char *)m->data, m->size, m->chunkname) != 0)
+        return lua_error(L);
+    lua_pushstring(L, m->name);
+    lua_call(L, 1, 1);
+    return 1;
+}
+
 void luna_std_preload(lua_State *L) {
-    static const luaL_Reg modules[] = {
+    static const luaL_Reg natives[] = {
         {"@std.cc", luaopen_std_cc},
         {NULL, NULL},
     };
     lua_getglobal(L, "package");
     lua_getfield(L, -1, "preload");
-    for (const luaL_Reg *m = modules; m->name; ++m) {
+    for (const luaL_Reg *m = natives; m->name; ++m) {
         lua_pushcfunction(L, m->func);
+        lua_setfield(L, -2, m->name);
+    }
+    for (const struct luna_embedded_lua *m = luna_embedded_lua; m->name; ++m) {
+        if (strncmp(m->name, "@std.", 5) != 0)
+            continue;
+        lua_pushlightuserdata(L, (void *)m);
+        lua_pushcclosure(L, require_embedded, 1);
         lua_setfield(L, -2, m->name);
     }
     lua_pop(L, 2);

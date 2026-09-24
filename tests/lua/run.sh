@@ -41,6 +41,17 @@ got="$(env -i "$luna" run "$out/args.lua" one two 2>&1)"
 [ "$got" = "$(printf '%s\tone\tone\ttwo' "$out/args.lua")" ] && pass "luna run: arg and ..." \
     || fail "luna run: arg and ..." "$got"
 
+printf 'print(require("std.cc") == require("@std.cc"), type(require("std.cc").run))\n' > "$out/alias.lua"
+got="$(env -i "$luna" run "$out/alias.lua" 2>&1)"
+[ "$got" = "$(printf 'true\tfunction')" ] && pass "std.x alias: the same table as @std.x" \
+    || fail "std.x alias: the same table as @std.x" "$got"
+
+printf 'require("std.missing")\n' > "$out/alias_missing.lua"
+got="$(env -i "$luna" run "$out/alias_missing.lua" 2>&1)"
+if [ $? -ne 0 ] && echo "$got" | grep -q "module 'std.missing' not found"; then
+    pass "std.x alias: a missing module is still a require error"
+else fail "std.x alias: a missing module is still a require error" "$got"; fi
+
 if log="$(env -i "$luna" run tests/lua/cc.lua "$out" 2>&1)"; then pass "@std.cc from Lua"
 else fail "@std.cc from Lua" "$log"; fi
 got="$(env -i "$out/hello" 2>&1)"

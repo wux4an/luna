@@ -1,6 +1,6 @@
 /*
  *  ________________________________
- * / luna/src/std/cc.c              \
+ * / luna/src/std/cc/native.c       \
  * |                                |
  * | @std.cc: the compiler from Lua |
  * |                                |
@@ -14,7 +14,7 @@
  *               ||--|| *
  */
 
-#include "std/cc.h"
+#include "std/std.h"
 
 #include "lauxlib.h"
 

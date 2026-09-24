@@ -419,6 +419,8 @@ void luna_compiler_preload(lua_State *L) {
     lua_pushcfunction(L, luaopen_luna_internal);
     lua_setfield(L, -2, "luna.internal");
     for (const struct luna_embedded_lua *m = luna_embedded_lua; m->name; ++m) {
+        if (strncmp(m->name, "luna.", 5) != 0)
+            continue; /* luna_std_preload registers @std.* */
         lua_pushstring(L, m->name);
         lua_pushcclosure(L, require_embedded, 1);
         lua_setfield(L, -2, m->name);
