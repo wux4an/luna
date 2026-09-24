@@ -3,8 +3,8 @@
 Plan: [`tasks/plan.md`](plan.md). Each task ends with `xmake smoke`
 green and a commit.
 
-- [ ] **T1: compiler-rt runtimes**
-  - Acceptance: every Alpine runtime in each bundle with its per-target name; the bundle stamp includes `target.sh`; UBSan, `--coverage` and `-fprofile-instr-generate` work; static ASan gives a clear error.
+- [x] **T1: compiler-rt runtimes**
+  - Acceptance: every Alpine runtime in each bundle with its per-target name; the bundle stamp includes `target.sh`; UBSan, `--coverage` and `-fprofile-instr-generate` work; ASan, TSan, MSan, LSan, dataflow, type, realtime, fuzzer and memprof are rejected before linking with a message of their own (they do not work in static binaries).
   - Verify: `tests/compiler/tools.sh` (compiler-rt section), cross with qemu.
   - Files: `scripts/target.sh`, `tests/compiler/tools.sh`, `xmake.lua`. (S)
 

@@ -28,7 +28,9 @@
 #include "clang/Driver/Compilation.h"
 #include "clang/Driver/Driver.h"
 #include "clang/Driver/Job.h"
+#include "clang/Driver/SanitizerArgs.h"
 #include "clang/Driver/Tool.h"
+#include "clang/Driver/ToolChain.h"
 #include "clang/Frontend/CompilerInvocation.h"
 #include "clang/Frontend/TextDiagnosticPrinter.h"
 #include "llvm/ADT/SmallString.h"
@@ -87,6 +89,25 @@ std::string install_prefix(llvm::StringRef self) {
         dir = llvm::sys::path::parent_path(dir);
     }
     return llvm::sys::path::parent_path(self).str();
+}
+
+// compiler-rt runtimes that need the dynamic loader or intercept functions
+// with dlsym: in a static binary they fail to link (_DYNAMIC) or produce a
+// broken binary (realtime crashes, fuzzer loses sigaction). Returns the
+// option that asked for one, or nullptr. It uses the same SanitizerArgs that
+// decide which runtime to link, so -fno-sanitize=... is honored.
+const char *static_unsupported_sanitizer(const clang::driver::SanitizerArgs &sanitizers) {
+    if (sanitizers.needsAsanRt()) return "-fsanitize=address";
+    if (sanitizers.needsHwasanRt()) return "-fsanitize=hwaddress";
+    if (sanitizers.needsTsanRt()) return "-fsanitize=thread";
+    if (sanitizers.needsMsanRt()) return "-fsanitize=memory";
+    if (sanitizers.needsLsanRt()) return "-fsanitize=leak";
+    if (sanitizers.needsDfsanRt()) return "-fsanitize=dataflow";
+    if (sanitizers.needsTysanRt()) return "-fsanitize=type";
+    if (sanitizers.needsRtsanRt()) return "-fsanitize=realtime";
+    if (sanitizers.needsFuzzer()) return "-fsanitize=fuzzer";
+    if (sanitizers.needsMemProfRt()) return "-fmemory-profile";
+    return nullptr;
 }
 
 bool expand_response_files(llvm::SmallVectorImpl<const char *> &args,
@@ -156,6 +177,23 @@ extern "C" int luna_cc(int argc, const char *const *argv) {
     std::unique_ptr<clang::driver::Compilation> compilation(driver.BuildCompilation(args));
     if (!compilation || compilation->containsError())
         return 1;
+
+    // Only relevant when linking: with -c, instrumented objects compile
+    // normally.
+    bool links = false;
+    for (const clang::driver::Command &job : compilation->getJobs())
+        links = links || job.getCreator().isLinkJob();
+    if (links) {
+        const clang::driver::SanitizerArgs sanitizers =
+            compilation->getDefaultToolChain().getSanitizerArgs(compilation->getArgs());
+        if (const char *flag = static_unsupported_sanitizer(sanitizers)) {
+            llvm::errs() << "luna: error: " << flag << " is not supported in static binaries: "
+                         << "its runtime needs the dynamic loader. Static binaries support "
+                         << "-fsanitize=undefined, safe-stack, numerical, cfi, kcfi, "
+                         << "function and shadow-call-stack, --coverage and -fprofile-instr-generate.\n";
+            return 1;
+        }
+    }
 
     // The link job points to --ld-path (this binary, see luna.cfg); "ld.lld"
     // is prepended so that main.c dispatches it to LLD.

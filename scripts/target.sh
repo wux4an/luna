@@ -24,7 +24,9 @@ bundle="$root/lib/luna/targets/$triple"
 rtdir="$root/lib/clang/$clang_major/lib/$triple"
 cache="$root/.downloads/alpine/$arch"
 
-lock_sum="$(sha256sum "$lock" | cut -d' ' -f1)"
+# The stamp covers the pinned versions and this script: changing either of
+# them regenerates the bundle.
+lock_sum="$(cat "$lock" "$0" | sha256sum | cut -d' ' -f1)"
 test "$(cat "$bundle/.complete" 2>/dev/null)" = "$lock_sum" && exit 0
 echo "== target bundle $triple (Alpine $branch) =="
 
@@ -74,15 +76,20 @@ ar="${LUNA_LLVM_ROOT:-/usr/lib/llvm22}/bin/llvm-ar"
 "$ar" s "$work/libc++.a"
 mv "$work/libc++.a" "$bundle/usr/lib/libc++.a"
 
-# compiler-rt: builtins and crtbegin/crtend, with the per-target names
-# Clang's driver looks for (lib/<triple>/libclang_rt.builtins.a, ...).
-rt_src="$(find "$work/pkg/compiler-rt" -name 'libclang_rt.builtins*.a' | head -n1)"
-test -n "$rt_src" || { echo "!! compiler-rt without builtins" >&2; exit 1; }
-rt_src_dir="$(dirname "$rt_src")"
-cp "$rt_src" "$rtdir/libclang_rt.builtins.a"
-for crt in crtbegin crtend; do
-    f="$(find "$rt_src_dir" -name "clang_rt.$crt*.o" | head -n1)"
-    test -n "$f" && cp "$f" "$rtdir/clang_rt.$crt.o"
+# compiler-rt: every static runtime (builtins, sanitizers, profile,
+# fuzzer...) and crtbegin/crtend, with the per-target names Clang's driver
+# looks for (lib/<triple>/libclang_rt.<x>.a); Alpine publishes them with an
+# architecture suffix (libclang_rt.<x>-<arch>.a). The .a.syms files are the
+# symbol lists the driver passes along with some runtimes. No .so files:
+# luna only produces static binaries.
+rt_src="$(find "$work/pkg/compiler-rt" -name "libclang_rt.builtins-$arch.a" | head -n1)"
+test -n "$rt_src" || { echo "!! compiler-rt without builtins for $arch" >&2; exit 1; }
+for file in "$(dirname "$rt_src")"/*; do
+    name="$(basename "$file")"
+    case "$name" in
+        libclang_rt.*-"$arch".a | libclang_rt.*-"$arch".a.syms | clang_rt.crt*-"$arch".o)
+            cp "$file" "$rtdir/$(echo "$name" | sed "s/-$arch\././")" ;;
+    esac
 done
 
 # Driver defaults for this target. They go in a Clang config (not in argv)
