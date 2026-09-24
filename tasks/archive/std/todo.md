@@ -46,10 +46,10 @@ runtime also need `xmake bootstrap`.
   - Verify: `tests/build/build.sh`, `runtime`/`codegen` unit tests; `xmake bootstrap`.
   - Files: `src/build/{runtime,codegen,main}.lua`, `src/runtime/runtime.{c,h}`, `xmake.lua`, `tests/build/`. (L → if it grows, split compilation/cache and codegen)
 
-- [ ] **T9: documentation**
+- [x] **T9: documentation**
   - Acceptance: AGENTS.md (status, layout, `@std` architecture, CLI, gotchas); implementation decisions in the specs; specs marked implemented.
   - Files: `AGENTS.md`, `docs/specs/`. (S)
 
 ### Final checkpoint
-- [ ] Success criteria of the three specs
-- [ ] `xmake smoke` and `xmake bootstrap` green; sizes measured
+- [x] Success criteria of the three specs
+- [x] `xmake smoke` and `xmake bootstrap` green; sizes measured (hello 262296 B, +json ~15 KB, +test ~10 KB)

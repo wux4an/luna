@@ -1,7 +1,7 @@
 # Spec: `@std.test` and `luna test`
 
-Status: **approved**. Map: [`std.md`](std.md) (ids `std-test`,
-`luna-test`). Plan and tasks: `tasks/plan.md`, `tasks/todo.md`.
+Status: **implemented** (without `--watch`). Map: [`std.md`](std.md) (ids
+`std-test`, `luna-test`). Plan and tasks: `tasks/archive/std/`.
 
 ## Objective
 
@@ -77,11 +77,11 @@ end)
 
 - Pipeline in embedded Lua (`src/test/*.lua` → `luna.test.*`), like
   `luna build`; `src/cmd/cmd_test.c` only starts it with the common runtime.
-- The parent discovers the files and relaunches `luna test --file <file>`
-  with `luna.internal.run`. The child runs the file and writes
-  `<passed> <failed>` to a report file whose path it gets through an
-  environment variable; the parent reads it. No readable report = failed
-  file. Standard output is not parsed.
+- The parent discovers the files and relaunches `luna test --file <file>
+  --report <path>` with `luna.internal.run`. The child runs the file and
+  writes `<passed> <failed>` to the report (an `os.tmpname()` of the
+  parent); the parent reads it. No readable report = failed file. Standard
+  output is not parsed.
 - `@std.test` exposes the minimum the child needs (counters and filter)
   under an internal field documented as unstable.
 
@@ -116,3 +116,21 @@ end)
    Parallelism is left for later (possible with `internal.run`).
 2. Results through a report file, not through stdout.
 3. `--watch` is left for a spec shared with `luna run --watch`.
+
+### Taken during implementation
+
+4. **The report goes through `--report`, not through an environment variable**: Lua 5.1
+   cannot change a child's environment. `--file`/`--report` are internal and
+   do not show up in the help.
+5. **A file that exits before reporting** (`os.exit`, crash) counts as
+   one failure and its passed tests do not add up: the parent cannot know
+   how many ran.
+6. **Assertion errors are a table inside a test and a string
+   outside**: that way `test.eq` at file level (or with `luna run`) gives a regular
+   error with `file:line`, and inside `test()` it carries no traceback. The
+   test's own errors do carry one, cut at the `xpcall` of `@std.test`.
+7. The fixtures that fail on purpose do not match `*_test.lua`: `luna test`
+   at the root of the repo runs everything it finds (the unit tests of
+   `luna build` and the passing fixtures).
+8. Luna's own unit tests (`tests/build/unit/`) migrated to `@std.test`; their
+   `assert`s stay (they fail with a traceback inside `test()`).

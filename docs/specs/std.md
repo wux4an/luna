@@ -1,6 +1,6 @@
 # Spec: standard library (`@std`)
 
-Status: **approved**. Plan and tasks: `tasks/plan.md`, `tasks/todo.md`.
+Status: **implemented**. Plan and tasks: `tasks/archive/std/`.
 
 ## Capability map
 
@@ -133,3 +133,14 @@ to `src/std/cc/`.
    (`src/core/embedded.h`), sorted by name; each preload registers
    only its own prefix. Chunkname of a Lua `@std` module: `@std/<name>.lua`.
 6. The `luaopen_std_*` of the natives are declared in `src/std/std.h`.
+7. **`lib/luna/std/` carries every native module, `cc` too**: xmake does not
+   repeat the list of luna-only modules (it lives in `resolve.lua`, which rejects
+   `@std.cc`). It also carries `std.h`; the modules compile with
+   `-I lib/luna -I lib/luna/runtime`.
+8. **The runtime cache was generalized** to "C directory → relocatable
+   object": `<cache>/<name>/<key>/<name>.o`, with `runtime` and
+   `std-<module>` as names. A module's key includes its sources,
+   `std.h` and the Lua headers.
+9. The natives table of the generated `main.c` exists even when empty:
+   hello grows 128 more bytes. Total compared with before `@std`: 704 bytes
+   (262296 with `-O speed`). `@std.json` adds ~15 KB; `@std.test`, ~10 KB.

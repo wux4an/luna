@@ -1,7 +1,7 @@
 # Spec: `@std.json`
 
-Status: **approved**. Map: [`std.md`](std.md) (id `std-json`). Plan and
-tasks: `tasks/plan.md`, `tasks/todo.md`.
+Status: **implemented**. Map: [`std.md`](std.md) (id `std-json`).
+Plan and tasks: `tasks/archive/std/`.
 
 ## Objective
 
@@ -86,3 +86,16 @@ as `luna run`.
    raises an error (the failure is the program's).
 2. `null` is `json.null`, not `nil`; arrays carry a mark to keep
    `[]`.
+
+### Taken during implementation
+
+3. **Strings with a NUL byte**: cJSON works with C strings. `encode`
+   rejects them with an error instead of truncating them; in `decode`, a `\u0000`
+   cuts the string short (a cJSON limitation).
+4. `encode` applies the same nesting limit as `decode` (1000) and that
+   error carries no path (it would have 1000 components).
+5. `json.null` is a userdata with `__tostring` = `"json.null"`.
+   `json.array` fails if the table already has another metatable: it does not overwrite it.
+6. The cJSON tree lives in a userdata with `__gc`: a Lua error in the
+   middle of the conversion does not leak memory.
+7. `pretty` uses cJSON's format (tabs).
