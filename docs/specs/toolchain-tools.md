@@ -1,6 +1,6 @@
 # Spec: toolchain tools and compiler-rt runtimes
 
-Status: **approved**. Plan and tasks: `tasks/plan.md`, `tasks/todo.md`.
+Status: **implemented**. Plan and tasks: `tasks/archive/toolchain-tools/`.
 
 ## Objective
 
@@ -115,3 +115,23 @@ Everything goes into `xmake smoke`; `xmake bootstrap` stays at the fixed point.
    that can be added later.
 2. `nm` and `readelf`, which Zig does not ship, go in so that the tests do not
    depend on the host.
+
+### Taken during implementation
+
+3. **Sanitizers that need the dynamic loader are rejected in the
+   driver**, before linking, with a message of its own (`address`, `hwaddress`,
+   `thread`, `memory`, `leak`, `dataflow`, `type`, `realtime`, `fuzzer`,
+   `-fmemory-profile`). Without that they failed in LLD with undefined symbols, or
+   linked a broken binary. With `-c` they compile: the object may go to another
+   toolchain.
+4. **TableGen as an xmake rule** (`llvm.tablegen`, `before_buildcmd_file`)
+   with dependencies on every `.td` of the tool, since they include each
+   other. The `.td` files that are only included (`CommonOpts.td`) do not generate
+   an `.inc` of their own.
+5. **`luna --help` written by hand**, not with argparse: zig's format (two
+   groups) does not fit argparse's, and at the top level there are only
+   `-h` and `-V`. `luna help` and `luna version` are aliases, as in zig. A
+   test compares the drop-in list of the help with the tools that
+   answer.
+6. Growth of luna: 242 MB → 260 MB (`ar` ~1 MB, `objcopy` ~12 MB,
+   `nm` + `readelf` ~4 MB).

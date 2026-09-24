@@ -112,8 +112,9 @@ Current API (`src/backend/luna_backend.h`):
 ```c
 unsigned luna_backend_api_version(void);
 
-/* Dispatches if the invocation belongs to the compiler: cc/c++ subcommands,
- * internal jobs, or the binary invoked as clang/clang++/cc/c++ (symlink). */
+/* Dispatches if the invocation belongs to the compiler or to a tool: the
+ * cc/c++/ar/ranlib/objcopy/strip/nm/readelf subcommands, internal jobs, or
+ * the binary invoked under one of those names or clang/clang++ (symlink). */
 int luna_backend_main(int argc, const char *const *argv, int *handled);
 
 /* Full Clang driver. argv[0] = "cc" | "c++". */
@@ -135,6 +136,30 @@ Today diagnostics go to stderr and there is no state between calls, so no
 handle is needed. When the Lua binding needs to capture diagnostics, an
 opaque `luna_backend` (`create`/`destroy`/`diagnostics`) is added without
 breaking these functions.
+
+### Drop-in tools
+
+`luna ar`, `ranlib`, `objcopy`, `strip`, `nm` and `readelf` are LLVM's
+tools (`llvm-ar`, `llvm-objcopy`, `llvm-nm`, `llvm-readobj`), compiled
+unchanged from gen 0's clone of the same `llvm-tag` (`LUNA_LLVM_SRC`).
+They do not go through the C API: `luna_backend_main()`
+dispatches them by subcommand or by program name (`src/backend/tools.cpp`).
+
+- They are entered through their "llvm-driver" `main`
+  (`int llvm_<tool>_main(int, char **, const llvm::ToolContext &)`), the
+  interface LLVM uses for its own multicall binary. `argv[0]` picks the
+  mode, as in LLVM: `ranlib` in `llvm-ar`, `strip` in `llvm-objcopy`,
+  `readelf` in `llvm-readobj`.
+- Their options are `.td` files: the `llvm.tablegen` rule in `xmake.lua`
+  turns them into `.inc` with the image's `llvm-tblgen`, in gen 0, into
+  `build/gen0/tblgen/<tool>/`. Each tool compiles with its own
+  directory (`nm` and `readobj` both generate an `Opts.inc`).
+- They go into `libluna_backend.a`, which already includes every
+  `libLLVM*.a`: the `ld -r` takes only the members that are used.
+- `objdump` is left out: `LLVMDebuginfod` requires curl in Alpine's LLVM.
+
+`luna --help` separates, like `zig -h`, Luna's commands from these tools
+and `cc`/`c++`.
 
 ### From Lua: `@std.cc`
 

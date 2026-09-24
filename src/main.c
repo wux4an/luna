@@ -17,59 +17,74 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "argparse.h"
 #include "luna_backend.h"
 #include "cmd/cmd_build.h"
 #include "cmd/cmd_run.h"
 
 #define LUNA_VERSION "0.1.0"
 
-static const char *const usages[] = {
-    "luna [options] <command> [arguments]",
-    NULL,
-};
+/* Like zig -h: first what Luna is, then the drop-in tools, which accept
+ * the arguments of their LLVM/binutils counterparts. The drop-in list must
+ * match the backend's (src/backend/tools.cpp, plus cc/c++):
+ * tests/compiler/tools.sh checks it. */
+static const char help[] =
+    "Usage: luna <command> [arguments]\n"
+    "\n"
+    "Commands:\n"
+    "\n"
+    "  run          Run a Lua script\n"
+    "  build        Compile a Lua program into a static executable\n"
+    "  help         Show this help (also -h, --help)\n"
+    "  version      Show the version (also -V, --version)\n"
+    "\n"
+    "Drop-in tools (same arguments as their LLVM/binutils counterparts):\n"
+    "\n"
+    "  cc           C compiler (full Clang driver)\n"
+    "  c++          C++ compiler\n"
+    "  ar           Create and modify static libraries\n"
+    "  ranlib       Generate the index of a static library\n"
+    "  objcopy      Copy and transform object files\n"
+    "  strip        Remove symbols and debug information\n"
+    "  nm           List the symbols of an object file\n"
+    "  readelf      Display the structure of an ELF file\n"
+    "\n"
+    "The drop-in tools also answer to their own name: with a symlink\n"
+    "`cc -> luna`, `cc hello.c` is the same as `luna cc hello.c`.\n";
 
-static const char commands[] =
-    "\nCommands:\n"
-    "    run <script.lua>      Run a Lua script\n"
-    "    build <input.lua>     Compile a Lua program into a static executable\n"
-    "    cc, c++ [flags]       Compile C/C++ (full Clang driver)\n";
+static int is(const char *arg, const char *a, const char *b, const char *c)
+{
+    return strcmp(arg, a) == 0 || strcmp(arg, b) == 0 || strcmp(arg, c) == 0;
+}
 
 int main(int argc, const char **argv)
 {
-    /* The compiler goes first: its flags are Clang's, not luna's,
-     * and the internal jobs (-cc1, ld.lld) also invoke it. */
+    /* The compiler and the tools go first: their flags are LLVM's, not
+     * luna's, and the internal jobs also invoke them (-cc1,
+     * ld.lld). */
     int handled;
     int result = luna_backend_main(argc, argv, &handled);
     if (handled)
         return result;
 
-    int version = 0;
-    struct argparse_option options[] = {
-        OPT_HELP(),
-        OPT_BOOLEAN('V', "version", &version, "Show the version", NULL, 0, 0),
-        OPT_END(),
-    };
-
-    struct argparse argparse;
-    argparse_init(&argparse, options, usages, ARGPARSE_STOP_AT_NON_OPTION);
-    argparse_describe(&argparse, NULL, commands);
-    argc = argparse_parse(&argparse, argc, argv);
-
-    if (version) {
+    if (argc < 2) {
+        fputs(help, stderr);
+        return 1;
+    }
+    const char *command = argv[1];
+    if (is(command, "help", "-h", "--help")) {
+        fputs(help, stdout);
+        return 0;
+    }
+    if (is(command, "version", "-V", "--version")) {
         printf("luna %s (backend API %u)\n", LUNA_VERSION, luna_backend_api_version());
         return 0;
     }
-    if (argc < 1) {
-        argparse_usage(&argparse);
-        return 1;
-    }
-    if (strcmp(argv[0], "run") == 0)
-        return cmd_run(argc - 1, argv + 1);
-    if (strcmp(argv[0], "build") == 0)
-        return cmd_build(argc, argv);
+    if (strcmp(command, "run") == 0)
+        return cmd_run(argc - 2, argv + 2);
+    if (strcmp(command, "build") == 0)
+        return cmd_build(argc - 1, argv + 1);
 
-    fprintf(stderr, "luna: unknown command: %s\n\n", argv[0]);
-    argparse_usage(&argparse);
+    fprintf(stderr, "luna: unknown command: %s\n"
+                    "Run `luna help` to see the commands.\n", command);
     return 1;
 }

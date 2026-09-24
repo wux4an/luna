@@ -11,7 +11,7 @@ green and a commit.
 - [x] **T2: `luna ar` and `luna ranlib`**
   - Acceptance: llvm-ar compiled from the LLVM clone; subcommand and symlink; a static library links and runs; `ar t` lists.
   - Verify: `tests/compiler/tools.sh`; `xmake bootstrap`.
-  - Files: `scripts/gen0/build.sh` (sparse checkout), `src/backend/tools.cpp`, `src/backend/dispatch.cpp`, `xmake.lua`, `scripts/gen0/build.sh`. (M)
+  - Files: `src/backend/tools.cpp`, `src/backend/dispatch.cpp`, `xmake.lua`, `scripts/gen0/build.sh` (sparse checkout). (M)
 
 ### Checkpoint 1
 - [x] `xmake smoke` and `xmake bootstrap` green
@@ -26,11 +26,11 @@ green and a commit.
   - Verify: every suite.
   - Files: `src/backend/tools.cpp`, `xmake.lua`, `tests/…`. (M)
 
-- [ ] **T5: zig-style `luna --help` + documentation**
+- [x] **T5: zig-style `luna --help` + documentation**
   - Acceptance: help with Luna's commands and the drop-in tools apart; AGENTS.md, docs/compiler.md and the spec up to date.
   - Verify: `xmake smoke`, `xmake bootstrap`.
   - Files: `src/main.c`, `AGENTS.md`, `docs/compiler.md`, `docs/specs/toolchain-tools.md`. (S)
 
 ### Final checkpoint
-- [ ] The spec's success criteria met
-- [ ] `xmake smoke` and `xmake bootstrap` green
+- [x] The spec's success criteria met
+- [x] `xmake smoke` and `xmake bootstrap` green

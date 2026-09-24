@@ -22,6 +22,8 @@ implementation plans and task lists in `tasks/`.
 | Area | State |
 |---|---|
 | `luna cc` / `luna c++` (full Clang driver, embedded LLD) | ✅ done |
+| Drop-in tools: `luna ar`, `ranlib`, `objcopy`, `strip`, `nm`, `readelf` | ✅ done |
+| compiler-rt: UBSan, coverage, profiling, safe-stack (static) | ✅ done |
 | Target bundles: `x86_64`/`aarch64`/`riscv64`-linux-musl | ✅ done |
 | Self-hosting (`xmake bootstrap`, gen 2 == gen 3) | ✅ done |
 | `luna run <script.lua>` | ✅ minimal (no `--watch`) |
@@ -43,7 +45,7 @@ compiler is used for Luna itself.
 | Command | Action |
 |---|---|
 | `xmake` | Build `./luna` (builds gen 0 in docker if missing) |
-| `xmake smoke` | All tests: `tests/compiler/`, `tests/lua/`, `tests/build/` (unit + integration) |
+| `xmake smoke` | All tests: `tests/compiler/` (compiler + tools), `tests/lua/`, `tests/build/` (unit + integration) |
 | `xmake bootstrap` | Rebuild luna with itself: gen 1 → 2 → 3, assert gen 2 == gen 3 |
 | `xmake bundle <arch>` | Install target bundle `<arch>-unknown-linux-musl` |
 | `LUNA_JOBS=N xmake` | Parallelism inside the container (default 2) |
@@ -59,7 +61,7 @@ they prove luna uses nothing from the host. Keep it that way.
 ## Repository layout
 
 ```
-src/main.c              CLI entry: backend dispatch first, then subcommands (argparse)
+src/main.c              CLI entry: backend dispatch first, then subcommands; zig-style help
 src/cmd/cmd_<name>.c    one file per subcommand (cmd_run.c, cmd_build.c)
 src/runtime/            shared entry of `luna run` and built binaries (also compiled per target)
 src/build/*.lua         `luna build` pipeline (cli, targets, resolve, runtime, codegen, main),
@@ -71,6 +73,8 @@ src/backend/            C++ compiler backend behind the C API luna_backend.h
   driver.cpp            Clang driver (`luna cc`) + -cc1/-cc1as entry
   lld.cpp               embedded LLD (`luna ld.lld`)
   dispatch.cpp          luna_backend_main(): subcommands, internal jobs, argv[0] multicall
+  tools.cpp             drop-in tools table (ar, ranlib, objcopy, strip, nm, readelf)
+  (LLVM clone)          llvm-{ar,objcopy,nm,readobj}, compiled unchanged in gen 0
   gen0_main.c           compiler-only main for the gen 0 bootstrap compiler
   (LLVM clone)          cc1_main.cpp, cc1as_main.cpp, compiled unchanged in gen 0
 scripts/alpine.lock     pinned Alpine branch + package versions (single source of truth)
@@ -80,7 +84,8 @@ scripts/target.sh       builds a target bundle from Alpine packages
 scripts/xmake/gen0.lua  docker helpers used by xmake.lua
 scripts/xmake/embed_lua.lua  generates the embedded Lua table from src/build/
 scripts/add_header.sh   adds the project file header to C sources
-tests/compiler/         compiler smoke tests (C, C++, multi-file, asm, cross + qemu)
+tests/compiler/         compiler smoke tests (C, C++, multi-file, asm, cross + qemu);
+                        tools.sh: drop-in tools, compiler-rt runtimes, --help
 tests/lua/              `luna run` and @std.cc tests
 tests/build/            unit/*_test.lua (run with `luna run`), build.sh (integration), fixtures/
 deps/                   Lua 5.1.5 and argparse, fetched (scripts/deps.lock) — do not modify
@@ -110,10 +115,12 @@ backend (C++): Clang driver + cc1, LLVM, LLD    ← compiled once, in gen 0
 
 - The C API is the **only** boundary. No C++ types, exceptions or LLVM
   headers cross it. It takes argv arrays so any Clang/LLD flag works without
-  ABI changes.
+  ABI changes. The drop-in tools do not cross it: `luna_backend_main()`
+  dispatches them inside the backend.
 - `luna_backend_main()` must run **first** in `main()`: luna re-executes
   itself as `luna -cc1 …`, `luna -cc1as …` and `luna ld.lld …`, and acts as
-  clang when invoked as `clang`/`clang++`/`cc`/`c++` (symlink).
+  clang when invoked as `clang`/`clang++`/`cc`/`c++` (symlink), or as the
+  tool of the same name (`ar`, `strip`, `readelf`…).
 
 ### Compiler invariants (see docs/compiler.md)
 
@@ -200,6 +207,7 @@ the old code.
 | `luna add <dep>`, `luna tidy` | Dependency management |
 | `luna task [name]` | Run project tasks from `Luna.toml` |
 | `luna cc`, `luna c++` | C/C++ compiler (done) |
+| `luna ar`, `ranlib`, `objcopy`, `strip`, `nm`, `readelf` | LLVM's tools, same arguments (done); `luna --help` lists them apart, like `zig -h` |
 
 ### `luna build` pipeline
 
@@ -261,7 +269,8 @@ Still to do, each with its own spec in `docs/specs/`:
   whose first line opens a normal comment).
 - Third-party code is never committed: C sources are pinned in
   `scripts/deps.lock` and fetched by `xmake`; Clang's `cc1_main`/`cc1as_main`
-  are compiled unchanged from gen 0's LLVM clone (`llvm-tag`).
+  and the LLVM tools are compiled unchanged from gen 0's LLVM clone
+  (`llvm-tag`).
 - Nothing built by the system compiler or against glibc may be linked into
   luna. New C dependencies are pinned in `scripts/deps.lock` (fetched, never
   committed) and compiled as part of a luna target.
@@ -297,11 +306,21 @@ Still to do, each with its own spec in `docs/specs/`:
   it to describe the container side and the host side in one file.
 - Alpine's Clang driver carries distro patches: it adds `-lssp_nonshared` and
   `usr/include/fortify`. Target bundles include both.
+- LLVM tools' options are TableGen `.td` files: the `llvm.tablegen` rule in
+  `xmake.lua` generates `.inc` in gen 0 into `build/gen0/tblgen/<tool>/`, and
+  each tool's `.cpp` gets its own include dir (several produce `Opts.inc`).
+  A new drop-in tool: add its directory to `llvm_paths` in
+  `scripts/gen0/build.sh`, its files (from `llvm_src`) to `luna_backend_objs`, register it in `src/backend/tools.cpp` and in the
+  help in `src/main.c` (tests/compiler/tools.sh checks both agree).
+- `objdump` is intentionally missing: `LLVMDebuginfod` in Alpine's LLVM
+  requires curl.
+- Sanitizers that need the dynamic loader (ASan, TSan, MSan, LSan, …) are
+  rejected by the driver at link time: luna only makes static binaries.
 - libc++abi is merged into `libc++.a` in each target bundle (the driver only
   passes `-lc++`); done with `llvm-ar`, which handles every architecture.
 - Updating LLVM/Alpine: edit `scripts/alpine.lock` (branch, `llvm-tag`,
-  versions): gen 0 clones the new tag and compiles Clang's sources from it.
-  gen 0 and
+  versions): gen 0 clones the new tag and compiles Clang's and the LLVM
+  tools' sources from it. gen 0 and
   bundles regenerate automatically; other-arch bundles need
   `xmake bundle <arch>` again.
 - `clangd` gets flags from `compile_commands.json` written by the host build;

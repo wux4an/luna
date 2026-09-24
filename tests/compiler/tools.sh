@@ -98,6 +98,21 @@ if run "$out/nm" "$out/util.o" 2>/dev/null | grep -q "util_value" &&
     pass "nm and readelf invoked through a symlink"
 else fail "nm and readelf invoked through a symlink"; fi
 
+# --- luna --help -------------------------------------------------------------------
+# Like zig -h: Luna's commands and the drop-in tools, separately.
+help="$(run "$luna" --help 2>&1)"
+luna_cmds="$(echo "$help" | sed -n '/^Commands:/,/^[^ C]/p' | sed -n 's/^  \([a-z+]*\)  .*/\1/p' | tr '\n' ' ')"
+drop_in="$(echo "$help" | sed -n '/^Drop-in tools/,/^[^ D]/p' | sed -n 's/^  \([a-z+]*\)  .*/\1/p' | tr '\n' ' ')"
+[ "$luna_cmds" = "run build help version " ] && pass "--help: Luna's commands" || fail "--help: Luna's commands" "$help"
+[ "$drop_in" = "cc c++ ar ranlib objcopy strip nm readelf " ] && pass "--help: drop-in tools apart" \
+    || fail "--help: drop-in tools apart" "$help"
+for tool in $drop_in; do
+    run "$luna" "$tool" --version >/dev/null 2>&1 || fail "--help: luna $tool --version answers"
+done
+[ "$(run "$luna" help 2>&1)" = "$help" ] && pass "luna help == luna --help" || fail "luna help == luna --help"
+run "$luna" version 2>&1 | grep -q "^luna " && pass "luna version" || fail "luna version"
+run "$luna" >/dev/null 2>&1 && fail "luna without a command: exits with an error" || pass "luna without a command: exits with an error"
+
 # --- compiler-rt ---------------------------------------------------------------
 cat > "$out/overflow.c" <<'EOF'
 #include <limits.h>

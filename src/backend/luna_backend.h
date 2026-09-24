@@ -31,9 +31,11 @@ extern "C" {
 
 unsigned luna_backend_api_version(void);
 
-/* Dispatches a luna invocation if it belongs to the compiler: the `cc` and
- * `c++` subcommands, internal jobs (`-cc1`, `-cc1as`, `ld.lld`) or the binary
- * invoked as clang/clang++/cc/c++/ld.lld (symlinks). Sets *handled to 0 otherwise. */
+/* Dispatches a luna invocation if it belongs to the compiler or to a tool:
+ * the `cc`, `c++`, `ar`, `ranlib`, `objcopy`, `strip`, `nm`, `readelf`
+ * subcommands, internal jobs (`-cc1`, `-cc1as`, `ld.lld`) or the binary
+ * invoked under one of those names or clang/clang++ (symlinks). Sets
+ * *handled to 0 otherwise. */
 int luna_backend_main(int argc, const char *const *argv, int *handled);
 
 /* Install prefix: the first directory, from the executable's up to three
