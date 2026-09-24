@@ -14,6 +14,34 @@ pass() { echo "ok    $1"; }
 fail() { echo "FAIL  $1"; [ -n "${2:-}" ] && echo "$2" | sed 's/^/      /'; fails=$((fails + 1)); }
 run() { env -i "$@"; }
 
+# --- ar / ranlib -----------------------------------------------------------------
+run "$luna" cc -c -DFACTOR=3 -I"$src/inc" "$src/util.c" -o "$out/util.o" 2>/dev/null
+if log="$(run "$luna" ar rcs "$out/libutil.a" "$out/util.o" 2>&1)"; then
+    if log="$(run "$luna" cc -I"$src/inc" "$src/multi.c" -L"$out" -lutil -o "$out/with_lib" 2>&1)"; then
+        got="$(run "$out/with_lib" 2>&1)"
+        [ "$got" = "42" ] && pass "ar rcs: the library links and the program runs" \
+            || fail "ar rcs: the library links and the program runs" "$got"
+    else fail "ar rcs: link with the library" "$log"; fi
+else fail "ar rcs: creates the library" "$log"; fi
+
+got="$(run "$luna" ar t "$out/libutil.a" 2>&1)"
+[ "$got" = "util.o" ] && pass "ar t: lists the members" || fail "ar t: lists the members" "$got"
+
+if run "$luna" ar rc "$out/libnoindex.a" "$out/util.o" >/dev/null 2>&1 &&
+   log="$(run "$luna" ranlib "$out/libnoindex.a" 2>&1)" &&
+   log="$(run "$luna" cc -I"$src/inc" "$src/multi.c" -L"$out" -lnoindex -o "$out/with_ranlib" 2>&1)"; then
+    got="$(run "$out/with_ranlib" 2>&1)"
+    [ "$got" = "42" ] && pass "ar rc + ranlib: the library links" || fail "ar rc + ranlib: the library links" "$got"
+else fail "ar rc + ranlib" "$log"; fi
+
+for tool in ar ranlib; do
+    ln -s "$luna" "$out/$tool"
+done
+if run "$out/ar" rcs "$out/libsym.a" "$out/util.o" 2>/dev/null && run "$out/ranlib" "$out/libsym.a" 2>/dev/null &&
+   [ "$(run "$out/ar" t "$out/libsym.a" 2>&1)" = "util.o" ]; then
+    pass "ar and ranlib invoked through a symlink"
+else fail "ar and ranlib invoked through a symlink"; fi
+
 # --- compiler-rt ---------------------------------------------------------------
 cat > "$out/overflow.c" <<'EOF'
 #include <limits.h>

@@ -17,10 +17,13 @@
 // Common entry point of the backend: decides whether a luna invocation
 // belongs to the compiler (by subcommand or by executable name) and runs it.
 #include "luna_backend.h"
+#include "tools.h"
 
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Path.h"
+
+#include <string>
 
 namespace {
 
@@ -40,6 +43,15 @@ int run_with_mode(const char *mode, int argc, const char *const *argv) {
     return luna_cc(static_cast<int>(args.size()), args.data());
 }
 
+// Invoked through a symlink (`ar`, `/usr/local/bin/ranlib`...): the tool
+// gets its name without the path as argv[0].
+int run_tool_named(llvm::StringRef name, int argc, const char *const *argv) {
+    std::string tool = name.str();
+    llvm::SmallVector<const char *, 64> args = {tool.c_str()};
+    args.append(argv + 1, argv + argc);
+    return luna_run_tool(static_cast<int>(args.size()), args.data());
+}
+
 } // namespace
 
 extern "C" int luna_backend_main(int argc, const char *const *argv, int *handled) {
@@ -49,10 +61,14 @@ extern "C" int luna_backend_main(int argc, const char *const *argv, int *handled
         return run_with_mode(mode, argc, argv);
     if (program == "ld.lld")
         return luna_link(argc, argv);
+    if (luna_is_tool(program))
+        return run_tool_named(program, argc, argv);
 
     llvm::StringRef command = argc > 1 ? argv[1] : "";
     if (command == "cc" || command == "c++")
         return luna_cc(argc - 1, argv + 1);
+    if (luna_is_tool(command))
+        return luna_run_tool(argc - 1, argv + 1);
     if (command == "-cc1" || command == "-cc1as")
         return luna_cc1(argc - 1, argv + 1);
     if (command == "ld.lld")

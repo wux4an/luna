@@ -47,6 +47,8 @@ if in_gen0 then
         add_files("src/backend/*.cpp")
         add_files(path.join(llvm_src, "clang/tools/driver/cc1_main.cpp"),
                   path.join(llvm_src, "clang/tools/driver/cc1as_main.cpp"))
+        -- LLVM tools, unchanged, from the LLVM clone.
+        add_files(path.join(llvm_src, "llvm/tools/llvm-ar/*.cpp"))
         add_includedirs("src/backend")
         add_sysincludedirs("vendor/backend/include")
 

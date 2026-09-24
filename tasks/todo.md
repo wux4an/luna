@@ -8,13 +8,13 @@ green and a commit.
   - Verify: `tests/compiler/tools.sh` (compiler-rt section), cross with qemu.
   - Files: `scripts/target.sh`, `tests/compiler/tools.sh`, `xmake.lua`. (S)
 
-- [ ] **T2: `luna ar` and `luna ranlib`**
+- [x] **T2: `luna ar` and `luna ranlib`**
   - Acceptance: llvm-ar compiled from the LLVM clone; subcommand and symlink; a static library links and runs; `ar t` lists.
   - Verify: `tests/compiler/tools.sh`; `xmake bootstrap`.
   - Files: `scripts/gen0/build.sh` (sparse checkout), `src/backend/tools.cpp`, `src/backend/dispatch.cpp`, `xmake.lua`, `scripts/gen0/build.sh`. (M)
 
 ### Checkpoint 1
-- [ ] `xmake smoke` and `xmake bootstrap` green
+- [x] `xmake smoke` and `xmake bootstrap` green
 
 - [ ] **T3: TableGen in gen 0 + `luna objcopy`/`strip`**
   - Acceptance: `.inc` files generated in the container; strip removes `.symtab`; `objcopy --strip-debug` removes `.debug_*`.
