@@ -23,13 +23,13 @@ runtime also need `xmake bootstrap`.
   - Verify: `tests/test/run.sh` (new, in `xmake smoke`); `tests/compiler/tools.sh` (help).
   - Files: `src/test/*.lua`, `src/cmd/cmd_test.{c,h}`, `src/main.c`, `xmake.lua`, `tests/test/`. (M)
 
-- [ ] **T5: migrate `tests/build/unit/` to `@std.test`**
+- [x] **T5: migrate `tests/build/unit/` to `@std.test`**
   - Acceptance: no `case` helper; `xmake smoke` runs them with `luna test`.
   - Verify: `xmake smoke`.
   - Files: `tests/build/unit/*_test.lua`, `tests/build/run.sh`, `xmake.lua`. (M)
 
 ### Checkpoint 1
-- [ ] `xmake smoke` and `xmake bootstrap` green
+- [x] `xmake smoke` and `xmake bootstrap` green
 
 - [ ] **T6: `@std.json` in `luna run`**
   - Acceptance: cJSON 1.7.19 pinned in `scripts/deps.lock`; the spec's API and rules; `---@meta` stub.

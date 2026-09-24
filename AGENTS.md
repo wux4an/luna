@@ -276,10 +276,10 @@ Still to do, each with its own spec in `docs/specs/`:
   committed) and compiled as part of a luna target.
 - New features start with a spec in `docs/specs/` and a plan in `tasks/`;
   decisions taken during implementation are recorded in the spec.
-- Pipeline code (`src/build/*.lua`) is Lua 5.1 modules returning a table,
-  no globals. Its unit tests are `tests/build/unit/*_test.lua` scripts run
-  with `luna run`: each check is a `case(name, fn)` and the file errors at
-  the end with every failure.
+- Pipeline code (`src/build/*.lua`, `src/test/*.lua`) is Lua 5.1 modules
+  returning a table, no globals. Their unit tests are `tests/build/unit/*_test.lua`,
+  written with `@std.test` and run with `luna test` (`tests/build/run.sh`,
+  which provides a temporary cache).
 - Commits: Conventional Commits, `type(scope): description`
   (`feat`, `fix`, `docs`, `build`, `chore`, `refactor`, `test`).
 - Everything in the repository is written in English: code, comments, CLI messages and help, test names and output, docs, specs, plans and commit messages.
