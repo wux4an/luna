@@ -366,10 +366,27 @@ static int host_triple(lua_State *L) {
     return 1;
 }
 
+static const struct luna_embedded_lua *find_embedded(const char *name);
+
+/* embedded(name) -> source, chunkname | nil
+ * A Lua module embedded in luna (src/core/embedded.h): `luna build` compiles
+ * the @std modules written in Lua from this copy. */
+static int embedded(lua_State *L) {
+    const struct luna_embedded_lua *m = find_embedded(luaL_checkstring(L, 1));
+    if (!m) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushlstring(L, (const char *)m->data, m->size);
+    lua_pushstring(L, m->chunkname);
+    return 2;
+}
+
 static int luaopen_luna_internal(lua_State *L) {
     static const luaL_Reg functions[] = {
         {"compile", compile},
         {"cpus", cpus},
+        {"embedded", embedded},
         {"host_triple", host_triple},
         {"list", list},
         {"mkdir_p", mkdir_p},

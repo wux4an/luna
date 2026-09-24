@@ -69,6 +69,22 @@ test("@std.cc cannot go into a binary", function()
     assert(program == nil and err:find("@std.cc", 1, true) and err:find("luna run", 1, true), err)
 end)
 
+test("Lua @std: goes in once, under its canonical name, from the embedded copy", function()
+    local program = assert(resolve.program(FIXTURES .. "/stdlua/main.lua"))
+    test.eq(#program.modules, 1)
+    local module = program.modules[1]
+    test.eq(module.name, "@std.test")
+    test.eq(module.chunkname, "@std/test.lua")
+    test.eq(module.path, nil)
+    test.eq(module.bytecode:sub(1, 4), "\27Lua")
+end)
+
+test("unknown @std: error with file:line", function()
+    local program, err = resolve.program(FIXTURES .. "/stdunknown/main.lua")
+    test.eq(program, nil)
+    test.ok(err:find(FIXTURES .. "/stdunknown/main.lua:2: unknown @std module: @std.nope", 1, true), err)
+end)
+
 test("dynamic requires are warnings with file:line", function()
     local program = assert(resolve.program(FIXTURES .. "/dynamic/main.lua"))
     assert(#program.warnings == 2, "warnings: " .. #program.warnings)

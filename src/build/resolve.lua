@@ -11,9 +11,8 @@ local LUA_STDLIB = {
     os = true, package = true, string = true, table = true,
 }
 
--- @std modules that can go into a binary (none yet) and the ones that only
--- exist inside luna.
-local STD_LINKABLE = {}
+-- @std modules that only exist inside luna. The ones that can go into a
+-- binary: those written in Lua, embedded in luna (luna.internal.embedded).
 local STD_LUNA_ONLY = {cc = true}
 
 local function directory(file)
@@ -40,7 +39,8 @@ end
 
 -- entry: path of the entry .lua.
 -- -> {entry = {path, chunkname, bytecode},
---     modules = {{name, path, chunkname, bytecode}, ...},  -- DFS, in require order
+--     modules = {{name, path, chunkname, bytecode}, ...},  -- DFS, in require order;
+--                                                          -- @std ones have no path
 --     warnings = {"file:line: ...", ...}}
 --    | nil, error
 function resolve.program(entry)
@@ -54,8 +54,10 @@ function resolve.program(entry)
     local seen = {}
     local add_module
 
-    local function visit(file, text)
-        local compiled, err = internal.compile(text, "@" .. file)
+    -- chunkname: "@path/file.lua" or "@std/<name>.lua"
+    local function visit(chunkname, text)
+        local file = chunkname:sub(2)
+        local compiled, err = internal.compile(text, chunkname)
         if not compiled then
             return nil, err
         end
@@ -72,6 +74,31 @@ function resolve.program(entry)
         return compiled
     end
 
+    -- @std.<x>: std.<x> is an alias the runtime resolves to @std.<x>, so the
+    -- module goes into the binary only once, under its canonical name.
+    local function add_std(std, name, where)
+        if STD_LUNA_ONLY[std] then
+            return nil, where .. name .. " only exists inside luna (luna run); it cannot go into a binary"
+        end
+        local canonical = "@std." .. std
+        if seen[canonical] then
+            return true
+        end
+        local source, chunkname = internal.embedded(canonical)
+        if not source then
+            return nil, where .. "unknown @std module: " .. name
+        end
+        seen[canonical] = true
+        local module = {name = canonical, chunkname = chunkname}
+        program.modules[#program.modules + 1] = module
+        local compiled, err = visit(chunkname, source)
+        if not compiled then
+            return nil, err
+        end
+        module.bytecode = compiled.bytecode
+        return true
+    end
+
     function add_module(name, from, line)
         if LUA_STDLIB[name] or seen[name] then
             return true
@@ -79,12 +106,7 @@ function resolve.program(entry)
         local where = ("%s:%d: "):format(from, line)
         local std = name:match("^@std%.(.+)$") or name:match("^std%.(.+)$")
         if std then
-            if STD_LUNA_ONLY[std] then
-                return nil, where .. name .. " only exists inside luna (luna run); it cannot go into a binary"
-            end
-            if not STD_LINKABLE[std] then
-                return nil, where .. "unknown @std module: " .. name
-            end
+            return add_std(std, name, where)
         end
         if name:match("^luna%.") then
             return nil, where .. name .. " is an internal luna module"
@@ -99,7 +121,7 @@ function resolve.program(entry)
             if text then
                 local module = {name = name, path = file, chunkname = "@" .. file}
                 program.modules[#program.modules + 1] = module
-                local compiled, err = visit(file, text)
+                local compiled, err = visit("@" .. file, text)
                 if not compiled then
                     return nil, err
                 end
@@ -112,7 +134,7 @@ function resolve.program(entry)
             .. table.concat(tried, "\n    ")
     end
 
-    local compiled, err = visit(entry, source)
+    local compiled, err = visit("@" .. entry, source)
     if not compiled then
         return nil, err
     end

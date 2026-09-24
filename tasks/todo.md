@@ -36,7 +36,7 @@ runtime also need `xmake bootstrap`.
   - Verify: `tests/std/json_test.lua` with `luna test` (in `xmake smoke`); `xmake bootstrap`.
   - Files: `src/std/json/`, `src/std/std.c`, `xmake.lua`, `tests/std/`. (M)
 
-- [ ] **T7: `luna build` with Lua `@std` modules**
+- [x] **T7: `luna build` with Lua `@std` modules**
   - Acceptance: alias normalized; bytecode from the embedded source; a binary with `@std.test` and `std.test` runs with an empty environment.
   - Verify: `tests/build/build.sh`, `resolve` unit tests.
   - Files: `src/build/resolve.lua`, `src/core/compiler.c`, `tests/build/`. (M)

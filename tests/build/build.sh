@@ -67,6 +67,15 @@ if log="$(build tests/build/fixtures/dynamic/main.lua -o "$out/dynamic" 2>&1)"; 
     else fail "dynamic: a module that was not included fails at runtime (no disk lookup)" "$got"; fi
 else fail "dynamic: compiles with warnings" "$log"; fi
 
+# --- Lua @std ------------------------------------------------------------------
+if log="$(build tests/build/fixtures/stdlua/main.lua -o "$out/stdlua" 2>&1)"; then
+    expected="$(env -i "$luna" run tests/build/fixtures/stdlua/main.lua 2>&1)"
+    got="$(cd / && env -i "$out/stdlua" 2>&1)"
+    [ "$got" = "$expected" ] && echo "$got" | grep -q "^alias	true$" && echo "$got" | grep -q "✓ inside the binary" \
+        && pass "@std.test in a binary: same as luna run, alias included" \
+        || fail "@std.test in a binary: same as luna run, alias included" "$(printf 'expected:\n%s\ngot:\n%s' "$expected" "$got")"
+else fail "@std.test in a binary: compiles" "$log"; fi
+
 # --- build errors ------------------------------------------------------------
 expect_build_error() { # name, pattern, arguments...
     name="$1"; pattern="$2"; shift 2
@@ -77,6 +86,8 @@ expect_build_error "error: missing module with file:line" "missing/main.lua:2: m
     tests/build/fixtures/missing/main.lua -o "$out/missing"
 expect_build_error "error: syntax with file:line" "syntax/main.lua:2:" tests/build/fixtures/syntax/main.lua -o "$out/syntax"
 expect_build_error "error: @std.cc" "@std.cc only exists inside luna" tests/build/fixtures/stdcc/main.lua -o "$out/stdcc"
+expect_build_error "error: unknown @std" "stdunknown/main.lua:2: unknown @std module: @std.nope" \
+    tests/build/fixtures/stdunknown/main.lua -o "$out/stdunknown"
 expect_build_error "error: unsupported target" "not supported" tests/build/fixtures/hello/hello.lua -t windows/amd64
 expect_build_error "error: missing input" "cannot read" tests/build/fixtures/nope.lua
 [ -e "$out/syntax" ] && fail "error: leaves no partial binary" || pass "error: leaves no partial binary"
