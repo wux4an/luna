@@ -52,6 +52,51 @@ if [ $? -ne 0 ] && echo "$got" | grep -q "module 'std.missing' not found"; then
     pass "std.x alias: a missing module is still a require error"
 else fail "std.x alias: a missing module is still a require error" "$got"; fi
 
+# @std.test: live output, messages with file:line, deep eq, raises,
+# describe/each and errors outside a test. Tracebacks (errors of the test
+# itself) are checked apart: their frames are not part of the contract.
+f=tests/lua/fixtures/std_test.lua
+got="$(env -i "$luna" run "$f" 2>&1)"; code=$?
+expected="$(cat <<EOF
+  ✓ passes
+  ✗ scalar eq
+      $f:12: expected 2, got 3
+  ✗ deep eq
+      $f:16: at .a[3].x: expected "z", got "y"
+  ✗ eq with a message
+      $f:20: own message: expected "b", got "a"
+  ✓ group > sub > nested
+  ✗ group > fails
+      $f:27: on purpose
+  ✓ one
+  ✗ case 2
+      $f:31: expected 1, got 2
+  ✓ raises
+  ✗ raises without an error
+      $f:40: expected an error
+  ✗ own error
+      $f:45: attempt to index local 't' (a nil value)
+  ✗ describe that breaks
+      $f:49: outside a test
+own output
+  ✓ after
+EOF
+)"
+filtered="$(echo "$got" | grep -v -e '^      stack traceback:' -e "^      $(printf '\t')")"
+[ "$code" -eq 0 ] && [ "$filtered" = "$expected" ] && pass "@std.test: results and messages" \
+    || fail "@std.test: results and messages" "$(printf 'code %s\n%s' "$code" "$got")"
+trace="$(echo "$got" | sed -n '/^  ✗ own error/,/^  ✗ describe/p')"
+if echo "$trace" | grep -q "stack traceback:" && echo "$trace" | grep -q "$f:45: in function" \
+   && ! echo "$trace" | grep -q "std/test.lua"; then
+    pass "@std.test: an error of the test itself carries a traceback, without @std.test frames"
+else fail "@std.test: an error of the test itself carries a traceback, without @std.test frames" "$trace"; fi
+
+printf 'local test = require("std.test")\ntest.eq(1, 2)\n' > "$out/toplevel.lua"
+got="$(env -i "$luna" run "$out/toplevel.lua" 2>&1)"
+if [ $? -ne 0 ] && echo "$got" | grep -q "toplevel.lua:2: expected 2, got 1"; then
+    pass "@std.test: an assertion outside a test is a regular error"
+else fail "@std.test: an assertion outside a test is a regular error" "$got"; fi
+
 if log="$(env -i "$luna" run tests/lua/cc.lua "$out" 2>&1)"; then pass "@std.cc from Lua"
 else fail "@std.cc from Lua" "$log"; fi
 got="$(env -i "$out/hello" 2>&1)"

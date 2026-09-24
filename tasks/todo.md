@@ -13,7 +13,7 @@ runtime also need `xmake bootstrap`.
   - Verify: `tests/lua/run.sh`; `xmake bootstrap`.
   - Files: `src/std/`, `scripts/xmake/embed_lua.lua`, `src/core/compiler.c`, `src/runtime/runtime.c`, `xmake.lua`. (M)
 
-- [ ] **T3: `@std.test`**
+- [x] **T3: `@std.test`**
   - Acceptance: the spec's API; deep `eq` with a path; `raises`; `file:line` in messages; an error outside `test` counts as a failure.
   - Verify: fixtures in `tests/lua/` run with `luna run`.
   - Files: `src/std/test/test.lua`, `tests/lua/`. (M)
