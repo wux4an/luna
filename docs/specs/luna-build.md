@@ -1,7 +1,7 @@
 # Spec: `luna build`
 
 Status: **implemented** (Linux musl: x86_64, aarch64, riscv64). Plan and
-tasks: `tasks/plan.md`, `tasks/todo.md`. Tests: `tests/build/`.
+tasks: `tasks/archive/luna-build/`. Tests: `tests/build/`.
 
 ## Objective
 
