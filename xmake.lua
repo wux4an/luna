@@ -249,6 +249,9 @@ else
 
         add_files("src/main.c", "src/cmd/cmd_run.c", "src/cmd/cmd_build.c", "src/cmd/cmd_test.c", "src/std/*.c",
                   "src/std/*/native.c", "src/runtime/*.c", "src/core/compiler.c", "src/core/sha256.c")
+        -- Third-party C of the @std modules (src/std/<name>/deps/, fetched from
+        -- scripts/deps.lock; each native.c includes it with a relative path).
+        add_files("src/std/*/deps/*/*.c")
         add_includedirs("src", "src/backend")
 
         -- Embedded Lua sources (src/core/embedded.h): the `luna build` and
@@ -316,6 +319,7 @@ task("smoke")
         os.execv("sh", {"tests/compiler/tools.sh"})
         os.execv("sh", {"tests/lua/run.sh"})
         os.execv("sh", {"tests/test/run.sh"})
+        os.execv("sh", {"tests/std/run.sh"})
         os.execv("sh", {"tests/build/run.sh"})
         os.execv("sh", {"tests/build/build.sh"})
     end)
@@ -387,6 +391,7 @@ task("bootstrap")
         os.execv("sh", {"tests/compiler/tools.sh"}, {envs = envs})
         os.execv("sh", {"tests/lua/run.sh"}, {envs = envs})
         os.execv("sh", {"tests/test/run.sh"}, {envs = envs})
+        os.execv("sh", {"tests/std/run.sh"}, {envs = envs})
         os.execv("sh", {"tests/build/run.sh"}, {envs = envs})
         os.execv("sh", {"tests/build/build.sh"}, {envs = envs})
     end)

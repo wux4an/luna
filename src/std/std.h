@@ -26,5 +26,6 @@ void luna_std_preload(lua_State *L);
 
 /* Native modules: src/std/<name>/native.c. */
 int luaopen_std_cc(lua_State *L);
+int luaopen_std_json(lua_State *L);
 
 #endif

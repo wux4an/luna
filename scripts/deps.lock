@@ -27,3 +27,12 @@ license = "MIT"
 root    = "argparse-1.1.0"
 dest    = "deps/argparse-1.1.0"
 files   = ["LICENSE", "argparse.c", "argparse.h"]
+
+[cjson]
+version = "1.7.19"
+url     = "https://github.com/DaveGamble/cJSON/archive/refs/tags/v1.7.19.tar.gz"
+sha256  = "7fa616e3046edfa7a28a32d5f9eacfd23f92900fe1f8ccd988c1662f30454562"
+license = "MIT"
+root    = "cJSON-1.7.19"
+dest    = "src/std/json/deps/cjson"
+files   = ["LICENSE", "cJSON.c", "cJSON.h"]

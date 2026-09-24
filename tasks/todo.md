@@ -31,7 +31,7 @@ runtime also need `xmake bootstrap`.
 ### Checkpoint 1
 - [x] `xmake smoke` and `xmake bootstrap` green
 
-- [ ] **T6: `@std.json` in `luna run`**
+- [x] **T6: `@std.json` in `luna run`**
   - Acceptance: cJSON 1.7.19 pinned in `scripts/deps.lock`; the spec's API and rules; `---@meta` stub.
   - Verify: `tests/std/json_test.lua` with `luna test` (in `xmake smoke`); `xmake bootstrap`.
   - Files: `src/std/json/`, `src/std/std.c`, `xmake.lua`, `tests/std/`. (M)
