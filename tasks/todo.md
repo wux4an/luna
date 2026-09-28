@@ -7,7 +7,7 @@ runtime also need `xmake bootstrap`.
 - [x] **T1: spec and plan**
   - Files: `docs/specs/std-embed.md`, `tasks/`. (S)
 
-- [ ] **T2: pattern matcher**
+- [x] **T2: pattern matcher**
   - Acceptance: `src/std/embed/match.c` implements the spec's rules (Go `path.Match` per component, directories recursive, hidden skipped inside directories, explicit hidden included, no match = error, invalid patterns rejected, sorted output); exposed as `luna.internal.embed_match(dir, patterns)`; every `.c` of a module directory is compiled and mirrored.
   - Verify: `tests/build/unit/embed_match_test.lua`; `xmake bootstrap`.
   - Files: `src/std/embed/match.{c,h}`, `src/core/compiler.c`, `xmake.lua`, `tests/build/unit/`, fixtures. (M)

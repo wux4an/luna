@@ -223,7 +223,7 @@ else
             -- what changed is rewritten; whatever is left over is deleted):
             --   lib/luna/runtime/  Lua 5.1.5 (without the lua/luac programs) and
             --                      the common entry
-            --   lib/luna/std/      native @std modules (native.c + deps/)
+            --   lib/luna/std/      native @std modules (their .c/.h + deps/)
             --                      and std.h, which declares their luaopen_std_*
             local root = os.projectdir()
             local function mirror(files, dest)
@@ -257,7 +257,9 @@ else
             for _, native in ipairs(os.files(path.join(root, "src/std/*/native.c"))) do
                 local dir = path.directory(native)
                 local name = path.filename(dir)
-                std[path.join(name, "native.c")] = native
+                for _, file in ipairs(os.files(path.join(dir, "*.[ch]"))) do
+                    std[path.join(name, path.filename(file))] = file
+                end
                 for _, file in ipairs(os.files(path.join(dir, "deps/**"))) do
                     std[path.join(name, path.relative(file, dir))] = file
                 end
@@ -266,7 +268,7 @@ else
         end)
 
         add_files("src/main.c", "src/cmd/cmd_run.c", "src/cmd/cmd_build.c", "src/cmd/cmd_test.c", "src/std/*.c",
-                  "src/std/*/native.c", "src/runtime/*.c", "src/core/compiler.c", "src/core/sha256.c")
+                  "src/std/*/*.c", "src/runtime/*.c", "src/core/compiler.c", "src/core/sha256.c")
         -- Third-party C of the @std modules (src/std/<name>/deps/, fetched from
         -- scripts/deps.lock; each native.c includes it with a relative path).
         add_files("src/std/*/deps/*/*.c")

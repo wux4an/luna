@@ -19,6 +19,7 @@
 
 #include "core/embedded.h"
 #include "core/sha256.h"
+#include "std/embed/match.h"
 #include "luna_backend.h"
 
 #include "lauxlib.h"
@@ -366,6 +367,36 @@ static int host_triple(lua_State *L) {
     return 1;
 }
 
+/* embed_match(dir, {patterns...}) -> {paths...} | nil, error
+ * The @std.embed matcher (src/std/embed/match.c), so that `luna build`
+ * resolves declarations exactly like the module does under `luna run`. */
+static int embed_match(lua_State *L) {
+    const char *dir = luaL_checkstring(L, 1);
+    luaL_checktype(L, 2, LUA_TTABLE);
+    int n = (int)lua_objlen(L, 2);
+    const char **patterns = (const char **)lua_newuserdata(L, sizeof(char *) * (size_t)(n > 0 ? n : 1));
+    for (int i = 1; i <= n; ++i) {
+        lua_rawgeti(L, 2, i);
+        luaL_argcheck(L, lua_type(L, -1) == LUA_TSTRING, 2, "patterns must be strings");
+        patterns[i - 1] = lua_tostring(L, -1); /* alive: the table references it */
+        lua_pop(L, 1);
+    }
+    struct luna_embed_list list;
+    char err[512];
+    if (luna_embed_match(dir, patterns, (size_t)n, &list, err, sizeof(err)) != 0) {
+        lua_pushnil(L);
+        lua_pushstring(L, err);
+        return 2;
+    }
+    lua_createtable(L, (int)list.count, 0);
+    for (size_t i = 0; i < list.count; ++i) {
+        lua_pushstring(L, list.paths[i]);
+        lua_rawseti(L, -2, (int)i + 1);
+    }
+    luna_embed_list_free(&list);
+    return 1;
+}
+
 static const struct luna_embedded_lua *find_embedded(const char *name);
 
 /* embedded(name) -> source, chunkname | nil
@@ -386,6 +417,7 @@ static int luaopen_luna_internal(lua_State *L) {
     static const luaL_Reg functions[] = {
         {"compile", compile},
         {"cpus", cpus},
+        {"embed_match", embed_match},
         {"embedded", embedded},
         {"host_triple", host_triple},
         {"list", list},
