@@ -54,13 +54,35 @@ struct luna_bundle_native {
     lua_CFunction open; /* luaopen_std_json */
 };
 
+/* A file embedded by an @std.embed declaration (docs/specs/std-embed.md). */
+struct luna_bundle_embed_file {
+    const char *path; /* as matched, relative to the declaring file's directory */
+    const unsigned char *data;
+    size_t size;
+};
+
+/* An @std.embed declaration found by `luna build`: the chunkname of the
+ * declaring file and its patterns joined by '\n' identify it at runtime. */
+struct luna_bundle_embed {
+    const char *chunkname;
+    const char *patterns;
+    const struct luna_bundle_embed_file *files;
+    size_t count;
+};
+
+/* Registry key under which binaries store their embed table (a light
+ * userdata to `struct luna_bundle_embed[]`, plus "<key>.count"). Its
+ * presence tells @std.embed that it runs in a binary. */
+#define LUNA_EMBED_REGISTRY_KEY "luna.embed"
+
 /* main() of `luna build` binaries: registers `modules` and `natives` in
- * package.preload, leaves package.path and cpath empty (nothing is looked
- * up on disk) and runs `entry` as `luna run` would run the script. Errors
- * are prefixed with the program name. */
+ * package.preload, stores `embeds` in the registry, leaves package.path and
+ * cpath empty (nothing is looked up on disk) and runs `entry` as `luna run`
+ * would run the script. Errors are prefixed with the program name. */
 int luna_runtime_bundle_main(int argc, const char **argv,
                              const struct luna_bundle_module *entry,
                              const struct luna_bundle_module *modules, size_t count,
-                             const struct luna_bundle_native *natives, size_t native_count);
+                             const struct luna_bundle_native *natives, size_t native_count,
+                             const struct luna_bundle_embed *embeds, size_t embed_count);
 
 #endif

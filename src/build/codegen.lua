@@ -61,9 +61,42 @@ function codegen.main_c(program)
         rows[#rows + 1] = "};"
         parts[#parts + 1] = table.concat(rows, "\n")
     end
+    -- @std.embed: one #embed (C23) per distinct file, so no bytes go through
+    -- the generated C; declarations keyed by (chunkname, patterns).
+    local embed = program.embed or {files = {}, decls = {}}
+    for index, file in ipairs(embed.files) do
+        if file.size == 0 then
+            parts[#parts + 1] = ("static const unsigned char embed_data_%d[1] = {0};"):format(index)
+        else
+            parts[#parts + 1] = ("static const unsigned char embed_data_%d[] = {\n#embed %s\n};")
+                :format(index, '"' .. file.path .. '"')
+        end
+    end
+    for index, decl in ipairs(embed.decls) do
+        local rows = {("static const struct luna_bundle_embed_file embed_files_%d[] = {"):format(index)}
+        for _, entry in ipairs(decl.entries) do
+            local size = embed.files[entry.file].size == 0 and "0"
+                or ("sizeof(embed_data_%d)"):format(entry.file)
+            rows[#rows + 1] = ("    {%s, embed_data_%d, %s},"):format(codegen.c_string(entry.path), entry.file, size)
+        end
+        rows[#rows + 1] = "};"
+        parts[#parts + 1] = table.concat(rows, "\n")
+    end
+    if #embed.decls == 0 then
+        parts[#parts + 1] = "static const struct luna_bundle_embed embeds[1] = {{0, 0, 0, 0}};"
+    else
+        local rows = {"static const struct luna_bundle_embed embeds[] = {"}
+        for index, decl in ipairs(embed.decls) do
+            rows[#rows + 1] = ("    {%s, %s, embed_files_%d, %d},"):format(codegen.c_string(decl.chunkname),
+                codegen.c_string(table.concat(decl.patterns, "\n")), index, #decl.entries)
+        end
+        rows[#rows + 1] = "};"
+        parts[#parts + 1] = table.concat(rows, "\n")
+    end
     parts[#parts + 1] = ("int main(int argc, char **argv) {\n"
-        .. "    return luna_runtime_bundle_main(argc, (const char **)argv, &entry, modules, %d, natives, %d);\n}\n")
-        :format(#program.modules, #natives)
+        .. "    return luna_runtime_bundle_main(argc, (const char **)argv, &entry, modules, %d, natives, %d, embeds, %d);\n"
+        .. "}\n")
+        :format(#program.modules, #natives, #embed.decls)
     return table.concat(parts, "\n\n")
 end
 

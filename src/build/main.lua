@@ -1,8 +1,9 @@
 -- `luna build`: entry of the pipeline. It gets the arguments as `...`.
---   arguments -> target -> modules (bytecode) -> cached runtime and native
---   @std objects -> main.c -> link
+--   arguments -> target -> modules (bytecode) -> @std.embed files -> cached
+--   runtime and native @std objects -> main.c -> link
 local cli = require("luna.build.cli")
 local codegen = require("luna.build.codegen")
+local embed = require("luna.build.embed")
 local resolve = require("luna.build.resolve")
 local runtime = require("luna.build.runtime")
 local targets = require("luna.build.targets")
@@ -64,6 +65,12 @@ for _, warning in ipairs(program.warnings) do
     io.stderr:write("luna build: warning: ", warning, "\n")
 end
 
+-- Files declared with @std.embed.
+program.embed, err = embed.resolve(program)
+if not program.embed then
+    fail(err)
+end
+
 -- The runtime and, from @std, only the native modules the program uses.
 local objects = {}
 local object
@@ -97,6 +104,7 @@ local temporary = ("%s/.%s.luna-%d"):format(directory(output), basename(output),
 local link = {"cc", "--target=" .. target.triple}
 for _, flag in ipairs(runtime.CFLAGS[options.optimize]) do link[#link + 1] = flag end
 link[#link + 1] = "-I" .. runtime.source_dir()
+link[#link + 1] = "-std=gnu23" -- #embed; only main.c is compiled here
 link[#link + 1] = main_c
 for _, file in ipairs(objects) do link[#link + 1] = file end
 link[#link + 1] = "-o"

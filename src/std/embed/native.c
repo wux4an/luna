@@ -18,6 +18,7 @@
 #include "std/std.h"
 
 #include "match.h"
+#include "runtime/runtime.h"
 
 #include "lauxlib.h"
 
@@ -45,12 +46,17 @@ typedef struct {
 
 /* --- helpers ------------------------------------------------------------------ */
 
-/* Directory of the Lua function that called the embed function, from its
- * chunkname ("@dir/file.lua"). */
+/* The Lua function that called the embed function (its chunkname is
+ * "@dir/file.lua"). */
+static void caller(lua_State *L, const char *function, lua_Debug *ar) {
+    if (!lua_getstack(L, 1, ar) || !lua_getinfo(L, "S", ar) || ar->source[0] != '@')
+        luaL_error(L, "embed.%s: the caller has no file (it was not loaded from a file)", function);
+}
+
+/* Directory of the caller's file. */
 static const char *caller_dir(lua_State *L, const char *function) {
     lua_Debug ar;
-    if (!lua_getstack(L, 1, &ar) || !lua_getinfo(L, "S", &ar) || ar.source[0] != '@')
-        luaL_error(L, "embed.%s: the caller has no file (it was not loaded from a file)", function);
+    caller(L, function, &ar);
     const char *file = ar.source + 1;
     const char *slash = strrchr(file, '/');
     if (slash)
@@ -312,11 +318,63 @@ static Fs *new_fs(lua_State *L) {
 
 /* --- module functions ----------------------------------------------------------- */
 
+/* In a binary (the runtime stored the embed table in the registry): the
+ * declaration of this call, or a runtime error if the build did not see it.
+ * Outside a binary: NULL. */
+static const struct luna_bundle_embed *bundled(lua_State *L, const char *function, int n) {
+    lua_getfield(L, LUA_REGISTRYINDEX, LUNA_EMBED_REGISTRY_KEY);
+    const struct luna_bundle_embed *embeds = (const struct luna_bundle_embed *)lua_touserdata(L, -1);
+    int in_binary = lua_islightuserdata(L, -1);
+    lua_pop(L, 1);
+    if (!in_binary)
+        return NULL;
+    lua_getfield(L, LUA_REGISTRYINDEX, LUNA_EMBED_REGISTRY_KEY ".count");
+    size_t count = (size_t)lua_tointeger(L, -1);
+    lua_pop(L, 1);
+
+    lua_Debug ar;
+    caller(L, function, &ar);
+    luaL_Buffer b;
+    luaL_buffinit(L, &b);
+    for (int i = 1; i <= n; ++i) {
+        if (i > 1)
+            luaL_addchar(&b, '\n');
+        luaL_addstring(&b, luaL_checkstring(L, i));
+    }
+    luaL_pushresult(&b);
+    const char *patterns = lua_tostring(L, -1);
+    for (size_t i = 0; i < count; ++i) {
+        if (strcmp(embeds[i].chunkname, ar.source) == 0 && strcmp(embeds[i].patterns, patterns) == 0) {
+            lua_pop(L, 1);
+            return &embeds[i];
+        }
+    }
+    luaL_error(L, "embed.%s(...) was not embedded by luna build: call it with literal strings "
+                  "on the value of require(\"@std.embed\")", function);
+    return NULL;
+}
+
 /* embed.files(pattern, ...) -> fs */
 static int embed_files(lua_State *L) {
     int n = lua_gettop(L);
     if (n == 0)
         return luaL_error(L, "embed.files: at least one pattern is needed");
+    const struct luna_bundle_embed *decl = bundled(L, "files", n);
+    if (decl) {
+        Fs *fs = new_fs(L);
+        fs->entries = calloc(decl->count ? decl->count : 1, sizeof(Entry));
+        if (!fs->entries)
+            return luaL_error(L, "embed.files: out of memory");
+        for (size_t i = 0; i < decl->count; ++i) {
+            fs->entries[i].path = strdup(decl->files[i].path);
+            if (!fs->entries[i].path)
+                return luaL_error(L, "embed.files: out of memory");
+            fs->entries[i].data = decl->files[i].data;
+            fs->entries[i].size = decl->files[i].size;
+            fs->count = i + 1;
+        }
+        return 1;
+    }
     const char *dir = caller_dir(L, "files");
     struct luna_embed_list list;
     match_args(L, "files", dir, n, &list);
@@ -344,6 +402,12 @@ static int embed_file(lua_State *L) {
     if (lua_gettop(L) != 1)
         return luaL_error(L, "embed.file: exactly one path is needed");
     const char *pattern = luaL_checkstring(L, 1);
+    const struct luna_bundle_embed *decl = bundled(L, "file", 1);
+    if (decl) {
+        /* The build checked that the pattern matches exactly one file. */
+        lua_pushlstring(L, (const char *)decl->files[0].data, decl->files[0].size);
+        return 1;
+    }
     const char *dir = caller_dir(L, "file");
     struct luna_embed_list list;
     match_args(L, "file", dir, 1, &list);

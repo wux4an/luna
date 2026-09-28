@@ -25,7 +25,7 @@ runtime also need `xmake bootstrap`.
 ### Checkpoint 1
 - [x] `xmake smoke` and `xmake bootstrap` green
 
-- [ ] **T5: `luna build` with embedded files**
+- [x] **T5: `luna build` with embedded files**
   - Acceptance: declarations collected and resolved at build time (errors with file:line); `#embed` per distinct file; declaration table in the runtime registry; binary output equals `luna run` after the assets are deleted, from another directory, also cross under qemu; a declaration the build missed fails at runtime; hello does not grow; a multi-megabyte asset builds.
   - Verify: `tests/build/build.sh`, unit tests of `resolve` and `codegen`; `xmake bootstrap`.
   - Files: `src/build/{resolve,codegen,main}.lua`, `src/runtime/runtime.{c,h}`, `src/std/embed/native.c`, `tests/build/`. (L → split codegen/runtime if it grows)

@@ -1,0 +1,53 @@
+-- @std.embed at build time (docs/specs/std-embed.md): from the declarations
+-- found by resolve to the files that go into the binary.
+local internal = require("luna.internal")
+
+local embed = {}
+
+-- #embed "..." takes a header-name: no escape sequences, so paths with
+-- quotes, backslashes or control characters cannot be written in it.
+local function unsupported(path)
+    return path:find('["\\%c]') ~= nil
+end
+
+-- program: the result of luna.build.resolve.program
+-- -> {files = {{path (absolute), size}, ...}, decls = {{chunkname, patterns,
+--    entries = {{path, file (index in files)}, ...}}, ...}} | nil, error
+function embed.resolve(program)
+    local result = {files = {}, decls = {}}
+    local index_of = {}
+    for _, decl in ipairs(program.embeds) do
+        local where = ("%s:%d: "):format(decl.chunkname:sub(2), decl.line)
+        for _, pattern in ipairs(decl.patterns) do
+            if pattern:find("\n", 1, true) then
+                return nil, where .. ("embed.%s: invalid pattern %q"):format(decl.kind, pattern)
+            end
+        end
+        local paths, err = internal.embed_match(decl.dir, decl.patterns)
+        if not paths then
+            return nil, where .. ("embed.%s: %s"):format(decl.kind, err)
+        end
+        if decl.kind == "file" and #paths ~= 1 then
+            return nil, where .. ('embed.file: pattern "%s" matches %d files'):format(decl.patterns[1], #paths)
+        end
+        local entries = {}
+        for _, path in ipairs(paths) do
+            local absolute, real_err = internal.realpath(decl.dir .. "/" .. path)
+            if not absolute then
+                return nil, where .. real_err
+            end
+            if unsupported(absolute) then
+                return nil, where .. ("embed.%s: %s: unsupported character in the path"):format(decl.kind, absolute)
+            end
+            if not index_of[absolute] then
+                result.files[#result.files + 1] = {path = absolute, size = assert(internal.stat(absolute)).size}
+                index_of[absolute] = #result.files
+            end
+            entries[#entries + 1] = {path = path, file = index_of[absolute]}
+        end
+        result.decls[#result.decls + 1] = {chunkname = decl.chunkname, patterns = decl.patterns, entries = entries}
+    end
+    return result
+end
+
+return embed

@@ -100,6 +100,37 @@ else fail "hello carries no native modules" "$(echo "$hello_syms" | grep "cJSON_
 echo "$json_syms" | grep -q " T luaopen_std_json$" && echo "$json_syms" | grep -q " T cJSON_Parse" \
     && pass "the json app carries @std.json and cJSON" || fail "the json app carries @std.json and cJSON" "$(echo "$json_syms" | head)"
 
+# --- @std.embed ------------------------------------------------------------------
+# Built from a copy that is deleted afterwards and run from /: the binary can
+# only read its files from itself.
+cp -R tests/build/fixtures/embed "$out/embedsrc"
+expected="$(cd "$out/embedsrc" && env -i "$luna" run main.lua 2>&1)"
+if log="$(cd "$out/embedsrc" && env -i LUNA_CACHE_DIR="$cache" "$luna" build main.lua -o "$out/embedapp" 2>&1)"; then
+    rm -rf "$out/embedsrc"
+    got="$(cd / && env -i "$out/embedapp" 2>&1)"
+    [ "$got" = "$expected" ] && echo "$got" | grep -q "^hello from an embedded file$" \
+        && pass "@std.embed: the binary carries its files (sources deleted, run from /)" \
+        || fail "@std.embed: the binary carries its files (sources deleted, run from /)" "$(printf 'expected:\n%s\ngot:\n%s' "$expected" "$got")"
+    grep -q "do-not-embed-4f2a" "$out/embedapp" && fail "@std.embed: hidden files are not embedded" \
+        || pass "@std.embed: hidden files are not embedded"
+else fail "@std.embed: compiles" "$log"; fi
+
+mkdir -p "$out/bigembed"
+head -c 4194304 /dev/urandom > "$out/bigembed/big.bin"
+printf 'print(#require("@std.embed").file("big.bin"))\n' > "$out/bigembed/main.lua"
+if log="$(build "$out/bigembed/main.lua" -o "$out/bigapp" 2>&1)"; then
+    rm -f "$out/bigembed/big.bin"
+    got="$(cd / && env -i "$out/bigapp" 2>&1)"
+    [ "$got" = "4194304" ] && pass "@std.embed: a 4 MB asset" || fail "@std.embed: a 4 MB asset" "$got"
+else fail "@std.embed: a 4 MB asset compiles" "$log"; fi
+
+if log="$(build tests/build/fixtures/embed_global/main.lua -o "$out/embedglobal" 2>&1)"; then
+    got="$(cd / && env -i "$out/embedglobal" 2>&1)"
+    if [ $? -ne 0 ] && echo "$got" | grep -q "was not embedded by luna build"; then
+        pass "@std.embed: a declaration the build did not see fails loudly"
+    else fail "@std.embed: a declaration the build did not see fails loudly" "$got"; fi
+else fail "@std.embed: a global declaration compiles" "$log"; fi
+
 # --- build errors ------------------------------------------------------------
 expect_build_error() { # name, pattern, arguments...
     name="$1"; pattern="$2"; shift 2
@@ -112,6 +143,12 @@ expect_build_error "error: syntax with file:line" "syntax/main.lua:2:" tests/bui
 expect_build_error "error: @std.cc" "@std.cc only exists inside luna" tests/build/fixtures/stdcc/main.lua -o "$out/stdcc"
 expect_build_error "error: unknown @std" "stdunknown/main.lua:2: unknown @std module: @std.nope" \
     tests/build/fixtures/stdunknown/main.lua -o "$out/stdunknown"
+expect_build_error "error: non-literal @std.embed declaration" \
+    "embed_dynamic/main.lua:3: embed.files needs literal string arguments" \
+    tests/build/fixtures/embed_dynamic/main.lua -o "$out/embeddynamic"
+expect_build_error "error: @std.embed pattern without matches" \
+    'embed_missing/main.lua:1: embed.files: pattern "nope/.": no matching files' \
+    tests/build/fixtures/embed_missing/main.lua -o "$out/embedmissing"
 expect_build_error "error: unsupported target" "not supported" tests/build/fixtures/hello/hello.lua -t windows/amd64
 expect_build_error "error: missing input" "cannot read" tests/build/fixtures/nope.lua
 [ -e "$out/syntax" ] && fail "error: leaves no partial binary" || pass "error: leaves no partial binary"
@@ -187,6 +224,13 @@ got: $got"
                 || fail "cross $arch: @std.json same as luna run (qemu)" "expected: $json_expected
 got: $got"
         else fail "cross $arch: @std.json compiles" "$log"; fi
+        embed_expected="$(env -i "$luna" run tests/build/fixtures/embed/main.lua 2>&1)"
+        if log="$(build tests/build/fixtures/embed/main.lua -o "$out/embed-$arch" -t "linux/$arch" 2>&1)"; then
+            got="$(cd / && env -i "$qemu" "$out/embed-$arch" 2>&1)"
+            [ "$got" = "$embed_expected" ] && pass "cross $arch: @std.embed same as luna run (qemu)" \
+                || fail "cross $arch: @std.embed same as luna run (qemu)" "expected: $embed_expected
+got: $got"
+        else fail "cross $arch: @std.embed compiles" "$log"; fi
     fi
 done
 

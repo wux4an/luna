@@ -49,6 +49,7 @@ end
 --     modules = {{name, path, chunkname, bytecode}, ...},  -- DFS, in require order;
 --                                                          -- @std ones have no path
 --     natives = {"json", ...},  -- native @std modules used, in require order
+--     embeds = {{chunkname, dir, line, kind, patterns}, ...},  -- @std.embed declarations
 --     warnings = {"file:line: ...", ...}}
 --    | nil, error
 function resolve.program(entry)
@@ -58,7 +59,7 @@ function resolve.program(entry)
     end
 
     local templates = resolve.templates(entry)
-    local program = {modules = {}, natives = {}, warnings = {}}
+    local program = {modules = {}, natives = {}, embeds = {}, warnings = {}}
     local seen = {}
     local add_module
 
@@ -68,6 +69,13 @@ function resolve.program(entry)
         local compiled, err = internal.compile(text, chunkname)
         if not compiled then
             return nil, err
+        end
+        for _, e in ipairs(compiled.embed_errors) do
+            return nil, ("%s:%d: %s"):format(file, e.line, e.message)
+        end
+        for _, embed in ipairs(compiled.embeds) do
+            program.embeds[#program.embeds + 1] = {chunkname = chunkname, dir = directory(file),
+                line = embed.line, kind = embed.kind, patterns = embed.patterns}
         end
         for _, dynamic in ipairs(compiled.dynamic) do
             program.warnings[#program.warnings + 1] = ("%s:%d: non-static require: the module must be "

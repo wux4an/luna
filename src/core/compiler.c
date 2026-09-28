@@ -498,6 +498,17 @@ static int host_triple(lua_State *L) {
     return 1;
 }
 
+/* realpath(path) -> absolute path without symlinks | nil, error */
+static int real_path(lua_State *L) {
+    const char *path = luaL_checkstring(L, 1);
+    char *resolved = realpath(path, NULL);
+    if (!resolved)
+        return fail_errno(L, path);
+    lua_pushstring(L, resolved);
+    free(resolved);
+    return 1;
+}
+
 /* embed_match(dir, {patterns...}) -> {paths...} | nil, error
  * The @std.embed matcher (src/std/embed/match.c), so that `luna build`
  * resolves declarations exactly like the module does under `luna run`. */
@@ -555,6 +566,7 @@ static int luaopen_luna_internal(lua_State *L) {
         {"mkdir_p", mkdir_p},
         {"pid", pid},
         {"prefix", prefix},
+        {"realpath", real_path},
         {"run", run},
         {"self_exe", self_exe},
         {"sha256", sha256},

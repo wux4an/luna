@@ -89,6 +89,25 @@ test("no native @std modules: empty natives", function()
     test.eq(assert(resolve.program(FIXTURES .. "/app/main.lua")).natives, {})
 end)
 
+test("@std.embed declarations: per file, with chunkname and directory", function()
+    local program = assert(resolve.program(FIXTURES .. "/embed/main.lua"))
+    test.eq(program.natives, {"embed"})
+    test.eq(program.embeds, {
+        {chunkname = "@" .. FIXTURES .. "/embed/main.lua", dir = FIXTURES .. "/embed",
+         line = 6, kind = "files", patterns = {"assets"}},
+        {chunkname = "@" .. FIXTURES .. "/embed/main.lua", dir = FIXTURES .. "/embed",
+         line = 7, kind = "file", patterns = {"assets/greeting.txt"}},
+        {chunkname = "@" .. FIXTURES .. "/embed/lib/banner.lua", dir = FIXTURES .. "/embed/lib",
+         line = 1, kind = "file", patterns = {"banner.txt"}},
+    })
+end)
+
+test("@std.embed: a non-literal declaration is an error with file:line", function()
+    local program, err = resolve.program(FIXTURES .. "/embed_dynamic/main.lua")
+    test.eq(program, nil)
+    test.eq(err, FIXTURES .. "/embed_dynamic/main.lua:3: embed.files needs literal string arguments")
+end)
+
 test("unknown @std: error with file:line", function()
     local program, err = resolve.program(FIXTURES .. "/stdunknown/main.lua")
     test.eq(program, nil)

@@ -108,6 +108,8 @@ static const struct luna_bundle_module *bundle_modules;
 static size_t bundle_count;
 static const struct luna_bundle_native *bundle_natives;
 static size_t bundle_native_count;
+static const struct luna_bundle_embed *bundle_embeds;
+static size_t bundle_embed_count;
 
 /* package.preload loader: like `luna run`, it runs the chunk with the
  * module name as argument and returns its result. */
@@ -137,6 +139,10 @@ static void preload_bundle(lua_State *L) {
         lua_setfield(L, -2, bundle_natives[i].name);
     }
     lua_pop(L, 2);
+    lua_pushlightuserdata(L, (void *)bundle_embeds);
+    lua_setfield(L, LUA_REGISTRYINDEX, LUNA_EMBED_REGISTRY_KEY);
+    lua_pushinteger(L, (lua_Integer)bundle_embed_count);
+    lua_setfield(L, LUA_REGISTRYINDEX, LUNA_EMBED_REGISTRY_KEY ".count");
 }
 
 static int load_entry(lua_State *L, void *data) {
@@ -147,11 +153,14 @@ static int load_entry(lua_State *L, void *data) {
 int luna_runtime_bundle_main(int argc, const char **argv,
                              const struct luna_bundle_module *entry,
                              const struct luna_bundle_module *modules, size_t count,
-                             const struct luna_bundle_native *natives, size_t native_count) {
+                             const struct luna_bundle_native *natives, size_t native_count,
+                             const struct luna_bundle_embed *embeds, size_t embed_count) {
     bundle_modules = modules;
     bundle_count = count;
     bundle_natives = natives;
     bundle_native_count = native_count;
+    bundle_embeds = embeds;
+    bundle_embed_count = embed_count;
     const char *slash = strrchr(argv[0], '/');
     const char *progname = slash ? slash + 1 : argv[0];
     return luna_runtime_main(progname, argc, argv, preload_bundle, load_entry, (void *)entry);
