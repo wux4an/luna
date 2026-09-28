@@ -17,13 +17,13 @@ runtime also need `xmake bootstrap`.
   - Verify: `tests/build/unit/compile_test.lua`.
   - Files: `src/core/compiler.c`, `tests/build/unit/compile_test.lua`. (M)
 
-- [ ] **T4: `@std.embed` in `luna run`**
+- [x] **T4: `@std.embed` in `luna run`**
   - Acceptance: `embed.files` / `embed.file` resolve on disk relative to the caller's file; the fs object (`read`, `exists`, `size`, `list`, `paths`); errors as in the spec; `---@meta` stub.
   - Verify: `tests/std/embed_test.lua` with fixtures; `xmake bootstrap`.
   - Files: `src/std/embed/{native.c,embed.lua}`, `src/std/std.{c,h}`, `tests/std/`. (M)
 
 ### Checkpoint 1
-- [ ] `xmake smoke` and `xmake bootstrap` green
+- [x] `xmake smoke` and `xmake bootstrap` green
 
 - [ ] **T5: `luna build` with embedded files**
   - Acceptance: declarations collected and resolved at build time (errors with file:line); `#embed` per distinct file; declaration table in the runtime registry; binary output equals `luna run` after the assets are deleted, from another directory, also cross under qemu; a declaration the build missed fails at runtime; hello does not grow; a multi-megabyte asset builds.

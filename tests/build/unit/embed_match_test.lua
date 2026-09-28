@@ -3,7 +3,7 @@
 local internal = require("luna.internal")
 local test = require("@std.test")
 
-local TREE = "tests/build/fixtures/embed/tree"
+local TREE = "tests/std/embed_data"
 
 local function match(...)
     return internal.embed_match(TREE, {...})

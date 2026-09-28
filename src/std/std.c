@@ -36,6 +36,7 @@ static int require_embedded(lua_State *L) {
 void luna_std_preload(lua_State *L) {
     static const luaL_Reg natives[] = {
         {"@std.cc", luaopen_std_cc},
+        {"@std.embed", luaopen_std_embed},
         {"@std.json", luaopen_std_json},
         {NULL, NULL},
     };
