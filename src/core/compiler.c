@@ -95,13 +95,136 @@ static void scan(lua_State *L, const Proto *p, int requires, int dynamic) {
         scan(L, p->p[j], requires, dynamic);
 }
 
+/* --- @std.embed declarations (docs/specs/std-embed.md) ---------------------
+ * The value of a literal require("@std.embed") is followed from register to
+ * register (MOVE), into nested closures (upvalues) and until it is
+ * overwritten. On it, `.files(...)` / `.file(...)` with only LOADK string
+ * arguments is a declaration; any other call of those two is an error. */
+
+#define MAX_REGISTERS 256
+
+/* GETGLOBAL "require" ; LOADK "@std.embed"|"std.embed" ; CALL with one result. */
+static int embed_require(const Proto *p, int pc) {
+    const char *name = literal_argument(p, pc);
+    if (!name || (strcmp(name, "@std.embed") != 0 && strcmp(name, "std.embed") != 0))
+        return 0;
+    Instruction call = p->code[pc + 2];
+    return GET_OPCODE(call) == OP_CALL && GETARG_C(call) == 2;
+}
+
+static void embed_error(lua_State *L, int errors, int line, const char *message) {
+    lua_createtable(L, 0, 2);
+    lua_pushinteger(L, line);
+    lua_setfield(L, -2, "line");
+    lua_pushstring(L, message);
+    lua_setfield(L, -2, "message");
+    lua_rawseti(L, errors, (int)lua_objlen(L, errors) + 1);
+}
+
+/* The GETTABLE/SELF at pc reads `kind` ("files"|"file") from the module. */
+static void embed_declaration(lua_State *L, const Proto *p, int pc, const char *kind,
+                              int embeds, int errors) {
+    Instruction i = p->code[pc];
+    int line = p->lineinfo ? p->lineinfo[pc] : 0;
+    int single = strcmp(kind, "file") == 0;
+    if (GET_OPCODE(i) == OP_SELF) {
+        lua_pushfstring(L, "use embed.%s(...), not embed:%s(...)", kind, kind);
+        embed_error(L, errors, line, lua_tostring(L, -1));
+        lua_pop(L, 1);
+        return;
+    }
+    int a = GETARG_A(i), n = 0, j = pc + 1;
+    while (j < p->sizecode && GET_OPCODE(p->code[j]) == OP_LOADK && GETARG_A(p->code[j]) == a + 1 + n &&
+           string_constant(p, GETARG_Bx(p->code[j])))
+        ++n, ++j;
+    int literal = n >= 1 && j < p->sizecode &&
+                  (GET_OPCODE(p->code[j]) == OP_CALL || GET_OPCODE(p->code[j]) == OP_TAILCALL) &&
+                  GETARG_A(p->code[j]) == a && GETARG_B(p->code[j]) == n + 1;
+    if (!literal || (single && n != 1)) {
+        embed_error(L, errors, line, single ? "embed.file needs exactly one literal string argument"
+                                            : "embed.files needs literal string arguments");
+        return;
+    }
+    lua_createtable(L, 0, 3);
+    lua_pushinteger(L, line);
+    lua_setfield(L, -2, "line");
+    lua_pushstring(L, kind);
+    lua_setfield(L, -2, "kind");
+    lua_createtable(L, n, 0);
+    for (int k = 0; k < n; ++k) {
+        lua_pushstring(L, string_constant(p, GETARG_Bx(p->code[pc + 1 + k])));
+        lua_rawseti(L, -2, k + 1);
+    }
+    lua_setfield(L, -2, "patterns");
+    lua_rawseti(L, embeds, (int)lua_objlen(L, embeds) + 1);
+}
+
+static void clear(unsigned char *reg, int from, int to) {
+    for (int r = from; r <= to && r < MAX_REGISTERS; ++r)
+        reg[r] = 0;
+}
+
+/* up: which upvalues of p hold the module (NULL for the main chunk). */
+static void scan_embed(lua_State *L, const Proto *p, const unsigned char *up, int embeds, int errors) {
+    unsigned char reg[MAX_REGISTERS] = {0};
+    for (int pc = 0; pc < p->sizecode; ++pc) {
+        Instruction i = p->code[pc];
+        OpCode op = GET_OPCODE(i);
+        int a = GETARG_A(i);
+        if (op == OP_GETGLOBAL && embed_require(p, pc)) {
+            clear(reg, a, MAX_REGISTERS - 1);
+            reg[a] = 1;
+            pc += 2;
+            continue;
+        }
+        if (op == OP_GETUPVAL) {
+            reg[a] = up && up[GETARG_B(i)];
+            continue;
+        }
+        if (op == OP_MOVE) {
+            reg[a] = reg[GETARG_B(i)];
+            continue;
+        }
+        if ((op == OP_GETTABLE || op == OP_SELF) && reg[GETARG_B(i)] && ISK(GETARG_C(i))) {
+            const char *key = string_constant(p, INDEXK(GETARG_C(i)));
+            if (key && (strcmp(key, "files") == 0 || strcmp(key, "file") == 0))
+                embed_declaration(L, p, pc, key, embeds, errors);
+        }
+        if (op == OP_CLOSURE) {
+            const Proto *child = p->p[GETARG_Bx(i)];
+            unsigned char captured[MAX_REGISTERS] = {0};
+            for (int k = 0; k < child->nups && pc + 1 + k < p->sizecode; ++k) {
+                Instruction u = p->code[pc + 1 + k];
+                captured[k] = GET_OPCODE(u) == OP_MOVE ? reg[GETARG_B(u)] : (up && up[GETARG_B(u)]);
+            }
+            scan_embed(L, child, captured, embeds, errors);
+            reg[a] = 0;
+            pc += child->nups;
+            continue;
+        }
+        if (op == OP_CALL || op == OP_TAILCALL)
+            clear(reg, a, MAX_REGISTERS - 1);
+        else if (op == OP_LOADNIL)
+            clear(reg, a, GETARG_B(i));
+        else if (op == OP_VARARG)
+            clear(reg, a, GETARG_B(i) ? a + GETARG_B(i) - 2 : MAX_REGISTERS - 1);
+        else if (op == OP_TFORLOOP)
+            clear(reg, a + 3, a + 2 + GETARG_C(i));
+        else if (op == OP_SELF)
+            clear(reg, a, a + 1);
+        else if (testAMode(op))
+            reg[a] = 0;
+    }
+}
+
 static int write_chunk(lua_State *L, const void *data, size_t size, void *buffer) {
     (void)L;
     luaL_addlstring((luaL_Buffer *)buffer, (const char *)data, size);
     return 0;
 }
 
-/* compile(source, chunkname) -> {bytecode, requires, dynamic} | nil, error
+/* compile(source, chunkname) -> {bytecode, requires, dynamic, embeds, embed_errors}
+ *                              | nil, error
  * The bytecode keeps the debug information (lines and names) so that
  * tracebacks from binaries are useful. */
 static int compile(lua_State *L) {
@@ -134,6 +257,14 @@ static int compile(lua_State *L) {
     scan(L, closure->l.p, requires, dynamic);
     lua_setfield(L, result, "dynamic");
     lua_setfield(L, result, "requires");
+
+    lua_newtable(L);
+    int embeds = lua_gettop(L);
+    lua_newtable(L);
+    int errors = lua_gettop(L);
+    scan_embed(L, closure->l.p, NULL, embeds, errors);
+    lua_setfield(L, result, "embed_errors");
+    lua_setfield(L, result, "embeds");
     return 1;
 }
 

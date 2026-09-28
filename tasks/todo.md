@@ -12,7 +12,7 @@ runtime also need `xmake bootstrap`.
   - Verify: `tests/build/unit/embed_match_test.lua`; `xmake bootstrap`.
   - Files: `src/std/embed/match.{c,h}`, `src/core/compiler.c`, `xmake.lua`, `tests/build/unit/`, fixtures. (M)
 
-- [ ] **T3: declaration detection**
+- [x] **T3: declaration detection**
   - Acceptance: `internal.compile` returns `embeds` and `embed_errors`; chained, local and upvalue forms, `file` and `files`, `std.embed` alias; non-literal arguments are errors with the line.
   - Verify: `tests/build/unit/compile_test.lua`.
   - Files: `src/core/compiler.c`, `tests/build/unit/compile_test.lua`. (M)
