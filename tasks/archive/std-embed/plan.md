@@ -1,6 +1,6 @@
 # Plan: `@std.embed`
 
-Spec: [`docs/specs/std-embed.md`](../docs/specs/std-embed.md). Tasks:
+Spec: [`docs/specs/std-embed.md`](../../../docs/specs/std-embed.md). Tasks:
 [`tasks/todo.md`](todo.md). Previous plans: `tasks/archive/`.
 
 ## Architecture decisions

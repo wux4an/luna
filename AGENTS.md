@@ -29,11 +29,11 @@ implementation plans and task lists in `tasks/`.
 | `luna run <script.lua>` | ✅ minimal (no `--watch`) |
 | `luna build` (Lua modules, `-O`, `--target` linux/amd64·arm64·rv64) | ✅ done |
 | `@std` in `luna run` and in binaries (Lua and native, only what is used) | ✅ done |
-| `@std.cc` (`luna run` only), `@std.test`, `@std.json` | ✅ done |
+| `@std.cc` (`luna run` only), `@std.test`, `@std.json`, `@std.embed` | ✅ done |
 | `luna test` (`--filter`) | ✅ done (no `--watch`) |
-| `luna build`: `embed/` + `@std.embed`, `Luna.toml` | ❌ spec below |
+| `luna build`: project mode (`Luna.toml`) | ❌ spec below |
 | `luna doc`, `fmt`, `lint`, `lsp`, `init`, `add`, `tidy`, `task` | ❌ spec below |
-| Rest of the standard library (~28 modules) | ❌ spec below |
+| Rest of the standard library (~27 modules) | ❌ spec below |
 | Windows / macOS / Wasm targets | ❌ planned |
 | CI | ❌ intentionally none before a stable V1 |
 
@@ -67,7 +67,7 @@ they prove luna uses nothing from the host. Keep it that way.
 src/main.c              CLI entry: backend dispatch first, then subcommands; zig-style help
 src/cmd/cmd_<name>.c    one file per subcommand (cmd_run.c, cmd_build.c, cmd_test.c)
 src/runtime/            shared entry of `luna run` and built binaries (also compiled per target)
-src/build/*.lua         `luna build` pipeline (cli, targets, resolve, runtime, codegen, main),
+src/build/*.lua         `luna build` pipeline (cli, targets, resolve, embed, runtime, codegen, main),
                         embedded in luna as source (luna.build.<module>)
 src/test/*.lua          `luna test` pipeline (cli, discover, child, main) -> luna.test.<module>
 src/core/compiler.c     luna.internal: bytecode + require detection, fs/sha256/process helpers
@@ -199,6 +199,13 @@ args → target → resolve (bytecode + requires) → cached runtime.o + native 
   (target, mode, module) with the same cache as the runtime and registered
   through the `natives` table of the generated `main.c`. Only the modules a
   program requires go in.
+- `@std.embed` (docs/specs/std-embed.md): `embed.files(...)`/`embed.file(...)`
+  calls with literal strings are found on the bytecode (the register holding
+  a literal `require("@std.embed")`, also through upvalues), resolved with
+  the matcher shared with the module (`src/std/embed/match.c`, via
+  `luna.internal.embed_match`) and embedded with C23 `#embed` (`main.c` is
+  compiled with `-std=gnu23`). The runtime stores the declaration table in
+  the registry; in a binary the module never reads the disk.
 - Outputs are written to a temporary next to the destination and renamed:
   a failed build never leaves a partial binary.
 - Lua 5.1 bytecode fixes endianness and type sizes: only targets with the
@@ -236,12 +243,12 @@ entry's directory and its `lib/`, bytecode compiled inside luna, data-only
 (`speed`), ~225 KB (`size`).
 
 `@std` modules in binaries are done too (docs/specs/std.md): only the
-modules actually used are compiled and linked.
+modules actually used are compiled and linked. Files are embedded in code
+with `@std.embed`, Go style (docs/specs/std-embed.md): there is no special
+directory.
 
-Still to do, each with its own spec in `docs/specs/`:
+Still to do, with its own spec in `docs/specs/`:
 
-- Embed the project's `embed/` directory as a file table, read at runtime
-  through `@std.embed`.
 - Project mode (`Luna.toml`, `luna build` without arguments).
 
 ### Targets
@@ -267,13 +274,14 @@ Still to do, each with its own spec in `docs/specs/`:
   `dotenv`, `env`, `fmt`, `fs`, `html`, `ini`, `log`, `mimetypes`, `path`,
   `pattern`, `random`, `semver`, `sql`, `tablex`, `template`, `test`,
   `toml`, `tty`, `unicode`, `xml`, `yaml`. Existing: `cc` (`luna run`
-  only), `test`, `json` (specs: docs/specs/luna-test.md, std-json.md).
+  only), `test`, `json`, `embed` (specs: docs/specs/luna-test.md,
+  std-json.md, std-embed.md).
 - Every public function carries LuaLS annotations and an example.
 
 ### Projects
 
 - `luna init` creates `Luna.toml`, `Luna.lock`, `README.md`,
-  `src/main.lua`, `tasks/`, `embed/`.
+  `src/main.lua`, `tasks/`.
 - `Luna.toml` (TOML): `[package]` `name`, `version`; `[tasks.<name>]`
   `script`, `desc`, `depends`; `[dependencies]`.
 - `Luna.lock`: resolved dependency versions.
@@ -351,6 +359,11 @@ Still to do, each with its own spec in `docs/specs/`:
 - `build/gen/embedded_lua.c` is rewritten only when an embedded Lua file
   (`src/build/`, `src/test/`, Lua `@std` modules) changes; rewriting it unconditionally would break no-op builds and the
   self-hosting fixed point.
+- `@std.embed` declarations must be literal strings on the value of a
+  literal `require("@std.embed")` (a local, an upvalue or the chained
+  call); a global or a module passed around is not followed, and the binary
+  fails at runtime for that call. A native module with several C files
+  (like `embed`) compiles every `.c` of its directory.
 - `luna test` from the repo root runs every `test_*.lua`/`*_test.lua` it
   finds: fixtures that fail on purpose must not match those patterns (pass
   them to `luna test` explicitly).

@@ -10,6 +10,7 @@ Status: **implemented**. Plan and tasks: `tasks/archive/std/`.
 | `std-test` | `@std.test` (pure Lua) | std-core | [`luna-test.md`](luna-test.md) |
 | `luna-test` | `luna test` command | std-test | [`luna-test.md`](luna-test.md) |
 | `std-json` | `@std.json` (native, cJSON) | std-core | [`std-json.md`](std-json.md) |
+| `std-embed` | `@std.embed` (native, Go-style embedding) | std-core | [`std-embed.md`](std-embed.md) |
 
 Order: std-core in `luna run` → std-test → luna-test → std-json → std-core
 in `luna build` (Lua modules, then native ones). The rest of the modules
@@ -39,7 +40,7 @@ standard library, without a package manager.
 **Out:**
 - Mixed modules (Lua + native): added when a module needs them.
 - Resolution of `@std` in LuaLS (`luna lsp`): it has its own spec.
-- `@std.embed` and the `embed/` directory.
+- `@std.embed`: it has its own spec ([`std-embed.md`](std-embed.md)).
 
 ## Behavior
 

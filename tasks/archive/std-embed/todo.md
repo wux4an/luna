@@ -30,10 +30,10 @@ runtime also need `xmake bootstrap`.
   - Verify: `tests/build/build.sh`, unit tests of `resolve` and `codegen`; `xmake bootstrap`.
   - Files: `src/build/{resolve,codegen,main}.lua`, `src/runtime/runtime.{c,h}`, `src/std/embed/native.c`, `tests/build/`. (L → split codegen/runtime if it grows)
 
-- [ ] **T6: documentation**
+- [x] **T6: documentation**
   - Acceptance: AGENTS.md (status, `@std.embed`, CLI/build notes); spec decisions and status; `std.md` map gains `std-embed`; plan archived.
   - Files: `AGENTS.md`, `docs/specs/`, `tasks/`. (S)
 
 ### Final checkpoint
-- [ ] Spec success criteria met
-- [ ] `xmake smoke` and `xmake bootstrap` green
+- [x] Spec success criteria met
+- [x] `xmake smoke` and `xmake bootstrap` green

@@ -1,7 +1,7 @@
 # Spec: `@std.embed`
 
-Status: **draft**. Map: [`std.md`](std.md) (new id `std-embed`, depends on
-`std-core`). Plan and tasks: `tasks/plan.md`, `tasks/todo.md`.
+Status: **implemented**. Map: [`std.md`](std.md) (id `std-embed`, depends on
+`std-core`). Plan and tasks: `tasks/archive/std-embed/`.
 
 ## Objective
 
@@ -57,9 +57,9 @@ local schema = embed.file("schema.sql")   -- a string
   function or in nested functions (as an upvalue). `std.embed` is accepted
   too.
 - Patterns are relative to the **directory of the declaring file** and use
-  `/`. Each component follows Go's `path.Match`: `*`, `?`, `[...]`, `\`
-  escapes. No `.` or `..` components, no leading or trailing `/`, no empty
-  components.
+  `/`. Each component is an `fnmatch(3)` pattern (`*`, `?`, `[...]`) with
+  `FNM_PERIOD`: a leading `.` must be matched explicitly. No `.` or `..`
+  components, no leading or trailing `/`, no empty components.
 - A pattern that names a directory embeds its whole tree, skipping entries
   whose name starts with `.`; a hidden file named explicitly (or matched by
   a pattern component that starts with `.`) is included.
@@ -150,3 +150,22 @@ local schema = embed.file("schema.sql")   -- a string
 3. `#embed` instead of byte arrays in the generated C.
 4. A declaration the build missed fails loudly at runtime.
 5. No `read_bytes` (use `string.byte` on `read`).
+
+### Taken during implementation
+
+6. **`fnmatch(3)` with `FNM_PERIOD` instead of Go's `path.Match`**: the
+   same syntax, standard in musl (and in every target bundle), and
+   `FNM_PERIOD` is exactly the hidden-file rule: `*` does not match `.env`
+   (Go's `*` does), `.env` and `.*` do.
+7. **The resolution lives in `luna.build.embed`**: declarations → distinct
+   absolute files (`luna.internal.realpath`) and per-declaration entries.
+   A path with `"`, `\` or a control character cannot be written in
+   `#embed "..."` and is a build error.
+8. **The registry key `luna.embed` is always set in binaries**, even with
+   no declarations: its presence is what tells the module it runs in a
+   binary, so a binary never falls back to the disk.
+9. Hello world grows 192 bytes (the empty declaration table and the
+   registry setup). A 4 MB asset adds ~70 ms to a build.
+10. The shared fixture tree lives in `tests/std/embed_data/`, next to the
+    `@std.embed` test that declares it (patterns are relative to the
+    declaring file); `tests/build/fixtures/embed/` is the build program.

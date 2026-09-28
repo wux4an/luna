@@ -29,7 +29,8 @@ error.
 
 **Out (their own specs later):**
 - `embed/` and `@std.embed`; native `@std` modules (none is linkable
-  yet: `@std.cc` only makes sense inside luna).
+  yet: `@std.cc` only makes sense inside luna). Both done since:
+  [`std.md`](std.md), [`std-embed.md`](std-embed.md).
 - Project mode (`Luna.toml`, `luna build` without arguments): depends on
   `luna init`.
 - 32-bit, big-endian, Windows, macOS and Wasm targets.
