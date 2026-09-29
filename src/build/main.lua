@@ -222,6 +222,10 @@ for _, target in ipairs(chosen) do
     for _, flag in ipairs(runtime.CFLAGS[mode]) do link[#link + 1] = flag end
     link[#link + 1] = "-I" .. runtime.source_dir()
     link[#link + 1] = "-std=gnu23" -- #embed; only main.c is compiled here
+    -- Reproducible debug information: neither the current directory nor
+    -- this process's work directory end up in the binary.
+    link[#link + 1] = "-fdebug-compilation-dir=."
+    link[#link + 1] = "-ffile-prefix-map=" .. work .. "=."
     link[#link + 1] = main_c
     for _, file in ipairs(objects) do link[#link + 1] = file end
     link[#link + 1] = "-o"

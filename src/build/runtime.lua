@@ -128,6 +128,10 @@ local function cached_object(target, mode, options, spec)
     for _, source in ipairs(spec.sources) do
         local object = work .. "/" .. (source:gsub("/", "_"):gsub("%.c$", ".o"))
         local job = {"cc", "--target=" .. target.triple}
+        -- Reproducible debug information: no build directory and no
+        -- install location in it (docs/specs/build-project.md).
+        job[#job + 1] = "-fdebug-compilation-dir=."
+        job[#job + 1] = "-ffile-prefix-map=" .. internal.prefix() .. "=luna"
         for _, dir in ipairs(spec.includes) do job[#job + 1] = "-I" .. dir end
         for _, flag in ipairs(runtime.CFLAGS[mode]) do job[#job + 1] = flag end
         for _, flag in ipairs(COMMON) do job[#job + 1] = flag end

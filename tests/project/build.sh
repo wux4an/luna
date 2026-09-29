@@ -66,6 +66,21 @@ if [ -d "$root/lib/luna/targets/aarch64-unknown-linux-musl" ] && [ -d "$root/lib
     sed -i '/^\[build\]$/,$d' "$app/Luna.toml"
 fi
 
+# --- reproducible builds ----------------------------------------------------------
+# Two copies at different paths, built from different directories, each with
+# its own cache (so nothing is shared): byte-identical in every mode.
+mkdir -p "$out/copy-a" "$out/copy-b/deeper/still"
+cp -R "$app" "$out/copy-a/app"
+cp -R "$app" "$out/copy-b/deeper/still/app"
+for mode in speed size debug; do
+    (cd "$out/copy-a/app" && env -i LUNA_CACHE_DIR="$out/cache-a" "$luna" build -q -O "$mode" -o "$out/a-$mode")
+    (cd "$out/copy-b/deeper/still/app/src" && env -i LUNA_CACHE_DIR="$out/cache-b" "$luna" build -q -O "$mode" -o "$out/b-$mode")
+    if cmp -s "$out/a-$mode" "$out/b-$mode"; then
+        pass "reproducible: -O $mode, different paths, directories and caches"
+    else fail "reproducible: -O $mode, different paths, directories and caches" \
+        "$(cmp "$out/a-$mode" "$out/b-$mode" 2>&1 | head -1)"; fi
+done
+
 # --- errors -------------------------------------------------------------------------
 got="$(in_dir "$out" build 2>&1)"
 [ $? -ne 0 ] && echo "$got" | grep -q "no Luna.toml" && echo "$got" | grep -q "luna init" \

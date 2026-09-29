@@ -35,13 +35,13 @@ runtime also need `xmake bootstrap`.
   - Verify: `tests/project/build.sh`, unit tests of the CLI.
   - Files: `src/build/{cli,main}.lua`, `src/cmd/cmd_run.c`, tests. (M)
 
-- [ ] **T7: reproducible builds**
+- [x] **T7: reproducible builds**
   - Acceptance: the same project built from two copies at different paths, and from different directories, is byte-identical in speed, size and debug.
   - Verify: `tests/project/build.sh`; `xmake bootstrap`.
   - Files: `src/build/{runtime,main}.lua`, tests. (S)
 
 ### Checkpoint 2
-- [ ] `xmake smoke` and `xmake bootstrap` green
+- [x] `xmake smoke` and `xmake bootstrap` green
 
 - [ ] **T8: robust `luna test`**
   - Acceptance: project mode; `-j` with output independent of it; `--timeout` kills stuck files; failure summary with file, name and message; per-file times.
