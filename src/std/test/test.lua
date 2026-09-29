@@ -10,7 +10,7 @@ local test = setmetatable({}, {
 
 -- State used by `luna test` (src/test/): counters and filter. Internal and
 -- unstable: not part of the API.
-test._state = {passed = 0, failed = 0, filter = nil}
+test._state = {passed = 0, failed = 0, filter = nil, failures = {}}
 
 local groups = {}   -- names of the open describes
 local running = 0   -- > 0 while a test or a describe runs
@@ -185,6 +185,7 @@ local function report(name, ok, message)
         out:write("  ✓ ", name, "\n")
     else
         state.failed = state.failed + 1
+        state.failures[#state.failures + 1] = {name = name, message = message}
         out:write("  ✗ ", name, "\n", indent(message), "\n")
     end
     out:flush()

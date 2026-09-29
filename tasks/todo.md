@@ -43,7 +43,7 @@ runtime also need `xmake bootstrap`.
 ### Checkpoint 2
 - [x] `xmake smoke` and `xmake bootstrap` green
 
-- [ ] **T8: robust `luna test`**
+- [x] **T8: robust `luna test`**
   - Acceptance: project mode; `-j` with output independent of it; `--timeout` kills stuck files; failure summary with file, name and message; per-file times.
   - Verify: `tests/test/run.sh`; `xmake bootstrap` (internal.run changes).
   - Files: `src/core/compiler.c`, `src/test/*.lua`, `src/std/test/test.lua`, tests. (M)

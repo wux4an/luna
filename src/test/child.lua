@@ -58,6 +58,11 @@ function child.run(options)
     local state = test._state
     local report = assert(io.open(options.report, "w"))
     report:write(state.passed, " ", state.failed, "\n")
+    -- Each failure as name and message, NUL-terminated (neither contains
+    -- one), for the parent's summary.
+    for _, failure in ipairs(state.failures) do
+        report:write(failure.name, "\0", tostring(failure.message), "\0")
+    end
     report:close()
     io.stdout:flush()
     os.exit(state.failed == 0 and 0 or 1)
