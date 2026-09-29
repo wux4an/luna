@@ -7,7 +7,7 @@ runtime also need `xmake bootstrap`.
 - [x] **T1: specs and plan**
   - Files: `docs/specs/{project,std-toml,luna-init,build-project,test-robust}.md`, `tasks/`. (S)
 
-- [ ] **T2: `@std.toml`**
+- [x] **T2: `@std.toml`**
   - Acceptance: tomlc17 pinned in `scripts/deps.lock` (a release tag); `toml.decode` with the spec's type mapping and errors with the line; stub.
   - Verify: `tests/std/toml_test.lua`; `xmake bootstrap`.
   - Files: `src/std/toml/`, `src/std/std.{c,h}`, `tests/std/`. (M)

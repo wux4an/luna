@@ -38,6 +38,7 @@ void luna_std_preload(lua_State *L) {
         {"@std.cc", luaopen_std_cc},
         {"@std.embed", luaopen_std_embed},
         {"@std.json", luaopen_std_json},
+        {"@std.toml", luaopen_std_toml},
         {NULL, NULL},
     };
     lua_getglobal(L, "package");

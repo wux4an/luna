@@ -28,5 +28,6 @@ void luna_std_preload(lua_State *L);
 int luaopen_std_cc(lua_State *L);
 int luaopen_std_embed(lua_State *L);
 int luaopen_std_json(lua_State *L);
+int luaopen_std_toml(lua_State *L);
 
 #endif

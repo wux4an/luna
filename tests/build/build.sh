@@ -100,6 +100,15 @@ else fail "hello carries no native modules" "$(echo "$hello_syms" | grep "cJSON_
 echo "$json_syms" | grep -q " T luaopen_std_json$" && echo "$json_syms" | grep -q " T cJSON_Parse" \
     && pass "the json app carries @std.json and cJSON" || fail "the json app carries @std.json and cJSON" "$(echo "$json_syms" | head)"
 
+# --- @std.toml ---------------------------------------------------------------------
+expected="$(env -i "$luna" run tests/build/fixtures/stdtoml/main.lua 2>&1)"
+if log="$(build tests/build/fixtures/stdtoml/main.lua -o "$out/stdtoml" 2>&1)"; then
+    got="$(cd / && env -i "$out/stdtoml" 2>&1)"
+    [ "$got" = "$expected" ] && echo "$got" | grep -q "^hello	0.1.0	2	linux/arm64$" \
+        && pass "@std.toml in a binary: same as luna run" \
+        || fail "@std.toml in a binary: same as luna run" "$(printf 'expected:\n%s\ngot:\n%s' "$expected" "$got")"
+else fail "@std.toml in a binary: compiles" "$log"; fi
+
 # --- @std.embed ------------------------------------------------------------------
 # Built from a copy that is deleted afterwards and run from /: the binary can
 # only read its files from itself.

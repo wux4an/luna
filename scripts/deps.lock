@@ -36,3 +36,12 @@ license = "MIT"
 root    = "cJSON-1.7.19"
 dest    = "src/std/json/deps/cjson"
 files   = ["LICENSE", "cJSON.c", "cJSON.h"]
+
+[tomlc17]
+version = "R260821"
+url     = "https://github.com/cktan/tomlc17/archive/refs/tags/R260821.tar.gz"
+sha256  = "c4958fe2664d596ba1cc22589f56f900429fac89ad0738c3468c6e1021e92c1a"
+license = "MIT"
+root    = "tomlc17-R260821"
+dest    = "src/std/toml/deps/tomlc17"
+files   = ["LICENSE", "src/tomlc17.c => tomlc17.c", "src/tomlc17.h => tomlc17.h"]
