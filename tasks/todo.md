@@ -12,7 +12,7 @@ runtime also need `xmake bootstrap`.
   - Verify: `tests/std/toml_test.lua`; `xmake bootstrap`.
   - Files: `src/std/toml/`, `src/std/std.{c,h}`, `tests/std/`. (M)
 
-- [ ] **T3: `luna.project`**
+- [x] **T3: `luna.project`**
   - Acceptance: root discovery; strict schema with defaults; errors naming the key; paths confined to the root; the build and test pipelines can load it (`@std` preloaded).
   - Verify: `tests/project/unit/*_test.lua` (run by `xmake smoke`).
   - Files: `src/project/*.lua`, `src/cmd/cmd_{build,test}.c`, `xmake.lua`, `tests/project/`. (M)

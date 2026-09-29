@@ -18,6 +18,14 @@
 
 #include "core/compiler.h"
 #include "runtime/runtime.h"
+#include "std/std.h"
+
+/* luna.internal and the pipeline, plus @std (Luna.toml is read with
+ * @std.toml). */
+static void preload(lua_State *L) {
+    luna_std_preload(L);
+    luna_compiler_preload(L);
+}
 
 /* The pipeline is Lua (src/build/, embedded): this only starts it with the
  * same runtime as `luna run`, so a bug in the pipeline shows a traceback
@@ -28,5 +36,5 @@ static int load_main(lua_State *L, void *unused) {
 }
 
 int cmd_build(int argc, const char **argv) {
-    return luna_runtime_main("luna build", argc, argv, luna_compiler_preload, load_main, NULL);
+    return luna_runtime_main("luna build", argc, argv, preload, load_main, NULL);
 }
