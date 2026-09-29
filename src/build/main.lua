@@ -100,6 +100,11 @@ local handle = assert(io.open(main_c, "wb"))
 handle:write(codegen.main_c(program))
 handle:close()
 
+-- The output's directory is created if missing (dist/ in a new project).
+ok, mkdir_err = internal.mkdir_p(directory(output))
+if not ok then
+    fail(mkdir_err)
+end
 local temporary = ("%s/.%s.luna-%d"):format(directory(output), basename(output), internal.pid())
 local link = {"cc", "--target=" .. target.triple}
 for _, flag in ipairs(runtime.CFLAGS[options.optimize]) do link[#link + 1] = flag end

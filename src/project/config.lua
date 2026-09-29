@@ -91,6 +91,11 @@ local function string_array(value, default)
     return out
 end
 
+-- A package name: [a-z][a-z0-9_-]*, at most 64 characters.
+function config.valid_name(name)
+    return type(name) == "string" and #name <= 64 and name:match("^[a-z][a-z0-9_-]*$") ~= nil
+end
+
 local SCHEMA = {
     package = {
         required = true,
@@ -98,7 +103,7 @@ local SCHEMA = {
             name = function(value)
                 if value == nil then return nil, "required" end
                 if type(value) ~= "string" then return nil, "must be a string" end
-                if #value > 64 or not value:match("^[a-z][a-z0-9_-]*$") then
+                if not config.valid_name(value) then
                     return nil, "must match [a-z][a-z0-9_-]* (at most 64 characters)"
                 end
                 return value

@@ -171,6 +171,10 @@ got="$(cd "$out/cwd" && env -i LUNA_CACHE_DIR="$cache" "$luna" build noext 2>&1)
 if [ $? -ne 0 ] && [ "$(cat "$out/cwd/noext")" = "print(1)" ]; then pass "without -o: never overwrites the input"
 else fail "without -o: never overwrites the input" "$got"; fi
 
+if build tests/build/fixtures/hello/hello.lua -o "$out/new/dir/hello" >/dev/null 2>&1 && [ -x "$out/new/dir/hello" ]; then
+    pass "-o into a directory that does not exist yet"
+else fail "-o into a directory that does not exist yet"; fi
+
 # --- runtime cache ---------------------------------------------------------
 got="$(build tests/build/fixtures/hello/hello.lua -o "$out/hello2" -v 2>&1)"
 if [ $? -eq 0 ] && [ -x "$out/hello2" ] && ! echo "$got" | grep -q "ld.lld -r"; then

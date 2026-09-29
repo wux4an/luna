@@ -267,7 +267,7 @@ else
             mirror(std, path.join(root, "lib/luna/std"))
         end)
 
-        add_files("src/main.c", "src/cmd/cmd_run.c", "src/cmd/cmd_build.c", "src/cmd/cmd_test.c", "src/std/*.c",
+        add_files("src/main.c", "src/cmd/cmd_run.c", "src/cmd/cmd_build.c", "src/cmd/cmd_test.c", "src/cmd/cmd_init.c", "src/std/*.c",
                   "src/std/*/*.c", "src/runtime/*.c", "src/core/compiler.c", "src/core/sha256.c")
         -- Third-party C of the @std modules (src/std/<name>/deps/, fetched from
         -- scripts/deps.lock; each native.c includes it with a relative path).

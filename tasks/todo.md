@@ -25,7 +25,7 @@ runtime also need `xmake bootstrap`.
 ### Checkpoint 1
 - [x] `xmake smoke` and `xmake bootstrap` green
 
-- [ ] **T5: `luna init`**
+- [x] **T5: `luna init`**
   - Acceptance: the spec's command, files, name validation, conflicts listed and nothing written, nested-project refusal, native `.git`; the new project runs, tests and builds.
   - Verify: `tests/project/init.sh`.
   - Files: `src/project/init.lua` (+ templates), `src/cmd/cmd_init.{c,h}`, `src/main.c`, `tests/project/`. (M)

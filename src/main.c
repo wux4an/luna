@@ -19,6 +19,7 @@
 
 #include "luna_backend.h"
 #include "cmd/cmd_build.h"
+#include "cmd/cmd_init.h"
 #include "cmd/cmd_run.h"
 #include "cmd/cmd_test.h"
 
@@ -36,6 +37,7 @@ static const char help[] =
     "  run          Run a Lua script\n"
     "  build        Compile a Lua program into a static executable\n"
     "  test         Run the tests (@std.test)\n"
+    "  init         Create a project (Luna.toml, src/, tests/)\n"
     "  help         Show this help (also -h, --help)\n"
     "  version      Show the version (also -V, --version)\n"
     "\n"
@@ -87,6 +89,8 @@ int main(int argc, const char **argv)
         return cmd_build(argc - 1, argv + 1);
     if (strcmp(command, "test") == 0)
         return cmd_test(argc - 1, argv + 1);
+    if (strcmp(command, "init") == 0)
+        return cmd_init(argc - 1, argv + 1);
 
     fprintf(stderr, "luna: unknown command: %s\n"
                     "Run `luna help` to see the commands.\n", command);

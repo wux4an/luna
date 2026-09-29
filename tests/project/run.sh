@@ -7,8 +7,9 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 luna="${LUNA:-$root/luna}"
 cd "$root"
 
-if env -i "$luna" test tests/project/unit; then
-    echo; echo "all project tests passed"
-else
-    echo; echo "project test(s) failed"; exit 1
-fi
+fails=0
+env -i "$luna" test tests/project/unit || fails=$((fails + 1))
+echo
+sh tests/project/init.sh || fails=$((fails + 1))
+echo
+[ "$fails" -eq 0 ] && echo "all project tests passed" || { echo "project test(s) failed"; exit 1; }

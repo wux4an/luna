@@ -28,9 +28,22 @@ function child.run(options)
     if path then
         local dir = path:match("^(.*)/[^/]*$")
         dir = dir == "" and "/" or dir
-        local root = internal.find_root(dir) or dir
+        local project = internal.find_root(dir)
+        local root = project or dir
         internal.use_root(root, dir)
-        chunk, err = internal.loadfile(path, root)
+        -- In a project, tests also see the modules next to the entry
+        -- (src/ and src/lib/ by default), which is what they test.
+        local settings
+        if project then
+            settings, err = require("luna.project.config").load(project)
+            if settings then
+                local entry_dir = (project .. "/" .. settings.build.entry):match("^(.*)/[^/]*$")
+                package.path = ("%s;%s/?.lua;%s/lib/?.lua"):format(package.path, entry_dir, entry_dir)
+            end
+        end
+        if not err then
+            chunk, err = internal.loadfile(path, root)
+        end
     else
         chunk, err = loadfile(file)
     end
