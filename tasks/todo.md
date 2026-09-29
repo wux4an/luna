@@ -30,7 +30,7 @@ runtime also need `xmake bootstrap`.
   - Verify: `tests/project/init.sh`.
   - Files: `src/project/init.lua` (+ templates), `src/cmd/cmd_init.{c,h}`, `src/main.c`, `tests/project/`. (M)
 
-- [ ] **T6: project mode for `luna build` and `luna run`**
+- [x] **T6: project mode for `luna build` and `luna run`**
   - Acceptance: no-argument build/run from any subdirectory; flags override `Luna.toml`; repeated `--target` and `[build] targets` with `dist/<name>-<os>-<arch>`; `-o` only with one target; `luna run -- args`; the build report and `-q`.
   - Verify: `tests/project/build.sh`, unit tests of the CLI.
   - Files: `src/build/{cli,main}.lua`, `src/cmd/cmd_run.c`, tests. (M)

@@ -12,4 +12,6 @@ env -i "$luna" test tests/project/unit || fails=$((fails + 1))
 echo
 sh tests/project/init.sh || fails=$((fails + 1))
 echo
+sh tests/project/build.sh || fails=$((fails + 1))
+echo
 [ "$fails" -eq 0 ] && echo "all project tests passed" || { echo "project test(s) failed"; exit 1; }

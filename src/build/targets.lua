@@ -28,6 +28,14 @@ local function canonical_arch(name)
     return nil
 end
 
+-- target: {triple, arch} -> "linux-amd64" (the os and the arch's first
+-- alias), used in file names and reports.
+function targets.label(target)
+    local os_name = target.triple:match("%-(linux)%-") or "linux"
+    local info = ARCHES[target.arch]
+    return os_name .. "-" .. (info and info.aliases[1] or target.arch)
+end
+
 local function split(text, separator)
     local parts = {}
     for part in (text .. separator):gmatch("(.-)" .. separator) do

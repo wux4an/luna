@@ -21,6 +21,7 @@
 #include "std/std.h"
 
 #include "lauxlib.h"
+#include "lualib.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -54,11 +55,58 @@ static int load_script(lua_State *L, void *script) {
     return status;
 }
 
+/* The project's entry (the nearest Luna.toml upwards), read with the same
+ * code as `luna build` (luna.project.config) in a throwaway Lua state.
+ * Returns a malloc'd absolute path, or NULL after printing the error. */
+static char *project_entry(void) {
+    static const char script[] =
+        "local config = require('luna.project.config')\n"
+        "local root = config.find('.')\n"
+        "if not root then\n"
+        "    return nil, 'no script and no Luna.toml in this directory or above: '\n"
+        "        .. 'pass a file (luna run app.lua) or create a project (luna init)'\n"
+        "end\n"
+        "local project, err = config.load(root)\n"
+        "if not project then return nil, err end\n"
+        "return root .. '/' .. project.build.entry\n";
+    lua_State *L = luaL_newstate();
+    if (!L) {
+        fputs("luna run: out of memory for the Lua state\n", stderr);
+        return NULL;
+    }
+    luaL_openlibs(L);
+    preload(L);
+    char *entry = NULL;
+    if (luaL_loadstring(L, script) != 0 || lua_pcall(L, 0, 2, 0) != 0)
+        fprintf(stderr, "luna run: %s\n", lua_tostring(L, -1));
+    else if (lua_isstring(L, -2))
+        entry = strdup(lua_tostring(L, -2));
+    else
+        fprintf(stderr, "luna run: %s\n", lua_tostring(L, -1));
+    lua_close(L);
+    return entry;
+}
+
 int cmd_run(int argc, const char **argv) {
-    if (argc < 1) {
-        fputs("usage: luna run <script.lua> [arguments]\n", stderr);
+    if (argc >= 1 && strcmp(argv[0], "--") != 0) {
+        /* arg[0] = script, arg[1..] = arguments, as in lua.c. */
+        return luna_runtime_main("luna", argc, argv, preload, load_script, (void *)argv[0]);
+    }
+    /* Project mode: `luna run` or `luna run -- <arguments>`. */
+    char *entry = project_entry();
+    if (!entry)
+        return 1;
+    int skip = argc >= 1 ? 1 : 0; /* the "--" */
+    const char **args = calloc((size_t)(argc - skip + 2), sizeof(char *));
+    if (!args) {
+        free(entry);
         return 1;
     }
-    /* arg[0] = script, arg[1..] = arguments, as in lua.c. */
-    return luna_runtime_main("luna", argc, argv, preload, load_script, (void *)argv[0]);
+    args[0] = entry;
+    for (int i = skip; i < argc; ++i)
+        args[i - skip + 1] = argv[i];
+    int status = luna_runtime_main("luna", argc - skip + 1, args, preload, load_script, entry);
+    free(args);
+    free(entry);
+    return status;
 }

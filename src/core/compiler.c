@@ -40,6 +40,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 extern char **environ;
@@ -530,6 +531,14 @@ static int load_file(lua_State *L) {
     return 1;
 }
 
+/* now() -> seconds of a monotonic clock (durations only) */
+static int now(lua_State *L) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    lua_pushnumber(L, (lua_Number)ts.tv_sec + (lua_Number)ts.tv_nsec / 1e9);
+    return 1;
+}
+
 /* realpath(path) -> absolute path without symlinks | nil, error */
 static int real_path(lua_State *L) {
     const char *path = luaL_checkstring(L, 1);
@@ -599,6 +608,7 @@ static int luaopen_luna_internal(lua_State *L) {
         {"host_triple", host_triple},
         {"list", list},
         {"mkdir_p", mkdir_p},
+        {"now", now},
         {"pid", pid},
         {"prefix", prefix},
         {"realpath", real_path},
