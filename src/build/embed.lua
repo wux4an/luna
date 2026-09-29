@@ -17,7 +17,7 @@ function embed.resolve(program)
     local result = {files = {}, decls = {}}
     local index_of = {}
     for _, decl in ipairs(program.embeds) do
-        local where = ("%s:%d: "):format(decl.chunkname:sub(2), decl.line)
+        local where = ("%s:%d: "):format(decl.file, decl.line)
         for _, pattern in ipairs(decl.patterns) do
             if pattern:find("\n", 1, true) then
                 return nil, where .. ("embed.%s: invalid pattern %q"):format(decl.kind, pattern)

@@ -53,14 +53,24 @@ static void caller(lua_State *L, const char *function, lua_Debug *ar) {
         luaL_error(L, "embed.%s: the caller has no file (it was not loaded from a file)", function);
 }
 
-/* Directory of the caller's file. */
+/* Directory of the caller's file on disk. Chunknames are relative to the
+ * root that luna run / luna test store in the registry (an absolute
+ * chunkname, or no root, is taken as it is). */
 static const char *caller_dir(lua_State *L, const char *function) {
     lua_Debug ar;
     caller(L, function, &ar);
     const char *file = ar.source + 1;
     const char *slash = strrchr(file, '/');
-    if (slash)
+    lua_getfield(L, LUA_REGISTRYINDEX, LUNA_ROOT_REGISTRY_KEY);
+    const char *root = file[0] == '/' ? NULL : lua_tostring(L, -1);
+    if (root && slash) {
         lua_pushlstring(L, file, (size_t)(slash - file));
+        lua_pushfstring(L, "%s/%s", root, lua_tostring(L, -1));
+        lua_remove(L, -2);
+    } else if (root)
+        lua_pushstring(L, root);
+    else if (slash)
+        lua_pushlstring(L, file, slash == file ? 1 : (size_t)(slash - file));
     else
         lua_pushliteral(L, ".");
     return lua_tostring(L, -1);

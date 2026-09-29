@@ -21,6 +21,7 @@
 #include "core/sha256.h"
 #include "std/embed/match.h"
 #include "luna_backend.h"
+#include "runtime/runtime.h"
 
 #include "lauxlib.h"
 
@@ -498,6 +499,37 @@ static int host_triple(lua_State *L) {
     return 1;
 }
 
+/* find_root(dir) -> the nearest directory from dir (absolute) upwards with a
+ * Luna.toml | nil. The same function `luna run` uses. */
+static int find_root(lua_State *L) {
+    char *root = luna_runtime_find_root(luaL_checkstring(L, 1));
+    if (!root) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushstring(L, root);
+    free(root);
+    return 1;
+}
+
+/* use_root(root, dir): module search in dir, chunknames relative to root
+ * (luna_runtime_use_root), for the `luna test` children. */
+static int use_root(lua_State *L) {
+    luna_runtime_use_root(L, luaL_checkstring(L, 1), luaL_checkstring(L, 2));
+    return 0;
+}
+
+/* loadfile(path, root) -> function | nil, error, with a chunkname relative
+ * to root. */
+static int load_file(lua_State *L) {
+    if (luna_runtime_load_file(L, luaL_checkstring(L, 2), luaL_checkstring(L, 1)) != 0) {
+        lua_pushnil(L);
+        lua_insert(L, -2);
+        return 2;
+    }
+    return 1;
+}
+
 /* realpath(path) -> absolute path without symlinks | nil, error */
 static int real_path(lua_State *L) {
     const char *path = luaL_checkstring(L, 1);
@@ -561,6 +593,9 @@ static int luaopen_luna_internal(lua_State *L) {
         {"cpus", cpus},
         {"embed_match", embed_match},
         {"embedded", embedded},
+        {"find_root", find_root},
+        {"loadfile", load_file},
+        {"use_root", use_root},
         {"host_triple", host_triple},
         {"list", list},
         {"mkdir_p", mkdir_p},

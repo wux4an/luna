@@ -49,8 +49,11 @@ end
 --     modules = {{name, path, chunkname, bytecode}, ...},  -- DFS, in require order;
 --                                                          -- @std ones have no path
 --     natives = {"json", ...},  -- native @std modules used, in require order
---     embeds = {{chunkname, dir, line, kind, patterns}, ...},  -- @std.embed declarations
+--     embeds = {{chunkname, file, dir, line, kind, patterns}, ...},  -- @std.embed declarations
+--     root = <absolute path>,  -- project root, or the entry's directory
 --     warnings = {"file:line: ...", ...}}
+-- Chunknames are relative to root, like in `luna run` (docs/specs/project.md);
+-- diagnostics name files as they were given.
 --    | nil, error
 function resolve.program(entry)
     local source = read(entry)
@@ -59,22 +62,41 @@ function resolve.program(entry)
     end
 
     local templates = resolve.templates(entry)
-    local program = {modules = {}, natives = {}, embeds = {}, warnings = {}}
+    local entry_path = assert(internal.realpath(entry))
+    local entry_dir = entry_path:match("^(.*)/[^/]*$")
+    entry_dir = entry_dir == "" and "/" or entry_dir
+    local root = internal.find_root(entry_dir) or entry_dir
+    local program = {modules = {}, natives = {}, embeds = {}, warnings = {}, root = root}
+
+    local function chunkname_of(file)
+        local absolute = internal.realpath(file) or file
+        if root == "/" then
+            return "@" .. absolute:sub(2)
+        end
+        if absolute:sub(1, #root + 1) == root .. "/" then
+            return "@" .. absolute:sub(#root + 2)
+        end
+        return "@" .. absolute
+    end
     local seen = {}
     local add_module
 
-    -- chunkname: "@path/file.lua" or "@std/<name>.lua"
-    local function visit(chunkname, text)
-        local file = chunkname:sub(2)
+    -- file: the path as given (diagnostics, directory); chunkname: the
+    -- root-relative name ("@src/util.lua") or "@std/<name>.lua"
+    local function visit(file, chunkname, text)
         local compiled, err = internal.compile(text, chunkname)
         if not compiled then
+            local label = chunkname:sub(2)
+            if err:sub(1, #label + 1) == label .. ":" then
+                err = file .. err:sub(#label + 1)
+            end
             return nil, err
         end
         for _, e in ipairs(compiled.embed_errors) do
             return nil, ("%s:%d: %s"):format(file, e.line, e.message)
         end
         for _, embed in ipairs(compiled.embeds) do
-            program.embeds[#program.embeds + 1] = {chunkname = chunkname, dir = directory(file),
+            program.embeds[#program.embeds + 1] = {chunkname = chunkname, file = file, dir = directory(file),
                 line = embed.line, kind = embed.kind, patterns = embed.patterns}
         end
         for _, dynamic in ipairs(compiled.dynamic) do
@@ -112,7 +134,7 @@ function resolve.program(entry)
         seen[canonical] = true
         local module = {name = canonical, chunkname = chunkname}
         program.modules[#program.modules + 1] = module
-        local compiled, err = visit(chunkname, source)
+        local compiled, err = visit(chunkname:sub(2), chunkname, source)
         if not compiled then
             return nil, err
         end
@@ -140,9 +162,9 @@ function resolve.program(entry)
             local file = template:gsub("%?", (relative:gsub("%%", "%%%%")))
             local text = read(file)
             if text then
-                local module = {name = name, path = file, chunkname = "@" .. file}
+                local module = {name = name, path = file, chunkname = chunkname_of(file)}
                 program.modules[#program.modules + 1] = module
-                local compiled, err = visit("@" .. file, text)
+                local compiled, err = visit(file, module.chunkname, text)
                 if not compiled then
                     return nil, err
                 end
@@ -155,11 +177,12 @@ function resolve.program(entry)
             .. table.concat(tried, "\n    ")
     end
 
-    local compiled, err = visit("@" .. entry, source)
+    local chunkname = chunkname_of(entry)
+    local compiled, err = visit(entry, chunkname, source)
     if not compiled then
         return nil, err
     end
-    program.entry = {path = entry, chunkname = "@" .. entry, bytecode = compiled.bytecode}
+    program.entry = {path = entry, chunkname = chunkname, bytecode = compiled.bytecode}
     return program
 end
 

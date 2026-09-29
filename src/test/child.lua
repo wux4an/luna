@@ -2,6 +2,8 @@
 -- process, with the same state as `luna run` (package.path, arg), and
 -- leaves "<passed> <failed>" in the report. If the process dies earlier,
 -- the report stays empty and the parent counts the file as failed.
+local internal = require("luna.internal")
+
 local child = {}
 
 -- Traceback without the frames of luna test (everything after the xpcall
@@ -14,17 +16,24 @@ end
 -- options: {file, report, filter}
 function child.run(options)
     local file = options.file
-    -- Same as `luna run` (src/cmd/cmd_run.c): modules next to the file and in
-    -- its lib/, no C modules.
-    local dir = file:match("^(.*)/[^/]*$") or "."
-    package.path = dir .. "/?.lua;" .. dir .. "/lib/?.lua"
-    package.cpath = ""
     arg = {[0] = file}
-
     local test = require("@std.test")
     test._state.filter = options.filter
 
-    local chunk, err = loadfile(file)
+    -- Same as `luna run` (src/cmd/cmd_run.c): modules next to the file and in
+    -- its lib/, no C modules, chunknames relative to the project root (or
+    -- to the file's directory).
+    local chunk, err
+    local path = internal.realpath(file)
+    if path then
+        local dir = path:match("^(.*)/[^/]*$")
+        dir = dir == "" and "/" or dir
+        local root = internal.find_root(dir) or dir
+        internal.use_root(root, dir)
+        chunk, err = internal.loadfile(path, root)
+    else
+        chunk, err = loadfile(file)
+    end
     if chunk then
         local ok, trace = xpcall(chunk, traceback)
         err = not ok and trace or nil

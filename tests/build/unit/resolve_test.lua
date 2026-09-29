@@ -1,4 +1,5 @@
 -- luna.build.resolve: from the entry file to the list of modules of the binary.
+local internal = require("luna.internal")
 local resolve = require("luna.build.resolve")
 local test = require("@std.test")
 
@@ -12,10 +13,23 @@ local function by_name(program)
     return modules
 end
 
-test("the entry is compiled with its path as chunkname", function()
+test("chunknames are relative to the entry's directory outside a project", function()
     local program = assert(resolve.program(FIXTURES .. "/app/main.lua"))
-    assert(program.entry.chunkname == "@" .. FIXTURES .. "/app/main.lua", program.entry.chunkname)
+    test.eq(program.entry.chunkname, "@main.lua")
+    test.eq(program.root, internal.realpath(FIXTURES .. "/app"))
     assert(program.entry.bytecode:sub(1, 4) == "\27Lua")
+end)
+
+test("chunknames are relative to the project root inside a project", function()
+    local program = assert(resolve.program("tests/project/fixtures/app/src/main.lua"))
+    test.eq(program.entry.chunkname, "@src/main.lua")
+    test.eq(program.root, internal.realpath("tests/project/fixtures/app"))
+end)
+
+test("syntax errors name the file as it was given", function()
+    local program, err = resolve.program(FIXTURES .. "/syntax/main.lua")
+    test.eq(program, nil)
+    test.ok(err:find("^" .. FIXTURES .. "/syntax/main.lua:2:"), err)
 end)
 
 test("modules from the directory, nested, from lib/ and transitive", function()
@@ -23,7 +37,7 @@ test("modules from the directory, nested, from lib/ and transitive", function()
     assert(modules["util"].path == FIXTURES .. "/app/util.lua", modules["util"].path)
     assert(modules["pkg.sub"].path == FIXTURES .. "/app/pkg/sub.lua")
     assert(modules["helper"].path == FIXTURES .. "/app/lib/helper.lua")
-    assert(modules["helper"].chunkname == "@" .. FIXTURES .. "/app/lib/helper.lua")
+    test.eq(modules["helper"].chunkname, "@lib/helper.lua")
 end)
 
 test("cycles: each module only once", function()
@@ -93,11 +107,11 @@ test("@std.embed declarations: per file, with chunkname and directory", function
     local program = assert(resolve.program(FIXTURES .. "/embed/main.lua"))
     test.eq(program.natives, {"embed"})
     test.eq(program.embeds, {
-        {chunkname = "@" .. FIXTURES .. "/embed/main.lua", dir = FIXTURES .. "/embed",
+        {chunkname = "@main.lua", file = FIXTURES .. "/embed/main.lua", dir = FIXTURES .. "/embed",
          line = 6, kind = "files", patterns = {"assets"}},
-        {chunkname = "@" .. FIXTURES .. "/embed/main.lua", dir = FIXTURES .. "/embed",
+        {chunkname = "@main.lua", file = FIXTURES .. "/embed/main.lua", dir = FIXTURES .. "/embed",
          line = 7, kind = "file", patterns = {"assets/greeting.txt"}},
-        {chunkname = "@" .. FIXTURES .. "/embed/lib/banner.lua", dir = FIXTURES .. "/embed/lib",
+        {chunkname = "@lib/banner.lua", file = FIXTURES .. "/embed/lib/banner.lua", dir = FIXTURES .. "/embed/lib",
          line = 1, kind = "file", patterns = {"banner.txt"}},
     })
 end)

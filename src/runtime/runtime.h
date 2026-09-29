@@ -40,6 +40,28 @@ typedef int (*luna_load_fn)(lua_State *L, void *data);
 int luna_runtime_main(const char *progname, int argc, const char **argv,
                       luna_preload_fn preload, luna_load_fn load, void *data);
 
+/* --- Source files (luna run, luna test) -------------------------------------
+ * Chunknames are relative to the project root, or to the entry's directory
+ * for a single file, so errors and @std.embed keys do not depend on the
+ * current directory (docs/specs/project.md). */
+
+/* Registry key with the root (a string) while running sources. */
+#define LUNA_ROOT_REGISTRY_KEY "luna.root"
+
+/* The nearest directory, from `dir` (absolute) upwards, that holds a
+ * Luna.toml, or NULL. The result is malloc'd. */
+char *luna_runtime_find_root(const char *dir);
+
+/* Modules are looked up in `dir`/?.lua and `dir`/lib/?.lua (absolute) and
+ * loaded with chunknames relative to `root`; cpath is emptied and the root
+ * is stored in the registry. */
+void luna_runtime_use_root(lua_State *L, const char *root, const char *dir);
+
+/* Loads the file at `path` (absolute) with a chunkname relative to `root`.
+ * Like luaL_loadfile: 0 with the function on top, or an error code with the
+ * message on top. */
+int luna_runtime_load_file(lua_State *L, const char *root, const char *path);
+
 /* A chunk embedded in a `luna build` binary. */
 struct luna_bundle_module {
     const char *name;      /* name for require (NULL for the entry) */

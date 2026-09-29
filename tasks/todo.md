@@ -17,13 +17,13 @@ runtime also need `xmake bootstrap`.
   - Verify: `tests/project/unit/*_test.lua` (run by `xmake smoke`).
   - Files: `src/project/*.lua`, `src/cmd/cmd_{build,test}.c`, `xmake.lua`, `tests/project/`. (M)
 
-- [ ] **T4: root-relative chunknames**
+- [x] **T4: root-relative chunknames**
   - Acceptance: `luna run`, `luna test` children and binaries use chunknames relative to the project root (or the entry's directory for a single file); module search from that root regardless of the current directory; `@std.embed` on disk resolves from the root; run/binary parity kept.
   - Verify: existing suites updated; new cases run from other directories; `xmake bootstrap`.
   - Files: `src/runtime/runtime.{c,h}`, `src/cmd/cmd_run.c`, `src/test/child.lua`, `src/build/resolve.lua`, `src/std/embed/native.c`, tests. (L → split run/build if it grows)
 
 ### Checkpoint 1
-- [ ] `xmake smoke` and `xmake bootstrap` green
+- [x] `xmake smoke` and `xmake bootstrap` green
 
 - [ ] **T5: `luna init`**
   - Acceptance: the spec's command, files, name validation, conflicts listed and nothing written, nested-project refusal, native `.git`; the new project runs, tests and builds.

@@ -204,21 +204,8 @@ end
 -- dir: where to start -> absolute path of the nearest directory (dir or an
 -- ancestor) that holds a Luna.toml | nil
 function config.find(dir)
-    local current = internal.realpath(dir)
-    while current do
-        local info = internal.stat(current .. "/" .. config.FILE)
-        if info and info.type == "file" then
-            return current
-        end
-        if current == "/" then
-            return nil
-        end
-        current = current:match("^(.*)/[^/]*$")
-        if current == "" then
-            current = "/"
-        end
-    end
-    return nil
+    local absolute = internal.realpath(dir)
+    return absolute and internal.find_root(absolute)
 end
 
 -- root: absolute path of the project -> config (with .root) | nil, error

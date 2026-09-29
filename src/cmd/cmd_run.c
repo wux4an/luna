@@ -23,6 +23,7 @@
 #include "lauxlib.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* @std and the internal `luna.*` modules (so the `luna build` pipeline can
@@ -33,28 +34,24 @@ static void preload(lua_State *L) {
 }
 
 /* Modules are looked up next to the script and in its lib/, just like
- * `luna build` (src/build/resolve.lua): same program, same modules and same
+ * `luna build` (src/build/resolve.lua), and named relative to the project
+ * root (or to the script's directory): same program, same modules and same
  * file names in tracebacks, from any directory. No system paths and no C
  * modules (empty cpath), which a static binary would not have. */
-static void set_search_path(lua_State *L, const char *script) {
-    const char *slash = strrchr(script, '/');
-    if (slash)
-        lua_pushlstring(L, script, (size_t)(slash - script));
-    else
-        lua_pushliteral(L, ".");
+static int load_script(lua_State *L, void *script) {
+    char *path = realpath((const char *)script, NULL);
+    if (!path) /* luaL_loadfile gives the usual "cannot open" message */
+        return luaL_loadfile(L, (const char *)script);
+    char *slash = strrchr(path, '/');
+    lua_pushlstring(L, path, slash == path ? 1 : (size_t)(slash - path));
     const char *dir = lua_tostring(L, -1);
-
-    lua_getglobal(L, "package");
-    lua_pushfstring(L, "%s/?.lua;%s/lib/?.lua", dir, dir);
-    lua_setfield(L, -2, "path");
-    lua_pushliteral(L, "");
-    lua_setfield(L, -2, "cpath");
-    lua_pop(L, 2);
-}
-
-static int load_script(lua_State *L, void *path) {
-    set_search_path(L, (const char *)path);
-    return luaL_loadfile(L, (const char *)path);
+    char *root = luna_runtime_find_root(dir);
+    luna_runtime_use_root(L, root ? root : dir, dir);
+    int status = luna_runtime_load_file(L, root ? root : dir, path);
+    lua_remove(L, -2); /* dir */
+    free(root);
+    free(path);
+    return status;
 }
 
 int cmd_run(int argc, const char **argv) {

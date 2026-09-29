@@ -19,8 +19,11 @@
 #include "lauxlib.h"
 #include "lualib.h"
 
+#include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 /* Adds a traceback to the error message, like lua.c. */
 static int traceback(lua_State *L) {
@@ -66,6 +69,132 @@ static void add_std_aliases(lua_State *L) {
         lua_pop(L, 1);
     }
     lua_pop(L, 3);
+}
+
+/* --- Source files with root-relative chunknames ------------------------------- */
+
+char *luna_runtime_find_root(const char *dir) {
+    size_t len = strlen(dir);
+    char *current = malloc(len + sizeof("/Luna.toml"));
+    if (!current)
+        return NULL;
+    memcpy(current, dir, len + 1);
+    for (;;) {
+        struct stat info;
+        size_t n = strlen(current);
+        strcpy(current + n, n > 1 ? "/Luna.toml" : "Luna.toml");
+        int found = stat(current, &info) == 0 && S_ISREG(info.st_mode);
+        current[n] = '\0';
+        if (found)
+            return current;
+        char *slash = strrchr(current, '/');
+        if (!slash || n <= 1)
+            break;
+        if (slash == current)
+            current[1] = '\0'; /* the parent is "/" */
+        else
+            *slash = '\0';
+    }
+    free(current);
+    return NULL;
+}
+
+static const char *relative_to(const char *root, const char *path) {
+    size_t n = strlen(root);
+    if (n == 1 && root[0] == '/')
+        return path[0] == '/' ? path + 1 : path;
+    if (strncmp(path, root, n) == 0 && path[n] == '/')
+        return path + n + 1;
+    return path;
+}
+
+int luna_runtime_load_file(lua_State *L, const char *root, const char *path) {
+    FILE *file = fopen(path, "rb");
+    if (!file) {
+        lua_pushfstring(L, "cannot open %s: %s", path, strerror(errno));
+        return LUA_ERRFILE;
+    }
+    luaL_Buffer b;
+    luaL_buffinit(L, &b);
+    char chunk[LUAL_BUFFERSIZE];
+    size_t n;
+    while ((n = fread(chunk, 1, sizeof(chunk), file)) > 0)
+        luaL_addlstring(&b, chunk, n);
+    int error = ferror(file);
+    fclose(file);
+    luaL_pushresult(&b);
+    if (error) {
+        lua_pop(L, 1);
+        lua_pushfstring(L, "cannot read %s", path);
+        return LUA_ERRFILE;
+    }
+    size_t size;
+    const char *text = lua_tolstring(L, -1, &size);
+    /* Like luaL_loadfile: a first line starting with '#' (a shebang) is
+     * skipped, keeping its newline so line numbers do not move. */
+    const char *start = text;
+    if (size > 0 && text[0] == '#')
+        while (start < text + size && *start != '\n')
+            ++start;
+    lua_pushfstring(L, "@%s", relative_to(root, path));
+    int status = luaL_loadbuffer(L, start, (size_t)(text + size - start), lua_tostring(L, -1));
+    lua_remove(L, -2); /* chunkname */
+    lua_remove(L, -2); /* text */
+    return status;
+}
+
+/* package.loaders[2] replacement: the standard Lua searcher, but loading
+ * with root-relative chunknames (root in the upvalue). */
+static int search_module(lua_State *L) {
+    const char *name = luaL_checkstring(L, 1);
+    const char *root = lua_tostring(L, lua_upvalueindex(1));
+    lua_getglobal(L, "package");
+    lua_getfield(L, -1, "path");
+    const char *path = lua_tostring(L, -1);
+    if (!path)
+        return luaL_error(L, "package.path must be a string");
+    const char *module = luaL_gsub(L, name, ".", "/");
+    lua_pushliteral(L, ""); /* the "no file" message */
+    const char *template = path;
+    while (*template) {
+        const char *end = strchr(template, ';');
+        size_t len = end ? (size_t)(end - template) : strlen(template);
+        if (len > 0) {
+            lua_pushlstring(L, template, len);
+            const char *file = luaL_gsub(L, lua_tostring(L, -1), "?", module);
+            FILE *probe = fopen(file, "rb");
+            if (probe) {
+                fclose(probe);
+                if (luna_runtime_load_file(L, root, file) != 0)
+                    return luaL_error(L, "error loading module '%s' from file '%s':\n\t%s", name, file,
+                                      lua_tostring(L, -1));
+                return 1;
+            }
+            lua_pushfstring(L, "\n\tno file '%s'", file);
+            lua_remove(L, -2); /* file */
+            lua_remove(L, -2); /* template */
+            lua_concat(L, 2);
+        }
+        template += len + (end ? 1 : 0);
+        if (!end)
+            break;
+    }
+    return 1;
+}
+
+void luna_runtime_use_root(lua_State *L, const char *root, const char *dir) {
+    lua_getglobal(L, "package");
+    lua_pushfstring(L, "%s/?.lua;%s/lib/?.lua", dir, dir);
+    lua_setfield(L, -2, "path");
+    lua_pushliteral(L, "");
+    lua_setfield(L, -2, "cpath");
+    lua_getfield(L, -1, "loaders");
+    lua_pushstring(L, root);
+    lua_pushcclosure(L, search_module, 1);
+    lua_rawseti(L, -2, 2);
+    lua_pop(L, 2);
+    lua_pushstring(L, root);
+    lua_setfield(L, LUA_REGISTRYINDEX, LUNA_ROOT_REGISTRY_KEY);
 }
 
 int luna_runtime_main(const char *progname, int argc, const char **argv,

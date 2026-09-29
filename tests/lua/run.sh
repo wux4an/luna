@@ -30,6 +30,27 @@ got="$(env -i "$luna" run tests/build/fixtures/app/main.lua 2>&1)"
     && pass "luna run: modules next to the entry and in lib/ (from another cwd)" \
     || fail "luna run: modules next to the entry and in lib/ (from another cwd)" "$got"
 
+# Chunknames are relative to the project root, or to the entry's directory
+# for a single file: the same error from any current directory.
+first_line() { printf '%s\n' "$1" | head -n 1; }
+a="$(env -i "$luna" run tests/build/fixtures/parity/parity.lua error 2>&1 >/dev/null)"
+b="$(cd / && env -i "$luna" run "$root/tests/build/fixtures/parity/parity.lua" error 2>&1 >/dev/null)"
+[ "$(first_line "$a")" = "luna: parity.lua:3: boom" ] && [ "$a" = "$b" ] \
+    && pass "luna run: single-file chunknames relative to the entry, from any directory" \
+    || fail "luna run: single-file chunknames relative to the entry, from any directory" "$(printf '%s\n---\n%s' "$a" "$b")"
+
+mkdir -p "$out/proj/src/lib"
+printf '[package]\nname = "proj"\nversion = "0.1.0"\n' > "$out/proj/Luna.toml"
+printf 'local util = require("util")\nutil.boom()\n' > "$out/proj/src/main.lua"
+printf 'return {boom = function()\n    error("boom")\nend}\n' > "$out/proj/src/lib/util.lua"
+a="$(cd "$out/proj" && env -i "$luna" run src/main.lua 2>&1)"
+b="$(cd "$out/proj/src/lib" && env -i "$luna" run ../main.lua 2>&1)"
+c="$(cd / && env -i "$luna" run "$out/proj/src/main.lua" 2>&1)"
+if [ "$(first_line "$a")" = "luna: src/lib/util.lua:2: boom" ] && [ "$a" = "$b" ] && [ "$a" = "$c" ] \
+   && echo "$a" | grep -q "src/main.lua:2: in main chunk"; then
+    pass "luna run: project chunknames relative to the root, from any directory"
+else fail "luna run: project chunknames relative to the root, from any directory" "$(printf '%s\n---\n%s\n---\n%s' "$a" "$b" "$c")"; fi
+
 printf 'print(package.path, package.cpath)\n' > "$out/paths.lua"
 got="$(env -i "$luna" run "$out/paths.lua" 2>&1)"
 [ "$got" = "$(printf '%s/?.lua;%s/lib/?.lua\t' "$out" "$out")" ] \
@@ -56,28 +77,29 @@ else fail "std.x alias: a missing module is still a require error" "$got"; fi
 # describe/each and errors outside a test. Tracebacks (errors of the test
 # itself) are checked apart: their frames are not part of the contract.
 f=tests/lua/fixtures/std_fixture.lua
+n=std_fixture.lua # its chunkname: relative to its own directory
 got="$(env -i "$luna" run "$f" 2>&1)"; code=$?
 expected="$(cat <<EOF
   ✓ passes
   ✗ scalar eq
-      $f:12: expected 2, got 3
+      $n:12: expected 2, got 3
   ✗ deep eq
-      $f:16: at .a[3].x: expected "z", got "y"
+      $n:16: at .a[3].x: expected "z", got "y"
   ✗ eq with a message
-      $f:20: own message: expected "b", got "a"
+      $n:20: own message: expected "b", got "a"
   ✓ group > sub > nested
   ✗ group > fails
-      $f:27: on purpose
+      $n:27: on purpose
   ✓ one
   ✗ case 2
-      $f:31: expected 1, got 2
+      $n:31: expected 1, got 2
   ✓ raises
   ✗ raises without an error
-      $f:40: expected an error
+      $n:40: expected an error
   ✗ own error
-      $f:45: attempt to index local 't' (a nil value)
+      $n:45: attempt to index local 't' (a nil value)
   ✗ describe that breaks
-      $f:49: outside a test
+      $n:49: outside a test
 own output
   ✓ after
 EOF
@@ -86,7 +108,7 @@ filtered="$(echo "$got" | grep -v -e '^      stack traceback:' -e "^      $(prin
 [ "$code" -eq 0 ] && [ "$filtered" = "$expected" ] && pass "@std.test: results and messages" \
     || fail "@std.test: results and messages" "$(printf 'code %s\n%s' "$code" "$got")"
 trace="$(echo "$got" | sed -n '/^  ✗ own error/,/^  ✗ describe/p')"
-if echo "$trace" | grep -q "stack traceback:" && echo "$trace" | grep -q "$f:45: in function" \
+if echo "$trace" | grep -q "stack traceback:" && echo "$trace" | grep -q "$n:45: in function" \
    && ! echo "$trace" | grep -q "std/test.lua"; then
     pass "@std.test: an error of the test itself carries a traceback, without @std.test frames"
 else fail "@std.test: an error of the test itself carries a traceback, without @std.test frames" "$trace"; fi
