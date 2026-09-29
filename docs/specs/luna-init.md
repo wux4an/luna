@@ -1,6 +1,7 @@
 # Spec: `luna init`
 
-Status: **draft**. Map: [`project.md`](project.md) (id `luna-init`).
+Status: **implemented**. Map: [`project.md`](project.md) (id `luna-init`).
+Plan and tasks: `tasks/archive/projects/`.
 
 ## Objective
 
@@ -62,3 +63,19 @@ native `.git` layout (and not created inside an existing repo or with
    works with an empty environment.
 2. No existing file is ever modified.
 3. The `.git` directory is a valid empty repository.
+
+## Decisions
+
+### Taken during implementation
+
+1. **Everything is checked before anything is written**: name, nesting,
+   conflicts; then the files and `.git` are created. An error leaves the
+   directory as it was.
+2. Re-running in a project's own root says it `is already a project`
+   (not `inside the project`).
+3. The templates live in `luna.project.templates` (embedded Lua), the
+   logic in `luna.project.init`; `src/cmd/cmd_init.c` only starts it.
+4. The test child adds the entry's directory (`src/?.lua`,
+   `src/lib/?.lua`) to `package.path` in a project, so
+   `tests/greet_test.lua` can `require("greet")` as `luna run
+   src/main.lua` does.

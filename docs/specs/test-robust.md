@@ -1,6 +1,7 @@
 # Spec: robust `luna test`
 
-Status: **draft**. Map: [`project.md`](project.md) (id `test-robust`).
+Status: **implemented**. Map: [`project.md`](project.md) (id `test-robust`).
+Plan and tasks: `tasks/archive/projects/`.
 Extends [`luna-test.md`](luna-test.md).
 
 ## Objective
@@ -55,3 +56,24 @@ failure with file, name and message; totals and times.
 1. No test file can hang `luna test` beyond its timeout.
 2. The output does not depend on `-j`.
 3. Every failure is listed again at the end.
+
+## Decisions
+
+### Taken during implementation
+
+1. **A process pool instead of new `internal.run` options**:
+   `luna.internal.pool()` returns a pool with `pool:spawn(args, output,
+   timeout) -> id` and `pool:wait() -> id, code, timed_out, seconds`, so
+   the parent starts files as slots free up. `internal.run` is unchanged.
+2. Each job is spawned (`posix_spawn`) with its output file as stdout and
+   stderr and in **its own process group**; the timeout kills the whole
+   group (a test that spawns children cannot outlive it), and the group is
+   also killed after the leader exits. The pool's `__gc` kills and reaps
+   whatever is left.
+3. `pool:wait` polls with `waitpid(WNOHANG)` every 5 ms: simple, no signal
+   handlers, and precise enough for timeouts in seconds.
+4. The report file is `<passed> <failed>\n` followed by `name\0message\0`
+   per failure. A file that times out or exits without a report counts as
+   one failure named after the file, shown as just the file in the summary.
+5. In project mode, a default `[test] paths` entry that does not exist is
+   skipped; an explicit path that does not exist is an error.

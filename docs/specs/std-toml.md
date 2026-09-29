@@ -1,6 +1,7 @@
 # Spec: `@std.toml`
 
-Status: **draft**. Map: [`project.md`](project.md) (id `std-toml`).
+Status: **implemented**. Map: [`project.md`](project.md) (id `std-toml`).
+Plan and tasks: `tasks/archive/projects/`.
 
 ## Objective
 
@@ -53,3 +54,16 @@ syntax errors with the line, duplicate keys → error.
 
 1. Valid TOML 1.1 decodes; invalid TOML fails with the line.
 2. Works the same in `luna run` and in binaries.
+
+## Decisions
+
+### Taken during implementation
+
+1. **tomlc17 R260821** (commit `e0e8868`), the first release with TOML 1.1.
+2. **Dates and times are normalized RFC 3339**, not the text as written:
+   tomlc17 keeps only the parsed fields. `1979-05-27 07:32:00Z` becomes
+   `1979-05-27T07:32:00Z`, fractional seconds have 6 digits and a zero
+   offset is `Z`. Equal instants written differently compare equal.
+3. tomlc17's `(line N) message` errors are rewritten to
+   `toml.decode: line N: message`; an integer beyond ±2^53 names its line
+   and key.

@@ -48,10 +48,10 @@ runtime also need `xmake bootstrap`.
   - Verify: `tests/test/run.sh`; `xmake bootstrap` (internal.run changes).
   - Files: `src/core/compiler.c`, `src/test/*.lua`, `src/std/test/test.lua`, tests. (M)
 
-- [ ] **T9: documentation**
+- [x] **T9: documentation**
   - Acceptance: AGENTS.md (status, CLI, project layout, gotchas); specs marked implemented with their decisions; plan archived.
   - Files: `AGENTS.md`, `docs/specs/`, `tasks/`. (S)
 
 ### Final checkpoint
-- [ ] Every spec's success criteria met
-- [ ] `xmake smoke` and `xmake bootstrap` green
+- [x] Every spec's success criteria met
+- [x] `xmake smoke` and `xmake bootstrap` green

@@ -7,8 +7,9 @@ everything it needs — Lua VM, standard library and a full C/C++ compiler
 (Clang + LLVM + LLD) — and never calls tools installed on the host.
 
 Status: **pre-alpha**. The compiler backend, `luna run`, `luna build`
-(Linux targets) and self-hosting work; the rest of the product surface below
-is specified but not implemented.
+(Linux targets), `luna test`, `luna init`, projects (`Luna.toml`) and
+self-hosting work; the rest of the product surface below is specified but
+not implemented.
 
 Deep dive on the compiler: [`docs/compiler.md`](docs/compiler.md). Read it
 before touching `src/backend/`, `scripts/` or the build. Feature specs live
@@ -26,14 +27,16 @@ implementation plans and task lists in `tasks/`.
 | compiler-rt: UBSan, coverage, profiling, safe-stack (static) | ✅ done |
 | Target bundles: `x86_64`/`aarch64`/`riscv64`-linux-musl | ✅ done |
 | Self-hosting (`xmake bootstrap`, gen 2 == gen 3) | ✅ done |
-| `luna run <script.lua>` | ✅ minimal (no `--watch`) |
-| `luna build` (Lua modules, `-O`, `--target` linux/amd64·arm64·rv64) | ✅ done |
+| `luna run [file]` (project entry without a file) | ✅ done (no `--watch`) |
+| `luna build` (Lua modules, `-O`, repeatable `--target` linux/amd64·arm64·rv64) | ✅ done |
+| Projects: `Luna.toml`, root discovery, root-relative chunknames | ✅ done |
+| `luna build` project mode, several targets, reproducible, build report | ✅ done |
+| `luna init` (safe, ready to run/test/build, native `git init`) | ✅ done |
 | `@std` in `luna run` and in binaries (Lua and native, only what is used) | ✅ done |
-| `@std.cc` (`luna run` only), `@std.test`, `@std.json`, `@std.embed` | ✅ done |
-| `luna test` (`--filter`) | ✅ done (no `--watch`) |
-| `luna build`: project mode (`Luna.toml`) | ❌ spec below |
-| `luna doc`, `fmt`, `lint`, `lsp`, `init`, `add`, `tidy`, `task` | ❌ spec below |
-| Rest of the standard library (~27 modules) | ❌ spec below |
+| `@std.cc` (`luna run` only), `@std.test`, `@std.json`, `@std.embed`, `@std.toml` | ✅ done |
+| `luna test` (project mode, `--filter`, `-j`, `--timeout`, failure summary) | ✅ done (no `--watch`) |
+| `luna doc`, `fmt`, `lint`, `lsp`, `add`, `tidy`, `task`; templates | ❌ spec below |
+| Rest of the standard library (~26 modules) | ❌ spec below |
 | Windows / macOS / Wasm targets | ❌ planned |
 | CI | ❌ intentionally none before a stable V1 |
 
@@ -47,7 +50,7 @@ compiler is used for Luna itself.
 | Command | Action |
 |---|---|
 | `xmake` | Build `./luna` (builds gen 0 in docker if missing) |
-| `xmake smoke` | All tests: `tests/compiler/` (compiler + tools), `tests/lua/`, `tests/test/`, `tests/std/`, `tests/build/` (unit + integration) |
+| `xmake smoke` | All tests: `tests/compiler/` (compiler + tools), `tests/lua/`, `tests/test/`, `tests/std/`, `tests/build/` (unit + integration), `tests/project/` |
 | `luna test [paths]` | Run `@std.test` files (`test_*.lua`, `*_test.lua`); from the root it runs Luna's own unit tests |
 | `xmake bootstrap` | Rebuild luna with itself: gen 1 → 2 → 3, assert gen 2 == gen 3 |
 | `xmake bundle <arch>` | Install target bundle `<arch>-unknown-linux-musl` |
@@ -65,11 +68,12 @@ they prove luna uses nothing from the host. Keep it that way.
 
 ```
 src/main.c              CLI entry: backend dispatch first, then subcommands; zig-style help
-src/cmd/cmd_<name>.c    one file per subcommand (cmd_run.c, cmd_build.c, cmd_test.c)
+src/cmd/cmd_<name>.c    one file per subcommand (cmd_run.c, cmd_build.c, cmd_test.c, cmd_init.c)
 src/runtime/            shared entry of `luna run` and built binaries (also compiled per target)
 src/build/*.lua         `luna build` pipeline (cli, targets, resolve, embed, runtime, codegen, main),
                         embedded in luna as source (luna.build.<module>)
 src/test/*.lua          `luna test` pipeline (cli, discover, child, main) -> luna.test.<module>
+src/project/*.lua       Luna.toml (config), luna init (init, templates), paths -> luna.project.<module>
 src/core/compiler.c     luna.internal: bytecode + require detection, fs/sha256/process helpers
 src/core/embedded.h     table of embedded Lua modules (generated: build/gen/embedded_lua.c)
 src/std/std.{c,h}       @std registry for `luna run` (natives + embedded Lua) and luaopen_std_* decls
@@ -88,7 +92,7 @@ scripts/deps.lock       pinned third-party C sources (URL + sha256), fetched by 
 scripts/gen0/           Alpine container: builds LLD, host bundle, gen 0 compiler
 scripts/target.sh       builds a target bundle from Alpine packages
 scripts/xmake/gen0.lua  docker helpers used by xmake.lua
-scripts/xmake/embed_lua.lua  generates the embedded Lua table (luna.build/test.*, Lua @std)
+scripts/xmake/embed_lua.lua  generates the embedded Lua table (luna.build/test/project.*, Lua @std)
 scripts/add_header.sh   adds the project file header to C sources
 tests/compiler/         compiler smoke tests (C, C++, multi-file, asm, cross + qemu);
                         tools.sh: drop-in tools, compiler-rt runtimes, --help
@@ -96,6 +100,7 @@ tests/lua/              `luna run`, std.x alias, @std.test output, @std.cc
 tests/test/             `luna test` (run.sh + fixtures; failing ones don't match *_test.lua)
 tests/std/              @std modules, *_test.lua run with `luna test`
 tests/build/            unit/*_test.lua (@std.test, run with `luna test`), build.sh (integration), fixtures/
+tests/project/          run.sh: unit/config_test.lua, init.sh (luna init), build.sh (project build/run)
 deps/                   Lua 5.1.5 and argparse, fetched (scripts/deps.lock) — do not modify
 docs/compiler.md        compiler architecture, decisions and rationale
 docs/specs/             feature specs (objective, behavior, decisions)
@@ -167,6 +172,14 @@ built by luna use **libc++** from their target bundle.
   `<entry dir>/?.lua;<entry dir>/lib/?.lua` and empties `cpath`; built
   binaries have the modules in `package.preload` and both paths empty
   (nothing is loaded from disk).
+- **Project root** (docs/specs/project.md): the nearest directory with a
+  `Luna.toml` above the entry's directory, else the entry's directory. One
+  finder in C (`luna_runtime_find_root`, `luna.internal.find_root` in Lua).
+  Chunknames are relative to the root in `luna run`, `luna test` and
+  binaries: `luna_runtime_use_root` replaces `package.loaders[2]` and keeps
+  the root in the registry (`luna.root`). Diagnostics of `luna build` show
+  paths as given; reports and headers show them relative to the cwd
+  (`luna.project.paths`).
 - `@std.<name>` modules are registered in `package.preload` (see
   docs/specs/std.md). In `luna run` all of them are there: native ones
   compiled into luna, Lua ones embedded as source. The runtime adds
@@ -174,7 +187,8 @@ built by luna use **libc++** from their target bundle.
   both modes, so both names return the same table. Code that drives the
   compiler from Lua spawns luna as a child process (LLVM global state must
   not live inside the interpreter).
-- `luna.*` modules (`luna.internal`, `luna.build.*`, `luna.test.*`) are
+- `luna.*` modules (`luna.internal`, `luna.build.*`, `luna.test.*`,
+  `luna.project.*`) are
   **internal and unstable**. `luna run` preloads them only so the pipeline can be tested
   with Lua scripts; they never go into `@std` or into built binaries.
 
@@ -208,6 +222,24 @@ args → target → resolve (bytecode + requires) → cached runtime.o + native 
   the registry; in a binary the module never reads the disk.
 - Outputs are written to a temporary next to the destination and renamed:
   a failed build never leaves a partial binary.
+- Project mode (docs/specs/build-project.md): without an entry, `[build]` of
+  the nearest `Luna.toml`; flags override it. Several targets give
+  `<output>/<name>-<os>-<arch>`. A report per target on stdout (`-q` hides it).
+- **Reproducible:** the same sources give the same bytes in every mode,
+  from any path or cwd: root-relative chunknames, `-fdebug-compilation-dir=.`
+  and `-ffile-prefix-map` (luna prefix → `luna`, work dir → `.`). Nothing
+  with a timestamp, PID or absolute path may reach a binary.
+
+### `luna test` (see docs/specs/luna-test.md, test-robust.md)
+
+- One child process per file (`luna test --file f --report r`), `-j` at a
+  time through `luna.internal.pool()` (posix_spawn, output captured to a
+  file, one process group per job, SIGKILL to the group on timeout). Output
+  is printed per file in discovery order, so it never depends on `-j`.
+- The child writes `<passed> <failed>\n` and `name\0message\0` per failure;
+  no report, a timeout or a crash counts as a failure of the file.
+- In a project, the child also adds the entry's directory to
+  `package.path`, so tests `require` the modules under `src/`.
 - Lua 5.1 bytecode fixes endianness and type sizes: only targets with the
   host's format (64-bit little-endian) are accepted.
 
@@ -222,14 +254,14 @@ the old code.
 
 | Command | Behavior |
 |---|---|
-| `luna run <file> [--watch]` | Run a script instantly; `--watch` re-runs on change |
-| `luna build <file> [--target os/arch] [-O speed\|size\|debug] [-o out]` | Standalone static binary (done for Linux; default `-O speed`) |
-| `luna test [paths…] [--filter p] [--watch]` | Discover and run `@std.test` files, one process per file (done except `--watch`) |
+| `luna run [file] [-- args] [--watch]` | Run a script, or the project entry (done except `--watch`) |
+| `luna build [file] [-t os/arch]… [-O speed\|size\|debug] [-o out] [-q]` | Standalone static binaries, file or project mode (done for Linux; default `-O speed`) |
+| `luna test [paths…] [--filter p] [-j N] [--timeout S] [--watch]` | Discover and run `@std.test` files, one process per file (done except `--watch`) |
 | `luna doc [file] [--html] [--serve] [--out]` | Docs from LuaLS annotations (`---@class`, `---@param`…) |
 | `luna fmt [files…] [--write\|--check]` | Format Lua sources |
 | `luna lint [paths…]` | Lint Lua sources |
 | `luna lsp` | Language server for editors, with @std type stubs |
-| `luna init [name]` | Create a project |
+| `luna init [dir] [--name n] [--no-git]` | Create a project (done) |
 | `luna add <dep>`, `luna tidy` | Dependency management |
 | `luna task [name]` | Run project tasks from `Luna.toml` |
 | `luna cc`, `luna c++` | C/C++ compiler (done) |
@@ -245,11 +277,8 @@ entry's directory and its `lib/`, bytecode compiled inside luna, data-only
 `@std` modules in binaries are done too (docs/specs/std.md): only the
 modules actually used are compiled and linked. Files are embedded in code
 with `@std.embed`, Go style (docs/specs/std-embed.md): there is no special
-directory.
-
-Still to do, with its own spec in `docs/specs/`:
-
-- Project mode (`Luna.toml`, `luna build` without arguments).
+directory. Project mode, several targets, reproducible binaries and the
+build report are done (docs/specs/build-project.md).
 
 ### Targets
 
@@ -273,18 +302,22 @@ Still to do, with its own spec in `docs/specs/`:
   `time`, `http` (client/server). Pure Lua: `bytes`, `collections`, `csv`,
   `dotenv`, `env`, `fmt`, `fs`, `html`, `ini`, `log`, `mimetypes`, `path`,
   `pattern`, `random`, `semver`, `sql`, `tablex`, `template`, `test`,
-  `toml`, `tty`, `unicode`, `xml`, `yaml`. Existing: `cc` (`luna run`
-  only), `test`, `json`, `embed` (specs: docs/specs/luna-test.md,
-  std-json.md, std-embed.md).
+  `tty`, `unicode`, `xml`, `yaml`. Existing: `cc` (`luna run`
+  only), `test`, `json`, `embed`, `toml` (native, tomlc17) (specs:
+  docs/specs/luna-test.md, std-json.md, std-embed.md, std-toml.md).
 - Every public function carries LuaLS annotations and an example.
 
 ### Projects
 
-- `luna init` creates `Luna.toml`, `Luna.lock`, `README.md`,
-  `src/main.lua`, `tasks/`.
-- `Luna.toml` (TOML): `[package]` `name`, `version`; `[tasks.<name>]`
-  `script`, `desc`, `depends`; `[dependencies]`.
-- `Luna.lock`: resolved dependency versions.
+- Done (docs/specs/project.md, luna-init.md): `luna init` creates
+  `Luna.toml`, `README.md`, `.gitignore`, `.luarc.json`, `src/main.lua`,
+  `src/greet.lua`, `tests/greet_test.lua` and an empty `.git`. It never
+  overwrites a file. `Luna.toml` has `[package]`
+  (`name`, `version`, `description`), `[build]` and `[test]`, with a strict
+  schema: unknown keys are errors.
+- Still to do: `[tasks.<name>]` (`script`, `desc`, `depends`) with
+  `luna task`; `[dependencies]` + `Luna.lock` with `luna add`/`tidy`;
+  project templates (`npx create-…` style), with the ecosystem.
 - Tests: `tests/test_<name>.lua` or `*_test.lua`, using `@std.test`
   (`test()`, `describe()`, `each()`, `eq()` (deep), `neq()`, `ok()`,
   `fail()`, `raises()`), run with `luna test`.
@@ -306,7 +339,7 @@ Still to do, with its own spec in `docs/specs/`:
   committed) and compiled as part of a luna target.
 - New features start with a spec in `docs/specs/` and a plan in `tasks/`;
   decisions taken during implementation are recorded in the spec.
-- Pipeline code (`src/build/*.lua`, `src/test/*.lua`) is Lua 5.1 modules
+- Pipeline code (`src/build/*.lua`, `src/test/*.lua`, `src/project/*.lua`) is Lua 5.1 modules
   returning a table, no globals. Their unit tests are `tests/build/unit/*_test.lua`,
   written with `@std.test` and run with `luna test` (`tests/build/run.sh`,
   which provides a temporary cache).
@@ -357,7 +390,7 @@ Still to do, with its own spec in `docs/specs/`:
   backend files are compiled in the container, and their LLVM headers are
   mirrored in `vendor/backend/include`.
 - `build/gen/embedded_lua.c` is rewritten only when an embedded Lua file
-  (`src/build/`, `src/test/`, Lua `@std` modules) changes; rewriting it unconditionally would break no-op builds and the
+  (`src/build/`, `src/test/`, `src/project/`, Lua `@std` modules) changes; rewriting it unconditionally would break no-op builds and the
   self-hosting fixed point.
 - `@std.embed` declarations must be literal strings on the value of a
   literal `require("@std.embed")` (a local, an upvalue or the chained
@@ -384,3 +417,12 @@ Still to do, with its own spec in `docs/specs/`:
   interned and shared. Copy first (see `mkdir_p`).
 - The runtime cache key includes luna's own size and mtime: after rebuilding
   luna, the first `luna build` per (target, mode) recompiles the runtime.
+- Test fixtures that are projects (`tests/project/fixtures/`) have their own
+  `Luna.toml`: a command run inside them finds that root, not the repo's.
+  The repo root has no `Luna.toml` on purpose, so `luna test` there keeps
+  running every test file it finds.
+- `tests/project/build.sh` checks reproducibility by building two copies
+  at different paths, from different cwds and with separate caches: any new
+  input to a binary (a flag, a generated file) must keep them identical.
+- Every `luna test` job runs in its own process group so the timeout also
+  kills what a test spawned; keep that if the way jobs start changes.

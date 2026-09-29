@@ -1,6 +1,7 @@
 # Spec: project builds
 
-Status: **draft**. Map: [`project.md`](project.md) (id `build-project`).
+Status: **implemented**. Map: [`project.md`](project.md) (id `build-project`).
+Plan and tasks: `tasks/archive/projects/`.
 Extends [`luna-build.md`](luna-build.md).
 
 ## Objective
@@ -52,3 +53,25 @@ report content and `-q`; `luna run` in a project with `--` arguments.
 2. Two builds of the same project from different locations are
    byte-identical in every mode.
 3. The report lists binary, target, mode, size, modules and embedded files.
+
+## Decisions
+
+### Taken during implementation
+
+1. **Label** `targets.label(target)` = `<os>-<arch>` with friendly names
+   (`linux-amd64`); the report shows it as `linux/amd64`. Repeated targets
+   are deduplicated by triple.
+2. `main.c` is generated once per build (the bytecode format is the same
+   for every accepted target); runtime and native objects per target.
+3. **Reproducibility flags**: `-fdebug-compilation-dir=.` on every
+   compile, `-ffile-prefix-map=<luna prefix>=luna` for the runtime and
+   native modules, `-ffile-prefix-map=<work dir>=.` for `main.c` (the work
+   directory contains the PID).
+4. The output directory is created when missing (`-o dist/app`
+   included). No cache location (`LUNA_CACHE_DIR`, `XDG_CACHE_HOME`,
+   `HOME` all unset) is a clean error, not a traceback.
+5. **`luna run` finds the project entry in a throwaway Lua state** that
+   runs `luna.project.config`, so the program's state never sees luna's
+   internal modules loaded for it.
+6. Build diagnostics (syntax errors, `@std.embed` declarations) show paths
+   as given on the command line; chunknames stay root-relative.

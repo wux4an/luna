@@ -1,6 +1,6 @@
 # Spec: projects (`Luna.toml`)
 
-Status: **draft**. Plan and tasks: `tasks/plan.md`, `tasks/todo.md`.
+Status: **implemented**. Plan and tasks: `tasks/archive/projects/`.
 
 ## Capability map
 
@@ -92,3 +92,23 @@ jobs = 0                  # files in parallel; 0 = the number of cores
 1. Strict schema (unknown keys are errors).
 2. `dist/<name>` for binaries (`dist/<name>-<os>-<arch>` with several targets).
 3. Root-relative chunknames in project mode, entry-relative for single files.
+
+### Taken during implementation
+
+4. **The root is searched from the entry's directory**, not the current
+   one, when there is an entry (`luna run file.lua`, each `luna test`
+   file, `luna build file.lua`): the chunknames of a file never depend on
+   where it is run from. Commands without an entry start from the current
+   directory.
+5. **One root finder, in C** (`luna_runtime_find_root` in
+   `src/runtime/runtime.c`), exposed to Lua as `luna.internal.find_root`:
+   `luna run`, the test child and `luna.project.config` cannot disagree.
+6. **Root-relative loading is a `package.loaders[2]` replacement**
+   (`luna_runtime_use_root`) that searches `package.path` and names chunks
+   relative to the root, which it keeps in the registry (`luna.root`);
+   `@std.embed`'s disk mode resolves files from there.
+7. **Semantic errors carry no line**: `@std.toml` returns plain tables, so
+   schema errors name the key (`Luna.toml: build.targe: unknown key`); only
+   syntax errors have `Luna.toml:<line>:`.
+8. Paths shown to the user (reports, test headers, errors) are relative to
+   the current directory (`luna.project.paths.from_cwd`), `../` included.
