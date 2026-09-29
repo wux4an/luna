@@ -1,45 +1,297 @@
 <div align="center">
-  <img src="assets/logo.png" alt="Luna" width="200" />
+  <img src="assets/logo.png" alt="Luna" width="180" />
   <h1>Luna</h1>
-  <strong>Write Lua. Ship a binary.</strong>
-  <br>
-  <img src="https://img.shields.io/badge/Lua-5.1-blue?logo=lua" alt="Lua 5.1">
-  <img src="https://img.shields.io/badge/status-pre--alpha-orange" alt="pre-alpha">
-  <br>
-  <a href='https://ko-fi.com/R5R81YESSI' target='_blank'><img height='36' style='border:0px;height:36px;' src='https://storage.ko-fi.com/cdn/kofi6.png?v=6' border='0' alt='Buy Me a Coffee at ko-fi.com' /></a>
+  <p><strong>Write Lua. Ship a binary.</strong></p>
+  <p>
+    <img src="https://img.shields.io/badge/Lua-5.1-2C2D72?logo=lua" alt="Lua 5.1">
+    <img src="https://img.shields.io/badge/status-pre--alpha-orange" alt="Status: pre-alpha">
+    <img src="https://img.shields.io/badge/targets-linux%20amd64%20%C2%B7%20arm64%20%C2%B7%20rv64-informational" alt="Targets: Linux amd64, arm64, rv64">
+    <img src="https://img.shields.io/badge/license-MPL--2.0-brightgreen" alt="License: MPL-2.0">
+  </p>
+  <p>
+    <a href="#quick-start">Quick start</a> ·
+    <a href="#a-quick-tour">Tour</a> ·
+    <a href="#status">Status</a> ·
+    <a href="#building-from-source">Build from source</a> ·
+    <a href="#how-it-works">How it works</a>
+  </p>
 </div>
 
 ---
 
-Lua is one of the fastest scripting languages ever written. It has been embedded in games, routers, databases, and operating systems for thirty years. But shipping a Lua program still means shipping a VM, asking users to install an interpreter, or wrapping everything in a fragile shell script.
+Luna is a Lua 5.1 runtime and toolchain in **one static executable**. `luna run`
+runs your script right away; `luna build` turns it into a small, standalone
+binary with no VM, no shared libraries and nothing to install. You get the same
+code, the same behavior and one file you can `scp` anywhere.
 
-**Luna ends that.**
+Everything Luna needs is inside it: the Lua VM, the standard library and a full
+C/C++ compiler (Clang, LLVM and LLD). It never calls a tool installed on your
+machine.
 
-Luna is a modern Lua 5.1 runtime. `luna run` executes your script instantly. `luna build` compiles it into a standalone static binary — no VM, no shared libraries, no runtime to install. Same code, same behavior, one file you can `scp` anywhere and it just works.
+```console
+$ luna init hello
+created project "hello" in hello
+  Luna.toml
+  README.md
+  .gitignore
+  .luarc.json
+  src/main.lua
+  src/greet.lua
+  tests/greet_test.lua
+  .git/  (an empty git repository)
 
----
+$ cd hello && luna run
+Hello, world!
 
-## 🌙 What Luna wants to be
+$ luna test
+tests/greet_test.lua (0.02 s)
+  ✓ greets by name
 
-**🚀 Run anywhere, build anywhere.**
-A single `luna` binary contains everything: the interpreter, the compiler, the standard library, and the cross-compilation toolchain. No system packages. No version managers. No `sudo`.
+1 test(s) in 1 file(s): 1 passed, 0 failed (0.0 s)
 
-**📦 Batteries included.**
-JSON, SQLite, crypto, HTTP, WebSockets, file system, and more — all compiled into your binary, not pulled from a registry at runtime. `require("@std.sqlite")` just works, on every target, always.
+$ luna build
+built dist/hello (linux/amd64, speed) 257 KB in 4.5 s
+  lua: src/main.lua + 1 module
 
-**🎯 Cross-compile from one machine.**
-Write on Linux, ship to Windows, macOS, FreeBSD, ARM64, RISC-V, and WASM. No Docker. No CI matrix. One command.
+$ ./dist/hello Luna
+Hello, Luna!
+```
 
-**🔬 Tooling that doesn't fight you.**
-`luna test` discovers and runs your tests. `luna doc` generates documentation from annotations. `luna fmt` formats your code. All built in, all consistent, all zero-config.
+## Highlights
 
-**⚡ Fast by default, small by design.**
-`luna run` starts in milliseconds. `luna build` produces small static binaries. No Electron. No JVM. No excuses.
+- **One binary, zero dependencies.** The interpreter, the compiler, the
+  standard library and the cross toolchains all ship as a single `luna`.
+  There's no system compiler, no `sudo` and no version manager.
+- **Tiny static executables.** A hello world is about 256 KB (220 KB with
+  `-O size`). It's statically linked against musl and runs on any Linux.
+- **Cross-compile from one machine.** Build for `linux/amd64`, `linux/arm64`
+  and `linux/rv64` in one command.
+- **Reproducible builds.** The same sources give a byte-identical binary,
+  whatever path the project lives in or which directory you build from, in
+  every mode.
+- **Batteries included, pay for what you use.** `require("@std.json")` just
+  works. A binary only contains the standard modules it actually requires.
+- **Files inside the binary, Go style.** `embed.file("schema.sql")` reads
+  from disk under `luna run` and from the executable after `luna build`.
+- **Built-in tooling.** Projects (`Luna.toml`), a parallel test runner with
+  timeouts, and `luna cc` / `luna c++` as drop-in C and C++ compilers.
+- **Self-hosting.** Luna compiles itself, and the second and third
+  generations are byte-for-byte identical.
 
----
+## Quick start
 
-## 🗺️ Status
+There are no prebuilt releases yet, so [build Luna from source](#building-from-source)
+first. Then:
 
-Luna is pre-alpha. The vision is decided. The code is being written.
+```sh
+luna init myapp      # a project that runs, tests and builds right away
+cd myapp
+luna run             # run src/main.lua
+luna test            # run the tests in tests/ and src/
+luna build           # dist/myapp: a static executable
+```
 
-If you use Lua and you're tired of the packaging story, watch this repo.
+A single file works too, with no project needed:
+
+```sh
+luna run script.lua
+luna build script.lua -o script
+```
+
+## A quick tour
+
+### Projects
+
+`luna init` writes a small, validated `Luna.toml`. Every command finds it from
+any subdirectory, and flags override it:
+
+```toml
+[package]
+name = "hello"
+version = "0.1.0"
+
+[build]
+entry = "src/main.lua"
+output = "dist"
+optimize = "speed"                        # speed | size | debug
+targets = ["linux/amd64", "linux/arm64"]  # empty = this machine
+
+[test]
+paths = ["tests", "src"]
+timeout = 60                              # seconds per file
+jobs = 0                                  # 0 = one per core
+```
+
+The configuration is strict: a typo is an error that names the key
+(`Luna.toml: build.targe: unknown key`), never a silent default.
+
+### Standard library
+
+Standard modules are imported with `require("@std.<name>")`. `std.<name>` is
+accepted too.
+
+```lua
+local embed = require("@std.embed")
+local json = require("@std.json")
+local toml = require("@std.toml")
+
+-- config.toml is read from disk by `luna run`
+-- and embedded in the executable by `luna build`
+local config = assert(toml.decode(embed.file("config.toml")))
+
+print(json.encode(config.server, {pretty = true}))
+```
+
+```console
+$ luna build main.lua
+built main (linux/amd64, speed) 332 KB in 8.0 s
+  lua: main.lua + 0 modules · @std: embed, json, toml · embedded: 1 file, 60 B
+```
+
+| Module | What it does |
+|---|---|
+| `@std.json` | JSON encode/decode (cJSON): `null`, `[]` vs `{}`, cycle detection, errors with line and column |
+| `@std.toml` | TOML 1.1 decoding (tomlc17) |
+| `@std.embed` | Files embedded at build time: `embed.file(path)`, `embed.files(patterns…)` |
+| `@std.test` | Tests: `test`, `describe`, `each`, deep `eq`, `neq`, `ok`, `fail`, `raises` |
+| `@std.cc` | Drive the C compiler from Lua (`luna run` only) |
+
+Planned: `fs`, `path`, `env`, `time`, `crypto`, `base64`, `sqlite`, `http`,
+`net`, `yaml`, `csv` and more ([roadmap](#status)).
+
+### Tests
+
+Files named `*_test.lua` or `test_*.lua` are discovered automatically. Each
+file runs in its own process, several at once, and a file that hangs is
+stopped at its timeout. The output does not depend on `-j`, and every
+failure is listed again at the end:
+
+```lua
+local test = require("@std.test")
+local greet = require("greet")
+
+test.describe("greet", function()
+    test("by name", function()
+        test.eq(greet.hello("Luna"), "Hello, Luna!")
+    end)
+end)
+```
+
+```sh
+luna test                       # the project's tests
+luna test tests/api_test.lua    # one file
+luna test -j 8 --timeout 10     # 8 files at a time, 10 s each
+luna test --filter "greet"      # tests whose name matches a Lua pattern
+```
+
+### Cross-compilation
+
+```console
+$ luna build -t linux/amd64 -t linux/arm64 -t linux/rv64
+built dist/hello-linux-amd64 (linux/amd64, speed) 257 KB in 0.1 s
+  lua: src/main.lua + 1 module
+built dist/hello-linux-arm64 (linux/arm64, speed) 261 KB in 4.7 s
+  lua: src/main.lua + 1 module
+built dist/hello-linux-rv64 (linux/rv64, speed) 213 KB in 4.6 s
+  lua: src/main.lua + 1 module
+```
+
+The first build for each target compiles the Lua runtime once and caches it,
+so later builds take a fraction of a second.
+
+### C and C++, too
+
+Luna is also a complete Clang, like `zig cc`. It builds static executables for
+every supported target, with no system compiler:
+
+```sh
+luna cc hello.c -o hello
+luna c++ -O2 --target=aarch64-linux-musl app.cpp -o app
+```
+
+`ar`, `ranlib`, `objcopy`, `strip`, `nm` and `readelf` are built in as well.
+With a symlink named `cc`, `ar`, etc. pointing to `luna`, Luna answers to
+that name.
+
+## Status
+
+Luna is **pre-alpha**. What is listed as done works and is tested, but
+expect breaking changes.
+
+| | |
+|---|---|
+| ✅ Done | `luna run`, `luna build` (projects, several targets, reproducible), `luna test`, `luna init`, `luna cc`/`c++` and LLVM tools, `@std.json`/`toml`/`embed`/`test`/`cc`, Linux amd64/arm64/rv64, self-hosting |
+| 🚧 Next | `@std.fs`, `path`, `env`, `time`; `--watch` for `run` and `test` |
+| 🗺️ Planned | ~25 more `@std` modules (`crypto`, `sqlite`, `http`, `yaml`…), `luna doc`/`fmt`/`lint`/`lsp`, `luna task`, dependencies (`luna add`), Windows, macOS and WebAssembly targets |
+
+Feature specs live in [`docs/specs/`](docs/specs/).
+
+## Building from source
+
+The only host requirements are **[xmake](https://xmake.io)** and **Docker**.
+Luna builds its own compiler in a container (Alpine, pinned in
+[`scripts/alpine.lock`](scripts/alpine.lock)) and then builds itself with it.
+
+```sh
+git clone https://github.com/wux4an/luna
+cd luna
+xmake                     # ./luna (the first build takes a while)
+xmake smoke               # every test, in an empty environment
+xmake bundle aarch64      # optional: the linux/arm64 target
+xmake bundle riscv64      # optional: the linux/rv64 target
+```
+
+`xmake bootstrap` rebuilds Luna with itself and checks that generations 2
+and 3 are byte-identical.
+
+## How it works
+
+```
+luna (one static executable)
+├── frontend (C)     CLI · Lua 5.1 VM · @std modules · build and test pipelines (Lua)
+│      │  C API, argv-style
+└── backend (C++)    Clang driver + cc1 · LLVM · LLD · ar, objcopy, nm…
+```
+
+- `luna build` compiles your Lua to bytecode inside Luna and finds `require`s
+  and `@std.embed` declarations **on the bytecode**, so comments and strings
+  can't fool it. It then links the cached runtime with a generated,
+  data-only `main.c`.
+- Luna never executes another program: Clang's compile jobs re-run `luna`
+  itself, and linking goes to the embedded LLD.
+- Target bundles (musl, libc++, compiler-rt) are ordinary sysroots built from
+  Alpine packages, so Clang works out paths and link lines itself.
+
+The details, with the decisions behind them, are in
+[`docs/compiler.md`](docs/compiler.md).
+
+## FAQ
+
+**Do I need a C compiler, Lua or anything else installed?**
+No. Luna's own tests run with an empty environment (`env -i`, no `PATH`) to
+prove it.
+
+**Which platforms does it run on?**
+Luna itself runs on x86_64 Linux. It builds for Linux amd64, arm64 and
+riscv64. Windows, macOS and WebAssembly are planned.
+
+**Which Lua?**
+PUC-Rio Lua 5.1.5, unmodified.
+
+## Acknowledgements
+
+Luna stands on [Lua](https://www.lua.org), [LLVM, Clang and LLD](https://llvm.org),
+[musl](https://musl.libc.org), [Alpine Linux](https://alpinelinux.org),
+[cJSON](https://github.com/DaveGamble/cJSON), [tomlc17](https://github.com/cktan/tomlc17)
+and [argparse](https://github.com/cofyc/argparse). The way it ships a compiler
+owes a lot to [Zig](https://ziglang.org), and `@std.embed` to Go's `embed`.
+
+## License
+
+[MPL-2.0](LICENSE).
+
+<div align="center">
+  <br>
+  <a href="https://ko-fi.com/R5R81YESSI"><img height="36" src="https://storage.ko-fi.com/cdn/kofi6.png?v=6" alt="Buy Me a Coffee at ko-fi.com" /></a>
+  <p><strong>Write Lua. Ship a binary.</strong></p>
+</div>
