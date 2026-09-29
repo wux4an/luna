@@ -1,0 +1,57 @@
+# Spec: robust `luna test`
+
+Status: **draft**. Map: [`project.md`](project.md) (id `test-robust`).
+Extends [`luna-test.md`](luna-test.md).
+
+## Objective
+
+`luna test` runs a project's tests from anywhere in it, fast (in
+parallel), never hangs on a stuck test, and ends with a summary that says
+exactly what failed.
+
+## Behavior
+
+- **Project mode:** without paths, inside a project, it runs the files
+  under `[test] paths` (relative to the root); outside a project, `.` as
+  today. Explicit paths are relative to the current directory.
+- **Parallel:** `-j N` (default `[test] jobs`, or the number of cores).
+  Each file runs in its own process with its output captured; a file's
+  output is printed as one block when it finishes, in discovery order, so
+  the output is the same whatever `-j` is.
+- **Timeout:** `--timeout S` (default `[test] timeout`, or 60; 0 = none).
+  A file still running after S seconds is killed and counts as one failure
+  (`timed out after 60 s`), with whatever it printed.
+- **Summary:** after the per-file blocks, the failed tests again with their
+  file, name and message, then the totals and the elapsed time:
+
+  ```
+  failures:
+    tests/greet_test.lua › greet > empty name
+        tests/greet_test.lua:12: expected "hello", got "hello "
+
+  12 test(s) in 3 file(s): 11 passed, 1 failed (0.8 s)
+  ```
+
+  Per file: `tests/greet_test.lua (0.12 s)` as the block header.
+- Exit code 0 if everything passed, 1 otherwise (as today).
+
+## Technical design
+
+- `luna.internal.run` gains per-job options: capture stdout+stderr to a
+  file, and a timeout (SIGKILL); it reports each job's exit code and
+  whether it timed out.
+- The child's report also carries each failure (name and message) so the
+  parent can build the summary without parsing output.
+
+## Testing strategy
+
+`tests/test/run.sh`: project mode from a subdirectory; `-j 1` and `-j 4`
+give identical output; a sleeping file is killed at the timeout and the
+run fails fast; `--timeout 0` disables it; the failure summary lists every
+failure with file, name and message; totals and times.
+
+## Success criteria
+
+1. No test file can hang `luna test` beyond its timeout.
+2. The output does not depend on `-j`.
+3. Every failure is listed again at the end.
