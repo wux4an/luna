@@ -20,7 +20,7 @@ runtime also need `xmake bootstrap`.
 ### Checkpoint 1
 - [x] `xmake smoke` and `xmake bootstrap` green
 
-- [ ] **T4: `@std.path`**
+- [x] **T4: `@std.path`**
   - Acceptance: the spec's functions and tables (Go's filepath cases adapted).
   - Verify: `tests/std/path_test.lua` (run and binary).
   - Files: `src/std/path/path.lua`, tests. (S)

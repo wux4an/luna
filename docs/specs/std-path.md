@@ -32,7 +32,7 @@ path.relative("/srv/app", "/srv/lib/x") --> "../lib/x"
 | `path.basename(p)` | The last component; `"/"` for the root, `"."` for `""`. Trailing `/` are ignored. |
 | `path.ext(p)` | The extension of the basename, from its last `.`, or `""`. A leading dot is not an extension: `ext(".bashrc")` → `""`, `ext(".config.lua")` → `".lua"`, `ext("a.")` → `"."`. |
 | `path.stem(p)` | The basename without `ext(p)`. |
-| `path.with_ext(p, ext)` | `p` with its extension replaced (`ext` with or without the leading dot; `""` removes it). |
+| `path.with_ext(p, ext)` | `p`, normalized, with its extension replaced (`ext` with or without the leading dot; `""` removes it). |
 | `path.is_absolute(p)` | Starts with `/`. |
 | `path.relative(base, target)` | The path that goes from `base` to `target`, both normalized. Both must be absolute or both relative, else `nil, message, "invalid"`; a relative `base` with `..` that cannot be followed (`relative("..", "a")`) is `invalid` too. |
 | `path.starts_with(p, prefix)` | Whether `prefix` is `p` or one of its ancestors, by whole components (`starts_with("/srv/app", "/srv")` is true, `("/srv2", "/srv")` false). |
