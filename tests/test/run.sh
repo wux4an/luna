@@ -58,8 +58,10 @@ if echo "$summary" | grep -q "^  $f/fail.lua › fails$" && echo "$summary" | gr
 else fail "summary: every failure again with file, name and message, then totals and time" "$got"; fi
 
 strip_times() { sed 's/([0-9.]* s)//'; }
-one="$(env -i "$luna" test -j 1 "$f/pass" "$f/fail.lua" "$f/crash_exit.lua" 2>&1 | strip_times)"
-four="$(env -i "$luna" test -j 4 "$f/pass" "$f/fail.lua" "$f/crash_exit.lua" 2>&1 | strip_times)"
+# slow_fail.lua comes first and ends last: blocks and the failure summary
+# must still follow the order of the arguments.
+one="$(env -i "$luna" test -j 1 "$f/slow_fail.lua" "$f/pass" "$f/fail.lua" "$f/crash_exit.lua" 2>&1 | strip_times)"
+four="$(env -i "$luna" test -j 4 "$f/slow_fail.lua" "$f/pass" "$f/fail.lua" "$f/crash_exit.lua" 2>&1 | strip_times)"
 [ "$one" = "$four" ] && pass "-j: the output does not depend on it" || fail "-j: the output does not depend on it"     "$(printf -- '-j 1:
 %s
 -j 4:

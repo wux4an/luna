@@ -128,9 +128,6 @@ local function finish(index, code, timed_out, seconds)
     slot.done = true
     total_passed = total_passed + passed
     total_failed = total_failed + failed
-    for _, failure in ipairs(failures) do
-        summary[#summary + 1] = {file = file, name = failure.name, message = failure.message}
-    end
     slot.failures = failures
 end
 
@@ -153,9 +150,14 @@ while next_print <= #files do
         running = running - 1
         finish(by_id[id], code, timed_out, seconds)
     end
+    -- Blocks and the summary follow discovery order, not completion order.
     while next_print <= #files and results[next_print] and results[next_print].done do
-        io.stdout:write(results[next_print].text)
+        local slot = results[next_print]
+        io.stdout:write(slot.text)
         io.stdout:flush()
+        for _, failure in ipairs(slot.failures) do
+            summary[#summary + 1] = {file = files[next_print], name = failure.name, message = failure.message}
+        end
         next_print = next_print + 1
     end
 end
