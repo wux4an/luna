@@ -53,7 +53,7 @@ runtime also need `xmake bootstrap`.
   - Verify: `tests/std/env_test.lua`; `env.target` of cross binaries under qemu.
   - Files: `src/std/env/`, tests. (M)
 
-- [ ] **T10: `@std.time` clocks and durations**
+- [x] **T10: `@std.time` clocks and durations**
   - Acceptance: `now`, `monotonic`, `sleep`, constants, `format_duration`/`parse_duration`.
   - Verify: `tests/std/time_test.lua`.
   - Files: `src/std/time/`, tests. (S)

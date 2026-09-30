@@ -40,6 +40,7 @@ void luna_std_preload(lua_State *L) {
         {"@std.env.native", luaopen_std_env_native},
         {"@std.fs.native", luaopen_std_fs_native},
         {"@std.json", luaopen_std_json},
+        {"@std.time.native", luaopen_std_time_native},
         {"@std.toml", luaopen_std_toml},
         {NULL, NULL},
     };

@@ -83,7 +83,7 @@ are exactly the forms `@std.toml` produces.
 
 ## Technical design
 
-Native module (`native.c` + stub): `clock_gettime` (`CLOCK_REALTIME`,
+Mixed module (see decision 4): `clock_gettime` (`CLOCK_REALTIME`,
 `CLOCK_MONOTONIC`), `nanosleep`, `localtime_r`/`gmtime_r`/`timegm`/`mktime`;
 the formatter and the parsers are in C for speed and exactness.
 
@@ -110,3 +110,10 @@ examples. The same file runs in a built binary on the three targets.
 2. strftime directives, implemented by Luna, instead of Go's reference
    layouts: familiar and portable.
 3. `date` uses `os.date("*t")`'s field names.
+
+### Taken during implementation
+
+4. **Mixed module**: clocks, `sleep` and the calendar conversions in C;
+   the API and durations in Lua. `format_duration` works on whole
+   nanoseconds (Go's algorithm), exact for durations below 2^53 ns
+   (about 104 days) and to the double's precision beyond.
