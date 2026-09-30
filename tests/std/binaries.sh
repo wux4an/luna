@@ -49,9 +49,9 @@ for file in tests/std/*_test.lua; do
             continue
         fi
         case "$target" in
-            linux/amd64) check "$label" env -i LUNA="$luna" "$bin" ;;
-            linux/arm64) check "$label" env -i LUNA="$luna" "$qemu_arm64" "$bin" ;;
-            linux/rv64) check "$label" env -i LUNA="$luna" "$qemu_rv64" "$bin" ;;
+            linux/amd64) check "$label" env -i LUNA="$luna" LUNA_TARGET="$target" "$bin" ;;
+            linux/arm64) check "$label" env -i LUNA="$luna" LUNA_TARGET="$target" "$qemu_arm64" "$bin" ;;
+            linux/rv64) check "$label" env -i LUNA="$luna" LUNA_TARGET="$target" "$qemu_rv64" "$bin" ;;
         esac
     done
 done

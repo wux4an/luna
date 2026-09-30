@@ -48,7 +48,7 @@ runtime also need `xmake bootstrap`.
 ### Checkpoint 2
 - [x] `xmake smoke` and `xmake bootstrap` green
 
-- [ ] **T9: `@std.env`**
+- [x] **T9: `@std.env`**
   - Acceptance: variables, `expand`, `cwd`/`chdir`, platform fields from the target, user and XDG directories, identity; codes.
   - Verify: `tests/std/env_test.lua`; `env.target` of cross binaries under qemu.
   - Files: `src/std/env/`, tests. (M)

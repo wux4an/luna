@@ -78,10 +78,11 @@ These only compute paths; they never create directories.
 
 ## Technical design
 
-Native module (`native.c` + `---@meta` stub): `getenv`/`setenv`/`unsetenv`
-/`environ`, `getcwd`/`chdir`, `uname`, `getpwuid_r`, `getpid`… The
-platform fields are compile-time constants of the target, so a binary built
-for arm64 reports `arm64`.
+Mixed module ([`std-conventions.md`](std-conventions.md)): `native.c`
+does `setenv`/`unsetenv`/`environ`, `getcwd`/`chdir`, `gethostname`,
+`getpwuid_r`, `getpid`… and `env.lua` the API, `expand` and the XDG
+directories. The platform fields are compile-time constants of the target,
+so a binary built for arm64 reports `arm64`.
 
 ## Testing strategy
 
@@ -104,3 +105,12 @@ for each target (qemu) is that target.
    for configuration files, nothing a person would mistake for a shell.
 2. Target names (`amd64`, `rv64`) instead of `uname` names, so they match
    `luna build --target`.
+
+### Taken during implementation
+
+3. **Mixed, not native**: `expand` and the XDG rules are text handling;
+   in Lua they carry their annotations in the real code.
+4. `tests/std/binaries.sh` passes `LUNA_TARGET` to each binary, and
+   `env_test.lua` checks `env.target` against it on every target (qemu).
+5. The "visible to child processes" check waits for `@std.process`
+   (`process_test.lua`).
