@@ -30,7 +30,7 @@ runtime also need `xmake bootstrap`.
   - Verify: `tests/std/fs_test.lua`.
   - Files: `src/std/fs/{native.c,fs.lua}`, tests. (L)
 
-- [ ] **T6: `fs` open files and standard streams**
+- [x] **T6: `fs` open files and standard streams**
   - Acceptance: `fs.open` with every `how`, file methods, `fs.lines`, `fs.stdin/stdout/stderr`; order kept with `print`.
   - Verify: `tests/std/fs_test.lua` (streams through a child `luna run`).
   - Files: `src/std/fs/{native.c,fs.lua}`, tests. (M)

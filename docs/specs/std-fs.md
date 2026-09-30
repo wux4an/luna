@@ -302,3 +302,12 @@ the output) when running as root.
 9. Copied directories get the default mode; `preserve` copies the
    source's mode and modification time after the contents. With
    `overwrite`, an existing directory is merged into.
+10. File methods name themselves in messages as `file:<method>`
+    (`file:write: out.log: no space left on device`), with the path the
+    file was opened with.
+11. The file object remembers its last operation and inserts the
+    `fflush`/`fseek` C requires between reading and writing the same
+    stream (`"rw"`), so callers never hit that undefined behavior.
+12. `fs.stderr` is unbuffered and `fs.stdout` is line buffered on a
+    terminal and fully buffered otherwise, exactly as C's streams (and
+    `print`) are: their relative order in a merged capture is C's.

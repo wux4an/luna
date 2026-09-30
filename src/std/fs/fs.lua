@@ -551,4 +551,81 @@ function fs.temp_dir(opts)
     return temp("fs.temp_dir", opts, true)
 end
 
+---@class std.fs.file An open file (`fs.open`) or a standard stream.
+---@field path string the path it was opened with, or "<stdin>", "<stdout>", "<stderr>"
+---@field read fun(self: std.fs.file, n: integer): string?, string?, string? up to n bytes; nil at the end
+---@field read_line fun(self: std.fs.file): string?, string?, string? the next line without "\n"; nil at the end
+---@field read_all fun(self: std.fs.file): string?, string?, string? the rest ("" at the end)
+---@field lines fun(self: std.fs.file): fun(): string? the remaining lines (raises on a read error)
+---@field write fun(self: std.fs.file, ...: string|number): true?, string?, string?
+---@field seek fun(self: std.fs.file, offset?: integer, whence?: "set"|"current"|"end"): integer?, string?, string?
+---@field flush fun(self: std.fs.file): true?, string?, string?
+---@field sync fun(self: std.fs.file): true?, string?, string? once the data is on disk
+---@field stat fun(self: std.fs.file): std.fs.stat?, string?, string?
+---@field close fun(self: std.fs.file): true?, string?, string? closing twice is fine
+
+local HOW = {r = true, w = true, a = true, rw = true, x = true}
+local OPEN_OPTIONS = {mode = true, parents = true}
+
+--- Opens a file. `how`: `"r"` read (default), `"w"` write (create or
+--- truncate), `"a"` append (create if missing), `"rw"` read and write an
+--- existing file, `"x"` write a new file only (`exists` otherwise).
+--- Options: `mode` for a created file (exact), `parents`.
+---
+--- ```lua
+--- local log = assert(fs.open("app.log", "a"))
+--- log:write("started at ", os.time(), "\n")
+--- log:close()
+--- ```
+---@param p string
+---@param how? "r"|"w"|"a"|"rw"|"x"
+---@param opts? {mode?: string|integer, parents?: boolean}
+---@return std.fs.file? file
+---@return string? err
+---@return string? code
+function fs.open(p, how, opts)
+    check_string(1, "open", p)
+    how = how or "r"
+    if not HOW[how] then
+        error(("fs.open: invalid how %q (r, w, a, rw or x)"):format(tostring(how)), 2)
+    end
+    opts = check_options(3, "fs.open", opts, OPEN_OPTIONS)
+    local mode = parse_mode("fs.open", opts.mode)
+    return core.open(p, how, mode, opts.parents, "fs.open")
+end
+
+--- An iterator over the lines of a file (without "\n"; a last line
+--- without one is included). The file closes at the end.
+---
+--- ```lua
+--- for line in assert(fs.lines("data.csv")) do print(line) end
+--- ```
+---@param p string
+---@return (fun(): string?)? lines
+---@return string? err
+---@return string? code
+function fs.lines(p)
+    check_string(1, "lines", p)
+    local file, err, code = core.open(p, "r", nil, false, "fs.lines")
+    if not file then
+        return nil, err, code
+    end
+    local next_line = file:lines()
+    return function()
+        local line = next_line()
+        if line == nil then
+            file:close()
+        end
+        return line
+    end
+end
+
+--- The standard streams, sharing C's buffers with `print` and `io`.
+---@type std.fs.file
+fs.stdin = core.stream(0)
+---@type std.fs.file
+fs.stdout = core.stream(1)
+---@type std.fs.file
+fs.stderr = core.stream(2)
+
 return fs

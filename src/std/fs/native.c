@@ -661,6 +661,404 @@ static int core_temp(lua_State *L) {
     return luna_std_fail_errno(L, func, dir, EEXIST);
 }
 
+/* --- Open files --------------------------------------------------------------------- */
+
+/* A file object wraps a C `FILE *`: the same buffered streams `print` and
+ * `io` use, so their output keeps program order (docs/specs/std-fs.md). */
+#define FILE_TYPE "std.fs.file"
+
+enum { LAST_NONE, LAST_READ, LAST_WRITE };
+
+typedef struct {
+    FILE *stream;  /* NULL once closed */
+    char *path;    /* as opened, or "<stdin>"... */
+    int readable;
+    int writable;
+    int standard;  /* stdin, stdout, stderr: never closed */
+    int last;      /* C needs a seek or flush between reading and writing */
+} File;
+
+static File *check_file(lua_State *L) {
+    File *file = (File *)luaL_checkudata(L, 1, FILE_TYPE);
+    if (!file->stream)
+        luaL_error(L, "attempt to use a closed file (%s)", file->path);
+    return file;
+}
+
+static void prepare(lua_State *L, File *file, int op, const char *what) {
+    if (op == LAST_READ && !file->readable)
+        luaL_error(L, "file:%s: %s is not open for reading", what, file->path);
+    if (op == LAST_WRITE && !file->writable)
+        luaL_error(L, "file:%s: %s is not open for writing", what, file->path);
+    if (file->last != LAST_NONE && file->last != op) {
+        if (file->last == LAST_WRITE)
+            fflush(file->stream);
+        if (!file->standard)
+            fseeko(file->stream, 0, SEEK_CUR);
+    }
+    file->last = op;
+    clearerr(file->stream);
+}
+
+static int file_fail(lua_State *L, File *file, const char *what, int err) {
+    lua_pushfstring(L, "file:%s", what);
+    return luna_std_fail_errno(L, lua_tostring(L, -1), file->path, err ? err : EIO);
+}
+
+static File *new_file(lua_State *L, FILE *stream, const char *path, int readable, int writable, int standard) {
+    File *file = (File *)lua_newuserdata(L, sizeof(File));
+    memset(file, 0, sizeof(*file));
+    file->path = strdup(path);
+    if (!file->path)
+        luaL_error(L, "out of memory");
+    file->stream = stream;
+    file->readable = readable;
+    file->writable = writable;
+    file->standard = standard;
+    luaL_getmetatable(L, FILE_TYPE);
+    lua_setmetatable(L, -2);
+    return file;
+}
+
+/* file:read(n) -> up to n bytes | nil at the end of the file | nil, message, code */
+static int file_read(lua_State *L) {
+    File *file = check_file(L);
+    lua_Integer n = luaL_checkinteger(L, 2);
+    luaL_argcheck(L, n > 0, 2, "must be greater than 0");
+    prepare(L, file, LAST_READ, "read");
+    luaL_Buffer b;
+    luaL_buffinit(L, &b);
+    size_t total = 0;
+    while ((lua_Integer)total < n) {
+        size_t want = (size_t)(n - (lua_Integer)total);
+        if (want > LUAL_BUFFERSIZE)
+            want = LUAL_BUFFERSIZE;
+        size_t got = fread(luaL_prepbuffer(&b), 1, want, file->stream);
+        luaL_addsize(&b, got);
+        total += got;
+        if (got < want)
+            break;
+    }
+    if (ferror(file->stream))
+        return file_fail(L, file, "read", errno);
+    luaL_pushresult(&b);
+    if (total == 0) {
+        lua_pushnil(L);
+        return 1;
+    }
+    return 1;
+}
+
+/* Reads a line without its '\n' into a new string on the stack. Returns 1,
+ * 0 at the end of the file (nothing pushed), or -1 on error (errno). */
+static int read_line(lua_State *L, File *file) {
+    luaL_Buffer b;
+    luaL_buffinit(L, &b);
+    int c, any = 0;
+    while ((c = getc(file->stream)) != EOF) {
+        any = 1;
+        if (c == '\n')
+            break;
+        luaL_addchar(&b, (char)c);
+    }
+    if (ferror(file->stream)) {
+        int err = errno;
+        luaL_pushresult(&b);
+        lua_pop(L, 1);
+        errno = err;
+        return -1;
+    }
+    luaL_pushresult(&b);
+    if (!any) {
+        lua_pop(L, 1);
+        return 0;
+    }
+    return 1;
+}
+
+/* file:read_line() -> line | nil at the end of the file | nil, message, code */
+static int file_read_line(lua_State *L) {
+    File *file = check_file(L);
+    prepare(L, file, LAST_READ, "read_line");
+    int result = read_line(L, file);
+    if (result < 0)
+        return file_fail(L, file, "read_line", errno);
+    if (result == 0)
+        lua_pushnil(L);
+    return 1;
+}
+
+/* file:read_all() -> the rest ("" at the end) | nil, message, code */
+static int file_read_all(lua_State *L) {
+    File *file = check_file(L);
+    prepare(L, file, LAST_READ, "read_all");
+    luaL_Buffer b;
+    luaL_buffinit(L, &b);
+    size_t got;
+    do {
+        got = fread(luaL_prepbuffer(&b), 1, LUAL_BUFFERSIZE, file->stream);
+        luaL_addsize(&b, got);
+    } while (got == LUAL_BUFFERSIZE);
+    if (ferror(file->stream))
+        return file_fail(L, file, "read_all", errno);
+    luaL_pushresult(&b);
+    return 1;
+}
+
+/* Iterator of file:lines(): the file is its upvalue; errors raise. */
+static int lines_next(lua_State *L) {
+    File *file = (File *)lua_touserdata(L, lua_upvalueindex(1));
+    if (!file->stream)
+        return luaL_error(L, "attempt to use a closed file (%s)", file->path);
+    prepare(L, file, LAST_READ, "lines");
+    int result = read_line(L, file);
+    if (result < 0)
+        return luaL_error(L, "file:lines: %s: %s", file->path, strerror(errno));
+    if (result == 0)
+        lua_pushnil(L);
+    return 1;
+}
+
+/* file:lines() -> iterator over the remaining lines */
+static int file_lines(lua_State *L) {
+    File *file = check_file(L);
+    if (!file->readable)
+        return luaL_error(L, "file:lines: %s is not open for reading", file->path);
+    lua_pushvalue(L, 1);
+    lua_pushcclosure(L, lines_next, 1);
+    return 1;
+}
+
+/* file:write(...) -> true | nil, message, code. Strings and numbers. */
+static int file_write(lua_State *L) {
+    File *file = check_file(L);
+    int top = lua_gettop(L);
+    for (int i = 2; i <= top; ++i) {
+        int type = lua_type(L, i);
+        luaL_argcheck(L, type == LUA_TSTRING || type == LUA_TNUMBER, i, "string or number expected");
+    }
+    prepare(L, file, LAST_WRITE, "write");
+    for (int i = 2; i <= top; ++i) {
+        size_t size;
+        const char *data;
+        char number[LUAI_MAXNUMBER2STR];
+        if (lua_type(L, i) == LUA_TNUMBER) {
+            size = (size_t)lua_number2str(number, lua_tonumber(L, i));
+            data = number;
+        } else {
+            data = lua_tolstring(L, i, &size);
+        }
+        if (size > 0 && fwrite(data, 1, size, file->stream) != size)
+            return file_fail(L, file, "write", errno);
+    }
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* file:seek(offset?, whence?) -> position | nil, message, code */
+static int file_seek(lua_State *L) {
+    static const char *const names[] = {"set", "current", "end", NULL};
+    static const int modes[] = {SEEK_SET, SEEK_CUR, SEEK_END};
+    File *file = check_file(L);
+    lua_Number offset = luaL_optnumber(L, 2, 0);
+    int whence = modes[luaL_checkoption(L, 3, "set", names)];
+    if (file->last == LAST_WRITE)
+        fflush(file->stream);
+    file->last = LAST_NONE;
+    if (fseeko(file->stream, (off_t)offset, whence) != 0)
+        return file_fail(L, file, "seek", errno);
+    off_t position = ftello(file->stream);
+    if (position < 0)
+        return file_fail(L, file, "seek", errno);
+    lua_pushnumber(L, (lua_Number)position);
+    return 1;
+}
+
+/* file:flush() -> true | nil, message, code */
+static int file_flush(lua_State *L) {
+    File *file = check_file(L);
+    if (fflush(file->stream) != 0)
+        return file_fail(L, file, "flush", errno);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* file:sync() -> true once the data is on disk | nil, message, code */
+static int file_sync(lua_State *L) {
+    File *file = check_file(L);
+    if (fflush(file->stream) != 0 || fsync(fileno(file->stream)) != 0)
+        return file_fail(L, file, "sync", errno);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* file:stat() -> like fs.stat, for the open file */
+static int file_stat(lua_State *L) {
+    File *file = check_file(L);
+    struct stat info;
+    if (fstat(fileno(file->stream), &info) != 0)
+        return file_fail(L, file, "stat", errno);
+    push_stat(L, &info);
+    return 1;
+}
+
+/* file:close() -> true (also when already closed) | nil, message, code */
+static int file_close(lua_State *L) {
+    File *file = (File *)luaL_checkudata(L, 1, FILE_TYPE);
+    if (file->standard)
+        return luna_std_fail(L, "file:close", "invalid", "%s: the standard streams cannot be closed", file->path);
+    if (!file->stream) {
+        lua_pushboolean(L, 1);
+        return 1;
+    }
+    int result = fclose(file->stream);
+    int err = errno;
+    file->stream = NULL;
+    if (result != 0)
+        return file_fail(L, file, "close", err);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+static int file_gc(lua_State *L) {
+    File *file = (File *)luaL_checkudata(L, 1, FILE_TYPE);
+    if (file->stream && !file->standard)
+        fclose(file->stream);
+    file->stream = NULL;
+    free(file->path);
+    file->path = NULL;
+    return 0;
+}
+
+static int file_tostring(lua_State *L) {
+    File *file = (File *)luaL_checkudata(L, 1, FILE_TYPE);
+    if (file->stream)
+        lua_pushfstring(L, "fs.file (%s)", file->path);
+    else
+        lua_pushfstring(L, "fs.file (%s, closed)", file->path);
+    return 1;
+}
+
+/* __index: `path`, or a method (the method table is the upvalue). */
+static int file_index(lua_State *L) {
+    File *file = (File *)luaL_checkudata(L, 1, FILE_TYPE);
+    const char *key = lua_tostring(L, 2);
+    if (key && strcmp(key, "path") == 0) {
+        lua_pushstring(L, file->path);
+        return 1;
+    }
+    lua_pushvalue(L, 2);
+    lua_rawget(L, lua_upvalueindex(1));
+    return 1;
+}
+
+/* Opens `path` with `flags`. When it creates the file, an explicit mode
+ * (>= 0) is applied exactly. Returns a descriptor or -1 (errno). */
+static int open_mode(const char *path, int flags, int mode) {
+    if (!(flags & O_CREAT))
+        return open(path, flags);
+    for (;;) {
+        int fd = open(path, flags | O_EXCL, mode >= 0 ? (mode_t)mode : 0666);
+        if (fd >= 0) {
+            if (mode >= 0 && fchmod(fd, (mode_t)mode) != 0) {
+                int err = errno;
+                close(fd);
+                errno = err;
+                return -1;
+            }
+            return fd;
+        }
+        if (errno != EEXIST || (flags & O_EXCL))
+            return -1;
+        fd = open(path, flags & ~O_CREAT);
+        if (fd >= 0 || errno != ENOENT)
+            return fd;
+    }
+}
+
+/* open(path, how, mode, parents, func) -> file | nil, message, code.
+ * `how` is checked by fs.lua: r, w, a, rw or x. */
+static int core_open(lua_State *L) {
+    const char *path = luaL_checkstring(L, 1);
+    const char *how = luaL_checkstring(L, 2);
+    int mode = opt_mode(L, 3);
+    int parents = lua_toboolean(L, 4);
+    const char *func = luaL_checkstring(L, 5);
+    int flags, readable = 0, writable = 1;
+    const char *stdio_mode;
+    if (strcmp(how, "r") == 0) {
+        flags = O_RDONLY, readable = 1, writable = 0, stdio_mode = "r";
+    } else if (strcmp(how, "w") == 0) {
+        flags = O_WRONLY | O_CREAT | O_TRUNC, stdio_mode = "w";
+    } else if (strcmp(how, "a") == 0) {
+        flags = O_WRONLY | O_CREAT | O_APPEND, stdio_mode = "a";
+    } else if (strcmp(how, "rw") == 0) {
+        flags = O_RDWR, readable = 1, stdio_mode = "r+";
+    } else if (strcmp(how, "x") == 0) {
+        flags = O_WRONLY | O_CREAT | O_EXCL, stdio_mode = "w";
+    } else {
+        return luaL_argerror(L, 2, "invalid how");
+    }
+    if (parents && (flags & O_CREAT)) {
+        char *dir = dir_of(path);
+        if (dir) {
+            char *failed;
+            int err = make_dir(dir, -1, 1, &failed);
+            free(dir);
+            if (err) {
+                lua_pushstring(L, failed);
+                free(failed);
+                return luna_std_fail_errno(L, func, lua_tostring(L, -1), err);
+            }
+        }
+    }
+    int fd = open_mode(path, flags | O_CLOEXEC, mode);
+    if (fd < 0)
+        return luna_std_fail_errno(L, func, path, errno);
+    struct stat info;
+    if (fstat(fd, &info) == 0 && S_ISDIR(info.st_mode)) {
+        close(fd);
+        return luna_std_fail_errno(L, func, path, EISDIR);
+    }
+    FILE *stream = fdopen(fd, stdio_mode);
+    if (!stream) {
+        int err = errno;
+        close(fd);
+        return luna_std_fail_errno(L, func, path, err);
+    }
+    new_file(L, stream, path, readable, writable, 0);
+    return 1;
+}
+
+/* stream(n) -> the file object of stdin (0), stdout (1) or stderr (2) */
+static int core_stream(lua_State *L) {
+    int n = (int)luaL_checkinteger(L, 1);
+    luaL_argcheck(L, n >= 0 && n <= 2, 1, "0, 1 or 2");
+    static const char *const names[] = {"<stdin>", "<stdout>", "<stderr>"};
+    FILE *streams[] = {stdin, stdout, stderr};
+    new_file(L, streams[n], names[n], n == 0, n != 0, 1);
+    return 1;
+}
+
+static void register_file_type(lua_State *L) {
+    static const luaL_Reg methods[] = {
+        {"close", file_close}, {"flush", file_flush},         {"lines", file_lines},
+        {"read", file_read},   {"read_all", file_read_all},   {"read_line", file_read_line},
+        {"seek", file_seek},   {"stat", file_stat},           {"sync", file_sync},
+        {"write", file_write}, {NULL, NULL},
+    };
+    luaL_newmetatable(L, FILE_TYPE);
+    lua_newtable(L);
+    luaL_register(L, NULL, methods);
+    lua_pushcclosure(L, file_index, 1);
+    lua_setfield(L, -2, "__index");
+    lua_pushcfunction(L, file_gc);
+    lua_setfield(L, -2, "__gc");
+    lua_pushcfunction(L, file_tostring);
+    lua_setfield(L, -2, "__tostring");
+    lua_pop(L, 1);
+}
+
 int luaopen_std_fs_native(lua_State *L) {
     static const luaL_Reg functions[] = {
         {"chmod", core_chmod},         {"copy_file", core_copy_file}, {"cwd", core_cwd},
@@ -668,8 +1066,10 @@ int luaopen_std_fs_native(lua_State *L) {
         {"read", core_read},           {"readlink", core_readlink},   {"realpath", core_realpath},
         {"remove", core_remove},       {"rename", core_rename},       {"stat", core_stat},
         {"symlink", core_symlink},     {"temp", core_temp},           {"touch", core_touch},
-        {"write", core_write},         {NULL, NULL},
+        {"write", core_write},         {"open", core_open},           {"stream", core_stream},
+        {NULL, NULL},
     };
+    register_file_type(L);
     lua_newtable(L);
     luaL_register(L, NULL, functions);
     return 1;

@@ -30,6 +30,28 @@ got="$(env -i "$luna" run tests/build/fixtures/app/main.lua 2>&1)"
     && pass "luna run: modules next to the entry and in lib/ (from another cwd)" \
     || fail "luna run: modules next to the entry and in lib/ (from another cwd)" "$got"
 
+# @std.fs streams share C's buffers with print and io.write: output keeps
+# program order even when stdout is a pipe (fully buffered).
+cat > "$out/order.lua" <<'EOF'
+local fs = require("@std.fs")
+fs.stdout:write("a")
+print("b")
+io.write("c")
+fs.stdout:write("d\n")
+fs.stderr:write("e\n")
+EOF
+got="$(env -i "$luna" run "$out/order.lua" 2>"$out/order.err" | cat)"
+[ "$got" = "$(printf 'ab\ncd')" ] && [ "$(cat "$out/order.err")" = "e" ] \
+    && pass "@std.fs: fs.stdout, print and io.write keep their order" \
+    || fail "@std.fs: fs.stdout, print and io.write keep their order" "$got"
+cat > "$out/stdin.lua" <<'EOF'
+local fs = require("@std.fs")
+print(fs.stdin:read_line(), fs.stdin:read_all())
+EOF
+got="$(printf 'first\nrest\nof it' | env -i "$luna" run "$out/stdin.lua" 2>&1)"
+[ "$got" = "$(printf 'first\trest\nof it')" ] && pass "@std.fs: fs.stdin reads lines and the rest" \
+    || fail "@std.fs: fs.stdin reads lines and the rest" "$got"
+
 # Chunknames are relative to the project root, or to the entry's directory
 # for a single file: the same error from any current directory.
 first_line() { printf '%s\n' "$1" | head -n 1; }
