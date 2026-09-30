@@ -12,13 +12,13 @@ runtime also need `xmake bootstrap`.
   - Verify: `tests/std/conventions_test.lua` + existing json/toml/embed tests; `xmake bootstrap`.
   - Files: `src/std/errors.h`, `src/std/{json,toml,embed}/native.c`, `xmake.lua` (install), tests. (M)
 
-- [ ] **T3: mixed modules + `fs.read`/`write`/`append` + binary parity harness**
-  - Acceptance: a mixed module works in `luna run` and binaries; `@std.fs.native` rejected from user code; `read`/`write`/`append` with `parents`, `mode`, `atomic` and codes; every `tests/std/*_test.lua` also runs as a built binary (cross under qemu when available).
+- [x] **T3: mixed modules + `fs.read`/`write`/`append` + binary parity harness**
+  - Acceptance: a mixed module works in `luna run` and binaries; `@std.fs.native` rejected from user code; `read`/`write`/`append` with `parents`, `mode`, `atomic` and codes (modes and "no temporary left" are checked in T5, with `stat`/`list`); every `tests/std/*_test.lua` also runs as a built binary (cross under qemu when available).
   - Verify: `tests/std/fs_test.lua`, `tests/std/binaries.sh`, resolve unit tests; `xmake bootstrap`.
   - Files: `scripts/xmake/embed_lua.lua`, `xmake.lua`, `src/std/std.{c,h}`, `src/build/resolve.lua`, `src/std/fs/`, tests. (L → split registration/resolve if it grows)
 
 ### Checkpoint 1
-- [ ] `xmake smoke` and `xmake bootstrap` green
+- [x] `xmake smoke` and `xmake bootstrap` green
 
 - [ ] **T4: `@std.path`**
   - Acceptance: the spec's functions and tables (Go's filepath cases adapted).

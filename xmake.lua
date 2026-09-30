@@ -280,9 +280,10 @@ else
 
         -- Embedded Lua sources (src/core/embedded.h): the `luna build` and
         -- `luna test` pipelines and the project model
-        -- (src/{build,project,test}/*.lua -> luna.{build,project,test}.*) and the @std modules
-        -- written in Lua (src/std/<name>/<name>.lua without native.c, which in a
-        -- native module is only the annotation stub).
+        -- (src/{build,project,test}/*.lua -> luna.{build,project,test}.*) and the Lua
+        -- of the @std modules: src/std/<name>/<name>.lua of a Lua module (no native.c)
+        -- or of a mixed one (native.c too). In a native module it is a `---@meta`
+        -- annotation stub and is not embedded (docs/specs/std-conventions.md).
         on_load(function (target)
             import("embed_lua", {rootdir = path.join(os.projectdir(), "scripts/xmake")})
             local root = os.projectdir()
@@ -296,7 +297,9 @@ else
             for _, dir in ipairs(os.dirs(path.join(root, "src/std/*"))) do
                 local name = path.filename(dir)
                 local file = path.join(dir, name .. ".lua")
-                if os.isfile(file) and not os.isfile(path.join(dir, "native.c")) then
+                local stub = os.isfile(path.join(dir, "native.c"))
+                    and io.readfile(file):match("^%-%-%-@meta\n") ~= nil
+                if os.isfile(file) and not stub then
                     table.insert(modules, {name = "@std." .. name, file = file,
                                            chunkname = "@std/" .. name .. ".lua"})
                 end

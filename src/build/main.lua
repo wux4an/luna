@@ -158,7 +158,10 @@ for _, module in ipairs(program.modules) do
     end
 end
 for _, name in ipairs(program.natives) do
-    std_names[#std_names + 1] = name
+    -- The core of a mixed module is already named by its Lua part.
+    if not name:match("%.native$") then
+        std_names[#std_names + 1] = name
+    end
 end
 table.sort(std_names)
 local details = {("lua: %s + %s"):format(program.entry.chunkname:sub(2), plural(lua_modules, "module"))}
@@ -186,7 +189,8 @@ for _, target in ipairs(chosen) do
     end
     objects[1] = object
     for _, name in ipairs(program.natives) do
-        object, err = runtime.std_object(name, target, mode, {verbose = options.verbose})
+        -- "fs.native" is compiled from lib/luna/std/fs/, like "json" from json/.
+        object, err = runtime.std_object(name:match("^[^.]+"), target, mode, {verbose = options.verbose})
         if not object then
             cleanup()
             fail(err)

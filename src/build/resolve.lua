@@ -16,7 +16,8 @@ local LUA_STDLIB = {
 -- and the native ones installed in lib/luna/std/<name>/ (docs/specs/std.md).
 local STD_LUNA_ONLY = {cc = true}
 
--- Is there a native @std module installed with this name?
+-- Is there a native @std module (or the core of a mixed one) installed in
+-- lib/luna/std/<name>/?
 function resolve.std_native(name)
     local info = internal.stat(("%s/lib/luna/std/%s/native.c"):format(internal.prefix(), name))
     return info ~= nil and info.type == "file"
@@ -48,7 +49,8 @@ end
 -- -> {entry = {path, chunkname, bytecode},
 --     modules = {{name, path, chunkname, bytecode}, ...},  -- DFS, in require order;
 --                                                          -- @std ones have no path
---     natives = {"json", ...},  -- native @std modules used, in require order
+--     natives = {"json", "fs.native", ...},  -- native @std modules and cores of mixed
+--                                            -- ones used, in require order
 --     embeds = {{chunkname, file, dir, line, kind, patterns}, ...},  -- @std.embed declarations
 --     root = <absolute path>,  -- project root, or the entry's directory
 --     warnings = {"file:line: ...", ...}}
@@ -82,8 +84,9 @@ function resolve.program(entry)
     local add_module
 
     -- file: the path as given (diagnostics, directory); chunkname: the
-    -- root-relative name ("@src/util.lua") or "@std/<name>.lua"
-    local function visit(file, chunkname, text)
+    -- root-relative name ("@src/util.lua") or "@std/<name>.lua"; is_std: the
+    -- file is the Lua of an @std module
+    local function visit(file, chunkname, text, is_std)
         local compiled, err = internal.compile(text, chunkname)
         if not compiled then
             local label = chunkname:sub(2)
@@ -104,7 +107,7 @@ function resolve.program(entry)
                 .. "included with a literal require or it will fail at runtime"):format(file, dynamic.line)
         end
         for _, required in ipairs(compiled.requires) do
-            local ok, add_err = add_module(required.name, file, required.line)
+            local ok, add_err = add_module(required.name, file, required.line, is_std)
             if not ok then
                 return nil, add_err
             end
@@ -114,7 +117,23 @@ function resolve.program(entry)
 
     -- @std.<x>: std.<x> is an alias the runtime resolves to @std.<x>, so the
     -- module goes into the binary only once, under its canonical name.
-    local function add_std(std, name, where)
+    -- @std.<x>.native is the core of a mixed module: only its own Lua
+    -- (another @std module) may require it (docs/specs/std-conventions.md).
+    local function add_std(std, name, where, from_std)
+        local core = std:match("^([%w_]+)%.native$")
+        if core then
+            if not from_std then
+                return nil, ("%s%s is internal to @std.%s"):format(where, name, core)
+            end
+            if not resolve.std_native(core) then
+                return nil, where .. "unknown @std module: " .. name
+            end
+            if not seen["@std." .. std] then
+                seen["@std." .. std] = true
+                program.natives[#program.natives + 1] = std
+            end
+            return true
+        end
         if STD_LUNA_ONLY[std] then
             return nil, where .. name .. " only exists inside luna (luna run); it cannot go into a binary"
         end
@@ -134,7 +153,7 @@ function resolve.program(entry)
         seen[canonical] = true
         local module = {name = canonical, chunkname = chunkname}
         program.modules[#program.modules + 1] = module
-        local compiled, err = visit(chunkname:sub(2), chunkname, source)
+        local compiled, err = visit(chunkname:sub(2), chunkname, source, true)
         if not compiled then
             return nil, err
         end
@@ -142,14 +161,14 @@ function resolve.program(entry)
         return true
     end
 
-    function add_module(name, from, line)
+    function add_module(name, from, line, from_std)
         if LUA_STDLIB[name] or seen[name] then
             return true
         end
         local where = ("%s:%d: "):format(from, line)
         local std = name:match("^@std%.(.+)$") or name:match("^std%.(.+)$")
         if std then
-            return add_std(std, name, where)
+            return add_std(std, name, where, from_std)
         end
         if name:match("^luna%.") then
             return nil, where .. name .. " is an internal luna module"

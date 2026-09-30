@@ -69,3 +69,11 @@ test("with native modules: declares their luaopen and registers them under the c
     assert(c:find('{"@std.json", luaopen_std_json},', 1, true), c)
     assert(c:find("&entry, modules, 0, natives, 1, embeds, 0)", 1, true), c)
 end)
+
+test("the core of a mixed module: luaopen_std_<name>_native under @std.<name>.native", function()
+    local c = codegen.main_c({
+        entry = {chunkname = "@main.lua", bytecode = "x"}, modules = {}, natives = {"fs.native"},
+    })
+    assert(c:find("int luaopen_std_fs_native(lua_State *L);", 1, true), c)
+    assert(c:find('{"@std.fs.native", luaopen_std_fs_native},', 1, true), c)
+end)

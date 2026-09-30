@@ -44,9 +44,10 @@ end
 
 `write`/`append` options:
 
-- `parents = true`: create missing parent directories (mode `755`).
-- `mode = "600"`: permissions of a **new** file (default `666` minus the
-  umask). An existing file keeps its mode.
+- `parents = true`: create missing parent directories (`777` minus the
+  umask, like `mkdir -p`).
+- `mode = "600"`: permissions of a **new** file, applied exactly (the
+  default is `666` minus the umask). An existing file keeps its mode.
 - `atomic = true` (`write` only): write to a temporary file in the same
   directory, flush it to disk (`fsync`), then rename it over `path`:
   readers see the old or the new contents, never a mix, and a crash leaves
@@ -136,7 +137,7 @@ is accepted too and used as the raw value (`tonumber("644", 8)`).
 | `fs.list(dir)` | The names in `dir`, sorted bytewise, without `.` and `..` |
 | `fs.walk(dir, opts?)` | An iterator over the tree (below) |
 | `fs.glob(pattern, opts?)` | The matching paths, sorted |
-| `fs.mkdir(path, opts?)` | `true`. `parents = true` creates missing parents and accepts an existing directory (like `mkdir -p`); without it an existing path is `exists`. `mode` (default `755`, minus the umask). |
+| `fs.mkdir(path, opts?)` | `true`. `parents = true` creates missing parents and accepts an existing directory (like `mkdir -p`); without it an existing path is `exists`. `mode` is applied exactly to the directories created (default `777` minus the umask). |
 | `fs.remove(path, opts?)` | `true`. A file, a link (never its target) or an empty directory. `recursive = true` removes a whole tree and accepts a missing path (like `rm -rf`). |
 
 **`fs.walk(dir, opts)`** yields one entry per file, directory and link
@@ -286,3 +287,9 @@ the output) when running as root.
 4. `**` in `glob` only; `@std.embed` keeps Go's rules (no `**`).
 5. `remove` with `recursive` accepts a missing path, like `rm -rf` and
    Go's `RemoveAll`; without it a missing path is `not_found`.
+
+### Taken during implementation
+
+6. **An explicit `mode` is exact; defaults follow the umask** (`666` for
+   files, `777` for directories, as `open(2)` and `mkdir(1)` do): asking
+   for `"600"` gives `600` whatever the umask.

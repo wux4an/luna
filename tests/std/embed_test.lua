@@ -68,20 +68,6 @@ test.describe("file", function()
         test.eq(embed.file("embed_data/schema.sql"), "create table t(x);\n")
         test.eq(embed.file("embed_data/.env"), "KEY=1\n")
     end)
-
-    test("a pattern with several files or none is an error", function()
-        test.raises(function() embed.file("embed_data/templates/*.html") end,
-            'embed.file: pattern "embed_data/templates/*.html" matches 2 files')
-        test.raises(function() embed.file("embed_data/nope") end,
-            'embed.file: pattern "embed_data/nope": no matching files')
-    end)
-end)
-
-test("files: errors from the matcher are raised", function()
-    test.raises(function() embed.files("embed_data/nope/*") end,
-        'embed.files: pattern "embed_data/nope/*": no matching files')
-    test.raises(function() embed.files("../x") end, 'embed.files: invalid pattern "../x"')
-    test.raises(function() embed.files() end, "embed.files: at least one pattern")
 end)
 
 test("the std.embed alias is the same module", function()

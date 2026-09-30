@@ -44,19 +44,21 @@ function codegen.main_c(program)
         rows[#rows + 1] = "};"
         parts[#parts + 1] = table.concat(rows, "\n")
     end
-    -- Native @std modules: each one exports luaopen_std_<name> (its object is
-    -- linked separately, see luna.build.runtime.std_object).
+    -- Native @std modules: each one exports luaopen_std_<name>, and the core of
+    -- a mixed one ("fs.native") luaopen_std_fs_native (its object is linked
+    -- separately, see luna.build.runtime.std_object).
     local natives = program.natives or {}
     if #natives == 0 then
         parts[#parts + 1] = "static const struct luna_bundle_native natives[1] = {{0, 0}};"
     else
         local rows = {}
         for _, name in ipairs(natives) do
-            rows[#rows + 1] = ("int luaopen_std_%s(lua_State *L);"):format(name)
+            rows[#rows + 1] = ("int luaopen_std_%s(lua_State *L);"):format((name:gsub("%.", "_")))
         end
         rows[#rows + 1] = "static const struct luna_bundle_native natives[] = {"
         for _, name in ipairs(natives) do
-            rows[#rows + 1] = ("    {%s, luaopen_std_%s},"):format(codegen.c_string("@std." .. name), name)
+            rows[#rows + 1] = ("    {%s, luaopen_std_%s},"):format(codegen.c_string("@std." .. name),
+                (name:gsub("%.", "_")))
         end
         rows[#rows + 1] = "};"
         parts[#parts + 1] = table.concat(rows, "\n")

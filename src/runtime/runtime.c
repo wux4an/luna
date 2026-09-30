@@ -45,8 +45,8 @@ static int require_std_alias(lua_State *L) {
 }
 
 /* For each @std.X in package.preload, registers std.X (docs/specs/std.md).
- * The names are collected first: adding keys during lua_next is not
- * valid. */
+ * The internal cores of mixed modules (@std.X.native) get no alias. The
+ * names are collected first: adding keys during lua_next is not valid. */
 static void add_std_aliases(lua_State *L) {
     lua_getglobal(L, "package");
     lua_getfield(L, -1, "preload");
@@ -55,7 +55,8 @@ static void add_std_aliases(lua_State *L) {
     lua_pushnil(L);
     while (lua_next(L, -3) != 0) {
         lua_pop(L, 1);
-        if (lua_type(L, -1) == LUA_TSTRING && strncmp(lua_tostring(L, -1), "@std.", 5) == 0) {
+        if (lua_type(L, -1) == LUA_TSTRING && strncmp(lua_tostring(L, -1), "@std.", 5) == 0 &&
+            !strchr(lua_tostring(L, -1) + 5, '.')) {
             lua_pushvalue(L, -1);
             lua_rawseti(L, -3, ++count);
         }
