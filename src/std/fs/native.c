@@ -24,6 +24,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <fnmatch.h>
 #include <limits.h>
 #include <math.h>
 #include <stdio.h>
@@ -661,6 +662,44 @@ static int core_temp(lua_State *L) {
     return luna_std_fail_errno(L, func, dir, EEXIST);
 }
 
+/* --- Patterns ---------------------------------------------------------------------- */
+
+/* match(pattern, name, period) -> boolean: fnmatch(3) of one path
+ * component; with `period` a leading '.' must be matched explicitly. */
+static int core_match(lua_State *L) {
+    const char *pattern = luaL_checkstring(L, 1);
+    const char *name = luaL_checkstring(L, 2);
+    int flags = lua_toboolean(L, 3) ? FNM_PERIOD : 0;
+    lua_pushboolean(L, fnmatch(pattern, name, flags) == 0);
+    return 1;
+}
+
+static int compare_strings(const void *a, const void *b) {
+    const char *const *x = a, *const *y = b;
+    return strcmp(*x, *y);
+}
+
+/* sort(array) -> array: strings sorted bytewise in place, whatever the
+ * locale (Lua's `<` on strings uses strcoll). */
+static int core_sort(lua_State *L) {
+    luaL_checktype(L, 1, LUA_TTABLE);
+    int count = (int)lua_objlen(L, 1);
+    const char **items = (const char **)lua_newuserdata(L, sizeof(char *) * (size_t)(count ? count : 1));
+    for (int i = 1; i <= count; ++i) {
+        lua_rawgeti(L, 1, i);
+        luaL_argcheck(L, lua_type(L, -1) == LUA_TSTRING, 1, "strings expected");
+        items[i - 1] = lua_tostring(L, -1); /* alive: the table references it */
+        lua_pop(L, 1);
+    }
+    qsort(items, (size_t)count, sizeof(char *), compare_strings);
+    for (int i = 1; i <= count; ++i) {
+        lua_pushstring(L, items[i - 1]);
+        lua_rawseti(L, 1, i);
+    }
+    lua_settop(L, 1);
+    return 1;
+}
+
 /* --- Open files --------------------------------------------------------------------- */
 
 /* A file object wraps a C `FILE *`: the same buffered streams `print` and
@@ -1067,7 +1106,7 @@ int luaopen_std_fs_native(lua_State *L) {
         {"remove", core_remove},       {"rename", core_rename},       {"stat", core_stat},
         {"symlink", core_symlink},     {"temp", core_temp},           {"touch", core_touch},
         {"write", core_write},         {"open", core_open},           {"stream", core_stream},
-        {NULL, NULL},
+        {"match", core_match},         {"sort", core_sort},           {NULL, NULL},
     };
     register_file_type(L);
     lua_newtable(L);

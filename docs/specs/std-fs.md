@@ -162,7 +162,8 @@ sorted by name:
 
 **`fs.glob(pattern, opts)`**: `pattern` is a path whose components are
 `fnmatch(3)` patterns (`*`, `?`, `[…]`) plus `**` as a whole component,
-matching zero or more directories. Like shells, `*`, `?` and `**` do not
+matching zero or more directories (not following links); as the last
+component, `**` matches everything below (`src/**`). Like shells, `*`, `?` and `**` do not
 match names that start with `.` unless the pattern component starts with
 `.` (`hidden = true` lifts that). A relative pattern is relative to the
 current directory and the results are too. No match is an empty array,
@@ -226,9 +227,10 @@ The current directory itself is `env.cwd()`/`env.chdir()` in
 - `luna.internal`'s file helpers (`stat`, `mkdir_p`, `list`, `realpath`)
   are replaced by `@std.fs`'s core, so `luna build`/`luna test` and user
   programs share one implementation.
-- `glob` reuses the component matcher of `@std.embed`
-  (`src/std/embed/match.c`: `fnmatch` with `FNM_PERIOD`), extended with
-  `**`, so embed patterns and globs agree on every other rule.
+- `glob` and `walk` are Lua over the core's `list`/`stat`, plus `match`
+  (`fnmatch(3)` of one component, `FNM_PERIOD` unless `hidden`) and a
+  bytewise `sort`: the same component rules as `@std.embed`, whose matcher
+  is left untouched.
 
 ## Testing strategy
 
@@ -285,7 +287,9 @@ the output) when running as root.
    File objects share C's `FILE *` with `io`/`print`.
 2. Modes as octal strings (no octal literals in Lua 5.1).
 3. `walk` is an iterator with `entry:skip()`; errors are entries.
-4. `**` in `glob` only; `@std.embed` keeps Go's rules (no `**`).
+4. `**` in `glob` only; `@std.embed` keeps Go's rules (no `**`). A final
+   `**` matches files too (what `src/**` is expected to mean); elsewhere
+   it matches directories only.
 5. `remove` with `recursive` accepts a missing path, like `rm -rf` and
    Go's `RemoveAll`; without it a missing path is `not_found`.
 
@@ -311,3 +315,8 @@ the output) when running as root.
 12. `fs.stderr` is unbuffered and `fs.stdout` is line buffered on a
     terminal and fully buffered otherwise, exactly as C's streams (and
     `print`) are: their relative order in a merged capture is C's.
+13. `walk` lists a directory when it yields its entry (so an unreadable
+    one carries its error on that entry), and keeps the ids
+    (device:inode) of the current directory's ancestors to detect cycles
+    when `follow` is on. Its internal state lives in weak tables, never in
+    the entries the caller sees.

@@ -35,10 +35,10 @@ runtime also need `xmake bootstrap`.
   - Verify: `tests/std/fs_test.lua` (streams through a child `luna run`).
   - Files: `src/std/fs/{native.c,fs.lua}`, tests. (M)
 
-- [ ] **T7: `fs.walk` and `fs.glob`**
+- [x] **T7: `fs.walk` and `fs.glob`**
   - Acceptance: walk order, options, `skip`, cycles, error entries; glob with `**`, dot files, invalid patterns; `@std.embed` unchanged.
   - Verify: `tests/std/fs_test.lua`, embed tests.
-  - Files: `src/std/fs/fs.lua`, `src/std/embed/match.{c,h}`, tests. (M)
+  - Files: `src/std/fs/{native.c,fs.lua}`, tests. (M)
 
 - [ ] **T8: luna's internals on `@std.fs`**
   - Acceptance: `luna.internal` has no `stat`/`mkdir_p`/`list`/`realpath`; build, test, init and project use `@std.fs`; behavior unchanged.

@@ -364,6 +364,144 @@ test.describe("directories", function()
     end)
 end)
 
+-- A small tree for walk and glob:
+--   .hid/z  a/b/y.txt  a/x.txt  c.txt  link -> a
+local function tree(at)
+    assert(fs.write(at(".hid/z"), "", {parents = true}))
+    assert(fs.write(at("a/b/y.txt"), "yy", {parents = true}))
+    assert(fs.write(at("a/x.txt"), "x", {parents = true}))
+    assert(fs.write(at("c.txt"), ""))
+    assert(fs.symlink("a", at("link")))
+end
+
+local function walked(dir, opts, on_entry)
+    local got = {}
+    for entry in fs.walk(dir, opts) do
+        if on_entry then
+            on_entry(entry)
+        end
+        local rel = entry.path:sub(#dir + 2)
+        got[#got + 1] = entry.err and ("%s!%s"):format(rel, entry.code) or ("%s:%s:%d"):format(rel, entry.type, entry.depth)
+    end
+    return got
+end
+
+test.describe("walk", function()
+    test("depth first, sorted, links not followed", sandbox(function(at, dir)
+        tree(at)
+        test.eq(walked(dir), {
+            ".hid:dir:1", ".hid/z:file:2", "a:dir:1", "a/b:dir:2", "a/b/y.txt:file:3",
+            "a/x.txt:file:2", "c.txt:file:1", "link:link:1",
+        })
+    end))
+
+    test("entries carry name, path, type, size and depth", sandbox(function(at, dir)
+        tree(at)
+        for entry in fs.walk(dir) do
+            if entry.name == "y.txt" then
+                test.eq({entry.path, entry.type, entry.size, entry.depth}, {at("a/b/y.txt"), "file", 2, 3})
+            end
+        end
+    end))
+
+    test("hidden = false, max_depth", sandbox(function(at, dir)
+        tree(at)
+        test.eq(walked(dir, {hidden = false}), {
+            "a:dir:1", "a/b:dir:2", "a/b/y.txt:file:3", "a/x.txt:file:2", "c.txt:file:1", "link:link:1",
+        })
+        test.eq(walked(dir, {max_depth = 1}), {".hid:dir:1", "a:dir:1", "c.txt:file:1", "link:link:1"})
+    end))
+
+    test("entry:skip() does not descend", sandbox(function(at, dir)
+        tree(at)
+        test.eq(walked(dir, {hidden = false}, function(entry)
+            if entry.name == "a" then entry:skip() end
+        end), {"a:dir:1", "c.txt:file:1", "link:link:1"})
+    end))
+
+    test("follow descends into linked directories and reports cycles", sandbox(function(at, dir)
+        tree(at)
+        assert(fs.symlink("..", at("a/b/up")))
+        test.eq(walked(dir, {follow = true, hidden = false}), {
+            "a:dir:1", "a/b:dir:2", "a/b/up!loop", "a/b/y.txt:file:3", "a/x.txt:file:2", "c.txt:file:1",
+            "link:dir:1", "link/b:dir:2", "link/b/up!loop", "link/b/y.txt:file:3", "link/x.txt:file:2",
+        })
+    end))
+
+    test("an unreadable directory is an entry with its error; the walk goes on", sandbox(function(at, dir)
+        if is_root() then
+            return
+        end
+        tree(at)
+        assert(fs.chmod(at("a/b"), "000"))
+        local got = walked(dir, {hidden = false})
+        assert(fs.chmod(at("a/b"), "700"))
+        test.eq(got, {"a:dir:1", "a/b!permission", "a/x.txt:file:2", "c.txt:file:1", "link:link:1"})
+    end))
+
+    test("a missing directory is a single entry with its error", sandbox(function(at)
+        local entries = {}
+        for entry in fs.walk(at("no")) do
+            entries[#entries + 1] = entry
+        end
+        test.eq(#entries, 1)
+        test.eq({entries[1].path, entries[1].code}, {at("no"), "not_found"})
+        test.ok(entries[1].err:find("^fs%.walk: "), entries[1].err)
+    end))
+end)
+
+test.describe("glob", function()
+    test("*, ?, [...] within a directory, sorted", sandbox(function(at, dir)
+        tree(at)
+        assert(fs.write(at("d.lua"), ""))
+        test.eq(fs.glob(dir .. "/*.txt"), {at("c.txt")})
+        test.eq(fs.glob(dir .. "/?.*"), {at("c.txt"), at("d.lua")})
+        test.eq(fs.glob(dir .. "/[cd].*"), {at("c.txt"), at("d.lua")})
+        test.eq(fs.glob(dir .. "/*"), {at("a"), at("c.txt"), at("d.lua"), at("link")})
+        test.eq(fs.glob(dir .. "/*/x.txt"), {at("a/x.txt"), at("link/x.txt")})
+    end))
+
+    test("** matches zero or more directories; at the end, everything below", sandbox(function(at, dir)
+        tree(at)
+        test.eq(fs.glob(dir .. "/**/*.txt"), {at("a/b/y.txt"), at("a/x.txt"), at("c.txt")})
+        test.eq(fs.glob(dir .. "/a/**/y.txt"), {at("a/b/y.txt")})
+        test.eq(fs.glob(dir .. "/a/**"), {at("a/b"), at("a/b/y.txt"), at("a/x.txt")})
+        test.eq(fs.glob(dir .. "/**/**/*.txt"), {at("a/b/y.txt"), at("a/x.txt"), at("c.txt")})
+    end))
+
+    test("dot files only with a leading dot or hidden = true", sandbox(function(at, dir)
+        tree(at)
+        test.eq(fs.glob(dir .. "/.*"), {at(".hid")})
+        test.eq(fs.glob(dir .. "/.hid/*"), {at(".hid/z")})
+        test.eq(fs.glob(dir .. "/**/z"), {})
+        test.eq(fs.glob(dir .. "/**/z", {hidden = true}), {at(".hid/z")})
+    end))
+
+    test("no match is an empty list; an invalid pattern is invalid", sandbox(function(at, dir)
+        tree(at)
+        test.eq(fs.glob(dir .. "/*.nope"), {})
+        test.eq(fs.glob(dir .. "/missing/*"), {})
+        test.eq(fs.glob(dir .. "/c.txt/*"), {})
+        test.eq(fs.glob(dir .. "/c.txt"), {at("c.txt")})
+        for _, bad in ipairs({dir .. "/[ab", dir .. "/a**", ""}) do
+            test.eq(select(3, fs.glob(bad)), "invalid", bad)
+        end
+    end))
+
+    test("unreadable directories: an error, or skipped with ignore_errors", sandbox(function(at, dir)
+        if is_root() then
+            return
+        end
+        tree(at)
+        assert(fs.chmod(at("a/b"), "000"))
+        local strict = {fs.glob(dir .. "/**/*.txt")}
+        local lenient = fs.glob(dir .. "/**/*.txt", {ignore_errors = true})
+        assert(fs.chmod(at("a/b"), "700"))
+        test.eq(strict[3], "permission")
+        test.eq(lenient, {at("a/x.txt"), at("c.txt")})
+    end))
+end)
+
 test.describe("moving and copying", function()
     test("rename replaces an existing file", sandbox(function(at)
         assert(fs.write(at("a"), "A"))

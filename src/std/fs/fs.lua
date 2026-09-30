@@ -551,6 +551,278 @@ function fs.temp_dir(opts)
     return temp("fs.temp_dir", opts, true)
 end
 
+---@class std.fs.entry An entry of `fs.walk`.
+---@field name string
+---@field path string the walked directory joined with the entry's relative path
+---@field type "file"|"dir"|"link"|"fifo"|"socket"|"char"|"block"
+---@field size integer
+---@field depth integer 1 for the entries of the walked directory
+---@field err string? set when the entry could not be read or descended into
+---@field code string? the code of `err`
+local Entry = {}
+Entry.__index = Entry
+
+-- Internal state of yielded directory entries: children to descend into
+-- and the ids of their ancestors (cycle detection). Weak, so entries the
+-- caller keeps do not keep the state alive.
+local pending = setmetatable({}, {__mode = "k"})
+local skipped = setmetatable({}, {__mode = "k"})
+
+--- Called on a directory entry before the next iteration: the walk does
+--- not descend into it.
+function Entry:skip()
+    skipped[self] = true
+end
+
+local WALK_OPTIONS = {hidden = true, max_depth = true, follow = true}
+
+--- Walks the tree under `dir` (not `dir` itself), depth first, each
+--- directory's entries sorted by name. Options: `hidden = false` skips
+--- names starting with `.`; `max_depth` (1 = only `dir`'s entries);
+--- `follow` descends into linked directories (a cycle is reported with
+--- code `loop`). A directory that cannot be read is yielded with `err` and
+--- `code`, and the walk goes on.
+---
+--- ```lua
+--- for entry in fs.walk("src") do
+---     if entry.name == ".git" then entry:skip() end
+---     if entry.type == "file" then print(entry.path, entry.size) end
+--- end
+--- ```
+---@param dir string
+---@param opts? {hidden?: boolean, max_depth?: integer, follow?: boolean}
+---@return fun(): std.fs.entry?
+function fs.walk(dir, opts)
+    check_string(1, "walk", dir)
+    opts = check_options(2, "fs.walk", opts, WALK_OPTIONS)
+    local max_depth = opts.max_depth
+    if max_depth ~= nil and (type(max_depth) ~= "number" or max_depth < 1 or max_depth % 1 ~= 0) then
+        error("fs.walk: max_depth must be a whole number, 1 or more", 2)
+    end
+
+    local frames = {}
+    local failed -- the single error entry when `dir` itself cannot be walked
+    local root, err, code = core.stat(dir, true, "fs.walk")
+    if root and root.type ~= "dir" then
+        root, err, code = nil, ("fs.walk: %s: not a directory"):format(dir), "not_dir"
+    end
+    local names
+    if root then
+        names, err, code = core.list(dir, "fs.walk")
+    end
+    if names then
+        frames[1] = {path = dir, names = names, index = 0, depth = 0,
+                     ancestors = {[root.device .. ":" .. root.inode] = true}}
+    else
+        failed = setmetatable({name = path.basename(dir), path = dir, depth = 0, err = err, code = code}, Entry)
+    end
+
+    local last -- the directory entry yielded last, descended into on the next call
+    return function()
+        if failed then
+            local entry = failed
+            failed = nil
+            return entry
+        end
+        if last then
+            local state = pending[last]
+            if state and not skipped[last] then
+                frames[#frames + 1] = {path = last.path, names = state.children, index = 0,
+                                       depth = last.depth, ancestors = state.ancestors}
+            end
+            pending[last] = nil
+            last = nil
+        end
+        while #frames > 0 do
+            local frame = frames[#frames]
+            frame.index = frame.index + 1
+            local name = frame.names[frame.index]
+            if not name then
+                frames[#frames] = nil
+            elseif opts.hidden ~= false or name:sub(1, 1) ~= "." then
+                local p = path.join(frame.path, name)
+                local entry = setmetatable({name = name, path = p, depth = frame.depth + 1}, Entry)
+                local info, info_err, info_code = core.stat(p, false, "fs.walk")
+                if not info then
+                    entry.err, entry.code = info_err, info_code -- vanished meanwhile
+                    return entry
+                end
+                if info.type == "link" and opts.follow then
+                    info = core.stat(p, true, "fs.walk") or info -- a broken link stays a link
+                end
+                entry.type, entry.size = info.type, info.size
+                if info.type == "dir" and (not max_depth or entry.depth < max_depth) then
+                    local id = info.device .. ":" .. info.inode
+                    if frame.ancestors[id] then
+                        entry.err = ("fs.walk: %s: a link to one of its own ancestors"):format(p)
+                        entry.code = "loop"
+                    else
+                        local children, list_err, list_code = core.list(p, "fs.walk")
+                        if children then
+                            pending[entry] = {children = children,
+                                              ancestors = setmetatable({[id] = true}, {__index = frame.ancestors})}
+                            last = entry
+                        else
+                            entry.err, entry.code = list_err, list_code
+                        end
+                    end
+                end
+                return entry
+            end
+        end
+        return nil
+    end
+end
+
+-- A glob component is valid when its brackets close, a backslash escapes
+-- something and `**` stands alone.
+local function valid_component(c)
+    if c:find("**", 1, true) and c ~= "**" then
+        return false
+    end
+    local i = 1
+    while i <= #c do
+        local ch = c:sub(i, i)
+        if ch == "\\" then
+            if i == #c then
+                return false
+            end
+            i = i + 2
+        elseif ch == "[" then
+            local j = i + 1
+            if c:sub(j, j) == "!" or c:sub(j, j) == "^" then
+                j = j + 1
+            end
+            if c:sub(j, j) == "]" then
+                j = j + 1
+            end
+            local close = c:find("]", j, true)
+            if not close then
+                return false
+            end
+            i = close + 1
+        else
+            i = i + 1
+        end
+    end
+    return true
+end
+
+local GLOB_OPTIONS = {hidden = true, ignore_errors = true}
+
+--- The paths matching `pattern`, sorted bytewise. Components are
+--- `fnmatch` patterns (`*`, `?`, `[...]`); `**` alone matches zero or more
+--- directories, and everything below when it is the last component. Names
+--- starting with `.` match only a component that starts with `.`, unless
+--- `hidden`. No match is an empty list. A directory that cannot be read
+--- is an error, or skipped with `ignore_errors`.
+---
+--- ```lua
+--- for _, file in ipairs(assert(fs.glob("tests/**/*_test.lua"))) do print(file) end
+--- ```
+---@param pattern string
+---@param opts? {hidden?: boolean, ignore_errors?: boolean}
+---@return string[]? paths
+---@return string? err
+---@return string? code
+function fs.glob(pattern, opts)
+    check_string(1, "glob", pattern)
+    opts = check_options(2, "fs.glob", opts, GLOB_OPTIONS)
+    local components = {}
+    for c in pattern:gmatch("[^/]+") do
+        if not valid_component(c) then
+            return nil, ("fs.glob: invalid pattern %q"):format(pattern), "invalid"
+        end
+        components[#components + 1] = c
+    end
+    if pattern == "" then
+        return nil, "fs.glob: empty pattern", "invalid"
+    end
+
+    local function child(base, name)
+        if base == "" then
+            return name
+        end
+        return base == "/" and "/" .. name or base .. "/" .. name
+    end
+    -- The names in `base`; a missing path or a file has none.
+    local function names_in(base)
+        local names, err, code = core.list(base == "" and "." or base, "fs.glob")
+        if names then
+            return names
+        end
+        if code == "not_found" or code == "not_dir" or opts.ignore_errors then
+            return {}
+        end
+        return nil, err, code
+    end
+    local visible = function(name)
+        return opts.hidden or name:sub(1, 1) ~= "."
+    end
+
+    local bases = {pattern:sub(1, 1) == "/" and "/" or ""}
+    for i, component in ipairs(components) do
+        local is_last = i == #components
+        local found = {}
+        if component == "**" then
+            for _, base in ipairs(bases) do
+                if not is_last then
+                    found[#found + 1] = base
+                end
+                local stack = {base}
+                while #stack > 0 do
+                    local dir = table.remove(stack)
+                    local names, err, code = names_in(dir)
+                    if not names then
+                        return nil, err, code
+                    end
+                    for _, name in ipairs(names) do
+                        if visible(name) then
+                            local p = child(dir, name)
+                            local info = core.stat(p, false, "fs.glob") -- links are not followed
+                            if is_last then
+                                found[#found + 1] = p
+                            end
+                            if info and info.type == "dir" then
+                                if not is_last then
+                                    found[#found + 1] = p
+                                end
+                                stack[#stack + 1] = p
+                            end
+                        end
+                    end
+                end
+            end
+        elseif component:find("[%*%?%[\\]") then
+            for _, base in ipairs(bases) do
+                local names, err, code = names_in(base)
+                if not names then
+                    return nil, err, code
+                end
+                for _, name in ipairs(names) do
+                    if core.match(component, name, not opts.hidden) then
+                        found[#found + 1] = child(base, name)
+                    end
+                end
+            end
+        else
+            for _, base in ipairs(bases) do
+                found[#found + 1] = child(base, component)
+            end
+        end
+        bases = found
+    end
+
+    local results, seen = {}, {}
+    for _, p in ipairs(bases) do
+        if p ~= "" and not seen[p] and core.stat(p, false, "fs.glob") then
+            seen[p] = true
+            results[#results + 1] = p
+        end
+    end
+    return core.sort(results)
+end
+
 ---@class std.fs.file An open file (`fs.open`) or a standard stream.
 ---@field path string the path it was opened with, or "<stdin>", "<stdout>", "<stderr>"
 ---@field read fun(self: std.fs.file, n: integer): string?, string?, string? up to n bytes; nil at the end
