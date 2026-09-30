@@ -1,13 +1,13 @@
 -- Paths as the user sees them: absolute paths shown relative to the current
 -- directory (reports, test headers, diagnostics).
-local internal = require("luna.internal")
+local fs = require("@std.fs")
 
 local paths = {}
 
 -- absolute path -> path relative to the current directory ("." for it,
 -- "../x" above it)
 function paths.from_cwd(path)
-    local cwd = assert(internal.realpath("."))
+    local cwd = assert(fs.realpath("."))
     if path == cwd then
         return "."
     end

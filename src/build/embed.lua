@@ -1,5 +1,6 @@
 -- @std.embed at build time (docs/specs/std-embed.md): from the declarations
 -- found by resolve to the files that go into the binary.
+local fs = require("@std.fs")
 local internal = require("luna.internal")
 
 local embed = {}
@@ -32,7 +33,7 @@ function embed.resolve(program)
         end
         local entries = {}
         for _, path in ipairs(paths) do
-            local absolute, real_err = internal.realpath(decl.dir .. "/" .. path)
+            local absolute, real_err = fs.realpath(decl.dir .. "/" .. path)
             if not absolute then
                 return nil, where .. real_err
             end
@@ -40,7 +41,7 @@ function embed.resolve(program)
                 return nil, where .. ("embed.%s: %s: unsupported character in the path"):format(decl.kind, absolute)
             end
             if not index_of[absolute] then
-                result.files[#result.files + 1] = {path = absolute, size = assert(internal.stat(absolute)).size}
+                result.files[#result.files + 1] = {path = absolute, size = assert(fs.stat(absolute)).size}
                 index_of[absolute] = #result.files
             end
             entries[#entries + 1] = {path = path, file = index_of[absolute]}

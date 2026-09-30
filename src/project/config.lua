@@ -1,5 +1,6 @@
 -- Projects: the Luna.toml schema, its validation and the discovery of the
 -- project root (docs/specs/project.md). Shared by build, run, test and init.
+local fs = require("@std.fs")
 local internal = require("luna.internal")
 local targets = require("luna.build.targets")
 local toml = require("@std.toml")
@@ -209,18 +210,16 @@ end
 -- dir: where to start -> absolute path of the nearest directory (dir or an
 -- ancestor) that holds a Luna.toml | nil
 function config.find(dir)
-    local absolute = internal.realpath(dir)
+    local absolute = fs.realpath(dir)
     return absolute and internal.find_root(absolute)
 end
 
 -- root: absolute path of the project -> config (with .root) | nil, error
 function config.load(root)
-    local handle, open_err = io.open(root .. "/" .. config.FILE, "rb")
-    if not handle then
-        return nil, open_err
+    local text, read_err = fs.read(root .. "/" .. config.FILE)
+    if not text then
+        return nil, read_err
     end
-    local text = handle:read("*a")
-    handle:close()
     local decoded, err = toml.decode(text)
     if not decoded then
         local line, message = err:match("^toml%.decode: line (%d+): (.*)$")

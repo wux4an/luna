@@ -1,7 +1,7 @@
 -- luna.project.config: Luna.toml schema, validation and root discovery
 -- (docs/specs/project.md).
 local config = require("luna.project.config")
-local internal = require("luna.internal")
+local fs = require("@std.fs")
 local test = require("@std.test")
 local toml = require("@std.toml")
 
@@ -87,7 +87,7 @@ end)
 
 test.describe("find and load", function()
     test("find walks up from a nested directory", function()
-        local root = internal.realpath(FIXTURES .. "/app")
+        local root = fs.realpath(FIXTURES .. "/app")
         test.eq(config.find(FIXTURES .. "/app/src/deep/er"), root)
         test.eq(config.find(FIXTURES .. "/app"), root)
     end)
@@ -97,7 +97,7 @@ test.describe("find and load", function()
     end)
 
     test("load: validated config with the root", function()
-        local root = internal.realpath(FIXTURES .. "/app")
+        local root = fs.realpath(FIXTURES .. "/app")
         local result = assert(config.load(root))
         test.eq(result.root, root)
         test.eq(result.package, {name = "app", version = "1.2.3"})
@@ -105,7 +105,7 @@ test.describe("find and load", function()
     end)
 
     test("load: syntax errors carry the line", function()
-        local result, err = config.load(internal.realpath(FIXTURES .. "/broken"))
+        local result, err = config.load(fs.realpath(FIXTURES .. "/broken"))
         test.eq(result, nil)
         test.eq(err, "Luna.toml:3: missing value")
     end)

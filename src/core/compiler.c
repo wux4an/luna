@@ -32,7 +32,6 @@
 #include "lopcodes.h"
 #include "lstate.h"
 
-#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -40,7 +39,6 @@
 #include <spawn.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -292,76 +290,6 @@ static int sha256(lua_State *L) {
         hex[2 * i + 1] = "0123456789abcdef"[digest[i] & 15];
     }
     lua_pushlstring(L, hex, sizeof(hex));
-    return 1;
-}
-
-/* stat(path) -> {type = "file"|"directory"|"other", size, mtime} | nil */
-static int stat_path(lua_State *L) {
-    struct stat info;
-    if (stat(luaL_checkstring(L, 1), &info) != 0) {
-        lua_pushnil(L);
-        return 1;
-    }
-    lua_createtable(L, 0, 3);
-    lua_pushstring(L, S_ISREG(info.st_mode) ? "file" : S_ISDIR(info.st_mode) ? "directory" : "other");
-    lua_setfield(L, -2, "type");
-    lua_pushnumber(L, (lua_Number)info.st_size);
-    lua_setfield(L, -2, "size");
-    lua_pushnumber(L, (lua_Number)info.st_mtime);
-    lua_setfield(L, -2, "mtime");
-    return 1;
-}
-
-/* mkdir_p(path) -> true | nil, error. Idempotent. */
-static int mkdir_p(lua_State *L) {
-    size_t size;
-    const char *path = luaL_checklstring(L, 1, &size);
-    /* Own copy: Lua strings are interned and must not be modified. */
-    char *copy = (char *)malloc(size + 1);
-    if (!copy)
-        return luaL_error(L, "out of memory");
-    memcpy(copy, path, size + 1);
-    for (char *p = copy + 1; ; ++p) {
-        if (*p != '/' && *p != '\0')
-            continue;
-        char saved = *p;
-        *p = '\0';
-        if (mkdir(copy, 0755) != 0 && errno != EEXIST) {
-            int result = fail_errno(L, copy);
-            free(copy);
-            return result;
-        }
-        *p = saved;
-        if (saved == '\0')
-            break;
-    }
-    free(copy);
-    struct stat info;
-    if (stat(path, &info) != 0 || !S_ISDIR(info.st_mode)) {
-        lua_pushnil(L);
-        lua_pushfstring(L, "%s: not a directory", path);
-        return 2;
-    }
-    lua_pushboolean(L, 1);
-    return 1;
-}
-
-/* list(dir) -> {names, unordered, without . and ..} | nil, error */
-static int list(lua_State *L) {
-    const char *path = luaL_checkstring(L, 1);
-    DIR *dir = opendir(path);
-    if (!dir)
-        return fail_errno(L, path);
-    lua_newtable(L);
-    int count = 0;
-    struct dirent *entry;
-    while ((entry = readdir(dir)) != NULL) {
-        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0)
-            continue;
-        lua_pushstring(L, entry->d_name);
-        lua_rawseti(L, -2, ++count);
-    }
-    closedir(dir);
     return 1;
 }
 
@@ -693,20 +621,6 @@ static int now(lua_State *L) {
     return 1;
 }
 
-/* realpath(path) -> absolute path without symlinks | nil, error */
-static int real_path(lua_State *L) {
-    const char *path = luaL_checkstring(L, 1);
-    char *resolved = realpath(path, NULL);
-    if (!resolved)
-        return fail_errno(L, path);
-    lua_pushstring(L, resolved);
-    free(resolved);
-    return 1;
-}
-
-/* embed_match(dir, {patterns...}) -> {paths...} | nil, error
- * The @std.embed matcher (src/std/embed/match.c), so that `luna build`
- * resolves declarations exactly like the module does under `luna run`. */
 static int embed_match(lua_State *L) {
     const char *dir = luaL_checkstring(L, 1);
     luaL_checktype(L, 2, LUA_TTABLE);
@@ -760,17 +674,13 @@ static int luaopen_luna_internal(lua_State *L) {
         {"loadfile", load_file},
         {"use_root", use_root},
         {"host_triple", host_triple},
-        {"list", list},
-        {"mkdir_p", mkdir_p},
         {"now", now},
         {"pid", pid},
         {"pool", pool_new},
         {"prefix", prefix},
-        {"realpath", real_path},
         {"run", run},
         {"self_exe", self_exe},
         {"sha256", sha256},
-        {"stat", stat_path},
         {NULL, NULL},
     };
     lua_newtable(L);

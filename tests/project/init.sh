@@ -72,6 +72,14 @@ if [ $? -ne 0 ] && echo "$got" | grep -q "README.md" && echo "$got" | grep -q "s
     pass "init: conflicts are listed and nothing is written"
 else fail "init: conflicts are listed and nothing is written" "$got"; fi
 
+mkdir -p "$out/brokenlink"
+ln -s missing-target "$out/brokenlink/README.md"
+got="$(init "$out/brokenlink" 2>&1)"
+if [ $? -ne 0 ] && echo "$got" | grep -q "README.md" && [ -L "$out/brokenlink/README.md" ] &&
+   [ ! -e "$out/brokenlink/missing-target" ]; then
+    pass "init: a broken link with a template's name is a conflict (never written through)"
+else fail "init: a broken link with a template's name is a conflict (never written through)" "$got"; fi
+
 mkdir -p "$out/nonempty"
 printf 'notes\n' > "$out/nonempty/notes.txt"
 init "$out/nonempty" >/dev/null 2>&1 && [ -f "$out/nonempty/Luna.toml" ] && [ "$(cat "$out/nonempty/notes.txt")" = "notes" ] \

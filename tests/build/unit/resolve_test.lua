@@ -1,5 +1,5 @@
 -- luna.build.resolve: from the entry file to the list of modules of the binary.
-local internal = require("luna.internal")
+local fs = require("@std.fs")
 local resolve = require("luna.build.resolve")
 local test = require("@std.test")
 
@@ -16,14 +16,14 @@ end
 test("chunknames are relative to the entry's directory outside a project", function()
     local program = assert(resolve.program(FIXTURES .. "/app/main.lua"))
     test.eq(program.entry.chunkname, "@main.lua")
-    test.eq(program.root, internal.realpath(FIXTURES .. "/app"))
+    test.eq(program.root, fs.realpath(FIXTURES .. "/app"))
     assert(program.entry.bytecode:sub(1, 4) == "\27Lua")
 end)
 
 test("chunknames are relative to the project root inside a project", function()
     local program = assert(resolve.program("tests/project/fixtures/app/src/main.lua"))
     test.eq(program.entry.chunkname, "@src/main.lua")
-    test.eq(program.root, internal.realpath("tests/project/fixtures/app"))
+    test.eq(program.root, fs.realpath("tests/project/fixtures/app"))
 end)
 
 test("syntax errors name the file as it was given", function()

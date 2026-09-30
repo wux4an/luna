@@ -1,6 +1,7 @@
 -- Runtime of the binaries (Lua 5.1.5 VM + src/runtime/runtime.c), compiled
 -- per (target, mode) with the embedded compiler and cached as a single
 -- relocatable object.
+local fs = require("@std.fs")
 local internal = require("luna.internal")
 
 local runtime = {}
@@ -35,32 +36,21 @@ function runtime.cache_dir(getenv)
     return nil, "nowhere to put the cache: set LUNA_CACHE_DIR (or HOME)"
 end
 
-local function read(file)
-    local handle = io.open(file, "rb")
-    if not handle then
-        return nil
-    end
-    local data = handle:read("*a")
-    handle:close()
-    return data
-end
-
 function runtime.source_dir()
     return internal.prefix() .. "/lib/luna/runtime"
 end
 
 -- Regular files under dir, recursively: sorted relative paths | nil.
 local function files_under(dir, base, out)
-    local names = internal.list(dir)
+    local names = fs.list(dir)
     if not names then
         return nil
     end
     out = out or {}
-    table.sort(names)
     for _, name in ipairs(names) do
         local relative = base and (base .. "/" .. name) or name
-        local info = internal.stat(dir .. "/" .. name)
-        if info and info.type == "directory" then
+        local info = fs.stat(dir .. "/" .. name)
+        if info and info.type == "dir" then
             files_under(dir .. "/" .. name, relative, out)
         elseif info and info.type == "file" then
             out[#out + 1] = relative
@@ -73,25 +63,18 @@ end
 -- the executable (size + mtime) stands for the embedded compiler: a new
 -- luna never reuses another one's objects.
 local function cache_key(target, mode, spec, bundle)
-    local exe = assert(internal.stat(internal.self_exe()))
+    local exe = assert(fs.stat(internal.self_exe()))
     local parts = {
         "luna-object-1", spec.name, target.triple, mode,
         table.concat(runtime.CFLAGS[mode], " "), table.concat(COMMON, " "),
         exe.size .. ":" .. exe.mtime,
-        read(bundle .. "/luna.cfg") or "", read(bundle .. "/.packages") or "",
+        fs.read(bundle .. "/luna.cfg") or "", fs.read(bundle .. "/.packages") or "",
     }
     for _, input in ipairs(spec.inputs) do
         parts[#parts + 1] = input.name
-        parts[#parts + 1] = assert(read(input.path))
+        parts[#parts + 1] = assert(fs.read(input.path))
     end
     return internal.sha256(table.concat(parts, "\0"))
-end
-
-local function remove_tree(dir)
-    for _, name in ipairs(internal.list(dir) or {}) do
-        os.remove(dir .. "/" .. name)
-    end
-    os.remove(dir)
 end
 
 -- Compiles the .c files of spec and joins them (ld.lld -r) into a
@@ -102,7 +85,7 @@ end
 local function cached_object(target, mode, options, spec)
     options = options or {}
     local bundle = internal.prefix() .. "/lib/luna/targets/" .. target.triple
-    if not internal.stat(bundle .. "/luna.cfg") then
+    if not fs.exists(bundle .. "/luna.cfg") then
         return nil, ("target not installed: %s (missing %s)"):format(target.triple, bundle)
     end
     local cache, cache_err = runtime.cache_dir(options.getenv)
@@ -113,14 +96,14 @@ local function cached_object(target, mode, options, spec)
     local key = cache_key(target, mode, spec, bundle)
     local final_dir = ("%s/%s/%s"):format(cache, spec.name, key:sub(1, 32))
     local final = ("%s/%s.o"):format(final_dir, spec.name)
-    if internal.stat(final) then
+    if fs.exists(final) then
         return final, true
     end
 
     -- It is compiled in a directory of this process and the result is
     -- published with rename (atomic): parallel builds do not collide.
     local work = ("%s/tmp/%d-%s-%s"):format(cache, internal.pid(), spec.name, key:sub(1, 16))
-    local ok, err = internal.mkdir_p(work)
+    local ok, err = fs.mkdir(work, {parents = true})
     if not ok then
         return nil, err
     end
@@ -149,7 +132,7 @@ local function cached_object(target, mode, options, spec)
     end
     local compiled, failed = internal.run(jobs)
     if not compiled then
-        remove_tree(work)
+        fs.remove(work, {recursive = true})
         return nil, ("compiling %s failed: %s (see the error above)"):format(spec.label, spec.sources[failed])
     end
 
@@ -160,15 +143,15 @@ local function cached_object(target, mode, options, spec)
         io.stderr:write("luna ", table.concat(link, " "), "\n")
     end
     if not internal.run({link}, 1) then
-        remove_tree(work)
+        fs.remove(work, {recursive = true})
         return nil, ("linking %s failed (see the error above)"):format(spec.label)
     end
 
-    ok, err = internal.mkdir_p(final_dir)
+    ok, err = fs.mkdir(final_dir, {parents = true})
     if ok then
-        ok, err = os.rename(joined, final)
+        ok, err = fs.rename(joined, final)
     end
-    remove_tree(work)
+    fs.remove(work, {recursive = true})
     if not ok then
         return nil, err
     end
@@ -216,21 +199,16 @@ function runtime.std_object(name, target, mode, options)
     local std_dir = internal.prefix() .. "/lib/luna/std"
     local root = std_dir .. "/" .. name
     local files = files_under(root)
-    if not files or not internal.stat(root .. "/native.c") then
+    if not files or not fs.is_file(root .. "/native.c") then
         return nil, ("native module not installed: @std.%s (missing %s/native.c)"):format(name, root)
     end
     local source_dir = runtime.source_dir()
     local inputs = inputs_of(root, files, name .. "/")
     -- The headers shared by every module (std.h, errors.h).
-    local shared = {}
-    for _, file in ipairs(internal.list(std_dir) or {}) do
-        if file:match("%.h$") then
-            shared[#shared + 1] = file
+    for _, header in ipairs(fs.list(std_dir) or {}) do -- sorted
+        if header:match("%.h$") then
+            inputs[#inputs + 1] = {name = header, path = std_dir .. "/" .. header}
         end
-    end
-    table.sort(shared)
-    for _, header in ipairs(shared) do
-        inputs[#inputs + 1] = {name = header, path = std_dir .. "/" .. header}
     end
     for _, header in ipairs(files_under(source_dir) or {}) do
         if header:match("%.h$") then

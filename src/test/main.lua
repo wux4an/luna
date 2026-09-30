@@ -7,6 +7,7 @@ local cli = require("luna.test.cli")
 local config = require("luna.project.config")
 local discover = require("luna.test.discover")
 local from_cwd = require("luna.project.paths").from_cwd
+local fs = require("@std.fs")
 local internal = require("luna.internal")
 
 -- User errors: message without a traceback and exit code 1.
@@ -40,7 +41,7 @@ if #paths == 0 then
         paths = {}
         for _, path in ipairs(project.test.paths) do
             local absolute = root .. "/" .. path
-            if internal.stat(absolute) then -- a default that does not exist is fine
+            if fs.exists(absolute) then -- a default that does not exist is fine
                 paths[#paths + 1] = from_cwd(absolute)
             end
         end
@@ -64,16 +65,6 @@ end
 if #files == 0 then
     io.stdout:write("no tests found\n")
     return
-end
-
-local function read_all(path)
-    local handle = io.open(path, "rb")
-    if not handle then
-        return nil
-    end
-    local text = handle:read("*a")
-    handle:close()
-    return text
 end
 
 -- "<passed> <failed>\n" then name\0message\0 per failure; nil if the child
@@ -103,10 +94,10 @@ local summary = {}
 local function finish(index, code, timed_out, seconds)
     local file = files[index]
     local slot = results[index]
-    local output = read_all(slot.output) or ""
-    local passed, failed, failures = parse_report(read_all(slot.report))
-    os.remove(slot.output)
-    os.remove(slot.report)
+    local output = fs.read(slot.output) or ""
+    local passed, failed, failures = parse_report(fs.read(slot.report))
+    fs.remove(slot.output)
+    fs.remove(slot.report)
     local extra
     if timed_out then
         -- Whatever it reported before the kill is lost with the report.
@@ -134,7 +125,8 @@ end
 while next_print <= #files do
     while running < jobs and next_file <= #files do
         local index = next_file
-        local slot = {output = os.tmpname(), report = os.tmpname()}
+        local slot = {output = assert(fs.temp_file({prefix = "luna-test-"})),
+                      report = assert(fs.temp_file({prefix = "luna-test-"}))}
         results[index] = slot
         local job = {"test", "--file", files[index], "--report", slot.report}
         if options.filter then

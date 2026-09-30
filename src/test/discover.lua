@@ -1,6 +1,6 @@
 -- Test files of `luna test`: the ones given, and in directories the
 -- test_*.lua and *_test.lua files, recursively and skipping hidden ones.
-local internal = require("luna.internal")
+local fs = require("@std.fs")
 
 local discover = {}
 
@@ -16,16 +16,15 @@ local function join(dir, name)
 end
 
 local function walk(dir, files)
-    local names, err = internal.list(dir)
+    local names, err = fs.list(dir) -- sorted
     if not names then
         return nil, err
     end
-    table.sort(names)
     for _, name in ipairs(names) do
         if name:sub(1, 1) ~= "." then
             local file = join(dir, name)
-            local info = internal.stat(file)
-            if info and info.type == "directory" then
+            local info = fs.stat(file)
+            if info and info.type == "dir" then
                 local ok, walk_err = walk(file, files)
                 if not ok then
                     return nil, walk_err
@@ -46,11 +45,11 @@ function discover.files(paths)
     end
     local found = {}
     for _, path in ipairs(paths) do
-        local info = internal.stat(path)
+        local info = fs.stat(path)
         if not info then
             return nil, "does not exist: " .. path
         end
-        if info.type == "directory" then
+        if info.type == "dir" then
             local ok, err = walk(path, found)
             if not ok then
                 return nil, err

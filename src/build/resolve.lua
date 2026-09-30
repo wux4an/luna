@@ -1,6 +1,7 @@
 -- From the entry file to the Lua modules that go into the binary: each
 -- file is compiled (luna.internal.compile) and its literal requires are
 -- followed recursively.
+local fs = require("@std.fs")
 local internal = require("luna.internal")
 
 local resolve = {}
@@ -19,22 +20,11 @@ local STD_LUNA_ONLY = {cc = true}
 -- Is there a native @std module (or the core of a mixed one) installed in
 -- lib/luna/std/<name>/?
 function resolve.std_native(name)
-    local info = internal.stat(("%s/lib/luna/std/%s/native.c"):format(internal.prefix(), name))
-    return info ~= nil and info.type == "file"
+    return fs.is_file(("%s/lib/luna/std/%s/native.c"):format(internal.prefix(), name))
 end
 
 local function directory(file)
     return file:match("^(.*)/[^/]*$") or "."
-end
-
-local function read(file)
-    local handle = io.open(file, "rb")
-    if not handle then
-        return nil
-    end
-    local data = handle:read("*a")
-    handle:close()
-    return data
 end
 
 -- Search templates: the same ones `luna run` puts in package.path
@@ -58,20 +48,20 @@ end
 -- diagnostics name files as they were given.
 --    | nil, error
 function resolve.program(entry)
-    local source = read(entry)
+    local source = fs.read(entry)
     if not source then
         return nil, "cannot read " .. entry
     end
 
     local templates = resolve.templates(entry)
-    local entry_path = assert(internal.realpath(entry))
+    local entry_path = assert(fs.realpath(entry))
     local entry_dir = entry_path:match("^(.*)/[^/]*$")
     entry_dir = entry_dir == "" and "/" or entry_dir
     local root = internal.find_root(entry_dir) or entry_dir
     local program = {modules = {}, natives = {}, embeds = {}, warnings = {}, root = root}
 
     local function chunkname_of(file)
-        local absolute = internal.realpath(file) or file
+        local absolute = fs.realpath(file) or file
         if root == "/" then
             return "@" .. absolute:sub(2)
         end
@@ -179,7 +169,7 @@ function resolve.program(entry)
         local tried = {}
         for _, template in ipairs(templates) do
             local file = template:gsub("%?", (relative:gsub("%%", "%%%%")))
-            local text = read(file)
+            local text = fs.read(file)
             if text then
                 local module = {name = name, path = file, chunkname = chunkname_of(file)}
                 program.modules[#program.modules + 1] = module

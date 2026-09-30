@@ -8,6 +8,7 @@ local embed = require("luna.build.embed")
 local resolve = require("luna.build.resolve")
 local runtime = require("luna.build.runtime")
 local targets = require("luna.build.targets")
+local fs = require("@std.fs")
 local internal = require("luna.internal")
 
 -- User errors: message without a traceback and exit code 1. An unexpected
@@ -135,17 +136,17 @@ if not cache then
     fail(err)
 end
 local work = ("%s/tmp/%d-link"):format(cache, internal.pid())
-local ok, mkdir_err = internal.mkdir_p(work)
+local ok, mkdir_err = fs.mkdir(work, {parents = true})
 if not ok then
     fail(mkdir_err)
 end
 local main_c = work .. "/main.c"
-local handle = assert(io.open(main_c, "wb"))
-handle:write(codegen.main_c(program))
-handle:close()
+local written, write_err = fs.write(main_c, codegen.main_c(program))
+if not written then
+    fail(write_err)
+end
 local function cleanup()
-    os.remove(main_c)
-    os.remove(work)
+    fs.remove(work, {recursive = true})
 end
 
 -- What the report says about the program (the same for every target).
@@ -199,7 +200,7 @@ for _, target in ipairs(chosen) do
     end
 
     local output = target.output
-    ok, mkdir_err = internal.mkdir_p(directory(output))
+    ok, mkdir_err = fs.mkdir(directory(output), {parents = true})
     if not ok then
         cleanup()
         fail(mkdir_err)
@@ -222,19 +223,19 @@ for _, target in ipairs(chosen) do
         io.stderr:write("luna ", table.concat(link, " "), "\n")
     end
     if not internal.run({link}, 1) then
-        os.remove(temporary)
+        fs.remove(temporary)
         cleanup()
         fail("link failed (see the error above)")
     end
-    local renamed, rename_err = os.rename(temporary, output)
+    local renamed, rename_err = fs.rename(temporary, output)
     if not renamed then
-        os.remove(temporary)
+        fs.remove(temporary)
         cleanup()
         fail(rename_err)
     end
 
     if not options.quiet then
-        local info = internal.stat(output)
+        local info = fs.stat(output)
         io.stdout:write(("built %s (%s, %s) %s in %.1f s\n  %s\n"):format(output,
             targets.label(target):gsub("%-", "/", 1), mode, size_text(info and info.size or 0),
             internal.now() - started, table.concat(details, " · ")))

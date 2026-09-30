@@ -1,7 +1,7 @@
 -- `luna init [dir] [--name <name>] [--no-git]` (docs/specs/luna-init.md).
 -- Receives the arguments as `...`.
 local config = require("luna.project.config")
-local internal = require("luna.internal")
+local fs = require("@std.fs")
 local templates = require("luna.project.templates")
 
 local USAGE = [[
@@ -51,8 +51,9 @@ local function parse(args)
     return options
 end
 
+-- lstat: a broken link with a template's name is a conflict too.
 local function exists(path)
-    return internal.stat(path) ~= nil
+    return fs.lstat(path) ~= nil
 end
 
 local function basename(path)
@@ -65,7 +66,7 @@ local function absolute(path)
     local rest = {}
     local current = path
     while true do
-        local real = internal.realpath(current)
+        local real = fs.realpath(current)
         if real then
             for i = #rest, 1, -1 do
                 real = (real == "/" and "" or real) .. "/" .. rest[i]
@@ -104,19 +105,18 @@ local function inside_git(path)
 end
 
 local function write(path, content)
-    local dir = path:match("^(.*)/[^/]*$")
-    if dir then
-        local ok, err = internal.mkdir_p(dir)
-        if not ok then
-            fail(err)
-        end
-    end
-    local handle, err = io.open(path, "wb")
-    if not handle then
+    -- "x": a file that appeared since the conflict check is never overwritten.
+    local file, err = fs.open(path, "x", {parents = true})
+    if not file then
         fail(err)
     end
-    handle:write(content)
-    handle:close()
+    local ok, write_err = file:write(content)
+    if ok then
+        ok, write_err = file:close()
+    end
+    if not ok then
+        fail(write_err)
+    end
 end
 
 local options, err = parse({...})
@@ -129,8 +129,8 @@ if options.help then
 end
 
 local dir = options.dir or "."
-local info = internal.stat(dir)
-if info and info.type ~= "directory" then
+local info = fs.stat(dir)
+if info and info.type ~= "dir" then
     fail(dir .. ": not a directory")
 end
 local target = absolute(dir)
@@ -169,7 +169,7 @@ for _, file in ipairs(files) do
 end
 if git then
     for _, path in ipairs(templates.git.dirs) do
-        local ok, mkdir_err = internal.mkdir_p(target .. "/" .. path)
+        local ok, mkdir_err = fs.mkdir(target .. "/" .. path, {parents = true})
         if not ok then
             fail(mkdir_err)
         end

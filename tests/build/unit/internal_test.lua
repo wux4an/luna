@@ -1,13 +1,7 @@
--- luna.internal: native helpers of the pipeline (files, hashing, processes).
+-- luna.internal: native helpers of the pipeline (hashing, processes, bytecode).
+-- File helpers are @std.fs (tests/std/fs_test.lua).
 local internal = require("luna.internal")
 local test = require("@std.test")
-
-local function temp_dir()
-    local name = os.tmpname()
-    os.remove(name)
-    assert(internal.mkdir_p(name))
-    return name
-end
 
 test("sha256 with the FIPS 180-2 vectors", function()
     assert(internal.sha256("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
@@ -21,39 +15,6 @@ test("sha256 of binary data and of more than one block", function()
     assert(#internal.sha256("\0\1\2\255") == 64)
 end)
 
-test("mkdir_p creates nested directories and is idempotent", function()
-    local base = temp_dir()
-    local nested = base .. "/a/b/c"
-    assert(internal.mkdir_p(nested))
-    assert(internal.mkdir_p(nested))
-    assert(internal.stat(nested).type == "directory")
-end)
-
-test("stat of a file, of a directory and of something missing", function()
-    local base = temp_dir()
-    local file = base .. "/f.txt"
-    local handle = assert(io.open(file, "wb"))
-    handle:write("12345")
-    handle:close()
-    local info = assert(internal.stat(file))
-    assert(info.type == "file" and info.size == 5 and info.mtime > 0)
-    assert(internal.stat(base).type == "directory")
-    assert(internal.stat(base .. "/nope") == nil)
-end)
-
-test("list returns the entries without . and ..", function()
-    local base = temp_dir()
-    for _, name in ipairs({"b.c", "a.c"}) do
-        assert(io.open(base .. "/" .. name, "wb")):close()
-    end
-    internal.mkdir_p(base .. "/sub")
-    local names = assert(internal.list(base))
-    table.sort(names)
-    assert(table.concat(names, ",") == "a.c,b.c,sub", table.concat(names, ","))
-    local missing, err = internal.list(base .. "/nope")
-    assert(missing == nil and err, "list of something missing should fail")
-end)
-
 test("run runs luna jobs in parallel", function()
     assert(internal.run({{"--version"}, {"--version"}, {"--version"}}, 2) == true)
 end)
@@ -65,7 +26,7 @@ end)
 
 test("prefix contains lib/luna", function()
     local prefix = internal.prefix()
-    assert(internal.stat(prefix .. "/lib/luna").type == "directory", prefix)
+    assert(require("@std.fs").is_dir(prefix .. "/lib/luna"), prefix)
 end)
 
 test("self_exe, cpus and pid", function()

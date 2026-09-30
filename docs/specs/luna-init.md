@@ -79,3 +79,7 @@ native `.git` layout (and not created inside an existing repo or with
    `src/lib/?.lua`) to `package.path` in a project, so
    `tests/greet_test.lua` can `require("greet")` as `luna run
    src/main.lua` does.
+5. **Conflicts use `lstat` and files are created with `fs.open(path,
+   "x")`**: a broken symbolic link with a template's name is a conflict,
+   and a file that appears between the check and the write is never
+   overwritten or written through.

@@ -40,13 +40,13 @@ runtime also need `xmake bootstrap`.
   - Verify: `tests/std/fs_test.lua`, embed tests.
   - Files: `src/std/fs/{native.c,fs.lua}`, tests. (M)
 
-- [ ] **T8: luna's internals on `@std.fs`**
+- [x] **T8: luna's internals on `@std.fs`**
   - Acceptance: `luna.internal` has no `stat`/`mkdir_p`/`list`/`realpath`; build, test, init and project use `@std.fs`; behavior unchanged.
   - Verify: whole `xmake smoke`; `xmake bootstrap`.
   - Files: `src/core/compiler.c`, `src/{build,test,project}/*.lua`. (M)
 
 ### Checkpoint 2
-- [ ] `xmake smoke` and `xmake bootstrap` green
+- [x] `xmake smoke` and `xmake bootstrap` green
 
 - [ ] **T9: `@std.env`**
   - Acceptance: variables, `expand`, `cwd`/`chdir`, platform fields from the target, user and XDG directories, identity; codes.

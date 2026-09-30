@@ -2,6 +2,7 @@
 -- process, with the same state as `luna run` (package.path, arg), and
 -- leaves "<passed> <failed>" in the report. If the process dies earlier,
 -- the report stays empty and the parent counts the file as failed.
+local fs = require("@std.fs")
 local internal = require("luna.internal")
 
 local child = {}
@@ -24,7 +25,7 @@ function child.run(options)
     -- its lib/, no C modules, chunknames relative to the project root (or
     -- to the file's directory).
     local chunk, err
-    local path = internal.realpath(file)
+    local path = fs.realpath(file)
     if path then
         local dir = path:match("^(.*)/[^/]*$")
         dir = dir == "" and "/" or dir
@@ -56,14 +57,13 @@ function child.run(options)
     end
 
     local state = test._state
-    local report = assert(io.open(options.report, "w"))
-    report:write(state.passed, " ", state.failed, "\n")
+    local report = {state.passed, " ", state.failed, "\n"}
     -- Each failure as name and message, NUL-terminated (neither contains
     -- one), for the parent's summary.
     for _, failure in ipairs(state.failures) do
-        report:write(failure.name, "\0", tostring(failure.message), "\0")
+        report[#report + 1] = failure.name .. "\0" .. tostring(failure.message) .. "\0"
     end
-    report:close()
+    assert(fs.write(options.report, table.concat(report)))
     io.stdout:flush()
     os.exit(state.failed == 0 and 0 or 1)
 end
