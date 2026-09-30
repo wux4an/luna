@@ -15,12 +15,14 @@
  */
 
 #include "std/std.h"
+#include "std/errors.h"
 
 #include "deps/cjson/cJSON.h"
 
 #include "lauxlib.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 /* Upvalues of every function of the module. */
@@ -297,34 +299,45 @@ static void decode_value(lua_State *L, const cJSON *node) {
     }
 }
 
-/* json.decode(text) -> value | nil, error */
+/* nil, "json.decode: line L, column C: <what is at `at`>", "invalid" */
+static int fail_at(lua_State *L, const char *text, size_t size, const char *at) {
+    int line = 1, column = 1;
+    for (const char *p = text; p < at; ++p) {
+        if (*p == '\n') {
+            ++line;
+            column = 1;
+        } else {
+            ++column;
+        }
+    }
+    if ((size_t)(at - text) >= size)
+        return luna_std_fail(L, "json.decode", "invalid", "line %d, column %d: unexpected end of text", line, column);
+    if (*at >= 0x20 && *at < 0x7f)
+        return luna_std_fail(L, "json.decode", "invalid", "line %d, column %d: unexpected character '%c'", line,
+                             column, *at);
+    /* lua_pushfstring has no %x. */
+    char hex[3];
+    snprintf(hex, sizeof(hex), "%02x", (unsigned)(unsigned char)*at);
+    return luna_std_fail(L, "json.decode", "invalid", "line %d, column %d: unexpected byte 0x%s", line, column, hex);
+}
+
+/* json.decode(text) -> value | nil, error, "invalid" */
 static int json_decode(lua_State *L) {
     size_t size;
     const char *text = luaL_checklstring(L, 1, &size);
+    /* A control character is never valid unescaped in JSON; the only
+     * whitespace is space, \t, \n and \r. cJSON skips every byte <= 32
+     * as whitespace, so they are rejected before it sees them. */
+    for (size_t i = 0; i < size; ++i) {
+        unsigned char c = (unsigned char)text[i];
+        if (c < 0x20 && c != '\t' && c != '\n' && c != '\r')
+            return fail_at(L, text, size, text + i);
+    }
     Tree *tree = new_tree(L);
     const char *end = NULL;
     tree->root = cJSON_ParseWithLengthOpts(text, size + 1, &end, 1);
-    if (!tree->root) {
-        const char *at = end ? end : text;
-        int line = 1, column = 1;
-        for (const char *p = text; p < at; ++p) {
-            if (*p == '\n') {
-                ++line;
-                column = 1;
-            } else {
-                ++column;
-            }
-        }
-        lua_pushnil(L);
-        if ((size_t)(at - text) >= size)
-            lua_pushfstring(L, "json.decode: line %d, column %d: unexpected end of text", line, column);
-        else if (*at >= 0x20 && *at < 0x7f)
-            lua_pushfstring(L, "json.decode: line %d, column %d: unexpected character '%c'", line, column, *at);
-        else
-            lua_pushfstring(L, "json.decode: line %d, column %d: unexpected byte 0x%s%x", line, column,
-                            (unsigned char)*at < 16 ? "0" : "", (unsigned)(unsigned char)*at);
-        return 2;
-    }
+    if (!tree->root)
+        return fail_at(L, text, size, end ? end : text);
     decode_value(L, tree->root);
     return 1;
 }

@@ -85,6 +85,11 @@ test("syntax errors carry the line", function()
     test.ok(err:find("^toml.decode: line 2: "), err)
 end)
 
+test("errors carry the code \"invalid\"", function()
+    test.eq(select(3, toml.decode("a = ")), "invalid")
+    test.eq(select(3, toml.decode("big = 9007199254740993\n")), "invalid")
+end)
+
 test("duplicate keys are an error", function()
     local value, err = toml.decode(lines("a = 1", "a = 2"))
     test.eq(value, nil)

@@ -221,7 +221,17 @@ function runtime.std_object(name, target, mode, options)
     end
     local source_dir = runtime.source_dir()
     local inputs = inputs_of(root, files, name .. "/")
-    inputs[#inputs + 1] = {name = "std.h", path = std_dir .. "/std.h"}
+    -- The headers shared by every module (std.h, errors.h).
+    local shared = {}
+    for _, file in ipairs(internal.list(std_dir) or {}) do
+        if file:match("%.h$") then
+            shared[#shared + 1] = file
+        end
+    end
+    table.sort(shared)
+    for _, header in ipairs(shared) do
+        inputs[#inputs + 1] = {name = header, path = std_dir .. "/" .. header}
+    end
     for _, header in ipairs(files_under(source_dir) or {}) do
         if header:match("%.h$") then
             inputs[#inputs + 1] = {name = "runtime/" .. header, path = source_dir .. "/" .. header}

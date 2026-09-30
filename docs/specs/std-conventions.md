@@ -73,7 +73,7 @@ local data = assert(fs.read("config.toml"))   -- or fail loudly
 | `loop` | Too many symbolic links | `ELOOP` |
 | `name_too_long` | A path or name is too long | `ENAMETOOLONG` |
 | `invalid` | Invalid input data (a malformed path, date, JSON, TOML…) | `EINVAL` and module checks |
-| `timeout` | A time limit was reached | module checks |
+| `timeout` | A time limit was reached | `ETIMEDOUT`, module checks |
 | `exit` | A program exited with a failure (`@std.process`) | module checks |
 | `io` | Any other system error | everything else |
 

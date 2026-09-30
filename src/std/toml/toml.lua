@@ -18,8 +18,8 @@ toml.array = {}
 --- Decodes a TOML document. Tables and inline tables become tables, arrays
 --- become tables marked with `toml.array`, integers and floats become
 --- numbers (integers beyond ±2^53 are an error), and dates and times become
---- RFC 3339 strings. Invalid documents return `nil` and a message with the
---- line.
+--- RFC 3339 strings. Invalid documents return `nil`, a message with the
+--- line and the code `"invalid"`.
 ---
 --- ```lua
 --- local config, err = toml.decode('[package]\nname = "hello"\n')
@@ -29,6 +29,7 @@ toml.array = {}
 ---@param text string
 ---@return table? value
 ---@return string? err
+---@return string? code a stable error code (docs/specs/std-conventions.md)
 function toml.decode(text) end
 
 return toml

@@ -52,6 +52,7 @@ function embed.file(path) end
 ---@param path string
 ---@return string? contents
 ---@return string? err
+---@return string? code a stable error code (docs/specs/std-conventions.md)
 function fs:read(path) end
 
 --- Whether `path` is an embedded file or a directory that contains one.
@@ -71,6 +72,7 @@ function fs:exists(path) end
 ---@param path string
 ---@return integer? size
 ---@return string? err
+---@return string? code a stable error code (docs/specs/std-conventions.md)
 function fs:size(path) end
 
 --- Entries of a directory (`""` or nil for the root), sorted by name.
@@ -83,6 +85,7 @@ function fs:size(path) end
 ---@param dir? string
 ---@return std.embed.entry[]? entries
 ---@return string? err
+---@return string? code a stable error code (docs/specs/std-conventions.md)
 function fs:list(dir) end
 
 --- Every embedded file path, sorted.

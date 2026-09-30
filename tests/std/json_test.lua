@@ -113,6 +113,22 @@ test.describe("decode", function()
         test.eq(select(2, json.decode("[1] 2")), "json.decode: line 1, column 5: unexpected character '2'")
     end)
 
+    test("invalid: the code is \"invalid\"", function()
+        test.eq({json.decode("[1, 2")}, {nil, "json.decode: line 1, column 6: unexpected end of text", "invalid"})
+        test.eq(select(3, json.decode("")), "invalid")
+    end)
+
+    test("invalid: a byte that is not printable is shown in hex", function()
+        test.eq(select(2, json.decode("[\128]")), "json.decode: line 1, column 2: unexpected byte 0x80")
+        test.eq(select(2, json.decode("\0")), "json.decode: line 1, column 1: unexpected byte 0x00")
+    end)
+
+    test("invalid: control characters are not whitespace", function()
+        test.eq(select(2, json.decode("[\1]")), "json.decode: line 1, column 2: unexpected byte 0x01")
+        test.eq(select(2, json.decode('"a\31b"')), "json.decode: line 1, column 3: unexpected byte 0x1f")
+        test.eq(json.decode(" \t\r\n[1]\n"), {1})
+    end)
+
     test("argument that is not a string: error", function()
         test.raises(function() json.decode(nil) end, "bad argument #1")
     end)

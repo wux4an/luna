@@ -16,6 +16,7 @@
  */
 
 #include "std/std.h"
+#include "std/errors.h"
 
 #include "match.h"
 #include "runtime/runtime.h"
@@ -119,17 +120,15 @@ static int valid_path(const char *path, int allow_root) {
     }
 }
 
-static int fail(lua_State *L, const char *path, const char *reason) {
-    lua_pushnil(L);
-    lua_pushfstring(L, "embed: %s: %s", path, reason);
-    return 2;
+static int fail(lua_State *L, const char *path, const char *code, const char *reason) {
+    return luna_std_fail(L, "embed", code, "%s: %s", path, reason);
 }
 
+/* The path argument, or NULL with nil, error, "invalid" pushed (3 values). */
 static const char *checked_path(lua_State *L, int allow_root) {
     const char *path = luaL_checkstring(L, 2);
     if (!valid_path(path, allow_root)) {
-        lua_pushnil(L);
-        lua_pushfstring(L, "embed: invalid path \"%s\"", path);
+        luna_std_fail(L, "embed", "invalid", "invalid path \"%s\"", path);
         return NULL;
     }
     return path;
@@ -179,15 +178,15 @@ static int fs_tostring(lua_State *L) {
     return 1;
 }
 
-/* fs:read(path) -> string | nil, err */
+/* fs:read(path) -> string | nil, err, code */
 static int fs_read(lua_State *L) {
     Fs *fs = check_fs(L);
     const char *path = checked_path(L, 0);
     if (!path)
-        return 2;
+        return 3;
     const Entry *entry = find(fs, path);
     if (!entry)
-        return fail(L, path, is_dir(fs, path) ? "is a directory" : "no such file");
+        return is_dir(fs, path) ? fail(L, path, "is_dir", "is a directory") : fail(L, path, "not_found", "no such file");
     if (entry->data || entry->size == 0 || !fs->dir) {
         lua_pushlstring(L, entry->data ? (const char *)entry->data : "", entry->data ? entry->size : 0);
         return 1;
@@ -196,7 +195,7 @@ static int fs_read(lua_State *L) {
     FILE *file = full ? fopen(full, "rb") : NULL;
     free(full);
     if (!file)
-        return fail(L, path, strerror(errno));
+        return luna_std_fail_errno(L, "embed", path, errno);
     luaL_Buffer b;
     luaL_buffinit(L, &b);
     size_t n;
@@ -206,7 +205,7 @@ static int fs_read(lua_State *L) {
     int error = ferror(file);
     fclose(file);
     if (error)
-        return fail(L, path, "read error");
+        return fail(L, path, "io", "read error");
     luaL_pushresult(&b);
     return 1;
 }
@@ -219,15 +218,15 @@ static int fs_exists(lua_State *L) {
     return 1;
 }
 
-/* fs:size(path) -> integer | nil, err */
+/* fs:size(path) -> integer | nil, err, code */
 static int fs_size(lua_State *L) {
     Fs *fs = check_fs(L);
     const char *path = checked_path(L, 0);
     if (!path)
-        return 2;
+        return 3;
     const Entry *entry = find(fs, path);
     if (!entry)
-        return fail(L, path, is_dir(fs, path) ? "is a directory" : "no such file");
+        return is_dir(fs, path) ? fail(L, path, "is_dir", "is a directory") : fail(L, path, "not_found", "no such file");
     lua_pushnumber(L, (lua_Number)entry->size);
     return 1;
 }
@@ -246,7 +245,7 @@ static int compare_child(const void *a, const void *b) {
     return c ? c : (x->name_len > y->name_len) - (x->name_len < y->name_len);
 }
 
-/* fs:list(dir?) -> {{name, path, is_dir, size?}, ...} | nil, err */
+/* fs:list(dir?) -> {{name, path, is_dir, size?}, ...} | nil, err, code */
 static int fs_list(lua_State *L) {
     Fs *fs = check_fs(L);
     size_t len;
@@ -254,15 +253,12 @@ static int fs_list(lua_State *L) {
     /* A trailing '/' names the same directory. */
     lua_pushlstring(L, arg, len > 0 && arg[len - 1] == '/' ? len - 1 : len);
     const char *dir = lua_tostring(L, -1);
-    if (!valid_path(dir, 1)) {
-        lua_pushnil(L);
-        lua_pushfstring(L, "embed: invalid path \"%s\"", arg);
-        return 2;
-    }
+    if (!valid_path(dir, 1))
+        return luna_std_fail(L, "embed", "invalid", "invalid path \"%s\"", arg);
     if (find(fs, dir))
-        return fail(L, dir, "not a directory");
+        return fail(L, dir, "not_dir", "not a directory");
     if (!is_dir(fs, dir))
-        return fail(L, dir, "no such directory");
+        return fail(L, dir, "not_found", "no such directory");
     size_t prefix = strlen(dir);
     if (prefix)
         ++prefix; /* the '/' */

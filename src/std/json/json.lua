@@ -34,8 +34,8 @@ function json.encode(value, opts) end
 
 --- Decodes a JSON text. `null` is `json.null` and arrays come back marked
 --- as arrays, so `json.encode(json.decode(s))` loses neither `[]` nor
---- `null`. On invalid text it returns `nil` and a message with line and
---- column.
+--- `null`. On invalid text it returns `nil`, a message with line and
+--- column, and the code `"invalid"`.
 ---
 --- ```lua
 --- local value, err = json.decode(text)
@@ -44,6 +44,7 @@ function json.encode(value, opts) end
 ---@param text string
 ---@return any? value
 ---@return string? err
+---@return string? code a stable error code (docs/specs/std-conventions.md)
 function json.decode(text) end
 
 --- Marks a table (or a new one, without an argument) as a JSON array and

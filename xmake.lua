@@ -253,7 +253,11 @@ else
             end
             mirror(runtime, path.join(root, "lib/luna/runtime"))
 
-            local std = {["std.h"] = path.join(root, "src/std/std.h")}
+            -- Headers shared by every module (std.h, errors.h) at the top.
+            local std = {}
+            for _, header in ipairs(os.files(path.join(root, "src/std/*.h"))) do
+                std[path.filename(header)] = header
+            end
             for _, native in ipairs(os.files(path.join(root, "src/std/*/native.c"))) do
                 local dir = path.directory(native)
                 local name = path.filename(dir)

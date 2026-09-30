@@ -7,7 +7,7 @@ runtime also need `xmake bootstrap`.
 - [x] **T1: specs and plan**
   - Files: `docs/specs/std-{system,conventions,path,fs,env,time,process}.md`, `tasks/`. (S)
 
-- [ ] **T2: error convention**
+- [x] **T2: error convention**
   - Acceptance: `src/std/errors.h` (`luna_std_fail_errno`, `luna_std_fail`, `luna_std_errno_code`) with the spec's code table; `json.decode`, `toml.decode` and `embed` return codes.
   - Verify: `tests/std/conventions_test.lua` + existing json/toml/embed tests; `xmake bootstrap`.
   - Files: `src/std/errors.h`, `src/std/{json,toml,embed}/native.c`, `xmake.lua` (install), tests. (M)

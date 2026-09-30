@@ -15,6 +15,7 @@
  */
 
 #include "std/std.h"
+#include "std/errors.h"
 
 #include "deps/tomlc17/tomlc17.h"
 
@@ -129,7 +130,7 @@ static void convert(lua_State *L, const toml_datum_t *d, const char *key, int ke
     }
 }
 
-/* toml.decode(text) -> table | nil, "toml.decode: line L: <message>" */
+/* toml.decode(text) -> table | nil, "toml.decode: line L: <message>", "invalid" */
 static int toml_decode(lua_State *L) {
     size_t size;
     const char *text = luaL_checklstring(L, 1, &size);
@@ -149,20 +150,14 @@ static int toml_decode(lua_State *L) {
         int line;
         const char *message = doc->result.errmsg;
         int consumed = 0;
-        lua_pushnil(L);
         if (sscanf(message, "(line %d) %n", &line, &consumed) == 1 && consumed > 0)
-            lua_pushfstring(L, "toml.decode: line %d: %s", line, message + consumed);
-        else
-            lua_pushfstring(L, "toml.decode: %s", message);
-        return 2;
+            return luna_std_fail(L, "toml.decode", "invalid", "line %d: %s", line, message + consumed);
+        return luna_std_fail(L, "toml.decode", "invalid", "%s", message);
     }
     Status status = {{0}, 0};
     convert(L, &doc->result.toptab, "", 0, &status);
-    if (status.failed) {
-        lua_pushnil(L);
-        lua_pushfstring(L, "toml.decode: %s", status.message);
-        return 2;
-    }
+    if (status.failed)
+        return luna_std_fail(L, "toml.decode", "invalid", "%s", status.message);
     return 1;
 }
 

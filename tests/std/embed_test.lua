@@ -24,9 +24,9 @@ test.describe("files", function()
     end)
 
     test("read: missing file, directory, file outside the declaration", function()
-        test.eq({site:read("embed_data/nope.txt")}, {nil, "embed: embed_data/nope.txt: no such file"})
-        test.eq({site:read("embed_data/static")}, {nil, "embed: embed_data/static: is a directory"})
-        test.eq({site:read("embed_data/templates/notes.txt")}, {nil, "embed: embed_data/templates/notes.txt: no such file"})
+        test.eq({site:read("embed_data/nope.txt")}, {nil, "embed: embed_data/nope.txt: no such file", "not_found"})
+        test.eq({site:read("embed_data/static")}, {nil, "embed: embed_data/static: is a directory", "is_dir"})
+        test.eq({site:read("embed_data/templates/notes.txt")}, {nil, "embed: embed_data/templates/notes.txt: no such file", "not_found"})
     end)
 
     test("exists and size", function()
@@ -37,7 +37,7 @@ test.describe("files", function()
         test.ok(not site:exists("embed_data/sta"))
         test.eq(site:size("embed_data/static/logo.png"), 12)
         test.eq(site:size("embed_data/empty.txt"), 0)
-        test.eq({site:size("embed_data/static")}, {nil, "embed: embed_data/static: is a directory"})
+        test.eq({site:size("embed_data/static")}, {nil, "embed: embed_data/static: is a directory", "is_dir"})
     end)
 
     test("list: children sorted by name, directories implied by the files", function()
@@ -52,13 +52,13 @@ test.describe("files", function()
     end)
 
     test("list: a file or a missing directory is an error", function()
-        test.eq({site:list("embed_data/empty.txt")}, {nil, "embed: embed_data/empty.txt: not a directory"})
-        test.eq({site:list("embed_data/nope")}, {nil, "embed: embed_data/nope: no such directory"})
+        test.eq({site:list("embed_data/empty.txt")}, {nil, "embed: embed_data/empty.txt: not a directory", "not_dir"})
+        test.eq({site:list("embed_data/nope")}, {nil, "embed: embed_data/nope: no such directory", "not_found"})
     end)
 
     test("invalid paths are errors", function()
         for _, path in ipairs({"../x", "/abs", "a//b", "./a", "a/../b"}) do
-            test.eq({site:read(path)}, {nil, ("embed: invalid path %q"):format(path)})
+            test.eq({site:read(path)}, {nil, ("embed: invalid path %q"):format(path), "invalid"})
         end
     end)
 end)
