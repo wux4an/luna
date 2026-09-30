@@ -21,11 +21,16 @@
 
 #include "lauxlib.h"
 
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
+#include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 /* The native core of @std.fs (docs/specs/std-fs.md): system calls that
@@ -300,12 +305,370 @@ static int core_mkdir(lua_State *L) {
     return 1;
 }
 
+/* --- Metadata --------------------------------------------------------------------- */
+
+static const char *type_name(mode_t mode) {
+    if (S_ISREG(mode))
+        return "file";
+    if (S_ISDIR(mode))
+        return "dir";
+    if (S_ISLNK(mode))
+        return "link";
+    if (S_ISFIFO(mode))
+        return "fifo";
+    if (S_ISSOCK(mode))
+        return "socket";
+    if (S_ISCHR(mode))
+        return "char";
+    return "block";
+}
+
+static double seconds(struct timespec ts) {
+    return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
+}
+
+/* Permission bits as octal text: "644", or 4 digits with setuid, setgid
+ * or sticky ("4755"). */
+static void push_mode(lua_State *L, mode_t mode) {
+    char text[8];
+    unsigned bits = (unsigned)(mode & 07777);
+    snprintf(text, sizeof(text), bits > 0777 ? "%04o" : "%03o", bits);
+    lua_pushstring(L, text);
+}
+
+static void push_stat(lua_State *L, const struct stat *info) {
+    lua_createtable(L, 0, 11);
+    lua_pushstring(L, type_name(info->st_mode));
+    lua_setfield(L, -2, "type");
+    lua_pushnumber(L, (lua_Number)info->st_size);
+    lua_setfield(L, -2, "size");
+    push_mode(L, info->st_mode);
+    lua_setfield(L, -2, "mode");
+    lua_pushnumber(L, seconds(info->st_mtim));
+    lua_setfield(L, -2, "mtime");
+    lua_pushnumber(L, seconds(info->st_atim));
+    lua_setfield(L, -2, "atime");
+    lua_pushnumber(L, seconds(info->st_ctim));
+    lua_setfield(L, -2, "ctime");
+    lua_pushnumber(L, (lua_Number)info->st_uid);
+    lua_setfield(L, -2, "uid");
+    lua_pushnumber(L, (lua_Number)info->st_gid);
+    lua_setfield(L, -2, "gid");
+    lua_pushnumber(L, (lua_Number)info->st_ino);
+    lua_setfield(L, -2, "inode");
+    lua_pushnumber(L, (lua_Number)info->st_dev);
+    lua_setfield(L, -2, "device");
+    lua_pushnumber(L, (lua_Number)info->st_nlink);
+    lua_setfield(L, -2, "links");
+}
+
+/* stat(path, follow, func) -> table | nil, message, code */
+static int core_stat(lua_State *L) {
+    const char *path = luaL_checkstring(L, 1);
+    int follow = lua_toboolean(L, 2);
+    const char *func = luaL_checkstring(L, 3);
+    struct stat info;
+    if ((follow ? stat(path, &info) : lstat(path, &info)) != 0)
+        return luna_std_fail_errno(L, func, path, errno);
+    push_stat(L, &info);
+    return 1;
+}
+
+/* --- Directories ------------------------------------------------------------------ */
+
+static int compare_names(const void *a, const void *b) {
+    return strcmp(*(char *const *)a, *(char *const *)b);
+}
+
+/* list(dir, func) -> {names sorted bytewise} | nil, message, code */
+static int core_list(lua_State *L) {
+    const char *path = luaL_checkstring(L, 1);
+    const char *func = luaL_checkstring(L, 2);
+    DIR *dir = opendir(path);
+    if (!dir)
+        return luna_std_fail_errno(L, func, path, errno);
+    char **names = NULL;
+    size_t count = 0, capacity = 0;
+    int err = 0;
+    for (;;) {
+        errno = 0;
+        struct dirent *entry = readdir(dir);
+        if (!entry) {
+            err = errno;
+            break;
+        }
+        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0)
+            continue;
+        if (count == capacity) {
+            size_t grown = capacity ? capacity * 2 : 32;
+            char **bigger = realloc(names, grown * sizeof(char *));
+            if (!bigger) {
+                err = ENOMEM;
+                break;
+            }
+            names = bigger;
+            capacity = grown;
+        }
+        if (!(names[count] = strdup(entry->d_name))) {
+            err = ENOMEM;
+            break;
+        }
+        ++count;
+    }
+    closedir(dir);
+    if (!err) {
+        qsort(names, count, sizeof(char *), compare_names);
+        lua_createtable(L, (int)count, 0);
+        for (size_t i = 0; i < count; ++i) {
+            lua_pushstring(L, names[i]);
+            lua_rawseti(L, -2, (int)i + 1);
+        }
+    }
+    for (size_t i = 0; i < count; ++i)
+        free(names[i]);
+    free(names);
+    if (err)
+        return luna_std_fail_errno(L, func, path, err);
+    return 1;
+}
+
+/* remove(path, func) -> true | nil, message, code: a file, a link or an
+ * empty directory. */
+static int core_remove(lua_State *L) {
+    const char *path = luaL_checkstring(L, 1);
+    const char *func = luaL_checkstring(L, 2);
+    struct stat info;
+    if (lstat(path, &info) != 0)
+        return luna_std_fail_errno(L, func, path, errno);
+    if (S_ISDIR(info.st_mode)) {
+        if (rmdir(path) != 0)
+            /* POSIX allows EEXIST for a directory that is not empty. */
+            return luna_std_fail_errno(L, func, path, errno == EEXIST ? ENOTEMPTY : errno);
+    } else if (unlink(path) != 0) {
+        return luna_std_fail_errno(L, func, path, errno);
+    }
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* --- Moving, copying, links, attributes --------------------------------------------- */
+
+static int ok_or_errno(lua_State *L, int result, const char *func, const char *subject) {
+    if (result != 0)
+        return luna_std_fail_errno(L, func, subject, errno);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* rename(from, to, func) */
+static int core_rename(lua_State *L) {
+    const char *from = luaL_checkstring(L, 1);
+    const char *to = luaL_checkstring(L, 2);
+    return ok_or_errno(L, rename(from, to), luaL_checkstring(L, 3), from);
+}
+
+/* copy_file(from, to, overwrite, preserve, func): the contents of a file
+ * (following links). A new file gets the source's mode minus the umask;
+ * `preserve` sets the exact mode and the times of the source. */
+static int core_copy_file(lua_State *L) {
+    const char *from = luaL_checkstring(L, 1);
+    const char *to = luaL_checkstring(L, 2);
+    int overwrite = lua_toboolean(L, 3);
+    int preserve = lua_toboolean(L, 4);
+    const char *func = luaL_checkstring(L, 5);
+    int in = open(from, O_RDONLY | O_CLOEXEC);
+    if (in < 0)
+        return luna_std_fail_errno(L, func, from, errno);
+    struct stat info;
+    int stat_err = fstat(in, &info) != 0 ? errno : S_ISDIR(info.st_mode) ? EISDIR : 0;
+    if (stat_err) {
+        close(in);
+        return luna_std_fail_errno(L, func, from, stat_err);
+    }
+    int flags = O_WRONLY | O_CREAT | O_CLOEXEC | (overwrite ? O_TRUNC : O_EXCL);
+    int out = open(to, flags, info.st_mode & 0777);
+    if (out < 0) {
+        int err = errno;
+        close(in);
+        return luna_std_fail_errno(L, func, to, err);
+    }
+    char buffer[65536];
+    const char *failed = NULL;
+    int err = 0;
+    for (;;) {
+        ssize_t n = read(in, buffer, sizeof(buffer));
+        if (n < 0) {
+            if (errno == EINTR)
+                continue;
+            err = errno;
+            failed = from;
+            break;
+        }
+        if (n == 0)
+            break;
+        if ((err = write_all(out, buffer, (size_t)n)) != 0) {
+            failed = to;
+            break;
+        }
+    }
+    if (!err && preserve) {
+        struct timespec times[2] = {info.st_atim, info.st_mtim};
+        if (fchmod(out, info.st_mode & 07777) != 0 || futimens(out, times) != 0) {
+            err = errno;
+            failed = to;
+        }
+    }
+    close(in);
+    if (close(out) != 0 && !err) {
+        err = errno;
+        failed = to;
+    }
+    if (err)
+        return luna_std_fail_errno(L, func, failed, err);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* symlink(target, link, func) */
+static int core_symlink(lua_State *L) {
+    const char *target = luaL_checkstring(L, 1);
+    const char *link = luaL_checkstring(L, 2);
+    return ok_or_errno(L, symlink(target, link), luaL_checkstring(L, 3), link);
+}
+
+/* readlink(link, func) -> target */
+static int core_readlink(lua_State *L) {
+    const char *path = luaL_checkstring(L, 1);
+    const char *func = luaL_checkstring(L, 2);
+    char target[PATH_MAX];
+    ssize_t n = readlink(path, target, sizeof(target));
+    if (n < 0)
+        return luna_std_fail_errno(L, func, path, errno);
+    if ((size_t)n == sizeof(target))
+        return luna_std_fail_errno(L, func, path, ENAMETOOLONG);
+    lua_pushlstring(L, target, (size_t)n);
+    return 1;
+}
+
+/* link(existing, new, func) */
+static int core_link(lua_State *L) {
+    const char *existing = luaL_checkstring(L, 1);
+    const char *created = luaL_checkstring(L, 2);
+    return ok_or_errno(L, link(existing, created), luaL_checkstring(L, 3), created);
+}
+
+/* chmod(path, mode, func) */
+static int core_chmod(lua_State *L) {
+    const char *path = luaL_checkstring(L, 1);
+    mode_t mode = (mode_t)luaL_checkinteger(L, 2);
+    return ok_or_errno(L, chmod(path, mode), luaL_checkstring(L, 3), path);
+}
+
+/* touch(path, mtime, func): creates an empty file if missing; sets the
+ * access and modification times to `mtime` (seconds), or now if nil. */
+static int core_touch(lua_State *L) {
+    const char *path = luaL_checkstring(L, 1);
+    int now = lua_isnil(L, 2);
+    double mtime = now ? 0 : luaL_checknumber(L, 2);
+    const char *func = luaL_checkstring(L, 3);
+    int fd = open(path, O_WRONLY | O_CREAT | O_CLOEXEC, 0666);
+    if (fd < 0 && errno == EISDIR)
+        fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return luna_std_fail_errno(L, func, path, errno);
+    struct timespec times[2];
+    if (now) {
+        times[0].tv_nsec = times[1].tv_nsec = UTIME_NOW;
+        times[0].tv_sec = times[1].tv_sec = 0;
+    } else {
+        double whole = floor(mtime);
+        times[0].tv_sec = (time_t)whole;
+        times[0].tv_nsec = (long)llround((mtime - whole) * 1e9);
+        if (times[0].tv_nsec >= 1000000000L) {
+            times[0].tv_sec += 1;
+            times[0].tv_nsec -= 1000000000L;
+        }
+        times[1] = times[0];
+    }
+    int result = futimens(fd, times);
+    int err = errno;
+    close(fd);
+    if (result != 0)
+        return luna_std_fail_errno(L, func, path, err);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* --- Paths on disk ------------------------------------------------------------------ */
+
+/* realpath(path, func) */
+static int core_realpath(lua_State *L) {
+    const char *path = luaL_checkstring(L, 1);
+    const char *func = luaL_checkstring(L, 2);
+    char *resolved = realpath(path, NULL);
+    if (!resolved)
+        return luna_std_fail_errno(L, func, path, errno);
+    lua_pushstring(L, resolved);
+    free(resolved);
+    return 1;
+}
+
+/* cwd(func) */
+static int core_cwd(lua_State *L) {
+    const char *func = luaL_checkstring(L, 1);
+    char *cwd = getcwd(NULL, 0);
+    if (!cwd)
+        return luna_std_fail_errno(L, func, ".", errno);
+    lua_pushstring(L, cwd);
+    free(cwd);
+    return 1;
+}
+
+/* temp(dir, prefix, suffix, is_dir, func) -> path: a new file (0600) or
+ * directory (0700) named <dir>/<prefix><10 random characters><suffix>,
+ * created exclusively. */
+static int core_temp(lua_State *L) {
+    const char *dir = luaL_checkstring(L, 1);
+    const char *prefix = luaL_checkstring(L, 2);
+    const char *suffix = luaL_checkstring(L, 3);
+    int is_dir = lua_toboolean(L, 4);
+    const char *func = luaL_checkstring(L, 5);
+    static const char alphabet[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        unsigned char random[10];
+        if (getentropy(random, sizeof(random)) != 0)
+            return luna_std_fail_errno(L, func, dir, errno);
+        char name[11];
+        for (size_t i = 0; i < sizeof(random); ++i)
+            name[i] = alphabet[random[i] % (sizeof(alphabet) - 1)];
+        name[10] = '\0';
+        lua_pushfstring(L, "%s/%s%s%s", dir, prefix, name, suffix);
+        const char *path = lua_tostring(L, -1);
+        int result;
+        if (is_dir) {
+            result = mkdir(path, 0700);
+        } else {
+            result = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+            if (result >= 0)
+                close(result);
+        }
+        if (result >= 0)
+            return 1;
+        if (errno != EEXIST)
+            return luna_std_fail_errno(L, func, path, errno);
+        lua_pop(L, 1);
+    }
+    return luna_std_fail_errno(L, func, dir, EEXIST);
+}
+
 int luaopen_std_fs_native(lua_State *L) {
     static const luaL_Reg functions[] = {
-        {"mkdir", core_mkdir},
-        {"read", core_read},
-        {"write", core_write},
-        {NULL, NULL},
+        {"chmod", core_chmod},         {"copy_file", core_copy_file}, {"cwd", core_cwd},
+        {"link", core_link},           {"list", core_list},           {"mkdir", core_mkdir},
+        {"read", core_read},           {"readlink", core_readlink},   {"realpath", core_realpath},
+        {"remove", core_remove},       {"rename", core_rename},       {"stat", core_stat},
+        {"symlink", core_symlink},     {"temp", core_temp},           {"touch", core_touch},
+        {"write", core_write},         {NULL, NULL},
     };
     lua_newtable(L);
     luaL_register(L, NULL, functions);

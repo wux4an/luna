@@ -25,7 +25,7 @@ runtime also need `xmake bootstrap`.
   - Verify: `tests/std/path_test.lua` (run and binary).
   - Files: `src/std/path/path.lua`, tests. (S)
 
-- [ ] **T5: `fs` metadata, directories, moving and copying**
+- [x] **T5: `fs` metadata, directories, moving and copying**
   - Acceptance: `stat`/`lstat`/`exists`/`is_file`/`is_dir`, modes as strings, `list`, `mkdir`, `remove` (with the refusals), `rename`, `copy`, `symlink`/`readlink`/`link`, `chmod`, `touch`, `absolute`/`realpath`, `temp_file`/`temp_dir`; every error code.
   - Verify: `tests/std/fs_test.lua`.
   - Files: `src/std/fs/{native.c,fs.lua}`, tests. (L)

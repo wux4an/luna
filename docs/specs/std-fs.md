@@ -186,7 +186,7 @@ is the error.
 
 | Function | Result |
 |---|---|
-| `fs.absolute(path)` | `path` joined to the current directory and normalized (no links resolved; never fails for a string) |
+| `fs.absolute(path)` | `path` joined to the current directory and normalized (no links resolved; fails only if the current directory cannot be read, e.g. it was deleted) |
 | `fs.realpath(path)` | The canonical absolute path: links resolved, must exist |
 | `fs.temp_file(opts?)` | The path of a new, empty file with mode `600`, created atomically (`mkstemp`). `dir` (default `$TMPDIR` or `/tmp`), `prefix`, `suffix`. |
 | `fs.temp_dir(opts?)` | The path of a new directory with mode `700` (`mkdtemp`); same options |
@@ -198,7 +198,7 @@ The current directory itself is `env.cwd()`/`env.chdir()` in
 
 - Every function that can fail returns `nil, message, code`; the message
   names the function and the path (`fs.remove: build/: directory not
-  empty`). `exists`/`is_file`/`is_dir` and `absolute` never fail.
+  empty`). `exists`/`is_file`/`is_dir` never fail.
 - Paths are passed to the system as given (no normalization), so relative
   paths are relative to the current directory.
 - Refusals that protect the user: `remove("/", {recursive = true})`,
@@ -244,8 +244,9 @@ The current directory itself is `env.cwd()`/`env.chdir()` in
   `parents`; `mode` on new files only; `atomic` (the result, the mode
   kept, no temporary left behind, a failed atomic write keeps the old
   file).
-- `stat`/`lstat` on every type the test can create (file, dir, link,
-  fifo); modes as strings; times.
+- `stat`/`lstat` on every type the test can create without extra
+  privileges (file, dir, link, `/dev/null` as a character device); modes
+  as strings, including setuid and sticky; times.
 - `list` order; `walk` order, `hidden`, `max_depth`, `skip`, `follow` with
   a cycle, an unreadable directory (`chmod 000`) yielding an error entry.
 - `glob` with `*`, `?`, `[…]`, `**` at the start, middle and end, dot
@@ -293,3 +294,11 @@ the output) when running as root.
 6. **An explicit `mode` is exact; defaults follow the umask** (`666` for
    files, `777` for directories, as `open(2)` and `mkdir(1)` do): asking
    for `"600"` gives `600` whatever the umask.
+7. `list` sorts in C with `strcmp`: bytewise whatever the locale (Lua's
+   `<` on strings uses `strcoll`).
+8. Temporary names are 10 characters from `getentropy`, created
+   exclusively (`O_EXCL`, `mkdir`), with any prefix and suffix
+   (`mkstemps`/`mkdtemp` cannot put a suffix on a directory).
+9. Copied directories get the default mode; `preserve` copies the
+   source's mode and modification time after the contents. With
+   `overwrite`, an existing directory is merged into.

@@ -3,32 +3,45 @@
 local fs = require("@std.fs")
 local test = require("@std.test")
 
--- A fresh directory per test and everything created in it, removed at the
--- end of the test (in reverse order, so directories are empty by then).
+-- A fresh directory per test, removed with everything in it at the end.
+-- `at(name)` is a path inside it.
 local function sandbox(fn)
     return function()
-        local dir = os.tmpname()
-        os.remove(dir)
-        local created = {dir}
+        local dir = assert(fs.temp_dir({prefix = "luna-fs-test-"}))
         local function at(name)
-            local path = dir .. "/" .. name
-            created[#created + 1] = path
-            return path
+            return dir .. "/" .. name
         end
         local ok, err = pcall(fn, at, dir)
-        for i = #created, 1, -1 do
-            os.remove(created[i])
-        end
+        -- Directories left without write permission by a test.
+        fs.chmod(dir, "700")
+        assert(fs.remove(dir, {recursive = true}))
         if not ok then
             error(err, 0)
         end
     end
 end
 
+-- Running as root, permission checks do not apply.
+local function is_root()
+    local probe = "/luna-fs-root-check-" .. tostring(os.time())
+    if fs.write(probe, "") then
+        os.remove(probe)
+        return true
+    end
+    return false
+end
+
+local function sorted_keys(t)
+    local keys = {}
+    for k in pairs(t) do
+        keys[#keys + 1] = k
+    end
+    table.sort(keys)
+    return keys
+end
+
 test.describe("read, write, append", function()
     test("round trip of binary data", sandbox(function(at, dir)
-        assert(fs.write(dir .. "/.keep", "", {parents = true}))
-        at(".keep")
         local data = "a\0b\r\n\255" .. ("x"):rep(1024 * 1024)
         test.eq(fs.write(at("data.bin"), data), true)
         test.ok(fs.read(at("data.bin")) == data, "same bytes back")
@@ -50,19 +63,31 @@ test.describe("read, write, append", function()
     end))
 
     test("parents creates the missing directories", sandbox(function(at)
-        at("a")
-        at("a/b")
         test.eq(fs.write(at("a/b/c.txt"), "deep", {parents = true}), true)
         test.eq(fs.read(at("a/b/c.txt")), "deep")
         test.eq(fs.append(at("a/b/d.txt"), "too", {parents = true}), true)
     end))
 
-    test("atomic replaces the contents", sandbox(function(at)
-        assert(fs.write(at("config"), "old", {parents = true}))
+    test("atomic replaces the contents, keeps the mode, leaves no temporary", sandbox(function(at, dir)
+        assert(fs.write(at("config"), "old", {mode = "640"}))
         test.eq(fs.write(at("config"), "new", {atomic = true}), true)
         test.eq(fs.read(at("config")), "new")
-        test.eq(fs.write(at("fresh"), "created", {atomic = true}), true)
+        test.eq(fs.stat(at("config")).mode, "640")
+        test.eq(fs.write(at("fresh"), "created", {atomic = true, mode = "600"}), true)
         test.eq(fs.read(at("fresh")), "created")
+        test.eq(fs.stat(at("fresh")).mode, "600")
+        test.eq(fs.list(dir), {"config", "fresh"})
+    end))
+
+    test("mode applies exactly to new files only", sandbox(function(at)
+        assert(fs.write(at("secret"), "x", {mode = "600"}))
+        test.eq(fs.stat(at("secret")).mode, "600")
+        assert(fs.write(at("secret"), "y", {mode = "644"}))
+        test.eq(fs.stat(at("secret")).mode, "600")
+        assert(fs.append(at("log"), "x", {mode = "640"}))
+        test.eq(fs.stat(at("log")).mode, "640")
+        assert(fs.write(at("raw"), "x", {mode = 448})) -- 0700 as an integer
+        test.eq(fs.stat(at("raw")).mode, "700")
     end))
 end)
 
@@ -87,14 +112,17 @@ test.describe("errors carry their code", function()
         test.eq(select(3, fs.write(at("file") .. "/x", "", {parents = true})), "not_dir")
     end))
 
-    test("no permission is permission", function()
-        local path = "/luna-fs-test-" .. tostring(os.time())
-        if fs.write(path, "") then
-            os.remove(path) -- running as root: nothing to check
+    test("no permission is permission", sandbox(function(at)
+        if is_root() then
             return
         end
-        test.eq(select(3, fs.write(path, "")), "permission")
-    end)
+        test.eq(select(3, fs.write("/luna-fs-test-" .. tostring(os.time()), "")), "permission")
+        assert(fs.mkdir(at("locked")))
+        assert(fs.chmod(at("locked"), "500"))
+        test.eq(select(3, fs.write(at("locked/x"), "")), "permission")
+        test.eq(select(3, fs.mkdir(at("locked/d"))), "permission")
+        assert(fs.chmod(at("locked"), "700"))
+    end))
 end)
 
 test.describe("programming errors raise", function()
@@ -104,7 +132,241 @@ test.describe("programming errors raise", function()
         test.raises(function() fs.write("x", "", {colour = true}) end, "unknown option \"colour\"")
         test.raises(function() fs.write("x", "", {mode = "999"}) end, "invalid mode")
         test.raises(function() fs.append("x", "", {atomic = true}) end, "unknown option \"atomic\"")
+        test.raises(function() fs.chmod("x", "rwx") end, "invalid mode")
+        test.raises(function() fs.remove("x", {force = true}) end, "unknown option \"force\"")
+        test.raises(function() fs.touch("x", {mtime = "now"}) end, "mtime")
     end)
+end)
+
+test.describe("metadata", function()
+    test("stat of a file", sandbox(function(at)
+        assert(fs.write(at("f"), "12345", {mode = "640"}))
+        local info = assert(fs.stat(at("f")))
+        test.eq(info.type, "file")
+        test.eq(info.size, 5)
+        test.eq(info.mode, "640")
+        test.eq(info.links, 1)
+        test.ok(math.abs(info.mtime - os.time()) < 5, "mtime is now")
+        test.eq(sorted_keys(info), {"atime", "ctime", "device", "gid", "inode", "links", "mode", "mtime",
+            "size", "type", "uid"})
+    end))
+
+    test("stat of a directory, a device and special mode bits", sandbox(function(at, dir)
+        test.eq(fs.stat(dir).type, "dir")
+        test.eq(fs.stat("/dev/null").type, "char")
+        assert(fs.mkdir(at("shared")))
+        assert(fs.chmod(at("shared"), "1777"))
+        test.eq(fs.stat(at("shared")).mode, "1777")
+        assert(fs.write(at("tool"), ""))
+        assert(fs.chmod(at("tool"), "4755"))
+        test.eq(fs.stat(at("tool")).mode, "4755")
+    end))
+
+    test("stat follows links, lstat does not", sandbox(function(at)
+        assert(fs.write(at("target"), "abc"))
+        assert(fs.symlink("target", at("link")))
+        test.eq(fs.stat(at("link")).type, "file")
+        test.eq(fs.stat(at("link")).size, 3)
+        test.eq(fs.lstat(at("link")).type, "link")
+        assert(fs.symlink("missing", at("broken")))
+        test.eq(fs.exists(at("broken")), false)
+        test.eq(fs.lstat(at("broken")).type, "link")
+    end))
+
+    test("exists, is_file, is_dir never fail", sandbox(function(at, dir)
+        assert(fs.write(at("f"), ""))
+        test.eq({fs.exists(at("f")), fs.is_file(at("f")), fs.is_dir(at("f"))}, {true, true, false})
+        test.eq({fs.exists(dir), fs.is_file(dir), fs.is_dir(dir)}, {true, false, true})
+        test.eq({fs.exists(at("no")), fs.is_file(at("no")), fs.is_dir(at("no"))}, {false, false, false})
+        test.eq(fs.exists(at("f/x")), false)
+    end))
+
+    test("stat errors", sandbox(function(at)
+        assert(fs.write(at("f"), ""))
+        test.eq({fs.stat(at("no"))}, {nil, "fs.stat: " .. at("no") .. ": no such file or directory", "not_found"})
+        test.eq(select(3, fs.lstat(at("f/x"))), "not_dir")
+    end))
+end)
+
+test.describe("directories", function()
+    test("list: names sorted bytewise, without . and ..", sandbox(function(at, dir)
+        for _, name in ipairs({"b", "a", "B", "\195\164", ".hidden"}) do
+            assert(fs.write(at(name), ""))
+        end
+        assert(fs.mkdir(at("sub")))
+        test.eq(fs.list(dir), {".hidden", "B", "a", "b", "sub", "\195\164"})
+        test.eq(fs.list(at("sub")), {})
+    end))
+
+    test("list errors", sandbox(function(at)
+        assert(fs.write(at("f"), ""))
+        test.eq(select(3, fs.list(at("no"))), "not_found")
+        test.eq(select(3, fs.list(at("f"))), "not_dir")
+    end))
+
+    test("mkdir", sandbox(function(at)
+        test.eq(fs.mkdir(at("d")), true)
+        test.eq(fs.is_dir(at("d")), true)
+        test.eq(select(3, fs.mkdir(at("d"))), "exists")
+        test.eq(fs.mkdir(at("d"), {parents = true}), true)
+        test.eq(select(3, fs.mkdir(at("x/y"))), "not_found")
+        test.eq(fs.mkdir(at("x/y/z"), {parents = true, mode = "700"}), true)
+        test.eq(fs.stat(at("x/y/z")).mode, "700")
+        test.eq(fs.stat(at("x")).mode, "700")
+        assert(fs.write(at("f"), ""))
+        test.eq(select(3, fs.mkdir(at("f/g"), {parents = true})), "not_dir")
+        test.eq(select(3, fs.mkdir(at("f"), {parents = true})), "not_dir")
+    end))
+
+    test("remove: a file, a link, an empty directory", sandbox(function(at)
+        assert(fs.write(at("f"), ""))
+        assert(fs.mkdir(at("d")))
+        assert(fs.symlink("d", at("link")))
+        test.eq(fs.remove(at("link")), true)
+        test.eq(fs.is_dir(at("d")), true)
+        test.eq(fs.remove(at("f")), true)
+        test.eq(fs.remove(at("d")), true)
+        test.eq(fs.exists(at("f")) or fs.exists(at("d")), false)
+    end))
+
+    test("remove errors", sandbox(function(at)
+        assert(fs.write(at("d/f"), "", {parents = true}))
+        test.eq(select(3, fs.remove(at("no"))), "not_found")
+        test.eq({fs.remove(at("d"))}, {nil, "fs.remove: " .. at("d") .. ": directory not empty", "not_empty"})
+    end))
+
+    test("remove recursive: a tree, never through links; a missing path is fine", sandbox(function(at)
+        assert(fs.write(at("outside/keep.txt"), "keep", {parents = true}))
+        assert(fs.write(at("tree/a/b/c.txt"), "", {parents = true}))
+        assert(fs.write(at("tree/.hidden"), ""))
+        assert(fs.symlink("../outside", at("tree/a/out")))
+        test.eq(fs.remove(at("tree"), {recursive = true}), true)
+        test.eq(fs.exists(at("tree")), false)
+        test.eq(fs.read(at("outside/keep.txt")), "keep")
+        test.eq(fs.remove(at("tree"), {recursive = true}), true)
+    end))
+
+    test("remove refuses what is never meant", function()
+        for _, p in ipairs({"/", "//", "/.", ".", "./", "..", "a/..", "a/."}) do
+            local ok, err, code = fs.remove(p, {recursive = true})
+            test.eq({ok, code}, {nil, "invalid"}, p)
+            test.ok(err:find("^fs%.remove: "), err)
+        end
+        test.eq(select(3, fs.remove("")), "invalid")
+    end)
+end)
+
+test.describe("moving and copying", function()
+    test("rename replaces an existing file", sandbox(function(at)
+        assert(fs.write(at("a"), "A"))
+        assert(fs.write(at("b"), "B"))
+        test.eq(fs.rename(at("a"), at("b")), true)
+        test.eq({fs.exists(at("a")), fs.read(at("b"))}, {false, "A"})
+        test.eq(select(3, fs.rename(at("a"), at("c"))), "not_found")
+    end))
+
+    test("copy a file: contents and mode; to must not exist", sandbox(function(at)
+        assert(fs.write(at("src"), "data", {mode = "600"}))
+        test.eq(fs.copy(at("src"), at("dst")), true)
+        test.eq(fs.read(at("dst")), "data")
+        test.eq(fs.stat(at("dst")).mode, "600")
+        test.eq(select(3, fs.copy(at("src"), at("dst"))), "exists")
+        assert(fs.write(at("src"), "new"))
+        test.eq(fs.copy(at("src"), at("dst"), {overwrite = true}), true)
+        test.eq(fs.read(at("dst")), "new")
+        test.eq(select(3, fs.copy(at("no"), at("x"))), "not_found")
+    end))
+
+    test("copy with preserve keeps modification times", sandbox(function(at)
+        assert(fs.write(at("src"), "x"))
+        assert(fs.touch(at("src"), {mtime = 1000000000.5}))
+        assert(fs.copy(at("src"), at("dst"), {preserve = true}))
+        test.eq(fs.stat(at("dst")).mtime, 1000000000.5)
+    end))
+
+    test("copy a tree needs recursive; links stay links", sandbox(function(at)
+        assert(fs.write(at("tree/a.txt"), "a", {parents = true}))
+        assert(fs.write(at("tree/sub/b.txt"), "b", {parents = true}))
+        assert(fs.symlink("a.txt", at("tree/link")))
+        test.eq(select(3, fs.copy(at("tree"), at("copy"))), "is_dir")
+        test.eq(fs.copy(at("tree"), at("copy"), {recursive = true}), true)
+        test.eq(fs.read(at("copy/a.txt")), "a")
+        test.eq(fs.read(at("copy/sub/b.txt")), "b")
+        test.eq(fs.readlink(at("copy/link")), "a.txt")
+        test.eq(select(3, fs.copy(at("tree"), at("copy"), {recursive = true})), "exists")
+    end))
+
+    test("copy a tree with preserve and overwrite", sandbox(function(at)
+        assert(fs.write(at("tree/f"), "1", {parents = true, mode = "640"}))
+        assert(fs.chmod(at("tree"), "750"))
+        assert(fs.touch(at("tree"), {mtime = 1000000000}))
+        test.eq(fs.copy(at("tree"), at("copy"), {recursive = true, preserve = true}), true)
+        test.eq({fs.stat(at("copy")).mode, fs.stat(at("copy")).mtime}, {"750", 1000000000})
+        test.eq(fs.stat(at("copy/f")).mode, "640")
+        assert(fs.write(at("tree/f"), "2"))
+        assert(fs.write(at("tree/g"), "3"))
+        test.eq(fs.copy(at("tree"), at("copy"), {recursive = true, overwrite = true}), true)
+        test.eq({fs.read(at("copy/f")), fs.read(at("copy/g"))}, {"2", "3"})
+    end))
+
+    test("copy a directory into itself is invalid", sandbox(function(at)
+        assert(fs.mkdir(at("d")))
+        test.eq(select(3, fs.copy(at("d"), at("d/inner"), {recursive = true})), "invalid")
+        test.eq(select(3, fs.copy(at("d"), at("d"), {recursive = true})), "invalid")
+    end))
+
+    test("symlink, readlink, link", sandbox(function(at)
+        assert(fs.write(at("f"), "x"))
+        test.eq(fs.symlink("f", at("s")), true)
+        test.eq(fs.readlink(at("s")), "f")
+        test.eq(select(3, fs.readlink(at("f"))), "invalid")
+        test.eq(select(3, fs.symlink("f", at("s"))), "exists")
+        test.eq(fs.link(at("f"), at("h")), true)
+        test.eq(fs.stat(at("h")).inode, fs.stat(at("f")).inode)
+        test.eq(fs.stat(at("f")).links, 2)
+    end))
+
+    test("chmod and touch", sandbox(function(at)
+        assert(fs.write(at("f"), "keep"))
+        test.eq(fs.chmod(at("f"), "600"), true)
+        test.eq(fs.stat(at("f")).mode, "600")
+        test.eq(select(3, fs.chmod(at("no"), "600")), "not_found")
+        test.eq(fs.touch(at("f"), {mtime = 1000000000}), true)
+        test.eq(fs.stat(at("f")).mtime, 1000000000)
+        test.eq(fs.read(at("f")), "keep")
+        test.eq(fs.touch(at("new")), true)
+        test.eq(fs.read(at("new")), "")
+        test.ok(math.abs(fs.stat(at("new")).mtime - os.time()) < 5, "now")
+    end))
+end)
+
+test.describe("paths on disk", function()
+    test("absolute", function()
+        local cwd = fs.absolute(".")
+        test.eq(cwd:sub(1, 1), "/")
+        test.eq(fs.absolute("a/../b"), (cwd == "/" and "" or cwd) .. "/b")
+        test.eq(fs.absolute("/x/../y"), "/y")
+    end)
+
+    test("realpath resolves links and must exist", sandbox(function(at, dir)
+        assert(fs.mkdir(at("real")))
+        assert(fs.symlink("real", at("link")))
+        local real = assert(fs.realpath(dir))
+        test.eq(fs.realpath(at("link")), real .. "/real")
+        test.eq(fs.realpath(at("link/../real")), real .. "/real")
+        test.eq(select(3, fs.realpath(at("no"))), "not_found")
+    end))
+
+    test("temp_file and temp_dir", sandbox(function(at, dir)
+        local file = assert(fs.temp_file({dir = dir, prefix = "pre-", suffix = ".txt"}))
+        test.ok(file:find("^" .. dir:gsub("%p", "%%%0") .. "/pre%-[%w]+%.txt$"), file)
+        test.eq({fs.read(file), fs.stat(file).mode}, {"", "600"})
+        local sub = assert(fs.temp_dir({dir = dir, prefix = "d-", suffix = ".tmp"}))
+        test.ok(sub:find("/d%-[%w]+%.tmp$"), sub)
+        test.eq({fs.stat(sub).type, fs.stat(sub).mode}, {"dir", "700"})
+        test.ok(fs.temp_dir({dir = dir}) ~= fs.temp_dir({dir = dir}), "unique")
+        test.eq(select(3, fs.temp_file({dir = at("no")})), "not_found")
+    end))
 end)
 
 test("std.fs alias", function()
