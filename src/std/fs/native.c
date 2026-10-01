@@ -1079,6 +1079,30 @@ static int core_stream(lua_State *L) {
     return 1;
 }
 
+/* --- Watching ----------------------------------------------------------------------- */
+
+/* clock() -> seconds of a monotonic clock (fs.watch's batches) */
+static int core_clock(lua_State *L) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    lua_pushnumber(L, (lua_Number)ts.tv_sec + (lua_Number)ts.tv_nsec / 1e9);
+    return 1;
+}
+
+/* pause(seconds): sleeps, resuming when interrupted */
+static int core_pause(lua_State *L) {
+    double seconds = luaL_checknumber(L, 1);
+    if (seconds > 0) {
+        struct timespec left;
+        double whole = floor(seconds);
+        left.tv_sec = (time_t)whole;
+        left.tv_nsec = (long)((seconds - whole) * 1e9);
+        while (nanosleep(&left, &left) != 0 && errno == EINTR) {
+        }
+    }
+    return 0;
+}
+
 static void register_file_type(lua_State *L) {
     static const luaL_Reg methods[] = {
         {"close", file_close}, {"flush", file_flush},         {"lines", file_lines},
@@ -1106,7 +1130,8 @@ int luaopen_std_fs_native(lua_State *L) {
         {"remove", core_remove},       {"rename", core_rename},       {"stat", core_stat},
         {"symlink", core_symlink},     {"temp", core_temp},           {"touch", core_touch},
         {"write", core_write},         {"open", core_open},           {"stream", core_stream},
-        {"match", core_match},         {"sort", core_sort},           {NULL, NULL},
+        {"match", core_match},         {"sort", core_sort},           {"clock", core_clock},
+        {"pause", core_pause},         {NULL, NULL},
     };
     register_file_type(L);
     lua_newtable(L);

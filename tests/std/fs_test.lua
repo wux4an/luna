@@ -615,6 +615,150 @@ test.describe("paths on disk", function()
     end))
 end)
 
+-- fs.watch, with every backend: the same changes must give the same events.
+local WATCH_BACKENDS = {
+    {name = "poll", opts = {poll = 0.02}},
+}
+
+-- The next batch of events, as "kind path-relative-to-dir" strings.
+local function next_batch(watcher, dir, timeout)
+    local events = assert(watcher:wait(timeout or 5))
+    local out = {}
+    for _, event in ipairs(events) do
+        out[#out + 1] = event.kind .. " " .. (event.path:sub(1, #dir + 1) == dir .. "/"
+            and event.path:sub(#dir + 2) or event.path)
+    end
+    return out
+end
+
+for _, backend in ipairs(WATCH_BACKENDS) do
+    local function watch(paths, extra)
+        local opts = {}
+        for k, v in pairs(backend.opts) do opts[k] = v end
+        for k, v in pairs(extra or {}) do opts[k] = v end
+        return assert(fs.watch(paths, opts))
+    end
+
+    test.describe("watch (" .. backend.name .. ")", function()
+        test("the backend", sandbox(function(at, dir)
+            local w = watch(dir)
+            test.eq(w.backend, backend.name)
+            w:close()
+        end))
+
+        test("a file: modify, remove, create (watched before it exists)", sandbox(function(at, dir)
+            assert(fs.write(at("f.txt"), "1"))
+            local w = watch(at("f.txt"))
+            assert(fs.write(at("f.txt"), "22"))
+            test.eq(next_batch(w, dir), {"modify f.txt"})
+            assert(fs.remove(at("f.txt")))
+            test.eq(next_batch(w, dir), {"remove f.txt"})
+            assert(fs.write(at("f.txt"), "333"))
+            test.eq(next_batch(w, dir), {"create f.txt"})
+            w:close()
+        end))
+
+        test("only the watched file, not its neighbours", sandbox(function(at, dir)
+            assert(fs.write(at("f.txt"), "1"))
+            local w = watch(at("f.txt"))
+            assert(fs.write(at("other.txt"), "x"))
+            test.eq(w:wait(0.3), {})
+            w:close()
+        end))
+
+        test("an atomic save is one modify", sandbox(function(at, dir)
+            assert(fs.write(at("f.txt"), "old"))
+            local w = watch(at("f.txt"))
+            assert(fs.write(at(".f.txt.tmp"), "new contents"))
+            assert(fs.rename(at(".f.txt.tmp"), at("f.txt")))
+            test.eq(next_batch(w, dir), {"modify f.txt"})
+            w:close()
+        end))
+
+        test("remove and create in one batch is a modify; a burst is one event", sandbox(function(at, dir)
+            assert(fs.write(at("f.txt"), "1"))
+            local w = watch(at("f.txt"))
+            assert(fs.remove(at("f.txt")))
+            assert(fs.write(at("f.txt"), "2"))
+            test.eq(next_batch(w, dir), {"modify f.txt"})
+            for i = 1, 20 do
+                assert(fs.append(at("f.txt"), tostring(i)))
+            end
+            test.eq(next_batch(w, dir), {"modify f.txt"})
+            w:close()
+        end))
+
+        test("a directory: its entries, sorted; a subdirectory is never modified", sandbox(function(at, dir)
+            assert(fs.write(at("b.txt"), "b"))
+            assert(fs.write(at("c.txt"), "c"))
+            assert(fs.mkdir(at("sub")))
+            local w = watch(dir)
+            assert(fs.write(at("a.txt"), "a"))
+            assert(fs.write(at("b.txt"), "bb"))
+            assert(fs.remove(at("c.txt")))
+            assert(fs.write(at("sub/inner.txt"), "not watched: not recursive"))
+            test.eq(next_batch(w, dir), {"create a.txt", "modify b.txt", "remove c.txt"})
+            w:close()
+        end))
+
+        test("recursive: new subdirectories and what is created in them", sandbox(function(at, dir)
+            local w = watch(dir, {recursive = true})
+            assert(fs.mkdir(at("new/deeper"), {parents = true}))
+            assert(fs.write(at("new/deeper/file.txt"), "x"))
+            test.eq(next_batch(w, dir), {"create new", "create new/deeper", "create new/deeper/file.txt"})
+            assert(fs.write(at("new/deeper/file.txt"), "xy"))
+            test.eq(next_batch(w, dir), {"modify new/deeper/file.txt"})
+            w:close()
+        end))
+
+        test("a removed directory reports its entries and is no longer watched", sandbox(function(at, dir)
+            assert(fs.write(at("d/x.txt"), "x", {parents = true}))
+            local w = watch(at("d"))
+            assert(fs.remove(at("d"), {recursive = true}))
+            test.eq(next_batch(w, dir), {"remove d", "remove d/x.txt"})
+            assert(fs.write(at("d/y.txt"), "y", {parents = true}))
+            test.eq(w:wait(0.3), {})
+            w:close()
+        end))
+
+        test("add, remove; wait with a timeout and nothing changed", sandbox(function(at, dir)
+            assert(fs.write(at("a.txt"), "a"))
+            assert(fs.write(at("b.txt"), "b"))
+            local w = watch()
+            test.eq(w:add(at("a.txt")), true)
+            test.eq(w:add(at("b.txt")), true)
+            test.eq(w:remove(at("b.txt")), true)
+            test.eq(w:remove(at("never-added")), true)
+            test.eq(w:wait(0.2), {})
+            assert(fs.write(at("b.txt"), "bb"))
+            assert(fs.write(at("a.txt"), "aa"))
+            test.eq(next_batch(w, dir), {"modify a.txt"})
+            test.eq(w:close(), true)
+            test.eq(w:close(), true)
+            test.raises(function() w:wait(0.1) end, "closed watcher")
+        end))
+
+        test("events() yields one event at a time", sandbox(function(at, dir)
+            local w = watch(dir)
+            assert(fs.write(at("a.txt"), "a"))
+            assert(fs.write(at("b.txt"), "b"))
+            local next_event = w:events()
+            local first, second = next_event(), next_event()
+            test.eq({first.kind, first.path, second.kind, second.path}, {"create", at("a.txt"), "create", at("b.txt")})
+            w:close()
+        end))
+
+        test("errors: a missing directory; bad arguments", sandbox(function(at)
+            test.eq(select(3, fs.watch(at("missing/f.txt"), backend.opts)), "not_found")
+            local w = watch()
+            test.eq(select(3, w:add(at("missing/dir"))), "not_found")
+            test.raises(function() w:add(42) end, "bad argument #1 to 'add'")
+            test.raises(function() fs.watch(nil, {colour = 1}) end, 'unknown option "colour"')
+            w:close()
+        end))
+    end)
+end
+
 test("std.fs alias", function()
     test.ok(require("std.fs") == fs)
 end)

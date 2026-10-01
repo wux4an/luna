@@ -81,8 +81,12 @@ Options of `fs.watch`: `recursive` (default for every path, `false`),
   its inode; one on its directory is not.
 - **Before/after states**: the watcher keeps a snapshot (`lstat`: type,
   size, mtime, inode) of every watched path and of the entries of watched
-  directories; a batch compares them for the paths the kernel named.
-  `IN_Q_OVERFLOW` makes the next batch compare everything.
+  directories, and **rescans everything it watches** on each wake-up: the
+  backend only says *something may have changed* (inotify: an event
+  arrived; polling: the interval passed). Both backends therefore report
+  exactly the same events, and an inotify overflow needs no special case.
+  For what luna watches (the files a program loaded) a rescan costs
+  microseconds.
 - **Polling**: the same snapshots, rebuilt every interval; used when
   asked or when inotify is unavailable (`EMFILE`, `ENOSPC` from the watch
   limits, `ENOSYS`).
@@ -113,3 +117,15 @@ backend name. The same file runs as a binary under qemu.
    atomic saves, and the same model for both backends.
 2. Batches are reduced to one event per path from the before and after
    states, so callers never see `remove`+`create` for a save.
+
+### Taken during implementation
+
+3. **A directory is only created or removed, never modified**: its mtime
+   changes with its entries, and with polling that would report the
+   directory when a file inside it changes, which inotify on the parent
+   would not. Its entries are watched (or not) on their own.
+4. The core gets two small primitives (`clock`, `pause`) instead of
+   requiring `@std.time`, so a program using `fs` does not link `time`.
+5. A change with the same size within the same mtime (nanoseconds) is not
+   seen by the snapshot; inotify cannot help it either, since events are
+   only a wake-up.

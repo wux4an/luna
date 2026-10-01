@@ -823,6 +823,265 @@ function fs.glob(pattern, opts)
     return core.sort(results)
 end
 
+-- --- Watching -------------------------------------------------------------------------
+
+---@class std.fs.event
+---@field path string the watched path, or it joined with the entry's relative path
+---@field kind "create"|"modify"|"remove"
+
+---@class std.fs.watcher
+---@field backend "inotify"|"poll"
+local Watcher = {}
+Watcher.__index = Watcher
+
+-- What a snapshot compares. A directory is only created or removed, never
+-- modified: its mtime changes with its entries, which are watched (or
+-- not) on their own.
+local function same(a, b)
+    if a.type ~= b.type or a.inode ~= b.inode then
+        return false
+    end
+    return a.type == "dir" or (a.size == b.size and a.mtime == b.mtime)
+end
+
+-- Adds to `snapshot` the state of `p` and, for a directory, of its entries
+-- (all of them below with `recursive`). Links are not followed.
+local function scan(snapshot, p, is_watched_dir, recursive)
+    local info = core.stat(p, false, "fs.watch")
+    snapshot[p] = info or false
+    if not info or info.type ~= "dir" or not is_watched_dir then
+        return
+    end
+    local names = core.list(p, "fs.watch")
+    for _, name in ipairs(names or {}) do
+        local child = path.join(p, name)
+        local child_info = core.stat(child, false, "fs.watch")
+        snapshot[child] = child_info or false
+        if recursive and child_info and child_info.type == "dir" then
+            scan(snapshot, child, true, true)
+        end
+    end
+end
+
+-- The state of everything watched, as {path = stat | false}.
+function Watcher:_snapshot()
+    local snapshot = {}
+    for p, spec in pairs(self._watched) do
+        scan(snapshot, p, spec.dir, spec.recursive)
+    end
+    return snapshot
+end
+
+-- One event per path whose state differs between `before` and `after`,
+-- sorted bytewise by path.
+local function diff(before, after)
+    local kinds = {}
+    for p, a in pairs(before) do
+        local b = after[p]
+        if a and b then
+            if not same(a, b) then
+                kinds[p] = "modify"
+            end
+        elseif a then
+            kinds[p] = "remove"
+        end
+    end
+    for p, b in pairs(after) do
+        if b and not before[p] then
+            kinds[p] = "create"
+        end
+    end
+    local paths = {}
+    for p in pairs(kinds) do
+        paths[#paths + 1] = p
+    end
+    core.sort(paths)
+    local events = {}
+    for i, p in ipairs(paths) do
+        events[i] = {path = p, kind = kinds[p]}
+    end
+    return events
+end
+
+local function check_watcher(self, method)
+    if getmetatable(self) ~= Watcher then
+        error(("bad self to '%s' (fs.watcher expected)"):format(method), 3)
+    end
+    if self._closed then
+        error(("watcher:%s: closed watcher"):format(method), 3)
+    end
+end
+
+--- Watches one more path (a file, which may not exist yet, or a directory).
+---@param p string
+---@param opts? {recursive?: boolean}
+---@return true? ok
+---@return string? err
+---@return string? code
+function Watcher:add(p, opts)
+    check_watcher(self, "add")
+    check_string(1, "add", p)
+    opts = check_options(2, "watcher:add", opts, {recursive = true})
+    local info = core.stat(p, true, "fs.watch")
+    if not info then
+        -- A file that does not exist yet: its directory must.
+        local dir_info, err, code = core.stat(path.dirname(p), true, "fs.watch")
+        if not dir_info then
+            return nil, err, code
+        end
+        if dir_info.type ~= "dir" then
+            return nil, ("fs.watch: %s: not a directory"):format(path.dirname(p)), "not_dir"
+        end
+    end
+    local recursive = opts.recursive
+    if recursive == nil then
+        recursive = self._recursive
+    end
+    self._watched[p] = {dir = info ~= nil and info.type == "dir", recursive = recursive and true or false}
+    scan(self._snapshot_state, p, self._watched[p].dir, self._watched[p].recursive)
+    return true
+end
+
+--- Stops watching a path (one that is not watched is fine).
+---@param p string
+---@return true
+function Watcher:remove(p)
+    check_watcher(self, "remove")
+    check_string(1, "remove", p)
+    self._watched[p] = nil
+    self._snapshot_state = self:_snapshot()
+    return true
+end
+
+--- Waits for the next batch of changes: one event per path, sorted. With
+--- `timeout` (seconds), `{}` if nothing changed by then.
+---
+--- ```lua
+--- for _, event in ipairs(assert(watcher:wait())) do print(event.kind, event.path) end
+--- ```
+---@param timeout? number
+---@return std.fs.event[]? events
+---@return string? err
+---@return string? code
+function Watcher:wait(timeout)
+    check_watcher(self, "wait")
+    if timeout ~= nil and (type(timeout) ~= "number" or timeout < 0) then
+        error("watcher:wait: timeout must be a number of seconds, 0 or more", 2)
+    end
+    local started = core.clock()
+    local base = self._snapshot_state
+    local last = base
+    local batch_started, quiet_since
+    while true do
+        local now = core.clock()
+        if not batch_started and timeout and now - started >= timeout then
+            return {}
+        end
+        local pause = self._interval
+        if not batch_started and timeout then
+            pause = math.min(pause, math.max(0, timeout - (now - started)))
+        end
+        core.pause(pause)
+        local current = self:_snapshot()
+        now = core.clock()
+        if #diff(last, current) > 0 then
+            last = current
+            batch_started = batch_started or now
+            quiet_since = now
+        end
+        if batch_started and (now - quiet_since >= self._debounce or now - batch_started >= 1) then
+            local events = diff(base, last)
+            self._snapshot_state = last
+            -- A watched directory that is gone is no longer watched.
+            for p, spec in pairs(self._watched) do
+                if spec.dir and not last[p] then
+                    self._watched[p] = nil
+                end
+            end
+            if #events > 0 then
+                return events
+            end
+            base, batch_started = last, nil -- created and removed again: nothing happened
+        end
+    end
+end
+
+--- An iterator over events, one at a time, waiting for each.
+---@return fun(): std.fs.event
+function Watcher:events()
+    check_watcher(self, "events")
+    local queue, at = {}, 1
+    return function()
+        while at > #queue do
+            queue, at = assert(self:wait()), 1
+        end
+        at = at + 1
+        return queue[at - 1]
+    end
+end
+
+--- Stops watching; closing twice is fine.
+---@return true
+function Watcher:close()
+    if not self._closed then
+        self._closed = true
+        self._watched = {}
+    end
+    return true
+end
+
+local WATCH_OPTIONS = {recursive = true, debounce = true, poll = true}
+
+--- Watches files and directories for changes. `paths` is a string or an
+--- array (or nothing: add them later). Options: `recursive` (directories'
+--- whole trees), `debounce` (seconds a batch waits for quiet, 0.05), `poll`
+--- (`true` or an interval in seconds: poll instead of the system's
+--- notifications). Each batch has one event per path, `create`, `modify` or
+--- `remove`, from its state before and after: an atomic save is a `modify`.
+---
+--- ```lua
+--- local watcher = assert(fs.watch({"src", "Luna.toml"}, {recursive = true}))
+--- for event in watcher:events() do print(event.kind, event.path) end
+--- ```
+---@param paths? string|string[]
+---@param opts? {recursive?: boolean, debounce?: number, poll?: boolean|number}
+---@return std.fs.watcher? watcher
+---@return string? err
+---@return string? code
+function fs.watch(paths, opts)
+    opts = check_options(2, "fs.watch", opts, WATCH_OPTIONS)
+    if type(paths) == "string" then
+        paths = {paths}
+    elseif paths ~= nil and type(paths) ~= "table" then
+        arg_error(1, "watch", "string or table", paths)
+    end
+    local debounce = opts.debounce or 0.05
+    if type(debounce) ~= "number" or debounce < 0 then
+        error("fs.watch: debounce must be a number of seconds, 0 or more", 2)
+    end
+    local interval = 0.25
+    if type(opts.poll) == "number" then
+        if opts.poll <= 0 then
+            error("fs.watch: poll must be true or an interval in seconds", 2)
+        end
+        interval = opts.poll
+    end
+    local watcher = setmetatable({
+        backend = "poll", _watched = {}, _snapshot_state = {}, _recursive = opts.recursive and true or false,
+        _debounce = debounce, _interval = interval,
+    }, Watcher)
+    for _, p in ipairs(paths or {}) do
+        if type(p) ~= "string" then
+            arg_error(1, "watch", "array of strings", p)
+        end
+        local ok, err, code = watcher:add(p)
+        if not ok then
+            return nil, err, code
+        end
+    end
+    return watcher
+end
+
 ---@class std.fs.file An open file (`fs.open`) or a standard stream.
 ---@field path string the path it was opened with, or "<stdin>", "<stdout>", "<stderr>"
 ---@field read fun(self: std.fs.file, n: integer): string?, string?, string? up to n bytes; nil at the end

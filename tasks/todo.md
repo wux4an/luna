@@ -7,7 +7,7 @@ runtime also need `xmake bootstrap`.
 - [x] **T1: specs and plan**
   - Files: `docs/specs/{watch,std-fs-watch,run-watch,test-watch}.md`, `tasks/`. (S)
 
-- [ ] **T2: `fs.watch` model with the polling backend**
+- [x] **T2: `fs.watch` model with the polling backend**
   - Acceptance: the spec's API and event rules (one event per path from before/after states, batches with debounce and a 1 s cap, files not yet created, directories, `recursive` with new subdirectories, removed directories) with `poll`.
   - Verify: `tests/std/fs_test.lua` (watch, `poll = 0.02`), run and binaries.
   - Files: `src/std/fs/fs.lua`, tests. (M)
