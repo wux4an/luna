@@ -740,6 +740,17 @@ for _, backend in ipairs(WATCH_BACKENDS) do
             test.raises(function() w:wait(0.1) end, "closed watcher")
         end))
 
+        test("a change before add or remove is not lost", sandbox(function(at, dir)
+            assert(fs.write(at("a.txt"), "a"))
+            assert(fs.write(at("b.txt"), "b"))
+            local w = watch(dir)
+            assert(fs.remove(at("a.txt")))      -- happens before the next wait...
+            assert(w:add(at("b.txt")))          -- ...and an add must not hide it
+            assert(w:remove(at("never-added")))
+            test.eq(next_batch(w, dir), {"remove a.txt"})
+            w:close()
+        end))
+
         test("events() yields one event at a time", sandbox(function(at, dir)
             local w = watch(dir)
             assert(fs.write(at("a.txt"), "a"))

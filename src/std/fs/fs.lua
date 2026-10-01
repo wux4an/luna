@@ -863,6 +863,34 @@ local function scan(snapshot, p, is_watched_dir, recursive)
     end
 end
 
+-- The current state of what is watched, keeping the recorded state of every
+-- path the snapshot already had: changes since the last batch stay pending
+-- (add and remove must not hide them). New paths take their current state.
+function Watcher:_rebase()
+    local current = self:_snapshot()
+    local old = self._snapshot_state
+    for p, state in pairs(old) do
+        -- Gone since (a pending remove) or still there: the old state, if
+        -- the path is still covered by a watch.
+        if current[p] ~= nil or self:_covers(p) then
+            current[p] = state
+        end
+    end
+    self._snapshot_state = current
+end
+
+-- Whether `p` is watched: itself, an entry of a watched directory, or
+-- below a recursive one.
+function Watcher:_covers(p)
+    local dir = path.dirname(p)
+    for w, spec in pairs(self._watched) do
+        if p == w or (spec.dir and (dir == w or (spec.recursive and path.starts_with(p, w)))) then
+            return true
+        end
+    end
+    return false
+end
+
 -- The state of everything watched, as {path = stat | false}. With inotify,
 -- the directories to be notified about follow it: the directory of each
 -- watched file, each watched directory and, recursively, its
@@ -982,7 +1010,7 @@ function Watcher:add(p, opts)
         recursive = self._recursive
     end
     self._watched[p] = {dir = info ~= nil and info.type == "dir", recursive = recursive and true or false}
-    self._snapshot_state = self:_snapshot()
+    self:_rebase()
     return true
 end
 
@@ -993,7 +1021,7 @@ function Watcher:remove(p)
     check_watcher(self, "remove")
     check_string(1, "remove", p)
     self._watched[p] = nil
-    self._snapshot_state = self:_snapshot()
+    self:_rebase()
     return true
 end
 

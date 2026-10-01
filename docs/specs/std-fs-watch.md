@@ -136,3 +136,8 @@ backend name. The same file runs as a binary under qemu.
    (`ENOSPC`/`EMFILE` from the watch limits), the watcher switches to
    polling on the spot and `backend` says so. That path is not covered by
    a test: the limits cannot be reached without changing the system.
+8. **`add` and `remove` keep pending changes**: they rebuild what is
+   watched but keep the recorded state of every path still covered,
+   removed ones included, so a change made between two `wait`s is
+   reported even if `add` runs in between (found by `luna test --watch`,
+   which adds traced files while tests edit them).
