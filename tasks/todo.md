@@ -17,13 +17,13 @@ runtime also need `xmake bootstrap`.
   - Verify: `tests/std/fs_test.lua` for both backends, also under qemu; `xmake bootstrap`.
   - Files: `src/std/fs/{native.c,fs.lua}`, tests. (M)
 
-- [ ] **T4: load trace**
+- [x] **T4: load trace**
   - Acceptance: `LUNA_TRACE` lists the entry, every module loaded from disk and `@std.embed` disk reads, appended as loaded; unset for the program's children; nothing in binaries.
   - Verify: `tests/lua/run.sh`; `xmake bootstrap`.
   - Files: `src/runtime/runtime.{c,h}`, `src/std/embed/native.c`, tests. (S)
 
 ### Checkpoint 1
-- [ ] `xmake smoke` and `xmake bootstrap` green
+- [x] `xmake smoke` and `xmake bootstrap` green
 
 - [ ] **T5: `luna run --watch`**
   - Acceptance: the spec's command, restarts on loaded files only, TERM then KILL, programs that end and servers, late requires, syntax error fixed by saving, `--clear`, project mode, Ctrl-C.

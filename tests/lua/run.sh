@@ -52,6 +52,42 @@ got="$(printf 'first\nrest\nof it' | env -i "$luna" run "$out/stdin.lua" 2>&1)"
 [ "$got" = "$(printf 'first\trest\nof it')" ] && pass "@std.fs: fs.stdin reads lines and the rest" \
     || fail "@std.fs: fs.stdin reads lines and the rest" "$got"
 
+# Load trace (docs/specs/run-watch.md): every file loaded from disk, as
+# absolute paths, appended as loaded; hidden from the program and its children.
+app="$(cd tests/build/fixtures/app && pwd)"
+env -i LUNA_TRACE="$out/trace" "$luna" run tests/build/fixtures/app/main.lua >/dev/null 2>&1
+got="$(sort "$out/trace" 2>/dev/null | tr '\n' ' ')"
+# cycle_b.lua is only required inside a function that never runs: not loaded.
+want="$(printf '%s\n' "$app/main.lua" "$app/util.lua" "$app/pkg/sub.lua" "$app/lib/helper.lua" \
+    "$app/cycle_a.lua" | sort | tr '\n' ' ')"
+[ "$got" = "$want" ] && pass "trace: the entry and every module, absolute" \
+    || fail "trace: the entry and every module, absolute" "$(printf 'got:  %s\nwant: %s' "$got" "$want")"
+
+mkdir -p "$out/traced"
+printf 'hello\n' > "$out/traced/data.txt"
+printf 'io.write("[", tostring(os.getenv("LUNA_TRACE")), "]")\n' > "$out/traced/child.lua"
+cat > "$out/traced/main.lua" <<'EOF'
+local embed = require("@std.embed")
+embed.file("data.txt")
+io.write(tostring(os.getenv("LUNA_TRACE")), " ")
+local exe = require("@std.env").executable()
+io.write(assert(require("@std.process").output({exe, "run", arg[1]})))
+EOF
+command rm -f "$out/trace"
+got="$(env -i LUNA_TRACE="$out/trace" "$luna" run "$out/traced/main.lua" "$out/traced/child.lua" 2>&1)"
+traced="$(sort "$out/trace" | tr '\n' ' ')"
+want="$(printf '%s\n' "$out/traced/main.lua" "$out/traced/data.txt" | sort | tr '\n' ' ')"
+if [ "$got" = "nil [nil]" ] && [ "$traced" = "$want" ]; then
+    pass "trace: @std.embed reads; unset for the program and not passed to its children"
+else fail "trace: @std.embed reads; unset for the program and not passed to its children" \
+    "$(printf 'output: %s\ntrace:  %s\nwant:   %s' "$got" "$traced" "$want")"; fi
+
+command rm -f "$out/trace"
+env -i LUNA_CACHE_DIR="$out/cache" "$luna" build -q tests/build/fixtures/app/main.lua -o "$out/app-bin" >/dev/null 2>&1
+env -i LUNA_TRACE="$out/trace" "$out/app-bin" >/dev/null 2>&1
+[ ! -s "$out/trace" ] && pass "trace: a binary loads nothing from disk and traces nothing" \
+    || fail "trace: a binary loads nothing from disk and traces nothing" "$(cat "$out/trace")"
+
 # Chunknames are relative to the project root, or to the entry's directory
 # for a single file: the same error from any current directory.
 first_line() { printf '%s\n' "$1" | head -n 1; }

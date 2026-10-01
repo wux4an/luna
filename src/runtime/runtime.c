@@ -20,10 +20,12 @@
 #include "lualib.h"
 
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 /* Adds a traceback to the error message, like lua.c. */
 static int traceback(lua_State *L) {
@@ -109,7 +111,38 @@ static const char *relative_to(const char *root, const char *path) {
     return path;
 }
 
+/* --- Load trace ------------------------------------------------------------------- */
+
+static int trace_fd = -1;
+
+static void trace_begin(void) {
+    const char *file = getenv("LUNA_TRACE");
+    if (file && *file)
+        trace_fd = open(file, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0600);
+    /* Not for the programs this one starts. */
+    unsetenv("LUNA_TRACE");
+}
+
+void luna_runtime_trace(const char *path) {
+    if (trace_fd < 0)
+        return;
+    char *absolute = path[0] == '/' ? NULL : realpath(path, NULL);
+    const char *name = absolute ? absolute : path;
+    size_t size = strlen(name);
+    char *line = malloc(size + 2);
+    if (line) {
+        memcpy(line, name, size);
+        line[size] = '\n';
+        /* One write per line: with O_APPEND, lines never interleave. */
+        ssize_t written = write(trace_fd, line, size + 1);
+        (void)written;
+        free(line);
+    }
+    free(absolute);
+}
+
 int luna_runtime_load_file(lua_State *L, const char *root, const char *path) {
+    luna_runtime_trace(path); /* watched even if it fails to load: fixing it reruns */
     FILE *file = fopen(path, "rb");
     if (!file) {
         lua_pushfstring(L, "cannot open %s: %s", path, strerror(errno));
@@ -200,6 +233,7 @@ void luna_runtime_use_root(lua_State *L, const char *root, const char *dir) {
 
 int luna_runtime_main(const char *progname, int argc, const char **argv,
                       luna_preload_fn preload, luna_load_fn load, void *data) {
+    trace_begin();
     lua_State *L = luaL_newstate();
     if (!L) {
         fprintf(stderr, "%s: out of memory for the Lua state\n", progname);

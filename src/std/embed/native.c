@@ -187,11 +187,19 @@ static int fs_read(lua_State *L) {
     const Entry *entry = find(fs, path);
     if (!entry)
         return is_dir(fs, path) ? fail(L, path, "is_dir", "is a directory") : fail(L, path, "not_found", "no such file");
-    if (entry->data || entry->size == 0 || !fs->dir) {
+    if (entry->data || !fs->dir) {
         lua_pushlstring(L, entry->data ? (const char *)entry->data : "", entry->data ? entry->size : 0);
         return 1;
     }
+    /* From disk (`luna run`): the read goes into the load trace. */
     char *full = join(fs->dir, entry->path);
+    if (full)
+        luna_runtime_trace(full);
+    if (entry->size == 0) {
+        free(full);
+        lua_pushliteral(L, "");
+        return 1;
+    }
     FILE *file = full ? fopen(full, "rb") : NULL;
     free(full);
     if (!file)
@@ -424,6 +432,8 @@ static int embed_file(lua_State *L) {
     }
     char *full = join(dir, list.paths[0]);
     luna_embed_list_free(&list);
+    if (full)
+        luna_runtime_trace(full);
     FILE *file = full ? fopen(full, "rb") : NULL;
     free(full);
     if (!file)

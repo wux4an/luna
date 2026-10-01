@@ -57,6 +57,12 @@ char *luna_runtime_find_root(const char *dir);
  * is stored in the registry. */
 void luna_runtime_use_root(lua_State *L, const char *root, const char *dir);
 
+/* The load trace (docs/specs/run-watch.md): luna_runtime_main reads and
+ * unsets LUNA_TRACE; then every file loaded from disk is appended to the
+ * file it names, one absolute path per line, as it is loaded. Binaries
+ * never start it, so luna_runtime_trace does nothing there. */
+void luna_runtime_trace(const char *path);
+
 /* Loads the file at `path` (absolute) with a chunkname relative to `root`.
  * Like luaL_loadfile: 0 with the function on top, or an error code with the
  * message on top. */

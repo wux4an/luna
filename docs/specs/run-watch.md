@@ -105,3 +105,15 @@ nothing in a binary).
 2. The trace is written by the child itself, as it loads, rather than
    guessed by the watcher from the source: dynamic `require`s and
    `@std.embed` reads count.
+
+### Taken during implementation
+
+3. A file is traced **before** it is read, so a module with a syntax
+   error (or one that cannot be opened) is still watched: fixing it
+   restarts the program.
+4. Only what actually runs is traced: a `require` inside a function that
+   never runs loads nothing (unlike `luna build`, which follows every
+   literal `require`). It is traced the first time it runs.
+5. `@std.embed` disk reads are traced, empty files included; the list of
+   files an `embed.files` pattern matches is not (a new file under an
+   embedded directory restarts nothing until something reads it).
