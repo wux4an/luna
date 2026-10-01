@@ -25,7 +25,7 @@ runtime also need `xmake bootstrap`.
 ### Checkpoint 1
 - [x] `xmake smoke` and `xmake bootstrap` green
 
-- [ ] **T5: `luna run --watch`**
+- [x] **T5: `luna run --watch`**
   - Acceptance: the spec's command, restarts on loaded files only, TERM then KILL, programs that end and servers, late requires, syntax error fixed by saving, `--clear`, project mode, Ctrl-C.
   - Verify: `tests/watch/run_test.lua` (in `xmake smoke`); `xmake bootstrap`.
   - Files: `src/cmd/cmd_run.c`, `src/run/watch.lua`, `xmake.lua`, `tests/watch/`. (L)

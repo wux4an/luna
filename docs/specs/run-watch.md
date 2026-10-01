@@ -117,3 +117,13 @@ nothing in a binary).
 5. `@std.embed` disk reads are traced, empty files included; the list of
    files an `embed.files` pattern matches is not (a new file under an
    embedded directory restarts nothing until something reads it).
+6. **Changes between loading and watching**: the watcher reads the trace
+   every 0.1 s, so a file can change after the program loaded it but
+   before it is watched. A traced file whose mtime is later than the
+   start of the run (the mtime of the emptied trace file, on the same
+   clock) counts as changed: no edit is ever missed.
+7. `luna_runtime_main` passes the first argument as `arg[0]`; the
+   pipeline reads `{arg[0], ...}`.
+8. Two small public additions came with it: `child:read(n, timeout)`
+   (docs/specs/std-process.md) for the tests' driver, and
+   `file:is_terminal()` (docs/specs/std-fs.md) to dim the separators.

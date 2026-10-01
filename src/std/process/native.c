@@ -485,14 +485,25 @@ static int child_close_stdin(lua_State *L) {
     return 1;
 }
 
-/* Reads more of stdout into `pending`, blocking until something arrives.
- * Returns 1, 0 at the end, -1 on error (errno). */
-static int fill(Child *child) {
+/* Reads more of stdout into `pending`, waiting until something arrives
+ * (at most `deadline`, a monotonic time; 0: no limit). Returns 1, 0 at the
+ * end, -1 on error (errno), -2 when the deadline passed. */
+static int fill(Child *child, double deadline) {
     char chunk[65536];
     for (;;) {
+        int ms = -1;
+        if (deadline > 0) {
+            double left = deadline - monotonic();
+            if (left <= 0)
+                return -2;
+            ms = (int)(left * 1000) + 1;
+        }
         struct pollfd p = {child->out, POLLIN, 0};
-        if (poll(&p, 1, -1) < 0 && errno != EINTR)
+        int ready = poll(&p, 1, ms);
+        if (ready < 0 && errno != EINTR)
             return -1;
+        if (ready == 0)
+            return -2;
         ssize_t n = read(child->out, chunk, sizeof(chunk));
         if (n > 0) {
             if (child->pending_at > 0 && child->pending_at == child->pending.size)
@@ -516,15 +527,22 @@ static size_t available(const Child *child) {
     return child->pending.size - child->pending_at;
 }
 
-/* child:read(n?) -> up to n bytes (what is available, waiting for at least
- * one) | nil at the end | nil, message, code */
+/* child:read(n?, timeout?) -> up to n bytes (what is available, waiting
+ * for at least one, at most `timeout` seconds) | nil at the end
+ * | nil, message, code ("timeout" when nothing arrived in time) */
 static int child_read(lua_State *L) {
     Child *child = check_child(L);
     lua_Integer n = luaL_optinteger(L, 2, 0);
     luaL_argcheck(L, n >= 0, 2, "must be 0 or more");
+    double timeout = luaL_optnumber(L, 3, -1);
     need_pipe(L, child->stdout_pipe ? 0 : -1, "stdout", "read");
-    if (available(child) == 0 && child->out >= 0 && fill(child) < 0)
-        return luna_std_fail_errno(L, "child:read", "stdout", errno);
+    if (available(child) == 0 && child->out >= 0) {
+        int result = fill(child, timeout >= 0 ? monotonic() + (timeout > 0 ? timeout : 1e-9) : 0);
+        if (result == -2)
+            return luna_std_fail(L, "child:read", "timeout", "nothing arrived on stdout in %f s", timeout);
+        if (result < 0)
+            return luna_std_fail_errno(L, "child:read", "stdout", errno);
+    }
     size_t count = available(child);
     if (count == 0) {
         lua_pushnil(L);
@@ -555,7 +573,7 @@ static int next_line(lua_State *L, Child *child) {
             child->pending_at = child->pending.size;
             return 1;
         }
-        if (fill(child) < 0)
+        if (fill(child, 0) < 0)
             return -1;
     }
 }

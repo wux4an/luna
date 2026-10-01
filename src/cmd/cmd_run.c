@@ -87,7 +87,16 @@ static char *project_entry(void) {
     return entry;
 }
 
+/* `luna run --watch`: an embedded Lua pipeline (src/run/watch.lua). */
+static int load_watch(lua_State *L, void *unused) {
+    (void)unused;
+    return luna_compiler_load(L, "luna.run.watch");
+}
+
 int cmd_run(int argc, const char **argv) {
+    /* The watch flags come before the file (docs/specs/run-watch.md). */
+    if (argc >= 1 && (strcmp(argv[0], "--watch") == 0 || strcmp(argv[0], "--clear") == 0))
+        return luna_runtime_main("luna run", argc, argv, preload, load_watch, NULL);
     if (argc >= 1 && strcmp(argv[0], "--") != 0) {
         /* arg[0] = script, arg[1..] = arguments, as in lua.c. */
         return luna_runtime_main("luna", argc, argv, preload, load_script, (void *)argv[0]);

@@ -93,7 +93,7 @@ result says how it went. `output` is the function that treats it as one.
 | `child.pid` | Process id |
 | `child:write(data)` | `true` (stdin `"pipe"`); blocks until written |
 | `child:close_stdin()` | `true`; the program sees end of file |
-| `child:read(n?)` | Up to `n` bytes (default: what is available, blocking for at least one) from stdout `"pipe"`; `nil` at end of file |
+| `child:read(n?, timeout?)` | Up to `n` bytes (default: what is available, blocking for at least one, at most `timeout` seconds: then `nil, message, "timeout"`) from stdout `"pipe"`; `nil` at end of file |
 | `child:lines()` | Iterator over stdout lines (without `\n`) |
 | `child:wait(timeout?)` | The result (captured streams filled); with `timeout`, `nil, message, "timeout"` if still running (the child keeps running) |
 | `child:kill(signal?)` | `true`; `"TERM"` by default |

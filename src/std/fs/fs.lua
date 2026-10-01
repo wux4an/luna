@@ -1158,6 +1158,7 @@ end
 ---@field sync fun(self: std.fs.file): true?, string?, string? once the data is on disk
 ---@field stat fun(self: std.fs.file): std.fs.stat?, string?, string?
 ---@field close fun(self: std.fs.file): true?, string?, string? closing twice is fine
+---@field is_terminal fun(self: std.fs.file): boolean whether it is a terminal (fs.stdout:is_terminal())
 
 local HOW = {r = true, w = true, a = true, rw = true, x = true}
 local OPEN_OPTIONS = {mode = true, parents = true}

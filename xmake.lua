@@ -280,7 +280,7 @@ else
 
         -- Embedded Lua sources (src/core/embedded.h): the `luna build` and
         -- `luna test` pipelines and the project model
-        -- (src/{build,project,test}/*.lua -> luna.{build,project,test}.*) and the Lua
+        -- (src/{build,project,run,test}/*.lua -> luna.{build,project,run,test}.*) and the Lua
         -- of the @std modules: src/std/<name>/<name>.lua of a Lua module (no native.c)
         -- or of a mixed one (native.c too). In a native module it is a `---@meta`
         -- annotation stub and is not embedded (docs/specs/std-conventions.md).
@@ -288,7 +288,7 @@ else
             import("embed_lua", {rootdir = path.join(os.projectdir(), "scripts/xmake")})
             local root = os.projectdir()
             local modules = {}
-            for _, pipeline in ipairs({"build", "project", "test"}) do
+            for _, pipeline in ipairs({"build", "project", "run", "test"}) do
                 for _, file in ipairs(os.files(path.join(root, "src", pipeline, "*.lua"))) do
                     table.insert(modules, {name = ("luna.%s.%s"):format(pipeline, path.basename(file)),
                                            file = file, chunkname = "@" .. path.relative(file, root)})
@@ -347,6 +347,7 @@ task("smoke")
         os.execv("sh", {"tests/lua/run.sh"})
         os.execv("sh", {"tests/test/run.sh"})
         os.execv("sh", {"tests/std/run.sh"})
+        os.execv("sh", {"tests/watch/run.sh"})
         os.execv("sh", {"tests/project/run.sh"})
         os.execv("sh", {"tests/build/run.sh"})
         os.execv("sh", {"tests/build/build.sh"})
@@ -420,6 +421,7 @@ task("bootstrap")
         os.execv("sh", {"tests/lua/run.sh"}, {envs = envs})
         os.execv("sh", {"tests/test/run.sh"}, {envs = envs})
         os.execv("sh", {"tests/std/run.sh"}, {envs = envs})
+        os.execv("sh", {"tests/watch/run.sh"}, {envs = envs})
         os.execv("sh", {"tests/project/run.sh"}, {envs = envs})
         os.execv("sh", {"tests/build/run.sh"}, {envs = envs})
         os.execv("sh", {"tests/build/build.sh"}, {envs = envs})

@@ -102,6 +102,7 @@ File methods (all failures `nil, message, code`, except as noted):
 | `f:sync()` | `true` once the data is on disk (`fsync`) |
 | `f:stat()` | Like `fs.stat`, for the open file |
 | `f:close()` | `true`; closing twice is fine. The standard streams cannot be closed (`invalid`). |
+| `f:is_terminal()` | Whether it is a terminal (`fs.stderr:is_terminal()`) |
 | `f.path` | The path it was opened with (`"<stdin>"`… for the streams) |
 
 A file object that is garbage collected is closed. Reading a file opened
