@@ -194,3 +194,27 @@ The same file runs in a built binary on the three targets.
    to it, so Ctrl-C ends Luna and every child in both cases. The same code
    serves `luna test`, whose files run in their own groups.
 4. Pipelines (`a | b`) and a shell helper are out of this round.
+
+### Taken during implementation
+
+5. **One `poll` loop** (`drain`) feeds stdin and drains the captured
+   outputs with growable C buffers (two `luaL_Buffer`s cannot be open at
+   once), then waits for the exit: blocking `waitpid` without a deadline,
+   5 ms `WNOHANG` steps with one. Output a grandchild keeps open is waited
+   for until EOF, as Go and Python do; a timeout ends that wait too.
+6. **SIGPIPE** is blocked only around each write to a child's stdin and
+   consumed if raised: Luna never dies when a child closes its stdin, and
+   the program's own disposition of SIGPIPE is never changed.
+7. **Inherited descriptors**: before spawning, every descriptor above 2
+   listed in `/proc/self/fd` is marked `FD_CLOEXEC` (`io.open` uses
+   `fopen` without `e`); children start with an empty signal mask and the
+   default disposition for INT, TERM, HUP, QUIT and PIPE.
+8. The forwarding handler restores Luna's previous disposition and raises
+   the signal again, so a program that never changed it dies of it, as
+   without children. Groups are registered with the forwarded signals
+   blocked, so no signal can arrive between the spawn and the
+   registration.
+9. `PATH` unset means execvp's default, `/usr/local/bin:/bin:/usr/bin`.
+   `which` only returns regular, executable files.
+10. `output`'s message ends with up to 5 lines of stderr. `ESRCH` maps to
+    `not_found` (`process.kill` of a process that is gone).

@@ -37,6 +37,7 @@
 static inline const char *luna_std_errno_code(int err) {
     switch (err) {
     case ENOENT:
+    case ESRCH:
         return "not_found";
     case EEXIST:
         return "exists";

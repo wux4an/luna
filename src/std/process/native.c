@@ -1,0 +1,718 @@
+/*
+ *  ___________________________________
+ * / luna/src/std/process/native.c     \
+ * |                                   |
+ * | @std.process: native core (spawn, |
+ * | pipes, signals)                   |
+ * |                                   |
+ * | License: MPL 2.0                  |
+ * |                                   |
+ * \ Copyright (c) 2026 wux4an         /
+ *  -----------------------------------
+ *        \   ,__,
+ *         \  (oo)____
+ *            (__)    )\
+ *               ||--|| *
+ */
+
+#define _GNU_SOURCE /* pipe2, posix_spawn_file_actions_addchdir_np, POSIX_SPAWN_SETSID */
+
+#include "std/errors.h"
+#include "std/std.h"
+
+#include "lauxlib.h"
+
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <poll.h>
+#include <signal.h>
+#include <spawn.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+/* The native core of @std.process (docs/specs/std-process.md): spawning,
+ * pipes, waiting, timeouts and signal forwarding. Options, results and the
+ * public API are in process.lua. */
+
+extern char **environ;
+
+static double monotonic(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
+}
+
+/* --- Signal names ------------------------------------------------------------------ */
+
+static const struct {
+    int number;
+    const char *name;
+} SIGNALS[] = {
+    {SIGHUP, "HUP"},   {SIGINT, "INT"},     {SIGQUIT, "QUIT"},     {SIGILL, "ILL"},   {SIGTRAP, "TRAP"},
+    {SIGABRT, "ABRT"}, {SIGBUS, "BUS"},     {SIGFPE, "FPE"},       {SIGKILL, "KILL"}, {SIGUSR1, "USR1"},
+    {SIGSEGV, "SEGV"}, {SIGUSR2, "USR2"},   {SIGPIPE, "PIPE"},     {SIGALRM, "ALRM"}, {SIGTERM, "TERM"},
+    {SIGCHLD, "CHLD"}, {SIGCONT, "CONT"},   {SIGSTOP, "STOP"},     {SIGTSTP, "TSTP"}, {SIGTTIN, "TTIN"},
+    {SIGTTOU, "TTOU"}, {SIGURG, "URG"},     {SIGXCPU, "XCPU"},     {SIGXFSZ, "XFSZ"}, {SIGVTALRM, "VTALRM"},
+    {SIGPROF, "PROF"}, {SIGWINCH, "WINCH"}, {SIGIO, "IO"},         {SIGSYS, "SYS"},
+};
+
+static void push_signal_name(lua_State *L, int number) {
+    for (size_t i = 0; i < sizeof(SIGNALS) / sizeof(SIGNALS[0]); ++i) {
+        if (SIGNALS[i].number == number) {
+            lua_pushstring(L, SIGNALS[i].name);
+            return;
+        }
+    }
+    lua_pushfstring(L, "SIG%d", number);
+}
+
+/* A signal: a name ("TERM", "SIGTERM") or a number. Raises if unknown. */
+static int check_signal(lua_State *L, int index) {
+    if (lua_type(L, index) == LUA_TNUMBER) {
+        int number = (int)lua_tointeger(L, index);
+        luaL_argcheck(L, number >= 0 && number < 65, index, "unknown signal");
+        return number;
+    }
+    const char *name = luaL_checkstring(L, index);
+    if (strncmp(name, "SIG", 3) == 0)
+        name += 3;
+    for (size_t i = 0; i < sizeof(SIGNALS) / sizeof(SIGNALS[0]); ++i) {
+        if (strcmp(SIGNALS[i].name, name) == 0)
+            return SIGNALS[i].number;
+    }
+    return luaL_argerror(L, index, lua_pushfstring(L, "unknown signal \"%s\"", lua_tostring(L, index)));
+}
+
+/* --- Forwarding terminal signals to child process groups ------------------------------ */
+
+/* Children with a timeout run in their own process group, which the
+ * terminal's Ctrl-C does not reach. While any is alive, INT, TERM, HUP and
+ * QUIT are forwarded to every such group, then Luna's previous disposition
+ * is restored and the signal raised again, so Luna and the whole tree end
+ * as they would without the groups. The handler only reads the array
+ * (kill, sigaction and raise are async-signal-safe); it is changed with the
+ * signals blocked. */
+#define MAX_GROUPS 1024
+
+static const int FORWARDED[] = {SIGINT, SIGTERM, SIGHUP, SIGQUIT};
+#define FORWARDED_COUNT (sizeof(FORWARDED) / sizeof(FORWARDED[0]))
+static struct sigaction previous[FORWARDED_COUNT];
+static pid_t groups[MAX_GROUPS];
+static volatile sig_atomic_t group_count;
+
+static void forward(int sig) {
+    for (int i = 0; i < group_count; ++i)
+        kill(-groups[i], sig);
+    for (size_t i = 0; i < FORWARDED_COUNT; ++i) {
+        if (FORWARDED[i] == sig)
+            sigaction(sig, &previous[i], NULL);
+    }
+    raise(sig); /* pending until this handler returns, then as before */
+}
+
+static void block_forwarded(sigset_t *old) {
+    sigset_t set;
+    sigemptyset(&set);
+    for (size_t i = 0; i < FORWARDED_COUNT; ++i)
+        sigaddset(&set, FORWARDED[i]);
+    sigprocmask(SIG_BLOCK, &set, old);
+}
+
+/* Both are called with the forwarded signals blocked. */
+static void register_group(pid_t pgid) {
+    if (group_count == MAX_GROUPS)
+        return;
+    if (group_count == 0) {
+        struct sigaction action;
+        memset(&action, 0, sizeof(action));
+        action.sa_handler = forward;
+        sigemptyset(&action.sa_mask);
+        for (size_t i = 0; i < FORWARDED_COUNT; ++i)
+            sigaction(FORWARDED[i], &action, &previous[i]);
+    }
+    groups[group_count] = pgid;
+    group_count = group_count + 1;
+}
+
+static void unregister_group(pid_t pgid) {
+    for (int i = 0; i < group_count; ++i) {
+        if (groups[i] != pgid)
+            continue;
+        groups[i] = groups[group_count - 1];
+        group_count = group_count - 1;
+        if (group_count == 0) {
+            for (size_t j = 0; j < FORWARDED_COUNT; ++j)
+                sigaction(FORWARDED[j], &previous[j], NULL);
+        }
+        return;
+    }
+}
+
+/* --- Children ----------------------------------------------------------------------- */
+
+#define CHILD_TYPE "std.process.child"
+
+typedef struct {
+    char *data;
+    size_t size, capacity;
+} Buffer;
+
+typedef struct {
+    pid_t pid;
+    int in, out, err;   /* our ends of the pipes; -1: none or closed */
+    int capture_out;    /* stdout/stderr are captured into the buffers (not "pipe") */
+    int capture_err;
+    int group;          /* in its own process group (registered for forwarding) */
+    int detached;
+    int reaped;
+    int status;
+    int timed_out;
+    double started;
+    Buffer stdout_buffer, stderr_buffer;
+} Child;
+
+static int buffer_add(Buffer *b, const char *data, size_t size) {
+    if (b->size + size > b->capacity) {
+        size_t capacity = b->capacity ? b->capacity : 8192;
+        while (capacity < b->size + size)
+            capacity *= 2;
+        char *grown = realloc(b->data, capacity);
+        if (!grown)
+            return ENOMEM;
+        b->data = grown;
+        b->capacity = capacity;
+    }
+    memcpy(b->data + b->size, data, size);
+    b->size += size;
+    return 0;
+}
+
+static void close_fd(int *fd) {
+    if (*fd >= 0) {
+        close(*fd);
+        *fd = -1;
+    }
+}
+
+/* write(2) without SIGPIPE: the signal is blocked for the call and, if the
+ * pipe was closed, consumed, so Luna never dies of it and its disposition
+ * is never changed. */
+static ssize_t write_quietly(int fd, const char *data, size_t size) {
+    sigset_t pipe_set, old;
+    sigemptyset(&pipe_set);
+    sigaddset(&pipe_set, SIGPIPE);
+    sigprocmask(SIG_BLOCK, &pipe_set, &old);
+    ssize_t n = write(fd, data, size);
+    int err = errno;
+    if (n < 0 && err == EPIPE && !sigismember(&old, SIGPIPE)) {
+        struct timespec zero = {0, 0};
+        sigtimedwait(&pipe_set, NULL, &zero);
+    }
+    sigprocmask(SIG_SETMASK, &old, NULL);
+    errno = err;
+    return n;
+}
+
+static void signal_child(Child *child, int sig) {
+    if (!child->reaped)
+        kill(child->group ? -child->pid : child->pid, sig);
+}
+
+static void mark_reaped(Child *child, int status) {
+    child->reaped = 1;
+    child->status = status;
+    if (child->group) {
+        sigset_t old;
+        block_forwarded(&old);
+        unregister_group(child->pid);
+        sigprocmask(SIG_SETMASK, &old, NULL);
+    }
+}
+
+/* Reaps the child if it ended. Returns 1 when reaped. */
+static int try_reap(Child *child, int block) {
+    if (child->reaped)
+        return 1;
+    int status;
+    pid_t done;
+    do {
+        done = waitpid(child->pid, &status, block ? 0 : WNOHANG);
+    } while (done < 0 && errno == EINTR);
+    if (done == child->pid) {
+        mark_reaped(child, status);
+        return 1;
+    }
+    return 0;
+}
+
+/* The deadline: TERM to the child (its group), then KILL after `grace`. */
+typedef struct {
+    double deadline; /* 0: none */
+    double grace;
+    int kill;        /* stop the child at the deadline (run); else just return (wait) */
+    double kill_at;  /* when TERM was sent: when KILL goes */
+    int term_sent, kill_sent;
+} Deadline;
+
+/* Acts on the deadline; returns 1 when a non-killing deadline passed. */
+static int check_deadline(Child *child, Deadline *d) {
+    if (!d->deadline)
+        return 0;
+    double now = monotonic();
+    if (now < d->deadline)
+        return 0;
+    if (!d->kill)
+        return 1;
+    if (!d->term_sent) {
+        signal_child(child, SIGTERM);
+        d->term_sent = 1;
+        d->kill_at = now + d->grace;
+        child->timed_out = 1;
+    } else if (!d->kill_sent && now >= d->kill_at) {
+        signal_child(child, SIGKILL);
+        d->kill_sent = 1;
+    }
+    return 0;
+}
+
+/* Milliseconds until the next deadline event, or -1 for none. */
+static int next_wait(const Deadline *d, int cap_ms) {
+    if (!d->deadline || (d->kill && d->kill_sent))
+        return cap_ms;
+    double when = d->term_sent ? d->kill_at : d->deadline;
+    double ms = (when - monotonic()) * 1000 + 1;
+    if (ms < 0)
+        ms = 0;
+    if (cap_ms >= 0 && ms > cap_ms)
+        ms = cap_ms;
+    return ms > INT_MAX ? INT_MAX : (int)ms;
+}
+
+/* Feeds `input` to stdin (then closes it) and drains the captured outputs
+ * until they end, then waits for the child, honoring the deadline.
+ * Returns 0, 1 when a non-killing deadline passed first, or an errno. */
+static int drain(Child *child, const char *input, size_t input_size, Deadline *d) {
+    size_t written = 0;
+    char chunk[65536];
+    for (;;) {
+        struct pollfd fds[3];
+        int n = 0, in_at = -1, out_at = -1, err_at = -1;
+        if (child->in >= 0 && input) {
+            in_at = n;
+            fds[n++] = (struct pollfd){child->in, POLLOUT, 0};
+        }
+        if (child->out >= 0 && child->capture_out) {
+            out_at = n;
+            fds[n++] = (struct pollfd){child->out, POLLIN, 0};
+        }
+        if (child->err >= 0 && child->capture_err) {
+            err_at = n;
+            fds[n++] = (struct pollfd){child->err, POLLIN, 0};
+        }
+        if (n == 0)
+            break;
+        int ready = poll(fds, (nfds_t)n, next_wait(d, -1));
+        if (ready < 0 && errno != EINTR)
+            return errno;
+        if (check_deadline(child, d))
+            return 1;
+        if (ready <= 0)
+            continue;
+        if (in_at >= 0 && fds[in_at].revents) {
+            ssize_t w = write_quietly(child->in, input + written, input_size - written);
+            if (w > 0)
+                written += (size_t)w;
+            if ((w < 0 && errno != EAGAIN && errno != EINTR) || written == input_size)
+                close_fd(&child->in); /* done, or the child closed its stdin */
+        }
+        int *ends[2] = {&child->out, &child->err};
+        int at[2] = {out_at, err_at};
+        Buffer *buffers[2] = {&child->stdout_buffer, &child->stderr_buffer};
+        for (int k = 0; k < 2; ++k) {
+            if (at[k] < 0 || !fds[at[k]].revents)
+                continue;
+            ssize_t r = read(*ends[k], chunk, sizeof(chunk));
+            if (r > 0) {
+                if (buffer_add(buffers[k], chunk, (size_t)r) != 0)
+                    return ENOMEM;
+            } else if (r == 0 || (errno != EAGAIN && errno != EINTR)) {
+                close_fd(ends[k]);
+            }
+        }
+    }
+    if (input)
+        close_fd(&child->in);
+    /* Every captured output ended: wait for the exit itself. */
+    while (!try_reap(child, d->deadline == 0 || (d->kill && d->kill_sent))) {
+        if (check_deadline(child, d))
+            return 1;
+        int ms = next_wait(d, 5);
+        struct timespec pause = {ms / 1000, (long)(ms % 1000) * 1000000L};
+        nanosleep(&pause, NULL);
+    }
+    return 0;
+}
+
+static void push_buffer(lua_State *L, Buffer *b) {
+    lua_pushlstring(L, b->data ? b->data : "", b->size);
+}
+
+/* The result table of a reaped child. */
+static void push_result(lua_State *L, Child *child) {
+    lua_createtable(L, 0, 8);
+    int exited = WIFEXITED(child->status);
+    lua_pushboolean(L, exited && WEXITSTATUS(child->status) == 0);
+    lua_setfield(L, -2, "ok");
+    if (exited) {
+        lua_pushinteger(L, WEXITSTATUS(child->status));
+        lua_setfield(L, -2, "code");
+    } else if (WIFSIGNALED(child->status)) {
+        push_signal_name(L, WTERMSIG(child->status));
+        lua_setfield(L, -2, "signal");
+    }
+    lua_pushboolean(L, child->timed_out);
+    lua_setfield(L, -2, "timed_out");
+    push_buffer(L, &child->stdout_buffer);
+    lua_setfield(L, -2, "stdout");
+    push_buffer(L, &child->stderr_buffer);
+    lua_setfield(L, -2, "stderr");
+    lua_pushnumber(L, monotonic() - child->started);
+    lua_setfield(L, -2, "duration");
+    lua_pushinteger(L, child->pid);
+    lua_setfield(L, -2, "pid");
+}
+
+static Child *check_child(lua_State *L) {
+    return (Child *)luaL_checkudata(L, 1, CHILD_TYPE);
+}
+
+/* child:communicate(input, timeout, grace, func) -> result | nil, message, code:
+ * run's wait: feeds input, captures, and stops the child at the deadline. */
+static int child_communicate(lua_State *L) {
+    Child *child = check_child(L);
+    size_t input_size = 0;
+    const char *input = lua_isnil(L, 2) ? NULL : luaL_checklstring(L, 2, &input_size);
+    double timeout = luaL_optnumber(L, 3, 0);
+    Deadline d = {timeout > 0 ? child->started + timeout : 0, luaL_optnumber(L, 4, 1), 1, 0, 0, 0};
+    const char *func = luaL_checkstring(L, 5);
+    int err = drain(child, input, input_size, &d);
+    if (err > 1)
+        return luna_std_fail_errno(L, func, "wait", err);
+    push_result(L, child);
+    return 1;
+}
+
+/* child:wait(timeout, func) -> result | nil, message, "timeout" (still running) */
+static int child_wait(lua_State *L) {
+    Child *child = check_child(L);
+    double timeout = luaL_optnumber(L, 2, 0);
+    const char *func = luaL_checkstring(L, 3);
+    Deadline d = {timeout > 0 ? monotonic() + timeout : 0, 0, 0, 0, 0, 0};
+    int err = drain(child, NULL, 0, &d);
+    if (err == 1)
+        return luna_std_fail(L, func, "timeout", "process %d still running after %f s", (int)child->pid, timeout);
+    if (err)
+        return luna_std_fail_errno(L, func, "wait", err);
+    push_result(L, child);
+    return 1;
+}
+
+/* child:kill(signal) -> true | nil, message, code */
+static int child_kill(lua_State *L) {
+    Child *child = check_child(L);
+    int sig = check_signal(L, 2);
+    if (child->reaped || try_reap(child, 0))
+        return luna_std_fail(L, "child:kill", "not_found", "process %d has ended", (int)child->pid);
+    if (kill(child->group ? -child->pid : child->pid, sig) != 0)
+        return luna_std_fail_errno(L, "child:kill", "kill", errno);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* child:running() -> boolean */
+static int child_running(lua_State *L) {
+    Child *child = check_child(L);
+    lua_pushboolean(L, !try_reap(child, 0));
+    return 1;
+}
+
+static int child_gc(lua_State *L) {
+    Child *child = check_child(L);
+    if (!child->reaped && !child->detached) {
+        signal_child(child, SIGKILL);
+        try_reap(child, 1);
+    }
+    close_fd(&child->in);
+    close_fd(&child->out);
+    close_fd(&child->err);
+    free(child->stdout_buffer.data);
+    free(child->stderr_buffer.data);
+    memset(&child->stdout_buffer, 0, sizeof(Buffer));
+    memset(&child->stderr_buffer, 0, sizeof(Buffer));
+    return 0;
+}
+
+static int child_index(lua_State *L) {
+    Child *child = check_child(L);
+    const char *key = lua_tostring(L, 2);
+    if (key && strcmp(key, "pid") == 0) {
+        lua_pushinteger(L, child->pid);
+        return 1;
+    }
+    lua_pushvalue(L, 2);
+    lua_rawget(L, lua_upvalueindex(1));
+    return 1;
+}
+
+/* --- Spawning ----------------------------------------------------------------------- */
+
+/* Marks every inherited descriptor close-on-exec, so a child only gets its
+ * 0, 1 and 2 (files opened by io.open are not O_CLOEXEC). */
+static void cloexec_all(void) {
+    DIR *dir = opendir("/proc/self/fd");
+    if (!dir) {
+        long max = sysconf(_SC_OPEN_MAX);
+        for (int fd = 3; fd < (max > 0 && max < 65536 ? max : 1024); ++fd)
+            fcntl(fd, F_SETFD, FD_CLOEXEC);
+        return;
+    }
+    int own = dirfd(dir);
+    struct dirent *entry;
+    while ((entry = readdir(dir)) != NULL) {
+        int fd = atoi(entry->d_name);
+        if (fd > 2 && fd != own) {
+            int flags = fcntl(fd, F_GETFD);
+            if (flags >= 0 && !(flags & FD_CLOEXEC))
+                fcntl(fd, F_SETFD, flags | FD_CLOEXEC);
+        }
+    }
+    closedir(dir);
+}
+
+/* An array of strings at `index` as a NULL-terminated argv (Lua strings,
+ * alive while the table is). */
+static const char **string_array(lua_State *L, int index) {
+    int count = (int)lua_objlen(L, index);
+    const char **array = (const char **)lua_newuserdata(L, sizeof(char *) * (size_t)(count + 1));
+    for (int i = 1; i <= count; ++i) {
+        lua_rawgeti(L, index, i);
+        array[i - 1] = lua_tostring(L, -1);
+        lua_pop(L, 1);
+    }
+    array[count] = NULL;
+    return array;
+}
+
+enum { STREAM_INHERIT, STREAM_NULL, STREAM_PIPE, STREAM_CAPTURE, STREAM_STDOUT };
+
+static int stream_mode(lua_State *L, int index) {
+    static const char *const names[] = {"inherit", "null", "pipe", "capture", "stdout", NULL};
+    return luaL_checkoption(L, index, NULL, names);
+}
+
+/* spawn(path, argv, envp|nil, cwd|nil, stdin, stdout, stderr, group, detach, func)
+ * -> child | nil, message, code */
+static int core_spawn(lua_State *L) {
+    const char *path = luaL_checkstring(L, 1);
+    luaL_checktype(L, 2, LUA_TTABLE);
+    const char *cwd = luaL_optstring(L, 4, NULL);
+    int modes[3] = {stream_mode(L, 5), stream_mode(L, 6), stream_mode(L, 7)};
+    int group = lua_toboolean(L, 8);
+    int detached = lua_toboolean(L, 9);
+    const char *func = luaL_checkstring(L, 10);
+    const char **argv = string_array(L, 2);
+    const char **envp = lua_isnil(L, 3) ? NULL : string_array(L, 3);
+
+    struct stat info;
+    if (cwd && stat(cwd, &info) != 0)
+        return luna_std_fail_errno(L, func, cwd, errno);
+    if (cwd && !S_ISDIR(info.st_mode))
+        return luna_std_fail_errno(L, func, cwd, ENOTDIR);
+    if (stat(path, &info) != 0)
+        return luna_std_fail_errno(L, func, path, errno);
+    if (S_ISDIR(info.st_mode) || access(path, X_OK) != 0)
+        return luna_std_fail_errno(L, func, path, EACCES);
+
+    Child *child = (Child *)lua_newuserdata(L, sizeof(Child));
+    memset(child, 0, sizeof(*child));
+    child->in = child->out = child->err = -1;
+    child->pid = -1;
+    child->reaped = 1; /* until it exists */
+    luaL_getmetatable(L, CHILD_TYPE);
+    lua_setmetatable(L, -2);
+
+    int pipes[3][2] = {{-1, -1}, {-1, -1}, {-1, -1}};
+    int err = 0;
+    for (int i = 0; i < 3 && !err; ++i) {
+        if ((modes[i] == STREAM_PIPE || modes[i] == STREAM_CAPTURE) && pipe2(pipes[i], O_CLOEXEC) != 0)
+            err = errno;
+    }
+    posix_spawn_file_actions_t actions;
+    posix_spawnattr_t attr;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawnattr_init(&attr);
+    for (int i = 0; i < 3 && !err; ++i) {
+        if (modes[i] == STREAM_PIPE || modes[i] == STREAM_CAPTURE)
+            posix_spawn_file_actions_adddup2(&actions, pipes[i][i == 0 ? 0 : 1], i);
+        else if (modes[i] == STREAM_NULL)
+            posix_spawn_file_actions_addopen(&actions, i, "/dev/null", i == 0 ? O_RDONLY : O_WRONLY, 0);
+        else if (modes[i] == STREAM_STDOUT)
+            posix_spawn_file_actions_adddup2(&actions, 1, 2);
+    }
+    if (cwd)
+        posix_spawn_file_actions_addchdir_np(&actions, cwd);
+    /* The child starts with no blocked signals and default dispositions. */
+    sigset_t empty, defaults;
+    sigemptyset(&empty);
+    sigemptyset(&defaults);
+    for (size_t i = 0; i < FORWARDED_COUNT; ++i)
+        sigaddset(&defaults, FORWARDED[i]);
+    sigaddset(&defaults, SIGPIPE);
+    short flags = POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF;
+    if (detached)
+        flags |= POSIX_SPAWN_SETSID;
+    else if (group)
+        flags |= POSIX_SPAWN_SETPGROUP;
+    posix_spawnattr_setflags(&attr, flags);
+    posix_spawnattr_setsigmask(&attr, &empty);
+    posix_spawnattr_setsigdefault(&attr, &defaults);
+    posix_spawnattr_setpgroup(&attr, 0);
+
+    if (!err) {
+        cloexec_all();
+        /* The group is registered before a signal can be delivered. */
+        sigset_t old;
+        block_forwarded(&old);
+        pid_t pid;
+        err = posix_spawn(&pid, path, &actions, &attr, (char *const *)argv,
+                          envp ? (char *const *)envp : environ);
+        if (!err) {
+            child->pid = pid;
+            child->reaped = 0;
+            child->started = monotonic();
+            child->detached = detached;
+            child->group = group && !detached;
+            if (child->group)
+                register_group(pid);
+        }
+        sigprocmask(SIG_SETMASK, &old, NULL);
+    }
+    posix_spawn_file_actions_destroy(&actions);
+    posix_spawnattr_destroy(&attr);
+    /* Our ends stay; the child's ends close here. */
+    for (int i = 0; i < 3; ++i) {
+        int ours = i == 0 ? 1 : 0;
+        close_fd(&pipes[i][1 - ours]);
+        if (err)
+            close_fd(&pipes[i][ours]);
+        else if (pipes[i][ours] >= 0)
+            fcntl(pipes[i][ours], F_SETFL, fcntl(pipes[i][ours], F_GETFL) | O_NONBLOCK);
+    }
+    if (err)
+        return luna_std_fail_errno(L, func, path, err);
+    child->in = pipes[0][1];
+    child->out = pipes[1][0];
+    child->err = pipes[2][0];
+    child->capture_out = modes[1] == STREAM_CAPTURE;
+    child->capture_err = modes[2] == STREAM_CAPTURE;
+    return 1;
+}
+
+/* which(name, PATH) -> absolute or relative path | nil: execvp's rules
+ * (an empty component is the current directory), only regular files that
+ * are executable. */
+static int core_which(lua_State *L) {
+    const char *name = luaL_checkstring(L, 1);
+    const char *search = luaL_checkstring(L, 2);
+    size_t name_len = strlen(name);
+    const char *start = search;
+    for (;;) {
+        const char *end = strchr(start, ':');
+        size_t len = end ? (size_t)(end - start) : strlen(start);
+        char candidate[PATH_MAX];
+        int n = len == 0 ? snprintf(candidate, sizeof(candidate), "%s", name)
+                         : snprintf(candidate, sizeof(candidate), "%.*s/%s", (int)len, start, name);
+        struct stat info;
+        if (n > 0 && (size_t)n < sizeof(candidate) && name_len > 0 && stat(candidate, &info) == 0 &&
+            S_ISREG(info.st_mode) && access(candidate, X_OK) == 0) {
+            lua_pushstring(L, candidate);
+            return 1;
+        }
+        if (!end)
+            break;
+        start = end + 1;
+    }
+    lua_pushnil(L);
+    return 1;
+}
+
+/* exec(path, argv, envp|nil, cwd|nil, func): replaces the program; returns
+ * only on failure (the current directory is restored then). */
+static int core_exec(lua_State *L) {
+    const char *path = luaL_checkstring(L, 1);
+    luaL_checktype(L, 2, LUA_TTABLE);
+    const char *cwd = luaL_optstring(L, 4, NULL);
+    const char *func = luaL_checkstring(L, 5);
+    const char **argv = string_array(L, 2);
+    const char **envp = lua_isnil(L, 3) ? NULL : string_array(L, 3);
+    fflush(NULL);
+    int here = -1;
+    if (cwd) {
+        here = open(".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        if (chdir(cwd) != 0) {
+            int err = errno;
+            close_fd(&here);
+            return luna_std_fail_errno(L, func, cwd, err);
+        }
+    }
+    execve(path, (char *const *)argv, envp ? (char *const *)envp : environ);
+    int err = errno;
+    if (here >= 0) {
+        if (fchdir(here) != 0) {
+            /* nothing better to do: the exec error is the one reported */
+        }
+        close_fd(&here);
+    }
+    return luna_std_fail_errno(L, func, path, err);
+}
+
+/* kill(pid, signal) -> true | nil, message, code */
+static int core_kill(lua_State *L) {
+    lua_Number pid = luaL_checknumber(L, 1);
+    int sig = check_signal(L, 2);
+    if (kill((pid_t)pid, sig) != 0) {
+        lua_pushfstring(L, "%d", (int)pid);
+        return luna_std_fail_errno(L, "process.kill", lua_tostring(L, -1), errno);
+    }
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+int luaopen_std_process_native(lua_State *L) {
+    static const luaL_Reg methods[] = {
+        {"communicate", child_communicate}, {"kill", child_kill}, {"running", child_running},
+        {"wait", child_wait},               {NULL, NULL},
+    };
+    luaL_newmetatable(L, CHILD_TYPE);
+    lua_newtable(L);
+    luaL_register(L, NULL, methods);
+    lua_pushcclosure(L, child_index, 1);
+    lua_setfield(L, -2, "__index");
+    lua_pushcfunction(L, child_gc);
+    lua_setfield(L, -2, "__gc");
+    lua_pop(L, 1);
+
+    static const luaL_Reg functions[] = {
+        {"exec", core_exec}, {"kill", core_kill}, {"spawn", core_spawn}, {"which", core_which}, {NULL, NULL},
+    };
+    lua_newtable(L);
+    luaL_register(L, NULL, functions);
+    return 1;
+}

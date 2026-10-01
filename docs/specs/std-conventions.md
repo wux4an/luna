@@ -60,7 +60,7 @@ local data = assert(fs.read("config.toml"))   -- or fail loudly
 
 | Code | Meaning | From (POSIX) |
 |---|---|---|
-| `not_found` | The file, directory or program does not exist | `ENOENT` |
+| `not_found` | The file, directory, program or process does not exist | `ENOENT`, `ESRCH` |
 | `exists` | It already exists | `EEXIST` |
 | `permission` | Not allowed | `EACCES`, `EPERM` |
 | `is_dir` | A directory where a file was expected | `EISDIR` |

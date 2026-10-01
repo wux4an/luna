@@ -66,8 +66,8 @@ runtime also need `xmake bootstrap`.
 ### Checkpoint 3
 - [x] `xmake smoke` and `xmake bootstrap` green
 
-- [ ] **T12: `process.run`, `output`, `which`, `exec`**
-  - Acceptance: argument arrays, `PATH` lookup, options and results, no deadlock (10 MB both ways), timeouts that stop the tree, Ctrl-C forwarding, codes.
+- [x] **T12: `process.run`, `output`, `which`, `exec`**
+  - Acceptance: argument arrays, `PATH` lookup, options and results, no deadlock (10 MB both ways), timeouts that stop the tree, Ctrl-C forwarding (its `INT` test needs a live handle: T13), codes.
   - Verify: `tests/std/process_test.lua` (children are `luna run` scripts).
   - Files: `src/std/process/`, tests. (L)
 
