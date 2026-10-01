@@ -30,7 +30,7 @@ runtime also need `xmake bootstrap`.
   - Verify: `tests/watch/run_test.lua` (in `xmake smoke`); `xmake bootstrap`.
   - Files: `src/cmd/cmd_run.c`, `src/run/watch.lua`, `xmake.lua`, `tests/watch/`. (L)
 
-- [ ] **T6: `luna test --watch`**
+- [x] **T6: `luna test --watch`**
   - Acceptance: full first run, then only affected files; new and removed test files; `Luna.toml` re-runs all; failures keep watching; Ctrl-C.
   - Verify: `tests/watch/test_test.lua`.
   - Files: `src/test/{main,cli}.lua`, `tests/watch/`. (M)

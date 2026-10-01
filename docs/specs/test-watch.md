@@ -80,3 +80,13 @@ no test process left.
 
 1. Dependencies come from what each test file loaded (the trace), not
    from parsing `require`s.
+
+### Taken during implementation
+
+2. Separators name what happened (`src/a.lua changed`, `tests/c_test.lua
+   created`, `... removed`, `N files changed`) and what runs (`1 test
+   file`), or `nothing to run`.
+3. Events are reduced to one per absolute path: a file can be watched
+   both from a trace (absolute) and under a test path (relative).
+4. Outside a project and without paths, `.` is watched recursively for
+   new test files, as `luna test` searches it.

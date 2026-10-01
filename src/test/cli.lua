@@ -16,6 +16,9 @@ Each file runs in its own process, as with `luna run`.
   -j, --jobs <n>      files in parallel (default: [test] jobs, or the cores)
   --timeout <s>       kill a file after s seconds, 0 = never (default: [test]
                       timeout, or 60)
+  --watch             keep running: after the first run, re-run the test files
+                      that load a changed file (and new test files)
+  --clear             with --watch, clear the screen before each run
   -h, --help          show this help
 ]]
 
@@ -40,6 +43,10 @@ function cli.parse(args)
         name = name or arg
         if name == "-h" or name == "--help" then
             options.help = true
+        elseif name == "--watch" then
+            options.watch = true
+        elseif name == "--clear" then
+            options.clear = true
         elseif VALUED[name] then
             local value = inline
             if not value then
@@ -65,6 +72,9 @@ function cli.parse(args)
             end
             options[key] = number
         end
+    end
+    if options.clear and not options.watch then
+        return nil, "--clear needs --watch"
     end
     if (options.file == nil) ~= (options.report == nil) then
         return nil, "--file and --report go together"
