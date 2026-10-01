@@ -192,6 +192,33 @@ luna test -j 8 --timeout 10     # 8 files at a time, 10 s each
 luna test --filter "greet"      # tests whose name matches a Lua pattern
 ```
 
+### Watch mode
+
+`luna run --watch` restarts the program when a file **it loaded** changes:
+its modules, the files it read with `@std.embed`, `Luna.toml`. Nothing
+else triggers it, not `dist/` nor `.git`, and servers that never exit
+work too. `luna test --watch` re-runs only the test files that depend on
+the change:
+
+```console
+$ luna test --watch
+tests/greet_test.lua (0.02 s)
+  ✓ greets by name
+
+1 test(s) in 1 file(s): 1 passed, 0 failed (0.0 s)
+── watching 3 files ──
+── src/greet.lua changed: 1 test file ──
+tests/greet_test.lua (0.02 s)
+  ✓ greets by name
+
+1 test(s) in 1 file(s): 1 passed, 0 failed (0.0 s)
+── watching 3 files ──
+```
+
+The same watcher is a library: `fs.watch` (inotify, or polling as a
+fallback) reports one event per file, so an editor's atomic save is one
+`modify`.
+
 ### Cross-compilation
 
 ```console
@@ -228,8 +255,8 @@ expect breaking changes.
 
 | | |
 |---|---|
-| ✅ Done | `luna run`, `luna build` (projects, several targets, reproducible), `luna test`, `luna init`, `luna cc`/`c++` and LLVM tools, `@std.fs`/`process`/`path`/`env`/`time`/`json`/`toml`/`embed`/`test`/`cc`, Linux amd64/arm64/rv64, self-hosting |
-| 🚧 Next | `--watch` for `run` and `test`; `@std.crypto`, `base64` |
+| ✅ Done | `luna run` and `luna test` (with `--watch`), `luna build` (projects, several targets, reproducible), `luna init`, `luna cc`/`c++` and LLVM tools, `@std.fs`/`process`/`path`/`env`/`time`/`json`/`toml`/`embed`/`test`/`cc`, Linux amd64/arm64/rv64, self-hosting |
+| 🚧 Next | `@std.crypto`, `base64`, `bytes`, `unicode`, `random` |
 | 🗺️ Planned | ~20 more `@std` modules (`sqlite`, `http`, `yaml`…), `luna doc`/`fmt`/`lint`/`lsp`, `luna task`, dependencies (`luna add`), Windows, macOS and WebAssembly targets |
 
 Feature specs live in [`docs/specs/`](docs/specs/).

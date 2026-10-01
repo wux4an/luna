@@ -1,6 +1,6 @@
 # Spec: `luna test --watch`
 
-Status: **draft**. Map: [`watch.md`](watch.md) (id `test-watch`, depends
+Status: **implemented**. Plan and tasks: `tasks/archive/watch/`. Map: [`watch.md`](watch.md) (id `test-watch`, depends
 on `fs-watch`, `load-trace`, `test-robust`).
 
 ## Objective

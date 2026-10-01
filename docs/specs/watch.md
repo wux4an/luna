@@ -1,6 +1,6 @@
 # Spec: `--watch` (capability map)
 
-Status: **draft**. Map approved; module specs under review.
+Status: **implemented**. Plan and tasks: `tasks/archive/watch/`.
 
 ## Objective
 

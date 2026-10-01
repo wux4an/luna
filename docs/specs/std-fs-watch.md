@@ -1,6 +1,6 @@
 # Spec: `fs.watch`
 
-Status: **draft**. Map: [`watch.md`](watch.md) (id `fs-watch`, depends on
+Status: **implemented**. Plan and tasks: `tasks/archive/watch/`. Map: [`watch.md`](watch.md) (id `fs-watch`, depends on
 `std-fs`).
 
 ## Objective

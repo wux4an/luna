@@ -27,7 +27,7 @@ implementation plans and task lists in `tasks/`.
 | compiler-rt: UBSan, coverage, profiling, safe-stack (static) | ✅ done |
 | Target bundles: `x86_64`/`aarch64`/`riscv64`-linux-musl | ✅ done |
 | Self-hosting (`xmake bootstrap`, gen 2 == gen 3) | ✅ done |
-| `luna run [file]` (project entry without a file) | ✅ done (no `--watch`) |
+| `luna run [file]` (project entry without a file), `--watch` | ✅ done |
 | `luna build` (Lua modules, `-O`, repeatable `--target` linux/amd64·arm64·rv64) | ✅ done |
 | Projects: `Luna.toml`, root discovery, root-relative chunknames | ✅ done |
 | `luna build` project mode, several targets, reproducible, build report | ✅ done |
@@ -36,7 +36,7 @@ implementation plans and task lists in `tasks/`.
 | `@std.cc` (`luna run` only), `@std.test`, `@std.json`, `@std.embed`, `@std.toml` | ✅ done |
 | `@std.path`, `@std.fs` (replaces `io`), `@std.env`, `@std.time`, `@std.process` | ✅ done |
 | One error convention for every `@std` module (`nil, message, code`) | ✅ done |
-| `luna test` (project mode, `--filter`, `-j`, `--timeout`, failure summary) | ✅ done (no `--watch`) |
+| `luna test` (project mode, `--filter`, `-j`, `--timeout`, failure summary, `--watch`) | ✅ done |
 | `luna doc`, `fmt`, `lint`, `lsp`, `add`, `tidy`, `task`; templates | ❌ spec below |
 | Rest of the standard library (~21 modules) | ❌ spec below |
 | Windows / macOS / Wasm targets | ❌ planned |
@@ -75,6 +75,7 @@ src/runtime/            shared entry of `luna run` and built binaries (also comp
 src/build/*.lua         `luna build` pipeline (cli, targets, resolve, embed, runtime, codegen, jobs, main),
                         embedded in luna as source (luna.build.<module>)
 src/test/*.lua          `luna test` pipeline (cli, discover, child, main) -> luna.test.<module>
+src/run/watch.lua       `luna run --watch` -> luna.run.watch
 src/project/*.lua       Luna.toml (config), luna init (init, templates), paths -> luna.project.<module>
 src/core/compiler.c     luna.internal: bytecode + require detection, sha256, root and loading helpers
                         (files and processes are @std.fs and @std.process)
@@ -103,6 +104,7 @@ tests/compiler/         compiler smoke tests (C, C++, multi-file, asm, cross + q
                         tools.sh: drop-in tools, compiler-rt runtimes, --help
 tests/lua/              `luna run`, std.x alias, @std.test output, @std.cc
 tests/test/             `luna test` (run.sh + fixtures; failing ones don't match *_test.lua)
+tests/watch/            `luna run --watch` and `luna test --watch`, driven by lib/drive.lua (run.sh)
 tests/std/              @std modules: *_test.lua run with `luna test`, and binaries.sh runs each as a
                         built binary (cross under qemu)
 tests/build/            unit/*_test.lua (@std.test, run with `luna test`), build.sh (integration), fixtures/
@@ -209,6 +211,20 @@ built by luna use **libc++** from their target bundle.
   **internal and unstable**. `luna run` preloads them only so the pipeline can be tested
   with Lua scripts; they never go into `@std` or into built binaries.
 
+### `--watch` (see docs/specs/watch.md)
+
+- **Load trace**: with `LUNA_TRACE` set, `luna_runtime_main` (luna run and
+  the luna test children) appends every file it loads from disk —
+  `luna_runtime_load_file` and `@std.embed` disk reads — one absolute path
+  per line, and unsets the variable for the program's children.
+- `luna run --watch` (`luna.run.watch`) runs `luna run` in a process group
+  with a trace and restarts it when a traced file, the entry or
+  `Luna.toml` changes. `luna test --watch` keeps each test file's trace and
+  re-runs the files whose trace has the changed path.
+- Both use `fs.watch`: inotify on directories (or polling) only as a
+  wake-up; every batch rescans what is watched and compares snapshots, so
+  both backends report the same events.
+
 ### `luna build` (see docs/specs/luna-build.md)
 
 ```
@@ -272,9 +288,9 @@ the old code.
 
 | Command | Behavior |
 |---|---|
-| `luna run [file] [-- args] [--watch]` | Run a script, or the project entry (done except `--watch`) |
+| `luna run [--watch [--clear]] [file] [-- args]` | Run a script, or the project entry; `--watch` restarts it when a file it loaded changes (done) |
 | `luna build [file] [-t os/arch]… [-O speed\|size\|debug] [-o out] [-q]` | Standalone static binaries, file or project mode (done for Linux; default `-O speed`) |
-| `luna test [paths…] [--filter p] [-j N] [--timeout S] [--watch]` | Discover and run `@std.test` files, one process per file (done except `--watch`) |
+| `luna test [paths…] [--filter p] [-j N] [--timeout S] [--watch [--clear]]` | Discover and run `@std.test` files, one process per file; `--watch` re-runs the affected ones (done) |
 | `luna doc [file] [--html] [--serve] [--out]` | Docs from LuaLS annotations (`---@class`, `---@param`…) |
 | `luna fmt [files…] [--write\|--check]` | Format Lua sources |
 | `luna lint [paths…]` | Lint Lua sources |
@@ -435,6 +451,16 @@ build report are done (docs/specs/build-project.md).
 - `@std.process` tests spawn luna itself (`$LUNA` or `env.executable()`)
   and nothing from the host; what Lua cannot express (a program that
   ignores SIGTERM) is compiled on the spot with `luna cc`.
+- `fs.watch` events come from snapshots: anything that changes what is
+  watched (`add`, `remove`) must keep the recorded state of the paths
+  still covered, or pending changes are lost.
+- A watcher reads the load trace on an interval: a traced file whose mtime
+  is later than the run's start counts as changed (it changed between
+  being loaded and being watched).
+- `luna_runtime_main` puts the first argument in `arg[0]` and the rest in
+  `...`: a pipeline that parses flags reads `{arg[0], ...}`.
+- `tests/watch/` drives real watchers with deadlines on every read
+  (`child:read(n, timeout)`): never assert after a fixed sleep.
 - `pkill -f <pattern>` also matches the shell running it; find leftover
   test processes with `ps -eo pid,args | grep "[p]attern"`.
 - Atomic writes and `f:sync()` call `fsync`: on a disk-backed `/tmp`

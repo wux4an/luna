@@ -238,10 +238,14 @@ end
 
 local watcher = assert(fs.watch())
 local watched, watched_count = {}, 0
+-- Files count in the separator; the test paths (directories watched for new
+-- test files) do not.
 local function watch_path(path, opts)
     if not watched[path] and watcher:add(path, opts) then
         watched[path] = true
-        watched_count = watched_count + 1
+        if not (opts and opts.recursive) then
+            watched_count = watched_count + 1
+        end
     end
 end
 

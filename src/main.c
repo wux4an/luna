@@ -34,7 +34,7 @@ static const char help[] =
     "\n"
     "Commands:\n"
     "\n"
-    "  run          Run a Lua script, or the project's entry\n"
+    "  run          Run a Lua script, or the project's entry (--watch: rerun on changes)\n"
     "  build        Compile a Lua program, or the project, into static executables\n"
     "  test         Run the tests (@std.test)\n"
     "  init         Create a project (Luna.toml, src/, tests/)\n"

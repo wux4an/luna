@@ -1,6 +1,6 @@
 # Spec: `luna run --watch` (and the load trace)
 
-Status: **draft**. Map: [`watch.md`](watch.md) (ids `load-trace`,
+Status: **implemented**. Plan and tasks: `tasks/archive/watch/`. Map: [`watch.md`](watch.md) (ids `load-trace`,
 `run-watch`).
 
 ## Objective

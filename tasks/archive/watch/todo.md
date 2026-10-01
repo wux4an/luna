@@ -35,10 +35,10 @@ runtime also need `xmake bootstrap`.
   - Verify: `tests/watch/test_test.lua`.
   - Files: `src/test/{main,cli}.lua`, `tests/watch/`. (M)
 
-- [ ] **T7: documentation**
+- [x] **T7: documentation**
   - Acceptance: AGENTS.md, README (watch in the tour and the status table), help text; specs marked implemented with their decisions; plan archived.
   - Files: `AGENTS.md`, `README.md`, `src/main.c`, `docs/specs/`, `tasks/`. (S)
 
 ### Final checkpoint
-- [ ] Every spec's success criteria met
-- [ ] `xmake smoke` and `xmake bootstrap` green
+- [x] Every spec's success criteria met
+- [x] `xmake smoke` and `xmake bootstrap` green
