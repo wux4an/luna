@@ -1,6 +1,6 @@
 # Spec: `@std.fs`
 
-Status: **draft**. Map: [`std-system.md`](std-system.md) (id `std-fs`,
+Status: **implemented**. Plan and tasks: `tasks/archive/std-system/`. Map: [`std-system.md`](std-system.md) (id `std-fs`,
 depends on `std-conventions`, `std-path`).
 
 ## Objective

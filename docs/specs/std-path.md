@@ -1,6 +1,6 @@
 # Spec: `@std.path`
 
-Status: **draft**. Map: [`std-system.md`](std-system.md) (id `std-path`).
+Status: **implemented**. Plan and tasks: `tasks/archive/std-system/`. Map: [`std-system.md`](std-system.md) (id `std-path`).
 
 ## Objective
 

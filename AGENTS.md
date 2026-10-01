@@ -34,9 +34,11 @@ implementation plans and task lists in `tasks/`.
 | `luna init` (safe, ready to run/test/build, native `git init`) | ✅ done |
 | `@std` in `luna run` and in binaries (Lua and native, only what is used) | ✅ done |
 | `@std.cc` (`luna run` only), `@std.test`, `@std.json`, `@std.embed`, `@std.toml` | ✅ done |
+| `@std.path`, `@std.fs` (replaces `io`), `@std.env`, `@std.time`, `@std.process` | ✅ done |
+| One error convention for every `@std` module (`nil, message, code`) | ✅ done |
 | `luna test` (project mode, `--filter`, `-j`, `--timeout`, failure summary) | ✅ done (no `--watch`) |
 | `luna doc`, `fmt`, `lint`, `lsp`, `add`, `tidy`, `task`; templates | ❌ spec below |
-| Rest of the standard library (~26 modules) | ❌ spec below |
+| Rest of the standard library (~21 modules) | ❌ spec below |
 | Windows / macOS / Wasm targets | ❌ planned |
 | CI | ❌ intentionally none before a stable V1 |
 
@@ -70,15 +72,18 @@ they prove luna uses nothing from the host. Keep it that way.
 src/main.c              CLI entry: backend dispatch first, then subcommands; zig-style help
 src/cmd/cmd_<name>.c    one file per subcommand (cmd_run.c, cmd_build.c, cmd_test.c, cmd_init.c)
 src/runtime/            shared entry of `luna run` and built binaries (also compiled per target)
-src/build/*.lua         `luna build` pipeline (cli, targets, resolve, embed, runtime, codegen, main),
+src/build/*.lua         `luna build` pipeline (cli, targets, resolve, embed, runtime, codegen, jobs, main),
                         embedded in luna as source (luna.build.<module>)
 src/test/*.lua          `luna test` pipeline (cli, discover, child, main) -> luna.test.<module>
 src/project/*.lua       Luna.toml (config), luna init (init, templates), paths -> luna.project.<module>
-src/core/compiler.c     luna.internal: bytecode + require detection, fs/sha256/process helpers
+src/core/compiler.c     luna.internal: bytecode + require detection, sha256, root and loading helpers
+                        (files and processes are @std.fs and @std.process)
 src/core/embedded.h     table of embedded Lua modules (generated: build/gen/embedded_lua.c)
 src/std/std.{c,h}       @std registry for `luna run` (natives + embedded Lua) and luaopen_std_* decls
+src/std/errors.h        the error convention (nil, message, code), header-only
 src/std/<name>/         one @std module: <name>.lua (code, or ---@meta stub if native),
-                        native.c (luaopen_std_<name>), deps/<lib>/ (fetched: scripts/deps.lock)
+                        native.c (luaopen_std_<name>, or luaopen_std_<name>_native for the
+                        core of a mixed module), deps/<lib>/ (fetched: scripts/deps.lock)
 src/backend/            C++ compiler backend behind the C API luna_backend.h
   driver.cpp            Clang driver (`luna cc`) + -cc1/-cc1as entry
   lld.cpp               embedded LLD (`luna ld.lld`)
@@ -98,7 +103,8 @@ tests/compiler/         compiler smoke tests (C, C++, multi-file, asm, cross + q
                         tools.sh: drop-in tools, compiler-rt runtimes, --help
 tests/lua/              `luna run`, std.x alias, @std.test output, @std.cc
 tests/test/             `luna test` (run.sh + fixtures; failing ones don't match *_test.lua)
-tests/std/              @std modules, *_test.lua run with `luna test`
+tests/std/              @std modules: *_test.lua run with `luna test`, and binaries.sh runs each as a
+                        built binary (cross under qemu)
 tests/build/            unit/*_test.lua (@std.test, run with `luna test`), build.sh (integration), fixtures/
 tests/project/          run.sh: unit/config_test.lua, init.sh (luna init), build.sh (project build/run)
 deps/                   Lua 5.1.5 and argparse, fetched (scripts/deps.lock) — do not modify
@@ -187,6 +193,17 @@ built by luna use **libc++** from their target bundle.
   both modes, so both names return the same table. Code that drives the
   compiler from Lua spawns luna as a child process (LLVM global state must
   not live inside the interpreter).
+- **Error convention** (docs/specs/std-conventions.md): every `@std`
+  function that can fail returns `nil, message, code`, `code` a stable
+  string (`not_found`, `exists`, `permission`, `invalid`, `timeout`,
+  `exit`…) from `src/std/errors.h`; programming errors raise. Iterators
+  yield their errors as items, or raise when items are plain values.
+- **Mixed modules**: a Lua API (`<name>.lua`, not `---@meta`) over a native
+  core preloaded as `@std.<name>.native`. Only `@std` code may require a
+  core (`luna build` rejects it elsewhere) and it gets no `std.` alias.
+  `fs`, `env`, `time` and `process` are mixed.
+- luna's own pipelines use `@std.fs` and `@std.process` (and
+  `@std.time`): one implementation for luna and for programs.
 - `luna.*` modules (`luna.internal`, `luna.build.*`, `luna.test.*`,
   `luna.project.*`) are
   **internal and unstable**. `luna run` preloads them only so the pipeline can be tested
@@ -233,9 +250,10 @@ args → target → resolve (bytecode + requires) → cached runtime.o + native 
 ### `luna test` (see docs/specs/luna-test.md, test-robust.md)
 
 - One child process per file (`luna test --file f --report r`), `-j` at a
-  time through `luna.internal.pool()` (posix_spawn, output captured to a
-  file, one process group per job, SIGKILL to the group on timeout). Output
-  is printed per file in discovery order, so it never depends on `-j`.
+  time, each a `process.spawn` with `group = true` (stdout and stderr
+  captured together, KILL to the group on timeout, Ctrl-C forwarded).
+  Output is printed per file in discovery order, so it never depends on
+  `-j`.
 - The child writes `<passed> <failed>\n` and `name\0message\0` per failure;
   no report, a timeout or a crash counts as a failure of the file.
 - In a project, the child also adds the entry's directory to
@@ -295,16 +313,17 @@ build report are done (docs/specs/build-project.md).
 - Import as `require("@std.<name>")`; `std.<name>` is an accepted alias.
 - Layout per module: `src/std/<name>/` with `<name>.lua`, optional
   `native.c` and fetched C deps in `deps/`. A module is Lua (the `.lua` is
-  the code and the LuaLS annotations) or native (the `.lua` is a `---@meta`
-  stub); not mixed, for now.
-- Planned modules. Native (C): `base64`, `crypto` (hashes, HMAC, UUID,
-  random bytes, timing-safe compare), `embed`, `json`, `net`, `sqlite`,
-  `time`, `http` (client/server). Pure Lua: `bytes`, `collections`, `csv`,
-  `dotenv`, `env`, `fmt`, `fs`, `html`, `ini`, `log`, `mimetypes`, `path`,
-  `pattern`, `random`, `semver`, `sql`, `tablex`, `template`, `test`,
-  `tty`, `unicode`, `xml`, `yaml`. Existing: `cc` (`luna run`
-  only), `test`, `json`, `embed`, `toml` (native, tomlc17) (specs:
-  docs/specs/luna-test.md, std-json.md, std-embed.md, std-toml.md).
+  the code and the LuaLS annotations), native (the `.lua` is a `---@meta`
+  stub) or mixed (a Lua API over a native core).
+- Existing: `cc` (`luna run` only), `test`, `json`, `embed`, `toml`,
+  `path`, `fs`, `env`, `time`, `process` (specs: docs/specs/luna-test.md,
+  std-json.md, std-embed.md, std-toml.md, and std-system.md for the last
+  five and the error convention).
+- Planned. Native (C): `base64`, `crypto` (hashes, HMAC, UUID, random
+  bytes, timing-safe compare), `net`, `sqlite`, `http` (client/server).
+  Pure Lua: `bytes`, `collections`, `csv`, `dotenv`, `fmt`, `html`, `ini`,
+  `log`, `mimetypes`, `pattern`, `random`, `semver`, `sql`, `tablex`,
+  `template`, `tty`, `unicode`, `xml`, `yaml`.
 - Every public function carries LuaLS annotations and an example.
 
 ### Projects
@@ -401,10 +420,25 @@ build report are done (docs/specs/build-project.md).
   finds: fixtures that fail on purpose must not match those patterns (pass
   them to `luna test` explicitly).
 - A new native `@std` module: `src/std/<name>/native.c` exporting
-  `luaopen_std_<name>`, declared in `src/std/std.h` and listed in
-  `src/std/std.c`. xmake compiles it into luna and installs it in
-  `lib/luna/std/` for `luna build`; nothing else to wire. Keep every other
-  symbol `static`: binaries link several modules side by side.
+  `luaopen_std_<name>` (`luaopen_std_<name>_native` for the core of a
+  mixed module, registered as `@std.<name>.native`), declared in
+  `src/std/std.h` and listed in `src/std/std.c`. xmake compiles it into
+  luna and installs it in `lib/luna/std/` for `luna build`; nothing else to
+  wire. Keep every other symbol `static`: binaries link several modules
+  side by side (that is why `src/std/errors.h` is header-only).
+- A `---@meta` first line is what makes `<name>.lua` a stub: without it, a
+  module with a `native.c` is mixed and its Lua is embedded and run.
+- Every `tests/std/*_test.lua` also runs as a built binary
+  (`tests/std/binaries.sh`, which passes `LUNA` and `LUNA_TARGET`): use only
+  `@std` and the Lua stdlib there, never `luna.*`. A file that can only run
+  under `luna run` starts with `-- binaries.sh: skip (<reason>)`.
+- `@std.process` tests spawn luna itself (`$LUNA` or `env.executable()`)
+  and nothing from the host; what Lua cannot express (a program that
+  ignores SIGTERM) is compiled on the spot with `luna cc`.
+- `pkill -f <pattern>` also matches the shell running it; find leftover
+  test processes with `ps -eo pid,args | grep "[p]attern"`.
+- Atomic writes and `f:sync()` call `fsync`: on a disk-backed `/tmp`
+  `tests/std/fs_test.lua` takes seconds instead of milliseconds.
 - `scripts/add_header.sh` treats a leading `/* … */` as the old header and
   replaces it, together with everything up to its end: never give it a file
   that starts with a one-line placeholder comment. Add the header to a file

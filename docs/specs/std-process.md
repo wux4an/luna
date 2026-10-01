@@ -1,6 +1,6 @@
 # Spec: `@std.process`
 
-Status: **draft**. Map: [`std-system.md`](std-system.md) (id
+Status: **implemented**. Plan and tasks: `tasks/archive/std-system/`. Map: [`std-system.md`](std-system.md) (id
 `std-process`, depends on `std-conventions`, `std-env`, `std-time`).
 
 ## Objective
@@ -234,3 +234,7 @@ The same file runs in a built binary on the three targets.
 14. luna's own jobs (`luna build`'s compile and link steps:
     `luna.build.jobs`; `luna test`'s files) run on `@std.process`;
     `luna.internal` has no process code left.
+15. A detached child that is never waited on stays a zombie until Luna
+    exits, like any unwaited child: `detach` means "not stopped", not
+    "not a child" (`posix_spawn` cannot double-fork). Every other child is
+    reaped by `wait`, `run` or its handle's collection.

@@ -150,14 +150,22 @@ built main (linux/amd64, speed) 332 KB in 8.0 s
 
 | Module | What it does |
 |---|---|
+| `@std.fs` | Files and directories: read/write (atomic), open files and std streams, stat, list, walk, glob (`**`), copy, remove, links, temp files. Replaces `io` |
+| `@std.process` | Run programs without a shell: run/output/spawn/exec, pipes without deadlocks, timeouts that stop the whole tree, Ctrl-C forwarded |
+| `@std.path` | Lexical paths: join, normalize, dirname, basename, ext, relative |
+| `@std.env` | Variables (`expand`), cwd, platform, home and XDG directories |
+| `@std.time` | Wall and monotonic clocks, sleep, durations (`"1h30m"`), RFC 3339 and strftime |
 | `@std.json` | JSON encode/decode (cJSON): `null`, `[]` vs `{}`, cycle detection, errors with line and column |
 | `@std.toml` | TOML 1.1 decoding (tomlc17) |
 | `@std.embed` | Files embedded at build time: `embed.file(path)`, `embed.files(patterns…)` |
 | `@std.test` | Tests: `test`, `describe`, `each`, deep `eq`, `neq`, `ok`, `fail`, `raises` |
 | `@std.cc` | Drive the C compiler from Lua (`luna run` only) |
 
-Planned: `fs`, `path`, `env`, `time`, `crypto`, `base64`, `sqlite`, `http`,
-`net`, `yaml`, `csv` and more ([roadmap](#status)).
+Every function that can fail returns `nil, message, code`, Go style: use
+`assert(...)`, or branch on a stable code (`if code == "not_found" then`).
+
+Planned: `crypto`, `base64`, `sqlite`, `http`, `net`, `yaml`, `csv` and more
+([roadmap](#status)).
 
 ### Tests
 
@@ -220,9 +228,9 @@ expect breaking changes.
 
 | | |
 |---|---|
-| ✅ Done | `luna run`, `luna build` (projects, several targets, reproducible), `luna test`, `luna init`, `luna cc`/`c++` and LLVM tools, `@std.json`/`toml`/`embed`/`test`/`cc`, Linux amd64/arm64/rv64, self-hosting |
-| 🚧 Next | `@std.fs`, `path`, `env`, `time`; `--watch` for `run` and `test` |
-| 🗺️ Planned | ~25 more `@std` modules (`crypto`, `sqlite`, `http`, `yaml`…), `luna doc`/`fmt`/`lint`/`lsp`, `luna task`, dependencies (`luna add`), Windows, macOS and WebAssembly targets |
+| ✅ Done | `luna run`, `luna build` (projects, several targets, reproducible), `luna test`, `luna init`, `luna cc`/`c++` and LLVM tools, `@std.fs`/`process`/`path`/`env`/`time`/`json`/`toml`/`embed`/`test`/`cc`, Linux amd64/arm64/rv64, self-hosting |
+| 🚧 Next | `--watch` for `run` and `test`; `@std.crypto`, `base64` |
+| 🗺️ Planned | ~20 more `@std` modules (`sqlite`, `http`, `yaml`…), `luna doc`/`fmt`/`lint`/`lsp`, `luna task`, dependencies (`luna add`), Windows, macOS and WebAssembly targets |
 
 Feature specs live in [`docs/specs/`](docs/specs/).
 

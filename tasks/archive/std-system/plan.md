@@ -1,9 +1,9 @@
 # Plan: `@std` system modules — conventions, path, fs, env, time, process
 
-Specs: [`std-system.md`](../docs/specs/std-system.md) (map),
-[`std-conventions.md`](../docs/specs/std-conventions.md), [`std-path.md`](../docs/specs/std-path.md),
-[`std-fs.md`](../docs/specs/std-fs.md), [`std-env.md`](../docs/specs/std-env.md),
-[`std-time.md`](../docs/specs/std-time.md), [`std-process.md`](../docs/specs/std-process.md).
+Specs: [`std-system.md`](../../../docs/specs/std-system.md) (map),
+[`std-conventions.md`](../../../docs/specs/std-conventions.md), [`std-path.md`](../../../docs/specs/std-path.md),
+[`std-fs.md`](../../../docs/specs/std-fs.md), [`std-env.md`](../../../docs/specs/std-env.md),
+[`std-time.md`](../../../docs/specs/std-time.md), [`std-process.md`](../../../docs/specs/std-process.md).
 Tasks: [`tasks/todo.md`](todo.md). Previous plans: `tasks/archive/`.
 
 ## Architecture decisions

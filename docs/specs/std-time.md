@@ -1,6 +1,6 @@
 # Spec: `@std.time`
 
-Status: **draft**. Map: [`std-system.md`](std-system.md) (id `std-time`).
+Status: **implemented**. Plan and tasks: `tasks/archive/std-system/`. Map: [`std-system.md`](std-system.md) (id `std-time`).
 
 ## Objective
 

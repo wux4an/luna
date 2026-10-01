@@ -1,6 +1,6 @@
 # Spec: `@std` conventions (errors, mixed modules)
 
-Status: **draft**. Map: [`std-system.md`](std-system.md) (id
+Status: **implemented**. Plan and tasks: `tasks/archive/std-system/`. Map: [`std-system.md`](std-system.md) (id
 `std-conventions`, depends on `std-core` in [`std.md`](std.md)).
 
 ## Objective
@@ -159,3 +159,20 @@ module, not a shared public module).
 2. Programming errors raise; expected failures return. Functions defined
    for every input have no error values.
 3. Iterators yield their errors as items instead of stopping.
+
+### Taken during implementation
+
+4. **Header-only helper** (`static inline` in `src/std/errors.h`): a binary
+   that links several native modules has no duplicate symbols, and one
+   that links none carries nothing.
+5. An iterator whose items are plain values (lines) raises on a failure in
+   the middle; what can fail before the first item is returned by the
+   function that makes the iterator (`assert(fs.lines(p))`).
+6. The core of a mixed module gets no `std.` alias, and `resolve` adds it
+   to the binary's natives (`"fs.native"`, compiled from
+   `lib/luna/std/fs/`) only when `@std` code requires it.
+7. Writing this convention down found two bugs in `@std.json`
+   (docs/specs/std-json.md, decisions 8 and 9).
+8. There is no `conventions_test.lua`: every module's own tests check the
+   code of each failure (`fs_test.lua` covers the errno table), which
+   keeps each check next to the function it is about.

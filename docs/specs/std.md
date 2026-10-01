@@ -118,7 +118,8 @@ to `src/std/cc/`.
 
 ## Decisions
 
-1. A module is Lua or native, not mixed (for now).
+1. A module is Lua or native, not mixed (for now). *Superseded: mixed
+   modules exist since docs/specs/std-conventions.md.*
 2. The Lua source of `@std` lives embedded in luna; `lib/luna/std/` only
    has C sources.
 3. The alias is a loader that delegates to `require("@std.x")`, not a second
