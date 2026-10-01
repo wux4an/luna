@@ -196,6 +196,139 @@ test.describe("timeouts", function()
     end))
 end)
 
+-- Waits until `path` exists (a child wrote it), for up to 5 s.
+local function wait_for(path)
+    local deadline = time.monotonic() + 5
+    while not fs.exists(path) do
+        if time.monotonic() > deadline then
+            error("timed out waiting for " .. path, 2)
+        end
+        time.sleep(0.01)
+    end
+    return tonumber(assert(fs.read(path)))
+end
+
+-- Waits until the process `pid` is gone, for up to 5 s.
+local function gone(pid)
+    local deadline = time.monotonic() + 5
+    while alive(pid) and time.monotonic() < deadline do
+        time.sleep(0.01)
+    end
+    return not alive(pid)
+end
+
+test.describe("spawn", function()
+    test("write, close_stdin, lines, wait", sandbox(function(script)
+        local sort = script("sort.lua", [[
+            local lines = {}
+            for line in io.lines() do lines[#lines + 1] = line end
+            table.sort(lines)
+            print(table.concat(lines, "\n"))
+        ]])
+        local child = assert(process.spawn(sort(), {stdin = "pipe", stdout = "pipe"}))
+        test.eq(type(child.pid), "number")
+        test.eq(child:write("pear\napple\n"), true)
+        test.eq(child:write("fig\n"), true)
+        test.eq(child:close_stdin(), true)
+        local got = {}
+        for line in child:lines() do
+            got[#got + 1] = line
+        end
+        test.eq(got, {"apple", "fig", "pear"})
+        local r = assert(child:wait())
+        test.eq({r.ok, r.code, r.stdout}, {true, 0, ""})
+    end))
+
+    test("read: what is available, then nil at the end", sandbox(function(script)
+        local hello = script("hello.lua", 'io.write("hello world")')
+        local child = assert(process.spawn(hello(), {stdout = "pipe"}))
+        local data = ""
+        while true do
+            local chunk = child:read(4)
+            if not chunk then break end
+            test.ok(#chunk >= 1 and #chunk <= 4, chunk)
+            data = data .. chunk
+        end
+        test.eq(data, "hello world")
+        assert(child:wait())
+    end))
+
+    test("captured output is in the result of wait", sandbox(function(script)
+        local both = script("both.lua", 'io.write("out") io.stderr:write("err")')
+        local r = assert(assert(process.spawn(both())):wait())
+        test.eq({r.stdout, r.stderr}, {"out", "err"})
+    end))
+
+    test("wait with a timeout; running; kill", sandbox(function(script)
+        local slow = script("slow.lua", 'require("@std.time").sleep(30)')
+        local child = assert(process.spawn(slow()))
+        local value, err, code = child:wait(0.1)
+        test.eq({value, code}, {nil, "timeout"})
+        test.ok(err:find("still running", 1, true), err)
+        test.eq(child:running(), true)
+        test.eq(child:kill(), true)
+        local r = assert(child:wait())
+        test.eq({r.ok, r.signal}, {false, "TERM"})
+        test.eq(child:running(), false)
+        test.eq(select(3, child:kill()), "not_found")
+    end))
+
+    test("a collected handle stops its program; a detached one does not", sandbox(function(script, dir)
+        local sleeper = script("sleeper.lua", [[
+            require("@std.fs").write(arg[1], tostring(require("@std.env").pid()))
+            require("@std.time").sleep(30)
+        ]])
+        local child = assert(process.spawn(sleeper(dir .. "/a.pid")))
+        local a = wait_for(dir .. "/a.pid")
+        child = nil -- luacheck: ignore
+        collectgarbage("collect")
+        test.ok(gone(a), "the collected child was stopped")
+
+        local detached = assert(process.spawn(sleeper(dir .. "/b.pid"), {detach = true, stdout = "null",
+            stderr = "null"}))
+        local b = wait_for(dir .. "/b.pid")
+        detached = nil -- luacheck: ignore
+        collectgarbage("collect")
+        time.sleep(0.1)
+        test.ok(alive(b), "the detached child keeps running")
+        assert(process.kill(b, "KILL"))
+    end))
+
+    test("pipe streams need spawn; the wrong direction raises", sandbox(function(script)
+        local hello = script("hello.lua", 'io.write("x")')
+        local child = assert(process.spawn(hello()))
+        test.raises(function() child:write("x") end, "stdin is not a pipe")
+        test.raises(function() child:read(1) end, "stdout is not a pipe")
+        test.raises(function() process.spawn(hello(), {stdin = "text to feed"}) end, "process.run to feed")
+        assert(child:wait())
+    end))
+end)
+
+test("Ctrl-C ends Luna and every child, with or without a timeout", sandbox(function(script, dir)
+    local sleeper = script("sleeper.lua", [[
+        require("@std.fs").write(arg[1], tostring(require("@std.env").pid()))
+        require("@std.time").sleep(30)
+    ]])
+    -- A program like a user's: one child in its own group (no timeout), one
+    -- in a group of its own (timeout), then it blocks on the second.
+    local parent = script("parent.lua", [[
+        local process = require("@std.process")
+        local same_group = assert(process.spawn({arg[1], "run", arg[2], arg[3]}))
+        process.run({arg[1], "run", arg[2], arg[4]}, {timeout = 30})
+        print("not reached", same_group.pid)
+    ]])
+    local sleeper_path = sleeper()[3]
+    -- Detached: its own session and group, like a program in a terminal.
+    local child = assert(process.spawn(parent(LUNA, sleeper_path, dir .. "/a.pid", dir .. "/b.pid"),
+        {detach = true}))
+    local a, b = wait_for(dir .. "/a.pid"), wait_for(dir .. "/b.pid")
+    assert(process.kill(-child.pid, "INT")) -- what Ctrl-C does: the whole foreground group
+    local r = assert(child:wait(5))
+    test.eq({r.ok, r.signal}, {false, "INT"})
+    test.ok(gone(a), "the child in the same group is gone")
+    test.ok(gone(b), "the child with a timeout (its own group) is gone")
+end))
+
 test("exec replaces the current program", sandbox(function(script)
     local second = script("second.lua", 'print("replaced", arg[1])')
     local first = script("first.lua", [[

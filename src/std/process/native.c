@@ -169,6 +169,8 @@ typedef struct {
     int in, out, err;   /* our ends of the pipes; -1: none or closed */
     int capture_out;    /* stdout/stderr are captured into the buffers (not "pipe") */
     int capture_err;
+    int stdin_pipe;     /* opened with "pipe": for write, read and lines */
+    int stdout_pipe;
     int group;          /* in its own process group (registered for forwarding) */
     int detached;
     int reaped;
@@ -176,6 +178,8 @@ typedef struct {
     int timed_out;
     double started;
     Buffer stdout_buffer, stderr_buffer;
+    Buffer pending;      /* read from a "pipe" stdout, not consumed yet */
+    size_t pending_at;   /* consumed bytes at the start of `pending` */
 } Child;
 
 static int buffer_add(Buffer *b, const char *data, size_t size) {
@@ -413,7 +417,7 @@ static int child_communicate(lua_State *L) {
 static int child_wait(lua_State *L) {
     Child *child = check_child(L);
     double timeout = luaL_optnumber(L, 2, 0);
-    const char *func = luaL_checkstring(L, 3);
+    const char *func = luaL_optstring(L, 3, "child:wait");
     Deadline d = {timeout > 0 ? monotonic() + timeout : 0, 0, 0, 0, 0, 0};
     int err = drain(child, NULL, 0, &d);
     if (err == 1)
@@ -427,7 +431,7 @@ static int child_wait(lua_State *L) {
 /* child:kill(signal) -> true | nil, message, code */
 static int child_kill(lua_State *L) {
     Child *child = check_child(L);
-    int sig = check_signal(L, 2);
+    int sig = lua_isnoneornil(L, 2) ? SIGTERM : check_signal(L, 2);
     if (child->reaped || try_reap(child, 0))
         return luna_std_fail(L, "child:kill", "not_found", "process %d has ended", (int)child->pid);
     if (kill(child->group ? -child->pid : child->pid, sig) != 0)
@@ -443,6 +447,138 @@ static int child_running(lua_State *L) {
     return 1;
 }
 
+/* --- Streams of spawn ("pipe") --------------------------------------------------------- */
+
+static void need_pipe(lua_State *L, int fd, const char *what, const char *method) {
+    if (fd < 0)
+        luaL_error(L, "child:%s: %s is not a pipe (open it with %s = \"pipe\")", method, what, what);
+}
+
+/* child:write(data) -> true | nil, message, code: blocks until written. */
+static int child_write(lua_State *L) {
+    Child *child = check_child(L);
+    size_t size;
+    const char *data = luaL_checklstring(L, 2, &size);
+    need_pipe(L, child->stdin_pipe ? 0 : -1, "stdin", "write");
+    if (child->in < 0)
+        return luna_std_fail(L, "child:write", "invalid", "stdin is closed");
+    size_t done = 0;
+    while (done < size) {
+        struct pollfd p = {child->in, POLLOUT, 0};
+        if (poll(&p, 1, -1) < 0 && errno != EINTR)
+            return luna_std_fail_errno(L, "child:write", "stdin", errno);
+        ssize_t n = write_quietly(child->in, data + done, size - done);
+        if (n > 0)
+            done += (size_t)n;
+        else if (n < 0 && errno != EAGAIN && errno != EINTR)
+            return luna_std_fail_errno(L, "child:write", "stdin", errno);
+    }
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* child:close_stdin() -> true: the program sees the end of its input. */
+static int child_close_stdin(lua_State *L) {
+    Child *child = check_child(L);
+    close_fd(&child->in);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* Reads more of stdout into `pending`, blocking until something arrives.
+ * Returns 1, 0 at the end, -1 on error (errno). */
+static int fill(Child *child) {
+    char chunk[65536];
+    for (;;) {
+        struct pollfd p = {child->out, POLLIN, 0};
+        if (poll(&p, 1, -1) < 0 && errno != EINTR)
+            return -1;
+        ssize_t n = read(child->out, chunk, sizeof(chunk));
+        if (n > 0) {
+            if (child->pending_at > 0 && child->pending_at == child->pending.size)
+                child->pending.size = child->pending_at = 0;
+            if (buffer_add(&child->pending, chunk, (size_t)n) != 0) {
+                errno = ENOMEM;
+                return -1;
+            }
+            return 1;
+        }
+        if (n == 0) {
+            close_fd(&child->out);
+            return 0;
+        }
+        if (errno != EAGAIN && errno != EINTR)
+            return -1;
+    }
+}
+
+static size_t available(const Child *child) {
+    return child->pending.size - child->pending_at;
+}
+
+/* child:read(n?) -> up to n bytes (what is available, waiting for at least
+ * one) | nil at the end | nil, message, code */
+static int child_read(lua_State *L) {
+    Child *child = check_child(L);
+    lua_Integer n = luaL_optinteger(L, 2, 0);
+    luaL_argcheck(L, n >= 0, 2, "must be 0 or more");
+    need_pipe(L, child->stdout_pipe ? 0 : -1, "stdout", "read");
+    if (available(child) == 0 && child->out >= 0 && fill(child) < 0)
+        return luna_std_fail_errno(L, "child:read", "stdout", errno);
+    size_t count = available(child);
+    if (count == 0) {
+        lua_pushnil(L);
+        return 1;
+    }
+    if (n > 0 && (size_t)n < count)
+        count = (size_t)n;
+    lua_pushlstring(L, child->pending.data + child->pending_at, count);
+    child->pending_at += count;
+    return 1;
+}
+
+/* The next line of stdout without its '\n', pushed; 0 at the end (nothing
+ * pushed); -1 on error (errno). */
+static int next_line(lua_State *L, Child *child) {
+    for (;;) {
+        const char *start = child->pending.data ? child->pending.data + child->pending_at : NULL;
+        const char *newline = start ? memchr(start, '\n', available(child)) : NULL;
+        if (newline) {
+            lua_pushlstring(L, start, (size_t)(newline - start));
+            child->pending_at += (size_t)(newline - start) + 1;
+            return 1;
+        }
+        if (child->out < 0) {
+            if (available(child) == 0)
+                return 0;
+            lua_pushlstring(L, start, available(child)); /* a last line without '\n' */
+            child->pending_at = child->pending.size;
+            return 1;
+        }
+        if (fill(child) < 0)
+            return -1;
+    }
+}
+
+static int lines_next(lua_State *L) {
+    Child *child = (Child *)lua_touserdata(L, lua_upvalueindex(1));
+    int result = next_line(L, child);
+    if (result < 0)
+        return luaL_error(L, "child:lines: stdout: %s", strerror(errno));
+    if (result == 0)
+        lua_pushnil(L);
+    return 1;
+}
+
+/* child:lines() -> iterator over the lines of stdout (raises on a read error) */
+static int child_lines(lua_State *L) {
+    Child *child = check_child(L);
+    need_pipe(L, child->stdout_pipe ? 0 : -1, "stdout", "lines");
+    lua_pushvalue(L, 1);
+    lua_pushcclosure(L, lines_next, 1);
+    return 1;
+}
+
 static int child_gc(lua_State *L) {
     Child *child = check_child(L);
     if (!child->reaped && !child->detached) {
@@ -454,8 +590,10 @@ static int child_gc(lua_State *L) {
     close_fd(&child->err);
     free(child->stdout_buffer.data);
     free(child->stderr_buffer.data);
+    free(child->pending.data);
     memset(&child->stdout_buffer, 0, sizeof(Buffer));
     memset(&child->stderr_buffer, 0, sizeof(Buffer));
+    memset(&child->pending, 0, sizeof(Buffer));
     return 0;
 }
 
@@ -622,6 +760,8 @@ static int core_spawn(lua_State *L) {
     child->err = pipes[2][0];
     child->capture_out = modes[1] == STREAM_CAPTURE;
     child->capture_err = modes[2] == STREAM_CAPTURE;
+    child->stdin_pipe = modes[0] == STREAM_PIPE;
+    child->stdout_pipe = modes[1] == STREAM_PIPE;
     return 1;
 }
 
@@ -697,8 +837,9 @@ static int core_kill(lua_State *L) {
 
 int luaopen_std_process_native(lua_State *L) {
     static const luaL_Reg methods[] = {
-        {"communicate", child_communicate}, {"kill", child_kill}, {"running", child_running},
-        {"wait", child_wait},               {NULL, NULL},
+        {"close_stdin", child_close_stdin}, {"communicate", child_communicate}, {"kill", child_kill},
+        {"lines", child_lines},             {"read", child_read},               {"running", child_running},
+        {"wait", child_wait},               {"write", child_write},             {NULL, NULL},
     };
     luaL_newmetatable(L, CHILD_TYPE);
     lua_newtable(L);

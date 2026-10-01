@@ -71,7 +71,7 @@ runtime also need `xmake bootstrap`.
   - Verify: `tests/std/process_test.lua` (children are `luna run` scripts).
   - Files: `src/std/process/`, tests. (L)
 
-- [ ] **T13: `process.spawn`**
+- [x] **T13: `process.spawn`**
   - Acceptance: the child API, `wait` with a timeout, handles stopped when collected, `detach`, Ctrl-C with live handles.
   - Verify: `tests/std/process_test.lua`.
   - Files: `src/std/process/`, tests. (M)

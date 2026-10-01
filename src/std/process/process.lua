@@ -256,8 +256,18 @@ function process.output(cmd, opts)
 end
 
 --- Starts a program and returns at once with a handle to wait on, kill
---- or talk to. Unless `detach`, a handle that is collected (or still
---- running when Luna exits) stops its program.
+--- or talk to: `stdin = "pipe"` and `stdout = "pipe"` connect them to
+--- `child:write` and `child:read`/`child:lines`; captured streams fill the
+--- result of `child:wait`. Unless `detach`, a handle that is collected (or
+--- still running when Luna exits) stops its program.
+---
+--- ```lua
+--- local child = assert(process.spawn({"sort"}, {stdin = "pipe", stdout = "pipe"}))
+--- child:write("b\na\n")
+--- child:close_stdin()
+--- for line in child:lines() do print(line) end
+--- assert(child:wait())
+--- ```
 ---@param cmd string[]
 ---@param opts? std.process.options | {detach?: boolean}
 ---@return std.process.child? child
@@ -272,10 +282,14 @@ function process.spawn(cmd, opts)
     return start("spawn", cmd, opts, {mode, opts.stdout or "capture", opts.stderr or "capture", group = false})
 end
 
----@class std.process.child
+---@class std.process.child A running program (`process.spawn`).
 ---@field pid integer
----@field wait fun(self: std.process.child, timeout?: number): std.process.result?, string?, string?
----@field kill fun(self: std.process.child, signal?: string|integer): true?, string?, string?
+---@field write fun(self: std.process.child, data: string): true?, string?, string? to stdin = "pipe"; blocks until written
+---@field close_stdin fun(self: std.process.child): true the program sees the end of its input
+---@field read fun(self: std.process.child, n?: integer): string?, string?, string? from stdout = "pipe": up to n bytes; nil at the end
+---@field lines fun(self: std.process.child): fun(): string? the lines of stdout = "pipe" (raises on a read error)
+---@field wait fun(self: std.process.child, timeout?: number): std.process.result?, string?, string? `timeout` if still running then
+---@field kill fun(self: std.process.child, signal?: string|integer): true?, string?, string? "TERM" by default
 ---@field running fun(self: std.process.child): boolean
 
 --- Replaces the current program (`execve`); returns only on failure.

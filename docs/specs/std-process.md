@@ -218,3 +218,12 @@ The same file runs in a built binary on the three targets.
    `which` only returns regular, executable files.
 10. `output`'s message ends with up to 5 lines of stderr. `ESRCH` maps to
     `not_found` (`process.kill` of a process that is gone).
+11. `child:read` and `child:lines` share one pending buffer per child, so
+    they can be mixed without losing bytes. `wait` never closes stdin: a
+    program reading its input to the end needs `close_stdin` first.
+    Streams opened with `"pipe"` are not read by `wait`; a program that
+    fills one blocks until it is read, as with any pipe.
+12. The Ctrl-C test reproduces a terminal: a detached parent (its own
+    session and group) with one child in its group and one with a timeout,
+    and `INT` to the parent's whole group. Without the forwarding, the
+    child with a timeout survives (checked).
