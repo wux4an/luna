@@ -129,3 +129,10 @@ backend name. The same file runs as a binary under qemu.
 5. A change with the same size within the same mtime (nanoseconds) is not
    seen by the snapshot; inotify cannot help it either, since events are
    only a wake-up.
+6. The inotify watches follow every rescan (`_sync`): new subdirectories
+   of a recursive watch are added during a batch, so a directory created
+   and filled quickly loses nothing (the rescan lists it anyway).
+7. If adding a watch fails for any reason other than the path being gone
+   (`ENOSPC`/`EMFILE` from the watch limits), the watcher switches to
+   polling on the spot and `backend` says so. That path is not covered by
+   a test: the limits cannot be reached without changing the system.

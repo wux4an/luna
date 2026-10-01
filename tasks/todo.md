@@ -12,7 +12,7 @@ runtime also need `xmake bootstrap`.
   - Verify: `tests/std/fs_test.lua` (watch, `poll = 0.02`), run and binaries.
   - Files: `src/std/fs/fs.lua`, tests. (M)
 
-- [ ] **T3: inotify backend**
+- [x] **T3: inotify backend**
   - Acceptance: the same tests pass with the default backend (`backend == "inotify"`); atomic saves; overflow rescans; fallback to polling when inotify cannot be used.
   - Verify: `tests/std/fs_test.lua` for both backends, also under qemu; `xmake bootstrap`.
   - Files: `src/std/fs/{native.c,fs.lua}`, tests. (M)

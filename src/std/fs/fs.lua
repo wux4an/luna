@@ -863,13 +863,57 @@ local function scan(snapshot, p, is_watched_dir, recursive)
     end
 end
 
--- The state of everything watched, as {path = stat | false}.
+-- The state of everything watched, as {path = stat | false}. With inotify,
+-- the directories to be notified about follow it: the directory of each
+-- watched file, each watched directory and, recursively, its
+-- subdirectories.
 function Watcher:_snapshot()
     local snapshot = {}
     for p, spec in pairs(self._watched) do
         scan(snapshot, p, spec.dir, spec.recursive)
     end
+    if self._notify then
+        self:_sync(snapshot)
+    end
     return snapshot
+end
+
+function Watcher:_sync(snapshot)
+    local wanted = {}
+    for p, spec in pairs(self._watched) do
+        if spec.dir then
+            wanted[p] = true
+            if spec.recursive then
+                local prefix = p == "/" and "/" or p .. "/"
+                for q, info in pairs(snapshot) do
+                    if info and info.type == "dir" and q:sub(1, #prefix) == prefix then
+                        wanted[q] = true
+                    end
+                end
+            end
+        else
+            wanted[path.dirname(p)] = true
+        end
+    end
+    for dir in pairs(wanted) do
+        if not self._dirs[dir] then
+            local wd, _, code = self._notify:add(dir)
+            if wd then
+                self._dirs[dir] = wd
+            elseif code ~= "not_found" and code ~= "not_dir" then
+                -- The system's limits: fall back to polling, which needs nothing.
+                self._notify:close()
+                self._notify, self._dirs, self.backend = nil, {}, "poll"
+                return
+            end
+        end
+    end
+    for dir, wd in pairs(self._dirs) do
+        if not wanted[dir] then
+            self._notify:rm(wd)
+            self._dirs[dir] = nil
+        end
+    end
 end
 
 -- One event per path whose state differs between `before` and `after`,
@@ -938,7 +982,7 @@ function Watcher:add(p, opts)
         recursive = self._recursive
     end
     self._watched[p] = {dir = info ~= nil and info.type == "dir", recursive = recursive and true or false}
-    scan(self._snapshot_state, p, self._watched[p].dir, self._watched[p].recursive)
+    self._snapshot_state = self:_snapshot()
     return true
 end
 
@@ -974,15 +1018,24 @@ function Watcher:wait(timeout)
     local batch_started, quiet_since
     while true do
         local now = core.clock()
-        if not batch_started and timeout and now - started >= timeout then
-            return {}
+        -- How long to wait for a wake-up: the rest of the quiet window in a
+        -- batch, else the rest of the timeout (nil: as long as it takes).
+        local wait_for
+        if batch_started then
+            wait_for = math.max(0, math.min(self._debounce - (now - quiet_since), 1 - (now - batch_started)))
+        elseif timeout then
+            wait_for = timeout - (now - started)
+            if wait_for <= 0 then
+                return {}
+            end
         end
-        local pause = self._interval
-        if not batch_started and timeout then
-            pause = math.min(pause, math.max(0, timeout - (now - started)))
+        local woke = true
+        if self._notify then
+            woke = self._notify:wait(wait_for)
+        else
+            core.pause(wait_for and math.min(self._interval, wait_for) or self._interval)
         end
-        core.pause(pause)
-        local current = self:_snapshot()
+        local current = woke and self:_snapshot() or last
         now = core.clock()
         if #diff(last, current) > 0 then
             last = current
@@ -1026,6 +1079,10 @@ function Watcher:close()
     if not self._closed then
         self._closed = true
         self._watched = {}
+        if self._notify then
+            self._notify:close()
+            self._notify = nil
+        end
     end
     return true
 end
@@ -1068,8 +1125,15 @@ function fs.watch(paths, opts)
     end
     local watcher = setmetatable({
         backend = "poll", _watched = {}, _snapshot_state = {}, _recursive = opts.recursive and true or false,
-        _debounce = debounce, _interval = interval,
+        _debounce = debounce, _interval = interval, _dirs = {},
     }, Watcher)
+    if not opts.poll then
+        -- inotify when the system has it; polling otherwise.
+        watcher._notify = core.notify()
+        if watcher._notify then
+            watcher.backend = "inotify"
+        end
+    end
     for _, p in ipairs(paths or {}) do
         if type(p) ~= "string" then
             arg_error(1, "watch", "array of strings", p)

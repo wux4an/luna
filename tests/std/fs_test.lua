@@ -618,6 +618,7 @@ end)
 -- fs.watch, with every backend: the same changes must give the same events.
 local WATCH_BACKENDS = {
     {name = "poll", opts = {poll = 0.02}},
+    {name = "inotify", opts = {}},
 }
 
 -- The next batch of events, as "kind path-relative-to-dir" strings.
