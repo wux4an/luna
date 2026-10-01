@@ -3,6 +3,7 @@
 -- relocatable object.
 local fs = require("@std.fs")
 local internal = require("luna.internal")
+local jobs = require("luna.build.jobs")
 
 local runtime = {}
 
@@ -107,7 +108,7 @@ local function cached_object(target, mode, options, spec)
     if not ok then
         return nil, err
     end
-    local jobs, objects = {}, {}
+    local compile_jobs, objects = {}, {}
     for _, source in ipairs(spec.sources) do
         local object = work .. "/" .. (source:gsub("/", "_"):gsub("%.c$", ".o"))
         local job = {"cc", "--target=" .. target.triple}
@@ -122,15 +123,15 @@ local function cached_object(target, mode, options, spec)
         job[#job + 1] = spec.root .. "/" .. source
         job[#job + 1] = "-o"
         job[#job + 1] = object
-        jobs[#jobs + 1] = job
+        compile_jobs[#compile_jobs + 1] = job
         objects[#objects + 1] = object
     end
     if options.verbose then
-        for _, job in ipairs(jobs) do
+        for _, job in ipairs(compile_jobs) do
             io.stderr:write("luna ", table.concat(job, " "), "\n")
         end
     end
-    local compiled, failed = internal.run(jobs)
+    local compiled, failed = jobs.run(compile_jobs)
     if not compiled then
         fs.remove(work, {recursive = true})
         return nil, ("compiling %s failed: %s (see the error above)"):format(spec.label, spec.sources[failed])
@@ -142,7 +143,7 @@ local function cached_object(target, mode, options, spec)
     if options.verbose then
         io.stderr:write("luna ", table.concat(link, " "), "\n")
     end
-    if not internal.run({link}, 1) then
+    if not jobs.run({link}, 1) then
         fs.remove(work, {recursive = true})
         return nil, ("linking %s failed (see the error above)"):format(spec.label)
     end

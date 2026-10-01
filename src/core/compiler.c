@@ -33,17 +33,11 @@
 #include "lstate.h"
 
 #include <errno.h>
-#include <fcntl.h>
 #include <limits.h>
-#include <signal.h>
-#include <spawn.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/wait.h>
-#include <time.h>
 #include <unistd.h>
 
-extern char **environ;
 
 static const char *string_constant(const Proto *p, int index) {
     const TValue *k = &p->k[index];
@@ -298,249 +292,6 @@ static int online_cpus(void) {
     return cpus > 0 ? (int)cpus : 1;
 }
 
-/* run({{args...}, ...}, [max]) -> true | nil, index, code
- * Runs `luna <args...>` for each job, up to `max` at a time (default: the
- * cores). After the first failure it starts no more jobs, but waits for the
- * running ones. Each job inherits stdout/stderr, so its diagnostics show as is.
- * The arguments are validated before anything is started. */
-static int run(lua_State *L) {
-    luaL_checktype(L, 1, LUA_TTABLE);
-    int max = (int)luaL_optinteger(L, 2, online_cpus());
-    luaL_argcheck(L, max > 0, 2, "must be greater than 0");
-    int jobs = (int)lua_objlen(L, 1);
-    size_t longest = 0;
-    for (int i = 1; i <= jobs; ++i) {
-        lua_rawgeti(L, 1, i);
-        luaL_argcheck(L, lua_istable(L, -1), 1, "each job must be a table of strings");
-        int count = (int)lua_objlen(L, -1);
-        for (int j = 1; j <= count; ++j) {
-            lua_rawgeti(L, -1, j);
-            luaL_argcheck(L, lua_type(L, -1) == LUA_TSTRING, 1, "each argument must be a string");
-            lua_pop(L, 1);
-        }
-        if ((size_t)count > longest)
-            longest = (size_t)count;
-        lua_pop(L, 1);
-    }
-
-    /* From here on no Lua errors are raised: there are children running. */
-    pid_t *pids = (pid_t *)calloc((size_t)(jobs > 0 ? jobs : 1), sizeof(pid_t));
-    const char **argv = (const char **)calloc(longest + 2, sizeof(char *));
-    if (!pids || !argv) {
-        free(pids);
-        free(argv);
-        return luaL_error(L, "out of memory");
-    }
-    int next = 1, running = 0, failed = 0, failed_code = 0;
-    while (next <= jobs || running > 0) {
-        while (!failed && running < max && next <= jobs) {
-            lua_rawgeti(L, 1, next);
-            int count = (int)lua_objlen(L, -1);
-            argv[0] = "luna";
-            for (int j = 1; j <= count; ++j) {
-                lua_rawgeti(L, -1, j);
-                argv[j] = lua_tostring(L, -1); /* still alive: the job references it */
-                lua_pop(L, 1);
-            }
-            argv[count + 1] = NULL;
-            lua_pop(L, 1);
-            pid_t pid;
-            if (posix_spawn(&pid, "/proc/self/exe", NULL, NULL, (char *const *)argv, environ) != 0) {
-                failed = next;
-                failed_code = 127;
-            } else {
-                pids[next - 1] = pid;
-                ++running;
-            }
-            ++next;
-        }
-        if (running == 0)
-            break;
-        int status;
-        pid_t done = waitpid(-1, &status, 0);
-        if (done < 0) {
-            if (errno == EINTR)
-                continue;
-            break;
-        }
-        for (int i = 0; i < jobs; ++i) {
-            if (pids[i] != done)
-                continue;
-            pids[i] = 0;
-            --running;
-            int code = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
-            if (code != 0 && !failed) {
-                failed = i + 1;
-                failed_code = code;
-            }
-            break;
-        }
-    }
-    free(pids);
-    free(argv);
-
-    if (failed) {
-        lua_pushnil(L);
-        lua_pushinteger(L, failed);
-        lua_pushinteger(L, failed_code);
-        return 3;
-    }
-    lua_pushboolean(L, 1);
-    return 1;
-}
-
-/* --- Process pool (luna test) -------------------------------------------------
- * pool() -> pool
- * pool:spawn({args...}, output, timeout) -> id
- *     Starts `luna <args...>` with stdout and stderr in the file `output`, in
- *     its own process group; after `timeout` seconds (0 = never) the whole
- *     group is killed.
- * pool:wait() -> id, code, timed_out, seconds | nil when nothing runs
- *     Waits for any job. */
-
-#define POOL_TYPE "luna.internal.pool"
-
-typedef struct {
-    pid_t pid;
-    int id;
-    double started;
-    double deadline; /* 0: no timeout */
-    int killed;
-} PoolJob;
-
-typedef struct {
-    PoolJob *jobs;
-    int count;
-    int capacity;
-    int next_id;
-} Pool;
-
-static double monotonic(void) {
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
-}
-
-static Pool *check_pool(lua_State *L) {
-    return (Pool *)luaL_checkudata(L, 1, POOL_TYPE);
-}
-
-/* Kills and reaps whatever is still running (errors, or the pool dropped). */
-static int pool_gc(lua_State *L) {
-    Pool *pool = check_pool(L);
-    for (int i = 0; i < pool->count; ++i) {
-        kill(-pool->jobs[i].pid, SIGKILL);
-        waitpid(pool->jobs[i].pid, NULL, 0);
-    }
-    free(pool->jobs);
-    pool->jobs = NULL;
-    pool->count = pool->capacity = 0;
-    return 0;
-}
-
-static int pool_spawn(lua_State *L) {
-    Pool *pool = check_pool(L);
-    luaL_checktype(L, 2, LUA_TTABLE);
-    const char *output = luaL_checkstring(L, 3);
-    double timeout = luaL_optnumber(L, 4, 0);
-    int count = (int)lua_objlen(L, 2);
-    const char **argv = (const char **)lua_newuserdata(L, sizeof(char *) * (size_t)(count + 2));
-    argv[0] = "luna";
-    for (int i = 1; i <= count; ++i) {
-        lua_rawgeti(L, 2, i);
-        luaL_argcheck(L, lua_type(L, -1) == LUA_TSTRING, 2, "arguments must be strings");
-        argv[i] = lua_tostring(L, -1); /* alive: the table references it */
-        lua_pop(L, 1);
-    }
-    argv[count + 1] = NULL;
-    if (pool->count == pool->capacity) {
-        int capacity = pool->capacity ? pool->capacity * 2 : 8;
-        PoolJob *jobs = realloc(pool->jobs, sizeof(PoolJob) * (size_t)capacity);
-        if (!jobs)
-            return luaL_error(L, "out of memory");
-        pool->jobs = jobs;
-        pool->capacity = capacity;
-    }
-
-    posix_spawn_file_actions_t actions;
-    posix_spawnattr_t attr;
-    posix_spawn_file_actions_init(&actions);
-    posix_spawn_file_actions_addopen(&actions, 1, output, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    posix_spawn_file_actions_adddup2(&actions, 1, 2);
-    posix_spawnattr_init(&attr);
-    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
-    posix_spawnattr_setpgroup(&attr, 0);
-    pid_t pid;
-    int rc = posix_spawn(&pid, "/proc/self/exe", &actions, &attr, (char *const *)argv, environ);
-    posix_spawn_file_actions_destroy(&actions);
-    posix_spawnattr_destroy(&attr);
-    if (rc != 0)
-        return luaL_error(L, "cannot start luna: %s", strerror(rc));
-
-    double now = monotonic();
-    PoolJob *job = &pool->jobs[pool->count++];
-    job->pid = pid;
-    job->id = ++pool->next_id;
-    job->started = now;
-    job->deadline = timeout > 0 ? now + timeout : 0;
-    job->killed = 0;
-    lua_pushinteger(L, job->id);
-    return 1;
-}
-
-static int pool_wait(lua_State *L) {
-    Pool *pool = check_pool(L);
-    if (pool->count == 0)
-        return 0;
-    for (;;) {
-        int status;
-        pid_t done = waitpid(-1, &status, WNOHANG);
-        if (done < 0 && errno != EINTR)
-            return luaL_error(L, "waitpid: %s", strerror(errno));
-        if (done > 0) {
-            for (int i = 0; i < pool->count; ++i) {
-                PoolJob job = pool->jobs[i];
-                if (job.pid != done)
-                    continue;
-                pool->jobs[i] = pool->jobs[--pool->count];
-                /* Anything the job left in its group goes too. */
-                kill(-job.pid, SIGKILL);
-                lua_pushinteger(L, job.id);
-                lua_pushinteger(L, WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status));
-                lua_pushboolean(L, job.killed);
-                lua_pushnumber(L, monotonic() - job.started);
-                return 4;
-            }
-            continue; /* not ours */
-        }
-        double now = monotonic();
-        for (int i = 0; i < pool->count; ++i) {
-            PoolJob *job = &pool->jobs[i];
-            if (job->deadline > 0 && now >= job->deadline && !job->killed) {
-                kill(-job->pid, SIGKILL);
-                job->killed = 1;
-            }
-        }
-        struct timespec pause = {0, 5 * 1000 * 1000};
-        nanosleep(&pause, NULL);
-    }
-}
-
-static int pool_new(lua_State *L) {
-    Pool *pool = (Pool *)lua_newuserdata(L, sizeof(Pool));
-    memset(pool, 0, sizeof(*pool));
-    if (luaL_newmetatable(L, POOL_TYPE)) {
-        static const luaL_Reg methods[] = {{"spawn", pool_spawn}, {"wait", pool_wait}, {NULL, NULL}};
-        lua_newtable(L);
-        luaL_register(L, NULL, methods);
-        lua_setfield(L, -2, "__index");
-        lua_pushcfunction(L, pool_gc);
-        lua_setfield(L, -2, "__gc");
-    }
-    lua_setmetatable(L, -2);
-    return 1;
-}
-
 static int prefix(lua_State *L) {
     lua_pushstring(L, luna_backend_prefix());
     return 1;
@@ -613,13 +364,6 @@ static int load_file(lua_State *L) {
     return 1;
 }
 
-/* now() -> seconds of a monotonic clock (durations only) */
-static int now(lua_State *L) {
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    lua_pushnumber(L, (lua_Number)ts.tv_sec + (lua_Number)ts.tv_nsec / 1e9);
-    return 1;
-}
 
 static int embed_match(lua_State *L) {
     const char *dir = luaL_checkstring(L, 1);
@@ -674,11 +418,8 @@ static int luaopen_luna_internal(lua_State *L) {
         {"loadfile", load_file},
         {"use_root", use_root},
         {"host_triple", host_triple},
-        {"now", now},
         {"pid", pid},
-        {"pool", pool_new},
         {"prefix", prefix},
-        {"run", run},
         {"self_exe", self_exe},
         {"sha256", sha256},
         {NULL, NULL},

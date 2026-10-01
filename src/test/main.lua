@@ -9,6 +9,8 @@ local discover = require("luna.test.discover")
 local from_cwd = require("luna.project.paths").from_cwd
 local fs = require("@std.fs")
 local internal = require("luna.internal")
+local process = require("@std.process")
+local time = require("@std.time")
 
 -- User errors: message without a traceback and exit code 1.
 local function fail(message)
@@ -84,63 +86,81 @@ end
 -- One slot per file, printed in discovery order as soon as it and every
 -- file before it are done, so the output does not depend on -j.
 local results = {}
-local pool = internal.pool()
-local started = internal.now()
-local by_id = {}
-local next_file, next_print, running = 1, 1, 0
+local started = time.monotonic()
+local self = internal.self_exe()
+local running = {} -- indexes of the files whose child runs
+local next_file, next_print = 1, 1
 local total_passed, total_failed = 0, 0
 local summary = {}
 
-local function finish(index, code, timed_out, seconds)
+local function finish(index, result)
     local file = files[index]
     local slot = results[index]
-    local output = fs.read(slot.output) or ""
+    local output = result.stdout
     local passed, failed, failures = parse_report(fs.read(slot.report))
-    fs.remove(slot.output)
     fs.remove(slot.report)
+    local how = result.code and ("code %d"):format(result.code) or ("signal %s"):format(result.signal)
     local extra
-    if timed_out then
+    if slot.timed_out then
         -- Whatever it reported before the kill is lost with the report.
         passed, failed, failures = 0, 1, {}
         extra = ("timed out after %d s"):format(timeout)
     elseif not passed then
         passed, failed, failures = 0, 1, {}
-        extra = ("exited without reporting (code %d)"):format(code)
-    elseif code ~= 0 and failed == 0 then
+        extra = ("exited without reporting (%s)"):format(how)
+    elseif not result.ok and failed == 0 then
         failed = 1
-        extra = ("exited with code %d"):format(code)
+        extra = ("exited with %s"):format(how)
     end
     failures = failures or {}
     if extra then
         failures[#failures + 1] = {name = file, message = extra}
         output = output .. ("  ✗ %s: %s\n"):format(file, extra)
     end
-    slot.text = ("%s%s (%.2f s)\n%s"):format(index > 1 and "\n" or "", file, seconds, output)
+    slot.text = ("%s%s (%.2f s)\n%s"):format(index > 1 and "\n" or "", file, result.duration, output)
     slot.done = true
     total_passed = total_passed + passed
     total_failed = total_failed + failed
     slot.failures = failures
 end
 
+-- Each file runs in its own process group (`group`): a timeout kills the
+-- whole tree, and Ctrl-C is forwarded to it. Its stdout and stderr are
+-- captured together, in order.
+local function start(index)
+    local slot = {report = assert(fs.temp_file({prefix = "luna-test-"}))}
+    results[index] = slot
+    local cmd = {self, "test", "--file", files[index], "--report", slot.report}
+    if options.filter then
+        cmd[#cmd + 1] = "--filter"
+        cmd[#cmd + 1] = options.filter
+    end
+    slot.child = assert(process.spawn(cmd, {stdin = "null", stdout = "capture", stderr = "stdout", group = true}))
+    slot.deadline = timeout > 0 and time.monotonic() + timeout or nil
+    running[#running + 1] = index
+end
+
 while next_print <= #files do
-    while running < jobs and next_file <= #files do
-        local index = next_file
-        local slot = {output = assert(fs.temp_file({prefix = "luna-test-"})),
-                      report = assert(fs.temp_file({prefix = "luna-test-"}))}
-        results[index] = slot
-        local job = {"test", "--file", files[index], "--report", slot.report}
-        if options.filter then
-            job[#job + 1] = "--filter"
-            job[#job + 1] = options.filter
-        end
-        by_id[pool:spawn(job, slot.output, timeout)] = index
-        running = running + 1
+    while #running < jobs and next_file <= #files do
+        start(next_file)
         next_file = next_file + 1
     end
-    local id, code, timed_out, seconds = pool:wait()
-    if id then
-        running = running - 1
-        finish(by_id[id], code, timed_out, seconds)
+    -- Each running file gets a short wait in turn, which also drains its
+    -- output; a file past its deadline is killed with its whole group.
+    for i = #running, 1, -1 do
+        local index = running[i]
+        local slot = results[index]
+        if slot.deadline and time.monotonic() >= slot.deadline and not slot.timed_out then
+            slot.timed_out = true
+            slot.child:kill("KILL")
+        end
+        local result = slot.child:wait(#running > 1 and 0.005 or 0.05)
+        if result then
+            process.kill(-slot.child.pid, "KILL") -- anything it left in its group goes too
+            table.remove(running, i)
+            finish(index, result)
+            slot.child = nil
+        end
     end
     -- Blocks and the summary follow discovery order, not completion order.
     while next_print <= #files and results[next_print] and results[next_print].done do
@@ -165,7 +185,7 @@ if #summary > 0 then
     io.stdout:write(table.concat(lines, "\n"), "\n")
 end
 io.stdout:write(("\n%d test(s) in %d file(s): %d passed, %d failed (%.1f s)\n")
-    :format(total_passed + total_failed, #files, total_passed, total_failed, internal.now() - started))
+    :format(total_passed + total_failed, #files, total_passed, total_failed, time.monotonic() - started))
 if total_failed > 0 then
     os.exit(1)
 end

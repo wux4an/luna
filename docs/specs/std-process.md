@@ -64,6 +64,7 @@ exactly as given: no shell, no quoting, no globbing.
 | `timeout` | seconds; the program and everything it started are stopped | none |
 | `grace` | seconds between `TERM` and `KILL` on timeout or `kill` | `1` |
 | `detach` | `spawn` only: a new session; not stopped when the handle is collected | `false` |
+| `group` | `spawn` only: its own process group, so `kill` reaches everything it started; Ctrl-C is still forwarded to it | `false` |
 
 Unknown options and invalid values raise (programming errors).
 
@@ -227,3 +228,9 @@ The same file runs in a built binary on the three targets.
     session and group) with one child in its group and one with a timeout,
     and `INT` to the parent's whole group. Without the forwarding, the
     child with a timeout survives (checked).
+13. **`group` for `spawn`** (added for `luna test`, useful to any program
+    that manages jobs): what `run` does with a timeout, for a handle the
+    caller supervises itself.
+14. luna's own jobs (`luna build`'s compile and link steps:
+    `luna.build.jobs`; `luna test`'s files) run on `@std.process`;
+    `luna.internal` has no process code left.

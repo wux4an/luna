@@ -47,7 +47,7 @@ local OPTIONS = {
            timeout = true, grace = true},
     output = {cwd = true, env = true, clear_env = true, stdin = true, stderr = true, timeout = true, grace = true},
     spawn = {cwd = true, env = true, clear_env = true, stdin = true, stdout = true, stderr = true,
-             grace = true, detach = true},
+             detach = true, group = true},
     exec = {cwd = true, env = true, clear_env = true},
 }
 
@@ -259,7 +259,9 @@ end
 --- or talk to: `stdin = "pipe"` and `stdout = "pipe"` connect them to
 --- `child:write` and `child:read`/`child:lines`; captured streams fill the
 --- result of `child:wait`. Unless `detach`, a handle that is collected (or
---- still running when Luna exits) stops its program.
+--- still running when Luna exits) stops its program. `group` runs it in
+--- its own process group: `kill` then reaches everything it started, and
+--- Ctrl-C is still forwarded to it.
 ---
 --- ```lua
 --- local child = assert(process.spawn({"sort"}, {stdin = "pipe", stdout = "pipe"}))
@@ -269,7 +271,7 @@ end
 --- assert(child:wait())
 --- ```
 ---@param cmd string[]
----@param opts? std.process.options | {detach?: boolean}
+---@param opts? std.process.options | {detach?: boolean, group?: boolean}
 ---@return std.process.child? child
 ---@return string? err
 ---@return string? code
@@ -279,7 +281,11 @@ function process.spawn(cmd, opts)
     if type(opts.stdin) == "string" and not ({null = true, inherit = true, pipe = true})[opts.stdin] then
         error("process.spawn: stdin must be \"inherit\", \"null\" or \"pipe\" (use process.run to feed a string)", 2)
     end
-    return start("spawn", cmd, opts, {mode, opts.stdout or "capture", opts.stderr or "capture", group = false})
+    if opts.group and opts.detach then
+        error("process.spawn: group and detach cannot be used together (detach is a group of its own)", 2)
+    end
+    return start("spawn", cmd, opts, {mode, opts.stdout or "capture", opts.stderr or "capture",
+        group = opts.group == true})
 end
 
 ---@class std.process.child A running program (`process.spawn`).

@@ -76,7 +76,7 @@ runtime also need `xmake bootstrap`.
   - Verify: `tests/std/process_test.lua`.
   - Files: `src/std/process/`, tests. (M)
 
-- [ ] **T14: `luna test` on `@std.process`**
+- [x] **T14: `luna test` on `@std.process`**
   - Acceptance: `luna.internal.pool`/`run` replaced by the process core (per-pid waits); Ctrl-C during `luna test` leaves no test process alive; output unchanged.
   - Verify: `tests/test/run.sh` (+ an `INT` case); `xmake bootstrap`.
   - Files: `src/core/compiler.c`, `src/test/main.lua`, `src/build/*.lua`, tests. (M)

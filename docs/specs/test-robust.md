@@ -77,3 +77,9 @@ failure with file, name and message; totals and times.
    one failure named after the file, shown as just the file in the summary.
 5. In project mode, a default `[test] paths` entry that does not exist is
    skipped; an explicit path that does not exist is an error.
+6. **Superseded (docs/specs/std-process.md):** the pool of decisions 1-3
+   is gone. Each file is a `process.spawn` with `group = true`, its
+   stdout and stderr captured together in memory (no temporary output
+   file), a short `wait` in turn per running file, and `kill` of the
+   group at the deadline. Ctrl-C now ends the running files too (it
+   did not with the pool: they were in groups no one forwarded to).

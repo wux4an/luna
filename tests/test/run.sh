@@ -67,6 +67,12 @@ four="$(env -i "$luna" test -j 4 "$f/slow_fail.lua" "$f/pass" "$f/fail.lua" "$f/
 -j 4:
 %s' "$one" "$four")"
 
+ctl="$(mktemp -d)"
+got="$(env -i "$luna" run "$f/ctrl_c.lua" "$luna" "$f/hang_pid.lua" "$ctl/hang.pid" 2>&1)"
+[ "$got" = "$(printf 'INT\tgone')" ] && pass "Ctrl-C: luna test and the running test files end" \
+    || fail "Ctrl-C: luna test and the running test files end" "$got"
+rm -rf "$ctl"
+
 start=$(date +%s)
 got="$(env -i "$luna" test --timeout 1 "$f/hang.lua" "$f/pass" 2>&1)"; code=$?
 elapsed=$(( $(date +%s) - start ))

@@ -10,6 +10,8 @@ local runtime = require("luna.build.runtime")
 local targets = require("luna.build.targets")
 local fs = require("@std.fs")
 local internal = require("luna.internal")
+local jobs = require("luna.build.jobs")
+local time = require("@std.time")
 
 -- User errors: message without a traceback and exit code 1. An unexpected
 -- error (a bug) exits with a traceback through the runtime.
@@ -180,7 +182,7 @@ end
 -- One link per target; each output is written to a temporary next to it and
 -- published with rename: a failure never leaves a partial binary.
 for _, target in ipairs(chosen) do
-    local started = internal.now()
+    local started = time.monotonic()
     local objects = {}
     local object
     object, err = runtime.object(target, mode, {verbose = options.verbose})
@@ -222,7 +224,7 @@ for _, target in ipairs(chosen) do
     if options.verbose then
         io.stderr:write("luna ", table.concat(link, " "), "\n")
     end
-    if not internal.run({link}, 1) then
+    if not jobs.run({link}, 1) then
         fs.remove(temporary)
         cleanup()
         fail("link failed (see the error above)")
@@ -238,7 +240,7 @@ for _, target in ipairs(chosen) do
         local info = fs.stat(output)
         io.stdout:write(("built %s (%s, %s) %s in %.1f s\n  %s\n"):format(output,
             targets.label(target):gsub("%-", "/", 1), mode, size_text(info and info.size or 0),
-            internal.now() - started, table.concat(details, " · ")))
+            time.monotonic() - started, table.concat(details, " · ")))
     end
 end
 cleanup()

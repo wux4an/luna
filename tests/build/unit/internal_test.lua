@@ -15,15 +15,6 @@ test("sha256 of binary data and of more than one block", function()
     assert(#internal.sha256("\0\1\2\255") == 64)
 end)
 
-test("run runs luna jobs in parallel", function()
-    assert(internal.run({{"--version"}, {"--version"}, {"--version"}}, 2) == true)
-end)
-
-test("run reports the first failing job and its code", function()
-    local ok, index, code = internal.run({{"--version"}, {"cc", "-c", "/nonexistent.c"}}, 1)
-    assert(ok == nil and index == 2 and code ~= 0, tostring(index) .. " " .. tostring(code))
-end)
-
 test("prefix contains lib/luna", function()
     local prefix = internal.prefix()
     assert(require("@std.fs").is_dir(prefix .. "/lib/luna"), prefix)
