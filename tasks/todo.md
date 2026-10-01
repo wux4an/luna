@@ -58,13 +58,13 @@ runtime also need `xmake bootstrap`.
   - Verify: `tests/std/time_test.lua`.
   - Files: `src/std/time/`, tests. (S)
 
-- [ ] **T11: `@std.time` calendar and text**
+- [x] **T11: `@std.time` calendar and text**
   - Acceptance: `date`/`from_date` (local, UTC, offsets), `format` with every directive, `parse` of RFC 3339 forms and layouts with error positions.
   - Verify: `tests/std/time_test.lua` (with `TZ` fixed for a child).
   - Files: `src/std/time/`, tests. (M)
 
 ### Checkpoint 3
-- [ ] `xmake smoke` and `xmake bootstrap` green
+- [x] `xmake smoke` and `xmake bootstrap` green
 
 - [ ] **T12: `process.run`, `output`, `which`, `exec`**
   - Acceptance: argument arrays, `PATH` lookup, options and results, no deadlock (10 MB both ways), timeouts that stop the tree, Ctrl-C forwarding, codes.

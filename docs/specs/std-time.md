@@ -63,12 +63,15 @@ fixed offset; the default is the local zone.
 `layout` uses strftime directives, implemented by Luna (not the C
 library) so output is identical on every target and independent of the
 locale (English names): `%Y %m %d %H %M %S %y %e %j %a %A %b %B %p %I %u
-%w %Z %z %:z %s %%` plus `%f` (microseconds, 6 digits) and `%3f`/`%6f`.
-`parse` accepts the same directives, with `%z`/`%:z` accepting `Z`.
+%w %Z %z %:z %s %F %T %%` plus `%f` (microseconds, 6 digits) and
+`%3f`/`%6f`. `parse` accepts the same directives except `%u`/`%w`, with
+`%z`/`%:z` accepting `Z`, `%Z` only `UTC`/`GMT`/`Z`, `%f` 1 to 9 digits and
+month and weekday names case-insensitive; an unknown directive raises.
 
 Without a layout, `parse` accepts RFC 3339 and its common relatives: a
 `T` or a space between date and time, with or without seconds' fraction,
-`Z` or `±hh:mm`; a date alone (`2026-09-30`) is midnight. Text without an
+`Z`, `±hh:mm` or `±hhmm`; a date alone (`2026-09-30`) is midnight; a time
+without a date is `invalid`. Text without an
 offset is local time unless `opts.utc`/`opts.offset` say otherwise. These
 are exactly the forms `@std.toml` produces.
 
@@ -113,7 +116,14 @@ examples. The same file runs in a built binary on the three targets.
 
 ### Taken during implementation
 
-4. **Mixed module**: clocks, `sleep` and the calendar conversions in C;
-   the API and durations in Lua. `format_duration` works on whole
+4. **Mixed module**: clocks, `sleep` and the calendar conversions
+   (`breakdown`: `gmtime_r`/`localtime_r`; `compose`: `timegm`/`mktime`)
+   in C; the API, durations, the formatter and both parsers in Lua, where
+   every directive is plain, portable logic. `format_duration` works on whole
    nanoseconds (Go's algorithm), exact for durations below 2^53 ns
    (about 104 days) and to the double's precision beyond.
+5. Parse errors are `time.parse: "<text>": position N: <reason>`, N
+   counting bytes from 1 (`position 6: month out of range`).
+6. `%Z` of a fixed offset is the offset itself (`+05:30`); of the local
+   zone, its abbreviation (`EST`); of UTC, `UTC`.
+7. `%y` parses as 1969-2068 (00-68 are 20xx), as POSIX `strptime`.
