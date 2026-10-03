@@ -196,16 +196,20 @@ test.describe("timeouts", function()
     end))
 end)
 
--- Waits until `path` exists (a child wrote it), for up to 5 s.
+-- Waits until a child wrote its pid to `path`, for up to 5 s. The file
+-- exists before its content is written: wait for a whole number.
 local function wait_for(path)
     local deadline = time.monotonic() + 5
-    while not fs.exists(path) do
+    while true do
+        local pid = tonumber(fs.read(path) or "")
+        if pid then
+            return pid
+        end
         if time.monotonic() > deadline then
             error("timed out waiting for " .. path, 2)
         end
         time.sleep(0.01)
     end
-    return tonumber(assert(fs.read(path)))
 end
 
 -- Waits until the process `pid` is gone, for up to 5 s.
