@@ -45,3 +45,12 @@ license = "MIT"
 root    = "tomlc17-R260821"
 dest    = "src/std/toml/deps/tomlc17"
 files   = ["LICENSE", "src/tomlc17.c => tomlc17.c", "src/tomlc17.h => tomlc17.h"]
+
+[xxhash]
+version = "0.8.4"
+url     = "https://github.com/Cyan4973/xxHash/archive/refs/tags/v0.8.4.tar.gz"
+sha256  = "5738270935e7c3d38a79b3adf7c9692566ce7895a25f67de43ad52ab504acd32"
+license = "BSD-2-Clause"
+root    = "xxHash-0.8.4"
+dest    = "src/std/hash/deps/xxhash"
+files   = ["LICENSE", "xxhash.h"]

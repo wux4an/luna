@@ -28,13 +28,13 @@ the three targets.
   - Verify: `tests/std/encoding_test.lua`.
   - Files: `src/std/encoding/`, tests. (M)
 
-- [ ] **T6: `@std.hash`**
+- [x] **T6: `@std.hash`**
   - Acceptance: every function, seeds, hex, streaming; xxHash fetched.
   - Verify: `tests/std/hash_test.lua`.
   - Files: `src/std/hash/`, `scripts/deps.lock`, tests. (M)
 
 ### Checkpoint 1
-- [ ] `xmake smoke` and `xmake bootstrap` green
+- [x] `xmake smoke` and `xmake bootstrap` green
 
 - [ ] **T7: `@std.utf8` without tables**
   - Acceptance: Lua 5.3's functions, `valid`, `sub`, `reverse`, `sanitize`.
