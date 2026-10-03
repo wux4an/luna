@@ -41,7 +41,7 @@ the three targets.
   - Verify: `tests/std/utf8_test.lua`.
   - Files: `src/std/utf8/`, tests. (S)
 
-- [ ] **T8: `@std.utf8` Unicode**
+- [x] **T8: `@std.utf8` Unicode**
   - Acceptance: UCD fetched, tables generated at build time; `width`, `truncate`, `upper`/`lower`/`fold`, `nfc`/`nfd` pass NormalizationTest.txt.
   - Verify: `tests/std/utf8_test.lua`; `xmake bootstrap` (generated sources).
   - Files: `src/std/utf8/`, `scripts/xmake/unicode.lua`, `scripts/deps.lock`, `xmake.lua`, tests. (L)

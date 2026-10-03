@@ -1,6 +1,6 @@
 # Spec: `@std.utf8`
 
-Status: **draft**. Map: [`tasks/std-1-data.md`](../../tasks/std-1-data.md)
+Status: **implemented**. Map: [`tasks/std-1-data.md`](../../tasks/std-1-data.md)
 (id `std-utf8`).
 
 ## Objective
@@ -53,7 +53,7 @@ sequence.
   table lookups, case mapping and the normalization algorithms.
 - The Unicode tables come from the **Unicode Character Database**
   (UnicodeData.txt, CaseFolding.txt, SpecialCasing.txt,
-  CompositionExclusions.txt, EastAsianWidth.txt) of a pinned Unicode
+  DerivedNormalizationProps.txt, EastAsianWidth.txt) of a pinned Unicode
   version, fetched through `scripts/deps.lock` (UCD.zip) and turned into
   compact C tables (two-level lookup) at build time by a generator script
   (like `build/gen/embedded_lua.c`). Only binaries that use `@std.utf8`
@@ -89,3 +89,28 @@ of special cases (`ß`, `İ`, final sigma is out of scope: no locale);
 6. `utf8.reverse` needs valid UTF-8 too and returns `invalid` otherwise.
 7. Text arguments must be strings, including in Lua 5.3's functions
    (5.3 converted numbers).
+8. Unicode 17.0.0. The UCD files are fetched into `build/unicode/ucd/`
+   (not into `src/std/utf8/deps/`, which is copied to `lib/luna/std/` and
+   hashed into the cache key of every build of the module); the generator
+   (`scripts/xmake/unicode.lua`, run by the `deps` target) writes one
+   header, `src/std/utf8/deps/unicode/tables.h`, which both luna and
+   `luna build` compile. A stamp with the UCD's and the generator's sha256
+   skips it on no-op builds. `utf8.unicode` is the version.
+9. Table layout: two two-level lookups with 128-code-point blocks,
+   properties (width, combining class, decomposes) and case mappings
+   (single code points as deltas, longer ones as sequences), plus sorted
+   tables of full canonical decompositions and primary composites (binary
+   search); Hangul is algorithmic. About 100 KB: a binary that uses
+   `@std.utf8` is ~120 KB larger than hello world.
+10. Width: 0 for `Mn`, `Me`, `Cf`, `Cc`, U+200B and the Hangul medial
+    vowels and final consonants (a conjoining syllable is as wide as its
+    leading consonant); 2 for East Asian Wide and Fullwidth (which covers
+    emoji presentation); 1 otherwise, ambiguous characters included. The
+    soft hyphen is 1.
+11. Composition exclusions come from `Full_Composition_Exclusion`
+    (DerivedNormalizationProps.txt), which already includes singletons
+    and non-starter decompositions.
+12. NormalizationTest.txt is read from `build/unicode/ucd/` by the test,
+    which runs from the repository root (`luna test` and `binaries.sh`
+    both do); characters not in its part 1 are checked to be invariant in
+    chunks separated by NUL, which composes with nothing.
