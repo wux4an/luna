@@ -16,6 +16,7 @@
 
 #include "std/std.h"
 #include "std/errors.h"
+#include "std/int64.h"
 
 #include "deps/cjson/cJSON.h"
 
@@ -229,13 +230,22 @@ static cJSON *encode_value(Encoder *e, int index) {
         lua_pop(L, 1);
         break;
     }
-    default:
+    default: {
         if (lua_rawequal(L, index, NULL_SENTINEL)) {
             node = cJSON_CreateNull();
             break;
         }
+        /* An int64 (std/int64.h) is written exactly, as a raw number. */
+        const luna_int64 *x = luna_int64_test(L, index);
+        if (x) {
+            char text[LUNA_INT64_DIGITS + 1];
+            text[luna_int64_format(text, x->bits, x->is_unsigned, 10)] = '\0';
+            node = cJSON_CreateRaw(text);
+            break;
+        }
         lua_pushfstring(L, "unsupported value of type %s", luaL_typename(L, index));
         encode_error(e, lua_tostring(L, -1));
+    }
     }
     if (!node)
         luaL_error(L, "json.encode: out of memory");
