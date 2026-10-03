@@ -77,3 +77,15 @@ of special cases (`ß`, `İ`, final sigma is out of scope: no locale);
 
 1. Normalization and full case folding included (decision form).
 2. Locale-independent: no Turkish or Lithuanian casing rules.
+3. Strict decoding everywhere (RFC 3629, Unicode table 3-7): surrogates
+   are invalid, as in Lua 5.4's default mode; Lua 5.3 accepted them.
+   `utf8.char` keeps Lua 5.3's range (0..0x10FFFF) and does not reject
+   surrogates.
+4. `utf8.charpattern` is `"[%z\1-\127\194-\244][\128-\191]*"`: Lua 5.1
+   patterns end at a literal `\0`, so the zero byte is `%z`.
+5. `utf8.sanitize` replaces each maximal invalid subpart (the bytes that
+   began a valid sequence before it broke, or one byte) with one
+   replacement, Unicode's recommended practice (table 3-8).
+6. `utf8.reverse` needs valid UTF-8 too and returns `invalid` otherwise.
+7. Text arguments must be strings, including in Lua 5.3's functions
+   (5.3 converted numbers).

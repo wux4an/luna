@@ -36,7 +36,7 @@ the three targets.
 ### Checkpoint 1
 - [x] `xmake smoke` and `xmake bootstrap` green
 
-- [ ] **T7: `@std.utf8` without tables**
+- [x] **T7: `@std.utf8` without tables**
   - Acceptance: Lua 5.3's functions, `valid`, `sub`, `reverse`, `sanitize`.
   - Verify: `tests/std/utf8_test.lua`.
   - Files: `src/std/utf8/`, tests. (S)
