@@ -1,6 +1,6 @@
 # Spec: `@std.bytes`
 
-Status: **draft**. Map: [`tasks/std-1-data.md`](../../tasks/std-1-data.md)
+Status: **implemented**. Map: [`tasks/std-1-data.md`](../../tasks/std-1-data.md)
 (id `std-bytes`).
 
 ## Objective
@@ -100,3 +100,19 @@ through explicit `>` formats, since every target is little-endian).
 1. Lua 5.3's format language rather than a new one: documented and known.
 2. Buffer and reader as separate types: building and parsing have
    different needs (the reader returns errors, the buffer raises).
+3. Unsigned formats of 7 bytes or more unpack as **unsigned** int64:
+   `unpack("<J", pack("<j", -1))` is `int64.umax`, where Lua 5.3 gives
+   `-1` (it has only signed integers). Packing a negative value with an
+   unsigned format raises at every size (Lua 5.3 lets `J` take
+   negatives).
+4. Numbers given to integer formats follow `@std.int64`'s rule: integers
+   within ±2^53, else the call raises and points to int64 (Lua 5.3 accepts
+   any float with an exact integer value).
+5. A `z` string without its terminating zero is a data error ("unfinished
+   string"), as in Lua 5.4; Lua 5.3.6 read past it.
+6. The module is mixed: the reader and the plain-text helpers (`find`,
+   `split`, `count`) are Lua over the core's `try_unpack`, which returns
+   data errors instead of raising and still raises on a bad format. The
+   reader's `pos`/`seek` are offsets from the start (0 to the size), like
+   `file:seek`. `bytes.split(s, "")` splits into bytes and
+   `bytes.count(s, "")` is `#s + 1`, as in Go.
