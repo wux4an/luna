@@ -1,0 +1,45 @@
+# `@std`: capability maps of every round
+
+The complete standard library, split into rounds. Each map lists its
+modules (stable ids), what they depend on and the build order; once a map
+is approved, each module gets its spec in `docs/specs/` and the round its
+`plan.md`/`todo.md`, as usual.
+
+Already done: `cc`, `test`, `json`, `toml`, `embed`, `path`, `fs` (with
+`watch`), `env`, `time`, `process` (docs/specs/std*.md).
+
+| Round | Map | Modules | Status |
+|---|---|---|---|
+| 1 | [`std-1-data.md`](std-1-data.md) | bit, int64, bytes, encoding, hash, utf8, random, uuid, crypto, password | approved, in progress |
+| 2 | [`std-2-text.md`](std-2-text.md) | text, fmt, inspect, semver, csv, ini, dotenv, yaml, xml, html, markdown, template, mime, shlex, frontmatter, toml/json additions | draft |
+| 3 | [`std-3-toolbox.md`](std-3-toolbox.md) | tablex, iter, collections, class, schema, math, pattern, serialize, peg, regex, tty, log, cli, test additions, bench | draft |
+| 4 | [`std-4-network.md`](std-4-network.md) | async, signal, url, net, compress, archive, http, websocket, sqlite, sql | draft (HTTP and SQL design sessions first) |
+| 5 | [`std-5-gui.md`](std-5-gui.md) | gui (Nuklear, CPU, X11 protocol) | draft |
+| 6 | [`std-6-proposed.md`](std-6-proposed.md) | ffi, image, array, frame | proposal (open questions) |
+
+## Cross-round dependencies
+
+```
+round 1 (bytes, int64, utf8, crypto) ─┬─ round 2 (formats)
+                                      ├─ round 3 (toolbox: tty, cli)
+                                      └─ round 4 (net, http, sqlite)
+round 3 (tty) + round 4 (async) ─── round 5 (gui)
+round 1 + rounds 2–4 ─────────────── round 6 (ffi, image, array, frame)
+```
+
+## Third-party C, all fetched through `scripts/deps.lock`
+
+| Round | Dependencies |
+|---|---|
+| 1 | mbedTLS, Monocypher, crypt_blowfish, xxHash, Unicode Character Database |
+| 2 | libyaml, expat, md4c |
+| 3 | LPeg, PCRE2 |
+| 4 | SQLite, miniz, zstd, Mozilla's CA bundle |
+| 5 | Nuklear, stb_truetype, a default font |
+| 6 | stb_image/stb_image_write (and libwebp, if selected) |
+
+## After @std (roadmap)
+
+`luna task` → dependencies (`luna add`, `tidy`, `Luna.lock`) → the CLI
+framework (luna's CLI on `@std.cli`) → the
+documentation site.
