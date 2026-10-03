@@ -1,6 +1,6 @@
 # Spec: `@std.hash`
 
-Status: **draft**. Map: [`tasks/std-1-data.md`](../../tasks/std-1-data.md)
+Status: **implemented**. Map: [`tasks/std-1-data.md`](../../tasks/std-1-data.md)
 (id `std-hash`).
 
 ## Objective
@@ -13,7 +13,7 @@ tables, sharding and caches. (Cryptographic hashes are `@std.crypto`.)
 ```lua
 local hash = require("@std.hash")
 
-hash.crc32("luna")              --> 3245066049 (a number)
+hash.crc32("luna")              --> 3276090107 (a number)
 hash.xxh64("luna")              --> an unsigned int64
 hash.xxh3("luna", {hex = true}) --> "…" (16 hex digits)
 
@@ -53,6 +53,22 @@ the xxHash family from **xxHash** (BSD-2, `xxhash.h`), fetched through
 Murmur3 reference vectors, xxHash's sanity values; seeds; streaming equals
 one-shot for random splits; hex output. Runs as a binary on the three
 targets.
+
+## Decisions
+
+1. A mixed module (the `.lua` requires `@std.int64`, so `luna build` links
+   it for the 64-bit results).
+2. `hash.<name>(data, seed?, opts?)`: `opts` may take the place of `seed`.
+   Functions without a seed (`crc64`, FNV) raise when given one; a seed
+   out of the algorithm's width raises.
+3. The seed of `crc32`, `crc32c` and `adler32` is a previous value to
+   continue, as zlib's API: `crc32("na", crc32("lu")) == crc32("luna")`.
+4. xxHash is used header-only (`XXH_INLINE_ALL`): every symbol is static,
+   so it cannot clash with another module or a user's copy. The XXH3
+   stream state is allocated by xxHash (it needs 64-byte alignment) and
+   freed by the stream's `__gc`.
+5. `digest` does not end a stream: more `update`s may follow.
+6. Data must be a string: numbers are not converted.
 
 ## Success criteria
 
