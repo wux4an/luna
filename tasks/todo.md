@@ -18,7 +18,7 @@ the three targets.
   - Verify: `tests/std/int64_test.lua`.
   - Files: `src/std/int64/`, tests. (M)
 
-- [ ] **T4: `@std.bytes`**
+- [x] **T4: `@std.bytes`**
   - Acceptance: Lua 5.3 pack/unpack (int64 beyond 53 bits), buffer, reader, helpers.
   - Verify: `tests/std/bytes_test.lua`.
   - Files: `src/std/bytes/`, tests. (M)
