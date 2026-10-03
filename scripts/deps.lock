@@ -54,3 +54,15 @@ license = "BSD-2-Clause"
 root    = "xxHash-0.8.4"
 dest    = "src/std/hash/deps/xxhash"
 files   = ["LICENSE", "xxhash.h"]
+
+# Not C: the Unicode Character Database, from which scripts/xmake/unicode.lua
+# generates @std.utf8's tables (src/std/utf8/deps/unicode/tables.h).
+# NormalizationTest.txt is the oracle of tests/std/utf8_test.lua.
+[ucd]
+version = "17.0.0"
+url     = "https://www.unicode.org/Public/17.0.0/ucd/UCD.zip"
+sha256  = "2066d1909b2ea93916ce092da1c0ee4808ea3ef8407c94b4f14f5b7eb263d28e"
+license = "Unicode-3.0"
+root    = "."
+dest    = "build/unicode/ucd"
+files   = ["UnicodeData.txt", "SpecialCasing.txt", "CaseFolding.txt", "EastAsianWidth.txt", "DerivedNormalizationProps.txt", "NormalizationTest.txt"]

@@ -22,7 +22,11 @@
 
 #include <limits.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
+
+/* Generated from the UCD by scripts/xmake/unicode.lua (gitignored). */
+#include "deps/unicode/tables.h"
 
 /* The core of @std.utf8 (docs/specs/std-utf8.md, @std.utf8.native). Lua
  * 5.3's utf8 functions (ported from lutf8lib.c) and the additions, on one
@@ -373,16 +377,340 @@ static int u_sanitize(lua_State *L) {
     return 1;
 }
 
+/* --- Unicode tables ------------------------------------------------------- */
+
+static const ucd_props *props_of(uint32_t cp) {
+    unsigned block = ucd_props_stage1[cp / UCD_BLOCK];
+    return &ucd_props_records[ucd_props_stage2[block * UCD_BLOCK + cp % UCD_BLOCK]];
+}
+
+static const ucd_maps *maps_of(uint32_t cp) {
+    unsigned block = ucd_maps_stage1[cp / UCD_BLOCK];
+    return &ucd_maps_records[ucd_maps_stage2[block * UCD_BLOCK + cp % UCD_BLOCK]];
+}
+
+/* A growable array of code points owned by a userdata (freed by its __gc,
+ * also when a Lua error interrupts the work). */
+#define CODES_META "luna.utf8.codes"
+
+typedef struct {
+    uint32_t *data;
+    size_t n, cap;
+} Codes;
+
+static int codes_gc(lua_State *L) {
+    Codes *c = (Codes *)lua_touserdata(L, 1);
+    free(c->data);
+    c->data = NULL;
+    return 0;
+}
+
+static Codes *codes_new(lua_State *L) {
+    Codes *c = (Codes *)lua_newuserdata(L, sizeof *c);
+    c->data = NULL;
+    c->n = c->cap = 0;
+    if (luaL_newmetatable(L, CODES_META)) {
+        lua_pushcfunction(L, codes_gc);
+        lua_setfield(L, -2, "__gc");
+    }
+    lua_setmetatable(L, -2);
+    return c;
+}
+
+static void codes_push(lua_State *L, Codes *c, uint32_t cp) {
+    if (c->n == c->cap) {
+        size_t cap = c->cap ? c->cap * 2 : 64;
+        uint32_t *data = (uint32_t *)realloc(c->data, cap * sizeof *data);
+        if (!data)
+            luaL_error(L, "utf8: out of memory");
+        c->data = data;
+        c->cap = cap;
+    }
+    c->data[c->n++] = cp;
+}
+
+/* The code points of the string at index 1, or NULL after pushing
+ * nil, message, "invalid" (3 values) for the first invalid sequence. */
+static Codes *decode_all(lua_State *L, const char *func) {
+    size_t len;
+    const unsigned char *s = (const unsigned char *)check_string(L, 1, &len);
+    Codes *c = codes_new(L);
+    for (size_t k = 0; k < len;) {
+        uint32_t cp;
+        size_t bad, length = decode(s + k, len - k, &cp, &bad);
+        if (!length) {
+            fail_invalid(L, func, k);
+            return NULL;
+        }
+        codes_push(L, c, cp);
+        k += length;
+    }
+    return c;
+}
+
+static int push_codes(lua_State *L, const Codes *c) {
+    luaL_Buffer b;
+    luaL_buffinit(L, &b);
+    for (size_t i = 0; i < c->n; ++i) {
+        char out[4];
+        luaL_addlstring(&b, out, encode(out, c->data[i]));
+    }
+    luaL_pushresult(&b);
+    return 1;
+}
+
+/* Appends cp mapped by `m`: 0 is cp itself, a value below UCD_SEQUENCE a
+ * delta, otherwise a sequence of the table. */
+static void push_mapped(lua_State *L, Codes *out, uint32_t cp, int32_t m) {
+    if (m >= UCD_SEQUENCE) {
+        const uint32_t *seq = &ucd_sequences[m - UCD_SEQUENCE];
+        for (uint32_t i = 1; i <= seq[0]; ++i)
+            codes_push(L, out, seq[i]);
+    } else {
+        codes_push(L, out, (uint32_t)((int32_t)cp + m));
+    }
+}
+
+enum { UPPER, LOWER, FOLD };
+
+static int map_case(lua_State *L, int which, const char *func) {
+    Codes *in = decode_all(L, func);
+    if (!in)
+        return 3;
+    Codes *out = codes_new(L);
+    for (size_t i = 0; i < in->n; ++i) {
+        const ucd_maps *m = maps_of(in->data[i]);
+        push_mapped(L, out, in->data[i], which == UPPER ? m->upper : which == LOWER ? m->lower : m->fold);
+    }
+    return push_codes(L, out);
+}
+
+static int u_upper(lua_State *L) {
+    return map_case(L, UPPER, "utf8.upper");
+}
+
+static int u_lower(lua_State *L) {
+    return map_case(L, LOWER, "utf8.lower");
+}
+
+static int u_fold(lua_State *L) {
+    return map_case(L, FOLD, "utf8.fold");
+}
+
+/* --- normalization (UAX #15) ----------------------------------------------- */
+
+#define S_BASE 0xAC00u
+#define L_BASE 0x1100u
+#define V_BASE 0x1161u
+#define T_BASE 0x11A7u
+#define L_COUNT 19u
+#define V_COUNT 21u
+#define T_COUNT 28u
+#define N_COUNT (V_COUNT * T_COUNT)
+#define S_COUNT (L_COUNT * N_COUNT)
+
+/* Appends the full canonical decomposition of cp. */
+static void decompose(lua_State *L, Codes *out, uint32_t cp) {
+    if (cp - S_BASE < S_COUNT) { /* Hangul syllables are algorithmic */
+        uint32_t index = cp - S_BASE;
+        codes_push(L, out, L_BASE + index / N_COUNT);
+        codes_push(L, out, V_BASE + (index % N_COUNT) / T_COUNT);
+        if (index % T_COUNT)
+            codes_push(L, out, T_BASE + index % T_COUNT);
+        return;
+    }
+    if (props_of(cp)->decomposes) {
+        size_t lo = 0, hi = sizeof ucd_decomposition_keys / sizeof ucd_decomposition_keys[0];
+        while (lo < hi) {
+            size_t mid = (lo + hi) / 2;
+            if (ucd_decomposition_keys[mid] < cp)
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
+        const uint32_t *seq = &ucd_sequences[ucd_decomposition_values[lo]];
+        for (uint32_t i = 1; i <= seq[0]; ++i)
+            codes_push(L, out, seq[i]);
+        return;
+    }
+    codes_push(L, out, cp);
+}
+
+/* NFD: decomposition, then the canonical ordering of every run of
+ * non-starters by combining class (a stable insertion sort). */
+static Codes *nfd(lua_State *L, const Codes *in) {
+    Codes *out = codes_new(L);
+    for (size_t i = 0; i < in->n; ++i)
+        decompose(L, out, in->data[i]);
+    for (size_t i = 1; i < out->n; ++i) {
+        uint32_t cp = out->data[i];
+        unsigned ccc = props_of(cp)->ccc;
+        if (!ccc)
+            continue;
+        size_t j = i;
+        while (j > 0 && props_of(out->data[j - 1])->ccc > ccc) {
+            out->data[j] = out->data[j - 1];
+            --j;
+        }
+        out->data[j] = cp;
+    }
+    return out;
+}
+
+/* The primary composite of (first, second), or 0. */
+static uint32_t compose_pair(uint32_t first, uint32_t second) {
+    if (first - L_BASE < L_COUNT && second - V_BASE < V_COUNT)
+        return S_BASE + ((first - L_BASE) * V_COUNT + (second - V_BASE)) * T_COUNT;
+    if (first - S_BASE < S_COUNT && (first - S_BASE) % T_COUNT == 0 && second - T_BASE - 1 < T_COUNT - 1)
+        return first + (second - T_BASE);
+    uint64_t key = (uint64_t)first * 0x200000u + second;
+    size_t lo = 0, hi = sizeof ucd_compose_keys / sizeof ucd_compose_keys[0];
+    while (lo < hi) {
+        size_t mid = (lo + hi) / 2;
+        if (ucd_compose_keys[mid] < key)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return lo < sizeof ucd_compose_keys / sizeof ucd_compose_keys[0] && ucd_compose_keys[lo] == key
+               ? ucd_compose_values[lo]
+               : 0;
+}
+
+/* NFC: NFD, then canonical composition in place. A character composes
+ * with the last starter when nothing between them blocks it: the previous
+ * character is the starter itself or has a lower combining class. */
+static void compose(Codes *c) {
+    if (!c->n)
+        return;
+    size_t starter = 0, out = 1;
+    int has_starter = props_of(c->data[0])->ccc == 0;
+    unsigned last = props_of(c->data[0])->ccc; /* class of the last character kept */
+    for (size_t i = 1; i < c->n; ++i) {
+        uint32_t cp = c->data[i];
+        unsigned ccc = props_of(cp)->ccc;
+        /* Characters kept after the starter are non-starters in canonical
+         * order, so the last one decides whether cp is blocked. */
+        int blocked = out - 1 != starter && (last == 0 || last >= ccc);
+        if (has_starter && !blocked) {
+            uint32_t composite = compose_pair(c->data[starter], cp);
+            if (composite) {
+                c->data[starter] = composite;
+                continue;
+            }
+        }
+        if (!ccc) {
+            starter = out;
+            has_starter = 1;
+        }
+        last = ccc;
+        c->data[out++] = cp;
+    }
+    c->n = out;
+}
+
+static int u_nfd(lua_State *L) {
+    Codes *in = decode_all(L, "utf8.nfd");
+    if (!in)
+        return 3;
+    return push_codes(L, nfd(L, in));
+}
+
+static int u_nfc(lua_State *L) {
+    Codes *in = decode_all(L, "utf8.nfc");
+    if (!in)
+        return 3;
+    Codes *out = nfd(L, in);
+    compose(out);
+    return push_codes(L, out);
+}
+
+/* --- width ----------------------------------------------------------------- */
+
+/* The columns of `s`, or -1 with `*at` at the first invalid sequence. */
+static lua_Integer columns_of(const unsigned char *s, size_t len, size_t *at) {
+    lua_Integer total = 0;
+    for (size_t k = 0; k < len;) {
+        uint32_t cp;
+        size_t bad, length = decode(s + k, len - k, &cp, &bad);
+        if (!length) {
+            *at = k;
+            return -1;
+        }
+        total += props_of(cp)->width;
+        k += length;
+    }
+    return total;
+}
+
+static int u_width(lua_State *L) {
+    size_t len, at;
+    const unsigned char *s = (const unsigned char *)check_string(L, 1, &len);
+    lua_Integer width = columns_of(s, len, &at);
+    if (width < 0)
+        return fail_invalid(L, "utf8.width", at);
+    lua_pushinteger(L, width);
+    return 1;
+}
+
+/* The longest prefix of `s` (valid UTF-8) at most `columns` wide. */
+static size_t prefix_within(const unsigned char *s, size_t len, lua_Integer columns) {
+    lua_Integer used = 0;
+    size_t k = 0;
+    while (k < len) {
+        uint32_t cp;
+        size_t bad, length = decode(s + k, len - k, &cp, &bad);
+        if (used + props_of(cp)->width > columns)
+            break;
+        used += props_of(cp)->width;
+        k += length;
+    }
+    return k;
+}
+
+/* utf8.truncate(s, columns, tail?) */
+static int u_truncate(lua_State *L) {
+    size_t len, tlen = 0, at;
+    const unsigned char *s = (const unsigned char *)check_string(L, 1, &len);
+    lua_Integer columns = luaL_checkinteger(L, 2);
+    luaL_argcheck(L, columns >= 0, 2, "columns must not be negative");
+    const unsigned char *tail = (const unsigned char *)"";
+    if (!lua_isnoneornil(L, 3))
+        tail = (const unsigned char *)check_string(L, 3, &tlen);
+    lua_Integer width = columns_of(s, len, &at);
+    if (width < 0)
+        return fail_invalid(L, "utf8.truncate", at);
+    if (width <= columns) {
+        lua_settop(L, 1);
+        return 1;
+    }
+    lua_Integer tail_width = columns_of(tail, tlen, &at);
+    if (tail_width < 0)
+        return fail_invalid(L, "utf8.truncate", at);
+    if (tail_width > columns) { /* only part of the tail fits */
+        lua_pushlstring(L, (const char *)tail, prefix_within(tail, tlen, columns));
+        return 1;
+    }
+    lua_pushlstring(L, (const char *)s, prefix_within(s, len, columns - tail_width));
+    lua_pushlstring(L, (const char *)tail, tlen);
+    lua_concat(L, 2);
+    return 1;
+}
+
 int luaopen_std_utf8_native(lua_State *L) {
     static const luaL_Reg functions[] = {
         {"len", u_len},     {"codepoint", u_codepoint}, {"char", u_char},       {"offset", u_offset},
         {"codes", u_codes}, {"valid", u_valid},         {"sub", u_sub},         {"reverse", u_reverse},
-        {"sanitize", u_sanitize}, {NULL, NULL},
+        {"sanitize", u_sanitize}, {"width", u_width}, {"truncate", u_truncate}, {"upper", u_upper},
+        {"lower", u_lower},       {"fold", u_fold},   {"nfc", u_nfc},           {"nfd", u_nfd},
+        {NULL, NULL},
     };
     lua_newtable(L);
     luaL_register(L, NULL, functions);
     /* %z is Lua 5.1's class for '\0': its patterns end at a literal zero. */
     lua_pushliteral(L, "[%z\1-\x7F\xC2-\xF4][\x80-\xBF]*");
     lua_setfield(L, -2, "charpattern");
+    lua_pushliteral(L, UCD_VERSION);
+    lua_setfield(L, -2, "unicode");
     return 1;
 }

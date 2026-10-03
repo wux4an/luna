@@ -199,7 +199,15 @@ else
     target("deps")
         set_kind("phony")
         on_load(function ()
-            import("deps", {rootdir = path.join(os.projectdir(), "scripts/xmake")}).fetch()
+            local scripts = path.join(os.projectdir(), "scripts/xmake")
+            local deps = import("deps", {rootdir = scripts})
+            deps.fetch()
+            -- @std.utf8's tables, generated from the fetched UCD.
+            for _, dep in ipairs(deps.lock()) do
+                if dep.name == "ucd" then
+                    import("unicode", {rootdir = scripts}).update(dep)
+                end
+            end
         end)
 
     --- Main binary ---

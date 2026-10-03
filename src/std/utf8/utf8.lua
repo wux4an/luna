@@ -1,7 +1,9 @@
 -- @std.utf8: text as characters (docs/specs/std-utf8.md). Lua 5.3's
--- `utf8` library in Lua 5.1, plus validation, slicing and sanitizing. A
--- mixed module: the work is in the native core (src/std/utf8/native.c,
--- @std.utf8.native); this file is the annotated API.
+-- `utf8` library in Lua 5.1, plus validation, slicing, sanitizing, display
+-- width, case mapping and normalization, with Unicode tables generated from
+-- the UCD pinned in scripts/deps.lock. A mixed module: the work is in the
+-- native core (src/std/utf8/native.c, @std.utf8.native); this file is the
+-- annotated API.
 --
 -- Decoding is strict (RFC 3629): overlongs, surrogates and values above
 -- U+10FFFF are invalid everywhere. Text arguments must be strings.
@@ -125,5 +127,99 @@ function utf8.reverse(s) return core.reverse(s) end
 ---@param replacement? string
 ---@return string
 function utf8.sanitize(s, replacement) return core.sanitize(s, replacement) end
+
+--- The version of the Unicode Character Database behind `width`, the case
+--- functions and normalization, e.g. `"17.0.0"`.
+utf8.unicode = core.unicode
+
+--- Terminal columns: 2 for East Asian Wide and Fullwidth characters (CJK,
+--- emoji), 0 for combining marks, format and control characters, 1 for the
+--- rest. Invalid UTF-8 returns `nil, message, "invalid"`.
+---
+--- ```lua
+--- utf8.width("日本")       --> 4
+--- utf8.width("e\204\129")  --> 1 (e + combining acute)
+--- ```
+---@param s string
+---@return integer? columns
+---@return string? message
+---@return string? code
+function utf8.width(s) return core.width(s) end
+
+--- `s` cut to at most `columns` columns, never in the middle of a
+--- character, with `tail` (e.g. `"…"`) appended and counted when it is
+--- cut. Invalid UTF-8 returns `nil, message, "invalid"`.
+---
+--- ```lua
+--- utf8.truncate("hello world", 8, "…")  --> "hello w…"
+--- utf8.truncate("日本語", 5, "…")        --> "日本…"
+--- ```
+---@param s string
+---@param columns integer
+---@param tail? string
+---@return string? text
+---@return string? message
+---@return string? code
+function utf8.truncate(s, columns, tail) return core.truncate(s, columns, tail) end
+
+--- Full Unicode uppercase (`ß` → `SS`), without locale rules. Invalid UTF-8
+--- returns `nil, message, "invalid"`.
+---
+--- ```lua
+--- utf8.upper("straße")  --> "STRASSE"
+--- ```
+---@param s string
+---@return string? text
+---@return string? message
+---@return string? code
+function utf8.upper(s) return core.upper(s) end
+
+--- Full Unicode lowercase, without locale rules (no final sigma). Invalid
+--- UTF-8 returns `nil, message, "invalid"`.
+---
+--- ```lua
+--- utf8.lower("ÀÉÎ")  --> "àéî"
+--- ```
+---@param s string
+---@return string? text
+---@return string? message
+---@return string? code
+function utf8.lower(s) return core.lower(s) end
+
+--- Full case folding, for caseless comparison: equal folds mean equal
+--- ignoring case. Invalid UTF-8 returns `nil, message, "invalid"`.
+---
+--- ```lua
+--- utf8.fold("Straße") == utf8.fold("STRASSE")  --> true
+--- ```
+---@param s string
+---@return string? text
+---@return string? message
+---@return string? code
+function utf8.fold(s) return core.fold(s) end
+
+--- Canonical composition (NFC), the usual form for storage and comparison.
+--- Invalid UTF-8 returns `nil, message, "invalid"`.
+---
+--- ```lua
+--- utf8.nfc("e\204\129") == "é"  --> true
+--- ```
+---@param s string
+---@return string? text
+---@return string? message
+---@return string? code
+function utf8.nfc(s) return core.nfc(s) end
+
+--- Canonical decomposition (NFD). Invalid UTF-8 returns
+--- `nil, message, "invalid"`.
+---
+--- ```lua
+--- utf8.nfd("é") == "e\204\129"  --> true
+--- ```
+---@param s string
+---@return string? text
+---@return string? message
+---@return string? code
+function utf8.nfd(s) return core.nfd(s) end
 
 return utf8

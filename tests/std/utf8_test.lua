@@ -175,6 +175,119 @@ test.describe("Markus Kuhn's stress test", function()
     end)
 end)
 
+-- NormalizationTest.txt of the UCD that generated the tables
+-- (scripts/deps.lock); the tests run from the repository root.
+local NORMALIZATION_TEST = "build/unicode/ucd/NormalizationTest.txt"
+
+local function chars(field)
+    local list = {}
+    for h in field:gmatch("%x+") do list[#list + 1] = tonumber(h, 16) end
+    return utf8.char(unpack(list))
+end
+
+test.describe("Unicode", function()
+    test("width in terminal columns", function()
+        test.eq({utf8.width(""), utf8.width("abc"), utf8.width("日本"), utf8.width("한국")}, {0, 3, 4, 4})
+        test.eq(utf8.width("e\204\129"), 1, "a combining mark has no width")
+        test.eq(utf8.width("\226\128\139"), 0, "zero-width space")
+        test.eq(utf8.width("\240\159\152\128"), 2, "emoji presentation")
+        test.eq(utf8.width("\239\188\161"), 2, "fullwidth A")
+        test.eq(utf8.width("a\tb"), 2, "controls have no width")
+        test.eq(utf8.width("\225\132\146\225\133\161\225\134\171"), 2, "conjoining jamo: one syllable")
+    end)
+
+    test("truncate to a width", function()
+        test.eq(utf8.truncate("hello world", 8, "…"), "hello w…")
+        test.eq(utf8.truncate("hello", 8, "…"), "hello")
+        test.eq(utf8.truncate("日本語", 5, "…"), "日本…")
+        test.eq(utf8.truncate("日本語", 4), "日本")
+        test.eq(utf8.truncate("日本語", 3), "日", "never half a character")
+        test.eq(utf8.truncate("e\204\129e\204\129", 1), "e\204\129", "marks stay with their base")
+        test.eq(utf8.truncate("abc", 0, "…"), "")
+        test.eq(utf8.truncate("abcdef", 2, "..."), "..", "a tail wider than the width is cut too")
+        test.raises(function() utf8.truncate("abc", -1) end, "columns")
+    end)
+
+    test("full case mapping", function()
+        test.eq(utf8.upper("straße"), "STRASSE")
+        test.eq(utf8.upper("ﬁ"), "FI")
+        test.eq(utf8.lower("ÀÉÎ ABC"), "àéî abc")
+        test.eq(utf8.upper("àéî abc"), "ÀÉÎ ABC")
+        test.eq(utf8.lower("İ"), "i\204\135", "locale-independent: i + combining dot")
+        test.eq(utf8.upper("ǆ"), "Ǆ")
+        test.eq(utf8.lower("ΣΑΣ"), "σασ", "no final sigma: locale and context free")
+        test.eq(utf8.upper("ŉ"), "ʼN")
+        test.eq(utf8.upper("日本"), "日本")
+    end)
+
+    test("case folding", function()
+        test.eq(utf8.fold("Straße"), "strasse")
+        test.eq(utf8.fold("STRASSE"), utf8.fold("straße"))
+        test.eq(utf8.fold("ΣΑΣ"), utf8.fold("σας"))
+        test.eq(utf8.fold("ﬁ"), "fi")
+        test.eq(utf8.fold("ǅ"), "ǆ")
+    end)
+
+    test("normalization", function()
+        test.eq(utf8.nfc("e\204\129"), "\195\169")
+        test.eq(utf8.nfd("\195\169"), "e\204\129")
+        test.eq(utf8.nfd("한"), "\225\132\146\225\133\161\225\134\171")
+        test.eq(utf8.nfc("\225\132\146\225\133\161\225\134\171"), "한")
+        test.eq(utf8.nfd("a\204\129\204\163"), "a\204\163\204\129", "canonical order: dot below (220) first")
+        test.eq(utf8.nfc("a\204\129\204\163"), "\225\186\161\204\129")
+        test.eq(utf8.nfc("\226\132\171"), "\195\133", "U+212B ANGSTROM SIGN is a singleton: never recomposed")
+        test.eq(utf8.nfc(""), "")
+    end)
+
+    test("NormalizationTest.txt: every line", function()
+        local fs = require("@std.fs")
+        local text = fs.read(NORMALIZATION_TEST)
+        test.ok(text, NORMALIZATION_TEST .. " is missing: build with xmake and run from the repository root")
+        local failures, lines, part1 = {}, 0, {}
+        local part
+        for line in text:gmatch("[^\n]+") do
+            local name = line:match("^@(Part%d)")
+            if name then
+                part = name
+            elseif not line:find("^#") then
+                local c = {}
+                for field in line:gmatch("([^;]*);") do
+                    c[#c + 1] = field
+                    if #c == 5 then break end
+                end
+                if part == "Part1" then part1[tonumber(c[1], 16)] = true end
+                for i = 1, 5 do c[i] = chars(c[i]) end
+                lines = lines + 1
+                local ok = utf8.nfc(c[1]) == c[2] and utf8.nfc(c[2]) == c[2] and utf8.nfc(c[3]) == c[2]
+                    and utf8.nfc(c[4]) == c[4] and utf8.nfc(c[5]) == c[4]
+                    and utf8.nfd(c[1]) == c[3] and utf8.nfd(c[2]) == c[3] and utf8.nfd(c[3]) == c[3]
+                    and utf8.nfd(c[4]) == c[5] and utf8.nfd(c[5]) == c[5]
+                if not ok and #failures < 5 then failures[#failures + 1] = line end
+            end
+        end
+        test.ok(lines > 19000, "lines read: " .. lines)
+        test.eq(failures, {})
+        -- Every other character is its own NFC and NFD. Checked in chunks
+        -- separated by NUL, which composes with nothing.
+        local bad = {}
+        local chunk = {}
+        local function flush()
+            local s = utf8.char(unpack(chunk))
+            if utf8.nfc(s) ~= s or utf8.nfd(s) ~= s then bad[#bad + 1] = ("U+%04X"):format(chunk[1]) end
+            chunk = {}
+        end
+        for cp = 0, 0x10FFFF do
+            if not part1[cp] and (cp < 0xD800 or cp > 0xDFFF) then
+                chunk[#chunk + 1] = cp
+                chunk[#chunk + 1] = 0
+                if #chunk >= 4000 then flush() end
+            end
+        end
+        flush()
+        test.eq(bad, {}, "chunks with a character that is not invariant")
+    end)
+end)
+
 test.describe("additions", function()
     test("valid", function()
         test.eq({utf8.valid("año")}, {true})
@@ -212,7 +325,8 @@ test.describe("additions", function()
     end)
 
     test("invalid input returns nil, message, invalid", function()
-        for _, f in ipairs({utf8.sub, utf8.reverse}) do
+        for _, f in ipairs({utf8.sub, utf8.reverse, utf8.width, utf8.upper, utf8.lower, utf8.fold, utf8.nfc, utf8.nfd,
+            utf8.truncate}) do
             local v, message, code = f("ab\255", 1)
             test.eq({v, code}, {nil, "invalid"})
             test.ok(message:find("position 3", 1, true), message)

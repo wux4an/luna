@@ -20,8 +20,10 @@ Map: [`std-1-data.md`](std-1-data.md). Specs: [`std-bit`](../docs/specs/std-bit.
    plain files (the UCD's `.txt` inside UCD.zip are archives already;
    single-file downloads if needed).
 3. **Generated tables** (Unicode) are produced by an xmake-side Lua
-   generator into `build/gen/`, rewritten only when its inputs change (the
-   `embedded_lua.c` rule: no-op builds and the bootstrap fixed point).
+   generator into `src/std/utf8/deps/unicode/tables.h` (gitignored, so
+   `luna build` gets it with the module's sources), rewritten only when
+   its content changes (the `embedded_lua.c` rule: no-op builds and the
+   bootstrap fixed point).
 4. **mbedTLS is configured by luna** (`src/std/crypto/mbedtls_config.h`):
    only the modules used, so binaries that use `crypto` stay small; the
    same config will grow for TLS in round 4.
