@@ -1,6 +1,6 @@
 # Spec: `@std.encoding`
 
-Status: **draft**. Map: [`tasks/std-1-data.md`](../../tasks/std-1-data.md)
+Status: **implemented**. Map: [`tasks/std-1-data.md`](../../tasks/std-1-data.md)
 (id `std-encoding`).
 
 ## Objective
@@ -67,3 +67,21 @@ targets.
 
 1. One `encoding` module with families as fields (from the decision form).
 2. Strict decoding by default; no lenient mode in this round.
+3. A mixed module (the `.lua` requires `@std.int64` and re-exports the
+   native core's families) so that `luna build` links int64, which varint
+   returns beyond 2^53.
+4. base64 `wrap` uses `newline` (default `"\n"`, as PEM and Python;
+   `"\r\n"` for strict MIME). `decode` skips CR/LF only with `wrap` or
+   `mime`.
+5. `varint.decode(s, pos?, opts?)`: `opts` may take the place of `pos`.
+   The position in an error is where the varint starts. Non-minimal
+   encodings are accepted, as protobuf does.
+6. Quoted-printable keeps hard line breaks as they are (`\n` or `\r\n`)
+   so that text round-trips; soft breaks are `=\r\n`. `decode` accepts
+   lowercase hex escapes and drops whitespace only where RFC 2045 calls it
+   transport padding: at the end of a line and between `=` and a soft
+   break.
+7. ascii85 `decode` ignores whitespace (Adobe's rule) and rejects a final
+   group of one character and groups above 2^32 - 1.
+8. Arguments must be strings: numbers are not converted, so a
+   programming mistake is not encoded silently.
