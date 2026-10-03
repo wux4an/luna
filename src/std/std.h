@@ -26,6 +26,7 @@ void luna_std_preload(lua_State *L);
 
 /* Native modules and the cores of mixed ones (luaopen_std_<name>_native):
  * src/std/<name>/native.c. */
+int luaopen_std_bit(lua_State *L);
 int luaopen_std_cc(lua_State *L);
 int luaopen_std_embed(lua_State *L);
 int luaopen_std_env_native(lua_State *L);

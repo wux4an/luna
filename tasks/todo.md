@@ -8,7 +8,7 @@ the three targets.
 - [x] **T1: specs and plan**
   - Files: `docs/specs/std-{bit,int64,bytes,encoding,hash,utf8,random,uuid,crypto,password}.md`, `tasks/`. (S)
 
-- [ ] **T2: `@std.bit`**
+- [x] **T2: `@std.bit`**
   - Acceptance: LuaJIT's `bit` API and semantics.
   - Verify: `tests/std/bit_test.lua`; `xmake bootstrap`.
   - Files: `src/std/bit/`, `src/std/std.{c,h}`, tests. (S)
