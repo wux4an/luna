@@ -13,7 +13,7 @@ the three targets.
   - Verify: `tests/std/bit_test.lua`; `xmake bootstrap`.
   - Files: `src/std/bit/`, `src/std/std.{c,h}`, tests. (S)
 
-- [ ] **T3: `@std.int64`**
+- [x] **T3: `@std.int64`**
   - Acceptance: signed/unsigned kinds, interning, operators and methods, conversions, the shared C API.
   - Verify: `tests/std/int64_test.lua`.
   - Files: `src/std/int64/`, tests. (M)

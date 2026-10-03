@@ -1,6 +1,6 @@
 # Spec: `@std.int64`
 
-Status: **draft**. Map: [`tasks/std-1-data.md`](../../tasks/std-1-data.md)
+Status: **implemented**. Map: [`tasks/std-1-data.md`](../../tasks/std-1-data.md)
 (id `std-int64`).
 
 ## Objective
@@ -49,8 +49,9 @@ Constants: `int64.max`, `int64.min`, `int64.umax`, `int64.zero`.
 - `==` and table keys: values are **interned** (one userdata per kind and
   value, weak cache), so equal values are the same object.
 - `<`, `<=` work between two int64. **Lua 5.1 never calls `__lt`/`__le`
-  when one operand is a number**, so `x < 10` raises with a message that
-  says to write `x < int64(10)` or `x:lt(10)`.
+  when one operand is a number**: `x < 10` raises Lua's own "attempt to
+  compare number with userdata"; write `x < int64(10)` or `x:lt(10)`.
+  Likewise `int64(10) == 10` is `false` (different types).
 - Methods (accept numbers too): `x:lt(y)`, `x:le(y)`, `x:cmp(y)` (-1/0/1),
   `x:band(y)`, `x:bor(y)`, `x:bxor(y)`, `x:bnot()`, `x:lshift(n)`,
   `x:rshift(n)`, `x:arshift(n)`, `x:rol(n)`, `x:ror(n)`, `x:abs()`,
@@ -61,7 +62,7 @@ Constants: `int64.max`, `int64.min`, `int64.umax`, `int64.zero`.
 | Method | Result |
 |---|---|
 | `tostring(x)` / `x:tostring(base?)` | Decimal (or base 2–36) |
-| `x:tohex(width?)` | Lowercase hex, two's complement for negative signed values |
+| `x:tohex(width?)` | The low `width` hex digits (default and at most 16), two's complement; negative `width` gives upper case (like `bit.tohex`) |
 | `x:tonumber()` | A number; `nil, message, "invalid"` if it is not exact (beyond 2^53) |
 | `x:tobytes(opts?)` | 8 bytes, `opts.endian` |
 | `x:signed()` / `x:unsigned()` | The same 64 bits reinterpreted |
@@ -71,6 +72,16 @@ Constants: `int64.max`, `int64.min`, `int64.umax`, `int64.zero`.
 
 - Mixing a signed and an unsigned int64 in one operation raises (convert
   explicitly), like Go.
+- A number operand of an operator must be an integer within ±2^53, else
+  the operation raises. `lt`, `le` and `cmp` compare with any number
+  exactly (`x:lt(10.5)`, `x:cmp(2 ^ 63)`); `nan` is unordered (`lt`/`le`
+  are false, `cmp` raises).
+- `%` is the remainder of the truncating division: it has the dividend's
+  sign (`int64(-7) % 2 == int64(-1)`), as in C and Go, unlike Lua's `%`
+  on numbers.
+- `int64.signed(v)`/`int64.unsigned(v)` convert an int64 of the other kind
+  by value (out of range is `invalid`); `:signed()`/`:unsigned()`
+  reinterpret the bits.
 - `json.encode` writes an int64 as a number (exact); `string.format("%d",
   x)` does not work in Lua 5.1 — `tostring(x)` does.
 - Programming errors raise (wrong types); `invalid` input values return
@@ -80,7 +91,10 @@ Constants: `int64.max`, `int64.min`, `int64.umax`, `int64.zero`.
 
 Native module: a userdata holding the 64-bit value and its kind; the
 intern cache is a weak-valued table in the registry keyed by kind + 8
-bytes. Arithmetic in C on `int64_t`/`uint64_t` with wrap-around via
+bytes. The userdata layout, `luna_int64_test`, `luna_int64_push` (which
+interns) and `luna_int64_format` are in the header-only `src/std/int64.h`,
+shared with other native modules (json writes int64 values exactly) like
+`errors.h`: no module links against another. Arithmetic in C on `int64_t`/`uint64_t` with wrap-around via
 unsigned arithmetic (no undefined behavior).
 
 ## Testing strategy
@@ -104,3 +118,10 @@ endiannesses. Runs as a binary on the three targets.
    different userdata objects that would also work for keys.
 2. Separate signed and unsigned kinds, like Go, instead of one type with
    unsigned methods only.
+3. The comparison error is Lua's: `luaV_lessthan` raises as soon as the
+   operand types differ, before looking for metamethods (not even a
+   metatable for numbers would reach `__lt`), so the message cannot be
+   customized. The exact comparisons with numbers live in `lt`/`le`/`cmp`.
+4. The shared C API is at the top of `src/std/` (not in
+   `src/std/int64/`): the top-level headers are part of the cache key of
+   every native module that `luna build` compiles.

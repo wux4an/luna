@@ -11,10 +11,10 @@ Map: [`std-1-data.md`](std-1-data.md). Specs: [`std-bit`](../docs/specs/std-bit.
 
 1. **int64 first**: `bytes`, `hash`, `random`, `encoding.varint` return or
    accept int64 for values beyond 2^53. Its C API (`luna_int64_push`,
-   `luna_int64_check`) lives in a header shared by the native modules
-   (`src/std/int64/int64.h`), linked through the int64 core like the
-   error helper: a module that needs int64 values requires `@std.int64`
-   from its Lua part, so `luna build` links both.
+   `luna_int64_test`) lives in a header-only file shared by the native
+   modules (`src/std/int64.h`), like the error helper: a module that
+   needs int64 values requires `@std.int64` from its Lua part, so
+   `luna build` links both.
 2. **Every C dependency through `scripts/deps.lock`** (xxHash, the UCD,
    mbedTLS, Monocypher, crypt_blowfish). `deps.lua` gains support for
    plain files (the UCD's `.txt` inside UCD.zip are archives already;
