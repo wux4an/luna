@@ -23,7 +23,7 @@ the three targets.
   - Verify: `tests/std/bytes_test.lua`.
   - Files: `src/std/bytes/`, tests. (M)
 
-- [ ] **T5: `@std.encoding`**
+- [x] **T5: `@std.encoding`**
   - Acceptance: every family with its options, strict decoding with positions.
   - Verify: `tests/std/encoding_test.lua`.
   - Files: `src/std/encoding/`, tests. (M)
