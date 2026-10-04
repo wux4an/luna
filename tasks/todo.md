@@ -5,10 +5,10 @@ green and a commit. Tasks that touch what is linked into luna also need
 `xmake bootstrap`. Every `tests/std/*_test.lua` also runs as a binary on
 the three targets.
 
-- [ ] **T1: specs and plan**
+- [x] **T1: specs and plan**
   - Files: `docs/specs/std-{text,semver,mime,shlex,ini,fmt,csv,dotenv,html,template,yaml,xml,markdown,json-plus,toml-encode}.md`, `tasks/`. (S)
 
-- [ ] **T2: `@std.text`**
+- [x] **T2: `@std.text`**
   - Acceptance: every function of the spec; width-aware and Unicode-aware; unified diff.
   - Verify: `tests/std/text_test.lua`.
   - Files: `src/std/text/`, tests. (M)
