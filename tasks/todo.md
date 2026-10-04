@@ -51,13 +51,13 @@ the three targets.
   - Verify: `tests/std/random_test.lua`.
   - Files: `src/std/random/`, tests. (M)
 
-- [ ] **T10: `@std.uuid`**
+- [x] **T10: `@std.uuid`**
   - Acceptance: v4, v7 (monotonic), parse/valid/format, ULID.
   - Verify: `tests/std/uuid_test.lua`.
   - Files: `src/std/uuid/`, tests. (S)
 
 ### Checkpoint 2
-- [ ] `xmake smoke` and `xmake bootstrap` green
+- [x] `xmake smoke` and `xmake bootstrap` green
 
 - [ ] **T11: `@std.crypto` hashes, MACs, KDFs**
   - Acceptance: mbedTLS (configured by luna) and Monocypher fetched; hashes, hasher, HMAC, `equal`, HKDF, PBKDF2, `random` with their vectors.
