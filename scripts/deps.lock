@@ -118,3 +118,14 @@ license = "MIT"
 root    = "mime-db-1.54.0"
 dest    = "build/mimedb"
 files   = ["LICENSE", "db.json"]
+
+# Test data, not code: csv-spectrum's CSV files and their expected JSON,
+# read by tests/std/csv_test.lua (from the repository root).
+[csv_spectrum]
+version = "1.0.0"
+url     = "https://github.com/max-mapper/csv-spectrum/archive/refs/tags/v1.0.0.tar.gz"
+sha256  = "9a5e7e86388a84e9360753eddd819141b4602f28e914a82a9231e2babbee84f2"
+license = "BSD-2-Clause"
+root    = "csv-spectrum-1.0.0"
+dest    = "build/testdata/csv-spectrum"
+files   = ["package.json", "csvs/*.csv", "json/*.json"]
