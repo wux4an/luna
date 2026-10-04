@@ -1,6 +1,6 @@
 # Spec: `@std.text`
 
-Status: **draft**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
+Status: **implemented**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
 (id `std-text`).
 
 ## Objective
@@ -92,3 +92,17 @@ UTF-8. Runs as a binary on the three targets.
    `utf8.truncate`): `text` does not repeat them.
 2. Plain splitting only: patterns stay in `string`, regular expressions
    in round 3's `regex`.
+3. Words for case styles split at separators (whitespace, ASCII
+   punctuation), at lower→upper and before the last capital of an
+   acronym (`HTTPServer` → `HTTP`, `Server`); never between letters and
+   digits (`utf8`, `html5`, `user_id2fa` stay whole). Upper and lower are
+   `utf8.upper`/`utf8.lower` changing the character.
+4. `split(s, "")` splits into characters; `replace` with an empty search
+   string raises.
+5. `slug` keeps ASCII letters and digits only: characters without an
+   ASCII base (CJK, emoji) are dropped, so `text.slug("日本")` is `""`.
+6. The diff is Myers' (a minimal diff); hunks merge when fewer than
+   2 × context unchanged lines separate them, and the last line without a
+   line break is marked `\ No newline at end of file`, as GNU diff does.
+   300 random pairs of texts were checked once: GNU `patch` applies every
+   diff and gives the second text.
