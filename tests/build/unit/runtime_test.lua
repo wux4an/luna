@@ -58,6 +58,12 @@ test("native @std module: its own relocatable object, cached", function()
     assert(object ~= assert(runtime.object(HOST, "speed")))
 end)
 
+test("native @std module: each deps/<lib>/ is an include path, in order", function()
+    local files = {"native.c", "deps/zlib/z.c", "deps/zlib/z.h", "deps/abc/psa/crypto.h", "deps/abc/a.c", "notes.txt"}
+    test.eq(runtime.std_includes("/m", files), {"/m/deps/abc", "/m/deps/zlib"})
+    test.eq(runtime.std_includes("/m", {"native.c"}), {})
+end)
+
 test("missing native module is a clear error", function()
     local object, err = runtime.std_object("nope", HOST, "speed")
     assert(object == nil and err:find("@std.nope", 1, true), err)

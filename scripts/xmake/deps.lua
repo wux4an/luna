@@ -43,20 +43,34 @@ function lock()
 end
 
 local function archive_name(dep)
-    local ext = dep.url:match("%.tar%.gz$") and ".tar.gz" or dep.url:match("(%.[%w]+)$") or ""
+    -- .tar.gz, .tar.bz2, .tar.xz keep both parts: the extractor needs them.
+    local ext = dep.url:match("(%.tar%.%w+)$") or dep.url:match("(%.[%w]+)$") or ""
     return ("%s-%s%s"):format(dep.name, dep.version, ext)
 end
 
 -- Copies the dependency's files from the extracted tree to its destination.
+-- "from => to" renames one file; with a glob, `to` is a directory (relative
+-- to the destination, "." for itself) that receives every match flat.
 local function install(dep, tree)
     local dest = path.join(os.projectdir(), dep.dest)
     os.tryrm(dest)
     os.mkdir(dest)
     for _, entry in ipairs(dep.files) do
         local from, to = entry:match("^(.-)%s*=>%s*(.+)$")
-        if from then
+        if from and from:find("[%*%?]") then
+            local matched = os.files(path.join(tree, from))
+            assert(#matched > 0, ("%s: %s matches nothing in the archive"):format(dep.name, from))
+            local dir = path.join(dest, to)
+            os.mkdir(dir)
+            for _, source in ipairs(matched) do
+                local target = path.join(dir, path.filename(source))
+                assert(not os.isfile(target), ("%s: two files flattened to %s"):format(dep.name, target))
+                os.cp(source, target)
+            end
+        elseif from then
             local source = path.join(tree, from)
             assert(os.isfile(source), ("%s: %s is not in the archive"):format(dep.name, from))
+            os.mkdir(path.directory(path.join(dest, to)))
             os.cp(source, path.join(dest, to))
         else
             local matched = os.files(path.join(tree, entry))
@@ -66,6 +80,24 @@ local function install(dep, tree)
                 os.mkdir(path.directory(target))
                 os.cp(source, target)
             end
+        end
+    end
+end
+
+-- `overlay = ["repo/file => installed/path", ...]`: files of the repository
+-- copied over the installed tree (a library's configuration header). They
+-- are copied again whenever their content differs, so editing the
+-- repository's file is enough.
+local function apply_overlay(dep)
+    local root = os.projectdir()
+    for _, entry in ipairs(dep.overlay or {}) do
+        local from, to = entry:match("^(.-)%s*=>%s*(.+)$")
+        assert(from, ("scripts/deps.lock: [%s] overlay entries are \"from => to\""):format(dep.name))
+        local source, target = path.join(root, from), path.join(root, dep.dest, to)
+        assert(os.isfile(source), ("%s: overlay %s does not exist"):format(dep.name, from))
+        if not os.isfile(target) or io.readfile(target) ~= io.readfile(source) then
+            os.mkdir(path.directory(target))
+            os.cp(source, target)
         end
     end
 end
@@ -98,5 +130,6 @@ function fetch()
             os.tryrm(tree)
             io.writefile(stamp, dep.sha256 .. "\n")
         end
+        apply_overlay(dep)
     end
 end

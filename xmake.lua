@@ -280,11 +280,9 @@ else
         end)
 
         add_files("src/main.c", "src/cmd/cmd_run.c", "src/cmd/cmd_build.c", "src/cmd/cmd_test.c", "src/cmd/cmd_init.c", "src/std/*.c",
-                  "src/std/*/*.c", "src/runtime/*.c", "src/core/compiler.c", "src/core/sha256.c")
-        -- Third-party C of the @std modules (src/std/<name>/deps/, fetched from
-        -- scripts/deps.lock; each native.c includes it with a relative path).
-        add_files("src/std/*/deps/*/*.c")
+                  "src/runtime/*.c", "src/core/compiler.c", "src/core/sha256.c")
         add_includedirs("src", "src/backend")
+
 
         -- Embedded Lua sources (src/core/embedded.h): the `luna build` and
         -- `luna test` pipelines and the project model
@@ -293,6 +291,22 @@ else
         -- or of a mixed one (native.c too). In a native module it is a `---@meta`
         -- annotation stub and is not embedded (docs/specs/std-conventions.md).
         on_load(function (target)
+            -- The C of each @std module: its own files and the third-party
+            -- code in src/std/<name>/deps/<lib>/ (fetched from
+            -- scripts/deps.lock). A module's C files see each of its
+            -- deps/<lib>/ as an include path, as `luna build` compiles them
+            -- (src/build/runtime.lua). Done here, after the `deps` target
+            -- fetched them.
+            for _, dir in ipairs(os.dirs(path.join(os.projectdir(), "src/std/*"))) do
+                local includes = os.dirs(path.join(dir, "deps/*"))
+                local config = #includes > 0 and {includedirs = includes} or nil
+                for _, source_dir in ipairs(table.join({dir}, includes)) do
+                    if #os.files(path.join(source_dir, "*.c")) > 0 then
+                        target:add("files", path.join(source_dir, "*.c"), config)
+                    end
+                end
+            end
+
             import("embed_lua", {rootdir = path.join(os.projectdir(), "scripts/xmake")})
             local root = os.projectdir()
             local modules = {}
@@ -384,11 +398,26 @@ task("bootstrap")
             table.insert(flags, "-D" .. define)
         end
         for _, dir in ipairs(table.wrap(luna:get("includedirs"))) do
-            table.insert(flags, "-I" .. dir)
+            table.insert(flags, "-I" .. path.absolute(dir, root))
         end
-        local sources = {}
+        -- Sources grouped by directory, each group with the include paths
+        -- its files have in the luna target (a module's deps/<lib>/): one
+        -- `cc -c` per group, in its own object directory (several modules
+        -- have a native.c), then one link.
+        local groups, by_dir, count = {}, {}, 0
         for _, file in ipairs(luna:sourcefiles()) do
-            table.insert(sources, path.relative(file, root))
+            local dir = path.directory(path.absolute(file, root))
+            if not by_dir[dir] then
+                local config = luna:fileconfig(file) or {}
+                local includes = {}
+                for _, include in ipairs(table.wrap(config.includedirs)) do
+                    table.insert(includes, "-I" .. path.absolute(include, root))
+                end
+                by_dir[dir] = {includes = includes, sources = {}}
+                table.insert(groups, by_dir[dir])
+            end
+            table.insert(by_dir[dir].sources, path.absolute(file, root))
+            count = count + 1
         end
         local libs = {}
         for _, dir in ipairs(table.wrap(luna:get("linkdirs"))) do
@@ -407,9 +436,20 @@ task("bootstrap")
             os.vrunv("rm", {"-rf", dir})
             os.mkdir(dir)
             local out = path.join(dir, "luna")
-            print("gen %d: %s cc (%d files) -> %s", gen, compiler, #sources, out)
+            print("gen %d: %s cc (%d files) -> %s", gen, compiler, count, out)
+            local objects = {}
+            for i, group in ipairs(groups) do
+                local objdir = path.absolute(path.join(dir, "objs", tostring(i)), root)
+                os.mkdir(objdir)
+                local args = {"-i", compiler, "cc"}
+                table.join2(args, flags, group.includes, {"-c"}, group.sources)
+                os.execv("env", args, {curdir = objdir})
+                for _, source in ipairs(group.sources) do
+                    table.insert(objects, path.join(objdir, path.basename(source) .. ".o"))
+                end
+            end
             local args = {"-i", compiler, "cc"}
-            table.join2(args, flags, sources, libs, {"-o", out})
+            table.join2(args, objects, libs, {"-o", out})
             os.execv("env", args)
             return out
         end
