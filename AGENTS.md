@@ -36,9 +36,10 @@ implementation plans and task lists in `tasks/`.
 | `@std.cc` (`luna run` only), `@std.test`, `@std.json`, `@std.embed`, `@std.toml` | ✅ done |
 | `@std.path`, `@std.fs` (replaces `io`), `@std.env`, `@std.time`, `@std.process` | ✅ done |
 | One error convention for every `@std` module (`nil, message, code`) | ✅ done |
+| `@std` round 1: `bit`, `int64`, `bytes`, `encoding`, `hash`, `utf8`, `random`, `uuid`, `crypto`, `password` | ✅ done |
 | `luna test` (project mode, `--filter`, `-j`, `--timeout`, failure summary, `--watch`) | ✅ done |
 | `luna doc`, `fmt`, `lint`, `lsp`, `add`, `tidy`, `task`; templates | ❌ spec below |
-| Rest of the standard library (~21 modules) | ❌ spec below |
+| Rest of the standard library (rounds 2–6, tasks/std-maps.md) | ❌ maps drafted |
 | Windows / macOS / Wasm targets | ❌ planned |
 | CI | ❌ intentionally none before a stable V1 |
 
@@ -82,6 +83,7 @@ src/core/compiler.c     luna.internal: bytecode + require detection, sha256, roo
 src/core/embedded.h     table of embedded Lua modules (generated: build/gen/embedded_lua.c)
 src/std/std.{c,h}       @std registry for `luna run` (natives + embedded Lua) and luaopen_std_* decls
 src/std/errors.h        the error convention (nil, message, code), header-only
+src/std/int64.h         @std.int64's C API (push, test, format), header-only, for any native module
 src/std/<name>/         one @std module: <name>.lua (code, or ---@meta stub if native),
                         native.c (luaopen_std_<name>, or luaopen_std_<name>_native for the
                         core of a mixed module), deps/<lib>/ (fetched: scripts/deps.lock)
@@ -94,7 +96,8 @@ src/backend/            C++ compiler backend behind the C API luna_backend.h
   gen0_main.c           compiler-only main for the gen 0 bootstrap compiler
   (LLVM clone)          cc1_main.cpp, cc1as_main.cpp, compiled unchanged in gen 0
 scripts/alpine.lock     pinned Alpine branch + package versions (single source of truth)
-scripts/deps.lock       pinned third-party C sources (URL + sha256), fetched by xmake
+scripts/deps.lock       pinned third-party sources (URL + sha256), fetched by xmake (scripts/xmake/deps.lua)
+scripts/xmake/unicode.lua  generates @std.utf8's tables from the fetched UCD
 scripts/gen0/           Alpine container: builds LLD, host bundle, gen 0 compiler
 scripts/target.sh       builds a target bundle from Alpine packages
 scripts/xmake/gen0.lua  docker helpers used by xmake.lua
@@ -106,7 +109,7 @@ tests/lua/              `luna run`, std.x alias, @std.test output, @std.cc
 tests/test/             `luna test` (run.sh + fixtures; failing ones don't match *_test.lua)
 tests/watch/            `luna run --watch` and `luna test --watch`, driven by lib/drive.lua (run.sh)
 tests/std/              @std modules: *_test.lua run with `luna test`, and binaries.sh runs each as a
-                        built binary (cross under qemu)
+                        built binary (cross under qemu); crypto_data/: keys made by OpenSSL (make.sh)
 tests/build/            unit/*_test.lua (@std.test, run with `luna test`), build.sh (integration), fixtures/
 tests/project/          run.sh: unit/config_test.lua, init.sh (luna init), build.sh (project build/run)
 deps/                   Lua 5.1.5 and argparse, fetched (scripts/deps.lock) — do not modify
@@ -203,7 +206,17 @@ built by luna use **libc++** from their target bundle.
 - **Mixed modules**: a Lua API (`<name>.lua`, not `---@meta`) over a native
   core preloaded as `@std.<name>.native`. Only `@std` code may require a
   core (`luna build` rejects it elsewhere) and it gets no `std.` alias.
-  `fs`, `env`, `time` and `process` are mixed.
+  `fs`, `env`, `time`, `process`, `bytes`, `encoding`, `hash`, `utf8`,
+  `random` and `crypto` are mixed; `uuid` and `password` are Lua over
+  other modules' APIs (`password` also uses the crypto core).
+- **Third-party C per module**: `src/std/<name>/deps/<lib>/`, fetched
+  from `scripts/deps.lock` (globs can install flat; `overlay` copies a
+  repository file over the installed tree, e.g. a config header). A
+  module's C files see each of its `deps/<lib>/` as an include path, in
+  xmake (per file), in `xmake bootstrap` (one `cc -c` per directory, then
+  a link) and in `luna build` (`runtime.std_includes`). A library lives in
+  one module's core only (Monocypher and TF-PSA-Crypto are crypto's):
+  two copies would clash in a binary that links both modules.
 - luna's own pipelines use `@std.fs` and `@std.process` (and
   `@std.time`): one implementation for luna and for programs.
 - `luna.*` modules (`luna.internal`, `luna.build.*`, `luna.test.*`,
@@ -334,12 +347,15 @@ build report are done (docs/specs/build-project.md).
 - Existing: `cc` (`luna run` only), `test`, `json`, `embed`, `toml`,
   `path`, `fs`, `env`, `time`, `process` (specs: docs/specs/luna-test.md,
   std-json.md, std-embed.md, std-toml.md, and std-system.md for the last
-  five and the error convention).
-- Planned. Native (C): `base64`, `crypto` (hashes, HMAC, UUID, random
-  bytes, timing-safe compare), `net`, `sqlite`, `http` (client/server).
-  Pure Lua: `bytes`, `collections`, `csv`, `dotenv`, `fmt`, `html`, `ini`,
-  `log`, `mimetypes`, `pattern`, `random`, `semver`, `sql`, `tablex`,
-  `template`, `tty`, `unicode`, `xml`, `yaml`.
+  five and the error convention), and round 1 (below).
+- Round 1 (specs: docs/specs/std-{bit,int64,bytes,encoding,hash,utf8,
+  random,uuid,crypto,password}.md): `bit`, `int64`, `bytes`, `encoding`,
+  `hash`, `utf8` (Unicode 17 tables generated at build time), `random`,
+  `uuid`, `crypto` (TF-PSA-Crypto 1.1 LTS + Monocypher), `password`.
+- Planned, by round (tasks/std-maps.md): 2 text and formats (yaml, xml,
+  csv, markdown, template…), 3 toolbox (tablex, peg, regex, tty, cli…),
+  4 network (async, net, http, sqlite…; HTTP and SQL design sessions
+  first), 5 GUI (Nuklear), 6 proposals (ffi, image, array, frame).
 - Every public function carries LuaLS annotations and an example.
 
 ### Projects
@@ -486,3 +502,22 @@ build report are done (docs/specs/build-project.md).
   input to a binary (a flag, a generated file) must keep them identical.
 - Every `luna test` job runs in its own process group so the timeout also
   kills what a test spawned; keep that if the way jobs start changes.
+- A native module that returns int64 values includes `std/int64.h` and
+  its Lua part requires `@std.int64` (so `luna build` links it). Lua 5.1
+  never compares a userdata with a number: `x < 10` raises for an int64;
+  use `x:lt(10)` or `x < int64(10)`.
+- `src/std/utf8/deps/unicode/tables.h` is generated by the `deps` target
+  from `build/unicode/ucd/` (UCD in deps.lock); a stamp with the UCD's and
+  the generator's sha256 skips it on no-op builds.
+  `tests/std/utf8_test.lua` reads `build/unicode/ucd/NormalizationTest.txt`:
+  std tests run from the repository root.
+- TF-PSA-Crypto's configuration is `src/std/crypto/crypto_config.h`
+  (copied over the library's by the lock's `overlay`): `PSA_WANT_*` must
+  be defined as `1`, as the library defines the ones it enables itself.
+  Randomness is `getrandom` through `mbedtls_psa_external_get_random()`.
+- xmake's build cache replays a file's old diagnostics when its
+  preprocessed source did not change (a `#define X` that became
+  `#define X 1`): check a warning by compiling the file by hand.
+- Regenerating `tests/std/crypto_data/` (OpenSSL, `make.sh`) changes
+  every key: the tests read the files, so they keep passing, but commit
+  the whole directory at once.

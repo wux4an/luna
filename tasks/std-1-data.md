@@ -1,7 +1,7 @@
 # Spec: `@std` round 1 — what Lua 5.1 lacks, bytes and crypto (capability map)
 
-Status: **approved**; module specs in `docs/specs/std-<name>.md`, plan in
-[`plan.md`](plan.md). Index: [`std-maps.md`](std-maps.md).
+Status: **done**; module specs in `docs/specs/std-<name>.md`, plan in
+[`plan.md`](archive/std-round-1/plan.md). Index: [`std-maps.md`](std-maps.md).
 
 ## Objective
 
@@ -36,11 +36,14 @@ crypto → password.
 3. `utf8` includes NFC/NFD and full case folding (Unicode tables, only in
    binaries that use it).
 4. Third-party C is fetched through `scripts/deps.lock`, never committed:
-   - **mbedTLS** (Apache-2.0): SHA family, HMAC, HKDF, PBKDF2, AES-GCM,
-     ChaCha20-Poly1305, ECDSA, RSA, PEM/DER (and TLS in round 4);
+   - **TF-PSA-Crypto** 1.1 LTS (Apache-2.0), the cryptography of Mbed TLS
+     4.x: SHA family, HMAC, HKDF, PBKDF2, AES-GCM, ChaCha20-Poly1305, ECDSA,
+     RSA, PEM/DER (Mbed TLS 4.1 LTS adds TLS in round 4). Mbed TLS 3.6 was
+     the first choice; 3.6 LTS ends in March 2027 and 4.1 LTS in March
+     2029 (decided in T11, docs/specs/std-crypto.md);
    - **Monocypher** (CC0/BSD-2): Ed25519, X25519, BLAKE2b,
-     XChaCha20-Poly1305 and Argon2id — mbedTLS 3.6 has neither Ed25519
-     nor BLAKE2b (decided while writing the specs);
+     XChaCha20-Poly1305 and Argon2id — the PSA builtins have neither
+     Ed25519 nor BLAKE2b (decided while writing the specs);
    - **crypt_blowfish** (Openwall, public domain): bcrypt verification;
    - **xxHash** (BSD-2): xxh3/xxh64;
    - **Unicode Character Database** files (Unicode license): turned into

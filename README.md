@@ -158,13 +158,23 @@ built main (linux/amd64, speed) 332 KB in 8.0 s
 | `@std.json` | JSON encode/decode (cJSON): `null`, `[]` vs `{}`, cycle detection, errors with line and column |
 | `@std.toml` | TOML 1.1 decoding (tomlc17) |
 | `@std.embed` | Files embedded at build time: `embed.file(path)`, `embed.files(patterns…)` |
+| `@std.crypto` | Hashes, HMAC, HKDF/PBKDF2/Argon2id, authenticated encryption (XChaCha20-Poly1305, ChaCha20-Poly1305, AES-GCM), Ed25519, X25519, ECDSA and RSA keys in PEM/DER |
+| `@std.password` | Argon2id password hashes with OWASP's parameters, bcrypt verification, `needs_rehash` |
+| `@std.random` | Reproducible generators (the same sequence on every target), the system's CSPRNG, choice, shuffle, sample, weighted |
+| `@std.uuid` | UUID v4 and v7 (RFC 9562), ULIDs, parse and validate |
+| `@std.encoding` | hex, base64, base32, base58, ascii85, varint, quoted-printable, percent; strict decoders that say where input is wrong |
+| `@std.hash` | CRC-32/32C/64, Adler-32, FNV-1a, MurmurHash3, xxHash (XXH3), one-shot and streaming |
+| `@std.utf8` | Lua 5.3's `utf8` plus terminal width, truncate, case mapping and folding, NFC/NFD (Unicode 17) |
+| `@std.bytes` | Binary data: Lua 5.3's `pack`/`unpack`, buffers, readers |
+| `@std.int64` | Exact 64-bit integers, signed and unsigned |
+| `@std.bit` | Bitwise operations (LuaJIT's `bit`) |
 | `@std.test` | Tests: `test`, `describe`, `each`, deep `eq`, `neq`, `ok`, `fail`, `raises` |
 | `@std.cc` | Drive the C compiler from Lua (`luna run` only) |
 
 Every function that can fail returns `nil, message, code`, Go style: use
 `assert(...)`, or branch on a stable code (`if code == "not_found" then`).
 
-Planned: `crypto`, `base64`, `sqlite`, `http`, `net`, `yaml`, `csv` and more
+Planned: `yaml`, `csv`, `regex`, `sqlite`, `http`, `net` and more
 ([roadmap](#status)).
 
 ### Tests
@@ -255,9 +265,9 @@ expect breaking changes.
 
 | | |
 |---|---|
-| ✅ Done | `luna run` and `luna test` (with `--watch`), `luna build` (projects, several targets, reproducible), `luna init`, `luna cc`/`c++` and LLVM tools, `@std.fs`/`process`/`path`/`env`/`time`/`json`/`toml`/`embed`/`test`/`cc`, Linux amd64/arm64/rv64, self-hosting |
-| 🚧 Next | `@std.crypto`, `base64`, `bytes`, `unicode`, `random` |
-| 🗺️ Planned | ~20 more `@std` modules (`sqlite`, `http`, `yaml`…), `luna doc`/`fmt`/`lint`/`lsp`, `luna task`, dependencies (`luna add`), Windows, macOS and WebAssembly targets |
+| ✅ Done | `luna run` and `luna test` (with `--watch`), `luna build` (projects, several targets, reproducible), `luna init`, `luna cc`/`c++` and LLVM tools, 20 `@std` modules (system, formats, data, crypto), Linux amd64/arm64/rv64, self-hosting |
+| 🚧 Next | `@std` round 2, text and formats: `yaml`, `xml`, `csv`, `markdown`, `template`… |
+| 🗺️ Planned | the rest of `@std` (toolbox, network: `http`, `sqlite`…; a GUI), `luna doc`/`fmt`/`lint`/`lsp`, `luna task`, dependencies (`luna add`), Windows, macOS and WebAssembly targets |
 
 Feature specs live in [`docs/specs/`](docs/specs/).
 

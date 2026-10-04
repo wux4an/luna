@@ -17,7 +17,7 @@ SQL knowledge, compression and archives.
 | `std-async` | Event loop (epoll; kqueue later): `async.run`, `spawn`, `sleep`, `timeout`, `channel`, `select`, `all`/`race`; `process`, `fs.watch` and `time.sleep` yield inside it | std-process, std-fs, std-time | M |
 | `std-signal` | `signal.on("INT", fn)`, `ignore`, `default`, delivered safely through the loop | std-async | N |
 | `std-url` | Parse/build URLs, query strings, percent-encoding, relative resolution (WHATWG) | std-encoding | L |
-| `std-net` | TCP, UDP, Unix sockets, TLS (mbedTLS), DNS, IP/CIDR parsing | std-async, std-crypto | N |
+| `std-net` | TCP, UDP, Unix sockets, TLS (Mbed TLS 4.1 LTS), DNS, IP/CIDR parsing | std-async, std-crypto | N |
 | `std-compress` | gzip/deflate/zlib (miniz), zstd; streaming | std-bytes | N |
 | `std-archive` | tar and zip read/write | std-compress, std-fs | L |
 | `std-http` | Client (`fetch`: HTTPS, redirects, timeouts, streaming, gzip, proxies, cookies) and server (`serve`: router, middleware, static files, cookies, forms, multipart, SSE, graceful shutdown) | std-net, std-url, std-compress, std-json, std-mime | M |
@@ -30,7 +30,9 @@ websocket; sqlite → sql (independent of the network branch).
 
 ## Decisions (from the decision form)
 
-1. TLS with **mbedTLS** (already fetched in round 1). Root certificates:
+1. TLS with **Mbed TLS 4.1 LTS**, on the TF-PSA-Crypto fetched and
+   configured in round 1 (T11 moved round 1 from Mbed TLS 3.6 to the 4.x
+   LTS). Root certificates:
    the system's store, with Mozilla's bundle compiled in as the fallback
    (fetched through `scripts/deps.lock`).
 2. `@std.async` is public; everything that waits integrates with it.

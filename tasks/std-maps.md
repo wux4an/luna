@@ -6,11 +6,11 @@ is approved, each module gets its spec in `docs/specs/` and the round its
 `plan.md`/`todo.md`, as usual.
 
 Already done: `cc`, `test`, `json`, `toml`, `embed`, `path`, `fs` (with
-`watch`), `env`, `time`, `process` (docs/specs/std*.md).
+`watch`), `env`, `time`, `process` (docs/specs/std*.md), and round 1.
 
 | Round | Map | Modules | Status |
 |---|---|---|---|
-| 1 | [`std-1-data.md`](std-1-data.md) | bit, int64, bytes, encoding, hash, utf8, random, uuid, crypto, password | approved, in progress |
+| 1 | [`std-1-data.md`](std-1-data.md) | bit, int64, bytes, encoding, hash, utf8, random, uuid, crypto, password | done (plan in `archive/std-round-1/`) |
 | 2 | [`std-2-text.md`](std-2-text.md) | text, fmt, inspect, semver, csv, ini, dotenv, yaml, xml, html, markdown, template, mime, shlex, frontmatter, toml/json additions | draft |
 | 3 | [`std-3-toolbox.md`](std-3-toolbox.md) | tablex, iter, collections, class, schema, math, pattern, serialize, peg, regex, tty, log, cli, test additions, bench | draft |
 | 4 | [`std-4-network.md`](std-4-network.md) | async, signal, url, net, compress, archive, http, websocket, sqlite, sql | draft (HTTP and SQL design sessions first) |
@@ -31,10 +31,10 @@ round 1 + rounds 2–4 ─────────────── round 6 (ff
 
 | Round | Dependencies |
 |---|---|
-| 1 | mbedTLS, Monocypher, crypt_blowfish, xxHash, Unicode Character Database |
+| 1 | TF-PSA-Crypto (Mbed TLS 4.x), Monocypher, crypt_blowfish, xxHash, Unicode Character Database |
 | 2 | libyaml, expat, md4c |
 | 3 | LPeg, PCRE2 |
-| 4 | SQLite, miniz, zstd, Mozilla's CA bundle |
+| 4 | Mbed TLS 4.1 (TLS), SQLite, miniz, zstd, Mozilla's CA bundle |
 | 5 | Nuklear, stb_truetype, a default font |
 | 6 | stb_image/stb_image_write (and libwebp, if selected) |
 
