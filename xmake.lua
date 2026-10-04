@@ -199,17 +199,7 @@ else
     target("deps")
         set_kind("phony")
         on_load(function ()
-            local scripts = path.join(os.projectdir(), "scripts/xmake")
-            local deps = import("deps", {rootdir = scripts})
-            deps.fetch()
-            -- Tables generated from fetched data: @std.utf8's from the UCD,
-            -- @std.mime's from mime-db.
-            local generators = {ucd = "unicode", mimedb = "mimedb"}
-            for _, dep in ipairs(deps.lock()) do
-                if generators[dep.name] then
-                    import(generators[dep.name], {rootdir = scripts}).update(dep)
-                end
-            end
+            import("deps", {rootdir = path.join(os.projectdir(), "scripts/xmake")}).prepare()
         end)
 
     --- Main binary ---
@@ -298,8 +288,9 @@ else
             -- scripts/deps.lock), at any depth (lexbor keeps its sources in
             -- subdirectories). A module's C files see each of its
             -- deps/<lib>/ as an include path, as `luna build` compiles them
-            -- (src/build/runtime.lua). Done here, after the `deps` target
-            -- fetched them.
+            -- (src/build/runtime.lua). The dependencies are prepared first:
+            -- the `deps` target's on_load may not have run yet.
+            import("deps", {rootdir = path.join(os.projectdir(), "scripts/xmake")}).prepare()
             for _, dir in ipairs(os.dirs(path.join(os.projectdir(), "src/std/*"))) do
                 local includes = os.dirs(path.join(dir, "deps/*"))
                 local config = #includes > 0 and {includedirs = includes} or nil
