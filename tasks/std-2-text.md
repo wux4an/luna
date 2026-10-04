@@ -24,11 +24,11 @@ Luna program needs a third-party parser.
 | `std-xml` | Streaming (SAX) and tree parsing, encoding, namespaces, entities (external ones off), simple XPath-like queries | — | M (expat) |
 | `std-html` | Escape/unescape (all entities), HTML5 parser to a tree (the standard's tree construction), CSS selectors, serializer/rewriter | std-text | M (lexbor) |
 | `std-markdown` | CommonMark + GFM to HTML, a token stream, and YAML/TOML front matter (`markdown.frontmatter`) | std-yaml | N (md4c) |
-| `std-template` | Embedded Lua (`<% %>` tags): `<%= expr %>` escaped, `<%- expr %>` raw, `<% code %>`; includes and layouts; compiled to annotated Lua functions, LuaLS-friendly (decision 10) | std-html | L |
+| `std-template` | Embedded Lua (`<% %>` tags): `<%= expr %>` escaped, `<%- expr %>` raw, `<% code %>`; includes and layouts; compiled to annotated Lua functions, LuaLS-friendly (decision 10) | — | M (a small native core) |
 | `std-mime` | Media types by extension and back (table generated from mime-db); parse/format `Content-Type` | — | M (mime-db) |
 | `std-shlex` | Shell-like split and safe quoting | — | L |
 | `std-toml-encode` | `toml.encode` | — | M (extends `@std.toml`) |
-| `std-json-plus` | JSONC/JSON5 decoding, JSON Lines read/write, streaming decode of huge files, integers beyond 2^53 as int64 | std-fs, std-int64 | M (extends `@std.json`) |
+| `std-json-plus` | JSONC decoding, JSON Lines read/write, integers beyond 2^53 as int64 (luna's own decoder) | std-fs, std-int64 | M (extends `@std.json`) |
 
 Build order: text, semver, mime, shlex, ini → fmt → csv, dotenv → html →
 template → yaml, xml → markdown → toml/json additions.
@@ -58,6 +58,20 @@ template → yaml, xml → markdown → toml/json additions.
    (`yes`/`no`/`on` stay strings, `0o17` is octal).
 9. XML is safe by default: external entities are never loaded, and
    expat's protection against entity expansion attacks stays on.
+11. Changed while writing the specs (2026-10-04):
+    - `template` does not depend on `html`: it has its own five-character
+      escape, so templates do not link lexbor; it has a small native core
+      that lists a compiled template's global names (unknown names fail at
+      compile time, in binaries too).
+    - `mime` is mixed: the mime-db table is generated into C.
+    - `json`: JSON5 and the streaming decoder of huge documents are out
+      (JSONC and JSON Lines stay); integers beyond 2^53 decode as int64,
+      which needs luna's own decoder (cJSON keeps no text for numbers);
+      cJSON stays the encoder.
+    - `toml`: integers beyond 2^53 decode as int64; `toml.array` and
+      `toml.date` markers for encoding.
+    - lexbor keeps its sources in subdirectories: native modules compile
+      every `.c` under `deps/<lib>/` recursively.
 10. `template` is LuaLS-friendly (asked by the user):
     - A template declares its inputs with ordinary LuaLS annotations in
       its first code block (`<% ---@param title string %>`); the compiler

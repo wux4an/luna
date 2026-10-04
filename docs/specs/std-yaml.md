@@ -1,0 +1,118 @@
+# Spec: `@std.yaml`
+
+Status: **draft**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
+(id `std-yaml`).
+
+## Objective
+
+YAML for the files people write by hand: CI pipelines, compose files,
+Kubernetes manifests, front matter, configuration. Decoding with YAML
+1.2's types (no `no` → false surprises), anchors and merges, several
+documents per file; encoding that is deterministic and readable.
+
+## API
+
+```lua
+local yaml = require("@std.yaml")
+
+local config = assert(yaml.decode([[
+defaults: &defaults
+  retries: 3
+  timeout: 1.5
+service:
+  <<: *defaults
+  name: api
+  enabled: yes        # a string in YAML 1.2
+]]))
+print(config.service.retries, config.service.enabled)   --> 3 yes
+
+local docs = assert(yaml.decode_all(manifests))         -- every "---" document
+print(yaml.encode({name = "luna", tags = {"lua", "c"}}))
+--> name: luna
+--> tags:
+-->   - lua
+-->   - c
+```
+
+| Function | Result |
+|---|---|
+| `yaml.decode(text, opts?)` | The first document's value, or `nil, message, "invalid"` with line and column |
+| `yaml.decode_all(text, opts?)` | A list with every document |
+| `yaml.encode(value, opts?)` | Block-style YAML (`opts.indent`, default 2) |
+| `yaml.encode_all(list, opts?)` | Documents separated by `---` |
+| `yaml.null` | The value of `null`/`~` in collections (`nil` at the top level) |
+
+### Types (YAML 1.2 Core Schema)
+
+| YAML | Lua |
+|---|---|
+| `null`, `Null`, `NULL`, `~`, empty | `yaml.null` (a sentinel, so keys and list positions are kept) |
+| `true`/`false` (and capitalized forms) | booleans; `yes`, `no`, `on`, `off` are strings |
+| integers: decimal, `0o` octal, `0x` hex | numbers; beyond ±2^53, `@std.int64` values |
+| floats, `.inf`, `-.inf`, `.nan` | numbers |
+| everything else | strings |
+| sequences | lists, marked with `yaml.array` so empty ones encode as `[]` |
+| mappings | tables (non-string keys keep their type: `1: a` → `[1] = "a"`) |
+
+Explicit tags `!!str`, `!!int`, `!!float`, `!!bool`, `!!null`, `!!seq`,
+`!!map`, `!!binary` (base64 → bytes) are honored; other tags are
+`invalid` unless `opts.tags[tag]` gives a function that converts the
+value.
+
+### Anchors, aliases and merges
+
+- `&anchor` / `*alias`: the alias is the **same** Lua table (no copy), so
+  "billion laughs" documents cost nothing and shared structure stays
+  shared.
+- `<<:` merge keys (YAML 1.1, used everywhere: compose files, CI) are
+  applied: the mapping gets the merged keys it does not define.
+
+### Encoding
+
+- Keys sorted (numbers, then strings), so output diffs cleanly; strings
+  quoted only when needed (they would read back as another type, or
+  contain special characters); multi-line strings as `|` blocks.
+- Cycles raise; functions, threads and other userdata raise; int64 are
+  written exactly.
+
+## Behavior
+
+- Errors from libyaml keep their line and column; documents nested deeper
+  than 1000 levels are `invalid` (stack safety).
+- `decode` of an empty document gives `yaml.null`.
+
+## Technical design
+
+Mixed module over **libyaml** 0.2.5 (MIT), fetched through
+`scripts/deps.lock`. libyaml implements YAML 1.1; luna uses its event
+parser and emitter only and resolves scalars itself with the 1.2 Core
+Schema. The native core turns parser events into Lua values (anchors in a
+table by name) and Lua values into emitter events.
+
+## Testing strategy
+
+`tests/std/yaml_test.lua`: the Core Schema table above value by value
+(and the 1.1 forms that stay strings); the YAML test suite's valid cases
+that libyaml supports (a selection, adapted: input and expected value)
+and its invalid cases with positions; anchors (identity of the shared
+table), merges (including lists of merges and overrides), tags,
+multi-document streams, int64; encode round trips of random values and
+of every type; real files (a GitHub Actions workflow, a compose file).
+Runs as a binary on the three targets.
+
+## Success criteria
+
+1. `decode(encode(x))` equals `x` for any value made of supported types.
+2. YAML 1.2 Core Schema resolution: `yes`, `no`, `on`, `off`, `0777`
+   (decimal 777) behave as YAML 1.2 says.
+
+## Decisions
+
+1. libyaml for parsing and emitting, luna for typing (map review): the
+   types are YAML 1.2's even though libyaml follows 1.1.
+2. Merge keys are supported although they are YAML 1.1: real files use
+   them.
+3. Aliases share tables instead of copying them (safe against expansion
+   attacks, faithful to the document).
+4. `yaml.null` and `yaml.array` are YAML's own markers (as `json.null`
+   and `json.array` are JSON's): no dependency between the two modules.

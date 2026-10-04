@@ -1,0 +1,79 @@
+# Spec: `@std.markdown`
+
+Status: **draft**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
+(id `std-markdown`).
+
+## Objective
+
+Markdown to HTML (CommonMark and GitHub's extensions) for documentation,
+blogs and READMEs; a syntax tree for tools that transform documents
+(`luna doc`, the documentation site); and front matter, which every
+static site uses.
+
+## API
+
+```lua
+local markdown = require("@std.markdown")
+
+print(markdown.to_html("# Hi\n\n| a | b |\n|---|---|\n| 1 | 2 |\n"))
+
+local meta, body = assert(markdown.frontmatter(post))
+print(meta.title)                                  -- from YAML (---) or TOML (+++)
+local page = markdown.to_html(body, {heading_ids = true})
+
+local tree = markdown.parse("Some *text*")
+--> {type = "document", {type = "paragraph", {type = "text", text = "Some "},
+-->   {type = "emphasis", {type = "text", text = "text"}}}}
+```
+
+| Function | Result |
+|---|---|
+| `markdown.to_html(text, opts?)` | HTML |
+| `markdown.parse(text, opts?)` | The syntax tree: nodes `{type = …, [children]…}` with attributes (`level`, `href`, `title`, `info`, `align`, `checked`…) |
+| `markdown.render(tree, opts?)` | HTML from a (possibly changed) tree |
+| `markdown.frontmatter(text)` | The decoded front matter, the body and the format (`"yaml"` for `---`, `"toml"` for `+++`); without front matter, `nil` and the whole text; malformed front matter is `nil, message, "invalid"` |
+
+Options: `gfm` (tables, strikethrough, task lists, autolinks; default
+true), `html` (raw HTML in the source passes through; default **false**:
+it is escaped), `heading_ids` (`id` attributes from `@std.text`'s slugs,
+unique per document), `hard_breaks` (newlines become `<br>`).
+
+## Behavior
+
+- CommonMark 0.31 with md4c's GitHub-flavored extensions.
+- Safe by default: raw HTML is escaped and `javascript:`/`vbscript:`/
+  `data:` (except images) link destinations are dropped, so rendering
+  untrusted Markdown does not inject scripts; `opts.html = true` is for
+  trusted documents.
+- Output is deterministic; parsing never fails (Markdown has no syntax
+  errors).
+
+## Technical design
+
+Mixed module over **md4c** 0.6 (MIT), fetched through
+`scripts/deps.lock`: the core turns md4c's callbacks into the tree;
+`to_html` renders that tree in Lua (one renderer for `to_html` and
+`render`, so changing a tree and rendering it matches direct
+rendering). Front matter uses `@std.yaml` and `@std.toml`.
+
+## Testing strategy
+
+`tests/std/markdown_test.lua`: the CommonMark specification examples
+(every one, from the spec's `spec.txt` fetched with md4c or pinned in
+`scripts/deps.lock`) and the GFM extension examples; the safe defaults
+(scripts in raw HTML and links); trees for each node type; `render` of a
+modified tree; front matter in both formats, absent, and malformed.
+Runs as a binary on the three targets.
+
+## Success criteria
+
+1. Every CommonMark example passes (normalized HTML comparison, as the
+   spec's runner does).
+
+## Decisions
+
+1. md4c (decision form); its HTML renderer is not used: one Lua renderer
+   serves `to_html` and `render`.
+2. Front matter is part of `markdown` (map review), decoded with `yaml`
+   and `toml`; a binary that uses `markdown` links them.
+3. Raw HTML is off by default (safe rendering of untrusted text).
