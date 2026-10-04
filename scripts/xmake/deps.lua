@@ -102,6 +102,23 @@ local function apply_overlay(dep)
     end
 end
 
+-- Fetches what is missing and regenerates the tables made from fetched
+-- data (@std.utf8's from the UCD, @std.mime's from mime-db). Cheap when
+-- everything is current (stamps), so every user of the dependencies calls
+-- it first: the `deps` target, and the luna target before it lists the
+-- modules' sources and include paths (the order of targets' on_load is
+-- not guaranteed).
+function prepare()
+    fetch()
+    local scripts = path.join(os.projectdir(), "scripts/xmake")
+    local generators = {ucd = "unicode", mimedb = "mimedb"}
+    for _, dep in ipairs(lock()) do
+        if generators[dep.name] then
+            import(generators[dep.name], {rootdir = scripts}).update(dep)
+        end
+    end
+end
+
 -- Fetches every dependency whose destination is missing or out of date.
 function fetch()
     local root = os.projectdir()
