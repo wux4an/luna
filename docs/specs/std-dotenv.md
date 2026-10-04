@@ -1,6 +1,6 @@
 # Spec: `@std.dotenv`
 
-Status: **draft**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
+Status: **implemented**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
 (id `std-dotenv`).
 
 ## Objective
@@ -55,3 +55,15 @@ three targets.
 
 1. The same results as docker compose's `.env` interpolation for the
    test's cases (its documented rules).
+
+## Decisions
+
+1. Spaces around `=` are allowed (`KEY = value`); a line without `=` or
+   with an invalid name is `invalid`.
+2. In double quotes, a backslash before another character keeps both
+   (`"\x"` stays `\x`); `\$` is a literal `$` that expansion never sees.
+3. `$` not followed by a name or `{` is a literal `$`; a malformed
+   `${…}` (unclosed, or an operator other than `:-` and `-`) is
+   `invalid`. Defaults are plain text (no nested expansion).
+4. `load` returns the file's variables, including those it did not set
+   because they were already in the environment.
