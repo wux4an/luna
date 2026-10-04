@@ -1,6 +1,6 @@
 # Spec: `@std.shlex`
 
-Status: **draft**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
+Status: **implemented**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
 (id `std-shlex`).
 
 ## Objective
@@ -46,3 +46,14 @@ character; errors with positions. Runs as a binary on the three targets.
 ## Success criteria
 
 1. `split(join(x)) == x` for random lists of words.
+
+## Decisions
+
+1. A `#` starts a comment only at the start of a word, as in a POSIX
+   shell (`a#b` is one word). CPython's `shlex` also ends a word at `#`;
+   that one case of its suite is left out of the test, the other 61 pass.
+2. Inside double quotes a backslash escapes `"`, `\`, `$`, `` ` `` and a
+   newline (POSIX); before any other character it stays.
+3. `quote` keeps words of letters, digits and `@%+=:,./_-` as they are
+   (CPython's safe set) and single-quotes everything else, including the
+   empty word (`''`).
