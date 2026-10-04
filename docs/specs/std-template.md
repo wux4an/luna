@@ -1,6 +1,6 @@
 # Spec: `@std.template`
 
-Status: **draft**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
+Status: **in progress** (T13 done: the engine; T14: LuaLS friendliness). Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
 (id `std-template`).
 
 ## Objective
@@ -31,7 +31,7 @@ layout("base.lt", {title = title})
 ```lua
 local template = require("@std.template")
 
-local page = assert(template.compile_file("views/page.lt"))
+local page = assert(template.compile_file("views/page.lt", {helpers = {fmt = require("@std.fmt")}}))
 print(page({title = "Menu", items = {{name = "Tea", price = 2.5}}}))
 
 ---@type fun(data: {name: string}): string
@@ -73,8 +73,11 @@ template declares none), the helpers `include(name, data?)` (renders
 another template inline), `layout(name, data?)` (renders this template
 inside `name`, where it is `content`), `escape(s)`, `raw(s)`, the `opts.helpers`, and
 the safe parts of the standard library: `ipairs`, `pairs`, `next`,
-`select`, `tostring`, `tonumber`, `type`, `string`, `table`, `math`,
-`os.date`, `os.time`, and `@std` modules required inside the template.
+`select`, `tostring`, `tonumber`, `type`, `error`, `assert`, `pcall`,
+`unpack`, `string`, `table`, `math`, `os.date`, `os.time`. There is no
+`require`: modules come in through `opts.helpers`. Names are looked up
+in that order: data first, then helpers, the template functions and the
+standard library.
 
 ## LuaLS friendliness (from the map, decision 10)
 
@@ -126,9 +129,9 @@ are found at compile time in `luna run` and in binaries alike.
 `nil`, numbers, int64); `-%>` whitespace control; declared inputs and the
 annotated output of `to_lua` (compared to an expected module);
 unknown-name errors with lines; runtime errors with the template's line;
-includes and layouts through a loader and through an `@std.embed` file
-system, cycles; a large template's speed (100 000 items under a time
-budget). Runs as a binary on the three targets.
+includes and layouts through a loader, files and an `@std.embed` file
+system, cycles; linear time (100 000 items take about ten times what
+10 000 take). Runs as a binary on the three targets.
 
 ## Success criteria
 
@@ -143,3 +146,33 @@ budget). Runs as a binary on the three targets.
    listed `std-html` as a dependency; it is not one.)
 3. `<%=` escapes and `<%-` is raw (not the opposite, as in
    EJS's `<%-`): the safe form is the short, common one.
+4. No `require` inside templates: `luna build` cannot see what a
+   template (a string at build time) requires, so a module would be
+   missing from a binary, and a non-literal `require` in the module would
+   warn in every program that uses it. Modules are given through
+   `opts.helpers`, which works the same in `luna run` and in binaries.
+5. The environment is per render: a table whose lookups go to the data,
+   then `opts.helpers`, then `include`/`layout`/`escape`/`raw`, then the
+   standard library subset. Assignments to globals stay in that table
+   (they never reach `data`). The compiled chunk is shared and its
+   environment is set for each render and restored afterwards, also when
+   the render raises.
+6. A tag is closed by the first `%>` (a `%>` inside a Lua
+   string in a tag ends it). A tag's code that ends in a line comment is
+   rewritten as a long comment, so the code after the tag on the same
+   line still runs: `<% -- note %>text`.
+7. `include(name, data?)` writes the other template's output at that
+   point; without `data` it gets the including template's data.
+   `layout(name, data?)` renders the template's output inside `name` as
+   `content` (a raw value: `<%= content %>` does not escape it); without
+   `data` the layout gets the page's data; layouts can have layouts; a
+   second `layout` call raises. Names are relative to the including
+   template's directory, through `opts.loader` (default `fs.read`); with
+   `@std.embed`, `loader = function(name) return files:read(name) end`.
+   A cycle (a template already being rendered) raises with the chain,
+   `include cycle: a -> b -> a`; recursive templates are written with a
+   helper function instead.
+8. `template.render` caches compiled templates by options table (weak
+   keys) and source.
+9. The speed test checks linear growth instead of a fixed time budget:
+   the std tests also run under qemu, which is several times slower.
