@@ -1,6 +1,6 @@
 # Spec: `@std.semver`
 
-Status: **draft**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
+Status: **implemented**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
 (id `std-semver`).
 
 ## Objective
@@ -31,7 +31,7 @@ semver.increment("1.4.2", "minor")                  --> "1.5.0"
 | `semver.satisfies(v, range)` | Boolean |
 | `semver.max_satisfying(list, range)`, `semver.min_satisfying` | The highest/lowest matching version string, or `nil` |
 | `semver.sort(list, opts?)` | Sorted copy (ascending; `opts.descending`) |
-| `semver.increment(v, part, preid?)` | `"major"`, `"minor"`, `"patch"`, `"premajor"`, `"preminor"`, `"prepatch"`, `"prerelease"` |
+| `semver.increment(v, part, preid?)` | `"major"`, `"minor"`, `"patch"`, `"premajor"`, `"preminor"`, `"prepatch"`, `"prerelease"`, `"release"` (drops the prerelease) |
 
 Versions may be given as strings or parsed versions everywhere.
 
@@ -77,3 +77,17 @@ loose parsing. Runs as a binary on the three targets.
 
 1. node-semver's range grammar and prerelease rule: the most widely
    documented; Cargo's `^`/`~` mean the same.
+2. Strict versions have no `v` prefix (SemVer's grammar); `opts.loose`
+   accepts spaces and leading `v`/`=`. Comparators inside ranges accept a
+   `v` prefix, as in node-semver. node-semver's own loose mode (e.g.
+   `1.2.3pre` without a hyphen) is not offered.
+3. `satisfies` and `Range:test` give `false` for a malformed version (as
+   node-semver); a malformed range is `nil, message, "invalid"`.
+4. Increments follow node-semver, including `release` and identifiers
+   with dots (`3.0.0-alpha.beta.5.4` + `prerelease`, `"alpha.beta"` →
+   `3.0.0-alpha.beta.5.5`): the bumped number is kept when the prerelease
+   starts with the identifier's parts followed by a number.
+5. The fixtures (`tests/std/semver_cases.lua`) are node-semver's
+   `range-include`, `range-exclude`, `comparisons` and `increments` cases
+   without the loose-mode ones, with its ISC notice: 120, 91, 19 and 89
+   cases.
