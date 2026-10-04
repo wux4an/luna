@@ -1,6 +1,6 @@
 # Spec: `@std.password`
 
-Status: **draft**. Map: [`tasks/std-1-data.md`](../../tasks/std-1-data.md)
+Status: **implemented**. Map: [`tasks/std-1-data.md`](../../tasks/std-1-data.md)
 (id `std-password`).
 
 ## Objective
@@ -40,11 +40,11 @@ password.needs_rehash(stored)               --> false (current parameters)
 
 ## Technical design
 
-Native: Argon2id from **Monocypher** (already fetched for `@std.crypto`;
-its `crypto_argon2`, computing the lanes sequentially), bcrypt from
-**crypt_blowfish** (Openwall, public domain), fetched through
-`scripts/deps.lock`; the PHC string format (base64 without padding) in
-Lua.
+A Lua module over `@std.crypto`: Argon2id is `crypto.argon2id`
+(Monocypher's `crypto_argon2`, the lanes computed one after the other),
+bcrypt is **crypt_blowfish** (Openwall, public domain, fetched through
+`scripts/deps.lock`) inside the crypto core; the PHC string format (base64
+without padding) is Lua.
 
 ## Testing strategy
 
@@ -64,3 +64,23 @@ the three targets.
 1. Argon2id only for new hashes; bcrypt verify-only (decision form).
 2. Argon2id from Monocypher, not phc-winner-argon2: one fewer dependency
    (Monocypher is already there for `@std.crypto`).
+3. Monocypher lives once, in the crypto core: a second copy in a
+   password core would give duplicate symbols in a binary that uses both
+   modules. So Argon2id is public as `crypto.argon2id` (a KDF with
+   explicit cost, key and associated data, which also carries RFC 9106's
+   vector) and bcrypt is an internal function of the crypto core next to
+   it; `@std.password` is Lua.
+4. Only Argon2 version 19 and the `argon2id` variant verify; `argon2i`,
+   `argon2d`, other versions and any other scheme are `invalid`, as are
+   parameters out of range (they would make verification a denial of
+   service): p in 1..255, m from 8·p to 4 GiB, t in 1..1000.
+5. `needs_rehash` is true for bcrypt, for parameters below the target
+   (memory, iterations or parallelism lower) and for a salt shorter than
+   16 or a hash shorter than 32 bytes; stronger parameters do not ask for
+   a rehash.
+6. bcrypt keys are C strings: as in every bcrypt, a password ends at a NUL
+   byte and only its first 72 bytes count. Argon2id has neither limit.
+7. Interoperability both ways: the test verifies hashes made by the
+   reference `argon2` CLI, argon2-cffi and Python's bcrypt, and recomputes
+   the CLI's bytes with `crypto.argon2id`; hashes made by luna were checked
+   once with argon2-cffi (`PasswordHasher.verify`, both parameter sets).

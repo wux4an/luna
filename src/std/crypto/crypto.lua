@@ -319,6 +319,42 @@ crypto.chacha20_poly1305 = aead("chacha20_poly1305", {[32] = true, text = "32"},
 ---@type std.crypto.aead
 crypto.aes_gcm = aead("aes_gcm", {[16] = true, [24] = true, [32] = true, text = "16, 24 or 32"}, 12)
 
+local function check_integer(value, low, high, func, what)
+    if type(value) ~= "number" or value < low or value > high or value ~= math.floor(value) then
+        error(("crypto.%s: %s must be an integer in %d..%d"):format(func, what, low, high), 3)
+    end
+    return value
+end
+
+--- Argon2id (RFC 9106), the memory-hard KDF: `opts.length` bytes (default
+--- 32) from `password` and `salt` (at least 8 bytes). The cost is explicit:
+--- `opts.memory` (KiB) and `opts.iterations` are required,
+--- `opts.parallelism` defaults to 1; `opts.key` (a secret) and `opts.ad`
+--- (associated data) are optional. To store passwords, use
+--- `@std.password`, which picks the parameters and the format.
+---
+--- ```lua
+--- local key = crypto.argon2id(passphrase, salt, {memory = 65536, iterations = 3})
+--- ```
+---@param password string
+---@param salt string
+---@param opts {memory: integer, iterations: integer, parallelism?: integer, length?: integer, key?: string, ad?: string}
+---@return string
+function crypto.argon2id(password, salt, opts)
+    check_string(password, 1, "argon2id")
+    check_string(salt, 2, "argon2id")
+    opts = check_opts(opts, 3, "argon2id", {memory = true, iterations = true, parallelism = true, length = true,
+        key = true, ad = true})
+    if #salt < 8 then error("crypto.argon2id: the salt must have at least 8 bytes", 2) end
+    local lanes = check_integer(opts.parallelism or 1, 1, 255, "argon2id", "parallelism")
+    local memory = check_integer(opts.memory, 8 * lanes, 4194304, "argon2id", "memory (KiB, 8 per lane at least)")
+    local iterations = check_integer(opts.iterations, 1, 1000, "argon2id", "iterations")
+    local length = check_integer(opts.length or 32, 4, 1024, "argon2id", "length")
+    if opts.key ~= nil then check_string(opts.key, 3, "argon2id") end
+    if opts.ad ~= nil then check_string(opts.ad, 3, "argon2id") end
+    return core.argon2id(password, salt, memory, iterations, lanes, length, opts.key or "", opts.ad or "")
+end
+
 -- --- signatures and key exchange -------------------------------------------
 
 local function check_size(value, size, n, func, what)

@@ -147,6 +147,16 @@ test.describe("key derivation", function()
         test.eq(hex(crypto.pbkdf2("sha256", "", "salt", 2, 16)), "62384466264daadc4144018c6bd86464", "an empty password")
         test.raises(function() crypto.pbkdf2("sha256", "p", "s", 0, 32) end, "iterations")
     end)
+
+    test("RFC 9106 (Argon2id)", function()
+        local tag = crypto.argon2id(("\1"):rep(32), ("\2"):rep(16), {memory = 32, iterations = 3, parallelism = 4,
+            length = 32, key = ("\3"):rep(8), ad = ("\4"):rep(12)})
+        test.eq(hex(tag), "0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659")
+        test.eq(#crypto.argon2id("pw", "saltsalt", {memory = 64, iterations = 1}), 32, "length defaults to 32")
+        test.raises(function() crypto.argon2id("pw", "short", {memory = 64, iterations = 1}) end, "salt")
+        test.raises(function() crypto.argon2id("pw", "saltsalt", {memory = 7, iterations = 1}) end, "memory")
+        test.raises(function() crypto.argon2id("pw", "saltsalt", {memory = 64}) end, "iterations")
+    end)
 end)
 
 local SUNSCREEN = "Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, "

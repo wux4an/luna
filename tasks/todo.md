@@ -74,7 +74,7 @@ the three targets.
   - Verify: `tests/std/crypto_test.lua`.
   - Files: `src/std/crypto/`, `tests/std/crypto_data/`. (L)
 
-- [ ] **T14: `@std.password`**
+- [x] **T14: `@std.password`**
   - Acceptance: Argon2id PHC hashes, bcrypt verification (crypt_blowfish fetched), `needs_rehash`, interoperable fixtures.
   - Verify: `tests/std/password_test.lua`.
   - Files: `src/std/password/`, `scripts/deps.lock`, tests. (M)
