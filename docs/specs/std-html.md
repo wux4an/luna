@@ -1,6 +1,6 @@
 # Spec: `@std.html`
 
-Status: **draft**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
+Status: **implemented**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
 (id `std-html`).
 
 ## Objective
@@ -47,10 +47,12 @@ Documents, elements, text and comments are nodes:
 |---|---|
 | `node.type` | `"document"`, `"element"`, `"text"`, `"comment"`, `"doctype"` |
 | `node.tag` | Lowercase tag name of an element |
+| `node.namespace` | An element's namespace: `"html"`, `"svg"` or `"math"` |
+| `node:doctype()` | A doctype's `{name, public_id, system_id}`, or `nil` |
 | `node:attr(name)`, `node:attrs()` | One attribute (or `nil`), all as a table |
 | `node:text()` | The text content (all descendant text) |
 | `node:html()`, `node:inner_html()` | Serialized outer/inner HTML |
-| `node:children()`, `node:parent()`, `node:next()`, `node:previous()` | Navigation (`children` returns a list; elements and text) |
+| `node:children()`, `node:parent()`, `node:next()`, `node:previous()` | Navigation (`children` returns a list of every child node: elements, text, comments, doctypes) |
 | `node:select(css)`, `node:select_one(css)` | Descendants matching a CSS selector (Selectors Level 4 as lexbor supports: type, class, id, attribute operators, combinators, `:not`, `:is`, `:has`, `:nth-child`…); an invalid selector raises |
 | `node:set_attr(name, value)`, `node:remove_attr(name)`, `node:set_text(s)`, `node:set_inner_html(s)` | Changes |
 | `node:append(x)`, `node:prepend(x)`, `node:before(x)`, `node:after(x)`, `node:replace(x)` | Insert HTML text or a node |
@@ -82,15 +84,16 @@ path, as for every module.
 
 `tests/std/html_test.lua`: escape/unescape of every class of reference
 (named with and without `;`, numeric, invalid code points as HTML5
-specifies); a selection of html5lib's tree-construction tests (adapted:
-input and expected tree); selectors over a fixed document; every change
-method followed by serialization; fragments; large real-world pages
-(fixtures) parsed and re-serialized. Runs as a binary on the three
+specifies); html5lib's tree-construction corpus (fetched, see the
+decisions) dumped in its own tree format; selectors over a fixed
+document; every change method followed by serialization; fragments;
+node lifetimes across collections. Runs as a binary on the three
 targets.
 
 ## Success criteria
 
-1. The selected html5lib tree-construction cases give the expected trees.
+1. The html5lib tree-construction cases give the expected trees (1480
+   documents; the exclusions are listed in the decisions).
 
 ## Decisions
 
@@ -98,3 +101,32 @@ targets.
    too large to do robustly in Lua.
 2. The DOM lives in lexbor (userdata nodes), not in Lua tables: selectors
    and changes work on the real tree, and big documents stay compact.
+3. html5lib's corpus is fetched at commit `9329e646`, the last one with
+   `tree-construction/` (later moved to web-platform-tests), into
+   `build/testdata/`. The test runs every document case except those
+   with scripting on, document fragments or `<template>` (lexbor's
+   template contents are a separate fragment the dump does not walk),
+   and one case where lexbor 3.0.0 deviates from the spec (a formatting
+   tag behind a marker: `<nobr><table><marquee></table><nobr>`), named in
+   the test with the reason.
+4. `unescape` parses the text as the content of a `<textarea>` (RCDATA:
+   references decoded, markup kept as text) and drops nothing else: the
+   leading newline a `<textarea>` would eat is preserved.
+5. Changes detach the nodes they take out of the tree (`set_text`,
+   `set_inner_html`, `replace`, `remove`) instead of destroying them: a
+   Lua reference to an old node stays valid. Every node userdata is cached
+   per lexbor node (weak table), so the same node is always the same
+   value, and keeps its document alive; the document frees lexbor when
+   it is collected.
+6. Nodes move only within their document; inserting a node of another
+   document, or a node into itself or its descendants, raises.
+7. One CSS parser and selectors engine per document, cleaned after each
+   use; a selector list is freed with `lxb_css_selector_list_destroy_chain`
+   (its memory belongs to the parser). `select_one` stops at the first
+   match.
+8. The build runs `deps.prepare()` (fetch and generators) in the luna
+   target's `on_load`, before it lists per-module include paths: xmake
+   does not order `on_load` between targets, and lexbor's directories
+   must exist when they are listed.
+9. Size: a binary using `@std.html` is about 1.1 MB (hello world: about
+   260 KB); only the lexbor modules listed above are linked.
