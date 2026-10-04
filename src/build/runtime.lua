@@ -193,6 +193,23 @@ function runtime.object(target, mode, options)
     })
 end
 
+-- The include paths a native module's C files get besides luna's own:
+-- each of its deps/<lib>/ directories (third-party code fetched from
+-- scripts/deps.lock), sorted. xmake compiles luna's copy the same way.
+-- root: the module's directory; files: its files, relative to root.
+function runtime.std_includes(root, files)
+    local seen, includes = {}, {}
+    for _, file in ipairs(files) do
+        local lib = file:match("^deps/([^/]+)/")
+        if lib and not seen[lib] then
+            seen[lib] = true
+            includes[#includes + 1] = root .. "/deps/" .. lib
+        end
+    end
+    table.sort(includes)
+    return includes
+end
+
 -- A native @std module (lib/luna/std/<name>/: native.c + deps/), with the
 -- Lua headers of the runtime and std/std.h.
 -- -> path of the object, cached (bool) | nil, error
@@ -219,7 +236,7 @@ function runtime.std_object(name, target, mode, options)
     return cached_object(target, mode, options, {
         name = "std-" .. name, label = "@std." .. name, root = root,
         sources = c_sources(files), inputs = inputs,
-        includes = {internal.prefix() .. "/lib/luna", source_dir},
+        includes = {internal.prefix() .. "/lib/luna", source_dir, unpack(runtime.std_includes(root, files))},
     })
 end
 
