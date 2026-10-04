@@ -295,16 +295,20 @@ else
         on_load(function (target)
             -- The C of each @std module: its own files and the third-party
             -- code in src/std/<name>/deps/<lib>/ (fetched from
-            -- scripts/deps.lock). A module's C files see each of its
+            -- scripts/deps.lock), at any depth (lexbor keeps its sources in
+            -- subdirectories). A module's C files see each of its
             -- deps/<lib>/ as an include path, as `luna build` compiles them
             -- (src/build/runtime.lua). Done here, after the `deps` target
             -- fetched them.
             for _, dir in ipairs(os.dirs(path.join(os.projectdir(), "src/std/*"))) do
                 local includes = os.dirs(path.join(dir, "deps/*"))
                 local config = #includes > 0 and {includedirs = includes} or nil
-                for _, source_dir in ipairs(table.join({dir}, includes)) do
-                    if #os.files(path.join(source_dir, "*.c")) > 0 then
-                        target:add("files", path.join(source_dir, "*.c"), config)
+                if #os.files(path.join(dir, "*.c")) > 0 then
+                    target:add("files", path.join(dir, "*.c"), config)
+                end
+                for _, lib in ipairs(includes) do
+                    if #os.files(path.join(lib, "**.c")) > 0 then
+                        target:add("files", path.join(lib, "**.c"), config)
                     end
                 end
             end

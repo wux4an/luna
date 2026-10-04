@@ -159,7 +159,8 @@ local function cached_object(target, mode, options, spec)
     return final, false
 end
 
-local function c_sources(files)
+-- The C sources among a module's files (relative paths, at any depth).
+function runtime.std_sources(files)
     local sources = {}
     for _, file in ipairs(files) do
         if file:match("%.c$") then
@@ -188,7 +189,7 @@ function runtime.object(target, mode, options)
     end
     return cached_object(target, mode, options, {
         name = "runtime", label = "the runtime", root = source_dir,
-        sources = c_sources(files), inputs = inputs_of(source_dir, files, ""),
+        sources = runtime.std_sources(files), inputs = inputs_of(source_dir, files, ""),
         includes = {source_dir},
     })
 end
@@ -235,7 +236,7 @@ function runtime.std_object(name, target, mode, options)
     end
     return cached_object(target, mode, options, {
         name = "std-" .. name, label = "@std." .. name, root = root,
-        sources = c_sources(files), inputs = inputs,
+        sources = runtime.std_sources(files), inputs = inputs,
         includes = {internal.prefix() .. "/lib/luna", source_dir, unpack(runtime.std_includes(root, files))},
     })
 end

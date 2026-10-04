@@ -62,6 +62,15 @@ test("native @std module: each deps/<lib>/ is an include path, in order", functi
     local files = {"native.c", "deps/zlib/z.c", "deps/zlib/z.h", "deps/abc/psa/crypto.h", "deps/abc/a.c", "notes.txt"}
     test.eq(runtime.std_includes("/m", files), {"/m/deps/abc", "/m/deps/zlib"})
     test.eq(runtime.std_includes("/m", {"native.c"}), {})
+    -- Libraries that keep sources in subdirectories (lexbor/core/…): the
+    -- include path is still deps/<lib>/.
+    test.eq(runtime.std_includes("/m", {"deps/lexbor/lexbor/core/base.c", "deps/lexbor/lexbor/html/parser.c"}),
+        {"/m/deps/lexbor"})
+end)
+
+test("native @std module: every .c under the module is a source, nested ones too", function()
+    test.eq(runtime.std_sources({"native.c", "notes.md", "deps/a/a.c", "deps/a/a.h", "deps/lexbor/lexbor/core/base.c"}),
+        {"native.c", "deps/a/a.c", "deps/lexbor/lexbor/core/base.c"})
 end)
 
 test("missing native module is a clear error", function()
