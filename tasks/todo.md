@@ -46,12 +46,12 @@ the three targets.
   - Verify: `tests/std/csv_test.lua`.
   - Files: `src/std/csv/`, `scripts/deps.lock`, tests. (M)
 
-- [ ] **T9: `@std.dotenv`**
+- [x] **T9: `@std.dotenv`**
   - Acceptance: every quoting and expansion form; `load` with override rules.
   - Verify: `tests/std/dotenv_test.lua`.
   - Files: `src/std/dotenv/`, tests. (S)
 
-- [ ] **T10: recursive sources for native modules**
+- [x] **T10: recursive sources for native modules**
   - Acceptance: `.c` under `deps/<lib>/` compiled recursively in xmake, the bootstrap and `luna build`.
   - Verify: unit test of `runtime`'s source list; `xmake bootstrap`.
   - Files: `xmake.lua`, `src/build/runtime.lua`, `tests/build/unit/`. (S)
