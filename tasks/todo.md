@@ -69,7 +69,7 @@ the three targets.
   - Verify: `tests/std/crypto_test.lua`.
   - Files: `src/std/crypto/`, tests. (M)
 
-- [ ] **T13: `@std.crypto` signatures, key exchange, keys**
+- [x] **T13: `@std.crypto` signatures, key exchange, keys**
   - Acceptance: Ed25519, X25519, ECDSA P-256, RSA (PSS, PKCS#1, OAEP), PEM/DER load and export, OpenSSL-made fixtures.
   - Verify: `tests/std/crypto_test.lua`.
   - Files: `src/std/crypto/`, `tests/std/crypto_data/`. (L)

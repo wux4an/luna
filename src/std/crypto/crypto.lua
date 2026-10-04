@@ -319,6 +319,350 @@ crypto.chacha20_poly1305 = aead("chacha20_poly1305", {[32] = true, text = "32"},
 ---@type std.crypto.aead
 crypto.aes_gcm = aead("aes_gcm", {[16] = true, [24] = true, [32] = true, text = "16, 24 or 32"}, 12)
 
+-- --- signatures and key exchange -------------------------------------------
+
+local function check_size(value, size, n, func, what)
+    check_string(value, n, func)
+    if #value ~= size then
+        error(("crypto.%s: %s must have %d bytes, got %d"):format(func, what, size, #value), 3)
+    end
+end
+
+--- Ed25519 signatures (RFC 8032) on raw keys: `keypair(seed?)` →
+--- `{public, secret}` (32 and 64 bytes; `seed`: 32 bytes for a
+--- deterministic pair), `sign(secret, message)` → 64 bytes,
+--- `verify(public, message, signature)` → boolean.
+---
+--- ```lua
+--- local pair = crypto.ed25519.keypair()
+--- local sig = crypto.ed25519.sign(pair.secret, "message")
+--- crypto.ed25519.verify(pair.public, "message", sig)  --> true
+--- ```
+crypto.ed25519 = {}
+
+---@param seed? string
+---@return {public: string, secret: string}
+function crypto.ed25519.keypair(seed)
+    if seed == nil then seed = core.random(32) end
+    check_size(seed, 32, 1, "ed25519.keypair", "the seed")
+    local secret, public = core.ed25519_keypair(seed)
+    return {public = public, secret = secret}
+end
+
+---@param secret string
+---@param message string
+---@return string
+function crypto.ed25519.sign(secret, message)
+    check_size(secret, 64, 1, "ed25519.sign", "the secret key")
+    check_string(message, 2, "sign")
+    return core.ed25519_sign(secret, message)
+end
+
+---@param public string
+---@param message string
+---@param signature string
+---@return boolean
+function crypto.ed25519.verify(public, message, signature)
+    check_size(public, 32, 1, "ed25519.verify", "the public key")
+    check_string(message, 2, "verify")
+    check_string(signature, 3, "verify")
+    return core.ed25519_verify(public, message, signature)
+end
+
+--- X25519 key exchange (RFC 7748): `keypair(secret?)` → `{public, secret}`
+--- (32 bytes each), `shared(secret, peer_public)` → 32 bytes, or `nil,
+--- message, "invalid"` when the peer's key is a low-order point. Feed the
+--- shared secret to `crypto.hkdf`, never use it as a key directly.
+---
+--- ```lua
+--- local mine = crypto.x25519.keypair()
+--- local secret = assert(crypto.x25519.shared(mine.secret, their_public))
+--- local key = crypto.hkdf("sha256", secret, {info = "app v1", length = 32})
+--- ```
+crypto.x25519 = {}
+
+---@param secret? string
+---@return {public: string, secret: string}
+function crypto.x25519.keypair(secret)
+    if secret == nil then secret = core.random(32) end
+    check_size(secret, 32, 1, "x25519.keypair", "the secret key")
+    return {public = core.x25519_public(secret), secret = secret}
+end
+
+---@param secret string
+---@param peer_public string
+---@return string? shared
+---@return string? message
+---@return string? code
+function crypto.x25519.shared(secret, peer_public)
+    check_size(secret, 32, 1, "x25519.shared", "the secret key")
+    check_size(peer_public, 32, 2, "x25519.shared", "the public key")
+    local shared = core.x25519(secret, peer_public)
+    if not shared then
+        return nil, "crypto.x25519.shared: the peer's public key is a low-order point", "invalid"
+    end
+    return shared
+end
+
+-- --- key objects --------------------------------------------------------------
+
+---@class std.crypto.key
+---@field type "rsa"|"ecdsa"|"ed25519"
+---@field curve? string `"P-256"`, `"P-384"` or `"P-521"` for ECDSA keys
+---@field bits integer
+---@field ["private"] boolean Whether it has the private half
+
+local SIGN_HASHES = {sha224 = true, sha256 = true, sha384 = true, sha512 = true, sha3_224 = true, sha3_256 = true,
+    sha3_384 = true, sha3_512 = true}
+
+local Key = {}
+Key.__index = Key
+
+local function wrap(k)
+    local kind, curve, bits, private = k:info()
+    return setmetatable({type = kind, curve = curve, bits = bits, private = private, _key = k}, Key)
+end
+
+-- hash, scheme and DER flag of sign/verify options for this key.
+local function signing(key, opts, func)
+    opts = check_opts(opts, 3, func, {hash = true, padding = true, format = true})
+    local hash = opts.hash or "sha256"
+    if not SIGN_HASHES[hash] then error(("crypto key:%s: unsupported hash '%s'"):format(func, tostring(hash)), 3) end
+    if key.type == "rsa" then
+        if opts.format ~= nil then error(("crypto key:%s: format is only for ECDSA keys"):format(func), 3) end
+        local padding = opts.padding or "pss"
+        if padding ~= "pss" and padding ~= "pkcs1" then
+            error(("crypto key:%s: padding must be \"pss\" or \"pkcs1\""):format(func), 3)
+        end
+        return hash, padding, false
+    end
+    if opts.padding ~= nil then error(("crypto key:%s: padding is only for RSA keys"):format(func), 3) end
+    local format = opts.format or "der"
+    if format ~= "der" and format ~= "raw" then
+        error(("crypto key:%s: format must be \"der\" or \"raw\""):format(func), 3)
+    end
+    return hash, "ecdsa", format == "der"
+end
+
+--- Signs `data` (private keys). `opts.hash`: `sha256` (default) or another
+--- SHA-2/SHA-3; RSA: `opts.padding` `"pss"` (default) or `"pkcs1"`; ECDSA:
+--- `opts.format` `"der"` (default, as OpenSSL) or `"raw"` (r‖s, as JOSE and
+--- WebCrypto), signed deterministically (RFC 6979).
+---
+--- ```lua
+--- local sig = key:sign(body)
+--- ```
+---@param data string
+---@param opts? {hash?: string, padding?: "pss"|"pkcs1", format?: "der"|"raw"}
+---@return string
+function Key:sign(data, opts)
+    check_string(data, 1, "sign")
+    local hash, scheme, der = signing(self, opts, "sign")
+    if not self.private then error("crypto key:sign: needs a private key", 2) end
+    return self._key:sign(hash, scheme, data, der)
+end
+
+--- Whether `signature` is valid for `data` (same options as `sign`). A
+--- malformed signature is `false`.
+---
+--- ```lua
+--- if not key:verify(body, sig) then reject() end
+--- ```
+---@param data string
+---@param signature string
+---@param opts? {hash?: string, padding?: "pss"|"pkcs1", format?: "der"|"raw"}
+---@return boolean
+function Key:verify(data, signature, opts)
+    check_string(data, 1, "verify")
+    check_string(signature, 2, "verify")
+    local hash, scheme, der = signing(self, opts, "verify")
+    return self._key:verify(hash, scheme, data, signature, der)
+end
+
+--- The public half of the key (itself for a public key).
+---@return std.crypto.key
+function Key:public()
+    return wrap(self._key:public())
+end
+
+local function export(key, opts, pem, func)
+    opts = check_opts(opts, 1, func, {public = true})
+    local public = opts.public
+    if public == nil then public = not key.private end
+    if not public and not key.private then error(("crypto key:%s: a public key has no private part"):format(func), 3) end
+    return pem, public
+end
+
+--- The key as PEM text: the private key by default for private keys
+--- (PKCS#1 for RSA, SEC1 for EC, PKCS#8 for Ed25519), the public one
+--- (SubjectPublicKeyInfo) with `opts.public` or for public keys.
+---
+--- ```lua
+--- fs.write("key.pem", key:pem(), {mode = "600"})
+--- fs.write("key.pub.pem", key:pem({public = true}))
+--- ```
+---@param opts? {public?: boolean}
+---@return string
+function Key:pem(opts)
+    return self._key:export(export(self, opts, true, "pem"))
+end
+
+--- The key as DER bytes, like `pem`.
+---@param opts? {public?: boolean}
+---@return string
+function Key:der(opts)
+    return self._key:export(export(self, opts, false, "der"))
+end
+
+--- RSA-OAEP (SHA-256) encryption of a short `data` with the public key.
+---@param data string
+---@return string
+function Key:encrypt(data)
+    check_string(data, 1, "encrypt")
+    if self.type ~= "rsa" then error("crypto key:encrypt: only RSA keys encrypt", 2) end
+    return self._key:encrypt(data)
+end
+
+--- RSA-OAEP (SHA-256) decryption with the private key; `nil, message,
+--- "invalid"` for a wrong key or tampered data.
+---@param data string
+---@return string? plaintext
+---@return string? message
+---@return string? code
+function Key:decrypt(data)
+    check_string(data, 1, "decrypt")
+    if self.type ~= "rsa" then error("crypto key:decrypt: only RSA keys decrypt", 2) end
+    if not self.private then error("crypto key:decrypt: needs a private key", 2) end
+    local plain = self._key:decrypt(data)
+    if not plain then return nil, "crypto key:decrypt: decryption failed", "invalid" end
+    return plain
+end
+
+-- Ed25519 as a key object: PKCS#8 and SubjectPublicKeyInfo are fixed DER
+-- prefixes (RFC 8410) followed by the 32-byte seed or public key.
+local ED25519_PKCS8 = "\48\46\2\1\0\48\5\6\3\43\101\112\4\34\4\32"
+local ED25519_SPKI = "\48\42\48\5\6\3\43\101\112\3\33\0"
+
+local Ed25519Key = {}
+Ed25519Key.__index = Ed25519Key
+
+local function ed25519_key(public, secret)
+    return setmetatable({type = "ed25519", bits = 256, private = secret ~= nil, _public = public, _secret = secret},
+        Ed25519Key)
+end
+
+local function pem_armor(label, der)
+    local b64, lines = core.base64_encode(der), {}
+    for i = 1, #b64, 64 do lines[#lines + 1] = b64:sub(i, i + 63) end
+    return ("-----BEGIN %s-----\n%s\n-----END %s-----\n"):format(label, table.concat(lines, "\n"), label)
+end
+
+function Ed25519Key:sign(data, opts)
+    check_string(data, 1, "sign")
+    check_opts(opts, 2, "sign", {})
+    if not self.private then error("crypto key:sign: needs a private key", 2) end
+    return core.ed25519_sign(self._secret, data)
+end
+
+function Ed25519Key:verify(data, signature, opts)
+    check_string(data, 1, "verify")
+    check_string(signature, 2, "verify")
+    check_opts(opts, 3, "verify", {})
+    return core.ed25519_verify(self._public, data, signature)
+end
+
+function Ed25519Key:public()
+    return ed25519_key(self._public)
+end
+
+function Ed25519Key:der(opts)
+    local _, public = export(self, opts, false, "der")
+    return public and ED25519_SPKI .. self._public or ED25519_PKCS8 .. self._secret:sub(1, 32)
+end
+
+function Ed25519Key:pem(opts)
+    local _, public = export(self, opts, true, "pem")
+    return pem_armor(public and "PUBLIC KEY" or "PRIVATE KEY", self:der({public = public}))
+end
+
+function Ed25519Key:encrypt() error("crypto key:encrypt: only RSA keys encrypt", 2) end
+function Ed25519Key:decrypt() error("crypto key:decrypt: only RSA keys decrypt", 2) end
+
+-- An Ed25519 key in `data` (PEM or DER), or nil.
+local function load_ed25519(data)
+    local der = data
+    local body = data:match("^%s*%-%-%-%-%-BEGIN [%u ]+%-%-%-%-%-(.-)%-%-%-%-%-END")
+    if body then der = core.base64_decode((body:gsub("%s", ""))) or "" end
+    if #der == 48 and der:sub(1, 16) == ED25519_PKCS8 then
+        local secret, public = core.ed25519_keypair(der:sub(17))
+        return ed25519_key(public, secret)
+    end
+    if #der == 44 and der:sub(1, 12) == ED25519_SPKI then
+        return ed25519_key(der:sub(13))
+    end
+end
+
+--- ECDSA keys: `crypto.ecdsa.keypair(curve?)` makes a key object on
+--- `"P-256"` (default), `"P-384"` or `"P-521"`.
+---
+--- ```lua
+--- local key = crypto.ecdsa.keypair()
+--- local sig = key:sign("message")
+--- key:public():verify("message", sig)  --> true
+--- ```
+crypto.ecdsa = {}
+
+local CURVES = {["P-256"] = 256, ["P-384"] = 384, ["P-521"] = 521}
+
+---@param curve? "P-256"|"P-384"|"P-521"
+---@return std.crypto.key
+function crypto.ecdsa.keypair(curve)
+    local bits = CURVES[curve or "P-256"]
+    if not bits then error("crypto.ecdsa.keypair: curve must be \"P-256\", \"P-384\" or \"P-521\"", 2) end
+    return wrap(core.key_generate("ecdsa", bits))
+end
+
+--- RSA keys: `crypto.rsa.keypair(bits?)` makes a key object of `bits`
+--- (2048 by default, from 2048 to 8192).
+---
+--- ```lua
+--- local key = crypto.rsa.keypair(3072)
+--- ```
+crypto.rsa = {}
+
+---@param bits? integer
+---@return std.crypto.key
+function crypto.rsa.keypair(bits)
+    bits = bits or 2048
+    if type(bits) ~= "number" or bits < 2048 or bits > 8192 or bits % 8 ~= 0 then
+        error("crypto.rsa.keypair: bits must be a multiple of 8 from 2048 to 8192", 2)
+    end
+    return wrap(core.key_generate("rsa", bits))
+end
+
+--- A key object from PEM or DER: RSA (PKCS#1, PKCS#8), EC P-256, P-384 and
+--- P-521 (SEC1, PKCS#8), Ed25519 (PKCS#8), their public keys
+--- (SubjectPublicKeyInfo), and encrypted PKCS#8 with `password`. Anything
+--- else, or a wrong or missing password, returns `nil, message, "invalid"`.
+---
+--- ```lua
+--- local key = assert(crypto.load_key(assert(fs.read("key.pem")), password))
+--- ```
+---@param data string
+---@param password? string
+---@return std.crypto.key? key
+---@return string? message
+---@return string? code
+function crypto.load_key(data, password)
+    check_string(data, 1, "load_key")
+    if password ~= nil then check_string(password, 2, "load_key") end
+    local ed = load_ed25519(data)
+    if ed then return ed end
+    local k, message = core.key_load(data, password)
+    if not k then return nil, "crypto.load_key: " .. message, "invalid" end
+    return wrap(k)
+end
+
 --- `n` bytes from the system's CSPRNG (the same as `random.bytes`).
 ---
 --- ```lua

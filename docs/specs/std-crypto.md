@@ -1,6 +1,6 @@
 # Spec: `@std.crypto`
 
-Status: **draft**. Map: [`tasks/std-1-data.md`](../../tasks/std-1-data.md)
+Status: **implemented**. Map: [`tasks/std-1-data.md`](../../tasks/std-1-data.md)
 (id `std-crypto`).
 
 ## Objective
@@ -167,3 +167,29 @@ three targets.
     fails `open` like any tampering (`invalid`). Nonces have exactly the
     scheme's size (no other GCM IV lengths); a wrong key or nonce size
     raises.
+11. Key objects (RSA, ECDSA, Ed25519) share one interface: `type`,
+    `curve` (ECDSA), `bits`, `private`, `sign`, `verify`, `public`,
+    `pem`, `der`, and `encrypt`/`decrypt` for RSA. RSA and ECDSA keys keep
+    their material in PSA's export format and import it, for each call,
+    with the exact policy of that call (a PSA key allows one algorithm,
+    and PSS, PKCS#1 v1.5 and OAEP must share the key).
+12. ECDSA signs deterministically (RFC 6979, no dependence on the RNG
+    for the nonce) and returns DER by default, as OpenSSL does;
+    `opts.format = "raw"` gives r‖s (JOSE, WebCrypto). `ecdsa.keypair`
+    makes P-256 by default and also P-384 and P-521; loaded keys may be
+    any of the three. RSA signs PSS with a salt as long as the hash and
+    verifies PSS with any salt length (OpenSSL's default differs).
+13. Private keys are written as PKCS#1 (RSA) and SEC1 (EC), what the
+    library writes, and PKCS#8 for Ed25519; public keys as
+    SubjectPublicKeyInfo. Encrypted keys load from PKCS#8 (PBES2, as
+    OpenSSL 3 writes them); the legacy `Proc-Type: 4,ENCRYPTED` PEM is not
+    supported. Ed25519 keys load from PKCS#8 and SubjectPublicKeyInfo
+    (RFC 8410: fixed DER prefixes before the 32-byte key), so OpenSSL's
+    Ed25519 keys work as key objects too.
+14. `x25519.shared` rejects an all-zero result (a low-order public key)
+    as `invalid`, as RFC 7748 allows, so protocols get contributory
+    behavior.
+15. The fixtures in `tests/std/crypto_data/` were made by OpenSSL 3.5
+    (`make.sh`, run in an Alpine container): luna reads their keys,
+    verifies their signatures, decrypts their OAEP ciphertext and makes
+    the same Ed25519 signature.

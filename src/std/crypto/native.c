@@ -21,16 +21,21 @@
 
 #include <errno.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/random.h>
 
-#include "monocypher.h" /* deps/monocypher */
-#include "psa/crypto.h" /* deps/tfpsa (TF-PSA-Crypto, configured by crypto_config.h) */
+#include "monocypher-ed25519.h" /* deps/monocypher */
+#include "monocypher.h"
+#include "mbedtls/base64.h" /* deps/tfpsa (TF-PSA-Crypto, configured by crypto_config.h) */
+#include "mbedtls/pk.h"
+#include "mbedtls/psa_util.h"
+#include "psa/crypto.h"
 
 /* The core of @std.crypto (docs/specs/std-crypto.md, @std.crypto.native).
  * TF-PSA-Crypto (the PSA API of Mbed TLS 4.x) does the SHA family, HMAC,
- * HKDF, PBKDF2, ChaCha20-Poly1305 and AES-GCM; Monocypher does BLAKE2b and
- * XChaCha20-Poly1305. Functions return raw bytes;
+ * HKDF, PBKDF2, ChaCha20-Poly1305, AES-GCM, ECDSA, RSA and key files;
+ * Monocypher does BLAKE2b, XChaCha20-Poly1305, Ed25519 and X25519. Functions return raw bytes;
  * crypto.lua handles options, hex and argument checks that need no C. */
 
 /* --- randomness ------------------------------------------------------------ */
@@ -424,6 +429,432 @@ static int c_aead_decrypt(lua_State *L) {
     return 1;
 }
 
+/* --- Ed25519, X25519 (Monocypher) ----------------------------------------- */
+
+/* core.ed25519_keypair(seed32) -> secret (64: seed .. public), public (32) */
+static int c_ed25519_keypair(lua_State *L) {
+    size_t n;
+    const uint8_t *given = (const uint8_t *)check_bytes(L, 1, &n);
+    if (n != 32)
+        return luaL_error(L, "crypto.ed25519.keypair: the seed must have 32 bytes");
+    uint8_t seed[32], secret[64], public[32];
+    memcpy(seed, given, 32); /* Monocypher wipes the seed it is given */
+    crypto_ed25519_key_pair(secret, public, seed);
+    lua_pushlstring(L, (const char *)secret, 64);
+    lua_pushlstring(L, (const char *)public, 32);
+    crypto_wipe(secret, sizeof secret);
+    return 2;
+}
+
+static int c_ed25519_sign(lua_State *L) {
+    size_t nsecret, n;
+    const uint8_t *secret = (const uint8_t *)check_bytes(L, 1, &nsecret);
+    const uint8_t *message = (const uint8_t *)check_bytes(L, 2, &n);
+    if (nsecret != 64)
+        return luaL_error(L, "crypto.ed25519.sign: the secret key must have 64 bytes");
+    uint8_t signature[64];
+    crypto_ed25519_sign(signature, secret, message, n);
+    lua_pushlstring(L, (const char *)signature, 64);
+    return 1;
+}
+
+/* A malformed signature or key verifies as false. */
+static int c_ed25519_verify(lua_State *L) {
+    size_t npublic, n, nsig;
+    const uint8_t *public = (const uint8_t *)check_bytes(L, 1, &npublic);
+    const uint8_t *message = (const uint8_t *)check_bytes(L, 2, &n);
+    const uint8_t *signature = (const uint8_t *)check_bytes(L, 3, &nsig);
+    lua_pushboolean(L, npublic == 32 && nsig == 64 && crypto_ed25519_check(signature, public, message, n) == 0);
+    return 1;
+}
+
+static int c_x25519_public(lua_State *L) {
+    size_t n;
+    const uint8_t *secret = (const uint8_t *)check_bytes(L, 1, &n);
+    if (n != 32)
+        return luaL_error(L, "crypto.x25519: the secret key must have 32 bytes");
+    uint8_t public[32];
+    crypto_x25519_public_key(public, secret);
+    lua_pushlstring(L, (const char *)public, 32);
+    return 1;
+}
+
+/* core.x25519(secret, peer_public) -> shared secret, or nil when it is all
+ * zeros (the peer sent a low-order point). */
+static int c_x25519(lua_State *L) {
+    size_t nsecret, npublic;
+    const uint8_t *secret = (const uint8_t *)check_bytes(L, 1, &nsecret);
+    const uint8_t *peer = (const uint8_t *)check_bytes(L, 2, &npublic);
+    if (nsecret != 32 || npublic != 32)
+        return luaL_error(L, "crypto.x25519.shared: keys must have 32 bytes");
+    uint8_t shared[32], zero[32] = {0};
+    crypto_x25519(shared, secret, peer);
+    if (crypto_verify32(shared, zero) == 0) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushlstring(L, (const char *)shared, 32);
+    crypto_wipe(shared, sizeof shared);
+    return 1;
+}
+
+static int c_base64_encode(lua_State *L) {
+    size_t n, length;
+    const uint8_t *data = (const uint8_t *)check_bytes(L, 1, &n);
+    size_t size = 4 * ((n + 2) / 3) + 1;
+    uint8_t *out = (uint8_t *)lua_newuserdata(L, size);
+    if (mbedtls_base64_encode(out, size, &length, data, n) != 0)
+        return luaL_error(L, "crypto: base64 failed");
+    lua_pushlstring(L, (const char *)out, length);
+    return 1;
+}
+
+/* -> bytes, or nil for invalid base64 */
+static int c_base64_decode(lua_State *L) {
+    size_t n, length;
+    const uint8_t *text = (const uint8_t *)check_bytes(L, 1, &n);
+    uint8_t *out = (uint8_t *)lua_newuserdata(L, n / 4 * 3 + 3);
+    if (mbedtls_base64_decode(out, n / 4 * 3 + 3, &length, text, n) != 0) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushlstring(L, (const char *)out, length);
+    return 1;
+}
+
+/* --- RSA and ECDSA keys ---------------------------------------------------- */
+
+/* The key material in PSA's export format (RSA: PKCS#1 DER; ECC: the
+ * private scalar or the uncompressed point). Each operation imports it with
+ * the exact policy it needs (PSA keys allow one algorithm: PSS, PKCS#1 and
+ * OAEP cannot share one) and destroys it afterwards. */
+#define KEY_META "luna.crypto.key"
+#define MAX_KEY 4096 /* bytes of material: RSA 8192 is about 4.7 KB in DER */
+
+typedef struct {
+    psa_key_type_t type;
+    size_t bits;
+    size_t length;
+    uint8_t material[];
+} Key;
+
+static Key *check_key(lua_State *L, int index) {
+    return (Key *)luaL_checkudata(L, index, KEY_META);
+}
+
+static Key *push_key(lua_State *L, psa_key_type_t type, size_t bits, const uint8_t *material, size_t length) {
+    Key *key = (Key *)lua_newuserdata(L, sizeof(Key) + length);
+    key->type = type;
+    key->bits = bits;
+    key->length = length;
+    memcpy(key->material, material, length);
+    luaL_getmetatable(L, KEY_META);
+    lua_setmetatable(L, -2);
+    return key;
+}
+
+static int key_gc(lua_State *L) {
+    Key *key = check_key(L, 1);
+    mbedtls_platform_zeroize(key->material, key->length);
+    return 0;
+}
+
+static psa_status_t import_key(const Key *key, psa_key_usage_t usage, psa_algorithm_t alg, psa_key_id_t *id) {
+    psa_key_attributes_t attributes = psa_key_attributes_init();
+    psa_set_key_type(&attributes, key->type);
+    psa_set_key_bits(&attributes, key->bits);
+    psa_set_key_usage_flags(&attributes, usage);
+    psa_set_key_algorithm(&attributes, alg);
+    psa_status_t status = psa_import_key(&attributes, key->material, key->length, id);
+    psa_reset_key_attributes(&attributes);
+    return status;
+}
+
+/* Pushes a Key with the material of the PSA key `id` (exportable). */
+static int push_exported(lua_State *L, psa_key_id_t id, int public_only) {
+    psa_key_attributes_t attributes = psa_key_attributes_init();
+    psa_status_t status = psa_get_key_attributes(id, &attributes);
+    uint8_t *buffer = (uint8_t *)malloc(MAX_KEY);
+    size_t length = 0;
+    psa_key_type_t type = psa_get_key_type(&attributes);
+    size_t bits = psa_get_key_bits(&attributes);
+    psa_reset_key_attributes(&attributes);
+    if (!buffer)
+        status = PSA_ERROR_INSUFFICIENT_MEMORY;
+    if (status == PSA_SUCCESS) {
+        if (public_only && PSA_KEY_TYPE_IS_KEY_PAIR(type)) {
+            status = psa_export_public_key(id, buffer, MAX_KEY, &length);
+            type = PSA_KEY_TYPE_PUBLIC_KEY_OF_KEY_PAIR(type);
+        } else {
+            status = psa_export_key(id, buffer, MAX_KEY, &length);
+        }
+    }
+    if (status == PSA_SUCCESS)
+        push_key(L, type, bits, buffer, length);
+    if (buffer) {
+        mbedtls_platform_zeroize(buffer, MAX_KEY);
+        free(buffer);
+    }
+    return status == PSA_SUCCESS ? 1 : psa_fail(L, "crypto key", status);
+}
+
+/* core.key_generate("ecdsa", bits) / ("rsa", bits) */
+static int c_key_generate(lua_State *L) {
+    static const char *const kinds[] = {"ecdsa", "rsa", NULL};
+    int rsa = luaL_checkoption(L, 1, NULL, kinds);
+    size_t bits = (size_t)luaL_checkinteger(L, 2);
+    psa_key_attributes_t attributes = psa_key_attributes_init();
+    psa_set_key_type(&attributes, rsa ? PSA_KEY_TYPE_RSA_KEY_PAIR : PSA_KEY_TYPE_ECC_KEY_PAIR(PSA_ECC_FAMILY_SECP_R1));
+    psa_set_key_bits(&attributes, bits);
+    psa_set_key_usage_flags(&attributes, PSA_KEY_USAGE_EXPORT);
+    psa_key_id_t id;
+    psa_status_t status = psa_generate_key(&attributes, &id);
+    psa_reset_key_attributes(&attributes);
+    if (status != PSA_SUCCESS)
+        return psa_fail(L, "crypto keypair", status);
+    int result = push_exported(L, id, 0);
+    psa_destroy_key(id);
+    return result;
+}
+
+/* core.key_load(data, password?) -> Key, or nil, message */
+static int c_key_load(lua_State *L) {
+    size_t n, npassword = 0;
+    const char *data = check_bytes(L, 1, &n);
+    const char *password = lua_isnoneornil(L, 2) ? NULL : check_bytes(L, 2, &npassword);
+    if (password && npassword == 0)
+        password = NULL; /* the library does not support empty passwords */
+    /* PEM must be NUL-terminated and its length must count the NUL. */
+    uint8_t *buffer = (uint8_t *)lua_newuserdata(L, n + 1);
+    memcpy(buffer, data, n);
+    buffer[n] = 0;
+    size_t length = memchr(data, 0, n) == NULL && strstr((const char *)buffer, "-----BEGIN") ? n + 1 : n;
+    mbedtls_pk_context pk;
+    mbedtls_pk_init(&pk);
+    int ret = mbedtls_pk_parse_key(&pk, buffer, length, (const uint8_t *)password, npassword);
+    int private = ret == 0;
+    if (ret == MBEDTLS_ERR_PK_PASSWORD_REQUIRED || ret == MBEDTLS_ERR_PK_PASSWORD_MISMATCH) {
+        mbedtls_pk_free(&pk);
+        lua_pushnil(L);
+        lua_pushstring(L, ret == MBEDTLS_ERR_PK_PASSWORD_REQUIRED ? "the key is encrypted: a password is needed"
+                                                                  : "wrong password");
+        return 2;
+    }
+    if (ret != 0) {
+        mbedtls_pk_free(&pk);
+        mbedtls_pk_init(&pk);
+        ret = mbedtls_pk_parse_public_key(&pk, buffer, length);
+    }
+    if (ret != 0) {
+        mbedtls_pk_free(&pk);
+        lua_pushnil(L);
+        lua_pushstring(L, "not an RSA, EC or Ed25519 key in PEM or DER");
+        return 2;
+    }
+    psa_key_attributes_t attributes = psa_key_attributes_init();
+    ret = mbedtls_pk_get_psa_attributes(&pk, private ? PSA_KEY_USAGE_SIGN_HASH : PSA_KEY_USAGE_VERIFY_HASH,
+                                        &attributes);
+    psa_key_id_t id = 0;
+    if (ret == 0) {
+        psa_set_key_usage_flags(&attributes, PSA_KEY_USAGE_EXPORT);
+        ret = mbedtls_pk_import_into_psa(&pk, &attributes, &id);
+    }
+    psa_reset_key_attributes(&attributes);
+    mbedtls_pk_free(&pk);
+    if (ret != 0) {
+        lua_pushnil(L);
+        lua_pushstring(L, "unsupported key (RSA, P-256, P-384, P-521 and Ed25519 are)");
+        return 2;
+    }
+    int result = push_exported(L, id, 0);
+    psa_destroy_key(id);
+    return result;
+}
+
+/* key:info() -> kind, curve, bits, private */
+static int key_info(lua_State *L) {
+    Key *key = check_key(L, 1);
+    int rsa = PSA_KEY_TYPE_IS_RSA(key->type);
+    lua_pushstring(L, rsa ? "rsa" : "ecdsa");
+    if (rsa)
+        lua_pushnil(L);
+    else
+        lua_pushfstring(L, "P-%d", (int)key->bits);
+    lua_pushinteger(L, (lua_Integer)key->bits);
+    lua_pushboolean(L, PSA_KEY_TYPE_IS_KEY_PAIR(key->type));
+    return 4;
+}
+
+/* key:public() -> the public half */
+static int key_public(lua_State *L) {
+    Key *key = check_key(L, 1);
+    if (!PSA_KEY_TYPE_IS_KEY_PAIR(key->type)) {
+        lua_settop(L, 1);
+        return 1;
+    }
+    psa_key_id_t id;
+    psa_status_t status = import_key(key, PSA_KEY_USAGE_EXPORT, 0, &id);
+    if (status != PSA_SUCCESS)
+        return psa_fail(L, "key:public", status);
+    int result = push_exported(L, id, 1);
+    psa_destroy_key(id);
+    return result;
+}
+
+static const char *const schemes[] = {"pss", "pkcs1", "ecdsa", NULL};
+enum { PSS, PKCS1, ECDSA };
+
+static psa_algorithm_t signature_alg(int scheme, psa_algorithm_t hash, int verify) {
+    switch (scheme) {
+    case PSS: return verify ? PSA_ALG_RSA_PSS_ANY_SALT(hash) : PSA_ALG_RSA_PSS(hash);
+    case PKCS1: return PSA_ALG_RSA_PKCS1V15_SIGN(hash);
+    default: return verify ? PSA_ALG_ECDSA(hash) : PSA_ALG_DETERMINISTIC_ECDSA(hash);
+    }
+}
+
+/* key:sign(hash, scheme, data, der) -> signature (ECDSA: DER or raw r||s) */
+static int key_sign(lua_State *L) {
+    Key *key = check_key(L, 1);
+    psa_algorithm_t hash = check_algorithm(L, 2, "key:sign");
+    int scheme = luaL_checkoption(L, 3, NULL, schemes);
+    size_t n;
+    const uint8_t *data = (const uint8_t *)check_bytes(L, 4, &n);
+    int der = lua_toboolean(L, 5);
+    psa_algorithm_t alg = signature_alg(scheme, hash, 0);
+    uint8_t signature[PSA_SIGNATURE_MAX_SIZE], encoded[PSA_SIGNATURE_MAX_SIZE + 16];
+    size_t length;
+    psa_key_id_t id;
+    psa_status_t status = import_key(key, PSA_KEY_USAGE_SIGN_MESSAGE, alg, &id);
+    if (status == PSA_SUCCESS) {
+        status = psa_sign_message(id, alg, data, n, signature, sizeof signature, &length);
+        psa_destroy_key(id);
+    }
+    if (status != PSA_SUCCESS)
+        return psa_fail(L, "key:sign", status);
+    if (scheme == ECDSA && der) {
+        size_t der_length;
+        if (mbedtls_ecdsa_raw_to_der(key->bits, signature, length, encoded, sizeof encoded, &der_length) != 0)
+            return luaL_error(L, "key:sign: cannot encode the signature");
+        lua_pushlstring(L, (const char *)encoded, der_length);
+        return 1;
+    }
+    lua_pushlstring(L, (const char *)signature, length);
+    return 1;
+}
+
+/* key:verify(hash, scheme, data, signature, der) -> boolean (a malformed
+ * signature is false) */
+static int key_verify(lua_State *L) {
+    Key *key = check_key(L, 1);
+    psa_algorithm_t hash = check_algorithm(L, 2, "key:verify");
+    int scheme = luaL_checkoption(L, 3, NULL, schemes);
+    size_t n, nsig;
+    const uint8_t *data = (const uint8_t *)check_bytes(L, 4, &n);
+    const uint8_t *signature = (const uint8_t *)check_bytes(L, 5, &nsig);
+    int der = lua_toboolean(L, 6);
+    uint8_t raw[PSA_SIGNATURE_MAX_SIZE];
+    if (scheme == ECDSA && der) {
+        size_t raw_length;
+        if (mbedtls_ecdsa_der_to_raw(key->bits, signature, nsig, raw, sizeof raw, &raw_length) != 0) {
+            lua_pushboolean(L, 0);
+            return 1;
+        }
+        signature = raw;
+        nsig = raw_length;
+    }
+    psa_algorithm_t alg = signature_alg(scheme, hash, 1);
+    psa_key_id_t id;
+    psa_status_t status = import_key(key, PSA_KEY_USAGE_VERIFY_MESSAGE, alg, &id);
+    if (status != PSA_SUCCESS)
+        return psa_fail(L, "key:verify", status);
+    status = psa_verify_message(id, alg, data, n, signature, nsig);
+    psa_destroy_key(id);
+    lua_pushboolean(L, status == PSA_SUCCESS);
+    return 1;
+}
+
+/* key:encrypt(data) -> RSA-OAEP (SHA-256) ciphertext */
+static int key_encrypt(lua_State *L) {
+    Key *key = check_key(L, 1);
+    size_t n, length;
+    const uint8_t *data = (const uint8_t *)check_bytes(L, 2, &n);
+    psa_algorithm_t alg = PSA_ALG_RSA_OAEP(PSA_ALG_SHA_256);
+    uint8_t out[PSA_ASYMMETRIC_ENCRYPT_OUTPUT_MAX_SIZE];
+    psa_key_id_t id;
+    psa_status_t status = import_key(key, PSA_KEY_USAGE_ENCRYPT, alg, &id);
+    if (status == PSA_SUCCESS) {
+        status = psa_asymmetric_encrypt(id, alg, data, n, NULL, 0, out, sizeof out, &length);
+        psa_destroy_key(id);
+    }
+    if (status == PSA_ERROR_INVALID_ARGUMENT)
+        return luaL_error(L, "key:encrypt: the data is too long for the key");
+    if (status != PSA_SUCCESS)
+        return psa_fail(L, "key:encrypt", status);
+    lua_pushlstring(L, (const char *)out, length);
+    return 1;
+}
+
+/* key:decrypt(data) -> plaintext, or nil (wrong key or tampered data) */
+static int key_decrypt(lua_State *L) {
+    Key *key = check_key(L, 1);
+    size_t n, length;
+    const uint8_t *data = (const uint8_t *)check_bytes(L, 2, &n);
+    psa_algorithm_t alg = PSA_ALG_RSA_OAEP(PSA_ALG_SHA_256);
+    uint8_t out[PSA_ASYMMETRIC_DECRYPT_OUTPUT_MAX_SIZE];
+    psa_key_id_t id;
+    psa_status_t status = import_key(key, PSA_KEY_USAGE_DECRYPT, alg, &id);
+    if (status != PSA_SUCCESS)
+        return psa_fail(L, "key:decrypt", status);
+    status = psa_asymmetric_decrypt(id, alg, data, n, NULL, 0, out, sizeof out, &length);
+    psa_destroy_key(id);
+    if (status != PSA_SUCCESS) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushlstring(L, (const char *)out, length);
+    mbedtls_platform_zeroize(out, sizeof out);
+    return 1;
+}
+
+/* key:export(pem, public) -> PEM text or DER bytes (private keys: PKCS#1
+ * for RSA, SEC1 for EC; public keys: SubjectPublicKeyInfo) */
+static int key_export(lua_State *L) {
+    Key *key = check_key(L, 1);
+    int pem = lua_toboolean(L, 2), public_only = lua_toboolean(L, 3);
+    psa_key_id_t id;
+    psa_status_t status = import_key(key, PSA_KEY_USAGE_EXPORT, 0, &id);
+    if (status != PSA_SUCCESS)
+        return psa_fail(L, "key export", status);
+    mbedtls_pk_context pk;
+    mbedtls_pk_init(&pk);
+    int ret = public_only ? mbedtls_pk_copy_public_from_psa(id, &pk) : mbedtls_pk_copy_from_psa(id, &pk);
+    psa_destroy_key(id);
+    size_t size = 4 * MAX_KEY;
+    uint8_t *buffer = ret == 0 ? (uint8_t *)malloc(size) : NULL;
+    int length = -1;
+    if (buffer) {
+        if (pem) {
+            ret = public_only ? mbedtls_pk_write_pubkey_pem(&pk, buffer, size)
+                              : mbedtls_pk_write_key_pem(&pk, buffer, size);
+            if (ret == 0) {
+                length = (int)strlen((const char *)buffer);
+                lua_pushlstring(L, (const char *)buffer, (size_t)length);
+            }
+        } else {
+            length = public_only ? mbedtls_pk_write_pubkey_der(&pk, buffer, size)
+                                 : mbedtls_pk_write_key_der(&pk, buffer, size);
+            if (length > 0) /* written at the end of the buffer */
+                lua_pushlstring(L, (const char *)buffer + size - (size_t)length, (size_t)length);
+        }
+        mbedtls_platform_zeroize(buffer, size);
+        free(buffer);
+    }
+    mbedtls_pk_free(&pk);
+    if (length <= 0)
+        return luaL_error(L, "key export failed");
+    return 1;
+}
+
 /* The digest size of a hash (for crypto.lua's defaults and limits). */
 static int c_hash_size(lua_State *L) {
     psa_algorithm_t alg = check_algorithm(L, 1, "crypto");
@@ -435,7 +866,10 @@ int luaopen_std_crypto_native(lua_State *L) {
     static const luaL_Reg functions[] = {
         {"random", c_random}, {"hash", c_hash}, {"hasher", c_hasher}, {"hmac", c_hmac},           {"equal", c_equal},
         {"hkdf", c_hkdf},     {"pbkdf2", c_pbkdf2}, {"hash_size", c_hash_size}, {"aead_encrypt", c_aead_encrypt},
-        {"aead_decrypt", c_aead_decrypt}, {NULL, NULL},
+        {"aead_decrypt", c_aead_decrypt}, {"ed25519_keypair", c_ed25519_keypair}, {"ed25519_sign", c_ed25519_sign},
+        {"ed25519_verify", c_ed25519_verify}, {"x25519_public", c_x25519_public}, {"x25519", c_x25519},
+        {"base64_encode", c_base64_encode}, {"base64_decode", c_base64_decode}, {"key_generate", c_key_generate},
+        {"key_load", c_key_load}, {NULL, NULL},
     };
     static const luaL_Reg hasher_methods[] = {{"update", hasher_update}, {"digest", hasher_digest}, {NULL, NULL}};
     psa_status_t status = psa_crypto_init();
@@ -446,6 +880,17 @@ int luaopen_std_crypto_native(lua_State *L) {
     lua_setfield(L, -2, "__gc");
     lua_newtable(L);
     luaL_register(L, NULL, hasher_methods);
+    lua_setfield(L, -2, "__index");
+    lua_pop(L, 1);
+    static const luaL_Reg key_methods[] = {
+        {"info", key_info},       {"public", key_public},   {"sign", key_sign},     {"verify", key_verify},
+        {"encrypt", key_encrypt}, {"decrypt", key_decrypt}, {"export", key_export}, {NULL, NULL},
+    };
+    luaL_newmetatable(L, KEY_META);
+    lua_pushcfunction(L, key_gc);
+    lua_setfield(L, -2, "__gc");
+    lua_newtable(L);
+    luaL_register(L, NULL, key_methods);
     lua_setfield(L, -2, "__index");
     lua_pop(L, 1);
     lua_newtable(L);
