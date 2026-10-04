@@ -2,6 +2,12 @@
 -- primitive, round trips, tampering, and misuse that must raise.
 local crypto = require("@std.crypto")
 local test = require("@std.test")
+-- Keys, signatures and ciphertexts made by OpenSSL (crypto_data/make.sh).
+local fixtures = require("@std.embed").files("crypto_data")
+
+local function fixture(name)
+    return assert(fixtures:read("crypto_data/" .. name))
+end
 
 local function unhex(s)
     return (s:gsub("%s", ""):gsub("..", function(h) return string.char(tonumber(h, 16)) end))
@@ -237,6 +243,172 @@ test.describe("authenticated encryption", function()
             test.raises(function() aead.open(("k"):rep(32), 1) end, "string expected")
         end)
     end
+end)
+
+test.describe("signatures and key exchange", function()
+    test("RFC 8032 (Ed25519)", function()
+        local pair = crypto.ed25519.keypair(unhex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"))
+        test.eq(hex(pair.public), "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")
+        test.eq(#pair.secret, 64)
+        local sig = crypto.ed25519.sign(pair.secret, "")
+        test.eq(hex(sig), "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155"
+            .. "5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b")
+        test.ok(crypto.ed25519.verify(pair.public, "", sig))
+        local two = crypto.ed25519.keypair(unhex("4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb"))
+        test.eq(hex(two.public), "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c")
+        test.eq(hex(crypto.ed25519.sign(two.secret, "\114")), "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da"
+            .. "085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00")
+    end)
+
+    test("Ed25519: random keys, tampering, sizes", function()
+        local pair = crypto.ed25519.keypair()
+        local sig = crypto.ed25519.sign(pair.secret, "message")
+        test.ok(crypto.ed25519.verify(pair.public, "message", sig))
+        test.eq(crypto.ed25519.verify(pair.public, "messagE", sig), false)
+        test.eq(crypto.ed25519.verify(pair.public, "message", flip(sig, 10)), false)
+        test.eq(crypto.ed25519.verify(crypto.ed25519.keypair().public, "message", sig), false)
+        test.eq(crypto.ed25519.verify(pair.public, "message", "short"), false, "a malformed signature is false")
+        test.raises(function() crypto.ed25519.sign("short", "m") end, "64 bytes")
+        test.raises(function() crypto.ed25519.keypair("short") end, "32 bytes")
+    end)
+
+    test("RFC 7748 (X25519)", function()
+        local alice = unhex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a")
+        local bob = unhex("5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb")
+        local a, b = crypto.x25519.keypair(alice), crypto.x25519.keypair(bob)
+        test.eq(hex(a.public), "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a")
+        test.eq(hex(b.public), "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f")
+        local shared = "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742"
+        test.eq(hex(crypto.x25519.shared(a.secret, b.public)), shared)
+        test.eq(hex(crypto.x25519.shared(b.secret, a.public)), shared)
+        test.eq(hex(crypto.x25519.shared(unhex("a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4"),
+            unhex("e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c"))),
+            "c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552")
+        local r1, r2 = crypto.x25519.keypair(), crypto.x25519.keypair()
+        test.eq(crypto.x25519.shared(r1.secret, r2.public), crypto.x25519.shared(r2.secret, r1.public))
+        local v, _, code = crypto.x25519.shared(r1.secret, ("\0"):rep(32))
+        test.eq({v, code}, {nil, "invalid"}, "a low-order point gives an all-zero secret")
+    end)
+
+    test("ECDSA P-256: sign, verify, formats, tampering", function()
+        local key = crypto.ecdsa.keypair()
+        test.eq({key.type, key.curve, key.bits, key.private}, {"ecdsa", "P-256", 256, true})
+        local sig = key:sign("message")
+        test.ok(key:verify("message", sig))
+        test.ok(key:public():verify("message", sig), "the public half verifies")
+        test.eq(key:verify("messagE", sig), false)
+        test.eq(key:verify("message", flip(sig, #sig)), false)
+        test.eq(key:verify("message", "garbage"), false)
+        local raw = key:sign("message", {format = "raw"})
+        test.eq(#raw, 64)
+        test.ok(key:verify("message", raw, {format = "raw"}))
+        test.eq(key:sign("message"), sig, "deterministic (RFC 6979)")
+        test.ok(key:verify("m", key:sign("m", {hash = "sha384"}), {hash = "sha384"}))
+        test.eq(key:public().private, false)
+        test.raises(function() key:public():sign("m") end, "private")
+        test.raises(function() key:sign("m", {padding = "pss"}) end, "padding")
+    end)
+
+    test("RSA: PSS, PKCS#1 v1.5 and OAEP", function()
+        local key = assert(crypto.load_key(fixture("rsa_pkcs8.pem")))
+        test.eq({key.type, key.bits, key.private}, {"rsa", 2048, true})
+        local sig = key:sign("message")
+        test.ok(key:verify("message", sig))
+        test.ok(key:verify("message", key:sign("message", {padding = "pkcs1"}), {padding = "pkcs1"}))
+        test.eq(key:verify("message", sig, {padding = "pkcs1"}), false)
+        test.eq(key:verify("message", flip(sig, 1)), false)
+        local public = key:public()
+        local ct = public:encrypt("secret")
+        test.eq(#ct, 256)
+        test.eq(key:decrypt(ct), "secret")
+        local v, _, code = key:decrypt(flip(ct, 5))
+        test.eq({v, code}, {nil, "invalid"})
+        test.raises(function() public:decrypt(ct) end, "private")
+        test.raises(function() key:sign("m", {format = "raw"}) end, "format")
+    end)
+
+    test("RSA key generation", function()
+        local key = crypto.rsa.keypair()
+        test.eq({key.type, key.bits}, {"rsa", 2048})
+        test.ok(key:public():verify("m", key:sign("m")))
+        test.raises(function() crypto.rsa.keypair(1024) end, "2048")
+    end)
+end)
+
+test.describe("keys from OpenSSL", function()
+    test("every private format loads, and signs what OpenSSL verifies the same way", function()
+        local message = fixture("message.txt")
+        for _, name in ipairs({"rsa_pkcs1.pem", "rsa_pkcs8.pem", "rsa_pkcs8.der"}) do
+            local key = assert(crypto.load_key(fixture(name)), name)
+            test.eq({key.type, key.bits, key.private}, {"rsa", 2048, true}, name)
+            test.ok(key:verify(message, fixture("rsa_pss.sig")), name .. ": OpenSSL's PSS signature")
+            test.ok(key:verify(message, fixture("rsa_pkcs1.sig"), {padding = "pkcs1"}), name .. ": PKCS#1 v1.5")
+            test.eq(key:decrypt(fixture("rsa_oaep.bin")), "luna secret", name .. ": OpenSSL's OAEP ciphertext")
+        end
+        for _, name in ipairs({"ec_sec1.pem", "ec_pkcs8.pem"}) do
+            local key = assert(crypto.load_key(fixture(name)), name)
+            test.eq({key.type, key.curve, key.private}, {"ecdsa", "P-256", true})
+            test.ok(key:verify(message, fixture("ec_p256.sig")), name .. ": OpenSSL's ECDSA signature")
+        end
+        local p384 = assert(crypto.load_key(fixture("ec_p384.pem")))
+        test.eq({p384.curve, p384.bits}, {"P-384", 384})
+        test.ok(p384:verify(message, fixture("ec_p384.sig"), {hash = "sha384"}))
+    end)
+
+    test("public keys and Ed25519", function()
+        local message = fixture("message.txt")
+        local rsa = assert(crypto.load_key(fixture("rsa_public.pem")))
+        test.eq({rsa.type, rsa.private}, {"rsa", false})
+        test.ok(rsa:verify(message, fixture("rsa_pss.sig")))
+        for _, name in ipairs({"ec_public.pem", "ec_public.der"}) do
+            local ec = assert(crypto.load_key(fixture(name)), name)
+            test.ok(ec:verify(message, fixture("ec_p256.sig")), name)
+        end
+        local ed = assert(crypto.load_key(fixture("ed25519.pem")))
+        test.eq({ed.type, ed.private}, {"ed25519", true})
+        test.eq(ed:sign(message), fixture("ed25519.sig"), "the same signature as OpenSSL (Ed25519 is deterministic)")
+        local edpub = assert(crypto.load_key(fixture("ed25519_public.pem")))
+        test.ok(edpub:verify(message, fixture("ed25519.sig")))
+        test.eq(ed:public():pem(), fixture("ed25519_public.pem"))
+        test.eq(ed:pem(), fixture("ed25519.pem"))
+    end)
+
+    test("encrypted keys need the password", function()
+        for _, name in ipairs({"rsa_pkcs8_encrypted.pem", "ec_pkcs8_encrypted.pem"}) do
+            local key = assert(crypto.load_key(fixture(name), "luna-test"), name)
+            test.eq(key.private, true)
+            local v, message, code = crypto.load_key(fixture(name), "wrong")
+            test.eq({v, code}, {nil, "invalid"}, name)
+            test.ok(message:find("password"), message)
+            v, message, code = crypto.load_key(fixture(name))
+            test.eq({v, code}, {nil, "invalid"})
+            test.ok(message:find("password"), message)
+        end
+    end)
+
+    test("PEM and DER round trips", function()
+        for _, key in ipairs({assert(crypto.load_key(fixture("rsa_pkcs8.pem"))), crypto.ecdsa.keypair(),
+            assert(crypto.load_key(fixture("ed25519.pem")))}) do
+            local again = assert(crypto.load_key(key:pem()))
+            test.ok(again.private and again:public():verify("m", key:sign("m")), key.type .. " private PEM")
+            test.ok(assert(crypto.load_key(key:der())).private, key.type .. " private DER")
+            local public = assert(crypto.load_key(key:pem({public = true})))
+            test.eq(public.private, false)
+            test.ok(public:verify("m", key:sign("m")), key.type .. " public PEM")
+            test.eq(public:der(), key:public():der())
+            test.ok(key:pem():find("^%-%-%-%-%-BEGIN "), key.type)
+            test.raises(function() public:pem({public = false}) end, "private")
+        end
+    end)
+
+    test("garbage is invalid", function()
+        for _, data in ipairs({"", "not a key", "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n",
+            fixture("message.txt")}) do
+            local v, _, code = crypto.load_key(data)
+            test.eq({v, code}, {nil, "invalid"})
+        end
+        test.raises(function() crypto.load_key(1) end, "string expected")
+    end)
 end)
 
 test.describe("randomness and the module", function()
