@@ -1,6 +1,6 @@
 # Spec: `@std.ini`
 
-Status: **draft**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
+Status: **implemented**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
 (id `std-ini`).
 
 ## Objective
@@ -66,3 +66,13 @@ Runs as a binary on the three targets.
 
 1. Strings only: INI has no types, and guessing (`"no"` → false) breaks
    real files.
+2. A key line keeps its prefix (key, separator, spacing) and its inline
+   comment: `set` replaces only the value. New keys go after the last key
+   of their section (root keys before the first section), with
+   `key = value`; new sections at the end after a blank line; removing a
+   section leaves no doubled blank lines. CRLF files stay CRLF.
+3. A line without a separator is `invalid` (no bare flag keys); a
+   repeated `[section]` adds to the earlier one.
+4. Values are quoted when written only if they need it (outer spaces, a
+   leading quote, a comment prefix); quotes are not escaped, so a value
+   that needs quoting and has both quote characters raises.
