@@ -46,7 +46,7 @@ the three targets.
   - Verify: `tests/std/utf8_test.lua`; `xmake bootstrap` (generated sources).
   - Files: `src/std/utf8/`, `scripts/xmake/unicode.lua`, `scripts/deps.lock`, `xmake.lua`, tests. (L)
 
-- [ ] **T9: `@std.random`**
+- [x] **T9: `@std.random`**
   - Acceptance: xoshiro256** with reference outputs, CSPRNG, every helper, identical sequences on every target.
   - Verify: `tests/std/random_test.lua`.
   - Files: `src/std/random/`, tests. (M)
