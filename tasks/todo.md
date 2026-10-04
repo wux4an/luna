@@ -36,12 +36,12 @@ the three targets.
 ### Checkpoint 1
 - [x] `xmake smoke` and `xmake bootstrap` green
 
-- [ ] **T7: `@std.fmt`**
+- [x] **T7: `@std.fmt`**
   - Acceptance: `format`/`printf` with `%v`/`%q`/any `%s`, columns; `inspect`; bytes, number, ordinal, plural, table.
   - Verify: `tests/std/fmt_test.lua`.
   - Files: `src/std/fmt/`, tests. (M)
 
-- [ ] **T8: `@std.csv`**
+- [x] **T8: `@std.csv`**
   - Acceptance: RFC 4180 and dialects, records, streaming rows and writer; csv-spectrum fetched.
   - Verify: `tests/std/csv_test.lua`.
   - Files: `src/std/csv/`, `scripts/deps.lock`, tests. (M)

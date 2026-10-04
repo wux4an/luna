@@ -1,6 +1,6 @@
 # Spec: `@std.csv`
 
-Status: **draft**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
+Status: **implemented**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
 (id `std-csv`).
 
 ## Objective
@@ -20,7 +20,7 @@ local people = assert(csv.decode(text, {header = true}))
 --> {{name = "Doe, J.", age = "42"}}
 
 for row, err in csv.rows(assert(fs.open("big.csv")), {header = true}) do
-    if err then error(err) end
+    if not row then error(err) end
     print(row.name)
 end
 
@@ -31,7 +31,7 @@ csv.encode(people, {header = {"name", "age"}})
 | Function | Result |
 |---|---|
 | `csv.decode(text, opts?)` | Rows (lists of strings), or records with `opts.header`; `nil, message, "invalid"` with line and column |
-| `csv.rows(source, opts?)` | Iterator over rows (or records) of a string, an open `@std.fs` file or any `read`-able object; errors are yielded as `nil, message` items |
+| `csv.rows(source, opts?)` | Iterator over rows (or records) of a string, an open `@std.fs` file or any `read`-able object; a malformed record is yielded as a `false, message, "invalid"` item (a `nil` would end the loop), then the iteration ends |
 | `csv.encode(rows, opts?)` | Text; rows are lists, or records with `opts.header` (the field order) |
 | `csv.writer(file, opts?)` | `:write(row)` per row to an open file (streaming encode) |
 
@@ -69,3 +69,18 @@ random rows. Runs as a binary on the three targets.
 ## Success criteria
 
 1. The csv-spectrum cases pass and round trips are exact.
+
+## Decisions
+
+1. Empty lines are skipped (a record with a single empty field is written
+   `""` by `encode`, so it is not taken for an empty line).
+2. With a header, missing fields are `nil` and extra fields stay in the
+   record under their position (`record[3]`), so nothing is lost;
+   `strict` makes a different field count an error.
+3. `rows` yields a malformed record as `false, message, "invalid"` (a
+   `nil` would end a `for` loop, as `std-conventions.md` explains), after
+   every row before it; then the iteration ends.
+4. The parser scans with `string.find`, not byte by byte; an incomplete
+   record at the end of a block is parsed again with the next block.
+5. csv-spectrum 1.0.0 (BSD-2-Clause) is fetched as test data into
+   `build/testdata/` through `scripts/deps.lock`; all 11 cases pass.
