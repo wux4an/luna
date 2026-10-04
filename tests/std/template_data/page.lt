@@ -1,0 +1,7 @@
+<% layout("layouts/base.lt", {title = title}) -%>
+<h1><%= title %></h1>
+<ul>
+<% for _, item in ipairs(items) do -%>
+<% include("partials/item.lt", {item = item}) -%>
+<% end -%>
+</ul>

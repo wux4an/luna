@@ -69,7 +69,7 @@ the three targets.
 ### Checkpoint 2
 - [x] `xmake smoke` and `xmake bootstrap` green
 
-- [ ] **T13: `@std.template`**
+- [x] **T13: `@std.template`**
   - Acceptance: syntax, escaping, whitespace control, helpers, includes and layouts (loader, embed), cycles, lines 1:1.
   - Verify: `tests/std/template_test.lua`.
   - Files: `src/std/template/`, tests. (M)
