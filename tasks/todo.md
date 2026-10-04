@@ -13,7 +13,7 @@ the three targets.
   - Verify: `tests/std/text_test.lua`.
   - Files: `src/std/text/`, tests. (M)
 
-- [ ] **T3: `@std.semver`**
+- [x] **T3: `@std.semver`**
   - Acceptance: SemVer 2.0.0 precedence, node-semver ranges and prerelease rule, increments.
   - Verify: `tests/std/semver_test.lua`.
   - Files: `src/std/semver/`, tests. (M)
