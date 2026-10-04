@@ -129,3 +129,28 @@ license = "BSD-2-Clause"
 root    = "csv-spectrum-1.0.0"
 dest    = "build/testdata/csv-spectrum"
 files   = ["package.json", "csvs/*.csv", "json/*.json"]
+
+# lexbor: HTML5 parsing (the standard's tree construction), DOM, CSS
+# selectors and serialization for @std.html. Only the modules used are
+# installed (and compiled): core, dom, ns, tag, html, css, selectors and
+# the POSIX port; their sources live in subdirectories (lexbor/<module>/).
+[lexbor]
+version = "3.0.0"
+url     = "https://github.com/lexbor/lexbor/archive/refs/tags/v3.0.0.tar.gz"
+sha256  = "eafaa79ef9871f0bbb1978eda8677d184f7ecdcaa203d7cd25b3f86e32c014c2"
+license = "Apache-2.0"
+root    = "lexbor-3.0.0/source"
+dest    = "src/std/html/deps/lexbor"
+files   = ["../LICENSE => LICENSE", "../NOTICE => NOTICE", "lexbor/core/**", "lexbor/dom/**", "lexbor/ns/**", "lexbor/tag/**", "lexbor/html/**", "lexbor/css/**", "lexbor/selectors/**", "lexbor/ports/posix/**"]
+
+# Test data, not code: html5lib's tree-construction tests, read by
+# tests/std/html_test.lua (from the repository root). The last commit that
+# has them: they moved to the web-platform-tests afterwards.
+[html5lib_tests]
+version = "9329e64"
+url     = "https://github.com/html5lib/html5lib-tests/archive/9329e64694e7835d0dcff9811e22856ef6ad16f9.tar.gz"
+sha256  = "37d2a0619856234e0631cfb08cf77f32420cba07ad4f3b3871ea991126cc5b57"
+license = "MIT"
+root    = "html5lib-tests-9329e64694e7835d0dcff9811e22856ef6ad16f9"
+dest    = "build/testdata/html5lib-tests"
+files   = ["LICENSE", "tree-construction/*.dat"]

@@ -43,6 +43,7 @@ void luna_std_preload(lua_State *L) {
         {"@std.encoding.native", luaopen_std_encoding_native},
         {"@std.env.native", luaopen_std_env_native},
         {"@std.hash.native", luaopen_std_hash_native},
+        {"@std.html.native", luaopen_std_html_native},
         {"@std.int64", luaopen_std_int64},
         {"@std.fs.native", luaopen_std_fs_native},
         {"@std.json", luaopen_std_json},

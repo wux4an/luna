@@ -56,18 +56,18 @@ the three targets.
   - Verify: unit test of `runtime`'s source list; `xmake bootstrap`.
   - Files: `xmake.lua`, `src/build/runtime.lua`, `tests/build/unit/`. (S)
 
-- [ ] **T11: `@std.html` parsing and reading**
+- [x] **T11: `@std.html` parsing and reading**
   - Acceptance: lexbor fetched (only the needed modules); escape/unescape; parse, fragment, navigation, attributes, text, serialization, selectors; html5lib cases fetched.
   - Verify: `tests/std/html_test.lua`; `xmake bootstrap`.
   - Files: `src/std/html/`, `scripts/deps.lock`, tests. (L)
 
-- [ ] **T12: `@std.html` changes**
+- [x] **T12: `@std.html` changes**
   - Acceptance: every change method; node lifetime across GC.
   - Verify: `tests/std/html_test.lua`.
   - Files: `src/std/html/`, tests. (M)
 
 ### Checkpoint 2
-- [ ] `xmake smoke` and `xmake bootstrap` green
+- [x] `xmake smoke` and `xmake bootstrap` green
 
 - [ ] **T13: `@std.template`**
   - Acceptance: syntax, escaping, whitespace control, helpers, includes and layouts (loader, embed), cycles, lines 1:1.
