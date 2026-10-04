@@ -1,0 +1,66 @@
+/*
+ *  _____________________________________
+ * / luna/src/std/crypto/crypto_config.h \
+ * |                                     |
+ * | TF-PSA-Crypto configuration for     |
+ * | @std.crypto                         |
+ * |                                     |
+ * | License: MPL 2.0                    |
+ * |                                     |
+ * \ Copyright (c) 2026 wux4an           /
+ *  -------------------------------------
+ *        \   ,__,
+ *         \  (oo)____
+ *            (__)    )\
+ *               ||--|| *
+ */
+
+#ifndef PSA_CRYPTO_CONFIG_H
+#define PSA_CRYPTO_CONFIG_H
+
+/* TF-PSA-Crypto's configuration for @std.crypto (docs/specs/std-crypto.md).
+ * scripts/deps.lock copies this file over the library's
+ * psa/crypto_config.h. Only what @std.crypto uses is enabled, so binaries
+ * that use the module carry nothing else; every option not listed here is
+ * off. The format follows TF-PSA-Crypto 1.x's include/psa/crypto_config.h.
+ */
+#define TF_PSA_CRYPTO_CONFIG_VERSION 0x01000000
+
+/* --- mechanisms (PSA API) ------------------------------------------------- */
+
+/* Hashes: MD5 and SHA-1 only as legacy checksums, never for new secrets. */
+#define PSA_WANT_ALG_MD5 1
+#define PSA_WANT_ALG_SHA_1 1
+#define PSA_WANT_ALG_SHA_224 1
+#define PSA_WANT_ALG_SHA_256 1
+#define PSA_WANT_ALG_SHA_384 1
+#define PSA_WANT_ALG_SHA_512 1
+#define PSA_WANT_ALG_SHA3_224 1
+#define PSA_WANT_ALG_SHA3_256 1
+#define PSA_WANT_ALG_SHA3_384 1
+#define PSA_WANT_ALG_SHA3_512 1
+
+/* MACs and key derivation. */
+#define PSA_WANT_ALG_HMAC 1
+#define PSA_WANT_ALG_HKDF 1
+#define PSA_WANT_ALG_PBKDF2_HMAC 1
+#define PSA_WANT_KEY_TYPE_HMAC 1
+#define PSA_WANT_KEY_TYPE_DERIVE 1
+#define PSA_WANT_KEY_TYPE_PASSWORD 1
+#define PSA_WANT_KEY_TYPE_RAW_DATA 1
+
+/* --- platform --------------------------------------------------------------- */
+
+#define MBEDTLS_PLATFORM_C
+#define MBEDTLS_PSA_CRYPTO_C
+#define MBEDTLS_PSA_KEY_STORE_DYNAMIC
+
+/* Randomness: getrandom(2), a cryptographic-quality generator, through
+ * mbedtls_psa_external_get_random() in src/std/crypto/native.c; no DRBG and
+ * no entropy module in the library. */
+#define MBEDTLS_PSA_CRYPTO_EXTERNAL_RNG
+
+/* Keys only live in memory for one call: no key storage, no file system,
+ * no threads (each Lua state calls from one thread). */
+
+#endif

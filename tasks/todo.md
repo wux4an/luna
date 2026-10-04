@@ -59,8 +59,8 @@ the three targets.
 ### Checkpoint 2
 - [x] `xmake smoke` and `xmake bootstrap` green
 
-- [ ] **T11: `@std.crypto` hashes, MACs, KDFs**
-  - Acceptance: mbedTLS (configured by luna) and Monocypher fetched; hashes, hasher, HMAC, `equal`, HKDF, PBKDF2, `random` with their vectors.
+- [x] **T11: `@std.crypto` hashes, MACs, KDFs**
+  - Acceptance: TF-PSA-Crypto (configured by luna) and Monocypher fetched; hashes, hasher, HMAC, `equal`, HKDF, PBKDF2, `random` with their vectors.
   - Verify: `tests/std/crypto_test.lua`.
   - Files: `src/std/crypto/`, `scripts/deps.lock`, tests. (L)
 

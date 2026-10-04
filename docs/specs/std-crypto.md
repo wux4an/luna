@@ -95,14 +95,19 @@ and SubjectPublicKeyInfo keys, encrypted PEM included.
 
 ## Technical design
 
-- Native module with two fetched libraries (`scripts/deps.lock`):
-  - **mbedTLS** 3.6 LTS (Apache-2.0): SHA-1/2/3, MD5, HMAC, HKDF, PBKDF2,
+- Native core (mixed module: `crypto.lua` is the API) with two fetched
+  libraries (`scripts/deps.lock`):
+  - **TF-PSA-Crypto** 1.1 (Apache-2.0), the cryptography of Mbed TLS 4.x
+    behind the PSA API, from its LTS branch (with Mbed TLS 4.1 LTS,
+    supported until March 2029): SHA-1/2/3, MD5, HMAC, HKDF, PBKDF2,
     AES-GCM, ChaCha20-Poly1305, ECDSA P-256, RSA, PEM/DER, ASN.1. Built
-    with a luna `mbedtls_config.h` enabling only what is used (and what
-    TLS needs in round 4).
+    with luna's `src/std/crypto/crypto_config.h` (copied over the
+    library's by the lock's `overlay`), enabling only what is used.
   - **Monocypher** 4 (CC0/BSD-2): Ed25519 (RFC 8032, its `optional/`
-    SHA-512 variant), X25519, BLAKE2b, XChaCha20-Poly1305.
-- Random numbers for mbedTLS come from a CTR-DRBG seeded by `getrandom`.
+    SHA-512 variant), X25519, BLAKE2b, XChaCha20-Poly1305 (and Argon2id
+    for `@std.password`).
+- Randomness: `getrandom(2)` for `crypto.random` and, through
+  `MBEDTLS_PSA_CRYPTO_EXTERNAL_RNG`, for the library.
 
 ## Testing strategy
 
@@ -123,8 +128,35 @@ three targets.
 
 ## Decisions
 
-1. **Monocypher next to mbedTLS**: mbedTLS 3.6 has neither Ed25519 nor
-   BLAKE2b; Monocypher covers them (and Argon2id for `@std.password`) in
-   one small, audited file.
+1. **Monocypher next to TF-PSA-Crypto**: the PSA builtins have neither
+   Ed25519 nor BLAKE2b (nor XChaCha20 or Argon2id); Monocypher covers
+   them in one small, audited file.
 2. `xchacha20_poly1305` is the recommended default (random nonces are
    safe with 24 bytes); `seal`/`open` handle nonces so users do not.
+3. **TF-PSA-Crypto 1.1 LTS instead of Mbed TLS 3.6 LTS** (decided while
+   implementing): 3.6 is supported only until March 2027, 4.1 (whose
+   cryptography is TF-PSA-Crypto 1.1) until March 2029. Code is written
+   against the PSA API, which is the only crypto API of 4.x; Mbed TLS
+   itself (TLS, X.509) comes in round 4.
+4. The library is installed flat in `deps/tfpsa/` (its sources and
+   internal headers in one directory, public headers under `psa/`,
+   `mbedtls/`, `tf-psa-crypto/`): one include path per library. The rule
+   for every native module: its C files see each `deps/<lib>/` as an
+   include path, in luna's build (xmake) and in `luna build`
+   (`runtime.std_includes`).
+5. No DRBG and no entropy module in the library: `getrandom` is already a
+   CSPRNG (`MBEDTLS_PSA_CRYPTO_EXTERNAL_RNG`). Keys are volatile and live
+   for one call: no key storage, no file system, no threads.
+6. Hashes and MACs return lowercase hex by default (`opts.raw` for
+   bytes); KDFs return raw bytes (they make keys). `sha3_224` and
+   `sha3_384` are offered too.
+7. MD5 is only a hash: `hmac`, `hkdf` and `pbkdf2` refuse it. SHA-1 is
+   accepted there (HMAC-SHA1 is still sound and needed for TOTP and old
+   webhooks; RFC 6070's PBKDF2 vectors use it). `blake2b` in `hmac` is
+   BLAKE2b's keyed mode (keys up to 64 bytes); HKDF and PBKDF2 need an
+   HMAC hash.
+8. PSA rejects empty HMAC keys; HMAC pads a short key with zeros, so an
+   empty key (or password, in PBKDF2) is passed as `"\0"`, which gives
+   the same result.
+9. `hasher:digest()` works on a copy of the state (`psa_hash_clone`), so
+   the stream can go on, as in `@std.hash`.

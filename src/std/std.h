@@ -29,6 +29,7 @@ void luna_std_preload(lua_State *L);
 int luaopen_std_bit(lua_State *L);
 int luaopen_std_bytes_native(lua_State *L);
 int luaopen_std_cc(lua_State *L);
+int luaopen_std_crypto_native(lua_State *L);
 int luaopen_std_embed(lua_State *L);
 int luaopen_std_encoding_native(lua_State *L);
 int luaopen_std_env_native(lua_State *L);
