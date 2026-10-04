@@ -29,7 +29,8 @@
 
 /* The core of @std.crypto (docs/specs/std-crypto.md, @std.crypto.native).
  * TF-PSA-Crypto (the PSA API of Mbed TLS 4.x) does the SHA family, HMAC,
- * HKDF and PBKDF2; Monocypher does BLAKE2b. Functions return raw bytes;
+ * HKDF, PBKDF2, ChaCha20-Poly1305 and AES-GCM; Monocypher does BLAKE2b and
+ * XChaCha20-Poly1305. Functions return raw bytes;
  * crypto.lua handles options, hex and argument checks that need no C. */
 
 /* --- randomness ------------------------------------------------------------ */
@@ -339,6 +340,90 @@ static int c_pbkdf2(lua_State *L) {
     return push_derived(L, &op, status, length, "crypto.pbkdf2");
 }
 
+/* --- authenticated encryption --------------------------------------------- */
+
+static const char *const aead_names[] = {"xchacha20_poly1305", "chacha20_poly1305", "aes_gcm", NULL};
+enum { XCHACHA20_POLY1305, CHACHA20_POLY1305, AES_GCM };
+#define TAG_SIZE 16
+
+/* A key for one AEAD call (ChaCha20-Poly1305 or AES-GCM). */
+static psa_status_t import_aead_key(int kind, const uint8_t *key, size_t n, psa_algorithm_t *alg, psa_key_id_t *id) {
+    *alg = kind == AES_GCM ? PSA_ALG_GCM : PSA_ALG_CHACHA20_POLY1305;
+    psa_key_attributes_t attributes = psa_key_attributes_init();
+    psa_set_key_type(&attributes, kind == AES_GCM ? PSA_KEY_TYPE_AES : PSA_KEY_TYPE_CHACHA20);
+    psa_set_key_usage_flags(&attributes, PSA_KEY_USAGE_ENCRYPT | PSA_KEY_USAGE_DECRYPT);
+    psa_set_key_algorithm(&attributes, *alg);
+    psa_status_t status = psa_import_key(&attributes, key, n, id);
+    psa_reset_key_attributes(&attributes);
+    return status;
+}
+
+/* core.aead_encrypt(kind, key, nonce, plaintext, aad) -> ciphertext .. tag.
+ * crypto.lua checks the key and nonce sizes. */
+static int c_aead_encrypt(lua_State *L) {
+    int kind = luaL_checkoption(L, 1, NULL, aead_names);
+    size_t nkey, nnonce, n, naad;
+    const uint8_t *key = (const uint8_t *)check_bytes(L, 2, &nkey);
+    const uint8_t *nonce = (const uint8_t *)check_bytes(L, 3, &nnonce);
+    const uint8_t *plain = (const uint8_t *)check_bytes(L, 4, &n);
+    const uint8_t *aad = (const uint8_t *)check_bytes(L, 5, &naad);
+    uint8_t *out = (uint8_t *)lua_newuserdata(L, n + TAG_SIZE); /* collected later */
+    size_t length = n + TAG_SIZE;
+    if (kind == XCHACHA20_POLY1305) {
+        crypto_aead_lock(out, out + n, key, nonce, aad, naad, plain, n);
+    } else {
+        psa_algorithm_t alg;
+        psa_key_id_t id;
+        psa_status_t status = import_aead_key(kind, key, nkey, &alg, &id);
+        if (status == PSA_SUCCESS) {
+            status = psa_aead_encrypt(id, alg, nonce, nnonce, aad, naad, plain, n, out, n + TAG_SIZE, &length);
+            psa_destroy_key(id);
+        }
+        if (status != PSA_SUCCESS)
+            return psa_fail(L, "encrypt", status);
+    }
+    lua_pushlstring(L, (const char *)out, length);
+    return 1;
+}
+
+/* core.aead_decrypt(kind, key, nonce, ciphertext_and_tag, aad) -> plaintext,
+ * or nil when authentication fails (wrong key, data, nonce or aad). */
+static int c_aead_decrypt(lua_State *L) {
+    int kind = luaL_checkoption(L, 1, NULL, aead_names);
+    size_t nkey, nnonce, n, naad;
+    const uint8_t *key = (const uint8_t *)check_bytes(L, 2, &nkey);
+    const uint8_t *nonce = (const uint8_t *)check_bytes(L, 3, &nnonce);
+    const uint8_t *sealed = (const uint8_t *)check_bytes(L, 4, &n);
+    const uint8_t *aad = (const uint8_t *)check_bytes(L, 5, &naad);
+    if (n < TAG_SIZE) {
+        lua_pushnil(L);
+        return 1;
+    }
+    size_t text = n - TAG_SIZE, length = text;
+    uint8_t *out = (uint8_t *)lua_newuserdata(L, text ? text : 1);
+    int ok;
+    if (kind == XCHACHA20_POLY1305) {
+        ok = crypto_aead_unlock(out, sealed + text, key, nonce, aad, naad, sealed, text) == 0;
+    } else {
+        psa_algorithm_t alg;
+        psa_key_id_t id;
+        psa_status_t status = import_aead_key(kind, key, nkey, &alg, &id);
+        if (status != PSA_SUCCESS)
+            return psa_fail(L, "decrypt", status);
+        status = psa_aead_decrypt(id, alg, nonce, nnonce, aad, naad, sealed, n, out, text ? text : 1, &length);
+        psa_destroy_key(id);
+        if (status != PSA_SUCCESS && status != PSA_ERROR_INVALID_SIGNATURE)
+            return psa_fail(L, "decrypt", status);
+        ok = status == PSA_SUCCESS;
+    }
+    if (!ok) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushlstring(L, (const char *)out, length);
+    return 1;
+}
+
 /* The digest size of a hash (for crypto.lua's defaults and limits). */
 static int c_hash_size(lua_State *L) {
     psa_algorithm_t alg = check_algorithm(L, 1, "crypto");
@@ -349,7 +434,8 @@ static int c_hash_size(lua_State *L) {
 int luaopen_std_crypto_native(lua_State *L) {
     static const luaL_Reg functions[] = {
         {"random", c_random}, {"hash", c_hash}, {"hasher", c_hasher}, {"hmac", c_hmac},           {"equal", c_equal},
-        {"hkdf", c_hkdf},     {"pbkdf2", c_pbkdf2}, {"hash_size", c_hash_size}, {NULL, NULL},
+        {"hkdf", c_hkdf},     {"pbkdf2", c_pbkdf2}, {"hash_size", c_hash_size}, {"aead_encrypt", c_aead_encrypt},
+        {"aead_decrypt", c_aead_decrypt}, {NULL, NULL},
     };
     static const luaL_Reg hasher_methods[] = {{"update", hasher_update}, {"digest", hasher_digest}, {NULL, NULL}};
     psa_status_t status = psa_crypto_init();

@@ -49,6 +49,13 @@
 #define PSA_WANT_KEY_TYPE_PASSWORD 1
 #define PSA_WANT_KEY_TYPE_RAW_DATA 1
 
+/* Authenticated encryption (XChaCha20-Poly1305 is Monocypher's). No
+ * unauthenticated mode is enabled. */
+#define PSA_WANT_ALG_CHACHA20_POLY1305 1
+#define PSA_WANT_ALG_GCM 1
+#define PSA_WANT_KEY_TYPE_CHACHA20 1
+#define PSA_WANT_KEY_TYPE_AES 1
+
 /* --- platform --------------------------------------------------------------- */
 
 #define MBEDTLS_PLATFORM_C

@@ -64,7 +64,7 @@ the three targets.
   - Verify: `tests/std/crypto_test.lua`.
   - Files: `src/std/crypto/`, `scripts/deps.lock`, tests. (L)
 
-- [ ] **T12: `@std.crypto` authenticated encryption**
+- [x] **T12: `@std.crypto` authenticated encryption**
   - Acceptance: XChaCha20-Poly1305, ChaCha20-Poly1305, AES-GCM: seal/open and encrypt/decrypt, tampering tests.
   - Verify: `tests/std/crypto_test.lua`.
   - Files: `src/std/crypto/`, tests. (M)

@@ -160,3 +160,10 @@ three targets.
    the same result.
 9. `hasher:digest()` works on a copy of the state (`psa_hash_clone`), so
    the stream can go on, as in `@std.hash`.
+10. Authenticated encryption: XChaCha20-Poly1305 is Monocypher's
+    `crypto_aead_lock`; ChaCha20-Poly1305 and AES-GCM are PSA AEADs with
+    a 16-byte tag, the key imported for the call. `seal` output is
+    `nonce .. ciphertext .. tag`; data shorter than a nonce and a tag
+    fails `open` like any tampering (`invalid`). Nonces have exactly the
+    scheme's size (no other GCM IV lengths); a wrong key or nonce size
+    raises.

@@ -143,6 +143,102 @@ test.describe("key derivation", function()
     end)
 end)
 
+local SUNSCREEN = "Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, "
+    .. "sunscreen would be it."
+
+-- Flips one bit of byte `i` of `s`.
+local function flip(s, i)
+    return s:sub(1, i - 1) .. string.char((s:byte(i) + 1) % 256) .. s:sub(i + 1)
+end
+
+test.describe("authenticated encryption", function()
+    test("RFC 8439 (ChaCha20-Poly1305)", function()
+        local key = unhex("808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f")
+        local nonce, aad = unhex("070000004041424344454647"), unhex("50515253c0c1c2c3c4c5c6c7")
+        local sealed = crypto.chacha20_poly1305.encrypt(key, nonce, SUNSCREEN, aad)
+        test.eq(hex(sealed), "d31a8d34648e60db7b86afbc53ef7ec2a4aded51296e08fea9e2b5a736ee62d6"
+            .. "3dbea45e8ca9671282fafb69da92728b1a71de0a9e060b2905d6a5b67ecd3b36"
+            .. "92ddbd7f2d778b8c9803aee328091b58fab324e4fad675945585808b4831d7bc"
+            .. "3ff4def08e4b7a9de576d26586cec64b6116" .. "1ae10b594f09e26a7e902ecbd0600691")
+        test.eq(crypto.chacha20_poly1305.decrypt(key, nonce, sealed, aad), SUNSCREEN)
+    end)
+
+    test("XChaCha20-Poly1305 (draft-irtf-cfrg-xchacha, A.3.1)", function()
+        local key = unhex("808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f")
+        local nonce = unhex("404142434445464748494a4b4c4d4e4f5051525354555657")
+        local aad = unhex("50515253c0c1c2c3c4c5c6c7")
+        local sealed = crypto.xchacha20_poly1305.encrypt(key, nonce, SUNSCREEN, aad)
+        test.eq(hex(sealed), "bd6d179d3e83d43b9576579493c0e939572a1700252bfaccbed2902c21396cbb"
+            .. "731c7f1b0b4aa6440bf3a82f4eda7e39ae64c6708c54c216cb96b72e1213b452"
+            .. "2f8c9ba40db5d945b11b69b982c1bb9e3f3fac2bc369488f76b2383565d3fff9"
+            .. "21f9664c97637da9768812f615c68b13b52e" .. "c0875924c1c7987947deafd8780acf49")
+        test.eq(crypto.xchacha20_poly1305.decrypt(key, nonce, sealed, aad), SUNSCREEN)
+    end)
+
+    test("AES-GCM (the GCM specification's test cases 2, 4 and 16)", function()
+        local gcm = crypto.aes_gcm
+        test.eq(hex(gcm.encrypt(("\0"):rep(16), ("\0"):rep(12), ("\0"):rep(16))),
+            "0388dace60b6a392f328c2b971b2fe78" .. "ab6e47d42cec13bdf53a67b21257bddf")
+        local p = unhex("d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a72"
+            .. "1c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b39")
+        local iv, aad = unhex("cafebabefacedbaddecaf888"), unhex("feedfacedeadbeeffeedfacedeadbeefabaddad2")
+        local k128 = unhex("feffe9928665731c6d6a8f9467308308")
+        test.eq(hex(gcm.encrypt(k128, iv, p, aad)), "42831ec2217774244b7221b784d0d49ce3aa212f2c02a4e035c17e2329aca12e"
+            .. "21d514b25466931c7d8f6a5aac84aa051ba30b396a0aac973d58e091" .. "5bc94fbc3221a5db94fae95ae7121a47")
+        local k256 = k128:rep(2)
+        local sealed = gcm.encrypt(k256, iv, p, aad)
+        test.eq(hex(sealed), "522dc1f099567d07f47f37a32a84427d643a8cdcbfe5c0c97598a2bd2555d1aa"
+            .. "8cb08e48590dbb3da7b08b1056828838c5f61e6393ba7a0abcc9f662" .. "76fc6ece0f4e1768cddf8853bb2d551b")
+        test.eq(gcm.decrypt(k256, iv, sealed, aad), p)
+        test.eq(gcm.decrypt(unhex("000102030405060708090a0b0c0d0e0f1011121314151617"), iv,
+            gcm.encrypt(unhex("000102030405060708090a0b0c0d0e0f1011121314151617"), iv, "x"), nil), "x", "AES-192")
+    end)
+
+    for _, name in ipairs({"xchacha20_poly1305", "chacha20_poly1305", "aes_gcm"}) do
+        local aead = crypto[name]
+        local nonce_size = name == "xchacha20_poly1305" and 24 or 12
+
+        test(name .. ": seal/open round trips with a fresh nonce", function()
+            local key = crypto.random(32)
+            for _, plain in ipairs({"", "x", SUNSCREEN, ("z"):rep(10000)}) do
+                local sealed = aead.seal(key, plain)
+                test.eq(#sealed, nonce_size + #plain + 16)
+                test.eq(aead.open(key, sealed), plain)
+                test.eq(aead.open(key, aead.seal(key, plain, {aad = "header"}), {aad = "header"}), plain)
+            end
+            test.ok(aead.seal(key, "same") ~= aead.seal(key, "same"), "a fresh nonce each time")
+            local nonce = ("n"):rep(nonce_size)
+            test.eq(aead.seal(key, "m", {nonce = nonce}), nonce .. aead.encrypt(key, nonce, "m"))
+        end)
+
+        test(name .. ": any tampering fails authentication", function()
+            local key = crypto.random(32)
+            local sealed = aead.seal(key, "attack at dawn", {aad = "v1"})
+            local function rejected(...)
+                local plain, message, code = ...
+                test.eq({plain, code}, {nil, "invalid"})
+                test.eq(type(message), "string")
+            end
+            rejected(aead.open(key, flip(sealed, 1), {aad = "v1"})) -- nonce
+            rejected(aead.open(key, flip(sealed, nonce_size + 3), {aad = "v1"})) -- ciphertext
+            rejected(aead.open(key, flip(sealed, #sealed), {aad = "v1"})) -- tag
+            rejected(aead.open(key, sealed, {aad = "v2"})) -- additional data
+            rejected(aead.open(key, sealed)) -- additional data missing
+            rejected(aead.open(crypto.random(32), sealed, {aad = "v1"})) -- wrong key
+            rejected(aead.open(key, sealed:sub(1, nonce_size + 15), {aad = "v1"})) -- too short
+            rejected(aead.decrypt(key, sealed:sub(1, nonce_size), flip(sealed:sub(nonce_size + 1), 1), "v1"))
+        end)
+
+        test(name .. ": wrong sizes and options raise", function()
+            test.raises(function() aead.seal(("k"):rep(31), "x") end, "key")
+            test.raises(function() aead.encrypt(("k"):rep(32), ("n"):rep(nonce_size + 1), "x") end, "nonce")
+            test.raises(function() aead.seal(("k"):rep(32), "x", {nonce = "short"}) end, "nonce")
+            test.raises(function() aead.seal(("k"):rep(32), "x", {add = "typo"}) end, "unknown option")
+            test.raises(function() aead.open(("k"):rep(32), 1) end, "string expected")
+        end)
+    end
+end)
+
 test.describe("randomness and the module", function()
     test("random", function()
         test.eq(#crypto.random(0), 0)

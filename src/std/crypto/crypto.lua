@@ -214,6 +214,111 @@ function crypto.pbkdf2(alg, password, salt, iterations, length)
     return core.pbkdf2(alg, password, salt, iterations, length)
 end
 
+---@class std.crypto.aead
+---@field seal fun(key: string, plaintext: string, opts?: {nonce?: string, aad?: string}): string
+---@field open fun(key: string, sealed: string, opts?: {aad?: string}): string?, string?, string?
+---@field encrypt fun(key: string, nonce: string, plaintext: string, aad?: string): string
+---@field decrypt fun(key: string, nonce: string, ciphertext_and_tag: string, aad?: string): string?, string?, string?
+
+local TAG = 16
+
+-- One authenticated-encryption scheme: `kind` for the core, its key sizes
+-- and its nonce size.
+local function aead(kind, key_sizes, nonce_size)
+    local function check_key(key, func)
+        check_string(key, 1, func)
+        if not key_sizes[#key] then
+            error(("crypto.%s.%s: the key must have %s bytes, got %d"):format(kind, func,
+                key_sizes.text, #key), 3)
+        end
+    end
+    local function check_nonce(nonce, func)
+        if type(nonce) ~= "string" or #nonce ~= nonce_size then
+            error(("crypto.%s.%s: the nonce must have %d bytes"):format(kind, func, nonce_size), 3)
+        end
+    end
+    local function check_aad(aad, n, func)
+        if aad ~= nil then check_string(aad, n, func) end
+        return aad or ""
+    end
+    local scheme = {}
+
+    function scheme.encrypt(key, nonce, plaintext, aad)
+        check_key(key, "encrypt")
+        check_nonce(nonce, "encrypt")
+        check_string(plaintext, 3, "encrypt")
+        return core.aead_encrypt(kind, key, nonce, plaintext, check_aad(aad, 4, "encrypt"))
+    end
+
+    function scheme.decrypt(key, nonce, sealed, aad)
+        check_key(key, "decrypt")
+        check_nonce(nonce, "decrypt")
+        check_string(sealed, 3, "decrypt")
+        local plain = core.aead_decrypt(kind, key, nonce, sealed, check_aad(aad, 4, "decrypt"))
+        if not plain then
+            return nil, ("crypto.%s.decrypt: authentication failed"):format(kind), "invalid"
+        end
+        return plain
+    end
+
+    function scheme.seal(key, plaintext, opts)
+        opts = check_opts(opts, 3, kind .. ".seal", {nonce = true, aad = true})
+        check_key(key, "seal")
+        check_string(plaintext, 2, "seal")
+        local nonce = opts.nonce
+        if nonce == nil then nonce = core.random(nonce_size) end
+        check_nonce(nonce, "seal")
+        return nonce .. core.aead_encrypt(kind, key, nonce, plaintext, check_aad(opts.aad, 3, "seal"))
+    end
+
+    function scheme.open(key, sealed, opts)
+        opts = check_opts(opts, 3, kind .. ".open", {aad = true})
+        check_key(key, "open")
+        check_string(sealed, 2, "open")
+        if #sealed < nonce_size + TAG then
+            return nil, ("crypto.%s.open: sealed data too short (%d bytes)"):format(kind, #sealed), "invalid"
+        end
+        local plain = core.aead_decrypt(kind, key, sealed:sub(1, nonce_size), sealed:sub(nonce_size + 1),
+            check_aad(opts.aad, 3, "open"))
+        if not plain then
+            return nil, ("crypto.%s.open: authentication failed"):format(kind), "invalid"
+        end
+        return plain
+    end
+
+    return scheme
+end
+
+--- XChaCha20-Poly1305: 32-byte keys and 24-byte nonces, so random nonces
+--- are safe. **The recommended default.** Every scheme has:
+---
+--- - `seal(key, plaintext, opts?)` → `nonce .. ciphertext .. tag`, with a
+---   fresh random nonce (or `opts.nonce`) and `opts.aad` (data that is
+---   authenticated but not encrypted);
+--- - `open(key, sealed, opts?)` → the plaintext, or `nil, message,
+---   "invalid"` if anything was changed (key, data, nonce, `aad`);
+--- - `encrypt(key, nonce, plaintext, aad?)` / `decrypt(key, nonce,
+---   ciphertext_and_tag, aad?)` for protocols that manage nonces.
+---
+--- ```lua
+--- local key = crypto.random(32)
+--- local sealed = crypto.xchacha20_poly1305.seal(key, "secret")
+--- local plain = assert(crypto.xchacha20_poly1305.open(key, sealed))
+--- ```
+---@type std.crypto.aead
+crypto.xchacha20_poly1305 = aead("xchacha20_poly1305", {[32] = true, text = "32"}, 24)
+
+--- ChaCha20-Poly1305 (RFC 8439): 32-byte keys, 12-byte nonces (never reuse
+--- one with the same key; `seal` picks random ones). Same functions as
+--- `crypto.xchacha20_poly1305`.
+---@type std.crypto.aead
+crypto.chacha20_poly1305 = aead("chacha20_poly1305", {[32] = true, text = "32"}, 12)
+
+--- AES-GCM: 16, 24 or 32-byte keys, 12-byte nonces (never reuse one with
+--- the same key). Same functions as `crypto.xchacha20_poly1305`.
+---@type std.crypto.aead
+crypto.aes_gcm = aead("aes_gcm", {[16] = true, [24] = true, [32] = true, text = "16, 24 or 32"}, 12)
+
 --- `n` bytes from the system's CSPRNG (the same as `random.bytes`).
 ---
 --- ```lua
