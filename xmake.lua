@@ -202,10 +202,12 @@ else
             local scripts = path.join(os.projectdir(), "scripts/xmake")
             local deps = import("deps", {rootdir = scripts})
             deps.fetch()
-            -- @std.utf8's tables, generated from the fetched UCD.
+            -- Tables generated from fetched data: @std.utf8's from the UCD,
+            -- @std.mime's from mime-db.
+            local generators = {ucd = "unicode", mimedb = "mimedb"}
             for _, dep in ipairs(deps.lock()) do
-                if dep.name == "ucd" then
-                    import("unicode", {rootdir = scripts}).update(dep)
+                if generators[dep.name] then
+                    import(generators[dep.name], {rootdir = scripts}).update(dep)
                 end
             end
         end)

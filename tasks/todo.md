@@ -18,7 +18,7 @@ the three targets.
   - Verify: `tests/std/semver_test.lua`.
   - Files: `src/std/semver/`, tests. (M)
 
-- [ ] **T4: `@std.mime`**
+- [x] **T4: `@std.mime`**
   - Acceptance: mime-db fetched and generated into C; lookups as `mime-types`; Content-Type parse/format.
   - Verify: `tests/std/mime_test.lua`; `xmake bootstrap`.
   - Files: `src/std/mime/`, `scripts/xmake/mimedb.lua`, `scripts/deps.lock`, `xmake.lua`, tests. (M)
