@@ -1,6 +1,6 @@
 # Spec: `@std.fmt`
 
-Status: **draft**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
+Status: **implemented**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
 (id `std-fmt`).
 
 ## Objective
@@ -85,3 +85,17 @@ alignment. Runs as a binary on the three targets.
 1. `inspect` is part of `fmt` (the map review): `%v` and `inspect` are
    the same dump.
 2. Durations stay in `@std.time` (`format_duration`/`parse_duration`).
+3. `inspect` writes a table on one line when it fits in 72 columns
+   (minus its indentation), else one entry per line; the list part
+   (keys 1..n) comes first, then numbers, strings and other keys in that
+   order; identifiers that are Lua keywords are written `["end"]`.
+   Numbers print in their shortest exact form (`%.14g` to `%.17g`);
+   int64 values as `int64(N)` and `int64.unsigned(N)`. Colors: strings
+   green, numbers yellow, booleans and `nil` magenta, `<…>` gray.
+4. `%q` of a string is `string.format`'s; of a table, `inspect` on one
+   line; of anything else, `tostring`.
+5. `bytes` drops trailing zeros (`"1 KiB"`, `"1.5 MiB"`); `number` without
+   `decimals` keeps the number's own digits.
+6. `table`: columns left-aligned unless `align` says otherwise; with no
+   border they are separated by two spaces, a header is underlined with
+   `-`, and lines lose their trailing spaces.
