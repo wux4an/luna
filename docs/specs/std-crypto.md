@@ -42,6 +42,7 @@ crypto.ed25519.verify(pair.public, "message", sig)   --> true
 |---|---|
 | `crypto.hkdf(alg, ikm, opts)` | HKDF (RFC 5869): `opts.salt`, `opts.info`, `opts.length` |
 | `crypto.pbkdf2(alg, password, salt, iterations, length)` | PBKDF2-HMAC (for interoperability; passwords → `@std.password`) |
+| `crypto.argon2id(password, salt, opts)` | Argon2id (RFC 9106): `opts.memory` (KiB) and `opts.iterations` required, `opts.parallelism`, `opts.length` (32), `opts.key`, `opts.ad` |
 
 ### Authenticated encryption
 

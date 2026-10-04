@@ -25,6 +25,7 @@
 #include <string.h>
 #include <sys/random.h>
 
+#include "crypt_blowfish.h" /* deps/crypt_blowfish */
 #include "monocypher-ed25519.h" /* deps/monocypher */
 #include "monocypher.h"
 #include "mbedtls/base64.h" /* deps/tfpsa (TF-PSA-Crypto, configured by crypto_config.h) */
@@ -426,6 +427,54 @@ static int c_aead_decrypt(lua_State *L) {
         return 1;
     }
     lua_pushlstring(L, (const char *)out, length);
+    return 1;
+}
+
+/* --- passwords ------------------------------------------------------------ */
+
+/* core.argon2id(password, salt, memory_kib, iterations, lanes, length, key,
+ * ad) -> raw hash. crypto.lua checks the parameters. The lanes are computed
+ * one after the other (Monocypher), with the same result as in parallel. */
+static int c_argon2id(lua_State *L) {
+    size_t npassword, nsalt, nkey, nad;
+    const uint8_t *password = (const uint8_t *)check_bytes(L, 1, &npassword);
+    const uint8_t *salt = (const uint8_t *)check_bytes(L, 2, &nsalt);
+    lua_Integer memory = luaL_checkinteger(L, 3), iterations = luaL_checkinteger(L, 4);
+    lua_Integer lanes = luaL_checkinteger(L, 5), length = luaL_checkinteger(L, 6);
+    const uint8_t *key = (const uint8_t *)check_bytes(L, 7, &nkey);
+    const uint8_t *ad = (const uint8_t *)check_bytes(L, 8, &nad);
+    uint8_t *hash = (uint8_t *)lua_newuserdata(L, (size_t)length);
+    void *work = malloc((size_t)memory * 1024);
+    if (!work)
+        return luaL_error(L, "crypto.argon2id: cannot allocate %d KiB", (int)memory);
+    crypto_argon2_config config = {CRYPTO_ARGON2_ID, (uint32_t)memory, (uint32_t)iterations, (uint32_t)lanes};
+    crypto_argon2_inputs inputs = {password, salt, (uint32_t)npassword, (uint32_t)nsalt};
+    crypto_argon2_extras extras = {key, ad, (uint32_t)nkey, (uint32_t)nad};
+    crypto_argon2(hash, (uint32_t)length, work, config, inputs, extras);
+    crypto_wipe(work, (size_t)memory * 1024);
+    free(work);
+    lua_pushlstring(L, (const char *)hash, (size_t)length);
+    crypto_wipe(hash, (size_t)length);
+    return 1;
+}
+
+/* core.bcrypt_check(password, hash) -> boolean, or nil for a malformed
+ * hash. As bcrypt, only the first 72 bytes of the password count, and it
+ * ends at a NUL byte. */
+static int c_bcrypt_check(lua_State *L) {
+    size_t npassword, nhash;
+    const char *password = check_bytes(L, 1, &npassword);
+    const char *hash = check_bytes(L, 2, &nhash);
+    char output[7 + 22 + 31 + 1];
+    if (nhash != 60 || !_crypt_blowfish_rn(password, hash, output, sizeof output)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    volatile unsigned char diff = 0;
+    for (size_t i = 0; i < 60; ++i)
+        diff |= (unsigned char)(output[i] ^ hash[i]);
+    crypto_wipe(output, sizeof output);
+    lua_pushboolean(L, diff == 0);
     return 1;
 }
 
@@ -869,7 +918,7 @@ int luaopen_std_crypto_native(lua_State *L) {
         {"aead_decrypt", c_aead_decrypt}, {"ed25519_keypair", c_ed25519_keypair}, {"ed25519_sign", c_ed25519_sign},
         {"ed25519_verify", c_ed25519_verify}, {"x25519_public", c_x25519_public}, {"x25519", c_x25519},
         {"base64_encode", c_base64_encode}, {"base64_decode", c_base64_decode}, {"key_generate", c_key_generate},
-        {"key_load", c_key_load}, {NULL, NULL},
+        {"key_load", c_key_load}, {"argon2id", c_argon2id}, {"bcrypt_check", c_bcrypt_check}, {NULL, NULL},
     };
     static const luaL_Reg hasher_methods[] = {{"update", hasher_update}, {"digest", hasher_digest}, {NULL, NULL}};
     psa_status_t status = psa_crypto_init();
