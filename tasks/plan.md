@@ -16,7 +16,7 @@ Map: [`std-1-data.md`](std-1-data.md). Specs: [`std-bit`](../docs/specs/std-bit.
    needs int64 values requires `@std.int64` from its Lua part, so
    `luna build` links both.
 2. **Every C dependency through `scripts/deps.lock`** (xxHash, the UCD,
-   mbedTLS, Monocypher, crypt_blowfish). `deps.lua` gains support for
+   TF-PSA-Crypto, Monocypher, crypt_blowfish). `deps.lua` gains support for
    plain files (the UCD's `.txt` inside UCD.zip are archives already;
    single-file downloads if needed).
 3. **Generated tables** (Unicode) are produced by an xmake-side Lua
@@ -24,9 +24,11 @@ Map: [`std-1-data.md`](std-1-data.md). Specs: [`std-bit`](../docs/specs/std-bit.
    `luna build` gets it with the module's sources), rewritten only when
    its content changes (the `embedded_lua.c` rule: no-op builds and the
    bootstrap fixed point).
-4. **mbedTLS is configured by luna** (`src/std/crypto/mbedtls_config.h`):
-   only the modules used, so binaries that use `crypto` stay small; the
-   same config will grow for TLS in round 4.
+4. **TF-PSA-Crypto is configured by luna** (`src/std/crypto/crypto_config.h`,
+   applied by the lock's `overlay`): only the mechanisms used, so
+   binaries that use `crypto` stay small; Mbed TLS 4.1 LTS (TLS, X.509)
+   joins it in round 4. (Decided in T11: Mbed TLS 3.6 LTS ends in March
+   2027, 4.1 LTS in March 2029.)
 5. Every test file runs as a binary on the three targets
    (`tests/std/binaries.sh`), as in previous rounds.
 
@@ -38,7 +40,7 @@ T3 int64 ─┬─ T4 bytes ─ T5 encoding
           ├─ T6 hash (xxHash)
           └─ T9 random ─ T10 uuid
 T7 utf8 basics ─ T8 utf8 Unicode (UCD + generator)
-T9 random ─ T11 crypto hashes/MAC/KDF (mbedTLS, Monocypher) ─ T12 crypto AEAD ─ T13 crypto keys ─ T14 password (crypt_blowfish)
+T9 random ─ T11 crypto hashes/MAC/KDF (TF-PSA-Crypto, Monocypher) ─ T12 crypto AEAD ─ T13 crypto keys ─ T14 password (crypt_blowfish)
 all ─ T15 docs
 ```
 
@@ -48,7 +50,7 @@ all ─ T15 docs
 |---|---|---|
 | Lua 5.1 cannot compare int64 with numbers (`__lt`) | Medium | Clear error naming the fix; methods `lt`/`le`; documented in the spec |
 | Unicode tables size and generator correctness | Medium | Two-level tables; NormalizationTest.txt (all lines) as the oracle |
-| mbedTLS build config mistakes (missing module, insecure option) | High | Its own config header, NIST/RFC vectors per primitive, `luna nm` to check what is linked |
+| TF-PSA-Crypto build config mistakes (missing module, insecure option) | High | Its own config header, NIST/RFC vectors per primitive, `luna nm` to check what is linked |
 | Crypto misuse through the API | High | `seal`/`open` handle nonces; no unauthenticated modes; tampering tests |
 | Endianness assumptions | Low | All targets little-endian today; explicit `>` formats tested |
 

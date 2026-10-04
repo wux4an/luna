@@ -3,9 +3,13 @@
 # committed: `xmake` downloads each archive into .downloads/deps/, checks
 # its sha256 and extracts the listed files to `dest` (gitignored).
 #
-#   root   the archive's top directory
-#   files  paths inside `root` copied to `dest` keeping their relative
-#          path (globs allowed); "from => to" renames one file
+#   root     the archive's top directory
+#   files    paths inside `root` copied to `dest` keeping their relative
+#            path (globs allowed); "from => to" renames one file, and
+#            "glob => dir" copies every match flat into `dir` ("." = dest)
+#   overlay  optional: "repo/file => path in dest", files of this
+#            repository copied over the installed tree (e.g. a library's
+#            configuration header), again whenever they change
 #
 # To update: change version, url and sha256 together; the next `xmake`
 # fetches it again.
@@ -66,3 +70,28 @@ license = "Unicode-3.0"
 root    = "."
 dest    = "build/unicode/ucd"
 files   = ["UnicodeData.txt", "SpecialCasing.txt", "CaseFolding.txt", "EastAsianWidth.txt", "DerivedNormalizationProps.txt", "NormalizationTest.txt"]
+
+# TF-PSA-Crypto: the cryptography of Mbed TLS 4.x (PSA API), from its LTS
+# branch (1.1, with Mbed TLS 4.1 LTS: supported until March 2029). Installed
+# flat (sources and internal headers together; public headers under psa/,
+# mbedtls/ and tf-psa-crypto/) and configured by luna's crypto_config.h.
+[tfpsa]
+version = "1.1.1"
+url     = "https://github.com/Mbed-TLS/TF-PSA-Crypto/releases/download/tf-psa-crypto-1.1.1/tf-psa-crypto-1.1.1.tar.bz2"
+sha256  = "3236f70e827fa693ae9e97499957a80c6dba25395d4617b7d21ecb60c82a480e"
+license = "Apache-2.0"
+root    = "tf-psa-crypto-1.1.1"
+dest    = "src/std/crypto/deps/tfpsa"
+files   = ["LICENSE", "core/*.c => .", "core/*.h => .", "drivers/builtin/src/*.c => .", "drivers/builtin/src/*.h => .", "dispatch/*.h => .", "extras/*.c => .", "extras/*.h => .", "platform/*.c => .", "platform/*.h => .", "utilities/*.c => .", "utilities/*.h => .", "include/psa/*.h => psa", "include/mbedtls/*.h => mbedtls", "include/mbedtls/private/*.h => mbedtls/private", "drivers/builtin/include/mbedtls/private/*.h => mbedtls/private", "drivers/builtin/include/mbedtls/private_access.h => mbedtls/private_access.h", "include/tf-psa-crypto/*.h => tf-psa-crypto", "include/tf-psa-crypto/private/*.h => tf-psa-crypto/private"]
+overlay = ["src/std/crypto/crypto_config.h => psa/crypto_config.h"]
+
+# Monocypher: Ed25519 (RFC 8032, its optional SHA-512 variant), X25519,
+# BLAKE2b, XChaCha20-Poly1305 and Argon2id. Dual BSD-2-Clause / CC0.
+[monocypher]
+version = "4.0.3"
+url     = "https://github.com/LoupVaillant/Monocypher/releases/download/4.0.3/monocypher-4.0.3.tar.gz"
+sha256  = "8cc9bc341a66249016db9bd70e9142d8d0aef9945973744b1ac05dbc55d8ee66"
+license = "BSD-2-Clause OR CC0-1.0"
+root    = "monocypher-4.0.3"
+dest    = "src/std/crypto/deps/monocypher"
+files   = ["LICENCE.md", "src/monocypher.c => monocypher.c", "src/monocypher.h => monocypher.h", "src/optional/monocypher-ed25519.c => monocypher-ed25519.c", "src/optional/monocypher-ed25519.h => monocypher-ed25519.h"]
