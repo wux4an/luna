@@ -23,18 +23,18 @@ the three targets.
   - Verify: `tests/std/mime_test.lua`; `xmake bootstrap`.
   - Files: `src/std/mime/`, `scripts/xmake/mimedb.lua`, `scripts/deps.lock`, `xmake.lua`, tests. (M)
 
-- [ ] **T5: `@std.shlex`**
+- [x] **T5: `@std.shlex`**
   - Acceptance: POSIX split, quote, join; round trips.
   - Verify: `tests/std/shlex_test.lua`.
   - Files: `src/std/shlex/`, tests. (S)
 
-- [ ] **T6: `@std.ini`**
+- [x] **T6: `@std.ini`**
   - Acceptance: decode/encode; round-trip documents that keep comments and order.
   - Verify: `tests/std/ini_test.lua`.
   - Files: `src/std/ini/`, tests. (M)
 
 ### Checkpoint 1
-- [ ] `xmake smoke` and `xmake bootstrap` green
+- [x] `xmake smoke` and `xmake bootstrap` green
 
 - [ ] **T7: `@std.fmt`**
   - Acceptance: `format`/`printf` with `%v`/`%q`/any `%s`, columns; `inspect`; bytes, number, ordinal, plural, table.
