@@ -231,3 +231,14 @@ license = "MIT"
 root    = "md4c-0.6.0/test"
 dest    = "build/testdata/md4c"
 files   = ["LICENSE.md", "spec.txt", "spec-tables.txt", "spec-strikethrough.txt", "spec-tasklists.txt", "spec-permissive-autolinks.txt", "spec-hard-soft-breaks.txt"]
+
+# Test data, not code: JSONTestSuite's parsing cases (y_ accepted, n_
+# rejected, i_ implementation-defined), read by tests/std/json_test.lua.
+[json_test_suite]
+version = "1ef36fa"
+url     = "https://github.com/nst/JSONTestSuite/archive/1ef36fa01286573e846ac449e8683f8833c5b26a.tar.gz"
+sha256  = "32ab2fb37cc26679dbd9164dbb7053bcef10134643d53cb0cef45de7680dcdcc"
+license = "MIT"
+root    = "JSONTestSuite-1ef36fa01286573e846ac449e8683f8833c5b26a"
+dest    = "build/testdata/JSONTestSuite"
+files   = ["LICENSE", "test_parsing/*.json"]

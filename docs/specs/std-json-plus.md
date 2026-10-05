@@ -1,6 +1,6 @@
 # Spec: `@std.json` additions (round 2)
 
-Status: **draft**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
+Status: **implemented**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
 (id `std-json-plus`). Extends [`std-json.md`](std-json.md).
 
 ## Objective
@@ -29,7 +29,7 @@ print(json.encode_lines({{a = 1}, {a = 2}}))   --> '{"a":1}\n{"a":2}\n'
 | Addition | Result |
 |---|---|
 | `json.decode(text, opts)` | `opts.comments`: `//` and `/* */` comments and trailing commas (JSONC); `opts.int64` (default true): integers beyond ±2^53 decode as `@std.int64` values, exact; `false` gives doubles |
-| `json.lines(source, opts?)` | Iterator over the values of JSON Lines (a string, an open file or any `read`-able object); each line one value, blank lines skipped; errors are yielded as `nil, message` items naming the line |
+| `json.lines(source, opts?)` | Iterator over the values of JSON Lines (a string, a line iterator such as `fs.lines(path)`, an open `@std.fs` file or any object with `read("*l")`); each line one value, blank lines skipped; errors are yielded as `false, message, "invalid"` items naming the line |
 | `json.encode_lines(list, opts?)` | One compact value per line, each followed by `\n` |
 
 ## Behavior
@@ -78,3 +78,22 @@ on the three targets.
    default; a number above the int64 range stays a double.
 4. luna's own decoder replaces cJSON's for decoding (exact integers,
    comments, exact positions); cJSON keeps encoding.
+5. `@std.json` became a mixed module: `json.lua` (the API, `lines`,
+   `encode_lines`) over the core `@std.json.native` (decoder, cJSON's
+   encoder, `array`, `null`). A binary that uses it links its core and
+   `@std.int64`.
+6. `json.lines` yields a bad line as `false, message, "invalid"` (as
+   `csv.rows`), not `nil, message`: `nil` would end the `for` loop. As
+   `false` is also a JSON value, the error is told by the second value.
+   The message is `json.lines: line N, column C: …`.
+7. Strings must be valid UTF-8 (an invalid byte is `unexpected byte
+   0x…`); a lone surrogate escape (`\ud800`) becomes U+FFFD; duplicate
+   keys keep the last value; nesting deeper than 1000 levels is
+   `invalid`. A byte order mark is not accepted (RFC 8259 forbids
+   adding one; JSONTestSuite leaves it to implementations).
+8. JSONC's trailing comma is allowed once, before `]` or `}`: `[1,,]`
+   and `[,]` stay errors.
+9. JSONTestSuite at commit `1ef36fa` (in `build/testdata/`): every `y_`
+   case (95) is accepted and every `n_` case (188) rejected; the `i_`
+   cases (implementation-defined) are decoded only to prove they never
+   crash.

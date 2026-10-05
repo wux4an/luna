@@ -97,7 +97,7 @@ json_syms="$(env -i "$luna" nm "$out/stdjson-syms" 2>&1)"
 if echo "$hello_syms" | grep -q " main$" && ! echo "$hello_syms" | grep -q "cJSON_\|luaopen_std_"; then
     pass "hello carries no native modules"
 else fail "hello carries no native modules" "$(echo "$hello_syms" | grep "cJSON_\|luaopen_std_\| main$" | head)"; fi
-echo "$json_syms" | grep -q " T luaopen_std_json$" && echo "$json_syms" | grep -q " T cJSON_Parse" \
+echo "$json_syms" | grep -q " T luaopen_std_json_native$" && echo "$json_syms" | grep -q " T cJSON_Parse" \
     && pass "the json app carries @std.json and cJSON" || fail "the json app carries @std.json and cJSON" "$(echo "$json_syms" | head)"
 
 # --- @std.toml ---------------------------------------------------------------------
