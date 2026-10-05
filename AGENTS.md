@@ -37,9 +37,10 @@ implementation plans and task lists in `tasks/`.
 | `@std.path`, `@std.fs` (replaces `io`), `@std.env`, `@std.time`, `@std.process` | ✅ done |
 | One error convention for every `@std` module (`nil, message, code`) | ✅ done |
 | `@std` round 1: `bit`, `int64`, `bytes`, `encoding`, `hash`, `utf8`, `random`, `uuid`, `crypto`, `password` | ✅ done |
+| `@std` round 2: `text`, `fmt`, `semver`, `mime`, `shlex`, `ini`, `csv`, `dotenv`, `html`, `template`, `yaml`, `xml`, `markdown`; JSONC/JSON Lines/int64 in `json`; `toml.encode` | ✅ done |
 | `luna test` (project mode, `--filter`, `-j`, `--timeout`, failure summary, `--watch`) | ✅ done |
 | `luna doc`, `fmt`, `lint`, `lsp`, `add`, `tidy`, `task`; templates | ❌ spec below |
-| Rest of the standard library (rounds 2–6, tasks/std-maps.md) | ❌ maps drafted |
+| Rest of the standard library (rounds 3–6, tasks/std-maps.md) | ❌ maps drafted |
 | Windows / macOS / Wasm targets | ❌ planned |
 | CI | ❌ intentionally none before a stable V1 |
 
@@ -207,8 +208,10 @@ built by luna use **libc++** from their target bundle.
   core preloaded as `@std.<name>.native`. Only `@std` code may require a
   core (`luna build` rejects it elsewhere) and it gets no `std.` alias.
   `fs`, `env`, `time`, `process`, `bytes`, `encoding`, `hash`, `utf8`,
-  `random` and `crypto` are mixed; `uuid` and `password` are Lua over
-  other modules' APIs (`password` also uses the crypto core).
+  `random`, `crypto`, `json`, `toml`, `mime`, `html`, `template`, `yaml`,
+  `xml` and `markdown` are mixed; `uuid` and `password` are Lua over
+  other modules' APIs (`password` also uses the crypto core). `int64`,
+  `bit`, `embed` and `cc` are native (a `---@meta` stub).
 - **Third-party C per module**: `src/std/<name>/deps/<lib>/`, fetched
   from `scripts/deps.lock` (globs can install flat; `overlay` copies a
   repository file over the installed tree, e.g. a config header). A
@@ -352,8 +355,14 @@ build report are done (docs/specs/build-project.md).
   random,uuid,crypto,password}.md): `bit`, `int64`, `bytes`, `encoding`,
   `hash`, `utf8` (Unicode 17 tables generated at build time), `random`,
   `uuid`, `crypto` (TF-PSA-Crypto 1.1 LTS + Monocypher), `password`.
-- Planned, by round (tasks/std-maps.md): 2 text and formats (yaml, xml,
-  csv, markdown, template…), 3 toolbox (tablex, peg, regex, tty, cli…),
+- Round 2 (specs: docs/specs/std-{text,fmt,semver,mime,shlex,ini,csv,
+  dotenv,html,template,yaml,xml,markdown,json-plus,toml-encode}.md):
+  `text`, `fmt`, `semver`, `mime` (mime-db), `shlex`, `ini`, `csv`,
+  `dotenv`, `html` (lexbor), `template` (`<% %>` tags, LuaLS-typed
+  inputs), `yaml` (libyaml + YAML 1.2 Core Schema), `xml` (expat),
+  `markdown` (md4c + a Lua renderer, front matter); `json` gained JSONC,
+  JSON Lines and exact integers, `toml` gained `encode` and int64.
+- Planned, by round (tasks/std-maps.md): 3 toolbox (tablex, peg, regex, tty, cli…),
   4 network (async, net, http, sqlite…; HTTP and SQL design sessions
   first), 5 GUI (Nuklear), 6 proposals (ffi, image, array, frame).
 - Every public function carries LuaLS annotations and an example.
@@ -528,3 +537,15 @@ build report are done (docs/specs/build-project.md).
 - Regenerating `tests/std/crypto_data/` (OpenSSL, `make.sh`) changes
   every key: the tests read the files, so they keep passing, but commit
   the whole directory at once.
+- Upstream conformance suites (html5lib, the YAML test suite, the W3C
+  xmltest, CommonMark/md4c examples, JSONTestSuite, toml-test,
+  csv-spectrum) are pinned in scripts/deps.lock with a `build/testdata/`
+  dest and read from the repository root. A case a library deviates on
+  is excluded by name in the test, with the reason: never loosen the
+  comparison instead.
+- Templates (`@std.template`) cannot `require`: `luna build` cannot see
+  inside a template string, so modules come in through `opts.helpers`.
+- `@std.markdown` links `@std.yaml` and `@std.toml` (front matter): a
+  Markdown binary is about 755 KB.
+- `json` and `toml` are mixed now: the build's pure-native example is
+  `tests/build/fixtures/stdnative/` (`@std.int64`).

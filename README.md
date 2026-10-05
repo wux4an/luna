@@ -155,8 +155,21 @@ built main (linux/amd64, speed) 332 KB in 8.0 s
 | `@std.path` | Lexical paths: join, normalize, dirname, basename, ext, relative |
 | `@std.env` | Variables (`expand`), cwd, platform, home and XDG directories |
 | `@std.time` | Wall and monotonic clocks, sleep, durations (`"1h30m"`), RFC 3339 and strftime |
-| `@std.json` | JSON encode/decode (cJSON): `null`, `[]` vs `{}`, cycle detection, errors with line and column |
-| `@std.toml` | TOML 1.1 decoding (tomlc17) |
+| `@std.json` | JSON: `null`, `[]` vs `{}`, exact 64-bit integers, JSONC (comments, trailing commas), JSON Lines, errors with line and column |
+| `@std.toml` | TOML 1.1: decoding (tomlc17), deterministic encoding, dates, 64-bit integers |
+| `@std.yaml` | YAML with the 1.2 Core Schema (no `no` → false surprises): anchors that share tables, merges, tags, several documents; block-style encoding |
+| `@std.xml` | XML (expat): trees, a streaming parser, small XPath queries, writing; safe against entity attacks |
+| `@std.csv` | RFC 4180 CSV: records and headers, streaming rows, dialects, encoding |
+| `@std.ini` | INI files: sections, comments, duplicate keys; edits that keep every other line as written |
+| `@std.dotenv` | `.env` files: quotes, escapes, `${VAR}` expansion, loading into the environment |
+| `@std.html` | HTML as browsers parse it (lexbor): CSS selectors, changes, serialization, escaping |
+| `@std.markdown` | CommonMark + GitHub's extensions (md4c) to a tree and to HTML, safe by default; front matter |
+| `@std.template` | Templates in Lua with `<% %>` tags: escaped by default, includes and layouts, inputs typed for LuaLS |
+| `@std.text` | Strings: split, trim, pad, wrap, dedent, slug, case conversion, Levenshtein, diff |
+| `@std.fmt` | Formatting: `format` with any value, `inspect`, sizes, numbers, ordinals, plurals, text tables |
+| `@std.semver` | Semantic versions and npm-style ranges |
+| `@std.mime` | MIME types from mime-db: by extension, by type, charsets |
+| `@std.shlex` | Shell-style splitting and quoting |
 | `@std.embed` | Files embedded at build time: `embed.file(path)`, `embed.files(patterns…)` |
 | `@std.crypto` | Hashes, HMAC, HKDF/PBKDF2/Argon2id, authenticated encryption (XChaCha20-Poly1305, ChaCha20-Poly1305, AES-GCM), Ed25519, X25519, ECDSA and RSA keys in PEM/DER |
 | `@std.password` | Argon2id password hashes with OWASP's parameters, bcrypt verification, `needs_rehash` |
@@ -265,8 +278,8 @@ expect breaking changes.
 
 | | |
 |---|---|
-| ✅ Done | `luna run` and `luna test` (with `--watch`), `luna build` (projects, several targets, reproducible), `luna init`, `luna cc`/`c++` and LLVM tools, 20 `@std` modules (system, formats, data, crypto), Linux amd64/arm64/rv64, self-hosting |
-| 🚧 Next | `@std` round 2, text and formats: `yaml`, `xml`, `csv`, `markdown`, `template`… |
+| ✅ Done | `luna run` and `luna test` (with `--watch`), `luna build` (projects, several targets, reproducible), `luna init`, `luna cc`/`c++` and LLVM tools, 33 `@std` modules (system, data, crypto, text and formats), Linux amd64/arm64/rv64, self-hosting |
+| 🚧 Next | `@std` round 3, the toolbox: `tablex`, `peg`, `regex`, `tty`, `cli`… |
 | 🗺️ Planned | the rest of `@std` (toolbox, network: `http`, `sqlite`…; a GUI), `luna doc`/`fmt`/`lint`/`lsp`, `luna task`, dependencies (`luna add`), Windows, macOS and WebAssembly targets |
 
 Feature specs live in [`docs/specs/`](docs/specs/).
