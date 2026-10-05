@@ -8,7 +8,7 @@ that touch what is linked into luna also need `xmake bootstrap`. Every
 - [x] **T1: specs and plan**
   - Files: `docs/specs/std-{tablex,iter,class,math,pattern,collections,schema,serialize,datetime,peg,regex,signal,tty,log,cli,test-plus,bench}.md`, `tasks/`. (S)
 
-- [ ] **T2: `@std.tablex`**
+- [x] **T2: `@std.tablex`**
   - Acceptance: every function; stable `sort_by`; deterministic `keys`; arguments unchanged.
   - Verify: `tests/std/tablex_test.lua`.
   - Files: `src/std/tablex/`, tests. (M)
