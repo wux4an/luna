@@ -511,6 +511,13 @@ build report are done (docs/specs/build-project.md).
   the generator's sha256 skips it on no-op builds.
   `tests/std/utf8_test.lua` reads `build/unicode/ucd/NormalizationTest.txt`:
   std tests run from the repository root.
+- A third-party source that another one #includes by name and that does
+  not compile alone (expat's `xcsinc.c`) goes to `deps/<lib>/included/`
+  (`"lib/x.c => included/x.c"` in scripts/deps.lock): an include path,
+  never compiled, in xmake, `xmake bootstrap` and `luna build` alike.
+- scripts/deps.lock's stamps (`build/deps/<name>.stamp`) hold the whole
+  install spec (sha256, root, dest, files): changing which files a
+  dependency installs reinstalls it.
 - TF-PSA-Crypto's configuration is `src/std/crypto/crypto_config.h`
   (copied over the library's by the lock's `overlay`): `PSA_WANT_*` must
   be defined as `1`, as the library defines the ones it enables itself.

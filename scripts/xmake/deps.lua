@@ -123,8 +123,11 @@ end
 function fetch()
     local root = os.projectdir()
     for _, dep in ipairs(lock()) do
+        -- The stamp holds what was installed: the archive and how its files
+        -- were picked, so changing `files`, `root` or `dest` installs again.
         local stamp = path.join(root, "build/deps", dep.name .. ".stamp")
-        local current = os.isfile(stamp) and io.readfile(stamp):trim() == dep.sha256
+        local spec = table.concat({dep.sha256, dep.root, dep.dest, table.concat(dep.files, "\n")}, "\n")
+        local current = os.isfile(stamp) and io.readfile(stamp):trim() == spec
             and os.isdir(path.join(root, dep.dest))
         if not current then
             local file = path.join(root, ".downloads/deps", archive_name(dep))
@@ -145,7 +148,7 @@ function fetch()
             archive.extract(file, tree)
             install(dep, path.join(tree, dep.root))
             os.tryrm(tree)
-            io.writefile(stamp, dep.sha256 .. "\n")
+            io.writefile(stamp, spec .. "\n")
         end
         apply_overlay(dep)
     end

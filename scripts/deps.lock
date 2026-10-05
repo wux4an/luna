@@ -11,6 +11,10 @@
 #            repository copied over the installed tree (e.g. a library's
 #            configuration header), again whenever they change
 #
+# In a module's dest (src/std/<name>/deps/<lib>/) every .c is compiled,
+# at any depth, except under included/: sources that another source
+# #includes by name, which do not compile alone (an include path).
+#
 # To update: change version, url and sha256 together; the next `xmake`
 # fetches it again.
 
@@ -178,3 +182,4 @@ license = "MIT"
 root    = "yaml-test-suite-data-2022-01-17"
 dest    = "build/testdata/yaml-test-suite"
 files   = ["**"]
+
