@@ -1,5 +1,5 @@
 -- @std.test fixture: tests that pass and that fail on purpose.
--- tests/lua/run.sh runs it with `luna run` and checks the output line by line.
+-- tests/run/run.sh runs it with `luna run` and checks the output line by line.
 local test = require("@std.test")
 
 test("passes", function()

@@ -3,6 +3,7 @@
 # Usage: xmake smoke   (or sh tests/project/init.sh). LUNA=<path> tests another binary.
 set -u
 root="$(cd "$(dirname "$0")/../.." && pwd)"
+cache="${LUNA_TEST_CACHE:-$root/build/tests/cache}" # shared by the tests (tests/README.md)
 luna="${LUNA:-$root/luna}"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
@@ -10,7 +11,7 @@ fails=0
 
 pass() { echo "ok    $1"; }
 fail() { echo "FAIL  $1"; [ -n "${2:-}" ] && echo "$2" | sed 's/^/      /'; fails=$((fails + 1)); }
-init() { (cd "$1" && shift && env -i LUNA_CACHE_DIR="$out/cache" "$luna" init "$@"); }
+init() { (cd "$1" && shift && env -i LUNA_CACHE_DIR="$cache" "$luna" init "$@"); }
 
 # --- a new project works right away ---------------------------------------------
 if log="$(init "$out" app 2>&1)"; then
@@ -37,7 +38,7 @@ got="$(cd "$out/app" && env -i "$luna" run src/main.lua Luna 2>&1)"
 if got="$(cd "$out/app" && env -i "$luna" test tests 2>&1)"; then
     pass "the new project's tests pass (tests require modules from src/)"
 else fail "the new project's tests pass (tests require modules from src/)" "$got"; fi
-if log="$(cd "$out/app" && env -i LUNA_CACHE_DIR="$out/cache" "$luna" build src/main.lua -o dist/app 2>&1)" &&
+if log="$(cd "$out/app" && env -i LUNA_CACHE_DIR="$cache" "$luna" build src/main.lua -o dist/app 2>&1)" &&
    [ "$(env -i "$out/app/dist/app" 2>&1)" = "Hello, world!" ]; then
     pass "the new project builds"
 else fail "the new project builds" "$log"; fi

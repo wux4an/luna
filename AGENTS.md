@@ -49,19 +49,24 @@ implementation plans and task lists in `tasks/`.
 ## Build & commands
 
 Host requirements: **xmake** and **docker**. Nothing else — no system
-compiler is used for Luna itself.
+compiler is used for Luna itself. `just` is an optional front door
+(`Justfile`: `just` lists the recipes).
 
 | Command | Action |
 |---|---|
 | `xmake` | Build `./luna` (builds gen 0 in docker if missing) |
-| `xmake smoke` | All tests: `tests/compiler/` (compiler + tools), `tests/lua/`, `tests/test/`, `tests/std/`, `tests/build/` (unit + integration), `tests/project/` |
+| `xmake smoke [selection]` | The tests (`tests/run.sh`): every suite, or the suites/items/profile given (`std:yaml build`) |
+| `sh tests/run.sh [selection]` | The test driver: suites `compiler tools run test watch build project std cross`, items (`std:yaml,html`), profiles (`quick`, the default; `all`), `--changed`, `-n`, `-v`; see tests/README.md |
+| `just std <m>…`, `just test-changed`, `just check` | One module's tests and binaries; the suites the changes affect; every suite + bootstrap |
 | `luna test [paths]` | Run `@std.test` files (`test_*.lua`, `*_test.lua`); from the root it runs Luna's own unit tests |
-| `xmake bootstrap` | Rebuild luna with itself: gen 1 → 2 → 3, assert gen 2 == gen 3 |
+| `xmake bootstrap` | Rebuild luna with itself: gen 1 → 2 → 3, assert gen 2 == gen 3, then the `quick` tests with gen 3 |
 | `xmake bundle <arch>` | Install target bundle `<arch>-unknown-linux-musl` |
 | `LUNA_JOBS=N xmake` | Parallelism inside the container (default 2) |
 
-Always run `xmake smoke` after changes, and `xmake bootstrap` after touching
-the backend, the build or anything linked into luna.
+While working, test what the change touches (`just std <module>`,
+`just test-changed`); run every suite (`xmake smoke`) at checkpoints, and
+`xmake bootstrap` after touching the backend, the build or anything
+linked into luna (`just check` does both).
 
 Tests run with an **empty environment** (`env -i`, no `PATH`) on purpose:
 they prove luna uses nothing from the host. Keep it that way.
@@ -106,7 +111,8 @@ scripts/xmake/embed_lua.lua  generates the embedded Lua table (luna.build/test/p
 scripts/add_header.sh   adds the project file header to C sources
 tests/compiler/         compiler smoke tests (C, C++, multi-file, asm, cross + qemu);
                         tools.sh: drop-in tools, compiler-rt runtimes, --help
-tests/lua/              `luna run`, std.x alias, @std.test output, @std.cc
+tests/run.sh            the test driver (suites, selection, times); tests/README.md maps the tree
+tests/run/              `luna run`, std.x alias, @std.test output, @std.cc
 tests/test/             `luna test` (run.sh + fixtures; failing ones don't match *_test.lua)
 tests/watch/            `luna run --watch` and `luna test --watch`, driven by lib/drive.lua (run.sh)
 tests/std/              @std modules: *_test.lua run with `luna test`, and binaries.sh runs each as a
@@ -549,3 +555,9 @@ build report are done (docs/specs/build-project.md).
   Markdown binary is about 755 KB.
 - `json` and `toml` are mixed now: the build's pure-native example is
   `tests/build/fixtures/stdnative/` (`@std.int64`).
+- The tests share one build cache, `build/tests/cache/`
+  (`LUNA_TEST_CACHE`): safe because its keys hold luna and every source.
+  A test that checks the cache or reproducibility uses its own empty
+  cache; ordinary builds in a test use the shared one. A new suite or
+  test directory goes into `tests/run.sh` (the suite and its
+  `--changed` patterns) and tests/README.md.

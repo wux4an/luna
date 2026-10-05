@@ -1,6 +1,6 @@
--- `luna run tests/lua/cc.lua <dir>`: compiles with @std.cc from Lua.
+-- `luna run tests/run/cc.lua <dir>`: compiles with @std.cc from Lua.
 local cc = require("@std.cc")
-local out = assert(arg[1], "usage: luna run tests/lua/cc.lua <dir>")
+local out = assert(arg[1], "usage: luna run tests/run/cc.lua <dir>")
 
 assert(cc.run({"cc", "-O2", "tests/compiler/src/hello.c", "-o", out .. "/hello"}) == 0,
        "cc.run did not compile hello.c")
