@@ -1,1 +1,2 @@
+<% ---@param item {name: string} -%>
   <li><%= item.name %></li>
