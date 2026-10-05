@@ -12,8 +12,8 @@ Already done: `cc`, `test`, `json`, `toml`, `embed`, `path`, `fs` (with
 |---|---|---|---|
 | 1 | [`std-1-data.md`](std-1-data.md) | bit, int64, bytes, encoding, hash, utf8, random, uuid, crypto, password | done (plan in `archive/std-round-1/`) |
 | 2 | [`std-2-text.md`](std-2-text.md) | text, fmt, semver, csv, ini, dotenv, yaml, xml, html, markdown, template, mime, shlex, toml/json additions | done (plan in `archive/std-round-2/`) |
-| 3 | [`std-3-toolbox.md`](std-3-toolbox.md) | tablex, iter, collections, class, schema, math, pattern, serialize, peg, regex, tty, log, cli, test additions, bench | draft |
-| 4 | [`std-4-network.md`](std-4-network.md) | async, signal, url, net, compress, archive, http, websocket, sqlite, sql | draft (HTTP and SQL design sessions first) |
+| 3 | [`std-3-toolbox.md`](std-3-toolbox.md) | tablex, iter, collections, class, schema, math, pattern, serialize, datetime, peg, regex, signal, tty, log, cli, test additions, bench | approved, specs in progress |
+| 4 | [`std-4-network.md`](std-4-network.md) | async, signal (with async), url, net, compress, archive, http, websocket, sqlite, sql | draft (HTTP and SQL design sessions first) |
 | 5 | [`std-5-gui.md`](std-5-gui.md) | gui (Nuklear, CPU, X11 protocol) | draft |
 | 6 | [`std-6-proposed.md`](std-6-proposed.md) | ffi, image, array, frame | proposal (open questions) |
 
@@ -33,7 +33,7 @@ round 1 + rounds 2–4 ─────────────── round 6 (ff
 |---|---|
 | 1 | TF-PSA-Crypto (Mbed TLS 4.x), Monocypher, crypt_blowfish, xxHash, Unicode Character Database |
 | 2 | libyaml, expat, md4c, lexbor, mime-db |
-| 3 | LPeg, PCRE2 |
+| 3 | LPeg, PCRE2, IANA tzdata |
 | 4 | Mbed TLS 4.1 (TLS), SQLite, miniz, zstd, Mozilla's CA bundle |
 | 5 | Nuklear, stb_truetype, a default font |
 | 6 | stb_image/stb_image_write (and libwebp, if selected) |

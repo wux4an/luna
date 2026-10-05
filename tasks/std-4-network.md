@@ -15,7 +15,7 @@ SQL knowledge, compression and archives.
 | id | Responsibility | Depends on | Kind |
 |---|---|---|---|
 | `std-async` | Event loop (epoll; kqueue later): `async.run`, `spawn`, `sleep`, `timeout`, `channel`, `select`, `all`/`race`; `process`, `fs.watch` and `time.sleep` yield inside it | std-process, std-fs, std-time | M |
-| `std-signal` | `signal.on("INT", fn)`, `ignore`, `default`, delivered safely through the loop | std-async | N |
+| `std-signal` (async) | The basic `signal` of round 3, delivered through the event loop too (`async` tasks wait for signals) | std-async | N |
 | `std-url` | Parse/build URLs, query strings, percent-encoding, relative resolution (WHATWG) | std-encoding | L |
 | `std-net` | TCP, UDP, Unix sockets, TLS (Mbed TLS 4.1 LTS), DNS, IP/CIDR parsing | std-async, std-crypto | N |
 | `std-compress` | gzip/deflate/zlib (miniz), zstd; streaming | std-bytes | N |
