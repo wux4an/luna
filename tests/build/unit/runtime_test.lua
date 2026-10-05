@@ -73,6 +73,13 @@ test("native @std module: every .c under the module is a source, nested ones too
         {"native.c", "deps/a/a.c", "deps/lexbor/lexbor/core/base.c"})
 end)
 
+test("native @std module: deps/<lib>/included/ is on the include path, never compiled", function()
+    -- Sources another source #includes by name (expat's xcsinc.c).
+    local files = {"native.c", "deps/expat/xmlparse.c", "deps/expat/included/xcsinc.c", "deps/expat/expat.h"}
+    test.eq(runtime.std_sources(files), {"native.c", "deps/expat/xmlparse.c"})
+    test.eq(runtime.std_includes("/m", files), {"/m/deps/expat", "/m/deps/expat/included"})
+end)
+
 test("missing native module is a clear error", function()
     local object, err = runtime.std_object("nope", HOST, "speed")
     assert(object == nil and err:find("@std.nope", 1, true), err)

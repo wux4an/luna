@@ -159,11 +159,13 @@ local function cached_object(target, mode, options, spec)
     return final, false
 end
 
--- The C sources among a module's files (relative paths, at any depth).
+-- The C sources among a module's files (relative paths, at any depth),
+-- except those under deps/<lib>/included/: sources that another source
+-- #includes by name (expat's xcsinc.c), which do not compile alone.
 function runtime.std_sources(files)
     local sources = {}
     for _, file in ipairs(files) do
-        if file:match("%.c$") then
+        if file:match("%.c$") and not file:match("^deps/[^/]+/included/") then
             sources[#sources + 1] = file
         end
     end
@@ -196,15 +198,16 @@ end
 
 -- The include paths a native module's C files get besides luna's own:
 -- each of its deps/<lib>/ directories (third-party code fetched from
--- scripts/deps.lock), sorted. xmake compiles luna's copy the same way.
+-- scripts/deps.lock) and their included/ subdirectories, sorted. xmake compiles luna's copy the same way.
 -- root: the module's directory; files: its files, relative to root.
 function runtime.std_includes(root, files)
     local seen, includes = {}, {}
     for _, file in ipairs(files) do
         local lib = file:match("^deps/([^/]+)/")
-        if lib and not seen[lib] then
-            seen[lib] = true
-            includes[#includes + 1] = root .. "/deps/" .. lib
+        local dir = lib and (file:match("^deps/[^/]+/included/") and lib .. "/included" or lib)
+        if dir and not seen[dir] then
+            seen[dir] = true
+            includes[#includes + 1] = root .. "/deps/" .. dir
         end
     end
     table.sort(includes)

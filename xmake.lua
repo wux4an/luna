@@ -288,18 +288,27 @@ else
             -- scripts/deps.lock), at any depth (lexbor keeps its sources in
             -- subdirectories). A module's C files see each of its
             -- deps/<lib>/ as an include path, as `luna build` compiles them
-            -- (src/build/runtime.lua). The dependencies are prepared first:
-            -- the `deps` target's on_load may not have run yet.
+            -- (src/build/runtime.lua). deps/<lib>/included/ holds sources
+            -- that another source #includes by name: an include path, never
+            -- compiled alone. The dependencies are prepared first: the
+            -- `deps` target's on_load may not have run yet.
             import("deps", {rootdir = path.join(os.projectdir(), "scripts/xmake")}).prepare()
             for _, dir in ipairs(os.dirs(path.join(os.projectdir(), "src/std/*"))) do
-                local includes = os.dirs(path.join(dir, "deps/*"))
+                local libs = os.dirs(path.join(dir, "deps/*"))
+                local includes = {}
+                for _, lib in ipairs(libs) do
+                    table.insert(includes, lib)
+                    if os.isdir(path.join(lib, "included")) then
+                        table.insert(includes, path.join(lib, "included"))
+                    end
+                end
                 local config = #includes > 0 and {includedirs = includes} or nil
                 if #os.files(path.join(dir, "*.c")) > 0 then
                     target:add("files", path.join(dir, "*.c"), config)
                 end
-                for _, lib in ipairs(includes) do
+                for _, lib in ipairs(libs) do
                     if #os.files(path.join(lib, "**.c")) > 0 then
-                        target:add("files", path.join(lib, "**.c"), config)
+                        target:add("files", path.join(lib, "**.c|included/**.c"), config)
                     end
                 end
             end
