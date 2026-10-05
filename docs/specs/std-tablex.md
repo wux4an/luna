@@ -1,6 +1,6 @@
 # Spec: `@std.tablex`
 
-Status: **draft**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
+Status: **implemented**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
 (id `std-tablex`).
 
 ## Objective
@@ -21,7 +21,7 @@ tablex.filter(users, function(u) return u.active end)
 tablex.reduce({1, 2, 3}, function(acc, x) return acc + x end, 0)   --> 6
 local copy = tablex.copy(config, {deep = true})
 tablex.equal({a = {1}}, {a = {1}})             --> true
-tablex.merge(defaults, overrides, {deep = true})
+tablex.deep_merge(defaults, overrides)
 tablex.slice({1, 2, 3, 4}, 2, -2)              --> {2, 3}
 tablex.group_by(people, "city")                --> {Lima = {...}, Quito = {...}}
 tablex.sort_by(people, "age")                  -- stable, a new list
@@ -35,7 +35,7 @@ tablex.sort_by(people, "age")                  -- stable, a new list
 | `find(t, fn)`, `any(t, fn)`, `all(t, fn)`, `count(t, fn)` | First value and key that match; predicates |
 | `copy(t, opts?)` | Shallow, or `deep = true` (cycles and shared tables kept as in the original; `metatables = true` copies them too) |
 | `equal(a, b)` | Deep equality (cycles handled, metatables ignored, NaN equal to NaN) |
-| `merge(a, b, ..., opts?)` | A new table, later tables win; `deep = true` merges nested maps (lists are replaced) |
+| `merge(a, b, ...)`, `deep_merge(a, b, ...)` | A new table, later tables win; `deep_merge` merges nested maps (lists are replaced) |
 | `slice(list, i, j?)`, `reverse(list)`, `flatten(list, depth?)` | Negative indices count from the end |
 | `unique(list, key?)`, `zip(a, b, ...)`, `chunk(list, n)`, `partition(list, fn)` | Order kept |
 | `group_by(list, key)`, `index_by(list, key)`, `count_by(list, key)` | `key` is a field name or a function |
@@ -70,3 +70,12 @@ keys; arguments left unchanged. Runs as a binary on the three targets.
 
 1. `keys` is sorted (map review: determinism over speed); `pairs` is
    there for unordered iteration.
+2. `deep_merge` is its own function instead of a `{deep = true}` last
+   argument: a trailing table would be ambiguous (it may be data).
+3. Merged tables never share nested tables with the arguments (they are
+   copied), so changing the result never changes a default.
+4. `reduce` without an initial value starts with the first value (in
+   key order) and raises on an empty table; `find`/`reduce` visit maps
+   in `keys` order, so their results are deterministic.
+5. `unique` treats NaN as one value; `get`/`set` paths turn numeric
+   parts into indexes (`"list.1.x"`).
