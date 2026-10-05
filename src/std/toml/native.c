@@ -16,6 +16,7 @@
 
 #include "std/std.h"
 #include "std/errors.h"
+#include "std/int64.h"
 
 #include "deps/tomlc17/tomlc17.h"
 
@@ -43,12 +44,6 @@ static int doc_gc(lua_State *L) {
     doc->parsed = 0;
     return 0;
 }
-
-/* Conversion error: set once, reported by decode. */
-typedef struct {
-    char message[256];
-    int failed;
-} Status;
 
 static void push_timestamp(lua_State *L, const toml_datum_t *d) {
     char buffer[64];
@@ -79,21 +74,20 @@ static void push_timestamp(lua_State *L, const toml_datum_t *d) {
     lua_pushstring(L, buffer);
 }
 
-/* Pushes the Lua value of d; `key` names it in error messages. */
-static void convert(lua_State *L, const toml_datum_t *d, const char *key, int key_len, Status *status) {
+/* Pushes the Lua value of d. */
+static void convert(lua_State *L, const toml_datum_t *d) {
     luaL_checkstack(L, 4, "toml.decode: document too deep");
     switch (d->type) {
     case TOML_STRING:
         lua_pushlstring(L, d->u.str.ptr, (size_t)d->u.str.len);
         break;
     case TOML_INT64:
-        if (d->u.int64 > MAX_EXACT_INTEGER || d->u.int64 < -MAX_EXACT_INTEGER) {
-            if (!status->failed)
-                snprintf(status->message, sizeof(status->message),
-                         "line %d: %.*s: integer out of the range Lua numbers keep exactly", d->lineno, key_len, key);
-            status->failed = 1;
-        }
-        lua_pushnumber(L, (lua_Number)d->u.int64);
+        /* Exact: a number up to 2^53, an int64 beyond (TOML's integers
+         * are 64-bit). */
+        if (d->u.int64 > MAX_EXACT_INTEGER || d->u.int64 < -MAX_EXACT_INTEGER)
+            luna_int64_push(L, (uint64_t)d->u.int64, 0);
+        else
+            lua_pushnumber(L, (lua_Number)d->u.int64);
         break;
     case TOML_FP64:
         lua_pushnumber(L, (lua_Number)d->u.fp64);
@@ -110,7 +104,7 @@ static void convert(lua_State *L, const toml_datum_t *d, const char *key, int ke
     case TOML_ARRAY:
         lua_createtable(L, d->u.arr.size, 0);
         for (int i = 0; i < d->u.arr.size; ++i) {
-            convert(L, &d->u.arr.elem[i], key, key_len, status);
+            convert(L, &d->u.arr.elem[i]);
             lua_rawseti(L, -2, i + 1);
         }
         lua_pushvalue(L, ARRAY_MT);
@@ -120,7 +114,7 @@ static void convert(lua_State *L, const toml_datum_t *d, const char *key, int ke
         lua_createtable(L, 0, d->u.tab.size);
         for (int i = 0; i < d->u.tab.size; ++i) {
             lua_pushlstring(L, d->u.tab.key[i], (size_t)d->u.tab.len[i]);
-            convert(L, &d->u.tab.value[i], d->u.tab.key[i], d->u.tab.len[i], status);
+            convert(L, &d->u.tab.value[i]);
             lua_rawset(L, -3);
         }
         break;
@@ -154,14 +148,11 @@ static int toml_decode(lua_State *L) {
             return luna_std_fail(L, "toml.decode", "invalid", "line %d: %s", line, message + consumed);
         return luna_std_fail(L, "toml.decode", "invalid", "%s", message);
     }
-    Status status = {{0}, 0};
-    convert(L, &doc->result.toptab, "", 0, &status);
-    if (status.failed)
-        return luna_std_fail(L, "toml.decode", "invalid", "%s", status.message);
+    convert(L, &doc->result.toptab);
     return 1;
 }
 
-int luaopen_std_toml(lua_State *L) {
+int luaopen_std_toml_native(lua_State *L) {
     /* Strict: invalid UTF-8 is an error, as TOML requires. */
     toml_option_t option = toml_default_option();
     option.check_utf8 = true;

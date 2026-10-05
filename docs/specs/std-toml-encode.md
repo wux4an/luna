@@ -1,6 +1,6 @@
 # Spec: `@std.toml` additions (round 2)
 
-Status: **draft**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
+Status: **implemented**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
 (id `std-toml-encode`). Extends [`std-toml.md`](std-toml.md).
 
 ## Objective
@@ -79,3 +79,28 @@ encoder cases that apply; dates. Runs as a binary on the three targets.
 
 1. Decoded dates stay strings (round 1's decision); writing a date needs
    `toml.date`, so a string never silently turns into a date.
+2. `@std.toml` became a mixed module: `toml.lua` (`encode`, `date`,
+   `array`) over the core `@std.toml.native` (tomlc17's decoder). Its
+   users (`luna.project.config`) are unchanged.
+3. `toml.array` stays the metatable of decoded arrays (round 1:
+   `getmetatable(v) == toml.array`) and is also callable, through a
+   `__call` on it, to mark a table: one name for both uses.
+4. Lua 5.1 has one number type: a float with an integer value (`3.0`)
+   is written as an integer (`3`); it decodes to the same Lua value.
+   Other floats use the shortest of `%.15g`–`%.17g` that reads back
+   exactly, with `.0` added when needed so they stay floats.
+5. Keys are sorted by their bytes and written bare when they are
+   `[A-Za-z0-9_-]+`, else as basic strings. Sections are separated by an
+   empty line; inline tables are `{ k = v }`; strings with a line break
+   are multi-line basic strings (`"""` then a line break, which TOML
+   drops), with quotes, backslashes and control characters escaped.
+6. A list whose items are all tables (not lists, not dates) becomes
+   `[[…]]`; any other list is inline, with inline tables for table
+   items. `opts.indent` indents a section's header and body by its depth
+   minus one.
+7. Errors raise with the key path (`a.b`, `servers[2].port`): functions,
+   other userdata, cycles, lists with holes or with other keys, non-string
+   keys, strings that are not UTF-8, unsigned int64 values beyond
+   int64's range, and a top-level list.
+8. Tests: every valid document of toml-test 2.2.0 (in `build/testdata/`)
+   that tomlc17 decodes is encoded and decoded again to the same value.

@@ -242,3 +242,14 @@ license = "MIT"
 root    = "JSONTestSuite-1ef36fa01286573e846ac449e8683f8833c5b26a"
 dest    = "build/testdata/JSONTestSuite"
 files   = ["LICENSE", "test_parsing/*.json"]
+
+# Test data, not code: toml-test's valid documents, which
+# tests/std/toml_test.lua decodes, encodes and decodes again.
+[toml_test]
+version = "2.2.0"
+url     = "https://github.com/toml-lang/toml-test/archive/refs/tags/v2.2.0.tar.gz"
+sha256  = "fdab2779b3902eb08030f389a5d53e95c5b49404149ac6f2eda5227a5363c232"
+license = "MIT"
+root    = "toml-test-2.2.0"
+dest    = "build/testdata/toml-test"
+files   = ["LICENSE", "tests/valid/**"]
