@@ -88,7 +88,7 @@ it starts `luna run --watch` on a script in a temporary project with
   program; project mode without a file;
 - `INT` to the watcher's group ends everything.
 
-`tests/lua/run.sh`: `LUNA_TRACE` lists the entry and its modules (and
+`tests/run/run.sh`: `LUNA_TRACE` lists the entry and its modules (and
 nothing in a binary).
 
 ## Success criteria

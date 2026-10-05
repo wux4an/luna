@@ -1,8 +1,9 @@
 #!/bin/sh
 # Tests of `luna run`, the std.x alias, @std.test and @std.cc, with an empty environment.
-# Usage: xmake smoke   (or sh tests/lua/run.sh). LUNA=<path> tests another binary.
+# Usage: xmake smoke   (or sh tests/run/run.sh). LUNA=<path> tests another binary.
 set -u
 root="$(cd "$(dirname "$0")/../.." && pwd)"
+cache="${LUNA_TEST_CACHE:-$root/build/tests/cache}" # shared by the tests (tests/README.md)
 luna="${LUNA:-$root/luna}"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
@@ -83,7 +84,7 @@ else fail "trace: @std.embed reads; unset for the program and not passed to its 
     "$(printf 'output: %s\ntrace:  %s\nwant:   %s' "$got" "$traced" "$want")"; fi
 
 command rm -f "$out/trace"
-env -i LUNA_CACHE_DIR="$out/cache" "$luna" build -q tests/build/fixtures/app/main.lua -o "$out/app-bin" >/dev/null 2>&1
+env -i LUNA_CACHE_DIR="$cache" "$luna" build -q tests/build/fixtures/app/main.lua -o "$out/app-bin" >/dev/null 2>&1
 env -i LUNA_TRACE="$out/trace" "$out/app-bin" >/dev/null 2>&1
 [ ! -s "$out/trace" ] && pass "trace: a binary loads nothing from disk and traces nothing" \
     || fail "trace: a binary loads nothing from disk and traces nothing" "$(cat "$out/trace")"
@@ -134,7 +135,7 @@ else fail "std.x alias: a missing module is still a require error" "$got"; fi
 # @std.test: live output, messages with file:line, deep eq, raises,
 # describe/each and errors outside a test. Tracebacks (errors of the test
 # itself) are checked apart: their frames are not part of the contract.
-f=tests/lua/fixtures/std_fixture.lua
+f=tests/run/fixtures/std_fixture.lua
 n=std_fixture.lua # its chunkname: relative to its own directory
 got="$(env -i "$luna" run "$f" 2>&1)"; code=$?
 expected="$(cat <<EOF
@@ -177,7 +178,7 @@ if [ $? -ne 0 ] && echo "$got" | grep -q "toplevel.lua:2: expected 2, got 1"; th
     pass "@std.test: an assertion outside a test is a regular error"
 else fail "@std.test: an assertion outside a test is a regular error" "$got"; fi
 
-if log="$(env -i "$luna" run tests/lua/cc.lua "$out" 2>&1)"; then pass "@std.cc from Lua"
+if log="$(env -i "$luna" run tests/run/cc.lua "$out" 2>&1)"; then pass "@std.cc from Lua"
 else fail "@std.cc from Lua" "$log"; fi
 got="$(env -i "$out/hello" 2>&1)"
 [ "$got" = "hello from C" ] && pass "@std.cc: run what it compiled" || fail "@std.cc: run what it compiled" "$got"

@@ -87,7 +87,7 @@ end)
 
 ## Testing strategy
 
-- `tests/lua/`: `@std.test` fixtures run with `luna run` (marks,
+- `tests/run/`: `@std.test` fixtures run with `luna run` (marks,
   `file:line`, `eq` diff, `raises`, `each`, nested `describe`).
 - `tests/test/run.sh` (empty environment): discovery in directories,
   `--filter`, exit codes, crash / syntax error / `os.exit`

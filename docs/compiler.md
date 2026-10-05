@@ -34,7 +34,7 @@ src/std/              @std.* modules (today @std.cc)
 scripts/gen0/         gen 0 Alpine container (Dockerfile + build.sh)
 scripts/target.sh     target bundles from Alpine packages
 tests/compiler/       compiler tests (xmake smoke)
-tests/lua/            tests of luna run and @std.cc
+tests/run/            tests of luna run and @std.cc
 deps/                 Lua 5.1.5 and argparse (fetched: scripts/deps.lock), compiled by luna itself
 ```
 

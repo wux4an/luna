@@ -1,18 +1,27 @@
 #!/bin/sh
-# Every tests/std/*_test.lua built with `luna build` and run as a binary,
-# with an empty environment: the @std modules must behave the same in a
-# binary as under `luna run`. Cross targets run under qemu when their
-# bundle is installed and qemu is on the host.
+# tests/std/*_test.lua built with `luna build` and run as binaries, with an
+# empty environment: the @std modules must behave the same in a binary as
+# under `luna run`. Cross targets run under qemu when their bundle is
+# installed and qemu is on the host.
 # A standalone @std.test file exits 0 even when a test fails, so a run
 # fails on any ✗ line or when no ✓ line was printed. A file whose first
 # line is `-- binaries.sh: skip (<reason>)` only runs under `luna run`.
-# Usage: xmake smoke   (or sh tests/std/binaries.sh). LUNA=<path> tests another binary.
+#
+# Usage: sh tests/std/binaries.sh [module...]   (tests/run.sh runs it)
+#   module               only tests/std/<module>_test.lua and <module>_*_test.lua
+#   LUNA=<path>          test another luna
+#   LUNA_TEST_TARGETS    the targets (default: linux/amd64 and every cross
+#                        target whose bundle and qemu are installed)
+#   LUNA_TEST_CACHE      the build cache (default build/tests/cache): kept
+#                        between runs, as its keys include luna and the sources
 set -u
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 luna="${LUNA:-$root/luna}"
+cache="${LUNA_TEST_CACHE:-$root/build/tests/cache}"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 cd "$root"
+mkdir -p "$cache"
 fails=0
 
 pass() { echo "ok    $1"; }
@@ -27,24 +36,51 @@ check() {
     else fail "$label" "$got"; fi
 }
 
-targets="linux/amd64"
 qemu_arm64="$(command -v qemu-aarch64 || true)"
 qemu_rv64="$(command -v qemu-riscv64 || true)"
-[ -d "$root/lib/luna/targets/aarch64-unknown-linux-musl" ] && [ -n "$qemu_arm64" ] && targets="$targets linux/arm64"
-[ -d "$root/lib/luna/targets/riscv64-unknown-linux-musl" ] && [ -n "$qemu_rv64" ] && targets="$targets linux/rv64"
+available() {
+    case "$1" in
+        linux/amd64) return 0 ;;
+        linux/arm64) [ -d "$root/lib/luna/targets/aarch64-unknown-linux-musl" ] && [ -n "$qemu_arm64" ] ;;
+        linux/rv64) [ -d "$root/lib/luna/targets/riscv64-unknown-linux-musl" ] && [ -n "$qemu_rv64" ] ;;
+        *) return 1 ;;
+    esac
+}
+targets=""
+for target in ${LUNA_TEST_TARGETS:-linux/amd64 linux/arm64 linux/rv64}; do
+    if available "$target"; then targets="$targets $target"
+    else echo "skip  $target: no bundle or no qemu"; fi
+done
 
-for file in tests/std/*_test.lua; do
-    name="$(basename "$file" .lua)"
-    # A file that only makes sense under `luna run` says so on its first line.
+# The files: every one, or those of the modules given.
+files=""
+if [ $# -eq 0 ]; then
+    files="$(ls tests/std/*_test.lua)"
+else
+    for module in "$@"; do
+        found="$(ls tests/std/"$module"_test.lua tests/std/"$module"_*_test.lua 2>/dev/null)"
+        [ -n "$found" ] || { echo "binaries.sh: no tests for @std.$module"; exit 2; }
+        files="$files $found"
+    done
+fi
+
+# Files that only make sense under `luna run` say so on their first line.
+runnable=""
+for file in $files; do
     reason="$(sed -n '1s/^-- binaries.sh: skip (\(.*\))$/\1/p' "$file")"
-    if [ -n "$reason" ]; then
-        echo "skip  $name: $reason"
-        continue
-    fi
-    for target in $targets; do
+    if [ -n "$reason" ]; then echo "skip  $(basename "$file" .lua): $reason"
+    else runnable="$runnable $file"; fi
+done
+
+# Every file on one target; the number of failures goes to $out/<t>.fails.
+run_target() {
+    target="$1"
+    tag="$(echo "$target" | tr / -)"
+    for file in $runnable; do
+        name="$(basename "$file" .lua)"
         label="$name ($target)"
-        bin="$out/$name-$(echo "$target" | tr / -)"
-        if ! log="$(env -i LUNA_CACHE_DIR="$out/cache" "$luna" build -q -t "$target" "$file" -o "$bin" 2>&1)"; then
+        bin="$out/$name-$tag"
+        if ! log="$(env -i LUNA_CACHE_DIR="$cache" "$luna" build -q -t "$target" "$file" -o "$bin" 2>&1)"; then
             fail "$label: build" "$log"
             continue
         fi
@@ -54,6 +90,20 @@ for file in tests/std/*_test.lua; do
             linux/rv64) check "$label" env -i LUNA="$luna" LUNA_TARGET="$target" "$qemu_rv64" "$bin" ;;
         esac
     done
+    echo "$fails" > "$out/$tag.fails"
+}
+
+# The targets run side by side (qemu is the slow part); their output is
+# printed afterwards, one target after the other.
+for target in $targets; do
+    tag="$(echo "$target" | tr / -)"
+    run_target "$target" > "$out/$tag.log" 2>&1 &
+done
+wait
+for target in $targets; do
+    tag="$(echo "$target" | tr / -)"
+    cat "$out/$tag.log"
+    fails=$((fails + $(cat "$out/$tag.fails" 2>/dev/null || echo 1)))
 done
 
 echo

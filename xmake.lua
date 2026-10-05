@@ -366,24 +366,22 @@ task("bundle")
         description = "Installs a target bundle <arch>-linux-musl from Alpine's packages.",
         options = {{nil, "arch", "v", "x86_64", "Architecture (x86_64, aarch64, riscv64, ...)."}}})
 
+-- The tests: tests/run.sh, every suite unless a selection is given
+-- (`xmake smoke std:yaml build`; see tests/README.md).
 task("smoke")
     set_category("plugin")
     on_run(function ()
+        import("core.base.option")
         os.cd(os.projectdir())
-        os.execv("sh", {"tests/compiler/smoke.sh"})
-        os.execv("sh", {"tests/compiler/tools.sh"})
-        os.execv("sh", {"tests/lua/run.sh"})
-        os.execv("sh", {"tests/test/run.sh"})
-        os.execv("sh", {"tests/std/run.sh"})
-        os.execv("sh", {"tests/watch/run.sh"})
-        os.execv("sh", {"tests/project/run.sh"})
-        os.execv("sh", {"tests/build/run.sh"})
-        os.execv("sh", {"tests/build/build.sh"})
+        local selection = option.get("selection")
+        os.execv("sh", table.join({"tests/run.sh"}, selection and #selection > 0 and selection or {"all"}))
     end)
     set_menu({
-        usage = "xmake smoke",
-        description = "Runs every test (compiler, tools, luna run/test/build, @std), with an empty environment.",
-        options = {}})
+        usage = "xmake smoke [selection...]",
+        description = "Runs the tests (tests/run.sh): every suite, or the suites, suite:items or profile given.",
+        options = {
+            {nil, "selection", "vs", nil, "Suites (compiler tools run test watch build project std cross),",
+                                          "suite:items (std:yaml,html) or a profile (quick, all)."}}})
 
 -- Self-hosting: gen N compiles the full luna with its embedded Clang and
 -- links it with the host bundle -> gen N+1. The files and flags come from
@@ -469,16 +467,9 @@ task("bootstrap")
             raise("self-hosting NOT reproducible: gen 2 != gen 3")
         end
         print("✅ fixed point: gen 2 == gen 3 byte for byte")
-        local envs = {LUNA = path.absolute(gen3)}
-        os.execv("sh", {"tests/compiler/smoke.sh"}, {envs = envs})
-        os.execv("sh", {"tests/compiler/tools.sh"}, {envs = envs})
-        os.execv("sh", {"tests/lua/run.sh"}, {envs = envs})
-        os.execv("sh", {"tests/test/run.sh"}, {envs = envs})
-        os.execv("sh", {"tests/std/run.sh"}, {envs = envs})
-        os.execv("sh", {"tests/watch/run.sh"}, {envs = envs})
-        os.execv("sh", {"tests/project/run.sh"}, {envs = envs})
-        os.execv("sh", {"tests/build/run.sh"}, {envs = envs})
-        os.execv("sh", {"tests/build/build.sh"}, {envs = envs})
+        -- gen 3 runs the quick profile: every suite but the cross binaries
+        -- (the compiler suite already builds and runs cross programs).
+        os.execv("sh", {"tests/run.sh", "quick"}, {envs = {LUNA = path.absolute(gen3)}})
     end)
     set_menu({
         usage = "xmake bootstrap",

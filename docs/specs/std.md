@@ -94,7 +94,7 @@ to `src/std/cc/`.
 
 ## Testing strategy
 
-- `tests/lua/`: alias (`require("std.cc") == require("@std.cc")`).
+- `tests/run/`: alias (`require("std.cc") == require("@std.cc")`).
 - `tests/build/build.sh`: a binary with a Lua `@std` module and with a
   native one (also cross under qemu); `luna nm` confirms that hello carries
   no symbols of native modules and the json app does; hello does not change size;

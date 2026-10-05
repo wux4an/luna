@@ -4,6 +4,7 @@
 # Usage: xmake smoke   (or sh tests/project/build.sh). LUNA=<path> tests another binary.
 set -u
 root="$(cd "$(dirname "$0")/../.." && pwd)"
+cache="${LUNA_TEST_CACHE:-$root/build/tests/cache}" # shared by the tests (tests/README.md)
 luna="${LUNA:-$root/luna}"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
@@ -11,7 +12,7 @@ fails=0
 
 pass() { echo "ok    $1"; }
 fail() { echo "FAIL  $1"; [ -n "${2:-}" ] && echo "$2" | sed 's/^/      /'; fails=$((fails + 1)); }
-in_dir() { dir="$1"; shift; (cd "$dir" && env -i LUNA_CACHE_DIR="$out/cache" "$luna" "$@"); }
+in_dir() { dir="$1"; shift; (cd "$dir" && env -i LUNA_CACHE_DIR="$cache" "$luna" "$@"); }
 
 (cd "$out" && env -i "$luna" init app >/dev/null 2>&1)
 app="$out/app"
