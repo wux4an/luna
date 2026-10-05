@@ -38,6 +38,7 @@ int luaopen_std_html_native(lua_State *L);
 int luaopen_std_int64(lua_State *L);
 int luaopen_std_fs_native(lua_State *L);
 int luaopen_std_json(lua_State *L);
+int luaopen_std_markdown_native(lua_State *L);
 int luaopen_std_mime_native(lua_State *L);
 int luaopen_std_process_native(lua_State *L);
 int luaopen_std_random_native(lua_State *L);

@@ -97,7 +97,7 @@ the three targets.
 ### Checkpoint 3
 - [x] `xmake smoke` and `xmake bootstrap` green
 
-- [ ] **T18: `@std.markdown`**
+- [x] **T18: `@std.markdown`**
   - Acceptance: md4c fetched; tree, Lua renderer, safe defaults, heading ids, front matter; every CommonMark example.
   - Verify: `tests/std/markdown_test.lua`; `xmake bootstrap`.
   - Files: `src/std/markdown/`, `scripts/deps.lock`, tests. (L)

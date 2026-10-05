@@ -1,6 +1,6 @@
 # Spec: `@std.markdown`
 
-Status: **draft**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
+Status: **implemented**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
 (id `std-markdown`).
 
 ## Objective
@@ -36,11 +36,13 @@ local tree = markdown.parse("Some *text*")
 Options: `gfm` (tables, strikethrough, task lists, autolinks; default
 true), `html` (raw HTML in the source passes through; default **false**:
 it is escaped), `heading_ids` (`id` attributes from `@std.text`'s slugs,
-unique per document), `hard_breaks` (newlines become `<br>`).
+unique per document), `hard_breaks` (newlines become `<br>`). `parse`
+uses `gfm`, `html` and `hard_breaks`; `render` uses `html` and
+`heading_ids`.
 
 ## Behavior
 
-- CommonMark 0.31 with md4c's GitHub-flavored extensions.
+- CommonMark 0.31.2 with md4c's GitHub-flavored extensions.
 - Safe by default: raw HTML is escaped and `javascript:`/`vbscript:`/
   `data:` (except images) link destinations are dropped, so rendering
   untrusted Markdown does not inject scripts; `opts.html = true` is for
@@ -77,3 +79,35 @@ Runs as a binary on the three targets.
 2. Front matter is part of `markdown` (map review), decoded with `yaml`
    and `toml`; a binary that uses `markdown` links them.
 3. Raw HTML is off by default (safe rendering of untrusted text).
+4. md4c 0.6.0, fetched, never patched: `md4c.c` and `entity.c` (its
+   named-reference table, used by the core to decode references in text
+   and attributes). The core builds the tree directly as Lua tables from
+   md4c's callbacks: consecutive text and references are merged into one
+   `text` node; code spans, code blocks and HTML blocks are leaves with a
+   `text`; inline raw HTML is an `html` node. Tight lists have no
+   paragraph nodes (md4c reports none).
+5. The renderer writes HTML as md4c's own renderer does (`'` as
+   `&#x27;`, URLs %-encoded except `~-_.+!*(),%#@?=;:/$`, `<th
+   align="…">`, task items as disabled checkboxes, `class="language-x"`
+   from the info string's first word). It walks the tree with an explicit
+   stack: 5000 nested blockquotes render.
+6. With `html = false` (the default) md4c parses raw HTML as text
+   (`MD_FLAG_NOHTML`), the renderer escapes any `html`/`html_block` node
+   of a tree built by hand, and link destinations with the schemes
+   `javascript:`, `vbscript:`, `file:` and `data:` become `""` (images
+   may use `data:image/png|gif|jpeg|webp`). Footnotes, admonitions and
+   md4c's other extensions are not enabled.
+7. `heading_ids` slug the heading's plain text with `text.slug`
+   (`section` when empty) and add `-1`, `-2`… to repeats.
+8. Front matter: the first line is exactly `---` or `+++` (spaces after
+   it allowed; a UTF-8 BOM is skipped), and it ends at the first line
+   that is the same fence; an unclosed block is no front matter. An
+   empty YAML block is `{}`; YAML that is not a mapping is `invalid`.
+9. Tests: every example of the CommonMark 0.31.2 spec and of md4c's
+   tables, strikethrough, task lists, permissive autolinks and hard
+   breaks files (each with its flags; spec examples with `html = true`),
+   compared after the normalization of the CommonMark runner
+   (`normalize.py`, ported in the test and tested with its docstring
+   cases).
+10. Size: a binary that renders Markdown is about 755 KB, as it links
+    `@std.yaml` and `@std.toml` for front matter.
