@@ -2,6 +2,7 @@
 -- (docs/specs/std-template.md). A template compiles to a Lua chunk with
 -- one line per template line, run in an environment of its data, the
 -- template helpers and the safe parts of the standard library.
+local core = require("@std.template.native")
 local fs = require("@std.fs")
 local path = require("@std.path")
 
@@ -36,6 +37,9 @@ local STDLIB = {
     unpack = unpack, string = string, table = table, math = math,
     os = {date = os.date, time = os.time},
 }
+
+-- The template functions every render defines (see run).
+local FUNCTIONS = {include = true, layout = true, escape = true, raw = true}
 
 -- Where Lua code of a tag ends in a line comment, the comment rewritten as
 -- a long comment, so what follows on the same line is still code. Skips
@@ -81,23 +85,62 @@ local function close_comment(code)
     return code
 end
 
+-- Without the spaces and tabs around a tag's code (line breaks stay).
+local function trim_spaces(s)
+    return (s:gsub("^[ \t]+", ""):gsub("[ \t]+$", ""))
+end
+
 local function line_at(source, pos)
     local _, count = source:sub(1, pos - 1):gsub("\n", "")
     return count + 1
 end
 
+-- The inputs a template declares: `---@param name type` lines of its
+-- first code block (a description goes after `#`). Returns a list of
+-- {name, optional, type}, or nil and an error message.
+local function declarations(body, name, line)
+    local params = {}
+    for text in (body .. "\n"):gmatch("(.-)\n") do
+        local param, optional, kind = text:match("^%s*%-%-%-%s*@param%s+([%a_][%w_]*)(%??)%s+(.-)%s*$")
+        if param then
+            kind = kind:gsub("%s*#.*$", "")
+            if kind == "" or kind:find("]]", 1, true) then
+                return nil, ("%s:%d: bad type for input '%s'"):format(name, line, param)
+            end
+            params[#params + 1] = {name = param, optional = optional == "?", type = kind}
+        end
+        line = line + 1
+    end
+    return params
+end
+
+-- The first line's prefix: the output functions and the data, and the
+-- declared inputs as locals (typed for LuaLS with an inline cast).
+local function preamble(params)
+    if not params or #params == 0 then return "local _p, _e, _r = ...;" end
+    local fields, names, values = {}, {}, {}
+    for i, param in ipairs(params) do
+        fields[i] = param.name .. (param.optional and "?" or "") .. ": " .. param.type
+        names[i], values[i] = param.name, "_d." .. param.name
+    end
+    return ("local _p, _e, _r, _d0 = ...; local _d = _d0 --[[@as {%s} ]]; local %s = %s;"):format(
+        table.concat(fields, ", "), table.concat(names, ", "), table.concat(values, ", "))
+end
+
 -- The Lua chunk of a template: line k of the template is line k of the
 -- chunk. The chunk receives the output functions `_p` (text), `_e`
--- (escaped value) and `_r` (raw value). Returns the code, or nil and an
--- error message.
+-- (escaped value) and `_r` (raw value), and the data. Returns the code
+-- and the declared inputs (nil when the template declares none), or nil
+-- and an error message.
 local function translate(source, name)
-    local out = {"local _p, _e, _r = ...; "}
+    local out = {""}
     local text = {}
+    local params
     local function flush()
         local s = table.concat(text)
         text = {}
         -- %q writes a line break as `\` + line break: lines stay 1:1.
-        if s ~= "" then out[#out + 1] = ("_p(%q); "):format(s) end
+        if s ~= "" then out[#out + 1] = ("_p(%q);"):format(s) end
     end
     local pos = 1
     while true do
@@ -125,11 +168,16 @@ local function translate(source, name)
                 -- Nothing but its line breaks, to keep lines 1:1.
                 out[#out + 1] = ("\n"):rep(select(2, body:gsub("\n", "")))
             elseif kind == "=" then
-                out[#out + 1] = "_e(" .. close_comment(body) .. "); "
+                out[#out + 1] = "_e(" .. close_comment(trim_spaces(body)) .. ");"
             elseif kind == "-" then
-                out[#out + 1] = "_r(" .. close_comment(body) .. "); "
+                out[#out + 1] = "_r(" .. close_comment(trim_spaces(body)) .. ");"
             else
-                out[#out + 1] = close_comment(body) .. " "
+                if not params then
+                    local err
+                    params, err = declarations(body, name, line_at(source, start))
+                    if not params then return nil, err end
+                end
+                out[#out + 1] = close_comment(trim_spaces(body))
             end
             pos = close + 2
             if trim then
@@ -142,18 +190,47 @@ local function translate(source, name)
         end
     end
     flush()
-    return table.concat(out)
+    out[1] = preamble(params)
+    -- Pieces are separated by a space, except at line breaks: no
+    -- trailing spaces in the code (it is also what editors check).
+    local code, last = {}, ""
+    for _, piece in ipairs(out) do
+        if piece ~= "" then
+            if last ~= "" and last:sub(-1) ~= "\n" and piece:sub(1, 1) ~= "\n" then code[#code + 1] = " " end
+            code[#code + 1] = piece
+            last = piece
+        end
+    end
+    return table.concat(code), params and #params > 0 and params or nil
 end
 
 -- Compiles a template of `family` (the options and the cache shared by a
 -- template and the ones it includes). Returns the compiled template
 -- `{name, chunk}`, or nil, message, code.
 local function compile_in(family, source, name)
-    local code, err = translate(source, name)
-    if not code then return nil, err, "invalid" end
-    local chunk
-    chunk, err = loadstring(code, "@" .. name)
+    local code, params = translate(source, name)
+    if not code then return nil, params, "invalid" end
+    local chunk, err = loadstring(code, "@" .. name)
     if not chunk then return nil, err, "invalid" end
+    -- With declared inputs, every other global is a typo: found on the
+    -- bytecode, before anything renders.
+    if params then
+        local uses = core.globals(chunk)
+        for i, use in ipairs(uses) do use.index = i end
+        table.sort(uses, function(a, b)
+            if a.line ~= b.line then return a.line < b.line end
+            return a.index < b.index
+        end)
+        for _, use in ipairs(uses) do
+            if use.set then
+                return nil, ("%s:%d: assignment to global '%s' (declare it with local)"):format(name, use.line, use.name),
+                    "invalid"
+            end
+            if STDLIB[use.name] == nil and FUNCTIONS[use.name] == nil and family.helpers[use.name] == nil then
+                return nil, ("%s:%d: unknown name '%s'"):format(name, use.line, use.name), "invalid"
+            end
+        end
+    end
     return {name = name, chunk = chunk, family = family}
 end
 
@@ -252,7 +329,7 @@ function run(compiled, data, stack)
     local chunk = compiled.chunk
     local previous = getfenv(chunk)
     setfenv(chunk, env)
-    local ok, err = pcall(chunk, put, put_escaped, put_raw)
+    local ok, err = pcall(chunk, put, put_escaped, put_raw, data)
     setfenv(chunk, previous)
     stack[#stack] = nil
     if not ok then error(err, 0) end
@@ -381,6 +458,29 @@ function template.render(source, data, opts)
     end
     return fn(data)
 end
+
+--- The Lua code a template compiles to, line for line: its declared
+--- inputs are locals typed for LuaLS (`--[[@as {…} ]]`). For reading what
+--- a template becomes, and for editors (`luna lsp`).
+---
+--- ```lua
+--- print(template.to_lua("<% ---@param name string %>Hi <%= name %>"))
+--- ```
+---@param source string
+---@param opts? std.template.options only `name` is used
+---@return string? code
+---@return string? err
+---@return string? code a stable error code (docs/specs/std-conventions.md)
+function template.to_lua(source, opts)
+    check_string(source, 1, "to_lua")
+    family_of(opts, "to_lua")
+    local code, err = translate(source, opts and opts.name or "template")
+    if not code then return nil, err, "invalid" end
+    return code
+end
+
+--- A value written without escaping (from `raw` in a template).
+---@class std.template.raw
 
 ---@class std.template.options
 ---@field name? string the template's name in errors (default `"template"`)

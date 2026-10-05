@@ -6,6 +6,7 @@
     "lib",
     "vendor",
     ".downloads",
-    "tests/test/fixtures/crash_syntax.lua"
+    "tests/test/fixtures/crash_syntax.lua",
+    "src/std/template/template_env.lua"
   ]
 }

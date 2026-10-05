@@ -74,7 +74,7 @@ the three targets.
   - Verify: `tests/std/template_test.lua`.
   - Files: `src/std/template/`, tests. (M)
 
-- [ ] **T14: `@std.template` LuaLS friendliness**
+- [x] **T14: `@std.template` LuaLS friendliness**
   - Acceptance: declared inputs (annotations), unknown names at compile time (native scanner), `to_lua`, helpers stub.
   - Verify: `tests/std/template_test.lua`; `xmake bootstrap`.
   - Files: `src/std/template/`, tests. (M)

@@ -1,6 +1,6 @@
 # Spec: `@std.template`
 
-Status: **in progress** (T13 done: the engine; T14: LuaLS friendliness). Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
+Status: **implemented**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
 (id `std-template`).
 
 ## Objective
@@ -83,8 +83,10 @@ standard library.
 
 - **Typed inputs.** A template declares its inputs with LuaLS
   annotations in its first code block (`---@param name type`). The
-  compiled function is annotated `---@param data {name: type, …}`, and
-  each input is a local, so code in the template uses plain names.
+  generated code types the data with an inline cast,
+  `local _d = _d0 --[[@as {name: type, …} ]]`, and each input is a
+  local, so code in the template uses plain names and LuaLS knows their
+  types (a misspelled field of a typed input is a LuaLS warning).
 - **Unknown names fail when compiling.** With declared inputs, any other
   global name is a compile error, `page.lt:7: unknown name 'tilte'`,
   found on the compiled bytecode (the reads and writes of globals), not
@@ -176,3 +178,30 @@ system, cycles; linear time (100 000 items take about ten times what
    keys) and source.
 9. The speed test checks linear growth instead of a fixed time budget:
    the std tests also run under qemu, which is several times slower.
+10. Declarations: the `---@param name type` lines (`name?` for an
+    optional input; a description goes after `#`) of the template's
+    first `<% %>` block, wherever it is. The inputs become locals on the
+    chunk's first line (lines stay 1:1). Inputs are not checked at
+    render time: a missing one is `nil`, as LuaLS's types are for the
+    editor.
+11. With declarations, `luna` reads the chunk's global names
+    (`GETGLOBAL`/`SETGLOBAL`, nested functions included) from its
+    bytecode with the native core (`@std.template.native`'s `globals`).
+    A name that is not an input, a helper of `opts.helpers`, a template
+    function or in the standard library subset is
+    `name:line: unknown name 'x'`. Any global assignment is
+    `name:line: assignment to global 'x' (declare it with local)`. The
+    first one by line is reported. Templates without declarations are
+    not checked (their names come from the data).
+12. `to_lua` returns the same code `compile` loads (one piece per tag,
+    separated by spaces, none at the end of a line), so what LuaLS sees
+    is what runs. Checked with LuaLS 3: undefined globals and fields of
+    typed inputs are reported at the template's lines. Two diagnostics
+    are artifacts of the generated code and `luna lsp` turns them off
+    for templates: `undefined-doc-param` (the `---@param` lines belong
+    to no function) and `unused-local` (`_r` when no `<%-` is used).
+13. The helpers' stub is `src/std/template/template_env.lua`
+    (`---@meta`, globals `include`, `layout`, `escape`, `raw`): for
+    `luna lsp` to load with templates only. The repository's
+    `.luarc.json` ignores it, so those globals do not appear valid in
+    ordinary Lua files.

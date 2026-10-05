@@ -164,6 +164,55 @@ test.describe("includes and layouts", function()
     end)
 end)
 
+test.describe("declared inputs (LuaLS)", function()
+    test("inputs are locals; other data is not visible", function()
+        local hello = assert(template.compile("<%\n---@param name string\n---@param title? string # optional\n%>Hi <%= name %><%= title %>"))
+        test.eq(hello({name = "<Ana>"}), "Hi &lt;Ana&gt;")
+        test.eq(hello({name = "Ana", title = "!"}), "Hi Ana!")
+        local one_line = assert(template.compile("<% ---@param n integer %><%= n * 2 %>"))
+        test.eq(one_line({n = 21}), "42")
+    end)
+
+    test("unknown names and global assignments fail when compiling", function()
+        local source = "<%\n---@param title string\n%>\n<h1><%= title %></h1>\n<p><%= tilte %></p>"
+        local fn, err, code = template.compile(source, {name = "page.lt"})
+        test.eq({fn, code, err}, {nil, "invalid", "page.lt:5: unknown name 'tilte'"})
+        _, err = template.compile("<% ---@param a string %>\n<% for i = 1, 2 do local function f() return b end end %>")
+        test.eq(err, "template:2: unknown name 'b'", "inside nested functions too")
+        _, err = template.compile("<% ---@param a string %>\n<% x = 1 %>")
+        test.eq(err, "template:2: assignment to global 'x' (declare it with local)")
+        _, err = template.compile("<% ---@param a string %><%= c %><%= b %>")
+        test.eq(err, "template:1: unknown name 'c'", "the first one in the line")
+        _, err = template.compile("<% ---@param a %>")
+        test.eq(err, "template:1: bad type for input 'a'")
+    end)
+
+    test("helpers, template functions and the standard library are known", function()
+        local source = "<% ---@param xs string[] %><% for _, x in ipairs(xs) do %><%= upper(escape(x)) %><%= raw(type(x)) %><% end %>"
+        local fn = assert(template.compile(source, {helpers = {upper = string.upper}}))
+        test.eq(fn({xs = {"<a>"}}), "&amp;LT;A&amp;GT;string")
+        test.eq(select(2, template.compile("<% ---@param t string %><% include('x', {}) layout('y') %>")), nil)
+        test.eq(select(2, template.compile(source)), "template:1: unknown name 'upper'")
+    end)
+
+    test("only the first code block declares", function()
+        local fn = assert(template.compile("<% local x = 1 %><% ---@param a string %><%= a %>"))
+        test.eq(fn({a = "data"}), "data", "no declarations: names come from data")
+    end)
+
+    test("to_lua: the annotated chunk, line for line", function()
+        local source = "<%\n---@param name string\n---@param items? {n: number}[]\n-%>\nHi <%= name %>\n"
+        local lua = assert(template.to_lua(source, {name = "hi.lt"}))
+        test.eq(lua, "local _p, _e, _r, _d0 = ...; local _d = _d0 --[[@as {name: string, items?: {n: number}[]} ]]; "
+            .. "local name, items = _d.name, _d.items;\n---@param name string\n---@param items? {n: number}[]\n\n"
+            .. "_p(\"Hi \"); _e(name); _p(\"\\\n\");")
+        test.ok(not lua:find(" \n"), "no trailing spaces")
+        test.eq(select(2, lua:gsub("\n", "")), select(2, source:gsub("\n", "")), "lines 1:1")
+        test.eq(template.to_lua("Hi <%= name %>"), "local _p, _e, _r = ...; _p(\"Hi \"); _e(name);")
+        test.eq({template.to_lua("<%= x")}, {nil, "template:1: unclosed <%=", "invalid"})
+    end)
+end)
+
 test.describe("render", function()
     test("compiles once per source and renders", function()
         test.eq(template.render("<%= a %>", {a = "<"}), "&lt;")
