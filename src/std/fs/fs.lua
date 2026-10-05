@@ -674,70 +674,13 @@ function fs.walk(dir, opts)
     end
 end
 
--- A glob component is valid when its brackets close, a backslash escapes
--- something and `**` stands alone.
-local function valid_component(c)
-    if c:find("**", 1, true) and c ~= "**" then
-        return false
-    end
-    local i = 1
-    while i <= #c do
-        local ch = c:sub(i, i)
-        if ch == "\\" then
-            if i == #c then
-                return false
-            end
-            i = i + 2
-        elseif ch == "[" then
-            local j = i + 1
-            if c:sub(j, j) == "!" or c:sub(j, j) == "^" then
-                j = j + 1
-            end
-            if c:sub(j, j) == "]" then
-                j = j + 1
-            end
-            local close = c:find("]", j, true)
-            if not close then
-                return false
-            end
-            i = close + 1
-        else
-            i = i + 1
-        end
-    end
-    return true
-end
-
 local GLOB_OPTIONS = {hidden = true, ignore_errors = true}
 
---- The paths matching `pattern`, sorted bytewise. Components are
---- `fnmatch` patterns (`*`, `?`, `[...]`); `**` alone matches zero or more
---- directories, and everything below when it is the last component. Names
---- starting with `.` match only a component that starts with `.`, unless
---- `hidden`. No match is an empty list. A directory that cannot be read
---- is an error, or skipped with `ignore_errors`.
----
---- ```lua
---- for _, file in ipairs(assert(fs.glob("tests/**/*_test.lua"))) do print(file) end
---- ```
----@param pattern string
----@param opts? {hidden?: boolean, ignore_errors?: boolean}
----@return string[]? paths
----@return string? err
----@return string? code
-function fs.glob(pattern, opts)
-    check_string(1, "glob", pattern)
-    opts = check_options(2, "fs.glob", opts, GLOB_OPTIONS)
+-- The existing paths matching one glob without braces (unsorted, maybe
+-- repeated), or nil, err, code.
+local function glob_one(pattern, opts)
     local components = {}
-    for c in pattern:gmatch("[^/]+") do
-        if not valid_component(c) then
-            return nil, ("fs.glob: invalid pattern %q"):format(pattern), "invalid"
-        end
-        components[#components + 1] = c
-    end
-    if pattern == "" then
-        return nil, "fs.glob: empty pattern", "invalid"
-    end
+    for c in pattern:gmatch("[^/]+") do components[#components + 1] = c end
 
     local function child(base, name)
         if base == "" then
@@ -813,11 +756,54 @@ function fs.glob(pattern, opts)
         bases = found
     end
 
-    local results, seen = {}, {}
+    local results = {}
     for _, p in ipairs(bases) do
-        if p ~= "" and not seen[p] and core.stat(p, false, "fs.glob") then
-            seen[p] = true
+        if p ~= "" and core.stat(p, false, "fs.glob") then
             results[#results + 1] = p
+        end
+    end
+    return results
+end
+
+--- The paths matching `pattern`, sorted bytewise: `*`, `?`, `[...]`,
+--- `**` (zero or more directories as a whole component, everything below
+--- when last), `{a,b}` alternatives and `\` escapes, the rules of
+--- `@std.pattern` and `@std.embed` (one matcher, src/std/glob.h). Names
+--- starting with `.` match only a component that starts with `.`, unless
+--- `hidden`. No match is an empty list. A directory that cannot be read
+--- is an error, or skipped with `ignore_errors`.
+---
+--- ```lua
+--- for _, file in ipairs(assert(fs.glob("src/**/*.{c,h}"))) do print(file) end
+--- ```
+---@param pattern string
+---@param opts? {hidden?: boolean, ignore_errors?: boolean}
+---@return string[]? paths
+---@return string? err
+---@return string? code
+function fs.glob(pattern, opts)
+    check_string(1, "glob", pattern)
+    opts = check_options(2, "fs.glob", opts, GLOB_OPTIONS)
+    if pattern == "" then
+        return nil, "fs.glob: empty pattern", "invalid"
+    end
+    local problem = core.glob_check(pattern)
+    local alternatives = not problem and core.glob_expand(pattern)
+    if problem or not alternatives then
+        local _, err = core.glob_expand(pattern)
+        return nil, ("fs.glob: invalid pattern %q: %s"):format(pattern, problem or err), "invalid"
+    end
+    local results, seen = {}, {}
+    for _, alternative in ipairs(alternatives) do
+        local found, err, code = glob_one(alternative, opts)
+        if not found then
+            return nil, err, code
+        end
+        for _, p in ipairs(found) do
+            if not seen[p] then
+                seen[p] = true
+                results[#results + 1] = p
+            end
         end
     end
     return core.sort(results)

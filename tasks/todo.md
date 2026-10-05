@@ -28,13 +28,13 @@ that touch what is linked into luna also need `xmake bootstrap`. Every
   - Verify: `tests/std/math_test.lua`.
   - Files: `src/std/math/`, tests. (S)
 
-- [ ] **T6: the shared glob matcher and `@std.pattern`**
+- [x] **T6: the shared glob matcher and `@std.pattern`**
   - Acceptance: `src/std/glob.h` used by `fs.glob`, `@std.embed` and `@std.pattern`; braces everywhere; fs and embed tests unchanged; a shared case table agrees in the three.
   - Verify: `tests/std/{pattern,fs,embed}_test.lua`, `tests/build/`; `xmake bootstrap`.
   - Files: `src/std/glob.h`, `src/std/{fs,embed,pattern}/`, tests. (M)
 
 ### Checkpoint 1
-- [ ] `sh tests/run.sh all` and `xmake bootstrap` green
+- [x] `sh tests/run.sh all` and `xmake bootstrap` green
 
 - [ ] **T7: `@std.collections`**
   - Acceptance: every type, insertion order, stated complexity.

@@ -1,6 +1,6 @@
 # Spec: `@std.pattern` and the shared glob matcher
 
-Status: **draft**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
+Status: **implemented**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
 (id `std-pattern`, decision 5).
 
 ## Objective
@@ -79,3 +79,21 @@ unchanged and gain brace cases. Runs as a binary on the three targets.
 
 1. One header-only matcher instead of `fnmatch` (musl's has no braces,
    and three implementations would drift).
+2. Braces are expanded before matching (at most 1024 alternatives; more
+   is an invalid pattern): an alternative may contain `/`, and
+   `{,x}` gives an empty alternative. A brace group without a comma
+   (`{a}`) is just its content.
+3. Components are matched with one backtracking point per `*` (O(pattern
+   × name)); whole paths with `**` use a memo table (O(components²)). A
+   pathological pattern on a 500-character string takes microseconds.
+4. `[...]` members and `?` are UTF-8 characters (an invalid byte is one
+   character); ranges compare code points; `case = false` folds ASCII
+   only. A `/` inside a set is an error (sets match one character of a
+   component).
+5. `**` must be a whole component (`a**` is an error, as in fs.glob
+   before); with the leading-dot rule it does not enter hidden
+   directories.
+6. `fs.glob`, `embed.files` and `pattern.match` are tested against one
+   table of cases (`tests/std/pattern_cases.lua`) on a fixture tree;
+   embed's part runs under `luna run` only (its patterns come from the
+   table, and a binary needs literal declarations).

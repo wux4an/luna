@@ -162,7 +162,8 @@ sorted by name:
   error.
 
 **`fs.glob(pattern, opts)`**: `pattern` is a path whose components are
-`fnmatch(3)` patterns (`*`, `?`, `[…]`) plus `**` as a whole component,
+glob patterns (`*`, `?`, `[…]`, `\` escapes; `{a,b}` alternatives,
+which may span components) plus `**` as a whole component,
 matching zero or more directories (not following links); as the last
 component, `**` matches everything below (`src/**`). Like shells, `*`, `?` and `**` do not
 match names that start with `.` unless the pattern component starts with
@@ -229,9 +230,9 @@ The current directory itself is `env.cwd()`/`env.chdir()` in
   are replaced by `@std.fs`'s core, so `luna build`/`luna test` and user
   programs share one implementation.
 - `glob` and `walk` are Lua over the core's `list`/`stat`, plus `match`
-  (`fnmatch(3)` of one component, `FNM_PERIOD` unless `hidden`) and a
-  bytewise `sort`: the same component rules as `@std.embed`, whose matcher
-  is left untouched.
+  (one component with the shared matcher, `src/std/glob.h`; the
+  leading-dot rule unless `hidden`), `glob_check`, `glob_expand` (braces)
+  and a bytewise `sort`: the rules of `@std.embed` and `@std.pattern`.
 
 ## Testing strategy
 

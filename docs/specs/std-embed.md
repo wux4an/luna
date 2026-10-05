@@ -57,9 +57,10 @@ local schema = embed.file("schema.sql")   -- a string
   function or in nested functions (as an upvalue). `std.embed` is accepted
   too.
 - Patterns are relative to the **directory of the declaring file** and use
-  `/`. Each component is an `fnmatch(3)` pattern (`*`, `?`, `[...]`) with
-  `FNM_PERIOD`: a leading `.` must be matched explicitly. No `.` or `..`
-  components, no leading or trailing `/`, no empty components.
+  `/`. They follow the glob rules shared with `fs.glob` and
+  `@std.pattern` (`*`, `?`, `[...]`, `**`, `{a,b}`, `\` escapes;
+  docs/specs/std-pattern.md): a leading `.` must be matched explicitly. No
+  `.` or `..` components, no leading or trailing `/`, no empty components.
 - A pattern that names a directory embeds its whole tree, skipping entries
   whose name starts with `.`; a hidden file named explicitly (or matched by
   a pattern component that starts with `.`) is included.
@@ -169,3 +170,9 @@ local schema = embed.file("schema.sql")   -- a string
 10. The shared fixture tree lives in `tests/std/embed_data/`, next to the
     `@std.embed` test that declares it (patterns are relative to the
     declaring file); `tests/build/fixtures/embed/` is the build program.
+12. Round 3: the matcher is the shared one (`src/std/glob.h`) instead of
+    `fnmatch(3)`, which replaces decision 6: the same component rules
+    (the leading-dot rule included), plus `**` and `{a,b}` (braces are
+    expanded before the walk, so an alternative may contain `/`), and
+    syntax errors named in the message (`invalid pattern "x[": an
+    unclosed [`).
