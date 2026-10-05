@@ -1,6 +1,6 @@
 # Spec: `@std.iter`
 
-Status: **draft**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
+Status: **implemented**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
 (id `std-iter`).
 
 ## Objective
@@ -57,3 +57,12 @@ multi-value steps; single use. Runs as a binary on the three targets.
 ## Decisions
 
 1. Closures, not coroutines.
+2. A step whose first value is `nil` ends the iterator (as in a `for`
+   loop); `map` returning `nil` first therefore ends it too.
+3. Steps that build collections (`collect`, `chunks`, `windows`,
+   `unique`, `sum`, `min`, `max`, `join`) use each step's first value;
+   `to_map` uses the first two; `map`, `filter`, `tap`, `each`, `any`
+   and `all` receive all of them.
+4. `iter.pairs` follows `next` (unordered); `tablex.items` gives a sorted
+   list when order matters. `iter.chars` splits UTF-8 (an invalid byte is
+   its own item).
