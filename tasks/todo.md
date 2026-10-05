@@ -18,7 +18,7 @@ that touch what is linked into luna also need `xmake bootstrap`. Every
   - Verify: `tests/std/iter_test.lua`.
   - Files: `src/std/iter/`, tests. (S)
 
-- [ ] **T4: `@std.class`**
+- [x] **T4: `@std.class`**
   - Acceptance: inheritance, `super`, metamethods, mixins, properties; the LuaLS example without warnings.
   - Verify: `tests/std/class_test.lua`.
   - Files: `src/std/class/`, tests. (S)
