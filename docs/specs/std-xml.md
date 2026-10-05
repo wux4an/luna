@@ -1,6 +1,6 @@
 # Spec: `@std.xml`
 
-Status: **draft**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
+Status: **implemented**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
 (id `std-xml`).
 
 ## Objective
@@ -54,7 +54,7 @@ descendants, `*`, `..`, predicates `[@attr]`, `[@attr='v']`, `[n]`
 `xml.parser(handlers, opts?)` → a parser with `feed(chunk)` and `close()`
 (each returns `true` or `nil, message, "invalid"`). Handlers: `start(tag,
 attrs)`, `finish(tag)`, `text(s)` (merged runs of character data),
-`comment(s)`, `pi(target, data)`, `doctype(name)`.
+`comment(s)`, `pi(target, data)`, `doctype(name)`. Options: `namespaces`.
 
 ### Writing
 
@@ -99,3 +99,46 @@ input. Runs as a binary on the three targets.
    entities off (map review).
 2. Elements are plain tables (tag, attrs, children in the array part):
    easy to build by hand for `encode` and to walk with `ipairs`.
+3. expat 2.8.5 is fetched, never patched. Its configuration is
+   `src/std/xml/expat_config.h` (installed by the lock's `overlay`):
+   getrandom for the hash salt, internal DTDs and general entities with
+   expat's amplification limits (`XML_DTD`, `XML_GE`), namespaces. Only
+   the parser's sources are installed; `xcsinc.c`, which `xmlparse.c`
+   #includes and which does not compile alone, goes to
+   `deps/expat/included/`, an include path that is never compiled (a
+   general rule of the build, see AGENTS.md).
+4. No external entity handler is installed and parameter entities are
+   never parsed: external entities and DTDs are not loaded (a reference
+   to one is skipped). Billion laughs fails with expat's "limit on input
+   amplification factor" error.
+5. The core batches events per `feed` (kind, then values, in one list)
+   and merges character data, so Lua is called once per chunk, not per
+   event; streaming handlers run after expat has read the chunk. The
+   events before an error are delivered, then `feed` fails; a failed
+   parser keeps failing with the same message.
+6. Names with `namespaces` are `"{uri}local"`; unprefixed attributes have
+   no namespace (as XML Namespaces says) and stay `local`; `xmlns`
+   attributes are consumed.
+7. Paths: a leading `/` matches the element itself (`/rss/channel`), a
+   leading `//` searches it and its descendants, `[n]` counts among a
+   step's matches for each context (XPath's rule), `text()` gives each
+   matched element's own text (its direct text children, joined), and
+   matches come in document order without duplicates. An invalid path
+   raises (it is a programming error).
+8. Writing: attributes sorted; `&<>"'` escaped in attributes plus TAB,
+   LF and CR as character references (so they survive attribute
+   normalization); `&<>` in text. `pretty` indents only elements whose
+   children are all elements: mixed content is written as is, so text
+   never changes. Names are checked (XML name characters, or
+   `"{uri}local"`); a cycle, a comment with `--` and other child types
+   raise.
+9. Trees, queries and writing walk with explicit stacks: a document
+   nested deeper than Lua's call limit still works.
+10. The W3C suite: James Clark's xmltest, fetched at `20130923` into
+    `build/testdata/xmltest/`. Every standalone valid document (120) must
+    give its canonical output, computed from the streaming parser
+    (attributes sorted, PIs kept); 4 outputs are Clark's second form
+    (with NOTATION declarations, which the parser does not report): those
+    documents must parse, their output is not compared. Every not
+    well-formed one (186) must be rejected.
+11. Size: a binary that parses XML is about 445 KB.

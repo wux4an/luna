@@ -89,13 +89,13 @@ the three targets.
   - Verify: `tests/std/yaml_test.lua`.
   - Files: `src/std/yaml/`, tests. (M)
 
-- [ ] **T17: `@std.xml`**
+- [x] **T17: `@std.xml`**
   - Acceptance: expat fetched; tree, SAX, queries, encode; hostile documents rejected; W3C selection.
   - Verify: `tests/std/xml_test.lua`; `xmake bootstrap`.
   - Files: `src/std/xml/`, `scripts/deps.lock`, tests. (L)
 
 ### Checkpoint 3
-- [ ] `xmake smoke` and `xmake bootstrap` green
+- [x] `xmake smoke` and `xmake bootstrap` green
 
 - [ ] **T18: `@std.markdown`**
   - Acceptance: md4c fetched; tree, Lua renderer, safe defaults, heading ids, front matter; every CommonMark example.
