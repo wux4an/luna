@@ -1,6 +1,6 @@
 # Spec: `@std.class`
 
-Status: **draft**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
+Status: **implemented**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
 (id `std-class`).
 
 ## Objective
@@ -14,8 +14,9 @@ programs.
 ```lua
 local class = require("@std.class")
 
----@class Animal
+---@class Animal: std.class.Class
 ---@field name string
+---@overload fun(name: string): Animal
 local Animal = class("Animal")
 
 function Animal:init(name) self.name = name end
@@ -23,6 +24,8 @@ function Animal:speak() return "..." end
 function Animal:__tostring() return self.name end
 
 ---@class Dog: Animal
+---@field breed string
+---@overload fun(name: string, breed: string): Dog
 local Dog = class("Dog", Animal)
 
 function Dog:init(name, breed)
@@ -53,10 +56,11 @@ print(rex:speak(), tostring(rex), class.is_instance(rex, Animal))   --> woof Rex
 
 ## LuaLS
 
-The annotation pattern above is the documented way: `---@class Dog:
-Animal` on the local that receives `class(...)`, and fields annotated on
-the class. `class()` is annotated to return a table that LuaLS refines
-with that `---@class`. The example above is checked with LuaLS while the
+The annotation pattern above is the documented way: the root class
+declares `---@class Animal: std.class.Class` (so `super`, `new`,
+`include` and `property` are known), a subclass `---@class Dog: Animal`,
+fields are annotated on the class, and `---@overload fun(...): Dog`
+types the instances made by calling it (without it they are `any`). The example above is checked with LuaLS while the
 module is written (no warnings), as `@std.template`'s output was.
 
 ## Technical design
@@ -81,3 +85,15 @@ and instances. Runs as a binary.
 
 1. `Dog.super.init(self, ...)` instead of a magic `self:super()`: it is
    explicit and LuaLS follows it.
+2. A class is a proxy (an empty table) in front of two hidden tables:
+   its fields (chained to the parent's, so method lookup stays a table
+   lookup) and the instances' metatable (with the metamethods). Every
+   assignment to the class goes through the proxy, so a metamethod or a
+   property defined on a parent at any time reaches its subclasses, while
+   a subclass's own definitions are kept. `getmetatable(obj)` is that
+   hidden metatable: use `class.of(obj)` for the class.
+3. `name` and `super` cannot be reassigned; reading them on an instance
+   reads the instance's own fields (an instance's `name` is not the
+   class's).
+4. Checked with LuaLS: the example has no warnings, and a misspelled
+   field of an instance is reported.
