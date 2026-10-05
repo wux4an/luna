@@ -1,6 +1,6 @@
 # Spec: `@std.yaml`
 
-Status: **draft**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
+Status: **in progress** (T15 done: decoding; T16: encoding). Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
 (id `std-yaml`).
 
 ## Objective
@@ -40,7 +40,7 @@ print(yaml.encode({name = "luna", tags = {"lua", "c"}}))
 | `yaml.decode_all(text, opts?)` | A list with every document |
 | `yaml.encode(value, opts?)` | Block-style YAML (`opts.indent`, default 2) |
 | `yaml.encode_all(list, opts?)` | Documents separated by `---` |
-| `yaml.null` | The value of `null`/`~` in collections (`nil` at the top level) |
+| `yaml.null` | The value of `null`/`~`/empty, in collections and as a whole document |
 
 ### Types (YAML 1.2 Core Schema)
 
@@ -116,3 +116,39 @@ Runs as a binary on the three targets.
    attacks, faithful to the document).
 4. `yaml.null` and `yaml.array` are YAML's own markers (as `json.null`
    and `json.array` are JSON's): no dependency between the two modules.
+5. libyaml is fetched, never patched: its `api.c` is installed as
+   `api.inc` and compiled by `src/std/yaml/libyaml_api.c`, which defines
+   the version macros its configure script writes in `config.h` (the
+   other sources need no configuration and are compiled as they are).
+   `loader.c` and `dumper.c` (libyaml's document API) are not used.
+6. `decode` reads the first document and stops: what follows it is not
+   parsed (errors there are not reported). `decode_all` reads the whole
+   stream.
+7. Duplicate keys are `invalid`, with the key's position, also when the
+   same node (an alias) is used as two keys; NaN keys are `invalid`.
+8. Integers beyond int64's range are floats (rounded correctly by
+   `strtod`; octal ones accumulated). `!!float` turns any integer into a
+   float.
+9. Tags: libyaml resolves `%TAG` handles; YAML's own tags are named
+   `!!x` and others by their full tag (`!point`,
+   `tag:example.com,2000:app/foo`). A value with another tag goes to
+   `opts.tags[tag]`, then `!!binary` (base64, whitespace ignored), else
+   it is `unknown tag !x` (`invalid`). `!` (non-specific) is a string.
+   An error raised by an `opts.tags` function propagates. An anchor on a
+   tagged collection names the converted value (inside the collection,
+   an alias to it sees the table being built).
+10. `<<` is a merge key when it is a plain scalar without a tag, or
+    tagged `!!merge`; a quoted `"<<"` is an ordinary key. Merges are
+    applied when the mapping ends, so the mapping's own keys win
+    wherever they are written.
+11. `yaml.null` is a userdata (`newproxy`): it cannot be changed or
+    iterated by mistake, and `tostring` gives `yaml.null`.
+12. The YAML test suite is fetched at `data-2022-01-17` into
+    `build/testdata/`. The test runs every case (any tag keeps its
+    value) except those named in it, grouped by reason: 51 valid
+    documents libyaml 0.2.5 rejects, 16 invalid ones it accepts, 5 its
+    scanner reads differently (`?x` in flow collections, trailing
+    spaces in block scalars, `:` in anchors), and one duplicate key by
+    decision 7.
+13. Size: a binary that decodes YAML is about 375 KB (with
+    `@std.encoding` for `!!binary` and `@std.int64`).

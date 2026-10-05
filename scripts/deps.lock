@@ -154,3 +154,27 @@ license = "MIT"
 root    = "html5lib-tests-9329e64694e7835d0dcff9811e22856ef6ad16f9"
 dest    = "build/testdata/html5lib-tests"
 files   = ["LICENSE", "tree-construction/*.dat"]
+
+# @std.yaml: libyaml's event parser and emitter. api.c is installed as
+# api.inc and compiled by src/std/yaml/libyaml_api.c, which defines the
+# version macros its build system would put in config.h. loader.c and
+# dumper.c (the document API) are not used.
+[libyaml]
+version = "0.2.5"
+url     = "https://github.com/yaml/libyaml/releases/download/0.2.5/yaml-0.2.5.tar.gz"
+sha256  = "c642ae9b75fee120b2d96c712538bd2cf283228d2337df2cf2988e3c02678ef4"
+license = "MIT"
+root    = "yaml-0.2.5"
+dest    = "src/std/yaml/deps/libyaml"
+files   = ["License", "include/yaml.h => yaml.h", "src/yaml_private.h => yaml_private.h", "src/api.c => api.inc", "src/reader.c => reader.c", "src/scanner.c => scanner.c", "src/parser.c => parser.c", "src/emitter.c => emitter.c", "src/writer.c => writer.c"]
+
+# Test data, not code: the YAML test suite's cases (in.yaml, in.json,
+# error), read by tests/std/yaml_test.lua from the repository root.
+[yaml_test_suite]
+version = "data-2022-01-17"
+url     = "https://github.com/yaml/yaml-test-suite/archive/refs/tags/data-2022-01-17.tar.gz"
+sha256  = "ccae49c1d010d27c20d315969a97752f95b14642fc1e73755db4eb2df4bb0256"
+license = "MIT"
+root    = "yaml-test-suite-data-2022-01-17"
+dest    = "build/testdata/yaml-test-suite"
+files   = ["**"]

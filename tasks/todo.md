@@ -79,7 +79,7 @@ the three targets.
   - Verify: `tests/std/template_test.lua`; `xmake bootstrap`.
   - Files: `src/std/template/`, tests. (M)
 
-- [ ] **T15: `@std.yaml` decoding**
+- [x] **T15: `@std.yaml` decoding**
   - Acceptance: libyaml fetched; Core Schema; anchors (shared), merges, tags, multi-document, int64; YAML test suite selection.
   - Verify: `tests/std/yaml_test.lua`; `xmake bootstrap`.
   - Files: `src/std/yaml/`, `scripts/deps.lock`, tests. (L)
