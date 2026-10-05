@@ -183,3 +183,29 @@ root    = "yaml-test-suite-data-2022-01-17"
 dest    = "build/testdata/yaml-test-suite"
 files   = ["**"]
 
+# @std.xml: expat's parser. Only the sources the parser needs on Linux
+# (xmltok_impl.c and xmltok_ns.c are #included by xmltok.c and compile to
+# nothing alone; xcsinc.c, #included by xmlparse.c, does not compile alone
+# and goes to included/); the configuration its build system would
+# generate is src/std/xml/expat_config.h.
+[expat]
+version = "2.8.5"
+url     = "https://github.com/libexpat/libexpat/releases/download/R_2_8_5/expat-2.8.5.tar.gz"
+sha256  = "920dde485e15eda0cce8d2310b41d492c534e5e3d89ad407a0b4176dd2ff88fe"
+license = "MIT"
+root    = "expat-2.8.5"
+dest    = "src/std/xml/deps/expat"
+files   = ["COPYING", "lib/*.h => .", "lib/xmlparse.c => xmlparse.c", "lib/xmlrole.c => xmlrole.c", "lib/xmltok.c => xmltok.c", "lib/xmltok_impl.c => xmltok_impl.c", "lib/xmltok_ns.c => xmltok_ns.c", "lib/random_getrandom.c => random_getrandom.c", "lib/xcsinc.c => included/xcsinc.c"]
+overlay = ["src/std/xml/expat_config.h => expat_config.h"]
+
+# Test data, not code: James Clark's XML tests from the W3C conformance
+# suite (standalone documents: valid ones with their canonical output, and
+# not well-formed ones), read by tests/std/xml_test.lua from the root.
+[xmlconf]
+version = "20130923"
+url     = "https://www.w3.org/XML/Test/xmlts20130923.tar.gz"
+sha256  = "9b61db9f5dbffa545f4b8d78422167083a8568c59bd1129f94138f936cf6fc1f"
+license = "W3C"
+root    = "xmlconf/xmltest"
+dest    = "build/testdata/xmltest"
+files   = ["readme.html", "valid/sa/**", "not-wf/sa/*.xml"]
