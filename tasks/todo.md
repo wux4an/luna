@@ -23,7 +23,7 @@ that touch what is linked into luna also need `xmake bootstrap`. Every
   - Verify: `tests/std/class_test.lua`.
   - Files: `src/std/class/`, tests. (S)
 
-- [ ] **T5: `@std.math`**
+- [x] **T5: `@std.math`**
   - Acceptance: rounding modes, gcd/lcm, statistics matching NumPy's defaults.
   - Verify: `tests/std/math_test.lua`.
   - Files: `src/std/math/`, tests. (S)

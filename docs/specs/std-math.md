@@ -1,6 +1,6 @@
 # Spec: `@std.math`
 
-Status: **draft**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
+Status: **implemented**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
 (id `std-math`).
 
 ## Objective
@@ -58,3 +58,10 @@ values whose naive sum loses precision. Runs as a binary.
 
 1. Named `@std.math` (it complements, never replaces, Lua's `math`);
    the examples bind it as `math2`.
+2. Rounding compares the fraction `y - floor(y)` (exact for doubles)
+   instead of `floor(y + 0.5)`, which rounds 0.49999999999999994 up.
+   With `digits`, the binary value is rounded (1.005 → 1.0, as Python).
+3. `mode` returns the first value seen among the most frequent ones;
+   `gcd`/`lcm` take any number of integers and are non-negative.
+4. `approx_equal` is Python's `math.isclose` (relative 1e-9, absolute 0
+   by default).
