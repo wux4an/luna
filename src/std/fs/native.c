@@ -17,6 +17,7 @@
 #define _GNU_SOURCE /* mkostemp */
 
 #include "std/errors.h"
+#include "std/glob.h"
 #include "std/std.h"
 
 #include "lauxlib.h"
@@ -24,7 +25,6 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
-#include <fnmatch.h>
 #include <limits.h>
 #include <math.h>
 #include <poll.h>
@@ -666,13 +666,45 @@ static int core_temp(lua_State *L) {
 
 /* --- Patterns ---------------------------------------------------------------------- */
 
-/* match(pattern, name, period) -> boolean: fnmatch(3) of one path
- * component; with `period` a leading '.' must be matched explicitly. */
+/* match(pattern, name, period) -> boolean: one path component against a
+ * glob component (std/glob.h, shared with @std.pattern and @std.embed);
+ * with `period` a leading '.' must be matched explicitly. */
 static int core_match(lua_State *L) {
-    const char *pattern = luaL_checkstring(L, 1);
-    const char *name = luaL_checkstring(L, 2);
-    int flags = lua_toboolean(L, 3) ? FNM_PERIOD : 0;
-    lua_pushboolean(L, fnmatch(pattern, name, flags) == 0);
+    size_t pn, sn;
+    const char *pattern = luaL_checklstring(L, 1, &pn);
+    const char *name = luaL_checklstring(L, 2, &sn);
+    lua_pushboolean(L, luna_glob_match_component(pattern, pn, name, sn, lua_toboolean(L, 3) ? LUNA_GLOB_PERIOD : 0));
+    return 1;
+}
+
+/* glob_check(pattern) -> nil | what is wrong with it */
+static int core_glob_check(lua_State *L) {
+    const char *problem = luna_glob_check(luaL_checkstring(L, 1));
+    if (problem)
+        lua_pushstring(L, problem);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+static int push_alternative(const char *text, size_t length, void *data) {
+    lua_State *L = (lua_State *)data;
+    lua_pushlstring(L, text, length);
+    lua_rawseti(L, -2, (int)lua_objlen(L, -2) + 1);
+    return 0;
+}
+
+/* glob_expand(pattern) -> {alternatives} | nil, message: braces expanded */
+static int core_glob_expand(lua_State *L) {
+    lua_newtable(L);
+    int status = luna_glob_expand(luaL_checkstring(L, 1), push_alternative, L);
+    if (status == -1) {
+        lua_pushnil(L);
+        lua_pushfstring(L, "more than %d alternatives", LUNA_GLOB_MAX_EXPANSIONS);
+        return 2;
+    }
+    if (status != 0)
+        return luaL_error(L, "fs.glob: out of memory");
     return 1;
 }
 
@@ -1247,7 +1279,7 @@ int luaopen_std_fs_native(lua_State *L) {
         {"remove", core_remove},       {"rename", core_rename},       {"stat", core_stat},
         {"symlink", core_symlink},     {"temp", core_temp},           {"touch", core_touch},
         {"write", core_write},         {"open", core_open},           {"stream", core_stream},
-        {"match", core_match},         {"sort", core_sort},           {"clock", core_clock},
+        {"match", core_match},         {"glob_check", core_glob_check}, {"glob_expand", core_glob_expand},         {"sort", core_sort},           {"clock", core_clock},
         {"pause", core_pause},         {"notify", core_notify},       {NULL, NULL},
     };
     register_file_type(L);

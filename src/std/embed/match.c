@@ -16,9 +16,9 @@
  */
 
 #include "match.h"
+#include "std/glob.h"
 
 #include <dirent.h>
-#include <fnmatch.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -115,6 +115,11 @@ static int kind(const char *path) {
     return S_ISREG(info.st_mode) ? 1 : S_ISDIR(info.st_mode) ? 2 : 0;
 }
 
+/* `rel` joined with a name ("" is the base itself). */
+static char *join_rel(const char *rel, const char *name) {
+    return *rel ? join(rel, name) : strdup(name);
+}
+
 /* Adds every file under the directory `full` (`rel` relative to the base),
  * skipping hidden entries. */
 static void add_tree(struct matcher *m, const char *full, const char *rel) {
@@ -127,7 +132,7 @@ static void add_tree(struct matcher *m, const char *full, const char *rel) {
         if (!names[i] || names[i][0] == '.')
             continue;
         char *child = join(full, names[i]);
-        char *child_rel = join(rel, names[i]);
+        char *child_rel = join_rel(rel, names[i]);
         if (!child || !child_rel)
             fail(m, "%s", "out of memory");
         else if (kind(child) == 1)
@@ -146,16 +151,46 @@ static void add_tree(struct matcher *m, const char *full, const char *rel) {
  * for the base itself). */
 static void walk(struct matcher *m, char **components, size_t n, size_t index,
                  const char *full, const char *rel) {
+    const char *component = components[index];
+    if (strcmp(component, "**") == 0) {
+        /* Zero directories here; then one more for each visible subdirectory.
+         * Last, it is everything below. */
+        if (index + 1 == n) {
+            add_tree(m, full, rel);
+            return;
+        }
+        walk(m, components, n, index + 1, full, rel);
+        size_t count;
+        char **names = list_dir(full, &count);
+        if (!names)
+            return;
+        qsort(names, count, sizeof(char *), compare_names);
+        for (size_t i = 0; i < count && !m->failed; ++i) {
+            if (!names[i] || names[i][0] == '.')
+                continue;
+            char *child = join(full, names[i]);
+            char *child_rel = join_rel(rel, names[i]);
+            if (!child || !child_rel)
+                fail(m, "%s", "out of memory");
+            else if (kind(child) == 2)
+                walk(m, components, n, index, child, child_rel);
+            free(child);
+            free(child_rel);
+        }
+        free_names(names, count);
+        return;
+    }
     size_t count;
     char **names = list_dir(full, &count);
     if (!names)
         return;
     qsort(names, count, sizeof(char *), compare_names);
+    size_t length = strlen(component);
     for (size_t i = 0; i < count && !m->failed; ++i) {
-        if (!names[i] || fnmatch(components[index], names[i], FNM_PERIOD) != 0)
+        if (!names[i] || !luna_glob_match_component(component, length, names[i], strlen(names[i]), LUNA_GLOB_PERIOD))
             continue;
         char *child = join(full, names[i]);
-        char *child_rel = *rel ? join(rel, names[i]) : strdup(names[i]);
+        char *child_rel = join_rel(rel, names[i]);
         if (!child || !child_rel) {
             fail(m, "%s", "out of memory");
         } else {
@@ -209,26 +244,56 @@ static char **split(const char *pattern, char **copy, size_t *n) {
     return components;
 }
 
+/* One alternative of a pattern (braces expanded): walked under the base. */
+struct expansion {
+    struct matcher *m;
+    const char *dir;
+    const char *pattern; /* as written, for messages */
+};
+
+static int walk_alternative(const char *text, size_t length, void *data) {
+    struct expansion *e = (struct expansion *)data;
+    struct matcher *m = e->m;
+    char *alternative = strndup(text, length);
+    if (!alternative) {
+        fail(m, "%s", "out of memory");
+        return 1;
+    }
+    char *copy;
+    size_t n;
+    char **components = split(alternative, &copy, &n);
+    if (!components)
+        fail(m, "invalid pattern \"%s\": it must be a relative path without . or .. components", e->pattern);
+    else
+        walk(m, components, n, 0, e->dir, "");
+    free(components);
+    free(copy);
+    free(alternative);
+    return m->failed;
+}
+
 int luna_embed_match(const char *dir, const char *const *patterns, size_t count,
                      struct luna_embed_list *out, char *err, size_t err_size) {
     out->paths = NULL;
     out->count = 0;
     struct matcher m = {out, 0, 0, err, err_size, 0};
     for (size_t i = 0; i < count && !m.failed; ++i) {
-        char *copy;
-        size_t n;
-        char **components = split(patterns[i], &copy, &n);
-        if (!components) {
-            fail(&m, "invalid pattern \"%s\": it must be a relative path without . or .. components",
-                 patterns[i]);
-        } else {
-            m.matched = 0;
-            walk(&m, components, n, 0, dir, "");
-            if (!m.failed && m.matched == 0)
-                fail(&m, "pattern \"%s\": no matching files", patterns[i]);
+        const char *problem = luna_glob_check(patterns[i]);
+        if (problem) {
+            if (!m.failed)
+                snprintf(err, err_size, "invalid pattern \"%s\": %s", patterns[i], problem);
+            m.failed = 1;
+            break;
         }
-        free(components);
-        free(copy);
+        m.matched = 0;
+        struct expansion e = {&m, dir, patterns[i]};
+        int status = luna_glob_expand(patterns[i], walk_alternative, &e);
+        if (status == -1)
+            fail(&m, "invalid pattern \"%s\": too many alternatives", patterns[i]);
+        else if (status == -2)
+            fail(&m, "%s", "out of memory");
+        if (!m.failed && m.matched == 0)
+            fail(&m, "pattern \"%s\": no matching files", patterns[i]);
     }
     if (m.failed) {
         luna_embed_list_free(out);
