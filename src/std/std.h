@@ -45,5 +45,6 @@ int luaopen_std_template_native(lua_State *L);
 int luaopen_std_time_native(lua_State *L);
 int luaopen_std_toml(lua_State *L);
 int luaopen_std_utf8_native(lua_State *L);
+int luaopen_std_yaml_native(lua_State *L);
 
 #endif
