@@ -84,7 +84,7 @@ the three targets.
   - Verify: `tests/std/yaml_test.lua`; `xmake bootstrap`.
   - Files: `src/std/yaml/`, `scripts/deps.lock`, tests. (L)
 
-- [ ] **T16: `@std.yaml` encoding**
+- [x] **T16: `@std.yaml` encoding**
   - Acceptance: deterministic block output, quoting rules, round trips.
   - Verify: `tests/std/yaml_test.lua`.
   - Files: `src/std/yaml/`, tests. (M)

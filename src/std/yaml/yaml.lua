@@ -113,6 +113,58 @@ function yaml.decode_all(text, opts)
     return core.decode(text, true, yaml.null, ARRAY, tag_handler(opts))
 end
 
+local function indent_of(opts, func)
+    if opts == nil then return 2 end
+    if type(opts) ~= "table" then
+        error(("bad argument #2 to '%s' (table expected, got %s)"):format(func, type(opts)), 3)
+    end
+    local indent = opts.indent
+    if indent == nil then return 2 end
+    if type(indent) ~= "number" or indent ~= math.floor(indent) or indent < 2 or indent > 9 then
+        error(func .. ": opts.indent must be an integer from 2 to 9", 3)
+    end
+    return indent
+end
+
+--- Writes a value as block-style YAML: keys sorted (null, numbers,
+--- strings, booleans), strings quoted only when they would read back as
+--- something else, text with line breaks as `|` blocks, bytes that are
+--- not UTF-8 as `!!binary`. Sequences are tables marked with
+--- `yaml.array` or with keys 1..n; an empty unmarked table is `{}`.
+--- Cycles, functions, threads and other userdata raise.
+---
+--- ```lua
+--- print(yaml.encode({name = "luna", tags = {"lua", "c"}}))
+--- --> name: luna
+--- --> tags:
+--- --> - lua
+--- --> - c
+--- ```
+---@param value any
+---@param opts? std.yaml.encode_options
+---@return string
+function yaml.encode(value, opts)
+    return core.encode(value, false, indent_of(opts, "encode"), yaml.null, ARRAY)
+end
+
+--- Writes several documents, each after `---`.
+---
+--- ```lua
+--- io.write(yaml.encode_all({{kind = "Service"}, {kind = "Deployment"}}))
+--- ```
+---@param documents any[]
+---@param opts? std.yaml.encode_options
+---@return string
+function yaml.encode_all(documents, opts)
+    if type(documents) ~= "table" then
+        error(("bad argument #1 to 'encode_all' (table expected, got %s)"):format(type(documents)), 2)
+    end
+    return core.encode(documents, true, indent_of(opts, "encode_all"), yaml.null, ARRAY)
+end
+
+---@class std.yaml.encode_options
+---@field indent? integer spaces per level, 2 to 9 (default 2)
+
 ---@class std.yaml.decode_options
 ---@field tags? table<string, fun(value: any): any> converters for other tags, by tag (`"!point"`, `"!!set"`)
 

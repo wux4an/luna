@@ -223,6 +223,143 @@ services:
     end)
 end)
 
+-- Deep equality that ignores metatables (marked and unmarked lists are
+-- the same values) and treats NaN as equal to NaN.
+local function same_value(a, b)
+    if a == b then return true end
+    if type(a) == "number" and type(b) == "number" then return a ~= a and b ~= b end
+    if type(a) ~= "table" or type(b) ~= "table" then return false end
+    for k, v in pairs(a) do
+        if not same_value(v, b[k]) then return false end
+    end
+    for k in pairs(b) do
+        if a[k] == nil then return false end
+    end
+    return true
+end
+
+local function round_trip(value)
+    local text = yaml.encode(value)
+    local back, err = yaml.decode(text)
+    if back == nil then error(err .. "\n" .. text, 2) end
+    return back, text
+end
+
+test.describe("encode", function()
+    test("block style, sorted keys, plain where possible", function()
+        test.eq(yaml.encode({name = "luna", tags = {"lua", "c"}, port = 8080, nested = {{a = 1, b = {x = "y"}}}}),
+            "name: luna\nnested:\n- a: 1\n  b:\n    x: \"y\"\nport: 8080\ntags:\n- lua\n- c\n")
+        test.eq(yaml.encode("luna"), "luna\n")
+        test.eq(yaml.encode(nil), "null\n")
+        test.eq(yaml.encode(yaml.null), "null\n")
+        test.eq(yaml.encode({a = {b = 1}}, {indent = 4}), "a:\n    b: 1\n")
+    end)
+
+    test("key order: null, numbers, int64, strings, booleans", function()
+        local t = {b = 1, a = 2, [2] = "x", [1.5] = "y", [true] = "z", [false] = "w", [yaml.null] = "n",
+            [int64("9007199254740993")] = "big"}
+        test.eq(yaml.encode(t), "null: \"n\"\n1.5: \"y\"\n2: x\n9007199254740993: big\na: 2\nb: 1\nfalse: w\ntrue: z\n")
+    end)
+
+    test("strings that would read as something else are quoted", function()
+        local tricky = {"yes", "No", "ON", "off", "y", "N", "~", "null", "Null", "true", "FALSE", "123", "-4", "0x1F",
+            "0o7", "1.5", ".5", ".inf", "-.Inf", ".nan", "1e3", "1_000", "1:20", "0b101", "", "<<", " lead", "trail ",
+            "a: b", "a #b", "# c", "- x", "[a]", "{b}", "@x", "`x", "|", ">", "%x", "!x", "&a", "*a", "?", ":", "-",
+            "---", "...", "'q'", '"d"', "tab\there", "ctl\1x", "line\n", "a\r\nb", "two\nlines", "trail \nx",
+            "\n", "日本語", "emoji 🌙", "\194\133", "\226\128\168"}
+        for _, s in ipairs(tricky) do
+            local back, text = round_trip({s})
+            test.eq(back[1], s, ("%q encoded as %q"):format(s, text))
+        end
+        test.eq(yaml.encode({"yes", "123", "1.2.3", ""}), "- \"yes\"\n- \"123\"\n- \"1.2.3\"\n- \"\"\n")
+        test.eq(yaml.encode("two\nlines\n"), "|\n  two\n  lines\n")
+    end)
+
+    test("numbers and int64 read back exactly", function()
+        for _, x in ipairs({0, -1, 1.5, 0.1, -2.5e-8, 1e300, -1e-300, 2 ^ 53, 2 ^ 60, 123456789.123, math.huge,
+            -math.huge, 1 / 3}) do
+            test.eq(round_trip(x), x)
+            test.eq(type(round_trip(x)), "number")
+        end
+        test.ok(round_trip(0 / 0) ~= round_trip(0 / 0))
+        for _, x in ipairs({int64("9007199254740993"), int64("-9223372036854775808"), int64("9223372036854775807")}) do
+            test.ok(round_trip(x) == x, tostring(x))
+        end
+        test.eq(yaml.encode({1.5, 100, 0.1}), "- 1.5\n- 100\n- 0.1\n")
+    end)
+
+    test("tables: sequences, mappings, empty ones, null, bytes", function()
+        test.eq(yaml.encode({yaml.array(), {}, {1, 2}, {[1] = "a", [3] = "c"}, {1, x = 2}, {yaml.null, 2}}),
+            "- []\n- {}\n- - 1\n  - 2\n- 1: a\n  3: c\n- 1: 1\n  x: 2\n- - null\n  - 2\n")
+        local bytes = "\255\0\1binary"
+        test.eq(yaml.encode(bytes), "!!binary /wABYmluYXJ5\n")
+        test.eq(round_trip({b = bytes}).b, bytes)
+        local shared = {x = 1}
+        test.eq(round_trip({a = shared, b = shared}), {a = {x = 1}, b = {x = 1}}, "a shared table is written twice")
+    end)
+
+    test("documents", function()
+        test.eq(yaml.encode_all({1, {a = 1}, "x"}), "--- 1\n---\na: 1\n--- x\n")
+        test.eq(yaml.encode_all({}), "")
+        test.eq(yaml.decode_all(yaml.encode_all({1, {a = {"b"}}})), {1, {a = yaml.array({"b"})}})
+    end)
+
+    test("errors raise", function()
+        local cycle = {}
+        cycle.self = cycle
+        test.raises(function() yaml.encode(cycle) end, "yaml.encode: a table contains itself (a cycle)")
+        test.raises(function() yaml.encode({f = print}) end, "yaml.encode: cannot encode a function")
+        test.raises(function() yaml.encode({coroutine.create(function() end)}) end, "cannot encode a thread")
+        test.raises(function() yaml.encode({[{}] = 1}) end, "yaml.encode: a table cannot be a key")
+        local deep = {}
+        for _ = 1, 1001 do deep = {deep} end
+        test.raises(function() yaml.encode(deep) end, "nesting deeper than 1000 levels")
+        test.raises(function() yaml.encode(1, {indent = 1}) end, "opts.indent must be an integer from 2 to 9")
+        test.raises(function() yaml.encode_all(1) end, "table expected")
+    end)
+
+    test("round trips of random values", function()
+        local pieces = {"a", "Z", "1", "0x", ".", "-", " ", ":", "#", "'", '"', "\\", "\n", "\t", "yes", "null",
+            "日", "🌙", "{", "]", ",", "&", "*", "!", "%", "@", "~", "<<"}
+        local seed = 7
+        local function random(n)
+            seed = (seed * 1103515245 + 12345) % 2147483648
+            return seed % n + 1
+        end
+        local function string_value()
+            local parts = {}
+            for i = 1, random(6) - 1 do parts[i] = pieces[random(#pieces)] end
+            return table.concat(parts)
+        end
+        local function value(depth)
+            local kind = random(depth > 3 and 5 or 7)
+            if kind == 1 then return string_value() end
+            if kind == 2 then return random(2000) - 1000 end
+            if kind == 3 then return (random(100000) - 50000) / 64 end
+            if kind == 4 then return random(2) == 1 end
+            if kind == 5 then return yaml.null end
+            if kind == 6 then
+                local list = yaml.array()
+                for i = 1, random(4) - 1 do list[i] = value(depth + 1) end
+                return list
+            end
+            local map = {}
+            for _ = 1, random(4) - 1 do map[string_value()] = value(depth + 1) end
+            return map
+        end
+        for i = 1, 300 do
+            local v = value(0)
+            local back, text = round_trip(v)
+            if not same_value(back, v) then test.fail(("case %d:\n%s"):format(i, text)) end
+        end
+    end)
+
+    test("a decoded file encodes and decodes to the same value", function()
+        local compose = decode("x-common: &c\n  restart: always\nservices:\n  web:\n    <<: *c\n    ports: ['80:80']\n")
+        test.ok(same_value(round_trip(compose), compose))
+    end)
+end)
+
 -- The YAML test suite: every valid case gives the value of its in.json,
 -- every invalid one is rejected, except where libyaml 0.2.5 (the parser)
 -- or a decision of the spec says otherwise.

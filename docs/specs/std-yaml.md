@@ -1,6 +1,6 @@
 # Spec: `@std.yaml`
 
-Status: **in progress** (T15 done: decoding; T16: encoding). Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
+Status: **implemented**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
 (id `std-yaml`).
 
 ## Objective
@@ -30,8 +30,8 @@ local docs = assert(yaml.decode_all(manifests))         -- every "---" document
 print(yaml.encode({name = "luna", tags = {"lua", "c"}}))
 --> name: luna
 --> tags:
--->   - lua
--->   - c
+--> - lua
+--> - c
 ```
 
 | Function | Result |
@@ -152,3 +152,30 @@ Runs as a binary on the three targets.
     decision 7.
 13. Size: a binary that decodes YAML is about 375 KB (with
     `@std.encoding` for `!!binary` and `@std.int64`).
+14. Encoding uses libyaml's emitter with unlimited width (long strings
+    are never folded), UTF-8 output and `opts.indent` (2–9, default 2).
+    Sequences inside mappings are not indented (`tags:` then `- lua`):
+    libyaml's style, as in Kubernetes manifests; both forms read the
+    same.
+15. Quoting: a string is double-quoted when it would read back as
+    another type (YAML 1.2), is a YAML 1.1 boolean word (`y`, `n`, `yes`,
+    `no`, `on`, `off`, any case), is `<<` or empty, or starts like a
+    number (`1.2.3`, `1_000`, `1:20` are numbers to YAML 1.1 readers).
+    Other strings are plain when libyaml allows it, else single-quoted;
+    text with line breaks is a `|` block when it can be (libyaml falls
+    back to double quotes for trailing spaces or control characters).
+16. Bytes that are not valid UTF-8 are written as `!!binary` (base64),
+    which `decode` turns back into the same bytes.
+17. Numbers: integers below 10^15 in decimal, others in the shortest
+    `%.15g`–`%.17g` form that reads back exactly; `.inf`, `-.inf`,
+    `.nan`. int64 values are written exactly (an unsigned one above
+    int64's range reads back as a float).
+18. Tables: a sequence when marked with `yaml.array` (its `#` items) or
+    when its keys are exactly 1..n; an empty unmarked table is `{}`.
+    Keys are sorted: null, numbers, int64, strings (bytewise), booleans;
+    a table or function key raises. A table met twice is written twice
+    (no anchors); a cycle raises, as do functions, threads, other
+    userdata and nesting deeper than 1000. Errors point at the caller of
+    `encode`.
+19. `encode_all` writes each document after `---`; an empty list gives
+    an empty string.

@@ -581,9 +581,454 @@ invalid:
     return luna_std_fail(L, func, "invalid", "%s", d.message);
 }
 
+/* --- encode --------------------------------------------------------------- */
+
+/* Raises "<position of the caller of yaml.encode>: message": the error is
+ * the program's (a cycle, a function), so it points at its call. */
+static int raise(lua_State *L, const char *fmt, ...) {
+    luaL_where(L, 2);
+    va_list args;
+    va_start(args, fmt);
+    lua_pushvfstring(L, fmt, args);
+    va_end(args);
+    lua_concat(L, 2);
+    return lua_error(L);
+}
+
+/* The emitter and its output, owned by a userdata so a raised error frees
+ * them. */
+typedef struct {
+    yaml_emitter_t emitter;
+    int ready;
+    char *data;
+    size_t length, capacity;
+} Writer;
+
+static int writer_gc(lua_State *L) {
+    Writer *w = (Writer *)lua_touserdata(L, 1);
+    if (w->ready) {
+        yaml_emitter_delete(&w->emitter);
+        w->ready = 0;
+    }
+    free(w->data);
+    w->data = NULL;
+    return 0;
+}
+
+static int write_output(void *data, unsigned char *buffer, size_t size) {
+    Writer *w = (Writer *)data;
+    if (w->length + size > w->capacity) {
+        size_t capacity = w->capacity ? w->capacity : 4096;
+        while (capacity < w->length + size)
+            capacity *= 2;
+        char *grown = (char *)realloc(w->data, capacity);
+        if (!grown)
+            return 0;
+        w->data = grown, w->capacity = capacity;
+    }
+    memcpy(w->data + w->length, buffer, size);
+    w->length += size;
+    return 1;
+}
+
+typedef struct {
+    lua_State *L;
+    Writer *w;
+    yaml_event_t event;
+    int null;     /* stack index of yaml.null */
+    int array;    /* stack index of the metatable of sequences */
+    int visiting; /* stack index of the tables being written (cycles) */
+    int depth;
+} Encoder;
+
+static void emit(Encoder *e) {
+    if (!yaml_emitter_emit(&e->w->emitter, &e->event)) {
+        const char *problem = e->w->emitter.problem;
+        raise(e->L, "yaml.encode: %s", problem ? problem : "out of memory");
+    }
+}
+
+static void emit_scalar(Encoder *e, const char *s, size_t n, const char *tag, yaml_scalar_style_t style) {
+    int implicit = tag == NULL;
+    if (!yaml_scalar_event_initialize(&e->event, NULL, (yaml_char_t *)tag, (yaml_char_t *)s, (int)n, implicit,
+                                      implicit, style))
+        raise(e->L, "yaml.encode: out of memory");
+    emit(e);
+}
+
+static int valid_utf8(const unsigned char *s, size_t n) {
+    size_t i = 0;
+    while (i < n) {
+        unsigned c = s[i];
+        size_t extra;
+        unsigned min;
+        if (c < 0x80) {
+            ++i;
+            continue;
+        } else if ((c & 0xE0) == 0xC0) {
+            extra = 1, min = 0x80, c &= 0x1F;
+        } else if ((c & 0xF0) == 0xE0) {
+            extra = 2, min = 0x800, c &= 0x0F;
+        } else if ((c & 0xF8) == 0xF0) {
+            extra = 3, min = 0x10000, c &= 0x07;
+        } else {
+            return 0;
+        }
+        if (n - i <= extra)
+            return 0;
+        for (size_t k = 1; k <= extra; ++k) {
+            if ((s[i + k] & 0xC0) != 0x80)
+                return 0;
+            c = (c << 6) | (s[i + k] & 0x3F);
+        }
+        if (c < min || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF))
+            return 0;
+        i += extra + 1;
+    }
+    return 1;
+}
+
+/* Bytes that are not UTF-8: !!binary, base64. */
+static void emit_binary(Encoder *e, const unsigned char *s, size_t n) {
+    static const char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    luaL_Buffer b;
+    luaL_buffinit(e->L, &b);
+    for (size_t i = 0; i < n; i += 3) {
+        unsigned v = (unsigned)s[i] << 16 | (i + 1 < n ? (unsigned)s[i + 1] << 8 : 0) | (i + 2 < n ? s[i + 2] : 0);
+        luaL_addchar(&b, alphabet[v >> 18 & 63]);
+        luaL_addchar(&b, alphabet[v >> 12 & 63]);
+        luaL_addchar(&b, i + 1 < n ? alphabet[v >> 6 & 63] : '=');
+        luaL_addchar(&b, i + 2 < n ? alphabet[v & 63] : '=');
+    }
+    luaL_pushresult(&b);
+    size_t length;
+    const char *text = lua_tolstring(e->L, -1, &length);
+    emit_scalar(e, text, length, TAG_PREFIX "binary", YAML_ANY_SCALAR_STYLE);
+    lua_pop(e->L, 1);
+}
+
+/* Whether a string must be quoted to read back as a string: it would be
+ * another type (YAML 1.2), a YAML 1.1 boolean word, the merge key, or it
+ * starts like a number (1_000, 1:20, 0b1 are numbers to YAML 1.1). */
+static int needs_quotes(lua_State *L, const char *s, size_t n) {
+    if (is_null(s, n) || boolean(s, n) >= 0 || (n == 2 && !strcmp(s, "<<")))
+        return 1;
+    if (push_int(L, s, n) || push_float(L, s, n)) {
+        lua_pop(L, 1);
+        return 1;
+    }
+    static const char *const words[] = {"y", "n", "yes", "no", "on", "off"};
+    for (size_t i = 0; i < sizeof words / sizeof *words; ++i) {
+        if (n == strlen(words[i])) {
+            size_t k = 0;
+            while (k < n && (s[k] | 0x20) == words[i][k])
+                ++k;
+            if (k == n)
+                return 1;
+        }
+    }
+    size_t i = (s[0] == '-' || s[0] == '+' || s[0] == '.') ? 1 : 0;
+    return i < n && s[i] >= '0' && s[i] <= '9';
+}
+
+static void emit_string(Encoder *e, const char *s, size_t n) {
+    if (!valid_utf8((const unsigned char *)s, n)) {
+        emit_binary(e, (const unsigned char *)s, n);
+    } else if (n == 0 || needs_quotes(e->L, s, n)) {
+        emit_scalar(e, s, n, NULL, YAML_DOUBLE_QUOTED_SCALAR_STYLE);
+    } else if (memchr(s, '\n', n)) {
+        emit_scalar(e, s, n, NULL, YAML_LITERAL_SCALAR_STYLE);
+    } else {
+        emit_scalar(e, s, n, NULL, YAML_ANY_SCALAR_STYLE);
+    }
+}
+
+/* The shortest text that reads back as the same number. */
+static void emit_number(Encoder *e, lua_Number x) {
+    char text[64];
+    if (x != x) {
+        strcpy(text, ".nan");
+    } else if (isinf(x)) {
+        strcpy(text, x > 0 ? ".inf" : "-.inf");
+    } else if (x == floor(x) && fabs(x) < 1e15) {
+        snprintf(text, sizeof text, "%.0f", x);
+    } else {
+        for (int precision = 15; precision <= 17; ++precision) {
+            snprintf(text, sizeof text, "%.*g", precision, x);
+            if (strtod(text, NULL) == x)
+                break;
+        }
+    }
+    emit_scalar(e, text, strlen(text), NULL, YAML_PLAIN_SCALAR_STYLE);
+}
+
+/* --- keys, in a stable order: null, numbers, int64, strings, booleans --- */
+
+typedef struct {
+    int rank;
+    lua_Number number;
+    uint64_t bits;
+    int is_unsigned;
+    const char *s;
+    size_t length;
+    int slot; /* index in the table of keys */
+} Key;
+
+static int compare_keys(const void *pa, const void *pb) {
+    const Key *a = (const Key *)pa, *b = (const Key *)pb;
+    if (a->rank != b->rank)
+        return a->rank < b->rank ? -1 : 1;
+    switch (a->rank) {
+    case 1:
+        return a->number < b->number ? -1 : a->number > b->number;
+    case 2: {
+        int a_big = a->is_unsigned && (a->bits >> 63), b_big = b->is_unsigned && (b->bits >> 63);
+        if (a_big != b_big)
+            return a_big ? 1 : -1;
+        if (a_big)
+            return a->bits < b->bits ? -1 : a->bits > b->bits;
+        int64_t x = (int64_t)a->bits, y = (int64_t)b->bits;
+        return x < y ? -1 : x > y;
+    }
+    case 3: {
+        size_t n = a->length < b->length ? a->length : b->length;
+        int c = memcmp(a->s, b->s, n);
+        if (c)
+            return c;
+        return a->length < b->length ? -1 : a->length > b->length;
+    }
+    case 4:
+        return (int)a->number - (int)b->number;
+    }
+    return 0;
+}
+
+static void encode_value(Encoder *e, int index);
+
+static void encode_mapping(Encoder *e, int table) {
+    lua_State *L = e->L;
+    int count = 0;
+    lua_pushnil(L);
+    while (lua_next(L, table)) {
+        lua_pop(L, 1);
+        ++count;
+    }
+    lua_createtable(L, count, 0); /* the keys, so their strings stay alive */
+    int keys = lua_gettop(L);
+    Key *list = (Key *)lua_newuserdata(L, sizeof(Key) * (size_t)(count ? count : 1));
+    int n = 0;
+    lua_pushnil(L);
+    while (lua_next(L, table)) {
+        lua_pop(L, 1);
+        Key *k = &list[n];
+        memset(k, 0, sizeof *k);
+        const luna_int64 *x;
+        switch (lua_type(L, -1)) {
+        case LUA_TNUMBER:
+            k->rank = 1, k->number = lua_tonumber(L, -1);
+            break;
+        case LUA_TSTRING:
+            k->rank = 3, k->s = lua_tolstring(L, -1, &k->length);
+            break;
+        case LUA_TBOOLEAN:
+            k->rank = 4, k->number = lua_toboolean(L, -1);
+            break;
+        case LUA_TUSERDATA:
+            if (lua_rawequal(L, -1, e->null)) {
+                k->rank = 0;
+                break;
+            }
+            if ((x = luna_int64_test(L, -1))) {
+                k->rank = 2, k->bits = x->bits, k->is_unsigned = x->is_unsigned;
+                break;
+            }
+            /* fall through */
+        default:
+            raise(L, "yaml.encode: a %s cannot be a key", luaL_typename(L, -1));
+        }
+        lua_pushvalue(L, -1);
+        lua_rawseti(L, keys, ++n);
+        k->slot = n;
+        if (k->rank == 3)
+            k->s = lua_tolstring(L, -1, &k->length); /* the copy in `keys` is the same string */
+    }
+    qsort(list, (size_t)n, sizeof *list, compare_keys);
+    if (!yaml_mapping_start_event_initialize(&e->event, NULL, NULL, 1, YAML_BLOCK_MAPPING_STYLE))
+        raise(L, "yaml.encode: out of memory");
+    emit(e);
+    for (int i = 0; i < n; ++i) {
+        lua_rawgeti(L, keys, list[i].slot);
+        encode_value(e, lua_gettop(L));
+        lua_rawget(L, table);
+        encode_value(e, lua_gettop(L));
+        lua_pop(L, 1);
+    }
+    if (!yaml_mapping_end_event_initialize(&e->event))
+        raise(L, "yaml.encode: out of memory");
+    emit(e);
+    lua_pop(L, 2);
+}
+
+/* A sequence: marked with yaml.array, or keys exactly 1..n (n > 0). */
+static int sequence_length(Encoder *e, int table) {
+    lua_State *L = e->L;
+    if (lua_getmetatable(L, table)) {
+        int marked = lua_rawequal(L, -1, e->array);
+        lua_pop(L, 1);
+        if (marked)
+            return (int)lua_objlen(L, table);
+    }
+    int count = 0;
+    lua_Number max = 0;
+    lua_pushnil(L);
+    while (lua_next(L, table)) {
+        lua_pop(L, 1);
+        if (lua_type(L, -1) != LUA_TNUMBER) {
+            lua_pop(L, 1);
+            return -1;
+        }
+        lua_Number k = lua_tonumber(L, -1);
+        if (k < 1 || k != floor(k)) {
+            lua_pop(L, 1);
+            return -1;
+        }
+        if (k > max)
+            max = k;
+        ++count;
+    }
+    return count > 0 && max == count ? count : -1;
+}
+
+static void encode_table(Encoder *e, int table) {
+    lua_State *L = e->L;
+    lua_pushvalue(L, table);
+    lua_rawget(L, e->visiting);
+    if (!lua_isnil(L, -1))
+        raise(L, "yaml.encode: a table contains itself (a cycle)");
+    lua_pop(L, 1);
+    if (++e->depth > MAX_DEPTH)
+        raise(L, "yaml.encode: nesting deeper than %d levels", MAX_DEPTH);
+    luaL_checkstack(L, 10, "yaml.encode");
+    lua_pushvalue(L, table);
+    lua_pushboolean(L, 1);
+    lua_rawset(L, e->visiting);
+
+    int length = sequence_length(e, table);
+    if (length >= 0) {
+        if (!yaml_sequence_start_event_initialize(&e->event, NULL, NULL, 1, YAML_BLOCK_SEQUENCE_STYLE))
+            raise(L, "yaml.encode: out of memory");
+        emit(e);
+        for (int i = 1; i <= length; ++i) {
+            lua_rawgeti(L, table, i);
+            encode_value(e, lua_gettop(L));
+            lua_pop(L, 1);
+        }
+        if (!yaml_sequence_end_event_initialize(&e->event))
+            raise(L, "yaml.encode: out of memory");
+        emit(e);
+    } else {
+        encode_mapping(e, table);
+    }
+
+    lua_pushvalue(L, table);
+    lua_pushnil(L);
+    lua_rawset(L, e->visiting);
+    --e->depth;
+}
+
+static void encode_value(Encoder *e, int index) {
+    lua_State *L = e->L;
+    switch (lua_type(L, index)) {
+    case LUA_TNIL:
+        emit_scalar(e, "null", 4, NULL, YAML_PLAIN_SCALAR_STYLE);
+        return;
+    case LUA_TBOOLEAN:
+        if (lua_toboolean(L, index))
+            emit_scalar(e, "true", 4, NULL, YAML_PLAIN_SCALAR_STYLE);
+        else
+            emit_scalar(e, "false", 5, NULL, YAML_PLAIN_SCALAR_STYLE);
+        return;
+    case LUA_TNUMBER:
+        emit_number(e, lua_tonumber(L, index));
+        return;
+    case LUA_TSTRING: {
+        size_t n;
+        const char *s = lua_tolstring(L, index, &n);
+        emit_string(e, s, n);
+        return;
+    }
+    case LUA_TTABLE:
+        encode_table(e, index);
+        return;
+    case LUA_TUSERDATA: {
+        if (lua_rawequal(L, index, e->null)) {
+            emit_scalar(e, "null", 4, NULL, YAML_PLAIN_SCALAR_STYLE);
+            return;
+        }
+        const luna_int64 *x = luna_int64_test(L, index);
+        if (x) {
+            char text[LUNA_INT64_DIGITS];
+            size_t n = luna_int64_format(text, x->bits, x->is_unsigned, 10);
+            emit_scalar(e, text, n, NULL, YAML_PLAIN_SCALAR_STYLE);
+            return;
+        }
+    }
+        /* fall through */
+    default:
+        raise(L, "yaml.encode: cannot encode a %s", luaL_typename(L, index));
+    }
+}
+
+/* encode(value, all, indent, null, array_mt) -> text. With `all`, value is
+ * a list of documents, each written after `---`. Errors raise. */
+static int c_encode(lua_State *L) {
+    int all = lua_toboolean(L, 2);
+    int indent = (int)luaL_checkinteger(L, 3);
+    luaL_checktype(L, 5, LUA_TTABLE);
+    lua_settop(L, 5);
+    lua_newtable(L); /* 6: the tables being written */
+
+    Writer *w = (Writer *)lua_newuserdata(L, sizeof *w);
+    memset(w, 0, sizeof *w);
+    if (luaL_newmetatable(L, "std.yaml.writer")) {
+        lua_pushcfunction(L, writer_gc);
+        lua_setfield(L, -2, "__gc");
+    }
+    lua_setmetatable(L, -2);
+    if (!yaml_emitter_initialize(&w->emitter))
+        return raise(L, "yaml.encode: out of memory");
+    w->ready = 1;
+    yaml_emitter_set_output(&w->emitter, write_output, w);
+    yaml_emitter_set_unicode(&w->emitter, 1);
+    yaml_emitter_set_width(&w->emitter, -1);
+    yaml_emitter_set_indent(&w->emitter, indent);
+
+    Encoder e = {.L = L, .w = w, .null = 4, .array = 5, .visiting = 6};
+    yaml_stream_start_event_initialize(&e.event, YAML_UTF8_ENCODING);
+    emit(&e);
+    int count = all ? (int)lua_objlen(L, 1) : 1;
+    for (int i = 1; i <= count; ++i) {
+        yaml_document_start_event_initialize(&e.event, NULL, NULL, NULL, !all);
+        emit(&e);
+        if (all)
+            lua_rawgeti(L, 1, i);
+        else
+            lua_pushvalue(L, 1);
+        encode_value(&e, lua_gettop(L));
+        lua_pop(L, 1);
+        yaml_document_end_event_initialize(&e.event, 1);
+        emit(&e);
+    }
+    yaml_stream_end_event_initialize(&e.event);
+    emit(&e);
+    lua_pushlstring(L, w->data ? w->data : "", w->length);
+    return 1;
+}
+
 int luaopen_std_yaml_native(lua_State *L) {
     static const luaL_Reg functions[] = {
         {"decode", c_decode},
+        {"encode", c_encode},
         {NULL, NULL},
     };
     lua_newtable(L);
