@@ -13,7 +13,7 @@ that touch what is linked into luna also need `xmake bootstrap`. Every
   - Verify: `tests/std/tablex_test.lua`.
   - Files: `src/std/tablex/`, tests. (M)
 
-- [ ] **T3: `@std.iter`**
+- [x] **T3: `@std.iter`**
   - Acceptance: sources, lazy steps, consumers; laziness and single use.
   - Verify: `tests/std/iter_test.lua`.
   - Files: `src/std/iter/`, tests. (S)
