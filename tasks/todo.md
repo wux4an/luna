@@ -107,7 +107,7 @@ the three targets.
   - Verify: `tests/std/json_test.lua`; `xmake bootstrap`.
   - Files: `src/std/json/`, `scripts/deps.lock`, tests. (L)
 
-- [ ] **T20: `@std.toml` encode and int64**
+- [x] **T20: `@std.toml` encode and int64**
   - Acceptance: deterministic encode, markers, round trips with tomlc17, int64 decoding.
   - Verify: `tests/std/toml_test.lua`; `xmake bootstrap`.
   - Files: `src/std/toml/`, tests. (M)
