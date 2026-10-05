@@ -1,8 +1,7 @@
 # Spec: `@std` round 2 — text and formats (capability map)
 
-Status: **approved** (reviewed with the user on 2026-10-03; module
-specs not written yet). Index:
-[`std-maps.md`](std-maps.md).
+Status: **done**; module specs in `docs/specs/std-<name>.md`, plan in
+[`plan.md`](archive/std-round-2/plan.md). Index: [`std-maps.md`](std-maps.md).
 
 ## Objective
 

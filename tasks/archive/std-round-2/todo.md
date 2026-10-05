@@ -112,10 +112,10 @@ the three targets.
   - Verify: `tests/std/toml_test.lua`; `xmake bootstrap`.
   - Files: `src/std/toml/`, tests. (M)
 
-- [ ] **T21: documentation**
+- [x] **T21: documentation**
   - Acceptance: AGENTS.md, README's `@std` table and status; specs marked implemented with their decisions; plan archived.
   - Files: `AGENTS.md`, `README.md`, `docs/specs/`, `tasks/`. (S)
 
 ### Final checkpoint
-- [ ] Every spec's success criteria met
-- [ ] `xmake smoke` and `xmake bootstrap` green
+- [x] Every spec's success criteria met
+- [x] `xmake smoke` and `xmake bootstrap` green
