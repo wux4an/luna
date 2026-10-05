@@ -94,9 +94,15 @@ test("Lua @std: goes in once, under its canonical name, from the embedded copy",
 end)
 
 test("native @std: goes to natives, once, without bytecode", function()
-    local program = assert(resolve.program(FIXTURES .. "/stdjson/main.lua"))
-    test.eq(program.natives, {"json"})
+    local program = assert(resolve.program(FIXTURES .. "/stdnative/main.lua"))
+    test.eq(program.natives, {"int64"})
     test.eq(#program.modules, 0)
+end)
+
+test("a mixed @std module brings its core and the modules it requires", function()
+    local program = assert(resolve.program(FIXTURES .. "/stdjson/main.lua"))
+    test.eq(program.natives, {"json.native", "int64"})
+    test.ok(by_name(program)["@std.json"], "the Lua part is a module")
 end)
 
 test("mixed @std: the Lua part from the embedded copy, its core to natives", function()

@@ -102,7 +102,7 @@ the three targets.
   - Verify: `tests/std/markdown_test.lua`; `xmake bootstrap`.
   - Files: `src/std/markdown/`, `scripts/deps.lock`, tests. (L)
 
-- [ ] **T19: `@std.json` decoder, JSONC, JSON Lines, int64**
+- [x] **T19: `@std.json` decoder, JSONC, JSON Lines, int64**
   - Acceptance: luna's decoder (round 1 tests unchanged), JSONTestSuite, comments, lines, int64.
   - Verify: `tests/std/json_test.lua`; `xmake bootstrap`.
   - Files: `src/std/json/`, `scripts/deps.lock`, tests. (L)
