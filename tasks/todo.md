@@ -87,7 +87,7 @@ that touch what is linked into luna also need `xmake bootstrap`. Every
   - Verify: `tests/std/log_test.lua`.
   - Files: `src/std/log/`, tests. (S)
 
-- [ ] **T16: `@std.cli`**
+- [x] **T16: `@std.cli`**
   - Acceptance: flags and arguments, commands, help and errors text, exit codes, prompts (pipe and pty), spinner and progress.
   - Verify: `tests/std/cli_test.lua`.
   - Files: `src/std/cli/`, tests. (L)
