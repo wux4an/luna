@@ -69,7 +69,7 @@ that touch what is linked into luna also need `xmake bootstrap`. Every
   - Verify: `tests/std/regex_test.lua`; `xmake bootstrap`.
   - Files: `src/std/regex/`, `scripts/deps.lock`, tests. (L)
 
-- [ ] **T13: `@std.signal`**
+- [x] **T13: `@std.signal`**
   - Acceptance: safe-point delivery, replacement, ignore/default, errors from handlers, a child sending SIGTERM.
   - Verify: `tests/std/signal_test.lua`; `xmake bootstrap`.
   - Files: `src/std/signal/`, tests. (M)
