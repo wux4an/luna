@@ -975,6 +975,13 @@ static int file_stat(lua_State *L) {
     return 1;
 }
 
+/* file:fd() -> its descriptor (for terminal and system calls) */
+static int file_fd(lua_State *L) {
+    File *file = check_file(L);
+    lua_pushinteger(L, fileno(file->stream));
+    return 1;
+}
+
 /* file:is_terminal() -> boolean */
 static int file_is_terminal(lua_State *L) {
     File *file = check_file(L);
@@ -1254,7 +1261,7 @@ static void register_notify_type(lua_State *L) {
 static void register_file_type(lua_State *L) {
     static const luaL_Reg methods[] = {
         {"close", file_close}, {"flush", file_flush},         {"lines", file_lines},
-        {"is_terminal", file_is_terminal},
+        {"fd", file_fd},       {"is_terminal", file_is_terminal},
         {"read", file_read},   {"read_all", file_read_all},   {"read_line", file_read_line},
         {"seek", file_seek},   {"stat", file_stat},           {"sync", file_sync},
         {"write", file_write}, {NULL, NULL},
