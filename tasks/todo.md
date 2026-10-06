@@ -82,7 +82,7 @@ that touch what is linked into luna also need `xmake bootstrap`. Every
   - Verify: `tests/std/tty_test.lua`; `xmake bootstrap`.
   - Files: `src/std/tty/`, tests. (L)
 
-- [ ] **T15: `@std.log`**
+- [x] **T15: `@std.log`**
   - Acceptance: levels, modules, both formats, environment, never failing on values.
   - Verify: `tests/std/log_test.lua`.
   - Files: `src/std/log/`, tests. (S)
