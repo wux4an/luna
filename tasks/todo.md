@@ -36,17 +36,17 @@ that touch what is linked into luna also need `xmake bootstrap`. Every
 ### Checkpoint 1
 - [x] `sh tests/run.sh all` and `xmake bootstrap` green
 
-- [ ] **T7: `@std.collections`**
+- [x] **T7: `@std.collections`**
   - Acceptance: every type, insertion order, stated complexity.
   - Verify: `tests/std/collections_test.lua`.
   - Files: `src/std/collections/`, tests. (M)
 
-- [ ] **T8: `@std.schema` and `Luna.toml` on it**
+- [x] **T8: `@std.schema` and `Luna.toml` on it**
   - Acceptance: every constructor, paths, all errors, defaults; `luna.project.config` rewritten with its tests unchanged.
   - Verify: `tests/std/schema_test.lua`, `tests/project/`.
   - Files: `src/std/schema/`, `src/project/config.lua`, tests. (M)
 
-- [ ] **T9: `@std.serialize`**
+- [x] **T9: `@std.serialize`**
   - Acceptance: dump/load round trips; load never runs code.
   - Verify: `tests/std/serialize_test.lua`.
   - Files: `src/std/serialize/`, tests. (S)

@@ -1,6 +1,6 @@
 # Spec: `@std.serialize`
 
-Status: **draft**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
+Status: **implemented**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
 (id `std-serialize`).
 
 ## Objective
@@ -58,3 +58,10 @@ positions. Runs as a binary.
 
 1. The format is a subset of Lua (readable, diffable, loadable by Lua
    itself when trusted), parsed by luna's own reader for safety.
+2. Strings keep printable ASCII and valid UTF-8; other bytes are `\ddd`
+   (three digits, so a following digit cannot join the escape).
+3. `load` accepts what a person may write by hand: comments, both quote
+   kinds, long strings, `;` separators, trailing commas, hexadecimal and
+   exponents, an optional `return`. Division is allowed only as `1/0`
+   and `0/0`. `load("return nil")` returns `nil` with no message: check
+   the second value.
