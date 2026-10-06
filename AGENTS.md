@@ -530,6 +530,9 @@ build report are done (docs/specs/build-project.md).
   not compile alone (expat's `xcsinc.c`) goes to `deps/<lib>/included/`
   (`"lib/x.c => included/x.c"` in scripts/deps.lock): an include path,
   never compiled, in xmake, `xmake bootstrap` and `luna build` alike.
+- Third-party C (`src/std/*/deps/`) is compiled with `-w` in xmake and
+  `xmake bootstrap`, as `luna build` compiles everything: its warnings
+  are not ours to fix, and luna's own C keeps every warning.
 - scripts/deps.lock's stamps (`build/deps/<name>.stamp`) hold the whole
   install spec (sha256, root, dest, files): changing which files a
   dependency installs reinstalls it.
