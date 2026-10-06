@@ -54,6 +54,7 @@ void luna_std_preload(lua_State *L) {
         {"@std.peg.native", luaopen_std_peg_native},
         {"@std.process.native", luaopen_std_process_native},
         {"@std.random.native", luaopen_std_random_native},
+        {"@std.regex.native", luaopen_std_regex_native},
         {"@std.template.native", luaopen_std_template_native},
         {"@std.time.native", luaopen_std_time_native},
         {"@std.toml.native", luaopen_std_toml_native},

@@ -64,7 +64,7 @@ that touch what is linked into luna also need `xmake bootstrap`. Every
   - Verify: `tests/std/peg_test.lua`; `xmake bootstrap`.
   - Files: `src/std/peg/`, `scripts/deps.lock`, tests. (M)
 
-- [ ] **T12: `@std.regex`**
+- [x] **T12: `@std.regex`**
   - Acceptance: PCRE2 fetched and configured; the API; limits; JIT on all three targets; PCRE2's selected test cases.
   - Verify: `tests/std/regex_test.lua`; `xmake bootstrap`.
   - Files: `src/std/regex/`, `scripts/deps.lock`, tests. (L)
