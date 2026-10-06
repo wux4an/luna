@@ -1,6 +1,6 @@
 # Spec: `@std.peg`
 
-Status: **draft**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
+Status: **implemented**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
 (id `std-peg`, decision 1).
 
 ## Objective
@@ -40,8 +40,9 @@ local date = re.compile("{:y: %d^4 :} '-' {:m: %d^2 :}", nil)
 Mixed module over **LPeg 1.1.0** (MIT), fetched through
 `scripts/deps.lock` (its C sources compile with Lua 5.1). The core is
 LPeg's own `luaopen_lpeg` behind `luaopen_std_peg_native`; `re.lua`
-(LPeg's, unchanged) is fetched too and embedded in the core, loaded with
-an environment whose `require("lpeg")` returns the core.
+(LPeg's, unchanged) is fetched too, turned into C bytes by
+scripts/xmake/lpeg.lua (`deps/lpeg_re/re_lua.h`), and loaded with an
+environment whose `require("lpeg")` returns the core.
 
 ## Testing strategy
 
@@ -57,3 +58,15 @@ targets.
 ## Decisions
 
 1. LPeg's API is kept exactly: its documentation and existing code apply.
+2. Lua 5.1's `luaL_register(L, "lpeg", …)` (what LPeg's `luaL_newlib`
+   becomes) sets a global `lpeg` and `package.loaded.lpeg`: the core
+   puts both back as they were, so requiring `@std.peg` leaves no
+   global. `re.lua`'s own writes (`_ENV = nil`, `_G.re = re`) go to its
+   private environment.
+3. `re.lua` is generated into a header at fetch time, not `#embed`ed:
+   the modules are compiled as C11, where luna's clang does not accept
+   `#embed`.
+4. LPeg's `test.lua` (with its `re` part) runs as it is from
+   `build/testdata/lpeg/`, its shebang line dropped, in an environment
+   that answers `require "lpeg"` and `require "re"`; it must reach its
+   final `OK`.

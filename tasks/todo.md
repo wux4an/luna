@@ -59,7 +59,7 @@ that touch what is linked into luna also need `xmake bootstrap`. Every
 ### Checkpoint 2
 - [x] `sh tests/run.sh all` and `xmake bootstrap` green
 
-- [ ] **T11: `@std.peg`**
+- [x] **T11: `@std.peg`**
   - Acceptance: LPeg fetched; `re` embedded; LPeg's test suite passes.
   - Verify: `tests/std/peg_test.lua`; `xmake bootstrap`.
   - Files: `src/std/peg/`, `scripts/deps.lock`, tests. (M)
