@@ -80,6 +80,51 @@ test("native @std module: deps/<lib>/included/ is on the include path, never com
     test.eq(runtime.std_includes("/m", files), {"/m/deps/expat", "/m/deps/expat/included"})
 end)
 
+test("build.conf: defines, includes and sources, comments and blank lines ignored", function()
+    local conf = assert(runtime.std_build_conf(table.concat({
+        "# PCRE2", "", "define HAVE_CONFIG_H", "  define PCRE2_CODE_UNIT_WIDTH=8  ", "include deps/pcre2/src",
+        "source native.c", "source deps/pcre2/src/pcre2_compile.c",
+    }, "\n")))
+    test.eq(conf, {defines = {"HAVE_CONFIG_H", "PCRE2_CODE_UNIT_WIDTH=8"}, includes = {"deps/pcre2/src"},
+                   sources = {"native.c", "deps/pcre2/src/pcre2_compile.c"}})
+    test.eq(runtime.std_build_conf(""), {defines = {}, includes = {}, sources = {}})
+end)
+
+test("build.conf: errors name the line", function()
+    local cases = {
+        {"link m", "build.conf:1: unknown directive 'link'"},
+        {"define\n", "build.conf:1: define needs a value"},
+        {"# ok\ndefine 1X", "build.conf:2: invalid define '1X'"},
+        {"include ../x", "build.conf:1: path leaves the module: ../x"},
+        {"source /etc/x.c", "build.conf:1: path leaves the module: /etc/x.c"},
+        {"source a/../../b.c", "build.conf:1: path leaves the module: a/../../b.c"},
+        {"source a b", "build.conf:1: source takes one path"},
+    }
+    for _, case in ipairs(cases) do
+        local conf, err = runtime.std_build_conf(case[1])
+        test.eq({conf, err}, {nil, case[2]})
+    end
+end)
+
+test("build.conf: sources replace the default set, includes come after the default ones", function()
+    local files = {"native.c", "build.conf", "deps/pcre2/src/a.c", "deps/pcre2/src/b.c", "deps/pcre2/src/pcre2.h"}
+    local build = assert(runtime.std_build("/m", files, {defines = {"X=1"}, includes = {"deps/pcre2/src"},
+                                                         sources = {"native.c", "deps/pcre2/src/b.c"}}))
+    test.eq(build, {sources = {"native.c", "deps/pcre2/src/b.c"}, includes = {"/m/deps/pcre2", "/m/deps/pcre2/src"},
+                    defines = {"X=1"}})
+    -- Without a manifest: the defaults.
+    test.eq(runtime.std_build("/m", files), {sources = {"native.c", "deps/pcre2/src/a.c", "deps/pcre2/src/b.c"},
+                                             includes = {"/m/deps/pcre2"}, defines = {}})
+end)
+
+test("build.conf: a source or include that does not exist is an error", function()
+    local files = {"native.c", "deps/x/x.c"}
+    local build, err = runtime.std_build("/m", files, {defines = {}, includes = {}, sources = {"native.c", "deps/x/y.c"}})
+    test.eq({build, err}, {nil, "build.conf: no such source: deps/x/y.c"})
+    build, err = runtime.std_build("/m", files, {defines = {}, includes = {"deps/z"}, sources = {}})
+    test.eq({build, err}, {nil, "build.conf: no such directory: deps/z"})
+end)
+
 test("missing native module is a clear error", function()
     local object, err = runtime.std_object("nope", HOST, "speed")
     assert(object == nil and err:find("@std.nope", 1, true), err)

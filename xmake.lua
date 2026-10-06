@@ -226,7 +226,7 @@ else
             -- what changed is rewritten; whatever is left over is deleted):
             --   lib/luna/runtime/  Lua 5.1.5 (without the lua/luac programs) and
             --                      the common entry
-            --   lib/luna/std/      native @std modules (their .c/.h + deps/)
+            --   lib/luna/std/      native @std modules (their .c/.h, build.conf + deps/)
             --                      and std.h, which declares their luaopen_std_*
             local root = os.projectdir()
             local function mirror(files, dest)
@@ -264,7 +264,7 @@ else
             for _, native in ipairs(os.files(path.join(root, "src/std/*/native.c"))) do
                 local dir = path.directory(native)
                 local name = path.filename(dir)
-                for _, file in ipairs(os.files(path.join(dir, "*.[ch]"))) do
+                for _, file in ipairs(table.join(os.files(path.join(dir, "*.[ch]")), os.files(path.join(dir, "build.conf")))) do
                     std[path.join(name, path.filename(file))] = file
                 end
                 for _, file in ipairs(os.files(path.join(dir, "deps/**"))) do
@@ -288,35 +288,14 @@ else
         on_load(function (target)
             -- The C of each @std module: its own files and the third-party
             -- code in src/std/<name>/deps/<lib>/ (fetched from
-            -- scripts/deps.lock), at any depth (lexbor keeps its sources in
-            -- subdirectories). A module's C files see each of its
-            -- deps/<lib>/ as an include path, as `luna build` compiles them
-            -- (src/build/runtime.lua). deps/<lib>/included/ holds sources
-            -- that another source #includes by name: an include path, never
-            -- compiled alone. The dependencies are prepared first: the
-            -- `deps` target's on_load may not have run yet.
+            -- scripts/deps.lock), as `luna build` compiles them
+            -- (src/build/runtime.lua): scripts/xmake/std_build.lua, with the
+            -- module's build.conf if it has one. The dependencies are
+            -- prepared first: the `deps` target's on_load may not have run yet.
             import("deps", {rootdir = path.join(os.projectdir(), "scripts/xmake")}).prepare()
+            local std_build = import("std_build", {rootdir = path.join(os.projectdir(), "scripts/xmake")})
             for _, dir in ipairs(os.dirs(path.join(os.projectdir(), "src/std/*"))) do
-                local libs = os.dirs(path.join(dir, "deps/*"))
-                local includes = {}
-                for _, lib in ipairs(libs) do
-                    table.insert(includes, lib)
-                    if os.isdir(path.join(lib, "included")) then
-                        table.insert(includes, path.join(lib, "included"))
-                    end
-                end
-                local config = #includes > 0 and {includedirs = includes} or nil
-                if #os.files(path.join(dir, "*.c")) > 0 then
-                    target:add("files", path.join(dir, "*.c"), config)
-                end
-                -- Third-party code is never changed, so its warnings are not
-                -- ours to fix: -w, as `luna build` compiles everything.
-                local third_party = {includedirs = includes, cflags = "-w"}
-                for _, lib in ipairs(libs) do
-                    if #os.files(path.join(lib, "**.c")) > 0 then
-                        target:add("files", path.join(lib, "**.c|included/**.c"), third_party)
-                    end
-                end
+                std_build.add(target, dir)
             end
 
             import("embed_lua", {rootdir = path.join(os.projectdir(), "scripts/xmake")})
@@ -410,8 +389,9 @@ task("bootstrap")
         for _, dir in ipairs(table.wrap(luna:get("includedirs"))) do
             table.insert(flags, "-I" .. path.absolute(dir, root))
         end
-        -- Sources grouped by directory, each group with the include paths
-        -- its files have in the luna target (a module's deps/<lib>/): one
+        -- Sources grouped by directory, each group with the include paths,
+        -- defines and flags its files have in the luna target (a module's
+        -- deps/<lib>/, its build.conf): one
         -- `cc -c` per group, in its own object directory (several modules
         -- have a native.c), then one link.
         local groups, by_dir, count = {}, {}, 0
@@ -422,6 +402,9 @@ task("bootstrap")
                 local includes = {}
                 for _, include in ipairs(table.wrap(config.includedirs)) do
                     table.insert(includes, "-I" .. path.absolute(include, root))
+                end
+                for _, define in ipairs(table.wrap(config.defines)) do
+                    table.insert(includes, "-D" .. define)
                 end
                 for _, flag in ipairs(table.wrap(config.cflags)) do
                     table.insert(includes, flag)

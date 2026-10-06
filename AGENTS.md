@@ -533,6 +533,13 @@ build report are done (docs/specs/build-project.md).
 - Third-party C (`src/std/*/deps/`) is compiled with `-w` in xmake and
   `xmake bootstrap`, as `luna build` compiles everything: its warnings
   are not ours to fix, and luna's own C keeps every warning.
+- A native module whose library needs defines, an include directory
+  inside its tree or a source list says so in `src/std/<name>/build.conf`
+  (`define`, `include`, `source`; docs/specs/std-conventions.md). xmake
+  (scripts/xmake/std_build.lua), the bootstrap (the target's file
+  configuration) and `luna build` (`runtime.std_build_conf`) read it: never
+  special-case a library in one of them. With `source` lines only those
+  files compile (PCRE2's tree also holds programs).
 - scripts/deps.lock's stamps (`build/deps/<name>.stamp`) hold the whole
   install spec (sha256, root, dest, files): changing which files a
   dependency installs reinstalls it.
