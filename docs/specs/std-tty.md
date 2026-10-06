@@ -1,6 +1,6 @@
 # Spec: `@std.tty`
 
-Status: **draft**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
+Status: **implemented**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
 (id `std-tty`).
 
 ## Objective
@@ -34,6 +34,7 @@ io.write(tty.hyperlink("https://luna.dev", "docs"))
 | `size(stream?)`, `on_resize(fn)` | Columns and rows; a handler for SIGWINCH (through `@std.signal`) |
 | `colors(stream?)` | The color depth to use (see Behavior) |
 | `style(text, spec)`, `strip(text)`, `width(text)` | Styled text (`fg`, `bg` as names, 0–255 or `"#rrggbb"`; `bold`, `dim`, `italic`, `underline`, `inverse`, `strike`); text without escapes; display width |
+| `decode_keys(bytes)` | The keys in a byte string, as `read_key` names them |
 | `raw(fn)`, `read_key(opts?)` | Raw mode around `fn`; one key: a character, or a name (`up`, `enter`, `escape`, `backspace`, `f1`…, `ctrl+a`, `alt+x`) |
 | `cursor` (`move(col, row)`, `up/down/left/right(n)`, `hide()`, `show()`, `save()`, `restore()`, `position()`), `screen` (`clear()`, `clear_line()`, `alternate(fn)`) | Escape sequences, written to stdout |
 | `hyperlink(url, text)` | OSC 8 link (plain text when not supported) |
@@ -75,3 +76,32 @@ three targets.
 
 1. `NO_COLOR` wins over everything except an explicit `FORCE_COLOR`
    (as no-color.org and force-color.org specify).
+
+### Taken during implementation
+
+2. **Key decoding is Lua (`tty.decode_keys`)**, public and pure: the
+   core only reads bytes (waiting for the rest of an escape sequence
+   30 ms), so decoding is tested on byte strings, and `read_key` keeps
+   the keys of one read in a queue.
+3. **Raw mode keeps output processing** (`OPOST`): a `"\n"` still starts
+   a new line, so `print` works inside `raw`. Input is byte by byte, no
+   echo, no signals from keys (Ctrl-C is the key `ctrl+c`), no flow
+   control.
+4. **Signals during `raw`**: INT, TERM and HUP restore the terminal and
+   the dispositions found before, then the signal is raised again, so
+   it does what it did before (end the process, or the program's own
+   handler). TSTP restores the terminal, stops, and goes back to raw
+   mode on CONT.
+5. **`NO_COLOR` and `FORCE_COLOR` count when not empty** (as
+   no-color.org and force-color.org say today); `FORCE_COLOR` other
+   than `0`–`3` keeps the detected depth, at least 16. Without
+   `COLORTERM`, a `TERM` of a known family (xterm, screen, tmux, linux…)
+   gives 16 colors and an unset `TERM` none.
+6. **`tty.colors(stream, env)`** takes a table of variables instead of
+   the environment, for tests and for programs that decide for another
+   process.
+7. Streams are io files, `@std.fs` files (through the new `file:fd()`)
+   or descriptors.
+8. The tests drive a real pseudo-terminal: `tests/std/tty_data/pty_helper.c`,
+   compiled with `luna cc`, runs `luna run` on a pty and checks that the
+   terminal's settings after the program equal those before.
