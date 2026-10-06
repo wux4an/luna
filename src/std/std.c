@@ -39,6 +39,7 @@ void luna_std_preload(lua_State *L) {
         {"@std.bytes.native", luaopen_std_bytes_native},
         {"@std.cc", luaopen_std_cc},
         {"@std.crypto.native", luaopen_std_crypto_native},
+        {"@std.datetime.native", luaopen_std_datetime_native},
         {"@std.embed", luaopen_std_embed},
         {"@std.encoding.native", luaopen_std_encoding_native},
         {"@std.env.native", luaopen_std_env_native},

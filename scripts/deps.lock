@@ -253,3 +253,24 @@ license = "MIT"
 root    = "toml-test-2.2.0"
 dest    = "build/testdata/toml-test"
 files   = ["LICENSE", "tests/valid/**"]
+
+# @std.datetime: IANA's time zone database. tzcode gives zic (compiled by
+# gen 0, never the host's); tzdata the zones it compiles
+# (scripts/xmake/tzdata.lua turns them into one C header). Public domain.
+[tzcode]
+version = "2026e"
+url     = "https://data.iana.org/time-zones/releases/tzcode2026e.tar.gz"
+sha256  = "cc3d27ca2a0d8399504551b920970d80af83bfb9c216e8082a15491921935d54"
+license = "public domain"
+root    = "."
+dest    = "build/tzdb/code"
+files   = ["LICENSE", "zic.c", "private.h", "tzfile.h"]
+
+[tzdata]
+version = "2026e"
+url     = "https://data.iana.org/time-zones/releases/tzdata2026e.tar.gz"
+sha256  = "b26882805f26aac59d5b222978e6580484b834ccdc98be89df2f05a6dc53a652"
+license = "public domain"
+root    = "."
+dest    = "build/tzdb/data"
+files   = ["LICENSE", "africa", "antarctica", "asia", "australasia", "europe", "northamerica", "southamerica", "etcetera", "backward", "factory", "zone1970.tab"]

@@ -103,7 +103,8 @@ local function apply_overlay(dep)
 end
 
 -- Fetches what is missing and regenerates the tables made from fetched
--- data (@std.utf8's from the UCD, @std.mime's from mime-db). Cheap when
+-- data (@std.utf8's from the UCD, @std.mime's from mime-db; @std.datetime's
+-- zones come later, see scripts/xmake/tzdata.lua). Cheap when
 -- everything is current (stamps), so every user of the dependencies calls
 -- it first: the `deps` target, and the luna target before it lists the
 -- modules' sources and include paths (the order of targets' on_load is
@@ -117,6 +118,9 @@ function prepare()
             import(generators[dep.name], {rootdir = scripts}).update(dep)
         end
     end
+    -- The time zones are compiled with the gen 0 compiler, in the luna
+    -- target's before_build; their header's directory must exist now.
+    import("tzdata", {rootdir = scripts}).ensure()
 end
 
 -- Fetches every dependency whose destination is missing or out of date.
