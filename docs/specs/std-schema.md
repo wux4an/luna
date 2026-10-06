@@ -1,6 +1,6 @@
 # Spec: `@std.schema`
 
-Status: **draft**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
+Status: **implemented**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
 (id `std-schema`).
 
 ## Objective
@@ -78,3 +78,17 @@ a binary.
 
 1. Errors are collected (all of them), the message is the first: a
    config file with three mistakes reports three.
+2. A default is validated like a given value, so a default table gets
+   its fields' defaults (`[build]` missing in `Luna.toml`).
+3. Order: unknown keys first (sorted), then the fields in `order` (or
+   sorted); the message is the first error. Each error is
+   `{path, message, text}`.
+4. Messages are overridable per rule with `messages` (`required`, `type`,
+   `unknown`, `min`, `max`, `pattern`, `match`): `Luna.toml` keeps its
+   exact texts ("required table", "unknown table", "must be speed, size
+   or debug"). `custom` checks may return a new value to keep (the
+   targets list as a plain list).
+5. A `table` rejects lists (keys 1..n); `plain = true` also rejects
+   tables with a metatable (decoded arrays).
+6. `integer` accepts int64 values and compares them with their own
+   methods.
