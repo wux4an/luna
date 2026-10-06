@@ -89,3 +89,8 @@ Runs as a binary (the module).
    (sample) and operations per second; `opts.clock` for exact tests.
 5. The iteration count rounds `10 ms / time per operation` to the
    nearest integer (a ceiling turns float noise into an extra iteration).
+6. **Success criterion 1, measured** (2026-10-06, a quiet machine, a
+   `table.concat` of 200 strings, 1 s each): three pairs of runs
+   differed by 1.4 %, 1.1 % and 37 %, each within the deviation the runs
+   reported (8–42 %): code that allocates is noisy (the collector), and
+   the deviation says so.

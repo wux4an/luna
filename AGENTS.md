@@ -38,9 +38,10 @@ implementation plans and task lists in `tasks/`.
 | One error convention for every `@std` module (`nil, message, code`) | ✅ done |
 | `@std` round 1: `bit`, `int64`, `bytes`, `encoding`, `hash`, `utf8`, `random`, `uuid`, `crypto`, `password` | ✅ done |
 | `@std` round 2: `text`, `fmt`, `semver`, `mime`, `shlex`, `ini`, `csv`, `dotenv`, `html`, `template`, `yaml`, `xml`, `markdown`; JSONC/JSON Lines/int64 in `json`; `toml.encode` | ✅ done |
-| `luna test` (project mode, `--filter`, `-j`, `--timeout`, failure summary, `--watch`) | ✅ done |
+| `@std` round 3: `tablex`, `iter`, `collections`, `class`, `schema`, `math`, `pattern`, `serialize`, `datetime`, `peg`, `regex`, `signal`, `tty`, `log`, `cli`, `bench`; `@std.test` additions | ✅ done |
+| `luna test` (project mode, `--filter`, `-j`, `--timeout`, failure summary, `--watch`, `--update-snapshots`, `--bench`) | ✅ done |
 | `luna doc`, `fmt`, `lint`, `lsp`, `add`, `tidy`, `task`; templates | ❌ spec below |
-| Rest of the standard library (rounds 3–6, tasks/std-maps.md) | ❌ maps drafted |
+| Rest of the standard library (rounds 4–6, tasks/std-maps.md) | ❌ maps drafted |
 | Windows / macOS / Wasm targets | ❌ planned |
 | CI | ❌ intentionally none before a stable V1 |
 
@@ -81,7 +82,7 @@ src/cmd/cmd_<name>.c    one file per subcommand (cmd_run.c, cmd_build.c, cmd_tes
 src/runtime/            shared entry of `luna run` and built binaries (also compiled per target)
 src/build/*.lua         `luna build` pipeline (cli, targets, resolve, embed, runtime, codegen, jobs, main),
                         embedded in luna as source (luna.build.<module>)
-src/test/*.lua          `luna test` pipeline (cli, discover, child, main) -> luna.test.<module>
+src/test/*.lua          `luna test` pipeline (cli, discover, scan, child, main) -> luna.test.<module>
 src/run/watch.lua       `luna run --watch` -> luna.run.watch
 src/project/*.lua       Luna.toml (config), luna init (init, templates), paths -> luna.project.<module>
 src/core/compiler.c     luna.internal: bytecode + require detection, sha256, root and loading helpers
@@ -90,9 +91,11 @@ src/core/embedded.h     table of embedded Lua modules (generated: build/gen/embe
 src/std/std.{c,h}       @std registry for `luna run` (natives + embedded Lua) and luaopen_std_* decls
 src/std/errors.h        the error convention (nil, message, code), header-only
 src/std/int64.h         @std.int64's C API (push, test, format), header-only, for any native module
+src/std/glob.h          the glob matcher of @std.pattern, fs.glob and @std.embed, header-only
 src/std/<name>/         one @std module: <name>.lua (code, or ---@meta stub if native),
                         native.c (luaopen_std_<name>, or luaopen_std_<name>_native for the
-                        core of a mixed module), deps/<lib>/ (fetched: scripts/deps.lock)
+                        core of a mixed module), deps/<lib>/ (fetched: scripts/deps.lock),
+                        build.conf (optional: defines, include dirs, sources)
 src/backend/            C++ compiler backend behind the C API luna_backend.h
   driver.cpp            Clang driver (`luna cc`) + -cc1/-cc1as entry
   lld.cpp               embedded LLD (`luna ld.lld`)
@@ -215,7 +218,8 @@ built by luna use **libc++** from their target bundle.
   core (`luna build` rejects it elsewhere) and it gets no `std.` alias.
   `fs`, `env`, `time`, `process`, `bytes`, `encoding`, `hash`, `utf8`,
   `random`, `crypto`, `json`, `toml`, `mime`, `html`, `template`, `yaml`,
-  `xml` and `markdown` are mixed; `uuid` and `password` are Lua over
+  `xml`, `markdown`, `pattern`, `datetime`, `peg`, `regex`, `signal` and
+  `tty` are mixed; `uuid` and `password` are Lua over
   other modules' APIs (`password` also uses the crypto core). `int64`,
   `bit`, `embed` and `cc` are native (a `---@meta` stub).
 - **Third-party C per module**: `src/std/<name>/deps/<lib>/`, fetched
@@ -292,8 +296,12 @@ args → target → resolve (bytecode + requires) → cached runtime.o + native 
   captured together, KILL to the group on timeout, Ctrl-C forwarded).
   Output is printed per file in discovery order, so it never depends on
   `-j`.
-- The child writes `<passed> <failed>\n` and `name\0message\0` per failure;
-  no report, a timeout or a crash counts as a failure of the file.
+- The child writes `<passed> <failed> <skipped> <todo>\n` and
+  `name\0message\0` per failure; no report, a timeout or a crash counts as
+  a failure of the file.
+- Tests run as they are declared, so `test.only` is found before the file
+  runs, on its tokens (`luna.test.scan`). `--bench` runs `*_bench.lua` and
+  `bench_*.lua` (not test files) one at a time, with `@std.bench`.
 - In a project, the child also adds the entry's directory to
   `package.path`, so tests `require` the modules under `src/`.
 - Lua 5.1 bytecode fixes endianness and type sizes: only targets with the
@@ -312,7 +320,7 @@ the old code.
 |---|---|
 | `luna run [--watch [--clear]] [file] [-- args]` | Run a script, or the project entry; `--watch` restarts it when a file it loaded changes (done) |
 | `luna build [file] [-t os/arch]… [-O speed\|size\|debug] [-o out] [-q]` | Standalone static binaries, file or project mode (done for Linux; default `-O speed`) |
-| `luna test [paths…] [--filter p] [-j N] [--timeout S] [--watch [--clear]]` | Discover and run `@std.test` files, one process per file; `--watch` re-runs the affected ones (done) |
+| `luna test [paths…] [--filter p] [-j N] [--timeout S] [--watch [--clear]] [--update-snapshots] [--bench]` | Discover and run `@std.test` files, one process per file; `--watch` re-runs the affected ones; `--bench` runs the benchmarks (done) |
 | `luna doc [file] [--html] [--serve] [--out]` | Docs from LuaLS annotations (`---@class`, `---@param`…) |
 | `luna fmt [files…] [--write\|--check]` | Format Lua sources |
 | `luna lint [paths…]` | Lint Lua sources |
@@ -368,8 +376,11 @@ build report are done (docs/specs/build-project.md).
   inputs), `yaml` (libyaml + YAML 1.2 Core Schema), `xml` (expat),
   `markdown` (md4c + a Lua renderer, front matter); `json` gained JSONC,
   JSON Lines and exact integers, `toml` gained `encode` and int64.
-- Planned, by round (tasks/std-maps.md): 3 toolbox (tablex, peg, regex, tty, cli…),
-  4 network (async, net, http, sqlite…; HTTP and SQL design sessions
+- Round 3 (specs: docs/specs/std-{tablex,iter,collections,class,schema,
+  math,pattern,serialize,datetime,peg,regex,signal,tty,log,cli,test-plus,
+  bench}.md): the toolbox; `datetime` embeds IANA's tzdata (compiled by
+  zic), `peg` is LPeg, `regex` is PCRE2 with its JIT.
+- Planned, by round (tasks/std-maps.md): 4 network (async, net, http, sqlite…; HTTP and SQL design sessions
   first), 5 GUI (Nuklear), 6 proposals (ffi, image, array, frame).
 - Every public function carries LuaLS annotations and an example.
 
@@ -386,7 +397,8 @@ build report are done (docs/specs/build-project.md).
   project templates (`npx create-…` style), with the ecosystem.
 - Tests: `tests/test_<name>.lua` or `*_test.lua`, using `@std.test`
   (`test()`, `describe()`, `each()`, `eq()` (deep), `neq()`, `ok()`,
-  `fail()`, `raises()`), run with `luna test`.
+  `fail()`, `raises()`; `skip`, `todo`, `only`, hooks, `snapshot`, `spy`,
+  `mock`, `fake_time`), run with `luna test`.
 
 ---
 
@@ -576,3 +588,23 @@ build report are done (docs/specs/build-project.md).
   cache; ordinary builds in a test use the shared one. A new suite or
   test directory goes into `tests/run.sh` (the suite and its
   `--changed` patterns) and tests/README.md.
+- `@std.signal` runs Lua handlers from a hook set on the **main thread**
+  (Lua 5.1 hooks are per thread): a signal received inside a coroutine
+  is handled when the main thread runs again, or by `signal.dispatch()`.
+  The C handler saves and restores the program's own hook.
+- `@std.process` forwards INT/TERM/HUP/QUIT to child process groups and
+  restores the previous disposition only if its handler is still
+  installed: keep that check, @std.signal and @std.tty change them too.
+- Terminal tests run on a real pseudo-terminal:
+  `tests/std/tty_data/pty_helper.c` (compiled with `luna cc` by the test)
+  runs a command on a pty, writes its input once the command prints
+  `\1`, and reports the exit status and whether termios was restored.
+  A script must enter raw mode before printing `\1`, or the terminal
+  echoes the input.
+- `@std.test` brings fs, serialize, text and time into a binary
+  (snapshots, fake time); the build's dependency-free Lua example is
+  `@std.tablex` (`tests/build/fixtures/stdlua/`).
+- `test.raises(fn, text)` searches `text` literally, not as a pattern;
+  `test.each(cases, fn)` passes one case table (`case.name` names it).
+- A binary that uses `@std.regex` is about 940 KB (PCRE2, its Unicode
+  tables and the JIT).

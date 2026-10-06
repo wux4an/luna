@@ -98,12 +98,12 @@ that touch what is linked into luna also need `xmake bootstrap`. Every
   - Files: `src/std/test/`, `src/std/bench/`, `src/test/`, tests. (L)
 
 ### Checkpoint 4
-- [ ] `sh tests/run.sh all` and `xmake bootstrap` green
+- [x] `sh tests/run.sh all` and `xmake bootstrap` green
 
-- [ ] **T18: documentation**
+- [x] **T18: documentation**
   - Acceptance: AGENTS.md, README's `@std` table and status; specs marked implemented with their decisions; plan archived.
   - Files: `AGENTS.md`, `README.md`, `docs/specs/`, `tasks/`. (S)
 
 ### Final checkpoint
-- [ ] Every spec's success criteria met
-- [ ] `sh tests/run.sh all` and `xmake bootstrap` green
+- [x] Every spec's success criteria met
+- [x] `sh tests/run.sh all` and `xmake bootstrap` green
