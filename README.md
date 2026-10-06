@@ -181,14 +181,29 @@ built main (linux/amd64, speed) 332 KB in 8.0 s
 | `@std.bytes` | Binary data: Lua 5.3's `pack`/`unpack`, buffers, readers |
 | `@std.int64` | Exact 64-bit integers, signed and unsigned |
 | `@std.bit` | Bitwise operations (LuaJIT's `bit`) |
-| `@std.test` | Tests: `test`, `describe`, `each`, deep `eq`, `neq`, `ok`, `fail`, `raises` |
+| `@std.tablex` | Tables: map/filter/reduce, deep copy and equality, merge, slice, group, sort by key (stable), get/set paths |
+| `@std.iter` | Lazy iterators that chain: map, filter, take, zip, chunk, enumerate… |
+| `@std.collections` | Set, OrderedMap, Deque, Heap, LRU cache, Counter, DefaultTable |
+| `@std.class` | Classes: inheritance, `super`, metamethods that subclasses inherit, properties; typed for LuaLS |
+| `@std.schema` | Validate and coerce data (configuration, JSON): types, defaults, unions, messages with paths |
+| `@std.math` | Rounding, clamp, statistics (mean, median, percentiles, stddev), exact sums, gcd/lcm |
+| `@std.pattern` | Glob matching (`**`, braces, classes), the same matcher as `fs.glob` and `@std.embed` |
+| `@std.serialize` | Lua values to Lua source and back, safely (no code runs while loading) |
+| `@std.datetime` | Dates, local times and zoned times with IANA's tzdata embedded: arithmetic, gaps and folds, ISO weeks, format and parse |
+| `@std.peg` | LPeg and its `re` module: grammars that parse anything |
+| `@std.regex` | Perl-compatible regular expressions (PCRE2 with its JIT): named groups, Unicode, replacements, limits instead of hangs |
+| `@std.signal` | Unix signals handled from Lua, safely (at the next safe point of the program) |
+| `@std.tty` | Terminals: size, colors that respect `NO_COLOR`, styles, raw mode that is always restored, keys, cursor, hyperlinks |
+| `@std.log` | Structured logging: levels, named loggers, text or JSON Lines, configured from `LUNA_LOG` |
+| `@std.cli` | Command-line programs: flags typed for LuaLS, commands as values, help, suggestions, config files, shell completions and man pages; prompts, spinners, progress bars |
+| `@std.test` | Tests: `test`, `describe`, `each`, deep `eq`, `raises`; skip/todo/only, hooks, snapshots, spies, mocks, fake time |
+| `@std.bench` | Benchmarks with warmup and statistics, run with `luna test --bench` |
 | `@std.cc` | Drive the C compiler from Lua (`luna run` only) |
 
 Every function that can fail returns `nil, message, code`, Go style: use
 `assert(...)`, or branch on a stable code (`if code == "not_found" then`).
 
-Planned: `yaml`, `csv`, `regex`, `sqlite`, `http`, `net` and more
-([roadmap](#status)).
+Planned: `async`, `net`, `http`, `sqlite` and more ([roadmap](#status)).
 
 ### Tests
 
@@ -213,6 +228,8 @@ luna test                       # the project's tests
 luna test tests/api_test.lua    # one file
 luna test -j 8 --timeout 10     # 8 files at a time, 10 s each
 luna test --filter "greet"      # tests whose name matches a Lua pattern
+luna test --update-snapshots    # accept the new values of test.snapshot
+luna test --bench               # run the benchmarks (*_bench.lua) instead
 ```
 
 ### Watch mode
@@ -278,9 +295,9 @@ expect breaking changes.
 
 | | |
 |---|---|
-| ✅ Done | `luna run` and `luna test` (with `--watch`), `luna build` (projects, several targets, reproducible), `luna init`, `luna cc`/`c++` and LLVM tools, 33 `@std` modules (system, data, crypto, text and formats), Linux amd64/arm64/rv64, self-hosting |
-| 🚧 Next | `@std` round 3, the toolbox: `tablex`, `peg`, `regex`, `tty`, `cli`… |
-| 🗺️ Planned | the rest of `@std` (toolbox, network: `http`, `sqlite`…; a GUI), `luna doc`/`fmt`/`lint`/`lsp`, `luna task`, dependencies (`luna add`), Windows, macOS and WebAssembly targets |
+| ✅ Done | `luna run` and `luna test` (with `--watch`, snapshots, `--bench`), `luna build` (projects, several targets, reproducible), `luna init`, `luna cc`/`c++` and LLVM tools, 49 `@std` modules (system, data, crypto, text and formats, the toolbox: `regex`, `peg`, `datetime`, `tty`, `cli`, `log`…), Linux amd64/arm64/rv64, self-hosting |
+| 🚧 Next | `@std` round 4, the network: `async`, `net`, `http`, `sqlite`… |
+| 🗺️ Planned | the rest of `@std` (network; a GUI), `luna doc`/`fmt`/`lint`/`lsp`, `luna task`, dependencies (`luna add`), Windows, macOS and WebAssembly targets |
 
 Feature specs live in [`docs/specs/`](docs/specs/).
 

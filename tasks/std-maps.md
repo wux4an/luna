@@ -6,13 +6,13 @@ is approved, each module gets its spec in `docs/specs/` and the round its
 `plan.md`/`todo.md`, as usual.
 
 Already done: `cc`, `test`, `json`, `toml`, `embed`, `path`, `fs` (with
-`watch`), `env`, `time`, `process` (docs/specs/std*.md), and round 1.
+`watch`), `env`, `time`, `process` (docs/specs/std*.md), and rounds 1–3.
 
 | Round | Map | Modules | Status |
 |---|---|---|---|
 | 1 | [`std-1-data.md`](std-1-data.md) | bit, int64, bytes, encoding, hash, utf8, random, uuid, crypto, password | done (plan in `archive/std-round-1/`) |
 | 2 | [`std-2-text.md`](std-2-text.md) | text, fmt, semver, csv, ini, dotenv, yaml, xml, html, markdown, template, mime, shlex, toml/json additions | done (plan in `archive/std-round-2/`) |
-| 3 | [`std-3-toolbox.md`](std-3-toolbox.md) | tablex, iter, collections, class, schema, math, pattern, serialize, datetime, peg, regex, signal, tty, log, cli, test additions, bench | approved, specs in progress |
+| 3 | [`std-3-toolbox.md`](std-3-toolbox.md) | tablex, iter, collections, class, schema, math, pattern, serialize, datetime, peg, regex, signal, tty, log, cli, test additions, bench | done (plan in `archive/std-round-3/`) |
 | 4 | [`std-4-network.md`](std-4-network.md) | async, signal (with async), url, net, compress, archive, http, websocket, sqlite, sql | draft (HTTP and SQL design sessions first) |
 | 5 | [`std-5-gui.md`](std-5-gui.md) | gui (Nuklear, CPU, X11 protocol) | draft |
 | 6 | [`std-6-proposed.md`](std-6-proposed.md) | ffi, image, array, frame | proposal (open questions) |
