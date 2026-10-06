@@ -1,6 +1,6 @@
 # Spec: `@std.signal`
 
-Status: **draft**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
+Status: **implemented**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
 (id `std-signal`, decision 4).
 
 ## Objective
@@ -26,7 +26,9 @@ signal.raise("USR1")
 |---|---|
 | `signal.on(name, fn)` | Installs a handler; returns the previous one (a function, `"ignore"` or `"default"`) |
 | `signal.ignore(name)`, `signal.default(name)` | |
+| `signal.restore(name, disposition)` | Sets what `on`/`ignore`/`default` returned |
 | `signal.raise(name)` | Sends the signal to this process |
+| `signal.dispatch()` | Runs the pending handlers now (from a coroutine) |
 | `signal.names()` | The names luna handles: `INT`, `TERM`, `HUP`, `QUIT`, `USR1`, `USR2`, `WINCH`, `PIPE`, `ALRM`, `CHLD`, `CONT`, `TSTP` |
 
 ## Behavior
@@ -68,3 +70,25 @@ signals).
 
 1. Safe-point delivery through a hook (map review), not a signal-safe
    subset of Lua.
+
+### Taken during implementation
+
+2. **The hook goes on the main thread.** Lua 5.1 hooks are per thread
+   and nothing records which one is running, so a signal received while
+   a coroutine runs is handled when the main thread runs again;
+   `signal.dispatch()` handles it inside the coroutine. Pending signals
+   run in the order of `names()`, and the same signal received twice
+   before its handler runs runs it once (as POSIX standard signals do).
+3. **The program's hook is kept**: the C handler saves the hook it finds
+   (`debug.sethook`) and the dispatch puts it back before running the
+   handlers. Whether a dispatch is pending is the installed hook itself,
+   not a flag, so replacing the hook cannot leave a signal stuck.
+4. **Handlers that raise do not lose signals**: before each handler
+   runs, the hook is armed again if other signals are still pending.
+5. **`SA_RESTART`**: a handled signal never makes a read or a write fail
+   with EINTR (`time.sleep` already resumed its remaining time).
+6. **`restore`** was added so a library can put back what it found.
+7. **@std.process** forwards INT, TERM, HUP and QUIT to its child
+   process groups while they live, and restored the previous disposition
+   when the last one ended, overwriting a handler installed meanwhile:
+   it now restores only if its forwarding handler is still in place.

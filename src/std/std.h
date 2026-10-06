@@ -46,6 +46,7 @@ int luaopen_std_peg_native(lua_State *L);
 int luaopen_std_process_native(lua_State *L);
 int luaopen_std_random_native(lua_State *L);
 int luaopen_std_regex_native(lua_State *L);
+int luaopen_std_signal_native(lua_State *L);
 int luaopen_std_template_native(lua_State *L);
 int luaopen_std_time_native(lua_State *L);
 int luaopen_std_toml_native(lua_State *L);

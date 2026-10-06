@@ -1,0 +1,205 @@
+/*
+ *  _______________________________________
+ * / luna/src/std/signal/native.c          \
+ * |                                       |
+ * | @std.signal core: signals recorded in |
+ * | C, handled at safe points             |
+ * |                                       |
+ * | License: MPL 2.0                      |
+ * |                                       |
+ * \ Copyright (c) 2026 wux4an             /
+ *  ---------------------------------------
+ *        \   ,__,
+ *         \  (oo)____
+ *            (__)    )\
+ *               ||--|| *
+ */
+
+#include "std/std.h"
+
+#include "lauxlib.h"
+#include "lstate.h" /* G(L)->mainthread */
+#include "lua.h"
+
+#include <signal.h>
+#include <string.h>
+
+/* The signals @std.signal handles (docs/specs/std-signal.md). */
+static const struct {
+    int number;
+    const char *name;
+} SIGNALS[] = {
+    {SIGINT, "INT"},   {SIGTERM, "TERM"},   {SIGHUP, "HUP"},   {SIGQUIT, "QUIT"}, {SIGUSR1, "USR1"}, {SIGUSR2, "USR2"},
+    {SIGWINCH, "WINCH"}, {SIGPIPE, "PIPE"}, {SIGALRM, "ALRM"}, {SIGCHLD, "CHLD"}, {SIGCONT, "CONT"}, {SIGTSTP, "TSTP"},
+};
+#define SIGNAL_COUNT (sizeof SIGNALS / sizeof SIGNALS[0])
+#define HANDLERS "std.signal.handlers"
+
+/* Set by the C handler, read and cleared by Lua code at a safe point: the
+ * handler only records the signal and asks for a hook on the main thread
+ * (as lua.c turns SIGINT into an error), so no Lua runs inside it. */
+static volatile sig_atomic_t pending[SIGNAL_COUNT];
+static lua_State *main_thread;
+/* The hook the program had (debug.sethook), put back before dispatching. */
+static lua_Hook saved_hook;
+static int saved_mask, saved_count;
+
+static void dispatch_hook(lua_State *L, lua_Debug *ar);
+
+/* Asks for dispatch_hook at the next instruction of the main thread
+ * (unless it is already there: what is installed is the state, so a
+ * program that replaces the hook cannot leave a signal stuck). */
+static void arm(void) {
+    lua_State *L = main_thread;
+    if (!L || lua_gethook(L) == dispatch_hook)
+        return;
+    saved_hook = lua_gethook(L);
+    saved_mask = lua_gethookmask(L);
+    saved_count = lua_gethookcount(L);
+    lua_sethook(L, dispatch_hook, LUA_MASKCALL | LUA_MASKRET | LUA_MASKCOUNT, 1);
+}
+
+static void on_signal(int number) {
+    for (size_t i = 0; i < SIGNAL_COUNT; ++i) {
+        if (SIGNALS[i].number == number)
+            pending[i] = 1;
+    }
+    arm();
+}
+
+/* Runs the handlers of the pending signals, in the order of SIGNALS. A
+ * handler that raises propagates from the code it interrupted; the hook
+ * is armed again first if more signals are pending, so none is lost. */
+static void dispatch(lua_State *L) {
+    for (size_t i = 0; i < SIGNAL_COUNT; ++i) {
+        if (!pending[i])
+            continue;
+        pending[i] = 0;
+        for (size_t j = i + 1; j < SIGNAL_COUNT; ++j) {
+            if (pending[j])
+                arm();
+        }
+        lua_getfield(L, LUA_REGISTRYINDEX, HANDLERS);
+        lua_rawgeti(L, -1, SIGNALS[i].number);
+        lua_remove(L, -2);
+        if (lua_isfunction(L, -1)) {
+            lua_pushstring(L, SIGNALS[i].name);
+            lua_call(L, 1, 0);
+        } else {
+            lua_pop(L, 1);
+        }
+    }
+}
+
+static void dispatch_hook(lua_State *L, lua_Debug *ar) {
+    (void)ar;
+    lua_sethook(L, saved_hook, saved_mask, saved_count);
+    dispatch(L);
+}
+
+static int check_signal(lua_State *L, int index) {
+    const char *name = luaL_checkstring(L, index);
+    if (strncmp(name, "SIG", 3) == 0)
+        name += 3;
+    for (size_t i = 0; i < SIGNAL_COUNT; ++i) {
+        if (strcmp(SIGNALS[i].name, name) == 0)
+            return SIGNALS[i].number;
+    }
+    if (strcmp(name, "KILL") == 0 || strcmp(name, "STOP") == 0)
+        return luaL_error(L, "signal: %s cannot be handled", name);
+    return luaL_error(L, "signal: unknown signal \"%s\"", lua_tostring(L, index));
+}
+
+static int set_action(lua_State *L, int number, void (*handler)(int)) {
+    struct sigaction action;
+    memset(&action, 0, sizeof action);
+    action.sa_handler = handler;
+    sigemptyset(&action.sa_mask);
+    /* Interrupted system calls restart: a handled signal never makes a
+     * read or a write fail with EINTR. */
+    action.sa_flags = SA_RESTART;
+    if (sigaction(number, &action, NULL) != 0)
+        return luaL_error(L, "signal: sigaction failed for %d", number);
+    return 0;
+}
+
+/* handle(name, fn): fn runs at the next safe point after the signal. */
+static int c_handle(lua_State *L) {
+    int number = check_signal(L, 1);
+    luaL_checktype(L, 2, LUA_TFUNCTION);
+    lua_getfield(L, LUA_REGISTRYINDEX, HANDLERS);
+    lua_pushvalue(L, 2);
+    lua_rawseti(L, -2, number);
+    return set_action(L, number, on_signal);
+}
+
+static int set_plain(lua_State *L, void (*handler)(int)) {
+    int number = check_signal(L, 1);
+    lua_getfield(L, LUA_REGISTRYINDEX, HANDLERS);
+    lua_pushnil(L);
+    lua_rawseti(L, -2, number);
+    return set_action(L, number, handler);
+}
+
+static int c_ignore(lua_State *L) {
+    return set_plain(L, SIG_IGN);
+}
+
+static int c_default(lua_State *L) {
+    return set_plain(L, SIG_DFL);
+}
+
+/* disposition(name) -> "handler" (ours), "ignore", "default" or "other" */
+static int c_disposition(lua_State *L) {
+    int number = check_signal(L, 1);
+    struct sigaction action;
+    sigaction(number, NULL, &action);
+    if (action.sa_handler == on_signal)
+        lua_pushliteral(L, "handler");
+    else if (action.sa_handler == SIG_IGN)
+        lua_pushliteral(L, "ignore");
+    else if (action.sa_handler == SIG_DFL)
+        lua_pushliteral(L, "default");
+    else
+        lua_pushliteral(L, "other");
+    return 1;
+}
+
+static int c_raise(lua_State *L) {
+    raise(check_signal(L, 1));
+    return 0;
+}
+
+/* dispatch(): runs the pending handlers now (from any coroutine). */
+static int c_dispatch(lua_State *L) {
+    dispatch(L);
+    return 0;
+}
+
+static int c_names(lua_State *L) {
+    lua_createtable(L, SIGNAL_COUNT, 0);
+    for (size_t i = 0; i < SIGNAL_COUNT; ++i) {
+        lua_pushstring(L, SIGNALS[i].name);
+        lua_rawseti(L, -2, (int)i + 1);
+    }
+    return 1;
+}
+
+int luaopen_std_signal_native(lua_State *L) {
+    static const luaL_Reg functions[] = {
+        {"handle", c_handle},
+        {"ignore", c_ignore},
+        {"default", c_default},
+        {"disposition", c_disposition},
+        {"raise", c_raise},
+        {"dispatch", c_dispatch},
+        {"names", c_names},
+        {NULL, NULL},
+    };
+    main_thread = G(L)->mainthread;
+    lua_newtable(L);
+    lua_setfield(L, LUA_REGISTRYINDEX, HANDLERS);
+    lua_newtable(L);
+    luaL_register(L, NULL, functions);
+    return 1;
+}
