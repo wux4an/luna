@@ -107,12 +107,22 @@ static struct sigaction previous[FORWARDED_COUNT];
 static pid_t groups[MAX_GROUPS];
 static volatile sig_atomic_t group_count;
 
+static void forward(int sig);
+
+/* Puts back the disposition a forwarded signal had, unless the program
+ * changed it meanwhile (@std.signal): only `forward` is replaced. */
+static void restore_forwarded(size_t i) {
+    struct sigaction now;
+    if (sigaction(FORWARDED[i], NULL, &now) == 0 && now.sa_handler == forward)
+        sigaction(FORWARDED[i], &previous[i], NULL);
+}
+
 static void forward(int sig) {
     for (int i = 0; i < group_count; ++i)
         kill(-groups[i], sig);
     for (size_t i = 0; i < FORWARDED_COUNT; ++i) {
         if (FORWARDED[i] == sig)
-            sigaction(sig, &previous[i], NULL);
+            restore_forwarded(i);
     }
     raise(sig); /* pending until this handler returns, then as before */
 }
@@ -149,7 +159,7 @@ static void unregister_group(pid_t pgid) {
         group_count = group_count - 1;
         if (group_count == 0) {
             for (size_t j = 0; j < FORWARDED_COUNT; ++j)
-                sigaction(FORWARDED[j], &previous[j], NULL);
+                restore_forwarded(j);
         }
         return;
     }
