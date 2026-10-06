@@ -295,3 +295,28 @@ license = "MIT"
 root    = "lpeg-1.1.0"
 dest    = "build/testdata/lpeg"
 files   = ["test.lua"]
+
+# @std.regex: PCRE2's 8-bit library with its JIT (sljit). The tree keeps
+# its layout (pcre2_jit_compile.c #includes ../deps/sljit/...), and
+# src/std/regex/build.conf lists what its build system would compile;
+# its configuration is src/std/regex/pcre2_config.h.
+[pcre2]
+version = "10.49"
+url     = "https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.49/pcre2-10.49.tar.gz"
+sha256  = "929f0b20e62879252a15886b06c89f1edef61a363cbd5826fb041080a5e557ae"
+license = "BSD-3-Clause"
+root    = "pcre2-10.49"
+dest    = "src/std/regex/deps/pcre2"
+files   = ["LICENCE.md", "src/*.c", "src/*.h", "src/pcre2.h.generic => src/pcre2.h", "src/pcre2_chartables.c.dist => src/pcre2_chartables.c", "deps/sljit/LICENSE", "deps/sljit/sljit_src/**"]
+overlay = ["src/std/regex/pcre2_config.h => src/config.h"]
+
+# Test data, not code: PCRE2's own test input and expected output (Perl-
+# compatible patterns), read by tests/std/regex_test.lua from the root.
+[pcre2_tests]
+version = "10.49"
+url     = "https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.49/pcre2-10.49.tar.gz"
+sha256  = "929f0b20e62879252a15886b06c89f1edef61a363cbd5826fb041080a5e557ae"
+license = "BSD-3-Clause"
+root    = "pcre2-10.49"
+dest    = "build/testdata/pcre2"
+files   = ["testdata/testinput1 => testinput1", "testdata/testoutput1 => testoutput1"]

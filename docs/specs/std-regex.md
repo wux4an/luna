@@ -1,6 +1,6 @@
 # Spec: `@std.regex`
 
-Status: **draft**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
+Status: **implemented**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
 (id `std-regex`, decisions 1 and 6).
 
 ## Objective
@@ -21,7 +21,7 @@ print(m[0], m.user, m.host, m.start, m.stop)        --> ana@example.org ana exam
 for m in re:gmatch(text) do print(m.user) end
 print(re:gsub(text, "${user} at ${host}"))
 print(regex.compile("\\s*,\\s*"):split("a , b,c"))  --> {"a", "b", "c"}
-print(regex.escape("1+1=2"))                         --> "1\+1=2"
+print(regex.escape("1+1=2"))                         --> "1\+1\=2"
 ```
 
 | Function | Result |
@@ -54,7 +54,8 @@ Mixed module over **PCRE2 10.49** (BSD), fetched through
 `scripts/deps.lock`, 8-bit library with JIT. Its configuration
 (`config.h`, `pcre2.h` from `pcre2.h.generic`, the default character
 tables) is the repository's, installed by the lock's `overlay` and
-`files` renames, as for expat. Only binaries that require `@std.regex`
+`files` renames, as for expat; its defines and source list are the
+module's `build.conf` (docs/specs/std-conventions.md, "Build manifest"). Only binaries that require `@std.regex`
 link PCRE2 (and its JIT).
 
 ## Testing strategy
@@ -73,3 +74,39 @@ a binary on the three targets (JIT on each).
 ## Decisions
 
 1. JIT on by default (map review); `jit = false` per pattern.
+
+### Taken during implementation
+
+2. **`build.conf`.** PCRE2 needs defines (`HAVE_CONFIG_H`,
+   `PCRE2_CODE_UNIT_WIDTH=8`), a nested include directory and a source
+   list (its tree also holds programs, and sljit is `#include`d by
+   `pcre2_jit_compile.c` through a relative path, so the tree keeps its
+   layout). Instead of special cases in xmake, the bootstrap and
+   `luna build`, every native module may now carry a manifest that the
+   three read.
+3. **Matches are built in C**: one table per match with the groups, the
+   names and `start`/`stop`, from a match data block made once per
+   pattern (with its match context and a JIT stack of 32 KB growing to
+   1 MB). A named group called `start` or `stop` is reachable by its
+   number only: the positions win.
+4. **Successive matches follow Perl and PCRE2** (gmatch, gsub, split):
+   after an empty match the next try is anchored at the same position
+   and must not be empty, then the search moves one UTF-8 character.
+   `gsub` with an empty-matching pattern gives the same result as Lua's
+   `string.gsub`. The subject is checked for valid UTF-8 once per
+   iteration, not once per match.
+5. **`split` ignores empty matches** at the start, at the end and right
+   after a match: they would only add empty pieces.
+6. **Templates are parsed before matching**: `$n` (every digit), `${n}`,
+   `${name}`, `$$`; a reference to a group that does not exist raises
+   even when nothing matches.
+7. **`escape` escapes every ASCII byte that is not a letter, digit or
+   `_`** (PCRE2 reads any escaped non-alphanumeric as itself), so it is
+   right in every mode, `extended` included.
+8. **PCRE2's testoutput1** is read as pcre2test's own format; patterns
+   with modifiers other than `i m s x g mark`, subjects with bytes
+   outside ASCII (the file is for non-UTF mode) and patterns that name
+   such bytes are left out by rule. The about 2100 subjects that remain
+   agree with PCRE2, with and without the JIT, on the three targets.
+9. A binary that uses `@std.regex` is about 940 KB: PCRE2 with its
+   Unicode tables and the JIT.
