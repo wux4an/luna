@@ -1,5 +1,6 @@
--- A Lua @std module in a binary, with and without the alias: same table.
-local test = require("@std.test")
-local alias = require("std.test")
-print("alias", alias == test)
-test("inside the binary", function() test.eq({1, {a = 2}}, {1, {a = 2}}) end)
+-- A Lua @std module (no dependencies) in a binary, with and without the
+-- alias: same table.
+local tablex = require("@std.tablex")
+local alias = require("std.tablex")
+print("alias", alias == tablex)
+print(table.concat(tablex.keys({b = 1, a = 2, c = 3}), ","))

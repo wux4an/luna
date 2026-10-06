@@ -1,0 +1,7 @@
+local test = require("@std.test")
+test("not this", function() error("must not run") end)
+test.only("this", function() end)
+test.describe("group", function()
+    test("nor this", function() error("must not run") end)
+    test.only("and this", function() end)
+end)

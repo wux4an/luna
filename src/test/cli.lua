@@ -19,6 +19,9 @@ Each file runs in its own process, as with `luna run`.
   --watch             keep running: after the first run, re-run the test files
                       that load a changed file (and new test files)
   --clear             with --watch, clear the screen before each run
+  --update-snapshots  rewrite the snapshots (test.snapshot) that differ
+  --bench             run the benchmarks (*_bench.lua, bench_*.lua; @std.bench)
+                      instead of the tests, one file at a time
   -h, --help          show this help
 ]]
 
@@ -47,6 +50,10 @@ function cli.parse(args)
             options.watch = true
         elseif name == "--clear" then
             options.clear = true
+        elseif name == "--update-snapshots" then
+            options.update_snapshots = true
+        elseif name == "--bench" then
+            options.bench = true
         elseif VALUED[name] then
             local value = inline
             if not value then
@@ -75,6 +82,9 @@ function cli.parse(args)
     end
     if options.clear and not options.watch then
         return nil, "--clear needs --watch"
+    end
+    if options.bench and (options.watch or options.update_snapshots) then
+        return nil, "--bench runs alone (no --watch or --update-snapshots)"
     end
     if (options.file == nil) ~= (options.report == nil) then
         return nil, "--file and --report go together"

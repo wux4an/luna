@@ -1,6 +1,6 @@
 # Spec: `@std.bench` and `luna test --bench`
 
-Status: **draft**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
+Status: **implemented**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
 (id `std-bench`).
 
 ## Objective
@@ -76,3 +76,16 @@ Runs as a binary (the module).
 
 1. Benchmarks are a mode of `luna test` (one runner, one discovery), not
    a separate command.
+
+### Taken during implementation
+
+2. **`opts.loop`** says that `fn(n)` runs the iterations itself: Lua 5.1
+   cannot tell a function's number of parameters.
+3. **Bench files** are `bench_*.lua` and `*_bench.lua` that are not test
+   files (`bench_test.lua` is a test). In a project, `--bench` searches
+   the whole project; it runs one file at a time and without a time
+   limit unless `--timeout` is given.
+4. At least 5 samples; the mean, the relative standard deviation
+   (sample) and operations per second; `opts.clock` for exact tests.
+5. The iteration count rounds `10 ms / time per operation` to the
+   nearest integer (a ceiling turns float noise into an extra iteration).

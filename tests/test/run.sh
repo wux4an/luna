@@ -100,6 +100,49 @@ check "missing path: error" 1 "does not exist: $f/nothing" -- "$f/nothing"
 check "unknown option: error and usage" 1 "Usage: luna test" -- --nope
 check "--help" 0 "Usage: luna test" -- --help
 
+# --- round 3 additions (docs/specs/std-test-plus.md, std-bench.md) ------------------
+p="$f/plus"
+check "hooks, spies, mocks, fake time; skipped and todo counted apart" 0 \
+    "7 test(s) in 1 file(s): 7 passed, 0 failed, 1 skipped, 1 todo" -- "$p/hooks.lua"
+got="$(env -i "$luna" test "$p/hooks.lua" 2>&1)"
+echo "$got" | grep -q "^  - not now (skipped)$" && echo "$got" | grep -q "^  - later (todo)$" \
+    && pass "skip and todo are listed" || fail "skip and todo are listed" "$got"
+check "a failing test still runs after_each and undoes its mocks" 1 \
+    "2 test(s) in 1 file(s): 1 passed, 1 failed" -- "$p/hooks_fail.lua"
+check "only: the others do not run" 0 "only: 2 other test(s) not run" -- "$p/only.lua"
+check "only through another name: every test runs, and it says so" 0 \
+    "test.only was not found before the file ran" -- "$p/only_hidden.lua"
+existing="$(env -i "$luna" test "$f/pass" 2>&1 | strip_times)"
+echo "$existing" | grep -q "skipped\|todo\|only" && fail "files without the additions keep their output" "$existing" \
+    || pass "files without the additions keep their output"
+
+snap="$(mktemp -d)"
+cp "$p/snap.lua" "$snap/snap_test.lua"
+check "snapshot: written the first time" 0 "1 passed, 0 failed" -- "$snap/snap_test.lua"
+if [ -f "$snap/__snapshots__/snap_test.snap" ] && grep -q '^\["report"\] = ' "$snap/__snapshots__/snap_test.snap" &&
+   grep -q '^\["report : named"\] = ' "$snap/__snapshots__/snap_test.snap"; then
+    pass "snapshot: __snapshots__/<file>.snap, keyed by the test's name"
+else fail "snapshot: __snapshots__/<file>.snap, keyed by the test's name" "$(cat "$snap/__snapshots__/snap_test.snap" 2>&1)"; fi
+check "snapshot: the same value matches" 0 "1 passed, 0 failed" -- "$snap/snap_test.lua"
+got="$(env -i SNAP_VALUE=4 "$luna" test "$snap/snap_test.lua" 2>&1)"; code=$?
+if [ $code -eq 1 ] && echo "$got" | grep -qF 'snapshot "report" differs' && echo "$got" | grep -q "^       *-  *3,$" &&
+   echo "$got" | grep -q "^       *+  *4,$"; then
+    pass "snapshot: a different value fails with a diff"
+else fail "snapshot: a different value fails with a diff" "$got"; fi
+got="$(env -i SNAP_VALUE=4 "$luna" test --update-snapshots "$snap/snap_test.lua" 2>&1)" &&
+    env -i SNAP_VALUE=4 "$luna" test "$snap/snap_test.lua" >/dev/null 2>&1 \
+    && pass "--update-snapshots: rewrites it" || fail "--update-snapshots: rewrites it" "$got"
+rm -rf "$snap"
+
+got="$(env -i "$luna" test --bench "$f/bench" 2>&1)"; code=$?
+if [ $code -eq 0 ] && echo "$got" | grep -q "^  concat  *[0-9.]* [nµm]*s/op  ±[0-9.]*%  [0-9 ]* ops/s$" &&
+   echo "$got" | grep -q "^    small  .*   fastest$\|^    larger  .*   fastest$" &&
+   echo "$got" | grep -q "× slower$" && echo "$got" | grep -qF "3 benchmark(s) in 1 file(s), 0 failed"; then
+    pass "--bench: runs the bench files, lines and comparison"
+else fail "--bench: runs the bench files, lines and comparison" "$got"; fi
+check "bench files are not tests" 0 "no tests found" -- "$f/bench"
+check "--bench --filter" 0 "1 benchmark(s) in 1 file(s)" -- --bench --filter "small" "$f/bench"
+
 echo
 [ "$fails" -eq 0 ] && echo "all luna test tests passed" || echo "$fails luna test test(s) failed"
 exit "$fails"

@@ -1,7 +1,9 @@
 -- `luna test --file <file> --report <path>`: runs a test file in this
 -- process, with the same state as `luna run` (package.path, arg), and
--- leaves "<passed> <failed>" in the report. If the process dies earlier,
--- the report stays empty and the parent counts the file as failed.
+-- leaves "<passed> <failed> <skipped> <todo>" in the report. If the process
+-- dies earlier, the report stays empty and the parent counts the file as
+-- failed. With --bench the file holds benchmarks (@std.bench): "passed"
+-- counts the benchmarks that ran.
 local fs = require("@std.fs")
 local internal = require("luna.internal")
 
@@ -14,12 +16,24 @@ local function traceback(err)
     return (trace:gsub("\n%s*%[C%]: in function 'xpcall'.*$", ""))
 end
 
--- options: {file, report, filter}
+-- options: {file, report, filter, update_snapshots, bench}
 function child.run(options)
     local file = options.file
     arg = {[0] = file}
     local test = require("@std.test")
     test._state.filter = options.filter
+    test._state.file = file
+    test._state.update_snapshots = options.update_snapshots or false
+    local bench
+    if options.bench then
+        bench = require("@std.bench")
+        bench._configure({filter = options.filter})
+    else
+        -- Tests run as they are declared: whether the file uses test.only
+        -- must be known before it runs (luna.test.scan).
+        local source = fs.read(file)
+        test._state.only = source ~= nil and require("luna.test.scan").uses_only(source)
+    end
 
     -- Same as `luna run` (src/cmd/cmd_run.c): modules next to the file and in
     -- its lib/, no C modules, chunknames relative to the project root (or
@@ -55,9 +69,13 @@ function child.run(options)
     if err then
         test._report(file, false, err)
     end
+    if not bench then
+        test._finish()
+    end
 
     local state = test._state
-    local report = {state.passed, " ", state.failed, "\n"}
+    local passed = bench and bench._count or state.passed
+    local report = {passed, " ", state.failed, " ", state.skipped, " ", state.todo, "\n"}
     -- Each failure as name and message, NUL-terminated (neither contains
     -- one), for the parent's summary.
     for _, failure in ipairs(state.failures) do

@@ -92,7 +92,7 @@ that touch what is linked into luna also need `xmake bootstrap`. Every
   - Verify: `tests/std/cli_test.lua`.
   - Files: `src/std/cli/`, tests. (L)
 
-- [ ] **T17: `@std.test` additions and `@std.bench`**
+- [x] **T17: `@std.test` additions and `@std.bench`**
   - Acceptance: skip/todo/only, hooks, snapshots and `--update-snapshots`, spies, mocks, fake time; `luna test --bench`.
   - Verify: `tests/test/`, `tests/std/bench_test.lua`; `xmake bootstrap`.
   - Files: `src/std/test/`, `src/std/bench/`, `src/test/`, tests. (L)
