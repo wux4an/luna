@@ -1,6 +1,6 @@
 # Spec: `@std.collections`
 
-Status: **draft**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
+Status: **implemented**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
 (id `std-collections`).
 
 ## Objective
@@ -32,12 +32,12 @@ local words = collections.Counter(list); print(words:most_common(3))
 
 | Type | Operations (complexity) |
 |---|---|
-| `Set(items?)` | `add`, `remove`, `has` (O(1)); `union`, `intersection`, `difference`, `symmetric_difference`, `is_subset`; iteration in insertion order; `#`, `==` |
-| `OrderedMap()` | `set`, `get`, `delete` (O(1)), `keys`/`pairs` in insertion order, `move_to_end` |
-| `Deque()` | `push_back`, `push_front`, `pop_back`, `pop_front`, `peek_*` (O(1)), `#`, iteration |
+| `Set(items?)` | `add`, `remove`, `has` (O(1)); `union`, `intersection`, `difference`, `symmetric_difference`, `is_subset`, `is_superset`; `values()` in insertion order, `to_list()`, `len()`, `==` |
+| `OrderedMap()` | `set` (`nil` deletes), `get(key, default)`, `has`, `delete` (O(1)), `keys`/`pairs` in insertion order, `move_to_end(key, last?)`, `first`, `last`, `len` |
+| `Deque(items?)` | `push_back`, `push_front`, `pop_back`, `pop_front`, `peek_*` (O(1)), `values()`, `len`, `clear` |
 | `Heap(less?)` | `push`, `pop` (O(log n)), `peek` (O(1)); min-heap by default |
 | `LRUCache(capacity, opts?)` | `get`, `set`, `delete`, `has` (O(1)); `opts.on_evict(key, value)` |
-| `Counter(items?)` | `add(x, n?)`, `count(x)`, `most_common(n?)` (ties in insertion order), `total`, `+`/`-` |
+| `Counter(items?)` | `add(x, n?)`, `subtract(x, n?)`, `count(x)`, `most_common(n?)` (ties in insertion order), `total`, `pairs`, `+`/`-` (positive counts kept) |
 | `DefaultTable(factory)` | A table whose missing keys are created by `factory(key)` |
 
 ## Behavior
@@ -45,9 +45,7 @@ local words = collections.Counter(list); print(words:most_common(3))
 - Iteration order is always defined (insertion order), so output is
   deterministic.
 - `nil` cannot be an element or key (as in Lua tables); NaN raises.
-- Each type has `__tostring` (through `fmt.inspect`) and `__len`
-  where it has a size (Lua 5.1 honors `__len` only for userdata, so `#`
-  works through a `len` method too: `s:len()`).
+- Sizes come from `:len()` (Lua 5.1 honors `__len` only for userdata).
 
 ## Technical design
 
@@ -71,3 +69,11 @@ eviction order and `on_evict`; counter ties. Runs as a binary.
 1. Insertion order everywhere (determinism), as Python's dict and Set.
 2. `#` on these tables cannot be overloaded in Lua 5.1 (only userdata
    honor `__len`): every type has `:len()`.
+3. Every type is an `@std.class` class (`class.is_instance` works on
+   them). Ordered keys are a doubly linked list in three tables (next,
+   prev, presence): O(1) removal; the deque keeps head and tail indexes.
+4. `Heap:pop` moves the last item to the root with two assignments: a
+   multiple assignment to the same slot (when one item is left) has an
+   undefined order in Lua, which looped forever in a first version.
+5. `LRUCache:peek` reads without making the entry recent; `clear` does
+   not call `on_evict`.
