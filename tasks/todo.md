@@ -75,7 +75,7 @@ that touch what is linked into luna also need `xmake bootstrap`. Every
   - Files: `src/std/signal/`, tests. (M)
 
 ### Checkpoint 3
-- [ ] `sh tests/run.sh all` and `xmake bootstrap` green
+- [x] `sh tests/run.sh all` and `xmake bootstrap` green
 
 - [ ] **T14: `@std.tty`**
   - Acceptance: color policy, styles, key decoding, size and resize, raw mode restored after errors and signals (pty helper).
