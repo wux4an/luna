@@ -1,6 +1,6 @@
 # Spec: `@std.test` additions (round 3)
 
-Status: **draft**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
+Status: **implemented**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
 (id `std-test-plus`). Extends [`luna-test.md`](luna-test.md).
 
 ## Objective
@@ -86,3 +86,30 @@ unchanged.
 
 1. Snapshots are Lua (`serialize`), not JSON: they keep integer keys,
    int64 and every byte.
+
+### Taken during implementation
+
+2. **Tests still run as they are declared** (existing files keep their
+   output), so `only` cannot be known afterwards: `luna test` finds
+   `<name>.only` on the file's tokens (strings and comments do not
+   count), where `<name>` is a local assigned `require("@std.test")`.
+   Called through another name, `only` is not found: every test runs
+   and the file's output says so.
+3. **before_all runs lazily**, before the first test of its describe
+   that runs; after_all only if one ran. A failing before_all fails each
+   test of its describe with its message.
+4. **Snapshot files are Lua** (`return {["name"] = [[...]]}`), keys
+   sorted, values in long brackets; the key is the test's full name, `#n`
+   for later snapshots of the same test, or `: name`. They are written
+   when they change (no end-of-run step).
+5. The report of a child is `<passed> <failed> <skipped> <todo>`; the
+   summary shows skipped and todo only when there are any.
+6. **before_all hooks of every open describe run before the first
+   before_each** (as Jest): `file before_all, group before_all, file
+   before_each, group before_each, test`.
+7. **@std.test now brings its dependencies into a binary** (fs,
+   serialize, text, time, for snapshots and fake time): test programs
+   are not where size matters. The build's example of a Lua module with
+   no dependencies is `@std.tablex` now.
+8. Snapshot files name the test file without its directory: they are
+   committed, and paths differ between machines.

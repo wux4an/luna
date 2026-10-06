@@ -71,10 +71,10 @@ else fail "dynamic: compiles with warnings" "$log"; fi
 if log="$(build tests/build/fixtures/stdlua/main.lua -o "$out/stdlua" 2>&1)"; then
     expected="$(env -i "$luna" run tests/build/fixtures/stdlua/main.lua 2>&1)"
     got="$(cd / && env -i "$out/stdlua" 2>&1)"
-    [ "$got" = "$expected" ] && echo "$got" | grep -q "^alias	true$" && echo "$got" | grep -q "✓ inside the binary" \
-        && pass "@std.test in a binary: same as luna run, alias included" \
-        || fail "@std.test in a binary: same as luna run, alias included" "$(printf 'expected:\n%s\ngot:\n%s' "$expected" "$got")"
-else fail "@std.test in a binary: compiles" "$log"; fi
+    [ "$got" = "$expected" ] && echo "$got" | grep -q "^alias	true$" && echo "$got" | grep -q "^a,b,c$" \
+        && pass "a Lua @std module in a binary: same as luna run, alias included" \
+        || fail "a Lua @std module in a binary: same as luna run, alias included" "$(printf 'expected:\n%s\ngot:\n%s' "$expected" "$got")"
+else fail "a Lua @std module in a binary: compiles" "$log"; fi
 
 # --- native @std (json) ----------------------------------------------------------
 expected="$(env -i "$luna" run tests/build/fixtures/stdjson/main.lua 2>&1)"

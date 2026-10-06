@@ -46,7 +46,8 @@ local function find_files()
             end
             project_file = root .. "/" .. config.FILE
             paths = {}
-            for _, path in ipairs(project.test.paths) do
+            -- Benchmarks are looked for in the whole project (bench/ is usual).
+            for _, path in ipairs(options.bench and {"."} or project.test.paths) do
                 local absolute = root .. "/" .. path
                 if fs.exists(absolute) then -- a default that does not exist is fine
                     paths[#paths + 1] = from_cwd(absolute)
@@ -57,7 +58,7 @@ local function find_files()
     local files = {}
     if not (project and #paths == 0) then
         local err
-        files, err = discover.files(paths)
+        files, err = discover.files(paths, options.bench)
         if not files then
             fail(err)
         end
@@ -71,15 +72,20 @@ if jobs == 0 then
     jobs = internal.cpus()
 end
 local timeout = options.timeout or (project and project.test.timeout) or 60
+if options.bench then
+    -- Benchmarks one at a time (parallel runs disturb the timings), and
+    -- without a time limit unless one is given.
+    jobs, timeout = 1, options.timeout or 0
+end
 if #files == 0 and not options.watch then
-    io.stdout:write("no tests found\n")
+    io.stdout:write(options.bench and "no benchmarks found\n" or "no tests found\n")
     return
 end
 
--- "<passed> <failed>\n" then name\0message\0 per failure; nil if the child
--- never wrote it (it died or called os.exit before).
+-- "<passed> <failed> <skipped> <todo>\n" then name\0message\0 per failure;
+-- nil if the child never wrote it (it died or called os.exit before).
 local function parse_report(text)
-    local passed, failed, rest = (text or ""):match("^(%d+) (%d+)\n(.*)$")
+    local passed, failed, skipped, todo, rest = (text or ""):match("^(%d+) (%d+) (%d+) (%d+)\n(.*)$")
     if not passed then
         return nil
     end
@@ -87,7 +93,7 @@ local function parse_report(text)
     for name, message in rest:gmatch("([^%z]*)%z([^%z]*)%z") do
         failures[#failures + 1] = {name = name, message = message}
     end
-    return tonumber(passed), tonumber(failed), failures
+    return tonumber(passed), tonumber(failed), failures, tonumber(skipped), tonumber(todo)
 end
 
 -- Runs `list` (test files) and prints their blocks and a summary. With
@@ -102,7 +108,7 @@ local function run_files(list, trace)
     local self = internal.self_exe()
     local running = {} -- indexes of the files whose child runs
     local next_file, next_print = 1, 1
-    local total_passed, total_failed = 0, 0
+    local total_passed, total_failed, total_skipped, total_todo = 0, 0, 0, 0
     local summary = {}
     local traces = {}
 
@@ -110,7 +116,7 @@ local function run_files(list, trace)
         local file = list[index]
         local slot = results[index]
         local output = result.stdout
-        local passed, failed, failures = parse_report(fs.read(slot.report))
+        local passed, failed, failures, skipped, todo = parse_report(fs.read(slot.report))
         fs.remove(slot.report)
         if slot.trace then
             local loaded = {}
@@ -142,6 +148,8 @@ local function run_files(list, trace)
         slot.done = true
         total_passed = total_passed + passed
         total_failed = total_failed + failed
+        total_skipped = total_skipped + (skipped or 0)
+        total_todo = total_todo + (todo or 0)
         slot.failures = failures
     end
 
@@ -155,6 +163,12 @@ local function run_files(list, trace)
         if options.filter then
             cmd[#cmd + 1] = "--filter"
             cmd[#cmd + 1] = options.filter
+        end
+        if options.update_snapshots then
+            cmd[#cmd + 1] = "--update-snapshots"
+        end
+        if options.bench then
+            cmd[#cmd + 1] = "--bench"
         end
         local spawn_options = {stdin = "null", stdout = "capture", stderr = "stdout", group = true}
         if trace then
@@ -210,8 +224,16 @@ local function run_files(list, trace)
         end
         io.stdout:write(table.concat(lines, "\n"), "\n")
     end
-    io.stdout:write(("\n%d test(s) in %d file(s): %d passed, %d failed (%.1f s)\n")
-        :format(total_passed + total_failed, #list, total_passed, total_failed, time.monotonic() - started))
+    local others = (total_skipped > 0 and (", %d skipped"):format(total_skipped) or "")
+        .. (total_todo > 0 and (", %d todo"):format(total_todo) or "")
+    if options.bench then
+        io.stdout:write(("\n%d benchmark(s) in %d file(s), %d failed (%.1f s)\n")
+            :format(total_passed, #list, total_failed, time.monotonic() - started))
+    else
+        io.stdout:write(("\n%d test(s) in %d file(s): %d passed, %d failed%s (%.1f s)\n")
+            :format(total_passed + total_failed, #list, total_passed, total_failed, others,
+                    time.monotonic() - started))
+    end
     io.stdout:flush()
     return total_failed == 0, traces
 end

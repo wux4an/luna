@@ -87,8 +87,8 @@ test("Lua @std: goes in once, under its canonical name, from the embedded copy",
     local program = assert(resolve.program(FIXTURES .. "/stdlua/main.lua"))
     test.eq(#program.modules, 1)
     local module = program.modules[1]
-    test.eq(module.name, "@std.test")
-    test.eq(module.chunkname, "@std/test.lua")
+    test.eq(module.name, "@std.tablex")
+    test.eq(module.chunkname, "@std/tablex.lua")
     test.eq(module.path, nil)
     test.eq(module.bytecode:sub(1, 4), "\27Lua")
 end)

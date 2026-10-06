@@ -1,0 +1,5 @@
+local test = require("@std.test")
+test("report", function()
+    test.snapshot({title = "Report", rows = {1, 2, tonumber(os.getenv("SNAP_VALUE") or "3")}, text = "a ]] b"})
+    test.snapshot("second", "named")
+end)
