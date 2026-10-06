@@ -274,3 +274,24 @@ license = "public domain"
 root    = "."
 dest    = "build/tzdb/data"
 files   = ["LICENSE", "africa", "antarctica", "asia", "australasia", "europe", "northamerica", "southamerica", "etcetera", "backward", "factory", "zone1970.tab"]
+
+# @std.peg: LPeg (its C, unchanged, and re.lua, embedded in the core with
+# #embed). The license is in lpeg.html.
+[lpeg]
+version = "1.1.0"
+url     = "https://www.inf.puc-rio.br/~roberto/lpeg/lpeg-1.1.0.tar.gz"
+sha256  = "4b155d67d2246c1ffa7ad7bc466c1ea899bbc40fef0257cc9c03cecbaed4352a"
+license = "MIT"
+root    = "lpeg-1.1.0"
+dest    = "src/std/peg/deps/lpeg"
+files   = ["lpeg.html", "re.lua", "*.c", "*.h"]
+
+# Test data, not code: LPeg's own test suite, run by tests/std/peg_test.lua.
+[lpeg_tests]
+version = "1.1.0"
+url     = "https://www.inf.puc-rio.br/~roberto/lpeg/lpeg-1.1.0.tar.gz"
+sha256  = "4b155d67d2246c1ffa7ad7bc466c1ea899bbc40fef0257cc9c03cecbaed4352a"
+license = "MIT"
+root    = "lpeg-1.1.0"
+dest    = "build/testdata/lpeg"
+files   = ["test.lua"]
