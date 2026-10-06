@@ -309,9 +309,12 @@ else
                 if #os.files(path.join(dir, "*.c")) > 0 then
                     target:add("files", path.join(dir, "*.c"), config)
                 end
+                -- Third-party code is never changed, so its warnings are not
+                -- ours to fix: -w, as `luna build` compiles everything.
+                local third_party = {includedirs = includes, cflags = "-w"}
                 for _, lib in ipairs(libs) do
                     if #os.files(path.join(lib, "**.c")) > 0 then
-                        target:add("files", path.join(lib, "**.c|included/**.c"), config)
+                        target:add("files", path.join(lib, "**.c|included/**.c"), third_party)
                     end
                 end
             end
@@ -419,6 +422,9 @@ task("bootstrap")
                 local includes = {}
                 for _, include in ipairs(table.wrap(config.includedirs)) do
                     table.insert(includes, "-I" .. path.absolute(include, root))
+                end
+                for _, flag in ipairs(table.wrap(config.cflags)) do
+                    table.insert(includes, flag)
                 end
                 by_dir[dir] = {includes = includes, sources = {}}
                 table.insert(groups, by_dir[dir])
