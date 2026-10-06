@@ -1,6 +1,6 @@
 # Spec: `@std.datetime`
 
-Status: **draft**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
+Status: **implemented**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
 (id `std-datetime`, decision 7).
 
 ## Objective
@@ -77,5 +77,40 @@ instants. Runs as a binary on the three targets.
 ## Decisions
 
 1. Embedded tzdata, not the system's: reproducible results (map review
-   left it to this spec). Its size is reported in the decisions once
-   measured; if too large, only binaries that use named zones carry it.
+   left it to this spec). Every zone is carried (decision 3).
+2. Build: tzcode 2026e and tzdata 2026e are pinned in scripts/deps.lock
+   (fetched into `build/tzdb/`); scripts/xmake/tzdata.lua writes the two
+   headers tzcode's Makefile would generate (`version.h`, `tzdir.h`),
+   compiles `zic.c` with the gen 0 compiler, runs it (`-b slim`) on the
+   regions and `backward`, and writes `deps/tzdata/tzdata.h`: every
+   zone's TZif data, equal contents stored once, and a sorted name
+   index. It runs in the luna target's `before_build` (gen 0 exists
+   then); `deps.prepare` only creates the header's directory so it is
+   listed as an include path. A stamp (both archives' and the
+   generator's sha256) skips it; the header is rewritten only when it
+   changes.
+3. Size: 598 names, 345 distinct zones, 207 KB of TZif data; a binary
+   using `@std.datetime` is about 600 KB. Small enough to carry every
+   zone, so a zone name from user input always works.
+4. Zones: `Zone:at(t)` binary-searches the transitions; before the first
+   one the first time type applies; after the last one the TZif footer
+   (a POSIX TZ string, which slim files rely on) is evaluated, with
+   `Mm.w.d`, `Jn` and `n` rules, times beyond 24 h and negative ones.
+   `utc_of(local, fold)` tries the offsets in effect a day before and
+   after: two solutions are an overlap (fold 1 the first, 2 the
+   second), none a gap (the offset before it is used, which moves the
+   time forward by the gap).
+5. Kinds: `date`, `local` (floating) and `zoned`; fields (`year`…,
+   `offset`, `abbr`) are computed when read. `to_zone` on a local value
+   attaches the zone (the wall time stays); `timestamp` needs a zone.
+   `diff` in days/weeks/months/years counts whole units of wall time
+   (truncated toward zero); in hours/minutes/seconds, elapsed time.
+6. The local zone: `TZ` (a name, `:name`, a path into a zoneinfo
+   directory, or a POSIX string), else the name `/etc/localtime` links
+   to, else UTC. Only the name is taken from the system.
+7. Tests: the calendar against `@std.time` on 2000 random instants; ISO
+   week examples; DST cases in New York and Madrid; and
+   `datetime_zones_test.lua` compares 10 difficult zones (Lord Howe,
+   Chatham, Casablanca, Tehran, Dublin…) with musl's `localtime` over
+   every transition and every month from 1900 to 2100 — a helper
+   compiled with `luna cc` reads the same TZif files (`luna run` only).

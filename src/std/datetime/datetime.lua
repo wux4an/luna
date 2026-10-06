@@ -1,0 +1,1022 @@
+-- @std.datetime: calendar dates and times (docs/specs/std-datetime.md).
+--
+-- Three kinds of values: dates, local (floating) date-times and date-times
+-- in a zone. Calendar math uses Howard Hinnant's algorithms (proleptic
+-- Gregorian); zones come from IANA's tzdata, embedded at build time (the
+-- core @std.datetime.native reads its TZif data), with the POSIX rule at
+-- the end of each zone for times after its last transition.
+local core = require("@std.datetime.native")
+local env = require("@std.env")
+local time = require("@std.time")
+
+---@class std.datetime
+local datetime = {}
+
+local floor = math.floor
+
+local function idiv(a, b) return floor(a / b) end
+
+-- --- the calendar ---------------------------------------------------------------
+
+local function days_from_civil(y, m, d)
+    y = m <= 2 and y - 1 or y
+    local era = idiv(y, 400)
+    local yoe = y - era * 400
+    local mp = (m + 9) % 12
+    local doy = idiv(153 * mp + 2, 5) + d - 1
+    local doe = yoe * 365 + idiv(yoe, 4) - idiv(yoe, 100) + doy
+    return era * 146097 + doe - 719468
+end
+
+local function civil_from_days(z)
+    z = z + 719468
+    local era = idiv(z, 146097)
+    local doe = z - era * 146097
+    local yoe = idiv(doe - idiv(doe, 1460) + idiv(doe, 36524) - idiv(doe, 146096), 365)
+    local y = yoe + era * 400
+    local doy = doe - (365 * yoe + idiv(yoe, 4) - idiv(yoe, 100))
+    local mp = idiv(5 * doy + 2, 153)
+    local d = doy - idiv(153 * mp + 2, 5) + 1
+    local m = mp < 10 and mp + 3 or mp - 9
+    if m <= 2 then y = y + 1 end
+    return y, m, d
+end
+
+local function is_leap(y)
+    return y % 4 == 0 and (y % 100 ~= 0 or y % 400 == 0)
+end
+
+local MONTH_DAYS = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31}
+
+local function days_in_month(y, m)
+    if m == 2 and is_leap(y) then return 29 end
+    return MONTH_DAYS[m]
+end
+
+-- 1 = Monday … 7 = Sunday (1970-01-01, day 0, was a Thursday).
+local function iso_weekday(days) return (days + 3) % 7 + 1 end
+
+local WEEKDAYS = {"monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"}
+local MONTHS = {"january", "february", "march", "april", "may", "june", "july", "august", "september",
+                "october", "november", "december"}
+
+-- --- zones ----------------------------------------------------------------------------
+
+---@class std.datetime.zone
+---@field name string
+local Zone = {}
+Zone.__index = Zone
+Zone.__tostring = function(z) return z.name end
+
+-- POSIX TZ strings (the footer of TZif data, or TZ): "EST5EDT,M3.2.0,M11.1.0".
+local function parse_posix(s)
+    local pos = 1
+    local function name()
+        local quoted = s:match("^<([^>]*)>", pos)
+        if quoted then
+            pos = pos + #quoted + 2
+            return quoted
+        end
+        local plain = s:match("^%a%a%a+", pos)
+        if plain then pos = pos + #plain end
+        return plain
+    end
+    local function hms(allow_sign)
+        local sign = 1
+        local c = s:sub(pos, pos)
+        if c == "+" or c == "-" then
+            if not allow_sign then return nil end
+            sign, pos = c == "-" and -1 or 1, pos + 1
+        end
+        local h = s:match("^%d+", pos)
+        if not h then return nil end
+        pos = pos + #h
+        local total = tonumber(h) * 3600
+        local m = s:match("^:(%d+)", pos)
+        if m then
+            pos = pos + #m + 1
+            total = total + tonumber(m) * 60
+            local sec = s:match("^:(%d+)", pos)
+            if sec then
+                pos = pos + #sec + 1
+                total = total + tonumber(sec)
+            end
+        end
+        return sign * total
+    end
+    local function rule()
+        local r
+        local j = s:match("^J(%d+)", pos)
+        if j then
+            r, pos = {kind = "J", n = tonumber(j)}, pos + #j + 1
+        else
+            local m, w, d = s:match("^M(%d+)%.(%d+)%.(%d+)", pos)
+            if m then
+                r = {kind = "M", m = tonumber(m), w = tonumber(w), d = tonumber(d)}
+                pos = pos + #("M" .. m .. "." .. w .. "." .. d)
+            else
+                local n = s:match("^%d+", pos)
+                if not n then return nil end
+                r, pos = {kind = "N", n = tonumber(n)}, pos + #n
+            end
+        end
+        r.time = 7200
+        if s:sub(pos, pos) == "/" then
+            pos = pos + 1
+            r.time = hms(true)
+            if not r.time then return nil end
+        end
+        return r
+    end
+    local z = {}
+    z.std = name()
+    if not z.std then return nil end
+    local off = hms(true)
+    if not off then return nil end
+    z.std_offset = -off
+    if pos > #s then return z end
+    z.dst = name()
+    if not z.dst then return nil end
+    z.dst_offset = z.std_offset + 3600
+    local c = s:sub(pos, pos)
+    if c ~= "," and c ~= "" then
+        local d = hms(true)
+        if not d then return nil end
+        z.dst_offset = -d
+    end
+    if s:sub(pos, pos) ~= "," then
+        -- no rules: the US rules of POSIX's default
+        z.start = {kind = "M", m = 3, w = 2, d = 0, time = 7200}
+        z.finish = {kind = "M", m = 11, w = 1, d = 0, time = 7200}
+        return z
+    end
+    pos = pos + 1
+    z.start = rule()
+    if not z.start or s:sub(pos, pos) ~= "," then return nil end
+    pos = pos + 1
+    z.finish = rule()
+    if not z.finish or pos <= #s then return nil end
+    return z
+end
+
+-- The day (days since the epoch) a POSIX rule names in `year`.
+local function rule_day(r, year)
+    if r.kind == "J" then -- 1..365, February 29 never counted
+        local d = r.n
+        if is_leap(year) and d >= 60 then d = d + 1 end
+        return days_from_civil(year, 1, 1) + d - 1
+    elseif r.kind == "N" then -- 0..365
+        return days_from_civil(year, 1, 1) + r.n
+    end
+    -- Mm.w.d: day d (0 = Sunday) of week w (5 = the last) of month m
+    local first = days_from_civil(year, r.m, 1)
+    local weekday_of_first = (first + 4) % 7 -- 0 = Sunday
+    local day = first + (r.d - weekday_of_first) % 7 + (r.w - 1) * 7
+    local last = first + days_in_month(year, r.m) - 1
+    while day > last do day = day - 7 end
+    return day
+end
+
+-- Offset, abbreviation and DST flag of a POSIX rule at UTC time t.
+local function posix_at(p, t)
+    if not p.dst then return p.std_offset, p.std, false end
+    local year = civil_from_days(idiv(t + p.std_offset, 86400))
+    for _, y in ipairs({year - 1, year, year + 1}) do
+        local start = rule_day(p.start, y) * 86400 + p.start.time - p.std_offset
+        local finish = rule_day(p.finish, y) * 86400 + p.finish.time - p.dst_offset
+        if start < finish then
+            if t >= start and t < finish then return p.dst_offset, p.dst, true end
+        elseif t >= start or t < finish then
+            if y == year then return p.dst_offset, p.dst, true end
+        end
+    end
+    return p.std_offset, p.std, false
+end
+
+-- Offset (seconds east of UTC), abbreviation and DST flag at UTC time t.
+function Zone:at(t)
+    if self.fixed then return self.fixed, self.abbr, false end
+    if self.posix and not self.data then return posix_at(self.posix, t) end
+    local times, types, infos = self.data.times, self.data.types, self.data.infos
+    local n = #times
+    if n == 0 or t < times[1] then
+        if n == 0 and self.posix then return posix_at(self.posix, t) end
+        local info = infos[1]
+        return info.offset, info.abbr, info.dst
+    end
+    if t >= times[n] and self.posix then return posix_at(self.posix, t) end
+    local lo, hi = 1, n
+    while lo < hi do
+        local mid = floor((lo + hi + 1) / 2)
+        if times[mid] <= t then lo = mid else hi = mid - 1 end
+    end
+    local info = infos[types[lo]]
+    return info.offset, info.abbr, info.dst
+end
+
+-- The UTC time of a local (wall) time: in a gap, moved forward by the gap;
+-- in an overlap, the first occurrence (fold 1) or the second (fold 2).
+function Zone:utc_of(local_secs, fold)
+    if self.fixed then return local_secs - self.fixed end
+    local before = self:at(local_secs - 86400)
+    local after = self:at(local_secs + 86400)
+    local found = {}
+    for _, offset in ipairs({before, after}) do
+        local t = local_secs - offset
+        if self:at(t) == offset and found[#found] ~= t then found[#found + 1] = t end
+    end
+    table.sort(found)
+    if #found == 0 then return local_secs - before end -- a gap
+    return found[(fold == 2 and #found > 1) and 2 or 1]
+end
+
+local zones = setmetatable({}, {__mode = "v"})
+
+local function fixed_zone(seconds, name)
+    return setmetatable({name = name, fixed = seconds, abbr = name}, Zone)
+end
+
+local function offset_text(seconds, colon)
+    local sign = seconds < 0 and "-" or "+"
+    seconds = math.abs(seconds)
+    local h, m, s = idiv(seconds, 3600), idiv(seconds % 3600, 60), seconds % 60
+    local text = ("%s%02d%s%02d"):format(sign, h, colon and ":" or "", m)
+    if s ~= 0 then text = text .. ("%s%02d"):format(colon and ":" or "", s) end
+    return text
+end
+
+local function parse_offset(s)
+    local sign, h, m = s:match("^([%+%-])(%d%d):?(%d%d)$")
+    if not sign then
+        sign, h = s:match("^([%+%-])(%d%d)$")
+        m = "00"
+    end
+    if not sign then return nil end
+    h, m = tonumber(h), tonumber(m)
+    if h > 23 or m > 59 then return nil end
+    local seconds = (h * 3600 + m * 60) * (sign == "-" and -1 or 1)
+    return seconds
+end
+
+local function named_zone(name)
+    local z = zones[name]
+    if z then return z end
+    local data = core.zone(name)
+    if not data then return nil end
+    z = setmetatable({name = name, data = data, posix = data.footer ~= "" and parse_posix(data.footer) or nil}, Zone)
+    zones[name] = z
+    return z
+end
+
+local UTC = fixed_zone(0, "UTC")
+
+-- The system's zone: TZ, else /etc/localtime's name, else UTC.
+local function local_zone()
+    local tz = env.get("TZ")
+    if tz ~= nil then
+        tz = tz:gsub("^:", "")
+        if tz == "" then return UTC end
+        local name = tz:match("zoneinfo/(.+)$") or tz
+        local z = named_zone(name)
+        if z then return z end
+        local p = parse_posix(tz)
+        if p then return setmetatable({name = tz, posix = p}, Zone) end
+        return UTC
+    end
+    local name = core.local_name()
+    return name and named_zone(name) or UTC
+end
+
+--- A zone: `"UTC"`, `"local"` (from `TZ` or the system's setting), an
+--- IANA name (`"America/Panama"`) or a fixed offset (`"+05:30"`). An
+--- unknown name returns `nil`, a message and `"not_found"`.
+---
+--- ```lua
+--- local madrid = assert(datetime.zone("Europe/Madrid"))
+--- ```
+---@param name string
+---@return std.datetime.zone? zone
+---@return string? err
+---@return string? code
+function datetime.zone(name)
+    if getmetatable(name) == Zone then return name end
+    if type(name) ~= "string" then
+        error(("bad argument #1 to 'zone' (string expected, got %s)"):format(type(name)), 2)
+    end
+    if name == "UTC" or name == "Z" then return UTC end
+    if name == "local" then return local_zone() end
+    local seconds = parse_offset(name)
+    if seconds then return fixed_zone(seconds, offset_text(seconds, true)) end
+    local z = named_zone(name)
+    if not z then return nil, ("datetime.zone: unknown zone %q"):format(name), "not_found" end
+    return z
+end
+
+--- Every zone name of the embedded tzdata, sorted.
+---@return string[]
+function datetime.zones()
+    return core.names()
+end
+
+--- The version of the embedded tzdata (`"2026e"`).
+datetime.tzdata_version = core.tzdata_version
+
+local function zone_arg(z, n, func)
+    if z == nil then return nil end
+    local zone, err = datetime.zone(z)
+    if not zone then error(("%s: %s"):format(func, err), 3) end
+    return zone
+end
+
+-- --- values ---------------------------------------------------------------------
+
+--- A date, a local date-time or a date-time in a zone.
+---@class std.datetime.value
+---@field kind "date"|"local"|"zoned"
+---@field year integer
+---@field month integer
+---@field day integer
+---@field hour integer
+---@field minute integer
+---@field second integer
+---@field nanosecond integer
+---@field offset? integer seconds east of UTC (zoned)
+---@field zone? std.datetime.zone (zoned)
+---@field abbr? string the zone's abbreviation then (zoned)
+local Value = {}
+
+local FIELDS = {year = true, month = true, day = true, hour = true, minute = true, second = true,
+                nanosecond = true, offset = true, abbr = true}
+
+-- Fields are computed when read: a value stores days (dates), local
+-- seconds (local) or UTC seconds and a zone (zoned), plus nanoseconds.
+local function fields_of(v)
+    local f = rawget(v, "_fields")
+    if f then return f end
+    local secs
+    if v.kind == "date" then
+        secs = v.days * 86400
+    elseif v.kind == "local" then
+        secs = v.secs
+    else
+        local offset, abbr = v.zone:at(v.utc)
+        secs = v.utc + offset
+        f = {offset = offset, abbr = abbr}
+    end
+    f = f or {}
+    local days = idiv(secs, 86400)
+    local rest = secs - days * 86400
+    f.year, f.month, f.day = civil_from_days(days)
+    f.hour, f.minute, f.second = idiv(rest, 3600), idiv(rest % 3600, 60), rest % 60
+    f.nanosecond = v.ns or 0
+    f.days, f.local_secs = days, secs
+    rawset(v, "_fields", f)
+    return f
+end
+
+Value.__index = function(v, key)
+    if FIELDS[key] then return fields_of(v)[key] end
+    return Value[key]
+end
+
+local function make(kind, t)
+    t.kind = kind
+    return setmetatable(t, Value)
+end
+
+local function check_int(value, lo, hi, what, func)
+    if type(value) ~= "number" or value ~= floor(value) or value < lo or value > hi then
+        error(("%s: %s must be an integer from %d to %d"):format(func, what, lo, hi), 3)
+    end
+end
+
+local function check_date(y, m, d, func)
+    check_int(y, 1, 9999, "year", func)
+    check_int(m, 1, 12, "month", func)
+    check_int(d, 1, days_in_month(y, m), "day", func)
+end
+
+--- A calendar date.
+---
+--- ```lua
+--- local d = datetime.date(2026, 1, 31)
+--- ```
+---@param year integer
+---@param month integer
+---@param day integer
+---@return std.datetime.value
+function datetime.date(year, month, day)
+    check_date(year, month, day, "datetime.date")
+    return make("date", {days = days_from_civil(year, month, day)})
+end
+
+-- A local or zoned value from local seconds.
+local function from_local(secs, ns, zone, fold)
+    if zone then return make("zoned", {utc = zone:utc_of(secs, fold), ns = ns, zone = zone}) end
+    return make("local", {secs = secs, ns = ns})
+end
+
+--- A date and time: in a zone (a name, an offset or a zone), or local
+--- (floating) without one. `fields`: `year`, `month`, `day` (required),
+--- `hour`, `minute`, `second`, `nanosecond`, and `fold = 2` for the second
+--- occurrence of an ambiguous local time.
+---
+--- ```lua
+--- local meeting = datetime.datetime({year = 2026, month = 3, day = 8, hour = 9}, "America/New_York")
+--- ```
+---@param fields {year: integer, month: integer, day: integer, hour?: integer, minute?: integer, second?: integer, nanosecond?: integer, fold?: integer}
+---@param zone? string|std.datetime.zone
+---@return std.datetime.value
+function datetime.datetime(fields, zone)
+    if type(fields) ~= "table" then error("bad argument #1 to 'datetime' (table expected)", 2) end
+    local f = "datetime.datetime"
+    check_date(fields.year, fields.month, fields.day, f)
+    local h, mi, s, ns = fields.hour or 0, fields.minute or 0, fields.second or 0, fields.nanosecond or 0
+    check_int(h, 0, 23, "hour", f)
+    check_int(mi, 0, 59, "minute", f)
+    check_int(s, 0, 59, "second", f)
+    check_int(ns, 0, 999999999, "nanosecond", f)
+    local secs = days_from_civil(fields.year, fields.month, fields.day) * 86400 + h * 3600 + mi * 60 + s
+    return from_local(secs, ns, zone_arg(zone, 2, f), fields.fold)
+end
+
+--- A time of day (with `format`, `tostring` and its fields).
+---@param hour integer
+---@param minute integer
+---@param second? integer
+---@param nanosecond? integer
+---@return std.datetime.time
+function datetime.time(hour, minute, second, nanosecond)
+    local f = "datetime.time"
+    check_int(hour, 0, 23, "hour", f)
+    check_int(minute, 0, 59, "minute", f)
+    check_int(second or 0, 0, 59, "second", f)
+    check_int(nanosecond or 0, 0, 999999999, "nanosecond", f)
+    return setmetatable({hour = hour, minute = minute, second = second or 0, nanosecond = nanosecond or 0},
+        datetime._Time)
+end
+
+---@class std.datetime.time
+---@field hour integer
+---@field minute integer
+---@field second integer
+---@field nanosecond integer
+local Time = {}
+Time.__index = Time
+datetime._Time = Time
+
+local function fraction(ns)
+    if ns == 0 then return "" end
+    local text = ("%09d"):format(ns)
+    if text:sub(4) == "000000" then return "." .. text:sub(1, 3) end
+    if text:sub(7) == "000" then return "." .. text:sub(1, 6) end
+    return "." .. text
+end
+
+function Time:format()
+    return ("%02d:%02d:%02d%s"):format(self.hour, self.minute, self.second, fraction(self.nanosecond))
+end
+Time.__tostring = Time.format
+Time.__eq = function(a, b)
+    return a.hour == b.hour and a.minute == b.minute and a.second == b.second and a.nanosecond == b.nanosecond
+end
+
+--- The time `t` (seconds since the epoch, as `time.now()` gives) in a zone
+--- (default UTC).
+---
+--- ```lua
+--- datetime.from_timestamp(0)   --> 1970-01-01T00:00:00Z
+--- ```
+---@param t number
+---@param zone? string|std.datetime.zone
+---@return std.datetime.value
+function datetime.from_timestamp(t, zone)
+    if type(t) ~= "number" or t ~= t or t == math.huge or t == -math.huge then
+        error("bad argument #1 to 'from_timestamp' (finite number expected)", 2)
+    end
+    local secs = floor(t)
+    local ns = floor((t - secs) * 1e9 + 0.5)
+    if ns >= 1e9 then secs, ns = secs + 1, ns - 1e9 end
+    return make("zoned", {utc = secs, ns = ns, zone = zone_arg(zone, 2, "datetime.from_timestamp") or UTC})
+end
+
+--- Now, in a zone (default `"local"`).
+---@param zone? string|std.datetime.zone
+---@return std.datetime.value
+function datetime.now(zone)
+    return datetime.from_timestamp(time.now(), zone_arg(zone or "local", 1, "datetime.now"))
+end
+
+--- Today's date in a zone (default `"local"`).
+---@param zone? string|std.datetime.zone
+---@return std.datetime.value
+function datetime.today(zone)
+    local now = datetime.now(zone)
+    return make("date", {days = fields_of(now).days})
+end
+
+-- --- methods ----------------------------------------------------------------------
+
+local function same_kind(a, b, func)
+    if getmetatable(b) ~= Value then error(("datetime: %s needs another date or time"):format(func), 3) end
+    if a.kind ~= b.kind then
+        error(("datetime: %s of a %s and a %s value"):format(func, a.kind, b.kind), 3)
+    end
+end
+
+-- The value's position on its own line: days for dates, local seconds for
+-- local values, UTC seconds for zoned ones (plus nanoseconds).
+local function instant(v)
+    if v.kind == "date" then return v.days * 86400, 0 end
+    if v.kind == "local" then return v.secs, v.ns end
+    return v.utc, v.ns
+end
+
+Value.__eq = function(a, b)
+    if a.kind ~= b.kind then return false end
+    local sa, na = instant(a)
+    local sb, nb = instant(b)
+    return sa == sb and na == nb
+end
+
+Value.__lt = function(a, b)
+    same_kind(a, b, "comparison")
+    local sa, na = instant(a)
+    local sb, nb = instant(b)
+    return sa < sb or (sa == sb and na < nb)
+end
+
+Value.__le = function(a, b) return not Value.__lt(b, a) end
+
+-- A new value of `v`'s kind at local seconds `secs` (and `ns`).
+local function at_local(v, secs, ns, fold)
+    if v.kind == "date" then return make("date", {days = idiv(secs, 86400)}) end
+    if v.kind == "local" then return make("local", {secs = secs, ns = ns}) end
+    return make("zoned", {utc = v.zone:utc_of(secs, fold), ns = ns, zone = v.zone})
+end
+
+local UNITS = {years = true, months = true, weeks = true, days = true, hours = true, minutes = true,
+               seconds = true, nanoseconds = true}
+
+--- Adds an amount: `years` and `months` move on the calendar (the day is
+--- clamped to the month's last), `weeks` and `days` keep the wall time,
+--- `hours`, `minutes`, `seconds`, `nanoseconds` add elapsed time.
+---
+--- ```lua
+--- datetime.date(2026, 1, 31):add({months = 1})   --> 2026-02-28
+--- ```
+---@param amount {years?: integer, months?: integer, weeks?: integer, days?: integer, hours?: number, minutes?: number, seconds?: number, nanoseconds?: integer}
+---@return std.datetime.value
+function Value:add(amount)
+    if type(amount) ~= "table" then error("bad argument #1 to 'add' (table expected)", 2) end
+    for k, n in pairs(amount) do
+        if not UNITS[k] then error(("datetime: unknown unit %q"):format(tostring(k)), 2) end
+        if type(n) ~= "number" or n ~= floor(n) then
+            error(("datetime: %s must be an integer"):format(k), 2)
+        end
+    end
+    local f = fields_of(self)
+    local v = self
+    local months = (amount.years or 0) * 12 + (amount.months or 0)
+    local days = (amount.weeks or 0) * 7 + (amount.days or 0)
+    if months ~= 0 or days ~= 0 then
+        local total = f.year * 12 + (f.month - 1) + months
+        local y, m = idiv(total, 12), total % 12 + 1
+        if y < 1 or y > 9999 then error("datetime: the result is outside years 1 to 9999", 2) end
+        local d = math.min(f.day, days_in_month(y, m))
+        local secs = (days_from_civil(y, m, d) + days) * 86400 + f.local_secs - f.days * 86400
+        v = at_local(self, secs, f.nanosecond)
+    end
+    local elapsed = (amount.hours or 0) * 3600 + (amount.minutes or 0) * 60 + (amount.seconds or 0)
+    local ns = amount.nanoseconds or 0
+    if elapsed ~= 0 or ns ~= 0 then
+        if v.kind == "date" then error("datetime: a date has no time: add days or more", 2) end
+        local s, n = instant(v)
+        n = n + ns
+        s = s + elapsed + idiv(n, 1e9)
+        n = n % 1e9
+        if v.kind == "local" then
+            v = make("local", {secs = s, ns = n})
+        else
+            v = make("zoned", {utc = s, ns = n, zone = v.zone})
+        end
+    end
+    return v
+end
+
+--- `add` with every amount negated.
+---@param amount table
+---@return std.datetime.value
+function Value:sub(amount)
+    if type(amount) ~= "table" then error("bad argument #1 to 'sub' (table expected)", 2) end
+    local negated = {}
+    for k, n in pairs(amount) do negated[k] = -n end
+    return self:add(negated)
+end
+
+local SECONDS = {hours = 3600, minutes = 60, seconds = 1}
+
+--- The difference `self - other` in a unit: `years`, `months`, `weeks` and
+--- `days` count whole calendar units (wall time), `hours`, `minutes` and
+--- `seconds` elapsed time (with fractions). Both must be the same kind.
+---
+--- ```lua
+--- datetime.date(2026, 3, 1):diff(datetime.date(2026, 1, 31), "days")   --> 29
+--- ```
+---@param other std.datetime.value
+---@param unit "years"|"months"|"weeks"|"days"|"hours"|"minutes"|"seconds"
+---@return number
+function Value:diff(other, unit)
+    same_kind(self, other, "diff")
+    local function trunc(x) return x < 0 and -floor(-x) or floor(x) end
+    if SECONDS[unit] then
+        local sa, na = instant(self)
+        local sb, nb = instant(other)
+        return ((sa - sb) + (na - nb) / 1e9) / SECONDS[unit]
+    end
+    local a, b = fields_of(self), fields_of(other)
+    local la = a.local_secs + a.nanosecond / 1e9
+    local lb = b.local_secs + b.nanosecond / 1e9
+    if unit == "days" then return trunc((la - lb) / 86400) end
+    if unit == "weeks" then return trunc((la - lb) / (7 * 86400)) end
+    if unit ~= "months" and unit ~= "years" then error(("datetime: unknown unit %q"):format(tostring(unit)), 2) end
+    local months = (a.year * 12 + a.month) - (b.year * 12 + b.month)
+    local rest_a = la - a.days * 86400 + a.day * 86400
+    local rest_b = lb - b.days * 86400 + b.day * 86400
+    if months > 0 and rest_a < rest_b then
+        months = months - 1
+    elseif months < 0 and rest_a > rest_b then
+        months = months + 1
+    end
+    if unit == "years" then return trunc(months / 12) end
+    return months
+end
+
+local STARTS = {year = true, month = true, week = true, day = true, hour = true, minute = true, second = true}
+
+--- The first instant of the year, month, week (Monday), day, hour, minute
+--- or second that contains the value.
+---@param unit "year"|"month"|"week"|"day"|"hour"|"minute"|"second"
+---@return std.datetime.value
+function Value:start_of(unit)
+    if not STARTS[unit] then error(("datetime: unknown unit %q"):format(tostring(unit)), 2) end
+    local f = fields_of(self)
+    local days
+    if unit == "year" then
+        days = days_from_civil(f.year, 1, 1)
+    elseif unit == "month" then
+        days = days_from_civil(f.year, f.month, 1)
+    elseif unit == "week" then
+        days = f.days - (iso_weekday(f.days) - 1)
+    else
+        days = f.days
+    end
+    local secs = days * 86400
+    if unit == "hour" then
+        secs = secs + f.hour * 3600
+    elseif unit == "minute" then
+        secs = secs + f.hour * 3600 + f.minute * 60
+    elseif unit == "second" then
+        secs = f.local_secs
+    end
+    return at_local(self, secs, 0)
+end
+
+local NEXT = {year = {years = 1}, month = {months = 1}, week = {weeks = 1}, day = {days = 1},
+              hour = {hours = 1}, minute = {minutes = 1}, second = {seconds = 1}}
+
+--- The last instant (nanosecond) of the unit that contains the value; for
+--- a date, the last day.
+---@param unit "year"|"month"|"week"|"day"|"hour"|"minute"|"second"
+---@return std.datetime.value
+function Value:end_of(unit)
+    if not STARTS[unit] then error(("datetime: unknown unit %q"):format(tostring(unit)), 2) end
+    local next_start = self:start_of(unit):add(NEXT[unit])
+    if self.kind == "date" then return next_start:add({days = -1}) end
+    return next_start:add({nanoseconds = -1})
+end
+
+--- The day of the week: its name (`"monday"`) and ISO number (1–7).
+---@return string name
+---@return integer number
+function Value:weekday()
+    local n = iso_weekday(fields_of(self).days)
+    return WEEKDAYS[n], n
+end
+
+--- The day of the year (1–366).
+---@return integer
+function Value:day_of_year()
+    local f = fields_of(self)
+    return f.days - days_from_civil(f.year, 1, 1) + 1
+end
+
+--- The ISO 8601 week: its year (which may differ from the calendar year
+--- near January 1) and number (1–53).
+---
+--- ```lua
+--- datetime.date(2010, 1, 3):iso_week()   --> 2009, 53
+--- ```
+---@return integer year
+---@return integer week
+function Value:iso_week()
+    local f = fields_of(self)
+    local thursday = f.days - (iso_weekday(f.days) - 1) + 3 -- the week's Thursday decides its year
+    local y = civil_from_days(thursday)
+    return y, idiv(thursday - days_from_civil(y, 1, 1), 7) + 1
+end
+
+--- The number of days in the value's month.
+---@return integer
+function Value:days_in_month()
+    local f = fields_of(self)
+    return days_in_month(f.year, f.month)
+end
+
+--- Whether the value's year is a leap year.
+---@return boolean
+function Value:is_leap_year()
+    return is_leap(fields_of(self).year)
+end
+
+--- The date part (a date value).
+---@return std.datetime.value
+function Value:date()
+    return make("date", {days = fields_of(self).days})
+end
+
+--- A date at a time of day: local, or in a zone.
+---@param t std.datetime.time
+---@param zone? string|std.datetime.zone
+---@return std.datetime.value
+function Value:at(t, zone)
+    if self.kind ~= "date" then error("datetime: at() is for dates", 2) end
+    if getmetatable(t) ~= Time then error("bad argument #1 to 'at' (a datetime.time expected)", 2) end
+    local secs = self.days * 86400 + t.hour * 3600 + t.minute * 60 + t.second
+    return from_local(secs, t.nanosecond, zone_arg(zone, 2, "at"))
+end
+
+--- The same instant in another zone; a local value gets the zone (its wall
+--- time stays).
+---
+--- ```lua
+--- meeting:to_zone("Europe/Madrid")
+--- ```
+---@param zone string|std.datetime.zone
+---@return std.datetime.value
+function Value:to_zone(zone)
+    local z = zone_arg(zone, 1, "to_zone")
+    if not z then error("bad argument #1 to 'to_zone' (zone expected)", 2) end
+    if self.kind == "zoned" then return make("zoned", {utc = self.utc, ns = self.ns, zone = z}) end
+    if self.kind == "local" then return from_local(self.secs, self.ns, z) end
+    error("datetime: a date has no time to convert", 2)
+end
+
+--- Seconds since the epoch (with fractions) of a zoned value.
+---@return number
+function Value:timestamp()
+    if self.kind ~= "zoned" then error(("datetime: a %s value has no timestamp: give it a zone"):format(self.kind), 2) end
+    return self.utc + self.ns / 1e9
+end
+
+local MONTH_ABBR, DAY_ABBR = {}, {}
+for i, m in ipairs(MONTHS) do MONTH_ABBR[i] = m:sub(1, 1):upper() .. m:sub(2, 3) end
+for i, d in ipairs(WEEKDAYS) do DAY_ABBR[i] = d:sub(1, 1):upper() .. d:sub(2, 3) end
+local function title(s) return s:sub(1, 1):upper() .. s:sub(2) end
+
+--- The value as text: ISO 8601 by default (`2026-03-08`,
+--- `2026-03-08T09:00:00`, `2026-03-08T09:00:00-04:00`, `…Z` in UTC), or a
+--- layout with `%Y %y %m %d %e %H %I %M %S %p %f %j %a %A %b %B %u %w %V
+--- %G %z %:z %Z %s %F %T %%`.
+---
+--- ```lua
+--- meeting:format("%Y-%m-%d %H:%M %Z")
+--- ```
+---@param layout? string
+---@return string
+function Value:format(layout)
+    local f = fields_of(self)
+    if layout == nil then
+        local date = ("%04d-%02d-%02d"):format(f.year, f.month, f.day)
+        if self.kind == "date" then return date end
+        local text = ("%sT%02d:%02d:%02d%s"):format(date, f.hour, f.minute, f.second, fraction(f.nanosecond))
+        if self.kind == "local" then return text end
+        if self.zone == UTC then return text .. "Z" end
+        return text .. offset_text(f.offset, true)
+    end
+    return (layout:gsub("%%(:?)(.)", function(colon, c)
+        if colon == ":" and c ~= "z" then return nil end
+        if c == "Y" then return ("%04d"):format(f.year) end
+        if c == "y" then return ("%02d"):format(f.year % 100) end
+        if c == "m" then return ("%02d"):format(f.month) end
+        if c == "d" then return ("%02d"):format(f.day) end
+        if c == "e" then return ("%2d"):format(f.day) end
+        if c == "H" then return ("%02d"):format(f.hour) end
+        if c == "I" then return ("%02d"):format((f.hour + 11) % 12 + 1) end
+        if c == "M" then return ("%02d"):format(f.minute) end
+        if c == "S" then return ("%02d"):format(f.second) end
+        if c == "p" then return f.hour < 12 and "AM" or "PM" end
+        if c == "f" then return ("%06d"):format(floor(f.nanosecond / 1000)) end
+        if c == "j" then return ("%03d"):format(self:day_of_year()) end
+        if c == "a" then return DAY_ABBR[iso_weekday(f.days)] end
+        if c == "A" then return title(WEEKDAYS[iso_weekday(f.days)]) end
+        if c == "b" then return MONTH_ABBR[f.month] end
+        if c == "B" then return title(MONTHS[f.month]) end
+        if c == "u" then return tostring(iso_weekday(f.days)) end
+        if c == "w" then return tostring(iso_weekday(f.days) % 7) end
+        if c == "V" then return ("%02d"):format(select(2, self:iso_week())) end
+        if c == "G" then return ("%04d"):format((self:iso_week())) end
+        if c == "F" then return ("%04d-%02d-%02d"):format(f.year, f.month, f.day) end
+        if c == "T" then return ("%02d:%02d:%02d"):format(f.hour, f.minute, f.second) end
+        if c == "z" then return self.kind == "zoned" and offset_text(f.offset, colon == ":") or "" end
+        if c == "Z" then return self.kind == "zoned" and f.abbr or "" end
+        if c == "s" then return ("%d"):format(self:timestamp()) end
+        if c == "%" then return "%" end
+        return nil
+    end))
+end
+
+Value.__tostring = function(v) return v:format() end
+
+-- --- parsing ------------------------------------------------------------------
+
+local function invalid(text)
+    return nil, ("datetime.parse: invalid date or time %q"):format(text), "invalid"
+end
+
+local MONTH_BY_NAME = {}
+for i, m in ipairs(MONTHS) do
+    MONTH_BY_NAME[m] = i
+    MONTH_BY_NAME[m:sub(1, 3)] = i
+end
+
+-- Parses with a layout: fields, or nil.
+local function parse_layout(text, layout)
+    local f = {}
+    local pos, i = 1, 1
+    while i <= #layout do
+        local c = layout:sub(i, i)
+        if c == "%" then
+            local d = layout:sub(i + 1, i + 1)
+            local colon = false
+            if d == ":" then
+                colon, d = true, layout:sub(i + 2, i + 2)
+                i = i + 1
+            end
+            local value
+            local function digits(min, max)
+                local s = text:match("^" .. ("%d"):rep(min) .. ("%d?"):rep(max - min), pos)
+                if not s then return nil end
+                pos = pos + #s
+                return tonumber(s)
+            end
+            if d == "Y" then value = digits(4, 4); f.year = value
+            elseif d == "y" then value = digits(2, 2); f.year = value and (value < 69 and 2000 + value or 1900 + value)
+            elseif d == "m" then value = digits(1, 2); f.month = value
+            elseif d == "d" or d == "e" then
+                if d == "e" and text:sub(pos, pos) == " " then pos = pos + 1 end
+                value = digits(1, 2); f.day = value
+            elseif d == "H" then value = digits(1, 2); f.hour = value
+            elseif d == "I" then value = digits(1, 2); f.hour12 = value
+            elseif d == "M" then value = digits(1, 2); f.minute = value
+            elseif d == "S" then value = digits(1, 2); f.second = value
+            elseif d == "f" then
+                local s = text:match("^%d+", pos)
+                if s then
+                    pos = pos + #s
+                    value = floor(tonumber((s .. "000000000"):sub(1, 9)))
+                end
+                f.nanosecond = value
+            elseif d == "p" then
+                local s = text:sub(pos, pos + 1):upper()
+                if s == "AM" or s == "PM" then value, f.pm, pos = s, s == "PM", pos + 2 end
+            elseif d == "b" or d == "B" then
+                local word = text:match("^%a+", pos)
+                value = word and MONTH_BY_NAME[word:lower()]
+                if value then pos, f.month = pos + #word, value end
+            elseif d == "z" then
+                if text:sub(pos, pos) == "Z" then
+                    value, pos = 0, pos + 1
+                else
+                    local s = text:match(colon and "^[%+%-]%d%d:%d%d" or "^[%+%-]%d%d:?%d%d", pos)
+                    value = s and parse_offset(s)
+                    if s then pos = pos + #s end
+                end
+                f.offset = value
+            elseif d == "%" then
+                value = text:sub(pos, pos) == "%" and "%" or nil
+                pos = pos + 1
+            else
+                error(("datetime.parse: unsupported directive %%%s"):format(d), 4)
+            end
+            if value == nil then return nil end
+            i = i + 2
+        else
+            if text:sub(pos, pos) ~= c then return nil end
+            pos, i = pos + 1, i + 1
+        end
+    end
+    if pos <= #text then return nil end
+    if f.hour12 then
+        if f.hour12 < 1 or f.hour12 > 12 then return nil end
+        f.hour = f.hour12 % 12 + (f.pm and 12 or 0)
+    end
+    return f
+end
+
+-- Builds a value from parsed fields; nil when they are out of range.
+local function build(f, opts)
+    if not (f.year and f.month and f.day) then
+        if f.hour and not f.year then
+            local ok, t = pcall(datetime.time, f.hour, f.minute or 0, f.second or 0, f.nanosecond or 0)
+            return ok and t or nil
+        end
+        return nil
+    end
+    if f.month < 1 or f.month > 12 or f.year < 1 or f.year > 9999 then return nil end
+    if f.day < 1 or f.day > days_in_month(f.year, f.month) then return nil end
+    if not f.hour then
+        if opts.zone == nil and f.offset == nil then return datetime.date(f.year, f.month, f.day) end
+        f.hour = 0
+    end
+    if f.hour > 23 or (f.minute or 0) > 59 or (f.second or 0) > 59 then return nil end
+    local zone = opts.zone
+    if f.offset then zone = f.offset == 0 and UTC or fixed_zone(f.offset, offset_text(f.offset, true)) end
+    local ok, value = pcall(datetime.datetime, {year = f.year, month = f.month, day = f.day, hour = f.hour,
+        minute = f.minute, second = f.second, nanosecond = f.nanosecond, fold = opts.fold}, zone)
+    if not ok then return nil end
+    if f.offset and opts.zone then value = value:to_zone(opts.zone) end
+    return value
+end
+
+--- Parses ISO 8601 / RFC 3339 forms — `2026-03-08`, `2026-03-08T09:00`,
+--- `2026-03-08 09:00:00.5`, `…Z`, `…-05:00`, `09:00:00` — or a `layout`
+--- with `format`'s directives. Without an offset in the text the value is
+--- local, or in `opts.zone`; with one, it is in that offset (converted to
+--- `opts.zone` when given). Invalid text returns `nil`, a message and
+--- `"invalid"`.
+---
+--- ```lua
+--- datetime.parse("2026-03-08 09:00", {zone = "America/New_York"})
+--- datetime.parse("08/03/2026", {layout = "%d/%m/%Y"})
+--- ```
+---@param text string
+---@param opts? {zone?: string|std.datetime.zone, layout?: string, fold?: integer}
+---@return (std.datetime.value|std.datetime.time)? value
+---@return string? err
+---@return string? code
+function datetime.parse(text, opts)
+    if type(text) ~= "string" then error("bad argument #1 to 'parse' (string expected)", 2) end
+    if opts ~= nil and type(opts) ~= "table" then error("bad argument #2 to 'parse' (table expected)", 2) end
+    opts = opts or {}
+    opts = {zone = zone_arg(opts.zone, 2, "datetime.parse"), layout = opts.layout, fold = opts.fold}
+    local f
+    if opts.layout then
+        f = parse_layout(text, opts.layout)
+    else
+        local y, m, d, rest = text:match("^(%d%d%d%d)%-(%d%d)%-(%d%d)(.*)$")
+        if y then
+            f = {year = tonumber(y), month = tonumber(m), day = tonumber(d)}
+            if rest ~= "" then
+                local h, mi, after = rest:match("^[Tt ](%d%d):(%d%d)(.*)$")
+                if not h then return invalid(text) end
+                f.hour, f.minute = tonumber(h), tonumber(mi)
+                local s, frac, zone = after:match("^:(%d%d)(%.?%d*)(.*)$")
+                if s then
+                    f.second = tonumber(s)
+                    if frac ~= "" then
+                        if #frac < 2 then return invalid(text) end
+                        f.nanosecond = floor(tonumber((frac:sub(2) .. "000000000"):sub(1, 9)))
+                    end
+                else
+                    zone = after
+                end
+                if zone ~= "" then
+                    if zone == "Z" or zone == "z" then
+                        f.offset = 0
+                    else
+                        f.offset = parse_offset(zone)
+                        if not f.offset then return invalid(text) end
+                    end
+                end
+            end
+        else
+            local h, mi, s, frac = text:match("^(%d%d):(%d%d):?(%d?%d?)(%.?%d*)$")
+            if not h then return invalid(text) end
+            f = {hour = tonumber(h), minute = tonumber(mi), second = tonumber(s) or 0}
+            if frac ~= "" then f.nanosecond = floor(tonumber((frac:sub(2) .. "000000000"):sub(1, 9))) end
+        end
+    end
+    local value = f and build(f, opts)
+    if not value then return invalid(text) end
+    return value
+end
+
+--- Whether `x` is a value of this module (date, local or zoned).
+---@param x any
+---@return boolean
+function datetime.is(x)
+    return getmetatable(x) == Value
+end
+
+return datetime

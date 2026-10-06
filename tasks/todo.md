@@ -51,7 +51,7 @@ that touch what is linked into luna also need `xmake bootstrap`. Every
   - Verify: `tests/std/serialize_test.lua`.
   - Files: `src/std/serialize/`, tests. (S)
 
-- [ ] **T10: `@std.datetime`**
+- [x] **T10: `@std.datetime`**
   - Acceptance: tzdata and tzcode fetched, `zic` built with luna's compiler, TZif embedded; calendar arithmetic, DST rules, ISO weeks, parse/format, zones.
   - Verify: `tests/std/datetime_test.lua`; `xmake bootstrap`.
   - Files: `src/std/datetime/`, `scripts/deps.lock`, `scripts/xmake/`, tests. (L)

@@ -555,6 +555,11 @@ build report are done (docs/specs/build-project.md).
   Markdown binary is about 755 KB.
 - `json` and `toml` are mixed now: the build's pure-native example is
   `tests/build/fixtures/stdnative/` (`@std.int64`).
+- `@std.datetime`'s zones (`src/std/datetime/deps/tzdata/tzdata.h`) are
+  generated in the luna target's `before_build` by scripts/xmake/tzdata.lua:
+  zic is compiled with gen 0 (never the host's compiler) and run on the
+  fetched tzdata; `deps.prepare` only creates the directory. Updating
+  tzdata: change both `tzcode` and `tzdata` in scripts/deps.lock.
 - The tests share one build cache, `build/tests/cache/`
   (`LUNA_TEST_CACHE`): safe because its keys hold luna and every source.
   A test that checks the cache or reproducibility uses its own empty

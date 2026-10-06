@@ -213,6 +213,9 @@ else
         -- libs linked with -l: if gen 0 is newer than luna, everything is
         -- recompiled and linked again.
         before_build(function (target)
+            -- @std.datetime's zones, compiled by zic built with gen 0.
+            import("tzdata", {rootdir = path.join(os.projectdir(), "scripts/xmake")}).update()
+
             local gen0 = path.join(os.projectdir(), "build/gen0/luna")
             local out = target:targetfile()
             if os.isfile(out) and os.mtime(gen0) > os.mtime(out) then
