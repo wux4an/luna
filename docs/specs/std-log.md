@@ -1,6 +1,6 @@
 # Spec: `@std.log`
 
-Status: **draft**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
+Status: **implemented**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
 (id `std-log`).
 
 ## Objective
@@ -37,6 +37,7 @@ JSON: `{"time":"…","level":"info","msg":"server started","port":8080}`.
 | `logger:with(fields)` | A child logger with more fields |
 | `log.configure(opts)` | `level`, `format` (`"text"`, `"json"`), `output` (an `@std.fs` file, default stderr), `color` (`"auto"`, `true`, `false`), `modules` (level per logger name), `time` (`"utc"`, `"local"`, `false`) |
 | `log.enabled(level, name?)` | To skip expensive fields |
+| `log.with(fields)` | A logger without a name and with fields |
 
 ## Behavior
 
@@ -67,3 +68,22 @@ Runs as a binary.
 ## Decisions
 
 1. Fields stay structured (as Go's slog), messages are constant strings.
+
+### Taken during implementation
+
+2. **The environment wins over `configure`**: `LUNA_LOG` and
+   `LUNA_LOG_FORMAT` are what the person running the program uses to
+   see more, so code cannot override them. An invalid entry is reported
+   once, as a warning from the logger `log`, and ignored.
+3. **A name's level applies to the names under it** (`db` to
+   `db.pool`), the nearest one winning; `off` is a level.
+4. **Field order is fixed**: the logger's fields (sorted), then the
+   call's (sorted); a field given again in the call replaces the
+   logger's. JSON keys start with `time`, `level`, `logger`, `msg`.
+5. **Text values are plain when they read unambiguously** (letters,
+   digits, `._/:@+-`) and quoted otherwise; tables go through
+   `fmt.inspect` on one line.
+6. `clock` (an option) gives the time, for exact tests.
+7. NaN and infinities are written `nan`, `inf`, `-inf` in text (the C
+   library's spelling varies); JSON writes what it cannot encode as its
+   `tostring`.
