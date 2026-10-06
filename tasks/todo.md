@@ -77,7 +77,7 @@ that touch what is linked into luna also need `xmake bootstrap`. Every
 ### Checkpoint 3
 - [x] `sh tests/run.sh all` and `xmake bootstrap` green
 
-- [ ] **T14: `@std.tty`**
+- [x] **T14: `@std.tty`**
   - Acceptance: color policy, styles, key decoding, size and resize, raw mode restored after errors and signals (pty helper).
   - Verify: `tests/std/tty_test.lua`; `xmake bootstrap`.
   - Files: `src/std/tty/`, tests. (L)

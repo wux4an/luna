@@ -75,6 +75,8 @@ local data = assert(fs.read("config.toml"))   -- or fail loudly
 | `invalid` | Invalid input data (a malformed path, date, JSON, TOML…) | `EINVAL` and module checks |
 | `timeout` | A time limit was reached | `ETIMEDOUT`, module checks |
 | `exit` | A program exited with a failure (`@std.process`) | module checks |
+| `not_terminal` | A terminal was needed (`@std.tty`) | `ENOTTY`, module checks |
+| `closed` | The input ended where more was needed (`tty.read_key`, `@std.cli` prompts) | module checks |
 | `io` | Any other system error | everything else |
 
 `reason` for a system error is `strerror` with its first letter in lower
