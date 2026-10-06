@@ -127,6 +127,36 @@ const char *luna_std_errno_code(int err);
 A module's Lua code uses a small helper in the same spirit (in each
 module, not a shared public module).
 
+## Build manifest
+
+By default a native module compiles every `.c` of its directory and of
+its `deps/<lib>/` (at any depth, but not under `included/`), and each
+`deps/<lib>/` (and its `included/`) is an include path. A library whose
+build system does more — defines, a source list, a nested include
+directory (PCRE2) — says so in an optional `src/std/<name>/build.conf`:
+
+```
+# comments and blank lines are ignored
+define HAVE_CONFIG_H
+define PCRE2_CODE_UNIT_WIDTH=8
+include deps/pcre2/src
+source native.c
+source deps/pcre2/src/pcre2_compile.c
+```
+
+- `define NAME[=VALUE]`: `-DNAME[=VALUE]` for every C file of the module.
+- `include DIR`: one more include path, after the default ones.
+- `source FILE`: when there is at least one, exactly these files are
+  compiled instead of the default set (each must exist).
+- Paths are relative to the module's directory and may not leave it
+  (no absolute paths, no `..`). Anything else is an error.
+
+The same file drives the three builds of a module, so they cannot
+diverge: xmake (luna's own copy), `xmake bootstrap` (from the luna
+target's file configuration) and `luna build` (`runtime.std_object`,
+which also puts the manifest in the object's cache key). It is installed
+with the module in `lib/luna/std/<name>/`.
+
 ## Testing strategy
 
 - `tests/std/conventions_test.lua`: every code of the table for the
@@ -176,3 +206,7 @@ module, not a shared public module).
 8. There is no `conventions_test.lua`: every module's own tests check the
    code of each failure (`fs_test.lua` covers the errno table), which
    keeps each check next to the function it is about.
+9. **`build.conf`** (round 3, for PCRE2): one manifest read by xmake,
+   the bootstrap and `luna build`, instead of special cases per library
+   in each. Its sources are plain paths, not globs: a library's source
+   list is short and fixed, and a missing file is reported by name.

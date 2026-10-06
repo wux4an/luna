@@ -81,7 +81,8 @@ end
 -- Compiles the .c files of spec and joins them (ld.lld -r) into a
 -- relocatable object, cached in <cache>/<spec.name>/<key>/<spec.name>.o.
 -- spec: {name, label ("the runtime"), root, sources (.c relative to root),
---        inputs ({name, path}: what goes into the key), includes (dirs)}
+--        inputs ({name, path}: what goes into the key), includes (dirs),
+--        defines (optional, NAME[=VALUE])}
 -- -> path of the object, cached (bool) | nil, error
 local function cached_object(target, mode, options, spec)
     options = options or {}
@@ -117,6 +118,7 @@ local function cached_object(target, mode, options, spec)
         job[#job + 1] = "-fdebug-compilation-dir=."
         job[#job + 1] = "-ffile-prefix-map=" .. internal.prefix() .. "=luna"
         for _, dir in ipairs(spec.includes) do job[#job + 1] = "-I" .. dir end
+        for _, define in ipairs(spec.defines or {}) do job[#job + 1] = "-D" .. define end
         for _, flag in ipairs(runtime.CFLAGS[mode]) do job[#job + 1] = flag end
         for _, flag in ipairs(COMMON) do job[#job + 1] = flag end
         job[#job + 1] = "-c"
@@ -214,6 +216,95 @@ function runtime.std_includes(root, files)
     return includes
 end
 
+-- A path of build.conf: relative to the module and inside it.
+local function inside(path)
+    if path:sub(1, 1) == "/" then
+        return false
+    end
+    local depth = 0
+    for part in path:gmatch("[^/]+") do
+        if part == ".." then
+            depth = depth - 1
+            if depth < 0 then
+                return false
+            end
+        elseif part ~= "." then
+            depth = depth + 1
+        end
+    end
+    return true
+end
+
+-- Parses a module's build.conf (docs/specs/std-conventions.md, "Build
+-- manifest"): `define NAME[=VALUE]`, `include DIR`, `source FILE`, `#`
+-- comments. scripts/xmake/std_build.lua reads it the same way for xmake.
+-- -> {defines, includes, sources} | nil, "build.conf:<line>: <message>"
+function runtime.std_build_conf(text)
+    local conf = {defines = {}, includes = {}, sources = {}}
+    local number = 0
+    for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+        number = number + 1
+        local function fail(message)
+            return nil, ("build.conf:%d: %s"):format(number, message)
+        end
+        line = line:match("^%s*(.-)%s*$")
+        if line ~= "" and line:sub(1, 1) ~= "#" then
+            local directive, rest = line:match("^(%S+)%s*(.*)$")
+            local list = ({define = "defines", include = "includes", source = "sources"})[directive]
+            if not list then
+                return fail(("unknown directive '%s'"):format(directive))
+            elseif rest == "" then
+                return fail(directive .. " needs a value")
+            elseif rest:find("%s") then
+                return fail(directive .. " takes one " .. (directive == "define" and "value" or "path"))
+            elseif directive == "define" then
+                if not rest:match("^[%a_][%w_]*$") and not rest:match("^[%a_][%w_]*=") then
+                    return fail(("invalid define '%s'"):format(rest))
+                end
+            elseif not inside(rest) then
+                return fail("path leaves the module: " .. rest)
+            end
+            table.insert(conf[list], rest)
+        end
+    end
+    return conf
+end
+
+-- What a native module compiles: its sources, include paths and defines,
+-- from its files (relative to root) and its build.conf (conf, optional).
+-- -> {sources, includes, defines} | nil, error
+function runtime.std_build(root, files, conf)
+    local build = {sources = runtime.std_sources(files), includes = runtime.std_includes(root, files), defines = {}}
+    if not conf then
+        return build
+    end
+    local present = {}
+    for _, file in ipairs(files) do present[file] = true end
+    if #conf.sources > 0 then
+        for _, source in ipairs(conf.sources) do
+            if not present[source] then
+                return nil, "build.conf: no such source: " .. source
+            end
+        end
+        build.sources = conf.sources
+    end
+    for _, dir in ipairs(conf.includes) do
+        local prefix, found = dir:gsub("/+$", "") .. "/", false
+        for _, file in ipairs(files) do
+            if file:sub(1, #prefix) == prefix then
+                found = true
+                break
+            end
+        end
+        if not found then
+            return nil, "build.conf: no such directory: " .. dir
+        end
+        build.includes[#build.includes + 1] = root .. "/" .. dir
+    end
+    build.defines = conf.defines
+    return build
+end
+
 -- A native @std module (lib/luna/std/<name>/: native.c + deps/), with the
 -- Lua headers of the runtime and std/std.h.
 -- -> path of the object, cached (bool) | nil, error
@@ -237,10 +328,23 @@ function runtime.std_object(name, target, mode, options)
             inputs[#inputs + 1] = {name = "runtime/" .. header, path = source_dir .. "/" .. header}
         end
     end
+    -- Its build.conf, if any (it is one of the files: also in the key).
+    local conf
+    if fs.is_file(root .. "/build.conf") then
+        local err
+        conf, err = runtime.std_build_conf(assert(fs.read(root .. "/build.conf")))
+        if not conf then
+            return nil, ("@std.%s: %s"):format(name, err)
+        end
+    end
+    local build, err = runtime.std_build(root, files, conf)
+    if not build then
+        return nil, ("@std.%s: %s"):format(name, err)
+    end
     return cached_object(target, mode, options, {
         name = "std-" .. name, label = "@std." .. name, root = root,
-        sources = runtime.std_sources(files), inputs = inputs,
-        includes = {internal.prefix() .. "/lib/luna", source_dir, unpack(runtime.std_includes(root, files))},
+        sources = build.sources, inputs = inputs, defines = build.defines,
+        includes = {internal.prefix() .. "/lib/luna", source_dir, unpack(build.includes)},
     })
 end
 
