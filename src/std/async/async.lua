@@ -16,6 +16,14 @@ local async = {}
 
 local function pack(...) return {n = select("#", ...), ...} end
 
+-- A duration in seconds: a number, not NaN, not negative (infinite is
+-- "never"). `level` is where the error points.
+local function check_seconds(value, n, func, level)
+    if type(value) ~= "number" or value ~= value or value < 0 then
+        error(("bad argument #%d to '%s' (seconds expected, got %s)"):format(n, func, tostring(value)), level + 1)
+    end
+end
+
 -- Errors -----------------------------------------------------------------------
 
 -- What a cancelled task gets at its wait: an error value with code
@@ -195,13 +203,43 @@ local function suspend(register, what)
     if task.co then
         results = pack(co_yield(MARK, wait))
     else
-        results = pack(pump(wait))
+        results = pack(pcall(pump, wait))
+        if not results[1] then
+            if not wait.fired then
+                wait.fired = true
+                if wait.cleanup then wait.cleanup() end
+            end
+            if task.waiting == wait then task.waiting = nil end
+            task.status = "running"
+            error(results[2], 0)
+        end
+        table.remove(results, 1)
+        results.n = results.n - 1
     end
     task.status = "running"
     if results[1] == CANCEL then
         error(results[2], 0)
     end
     return unpack(results, 1, results.n)
+end
+
+-- Records a cancellation that will reach the task at its next wait. When
+-- one is pending already, the outer scope's wins: the inner scope drops
+-- only its own when it ends. A cancellation without a scope (task:cancel)
+-- is the outermost.
+local function scope_depth(task, scope)
+    if scope == nil then return 0 end
+    for i, s in ipairs(task.scopes) do
+        if s == scope then return i end
+    end
+    return 0
+end
+
+local function set_pending(task, err)
+    local pending = task.cancel_pending
+    if pending == nil or scope_depth(task, err.scope) < scope_depth(task, pending.scope) then
+        task.cancel_pending = err
+    end
 end
 
 -- Cancels a task: at its wait now, or at its next wait (shielded or
@@ -211,7 +249,7 @@ local function cancel_task(task, err)
     if task.waiting and task.shield == 0 then
         fire(task.waiting, CANCEL, err)
     else
-        task.cancel_pending = task.cancel_pending or err
+        set_pending(task, err)
     end
 end
 
@@ -264,9 +302,10 @@ finish = function(task, ok, value, trace)
     else
         task.error, task.trace = value, trace
     end
-    local observed = #task.waiters > 0 or task.group ~= nil
-    for _, wait in ipairs(task.waiters) do fire(wait, task) end
+    local waiters = task.waiters
     task.waiters = {}
+    local observed = #waiters > 0 or task.group ~= nil
+    for _, entry in ipairs({unpack(waiters)}) do wake(entry) end
     if task.group then task.group:child_done(task) end
     if not ok and not observed and not async.is_cancelled(value) then
         io.stderr:write(("async: task %q failed: %s\n"):format(task.name, tostring(trace or value)))
@@ -283,7 +322,7 @@ local function new_task(fn, args, opts)
     for _, scope in ipairs(current.scopes) do
         task.scopes[#task.scopes + 1] = scope
         scope.members[task] = true
-        if scope.cancelled then task.cancel_pending = scope.error end
+        if scope.cancelled then set_pending(task, scope.error) end
     end
     if opts.scope then
         task.scopes[#task.scopes + 1] = opts.scope
@@ -324,10 +363,7 @@ end
 ---@return any ...
 function Task:wait()
     if self.status ~= "done" then
-        suspend(function(wait)
-            self.waiters[#self.waiters + 1] = wait
-            return nil
-        end, "task " .. self.name)
+        suspend(function(wait) return enqueue(self.waiters, wait) end, "task " .. self.name)
     end
     if self.error ~= nil then
         error(self.error, 0)
@@ -421,9 +457,7 @@ yield_state.pump = function(wait) return pump(wait) end
 ---```
 ---@param seconds number
 function async.sleep(seconds)
-    if type(seconds) ~= "number" or seconds ~= seconds or seconds < 0 then
-        error(("bad argument #1 to 'sleep' (a duration in seconds expected, got %s)"):format(tostring(seconds)), 2)
-    end
+    check_seconds(seconds, 1, "sleep", 2)
     suspend(function(wait) return add_timer(now() + seconds, wait) end, ("sleep %gs"):format(seconds))
 end
 
@@ -432,6 +466,7 @@ local function wait_fd(table_, fd, timeout, func)
     if type(fd) ~= "number" then
         error(("bad argument #1 to '%s' (a descriptor expected, got %s)"):format(func, type(fd)), 3)
     end
+    if timeout ~= nil then check_seconds(timeout, 2, func, 3) end
     if table_[fd] then
         error(("async.%s: descriptor %d is already awaited by another task"):format(func, fd), 3)
     end
@@ -501,7 +536,7 @@ local function run_in_scope(scope, fn, ...)
     local task = current
     task.scopes[#task.scopes + 1] = scope
     scope.members[task] = true
-    if scope.cancelled then task.cancel_pending = task.cancel_pending or scope.error end
+    if scope.cancelled then set_pending(task, scope.error) end
     local r = pack(pcall(fn, ...))
     scope.members[task] = nil
     for i = #task.scopes, 1, -1 do
@@ -550,9 +585,7 @@ end
 ---@param ... any
 ---@return any ...
 function async.timeout(seconds, fn, ...)
-    if type(seconds) ~= "number" or seconds < 0 then
-        error("bad argument #1 to 'timeout' (seconds expected)", 2)
-    end
+    check_seconds(seconds, 1, "timeout", 2)
     local scope = new_scope()
     local cancel_timer = add_callback(now() + seconds, function() scope:cancel("timeout") end)
     local r = run_in_scope(scope, fn, ...)
@@ -570,6 +603,9 @@ end
 ---@param ... any
 ---@return any ...
 function async.deadline(at, fn, ...)
+    if type(at) ~= "number" or at ~= at then
+        error(("bad argument #1 to 'deadline' (a time expected, got %s)"):format(tostring(at)), 2)
+    end
     return async.timeout(math.max(at - now(), 0), fn, ...)
 end
 
@@ -610,6 +646,9 @@ function Group:spawn(fn, ...)
     if type(fn) ~= "function" then
         error(("bad argument #1 to 'spawn' (function expected, got %s)"):format(type(fn)), 2)
     end
+    if self.ended then
+        error("async: the group has ended (spawn its tasks inside async.group's function)", 2)
+    end
     while self.max and self.running >= self.max do
         suspend(function(wait) return enqueue(self.slot_waiters, wait) end, "a free place in the group")
     end
@@ -631,6 +670,9 @@ function Group:child_done(task)
         if self.error == nil then
             self.error = task.error
             self.scope:cancel("another task of the group failed")
+        else
+            -- The group raises the first error: the others are only reported.
+            io.stderr:write(("async: task %q failed too: %s\n"):format(task.name, tostring(task.trace or task.error)))
         end
     end
     local slot = dequeue(self.slot_waiters)
@@ -671,8 +713,10 @@ function async.group(fn)
     if not ok then
         group.scope:cancel(async.is_cancelled(err) and err.reason or "cancelled")
         async.shield(wait_group, group)
+        group.ended = true
         error(err, 0)
     end
+    group.ended = true
     if group.error ~= nil then error(group.error, 0) end
     local results = {}
     for i, task in ipairs(group.tasks) do results[i] = task.results and task.results[1] end
@@ -701,6 +745,7 @@ end
 ---@return any ...
 function async.race(...)
     local fns = pack(...)
+    if fns.n == 0 then error("bad argument #1 to 'race' (a function expected, got no value)", 2) end
     local winner
     async.group(function(g)
         for i = 1, fns.n do
@@ -714,6 +759,7 @@ function async.race(...)
             end)
         end
     end)
+    if not winner then error("async.race: every function was cancelled", 2) end
     if not winner[1] then error(winner[2], 0) end
     return unpack(winner, 2, winner.n)
 end
@@ -924,6 +970,7 @@ function async.select(cases)
     local timeout, timeout_index
     for i, case in ipairs(cases) do
         if case.timeout then
+            check_seconds(case.timeout, 1, "select", 3)
             timeout, timeout_index = case.timeout, i
         elseif getmetatable(case[1]) ~= Channel then
             error(("bad argument #1 to 'select' (case %d: a channel expected)"):format(i), 2)
@@ -1208,7 +1255,12 @@ yield_state.on_exit = function()
     if live_count == 0 then return end
     local tasks = async.tasks()
     local action = exit_policy.action
-    if exit_policy.fn then action = exit_policy.fn(tasks) or "cancel" end
+    if exit_policy.fn then
+        action = exit_policy.fn(tasks) or "cancel"
+        if action ~= "cancel" and action ~= "wait" and action ~= "kill" then
+            error(("async.on_exit: unknown action %q (cancel, wait, kill)"):format(tostring(action)), 0)
+        end
+    end
     if action == "kill" then return end
     if action == "cancel" then
         if exit_policy.warn then

@@ -441,6 +441,69 @@ print(pcall(t.wait, t))
     end)
 end)
 
+test.describe("found by review", function()
+    test("a wait that left by a timeout does not count as watching the task", function()
+        local r = program([[
+local t = async.spawn({name = "lost"}, function() async.sleep(0.05) error("boom", 0) end)
+print(async.timeout(0.01, function() t:wait() end))
+async.sleep(0.1)
+]])
+        assert(r.stderr:find('async: task "lost" failed: boom', 1, true), r.stderr)
+    end)
+
+    test("a wait that ends with an error leaves nothing registered", function()
+        local ch = async.channel()
+        local ok, err = pcall(ch.receive, ch)                 -- a deadlock: nobody sends
+        test.eq({ok, tostring(err):find("deadlock", 1, true) ~= nil}, {false, true})
+        test.eq({ch:try_send(42)}, {nil, "async: the channel is full", "full"})
+    end)
+
+    test("an outer scope's cancellation is not dropped with an inner one's", function()
+        local outer = async.scope()
+        local t = async.spawn(function()
+            return outer:run(function()
+                async.timeout(0.01, function() async.shield(function() async.sleep(0.05) end) end)
+                async.sleep(1)
+                return "went on"
+            end)
+        end)
+        async.sleep(0.02)                                     -- the timeout fired during the shield
+        outer:cancel("outer")
+        test.eq({t:wait()}, {nil, "async: cancelled: outer", "cancelled"})
+    end)
+
+    test("a group that ended takes no more tasks; a second failure is reported", function()
+        local saved
+        async.group(function(g) saved = g end)
+        test.raises(function() saved:spawn(function() end) end, "the group has ended")
+        local r = program([[
+print(pcall(async.group, function(g)
+    g:spawn(function() async.sleep(0.01) error("first", 0) end)
+    g:spawn(function() async.sleep(0.01) error("second", 0) end)
+end))
+]])
+        test.eq(r.stdout, "false\tfirst\n")
+        assert(r.stderr:find("second", 1, true), r.stderr)
+    end)
+
+    test("race without functions, and durations that are not numbers", function()
+        test.raises(function() async.race() end, "a function expected")
+        test.raises(function() async.timeout(0 / 0, function() end) end, "seconds expected")
+        test.raises(function() async.deadline(0 / 0, function() end) end, "a time expected")
+        test.raises(function() async.select({{timeout = "1"}}) end, "seconds expected")
+        test.raises(function() async.readable(0, 0 / 0) end, "seconds expected")
+    end)
+
+    test("an on_exit function that answers an unknown action is an error, reported", function()
+        local r = program([[
+async.on_exit(function() return "explode" end)
+async.spawn(function() async.sleep(10) end)
+async.sleep(0)
+]])
+        assert(r.stderr:find('unknown action "explode"', 1, true), r.stderr)
+    end)
+end)
+
 test.describe("at the end of the program", function()
     test("by default: the tasks still running are cancelled, with a warning", function()
         local r = program([[
