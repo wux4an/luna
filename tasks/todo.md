@@ -36,7 +36,7 @@ binary without tasks links nothing new.
   - Acceptance: `watcher:wait` (inotify descriptor, or the polling pause)
     and `tty.read_key` wait through async in a task; timeouts unchanged.
   - Verify: `std:async,fs,tty`, `watch`.
-- [ ] **T4e: async.signal and the SIGQUIT dump** (`async.lua`, `signal.lua`)
+- [x] **T4e: async.signal and the SIGQUIT dump** (`async.lua`, `signal.lua`)
   - Acceptance: `async.signal("TERM")` waits for the signal in a task and
     in the main code; SIGQUIT prints `async.dump()` to stderr and the
     program goes on, only while SIGQUIT has its default disposition (the
