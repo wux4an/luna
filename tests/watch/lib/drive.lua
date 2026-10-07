@@ -68,10 +68,17 @@ function Session:interrupt()
     return result
 end
 
+-- Ends a session that is still running as Ctrl-C does: the watcher runs
+-- its program in a process group of its own, which only the watcher can
+-- end, so a KILL to the watcher's group alone would leave the program
+-- behind. KILL only if the watcher does not end in time.
 function Session:close()
     if self.child:running() then
-        process.kill(-self.child.pid, "KILL")
-        self.child:wait(5)
+        process.kill(-self.child.pid, "INT")
+        if not self.child:wait(10) then
+            process.kill(-self.child.pid, "KILL")
+            self.child:wait(5)
+        end
     end
 end
 
