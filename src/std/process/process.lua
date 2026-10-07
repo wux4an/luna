@@ -183,6 +183,68 @@ end
 ---@field timeout? number seconds; the program and everything it started are stopped
 ---@field grace? number seconds between TERM and KILL (default 1)
 
+-- With @std.async loaded (never required here: a program without tasks
+-- links nothing more), a child's waits go through the event loop. The core
+-- does each wait in steps: a step that would block answers false, the
+-- descriptors ({fd, "r" | "w", ...}) and the seconds left, and the wait for
+-- them is async's; the next step goes on where the last one stopped.
+local methods = core.methods
+---@type table<string, function> the core's methods, which take a step as their last argument
+local blocking = {communicate = methods.communicate, wait = methods.wait, read = methods.read,
+                  write = methods.write, lines = methods.lines}
+local line_step = methods.line_step
+methods.line_step = nil
+
+local function pack(...) return {n = select("#", ...), ...} end
+
+-- Calls step(true), then step("more") while it would wait.
+local function in_steps(async, step)
+    local r = pack(step(true))
+    while r[1] == false do
+        local wants, seconds = r[2], r[3]
+        if #wants == 0 then
+            async.sleep(seconds or 0)
+        else
+            async.ready(wants, seconds) -- a timeout: the next step sees the deadline
+        end
+        r = pack(step("more"))
+    end
+    return unpack(r, 1, r.n)
+end
+
+function methods.communicate(self, input, timeout, grace, func)
+    local async = package.loaded["@std.async"]
+    if not async then return blocking.communicate(self, input, timeout, grace, func) end
+    return in_steps(async, function(step) return blocking.communicate(self, input, timeout, grace, func, step) end)
+end
+
+function methods.wait(self, timeout, func)
+    local async = package.loaded["@std.async"]
+    if not async then return blocking.wait(self, timeout, func) end
+    return in_steps(async, function(step) return blocking.wait(self, timeout, func, step) end)
+end
+
+function methods.read(self, n, timeout)
+    local async = package.loaded["@std.async"]
+    if not async then return blocking.read(self, n, timeout) end
+    return in_steps(async, function(step) return blocking.read(self, n, timeout, step) end)
+end
+
+function methods.write(self, data)
+    local async = package.loaded["@std.async"]
+    if not async then return blocking.write(self, data) end
+    return in_steps(async, function(step) return blocking.write(self, data, step) end)
+end
+
+-- In a task, call the iterator by hand: Lua 5.1 cannot wait inside a for
+-- iterator (docs/specs/std-async.md).
+function methods.lines(self)
+    local async = package.loaded["@std.async"]
+    if not async then return blocking.lines(self) end
+    local function step() return line_step(self) end
+    return function() return in_steps(async, step) end
+end
+
 local function run(func, cmd, opts)
     local mode, input = stdin_mode(opts)
     local stdout = opts.stdout or "capture"
@@ -192,8 +254,18 @@ local function run(func, cmd, opts)
     if not child then
         return nil, err, code
     end
-    return child:communicate(input or (mode == "capture" and "" or nil), opts.timeout, opts.grace or 1,
-        "process." .. func)
+    input = input or (mode == "capture" and "" or nil)
+    if not package.loaded["@std.async"] then
+        return child:communicate(input, opts.timeout, opts.grace or 1, "process." .. func)
+    end
+    -- A task cancelled meanwhile stops its program.
+    local r = pack(pcall(child.communicate, child, input, opts.timeout, opts.grace or 1, "process." .. func))
+    if not r[1] then
+        child:kill("KILL")
+        blocking.wait(child)
+        error(r[2], 0)
+    end
+    return unpack(r, 2, r.n)
 end
 
 --- Runs a program to its end and returns how it went, whatever its exit

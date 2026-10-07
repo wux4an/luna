@@ -33,6 +33,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -174,8 +175,18 @@ typedef struct {
     size_t size, capacity;
 } Buffer;
 
+/* The deadline: TERM to the child (its group), then KILL after `grace`. */
+typedef struct {
+    double deadline; /* 0: none */
+    double grace;
+    int kill;        /* stop the child at the deadline (run); else just return (wait) */
+    double kill_at;  /* when TERM was sent: when KILL goes */
+    int term_sent, kill_sent;
+} Deadline;
+
 typedef struct {
     pid_t pid;
+    int pidfd;          /* readable when the child ends; -1: none (old kernel) */
     int in, out, err;   /* our ends of the pipes; -1: none or closed */
     int capture_out;    /* stdout/stderr are captured into the buffers (not "pipe") */
     int capture_err;
@@ -190,7 +201,40 @@ typedef struct {
     Buffer stdout_buffer, stderr_buffer;
     Buffer pending;      /* read from a "pipe" stdout, not consumed yet */
     size_t pending_at;   /* consumed bytes at the start of `pending` */
+    /* A wait done in steps (process.lua under @std.async) keeps its state
+     * here between steps: the deadline, the input written so far. */
+    Deadline step;
+    size_t written;
+    double read_deadline;
 } Child;
+
+/* What a step would wait for: descriptors ('r' or 'w') and milliseconds
+ * (-1: no limit). */
+typedef struct {
+    int fds[4];
+    char modes[4];
+    int n;
+    int ms;
+} Want;
+
+#define WOULD_BLOCK (-1)
+
+/* Pushes a step's answer: false, {fd, "r"|"w", ...}, seconds | nil. */
+static int push_want(lua_State *L, const Want *want) {
+    lua_pushboolean(L, 0);
+    lua_createtable(L, want->n * 2, 0);
+    for (int i = 0; i < want->n; ++i) {
+        lua_pushinteger(L, want->fds[i]);
+        lua_rawseti(L, -2, 2 * i + 1);
+        lua_pushlstring(L, &want->modes[i], 1);
+        lua_rawseti(L, -2, 2 * i + 2);
+    }
+    if (want->ms < 0)
+        lua_pushnil(L);
+    else
+        lua_pushnumber(L, want->ms / 1000.0);
+    return 3;
+}
 
 static int buffer_add(Buffer *b, const char *data, size_t size) {
     if (b->size + size > b->capacity) {
@@ -242,6 +286,7 @@ static void signal_child(Child *child, int sig) {
 static void mark_reaped(Child *child, int status) {
     child->reaped = 1;
     child->status = status;
+    close_fd(&child->pidfd);
     if (child->group) {
         sigset_t old;
         block_forwarded(&old);
@@ -265,15 +310,6 @@ static int try_reap(Child *child, int block) {
     }
     return 0;
 }
-
-/* The deadline: TERM to the child (its group), then KILL after `grace`. */
-typedef struct {
-    double deadline; /* 0: none */
-    double grace;
-    int kill;        /* stop the child at the deadline (run); else just return (wait) */
-    double kill_at;  /* when TERM was sent: when KILL goes */
-    int term_sent, kill_sent;
-} Deadline;
 
 /* Acts on the deadline; returns 1 when a non-killing deadline passed. */
 static int check_deadline(Child *child, Deadline *d) {
@@ -311,9 +347,10 @@ static int next_wait(const Deadline *d, int cap_ms) {
 
 /* Feeds `input` to stdin (then closes it) and drains the captured outputs
  * until they end, then waits for the child, honoring the deadline.
- * Returns 0, 1 when a non-killing deadline passed first, or an errno. */
-static int drain(Child *child, const char *input, size_t input_size, Deadline *d) {
-    size_t written = 0;
+ * Returns 0, 1 when a non-killing deadline passed first, or an errno. With
+ * `want`, it never blocks: WOULD_BLOCK and what it would wait for. */
+static int drain(Child *child, const char *input, size_t input_size, Deadline *d, Want *want) {
+    size_t *written = &child->written;
     char chunk[65536];
     for (;;) {
         struct pollfd fds[3];
@@ -332,18 +369,27 @@ static int drain(Child *child, const char *input, size_t input_size, Deadline *d
         }
         if (n == 0)
             break;
-        int ready = poll(fds, (nfds_t)n, next_wait(d, -1));
+        int ready = poll(fds, (nfds_t)n, want ? 0 : next_wait(d, -1));
         if (ready < 0 && errno != EINTR)
             return errno;
         if (check_deadline(child, d))
             return 1;
+        if (ready == 0 && want) {
+            want->n = n;
+            for (int i = 0; i < n; ++i) {
+                want->fds[i] = fds[i].fd;
+                want->modes[i] = fds[i].events == POLLOUT ? 'w' : 'r';
+            }
+            want->ms = next_wait(d, -1);
+            return WOULD_BLOCK;
+        }
         if (ready <= 0)
             continue;
         if (in_at >= 0 && fds[in_at].revents) {
-            ssize_t w = write_quietly(child->in, input + written, input_size - written);
+            ssize_t w = write_quietly(child->in, input + *written, input_size - *written);
             if (w > 0)
-                written += (size_t)w;
-            if ((w < 0 && errno != EAGAIN && errno != EINTR) || written == input_size)
+                *written += (size_t)w;
+            if ((w < 0 && errno != EAGAIN && errno != EINTR) || *written == input_size)
                 close_fd(&child->in); /* done, or the child closed its stdin */
         }
         int *ends[2] = {&child->out, &child->err};
@@ -364,9 +410,19 @@ static int drain(Child *child, const char *input, size_t input_size, Deadline *d
     if (input)
         close_fd(&child->in);
     /* Every captured output ended: wait for the exit itself. */
-    while (!try_reap(child, d->deadline == 0 || (d->kill && d->kill_sent))) {
+    while (!try_reap(child, !want && (d->deadline == 0 || (d->kill && d->kill_sent)))) {
         if (check_deadline(child, d))
             return 1;
+        if (want) {
+            /* The pidfd says when it ends; without one, look again soon. */
+            want->n = 0;
+            if (child->pidfd >= 0) {
+                want->fds[want->n] = child->pidfd;
+                want->modes[want->n++] = 'r';
+            }
+            want->ms = next_wait(d, child->pidfd >= 0 ? -1 : 5);
+            return WOULD_BLOCK;
+        }
         int ms = next_wait(d, 5);
         struct timespec pause = {ms / 1000, (long)(ms % 1000) * 1000000L};
         nanosleep(&pause, NULL);
@@ -407,29 +463,53 @@ static Child *check_child(lua_State *L) {
     return (Child *)luaL_checkudata(L, 1, CHILD_TYPE);
 }
 
-/* child:communicate(input, timeout, grace, func) -> result | nil, message, code:
- * run's wait: feeds input, captures, and stops the child at the deadline. */
+/* A method's last argument for a wait done in steps: nil (block), true (the
+ * first step) or "more" (the next ones, which keep the first's deadline). */
+enum { STEP_NONE, STEP_FIRST, STEP_MORE };
+
+static int step_mode(lua_State *L, int index) {
+    if (lua_isnoneornil(L, index))
+        return STEP_NONE;
+    return lua_type(L, index) == LUA_TSTRING ? STEP_MORE : STEP_FIRST;
+}
+
+/* child:communicate(input, timeout, grace, func, step) -> result | nil, message, code:
+ * run's wait: feeds input, captures, and stops the child at the deadline.
+ * In steps: false, {fd, mode, ...}, seconds when it would block. */
 static int child_communicate(lua_State *L) {
     Child *child = check_child(L);
     size_t input_size = 0;
     const char *input = lua_isnil(L, 2) ? NULL : luaL_checklstring(L, 2, &input_size);
     double timeout = luaL_optnumber(L, 3, 0);
-    Deadline d = {timeout > 0 ? child->started + timeout : 0, luaL_optnumber(L, 4, 1), 1, 0, 0, 0};
     const char *func = luaL_checkstring(L, 5);
-    int err = drain(child, input, input_size, &d);
+    int step = step_mode(L, 6);
+    Deadline d = {timeout > 0 ? child->started + timeout : 0, luaL_optnumber(L, 4, 1), 1, 0, 0, 0};
+    if (step != STEP_MORE) {
+        child->step = d;
+        child->written = 0;
+    }
+    Want want;
+    int err = drain(child, input, input_size, &child->step, step ? &want : NULL);
+    if (err == WOULD_BLOCK)
+        return push_want(L, &want);
     if (err > 1)
         return luna_std_fail_errno(L, func, "wait", err);
     push_result(L, child);
     return 1;
 }
 
-/* child:wait(timeout, func) -> result | nil, message, "timeout" (still running) */
+/* child:wait(timeout, func, step) -> result | nil, message, "timeout" (still running) */
 static int child_wait(lua_State *L) {
     Child *child = check_child(L);
     double timeout = luaL_optnumber(L, 2, 0);
     const char *func = luaL_optstring(L, 3, "child:wait");
-    Deadline d = {timeout > 0 ? monotonic() + timeout : 0, 0, 0, 0, 0, 0};
-    int err = drain(child, NULL, 0, &d);
+    int step = step_mode(L, 4);
+    if (step != STEP_MORE)
+        child->step = (Deadline){timeout > 0 ? monotonic() + timeout : 0, 0, 0, 0, 0, 0};
+    Want want;
+    int err = drain(child, NULL, 0, &child->step, step ? &want : NULL);
+    if (err == WOULD_BLOCK)
+        return push_want(L, &want);
     if (err == 1)
         return luna_std_fail(L, func, "timeout", "process %d still running after %f s", (int)child->pid, timeout);
     if (err)
@@ -464,22 +544,31 @@ static void need_pipe(lua_State *L, int fd, const char *what, const char *method
         luaL_error(L, "child:%s: %s is not a pipe (open it with %s = \"pipe\")", method, what, what);
 }
 
-/* child:write(data) -> true | nil, message, code: blocks until written. */
+/* child:write(data, step) -> true | nil, message, code: blocks until written
+ * (in steps: false, {fd, "w"}, nil while stdin is full). */
 static int child_write(lua_State *L) {
     Child *child = check_child(L);
     size_t size;
     const char *data = luaL_checklstring(L, 2, &size);
+    int step = step_mode(L, 3);
     need_pipe(L, child->stdin_pipe ? 0 : -1, "stdin", "write");
     if (child->in < 0)
         return luna_std_fail(L, "child:write", "invalid", "stdin is closed");
-    size_t done = 0;
-    while (done < size) {
+    size_t *done = &child->written;
+    if (step != STEP_MORE)
+        *done = 0;
+    while (*done < size) {
         struct pollfd p = {child->in, POLLOUT, 0};
-        if (poll(&p, 1, -1) < 0 && errno != EINTR)
+        int ready = poll(&p, 1, step ? 0 : -1);
+        if (ready == 0 && step) {
+            Want want = {{child->in}, {'w'}, 1, -1};
+            return push_want(L, &want);
+        }
+        if (ready < 0 && errno != EINTR)
             return luna_std_fail_errno(L, "child:write", "stdin", errno);
-        ssize_t n = write_quietly(child->in, data + done, size - done);
+        ssize_t n = write_quietly(child->in, data + *done, size - *done);
         if (n > 0)
-            done += (size_t)n;
+            *done += (size_t)n;
         else if (n < 0 && errno != EAGAIN && errno != EINTR)
             return luna_std_fail_errno(L, "child:write", "stdin", errno);
     }
@@ -497,8 +586,9 @@ static int child_close_stdin(lua_State *L) {
 
 /* Reads more of stdout into `pending`, waiting until something arrives
  * (at most `deadline`, a monotonic time; 0: no limit). Returns 1, 0 at the
- * end, -1 on error (errno), -2 when the deadline passed. */
-static int fill(Child *child, double deadline) {
+ * end, -1 on error (errno), -2 when the deadline passed; in steps, -3 when
+ * it would wait. */
+static int fill(Child *child, double deadline, int step) {
     char chunk[65536];
     for (;;) {
         int ms = -1;
@@ -509,11 +599,11 @@ static int fill(Child *child, double deadline) {
             ms = (int)(left * 1000) + 1;
         }
         struct pollfd p = {child->out, POLLIN, 0};
-        int ready = poll(&p, 1, ms);
+        int ready = poll(&p, 1, step ? 0 : ms);
         if (ready < 0 && errno != EINTR)
             return -1;
         if (ready == 0)
-            return -2;
+            return step ? -3 : -2;
         ssize_t n = read(child->out, chunk, sizeof(chunk));
         if (n > 0) {
             if (child->pending_at > 0 && child->pending_at == child->pending.size)
@@ -537,17 +627,25 @@ static size_t available(const Child *child) {
     return child->pending.size - child->pending_at;
 }
 
-/* child:read(n?, timeout?) -> up to n bytes (what is available, waiting
- * for at least one, at most `timeout` seconds) | nil at the end
+/* child:read(n?, timeout?, step?) -> up to n bytes (what is available,
+ * waiting for at least one, at most `timeout` seconds) | nil at the end
  * | nil, message, code ("timeout" when nothing arrived in time) */
 static int child_read(lua_State *L) {
     Child *child = check_child(L);
     lua_Integer n = luaL_optinteger(L, 2, 0);
     luaL_argcheck(L, n >= 0, 2, "must be 0 or more");
     double timeout = luaL_optnumber(L, 3, -1);
+    int step = step_mode(L, 4);
     need_pipe(L, child->stdout_pipe ? 0 : -1, "stdout", "read");
+    if (step != STEP_MORE)
+        child->read_deadline = timeout >= 0 ? monotonic() + (timeout > 0 ? timeout : 1e-9) : 0;
     if (available(child) == 0 && child->out >= 0) {
-        int result = fill(child, timeout >= 0 ? monotonic() + (timeout > 0 ? timeout : 1e-9) : 0);
+        int result = fill(child, child->read_deadline, step);
+        if (result == -3) {
+            double left = child->read_deadline > 0 ? child->read_deadline - monotonic() : -1;
+            Want want = {{child->out}, {'r'}, 1, left < 0 ? -1 : (int)(left * 1000) + 1};
+            return push_want(L, &want);
+        }
         if (result == -2)
             return luna_std_fail(L, "child:read", "timeout", "nothing arrived on stdout in %f s", timeout);
         if (result < 0)
@@ -566,8 +664,8 @@ static int child_read(lua_State *L) {
 }
 
 /* The next line of stdout without its '\n', pushed; 0 at the end (nothing
- * pushed); -1 on error (errno). */
-static int next_line(lua_State *L, Child *child) {
+ * pushed); -1 on error (errno); in steps, -3 when it would wait. */
+static int next_line(lua_State *L, Child *child, int step) {
     for (;;) {
         const char *start = child->pending.data ? child->pending.data + child->pending_at : NULL;
         const char *newline = start ? memchr(start, '\n', available(child)) : NULL;
@@ -583,14 +681,17 @@ static int next_line(lua_State *L, Child *child) {
             child->pending_at = child->pending.size;
             return 1;
         }
-        if (fill(child, 0) < 0)
+        int result = fill(child, 0, step);
+        if (result == -3)
+            return -3;
+        if (result < 0)
             return -1;
     }
 }
 
 static int lines_next(lua_State *L) {
     Child *child = (Child *)lua_touserdata(L, lua_upvalueindex(1));
-    int result = next_line(L, child);
+    int result = next_line(L, child, 0);
     if (result < 0)
         return luaL_error(L, "child:lines: stdout: %s", strerror(errno));
     if (result == 0)
@@ -599,6 +700,23 @@ static int lines_next(lua_State *L) {
 }
 
 /* child:lines() -> iterator over the lines of stdout (raises on a read error) */
+/* child:line_step() -> the next line of stdout | nil at the end | false,
+ * {fd, "r"}, nil when it would wait (for process.lua's lines in steps) */
+static int child_line_step(lua_State *L) {
+    Child *child = check_child(L);
+    need_pipe(L, child->stdout_pipe ? 0 : -1, "stdout", "lines");
+    int result = next_line(L, child, 1);
+    if (result == -3) {
+        Want want = {{child->out}, {'r'}, 1, -1};
+        return push_want(L, &want);
+    }
+    if (result < 0)
+        return luaL_error(L, "child:lines: stdout: %s", strerror(errno));
+    if (result == 0)
+        lua_pushnil(L);
+    return 1;
+}
+
 static int child_lines(lua_State *L) {
     Child *child = check_child(L);
     need_pipe(L, child->stdout_pipe ? 0 : -1, "stdout", "lines");
@@ -616,6 +734,7 @@ static int child_gc(lua_State *L) {
     close_fd(&child->in);
     close_fd(&child->out);
     close_fd(&child->err);
+    close_fd(&child->pidfd);
     free(child->stdout_buffer.data);
     free(child->stderr_buffer.data);
     free(child->pending.data);
@@ -708,7 +827,7 @@ static int core_spawn(lua_State *L) {
 
     Child *child = (Child *)lua_newuserdata(L, sizeof(Child));
     memset(child, 0, sizeof(*child));
-    child->in = child->out = child->err = -1;
+    child->in = child->out = child->err = child->pidfd = -1;
     child->pid = -1;
     child->reaped = 1; /* until it exists */
     luaL_getmetatable(L, CHILD_TYPE);
@@ -767,6 +886,9 @@ static int core_spawn(lua_State *L) {
             child->group = group && !detached;
             if (child->group)
                 register_group(pid);
+#ifdef SYS_pidfd_open
+            child->pidfd = (int)syscall(SYS_pidfd_open, pid, 0); /* close-on-exec */
+#endif
         }
         sigprocmask(SIG_SETMASK, &old, NULL);
     }
@@ -867,11 +989,14 @@ int luaopen_std_process_native(lua_State *L) {
     static const luaL_Reg methods[] = {
         {"close_stdin", child_close_stdin}, {"communicate", child_communicate}, {"kill", child_kill},
         {"lines", child_lines},             {"read", child_read},               {"running", child_running},
-        {"wait", child_wait},               {"write", child_write},             {NULL, NULL},
+        {"wait", child_wait},               {"write", child_write},             {"line_step", child_line_step},
+        {NULL, NULL},
     };
     luaL_newmetatable(L, CHILD_TYPE);
     lua_newtable(L);
     luaL_register(L, NULL, methods);
+    lua_pushvalue(L, -1);
+    lua_setfield(L, LUA_REGISTRYINDEX, "std.process.methods");
     lua_pushcclosure(L, child_index, 1);
     lua_setfield(L, -2, "__index");
     lua_pushcfunction(L, child_gc);
@@ -883,5 +1008,8 @@ int luaopen_std_process_native(lua_State *L) {
     };
     lua_newtable(L);
     luaL_register(L, NULL, functions);
+    /* The child's methods, for process.lua to wrap. */
+    lua_getfield(L, LUA_REGISTRYINDEX, "std.process.methods");
+    lua_setfield(L, -2, "methods");
     return 1;
 }
