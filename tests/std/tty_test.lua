@@ -165,6 +165,23 @@ print(table.concat(keys, " "))
                 {"timeout\n", "exit:0", "same"})
     end)
 
+    test("with @std.async, read_key in a task lets the others run", function()
+        local output, status, termios = on_pty([[
+local async = require("@std.async")
+local ticks = 0
+local ticker = async.spawn(function() while true do async.sleep(0.01) ticks = ticks + 1 end end)
+local key, missing = tty.raw(function()
+    io.write("\1"); io.stdout:flush()
+    local key = async.spawn(function() return tty.read_key({timeout = 10}) end):wait()
+    local missing = {async.spawn(function() return tty.read_key({timeout = 0.1}) end):wait()}
+    return key, missing[3]
+end)
+ticker:cancel()
+print(key, missing, ticks > 5)
+]], "x")
+        test.eq({output, status, termios}, {"x\ttimeout\ttrue\n", "exit:0", "same"})
+    end)
+
     test("the terminal is restored after an error", function()
         test.eq({on_pty('print(pcall(tty.raw, function() error("boom", 0) end))')},
                 {"false\tboom\n", "exit:0", "same"})

@@ -132,6 +132,25 @@ end
 local background_cache -- "dark", "light" or false (unknown), once asked
 
 -- "rgb:RRRR/GGGG/BBBB" (1–4 hex digits each) -> "dark" | "light" | nil
+-- Reads what the terminal sent, as core.read (bytes, false on timeout, or
+-- nil, message, code), waiting at most timeout_ms (-1: no limit). With
+-- @std.async loaded (never required here), other tasks run meanwhile.
+local function read_input(fd, timeout_ms)
+    local async = package.loaded["@std.async"]
+    if not async then return core.read(fd, timeout_ms) end
+    local deadline = timeout_ms >= 0 and async.now() + timeout_ms / 1000 or nil
+    while true do
+        local left = deadline and math.max(0, deadline - async.now()) or nil
+        local ready, _, code = async.readable(fd, left)
+        if not ready then
+            if code == "timeout" then return false end
+            return core.read(fd, left and math.floor(left * 1000 + 0.5) or -1) -- the poller refused it
+        end
+        local bytes, message, read_code = core.read(fd, 0)
+        if bytes ~= false then return bytes, message, read_code end
+    end
+end
+
 local function background_of(answer)
     local r, g, b = answer:match("rgba?:(%x+)/(%x+)/(%x+)")
     if not r then return nil end
@@ -174,7 +193,7 @@ function tty.background(opts)
             io.stdout:flush()
             local buffer = ""
             for _ = 1, 16 do
-                local bytes = core.read(0, timeout)
+                local bytes = read_input(0, timeout)
                 if not bytes then break end
                 buffer = buffer .. bytes
                 if buffer:find("\27%[%d+;%d+R") then break end
@@ -396,7 +415,7 @@ function tty.read_key(opts)
         return nil, "tty.read_key: descriptor 0 is not a terminal", "not_terminal"
     end
     local timeout = opts.timeout and math.floor(opts.timeout * 1000 + 0.5) or -1
-    local bytes, message, code = core.read(0, timeout)
+    local bytes, message, code = read_input(0, timeout)
     if bytes == false then
         return nil, "tty.read_key: timeout", "timeout"
     elseif not bytes then
@@ -463,7 +482,7 @@ function tty.cursor.position()
         write("\27[6n")
         local buffer = ""
         while true do
-            local bytes = core.read(0, 1000)
+            local bytes = read_input(0, 1000)
             if not bytes then
                 return nil, "tty.cursor.position: no answer from the terminal", "timeout"
             end
