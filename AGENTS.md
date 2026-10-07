@@ -38,7 +38,7 @@ implementation plans and task lists in `tasks/`.
 | One error convention for every `@std` module (`nil, message, code`) | ✅ done |
 | `@std` round 1: `bit`, `int64`, `bytes`, `encoding`, `hash`, `utf8`, `random`, `uuid`, `crypto`, `password` | ✅ done |
 | `@std` round 2: `text`, `fmt`, `semver`, `mime`, `shlex`, `ini`, `csv`, `dotenv`, `html`, `template`, `yaml`, `xml`, `markdown`; JSONC/JSON Lines/int64 in `json`; `toml.encode` | ✅ done |
-| `@std` round 3: `tablex`, `iter`, `collections`, `class`, `schema`, `math`, `pattern`, `serialize`, `datetime`, `peg`, `regex`, `signal`, `tty`, `log`, `cli`, `bench`; `@std.test` additions | ✅ done |
+| `@std` round 3: `tablex`, `iter`, `collections`, `class`, `schema`, `math`, `pattern`, `serialize`, `datetime`, `peg`, `regex`, `signal`, `tty`, `color`, `log`, `cli`, `bench`; `@std.test` additions | ✅ done |
 | `luna test` (project mode, `--filter`, `-j`, `--timeout`, failure summary, `--watch`, `--update-snapshots`, `--bench`) | ✅ done |
 | `luna doc`, `fmt`, `lint`, `lsp`, `add`, `tidy`, `task`; templates | ❌ spec below |
 | Rest of the standard library (rounds 4–6, tasks/std-maps.md) | ❌ maps drafted |
@@ -608,3 +608,7 @@ build report are done (docs/specs/build-project.md).
   `test.each(cases, fn)` passes one case table (`case.name` names it).
 - A binary that uses `@std.regex` is about 940 KB (PCRE2, its Unicode
   tables and the JIT).
+- `@std.tty` paints through `@std.color` (palette, downsampling, SGR
+  codes live there), and `@std.color` requires `@std.tty` only inside the
+  functions that need the terminal (depth, background): keep it that
+  way, or the two modules require each other at load.

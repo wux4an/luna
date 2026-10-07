@@ -64,7 +64,7 @@ test.describe("styles", function()
     end)
 
     test("bad specs raise", function()
-        test.raises(function() tty.style("x", {fg = "purple", depth = 16}) end, "invalid color purple")
+        test.raises(function() tty.style("x", {fg = "purpel", depth = 16}) end, "invalid color purpel")
         test.raises(function() tty.style("x", {fg = 256, depth = 256}) end, "invalid color 256")
         test.raises(function() tty.style("x", {colour = "red"}) end, "unknown key 'colour'")
     end)
