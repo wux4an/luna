@@ -37,6 +37,111 @@ static int traceback(lua_State *L) {
     return 1;
 }
 
+/* Yields that pass through pcall, xpcall and user coroutines
+ * (docs/specs/std-async.md). Lua 5.1 cannot yield across pcall, so a task
+ * of @std.async that waits inside one would fail. These replacements run a
+ * protected call (or a user coroutine) as a coroutine of its own and pass
+ * the yields marked with registry["luna.yield"].mark outward: to the
+ * coroutine around (and so up to the scheduler), or, in the main thread,
+ * to registry["luna.yield"].pump, which runs the event loop until the wait
+ * is over. Outside coroutines pcall and xpcall are the native ones. Any
+ * other yield behaves as it always did. */
+static const char yield_lua[] =
+    "local registry = ...\n"
+    "local create, resume, yield = coroutine.create, coroutine.resume, coroutine.yield\n"
+    "local status, running = coroutine.status, coroutine.running\n"
+    "local select, unpack, type, error = select, unpack, type, error\n"
+    "local state = {mark = {}}\n"
+    "registry['luna.yield'] = state\n"
+    "local MARK = state.mark\n"
+    "local function pack(...) return {n = select('#', ...), ...} end\n"
+    /* Resumes co with the arguments; while it yields a mark (it waits),
+     * passes the wait outward and resumes it with the answer. */
+    "local function pass(co, ...)\n"
+    "    local r = pack(resume(co, ...))\n"
+    "    while r[1] and r[2] == MARK and status(co) == 'suspended' do\n"
+    "        local back\n"
+    "        if running() then\n"
+    "            back = pack(yield(unpack(r, 2, r.n)))\n"
+    "        else\n"
+    "            local pump = state.pump\n"
+    "            if not pump then error('a wait outside a task, and no event loop to run it', 0) end\n"
+    "            back = pack(pump(unpack(r, 3, r.n)))\n"
+    "        end\n"
+    "        r = pack(resume(co, unpack(back, 1, back.n)))\n"
+    "    end\n"
+    "    return unpack(r, 1, r.n)\n"
+    "end\n"
+    "local function callable(f)\n"
+    "    if type(f) == 'function' then return f end\n"
+    "    return function(...) return f(...) end\n"
+    "end\n"
+    /* pcall and xpcall must be Lua functions: a yield cannot cross a C
+     * frame. The native ones keep their names, so tracebacks still say
+     * "[C]: in function 'pcall'" (with one line of this chunk after it). */
+    "local native = {pcall = pcall, xpcall = xpcall}\n"
+    "function pcall(f, ...)\n"
+    "    if not running() then\n"
+    "        local pcall = native.pcall\n"
+    "        return pcall(f, ...)\n"
+    "    end\n"
+    "    return pass(create(callable(f)), ...)\n"
+    "end\n"
+    "function xpcall(f, handler)\n"
+    "    if not running() then\n"
+    "        local xpcall = native.xpcall\n"
+    "        return xpcall(f, handler)\n"
+    "    end\n"
+    "    local r = pack(pass(create(callable(f))))\n"
+    "    if r[1] then return unpack(r, 1, r.n) end\n"
+    "    return false, handler(r[2])\n"
+    "end\n"
+    "coroutine.resume = pass\n"
+    "function coroutine.wrap(f)\n"
+    "    local co = create(f)\n"
+    "    return function(...)\n"
+    "        local r = pack(pass(co, ...))\n"
+    "        if not r[1] then error(r[2], 0) end\n"
+    "        return unpack(r, 2, r.n)\n"
+    "    end\n"
+    "end\n";
+
+static void install_yield_passthrough(lua_State *L) {
+    if (luaL_loadbuffer(L, yield_lua, sizeof yield_lua - 1, "=luna.yield") != 0) {
+        lua_pop(L, 1); /* a bug in the chunk: keep the native functions */
+        return;
+    }
+    lua_pushvalue(L, LUA_REGISTRYINDEX);
+    if (lua_pcall(L, 1, 0, 0) != 0)
+        lua_pop(L, 1);
+}
+
+/* When the main chunk has returned (or failed): registry["luna.yield"].
+ * on_exit, set by @std.async, decides what happens to the tasks still
+ * alive (docs/specs/std-async.md). Its errors are reported, not raised. */
+static void run_exit_hook(lua_State *L, int failed) {
+    lua_getfield(L, LUA_REGISTRYINDEX, "luna.yield");
+    if (!lua_istable(L, -1)) {
+        lua_pop(L, 1);
+        return;
+    }
+    lua_getfield(L, -1, "on_exit");
+    lua_remove(L, -2);
+    if (!lua_isfunction(L, -1)) {
+        lua_pop(L, 1);
+        return;
+    }
+    lua_pushboolean(L, failed);
+    lua_pushcfunction(L, traceback);
+    lua_insert(L, -3);
+    if (lua_pcall(L, 1, 0, -3) != 0) {
+        const char *message = lua_tostring(L, -1);
+        fprintf(stderr, "luna: at exit: %s\n", message ? message : "(error without a message)");
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 1); /* traceback */
+}
+
 /* Loader of the std.X alias: delegates to require("@std.X") (name in the
  * upvalue), so both names return the same table. */
 static int require_std_alias(lua_State *L) {
@@ -240,6 +345,7 @@ int luna_runtime_main(const char *progname, int argc, const char **argv,
         return 1;
     }
     luaL_openlibs(L);
+    install_yield_passthrough(L);
     if (preload)
         preload(L);
     add_std_aliases(L);
@@ -261,7 +367,9 @@ int luna_runtime_main(const char *progname, int argc, const char **argv,
     if (status != 0) {
         const char *message = lua_tostring(L, -1);
         fprintf(stderr, "%s: %s\n", progname, message ? message : "(error without a message)");
+        lua_pop(L, 1);
     }
+    run_exit_hook(L, status != 0);
     lua_close(L);
     return status == 0 ? 0 : 1;
 }
