@@ -33,6 +33,16 @@ for _, tool in ipairs(TOOLS) do
     end):passthrough():section("Drop-in tools (same arguments as their LLVM/binutils counterparts)")
 end
 
+-- Every environment variable luna reads (LUNA_TRACE is internal: --watch's).
+app:env("LUNA_CACHE_DIR", "where luna build keeps the compiled runtime and @std objects")
+    :env("XDG_CACHE_HOME", "the cache's base without LUNA_CACHE_DIR (default: ~/.cache)")
+    :env("NO_COLOR", "not empty: no colors (no-color.org)")
+    :env("FORCE_COLOR", "colors even without a terminal (0-3: none, 16, 256, truecolor)")
+    :env("COLORTERM", "truecolor or 24bit: 16 million colors")
+    :env("TERM", "the terminal's kind: *-256color gives 256 colors, dumb none")
+    :env("COLORFGBG", "the background's color, when the terminal does not tell it")
+    :env("COLUMNS", "the width of the help when it is not a terminal")
+
 app:epilog("The drop-in tools also answer to their own name: with a symlink `cc -> luna`, `cc hello.c` is "
     .. "the same as `luna cc hello.c`.")
 
