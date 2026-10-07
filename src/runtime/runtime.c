@@ -51,7 +51,7 @@ static const char yield_lua[] =
     "local create, resume, yield = coroutine.create, coroutine.resume, coroutine.yield\n"
     "local status, running = coroutine.status, coroutine.running\n"
     "local select, unpack, type, error = select, unpack, type, error\n"
-    "local state = {mark = {}}\n"
+    "local state = {mark = {}, resume = resume}  -- resume: the native one, for the scheduler\n"
     "registry['luna.yield'] = state\n"
     "local MARK = state.mark\n"
     "local function pack(...) return {n = select('#', ...), ...} end\n"
