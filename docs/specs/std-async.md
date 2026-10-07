@@ -165,3 +165,17 @@ threads. Runs as a binary on the three targets.
 18. A group raises its first failure; a later failure in the same group
     is reported on stderr, never dropped. A group that has ended refuses
     new tasks.
+19. A signal handler of @std.signal runs at the next instruction of the
+    main thread, possibly inside the scheduler: async's handlers only mark
+    the signal and write to an eventfd that wakes the poller, and the loop
+    delivers it between turns. `async.signal` wakes every task waiting for
+    the signal; one that arrives with nobody waiting is kept for the next
+    wait. From the first wait on, the signal no longer has its default
+    action.
+20. SIGQUIT prints `async.dump()` on stderr and the program goes on (the
+    user's choice), installed when @std.async loads and only if SIGQUIT
+    has its default action; a handler of the program's own wins.
+21. Modules wait through async only when the program loaded it
+    (`package.loaded["@std.async"]`), never requiring it: `time.sleep`,
+    @std.process (its core does each wait in steps and answers the
+    descriptors it would wait for), `fs.watch` and tty's reads.

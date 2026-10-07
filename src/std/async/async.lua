@@ -418,6 +418,44 @@ local function has_watched()
     return next(watched) ~= nil
 end
 
+-- Signals: @std.signal runs a handler at the next instruction of the main
+-- thread, which may be in the middle of the scheduler; so a handler only
+-- marks its signal as arrived and writes to the waker (an eventfd), which
+-- wakes the poller, and the loop delivers it between two turns.
+local signal_waiting = {}   -- name -> queue of waits
+local signal_arrived = {}   -- name -> true: arrived, not delivered yet
+local waker                 -- the eventfd, once a signal is awaited
+local waker_watched = false
+
+-- The poller watches the waker while some task waits for a signal (so a
+-- main code waiting for one is not a deadlock).
+local function update_waker()
+    local want = false
+    for _, queue in pairs(signal_waiting) do
+        if #queue > 0 then want = true break end
+    end
+    if want ~= waker_watched then
+        assert(poller:set(waker, want, false, waker_watched))
+        watched[waker] = want and "r" or nil
+        waker_watched = want
+    end
+end
+
+-- Wakes every task waiting for a signal that arrived; one that arrived with
+-- nobody waiting is kept for the next wait.
+local function deliver_signals()
+    for name, queue in pairs(signal_waiting) do
+        if signal_arrived[name] and #queue > 0 then
+            signal_arrived[name] = nil
+            local entry = dequeue(queue)
+            while entry do
+                wake(entry, name)
+                entry = dequeue(queue)
+            end
+        end
+    end
+end
+
 -- One turn: the ready tasks, then the timers and descriptors (waiting
 -- when there is nothing ready). `target`: the main code's wait, for the
 -- deadlock message.
@@ -439,9 +477,14 @@ local function step(target)
     local fds, events = assert(poller:wait(timeout or -1))
     for i, fd in ipairs(fds) do
         local e = events[i]
-        if e:find("r") and readers[fd] then fire(readers[fd], fd, "r") end
-        if e:find("w") and writers[fd] then fire(writers[fd], fd, "w") end
+        if fd == waker then
+            core.drain(waker)
+        else
+            if e:find("r") and readers[fd] then fire(readers[fd], fd, "r") end
+            if e:find("w") and writers[fd] then fire(writers[fd], fd, "w") end
+        end
     end
+    deliver_signals()
     run_timers()
 end
 
@@ -1255,6 +1298,45 @@ function async.tasks()
     return list
 end
 
+---Waits for a signal (`"TERM"`, `"INT"`, `"USR1"`…, with or without
+---"SIG") and returns its name. Every task waiting for it wakes; one that
+---arrives with nobody waiting is kept for the next wait. From the first
+---wait on, the signal no longer has its default action (it no longer ends
+---the program).
+---
+---```lua
+---async.spawn(function() async.signal("TERM") server:close() end)
+---```
+---@param name string
+---@return string name
+function async.signal(name)
+    if type(name) ~= "string" then
+        error(("bad argument #1 to 'signal' (a signal name expected, got %s)"):format(type(name)), 2)
+    end
+    name = name:gsub("^SIG", "")
+    if not signal_waiting[name] then
+        local signal = require("@std.signal")
+        waker = waker or assert(core.waker())
+        signal.on(name, function()
+            signal_arrived[name] = true
+            core.wake(waker)
+        end)
+        signal_waiting[name] = {}
+    end
+    if signal_arrived[name] and #signal_waiting[name] == 0 then
+        signal_arrived[name] = nil
+        return name
+    end
+    return suspend(function(wait)
+        local remove = enqueue(signal_waiting[name], wait)
+        update_waker()
+        return function()
+            remove()
+            update_waker()
+        end
+    end, "signal " .. name)
+end
+
 ---Every task with what it waits for and its traceback (also on SIGQUIT).
 ---@return string
 function async.dump()
@@ -1339,6 +1421,15 @@ yield_state.on_exit = function()
     if live_count > 0 and exit_policy.warn then
         io.stderr:write(("async: %d task(s) did not end: %s\n"):format(live_count, describe(async.tasks())))
     end
+end
+
+-- SIGQUIT (Ctrl-\) prints the tasks, as Go does, and the program goes on;
+-- only while SIGQUIT has its default action: a handler of the program's own
+-- (before or after) wins.
+do
+    local signal = require("@std.signal")
+    local previous = signal.on("QUIT", function() io.stderr:write(async.dump()) end)
+    if previous ~= "default" then signal.restore("QUIT", previous) end
 end
 
 return async

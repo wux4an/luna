@@ -2,8 +2,8 @@
  *  _______________________________________
  * / luna/src/std/async/native.c           \
  * |                                       |
- * | @std.async core: the epoll poller and |
- * | the monotonic clock                   |
+ * | @std.async core: the epoll poller,    |
+ * | the monotonic clock, the signal waker |
  * |                                       |
  * | License: MPL 2.0                      |
  * |                                       |
@@ -24,7 +24,9 @@
 
 #include <errno.h>
 #include <string.h>
+#include <stdint.h>
 #include <sys/epoll.h>
+#include <sys/eventfd.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -126,6 +128,35 @@ static int c_now(lua_State *L) {
     return 1;
 }
 
+/* waker() -> an eventfd | nil, message, code: signal handlers write to it
+ * (wake) so the poller returns and the loop delivers the signal; the loop
+ * empties it (drain). */
+static int c_waker(lua_State *L) {
+    int fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+    if (fd < 0)
+        return luna_std_fail_errno(L, "async", "eventfd", errno);
+    lua_pushinteger(L, fd);
+    return 1;
+}
+
+/* wake(fd) */
+static int c_wake(lua_State *L) {
+    uint64_t one = 1;
+    ssize_t n;
+    while ((n = write((int)luaL_checkinteger(L, 1), &one, sizeof one)) < 0 && errno == EINTR) {
+    }
+    return 0;
+}
+
+/* drain(fd) */
+static int c_drain(lua_State *L) {
+    uint64_t count;
+    ssize_t n;
+    while ((n = read((int)luaL_checkinteger(L, 1), &count, sizeof count)) < 0 && errno == EINTR) {
+    }
+    return 0;
+}
+
 /* yieldable() -> whether the running coroutine can yield here. Lua 5.1
  * calls a generic for's iterator and metamethods through luaD_call, which
  * counts a C call: a yield there fails with a message that does not say
@@ -146,6 +177,9 @@ int luaopen_std_async_native(lua_State *L) {
         {"poller", c_poller},
         {"now", c_now},
         {"yieldable", c_yieldable},
+        {"waker", c_waker},
+        {"wake", c_wake},
+        {"drain", c_drain},
         {NULL, NULL},
     };
     luaL_newmetatable(L, POLLER);
