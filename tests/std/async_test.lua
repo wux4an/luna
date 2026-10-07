@@ -519,6 +519,15 @@ print("main done")
                r.stderr)
     end)
 
+    test("a task cancelled just before the end finishes without a warning", function()
+        local r = program([[
+local t = async.spawn(function() async.sleep(10) end)
+async.sleep(0)
+t:cancel()
+]])
+        test.eq({r.stderr, r.code}, {"", 0})
+    end)
+
     test("wait, kill and a function of the tasks", function()
         local waited = program([[
 async.on_exit({action = "wait"})
