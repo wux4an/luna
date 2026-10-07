@@ -19,6 +19,7 @@
 #include "std/std.h"
 
 #include "lauxlib.h"
+#include "lstate.h"
 #include "lua.h"
 
 #include <errno.h>
@@ -125,6 +126,15 @@ static int c_now(lua_State *L) {
     return 1;
 }
 
+/* yieldable() -> whether the running coroutine can yield here. Lua 5.1
+ * calls a generic for's iterator and metamethods through luaD_call, which
+ * counts a C call: a yield there fails with a message that does not say
+ * why, so the scheduler asks first. */
+static int c_yieldable(lua_State *L) {
+    lua_pushboolean(L, L->nCcalls <= L->baseCcalls);
+    return 1;
+}
+
 int luaopen_std_async_native(lua_State *L) {
     static const luaL_Reg poller_methods[] = {
         {"set", poller_set},
@@ -135,6 +145,7 @@ int luaopen_std_async_native(lua_State *L) {
     static const luaL_Reg functions[] = {
         {"poller", c_poller},
         {"now", c_now},
+        {"yieldable", c_yieldable},
         {NULL, NULL},
     };
     luaL_newmetatable(L, POLLER);

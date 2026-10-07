@@ -167,6 +167,195 @@ test.describe("groups", function()
     end)
 end)
 
+test.describe("channels", function()
+    test("unbuffered: a send waits for its receiver, values arrive in order", function()
+        local ch = async.channel()
+        local log = {}
+        local producer = async.spawn(function()
+            for i = 1, 3 do
+                ch:send(i)
+                log[#log + 1] = "sent " .. i
+            end
+            ch:close()
+        end)
+        async.sleep(0)
+        test.eq(log, {})                                  -- nobody received yet
+        local got = {}
+        local v = ch:receive()
+        while v ~= nil do
+            got[#got + 1] = v
+            v = ch:receive()
+        end
+        producer:wait()
+        test.eq({got, #log}, {{1, 2, 3}, 3})
+        test.eq({ch:receive()}, {nil, "async: the channel is closed", "closed"})
+    end)
+
+    test("buffered: sends go on until the buffer is full", function()
+        local ch = async.channel(2)
+        test.eq({ch:send("a"), ch:send("b")}, {true, true})
+        test.eq({ch:try_send("c")}, {nil, "async: the channel is full", "full"})
+        local t = async.spawn(function() return ch:send("c") end)
+        async.sleep(0)
+        test.eq(t:done(), false)
+        test.eq(ch:receive(), "a")
+        test.eq({t:wait()}, {true})
+        test.eq({ch:receive(), ch:receive()}, {"b", "c"})
+        test.eq({ch:try_receive()}, {nil, "async: the channel is empty", "empty"})
+    end)
+
+    test("closing: receivers drain the buffer, then everyone gets closed", function()
+        local ch = async.channel(4)
+        ch:send(1)
+        ch:send(2)
+        local waiting_sender = async.channel()
+        local s = async.spawn(function() return waiting_sender:send("x") end)
+        async.sleep(0)
+        ch:close()
+        waiting_sender:close()
+        test.eq({ch:receive(), ch:receive()}, {1, 2})
+        test.eq(select(3, ch:receive()), "closed")
+        test.eq({s:wait()}, {nil, "async: the channel is closed", "closed"})
+        test.eq({ch:send(3)}, {nil, "async: the channel is closed", "closed"})
+        test.raises(function() ch:send(nil) end, "a value expected")
+    end)
+
+    test("items: workers share the jobs until the channel is closed", function()
+        local jobs = async.channel(10)
+        local done = {}
+        async.group(function(g)
+            for _ = 1, 3 do
+                g:spawn(function()
+                    local next_job = jobs:items()
+                    local job = next_job()
+                    while job do
+                        async.sleep(0.001)
+                        done[#done + 1] = job
+                        job = next_job()
+                    end
+                end)
+            end
+            for i = 1, 9 do jobs:send(i) end
+            jobs:close()
+        end)
+        table.sort(done)
+        test.eq(done, {1, 2, 3, 4, 5, 6, 7, 8, 9})
+        -- In the main code a for loop works: it waits by running the loop.
+        local ch = async.channel()
+        async.spawn(function() ch:send("x") ch:send("y") ch:close() end)
+        local seen = {}
+        for v in ch:items() do seen[#seen + 1] = v end
+        test.eq(seen, {"x", "y"})
+    end)
+
+    test("a wait in a for iterator inside a task is a clear error", function()
+        local ch = async.channel()
+        local t = async.spawn(function() for v in ch:items() do error(v) end end)
+        local ok, err = pcall(t.wait, t)
+        test.eq(ok, false)
+        assert(tostring(err):find("cannot wait inside a for iterator or a metamethod", 1, true), err)
+    end)
+
+    test("a cancelled receiver leaves nothing behind", function()
+        local ch = async.channel()
+        local t = async.spawn(function() return ch:receive() end)
+        async.sleep(0)
+        t:cancel()
+        async.sleep(0)
+        local r = async.spawn(function() return ch:receive() end)
+        async.sleep(0)
+        ch:send("for r")
+        test.eq(r:wait(), "for r")
+    end)
+end)
+
+test.describe("select", function()
+    test("the first ready case, in order; a send case", function()
+        local a, b = async.channel(1), async.channel(1)
+        b:send("from b")
+        test.eq({async.select({{a, "receive"}, {b, "receive"}})}, {2, "from b"})
+        test.eq({async.select({{a, "send", 1}, {b, "receive"}})}, {1, true})
+        test.eq(a:receive(), 1)
+    end)
+
+    test("waits on every case; the one that fires wins and the others are left clean", function()
+        local a, b = async.channel(), async.channel()
+        async.spawn(function() async.sleep(0.01) b:send("late") end)
+        test.eq({async.select({{a, "receive"}, {b, "receive"}})}, {2, "late"})
+        -- a's receiver from the select is gone: this send finds no one.
+        test.eq({a:try_send(1)}, {nil, "async: the channel is full", "full"})
+    end)
+
+    test("timeout and closed channels", function()
+        local a = async.channel()
+        test.eq({async.select({{a, "receive"}, {timeout = 0.01}})}, {2})
+        a:close()
+        test.eq({async.select({{a, "receive"}, {timeout = 1}})}, {1, nil, "async: the channel is closed", "closed"})
+        test.raises(function() async.select({{a, "peek"}}) end, "receive")
+    end)
+end)
+
+test.describe("semaphore, event and mutex", function()
+    test("a semaphore lets n tasks in at a time, and releases on errors", function()
+        local sem = async.semaphore(2)
+        local inside, peak = 0, 0
+        async.group(function(g)
+            for _ = 1, 6 do
+                g:spawn(function()
+                    sem:with(function()
+                        inside = inside + 1
+                        peak = math.max(peak, inside)
+                        async.sleep(0.002)
+                        inside = inside - 1
+                    end)
+                end)
+            end
+        end)
+        test.eq(peak, 2)
+        test.eq((pcall(sem.with, sem, function() error("x", 0) end)), false)
+        test.eq({sem:try_acquire(), sem:try_acquire(), sem:try_acquire()}, {true, true, false})
+        sem:release()
+        sem:release()
+        test.raises(function() sem:release() end, "released more times than acquired")
+    end)
+
+    test("an event wakes every task waiting for it", function()
+        local ready = async.event()
+        local woken = 0
+        for _ = 1, 3 do async.spawn(function() ready:wait() woken = woken + 1 end) end
+        async.sleep(0)
+        test.eq({woken, ready:is_set()}, {0, false})
+        ready:set()
+        async.sleep(0)
+        test.eq(woken, 3)
+        ready:wait()                                     -- already set: no wait
+        ready:clear()
+        test.eq(ready:is_set(), false)
+    end)
+
+    test("a mutex keeps a section that waits to one task at a time", function()
+        local mutex = async.mutex()
+        local value = 0
+        async.group(function(g)
+            for _ = 1, 5 do
+                g:spawn(function()
+                    mutex:with(function()
+                        local v = value
+                        async.sleep(0.001)
+                        value = v + 1
+                    end)
+                end)
+            end
+        end)
+        test.eq(value, 5)
+        mutex:lock()
+        test.raises(function() mutex:lock() end, "already holds")
+        local other = async.spawn(function() mutex:unlock() end)
+        test.raises(function() other:wait() end, "not held by this task")
+        mutex:unlock()
+    end)
+end)
+
 test.describe("waits through pcall and coroutines", function()
     test("in a task, a wait inside pcall and xpcall", function()
         local t = async.spawn(function()
