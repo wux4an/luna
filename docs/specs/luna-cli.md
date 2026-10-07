@@ -91,5 +91,5 @@ cover themes, sections and epilogs.
 5. The app module is `src/cmd/cmd.lua` (`luna.cmd`), by the same rule as
    every command (a directory's own file is the directory's module); the
    shared code is `lib/config.lua`, `lib/paths.lua` and `lib/ui.lua`.
-6. The user's own stubs in `src/cmd/` (`cli.*`, `cmd_add.*`,
-   `cmd_lint.*`) stay where they are: commands still to come.
+6. The help lists every environment variable luna reads (the cache's
+   and the color policy's; `LUNA_TRACE` is internal) in its own section.

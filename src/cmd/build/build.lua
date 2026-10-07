@@ -254,5 +254,7 @@ return cli.command("build [input]", "Compile a Lua program, or the project, into
 end):arg("input", "the program's entry (default: the project's)")
     :example("luna build app.lua -O size", "a small binary of app.lua")
     :example("luna build -t linux/arm64 -t linux/rv64", "the project, for two targets")
+    :env("LUNA_CACHE_DIR", "where the compiled runtime and @std objects are kept")
+    :env("XDG_CACHE_HOME", "the cache's base without LUNA_CACHE_DIR (default: ~/.cache)")
     :epilog("Without an input file, builds the project (the nearest Luna.toml upwards): entry, output "
         .. "directory, optimization and targets come from its [build] section, and the options override them.")
