@@ -86,3 +86,14 @@ async.spawn(function() print(async.readable(0, 1)) end):wait()
         test.raises(function() async.ready({}) end, "a descriptor")
     end)
 end)
+
+test.describe("time.sleep", function()
+    test("in tasks it lets the others run", function()
+        local started = async.now()
+        async.group(function(g)
+            for _ = 1, 3 do g:spawn(time.sleep, 0.05) end
+        end)
+        local took = async.now() - started
+        assert(took < 0.12, took)
+    end)
+end)

@@ -50,6 +50,7 @@ function time.monotonic()
 end
 
 --- Sleeps at least `seconds` (interrupted sleeps resume). 0 returns at once.
+--- With @std.async loaded it is `async.sleep`: other tasks run meanwhile.
 ---
 --- ```lua
 --- time.sleep(0.5)
@@ -60,6 +61,12 @@ function time.sleep(seconds)
     check(1, "sleep", seconds, "number")
     if seconds < 0 or seconds ~= seconds then
         error(("time.sleep: invalid duration %s"):format(tostring(seconds)), 2)
+    end
+    -- Never required here: a program without tasks links nothing more.
+    local async = package.loaded["@std.async"]
+    if async then
+        async.sleep(seconds)
+        return true
     end
     return core.sleep(seconds)
 end
