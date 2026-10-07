@@ -158,6 +158,20 @@ test.describe("groups", function()
         test.eq({ok, err, cancelled}, {false, "boom", 3})
     end)
 
+    test("a task cancelled while waiting for a place does not take the next one's", function()
+        local results = async.group(function(g)
+            g:limit(1)
+            g:spawn(function() async.sleep(0.01) return "first" end)
+            -- Both wait for the place; the first of them is cancelled.
+            local gone = async.spawn(function() g:spawn(function() return "never" end) end)
+            local waiting = async.spawn(function() g:spawn(function() return "third" end) end)
+            async.sleep(0)
+            gone:cancel()
+            waiting:wait()
+        end)
+        test.eq(results, {"first", "third"})
+    end)
+
     test("all, race and settle", function()
         test.eq({async.all(function() async.sleep(0.01) return 1 end, function() return 2 end)}, {1, 2})
         test.eq({async.race(function() async.sleep(1) return "slow" end, function() async.sleep(0.01) return "fast" end)},
