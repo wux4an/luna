@@ -120,3 +120,18 @@ threads. Runs as a binary on the three targets.
 5. Names of our own (`group`, `all`, `race`, `settle`…), not Go's.
 6. Yields pass through `pcall`/`xpcall`/coroutines by wrappers installed
    by the runtime, not by changing Lua 5.1 (vendored unchanged).
+7. `async.spawn({name = "..."}, fn, ...)`: options come first, as a
+   table, so `fn`'s own arguments stay a plain `...`.
+8. `async.readable`/`writable` accept one waiting task per descriptor
+   and direction: a second one is an error (the modules that do I/O own
+   their descriptors).
+9. A cancellation error carries the scope that raised it: `timeout`,
+   `scope:run` and groups turn only their own into a result, and pass
+   other scopes' cancellations up.
+10. A wait cannot happen inside the iterator of a generic `for` or in a
+    metamethod: Lua 5.1 calls them through a C boundary ("attempt to
+    yield across metamethod/C-call boundary"). Iterators that wait are
+    called by hand (`local x = next_item() while x do … end`); modules
+    that do I/O offer read functions next to their iterators.
+11. A group raises the failed task's error value unchanged (its
+    traceback goes to the report only when nobody observes the task).
