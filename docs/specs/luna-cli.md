@@ -1,0 +1,80 @@
+# Spec: luna's command line on `@std.cli`, and `src/cmd/`
+
+Status: **draft**. Asked for by the user (2026-10-06): everything about
+the command line lives in `src/cmd/`, one directory per command, and
+luna's own CLI is an `@std.cli` app with the Go prototype's colors.
+
+## Objective
+
+One place for the command line, with one convention every command
+follows, and a CLI that is built with luna's own library: the same help
+layout, errors, suggestions, completions and docs as any `@std.cli`
+program, in color on a terminal.
+
+## Layout
+
+```
+src/cmd/
+  main.c              process entry: the backend's tools first, the
+                      `luna run <file>` fast path, then the Lua app
+  luna.lua            the app: every command, its flags and help; the theme
+  lib/                code shared by commands (luna.cmd.lib.<name>):
+                      project.lua (Luna.toml), paths.lua
+  <command>/          one directory per command:
+    <command>.lua     the command (cli.command) and what it does   -> luna.cmd.<command>
+    <file>.lua        its pipeline, if any                         -> luna.cmd.<command>.<file>
+    <file>.c          its C, if any (only `run`)
+```
+
+- A command's directory holds everything about it; nothing about the CLI
+  stays elsewhere in `src/` (`src/build/`, `src/test/`, `src/run/`,
+  `src/project/`, `src/main.c` and `src/cmd/cmd_*.c` go).
+- Every `.lua` under `src/cmd/` is embedded as `luna.cmd.<path>`
+  (`build/resolve.lua` → `luna.cmd.build.resolve`, `build/build.lua` →
+  `luna.cmd.build`).
+- A command module returns its `cli.command` (or `cli.group`); `luna.lua`
+  adds them. Its function turns the flags into the pipeline's options and
+  returns the exit code; user errors print `luna <command>: <message>` and
+  give 1.
+
+## Behavior
+
+- Help, usage errors (code 2), suggestions, `luna completion
+  bash|zsh|fish` and `luna help <command>` come from `@std.cli`; the
+  drop-in tools are listed in their own section and a closing note.
+- `luna run <file> [args]` (the first argument after `run` not starting
+  with `-`) runs the script from C without loading the CLI: `luna run`
+  starts as fast as before. Every other `luna run` goes through the app.
+  The script always runs in its own Lua state.
+- `luna version` and `luna --version`: `luna <version> (backend API <n>)`.
+- Colors: `@std.cli`'s default theme (the prototype's look) on a
+  terminal, none with `NO_COLOR` or when not a terminal.
+
+## `@std.cli` additions
+
+- Themes: `cli.app(..., {theme = {...}})` over a default theme; `false`
+  turns colors off. Roles: `usage`, `heading`, `options`, `examples`,
+  `command`, `flag`, `description`, `error`.
+- `:section(title)` takes the heading as written ("Drop-in tools").
+- `:epilog(text)`: a paragraph at the end of the help.
+- `app:test(argv, {colors = depth})` to check colored output.
+
+## Testing strategy
+
+The existing suites keep their meaning, with the messages and codes of
+`@std.cli` (usage errors are code 2 now). `tests/compiler/tools.sh`
+compares the help's commands and tools with the backend's table. Unit
+tests move with their modules' names (`luna.cmd.*`). `@std.cli`'s tests
+cover themes, sections and epilogs.
+
+## Success criteria
+
+1. `src/` has no command-line code outside `src/cmd/`.
+2. `luna run file.lua` starts as fast as before (within noise).
+3. `xmake smoke` and `xmake bootstrap` green.
+
+## Decisions
+
+1. The fast path for `luna run <file>`: loading `@std.cli` and its
+   modules costs about 18 ms, as much as starting luna; scripts must not
+   pay it.

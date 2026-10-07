@@ -49,12 +49,13 @@ os.exit(app:run())
 | Commands | `cli.command(usage, description, flags?, fn)` and `cli.group(name, description)` are values; `group:add(...)`, `group:command(...)`, `group:group(...)`, `group:flags{...}` (persistent) |
 | Usage line | `"add <text> [more]..."`: `<x>` required, `[x]` optional, `x...` many (last only), `<x:int>` a type (`string int number path file dir duration`), `<x:a\|b>` choices |
 | Flags | `cli.flag` (boolean, `--no-x`), `cli.count` (`-vvv`), `cli.string`, `cli.int`, `cli.number` (`min`, `max`), `cli.path`, `cli.file`, `cli.dir`, `cli.duration`, `cli.choice`, `cli.strings`/`ints`/`paths` (repeatable), `cli.value(names, help, parse)` (own type); options `default`, `env`, `required`, `prompt`, `secret`, `hidden`, `deprecated`, `placeholder`, `complete` |
-| Command methods | `:alias`, `:hidden`, `:deprecated(msg)`, `:example(line, desc?)`, `:section(title)`, `:arg(name, help)`, `:complete(arg, list\|fn)`, `:exclusive`, `:together`, `:one_required`, `:check(fn)`, `:before(fn)`, `:after(fn)`, `:passthrough()` |
+| Command methods | `:alias`, `:hidden`, `:deprecated(msg)`, `:example(line, desc?)`, `:section(title)` (the heading as written), `:epilog(text)`, `:arg(name, help)`, `:complete(arg, list\|fn)`, `:exclusive`, `:together`, `:one_required`, `:check(fn)`, `:before(fn)`, `:after(fn)`, `:passthrough()` |
 | Context | `ctx.flags`, `ctx.args`, `ctx.rest`, `ctx.command`, `ctx.app`; `ctx:print(fmt, ...)`, `ctx:write(...)`, `ctx:error(fmt, ...)`, `ctx:exit(code)`, `ctx:source(key)`, `ctx:help()` |
 | App | `app:run(argv?)` → exit code; `app:test(argv, {env, width})` → `{code, stdout, stderr}`; `app:help(path?)`; `app:completion(shell)`; `app:docs("markdown"\|"man")` |
 | Low level | `cli.tokens(argv)`, `cli.parse(argv, flags, usage?)` → `{flags, args}` or `nil, {kind, message, suggestion}` |
 | Prompts | `cli.prompt.input`, `secret` (`confirm`), `confirm`, `number`, `list`, `toggle`, `select`, `multiselect` |
 | Output | `cli.spinner(text)`, `cli.progress(total, opts)`, `cli.table(rows, opts)` |
+| Themes | `cli.app(..., {theme = {role = spec}})` over the default theme (the Go prototype's look); `theme = false` turns colors off. Roles: `usage`, `heading`, `options`, `examples`, `command`, `flag`, `description`, `error` |
 
 ## Behavior
 
@@ -150,3 +151,9 @@ three targets.
     interactive; `~` in paths uses the real home.
 14. `-h`, `-V`, `--help` and `--version` are only taken when no flag of
     the program uses those names.
+15. **Themes** (for luna's own CLI): help and errors are painted per role
+    after the layout, so colors never change it; the default theme is the
+    Go prototype's look, and colors follow `@std.tty`'s policy (stdout for
+    help, stderr for errors). `app:test{colors = depth}` checks them.
+16. `:section(title)` takes the heading as written (luna's "Drop-in
+    tools"), and `:epilog(text)` closes the help.
