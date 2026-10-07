@@ -50,16 +50,18 @@ static const char yield_lua[] =
     "local registry = ...\n"
     "local create, resume, yield = coroutine.create, coroutine.resume, coroutine.yield\n"
     "local status, running = coroutine.status, coroutine.running\n"
-    "local select, unpack, type, error = select, unpack, type, error\n"
+    "local select, unpack, error = select, unpack, error\n"
+    "local traceback = debug and debug.traceback\n"
     "local state = {mark = {}, resume = resume}  -- resume: the native one, for the scheduler\n"
     "registry['luna.yield'] = state\n"
     "local MARK = state.mark\n"
     "local function pack(...) return {n = select('#', ...), ...} end\n"
-    /* Resumes co with the arguments; while it yields a mark (it waits),
-     * passes the wait outward and resumes it with the answer. */
-    "local function pass(co, ...)\n"
+    /* Resumes co with the arguments; while it yields a mark (it waits), or
+     * any value when `all` (a protected call's yields belong to the coroutine
+     * around it), passes the yield outward and resumes co with the answer. */
+    "local function pass(co, all, ...)\n"
     "    local r = pack(resume(co, ...))\n"
-    "    while r[1] and r[2] == MARK and status(co) == 'suspended' do\n"
+    "    while r[1] and status(co) == 'suspended' and (all or r[2] == MARK) do\n"
     "        local back\n"
     "        if running() then\n"
     "            back = pack(yield(unpack(r, 2, r.n)))\n"
@@ -72,35 +74,46 @@ static const char yield_lua[] =
     "    end\n"
     "    return unpack(r, 1, r.n)\n"
     "end\n"
-    "local function callable(f)\n"
-    "    if type(f) == 'function' then return f end\n"
-    "    return function(...) return f(...) end\n"
-    "end\n"
     /* pcall and xpcall must be Lua functions: a yield cannot cross a C
      * frame. The native ones keep their names, so tracebacks still say
-     * "[C]: in function 'pcall'" (with one line of this chunk after it). */
+     * "[C]: in function 'pcall'" (with one line of this chunk after it). The
+     * protected function runs in a Lua closure: coroutine.create takes no C
+     * function and no callable table. */
     "local native = {pcall = pcall, xpcall = xpcall}\n"
     "function pcall(f, ...)\n"
     "    if not running() then\n"
     "        local pcall = native.pcall\n"
     "        return pcall(f, ...)\n"
     "    end\n"
-    "    return pass(create(callable(f)), ...)\n"
+    "    return pass(create(function(...) return f(...) end), true, ...)\n"
     "end\n"
     "function xpcall(f, handler)\n"
     "    if not running() then\n"
     "        local xpcall = native.xpcall\n"
     "        return xpcall(f, handler)\n"
     "    end\n"
-    "    local r = pack(pass(create(callable(f))))\n"
+    "    local co = create(function() return f() end)\n"
+    "    local r = pack(pass(co, true))\n"
     "    if r[1] then return unpack(r, 1, r.n) end\n"
-    "    return false, handler(r[2])\n"
+    /* The coroutine died where the error happened and keeps its stack: a
+     * traceback is taken there. An error in the handler is reported as the
+     * native xpcall does. */
+    "    local h\n"
+    "    if handler == traceback then\n"
+    "        h = pack(native.pcall(traceback, co, r[2]))\n"
+    "    else\n"
+    "        h = pack(native.pcall(handler, r[2]))\n"
+    "    end\n"
+    "    if not h[1] then return false, 'error in error handling' end\n"
+    "    return false, h[2]\n"
     "end\n"
-    "coroutine.resume = pass\n"
+    "function coroutine.resume(co, ...)\n"
+    "    return pass(co, false, ...)\n"
+    "end\n"
     "function coroutine.wrap(f)\n"
     "    local co = create(f)\n"
     "    return function(...)\n"
-    "        local r = pack(pass(co, ...))\n"
+    "        local r = pack(pass(co, false, ...))\n"
     "        if not r[1] then error(r[2], 0) end\n"
     "        return unpack(r, 2, r.n)\n"
     "    end\n"
