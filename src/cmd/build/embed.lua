@@ -11,7 +11,7 @@ local function unsupported(path)
     return path:find('["\\%c]') ~= nil
 end
 
--- program: the result of luna.build.resolve.program
+-- program: the result of luna.cmd.build.resolve.program
 -- -> {files = {{path (absolute), size}, ...}, decls = {{chunkname, patterns,
 --    entries = {{path, file (index in files)}, ...}}, ...}} | nil, error
 function embed.resolve(program)

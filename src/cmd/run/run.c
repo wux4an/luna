@@ -1,6 +1,6 @@
 /*
  *  ___________________________
- * / luna/src/cmd/cmd_run.c    \
+ * / luna/src/cmd/run/run.c    \
  * |                           |
  * | luna run command          |
  * |                           |
@@ -14,7 +14,7 @@
  *               ||--|| *
  */
 
-#include "cmd/cmd_run.h"
+#include "cmd/run/run.h"
 
 #include "core/compiler.h"
 #include "runtime/runtime.h"
@@ -35,7 +35,7 @@ static void preload(lua_State *L) {
 }
 
 /* Modules are looked up next to the script and in its lib/, just like
- * `luna build` (src/build/resolve.lua), and named relative to the project
+ * `luna build` (src/cmd/build/resolve.lua), and named relative to the project
  * root (or to the script's directory): same program, same modules and same
  * file names in tracebacks, from any directory. No system paths and no C
  * modules (empty cpath), which a static binary would not have. */
@@ -56,11 +56,11 @@ static int load_script(lua_State *L, void *script) {
 }
 
 /* The project's entry (the nearest Luna.toml upwards), read with the same
- * code as `luna build` (luna.project.config) in a throwaway Lua state.
+ * code as `luna build` (luna.cmd.lib.config) in a throwaway Lua state.
  * Returns a malloc'd absolute path, or NULL after printing the error. */
 static char *project_entry(void) {
     static const char script[] =
-        "local config = require('luna.project.config')\n"
+        "local config = require('luna.cmd.lib.config')\n"
         "local root = config.find('.')\n"
         "if not root then\n"
         "    return nil, 'no script and no Luna.toml in this directory or above: '\n"
@@ -87,10 +87,10 @@ static char *project_entry(void) {
     return entry;
 }
 
-/* `luna run --watch`: an embedded Lua pipeline (src/run/watch.lua). */
+/* `luna run --watch`: an embedded Lua pipeline (src/cmd/run/watch.lua). */
 static int load_watch(lua_State *L, void *unused) {
     (void)unused;
-    return luna_compiler_load(L, "luna.run.watch");
+    return luna_compiler_load(L, "luna.cmd.run.watch");
 }
 
 int cmd_run(int argc, const char **argv) {

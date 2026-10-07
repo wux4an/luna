@@ -2,7 +2,7 @@
 -- project root (docs/specs/project.md). Shared by build, run, test and init.
 local fs = require("@std.fs")
 local internal = require("luna.internal")
-local targets = require("luna.build.targets")
+local targets = require("luna.cmd.build.targets")
 local schema = require("@std.schema")
 local toml = require("@std.toml")
 

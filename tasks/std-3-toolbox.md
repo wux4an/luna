@@ -64,7 +64,7 @@ additions, bench.
    need `class`; `regex` does not need `utf8` (PCRE2 handles UTF-8).
 9. `tablex.sort_by` is stable (`table.sort` is not), and `schema`
    replaces the hand-written validation of `Luna.toml`
-   (`luna.project.config`).
+   (`luna.cmd.lib.config`).
 
 ## Assumptions (to settle in the module specs)
 

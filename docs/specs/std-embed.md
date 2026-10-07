@@ -158,7 +158,7 @@ local schema = embed.file("schema.sql")   -- a string
    same syntax, standard in musl (and in every target bundle), and
    `FNM_PERIOD` is exactly the hidden-file rule: `*` does not match `.env`
    (Go's `*` does), `.env` and `.*` do.
-7. **The resolution lives in `luna.build.embed`**: declarations → distinct
+7. **The resolution lives in `luna.cmd.build.embed`**: declarations → distinct
    absolute files (`luna.internal.realpath`) and per-declaration entries.
    A path with `"`, `\` or a control character cannot be written in
    `#embed "..."` and is a build error.

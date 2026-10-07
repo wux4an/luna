@@ -17,9 +17,9 @@ program, in color on a terminal.
 src/cmd/
   main.c              process entry: the backend's tools first, the
                       `luna run <file>` fast path, then the Lua app
-  luna.lua            the app: every command, its flags and help; the theme
+  cmd.lua             the app (luna.cmd): every command, its flags and help
   lib/                code shared by commands (luna.cmd.lib.<name>):
-                      project.lua (Luna.toml), paths.lua
+                      config.lua (Luna.toml), paths.lua
   <command>/          one directory per command:
     <command>.lua     the command (cli.command) and what it does   -> luna.cmd.<command>
     <file>.lua        its pipeline, if any                         -> luna.cmd.<command>.<file>
@@ -27,12 +27,13 @@ src/cmd/
 ```
 
 - A command's directory holds everything about it; nothing about the CLI
-  stays elsewhere in `src/` (`src/build/`, `src/test/`, `src/run/`,
-  `src/project/`, `src/main.c` and `src/cmd/cmd_*.c` go).
+  stays elsewhere in `src/` (`src/cmd/build/`, `src/cmd/test/`, `src/cmd/run/`,
+  `src/project/`, `src/cmd/main.c` and `src/cmd/cmd_*.c` go).
 - Every `.lua` under `src/cmd/` is embedded as `luna.cmd.<path>`
-  (`build/resolve.lua` → `luna.cmd.build.resolve`, `build/build.lua` →
-  `luna.cmd.build`).
-- A command module returns its `cli.command` (or `cli.group`); `luna.lua`
+  (`build/resolve.lua` → `luna.cmd.build.resolve`; a directory's own file
+  is the directory's module: `build/build.lua` → `luna.cmd.build`,
+  `cmd.lua` → `luna.cmd`).
+- A command module returns its `cli.command` (or `cli.group`); `cmd.lua`
   adds them. Its function turns the flags into the pipeline's options and
   returns the exit code; user errors print `luna <command>: <message>` and
   give 1.

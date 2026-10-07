@@ -8,7 +8,7 @@ local test = setmetatable({}, {
     __call = function(self, name, fn) return self.run(name, fn) end,
 })
 
--- State used by `luna test` (src/test/): counters, filter, whether the
+-- State used by `luna test` (src/cmd/test/): counters, filter, whether the
 -- file uses test.only (found before it runs), snapshot updates and the
 -- file's path. Internal and unstable: not part of the API.
 test._state = {passed = 0, failed = 0, skipped = 0, todo = 0, filter = nil, failures = {}, only = false,

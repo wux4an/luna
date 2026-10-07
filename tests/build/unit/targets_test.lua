@@ -1,5 +1,5 @@
--- luna.build.targets: from what the user writes to a supported triple.
-local targets = require("luna.build.targets")
+-- luna.cmd.build.targets: from what the user writes to a supported triple.
+local targets = require("luna.cmd.build.targets")
 local test = require("@std.test")
 
 local HOST = "x86_64-unknown-linux-musl"

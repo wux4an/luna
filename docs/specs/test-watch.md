@@ -55,7 +55,7 @@ tests/greet_test.lua (0.02 s)
 
 ## Technical design
 
-- `src/test/main.lua`: the runner becomes a function over a list of
+- `src/cmd/test/test.lua`: the runner becomes a function over a list of
   files; `--watch` loops: run, collect each child's trace, watch, wait
   for a batch, compute the affected files, run them.
 - The trace of a test file is a temporary file per slot, passed in

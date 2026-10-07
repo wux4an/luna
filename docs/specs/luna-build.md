@@ -153,11 +153,11 @@ public (`luna.internal`, not in `@std`):
 ### Location
 
 ```
-src/cmd/cmd_build.c         entry of `luna build`: loads and runs build/main.lua
+src/cmd/build/build.c         entry of `luna build`: loads and runs build/main.lua
 src/core/compiler.c         luna.internal module (the native helpers above)
 src/runtime/runtime.c       common entry: used by `luna run` and the binaries
-src/build/*.lua             pipeline: args, targets, requires, codegen, cache
-xmake.lua                   rule that embeds src/build/*.lua as source
+src/cmd/build/*.lua             pipeline: args, targets, requires, codegen, cache
+xmake.lua                   rule that embeds src/cmd/build/*.lua as source
                             and copies the runtime sources to lib/luna/runtime/
 tests/build/                tests (see below)
 ```

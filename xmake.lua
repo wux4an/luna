@@ -274,22 +274,22 @@ else
             mirror(std, path.join(root, "lib/luna/std"))
         end)
 
-        add_files("src/main.c", "src/cmd/cmd_run.c", "src/cmd/cmd_build.c", "src/cmd/cmd_test.c", "src/cmd/cmd_init.c", "src/std/*.c",
+        add_files("src/cmd/main.c", "src/cmd/run/run.c", "src/cmd/build/build.c", "src/cmd/test/test.c", "src/cmd/init/init.c", "src/std/*.c",
                   "src/runtime/*.c", "src/core/compiler.c", "src/core/sha256.c")
         add_includedirs("src", "src/backend")
 
 
-        -- Embedded Lua sources (src/core/embedded.h): the `luna build` and
-        -- `luna test` pipelines and the project model
-        -- (src/{build,project,run,test}/*.lua -> luna.{build,project,run,test}.*) and the Lua
-        -- of the @std modules: src/std/<name>/<name>.lua of a Lua module (no native.c)
+        -- Embedded Lua sources (src/core/embedded.h): the command line
+        -- (every src/cmd/**.lua -> luna.cmd.<path>; <dir>/<dir>.lua is the
+        -- directory's module: src/cmd/build/build.lua -> luna.cmd.build, and
+        -- src/cmd/cmd.lua -> luna.cmd) and the Lua of the @std modules: src/std/<name>/<name>.lua of a Lua module (no native.c)
         -- or of a mixed one (native.c too). In a native module it is a `---@meta`
         -- annotation stub and is not embedded (docs/specs/std-conventions.md).
         on_load(function (target)
             -- The C of each @std module: its own files and the third-party
             -- code in src/std/<name>/deps/<lib>/ (fetched from
             -- scripts/deps.lock), as `luna build` compiles them
-            -- (src/build/runtime.lua): scripts/xmake/std_build.lua, with the
+            -- (src/cmd/build/runtime.lua): scripts/xmake/std_build.lua, with the
             -- module's build.conf if it has one. The dependencies are
             -- prepared first: the `deps` target's on_load may not have run yet.
             import("deps", {rootdir = path.join(os.projectdir(), "scripts/xmake")}).prepare()
@@ -301,11 +301,17 @@ else
             import("embed_lua", {rootdir = path.join(os.projectdir(), "scripts/xmake")})
             local root = os.projectdir()
             local modules = {}
-            for _, pipeline in ipairs({"build", "project", "run", "test"}) do
-                for _, file in ipairs(os.files(path.join(root, "src", pipeline, "*.lua"))) do
-                    table.insert(modules, {name = ("luna.%s.%s"):format(pipeline, path.basename(file)),
-                                           file = file, chunkname = "@" .. path.relative(file, root)})
+            local cmd = path.join(root, "src/cmd")
+            for _, file in ipairs(os.files(path.join(cmd, "**.lua"))) do
+                local parts = path.relative(file, cmd):gsub("%.lua$", ""):split("/", {plain = true})
+                if #parts >= 2 and parts[#parts] == parts[#parts - 1] then
+                    table.remove(parts)
                 end
+                local name = "luna.cmd"
+                if not (#parts == 1 and parts[1] == "cmd") then
+                    name = name .. "." .. table.concat(parts, ".")
+                end
+                table.insert(modules, {name = name, file = file, chunkname = "@" .. path.relative(file, root)})
             end
             for _, dir in ipairs(os.dirs(path.join(root, "src/std/*"))) do
                 local name = path.filename(dir)

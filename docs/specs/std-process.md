@@ -232,7 +232,7 @@ The same file runs in a built binary on the three targets.
     that manages jobs): what `run` does with a timeout, for a handle the
     caller supervises itself.
 14. luna's own jobs (`luna build`'s compile and link steps:
-    `luna.build.jobs`; `luna test`'s files) run on `@std.process`;
+    `luna.cmd.build.jobs`; `luna test`'s files) run on `@std.process`;
     `luna.internal` has no process code left.
 15. A detached child that is never waited on stays a zombie until Luna
     exits, like any unwaited child: `detach` means "not stopped", not

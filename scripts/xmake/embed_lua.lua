@@ -3,7 +3,7 @@
 -- It only rewrites the output if the content changed: that way a build
 -- without changes recompiles nothing and self-hosting stays reproducible.
 
--- modules: {{name = "luna.build.cli", file = <path>, chunkname = "@src/build/cli.lua"}, ...}
+-- modules: {{name = "luna.cmd.build.cli", file = <path>, chunkname = "@src/cmd/build/cli.lua"}, ...}
 -- output: the .c to generate. The table comes out sorted by name.
 function generate(modules, output)
     table.sort(modules, function (a, b) return a.name < b.name end)

@@ -26,7 +26,7 @@ Each file runs in its own process, as with `luna run`.
 ]]
 
 -- Options with a value. --file and --report are internal: with them luna
--- test runs a single file in a child process (luna.test.child).
+-- test runs a single file in a child process (luna.cmd.test.child).
 local VALUED = {
     ["--filter"] = "filter", ["--file"] = "file", ["--report"] = "report",
     ["-j"] = "jobs", ["--jobs"] = "jobs", ["--timeout"] = "timeout",

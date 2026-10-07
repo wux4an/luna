@@ -1,6 +1,6 @@
--- luna.test.scan: whether a test file calls test.only, found on its tokens.
-local discover = require("luna.test.discover")
-local scan = require("luna.test.scan")
+-- luna.cmd.test.scan: whether a test file calls test.only, found on its tokens.
+local discover = require("luna.cmd.test.discover")
+local scan = require("luna.cmd.test.scan")
 local test = require("@std.test")
 
 test.each({

@@ -28,7 +28,7 @@ local function directory(file)
 end
 
 -- Search templates: the same ones `luna run` puts in package.path
--- (src/cmd/cmd_run.c), so a program finds the same modules, with the same
+-- (src/cmd/run/run.c), so a program finds the same modules, with the same
 -- file names in tracebacks, in both modes.
 function resolve.templates(entry)
     local dir = directory(entry)

@@ -81,7 +81,7 @@ encoder cases that apply; dates. Runs as a binary on the three targets.
    `toml.date`, so a string never silently turns into a date.
 2. `@std.toml` became a mixed module: `toml.lua` (`encode`, `date`,
    `array`) over the core `@std.toml.native` (tomlc17's decoder). Its
-   users (`luna.project.config`) are unchanged.
+   users (`luna.cmd.lib.config`) are unchanged.
 3. `toml.array` stays the metatable of decoded arrays (round 1:
    `getmetatable(v) == toml.array`) and is also callable, through a
    `__call` on it, to mark a table: one name for both uses.

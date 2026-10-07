@@ -73,8 +73,8 @@ native `.git` layout (and not created inside an existing repo or with
    directory as it was.
 2. Re-running in a project's own root says it `is already a project`
    (not `inside the project`).
-3. The templates live in `luna.project.templates` (embedded Lua), the
-   logic in `luna.project.init`; `src/cmd/cmd_init.c` only starts it.
+3. The templates live in `luna.cmd.init.templates` (embedded Lua), the
+   logic in `luna.cmd.init`; `src/cmd/init/init.c` only starts it.
 4. The test child adds the entry's directory (`src/?.lua`,
    `src/lib/?.lua`) to `package.path` in a project, so
    `tests/greet_test.lua` can `require("greet")` as `luna run

@@ -64,8 +64,8 @@ Hello, Luna!
 
 ## Technical design
 
-- `src/cmd/cmd_run.c` sees `--watch` first and hands the arguments to an
-  embedded Lua pipeline, `luna.run.watch` (`src/run/watch.lua`), which
+- `src/cmd/run/run.c` sees `--watch` first and hands the arguments to an
+  embedded Lua pipeline, `luna.cmd.run.watch` (`src/cmd/run/watch.lua`), which
   uses `@std.fs` (`watch`), `@std.process` and `@std.time`.
 - The trace is a temporary file (`fs.temp_file`), truncated before each
   start and removed at the end.

@@ -227,7 +227,7 @@ function bench.group(name, fn, opts)
     return results
 end
 
--- For `luna test --bench` (src/test/): the filter. Internal.
+-- For `luna test --bench` (src/cmd/test/): the filter. Internal.
 function bench._configure(options)
     filter = options.filter
     out = options.out or io.stdout

@@ -2,11 +2,11 @@
 --   arguments (+ Luna.toml) -> files -> child processes (-j at a time, each
 --   with a timeout) -> per-file blocks in discovery order -> summary
 -- (docs/specs/luna-test.md, docs/specs/test-robust.md)
-local child = require("luna.test.child")
-local cli = require("luna.test.cli")
-local config = require("luna.project.config")
-local discover = require("luna.test.discover")
-local from_cwd = require("luna.project.paths").from_cwd
+local child = require("luna.cmd.test.child")
+local cli = require("luna.cmd.test.cli")
+local config = require("luna.cmd.lib.config")
+local discover = require("luna.cmd.test.discover")
+local from_cwd = require("luna.cmd.lib.paths").from_cwd
 local fs = require("@std.fs")
 local internal = require("luna.internal")
 local process = require("@std.process")

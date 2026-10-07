@@ -44,5 +44,5 @@ package-lock.json
 /deps/
 /src/std/*/deps/
 # The `build` pattern above would also catch these source directories.
-!/src/build/
+!/src/cmd/build/
 !/tests/build/

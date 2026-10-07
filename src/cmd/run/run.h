@@ -1,6 +1,6 @@
 /*
  *  ___________________________
- * / luna/src/cmd/cmd_run.h    \
+ * / luna/src/cmd/run/run.h    \
  * |                           |
  * | luna run command          |
  * |                           |

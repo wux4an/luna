@@ -1,5 +1,5 @@
--- luna.build.cli: arguments of `luna build`.
-local cli = require("luna.build.cli")
+-- luna.cmd.build.cli: arguments of `luna build`.
+local cli = require("luna.cmd.build.cli")
 local test = require("@std.test")
 
 test("only the input: nothing else set (defaults depend on the mode)", function()
