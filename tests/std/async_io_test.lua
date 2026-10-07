@@ -97,3 +97,71 @@ test.describe("time.sleep", function()
         assert(took < 0.12, took)
     end)
 end)
+
+test.describe("@std.process in tasks", function()
+    test("three runs of a 0.2 s program take about 0.2 s", function()
+        local started = async.now()
+        local results = async.group(function(g)
+            for _ = 1, 3 do g:spawn(function() return assert(process.run(sleeper(0.2))).code end) end
+        end)
+        local took = async.now() - started
+        test.eq(results, {0, 0, 0})
+        assert(took < 0.5, took)
+    end)
+
+    test("run's timeout and output keep their behavior", function()
+        local r = async.spawn(function()
+            return assert(process.run(sleeper(5), {timeout = 0.1, grace = 0.1}))
+        end):wait()
+        test.eq({r.ok, r.timed_out}, {false, true})
+        local out = async.spawn(function()
+            return assert(process.run(program("io.write(io.read('*a'):upper())"), {stdin = "abc"}))
+        end):wait()
+        test.eq(out.stdout, "ABC")
+    end)
+
+    test("read, lines, write and wait of a spawned child, in a task", function()
+        local got = async.spawn(function()
+            local child = spawn_program([[
+io.stdout:setvbuf("no")
+require("@std.time").sleep(0.1)              -- the reader waits meanwhile
+for line in io.lines() do print("echo " .. line) end
+]])
+            assert(child:write("a\n"))
+            local first = child:read(6, 5)          -- "echo a" may come in pieces
+            while #first < 6 do first = first .. child:read(6 - #first, 5) end
+            assert(child:write("b\nc\n"))
+            child:close_stdin()
+            local next_line = child:lines()
+            assert(next_line() == "")               -- the rest of the first line
+            local lines, line = {}, next_line()
+            while line do lines[#lines + 1] = line line = next_line() end
+            return first, lines, assert(child:wait(5)).code
+        end)
+        local ticks = 0
+        local ticker = async.spawn(function() while true do async.sleep(0.005) ticks = ticks + 1 end end)
+        local first, lines, code = got:wait()
+        ticker:cancel()
+        test.eq({first, lines, code}, {"echo a", {"echo b", "echo c"}, 0})
+        assert(ticks > 5, ticks)
+    end)
+
+    test("wait's timeout in a task; the exit is seen without polling", function()
+        local child = assert(process.spawn(sleeper(0.1)))
+        local r = {async.spawn(function() return child:wait(0.01) end):wait()}
+        test.eq({r[1], r[3]}, {nil, "timeout"})
+        local started = async.now()
+        test.eq(async.spawn(function() return assert(child:wait()).code end):wait(), 0)
+        assert(async.now() - started < 0.5)
+    end)
+
+    test("a task cancelled during process.run kills its program", function()
+        local t = async.spawn(function() return process.run(sleeper(30)) end)
+        async.sleep(0.05)
+        local started = async.now()
+        t:cancel()
+        local ok, err = pcall(t.wait, t)
+        test.eq({ok, async.is_cancelled(err)}, {false, true})
+        assert(async.now() - started < 2)
+    end)
+end)
