@@ -1,0 +1,122 @@
+# Spec: `@std.async`
+
+Status: **draft**. Designed with the user (2026-10-07; the session is
+ASYNC_EXAMPLES.md, not committed). Round 4's base: `@std.net`, `@std.tls`
+and `@std.http` are built on it.
+
+## Objective
+
+Concurrency with the stability of Go and without function colors: tasks
+are coroutines that wait for sockets, timers, processes, channels and
+signals while the others run, with code that reads top to bottom. Every
+task belongs to a group (structured concurrency, as Trio), cancellation
+and timeouts are scopes (no `ctx` to pass around), and nothing is lost
+silently.
+
+## The model
+
+- **No colors.** A function that waits (`time.sleep`, a socket read,
+  `child:wait()`, `channel:receive()`) has the same signature in a task and
+  out of one. In a task it yields to the scheduler; elsewhere it runs the
+  event loop until its own wait is over, so the other tasks advance
+  meanwhile. No `@std` API is duplicated, and a program without tasks
+  behaves as before.
+- **The loop is implicit** (as Go): the program's main code is the first
+  "task"; there is no `async.run`. When the main chunk ends, the tasks
+  still alive are handled by `async.on_exit` (by default: cancelled, with a
+  warning naming them).
+- **Yields pass through `pcall`, `xpcall` and user coroutines.** Lua 5.1
+  cannot yield across `pcall` (a C call). luna's runtime installs a
+  `pcall`, an `xpcall` and a `coroutine.resume`/`wrap` that pass the
+  scheduler's yields (marked with a private value) outward, to the
+  scheduler or to the main thread, which runs the loop for them. Outside
+  coroutines they are the native functions.
+
+## API
+
+```lua
+local async = require("@std.async")
+
+local task = async.spawn(fn, ...)            -- {name = "...", group = g}
+task:wait()  task:cancel(reason)  task:done()
+
+local results = async.group(function(g)       -- waits for its tasks; one fails: the others are cancelled
+    g:limit(10)
+    g:spawn(fn, ...)
+end)
+async.all(f1, f2, ...)   async.race(f1, f2, ...)   async.settle(f1, f2, ...)
+
+async.sleep(seconds)                          -- also time.sleep in a task
+async.timeout(seconds, fn)                    -- nil, "async.timeout: ...", "timeout"
+async.deadline(t, fn)  async.scope()  async.shield(fn)
+
+local ch = async.channel(capacity)            -- send, receive, close, items, try_send, try_receive
+async.select({{ch, "receive"}, {other, "send", value}, {timeout = 1}})
+async.semaphore(n)  async.event()  async.mutex()
+
+async.thread(fn, ...)  async.threads({size = n})   -- Lua states of their own, values copied
+async.signal("TERM")                          -- waits for a signal
+async.readable(fd, timeout)  async.writable(fd, timeout)   -- for @std.net and friends
+async.tasks()  async.on_exit(policy)
+```
+
+## Behavior
+
+- Cancellation reaches a task at its next wait as the error
+  `{code = "cancelled"}`; code between waits is never interrupted.
+  `async.shield` protects a section (clean-up).
+- A group waits for all its tasks; the first error cancels the others and
+  is raised by the group after they end. `settle` collects every outcome.
+- Timeouts and deadlines nest: the nearest one wins, and children inherit
+  it.
+- Errors of a task that nobody waits for are reported on stderr when it
+  ends (never lost).
+- SIGQUIT (Ctrl-\) dumps the tasks with what they wait for and their
+  tracebacks, as Go does.
+- `async.on_exit({action = "cancel" | "wait" | "kill", grace, warn})` or
+  a function of the live tasks decides what happens to them at the end.
+
+## Technical design
+
+- Native core (`@std.async.native`): an `epoll` poller (with `poll` as a
+  fallback) for descriptors, a monotonic clock, `pidfd` for processes, a
+  self-pipe for signals and for wake-ups from threads.
+- The scheduler is Lua (`async.lua`): a ready queue, a timer heap, the
+  waits per descriptor, groups and scopes.
+- The runtime (`src/runtime/runtime.c`) installs the pass-through
+  `pcall`/`xpcall`/`coroutine.resume`/`coroutine.wrap` in every program
+  (`luna run` and binaries) and calls `async`'s exit hook when the main
+  chunk returns.
+- Integration: `time.sleep`, `@std.process` (child reads and waits),
+  `fs.watch`, `@std.signal`, `tty.read_key` and blocking file reads (a
+  thread pool) wait through `async` when it is loaded.
+- Threads: a pthread per Lua state; channels between states copy values
+  (strings, numbers, booleans, tables of those).
+
+## Testing strategy
+
+`tests/std/async_test.lua`: order of execution, sleeps measured on the
+monotonic clock, groups and their errors, cancellation at waits, timeouts
+nested, shields, channels (buffered, unbuffered, closing), select,
+semaphores, events, mutexes, yields through pcall/xpcall and user
+coroutines, the main thread pumping the loop, on_exit policies (child
+programs), integration with sleep, processes, signals and fs.watch, and
+threads. Runs as a binary on the three targets.
+
+## Success criteria
+
+1. A thousand tasks sleeping 10 ms each end in about 10 ms, not 10 s.
+2. `pcall(function() async.sleep(0.01) end)` works in a task.
+3. No task is ever lost silently: an error or a task alive at the end is
+   reported.
+
+## Decisions
+
+1. The loop is implicit (the user's choice): the program is already a task.
+2. Tasks alive at the end are cancelled with a warning by default, and
+   `async.on_exit` makes it fully configurable (the user's choice).
+3. Cancellation by scopes, as Trio (the user's choice).
+4. Threads in the first version (the user's choice).
+5. Names of our own (`group`, `all`, `race`, `settle`…), not Go's.
+6. Yields pass through `pcall`/`xpcall`/coroutines by wrappers installed
+   by the runtime, not by changing Lua 5.1 (vendored unchanged).
