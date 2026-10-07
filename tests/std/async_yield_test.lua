@@ -91,6 +91,42 @@ test("coroutine.wrap raises the coroutine's error object", function()
     test.eq({ok, err}, {false, {code = "y"}})
 end)
 
+test("in a coroutine, pcall and xpcall take C functions and callable tables", function()
+    local co = coroutine.create(function()
+        local callable = setmetatable({}, {__call = function(_, v) return v * 2 end})
+        return {pcall(tonumber, "12")}, {xpcall(error, function(m) return "got " .. tostring(m) end)},
+               {pcall(callable, 4)}
+    end)
+    local _, a, b, c = coroutine.resume(co)
+    test.eq({a, b, c}, {{true, 12}, {false, "got nil"}, {true, 8}})
+end)
+
+test("a coroutine's own yield inside pcall reaches whoever resumed it", function()
+    local gen = coroutine.wrap(function()
+        for i = 1, 2 do
+            local ok, back = pcall(function() return coroutine.yield(i) end)
+            coroutine.yield(ok and back)
+        end
+    end)
+    test.eq({gen(), gen("a"), gen(), gen("b")}, {1, "a", 2, "b"})
+end)
+
+test("in a coroutine, xpcall's traceback is where the error happened", function()
+    local function failing() error("deep", 0) end
+    local co = coroutine.create(function() return xpcall(failing, debug.traceback) end)
+    local _, ok, trace = coroutine.resume(co)
+    test.eq(ok, false)
+    local at = ("async_yield_test.lua:%d"):format(debug.getinfo(failing, "S").linedefined)
+    assert(trace:find("^deep\nstack traceback:") and trace:find(at, 1, true), trace)
+end)
+
+test("in a coroutine, an error in xpcall's handler is 'error in error handling'", function()
+    local co = coroutine.create(function()
+        return xpcall(function() error("x") end, function() error("handler broke") end)
+    end)
+    test.eq({coroutine.resume(co)}, {true, false, "error in error handling"})
+end)
+
 test("other yields behave as always", function()
     local co = coroutine.create(function(a)
         local b = coroutine.yield(a + 1)
