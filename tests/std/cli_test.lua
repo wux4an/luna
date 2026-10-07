@@ -211,7 +211,7 @@ test.describe("commands", function()
     test("a group without a command shows its help on stderr, code 2", function()
         local r = notes():test({"remote"})
         test.eq(r.code, 2)
-        assert(r.stderr:find("^notes remote: missing command\n\nUsage: notes remote <command> %[options%]"), r.stderr)
+        assert(r.stderr:find("^notes remote: missing command\n\nManage remotes\n\nUsage: notes remote <command> %[options%]"), r.stderr)
     end)
 
     test("commands made apart (another file) and added", function()
@@ -320,12 +320,11 @@ test.describe("help and version", function()
         local r = notes():test({"--help"})
         test.eq({r.code, r.stderr}, {0, ""})
         test.eq(r.stdout, table.concat({
-            "Usage: notes <command> [options]",
-            "",
             "Keep notes in plain files.",
             "",
-            "Commands:",
+            "Usage: notes <command> [options]",
             "",
+            "Commands:",
             "  add          Add a note",
             "  list         List notes",
             "  sum          Add numbers",
@@ -333,11 +332,9 @@ test.describe("help and version", function()
             "  help         Show the help of a command",
             "",
             "Remote commands:",
-            "",
             "  remote       Manage remotes",
             "",
             "Options:",
-            "",
             "  --dir <path>      where notes live (default: /var/notes; env: NOTES_TEST_DIR)",
             "  -v, --verbose...  more output",
             "  -h, --help        show this help",
@@ -348,35 +345,31 @@ test.describe("help and version", function()
     test("a command's help: arguments, options, global options, aliases, examples, wrapped", function()
         local r = notes():test({"help", "add"}, {width = 60})
         test.eq(r.stdout, table.concat({
-            "Usage: notes add [options] <text>",
-            "",
             "Add a note",
             "",
-            "Arguments:",
+            "Usage: notes add [options] <text>",
             "",
+            "Arguments:",
             "  text  the note",
             "",
             "Options:",
-            "",
             "  --color <red|green|blue>",
             "  -p, --priority <int>      how urgent (default: 1)",
             "  -t, --tag <value>...      a tag",
             "  -h, --help                show this help",
             "",
             "Global options:",
-            "",
             "  --dir <path>              where notes live (default:",
             "                            /var/notes; env: NOTES_TEST_DIR)",
             "  -v, --verbose...          more output",
             "",
             "Examples:",
-            "",
             "  # a note with a tag",
             "  notes add 'buy milk' -t home",
             ""}, "\n"))
         test.eq(notes():test({"add", "-h"}, {width = 60}).stdout, r.stdout)
         test.eq(notes():test({"ls", "--help"}).stdout:match("Aliases: [^\n]*"), "Aliases: ls")
-        test.eq(notes():test({"remote", "add", "--help", "--bogus"}).stdout:match("^[^\n]*"),
+        test.eq(notes():test({"remote", "add", "--help", "--bogus"}).stdout:match("Usage: [^\n]*"),
                 "Usage: notes remote add [options] <name> [url]")
     end)
 
@@ -399,22 +392,19 @@ test.describe("themes", function()
     test("the default theme: the Go prototype's look", function()
         local out = small():test({"--help"}, {colors = 256}).stdout
         test.eq(out, table.concat({
-            "\27[1;36mUsage:\27[0m t <command> [options]",
-            "",
             "\27[3;38;5;245mA tool.\27[0m",
             "",
-            "\27[1;32mCommands:\27[0m",
+            "\27[1;36mUsage:\27[0m t <command> [options]",
             "",
+            "\27[1;32mCommands:\27[0m",
             "  \27[94mgo\27[0m           \27[3;38;5;245mGo somewhere\27[0m",
             "  \27[94mcompletion\27[0m   \27[3;38;5;245mPrint a shell completion script (bash, zsh, fish)\27[0m",
             "  \27[94mhelp\27[0m         \27[3;38;5;245mShow the help of a command\27[0m",
             "",
             "\27[1;32mDrop-in tools:\27[0m",
-            "",
             "  \27[94mcc\27[0m           \27[3;38;5;245mC compiler\27[0m",
             "",
             "\27[1;35mOptions:\27[0m",
-            "",
             "  \27[94m-h, --help\27[0m  \27[3;38;5;245mshow this help\27[0m",
             "",
             "Tools also answer to their own name.",
@@ -431,11 +421,24 @@ test.describe("themes", function()
 
     test("a theme of the program's, false, and mistakes", function()
         local out = small({theme = {usage = {fg = "red"}, command = {bold = true}}}):test({"--help"}, {colors = 16}).stdout
-        assert(out:find("^\27%[31mUsage:\27%[0m"), out)
+        assert(out:find("\n\27%[31mUsage:\27%[0m"), out)
         assert(out:find("  \27[1mgo\27[0m", 1, true), out)
         test.eq(small({theme = false}):test({"--help"}, {colors = 256}).stdout, small():test({"--help"}).stdout)
         test.raises(function() cli.app("x", "", {theme = {title = {bold = true}}}) end, "unknown theme role 'title'")
         test.raises(function() cli.app("x", "", {theme = {usage = {fg = "nope"}}}) end, "invalid color nope")
+    end)
+
+    test("environment variables: their own section, and in the man page", function()
+        local app = small()
+        app:env("T_HOME", "where t keeps its files"):env("T_DEBUG", "not empty: more output")
+        local plain = app:test({"--help"}).stdout
+        assert(plain:find("\nEnvironment variables:\n  T_HOME   where t keeps its files\n  T_DEBUG  not empty: more output\n\n",
+                          1, true), plain)
+        local colored = app:test({"--help"}, {colors = 16}).stdout
+        assert(colored:find("\27[1;32mEnvironment variables:\27[0m\n  \27[1;35mT_HOME\27[0m   \27[3;90mwhere", 1, true),
+               colored)
+        assert(app:docs("man"):find(".SH ENVIRONMENT\n.TP\n.B T_HOME\nwhere t keeps its files\n", 1, true))
+        test.raises(function() app:env("X") end, "a name and a help text")
     end)
 
     test("the layout without colors is the same text", function()
@@ -484,8 +487,8 @@ end)
 test.describe("docs", function()
     test("markdown: a section per command with its help", function()
         local md = notes():docs("markdown")
-        assert(md:find("^# notes\n\nKeep notes in plain files.\n\n```\nUsage: notes <command>"), md)
-        assert(md:find("\n## notes add\n\nAdd a note\n\n```\nUsage: notes add [options] <text>", 1, true), md)
+        assert(md:find("^# notes\n\n```\nKeep notes in plain files.\n\nUsage: notes <command>"), md)
+        assert(md:find("\n## notes add\n\n```\nAdd a note\n\nUsage: notes add [options] <text>", 1, true), md)
         assert(md:find("\n### notes remote add\n", 1, true), md)
         assert(not md:find("boom", 1, true), md)
     end)
@@ -541,7 +544,7 @@ end))
         test.eq(run(source, {"luna"}).stdout, "Hello luna\n")
         test.eq(run(source, {"luna", "--loud"}).stdout, "HELLO luna!\n")
         local help = run(source, {"--help"}).stdout
-        assert(help:find("^Usage: greet %[options%] <name>\n\nSay hello\n"), help)
+        assert(help:find("^Say hello\n\nUsage: greet %[options%] <name>\n"), help)
         local r = run(source, {})
         test.eq({r.code, r.stderr}, {2, "greet: missing argument <name>\nRun 'greet --help' for usage.\n"})
     end)

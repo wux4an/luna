@@ -425,6 +425,7 @@ local DEFAULT_THEME = {
     command = {fg = "bright_blue"},
     flag = {fg = "bright_blue"},
     description = {fg = 245, italic = true},
+    env = {fg = "magenta", bold = true},
     error = {fg = "red", bold = true},
 }
 
@@ -460,6 +461,7 @@ Context.__index = Context
 ---@field package deprecation string?
 ---@field package section_title string?
 ---@field package epilog_text string?
+---@field package env_vars table[]
 ---@field package children table<string, std.cli.Node>?
 ---@field package order std.cli.Node[]?
 ---@field package args table[]?
@@ -502,6 +504,7 @@ end
 
 local function new_node(class, name, description)
     return setmetatable({name = name, description = description or "", flag_specs = {}, aliases = {}, examples = {},
+                         env_vars = {},
                          rules = {}, checks = {}, before_hooks = {}, after_hooks = {}}, class)
 end
 
@@ -718,6 +721,27 @@ function Node:epilog(text)
     return self
 end
 
+---An environment variable the command (or the program) reads, for the
+---help's "Environment variables" section. (A flag's `env` is shown with
+---the flag.)
+---
+---```lua
+---app:env("NOTES_EDITOR", "the editor for `notes edit` (default: $EDITOR)")
+---```
+---@generic T: std.cli.Node
+---@param self T
+---@param name string
+---@param help string
+---@return T
+function Node:env(name, help)
+    local node = self --[[@as std.cli.Node]]
+    if type(name) ~= "string" or type(help) ~= "string" then
+        error("bad arguments to 'env' (a name and a help text expected)", 2)
+    end
+    node.env_vars[#node.env_vars + 1] = {name, help}
+    return self
+end
+
 ---Runs `fn(ctx)` before the command (for a group: before every command
 ---under it, outer groups first).
 ---@param fn fun(ctx: std.cli.AnyContext)
@@ -835,7 +859,7 @@ end
 ---@field version? string `--version` prints "<name> <version>"
 ---@field config? string|string[] config files read in order (TOML or JSON by extension); adds `--config <file>`
 ---@field completion? boolean the `completion` command (default true)
----@field theme? table<string, std.color.Spec>|false styles over the default theme's, by role (`usage`, `heading`, `options`, `examples`, `command`, `flag`, `description`, `error`); false: no colors
+---@field theme? table<string, std.color.Spec>|false styles over the default theme's, by role (`usage`, `heading`, `options`, `examples`, `command`, `flag`, `description`, `env`, `error`); false: no colors
 
 ---A command-line program: a group of commands with a name, a version and
 ---the program's flags.
@@ -1458,11 +1482,12 @@ end
 local function help_text(node, width, depth)
     local root = root_of(node)
     local paint = painter(root, depth or 0)
-    local sections = {paint("usage", "Usage:") .. " " .. usage_line(node)}
+    local sections = {}
     if node.description ~= "" then
         local wrapped = text.wrap(node.description, width) or node.description
         sections[#sections + 1] = (wrapped:gsub("[^\n]+", function(line) return paint("description", line) end))
     end
+    sections[#sections + 1] = paint("usage", "Usage:") .. " " .. usage_line(node)
     if #node.aliases > 0 then
         sections[#sections + 1] = paint("heading", "Aliases:") .. " " .. table.concat(node.aliases, ", ")
     end
@@ -1489,7 +1514,7 @@ local function help_text(node, width, depth)
             for _, row in ipairs(by_section[title]) do width_left = math.max(width_left, tty.width(row[1])) end
         end
         for _, title in ipairs(titles) do
-            sections[#sections + 1] = paint("heading", title .. ":") .. "\n\n"
+            sections[#sections + 1] = paint("heading", title .. ":") .. "\n"
                 .. columns(by_section[title], width, math.max(width_left, 11), paint, "command", "description")
         end
     end
@@ -1498,7 +1523,7 @@ local function help_text(node, width, depth)
         if spec.help ~= "" then args[#args + 1] = {spec.name, spec.help} end
     end
     if #args > 0 then
-        sections[#sections + 1] = paint("heading", "Arguments:") .. "\n\n"
+        sections[#sections + 1] = paint("heading", "Arguments:") .. "\n"
             .. columns(args, width, nil, paint, "flag", "description")
     end
     local own, inherited = {}, {}
@@ -1513,11 +1538,15 @@ local function help_text(node, width, depth)
     local left = 0
     for _, row in ipairs(own) do left = math.max(left, tty.width(row[1])) end
     for _, row in ipairs(inherited) do left = math.max(left, tty.width(row[1])) end
-    sections[#sections + 1] = paint("options", "Options:") .. "\n\n"
+    sections[#sections + 1] = paint("options", "Options:") .. "\n"
         .. columns(own, width, left, paint, "flag", "description")
     if #inherited > 0 then
-        sections[#sections + 1] = paint("options", "Global options:") .. "\n\n"
+        sections[#sections + 1] = paint("options", "Global options:") .. "\n"
             .. columns(inherited, width, left, paint, "flag", "description")
+    end
+    if #node.env_vars > 0 then
+        sections[#sections + 1] = paint("heading", "Environment variables:") .. "\n"
+            .. columns(node.env_vars, width, nil, paint, "env", "description")
     end
     if #node.examples > 0 then
         local lines = {}
@@ -1525,7 +1554,7 @@ local function help_text(node, width, depth)
             if example[2] then lines[#lines + 1] = "  " .. paint("description", "# " .. example[2]) end
             lines[#lines + 1] = "  " .. example[1]
         end
-        sections[#sections + 1] = paint("examples", "Examples:") .. "\n\n" .. table.concat(lines, "\n")
+        sections[#sections + 1] = paint("examples", "Examples:") .. "\n" .. table.concat(lines, "\n")
     end
     if node.epilog_text then
         sections[#sections + 1] = text.wrap(node.epilog_text, width) or node.epilog_text
@@ -2042,7 +2071,6 @@ function App:docs(format)
         each_node(self, function(node)
             local level = ("#"):rep(math.min(#path_of(node), 5))
             out[#out + 1] = ("%s %s\n\n"):format(level, full_name(node))
-            if node.description ~= "" then out[#out + 1] = node.description .. "\n\n" end
             out[#out + 1] = "```\n" .. help_text(node, 80) .. "```\n\n"
         end)
         return (table.concat(out):gsub("\n\n$", "\n"))
@@ -2063,6 +2091,12 @@ function App:docs(format)
         out[#out + 1] = ".SH OPTIONS\n"
         options(self)
         out[#out + 1] = ".TP\n.B \\-h, \\-\\-help\nshow the help\n"
+        if #self.env_vars > 0 then
+            out[#out + 1] = ".SH ENVIRONMENT\n"
+            for _, var in ipairs(self.env_vars) do
+                out[#out + 1] = (".TP\n.B %s\n%s\n"):format(roff(var[1]), roff(var[2]))
+            end
+        end
         if self.children then
             out[#out + 1] = ".SH COMMANDS\n"
             each_node(self, function(node)
