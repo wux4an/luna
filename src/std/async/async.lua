@@ -169,12 +169,16 @@ local function wake(entry, ...)
     end
 end
 
+-- Tells the poller what is awaited on fd now: true, or nil, message, code
+-- (a descriptor epoll refuses, like a regular file or /dev/null).
 local function update_poller(fd)
     local want = (readers[fd] and "r" or "") .. (writers[fd] and "w" or "")
     local had = watched[fd]
-    if want == (had or "") then return end
-    assert(poller:set(fd, want:find("r") ~= nil, want:find("w") ~= nil, had ~= nil))
+    if want == (had or "") then return true end
+    local ok, message, code = poller:set(fd, want:find("r") ~= nil, want:find("w") ~= nil, had ~= nil)
+    if not ok then return nil, message, code end
     watched[fd] = want ~= "" and want or nil
+    return true
 end
 
 -- Waits ---------------------------------------------------------------------------
@@ -182,8 +186,9 @@ end
 local pump
 
 -- The current task waits: `register(wait)` installs what will fire it and
--- returns a clean-up. Returns the values it is fired with; a cancellation
--- is raised here (never between two waits).
+-- returns a clean-up (or false, message, code when it cannot: then that is
+-- the result, at once). Returns the values it is fired with; a
+-- cancellation is raised here (never between two waits).
 local function suspend(register, what)
     local task = current
     if task.cancel_pending and task.shield == 0 then
@@ -196,7 +201,9 @@ local function suspend(register, what)
               .. "call the iterator by hand, `local x = next_item() while x do ... end`", 0)
     end
     local wait = {task = task, what = what}
-    wait.cleanup = register(wait)
+    local cleanup, message, code = register(wait)
+    if cleanup == false then return nil, message, code end  -- it could not even start
+    wait.cleanup = cleanup
     task.waiting = wait
     task.status = "waiting"
     local results
@@ -432,8 +439,8 @@ local function step(target)
     local fds, events = assert(poller:wait(timeout or -1))
     for i, fd in ipairs(fds) do
         local e = events[i]
-        if e:find("r") and readers[fd] then fire(readers[fd], true) end
-        if e:find("w") and writers[fd] then fire(writers[fd], true) end
+        if e:find("r") and readers[fd] then fire(readers[fd], fd, "r") end
+        if e:find("w") and writers[fd] then fire(writers[fd], fd, "w") end
     end
     run_timers()
 end
@@ -461,52 +468,101 @@ function async.sleep(seconds)
     suspend(function(wait) return add_timer(now() + seconds, wait) end, ("sleep %gs"):format(seconds))
 end
 
----@return true|nil, string?, string?
-local function wait_fd(table_, fd, timeout, func)
-    if type(fd) ~= "number" then
-        error(("bad argument #1 to '%s' (a descriptor expected, got %s)"):format(func, type(fd)), 3)
+-- Waits for the first of `list` ({fd, "r" | "w", ...}) to be ready: fd and
+-- its mode, or nil, message, code ("timeout", or the poller's refusal).
+---@return integer|nil, string?, string?
+local function wait_fds(list, timeout, func)
+    if type(list) ~= "table" or #list == 0 then
+        error(("bad argument #1 to '%s' (a descriptor and a mode expected)"):format(func), 3)
+    end
+    for i = 1, #list, 2 do
+        local fd, mode = list[i], list[i + 1]
+        if type(fd) ~= "number" then
+            error(("bad argument #1 to '%s' (a descriptor expected, got %s)"):format(func, type(fd)), 3)
+        end
+        if mode ~= "r" and mode ~= "w" then
+            error(('bad argument #1 to \'%s\' (descriptor %d: "r" or "w" expected, got %s)')
+                  :format(func, fd, tostring(mode)), 3)
+        end
+        if (mode == "r" and readers or writers)[fd] then
+            error(("async.%s: descriptor %d is already awaited by another task"):format(func, fd), 3)
+        end
     end
     if timeout ~= nil then check_seconds(timeout, 2, func, 3) end
-    if table_[fd] then
-        error(("async.%s: descriptor %d is already awaited by another task"):format(func, fd), 3)
-    end
+    local what = {}
+    for i = 1, #list, 2 do what[#what + 1] = ("%d%s"):format(list[i], list[i + 1]) end
     return suspend(function(wait)
-        table_[fd] = wait
-        update_poller(fd)
+        local added = {}
+        local function undo()
+            for _, at in ipairs(added) do
+                if at[1][at[2]] == wait then
+                    at[1][at[2]] = nil
+                    update_poller(at[2])
+                end
+            end
+        end
+        for i = 1, #list, 2 do
+            local fd, waits = list[i], list[i + 1] == "r" and readers or writers
+            waits[fd] = wait
+            added[#added + 1] = {waits, fd}
+            local ok, message, code = update_poller(fd)
+            if not ok then
+                undo()
+                return false, message, code
+            end
+        end
         local cancel_timer
         if timeout then
             cancel_timer = add_timer(now() + timeout, wait, nil, ("async.%s: timeout"):format(func), "timeout")
         end
         return function()
-            if table_[fd] == wait then
-                table_[fd] = nil
-                update_poller(fd)
-            end
+            undo()
             if cancel_timer then cancel_timer() end
         end
-    end, ("%s %d"):format(func, fd))
+    end, ("%s %s"):format(func, table.concat(what, " ")))
+end
+
+---Waits until one of the descriptors is ready: `list` is `{fd, "r" | "w",
+---...}`. Returns the descriptor and its mode, or `nil, message, code`
+---(`"timeout"`, or the poller's refusal, like `"permission"` for a regular
+---file). For modules that do I/O (@std.process, @std.net).
+---
+---```lua
+---local fd, mode = async.ready({sock, "r", pipe, "w"}, 5)
+---```
+---@param list (integer|string)[]
+---@param timeout? number seconds
+---@return integer|nil fd
+---@return string mode_or_message
+---@return string? code
+function async.ready(list, timeout)
+    return wait_fds(list, timeout, "ready")
 end
 
 ---Waits until the descriptor can be read (or is closed): `true`, or `nil,
----message, "timeout"`. For modules that do I/O (@std.net, @std.process).
+---message, code` (`"timeout"`, or the poller's refusal).
 ---@param fd integer
 ---@param timeout? number seconds
 ---@return true|nil ready
 ---@return string? message
 ---@return string? code
 function async.readable(fd, timeout)
-    return wait_fd(readers, fd, timeout, "readable")
+    local ready, message, code = wait_fds({fd, "r"}, timeout, "readable")
+    if ready == nil then return nil, message, code end
+    return true
 end
 
 ---Waits until the descriptor can be written: `true`, or `nil, message,
----"timeout"`.
+---code`.
 ---@param fd integer
 ---@param timeout? number
 ---@return true|nil ready
 ---@return string? message
 ---@return string? code
 function async.writable(fd, timeout)
-    return wait_fd(writers, fd, timeout, "writable")
+    local ready, message, code = wait_fds({fd, "w"}, timeout, "writable")
+    if ready == nil then return nil, message, code end
+    return true
 end
 
 -- Scopes, timeouts, shields ------------------------------------------------------
