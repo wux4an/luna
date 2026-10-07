@@ -152,3 +152,16 @@ threads. Runs as a binary on the three targets.
     free places) leave it when they fire for any reason (a cancellation,
     another case of a select): a cancelled waiter never takes a value or
     a place from the next one.
+16. Inside a coroutine, every yield of a protected call passes to the
+    coroutine around it (Lua 5.2's behavior), not only the waits: a
+    generator may yield inside `pcall`.
+17. Inside a coroutine, `xpcall`'s handler runs after the protected
+    function's coroutine has died (Lua 5.1 cannot run it at the error
+    point and still yield). `debug.traceback` as the handler reads the
+    dead coroutine's stack, so its traceback is where the error happened;
+    another handler that takes a traceback itself sees the wrapper's.
+    `async.dump()` has the same limit for a task waiting inside `pcall`:
+    its traceback stops at the `pcall`.
+18. A group raises its first failure; a later failure in the same group
+    is reported on stderr, never dropped. A group that has ended refuses
+    new tasks.
