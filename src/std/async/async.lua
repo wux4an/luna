@@ -1308,6 +1308,10 @@ local function describe(tasks)
 end
 
 yield_state.on_exit = function()
+    -- The tasks already woken (a cancellation the main code sent last, a
+    -- value it sent) take their turn first: only what is left is "still
+    -- running".
+    run_ready()
     if live_count == 0 then return end
     local tasks = async.tasks()
     local action = exit_policy.action
