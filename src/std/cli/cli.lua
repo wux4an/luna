@@ -376,7 +376,7 @@ local function parse_usage(usage, func)
     local words = {}
     for word in usage:gmatch("%S+") do words[#words + 1] = word end
     local name = words[1]
-    if not name or not name:match("^[%w][%w_.-]*$") then
+    if not name or not name:match("^[%w][%w_.+-]*$") then
         error(("cli.%s: %q must start with the command's name"):format(func, usage), 4)
     end
     local args, optional_seen = {}, false
@@ -554,7 +554,7 @@ end
 ---@param description string
 ---@return std.cli.Group
 function cli.group(name, description)
-    if type(name) ~= "string" or not name:match("^[%w][%w_.-]*$") then
+    if type(name) ~= "string" or not name:match("^[%w][%w_.+-]*$") then
         error("bad argument #1 to 'group' (a command name expected)", 2)
     end
     local group = new_node(Group, name, description)
@@ -1451,7 +1451,7 @@ local function usage_line(node)
         local label = spec.name .. (spec.many and "..." or "")
         parts[#parts + 1] = spec.optional and "[" .. label .. "]" or "<" .. label .. ">"
     end
-    if node.is_passthrough then parts[#parts + 1] = "[arguments...]" end
+    if node.is_passthrough and #(node.args or {}) == 0 then parts[#parts + 1] = "[arguments...]" end
     return table.concat(parts, " ")
 end
 
@@ -1581,6 +1581,20 @@ function Context:error(fmt, ...)
     error(setmetatable({message = message}, Failure), 0)
 end
 
+---Ends the command with a usage error (exit code 2), written as the ones
+---the parser gives: for commands that read some arguments themselves
+---(`passthrough`).
+---
+---```lua
+---ctx:usage_error("unknown flag %s", flag)
+---```
+---@param fmt string
+---@param ... any
+function Context:usage_error(fmt, ...)
+    local message = select("#", ...) > 0 and fmt:format(...) or tostring(fmt)
+    usage_error(self.node, "invalid", message)
+end
+
 ---Ends the command with this exit code.
 ---@param code integer
 function Context:exit(code)
@@ -1623,6 +1637,13 @@ end
 local function failure_code(err, node, io)
     local class = getmetatable(err)
     if class == Exit then return err.code end
+    if class == UsageError then
+        local name = full_name(err.node)
+        local paint = painter(root_of(node), io.depth("stderr"))
+        io.stderr:write(paint("error", name .. ":") .. " " .. err.message .. "\n"
+            .. paint("description", ("Run '%s --help' for usage."):format(name)) .. "\n")
+        return 2
+    end
     local message = class == Failure and err.message or tostring(err)
     local paint = painter(root_of(node), io.depth("stderr"))
     io.stderr:write(paint("error", full_name(node) .. ":") .. " " .. message .. "\n")

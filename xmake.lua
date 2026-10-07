@@ -274,7 +274,7 @@ else
             mirror(std, path.join(root, "lib/luna/std"))
         end)
 
-        add_files("src/cmd/main.c", "src/cmd/run/run.c", "src/cmd/build/build.c", "src/cmd/test/test.c", "src/cmd/init/init.c", "src/std/*.c",
+        add_files("src/cmd/main.c", "src/cmd/run/run.c", "src/std/*.c",
                   "src/runtime/*.c", "src/core/compiler.c", "src/core/sha256.c")
         add_includedirs("src", "src/backend")
 

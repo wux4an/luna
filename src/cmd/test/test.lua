@@ -1,9 +1,9 @@
--- `luna test`: entry of the pipeline. It gets the arguments as `...`.
---   arguments (+ Luna.toml) -> files -> child processes (-j at a time, each
+-- `luna test` (docs/specs/luna-test.md, docs/specs/test-robust.md): the
+-- command and its pipeline.
+--   options (+ Luna.toml) -> files -> child processes (-j at a time, each
 --   with a timeout) -> per-file blocks in discovery order -> summary
--- (docs/specs/luna-test.md, docs/specs/test-robust.md)
 local child = require("luna.cmd.test.child")
-local cli = require("luna.cmd.test.cli")
+local cli = require("@std.cli")
 local config = require("luna.cmd.lib.config")
 local discover = require("luna.cmd.test.discover")
 local from_cwd = require("luna.cmd.lib.paths").from_cwd
@@ -14,343 +14,370 @@ local time = require("@std.time")
 
 -- User errors: message without a traceback and exit code 1.
 local function fail(message)
-    io.stderr:write("luna test: ", message, "\n")
-    os.exit(1)
+    require("luna.cmd.lib.ui").fail("test", message)
 end
 
-local options, err = cli.parse({...})
-if not options then
-    fail(err .. "\n\n" .. cli.usage)
-end
-if options.help then
-    io.stdout:write(cli.usage)
-    return
-end
-if options.file then
-    return child.run(options)
-end
+-- options: {paths, filter?, jobs?, timeout?, watch, clear, update_snapshots,
+-- bench, file?, report?} -> exit code (or never returns, with --watch)
+local function test(options)
+    local err
+    if options.file then
+        return child.run(options)
+    end
 
--- What to run: the files, the paths they were found under (watched for new
--- test files) and the project's Luna.toml (nil outside a project). Project
--- mode: no paths, the [test] section of the nearest Luna.toml.
-local function find_files()
-    local project, project_file
-    local paths = options.paths
-    if #paths == 0 then
-        local root = config.find(".")
-        if root then
-            local err
-            project, err = config.load(root)
-            if not project then
-                fail(err)
-            end
-            project_file = root .. "/" .. config.FILE
-            paths = {}
-            -- Benchmarks are looked for in the whole project (bench/ is usual).
-            for _, path in ipairs(options.bench and {"."} or project.test.paths) do
-                local absolute = root .. "/" .. path
-                if fs.exists(absolute) then -- a default that does not exist is fine
-                    paths[#paths + 1] = from_cwd(absolute)
+    -- What to run: the files, the paths they were found under (watched for new
+    -- test files) and the project's Luna.toml (nil outside a project). Project
+    -- mode: no paths, the [test] section of the nearest Luna.toml.
+    local function find_files()
+        local project, project_file
+        local paths = options.paths
+        if #paths == 0 then
+            local root = config.find(".")
+            if root then
+                local err
+                project, err = config.load(root)
+                if not project then
+                    fail(err)
+                end
+                project_file = root .. "/" .. config.FILE
+                paths = {}
+                -- Benchmarks are looked for in the whole project (bench/ is usual).
+                for _, path in ipairs(options.bench and {"."} or project.test.paths) do
+                    local absolute = root .. "/" .. path
+                    if fs.exists(absolute) then -- a default that does not exist is fine
+                        paths[#paths + 1] = from_cwd(absolute)
+                    end
                 end
             end
         end
-    end
-    local files = {}
-    if not (project and #paths == 0) then
-        local err
-        files, err = discover.files(paths, options.bench)
-        if not files then
-            fail(err)
-        end
-    end
-    return files, #paths > 0 and paths or {"."}, project, project_file
-end
-
-local files, test_paths, project, project_file = find_files()
-local jobs = options.jobs or (project and project.test.jobs) or 0
-if jobs == 0 then
-    jobs = internal.cpus()
-end
-local timeout = options.timeout or (project and project.test.timeout) or 60
-if options.bench then
-    -- Benchmarks one at a time (parallel runs disturb the timings), and
-    -- without a time limit unless one is given.
-    jobs, timeout = 1, options.timeout or 0
-end
-if #files == 0 and not options.watch then
-    io.stdout:write(options.bench and "no benchmarks found\n" or "no tests found\n")
-    return
-end
-
--- "<passed> <failed> <skipped> <todo>\n" then name\0message\0 per failure;
--- nil if the child never wrote it (it died or called os.exit before).
-local function parse_report(text)
-    local passed, failed, skipped, todo, rest = (text or ""):match("^(%d+) (%d+) (%d+) (%d+)\n(.*)$")
-    if not passed then
-        return nil
-    end
-    local failures = {}
-    for name, message in rest:gmatch("([^%z]*)%z([^%z]*)%z") do
-        failures[#failures + 1] = {name = name, message = message}
-    end
-    return tonumber(passed), tonumber(failed), failures, tonumber(skipped), tonumber(todo)
-end
-
--- Runs `list` (test files) and prints their blocks and a summary. With
--- `trace`, each file's child records what it loads: the result maps each
--- file to the set of absolute paths it loaded (itself included).
--- -> all passed (boolean), traces
-local function run_files(list, trace)
-    -- One slot per file, printed in discovery order as soon as it and every
-    -- file before it are done, so the output does not depend on -j.
-    local results = {}
-    local started = time.monotonic()
-    local self = internal.self_exe()
-    local running = {} -- indexes of the files whose child runs
-    local next_file, next_print = 1, 1
-    local total_passed, total_failed, total_skipped, total_todo = 0, 0, 0, 0
-    local summary = {}
-    local traces = {}
-
-    local function finish(index, result)
-        local file = list[index]
-        local slot = results[index]
-        local output = result.stdout
-        local passed, failed, failures, skipped, todo = parse_report(fs.read(slot.report))
-        fs.remove(slot.report)
-        if slot.trace then
-            local loaded = {}
-            for path in (fs.read(slot.trace) or ""):gmatch("[^\n]+") do
-                loaded[path] = true
-            end
-            traces[file] = loaded
-            fs.remove(slot.trace)
-        end
-        local how = result.code and ("code %d"):format(result.code) or ("signal %s"):format(result.signal)
-        local extra
-        if slot.timed_out then
-            -- Whatever it reported before the kill is lost with the report.
-            passed, failed, failures = 0, 1, {}
-            extra = ("timed out after %d s"):format(timeout)
-        elseif not passed then
-            passed, failed, failures = 0, 1, {}
-            extra = ("exited without reporting (%s)"):format(how)
-        elseif not result.ok and failed == 0 then
-            failed = 1
-            extra = ("exited with %s"):format(how)
-        end
-        failures = failures or {}
-        if extra then
-            failures[#failures + 1] = {name = file, message = extra}
-            output = output .. ("  ✗ %s: %s\n"):format(file, extra)
-        end
-        slot.text = ("%s%s (%.2f s)\n%s"):format(index > 1 and "\n" or "", file, result.duration, output)
-        slot.done = true
-        total_passed = total_passed + passed
-        total_failed = total_failed + failed
-        total_skipped = total_skipped + (skipped or 0)
-        total_todo = total_todo + (todo or 0)
-        slot.failures = failures
-    end
-
-    -- Each file runs in its own process group (`group`): a timeout kills the
-    -- whole tree, and Ctrl-C is forwarded to it. Its stdout and stderr are
-    -- captured together, in order.
-    local function start(index)
-        local slot = {report = assert(fs.temp_file({prefix = "luna-test-"}))}
-        results[index] = slot
-        local cmd = {self, "test", "--file", list[index], "--report", slot.report}
-        if options.filter then
-            cmd[#cmd + 1] = "--filter"
-            cmd[#cmd + 1] = options.filter
-        end
-        if options.update_snapshots then
-            cmd[#cmd + 1] = "--update-snapshots"
-        end
-        if options.bench then
-            cmd[#cmd + 1] = "--bench"
-        end
-        local spawn_options = {stdin = "null", stdout = "capture", stderr = "stdout", group = true}
-        if trace then
-            slot.trace = assert(fs.temp_file({prefix = "luna-trace-"}))
-            spawn_options.env = {LUNA_TRACE = slot.trace}
-        end
-        slot.child = assert(process.spawn(cmd, spawn_options))
-        slot.deadline = timeout > 0 and time.monotonic() + timeout or nil
-        running[#running + 1] = index
-    end
-
-    while next_print <= #list do
-        while #running < jobs and next_file <= #list do
-            start(next_file)
-            next_file = next_file + 1
-        end
-        -- Each running file gets a short wait in turn, which also drains its
-        -- output; a file past its deadline is killed with its whole group.
-        for i = #running, 1, -1 do
-            local index = running[i]
-            local slot = results[index]
-            if slot.deadline and time.monotonic() >= slot.deadline and not slot.timed_out then
-                slot.timed_out = true
-                slot.child:kill("KILL")
-            end
-            local result = slot.child:wait(#running > 1 and 0.005 or 0.05)
-            if result then
-                process.kill(-slot.child.pid, "KILL") -- anything it left in its group goes too
-                table.remove(running, i)
-                finish(index, result)
-                slot.child = nil
+        local files = {}
+        if not (project and #paths == 0) then
+            local err
+            files, err = discover.files(paths, options.bench)
+            if not files then
+                fail(err)
             end
         end
-        -- Blocks and the summary follow discovery order, not completion order.
-        while next_print <= #list and results[next_print] and results[next_print].done do
-            local slot = results[next_print]
-            io.stdout:write(slot.text)
-            io.stdout:flush()
-            for _, failure in ipairs(slot.failures) do
-                summary[#summary + 1] = {file = list[next_print], name = failure.name, message = failure.message}
-            end
-            next_print = next_print + 1
-        end
+        return files, #paths > 0 and paths or {"."}, project, project_file
     end
 
-    if #summary > 0 then
-        local lines = {"", "failures:"}
-        for _, failure in ipairs(summary) do
-            -- A file-level failure (syntax error, timeout, crash) is named after the file.
-            lines[#lines + 1] = failure.name == failure.file and ("  " .. failure.file)
-                or ("  %s › %s"):format(failure.file, failure.name)
-            lines[#lines + 1] = "      " .. (failure.message:match("^[^\n]*") or "")
-        end
-        io.stdout:write(table.concat(lines, "\n"), "\n")
+    local files, test_paths, project, project_file = find_files()
+    local jobs = options.jobs or (project and project.test.jobs) or 0
+    if jobs == 0 then
+        jobs = internal.cpus()
     end
-    local others = (total_skipped > 0 and (", %d skipped"):format(total_skipped) or "")
-        .. (total_todo > 0 and (", %d todo"):format(total_todo) or "")
+    local timeout = options.timeout or (project and project.test.timeout) or 60
     if options.bench then
-        io.stdout:write(("\n%d benchmark(s) in %d file(s), %d failed (%.1f s)\n")
-            :format(total_passed, #list, total_failed, time.monotonic() - started))
-    else
-        io.stdout:write(("\n%d test(s) in %d file(s): %d passed, %d failed%s (%.1f s)\n")
-            :format(total_passed + total_failed, #list, total_passed, total_failed, others,
-                    time.monotonic() - started))
+        -- Benchmarks one at a time (parallel runs disturb the timings), and
+        -- without a time limit unless one is given.
+        jobs, timeout = 1, options.timeout or 0
     end
-    io.stdout:flush()
-    return total_failed == 0, traces
-end
-
-if not options.watch then
-    if not run_files(files) then
-        os.exit(1)
+    if #files == 0 and not options.watch then
+        io.stdout:write(options.bench and "no benchmarks found\n" or "no tests found\n")
+        return
     end
-    return
-end
 
--- --- --watch (docs/specs/test-watch.md) ----------------------------------------------
-
-local function plural(count, word)
-    return ("%d %s%s"):format(count, word, count == 1 and "" or "s")
-end
-
-local tty = fs.stderr:is_terminal()
-local function separator(text)
-    io.stdout:flush()
-    io.stderr:write(tty and "\27[2m" or "", "── ", text, " ──", tty and "\27[0m" or "", "\n")
-    io.stderr:flush()
-end
-
-local watcher = assert(fs.watch())
-local watched, watched_count = {}, 0
--- Files count in the separator; the test paths (directories watched for new
--- test files) do not.
-local function watch_path(path, opts)
-    if not watched[path] and watcher:add(path, opts) then
-        watched[path] = true
-        if not (opts and opts.recursive) then
-            watched_count = watched_count + 1
+    -- "<passed> <failed> <skipped> <todo>\n" then name\0message\0 per failure;
+    -- nil if the child never wrote it (it died or called os.exit before).
+    local function parse_report(text)
+        local passed, failed, skipped, todo, rest = (text or ""):match("^(%d+) (%d+) (%d+) (%d+)\n(.*)$")
+        if not passed then
+            return nil
         end
+        local failures = {}
+        for name, message in rest:gmatch("([^%z]*)%z([^%z]*)%z") do
+            failures[#failures + 1] = {name = name, message = message}
+        end
+        return tonumber(passed), tonumber(failed), failures, tonumber(skipped), tonumber(todo)
     end
-end
 
--- deps[absolute test file] = {absolute path = true}: what it loaded.
-local deps = {}
-local known = {} -- absolute test file -> the path to run it with
-local function run(list)
-    if options.clear then
-        io.stdout:write("\27[2J\27[H")
-    end
-    local _, traces = run_files(list, true)
-    for file, loaded in pairs(traces) do
-        local absolute = assert(fs.absolute(file))
-        deps[absolute] = loaded
-        known[absolute] = file
-        loaded[absolute] = true
-        for path in pairs(loaded) do
-            watch_path(path)
-        end
-    end
-    separator("watching " .. plural(watched_count, "file"))
-end
+    -- Runs `list` (test files) and prints their blocks and a summary. With
+    -- `trace`, each file's child records what it loads: the result maps each
+    -- file to the set of absolute paths it loaded (itself included).
+    -- -> all passed (boolean), traces
+    local function run_files(list, trace)
+        -- One slot per file, printed in discovery order as soon as it and every
+        -- file before it are done, so the output does not depend on -j.
+        local results = {}
+        local started = time.monotonic()
+        local self = internal.self_exe()
+        local running = {} -- indexes of the files whose child runs
+        local next_file, next_print = 1, 1
+        local total_passed, total_failed, total_skipped, total_todo = 0, 0, 0, 0
+        local summary = {}
+        local traces = {}
 
-local function watch_test_paths()
-    for _, path in ipairs(test_paths) do
-        watch_path(path, {recursive = true})
-    end
-    if project_file then
-        watch_path(project_file)
-    end
-end
+        local function finish(index, result)
+            local file = list[index]
+            local slot = results[index]
+            local output = result.stdout
+            local passed, failed, failures, skipped, todo = parse_report(fs.read(slot.report))
+            fs.remove(slot.report)
+            if slot.trace then
+                local loaded = {}
+                for path in (fs.read(slot.trace) or ""):gmatch("[^\n]+") do
+                    loaded[path] = true
+                end
+                traces[file] = loaded
+                fs.remove(slot.trace)
+            end
+            local how = result.code and ("code %d"):format(result.code) or ("signal %s"):format(result.signal)
+            local extra
+            if slot.timed_out then
+                -- Whatever it reported before the kill is lost with the report.
+                passed, failed, failures = 0, 1, {}
+                extra = ("timed out after %d s"):format(timeout)
+            elseif not passed then
+                passed, failed, failures = 0, 1, {}
+                extra = ("exited without reporting (%s)"):format(how)
+            elseif not result.ok and failed == 0 then
+                failed = 1
+                extra = ("exited with %s"):format(how)
+            end
+            failures = failures or {}
+            if extra then
+                failures[#failures + 1] = {name = file, message = extra}
+                output = output .. ("  ✗ %s: %s\n"):format(file, extra)
+            end
+            slot.text = ("%s%s (%.2f s)\n%s"):format(index > 1 and "\n" or "", file, result.duration, output)
+            slot.done = true
+            total_passed = total_passed + passed
+            total_failed = total_failed + failed
+            total_skipped = total_skipped + (skipped or 0)
+            total_todo = total_todo + (todo or 0)
+            slot.failures = failures
+        end
 
-watch_test_paths()
-run(files)
-while true do
-    -- A file can be watched twice (from a trace, absolute, and under a test
-    -- path): one event per absolute path.
-    local events, unique = {}, {}
-    for _, event in ipairs(assert(watcher:wait())) do
-        local absolute = assert(fs.absolute(event.path))
-        if not unique[absolute] then
-            unique[absolute] = true
-            events[#events + 1] = {path = absolute, kind = event.kind}
+        -- Each file runs in its own process group (`group`): a timeout kills the
+        -- whole tree, and Ctrl-C is forwarded to it. Its stdout and stderr are
+        -- captured together, in order.
+        local function start(index)
+            local slot = {report = assert(fs.temp_file({prefix = "luna-test-"}))}
+            results[index] = slot
+            local cmd = {self, "test", "--file", list[index], "--report", slot.report}
+            if options.filter then
+                cmd[#cmd + 1] = "--filter"
+                cmd[#cmd + 1] = options.filter
+            end
+            if options.update_snapshots then
+                cmd[#cmd + 1] = "--update-snapshots"
+            end
+            if options.bench then
+                cmd[#cmd + 1] = "--bench"
+            end
+            local spawn_options = {stdin = "null", stdout = "capture", stderr = "stdout", group = true}
+            if trace then
+                slot.trace = assert(fs.temp_file({prefix = "luna-trace-"}))
+                spawn_options.env = {LUNA_TRACE = slot.trace}
+            end
+            slot.child = assert(process.spawn(cmd, spawn_options))
+            slot.deadline = timeout > 0 and time.monotonic() + timeout or nil
+            running[#running + 1] = index
         end
+
+        while next_print <= #list do
+            while #running < jobs and next_file <= #list do
+                start(next_file)
+                next_file = next_file + 1
+            end
+            -- Each running file gets a short wait in turn, which also drains its
+            -- output; a file past its deadline is killed with its whole group.
+            for i = #running, 1, -1 do
+                local index = running[i]
+                local slot = results[index]
+                if slot.deadline and time.monotonic() >= slot.deadline and not slot.timed_out then
+                    slot.timed_out = true
+                    slot.child:kill("KILL")
+                end
+                local result = slot.child:wait(#running > 1 and 0.005 or 0.05)
+                if result then
+                    process.kill(-slot.child.pid, "KILL") -- anything it left in its group goes too
+                    table.remove(running, i)
+                    finish(index, result)
+                    slot.child = nil
+                end
+            end
+            -- Blocks and the summary follow discovery order, not completion order.
+            while next_print <= #list and results[next_print] and results[next_print].done do
+                local slot = results[next_print]
+                io.stdout:write(slot.text)
+                io.stdout:flush()
+                for _, failure in ipairs(slot.failures) do
+                    summary[#summary + 1] = {file = list[next_print], name = failure.name, message = failure.message}
+                end
+                next_print = next_print + 1
+            end
+        end
+
+        if #summary > 0 then
+            local lines = {"", "failures:"}
+            for _, failure in ipairs(summary) do
+                -- A file-level failure (syntax error, timeout, crash) is named after the file.
+                lines[#lines + 1] = failure.name == failure.file and ("  " .. failure.file)
+                    or ("  %s › %s"):format(failure.file, failure.name)
+                lines[#lines + 1] = "      " .. (failure.message:match("^[^\n]*") or "")
+            end
+            io.stdout:write(table.concat(lines, "\n"), "\n")
+        end
+        local others = (total_skipped > 0 and (", %d skipped"):format(total_skipped) or "")
+            .. (total_todo > 0 and (", %d todo"):format(total_todo) or "")
+        if options.bench then
+            io.stdout:write(("\n%d benchmark(s) in %d file(s), %d failed (%.1f s)\n")
+                :format(total_passed, #list, total_failed, time.monotonic() - started))
+        else
+            io.stdout:write(("\n%d test(s) in %d file(s): %d passed, %d failed%s (%.1f s)\n")
+                :format(total_passed + total_failed, #list, total_passed, total_failed, others,
+                        time.monotonic() - started))
+        end
+        io.stdout:flush()
+        return total_failed == 0, traces
     end
-    local everything, to_run, seen = false, {}, {}
-    local function add(absolute)
-        if not seen[absolute] and known[absolute] then
-            seen[absolute] = true
-            to_run[#to_run + 1] = known[absolute]
+
+    if not options.watch then
+        if not run_files(files) then
+            os.exit(1)
         end
+        return
     end
-    for _, event in ipairs(events) do
-        local absolute = event.path
-        if absolute == project_file then
-            everything = true
-        elseif event.kind == "remove" and known[absolute] then
-            deps[absolute], known[absolute] = nil, nil
-        elseif event.kind == "create" and discover.is_test(absolute:match("[^/]*$")) then
-            known[absolute] = from_cwd(absolute)
-            add(absolute)
-        end
-        for file, loaded in pairs(deps) do
-            if loaded[absolute] then
-                add(file)
+
+    -- --- --watch (docs/specs/test-watch.md) ----------------------------------------------
+
+    local function plural(count, word)
+        return ("%d %s%s"):format(count, word, count == 1 and "" or "s")
+    end
+
+    local tty = fs.stderr:is_terminal()
+    local function separator(text)
+        io.stdout:flush()
+        io.stderr:write(tty and "\27[2m" or "", "── ", text, " ──", tty and "\27[0m" or "", "\n")
+        io.stderr:flush()
+    end
+
+    local watcher = assert(fs.watch())
+    local watched, watched_count = {}, 0
+    -- Files count in the separator; the test paths (directories watched for new
+    -- test files) do not.
+    local function watch_path(path, opts)
+        if not watched[path] and watcher:add(path, opts) then
+            watched[path] = true
+            if not (opts and opts.recursive) then
+                watched_count = watched_count + 1
             end
         end
     end
-    local what = #events == 1 and ("%s %s"):format(from_cwd(events[1].path),
-        ({create = "created", modify = "changed", remove = "removed"})[events[1].kind])
-        or plural(#events, "file") .. " changed"
-    if everything then
-        files, test_paths, project, project_file = find_files()
-        watch_test_paths()
-        to_run = files
-    else
-        -- Discovery order: sorted bytewise, as discovery does.
-        table.sort(to_run)
+
+    -- deps[absolute test file] = {absolute path = true}: what it loaded.
+    local deps = {}
+    local known = {} -- absolute test file -> the path to run it with
+    local function run(list)
+        if options.clear then
+            io.stdout:write("\27[2J\27[H")
+        end
+        local _, traces = run_files(list, true)
+        for file, loaded in pairs(traces) do
+            local absolute = assert(fs.absolute(file))
+            deps[absolute] = loaded
+            known[absolute] = file
+            loaded[absolute] = true
+            for path in pairs(loaded) do
+                watch_path(path)
+            end
+        end
+        separator("watching " .. plural(watched_count, "file"))
     end
-    if #to_run == 0 then
-        separator(what .. ": nothing to run")
-    else
-        separator(what .. ": " .. plural(#to_run, "test file"))
-        run(to_run)
+
+    local function watch_test_paths()
+        for _, path in ipairs(test_paths) do
+            watch_path(path, {recursive = true})
+        end
+        if project_file then
+            watch_path(project_file)
+        end
+    end
+
+    watch_test_paths()
+    run(files)
+    while true do
+        -- A file can be watched twice (from a trace, absolute, and under a test
+        -- path): one event per absolute path.
+        local events, unique = {}, {}
+        for _, event in ipairs(assert(watcher:wait())) do
+            local absolute = assert(fs.absolute(event.path))
+            if not unique[absolute] then
+                unique[absolute] = true
+                events[#events + 1] = {path = absolute, kind = event.kind}
+            end
+        end
+        local everything, to_run, seen = false, {}, {}
+        local function add(absolute)
+            if not seen[absolute] and known[absolute] then
+                seen[absolute] = true
+                to_run[#to_run + 1] = known[absolute]
+            end
+        end
+        for _, event in ipairs(events) do
+            local absolute = event.path
+            if absolute == project_file then
+                everything = true
+            elseif event.kind == "remove" and known[absolute] then
+                deps[absolute], known[absolute] = nil, nil
+            elseif event.kind == "create" and discover.is_test(absolute:match("[^/]*$")) then
+                known[absolute] = from_cwd(absolute)
+                add(absolute)
+            end
+            for file, loaded in pairs(deps) do
+                if loaded[absolute] then
+                    add(file)
+                end
+            end
+        end
+        local what = #events == 1 and ("%s %s"):format(from_cwd(events[1].path),
+            ({create = "created", modify = "changed", remove = "removed"})[events[1].kind])
+            or plural(#events, "file") .. " changed"
+        if everything then
+            files, test_paths, project, project_file = find_files()
+            watch_test_paths()
+            to_run = files
+        else
+            -- Discovery order: sorted bytewise, as discovery does.
+            table.sort(to_run)
+        end
+        if #to_run == 0 then
+            separator(what .. ": nothing to run")
+        else
+            separator(what .. ": " .. plural(#to_run, "test file"))
+            run(to_run)
+        end
     end
 end
+
+return cli.command("test [paths]...", "Run the tests (@std.test)", {
+    filter = cli.string("--filter", "run only the tests whose full name (\"group > test\") matches the Lua pattern",
+        {placeholder = "pattern"}),
+    jobs = cli.int("-j, --jobs", "files in parallel (default: [test] jobs, or the cores)", {min = 0}),
+    timeout = cli.int("--timeout", "kill a file after this many seconds, 0 = never (default: [test] timeout, "
+        .. "or 60)", {min = 0, placeholder = "s"}),
+    watch = cli.flag("--watch", "keep running: after the first run, re-run the test files that load a changed "
+        .. "file (and new test files)"),
+    clear = cli.flag("--clear", "with --watch, clear the screen before each run"),
+    update_snapshots = cli.flag("--update-snapshots", "rewrite the snapshots (test.snapshot) that differ"),
+    bench = cli.flag("--bench", "run the benchmarks (*_bench.lua, bench_*.lua; @std.bench) instead of the "
+        .. "tests, one file at a time"),
+    -- A child process runs one file and leaves its counts in the report.
+    file = cli.string("--file", "", {hidden = true}),
+    report = cli.string("--report", "", {hidden = true}),
+}, function(ctx)
+    local flags = ctx.flags
+    return test({paths = ctx.args.paths, filter = flags.filter, jobs = flags.jobs, timeout = flags.timeout,
+                 watch = flags.watch, clear = flags.clear, update_snapshots = flags.update_snapshots,
+                 bench = flags.bench, file = flags.file, report = flags.report})
+end):arg("paths", "test files and directories (default: the project's [test] paths, or .)")
+    :together("file", "report")
+    :exclusive("bench", "watch")
+    :exclusive("bench", "update_snapshots")
+    :check(function(ctx) return not ctx.flags.clear or ctx.flags.watch, "--clear needs --watch" end)
+    :example("luna test --filter 'json > decode'", "only some tests")
+    :example("luna test -j 8 --timeout 10", "8 files at a time, 10 s each")
+    :epilog("In a directory it looks for test_*.lua and *_test.lua, recursively and without entering hidden "
+        .. "directories; a file given explicitly runs even if it does not match. Each file runs in its own "
+        .. "process, as with `luna run`.")
