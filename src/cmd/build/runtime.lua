@@ -3,7 +3,7 @@
 -- relocatable object.
 local fs = require("@std.fs")
 local internal = require("luna.internal")
-local jobs = require("luna.build.jobs")
+local jobs = require("luna.cmd.build.jobs")
 
 local runtime = {}
 

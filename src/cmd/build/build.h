@@ -1,6 +1,6 @@
 /*
  *  ___________________________
- * / luna/src/cmd/cmd_build.h  \
+ * / luna/src/cmd/build/build.h  \
  * |                           |
  * | luna build command        |
  * |                           |

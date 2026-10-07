@@ -71,7 +71,7 @@ report content and `-q`; `luna run` in a project with `--` arguments.
    included). No cache location (`LUNA_CACHE_DIR`, `XDG_CACHE_HOME`,
    `HOME` all unset) is a clean error, not a traceback.
 5. **`luna run` finds the project entry in a throwaway Lua state** that
-   runs `luna.project.config`, so the program's state never sees luna's
+   runs `luna.cmd.lib.config`, so the program's state never sees luna's
    internal modules loaded for it.
 6. Build diagnostics (syntax errors, `@std.embed` declarations) show paths
    as given on the command line; chunknames stay root-relative.

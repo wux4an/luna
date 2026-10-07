@@ -1,8 +1,8 @@
 /*
  *  ___________________________
- * / luna/src/cmd/cmd_build.c  \
+ * / luna/src/cmd/init/init.c   \
  * |                           |
- * | luna build command        |
+ * | luna init command         |
  * |                           |
  * | License: MPL 2.0          |
  * |                           |
@@ -14,27 +14,25 @@
  *               ||--|| *
  */
 
-#include "cmd/cmd_build.h"
+#include "cmd/init/init.h"
 
 #include "core/compiler.h"
 #include "runtime/runtime.h"
 #include "std/std.h"
 
-/* luna.internal and the pipeline, plus @std (Luna.toml is read with
+/* luna.internal and the project model, plus @std (Luna.toml is read with
  * @std.toml). */
 static void preload(lua_State *L) {
     luna_std_preload(L);
     luna_compiler_preload(L);
 }
 
-/* The pipeline is Lua (src/build/, embedded): this only starts it with the
- * same runtime as `luna run`, so a bug in the pipeline shows a traceback
- * and a user error shows its message with exit code 1. */
+/* The command is Lua (src/cmd/init/init.lua, embedded), like `luna build`. */
 static int load_main(lua_State *L, void *unused) {
     (void)unused;
-    return luna_compiler_load(L, "luna.build.main");
+    return luna_compiler_load(L, "luna.cmd.init");
 }
 
-int cmd_build(int argc, const char **argv) {
-    return luna_runtime_main("luna build", argc, argv, preload, load_main, NULL);
+int cmd_init(int argc, const char **argv) {
+    return luna_runtime_main("luna init", argc, argv, preload, load_main, NULL);
 }

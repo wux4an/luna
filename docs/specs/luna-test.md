@@ -75,8 +75,8 @@ end)
 
 ## Technical design
 
-- Pipeline in embedded Lua (`src/test/*.lua` → `luna.test.*`), like
-  `luna build`; `src/cmd/cmd_test.c` only starts it with the common runtime.
+- Pipeline in embedded Lua (`src/cmd/test/*.lua` → `luna.test.*`), like
+  `luna build`; `src/cmd/test/test.c` only starts it with the common runtime.
 - The parent discovers the files and relaunches `luna test --file <file>
   --report <path>` with `luna.internal.run`. The child runs the file and
   writes `<passed> <failed>` to the report (an `os.tmpname()` of the

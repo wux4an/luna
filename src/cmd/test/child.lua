@@ -30,12 +30,12 @@ function child.run(options)
         bench._configure({filter = options.filter})
     else
         -- Tests run as they are declared: whether the file uses test.only
-        -- must be known before it runs (luna.test.scan).
+        -- must be known before it runs (luna.cmd.test.scan).
         local source = fs.read(file)
-        test._state.only = source ~= nil and require("luna.test.scan").uses_only(source)
+        test._state.only = source ~= nil and require("luna.cmd.test.scan").uses_only(source)
     end
 
-    -- Same as `luna run` (src/cmd/cmd_run.c): modules next to the file and in
+    -- Same as `luna run` (src/cmd/run/run.c): modules next to the file and in
     -- its lib/, no C modules, chunknames relative to the project root (or
     -- to the file's directory).
     local chunk, err
@@ -50,7 +50,7 @@ function child.run(options)
         -- (src/ and src/lib/ by default), which is what they test.
         local settings
         if project then
-            settings, err = require("luna.project.config").load(project)
+            settings, err = require("luna.cmd.lib.config").load(project)
             if settings then
                 local entry_dir = (project .. "/" .. settings.build.entry):match("^(.*)/[^/]*$")
                 package.path = ("%s;%s/?.lua;%s/lib/?.lua"):format(package.path, entry_dir, entry_dir)

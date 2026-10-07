@@ -1,6 +1,6 @@
--- luna.build.resolve: from the entry file to the list of modules of the binary.
+-- luna.cmd.build.resolve: from the entry file to the list of modules of the binary.
 local fs = require("@std.fs")
-local resolve = require("luna.build.resolve")
+local resolve = require("luna.cmd.build.resolve")
 local test = require("@std.test")
 
 local FIXTURES = "tests/build/fixtures"

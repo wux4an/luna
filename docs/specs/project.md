@@ -102,7 +102,7 @@ jobs = 0                  # files in parallel; 0 = the number of cores
    directory.
 5. **One root finder, in C** (`luna_runtime_find_root` in
    `src/runtime/runtime.c`), exposed to Lua as `luna.internal.find_root`:
-   `luna run`, the test child and `luna.project.config` cannot disagree.
+   `luna run`, the test child and `luna.cmd.lib.config` cannot disagree.
 6. **Root-relative loading is a `package.loaders[2]` replacement**
    (`luna_runtime_use_root`) that searches `package.path` and names chunks
    relative to the root, which it keeps in the registry (`luna.root`);
@@ -111,4 +111,4 @@ jobs = 0                  # files in parallel; 0 = the number of cores
    schema errors name the key (`Luna.toml: build.targe: unknown key`); only
    syntax errors have `Luna.toml:<line>:`.
 8. Paths shown to the user (reports, test headers, errors) are relative to
-   the current directory (`luna.project.paths.from_cwd`), `../` included.
+   the current directory (`luna.cmd.lib.paths.from_cwd`), `../` included.

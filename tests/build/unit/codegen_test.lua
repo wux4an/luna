@@ -1,5 +1,5 @@
--- luna.build.codegen: the main.c of a binary.
-local codegen = require("luna.build.codegen")
+-- luna.cmd.build.codegen: the main.c of a binary.
+local codegen = require("luna.cmd.build.codegen")
 local test = require("@std.test")
 
 test("c_string escapes quotes, backslashes, control, UTF-8 and ?", function()

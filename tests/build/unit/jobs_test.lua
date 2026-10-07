@@ -1,5 +1,5 @@
--- luna.build.jobs: luna jobs in parallel (the build's compile and link steps).
-local jobs = require("luna.build.jobs")
+-- luna.cmd.build.jobs: luna jobs in parallel (the build's compile and link steps).
+local jobs = require("luna.cmd.build.jobs")
 local test = require("@std.test")
 
 test("runs luna jobs in parallel", function()

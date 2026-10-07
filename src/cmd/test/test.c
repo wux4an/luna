@@ -1,6 +1,6 @@
 /*
  *  ___________________________
- * / luna/src/cmd/cmd_test.c   \
+ * / luna/src/cmd/test/test.c   \
  * |                           |
  * | luna test command         |
  * |                           |
@@ -14,7 +14,7 @@
  *               ||--|| *
  */
 
-#include "cmd/cmd_test.h"
+#include "cmd/test/test.h"
 
 #include "core/compiler.h"
 #include "runtime/runtime.h"
@@ -27,10 +27,10 @@ static void preload(lua_State *L) {
     luna_compiler_preload(L);
 }
 
-/* The pipeline is Lua (src/test/, embedded), like the `luna build` one. */
+/* The pipeline is Lua (src/cmd/test/, embedded), like the `luna build` one. */
 static int load_main(lua_State *L, void *unused) {
     (void)unused;
-    return luna_compiler_load(L, "luna.test.main");
+    return luna_compiler_load(L, "luna.cmd.test");
 }
 
 int cmd_test(int argc, const char **argv) {

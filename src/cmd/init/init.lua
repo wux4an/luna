@@ -1,8 +1,8 @@
 -- `luna init [dir] [--name <name>] [--no-git]` (docs/specs/luna-init.md).
 -- Receives the arguments as `...`.
-local config = require("luna.project.config")
+local config = require("luna.cmd.lib.config")
 local fs = require("@std.fs")
-local templates = require("luna.project.templates")
+local templates = require("luna.cmd.init.templates")
 
 local USAGE = [[
 Usage: luna init [dir] [options]

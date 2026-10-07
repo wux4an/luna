@@ -1,6 +1,6 @@
--- luna.build.runtime: VM + entry compiled per (target, mode) and cached.
+-- luna.cmd.build.runtime: VM + entry compiled per (target, mode) and cached.
 -- Needs LUNA_CACHE_DIR (tests/build/run.sh sets it).
-local runtime = require("luna.build.runtime")
+local runtime = require("luna.cmd.build.runtime")
 local test = require("@std.test")
 
 local HOST = {triple = "x86_64-unknown-linux-musl", arch = "x86_64"}

@@ -1,6 +1,6 @@
--- luna.project.config: Luna.toml schema, validation and root discovery
+-- luna.cmd.lib.config: Luna.toml schema, validation and root discovery
 -- (docs/specs/project.md).
-local config = require("luna.project.config")
+local config = require("luna.cmd.lib.config")
 local fs = require("@std.fs")
 local test = require("@std.test")
 local toml = require("@std.toml")

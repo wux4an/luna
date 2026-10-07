@@ -1,6 +1,6 @@
 /*
  *  ___________________________
- * / luna/src/main.c           \
+ * / luna/src/cmd/main.c           \
  * |                           |
  * | Luna entrypoint           |
  * |                           |
@@ -18,10 +18,10 @@
 #include <string.h>
 
 #include "luna_backend.h"
-#include "cmd/cmd_build.h"
-#include "cmd/cmd_init.h"
-#include "cmd/cmd_run.h"
-#include "cmd/cmd_test.h"
+#include "cmd/build/build.h"
+#include "cmd/init/init.h"
+#include "cmd/run/run.h"
+#include "cmd/test/test.h"
 
 #define LUNA_VERSION "0.1.0"
 

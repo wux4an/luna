@@ -1,16 +1,16 @@
 -- `luna build`: entry of the pipeline. It gets the arguments as `...`.
 --   arguments (+ Luna.toml) -> targets -> modules (bytecode) -> @std.embed
 --   files -> per target: cached runtime and native @std objects -> link
-local cli = require("luna.build.cli")
-local codegen = require("luna.build.codegen")
-local config = require("luna.project.config")
-local embed = require("luna.build.embed")
-local resolve = require("luna.build.resolve")
-local runtime = require("luna.build.runtime")
-local targets = require("luna.build.targets")
+local cli = require("luna.cmd.build.cli")
+local codegen = require("luna.cmd.build.codegen")
+local config = require("luna.cmd.lib.config")
+local embed = require("luna.cmd.build.embed")
+local resolve = require("luna.cmd.build.resolve")
+local runtime = require("luna.cmd.build.runtime")
+local targets = require("luna.cmd.build.targets")
 local fs = require("@std.fs")
 local internal = require("luna.internal")
-local jobs = require("luna.build.jobs")
+local jobs = require("luna.cmd.build.jobs")
 local time = require("@std.time")
 
 -- User errors: message without a traceback and exit code 1. An unexpected
@@ -40,7 +40,7 @@ local LDFLAGS = {
     debug = {},
 }
 
-local from_cwd = require("luna.project.paths").from_cwd
+local from_cwd = require("luna.cmd.lib.paths").from_cwd
 
 local function size_text(bytes)
     if bytes < 1024 then

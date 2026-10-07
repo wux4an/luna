@@ -26,7 +26,7 @@
 void luna_compiler_preload(lua_State *L);
 
 /* Leaves on top of the stack the chunk of the embedded module `name` (e.g.
- * "luna.build.main"). Non-zero on failure, with the message on top. */
+ * "luna.cmd.build"). Non-zero on failure, with the message on top. */
 int luna_compiler_load(lua_State *L, const char *name);
 
 #endif

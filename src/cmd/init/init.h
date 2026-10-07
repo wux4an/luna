@@ -1,8 +1,8 @@
 /*
  *  ___________________________
- * / luna/src/cmd/cmd_test.h   \
+ * / luna/src/cmd/init/init.h   \
  * |                           |
- * | luna test command         |
+ * | luna init command         |
  * |                           |
  * | License: MPL 2.0          |
  * |                           |
@@ -14,11 +14,11 @@
  *               ||--|| *
  */
 
-#ifndef LUNA_CMD_TEST_H
-#define LUNA_CMD_TEST_H
+#ifndef LUNA_CMD_INIT_H
+#define LUNA_CMD_INIT_H
 
-/* `luna test [paths...] [options]`. argv[0] is "test"; the rest are the
- * command's arguments (see docs/specs/luna-test.md). */
-int cmd_test(int argc, const char **argv);
+/* `luna init [dir] [options]`. argv[0] is "init"; the rest are the
+ * command's arguments (see docs/specs/luna-init.md). */
+int cmd_init(int argc, const char **argv);
 
 #endif

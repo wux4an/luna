@@ -66,10 +66,10 @@ affected() {
         tests/std/*_test.lua | tests/std/*_data/* | tests/std/*_cases.lua)
             module="${1#tests/std/}"; echo "std:${module%%_*}" ;;
         tests/std/*) echo std ;;
-        src/runtime/* | src/core/* | src/build/*) echo run build project std ;;
-        src/cmd/* | src/main.c) echo tools run test build project ;;
-        src/test/*) echo test watch ;;
-        src/run/*) echo run watch ;;
+        src/runtime/* | src/core/* | src/cmd/build/*) echo run build project std ;;
+        src/cmd/* | src/cmd/main.c) echo tools run test build project ;;
+        src/cmd/test/*) echo test watch ;;
+        src/cmd/run/*) echo run watch ;;
         src/project/*) echo project ;;
         src/backend/* | scripts/gen0/* | scripts/alpine.lock | scripts/target.sh | tests/compiler/*) echo compiler tools ;;
         tests/run/*) echo run ;;

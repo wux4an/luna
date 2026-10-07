@@ -57,10 +57,10 @@ and before pushing.
 |---|---|
 | `src/std/<m>/…`, `tests/std/<m>_test.lua`, `tests/std/<m>_data/…` | `std:<m>` |
 | `src/std/std.{c,h}`, `errors.h`, `int64.h`, `tests/std/*.sh` | `std` |
-| `src/runtime/`, `src/core/`, `src/build/` | run, build, project, std |
-| `src/cmd/`, `src/main.c` | tools, run, test, build, project |
-| `src/test/` | test, watch |
-| `src/run/` | run, watch |
+| `src/runtime/`, `src/core/`, `src/cmd/build/` | run, build, project, std |
+| `src/cmd/`, `src/cmd/main.c` | tools, run, test, build, project |
+| `src/cmd/test/` | test, watch |
+| `src/cmd/run/` | run, watch |
 | `src/project/` | project |
 | `src/backend/`, `scripts/gen0/`, `scripts/alpine.lock`, `tests/compiler/` | compiler, tools |
 | `tests/<suite>/…` | that suite |

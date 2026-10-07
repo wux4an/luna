@@ -2,8 +2,8 @@
 -- Runs the program as `luna run` in its own process group, watches the files
 -- it loads (its load trace) and restarts it when one changes. Receives the
 -- arguments of `luna run` as `...`.
-local config = require("luna.project.config")
-local from_cwd = require("luna.project.paths").from_cwd
+local config = require("luna.cmd.lib.config")
+local from_cwd = require("luna.cmd.lib.paths").from_cwd
 local fs = require("@std.fs")
 local internal = require("luna.internal")
 local process = require("@std.process")

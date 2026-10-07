@@ -60,7 +60,7 @@ an assertion).
 ## Technical design
 
 Pure Lua. Schemas are plain tables with a metatable (no classes needed).
-`luna.project.config` (the `Luna.toml` reader) is rewritten on it,
+`luna.cmd.lib.config` (the `Luna.toml` reader) is rewritten on it,
 keeping its current messages, which its tests check.
 
 ## Testing strategy

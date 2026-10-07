@@ -77,13 +77,13 @@ they prove luna uses nothing from the host. Keep it that way.
 ## Repository layout
 
 ```
-src/main.c              CLI entry: backend dispatch first, then subcommands; zig-style help
+src/cmd/main.c              CLI entry: backend dispatch first, then subcommands; zig-style help
 src/cmd/cmd_<name>.c    one file per subcommand (cmd_run.c, cmd_build.c, cmd_test.c, cmd_init.c)
 src/runtime/            shared entry of `luna run` and built binaries (also compiled per target)
-src/build/*.lua         `luna build` pipeline (cli, targets, resolve, embed, runtime, codegen, jobs, main),
+src/cmd/build/*.lua         `luna build` pipeline (cli, targets, resolve, embed, runtime, codegen, jobs, main),
                         embedded in luna as source (luna.build.<module>)
-src/test/*.lua          `luna test` pipeline (cli, discover, scan, child, main) -> luna.test.<module>
-src/run/watch.lua       `luna run --watch` -> luna.run.watch
+src/cmd/test/*.lua          `luna test` pipeline (cli, discover, scan, child, main) -> luna.test.<module>
+src/cmd/run/watch.lua       `luna run --watch` -> luna.cmd.run.watch
 src/project/*.lua       Luna.toml (config), luna init (init, templates), paths -> luna.project.<module>
 src/core/compiler.c     luna.internal: bytecode + require detection, sha256, root and loading helpers
                         (files and processes are @std.fs and @std.process)
@@ -200,7 +200,7 @@ built by luna use **libc++** from their target bundle.
   binaries: `luna_runtime_use_root` replaces `package.loaders[2]` and keeps
   the root in the registry (`luna.root`). Diagnostics of `luna build` show
   paths as given; reports and headers show them relative to the cwd
-  (`luna.project.paths`).
+  (`luna.cmd.lib.paths`).
 - `@std.<name>` modules are registered in `package.preload` (see
   docs/specs/std.md). In `luna run` all of them are there: native ones
   compiled into luna, Lua ones embedded as source. The runtime adds
@@ -243,7 +243,7 @@ built by luna use **libc++** from their target bundle.
   the luna test children) appends every file it loads from disk —
   `luna_runtime_load_file` and `@std.embed` disk reads — one absolute path
   per line, and unsets the variable for the program's children.
-- `luna run --watch` (`luna.run.watch`) runs `luna run` in a process group
+- `luna run --watch` (`luna.cmd.run.watch`) runs `luna run` in a process group
   with a trace and restarts it when a traced file, the entry or
   `Luna.toml` changes. `luna test --watch` keeps each test file's trace and
   re-runs the files whose trace has the changed path.
@@ -300,7 +300,7 @@ args → target → resolve (bytecode + requires) → cached runtime.o + native 
   `name\0message\0` per failure; no report, a timeout or a crash counts as
   a failure of the file.
 - Tests run as they are declared, so `test.only` is found before the file
-  runs, on its tokens (`luna.test.scan`). `--bench` runs `*_bench.lua` and
+  runs, on its tokens (`luna.cmd.test.scan`). `--bench` runs `*_bench.lua` and
   `bench_*.lua` (not test files) one at a time, with `@std.bench`.
 - In a project, the child also adds the entry's directory to
   `package.path`, so tests `require` the modules under `src/`.
@@ -417,7 +417,7 @@ build report are done (docs/specs/build-project.md).
   committed) and compiled as part of a luna target.
 - New features start with a spec in `docs/specs/` and a plan in `tasks/`;
   decisions taken during implementation are recorded in the spec.
-- Pipeline code (`src/build/*.lua`, `src/test/*.lua`, `src/project/*.lua`) is Lua 5.1 modules
+- Pipeline code (`src/cmd/build/*.lua`, `src/cmd/test/*.lua`, `src/project/*.lua`) is Lua 5.1 modules
   returning a table, no globals. Their unit tests are `tests/build/unit/*_test.lua`,
   written with `@std.test` and run with `luna test` (`tests/build/run.sh`,
   which provides a temporary cache).
@@ -452,7 +452,7 @@ build report are done (docs/specs/build-project.md).
   each tool's `.cpp` gets its own include dir (several produce `Opts.inc`).
   A new drop-in tool: add its directory to `llvm_paths` in
   `scripts/gen0/build.sh`, its files (from `llvm_src`) to `luna_backend_objs`, register it in `src/backend/tools.cpp` and in the
-  help in `src/main.c` (tests/compiler/tools.sh checks both agree).
+  help in `src/cmd/main.c` (tests/compiler/tools.sh checks both agree).
 - `objdump` is intentionally missing: `LLVMDebuginfod` in Alpine's LLVM
   requires curl.
 - Sanitizers that need the dynamic loader (ASan, TSan, MSan, LSan, …) are
@@ -468,7 +468,7 @@ build report are done (docs/specs/build-project.md).
   backend files are compiled in the container, and their LLVM headers are
   mirrored in `vendor/backend/include`.
 - `build/gen/embedded_lua.c` is rewritten only when an embedded Lua file
-  (`src/build/`, `src/test/`, `src/project/`, Lua `@std` modules) changes; rewriting it unconditionally would break no-op builds and the
+  (`src/cmd/build/`, `src/cmd/test/`, `src/project/`, Lua `@std` modules) changes; rewriting it unconditionally would break no-op builds and the
   self-hosting fixed point.
 - `@std.embed` declarations must be literal strings on the value of a
   literal `require("@std.embed")` (a local, an upvalue or the chained
@@ -513,7 +513,7 @@ build report are done (docs/specs/build-project.md).
   that starts with a one-line placeholder comment. Add the header to a file
   without a leading comment.
 - `.gitignore`'s `build` pattern matches any directory named `build`;
-  `src/build/` and `tests/build/` are re-included explicitly.
+  `src/cmd/build/` and `tests/build/` are re-included explicitly.
 - `src/core/compiler.c` reads Lua 5.1.5 internals (`Proto`, opcodes). It
   needs `lstate.h` for `svalue` even though clangd reports it as unused.
 - Never write through a pointer from `lua_tostring`: Lua strings are

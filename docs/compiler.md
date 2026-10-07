@@ -29,7 +29,7 @@ In the repo:
 
 ```text
 src/backend/          C++ backend + C API (luna_backend.h); clang/ = Clang's cc1, unchanged
-src/main.c            luna's CLI: dispatches to the compiler and to the subcommands
+src/cmd/main.c            luna's CLI: dispatches to the compiler and to the subcommands
 src/std/              @std.* modules (today @std.cc)
 scripts/gen0/         gen 0 Alpine container (Dockerfile + build.sh)
 scripts/target.sh     target bundles from Alpine packages
