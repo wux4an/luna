@@ -98,6 +98,14 @@ luna run script.lua
 luna build script.lua -o script
 ```
 
+`luna help <command>` explains each command (in color on a terminal), and
+`luna completion bash|zsh|fish` prints a completion script for your shell:
+
+```sh
+luna completion bash > ~/.local/share/bash-completion/completions/luna
+luna completion fish > ~/.config/fish/completions/luna.fish
+```
+
 ## A quick tour
 
 ### Projects
@@ -324,7 +332,7 @@ and 3 are byte-identical.
 
 ```
 luna (one static executable)
-├── frontend (C)     CLI · Lua 5.1 VM · @std modules · build and test pipelines (Lua)
+├── frontend (C)     Lua 5.1 VM · @std modules · the command line (Lua, on @std.cli)
 │      │  C API, argv-style
 └── backend (C++)    Clang driver + cc1 · LLVM · LLD · ar, objcopy, nm…
 ```

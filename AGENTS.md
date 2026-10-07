@@ -77,14 +77,16 @@ they prove luna uses nothing from the host. Keep it that way.
 ## Repository layout
 
 ```
-src/cmd/main.c              CLI entry: backend dispatch first, then subcommands; zig-style help
-src/cmd/cmd_<name>.c    one file per subcommand (cmd_run.c, cmd_build.c, cmd_test.c, cmd_init.c)
+src/cmd/                the command line, and nothing about it elsewhere (docs/specs/luna-cli.md):
+  main.c                process entry: backend first, the `luna run <file>` fast path, then the app
+  cmd.lua               the app (luna.cmd): an @std.cli app of the commands below, the drop-in tools
+  <command>/<command>.lua  a command (run, build, test, init): its cli.command and what it does
+  <command>/*.lua       its pipeline (build: targets, resolve, embed, runtime, codegen, jobs;
+                        test: discover, scan, child; run: watch; init: templates)
+  run/run.c             runs a script in a Lua state of its own (fast path, luna.cmd.native.run_script)
+  lib/                  what commands share: config (Luna.toml), paths, ui (errors)
+                        every src/cmd/**.lua is embedded as luna.cmd.<path> (<dir>/<dir>.lua -> luna.cmd.<dir>)
 src/runtime/            shared entry of `luna run` and built binaries (also compiled per target)
-src/cmd/build/*.lua         `luna build` pipeline (cli, targets, resolve, embed, runtime, codegen, jobs, main),
-                        embedded in luna as source (luna.build.<module>)
-src/cmd/test/*.lua          `luna test` pipeline (cli, discover, scan, child, main) -> luna.test.<module>
-src/cmd/run/watch.lua       `luna run --watch` -> luna.cmd.run.watch
-src/project/*.lua       Luna.toml (config), luna init (init, templates), paths -> luna.project.<module>
 src/core/compiler.c     luna.internal: bytecode + require detection, sha256, root and loading helpers
                         (files and processes are @std.fs and @std.process)
 src/core/embedded.h     table of embedded Lua modules (generated: build/gen/embedded_lua.c)
@@ -110,7 +112,7 @@ scripts/xmake/unicode.lua  generates @std.utf8's tables from the fetched UCD
 scripts/gen0/           Alpine container: builds LLD, host bundle, gen 0 compiler
 scripts/target.sh       builds a target bundle from Alpine packages
 scripts/xmake/gen0.lua  docker helpers used by xmake.lua
-scripts/xmake/embed_lua.lua  generates the embedded Lua table (luna.build/test/project.*, Lua @std)
+scripts/xmake/embed_lua.lua  generates the embedded Lua table (luna.cmd.*, Lua @std)
 scripts/add_header.sh   adds the project file header to C sources
 tests/compiler/         compiler smoke tests (C, C++, multi-file, asm, cross + qemu);
                         tools.sh: drop-in tools, compiler-rt runtimes, --help
@@ -232,8 +234,7 @@ built by luna use **libc++** from their target bundle.
   two copies would clash in a binary that links both modules.
 - luna's own pipelines use `@std.fs` and `@std.process` (and
   `@std.time`): one implementation for luna and for programs.
-- `luna.*` modules (`luna.internal`, `luna.build.*`, `luna.test.*`,
-  `luna.project.*`) are
+- `luna.*` modules (`luna.internal`, `luna.cmd.*`) are
   **internal and unstable**. `luna run` preloads them only so the pipeline can be tested
   with Lua scripts; they never go into `@std` or into built binaries.
 
@@ -417,8 +418,11 @@ build report are done (docs/specs/build-project.md).
   committed) and compiled as part of a luna target.
 - New features start with a spec in `docs/specs/` and a plan in `tasks/`;
   decisions taken during implementation are recorded in the spec.
-- Pipeline code (`src/cmd/build/*.lua`, `src/cmd/test/*.lua`, `src/project/*.lua`) is Lua 5.1 modules
-  returning a table, no globals. Their unit tests are `tests/build/unit/*_test.lua`,
+- Command-line code is `src/cmd/` only, one directory per command: its
+  `<command>.lua` returns the `cli.command` and turns the flags into the
+  pipeline's options; the pipeline's files are Lua 5.1 modules returning a
+  table (or a function), no globals; shared code goes to `src/cmd/lib/`; a
+  new command is added in `src/cmd/cmd.lua`. Their unit tests are `tests/build/unit/*_test.lua`,
   written with `@std.test` and run with `luna test` (`tests/build/run.sh`,
   which provides a temporary cache).
 - Commits: Conventional Commits, `type(scope): description`
@@ -452,7 +456,7 @@ build report are done (docs/specs/build-project.md).
   each tool's `.cpp` gets its own include dir (several produce `Opts.inc`).
   A new drop-in tool: add its directory to `llvm_paths` in
   `scripts/gen0/build.sh`, its files (from `llvm_src`) to `luna_backend_objs`, register it in `src/backend/tools.cpp` and in the
-  help in `src/cmd/main.c` (tests/compiler/tools.sh checks both agree).
+  help in `src/cmd/cmd.lua`'s TOOLS (tests/compiler/tools.sh checks both agree).
 - `objdump` is intentionally missing: `LLVMDebuginfod` in Alpine's LLVM
   requires curl.
 - Sanitizers that need the dynamic loader (ASan, TSan, MSan, LSan, …) are
@@ -468,7 +472,7 @@ build report are done (docs/specs/build-project.md).
   backend files are compiled in the container, and their LLVM headers are
   mirrored in `vendor/backend/include`.
 - `build/gen/embedded_lua.c` is rewritten only when an embedded Lua file
-  (`src/cmd/build/`, `src/cmd/test/`, `src/project/`, Lua `@std` modules) changes; rewriting it unconditionally would break no-op builds and the
+  (`src/cmd/`, Lua `@std` modules) changes; rewriting it unconditionally would break no-op builds and the
   self-hosting fixed point.
 - `@std.embed` declarations must be literal strings on the value of a
   literal `require("@std.embed")` (a local, an upvalue or the chained
@@ -501,7 +505,15 @@ build report are done (docs/specs/build-project.md).
   is later than the run's start counts as changed (it changed between
   being loaded and being watched).
 - `luna_runtime_main` puts the first argument in `arg[0]` and the rest in
-  `...`: a pipeline that parses flags reads `{arg[0], ...}`.
+  `...`: main.c gives it the whole argv, and the app reads `{...}`.
+- `luna run <file>` never reaches the Lua command line (main.c runs the
+  script when the argument after `run` does not start with `-`): loading
+  @std.cli costs about 18 ms. Everything else of `luna run` (flags, the
+  project's entry, `--watch`) goes through `luna.cmd.run`, which runs the
+  script with `luna.cmd.native.run_script` in a Lua state of its own.
+- Usage errors of luna's commands are @std.cli's: code 2 and
+  `Run 'luna <command> --help' for usage.`; user errors of a pipeline are
+  `luna <command>: <message>` with code 1 (`luna.cmd.lib.ui`).
 - `tests/watch/` drives real watchers with deadlines on every read
   (`child:read(n, timeout)`): never assert after a fixed sleep.
 - `pkill -f <pattern>` also matches the shell running it; find leftover

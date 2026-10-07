@@ -1,6 +1,6 @@
 # Spec: luna's command line on `@std.cli`, and `src/cmd/`
 
-Status: **draft**. Asked for by the user (2026-10-06): everything about
+Status: **implemented**. Asked for by the user (2026-10-06): everything about
 the command line lives in `src/cmd/`, one directory per command, and
 luna's own CLI is an `@std.cli` app with the Go prototype's colors.
 
@@ -79,3 +79,17 @@ cover themes, sections and epilogs.
 1. The fast path for `luna run <file>`: loading `@std.cli` and its
    modules costs about 18 ms, as much as starting luna; scripts must not
    pay it.
+2. **The script runs in a Lua state of its own** (`run_script` in
+   `src/cmd/run/run.c`, exposed to the app as `luna.cmd.native`): the
+   command line's modules and globals never reach it.
+3. **`luna run` reads its own flags** (`passthrough` and
+   `ctx:usage_error`): what follows the file is the script's, even when it
+   looks like a flag.
+4. **Pipeline errors stay `luna <command>: <message>`, code 1**
+   (`luna.cmd.lib.ui`, red on a terminal); only usage errors changed (code
+   2, the hint to `--help`).
+5. The app module is `src/cmd/cmd.lua` (`luna.cmd`), by the same rule as
+   every command (a directory's own file is the directory's module); the
+   shared code is `lib/config.lua`, `lib/paths.lua` and `lib/ui.lua`.
+6. The user's own stubs in `src/cmd/` (`cli.*`, `cmd_add.*`,
+   `cmd_lint.*`) stay where they are: commands still to come.
