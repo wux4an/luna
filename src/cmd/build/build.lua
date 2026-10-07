@@ -1,7 +1,7 @@
--- `luna build`: entry of the pipeline. It gets the arguments as `...`.
---   arguments (+ Luna.toml) -> targets -> modules (bytecode) -> @std.embed
+-- `luna build` (docs/specs/luna-build.md): the command and its pipeline.
+--   options (+ Luna.toml) -> targets -> modules (bytecode) -> @std.embed
 --   files -> per target: cached runtime and native @std objects -> link
-local cli = require("luna.cmd.build.cli")
+local cli = require("@std.cli")
 local codegen = require("luna.cmd.build.codegen")
 local config = require("luna.cmd.lib.config")
 local embed = require("luna.cmd.build.embed")
@@ -16,8 +16,7 @@ local time = require("@std.time")
 -- User errors: message without a traceback and exit code 1. An unexpected
 -- error (a bug) exits with a traceback through the runtime.
 local function fail(message)
-    io.stderr:write("luna build: ", message, "\n")
-    os.exit(1)
+    require("luna.cmd.lib.ui").fail("build", message)
 end
 
 local function basename(file)
@@ -55,192 +54,205 @@ local function plural(count, word)
     return ("%d %s%s"):format(count, word, count == 1 and "" or "s")
 end
 
-local options, err = cli.parse({...})
-if not options then
-    fail(err .. "\n\n" .. cli.usage)
-end
-if options.help then
-    io.stdout:write(cli.usage)
-    return
-end
+-- options: {entry?, output?, optimize?, targets = {...}, quiet, verbose}
+local function build(options)
+    local err
 
--- Project mode: no input file, the nearest Luna.toml upwards.
-local project
-local entry = options.entry
-if not entry then
-    local root = config.find(".")
-    if not root then
-        fail("no input file and no Luna.toml in this directory or above: "
-            .. "pass a file (luna build app.lua) or create a project (luna init)")
+    -- Project mode: no input file, the nearest Luna.toml upwards.
+    local project
+    local entry = options.entry
+    if not entry then
+        local root = config.find(".")
+        if not root then
+            fail("no input file and no Luna.toml in this directory or above: "
+                .. "pass a file (luna build app.lua) or create a project (luna init)")
+        end
+        project, err = config.load(root)
+        if not project then
+            fail(err)
+        end
+        entry = from_cwd(root .. "/" .. project.build.entry)
     end
-    project, err = config.load(root)
-    if not project then
-        fail(err)
+    local mode = options.optimize or (project and project.build.optimize) or "speed"
+
+    local specs = options.targets
+    if #specs == 0 and project then
+        specs = project.build.targets
     end
-    entry = from_cwd(root .. "/" .. project.build.entry)
-end
-local mode = options.optimize or (project and project.build.optimize) or "speed"
-
-local specs = options.targets
-if #specs == 0 and project then
-    specs = project.build.targets
-end
-local chosen, seen = {}, {}
-for _, spec in ipairs(#specs > 0 and specs or {false}) do
-    local target
-    target, err = targets.resolve(spec or nil, internal.host_triple())
-    if not target then
-        fail(err)
+    local chosen, seen = {}, {}
+    for _, spec in ipairs(#specs > 0 and specs or {false}) do
+        local target
+        target, err = targets.resolve(spec or nil, internal.host_triple())
+        if not target then
+            fail(err)
+        end
+        if not seen[target.triple] then
+            seen[target.triple] = true
+            chosen[#chosen + 1] = target
+        end
     end
-    if not seen[target.triple] then
-        seen[target.triple] = true
-        chosen[#chosen + 1] = target
+    if options.output and #chosen > 1 then
+        fail(("-o needs a single target (%d given): with several, each binary is <name>-<os>-<arch>"):format(#chosen))
     end
-end
-if options.output and #chosen > 1 then
-    fail(("-o needs a single target (%d given): with several, each binary is <name>-<os>-<arch>"):format(#chosen))
-end
 
--- One binary per target: <name> with one target, <name>-<os>-<arch> with more.
-local base
-if project then
-    base = from_cwd(project.root .. "/" .. project.build.output .. "/" .. project.package.name)
-else
-    base = (basename(entry):gsub("%.lua$", ""))
-end
-for _, target in ipairs(chosen) do
-    target.output = options.output or (#chosen == 1 and base or base .. "-" .. targets.label(target))
-    if without_dot_slash(target.output) == without_dot_slash(entry) then
-        fail(("the output would overwrite the input (%s); choose another one with -o"):format(target.output))
-    end
-end
-
-local program
-program, err = resolve.program(entry)
-if not program then
-    fail(err)
-end
-for _, warning in ipairs(program.warnings) do
-    io.stderr:write("luna build: warning: ", warning, "\n")
-end
-
--- Files declared with @std.embed.
-program.embed, err = embed.resolve(program)
-if not program.embed then
-    fail(err)
-end
-
--- main.c (data only, the same for every target: they share the bytecode
--- format) in a work directory of this process.
-local cache
-cache, err = runtime.cache_dir()
-if not cache then
-    fail(err)
-end
-local work = ("%s/tmp/%d-link"):format(cache, internal.pid())
-local ok, mkdir_err = fs.mkdir(work, {parents = true})
-if not ok then
-    fail(mkdir_err)
-end
-local main_c = work .. "/main.c"
-local written, write_err = fs.write(main_c, codegen.main_c(program))
-if not written then
-    fail(write_err)
-end
-local function cleanup()
-    fs.remove(work, {recursive = true})
-end
-
--- What the report says about the program (the same for every target).
-local lua_modules, std_names = 0, {}
-for _, module in ipairs(program.modules) do
-    if module.name:match("^@std%.") then
-        std_names[#std_names + 1] = module.name:sub(6)
+    -- One binary per target: <name> with one target, <name>-<os>-<arch> with more.
+    local base
+    if project then
+        base = from_cwd(project.root .. "/" .. project.build.output .. "/" .. project.package.name)
     else
-        lua_modules = lua_modules + 1
+        base = (basename(entry):gsub("%.lua$", ""))
     end
-end
-for _, name in ipairs(program.natives) do
-    -- The core of a mixed module is already named by its Lua part.
-    if not name:match("%.native$") then
-        std_names[#std_names + 1] = name
+    for _, target in ipairs(chosen) do
+        target.output = options.output or (#chosen == 1 and base or base .. "-" .. targets.label(target))
+        if without_dot_slash(target.output) == without_dot_slash(entry) then
+            fail(("the output would overwrite the input (%s); choose another one with -o"):format(target.output))
+        end
     end
-end
-table.sort(std_names)
-local details = {("lua: %s + %s"):format(program.entry.chunkname:sub(2), plural(lua_modules, "module"))}
-if #std_names > 0 then
-    details[#details + 1] = "@std: " .. table.concat(std_names, ", ")
-end
-if #program.embed.files > 0 then
-    local bytes = 0
-    for _, file in ipairs(program.embed.files) do
-        bytes = bytes + file.size
-    end
-    details[#details + 1] = ("embedded: %s, %s"):format(plural(#program.embed.files, "file"), size_text(bytes))
-end
 
--- One link per target; each output is written to a temporary next to it and
--- published with rename: a failure never leaves a partial binary.
-for _, target in ipairs(chosen) do
-    local started = time.monotonic()
-    local objects = {}
-    local object
-    object, err = runtime.object(target, mode, {verbose = options.verbose})
-    if not object then
-        cleanup()
+    local program
+    program, err = resolve.program(entry)
+    if not program then
         fail(err)
     end
-    objects[1] = object
+    for _, warning in ipairs(program.warnings) do
+        io.stderr:write("luna build: warning: ", warning, "\n")
+    end
+
+    -- Files declared with @std.embed.
+    program.embed, err = embed.resolve(program)
+    if not program.embed then
+        fail(err)
+    end
+
+    -- main.c (data only, the same for every target: they share the bytecode
+    -- format) in a work directory of this process.
+    local cache
+    cache, err = runtime.cache_dir()
+    if not cache then
+        fail(err)
+    end
+    local work = ("%s/tmp/%d-link"):format(cache, internal.pid())
+    local ok, mkdir_err = fs.mkdir(work, {parents = true})
+    if not ok then
+        fail(mkdir_err)
+    end
+    local main_c = work .. "/main.c"
+    local written, write_err = fs.write(main_c, codegen.main_c(program))
+    if not written then
+        fail(write_err)
+    end
+    local function cleanup()
+        fs.remove(work, {recursive = true})
+    end
+
+    -- What the report says about the program (the same for every target).
+    local lua_modules, std_names = 0, {}
+    for _, module in ipairs(program.modules) do
+        if module.name:match("^@std%.") then
+            std_names[#std_names + 1] = module.name:sub(6)
+        else
+            lua_modules = lua_modules + 1
+        end
+    end
     for _, name in ipairs(program.natives) do
-        -- "fs.native" is compiled from lib/luna/std/fs/, like "json" from json/.
-        object, err = runtime.std_object(name:match("^[^.]+"), target, mode, {verbose = options.verbose})
+        -- The core of a mixed module is already named by its Lua part.
+        if not name:match("%.native$") then
+            std_names[#std_names + 1] = name
+        end
+    end
+    table.sort(std_names)
+    local details = {("lua: %s + %s"):format(program.entry.chunkname:sub(2), plural(lua_modules, "module"))}
+    if #std_names > 0 then
+        details[#details + 1] = "@std: " .. table.concat(std_names, ", ")
+    end
+    if #program.embed.files > 0 then
+        local bytes = 0
+        for _, file in ipairs(program.embed.files) do
+            bytes = bytes + file.size
+        end
+        details[#details + 1] = ("embedded: %s, %s"):format(plural(#program.embed.files, "file"), size_text(bytes))
+    end
+
+    -- One link per target; each output is written to a temporary next to it and
+    -- published with rename: a failure never leaves a partial binary.
+    for _, target in ipairs(chosen) do
+        local started = time.monotonic()
+        local objects = {}
+        local object
+        object, err = runtime.object(target, mode, {verbose = options.verbose})
         if not object then
             cleanup()
             fail(err)
         end
-        objects[#objects + 1] = object
-    end
+        objects[1] = object
+        for _, name in ipairs(program.natives) do
+            -- "fs.native" is compiled from lib/luna/std/fs/, like "json" from json/.
+            object, err = runtime.std_object(name:match("^[^.]+"), target, mode, {verbose = options.verbose})
+            if not object then
+                cleanup()
+                fail(err)
+            end
+            objects[#objects + 1] = object
+        end
 
-    local output = target.output
-    ok, mkdir_err = fs.mkdir(directory(output), {parents = true})
-    if not ok then
-        cleanup()
-        fail(mkdir_err)
-    end
-    local temporary = ("%s/.%s.luna-%d"):format(directory(output), basename(output), internal.pid())
-    local link = {"cc", "--target=" .. target.triple}
-    for _, flag in ipairs(runtime.CFLAGS[mode]) do link[#link + 1] = flag end
-    link[#link + 1] = "-I" .. runtime.source_dir()
-    link[#link + 1] = "-std=gnu23" -- #embed; only main.c is compiled here
-    -- Reproducible debug information: neither the current directory nor
-    -- this process's work directory end up in the binary.
-    link[#link + 1] = "-fdebug-compilation-dir=."
-    link[#link + 1] = "-ffile-prefix-map=" .. work .. "=."
-    link[#link + 1] = main_c
-    for _, file in ipairs(objects) do link[#link + 1] = file end
-    link[#link + 1] = "-o"
-    link[#link + 1] = temporary
-    for _, flag in ipairs(LDFLAGS[mode]) do link[#link + 1] = flag end
-    if options.verbose then
-        io.stderr:write("luna ", table.concat(link, " "), "\n")
-    end
-    if not jobs.run({link}, 1) then
-        fs.remove(temporary)
-        cleanup()
-        fail("link failed (see the error above)")
-    end
-    local renamed, rename_err = fs.rename(temporary, output)
-    if not renamed then
-        fs.remove(temporary)
-        cleanup()
-        fail(rename_err)
-    end
+        local output = target.output
+        ok, mkdir_err = fs.mkdir(directory(output), {parents = true})
+        if not ok then
+            cleanup()
+            fail(mkdir_err)
+        end
+        local temporary = ("%s/.%s.luna-%d"):format(directory(output), basename(output), internal.pid())
+        local link = {"cc", "--target=" .. target.triple}
+        for _, flag in ipairs(runtime.CFLAGS[mode]) do link[#link + 1] = flag end
+        link[#link + 1] = "-I" .. runtime.source_dir()
+        link[#link + 1] = "-std=gnu23" -- #embed; only main.c is compiled here
+        -- Reproducible debug information: neither the current directory nor
+        -- this process's work directory end up in the binary.
+        link[#link + 1] = "-fdebug-compilation-dir=."
+        link[#link + 1] = "-ffile-prefix-map=" .. work .. "=."
+        link[#link + 1] = main_c
+        for _, file in ipairs(objects) do link[#link + 1] = file end
+        link[#link + 1] = "-o"
+        link[#link + 1] = temporary
+        for _, flag in ipairs(LDFLAGS[mode]) do link[#link + 1] = flag end
+        if options.verbose then
+            io.stderr:write("luna ", table.concat(link, " "), "\n")
+        end
+        if not jobs.run({link}, 1) then
+            fs.remove(temporary)
+            cleanup()
+            fail("link failed (see the error above)")
+        end
+        local renamed, rename_err = fs.rename(temporary, output)
+        if not renamed then
+            fs.remove(temporary)
+            cleanup()
+            fail(rename_err)
+        end
 
-    if not options.quiet then
-        local info = fs.stat(output)
-        io.stdout:write(("built %s (%s, %s) %s in %.1f s\n  %s\n"):format(output,
-            targets.label(target):gsub("%-", "/", 1), mode, size_text(info and info.size or 0),
-            time.monotonic() - started, table.concat(details, " · ")))
+        if not options.quiet then
+            local info = fs.stat(output)
+            io.stdout:write(("built %s (%s, %s) %s in %.1f s\n  %s\n"):format(output,
+                targets.label(target):gsub("%-", "/", 1), mode, size_text(info and info.size or 0),
+                time.monotonic() - started, table.concat(details, " · ")))
+        end
     end
+    cleanup()
 end
-cleanup()
+
+return cli.command("build [input]", "Compile a Lua program, or the project, into static executables", {
+    output = cli.path("-o, --output", "output binary (default: dist/<name> in a project, the input without .lua "
+        .. "in the current directory otherwise); one target only"),
+    target = cli.strings("-t, --target", "os/arch (linux/amd64, linux/arm64, linux/rv64), arch or triple; can be "
+        .. "repeated; default: the host", {placeholder = "target"}),
+    optimize = cli.choice("-O, --optimize", "what to optimize for (default: speed)", {"speed", "size", "debug"}),
+    quiet = cli.flag("-q, --quiet", "no build report"),
+    verbose = cli.flag("-v, --verbose", "show each step and each compiler command"),
+}, function(ctx)
+    build({entry = ctx.args.input, output = ctx.flags.output, targets = ctx.flags.target,
+           optimize = ctx.flags.optimize, quiet = ctx.flags.quiet, verbose = ctx.flags.verbose})
+end):arg("input", "the program's entry (default: the project's)")
+    :example("luna build app.lua -O size", "a small binary of app.lua")
+    :example("luna build -t linux/arm64 -t linux/rv64", "the project, for two targets")
+    :epilog("Without an input file, builds the project (the nearest Luna.toml upwards): entry, output "
+        .. "directory, optimization and targets come from its [build] section, and the options override them.")

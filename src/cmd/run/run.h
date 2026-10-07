@@ -17,7 +17,13 @@
 #ifndef LUNA_CMD_RUN_H
 #define LUNA_CMD_RUN_H
 
-/* `luna run <script.lua> [arguments]`. argv[0] is the script. */
-int cmd_run(int argc, const char **argv);
+#include "lua.h"
+
+/* Runs a script in a Lua state of its own, as `luna run` does: argv[0] is
+ * the script, the rest its arguments. Returns the exit status. */
+int luna_cmd_run_script(int argc, const char **argv);
+
+/* Adds run_script to the table on top of the stack (luna.cmd.native). */
+void luna_cmd_run_register(lua_State *L);
 
 #endif

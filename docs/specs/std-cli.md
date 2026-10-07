@@ -50,7 +50,7 @@ os.exit(app:run())
 | Usage line | `"add <text> [more]..."`: `<x>` required, `[x]` optional, `x...` many (last only), `<x:int>` a type (`string int number path file dir duration`), `<x:a\|b>` choices |
 | Flags | `cli.flag` (boolean, `--no-x`), `cli.count` (`-vvv`), `cli.string`, `cli.int`, `cli.number` (`min`, `max`), `cli.path`, `cli.file`, `cli.dir`, `cli.duration`, `cli.choice`, `cli.strings`/`ints`/`paths` (repeatable), `cli.value(names, help, parse)` (own type); options `default`, `env`, `required`, `prompt`, `secret`, `hidden`, `deprecated`, `placeholder`, `complete` |
 | Command methods | `:alias`, `:hidden`, `:deprecated(msg)`, `:example(line, desc?)`, `:section(title)` (the heading as written), `:epilog(text)`, `:arg(name, help)`, `:complete(arg, list\|fn)`, `:exclusive`, `:together`, `:one_required`, `:check(fn)`, `:before(fn)`, `:after(fn)`, `:passthrough()` |
-| Context | `ctx.flags`, `ctx.args`, `ctx.rest`, `ctx.command`, `ctx.app`; `ctx:print(fmt, ...)`, `ctx:write(...)`, `ctx:error(fmt, ...)`, `ctx:exit(code)`, `ctx:source(key)`, `ctx:help()` |
+| Context | `ctx.flags`, `ctx.args`, `ctx.rest`, `ctx.command`, `ctx.app`; `ctx:print(fmt, ...)`, `ctx:write(...)`, `ctx:error(fmt, ...)`, `ctx:usage_error(fmt, ...)`, `ctx:exit(code)`, `ctx:source(key)`, `ctx:help()` |
 | App | `app:run(argv?)` → exit code; `app:test(argv, {env, width})` → `{code, stdout, stderr}`; `app:help(path?)`; `app:completion(shell)`; `app:docs("markdown"\|"man")` |
 | Low level | `cli.tokens(argv)`, `cli.parse(argv, flags, usage?)` → `{flags, args}` or `nil, {kind, message, suggestion}` |
 | Prompts | `cli.prompt.input`, `secret` (`confirm`), `confirm`, `number`, `list`, `toggle`, `select`, `multiselect` |
@@ -157,3 +157,6 @@ three targets.
     help, stderr for errors). `app:test{colors = depth}` checks them.
 16. `:section(title)` takes the heading as written (luna's "Drop-in
     tools"), and `:epilog(text)` closes the help.
+17. `ctx:usage_error` gives a command that reads some arguments itself
+    (`passthrough`, like `luna run`) the parser's usage errors (code 2).
+    Command names may contain `+` (`c++`).

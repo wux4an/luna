@@ -183,6 +183,41 @@ else fail "@std.cc from Lua" "$log"; fi
 got="$(env -i "$out/hello" 2>&1)"
 [ "$got" = "hello from C" ] && pass "@std.cc: run what it compiled" || fail "@std.cc: run what it compiled" "$got"
 
+# --- the command line (docs/specs/luna-cli.md) ---------------------------------------
+printf 'io.write(table.concat({...}, " "), "\\n")\n' > "$out/args.lua"
+got="$(env -i "$luna" run "$out/args.lua" --watch -x 1 2>&1)"
+[ "$got" = "--watch -x 1" ] && pass "luna run <file>: flags after the file are the script's" \
+    || fail "luna run <file>: flags after the file are the script's" "$got"
+got="$(env -i "$luna" run --help 2>&1)"; code=$?
+[ $code -eq 0 ] && echo "$got" | grep -q "^Usage: luna run \[options\] \[file\] \[args\.\.\.\]$" \
+    && echo "$got" | grep -q "  --watch  *restart it" && pass "luna run --help" || fail "luna run --help" "$got"
+got="$(env -i "$luna" run --clear "$out/args.lua" 2>&1)"; code=$?
+[ $code -eq 2 ] && [ "$got" = "$(printf "luna run: --clear needs --watch\nRun 'luna run --help' for usage.")" ] \
+    && pass "luna run --clear without --watch: a usage error" || fail "luna run --clear without --watch: a usage error" "$code $got"
+got="$(env -i "$luna" run --bogus 2>&1)"; code=$?
+[ $code -eq 2 ] && echo "$got" | grep -q "^luna run: unknown flag --bogus$" \
+    && pass "luna run: an unknown flag before the file" || fail "luna run: an unknown flag before the file" "$code $got"
+proj="$out/proj"
+mkdir -p "$proj/src"
+printf '[package]\nname = "p"\nversion = "0.1.0"\n' > "$proj/Luna.toml"
+printf 'io.write("entry ", table.concat({...}, " "), "\\n")\n' > "$proj/src/main.lua"
+got="$(cd "$proj" && env -i "$luna" run -- -a b 2>&1)"
+[ "$got" = "entry -a b" ] && pass "luna run -- <args>: the project's entry with arguments" \
+    || fail "luna run -- <args>: the project's entry with arguments" "$got"
+got="$(cd "$out" && env -i "$luna" run 2>&1)"; code=$?
+[ $code -eq 1 ] && echo "$got" | grep -q "^luna run: no script and no Luna.toml" \
+    && pass "luna run outside a project: a user error" || fail "luna run outside a project: a user error" "$code $got"
+got="$(env -i "$luna" version 2>&1)"
+[ "$got" = "$(env -i "$luna" --version 2>&1)" ] && echo "$got" | grep -q "^luna [0-9.]* (backend API [0-9]*)$" \
+    && pass "luna version == luna --version" || fail "luna version == luna --version" "$got"
+got="$(env -i "$luna" __complete b 2>&1)"
+[ "$got" = "$(printf 'build\n:none')" ] && pass "completion: luna's commands" || fail "completion: luna's commands" "$got"
+env -i "$luna" completion bash | grep -q "complete -F _luna_complete luna" \
+    && pass "luna completion bash" || fail "luna completion bash"
+got="$(env -i "$luna" bulid 2>&1)"; code=$?
+[ $code -eq 2 ] && echo "$got" | grep -q "^luna: unknown command 'bulid' (did you mean 'build'?)$" \
+    && pass "a mistyped command: a suggestion" || fail "a mistyped command: a suggestion" "$code $got"
+
 echo
 [ "$fails" -eq 0 ] && echo "all Lua tests passed" || echo "$fails Lua test(s) failed"
 exit "$fails"
