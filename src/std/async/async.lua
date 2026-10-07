@@ -127,6 +127,40 @@ local function add_callback(at, fn)
     return function() entry.dead = true end
 end
 
+-- Queues of waits (channels, semaphores, events): first come, first
+-- served. An entry leaves its queue when its wait fires, whatever fires it
+-- (a cancellation, another case of a select).
+local function enqueue(queue, wait, entry)
+    entry = entry or {}
+    entry.wait = wait
+    queue[#queue + 1] = entry
+    return function()
+        for i = 1, #queue do
+            if queue[i] == entry then
+                table.remove(queue, i)
+                return
+            end
+        end
+    end
+end
+
+-- -> the first entry whose wait has not fired, taken out of the queue.
+local function dequeue(queue)
+    while queue[1] do
+        local entry = table.remove(queue, 1)
+        if not entry.wait.fired then return entry end
+    end
+end
+
+-- Fires an entry's wait; a select's case also gets its index first.
+local function wake(entry, ...)
+    if entry.index then
+        fire(entry.wait, entry.index, ...)
+    else
+        fire(entry.wait, ...)
+    end
+end
+
 local function update_poller(fd)
     local want = (readers[fd] and "r" or "") .. (writers[fd] and "w" or "")
     local had = watched[fd]
@@ -148,6 +182,10 @@ local function suspend(register, what)
         local err = task.cancel_pending
         task.cancel_pending = nil
         error(err, 0)
+    end
+    if task.co and not core.yieldable() then
+        error("async: cannot wait inside a for iterator or a metamethod (Lua 5.1 cannot yield there): "
+              .. "call the iterator by hand, `local x = next_item() while x do ... end`", 0)
     end
     local wait = {task = task, what = what}
     wait.cleanup = register(wait)
@@ -573,10 +611,7 @@ function Group:spawn(fn, ...)
         error(("bad argument #1 to 'spawn' (function expected, got %s)"):format(type(fn)), 2)
     end
     while self.max and self.running >= self.max do
-        suspend(function(wait)
-            self.slot_waiters[#self.slot_waiters + 1] = wait
-            return nil
-        end, "a free place in the group")
+        suspend(function(wait) return enqueue(self.slot_waiters, wait) end, "a free place in the group")
     end
     self.running = self.running + 1
     local task = new_task(fn, pack(...), {group = self, scope = self.scope})
@@ -598,8 +633,8 @@ function Group:child_done(task)
             self.scope:cancel("another task of the group failed")
         end
     end
-    local slot = table.remove(self.slot_waiters, 1)
-    if slot then fire(slot) end
+    local slot = dequeue(self.slot_waiters)
+    if slot then wake(slot) end
     if self.running == 0 and self.waiter then fire(self.waiter) end
 end
 
@@ -699,6 +734,407 @@ function async.settle(...)
         end
     end)
     return outcomes
+end
+
+-- Channels ------------------------------------------------------------------------
+
+local CLOSED = "async: the channel is closed"
+
+---@class std.async.Channel
+---@field capacity integer
+---@field closed boolean
+---@field package buffer table
+---@field package head integer
+---@field package tail integer
+---@field package receivers table[]
+---@field package senders table[]
+local Channel = {}
+Channel.__index = Channel
+
+---A channel: tasks send values and others receive them, in order. With a
+---capacity, sends go on until the buffer is full; without one (0), a send
+---waits for its receiver. Values cannot be nil.
+---
+---```lua
+---local jobs = async.channel(10)
+---async.spawn(function()
+---    for i = 1, 3 do jobs:send(i) end
+---    jobs:close()
+---end)
+---local job = jobs:receive()
+---while job do print(job) job = jobs:receive() end
+---```
+---@param capacity? integer 0 by default
+---@return std.async.Channel
+function async.channel(capacity)
+    capacity = capacity or 0
+    if type(capacity) ~= "number" or capacity < 0 or capacity % 1 ~= 0 then
+        error(("bad argument #1 to 'channel' (a capacity expected, got %s)"):format(tostring(capacity)), 2)
+    end
+    return setmetatable({capacity = capacity, closed = false, buffer = {}, head = 1, tail = 0,
+                         receivers = {}, senders = {}}, Channel)
+end
+
+local function buffered(ch)
+    return ch.tail - ch.head + 1
+end
+
+local function push(ch, value)
+    ch.tail = ch.tail + 1
+    ch.buffer[ch.tail] = value
+end
+
+local function shift(ch)
+    local value = ch.buffer[ch.head]
+    ch.buffer[ch.head] = nil
+    ch.head = ch.head + 1
+    return value
+end
+
+-- Sends without waiting: true, or nil, message, "closed" | "full".
+local function offer(ch, value)
+    if ch.closed then return nil, CLOSED, "closed" end
+    local receiver = dequeue(ch.receivers)
+    if receiver then
+        wake(receiver, value)
+        return true
+    end
+    if buffered(ch) < ch.capacity then
+        push(ch, value)
+        return true
+    end
+    return nil, "async: the channel is full", "full"
+end
+
+-- Receives without waiting: the value, or nil, message, "closed" | "empty".
+local function take(ch)
+    local sender = dequeue(ch.senders)
+    if buffered(ch) > 0 then
+        local value = shift(ch)
+        if sender then
+            push(ch, sender.value)
+            wake(sender, true)
+        end
+        return value
+    end
+    if sender then
+        wake(sender, true)
+        return sender.value
+    end
+    if ch.closed then return nil, CLOSED, "closed" end
+    return nil, "async: the channel is empty", "empty"
+end
+
+local function check_value(value, func)
+    if value == nil then
+        error(("bad argument #1 to '%s' (a value expected, got nil)"):format(func), 3)
+    end
+end
+
+---Sends a value, waiting for room (or for a receiver): `true`, or `nil,
+---message, "closed"` (also when the channel is closed while waiting).
+---@param value any not nil
+---@return true|nil sent
+---@return string? message
+---@return string? code
+function Channel:send(value)
+    check_value(value, "send")
+    local ok, message, code = offer(self, value)
+    if code ~= "full" then return ok, message, code end
+    return suspend(function(wait) return enqueue(self.senders, wait, {value = value}) end, "send on a channel")
+end
+
+---Receives a value, waiting for one: the value, or `nil, message,
+---"closed"` once the channel is closed and empty.
+---@return any value
+---@return string? message
+---@return string? code
+function Channel:receive()
+    local value, message, code = take(self)
+    if code ~= "empty" then return value, message, code end
+    return suspend(function(wait) return enqueue(self.receivers, wait) end, "receive on a channel")
+end
+
+---Sends without waiting: `true`, or `nil, message, "full" | "closed"`.
+---@param value any not nil
+---@return true|nil sent
+---@return string? message
+---@return string? code
+function Channel:try_send(value)
+    check_value(value, "try_send")
+    return offer(self, value)
+end
+
+---Receives without waiting: the value, or `nil, message, "empty" |
+---"closed"`.
+---@return any value
+---@return string? message
+---@return string? code
+function Channel:try_receive()
+    return take(self)
+end
+
+---Closes the channel: no more sends; receivers get what is buffered, then
+---`nil, message, "closed"`. Tasks waiting to send get `nil, message,
+---"closed"`. Closing twice does nothing.
+function Channel:close()
+    if self.closed then return end
+    self.closed = true
+    for _, queue in ipairs({self.receivers, self.senders}) do
+        local entry = dequeue(queue)
+        while entry do
+            wake(entry, nil, CLOSED, "closed")
+            entry = dequeue(queue)
+        end
+    end
+end
+
+---An iterator over the values until the channel is closed. In a task, call
+---it by hand: Lua 5.1 cannot wait inside a `for` iterator (in the main code
+---a `for` works).
+---
+---```lua
+---local next_job = jobs:items()
+---local job = next_job()
+---while job do handle(job) job = next_job() end
+---```
+---@return fun(): any
+function Channel:items()
+    return function()
+        return (self:receive())
+    end
+end
+
+---Waits for the first case that is ready and returns its index and result:
+---`{ch, "receive"}` gives the value (or `nil, message, "closed"`),
+---`{ch, "send", value}` gives `true` (or `nil, message, "closed"`) and
+---`{timeout = seconds}` gives nothing. Cases ready at once are taken in
+---order.
+---
+---```lua
+---local which, value = async.select({{jobs, "receive"}, {quit, "receive"}, {timeout = 1}})
+---```
+---@param cases table[]
+---@return integer index
+---@return any ...
+function async.select(cases)
+    if type(cases) ~= "table" then
+        error(("bad argument #1 to 'select' (a table of cases expected, got %s)"):format(type(cases)), 2)
+    end
+    local timeout, timeout_index
+    for i, case in ipairs(cases) do
+        if case.timeout then
+            timeout, timeout_index = case.timeout, i
+        elseif getmetatable(case[1]) ~= Channel then
+            error(("bad argument #1 to 'select' (case %d: a channel expected)"):format(i), 2)
+        elseif case[2] ~= "receive" and case[2] ~= "send" then
+            error(('bad argument #1 to \'select\' (case %d: "receive" or "send" expected, got %s)')
+                  :format(i, tostring(case[2])), 2)
+        elseif case[2] == "send" then
+            check_value(case[3], "select")
+        end
+    end
+    for i, case in ipairs(cases) do
+        if case[2] == "receive" then
+            local value, message, code = take(case[1])
+            if code ~= "empty" then return i, value, message, code end
+        elseif case[2] == "send" then
+            local ok, message, code = offer(case[1], case[3])
+            if code ~= "full" then return i, ok, message, code end
+        end
+    end
+    return suspend(function(wait)
+        local cleanups = {}
+        for i, case in ipairs(cases) do
+            if case[2] == "receive" then
+                cleanups[#cleanups + 1] = enqueue(case[1].receivers, wait, {index = i})
+            elseif case[2] == "send" then
+                cleanups[#cleanups + 1] = enqueue(case[1].senders, wait, {index = i, value = case[3]})
+            end
+        end
+        if timeout then
+            cleanups[#cleanups + 1] = add_timer(now() + timeout, wait, timeout_index)
+        end
+        return function()
+            for _, cleanup in ipairs(cleanups) do cleanup() end
+        end
+    end, "select")
+end
+
+-- Semaphores, events, mutexes ---------------------------------------------------
+
+-- Runs fn holding `lock` (a semaphore or a mutex), released even on errors.
+local function with(lock, fn, ...)
+    lock:acquire()
+    local r = pack(pcall(fn, ...))
+    lock:release()
+    if not r[1] then error(r[2], 0) end
+    return unpack(r, 2, r.n)
+end
+
+---@class std.async.Semaphore
+---@field package available integer
+---@field package size integer
+---@field package waiters table[]
+local Semaphore = {}
+Semaphore.__index = Semaphore
+
+---A semaphore of `n` places: at most `n` tasks hold one at a time.
+---
+---```lua
+---local sem = async.semaphore(5)
+---sem:with(function() connect() end)   -- at most 5 at once
+---```
+---@param n integer
+---@return std.async.Semaphore
+function async.semaphore(n)
+    if type(n) ~= "number" or n < 1 or n % 1 ~= 0 then
+        error(("bad argument #1 to 'semaphore' (a positive integer expected, got %s)"):format(tostring(n)), 2)
+    end
+    return setmetatable({available = n, size = n, waiters = {}}, Semaphore)
+end
+
+---Takes a place, waiting for one.
+function Semaphore:acquire()
+    if self.available > 0 then
+        self.available = self.available - 1
+        return
+    end
+    suspend(function(wait) return enqueue(self.waiters, wait) end, "a semaphore")
+end
+
+---Takes a place if one is free: whether it did.
+---@return boolean
+function Semaphore:try_acquire()
+    if self.available > 0 then
+        self.available = self.available - 1
+        return true
+    end
+    return false
+end
+
+---Gives a place back (to the first task waiting, if any).
+function Semaphore:release()
+    local entry = dequeue(self.waiters)
+    if entry then
+        wake(entry)
+    elseif self.available >= self.size then
+        error("async: the semaphore was released more times than acquired", 2)
+    else
+        self.available = self.available + 1
+    end
+end
+
+---Runs `fn(...)` holding a place, released even when it fails.
+---@param fn function
+---@param ... any
+---@return any ...
+function Semaphore:with(fn, ...)
+    return with(self, fn, ...)
+end
+
+---@class std.async.Event
+---@field package flag boolean
+---@field package waiters table[]
+local Event = {}
+Event.__index = Event
+
+---An event: tasks wait for it until it is set; then every one goes on.
+---
+---```lua
+---local ready = async.event()
+---async.spawn(function() ready:wait() print("go") end)
+---ready:set()
+---```
+---@return std.async.Event
+function async.event()
+    return setmetatable({flag = false, waiters = {}}, Event)
+end
+
+---Sets the event: the tasks waiting go on, and later waits return at once.
+function Event:set()
+    if self.flag then return end
+    self.flag = true
+    local entry = dequeue(self.waiters)
+    while entry do
+        wake(entry)
+        entry = dequeue(self.waiters)
+    end
+end
+
+---Clears the event: later waits wait again.
+function Event:clear()
+    self.flag = false
+end
+
+---Whether the event is set.
+---@return boolean
+function Event:is_set()
+    return self.flag
+end
+
+---Waits until the event is set.
+function Event:wait()
+    if self.flag then return end
+    suspend(function(wait) return enqueue(self.waiters, wait) end, "an event")
+end
+
+---@class std.async.Mutex
+---@field package owner table?
+---@field package waiters table[]
+local Mutex = {}
+Mutex.__index = Mutex
+
+---A mutex, for a section that waits inside (between two waits tasks never
+---interleave, so code that does not wait needs none). Not reentrant.
+---
+---```lua
+---local mutex = async.mutex()
+---mutex:with(function() read_modify_write() end)
+---```
+---@return std.async.Mutex
+function async.mutex()
+    return setmetatable({waiters = {}}, Mutex)
+end
+
+---Takes the mutex, waiting for it. Taking it twice in one task is an error.
+function Mutex:lock()
+    if self.owner == current then
+        error("async: this task already holds the mutex", 2)
+    end
+    if self.owner == nil then
+        self.owner = current
+        return
+    end
+    suspend(function(wait) return enqueue(self.waiters, wait) end, "a mutex")
+end
+
+---Takes the mutex if it is free: whether it did.
+---@return boolean
+function Mutex:try_lock()
+    if self.owner ~= nil then return false end
+    self.owner = current
+    return true
+end
+
+---Gives the mutex back (to the first task waiting, if any).
+function Mutex:unlock()
+    if self.owner ~= current then
+        error("async: the mutex is not held by this task", 2)
+    end
+    local entry = dequeue(self.waiters)
+    self.owner = entry and entry.wait.task or nil
+    if entry then wake(entry) end
+end
+
+Mutex.acquire, Mutex.release = Mutex.lock, Mutex.unlock
+
+---Runs `fn(...)` holding the mutex, released even when it fails.
+---@param fn function
+---@param ... any
+---@return any ...
+function Mutex:with(fn, ...)
+    return with(self, fn, ...)
 end
 
 -- Looking at the tasks ------------------------------------------------------------

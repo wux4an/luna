@@ -135,3 +135,20 @@ threads. Runs as a binary on the three targets.
     that do I/O offer read functions next to their iterators.
 11. A group raises the failed task's error value unchanged (its
     traceback goes to the report only when nobody observes the task).
+12. Channels carry any value but `nil`. `send` and `receive` follow the
+    error convention: `nil, message, "closed"` on a closed channel (a send
+    too, instead of Go's panic); `try_send`/`try_receive` add `"full"`
+    and `"empty"`. Closing wakes every waiting sender and receiver.
+13. `async.select` takes the first ready case in the order given (not at
+    random, as Go): results are reproducible, and a caller that wants
+    fairness rotates its cases. It returns the case's index and its
+    result; a timeout case returns only its index.
+14. A wait that cannot yield (decision 10) raises a clear error, found by
+    the native `yieldable()` (Lua 5.1's call counters, through
+    `lstate.h`), instead of Lua's "attempt to yield across
+    metamethod/C-call boundary". `channel:items()` works in a `for` in
+    the main code; in a task it is called by hand.
+15. Waits in a queue (channels, semaphores, events, mutexes, a group's
+    free places) leave it when they fire for any reason (a cancellation,
+    another case of a select): a cancelled waiter never takes a value or
+    a place from the next one.
