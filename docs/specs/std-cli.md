@@ -49,13 +49,13 @@ os.exit(app:run())
 | Commands | `cli.command(usage, description, flags?, fn)` and `cli.group(name, description)` are values; `group:add(...)`, `group:command(...)`, `group:group(...)`, `group:flags{...}` (persistent) |
 | Usage line | `"add <text> [more]..."`: `<x>` required, `[x]` optional, `x...` many (last only), `<x:int>` a type (`string int number path file dir duration`), `<x:a\|b>` choices |
 | Flags | `cli.flag` (boolean, `--no-x`), `cli.count` (`-vvv`), `cli.string`, `cli.int`, `cli.number` (`min`, `max`), `cli.path`, `cli.file`, `cli.dir`, `cli.duration`, `cli.choice`, `cli.strings`/`ints`/`paths` (repeatable), `cli.value(names, help, parse)` (own type); options `default`, `env`, `required`, `prompt`, `secret`, `hidden`, `deprecated`, `placeholder`, `complete` |
-| Command methods | `:alias`, `:hidden`, `:deprecated(msg)`, `:example(line, desc?)`, `:section(title)` (the heading as written), `:epilog(text)`, `:arg(name, help)`, `:complete(arg, list\|fn)`, `:exclusive`, `:together`, `:one_required`, `:check(fn)`, `:before(fn)`, `:after(fn)`, `:passthrough()` |
+| Command methods | `:alias`, `:hidden`, `:deprecated(msg)`, `:example(line, desc?)`, `:section(title)` (the heading as written), `:epilog(text)`, `:env(name, help)`, `:arg(name, help)`, `:complete(arg, list\|fn)`, `:exclusive`, `:together`, `:one_required`, `:check(fn)`, `:before(fn)`, `:after(fn)`, `:passthrough()` |
 | Context | `ctx.flags`, `ctx.args`, `ctx.rest`, `ctx.command`, `ctx.app`; `ctx:print(fmt, ...)`, `ctx:write(...)`, `ctx:error(fmt, ...)`, `ctx:usage_error(fmt, ...)`, `ctx:exit(code)`, `ctx:source(key)`, `ctx:help()` |
 | App | `app:run(argv?)` → exit code; `app:test(argv, {env, width})` → `{code, stdout, stderr}`; `app:help(path?)`; `app:completion(shell)`; `app:docs("markdown"\|"man")` |
 | Low level | `cli.tokens(argv)`, `cli.parse(argv, flags, usage?)` → `{flags, args}` or `nil, {kind, message, suggestion}` |
 | Prompts | `cli.prompt.input`, `secret` (`confirm`), `confirm`, `number`, `list`, `toggle`, `select`, `multiselect` |
 | Output | `cli.spinner(text)`, `cli.progress(total, opts)`, `cli.table(rows, opts)` |
-| Themes | `cli.app(..., {theme = {role = spec}})` over the default theme (the Go prototype's look); `theme = false` turns colors off. Roles: `usage`, `heading`, `options`, `examples`, `command`, `flag`, `description`, `error` |
+| Themes | `cli.app(..., {theme = {role = spec}})` over the default theme (the Go prototype's look); `theme = false` turns colors off. Roles: `usage`, `heading`, `options`, `examples`, `command`, `flag`, `description`, `env`, `error` |
 
 ## Behavior
 
@@ -160,3 +160,10 @@ three targets.
 17. `ctx:usage_error` gives a command that reads some arguments itself
     (`passthrough`, like `luna run`) the parser's usage errors (code 2).
     Command names may contain `+` (`c++`).
+18. **The help reads top to bottom as the user asked**: the description
+    first, then the usage line; a section's heading sits right on its
+    content (no blank line), sections are separated by one.
+19. **`:env(name, help)`** documents an environment variable in an
+    "Environment variables" section (names in the `env` role: magenta
+    bold) and in the man page's ENVIRONMENT; a flag's own `env` stays on
+    the flag.
