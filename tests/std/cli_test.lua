@@ -28,7 +28,7 @@ local function notes(log)
     app:command("list", "List notes", {
         limit = cli.int("--limit", "how many", {default = 20, min = 1}),
     }, function(ctx) log.list = ctx end):alias("ls")
-    local remote = app:group("remote", "Manage remotes"):section("Remote")
+    local remote = app:group("remote", "Manage remotes"):section("Remote commands")
     remote:command("add <name> [url]", "Add a remote", function(ctx)
         log.remote_add = ctx
         return 7
@@ -383,6 +383,65 @@ test.describe("help and version", function()
     test("version", function()
         test.eq(notes():test({"--version"}).stdout, "notes 1.2.0\n")
         test.eq(notes():test({"-V"}).stdout, "notes 1.2.0\n")
+    end)
+end)
+
+test.describe("themes", function()
+    local function small(opts)
+        local app = cli.app("t", "A tool.", opts)
+        app:command("go <x>", "Go somewhere", {fast = cli.flag("-f, --fast", "quickly")}, function() end)
+            :example("t go home")
+        app:command("cc", "C compiler", function() end):section("Drop-in tools"):passthrough()
+        app:epilog("Tools also answer to their own name.")
+        return app
+    end
+
+    test("the default theme: the Go prototype's look", function()
+        local out = small():test({"--help"}, {colors = 256}).stdout
+        test.eq(out, table.concat({
+            "\27[1;36mUsage:\27[0m t <command> [options]",
+            "",
+            "\27[3;38;5;245mA tool.\27[0m",
+            "",
+            "\27[1;32mCommands:\27[0m",
+            "",
+            "  \27[94mgo\27[0m           \27[3;38;5;245mGo somewhere\27[0m",
+            "  \27[94mcompletion\27[0m   \27[3;38;5;245mPrint a shell completion script (bash, zsh, fish)\27[0m",
+            "  \27[94mhelp\27[0m         \27[3;38;5;245mShow the help of a command\27[0m",
+            "",
+            "\27[1;32mDrop-in tools:\27[0m",
+            "",
+            "  \27[94mcc\27[0m           \27[3;38;5;245mC compiler\27[0m",
+            "",
+            "\27[1;35mOptions:\27[0m",
+            "",
+            "  \27[94m-h, --help\27[0m  \27[3;38;5;245mshow this help\27[0m",
+            "",
+            "Tools also answer to their own name.",
+            ""}, "\n"))
+        local go = small():test({"go", "--help"}, {colors = 16}).stdout
+        assert(go:find("\27[1;33mExamples:\27[0m", 1, true), go)
+        assert(go:find("  \27[94m-f, --fast\27[0m  \27[3;90mquickly\27[0m", 1, true), go)
+    end)
+
+    test("errors: the command in the error style, the way out in the description's", function()
+        local r = small():test({"go"}, {colors = 16})
+        test.eq(r.stderr, "\27[1;31mt go:\27[0m missing argument <x>\n\27[3;90mRun 't go --help' for usage.\27[0m\n")
+    end)
+
+    test("a theme of the program's, false, and mistakes", function()
+        local out = small({theme = {usage = {fg = "red"}, command = {bold = true}}}):test({"--help"}, {colors = 16}).stdout
+        assert(out:find("^\27%[31mUsage:\27%[0m"), out)
+        assert(out:find("  \27[1mgo\27[0m", 1, true), out)
+        test.eq(small({theme = false}):test({"--help"}, {colors = 256}).stdout, small():test({"--help"}).stdout)
+        test.raises(function() cli.app("x", "", {theme = {title = {bold = true}}}) end, "unknown theme role 'title'")
+        test.raises(function() cli.app("x", "", {theme = {usage = {fg = "nope"}}}) end, "invalid color nope")
+    end)
+
+    test("the layout without colors is the same text", function()
+        local plain = small():test({"--help"}).stdout
+        local tty = require("@std.tty")
+        test.eq(tty.strip(small():test({"--help"}, {colors = 16777216}).stdout), plain)
     end)
 end)
 

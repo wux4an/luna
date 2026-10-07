@@ -6,6 +6,7 @@
 -- prompts. Help, errors with suggestions, shell completions and docs come
 -- from the same tree. Help goes to stdout; errors, prompts and progress to
 -- stderr.
+local color = require("@std.color")
 local env = require("@std.env")
 local fmt = require("@std.fmt")
 local fs = require("@std.fs")
@@ -414,6 +415,19 @@ local function parse_usage(usage, func)
     return name, args
 end
 
+-- The default theme: the look of luna's Go prototype (bold colored
+-- headings, commands in bright blue, descriptions in italic gray).
+local DEFAULT_THEME = {
+    usage = {fg = "cyan", bold = true},
+    heading = {fg = "green", bold = true},
+    options = {fg = "magenta", bold = true},
+    examples = {fg = "yellow", bold = true},
+    command = {fg = "bright_blue"},
+    flag = {fg = "bright_blue"},
+    description = {fg = 245, italic = true},
+    error = {fg = "red", bold = true},
+}
+
 -- Commands and groups -------------------------------------------------------------
 
 ---@class std.cli.Context
@@ -445,6 +459,7 @@ Context.__index = Context
 ---@field package is_hidden boolean?
 ---@field package deprecation string?
 ---@field package section_title string?
+---@field package epilog_text string?
 ---@field package children table<string, std.cli.Node>?
 ---@field package order std.cli.Node[]?
 ---@field package args table[]?
@@ -467,6 +482,8 @@ Group.__index = Group
 ---@field package completion_enabled boolean
 ---@field package config_files string[]?
 ---@field package validated boolean?
+---@field package theme table|false|nil
+---@field package styles table?
 local App = setmetatable({}, {__index = Group})
 App.__index = App
 
@@ -674,8 +691,8 @@ function Node:example(line, description)
     return self
 end
 
----The help section it is listed in ("Remote commands:"); default
----"Commands:".
+---The help section it is listed in, its heading as written ("Remote
+---commands", "Drop-in tools"); default "Commands".
 ---@param title string
 ---@generic T: std.cli.Node
 ---@param self T
@@ -683,6 +700,21 @@ end
 function Node:section(title)
     local node = self --[[@as std.cli.Node]]
     node.section_title = title
+    return self
+end
+
+---A paragraph at the end of the help (notes, links).
+---
+---```lua
+---app:epilog("Report bugs at https://example.org/issues.")
+---```
+---@generic T: std.cli.Node
+---@param self T
+---@param text string
+---@return T
+function Node:epilog(text)
+    local node = self --[[@as std.cli.Node]]
+    node.epilog_text = text
     return self
 end
 
@@ -803,6 +835,7 @@ end
 ---@field version? string `--version` prints "<name> <version>"
 ---@field config? string|string[] config files read in order (TOML or JSON by extension); adds `--config <file>`
 ---@field completion? boolean the `completion` command (default true)
+---@field theme? table<string, std.color.Spec>|false styles over the default theme's, by role (`usage`, `heading`, `options`, `examples`, `command`, `flag`, `description`, `error`); false: no colors
 
 ---A command-line program: a group of commands with a name, a version and
 ---the program's flags.
@@ -820,13 +853,21 @@ function cli.app(name, description, opts)
     opts = opts or {}
     if type(opts) ~= "table" then error("bad argument #3 to 'app' (table expected)", 2) end
     for key in pairs(opts) do
-        if key ~= "version" and key ~= "config" and key ~= "completion" then
+        if key ~= "version" and key ~= "config" and key ~= "completion" and key ~= "theme" then
             error(("cli.app: unknown option '%s'"):format(tostring(key)), 2)
         end
     end
     local app = setmetatable(cli.group(name, description), App) --[[@as std.cli.App]]
     app.version = opts.version
     app.completion_enabled = opts.completion ~= false
+    if opts.theme ~= nil and opts.theme ~= false then
+        if type(opts.theme) ~= "table" then error("cli.app: theme must be a table or false", 2) end
+        for role, spec in pairs(opts.theme) do
+            if not DEFAULT_THEME[role] then error(("cli.app: unknown theme role '%s'"):format(tostring(role)), 2) end
+            color.style(spec) -- a mistake shows here
+        end
+    end
+    app.theme = opts.theme
     if opts.config then
         app.config_files = type(opts.config) == "string" and {opts.config} or opts.config --[[@as string[] ]]
         local config = new_flag("file", "app", "--config", "read the configuration from this file")
@@ -1350,24 +1391,60 @@ end
 
 -- Two columns: "  left  right", the right wrapped to the width and its
 -- continuation lines aligned.
-local function columns(rows, width, min_left)
+-- Themes ---------------------------------------------------------------------------------
+
+-- -> paint(role, text): the text in the role's style at a depth, or as it
+-- is (depth 0, or the app's theme is false).
+local function painter(root, depth)
+    if depth == 0 or root.theme == false then
+        return function(_, s) return s end
+    end
+    local styles = root.styles
+    if not styles then
+        local specs = {}
+        for role, spec in pairs(DEFAULT_THEME) do specs[role] = spec end
+        for role, spec in pairs(root.theme or {}) do specs[role] = spec end
+        styles = color.theme(specs)
+        root.styles = styles
+    end
+    return function(role, s)
+        if s == "" then return s end
+        return styles[role]:render(s, depth)
+    end
+end
+
+-- Help -------------------------------------------------------------------------------------
+
+-- Two columns: "  left  right", the right wrapped to the width and its
+-- continuation lines aligned; each side painted in its role after the
+-- layout, so colors never change it.
+local function columns(rows, width, min_left, paint, left_role, right_role)
     local left_width = min_left or 0
     for _, row in ipairs(rows) do left_width = math.max(left_width, tty.width(row[1])) end
     local out = {}
     local hanging = (" "):rep(2 + left_width + 2)
     for _, row in ipairs(rows) do
-        local head = "  " .. row[1] .. (" "):rep(left_width - tty.width(row[1]) + 2)
+        local left = paint(left_role, row[1])
         if row[2] == "" then
-            out[#out + 1] = "  " .. row[1]
+            out[#out + 1] = "  " .. left
         else
-            out[#out + 1] = text.wrap(row[2], width, {indent = head, hanging = hanging}) or head .. row[2]
+            local wrapped = text.wrap(row[2], math.max(width - #hanging, 10)) or row[2]
+            local first = true
+            for line in (wrapped .. "\n"):gmatch("([^\n]*)\n") do
+                if first then
+                    out[#out + 1] = "  " .. left .. (" "):rep(left_width - tty.width(row[1]) + 2) .. paint(right_role, line)
+                    first = false
+                else
+                    out[#out + 1] = hanging .. paint(right_role, line)
+                end
+            end
         end
     end
     return table.concat(out, "\n")
 end
 
 local function usage_line(node)
-    local parts = {"Usage:", full_name(node)}
+    local parts = {full_name(node)}
     if node.children then parts[#parts + 1] = "<command>" end
     parts[#parts + 1] = "[options]"
     for _, spec in ipairs(node.args or {}) do
@@ -1378,14 +1455,16 @@ local function usage_line(node)
     return table.concat(parts, " ")
 end
 
-local function help_text(node, width)
+local function help_text(node, width, depth)
     local root = root_of(node)
-    local sections = {usage_line(node)}
+    local paint = painter(root, depth or 0)
+    local sections = {paint("usage", "Usage:") .. " " .. usage_line(node)}
     if node.description ~= "" then
-        sections[#sections + 1] = text.wrap(node.description, width) or node.description
+        local wrapped = text.wrap(node.description, width) or node.description
+        sections[#sections + 1] = (wrapped:gsub("[^\n]+", function(line) return paint("description", line) end))
     end
     if #node.aliases > 0 then
-        sections[#sections + 1] = "Aliases: " .. table.concat(node.aliases, ", ")
+        sections[#sections + 1] = paint("heading", "Aliases:") .. " " .. table.concat(node.aliases, ", ")
     end
     if node.children then
         local by_section, titles = {}, {}
@@ -1410,15 +1489,18 @@ local function help_text(node, width)
             for _, row in ipairs(by_section[title]) do width_left = math.max(width_left, tty.width(row[1])) end
         end
         for _, title in ipairs(titles) do
-            local heading = title == "Commands" and "Commands:" or (title .. " commands:")
-            sections[#sections + 1] = heading .. "\n\n" .. columns(by_section[title], width, math.max(width_left, 11))
+            sections[#sections + 1] = paint("heading", title .. ":") .. "\n\n"
+                .. columns(by_section[title], width, math.max(width_left, 11), paint, "command", "description")
         end
     end
     local args = {}
     for _, spec in ipairs(node.args or {}) do
         if spec.help ~= "" then args[#args + 1] = {spec.name, spec.help} end
     end
-    if #args > 0 then sections[#sections + 1] = "Arguments:\n\n" .. columns(args, width) end
+    if #args > 0 then
+        sections[#sections + 1] = paint("heading", "Arguments:") .. "\n\n"
+            .. columns(args, width, nil, paint, "flag", "description")
+    end
     local own, inherited = {}, {}
     for _, entry in ipairs((visible_flags(node))) do
         local spec = entry.spec
@@ -1431,15 +1513,22 @@ local function help_text(node, width)
     local left = 0
     for _, row in ipairs(own) do left = math.max(left, tty.width(row[1])) end
     for _, row in ipairs(inherited) do left = math.max(left, tty.width(row[1])) end
-    sections[#sections + 1] = "Options:\n\n" .. columns(own, width, left)
-    if #inherited > 0 then sections[#sections + 1] = "Global options:\n\n" .. columns(inherited, width, left) end
+    sections[#sections + 1] = paint("options", "Options:") .. "\n\n"
+        .. columns(own, width, left, paint, "flag", "description")
+    if #inherited > 0 then
+        sections[#sections + 1] = paint("options", "Global options:") .. "\n\n"
+            .. columns(inherited, width, left, paint, "flag", "description")
+    end
     if #node.examples > 0 then
         local lines = {}
         for _, example in ipairs(node.examples) do
-            if example[2] then lines[#lines + 1] = "  # " .. example[2] end
+            if example[2] then lines[#lines + 1] = "  " .. paint("description", "# " .. example[2]) end
             lines[#lines + 1] = "  " .. example[1]
         end
-        sections[#sections + 1] = "Examples:\n\n" .. table.concat(lines, "\n")
+        sections[#sections + 1] = paint("examples", "Examples:") .. "\n\n" .. table.concat(lines, "\n")
+    end
+    if node.epilog_text then
+        sections[#sections + 1] = text.wrap(node.epilog_text, width) or node.epilog_text
     end
     return table.concat(sections, "\n\n") .. "\n"
 end
@@ -1452,6 +1541,7 @@ local function real_io()
         stdout = io.stdout, stderr = io.stderr,
         getenv = os.getenv,
         interactive = function() return tty.is_terminal(io.stdin) and tty.is_terminal(io.stderr) end,
+        depth = function(stream) return tty.colors(stream == "stderr" and io.stderr or io.stdout) end,
         width = function()
             local cols = tty.size(io.stdout) or tonumber(os.getenv("COLUMNS") or "")
             return math.max(40, math.min(cols or 80, 100))
@@ -1508,7 +1598,7 @@ end
 ---The help of this command.
 ---@return string
 function Context:help()
-    return help_text(self.node, self.io.width())
+    return help_text(self.node, self.io.width(), self.io.depth("stdout"))
 end
 
 local function hooks_of(node)
@@ -1534,7 +1624,8 @@ local function failure_code(err, node, io)
     local class = getmetatable(err)
     if class == Exit then return err.code end
     local message = class == Failure and err.message or tostring(err)
-    io.stderr:write(("%s: %s\n"):format(full_name(node), message))
+    local paint = painter(root_of(node), io.depth("stderr"))
+    io.stderr:write(paint("error", full_name(node) .. ":") .. " " .. message .. "\n")
     return 1
 end
 
@@ -1582,17 +1673,19 @@ local function execute(app, argv, io)
         for _, token in ipairs(list) do
             if token == "--" then break end
             if token == "--help" or token == "-h" then
-                io.stdout:write(help_text(err.node, io.width()))
+                io.stdout:write(help_text(err.node, io.width(), io.depth("stdout")))
                 return 0
             end
         end
         local name = full_name(err.node)
-        io.stderr:write(("%s: %s\nRun '%s --help' for usage.\n"):format(name, err.message, name))
+        local paint = painter(app, io.depth("stderr"))
+        io.stderr:write(paint("error", name .. ":") .. " " .. err.message .. "\n"
+            .. paint("description", ("Run '%s --help' for usage."):format(name)) .. "\n")
         return 2
     end
     local node = scanned.node
     if scanned.action == "help" then
-        io.stdout:write(help_text(node, io.width()))
+        io.stdout:write(help_text(node, io.width(), io.depth("stdout")))
         return 0
     elseif scanned.action == "version" then
         io.stdout:write(("%s %s\n"):format(app.name, app.version))
@@ -1600,7 +1693,8 @@ local function execute(app, argv, io)
     end
     if node.children then
         local name = full_name(node)
-        io.stderr:write(("%s: missing command\n\n"):format(name), help_text(node, io.width()))
+        local paint = painter(app, io.depth("stderr"))
+        io.stderr:write(paint("error", name .. ":") .. " missing command\n\n", help_text(node, io.width(), io.depth("stderr")))
         return 2
     end
     if node.deprecation then
@@ -1614,7 +1708,9 @@ local function execute(app, argv, io)
         local passed, message = check(ctx)
         if not passed then
             local name = full_name(node)
-            io.stderr:write(("%s: %s\nRun '%s --help' for usage.\n"):format(name, tostring(message or "invalid"), name))
+            local paint = painter(app, io.depth("stderr"))
+            io.stderr:write(paint("error", name .. ":") .. " " .. tostring(message or "invalid") .. "\n"
+                .. paint("description", ("Run '%s --help' for usage."):format(name)) .. "\n")
             return 2
         end
     end
@@ -1675,7 +1771,7 @@ end
 ---test.eq(r.stdout, 'added "milk" (1 tags)\n')
 ---```
 ---@param argv string[]
----@param opts? {env?: table<string, string|false>, width?: integer}
+---@param opts? {env?: table<string, string|false>, width?: integer, colors?: integer} `colors`: the depth to paint for (default 0)
 ---@return std.cli.TestResult
 function App:test(argv, opts)
     opts = opts or {}
@@ -1696,6 +1792,7 @@ function App:test(argv, opts)
         end,
         interactive = function() return false end,
         width = function() return opts.width or 80 end,
+        depth = function() return opts.colors or 0 end,
     }
     local code = execute(self, argv, test_io)
     return {code = code, stdout = table.concat(out), stderr = table.concat(err)}
@@ -1933,7 +2030,7 @@ function App:docs(format)
         out[#out + 1] = ('.TH "%s" 1 "" "%s" "User Commands"\n'):format(name:upper(),
             roff(name .. (self.version and (" " .. self.version) or "")))
         out[#out + 1] = (".SH NAME\n%s \\- %s\n"):format(roff(name), roff(self.description))
-        out[#out + 1] = (".SH SYNOPSIS\n.B %s\n%s\n"):format(roff(name), roff(usage_line(self):gsub("^Usage: %S+ ?", "")))
+        out[#out + 1] = (".SH SYNOPSIS\n.B %s\n%s\n"):format(roff(name), roff((usage_line(self):gsub("^%S+ ?", ""))))
         if self.description ~= "" then out[#out + 1] = ".SH DESCRIPTION\n" .. roff(self.description) .. "\n" end
         local function options(node)
             for _, entry in ipairs((visible_flags(node))) do
@@ -1949,7 +2046,7 @@ function App:docs(format)
             out[#out + 1] = ".SH COMMANDS\n"
             each_node(self, function(node)
                 if node ~= self then
-                    out[#out + 1] = (".TP\n.B %s\n%s\n"):format(roff(usage_line(node):gsub("^Usage: ", "")),
+                    out[#out + 1] = (".TP\n.B %s\n%s\n"):format(roff(usage_line(node)),
                         roff(node.description))
                     options(node)
                 end
