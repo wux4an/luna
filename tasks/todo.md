@@ -32,7 +32,7 @@ binary without tasks links nothing new.
     lives in the child, so a step resumes where the last one stopped.
   - Verify: `std:async,process`; `tests/run.sh build` (binaries with
     process and without async).
-- [ ] **T4d: fs.watch and tty.read_key** (`fs.lua`, `tty.lua` + their cores)
+- [x] **T4d: fs.watch and tty.read_key** (`fs.lua`, `tty.lua` + their cores)
   - Acceptance: `watcher:wait` (inotify descriptor, or the polling pause)
     and `tty.read_key` wait through async in a task; timeouts unchanged.
   - Verify: `std:async,fs,tty`, `watch`.

@@ -1043,11 +1043,17 @@ function Watcher:wait(timeout)
                 return {}
             end
         end
+        -- With @std.async loaded (never required here), other tasks run
+        -- while it waits.
+        local async = package.loaded["@std.async"]
         local woke = true
-        if self._notify then
+        if self._notify and async then
+            woke = async.readable(self._notify:fd(), wait_for) and self._notify:wait(0) or false
+        elseif self._notify then
             woke = self._notify:wait(wait_for)
         else
-            core.pause(wait_for and math.min(self._interval, wait_for) or self._interval)
+            local pause = wait_for and math.min(self._interval, wait_for) or self._interval
+            if async then async.sleep(pause) else core.pause(pause) end
         end
         local current = woke and self:_snapshot() or last
         now = core.clock()

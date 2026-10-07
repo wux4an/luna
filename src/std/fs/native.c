@@ -1236,6 +1236,12 @@ static int notify_wait(lua_State *L) {
     return 1;
 }
 
+/* handle:fd() -> the inotify descriptor (for @std.async to wait on) */
+static int notify_fd(lua_State *L) {
+    lua_pushinteger(L, check_notify(L)->fd);
+    return 1;
+}
+
 static int notify_close(lua_State *L) {
     Notify *n = (Notify *)luaL_checkudata(L, 1, NOTIFY_TYPE);
     if (n->fd >= 0) {
@@ -1247,7 +1253,8 @@ static int notify_close(lua_State *L) {
 
 static void register_notify_type(lua_State *L) {
     static const luaL_Reg methods[] = {
-        {"add", notify_add}, {"close", notify_close}, {"rm", notify_rm}, {"wait", notify_wait}, {NULL, NULL},
+        {"add", notify_add}, {"close", notify_close}, {"fd", notify_fd},
+        {"rm", notify_rm},   {"wait", notify_wait},   {NULL, NULL},
     };
     luaL_newmetatable(L, NOTIFY_TYPE);
     lua_newtable(L);
