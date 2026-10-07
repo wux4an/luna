@@ -193,6 +193,7 @@ built main (linux/amd64, speed) 332 KB in 8.0 s
 | `@std.peg` | LPeg and its `re` module: grammars that parse anything |
 | `@std.regex` | Perl-compatible regular expressions (PCRE2 with its JIT): named groups, Unicode, replacements, limits instead of hangs |
 | `@std.signal` | Unix signals handled from Lua, safely (at the next safe point of the program) |
+| `@std.color` | Colors: hex/RGB/HSL, mixing and contrast, styles made once, themes, colors that adapt to a light or dark terminal, gradients |
 | `@std.tty` | Terminals: size, colors that respect `NO_COLOR`, styles, raw mode that is always restored, keys, cursor, hyperlinks |
 | `@std.log` | Structured logging: levels, named loggers, text or JSON Lines, configured from `LUNA_LOG` |
 | `@std.cli` | Command-line programs: flags typed for LuaLS, commands as values, help, suggestions, config files, shell completions and man pages; prompts, spinners, progress bars |
@@ -295,7 +296,7 @@ expect breaking changes.
 
 | | |
 |---|---|
-| ✅ Done | `luna run` and `luna test` (with `--watch`, snapshots, `--bench`), `luna build` (projects, several targets, reproducible), `luna init`, `luna cc`/`c++` and LLVM tools, 49 `@std` modules (system, data, crypto, text and formats, the toolbox: `regex`, `peg`, `datetime`, `tty`, `cli`, `log`…), Linux amd64/arm64/rv64, self-hosting |
+| ✅ Done | `luna run` and `luna test` (with `--watch`, snapshots, `--bench`), `luna build` (projects, several targets, reproducible), `luna init`, `luna cc`/`c++` and LLVM tools, 50 `@std` modules (system, data, crypto, text and formats, the toolbox: `regex`, `peg`, `datetime`, `tty`, `cli`, `log`…), Linux amd64/arm64/rv64, self-hosting |
 | 🚧 Next | `@std` round 4, the network: `async`, `net`, `http`, `sqlite`… |
 | 🗺️ Planned | the rest of `@std` (network; a GUI), `luna doc`/`fmt`/`lint`/`lsp`, `luna task`, dependencies (`luna add`), Windows, macOS and WebAssembly targets |
 

@@ -2,6 +2,7 @@
 -- terminal and its size, the color policy and styles, raw mode that is
 -- always restored, keys, cursor and screen, hyperlinks. termios, sizes and
 -- reads are in the core (@std.tty.native); the rest is here.
+local color = require("@std.color")
 local core = require("@std.tty.native")
 local signal = require("@std.signal")
 local utf8 = require("@std.utf8")
@@ -126,105 +127,80 @@ function tty.colors(stream, env)
     return detected
 end
 
+-- The terminal's background -------------------------------------------------
+
+local background_cache -- "dark", "light" or false (unknown), once asked
+
+-- "rgb:RRRR/GGGG/BBBB" (1–4 hex digits each) -> "dark" | "light" | nil
+local function background_of(answer)
+    local r, g, b = answer:match("rgba?:(%x+)/(%x+)/(%x+)")
+    if not r then return nil end
+    local function channel(hex) return tonumber(hex, 16) / (16 ^ #hex - 1) * 255 end
+    return color.rgb(channel(r), channel(g), channel(b)):is_dark() and "dark" or "light"
+end
+
+-- COLORFGBG ("15;0", "default;default;0"): the last number is the
+-- background; 0–6 and 8 are dark (rxvt's convention).
+local function background_from_env(getenv)
+    local value = getenv("COLORFGBG")
+    local last = value and tonumber(value:match("(%d+)%s*$"))
+    if not last then return nil end
+    return (last <= 6 or last == 8) and "dark" or "light"
+end
+
+---Whether the terminal's background is `"dark"` or `"light"` (or `nil`
+---when it cannot be told): asked to the terminal (OSC 11) when stdin and
+---stdout are terminals, else from `COLORFGBG`. The query is followed by a
+---cursor position request, so a terminal that does not answer it ends the
+---wait at once; the answer is kept for the process (`opts.refresh` asks
+---again).
+---
+---```lua
+---local accent = tty.background() == "light" and "#005f87" or "#5fd7ff"
+---```
+---@param opts? {timeout?: number, refresh?: boolean, env?: table<string, string>}
+---@return "dark"|"light"|nil
+function tty.background(opts)
+    opts = opts or {}
+    if background_cache ~= nil and not opts.refresh and not opts.env then
+        return background_cache or nil
+    end
+    local getenv = opts.env and function(name) return opts.env[name] end or os.getenv
+    local result
+    if not opts.env and core.isatty(0) and core.isatty(1) then
+        local timeout = math.floor((opts.timeout or 0.1) * 1000 + 0.5)
+        result = tty.raw(function()
+            io.stdout:write("\27]11;?\27\\\27[6n")
+            io.stdout:flush()
+            local buffer = ""
+            for _ = 1, 16 do
+                local bytes = core.read(0, timeout)
+                if not bytes then break end
+                buffer = buffer .. bytes
+                if buffer:find("\27%[%d+;%d+R") then break end
+            end
+            return background_of(buffer)
+        end)
+    end
+    result = result or background_from_env(getenv)
+    if not opts.env then background_cache = result or false end
+    return result
+end
+
 -- Styles --------------------------------------------------------------------
 
-local NAMES = {black = 0, red = 1, green = 2, yellow = 3, blue = 4, magenta = 5, cyan = 6, white = 7, gray = 8,
-               grey = 8, bright_black = 8, bright_red = 9, bright_green = 10, bright_yellow = 11, bright_blue = 12,
-               bright_magenta = 13, bright_cyan = 14, bright_white = 15}
-local ATTRIBUTES = {{"bold", 1}, {"dim", 2}, {"italic", 3}, {"underline", 4}, {"inverse", 7}, {"strike", 9}}
-local SPEC_KEYS = {fg = true, bg = true, bold = true, dim = true, italic = true, underline = true, inverse = true,
-                   strike = true, depth = true}
-
--- xterm's default palette for the 16 colors, to downsample to them.
-local PALETTE = {{0, 0, 0}, {205, 0, 0}, {0, 205, 0}, {205, 205, 0}, {0, 0, 238}, {205, 0, 205}, {0, 205, 205},
-                 {229, 229, 229}, {127, 127, 127}, {255, 0, 0}, {0, 255, 0}, {255, 255, 0}, {92, 92, 255},
-                 {255, 0, 255}, {0, 255, 255}, {255, 255, 255}}
-local CUBE = {0, 95, 135, 175, 215, 255}
-
--- The RGB of a 256-color index.
-local function rgb_of(index)
-    if index < 16 then
-        local c = PALETTE[index + 1]
-        return c[1], c[2], c[3]
-    elseif index < 232 then
-        index = index - 16
-        return CUBE[math.floor(index / 36) + 1], CUBE[math.floor(index / 6) % 6 + 1], CUBE[index % 6 + 1]
-    end
-    local level = 8 + (index - 232) * 10
-    return level, level, level
-end
-
-local function nearest16(r, g, b)
-    local best, best_distance = 0, math.huge
-    for i, c in ipairs(PALETTE) do
-        local distance = (r - c[1]) ^ 2 + (g - c[2]) ^ 2 + (b - c[3]) ^ 2
-        if distance < best_distance then
-            best, best_distance = i - 1, distance
-        end
-    end
-    return best
-end
-
--- The nearest 256-color index (the cube or the gray ramp).
-local function nearest256(r, g, b)
-    local function level(v)
-        if v < 48 then return 0 elseif v < 115 then return 1 end
-        return math.floor((v - 35) / 40)
-    end
-    local ri, gi, bi = level(r), level(g), level(b)
-    local cube = 16 + 36 * ri + 6 * gi + bi
-    local cr, cg, cb = CUBE[ri + 1], CUBE[gi + 1], CUBE[bi + 1]
-    local average = (r + g + b) / 3
-    local gray = average > 238 and 23 or math.max(0, math.floor((average - 3) / 10))
-    local gv = 8 + gray * 10
-    local cube_distance = (r - cr) ^ 2 + (g - cg) ^ 2 + (b - cb) ^ 2
-    local gray_distance = (r - gv) ^ 2 + (g - gv) ^ 2 + (b - gv) ^ 2
-    return gray_distance < cube_distance and 232 + gray or cube
-end
-
--- The SGR parameters of a color for a depth; background when bg.
-local function color_codes(color, depth, bg, func)
-    local base = bg and 40 or 30
-    local kind = type(color)
-    if kind == "string" and NAMES[color] then
-        local index = NAMES[color]
-        return tostring(index < 8 and base + index or base + 60 + index - 8)
-    end
-    local r, g, b, index
-    if kind == "number" and color >= 0 and color <= 255 and color % 1 == 0 then
-        index = color
-    elseif kind == "string" and color:match("^#%x%x%x%x%x%x$") then
-        r, g, b = tonumber(color:sub(2, 3), 16), tonumber(color:sub(4, 5), 16), tonumber(color:sub(6, 7), 16)
-    else
-        error(("%s: invalid color %s"):format(func, tostring(color)), 4)
-    end
-    if depth >= 16777216 and r then
-        return ("%d;2;%d;%d;%d"):format(base + 8, r, g, b)
-    end
-    if depth >= 256 then
-        return ("%d;5;%d"):format(base + 8, index or nearest256(r, g, b))
-    end
-    if index and index < 16 then
-        return tostring(index < 8 and base + index or base + 60 + index - 8)
-    end
-    if index then
-        r, g, b = rgb_of(index)
-    end
-    local nearest = nearest16(r, g, b)
-    return tostring(nearest < 8 and base + nearest or base + 60 + nearest - 8)
-end
-
 ---Text with a style: `fg` and `bg` (a name such as `"red"` or
----`"bright_blue"`, 0–255, or `"#rrggbb"`, downsampled to the depth) and
----`bold`, `dim`, `italic`, `underline`, `inverse`, `strike`. `depth`
----defaults to `tty.colors()`; at 0 the text is returned as it is. Styles
----can be nested.
+---`"bright_blue"`, 0–255, `"#rrggbb"` or anything `@std.color` parses,
+---downsampled to the depth) and `bold`, `dim`, `italic`, `underline`,
+---`inverse`, `strike`. `depth` defaults to `tty.colors()`; at 0 the text
+---is returned as it is. Styles can be nested. (`@std.color` has reusable
+---styles, themes and adaptive colors.)
 ---
 ---```lua
 ---print(tty.style("error", {fg = "red", bold = true}))
 ---```
 ---@param text string
----@param spec {fg?: string|integer, bg?: string|integer, bold?: boolean, dim?: boolean, italic?: boolean, underline?: boolean, inverse?: boolean, strike?: boolean, depth?: integer}
+---@param spec {fg?: string|integer|std.color.Color, bg?: string|integer|std.color.Color, bold?: boolean, dim?: boolean, italic?: boolean, underline?: boolean, inverse?: boolean, strike?: boolean, depth?: integer}
 ---@return string
 function tty.style(text, spec)
     if type(text) ~= "string" then
@@ -233,27 +209,7 @@ function tty.style(text, spec)
     if type(spec) ~= "table" then
         error(("bad argument #2 to 'style' (table expected, got %s)"):format(type(spec)), 2)
     end
-    for key in pairs(spec) do
-        if not SPEC_KEYS[key] then
-            error(("tty.style: unknown key '%s'"):format(tostring(key)), 2)
-        end
-    end
-    local depth = spec.depth or tty.colors()
-    if depth == 0 then
-        return text
-    end
-    local codes = {}
-    for _, attribute in ipairs(ATTRIBUTES) do
-        if spec[attribute[1]] then codes[#codes + 1] = tostring(attribute[2]) end
-    end
-    if spec.fg ~= nil then codes[#codes + 1] = color_codes(spec.fg, depth, false, "tty.style") end
-    if spec.bg ~= nil then codes[#codes + 1] = color_codes(spec.bg, depth, true, "tty.style") end
-    if #codes == 0 then
-        return text
-    end
-    local open = "\27[" .. table.concat(codes, ";") .. "m"
-    -- A nested style ends with a reset: this style starts again after it.
-    return open .. text:gsub("\27%[0m", "\27[0m" .. open) .. "\27[0m"
+    return color._paint(text, spec, spec.depth or tty.colors(), "tty.style")
 end
 
 ---The text without terminal escape sequences (CSI and OSC).
