@@ -67,5 +67,5 @@ binary without tasks links nothing new.
 - Not in T5: channels between threads (the spec's "channels between
   states copy values"): a channel whose ends live in different states
   needs a shared C queue; proposed as a task of its own after T6.
-- [ ] **T6: docs** (AGENTS.md, README, spec decisions)
+- [x] **T6: docs** (AGENTS.md, README, spec decisions)
 - [ ] Final checkpoint; archive the plan in `tasks/archive/std-async/`
