@@ -13,7 +13,7 @@ Already done: `cc`, `test`, `json`, `toml`, `embed`, `path`, `fs` (with
 | 1 | [`std-1-data.md`](std-1-data.md) | bit, int64, bytes, encoding, hash, utf8, random, uuid, crypto, password | done (plan in `archive/std-round-1/`) |
 | 2 | [`std-2-text.md`](std-2-text.md) | text, fmt, semver, csv, ini, dotenv, yaml, xml, html, markdown, template, mime, shlex, toml/json additions | done (plan in `archive/std-round-2/`) |
 | 3 | [`std-3-toolbox.md`](std-3-toolbox.md) | tablex, iter, collections, class, schema, math, pattern, serialize, datetime, peg, regex, signal, tty, log, cli, test additions, bench | done (plan in `archive/std-round-3/`) |
-| 4 | [`std-4-network.md`](std-4-network.md) | async, signal (with async), url, net, compress, archive, http, websocket, sqlite, sql | draft (HTTP and SQL design sessions first) |
+| 4 | [`std-4-network.md`](std-4-network.md) | async, signal (with async), net, tls, url, compress, http (WebSocket inside), archive, sqlite, sql | in progress: async and net done; design sessions done |
 | 5 | [`std-5-gui.md`](std-5-gui.md) | gui (Nuklear, CPU, X11 protocol) | draft |
 | 6 | [`std-6-proposed.md`](std-6-proposed.md) | ffi, image, array, frame | proposal (open questions) |
 
@@ -22,7 +22,7 @@ Already done: `cc`, `test`, `json`, `toml`, `embed`, `path`, `fs` (with
 ```
 round 1 (bytes, int64, utf8, crypto) ─┬─ round 2 (formats)
                                       ├─ round 3 (toolbox: tty, cli)
-                                      └─ round 4 (net, http, sqlite)
+                                      └─ round 4 (net, tls, http, sqlite)
 round 3 (tty) + round 4 (async) ─── round 5 (gui)
 round 1 + rounds 2–4 ─────────────── round 6 (ffi, image, array, frame)
 ```
