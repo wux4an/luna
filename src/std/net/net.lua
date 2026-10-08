@@ -432,6 +432,14 @@ local function close_socket(self)
     end
 end
 
+-- Removes the socket file this object bound, if it is still that file.
+local function remove_socket_file(self)
+    if self.file and not self.removed then
+        self.removed = true
+        core.unlink_socket(self.file, self.identity)
+    end
+end
+
 local function closed_error(func)
     return nil, ("net.%s: the socket is closed"):format(func), "closed"
 end
@@ -598,10 +606,13 @@ function Conn:read_line(opts)
     local deadline = deadline_of(opts, "read_line")
     while true do
         local through = find_newline(self)
-        if through and through - 1 > max then through = nil end    -- too long: below
+        if through and through - 1 > max + 1 then through = nil end   -- too long (a "\r" may follow max)
         if through then
             local line = take(self, through):sub(1, -2)
             if line:sub(-1) == "\r" then line = line:sub(1, -2) end
+            if #line > max then
+                return nil, ("net.read_line: a line longer than %d bytes"):format(max), "too_long"
+            end
             return line
         end
         if available(self) > max then
@@ -689,11 +700,23 @@ end
 function Conn:write(data, opts)
     if type(data) ~= "string" then arg_error(1, "write", "string", data) end
     local deadline = deadline_of(opts or {}, "write")
-    -- Writes from several tasks go one after the other, never mixed.
+    -- Writes from several tasks go one after the other, never mixed; the
+    -- wait for the turn counts in the timeout.
     local async = package.loaded["@std.async"]
     if not async then return write(self, data, deadline) end
     self.write_lock = self.write_lock or async.mutex()
-    return self.write_lock:with(write, self, data, deadline)
+    local lock = self.write_lock
+    if deadline then
+        local ok, message, code = async.timeout(left(deadline), lock.lock, lock)
+        if ok == nil and code == "timeout" then return nil, "net.write: timeout", "timeout" end
+        if ok == nil and message then return nil, message, code end
+    else
+        lock:lock()
+    end
+    local r = {pcall(write, self, data, deadline)}
+    lock:unlock()
+    if not r[1] then error(r[2], 0) end
+    return r[2], r[3], r[4]
 end
 
 ---Half-closes the connection: `"write"` (the peer reads the end),
@@ -789,10 +812,7 @@ function Server:address() return address_of(self, "local") end
 ---`"closed"`.
 function Server:close()
     close_socket(self)
-    if self.path and not self.removed then
-        self.removed = true
-        os.remove(self.path)
-    end
+    remove_socket_file(self)
 end
 
 ---The descriptor.
@@ -1005,7 +1025,7 @@ end
 
 -- The core's arguments for a peer: a Unix path, or an address and a port
 -- (a name resolved to an address of the socket's family).
-local function peer_args(self, host, port, func)
+local function peer_args(self, host, port, func, deadline)
     if self.kind == "unix" then
         if type(host) ~= "string" then arg_error(2, func, "a path", host) end
         return host
@@ -1016,8 +1036,9 @@ local function peer_args(self, host, port, func)
               tostring(port)), 3)
     end
     -- A dual-stack IPv6 socket reaches IPv4 peers too (as mapped addresses).
-    local addresses, message, code = net.resolve(host, {family = self.family == "ipv4" and "ipv4" or nil})
-    if not addresses then return nil, message, code end
+    local addresses, message, code = net.resolve(host, {family = self.family == "ipv4" and "ipv4" or nil,
+                                                        timeout = left(deadline)})
+    if not addresses then return nil, (message:gsub("^net%.resolve", "net." .. func)), code end
     if #addresses == 0 then return nil, ("net.%s: %s has no %s address"):format(func, host, self.family), "not_found" end
     local raw = core.pton(addresses[1])
     if self.family == "ipv6" and #raw == 4 then raw = MAPPED .. raw end
@@ -1058,7 +1079,7 @@ function Datagram:send_to(data, host, port, opts)
     if type(data) ~= "string" then arg_error(1, "send_to", "string", data) end
     if self.kind == "unix" then port, opts = nil, port end
     local deadline = deadline_of(opts or {}, "send_to")
-    local a, b, code = peer_args(self, host, port, "send_to")
+    local a, b, code = peer_args(self, host, port, "send_to", deadline)
     if a == nil then return nil, b, code end
     return send_datagram(self, data, "send_to", deadline, a, b)
 end
@@ -1077,6 +1098,9 @@ end
 local function receive_datagram(self, opts, func)
     opts = opts or {}
     local max = check_max(opts, func, DATAGRAM_MAX)
+    if max > 16 * 1024 * 1024 then
+        error(("bad argument to '%s' (max: at most 16 MiB, got %d)"):format(func, max), 3)
+    end
     local deadline = deadline_of(opts, func)
     while true do
         if self.closed then return closed_error(func) end
@@ -1127,10 +1151,7 @@ function Datagram:address() return address_of(self, "local") end
 ---Closes the socket (and removes its Unix socket file).
 function Datagram:close()
     close_socket(self)
-    if self.path and not self.removed then
-        self.removed = true
-        os.remove(self.path)
-    end
+    remove_socket_file(self)
 end
 
 ---The descriptor.
@@ -1158,24 +1179,49 @@ local function check_mode(mode, func)
     return bits
 end
 
+-- A Unix socket file's absolute path (a relative one names another file
+-- after a chdir).
+local function absolute(path)
+    if path:sub(1, 1) == "/" then return path end
+    local cwd = core.getcwd()
+    return cwd and cwd .. "/" .. path or path
+end
+
 -- Binds a Unix socket to `path`. A socket file nobody listens on (a server
--- that died) is replaced unless `replace` is false; anything else that is
--- there is left alone ("address_in_use"). Then the file gets `mode`.
+-- that died: a connect is refused) is replaced unless `replace` is false;
+-- anything else is left alone ("address_in_use"), and nothing is removed
+-- if another took its place meanwhile. The file is created under a umask
+-- that keeps it private, then gets `mode`. -> the file's absolute path and
+-- identity (nil for an abstract name), or nil, message, code.
 local function bind_unix(sock, path, kind, opts)
-    local ok, message, code = sock:bind(path)
     local abstract = path:sub(1, 1) == "@"
-    if not ok and code == "address_in_use" and not abstract and opts.replace ~= false
-        and core.file_type(path) == "socket" then
-        local probe = core.socket("unix", kind)
-        local live = probe and probe:connect(path)
-        if probe then probe:close() end
-        if live == nil then                       -- refused: a stale file
-            os.remove(path)
-            ok, message, code = sock:bind(path)
+    local mask = opts.mode and 63 or nil              -- 077: nobody else until chmod
+    local ok, message, code = sock:bind(path, nil, mask)
+    if not ok and code == "address_in_use" and not abstract and opts.replace ~= false then
+        local kind_there, identity = core.file_type(path)
+        if kind_there == "socket" then
+            local probe = core.socket("unix", kind)
+            local live, _, probe_code
+            if probe then live, _, probe_code = probe:connect(path) end
+            if probe then probe:close() end
+            if live == nil and probe_code == "refused" and core.unlink_socket(path, identity) then
+                ok, message, code = sock:bind(path, nil, mask)
+            end
         end
     end
-    if ok and opts.mode and not abstract then ok, message, code = core.chmod(path, opts.mode) end
-    return ok, message, code
+    if not ok then return nil, message, code end
+    if abstract then return true end
+    local file = absolute(path)
+    local _, identity = core.file_type(file)
+    if not identity then return nil, "the socket file is gone", "not_found" end
+    if opts.mode then
+        ok, message, code = core.chmod_socket(file, identity, opts.mode)
+        if not ok then
+            core.unlink_socket(file, identity)
+            return nil, message, code
+        end
+    end
+    return file, identity
 end
 
 ---Connects to a Unix stream socket: a path, or `"@name"` in Linux's
@@ -1228,14 +1274,20 @@ function net.unix.listen(path, opts)
     local mode = check_mode(opts.mode, "listen")
     local sock, message, code = core.socket("unix", "stream")
     if not sock then return nil, ("net.unix.listen: %s: %s"):format(path, message), code end
-    local ok
-    ok, message, code = bind_unix(sock, path, "stream", {replace = opts.replace, mode = mode})
-    if ok then ok, message, code = sock:listen(opts.backlog) end
+    local file, identity
+    file, identity, code = bind_unix(sock, path, "stream", {replace = opts.replace, mode = mode})
+    local ok = file ~= nil
+    if ok then
+        ok, message, code = sock:listen(opts.backlog)
+        if not ok and identity then core.unlink_socket(file, identity) end
+    else
+        message = identity
+    end
     if not ok then
         sock:close()
         return nil, ("net.unix.listen: %s: %s"):format(path, message), code
     end
-    local server = setmetatable({sock = sock, kind = "unix", path = path:sub(1, 1) ~= "@" and path or nil}, Server)
+    local server = setmetatable({sock = sock, kind = "unix", file = identity and file, identity = identity}, Server)
     return server
 end
 
@@ -1257,15 +1309,17 @@ function net.unix.bind(path, opts)
     local mode = check_mode(opts.mode, "bind")
     local sock, message, code = core.socket("unix", "datagram")
     if not sock then return nil, ("net.unix.bind: %s"):format(message), code end
+    local file, identity
     if path then
-        local ok
-        ok, message, code = bind_unix(sock, path, "datagram", {replace = opts.replace, mode = mode})
-        if not ok then
+        file, identity, code = bind_unix(sock, path, "datagram", {replace = opts.replace, mode = mode})
+        if not file then
             sock:close()
-            return nil, ("net.unix.bind: %s: %s"):format(path, message), code
+            return nil, ("net.unix.bind: %s: %s"):format(path, identity), code
         end
     end
-    return new_datagram(sock, "unix", path and path:sub(1, 1) ~= "@" and path or nil)
+    local datagram = new_datagram(sock, "unix")
+    if type(identity) == "string" then datagram.file, datagram.identity = file, identity end
+    return datagram
 end
 
 ---Joins a multicast group on an interface (a name like `"eth0"`, or the

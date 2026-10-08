@@ -475,6 +475,8 @@ typedef struct {
     int fd;
     int family;      /* AF_INET, AF_INET6, AF_UNIX */
     int pending_err; /* an error recv met after returning data: the next recv's */
+    char *datagram;  /* recvfrom's buffer, kept and grown: a flood of datagrams allocates nothing */
+    size_t datagram_size;
 } Socket;
 
 /* nil, reason (strerror, first letter lowered), code. A kernel's
@@ -518,6 +520,8 @@ static Socket *push_socket(lua_State *L, int fd, int family) {
     sock->fd = fd;
     sock->family = family;
     sock->pending_err = 0;
+    sock->datagram = NULL;
+    sock->datagram_size = 0;
     luaL_getmetatable(L, SOCKET_TYPE);
     lua_setmetatable(L, -2);
     return sock;
@@ -661,8 +665,19 @@ static int sock_bind(lua_State *L) {
         return closed(L);
     struct sockaddr_storage address;
     socklen_t len = to_sockaddr(L, sock, 2, &address);
-    if (bind(sock->fd, (struct sockaddr *)&address, len) != 0)
-        return fail(L, errno);
+    /* sock:bind(path, nil, mask): a Unix socket file is created with the
+     * umask `mask` (process-wide for the call): it never exists with
+     * looser permissions than asked. */
+    int masked = sock->family == AF_UNIX && lua_isnumber(L, 4);
+    mode_t old = 0;
+    if (masked)
+        old = umask((mode_t)lua_tointeger(L, 4));
+    int r = bind(sock->fd, (struct sockaddr *)&address, len);
+    int err = errno;
+    if (masked)
+        umask(old);
+    if (r != 0)
+        return fail(L, err);
     lua_pushboolean(L, 1);
     return 1;
 }
@@ -810,7 +825,14 @@ static int sock_recvfrom(lua_State *L) {
         return closed(L);
     lua_Integer max = luaL_checkinteger(L, 2);
     luaL_argcheck(L, max > 0 && max <= 16 * 1024 * 1024, 2, "1 byte to 16 MiB expected");
-    char *buffer = (char *)lua_newuserdata(L, (size_t)max); /* freed by the GC: never leaked */
+    if (sock->datagram_size < (size_t)max) {
+        char *grown = realloc(sock->datagram, (size_t)max);
+        if (!grown)
+            return luaL_error(L, "net: out of memory");
+        sock->datagram = grown;
+        sock->datagram_size = (size_t)max;
+    }
+    char *buffer = sock->datagram;
     struct sockaddr_storage address;
     socklen_t len = sizeof address;
     memset(&address, 0, sizeof address);
@@ -856,6 +878,9 @@ static int sock_close(lua_State *L) {
         close(sock->fd);
         sock->fd = -1;
     }
+    free(sock->datagram);
+    sock->datagram = NULL;
+    sock->datagram_size = 0;
     return 0;
 }
 
@@ -922,23 +947,29 @@ static int sock_set(lua_State *L) {
         int value = (int)hops;
         r = sock->family == AF_INET6 ? setsockopt(sock->fd, IPPROTO_IPV6, IPV6_MULTICAST_HOPS, &value, sizeof value)
                                      : setsockopt(sock->fd, IPPROTO_IP, IP_MULTICAST_TTL, &value, sizeof value);
+        if (r == 0 && sock->family == AF_INET6) /* dual stack: IPv4 datagrams follow the IPv4 option */
+            setsockopt(sock->fd, IPPROTO_IP, IP_MULTICAST_TTL, &value, sizeof value);
         break;
     }
     case 8:
         r = sock->family == AF_INET6 ? setsockopt(sock->fd, IPPROTO_IPV6, IPV6_MULTICAST_LOOP, &on, sizeof on)
                                      : setsockopt(sock->fd, IPPROTO_IP, IP_MULTICAST_LOOP, &on, sizeof on);
+        if (r == 0 && sock->family == AF_INET6)
+            setsockopt(sock->fd, IPPROTO_IP, IP_MULTICAST_LOOP, &on, sizeof on);
         break;
     case 9: {
         unsigned index = if_nametoindex(luaL_checkstring(L, 3));
         if (index == 0)
             return fail(L, errno ? errno : ENODEV);
+        struct ip_mreqn request;
+        memset(&request, 0, sizeof request);
+        request.imr_ifindex = (int)index;
         if (sock->family == AF_INET6) {
             int value = (int)index;
             r = setsockopt(sock->fd, IPPROTO_IPV6, IPV6_MULTICAST_IF, &value, sizeof value);
+            if (r == 0)
+                setsockopt(sock->fd, IPPROTO_IP, IP_MULTICAST_IF, &request, sizeof request);
         } else {
-            struct ip_mreqn request;
-            memset(&request, 0, sizeof request);
-            request.imr_ifindex = (int)index;
             r = setsockopt(sock->fd, IPPROTO_IP, IP_MULTICAST_IF, &request, sizeof request);
         }
         break;
@@ -1023,24 +1054,66 @@ static void register_socket_type(lua_State *L) {
     lua_pop(L, 1);
 }
 
-/* file_type(path) -> "socket" | "other" | nil (nothing there): lstat. */
-static int c_file_type(lua_State *L) {
+/* The identity of what is at a path (lstat: device and inode) as text;
+ * 0 when nothing is there. */
+static int identity_of(const char *path, char *out, size_t size, int *is_socket) {
     struct stat info;
-    if (lstat(luaL_checkstring(L, 1), &info) != 0) {
-        lua_pushnil(L);
-        return 1;
-    }
-    lua_pushstring(L, S_ISSOCK(info.st_mode) ? "socket" : "other");
+    if (lstat(path, &info) != 0)
+        return 0;
+    snprintf(out, size, "%llu:%llu", (unsigned long long)info.st_dev, (unsigned long long)info.st_ino);
+    *is_socket = S_ISSOCK(info.st_mode);
     return 1;
 }
 
-/* chmod(path, mode) -> true | nil, reason, code */
-static int c_chmod(lua_State *L) {
-    lua_Integer mode = luaL_checkinteger(L, 2);
-    luaL_argcheck(L, mode >= 0 && mode <= 07777, 2, "permission bits expected");
-    if (chmod(luaL_checkstring(L, 1), (mode_t)mode) != 0)
+/* file_type(path) -> "socket" | "other", identity | nil (nothing there) */
+static int c_file_type(lua_State *L) {
+    char id[64];
+    int is_socket;
+    if (!identity_of(luaL_checkstring(L, 1), id, sizeof id, &is_socket)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushstring(L, is_socket ? "socket" : "other");
+    lua_pushstring(L, id);
+    return 2;
+}
+
+/* unlink_socket(path, identity) -> whether it removed it: only the socket
+ * file of that identity (the one bound), never anything else that took its
+ * place. */
+static int c_unlink_socket(lua_State *L) {
+    const char *path = luaL_checkstring(L, 1);
+    const char *expected = luaL_checkstring(L, 2);
+    char id[64];
+    int is_socket;
+    int same = identity_of(path, id, sizeof id, &is_socket) && is_socket && strcmp(id, expected) == 0;
+    lua_pushboolean(L, same && unlink(path) == 0);
+    return 1;
+}
+
+/* chmod_socket(path, identity, mode) -> true | nil, reason, code: only the
+ * socket file of that identity (a symlink put in its place is refused). */
+static int c_chmod_socket(lua_State *L) {
+    const char *path = luaL_checkstring(L, 1);
+    const char *expected = luaL_checkstring(L, 2);
+    lua_Integer mode = luaL_checkinteger(L, 3);
+    luaL_argcheck(L, mode >= 0 && mode <= 07777, 3, "permission bits expected");
+    char id[64];
+    int is_socket;
+    if (!identity_of(path, id, sizeof id, &is_socket) || !is_socket || strcmp(id, expected) != 0)
+        return fail(L, EEXIST);
+    if (chmod(path, (mode_t)mode) != 0)
         return fail(L, errno);
     lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* getcwd() -> the current directory | nil, reason, code */
+static int c_getcwd(lua_State *L) {
+    char path[4096];
+    if (!getcwd(path, sizeof path))
+        return fail(L, errno);
+    lua_pushstring(L, path);
     return 1;
 }
 
@@ -1058,10 +1131,28 @@ static int prefix_of(const unsigned char *mask, size_t size) {
 
 /* interfaces() -> {{name, up, loopback, addresses = {{bytes, prefix}, ...}}, ...}
  * | nil, reason, code (getifaddrs; one entry per interface, in its order). */
+#define IFADDRS_TYPE "std.net.ifaddrs"
+
+static int ifaddrs_gc(lua_State *L) {
+    struct ifaddrs **list = (struct ifaddrs **)luaL_checkudata(L, 1, IFADDRS_TYPE);
+    if (*list) {
+        freeifaddrs(*list);
+        *list = NULL;
+    }
+    return 0;
+}
+
 static int c_interfaces(lua_State *L) {
+    /* The list is held by a userdata that frees it when collected: a Lua
+     * allocation that fails below cannot leak it. */
+    struct ifaddrs **guard = (struct ifaddrs **)lua_newuserdata(L, sizeof *guard);
+    *guard = NULL;
+    luaL_getmetatable(L, IFADDRS_TYPE);
+    lua_setmetatable(L, -2);
     struct ifaddrs *list;
     if (getifaddrs(&list) != 0)
         return fail(L, errno);
+    *guard = list;
     lua_newtable(L);
     int count = 0;
     for (struct ifaddrs *ifa = list; ifa; ifa = ifa->ifa_next) {
@@ -1113,6 +1204,7 @@ static int c_interfaces(lua_State *L) {
         lua_pop(L, 2);
     }
     freeifaddrs(list);
+    *guard = NULL;
     return 1;
 }
 
@@ -1138,6 +1230,10 @@ int luaopen_std_net_native(lua_State *L) {
     lua_setfield(L, -2, "__index");
     lua_pop(L, 1);
     register_socket_type(L);
+    luaL_newmetatable(L, IFADDRS_TYPE);
+    lua_pushcfunction(L, ifaddrs_gc);
+    lua_setfield(L, -2, "__gc");
+    lua_pop(L, 1);
 
     static const luaL_Reg functions[] = {
         {"pton", c_pton},
@@ -1149,7 +1245,9 @@ int luaopen_std_net_native(lua_State *L) {
         {"socket", c_socket},
         {"now", c_now},
         {"file_type", c_file_type},
-        {"chmod", c_chmod},
+        {"unlink_socket", c_unlink_socket},
+        {"chmod_socket", c_chmod_socket},
+        {"getcwd", c_getcwd},
         {"interfaces", c_interfaces},
         {NULL, NULL},
     };

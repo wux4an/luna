@@ -632,6 +632,14 @@ test.describe("UDP", function()
         test.eq(select(3, a:receive_from({timeout = 0.2})), "timeout")
         a:close()
         sender:close()
+        -- A dual-stack socket's options reach its IPv4 datagrams too.
+        local dual = assert(net.udp.bind("*", 0, {reuse_port = true, multicast_loop = true,
+                                                 multicast_interface = "lo"}))
+        local _, dual_port = dual:address()
+        assert(dual:join(group, "lo"))
+        assert(dual:send_to("to myself", group, dual_port))
+        test.eq((dual:receive_from({timeout = 5})), "to myself")
+        dual:close()
     end)
 end)
 
@@ -644,5 +652,85 @@ test.describe("interfaces", function()
         assert(lo, "no lo")
         test.eq({lo.up, lo.loopback, contains(lo.addresses, "127.0.0.1/8")}, {true, true, true})
         for _, address in ipairs(lo.addresses) do assert(net.cidr(address), address) end
+    end)
+end)
+
+test.describe("found by the second review", function()
+    local DIR = assert(fs.temp_dir())
+    test.after_all(function() fs.remove(DIR, {recursive = true}) end)
+
+    test("close removes its own socket file only", function()
+        -- After a chdir, a relative path names another file: left alone.
+        local a, b = DIR .. "/a", DIR .. "/b"
+        assert(fs.mkdir(a))
+        assert(fs.mkdir(b))
+        assert(fs.write(b .. "/app.sock", "a regular file"))
+        local cwd = env.cwd()
+        assert(env.chdir(a))
+        local server = assert(net.unix.listen("app.sock"))
+        assert(env.chdir(b))
+        server:close()
+        assert(env.chdir(cwd))
+        test.eq({fs.read(b .. "/app.sock"), fs.exists(a .. "/app.sock")}, {"a regular file", false})
+        -- A socket another server bound at the path after ours was removed.
+        local p = DIR .. "/shared.sock"
+        local first = assert(net.unix.listen(p))
+        os.remove(p)
+        local second = assert(net.unix.listen(p))
+        first:close()
+        test.eq(assert(fs.stat(p)).type, "socket")
+        second:close()
+        test.eq(fs.exists(p), false)
+    end)
+
+    test("a live socket is never taken over", function()
+        local p = DIR .. "/live.sock"
+        local server = assert(net.unix.listen(p, {backlog = 1}))
+        test.eq(select(3, net.unix.bind(p)), "address_in_use")        -- a datagram probe: wrong type, not stale
+        local held = {}
+        for _ = 1, 4 do held[#held + 1] = net.unix.connect(p) end       -- fill the backlog
+        test.eq(select(3, net.unix.listen(p)), "address_in_use")
+        for _, conn in ipairs(held) do if conn then conn:close() end end
+        -- The first server still owns the path: what waits in its queue is
+        -- accepted, then a new client reaches it.
+        local queued = server:accept({timeout = 0.1})
+        while queued do queued:close() queued = server:accept({timeout = 0.1}) end
+        local conn = assert(net.unix.connect(p))
+        local accepted = assert(server:accept({timeout = 5}))
+        accepted:close()
+        conn:close()
+        server:close()
+    end)
+
+    test("a write's timeout also covers waiting for another task's write", function()
+        local server = assert(net.tcp.listen("127.0.0.1", 0))           -- nobody reads: writes block
+        local _, port = server:address()
+        local conn = assert(net.tcp.connect("127.0.0.1", port))
+        local stuck = async.spawn(function() return conn:write(("x"):rep(64 * 1024 * 1024)) end)
+        async.sleep(0.05)
+        local started = async.now()
+        test.eq(select(3, conn:write("y", {timeout = 0.2})), "timeout")
+        assert(async.now() - started < 1)
+        stuck:cancel()
+        pcall(stuck.wait, stuck)
+        conn:close()
+        server:close()
+    end)
+
+    test("datagrams: errors name the call, a big max is an argument error", function()
+        local sock = assert(net.udp.bind("127.0.0.1", 0))
+        local _, message, code = sock:send_to("x", "bad name", 9)
+        test.eq({code, message:find("^net%.send_to") ~= nil}, {"invalid", true})
+        test.raises(function() sock:receive_from({max = 32 * 1024 * 1024}) end, "max")
+        sock:close()
+    end)
+
+    test("a CRLF line of exactly max bytes is not too long", function()
+        local server, port = serve(function(conn) conn:write("abcde\r\nabcdef\r\n") conn:close() end)
+        local conn = assert(net.tcp.connect("127.0.0.1", port))
+        test.eq({conn:read_line({max = 5})}, {"abcde"})
+        test.eq(select(3, conn:read_line({max = 5})), "too_long")
+        conn:close()
+        server:close()
     end)
 end)
