@@ -212,6 +212,6 @@ threads. Runs as a binary on the three targets.
 27. What is safe in a thread (found by the review of T5): @std modules
     keep no state between calls except these. `@std.hash`'s tables are
     built once (`pthread_once`); `@std.process`'s registry of child groups
-    takes a mutex. `@std.crypto` is not safe to use in two threads at once
-    (TF-PSA-Crypto is built without `MBEDTLS_THREADING_C`); `env.set`
+    takes a mutex. `@std.crypto` is built with TF-PSA-Crypto's threading
+    (`MBEDTLS_THREADING_C`, pthread; the user's choice); `env.set`
     against `os.getenv` in another thread, and `os.date`, race in libc.
