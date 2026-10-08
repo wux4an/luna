@@ -48,10 +48,14 @@ url.decode("a%20b")              --> "a b"
   form the standard accepts (`0x7f.1`, `2130706433`), IPv6 compressed as
   RFC 5952 says, opaque hosts and paths for other schemes, percent-encode
   sets per component. Failure is `nil, message, "invalid"`.
-- Non-ASCII hosts: lowercased and NFC (`@std.utf8`), then punycode per
-  label (`xn--`). The full mapping of UTS #46 (IDNA) is not included:
-  the standard's tests that need it are excluded by name, with the
-  reason.
+- Non-ASCII hosts: the part of UTS #46 (IDNA) that needs no table —
+  full-width forms to ASCII, the ideographic dots, ignored code points
+  dropped (soft hyphen, zero-width space…), disallowed ones refused
+  (U+FFFD, noncharacters, C1 controls) — then lowercase and NFC
+  (`@std.utf8`) and punycode per label (`xn--`, which must round-trip).
+  The rest of the mapping (NFKC, which `@std.utf8` lacks, and the
+  validity of what an `xn--` label decodes to) is not included: 7 of the
+  standard's 819 cases need it and are excluded by name, with the reason.
 - `url.build` assembles an href from parts and parses it: what it returns
   is always what `parse` would give back. `query` is a string or a table
   (`url.query.encode`).
@@ -90,3 +94,6 @@ encode. Runs as a binary on the three targets.
    only links `@std.utf8` besides.
 3. No setters (`u.path = …`): a URL is a value; `url.build` and
    `url.parse(relative, base)` make new ones.
+4. The test data is the web-platform-tests' cases as servo's rust-url
+   carries them (v2.5.4): their path set does not encode `^` yet, and
+   this module follows them.
