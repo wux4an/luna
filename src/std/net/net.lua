@@ -374,4 +374,523 @@ function net.hostname()
     return assert(core.hostname())
 end
 
+-- Connections and servers -------------------------------------------------------
+
+local READ_SIZE = 65536
+local LINE_MAX = 64 * 1024
+local ALL_MAX = 64 * 1024 * 1024
+
+local function deadline_of(opts, func)
+    local timeout = check_timeout(opts, func)
+    return timeout and core.now() + timeout
+end
+
+local function left(deadline)
+    return deadline and math.max(0, deadline - core.now())
+end
+
+-- The text of an address the core answered (an IPv4-mapped one as IPv4).
+local function host_text(raw)
+    if #raw == 16 and raw:sub(1, 12) == MAPPED then return format_v4(raw:sub(13)) end
+    return tostring(new_ip(raw))
+end
+
+-- What connections and servers share: a socket of the core, and closing it
+-- while a task waits on it. epoll forgets a closed descriptor without waking
+-- its waiter, so close() shuts the socket down (which wakes it) and that
+-- waiter closes it when it returns.
+local function socket_wait(self, mode, deadline, func)
+    self.waiters = (self.waiters or 0) + 1
+    local ok, ready, message, code = pcall(wait, {self.sock:fd(), mode}, left(deadline), func)
+    self.waiters = self.waiters - 1
+    if self.closed and self.waiters == 0 then self.sock:close() end
+    if not ok then error(ready, 0) end
+    if self.closed then return nil, ("net.%s: the socket is closed"):format(func), "closed" end
+    return ready, message, code
+end
+
+local function close_socket(self)
+    if self.closed then return end
+    self.closed = true
+    if (self.waiters or 0) > 0 then
+        self.sock:shutdown("both")
+    else
+        self.sock:close()
+    end
+end
+
+local function closed_error(func)
+    return nil, ("net.%s: the socket is closed"):format(func), "closed"
+end
+
+-- The core's error, with the call's name.
+local function failed(func, message, code)
+    return nil, ("net.%s: %s"):format(func, message), code
+end
+
+local function address_of(self, which)
+    local raw, port = self.sock:address(which)
+    if raw == nil then return nil, port end
+    if self.kind == "unix" then return raw end
+    return host_text(raw), port
+end
+
+---A connection (TCP or a Unix stream): buffered reads, writes that send
+---everything, and every wait bounded by `opts.timeout` (seconds).
+---@class std.net.conn
+---@field package sock userdata
+---@field package kind "tcp"|"unix"
+---@field package buffer string
+---@field package at integer
+---@field package closed boolean?
+---@field package waiters integer?
+local Conn = {}
+Conn.__index = Conn
+
+local function new_conn(sock, kind)
+    local conn = setmetatable({sock = sock, kind = kind, buffer = "", at = 1}, Conn)
+    return conn
+end
+
+local function available(self)
+    return #self.buffer - self.at + 1
+end
+
+local function take(self, n)
+    local data = self.buffer:sub(self.at, self.at + n - 1)
+    self.at = self.at + n
+    if self.at > #self.buffer then self.buffer, self.at = "", 1 end
+    return data
+end
+
+-- Reads more into the buffer: true, false at the end, or nil, message, code.
+local function fill(self, deadline, func)
+    while true do
+        if self.closed then return closed_error(func) end
+        local data, message, code = self.sock:recv(READ_SIZE)
+        if data == false then
+            local ready
+            ready, message, code = socket_wait(self, "r", deadline, func)
+            if not ready then return nil, message, code end
+        elseif data == nil then
+            return failed(func, message, code)
+        elseif data == "" then
+            return false
+        else
+            if self.at > 1 then self.buffer, self.at = self.buffer:sub(self.at), 1 end
+            self.buffer = self.buffer .. data
+            return true
+        end
+    end
+end
+
+---Up to `n` bytes (65536 by default): what has arrived, waiting for at
+---least one; `nil` at the end, or `nil, message, code`.
+---@param n? integer
+---@param opts? {timeout?: number}
+---@return string|nil data
+---@return string? message
+---@return string? code
+function Conn:read(n, opts)
+    n = n or READ_SIZE
+    if type(n) ~= "number" or n < 1 then arg_error(1, "read", "a positive size", n) end
+    local deadline = deadline_of(opts or {}, "read")
+    if available(self) == 0 then
+        local more, message, code = fill(self, deadline, "read")
+        if more == false then return nil end
+        if not more then return nil, message, code end
+    end
+    return take(self, math.min(n, available(self)))
+end
+
+---Exactly `n` bytes; `nil, message, "closed"` if the peer ends first.
+---@param n integer
+---@param opts? {timeout?: number}
+---@return string|nil data
+---@return string? message
+---@return string? code
+function Conn:read_exact(n, opts)
+    if type(n) ~= "number" or n < 0 then arg_error(1, "read_exact", "a size", n) end
+    local deadline = deadline_of(opts or {}, "read_exact")
+    while available(self) < n do
+        local more, message, code = fill(self, deadline, "read_exact")
+        if more == false then return nil, "net.read_exact: the connection ended", "closed" end
+        if not more then return nil, message, code end
+    end
+    return take(self, n)
+end
+
+---The next line without `"\n"` or `"\r\n"` (the last one may lack it);
+---`nil` at the end; `"too_long"` past `opts.max` bytes (64 KiB).
+---@param opts? {timeout?: number, max?: integer}
+---@return string|nil line
+---@return string? message
+---@return string? code
+function Conn:read_line(opts)
+    opts = opts or {}
+    local max = opts.max or LINE_MAX
+    local deadline = deadline_of(opts, "read_line")
+    local from = self.at
+    while true do
+        local at = self.buffer:find("\n", from, true)
+        if at and at - self.at > max then at = nil end    -- longer than max: too_long below
+        if at then
+            local line = take(self, at - self.at + 1):sub(1, -2)
+            if line:sub(-1) == "\r" then line = line:sub(1, -2) end
+            return line
+        end
+        if available(self) > max then
+            return nil, ("net.read_line: a line longer than %d bytes"):format(max), "too_long"
+        end
+        from = #self.buffer + 1 - (self.at - 1)   -- where the next search starts, after a fill
+        local more, message, code = fill(self, deadline, "read_line")
+        from = self.at + (from - 1)
+        if more == false then
+            if available(self) == 0 then return nil end
+            local line = take(self, available(self))
+            if line:sub(-1) == "\r" then line = line:sub(1, -2) end
+            return line
+        end
+        if not more then return nil, message, code end
+    end
+end
+
+---Everything until the peer closes; `"too_long"` past `opts.max` bytes
+---(64 MiB).
+---@param opts? {timeout?: number, max?: integer}
+---@return string|nil data
+---@return string? message
+---@return string? code
+function Conn:read_all(opts)
+    opts = opts or {}
+    local max = opts.max or ALL_MAX
+    local deadline = deadline_of(opts, "read_all")
+    local chunks, total = {}, 0
+    while true do
+        if available(self) > 0 then
+            total = total + available(self)
+            if total > max then
+                return nil, ("net.read_all: more than %d bytes"):format(max), "too_long"
+            end
+            chunks[#chunks + 1] = take(self, available(self))
+        end
+        local more, message, code = fill(self, deadline, "read_all")
+        if more == false then return table.concat(chunks) end
+        if not more then return nil, message, code end
+    end
+end
+
+---An iterator of lines (as `read_line`), raising on errors. In a task call
+---it by hand: Lua 5.1 cannot wait inside a `for` iterator.
+---
+---```lua
+---for line in conn:lines() do print(line) end
+---```
+---@param opts? {timeout?: number, max?: integer}
+---@return fun(): string?
+function Conn:lines(opts)
+    return function()
+        local line, message = self:read_line(opts)
+        if line == nil and message then error(message, 2) end
+        return line
+    end
+end
+
+---Sends all of `data`: `true`, or `nil, message, code` (`closed`, `reset`,
+---`timeout`…). Never raises SIGPIPE.
+---@param data string
+---@param opts? {timeout?: number}
+---@return true|nil sent
+---@return string? message
+---@return string? code
+function Conn:write(data, opts)
+    if type(data) ~= "string" then arg_error(1, "write", "string", data) end
+    local deadline = deadline_of(opts or {}, "write")
+    local from = 1
+    while from <= #data do
+        if self.closed then return closed_error("write") end
+        local sent, message, code = self.sock:send(data, from)
+        if sent == false then
+            local ready
+            ready, message, code = socket_wait(self, "w", deadline, "write")
+            if not ready then return nil, message, code end
+        elseif sent == nil then
+            return failed("write", message, code)
+        else
+            from = from + sent
+        end
+    end
+    return true
+end
+
+---Half-closes the connection: `"write"` (the peer reads the end),
+---`"read"` or `"both"`.
+---@param how "read"|"write"|"both"
+---@return true|nil done
+---@return string? message
+---@return string? code
+function Conn:shutdown(how)
+    local ok, message, code = self.sock:shutdown(how)
+    if not ok then return failed("shutdown", message, code) end
+    return true
+end
+
+---Closes the connection (again: nothing); a task waiting on it gets
+---`"closed"`.
+function Conn:close()
+    close_socket(self)
+end
+
+---This end's address: host and port (a Unix connection: its path).
+---@return string|nil host
+---@return integer|string? port
+function Conn:local_address() return address_of(self, "local") end
+
+---The peer's address: host and port (a Unix connection: its path).
+---@return string|nil host
+---@return integer|string? port
+function Conn:remote_address() return address_of(self, "remote") end
+
+local CONN_OPTIONS = {nodelay = true, keepalive = true, linger = true}
+
+---Sets options: `nodelay` (boolean), `keepalive` (seconds or `false`),
+---`linger` (seconds or `false`).
+---@param opts {nodelay?: boolean, keepalive?: number|false, linger?: number|false}
+---@return true|nil done
+---@return string? message
+---@return string? code
+function Conn:set(opts)
+    if type(opts) ~= "table" then arg_error(1, "set", "table", opts) end
+    for name, value in pairs(opts) do
+        if not CONN_OPTIONS[name] then error(("bad argument #1 to 'set' (unknown option %q)"):format(tostring(name)), 2) end
+        local ok, message, code = self.sock:set(name, value)
+        if not ok then return failed("set", message, code) end
+    end
+    return true
+end
+
+---The descriptor, for modules that wrap a connection (@std.tls).
+---@return integer
+function Conn:fd() return self.sock:fd() end
+
+---A server: `accept` gives the next connection.
+---@class std.net.server
+---@field package sock userdata
+---@field package kind "tcp"|"unix"
+---@field package path string?
+---@field package closed boolean?
+---@field package waiters integer?
+local Server = {}
+Server.__index = Server
+
+---The next connection, waiting for it; `nil, message, code`
+---(`"closed"` once the server is closed).
+---@param opts? {timeout?: number}
+---@return std.net.conn|nil conn
+---@return string? message
+---@return string? code
+function Server:accept(opts)
+    local deadline = deadline_of(opts or {}, "accept")
+    while true do
+        if self.closed then return closed_error("accept") end
+        local sock, message, code = self.sock:accept()
+        if sock == false then
+            local ready
+            ready, message, code = socket_wait(self, "r", deadline, "accept")
+            if not ready then return nil, message, code end
+        elseif sock == nil then
+            if self.closed then return closed_error("accept") end
+            return failed("accept", message, code)
+        else
+            return new_conn(sock, self.kind)
+        end
+    end
+end
+
+---The address bound: host and port (port 0 asked for any), or the path.
+---@return string|nil host
+---@return integer|string? port
+function Server:address() return address_of(self, "local") end
+
+---Stops listening (again: nothing); a task waiting in `accept` gets
+---`"closed"`.
+function Server:close()
+    close_socket(self)
+    if self.path and not self.removed then
+        self.removed = true
+        os.remove(self.path)
+    end
+end
+
+---The descriptor.
+---@return integer
+function Server:fd() return self.sock:fd() end
+
+-- TCP ---------------------------------------------------------------------------
+
+net.tcp = {}
+
+local function check_port(port, n, func, lowest)
+    if type(port) ~= "number" or port % 1 ~= 0 or port < lowest or port > 65535 then
+        error(("bad argument #%d to '%s' (port: an integer from %d to 65535 expected, got %s)"):format(n, func, lowest,
+              tostring(port)), 3)
+    end
+end
+
+-- RFC 8305's order: the families alternate, starting with the first one.
+local function interleave(addresses)
+    local first = assert(net.ip(addresses[1])).version
+    local same, other = {}, {}
+    for _, text in ipairs(addresses) do
+        local list = assert(net.ip(text)).version == first and same or other
+        list[#list + 1] = text
+    end
+    local order = {}
+    for i = 1, math.max(#same, #other) do
+        order[#order + 1] = same[i]
+        order[#order + 1] = other[i]
+    end
+    return order
+end
+
+local ATTEMPT_DELAY = 0.25
+
+-- Connects to the addresses as RFC 8305 says: the next attempt starts
+-- 250 ms after the last if none has answered, at once after a failure; the
+-- first to connect wins. -> a socket, or nil, message, code.
+local function happy_eyeballs(order, port, deadline, attempts)
+    local i, next_at, last_message, last_code = 1, core.now(), "no address", "not_found"
+    while true do
+        local now = core.now()
+        if deadline and now >= deadline then return nil, "timeout", "timeout" end
+        if order[i] and now >= next_at then
+            local ip = assert(net.ip(order[i]))
+            i = i + 1
+            local sock, message, code = core.socket(ip.version == 4 and "ipv4" or "ipv6", "stream")
+            local r
+            if sock then r, message, code = sock:connect(ip.raw, port) end
+            if r == true then return sock end
+            if r == false then
+                attempts[#attempts + 1] = sock
+                next_at = now + ATTEMPT_DELAY
+            else
+                if sock then sock:close() end
+                last_message, last_code, next_at = message, code, now
+            end
+        elseif #attempts == 0 then
+            if not order[i] then return nil, last_message, last_code end
+        else
+            local limit = left(deadline)
+            if order[i] then
+                local until_next = math.max(0, next_at - now)
+                if not limit or until_next < limit then limit = until_next end
+            end
+            local list = {}
+            for _, sock in ipairs(attempts) do
+                list[#list + 1] = sock:fd()
+                list[#list + 1] = "w"
+            end
+            local fd = wait(list, limit, "tcp.connect")
+            for k, sock in ipairs(attempts) do
+                if fd and sock:fd() == fd then
+                    table.remove(attempts, k)
+                    local ok, message, code = sock:connect_result()
+                    if ok then return sock end
+                    sock:close()
+                    last_message, last_code, next_at = message, code, core.now()
+                    break
+                end
+            end
+        end
+    end
+end
+
+---Connects to `host` (a name or an address) on `port`. A name's addresses
+---are tried as RFC 8305 says (happy eyeballs); `opts.timeout` bounds the
+---whole of it, DNS included. `nil, message, code` (`refused`, `timeout`,
+---`not_found`, `unreachable`, `invalid`…).
+---
+---```lua
+---local conn = assert(net.tcp.connect("example.com", 80, {timeout = 5}))
+---```
+---@param host string
+---@param port integer
+---@param opts? {timeout?: number, nodelay?: boolean, keepalive?: number|false}
+---@return std.net.conn|nil conn
+---@return string? message
+---@return string? code
+function net.tcp.connect(host, port, opts)
+    if type(host) ~= "string" then arg_error(1, "connect", "string", host) end
+    check_port(port, 2, "connect", 1)
+    opts = opts or {}
+    local func = "tcp.connect"
+    local deadline = deadline_of(opts, "connect")
+    local addresses, message, code = net.resolve(host, {timeout = left(deadline)})
+    if not addresses then return nil, (message:gsub("^net%.resolve", "net." .. func)), code end
+    if #addresses == 0 then return nil, ("net.%s: %s has no address"):format(func, host), "not_found" end
+    local attempts = {}
+    local ok, sock
+    ok, sock, message, code = pcall(happy_eyeballs, interleave(addresses), port, deadline, attempts)
+    for _, other in ipairs(attempts) do
+        if other ~= sock then other:close() end
+    end
+    if not ok then error(sock, 0) end      -- a cancellation: the attempts are closed
+    if not sock then return nil, ("net.%s: %s port %d: %s"):format(func, host, port, message), code end
+    local conn = new_conn(sock, "tcp")
+    local set = {}
+    for _, name in ipairs({"nodelay", "keepalive"}) do
+        if opts[name] ~= nil then set[name] = opts[name] end
+    end
+    if next(set) then conn:set(set) end
+    return conn
+end
+
+---Listens on `host` (`"*"`: every interface, both families when the system
+---has IPv6) and `port` (0: any; `server:address()` says which). Options:
+---`backlog` (128), `reuse_port`, `v6_only`.
+---
+---```lua
+---local server = assert(net.tcp.listen("*", 8080))
+---local conn = assert(server:accept())
+---```
+---@param host string
+---@param port integer
+---@param opts? {backlog?: integer, reuse_port?: boolean, v6_only?: boolean}
+---@return std.net.server|nil server
+---@return string? message
+---@return string? code
+function net.tcp.listen(host, port, opts)
+    if type(host) ~= "string" then arg_error(1, "listen", "string", host) end
+    check_port(port, 2, "listen", 0)
+    opts = opts or {}
+    local candidates
+    if host == "*" then
+        candidates = {"::", "0.0.0.0"}
+    else
+        local addresses, message, code = net.resolve(host)
+        if not addresses then return nil, (message:gsub("^net%.resolve", "net.tcp.listen")), code end
+        candidates = {addresses[1]}
+    end
+    local message, code
+    for _, address in ipairs(candidates) do
+        local ip = assert(net.ip(address))
+        local sock
+        sock, message, code = core.socket(ip.version == 4 and "ipv4" or "ipv6", "stream")
+        if sock then
+            sock:set("reuse_address", true)
+            if opts.reuse_port then sock:set("reuse_port", true) end
+            if ip.version == 6 then sock:set("v6_only", opts.v6_only == true) end
+            local ok
+            ok, message, code = sock:bind(ip.raw, port)
+            if ok then ok, message, code = sock:listen(opts.backlog) end
+            if ok then
+                local server = setmetatable({sock = sock, kind = "tcp"}, Server)
+                return server
+            end
+            sock:close()
+        end
+    end
+    return nil, ("net.tcp.listen: %s port %d: %s"):format(host, port, message), code
+end
+
 return net

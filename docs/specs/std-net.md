@@ -128,8 +128,13 @@ addresses = {"192.168.1.10/24", "fe80::1/64"}}` per interface.
 - **Errors** follow the convention: `nil, message, code` for what can
   fail at run time, with codes `not_found` (no such host),
   `refused`, `timeout`, `unreachable`, `reset`, `closed`,
-  `address_in_use`, `permission`, `too_long`, `invalid`; wrong arguments
-  raise.
+  `address_in_use`, `unavailable` (an address this system cannot use,
+  like `::1` without IPv6), `permission`, `too_long`, `invalid`; wrong
+  arguments raise. The network codes are mapped in `src/std/errors.h`,
+  so every module reports a refused or reset connection the same way.
+- **Closing while waiting**: epoll forgets a closed descriptor without
+  waking its waiter, so `close()` shuts the socket down first (which wakes
+  a task waiting on it, with `"closed"`) and that task closes it.
 - **Connecting** to a name tries its addresses as RFC 8305 (happy
   eyeballs) does: IPv6 first, the next address 250 ms later if the first
   has not answered, the first to connect wins and the rest are closed.

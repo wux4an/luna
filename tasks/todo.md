@@ -17,7 +17,7 @@ a binary), one commit.
     `timeout`; `reverse`, `hostname`; at most 16 lookups at once; a
     handle collected before its lookup ends leaks nothing.
   - Verify: `std:net,async`.
-- [ ] **T3: TCP** (`native.c`, `net.lua`, test)
+- [x] **T3: TCP** (`native.c`, `net.lua`, test)
   - Acceptance: everything in the spec's "Connections" and "Servers"
     tables for TCP; happy eyeballs; `refused`, `timeout` (connection
     still usable), `closed`, `too_long`; no SIGPIPE; 100 clients in tasks

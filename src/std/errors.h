@@ -68,6 +68,24 @@ static inline const char *luna_std_errno_code(int err) {
         return "invalid";
     case ETIMEDOUT:
         return "timeout";
+    case ECONNREFUSED:
+        return "refused";
+    case ENETUNREACH:
+    case EHOSTUNREACH:
+    case ENETDOWN:
+    case EHOSTDOWN:
+        return "unreachable";
+    case ECONNRESET:
+    case ECONNABORTED:
+        return "reset";
+    case EPIPE:
+    case ENOTCONN:
+        return "closed";
+    case EADDRINUSE:
+        return "address_in_use";
+    case EADDRNOTAVAIL:
+    case EAFNOSUPPORT:
+        return "unavailable";
     default:
         return "io";
     }
