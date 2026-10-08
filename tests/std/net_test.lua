@@ -74,3 +74,80 @@ test.describe("addresses", function()
         end
     end)
 end)
+
+local async = require("@std.async")
+local env = require("@std.env")
+local fs = require("@std.fs")
+local process = require("@std.process")
+
+local LUNA = os.getenv("LUNA") or assert(env.executable())
+
+-- Runs `source` as a program of its own (without @std.async unless it
+-- requires it); -> its result.
+local function program(source)
+    local dir = assert(fs.temp_dir())
+    assert(fs.write(dir .. "/p.lua", 'local net = require("@std.net")\n' .. source))
+    local r = assert(process.run({LUNA, "run", dir .. "/p.lua"}, {timeout = 30}))
+    fs.remove(dir, {recursive = true})
+    return r
+end
+
+local function contains(list, value)
+    for _, v in ipairs(list) do if v == value then return true end end
+    return false
+end
+
+test.describe("DNS", function()
+    test("localhost resolves in a task while the others run", function()
+        local ticks = 0
+        local ticker = async.spawn(function() while true do async.sleep(0.001) ticks = ticks + 1 end end)
+        local addresses = async.spawn(function() return assert(net.resolve("localhost")) end):wait()
+        ticker:cancel()
+        assert(contains(addresses, "127.0.0.1"), table.concat(addresses, " "))
+    end)
+
+    test("literal addresses never reach the resolver; family filters", function()
+        test.eq(net.resolve("10.0.0.1"), {"10.0.0.1"})
+        test.eq(net.resolve("::FFFF:10.0.0.1"), {"::ffff:10.0.0.1"})
+        test.eq({net.resolve("10.0.0.1", {family = "ipv6"})}, {nil, 'net.resolve: "10.0.0.1" is not an ipv6 address',
+                                                              "not_found"})
+        for _, address in ipairs(assert(net.resolve("localhost", {family = "ipv4"}))) do
+            test.eq(assert(net.ip(address)).version, 4)
+        end
+    end)
+
+    test("names that cannot be valid are invalid without a lookup", function()
+        for _, name in ipairs({"", "bad host", ("a"):rep(254), "a..b", "-start.com"}) do
+            test.eq(select(3, net.resolve(name)), "invalid")
+        end
+        test.raises(function() net.resolve("x", {family = "ipx"}) end, "family")
+    end)
+
+    test("reverse and hostname", function()
+        test.eq(net.reverse("127.0.0.1"), "localhost")
+        test.eq(select(3, net.reverse("not an ip")), "invalid")
+        local name = net.hostname()
+        test.eq({type(name), #name > 0}, {"string", true})
+    end)
+
+    test("lookups that time out leave nothing behind", function()
+        local function open_fds()
+            collectgarbage()
+            collectgarbage()
+            return #assert(fs.list("/proc/self/fd"))
+        end
+        local before = open_fds()
+        for _ = 1, 40 do net.resolve("localhost", {timeout = 0}) end
+        async.sleep(0.3)                          -- the lookups end on their own
+        test.eq(open_fds(), before)
+    end)
+
+    test("without @std.async the same calls block", function()
+        local r = program([[
+local addresses = assert(net.resolve("localhost"))
+for _, a in ipairs(addresses) do if a == "127.0.0.1" then print("ok") end end
+print(package.loaded["@std.async"] == nil)
+]])
+        test.eq(r.stdout, "ok\ntrue\n")
+    end)
+end)

@@ -242,4 +242,136 @@ function CIDR:broadcast()
     return new_ip(with_host_bits(self.network.raw, self.prefix, 1))
 end
 
+-- Waiting -----------------------------------------------------------------------
+
+-- Waits until one of `list` ({fd, "r" | "w", ...}) is ready, at most
+-- `timeout` seconds (nil: no limit): fd, mode, or nil, message, "timeout".
+-- With @std.async loaded (never required here: a program without tasks
+-- links nothing more) the other tasks run meanwhile; else poll blocks.
+local function wait(list, timeout, func)
+    local async = package.loaded["@std.async"]
+    local fd, mode
+    if async then
+        local message, code
+        fd, message, code = async.ready(list, timeout)
+        if not fd and code ~= "timeout" then return nil, ("net.%s: %s"):format(func, message), code end
+    else
+        fd, mode = core.wait(list, timeout)
+    end
+    if not fd then return nil, ("net.%s: timeout"):format(func), "timeout" end
+    return fd, mode
+end
+
+local function check_timeout(opts, func)
+    local timeout = opts.timeout
+    if timeout ~= nil and (type(timeout) ~= "number" or timeout ~= timeout or timeout < 0) then
+        error(("bad argument to '%s' (timeout: seconds expected, got %s)"):format(func, tostring(timeout)), 3)
+    end
+    return timeout
+end
+
+-- DNS ---------------------------------------------------------------------------
+
+-- A name the resolver could accept: labels of letters, digits, "-" and "_"
+-- (not starting or ending with "-"), at most 63 bytes, 253 in all.
+local function valid_name(name)
+    if #name == 0 or #name > 253 then return false end
+    for label in (name:gsub("%.$", "") .. "."):gmatch("(.-)%.") do
+        if #label == 0 or #label > 63 or label:find("[^%w%-_]") or label:find("^%-") or label:find("%-$") then
+            return false
+        end
+    end
+    return true
+end
+
+local FAMILIES = {ipv4 = 4, ipv6 = 6}
+
+-- Runs a lookup of the core to its end, waiting for it (and leaving it to
+-- finish on its own after a timeout or a cancellation).
+local function run_lookup(lookup, timeout, func)
+    local ready, message, code = wait({lookup:fd(), "r"}, timeout, func)
+    if not ready then return nil, message, code end
+    return lookup:result()
+end
+
+---The addresses of a name, as text (IPv6 first, as the system orders
+---them), or `nil, message, code` (`not_found`, `unreachable`, `timeout`,
+---`invalid`). The system's resolver answers (`/etc/hosts`,
+---`/etc/resolv.conf`); a literal address is returned as it is.
+---
+---```lua
+---for _, address in ipairs(assert(net.resolve("example.com"))) do print(address) end
+---```
+---@param host string
+---@param opts? {family?: "ipv4"|"ipv6", timeout?: number}
+---@return string[]|nil addresses
+---@return string? message
+---@return string? code
+function net.resolve(host, opts)
+    if type(host) ~= "string" then arg_error(1, "resolve", "string", host) end
+    opts = opts or {}
+    local timeout = check_timeout(opts, "resolve")
+    local family = opts.family
+    if family ~= nil and not FAMILIES[family] then
+        error(('bad argument #2 to \'resolve\' (family: "ipv4" or "ipv6" expected, got %s)'):format(tostring(family)), 2)
+    end
+    local literal = core.pton(host)
+    if literal then
+        local ip = new_ip(literal)
+        if family and FAMILIES[family] ~= ip.version then
+            return nil, ("net.resolve: %q is not an %s address"):format(host, family), "not_found"
+        end
+        return {tostring(ip)}
+    end
+    if not valid_name(host) then
+        return nil, ("net.resolve: %q is not a host name"):format(host), "invalid"
+    end
+    local lookup, message, code = core.resolve(host, family)
+    if not lookup then return nil, message, code end
+    local found
+    found, message, code = run_lookup(lookup, timeout, "resolve")
+    if not found then
+        if code == "timeout" then return nil, message, code end
+        return nil, ("net.resolve: %s: %s"):format(host, message), code
+    end
+    local addresses = {}
+    for i, raw in ipairs(found) do addresses[i] = tostring(new_ip(raw)) end
+    return addresses
+end
+
+---The name of an address (reverse DNS), or `nil, message, code`.
+---
+---```lua
+---print(net.reverse("127.0.0.1"))   -- localhost
+---```
+---@param ip std.net.ip|string
+---@param opts? {timeout?: number}
+---@return string|nil name
+---@return string? message
+---@return string? code
+function net.reverse(ip, opts)
+    opts = opts or {}
+    local timeout = check_timeout(opts, "reverse")
+    if type(ip) == "string" then
+        local parsed, message, code = net.ip(ip)
+        if not parsed then return nil, message, code end
+        ip = parsed
+    end
+    if getmetatable(ip) ~= IP then arg_error(1, "reverse", "an ip or a string", ip) end
+    local lookup, message, code = core.reverse(ip.raw)
+    if not lookup then return nil, message, code end
+    local name
+    name, message, code = run_lookup(lookup, timeout, "reverse")
+    if not name and code ~= "timeout" then
+        return nil, ("net.reverse: %s: %s"):format(tostring(ip), message), code
+    end
+    return name, message, code
+end
+
+---This machine's name.
+---@return string
+function net.hostname()
+    return assert(core.hostname())
+end
+
 return net
