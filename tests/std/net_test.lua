@@ -634,3 +634,15 @@ test.describe("UDP", function()
         sender:close()
     end)
 end)
+
+test.describe("interfaces", function()
+    test("lo is there, up, a loopback, with 127.0.0.1/8", function()
+        local lo
+        for _, iface in ipairs(net.interfaces()) do
+            if iface.name == "lo" then lo = iface end
+        end
+        assert(lo, "no lo")
+        test.eq({lo.up, lo.loopback, contains(lo.addresses, "127.0.0.1/8")}, {true, true, true})
+        for _, address in ipairs(lo.addresses) do assert(net.cidr(address), address) end
+    end)
+end)

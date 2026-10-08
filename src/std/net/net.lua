@@ -1399,4 +1399,27 @@ function net.udp.connect(host, port, opts)
     return new_datagram(sock, "udp", nil, family)
 end
 
+-- Interfaces --------------------------------------------------------------------
+
+---This machine's network interfaces: `{name, up, loopback, addresses}`,
+---each address as a network in CIDR notation (`"192.168.1.10/24"`: the
+---address and its prefix).
+---
+---```lua
+---for _, iface in ipairs(net.interfaces()) do print(iface.name, iface.addresses[1]) end
+---```
+---@return {name: string, up: boolean, loopback: boolean, addresses: string[]}[]|nil interfaces
+---@return string? message
+---@return string? code
+function net.interfaces()
+    local list, message, code = core.interfaces()
+    if not list then return nil, ("net.interfaces: %s"):format(message), code end
+    for _, iface in ipairs(list) do
+        for i, entry in ipairs(iface.addresses) do
+            iface.addresses[i] = ("%s/%d"):format(host_text(entry[1]), entry[2])
+        end
+    end
+    return list
+end
+
 return net
