@@ -40,6 +40,18 @@ typedef int (*luna_load_fn)(lua_State *L, void *data);
 int luna_runtime_main(const char *progname, int argc, const char **argv,
                       luna_preload_fn preload, luna_load_fn load, void *data);
 
+/* registry[LUNA_STATE_FACTORY_KEY]: a light userdata to a struct
+ * luna_state_factory, for @std.async's threads. `make(from)` returns a new
+ * state set up as the program's state `from` (libs, preload, std.X
+ * aliases, package.path, root), or NULL; it runs in the thread that owns
+ * `from`. @std.async declares the same struct: it does not include this
+ * header. */
+#define LUNA_STATE_FACTORY_KEY "luna.new_state"
+
+struct luna_state_factory {
+    lua_State *(*make)(lua_State *from);
+};
+
 /* --- Source files (luna run, luna test) -------------------------------------
  * Chunknames are relative to the project root, or to the entry's directory
  * for a single file, so errors and @std.embed keys do not depend on the
