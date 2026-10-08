@@ -48,6 +48,24 @@ binary without tasks links nothing new.
     test file did not start within 10 s, the suite took 21.6 s instead of
     10 s); 5 reruns (3 with gen 3) passed. Not reproduced: watch it.
   - Waiting for the user's review.
-- [ ] **T5: threads** (async.thread, async.threads)
+- [x] **T5a: async.thread** (`runtime.c`, `thread.c`, `native.c`, `async.lua`, a test file)
+  - Acceptance: `async.thread(fn, ...)` runs `fn` on a pthread in a Lua
+    state of its own, made by the runtime like the main one (same
+    preload, `package.path` and root, in `luna run` and in binaries); it
+    returns a task (wait, cancel, names, groups, errors reported as any
+    task's). Arguments and results are copied (nil, booleans, numbers,
+    strings, tables of those, shared tables and cycles kept, metatables
+    dropped); anything else is an error naming it. `fn` cannot use the
+    locals around it (upvalues): an error names them. Cancelling stops
+    the thread's Lua code at its next instruction (code in C finishes
+    first). A thread may use @std.async inside (a loop of its own).
+  - Verify: `std:async,async_thread` (also as binaries), `build`.
+- [x] **T5b: async.threads** (`async.lua`)
+  - Acceptance: `async.threads({size = n})` is a pool: `pool:run(fn, ...)`
+    is `async.thread` with at most n threads running at once.
+  - Verify: `std:async_thread`.
+- Not in T5: channels between threads (the spec's "channels between
+  states copy values"): a channel whose ends live in different states
+  needs a shared C queue; proposed as a task of its own after T6.
 - [ ] **T6: docs** (AGENTS.md, README, spec decisions)
 - [ ] Final checkpoint; archive the plan in `tasks/archive/std-async/`

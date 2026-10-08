@@ -97,6 +97,17 @@ static void dispatch_hook(lua_State *L, lua_Debug *ar) {
     dispatch(L);
 }
 
+/* Signals belong to the process, and their handlers run in the program's
+ * main state: a thread's state (async.thread; registry["luna.thread"], set
+ * by luna's runtime) cannot install or dispatch them. */
+static void check_main_state(lua_State *L) {
+    lua_getfield(L, LUA_REGISTRYINDEX, "luna.thread");
+    int in_thread = lua_toboolean(L, -1);
+    lua_pop(L, 1);
+    if (in_thread)
+        luaL_error(L, "signal: signals are handled by the program's main state, not by a thread (async.thread)");
+}
+
 static int check_signal(lua_State *L, int index) {
     const char *name = luaL_checkstring(L, index);
     if (strncmp(name, "SIG", 3) == 0)
@@ -125,6 +136,7 @@ static int set_action(lua_State *L, int number, void (*handler)(int)) {
 
 /* handle(name, fn): fn runs at the next safe point after the signal. */
 static int c_handle(lua_State *L) {
+    check_main_state(L);
     int number = check_signal(L, 1);
     luaL_checktype(L, 2, LUA_TFUNCTION);
     lua_getfield(L, LUA_REGISTRYINDEX, HANDLERS);
@@ -134,6 +146,7 @@ static int c_handle(lua_State *L) {
 }
 
 static int set_plain(lua_State *L, void (*handler)(int)) {
+    check_main_state(L);
     int number = check_signal(L, 1);
     lua_getfield(L, LUA_REGISTRYINDEX, HANDLERS);
     lua_pushnil(L);
@@ -172,6 +185,7 @@ static int c_raise(lua_State *L) {
 
 /* dispatch(): runs the pending handlers now (from any coroutine). */
 static int c_dispatch(lua_State *L) {
+    check_main_state(L);
     dispatch(L);
     return 0;
 }
@@ -196,7 +210,10 @@ int luaopen_std_signal_native(lua_State *L) {
         {"names", c_names},
         {NULL, NULL},
     };
-    main_thread = G(L)->mainthread;
+    lua_getfield(L, LUA_REGISTRYINDEX, "luna.thread");
+    if (!lua_toboolean(L, -1))
+        main_thread = G(L)->mainthread;
+    lua_pop(L, 1);
     lua_newtable(L);
     lua_setfield(L, LUA_REGISTRYINDEX, HANDLERS);
     lua_newtable(L);

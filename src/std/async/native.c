@@ -17,6 +17,7 @@
 
 #include "std/errors.h"
 #include "std/std.h"
+#include "thread.h"
 
 #include "lauxlib.h"
 #include "lstate.h"
@@ -192,5 +193,6 @@ int luaopen_std_async_native(lua_State *L) {
 
     lua_newtable(L);
     luaL_register(L, NULL, functions);
+    luna_std_async_thread_register(L);
     return 1;
 }

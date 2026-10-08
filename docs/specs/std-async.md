@@ -179,3 +179,23 @@ threads. Runs as a binary on the three targets.
     (`package.loaded["@std.async"]`), never requiring it: `time.sleep`,
     @std.process (its core does each wait in steps and answers the
     descriptors it would wait for), `fs.watch` and tty's reads.
+22. `async.thread(fn, ...)` returns a task: wait, cancel, names, groups
+    and error reports are the tasks'. Its state is made by luna's runtime
+    as the program's is (registry["luna.new_state"]: same preload,
+    package.path and root), so it requires the same modules in `luna run`
+    and in binaries. `fn` travels as bytecode: a function that uses the
+    locals around it (upvalues) is an error naming them.
+23. Values cross by copy, in C, by the thread that owns both states at
+    that moment (before the pthread starts, after it ends): nil, booleans,
+    numbers, strings and tables of those, shared tables and cycles kept,
+    metatables dropped; anything else is an error naming its type.
+24. Cancelling a thread sets a hook on its state (lua_sethook is safe from
+    another thread, as from a signal handler): its Lua code gets an error
+    at the next instruction; code inside a C call finishes first, and the
+    task waits for the thread to end.
+25. Signals are the program's: a thread's state (registry["luna.thread"])
+    cannot install or dispatch handlers (@std.signal, async.signal), and
+    @std.async does not install the SIGQUIT dump there.
+26. `async.threads({size = n})` is a pool over a semaphore: each `run`
+    starts a fresh state (globals never leak between jobs). Channels
+    between threads are not part of this version.

@@ -7,6 +7,8 @@
 local core = require("@std.async.native")
 
 local yield_state = debug.getregistry()["luna.yield"]
+-- A thread's state (async.thread): signals are the program's main state's.
+local in_thread = debug.getregistry()["luna.thread"] == true
 local MARK, raw_resume = yield_state.mark, yield_state.resume
 local co_create, co_status, co_yield = coroutine.create, coroutine.status, coroutine.yield
 local now = core.now
@@ -283,7 +285,8 @@ local function run_ready()
             end
             current = previous
             if not r[1] then
-                finish(task, false, r[2], debug.traceback(task.co, tostring(r[2])))
+                -- A thread's task reports where the thread failed.
+                finish(task, false, r[2], task.thread_trace or debug.traceback(task.co, tostring(r[2])))
             elseif co_status(task.co) == "dead" then
                 finish(task, true, pack(unpack(r, 2, r.n)))
             elseif r[2] ~= MARK then
@@ -1283,6 +1286,127 @@ function Mutex:with(fn, ...)
     return with(self, fn, ...)
 end
 
+-- Threads -------------------------------------------------------------------------
+
+-- A thread's function travels as bytecode: it cannot use the locals of the
+-- code around it (its upvalues would be nil there).
+local function check_thread_function(fn, func, level)
+    if type(fn) ~= "function" then
+        error(("bad argument to '%s' (function expected, got %s)"):format(func, type(fn)), level + 1)
+    end
+    local names = {}
+    for i = 1, debug.getinfo(fn, "u").nups do names[#names + 1] = (debug.getupvalue(fn, i)) end
+    if #names > 0 then
+        error(("async.%s: the function uses locals of the code around it (%s); require modules inside it"
+               .. " and pass values as arguments"):format(func, table.concat(names, ", ")), level + 1)
+    end
+end
+
+-- The body of a thread's task: waits for the thread to end, then returns
+-- its results or raises its error. A cancellation stops the thread's Lua
+-- code and waits for it to end.
+local function await_thread(handle)
+    local ok, err = pcall(async.readable, handle:fd())
+    if not ok then
+        handle:cancel()
+        async.shield(async.readable, handle:fd())
+        handle:result()
+        error(err, 0)
+    end
+    local r = pack(handle:result())
+    if not r[1] then
+        current.thread_trace = r[3]
+        error(r[2], 0)
+    end
+    return unpack(r, 2, r.n)
+end
+
+---Runs `fn(...)` on a thread of its own, in a Lua state of its own (for
+---work that keeps the CPU busy): returns its task (`wait`, `cancel`…), or
+---`nil, message, code` if the thread could not start. Arguments and
+---results are copied: nil, booleans, numbers, strings and tables of those
+---(shared tables and cycles kept, metatables dropped). `fn` cannot use the
+---locals around it: it requires the modules it needs. Cancelling stops its
+---Lua code at the next instruction. `opts.name` names the task.
+---
+---```lua
+---local digest = async.thread(function(path)
+---    local hash = require("@std.hash")
+---    return hash.sha256(assert(require("@std.fs").read(path)))
+---end, "big.iso"):wait()
+---```
+---@param fn function
+---@param ... any
+---@return std.async.Task|nil task
+---@return string? message
+---@return string? code
+local function start_thread(opts, fn, ...)
+    check_thread_function(fn, "thread", 3)
+    local handle, message, code = core.thread_start(string.dump(fn), ...)
+    if not handle then return nil, message, code end
+    return new_task(await_thread, pack(handle), {name = opts.name or "thread"})
+end
+
+function async.thread(fn, ...)
+    if type(fn) == "table" then return start_thread(fn, ...) end
+    return start_thread({}, fn, ...)
+end
+
+---@class std.async.Pool
+---@field package size integer
+---@field package slots std.async.Semaphore
+---@field package running integer
+---@field package most integer
+local Pool = {}
+Pool.__index = Pool
+
+---A pool of threads: `pool:run(fn, ...)` is `async.thread(fn, ...)` with at
+---most `size` threads running at once (the others wait for a place).
+---
+---```lua
+---local pool = async.threads({size = 4})
+---local tasks = {}
+---for i, file in ipairs(files) do tasks[i] = pool:run(compress, file) end
+---```
+---@param opts {size: integer}
+---@return std.async.Pool
+function async.threads(opts)
+    local size = type(opts) == "table" and opts.size
+    if type(size) ~= "number" or size < 1 or size % 1 ~= 0 then
+        error(("bad argument #1 to 'threads' (size: a positive integer expected, got %s)"):format(tostring(size)), 2)
+    end
+    return setmetatable({size = size, slots = async.semaphore(size), running = 0, most = 0}, Pool)
+end
+
+---Runs `fn(...)` on one of the pool's threads when there is a place: its
+---task.
+---@param fn function
+---@param ... any
+---@return std.async.Task
+function Pool:run(fn, ...)
+    check_thread_function(fn, "threads", 2)
+    local pool = self
+    return async.spawn({name = "pool thread"}, function(...)
+        return pool.slots:with(function(...)
+            pool.running = pool.running + 1
+            pool.most = math.max(pool.most, pool.running)
+            local r = pack(pcall(function(...)
+                local handle = assert(core.thread_start(string.dump(fn), ...))
+                return await_thread(handle)
+            end, ...))
+            pool.running = pool.running - 1
+            if not r[1] then error(r[2], 0) end
+            return unpack(r, 2, r.n)
+        end, ...)
+    end, ...)
+end
+
+---The most threads that ran at once.
+---@return integer
+function Pool:peak()
+    return self.most
+end
+
 -- Looking at the tasks ------------------------------------------------------------
 
 ---The tasks not done: `{name, status, waiting_for}`.
@@ -1314,6 +1438,9 @@ function async.signal(name)
         error(("bad argument #1 to 'signal' (a signal name expected, got %s)"):format(type(name)), 2)
     end
     name = name:gsub("^SIG", "")
+    if in_thread then
+        error("async.signal: signals are handled by the program's main state, not by a thread (async.thread)", 2)
+    end
     if not signal_waiting[name] then
         local signal = require("@std.signal")
         waker = waker or assert(core.waker())
@@ -1426,7 +1553,7 @@ end
 -- SIGQUIT (Ctrl-\) prints the tasks, as Go does, and the program goes on;
 -- only while SIGQUIT has its default action: a handler of the program's own
 -- (before or after) wins.
-do
+if not in_thread then
     local signal = require("@std.signal")
     local previous = signal.on("QUIT", function() io.stderr:write(async.dump()) end)
     if previous ~= "default" then signal.restore("QUIT", previous) end

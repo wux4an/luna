@@ -349,6 +349,56 @@ void luna_runtime_use_root(lua_State *L, const char *root, const char *dir) {
     lua_setfield(L, LUA_REGISTRYINDEX, LUNA_ROOT_REGISTRY_KEY);
 }
 
+/* --- States for threads (@std.async) ------------------------------------------ */
+
+/* The program's preload, for the states of its threads. */
+static luna_preload_fn program_preload;
+
+/* A state for a thread, set up as the program's state `from` is: the
+ * standard libs, the yield pass-through, the same preload and std.X
+ * aliases, package.path and cpath, and the root (module search with
+ * root-relative chunknames); registry["luna.thread"] marks it. NULL when
+ * out of memory. Called by the thread that owns `from`. */
+static lua_State *new_thread_state(lua_State *from) {
+    lua_State *L = luaL_newstate();
+    if (!L)
+        return NULL;
+    luaL_openlibs(L);
+    install_yield_passthrough(L);
+    if (program_preload)
+        program_preload(L);
+    add_std_aliases(L);
+    lua_getglobal(from, "package");
+    lua_getglobal(L, "package");
+    static const char *const fields[] = {"path", "cpath"};
+    for (int i = 0; i < 2; ++i) {
+        lua_getfield(from, -1, fields[i]);
+        if (lua_isstring(from, -1)) {
+            lua_pushstring(L, lua_tostring(from, -1));
+            lua_setfield(L, -2, fields[i]);
+        }
+        lua_pop(from, 1);
+    }
+    lua_getfield(from, LUA_REGISTRYINDEX, LUNA_ROOT_REGISTRY_KEY);
+    if (lua_isstring(from, -1)) {
+        lua_getfield(L, -1, "loaders");
+        lua_pushstring(L, lua_tostring(from, -1));
+        lua_pushcclosure(L, search_module, 1);
+        lua_rawseti(L, -2, 2);
+        lua_pop(L, 1);
+        lua_pushstring(L, lua_tostring(from, -1));
+        lua_setfield(L, LUA_REGISTRYINDEX, LUNA_ROOT_REGISTRY_KEY);
+    }
+    lua_pop(from, 2);
+    lua_pop(L, 1);
+    /* Modules that are the program's alone (signals) look at it. */
+    lua_pushboolean(L, 1);
+    lua_setfield(L, LUA_REGISTRYINDEX, "luna.thread");
+    return L;
+}
+
+static const struct luna_state_factory thread_states = {new_thread_state};
+
 int luna_runtime_main(const char *progname, int argc, const char **argv,
                       luna_preload_fn preload, luna_load_fn load, void *data) {
     trace_begin();
@@ -359,9 +409,12 @@ int luna_runtime_main(const char *progname, int argc, const char **argv,
     }
     luaL_openlibs(L);
     install_yield_passthrough(L);
+    program_preload = preload;
     if (preload)
         preload(L);
     add_std_aliases(L);
+    lua_pushlightuserdata(L, (void *)&thread_states);
+    lua_setfield(L, LUA_REGISTRYINDEX, LUNA_STATE_FACTORY_KEY);
 
     lua_createtable(L, argc - 1, 1);
     for (int i = 0; i < argc; ++i) {
