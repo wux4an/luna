@@ -123,7 +123,12 @@ local RANGES = {
     -- Not global, and none of the above: reserved, shared, documentation, benchmarking.
     reserved = {{v4("0.0.0.0"), 8}, {v4("100.64.0.0"), 10}, {v4("192.0.0.0"), 24}, {v4("192.0.2.0"), 24},
                 {v4("198.18.0.0"), 15}, {v4("198.51.100.0"), 24}, {v4("203.0.113.0"), 24}, {v4("240.0.0.0"), 4},
-                {v6("2001:db8::"), 32}, {v6("100::"), 64}},
+                {v6("2001:db8::"), 32}, {v6("100::"), 64},
+                -- Forms that can carry an IPv4 address (loopback among them) or
+                -- are not routed as themselves: IPv4-compatible, NAT64, 6to4,
+                -- SIIT, IETF protocol assignments, deprecated site-local, 6to4 relay.
+                {v6("::"), 96}, {v6("64:ff9b::"), 96}, {v6("64:ff9b:1::"), 48}, {v6("2002::"), 16},
+                {v6("::ffff:0:0:0"), 96}, {v6("2001::"), 23}, {v6("fec0::"), 10}, {v4("192.88.99.0"), 24}},
 }
 
 -- An IPv4-mapped address is classified as its IPv4 address.
@@ -256,7 +261,12 @@ local function wait(list, timeout, func)
         fd, message, code = async.ready(list, timeout)
         if not fd and code ~= "timeout" then return nil, ("net.%s: %s"):format(func, message), code end
     else
-        fd, mode = core.wait(list, timeout)
+        -- A signal returns from poll so its @std.signal handler runs; then
+        -- the wait goes on for the time left.
+        local deadline = timeout and core.now() + timeout
+        repeat
+            fd, mode = core.wait(list, deadline and math.max(0, deadline - core.now()))
+        until fd or mode ~= "interrupted"
     end
     if not fd then return nil, ("net.%s: timeout"):format(func), "timeout" end
     return fd, mode
@@ -314,6 +324,9 @@ function net.resolve(host, opts)
     local family = opts.family
     if family ~= nil and not FAMILIES[family] then
         error(('bad argument #2 to \'resolve\' (family: "ipv4" or "ipv6" expected, got %s)'):format(tostring(family)), 2)
+    end
+    if host:find("\0", 1, true) then
+        return nil, ("net.resolve: %q is not a host name"):format(host), "invalid"
     end
     local literal = core.pton(host)
     if literal then
@@ -448,19 +461,54 @@ local Conn = {}
 Conn.__index = Conn
 
 local function new_conn(sock, kind)
-    local conn = setmetatable({sock = sock, kind = kind, buffer = "", at = 1}, Conn)
+    local conn = setmetatable({sock = sock, kind = kind, chunks = {}, head = 1, tail = 0, offset = 1, size = 0}, Conn)
     return conn
 end
 
+-- The buffer is a list of the chunks received (head to tail; `offset` in
+-- the head chunk), so every byte is copied once whatever the size of the
+-- pieces a peer sends. `scan_*` remember how far a line was searched.
 local function available(self)
-    return #self.buffer - self.at + 1
+    return self.size
 end
 
 local function take(self, n)
-    local data = self.buffer:sub(self.at, self.at + n - 1)
-    self.at = self.at + n
-    if self.at > #self.buffer then self.buffer, self.at = "", 1 end
-    return data
+    local parts = {}
+    self.scan_index = nil
+    while n > 0 do
+        local chunk = self.chunks[self.head]
+        local rest = #chunk - self.offset + 1
+        if rest <= n then
+            parts[#parts + 1] = self.offset == 1 and chunk or chunk:sub(self.offset)
+            self.chunks[self.head] = nil
+            self.head, self.offset = self.head + 1, 1
+            self.size, n = self.size - rest, n - rest
+        else
+            parts[#parts + 1] = chunk:sub(self.offset, self.offset + n - 1)
+            self.offset = self.offset + n
+            self.size, n = self.size - n, 0
+        end
+    end
+    return table.concat(parts)
+end
+
+-- How many bytes up to and including the first "\n", or nil; each byte
+-- is searched once, however the line arrives.
+local function find_newline(self)
+    local index = self.scan_index or self.head
+    local passed = self.scan_index and self.scan_passed or 0
+    local from = self.scan_index and self.scan_from or self.offset
+    while index <= self.tail do
+        local chunk = self.chunks[index]
+        local start = index == self.head and self.offset or 1
+        local at = chunk:find("\n", from, true)
+        if at then return passed + (at - start) + 1 end
+        passed = passed + (#chunk - start + 1)
+        index, from = index + 1, 1
+    end
+    -- Nothing yet: the next search starts at the next chunk to arrive.
+    self.scan_index, self.scan_passed, self.scan_from = index, passed, 1
+    return nil
 end
 
 -- Reads more into the buffer: true, false at the end, or nil, message, code.
@@ -477,11 +525,28 @@ local function fill(self, deadline, func)
         elseif data == "" then
             return false
         else
-            if self.at > 1 then self.buffer, self.at = self.buffer:sub(self.at), 1 end
-            self.buffer = self.buffer .. data
+            self.tail = self.tail + 1
+            self.chunks[self.tail] = data
+            self.size = self.size + #data
             return true
         end
     end
+end
+
+local function check_size(n, number, func, lowest)
+    if type(n) ~= "number" or n % 1 ~= 0 or n < lowest then
+        error(("bad argument #%d to '%s' (size: an integer from %d expected, got %s)"):format(number, func, lowest,
+              tostring(n)), 3)
+    end
+end
+
+local function check_max(opts, func, default)
+    local max = opts.max
+    if max == nil then return default end
+    if type(max) ~= "number" or max % 1 ~= 0 or max < 1 then
+        error(("bad argument to '%s' (max: a positive integer expected, got %s)"):format(func, tostring(max)), 3)
+    end
+    return max
 end
 
 ---Up to `n` bytes (65536 by default): what has arrived, waiting for at
@@ -493,7 +558,7 @@ end
 ---@return string? code
 function Conn:read(n, opts)
     n = n or READ_SIZE
-    if type(n) ~= "number" or n < 1 then arg_error(1, "read", "a positive size", n) end
+    check_size(n, 1, "read", 1)
     local deadline = deadline_of(opts or {}, "read")
     if available(self) == 0 then
         local more, message, code = fill(self, deadline, "read")
@@ -510,7 +575,7 @@ end
 ---@return string? message
 ---@return string? code
 function Conn:read_exact(n, opts)
-    if type(n) ~= "number" or n < 0 then arg_error(1, "read_exact", "a size", n) end
+    check_size(n, 1, "read_exact", 0)
     local deadline = deadline_of(opts or {}, "read_exact")
     while available(self) < n do
         local more, message, code = fill(self, deadline, "read_exact")
@@ -521,30 +586,28 @@ function Conn:read_exact(n, opts)
 end
 
 ---The next line without `"\n"` or `"\r\n"` (the last one may lack it);
----`nil` at the end; `"too_long"` past `opts.max` bytes (64 KiB).
+---`nil` at the end; `"too_long"` past `opts.max` bytes (64 KiB): the
+---connection is then in the middle of a line, close it.
 ---@param opts? {timeout?: number, max?: integer}
 ---@return string|nil line
 ---@return string? message
 ---@return string? code
 function Conn:read_line(opts)
     opts = opts or {}
-    local max = opts.max or LINE_MAX
+    local max = check_max(opts, "read_line", LINE_MAX)
     local deadline = deadline_of(opts, "read_line")
-    local from = self.at
     while true do
-        local at = self.buffer:find("\n", from, true)
-        if at and at - self.at > max then at = nil end    -- longer than max: too_long below
-        if at then
-            local line = take(self, at - self.at + 1):sub(1, -2)
+        local through = find_newline(self)
+        if through and through - 1 > max then through = nil end    -- too long: below
+        if through then
+            local line = take(self, through):sub(1, -2)
             if line:sub(-1) == "\r" then line = line:sub(1, -2) end
             return line
         end
         if available(self) > max then
             return nil, ("net.read_line: a line longer than %d bytes"):format(max), "too_long"
         end
-        from = #self.buffer + 1 - (self.at - 1)   -- where the next search starts, after a fill
         local more, message, code = fill(self, deadline, "read_line")
-        from = self.at + (from - 1)
         if more == false then
             if available(self) == 0 then return nil end
             local line = take(self, available(self))
@@ -563,7 +626,7 @@ end
 ---@return string? code
 function Conn:read_all(opts)
     opts = opts or {}
-    local max = opts.max or ALL_MAX
+    local max = check_max(opts, "read_all", ALL_MAX)
     local deadline = deadline_of(opts, "read_all")
     local chunks, total = {}, 0
     while true do
@@ -596,16 +659,8 @@ function Conn:lines(opts)
     end
 end
 
----Sends all of `data`: `true`, or `nil, message, code` (`closed`, `reset`,
----`timeout`…). Never raises SIGPIPE.
----@param data string
----@param opts? {timeout?: number}
----@return true|nil sent
----@return string? message
----@return string? code
-function Conn:write(data, opts)
-    if type(data) ~= "string" then arg_error(1, "write", "string", data) end
-    local deadline = deadline_of(opts or {}, "write")
+-- Sends all of data (one writer at a time: Conn:write).
+local function write(self, data, deadline)
     local from = 1
     while from <= #data do
         if self.closed then return closed_error("write") end
@@ -621,6 +676,24 @@ function Conn:write(data, opts)
         end
     end
     return true
+end
+
+---Sends all of `data`: `true`, or `nil, message, code` (`closed`, `reset`,
+---`timeout`…). Never raises SIGPIPE. Writes of several tasks go one after
+---the other.
+---@param data string
+---@param opts? {timeout?: number}
+---@return true|nil sent
+---@return string? message
+---@return string? code
+function Conn:write(data, opts)
+    if type(data) ~= "string" then arg_error(1, "write", "string", data) end
+    local deadline = deadline_of(opts or {}, "write")
+    -- Writes from several tasks go one after the other, never mixed.
+    local async = package.loaded["@std.async"]
+    if not async then return write(self, data, deadline) end
+    self.write_lock = self.write_lock or async.mutex()
+    return self.write_lock:with(write, self, data, deadline)
 end
 
 ---Half-closes the connection: `"write"` (the peer reads the end),
@@ -790,7 +863,8 @@ local function happy_eyeballs(order, port, deadline, attempts)
                 list[#list + 1] = sock:fd()
                 list[#list + 1] = "w"
             end
-            local fd = wait(list, limit, "tcp.connect")
+            local fd, message, code = wait(list, limit, "tcp.connect")
+            if not fd and code ~= "timeout" then return nil, message, code end
             for k, sock in ipairs(attempts) do
                 if fd and sock:fd() == fd then
                     table.remove(attempts, k)
@@ -823,6 +897,15 @@ function net.tcp.connect(host, port, opts)
     if type(host) ~= "string" then arg_error(1, "connect", "string", host) end
     check_port(port, 2, "connect", 1)
     opts = opts or {}
+    if opts.nodelay ~= nil and type(opts.nodelay) ~= "boolean" then
+        error("bad argument #3 to 'connect' (nodelay: a boolean expected)", 2)
+    end
+    local keepalive = opts.keepalive
+    if keepalive ~= nil and keepalive ~= false and
+        (type(keepalive) ~= "number" or keepalive % 1 ~= 0 or keepalive < 1 or keepalive > 86400) then
+        error(("bad argument #3 to 'connect' (keepalive: whole seconds from 1 to 86400 or false expected, got %s)")
+              :format(tostring(keepalive)), 2)
+    end
     local func = "tcp.connect"
     local deadline = deadline_of(opts, "connect")
     local addresses, message, code = net.resolve(host, {timeout = left(deadline)})
@@ -841,7 +924,14 @@ function net.tcp.connect(host, port, opts)
     for _, name in ipairs({"nodelay", "keepalive"}) do
         if opts[name] ~= nil then set[name] = opts[name] end
     end
-    if next(set) then conn:set(set) end
+    if next(set) then
+        local ok
+        ok, message, code = conn:set(set)
+        if not ok then
+            conn:close()
+            return nil, (message:gsub("^net%.set", "net." .. func)), code
+        end
+    end
     return conn
 end
 
@@ -869,7 +959,7 @@ function net.tcp.listen(host, port, opts)
     else
         local addresses, message, code = net.resolve(host)
         if not addresses then return nil, (message:gsub("^net%.resolve", "net.tcp.listen")), code end
-        candidates = {addresses[1]}
+        candidates = addresses
     end
     local message, code
     for _, address in ipairs(candidates) do

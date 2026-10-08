@@ -344,3 +344,129 @@ print(package.loaded["@std.async"] == nil)
         server:close()
     end)
 end)
+
+test.describe("found by review", function()
+    -- A server that sends `size` bytes in `piece`-byte writes, then closes.
+    local function sender(size, piece, tail)
+        return serve(function(conn)
+            local sent = 0
+            while sent < size do
+                local n = math.min(piece, size - sent)
+                conn:write(("a"):rep(n))
+                sent = sent + n
+                async.sleep(0)        -- the reader takes each piece as it comes
+            end
+            if tail then conn:write(tail) end
+            conn:close()
+        end)
+    end
+
+    test("big reads in small pieces cost linear time", function()
+        -- The time of 4 MiB against 1 MiB: about 4 when linear, 16 when
+        -- quadratic, whatever the machine's speed (qemu included).
+        local function read_exact_time(size)
+            local server, port = sender(size, 1400)
+            local conn = assert(net.tcp.connect("127.0.0.1", port))
+            local started = os.clock()
+            test.eq(#assert(conn:read_exact(size)), size)
+            local took = os.clock() - started
+            conn:close()
+            server:close()
+            return took
+        end
+        local function read_line_time(size)
+            local server, port = sender(size, 1400, "\n")
+            local conn = assert(net.tcp.connect("127.0.0.1", port))
+            local started = os.clock()
+            test.eq(#assert(conn:read_line({max = 8 * 1024 * 1024})), size)
+            local took = os.clock() - started
+            conn:close()
+            server:close()
+            return took
+        end
+        local mib = 1024 * 1024
+        local exact = read_exact_time(4 * mib) / read_exact_time(mib)
+        local line = read_line_time(4 * mib) / read_line_time(mib)
+        assert(exact < 8 and line < 8, ("read_exact x%.1f, read_line x%.1f"):format(exact, line))
+    end)
+
+    test("a reset after a whole number of pieces is a reset, not the end", function()
+        local server, port = serve(function(conn)
+            conn:write(("r"):rep(2048))
+            conn:set({linger = 0})
+            conn:close()
+        end)
+        local conn = assert(net.tcp.connect("127.0.0.1", port))
+        async.sleep(0.05)
+        test.eq(select(3, conn:read_all()), "reset")
+        conn:close()
+        server:close()
+    end)
+
+    test("addresses with a NUL byte are invalid", function()
+        test.eq(select(3, net.ip("127.0.0.1\0.evil")), "invalid")
+        test.eq(net.cidr("10.0.0.0/8"):contains("10.1.2.3\0x"), false)
+        test.eq(select(3, net.resolve("127.0.0.1\0x")), "invalid")
+    end)
+
+    test("loopback in other forms is not global", function()
+        for _, text in ipairs({"::127.0.0.1", "64:ff9b::7f00:1", "2002:7f00:1::", "::ffff:0:7f00:1", "2001::1",
+                               "192.88.99.1", "fec0::1"}) do
+            test.eq({text, assert(net.ip(text)):is_global()}, {text, false})
+        end
+    end)
+
+    test("sizes and limits must be whole and positive", function()
+        local server, port = sender(10, 10)
+        local conn = assert(net.tcp.connect("127.0.0.1", port))
+        test.raises(function() conn:read(1.5) end, "size")
+        test.raises(function() conn:read_exact(2.5) end, "size")
+        test.raises(function() conn:read_line({max = -1}) end, "max")
+        test.raises(function() conn:read_all({max = 0.5}) end, "max")
+        test.raises(function() net.tcp.connect("127.0.0.1", port, {keepalive = 0.5}) end, "keepalive")
+        conn:close()
+        server:close()
+    end)
+
+    test("two tasks writing at once do not mix their bytes", function()
+        local size = 8 * 1024 * 1024
+        local got = async.channel(1)
+        local server, port = serve(function(conn)
+            got:send(conn:read_all())
+            conn:close()
+        end)
+        local conn = assert(net.tcp.connect("127.0.0.1", port))
+        async.group(function(g)
+            g:spawn(function() assert(conn:write(("a"):rep(size))) end)
+            g:spawn(function() assert(conn:write(("b"):rep(size))) end)
+        end)
+        conn:shutdown("write")
+        local data = got:receive()
+        local first = data:sub(1, 1)
+        test.eq({#data, data == (first == "a" and ("a"):rep(size) .. ("b"):rep(size) or ("b"):rep(size) .. ("a"):rep(size))},
+                {2 * size, true})
+        conn:close()
+        server:close()
+    end)
+
+    test("without @std.async, a signal handler runs while accept waits", function()
+        local dir = assert(fs.temp_dir())
+        assert(fs.write(dir .. "/p.lua", [[
+local net = require("@std.net")
+local signal = require("@std.signal")
+signal.on("TERM", function() print("term") os.exit(0) end)
+local server = assert(net.tcp.listen("127.0.0.1", 0))
+io.stdout:setvbuf("no")
+print("ready")
+server:accept()
+print("never")
+]]))
+        local child = assert(process.spawn({LUNA, "run", dir .. "/p.lua"}, {stdout = "pipe"}))
+        local next_line = child:lines()
+        test.eq(next_line(), "ready")
+        assert(child:kill("TERM"))
+        test.eq(next_line(), "term")
+        test.eq(assert(child:wait(5)).code, 0)
+        fs.remove(dir, {recursive = true})
+    end)
+end)
