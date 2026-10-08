@@ -1,6 +1,6 @@
 # Spec: `@std.net`
 
-Status: **draft**. Decided with the user (2026-10-07): one table per
+Status: **done** (2026-10-07). Decided with the user (2026-10-07): one table per
 protocol, DNS through the system's resolver on a thread, and the whole of
 networking below HTTP ("que sea net completo"). Round 4 (map:
 tasks/std-4-network.md); `@std.tls` and `@std.http` are built on it.

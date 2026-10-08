@@ -42,6 +42,7 @@ implementation plans and task lists in `tasks/`.
 | `luna test` (project mode, `--filter`, `-j`, `--timeout`, failure summary, `--watch`, `--update-snapshots`, `--bench`) | ✅ done |
 | `luna doc`, `fmt`, `lint`, `lsp`, `add`, `tidy`, `task`; templates | ❌ spec below |
 | `@std` round 4 base: `async` (tasks, groups, scopes, channels, select, threads; waits through pcall/coroutines; `time.sleep`, `process`, `fs.watch`, `tty`, signals wait through it) | ✅ done |
+| `@std` round 4: `net` (TCP, Unix streams and datagrams, UDP and multicast, DNS on core threads, IP/CIDR, interfaces) | ✅ done |
 | Rest of the standard library (rounds 4–6, tasks/std-maps.md) | ❌ maps drafted |
 | Windows / macOS / Wasm targets | ❌ planned |
 | CI | ❌ intentionally none before a stable V1 |
@@ -231,7 +232,7 @@ built by luna use **libc++** from their target bundle.
   `fs`, `env`, `time`, `process`, `bytes`, `encoding`, `hash`, `utf8`,
   `random`, `crypto`, `json`, `toml`, `mime`, `html`, `template`, `yaml`,
   `xml`, `markdown`, `pattern`, `datetime`, `peg`, `regex`, `signal`,
-  `tty` and `async` are mixed; `uuid` and `password` are Lua over
+  `tty`, `async` and `net` are mixed; `uuid` and `password` are Lua over
   other modules' APIs (`password` also uses the crypto core). `int64`,
   `bit`, `embed` and `cc` are native (a `---@meta` stub).
 - **Third-party C per module**: `src/std/<name>/deps/<lib>/`, fetched
@@ -395,8 +396,10 @@ build report are done (docs/specs/build-project.md).
   epoll loop that is implicit (the main code pumps it while it waits),
   structured concurrency (groups, scopes, timeouts), channels, `select`,
   threads in Lua states of their own.
-- Planned, by round (tasks/std-maps.md): 4 network (net, tls, http, sqlite…, on
-  async), 5 GUI (Nuklear), 6 proposals (ffi, image, array, frame).
+- Round 4 (spec: docs/specs/std-net.md): `net`, sockets that wait
+  through `async` when it is loaded and block otherwise.
+- Planned, by round (tasks/std-maps.md): 4 network (tls, http, sqlite…, on
+  async and net), 5 GUI (Nuklear), 6 proposals (ffi, image, array, frame).
 - Every public function carries LuaLS annotations and an example.
 
 ### Projects
@@ -666,3 +669,13 @@ build report are done (docs/specs/build-project.md).
 - A test that reads a child's output line by line uses `child:lines()`:
   with `setvbuf("no")`, `print` writes the text and the newline apart, so
   a `read` may return half a line.
+- @std.net's tests use loopback only: no test needs the internet or a DNS
+  server (`localhost` and literal addresses only), and what a system may
+  lack (IPv6, multicast routes) is probed when the tests are declared and
+  skipped with a reason.
+- A connection's read buffer is a list of chunks: never append to one
+  growing string what a peer sends (quadratic time, a DoS); every limit
+  (`read_line` 64 KiB, `read_all` 64 MiB, datagrams 64 KiB) is enforced
+  before anything grows.
+- A socket is closed while a task waits on it by shutting it down first:
+  epoll forgets a closed descriptor without waking its waiter.
