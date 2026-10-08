@@ -6,4 +6,4 @@
     IDNA ones; punycode tests pass.
 - [x] **T3: API** (resolve, build, query, encode, decode)
   - Acceptance: the spec's examples, build round-trips.
-- [ ] **T4: docs and checkpoint**
+- [ ] **T4: docs and checkpoint** (docs done)

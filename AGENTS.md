@@ -42,7 +42,7 @@ implementation plans and task lists in `tasks/`.
 | `luna test` (project mode, `--filter`, `-j`, `--timeout`, failure summary, `--watch`, `--update-snapshots`, `--bench`) | ✅ done |
 | `luna doc`, `fmt`, `lint`, `lsp`, `add`, `tidy`, `task`; templates | ❌ spec below |
 | `@std` round 4 base: `async` (tasks, groups, scopes, channels, select, threads; waits through pcall/coroutines; `time.sleep`, `process`, `fs.watch`, `tty`, signals wait through it) | ✅ done |
-| `@std` round 4: `net` (TCP, Unix streams and datagrams, UDP and multicast, DNS on core threads, IP/CIDR, interfaces) | ✅ done |
+| `@std` round 4: `net` (TCP, Unix streams and datagrams, UDP and multicast, DNS on core threads, IP/CIDR, interfaces), `url` (WHATWG URL Standard) | ✅ done |
 | Rest of the standard library (rounds 4–6, tasks/std-maps.md) | ❌ maps drafted |
 | Windows / macOS / Wasm targets | ❌ planned |
 | CI | ❌ intentionally none before a stable V1 |
@@ -396,10 +396,11 @@ build report are done (docs/specs/build-project.md).
   epoll loop that is implicit (the main code pumps it while it waits),
   structured concurrency (groups, scopes, timeouts), channels, `select`,
   threads in Lua states of their own.
-- Round 4 (spec: docs/specs/std-net.md): `net`, sockets that wait
-  through `async` when it is loaded and block otherwise.
-- Planned, by round (tasks/std-maps.md): 4 network (tls, http, sqlite…, on
-  async and net), 5 GUI (Nuklear), 6 proposals (ffi, image, array, frame).
+- Round 4 (specs: docs/specs/std-{net,url}.md): `net`, sockets that wait
+  through `async` when it is loaded and block otherwise; `url`, the WHATWG
+  URL Standard in Lua, checked against the web-platform-tests' cases.
+- Planned, by round (tasks/std-maps.md): 4 network (tls, compress, http,
+  sqlite…, on async, net and url), 5 GUI (Nuklear), 6 proposals (ffi, image, array, frame).
 - Every public function carries LuaLS annotations and an example.
 
 ### Projects
@@ -679,3 +680,8 @@ build report are done (docs/specs/build-project.md).
   before anything grows.
 - A socket is closed while a task waits on it by shutting it down first:
   epoll forgets a closed descriptor without waking its waiter.
+- `@std.url` follows the web-platform-tests' URL cases as pinned
+  (`url_tests` in scripts/deps.lock, through rust-url): a change of the
+  standard comes with new data. Its IDNA is the table-free part of UTS
+  #46; the 7 cases that need NFKC are excluded by name in
+  tests/std/url_test.lua.
