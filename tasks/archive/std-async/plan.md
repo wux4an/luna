@@ -1,7 +1,6 @@
 # Plan: @std.async (round 4's base)
 
-Spec: [docs/specs/std-async.md](../docs/specs/std-async.md); design session:
-ASYNC_EXAMPLES.md (not committed).
+Spec: [docs/specs/std-async.md](../docs/specs/std-async.md);
 
 1. **Yield pass-through** — the runtime installs pcall/xpcall/
    coroutine.resume/wrap that pass marked yields outward (and run a

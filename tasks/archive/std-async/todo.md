@@ -42,12 +42,12 @@ binary without tasks links nothing new.
     program goes on, only while SIGQUIT has its default disposition (the
     user's choice, 2026-10-07).
   - Verify: `std:async,signal`.
-- [ ] Checkpoint 2: `sh tests/run.sh all`, `xmake bootstrap`, review with the user
+- [x] Checkpoint 2: `sh tests/run.sh all`, `xmake bootstrap`, review with the user
   - 2026-10-07: all 9 suites green; bootstrap at its fixed point (gen 2 ==
     gen 3). Under gen 3 the Ctrl-C test of `luna test` failed once (the
     test file did not start within 10 s, the suite took 21.6 s instead of
     10 s); 5 reruns (3 with gen 3) passed. Not reproduced: watch it.
-  - Waiting for the user's review.
+  - Reviewed by the user (2026-10-07: "sigue con la T5").
 - [x] **T5a: async.thread** (`runtime.c`, `thread.c`, `native.c`, `async.lua`, a test file)
   - Acceptance: `async.thread(fn, ...)` runs `fn` on a pthread in a Lua
     state of its own, made by the runtime like the main one (same
@@ -68,4 +68,6 @@ binary without tasks links nothing new.
   states copy values"): a channel whose ends live in different states
   needs a shared C queue; proposed as a task of its own after T6.
 - [x] **T6: docs** (AGENTS.md, README, spec decisions)
-- [ ] Final checkpoint; archive the plan in `tasks/archive/std-async/`
+- [x] Final checkpoint; archive the plan in `tasks/archive/std-async/`
+  - 2026-10-07: all 9 suites green; bootstrap at its fixed point and its 8
+    suites green with gen 3 (the Ctrl-C test too).
