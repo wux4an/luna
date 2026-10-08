@@ -103,8 +103,9 @@ default peer, `join(group, interface?)` and `leave` for multicast (the
 interface by name, like `"eth0"`), options `broadcast`, `multicast_ttl`,
 `multicast_loop`, `multicast_interface`, `reuse_port`. A socket bound to
 `"*"` is dual stack and reports IPv4 peers as IPv4 addresses.
-A datagram larger than `opts.max` (default 64 KiB) is cut, and
-`receive_from` says so with a fourth result `"truncated"`.
+A datagram larger than `opts.max` (default 64 KiB, at most 16 MiB) is
+cut, and `receive_from` says so with `"truncated"` after its other
+results.
 
 ### DNS
 
@@ -233,3 +234,21 @@ Runs as a binary on the three targets.
     not routed as themselves (IPv4-compatible, NAT64, 6to4, SIIT, IETF
     assignments, site-local, the 6to4 relay); addresses with a NUL byte
     are invalid.
+12. A Unix socket file is known by its absolute path and identity
+    (device and inode) from the moment it is bound: `close` removes it
+    only while it is still that socket (a chdir, a file put in its place,
+    another server that bound the path after ours was removed: all left
+    alone). A stale file is replaced only when a connect to it is
+    refused and it is still the file probed; a live server (busy, of
+    another kind, another user's) never loses its path. `mode` is set
+    under a umask that keeps the file private until `chmod` (on that same
+    socket file, never through a symlink). Found by the second review.
+13. A write's timeout covers the wait for another task's write too; on a
+    dual-stack socket the multicast options apply to IPv4 datagrams as
+    well; `send_to`'s DNS is bounded by its timeout; a `"\r"` before the
+    `"\n"` does not count toward a line's `max`; `recvfrom` keeps one
+    buffer per socket.
+14. Paths that start with `"@"` are Linux's abstract namespace (use
+    `"./@name"` for a file). An abstract name has no permissions: any
+    local user can connect to it or take it first; a path in a private
+    directory is the choice when that matters.
