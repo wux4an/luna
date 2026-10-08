@@ -41,4 +41,7 @@ a binary), one commit.
   - Acceptance: `net.interfaces()` lists `lo` with `127.0.0.1/8`.
   - Verify: `std:net`.
 - [x] **T7: docs** (AGENTS.md, README, spec)
-- [ ] Final checkpoint: every suite, bootstrap, cross; archive the plan
+- [x] Final checkpoint: every suite, bootstrap, cross; archive the plan
+  - 2026-10-08: a second adversarial review (Unix, UDP, interfaces) found
+    14 issues, fixed in 2a250f5 (spec decisions 12–14). Then every suite
+    (cross included) and the bootstrap green, gen 2 == gen 3.
