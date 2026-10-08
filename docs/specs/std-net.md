@@ -202,3 +202,32 @@ Runs as a binary on the three targets.
 3. The whole of networking below HTTP in the first version (the user's
    choice): TCP, Unix (streams, datagrams, abstract), UDP (multicast),
    DNS (forward and reverse), IP/CIDR, interfaces.
+
+### Taken during implementation
+
+4. The read buffer is a list of the chunks received, and a line is
+   searched once per byte: a peer that sends small pieces costs linear
+   time (an adversarial review measured 47 s of CPU for an 8 MiB
+   `read_exact` with the first design).
+5. After `too_long` the connection is in the middle of a line: close it
+   (HTTP answers 431 and closes). Sizes and limits are whole positive
+   numbers; others are argument errors.
+6. An error `recv` meets after returning data is kept for the next call:
+   the kernel reports it once, so a reset after a whole number of pieces
+   would read as the end. A reset seen while checking a connect is kept
+   the same way: the connection was made and what came first is read.
+7. A kernel's `ETIMEDOUT` on an open connection is `"reset"`;
+   `"timeout"` is only a wait that ran out (the connection stays usable).
+   Out of descriptors is `"limit"`, out of memory `"memory"`.
+8. Writes of several tasks on one connection go one after the other
+   (a mutex of @std.async when it is loaded); two tasks reading one
+   connection at once is a programming error (it raises).
+9. Without @std.async, a signal interrupts `poll` and returns to Lua, so
+   a @std.signal handler runs while a call waits; the call then waits for
+   the time left.
+10. At most 256 lookups wait for a DNS thread (each holds an eventfd);
+    more is `"busy"`. A lookup whose handle was collected is skipped.
+11. `is_global` is false for forms that can carry an IPv4 address or are
+    not routed as themselves (IPv4-compatible, NAT64, 6to4, SIIT, IETF
+    assignments, site-local, the 6to4 relay); addresses with a NUL byte
+    are invalid.

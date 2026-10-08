@@ -48,8 +48,13 @@
 
 /* pton(text) -> 4 or 16 bytes | nil: inet_pton, IPv4 first. */
 static int c_pton(lua_State *L) {
-    const char *text = luaL_checkstring(L, 1);
+    size_t size;
+    const char *text = luaL_checklstring(L, 1, &size);
     unsigned char bytes[16];
+    if (strlen(text) != size) { /* a NUL inside: inet_pton would stop there */
+        lua_pushnil(L);
+        return 1;
+    }
     if (inet_pton(AF_INET, text, bytes) == 1) {
         lua_pushlstring(L, (const char *)bytes, 4);
         return 1;
@@ -93,11 +98,23 @@ static int c_wait(lua_State *L) {
             ms = left <= 0 ? 0 : left > 86400 ? 86400000 : (int)(left * 1000 + 0.999);
         }
         int ready = poll(fds, (nfds_t)n, ms);
-        if (ready < 0 && errno == EINTR)
-            continue; /* a signal: its handler ran; wait for the rest */
+        if (ready < 0 && errno == EINTR) {
+            /* A signal: back to Lua, so a @std.signal handler runs (it does
+             * at the next instruction); net.lua waits again for the rest. */
+            lua_pushnil(L);
+            lua_pushliteral(L, "interrupted");
+            return 2;
+        }
         if (ready < 0)
             return luna_std_fail_errno(L, "net", "poll", errno);
         if (ready == 0) {
+            if (timeout >= 0) {
+                struct timespec now;
+                clock_gettime(CLOCK_MONOTONIC, &now);
+                double spent = (double)(now.tv_sec - start.tv_sec) + (double)(now.tv_nsec - start.tv_nsec) / 1e9;
+                if (spent < timeout)
+                    continue; /* poll waits a day at most: more is left */
+            }
             lua_pushnil(L);
             lua_pushliteral(L, "timeout");
             return 2;
@@ -120,6 +137,7 @@ static int c_wait(lua_State *L) {
  * handle collected before its lookup ends leaks nothing and a lookup that
  * cannot be interrupted finishes on its own. */
 #define MAX_WORKERS 16
+#define MAX_QUEUED 256 /* lookups waiting for a worker: each holds an eventfd */
 #define LOOKUP_TYPE "std.net.lookup"
 
 typedef struct Lookup {
@@ -140,7 +158,7 @@ typedef struct Lookup {
 static pthread_mutex_t queue_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t queue_ready = PTHREAD_COND_INITIALIZER;
 static Lookup *queue_head, *queue_tail;
-static int workers, idle_workers;
+static int workers, idle_workers, queued;
 
 static void release(Lookup *lookup) {
     if (__atomic_sub_fetch(&lookup->refs, 1, __ATOMIC_ACQ_REL) != 0)
@@ -191,8 +209,11 @@ static void *worker_main(void *arg) {
         queue_head = lookup->next;
         if (!queue_head)
             queue_tail = NULL;
+        --queued;
         pthread_mutex_unlock(&queue_lock);
-        run_lookup(lookup);
+        /* Nobody waits for it any more (its handle was collected): skip it. */
+        if (__atomic_load_n(&lookup->refs, __ATOMIC_ACQUIRE) > 1)
+            run_lookup(lookup);
         uint64_t one = 1;
         while (write(lookup->fd, &one, sizeof one) < 0 && errno == EINTR) {
         }
@@ -206,6 +227,11 @@ static void *worker_main(void *arg) {
  * blocked (signals are the program's main thread's). */
 static int submit(Lookup *lookup) {
     pthread_mutex_lock(&queue_lock);
+    if (queued >= MAX_QUEUED) {
+        pthread_mutex_unlock(&queue_lock);
+        return EBUSY;
+    }
+    ++queued;
     lookup->next = NULL;
     if (queue_tail)
         queue_tail->next = lookup;
@@ -243,6 +269,7 @@ static int submit(Lookup *lookup) {
         *at = lookup->next;
         if (queue_tail == lookup)
             queue_tail = previous;
+        --queued;
     }
     pthread_mutex_unlock(&queue_lock);
     return err;
@@ -261,24 +288,40 @@ static int lookup_gc(lua_State *L) {
     return 0;
 }
 
-/* Starts a lookup (the new Lookup, filled by the caller) -> its handle. */
-static int start_lookup(lua_State *L, Lookup *lookup) {
+/* A handle without a lookup yet: created before anything is allocated, so
+ * that out of memory leaks nothing (the handle frees what it holds). */
+static Lookup **push_handle(lua_State *L) {
     Lookup **handle = (Lookup **)lua_newuserdata(L, sizeof *handle);
     *handle = NULL;
     luaL_getmetatable(L, LOOKUP_TYPE);
     lua_setmetatable(L, -2);
-    lookup->fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
-    if (lookup->fd < 0) {
-        int err = errno;
-        free(lookup->host);
-        free(lookup);
-        return luna_std_fail_errno(L, "net", "eventfd", err);
-    }
-    lookup->refs = 2;
+    return handle;
+}
+
+/* A new lookup owned by the handle on top (one reference: the handle's). */
+static Lookup *new_lookup(lua_State *L, Lookup **handle) {
+    Lookup *lookup = calloc(1, sizeof *lookup);
+    if (!lookup)
+        luaL_error(L, "net: out of memory");
+    lookup->fd = -1;
+    lookup->refs = 1;
     *handle = lookup;
+    return lookup;
+}
+
+/* Starts the handle's lookup (filled by the caller) -> the handle. */
+static int start_lookup(lua_State *L, Lookup *lookup) {
+    lookup->fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+    if (lookup->fd < 0)
+        return luna_std_fail_errno(L, "net", "eventfd", errno);
+    lookup->refs = 2; /* the handle's and the worker's */
     int err = submit(lookup);
+    if (err == EBUSY) {
+        lookup->refs = 1;
+        return luna_std_fail(L, "net", "busy", "too many lookups waiting (%d)", MAX_QUEUED);
+    }
     if (err != 0) {
-        lookup->refs = 1; /* only the handle's: collected later */
+        lookup->refs = 1;
         return luna_std_fail_errno(L, "net", "pthread_create", err);
     }
     return 1;
@@ -289,11 +332,11 @@ static int c_resolve(lua_State *L) {
     size_t size;
     const char *host = luaL_checklstring(L, 1, &size);
     const char *family = luaL_optstring(L, 2, "any");
-    Lookup *lookup = calloc(1, sizeof *lookup);
-    if (!lookup || !(lookup->host = malloc(size + 1))) {
-        free(lookup);
+    Lookup **handle = push_handle(L);
+    Lookup *lookup = new_lookup(L, handle);
+    lookup->host = malloc(size + 1);
+    if (!lookup->host)
         return luaL_error(L, "net.resolve: out of memory");
-    }
     memcpy(lookup->host, host, size + 1);
     lookup->family = strcmp(family, "ipv4") == 0 ? AF_INET : strcmp(family, "ipv6") == 0 ? AF_INET6 : AF_UNSPEC;
     return start_lookup(L, lookup);
@@ -304,9 +347,8 @@ static int c_reverse(lua_State *L) {
     size_t size;
     const char *bytes = luaL_checklstring(L, 1, &size);
     luaL_argcheck(L, size == 4 || size == 16, 1, "4 or 16 bytes expected");
-    Lookup *lookup = calloc(1, sizeof *lookup);
-    if (!lookup)
-        return luaL_error(L, "net.reverse: out of memory");
+    Lookup **handle = push_handle(L);
+    Lookup *lookup = new_lookup(L, handle);
     lookup->reverse = 1;
     if (size == 4) {
         struct sockaddr_in *a = (struct sockaddr_in *)&lookup->address;
@@ -358,7 +400,8 @@ static int lookup_result(lua_State *L) {
         const char *what = lookup->status == EAI_SYSTEM ? strerror(lookup->saved_errno) : gai_strerror(lookup->status);
         lua_pushnil(L);
         lua_pushstring(L, what);
-        lua_pushstring(L, lookup_code(lookup->status));
+        lua_pushstring(L, lookup->status == EAI_SYSTEM ? luna_std_errno_code(lookup->saved_errno)
+                                                       : lookup_code(lookup->status));
         return 3;
     }
     if (lookup->reverse) {
@@ -427,19 +470,31 @@ static int c_ntop(lua_State *L) {
 
 typedef struct {
     int fd;
-    int family; /* AF_INET, AF_INET6, AF_UNIX */
+    int family;      /* AF_INET, AF_INET6, AF_UNIX */
+    int pending_err; /* an error recv met after returning data: the next recv's */
 } Socket;
 
-/* nil, reason (strerror, first letter lowered), code. */
-static int fail(lua_State *L, int err) {
+/* nil, reason (strerror, first letter lowered), code. A kernel's
+ * ETIMEDOUT on an open connection (retransmissions, keepalive) is a dead
+ * connection, "reset": "timeout" is a wait that ran out and leaves the
+ * connection usable. */
+static int fail_as(lua_State *L, int err, const char *code) {
     char reason[128];
     snprintf(reason, sizeof reason, "%s", strerror(err));
     if (reason[0] && reason[1] && isupper((unsigned char)reason[0]) && !isupper((unsigned char)reason[1]))
         reason[0] = (char)tolower((unsigned char)reason[0]);
     lua_pushnil(L);
     lua_pushstring(L, reason);
-    lua_pushstring(L, luna_std_errno_code(err));
+    lua_pushstring(L, code ? code : luna_std_errno_code(err));
     return 3;
+}
+
+static int fail(lua_State *L, int err) {
+    return fail_as(L, err, NULL);
+}
+
+static int fail_stream(lua_State *L, int err) {
+    return fail_as(L, err, err == ETIMEDOUT ? "reset" : NULL);
 }
 
 static int closed(lua_State *L) {
@@ -453,10 +508,13 @@ static Socket *check_socket(lua_State *L) {
     return (Socket *)luaL_checkudata(L, 1, SOCKET_TYPE);
 }
 
+/* The userdata comes first, the descriptor after: out of memory can then
+ * never leak a descriptor. */
 static Socket *push_socket(lua_State *L, int fd, int family) {
     Socket *sock = (Socket *)lua_newuserdata(L, sizeof *sock);
     sock->fd = fd;
     sock->family = family;
+    sock->pending_err = 0;
     luaL_getmetatable(L, SOCKET_TYPE);
     lua_setmetatable(L, -2);
     return sock;
@@ -470,10 +528,10 @@ static int c_socket(lua_State *L) {
     static const char *const kinds[] = {"stream", "datagram", NULL};
     int family = family_values[luaL_checkoption(L, 1, NULL, families)];
     int kind = luaL_checkoption(L, 2, NULL, kinds) == 0 ? SOCK_STREAM : SOCK_DGRAM;
-    int fd = socket(family, kind | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
-    if (fd < 0)
+    Socket *sock = push_socket(L, -1, family);
+    sock->fd = socket(family, kind | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    if (sock->fd < 0)
         return fail(L, errno);
-    push_socket(L, fd, family);
     return 1;
 }
 
@@ -554,9 +612,15 @@ static int sock_connect(lua_State *L) {
     while (connect(sock->fd, (struct sockaddr *)&address, len) != 0) {
         if (errno == EINTR)
             continue;
-        if (errno == EINPROGRESS || errno == EAGAIN) {
+        if (errno == EINPROGRESS || (errno == EAGAIN && sock->family != AF_UNIX)) {
             lua_pushboolean(L, 0);
             return 1;
+        }
+        if (errno == EAGAIN) { /* a Unix server whose backlog is full */
+            lua_pushnil(L);
+            lua_pushliteral(L, "the server's backlog is full");
+            lua_pushliteral(L, "busy");
+            return 3;
         }
         return fail(L, errno);
     }
@@ -574,6 +638,13 @@ static int sock_connect_result(lua_State *L) {
     socklen_t len = sizeof err;
     if (getsockopt(sock->fd, SOL_SOCKET, SO_ERROR, &err, &len) != 0)
         return fail(L, errno);
+    if (err == ECONNRESET || err == EPIPE) {
+        /* It connected, and the peer reset it already (reading SO_ERROR
+         * took the error): what it sent first is still to be read, then the
+         * reset. */
+        sock->pending_err = err;
+        err = 0;
+    }
     if (err != 0)
         return fail(L, err);
     lua_pushboolean(L, 1);
@@ -612,6 +683,7 @@ static int sock_accept(lua_State *L) {
         return closed(L);
     struct sockaddr_storage address;
     socklen_t len = sizeof address;
+    Socket *accepted = push_socket(L, -1, sock->family);
     int fd;
     while ((fd = accept4(sock->fd, (struct sockaddr *)&address, &len, SOCK_NONBLOCK | SOCK_CLOEXEC)) < 0) {
         if (errno == EINTR)
@@ -625,7 +697,7 @@ static int sock_accept(lua_State *L) {
         }
         return fail(L, errno);
     }
-    push_socket(L, fd, sock->family);
+    accepted->fd = fd;
     push_sockaddr(L, &address, len);
     return 3;
 }
@@ -637,6 +709,11 @@ static int sock_recv(lua_State *L) {
         return closed(L);
     lua_Integer n = luaL_checkinteger(L, 2);
     luaL_argcheck(L, n > 0 && n <= 16 * 1024 * 1024, 2, "1 byte to 16 MiB expected");
+    if (sock->pending_err) {
+        int err = sock->pending_err;
+        sock->pending_err = 0;
+        return fail_stream(L, err);
+    }
     luaL_Buffer b;
     luaL_buffinit(L, &b);
     /* Read into Lua's buffer in pieces of at most LUAL_BUFFERSIZE. */
@@ -649,15 +726,20 @@ static int sock_recv(lua_State *L) {
             continue;
         if (r < 0) {
             int err = errno;
-            if (got > 0)
-                break; /* what arrived first; the error comes next time */
+            if (got > 0) {
+                /* What arrived first. The kernel reports an error once
+                 * (the next recv would say "the end"): keep it. */
+                if (err != EAGAIN && err != EWOULDBLOCK)
+                    sock->pending_err = err;
+                break;
+            }
             luaL_pushresult(&b);
             lua_pop(L, 1);
             if (err == EAGAIN || err == EWOULDBLOCK) {
                 lua_pushboolean(L, 0);
                 return 1;
             }
-            return fail(L, err);
+            return fail_stream(L, err);
         }
         luaL_addsize(&b, (size_t)r);
         got += (size_t)r;
@@ -686,7 +768,7 @@ static int sock_send(lua_State *L) {
             lua_pushboolean(L, 0);
             return 1;
         }
-        return fail(L, errno);
+        return fail_stream(L, errno);
     }
     lua_pushinteger(L, r);
     return 1;
@@ -720,6 +802,14 @@ static int sock_fd(lua_State *L) {
     return 1;
 }
 
+/* A whole number of seconds from `lowest` to a day, or an argument error. */
+static int seconds_of(lua_State *L, int index, int lowest) {
+    lua_Number n = lua_tonumber(L, index);
+    luaL_argcheck(L, n == (lua_Number)(int)n && n >= lowest && n <= 86400, index,
+                  "whole seconds up to a day expected");
+    return (int)n;
+}
+
 /* sock:set(name, value) -> true | nil, reason, code. Names: nodelay,
  * keepalive (seconds; false: off), linger (seconds; false: off),
  * reuse_address, reuse_port, v6_only, broadcast. */
@@ -736,18 +826,18 @@ static int sock_set(lua_State *L) {
     case 0:
         r = setsockopt(sock->fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof on);
         break;
-    case 1:
+    case 1: {
+        int seconds = on && lua_isnumber(L, 3) ? seconds_of(L, 3, 1) : 0;
         r = setsockopt(sock->fd, SOL_SOCKET, SO_KEEPALIVE, &on, sizeof on);
-        if (r == 0 && on && lua_isnumber(L, 3)) {
-            int seconds = (int)lua_tointeger(L, 3);
-            luaL_argcheck(L, seconds >= 1, 3, "seconds expected");
+        if (r == 0 && seconds > 0) {
             r = setsockopt(sock->fd, IPPROTO_TCP, TCP_KEEPIDLE, &seconds, sizeof seconds);
             if (r == 0)
                 r = setsockopt(sock->fd, IPPROTO_TCP, TCP_KEEPINTVL, &seconds, sizeof seconds);
         }
         break;
+    }
     case 2: {
-        struct linger linger = {on, on && lua_isnumber(L, 3) ? (int)lua_tointeger(L, 3) : 0};
+        struct linger linger = {on, on && lua_isnumber(L, 3) ? seconds_of(L, 3, 0) : 0};
         r = setsockopt(sock->fd, SOL_SOCKET, SO_LINGER, &linger, sizeof linger);
         break;
     }

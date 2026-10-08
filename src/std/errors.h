@@ -86,6 +86,12 @@ static inline const char *luna_std_errno_code(int err) {
     case EADDRNOTAVAIL:
     case EAFNOSUPPORT:
         return "unavailable";
+    case EMFILE:
+    case ENFILE:
+        return "limit";
+    case ENOBUFS:
+    case ENOMEM:
+        return "memory";
     default:
         return "io";
     }
