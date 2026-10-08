@@ -39,6 +39,7 @@
 #include <string.h>
 #include <sys/eventfd.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
@@ -774,6 +775,65 @@ static int sock_send(lua_State *L) {
     return 1;
 }
 
+/* sock:sendto(data, address, port) -> bytes sent | false | nil, reason,
+ * code: one datagram (a Unix one: address is the path, no port). */
+static int sock_sendto(lua_State *L) {
+    Socket *sock = check_socket(L);
+    if (sock->fd < 0)
+        return closed(L);
+    size_t size;
+    const char *data = luaL_checklstring(L, 2, &size);
+    struct sockaddr_storage address;
+    socklen_t len = to_sockaddr(L, sock, 3, &address);
+    ssize_t r;
+    while ((r = sendto(sock->fd, data, size, MSG_NOSIGNAL, (struct sockaddr *)&address, len)) < 0 && errno == EINTR) {
+    }
+    if (r < 0) {
+        if (errno == EAGAIN || errno == EWOULDBLOCK) {
+            lua_pushboolean(L, 0);
+            return 1;
+        }
+        return fail(L, errno);
+    }
+    lua_pushinteger(L, r);
+    return 1;
+}
+
+/* sock:recvfrom(max) -> data, address, port, truncated | false | nil,
+ * reason, code: one datagram, at most `max` bytes (a longer one is cut,
+ * and `truncated` says so). */
+static int sock_recvfrom(lua_State *L) {
+    Socket *sock = check_socket(L);
+    if (sock->fd < 0)
+        return closed(L);
+    lua_Integer max = luaL_checkinteger(L, 2);
+    luaL_argcheck(L, max > 0 && max <= 16 * 1024 * 1024, 2, "1 byte to 16 MiB expected");
+    char *buffer = (char *)lua_newuserdata(L, (size_t)max); /* freed by the GC: never leaked */
+    struct sockaddr_storage address;
+    socklen_t len = sizeof address;
+    memset(&address, 0, sizeof address);
+    ssize_t r;
+    while ((r = recvfrom(sock->fd, buffer, (size_t)max, MSG_TRUNC, (struct sockaddr *)&address, &len)) < 0 &&
+           errno == EINTR) {
+    }
+    if (r < 0) {
+        if (errno == EAGAIN || errno == EWOULDBLOCK) {
+            lua_pushboolean(L, 0);
+            return 1;
+        }
+        return fail(L, errno);
+    }
+    lua_pushlstring(L, buffer, (size_t)r > (size_t)max ? (size_t)max : (size_t)r);
+    if (sock->family == AF_UNIX && address.ss_family == 0) {
+        /* From an unnamed socket: no address at all; its path is "". */
+        address.ss_family = AF_UNIX;
+        len = (socklen_t)offsetof(struct sockaddr_un, sun_path);
+    }
+    push_sockaddr(L, &address, len);
+    lua_pushboolean(L, (size_t)r > (size_t)max);
+    return 4;
+}
+
 /* sock:shutdown("read" | "write" | "both") -> true | nil, reason, code */
 static int sock_shutdown(lua_State *L) {
     static const char *const hows[] = {"read", "write", "both", NULL};
@@ -884,6 +944,7 @@ static void register_socket_type(lua_State *L) {
         {"send", sock_send},         {"shutdown", sock_shutdown},
         {"close", sock_close},       {"fd", sock_fd},
         {"set", sock_set},           {"address", sock_address},
+        {"sendto", sock_sendto},     {"recvfrom", sock_recvfrom},
         {NULL, NULL},
     };
     luaL_newmetatable(L, SOCKET_TYPE);
@@ -893,6 +954,27 @@ static void register_socket_type(lua_State *L) {
     luaL_register(L, NULL, methods);
     lua_setfield(L, -2, "__index");
     lua_pop(L, 1);
+}
+
+/* file_type(path) -> "socket" | "other" | nil (nothing there): lstat. */
+static int c_file_type(lua_State *L) {
+    struct stat info;
+    if (lstat(luaL_checkstring(L, 1), &info) != 0) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushstring(L, S_ISSOCK(info.st_mode) ? "socket" : "other");
+    return 1;
+}
+
+/* chmod(path, mode) -> true | nil, reason, code */
+static int c_chmod(lua_State *L) {
+    lua_Integer mode = luaL_checkinteger(L, 2);
+    luaL_argcheck(L, mode >= 0 && mode <= 07777, 2, "permission bits expected");
+    if (chmod(luaL_checkstring(L, 1), (mode_t)mode) != 0)
+        return fail(L, errno);
+    lua_pushboolean(L, 1);
+    return 1;
 }
 
 /* now() -> seconds of the monotonic clock */
@@ -927,6 +1009,8 @@ int luaopen_std_net_native(lua_State *L) {
         {"hostname", c_hostname},
         {"socket", c_socket},
         {"now", c_now},
+        {"file_type", c_file_type},
+        {"chmod", c_chmod},
         {NULL, NULL},
     };
     lua_newtable(L);

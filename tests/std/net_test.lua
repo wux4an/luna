@@ -470,3 +470,90 @@ print("never")
         fs.remove(dir, {recursive = true})
     end)
 end)
+
+test.describe("Unix", function()
+    local DIR = assert(fs.temp_dir())
+    test.after_all(function() fs.remove(DIR, {recursive = true}) end)
+
+    local function unix_echo(path)
+        local server = assert(net.unix.listen(path))
+        async.spawn(function()
+            while true do
+                local conn = server:accept()
+                if not conn then return end
+                async.spawn(echo, conn)
+            end
+        end)
+        return server
+    end
+
+    test("streams by path: talk, addresses, the file goes with close", function()
+        local path = DIR .. "/echo.sock"
+        local server = unix_echo(path)
+        test.eq(server:address(), path)
+        test.eq(assert(fs.stat(path)).type, "socket")
+        local conn = assert(net.unix.connect(path))
+        conn:write("over unix\n")
+        test.eq({conn:read_line(), conn:remote_address()}, {"over unix", path})
+        conn:close()
+        server:close()
+        test.eq(fs.exists(path), false)
+    end)
+
+    test("the abstract namespace", function()
+        local name = ("@luna-test-%d-%d"):format(os.time(), math.random(1e9))
+        local server = unix_echo(name)
+        test.eq(server:address(), name)
+        local conn = assert(net.unix.connect(name))
+        conn:write("abstract\n")
+        test.eq(conn:read_line(), "abstract")
+        conn:close()
+        server:close()
+    end)
+
+    test("mode, a stale socket file replaced, anything else left alone", function()
+        local path = DIR .. "/mode.sock"
+        local server = assert(net.unix.listen(path, {mode = "600"}))
+        test.eq(assert(fs.stat(path)).mode, "600")
+        server:close()
+        -- A server that died without closing leaves its socket file behind.
+        local stale = DIR .. "/stale.sock"
+        local function leave_stale()
+            local r = program(([[
+local server = assert(net.unix.listen(%q))
+os.exit(0)                                    -- without close: the file stays
+]]):format(stale))
+            test.eq({r.code, assert(fs.stat(stale)).type}, {0, "socket"})
+        end
+        leave_stale()
+        test.eq(select(3, net.unix.listen(stale, {replace = false})), "address_in_use")
+        local again = assert(net.unix.listen(stale))
+        again:close()
+        local plain = DIR .. "/plain"
+        assert(fs.write(plain, "keep me"))
+        test.eq(select(3, net.unix.listen(plain)), "address_in_use")
+        test.eq(fs.read(plain), "keep me")
+        local taken = assert(net.unix.listen(DIR .. "/taken.sock"))
+        test.eq(select(3, net.unix.listen(DIR .. "/taken.sock")), "address_in_use")
+        taken:close()
+    end)
+
+    test("connecting to nothing", function()
+        test.eq(select(3, net.unix.connect(DIR .. "/missing.sock")), "not_found")
+        test.raises(function() net.unix.connect(("x"):rep(200)) end, "path")
+    end)
+
+    test("datagrams: by path, from an unnamed socket, truncated", function()
+        local path = DIR .. "/dgram.sock"
+        local receiver = assert(net.unix.bind(path))
+        local sender = assert(net.unix.bind())
+        assert(sender:send_to("hello", path))
+        test.eq({receiver:receive_from({timeout = 5})}, {"hello", ""})
+        assert(sender:send_to(("x"):rep(100), path))
+        test.eq({receiver:receive_from({max = 10, timeout = 5})}, {("x"):rep(10), "", "truncated"})
+        test.eq({receiver:receive_from({timeout = 0.05})}, {nil, "net.receive_from: timeout", "timeout"})
+        receiver:close()
+        sender:close()
+        test.eq(fs.exists(path), false)
+    end)
+end)

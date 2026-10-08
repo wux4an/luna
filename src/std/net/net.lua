@@ -983,4 +983,288 @@ function net.tcp.listen(host, port, opts)
     return nil, ("net.tcp.listen: %s port %d: %s"):format(host, port, message), code
 end
 
+-- Datagrams ---------------------------------------------------------------------
+
+local DATAGRAM_MAX = 64 * 1024
+
+---A datagram socket (UDP or Unix): one message per send, one per receive.
+---@class std.net.datagram
+---@field package sock userdata
+---@field package kind "udp"|"unix"
+---@field package family string?
+---@field package path string?
+---@field package closed boolean?
+---@field package waiters integer?
+local Datagram = {}
+Datagram.__index = Datagram
+
+local function new_datagram(sock, kind, path, family)
+    local datagram = setmetatable({sock = sock, kind = kind, path = path, family = family}, Datagram)
+    return datagram
+end
+
+-- The core's arguments for a peer: a Unix path, or an address and a port
+-- (a name resolved to an address of the socket's family).
+local function peer_args(self, host, port, func)
+    if self.kind == "unix" then
+        if type(host) ~= "string" then arg_error(2, func, "a path", host) end
+        return host
+    end
+    if type(host) ~= "string" then arg_error(2, func, "string", host) end
+    if type(port) ~= "number" or port % 1 ~= 0 or port < 1 or port > 65535 then
+        error(("bad argument #3 to '%s' (port: an integer from 1 to 65535 expected, got %s)"):format(func,
+              tostring(port)), 3)
+    end
+    local addresses, message, code = net.resolve(host, {family = self.family})
+    if not addresses then return nil, message, code end
+    if #addresses == 0 then return nil, ("net.%s: %s has no %s address"):format(func, host, self.family), "not_found" end
+    local raw = core.pton(addresses[1])
+    if self.family == "ipv6" and #raw == 4 then raw = MAPPED .. raw end
+    return raw, port
+end
+
+local function send_datagram(self, data, func, deadline, a, b)
+    while true do
+        if self.closed then return closed_error(func) end
+        local sent, message, code
+        if a == nil then
+            sent, message, code = self.sock:send(data)
+        else
+            sent, message, code = self.sock:sendto(data, a, b)
+        end
+        if sent == false then
+            local ready
+            ready, message, code = socket_wait(self, "w", deadline, func)
+            if not ready then return nil, message, code end
+        elseif sent == nil then
+            return failed(func, message, code)
+        else
+            return true
+        end
+    end
+end
+
+---Sends one datagram to a peer: `(data, path)` on a Unix socket, `(data,
+---host, port)` on UDP. `true`, or `nil, message, code`.
+---@param data string
+---@param host string a host, an address or a Unix path
+---@param port? integer
+---@param opts? {timeout?: number}
+---@return true|nil sent
+---@return string? message
+---@return string? code
+function Datagram:send_to(data, host, port, opts)
+    if type(data) ~= "string" then arg_error(1, "send_to", "string", data) end
+    if self.kind == "unix" then port, opts = nil, port end
+    local deadline = deadline_of(opts or {}, "send_to")
+    local a, b, code = peer_args(self, host, port, "send_to")
+    if a == nil then return nil, b, code end
+    return send_datagram(self, data, "send_to", deadline, a, b)
+end
+
+---Sends one datagram to the peer given to `connect`.
+---@param data string
+---@param opts? {timeout?: number}
+---@return true|nil sent
+---@return string? message
+---@return string? code
+function Datagram:send(data, opts)
+    if type(data) ~= "string" then arg_error(1, "send", "string", data) end
+    return send_datagram(self, data, "send", deadline_of(opts or {}, "send"))
+end
+
+local function receive_datagram(self, opts, func)
+    opts = opts or {}
+    local max = check_max(opts, func, DATAGRAM_MAX)
+    local deadline = deadline_of(opts, func)
+    while true do
+        if self.closed then return closed_error(func) end
+        local data, raw, port, truncated = self.sock:recvfrom(max)
+        if data == false then
+            local ready, message, code = socket_wait(self, "r", deadline, func)
+            if not ready then return nil, message, code end
+        elseif data == nil then
+            return failed(func, raw, port)
+        else
+            return data, raw, port, truncated and "truncated" or nil
+        end
+    end
+end
+
+---Receives one datagram: `data, path` on a Unix socket (`""` from an
+---unnamed one), `data, host, port` on UDP, with `"truncated"` after them
+---when it was longer than `opts.max` bytes (64 KiB) and was cut.
+---@param opts? {timeout?: number, max?: integer}
+---@return string|nil data
+---@return string|integer|nil from
+---@return string|integer|nil port_or_truncated
+---@return string? truncated
+function Datagram:receive_from(opts)
+    local data, raw, port, truncated = receive_datagram(self, opts, "receive_from")
+    if data == nil then return nil, raw, port end
+    if self.kind == "unix" then return data, raw, truncated end
+    return data, host_text(raw), port, truncated
+end
+
+---Receives one datagram from the peer given to `connect`: the data (and
+---`"truncated"` when it was cut).
+---@param opts? {timeout?: number, max?: integer}
+---@return string|nil data
+---@return string? message_or_truncated
+---@return string? code
+function Datagram:receive(opts)
+    local data, raw, port, truncated = receive_datagram(self, opts, "receive")
+    if data == nil then return nil, raw, port end
+    return data, truncated
+end
+
+---This end's address: a path, or host and port.
+---@return string|nil host
+---@return integer|string? port
+function Datagram:address() return address_of(self, "local") end
+
+---Closes the socket (and removes its Unix socket file).
+function Datagram:close()
+    close_socket(self)
+    if self.path and not self.removed then
+        self.removed = true
+        os.remove(self.path)
+    end
+end
+
+---The descriptor.
+---@return integer
+function Datagram:fd() return self.sock:fd() end
+
+-- Unix --------------------------------------------------------------------------
+
+net.unix = {}
+
+local function check_path(path, n, func)
+    if type(path) ~= "string" or #path == 0 or #path > 107 or path:find("\0", 1, true) then
+        error(("bad argument #%d to '%s' (path: a Unix socket path of 1 to 107 bytes expected, got %s)"):format(n,
+              func, type(path) == "string" and ("%d bytes"):format(#path) or type(path)), 3)
+    end
+end
+
+local function check_mode(mode, func)
+    if mode == nil then return nil end
+    local bits = type(mode) == "string" and mode:match("^0?[0-7][0-7][0-7]$") and tonumber(mode, 8)
+    if not bits then
+        error(("bad argument to '%s' (mode: permissions in octal like \"660\" expected, got %s)"):format(func,
+              tostring(mode)), 3)
+    end
+    return bits
+end
+
+-- Binds a Unix socket to `path`. A socket file nobody listens on (a server
+-- that died) is replaced unless `replace` is false; anything else that is
+-- there is left alone ("address_in_use"). Then the file gets `mode`.
+local function bind_unix(sock, path, kind, opts)
+    local ok, message, code = sock:bind(path)
+    local abstract = path:sub(1, 1) == "@"
+    if not ok and code == "address_in_use" and not abstract and opts.replace ~= false
+        and core.file_type(path) == "socket" then
+        local probe = core.socket("unix", kind)
+        local live = probe and probe:connect(path)
+        if probe then probe:close() end
+        if live == nil then                       -- refused: a stale file
+            os.remove(path)
+            ok, message, code = sock:bind(path)
+        end
+    end
+    if ok and opts.mode and not abstract then ok, message, code = core.chmod(path, opts.mode) end
+    return ok, message, code
+end
+
+---Connects to a Unix stream socket: a path, or `"@name"` in Linux's
+---abstract namespace. `nil, message, code` (`not_found`, `refused`,
+---`busy`: the server's backlog is full).
+---
+---```lua
+---local conn = assert(net.unix.connect("/run/app.sock"))
+---```
+---@param path string
+---@param opts? {timeout?: number}
+---@return std.net.conn|nil conn
+---@return string? message
+---@return string? code
+function net.unix.connect(path, opts)
+    check_path(path, 1, "connect")
+    local deadline = deadline_of(opts or {}, "connect")
+    local sock, message, code = core.socket("unix", "stream")
+    if not sock then return nil, ("net.unix.connect: %s: %s"):format(path, message), code end
+    local conn = new_conn(sock, "unix")
+    local ok
+    ok, message, code = sock:connect(path)
+    if ok == false then
+        ok, message, code = socket_wait(conn, "w", deadline, "unix.connect")
+        if ok then ok, message, code = sock:connect_result() end
+    end
+    if not ok then
+        sock:close()
+        return nil, ("net.unix.connect: %s: %s"):format(path, message), code
+    end
+    return conn
+end
+
+---Listens on a Unix stream socket: a path (the file is created, gets
+---`opts.mode`, and goes with `close`) or `"@name"` (the abstract
+---namespace, no file). A stale socket file is replaced unless
+---`opts.replace` is false.
+---
+---```lua
+---local server = assert(net.unix.listen("/tmp/app.sock", {mode = "660"}))
+---```
+---@param path string
+---@param opts? {backlog?: integer, mode?: string, replace?: boolean}
+---@return std.net.server|nil server
+---@return string? message
+---@return string? code
+function net.unix.listen(path, opts)
+    check_path(path, 1, "listen")
+    opts = opts or {}
+    local mode = check_mode(opts.mode, "listen")
+    local sock, message, code = core.socket("unix", "stream")
+    if not sock then return nil, ("net.unix.listen: %s: %s"):format(path, message), code end
+    local ok
+    ok, message, code = bind_unix(sock, path, "stream", {replace = opts.replace, mode = mode})
+    if ok then ok, message, code = sock:listen(opts.backlog) end
+    if not ok then
+        sock:close()
+        return nil, ("net.unix.listen: %s: %s"):format(path, message), code
+    end
+    local server = setmetatable({sock = sock, kind = "unix", path = path:sub(1, 1) ~= "@" and path or nil}, Server)
+    return server
+end
+
+---A Unix datagram socket bound to `path` (or `"@name"`), or unnamed when
+---`path` is nil (it can send, but nobody can answer it).
+---
+---```lua
+---local log = assert(net.unix.bind("/tmp/log.sock"))
+---local message, from = log:receive_from()
+---```
+---@param path? string
+---@param opts? {mode?: string, replace?: boolean}
+---@return std.net.datagram|nil socket
+---@return string? message
+---@return string? code
+function net.unix.bind(path, opts)
+    if path ~= nil then check_path(path, 1, "bind") end
+    opts = opts or {}
+    local mode = check_mode(opts.mode, "bind")
+    local sock, message, code = core.socket("unix", "datagram")
+    if not sock then return nil, ("net.unix.bind: %s"):format(message), code end
+    if path then
+        local ok
+        ok, message, code = bind_unix(sock, path, "datagram", {replace = opts.replace, mode = mode})
+        if not ok then
+            sock:close()
+            return nil, ("net.unix.bind: %s: %s"):format(path, message), code
+        end
+    end
+    return new_datagram(sock, "unix", path and path:sub(1, 1) ~= "@" and path or nil)
+end
+
 return net
