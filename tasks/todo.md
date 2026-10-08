@@ -3,7 +3,7 @@
 Every task: a failing test first, `sh tests/run.sh std:net` green (also as
 a binary), one commit.
 
-- [ ] **T1: addresses** (`native.c`, `net.lua`, `std.c`/`std.h`, test)
+- [x] **T1: addresses** (`native.c`, `net.lua`, `std.c`/`std.h`, test)
   - Acceptance: `net.ip` parses IPv4, IPv6 and IPv4-mapped forms, prints
     them canonically (RFC 5952), compares with `==`/`<`, classifies
     (loopback, private, link-local, multicast, unspecified, global);
