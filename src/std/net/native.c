@@ -15,6 +15,8 @@
  *               ||--|| *
  */
 
+#define _GNU_SOURCE /* accept4 */
+
 #include "std/errors.h"
 #include "std/std.h"
 
@@ -22,16 +24,22 @@
 #include "lua.h"
 
 #include <arpa/inet.h>
+#include <ctype.h>
 #include <errno.h>
 #include <netdb.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <poll.h>
 #include <pthread.h>
 #include <signal.h>
+#include <stddef.h>
+#include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/eventfd.h>
 #include <sys/socket.h>
+#include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -409,6 +417,402 @@ static int c_ntop(lua_State *L) {
     return 1;
 }
 
+/* --- Sockets ----------------------------------------------------------------------- */
+
+/* A socket owned by Lua: non-blocking and close-on-exec from its creation,
+ * closed by close() or when collected. A closed socket's methods answer
+ * nil, "closed". Every method that would wait answers false instead: the
+ * waiting is net.lua's (async or poll). */
+#define SOCKET_TYPE "std.net.socket"
+
+typedef struct {
+    int fd;
+    int family; /* AF_INET, AF_INET6, AF_UNIX */
+} Socket;
+
+/* nil, reason (strerror, first letter lowered), code. */
+static int fail(lua_State *L, int err) {
+    char reason[128];
+    snprintf(reason, sizeof reason, "%s", strerror(err));
+    if (reason[0] && reason[1] && isupper((unsigned char)reason[0]) && !isupper((unsigned char)reason[1]))
+        reason[0] = (char)tolower((unsigned char)reason[0]);
+    lua_pushnil(L);
+    lua_pushstring(L, reason);
+    lua_pushstring(L, luna_std_errno_code(err));
+    return 3;
+}
+
+static int closed(lua_State *L) {
+    lua_pushnil(L);
+    lua_pushliteral(L, "the socket is closed");
+    lua_pushliteral(L, "closed");
+    return 3;
+}
+
+static Socket *check_socket(lua_State *L) {
+    return (Socket *)luaL_checkudata(L, 1, SOCKET_TYPE);
+}
+
+static Socket *push_socket(lua_State *L, int fd, int family) {
+    Socket *sock = (Socket *)lua_newuserdata(L, sizeof *sock);
+    sock->fd = fd;
+    sock->family = family;
+    luaL_getmetatable(L, SOCKET_TYPE);
+    lua_setmetatable(L, -2);
+    return sock;
+}
+
+/* socket(family, kind) -> socket | nil, reason, code. family: "ipv4",
+ * "ipv6", "unix"; kind: "stream", "datagram". */
+static int c_socket(lua_State *L) {
+    static const char *const families[] = {"ipv4", "ipv6", "unix", NULL};
+    static const int family_values[] = {AF_INET, AF_INET6, AF_UNIX};
+    static const char *const kinds[] = {"stream", "datagram", NULL};
+    int family = family_values[luaL_checkoption(L, 1, NULL, families)];
+    int kind = luaL_checkoption(L, 2, NULL, kinds) == 0 ? SOCK_STREAM : SOCK_DGRAM;
+    int fd = socket(family, kind | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    if (fd < 0)
+        return fail(L, errno);
+    push_socket(L, fd, family);
+    return 1;
+}
+
+/* Fills `address` from the Lua arguments at `index`: the address's bytes
+ * (4 or 16) and a port, or a Unix path ("@name": the abstract namespace).
+ * Returns its length, or 0 (with an error pushed by luaL_argerror). */
+static socklen_t to_sockaddr(lua_State *L, Socket *sock, int index, struct sockaddr_storage *address) {
+    memset(address, 0, sizeof *address);
+    size_t size;
+    const char *bytes = luaL_checklstring(L, index, &size);
+    if (sock->family == AF_UNIX) {
+        struct sockaddr_un *un = (struct sockaddr_un *)address;
+        un->sun_family = AF_UNIX;
+        int abstract = size > 0 && bytes[0] == '@';
+        luaL_argcheck(L, size > 0 && size < sizeof un->sun_path && !memchr(bytes, '\0', size), index,
+                      "a Unix socket path of 1 to 107 bytes expected");
+        memcpy(un->sun_path, bytes, size);
+        if (abstract) {
+            un->sun_path[0] = '\0';
+            return (socklen_t)(offsetof(struct sockaddr_un, sun_path) + size);
+        }
+        return (socklen_t)sizeof *un;
+    }
+    lua_Integer port = luaL_checkinteger(L, index + 1);
+    luaL_argcheck(L, port >= 0 && port <= 65535, index + 1, "a port from 0 to 65535 expected");
+    if (sock->family == AF_INET) {
+        luaL_argcheck(L, size == 4, index, "an IPv4 address expected");
+        struct sockaddr_in *in = (struct sockaddr_in *)address;
+        in->sin_family = AF_INET;
+        in->sin_port = htons((uint16_t)port);
+        memcpy(&in->sin_addr, bytes, 4);
+        return (socklen_t)sizeof *in;
+    }
+    luaL_argcheck(L, size == 16, index, "an IPv6 address expected");
+    struct sockaddr_in6 *in6 = (struct sockaddr_in6 *)address;
+    in6->sin6_family = AF_INET6;
+    in6->sin6_port = htons((uint16_t)port);
+    memcpy(&in6->sin6_addr, bytes, 16);
+    return (socklen_t)sizeof *in6;
+}
+
+/* Pushes an address: bytes and port, or a Unix path ("@name" for the
+ * abstract namespace, "" for an unnamed socket). Returns 2. */
+static int push_sockaddr(lua_State *L, const struct sockaddr_storage *address, socklen_t len) {
+    if (address->ss_family == AF_INET) {
+        const struct sockaddr_in *in = (const struct sockaddr_in *)address;
+        lua_pushlstring(L, (const char *)&in->sin_addr, 4);
+        lua_pushinteger(L, ntohs(in->sin_port));
+    } else if (address->ss_family == AF_INET6) {
+        const struct sockaddr_in6 *in6 = (const struct sockaddr_in6 *)address;
+        lua_pushlstring(L, (const char *)&in6->sin6_addr, 16);
+        lua_pushinteger(L, ntohs(in6->sin6_port));
+    } else if (address->ss_family == AF_UNIX) {
+        const struct sockaddr_un *un = (const struct sockaddr_un *)address;
+        size_t size = len > offsetof(struct sockaddr_un, sun_path) ? len - offsetof(struct sockaddr_un, sun_path) : 0;
+        if (size > 0 && un->sun_path[0] == '\0') {
+            lua_pushliteral(L, "@");
+            lua_pushlstring(L, un->sun_path + 1, size - 1);
+            lua_concat(L, 2);
+        } else {
+            lua_pushlstring(L, un->sun_path, strnlen(un->sun_path, size));
+        }
+        lua_pushnil(L);
+    } else {
+        lua_pushnil(L);
+        lua_pushnil(L);
+    }
+    return 2;
+}
+
+/* sock:connect(address, port) -> true | false (in progress) | nil, reason, code */
+static int sock_connect(lua_State *L) {
+    Socket *sock = check_socket(L);
+    if (sock->fd < 0)
+        return closed(L);
+    struct sockaddr_storage address;
+    socklen_t len = to_sockaddr(L, sock, 2, &address);
+    while (connect(sock->fd, (struct sockaddr *)&address, len) != 0) {
+        if (errno == EINTR)
+            continue;
+        if (errno == EINPROGRESS || errno == EAGAIN) {
+            lua_pushboolean(L, 0);
+            return 1;
+        }
+        return fail(L, errno);
+    }
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* sock:connect_result() -> true | nil, reason, code: the outcome of a
+ * connect in progress, once the socket is writable. */
+static int sock_connect_result(lua_State *L) {
+    Socket *sock = check_socket(L);
+    if (sock->fd < 0)
+        return closed(L);
+    int err = 0;
+    socklen_t len = sizeof err;
+    if (getsockopt(sock->fd, SOL_SOCKET, SO_ERROR, &err, &len) != 0)
+        return fail(L, errno);
+    if (err != 0)
+        return fail(L, err);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* sock:bind(address, port) -> true | nil, reason, code */
+static int sock_bind(lua_State *L) {
+    Socket *sock = check_socket(L);
+    if (sock->fd < 0)
+        return closed(L);
+    struct sockaddr_storage address;
+    socklen_t len = to_sockaddr(L, sock, 2, &address);
+    if (bind(sock->fd, (struct sockaddr *)&address, len) != 0)
+        return fail(L, errno);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* sock:listen(backlog) -> true | nil, reason, code */
+static int sock_listen(lua_State *L) {
+    Socket *sock = check_socket(L);
+    if (sock->fd < 0)
+        return closed(L);
+    int backlog = (int)luaL_optinteger(L, 2, 128);
+    if (listen(sock->fd, backlog < 1 ? 1 : backlog) != 0)
+        return fail(L, errno);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* sock:accept() -> socket, address, port | false | nil, reason, code */
+static int sock_accept(lua_State *L) {
+    Socket *sock = check_socket(L);
+    if (sock->fd < 0)
+        return closed(L);
+    struct sockaddr_storage address;
+    socklen_t len = sizeof address;
+    int fd;
+    while ((fd = accept4(sock->fd, (struct sockaddr *)&address, &len, SOCK_NONBLOCK | SOCK_CLOEXEC)) < 0) {
+        if (errno == EINTR)
+            continue;
+        /* Errors of the connection being accepted: try the next one. */
+        if (errno == ECONNABORTED || errno == EPROTO)
+            continue;
+        if (errno == EAGAIN || errno == EWOULDBLOCK) {
+            lua_pushboolean(L, 0);
+            return 1;
+        }
+        return fail(L, errno);
+    }
+    push_socket(L, fd, sock->family);
+    push_sockaddr(L, &address, len);
+    return 3;
+}
+
+/* sock:recv(n) -> data | "" (the end) | false | nil, reason, code */
+static int sock_recv(lua_State *L) {
+    Socket *sock = check_socket(L);
+    if (sock->fd < 0)
+        return closed(L);
+    lua_Integer n = luaL_checkinteger(L, 2);
+    luaL_argcheck(L, n > 0 && n <= 16 * 1024 * 1024, 2, "1 byte to 16 MiB expected");
+    luaL_Buffer b;
+    luaL_buffinit(L, &b);
+    /* Read into Lua's buffer in pieces of at most LUAL_BUFFERSIZE. */
+    size_t want = (size_t)n, got = 0;
+    while (got < want) {
+        size_t piece = want - got < LUAL_BUFFERSIZE ? want - got : LUAL_BUFFERSIZE;
+        char *at = luaL_prepbuffer(&b);
+        ssize_t r = recv(sock->fd, at, piece, 0);
+        if (r < 0 && errno == EINTR)
+            continue;
+        if (r < 0) {
+            int err = errno;
+            if (got > 0)
+                break; /* what arrived first; the error comes next time */
+            luaL_pushresult(&b);
+            lua_pop(L, 1);
+            if (err == EAGAIN || err == EWOULDBLOCK) {
+                lua_pushboolean(L, 0);
+                return 1;
+            }
+            return fail(L, err);
+        }
+        luaL_addsize(&b, (size_t)r);
+        got += (size_t)r;
+        if (r == 0 || (size_t)r < piece)
+            break; /* the end, or all that has arrived */
+    }
+    luaL_pushresult(&b);
+    return 1;
+}
+
+/* sock:send(data, from) -> bytes sent | false | nil, reason, code: from
+ * data's byte `from` (1-based), never raising SIGPIPE. */
+static int sock_send(lua_State *L) {
+    Socket *sock = check_socket(L);
+    if (sock->fd < 0)
+        return closed(L);
+    size_t size;
+    const char *data = luaL_checklstring(L, 2, &size);
+    lua_Integer from = luaL_optinteger(L, 3, 1);
+    luaL_argcheck(L, from >= 1 && (size_t)from <= size + 1, 3, "out of range");
+    ssize_t r;
+    while ((r = send(sock->fd, data + from - 1, size - (size_t)(from - 1), MSG_NOSIGNAL)) < 0 && errno == EINTR) {
+    }
+    if (r < 0) {
+        if (errno == EAGAIN || errno == EWOULDBLOCK) {
+            lua_pushboolean(L, 0);
+            return 1;
+        }
+        return fail(L, errno);
+    }
+    lua_pushinteger(L, r);
+    return 1;
+}
+
+/* sock:shutdown("read" | "write" | "both") -> true | nil, reason, code */
+static int sock_shutdown(lua_State *L) {
+    static const char *const hows[] = {"read", "write", "both", NULL};
+    static const int how_values[] = {SHUT_RD, SHUT_WR, SHUT_RDWR};
+    Socket *sock = check_socket(L);
+    int how = how_values[luaL_checkoption(L, 2, NULL, hows)];
+    if (sock->fd < 0)
+        return closed(L);
+    if (shutdown(sock->fd, how) != 0)
+        return fail(L, errno);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+static int sock_close(lua_State *L) {
+    Socket *sock = check_socket(L);
+    if (sock->fd >= 0) {
+        close(sock->fd);
+        sock->fd = -1;
+    }
+    return 0;
+}
+
+static int sock_fd(lua_State *L) {
+    lua_pushinteger(L, check_socket(L)->fd);
+    return 1;
+}
+
+/* sock:set(name, value) -> true | nil, reason, code. Names: nodelay,
+ * keepalive (seconds; false: off), linger (seconds; false: off),
+ * reuse_address, reuse_port, v6_only, broadcast. */
+static int sock_set(lua_State *L) {
+    static const char *const names[] = {"nodelay", "keepalive", "linger", "reuse_address", "reuse_port",
+                                        "v6_only", "broadcast", NULL};
+    Socket *sock = check_socket(L);
+    int name = luaL_checkoption(L, 2, NULL, names);
+    if (sock->fd < 0)
+        return closed(L);
+    int on = lua_toboolean(L, 3);
+    int r = 0;
+    switch (name) {
+    case 0:
+        r = setsockopt(sock->fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof on);
+        break;
+    case 1:
+        r = setsockopt(sock->fd, SOL_SOCKET, SO_KEEPALIVE, &on, sizeof on);
+        if (r == 0 && on && lua_isnumber(L, 3)) {
+            int seconds = (int)lua_tointeger(L, 3);
+            luaL_argcheck(L, seconds >= 1, 3, "seconds expected");
+            r = setsockopt(sock->fd, IPPROTO_TCP, TCP_KEEPIDLE, &seconds, sizeof seconds);
+            if (r == 0)
+                r = setsockopt(sock->fd, IPPROTO_TCP, TCP_KEEPINTVL, &seconds, sizeof seconds);
+        }
+        break;
+    case 2: {
+        struct linger linger = {on, on && lua_isnumber(L, 3) ? (int)lua_tointeger(L, 3) : 0};
+        r = setsockopt(sock->fd, SOL_SOCKET, SO_LINGER, &linger, sizeof linger);
+        break;
+    }
+    case 3:
+        r = setsockopt(sock->fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);
+        break;
+    case 4:
+        r = setsockopt(sock->fd, SOL_SOCKET, SO_REUSEPORT, &on, sizeof on);
+        break;
+    case 5:
+        r = setsockopt(sock->fd, IPPROTO_IPV6, IPV6_V6ONLY, &on, sizeof on);
+        break;
+    case 6:
+        r = setsockopt(sock->fd, SOL_SOCKET, SO_BROADCAST, &on, sizeof on);
+        break;
+    }
+    if (r != 0)
+        return fail(L, errno);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* sock:address("local" | "remote") -> address, port | nil, reason, code */
+static int sock_address(lua_State *L) {
+    Socket *sock = check_socket(L);
+    int remote = strcmp(luaL_checkstring(L, 2), "remote") == 0;
+    if (sock->fd < 0)
+        return closed(L);
+    struct sockaddr_storage address;
+    socklen_t len = sizeof address;
+    memset(&address, 0, sizeof address);
+    int r = remote ? getpeername(sock->fd, (struct sockaddr *)&address, &len)
+                   : getsockname(sock->fd, (struct sockaddr *)&address, &len);
+    if (r != 0)
+        return fail(L, errno);
+    return push_sockaddr(L, &address, len);
+}
+
+static void register_socket_type(lua_State *L) {
+    static const luaL_Reg methods[] = {
+        {"connect", sock_connect},   {"connect_result", sock_connect_result},
+        {"bind", sock_bind},         {"listen", sock_listen},
+        {"accept", sock_accept},     {"recv", sock_recv},
+        {"send", sock_send},         {"shutdown", sock_shutdown},
+        {"close", sock_close},       {"fd", sock_fd},
+        {"set", sock_set},           {"address", sock_address},
+        {NULL, NULL},
+    };
+    luaL_newmetatable(L, SOCKET_TYPE);
+    lua_pushcfunction(L, sock_close);
+    lua_setfield(L, -2, "__gc");
+    lua_newtable(L);
+    luaL_register(L, NULL, methods);
+    lua_setfield(L, -2, "__index");
+    lua_pop(L, 1);
+}
+
+/* now() -> seconds of the monotonic clock */
+static int c_now(lua_State *L) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    lua_pushnumber(L, (lua_Number)ts.tv_sec + (lua_Number)ts.tv_nsec / 1e9);
+    return 1;
+}
+
 int luaopen_std_net_native(lua_State *L) {
     static const luaL_Reg lookup_methods[] = {
         {"fd", lookup_fd},
@@ -422,6 +826,7 @@ int luaopen_std_net_native(lua_State *L) {
     luaL_register(L, NULL, lookup_methods);
     lua_setfield(L, -2, "__index");
     lua_pop(L, 1);
+    register_socket_type(L);
 
     static const luaL_Reg functions[] = {
         {"pton", c_pton},
@@ -430,6 +835,8 @@ int luaopen_std_net_native(lua_State *L) {
         {"resolve", c_resolve},
         {"reverse", c_reverse},
         {"hostname", c_hostname},
+        {"socket", c_socket},
+        {"now", c_now},
         {NULL, NULL},
     };
     lua_newtable(L);

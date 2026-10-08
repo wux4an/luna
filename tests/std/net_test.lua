@@ -151,3 +151,196 @@ print(package.loaded["@std.async"] == nil)
         test.eq(r.stdout, "ok\ntrue\n")
     end)
 end)
+
+-- Whether this system can bind IPv6's loopback.
+local HAS_IPV6 = (function()
+    local server = net.tcp.listen("::1", 0)
+    if server then server:close() end
+    return server ~= nil
+end)()
+
+-- A TCP server on loopback that runs `handle(conn)` for each connection in
+-- a task; -> the server and its port.
+local function serve(handle, host)
+    local server = assert(net.tcp.listen(host or "127.0.0.1", 0))
+    local _, port = server:address()
+    async.spawn(function()
+        while true do
+            local conn = server:accept()
+            if not conn then return end
+            async.spawn(handle, conn)
+        end
+    end)
+    return server, port
+end
+
+local function echo(conn)
+    local line = conn:read_line()
+    while line do
+        conn:write(line .. "\n")
+        line = conn:read_line()
+    end
+    conn:close()
+end
+
+test.describe("TCP", function()
+    test("a client and a server talk in lines", function()
+        local server, port = serve(echo)
+        local conn = assert(net.tcp.connect("127.0.0.1", port))
+        assert(conn:write("hello\nworld\r\n"))
+        test.eq({conn:read_line(), conn:read_line()}, {"hello", "world"})
+        local host, local_port = conn:local_address()
+        test.eq({host, type(local_port), (select(2, conn:remote_address()))}, {"127.0.0.1", "number", port})
+        conn:close()
+        test.eq(select(3, conn:read_line()), "closed")
+        server:close()
+    end)
+
+    test("buffered reads mix: read_line, read_exact, read, read_all", function()
+        local server, port = serve(function(conn)
+            conn:write("line\n12345abc")
+            conn:shutdown("write")
+            conn:read_all()
+            conn:close()
+        end)
+        local conn = assert(net.tcp.connect("127.0.0.1", port))
+        test.eq({conn:read_line(), conn:read_exact(3), conn:read(2)}, {"line", "123", "45"})
+        test.eq({conn:read_all(), conn:read(), conn:read_line()}, {"abc", nil, nil})
+        test.eq({conn:read_exact(1)}, {nil, "net.read_exact: the connection ended", "closed"})
+        conn:close()
+        server:close()
+    end)
+
+    test("half-close: the peer reads to the end and answers", function()
+        local server, port = serve(function(conn)
+            local all = conn:read_all()
+            conn:write(("%d bytes"):format(#all))
+            conn:close()
+        end)
+        local conn = assert(net.tcp.connect("127.0.0.1", port))
+        conn:write(("x"):rep(100000))
+        conn:shutdown("write")
+        test.eq(conn:read_all(), "100000 bytes")
+        conn:close()
+        server:close()
+    end)
+
+    test("a timeout leaves the connection usable", function()
+        local go = async.event()
+        local server, port = serve(function(conn)
+            go:wait()
+            conn:write("late\n")
+            conn:read_all()
+        end)
+        local conn = assert(net.tcp.connect("127.0.0.1", port))
+        test.eq({conn:read_line({timeout = 0.05})}, {nil, "net.read_line: timeout", "timeout"})
+        go:set()
+        test.eq(conn:read_line({timeout = 5}), "late")
+        conn:close()
+        server:close()
+    end)
+
+    test("limits: a line or a whole read past max is too_long", function()
+        local server, port = serve(function(conn)
+            conn:write(("x"):rep(100) .. "\n" .. ("y"):rep(100))
+            conn:close()
+        end)
+        local conn = assert(net.tcp.connect("127.0.0.1", port))
+        test.eq(select(3, conn:read_line({max = 10})), "too_long")
+        conn:close()
+        local again = assert(net.tcp.connect("127.0.0.1", port))
+        test.eq(select(3, again:read_all({max = 50})), "too_long")
+        again:close()
+        server:close()
+    end)
+
+    test("refused, invalid and a write to a peer that left", function()
+        local probe = assert(net.tcp.listen("127.0.0.1", 0))
+        local _, free_port = probe:address()
+        probe:close()
+        test.eq(select(3, net.tcp.connect("127.0.0.1", free_port)), "refused")
+        test.eq(select(3, net.tcp.connect("bad host", 80)), "invalid")
+        test.raises(function() net.tcp.connect("127.0.0.1", 70000) end, "port")
+        local server, port = serve(function(conn) conn:close() end)
+        local conn = assert(net.tcp.connect("127.0.0.1", port))
+        local ok, _, code
+        for _ = 1, 100 do
+            ok, _, code = conn:write(("z"):rep(65536))
+            if not ok then break end
+        end
+        test.eq({ok, code == "closed" or code == "reset"}, {nil, true})
+        conn:close()
+        server:close()
+    end)
+
+    test("a hundred clients at once", function()
+        local server, port = serve(echo)
+        local started = async.now()
+        local results = async.group(function(g)
+            for i = 1, 100 do
+                g:spawn(function()
+                    local conn = assert(net.tcp.connect("127.0.0.1", port))
+                    conn:write(i .. "\n")
+                    local line = conn:read_line()
+                    conn:close()
+                    return tonumber(line)
+                end)
+            end
+        end)
+        test.eq({#results, results[1], results[100]}, {100, 1, 100})
+        assert(async.now() - started < 1, async.now() - started)
+        server:close()
+    end)
+
+    test("a name tries its addresses: localhost reaches an IPv4-only server", function()
+        local server, port = serve(echo, "127.0.0.1")
+        local conn = assert(net.tcp.connect("localhost", port, {timeout = 5}))
+        conn:write("hi\n")
+        test.eq(conn:read_line(), "hi")
+        conn:close()
+        server:close()
+    end)
+
+    test("'*' listens on every interface (both families when there is IPv6)", function()
+        local server, port = serve(echo, "*")
+        local hosts = HAS_IPV6 and {"127.0.0.1", "::1"} or {"127.0.0.1"}
+        for _, host in ipairs(hosts) do
+            local conn = assert(net.tcp.connect(host, port))
+            conn:write(host .. "\n")
+            test.eq(conn:read_line(), host)
+            conn:close()
+        end
+        server:close()
+    end)
+
+    test("options and lines in the main code", function()
+        local server, port = serve(function(conn)
+            conn:write("a\nb\nc\n")
+            conn:close()
+        end)
+        local conn = assert(net.tcp.connect("127.0.0.1", port))
+        test.eq(conn:set({nodelay = true, keepalive = 30}), true)
+        local lines = {}
+        for line in conn:lines() do lines[#lines + 1] = line end
+        test.eq(lines, {"a", "b", "c"})
+        conn:close()
+        server:close()
+    end)
+
+    test("without @std.async: a blocking client, and no SIGPIPE", function()
+        local server, port = serve(function(conn)
+            local line = conn:read_line()
+            conn:write("got " .. line .. "\n")
+            conn:close()
+        end)
+        local r = program(([[
+local conn = assert(net.tcp.connect("127.0.0.1", %d))
+conn:write("ping\n")
+print(conn:read_line())
+for _ = 1, 50 do if not conn:write(("z"):rep(65536)) then break end end
+print(package.loaded["@std.async"] == nil)
+]]):format(port))
+        test.eq({r.stdout, r.code}, {"got ping\ntrue\n", 0})
+        server:close()
+    end)
+end)
