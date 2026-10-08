@@ -1,0 +1,199 @@
+# Spec: `@std.net`
+
+Status: **draft**. Decided with the user (2026-10-07): one table per
+protocol, DNS through the system's resolver on a thread, and the whole of
+networking below HTTP ("que sea net completo"). Round 4 (map:
+tasks/std-4-network.md); `@std.tls` and `@std.http` are built on it.
+
+## Objective
+
+Sockets in a few obvious lines: TCP, Unix and UDP clients and servers,
+DNS, and IP addresses and networks as values. Every call that waits has
+the same signature in a task and out of one: with @std.async loaded the
+other tasks run meanwhile, without it the call blocks as any other
+@std call does. Nothing needs to know how sockets work in C (blocking
+modes, `EAGAIN`, `SIGPIPE`, address families).
+
+## API
+
+```lua
+local net = require("@std.net")
+
+-- TCP
+local conn = assert(net.tcp.connect("example.com", 80, {timeout = 5}))
+conn:write("GET / HTTP/1.0\r\nHost: example.com\r\n\r\n")
+local status = conn:read_line()             -- "HTTP/1.0 200 OK" (no "\r\n")
+local body = conn:read_all()
+conn:close()
+
+local server = assert(net.tcp.listen("*", 8080))       -- every interface, IPv4 and IPv6
+while true do
+    local client = assert(server:accept())
+    async.spawn(function()
+        local line = client:read_line()
+        while line do client:write(line .. "\n") line = client:read_line() end
+        client:close()
+    end)
+end
+
+-- Unix
+local u = assert(net.unix.connect("/run/app.sock"))
+local s = assert(net.unix.listen("/tmp/app.sock", {mode = "0660"}))
+local a = assert(net.unix.listen("@app"))   -- Linux's abstract namespace
+local d = assert(net.unix.bind("/tmp/log.sock"))       -- datagrams
+
+-- UDP
+local sock = assert(net.udp.bind("0.0.0.0", 5353, {reuse_port = true}))
+sock:join("224.0.0.251")                    -- multicast
+local data, host, port = sock:receive_from({timeout = 1})
+sock:send_to("answer", host, port)
+local client = assert(net.udp.connect("127.0.0.1", 9000))   -- a default peer
+client:send("ping")
+
+-- DNS
+local addresses = assert(net.resolve("example.com"))   -- {"2606:2800::1", "93.184.216.34"}
+local name = net.reverse("127.0.0.1")                  -- "localhost"
+net.hostname()
+
+-- Addresses and networks
+local ip = assert(net.ip("2001:db8::1"))
+ip.version, tostring(ip), ip:is_private(), ip == net.ip("2001:DB8:0::1")
+local lan = assert(net.cidr("192.168.0.0/16"))
+lan:contains("192.168.4.2"), lan.prefix, tostring(lan.network)
+for _, iface in ipairs(net.interfaces()) do print(iface.name, iface.addresses[1]) end
+```
+
+### Connections (TCP and Unix streams)
+
+| Method | Result |
+|---|---|
+| `conn:read(n?, opts?)` | up to `n` bytes (what has arrived, at least one); `nil` at the end |
+| `conn:read_exact(n, opts?)` | exactly `n` bytes; `nil, message, "closed"` if the peer ends first |
+| `conn:read_line(opts?)` | the next line without `"\n"` or `"\r\n"`; `nil` at the end; `"too_long"` past `opts.max` (default 64 KiB) |
+| `conn:read_all(opts?)` | everything until the peer closes; `"too_long"` past `opts.max` (default 64 MiB) |
+| `conn:lines(opts?)` | an iterator of lines (in a task, call it by hand: Lua 5.1 cannot wait in a `for` iterator) |
+| `conn:write(data, opts?)` | `true` once all of `data` is sent |
+| `conn:shutdown("read" \| "write" \| "both")` | half-close: the peer reads the end |
+| `conn:close()` | idempotent; also when collected |
+| `conn:local_address()`, `conn:remote_address()` | host, port (Unix: the path) |
+| `conn:set(opts)` | `nodelay`, `keepalive` (seconds or `false`), `linger` |
+| `conn:fd()` | the descriptor, for modules that wrap a connection (@std.tls) |
+
+`opts.timeout` (seconds) bounds one call: `nil, message, "timeout"`, and
+the connection stays usable. Reads are buffered: a `read_line` followed by
+a `read` returns what came after the line.
+
+### Servers
+
+`net.tcp.listen(host, port, opts)` and `net.unix.listen(path, opts)`:
+`server:accept(opts?)` returns the next connection, `server:address()`
+the host and port actually bound (port `0` picks one), `server:close()`.
+Options: `backlog` (128), `reuse_port`, `v6_only` (TCP: `"*"` or `"::"`
+is dual stack unless it is set), `mode` (Unix: the socket file's
+permissions), and `replace` (Unix: remove a stale socket file left by a
+dead server; on by default, never removes anything that is not a socket).
+
+### Datagrams (UDP and Unix)
+
+`net.udp.bind(host, port, opts)` (`host` `"*"` for every interface),
+`net.udp.connect(host, port)` (a default peer), `net.unix.bind(path)`:
+`send_to(data, host, port)` / `send_to(data, path)`, `receive_from(opts?)`
+→ `data, host, port` (Unix: `data, path`), `send`/`receive` with a
+default peer, `join(group, interface?)` and `leave` for multicast,
+options `broadcast`, `multicast_ttl`, `multicast_loop`, `reuse_port`.
+A datagram larger than `opts.max` (default 64 KiB) is cut, and
+`receive_from` says so with a fourth result `"truncated"`.
+
+### DNS
+
+`net.resolve(host, opts)` → the addresses as strings (IPv6 first, as the
+system orders them), or `nil, message, code`; `opts.family` (`"ipv4"`,
+`"ipv6"`), `opts.timeout`. `net.reverse(ip)` → a name. Literal
+addresses never reach the resolver. `net.hostname()` → this machine's
+name.
+
+### Addresses and networks
+
+`net.ip(text)` → an address value (IPv4, IPv6, IPv4-mapped IPv6), or
+`nil, message, "invalid"`: `.version` (4 or 6), `tostring` (canonical:
+RFC 5952 for IPv6), `==` and `<`, `:bytes()` (4 or 16 bytes),
+`:is_loopback()`, `:is_private()`, `:is_link_local()`, `:is_multicast()`,
+`:is_unspecified()`, `:is_global()`. `net.cidr(text)` → a network:
+`.network`, `.prefix`, `.version`, `:contains(ip or text)`, `:broadcast()`
+(IPv4), `tostring`. `net.interfaces()` → `{name, up, loopback,
+addresses = {"192.168.1.10/24", "fe80::1/64"}}` per interface.
+
+## Behavior
+
+- **Errors** follow the convention: `nil, message, code` for what can
+  fail at run time, with codes `not_found` (no such host),
+  `refused`, `timeout`, `unreachable`, `reset`, `closed`,
+  `address_in_use`, `permission`, `too_long`, `invalid`; wrong arguments
+  raise.
+- **Connecting** to a name tries its addresses as RFC 8305 (happy
+  eyeballs) does: IPv6 first, the next address 250 ms later if the first
+  has not answered, the first to connect wins and the rest are closed.
+  `opts.timeout` bounds the whole connect, DNS included.
+- **No signals**: writes never raise SIGPIPE (`MSG_NOSIGNAL`); a closed
+  peer is `nil, message, "closed"`.
+- **Waiting**: with @std.async loaded (never required by net) every wait
+  is an `async.readable`/`writable`/`ready`; without it, `poll` in C. A
+  cancelled task's connect closes its sockets.
+- **DNS** runs `getaddrinfo`/`getnameinfo` on a thread of the core (musl:
+  `/etc/hosts`, `/etc/resolv.conf`), at most 16 lookups at once (the
+  others wait). A lookup cannot be interrupted: a cancelled or timed-out
+  wait returns, and the thread finishes on its own.
+- **Descriptors** are close-on-exec, and closed when the object is
+  collected; a closed object's methods return `nil, message, "closed"`.
+
+## Technical design
+
+- Native core (`@std.net.native`, `src/std/net/native.c`): non-blocking
+  sockets (create, connect, bind, listen, accept, recv, send, shutdown,
+  options, addresses), `poll` for waits without async, the DNS threads
+  (results through an eventfd, a request freed by whichever of the thread
+  and its handle ends last), `inet_pton`/`inet_ntop`, `getifaddrs`.
+- `net.lua`: the API, buffering, lines, happy eyeballs, timeouts, and the
+  choice between async's waits and the core's `poll`.
+- Every C buffer and length is checked: a peer controls what arrives, so
+  line and message limits are enforced before anything grows.
+
+## Testing strategy
+
+`tests/std/net_test.lua`, over loopback only (no test needs the internet
+or a DNS server): TCP clients and servers in tasks and without async,
+partial reads, `read_line` limits, `read_exact` at the end, half-close,
+timeouts that leave the connection usable, `refused`, many connections at
+once, happy eyeballs against a listener on one family, Unix paths and the
+abstract namespace, stale socket files, datagrams with truncation, UDP
+multicast on loopback when the system allows it (skipped with a reason
+otherwise), `resolve("localhost")`, literal addresses, IP and CIDR
+parsing against RFC 5952 and RFC 4291 examples, `interfaces()` showing
+`lo`. IPv6 tests are skipped with a reason when `::1` cannot be bound.
+Runs as a binary on the three targets.
+
+## Boundaries
+
+- Always: limits on everything a peer controls; close what a failed or
+  cancelled call opened.
+- Ask first: a resolver of our own, raw sockets, socket activation
+  (systemd), anything that needs root.
+- Never: TLS here (`@std.tls`), HTTP here (`@std.http`).
+
+## Success criteria
+
+1. A TCP echo server and 100 clients in tasks finish in well under a
+   second on loopback.
+2. A program without @std.async uses the same calls, blocking.
+3. No call can make the process die of SIGPIPE or grow a buffer without
+   a limit.
+
+## Decisions
+
+1. One table per protocol (`net.tcp`, `net.unix`, `net.udp`), host and
+   port as separate arguments (the user's choice).
+2. DNS: the system's resolver (`getaddrinfo`) on a core thread, not a
+   resolver of our own (the user's choice).
+3. The whole of networking below HTTP in the first version (the user's
+   choice): TCP, Unix (streams, datagrams, abstract), UDP (multicast),
+   DNS (forward and reverse), IP/CIDR, interfaces.
