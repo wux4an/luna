@@ -6,4 +6,6 @@
     IDNA ones; punycode tests pass.
 - [x] **T3: API** (resolve, build, query, encode, decode)
   - Acceptance: the spec's examples, build round-trips.
-- [ ] **T4: docs and checkpoint** (docs done)
+- [x] **T4: docs and checkpoint**
+  - 2026-10-08: every suite (cross included) and the bootstrap green,
+    gen 2 == gen 3.
