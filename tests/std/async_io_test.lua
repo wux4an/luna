@@ -213,8 +213,10 @@ print(async.timeout(1, async.signal, "USR1"))
     test("a TERM from outside reaches the main code waiting for it", function()
         local child = spawn_program([[
 io.stdout:setvbuf("no")
+local term = async.spawn(function() return async.signal("TERM") end)
+async.sleep(0)                               -- the handler is in place before "ready"
 print("ready")
-print("got " .. async.signal("TERM"))
+print("got " .. term:wait())
 ]])
         test.eq(child:lines()(), "ready")
         assert(child:kill("TERM"))
