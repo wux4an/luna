@@ -11,10 +11,6 @@ local DATA = "build/testdata/url/"
 -- (docs/specs/std-url.md): their inputs, and why.
 local IDNA = {}
 for _, input in ipairs({
-    -- An xn-- label that decodes to compatibility characters (enclosed CJK):
-    -- invalid only for a validator that knows they have a mapping.
-    "http://a.b.c.xn--pokxncvks", "http://10.0.0.xn--pokxncvks", "http://a.b.c.XN--pokxncvks",
-    "http://a.b.c.Xn--pokxncvks", "http://10.0.0.XN--pokxncvks", "http://10.0.0.xN--pokxncvks",
     -- Mathematical bold letters, mapped to ASCII by NFKC (not in @std.utf8).
     "file://loC\240\157\144\128\240\157\144\139\240\157\144\135\240\157\144\168\240\157\144\172\240\157\144\173/usr/bin",
 }) do IDNA[input] = true end
@@ -108,5 +104,75 @@ test.describe("the API", function()
 
     test("components", function()
         test.eq({url.encode("a b/c?é"), url.decode("a%20b%2fc%zz")}, {"a%20b%2Fc%3F%C3%A9", "a b/c%zz"})
+    end)
+end)
+
+test.describe("found by review", function()
+    test("invalid UTF-8 is U+FFFD: it never moves the host", function()
+        test.eq(url.parse("http://good.com/\128@evil.com/").hostname, "good.com")
+        test.eq(url.parse("http://good.com?\128@evil.com/").hostname, "good.com")
+        test.eq(url.parse("http://evil.com\192@good.com/").username, "evil.com%EF%BF%BD")
+        test.eq(select(3, url.parse("http://exa\255mple.com/")), "invalid")
+        -- An overlong "/" is three errors, three U+FFFD (the Encoding Standard).
+        local three = ("%EF%BF%BD"):rep(3)
+        test.eq(url.parse("http://a/b\224\128\175..\224\128\175c").path, "/b" .. three .. ".." .. three .. "c")
+    end)
+
+    test("truncated UTF-8 is an error result, never a raise", function()
+        for _, s in ipairs({"http://a/\195", "http://a/?\227\129", "http://a/#\195", "foo://\195/"}) do
+            local ok = pcall(url.parse, s)
+            test.eq({s, ok}, {s, true})
+        end
+    end)
+
+    test("long components cost linear time", function()
+        -- The time of 4N against N: about 4 when linear, 16 when quadratic,
+        -- whatever the machine's speed (qemu included).
+        local function time_of(n)
+            local started = os.clock()
+            local big = ("a"):rep(n)
+            assert(url.parse("data:" .. big))
+            assert(url.parse("http://x/#" .. big))
+            assert(url.parse("http://" .. big .. "@x/"))
+            return os.clock() - started
+        end
+        local ratio = time_of(400 * 1024) / time_of(100 * 1024)
+        assert(ratio < 8, ratio)
+        test.eq(select(3, url.parse("http://" .. ("\228\184\128"):rep(4000) .. ".com/")), "invalid")
+    end)
+
+    test("hosts UTS #46 maps that this module cannot map are refused, not guessed", function()
+        for _, s in ipairs({"http://0.0.0.\194\185/", "http://127.0.0.\226\145\160/", "http://loca\226\132\147host/",
+                            "http://evil\239\185\146com/", "http://a\226\128\141b.com/", "http://xn--ib9b/",
+                            "http://xn--abc-/"}) do
+            test.eq({s, select(3, url.parse(s))}, {s, "invalid"})
+        end
+    end)
+
+    test("build never lets a part change the host", function()
+        test.eq(select(3, url.build({scheme = "https", hostname = "good.com@evil.com", path = "/x"})), "invalid")
+        test.raises(function() url.build({scheme = "https", hostname = "good.com", port = "443@evil.com"}) end, "port")
+        test.eq(select(3, url.build({scheme = "https", path = "/evil.com/x"})), "invalid")
+        test.eq(select(3, url.build({scheme = "foo", path = "//evil/x"})), "invalid")
+        test.eq(url.build({scheme = "https", hostname = "a", path = "/100%41/%2e%2e/b\\c"}), "https://a/100%2541/%252e%252e/b%5Cc")
+        test.raises(function() url.build({scheme = "https", username = "u", path = "/x"}) end, "hostname")
+    end)
+
+    test("encode works on bytes", function()
+        local bytes = "\255\0\128a"
+        test.eq({url.encode(bytes), url.decode(url.encode(bytes))}, {"%FF%00%80a", bytes})
+        test.eq(url.query.encode({k = "\254\255"}), "k=%FE%FF")
+    end)
+
+    test("query.encode: numeric keys, and values that are not strings", function()
+        test.eq(url.query.encode({[1] = "a", [2] = "b"}), "1=a&2=b")
+        test.eq(url.query.encode({[5] = "x", y = "z"}), "5=x&y=z")
+        test.raises(function() url.query.encode({{"a"}}) end, "value")
+        test.raises(function() url.query.encode({{"a", {}}}) end, "value")
+        test.raises(function() url.query.encode({{"a", "1"}, b = "2"}) end, "pairs")
+    end)
+
+    test("resolve names its own arguments", function()
+        test.raises(function() url.resolve("http://a/", 5) end, "#2 to 'resolve'")
     end)
 end)

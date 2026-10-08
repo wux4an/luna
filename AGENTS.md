@@ -683,5 +683,5 @@ build report are done (docs/specs/build-project.md).
 - `@std.url` follows the web-platform-tests' URL cases as pinned
   (`url_tests` in scripts/deps.lock, through rust-url): a change of the
   standard comes with new data. Its IDNA is the table-free part of UTS
-  #46; the 7 cases that need NFKC are excluded by name in
-  tests/std/url_test.lua.
+  #46: a host NFKC would change is refused, never guessed (the one WPT
+  case that maps one is excluded by name in tests/std/url_test.lua).
