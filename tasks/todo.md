@@ -32,7 +32,7 @@ a binary), one commit.
   - Acceptance: streams by path and in the abstract namespace, `mode`,
     `replace` (only a socket file is removed), datagrams with paths.
   - Verify: `std:net`.
-- [ ] **T5: UDP** (`native.c`, `net.lua`, test)
+- [x] **T5: UDP** (`native.c`, `net.lua`, test)
   - Acceptance: bind (`"*"`, port 0), connect, send/receive, `send_to`/
     `receive_from` with the peer, truncation reported, multicast join/
     leave on loopback (skipped with a reason where unsupported).

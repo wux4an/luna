@@ -99,8 +99,10 @@ dead server; on by default, never removes anything that is not a socket).
 `net.udp.connect(host, port)` (a default peer), `net.unix.bind(path)`:
 `send_to(data, host, port)` / `send_to(data, path)`, `receive_from(opts?)`
 → `data, host, port` (Unix: `data, path`), `send`/`receive` with a
-default peer, `join(group, interface?)` and `leave` for multicast,
-options `broadcast`, `multicast_ttl`, `multicast_loop`, `reuse_port`.
+default peer, `join(group, interface?)` and `leave` for multicast (the
+interface by name, like `"eth0"`), options `broadcast`, `multicast_ttl`,
+`multicast_loop`, `multicast_interface`, `reuse_port`. A socket bound to
+`"*"` is dual stack and reports IPv4 peers as IPv4 addresses.
 A datagram larger than `opts.max` (default 64 KiB) is cut, and
 `receive_from` says so with a fourth result `"truncated"`.
 
