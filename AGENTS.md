@@ -41,6 +41,7 @@ implementation plans and task lists in `tasks/`.
 | `@std` round 3: `tablex`, `iter`, `collections`, `class`, `schema`, `math`, `pattern`, `serialize`, `datetime`, `peg`, `regex`, `signal`, `tty`, `color`, `log`, `cli`, `bench`; `@std.test` additions | ✅ done |
 | `luna test` (project mode, `--filter`, `-j`, `--timeout`, failure summary, `--watch`, `--update-snapshots`, `--bench`) | ✅ done |
 | `luna doc`, `fmt`, `lint`, `lsp`, `add`, `tidy`, `task`; templates | ❌ spec below |
+| `@std` round 4 base: `async` (tasks, groups, scopes, channels, select, threads; waits through pcall/coroutines; `time.sleep`, `process`, `fs.watch`, `tty`, signals wait through it) | ✅ done |
 | Rest of the standard library (rounds 4–6, tasks/std-maps.md) | ❌ maps drafted |
 | Windows / macOS / Wasm targets | ❌ planned |
 | CI | ❌ intentionally none before a stable V1 |
@@ -210,6 +211,15 @@ built by luna use **libc++** from their target bundle.
   both modes, so both names return the same table. Code that drives the
   compiler from Lua spawns luna as a child process (LLVM global state must
   not live inside the interpreter).
+- **Yields through pcall** (docs/specs/std-async.md): the runtime
+  replaces `pcall`, `xpcall` and `coroutine.resume`/`wrap` (Lua wrappers
+  inside coroutines, the native ones in the main thread) so @std.async's
+  waits (yields marked with `registry["luna.yield"].mark`) pass outward,
+  up to the scheduler or to the main thread's `pump`; it calls
+  `registry["luna.yield"].on_exit` when the main chunk ends.
+  `registry["luna.new_state"]` makes the Lua state of an `async.thread`
+  as the program's (same preload, path and root), marked with
+  `registry["luna.thread"]`.
 - **Error convention** (docs/specs/std-conventions.md): every `@std`
   function that can fail returns `nil, message, code`, `code` a stable
   string (`not_found`, `exists`, `permission`, `invalid`, `timeout`,
@@ -220,8 +230,8 @@ built by luna use **libc++** from their target bundle.
   core (`luna build` rejects it elsewhere) and it gets no `std.` alias.
   `fs`, `env`, `time`, `process`, `bytes`, `encoding`, `hash`, `utf8`,
   `random`, `crypto`, `json`, `toml`, `mime`, `html`, `template`, `yaml`,
-  `xml`, `markdown`, `pattern`, `datetime`, `peg`, `regex`, `signal` and
-  `tty` are mixed; `uuid` and `password` are Lua over
+  `xml`, `markdown`, `pattern`, `datetime`, `peg`, `regex`, `signal`,
+  `tty` and `async` are mixed; `uuid` and `password` are Lua over
   other modules' APIs (`password` also uses the crypto core). `int64`,
   `bit`, `embed` and `cc` are native (a `---@meta` stub).
 - **Third-party C per module**: `src/std/<name>/deps/<lib>/`, fetched
@@ -381,8 +391,12 @@ build report are done (docs/specs/build-project.md).
   math,pattern,serialize,datetime,peg,regex,signal,tty,log,cli,test-plus,
   bench}.md): the toolbox; `datetime` embeds IANA's tzdata (compiled by
   zic), `peg` is LPeg, `regex` is PCRE2 with its JIT.
-- Planned, by round (tasks/std-maps.md): 4 network (async, net, http, sqlite…; HTTP and SQL design sessions
-  first), 5 GUI (Nuklear), 6 proposals (ffi, image, array, frame).
+- Round 4's base (spec: docs/specs/std-async.md): `async`, tasks over an
+  epoll loop that is implicit (the main code pumps it while it waits),
+  structured concurrency (groups, scopes, timeouts), channels, `select`,
+  threads in Lua states of their own.
+- Planned, by round (tasks/std-maps.md): 4 network (net, tls, http, sqlite…, on
+  async), 5 GUI (Nuklear), 6 proposals (ffi, image, array, frame).
 - Every public function carries LuaLS annotations and an example.
 
 ### Projects
@@ -624,3 +638,26 @@ build report are done (docs/specs/build-project.md).
   codes live there), and `@std.color` requires `@std.tty` only inside the
   functions that need the terminal (depth, background): keep it that
   way, or the two modules require each other at load.
+- @std.async: Lua 5.1 calls a generic `for`'s iterator and metamethods
+  through a C call, so a wait there cannot yield: in a task it is the
+  error "cannot wait inside a for iterator…" (native `yieldable()`, which
+  reads `nCcalls`). Iterators that wait are called by hand; in the main
+  code a `for` works (it pumps the loop).
+- Modules wait through @std.async only when the program loaded it
+  (`package.loaded["@std.async"]`), never requiring it (a binary without
+  tasks links nothing more): `time.sleep`, `@std.process` (each blocking
+  method of its core has a step mode that answers the descriptors it
+  would wait for), `fs.watch` (`notify:fd()`), tty's reads. A new
+  blocking API does the same.
+- @std.async requires @std.signal (the SIGQUIT dump, `async.signal`).
+  Signal handlers run at the next instruction of the main thread, maybe
+  inside the scheduler: async's only mark the signal and write to an
+  eventfd; the loop delivers between turns. Never touch the scheduler from
+  a hook.
+- `async.thread`'s function travels as bytecode (`string.dump`): it must
+  not use upvalues (it requires its modules). Values are copied in C by
+  the thread that owns both states at that moment; a thread's state cannot
+  handle signals (@std.signal checks `registry["luna.thread"]`).
+- A test that reads a child's output line by line uses `child:lines()`:
+  with `setvbuf("no")`, `print` writes the text and the newline apart, so
+  a `read` may return half a line.

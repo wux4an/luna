@@ -1,7 +1,8 @@
 # Spec: `@std.async`
 
-Status: **draft**. Designed with the user (2026-10-07; the session is
-ASYNC_EXAMPLES.md, not committed). Round 4's base: `@std.net`, `@std.tls`
+Status: **done** (2026-10-07), except channels between threads (not in
+this version, decision 26). Designed with the user (2026-10-07; the
+session is ASYNC_EXAMPLES.md, not committed). Round 4's base: `@std.net`, `@std.tls`
 and `@std.http` are built on it.
 
 ## Objective
@@ -78,20 +79,23 @@ async.tasks()  async.on_exit(policy)
 
 ## Technical design
 
-- Native core (`@std.async.native`): an `epoll` poller (with `poll` as a
-  fallback) for descriptors, a monotonic clock, `pidfd` for processes, a
-  self-pipe for signals and for wake-ups from threads.
+- Native core (`@std.async.native`): an `epoll` poller for descriptors
+  (no `poll` fallback: every supported kernel has epoll), a monotonic
+  clock, an eventfd that signal handlers write to (decision 19), and the
+  threads (`thread.c`). `@std.process` watches a child's end through a
+  `pidfd`.
 - The scheduler is Lua (`async.lua`): a ready queue, a timer heap, the
   waits per descriptor, groups and scopes.
 - The runtime (`src/runtime/runtime.c`) installs the pass-through
   `pcall`/`xpcall`/`coroutine.resume`/`coroutine.wrap` in every program
-  (`luna run` and binaries) and calls `async`'s exit hook when the main
-  chunk returns.
-- Integration: `time.sleep`, `@std.process` (child reads and waits),
-  `fs.watch`, `@std.signal`, `tty.read_key` and blocking file reads (a
-  thread pool) wait through `async` when it is loaded.
-- Threads: a pthread per Lua state; channels between states copy values
-  (strings, numbers, booleans, tables of those).
+  (`luna run` and binaries), calls `async`'s exit hook when the main
+  chunk returns, and makes the states of threads.
+- Integration: `time.sleep`, `@std.process` (child reads, writes and
+  waits), `fs.watch` and tty's reads wait through `async` when it is
+  loaded (decision 21). Blocking reads of regular files are not
+  integrated: a task that reads a large file can do it in a thread.
+- Threads: a pthread per Lua state, values copied in and out (decisions
+  22–26); channels between states are not part of this version.
 
 ## Testing strategy
 
