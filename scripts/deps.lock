@@ -147,6 +147,19 @@ root    = "lexbor-3.0.0/source"
 dest    = "src/std/html/deps/lexbor"
 files   = ["../LICENSE => LICENSE", "../NOTICE => NOTICE", "lexbor/core/**", "lexbor/dom/**", "lexbor/ns/**", "lexbor/tag/**", "lexbor/html/**", "lexbor/css/**", "lexbor/selectors/**", "lexbor/ports/posix/**"]
 
+# Test data, not code: the web-platform-tests' URL cases
+# (urltestdata.json, setters) and punycode tests, read by
+# tests/std/url_test.lua (from the repository root). Servo's rust-url
+# carries them in a small archive (WPT's own is hundreds of MB).
+[url_tests]
+version = "2.5.4"
+url     = "https://github.com/servo/rust-url/archive/refs/tags/v2.5.4.tar.gz"
+sha256  = "7d246a82df8350e2b622c6e8644d8c8458aefff921ab035c177a80447471a556"
+license = "BSD-3-Clause (web-platform-tests data), MIT OR Apache-2.0 (rust-url)"
+root    = "rust-url-2.5.4"
+dest    = "build/testdata/url"
+files   = ["url/tests/urltestdata.json", "url/tests/setters_tests.json", "idna/tests/punycode_tests.json", "LICENSE-MIT"]
+
 # Test data, not code: html5lib's tree-construction tests, read by
 # tests/std/html_test.lua (from the repository root). The last commit that
 # has them: they moved to the web-platform-tests afterwards.
