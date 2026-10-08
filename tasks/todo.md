@@ -23,9 +23,12 @@ a binary), one commit.
     still usable), `closed`, `too_long`; no SIGPIPE; 100 clients in tasks
     in well under a second; the same calls without async.
   - Verify: `std:net,async`, `build`.
-- [ ] Checkpoint 1: every suite, `xmake bootstrap`, adversarial review of
+- [x] Checkpoint 1: every suite, `xmake bootstrap`, adversarial review of
   the core so far, review with the user
-- [ ] **T4: Unix** (`native.c`, `net.lua`, test)
+  - 2026-10-07: every suite and the bootstrap green; the review found 18
+    issues, fixed in 821597f (two left as decisions, spec 4–11). The user
+    had approved the whole plan, to run to the end.
+- [x] **T4: Unix** (`native.c`, `net.lua`, test)
   - Acceptance: streams by path and in the abstract namespace, `mode`,
     `replace` (only a socket file is removed), datagrams with paths.
   - Verify: `std:net`.
