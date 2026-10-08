@@ -53,9 +53,12 @@ url.decode("a%20b")              --> "a b"
   dropped (soft hyphen, zero-width space…), disallowed ones refused
   (U+FFFD, noncharacters, C1 controls) — then lowercase and NFC
   (`@std.utf8`) and punycode per label (`xn--`, which must round-trip).
-  The rest of the mapping (NFKC, which `@std.utf8` lacks, and the
-  validity of what an `xn--` label decodes to) is not included: 7 of the
-  standard's 819 cases need it and are excluded by name, with the reason.
+  The rest of the mapping (NFKC, which `@std.utf8` lacks) is not
+  included, and a host with a code point NFKC would change (compatibility
+  forms: superscripts, circled digits, letterlike symbols, ligatures,
+  small and half-width forms, mathematical letters…) or a joiner is
+  refused instead of guessed. One of the standard's 819 cases maps such a
+  host and is excluded by name, with the reason.
 - `url.build` assembles an href from parts and parses it: what it returns
   is always what `parse` would give back. `query` is a string or a table
   (`url.query.encode`).
@@ -82,8 +85,8 @@ encode. Runs as a binary on the three targets.
 
 ## Success criteria
 
-1. Every case of `urltestdata.json` passes, except the IDNA mapping ones
-   listed with their reason.
+1. Every case of `urltestdata.json` passes, except the one IDNA mapping
+   case listed with its reason (818 of 819).
 2. `url.build(parts)` round-trips through `url.parse`.
 
 ## Decisions
@@ -97,3 +100,19 @@ encode. Runs as a binary on the three targets.
 4. The test data is the web-platform-tests' cases as servo's rust-url
    carries them (v2.5.4): their path set does not encode `^` yet, and
    this module follows them.
+5. Invalid UTF-8 in the input becomes U+FFFD before parsing, one per
+   error as the Encoding Standard decodes (an overlong "/" is three): a
+   byte that is not a scalar value never moves a delimiter or the host.
+   Found by the adversarial review, with:
+6. Components are built in buffers (linear time; a 400 KB `data:` URL
+   parses at once); a non-ASCII host label longer than 63 code points is
+   refused (punycode's time grows with it, and DNS cannot carry it).
+7. `url.build` takes `path` and `fragment` as literal text (every `%`
+   encoded) and never lets a part change another: a hostname must parse
+   as a host by itself, a path cannot become one, a special scheme needs
+   a hostname; a bad port, or a username without a hostname, raises.
+8. `url.encode` and `url.query.encode` work on bytes (any string
+   round-trips through `url.decode`); `query.encode` takes numeric keys,
+   and refuses values that are not strings, numbers or booleans and a
+   table that mixes pairs and names. `url.punycode_encode` and
+   `url.punycode_decode` are public (nil for what is not valid).

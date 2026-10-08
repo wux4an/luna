@@ -60,6 +60,41 @@ local function valid_utf8(s)
     return true
 end
 
+local REPLACEMENT = "\239\191\189"   -- U+FFFD
+
+-- The input with every invalid UTF-8 sequence (stray, truncated, overlong,
+-- surrogate) as U+FFFD: the standard parses scalar values, and a byte that
+-- is not one must never move a delimiter.
+local function sanitize(s)
+    if not s:find("[\128-\255]") then return s end
+    local out, i, n = {}, 1, #s
+    while i <= n do
+        local b = byte(s, i)
+        local len = b < 0x80 and 1 or (b >= 0xC2 and b <= 0xDF) and 2 or (b >= 0xE0 and b <= 0xEF) and 3
+            or (b >= 0xF0 and b <= 0xF4) and 4 or nil
+        local good = len ~= nil and i + len - 1 <= n
+        if good and len > 1 then
+            for k = i + 1, i + len - 1 do
+                local cb = byte(s, k)
+                if cb < 0x80 or cb > 0xBF then good = false break end
+            end
+            if good then
+                local value = cp(sub(s, i, i + len - 1))
+                local min = len == 2 and 0x80 or len == 3 and 0x800 or 0x10000
+                good = value >= min and value <= 0x10FFFF and not (value >= 0xD800 and value <= 0xDFFF)
+            end
+        end
+        if good then
+            out[#out + 1] = sub(s, i, i + len - 1)
+            i = i + len
+        else
+            out[#out + 1] = REPLACEMENT
+            i = i + 1
+        end
+    end
+    return concat(out)
+end
+
 local function is_alpha(c) return c ~= nil and c:find("^%a$") ~= nil end
 local function is_digit(c) return c ~= nil and c:find("^%d$") ~= nil end
 local function is_hex(c) return c ~= nil and c:find("^%x$") ~= nil end
@@ -309,6 +344,7 @@ end
 ---@param label string UTF-8
 ---@return string|nil
 function url.punycode_encode(label)
+    if sanitize(label) ~= label then return nil end    -- not UTF-8
     local points = {}
     for _, c in ipairs(code_points(label)) do points[#points + 1] = cp(c) end
     local out = {}
@@ -381,7 +417,7 @@ function url.punycode_decode(text)
         end
         bias = adapt(i - old_i, #output + 1, old_i == 0)
         n = n + math.floor(i / (#output + 1))
-        if n > 0x10FFFF then return nil end
+        if n > 0x10FFFF or (n >= 0xD800 and n <= 0xDFFF) then return nil end
         i = i % (#output + 1)
         table.insert(output, i + 1, n)
         i = i + 1
@@ -403,21 +439,48 @@ local function ignored(n)
         or (n >= 0xFE00 and n <= 0xFE0F) or n == 0xFEFF
 end
 
+-- Code points UTS #46 maps through NFKC (compatibility forms: superscripts,
+-- letterlike symbols, number forms, enclosed and squared characters,
+-- ligatures, small and vertical forms, half-width forms, mathematical
+-- letters…), and the joiners its CheckJoiners refuses in most places.
+-- Without the tables, a host that has one is refused: guessing its mapping
+-- could turn "127.0.0.①" into another host than browsers use.
+local COMPATIBILITY = {
+    {0xAA, 0xAA}, {0xB2, 0xB3}, {0xB5, 0xB5}, {0xB9, 0xBA}, {0xBC, 0xBE}, {0x132, 0x133}, {0x13F, 0x140},
+    {0x149, 0x149}, {0x17F, 0x17F}, {0x1C4, 0x1CC}, {0x1F1, 0x1F3}, {0x2B0, 0x2B8}, {0x2E0, 0x2E4},
+    {0x1D2C, 0x1D6A}, {0x1D78, 0x1D78}, {0x1D9B, 0x1DBF}, {0x2000, 0x200A}, {0x200C, 0x200D},
+    {0x2024, 0x2026}, {0x2033, 0x2037}, {0x2070, 0x209F}, {0x2100, 0x218F}, {0x2460, 0x24FF},
+    {0x2C7C, 0x2C7D}, {0x2D6F, 0x2D6F}, {0x2E9F, 0x2E9F}, {0x2EF3, 0x2EF3}, {0x2F00, 0x2FDF},
+    {0x3131, 0x318E}, {0x3192, 0x319F}, {0x3200, 0x33FF}, {0xA69C, 0xA69D}, {0xA770, 0xA770},
+    {0xA7F8, 0xA7F9}, {0xAB5C, 0xAB5F}, {0xF900, 0xFAFF}, {0xFB00, 0xFB4F}, {0xFE10, 0xFE1F},
+    {0xFE30, 0xFE6F}, {0xFF61, 0xFFEF}, {0x1D400, 0x1D7FF}, {0x1E030, 0x1E06D}, {0x1EE00, 0x1EEFF},
+    {0x1F100, 0x1F1FF}, {0x1F200, 0x1F2FF}, {0x1FBF0, 0x1FBF9}, {0x2F800, 0x2FA1F},
+}
+
+local function compatibility(n)
+    for _, range in ipairs(COMPATIBILITY) do
+        if n >= range[1] and n <= range[2] then return true end
+    end
+    return false
+end
+
 local function disallowed(n)
     return (n >= 0x80 and n <= 0x9F) or n == 0xFFFD or (n >= 0xFDD0 and n <= 0xFDEF) or n % 0x10000 >= 0xFFFE
+        or compatibility(n)
 end
 
 local function map_domain(domain)
     local parts = {}
     for _, c in ipairs(code_points(domain)) do
         local n = cp(c)
-        if disallowed(n) then return nil end
         if DOTS[n] then
             parts[#parts + 1] = "."
         elseif n == 0x3000 then
             parts[#parts + 1] = " "                       -- then refused: a forbidden host code point
         elseif n >= 0xFF01 and n <= 0xFF5E then
             parts[#parts + 1] = char(n - 0xFEE0)          -- full-width ASCII
+        elseif disallowed(n) then
+            return nil
         elseif not ignored(n) then
             parts[#parts + 1] = c
         end
@@ -436,12 +499,20 @@ local function domain_to_ascii(domain)
     local labels = {}
     for label in (domain .. "."):gmatch("(.-)%.") do
         if label:find("[\128-\255]") then
+            -- A label of more code points than DNS allows bytes cannot be
+            -- one, and punycode's time grows with it: refused.
+            if #code_points(label) > 63 then return nil end
             local code = url.punycode_encode(label)
             if not code then return nil end
             label = "xn--" .. code
         elseif label:sub(1, 4) == "xn--" then
             local decoded = url.punycode_decode(label:sub(5))
-            if not decoded or decoded == "" or url.punycode_encode(decoded) ~= label:sub(5) then return nil end
+            if not decoded or not decoded:find("[\128-\255]") or url.punycode_encode(decoded) ~= label:sub(5) then
+                return nil                              -- invalid, or nothing but ASCII
+            end
+            for _, c in ipairs(code_points(decoded)) do
+                if disallowed(cp(c)) or ignored(cp(c)) then return nil end
+            end
         end
         labels[#labels + 1] = label
     end
@@ -517,6 +588,7 @@ end
 -- The basic URL parser: a record {scheme, username, password, host, port,
 -- segments | opaque, query, fragment}, or nil.
 local function basic_parse(input, base)
+    input = sanitize(input)
     input = input:gsub("^[%z\1- ]+", ""):gsub("[%z\1- ]+$", ""):gsub("[\t\n\r]", "")
     local c = code_points(input)
     local u = {scheme = "", username = "", password = "", host = nil, port = nil, segments = {}}
@@ -636,18 +708,16 @@ local function basic_parse(input, base)
             if ch == "@" then
                 if at_sign then table.insert(buffer, 1, "%40") end
                 at_sign = true
+                local user, pass = {u.username}, {u.password}
                 for _, b in ipairs(buffer) do
                     if b == ":" and not password_token then
                         password_token = true
                     else
-                        local encoded = encode_cp(b, USERINFO)
-                        if password_token then
-                            u.password = u.password .. encoded
-                        else
-                            u.username = u.username .. encoded
-                        end
+                        local list = password_token and pass or user
+                        list[#list + 1] = encode_cp(b, USERINFO)
                     end
                 end
+                u.username, u.password = concat(user), concat(pass)
                 buffer = {}
             elseif ch == nil or ch == "/" or ch == "?" or ch == "#" or (is_special(u.scheme) and ch == "\\") then
                 if at_sign and #buffer == 0 then return nil end
@@ -798,6 +868,10 @@ local function basic_parse(input, base)
                 buffer[#buffer + 1] = encode_cp(ch, PATH)
             end
         elseif state == "opaque path" then
+            if ch == "?" or ch == "#" or ch == nil then
+                u.opaque = u.opaque .. concat(buffer)
+                buffer = {}
+            end
             if ch == "?" then
                 u.query = ""
                 state = "query"
@@ -806,13 +880,9 @@ local function basic_parse(input, base)
                 state = "fragment"
             elseif ch == " " then
                 local next_ch = c[i + 1]
-                if next_ch == "?" or next_ch == "#" then
-                    u.opaque = u.opaque .. "%20"
-                else
-                    u.opaque = u.opaque .. " "
-                end
+                buffer[#buffer + 1] = (next_ch == "?" or next_ch == "#") and "%20" or " "
             elseif ch ~= nil then
-                u.opaque = u.opaque .. encode_cp(ch, C0)
+                buffer[#buffer + 1] = encode_cp(ch, C0)
             end
         elseif state == "query" then
             if ch == "#" or ch == nil then
@@ -830,7 +900,10 @@ local function basic_parse(input, base)
             end
         elseif state == "fragment" then
             if ch ~= nil then
-                u.fragment = u.fragment .. encode_cp(ch, FRAGMENT)
+                buffer[#buffer + 1] = encode_cp(ch, FRAGMENT)
+            else
+                u.fragment = u.fragment .. concat(buffer)
+                buffer = {}
             end
         end
         -- The standard's loop: done when the pointer is still past the end
@@ -967,6 +1040,12 @@ end
 ---@return string? message
 ---@return string? code
 function url.resolve(base, relative)
+    if type(relative) ~= "string" then
+        error(("bad argument #2 to 'resolve' (string expected, got %s)"):format(type(relative)), 2)
+    end
+    if type(base) ~= "string" and getmetatable(base) ~= URL then
+        error(("bad argument #1 to 'resolve' (a URL or a string expected, got %s)"):format(type(base)), 2)
+    end
     local u, message, code = url.parse(relative, base)
     if not u then return nil, message, code end
     return u.href
@@ -982,7 +1061,10 @@ end
 ---@return string
 function url.encode(s)
     if type(s) ~= "string" then error("bad argument #1 to 'encode' (string expected)", 2) end
-    return encode_string(s, COMPONENT)
+    return (s:gsub(".", function(b)
+        local n = byte(b)
+        if n >= 0x80 or COMPONENT(n) then return format("%%%02X", n) end
+    end))
 end
 
 ---Decodes `%XX` escapes (others are kept as they are).
@@ -1002,11 +1084,11 @@ local function form_decode(s)
 end
 
 local function form_encode(s)
-    local out = {}
-    for _, c in ipairs(code_points(s)) do
-        if c == " " then out[#out + 1] = "+" else out[#out + 1] = encode_cp(c, FORM) end
-    end
-    return concat(out)
+    return (s:gsub(".", function(b)
+        local n = byte(b)
+        if n == 0x20 then return "+" end
+        if n >= 0x80 or FORM(n) then return format("%%%02X", n) end
+    end))
 end
 
 ---Every pair of a query string, in order: `{{name, value}, ...}`.
@@ -1065,33 +1147,47 @@ end
 ---@return string
 function url.query.encode(t)
     if type(t) ~= "table" then error("bad argument #1 to 'encode' (table expected)", 2) end
+    local function text(value)
+        local kind = type(value)
+        if kind ~= "string" and kind ~= "number" and kind ~= "boolean" then
+            error(("bad argument #1 to 'encode' (a value must be a string, number or boolean, got %s)"):format(kind), 3)
+        end
+        return tostring(value)
+    end
     local pairs_list = {}
-    if t[1] ~= nil and type(t[1]) == "table" then
-        pairs_list = t
+    if type(t[1]) == "table" then
+        for key, pair in pairs(t) do
+            if type(key) ~= "number" or type(pair) ~= "table" then
+                error("bad argument #1 to 'encode' (a list of {name, value} pairs, or a table of names, not both)", 2)
+            end
+        end
+        for _, pair in ipairs(t) do pairs_list[#pairs_list + 1] = {text(pair[1]), text(pair[2])} end
     else
-        local names = {}
-        for name in pairs(t) do names[#names + 1] = tostring(name) end
-        table.sort(names)
-        for _, name in ipairs(names) do
-            local value = t[name]
+        local keys = {}
+        for key in pairs(t) do keys[#keys + 1] = key end
+        table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+        for _, key in ipairs(keys) do
+            local value = t[key]
             if type(value) == "table" then
-                for _, v in ipairs(value) do pairs_list[#pairs_list + 1] = {name, v} end
+                for _, v in ipairs(value) do pairs_list[#pairs_list + 1] = {text(key), text(v)} end
             else
-                pairs_list[#pairs_list + 1] = {name, value}
+                pairs_list[#pairs_list + 1] = {text(key), text(value)}
             end
         end
     end
     local out = {}
     for _, pair in ipairs(pairs_list) do
-        out[#out + 1] = form_encode(tostring(pair[1])) .. "=" .. form_encode(tostring(pair[2]))
+        out[#out + 1] = form_encode(pair[1]) .. "=" .. form_encode(pair[2])
     end
     return concat(out, "&")
 end
 
 ---Builds a URL from its parts and parses it, so what it returns is what
----`url.parse` gives back. `query` is a string or a table
----(`url.query.encode`). `nil, message, "invalid"` when the parts do not
----make a URL.
+---`url.parse` gives back. `path` and `fragment` are literal text (every
+---`%` is encoded); `query` is a table (`url.query.encode`) or a query as
+---it goes in a URL. A part never changes another: a hostname must be a
+---host by itself, and a path never becomes one. `nil, message, "invalid"`
+---when the parts do not make a URL; a bad port raises.
 ---
 ---```lua
 ---url.build({scheme = "https", hostname = "example.com", path = "/a b", query = {q = "lua"}})
@@ -1101,30 +1197,57 @@ end
 ---@return string|nil href
 ---@return string? message
 ---@return string? code
+local LITERAL_PATH = make_set(PATH, "#%\\")
+local LITERAL_FRAGMENT = make_set(FRAGMENT, "%")
+
+local function build_error(why)
+    return nil, "url.build: " .. why, "invalid"
+end
+
 function url.build(parts)
     if type(parts) ~= "table" or type(parts.scheme) ~= "string" then
         error("bad argument #1 to 'build' (a table with a scheme expected)", 2)
     end
-    local out = {parts.scheme, ":"}
-    if parts.hostname then
+    local port = parts.port
+    if port ~= nil and (type(port) ~= "number" or port % 1 ~= 0 or port < 0 or port > 65535) then
+        error(("bad argument #1 to 'build' (port: an integer from 0 to 65535 expected, got %s)"):format(tostring(port)), 2)
+    end
+    if (parts.username or parts.password) and not parts.hostname then
+        error("bad argument #1 to 'build' (a username or password needs a hostname)", 2)
+    end
+    local scheme = parts.scheme:lower()
+    local special = is_special(scheme)
+    local out = {scheme, ":"}
+    if parts.hostname ~= nil then
+        local hostname = parts.hostname
+        if type(hostname) ~= "string" then error("bad argument #1 to 'build' (hostname: string expected)", 2) end
+        if hostname:find(":", 1, true) and hostname:sub(1, 1) ~= "[" then hostname = "[" .. hostname .. "]" end
+        -- The hostname alone must be a host: "a@b" or "a/b" would move it.
+        if hostname == "" and special or not parse_host(sanitize(hostname), not special) then
+            return build_error(("%q is not a host"):format(parts.hostname))
+        end
         out[#out + 1] = "//"
         if parts.username or parts.password then
-            out[#out + 1] = encode_string(parts.username or "", USERINFO)
-            if parts.password then out[#out + 1] = ":" .. encode_string(parts.password, USERINFO) end
+            out[#out + 1] = encode_string(sanitize(parts.username or ""), USERINFO)
+            if parts.password then out[#out + 1] = ":" .. encode_string(sanitize(parts.password), USERINFO) end
             out[#out + 1] = "@"
         end
-        local hostname = parts.hostname
-        if hostname:find(":", 1, true) and hostname:sub(1, 1) ~= "[" then hostname = "[" .. hostname .. "]" end
         out[#out + 1] = hostname
-        if parts.port then out[#out + 1] = ":" .. tostring(parts.port) end
+        if port then out[#out + 1] = ":" .. tostring(port) end
+    elseif special and scheme ~= "file" then
+        return build_error(("a %s URL needs a hostname"):format(scheme))
     end
-    local path = parts.path or ""
+    -- path and fragment are literal text: "%" and "\" are encoded too.
+    local path = sanitize(parts.path or "")
     if parts.hostname and path ~= "" and path:sub(1, 1) ~= "/" then path = "/" .. path end
-    out[#out + 1] = encode_string(path, make_set(PATH, "#"))
+    if not parts.hostname and path:sub(1, 2) == "//" then
+        return build_error(("the path %q would be read as a host"):format(path))
+    end
+    out[#out + 1] = encode_string(path, LITERAL_PATH)
     local query = parts.query
     if type(query) == "table" then query = url.query.encode(query) end
-    if query then out[#out + 1] = "?" .. encode_string(query, make_set(SPECIAL_QUERY, "#")) end
-    if parts.fragment then out[#out + 1] = "#" .. parts.fragment end
+    if query then out[#out + 1] = "?" .. encode_string(sanitize(query), make_set(SPECIAL_QUERY, "#")) end
+    if parts.fragment then out[#out + 1] = "#" .. encode_string(sanitize(parts.fragment), LITERAL_FRAGMENT) end
     local href = concat(out)
     local u, message, code = url.parse(href)
     if not u then return nil, (message:gsub("^url%.parse", "url.build")), code end
