@@ -80,21 +80,33 @@ static const char yield_lua[] =
      * protected function runs in a Lua closure: coroutine.create takes no C
      * function and no callable table. */
     "local native = {pcall = pcall, xpcall = xpcall}\n"
+    /* A thread's cancellation (registry['luna.cancel'], in a thread's state
+     * only) is an error that protected calls and coroutine.resume let
+     * through: a pcall in the thread's loop cannot swallow it. */
+    "local function through(...)\n"
+    "    local cancel = registry['luna.cancel']\n"
+    "    if cancel ~= nil and not (...) and select(2, ...) == cancel then error(cancel, 0) end\n"
+    "    return ...\n"
+    "end\n"
     "function pcall(f, ...)\n"
     "    if not running() then\n"
     "        local pcall = native.pcall\n"
-    "        return pcall(f, ...)\n"
+    "        if registry['luna.cancel'] == nil then return pcall(f, ...) end\n"
+    "        return through(pcall(f, ...))\n"
     "    end\n"
-    "    return pass(create(function(...) return f(...) end), true, ...)\n"
+    "    return through(pass(create(function(...) return f(...) end), true, ...))\n"
     "end\n"
     "function xpcall(f, handler)\n"
+    "    local cancel = registry['luna.cancel']\n"
     "    if not running() then\n"
     "        local xpcall = native.xpcall\n"
-    "        return xpcall(f, handler)\n"
+    "        if cancel == nil then return xpcall(f, handler) end\n"
+    "        return through(xpcall(f, function(e) if e == cancel then return e end return handler(e) end))\n"
     "    end\n"
     "    local co = create(function() return f() end)\n"
     "    local r = pack(pass(co, true))\n"
     "    if r[1] then return unpack(r, 1, r.n) end\n"
+    "    if cancel ~= nil and r[2] == cancel then error(cancel, 0) end\n"
     /* The coroutine died where the error happened and keeps its stack: a
      * traceback is taken there. An error in the handler is reported as the
      * native xpcall does. */
@@ -108,7 +120,7 @@ static const char yield_lua[] =
     "    return false, h[2]\n"
     "end\n"
     "function coroutine.resume(co, ...)\n"
-    "    return pass(co, false, ...)\n"
+    "    return through(pass(co, false, ...))\n"
     "end\n"
     "function coroutine.wrap(f)\n"
     "    local co = create(f)\n"
@@ -359,10 +371,13 @@ static luna_preload_fn program_preload;
  * aliases, package.path and cpath, and the root (module search with
  * root-relative chunknames); registry["luna.thread"] marks it. NULL when
  * out of memory. Called by the thread that owns `from`. */
-static lua_State *new_thread_state(lua_State *from) {
-    lua_State *L = luaL_newstate();
-    if (!L)
-        return NULL;
+static const struct luna_state_factory thread_states;
+
+/* Sets the new state up (called protected: out of memory is an error, not
+ * a panic). */
+static int setup_thread_state(lua_State *L) {
+    lua_State *from = (lua_State *)lua_touserdata(L, 1);
+    lua_settop(L, 0);
     luaL_openlibs(L);
     install_yield_passthrough(L);
     if (program_preload)
@@ -394,6 +409,20 @@ static lua_State *new_thread_state(lua_State *from) {
     /* Modules that are the program's alone (signals) look at it. */
     lua_pushboolean(L, 1);
     lua_setfield(L, LUA_REGISTRYINDEX, "luna.thread");
+    /* A thread starts threads of its own. */
+    lua_pushlightuserdata(L, (void *)&thread_states);
+    lua_setfield(L, LUA_REGISTRYINDEX, LUNA_STATE_FACTORY_KEY);
+    return 0;
+}
+
+static lua_State *new_thread_state(lua_State *from) {
+    lua_State *L = luaL_newstate();
+    if (!L)
+        return NULL;
+    if (lua_cpcall(L, setup_thread_state, from) != 0) {
+        lua_close(L);
+        return NULL;
+    }
     return L;
 }
 

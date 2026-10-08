@@ -22,6 +22,7 @@
 #include "lauxlib.h"
 
 #include <math.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -69,10 +70,7 @@ static void crc32_tables(uint32_t t[8][256], uint32_t poly) {
             t[k][i] = (t[k - 1][i] >> 8) ^ t[0][t[k - 1][i] & 0xff];
 }
 
-static void init_tables(void) {
-    static int ready;
-    if (ready)
-        return;
+static void fill_tables(void) {
     crc32_tables(crc32_table, 0xedb88320u);
     crc32_tables(crc32c_table, 0x82f63b78u);
     for (uint64_t i = 0; i < 256; ++i) {
@@ -81,7 +79,12 @@ static void init_tables(void) {
             c = c & 1 ? (c >> 1) ^ 0xc96c5795d7870f42ull : c >> 1;
         crc64_table[i] = c;
     }
-    ready = 1;
+}
+
+/* Once per process, also with threads (async.thread). */
+static void init_tables(void) {
+    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    pthread_once(&once, fill_tables);
 }
 
 /* Bytes are read one by one, so the result does not depend on the

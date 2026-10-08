@@ -658,6 +658,11 @@ build report are done (docs/specs/build-project.md).
   not use upvalues (it requires its modules). Values are copied in C by
   the thread that owns both states at that moment; a thread's state cannot
   handle signals (@std.signal checks `registry["luna.thread"]`).
+- A native module that keeps process-wide state (a table built once, a
+  registry) must be safe with `async.thread`: `pthread_once`, a mutex.
+  Signal handlers run only on the program's main thread (threads start
+  with every signal blocked). `@std.crypto` is not thread-safe yet
+  (docs/specs/std-async.md, decision 27).
 - A test that reads a child's output line by line uses `child:lines()`:
   with `setvbuf("no")`, `print` writes the text and the newline apart, so
   a `read` may return half a line.
