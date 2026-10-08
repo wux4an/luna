@@ -43,6 +43,11 @@ binary without tasks links nothing new.
     user's choice, 2026-10-07).
   - Verify: `std:async,signal`.
 - [ ] Checkpoint 2: `sh tests/run.sh all`, `xmake bootstrap`, review with the user
+  - 2026-10-07: all 9 suites green; bootstrap at its fixed point (gen 2 ==
+    gen 3). Under gen 3 the Ctrl-C test of `luna test` failed once (the
+    test file did not start within 10 s, the suite took 21.6 s instead of
+    10 s); 5 reruns (3 with gen 3) passed. Not reproduced: watch it.
+  - Waiting for the user's review.
 - [ ] **T5: threads** (async.thread, async.threads)
 - [ ] **T6: docs** (AGENTS.md, README, spec decisions)
 - [ ] Final checkpoint; archive the plan in `tasks/archive/std-async/`
