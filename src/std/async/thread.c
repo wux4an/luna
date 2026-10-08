@@ -25,6 +25,7 @@
 
 #include <errno.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -40,6 +41,10 @@
 
 #define THREAD_TYPE "std.async.thread"
 #define MAX_DEPTH 200
+#define STACK_SIZE (8 * 1024 * 1024) /* as a main thread's: musl's default is 128 KiB */
+#define CANCEL_EVERY 1000            /* instructions between two looks at the cancel flag */
+#define SELF "std.async.thread.self" /* the thread's state's registry: its Thread */
+#define START "std.async.thread.start" /* {function, arguments...} until it runs */
 
 /* runtime.h's struct luna_state_factory (not included: @std depends only
  * on Lua). */
@@ -55,6 +60,7 @@ typedef struct {
     int nargs;
     int ok;               /* the function's outcome (after join) */
     int nresults;
+    int cancelled;        /* read and written with __atomic builtins */
 } Thread;
 
 /* --- Copying values between states ------------------------------------------- */
@@ -139,8 +145,8 @@ static const char *copy_values(lua_State *from, int count, lua_State *to) {
 /* --- The thread ------------------------------------------------------------------- */
 
 /* The thread's error handler: the error value stays as it is (a table
- * stays a table); a string gets the traceback appended. The traceback of
- * any error is kept in the registry for the report. */
+ * stays a table); the traceback of any error is kept in the registry for
+ * the report. */
 static int thread_traceback(lua_State *L) {
     lua_getglobal(L, "debug");
     lua_getfield(L, -1, "traceback");
@@ -152,18 +158,48 @@ static int thread_traceback(lua_State *L) {
     return 1;
 }
 
-/* The hook that cancels: an error at the thread's next instruction. */
+/* A count hook on the thread's state from its start, so every coroutine
+ * created there inherits it (hooks are per coroutine): once the thread is
+ * cancelled, its Lua code gets the error registry["luna.cancel"] within
+ * CANCEL_EVERY instructions, which the runtime's pcall, xpcall and
+ * coroutine.resume let through. Nothing is set from another pthread: the
+ * caller only raises the flag. */
 static void cancel_hook(lua_State *L, lua_Debug *ar) {
     (void)ar;
-    lua_sethook(L, NULL, 0, 0);
-    luaL_error(L, "async.thread: cancelled");
+    lua_getfield(L, LUA_REGISTRYINDEX, SELF);
+    Thread *t = (Thread *)lua_touserdata(L, -1);
+    lua_pop(L, 1);
+    if (t && __atomic_load_n(&t->cancelled, __ATOMIC_ACQUIRE)) {
+        lua_getfield(L, LUA_REGISTRYINDEX, "luna.cancel");
+        lua_error(L);
+    }
+}
+
+static int cancel_tostring(lua_State *L) {
+    lua_pushliteral(L, "async.thread: cancelled");
+    return 1;
 }
 
 static void *thread_main(void *arg) {
     Thread *t = (Thread *)arg;
     lua_State *L = t->L;
-    /* Stack: handler, function, arguments. */
-    int status = lua_pcall(L, t->nargs, LUA_MULTRET, 1);
+    lua_settop(L, 0);
+    lua_pushcfunction(L, thread_traceback);
+    lua_getfield(L, LUA_REGISTRYINDEX, START);
+    int n = t->nargs + 1; /* the function and its arguments (nil ones too) */
+    lua_pushnil(L);
+    lua_setfield(L, LUA_REGISTRYINDEX, START);
+    int status;
+    if (!lua_checkstack(L, n + 1)) {
+        lua_settop(L, 1);
+        lua_pushliteral(L, "async.thread: too many arguments");
+        status = LUA_ERRRUN;
+    } else {
+        for (int i = 1; i <= n; ++i)
+            lua_rawgeti(L, 2, i);
+        lua_remove(L, 2);
+        status = lua_pcall(L, t->nargs, LUA_MULTRET, 1);
+    }
     t->ok = status == 0;
     t->nresults = lua_gettop(L) - 1;
     /* The tasks the thread's own @std.async left: its exit policy. */
@@ -196,8 +232,47 @@ static void join(Thread *t) {
     }
 }
 
+/* What the protected preparation of a thread's state needs. */
+typedef struct {
+    lua_State *from;
+    Thread *t;
+    const char *bytecode;
+    size_t size;
+    int nargs;
+} Start;
+
+/* Prepares the thread's state (protected: out of memory is an error, not
+ * a panic): its Thread in the registry, and START = {function, arguments
+ * copied from the caller}. */
+static int prepare(lua_State *L) {
+    Start *s = (Start *)lua_touserdata(L, 1);
+    lua_pushlightuserdata(L, s->t);
+    lua_setfield(L, LUA_REGISTRYINDEX, SELF);
+    lua_newtable(L); /* the cancellation: a value of its own */
+    lua_createtable(L, 0, 1);
+    lua_pushcfunction(L, cancel_tostring);
+    lua_setfield(L, -2, "__tostring");
+    lua_setmetatable(L, -2);
+    lua_setfield(L, LUA_REGISTRYINDEX, "luna.cancel");
+    lua_createtable(L, s->nargs + 1, 0);
+    if (luaL_loadbuffer(L, s->bytecode, s->size, "=async.thread") != 0)
+        return lua_error(L);
+    lua_rawseti(L, -2, 1);
+    const char *bad = copy_values(s->from, s->nargs, L);
+    if (bad) {
+        lua_pushfstring(L, "async.thread: an argument cannot be copied to the thread: a %s cannot be copied", bad);
+        return lua_error(L);
+    }
+    for (int i = s->nargs; i >= 1; --i)
+        lua_rawseti(L, -1 - i, i + 1);
+    lua_setfield(L, LUA_REGISTRYINDEX, START);
+    return 0;
+}
+
 /* thread_start(bytecode, ...) -> handle | nil, message, code. The function
- * comes as string.dump's bytecode; the arguments are copied now. */
+ * comes as string.dump's bytecode; the arguments are copied now. Wrong
+ * arguments raise a message without a position (async.lua raises it
+ * again at the caller). */
 static int c_thread_start(lua_State *L) {
     size_t size;
     const char *bytecode = luaL_checklstring(L, 1, &size);
@@ -205,8 +280,10 @@ static int c_thread_start(lua_State *L) {
     lua_getfield(L, LUA_REGISTRYINDEX, "luna.new_state");
     const struct state_factory *factory = (const struct state_factory *)lua_touserdata(L, -1);
     lua_pop(L, 1);
-    if (!factory)
-        return luaL_error(L, "async.thread: this program has no state factory (it does not run on luna's runtime)");
+    if (!factory) {
+        lua_pushliteral(L, "async.thread: this program has no state factory (it does not run on luna's runtime)");
+        return lua_error(L);
+    }
 
     Thread *t = (Thread *)lua_newuserdata(L, sizeof *t);
     memset(t, 0, sizeof *t);
@@ -218,17 +295,28 @@ static int c_thread_start(lua_State *L) {
     t->L = factory->make(L);
     if (!t->L)
         return luna_std_fail_errno(L, "async.thread", "lua_newstate", ENOMEM);
-    lua_pushcfunction(t->L, thread_traceback);
-    if (luaL_loadbuffer(t->L, bytecode, size, "=async.thread") != 0)
-        return luaL_error(L, "async.thread: %s", lua_tostring(t->L, -1));
-    const char *bad = copy_values(L, nargs, t->L);
-    if (bad)
-        return luaL_error(L, "async.thread: an argument cannot be copied to the thread: a %s cannot be copied", bad);
+    Start start = {L, t, bytecode, size, nargs};
+    if (lua_cpcall(t->L, prepare, &start) != 0) {
+        lua_pushstring(L, lua_tostring(t->L, -1));
+        return lua_error(L);
+    }
+    lua_sethook(t->L, cancel_hook, LUA_MASKCOUNT, CANCEL_EVERY);
     t->nargs = nargs;
     t->done_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
     if (t->done_fd < 0)
         return luna_std_fail_errno(L, "async.thread", "eventfd", errno);
-    int err = pthread_create(&t->id, NULL, thread_main, t);
+    /* Signals go to the program's main thread only: the new pthread starts
+     * with every signal blocked (a handler of @std.signal or @std.process
+     * must never run on it). */
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, STACK_SIZE);
+    sigset_t all, old;
+    sigfillset(&all);
+    pthread_sigmask(SIG_SETMASK, &all, &old);
+    int err = pthread_create(&t->id, &attr, thread_main, t);
+    pthread_sigmask(SIG_SETMASK, &old, NULL);
+    pthread_attr_destroy(&attr);
     if (err != 0)
         return luna_std_fail_errno(L, "async.thread", "pthread_create", err);
     t->started = 1;
@@ -242,19 +330,27 @@ static int thread_fd(lua_State *L) {
     return 1;
 }
 
-/* handle:cancel(): the thread's Lua code stops at its next instruction
- * (lua_sethook may be called from another thread, as a signal handler
- * does). */
+/* handle:cancel(): the thread's Lua code stops (cancel_hook). */
 static int thread_cancel(lua_State *L) {
     Thread *t = check_thread(L);
-    if (t->L && !t->joined)
-        lua_sethook(t->L, cancel_hook, LUA_MASKCALL | LUA_MASKRET | LUA_MASKCOUNT, 1);
+    __atomic_store_n(&t->cancelled, 1, __ATOMIC_RELEASE);
     return 0;
+}
+
+static void close_thread(Thread *t) {
+    if (t->L) {
+        lua_close(t->L);
+        t->L = NULL;
+    }
+    if (t->done_fd >= 0) {
+        close(t->done_fd);
+        t->done_fd = -1;
+    }
 }
 
 /* handle:result() -> true, results... | false, error, traceback, once the
  * thread ended (its eventfd was readable): it is joined, the values are
- * copied, and its state closed. */
+ * copied, and its state and eventfd closed. */
 static int thread_result(lua_State *L) {
     Thread *t = check_thread(L);
     if (!t->L)
@@ -276,24 +372,15 @@ static int thread_result(lua_State *L) {
         lua_pop(T, 1);
         count = 2;
     }
-    lua_close(T);
-    t->L = NULL;
+    close_thread(t);
     return 1 + count;
 }
 
 static int thread_gc(lua_State *L) {
     Thread *t = check_thread(L);
-    if (t->L && t->started && !t->joined)
-        lua_sethook(t->L, cancel_hook, LUA_MASKCALL | LUA_MASKRET | LUA_MASKCOUNT, 1);
+    __atomic_store_n(&t->cancelled, 1, __ATOMIC_RELEASE);
     join(t);
-    if (t->L) {
-        lua_close(t->L);
-        t->L = NULL;
-    }
-    if (t->done_fd >= 0) {
-        close(t->done_fd);
-        t->done_fd = -1;
-    }
+    close_thread(t);
     return 0;
 }
 

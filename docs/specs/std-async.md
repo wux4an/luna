@@ -193,13 +193,25 @@ threads. Runs as a binary on the three targets.
     that moment (before the pthread starts, after it ends): nil, booleans,
     numbers, strings and tables of those, shared tables and cycles kept,
     metatables dropped; anything else is an error naming its type.
-24. Cancelling a thread sets a hook on its state (lua_sethook is safe from
-    another thread, as from a signal handler): its Lua code gets an error
-    at the next instruction; code inside a C call finishes first, and the
-    task waits for the thread to end.
+24. A thread's state has a count hook from its start (coroutines created
+    there inherit it; hooks are per coroutine). Cancelling only raises an
+    atomic flag; the hook then raises `registry["luna.cancel"]` within a
+    thousand instructions, again and again, and the runtime's `pcall`,
+    `xpcall` and `coroutine.resume` let that value through, so a `pcall`
+    in the thread's loop cannot swallow it. Code inside a C call finishes
+    first, and the task waits for the thread to end. A `debug.sethook` of
+    the thread's own replaces the hook (its cancellation then waits). A
+    thread's pthread has an 8 MiB stack (musl's default is 128 KiB) and
+    starts with every signal blocked.
 25. Signals are the program's: a thread's state (registry["luna.thread"])
     cannot install or dispatch handlers (@std.signal, async.signal), and
     @std.async does not install the SIGQUIT dump there.
 26. `async.threads({size = n})` is a pool over a semaphore: each `run`
     starts a fresh state (globals never leak between jobs). Channels
     between threads are not part of this version.
+27. What is safe in a thread (found by the review of T5): @std modules
+    keep no state between calls except these. `@std.hash`'s tables are
+    built once (`pthread_once`); `@std.process`'s registry of child groups
+    takes a mutex. `@std.crypto` is not safe to use in two threads at once
+    (TF-PSA-Crypto is built without `MBEDTLS_THREADING_C`); `env.set`
+    against `os.getenv` in another thread, and `os.date`, race in libc.

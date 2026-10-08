@@ -117,6 +117,82 @@ print("main done")
     end)
 end)
 
+test.describe("found by review", function()
+    test("a thread has a stack as deep as the main code's", function()
+        local t = async.thread(function(n)
+            local function deep(k)
+                if k == 0 then return "deep" end
+                return (("x"):gsub("x", function() return deep(k - 1) end))
+            end
+            return deep(n)
+        end, 150)
+        test.eq(t:wait(), "deep")
+    end)
+
+    test("cancelling reaches code in a coroutine, and a pcall does not stop it", function()
+        local in_coroutine = async.thread(function() coroutine.wrap(function() while true do end end)() end)
+        local in_pcall = async.thread(function()
+            while true do pcall(function() for _ = 1, 1e5 do end end) end
+        end)
+        async.sleep(0.02)
+        in_coroutine:cancel()
+        in_pcall:cancel()
+        local a = {pcall(in_coroutine.wait, in_coroutine)}
+        local b = {pcall(in_pcall.wait, in_pcall)}
+        test.eq({a[1], async.is_cancelled(a[2]), b[1], async.is_cancelled(b[2])}, {false, true, false, true})
+    end)
+
+    test("the program ends when the main code ends during a thread's loop", function()
+        local r = program([[
+async.on_exit({warn = false})
+async.thread(function() while true do pcall(function() end) end end)
+async.sleep(0.02)
+print("main done")
+]])
+        test.eq({r.stdout, r.code}, {"main done\n", 0})
+    end)
+
+    test("a thread starts threads of its own", function()
+        local t = async.thread(function()
+            local inner = require("@std.async")
+            return inner.thread(function(x) return x * 2 end, 21):wait()
+        end)
+        test.eq(t:wait(), 42)
+    end)
+
+    test("signals are never delivered to a thread", function()
+        local t = async.thread(function()
+            local status = assert(require("@std.fs").read("/proc/thread-self/status"))
+            return status:match("SigBlk:%s*(%x+)")
+        end)
+        local blocked = t:wait()
+        assert(blocked and blocked:find("[1-9a-f]"), blocked)
+    end)
+
+    test("a thread's descriptors are closed when its result is taken", function()
+        local fs = require("@std.fs")
+        local function open_fds() return #assert(fs.list("/proc/self/fd")) end
+        collectgarbage("stop")
+        local before = open_fds()
+        for _ = 1, 20 do async.thread(function() return 1 end):wait() end
+        local after = open_fds()
+        collectgarbage("restart")
+        test.eq(after, before)
+    end)
+
+    test("argument errors point at the caller; C functions are refused", function()
+        local ok, err = pcall(function()
+            local t = async.thread(function() end, print)
+            return t
+        end)
+        test.eq(ok, false)
+        assert(err:find("async_thread_test.lua", 1, true) and err:find("a function cannot be copied", 1, true), err)
+        test.raises(function() async.thread(print) end, "a Lua function expected")
+        local pool = async.threads({size = 1})
+        test.raises(function() pool:run(function() end, print) end, "a function cannot be copied")
+    end)
+end)
+
 test.describe("async.threads", function()
     test("a pool runs at most size threads at once", function()
         local pool = async.threads({size = 2})

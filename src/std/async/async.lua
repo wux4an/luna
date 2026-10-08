@@ -1291,8 +1291,9 @@ end
 -- A thread's function travels as bytecode: it cannot use the locals of the
 -- code around it (its upvalues would be nil there).
 local function check_thread_function(fn, func, level)
-    if type(fn) ~= "function" then
-        error(("bad argument to '%s' (function expected, got %s)"):format(func, type(fn)), level + 1)
+    if type(fn) ~= "function" or debug.getinfo(fn, "S").what == "C" then
+        error(("bad argument to '%s' (a Lua function expected, got %s)"):format(func,
+              type(fn) == "function" and "a C function" or type(fn)), level + 1)
     end
     local names = {}
     for i = 1, debug.getinfo(fn, "u").nups do names[#names + 1] = (debug.getupvalue(fn, i)) end
@@ -1306,8 +1307,9 @@ end
 -- its results or raises its error. A cancellation stops the thread's Lua
 -- code and waits for it to end.
 local function await_thread(handle)
-    local ok, err = pcall(async.readable, handle:fd())
-    if not ok then
+    local ok, err, message = pcall(async.readable, handle:fd())
+    if ok and not err then err = message end -- refused by the poller (it never is: an eventfd)
+    if not (ok and err) then
         handle:cancel()
         async.shield(async.readable, handle:fd())
         handle:result()
@@ -1340,16 +1342,29 @@ end
 ---@return std.async.Task|nil task
 ---@return string? message
 ---@return string? code
+-- core.thread_start, with its argument errors raised at the caller (level).
+local function thread_start(level, fn, ...)
+    local ok, handle, message, code = pcall(core.thread_start, string.dump(fn), ...)
+    if not ok then error(handle, level + 1) end
+    return handle, message, code
+end
+
 local function start_thread(opts, fn, ...)
     check_thread_function(fn, "thread", 3)
-    local handle, message, code = core.thread_start(string.dump(fn), ...)
+    local handle, message, code = thread_start(3, fn, ...)
     if not handle then return nil, message, code end
     return new_task(await_thread, pack(handle), {name = opts.name or "thread"})
 end
 
 function async.thread(fn, ...)
-    if type(fn) == "table" then return start_thread(fn, ...) end
-    return start_thread({}, fn, ...)
+    -- Not tail calls: argument errors point at async.thread's caller.
+    local task, message, code
+    if type(fn) == "table" then
+        task, message, code = start_thread(fn, ...)
+    else
+        task, message, code = start_thread({}, fn, ...)
+    end
+    return task, message, code
 end
 
 ---@class std.async.Pool
@@ -1383,15 +1398,38 @@ end
 ---@param fn function
 ---@param ... any
 ---@return std.async.Task
+-- Whether a value can be copied to a thread; -> nil, or the type that cannot.
+local function uncopyable(value, seen)
+    local kind = type(value)
+    if kind == "table" then
+        if seen[value] then return nil end
+        seen[value] = true
+        for k, v in pairs(value) do
+            local bad = uncopyable(k, seen) or uncopyable(v, seen)
+            if bad then return bad end
+        end
+        return nil
+    end
+    if kind == "nil" or kind == "boolean" or kind == "number" or kind == "string" then return nil end
+    return kind
+end
+
 function Pool:run(fn, ...)
     check_thread_function(fn, "threads", 2)
+    local args = pack(...)
+    for i = 1, args.n do
+        local bad = uncopyable(args[i], {})
+        if bad then
+            error(("async.threads: an argument cannot be copied to the thread: a %s cannot be copied"):format(bad), 2)
+        end
+    end
     local pool = self
     return async.spawn({name = "pool thread"}, function(...)
         return pool.slots:with(function(...)
             pool.running = pool.running + 1
             pool.most = math.max(pool.most, pool.running)
             local r = pack(pcall(function(...)
-                local handle = assert(core.thread_start(string.dump(fn), ...))
+                local handle = assert(thread_start(2, fn, ...))
                 return await_thread(handle)
             end, ...))
             pool.running = pool.running - 1

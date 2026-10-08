@@ -27,6 +27,7 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <poll.h>
+#include <pthread.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stdio.h>
@@ -136,10 +137,19 @@ static void block_forwarded(sigset_t *old) {
     sigprocmask(SIG_BLOCK, &set, old);
 }
 
-/* Both are called with the forwarded signals blocked. */
+/* Both are called with the forwarded signals blocked, and under `groups_lock`:
+ * threads (async.thread) may spawn too. Signals reach only the program's
+ * main thread (threads block them), so the handler never runs inside an
+ * update made by that thread; one made by another thread can make it signal
+ * a group twice or miss one that is being removed, nothing worse. */
+static pthread_mutex_t groups_lock = PTHREAD_MUTEX_INITIALIZER;
+
 static void register_group(pid_t pgid) {
-    if (group_count == MAX_GROUPS)
+    pthread_mutex_lock(&groups_lock);
+    if (group_count == MAX_GROUPS) {
+        pthread_mutex_unlock(&groups_lock);
         return;
+    }
     if (group_count == 0) {
         struct sigaction action;
         memset(&action, 0, sizeof(action));
@@ -150,9 +160,11 @@ static void register_group(pid_t pgid) {
     }
     groups[group_count] = pgid;
     group_count = group_count + 1;
+    pthread_mutex_unlock(&groups_lock);
 }
 
 static void unregister_group(pid_t pgid) {
+    pthread_mutex_lock(&groups_lock);
     for (int i = 0; i < group_count; ++i) {
         if (groups[i] != pgid)
             continue;
@@ -162,8 +174,9 @@ static void unregister_group(pid_t pgid) {
             for (size_t j = 0; j < FORWARDED_COUNT; ++j)
                 restore_forwarded(j);
         }
-        return;
+        break;
     }
+    pthread_mutex_unlock(&groups_lock);
 }
 
 /* --- Children ----------------------------------------------------------------------- */
