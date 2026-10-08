@@ -211,3 +211,20 @@ test.describe("async.threads", function()
         test.raises(function() async.threads({size = 0}) end, "size")
     end)
 end)
+
+test("@std.crypto is safe in several threads at once", function()
+    local pool = async.threads({size = 4})
+    local tasks = {}
+    for i = 1, 8 do
+        tasks[i] = pool:run(function(n)
+            local crypto = require("@std.crypto")
+            local last
+            for _ = 1, 200 do
+                local pair = crypto.ecdsa.keypair("P-256")
+                last = crypto.hash("sha256", tostring(n)) and pair ~= nil
+            end
+            return last
+        end, i)
+    end
+    for i = 1, 8 do test.eq(tasks[i]:wait(), true) end
+end)
