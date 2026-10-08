@@ -201,6 +201,7 @@ built main (linux/amd64, speed) 332 KB in 8.0 s
 | `@std.peg` | LPeg and its `re` module: grammars that parse anything |
 | `@std.regex` | Perl-compatible regular expressions (PCRE2 with its JIT): named groups, Unicode, replacements, limits instead of hangs |
 | `@std.signal` | Unix signals handled from Lua, safely (at the next safe point of the program) |
+| `@std.net` | TCP, Unix and UDP sockets (multicast), DNS, IP addresses and networks, interfaces; buffered lines with limits, timeouts, happy eyeballs; with `async` other tasks run while it waits |
 | `@std.async` | Tasks without function colors: groups, timeouts and cancellation by scopes, channels and `select`, threads; `time.sleep`, processes, `fs.watch` and keys wait without stopping the other tasks |
 | `@std.color` | Colors: hex/RGB/HSL, mixing and contrast, styles made once, themes, colors that adapt to a light or dark terminal, gradients |
 | `@std.tty` | Terminals: size, colors that respect `NO_COLOR`, styles, raw mode that is always restored, keys, cursor, hyperlinks |
@@ -213,7 +214,7 @@ built main (linux/amd64, speed) 332 KB in 8.0 s
 Every function that can fail returns `nil, message, code`, Go style: use
 `assert(...)`, or branch on a stable code (`if code == "not_found" then`).
 
-Planned: `net`, `http`, `sqlite` and more ([roadmap](#status)).
+Planned: `tls`, `http`, `sqlite` and more ([roadmap](#status)).
 
 ### Concurrency
 
@@ -324,8 +325,8 @@ expect breaking changes.
 
 | | |
 |---|---|
-| ✅ Done | `luna run` and `luna test` (with `--watch`, snapshots, `--bench`), `luna build` (projects, several targets, reproducible), `luna init`, `luna cc`/`c++` and LLVM tools, 51 `@std` modules (system, data, crypto, text and formats, the toolbox: `regex`, `peg`, `datetime`, `tty`, `cli`, `log`…, and `async`), Linux amd64/arm64/rv64, self-hosting |
-| 🚧 Next | `@std` round 4, the network, on `async`: `net`, `tls`, `http`, `sqlite`… |
+| ✅ Done | `luna run` and `luna test` (with `--watch`, snapshots, `--bench`), `luna build` (projects, several targets, reproducible), `luna init`, `luna cc`/`c++` and LLVM tools, 52 `@std` modules (system, data, crypto, text and formats, the toolbox: `regex`, `peg`, `datetime`, `tty`, `cli`, `log`…, `async` and `net`), Linux amd64/arm64/rv64, self-hosting |
+| 🚧 Next | `@std` round 4, the network, on `async` and `net`: `tls`, `http`, `sqlite`… |
 | 🗺️ Planned | the rest of `@std` (network; a GUI), `luna doc`/`fmt`/`lint`/`lsp`, `luna task`, dependencies (`luna add`), Windows, macOS and WebAssembly targets |
 
 Feature specs live in [`docs/specs/`](docs/specs/).
