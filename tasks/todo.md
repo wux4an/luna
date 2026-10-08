@@ -10,7 +10,7 @@ a binary), one commit.
     `net.cidr` parses, normalizes and answers `contains`; bad text is
     `nil, message, "invalid"`.
   - Verify: `std:net`.
-- [ ] **T2: DNS and waiting** (`native.c`, `net.lua`, test)
+- [x] **T2: DNS and waiting** (`native.c`, `net.lua`, test)
   - Acceptance: `net.resolve("localhost")` gives `127.0.0.1` (and `::1`
     when the system has it) in a task and without async, other tasks
     running meanwhile; literals never reach the resolver; `family` and
