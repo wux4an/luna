@@ -26,6 +26,7 @@
 #include <arpa/inet.h>
 #include <ctype.h>
 #include <errno.h>
+#include <net/if.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
@@ -875,7 +876,8 @@ static int seconds_of(lua_State *L, int index, int lowest) {
  * reuse_address, reuse_port, v6_only, broadcast. */
 static int sock_set(lua_State *L) {
     static const char *const names[] = {"nodelay", "keepalive", "linger", "reuse_address", "reuse_port",
-                                        "v6_only", "broadcast", NULL};
+                                        "v6_only", "broadcast", "multicast_ttl", "multicast_loop",
+                                        "multicast_interface", NULL};
     Socket *sock = check_socket(L);
     int name = luaL_checkoption(L, 2, NULL, names);
     if (sock->fd < 0)
@@ -913,6 +915,69 @@ static int sock_set(lua_State *L) {
     case 6:
         r = setsockopt(sock->fd, SOL_SOCKET, SO_BROADCAST, &on, sizeof on);
         break;
+    case 7: {
+        lua_Integer hops = luaL_checkinteger(L, 3);
+        luaL_argcheck(L, hops >= 0 && hops <= 255, 3, "0 to 255 hops expected");
+        int value = (int)hops;
+        r = sock->family == AF_INET6 ? setsockopt(sock->fd, IPPROTO_IPV6, IPV6_MULTICAST_HOPS, &value, sizeof value)
+                                     : setsockopt(sock->fd, IPPROTO_IP, IP_MULTICAST_TTL, &value, sizeof value);
+        break;
+    }
+    case 8:
+        r = sock->family == AF_INET6 ? setsockopt(sock->fd, IPPROTO_IPV6, IPV6_MULTICAST_LOOP, &on, sizeof on)
+                                     : setsockopt(sock->fd, IPPROTO_IP, IP_MULTICAST_LOOP, &on, sizeof on);
+        break;
+    case 9: {
+        unsigned index = if_nametoindex(luaL_checkstring(L, 3));
+        if (index == 0)
+            return fail(L, errno ? errno : ENODEV);
+        if (sock->family == AF_INET6) {
+            int value = (int)index;
+            r = setsockopt(sock->fd, IPPROTO_IPV6, IPV6_MULTICAST_IF, &value, sizeof value);
+        } else {
+            struct ip_mreqn request;
+            memset(&request, 0, sizeof request);
+            request.imr_ifindex = (int)index;
+            r = setsockopt(sock->fd, IPPROTO_IP, IP_MULTICAST_IF, &request, sizeof request);
+        }
+        break;
+    }
+    }
+    if (r != 0)
+        return fail(L, errno);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* sock:membership(group, interface, join) -> true | nil, reason, code:
+ * joins (or leaves) a multicast group (bytes) on an interface (a name, or
+ * nil: the system's choice). An IPv4 group on an IPv6 socket is joined as
+ * IPv4 (dual stack). */
+static int sock_membership(lua_State *L) {
+    Socket *sock = check_socket(L);
+    size_t size;
+    const char *group = luaL_checklstring(L, 2, &size);
+    const char *name = luaL_optstring(L, 3, NULL);
+    int join = lua_toboolean(L, 4);
+    luaL_argcheck(L, size == 4 || size == 16, 2, "a group address expected");
+    if (sock->fd < 0)
+        return closed(L);
+    unsigned index = 0;
+    if (name && (index = if_nametoindex(name)) == 0)
+        return fail(L, errno ? errno : ENODEV);
+    int r;
+    if (size == 4) {
+        struct ip_mreqn request;
+        memset(&request, 0, sizeof request);
+        memcpy(&request.imr_multiaddr, group, 4);
+        request.imr_ifindex = (int)index;
+        r = setsockopt(sock->fd, IPPROTO_IP, join ? IP_ADD_MEMBERSHIP : IP_DROP_MEMBERSHIP, &request, sizeof request);
+    } else {
+        struct ipv6_mreq request;
+        memset(&request, 0, sizeof request);
+        memcpy(&request.ipv6mr_multiaddr, group, 16);
+        request.ipv6mr_interface = index;
+        r = setsockopt(sock->fd, IPPROTO_IPV6, join ? IPV6_JOIN_GROUP : IPV6_LEAVE_GROUP, &request, sizeof request);
     }
     if (r != 0)
         return fail(L, errno);
@@ -945,6 +1010,7 @@ static void register_socket_type(lua_State *L) {
         {"close", sock_close},       {"fd", sock_fd},
         {"set", sock_set},           {"address", sock_address},
         {"sendto", sock_sendto},     {"recvfrom", sock_recvfrom},
+        {"membership", sock_membership},
         {NULL, NULL},
     };
     luaL_newmetatable(L, SOCKET_TYPE);

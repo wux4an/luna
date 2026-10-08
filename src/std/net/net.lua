@@ -1015,7 +1015,8 @@ local function peer_args(self, host, port, func)
         error(("bad argument #3 to '%s' (port: an integer from 1 to 65535 expected, got %s)"):format(func,
               tostring(port)), 3)
     end
-    local addresses, message, code = net.resolve(host, {family = self.family})
+    -- A dual-stack IPv6 socket reaches IPv4 peers too (as mapped addresses).
+    local addresses, message, code = net.resolve(host, {family = self.family == "ipv4" and "ipv4" or nil})
     if not addresses then return nil, message, code end
     if #addresses == 0 then return nil, ("net.%s: %s has no %s address"):format(func, host, self.family), "not_found" end
     local raw = core.pton(addresses[1])
@@ -1265,6 +1266,137 @@ function net.unix.bind(path, opts)
         end
     end
     return new_datagram(sock, "unix", path and path:sub(1, 1) ~= "@" and path or nil)
+end
+
+---Joins a multicast group on an interface (a name like `"eth0"`, or the
+---system's choice): datagrams sent to it arrive on this socket.
+---@param group string
+---@param interface? string
+---@return true|nil done
+---@return string? message
+---@return string? code
+function Datagram:join(group, interface)
+    return self:membership(group, interface, true, "join")
+end
+
+---Leaves a multicast group.
+---@param group string
+---@param interface? string
+---@return true|nil done
+---@return string? message
+---@return string? code
+function Datagram:leave(group, interface)
+    return self:membership(group, interface, false, "leave")
+end
+
+---@package
+function Datagram:membership(group, interface, join, func)
+    local ip = type(group) == "string" and net.ip(group)
+    if self.kind ~= "udp" or not ip or not ip:is_multicast() then
+        error(("bad argument #1 to '%s' (a multicast group address expected, got %s)"):format(func, tostring(group)), 3)
+    end
+    local ok, message, code = self.sock:membership(ip.raw, interface, join)
+    if not ok then return failed(func, message, code) end
+    return true
+end
+
+-- UDP ---------------------------------------------------------------------------
+
+net.udp = {}
+
+local UDP_OPTIONS = {reuse_port = true, broadcast = true, multicast_ttl = true, multicast_loop = true,
+                     multicast_interface = true}
+
+local function set_udp_options(sock, opts, func)
+    for name, value in pairs(opts) do
+        if UDP_OPTIONS[name] then
+            local ok, message, code = sock:set(name, value)
+            if not ok then return nil, ("net.%s: %s: %s"):format(func, name, message), code end
+        elseif name ~= "family" then
+            error(("bad argument to '%s' (unknown option %q)"):format(func, tostring(name)), 3)
+        end
+    end
+    return true
+end
+
+---A UDP socket bound to `host` (`"*"`: every interface, both families when
+---the system has IPv6) and `port` (0: any). Options: `reuse_port`,
+---`broadcast`, `multicast_ttl`, `multicast_loop`, `multicast_interface`.
+---
+---```lua
+---local sock = assert(net.udp.bind("*", 5353, {reuse_port = true}))
+---local data, host, port = sock:receive_from()
+---```
+---@param host string
+---@param port integer
+---@param opts? table
+---@return std.net.datagram|nil socket
+---@return string? message
+---@return string? code
+function net.udp.bind(host, port, opts)
+    if type(host) ~= "string" then arg_error(1, "bind", "string", host) end
+    check_port(port, 2, "bind", 0)
+    opts = opts or {}
+    local candidates
+    if host == "*" then
+        candidates = {"::", "0.0.0.0"}
+    else
+        local addresses, message, code = net.resolve(host)
+        if not addresses then return nil, (message:gsub("^net%.resolve", "net.udp.bind")), code end
+        candidates = addresses
+    end
+    local message, code
+    for _, address in ipairs(candidates) do
+        local ip = assert(net.ip(address))
+        local family = ip.version == 4 and "ipv4" or "ipv6"
+        local sock
+        sock, message, code = core.socket(family, "datagram")
+        if sock then
+            if family == "ipv6" then sock:set("v6_only", false) end
+            local ok
+            ok, message, code = set_udp_options(sock, opts, "udp.bind")
+            if ok then ok, message, code = sock:bind(ip.raw, port) end
+            if ok then return new_datagram(sock, "udp", nil, family) end
+            sock:close()
+        end
+    end
+    return nil, ("net.udp.bind: %s port %d: %s"):format(host, port, message), code
+end
+
+---A UDP socket with a default peer: `send` and `receive` talk to it (and
+---only its datagrams arrive). `opts.family` picks the address family of a
+---name.
+---
+---```lua
+---local sock = assert(net.udp.connect("127.0.0.1", 9000))
+---sock:send("ping")
+---```
+---@param host string
+---@param port integer
+---@param opts? table
+---@return std.net.datagram|nil socket
+---@return string? message
+---@return string? code
+function net.udp.connect(host, port, opts)
+    if type(host) ~= "string" then arg_error(1, "connect", "string", host) end
+    check_port(port, 2, "connect", 1)
+    opts = opts or {}
+    local addresses, message, code = net.resolve(host, {family = opts.family})
+    if not addresses then return nil, (message:gsub("^net%.resolve", "net.udp.connect")), code end
+    if #addresses == 0 then return nil, ("net.udp.connect: %s has no address"):format(host), "not_found" end
+    local ip = assert(net.ip(addresses[1]))
+    local family = ip.version == 4 and "ipv4" or "ipv6"
+    local sock
+    sock, message, code = core.socket(family, "datagram")
+    if not sock then return nil, ("net.udp.connect: %s"):format(message), code end
+    local ok
+    ok, message, code = set_udp_options(sock, opts, "udp.connect")
+    if ok then ok, message, code = sock:connect(ip.raw, port) end
+    if not ok then
+        sock:close()
+        return nil, ("net.udp.connect: %s port %d: %s"):format(host, port, message), code
+    end
+    return new_datagram(sock, "udp", nil, family)
 end
 
 return net
