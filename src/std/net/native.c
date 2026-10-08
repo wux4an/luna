@@ -24,6 +24,7 @@
 #include "lua.h"
 
 #include <arpa/inet.h>
+#include <ifaddrs.h>
 #include <ctype.h>
 #include <errno.h>
 #include <net/if.h>
@@ -1043,6 +1044,78 @@ static int c_chmod(lua_State *L) {
     return 1;
 }
 
+/* The number of leading one bits of a netmask. */
+static int prefix_of(const unsigned char *mask, size_t size) {
+    int bits = 0;
+    for (size_t i = 0; i < size; ++i) {
+        for (int b = 7; b >= 0 && (mask[i] >> b) & 1; --b)
+            ++bits;
+        if (mask[i] != 0xff)
+            break;
+    }
+    return bits;
+}
+
+/* interfaces() -> {{name, up, loopback, addresses = {{bytes, prefix}, ...}}, ...}
+ * | nil, reason, code (getifaddrs; one entry per interface, in its order). */
+static int c_interfaces(lua_State *L) {
+    struct ifaddrs *list;
+    if (getifaddrs(&list) != 0)
+        return fail(L, errno);
+    lua_newtable(L);
+    int count = 0;
+    for (struct ifaddrs *ifa = list; ifa; ifa = ifa->ifa_next) {
+        /* The interface's entry: found by name, or a new one. */
+        int at = 0;
+        for (int i = 1; i <= count && !at; ++i) {
+            lua_rawgeti(L, -1, i);
+            lua_getfield(L, -1, "name");
+            if (strcmp(lua_tostring(L, -1), ifa->ifa_name) == 0)
+                at = i;
+            lua_pop(L, 2);
+        }
+        if (!at) {
+            at = ++count;
+            lua_createtable(L, 0, 4);
+            lua_pushstring(L, ifa->ifa_name);
+            lua_setfield(L, -2, "name");
+            lua_pushboolean(L, (ifa->ifa_flags & IFF_UP) != 0);
+            lua_setfield(L, -2, "up");
+            lua_pushboolean(L, (ifa->ifa_flags & IFF_LOOPBACK) != 0);
+            lua_setfield(L, -2, "loopback");
+            lua_newtable(L);
+            lua_setfield(L, -2, "addresses");
+            lua_rawseti(L, -2, at);
+        }
+        if (!ifa->ifa_addr || (ifa->ifa_addr->sa_family != AF_INET && ifa->ifa_addr->sa_family != AF_INET6))
+            continue;
+        const void *bytes, *mask = NULL;
+        size_t size;
+        if (ifa->ifa_addr->sa_family == AF_INET) {
+            bytes = &((struct sockaddr_in *)ifa->ifa_addr)->sin_addr;
+            if (ifa->ifa_netmask)
+                mask = &((struct sockaddr_in *)ifa->ifa_netmask)->sin_addr;
+            size = 4;
+        } else {
+            bytes = &((struct sockaddr_in6 *)ifa->ifa_addr)->sin6_addr;
+            if (ifa->ifa_netmask)
+                mask = &((struct sockaddr_in6 *)ifa->ifa_netmask)->sin6_addr;
+            size = 16;
+        }
+        lua_rawgeti(L, -1, at);
+        lua_getfield(L, -1, "addresses");
+        lua_createtable(L, 2, 0);
+        lua_pushlstring(L, (const char *)bytes, size);
+        lua_rawseti(L, -2, 1);
+        lua_pushinteger(L, mask ? prefix_of((const unsigned char *)mask, size) : (int)size * 8);
+        lua_rawseti(L, -2, 2);
+        lua_rawseti(L, -2, (int)lua_objlen(L, -2) + 1);
+        lua_pop(L, 2);
+    }
+    freeifaddrs(list);
+    return 1;
+}
+
 /* now() -> seconds of the monotonic clock */
 static int c_now(lua_State *L) {
     struct timespec ts;
@@ -1077,6 +1150,7 @@ int luaopen_std_net_native(lua_State *L) {
         {"now", c_now},
         {"file_type", c_file_type},
         {"chmod", c_chmod},
+        {"interfaces", c_interfaces},
         {NULL, NULL},
     };
     lua_newtable(L);

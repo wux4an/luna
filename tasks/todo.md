@@ -37,7 +37,7 @@ a binary), one commit.
     `receive_from` with the peer, truncation reported, multicast join/
     leave on loopback (skipped with a reason where unsupported).
   - Verify: `std:net`.
-- [ ] **T6: interfaces** (`native.c`, `net.lua`, test)
+- [x] **T6: interfaces** (`native.c`, `net.lua`, test)
   - Acceptance: `net.interfaces()` lists `lo` with `127.0.0.1/8`.
   - Verify: `std:net`.
 - [ ] **T7: docs** (AGENTS.md, README, spec)
