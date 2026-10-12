@@ -706,6 +706,9 @@ build report are done (docs/specs/build-project.md).
 - A submodule of @std is `src/std/<name>/<sub>.lua`: embedded as
   `@std.<name>.<sub>` with its `std.` alias (`---@meta` stubs excepted),
   like @std.compress.gzip.
+- An internal submodule, `src/std/<name>/internal/<sub>.lua`, is
+  `@std.<name>.internal.<sub>`: only @std code may require it (as a
+  core) and it has no `std.` alias (@std.http's parts).
 - `#embed` searches the including file's directory and `--embed-dir`, not
   `-I`: embed a fetched file by its path from the C file
   (`"deps/cacert/cacert.pem"` in src/std/crypto/tls.c), which holds in

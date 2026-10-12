@@ -108,9 +108,14 @@ function resolve.program(entry)
     -- @std.<x>: std.<x> is an alias the runtime resolves to @std.<x>, so the
     -- module goes into the binary only once, under its canonical name.
     -- @std.<x>.native is the core of a mixed module, and @std.<x>.native.<part>
-    -- a part of it with an entry of its own (linked only when required): only
-    -- @std code may require them (docs/specs/std-conventions.md).
+    -- a part of it with an entry of its own (linked only when required);
+    -- @std.<x>.internal.<part> is a Lua file of a module that is not API:
+    -- only @std code may require them (docs/specs/std-conventions.md).
     local function add_std(std, name, where, from_std)
+        local owner = std:match("^([%w_]+)%.internal%.[%w_]+$")
+        if owner and not from_std then
+            return nil, ("%s%s is internal to @std.%s"):format(where, name, owner)
+        end
         local core = std:match("^([%w_]+)%.native$") or std:match("^([%w_]+)%.native%.[%w_]+$")
         if core then
             if not from_std then

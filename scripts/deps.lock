@@ -154,6 +154,29 @@ root    = "zstd-1.5.7"
 dest    = "src/std/compress/deps/zstd"
 files   = ["LICENSE", "lib/zstd.h => zstd.h", "lib/zstd_errors.h => zstd_errors.h", "lib/common/*.c => common", "lib/common/*.h => common", "lib/compress/*.c => compress", "lib/compress/*.h => compress", "lib/decompress/*.c => decompress", "lib/decompress/*.h => decompress"]
 
+# llhttp: @std.http's HTTP/1.x parser (Node's), its generated C release.
+# The sha512 matches Alpine's APKBUILD for the same tag archive.
+[llhttp]
+version = "9.4.3"
+url     = "https://github.com/nodejs/llhttp/archive/refs/tags/release/v9.4.3.tar.gz"
+sha256  = "1eb813c7437b31a87496a1cd3ed79f00746720f5e7e29c79b42c02cb69f36c39"
+license = "MIT"
+root    = "llhttp-release-v9.4.3"
+dest    = "src/std/http/deps/llhttp"
+files   = ["LICENSE-MIT", "src/*.c => .", "include/llhttp.h => llhttp.h"]
+
+# nghttp2: @std.http's HTTP/2 (framing, HPACK, flow control), the library
+# only. The .tar.gz (the host has no xz) holds the same tree as the
+# .tar.xz whose sha512 Alpine's APKBUILD checks.
+[nghttp2]
+version = "1.70.0"
+url     = "https://github.com/nghttp2/nghttp2/releases/download/v1.70.0/nghttp2-1.70.0.tar.gz"
+sha256  = "aa317e2cf9dca6afa0aed68f8fad6ff303ec6982e25a78c75c0b65e2b9b3ded5"
+license = "MIT"
+root    = "nghttp2-1.70.0"
+dest    = "src/std/http/deps/nghttp2"
+files   = ["COPYING", "lib/*.c => .", "lib/*.h => .", "lib/includes/nghttp2/*.h => nghttp2"]
+
 # Test data, not code: brotli's test files in its repository (X and
 # X.compressed, the second decompressing to the first), from [brotli]'s
 # archive; read by tests/std/compress_test.lua from the repository root.

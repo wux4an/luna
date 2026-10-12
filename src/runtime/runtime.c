@@ -177,13 +177,18 @@ static int require_std_alias(lua_State *L) {
 }
 
 /* For each @std.X in package.preload, registers std.X (docs/specs/std.md),
- * submodules too (@std.compress.gzip). The internal cores of mixed modules
- * and their parts (@std.X.native, @std.X.native.Y) get no alias. The names
+ * submodules too (@std.compress.gzip). What is internal to @std gets no
+ * alias: the cores of mixed modules and their parts (@std.X.native,
+ * @std.X.native.Y) and internal submodules (@std.X.internal.Y). The names
  * are collected first: adding keys during lua_next is not valid. */
-/* "x.native" or "x.native.y": a core or a part of one. */
-static int is_core(const char *name) {
+/* "x.native", "x.native.y" or "x.internal.y". */
+static int is_internal(const char *name) {
     const char *dot = strchr(name, '.');
-    return dot && strncmp(dot, ".native", 7) == 0 && (dot[7] == 0 || dot[7] == '.');
+    if (!dot)
+        return 0;
+    if (strncmp(dot, ".native", 7) == 0 && (dot[7] == 0 || dot[7] == '.'))
+        return 1;
+    return strncmp(dot, ".internal.", 10) == 0;
 }
 
 static void add_std_aliases(lua_State *L) {
@@ -195,7 +200,7 @@ static void add_std_aliases(lua_State *L) {
     while (lua_next(L, -3) != 0) {
         lua_pop(L, 1);
         if (lua_type(L, -1) == LUA_TSTRING && strncmp(lua_tostring(L, -1), "@std.", 5) == 0 &&
-            !is_core(lua_tostring(L, -1) + 5)) {
+            !is_internal(lua_tostring(L, -1) + 5)) {
             lua_pushvalue(L, -1);
             lua_rawseti(L, -3, ++count);
         }
