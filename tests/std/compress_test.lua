@@ -6,6 +6,7 @@ local fs = require("@std.fs")
 local formats = {
     gzip = require("@std.compress.gzip"), zlib = require("@std.compress.zlib"),
     deflate = require("@std.compress.deflate"), zstd = require("@std.compress.zstd"),
+    brotli = require("@std.compress.brotli"),
 }
 local test = require("@std.test")
 
@@ -23,6 +24,7 @@ local FORMATS = {
     {name = "zlib", ext = "zlib", levels = {0, 1, 6, 9}},
     {name = "deflate", ext = "deflate", levels = {0, 1, 6, 9}},
     {name = "zstd", ext = "zst", levels = {1, 3, 19}},
+    {name = "brotli", ext = "br", levels = {0, 1, 6, 11}},
 }
 
 -- Feeds `data` to a stream in pieces of `size`: everything it produced.
@@ -198,10 +200,31 @@ test.describe("zstd", function()
     end)
 end)
 
+test.describe("brotli", function()
+    test("brotli's own test files (its repository's, pinned)", function()
+        local dir = "build/testdata/brotli/"
+        local count = 0
+        for _, name in ipairs(assert(fs.list(dir))) do
+            local original = name:match("^(.*)%.compressed$")
+            if original and fs.exists(dir .. original) then
+                test.eq(assert(formats.brotli.decompress(assert(fs.read(dir .. name)))), assert(fs.read(dir .. original)),
+                        name)
+                count = count + 1
+            end
+        end
+        assert(count >= 2, "brotli's test files are missing (xmake fetches them)")
+    end)
+
+    test("a bomb stops at the limit", function()
+        local out, _, code = formats.brotli.decompress(read("bomb.br"))
+        test.eq({out, code}, {nil, "too_long"})
+    end)
+end)
+
 test.describe("modules", function()
     test("one per format, each with its library's version; std. names too", function()
-        test.eq({formats.gzip.version(), formats.zlib.version(), formats.deflate.version(), formats.zstd.version()},
-                {"1.3.2", "1.3.2", "1.3.2", "1.5.7"})
+        test.eq({formats.gzip.version(), formats.zlib.version(), formats.deflate.version(), formats.zstd.version(),
+                 formats.brotli.version()}, {"1.3.2", "1.3.2", "1.3.2", "1.5.7", "1.2.0"})
         test.eq(require("std.compress.gzip"), formats.gzip)
         test.eq(compress.gzip, nil)
     end)

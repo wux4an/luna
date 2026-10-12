@@ -127,6 +127,10 @@ test("a part of a core (@std.<x>.native.<part>) is internal too", function()
             err)
 end)
 
+test("a compression format brings only its library's part", function()
+    test.eq(assert(resolve.program(FIXTURES .. "/stdgzip/main.lua")).natives, {"compress.native.zlib"})
+end)
+
 test("@std.tls brings crypto's core and its TLS part", function()
     local natives = assert(resolve.program(FIXTURES .. "/stdtls/main.lua")).natives
     local found = {}

@@ -14,7 +14,7 @@ touches green (also as binaries), one commit.
     reproducible output, `detect`.
 - [x] **T4: zstd**
   - Acceptance: the same, plus the window limit.
-- [ ] **T5: brotli**
+- [x] **T5: brotli**
   - Acceptance: the same, plus brotli's test data.
 - [ ] Checkpoint (suites, bootstrap, security review)
 - [ ] **T6: docs**

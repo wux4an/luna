@@ -32,7 +32,8 @@ int luaopen_std_bit(lua_State *L);
 int luaopen_std_bytes_native(lua_State *L);
 int luaopen_std_cc(lua_State *L);
 int luaopen_std_compress_native(lua_State *L);
-int luaopen_std_compress_native_zlib(lua_State *L); /* parts of the core: src/std/compress/<library>.c */
+int luaopen_std_compress_native_brotli(lua_State *L); /* parts of the core: src/std/compress/<library>.c */
+int luaopen_std_compress_native_zlib(lua_State *L);
 int luaopen_std_compress_native_zstd(lua_State *L);
 int luaopen_std_crypto_native(lua_State *L);
 int luaopen_std_crypto_native_tls(lua_State *L); /* a part of the core: src/std/crypto/tls.c */
