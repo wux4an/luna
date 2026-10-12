@@ -191,9 +191,8 @@ app:url_for("post.show", {id = 7, post = "hello"}, {query = {ref = "rss"}})
 ```lua
 local api = app:group("/api/v1", mw.cors())             -- a router under a prefix, with its middlewares
 api:get("/users", list_users)
-app:group("/blog", function(r)                          -- or filled by a function
-    r:get("/", blog_index):name("blog.index")
-end)
+local blog = app:group("/blog")
+blog:get("/", blog_index):name("blog.index")
 app:mount("/admin", admin_app)                          -- another server.app(), its middlewares and errors kept
 
 local tenant = app:domain(":tenant.example.com")        -- routes for hosts that match
@@ -851,7 +850,7 @@ Proposed here:
    `c:append_header` (Fiber's `Set` read as setting anything); the JSON
    body is `c:json_body` (`c:json` answers).
 2. **One function per thing** (the SQL session's rule, decision 21):
-   `app:prefix` is `app:group(prefix, fn)`; `c:full_path` is
+   `app:prefix` is `app:group(prefix)`; `c:full_path` is
    `c:route().path`; `c:is_json`/`is_form`/`is_multipart` are
    `c:is(type)`; `c:accepts_json`/`html`/`event_stream` are
    `c:accepts(...)`; `c:inline` is `c:send_file`; `c:location` is
@@ -933,6 +932,10 @@ Proposed here:
 22. Through a `socks5://` proxy (names resolved here), the address sent
     is the first IPv4 one when there is one: a proxy may have no IPv6
     route. `socks5h://` sends the name.
+25. `app:group` takes middlewares only, never a function that fills it:
+    Lua 5.1 cannot tell a middleware `function(c, next)` from a filler
+    `function(r)` (no parameter count), and guessing would be wrong one
+    time in a thousand. A group is filled through the router it returns.
 24. Route constraints add a `pattern(p)` (a Lua pattern), and
     `regex(re)` needs the program to have loaded `@std.regex`: PCRE2's
     940 KB do not go into every server. `datetime(format)` is checked by
