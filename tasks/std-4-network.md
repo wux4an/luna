@@ -1,6 +1,6 @@
 # Spec: `@std` round 4 — async, network and data (capability map)
 
-Status: **in progress**: `async`, `net`, `url` and `tls` done; the HTTP and SQL design
+Status: **in progress**: `async`, `net`, `url`, `tls` and `compress` done; the HTTP and SQL design
 sessions are done (2026-10-07), and their decisions are below. Module
 specs are written as each module starts. Index: [`std-maps.md`](std-maps.md).
 
@@ -20,13 +20,13 @@ SQL knowledge, compression and archives.
 | `std-net` | TCP, Unix streams and datagrams, UDP and multicast, DNS (the system's resolver on core threads), IP/CIDR, interfaces | std-async | N | ✅ docs/specs/std-net.md |
 | `std-tls` | TLS 1.2/1.3 over a `net` connection: client and server, SNI, ALPN, mTLS, CA store, pinning | std-net, std-crypto | L over crypto's core | ✅ docs/specs/std-tls.md |
 | `std-url` | Parse/build URLs, query strings, percent-encoding, relative resolution (WHATWG) | std-utf8 | L | ✅ docs/specs/std-url.md |
-| `std-compress` | gzip/deflate (zlib), brotli, zstd; streaming | std-bytes | N | |
+| `std-compress` | gzip/deflate (zlib), brotli, zstd; streaming | std-bytes | N | ✅ docs/specs/std-compress.md |
 | `std-http` | Client (`http.fetch`, `http.client`) and server (`http.app`, `http.serve`): HTTP/1.1, 2 and 3, WebSocket, SSE, middleware, ACME (decisions below) | std-tls, std-url, std-compress, std-json, std-mime, std-schema, std-template | M | |
 | `std-archive` | tar and zip read/write | std-compress, std-fs | L | |
 | `std-sqlite` | The SQLite driver: open, prepared statements, rows as tables, transactions, int64 rowids, JSON and FTS5, backup | std-int64 | N (SQLite) | |
 | `std-sql` | The ORM over a driver contract: schema, chained queries, relations, transactions, migrations, CLI command (decisions below) | std-sqlite, std-schema, std-embed, std-cli, std-log | L | |
 
-Build order: async ✅ → net ✅ → url ✅ → tls ✅ → compress → http → archive;
+Build order: async ✅ → net ✅ → url ✅ → tls ✅ → compress ✅ → http → archive;
 sqlite → sql is independent of the network branch and can go at any
 point. WebSocket is part of `std-http` (no module of its own).
 
