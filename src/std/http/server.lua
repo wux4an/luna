@@ -20,9 +20,12 @@ local METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
 
 -- Dispatch ----------------------------------------------------------------------------
 
+-- The error as raised: inside tasks, pcall is the runtime's Lua wrapper
+-- (yields pass through it), whose handler runs after the stack unwound, so
+-- a traceback here would show the wrapper, not the handler; the message
+-- already says where (file:line).
 local function traceback(err)
-    if http.error.is(err) or type(err) == "table" then return err end
-    return debug.traceback(tostring(err), 2)
+    return err
 end
 
 local function log_bug(app, c, err)
@@ -73,7 +76,29 @@ local function under(path, prefix)
     return path:sub(1, #prefix) == prefix and (#path == #prefix or path:sub(#prefix + 1, #prefix + 1) == "/")
 end
 
-local function route_and_run(app, c)
+local route_and_run
+
+-- A mounted app under `prefix` answers its requests: its path as the app
+-- sees it, its middlewares, its errors.
+local function mounted(app, c)
+    local path = c:path()
+    for _, m in ipairs(app.mounts) do
+        if under(path, m.prefix) then
+            c._path = path:sub(#m.prefix + 1)
+            if c._path == "" then c._path = "/" end
+            c.app = m.app
+            return m.app, true
+        end
+    end
+    return app, false
+end
+
+function route_and_run(app, c)
+    local sub, moved = mounted(app, c)
+    if moved then
+        if #sub.pres == 0 then return invoke(sub, c, function(cc) return route_and_run(sub, cc) end) end
+        return chain(sub, c, sub.pres, 1, function(cc) return route_and_run(sub, cc) end)
+    end
     local request = c.request
     local route, params, domain = app.router:match(request.method, c:path(), request.headers.host)
     local uses = {}
@@ -107,6 +132,22 @@ local function route_and_run(app, c)
 end
 
 local function dispatch(app, request, info)
+    if app.hosts then
+        -- Virtual hosts: the app of the request's host.
+        local host = (request.headers.host or ""):lower():gsub(":%d*$", "")
+        local target = app.hosts.exact[host]
+        if not target then
+            for _, w in ipairs(app.hosts.wild) do
+                if #host > #w.suffix and host:sub(-#w.suffix) == w.suffix then target = w.app break end
+            end
+        end
+        target = target or app.hosts.default
+        if not target then
+            local c = context.new(app, request, info)
+            return context.error_response(c, http.error.misdirected_request())
+        end
+        return dispatch(target, request, info)
+    end
     local c = context.new(app, request, info)
     local res
     if #app.pres == 0 then
@@ -120,6 +161,13 @@ local function dispatch(app, request, info)
         return nil
     end
     return res, res.close
+end
+
+local function run_hooks(app, event, ...)
+    for _, hook in ipairs(app.hooks[event] or {}) do
+        local ok, err = pcall(hook, ...)
+        if not ok then io.stderr:write(("http: the %q hook failed: %s\n"):format(event, tostring(err))) end
+    end
 end
 
 -- Applications ------------------------------------------------------------------------
@@ -377,6 +425,24 @@ function App:group(prefix, ...)
     return group_of(self, prefix, before)
 end
 
+---Serves `other` (an app) under `prefix`: its routes with their paths
+---inside it, its middlewares and its errors.
+---
+---```lua
+---app:mount("/admin", require("admin"))
+---```
+---@param prefix string
+---@param other std.http.app
+function App:mount(prefix, other)
+    if type(prefix) ~= "string" or prefix:sub(1, 1) ~= "/" then bad("mount", "a path prefix expected") end
+    if getmetatable(other) ~= App or other == self then bad("mount", "another application expected") end
+    prefix = prefix:gsub("/$", "")
+    self.mounts[#self.mounts + 1] = {prefix = prefix, app = other}
+    table.sort(self.mounts, function(a, b) return #a.prefix > #b.prefix end)
+    run_hooks(other, "mount", self)
+    return self
+end
+
 ---Routes for hosts like `pattern` (`":tenant.example.com"`): a router
 ---whose routes match only those hosts; `c:domain_param(name)` reads them.
 function App:domain(pattern)
@@ -441,13 +507,6 @@ local function listen_settings(app, opts)
             tls = opts.tls, banner = opts.banner ~= false, backlog = opts.backlog,
             proxy = proxy_trust(opts.proxy),
             active = 0, connections = {}}
-end
-
-local function run_hooks(app, event, ...)
-    for _, hook in ipairs(app.hooks[event] or {}) do
-        local ok, err = pcall(hook, ...)
-        if not ok then io.stderr:write(("http: the %q hook failed: %s\n"):format(event, tostring(err))) end
-    end
 end
 
 local function banner(app, listeners, settings)
@@ -565,10 +624,153 @@ function M.app(opts)
     opts = options.check(opts, APP, "server.app")
     local app = setmetatable({router = router.new({strict_routing = opts.strict_routing,
                                                    case_sensitive = opts.case_sensitive}),
-                              uses = {}, pres = {}, hooks = {}, state = {}, opts = opts,
+                              uses = {}, pres = {}, hooks = {}, state = {}, opts = opts, mounts = {},
                               body_limit = opts.body_limit and options.size(opts.body_limit, "body_limit", "server.app")
                                   or 4 * 1024 * 1024}, App)
     return app
+end
+
+---An application that answers each request with the app of its host:
+---exact names, `"*.example.com"` (any subdomain), `"*"` (the rest; without
+---it, 421). Listen with it, or test it.
+---@param hosts table<string, std.http.app>
+---@return std.http.app
+function M.hosts(hosts)
+    if type(hosts) ~= "table" then bad("hosts", "a table of host = app expected") end
+    local dispatcher = M.app()
+    local table_ = {exact = {}, wild = {}}
+    for name, app in pairs(hosts) do
+        if type(name) ~= "string" or getmetatable(app) ~= App then bad("hosts", "host names and apps expected") end
+        name = name:lower()
+        if name == "*" then
+            table_.default = app
+        elseif name:sub(1, 2) == "*." then
+            table_.wild[#table_.wild + 1] = {suffix = name:sub(2), app = app}
+        else
+            table_.exact[name] = app
+        end
+    end
+    table.sort(table_.wild, function(a, b) return #a.suffix > #b.suffix end)
+    dispatcher.hosts = table_
+    return dispatcher
+end
+
+---Serves virtual hosts (`server.hosts(hosts)`) on `addr` until shut down.
+---
+---```lua
+---server.serve(":8080", {["api.example.com"] = api, ["*"] = site})
+---```
+---@param addr string|integer|(string|integer)[]
+---@param hosts table<string, std.http.app>
+---@param opts? table listen's options
+---@return true?
+---@return string?
+---@return string?
+function M.serve(addr, hosts, opts)
+    return M.hosts(hosts):listen(addr, opts)
+end
+
+-- app:test --------------------------------------------------------------------------
+
+---A response of `app:test`.
+---@class std.http.test_response
+---@field status integer
+---@field headers std.http.headers
+---@field body_text string
+local TestResponse = {}
+TestResponse.__index = TestResponse
+
+---The body. @return string
+function TestResponse:body() return self.body_text end
+---The body as text. @return string
+function TestResponse:text() return self.body_text end
+---The body decoded as JSON (raises if it is not). @return any
+function TestResponse:json()
+    local value, message = require("@std.json").decode(self.body_text)
+    if message then error("http: the response is not JSON: " .. message, 2) end
+    return value
+end
+
+local TEST = {method = true, path = true, query = true, headers = true, body = true, json = true, form = true}
+
+---Runs a request through the application without a network: the same
+---parser, middlewares and writer as a connection. `request`: `method`
+---("GET"), `path`, `query`, `headers`, and one of `body`, `json`, `form`.
+---`opts.cookies`: a jar (@std.http.jar) kept across calls.
+---
+---```lua
+---local res = app:test({method = "POST", path = "/users", json = {name = "Ana"}})
+---test.eq(res.status, http.status.created)
+---```
+---@param request table
+---@param opts? {cookies?: table, listen?: table}
+---@return std.http.test_response
+function App:test(request, opts)
+    options.check(request, TEST, "test")
+    opts = options.check(opts, {cookies = true, listen = true}, "test")
+    local headers = require("@std.http.internal.headers")
+    local h1 = require("@std.http.internal.h1")
+    local url = require("@std.url")
+    local json = require("@std.json")
+    local method = request.method or "GET"
+    local target = request.path or "/"
+    if request.query then target = target .. (target:find("?", 1, true) and "&" or "?") .. url.query.encode(request.query) end
+    local h = headers.new(request.headers)
+    if not h.host then h:set("Host", "localhost") end
+    local body = request.body
+    if request.json ~= nil then
+        body = json.encode(request.json)
+        if not h["content-type"] then h:set("Content-Type", "application/json") end
+    elseif request.form ~= nil then
+        body = url.query.encode(request.form)
+        if not h["content-type"] then h:set("Content-Type", "application/x-www-form-urlencoded") end
+    end
+    local origin = "http://" .. h.host .. target
+    if opts.cookies and not h.cookie then
+        local cookie = opts.cookies:header(origin)
+        if cookie then h:set("Cookie", cookie) end
+    end
+    if body then h:set("Content-Length", #body) end
+    h:set("Connection", "close")
+    local wire = h1.request_head(method, target, h) .. (body or "")
+    local out = {}
+    local given = false
+    local conn = {
+        read = function() if given then return nil end given = true return wire end,
+        write = function(_, data) out[#out + 1] = data return true end,
+        close = function() end, shutdown = function() end,
+        remote_address = function() return "127.0.0.1", 1 end,
+    }
+    local settings = listen_settings(self, opts.listen)
+    settings.max_connections = 1
+    settings.active = 1
+    local app = self
+    serve.connection(settings, conn, {remote = "127.0.0.1", remote_port = 1, secure = false},
+                     function(req, i) return dispatch(app, req, i) end)
+    local response_wire = table.concat(out)
+    local reader = h1.reader({read = function()
+        if response_wire == "" then return nil end
+        local data = response_wire
+        response_wire = ""
+        return data
+    end}, "response", {head_bytes = 1024 * 1024, fields = 1000})
+    if method == "HEAD" then reader:skip_body() end
+    local head
+    repeat
+        head = reader:head()
+        if head and head.status < 200 then while reader:body() do end end
+    until not head or head.status >= 200
+    if not head then error("http: app:test: the application answered nothing (a dropped request?)", 2) end
+    local pieces = {}
+    while true do
+        local piece = reader:body()
+        if not piece then break end
+        pieces[#pieces + 1] = piece
+    end
+    if opts.cookies then
+        for _, value in ipairs(head.headers:all("set-cookie")) do opts.cookies:set(origin, value) end
+    end
+    return setmetatable({status = head.status, headers = head.headers, body_text = table.concat(pieces)}, TestResponse)
 end
 
 return M
