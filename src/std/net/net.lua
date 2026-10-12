@@ -253,13 +253,15 @@ end
 -- `timeout` seconds (nil: no limit): fd, mode, or nil, message, "timeout".
 -- With @std.async loaded (never required here: a program without tasks
 -- links nothing more) the other tasks run meanwhile; else poll blocks.
-local function wait(list, timeout, func)
+-- Messages start with `api` ("net" by default; "tls" for its connections).
+local function wait(list, timeout, func, api)
+    api = api or "net"
     local async = package.loaded["@std.async"]
     local fd, mode
     if async then
         local message, code
         fd, message, code = async.ready(list, timeout)
-        if not fd and code ~= "timeout" then return nil, ("net.%s: %s"):format(func, message), code end
+        if not fd and code ~= "timeout" then return nil, ("%s.%s: %s"):format(api, func, message), code end
     else
         -- A signal returns from poll so its @std.signal handler runs; then
         -- the wait goes on for the time left.
@@ -268,7 +270,7 @@ local function wait(list, timeout, func)
             fd, mode = core.wait(list, deadline and math.max(0, deadline - core.now()))
         until fd or mode ~= "interrupted"
     end
-    if not fd then return nil, ("net.%s: timeout"):format(func), "timeout" end
+    if not fd then return nil, ("%s.%s: timeout"):format(api, func), "timeout" end
     return fd, mode
 end
 
@@ -414,11 +416,11 @@ end
 -- waiter closes it when it returns.
 local function socket_wait(self, mode, deadline, func)
     self.waiters = (self.waiters or 0) + 1
-    local ok, ready, message, code = pcall(wait, {self.sock:fd(), mode}, left(deadline), func)
+    local ok, ready, message, code = pcall(wait, {self.sock:fd(), mode}, left(deadline), func, self.api)
     self.waiters = self.waiters - 1
     if self.closed and self.waiters == 0 then self.sock:close() end
     if not ok then error(ready, 0) end
-    if self.closed then return nil, ("net.%s: the socket is closed"):format(func), "closed" end
+    if self.closed then return nil, ("%s.%s: the socket is closed"):format(self.api or "net", func), "closed" end
     return ready, message, code
 end
 
@@ -440,13 +442,13 @@ local function remove_socket_file(self)
     end
 end
 
-local function closed_error(func)
-    return nil, ("net.%s: the socket is closed"):format(func), "closed"
+local function closed_error(func, api)
+    return nil, ("%s.%s: the socket is closed"):format(api or "net", func), "closed"
 end
 
 -- The core's error, with the call's name.
-local function failed(func, message, code)
-    return nil, ("net.%s: %s"):format(func, message), code
+local function failed(func, message, code, api)
+    return nil, ("%s.%s: %s"):format(api or "net", func, message), code
 end
 
 local function address_of(self, which)
@@ -461,16 +463,20 @@ end
 ---@class std.net.conn
 ---@field package sock userdata
 ---@field package kind "tcp"|"unix"
----@field package buffer string
----@field package at integer
+---@field package api string
 ---@field package closed boolean?
 ---@field package waiters integer?
 local Conn = {}
 Conn.__index = Conn
 
-local function new_conn(sock, kind)
-    local conn = setmetatable({sock = sock, kind = kind, chunks = {}, head = 1, tail = 0, offset = 1, size = 0}, Conn)
-    return conn
+-- `sock` is a socket of the core or a transport with the same methods
+-- (@std.tls's): recv(n) and send(data, from) answer data or a count, ""
+-- at the end, nil, message, code, or false and the readiness to wait for
+-- ("r" if not given to recv, "w" to send). `api` names the module in
+-- messages.
+local function new_conn(sock, kind, api)
+    return setmetatable({sock = sock, kind = kind, api = api or "net",
+                         chunks = {}, head = 1, tail = 0, offset = 1, size = 0}, Conn)
 end
 
 -- The buffer is a list of the chunks received (head to tail; `offset` in
@@ -522,14 +528,14 @@ end
 -- Reads more into the buffer: true, false at the end, or nil, message, code.
 local function fill(self, deadline, func)
     while true do
-        if self.closed then return closed_error(func) end
+        if self.closed then return closed_error(func, self.api) end
         local data, message, code = self.sock:recv(READ_SIZE)
         if data == false then
             local ready
-            ready, message, code = socket_wait(self, "r", deadline, func)
+            ready, message, code = socket_wait(self, message or "r", deadline, func)
             if not ready then return nil, message, code end
         elseif data == nil then
-            return failed(func, message, code)
+            return failed(func, message, code, self.api)
         elseif data == "" then
             return false
         else
@@ -587,7 +593,7 @@ function Conn:read_exact(n, opts)
     local deadline = deadline_of(opts or {}, "read_exact")
     while available(self) < n do
         local more, message, code = fill(self, deadline, "read_exact")
-        if more == false then return nil, "net.read_exact: the connection ended", "closed" end
+        if more == false then return nil, self.api .. ".read_exact: the connection ended", "closed" end
         if not more then return nil, message, code end
     end
     return take(self, n)
@@ -611,12 +617,12 @@ function Conn:read_line(opts)
             local line = take(self, through):sub(1, -2)
             if line:sub(-1) == "\r" then line = line:sub(1, -2) end
             if #line > max then
-                return nil, ("net.read_line: a line longer than %d bytes"):format(max), "too_long"
+                return nil, ("%s.read_line: a line longer than %d bytes"):format(self.api, max), "too_long"
             end
             return line
         end
         if available(self) > max then
-            return nil, ("net.read_line: a line longer than %d bytes"):format(max), "too_long"
+            return nil, ("%s.read_line: a line longer than %d bytes"):format(self.api, max), "too_long"
         end
         local more, message, code = fill(self, deadline, "read_line")
         if more == false then
@@ -644,7 +650,7 @@ function Conn:read_all(opts)
         if available(self) > 0 then
             total = total + available(self)
             if total > max then
-                return nil, ("net.read_all: more than %d bytes"):format(max), "too_long"
+                return nil, ("%s.read_all: more than %d bytes"):format(self.api, max), "too_long"
             end
             chunks[#chunks + 1] = take(self, available(self))
         end
@@ -674,14 +680,14 @@ end
 local function write(self, data, deadline)
     local from = 1
     while from <= #data do
-        if self.closed then return closed_error("write") end
+        if self.closed then return closed_error("write", self.api) end
         local sent, message, code = self.sock:send(data, from)
         if sent == false then
             local ready
-            ready, message, code = socket_wait(self, "w", deadline, "write")
+            ready, message, code = socket_wait(self, message or "w", deadline, "write")
             if not ready then return nil, message, code end
         elseif sent == nil then
-            return failed("write", message, code)
+            return failed("write", message, code, self.api)
         else
             from = from + sent
         end
@@ -708,7 +714,7 @@ function Conn:write(data, opts)
     local lock = self.write_lock
     if deadline then
         local ok, message, code = async.timeout(left(deadline), lock.lock, lock)
-        if ok == nil and code == "timeout" then return nil, "net.write: timeout", "timeout" end
+        if ok == nil and code == "timeout" then return nil, self.api .. ".write: timeout", "timeout" end
         if ok == nil and message then return nil, message, code end
     else
         lock:lock()
@@ -727,7 +733,7 @@ end
 ---@return string? code
 function Conn:shutdown(how)
     local ok, message, code = self.sock:shutdown(how)
-    if not ok then return failed("shutdown", message, code) end
+    if not ok then return failed("shutdown", message, code, self.api) end
     return true
 end
 
@@ -760,7 +766,7 @@ function Conn:set(opts)
     for name, value in pairs(opts) do
         if not CONN_OPTIONS[name] then error(("bad argument #1 to 'set' (unknown option %q)"):format(tostring(name)), 2) end
         local ok, message, code = self.sock:set(name, value)
-        if not ok then return failed("set", message, code) end
+        if not ok then return failed("set", message, code, self.api) end
     end
     return true
 end
@@ -768,6 +774,33 @@ end
 ---The descriptor, for modules that wrap a connection (@std.tls).
 ---@return integer
 function Conn:fd() return self.sock:fd() end
+
+-- For @std.tls only (not part of the API): its connections are net
+-- connections over a transport, so the two cannot read differently.
+---@package
+net._internal = {
+    -- A connection over `transport` (see new_conn), its messages from `api`.
+    conn = function(transport, kind, api) return new_conn(transport, kind, api) end,
+    -- The methods of every connection, to extend.
+    Conn = Conn,
+    -- Waits until `conn`'s descriptor is ready for `mode` ("r" | "w"), up to
+    -- `deadline` (of now()): true, or nil, message, code ("closed" if the
+    -- connection is closed meanwhile, "timeout").
+    wait = function(conn, mode, deadline, func) return socket_wait(conn, mode, deadline, func) end,
+    now = core.now,
+    -- Takes the socket of `conn` away to wrap it: the connection is then
+    -- closed for its own methods. Refused while a task waits on it, and
+    -- while bytes it received are unread: they came before the wrapping
+    -- (a peer must not slip them in ahead of the handshake).
+    take = function(conn, func)
+        if getmetatable(conn) ~= Conn then return nil, func .. ": a connection of @std.net expected", "invalid" end
+        if conn.closed then return closed_error(func:match("%.(.*)$"), func:match("^(.-)%.")) end
+        if (conn.waiters or 0) > 0 then return nil, func .. ": a task is waiting on the connection", "busy" end
+        if conn.size > 0 then return nil, func .. ": the connection has unread data", "invalid" end
+        conn.closed = true
+        return conn.sock, conn.kind
+    end,
+}
 
 ---A server: `accept` gives the next connection.
 ---@class std.net.server
