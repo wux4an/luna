@@ -252,3 +252,11 @@ Runs as a binary on the three targets.
     `"./@name"` for a file). An abstract name has no permissions: any
     local user can connect to it or take it first; a path in a private
     directory is the choice when that matters.
+15. Without @std.async, a signal that arrives after the program's last Lua
+    instruction but before `poll` starts would only mark itself and arm
+    the hook that runs its handler, and `poll` would then block over it
+    (the bootstrap's test runs met it). @std.signal publishes whether a
+    signal waits for its hook (`registry["luna.signal_pending"]`); the
+    core checks it with every signal blocked and waits with `ppoll` and
+    the program's mask, so the signal interrupts the wait or the wait
+    does not start.

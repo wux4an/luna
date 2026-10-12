@@ -72,6 +72,37 @@ static int c_pton(lua_State *L) {
 
 /* --- Waiting without @std.async ----------------------------------------------------- */
 
+/* poll() that a @std.signal signal always interrupts in the main thread:
+ * one that came after the last Lua instruction but before the wait only
+ * marked itself (registry["luna.signal_pending"]) and armed a hook that
+ * runs at the next instruction, so poll would block over it. With every
+ * signal blocked, the mark is checked; ppoll then waits with the
+ * program's mask, which lets a new signal interrupt it. In a coroutine the
+ * hook cannot run until the main thread does: plain poll there. */
+static int wait_poll(lua_State *L, struct pollfd *fds, int n, int ms) {
+    lua_getfield(L, LUA_REGISTRYINDEX, "luna.signal_pending");
+    volatile sig_atomic_t *pending = lua_touserdata(L, -1);
+    lua_pop(L, 1);
+    int main = lua_pushthread(L);
+    lua_pop(L, 1);
+    if (!pending || !main)
+        return poll(fds, (nfds_t)n, ms);
+    sigset_t all, old;
+    sigfillset(&all);
+    pthread_sigmask(SIG_BLOCK, &all, &old);
+    if (*pending) {
+        pthread_sigmask(SIG_SETMASK, &old, NULL);
+        errno = EINTR;
+        return -1;
+    }
+    struct timespec limit = {ms / 1000, (long)(ms % 1000) * 1000000};
+    int ready = ppoll(fds, (nfds_t)n, ms < 0 ? NULL : &limit, &old);
+    int saved = errno;
+    pthread_sigmask(SIG_SETMASK, &old, NULL);
+    errno = saved;
+    return ready;
+}
+
 /* wait({fd, "r" | "w", ...}, timeout) -> fd, mode | nil, "timeout": poll on
  * the descriptors, at most `timeout` seconds (nil: no limit). A hang-up or
  * an error counts as ready: the next read or write reports it. */
@@ -100,7 +131,7 @@ static int c_wait(lua_State *L) {
             double left = timeout - ((double)(now.tv_sec - start.tv_sec) + (double)(now.tv_nsec - start.tv_nsec) / 1e9);
             ms = left <= 0 ? 0 : left > 86400 ? 86400000 : (int)(left * 1000 + 0.999);
         }
-        int ready = poll(fds, (nfds_t)n, ms);
+        int ready = wait_poll(L, fds, n, ms);
         if (ready < 0 && errno == EINTR) {
             /* A signal: back to Lua, so a @std.signal handler runs (it does
              * at the next instruction); net.lua waits again for the rest. */

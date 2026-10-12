@@ -39,6 +39,12 @@ static const struct {
  * handler only records the signal and asks for a hook on the main thread
  * (as lua.c turns SIGINT into an error), so no Lua runs inside it. */
 static volatile sig_atomic_t pending[SIGNAL_COUNT];
+/* Some signal waits for dispatch_hook. Published as registry
+ * ["luna.signal_pending"] (a light userdata): a module about to block in
+ * the main thread checks it with signals blocked, then waits with ppoll
+ * and the program's mask, so a signal that came just before the wait is
+ * never lost in it (@std.net's poll). */
+static volatile sig_atomic_t undispatched;
 static lua_State *main_thread;
 /* The hook the program had (debug.sethook), put back before dispatching. */
 static lua_Hook saved_hook;
@@ -64,6 +70,7 @@ static void on_signal(int number) {
         if (SIGNALS[i].number == number)
             pending[i] = 1;
     }
+    undispatched = 1;
     arm();
 }
 
@@ -93,6 +100,7 @@ static void dispatch(lua_State *L) {
 
 static void dispatch_hook(lua_State *L, lua_Debug *ar) {
     (void)ar;
+    undispatched = 0;
     lua_sethook(L, saved_hook, saved_mask, saved_count);
     dispatch(L);
 }
@@ -214,6 +222,8 @@ int luaopen_std_signal_native(lua_State *L) {
     if (!lua_toboolean(L, -1))
         main_thread = G(L)->mainthread;
     lua_pop(L, 1);
+    lua_pushlightuserdata(L, (void *)&undispatched);
+    lua_setfield(L, LUA_REGISTRYINDEX, "luna.signal_pending");
     lua_newtable(L);
     lua_setfield(L, LUA_REGISTRYINDEX, HANDLERS);
     lua_newtable(L);
