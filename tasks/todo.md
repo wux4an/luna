@@ -22,7 +22,7 @@ touches green (also as binaries), one commit.
   - Acceptance: requests and responses read and written over net, tls
     and memory transports; chunked, trailers, 100-continue, keep-alive,
     pipelining; every corpus case refused with its status; every limit.
-- [ ] **T6: client requests** (fetch, client, bodies, responses, timeouts)
+- [x] **T6: client requests** (fetch, client, bodies, responses, timeouts)
 - [ ] **T7: pool, redirects, retries, decompression, streaming**
 - [ ] **T8: cookies jar, proxies, Unix sockets, logs**
 - [ ] Checkpoint (suites, bootstrap, security review of h1 and the client)
