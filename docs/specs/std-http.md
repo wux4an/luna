@@ -29,18 +29,19 @@ Users and what success looks like:
 
 HTTP bundles capabilities that are tested apart; they are built in this
 order, each one a milestone with its own checkpoint, all in this spec
-(one public module, one namespace: map decision 10).
+(a module per side, as `@std.compress` has one per format: decision
+16).
 
 | id | Responsibility | Depends on |
 |---|---|---|
 | `http-core` | Status codes, errors, headers, cookies, dates, media types and negotiation, query and form bodies, multipart | url, mime, datetime |
 | `http-h1` | HTTP/1.0 and 1.1 on the wire (llhttp): parsing, chunked bodies, trailers, `100-continue`, limits, request smuggling rules | http-core, net, tls |
-| `http-client` | `http.fetch`, `http.client`: pool, redirects, retries, cookies jar, proxies, decompression, streaming | http-h1, compress, json |
-| `http-server` | `http.app`, `http.serve`: router, context, responses, listening, timeouts, shutdown, `app:test`, workers | http-h1, schema, template, log |
-| `http-middleware` | `http.middleware.*` | http-server, crypto |
+| `http-client` | `@std.http.client`: pool, redirects, retries, cookies jar, proxies, decompression, streaming | http-h1, compress, json |
+| `http-server` | `@std.http.server`: router, context, responses, listening, timeouts, shutdown, `app:test`, workers | http-h1, schema, template, log |
+| `http-middleware` | `@std.http.middleware` | http-server, crypto |
 | `http-realtime` | Server-sent events (both sides), WebSocket (server and client) | http-server, http-client |
 | `http-h2` | HTTP/2 (nghttp2), server and client, by ALPN and prior knowledge | http-server, http-client |
-| `http-acme` | Certificates from an ACME CA (Let's Encrypt), renewed while serving | http-server, http-client, tls |
+| `http-acme` | `@std.http.acme`: certificates from an ACME CA (Let's Encrypt), renewed while serving | http-server, http-client, tls |
 
 ## Tech stack
 
@@ -63,25 +64,30 @@ order, each one a milestone with its own checkpoint, all in this spec
 
 ## API
 
-### The namespace
+### The modules
+
+A module per side, so a program carries only what it uses (decision
+16):
 
 ```lua
-local http = require("@std.http")
+local http = require("@std.http")                 -- what both sides share
+local server = require("@std.http.server")
+local client = require("@std.http.client")
+local mw = require("@std.http.middleware")
+local acme = require("@std.http.acme")
 ```
 
-| Name | What |
+| Module | What |
 |---|---|
-| `http.app(opts?)` | a server application |
-| `http.serve(addr, hosts, opts?)` | virtual hosts: one app per host on one listener |
-| `http.fetch(url, opts?)` | any request, with the default client |
-| `http.client(opts?)` | a configured client |
-| `http.websocket(url, opts?)` | a WebSocket client connection |
-| `http.status.*` | status codes by name |
-| `http.error.*` | HTTP errors by name |
-| `http.middleware.*` | the middlewares |
+| `@std.http` | `http.status.*` (status codes by name), `http.error.*` (HTTP errors by name), `http.headers(t?)` (a headers value) |
+| `@std.http.server` | `server.app(opts?)`, an application; `server.serve(addr, hosts, opts?)`, virtual hosts: one app per host on one listener |
+| `@std.http.client` | `client.fetch(url, opts?)`, any request with the default client; `client.new(opts?)`, a configured client; `client.websocket(url, opts?)`, a WebSocket connection |
+| `@std.http.middleware` | the middlewares |
+| `@std.http.acme` | `acme.tls(opts)`, certificates from an ACME CA for `listen`'s `tls` |
 
 Nothing else is public. Internal pieces are `@std.http.internal.<part>`
-and the native core `@std.http.native` (decision 6).
+and the native core `@std.http.native` (decision 6). Each module's
+`std.` alias works (`require("std.http.client")`).
 
 ### Status codes (`http.status`)
 
@@ -122,7 +128,7 @@ for 429 and 503, `opts.allow` for 405). `tostring(err)` is
 ### Server: applications and routes
 
 ```lua
-local app = http.app()
+local app = server.app()
 app:get("/", function(c) return c:text("hello, luna") end)
 assert(app:listen(":8080"))
 ```
@@ -184,12 +190,12 @@ api:get("/users", list_users)
 app:group("/blog", function(r)                          -- or filled by a function
     r:get("/", blog_index):name("blog.index")
 end)
-app:mount("/admin", admin_app)                          -- another http.app(), its middlewares and errors kept
+app:mount("/admin", admin_app)                          -- another server.app(), its middlewares and errors kept
 
 local tenant = app:domain(":tenant.example.com")        -- routes for hosts that match
 tenant:get("/", function(c) return c:text("hello, " .. c:domain_param("tenant")) end)
 
-http.serve(":8080", {
+server.serve(":8080", {
     ["api.example.com"] = api_app,
     ["*.example.com"] = tenant_app,
     ["*"] = site_app,                                   -- the rest (without it: 421)
@@ -200,7 +206,7 @@ http.serve(":8080", {
 
 ```lua
 app:not_found(function(c) return c:status(404):render("404.lt") end)
-http.app({strict_routing = false, case_sensitive = false})   -- the defaults: /Foo/ is /foo
+server.app({strict_routing = false, case_sensitive = false})   -- the defaults: /Foo/ is /foo
 app:pre(mw.trailing_slash({redirect = true}))                -- before the router
 ```
 
@@ -282,7 +288,7 @@ c:form_files("photos")                           -- every file of a field
 never a table of the application's own), returns the value or raises a
 422 whose details list every `{path, message}`; unknown fields are
 dropped, or are errors with `strict = true` in the schema. With
-`http.app({stream_request_body = true})` the body is not read before the
+`server.app({stream_request_body = true})` the body is not read before the
 handler: `c:body_reader()` gives `read(n)` and `chunks()`.
 
 **Responses** are values: a handler returns one.
@@ -333,7 +339,7 @@ c:old_input("email")    -- what the form had (never fields named like passwords,
 response or an error and the chain stops.
 
 ```lua
-local mw = http.middleware
+local mw = require("@std.http.middleware")
 app:use(function(c, next)
     local started = time.monotonic()
     local response = next()
@@ -361,7 +367,7 @@ every default is the safe one (e.g. `cors` allows no origin until told).
 ### Application options, hooks and state
 
 ```lua
-local app = http.app({
+local app = server.app({
     name = "notes",                   -- the banner; the Server header only with server_header = true
     server_header = false,
     strict_routing = false, case_sensitive = false,
@@ -409,7 +415,7 @@ response is never made to look complete.
 ```lua
 assert(app:listen(":8443", {
     tls = {cert = "cert.pem", key = "key.pem"},   -- @std.tls's server options (certs by SNI, client_auth…)
-    -- or tls = {acme = {domains = {"example.com"}, email = "ops@example.com", cache = "certs/"}}
+    -- or tls = acme.tls({domains = {"example.com"}, email = "ops@example.com", cache = "certs/"})
     http2 = true,
     workers = 1,                    -- processes; 0 = one per core
     timeouts = {header = 10, read = 30, write = 30, idle = 60, handler = nil},
@@ -452,22 +458,22 @@ app:websocket("/chat", function(ws)
     while message do ws:send("echo: " .. message) message = ws:receive() end
 end, {protocols = {"chat.v1"}, origins = {"https://example.com"}, compress = true})
 
-local ws = assert(http.websocket("wss://example.com/chat", {protocols = {"chat.v1"}}))
+local ws = assert(client.websocket("wss://example.com/chat", {protocols = {"chat.v1"}}))
 ws:send("hi")  ws:send(bytes, {binary = true})  ws:receive({timeout = 5})  ws:ping()  ws:close(1000, "bye")
 for message in ws:messages() do ... end          -- in the main code; in a task, call ws:receive by hand
 
-local res = assert(http.fetch(url, {stream = true}))
+local res = assert(client.fetch(url, {stream = true}))
 local event = res:event()                        -- server-sent events: {event, data, id, retry}
 ```
 
-### Client: `http.fetch` for every request
+### Client: `client.fetch` for every request
 
 ```lua
-local res, err, code = http.fetch("https://api.github.com/repos/lua/lua")
+local res, err, code = client.fetch("https://api.github.com/repos/lua/lua")
 if not res then print(err, code) return end
 print(res.status, res.ok, res:json().stargazers_count)
 
-local res = assert(http.fetch("https://api.example.org/users", {
+local res = assert(client.fetch("https://api.example.org/users", {
     method = "POST",
     json = {name = "Ana"},             -- or body = "…" | a reader | a function, form = {…}, multipart = {…}
     headers = {Authorization = "Bearer " .. token},
@@ -489,7 +495,7 @@ Error codes: `not_found` (no such host), `refused`, `timeout`, `reset`,
 `redirects` (too many), `invalid` (a malformed response), `closed`.
 
 ```lua
-local github = http.client({
+local github = client.new({
     base_url = "https://api.github.com",
     headers = {Accept = "application/vnd.github+json", ["User-Agent"] = "notes"},
     timeout = 10,
@@ -506,7 +512,7 @@ local repo = assert(github:fetch("/repos/lua/lua")):json()
 ```
 
 Concurrency is `@std.async`'s: `async.all(function() return
-http.fetch(a) end, function() return http.fetch(b) end)`.
+client.fetch(a) end, function() return client.fetch(b) end)`.
 
 ### Headers values
 
@@ -521,7 +527,7 @@ several values). Names and values with CR, LF or NUL raise.
 ### Configuration, every default
 
 ```lua
-http.app({
+server.app({
     name = nil, server_header = false, strict_routing = false, case_sensitive = false,
     methods = nil, body_limit = "4MB", secret = nil, views = "views", layout = nil, helpers = {},
     stream_request_body = false,
@@ -536,7 +542,7 @@ app:listen(addr, {
     keepalive = true, shutdown_timeout = 15, reload_signal = "HUP", banner = true,
 })
 
-http.client({
+client.new({
     base_url = nil, headers = {}, query = {},
     timeout = 30, connect_timeout = 10,
     retry = {max = 0, on = {502, 503, 504, "timeout", "refused"}, backoff = "exponential", max_delay = 30},
@@ -621,8 +627,8 @@ http.client({
 - **Pool**: keep-alive connections per origin (`pool.per_host`, closed
   after `pool.idle` seconds); a connection whose response was not read
   to the end is closed, never reused.
-- **Decompression**: `Accept-Encoding: br, zstd, gzip` is sent unless the
-  request sets its own; the body is decoded within `max_response_bytes`
+- **Decompression**: `Accept-Encoding` lists gzip and the formats the
+  program loaded (decision 17) unless the request sets its own; the body is decoded within `max_response_bytes`
   (a bomb is `too_long`).
 - **Cookies**: RFC 6265 rules, `Domain` refused for public suffixes
   (Mozilla's Public Suffix List, pinned in scripts/deps.lock), `Secure`
@@ -663,7 +669,7 @@ http.client({
   workers and then drains the old ones, losing nothing. The same path
   serves systemd's socket activation (`LISTEN_FDS`).
 
-### ACME (`tls.acme`)
+### ACME (`@std.http.acme`)
 
 - RFC 8555 against Let's Encrypt (`directory` for others, `staging =
   true` for its staging CA): an ECDSA P-256 account key and certificate
@@ -683,8 +689,9 @@ with `http.<function>:`.
 
 ## Technical design
 
-- **Files**: `src/std/http/http.lua` (the namespace) and the internal
-  parts as submodules `@std.http.internal.<part>` (`status`, `errors`,
+- **Files**: `src/std/http/http.lua` (`@std.http`), `server.lua`,
+  `client.lua`, `middleware.lua` and `acme.lua` (the other public
+  modules), and the internal parts as submodules `@std.http.internal.<part>` (`status`, `errors`,
   `headers`, `cookies`, `body`, `multipart`, `h1`, `h2`, `client`,
   `pool`, `jar`, `router`, `context`, `server`, `workers`, `ws`,
   `sse`, `acme`, and one file per middleware group), each a file
@@ -730,7 +737,7 @@ sh tests/std/http_data/interop.sh       # by hand: curl, h2spec, Autobahn and Pe
 ## Project structure
 
 ```
-src/std/http/http.lua                 the namespace (the API and its annotations)
+src/std/http/{http,server,client,middleware,acme}.lua   the public modules (the API and its annotations)
 src/std/http/internal/*.lua           the parts (@std.http.internal.<part>)
 src/std/http/native.c                 the core's entry; h1.c, h2.c, ws.c, psl.c its parts
 src/std/http/build.conf               llhttp's and nghttp2's defines
@@ -808,11 +815,12 @@ function Context:json(value)
 
 ## Success criteria
 
-1. `http.fetch` of an HTTPS URL works in a script without `@std.async`
+1. `client.fetch` of an HTTPS URL works in a script without `@std.async`
    and in tasks, through HTTP/1.1 and HTTP/2, on the three targets.
 2. A hello-world server answers 1,000 concurrent keep-alive clients
-   on loopback, and serves at least 10,000 requests per second in one
-   worker on the development machine (recorded with the benchmark).
+   on loopback, and serves 10,000 requests per second in one worker on
+   the development machine, or as close to it as the hot path allows
+   (the number recorded with the benchmark, with what limits it).
 3. Every case of the smuggling corpus is refused; every timeout and
    limit of the defaults is reached in a test and the server goes on.
 4. h2spec passes against the server, and curl talks to it in HTTP/1.1,
@@ -825,7 +833,8 @@ function Context:json(value)
 
 ## Decisions
 
-From the map (tasks/std-4-network.md): 10 (one namespace), 11 (the
+From the map (tasks/std-4-network.md): 10 (namespaces: `http.status`,
+`http.error`; no `get`/`post` shortcuts: every request is `fetch`), 11 (the
 whole first version), 12 (the libraries), 13 (one handler type, fresh
 contexts, errors as values, `function(c, next)`), 14 (Go's rigidity).
 
@@ -851,7 +860,7 @@ Proposed here:
    TLS, and Mbed TLS has no QUIC API. A second TLS stack or QUIC's hooks
    written into Mbed TLS would each be a project of its own. Go made the
    same call (HTTP/3 is not in its standard library).
-4. **Client WebSocket and SSE are in** (`http.websocket`, `res:event()`):
+4. **Client WebSocket and SSE are in** (`client.websocket`, `res:event()`):
    the server's tests need them, and the proxy middleware relays
    WebSockets.
 5. **Workers inherit the supervisor's sockets** instead of
@@ -884,10 +893,22 @@ Proposed here:
 14. **The CSRF middleware is Fetch Metadata first** (`Sec-Fetch-Site`
     and `Origin` checked, as Go 1.25's `CrossOriginProtection`), with
     tokens as an option for old clients.
-15. **Binary size is measured, not designed around**: one namespace
-    means a client-only program also carries the server's Lua and
-    nghttp2. The sizes are recorded at each milestone; if a client-only
-    binary passes 3 MB with `-O size`, it comes back to the user.
+15. **Binary size is measured at every checkpoint** with `-O size`,
+    for a client-only program and a server; what pushes either past what
+    it needs comes back to the user.
+16. **A module per side** (the user's choice, replacing the single
+    namespace of map decision 10): `@std.http` holds what both sides
+    share, `@std.http.server`, `.client`, `.middleware` and `.acme` the
+    rest, as `@std.compress` has a module per format. A client-only
+    program carries no router, context or middleware; a server without
+    ACME carries no ACME client. HTTP/1 and HTTP/2 are in both sides (Go
+    does the same).
+17. **Content encodings follow what the program loaded**: gzip always;
+    brotli and zstd when the program required `@std.compress.brotli` or
+    `.zstd` (`package.loaded`, as modules wait through `@std.async` only
+    when it is loaded). The client's `Accept-Encoding` and the
+    `compress` middleware offer only those, so brotli's 850 KB or so come only
+    with a program that asked for them.
 
 ## Open questions
 
