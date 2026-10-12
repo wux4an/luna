@@ -526,6 +526,100 @@ test.describe("server options", function()
     end)
 end)
 
+test.describe("client options", function()
+    test("pins: one of the list must match the server's key", function()
+        local right = (assert(fs.read(DATA .. "server.pin")):gsub("%s+$", ""))
+        local wrong = (assert(fs.read(DATA .. "untrusted.pin")):gsub("%s+$", ""))
+        local port, server = serve(server_opts("server"), idle)
+        local conn, message, code = client(port, {pin = wrong})
+        test.eq({conn, code}, {nil, "certificate"})
+        assert(message:find("no pin", 1, true), message)
+        server:wait()
+        port, server = serve(server_opts("server"), idle)
+        conn = assert(client(port, {pin = {wrong, right}}))
+        conn:close()
+        server:wait()
+    end)
+
+    test("insecure with a pin: the pin alone decides", function()
+        local pin = (assert(fs.read(DATA .. "untrusted.pin")):gsub("%s+$", ""))
+        local port, server = serve(server_opts("untrusted"), idle)
+        local conn = assert(tls.connect("localhost", port, {insecure = true, pin = pin, timeout = 10}))
+        conn:close()
+        server:wait()
+        local other = (assert(fs.read(DATA .. "server.pin")):gsub("%s+$", ""))
+        port, server = serve(server_opts("untrusted"), idle)
+        local _, _, code = tls.connect("localhost", port, {insecure = true, pin = other, timeout = 10})
+        test.eq(code, "certificate")
+        server:wait()
+    end)
+
+    test("ca: a list of roots", function()
+        local port, server = serve(server_opts("server"), idle)
+        local conn = assert(client(port, {ca = {DATA .. "other_ca.pem", CA}}))
+        conn:close()
+        server:wait()
+    end)
+
+    -- Runs a client program (`port` is the server's) against a server of
+    -- this process that serves `count` connections, with `env`: the result.
+    local function client_program(server_name, count, source, env)
+        local server = assert(tls.listen("127.0.0.1", 0, server_opts(server_name)))
+        local _, port = server:address()
+        local serving = async.spawn(function()
+            for _ = 1, count do
+                local conn = server:accept({timeout = 20})
+                if conn then conn:close() end
+            end
+            server:close()
+        end)
+        local r = assert(process.run(program(("local tls = require('@std.tls')\nlocal port = %d\n"):format(port)
+            .. source), {env = env, timeout = 30}))
+        serving:wait()
+        return r
+    end
+
+    test("insecure warns once on stderr", function()
+        local r = client_program("untrusted", 2, [[
+for _ = 1, 2 do
+    assert(tls.connect("localhost", port, {insecure = true, timeout = 10})):close()
+end
+print("ok")
+]])
+        test.eq(r.stdout, "ok\n")
+        local _, warnings = r.stderr:gsub("insecure = true", "")
+        test.eq(warnings, 1)
+    end)
+
+    test("SSL_CERT_FILE is the system's store", function()
+        local r = client_program("server", 1, [[
+local conn, _, code = tls.connect("localhost", port, {timeout = 10})
+print(conn ~= nil, code)
+if conn then conn:close() end
+]], {SSL_CERT_FILE = CA})
+        test.eq(r.stdout, "true\tnil\n")
+    end)
+
+    test("SSLKEYLOGFILE: NSS key log lines, only when set, readable by the owner only", function()
+        local log = DIR .. "/keys.log"
+        local source = ([[
+for _, v in ipairs({"1.2", "1.3"}) do
+    assert(tls.connect("localhost", port, {ca = %q, timeout = 10, versions = {min = v, max = v}})):close()
+end
+]]):format(CA)
+        test.eq(client_program("server", 2, source, {SSLKEYLOGFILE = log}).code, 0)
+        local text = "\n" .. assert(fs.read(log))
+        for _, label in ipairs({"CLIENT_RANDOM", "CLIENT_HANDSHAKE_TRAFFIC_SECRET", "SERVER_HANDSHAKE_TRAFFIC_SECRET",
+                                "CLIENT_TRAFFIC_SECRET_0", "SERVER_TRAFFIC_SECRET_0"}) do
+            assert(text:find("\n" .. label .. " " .. ("%x"):rep(64) .. " %x+\n"), label)
+        end
+        test.eq(tostring(assert(fs.stat(log)).mode), "600")
+        assert(fs.remove(log))
+        test.eq(client_program("server", 2, source, {SSLKEYLOGFILE = false}).code, 0)
+        test.eq(fs.exists(log), false)
+    end)
+end)
+
 test.describe("client certificates (mTLS)", function()
     test("required: a client certificate from the CA passes, the server sees it", function()
         local port, server = serve(server_opts("server", {client_auth = {ca = CA}}), function(conn)
