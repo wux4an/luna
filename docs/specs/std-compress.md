@@ -137,8 +137,8 @@ empty, small, large (several MiB) and incompressible data, in one call
 and in pieces of every size (1 byte, odd sizes); fixtures made by the
 real tools (`gzip`, `brotli`, `zstd` in an Alpine container,
 `compress_data/make.sh`) decompress to the right bytes, and the tools
-read what luna makes (checked by make.sh's interop step); brotli's own
-test data (`testdata.txz` of the release, pinned) decompress; every
+read what luna makes (checked by make.sh's interop step); brotli's test
+files in its repository (pinned) decompress; every
 error and its code (damaged, wrong checksum, truncated, trailing data,
 past `max`, a bomb: 1 GiB of zeros in a few KB stopped at the limit
 without allocating it); flush makes everything so far decodable;
@@ -171,7 +171,15 @@ reproducible output; `detect`. Runs as a binary on the three targets.
    `max = false` removes it (the user's choice).
 4. zlib 1.3.2 without its `gz*.c` file API (CVE-2026-85091 is there);
    brotli 1.2.0; zstd 1.5.7 without assembly.
+5. luna links one zlib and one zstd, the module's: the host bundle's
+   `libz.a` and `libzstd.a` (the same versions) are no longer linked, and
+   LLVM's compressed debug sections (`-gz`, LLD's
+   `--compress-debug-sections`, `objcopy --decompress-debug-sections`)
+   use the module's copies. gen 0, which has no @std, keeps the bundle's.
+6. brotli's conformance files are the ones in its repository (pinned
+   with the source); the release's larger `testdata.txz` needs xz, which
+   the host does not have. The real tools' fixtures cover the rest.
 
 ## Open questions
 
-- How luna links one zlib and one zstd (T1, see Technical design).
+- None.

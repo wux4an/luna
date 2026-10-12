@@ -338,9 +338,10 @@ else
 
         -- libstdc++.a (xmake passes it as -l:libstdc++.a) and not stdc++: Clang's
         -- driver rewrites -lstdc++ to the configured stdlib
-        -- (libc++ in luna.cfg).
+        -- (libc++ in luna.cfg). No zstd or z: LLVM uses @std.compress's
+        -- (the same versions, src/std/compress/deps/), one copy in luna.
         add_linkdirs(host_bundle)
-        add_links("luna_backend", "libstdc++.a", "unwind", "zstd", "z")
+        add_links("luna_backend", "libstdc++.a", "unwind")
 end
 
 -- NOTE: Tasks
