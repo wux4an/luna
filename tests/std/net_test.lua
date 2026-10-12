@@ -462,7 +462,14 @@ server:accept()
 print("never")
 ]]))
         local child = assert(process.spawn({LUNA, "run", dir .. "/p.lua"}, {stdout = "pipe"}))
-        local next_line = child:lines()
+        local lines = child:lines()
+        -- Every read with a deadline: a child that never answers fails the
+        -- test instead of holding the whole file.
+        local function next_line()
+            local line, message, code = async.timeout(20, lines)
+            if code == "timeout" then child:kill("KILL") error("no line from the child within 20 s", 2) end
+            return line, message
+        end
         test.eq(next_line(), "ready")
         assert(child:kill("TERM"))
         test.eq(next_line(), "term")
