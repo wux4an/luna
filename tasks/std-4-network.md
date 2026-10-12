@@ -21,7 +21,7 @@ SQL knowledge, compression and archives.
 | `std-tls` | TLS 1.2/1.3 over a `net` connection: client and server, SNI, ALPN, mTLS, CA store, pinning | std-net, std-crypto | L over crypto's core | ✅ docs/specs/std-tls.md |
 | `std-url` | Parse/build URLs, query strings, percent-encoding, relative resolution (WHATWG) | std-utf8 | L | ✅ docs/specs/std-url.md |
 | `std-compress` | gzip/deflate (zlib), brotli, zstd; streaming | std-bytes | N | ✅ docs/specs/std-compress.md |
-| `std-http` | Client (`http.fetch`, `http.client`) and server (`http.app`, `http.serve`): HTTP/1.1, 2 and 3, WebSocket, SSE, middleware, ACME (decisions below) | std-tls, std-url, std-compress, std-json, std-mime, std-schema, std-template | M | |
+| `std-http` | Client (`http.fetch`, `http.client`) and server (`http.app`, `http.serve`): HTTP/1.1 and 2, WebSocket, SSE, middleware, ACME (decisions below) | std-tls, std-url, std-compress, std-json, std-mime, std-schema, std-template | M | docs/specs/std-http.md |
 | `std-archive` | tar and zip read/write | std-compress, std-fs | L | |
 | `std-sqlite` | The SQLite driver: open, prepared statements, rows as tables, transactions, int64 rowids, JSON and FTS5, backup | std-int64 | N (SQLite) | |
 | `std-sql` | The ORM over a driver contract: schema, chained queries, relations, transactions, migrations, CLI command (decisions below) | std-sqlite, std-schema, std-embed, std-cli, std-log | L | |
@@ -70,11 +70,12 @@ point. WebSocket is part of `std-http` (no module of its own).
     `http.error.*`, `http.middleware.*` below. No `http.get`/`http.post`:
     every request is `http.fetch(url, {method = …})`.
 11. **The whole first version at once**: every protocol, server and
-    client feature the session listed, with its configuration, HTTP/2 and
-    HTTP/3 included (this replaces "HTTP/1.1 now, HTTP/2 when needed").
-    HTTP/3 (QUIC) is the largest piece and goes last within the version.
+    client feature the session listed, with its configuration, HTTP/2
+    included (this replaces "HTTP/1.1 now, HTTP/2 when needed"). HTTP/3
+    is out (docs/specs/std-http.md, decision 3: QUIC's TLS hooks do not
+    exist in Mbed TLS).
 12. **Libraries**: llhttp (HTTP/1.x, Node's parser), nghttp2 (HTTP/2),
-    ngtcp2 + nghttp3 (HTTP/3), zlib, brotli and zstd (this replaces
+    zlib, brotli and zstd (this replaces
     "miniz and zstd, brotli not selected"); WebSocket of our own.
 13. **One handler type**, `function(c)`, with a fresh context per request
     (never reused, unlike Fiber's); errors are values handled by one

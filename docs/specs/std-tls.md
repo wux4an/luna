@@ -176,7 +176,7 @@ targets.
   keep key material out of messages and logs (SSLKEYLOGFILE is the only
   exception, and only when asked).
 - Ask first: OCSP or CRL checking, TLS 1.3 0-RTT (early data), DTLS,
-  QUIC's TLS (for HTTP/3, later), a CA bundle update policy.
+  QUIC's TLS, a CA bundle update policy.
 - Never: `insecure` by default; renegotiation; a second copy of
   TF-PSA-Crypto.
 
