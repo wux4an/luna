@@ -494,3 +494,79 @@ test.describe("Unix sockets and logs", function()
         test.raises(function() client.new({log = true}) end, "logger")
     end)
 end)
+
+test.describe("found by review", function()
+    test("a pooled connection is only reused with the same TLS options", function()
+        local server = assert(tls.listen("127.0.0.1", 0, {cert = TLS .. "server.pem", key = TLS .. "server.key"}))
+        local _, port = server:address()
+        open[#open + 1] = function() server:close() end
+        async.spawn({detached = true}, function()
+            while true do
+                local conn = server:accept()
+                if not conn then return end
+                async.spawn({detached = true}, function()
+                    while true do
+                        local request = raw.read_request(conn)
+                        if not request then break end
+                        conn:write(raw.response(200, "secret"))
+                    end
+                    conn:close()
+                end)
+            end
+        end)
+        local c = client.new()
+        local u = ("https://localhost:%d/"):format(port)
+        test.eq(assert(c:fetch(u, {tls = {insecure = true}})):body(), "secret")
+        test.eq(select(3, c:fetch(u)), "certificate")
+    end)
+
+    test("a POST is never sent twice after part of a response came", function()
+        local posts = 0
+        local base, state = serve(function(request, conn)
+            if request.method == "POST" then
+                posts = posts + 1
+                conn:write("HTTP/1.1 200 OK\r\nContent-Le")
+                return nil
+            end
+            return raw.response(200, "ok")
+        end)
+        local c = client.new()
+        assert(c:fetch(base .. "/"))
+        local res, _, code = c:fetch(base .. "/charge", {method = "POST", body = "amount=100"})
+        test.eq({res, code, posts}, {nil, "closed", 1})
+        test.eq(state.connections, 1)
+    end)
+
+    test("a 101 or a response with extra bytes never goes back to the pool", function()
+        local base, state = serve(function(request, conn)
+            if request.target == "/up" then
+                conn:write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: x\r\nConnection: Upgrade\r\n\r\n")
+                return nil
+            end
+            if request.target == "/extra" then return raw.response(200, "ok") .. "HTTP/1.1 200 OK\r\n\r\n" end
+            return raw.response(200, request.target)
+        end)
+        local c = client.new()
+        test.eq(assert(c:fetch(base .. "/up")).status, 101)
+        test.eq(assert(c:fetch(base .. "/b")):body(), "/b")
+        assert(c:fetch(base .. "/extra"))
+        test.eq(assert(c:fetch(base .. "/c")):body(), "/c")
+        test.eq(state.connections, 3)
+    end)
+
+    test("a proxy never sees the URL's credentials; a proxy setting without a scheme is http", function()
+        local base = serve(echo)
+        local proxy, state = proxies.http()
+        open[#open + 1] = state.close
+        local with_user = base:gsub("^http://", "http://alice:s3cret@")
+        assert(client.fetch(with_user .. "/p", {proxy = proxy}))
+        test.eq(state.seen[1].line, "GET " .. base .. "/p")
+        local saved = os.getenv("HTTP_PROXY")
+        env.set("HTTP_PROXY", (proxy:gsub("^http://", "")))
+        assert(client.fetch(base .. "/q"))
+        test.eq(#state.seen, 2)
+        env.set("HTTP_PROXY", "https://proxy.invalid:443")
+        test.eq(select(3, client.fetch(base .. "/r")), "invalid")
+        if saved then env.set("HTTP_PROXY", saved) else env.unset("HTTP_PROXY") end
+    end)
+end)

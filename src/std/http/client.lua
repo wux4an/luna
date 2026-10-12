@@ -468,8 +468,11 @@ local function proxy_for(self, req)
     end
     value = value or getenv("ALL_PROXY")
     if not value or bypassed(req.host:lower()) then return nil end
-    local parsed = url.parse(value) or url.parse("http://" .. value)
-    if not parsed or not PROXY_SCHEMES[parsed.scheme] or not parsed.hostname then return nil end
+    -- "proxy:3128" is an http proxy; an unusable value is an error, never a
+    -- direct connection (review: traffic meant for a proxy left directly).
+    if not value:match("^%a[%w+.%-]*://") then value = "http://" .. value end
+    local parsed = url.parse(value)
+    if not parsed or not PROXY_SCHEMES[parsed.scheme] or not parsed.hostname then return false end
     return parsed
 end
 
@@ -496,6 +499,9 @@ local function http_tunnel(conn, req, proxy, deadline)
     if head.status < 200 or head.status > 299 then
         return nil, ("http.fetch: the proxy refused the tunnel (%d %s)"):format(head.status, head.reason), "refused"
     end
+    if reader:pending() then
+        return nil, "http.fetch: the proxy sent bytes before the tunnel was open", "invalid"
+    end
     return true
 end
 
@@ -511,14 +517,16 @@ local function socks_tunnel(conn, req, proxy, deadline)
     local reply
     reply, message, code = conn:read_exact(2, left())
     if not reply then return nil, message, code end
-    if reply:byte(1) ~= 5 or reply:byte(2) == 255 then return failed("no acceptable authentication", "refused") end
+    if reply:byte(1) ~= 5 or (reply:byte(2) ~= 0 and reply:byte(2) ~= 2) then
+        return failed("no acceptable authentication", "refused")
+    end
     if reply:byte(2) == 2 then
         if not user or #user > 255 or #password > 255 then return failed("the proxy wants a password", "refused") end
         ok, message, code = conn:write("\1" .. string.char(#user) .. user .. string.char(#password) .. password, left())
         if not ok then return nil, message, code end
         reply, message, code = conn:read_exact(2, left())
         if not reply then return nil, message, code end
-        if reply:byte(2) ~= 0 then return failed("the user or password was refused", "refused") end
+        if reply:byte(1) ~= 1 or reply:byte(2) ~= 0 then return failed("the user or password was refused", "refused") end
     end
     local address
     if proxy.scheme == "socks5h" and not net.ip(req.host) then
@@ -544,6 +552,7 @@ local function socks_tunnel(conn, req, proxy, deadline)
     if not ok then return nil, message, code end
     reply, message, code = conn:read_exact(4, left())
     if not reply then return nil, message, code end
+    if reply:byte(1) ~= 5 then return failed("a malformed reply", "invalid") end
     if reply:byte(2) ~= 0 then
         return failed(("the proxy could not connect (reply %d)"):format(reply:byte(2)),
                       SOCKS_ERRORS[reply:byte(2)] or "refused")
@@ -575,7 +584,7 @@ local function connect(self, req, deadline)
         return opts
     end
     if self.unix then
-        conn, message, code = net.unix.connect(self.unix)
+        conn, message, code = net.unix.connect(self.unix, {timeout = limit})
     elseif proxy then
         conn, message, code = net.tcp.connect(proxy.hostname:gsub("^%[(.*)%]$", "%1"),
                                               proxy.port or (proxy.scheme == "http" and 80 or 1080), {timeout = limit})
@@ -636,7 +645,8 @@ local function send_request(req, entry, deadline)
     local target = req.target
     if req.via and req.via.scheme == "http" and req.scheme == "http" then
         -- Through an HTTP proxy, an http URL goes in absolute form.
-        target = req.href:gsub("#.*$", "")
+        local parsed = url.parse(req.href)
+        target = parsed.scheme .. "://" .. parsed.host .. parsed.path .. (parsed.query and "?" .. parsed.query or "")
         local user, password = credentials(req.via)
         if user then
             h:set("Proxy-Authorization", "Basic " .. encoding.base64.encode(user .. ":" .. password))
@@ -662,10 +672,35 @@ local function send_request(req, entry, deadline)
 end
 
 -- One exchange on one URL: the response (its head read), or nil, message, code.
+-- The TLS options as a stable string: a pooled connection is reused only
+-- by requests that would have made it the same way (review: one made with
+-- `insecure`, or another client certificate, served the next request).
+local function tls_key(opts)
+    if not opts then return "" end
+    local keys = {}
+    for key in pairs(opts) do keys[#keys + 1] = tostring(key) end
+    table.sort(keys)
+    local parts = {}
+    for _, key in ipairs(keys) do
+        local value = opts[key]
+        if type(value) == "table" then
+            local items = {}
+            for k, v in pairs(value) do items[#items + 1] = tostring(k) .. "=" .. tostring(v) end
+            table.sort(items)
+            value = "{" .. table.concat(items, ",") .. "}"
+        end
+        parts[#parts + 1] = key .. "=" .. tostring(value)
+    end
+    return table.concat(parts, ";")
+end
+
 local function exchange(self, req, deadline)
     req.via = proxy_for(self, req)
+    if req.via == false then
+        return nil, "http.fetch: the proxy in the environment is not an http, socks5 or socks5h URL", "invalid"
+    end
     local key = (self.unix and "unix:" .. self.unix .. "|" or "") .. (req.via and req.via.href .. "|" or "")
-        .. req.scheme .. "://" .. req.host .. ":" .. req.port
+        .. req.scheme .. "://" .. req.host .. ":" .. req.port .. (req.scheme == "https" and "|" .. tls_key(req.tls) or "")
     for attempt = 1, 2 do
         local entry = take_idle(self, key)
         local reused = entry ~= nil
@@ -708,7 +743,11 @@ local function exchange(self, req, deadline)
                 return left > 0 and left or 0.001
             end
             res._release = function(reusable)
-                if reusable then put_idle(self, key, entry) else close() end
+                if reusable and not reader.upgraded and response.status ~= 101 and not reader:pending() then
+                    put_idle(self, key, entry)
+                else
+                    close()
+                end
             end
             local encoding = req.decompress
                 and (response.headers["content-encoding"] or ""):lower():match("^%s*(%S+)%s*$")
@@ -718,10 +757,13 @@ local function exchange(self, req, deadline)
             return res
         end
         close()
-        -- A reused connection the server had closed while it was idle: the
-        -- request did not reach it, so it goes again on a new connection.
-        local stale = reused and (code == "closed" or code == "reset")
-        if not (stale and req.replayable and attempt == 1) then return fail("fetch", message, code) end
+        -- A reused connection the server had closed while it was idle: no
+        -- byte of a response came, so the request goes again on a new
+        -- connection, when sending it twice is safe (an idempotent method,
+        -- or an Idempotency-Key: review, a POST was sent twice).
+        local stale = reused and not entry.reader.received and (code == "closed" or code == "reset")
+        local safe = IDEMPOTENT[req.method] or req.headers["idempotency-key"] ~= nil
+        if not (stale and safe and req.replayable and attempt == 1) then return fail("fetch", message, code) end
     end
 end
 
@@ -793,7 +835,10 @@ end
 local function masked(href)
     local parsed = url.parse(href)
     if not parsed then return "?" end
-    local query = parsed.query and parsed.query:gsub("=[^&]*", "=…")
+    local query = parsed.query and parsed.query:gsub("[^&]+", function(item)
+        local name = item:match("^([^=]*)=")
+        return name and name .. "=…" or "…"
+    end)
     return parsed.scheme .. "://" .. parsed.host .. parsed.path .. (query and "?" .. query or "")
 end
 
@@ -902,7 +947,14 @@ local function fetch(self, u, opts, level)
         res, message, code = with_retries(self, req, deadline)
         if not res then return logged(nil, message, code) end
         if jar then
-            for _, value in ipairs(res.headers:all("set-cookie")) do jar:set(req.href, value) end
+            local values = res.headers:all("set-cookie")
+            if #values > 0 then
+                if jar.set_all then
+                    jar:set_all(req.href, values)
+                else
+                    for _, value in ipairs(values) do jar:set(req.href, value) end
+                end
+            end
         end
         local location = REDIRECTS[res.status] and res.headers.location
         if not location or redirects == 0 then break end

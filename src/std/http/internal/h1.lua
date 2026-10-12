@@ -24,6 +24,7 @@ local READ = 65536
 ---@field keep_alive boolean?
 ---@field trailers std.http.headers?
 ---@field upgraded boolean?
+---@field received boolean?
 local Reader = {}
 Reader.__index = Reader
 
@@ -41,6 +42,7 @@ local function fill(self, deadline)
         if message then return nil, message, code end
         return nil
     end
+    self.received = true
     if self.pos > #self.data then
         self.data, self.pos = data, 1
     else
@@ -78,6 +80,9 @@ end
 function Reader:head(timeout, idle)
     if self.failure then return nil, self.failure[1], self.failure[2], self.failure[3] end
     local started = self.pos <= #self.data
+    -- Whether any byte of this message arrived (a request on a stale
+    -- keep-alive connection is sent again only when none did).
+    self.received = started
     if idle and not started then
         local ok, message, code = fill(self, time.monotonic() + idle)
         if not ok then
@@ -100,11 +105,18 @@ function Reader:head(timeout, idle)
         local next, event, value, body, keep_alive = self.parser:feed(self.data, self.pos)
         if not next then return failed(self, event, value, body) end
         self.pos = next
-        queue(self, body)
+        if body then
+            -- No body comes before a head: a parser that gave one is wrong,
+            -- and nothing is kept outside the limits.
+            return failed(self, "http: a body before its head", "invalid", "invalid")
+        end
         if event == "head" or event == "upgrade" then
             self.in_body = not value.complete
             if value.complete then self.keep_alive = keep_alive end
-            if event == "upgrade" then self.upgraded = true end
+            if event == "upgrade" or (value.upgrade and value.complete) then
+                self.upgraded = true
+                self.keep_alive = false
+            end
             return wrap_head(value)
         end
         -- "more": a head that is still arriving.
@@ -150,6 +162,13 @@ function Reader:body(timeout)
             self.trailers = wrap_head({headers = value}).headers
         end
     end
+end
+
+---Whether bytes past the last message are already here (a connection
+---whose peer sent more than it said is not reused).
+---@return boolean
+function Reader:pending()
+    return self.pos <= #self.data or self.qhead <= #self.queue
 end
 
 ---What was read past the last message (after an upgrade: the new

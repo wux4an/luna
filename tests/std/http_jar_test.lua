@@ -95,3 +95,26 @@ test.describe("with a client", function()
         state.close()
     end)
 end)
+
+test.describe("found by review", function()
+    test("an insecure origin leaves Secure cookies alone", function()
+        local j = jar.new()
+        assert(j:set("https://bank.example/", "sid=GOOD; Secure; Path=/"))
+        test.eq(j:set("http://bank.example/", "sid=ATTACKER; Path=/"), false)
+        test.eq(j:set("http://bank.example/", "sid=EVIL; Path=/account"), false)
+        test.eq(j:set("http://bank.example/", "sid=; Max-Age=0"), false)
+        for i = 1, 60 do j:set("http://bank.example/", ("c%d=x"):format(i)) end
+        test.eq(j:header("https://bank.example/account"):find("sid=GOOD", 1, true) ~= nil, true)
+    end)
+
+    test("prefixes without case; long attributes ignored; limits per site", function()
+        local j = jar.new()
+        test.eq(j:set("http://example.com/", "__HOST-sid=x; Path=/"), false)
+        assert(j:set("https://example.com/", "a=1; Path=/" .. ("p"):rep(2000)))
+        test.eq(j:header("https://example.com/"), "a=1")
+        for i = 1, 60 do j:set(("https://a%d.evil.example/"):format(i), ("c%d=x; Domain=a%d.evil.example"):format(i, i)) end
+        local count = 0
+        for i = 1, 60 do count = count + #j:cookies(("https://a%d.evil.example/"):format(i)) end
+        test.eq(count, 50)
+    end)
+end)
