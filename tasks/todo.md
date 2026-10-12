@@ -24,7 +24,7 @@ touches green (also as binaries), one commit.
     pipelining; every corpus case refused with its status; every limit.
 - [x] **T6: client requests** (fetch, client, bodies, responses, timeouts)
 - [x] **T7: pool, redirects, retries, decompression, streaming**
-- [ ] **T8: cookies jar, proxies, Unix sockets, logs**
+- [x] **T8: cookies jar, proxies, Unix sockets, logs**
 - [ ] Checkpoint (suites, bootstrap, security review of h1 and the client)
 - [ ] **T9: router** (internal/router.lua)
   - Acceptance: every path form and constraint, precedence, 404/405,

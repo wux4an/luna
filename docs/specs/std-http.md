@@ -506,7 +506,7 @@ local github = client.new({
     cookies = jar.new(),                     -- or jar.new({file = "cookies.json"}): kept on disk
     tls = {ca = "corp-ca.pem"},              -- @std.tls's client options; insecure only when asked
     proxy = "env",                           -- HTTP_PROXY/HTTPS_PROXY/NO_PROXY; a URL; false
-    log = true,                              -- each request through @std.log, without secrets
+    log = log.named("http"),                 -- each request to a @std.log logger, without secrets
 })
 github:before(function(req) req.headers:set("X-Trace", trace_id()) end)
 github:after(function(res) metrics.observe(res) end)
@@ -550,7 +550,7 @@ client.new({
     retry = {max = 0, on = {502, 503, 504, "timeout", "refused"}, backoff = "exponential", max_delay = 30},
     redirects = 10, cookies = nil,
     tls = {}, proxy = "env", pool = {per_host = 16, idle = 90},
-    http2 = true, max_response_bytes = "64MB", decompress = true, log = false,
+    http2 = true, max_response_bytes = "64MB", decompress = true, log = nil,
     unix = nil,                       -- a socket path: every request goes there (Docker's API)
 })
 ```
@@ -639,7 +639,7 @@ client.new({
   the environment (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`;
   never `HTTP_PROXY` when `REQUEST_METHOD` is set, as Go does against
   httpoxy).
-- **Logs** (`log = true`): method, URL without its query's values,
+- **Logs** (`log`, a @std.log logger): method, URL without its query's values,
   status, time; `Authorization`, `Cookie`, `Set-Cookie` and
   `Proxy-Authorization` never appear.
 - Without `@std.async` every wait blocks (as `@std.net`); in tasks the
@@ -925,6 +925,15 @@ Proposed here:
     message.
 20. A message without a body is one event of the parser (its head, with
     `complete`): a GET costs one call into C.
+21. The client's `log` is a logger (`require("@std.log")` or
+    `log.named("http")`), not `true`: the client never requires
+    @std.log, so a program that does not log carries none of it.
+22. Through a `socks5://` proxy (names resolved here), the address sent
+    is the first IPv4 one when there is one: a proxy may have no IPv6
+    route. `socks5h://` sends the name.
+23. A request on a reused connection that the server had closed while it
+    was idle (closed or reset before any byte of the response) is sent
+    again once on a new connection, when its body can be sent again.
 
 ## Open questions
 

@@ -381,3 +381,116 @@ test.describe("retries", function()
         test.raises(function() client.fetch("http://x/", {retry = {backoff = "random"}}) end, "backoff")
     end)
 end)
+
+local proxies = require("http_data.proxies")
+local env = require("@std.env")
+
+test.describe("proxies", function()
+    test("an HTTP proxy forwards http URLs in absolute form, with credentials", function()
+        local base = serve(echo)
+        local proxy, state = proxies.http()
+        open[#open + 1] = state.close
+        local proxied = proxy:gsub("^http://", "http://ana:s3cret@")
+        local got = assert(assert(client.fetch(base .. "/via?x=1", {proxy = proxied})):json())
+        test.eq(got.target, "/via?x=1")
+        test.eq(state.seen[1].line, "GET " .. base .. "/via?x=1")
+        test.eq(state.seen[1].auth, "Basic YW5hOnMzY3JldA==")
+    end)
+
+    test("HTTPS through CONNECT; the certificate is still the origin's", function()
+        local server = assert(tls.listen("127.0.0.1", 0, {cert = TLS .. "server.pem", key = TLS .. "server.key"}))
+        local _, port = server:address()
+        open[#open + 1] = function() server:close() end
+        async.spawn({detached = true}, function()
+            local conn = server:accept()
+            if not conn then return end
+            local request = raw.read_request(conn)
+            conn:write(raw.response(200, "tunneled " .. request.target))
+            conn:shutdown("write")
+            conn:read_all({timeout = 2})
+            conn:close()
+        end)
+        local proxy, state = proxies.http()
+        open[#open + 1] = state.close
+        local res = assert(client.fetch(("https://localhost:%d/secret"):format(port),
+                                        {proxy = proxy, tls = {ca = TLS .. "ca.pem"}}))
+        test.eq(res:body(), "tunneled /secret")
+        test.eq(state.seen[1].line, ("CONNECT localhost:%d"):format(port))
+    end)
+
+    test("SOCKS5: names resolved by the proxy (socks5h) or here (socks5), with a password", function()
+        local base = serve(echo)
+        local port, state = proxies.socks5("ana", "pw")
+        open[#open + 1] = state.close
+        local origin = base:gsub("127%.0%.0%.1", "localhost")
+        test.eq(assert(assert(client.fetch(origin .. "/s", {proxy = ("socks5h://ana:pw@127.0.0.1:%d"):format(port)})):json()).target,
+                "/s")
+        test.eq({state.seen[1].kind, state.seen[1].host, state.seen[1].user}, {3, "localhost", "ana"})
+        assert(client.fetch(origin .. "/s", {proxy = ("socks5://ana:pw@127.0.0.1:%d"):format(port)}))
+        test.eq({state.seen[2].kind, state.seen[2].host}, {1, "127.0.0.1"})
+        local _, _, code = client.fetch(origin .. "/s", {proxy = ("socks5h://ana:wrong@127.0.0.1:%d"):format(port)})
+        test.eq(code, "refused")
+    end)
+
+    test("from the environment, with NO_PROXY; never HTTP_PROXY under CGI", function()
+        local base = serve(echo)
+        local proxy, state = proxies.http()
+        open[#open + 1] = state.close
+        local saved = {}
+        for _, name in ipairs({"HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy", "REQUEST_METHOD", "ALL_PROXY",
+                               "all_proxy"}) do
+            saved[name] = os.getenv(name)
+            env.unset(name)
+        end
+        env.set("HTTP_PROXY", proxy)
+        assert(client.fetch(base .. "/1"))
+        test.eq(#state.seen, 1)
+        env.set("NO_PROXY", "example.com, 127.0.0.0/8")
+        assert(client.fetch(base .. "/2"))
+        test.eq(#state.seen, 1)
+        env.unset("NO_PROXY")
+        env.set("REQUEST_METHOD", "GET")
+        assert(client.fetch(base .. "/3"))
+        test.eq(#state.seen, 1)
+        env.unset("REQUEST_METHOD")
+        assert(client.fetch(base .. "/4", {proxy = false}))
+        test.eq(#state.seen, 1)
+        for name, value in pairs(saved) do env.set(name, value) end
+        env.unset("HTTP_PROXY")
+        if saved.HTTP_PROXY then env.set("HTTP_PROXY", saved.HTTP_PROXY) end
+    end)
+
+    test("bad proxies raise", function()
+        test.raises(function() client.fetch("http://x/", {proxy = "ftp://p:1"}) end, "proxy")
+        test.raises(function() client.fetch("http://x/", {proxy = 42}) end, "proxy")
+    end)
+end)
+
+test.describe("Unix sockets and logs", function()
+    test("every request of a client with unix goes to the socket", function()
+        local fs = require("@std.fs")
+        local dir = assert(fs.temp_dir())
+        local listener = assert(net.unix.listen(dir .. "/api.sock"))
+        local _, state = raw.start(echo, listener)
+        open[#open + 1] = state.close
+        local docker = client.new({unix = dir .. "/api.sock"})
+        local got = assert(assert(docker:fetch("http://localhost/v1/containers")):json())
+        test.eq({got.target, got.headers.host}, {"/v1/containers", "localhost"})
+        fs.remove(dir, {recursive = true})
+    end)
+
+    test("a logger gets each request without secrets", function()
+        local base = serve(function() return raw.response(201, "made") end)
+        local records = {}
+        local logger = {info = function(msg, fields) records[#records + 1] = {msg, fields} end}
+        local c = client.new({log = logger})
+        assert(c:fetch(base .. "/users?token=abc&page=2", {method = "POST", body = "x",
+                                                          headers = {Authorization = "Bearer s3cret"}}))
+        test.eq(#records, 1)
+        local fields = records[1][2]
+        test.eq({fields.method, fields.status, fields.url}, {"POST", 201, base .. "/users?token=…&page=…"})
+        local text = require("@std.json").encode(records)
+        test.eq({text:find("s3cret", 1, true), text:find("abc", 1, true)}, {nil, nil})
+        test.raises(function() client.new({log = true}) end, "logger")
+    end)
+end)
