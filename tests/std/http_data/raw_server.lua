@@ -48,9 +48,10 @@ M.read_request = read_request
 ---Starts a server: `handler(request, conn)` returns the raw response (a
 ---string, or nil when it wrote one itself or wants to hang up). Returns
 ---the server's base URL and an object with `requests` (every request
----seen), `connections` (how many accepted) and `close()`.
-function M.start(handler)
-    local server = assert(net.tcp.listen("127.0.0.1", 0))
+---seen), `connections` (how many accepted) and `close()`. `listener` is
+---a server of @std.net (a TCP one on loopback by default).
+function M.start(handler, listener)
+    local server = listener or assert(net.tcp.listen("127.0.0.1", 0))
     local _, port = server:address()
     local state = {requests = {}, connections = 0}
     async.spawn({detached = true}, function()
@@ -73,7 +74,7 @@ function M.start(handler)
         end
     end)
     function state.close() server:close() end
-    return ("http://127.0.0.1:%d"):format(port), state
+    return port and ("http://127.0.0.1:%d"):format(port), state
 end
 
 ---A response with `body` and its Content-Length.

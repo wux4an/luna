@@ -3,6 +3,7 @@
 -- a configured one. HTTP/1.1 over @std.net and @std.tls, through the parts
 -- in src/std/http/internal/ (the wire: h1.lua over the native core).
 
+local encoding = require("@std.encoding")
 local form = require("@std.http.internal.form")
 local gzip = require("@std.compress.gzip")
 local h1 = require("@std.http.internal.h1")
@@ -278,15 +279,17 @@ end
 ---@field package per_host integer
 ---@field package pool_idle number
 ---@field package cookies std.http.jar?
+---@field package proxy table|string|false|nil
+---@field package log table?
 local Client = {}
 Client.__index = Client
 
 local FETCH = {method = true, headers = true, query = true, body = true, json = true, form = true, multipart = true,
                timeout = true, connect_timeout = true, stream = true, max_response_bytes = true, decompress = true,
-               tls = true, redirects = true, retry = true, cookies = true}
+               tls = true, redirects = true, retry = true, cookies = true, proxy = true}
 local NEW = {base_url = true, headers = true, query = true, timeout = true, connect_timeout = true,
              max_response_bytes = true, decompress = true, tls = true, unix = true, redirects = true, retry = true,
-             pool = true, cookies = true}
+             pool = true, cookies = true, proxy = true, log = true}
 
 local function merge_headers(h, extra, func, level)
     if extra == nil then return end
@@ -411,18 +414,191 @@ local function put_idle(self, key, entry)
     list[#list + 1] = entry
 end
 
+-- Proxies ---------------------------------------------------------------------------
+
+local PROXY_SCHEMES = {http = true, socks5 = true, socks5h = true}
+
+-- A proxy option checked: "env", false, or a parsed proxy URL.
+local function check_proxy(value, func, level)
+    if value == nil or value == "env" or value == false then return value end
+    local parsed = type(value) == "string" and url.parse(value)
+    if not parsed or not PROXY_SCHEMES[parsed.scheme] or not parsed.hostname then
+        bad(func, "proxy: \"env\", false or an http, socks5 or socks5h URL expected", level + 1)
+    end
+    return parsed
+end
+
+local function getenv(upper)
+    local value = os.getenv(upper) or os.getenv(upper:lower())
+    if value == "" then return nil end
+    return value
+end
+
+-- NO_PROXY: names (a suffix match, with or without a leading dot), IP
+-- networks, or "*".
+local function bypassed(host)
+    local list = getenv("NO_PROXY")
+    if not list then return false end
+    local ip = net.ip(host)
+    for entry in list:gmatch("[^,%s]+") do
+        if entry == "*" then return true end
+        local cidr = ip and (net.cidr(entry) or (net.ip(entry) and net.cidr(entry .. (entry:find(":") and "/128" or "/32"))))
+        if cidr then
+            if cidr:contains(ip) then return true end
+        else
+            local name = entry:gsub("^%.", ""):lower()
+            if host == name or host:sub(-#name - 1) == "." .. name then return true end
+        end
+    end
+    return false
+end
+
+-- The proxy for a request (a parsed URL), or nil.
+local function proxy_for(self, req)
+    local setting = req.proxy
+    if setting == nil then setting = self.proxy end
+    if setting == false or self.unix then return nil end
+    if setting ~= nil and setting ~= "env" then return setting end
+    local value
+    if req.scheme == "https" then
+        value = getenv("HTTPS_PROXY")
+    elseif not os.getenv("REQUEST_METHOD") then
+        -- Under CGI, HTTP_PROXY can come from a request's Proxy header (httpoxy).
+        value = getenv("HTTP_PROXY")
+    end
+    value = value or getenv("ALL_PROXY")
+    if not value or bypassed(req.host:lower()) then return nil end
+    local parsed = url.parse(value) or url.parse("http://" .. value)
+    if not parsed or not PROXY_SCHEMES[parsed.scheme] or not parsed.hostname then return nil end
+    return parsed
+end
+
+local function credentials(proxy)
+    if proxy.username == "" then return nil end
+    return url.decode(proxy.username), url.decode(proxy.password)
+end
+
+-- Through an HTTP proxy, the tunnel of a CONNECT: true, or nil, message, code.
+local function http_tunnel(conn, req, proxy, deadline)
+    local h = headers.new()
+    local authority = (req.host:find(":", 1, true) and "[" .. req.host .. "]" or req.host) .. ":" .. req.port
+    h:add("Host", authority)
+    local user, password = credentials(proxy)
+    if user then h:add("Proxy-Authorization", "Basic " .. encoding.base64.encode(user .. ":" .. password)) end
+    local ok, message, code = conn:write(h1.request_head("CONNECT", authority, h),
+                                         {timeout = math.max(0.001, deadline - time.monotonic())})
+    if not ok then return nil, message, code end
+    local reader = h1.reader(conn, "response", LIMITS)
+    reader:skip_body()
+    local head
+    head, message, code = reader:head(math.max(0.001, deadline - time.monotonic()))
+    if not head then return nil, message or "http.fetch: the proxy closed the connection", code or "closed" end
+    if head.status < 200 or head.status > 299 then
+        return nil, ("http.fetch: the proxy refused the tunnel (%d %s)"):format(head.status, head.reason), "refused"
+    end
+    return true
+end
+
+local SOCKS_ERRORS = {[2] = "permission", [3] = "unreachable", [4] = "unreachable", [5] = "refused"}
+
+-- Through a SOCKS5 proxy (RFC 1928, RFC 1929): true, or nil, message, code.
+local function socks_tunnel(conn, req, proxy, deadline)
+    local function left() return {timeout = math.max(0.001, deadline - time.monotonic())} end
+    local function failed(message, code) return nil, "http.fetch: SOCKS5: " .. message, code end
+    local user, password = credentials(proxy)
+    local ok, message, code = conn:write(user and "\5\2\0\2" or "\5\1\0", left())
+    if not ok then return nil, message, code end
+    local reply
+    reply, message, code = conn:read_exact(2, left())
+    if not reply then return nil, message, code end
+    if reply:byte(1) ~= 5 or reply:byte(2) == 255 then return failed("no acceptable authentication", "refused") end
+    if reply:byte(2) == 2 then
+        if not user or #user > 255 or #password > 255 then return failed("the proxy wants a password", "refused") end
+        ok, message, code = conn:write("\1" .. string.char(#user) .. user .. string.char(#password) .. password, left())
+        if not ok then return nil, message, code end
+        reply, message, code = conn:read_exact(2, left())
+        if not reply then return nil, message, code end
+        if reply:byte(2) ~= 0 then return failed("the user or password was refused", "refused") end
+    end
+    local address
+    if proxy.scheme == "socks5h" and not net.ip(req.host) then
+        if #req.host > 255 then return failed("the host name is too long", "invalid") end
+        address = "\3" .. string.char(#req.host) .. req.host
+    else
+        local ip = net.ip(req.host)
+        if not ip then
+            local list, m, c = net.resolve(req.host, {timeout = left().timeout})
+            if not list then return nil, m, c end
+            -- One address goes to the proxy: an IPv4 one when there is one
+            -- (a proxy may have no IPv6 route).
+            ip = net.ip(list[1])
+            for _, address in ipairs(list) do
+                local candidate = net.ip(address)
+                if candidate and candidate.version == 4 then ip = candidate break end
+            end
+        end
+        address = (ip.version == 4 and "\1" or "\4") .. ip:bytes()
+    end
+    ok, message, code = conn:write("\5\1\0" .. address .. string.char(math.floor(req.port / 256), req.port % 256),
+                                   left())
+    if not ok then return nil, message, code end
+    reply, message, code = conn:read_exact(4, left())
+    if not reply then return nil, message, code end
+    if reply:byte(2) ~= 0 then
+        return failed(("the proxy could not connect (reply %d)"):format(reply:byte(2)),
+                      SOCKS_ERRORS[reply:byte(2)] or "refused")
+    end
+    local kind, skip = reply:byte(4), nil
+    if kind == 1 then skip = 4 elseif kind == 4 then skip = 16 elseif kind == 3 then
+        local n = conn:read_exact(1, left())
+        if not n then return failed("a malformed reply", "invalid") end
+        skip = n:byte()
+    else
+        return failed("a malformed reply", "invalid")
+    end
+    reply, message, code = conn:read_exact(skip + 2, left())
+    if not reply then return nil, message, code end
+    return true
+end
+
 -- A new connection to the request's origin: {conn, reader}, or nil, message, code.
 local function connect(self, req, deadline)
     local left = deadline - time.monotonic()
     if left <= 0 then return nil, "http.fetch: timed out", "timeout" end
     local limit = math.min(left, self.connect_timeout)
     local conn, message, code
+    local proxy = req.via
+    local function tls_opts()
+        local opts = {timeout = math.min(math.max(0.001, deadline - time.monotonic()), self.connect_timeout),
+                      alpn = {"http/1.1"}}
+        for key, value in pairs(req.tls or {}) do opts[key] = value end
+        return opts
+    end
     if self.unix then
         conn, message, code = net.unix.connect(self.unix)
+    elseif proxy then
+        conn, message, code = net.tcp.connect(proxy.hostname:gsub("^%[(.*)%]$", "%1"),
+                                              proxy.port or (proxy.scheme == "http" and 80 or 1080), {timeout = limit})
+        if conn and (proxy.scheme ~= "http" or req.scheme == "https") then
+            local ok
+            if proxy.scheme == "http" then
+                ok, message, code = http_tunnel(conn, req, proxy, deadline)
+            else
+                ok, message, code = socks_tunnel(conn, req, proxy, deadline)
+            end
+            if not ok then
+                conn:close()
+                conn = nil
+            elseif req.scheme == "https" then
+                local opts = tls_opts()
+                opts.hostname = opts.hostname or req.host
+                local raw = conn
+                conn, message, code = tls.wrap(raw, opts)
+                if not conn then raw:close() end
+            end
+        end
     elseif req.scheme == "https" then
-        local opts = {timeout = limit, alpn = {"http/1.1"}}
-        for key, value in pairs(req.tls or {}) do opts[key] = value end
-        conn, message, code = tls.connect(req.host, req.port, opts)
+        conn, message, code = tls.connect(req.host, req.port, tls_opts())
     else
         conn, message, code = net.tcp.connect(req.host, req.port, {timeout = limit})
     end
@@ -457,7 +633,18 @@ local function send_request(req, entry, deadline)
         h:remove("Content-Length")
         h:remove("Transfer-Encoding")
     end
-    local head = h1.request_head(req.method, req.target, h)
+    local target = req.target
+    if req.via and req.via.scheme == "http" and req.scheme == "http" then
+        -- Through an HTTP proxy, an http URL goes in absolute form.
+        target = req.href:gsub("#.*$", "")
+        local user, password = credentials(req.via)
+        if user then
+            h:set("Proxy-Authorization", "Basic " .. encoding.base64.encode(user .. ":" .. password))
+        end
+    else
+        h:remove("Proxy-Authorization")
+    end
+    local head = h1.request_head(req.method, target, h)
     if type(body) == "string" and #body <= 65536 then return send(entry, head .. body, deadline) end
     local ok, message, code = send(entry, head, deadline)
     if not ok then return nil, message, code end
@@ -476,7 +663,9 @@ end
 
 -- One exchange on one URL: the response (its head read), or nil, message, code.
 local function exchange(self, req, deadline)
-    local key = (self.unix and "unix:" .. self.unix .. "|" or "") .. req.scheme .. "://" .. req.host .. ":" .. req.port
+    req.via = proxy_for(self, req)
+    local key = (self.unix and "unix:" .. self.unix .. "|" or "") .. (req.via and req.via.href .. "|" or "")
+        .. req.scheme .. "://" .. req.host .. ":" .. req.port
     for attempt = 1, 2 do
         local entry = take_idle(self, key)
         local reused = entry ~= nil
@@ -600,6 +789,14 @@ local function check_jar(value, func, level)
     return value
 end
 
+-- A URL for a log: no credentials, the query's values hidden.
+local function masked(href)
+    local parsed = url.parse(href)
+    if not parsed then return "?" end
+    local query = parsed.query and parsed.query:gsub("=[^&]*", "=…")
+    return parsed.scheme .. "://" .. parsed.host .. parsed.path .. (query and "?" .. query or "")
+end
+
 local function origin_of(parsed)
     return parsed.scheme .. "://" .. parsed.host
 end
@@ -639,6 +836,7 @@ local function fetch(self, u, opts, level)
     if opts.retry ~= nil then retry = retry_policy(opts.retry, func, level) end
     local jar = self.cookies
     if opts.cookies ~= nil then jar = check_jar(opts.cookies, func, level) end
+    local proxy = check_proxy(opts.proxy, func, level)
 
     local query = parsed.query
     for _, extra in pairs({self.query or false, opts.query or false}) do
@@ -676,8 +874,24 @@ local function fetch(self, u, opts, level)
                  port = parsed.port or (parsed.scheme == "https" and 443 or 80),
                  target = parsed.path .. (query and "?" .. query or ""), headers = h, body = body,
                  replayable = replayable, max = max, decompress = decompress, retry = retry,
-                 tls = opts.tls or self.tls}
+                 tls = opts.tls or self.tls, proxy = proxy}
     local deadline = time.monotonic() + timeout
+    local started = time.monotonic()
+    local logger = self.log
+    local function logged(res, message, code)
+        if logger then
+            local fields = {method = method, url = masked(req.href), ms = math.floor((time.monotonic() - started) * 1000)}
+            if res then
+                fields.status = res.status
+                logger.info("http request", fields)
+            else
+                fields.error = code
+                local warn = logger.warn or logger.info
+                warn("http request failed", fields)
+            end
+        end
+        return res, message, code
+    end
     local res, message, code
     local hops = 0
     while true do
@@ -686,7 +900,7 @@ local function fetch(self, u, opts, level)
             if cookie then h:set("Cookie", cookie) else h:remove("Cookie") end
         end
         res, message, code = with_retries(self, req, deadline)
-        if not res then return nil, message, code end
+        if not res then return logged(nil, message, code) end
         if jar then
             for _, value in ipairs(res.headers:all("set-cookie")) do jar:set(req.href, value) end
         end
@@ -696,7 +910,7 @@ local function fetch(self, u, opts, level)
         if (status == 307 or status == 308) and not req.replayable then break end
         if hops == redirects then
             res:close()
-            return nil, ("http.fetch: more than %d redirects"):format(redirects), "redirects"
+            return logged(nil, ("http.fetch: more than %d redirects"):format(redirects), "redirects")
         end
         local next_href = url.resolve(req.href, location)
         local next_url = next_href and url.parse(next_href)
@@ -720,11 +934,11 @@ local function fetch(self, u, opts, level)
         req.target = next_url.path .. (next_url.query and "?" .. next_url.query or "")
     end
     res.redirected = hops > 0
-    if opts.stream then return res end
+    if opts.stream then return logged(res) end
     local loaded
     loaded, message, code = res:_load()
-    if not loaded then return nil, message, code end
-    return res
+    if not loaded then return logged(nil, message, code) end
+    return logged(res)
 end
 
 ---Sends a request with this client's settings: a response, or `nil,
@@ -771,6 +985,13 @@ function M.new(opts)
     end
     self.retry = retry_policy(opts.retry, "client.new", 1)
     self.cookies = check_jar(opts.cookies, "client.new", 1)
+    self.proxy = check_proxy(opts.proxy, "client.new", 1)
+    if opts.log ~= nil then
+        if type(opts.log) ~= "table" or type(opts.log.info) ~= "function" then
+            bad("client.new", "log: a logger expected (@std.log or log.named(\"http\"))")
+        end
+        self.log = opts.log
+    end
     if opts.pool ~= nil then
         options.check(opts.pool, {per_host = true, idle = true}, "client.new (pool)")
         if opts.pool.per_host ~= nil then
