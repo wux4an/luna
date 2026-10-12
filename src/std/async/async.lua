@@ -328,8 +328,9 @@ local function new_task(fn, args, opts)
         name = opts.name or ("task " .. next_id), id = next_id, co = co_create(fn), args = args,
         status = "ready", waiters = {}, shield = 0, group = opts.group, scopes = {},
     }, Task)
-    -- It belongs to every scope of its parent (cancellation reaches it).
-    for _, scope in ipairs(current.scopes) do
+    -- It belongs to every scope of its parent (cancellation reaches it),
+    -- unless it is detached.
+    for _, scope in ipairs(opts.detached and {} or current.scopes) do
         task.scopes[#task.scopes + 1] = scope
         scope.members[task] = true
         if scope.cancelled then set_pending(task, scope.error) end
@@ -348,12 +349,16 @@ end
 ---Starts a task: `fn(...)` runs concurrently with the code that started
 ---it; `opts.name` names it (messages and `async.tasks()`). It belongs to
 ---the program: its error, if nobody waits for it, is reported on stderr.
+---It belongs to the scopes of the code that started it (a timeout or a
+---cancellation around that code reaches it too), unless `opts.detached`:
+---for work a module keeps going for later calls (a server's handshakes),
+---which it then stops itself.
 ---
 ---```lua
 ---local task = async.spawn(function(url) return http.fetch(url) end, url)
 ---local res = task:wait()
 ---```
----@param fn function
+---@param fn function|{name?: string, detached?: boolean}
 ---@param ... any
 ---@return std.async.Task
 function async.spawn(fn, ...)

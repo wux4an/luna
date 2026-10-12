@@ -19,6 +19,19 @@ local function program(source)
 end
 
 test.describe("tasks", function()
+    test("a detached task is outside its parent's scopes: a timeout there does not cancel it", function()
+        local inner, detached
+        local r = {async.timeout(0.05, function()
+            inner = async.spawn(function() async.sleep(0.2) return "inner" end)
+            detached = async.spawn({detached = true}, function() async.sleep(0.2) return "detached" end)
+            async.sleep(1)
+        end)}
+        test.eq(r[3], "timeout")
+        test.eq(detached:wait(), "detached")
+        local ok, err = pcall(inner.wait, inner)
+        test.eq({ok, async.is_cancelled(err)}, {false, true})
+    end)
+
     test("tasks run while the main code waits, in the order their sleeps end", function()
         local order = {}
         for i = 1, 3 do

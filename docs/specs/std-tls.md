@@ -83,7 +83,8 @@ PEM with `password`), and/or `certs` by host (exact names and `*.`
 wildcards; `cert`/`key` serve a client that asks for no name or another
 one, and without them such a client is refused), `client_auth = {ca,
 required}`, `alpn` (the server's preference order), `versions`, `tickets`
-(session tickets, on by default with keys rotated every hour), `timeout`
+(session tickets, on by default with keys rotated every hour; off with
+`client_auth` unless asked for), `timeout`
 (each handshake; 10 seconds by default). `server:accept()` returns a
 client's handshake failure as `nil, message, code`: the server goes on.
 
@@ -212,9 +213,14 @@ targets.
    matches no entry (a Lua table has no "first" entry, and serving some
    other host's certificate leaks it).
 9. Each server handshake is bounded (10 s unless `timeout`), in `accept`
-   and in server-side `wrap`. With @std.async, `accept` runs up to 64
-   handshakes at once and returns the first that ends, so silent clients
-   hold places, not the server; without it they go one at a time. A
+   and in server-side `wrap`. With @std.async, one detached task per
+   server accepts and runs up to 64 handshakes at once, and `accept`
+   returns the first that ends, so silent clients hold places, not the
+   server; a place is freed when a caller takes the result (results never
+   overflow), a timeout around one call does not stop the handshakes the
+   next takes (`async.spawn({detached = true})`, std-async decision 28),
+   and `close` stops them and wakes every caller. Without @std.async they
+   go one at a time. A
    client's failure is never `"closed"` (it is `"reset"` when the client
    left): `"closed"` means the server is closed. (Security review: one
    connect-and-close ended the documented accept loop.)
@@ -243,7 +249,9 @@ targets.
 14. With `client_auth = {required = false}`, a client certificate that
     fails verification is not shown: `peer_certificate()` is nil on the
     server, so an application cannot take an unverified subject for an
-    identity. Every certificate has `verified`.
+    identity. Every certificate has `verified`. With `client_auth`,
+    session tickets are off unless `tickets = true`: a TLS 1.3 ticket
+    resumes without the client's certificate (second security review).
 15. A client's name must be a dNSName entry (Mbed TLS also accepts a URI
     entry equal to the host), and a server refuses an SNI name that is
     not a host name (control characters, "/"), so `conn:hostname()` is

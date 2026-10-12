@@ -215,3 +215,8 @@ threads. Runs as a binary on the three targets.
     takes a mutex. `@std.crypto` is built with TF-PSA-Crypto's threading
     (`MBEDTLS_THREADING_C`, pthread; the user's choice); `env.set`
     against `os.getenv` in another thread, and `os.date`, race in libc.
+28. `async.spawn({detached = true}, fn)` starts a task outside the
+    scopes of the code that starts it (added for @std.tls, found by its
+    second security review): a server's accepting task and handshakes
+    serve later `accept` calls, so a timeout around one call must not
+    cancel them; the module stops them itself (`server:close()`).

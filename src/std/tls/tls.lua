@@ -193,7 +193,9 @@ local function server_config(opts, func)
     local spec = {server = true, alpn = check_alpn(opts.alpn, func)}
     spec.min, spec.max = check_versions(opts.versions, func)
     if opts.tickets ~= nil and type(opts.tickets) ~= "boolean" then bad(func, "tickets: a boolean expected", 2) end
-    spec.tickets = opts.tickets ~= false
+    -- A TLS 1.3 ticket resumes without the client's certificate: with
+    -- client_auth, tickets are off unless asked for.
+    if opts.tickets == nil then spec.tickets = opts.client_auth == nil else spec.tickets = opts.tickets end
     local timeout = check_timeout(opts.timeout, func)
     local ids = {}
     local message, code
@@ -263,8 +265,15 @@ end
 local Transport = {}
 Transport.__index = Transport
 
-function Transport:recv(n) return self.tls:recv(n) end
-function Transport:send(data, from) return self.tls:send(data, from) end
+-- The core's messages start with "read: " or "write: ": net adds the
+-- call's name ("tls.read_line: ...").
+local function unprefixed(value, message, code)
+    if value == nil and message then message = message:gsub("^%w+: ", "") end
+    return value, message, code
+end
+
+function Transport:recv(n) return unprefixed(self.tls:recv(n)) end
+function Transport:send(data, from) return unprefixed(self.tls:send(data, from)) end
 function Transport:fd() return self.sock:fd() end
 function Transport:address(which) return self.sock:address(which) end
 function Transport:set(name, value) return self.sock:set(name, value) end
@@ -374,7 +383,9 @@ end
 -- Sends close_notify, waiting for the socket up to `deadline`.
 local function notify(self, deadline, func)
     while true do
-        local ok, mode, code = core_of(self):close_notify()
+        local c = core_of(self)
+        if not c then return nil, ("tls.%s: the socket is closed"):format(func), "closed" end
+        local ok, mode, code = c:close_notify()
         if ok then return true end
         if ok == nil then return nil, renamed(mode, func), code end
         local ready, message
@@ -585,6 +596,8 @@ end
 ---@field package results std.async.Channel?
 ---@field package places std.async.Semaphore?
 ---@field package handshakes table<std.async.Task, true>?
+---@field package accepter std.async.Task?
+---@field package waiting integer?
 local Server = {}
 Server.__index = Server
 
@@ -604,22 +617,18 @@ local function handshake_client(self, raw)
     return nil, message, code
 end
 
--- With @std.async, a task accepts clients and runs each handshake in a task
--- of its own (MAX_HANDSHAKES at once) while `accept` waits for the first
--- that ends: a client that stays silent holds one place, not the server.
--- The accepting task lives only while `accept` waits; handshakes started
--- go on and their results wait for the next call.
-local function accept_async(self, async, opts)
-    if not self.results then
-        self.results = async.channel(MAX_HANDSHAKES + 1)
-        self.places = async.semaphore(MAX_HANDSHAKES)
-        self.handshakes = {}
-    end
+-- With @std.async, one task per server accepts clients and runs each
+-- handshake in a task of its own while `accept` waits for the first that
+-- ends: a client that stays silent holds one place, not the server. A
+-- place (MAX_HANDSHAKES in all) is held from the TCP accept until a caller
+-- takes the handshake's result, so results never outnumber the channel's
+-- room. The tasks are detached (a timeout around one `accept` call does not
+-- stop the handshakes the next call will take); the accepting task runs
+-- while some caller waits, and `close` stops everything.
+local function start_accepter(self, async)
+    if self.accepter and not self.accepter:done() then return end
     local results, places, handshakes = self.results, self.places, self.handshakes
-    local ready = results:try_receive()
-    if ready then return unpack(ready, 1, 3) end
-    if self.closed then return nil, "tls.accept: the socket is closed", "closed" end
-    local accepter = async.spawn(function()
+    self.accepter = async.spawn({name = "tls accept", detached = true}, function()
         while true do
             places:acquire()
             local ok, raw, message, code = pcall(self.net.accept, self.net)
@@ -630,23 +639,56 @@ local function accept_async(self, async, opts)
                 return
             end
             local task
-            task = async.spawn(function()
+            task = async.spawn({name = "tls handshake", detached = true}, function()
                 local r = {pcall(handshake_client, self, raw)}
                 handshakes[task] = nil
-                places:release()
-                if not r[1] then error(r[2], 0) end      -- cancelled by close: the socket is closed
-                results:try_send({r[2] or false, r[3], r[4]})
+                if not r[1] then
+                    places:release()
+                    error(r[2], 0)                    -- cancelled by close: the socket is closed
+                end
+                if not results:try_send({r[2] or false, r[3], r[4], place = true}) then
+                    places:release()
+                    if r[2] then r[2]:close() end
+                end
             end)
             handshakes[task] = true
         end
     end)
-    local cases = {{results, "receive"}}
+end
+
+-- A result taken from the channel: its place is free again. The channel
+-- is closed (nil) once the server is.
+local function taken(self, item)
+    if not item then return nil, "tls.accept: the socket is closed", "closed" end
+    if item.place then self.places:release() end
+    return item[1] or nil, item[2], item[3]
+end
+
+local function accept_async(self, async, opts)
+    if not self.results then
+        self.results = async.channel(MAX_HANDSHAKES + 1)
+        self.places = async.semaphore(MAX_HANDSHAKES)
+        self.handshakes = {}
+        self.waiting = 0
+    end
+    local item = self.results:try_receive()
+    if item then return taken(self, item) end
+    if self.closed then return nil, "tls.accept: the socket is closed", "closed" end
+    start_accepter(self, async)
+    local cases = {{self.results, "receive"}}
     if opts.timeout then cases[2] = {timeout = opts.timeout} end
-    local ok, index, item = pcall(async.select, cases)
-    accepter:cancel()
+    self.waiting = self.waiting + 1
+    local ok, index
+    ok, index, item = pcall(async.select, cases)
+    self.waiting = self.waiting - 1
+    if self.waiting == 0 and self.accepter then
+        -- It unwinds before a later accepter runs (tasks run in order).
+        self.accepter:cancel()
+        self.accepter = nil
+    end
     if not ok then error(index, 0) end
     if index == 2 then return nil, "tls.accept: timeout", "timeout" end
-    return unpack(item, 1, 3)
+    return taken(self, item)
 end
 
 ---The next client whose handshake is done (`opts.timeout` bounds the
@@ -674,8 +716,7 @@ function Server:accept(opts)
     check_timeout(opts.timeout, "accept")
     local async = package.loaded["@std.async"]
     if async then
-        local conn, message, code = accept_async(self, async, opts)
-        return conn or nil, message, code
+        return accept_async(self, async, opts)
     end
     local raw, message, code = self.net:accept(opts)
     if not raw then return nil, (message:gsub("^net%.", "tls.")), code end
@@ -693,12 +734,15 @@ function Server:close()
     if self.closed then return end
     self.closed = true
     self.net:close()
+    if self.accepter then self.accepter:cancel() end
     for task in pairs(self.handshakes or {}) do task:cancel() end
     while self.results do
         local item = self.results:try_receive()
         if not item then break end
+        if item.place then self.places:release() end
         if item[1] then item[1]:close() end
     end
+    if self.results then self.results:close() end     -- wakes the callers waiting in accept
 end
 
 ---The descriptor.

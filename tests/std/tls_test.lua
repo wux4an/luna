@@ -293,6 +293,23 @@ test.describe("introspection", function()
         test.eq(server:wait(), "none")
     end)
 
+    test("shutdown of a connection closed while it waited for a write: closed, not an error", function()
+        local port, server = serve(server_opts("server"), function()
+            async.sleep(0.5)                          -- reads nothing for a while
+            return true
+        end)
+        local conn = assert(client(port))
+        local writer = async.spawn(function() return conn:write(("w"):rep(8388608)) end)
+        async.sleep(0.05)
+        local shutting = async.spawn(function() return conn:shutdown("write") end)
+        async.sleep(0.05)
+        conn:close()
+        local r = {shutting:wait()}
+        test.eq({r[1], r[3]}, {nil, "closed"})
+        writer:wait()
+        server:wait()
+    end)
+
     test("a closed connection answers nil, and reading it is closed", function()
         local port, server = serve(server_opts("server"), idle)
         local conn = assert(client(port))
@@ -446,6 +463,85 @@ test.describe("servers under attack", function()
         conn:close()
         test.eq(server:wait(), "first")
         for _, raw in ipairs(silent) do raw:close() end
+    end)
+
+    test("a timeout around accept does not stop the handshakes the next call takes", function()
+        local server = assert(tls.listen("127.0.0.1", 0, server_opts("server")))
+        local _, port = server:address()
+        local raw = assert(net.tcp.connect("127.0.0.1", port))      -- its hello comes later
+        local first = {async.timeout(0.2, server.accept, server)}
+        test.eq(first[3], "timeout")
+        local client_task = async.spawn(function()
+            return tls.wrap(raw, {hostname = "localhost", ca = CA, timeout = 10})
+        end)
+        local conn = assert(server:accept({timeout = 10}))
+        assert(client_task:wait()):close()
+        conn:close()
+        server:close()
+    end)
+
+    test("two tasks in accept at once: each gets a client", function()
+        local server = assert(tls.listen("127.0.0.1", 0, server_opts("server")))
+        local _, port = server:address()
+        local callers = {}
+        for i = 1, 2 do
+            callers[i] = async.spawn(function()
+                local conn = assert(server:accept({timeout = 10}))
+                local line = echo_line(conn)
+                conn:close()
+                return line
+            end)
+        end
+        async.sleep(0.05)
+        local lines = async.group(function(g)
+            for i = 1, 2 do
+                g:spawn(function()
+                    local conn = assert(client(port))
+                    assert(conn:write("caller" .. i .. "\n"))
+                    local line = conn:read_line()
+                    conn:close()
+                    return line
+                end)
+            end
+        end)
+        table.sort(lines)
+        test.eq(lines, {"caller1", "caller2"})
+        callers[1]:wait()
+        callers[2]:wait()
+        server:close()
+    end)
+
+    test("many clients at once: none is dropped", function()
+        -- More clients than places (64), with time to spare: under qemu a
+        -- hundred handshakes take seconds; what matters is that none is lost.
+        local server = assert(tls.listen("127.0.0.1", 0, server_opts("server", {backlog = 256, timeout = 120})))
+        local _, port = server:address()
+        local N = 100
+        local serving = async.spawn(function()
+            for _ = 1, N do
+                local conn = assert(server:accept({timeout = 120}))
+                async.spawn(function()
+                    echo_line(conn)
+                    conn:close()
+                end)
+            end
+        end)
+        local lines = async.group(function(g)
+            for i = 1, N do
+                g:spawn(function()
+                    local conn = assert(client(port, {timeout = 120}))
+                    assert(conn:write(i .. "\n"))
+                    local line = conn:read_line({timeout = 120})
+                    conn:close()
+                    return line
+                end)
+            end
+        end)
+        serving:wait()
+        server:close()
+        local ok = 0
+        for i = 1, N do if lines[i] == tostring(i) then ok = ok + 1 end end
+        test.eq(ok, N)
     end)
 
     test("server-side wrap has the default handshake timeout", function()
@@ -666,6 +762,16 @@ test.describe("client certificates (mTLS)", function()
             local _, _, code = server:wait()
             test.eq(code, "certificate")
         end
+    end)
+
+    test("tickets are off by default with client_auth (a TLS 1.3 ticket skips the certificate)", function()
+        local port, server = serve(server_opts("server", {client_auth = {ca = CA}}), echo_line)
+        local conn = assert(client(port, {cert = DATA .. "client.pem", key = DATA .. "client.key"}))
+        assert(conn:write("x\n"))
+        assert(conn:read_line())
+        test.eq(conn:session(), nil)
+        conn:close()
+        server:wait()
     end)
 
     test("optional: an unverified certificate is never shown to the server", function()
