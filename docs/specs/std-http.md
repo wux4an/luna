@@ -154,13 +154,15 @@ app:get("/users/:id<int>", h)
 app:get("/age/:n<range(18,120)>", h)
 app:get("/code/:c<len(6);alpha>", h)               -- several, separated by ;
 app:get("/archive/:day<datetime(%Y-%m-%d)>", h)
-app:get("/tags/:t<regex(^[a-z-]+$)>", h)           -- @std.regex, compiled when the route is added
+app:get("/tags/:t<pattern(^[a-z-]+$)>", h)         -- a Lua pattern
+app:get("/tags/:t<regex(^[a-z-]+$)>", h)           -- PCRE2, when the program loaded @std.regex
 app:constraint("ulid", function(value, arg) return #value == 26 end)
 ```
 
 Built in: `int`, `float`, `bool`, `alpha`, `uuid`, `minlen(n)`,
 `maxlen(n)`, `len(n)`, `min(n)`, `max(n)`, `range(a,b)`,
-`datetime(format)`, `regex(re)`.
+`datetime(format)` (`%Y %m %d %H %M %S`), `pattern(p)` (a Lua pattern),
+`regex(re)` (decision 24).
 
 **Methods, handlers and chains**:
 
@@ -931,6 +933,11 @@ Proposed here:
 22. Through a `socks5://` proxy (names resolved here), the address sent
     is the first IPv4 one when there is one: a proxy may have no IPv6
     route. `socks5h://` sends the name.
+24. Route constraints add a `pattern(p)` (a Lua pattern), and
+    `regex(re)` needs the program to have loaded `@std.regex`: PCRE2's
+    940 KB do not go into every server. `datetime(format)` is checked by
+    the router itself (`%Y %m %d %H %M %S`), without `@std.datetime`'s
+    zones.
 23. A request on a reused connection that the server had closed while it
     was idle (closed or reset before any byte of the response) is sent
     again once on a new connection, when its body can be sent again.
