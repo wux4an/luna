@@ -1,0 +1,221 @@
+-- @std.http's HTTP/1.x on the wire (docs/specs/std-http.md, "HTTP/1.x on
+-- the wire"): a reader of messages over a connection (anything with
+-- `read(n, opts)`: a @std.net or @std.tls connection, or a memory pipe),
+-- driving the native parser (src/std/http/h1.c), and the writing of heads
+-- and chunks. Internal.
+
+local core = require("@std.http.native.h1")
+local headers = require("@std.http.internal.headers")
+local time = require("@std.time")
+
+local M = {}
+
+local READ = 65536
+
+---@class std.http.h1_reader
+---@field conn table
+---@field parser userdata
+---@field data string
+---@field pos integer
+---@field queue string[]
+---@field qhead integer
+---@field in_body boolean
+---@field failure table?
+---@field keep_alive boolean?
+---@field trailers std.http.headers?
+---@field upgraded boolean?
+local Reader = {}
+Reader.__index = Reader
+
+-- Reads more from the connection within `deadline` (monotonic seconds, or
+-- nil): true, or nil at the end, or nil, message, code.
+local function fill(self, deadline)
+    local opts
+    if deadline then
+        local left = deadline - time.monotonic()
+        if left <= 0 then return nil, "http: the peer was too slow", "timeout" end
+        opts = {timeout = left}
+    end
+    local data, message, code = self.conn:read(READ, opts)
+    if not data then
+        if message then return nil, message, code end
+        return nil
+    end
+    if self.pos > #self.data then
+        self.data, self.pos = data, 1
+    else
+        self.data, self.pos = self.data:sub(self.pos) .. data, 1
+    end
+    return true
+end
+
+-- Adds a body list's pieces to the queue.
+local function queue(self, body)
+    if body then
+        local q = self.queue
+        for i = 1, #body do q[#q + 1] = body[i] end
+    end
+end
+
+local function wrap_head(head)
+    local h = headers.new()
+    local list = head.headers
+    for i = 1, #list, 2 do headers.append(h, list[i], list[i + 1]) end
+    head.headers = h
+    return head
+end
+
+local function failed(self, message, code, kind)
+    self.failure = {message, code, kind}
+    return nil, message, code, kind
+end
+
+---The next message's head: a table (`method`, `target` or `status`,
+---`reason`; `version`, `headers`, `keep_alive`, `chunked`,
+---`content_length`, `upgrade`, `complete`), or `nil` when the connection
+---ended cleanly before it, or `nil, message, code, kind`. `timeout`
+---bounds the whole head (slow clients).
+---@param timeout? number
+function Reader:head(timeout)
+    if self.failure then return nil, self.failure[1], self.failure[2], self.failure[3] end
+    local deadline = timeout and time.monotonic() + timeout
+    local started = self.pos <= #self.data
+    while true do
+        if self.pos > #self.data then
+            local ok, message, code = fill(self, deadline)
+            if not ok then
+                if message then return failed(self, message, code, code) end
+                if not started then return nil end
+                return failed(self, "http: the connection ended inside a head", "closed", "closed")
+            end
+            started = true
+        end
+        local next, event, value, body, keep_alive = self.parser:feed(self.data, self.pos)
+        if not next then return failed(self, event, value, body) end
+        self.pos = next
+        queue(self, body)
+        if event == "head" or event == "upgrade" then
+            self.in_body = not value.complete
+            if value.complete then self.keep_alive = keep_alive end
+            if event == "upgrade" then self.upgraded = true end
+            return wrap_head(value)
+        end
+        -- "more": a head that is still arriving.
+    end
+end
+
+---The next piece of the body, or `nil` at its end (then `reader.trailers`
+---and `reader.keep_alive` are set), or `nil, message, code`. `timeout`
+---bounds one wait.
+---@param timeout? number
+function Reader:body(timeout)
+    if self.failure then return nil, self.failure[1], self.failure[2] end
+    local q = self.queue
+    while true do
+        if self.qhead <= #q then
+            local piece = q[self.qhead]
+            q[self.qhead] = nil
+            self.qhead = self.qhead + 1
+            if self.qhead > #q then self.queue, self.qhead = {}, 1 end
+            return piece
+        end
+        if not self.in_body then return nil end
+        if self.pos > #self.data then
+            local ok, message, code = fill(self, timeout and time.monotonic() + timeout)
+            if not ok then
+                if message then return failed(self, message, code, code) end
+                local event, trailers, _, keep_alive = self.parser:finish()
+                if event == "end" then
+                    self.in_body, self.keep_alive = false, keep_alive
+                    self.trailers = wrap_head({headers = trailers}).headers
+                    return nil
+                end
+                return failed(self, "http: the connection ended inside a body", "closed", "closed")
+            end
+        end
+        local next, event, value, body, keep_alive = self.parser:feed(self.data, self.pos)
+        if not next then return failed(self, event, value, body) end
+        self.pos = next
+        queue(self, body)
+        q = self.queue
+        if event == "end" then
+            self.in_body, self.keep_alive = false, keep_alive
+            self.trailers = wrap_head({headers = value}).headers
+        end
+    end
+end
+
+---What was read past the last message (after an upgrade: the new
+---protocol's first bytes).
+---@return string
+function Reader:rest()
+    local rest = self.data:sub(self.pos)
+    self.data, self.pos = "", 1
+    return rest
+end
+
+---The next response answers a HEAD request: it has no body.
+function Reader:skip_body()
+    self.parser:skip_body()
+end
+
+---A reader of requests or responses on `conn`. Limits: `head_bytes`
+---(start line and headers), `url_bytes`, `fields` (header count).
+---@param conn table
+---@param kind "request"|"response"
+---@param limits {head_bytes: integer, url_bytes?: integer, fields: integer}
+---@return std.http.h1_reader
+function M.reader(conn, kind, limits)
+    return setmetatable({conn = conn, parser = core.parser(kind, limits), data = "", pos = 1, queue = {}, qhead = 1,
+                         in_body = false}, Reader)
+end
+
+-- Writing ----------------------------------------------------------------------------
+
+local function head_lines(out, h)
+    for name, value in h:pairs() do
+        out[#out + 1] = name
+        out[#out + 1] = ": "
+        out[#out + 1] = value
+        out[#out + 1] = "\r\n"
+    end
+    out[#out + 1] = "\r\n"
+    return table.concat(out)
+end
+
+---A response's head: `"HTTP/1.1 200 OK\r\n…\r\n\r\n"`.
+---@param status integer
+---@param reason string
+---@param h std.http.headers
+---@return string
+function M.response_head(status, reason, h)
+    return head_lines({"HTTP/1.1 ", status, " ", reason, "\r\n"}, h)
+end
+
+---A request's head.
+---@param method string
+---@param target string
+---@param h std.http.headers
+---@return string
+function M.request_head(method, target, h)
+    return head_lines({method, " ", target, " HTTP/1.1\r\n"}, h)
+end
+
+---A chunk of a chunked body (never empty: that ends the body).
+---@param data string
+---@return string
+function M.chunk(data)
+    return ("%x\r\n"):format(#data) .. data .. "\r\n"
+end
+
+---The end of a chunked body, with its trailers.
+---@param trailers? std.http.headers
+---@return string
+function M.last_chunk(trailers)
+    if not trailers then return "0\r\n\r\n" end
+    return head_lines({"0\r\n"}, trailers)
+end
+
+M.version = core.version
+
+return M

@@ -916,6 +916,16 @@ Proposed here:
     `net/http/cookiejar`): a correct jar needs the Public Suffix List
     (tens of KB), which a client without cookies should not carry.
 
+### Taken during implementation
+
+19. llhttp's strict mode accepts a request line whose parts are separated
+    by more than one space (RFC 9112 §3 allows parsing on whitespace);
+    everything else of the smuggling corpus is refused. The end of a
+    connection inside a head or a body is `"closed"`, never a short
+    message.
+20. A message without a body is one event of the parser (its head, with
+    `complete`): a GET costs one call into C.
+
 ## Open questions
 
 - The exact versions are confirmed when each part starts (llhttp,

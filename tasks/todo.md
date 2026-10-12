@@ -18,7 +18,7 @@ touches green (also as binaries), one commit.
 - [x] **T4: forms and multipart**
   - Acceptance: urlencoded both ways; multipart parsed in pieces with
     every limit, files spooled past 1 MB; multipart built for the client.
-- [ ] **T5: HTTP/1 wire** (h1.c, internal/h1.lua, tests/std/http_data/ corpus)
+- [x] **T5: HTTP/1 wire** (h1.c, internal/h1.lua, tests/std/http_data/ corpus)
   - Acceptance: requests and responses read and written over net, tls
     and memory transports; chunked, trailers, 100-continue, keep-alive,
     pipelining; every corpus case refused with its status; every limit.
