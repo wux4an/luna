@@ -11,7 +11,7 @@ touches green (also as binaries), one commit.
 - [x] **T2: status and errors** (internal/status.lua, internal/errors.lua)
   - Acceptance: every IANA code by name, `text`, the `is_*`; an error per
     4xx/5xx, `new`, `is`, headers (Retry-After, Allow), `tostring`.
-- [ ] **T3: headers, cookies, dates, negotiation**
+- [x] **T3: headers, cookies, dates, negotiation**
   - Acceptance: case-insensitive headers with repeated values and
     Set-Cookie, CR/LF/NUL refused; cookies with every attribute and
     prefix; HTTP dates both ways; `Accept*` with q-values.
