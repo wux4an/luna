@@ -441,6 +441,91 @@ test.describe("servers under attack", function()
     end)
 end)
 
+test.describe("server options", function()
+    local SNI = {
+        cert = DATA .. "server.pem", key = DATA .. "server.key",
+        certs = {["a.example"] = {cert = DATA .. "a.pem", key = DATA .. "a.key"},
+                 ["*.b.example"] = {cert = DATA .. "b.pem", key = DATA .. "b.key"}},
+    }
+
+    -- The certificate a server with `opts` gives for `name`, and the name it saw.
+    local function served_for(opts, name)
+        local port, server = serve(opts, function(conn) return conn:hostname() end)
+        local conn, message, code = tls.connect("127.0.0.1", port, {ca = CA, hostname = name, timeout = 10})
+        local subject = conn and conn:peer_certificate().subject
+        if conn then conn:close() end
+        local seen = server:wait()
+        return subject, seen, conn == nil and code or nil, message
+    end
+
+    test("SNI: an exact name, a wildcard, any other name gets cert/key", function()
+        test.eq({served_for(SNI, "a.example")}, {"CN=a", "a.example"})
+        test.eq({served_for(SNI, "x.b.example")}, {"CN=b", "x.b.example"})
+        test.eq({served_for(SNI, "A.EXAMPLE")}, {"CN=a", "A.EXAMPLE"})
+        test.eq({served_for(SNI, "localhost")}, {"CN=server", "localhost"})
+    end)
+
+    test("SNI: a wildcard covers one label only", function()
+        local subject, _, code, message = served_for(SNI, "y.x.b.example")
+        test.eq({subject, code}, {nil, "certificate"})      -- the default certificate: another name
+        assert(message:find("name mismatch", 1, true), message)
+    end)
+
+    test("SNI: without cert/key, a name of no entry is refused", function()
+        local only = {certs = SNI.certs}
+        local _, _, code = served_for(only, "localhost")
+        test.eq(code, "tls")
+        test.eq({served_for(only, "a.example")}, {"CN=a", "a.example"})
+    end)
+
+    test("certs: a name that is not a host or a wildcard raises", function()
+        test.raises(function()
+            tls.listen("127.0.0.1", 0, {certs = {["a.*.example"] = {cert = CA, key = CA}}})
+        end, "not a host name")
+        test.raises(function() tls.listen("127.0.0.1", 0, {certs = {["a example"] = {}}}) end, "not a host name")
+    end)
+
+    test("a password-protected key: with the password, without it, a wrong one", function()
+        local opts = {cert = DATA .. "server.pem", key = DATA .. "server_encrypted.key", password = "luna-test"}
+        local port, server = serve(opts, echo_line)
+        local conn = assert(client(port))
+        assert(conn:write("locked\n"))
+        test.eq(conn:read_line(), "locked")
+        conn:close()
+        server:wait()
+        opts.password = nil
+        local s, message, code = tls.listen("127.0.0.1", 0, opts)
+        test.eq({s, code}, {nil, "invalid"})
+        assert(message:find("needs a password", 1, true), message)
+        opts.password = "wrong"
+        s, message, code = tls.listen("127.0.0.1", 0, opts)
+        test.eq({s, code}, {nil, "invalid"})
+        assert(message:find("wrong password", 1, true), message)
+    end)
+
+    test("certificates and keys as PEM text", function()
+        local port, server = serve({cert = assert(fs.read(DATA .. "server.pem")),
+                                    key = assert(fs.read(DATA .. "server.key"))}, echo_line)
+        local conn = assert(client(port, {ca = assert(fs.read(CA))}))
+        assert(conn:write("text\n"))
+        test.eq(conn:read_line(), "text")
+        conn:close()
+        server:wait()
+    end)
+
+    test("tickets: on by default (TLS 1.3 gives a session), off gives none", function()
+        for _, tickets in ipairs({true, false}) do
+            local port, server = serve(server_opts("server", {tickets = tickets}), echo_line)
+            local conn = assert(client(port))
+            assert(conn:write("t\n"))
+            assert(conn:read_line())
+            test.eq(conn:session() ~= nil, tickets)
+            conn:close()
+            server:wait()
+        end
+    end)
+end)
+
 test.describe("client certificates (mTLS)", function()
     test("required: a client certificate from the CA passes, the server sees it", function()
         local port, server = serve(server_opts("server", {client_auth = {ca = CA}}), function(conn)
