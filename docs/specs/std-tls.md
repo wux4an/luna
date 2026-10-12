@@ -211,11 +211,21 @@ targets.
 8. Without `cert`/`key`, a server with `certs` refuses a client whose SNI
    matches no entry (a Lua table has no "first" entry, and serving some
    other host's certificate leaks it).
-9. `server:accept()` bounds each handshake (10 s unless `timeout`): a
-   client that connects and stays silent cannot hold the server.
-10. A session (`conn:session()`) is tied to the name it was made for: one
-    given for another host is ignored (a full handshake), since TLS 1.2
-    resumption skips the certificate.
+9. Each server handshake is bounded (10 s unless `timeout`), in `accept`
+   and in server-side `wrap`. With @std.async, `accept` runs up to 64
+   handshakes at once and returns the first that ends, so silent clients
+   hold places, not the server; without it they go one at a time. A
+   client's failure is never `"closed"` (it is `"reset"` when the client
+   left): `"closed"` means the server is closed. (Security review: one
+   connect-and-close ended the documented accept loop.)
+10. A session (`conn:session()`) is tied to the name and the trust it was
+    made under (`ca` or the system's roots, the client certificate, the
+    pins): one given for another host or another trust is ignored (a full
+    handshake), since resumption skips the certificate. An `insecure`
+    connection gives no session. A session is a credential (its secrets
+    resume the connection): never take one from elsewhere. (Security
+    review: a session made with `insecure` resumed into a verifying
+    client.)
 11. A write that was interrupted (a timeout while Mbed TLS held part of
     it) breaks the connection: Mbed TLS would otherwise send the old data
     and report the new as sent.
@@ -230,6 +240,14 @@ targets.
     a closed socket with a reset, and the peer loses what it had not
     read). `close` reads what already arrived, without waiting; the
     graceful end is `shutdown("write")`, read to the end, `close`.
+14. With `client_auth = {required = false}`, a client certificate that
+    fails verification is not shown: `peer_certificate()` is nil on the
+    server, so an application cannot take an unverified subject for an
+    identity. Every certificate has `verified`.
+15. A client's name must be a dNSName entry (Mbed TLS also accepts a URI
+    entry equal to the host), and a server refuses an SNI name that is
+    not a host name (control characters, "/"), so `conn:hostname()` is
+    always one.
 
 ## Open questions
 

@@ -16,7 +16,7 @@ touches green (also as binaries), one commit.
   - Acceptance: TLS 1.2 and 1.3 on loopback in tasks and without async;
     every verification failure refused with its reason; ALPN; the
     reading methods and limits as net's; wrap after plaintext.
-- [ ] Checkpoint 1 (suites, bootstrap, security review)
+- [x] Checkpoint 1 (suites, bootstrap, security review: decisions 9, 10, 14, 15)
 - [ ] **T5: servers' options** (SNI certificates, mTLS, encrypted keys, tickets)
 - [ ] **T6: clients' options** (pinning, resumption, insecure, ca, store, SSLKEYLOGFILE)
 - [ ] **T7: introspection** (version, cipher, peer_certificate, hostname, session)

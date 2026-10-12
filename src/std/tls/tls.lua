@@ -10,6 +10,9 @@ local net = require("@std.net")
 
 local internal = net._internal
 
+-- A client that never finishes its handshake must not hold a server forever.
+local HANDSHAKE_TIMEOUT = 10
+
 ---@class std.tls
 local tls = {}
 
@@ -128,6 +131,10 @@ local function identity(entry, name, func, where)
     return {chain = {chain}, key = key, password = entry.password, name = name}
 end
 
+local function hex(raw)
+    return (raw:gsub(".", function(c) return ("%02x"):format(c:byte()) end))
+end
+
 -- The core's error, with the call's name.
 local function renamed(message, func)
     return (message:gsub("^tls[%w_.]*:", "tls." .. func .. ":"))
@@ -160,6 +167,17 @@ local function client_config(opts, func)
     local config
     config, message, code = core.config(spec)
     if not config then return nil, renamed(message, func), code end
+    -- What a session is valid under: resuming skips the certificate, so a
+    -- session made under other roots, another client certificate or other
+    -- pins (or none: insecure makes no session) must not be resumed.
+    if not spec.insecure then
+        local pins = {}
+        for i, pin in ipairs(opts.pins or {}) do pins[i] = pin end
+        table.sort(pins)
+        local parts = {"ca", spec.ca and table.concat(spec.ca, "\0") or "system", "cert",
+                       spec.identities and spec.identities[1].chain[1] or "", "pins", table.concat(pins, " ")}
+        opts.trust = hex(crypto_core.hash("sha256", table.concat(parts, "\0\0")))
+    end
     return config
 end
 
@@ -273,6 +291,8 @@ end
 ---writes, timeouts, addresses), and what the handshake agreed.
 ---@class std.tls.conn: std.net.conn
 ---@field package tls_hostname string?
+---@field package tls_trust string?
+---@field package tls_server boolean?
 local Conn = {}
 local methods
 local SESSION = "luna-tls-session/1\n"
@@ -319,19 +339,18 @@ function Conn:hostname()
     return info(self).hostname
 end
 
-local function hex(raw)
-    return (raw:gsub(".", function(c) return ("%02x"):format(c:byte()) end))
-end
-
 ---The peer's certificate: `subject`, `issuer`, `sans` (DNS names and
 ---addresses), `not_before`, `not_after` (ISO 8601, UTC), `sha256` (hex, of
----the DER), `pin` (for the `pin` option) and `der`; `nil` if the peer sent
----none.
----@return {subject: string, issuer: string, sans: string[], not_before: string, not_after: string, sha256: string, pin: string, der: string}?
+---the DER), `pin` (for the `pin` option), `der` and `verified`; `nil` if
+---the peer sent none, after a TLS 1.3 resumption (the session keeps no
+---certificate), and on a server for a client certificate that failed
+---verification (`client_auth = {required = false}`): a certificate a
+---server returns is always one its `ca` vouches for.
+---@return {subject: string, issuer: string, sans: string[], not_before: string, not_after: string, sha256: string, pin: string, der: string, verified: boolean}?
 function Conn:peer_certificate()
     local c = core_of(self)
     local cert = c and c:peer_certificate()
-    if not cert then return nil end
+    if not cert or (self.tls_server and not cert.verified) then return nil end
     cert.sha256 = hex(cert.sha256)
     cert.pin = "sha256/" .. crypto_core.base64_encode(cert.spki_sha256)
     cert.spki_sha256 = nil
@@ -339,13 +358,17 @@ function Conn:peer_certificate()
 end
 
 ---A client's: the session to resume next time (`{session = s}`), or `nil`
----before the server sent one. It holds secrets: keep it like a password.
+---before the server sent one and on an `insecure` connection. It holds the
+---session's secrets: whoever has it can read and forge that session's
+---traffic, so keep it like a password and never take one from elsewhere.
+---It resumes only for the same host with the same `ca`, client
+---certificate and pins.
 ---@return string?
 function Conn:session()
     local c = core_of(self)
-    if not c or not self.tls_hostname then return nil end
+    if not c or not self.tls_hostname or not self.tls_trust then return nil end
     local saved = c:session()
-    return saved and SESSION .. self.tls_hostname .. "\n" .. saved
+    return saved and SESSION .. self.tls_hostname .. "\n" .. self.tls_trust .. "\n" .. saved
 end
 
 -- Sends close_notify, waiting for the socket up to `deadline`.
@@ -379,8 +402,16 @@ end
 function Conn:shutdown(how)
     if not core_of(self) then return nil, "tls.shutdown: the socket is closed", "closed" end
     if how == "write" or how == "both" then
-        local ok, message, code = notify(self, nil, "shutdown")
-        if not ok then return nil, message, code end
+        -- After the writes under way (Conn:write's turn): records sent after
+        -- close_notify would be dropped by the peer.
+        local async = package.loaded["@std.async"]
+        if async and not self.write_lock then self.write_lock = async.mutex() end
+        local lock = async and self.write_lock
+        if lock then lock:lock() end
+        local r = {pcall(notify, self, nil, "shutdown")}
+        if lock then lock:unlock() end
+        if not r[1] then error(r[2], 0) end
+        if not r[2] then return nil, r[3], r[4] end
     end
     return internal.Conn.shutdown(self, how)
 end
@@ -414,12 +445,13 @@ local function check_hostname(name, func)
     return (name:gsub("%.$", ""))
 end
 
--- The session to resume for `hostname`: only one this module saved for the
--- same name.
-local function session_for(session, hostname, func)
+-- The session to resume for `hostname` under `trust`: only one this module
+-- saved for the same name and the same trust.
+local function session_for(session, hostname, trust, func)
     if session == nil then return nil end
     if type(session) ~= "string" then bad(func, "session: a string from conn:session() expected", 3) end
-    local prefix = SESSION .. hostname .. "\n"
+    if not trust then return nil end
+    local prefix = SESSION .. hostname .. "\n" .. trust .. "\n"
     if session:sub(1, #prefix) ~= prefix then return nil end
     return session:sub(#prefix + 1)
 end
@@ -434,7 +466,7 @@ local function secure(sock, kind, config, opts, deadline, func)
             hostname = check_hostname(opts.hostname, func)
             ip = raw_address(hostname)
         end
-        session = hostname and session_for(opts.session, hostname, func)
+        session = hostname and session_for(opts.session, hostname, opts.trust, func)
     end
     local tls_conn, message, code = config:conn(sock:fd(), ip == nil and hostname or nil, ip, session)
     if not tls_conn then
@@ -444,6 +476,8 @@ local function secure(sock, kind, config, opts, deadline, func)
     local transport = setmetatable({tls = tls_conn, sock = sock}, Transport)
     local conn = setmetatable(internal.conn(transport, kind, "tls"), conn_methods())
     conn.tls_hostname = hostname
+    conn.tls_trust = opts and opts.trust
+    conn.tls_server = opts == nil
     local ok
     local done, err = pcall(function() ok, message, code = handshake(conn, deadline, func) end)
     if not done or not ok then conn:close() end
@@ -451,7 +485,9 @@ local function secure(sock, kind, config, opts, deadline, func)
     if not ok then return nil, message, code end
     if opts and opts.pins then
         local cert = conn:peer_certificate()
-        local matched = false
+        -- A TLS 1.3 resumption shows no certificate: the session was made
+        -- under these same pins (the trust it is bound to), so it passed them.
+        local matched = cert == nil and session ~= nil
         for _, pin in ipairs(opts.pins) do
             if cert and cert.pin == pin then matched = true end
         end
@@ -483,7 +519,7 @@ function tls.wrap(conn, opts)
     local server = getmetatable(opts) == ServerConfig
     local deadline, config, message, code
     if server then
-        deadline = opts.timeout and internal.now() + opts.timeout
+        deadline = internal.now() + (opts.timeout or HANDSHAKE_TIMEOUT)
         config = opts.core
         opts = nil
     else
@@ -545,16 +581,82 @@ end
 ---@class std.tls.server
 ---@field package net std.net.server
 ---@field package config std.tls.server_config
+---@field package closed boolean?
+---@field package results std.async.Channel?
+---@field package places std.async.Semaphore?
+---@field package handshakes table<std.async.Task, true>?
 local Server = {}
 Server.__index = Server
 
--- A client that never finishes its handshake must not hold `accept` forever.
-local HANDSHAKE_TIMEOUT = 10
+-- Handshakes a server runs at once (with @std.async); the next clients wait
+-- in the listen backlog.
+local MAX_HANDSHAKES = 64
 
----The next client after its handshake (`opts.timeout` bounds the wait for
----it). A client whose handshake fails is `nil, message, code`
----(`"certificate"`, `"tls"`, `"timeout"`…): the server goes on, so call
----`accept` again; `"closed"` once the server is closed.
+-- The handshake of a client `raw` connection: the connection, or nil,
+-- message, code. A client's failure is never "closed", the server's own
+-- code: the loop that stops on "closed" goes on after a client that left.
+local function handshake_client(self, raw)
+    local sock, kind = internal.take(raw, "tls.accept")
+    local timeout = self.config.timeout or HANDSHAKE_TIMEOUT
+    local conn, message, code = secure(sock, kind, self.config.core, nil, internal.now() + timeout, "accept")
+    if conn then return conn end
+    if code == "closed" then code = "reset" end
+    return nil, message, code
+end
+
+-- With @std.async, a task accepts clients and runs each handshake in a task
+-- of its own (MAX_HANDSHAKES at once) while `accept` waits for the first
+-- that ends: a client that stays silent holds one place, not the server.
+-- The accepting task lives only while `accept` waits; handshakes started
+-- go on and their results wait for the next call.
+local function accept_async(self, async, opts)
+    if not self.results then
+        self.results = async.channel(MAX_HANDSHAKES + 1)
+        self.places = async.semaphore(MAX_HANDSHAKES)
+        self.handshakes = {}
+    end
+    local results, places, handshakes = self.results, self.places, self.handshakes
+    local ready = results:try_receive()
+    if ready then return unpack(ready, 1, 3) end
+    if self.closed then return nil, "tls.accept: the socket is closed", "closed" end
+    local accepter = async.spawn(function()
+        while true do
+            places:acquire()
+            local ok, raw, message, code = pcall(self.net.accept, self.net)
+            if not ok or not raw then
+                places:release()
+                if not ok then error(raw, 0) end
+                results:try_send({false, (message:gsub("^net%.", "tls.")), code})
+                return
+            end
+            local task
+            task = async.spawn(function()
+                local r = {pcall(handshake_client, self, raw)}
+                handshakes[task] = nil
+                places:release()
+                if not r[1] then error(r[2], 0) end      -- cancelled by close: the socket is closed
+                results:try_send({r[2] or false, r[3], r[4]})
+            end)
+            handshakes[task] = true
+        end
+    end)
+    local cases = {{results, "receive"}}
+    if opts.timeout then cases[2] = {timeout = opts.timeout} end
+    local ok, index, item = pcall(async.select, cases)
+    accepter:cancel()
+    if not ok then error(index, 0) end
+    if index == 2 then return nil, "tls.accept: timeout", "timeout" end
+    return unpack(item, 1, 3)
+end
+
+---The next client whose handshake is done (`opts.timeout` bounds the
+---wait). With @std.async, handshakes run at once (64 at most), so a client
+---that stays silent holds one of them, not the server; without it they go
+---one at a time (to serve many clients, use @std.async). Each handshake has
+---the server's `timeout` (10 seconds by default). A client whose
+---handshake fails is `nil, message, code` (`"certificate"`, `"tls"`,
+---`"timeout"`, `"reset"`…): call `accept` again; `"closed"` only once the
+---server is closed.
 ---
 ---```lua
 ---while true do
@@ -567,11 +669,17 @@ local HANDSHAKE_TIMEOUT = 10
 ---@return string? message
 ---@return string? code
 function Server:accept(opts)
+    if opts ~= nil and type(opts) ~= "table" then bad("accept", "options: a table expected", 1) end
+    opts = opts or {}
+    check_timeout(opts.timeout, "accept")
+    local async = package.loaded["@std.async"]
+    if async then
+        local conn, message, code = accept_async(self, async, opts)
+        return conn or nil, message, code
+    end
     local raw, message, code = self.net:accept(opts)
     if not raw then return nil, (message:gsub("^net%.", "tls.")), code end
-    local sock, kind = internal.take(raw, "tls.accept")
-    local timeout = self.config.timeout or HANDSHAKE_TIMEOUT
-    return secure(sock, kind, self.config.core, nil, internal.now() + timeout, "accept")
+    return handshake_client(self, raw)
 end
 
 ---The address bound: host and port.
@@ -579,8 +687,19 @@ end
 ---@return integer? port
 function Server:address() return self.net:address() end
 
----Stops listening; a task waiting in `accept` gets `"closed"`.
-function Server:close() self.net:close() end
+---Stops listening; a task waiting in `accept` gets `"closed"`, the
+---handshakes under way stop and the clients they had finished close.
+function Server:close()
+    if self.closed then return end
+    self.closed = true
+    self.net:close()
+    for task in pairs(self.handshakes or {}) do task:cancel() end
+    while self.results do
+        local item = self.results:try_receive()
+        if not item then break end
+        if item[1] then item[1]:close() end
+    end
+end
 
 ---The descriptor.
 ---@return integer
