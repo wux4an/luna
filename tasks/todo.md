@@ -12,7 +12,7 @@ touches green (also as binaries), one commit.
   - Acceptance: round trips (levels, sizes, pieces), the tools' files,
     every error code, `max` and the bomb, multi-member gzip, `flush`,
     reproducible output, `detect`.
-- [ ] **T4: zstd**
+- [x] **T4: zstd**
   - Acceptance: the same, plus the window limit.
 - [ ] **T5: brotli**
   - Acceptance: the same, plus brotli's test data.

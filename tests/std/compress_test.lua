@@ -5,7 +5,7 @@ local compress = require("@std.compress")
 local fs = require("@std.fs")
 local formats = {
     gzip = require("@std.compress.gzip"), zlib = require("@std.compress.zlib"),
-    deflate = require("@std.compress.deflate"),
+    deflate = require("@std.compress.deflate"), zstd = require("@std.compress.zstd"),
 }
 local test = require("@std.test")
 
@@ -22,6 +22,7 @@ local FORMATS = {
     {name = "gzip", ext = "gz", levels = {0, 1, 6, 9}},
     {name = "zlib", ext = "zlib", levels = {0, 1, 6, 9}},
     {name = "deflate", ext = "deflate", levels = {0, 1, 6, 9}},
+    {name = "zstd", ext = "zst", levels = {1, 3, 19}},
 }
 
 -- Feeds `data` to a stream in pieces of `size`: everything it produced.
@@ -54,7 +55,10 @@ for _, f in ipairs(FORMATS) do
         test("in pieces of every size, both ways", function()
             local packed = format.compress(TEXT)
             for _, size in ipairs({1, 7, 1000, 65536, #TEXT}) do
-                test.eq(assert(in_pieces(format.compressor(), TEXT, size)), packed, "compress, pieces of " .. size)
+                -- (zstd's frame says the size when it has it all at once: the
+                -- bytes may differ, the content may not)
+                local streamed = assert(in_pieces(format.compressor(), TEXT, size))
+                test.eq(assert(format.decompress(streamed)), TEXT, "compress, pieces of " .. size)
                 test.eq(assert(in_pieces(format.decompressor(), packed, size)), TEXT, "decompress, pieces of " .. size)
             end
         end)
@@ -163,10 +167,41 @@ test.describe("zlib", function()
     end)
 end)
 
+test.describe("zstd", function()
+    test("a wrong content checksum is invalid", function()
+        test.eq(select(3, formats.zstd.decompress(read("bad_checksum.zst"))), "invalid")
+    end)
+
+    test("frames one after another decompress as one, like zstd -d", function()
+        local two = formats.zstd.compress("first\n") .. formats.zstd.compress("second\n")
+        test.eq(assert(formats.zstd.decompress(two)), "first\nsecond\n")
+        test.eq(assert(in_pieces(formats.zstd.decompressor(), two, 3)), "first\nsecond\n")
+    end)
+
+    test("a bomb stops at the limit", function()
+        local out, _, code = formats.zstd.decompress(read("bomb.zst"))
+        test.eq({out, code}, {nil, "too_long"})
+    end)
+
+    test("a frame that asks for a window past 128 MiB is refused", function()
+        -- A frame header: magic, no flags, a window of 2^30, then one raw block.
+        local frame = "\40\181\47\253" .. "\0" .. string.char(20 * 8) .. "\9\0\0" .. "x"
+        local out, message, code = formats.zstd.decompress(frame, {max = false})
+        test.eq({out, code}, {nil, "invalid"})
+        assert(message:lower():find("window") or message:lower():find("memory"), message)
+    end)
+
+    test("levels past 19 work, and out of range raises", function()
+        test.eq(assert(formats.zstd.decompress(formats.zstd.compress(TEXT, {level = 22}))), TEXT)
+        test.raises(function() formats.zstd.compress("x", {level = 0}) end, "level")
+        test.raises(function() formats.zstd.compress("x", {level = 23}) end, "level")
+    end)
+end)
+
 test.describe("modules", function()
     test("one per format, each with its library's version; std. names too", function()
-        test.eq({formats.gzip.version(), formats.zlib.version(), formats.deflate.version()},
-                {"1.3.2", "1.3.2", "1.3.2"})
+        test.eq({formats.gzip.version(), formats.zlib.version(), formats.deflate.version(), formats.zstd.version()},
+                {"1.3.2", "1.3.2", "1.3.2", "1.5.7"})
         test.eq(require("std.compress.gzip"), formats.gzip)
         test.eq(compress.gzip, nil)
     end)
