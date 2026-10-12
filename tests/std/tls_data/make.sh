@@ -62,6 +62,15 @@ leaf other_client other_ca clientAuth "DNS:client.example"
 leaf chained intermediate serverAuth "$LOCAL"
 cat chained.pem intermediate.pem > chained_full.pem
 
+# Names only where @std.tls refuses them: the subject's CN (no SAN at
+# all), and a URI entry equal to the host.
+key cn_only.key
+printf 'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\n' > ext.cnf
+openssl req -new -key cn_only.key -subj "/CN=localhost" -out csr.pem
+openssl x509 -req -in csr.pem -CA ca.pem -CAkey ca.key -CAcreateserial -days $DAYS -sha256 -extfile ext.cnf \
+    -out cn_only.pem 2>/dev/null
+leaf uri_only ca serverAuth "URI:localhost"
+
 # A server with an RSA key (TLS 1.2's ECDHE-RSA suites).
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out server_rsa.key 2>/dev/null
 leaf server_rsa ca serverAuth "$LOCAL"

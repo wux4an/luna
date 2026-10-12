@@ -328,6 +328,8 @@ test.describe("verification", function()
         {name = "another name", cert = "wrong_name", reason = "name mismatch"},
         {name = "another CA", cert = "untrusted", reason = "untrusted"},
         {name = "a chain without its intermediate", cert = "chained", reason = "untrusted"},
+        {name = "a name only in the subject's CN", cert = "cn_only", reason = "name mismatch"},
+        {name = "a name only as a URI entry", cert = "uri_only", reason = "name mismatch"},
     }, function(case)
         local port, server = serve(server_opts(case.cert), echo_line)
         local conn, message, code = client(port)
@@ -380,6 +382,156 @@ test.describe("verification", function()
         assert(cert.sha256:match("^%x+$") and #cert.sha256 == 64, cert.sha256)
         test.eq(cert.pin, (assert(fs.read(DATA .. "server.pin")):gsub("%s+$", "")))
         conn:close()
+        server:wait()
+    end)
+end)
+
+test.describe("servers under attack", function()
+    test("a client that connects and leaves is not the server closing", function()
+        local server = assert(tls.listen("127.0.0.1", 0, server_opts("server")))
+        local _, port = server:address()
+        local loop = async.spawn(function()
+            local served, failures = {}, {}
+            while true do
+                local conn, _, code = server:accept()
+                if conn then
+                    served[#served + 1] = echo_line(conn)
+                    conn:close()
+                elseif code == "closed" then
+                    return served, failures
+                else
+                    failures[#failures + 1] = code
+                end
+            end
+        end)
+        assert(net.tcp.connect("127.0.0.1", port)):close()
+        local conn = assert(client(port))
+        assert(conn:write("still here\n"))
+        test.eq(conn:read_line(), "still here")
+        conn:close()
+        server:close()
+        local served, failures = loop:wait()
+        test.eq({served, failures}, {{"still here"}, {"reset"}})
+    end)
+
+    test("silent clients do not hold accept: handshakes run at once", function()
+        local port, server = serve(server_opts("server", {timeout = 5}), echo_line)
+        local silent = {}
+        for i = 1, 4 do silent[i] = assert(net.tcp.connect("127.0.0.1", port)) end
+        local started = async.now()
+        local conn = assert(client(port))
+        assert(conn:write("first\n"))
+        test.eq(conn:read_line(), "first")
+        assert(async.now() - started < 2, "accept waited for the silent clients")
+        conn:close()
+        test.eq(server:wait(), "first")
+        for _, raw in ipairs(silent) do raw:close() end
+    end)
+
+    test("server-side wrap has the default handshake timeout", function()
+        local config = assert(tls.server_config(server_opts("server", {timeout = 0.2})))
+        local listener = assert(net.tcp.listen("127.0.0.1", 0))
+        local _, port = listener:address()
+        local raw = assert(net.tcp.connect("127.0.0.1", port))
+        local accepted = assert(listener:accept({timeout = 10}))
+        local conn, _, code = tls.wrap(accepted, config)
+        test.eq({conn, code}, {nil, "timeout"})
+        raw:close()
+        listener:close()
+    end)
+end)
+
+test.describe("client certificates (mTLS)", function()
+    test("required: a client certificate from the CA passes, the server sees it", function()
+        local port, server = serve(server_opts("server", {client_auth = {ca = CA}}), function(conn)
+            local cert = conn:peer_certificate()
+            echo_line(conn)
+            return cert and cert.subject
+        end)
+        local conn = assert(client(port, {cert = DATA .. "client.pem", key = DATA .. "client.key"}))
+        assert(conn:write("me\n"))
+        test.eq(conn:read_line(), "me")
+        conn:close()
+        test.eq(server:wait(), "CN=client")
+    end)
+
+    test("required: no certificate or another CA's is refused on the server", function()
+        for _, opts in ipairs({{}, {cert = DATA .. "other_client.pem", key = DATA .. "other_client.key"}}) do
+            local port, server = serve(server_opts("server", {client_auth = {ca = CA}}), echo_line)
+            local conn = client(port, opts)
+            if conn then
+                conn:write("x\n")
+                conn:read_line()
+                conn:close()
+            end
+            local _, _, code = server:wait()
+            test.eq(code, "certificate")
+        end
+    end)
+
+    test("optional: an unverified certificate is never shown to the server", function()
+        local port, server = serve(server_opts("server", {client_auth = {ca = CA, required = false}}), function(conn)
+            local cert = conn:peer_certificate()
+            echo_line(conn)
+            return cert == nil
+        end)
+        local conn = assert(client(port, {cert = DATA .. "other_client.pem", key = DATA .. "other_client.key"}))
+        assert(conn:write("x\n"))
+        test.eq(conn:read_line(), "x")
+        conn:close()
+        test.eq(server:wait(), true)
+    end)
+end)
+
+test.describe("sessions", function()
+    -- Connects, reads a line (TLS 1.3's ticket comes first) and returns the
+    -- connection's session and peer certificate.
+    local function session_from(port, opts)
+        local conn = assert(client(port, opts))
+        assert(conn:write("s\n"))
+        assert(conn:read_line())
+        local session, cert = conn:session(), conn:peer_certificate()
+        conn:close()
+        return session, cert
+    end
+
+    test("resumption, with TLS 1.2 and 1.3, also with pins", function()
+        for _, version in ipairs({"1.2", "1.3"}) do
+            local pin = (assert(fs.read(DATA .. "server.pin")):gsub("%s+$", ""))
+            local opts = {versions = {max = version}, pin = pin}
+            local port, server = serve(server_opts("server"), echo_line)
+            local session = assert(session_from(port, opts))
+            server:wait()
+            port, server = serve(server_opts("server"), echo_line)
+            opts.session = session
+            local _, cert = session_from(port, opts)
+            server:wait()
+            if version == "1.2" then assert(cert, "TLS 1.2 keeps the certificate") end
+        end
+    end)
+
+    test("an insecure connection gives no session", function()
+        local port, server = serve(server_opts("untrusted"), echo_line)
+        local conn = assert(tls.connect("localhost", port, {insecure = true, timeout = 10}))
+        assert(conn:write("x\n"))
+        assert(conn:read_line())
+        test.eq(conn:session(), nil)
+        local cert = assert(conn:peer_certificate())
+        test.eq(cert.verified, false)
+        conn:close()
+        server:wait()
+    end)
+
+    test("a session made under other roots is not resumed: the certificate is verified", function()
+        -- A session from a client that trusted the other CA, offered to a
+        -- client that trusts only the test CA, by the same untrusted server.
+        local port, server = serve(server_opts("untrusted"), echo_line)
+        local session = assert(session_from(port, {ca = DATA .. "other_ca.pem", versions = {max = "1.2"}}))
+        server:wait()
+        port, server = serve(server_opts("untrusted"), echo_line)
+        local conn, message, code = client(port, {session = session, versions = {max = "1.2"}})
+        test.eq({conn, code}, {nil, "certificate"})
+        assert(message:find("untrusted", 1, true), message)
         server:wait()
     end)
 end)

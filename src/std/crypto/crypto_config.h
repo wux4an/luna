@@ -109,8 +109,6 @@
 
 #endif
 
-/* Thread-safe: async.thread may use @std.crypto from several threads
- * (docs/specs/std-async.md, decision 27). */
 /* For @std.tls (Mbed TLS's TLS layer): ECDHE with X25519 besides the NIST
  * curves above, TLS 1.3's HKDF steps and TLS 1.2's PRF. */
 #define PSA_WANT_ALG_ECDH 1
@@ -124,5 +122,7 @@
 #define MBEDTLS_HAVE_TIME
 #define MBEDTLS_HAVE_TIME_DATE
 
+/* Thread-safe: async.thread may use @std.crypto from several threads
+ * (docs/specs/std-async.md, decision 27). */
 #define MBEDTLS_THREADING_C
 #define MBEDTLS_THREADING_PTHREAD

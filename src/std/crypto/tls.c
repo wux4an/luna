@@ -376,6 +376,30 @@ static int name_matches(const char *pattern, const char *name) {
     return dot && dot != name && strcasecmp(dot, pattern + 1) == 0;
 }
 
+/* A host name a client may send as SNI: labels of letters, digits, "-" and
+ * "_" of 1 to 63 bytes, at most 253 in all. Anything else (control
+ * characters, "/", "..") never reaches conn:hostname(): the handshake fails. */
+static int valid_host(const unsigned char *name, size_t length) {
+    if (length == 0 || length > 253)
+        return 0;
+    size_t label = 0;
+    for (size_t i = 0; i < length; ++i) {
+        unsigned char c = name[i];
+        if (c == '.') {
+            if (label == 0)
+                return 0;
+            label = 0;
+        } else if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' ||
+                   c == '_') {
+            if (++label > 63)
+                return 0;
+        } else {
+            return 0;
+        }
+    }
+    return label > 0;
+}
+
 typedef struct Conn Conn;
 static int sni_callback(void *p, mbedtls_ssl_context *ssl, const unsigned char *name, size_t length);
 static int verify_callback(void *p, mbedtls_x509_crt *crt, int depth, uint32_t *flags);
@@ -564,10 +588,12 @@ struct Conn {
     int err;                /* errno of the last failed recv/send */
     int failed;             /* a fatal error: nothing more but close */
     int peer_closed;        /* close_notify arrived: every read is the end */
-    const void *pending;    /* a write Mbed TLS has not finished: its data */
-    size_t pending_length;  /*   and length (the next call must repeat them) */
+    const void *pending;    /* a write Mbed TLS has not finished: its data, */
+    size_t pending_length;  /*   length (the next call must repeat them) */
+    int pending_ref;        /*   and the string held, so its address stays its own */
     unsigned char ip[16];   /* a client's peer given as an address */
     size_t ip_length;
+    char host[256];         /* a client's peer given as a name */
     char sni[256];          /* a server's: the name the client asked for */
     unsigned char *session; /* the last session to resume, saved */
     size_t session_length;
@@ -581,7 +607,9 @@ static Conn *check_conn(lua_State *L) {
     return conn;
 }
 
-static void conn_free(Conn *conn) {
+static void conn_free(lua_State *L, Conn *conn) {
+    luaL_unref(L, LUA_REGISTRYINDEX, conn->pending_ref);
+    conn->pending_ref = LUA_NOREF;
     if (conn->ready) {
         mbedtls_ssl_free(&conn->ssl);
         conn->ready = 0;
@@ -598,13 +626,13 @@ static void conn_free(Conn *conn) {
 }
 
 static int conn_gc(lua_State *L) {
-    conn_free(luaL_checkudata(L, 1, CONN_META));
+    conn_free(L, luaL_checkudata(L, 1, CONN_META));
     return 0;
 }
 
 /* conn:free(): releases the context now (the descriptor is net's). */
 static int conn_close(lua_State *L) {
-    conn_free(luaL_checkudata(L, 1, CONN_META));
+    conn_free(L, luaL_checkudata(L, 1, CONN_META));
     return 0;
 }
 
@@ -702,7 +730,7 @@ static void export_keys(void *p, mbedtls_ssl_key_export_type type, const unsigne
 static int sni_callback(void *p, mbedtls_ssl_context *ssl, const unsigned char *name, size_t length) {
     Config *config = p;
     Conn *conn = mbedtls_ssl_get_user_data_p(ssl);
-    if (length == 0 || length >= sizeof conn->sni || memchr(name, 0, length))
+    if (!valid_host(name, length))
         return -1;
     memcpy(conn->sni, name, length);
     conn->sni[length] = 0;
@@ -721,26 +749,38 @@ static int sni_callback(void *p, mbedtls_ssl_context *ssl, const unsigned char *
     return -1;
 }
 
+/* A dNSName entry against the host: equal ignoring case, or "*." and a
+ * host whose first label (not empty) is followed by exactly the rest. */
+static int dns_matches(const unsigned char *entry, size_t length, const char *host) {
+    size_t host_length = strlen(host);
+    if (length == host_length && strncasecmp((const char *)entry, host, length) == 0)
+        return 1;
+    if (length < 3 || entry[0] != '*' || entry[1] != '.')
+        return 0;
+    const char *dot = strchr(host, '.');
+    return dot && dot != host && (size_t)(host + host_length - dot) == length - 1 &&
+           strncasecmp(dot, (const char *)entry + 1, length - 1) == 0;
+}
+
 /* A client's check of the peer's own certificate (depth 0), besides Mbed
- * TLS's: names come from the subject alternative names only (never the
- * subject's CN), and a peer given as an address must have it as an iPAddress
- * entry (an address is never sent as SNI). */
+ * TLS's: the name must be one of its subject alternative names of the right
+ * kind: a dNSName for a host name (never the subject's CN, which Mbed TLS
+ * falls back to, nor a URI it also accepts), an iPAddress for an address
+ * (never sent as SNI). */
 static int verify_callback(void *p, mbedtls_x509_crt *crt, int depth, uint32_t *flags) {
     Conn *conn = p;
     if (depth != 0)
         return 0;
-    if (!mbedtls_x509_crt_has_ext_type(crt, MBEDTLS_X509_EXT_SUBJECT_ALT_NAME)) {
-        *flags |= MBEDTLS_X509_BADCERT_CN_MISMATCH;
-        return 0;
-    }
-    if (conn->ip_length) {
+    if (mbedtls_x509_crt_has_ext_type(crt, MBEDTLS_X509_EXT_SUBJECT_ALT_NAME)) {
         for (const mbedtls_x509_sequence *san = &crt->subject_alt_names; san; san = san->next) {
-            if ((san->buf.tag & MBEDTLS_ASN1_TAG_VALUE_MASK) == MBEDTLS_X509_SAN_IP_ADDRESS &&
-                san->buf.len == conn->ip_length && memcmp(san->buf.p, conn->ip, conn->ip_length) == 0)
+            int tag = san->buf.tag & MBEDTLS_ASN1_TAG_VALUE_MASK;
+            if (conn->ip_length ? tag == MBEDTLS_X509_SAN_IP_ADDRESS && san->buf.len == conn->ip_length &&
+                                      memcmp(san->buf.p, conn->ip, conn->ip_length) == 0
+                                : tag == MBEDTLS_X509_SAN_DNS_NAME && dns_matches(san->buf.p, san->buf.len, conn->host))
                 return 0;
         }
-        *flags |= MBEDTLS_X509_BADCERT_CN_MISMATCH;
     }
+    *flags |= MBEDTLS_X509_BADCERT_CN_MISMATCH;
     return 0;
 }
 
@@ -762,6 +802,7 @@ static int config_conn(lua_State *L) {
     Conn *conn = lua_newuserdata(L, sizeof *conn);
     memset(conn, 0, sizeof *conn);
     conn->fd = fd;
+    conn->pending_ref = LUA_NOREF;
     luaL_getmetatable(L, CONN_META);
     lua_setmetatable(L, -2);
     conn->config = box->config;
@@ -778,6 +819,8 @@ static int config_conn(lua_State *L) {
             r = mbedtls_ssl_set_hostname(&conn->ssl, NULL);
         } else {
             r = mbedtls_ssl_set_hostname(&conn->ssl, hostname);
+            if (hostname && strlen(hostname) < sizeof conn->host)
+                memcpy(conn->host, hostname, strlen(hostname) + 1);
         }
         if (!box->config->insecure)
             mbedtls_ssl_set_verify(&conn->ssl, verify_callback, conn);
@@ -792,7 +835,7 @@ static int config_conn(lua_State *L) {
         mbedtls_ssl_session_free(&saved);
     }
     if (r != 0) {
-        conn_free(conn);
+        conn_free(L, conn);
         error_text(r, why, sizeof why);
         return luna_std_fail(L, "tls", "invalid", "%s", why);
     }
@@ -871,9 +914,10 @@ static int push_wait(lua_State *L, int r) {
     return 2;
 }
 
+/* Only the socket is waited for: nothing asynchronous or restartable is
+ * configured, so Mbed TLS's other "in progress" answers are errors. */
 static int is_wait(int r) {
-    return r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE ||
-           r == MBEDTLS_ERR_SSL_ASYNC_IN_PROGRESS || r == MBEDTLS_ERR_SSL_CRYPTO_IN_PROGRESS;
+    return r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE;
 }
 
 static int unusable(lua_State *L, const char *func) {
@@ -963,7 +1007,8 @@ static int conn_recv(lua_State *L) {
 /* conn:send(data, from) -> count | false, "r" | "w" | nil, message, code.
  * After false, Mbed TLS must get the same data again: a different write
  * then (one that timed out and was abandoned) breaks the connection rather
- * than send what the caller believes unsent. */
+ * than send what the caller believes unsent. The string is held meanwhile,
+ * so no other string can take its address. */
 static int conn_send(lua_State *L) {
     Conn *conn = check_conn(L);
     size_t size;
@@ -983,12 +1028,18 @@ static int conn_send(lua_State *L) {
         save_session(conn);
     if (r >= 0) {
         conn->pending = NULL;
+        luaL_unref(L, LUA_REGISTRYINDEX, conn->pending_ref);
+        conn->pending_ref = LUA_NOREF;
         lua_pushinteger(L, r);
         return 1;
     }
     if (is_wait(r)) {
-        conn->pending = at;
-        conn->pending_length = length;
+        if (!conn->pending) {
+            conn->pending = at;
+            conn->pending_length = length;
+            lua_pushvalue(L, 2);
+            conn->pending_ref = luaL_ref(L, LUA_REGISTRYINDEX);
+        }
         return push_wait(L, r);
     }
     return push_error(L, conn, "write", r);
@@ -1053,7 +1104,8 @@ static void push_sha256(lua_State *L, const unsigned char *data, size_t length) 
 }
 
 /* conn:peer_certificate() -> {subject, issuer, sans, not_before, not_after,
- * sha256 (raw, of the DER), spki_sha256 (raw, of the public key), der} | nil */
+ * sha256 (raw, of the DER), spki_sha256 (raw, of the public key), der,
+ * verified (the chain and the name were checked and passed)} | nil */
 static int conn_peer_certificate(lua_State *L) {
     Conn *conn = check_conn(L);
     const mbedtls_x509_crt *crt = mbedtls_ssl_get_peer_cert(&conn->ssl);
@@ -1097,6 +1149,8 @@ static int conn_peer_certificate(lua_State *L) {
     lua_setfield(L, -2, "spki_sha256");
     lua_pushlstring(L, (const char *)crt->raw.p, crt->raw.len);
     lua_setfield(L, -2, "der");
+    lua_pushboolean(L, mbedtls_ssl_get_verify_result(&conn->ssl) == 0);
+    lua_setfield(L, -2, "verified");
     return 1;
 }
 
