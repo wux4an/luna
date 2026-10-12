@@ -236,3 +236,148 @@ print(res:body(), package.loaded["@std.async"] == nil)
         fs.remove(dir, {recursive = true})
     end)
 end)
+
+test.describe("the pool", function()
+    test("keep-alive connections are reused; a closed client keeps none", function()
+        local base, state = serve(function() return raw.response(200, "ok") end)
+        local c = client.new()
+        for _ = 1, 5 do test.eq(assert(c:fetch(base .. "/")):body(), "ok") end
+        test.eq(state.connections, 1)
+        c:close()
+        assert(c:fetch(base .. "/"))
+        test.eq(state.connections, 2)
+    end)
+
+    test("a stream closed before its end is never reused", function()
+        local base, state = serve(function() return raw.response(200, ("x"):rep(100000)) end)
+        local c = client.new()
+        local res = assert(c:fetch(base .. "/", {stream = true}))
+        res:read(10)
+        res:close()
+        assert(c:fetch(base .. "/"))
+        test.eq(state.connections, 2)
+    end)
+
+    test("a connection the server closed while idle is replaced, the request sent again", function()
+        local base, state = serve(function(request, conn)
+            conn:write(raw.response(200, request.target))
+            return nil   -- the server hangs up after every answer, without saying so
+        end)
+        local c = client.new()
+        test.eq(assert(c:fetch(base .. "/1")):body(), "/1")
+        test.eq(assert(c:fetch(base .. "/2")):body(), "/2")
+        test.eq(state.connections, 2)
+    end)
+
+    test("Connection: close is honored", function()
+        local base, state = serve(function() return raw.response(200, "bye", {Connection = "close"}) end)
+        local c = client.new()
+        assert(c:fetch(base .. "/"))
+        assert(c:fetch(base .. "/"))
+        test.eq(state.connections, 2)
+    end)
+end)
+
+test.describe("redirects", function()
+    local function redirector(request)
+        local code, rest = request.target:match("^/(%d+)(.*)$")
+        if code then return raw.response(tonumber(code), "", {Location = rest ~= "" and rest or "/done"}) end
+        return raw.response(200, json.encode({method = request.method, target = request.target,
+                                              body = request.body, headers = request.headers}))
+    end
+
+    test("every code; POST becomes GET for 301, 302, 303; 307 and 308 keep it", function()
+        local base = serve(redirector)
+        for _, case in ipairs({{301, "GET", ""}, {302, "GET", ""}, {303, "GET", ""}, {307, "POST", "data"},
+                               {308, "POST", "data"}}) do
+            local res = assert(client.fetch(base .. "/" .. case[1], {method = "POST", body = "data"}))
+            local got = assert(res:json())
+            test.eq({res.redirected, res.url, got.method, got.body}, {true, base .. "/done", case[2], case[3]},
+                    tostring(case[1]))
+        end
+    end)
+
+    test("relative locations, chains, the limit, and redirects = 0", function()
+        local base = serve(redirector)
+        test.eq(assert(assert(client.fetch(base .. "/302/301/done2")):json()).target, "/done2")
+        local _, message, code = client.fetch(base .. "/302/302/302/done", {redirects = 2})
+        test.eq(code, "redirects")
+        assert(message:find("2", 1, true), message)
+        local res = assert(client.fetch(base .. "/302", {redirects = 0}))
+        test.eq({res.status, res.headers.location, res.redirected}, {302, "/done", false})
+    end)
+
+    test("another origin gets no Authorization or Cookie", function()
+        local other = serve(redirector)
+        local base = serve(function(request)
+            if request.target == "/away" then return raw.response(302, "", {Location = other .. "/done"}) end
+            return redirector(request)
+        end)
+        local got = assert(assert(client.fetch(base .. "/away", {headers = {Authorization = "Bearer s",
+                                                                            Cookie = "id=1", ["X-Keep"] = "k"}})):json())
+        test.eq({got.headers.authorization, got.headers.cookie, got.headers["x-keep"]}, {nil, nil, "k"})
+        got = assert(assert(client.fetch(base .. "/302", {headers = {Authorization = "Bearer s"}})):json())
+        test.eq(got.headers.authorization, "Bearer s")
+    end)
+
+    test("a body that cannot be sent twice returns the 307 itself", function()
+        local base = serve(redirector)
+        local sent = false
+        local res = assert(client.fetch(base .. "/307", {method = "POST", body = function()
+            if sent then return nil end
+            sent = true
+            return "once"
+        end}))
+        test.eq(res.status, 307)
+    end)
+end)
+
+test.describe("retries", function()
+    test("idempotent requests are retried on the codes asked, then answered", function()
+        local count = 0
+        local base = serve(function()
+            count = count + 1
+            if count < 3 then return raw.response(503, "busy") end
+            return raw.response(200, "at last")
+        end)
+        local res = assert(client.fetch(base .. "/", {retry = {max = 3, on = {503}, max_delay = 0.01}}))
+        test.eq({res:body(), count}, {"at last", 3})
+    end)
+
+    test("a POST is not retried unless it carries an Idempotency-Key", function()
+        local count = 0
+        local base = serve(function()
+            count = count + 1
+            return raw.response(503, "busy")
+        end)
+        local retry = {max = 2, on = {503}, max_delay = 0.01}
+        test.eq(assert(client.fetch(base .. "/", {method = "POST", body = "x", retry = retry})).status, 503)
+        test.eq(count, 1)
+        test.eq(assert(client.fetch(base .. "/", {method = "POST", body = "x", retry = retry,
+                                                  headers = {["Idempotency-Key"] = "k1"}})).status, 503)
+        test.eq(count, 4)
+    end)
+
+    test("network errors by code; Retry-After past max_delay stops", function()
+        local server = assert(net.tcp.listen("127.0.0.1", 0))
+        local _, port = server:address()
+        server:close()
+        local started = os.time()
+        test.eq(select(3, client.fetch(("http://127.0.0.1:%d/"):format(port),
+                                       {retry = {max = 2, on = {"refused"}, max_delay = 0.01}})), "refused")
+        local count = 0
+        local base = serve(function()
+            count = count + 1
+            return raw.response(429, "slow down", {["Retry-After"] = "3600"})
+        end)
+        test.eq(assert(client.fetch(base .. "/", {retry = {max = 3, on = {429}, max_delay = 1}})).status, 429)
+        test.eq(count, 1)
+        assert(os.time() - started < 5)
+    end)
+
+    test("bad retry options raise", function()
+        test.raises(function() client.fetch("http://x/", {retry = {max = -1}}) end, "retry")
+        test.raises(function() client.fetch("http://x/", {retry = {on = {"sometimes"}}}) end, "retry")
+        test.raises(function() client.fetch("http://x/", {retry = {backoff = "random"}}) end, "backoff")
+    end)
+end)

@@ -272,14 +272,20 @@ end
 ---@field package decompress boolean
 ---@field package tls table?
 ---@field package unix string?
+---@field package redirects integer
+---@field package retry table?
+---@field package idle table<string, table[]>
+---@field package per_host integer
+---@field package pool_idle number
 local Client = {}
 Client.__index = Client
 
 local FETCH = {method = true, headers = true, query = true, body = true, json = true, form = true, multipart = true,
                timeout = true, connect_timeout = true, stream = true, max_response_bytes = true, decompress = true,
-               tls = true}
+               tls = true, redirects = true, retry = true}
 local NEW = {base_url = true, headers = true, query = true, timeout = true, connect_timeout = true,
-             max_response_bytes = true, decompress = true, tls = true, unix = true}
+             max_response_bytes = true, decompress = true, tls = true, unix = true, redirects = true, retry = true,
+             pool = true}
 
 local function merge_headers(h, extra, func, level)
     if extra == nil then return end
@@ -339,20 +345,85 @@ local function body_of(opts, func, level)
     bad(func, "body: a string, a function or a reader expected", level + 1)
 end
 
--- The connection to an origin: {conn, reader}, or nil, message, code.
-local function connect(self, target, deadline, tls_opts)
+local IDEMPOTENT = {GET = true, HEAD = true, OPTIONS = true, PUT = true, DELETE = true, TRACE = true}
+local REDIRECTS = {[301] = true, [302] = true, [303] = true, [307] = true, [308] = true}
+local RETRY = {max = true, on = true, backoff = true, max_delay = true, methods = true}
+local ERROR_CODES = {timeout = true, refused = true, reset = true, closed = true, not_found = true,
+                     unreachable = true, tls = true}
+
+-- A retry policy from options: {max, on_status, on_code, backoff, max_delay, methods}.
+local function retry_policy(given, func, level)
+    if given == nil then return nil end
+    if type(given) ~= "table" then bad(func, "retry: a table expected", level + 1) end
+    options.check(given, RETRY, func .. " (retry)", level + 1)
+    local policy = {max = given.max or 0, on_status = {}, on_code = {}, backoff = given.backoff or "exponential",
+                    max_delay = given.max_delay or 30}
+    if type(policy.max) ~= "number" or policy.max % 1 ~= 0 or policy.max < 0 then
+        bad(func, "retry.max: a whole number of retries expected", level + 1)
+    end
+    for _, item in ipairs(given.on or {502, 503, 504, "timeout", "refused"}) do
+        if type(item) == "number" and item >= 100 and item <= 599 then
+            policy.on_status[item] = true
+        elseif ERROR_CODES[item] then
+            policy.on_code[item] = true
+        else
+            bad(func, ("retry.on: a status code or an error code (timeout, refused…) expected, got %s"):format(
+                tostring(item)), level + 1)
+        end
+    end
+    if policy.backoff ~= "exponential" and policy.backoff ~= "constant" then
+        bad(func, "retry.backoff: \"exponential\" or \"constant\" expected", level + 1)
+    end
+    options.seconds(policy.max_delay, "retry.max_delay", func, level + 1)
+    if given.methods ~= nil then
+        if type(given.methods) ~= "table" then bad(func, "retry.methods: a list of methods expected", level + 1) end
+        policy.methods = {}
+        for _, m in ipairs(given.methods) do policy.methods[m] = true end
+    end
+    return policy
+end
+
+-- The pool: idle connections per origin, the most recent first.
+local function take_idle(self, key)
+    local list = self.idle[key]
+    if not list then return nil end
+    local now = time.monotonic()
+    while #list > 0 do
+        local entry = table.remove(list)
+        if now - entry.used < self.pool_idle then return entry end
+        entry.conn:close()
+    end
+    return nil
+end
+
+local function put_idle(self, key, entry)
+    local list = self.idle[key]
+    if not list then
+        list = {}
+        self.idle[key] = list
+    end
+    if #list >= self.per_host then
+        entry.conn:close()
+        return
+    end
+    entry.used = time.monotonic()
+    list[#list + 1] = entry
+end
+
+-- A new connection to the request's origin: {conn, reader}, or nil, message, code.
+local function connect(self, req, deadline)
     local left = deadline - time.monotonic()
     if left <= 0 then return nil, "http.fetch: timed out", "timeout" end
     local limit = math.min(left, self.connect_timeout)
     local conn, message, code
     if self.unix then
         conn, message, code = net.unix.connect(self.unix)
-    elseif target.scheme == "https" then
+    elseif req.scheme == "https" then
         local opts = {timeout = limit, alpn = {"http/1.1"}}
-        for key, value in pairs(tls_opts or {}) do opts[key] = value end
-        conn, message, code = tls.connect(target.host, target.port, opts)
+        for key, value in pairs(req.tls or {}) do opts[key] = value end
+        conn, message, code = tls.connect(req.host, req.port, opts)
     else
-        conn, message, code = net.tcp.connect(target.host, target.port, {timeout = limit})
+        conn, message, code = net.tcp.connect(req.host, req.port, {timeout = limit})
     end
     if not conn then return fail("fetch", message, code) end
     return {conn = conn, reader = h1.reader(conn, "response", LIMITS)}
@@ -365,6 +436,160 @@ local function send(entry, data, deadline)
     local ok, message, code = entry.conn:write(data, {timeout = left})
     if not ok then return fail("fetch", message, code) end
     return true
+end
+
+-- Sends the request's head and body on `entry`.
+local function send_request(req, entry, deadline)
+    local body = req.body()
+    local h = req.headers
+    if type(body) == "string" then
+        if #body > 0 or req.method == "POST" or req.method == "PUT" or req.method == "PATCH" then
+            h:set("Content-Length", #body)
+        else
+            h:remove("Content-Length")
+        end
+        h:remove("Transfer-Encoding")
+    elseif body then
+        h:remove("Content-Length")
+        h:set("Transfer-Encoding", "chunked")
+    else
+        h:remove("Content-Length")
+        h:remove("Transfer-Encoding")
+    end
+    local head = h1.request_head(req.method, req.target, h)
+    if type(body) == "string" and #body <= 65536 then return send(entry, head .. body, deadline) end
+    local ok, message, code = send(entry, head, deadline)
+    if not ok then return nil, message, code end
+    if type(body) == "string" then return send(entry, body, deadline) end
+    if not body then return true end
+    while true do
+        local piece = body()
+        if piece == nil then return send(entry, h1.last_chunk(), deadline) end
+        if type(piece) ~= "string" then error("http.fetch: the body's source gave a " .. type(piece), 0) end
+        if #piece > 0 then
+            ok, message, code = send(entry, h1.chunk(piece), deadline)
+            if not ok then return nil, message, code end
+        end
+    end
+end
+
+-- One exchange on one URL: the response (its head read), or nil, message, code.
+local function exchange(self, req, deadline)
+    local key = (self.unix and "unix:" .. self.unix .. "|" or "") .. req.scheme .. "://" .. req.host .. ":" .. req.port
+    for attempt = 1, 2 do
+        local entry = take_idle(self, key)
+        local reused = entry ~= nil
+        local message, code
+        if not entry then
+            entry, message, code = connect(self, req, deadline)
+            if not entry then return nil, message, code end
+        end
+        local function close() entry.conn:close() end
+        local ok
+        ok, message, code = send_request(req, entry, deadline)
+        local response
+        if ok then
+            local reader = entry.reader
+            while true do
+                if req.method == "HEAD" then reader:skip_body() end
+                local left = deadline - time.monotonic()
+                if left <= 0 then
+                    response, message, code = nil, "http.fetch: timed out", "timeout"
+                    break
+                end
+                response, message, code = reader:head(left)
+                if not response then
+                    if not message then message, code = "http.fetch: the server closed the connection", "closed" end
+                    break
+                end
+                if response.status >= 200 or response.status == 101 then break end
+                while reader:body(left) do end   -- 1xx: an interim response
+            end
+        end
+        if response then
+            local reader = entry.reader
+            local res = setmetatable({status = response.status,
+                                      ok = response.status >= 200 and response.status < 300,
+                                      headers = response.headers, url = req.href, redirected = false,
+                                      version = response.version, reason = response.reason, _reader = reader,
+                                      _received = 0, _max = req.max, _buffer = ""}, Response)
+            res._timeout = function()
+                local left = deadline - time.monotonic()
+                return left > 0 and left or 0.001
+            end
+            res._release = function(reusable)
+                if reusable then put_idle(self, key, entry) else close() end
+            end
+            local encoding = req.decompress
+                and (response.headers["content-encoding"] or ""):lower():match("^%s*(%S+)%s*$")
+            local decoder = encoding and decoders()[encoding]
+            if decoder then res._decoder = decoder.decompressor({max = req.max}) end
+            if not reader.in_body then res:_finish(true) end
+            return res
+        end
+        close()
+        -- A reused connection the server had closed while it was idle: the
+        -- request did not reach it, so it goes again on a new connection.
+        local stale = reused and (code == "closed" or code == "reset")
+        if not (stale and req.replayable and attempt == 1) then return fail("fetch", message, code) end
+    end
+end
+
+-- Reads (a little of) a response that will not be returned, so its
+-- connection can be reused, or closes it.
+local function discard(res)
+    if res._done then return end
+    local length = tonumber(res.headers["content-length"] or "")
+    if length and length <= 65536 then
+        res:_load()
+    else
+        res:close()
+    end
+end
+
+-- Seconds a Retry-After asks for, or nil.
+local function retry_after(res)
+    local value = res.headers["retry-after"]
+    if not value then return nil end
+    local seconds = tonumber(value:match("^%s*(%d+)%s*$") or "")
+    if seconds then return seconds end
+    local dates = require("@std.http.internal.dates")
+    local at = dates.parse(value)
+    return at and math.max(0, at - os.time()) or nil
+end
+
+-- The exchange with the retries the policy allows.
+local function with_retries(self, req, deadline)
+    local policy = req.retry
+    local res, message, code = exchange(self, req, deadline)
+    if not policy or policy.max == 0 or not req.replayable then return res, message, code end
+    local allowed = policy.methods and policy.methods[req.method]
+        or (not policy.methods and (IDEMPOTENT[req.method] or req.headers["idempotency-key"] ~= nil))
+    if not allowed then return res, message, code end
+    for attempt = 1, policy.max do
+        local again = (res and policy.on_status[res.status]) or (not res and policy.on_code[code])
+        if not again then return res, message, code end
+        local delay = policy.backoff == "constant" and policy.max_delay
+            or math.min(policy.max_delay, 0.5 * 2 ^ (attempt - 1)) * math.random()
+        if res then
+            local asked = retry_after(res)
+            if asked then
+                if asked > policy.max_delay then return res end
+                delay = asked
+            end
+        end
+        if time.monotonic() + delay >= deadline then return res, message, code end
+        if res then discard(res) end
+        time.sleep(delay)
+        res, message, code = exchange(self, req, deadline)
+    end
+    return res, message, code
+end
+
+local SENSITIVE = {"Authorization", "Cookie", "Proxy-Authorization"}
+
+local function origin_of(parsed)
+    return parsed.scheme .. "://" .. parsed.host
 end
 
 local function fetch(self, u, opts, level)
@@ -391,6 +616,15 @@ local function fetch(self, u, opts, level)
         or self.max_response_bytes
     local decompress = self.decompress
     if opts.decompress ~= nil then decompress = opts.decompress end
+    local redirects = self.redirects
+    if opts.redirects ~= nil then
+        redirects = opts.redirects
+        if type(redirects) ~= "number" or redirects % 1 ~= 0 or redirects < 0 then
+            bad(func, "redirects: a whole number expected", level)
+        end
+    end
+    local retry = self.retry
+    if opts.retry ~= nil then retry = retry_policy(opts.retry, func, level) end
 
     local query = parsed.query
     for _, extra in pairs({self.query or false, opts.query or false}) do
@@ -399,11 +633,7 @@ local function fetch(self, u, opts, level)
             query = query and query ~= "" and query .. "&" .. encoded or encoded
         end
     end
-    local target = parsed.path .. (query and "?" .. query or "")
-    if query then
-        local with = parsed.scheme .. "://" .. parsed.host .. target
-        href = with
-    end
+    if query then href = parsed.scheme .. "://" .. parsed.host .. parsed.path .. "?" .. query end
 
     local h = headers.new()
     h:add("Host", parsed.host)
@@ -412,76 +642,61 @@ local function fetch(self, u, opts, level)
     if decompress then h:add("Accept-Encoding", accept_encoding()) end
     merge_headers(h, self.headers, func, level)
     merge_headers(h, opts.headers, func, level)
-    local body, content_type = body_of(opts, func, level)
+    -- The body, made again for each attempt when it can be (a string, JSON,
+    -- a form, multipart); a function or a reader is sent once.
+    local first, content_type = body_of(opts, func, level)
     if content_type and not h["content-type"] then h:add("Content-Type", content_type) end
-    if type(body) == "string" then
-        if #body > 0 or method == "POST" or method == "PUT" or method == "PATCH" then
-            h:set("Content-Length", #body)
+    local replayable = first == nil or type(first) == "string" or opts.multipart ~= nil
+    local used = false
+    local function body()
+        if not used then
+            used = true
+            return first
         end
-    elseif body then
-        h:set("Transfer-Encoding", "chunked")
+        if opts.multipart ~= nil then return (body_of(opts, func, level)) end
+        return first
     end
 
+    local req = {method = method, href = href, scheme = parsed.scheme, host = parsed.hostname:gsub("^%[(.*)%]$", "%1"),
+                 port = parsed.port or (parsed.scheme == "https" and 443 or 80),
+                 target = parsed.path .. (query and "?" .. query or ""), headers = h, body = body,
+                 replayable = replayable, max = max, decompress = decompress, retry = retry,
+                 tls = opts.tls or self.tls}
     local deadline = time.monotonic() + timeout
-    local host = parsed.hostname:gsub("^%[(.*)%]$", "%1")
-    local port = parsed.port or (parsed.scheme == "https" and 443 or 80)
-    local entry, message, code = connect(self, {scheme = parsed.scheme, host = host, port = port}, deadline,
-                                         opts.tls or self.tls)
-    if not entry then return nil, message, code end
-    local function close() entry.conn:close() end
-
-    local head = h1.request_head(method, target, h)
-    local ok
-    if type(body) == "string" and #body <= 65536 then
-        ok, message, code = send(entry, head .. body, deadline)
-    else
-        ok, message, code = send(entry, head, deadline)
-        if ok and type(body) == "string" then
-            ok, message, code = send(entry, body, deadline)
-        elseif ok and body then
-            while ok do
-                local piece = body()
-                if piece == nil then
-                    ok, message, code = send(entry, h1.last_chunk(), deadline)
-                    break
-                end
-                if type(piece) ~= "string" then close() bad(func, "body: the source gave a non-string", level) end
-                if #piece > 0 then ok, message, code = send(entry, h1.chunk(piece), deadline) end
-            end
-        end
-    end
-    if not ok then close() return nil, message, code end
-
-    local reader = entry.reader
-    local response
+    local res, message, code
+    local hops = 0
     while true do
-        if method == "HEAD" then reader:skip_body() end
-        local left = deadline - time.monotonic()
-        if left <= 0 then close() return nil, "http.fetch: timed out", "timeout" end
-        response, message, code = reader:head(left)
-        if not response then
-            close()
-            if not message then return nil, "http.fetch: the server closed the connection", "closed" end
-            return fail(func, message, code)
+        res, message, code = with_retries(self, req, deadline)
+        if not res then return nil, message, code end
+        local location = REDIRECTS[res.status] and res.headers.location
+        if not location or redirects == 0 then break end
+        local status = res.status
+        if (status == 307 or status == 308) and not req.replayable then break end
+        if hops == redirects then
+            res:close()
+            return nil, ("http.fetch: more than %d redirects"):format(redirects), "redirects"
         end
-        if response.status >= 200 or response.status == 101 then break end
-        -- 1xx: an interim response; its (empty) body ends it.
-        while reader:body(left) do end
+        local next_href = url.resolve(req.href, location)
+        local next_url = next_href and url.parse(next_href)
+        if not next_url or (next_url.scheme ~= "http" and next_url.scheme ~= "https") then break end
+        discard(res)
+        hops = hops + 1
+        if origin_of(next_url) ~= origin_of(url.parse(req.href)) then
+            for _, name in ipairs(SENSITIVE) do h:remove(name) end
+        end
+        if status == 303 and req.method ~= "HEAD" or (status == 301 or status == 302) and req.method == "POST" then
+            req.method = "GET"
+            req.body = function() return nil end
+            req.replayable = true
+            h:remove("Content-Type")
+        end
+        h:set("Host", next_url.host)
+        req.href, req.scheme = next_url.href, next_url.scheme
+        req.host = next_url.hostname:gsub("^%[(.*)%]$", "%1")
+        req.port = next_url.port or (next_url.scheme == "https" and 443 or 80)
+        req.target = next_url.path .. (next_url.query and "?" .. next_url.query or "")
     end
-
-    local res = setmetatable({status = response.status, ok = response.status >= 200 and response.status < 300,
-                              headers = response.headers, url = href, redirected = false, version = response.version,
-                              reason = response.reason, _reader = reader, _received = 0, _max = max, _buffer = ""},
-                             Response)
-    res._timeout = function()
-        local left = deadline - time.monotonic()
-        return left > 0 and left or 0.001
-    end
-    res._release = function() close() end
-    local encoding = decompress and (response.headers["content-encoding"] or ""):lower():match("^%s*(%S+)%s*$")
-    local decoder = encoding and decoders()[encoding]
-    if decoder then res._decoder = decoder.decompressor({max = max}) end
-    if not reader.in_body then res:_finish(true) end
+    res.redirected = hops > 0
     if opts.stream then return res end
     local loaded
     loaded, message, code = res:_load()
@@ -503,6 +718,10 @@ end
 
 ---Closes the client's idle connections.
 function Client:close()
+    for key, list in pairs(self.idle) do
+        for _, entry in ipairs(list) do entry.conn:close() end
+        self.idle[key] = nil
+    end
 end
 
 ---A client with settings for every request: `base_url`, `headers`,
@@ -519,7 +738,25 @@ end
 function M.new(opts)
     opts = options.check(opts, NEW, "client.new")
     local self = setmetatable({timeout = DEFAULTS.timeout, connect_timeout = DEFAULTS.connect_timeout,
-                               max_response_bytes = DEFAULTS.max_response_bytes, decompress = true}, Client)
+                               max_response_bytes = DEFAULTS.max_response_bytes, decompress = true, redirects = 10,
+                               idle = {}, per_host = 16, pool_idle = 90}, Client)
+    if opts.redirects ~= nil then
+        if type(opts.redirects) ~= "number" or opts.redirects % 1 ~= 0 or opts.redirects < 0 then
+            bad("client.new", "redirects: a whole number expected")
+        end
+        self.redirects = opts.redirects
+    end
+    self.retry = retry_policy(opts.retry, "client.new", 1)
+    if opts.pool ~= nil then
+        options.check(opts.pool, {per_host = true, idle = true}, "client.new (pool)")
+        if opts.pool.per_host ~= nil then
+            if type(opts.pool.per_host) ~= "number" or opts.pool.per_host % 1 ~= 0 or opts.pool.per_host < 0 then
+                bad("client.new", "pool.per_host: a whole number expected")
+            end
+            self.per_host = opts.pool.per_host
+        end
+        if opts.pool.idle ~= nil then self.pool_idle = options.seconds(opts.pool.idle, "pool.idle", "client.new") end
+    end
     if opts.base_url ~= nil then
         local parsed = type(opts.base_url) == "string" and url.parse(opts.base_url)
         if not parsed or (parsed.scheme ~= "http" and parsed.scheme ~= "https") then
