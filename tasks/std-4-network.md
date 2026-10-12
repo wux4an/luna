@@ -21,7 +21,7 @@ SQL knowledge, compression and archives.
 | `std-tls` | TLS 1.2/1.3 over a `net` connection: client and server, SNI, ALPN, mTLS, CA store, pinning | std-net, std-crypto | L over crypto's core | ✅ docs/specs/std-tls.md |
 | `std-url` | Parse/build URLs, query strings, percent-encoding, relative resolution (WHATWG) | std-utf8 | L | ✅ docs/specs/std-url.md |
 | `std-compress` | gzip/deflate (zlib), brotli, zstd; streaming | std-bytes | N | ✅ docs/specs/std-compress.md |
-| `std-http` | Client (`http.fetch`, `http.client`) and server (`http.app`, `http.serve`): HTTP/1.1 and 2, WebSocket, SSE, middleware, ACME (decisions below) | std-tls, std-url, std-compress, std-json, std-mime, std-schema, std-template | M | docs/specs/std-http.md |
+| `std-http` | Client (`@std.http.client`) and server (`@std.http.server`), a module per side: HTTP/1.1 and 2, WebSocket, SSE, middleware, ACME (decisions below) | std-tls, std-url, std-compress, std-json, std-mime, std-schema, std-template | M | docs/specs/std-http.md |
 | `std-archive` | tar and zip read/write | std-compress, std-fs | L | |
 | `std-sqlite` | The SQLite driver: open, prepared statements, rows as tables, transactions, int64 rowids, JSON and FTS5, backup | std-int64 | N (SQLite) | |
 | `std-sql` | The ORM over a driver contract: schema, chained queries, relations, transactions, migrations, CLI command (decisions below) | std-sqlite, std-schema, std-embed, std-cli, std-log | L | |
@@ -65,10 +65,11 @@ point. WebSocket is part of `std-http` (no module of its own).
    program that only hashes does not pay for TLS. TF-PSA-Crypto is built
    with `MBEDTLS_THREADING_C` already (docs/specs/std-async.md,
    decision 27).
-10. **One namespace for everything**: `http.app`, `http.serve`,
-    `http.fetch` and `http.client` on top; `http.status.*`,
-    `http.error.*`, `http.middleware.*` below. No `http.get`/`http.post`:
-    every request is `http.fetch(url, {method = …})`.
+10. **Namespaces**: `http.status.*`, `http.error.*`; no
+    `get`/`post` shortcuts: every request is `fetch(url, {method = …})`.
+    The single namespace (`http.app`, `http.fetch`…) became a module per
+    side, as `@std.compress` has one per format (docs/specs/std-http.md,
+    decision 16).
 11. **The whole first version at once**: every protocol, server and
     client feature the session listed, with its configuration, HTTP/2
     included (this replaces "HTTP/1.1 now, HTTP/2 when needed"). HTTP/3
