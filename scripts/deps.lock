@@ -177,6 +177,29 @@ root    = "nghttp2-1.70.0"
 dest    = "src/std/http/deps/nghttp2"
 files   = ["COPYING", "lib/*.c => .", "lib/*.h => .", "lib/includes/nghttp2/*.h => nghttp2"]
 
+# Not C: Mozilla's Public Suffix List, from which scripts/xmake/psl.lua
+# generates @std.http.jar's table (src/std/http/deps/psl/psl.h): a cookie
+# may not be set for a public suffix. Pinned by commit.
+[psl]
+version = "2026-10-07"
+url     = "https://github.com/publicsuffix/list/archive/3929462652695bad04f0a27afb600974014a3c8b.tar.gz"
+sha256  = "31ff090248f6126d57a3d5da70c8b9aabeed9573fec4a84546d1ea33443a83ce"
+license = "MPL-2.0"
+root    = "list-3929462652695bad04f0a27afb600974014a3c8b"
+dest    = "build/psl"
+files   = ["LICENSE", "public_suffix_list.dat"]
+
+# Test data, not code: the Public Suffix List's own test cases, read by
+# tests/std/http_jar_test.lua from the repository root.
+[psl_tests]
+version = "2026-10-07"
+url     = "https://github.com/publicsuffix/list/archive/3929462652695bad04f0a27afb600974014a3c8b.tar.gz"
+sha256  = "31ff090248f6126d57a3d5da70c8b9aabeed9573fec4a84546d1ea33443a83ce"
+license = "CC0-1.0"
+root    = "list-3929462652695bad04f0a27afb600974014a3c8b/tests"
+dest    = "build/testdata/psl"
+files   = ["test_psl.txt"]
+
 # Test data, not code: brotli's test files in its repository (X and
 # X.compressed, the second decompressing to the first), from [brotli]'s
 # archive; read by tests/std/compress_test.lua from the repository root.
