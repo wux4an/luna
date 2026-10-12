@@ -1,0 +1,23 @@
+# Todo: @std.tls
+
+Every task: a failing test first where there is behavior, the suites it
+touches green (also as binaries), one commit.
+
+- [ ] **T1: sources** (scripts/deps.lock, crypto build.conf, mbedtls_config.h, a generator for the bundle)
+  - Acceptance: luna, the bootstrap and `luna build` compile the TLS
+    sources in the crypto core; a binary that uses crypto but not TLS is
+    not bigger than before.
+- [ ] **T2: net's shared buffer** (net.lua)
+  - Acceptance: an internal constructor over a transport; net's tests
+    unchanged and green.
+- [ ] **T3: test certificates** (tests/std/tls_data/)
+- [ ] **T4: handshake and data** (crypto/tls.c, tls.lua, tls_test.lua)
+  - Acceptance: TLS 1.2 and 1.3 on loopback in tasks and without async;
+    every verification failure refused with its reason; ALPN; the
+    reading methods and limits as net's; wrap after plaintext.
+- [ ] Checkpoint 1 (suites, bootstrap, security review)
+- [ ] **T5: servers' options** (SNI certificates, mTLS, encrypted keys, tickets)
+- [ ] **T6: clients' options** (pinning, resumption, insecure, ca, store, SSLKEYLOGFILE)
+- [ ] **T7: introspection** (version, cipher, peer_certificate, hostname, session)
+- [ ] **T8: docs**
+- [ ] Final checkpoint (suites, bootstrap, cross, OpenSSL interop, security review; archive)
