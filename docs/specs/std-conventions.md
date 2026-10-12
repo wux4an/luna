@@ -109,6 +109,12 @@ src/std/<name>/*.c          more C of the module (shared with luna, like embed/m
 - `luna build`: the Lua part is compiled from luna's embedded copy; its
   `require` of the core adds the native module to the binary (compiled
   per target and mode, cached), as a native module used directly.
+- A **part** of a core is an entry of its own, `@std.<name>.native.<part>`
+  (`luaopen_std_<name>_native_<part>`, in any C file of the module), for
+  what only some programs need: `luna build` links the module's object
+  once, and the part's code stays out of a binary that does not require
+  it (sections are collected). `@std.tls` uses `@std.crypto.native.tls`,
+  so a program that only hashes does not carry Mbed TLS.
 
 ## C helper
 

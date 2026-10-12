@@ -111,5 +111,18 @@
 
 /* Thread-safe: async.thread may use @std.crypto from several threads
  * (docs/specs/std-async.md, decision 27). */
+/* For @std.tls (Mbed TLS's TLS layer): ECDHE with X25519 besides the NIST
+ * curves above, TLS 1.3's HKDF steps and TLS 1.2's PRF. */
+#define PSA_WANT_ALG_ECDH 1
+#define PSA_WANT_ECC_MONTGOMERY_255 1
+#define PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_DERIVE 1
+#define PSA_WANT_ALG_HKDF_EXTRACT 1
+#define PSA_WANT_ALG_HKDF_EXPAND 1
+#define PSA_WANT_ALG_TLS12_PRF 1
+/* The clock: without MBEDTLS_HAVE_TIME_DATE, X.509 never checks validity
+ * dates (an expired certificate would pass). Tickets need the time too. */
+#define MBEDTLS_HAVE_TIME
+#define MBEDTLS_HAVE_TIME_DATE
+
 #define MBEDTLS_THREADING_C
 #define MBEDTLS_THREADING_PTHREAD

@@ -39,7 +39,7 @@ end
 -- -> {entry = {path, chunkname, bytecode},
 --     modules = {{name, path, chunkname, bytecode}, ...},  -- DFS, in require order;
 --                                                          -- @std ones have no path
---     natives = {"json", "fs.native", ...},  -- native @std modules and cores of mixed
+--     natives = {"json", "fs.native", "crypto.native.tls", ...},  -- native @std modules, cores of mixed
 --                                            -- ones used, in require order
 --     embeds = {{chunkname, file, dir, line, kind, patterns}, ...},  -- @std.embed declarations
 --     root = <absolute path>,  -- project root, or the entry's directory
@@ -107,10 +107,11 @@ function resolve.program(entry)
 
     -- @std.<x>: std.<x> is an alias the runtime resolves to @std.<x>, so the
     -- module goes into the binary only once, under its canonical name.
-    -- @std.<x>.native is the core of a mixed module: only its own Lua
-    -- (another @std module) may require it (docs/specs/std-conventions.md).
+    -- @std.<x>.native is the core of a mixed module, and @std.<x>.native.<part>
+    -- a part of it with an entry of its own (linked only when required): only
+    -- @std code may require them (docs/specs/std-conventions.md).
     local function add_std(std, name, where, from_std)
-        local core = std:match("^([%w_]+)%.native$")
+        local core = std:match("^([%w_]+)%.native$") or std:match("^([%w_]+)%.native%.[%w_]+$")
         if core then
             if not from_std then
                 return nil, ("%s%s is internal to @std.%s"):format(where, name, core)
