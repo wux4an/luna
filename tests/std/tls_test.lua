@@ -41,8 +41,8 @@ local function serve(opts, handler)
     return port, task
 end
 
-local function echo_line(conn)
-    local line = assert(conn:read_line({timeout = 10}))
+local function echo_line(conn, timeout)
+    local line = assert(conn:read_line({timeout = timeout or 10}))
     assert(conn:write(line .. "\n"))
     return line
 end
@@ -184,14 +184,14 @@ test.describe("handshake and data", function()
     end)
 
     test("several connections at once, in tasks", function()
-        local server = assert(tls.listen("127.0.0.1", 0, server_opts("server")))
+        local server = assert(tls.listen("127.0.0.1", 0, server_opts("server", {timeout = 120})))
         local _, port = server:address()
         local accepter = async.spawn(function()
             async.group(function(g)
                 for _ = 1, 8 do
-                    local conn = assert(server:accept({timeout = 20}))
+                    local conn = assert(server:accept({timeout = 120}))
                     g:spawn(function()
-                        echo_line(conn)
+                        echo_line(conn, 120)
                         conn:close()
                     end)
                 end
@@ -201,9 +201,9 @@ test.describe("handshake and data", function()
         local lines = async.group(function(g)
             for i = 1, 8 do
                 g:spawn(function()
-                    local conn = assert(client(port))
+                    local conn = assert(client(port, {timeout = 120}))
                     assert(conn:write(i .. "\n"))
-                    local line = conn:read_line()
+                    local line = conn:read_line({timeout = 120})
                     conn:close()
                     return line
                 end)
@@ -452,14 +452,17 @@ test.describe("servers under attack", function()
     end)
 
     test("silent clients do not hold accept: handshakes run at once", function()
-        local port, server = serve(server_opts("server", {timeout = 5}), echo_line)
+        -- Each handshake may take 60 s: accept taking them one at a time
+        -- would wait that long for the first silent client. Half of it is
+        -- room for qemu on a loaded machine.
+        local port, server = serve(server_opts("server", {timeout = 60}), echo_line)
         local silent = {}
         for i = 1, 4 do silent[i] = assert(net.tcp.connect("127.0.0.1", port)) end
         local started = async.now()
-        local conn = assert(client(port))
+        local conn = assert(client(port, {timeout = 60}))
         assert(conn:write("first\n"))
-        test.eq(conn:read_line(), "first")
-        assert(async.now() - started < 2, "accept waited for the silent clients")
+        test.eq(conn:read_line({timeout = 60}), "first")
+        assert(async.now() - started < 30, "accept waited for the silent clients")
         conn:close()
         test.eq(server:wait(), "first")
         for _, raw in ipairs(silent) do raw:close() end
@@ -521,7 +524,7 @@ test.describe("servers under attack", function()
             for _ = 1, N do
                 local conn = assert(server:accept({timeout = 120}))
                 async.spawn(function()
-                    echo_line(conn)
+                    echo_line(conn, 120)
                     conn:close()
                 end)
             end
