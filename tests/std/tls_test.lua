@@ -286,6 +286,26 @@ test.describe("ALPN and wrap", function()
     end)
 end)
 
+test.describe("introspection", function()
+    test("a server's hostname: the client's SNI, nil when it connected to an address", function()
+        local port, server = serve(server_opts("server"), function(conn) return conn:hostname() or "none" end)
+        assert(tls.connect("127.0.0.1", port, {ca = CA, timeout = 10})):close()
+        test.eq(server:wait(), "none")
+    end)
+
+    test("a closed connection answers nil, and reading it is closed", function()
+        local port, server = serve(server_opts("server"), idle)
+        local conn = assert(client(port))
+        conn:close()
+        test.eq({conn:version(), conn:cipher(), conn:alpn(), conn:peer_certificate(), conn:session()},
+                {nil, nil, nil, nil, nil})
+        local data, _, code = conn:read()
+        test.eq({data, code}, {nil, "closed"})
+        conn:close()                                    -- again: nothing
+        server:wait()
+    end)
+end)
+
 test.describe("without @std.async", function()
     test("a client in a program without tasks", function()
         local port, server = serve(server_opts("server"), echo_line)
