@@ -8,6 +8,7 @@ local async = require("@std.async")
 local context = require("@std.http.internal.context")
 local dates = require("@std.http.internal.dates")
 local h1 = require("@std.http.internal.h1")
+local headers = require("@std.http.internal.headers")
 local net = require("@std.net")
 local time = require("@std.time")
 
@@ -33,7 +34,7 @@ local NO_BODY = {[204] = true, [304] = true}
 local function write_response(conn, request, res, close, write_timeout)
     local h = res.headers
     local status = res.status
-    if not h:get("Date") then h:set("Date", date()) end
+    if not headers.has(h, "date") then headers.append(h, "Date", date()) end
     if close then h:set("Connection", "close") end
     local opts = {timeout = write_timeout}
     local head_only = request.method == "HEAD" or NO_BODY[status] or status < 200
@@ -58,7 +59,10 @@ local function write_response(conn, request, res, close, write_timeout)
         return true
     end
     local body = res.body or ""
-    if not NO_BODY[status] and status >= 200 then h:set("Content-Length", #body) end
+    if not NO_BODY[status] and status >= 200 then
+        if headers.has(h, "content-length") then h:set("Content-Length", #body)
+        else headers.append(h, "Content-Length", tostring(#body)) end
+    end
     local head = h1.response_head(status, REASON(status) or "", h)
     if head_only then return conn:write(head, opts) end
     if #body <= 65536 then return conn:write(head .. body, opts) end

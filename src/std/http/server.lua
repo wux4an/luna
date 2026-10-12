@@ -84,6 +84,11 @@ local function route_and_run(app, c)
     if route then
         c._params, c._route, c._domain = params, route, domain
         local handlers = route.handlers
+        if #handlers == 1 and #uses == 0 then
+            -- The common case: one handler, no middleware; the caller's
+            -- protected call covers it.
+            return handlers[1](c)
+        end
         final = function()
             return chain(app, c, handlers, 1, function() return nil end)
         end
@@ -103,7 +108,12 @@ end
 
 local function dispatch(app, request, info)
     local c = context.new(app, request, info)
-    local res = chain(app, c, app.pres, 1, function(cc) return route_and_run(app, cc) end)
+    local res
+    if #app.pres == 0 then
+        res = invoke(app, c, function(cc) return route_and_run(app, cc) end)
+    else
+        res = chain(app, c, app.pres, 1, function(cc) return route_and_run(app, cc) end)
+    end
     if res.drop then return nil end
     return res, res.close
 end

@@ -238,14 +238,40 @@ static const llhttp_settings_t h1_settings = {
     .on_message_complete = h1_on_message_complete,
 };
 
+/* The fields as a headers value's lists: {_names, _lower, _values, _n}
+ * (src/std/http/internal/headers.lua sets its metatable). */
 static void h1_push_fields(lua_State *L, H1 *h, int from, int to) {
-    lua_createtable(L, 2 * (to - from), 0);
+    int n = to - from;
+    char lower[256];
+    lua_createtable(L, 0, 4);
+    lua_createtable(L, n, 0);
+    lua_createtable(L, n, 0);
+    lua_createtable(L, n, 0);
     for (int i = from; i < to; ++i) {
-        lua_pushlstring(L, h->buf + h->fields[i].name, h->fields[i].name_len);
-        lua_rawseti(L, -2, 2 * (i - from) + 1);
+        const char *name = h->buf + h->fields[i].name;
+        size_t len = h->fields[i].name_len;
+        lua_pushlstring(L, name, len);
+        lua_rawseti(L, -4, i - from + 1);
+        if (len <= sizeof lower) {
+            for (size_t k = 0; k < len; ++k)
+                lower[k] = (char)(name[k] >= 'A' && name[k] <= 'Z' ? name[k] + 32 : name[k]);
+            lua_pushlstring(L, lower, len);
+        } else {
+            luaL_Buffer b;
+            luaL_buffinit(L, &b);
+            for (size_t k = 0; k < len; ++k)
+                luaL_addchar(&b, (char)(name[k] >= 'A' && name[k] <= 'Z' ? name[k] + 32 : name[k]));
+            luaL_pushresult(&b);
+        }
+        lua_rawseti(L, -3, i - from + 1);
         lua_pushlstring(L, h->buf + h->fields[i].value, h->fields[i].value_len);
-        lua_rawseti(L, -2, 2 * (i - from) + 2);
+        lua_rawseti(L, -2, i - from + 1);
     }
+    lua_setfield(L, -4, "_values");
+    lua_setfield(L, -3, "_lower");
+    lua_setfield(L, -2, "_names");
+    lua_pushinteger(L, n);
+    lua_setfield(L, -2, "_n");
 }
 
 static void h1_push_head(lua_State *L, H1 *h, int complete) {
