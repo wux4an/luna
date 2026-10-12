@@ -286,3 +286,23 @@ test.describe("public suffixes", function()
                 {true, true, false, true})
     end)
 end)
+
+test.describe("multipart, found by review", function()
+    test("transport padding is bounded; fields are bounded in all", function()
+        local data = "--" .. BOUNDARY .. (" "):rep(5000)
+        test.eq(select(3, parse(data, 100)), "invalid")
+        local many = {}
+        for i = 1, 10 do many[i] = ('Content-Disposition: form-data; name="f%d"\r\n\r\n'):format(i) .. ("x"):rep(100) end
+        test.eq(select(3, parse(body(many), 50, {fields_bytes = 500})), "too_long")
+    end)
+
+    test("a file's type cannot carry new lines", function()
+        test.raises(function() multipart.build({f = {content = "x", type = "text/plain\r\n\r\ninjected"}}) end,
+                    "control characters")
+    end)
+
+    test("cookie prefixes are compared without case", function()
+        test.raises(function() cookies.format("__HOST-id", "x", {secure = true}) end, "__Host-")
+        test.eq(cookies.parse_set("a=b; Path=/" .. ("p"):rep(2000)).path, nil)
+    end)
+end)

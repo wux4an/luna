@@ -945,6 +945,22 @@ Proposed here:
     was idle (closed or reset before any byte of the response) is sent
     again once on a new connection, when its body can be sent again.
 
+26. First security review (HTTP/1 and the client), every finding fixed
+    with a test: a pooled connection is reused only with the same TLS
+    options; a 1xx, 204 or 304 response has no body whatever its head
+    says, and nothing is kept before a head; a request on a stale
+    connection goes again only when no byte of a response came and it
+    is idempotent (or carries an Idempotency-Key); an upgraded
+    connection, or one whose peer sent more than its response, is never
+    pooled, and the parser refuses input after an upgrade; an insecure
+    origin leaves Secure cookies alone (RFC 6265bis §5.7) and cookie
+    limits count per site; a proxy never sees a URL's credentials, a
+    proxy setting without a scheme is http and an unusable one is an
+    error, never a direct connection; multipart padding and fields are
+    bounded in all; a part's type cannot carry new lines; cookie
+    prefixes are compared without case; attribute values over 1024
+    bytes are ignored; Unix connects have a timeout.
+
 ## Open questions
 
 - The exact versions are confirmed when each part starts (llhttp,

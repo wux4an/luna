@@ -10,7 +10,9 @@ local random = require("@std.random")
 local M = {}
 
 local DEFAULTS = {files = 16, file_bytes = 32 * 1024 * 1024, field_bytes = 1024 * 1024, fields = 1000,
-                  header_bytes = 8192, memory = 1024 * 1024}
+                  fields_bytes = 8 * 1024 * 1024, header_bytes = 8192, memory = 1024 * 1024}
+-- Transport padding after a delimiter (RFC 2046): a little, then invalid.
+local MAX_PADDING = 1024
 
 ---The boundary of a multipart Content-Type, or nil (RFC 2046: 1 to 70
 ---characters).
@@ -177,6 +179,10 @@ local function part_data(self, data)
         if part.size > self.limits.field_bytes then
             return fail(self, ("a field larger than %d bytes"):format(self.limits.field_bytes), "too_long")
         end
+        self.fields_size = self.fields_size + #data
+        if self.fields_size > self.limits.fields_bytes then
+            return fail(self, ("fields larger than %d bytes in all"):format(self.limits.fields_bytes), "too_long")
+        end
         part.chunks[#part.chunks + 1] = data
     end
     return true
@@ -241,6 +247,7 @@ function Parser:feed(data)
             else
                 -- Transport padding (spaces, tabs) may come before the CRLF.
                 local stop = buf:find("[^ \t]", pos)
+                if (stop or #buf + 1) - pos > MAX_PADDING then return fail(self, "too much padding", "invalid") end
                 if not stop then break end
                 if buf:sub(stop, stop + 1) == "\r\n" then
                     self.state, pos = "headers", stop + 2
@@ -312,7 +319,7 @@ function M.parser(boundary, opts)
     -- The body is read as if it started with CRLF, so the first delimiter
     -- is found like the others.
     return setmetatable({delimiter = "\r\n--" .. boundary, buffer = "\r\n", state = "preamble", limits = limits,
-                         result = result, file_count = 0, field_count = 0}, Parser)
+                         result = result, file_count = 0, field_count = 0, fields_size = 0}, Parser)
 end
 
 -- Building ---------------------------------------------------------------------------
@@ -339,6 +346,7 @@ function M.build(fields)
         if type(value) == "table" then
             local filename = value.filename or (value.path and value.path:match("[^/]*$")) or name
             local t = value.type or mime.type(filename) or "application/octet-stream"
+            if type(t) ~= "string" or t:find("[%c]") then error("multipart: a file's type without control characters expected", 3) end
             pieces[#pieces + 1] = head .. "; filename=" .. quote(filename) .. "\r\nContent-Type: " .. t .. "\r\n\r\n"
             if value.path then
                 local path = value.path

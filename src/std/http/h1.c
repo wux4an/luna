@@ -201,6 +201,11 @@ static int h1_on_headers_complete(llhttp_t *p) {
     }
     if (h1_bodiless(p)) {
         h->no_body = 1;
+        /* A response that cannot have a body (1xx, 204, 304) has none,
+         * whatever its head says: llhttp would read one for 104-199
+         * (review: such a body escaped every limit). */
+        if (p->type == HTTP_RESPONSE)
+            return p->upgrade ? 2 : 1; /* 2: llhttp stops (HPE_PAUSED_UPGRADE) */
         return 0;
     }
     return HPE_PAUSED;
@@ -220,8 +225,12 @@ static int h1_on_body(llhttp_t *p, const char *at, size_t length) {
 
 static int h1_on_message_complete(llhttp_t *p) {
     H1 *h = p->data;
-    if (h->paused == 1 && h->no_body)
+    if (h->paused == 1 && h->no_body) {
+        /* An upgrade goes on to HPE_PAUSED_UPGRADE: one "upgrade" event. */
+        if (p->upgrade)
+            return 0;
         return HPE_PAUSED; /* still "head", with complete = true */
+    }
     h->paused = 2; /* "end" */
     return HPE_PAUSED;
 }
@@ -337,7 +346,17 @@ static int h1_feed(lua_State *L) {
     lua_Integer from = luaL_optinteger(L, 3, 1);
     luaL_argcheck(L, from >= 1 && (size_t)(from - 1) <= size, 3, "out of range");
     lua_settop(L, 3);
-    if (llhttp_get_errno(&h->p) == HPE_PAUSED)
+    llhttp_errno_t before = llhttp_get_errno(&h->p);
+    if (before == HPE_PAUSED_UPGRADE) {
+        /* After an upgrade the bytes are not HTTP: nothing is parsed (and
+         * error_pos still points into an old buffer). */
+        lua_pushnil(L);
+        lua_pushliteral(L, "http: the connection was upgraded");
+        lua_pushliteral(L, "invalid");
+        lua_pushliteral(L, "invalid");
+        return 4;
+    }
+    if (before == HPE_PAUSED)
         llhttp_resume(&h->p);
     h->L = L;
     h->body = 0;

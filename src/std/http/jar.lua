@@ -95,8 +95,10 @@ function Jar:set(u, header)
     end
     c.host_only = c.domain == nil
     c.domain = c.domain or host
-    -- The prefixes (RFC 6265bis): __Host- needs an explicit Path=/.
-    local prefix_host, prefix_secure = c.name:sub(1, 7) == "__Host-", c.name:sub(1, 9) == "__Secure-"
+    -- The prefixes (RFC 6265bis, compared without case): __Host- needs an
+    -- explicit Path=/.
+    local lower_name = c.name:lower()
+    local prefix_host, prefix_secure = lower_name:sub(1, 7) == "__host-", lower_name:sub(1, 9) == "__secure-"
     if (prefix_host or prefix_secure) and not (c.secure and secure_origin) then return false end
     if prefix_host and (not c.host_only or c.path ~= "/") then return false end
     c.path = c.path or default_path(parsed.path)
@@ -106,8 +108,20 @@ function Jar:set(u, header)
     end
     c.max_age = nil
     c.created = now
-    -- The same name, domain and path replaces (keeping its creation time).
     local list = self.list
+    -- RFC 6265bis §5.7, "leave Secure cookies alone": an insecure origin
+    -- never replaces, deletes or shadows a Secure cookie of the same name
+    -- (review: a network attacker's http response fixed an https session).
+    if not secure_origin then
+        for _, old in ipairs(list) do
+            if old.secure and old.name == c.name
+                and (domain_match(old.domain, c.domain) or domain_match(c.domain, old.domain))
+                and (path_match(c.path, old.path) or path_match(old.path, c.path)) then
+                return false
+            end
+        end
+    end
+    -- The same name, domain and path replaces (keeping its creation time).
     for i = #list, 1, -1 do
         local old = list[i]
         if old.name == c.name and old.domain == c.domain and old.path == c.path then
@@ -120,23 +134,52 @@ function Jar:set(u, header)
         return true   -- a deletion
     end
     list[#list + 1] = c
-    -- Limits: the oldest of the domain, then the oldest overall, go first.
+    -- Limits per site (its registrable domain: a.evil.com and b.evil.com
+    -- share one), then overall; the oldest go first, and a cookie from an
+    -- insecure origin never pushes a Secure one out.
+    local site = psl.registrable(c.domain) or c.domain
+    local function same_site(other)
+        return other.site == site
+    end
+    c.site = site
     local same = 0
     for _, other in ipairs(list) do
-        if other.domain == c.domain then same = same + 1 end
+        if same_site(other) then same = same + 1 end
     end
     local i = 1
     while same > MAX_PER_DOMAIN and i <= #list do
-        if list[i].domain == c.domain and list[i] ~= c then
+        if same_site(list[i]) and list[i] ~= c and not (list[i].secure and not secure_origin) then
             table.remove(list, i)
             same = same - 1
         else
             i = i + 1
         end
     end
+    if same > MAX_PER_DOMAIN then
+        for k = #list, 1, -1 do
+            if list[k] == c then table.remove(list, k) break end
+        end
+        return false
+    end
     while #list > MAX_TOTAL do table.remove(list, 1) end
     save(self)
     return true
+end
+
+---Stores every Set-Cookie value of one response (the file is written
+---once): how many were kept.
+---@param u string
+---@param headers string[]
+---@return integer
+function Jar:set_all(u, headers)
+    local file, kept = self.file, 0
+    self.file = nil
+    for _, header in ipairs(headers) do
+        if self:set(u, header) then kept = kept + 1 end
+    end
+    self.file = file
+    save(self)
+    return kept
 end
 
 ---The cookies to send to `u`: their list (`{name, value, domain, path,
@@ -205,6 +248,7 @@ function M.new(opts)
             for _, c in ipairs(list) do
                 if type(c) == "table" and type(c.name) == "string" and type(c.value) == "string"
                     and type(c.domain) == "string" and type(c.path) == "string" and not expired(c, now) then
+                    c.site = psl.registrable(c.domain) or c.domain
                     self.list[#self.list + 1] = c
                 end
             end

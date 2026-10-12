@@ -87,9 +87,10 @@ function M.format(name, value, opts)
         if not opts.secure then bad("partitioned needs secure = true") end
         parts[#parts + 1] = "Partitioned"
     end
-    if name:sub(1, 7) == "__Host-" and (not opts.secure or opts.path ~= "/" or opts.domain ~= nil) then
+    local lower = name:lower()
+    if lower:sub(1, 7) == "__host-" and (not opts.secure or opts.path ~= "/" or opts.domain ~= nil) then
         bad("a __Host- cookie needs secure = true, path = \"/\" and no domain")
-    elseif name:sub(1, 9) == "__Secure-" and not opts.secure then
+    elseif lower:sub(1, 9) == "__secure-" and not opts.secure then
         bad("a __Secure- cookie needs secure = true")
     end
     return table.concat(parts, "; ")
@@ -110,6 +111,8 @@ function M.parse_set(header)
     for attribute in rest:gmatch(";([^;]*)") do
         local key, val = attribute:match("^([^=]*)=?(.*)$")
         key, val = trim(key):lower(), trim(val)
+        -- RFC 6265bis: an attribute value over 1024 bytes is ignored.
+        if #val > 1024 then key = "" end
         if key == "expires" then
             cookie.expires = dates.parse(val)
         elseif key == "max-age" then
