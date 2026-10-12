@@ -15,7 +15,7 @@ touches green (also as binaries), one commit.
   - Acceptance: case-insensitive headers with repeated values and
     Set-Cookie, CR/LF/NUL refused; cookies with every attribute and
     prefix; HTTP dates both ways; `Accept*` with q-values.
-- [ ] **T4: forms and multipart**
+- [x] **T4: forms and multipart**
   - Acceptance: urlencoded both ways; multipart parsed in pieces with
     every limit, files spooled past 1 MB; multipart built for the client.
 - [ ] **T5: HTTP/1 wire** (h1.c, internal/h1.lua, tests/std/http_data/ corpus)

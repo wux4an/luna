@@ -106,3 +106,158 @@ test.describe("negotiation", function()
         test.eq(negotiate.media(("x/y, "):rep(10000) .. "application/json", {"json"}), nil)
     end)
 end)
+
+local form = require("@std.http.internal.form")
+local multipart = require("@std.http.internal.multipart")
+local fs = require("@std.fs")
+
+test.describe("urlencoded forms", function()
+    test("both ways: + is a space, repeated names are lists", function()
+        test.eq(assert(form.parse("name=Ana+Mar%C3%ADa&tag=a&tag=b&empty=")),
+                {name = "Ana María", tag = {"a", "b"}, empty = ""})
+        test.eq(form.encode({q = "a b", tag = {"x", "y"}}), "q=a+b&tag=x&tag=y")
+    end)
+
+    test("at most max_fields fields", function()
+        local _, message, code = form.parse(("a=1&"):rep(1001), {max_fields = 1000})
+        test.eq(code, "too_long")
+        assert(message:find("1000", 1, true), message)
+    end)
+end)
+
+-- A multipart body as browsers send it.
+local BOUNDARY = "----luna7MA4YWxk"
+local function body(parts)
+    local out = {}
+    for _, p in ipairs(parts) do
+        out[#out + 1] = "--" .. BOUNDARY .. "\r\n" .. p .. "\r\n"
+    end
+    return table.concat(out) .. "--" .. BOUNDARY .. "--\r\n"
+end
+
+local SAMPLE = body({
+    'Content-Disposition: form-data; name="title"\r\n\r\nHello\r\nworld',
+    'Content-Disposition: form-data; name="tag"\r\n\r\na',
+    'Content-Disposition: form-data; name="tag"\r\n\r\nb',
+    'Content-Disposition: form-data; name="avatar"; filename="me.png"\r\nContent-Type: image/png\r\n\r\n\137PNG\r\n--not the boundary',
+    'Content-Disposition: form-data; name="empty"; filename=""\r\nContent-Type: application/octet-stream\r\n\r\n',
+})
+
+-- Feeds `data` in pieces of `size`: the result of finish, or nil, message, code.
+local function parse(data, size, opts)
+    local parser = multipart.parser(BOUNDARY, opts)
+    for i = 1, #data, size do
+        local ok, message, code = parser:feed(data:sub(i, i + size - 1))
+        if not ok then return nil, message, code end
+    end
+    return parser:finish()
+end
+
+test.describe("multipart", function()
+    test("fields and files, in pieces of every size", function()
+        for _, size in ipairs({1, 2, 7, 64, #SAMPLE}) do
+            local result = assert(parse(SAMPLE, size))
+            test.eq(result.fields, {title = "Hello\r\nworld", tag = {"a", "b"}}, "pieces of " .. size)
+            local avatar = result.files.avatar[1]
+            test.eq({avatar.filename, avatar.type, avatar.size, avatar:read()},
+                    {"me.png", "image/png", 24, "\137PNG\r\n--not the boundary"}, "pieces of " .. size)
+            test.eq(result.files.empty[1].size, 0)
+            result:cleanup()
+        end
+    end)
+
+    test("a file past the memory limit goes to disk; save and cleanup", function()
+        local big = ("x"):rep(3000)
+        local data = body({'Content-Disposition: form-data; name="f"; filename="big.txt"\r\n\r\n' .. big})
+        local result = assert(parse(data, 500, {memory = 1024}))
+        local file = result.files.f[1]
+        assert(file.path, "the file went to disk")
+        test.eq({file.size, file:read()}, {3000, big})
+        local dir = assert(fs.temp_dir())
+        assert(file:save(dir .. "/saved.txt"))
+        test.eq(fs.read(dir .. "/saved.txt"), big)
+        local path = file.path
+        result:cleanup()
+        test.eq(fs.exists(path), false)
+        fs.remove(dir, {recursive = true})
+    end)
+
+    test("limits: files, a file's bytes, a field's bytes, fields, headers", function()
+        local three = body({
+            'Content-Disposition: form-data; name="a"; filename="1"\r\n\r\n1',
+            'Content-Disposition: form-data; name="a"; filename="2"\r\n\r\n2',
+            'Content-Disposition: form-data; name="a"; filename="3"\r\n\r\n3',
+        })
+        test.eq(select(3, parse(three, 5, {files = 2})), "too_long")
+        local large = body({'Content-Disposition: form-data; name="f"; filename="x"\r\n\r\n' .. ("x"):rep(100)})
+        test.eq(select(3, parse(large, 7, {file_bytes = 99})), "too_long")
+        test.eq(select(3, parse(body({'Content-Disposition: form-data; name="f"\r\n\r\n' .. ("x"):rep(100)}), 7,
+                                {field_bytes = 99})), "too_long")
+        test.eq(select(3, parse(body({'Content-Disposition: form-data; name="a"\r\n\r\n1',
+                                      'Content-Disposition: form-data; name="b"\r\n\r\n2'}), 3, {fields = 1})),
+                "too_long")
+        test.eq(select(3, parse(body({"X-Long: " .. ("h"):rep(9000) .. '\r\nContent-Disposition: form-data; name="a"\r\n\r\n1'}),
+                                100)), "too_long")
+    end)
+
+    test("malformed bodies are invalid", function()
+        local cases = {
+            {"no closing delimiter", "--" .. BOUNDARY .. '\r\nContent-Disposition: form-data; name="a"\r\n\r\n1'},
+            {"no disposition", body({"Content-Type: text/plain\r\n\r\n1"})},
+            {"no name", body({"Content-Disposition: form-data\r\n\r\n1"})},
+            {"not form-data", body({'Content-Disposition: attachment; name="a"\r\n\r\n1'})},
+            {"no blank line", "--" .. BOUNDARY .. '\r\nContent-Disposition: form-data; name="a"\r\n--' .. BOUNDARY .. "--\r\n"},
+            {"garbage first", "hello"},
+        }
+        for _, case in ipairs(cases) do
+            test.eq(select(3, parse(case[2], 3)), "invalid", case[1])
+        end
+    end)
+
+    test("a preamble and an epilogue are ignored; filename* and quotes", function()
+        local data = "preamble\r\n" .. body({
+            'Content-Disposition: form-data; name="f"; filename="a \\"b\\".txt"\r\n\r\nx',
+            "Content-Disposition: form-data; name=\"g\"; filename*=UTF-8''r%C3%A9sum%C3%A9.pdf\r\n\r\ny",
+        }) .. "epilogue"
+        local result = assert(parse(data, 4))
+        test.eq({result.files.f[1].filename, result.files.g[1].filename}, {'a "b".txt', "résumé.pdf"})
+        result:cleanup()
+    end)
+
+    test("the boundary from Content-Type", function()
+        test.eq(multipart.boundary('multipart/form-data; boundary="' .. BOUNDARY .. '"'), BOUNDARY)
+        test.eq(multipart.boundary("multipart/form-data; boundary=abc"), "abc")
+        test.eq(multipart.boundary("multipart/form-data"), nil)
+        test.eq(multipart.boundary("multipart/form-data; boundary=" .. ("x"):rep(71)), nil)
+        test.eq(multipart.boundary("text/plain; boundary=abc"), nil)
+    end)
+
+    test("built for a client: fields, files from strings and paths, read back", function()
+        local dir = assert(fs.temp_dir())
+        assert(fs.write(dir .. "/a.txt", "from disk"))
+        local content_type, pieces = multipart.build({
+            title = "Hello", tags = {"a", "b"},
+            note = {filename = "n.txt", content = "inline", type = "text/plain"},
+            doc = {path = dir .. "/a.txt"},
+        })
+        local boundary = multipart.boundary(content_type)
+        assert(boundary)
+        local out = {}
+        for _, piece in ipairs(pieces) do
+            if type(piece) == "function" then
+                for chunk in piece do out[#out + 1] = chunk end
+            else
+                out[#out + 1] = piece
+            end
+        end
+        local parser = multipart.parser(boundary)
+        assert(parser:feed(table.concat(out)))
+        local result = assert(parser:finish())
+        test.eq(result.fields, {title = "Hello", tags = {"a", "b"}})
+        test.eq({result.files.note[1]:read(), result.files.note[1].type, result.files.doc[1]:read(),
+                 result.files.doc[1].filename, result.files.doc[1].type},
+                {"inline", "text/plain", "from disk", "a.txt", "text/plain"})
+        result:cleanup()
+        fs.remove(dir, {recursive = true})
+    end)
+end)
