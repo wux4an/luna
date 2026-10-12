@@ -38,7 +38,7 @@ static int zlib_step(lua_State *L, Stream *s, const unsigned char *in, size_t le
         s->boundary = 0;
     }
     z->next_in = (Bytef *)in;
-    z->avail_in = (uInt)length;
+    z->avail_in = (uInt)length; /* at most INPUT_MAX */
     z->next_out = out;
     z->avail_out = (uInt)limit;
     int flush = op == OP_FINISH ? Z_FINISH : op == OP_FLUSH ? Z_SYNC_FLUSH : Z_NO_FLUSH;

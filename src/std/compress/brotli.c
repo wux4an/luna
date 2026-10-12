@@ -49,7 +49,8 @@ static int brotli_step(lua_State *L, Stream *s, const unsigned char *in, size_t 
     *produced = limit - avail_out;
     *consumed = length - avail_in;
     if (r == BROTLI_DECODER_RESULT_ERROR)
-        return stream_fail(L, s, BrotliDecoderErrorString(BrotliDecoderGetErrorCode(s->state)));
+        /* "_ERROR_FORMAT_..." without its leading underscore */
+        return stream_fail(L, s, BrotliDecoderErrorString(BrotliDecoderGetErrorCode(s->state)) + 1);
     if (r == BROTLI_DECODER_RESULT_SUCCESS)
         return STATUS_END;
     return r == BROTLI_DECODER_RESULT_NEEDS_MORE_OUTPUT ? STATUS_OUTPUT : STATUS_INPUT;

@@ -48,6 +48,9 @@
 
 #define STREAM_META "luna.compress.stream"
 #define CHUNK 65536
+/* The most input one call takes (compress.lua calls again with the rest):
+ * zlib counts its input in 32 bits, and a larger count would wrap. */
+#define INPUT_MAX ((size_t)1 << 30)
 
 enum { OP_PROCESS, OP_FLUSH, OP_FINISH };
 enum { STATUS_INPUT, STATUS_OUTPUT, STATUS_END, STATUS_FAILED };
@@ -110,6 +113,8 @@ static int stream_run(lua_State *L) {
     if (limit > CHUNK)
         limit = CHUNK;
     size_t length = size - (size_t)(from - 1);
+    if (length > INPUT_MAX)
+        length = INPUT_MAX;
     size_t produced = 0, consumed = 0;
     int status = s->step(L, s, (const unsigned char *)input + from - 1, length, op, (size_t)limit, s->out, &produced,
                          &consumed);
