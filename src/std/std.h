@@ -32,6 +32,7 @@ int luaopen_std_bit(lua_State *L);
 int luaopen_std_bytes_native(lua_State *L);
 int luaopen_std_cc(lua_State *L);
 int luaopen_std_crypto_native(lua_State *L);
+int luaopen_std_crypto_native_tls(lua_State *L); /* a part of the core: src/std/crypto/tls.c */
 int luaopen_std_datetime_native(lua_State *L);
 int luaopen_std_embed(lua_State *L);
 int luaopen_std_encoding_native(lua_State *L);
