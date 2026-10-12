@@ -261,3 +261,28 @@ test.describe("multipart", function()
         fs.remove(dir, {recursive = true})
     end)
 end)
+
+local psl = require("@std.http.internal.psl")
+
+test.describe("public suffixes", function()
+    test("the list's own cases (build/testdata/psl/test_psl.txt)", function()
+        local count = 0
+        for line in io.lines("build/testdata/psl/test_psl.txt") do
+            local host, expected = line:match("^checkPublicSuffix%(([^,]+), ([^)]+)%);")
+            if host then
+                host = host:match("^'(.*)'$")
+                expected = expected:match("^'(.*)'$")
+                if host then
+                    test.eq(psl.registrable(host), expected, host)
+                    count = count + 1
+                end
+            end
+        end
+        assert(count > 70, count)
+    end)
+
+    test("is_public", function()
+        test.eq({psl.is_public("com"), psl.is_public("co.uk"), psl.is_public("example.com"), psl.is_public("github.io")},
+                {true, true, false, true})
+    end)
+end)

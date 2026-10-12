@@ -103,7 +103,8 @@ local function apply_overlay(dep)
 end
 
 -- Fetches what is missing and regenerates the tables made from fetched
--- data (@std.utf8's from the UCD, @std.mime's from mime-db, @std.peg's re.lua;
+-- data (@std.utf8's from the UCD, @std.mime's from mime-db, @std.peg's re.lua,
+-- @std.http.jar's Public Suffix List;
 -- @std.datetime's
 -- zones come later, see scripts/xmake/tzdata.lua). Cheap when
 -- everything is current (stamps), so every user of the dependencies calls
@@ -113,7 +114,7 @@ end
 function prepare()
     fetch()
     local scripts = path.join(os.projectdir(), "scripts/xmake")
-    local generators = {ucd = "unicode", mimedb = "mimedb", lpeg = "lpeg"}
+    local generators = {ucd = "unicode", mimedb = "mimedb", lpeg = "lpeg", psl = "psl"}
     for _, dep in ipairs(lock()) do
         if generators[dep.name] then
             import(generators[dep.name], {rootdir = scripts}).update(dep)

@@ -277,15 +277,16 @@ end
 ---@field package idle table<string, table[]>
 ---@field package per_host integer
 ---@field package pool_idle number
+---@field package cookies std.http.jar?
 local Client = {}
 Client.__index = Client
 
 local FETCH = {method = true, headers = true, query = true, body = true, json = true, form = true, multipart = true,
                timeout = true, connect_timeout = true, stream = true, max_response_bytes = true, decompress = true,
-               tls = true, redirects = true, retry = true}
+               tls = true, redirects = true, retry = true, cookies = true}
 local NEW = {base_url = true, headers = true, query = true, timeout = true, connect_timeout = true,
              max_response_bytes = true, decompress = true, tls = true, unix = true, redirects = true, retry = true,
-             pool = true}
+             pool = true, cookies = true}
 
 local function merge_headers(h, extra, func, level)
     if extra == nil then return end
@@ -588,6 +589,17 @@ end
 
 local SENSITIVE = {"Authorization", "Cookie", "Proxy-Authorization"}
 
+-- A cookie jar (@std.http.jar, or anything with its `header` and `set`):
+-- the client never requires the jar's module, so a program without
+-- cookies carries no Public Suffix List.
+local function check_jar(value, func, level)
+    if value == nil then return nil end
+    if type(value) ~= "table" or type(value.header) ~= "function" or type(value.set) ~= "function" then
+        bad(func, "cookies: a jar expected (require(\"@std.http.jar\").new())", level + 1)
+    end
+    return value
+end
+
 local function origin_of(parsed)
     return parsed.scheme .. "://" .. parsed.host
 end
@@ -625,6 +637,8 @@ local function fetch(self, u, opts, level)
     end
     local retry = self.retry
     if opts.retry ~= nil then retry = retry_policy(opts.retry, func, level) end
+    local jar = self.cookies
+    if opts.cookies ~= nil then jar = check_jar(opts.cookies, func, level) end
 
     local query = parsed.query
     for _, extra in pairs({self.query or false, opts.query or false}) do
@@ -644,6 +658,7 @@ local function fetch(self, u, opts, level)
     merge_headers(h, opts.headers, func, level)
     -- The body, made again for each attempt when it can be (a string, JSON,
     -- a form, multipart); a function or a reader is sent once.
+    local own_cookie = h.cookie ~= nil
     local first, content_type = body_of(opts, func, level)
     if content_type and not h["content-type"] then h:add("Content-Type", content_type) end
     local replayable = first == nil or type(first) == "string" or opts.multipart ~= nil
@@ -666,8 +681,15 @@ local function fetch(self, u, opts, level)
     local res, message, code
     local hops = 0
     while true do
+        if jar and not own_cookie then
+            local cookie = jar:header(req.href)
+            if cookie then h:set("Cookie", cookie) else h:remove("Cookie") end
+        end
         res, message, code = with_retries(self, req, deadline)
         if not res then return nil, message, code end
+        if jar then
+            for _, value in ipairs(res.headers:all("set-cookie")) do jar:set(req.href, value) end
+        end
         local location = REDIRECTS[res.status] and res.headers.location
         if not location or redirects == 0 then break end
         local status = res.status
@@ -683,6 +705,7 @@ local function fetch(self, u, opts, level)
         hops = hops + 1
         if origin_of(next_url) ~= origin_of(url.parse(req.href)) then
             for _, name in ipairs(SENSITIVE) do h:remove(name) end
+            own_cookie = false
         end
         if status == 303 and req.method ~= "HEAD" or (status == 301 or status == 302) and req.method == "POST" then
             req.method = "GET"
@@ -747,6 +770,7 @@ function M.new(opts)
         self.redirects = opts.redirects
     end
     self.retry = retry_policy(opts.retry, "client.new", 1)
+    self.cookies = check_jar(opts.cookies, "client.new", 1)
     if opts.pool ~= nil then
         options.check(opts.pool, {per_host = true, idle = true}, "client.new (pool)")
         if opts.pool.per_host ~= nil then
