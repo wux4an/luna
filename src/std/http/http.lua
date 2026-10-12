@@ -4,6 +4,7 @@
 -- (@std.http.internal.<part>, for @std code only) and the native core's
 -- parts (src/std/http/{h1,h2}.c).
 
+local HEADERS = require("@std.http.internal.headers")
 local REGISTRY = require("@std.http.internal.status")
 
 ---@class std.http
@@ -176,5 +177,20 @@ function errors.is(value)
 end
 
 http.error = errors
+
+-- Headers ---------------------------------------------------------------------------
+
+---A headers value: case-insensitive names, repeated values kept apart.
+---
+---```lua
+---local h = http.headers({Accept = "application/json"})
+---h:add("Vary", "Accept")
+---print(h.accept, h["vary"])
+---```
+---@param t? table<string, string|number|(string|number)[]>
+---@return std.http.headers
+function http.headers(t)
+    return HEADERS.new(t)
+end
 
 return http
