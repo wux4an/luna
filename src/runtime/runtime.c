@@ -176,9 +176,16 @@ static int require_std_alias(lua_State *L) {
     return 1;
 }
 
-/* For each @std.X in package.preload, registers std.X (docs/specs/std.md).
- * The internal cores of mixed modules (@std.X.native) get no alias. The
- * names are collected first: adding keys during lua_next is not valid. */
+/* For each @std.X in package.preload, registers std.X (docs/specs/std.md),
+ * submodules too (@std.compress.gzip). The internal cores of mixed modules
+ * and their parts (@std.X.native, @std.X.native.Y) get no alias. The names
+ * are collected first: adding keys during lua_next is not valid. */
+/* "x.native" or "x.native.y": a core or a part of one. */
+static int is_core(const char *name) {
+    const char *dot = strchr(name, '.');
+    return dot && strncmp(dot, ".native", 7) == 0 && (dot[7] == 0 || dot[7] == '.');
+}
+
 static void add_std_aliases(lua_State *L) {
     lua_getglobal(L, "package");
     lua_getfield(L, -1, "preload");
@@ -188,7 +195,7 @@ static void add_std_aliases(lua_State *L) {
     while (lua_next(L, -3) != 0) {
         lua_pop(L, 1);
         if (lua_type(L, -1) == LUA_TSTRING && strncmp(lua_tostring(L, -1), "@std.", 5) == 0 &&
-            !strchr(lua_tostring(L, -1) + 5, '.')) {
+            !is_core(lua_tostring(L, -1) + 5)) {
             lua_pushvalue(L, -1);
             lua_rawseti(L, -3, ++count);
         }

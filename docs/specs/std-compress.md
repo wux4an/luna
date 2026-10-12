@@ -74,7 +74,8 @@ stream did not end; data after the end of a stream is `"invalid"`
 them).
 
 Errors: `nil, message, code` with `"invalid"` (damaged data, a wrong
-checksum), `"truncated"`, `"too_long"` (past `max`); wrong arguments
+checksum; raw deflate has no checksum, so damage there may decode to
+other bytes without an error), `"truncated"`, `"too_long"` (past `max`); wrong arguments
 (an unknown level, a non-string) raise.
 
 ## Behavior

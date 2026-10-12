@@ -109,6 +109,9 @@ src/std/<name>/*.c          more C of the module (shared with luna, like embed/m
 - `luna build`: the Lua part is compiled from luna's embedded copy; its
   `require` of the core adds the native module to the binary (compiled
   per target and mode, cached), as a native module used directly.
+- A module may have **submodules**: `src/std/<name>/<sub>.lua` is
+  `@std.<name>.<sub>` (and `std.<name>.<sub>`), embedded like the module
+  (`---@meta` stubs excepted). @std.compress has one per format.
 - A **part** of a core is an entry of its own, `@std.<name>.native.<part>`
   (`luaopen_std_<name>_native_<part>`, in any C file of the module), for
   what only some programs need: `luna build` links the module's object

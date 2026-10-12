@@ -322,6 +322,15 @@ else
                     table.insert(modules, {name = "@std." .. name, file = file,
                                            chunkname = "@std/" .. name .. ".lua"})
                 end
+                -- Its submodules: src/std/<name>/<sub>.lua is @std.<name>.<sub>
+                -- (@std.compress.gzip), unless it is a `---@meta` stub.
+                for _, sub in ipairs(os.files(path.join(dir, "*.lua"))) do
+                    local subname = path.basename(sub)
+                    if subname ~= name and not io.readfile(sub):match("^%-%-%-@meta\n") then
+                        table.insert(modules, {name = "@std." .. name .. "." .. subname, file = sub,
+                                               chunkname = "@std/" .. name .. "/" .. subname .. ".lua"})
+                    end
+                end
             end
             local output = path.join(root, "build/gen/embedded_lua.c")
             os.mkdir(path.directory(output))
