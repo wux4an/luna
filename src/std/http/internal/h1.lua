@@ -74,12 +74,22 @@ end
 ---`reason`; `version`, `headers`, `keep_alive`, `chunked`,
 ---`content_length`, `upgrade`, `complete`), or `nil` when the connection
 ---ended cleanly before it, or `nil, message, code, kind`. `timeout`
----bounds the whole head (slow clients).
+---bounds the whole head (slow clients); with `idle`, the wait for its
+---first byte has that limit instead, and `timeout` starts with it.
 ---@param timeout? number
-function Reader:head(timeout)
+---@param idle? number
+function Reader:head(timeout, idle)
     if self.failure then return nil, self.failure[1], self.failure[2], self.failure[3] end
-    local deadline = timeout and time.monotonic() + timeout
     local started = self.pos <= #self.data
+    if idle and not started then
+        local ok, message, code = fill(self, time.monotonic() + idle)
+        if not ok then
+            if message then return failed(self, message, code, code) end
+            return nil
+        end
+        started = true
+    end
+    local deadline = timeout and time.monotonic() + timeout
     while true do
         if self.pos > #self.data then
             local ok, message, code = fill(self, deadline)

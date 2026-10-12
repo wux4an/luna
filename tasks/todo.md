@@ -29,7 +29,7 @@ touches green (also as binaries), one commit.
 - [x] **T9: router** (internal/router.lua)
   - Acceptance: every path form and constraint, precedence, 404/405,
     HEAD and OPTIONS, `url_for` round trips, groups, mounts, domains.
-- [ ] **T10: listen and the connection pipeline** (addresses, TLS, timeouts, limits, max connections, shutdown)
+- [x] **T10: listen and the connection pipeline** (addresses, TLS, timeouts, limits, max connections, shutdown)
 - [ ] **T11: the context: request, parameters, negotiation, binding, uploads**
 - [ ] **T12: responses, files, streams, redirects and flash, views**
 - [ ] **T13: on_error, hooks, http.serve, app:test, banner**; benchmark measured
