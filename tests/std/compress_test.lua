@@ -215,6 +215,13 @@ test.describe("brotli", function()
         assert(count >= 2, "brotli's test files are missing (xmake fetches them)")
     end)
 
+    test("its errors read as brotli names them, without the leading underscore", function()
+        local _, message = formats.brotli.decompress(read("trailing.br") .. "")
+        local _, damaged = formats.brotli.decompress("\255\255\255\255")
+        assert(damaged:find("decompress: ERROR_", 1, true), damaged)
+        assert(message, "trailing data is an error")
+    end)
+
     test("a bomb stops at the limit", function()
         local out, _, code = formats.brotli.decompress(read("bomb.br"))
         test.eq({out, code}, {nil, "too_long"})

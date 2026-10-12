@@ -25,9 +25,11 @@ result.
   modern archive format. Without its assembly (`ZSTD_DISABLE_ASM`, the C
   path on every target) and without its legacy formats or dictionary
   builder.
-- `@std.compress` is mixed: `compress.lua` (API, options) over a native
-  core (`src/std/compress/native.c`). Each format's C is reached only by
-  its own functions: a program that only gunzips does not carry brotli.
+- A module per format, `@std.compress.gzip`, `.zlib`, `.deflate`,
+  `.brotli` and `.zstd`, each over the part of the native core of its
+  library (`@std.compress.native.zlib`, `.zstd`, `.brotli`): a program
+  carries only the libraries of the formats it requires (decision 7).
+  `@std.compress` itself is their common Lua and `detect`.
 
 ## API
 
@@ -74,8 +76,10 @@ stream did not end; data after the end of a stream is `"invalid"`
 them).
 
 Errors: `nil, message, code` with `"invalid"` (damaged data, a wrong
-checksum; raw deflate has no checksum, so damage there may decode to
-other bytes without an error), `"truncated"`, `"too_long"` (past `max`); wrong arguments
+checksum; raw deflate and brotli have no checksum, nor zstd frames made
+without one, so damage there may decode to other bytes without an
+error: use gzip, zlib or zstd as luna writes it to detect it), an empty
+input is `"truncated"` (as `gzip -d` says), `"truncated"`, `"too_long"` (past `max`); wrong arguments
 (an unknown level, a non-string) raise.
 
 ## Behavior
@@ -183,6 +187,19 @@ reproducible output; `detect`. Runs as a binary on the three targets.
 6. brotli's conformance files are the ones in its repository (pinned
    with the source); the release's larger `testdata.txz` needs xz, which
    the host does not have. The real tools' fixtures cover the rest.
+7. A module per format (the user's choice): `require("@std.compress.gzip")`
+   carries zlib only, where one module for all would bring the three
+   libraries into any binary (about 1.6 MB). With `-O size` a round trip is about 300 KB with
+   gzip, zlib or deflate, 680 KB with zstd and 1.1 MB with brotli (its
+   dictionary and tables). The parts' static functions have names
+   unique across the module's files: `luna build` joins them with
+   `ld -r`, which merges sections of the same name (`.text.step`), and one
+   part would pull the others in.
+8. Security review: an input over 4 GiB reached zlib's 32-bit counter and
+   was cut short silently; each C call now takes at most 1 GiB and Lua
+   gives it the rest. Each zstd decompressor may reserve up to its 128 MiB
+   window of virtual memory (a server with many should mind
+   overcommit); levels past 19 need hundreds of MiB to compress.
 
 ## Open questions
 
