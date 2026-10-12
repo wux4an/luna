@@ -1,6 +1,6 @@
 # Spec: `@std.compress`
 
-Status: **draft** (2026-10-12). Decided with the user: a one-shot API and
+Status: **done** (2026-10-12). Decided with the user: a one-shot API and
 a streaming one, the formats of the round 4 map (gzip, zlib, deflate,
 brotli, zstd), a limit on what decompression produces by default. Round 4
 (map: tasks/std-4-network.md, decision 12); `@std.http` (content
@@ -122,6 +122,7 @@ xmake                             # fetches zlib, brotli and zstd (scripts/deps.
 sh tests/run.sh std:compress      # the tests, also as a binary
 sh tests/run.sh cross:compress    # as arm64 and rv64 binaries under qemu
 sh tests/std/compress_data/make.sh  # regenerates the fixtures (the real tools; only by hand)
+sh tests/std/compress_data/interop/interop.sh  # the real tools read what luna makes (in a container)
 ```
 
 ## Project structure
