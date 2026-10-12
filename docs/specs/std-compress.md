@@ -82,6 +82,9 @@ other bytes without an error), `"truncated"`, `"too_long"` (past `max`); wrong a
 
 - Output is reproducible: the same input, format and level give the
   same bytes on every target (gzip's header carries no time or name).
+  That holds for the one-shot functions; a stream fed in other pieces may
+  give other bytes for the same content (zstd's frame records the size
+  only when it has all the data at once).
 - The limit counts what decompression produces, checked before anything
   grows past it: a stream that would pass `max` stops there with
   `"too_long"`. zstd's window is limited too (`windowLogMax` 27, 128 MiB:
