@@ -42,7 +42,7 @@ implementation plans and task lists in `tasks/`.
 | `luna test` (project mode, `--filter`, `-j`, `--timeout`, failure summary, `--watch`, `--update-snapshots`, `--bench`) | ✅ done |
 | `luna doc`, `fmt`, `lint`, `lsp`, `add`, `tidy`, `task`; templates | ❌ spec below |
 | `@std` round 4 base: `async` (tasks, groups, scopes, channels, select, threads; waits through pcall/coroutines; `time.sleep`, `process`, `fs.watch`, `tty`, signals wait through it) | ✅ done |
-| `@std` round 4: `net` (TCP, Unix streams and datagrams, UDP and multicast, DNS on core threads, IP/CIDR, interfaces), `url` (WHATWG URL Standard) | ✅ done |
+| `@std` round 4: `net` (TCP, Unix streams and datagrams, UDP and multicast, DNS on core threads, IP/CIDR, interfaces), `url` (WHATWG URL Standard), `tls` (Mbed TLS 4.1 in crypto's core) | ✅ done |
 | Rest of the standard library (rounds 4–6, tasks/std-maps.md) | ❌ maps drafted |
 | Windows / macOS / Wasm targets | ❌ planned |
 | CI | ❌ intentionally none before a stable V1 |
@@ -123,7 +123,8 @@ tests/run/              `luna run`, std.x alias, @std.test output, @std.cc
 tests/test/             `luna test` (run.sh + fixtures; failing ones don't match *_test.lua)
 tests/watch/            `luna run --watch` and `luna test --watch`, driven by lib/drive.lua (run.sh)
 tests/std/              @std modules: *_test.lua run with `luna test`, and binaries.sh runs each as a
-                        built binary (cross under qemu); crypto_data/: keys made by OpenSSL (make.sh)
+                        built binary (cross under qemu); crypto_data/, tls_data/: keys and
+                        certificates made by OpenSSL (make.sh)
 tests/build/            unit/*_test.lua (@std.test, run with `luna test`), build.sh (integration), fixtures/
 tests/project/          run.sh: unit/config_test.lua, init.sh (luna init), build.sh (project build/run)
 deps/                   Lua 5.1.5 and argparse, fetched (scripts/deps.lock) — do not modify
@@ -233,7 +234,8 @@ built by luna use **libc++** from their target bundle.
   `random`, `crypto`, `json`, `toml`, `mime`, `html`, `template`, `yaml`,
   `xml`, `markdown`, `pattern`, `datetime`, `peg`, `regex`, `signal`,
   `tty`, `async` and `net` are mixed; `uuid` and `password` are Lua over
-  other modules' APIs (`password` also uses the crypto core). `int64`,
+  other modules' APIs (`password` also uses the crypto core), and `tls` is
+  Lua over crypto's core part `@std.crypto.native.tls` and net. `int64`,
   `bit`, `embed` and `cc` are native (a `---@meta` stub).
 - **Third-party C per module**: `src/std/<name>/deps/<lib>/`, fetched
   from `scripts/deps.lock` (globs can install flat; `overlay` copies a
@@ -396,10 +398,12 @@ build report are done (docs/specs/build-project.md).
   epoll loop that is implicit (the main code pumps it while it waits),
   structured concurrency (groups, scopes, timeouts), channels, `select`,
   threads in Lua states of their own.
-- Round 4 (specs: docs/specs/std-{net,url}.md): `net`, sockets that wait
+- Round 4 (specs: docs/specs/std-{net,url,tls}.md): `net`, sockets that wait
   through `async` when it is loaded and block otherwise; `url`, the WHATWG
-  URL Standard in Lua, checked against the web-platform-tests' cases.
-- Planned, by round (tasks/std-maps.md): 4 network (tls, compress, http,
+  URL Standard in Lua, checked against the web-platform-tests' cases;
+  `tls`, Mbed TLS 4.1 over the crypto core's TF-PSA-Crypto, a TLS
+  connection being a net connection over a TLS transport.
+- Planned, by round (tasks/std-maps.md): 4 network (compress, http,
   sqlite…, on async, net and url), 5 GUI (Nuklear), 6 proposals (ffi, image, array, frame).
 - Every public function carries LuaLS annotations and an example.
 
@@ -685,3 +689,24 @@ build report are done (docs/specs/build-project.md).
   standard comes with new data. Its IDNA is the table-free part of UTS
   #46: a host NFKC would change is refused, never guessed (the one WPT
   case that maps one is excluded by name in tests/std/url_test.lua).
+- A part of a core (`@std.<x>.native.<part>`, `luaopen_std_<x>_native_<part>`)
+  is linked from the module's one object: `luna build` links each module's
+  object once, and a binary that does not require the part has none of
+  its code (Mbed TLS stays out of a program that only hashes).
+- `#embed` searches the including file's directory and `--embed-dir`, not
+  `-I`: embed a fetched file by its path from the C file
+  (`"deps/cacert/cacert.pem"` in src/std/crypto/tls.c), which holds in
+  xmake, the bootstrap and `luna build` alike.
+- Mbed TLS's config is `src/std/crypto/mbedtls_config.h` (an overlay);
+  X.509 dates are checked only with `MBEDTLS_HAVE_TIME_DATE` in
+  crypto_config.h. TF-PSA-Crypto's `mbedtls_pk_check_pair` cannot compare
+  RSA keys (a private RSA key keeps no public part): tls.c checks a key
+  against its certificate with a signature.
+- @std.tls checks names itself in its verify callback (dNSName or
+  iPAddress entries only; Mbed TLS would also take the subject's CN or a
+  URI entry). A TLS 1.3 server's ticket that reaches a client that already
+  closed resets the connection: tests that write and leave end with
+  `shutdown("write")` and a read to the end.
+- Regenerating `tests/std/tls_data/` (OpenSSL in an Alpine container,
+  `make.sh`) changes every certificate and pin: commit the whole
+  directory at once.
