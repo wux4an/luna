@@ -207,6 +207,22 @@ if env -i "$luna" readelf -SW "$out/hello-debug" 2>&1 | grep -q "\.debug_info"; 
     pass "-O debug: keeps the debug information"
 else fail "-O debug: keeps the debug information"; fi
 
+# --- parts of a core: only the ones a program requires go in ------------------
+# A binary with one compression format carries no other library, and one
+# that hashes carries no TLS: the parts' sections must not merge (ld -r
+# joins same-named sections, so the parts' statics have unique names).
+if log="$(build tests/build/fixtures/stdgzip/main.lua -O size -o "$out/gzip-only" 2>&1)"; then
+    got="$(env -i "$out/gzip-only" 2>&1)"
+    if [ "$got" = "gzip only" ] && ! grep -aq "Unknown frame descriptor\|ERROR_FORMAT_" "$out/gzip-only"; then
+        pass "parts: a gzip binary has no zstd or brotli ($(wc -c < "$out/gzip-only") bytes)"
+    else fail "parts: a gzip binary has no zstd or brotli" "$got"; fi
+else fail "parts: the gzip binary compiles" "$log"; fi
+if log="$(build tests/build/fixtures/stdhashonly/main.lua -O size -o "$out/hash-only" 2>&1)"; then
+    if [ "$(env -i "$out/hash-only" 2>&1)" = "64" ] && ! grep -aq "TLS1-3-AES" "$out/hash-only"; then
+        pass "parts: a hashing binary has no TLS"
+    else fail "parts: a hashing binary has no TLS"; fi
+else fail "parts: the hashing binary compiles" "$log"; fi
+
 # --- cross: every installed bundle that is not the host's -----------------------
 expected="$(env -i "$luna" run tests/build/fixtures/app/main.lua 2>&1)"
 for bundle in "$root"/lib/luna/targets/*; do

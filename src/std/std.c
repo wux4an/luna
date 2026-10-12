@@ -41,6 +41,7 @@ void luna_std_preload(lua_State *L) {
         {"@std.bytes.native", luaopen_std_bytes_native},
         {"@std.cc", luaopen_std_cc},
         {"@std.compress.native", luaopen_std_compress_native},
+        {"@std.compress.native.brotli", luaopen_std_compress_native_brotli},
         {"@std.compress.native.zlib", luaopen_std_compress_native_zlib},
         {"@std.compress.native.zstd", luaopen_std_compress_native_zstd},
         {"@std.crypto.native", luaopen_std_crypto_native},
