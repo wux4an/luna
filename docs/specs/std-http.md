@@ -36,7 +36,7 @@ order, each one a milestone with its own checkpoint, all in this spec
 |---|---|---|
 | `http-core` | Status codes, errors, headers, cookies, dates, media types and negotiation, query and form bodies, multipart | url, mime, datetime |
 | `http-h1` | HTTP/1.0 and 1.1 on the wire (llhttp): parsing, chunked bodies, trailers, `100-continue`, limits, request smuggling rules | http-core, net, tls |
-| `http-client` | `@std.http.client`: pool, redirects, retries, cookies jar, proxies, decompression, streaming | http-h1, compress, json |
+| `http-client` | `@std.http.client`, `@std.http.jar`: pool, redirects, retries, cookie jars, proxies, decompression, streaming | http-h1, compress, json |
 | `http-server` | `@std.http.server`: router, context, responses, listening, timeouts, shutdown, `app:test`, workers | http-h1, schema, template, log |
 | `http-middleware` | `@std.http.middleware` | http-server, crypto |
 | `http-realtime` | Server-sent events (both sides), WebSocket (server and client) | http-server, http-client |
@@ -75,6 +75,7 @@ local server = require("@std.http.server")
 local client = require("@std.http.client")
 local mw = require("@std.http.middleware")
 local acme = require("@std.http.acme")
+local jar = require("@std.http.jar")
 ```
 
 | Module | What |
@@ -82,6 +83,7 @@ local acme = require("@std.http.acme")
 | `@std.http` | `http.status.*` (status codes by name), `http.error.*` (HTTP errors by name), `http.headers(t?)` (a headers value) |
 | `@std.http.server` | `server.app(opts?)`, an application; `server.serve(addr, hosts, opts?)`, virtual hosts: one app per host on one listener |
 | `@std.http.client` | `client.fetch(url, opts?)`, any request with the default client; `client.new(opts?)`, a configured client; `client.websocket(url, opts?)`, a WebSocket connection |
+| `@std.http.jar` | `jar.new(opts?)`, a cookie jar for a client (`cookies`) or `app:test` |
 | `@std.http.middleware` | the middlewares |
 | `@std.http.acme` | `acme.tls(opts)`, certificates from an ACME CA for `listen`'s `tls` |
 
@@ -447,7 +449,7 @@ test.eq(res.headers["content-type"], "application/json; charset=utf-8")
 
 `app:test(request, opts?)` runs the request through the same parser,
 middlewares and writer as a real connection (an in-memory transport),
-and returns a client response; `opts.cookies` keeps a jar across calls
+and returns a client response; `opts.cookies` (a jar) keeps cookies across calls
 (sessions, flash).
 
 ### WebSocket and server-sent events
@@ -501,7 +503,7 @@ local github = client.new({
     timeout = 10,
     retry = {max = 3, on = {502, 503, 504, "timeout"}, backoff = "exponential"},   -- idempotent methods only
     redirects = 5,
-    cookies = true,                          -- a jar in memory, or a file path
+    cookies = jar.new(),                     -- or jar.new({file = "cookies.json"}): kept on disk
     tls = {ca = "corp-ca.pem"},              -- @std.tls's client options; insecure only when asked
     proxy = "env",                           -- HTTP_PROXY/HTTPS_PROXY/NO_PROXY; a URL; false
     log = true,                              -- each request through @std.log, without secrets
@@ -546,7 +548,7 @@ client.new({
     base_url = nil, headers = {}, query = {},
     timeout = 30, connect_timeout = 10,
     retry = {max = 0, on = {502, 503, 504, "timeout", "refused"}, backoff = "exponential", max_delay = 30},
-    redirects = 10, cookies = false,
+    redirects = 10, cookies = nil,
     tls = {}, proxy = "env", pool = {per_host = 16, idle = 90},
     http2 = true, max_response_bytes = "64MB", decompress = true, log = false,
     unix = nil,                       -- a socket path: every request goes there (Docker's API)
@@ -628,9 +630,9 @@ client.new({
   after `pool.idle` seconds); a connection whose response was not read
   to the end is closed, never reused.
 - **Decompression**: `Accept-Encoding` lists gzip and the formats the
-  program loaded (decision 17) unless the request sets its own; the body is decoded within `max_response_bytes`
-  (a bomb is `too_long`).
-- **Cookies**: RFC 6265 rules, `Domain` refused for public suffixes
+  program loaded (decision 17) unless the request sets its own; the
+  body is decoded within `max_response_bytes` (a bomb is `too_long`).
+- **Cookies** (with a jar): RFC 6265 rules, `Domain` refused for public suffixes
   (Mozilla's Public Suffix List, pinned in scripts/deps.lock), `Secure`
   cookies only over HTTPS, `__Host-` and `__Secure-` prefixes enforced.
 - **Proxies**: HTTP (`CONNECT` for HTTPS) and SOCKS5, from `proxy` or
@@ -700,7 +702,8 @@ with `http.<function>:`.
   parts: `h1` (llhttp: a parser object fed with what a connection read,
   answering events and positions), `h2` (an nghttp2 session in steps:
   bytes in, frames and events out, bytes to send), `ws` (masking and
-  UTF-8 checking), `psl` (the Public Suffix List as a compact table).
+  UTF-8 checking), `psl` (the Public Suffix List as a compact table,
+  generated at build time; required only by `@std.http.jar`).
   Statics with names unique in the module (AGENTS.md's gotcha on `ld -r`).
 - **One connection pipeline** for HTTP/1 and HTTP/2: the protocol layer
   produces request values and consumes response values; the router,
@@ -907,8 +910,11 @@ Proposed here:
     brotli and zstd when the program required `@std.compress.brotli` or
     `.zstd` (`package.loaded`, as modules wait through `@std.async` only
     when it is loaded). The client's `Accept-Encoding` and the
-    `compress` middleware offer only those, so brotli's 850 KB or so come only
-    with a program that asked for them.
+    `compress` middleware offer only those, so brotli's 850 KB or so
+    come only with a program that asked for them.
+18. **Cookie jars are a module of their own,** `@std.http.jar` (as Go's
+    `net/http/cookiejar`): a correct jar needs the Public Suffix List
+    (tens of KB), which a client without cookies should not carry.
 
 ## Open questions
 
