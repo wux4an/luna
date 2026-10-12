@@ -58,10 +58,7 @@ local function queue(self, body)
 end
 
 local function wrap_head(head)
-    local h = headers.new()
-    local list = head.headers
-    for i = 1, #list, 2 do headers.append(h, list[i], list[i + 1]) end
-    head.headers = h
+    head.headers = headers.wrap(head.headers)
     return head
 end
 
@@ -183,13 +180,12 @@ end
 -- Writing ----------------------------------------------------------------------------
 
 local function head_lines(out, h)
-    for name, value in h:pairs() do
-        out[#out + 1] = name
-        out[#out + 1] = ": "
-        out[#out + 1] = value
-        out[#out + 1] = "\r\n"
+    local names, values, k = h._names, h._values, #out
+    for i = 1, h._n do
+        out[k + 1], out[k + 2], out[k + 3], out[k + 4] = names[i], ": ", values[i], "\r\n"
+        k = k + 4
     end
-    out[#out + 1] = "\r\n"
+    out[k + 1] = "\r\n"
     return table.concat(out)
 end
 
