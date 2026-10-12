@@ -203,6 +203,7 @@ built main (linux/amd64, speed) 332 KB in 8.0 s
 | `@std.signal` | Unix signals handled from Lua, safely (at the next safe point of the program) |
 | `@std.url` | URLs as browsers parse them (the WHATWG URL Standard): parse, resolve, build, query strings, percent-encoding |
 | `@std.net` | TCP, Unix and UDP sockets (multicast), DNS, IP addresses and networks, interfaces; buffered lines with limits, timeouts, happy eyeballs; with `async` other tasks run while it waits |
+| `@std.compress` | `@std.compress.gzip`, `.zlib`, `.deflate`, `.brotli`, `.zstd`: in one call or a piece at a time (flush for streaming responses), a binary carries only the formats it uses; decompression stops at a limit (64 MiB by default), so a "bomb" cannot eat the memory |
 | `@std.tls` | TLS 1.2 and 1.3 clients and servers (Mbed TLS), verified against the system's roots by default: SNI, ALPN, mTLS, pinning, resumption, STARTTLS; reads and writes exactly as a `net` connection |
 | `@std.async` | Tasks without function colors: groups, timeouts and cancellation by scopes, channels and `select`, threads; `time.sleep`, processes, `fs.watch` and keys wait without stopping the other tasks |
 | `@std.color` | Colors: hex/RGB/HSL, mixing and contrast, styles made once, themes, colors that adapt to a light or dark terminal, gradients |
