@@ -26,7 +26,7 @@ touches green (also as binaries), one commit.
 - [x] **T7: pool, redirects, retries, decompression, streaming**
 - [x] **T8: cookies jar, proxies, Unix sockets, logs**
 - [ ] Checkpoint (suites, bootstrap, security review of h1 and the client)
-- [ ] **T9: router** (internal/router.lua)
+- [x] **T9: router** (internal/router.lua)
   - Acceptance: every path form and constraint, precedence, 404/405,
     HEAD and OPTIONS, `url_for` round trips, groups, mounts, domains.
 - [ ] **T10: listen and the connection pipeline** (addresses, TLS, timeouts, limits, max connections, shutdown)
