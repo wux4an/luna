@@ -31,7 +31,7 @@ touches green (also as binaries), one commit.
     HEAD and OPTIONS, `url_for` round trips, groups, mounts, domains.
 - [x] **T10: listen and the connection pipeline** (addresses, TLS, timeouts, limits, max connections, shutdown)
 - [x] **T11: the context: request, parameters, negotiation, binding, uploads**
-- [ ] **T12: responses, files, streams, redirects and flash, views**
+- [x] **T12: responses, files, streams, redirects and flash, views**
 - [ ] **T13: on_error, hooks, http.serve, app:test, banner**; benchmark measured
 - [ ] **T14: workers** (net from_fd, process.spawn descriptors, supervisor, reload, socket activation)
 - [ ] Checkpoint (suites, bootstrap, security review of the server)

@@ -4,6 +4,8 @@
 -- makes contexts (@std.http.server).
 
 local cookies = require("@std.http.internal.cookies")
+local dates = require("@std.http.internal.dates")
+local fs = require("@std.fs")
 local form = require("@std.http.internal.form")
 local headers = require("@std.http.internal.headers")
 local http = require("@std.http")
@@ -12,6 +14,8 @@ local mime = require("@std.mime")
 local multipart = require("@std.http.internal.multipart")
 local negotiate = require("@std.http.internal.negotiate")
 local net = require("@std.net")
+local template = require("@std.template")
+local url = require("@std.url")
 
 local M = {}
 
@@ -706,6 +710,397 @@ end
 function Context:append_header(name, value)
     self._headers:add(name, value)
     return self
+end
+
+---Sets the response's Content-Type: a short name (`"json"`, `"html"`,
+---`"text"`), an extension (`"csv"`) or a media type; text types get
+---`charset=utf-8`.
+---@param kind string
+---@return std.http.context
+function Context:type(kind)
+    local t = negotiate.media_type(kind)
+    if not t then error(("bad argument #1 to 'type' (unknown type %q)"):format(tostring(kind)), 2) end
+    if t:match("^text/") or t == "application/json" or t == "application/xml" or t == "application/javascript" then
+        t = t .. "; charset=utf-8"
+    end
+    self._headers:set("Content-Type", t)
+    return self
+end
+
+---Adds names to Vary.
+---@return std.http.context
+function Context:vary(...)
+    for _, name in ipairs({...}) do self._headers:add("Vary", name) end
+    return self
+end
+
+---Sets Link from `{rel = url}` (sorted by rel).
+---@param links table<string, string>
+---@return std.http.context
+function Context:links(links)
+    local rels = {}
+    for rel in pairs(links) do rels[#rels + 1] = rel end
+    table.sort(rels)
+    local parts = {}
+    for _, rel in ipairs(rels) do parts[#parts + 1] = ("<%s>; rel=%q"):format(links[rel], rel) end
+    self._headers:set("Link", table.concat(parts, ", "))
+    return self
+end
+
+-- Content-Disposition with an ASCII name and, when it differs, the UTF-8
+-- one (RFC 6266).
+local function disposition(kind, name)
+    local ascii = name:gsub("[\192-\253][\128-\191]*", "_"):gsub("[^%w%.%-_ ()]", "_")
+    local value = ('%s; filename="%s"'):format(kind, ascii)
+    if ascii ~= name then value = value .. "; filename*=UTF-8''" .. url.encode(name) end
+    return value
+end
+
+---Marks the response as a download named `name` (Content-Disposition).
+---@param name? string
+---@return std.http.context
+function Context:attachment(name)
+    if name then
+        self._headers:set("Content-Disposition", disposition("attachment", name))
+        if not self._headers:get("Content-Type") then
+            local t = mime.type(name)
+            if t then self:type(t) end
+        end
+    else
+        self._headers:set("Content-Disposition", "attachment")
+    end
+    return self
+end
+
+---Sets a cookie (Path=/ unless given). Options: `path`, `domain`,
+---`expires`, `max_age`, `secure`, `http_only`, `same_site`, `partitioned`.
+---@param name string
+---@param value string
+---@param opts? table
+---@return std.http.context
+function Context:set_cookie(name, value, opts)
+    local o = {path = "/"}
+    for k, v in pairs(opts or {}) do o[k] = v end
+    self._headers:add("Set-Cookie", cookies.format(name, value, o))
+    return self
+end
+
+---Asks the client to forget a cookie.
+---@param name string
+---@param opts? {path?: string, domain?: string}
+---@return std.http.context
+function Context:clear_cookie(name, opts)
+    local o = {path = opts and opts.path or "/", domain = opts and opts.domain, expires = 0, max_age = 0}
+    self._headers:add("Set-Cookie", cookies.format(name, "", o))
+    return self
+end
+
+-- An entity tag matches one of a list (weak comparison).
+local function etag_matches(list, etag)
+    if not list or not etag then return false end
+    if list:match("^%s*%*%s*$") then return true end
+    local plain = etag:gsub("^W/", "")
+    for tag in list:gmatch("[^,]+") do
+        tag = tag:match("^%s*(.-)%s*$"):gsub("^W/", "")
+        if tag == plain then return true end
+    end
+    return false
+end
+
+---Whether the client's cached copy is current: its If-None-Match matches
+---the response's ETag, or (without one) its If-Modified-Since is not
+---older than Last-Modified. Only for GET and HEAD.
+---@return boolean
+function Context:fresh()
+    local method = self.request.method
+    if method ~= "GET" and method ~= "HEAD" then return false end
+    local req = self.request.headers
+    local none_match = req["if-none-match"]
+    if none_match then return etag_matches(none_match, self._headers:get("ETag")) end
+    local since = req["if-modified-since"] and dates.parse(req["if-modified-since"])
+    local modified = self._headers:get("Last-Modified") and dates.parse(self._headers:get("Last-Modified"))
+    return since ~= nil and modified ~= nil and modified <= since
+end
+
+local MAX_RANGES = 16
+
+---The ranges the client asks for in a body of `size` bytes: a list of
+---`{first, last}` (0-based, inclusive), nil when it asks for none (or the
+---Range cannot apply: then the whole body), or a 416 error.
+---@param size integer
+---@return {[1]: integer, [2]: integer}[]?
+function Context:range(size)
+    local header = self.request.headers.range
+    if not header or (self.request.method ~= "GET" and self.request.method ~= "HEAD") then return nil end
+    local if_range = self.request.headers["if-range"]
+    if if_range then
+        local etag, modified = self._headers:get("ETag"), self._headers:get("Last-Modified")
+        if if_range:find('"', 1, true) then
+            if not etag or etag:sub(1, 2) == "W/" or etag ~= if_range then return nil end
+        elseif if_range ~= modified then
+            return nil
+        end
+    end
+    local spec = header:match("^%s*bytes%s*=%s*(.+)$")
+    if not spec then return nil end
+    local list, total = {}, 0
+    for item in spec:gmatch("[^,]+") do
+        if #list == MAX_RANGES then return nil end   -- too many: the whole body
+        local a, b = item:match("^%s*(%d*)%-(%d*)%s*$")
+        if not a or (a == "" and b == "") then return nil end
+        local first, last
+        if a == "" then
+            local n = tonumber(b)
+            if n > 0 then first, last = math.max(0, size - n), size - 1 end   -- "-0" asks for nothing
+        else
+            first = tonumber(a)
+            last = b == "" and size - 1 or math.min(tonumber(b), size - 1)
+            if b ~= "" and tonumber(b) < first then return nil end
+        end
+        if first and first < size then
+            list[#list + 1] = {first, last}
+            total = total + (last - first + 1)
+        end
+    end
+    if #list == 0 then
+        local err = http.error.range_not_satisfiable(nil, nil, {headers = {["Content-Range"] = "bytes */" .. size}})
+        error(err, 0)
+    end
+    -- Ranges that ask for more than the body (overlaps): the whole body.
+    if total > size then return nil end
+    return list
+end
+
+---Answers with a file: its type by extension, Last-Modified and a weak
+---ETag, a 304 when the client's copy is current, ranges (206). A missing
+---file is a 404.
+---@param path string
+---@param opts? {type?: string}
+---@return std.http.response_value
+function Context:send_file(path, opts)
+    if type(path) ~= "string" then error("bad argument #1 to 'send_file' (a path expected)", 2) end
+    local info = fs.stat(path)
+    if not info or info.type ~= "file" then return http.error.not_found() end
+    local h = self._headers
+    if not h:get("Content-Type") then
+        local t = opts and opts.type or mime.type(path) or "application/octet-stream"
+        if t:match("^text/") and not t:find("charset", 1, true) then t = t .. "; charset=utf-8" end
+        h:set("Content-Type", t)
+    end
+    local mtime = math.floor(info.mtime)
+    h:set("Last-Modified", dates.format(mtime))
+    h:set("ETag", ('W/"%x-%x"'):format(info.size, mtime))
+    h:set("Accept-Ranges", "bytes")
+    if self:fresh() then
+        h:remove("Content-Type")
+        return setmetatable({status = 304, headers = h, body = ""}, Response)
+    end
+    local ranges = self:range(info.size)
+    local res = setmetatable({status = self._status or 200, headers = h}, Response)
+    if not ranges then
+        res.file = {path = path, offset = 0, length = info.size}
+        return res
+    end
+    res.status = 206
+    if #ranges == 1 then
+        local r = ranges[1]
+        h:set("Content-Range", ("bytes %d-%d/%d"):format(r[1], r[2], info.size))
+        res.file = {path = path, offset = r[1], length = r[2] - r[1] + 1}
+        return res
+    end
+    -- Several ranges: multipart/byteranges.
+    local boundary = ("luna%x%x"):format(info.size, mtime)
+    local file_type = h:get("Content-Type")
+    h:set("Content-Type", "multipart/byteranges; boundary=" .. boundary)
+    local f = fs.open(path, "r")
+    if not f then return http.error.not_found() end
+    local parts = {}
+    for _, r in ipairs(ranges) do
+        f:seek(r[1], "set")
+        parts[#parts + 1] = ("--%s\r\nContent-Type: %s\r\nContent-Range: bytes %d-%d/%d\r\n\r\n"):format(
+            boundary, file_type, r[1], r[2], info.size) .. (f:read(r[2] - r[1] + 1) or "") .. "\r\n"
+    end
+    f:close()
+    parts[#parts + 1] = "--" .. boundary .. "--\r\n"
+    res.body = table.concat(parts)
+    return res
+end
+
+---A file as a download named `name` (by default its own name).
+---@param path string
+---@param name? string
+---@return std.http.response_value
+function Context:download(path, name)
+    self:attachment(name or path:match("[^/]*$"))
+    return self:send_file(path)
+end
+
+---Answers with what `fn(write)` writes, as it writes it (chunked).
+---@param fn fun(write: fun(data: string): boolean?)
+---@return std.http.response_value
+function Context:stream(fn)
+    if type(fn) ~= "function" then error("bad argument #1 to 'stream' (a function expected)", 2) end
+    if not self._headers:get("Content-Type") then self._headers:set("Content-Type", "application/octet-stream") end
+    return setmetatable({status = self._status or 200, headers = self._headers, stream = fn}, Response)
+end
+
+---Answers with `element` encoded by @std.xml (which the program loads).
+---@param element table
+---@return std.http.response_value
+function Context:xml(element)
+    local xml = package.loaded["@std.xml"]
+    if not xml then error("c:xml needs require(\"@std.xml\") in the program", 2) end
+    return response(self, xml.encode(element), "application/xml; charset=utf-8")
+end
+
+-- The app's template family (compiled templates, cached).
+local function views(app)
+    local v = app._views
+    if v then return v end
+    local source = app.opts.views or "views"
+    local loader
+    if type(source) == "string" then
+        local dir = source
+        loader = function(name) return fs.read(dir .. "/" .. name) end
+    elseif type(source) == "table" and type(source.read) == "function" then
+        loader = function(name) return source:read(name) end
+    else
+        error("http: views: a directory or a file system (@std.embed) expected", 0)
+    end
+    v = {loader = loader, cache = {}, helpers = app.opts.helpers}
+    app._views = v
+    return v
+end
+
+---Renders a view (@std.template) with `data`, inside the app's layout if
+---it has one: HTML.
+---@param name string
+---@param data? table
+---@return std.http.response_value
+function Context:render(name, data)
+    local v = views(self.app)
+    local function compiled(file)
+        local fn = v.cache[file]
+        if not fn then
+            local message
+            fn, message = template.compile_file(file, {loader = v.loader, helpers = v.helpers})
+            if not fn then error(("http: render %s: %s"):format(file, tostring(message)), 0) end
+            v.cache[file] = fn
+        end
+        return fn
+    end
+    local html = compiled(name)(data or {})
+    local layout = self.app.opts.layout
+    if layout then
+        local outer = {}
+        for k, val in pairs(data or {}) do outer[k] = val end
+        outer.content = html
+        html = compiled(layout)(outer)
+    end
+    return response(self, html, "text/html; charset=utf-8")
+end
+
+local REDIRECTS = {[300] = true, [301] = true, [302] = true, [303] = true, [304] = true, [307] = true, [308] = true}
+
+---@class std.http.redirect
+local Redirect = {}
+Redirect.__index = Redirect
+
+local function redirect_to(c, location, status)
+    status = status or 303
+    if not REDIRECTS[status] then error(("http: redirect: a 3xx status expected, got %s"):format(tostring(status)), 3) end
+    c._headers:set("Location", location)
+    return setmetatable({status = status, headers = c._headers, body = ""}, Response)
+end
+
+---To a URL.
+function Redirect:to(location, status) return redirect_to(self.c, location, status) end
+
+---To a named route.
+function Redirect:route(name, params, opts, status)
+    return redirect_to(self.c, self.c.app:url_for(name, params, opts), status)
+end
+
+---To the Referer when it is of this origin, else to `fallback`.
+function Redirect:back(fallback, status)
+    local referer = self.c.request.headers.referer
+    local base = self.c:base_url()
+    if referer and (referer == base or referer:sub(1, #base + 1) == base .. "/") then
+        return redirect_to(self.c, referer:sub(#base + 1) ~= "" and referer:sub(#base + 1) or "/", status)
+    end
+    return redirect_to(self.c, fallback or "/", status)
+end
+
+---Keeps a message for the next request (needs the flash middleware).
+function Redirect:with(key, value)
+    local flash = self.c.locals._flash
+    if not flash then error("http: redirect():with needs the flash middleware (mw.flash)", 2) end
+    flash.out[key] = value
+    return self
+end
+
+---Keeps the form's fields for the next request (needs mw.flash; never
+---fields named like passwords, never files).
+function Redirect:with_input()
+    local flash = self.c.locals._flash
+    if not flash then error("http: redirect():with_input needs the flash middleware (mw.flash)", 2) end
+    local ok, fields = pcall(self.c.form, self.c)
+    if ok then
+        local kept = {}
+        for k, v in pairs(fields) do
+            if not tostring(k):lower():find("pass") and not tostring(k):lower():find("secret")
+                and not tostring(k):lower():find("token") then
+                kept[k] = v
+            end
+        end
+        flash.input = kept
+    end
+    return self
+end
+
+---A redirect to `location` (303 unless `status`), or, without a
+---location, a builder: `:to`, `:route`, `:back`, `:with`, `:with_input`.
+---@param location? string
+---@param status? integer
+function Context:redirect(location, status)
+    if location ~= nil then return redirect_to(self, location, status) end
+    return setmetatable({c = self}, Redirect)
+end
+
+---A message the previous request kept (mw.flash), once.
+---@param key string
+function Context:flash(key)
+    local flash = self.locals._flash
+    if not flash then error("http: c:flash needs the flash middleware (mw.flash)", 2) end
+    return flash.incoming[key]
+end
+
+---What the previous request's form had (mw.flash and with_input).
+---@param name string
+function Context:old_input(name)
+    local flash = self.locals._flash
+    if not flash then error("http: c:old_input needs the flash middleware (mw.flash)", 2) end
+    return flash.old_input and flash.old_input[name]
+end
+
+---Sends 103 Early Hints with these Link values before the response
+---(HTTP/1.1; nothing on HTTP/1.0).
+---@param links string[]
+function Context:early_hints(links)
+    local conn = self._info.conn
+    if not conn or self.request.version ~= "1.1" then return self end
+    local h = headers.new()
+    for _, link in ipairs(links) do h:add("Link", link) end
+    local lines = {"HTTP/1.1 103 Early Hints\r\n"}
+    for name, value in h:pairs() do lines[#lines + 1] = name .. ": " .. value .. "\r\n" end
+    lines[#lines + 1] = "\r\n"
+    conn:write(table.concat(lines), {timeout = self._info.settings.timeouts.write})
+    return self
+end
+
+---Closes the connection without answering (abuse).
+function Context:drop()
+    return setmetatable({status = 0, headers = self._headers, drop = true}, Response)
 end
 
 -- For the server: an error's response.

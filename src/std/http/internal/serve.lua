@@ -58,6 +58,26 @@ local function write_response(conn, request, res, close, write_timeout)
         if chunked then return conn:write(h1.last_chunk(), opts) end
         return true
     end
+    if res.file then
+        local file = res.file
+        h:set("Content-Length", file.length)
+        local ok, message, code = conn:write(h1.response_head(status, REASON(status) or "", h), opts)
+        if not ok or head_only then return ok, message, code end
+        local fs = require("@std.fs")
+        local f, m, c = fs.open(file.path, "r")
+        if not f then return nil, m, c end
+        if file.offset > 0 then f:seek(file.offset, "set") end
+        local left = file.length
+        while left > 0 do
+            local piece = f:read(math.min(left, 65536))
+            if not piece then f:close() return nil, "http: the file ended early", "io" end
+            left = left - #piece
+            ok, message, code = conn:write(piece, opts)
+            if not ok then f:close() return nil, message, code end
+        end
+        f:close()
+        return true
+    end
     local body = res.body or ""
     if not NO_BODY[status] and status >= 200 then
         if headers.has(h, "content-length") then h:set("Content-Length", #body)

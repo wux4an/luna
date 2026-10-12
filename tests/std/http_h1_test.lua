@@ -250,3 +250,12 @@ test.describe("found by review", function()
         assert(message:find("upgraded"), message)
     end)
 end)
+
+test.describe("found while building the server", function()
+    test("three chunks and the end in one read: every chunk comes out", function()
+        local r = reader("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n7\r\npart 1\n\r\n7\r\npart 2\n\r\n"
+                         .. "7\r\npart 3\n\r\n0\r\n\r\n", nil, "response")
+        assert(r:head())
+        test.eq(body(r), "part 1\npart 2\npart 3\n")
+    end)
+end)

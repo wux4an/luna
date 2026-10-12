@@ -19,6 +19,7 @@ local READ = 65536
 ---@field pos integer
 ---@field queue string[]
 ---@field qhead integer
+---@field qtail integer
 ---@field in_body boolean
 ---@field failure table?
 ---@field keep_alive boolean?
@@ -54,8 +55,12 @@ end
 -- Adds a body list's pieces to the queue.
 local function queue(self, body)
     if body then
-        local q = self.queue
-        for i = 1, #body do q[#q + 1] = body[i] end
+        local q, n = self.queue, self.qtail
+        for i = 1, #body do
+            n = n + 1
+            q[n] = body[i]
+        end
+        self.qtail = n
     end
 end
 
@@ -131,11 +136,12 @@ function Reader:body(timeout)
     if self.failure then return nil, self.failure[1], self.failure[2] end
     local q = self.queue
     while true do
-        if self.qhead <= #q then
+        -- (an explicit tail: a list with holes at its start has no reliable #)
+        if self.qhead <= self.qtail then
             local piece = q[self.qhead]
             q[self.qhead] = nil
             self.qhead = self.qhead + 1
-            if self.qhead > #q then self.queue, self.qhead = {}, 1 end
+            if self.qhead > self.qtail then self.queue, self.qhead, self.qtail = {}, 1, 0 end
             return piece
         end
         if not self.in_body then return nil end
@@ -168,7 +174,7 @@ end
 ---whose peer sent more than it said is not reused).
 ---@return boolean
 function Reader:pending()
-    return self.pos <= #self.data or self.qhead <= #self.queue
+    return self.pos <= #self.data or self.qhead <= self.qtail
 end
 
 ---What was read past the last message (after an upgrade: the new
@@ -192,7 +198,7 @@ end
 ---@param limits {head_bytes: integer, url_bytes?: integer, fields: integer}
 ---@return std.http.h1_reader
 function M.reader(conn, kind, limits)
-    return setmetatable({conn = conn, parser = core.parser(kind, limits), data = "", pos = 1, queue = {}, qhead = 1,
+    return setmetatable({conn = conn, parser = core.parser(kind, limits), data = "", pos = 1, queue = {}, qhead = 1, qtail = 0,
                          in_body = false}, Reader)
 end
 
