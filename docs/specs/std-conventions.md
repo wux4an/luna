@@ -112,6 +112,10 @@ src/std/<name>/*.c          more C of the module (shared with luna, like embed/m
 - A module may have **submodules**: `src/std/<name>/<sub>.lua` is
   `@std.<name>.<sub>` (and `std.<name>.<sub>`), embedded like the module
   (`---@meta` stubs excepted). @std.compress has one per format.
+- An **internal submodule**, `src/std/<name>/internal/<sub>.lua`, is
+  `@std.<name>.internal.<sub>`: a Lua file of the module that is not API
+  (@std.http's parts). Like a core, only @std code may require it
+  (`luna build` rejects it elsewhere) and it has no `std.` alias.
 - A **part** of a core is an entry of its own, `@std.<name>.native.<part>`
   (`luaopen_std_<name>_native_<part>`, in any C file of the module), for
   what only some programs need: `luna build` links the module's object

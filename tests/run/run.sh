@@ -126,6 +126,14 @@ got="$(env -i "$luna" run "$out/alias.lua" 2>&1)"
 [ "$got" = "$(printf 'true\tfunction')" ] && pass "std.x alias: the same table as @std.x" \
     || fail "std.x alias: the same table as @std.x" "$got"
 
+printf 'local ok, err = pcall(require, "std.http.internal.status")\nprint(ok, err, #require("@std.http.internal.status") > 0)\n' \
+    > "$out/alias_internal.lua"
+got="$(env -i "$luna" run "$out/alias_internal.lua" 2>&1)"
+case "$got" in
+    false*"not found"*true) pass "std.x alias: none for an internal submodule (@std.x.internal.y)" ;;
+    *) fail "std.x alias: none for an internal submodule (@std.x.internal.y)" "$got" ;;
+esac
+
 printf 'require("std.missing")\n' > "$out/alias_missing.lua"
 got="$(env -i "$luna" run "$out/alias_missing.lua" 2>&1)"
 if [ $? -ne 0 ] && echo "$got" | grep -q "module 'std.missing' not found"; then

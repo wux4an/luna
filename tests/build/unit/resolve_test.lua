@@ -127,6 +127,13 @@ test("a part of a core (@std.<x>.native.<part>) is internal too", function()
             err)
 end)
 
+test("an internal submodule (@std.<x>.internal.<part>) is internal too", function()
+    local program, err = resolve.program(FIXTURES .. "/stdinternal/main.lua")
+    test.eq(program, nil)
+    test.ok(err:find(FIXTURES .. "/stdinternal/main.lua:2: @std.http.internal.status is internal to @std.http", 1,
+                     true), err)
+end)
+
 test("a compression format brings only its library's part", function()
     test.eq(assert(resolve.program(FIXTURES .. "/stdgzip/main.lua")).natives, {"compress.native.zlib"})
 end)

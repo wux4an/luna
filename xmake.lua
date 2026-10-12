@@ -331,6 +331,13 @@ else
                                                chunkname = "@std/" .. name .. "/" .. subname .. ".lua"})
                     end
                 end
+                -- Its internal submodules: src/std/<name>/internal/<sub>.lua is
+                -- @std.<name>.internal.<sub>, for @std code only (as cores).
+                for _, sub in ipairs(os.files(path.join(dir, "internal/*.lua"))) do
+                    local subname = path.basename(sub)
+                    table.insert(modules, {name = "@std." .. name .. ".internal." .. subname, file = sub,
+                                           chunkname = "@std/" .. name .. "/internal/" .. subname .. ".lua"})
+                end
             end
             local output = path.join(root, "build/gen/embedded_lua.c")
             os.mkdir(path.directory(output))
