@@ -1,0 +1,895 @@
+# Spec: `@std.http`
+
+Status: **approved** (2026-10-12). Built from the HTTP design session
+(2026-10-07; round 4 map, tasks/std-4-network.md, decisions 9–14) and
+from what `async`, `net`, `url`, `tls` and `compress` turned out to be;
+the changes to the session's decisions (no HTTP/3, inherited sockets,
+no OCSP stapling) were approved by the user.
+
+## Objective
+
+The best HTTP API there is, for clients and servers, with **Go's
+rigidity**: a server that no client can hold, exhaust or confuse with
+its defaults, a client that never waits forever or trusts what it was
+not told to trust, and code that reads as blocking (one task per
+connection, over `@std.async`).
+
+Users and what success looks like:
+
+- A script fetches a URL in one line and gets the body, the status or a
+  clear `nil, message, code`, with or without `@std.async`.
+- A service is written as routes and handlers, `function(c)`, with typed
+  parameters, binding through `@std.schema`, central error handling and
+  the middlewares a production service needs, and is tested without a
+  network (`app:test`).
+- The same program is a static binary (`luna build`) with nothing to
+  install: TLS, HTTP/2, compression and its templates and files inside.
+
+## Capability map (inside the module)
+
+HTTP bundles capabilities that are tested apart; they are built in this
+order, each one a milestone with its own checkpoint, all in this spec
+(one public module, one namespace: map decision 10).
+
+| id | Responsibility | Depends on |
+|---|---|---|
+| `http-core` | Status codes, errors, headers, cookies, dates, media types and negotiation, query and form bodies, multipart | url, mime, datetime |
+| `http-h1` | HTTP/1.0 and 1.1 on the wire (llhttp): parsing, chunked bodies, trailers, `100-continue`, limits, request smuggling rules | http-core, net, tls |
+| `http-client` | `http.fetch`, `http.client`: pool, redirects, retries, cookies jar, proxies, decompression, streaming | http-h1, compress, json |
+| `http-server` | `http.app`, `http.serve`: router, context, responses, listening, timeouts, shutdown, `app:test`, workers | http-h1, schema, template, log |
+| `http-middleware` | `http.middleware.*` | http-server, crypto |
+| `http-realtime` | Server-sent events (both sides), WebSocket (server and client) | http-server, http-client |
+| `http-h2` | HTTP/2 (nghttp2), server and client, by ALPN and prior knowledge | http-server, http-client |
+| `http-acme` | Certificates from an ACME CA (Let's Encrypt), renewed while serving | http-server, http-client, tls |
+
+## Tech stack
+
+- **llhttp 9.4.3** (MIT; Node's parser, the C release): HTTP/1.x
+  requests and responses, in the native core's part `h1`.
+- **nghttp2 1.70.0** (MIT): HTTP/2 framing, HPACK and flow control, in
+  the part `h2` (its library only: no applications, no libev, no
+  OpenSSL).
+- WebSocket framing of our own (RFC 6455, `permessage-deflate` of RFC
+  7692 with `@std.compress.deflate`), its masking and UTF-8 check in the
+  part `ws`.
+- Over `@std.async` (one task per connection), `@std.net` (sockets),
+  `@std.tls` (HTTPS, ALPN), `@std.url` (URLs, queries), `@std.compress`
+  (content encodings), `@std.json`, `@std.mime`, `@std.schema` (binding),
+  `@std.template` (views), `@std.datetime` (HTTP dates), `@std.crypto`
+  (cookies, JWT, ACME), `@std.log`, `@std.embed` (files in binaries).
+- Versions are pinned in scripts/deps.lock by sha256 like every source;
+  the numbers above are the latest releases at the time of writing and
+  are checked again when each part starts.
+
+## API
+
+### The namespace
+
+```lua
+local http = require("@std.http")
+```
+
+| Name | What |
+|---|---|
+| `http.app(opts?)` | a server application |
+| `http.serve(addr, hosts, opts?)` | virtual hosts: one app per host on one listener |
+| `http.fetch(url, opts?)` | any request, with the default client |
+| `http.client(opts?)` | a configured client |
+| `http.websocket(url, opts?)` | a WebSocket client connection |
+| `http.status.*` | status codes by name |
+| `http.error.*` | HTTP errors by name |
+| `http.middleware.*` | the middlewares |
+
+Nothing else is public. Internal pieces are `@std.http.internal.<part>`
+and the native core `@std.http.native` (decision 6).
+
+### Status codes (`http.status`)
+
+```lua
+http.status.ok                    --> 200
+http.status.not_found             --> 404
+http.status.unprocessable_content --> 422
+http.status.text(404)             --> "Not Found"
+http.status.is_informational(103), http.status.is_success(204), http.status.is_redirect(302),
+http.status.is_client_error(404), http.status.is_server_error(503)
+```
+
+Every code of IANA's registry, named by its current reason phrase in
+snake case (RFC 9110 renamed 413 `content_too_large` and 422
+`unprocessable_content`); one name per code (decision 9).
+
+### Errors (`http.error`)
+
+An HTTP error is a value a handler returns (or raises); `on_error` turns
+it into a response.
+
+```lua
+return http.error.not_found("no such user")              -- 404
+return http.error.bad_request("page must be a number")   -- 400
+return http.error.unauthorized()                         -- 401, message "Unauthorized"
+return http.error.unprocessable_content("invalid input", {field = "email"})  -- 422 with details
+return http.error.too_many_requests(nil, nil, {retry_after = 30})            -- 429 + Retry-After
+return http.error.new(499, "client closed request")      -- any 4xx/5xx code
+http.error.is(value)                                     --> true for an HTTP error
+```
+
+One function per 4xx and 5xx code of the registry:
+`http.error.<name>(message?, details?, opts?)` → `{status, message,
+details, headers, cause}` (`opts.headers`, `opts.cause`, `opts.retry_after`
+for 429 and 503, `opts.allow` for 405). `tostring(err)` is
+`"404 Not Found: no such user"`.
+
+### Server: applications and routes
+
+```lua
+local app = http.app()
+app:get("/", function(c) return c:text("hello, luna") end)
+assert(app:listen(":8080"))
+```
+
+**Paths** (Fiber's syntax):
+
+```lua
+app:get("/users/:id", h)                  -- c:param("id")
+app:get("/users/:name?", h)               -- optional: /users and /users/ana
+app:get("/files/*", h)                    -- greedy, may be empty: c:param("*")
+app:get("/docs/+", h)                     -- greedy, at least one character: c:param("+")
+app:get("/flights/:from-:to", h)          -- /flights/LAX-SFO
+app:get("/plants/:genus.:species", h)     -- /plants/prunus.persica
+```
+
+**Constraints**: a parameter that does not satisfy them makes the route
+not match (the next route is tried, else 404).
+
+```lua
+app:get("/users/:id<int>", h)
+app:get("/age/:n<range(18,120)>", h)
+app:get("/code/:c<len(6);alpha>", h)               -- several, separated by ;
+app:get("/archive/:day<datetime(%Y-%m-%d)>", h)
+app:get("/tags/:t<regex(^[a-z-]+$)>", h)           -- @std.regex, compiled when the route is added
+app:constraint("ulid", function(value, arg) return #value == 26 end)
+```
+
+Built in: `int`, `float`, `bool`, `alpha`, `uuid`, `minlen(n)`,
+`maxlen(n)`, `len(n)`, `min(n)`, `max(n)`, `range(a,b)`,
+`datetime(format)`, `regex(re)`.
+
+**Methods, handlers and chains**:
+
+```lua
+app:get(path, ...)  app:post  app:put  app:patch  app:delete  app:head  app:options
+app:all("/ping", h)                                 -- every method
+app:add({"GET", "POST"}, "/form", h)
+app:get("/admin", mw.basic_auth({...}), h)          -- middlewares before the handler, for this route
+app:route("/events"):get(list):post(create):delete(clear)
+```
+
+`GET` routes answer `HEAD` too (without a body) unless a `HEAD` route
+exists. A path that exists with other methods answers **405** with
+`Allow`; `OPTIONS` without a route answers 204 with `Allow`.
+
+**Names and URLs**:
+
+```lua
+app:get("/users/:id<int>/posts/:post", show_post):name("post.show")
+app:url_for("post.show", {id = 7, post = "hello"}, {query = {ref = "rss"}})
+--> "/users/7/posts/hello?ref=rss"   (parameters checked against their constraints, percent-encoded)
+```
+
+**Groups, mounts, domains, hosts**:
+
+```lua
+local api = app:group("/api/v1", mw.cors())             -- a router under a prefix, with its middlewares
+api:get("/users", list_users)
+app:group("/blog", function(r)                          -- or filled by a function
+    r:get("/", blog_index):name("blog.index")
+end)
+app:mount("/admin", admin_app)                          -- another http.app(), its middlewares and errors kept
+
+local tenant = app:domain(":tenant.example.com")        -- routes for hosts that match
+tenant:get("/", function(c) return c:text("hello, " .. c:domain_param("tenant")) end)
+
+http.serve(":8080", {
+    ["api.example.com"] = api_app,
+    ["*.example.com"] = tenant_app,
+    ["*"] = site_app,                                   -- the rest (without it: 421)
+}, {timeouts = {...}})                                  -- listen options
+```
+
+**Not found, trailing slash, case**:
+
+```lua
+app:not_found(function(c) return c:status(404):render("404.lt") end)
+http.app({strict_routing = false, case_sensitive = false})   -- the defaults: /Foo/ is /foo
+app:pre(mw.trailing_slash({redirect = true}))                -- before the router
+```
+
+**Inspecting**: `app:routes()` → `{method, path, name}` per route, in
+order; `app:remove_route(path, method?)`.
+
+### The context (`c`)
+
+A new table per request: what a handler keeps stays valid after it
+returns (decision 13 of the map).
+
+**Request**
+
+```lua
+c:method()  c:path()  c:original_url()  c:full_url()  c:base_url()    -- base: "https://example.com"
+c:protocol()     --> "HTTP/1.1", "HTTP/2"
+c:scheme()       --> "http" | "https"   (behind a trusted proxy, its X-Forwarded-Proto)
+c:secure()       --> TLS (or a trusted proxy's https)
+c:host()  c:hostname()  c:port()
+c:subdomains(offset?)   --> {"tobi", "ferrets"} for tobi.ferrets.example.com (offset 2: drops 2 labels)
+c:ip()           --> the client's address under the trust rules (listen's `proxy`), never a header as is
+c:ips()          --> the forwarded chain, only from trusted proxies
+c:is_from_local()  c:xhr()  c:user_agent()  c:referer()
+c:route()        --> {method, path, name} of the route that matched (path with the group's prefix)
+c.locals         -- this request's data, for the next handlers (c.locals.user = user)
+c.app            -- the application (c.app.state: shared by every request)
+```
+
+**Parameters, query, headers, cookies**
+
+```lua
+c:param("id")                      -- string, or nil
+c:param_int("id")                  -- also param_float, param_bool
+c:query("q", "")                   -- with a default
+c:query_int("page", 1)             -- also query_float, query_bool
+c:queries()                        -- every one: {tag = {"a", "b"}} for repeated keys
+c:header("X-Token")  c:headers()   -- a headers value (below)
+c:cookie("session")  c:cookies()
+```
+
+A typed getter whose value is present but malformed **raises** a 400
+error (`http.error.bad_request("query 'page': an integer expected")`),
+caught like a returned one; absent, it returns the default or `nil`
+(decision 10).
+
+**Negotiation**
+
+```lua
+c:accepts("json", "html")          --> the client's preferred of these, or nil
+c:accepts_encodings("br", "gzip")  c:accepts_languages("es", "en")  c:accepts_charsets("utf-8")
+c:is("json")                       --> the request's Content-Type is that type ("form", "multipart", a MIME type)
+c:media_type()  c:charset()
+
+return c:format({
+    json = function() return c:json(user) end,
+    html = function() return c:render("user.lt", {user = user}) end,
+    text = function() return c:text(user.name) end,
+})                                 -- 406 when the client accepts none of them
+```
+
+**The body and binding**
+
+```lua
+local NewUser = schema.table({
+    name = schema.string({min = 1}),
+    email = schema.string({pattern = "^[^@]+@[^@]+$"}),
+})
+local user = c:bind(NewUser)                     -- from the body: JSON, urlencoded or multipart by Content-Type
+local q = c:bind(Search, {from = "query"})       -- "body", "query", "params", "header", "cookie", "form"
+local all = c:bind(Input, {from = "all"})        -- params → body → query → header → cookie
+c:body()                                         -- the raw body (a string)
+c:json_body()                                    -- decoded, or raises 400
+c:form()                                         -- urlencoded or multipart fields: {name = "…", tags = {"a", "b"}}
+local avatar = c:form_file("avatar")             -- {filename, type, size, read(), save(path)}
+c:form_files("photos")                           -- every file of a field
+```
+
+`c:bind` validates with `@std.schema` (a schema table is required:
+never a table of the application's own), returns the value or raises a
+422 whose details list every `{path, message}`; unknown fields are
+dropped, or are errors with `strict = true` in the schema. With
+`http.app({stream_request_body = true})` the body is not read before the
+handler: `c:body_reader()` gives `read(n)` and `chunks()`.
+
+**Responses** are values: a handler returns one.
+
+```lua
+return c:text("hi")
+return c:html("<h1>hi</h1>")
+return c:json(value)
+return c:xml(element)                                   -- @std.xml's encoder
+return c:send(data)                                     -- bytes, with the type set before (c:type)
+return c:status(201):json(user)
+return c:status(204):empty()
+return c:send_file("report.pdf")                        -- type by extension, ranges, ETag, Last-Modified
+return c:download("report.pdf", "report-2026.pdf")      -- Content-Disposition: attachment
+return c:stream(function(write) for chunk in source do write(chunk) end end)
+return c:sse(function(send) send({event = "tick", id = 1, data = "…"}) end)
+return c:render("page.lt", {user = user})               -- @std.template, with layouts (app's views)
+return c:redirect("/login")                             -- 303 by default
+return c:redirect("/new-home", http.status.moved_permanently)
+c:early_hints({"</app.css>; rel=preload; as=style"})    -- a 103 before the response (HTTP/1.1 and 2)
+c:set_header("Cache-Control", "no-store")  c:append_header("Vary", "Accept")  c:vary("Accept-Language")
+c:type("json")  c:links({next = "/p/3", last = "/p/9"})  c:attachment("data.csv")
+c:set_cookie("session", token, {http_only = true, secure = true, same_site = "lax", max_age = 3600})
+c:clear_cookie("session")
+c:fresh()                                               -- the client's cached copy is current (If-None-Match…)
+c:range(size)                                           -- the ranges asked for, checked, or a 416 error
+return c:drop()                                         -- close without answering (abuse)
+```
+
+A handler that returns nothing, and has not started a stream, is a bug:
+a 500, and the log says which route (decision 11).
+
+**Redirects with flash messages** (the app's `secret` keeps them in an
+encrypted cookie):
+
+```lua
+return c:redirect():route("user.show", {id = 7})
+return c:redirect():back("/")                           -- to the Referer, only if it is the same origin
+return c:redirect():with("error", "wrong password"):with_input():back("/login")
+c:flash("error")        -- "wrong password", once
+c:old_input("email")    -- what the form had (never fields named like passwords, never files)
+```
+
+### Middleware
+
+`function(c, next)`: `next()` runs the rest and returns its response
+(a value the middleware may change), or the middleware returns its own
+response or an error and the chain stops.
+
+```lua
+local mw = http.middleware
+app:use(function(c, next)
+    local started = time.monotonic()
+    local response = next()
+    response.headers:set("X-Response-Time", ("%.1fms"):format((time.monotonic() - started) * 1000))
+    return response
+end)
+app:use("/api", mw.key_auth({header = "X-API-Key", validate = check_key}))   -- only under /api
+app:pre(mw.rewrite({["/old/*"] = "/new/$1"}))                              -- before the router
+app:use(mw.skip(mw.logger(), function(c) return c:path() == "/health" end))
+```
+
+| Group | Middlewares |
+|---|---|
+| Basics | `logger` (common, combined, JSON through `@std.log`), `recover`, `request_id`, `response_time`, `timeout`, `body_limit`, `skip` |
+| Security | `helmet` (CSP, HSTS, frame, referrer, …), `cors` (preflight, credentials, origins by function), `csrf` (decision 15), `host_authorization`, `encrypt_cookie` |
+| Authentication | `basic_auth`, `key_auth`, `jwt` (HS, RS, ES, EdDSA with `@std.crypto`), `session` (stores: memory, file; the store contract for `@std.sql`'s) |
+| Traffic | `limiter` (fixed or sliding window, by key), `idempotency` (Idempotency-Key), `cache` (responses, by key, `Cache-Control` aware), `etag` |
+| Content | `compress` (br, zstd, gzip, deflate by `Accept-Encoding`), `decompress` (request bodies, with the body limit), `static` (a directory or an `@std.embed` file system: index, SPA fallback, ranges, precompressed `.br`/`.gz`/`.zst`, optional listing), `favicon` |
+| Routes | `rewrite`, `redirect`, `trailing_slash`, `method_override` (forms only, POST to PUT/PATCH/DELETE) |
+| Operation | `healthcheck` (liveness, readiness, startup), `metrics` (Prometheus text format), `proxy` (reverse proxy, WebSocket too, round robin / least connections / hash, health checks, retries), `paginate`, `body_dump` |
+
+Each middleware's options are in its LuaLS annotations, with an example;
+every default is the safe one (e.g. `cors` allows no origin until told).
+
+### Application options, hooks and state
+
+```lua
+local app = http.app({
+    name = "notes",                   -- the banner; the Server header only with server_header = true
+    server_header = false,
+    strict_routing = false, case_sensitive = false,
+    methods = nil,                    -- accepted methods (others: 501); nil = the standard ones, TRACE off
+    body_limit = "4MB",               -- 413 past it
+    secret = nil,                     -- 32+ random bytes: flash, with_input, encrypt_cookie, session cookies
+    views = "views",                  -- c:render: a directory, or an @std.embed file system
+    layout = nil,                     -- the default layout of c:render
+    helpers = {},                     -- names visible in every view
+    stream_request_body = false,
+})
+
+app:on("route", function(route) end)          -- each route added (OpenAPI, docs)
+app:on("listen", function(info) end)          -- {addresses, tls, http2, workers}
+app:on("shutdown", function() db:close() end) -- after the last request ("pre_shutdown": before draining)
+app:on("worker", function(worker) end)        -- each worker process (workers > 1)
+app:on("mount", function(parent) end)
+app:on_error(function(c, err) ... end)
+app.state.db = db                             -- shared by every request of this app
+```
+
+Sizes are bytes or strings with `KB`, `MB`, `GB` (powers of 1024, as
+nginx and Fiber read them); durations are seconds.
+
+### Errors, centrally
+
+```lua
+app:on_error(function(c, err)
+    if http.error.is(err) then
+        return c:status(err.status):json({error = err.message, details = err.details})
+    end
+    log.error("handler failed", {path = c:path(), request_id = c.locals.request_id, error = tostring(err)})
+    return c:status(500):json({error = "internal error"})
+end)
+```
+
+Without `on_error`: an HTTP error answers with its message (JSON if the
+client accepts JSON, else text) and its headers; any other error (a
+bug) answers a bare 500 and logs the error with its traceback. An error
+after the response started (a stream) closes the connection: a partial
+response is never made to look complete.
+
+### Listening
+
+```lua
+assert(app:listen(":8443", {
+    tls = {cert = "cert.pem", key = "key.pem"},   -- @std.tls's server options (certs by SNI, client_auth…)
+    -- or tls = {acme = {domains = {"example.com"}, email = "ops@example.com", cache = "certs/"}}
+    http2 = true,
+    workers = 1,                    -- processes; 0 = one per core
+    timeouts = {header = 10, read = 30, write = 30, idle = 60, handler = nil},
+    limits = {header_bytes = "64KB", header_count = 100, url_bytes = "8KB", body_bytes = "4MB",
+              multipart_files = 16, multipart_file_bytes = "32MB", websocket_message_bytes = "1MB"},
+    max_connections = 10000,
+    proxy = {trusted = {"10.0.0.0/8"}, header = "X-Forwarded-For"},   -- whom to believe for c:ip()
+    keepalive = true,
+    shutdown_timeout = 15,          -- INT/TERM: stop accepting, finish what runs, close
+    banner = true,                  -- the start summary with the routes (only on a terminal)
+}))
+app:listen("127.0.0.1:8080")  app:listen("[::1]:8080")  app:listen(8080)  app:listen("unix:/run/notes.sock")
+app:listen({":80", ":443"}, opts)   -- several addresses
+```
+
+`listen` returns `true` after a graceful shutdown, or `nil, message,
+code` (`address_in_use`, `permission`…); it loads `@std.async` (a server
+is concurrent) and can run in a task. `app:shutdown(timeout?)` stops it
+from code.
+
+### Tests without a network
+
+```lua
+local res = app:test({method = "POST", path = "/users", json = {name = "Ana", email = "ana@x.org"}})
+test.eq(res.status, http.status.created)
+test.eq(res:json().name, "Ana")
+test.eq(res.headers["content-type"], "application/json; charset=utf-8")
+```
+
+`app:test(request, opts?)` runs the request through the same parser,
+middlewares and writer as a real connection (an in-memory transport),
+and returns a client response; `opts.cookies` keeps a jar across calls
+(sessions, flash).
+
+### WebSocket and server-sent events
+
+```lua
+app:websocket("/chat", function(ws)
+    local message = ws:receive()                 -- text or binary; nil, message, code when closed
+    while message do ws:send("echo: " .. message) message = ws:receive() end
+end, {protocols = {"chat.v1"}, origins = {"https://example.com"}, compress = true})
+
+local ws = assert(http.websocket("wss://example.com/chat", {protocols = {"chat.v1"}}))
+ws:send("hi")  ws:send(bytes, {binary = true})  ws:receive({timeout = 5})  ws:ping()  ws:close(1000, "bye")
+for message in ws:messages() do ... end          -- in the main code; in a task, call ws:receive by hand
+
+local res = assert(http.fetch(url, {stream = true}))
+local event = res:event()                        -- server-sent events: {event, data, id, retry}
+```
+
+### Client: `http.fetch` for every request
+
+```lua
+local res, err, code = http.fetch("https://api.github.com/repos/lua/lua")
+if not res then print(err, code) return end
+print(res.status, res.ok, res:json().stargazers_count)
+
+local res = assert(http.fetch("https://api.example.org/users", {
+    method = "POST",
+    json = {name = "Ana"},             -- or body = "…" | a reader | a function, form = {…}, multipart = {…}
+    headers = {Authorization = "Bearer " .. token},
+    query = {notify = true},
+    timeout = 5,                       -- the whole request; 30 by default, never infinite
+}))
+```
+
+A response: `res.status`, `res.ok` (2xx), `res.headers`, `res.url` (after
+redirects), `res.redirected`, `res.version`, `res:body()`, `res:text()`
+(decoded by its charset to UTF-8), `res:json()`. A status of 4xx or 5xx is
+a response, not an error. By default the whole body is read before
+`fetch` returns (at most `max_response_bytes`, 64 MiB): with `stream =
+true`, `res:read(n)`, `res:chunks()`, `res:lines()`, `res:event()` and
+`res:close()` (which must be called, or the body read to the end).
+
+Error codes: `not_found` (no such host), `refused`, `timeout`, `reset`,
+`unreachable`, `certificate`, `tls`, `too_long` (the response's limit),
+`redirects` (too many), `invalid` (a malformed response), `closed`.
+
+```lua
+local github = http.client({
+    base_url = "https://api.github.com",
+    headers = {Accept = "application/vnd.github+json", ["User-Agent"] = "notes"},
+    timeout = 10,
+    retry = {max = 3, on = {502, 503, 504, "timeout"}, backoff = "exponential"},   -- idempotent methods only
+    redirects = 5,
+    cookies = true,                          -- a jar in memory, or a file path
+    tls = {ca = "corp-ca.pem"},              -- @std.tls's client options; insecure only when asked
+    proxy = "env",                           -- HTTP_PROXY/HTTPS_PROXY/NO_PROXY; a URL; false
+    log = true,                              -- each request through @std.log, without secrets
+})
+github:before(function(req) req.headers:set("X-Trace", trace_id()) end)
+github:after(function(res) metrics.observe(res) end)
+local repo = assert(github:fetch("/repos/lua/lua")):json()
+```
+
+Concurrency is `@std.async`'s: `async.all(function() return
+http.fetch(a) end, function() return http.fetch(b) end)`.
+
+### Headers values
+
+`res.headers`, `c:headers()` and a response's `headers` are headers
+values: case-insensitive (`h["content-type"]` and `h["Content-Type"]`
+are one), `h:get(name)`, `h:all(name)` (every value), `h:set`,
+`h:add`, `h:remove`, `h:pairs()`. Indexing joins repeated values with
+`", "` (RFC 9110), except `Set-Cookie`, which gives the first (`all`
+gives each). Options take plain tables (`{Accept = "…"}`, a list for
+several values). Names and values with CR, LF or NUL raise.
+
+### Configuration, every default
+
+```lua
+http.app({
+    name = nil, server_header = false, strict_routing = false, case_sensitive = false,
+    methods = nil, body_limit = "4MB", secret = nil, views = "views", layout = nil, helpers = {},
+    stream_request_body = false,
+})
+
+app:listen(addr, {
+    tls = nil, http2 = true, workers = 1,
+    timeouts = {header = 10, read = 30, write = 30, idle = 60, handler = nil},
+    limits = {header_bytes = "64KB", header_count = 100, url_bytes = "8KB", body_bytes = "4MB",
+              multipart_files = 16, multipart_file_bytes = "32MB", websocket_message_bytes = "1MB"},
+    max_connections = 10000, proxy = {trusted = {}, header = nil},
+    keepalive = true, shutdown_timeout = 15, reload_signal = "HUP", banner = true,
+})
+
+http.client({
+    base_url = nil, headers = {}, query = {},
+    timeout = 30, connect_timeout = 10,
+    retry = {max = 0, on = {502, 503, 504, "timeout", "refused"}, backoff = "exponential", max_delay = 30},
+    redirects = 10, cookies = false,
+    tls = {}, proxy = "env", pool = {per_host = 16, idle = 90},
+    http2 = true, max_response_bytes = "64MB", decompress = true, log = false,
+    unix = nil,                       -- a socket path: every request goes there (Docker's API)
+})
+```
+
+## Behavior
+
+### Guarantees of a server with its defaults
+
+1. **No connection can hold the server**: reading the headers, reading
+   the body, writing and idling each have a timeout; a client that
+   trickles bytes is closed when its phase ends (slowloris).
+2. **No request can exhaust memory**: limits on the request line,
+   headers (count and bytes), body (413), multipart files, WebSocket
+   messages, decompressed request bodies; bodies larger than 1 MB are
+   spooled to a temporary file, never one growing string;
+   `max_connections` bounds the rest.
+3. **A handler that fails affects no other request**: each connection
+   is a task, errors become responses or a closed connection.
+4. **Shutdown cuts no one**: INT/TERM stop accepting, let running
+   requests finish (up to `shutdown_timeout`), close idle connections,
+   send HTTP/2 GOAWAY, then return.
+5. **No partial response looks complete**: an error after the headers
+   went out closes the connection (HTTP/1.1) or resets the stream
+   (HTTP/2).
+6. **The client's address is never a header taken as is**: `c:ip()` is
+   the peer's address unless `proxy.trusted` lists it; then the header
+   chain is walked from the right, skipping trusted addresses.
+
+### HTTP/1.x on the wire
+
+- Requests and responses parsed by llhttp in its strict mode: no lenient
+  flags. A request with both `Content-Length` and `Transfer-Encoding`, two
+  different `Content-Length`s, a `Transfer-Encoding` that does not end in
+  `chunked`, whitespace before a colon, bare CR or LF, or an obsolete
+  line folding is refused with 400 and the connection closed (request
+  smuggling).
+- Keep-alive by default (1.1), `Connection: close` honored; pipelined
+  requests are answered in order. `Expect: 100-continue` is answered
+  only when the handler reads the body (or by a limit's 417/413 before
+  it). Chunked bodies and trailers both ways.
+- Response headers are generated, never copied from input: CR, LF and
+  NUL in a header name or value raise in the handler (response
+  splitting).
+- `Date` on every response; `Server` only when asked.
+
+### HTTP/2
+
+- With TLS, offered by ALPN (`h2`, then `http/1.1`); without TLS, only by
+  prior knowledge (`h2c` with `http2 = "h2c"`): RFC 9113 deprecated the
+  `Upgrade: h2c` mechanism, so it is not implemented.
+- nghttp2's defenses on: rapid reset (CVE-2023-44487) and CONTINUATION
+  floods bounded, header list size from `limits.header_bytes`,
+  concurrent streams 100, flow-control windows bounded, SETTINGS and
+  PING floods closed.
+- Server push is not implemented (browsers removed it); 103 Early Hints
+  replace it.
+- The client uses HTTP/2 when the server offers it, one connection per
+  origin with multiplexed requests.
+
+### Client
+
+- **Timeouts**: `timeout` bounds the whole request (DNS, connect, TLS,
+  sending, the response's headers, and the body when it is not
+  streamed); `connect_timeout` bounds each connection attempt. There is
+  no way to wait forever.
+- **Redirects**: 301, 302, 303 turn a POST into a GET without body; 307
+  and 308 keep the method and body (a body given as a reader cannot be
+  replayed: the redirect is returned). A redirect to another origin
+  drops `Authorization`, `Cookie` and `Proxy-Authorization`. More than
+  `redirects` is `nil, message, "redirects"`.
+- **Retries**: only idempotent methods (GET, HEAD, OPTIONS, PUT, DELETE,
+  TRACE) unless `retry.methods` says otherwise or the request carries an
+  `Idempotency-Key`; exponential backoff with full jitter, capped by
+  `max_delay` and the request's `timeout`; `Retry-After` honored up to
+  `max_delay`.
+- **Pool**: keep-alive connections per origin (`pool.per_host`, closed
+  after `pool.idle` seconds); a connection whose response was not read
+  to the end is closed, never reused.
+- **Decompression**: `Accept-Encoding: br, zstd, gzip` is sent unless the
+  request sets its own; the body is decoded within `max_response_bytes`
+  (a bomb is `too_long`).
+- **Cookies**: RFC 6265 rules, `Domain` refused for public suffixes
+  (Mozilla's Public Suffix List, pinned in scripts/deps.lock), `Secure`
+  cookies only over HTTPS, `__Host-` and `__Secure-` prefixes enforced.
+- **Proxies**: HTTP (`CONNECT` for HTTPS) and SOCKS5, from `proxy` or
+  the environment (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`;
+  never `HTTP_PROXY` when `REQUEST_METHOD` is set, as Go does against
+  httpoxy).
+- **Logs** (`log = true`): method, URL without its query's values,
+  status, time; `Authorization`, `Cookie`, `Set-Cookie` and
+  `Proxy-Authorization` never appear.
+- Without `@std.async` every wait blocks (as `@std.net`); in tasks the
+  others run meanwhile.
+
+### WebSocket
+
+- RFC 6455 on HTTP/1.1 (`Upgrade`); over HTTP/2 (RFC 8441) is not
+  implemented: clients fall back to HTTP/1.1.
+- The server checks `Origin` against `origins` (same origin by default:
+  cross-site WebSocket hijacking), the client masks every frame and
+  checks `Sec-WebSocket-Accept`.
+- Messages are bounded (`websocket_message_bytes`, also after
+  `permessage-deflate`'s inflation), text is checked as UTF-8, control
+  frames are answered (ping → pong) and closing is the RFC's handshake
+  with a timeout. A ping every 30 s (configurable) closes a dead peer.
+
+### Workers and reloads
+
+- `workers = N` (0: one per core) starts N processes of the same
+  program (`env.executable()` with the same arguments and a variable
+  that marks the worker); the first process supervises: it restarts a
+  worker that dies, and forwards INT/TERM (graceful) to all.
+- The supervisor opens the listening sockets
+  and the workers inherit them, instead of each worker binding its own
+  with `SO_REUSEPORT`: closing a `SO_REUSEPORT` socket resets the
+  connections still waiting in its queue, so a reload would drop
+  clients. With inherited sockets, `reload_signal` (HUP) starts new
+  workers and then drains the old ones, losing nothing. The same path
+  serves systemd's socket activation (`LISTEN_FDS`).
+
+### ACME (`tls.acme`)
+
+- RFC 8555 against Let's Encrypt (`directory` for others, `staging =
+  true` for its staging CA): an ECDSA P-256 account key and certificate
+  keys, challenges HTTP-01 (the server answers on port 80 itself) and
+  TLS-ALPN-01 (on 443, `acme-tls/1`), certificates and keys cached in
+  `cache` (private files, 0600), renewed in the background when ACME
+  Renewal Information (RFC 9773) says so or at two thirds of their
+  life, and swapped into the running server without a restart.
+
+### Errors
+
+The convention of every `@std` module: `nil, message, code` for what
+fails at run time (the client's codes above; the server's `listen`),
+argument errors raise (an unknown option, a malformed route, a
+constraint that does not exist, a header with CR/LF). Messages start
+with `http.<function>:`.
+
+## Technical design
+
+- **Files**: `src/std/http/http.lua` (the namespace) and the internal
+  parts as submodules `@std.http.internal.<part>` (`status`, `errors`,
+  `headers`, `cookies`, `body`, `multipart`, `h1`, `h2`, `client`,
+  `pool`, `jar`, `router`, `context`, `server`, `workers`, `ws`,
+  `sse`, `acme`, and one file per middleware group), each a file
+  `src/std/http/internal/<part>.lua`.
+- **Native core** `@std.http.native` (an empty entry, as compress's) with
+  parts: `h1` (llhttp: a parser object fed with what a connection read,
+  answering events and positions), `h2` (an nghttp2 session in steps:
+  bytes in, frames and events out, bytes to send), `ws` (masking and
+  UTF-8 checking), `psl` (the Public Suffix List as a compact table).
+  Statics with names unique in the module (AGENTS.md's gotcha on `ld -r`).
+- **One connection pipeline** for HTTP/1 and HTTP/2: the protocol layer
+  produces request values and consumes response values; the router,
+  context and middlewares never know the version. `app:test` uses the
+  HTTP/1 layer over an in-memory transport, so tests cross the parser.
+- **The router** is a radix tree per method, static segments before
+  parameters before wildcards, built when routes are added; matching is
+  linear in the path's length. Constraints are compiled once.
+- **Bodies** never grow one string: chunks in lists (as `@std.net`'s
+  buffer), files on disk past 1 MB, every limit checked before data is
+  kept.
+- **Extensions to finished modules** this spec needs (each a task of the
+  plan, with its tests and spec update):
+  - `@std.tls`: certificates replaced in a running server (ACME), a
+    certificate chosen after ALPN (`acme-tls/1`), and certificate
+    signing requests and self-signed certificates in the crypto core
+    (Mbed TLS's `x509write`, enabled in `mbedtls_config.h`).
+  - `@std.net`: a listener from an inherited descriptor
+    (`net.tcp.from_fd`, `net.unix.from_fd`).
+  - `@std.process`: descriptors passed to a child (`spawn`'s `files`).
+  - The runtime and `luna build`: `@std.<x>.internal.*` can be required
+    only from `@std` code and have no `std.` alias (as cores).
+
+## Commands
+
+```
+xmake                                   # fetches llhttp, nghttp2 and the PSL (scripts/deps.lock), builds luna
+sh tests/run.sh std:http                # every http test, also as binaries
+sh tests/run.sh cross:http              # arm64 and rv64 binaries under qemu
+luna test tests/std/http_server_test.lua   # one file while working
+sh tests/std/http_data/interop.sh       # by hand: curl, h2spec, Autobahn and Pebble in Alpine containers
+```
+
+## Project structure
+
+```
+src/std/http/http.lua                 the namespace (the API and its annotations)
+src/std/http/internal/*.lua           the parts (@std.http.internal.<part>)
+src/std/http/native.c                 the core's entry; h1.c, h2.c, ws.c, psl.c its parts
+src/std/http/build.conf               llhttp's and nghttp2's defines
+src/std/http/deps/{llhttp,nghttp2,psl}/   fetched
+tests/std/http_*_test.lua             one file per capability (core, h1, client, router, context,
+                                      server, middleware, ws, sse, h2, acme)
+tests/std/http_data/                  fixtures: raw requests (smuggling corpus), multipart bodies,
+                                      views, static files; interop.sh (manual, docker)
+tests/build/fixtures/stdhttp*/        binaries: a client-only, a server, sizes checked
+```
+
+## Code style
+
+Every public function carries LuaLS annotations and an example, as the
+other modules:
+
+```lua
+---Answers with `value` encoded as JSON (`application/json; charset=utf-8`).
+---
+---```lua
+---app:get("/users/:id<int>", function(c)
+---    local user = users[c:param_int("id")]
+---    if not user then return http.error.not_found("no such user") end
+---    return c:json(user)
+---end)
+---```
+---@param value any
+---@return std.http.response
+function Context:json(value)
+```
+
+## Testing strategy
+
+- `@std.test` files under `tests/std/`, one per capability, loopback
+  only (no test needs the internet), every one also run as a binary on
+  the three targets (`binaries.sh`). The server is tested with the
+  client of this module and with raw sockets (`@std.net`) for what a
+  well-behaved client never sends.
+- **Wire**: a corpus of request smuggling and malformed messages (the
+  cases of RFC 9112 §6.3 and published smuggling research), each refused
+  with its status; limits and each timeout hit on purpose (a client that
+  trickles, one that never reads).
+- **Router**: every path form and constraint, precedence, 404/405,
+  `url_for` round trips, a property test of generated routes and paths.
+- **Client**: redirects (every code, cross-origin header stripping),
+  retries with fake time, the pool (reuse, a half-read body never
+  reused), cookies with PSL cases, proxies (HTTP CONNECT and SOCKS5
+  servers written in the test), decompression bombs.
+- **HTTP/2**: client and server of this module, flood and rapid-reset
+  cases written with raw frames.
+- **WebSocket**: handshake failures, fragmentation, control frames,
+  close codes, limits, `permessage-deflate`; a subset of the Autobahn
+  cases transcribed.
+- **ACME**: a small ACME CA written in the test (with `@std.http`
+  itself) for the flows; Pebble (Let's Encrypt's test CA) by hand in
+  `interop.sh`.
+- **Interop by hand** at the milestone checkpoints: curl (HTTP/1.1, h2,
+  h2c), h2spec (the HTTP/2 conformance suite), Autobahn's fuzzing
+  client, Pebble, in Alpine containers (as compress's `interop.sh`).
+- **Size and speed**: binaries of a client-only and a server program
+  measured with `-O size` and recorded; a benchmark (`*_bench.lua`) of
+  requests per second on loopback.
+
+## Boundaries
+
+- Always: safe defaults (timeouts, limits, trust, TLS verification);
+  every limit enforced before data is kept; a test for each refusal;
+  the strict parser.
+- Ask first: lenient parsing for a legacy client;
+  anything that executes or loads code from a request; a new third-party
+  library.
+- Never: a reused context; `X-Forwarded-For` trusted without
+  configuration; `insecure` TLS by default; a response that hides an
+  error behind a 200; a second copy of zlib, zstd or Mbed TLS.
+
+## Success criteria
+
+1. `http.fetch` of an HTTPS URL works in a script without `@std.async`
+   and in tasks, through HTTP/1.1 and HTTP/2, on the three targets.
+2. A hello-world server answers 1,000 concurrent keep-alive clients
+   on loopback, and serves at least 10,000 requests per second in one
+   worker on the development machine (recorded with the benchmark).
+3. Every case of the smuggling corpus is refused; every timeout and
+   limit of the defaults is reached in a test and the server goes on.
+4. h2spec passes against the server, and curl talks to it in HTTP/1.1,
+   h2 and h2c (by hand, `interop.sh`).
+5. An app's routes, middlewares and errors behave the same through
+   `app:test`, HTTP/1.1 and HTTP/2 (the same tests run on the three).
+6. A certificate is obtained from Pebble and renewed while serving.
+7. Sizes recorded: a client-only binary and a server binary with
+   `-O size`.
+
+## Decisions
+
+From the map (tasks/std-4-network.md): 10 (one namespace), 11 (the
+whole first version), 12 (the libraries), 13 (one handler type, fresh
+contexts, errors as values, `function(c, next)`), 14 (Go's rigidity).
+
+Proposed here:
+
+1. **The session's API, with names made unambiguous**: `c:file` was both
+   an uploaded file and a file to send: they are `c:form_file` and
+   `c:send_file`; the response's headers are `c:set_header`/
+   `c:append_header` (Fiber's `Set` read as setting anything); the JSON
+   body is `c:json_body` (`c:json` answers).
+2. **One function per thing** (the SQL session's rule, decision 21):
+   `app:prefix` is `app:group(prefix, fn)`; `c:full_path` is
+   `c:route().path`; `c:is_json`/`is_form`/`is_multipart` are
+   `c:is(type)`; `c:accepts_json`/`html`/`event_stream` are
+   `c:accepts(...)`; `c:inline` is `c:send_file`; `c:location` is
+   `c:set_header("Location", …)`; `c:stale` is `not c:fresh()`;
+   `app:remove_route_by_name` is gone; signed cookies are the
+   encrypted ones (`encrypt_cookie`), which also authenticate.
+3. **No HTTP/3** (the user's choice, replacing the map's decision 11):
+   ngtcp2 (QUIC) needs a TLS library with QUIC's hooks (the handshake's
+   secrets and transport parameters); its backends are quictls, GnuTLS,
+   BoringSSL/aws-lc, picotls, wolfSSL, LibreSSL and OpenSSL, not Mbed
+   TLS, and Mbed TLS has no QUIC API. A second TLS stack or QUIC's hooks
+   written into Mbed TLS would each be a project of its own. Go made the
+   same call (HTTP/3 is not in its standard library).
+4. **Client WebSocket and SSE are in** (`http.websocket`, `res:event()`):
+   the server's tests need them, and the proxy middleware relays
+   WebSockets.
+5. **Workers inherit the supervisor's sockets** instead of
+   binding with `SO_REUSEPORT` (map decision 14): the same
+   distribution of connections, and reloads that drop nothing (above).
+6. **Internal submodules** `@std.http.internal.*`, required only from
+   `@std` code like cores: the parts are files of their own without
+   becoming API (Hyrum's law).
+7. **Limits stricter than the session's draft where it matters**:
+   headers 64 KB in all (the draft said 1 MB: with 10,000 connections
+   that is 10 GB; Node allows 16 KB, nginx 32 KB), the request target
+   8 KB (414), responses read by the client 64 MiB (like
+   `net`'s `read_all` and `compress`'s `max`).
+8. **No OCSP stapling**: Mbed TLS does not implement it (the tls spec
+   already lists OCSP under "ask first").
+9. **Status names are IANA's current phrases**, one per code:
+   `unprocessable_content`, `content_too_large`; 418 is not in the
+   registry, so `http.error.new(418, …)` is the way.
+10. **Typed getters raise a 400** for a malformed value (absent: the
+    default), so a handler does not check each one; the error is an
+    `http.error` caught like a returned one (the session's "400
+    automatic").
+11. **A handler must return a response or an error**: returning nothing
+    is a 500 that names the route (a forgotten `return` is the most
+    common bug of this style).
+12. **`h2c` only by prior knowledge** (RFC 9113 deprecated the upgrade).
+13. **Views and static files work in binaries**: `views` and
+    `mw.static` take a directory (`luna run`) or an `@std.embed` file
+    system (both).
+14. **The CSRF middleware is Fetch Metadata first** (`Sec-Fetch-Site`
+    and `Origin` checked, as Go 1.25's `CrossOriginProtection`), with
+    tokens as an option for old clients.
+15. **Binary size is measured, not designed around**: one namespace
+    means a client-only program also carries the server's Lua and
+    nghttp2. The sizes are recorded at each milestone; if a client-only
+    binary passes 3 MB with `-O size`, it comes back to the user.
+
+## Open questions
+
+- The exact versions are confirmed when each part starts (llhttp,
+  nghttp2, the Public Suffix List snapshot).
