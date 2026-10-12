@@ -971,6 +971,17 @@ Proposed here:
     `default` answers when none is acceptable (else 406), and the answer
     varies on Accept.
 
+29. Flash messages and `with_input` live in a middleware, `mw.flash`
+    (an encrypted cookie needs @std.crypto, which a server without it
+    should not carry); `c:flash`, `c:old_input` and
+    `redirect():with`/`with_input` raise without it. `c:xml` needs the
+    program to load @std.xml (expat stays out of other servers).
+    `c:set_cookie` defaults to `Path=/`.
+30. Files: a weak ETag of size and mtime, Last-Modified, 304 for a
+    current copy, one range (206) or several (multipart/byteranges); at
+    most 16 ranges, and ranges that add up to more than the file give
+    the whole file (no amplification); `If-Range` checked.
+
 ## Open questions
 
 - The exact versions are confirmed when each part starts (llhttp,
