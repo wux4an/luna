@@ -18,7 +18,7 @@ touches green (also as binaries), one commit.
     reading methods and limits as net's; wrap after plaintext.
 - [x] Checkpoint 1 (suites, bootstrap, security review: decisions 9, 10, 14, 15)
 - [x] **T5: servers' options** (SNI certificates, mTLS, encrypted keys, tickets)
-- [ ] **T6: clients' options** (pinning, resumption, insecure, ca, store, SSLKEYLOGFILE)
+- [x] **T6: clients' options** (pinning, resumption, insecure, ca, store, SSLKEYLOGFILE)
 - [ ] **T7: introspection** (version, cipher, peer_certificate, hostname, session)
 - [ ] **T8: docs**
 - [ ] Final checkpoint (suites, bootstrap, cross, OpenSSL interop, security review; archive)
