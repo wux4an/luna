@@ -120,6 +120,20 @@ test("the core of a mixed @std module cannot be required by a program", function
     test.ok(err:find(FIXTURES .. "/stdcore/main.lua:2: @std.fs.native is internal to @std.fs", 1, true), err)
 end)
 
+test("a part of a core (@std.<x>.native.<part>) is internal too", function()
+    local program, err = resolve.program(FIXTURES .. "/stdpart/main.lua")
+    test.eq(program, nil)
+    test.ok(err:find(FIXTURES .. "/stdpart/main.lua:2: @std.crypto.native.tls is internal to @std.crypto", 1, true),
+            err)
+end)
+
+test("@std.tls brings crypto's core and its TLS part", function()
+    local natives = assert(resolve.program(FIXTURES .. "/stdtls/main.lua")).natives
+    local found = {}
+    for _, name in ipairs(natives) do found[name] = true end
+    test.ok(found["crypto.native"] and found["crypto.native.tls"] and found["net.native"], table.concat(natives, " "))
+end)
+
 test("no native @std modules: empty natives", function()
     test.eq(assert(resolve.program(FIXTURES .. "/app/main.lua")).natives, {})
 end)

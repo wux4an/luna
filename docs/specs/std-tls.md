@@ -21,8 +21,8 @@ through `@std.async` when it is loaded, and blocks otherwise.
   TLS and X.509 sources only, compiled into `@std.crypto`'s core over the
   **TF-PSA-Crypto 1.1.1** already there (the version Mbed TLS 4.1.1
   ships): one copy of the crypto in any binary.
-- **Mozilla's CA bundle** (as curl publishes it, MPL-2.0), compiled into
-  the core as the fallback when the system has no store.
+- **Mozilla's CA bundle** (as certifi publishes it, MPL-2.0), compiled
+  into the core as the fallback when the system has no store.
 - `@std.tls` is Lua (`src/std/tls/tls.lua`) over the crypto core and
   `@std.net`, as `@std.password` is Lua over the crypto core.
 
@@ -52,8 +52,9 @@ local client = assert(server:accept())     -- the handshake is done by then
 client:hostname()  --> the name the client asked for (SNI)
 
 tls.listen("*", 443, {
+    cert = "default.pem", key = "default.key",                     -- no name, or another one
     certs = {["a.example"] = {cert = "a.pem", key = "a.key"},
-             ["*.b.example"] = {cert = "b.pem", key = "b.key"}},   -- by SNI; the first is the default
+             ["*.b.example"] = {cert = "b.pem", key = "b.key"}},   -- by SNI
     client_auth = {ca = "clients.pem", required = true},          -- mTLS
     alpn = {"h2", "http/1.1"},
 })
@@ -78,10 +79,13 @@ local secured = assert(tls.wrap(raw_server_conn, config))         -- wrap on the
 ### Server options
 
 `cert`/`key` (paths or PEM text; the key may be a password-protected
-PEM with `password`), or `certs` by host (exact names and `*.` wildcards,
-the first entry the default), `client_auth = {ca, required}`, `alpn`
-(the server's preference order), `versions`, `tickets` (session tickets,
-on by default with keys rotated every hour), `timeout` (handshake).
+PEM with `password`), and/or `certs` by host (exact names and `*.`
+wildcards; `cert`/`key` serve a client that asks for no name or another
+one, and without them such a client is refused), `client_auth = {ca,
+required}`, `alpn` (the server's preference order), `versions`, `tickets`
+(session tickets, on by default with keys rotated every hour), `timeout`
+(each handshake; 10 seconds by default). `server:accept()` returns a
+client's handshake failure as `nil, message, code`: the server goes on.
 
 ## Behavior
 
@@ -124,6 +128,11 @@ on by default with keys rotated every hour), `timeout` (handshake).
   connection and a TCP one cannot behave differently.
 - Root certificates parsed once per process (the store, or the bundle),
   shared by every configuration.
+- The TLS code is a **part** of the crypto core, `@std.crypto.native.tls`
+  (`luaopen_std_crypto_native_tls`, src/std/crypto/tls.c): `luna build`
+  links crypto's object once and collects the sections no entry reaches,
+  so a program that only hashes carries no Mbed TLS
+  (docs/specs/std-conventions.md, "Mixed modules").
 
 ## Commands
 
@@ -191,6 +200,36 @@ targets.
 4. Mbed TLS 4.1.1 (the LTS that ships TF-PSA-Crypto 1.1.1, the version
    pinned for `@std.crypto`); its sha256 checked against the project's
    published sum.
+5. The CA bundle is certifi's `cacert.pem` (Mozilla's roots, MPL-2.0),
+   pinned by version and sha256 like any source.
+6. Names come only from the subject alternative names: Mbed TLS falls
+   back to the subject's CN when a certificate has none, and the client's
+   verify callback refuses that. A host given as an address is never sent
+   as SNI (RFC 6066) and must be an iPAddress entry, never a DNS one.
+7. `MBEDTLS_HAVE_TIME_DATE` is on in crypto_config.h: without it Mbed
+   TLS never checks validity dates (an expired certificate would pass).
+8. Without `cert`/`key`, a server with `certs` refuses a client whose SNI
+   matches no entry (a Lua table has no "first" entry, and serving some
+   other host's certificate leaks it).
+9. `server:accept()` bounds each handshake (10 s unless `timeout`): a
+   client that connects and stays silent cannot hold the server.
+10. A session (`conn:session()`) is tied to the name it was made for: one
+    given for another host is ignored (a full handshake), since TLS 1.2
+    resumption skips the certificate.
+11. A write that was interrupted (a timeout while Mbed TLS held part of
+    it) breaks the connection: Mbed TLS would otherwise send the old data
+    and report the new as sent.
+12. A binary that uses `@std.crypto` but not TLS carries no Mbed TLS
+    code, but is about 8 KB larger than before (515,608 to 523,704 bytes
+    with `-O size`): TF-PSA-Crypto's configuration is global, and its
+    dispatch reaches the algorithms TLS added (X25519, ECDH, the HKDF
+    steps, TLS 1.2's PRF) and the clock. A binary with `@std.tls` is
+    about 1.1 MB.
+13. Closing at once after writing can reset the connection when a TLS 1.3
+    server's session ticket arrives after the close (the kernel answers
+    a closed socket with a reset, and the peer loses what it had not
+    read). `close` reads what already arrived, without waiting; the
+    graceful end is `shutdown("write")`, read to the end, `close`.
 
 ## Open questions
 
