@@ -89,6 +89,33 @@ dest    = "src/std/crypto/deps/tfpsa"
 files   = ["LICENSE", "core/*.c => .", "core/*.h => .", "drivers/builtin/src/*.c => .", "drivers/builtin/src/*.h => .", "dispatch/*.h => .", "extras/*.c => .", "extras/*.h => .", "platform/*.c => .", "platform/*.h => .", "utilities/*.c => .", "utilities/*.h => .", "include/psa/*.h => psa", "include/mbedtls/*.h => mbedtls", "include/mbedtls/private/*.h => mbedtls/private", "drivers/builtin/include/mbedtls/private/*.h => mbedtls/private", "drivers/builtin/include/mbedtls/private_access.h => mbedtls/private_access.h", "include/tf-psa-crypto/*.h => tf-psa-crypto", "include/tf-psa-crypto/private/*.h => tf-psa-crypto/private"]
 overlay = ["src/std/crypto/crypto_config.h => psa/crypto_config.h"]
 
+# Mbed TLS 4.1 LTS (supported until March 2029): its TLS and X.509
+# sources only, for @std.tls, compiled into @std.crypto's core over the
+# TF-PSA-Crypto above (Mbed TLS 4.1.1 ships that same 1.1.1). Installed flat
+# like TF-PSA-Crypto; public headers under mbedtls/. Configured by luna's
+# mbedtls_config.h. The sha256 is the project's published sum.
+[mbedtls]
+version = "4.1.1"
+url     = "https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-4.1.1/mbedtls-4.1.1.tar.bz2"
+sha256  = "3359a349e23db3d5536fcee032ae7b2ecbfc08972fab643089b5cbf2a375c98c"
+license = "Apache-2.0"
+root    = "mbedtls-4.1.1"
+dest    = "src/std/crypto/deps/mbedtls"
+files   = ["LICENSE", "library/*.c => .", "library/*.h => .", "include/mbedtls/*.h => mbedtls", "include/mbedtls/private/*.h => mbedtls/private"]
+overlay = ["src/std/crypto/mbedtls_config.h => mbedtls/mbedtls_config.h"]
+
+# Mozilla's root certificates, as certifi publishes them (the CA bundle
+# @std.tls falls back to when the system has no store). Data, not code:
+# compiled into the crypto core with #embed.
+[cacert]
+version = "2026.7.22"
+url     = "https://files.pythonhosted.org/packages/a3/c2/24167ea9858356b47a87a50d39908bfdb72ceeefe0041586e704e5376b3a/certifi-2026.7.22.tar.gz"
+sha256  = "741e2c3b351ddf169a738da9f2c048608ff7f2c5cc02f1ebc6b118bb090d5d55"
+license = "MPL-2.0"
+root    = "certifi-2026.7.22"
+dest    = "src/std/crypto/deps/cacert"
+files   = ["LICENSE", "certifi/cacert.pem => cacert.pem"]
+
 # Monocypher: Ed25519 (RFC 8032, its optional SHA-512 variant), X25519,
 # BLAKE2b, XChaCha20-Poly1305 and Argon2id. Dual BSD-2-Clause / CC0.
 [monocypher]

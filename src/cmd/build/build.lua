@@ -155,8 +155,8 @@ local function build(options)
         end
     end
     for _, name in ipairs(program.natives) do
-        -- The core of a mixed module is already named by its Lua part.
-        if not name:match("%.native$") then
+        -- The core of a mixed module (or a part of it) is already named by its Lua part.
+        if not name:find(".native", 1, true) then
             std_names[#std_names + 1] = name
         end
     end
@@ -185,14 +185,20 @@ local function build(options)
             fail(err)
         end
         objects[1] = object
+        local linked = {}
         for _, name in ipairs(program.natives) do
-            -- "fs.native" is compiled from lib/luna/std/fs/, like "json" from json/.
-            object, err = runtime.std_object(name:match("^[^.]+"), target, mode, {verbose = options.verbose})
-            if not object then
-                cleanup()
-                fail(err)
+            -- "fs.native" is compiled from lib/luna/std/fs/, like "json" from json/;
+            -- "crypto.native.tls" is in crypto's object, linked once.
+            local module = name:match("^[^.]+")
+            if not linked[module] then
+                linked[module] = true
+                object, err = runtime.std_object(module, target, mode, {verbose = options.verbose})
+                if not object then
+                    cleanup()
+                    fail(err)
+                end
+                objects[#objects + 1] = object
             end
-            objects[#objects + 1] = object
         end
 
         local output = target.output
