@@ -3,12 +3,12 @@
 Every task: a failing test first where there is behavior, the suites it
 touches green (also as binaries), one commit.
 
-- [ ] **T1: foundations** (scripts/deps.lock, src/std/http/{build.conf,native.c,h1.c,h2.c,ws.c,psl.c}, runtime, resolve)
+- [x] **T1: foundations** (scripts/deps.lock, src/std/http/{build.conf,native.c,h1.c,h2.c,ws.c,psl.c}, runtime, resolve)
   - Acceptance: llhttp, nghttp2 and the PSL fetched and compiled in luna,
     the bootstrap (gen 2 == gen 3) and `luna build`; `@std.http.internal.*`
     loads from @std code, is refused elsewhere by `luna build` and has no
     `std.` alias.
-- [ ] **T2: status and errors** (internal/status.lua, internal/errors.lua)
+- [x] **T2: status and errors** (internal/status.lua, internal/errors.lua)
   - Acceptance: every IANA code by name, `text`, the `is_*`; an error per
     4xx/5xx, `new`, `is`, headers (Retry-After, Allow), `tostring`.
 - [ ] **T3: headers, cookies, dates, negotiation**
