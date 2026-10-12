@@ -21,4 +21,8 @@ touches green (also as binaries), one commit.
 - [x] **T6: clients' options** (pinning, resumption, insecure, ca, store, SSLKEYLOGFILE)
 - [x] **T7: introspection** (version, cipher, peer_certificate, hostname, session)
 - [x] **T8: docs**
-- [ ] Final checkpoint (suites, bootstrap, cross, OpenSSL interop, security review; archive)
+- [x] Final checkpoint (suites, bootstrap, cross, OpenSSL interop, security review; archive)
+  - 2026-10-12: every suite (cross included) and the bootstrap green,
+    gen 2 == gen 3; OpenSSL 3.5.9 interop both ways
+    (tests/std/tls_data/interop/); a second security review (decisions 9
+    and 14 revised, std-async decision 28).
