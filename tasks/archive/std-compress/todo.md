@@ -16,6 +16,11 @@ touches green (also as binaries), one commit.
   - Acceptance: the same, plus the window limit.
 - [x] **T5: brotli**
   - Acceptance: the same, plus brotli's test data.
-- [ ] Checkpoint (suites, bootstrap, security review)
-- [ ] **T6: docs**
-- [ ] Final checkpoint (suites, bootstrap, cross, interop with the tools, sizes; archive)
+- [x] Checkpoint (suites, bootstrap, security review: decisions 7 and 8)
+- [x] **T6: docs**
+- [x] Final checkpoint (suites, bootstrap, cross, interop with the tools, sizes; archive)
+  - 2026-10-12: every suite (cross included) and the bootstrap green,
+    gen 2 == gen 3; gzip, brotli, zstd and Python's zlib read all 96 files
+    luna makes (interop/interop.sh); with -O size a binary is about 300 KB
+    with gzip, zlib or deflate, 680 KB with zstd and 1.1 MB with brotli
+    (a module per format: decision 7).
