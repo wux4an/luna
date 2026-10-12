@@ -961,6 +961,16 @@ Proposed here:
     prefixes are compared without case; attribute values over 1024
     bytes are ignored; Unix connects have a timeout.
 
+27. `c:bind` drops the fields its schema does not declare (a table
+    schema keeps its `fields` for that): a field a client adds never
+    reaches the application (mass assignment), unless the schema is
+    `strict` (an error) or has `rest`. Typed booleans read `true`,
+    `false`, `1`, `0`, `on`, `off`, `yes`, `no`.
+28. `c:format` prefers html, json, text and xml in that order when the
+    client accepts several equally, then the other names alphabetically;
+    `default` answers when none is acceptable (else 406), and the answer
+    varies on Accept.
+
 ## Open questions
 
 - The exact versions are confirmed when each part starts (llhttp,

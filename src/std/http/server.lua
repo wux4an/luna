@@ -114,7 +114,11 @@ local function dispatch(app, request, info)
     else
         res = chain(app, c, app.pres, 1, function(cc) return route_and_run(app, cc) end)
     end
-    if res.drop then return nil end
+    if #c._cleanup > 0 then res.cleanup = c._cleanup end
+    if res.drop then
+        if res.cleanup then for _, fn in ipairs(res.cleanup) do pcall(fn) end end
+        return nil
+    end
     return res, res.close
 end
 
@@ -390,6 +394,26 @@ local TIMEOUTS = {header = true, read = true, write = true, idle = true, handler
 local LIMITS = {header_bytes = true, header_count = true, url_bytes = true, body_bytes = true, multipart_files = true,
                 multipart_file_bytes = true, websocket_message_bytes = true}
 
+-- Whom to believe about the client's address (listen's `proxy`): the
+-- trusted networks and the header they set.
+local function proxy_trust(given)
+    if given == nil then return nil end
+    options.check(given, {trusted = true, header = true}, "listen (proxy)", 3)
+    local net = require("@std.net")
+    local trusted = {}
+    for _, item in ipairs(given.trusted or {}) do
+        local cidr = type(item) == "string" and (net.cidr(item) or (net.ip(item) and
+            net.cidr(item .. (item:find(":", 1, true) and "/128" or "/32"))))
+        if not cidr then bad("listen", ("proxy.trusted: an address or network expected, got %s"):format(tostring(item)), 3) end
+        trusted[#trusted + 1] = cidr
+    end
+    local header = given.header or "X-Forwarded-For"
+    if header ~= "X-Forwarded-For" and header ~= "X-Real-IP" then
+        bad("listen", "proxy.header: \"X-Forwarded-For\" or \"X-Real-IP\" expected", 3)
+    end
+    return {trusted = trusted, header = header:lower()}
+end
+
 local function listen_settings(app, opts)
     opts = options.check(opts, LISTEN, "listen", 2)
     local timeouts = {header = 10, read = 30, write = 30, idle = 60}
@@ -415,6 +439,7 @@ local function listen_settings(app, opts)
             shutdown_timeout = opts.shutdown_timeout and options.seconds(opts.shutdown_timeout, "shutdown_timeout",
                                                                         "listen", 2) or 15,
             tls = opts.tls, banner = opts.banner ~= false, backlog = opts.backlog,
+            proxy = proxy_trust(opts.proxy),
             active = 0, connections = {}}
 end
 
