@@ -25,12 +25,12 @@ touches green (also as binaries), one commit.
 - [x] **T6: client requests** (fetch, client, bodies, responses, timeouts)
 - [x] **T7: pool, redirects, retries, decompression, streaming**
 - [x] **T8: cookies jar, proxies, Unix sockets, logs**
-- [ ] Checkpoint (suites, bootstrap, security review of h1 and the client)
+- [x] Checkpoint (security review of h1 and the client: decision 26)
 - [x] **T9: router** (internal/router.lua)
   - Acceptance: every path form and constraint, precedence, 404/405,
     HEAD and OPTIONS, `url_for` round trips, groups, mounts, domains.
 - [x] **T10: listen and the connection pipeline** (addresses, TLS, timeouts, limits, max connections, shutdown)
-- [ ] **T11: the context: request, parameters, negotiation, binding, uploads**
+- [x] **T11: the context: request, parameters, negotiation, binding, uploads**
 - [ ] **T12: responses, files, streams, redirects and flash, views**
 - [ ] **T13: on_error, hooks, http.serve, app:test, banner**; benchmark measured
 - [ ] **T14: workers** (net from_fd, process.spawn descriptors, supervisor, reload, socket activation)

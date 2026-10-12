@@ -257,7 +257,7 @@ function schema.table(fields, opts)
             if not listed[k] then error(("schema.table: field %s is not in order"):format(tostring(k)), 2) end
         end
     end
-    return new("table", opts, function(s, v, path, errors)
+    local t = new("table", opts, function(s, v, path, errors)
         local o = s.opts
         if type(v) ~= "table" or (o.plain and getmetatable(v) ~= nil) or (next(v) ~= nil and is_list(v)) then
             return fail(errors, path, message(s, "type", "must be a table"))
@@ -284,6 +284,10 @@ function schema.table(fields, opts)
         end
         return out
     end)
+    -- The declared fields, for @std.http's bind (which drops what is not
+    -- declared: no mass assignment).
+    t.fields = fields
+    return t
 end
 
 --- A list whose items match `item`. Options: `min`, `max` (items),

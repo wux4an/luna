@@ -87,7 +87,7 @@ function M.connection(server, conn, info, dispatch)
     local limits, timeouts = server.limits, server.timeouts
     local reader = h1.reader(conn, "request", {head_bytes = limits.header_bytes, url_bytes = limits.url_bytes,
                                                fields = limits.header_count})
-    info.reader = reader
+    info.reader, info.conn, info.settings = reader, conn, server
     local entry = {conn = conn, idle = true}
     server.connections[entry] = true
     local first = true
@@ -113,6 +113,11 @@ function M.connection(server, conn, info, dispatch)
             refuse(conn, 417)
             break
         end
+        if request.content_length and request.content_length > limits.body_bytes and expect then
+            -- A body announced too large is refused before it is sent.
+            refuse(conn, 413)
+            break
+        end
         local res, close = dispatch(request, info)
         if res == nil then break end   -- dropped, or the connection was taken (an upgrade)
         -- What the handler did not read of the body is drained (a little) or
@@ -131,6 +136,9 @@ function M.connection(server, conn, info, dispatch)
             end
         end
         local ok = write_response(conn, request, res, not keep, timeouts.write)
+        if res.cleanup then
+            for _, fn in ipairs(res.cleanup) do pcall(fn) end
+        end
         if not ok or not keep then break end
     end
     server.connections[entry] = nil
