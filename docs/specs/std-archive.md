@@ -163,8 +163,9 @@ An entry is refused with `"unsafe"` (extraction stops, or with
 
 - its normalized name is absolute, has a `..` component or a NUL;
 - the real path of its parent leaves the destination, checked before
-  every entry (a directory on disk that is a link out);
-- it is a symlink (with `links = "inside"`) whose target is absolute, or
+  every entry, and a link already on disk on its way is checked before
+  anything is made through it (a directory on disk that is a link out);
+- it is a symlink (with `links = "inside"`) whose target has a NUL, is absolute, or
   leaves the destination when joined to the link's directory and
   normalized as text, or has a `..` right after a component that is a
   symlink (in the archive, in any order, or on disk): the one way a
@@ -175,13 +176,14 @@ An entry is refused with `"unsafe"` (extraction stops, or with
   skips the link.
 
 **Links come last**: symlinks are created after every file and
-directory, in archive order, each checked then against the whole
-archive's set of links; while extraction runs, a link's name is held by
+directory, in archive order (their targets held until then, at most 64
+MiB in all: `"too_long"`), each checked then against the whole
+archive's set of links; a later entry of the same name replaces a link; while extraction runs, a link's name is held by
 nothing, so an entry going through it fails (`"not_dir"` or creates a
 real directory, never following a link). Hard links are made when met.
 
 Files are written to a temporary created exclusively next to their
-place, given their mode and time, checked (zip: size and CRC-32; tar:
+place (named `.archive-<random>`, so long names still fit), given their mode and time, checked (zip: size and CRC-32; tar:
 size), then renamed over the name: a failed entry leaves no file, and the
 rename replaces a link instead of writing through it. An entry declaring
 more than what is left of `max` is `"too_long"` before anything is

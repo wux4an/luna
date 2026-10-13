@@ -18,6 +18,9 @@ local READ_ALL = 64 * 1024 * 1024
 local LINK_MAX = 4096
 -- The end record (22 bytes) and its comment (at most 65535) end the data.
 local TAIL = 22 + 65535
+-- End records tried, from the end (each may parse a whole directory: a
+-- tail full of fake ones would otherwise cost an hour).
+local CANDIDATES = 3
 
 local le = source.le
 
@@ -106,7 +109,35 @@ local Reader = {}
 Reader.__index = Reader
 
 local Entry = {}
-Entry.__index = Entry
+
+-- A symlink's target, read from its data when first asked for (opening a
+-- reader reads no data): the target, or nil (the failure kept in
+-- `_link_err`).
+local function link_of(e)
+    local failure = rawget(e, "_link_err")
+    if failure then return nil end
+    local target, message, code
+    if e._usize > LINK_MAX then
+        message, code = ("archive.zip: %q: a link target past %d bytes"):format(e.name, LINK_MAX), "invalid"
+    else
+        target, message, code = e:read_all()
+        rawset(e, "_read", nil)
+        if target and (target == "" or target:find("%z")) then
+            target, message, code = nil, ("archive.zip: %q: a link target empty or with a NUL"):format(e.name), "invalid"
+        end
+    end
+    if not target then
+        rawset(e, "_link_err", {message, code})
+        return nil
+    end
+    rawset(e, "link", target)
+    return target
+end
+
+Entry.__index = function(e, key)
+    if key == "link" and rawget(e, "kind") == "symlink" then return link_of(e) end
+    return Entry[key]
+end
 
 local function err(message, code) return nil, "archive.zip: " .. message, code end
 
@@ -228,6 +259,7 @@ local function end_record(access)
     while at >= 1 do
         if tail:sub(at, at + 3) == "PK\5\6" and at + 21 + le(tail, at + 20, 2) == #tail then
             candidates[#candidates + 1] = from + at - 1
+            if #candidates == CANDIDATES then break end
         end
         at = at - 1
     end
@@ -348,12 +380,6 @@ local function new_reader(access, opts, func)
     for _, e in ipairs(list) do
         e._reader = self
         setmetatable(e, Entry)
-        if e.kind == "symlink" then
-            if e._usize > LINK_MAX then return err(("%q: a link target past %d bytes"):format(e.name, LINK_MAX), "invalid") end
-            local target, message, c = e:read_all()
-            if not target then return nil, message, c end
-            e.link, e._read = target, nil
-        end
     end
     return self
 end
@@ -677,12 +703,41 @@ local function mtime_of(mtime, func)
     return math.floor(mtime)
 end
 
+-- Whether `s` is UTF-8 as decoders check it (no overlong forms,
+-- surrogates or code points past U+10FFFF): Python refuses a whole
+-- archive whose flagged name is not.
+local function utf8_valid(s)
+    local i, n = 1, #s
+    while i <= n do
+        local c = s:byte(i)
+        local len, lo, hi = 1, 0x80, 0xBF
+        if c < 0x80 then len = 1
+        elseif c >= 0xC2 and c <= 0xDF then len = 2
+        elseif c >= 0xE0 and c <= 0xEF then
+            len = 3
+            if c == 0xE0 then lo = 0xA0 elseif c == 0xED then hi = 0x9F end
+        elseif c >= 0xF0 and c <= 0xF4 then
+            len = 4
+            if c == 0xF0 then lo = 0x90 elseif c == 0xF4 then hi = 0x8F end
+        else return false end
+        if i + len - 1 > n then return false end
+        for j = i + 1, i + len - 1 do
+            local b = s:byte(j)
+            if j == i + 1 then
+                if b < lo or b > hi then return false end
+            elseif b < 0x80 or b > 0xBF then return false end
+        end
+        i = i + len
+    end
+    return true
+end
+
 -- Starts an entry: its record and local header. `known` holds crc, csize
 -- and usize when the data is known before it is written.
 local function begin(self, name, method, attr, mtime, known)
     local r = {name = name, method = method, attr = attr, mtime = mtime, offset = self.written}
     r.time, r.date = dos_of(mtime)
-    r.flags = name:find("[\128-\255]") and 2048 or 0
+    r.flags = name:find("[\128-\255]") and utf8_valid(name) and 2048 or 0
     local extra
     if known then
         r.crc, r.csize, r.usize = known.crc, known.csize, known.usize
@@ -869,6 +924,9 @@ function Writer:add_file(name, path, opts)
         local data
         data, message, code = fs.read(path)
         if not data then return nil, message, code end
+        if #data ~= info.size then
+            return nil, ("archive.zip: %q: %d bytes, not the %d it had"):format(path, #data, info.size), "invalid"
+        end
         return self:add(name, data, meta)
     end
     local file

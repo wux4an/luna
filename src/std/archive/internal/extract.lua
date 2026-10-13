@@ -12,6 +12,11 @@ local fs = require("@std.fs")
 local M = {}
 
 local MAX = 1024 * 1024 * 1024
+-- Symlinks wait for the end of the run: their targets, at most this much.
+local LINK_BYTES = 64 * 1024 * 1024
+-- The prefix of the temporaries files go through (short: a long name
+-- would pass NAME_MAX with its prefix).
+local TEMP = ".archive-"
 
 M.OPTIONS = {strip = true, filter = true, overwrite = true, links = true, skip_unsafe = true, max = true,
              entries = true}
@@ -114,6 +119,7 @@ function M.extract(reader, dir, opts, api)
     local pending = {}       -- symlinks to make at the end, in order
     local dirs = {}          -- directories to give their mode and time at the end
     local made_dirs = {}     -- directories this run created -> their record in dirs
+    local link_bytes = 0     -- what the pending links' targets hold
 
     local function skip(name, reason)
         report.skipped[#report.skipped + 1] = {name = name, reason = reason}
@@ -129,6 +135,13 @@ function M.extract(reader, dir, opts, api)
             if link_names[rel] then return unsafe(("goes through %q, a link of the archive"):format(rel)) end
             local p = join(root, rel)
             local info = fs.lstat(p)
+            if info and info.type == "link" then
+                -- a link already on disk: only into the destination, checked
+                -- before anything is made through it
+                local real = fs.realpath(p)
+                if not real or not inside(root, real) then return unsafe(("%q leads outside"):format(rel)) end
+                info = fs.stat(p)
+            end
             if not info then
                 local made, m, c = fs.mkdir(p, {mode = "700"})
                 if not made then return nil, m, c end
@@ -136,7 +149,7 @@ function M.extract(reader, dir, opts, api)
                 dirs[#dirs + 1] = record
                 made_dirs[rel] = record
                 kinds[rel] = "dir"
-            elseif info.type ~= "dir" and info.type ~= "link" then
+            elseif info.type ~= "dir" then
                 return nil, ("%q: not a directory"):format(rel), "not_dir"
             end
         end
@@ -180,7 +193,7 @@ function M.extract(reader, dir, opts, api)
             return fail(rel, ("%d bytes, past what is left of max"):format(entry.size), "too_long")
         end
         local temp
-        temp, m, c = fs.temp_file({dir = parent, prefix = "." .. parts[#parts] .. ".tmp-"})
+        temp, m, c = fs.temp_file({dir = parent, prefix = TEMP})
         if not temp then return nil, m, c end
         local file
         file, m, c = fs.open(temp, "w")
@@ -232,6 +245,7 @@ function M.extract(reader, dir, opts, api)
         if getmetatable(parent) == Unsafe then return parent end
         local p = join(root, rel)
         local info = fs.lstat(p)
+        link_names[rel] = nil              -- (a later entry wins over a link)
         if info and info.type == "dir" then
             local record = made_dirs[rel]
             if record then record.mode, record.mtime = tonumber(safe_mode(entry), 8), entry.mtime end
@@ -278,12 +292,14 @@ function M.extract(reader, dir, opts, api)
         made, m, c = fs.link(tp, p)
         if not made then return nil, m, c end
         kinds[rel] = "file"
+        link_names[rel] = nil
         return true
     end
 
     -- Whether `link`'s target, from the directory `parts` (the link's own
     -- name dropped), stays inside: nil, or why not.
     local function link_escapes(parts, target)
+        if target:find("%z") then return "a NUL in its target" end
         if target:sub(1, 1) == "/" then return "an absolute target" end
         local stack = {}
         for i = 1, #parts - 1 do stack[i] = parts[i] end
@@ -357,14 +373,26 @@ function M.extract(reader, dir, opts, api)
                     skip(rel, "a link")
                     result = true
                 else
-                    local parent, pm, pc = parent_of(sparts)
+                    local target = entry.link
+                    local parent, pm, pc
+                    if not target then
+                        local failure = rawget(entry, "_link_err") or {("%s: %q: a link without a target"):format(api, rel), "invalid"}
+                        parent, pm, pc = nil, failure[1], failure[2]
+                    else
+                        link_bytes = link_bytes + #target
+                        if link_bytes > LINK_BYTES then
+                            parent, pm, pc = fail(rel, "link targets past 64 MiB in all", "too_long")
+                        else
+                            parent, pm, pc = parent_of(sparts)
+                        end
+                    end
                     if not parent then
                         result, rm, rc = nil, pm, pc
                     elseif getmetatable(parent) == Unsafe then
                         result = parent
                     else
                         link_names[rel] = true
-                        pending[#pending + 1] = {rel = rel, parts = sparts, target = entry.link, mtime = entry.mtime}
+                        pending[#pending + 1] = {rel = rel, parts = sparts, target = target, mtime = entry.mtime}
                         result = true
                     end
                 end
