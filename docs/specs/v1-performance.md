@@ -38,6 +38,15 @@ container pinned to one CPU with 256 MB; wrk on two other CPUs
 | Go 1.24 `net/http` | ~33,000 | ~30 |
 | `@std.net` + `@std.async` alone, no HTTP (raw.lua) | ~17,000 | ~59 |
 | `@std.http` | ~8,000 | ~125 |
+| Hono 4.6 on Bun 1.2 (measured later the same day) | ~44,000 | ~23 |
+| Hono 4.6 on Node 22 (same run) | ~13,000 | ~77 |
+
+Hono on Bun beats Go on one CPU. Bun's HTTP is uWebSockets, C++ and
+outside the JavaScript engine, under a JIT-compiled handler. That is the
+architecture of this spec: the HTTP core native, and only the handler in
+the scripting language. Hono on Node runs llhttp and libuv with much of
+the HTTP work in JavaScript, and lands between luna and Go. Bun's number
+is a second bar the pre-release is measured against.
 
 `perf record` of `@std.http` under the same load (the bootstrap's gen 3
 binary, which keeps its symbols), self time by category:
