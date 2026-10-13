@@ -6,7 +6,8 @@
 local M = {}
 
 for _, group in ipairs({require("@std.http.internal.mw_basic"), require("@std.http.internal.mw_security"),
-                        require("@std.http.internal.mw_auth")}) do
+                        require("@std.http.internal.mw_auth"), require("@std.http.internal.mw_traffic"),
+                        require("@std.http.internal.mw_content")}) do
     for name, fn in pairs(group) do
         if name:sub(1, 1) ~= "_" then M[name] = fn end
     end

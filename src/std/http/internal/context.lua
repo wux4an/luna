@@ -456,6 +456,7 @@ local function read_body(self)
             if conn then conn:write("HTTP/1.1 100 Continue\r\n\r\n", {timeout = self._info.settings.timeouts.write}) end
         end
         local timeout = self._info.settings and self._info.settings.timeouts.read or 30
+        local decoder = self._decoder
         while true do
             local piece, message, code = reader:body(timeout)
             if not piece then
@@ -463,7 +464,23 @@ local function read_body(self)
                     if code == "timeout" then error(http.error.request_timeout(), 0) end
                     error(http.error.bad_request("the body could not be read: " .. tostring(message)), 0)
                 end
-                break
+                if decoder then
+                    piece, message, code = decoder:finish()
+                    decoder = nil
+                    if not piece then
+                        if code == "too_long" then error(http.error.content_too_large(("a body larger than %d bytes"):format(limit)), 0) end
+                        error(http.error.bad_request("the body could not be decoded: " .. tostring(message)), 0)
+                    end
+                    if piece == "" then break end
+                else
+                    break
+                end
+            elseif decoder then
+                piece, message, code = decoder:write(piece)
+                if not piece then
+                    if code == "too_long" then error(http.error.content_too_large(("a body larger than %d bytes"):format(limit)), 0) end
+                    error(http.error.bad_request("the body could not be decoded: " .. tostring(message)), 0)
+                end
             end
             size = size + #piece
             if size > limit then
