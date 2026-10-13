@@ -20,7 +20,7 @@ commit.
   - Acceptance: `func` (raise, yield, innocuous, DIRECTONLY, collected
     when self-referencing), `backup` (snapshot, stale siblings, no
     partial file), `close` rules, a thread with its own connection.
-- [ ] **T5: untrusted** (native.c, sqlite.lua)
+- [x] **T5: untrusted** (native.c, sqlite.lua)
   - Acceptance: limits, authorizer, `timeout`, heap limit, `quick_check`,
     each with the spec's hostile test.
 - [ ] Checkpoint (every suite, bootstrap, adversarial review of the code)

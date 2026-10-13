@@ -167,12 +167,15 @@ timeout) unless `untrusted`.
 What https://sqlite.org/security.html asks for SQL or a database file
 from elsewhere, in one switch:
 - limits (`sqlite3_limit`): SQL length 100 000, expression depth 10,
-  parser depth 100, compound SELECT 3, attached databases 0, trigger
-  depth 10, a string or BLOB 16 MiB; `timeout` 5 s unless given; a heap
+  compound SELECT 3, attached databases 0, trigger depth 10, LIKE
+  patterns 50, variables 1000, a string or BLOB 16 MiB (the parser's
+  depth is SQLite's compile-time 100 already); `timeout` 5 s unless given; a heap
   limit of 64 MiB for the connection's process (`sqlite3_hard_heap_limit64`,
   process-wide: the strictest one opened wins);
-- an authorizer that refuses `ATTACH`, `DETACH`, `VACUUM` (and so
-  `VACUUM INTO`), and every `PRAGMA` but a read-only list;
+- an authorizer that refuses `ATTACH`, `DETACH` and every `PRAGMA`
+  that sets a value, and `VACUUM` (and so `VACUUM INTO`) refused before
+  it is prepared (the authorizer does not see it), all as
+  `"permission"`; the program's own `backup` is let through;
 - for the file: `PRAGMA cell_size_check = ON`, `mmap_size = 0`, and a
   `PRAGMA quick_check` at open (`"invalid"`, detail `"corrupt"`, if it
   fails).

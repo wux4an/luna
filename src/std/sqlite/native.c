@@ -23,9 +23,12 @@
 
 #include "sqlite3.h"
 
+#include <ctype.h>
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
+#include <strings.h>
+#include <time.h>
 
 /* The core of @std.sqlite (docs/specs/std-sqlite.md): SQLite's
  * amalgamation (deps/sqlite/) behind connections and statements. Values
@@ -54,7 +57,15 @@ typedef struct {
     lua_State *L;
     int functions;
     int stepping;
+    /* `timeout`: how long a step may run (ms, 0: no limit) and when the
+     * current one must end (monotonic ms). */
+    double timeout;
+    double deadline;
+    int untrusted; /* the authorizer and VACUUM check are on */
+    int trusted;   /* the program's own statement (backup): checks skipped */
 } Conn;
+
+static int starts_with_vacuum(const char *sql, const char *end);
 
 /* An SQL function written in Lua: found by name in the functions table. */
 typedef struct {
@@ -270,12 +281,21 @@ static int sq_blob(lua_State *L) {
 typedef struct {
     lua_State *L;
     int functions;
+    double deadline;
 } Saved;
+
+static double now_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec / 1e6;
+}
 
 /* Before a step on `c` from `L`, where the connection userdata is at
  * `conn_index`: functions written in Lua run in this state. */
 static Saved step_begin(lua_State *L, Conn *c, int conn_index) {
-    Saved saved = {c->L, c->functions};
+    Saved saved = {c->L, c->functions, c->deadline};
+    if (c->timeout > 0 && c->stepping == 0)
+        c->deadline = now_ms() + c->timeout;
     lua_getfenv(L, conn_index);
     lua_getfield(L, -1, "functions");
     lua_remove(L, -2);
@@ -291,6 +311,7 @@ static void step_end(lua_State *L, Conn *c, Saved saved) {
     lua_remove(L, c->functions);
     c->L = saved.L;
     c->functions = saved.functions;
+    c->deadline = saved.deadline;
     c->stepping--;
 }
 
@@ -316,6 +337,10 @@ static int sq_open(lua_State *L) {
     c->L = NULL;
     c->functions = 0;
     c->stepping = 0;
+    c->timeout = 0;
+    c->deadline = 0;
+    c->untrusted = 0;
+    c->trusted = 0;
     luaL_getmetatable(L, CONN_META);
     lua_setmetatable(L, -2);
     lua_createtable(L, 0, 2);
@@ -433,6 +458,12 @@ static int conn_exec(lua_State *L) {
         if (rc == SQLITE_OK && !st)
             break; /* only whitespace or comments left */
         index++;
+        if (rc == SQLITE_OK && c->untrusted && !c->trusted && starts_with_vacuum(sql, tail)) {
+            sqlite3_finalize(st);
+            luna_std_fail(L, func, "permission", "statement %d: VACUUM is refused on an untrusted connection", index);
+            lua_pushnil(L);
+            return 4;
+        }
         char prefix[48];
         snprintf(prefix, sizeof prefix, "statement %d: ", index);
         if (rc == SQLITE_OK && sqlite3_bind_parameter_count(st) > 0) {
@@ -469,6 +500,102 @@ static int conn_exec(lua_State *L) {
     return 1;
 }
 
+/* Limits --------------------------------------------------------------------------- */
+
+/* SQLite calls this every few thousand instructions: past the deadline,
+ * the statement is interrupted (SQLITE_INTERRUPT: "timeout"). */
+static int progress(void *data) {
+    Conn *c = (Conn *)data;
+    return c->stepping && c->deadline > 0 && now_ms() > c->deadline;
+}
+
+/* conn:timeout(seconds) (0: none) */
+static int conn_timeout(lua_State *L) {
+    Conn *c = check_conn(L, 1);
+    c->timeout = luaL_checknumber(L, 2) * 1000.0;
+    sqlite3_progress_handler(c->db, c->timeout > 0 ? 1000 : 0, c->timeout > 0 ? progress : NULL, c);
+    return 0;
+}
+
+/* conn:interrupt(): the running statement stops ("timeout") */
+static int conn_interrupt(lua_State *L) {
+    sqlite3_interrupt(check_conn(L, 1)->db);
+    return 0;
+}
+
+/* The authorizer of an untrusted connection: no ATTACH or DETACH, and
+ * PRAGMAs only read (a value given is a setting). */
+static int authorize(void *data, int action, const char *a, const char *b, const char *db, const char *trigger) {
+    Conn *c = (Conn *)data;
+    (void)a;
+    (void)db;
+    (void)trigger;
+    if (c->trusted)
+        return SQLITE_OK;
+    switch (action) {
+    case SQLITE_ATTACH:
+    case SQLITE_DETACH:
+        return SQLITE_DENY;
+    case SQLITE_PRAGMA:
+        return b ? SQLITE_DENY : SQLITE_OK;
+    default:
+        return SQLITE_OK;
+    }
+}
+
+/* Whether `sql` starts (after spaces and comments) with VACUUM, which the
+ * authorizer does not see and which writes files (VACUUM INTO). */
+static int starts_with_vacuum(const char *sql, const char *end) {
+    while (sql < end) {
+        if (isspace((unsigned char)*sql))
+            sql++;
+        else if (sql + 1 < end && sql[0] == '-' && sql[1] == '-') {
+            while (sql < end && *sql != '\n')
+                sql++;
+        } else if (sql + 1 < end && sql[0] == '/' && sql[1] == '*') {
+            sql += 2;
+            while (sql + 1 < end && !(sql[0] == '*' && sql[1] == '/'))
+                sql++;
+            sql += 2;
+        } else
+            break;
+    }
+    return end - sql >= 6 && strncasecmp(sql, "vacuum", 6) == 0 &&
+           (end - sql == 6 || !(isalnum((unsigned char)sql[6]) || sql[6] == '_'));
+}
+
+/* conn:untrusted(): security.html's measures for SQL or a file from
+ * elsewhere (the file checks are sqlite.lua's, at open) */
+static int conn_untrusted(lua_State *L) {
+    Conn *c = check_conn(L, 1);
+    static const struct {
+        int id, value;
+    } limits[] = {
+        {SQLITE_LIMIT_LENGTH, 16 * 1024 * 1024}, {SQLITE_LIMIT_SQL_LENGTH, 100000},
+        {SQLITE_LIMIT_EXPR_DEPTH, 10},           {SQLITE_LIMIT_COMPOUND_SELECT, 3},
+        {SQLITE_LIMIT_ATTACHED, 0},              {SQLITE_LIMIT_TRIGGER_DEPTH, 10},
+        {SQLITE_LIMIT_LIKE_PATTERN_LENGTH, 50},  {SQLITE_LIMIT_VARIABLE_NUMBER, 1000},
+    };
+    for (size_t i = 0; i < sizeof limits / sizeof limits[0]; i++)
+        sqlite3_limit(c->db, limits[i].id, limits[i].value);
+    sqlite3_int64 heap = 64 * 1024 * 1024, current = sqlite3_hard_heap_limit64(-1);
+    if (current == 0 || current > heap)
+        sqlite3_hard_heap_limit64(heap);
+    sqlite3_set_authorizer(c->db, authorize, c);
+    c->untrusted = 1;
+    return 0;
+}
+
+/* conn:trusted(on): the program's own statements (a backup) skip the
+ * untrusted checks while on */
+static int conn_trusted(lua_State *L) {
+    Conn *c = check_conn(L, 1);
+    c->trusted = lua_toboolean(L, 2);
+    if (c->untrusted) /* VACUUM INTO attaches its target */
+        sqlite3_limit(c->db, SQLITE_LIMIT_ATTACHED, c->trusted ? 1 : 0);
+    return 0;
+}
+
 /* Statements ----------------------------------------------------------------------- */
 
 static Stmt *check_stmt(lua_State *L, int index) {
@@ -487,6 +614,8 @@ static int conn_prepare(lua_State *L) {
     const char *sql = luaL_checklstring(L, 2, &len);
     int persistent = lua_toboolean(L, 3), array = lua_toboolean(L, 4);
     const char *func = luaL_optstring(L, 5, "sqlite.prepare");
+    if (c->untrusted && !c->trusted && starts_with_vacuum(sql, sql + len))
+        return luna_std_fail(L, func, "permission", "VACUUM is refused on an untrusted connection");
     sqlite3_stmt *st = NULL;
     const char *tail = NULL;
     int rc = sqlite3_prepare_v3(c->db, sql, (int)len, persistent ? SQLITE_PREPARE_PERSISTENT : 0, &st, &tail);
@@ -865,7 +994,8 @@ int luaopen_std_sqlite_native(lua_State *L) {
         {"close", conn_close},         {"busy_timeout", conn_busy_timeout}, {"changes", conn_changes},
         {"last_id", conn_last_id},     {"autocommit", conn_autocommit},     {"closed", conn_closed},
         {"exec", conn_exec},           {"prepare", conn_prepare},           {"func", conn_func},
-        {NULL, NULL},
+        {"timeout", conn_timeout},     {"interrupt", conn_interrupt},       {"untrusted", conn_untrusted},
+        {"trusted", conn_trusted},     {NULL, NULL},
     };
     static const luaL_Reg stmt_methods[] = {
         {"bind", st_bind},       {"step", st_step},         {"reset", st_reset}, {"columns", st_columns},
