@@ -183,6 +183,7 @@ end
 ---@field package names table<string, table>
 ---@field package list table[]
 ---@field package constraints table<string, function>
+---@field package statics table<string, table>
 ---@field package strict_routing boolean
 ---@field package case_sensitive boolean
 local Router = {}
@@ -407,6 +408,16 @@ function Router:add(method, path, handlers, domain)
     end
     if node.routes[method] then bad(path, ("%s %s is already a route"):format(method, path)) end
     local route = {method = method, path = path, handlers = handlers, tokens = all_tokens, domain = domain}
+    local static = not domain
+    for _, tokens in ipairs(all_tokens) do
+        if #tokens ~= 1 or type(tokens[1]) ~= "string" then static = false end
+    end
+    if static then
+        local key = "/" .. table.concat(segments, "/")
+        if not self.case_sensitive then key = key:lower() end
+        if self.strict_routing and #key > 1 and path:sub(-1) == "/" then key = key .. "/" end
+        self.statics[key] = node
+    end
     node.routes[method] = route
     self.list[#self.list + 1] = route
     return route
@@ -439,6 +450,18 @@ end
 ---@param path string
 ---@param host? string
 function Router:match(method, path, host)
+    -- Fully static routes are found by their path at once (the usual "/"
+    -- or "/health"), when no domain could claim the request first.
+    if #self.domains == 0 and not path:find("%", 1, true) then
+        local key = path
+        if not self.strict_routing and #key > 1 and key:sub(-1) == "/" then key = key:sub(1, -2) end
+        if not self.case_sensitive then key = key:lower() end
+        local node = self.statics[key]
+        if node then
+            local route = route_for(node, method)
+            if route then return route, {}, {} end
+        end
+    end
     local segs = split(self, path)
     if not segs then return nil end   -- more segments than any route has: not found
     local allowed
@@ -578,6 +601,11 @@ function Router:remove(path, method)
                 end
             end
             node.routes[route.method] = nil
+            if not next(node.routes) then
+                for key, n in pairs(self.statics) do
+                    if n == node then self.statics[key] = nil end
+                end
+            end
             if route.name and self.names[route.name] == route then self.names[route.name] = nil end
         else
             kept[#kept + 1] = route
@@ -591,7 +619,7 @@ function M.new(opts)
     opts = opts or {}
     local constraints = {}
     for name, make in pairs(BUILTIN) do constraints[name] = make end
-    return setmetatable({tree = new_node(), domains = {}, names = {}, list = {}, constraints = constraints,
+    return setmetatable({tree = new_node(), domains = {}, names = {}, list = {}, constraints = constraints, statics = {},
                          strict_routing = opts.strict_routing or false,
                          case_sensitive = opts.case_sensitive or false}, Router)
 end
