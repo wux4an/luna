@@ -457,3 +457,16 @@ license = "BSD-3-Clause"
 root    = "pcre2-10.49"
 dest    = "build/testdata/pcre2"
 files   = ["testdata/testinput1 => testinput1", "testdata/testoutput1 => testoutput1"]
+
+# SQLite: @std.sqlite's core, the amalgamation (no shell). sqlite.org
+# publishes SHA3-256, checked by hand on the first download:
+# 7b670a62fdfbd672b75fef004cb703c8a3e87d3a5cc7d675b4a08337004a2d93;
+# the sha256 below pins that download.
+[sqlite]
+version = "3.54.0"
+url     = "https://sqlite.org/2026/sqlite-amalgamation-3540000.zip"
+sha256  = "68e913b0fe8ec6b4e5f391c594a28872884e80d6cd042a1e50c957be46b5aa4d"
+license = "Public-Domain"
+root    = "sqlite-amalgamation-3540000"
+dest    = "src/std/sqlite/deps/sqlite"
+files   = ["sqlite3.c", "sqlite3.h"]
