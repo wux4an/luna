@@ -33,6 +33,15 @@ commit.
   - Acceptance: detection by content and extension, `open`, `extract`,
     `create` (walk order, `base`, `follow`, `mtime`, no partial output),
     `list`, `writer`; reproducible at two paths.
-- [ ] Checkpoint (every suite, bootstrap, security review)
-- [ ] **T8: docs** (AGENTS.md, README.md, tasks/std-4-network.md, the spec)
-- [ ] Final checkpoint (every suite, cross, bootstrap, interop, sizes; archive the plan)
+- [x] Checkpoint (every suite, bootstrap, security review)
+  - 2026-10-13: a fresh-context review of the code found 13 defects (two
+    escapes, a hang, a CPU sink); each fixed with a test that failed
+    first (spec decision 12).
+- [x] **T8: docs** (AGENTS.md, README.md, tasks/std-4-network.md, the spec)
+- [x] Final checkpoint (every suite, cross, bootstrap, interop, sizes; archive the plan)
+  - 2026-10-13: every suite green (cross included, 30 min); bootstrap
+    gen 2 == gen 3 (its quick run's only failure was url_test's timing
+    ratio under load, passing alone); interop.sh: GNU tar, bsdtar,
+    Info-ZIP and Python read all of luna's archives (28 checks); with
+    -O size a binary is about 504 KB with @std.archive.zip, 898 KB with
+    .tar (zstd) and 993 KB with both.

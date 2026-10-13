@@ -1,6 +1,6 @@
 # Plan: @std.archive
 
-Spec: [docs/specs/std-archive.md](../docs/specs/std-archive.md).
+Spec: [docs/specs/std-archive.md](../../../docs/specs/std-archive.md).
 
 Dependency order: the fixtures the real tools make come first, so every
 reader is tested against what exists in the world, not against luna's

@@ -1,7 +1,7 @@
 # Spec: `@std.archive`
 
-Status: **approved** (2026-10-13), revised the same day after an
-adversarial review (decision 9). Decided with the user: tar and zip with
+Status: **done** (2026-10-13), after two adversarial reviews (decisions
+9 and 12). Plan and tasks: `tasks/archive/std-archive/`. Decided with the user: tar and zip with
 the common methods (tar plain, gzip or zstd; zip store and deflate,
 zip64), a high-level API and a streaming one, strict protections on
 extraction by default, tar also over streams. Round 4 (map:
