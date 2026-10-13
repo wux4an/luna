@@ -345,16 +345,26 @@ end
 function M.secure(list, opts)
     if not opts.tls then return list end
     local tls = require("@std.tls")
-    local tls_opts = {}
-    for k, v in pairs(opts.tls) do tls_opts[k] = v end
-    tls_opts.alpn = tls_opts.alpn or (opts.http2 ~= false and {"h2", "http/1.1"} or {"http/1.1"})
-    tls_opts.timeout = tls_opts.timeout or opts.timeouts.header
-    local config, message, code = tls.server_config(tls_opts)
-    if not config then
+    local function configure(given)
+        local tls_opts = {}
+        for k, v in pairs(given) do tls_opts[k] = v end
+        tls_opts.alpn = tls_opts.alpn or (opts.http2 ~= false and {"h2", "http/1.1"} or {"http/1.1"})
+        tls_opts.timeout = tls_opts.timeout or opts.timeouts.header
+        return tls.server_config(tls_opts)
+    end
+    local ok, message, code
+    if opts.tls._acme then
+        -- @std.http.acme: it sets opts.tls_config now and whenever the
+        -- certificate changes.
+        ok, message, code = opts.tls:attach(opts, configure)
+    else
+        opts.tls_config, message, code = configure(opts.tls)
+        ok = opts.tls_config ~= nil
+    end
+    if not ok then
         for _, x in ipairs(list) do x.server:close() end
         return nil, message, code
     end
-    opts.tls_config = config
     return list
 end
 
