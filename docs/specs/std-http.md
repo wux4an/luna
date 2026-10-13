@@ -1107,6 +1107,30 @@ Proposed here:
     Accepted: Lua out of memory inside nghttp2's callbacks unwinds through
     C (the session is then unusable and the connection ends).
 
+40. ACME, as built: `internal/acme.lua` speaks RFC 8555 (JWS with ES256
+    over a P-256 account key, nonces kept from every answer and a
+    badNonce retried, POST-as-GET, polling with Retry-After) and asks
+    for ACME Renewal Information (RFC 9773), sending `replaces` with a
+    renewal's order. `acme.tls(opts)` is `listen`'s `tls`: the server
+    starts at once with the cached certificate or a temporary
+    self-signed one, and a task obtains, caches (`cache`: the account
+    key and URL, the key and chain, files 0600 in a 0700 directory) and
+    renews (a random moment in the CA's window, else two thirds into the
+    life; failures retried from 1 minute doubling to 6 hours and given
+    to `log`), swapping the server's configuration in place.
+    TLS-ALPN-01 (default) serves the challenge's certificate through
+    @std.tls's `alpn_certs`; HTTP-01 runs a server of its own on
+    `http_port` (80) that also redirects plain HTTP to HTTPS.
+    `acme.obtain(opts)` gets a certificate for a script (HTTP-01).
+    Not done: dns-01 (so no wildcards), External Account Binding,
+    revocation, and several workers (`listen` refuses `workers ~= 1`
+    with ACME: the CA's challenge reaches one process). The tests run
+    against a CA written in the test with @std.http (it verifies every
+    JWS); Mbed TLS's client cannot parse a TLS-ALPN-01 certificate (an
+    unknown critical extension), so that CA accepts a handshake that
+    chose acme-tls/1 and failed on that extension, and the extension's
+    content is checked with `tls.certificate_info`.
+
 ## Open questions
 
 - The exact versions are confirmed when each part starts (llhttp,

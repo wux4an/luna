@@ -689,6 +689,9 @@ function App:listen(addr, opts)
         addresses[#addresses + 1] = parsed
     end
     local settings = listen_settings(self, opts)
+    if type(settings.tls) == "table" and settings.tls._acme and settings.workers ~= 1 then
+        return nil, "http.listen: acme: one worker only (workers = 1): the CA's challenges reach one process", "invalid"
+    end
     local workers = require("@std.http.internal.workers")
     local env = require("@std.env")
     local worker_id, worker_fds = workers.worker_id()
