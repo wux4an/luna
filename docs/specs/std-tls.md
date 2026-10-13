@@ -257,6 +257,10 @@ targets.
     not a host name (control characters, "/"), so `conn:hostname()` is
     always one.
 
+16. `tls.server(listener, opts)` makes a TLS server over a @std.net
+    server that is already listening (a socket a process inherited:
+    @std.http's workers), with `tls.listen`'s TLS options.
+
 ## Open questions
 
 - None blocking. Interoperability is tested only against this module

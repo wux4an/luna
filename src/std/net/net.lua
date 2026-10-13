@@ -1036,6 +1036,34 @@ function net.tcp.listen(host, port, opts)
     return nil, ("net.tcp.listen: %s port %d: %s"):format(host, port, message), code
 end
 
+-- A server over an inherited listening descriptor of `kind`.
+local function from_fd(kind, fd, func)
+    if type(fd) ~= "number" or fd % 1 ~= 0 or fd < 0 then arg_error(1, func, "descriptor", fd) end
+    local sock, family, code = core.from_fd(fd)
+    if not sock then return nil, ("net.%s: %s"):format(func, (family:gsub("^net: ", ""))), code end
+    if (kind == "unix") ~= (family == "unix") then
+        sock:close()
+        return nil, ("net.%s: descriptor %d is a%s socket"):format(func, fd, family == "unix" and " Unix" or "n IP"),
+            "invalid"
+    end
+    return setmetatable({sock = sock, kind = kind}, Server)
+end
+
+---A TCP server over a listening socket this process inherited (from a
+---supervisor's `process.spawn({files = …})`, or systemd's LISTEN_FDS, which
+---start at 3). The server owns it from then on.
+---
+---```lua
+---local server = assert(net.tcp.from_fd(3))
+---```
+---@param fd integer
+---@return std.net.server?
+---@return string?
+---@return string?
+function net.tcp.from_fd(fd)
+    return from_fd("tcp", fd, "tcp.from_fd")
+end
+
 -- Datagrams ---------------------------------------------------------------------
 
 local DATAGRAM_MAX = 64 * 1024
@@ -1194,6 +1222,17 @@ function Datagram:fd() return self.sock:fd() end
 -- Unix --------------------------------------------------------------------------
 
 net.unix = {}
+
+---A Unix stream server over an inherited listening socket (its file is
+---left alone when it closes: the process that bound it owns it).
+---@param fd integer
+---@return std.net.server?
+---@return string?
+---@return string?
+function net.unix.from_fd(fd)
+    return from_fd("unix", fd, "unix.from_fd")
+end
+
 
 local function check_path(path, n, func)
     if type(path) ~= "string" or #path == 0 or #path > 107 or path:find("\0", 1, true) then

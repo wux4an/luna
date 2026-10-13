@@ -501,7 +501,16 @@ local function listen_settings(app, opts)
     end
     local max = opts.max_connections or 10000
     if type(max) ~= "number" or max % 1 ~= 0 or max < 1 then bad("listen", "max_connections: a positive number", 2) end
+    local workers = opts.workers or 1
+    if type(workers) ~= "number" or workers % 1 ~= 0 or workers < 0 then
+        bad("listen", "workers: a whole number expected (0: one per processor)", 2)
+    end
+    if workers == 0 then workers = require("@std.env").cpus() end
+    local reload = opts.reload_signal
+    if reload == nil then reload = "HUP" end
+    if reload ~= false and type(reload) ~= "string" then bad("listen", "reload_signal: a signal name or false", 2) end
     return {timeouts = timeouts, limits = limits, max_connections = max, keepalive = opts.keepalive ~= false,
+            workers = workers, reload_signal = reload or nil,
             shutdown_timeout = opts.shutdown_timeout and options.seconds(opts.shutdown_timeout, "shutdown_timeout",
                                                                         "listen", 2) or 15,
             tls = opts.tls, banner = opts.banner ~= false, backlog = opts.backlog,
@@ -552,8 +561,43 @@ function App:listen(addr, opts)
         addresses[#addresses + 1] = parsed
     end
     local settings = listen_settings(self, opts)
-    local listeners, message, code = serve.open(addresses, settings)
+    local workers = require("@std.http.internal.workers")
+    local env = require("@std.env")
+    local worker_id = workers.worker_id()
+    local listeners, message, code
+    if worker_id then
+        -- A worker: the supervisor's sockets, from descriptor 3 on.
+        listeners, message, code = serve.inherit(addresses, 3)
+    elseif os.getenv("LISTEN_PID") == tostring(env.pid()) and tonumber(os.getenv("LISTEN_FDS") or "") == #addresses then
+        -- systemd's socket activation: the sockets it opened, in order.
+        listeners, message, code = serve.inherit(addresses, 3)
+        env.unset("LISTEN_PID")
+        env.unset("LISTEN_FDS")
+        env.unset("LISTEN_FDNAMES")
+    else
+        listeners, message, code = serve.bind(addresses, settings)
+    end
     if not listeners then return nil, ("http.listen: %s"):format(message), code end
+    if settings.workers ~= 1 and not worker_id then
+        -- The supervisor: it serves nothing itself.
+        self.serving = settings
+        settings.listeners = listeners
+        local info = {addresses = {}, tls = settings.tls ~= nil, workers = settings.workers}
+        for _, l in ipairs(listeners) do
+            local host, port = l.server:address()
+            info.addresses[#info.addresses + 1] = {host = host, port = port}
+        end
+        local ok = workers.supervise(settings, listeners, settings.workers, function()
+            banner(self, listeners, settings)
+            run_hooks(self, "listen", info)
+        end)
+        self.serving = nil
+        run_hooks(self, "shutdown")
+        return ok
+    end
+    listeners, message, code = serve.secure(listeners, settings)
+    if not listeners then return nil, ("http.listen: %s"):format(message), code end
+    if worker_id then run_hooks(self, "worker", {id = worker_id}) end
     self.serving = settings
     settings.listeners = listeners
     settings.done = async.event()

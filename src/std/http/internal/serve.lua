@@ -186,32 +186,67 @@ function M.parse_address(addr)
     return {host = host == "" and "*" or host, port = port}
 end
 
--- Opens the listeners of `addresses`: a list, or nil, message, code.
-function M.open(addresses, opts)
+-- Binds the sockets of `addresses` (plain TCP or Unix): a list of
+-- {server, address}, or nil, message, code.
+function M.bind(addresses, opts)
     local list = {}
-    local function close_all() for _, l in ipairs(list) do l.server:close() end end
     for _, a in ipairs(addresses) do
         local server, message, code
         if a.unix then
             server, message, code = net.unix.listen(a.unix, {backlog = opts.backlog})
-        elseif opts.tls then
-            local tls = require("@std.tls")
-            local tls_opts = {}
-            for k, v in pairs(opts.tls) do tls_opts[k] = v end
-            tls_opts.alpn = tls_opts.alpn or {"http/1.1"}
-            tls_opts.backlog = opts.backlog
-            tls_opts.timeout = tls_opts.timeout or opts.timeouts.header
-            server, message, code = tls.listen(a.host, a.port, tls_opts)
         else
             server, message, code = net.tcp.listen(a.host, a.port, {backlog = opts.backlog})
         end
         if not server then
-            close_all()
+            for _, l in ipairs(list) do l.server:close() end
             return nil, message, code
         end
         list[#list + 1] = {server = server, address = a}
     end
     return list
+end
+
+-- The sockets a process inherited, from descriptor `first` on, one per
+-- address (a worker's, or systemd's socket activation).
+function M.inherit(addresses, first)
+    local list = {}
+    for i, a in ipairs(addresses) do
+        local fd = first + i - 1
+        local server, message, code
+        if a.unix then server, message, code = net.unix.from_fd(fd) else server, message, code = net.tcp.from_fd(fd) end
+        if not server then
+            for _, l in ipairs(list) do l.server:close() end
+            return nil, message, code
+        end
+        list[#list + 1] = {server = server, address = a}
+    end
+    return list
+end
+
+-- TLS over the listeners when `opts.tls` asks for it.
+function M.secure(list, opts)
+    if not opts.tls then return list end
+    local tls = require("@std.tls")
+    local tls_opts = {}
+    for k, v in pairs(opts.tls) do tls_opts[k] = v end
+    tls_opts.alpn = tls_opts.alpn or {"http/1.1"}
+    tls_opts.timeout = tls_opts.timeout or opts.timeouts.header
+    for _, l in ipairs(list) do
+        local secured, message, code = tls.server(l.server, tls_opts)
+        if not secured then
+            for _, x in ipairs(list) do x.server:close() end
+            return nil, message, code
+        end
+        l.server = secured
+    end
+    return list
+end
+
+-- Opens the listeners of `addresses`: a list, or nil, message, code.
+function M.open(addresses, opts)
+    local list, message, code = M.bind(addresses, opts)
+    if not list then return nil, message, code end
+    return M.secure(list, opts)
 end
 
 -- Accepts on every listener until they close, at most `max_connections`

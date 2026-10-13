@@ -279,6 +279,17 @@ function env.gid()
     return core.gid()
 end
 
+--- How many processors this process may run on (its CPU affinity, which
+--- a container or `taskset` limits), at least 1.
+---
+--- ```lua
+--- local workers = env.cpus()
+--- ```
+---@return integer
+function env.cpus()
+    return core.cpus()
+end
+
 --- The absolute path of the running executable: `luna` under `luna run`,
 --- the program itself in a binary.
 ---@return string? path

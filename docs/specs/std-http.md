@@ -982,6 +982,17 @@ Proposed here:
     most 16 ranges, and ranges that add up to more than the file give
     the whole file (no amplification); `If-Range` checked.
 
+31. Workers: the supervisor binds plain sockets and passes them as
+    descriptors 3, 4… (`process.spawn`'s `files`); each worker adds TLS
+    itself (`tls.server`). A worker that dies is started again (with a
+    growing delay when it dies at once); the reload signal starts a new
+    generation, waits half a second and then drains the old one; INT and
+    TERM drain every worker (`shutdown_timeout`, then KILL). `workers =
+    0` is `env.cpus()`. systemd's socket activation is used when
+    `LISTEN_PID` is this process and `LISTEN_FDS` matches the addresses.
+    The program runs again as itself: a binary with its arguments, or
+    `luna run <script>` with them.
+
 ## Open questions
 
 - The exact versions are confirmed when each part starts (llhttp,
