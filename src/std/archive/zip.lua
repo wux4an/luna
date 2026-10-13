@@ -5,6 +5,7 @@
 local deflate = require("@std.compress.deflate")
 local fs = require("@std.fs")
 local hash = require("@std.hash")
+local output = require("@std.archive.internal.output")
 local source = require("@std.archive.internal.source")
 
 ---@class std.archive.zip
@@ -589,6 +590,375 @@ function zip.open(path, opts)
     r, message, code = new_reader(access, opts, "open")
     if not r then file:close() end
     return r, message, code
+end
+
+-- Writing ----------------------------------------------------------------------------
+
+local bytes = source.le_bytes
+local U32 = 0xFFFFFFFF
+-- DOS times hold 1980-01-01 to 2107-12-31 (2-second steps).
+local DOS_MIN, DOS_MAX = 315532800, 4354819198
+-- add_file reads a file whole up to this size (store or deflate, its sizes
+-- in the local header); larger ones stream with a data descriptor.
+local WHOLE = 16 * 1024 * 1024
+
+-- A civil date from days since 1970-01-01.
+local function civil_from_days(z)
+    z = z + 719468
+    local era = math.floor(z / 146097)
+    local doe = z - era * 146097
+    local yoe = math.floor((doe - math.floor(doe / 1460) + math.floor(doe / 36524) - math.floor(doe / 146096)) / 365)
+    local y = yoe + era * 400
+    local doy = doe - (365 * yoe + math.floor(yoe / 4) - math.floor(yoe / 100))
+    local mp = math.floor((5 * doy + 2) / 153)
+    local d = doy - math.floor((153 * mp + 2) / 5) + 1
+    local m = mp < 10 and mp + 3 or mp - 9
+    if m <= 2 then y = y + 1 end
+    return y, m, d
+end
+
+-- The DOS time and date of `mtime` (UTC, clamped to what DOS holds).
+local function dos_of(mtime)
+    mtime = math.max(DOS_MIN, math.min(DOS_MAX, mtime))
+    local days = math.floor(mtime / 86400)
+    local secs = mtime - days * 86400
+    local y, m, d = civil_from_days(days)
+    local time = math.floor(secs / 3600) * 2048 + math.floor(secs % 3600 / 60) * 32 + math.floor(secs % 60 / 2)
+    return time, (y - 1980) * 512 + m * 32 + d
+end
+
+-- Info-ZIP's extended timestamp: the time as a signed 32-bit number.
+local function timestamp_extra(mtime)
+    mtime = math.max(-2 ^ 31, math.min(2 ^ 31 - 1, mtime))
+    if mtime < 0 then mtime = mtime + 2 ^ 32 end
+    return bytes(0x5455, 2) .. bytes(5, 2) .. "\1" .. bytes(mtime, 4)
+end
+
+---A zip writer: entries one after the other, then `finish`.
+---@class std.archive.zip.writer
+---@field package out std.archive.output
+---@field package written integer
+---@field package records table[]
+---@field package names table<string, boolean>
+---@field package level integer?
+---@field package _zip64 boolean? (tests: zip64 records whatever the sizes)
+local Writer = {}
+Writer.__index = Writer
+
+local function put(self, data)
+    self.written = self.written + #data
+    return self.out:put(data)
+end
+
+local function writer_fail(self, message, code)
+    self.out:abort()
+    self.out.failure = {message, code}
+    return nil, message, code
+end
+
+local function check_open(self, func)
+    if getmetatable(self) ~= Writer then error(("archive.zip: writer:%s: not a writer"):format(func), 3) end
+    if self.out.done then error(("archive.zip: writer:%s: the writer is finished"):format(func), 3) end
+end
+
+local function mode_of(mode, default, func)
+    if mode == nil then return default end
+    if type(mode) == "string" and mode:match("^[0-7][0-7][0-7][0-7]?$") then return tonumber(mode, 8) end
+    if type(mode) == "number" and mode >= 0 and mode <= 4095 and mode % 1 == 0 then return mode end
+    bad(func, ("mode: an octal string such as \"644\" expected, got %s"):format(tostring(mode)), 3)
+end
+
+local function mtime_of(mtime, func)
+    if mtime == nil then return os.time() end
+    if type(mtime) ~= "number" or mtime ~= mtime or mtime == math.huge or mtime == -math.huge then
+        bad(func, "mtime: a number of seconds expected, got " .. tostring(mtime), 3)
+    end
+    return math.floor(mtime)
+end
+
+-- Starts an entry: its record and local header. `known` holds crc, csize
+-- and usize when the data is known before it is written.
+local function begin(self, name, method, attr, mtime, known)
+    local r = {name = name, method = method, attr = attr, mtime = mtime, offset = self.written}
+    r.time, r.date = dos_of(mtime)
+    r.flags = name:find("[\128-\255]") and 2048 or 0
+    local extra
+    if known then
+        r.crc, r.csize, r.usize = known.crc, known.csize, known.usize
+        r.zip64 = self._zip64 or r.csize >= U32 or r.usize >= U32
+        extra = r.zip64 and (bytes(1, 2) .. bytes(16, 2) .. bytes(r.usize, 8) .. bytes(r.csize, 8)) or ""
+    else
+        r.flags = r.flags + 8              -- a data descriptor follows
+        r.crc, r.csize, r.usize = 0, 0, 0
+        r.zip64 = true                     -- sizes unknown: room for any
+        extra = bytes(1, 2) .. bytes(16, 2) .. bytes(0, 8) .. bytes(0, 8)
+    end
+    extra = extra .. timestamp_extra(mtime)
+    local csize, usize = r.csize, r.usize
+    if r.zip64 then csize, usize = U32, U32 end      -- (in the zip64 field, or the descriptor)
+    local head = "PK\3\4" .. bytes(r.zip64 and 45 or 20, 2) .. bytes(r.flags, 2) .. bytes(method, 2)
+        .. bytes(r.time, 2) .. bytes(r.date, 2) .. bytes(r.crc, 4) .. bytes(csize, 4) .. bytes(usize, 4)
+        .. bytes(#name, 2) .. bytes(#extra, 2) .. name .. extra
+    self.records[#self.records + 1] = r
+    local ok, message, code = put(self, head)
+    if not ok then return nil, message, code end
+    return true, r
+end
+
+local function check_new(self, name, func)
+    if self.names[name] then error(("archive.zip: writer:%s: %q twice"):format(func, name), 3) end
+    self.names[name] = true
+end
+
+-- Adds an entry whose data is a string: deflated, or stored when deflate
+-- does not make it smaller.
+local function add_string(self, name, data, attr, mtime, store)
+    local method, packed = 0, data
+    if not store and #data > 0 then
+        local deflated = deflate.compress(data, {level = self.level})
+        if #deflated < #data then method, packed = 8, deflated end
+    end
+    local ok, message, code = begin(self, name, method, attr, mtime,
+                                    {crc = hash.crc32(data), csize = #packed, usize = #data})
+    if not ok then return nil, message, code end
+    return put(self, packed)
+end
+
+-- Adds an entry whose data comes from a stream: deflated a piece at a
+-- time, its CRC and sizes in a data descriptor.
+local function add_stream(self, name, stream, attr, mtime, size)
+    local ok, r, message, code
+    ok, r, code = begin(self, name, 8, attr, mtime, nil)
+    if not ok then return nil, r, code end
+    local enc = deflate.compressor({level = self.level})
+    local crc, usize, csize = 0, 0, 0
+    while true do
+        local piece
+        piece, message, code = stream:read(source.CHUNK)
+        if piece == nil or piece == "" then
+            if message then return writer_fail(self, message, code) end
+            break
+        end
+        crc, usize = hash.crc32(piece, crc), usize + #piece
+        if size and usize > size then
+            return writer_fail(self, ("archive.zip: %q: more data than its size"):format(name), "invalid")
+        end
+        local out = assert(enc:write(piece))
+        csize = csize + #out
+        ok, message, code = put(self, out)
+        if not ok then return nil, message, code end
+    end
+    if size and usize ~= size then
+        return writer_fail(self, ("archive.zip: %q: the data ended before its size"):format(name), "invalid")
+    end
+    local out = assert(enc:finish())
+    csize = csize + #out
+    ok, message, code = put(self, out)
+    if not ok then return nil, message, code end
+    r.crc, r.csize, r.usize = crc, csize, usize
+    return put(self, "PK\7\8" .. bytes(crc, 4) .. bytes(csize, 8) .. bytes(usize, 8))
+end
+
+local ADD = {mode = true, mtime = true, size = true}
+
+---Adds a file named `name` holding `data`: a string (deflated, or stored
+---when deflate does not shrink it), or any object with `read(n)` (deflated
+---a piece at a time; `opts.size`, if given, is checked). Options: `mode`
+---(`"644"`), `mtime` (now). true, or nil, message, code.
+---
+---```lua
+---local z = zip.writer()
+---z:add("report.csv", csv)
+---local bytes = assert(z:finish())
+---```
+---@param name string
+---@param data string|{read: fun(self: any, n: integer): string?, string?, string?}
+---@param opts? {mode?: string|integer, mtime?: number, size?: integer}
+---@return true|nil
+---@return string? message
+---@return string? code
+function Writer:add(name, data, opts)
+    check_open(self, "add")
+    name = output.check_name(name, "archive.zip: writer:add", 2)
+    opts = options(opts, ADD, "writer:add")
+    local mode, mtime = mode_of(opts.mode, 420, "writer:add"), mtime_of(opts.mtime, "writer:add")
+    local size = opts.size
+    if size ~= nil and (type(size) ~= "number" or size < 0 or size % 1 ~= 0) then
+        bad("writer:add", "size: a non-negative integer expected")
+    end
+    local attr = 0x8000 + mode                                  -- S_IFREG
+    if type(data) == "string" then
+        check_new(self, name, "add")
+        return add_string(self, name, data, attr, mtime)
+    end
+    if not ((type(data) == "table" or type(data) == "userdata") and data.read) then
+        bad("writer:add", "data: a string or an object with read(n) expected, got " .. type(data))
+    end
+    check_new(self, name, "add")
+    return add_stream(self, name, data, attr, mtime, size)
+end
+
+local META = {mode = true, mtime = true}
+
+---Adds a directory (its name gets a "/"). Options: `mode` (`"755"`),
+---`mtime` (now).
+---@param name string
+---@param opts? {mode?: string|integer, mtime?: number}
+---@return true|nil
+---@return string? message
+---@return string? code
+function Writer:add_dir(name, opts)
+    check_open(self, "add_dir")
+    name = output.check_name(name, "archive.zip: writer:add_dir", 2) .. "/"
+    opts = options(opts, META, "writer:add_dir")
+    check_new(self, name, "add_dir")
+    return add_string(self, name, "", 0x4000 + mode_of(opts.mode, 493, "writer:add_dir"),
+                      mtime_of(opts.mtime, "writer:add_dir"), true)
+end
+
+---Adds a symbolic link to `target` (stored as its data, as Info-ZIP does).
+---@param name string
+---@param target string
+---@param opts? {mode?: string|integer, mtime?: number}
+---@return true|nil
+---@return string? message
+---@return string? code
+function Writer:add_symlink(name, target, opts)
+    check_open(self, "add_symlink")
+    name = output.check_name(name, "archive.zip: writer:add_symlink", 2)
+    if type(target) ~= "string" or target == "" or target:find("%z") or #target > LINK_MAX then
+        bad("writer:add_symlink", "target: a non-empty string without NUL, at most 4096 bytes, expected")
+    end
+    opts = options(opts, META, "writer:add_symlink")
+    check_new(self, name, "add_symlink")
+    return add_string(self, name, target, 0xA000 + mode_of(opts.mode, 511, "writer:add_symlink"),
+                      mtime_of(opts.mtime, "writer:add_symlink"), true)
+end
+
+local ADD_FILE = {mode = true, mtime = true, follow = true}
+
+---Adds what is at `path` on disk as `name`: a file (its data, mode and
+---time), a directory (the entry only), or a symlink (as a link, or with
+---`opts.follow` what it points to). Other kinds are `"invalid"`.
+---@param name string
+---@param path string
+---@param opts? {mode?: string|integer, mtime?: number, follow?: boolean}
+---@return true|nil
+---@return string? message
+---@return string? code
+function Writer:add_file(name, path, opts)
+    check_open(self, "add_file")
+    output.check_name(name, "archive.zip: writer:add_file", 2)
+    if type(path) ~= "string" then bad("writer:add_file", "path: a string expected") end
+    opts = options(opts, ADD_FILE, "writer:add_file")
+    local info, message, code = (opts.follow and fs.stat or fs.lstat)(path)
+    if not info then return nil, message, code end
+    local meta = {mode = opts.mode or info.mode, mtime = opts.mtime or info.mtime}
+    if info.type == "dir" then return self:add_dir(name, meta) end
+    if info.type == "link" then
+        local target
+        target, message, code = fs.readlink(path)
+        if not target then return nil, message, code end
+        return self:add_symlink(name, target, {mtime = meta.mtime})
+    end
+    if info.type ~= "file" then
+        return nil, ("archive.zip: %q: a %s, not a file, directory or link"):format(path, info.type), "invalid"
+    end
+    if info.size <= WHOLE then
+        local data
+        data, message, code = fs.read(path)
+        if not data then return nil, message, code end
+        return self:add(name, data, meta)
+    end
+    local file
+    file, message, code = fs.open(path, "r")
+    if not file then return nil, message, code end
+    meta.size = info.size
+    local ok
+    ok, message, code = self:add(name, file, meta)
+    file:close()
+    return ok, message, code
+end
+
+---Writes the central directory and ends the archive: true for a path or a
+---stream, the bytes for memory; or nil, message, code.
+---@return true|string|nil
+---@return string? message
+---@return string? code
+function Writer:finish()
+    check_open(self, "finish")
+    local start = self.written
+    local central = {}
+    for _, r in ipairs(self.records) do
+        local z64 = {}
+        local usize, csize, offset = r.usize, r.csize, r.offset
+        if self._zip64 or usize >= U32 then z64[#z64 + 1], usize = bytes(usize, 8), U32 end
+        if self._zip64 or csize >= U32 then z64[#z64 + 1], csize = bytes(csize, 8), U32 end
+        if self._zip64 or offset >= U32 then z64[#z64 + 1], offset = bytes(offset, 8), U32 end
+        local extra = ""
+        if #z64 > 0 then
+            local body = table.concat(z64)
+            extra = bytes(1, 2) .. bytes(#body, 2) .. body
+        end
+        extra = extra .. timestamp_extra(r.mtime)
+        local needed = #z64 > 0 and 45 or 20
+        central[#central + 1] = "PK\1\2" .. bytes(0x0300 + 45, 2) .. bytes(needed, 2) .. bytes(r.flags, 2)
+            .. bytes(r.method, 2) .. bytes(r.time, 2) .. bytes(r.date, 2) .. bytes(r.crc, 4) .. bytes(csize, 4)
+            .. bytes(usize, 4) .. bytes(#r.name, 2) .. bytes(#extra, 2) .. bytes(0, 2) .. bytes(0, 2) .. bytes(0, 2)
+            .. bytes(r.attr * 65536 + (math.floor(r.attr / 4096) == 4 and 16 or 0), 4) .. bytes(offset, 4)
+            .. r.name .. extra
+    end
+    local cd = table.concat(central)
+    local ok, message, code = put(self, cd)
+    if not ok then return nil, message, code end
+    local count, size, at = #self.records, #cd, start
+    local tail = ""
+    if self._zip64 or count >= 0xFFFF or size >= U32 or at >= U32 then
+        local z64_at = self.written
+        tail = "PK\6\6" .. bytes(44, 8) .. bytes(0x0300 + 45, 2) .. bytes(45, 2) .. bytes(0, 4) .. bytes(0, 4)
+            .. bytes(count, 8) .. bytes(count, 8) .. bytes(size, 8) .. bytes(at, 8)
+            .. "PK\6\7" .. bytes(0, 4) .. bytes(z64_at, 8) .. bytes(1, 4)
+        count, size, at = math.min(count, 0xFFFF), math.min(size, U32), math.min(at, U32)
+        if self._zip64 then count, size, at = 0xFFFF, U32, U32 end
+    end
+    tail = tail .. "PK\5\6" .. bytes(0, 2) .. bytes(0, 2) .. bytes(count, 2) .. bytes(count, 2) .. bytes(size, 4)
+        .. bytes(at, 4) .. bytes(0, 2)
+    ok, message, code = put(self, tail)
+    if not ok then return nil, message, code end
+    return self.out:finish()
+end
+
+---Abandons the writer: a path's temporary is removed, nothing is written.
+function Writer:close()
+    if getmetatable(self) == Writer and not self.out.done then self.out:abort() end
+end
+
+---A writer to `target`: a path (written to a temporary and renamed by
+---`finish`), any object with `write(data)`, or nothing (memory: `finish`
+---returns the bytes). Options: `level` (deflate's, 0–9). nil, message,
+---code when a path's temporary cannot be made.
+---
+---```lua
+---local w = assert(zip.writer("dist.zip"))
+---assert(w:add_file("app", "build/app"))
+---assert(w:finish())
+---```
+---@param target? string|{write: fun(self: any, data: string): any}
+---@param opts? {level?: integer}
+---@return std.archive.zip.writer|nil
+---@return string? message
+---@return string? code
+function zip.writer(target, opts)
+    if type(target) == "table" and not output.is_stream(target) and opts == nil then target, opts = nil, target end
+    if target ~= nil and type(target) ~= "string" and not output.is_stream(target) then
+        error(("bad argument #1 to 'archive.zip.writer' (a path, a stream or nothing expected, got %s)")
+              :format(type(target)), 2)
+    end
+    opts = options(opts, {level = true}, "writer")
+    if opts.level ~= nil then deflate.compressor({level = opts.level}) end   -- checks it (raises)
+    local out, message, code = output.open(target, "archive.zip")
+    if not out then return nil, message, code end
+    return setmetatable({out = out, written = 0, records = {}, names = {}, level = opts.level}, Writer)
 end
 
 return zip
