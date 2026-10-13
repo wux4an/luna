@@ -23,5 +23,8 @@ commit.
 - [x] **T5: untrusted** (native.c, sqlite.lua)
   - Acceptance: limits, authorizer, `timeout`, heap limit, `quick_check`,
     each with the spec's hostile test.
-- [ ] Checkpoint (every suite, bootstrap, adversarial review of the code)
-- [ ] **T6: docs** (AGENTS.md, README.md, tasks/std-4-network.md, docs/specs/std-conventions.md)
+- [x] Checkpoint (every suite, bootstrap, adversarial review of the code)
+  - 2026-10-13: the review of the code found 13 defects (a use-after-free,
+    transactions broken inside tasks, ways to commit after a failure);
+    each fixed with a test that failed first (spec decision 8).
+- [x] **T6: docs** (AGENTS.md, README.md, tasks/std-4-network.md, docs/specs/std-conventions.md)

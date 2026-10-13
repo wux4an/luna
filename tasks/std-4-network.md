@@ -23,7 +23,7 @@ SQL knowledge, compression and archives.
 | `std-compress` | gzip/deflate (zlib), brotli, zstd; streaming | std-bytes | N | ✅ docs/specs/std-compress.md |
 | `std-http` | Client (`@std.http.client`) and server (`@std.http.server`), a module per side: HTTP/1.1 and 2, WebSocket, SSE, middleware, ACME (decisions below) | std-tls, std-url, std-compress, std-json, std-mime, std-schema, std-template | M | ✅ docs/specs/std-http.md |
 | `std-archive` | tar and zip read/write, safe extraction | std-compress, std-fs | L | ✅ docs/specs/std-archive.md |
-| `std-sqlite` | The SQLite driver: open, prepared statements, rows as tables, transactions, int64 rowids, JSON and FTS5, backup | std-int64 | N (SQLite) | |
+| `std-sqlite` | The SQLite driver: open, prepared statements, rows as tables, transactions, int64 rowids, JSON and FTS5, backup, an untrusted mode | std-int64 | M (SQLite) | ✅ docs/specs/std-sqlite.md |
 | `std-sql` | The ORM over a driver contract: schema, chained queries, relations, transactions, migrations, CLI command (decisions below) | std-sqlite, std-schema, std-embed, std-cli, std-log | L | |
 
 Build order: async ✅ → net ✅ → url ✅ → tls ✅ → compress ✅ → http ✅ → archive ✅;

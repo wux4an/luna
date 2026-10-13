@@ -207,6 +207,7 @@ built main (linux/amd64, speed) 332 KB in 8.0 s
 | `@std.tls` | TLS 1.2 and 1.3 clients and servers (Mbed TLS), verified against the system's roots by default: SNI, ALPN, mTLS, pinning, resumption, STARTTLS; reads and writes exactly as a `net` connection |
 | `@std.http` | HTTP for both sides, a module per side: `@std.http.server` (routing, a context per request, HTTP/1.1 and 2, WebSocket, SSE, files and ranges, uploads, workers and reloads without dropping connections), `@std.http.client` (pooled, HTTP/2, cookies, redirects, retries, proxies, streaming), `@std.http.middleware` (logging, CORS, CSRF, sessions, JWT, rate limits, caching, compression, static files, a reverse proxy…), `@std.http.acme` (certificates from Let's Encrypt, renewed while serving) |
 | `@std.archive` | tar (plain, gzip, zstd) and zip: extract, create, list, or entry by entry over a file, a string or a stream; extraction refuses what would leave the destination (`..`, links out, setuid) and stops at limits |
+| `@std.sqlite` | SQLite 3.54 in one call: rows as tables, values bound by rule (never pasted), transactions that roll back whole and never stay open, savepoints, SQL functions in Lua, backups while in use; foreign keys, WAL and a busy timeout by default, and an `untrusted` mode for SQL or files from elsewhere |
 | `@std.async` | Tasks without function colors: groups, timeouts and cancellation by scopes, channels and `select`, threads; `time.sleep`, processes, `fs.watch` and keys wait without stopping the other tasks |
 | `@std.color` | Colors: hex/RGB/HSL, mixing and contrast, styles made once, themes, colors that adapt to a light or dark terminal, gradients |
 | `@std.tty` | Terminals: size, colors that respect `NO_COLOR`, styles, raw mode that is always restored, keys, cursor, hyperlinks |
@@ -351,7 +352,7 @@ expect breaking changes.
 
 | | |
 |---|---|
-| ✅ Done | `luna run` and `luna test` (with `--watch`, snapshots, `--bench`), `luna build` (projects, several targets, reproducible), `luna init`, `luna cc`/`c++` and LLVM tools, 55 `@std` modules (system, data, crypto, text and formats, the toolbox: `regex`, `peg`, `datetime`, `tty`, `cli`, `log`…, `async`, `net`, `url`, `tls`, `compress`, `http` and `archive`), Linux amd64/arm64/rv64, self-hosting |
+| ✅ Done | `luna run` and `luna test` (with `--watch`, snapshots, `--bench`), `luna build` (projects, several targets, reproducible), `luna init`, `luna cc`/`c++` and LLVM tools, 56 `@std` modules (system, data, crypto, text and formats, the toolbox: `regex`, `peg`, `datetime`, `tty`, `cli`, `log`…, `async`, `net`, `url`, `tls`, `compress`, `http`, `archive` and `sqlite`), Linux amd64/arm64/rv64, self-hosting |
 | 🚧 Next | the rest of `@std` round 4: `sqlite`, the `sql` ORM, `archive` |
 | 🗺️ Planned | the rest of `@std` (network; a GUI), `luna doc`/`fmt`/`lint`/`lsp`, `luna task`, dependencies (`luna add`), Windows, macOS and WebAssembly targets |
 

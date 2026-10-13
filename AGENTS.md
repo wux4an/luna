@@ -45,6 +45,7 @@ implementation plans and task lists in `tasks/`.
 | `@std` round 4: `net` (TCP, Unix streams and datagrams, UDP and multicast, DNS on core threads, IP/CIDR, interfaces), `url` (WHATWG URL Standard), `tls` (Mbed TLS 4.1 in crypto's core), `compress` (zlib, brotli, zstd) | ✅ done |
 | `@std` round 4: `http` (`.server`, `.client`, `.middleware`, `.acme`, `.jar`; HTTP/1.1 over llhttp, HTTP/2 over nghttp2, WebSocket, SSE, workers, ACME) | ✅ done |
 | `@std` round 4: `archive` (`.tar`, `.zip`: read, write, extraction that hostile archives cannot escape) | ✅ done |
+| `@std` round 4: `sqlite` (SQLite 3.54.0, synchronous: safe defaults, values by rule, transactions that cannot stay open, Lua functions, backup, an untrusted mode) | ✅ done |
 | Rest of the standard library (rounds 4–6, tasks/std-maps.md) | ❌ maps drafted |
 | Windows / macOS / Wasm targets | ❌ planned |
 | CI | ❌ intentionally none before a stable V1 |
@@ -236,7 +237,7 @@ built by luna use **libc++** from their target bundle.
   `fs`, `env`, `time`, `process`, `bytes`, `encoding`, `hash`, `utf8`,
   `random`, `crypto`, `json`, `toml`, `mime`, `html`, `template`, `yaml`,
   `xml`, `markdown`, `pattern`, `datetime`, `peg`, `regex`, `signal`,
-  `tty`, `async`, `net` and `compress` are mixed (`compress` with a
+  `tty`, `async`, `net`, `compress` and `sqlite` are mixed (`compress` with a
   submodule per format, @std.compress.gzip…); `uuid` and `password` are Lua over
   other modules' APIs (`password` also uses the crypto core), and `tls` is
   Lua over crypto's core part `@std.crypto.native.tls` and net. `int64`,
@@ -422,8 +423,13 @@ build report are done (docs/specs/build-project.md).
   reader, a writer, `extract` and `list`; `@std.archive` picks
   the format and adds `create`; internal parts `source`, `output`,
   `extract`.
-- Planned, by round (tasks/std-maps.md): 4 network (sqlite, sql),
-  5 GUI (Nuklear), 6 proposals (ffi, image, array, frame).
+- Round 4, SQLite (spec: docs/specs/std-sqlite.md): `@std.sqlite`, a
+  synchronous driver over SQLite 3.54.0's amalgamation
+  (`src/std/sqlite/deps/sqlite/`, `build.conf`: multi-thread mode, no
+  extension loading, FTS5, math functions); the driver `@std.sql` will
+  build on.
+- Planned, by round (tasks/std-maps.md): 4 network (sql); rounds 5 (GUI)
+  and 6 (proposals) are for pre-release-2.
 - Every public function carries LuaLS annotations and an example.
 
 ### Projects
@@ -786,3 +792,16 @@ build report are done (docs/specs/build-project.md).
   regenerating changes every file (Info-ZIP stores access times): commit
   the directory at once. `stdin.zip` is zip 3.0's own broken output
   (`-fz` to a pipe), read by no tool: an error case.
+- @std.sqlite's SQL functions written in Lua run under `lua_pcall` in the
+  Lua state that is stepping the statement (`step_begin`/`step_end` in
+  `native.c` put the connection's functions table on that stack): never
+  call into Lua from a SQLite callback any other way, and never raise
+  (`luaL_error`) while SQLite is mid-step. Functions live in the
+  connection's environment table, not the registry, so a function that
+  refers to its connection lets it be collected.
+- @std.sqlite's `transaction` gives `fn` a proxy whose calls raise on a
+  failure (caught by `transaction`, which rolls back): a failed call can
+  never be committed by a function that ignores its result. Whether a
+  transaction is open comes from `sqlite3_get_autocommit`, never a counter.
+- `VACUUM INTO` attaches its target: in untrusted mode the program's own
+  `backup` raises the ATTACH limit while it runs (`conn:trusted`).
