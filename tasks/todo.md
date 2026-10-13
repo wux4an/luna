@@ -29,7 +29,7 @@ commit.
   - Acceptance: every hostile fixture refused with `"unsafe"` and nothing
     written outside; `max`, `entries`, `strip`, `filter`, `overwrite`,
     modes without setuid; devices skipped.
-- [ ] **T7: @std.archive** (src/std/archive/archive.lua)
+- [x] **T7: @std.archive** (src/std/archive/archive.lua)
   - Acceptance: detection by content and extension, `open`, `extract`,
     `create` (walk order, `base`, `follow`, `mtime`, no partial output),
     `list`, `writer`; reproducible at two paths.
