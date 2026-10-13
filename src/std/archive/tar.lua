@@ -1,6 +1,7 @@
 -- @std.archive.tar: tar archives, POSIX ustar and pax, GNU's long names
 -- and base-256 numbers read; plain, gzip or zstd; over a path, a string or
 -- any stream (docs/specs/std-archive.md).
+local extract = require("@std.archive.internal.extract")
 local fs = require("@std.fs")
 local gzip = require("@std.compress.gzip")
 local output = require("@std.archive.internal.output")
@@ -792,6 +793,53 @@ function tar.writer(target, opts)
     if not out then return nil, message, code end
     if compression ~= "none" then out:compress(COMPRESSIONS[compression], opts.level) end
     return setmetatable({out = out, written = 0}, Writer)
+end
+
+-- Extraction -------------------------------------------------------------------------
+
+---Extracts the archive at `path` into `dir` (created if missing), safely
+---(docs/specs/std-archive.md): a report `{entries, bytes, skipped}`, or
+---nil, message, code (`"unsafe"` for an entry it refuses).
+---
+---```lua
+---local report = assert(tar.extract("release.tar.gz", "out", {strip = 1}))
+---```
+---@param path string
+---@param dir string
+---@param opts? std.archive.extract_options
+---@return std.archive.report|nil
+---@return string? message
+---@return string? code
+function tar.extract(path, dir, opts)
+    if type(path) ~= "string" then error("bad argument #1 to 'archive.tar.extract' (string expected)", 2) end
+    if type(dir) ~= "string" then error("bad argument #2 to 'archive.tar.extract' (string expected)", 2) end
+    opts = extract.check(opts, "archive.tar.extract")
+    local r, message, code = tar.open(path, {max = opts.max, entries = opts.entries})
+    if not r then return nil, message, code end
+    local report
+    report, message, code = extract.extract(r, dir, opts, "archive.tar.extract")
+    r:close()
+    return report, message, code
+end
+
+---What the archive at `path` holds: its entries as plain tables, or nil,
+---message, code.
+---
+---```lua
+---for _, e in ipairs(assert(tar.list("release.tar.gz"))) do print(e.name, e.size) end
+---```
+---@param path string
+---@param opts? {max?: integer|false, entries?: integer|false}
+---@return std.archive.entry[]|nil
+---@return string? message
+---@return string? code
+function tar.list(path, opts)
+    local r, message, code = tar.open(path, opts)
+    if not r then return nil, message, code end
+    local list
+    list, message, code = extract.list(r)
+    r:close()
+    return list, message, code
 end
 
 return tar

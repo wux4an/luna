@@ -3,6 +3,7 @@
 -- timestamp; read from a path or a string with random access
 -- (docs/specs/std-archive.md).
 local deflate = require("@std.compress.deflate")
+local extract = require("@std.archive.internal.extract")
 local fs = require("@std.fs")
 local hash = require("@std.hash")
 local output = require("@std.archive.internal.output")
@@ -959,6 +960,53 @@ function zip.writer(target, opts)
     local out, message, code = output.open(target, "archive.zip")
     if not out then return nil, message, code end
     return setmetatable({out = out, written = 0, records = {}, names = {}, level = opts.level}, Writer)
+end
+
+-- Extraction -------------------------------------------------------------------------
+
+---Extracts the archive at `path` into `dir` (created if missing), safely
+---(docs/specs/std-archive.md): a report `{entries, bytes, skipped}`, or
+---nil, message, code (`"unsafe"` for an entry it refuses).
+---
+---```lua
+---local report = assert(zip.extract("pkg.zip", "out", {strip = 1}))
+---```
+---@param path string
+---@param dir string
+---@param opts? std.archive.extract_options
+---@return std.archive.report|nil
+---@return string? message
+---@return string? code
+function zip.extract(path, dir, opts)
+    if type(path) ~= "string" then error("bad argument #1 to 'archive.zip.extract' (string expected)", 2) end
+    if type(dir) ~= "string" then error("bad argument #2 to 'archive.zip.extract' (string expected)", 2) end
+    opts = extract.check(opts, "archive.zip.extract")
+    local r, message, code = zip.open(path, {max = opts.max, entries = opts.entries})
+    if not r then return nil, message, code end
+    local report
+    report, message, code = extract.extract(r, dir, opts, "archive.zip.extract")
+    r:close()
+    return report, message, code
+end
+
+---What the archive at `path` holds: its entries as plain tables, or nil,
+---message, code.
+---
+---```lua
+---for _, e in ipairs(assert(zip.list("pkg.zip"))) do print(e.name, e.size) end
+---```
+---@param path string
+---@param opts? {max?: integer|false, entries?: integer|false}
+---@return std.archive.entry[]|nil
+---@return string? message
+---@return string? code
+function zip.list(path, opts)
+    local r, message, code = zip.open(path, opts)
+    if not r then return nil, message, code end
+    local list
+    list, message, code = extract.list(r)
+    r:close()
+    return list, message, code
 end
 
 return zip

@@ -448,7 +448,7 @@ local function raw_zip(entries, comment)
         at = at + #locals[#locals]
     end
     for i, e in ipairs(entries) do
-        central[#central + 1] = "PK\1\2" .. le(0x031e, 2) .. le(20, 2) .. le(0, 2) .. le(0, 2) .. le(0, 4)
+        central[#central + 1] = "PK\1\2" .. le(e.made_by or 0x031e, 2) .. le(20, 2) .. le(0, 2) .. le(0, 2) .. le(0, 4)
             .. le(hash.crc32(e.data), 4) .. le(e.csize or #e.data, 4) .. le(#e.data, 4) .. le(#e.name, 2)
             .. le(0, 2) .. le(0, 2) .. le(0, 2) .. le(0, 2) .. le(0x81a40000, 4) .. le(e.at or offsets[i], 4) .. e.name
     end
@@ -708,5 +708,230 @@ test.describe("zip writer", function()
         test.eq({got[2].kind, got[2].link}, {"symlink", "f.sh"})
         test.eq({got[3].name, got[3].kind}, {"d/", "dir"})
         assert(fs.remove(dir, {recursive = true}))
+    end)
+end)
+
+-- A destination inside a fresh directory: escapes land in `base`.
+local function sandbox()
+    local base = temp_dir()
+    assert(fs.mkdir(base .. "/dest"))
+    return base, base .. "/dest"
+end
+
+local function cleanup(base)
+    for entry in fs.walk(base) do
+        if entry.type == "dir" then fs.chmod(entry.path, "755") end
+    end
+    fs.chmod(base, "755")
+    assert(fs.remove(base, {recursive = true}))
+end
+
+local function tar_of(build)
+    local w = tar.writer()
+    build(w)
+    return assert(w:finish())
+end
+
+local function save(base, name, data)
+    local p = base .. "/" .. name
+    assert(fs.write(p, data))
+    return p
+end
+
+local EVIL = "/tmp/luna-archive-evil.txt"
+
+test.describe("extraction", function()
+    test("a tar and a zip land as the tools wrote them", function()
+        local base, dest = sandbox()
+        local report = assert(tar.extract(DATA .. "gnu.tar", dest))
+        test.eq(report.entries, #MANIFEST["gnu.tar"] - 1)        -- "./" has no name left
+        test.eq(fs.read(dest .. "/dir/sub/deep.txt"), "deep\n")
+        test.eq(hash.crc32(assert(fs.read(dest .. "/data.bin"))), 417862647)
+        test.eq(fs.readlink(dest .. "/link"), "hello.txt")
+        local info = assert(fs.stat(dest .. "/run.sh"))
+        test.eq({info.mode, info.mtime}, {"755", 1700000000})
+        test.eq(assert(fs.stat(dest .. "/hard.txt")).inode, assert(fs.stat(dest .. "/hello.txt")).inode)
+        test.eq(assert(fs.stat(dest .. "/dir")).mtime, 1700000000)
+        local zdest = base .. "/z"
+        assert(zip.extract(DATA .. "info.zip", zdest))
+        test.eq(fs.read(zdest .. "/ñandú/café.txt"), "café\n")
+        test.eq(assert(fs.stat(zdest .. "/run.sh")).mode, "755")
+        cleanup(base)
+    end)
+
+    test("hostile fixtures are refused and nothing lands outside", function()
+        fs.remove(EVIL)
+        for _, name in ipairs({"dotdot.tar", "dotdot_inner.tar", "absolute.tar", "symlink_out.tar",
+                               "symlink_parent.tar", "symlink_chain.tar", "symlink_abs.tar", "hardlink_out.tar",
+                               "hardlink_rel.tar", "zip_dotdot.zip", "zip_absolute.zip", "zip_symlink_out.zip"}) do
+            local base, dest = sandbox()
+            local extract = name:find("%.zip$") and zip.extract or tar.extract
+            local report, message, code = extract(DATA .. name, dest)
+            test.eq({report, code}, {nil, "unsafe"}, name .. ": " .. tostring(message))
+            test.eq(fs.list(base), {"dest"}, name)
+            test.eq(fs.exists(EVIL), false, name)
+            cleanup(base)
+        end
+    end)
+
+    test("links that stay inside are fine; a link through a link is not", function()
+        local base, dest = sandbox()
+        assert(tar.extract(DATA .. "symlink_in.tar", dest))
+        test.eq(fs.read(dest .. "/dir/link"), "inside\n")
+        test.eq(fs.read(dest .. "/up/target.txt"), "inside\n")
+        cleanup(base)
+        -- p -> . then p/l -> ../etc: textually inside, really outside
+        base, dest = sandbox()
+        local data = tar_of(function(w)
+            w:add_symlink("p", ".")
+            w:add_symlink("p/l", "../etc")
+        end)
+        local report, _, code = tar.extract(save(base, "a.tar", data), dest)
+        test.eq({report, code}, {nil, "unsafe"})
+        cleanup(base)
+        -- q -> p/.. before p -> .
+        base, dest = sandbox()
+        data = tar_of(function(w)
+            w:add_symlink("q", "p/..")
+            w:add_symlink("p", ".")
+        end)
+        report, _, code = tar.extract(save(base, "a.tar", data), dest)
+        test.eq({report, code}, {nil, "unsafe"})
+        test.eq(fs.lstat(dest .. "/q"), nil)
+        cleanup(base)
+    end)
+
+    test("a hard link only to a regular file of this run", function()
+        local base, dest = sandbox()
+        assert(tar.extract(DATA .. "hardlink_in.tar", dest))
+        test.eq(fs.read(dest .. "/two.txt"), "one\n")
+        cleanup(base)
+        base, dest = sandbox()
+        local data = tar_of(function(w) w:add_symlink("s", "../../x") end)
+        -- a hard link to the symlink would copy the link elsewhere: refused
+        data = data:sub(1, 512) .. header({name = "a/h", type = "1", link = "s"}) .. END
+        local report, _, code = tar.extract(save(base, "a.tar", data), dest)
+        test.eq({report, code}, {nil, "unsafe"})
+        cleanup(base)
+    end)
+
+    test("what is already on disk: links out, dangling links, overwrite", function()
+        local base, dest = sandbox()
+        assert(fs.symlink("/tmp", dest .. "/cfg"))
+        local data = tar_of(function(w) w:add("cfg/x.txt", "x") end)
+        local report, _, code = tar.extract(save(base, "a.tar", data), dest)
+        test.eq({report, code}, {nil, "unsafe"})
+        data = tar_of(function(w) w:add_dir("cfg", {mode = "777"}) end)
+        report, _, code = tar.extract(save(base, "b.tar", data), dest)
+        test.eq({report, code}, {nil, "exists"})
+        assert(tar.extract(save(base, "b.tar", data), dest, {overwrite = true}))
+        test.eq({fs.lstat(dest .. "/cfg").type, fs.stat("/tmp").mode ~= "755"}, {"dir", true})
+        -- a file over a dangling link: replaced, never written through
+        fs.remove(EVIL)
+        assert(fs.symlink(EVIL, dest .. "/f"))
+        data = tar_of(function(w) w:add("f", "data") end)
+        report, _, code = tar.extract(save(base, "c.tar", data), dest)
+        test.eq({report, code}, {nil, "exists"})
+        assert(tar.extract(save(base, "c.tar", data), dest, {overwrite = true}))
+        test.eq({fs.lstat(dest .. "/f").type, fs.exists(EVIL)}, {"file", false})
+        -- a file over a directory is never a removal
+        assert(fs.mkdir(dest .. "/keep"))
+        data = tar_of(function(w) w:add("keep", "x") end)
+        report, _, code = tar.extract(save(base, "d.tar", data), dest, {overwrite = true})
+        test.eq({report, code}, {nil, "exists"})
+        cleanup(base)
+    end)
+
+    test("modes without setuid or group/other write; devices skipped and reported", function()
+        local base, dest = sandbox()
+        assert(tar.extract(DATA .. "setuid.tar", dest))
+        test.eq({fs.stat(dest .. "/suid").mode, fs.stat(dest .. "/sticky").mode}, {"755", "755"})
+        assert(zip.extract(DATA .. "zip_setuid.zip", base .. "/z"))
+        test.eq(fs.stat(base .. "/z/suid").mode, "755")
+        local report = assert(tar.extract(DATA .. "device.tar", base .. "/dev"))
+        test.eq({report.entries, #report.skipped, report.skipped[1].name}, {1, 3, "null"})
+        test.eq(fs.read(base .. "/dev/after.txt"), "after\n")
+        local data = tar_of(function(w) w:add("open.txt", "x", {mode = "666"}) end)
+        assert(tar.extract(save(base, "a.tar", data), base .. "/m"))
+        test.eq(fs.stat(base .. "/m/open.txt").mode, "644")
+        cleanup(base)
+    end)
+
+    test("strip, './', duplicates, a file then a directory of its name", function()
+        local base, dest = sandbox()
+        local data = tar_of(function(w)
+            w:add_dir("pkg-1.0")
+            w:add("pkg-1.0/README", "readme")
+            w:add("pkg-1.0/src/./a.lua", "a")
+            w:add("top.txt", "stripped away")
+        end)
+        local report = assert(tar.extract(save(base, "a.tar", data), dest, {strip = 1}))
+        test.eq({fs.list(dest), fs.read(dest .. "/src/a.lua"), report.entries}, {{"README", "src"}, "a", 2})
+        assert(tar.extract(DATA .. "duplicate.tar", base .. "/dup"))
+        test.eq(fs.read(base .. "/dup/same.txt"), "second\n")
+        local _, _, code = tar.extract(DATA .. "file_then_dir.tar", base .. "/ftd")
+        test.eq(code, "not_dir")
+        cleanup(base)
+    end)
+
+    test("read-only directories still receive their children", function()
+        local base, dest = sandbox()
+        local data = tar_of(function(w)
+            w:add_dir("ro", {mode = "555", mtime = 1000})
+            w:add("ro/x.txt", "x")
+        end)
+        assert(tar.extract(save(base, "a.tar", data), dest))
+        test.eq({fs.read(dest .. "/ro/x.txt"), fs.stat(dest .. "/ro").mode, fs.stat(dest .. "/ro").mtime},
+                {"x", "555", 1000})
+        cleanup(base)
+    end)
+
+    test("skip_unsafe, links, filter", function()
+        local base, dest = sandbox()
+        local report = assert(tar.extract(DATA .. "dotdot.tar", dest, {skip_unsafe = true}))
+        test.eq({fs.list(dest), report.skipped[1].name}, {{"ok.txt"}, "../evil.txt"})
+        report = assert(tar.extract(DATA .. "symlink_in.tar", base .. "/nolinks", {links = false}))
+        test.eq({fs.list(base .. "/nolinks"), #report.skipped}, {{"dir"}, 2})
+        assert(tar.extract(DATA .. "symlink_abs.tar", base .. "/any", {links = "any"}))
+        test.eq(fs.readlink(base .. "/any/passwd"), "/etc/passwd")
+        assert(tar.extract(DATA .. "gnu.tar", base .. "/some", {filter = function(e) return e.name:find("^dir") end}))
+        test.eq(fs.list(base .. "/some"), {"dir"})
+        cleanup(base)
+    end)
+
+    test("a zip made on DOS: backslashes are separators there, characters elsewhere", function()
+        local base, dest = sandbox()
+        local unix = raw_zip({{name = "..\\evil.txt", data = "x"}})
+        assert(zip.extract(save(base, "u.zip", unix), dest))
+        test.eq(fs.list(dest), {"..\\evil.txt"})
+        local dos = raw_zip({{name = "..\\evil.txt", data = "x", made_by = 20}})
+        local report, _, code = zip.extract(save(base, "d.zip", dos), base .. "/d")
+        test.eq({report, code}, {nil, "unsafe"})
+        local ok = raw_zip({{name = "dir\\file.txt", data = "x", made_by = 20}})
+        assert(zip.extract(save(base, "o.zip", ok), base .. "/o"))
+        test.eq(fs.read(base .. "/o/dir/file.txt"), "x")
+        cleanup(base)
+    end)
+
+    test("limits: a bomb stopped before it writes, max, entries", function()
+        local base, dest = sandbox()
+        local report, _, code = tar.extract(DATA .. "bomb.tar.zst", dest)
+        test.eq({report, code, fs.list(dest)}, {nil, "too_long", {}})
+        report, _, code = tar.extract(DATA .. "gnu.tar", base .. "/m", {max = 1000})
+        test.eq({report, code}, {nil, "too_long"})
+        report, _, code = zip.extract(DATA .. "store.zip", base .. "/z", {max = 1000})
+        test.eq({report, code}, {nil, "too_long"})
+        report, _, code = tar.extract(DATA .. "gnu.tar", base .. "/e", {entries = 3})
+        test.eq({report, code}, {nil, "too_long"})
+        cleanup(base)
+    end)
+
+    test("list: what each archive holds", function()
+        local entries = assert(tar.list(DATA .. "hardlink_in.tar"))
+        test.eq({entries[1].name, entries[2].kind, entries[2].link}, {"one.txt", "hardlink", "one.txt"})
+        entries = assert(zip.list(DATA .. "python.zip"))
+        test.eq({entries[1].name, entries[2].name}, {"a/b.txt", "a/"})
+        local list, _, code = tar.list(DATA .. "missing.tar")
+        test.eq({list, code}, {nil, "not_found"})
     end)
 end)
