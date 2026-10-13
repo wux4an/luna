@@ -61,7 +61,7 @@ local function date_checker(format, path)
 end
 
 local BUILTIN = {
-    int = function() return function(v) return v:match("^%-?%d+$") ~= nil end end,
+    int = function() return function(v) return v:match("^%-?%d+$") ~= nil and #v:gsub("^%-", "") <= 15 end end,
     float = function() return function(v) return v:match("^%-?%d+%.?%d*$") ~= nil end end,
     bool = function() return function(v) return v == "true" or v == "false" end end,
     alpha = function() return function(v) return v:match("^%a+$") ~= nil end end,
@@ -223,12 +223,39 @@ local function decode(s)
 end
 
 -- Fills `params` from a dynamic child matching `seg`: true, or false.
+-- The values of a segment with several parameters, scanned in one pass:
+-- each parameter ends at the first occurrence of the literal after it (at
+-- least one character), the last takes the rest (review: the old
+-- "(.-)lit(.-)" patterns backtracked in cubic time).
+local function scan(tokens, seg)
+    local values, pos = {}, 1
+    for k, token in ipairs(tokens) do
+        if type(token) == "string" then
+            if seg:sub(pos, pos + #token - 1) ~= token then return nil end
+            pos = pos + #token
+        else
+            local after = tokens[k + 1]
+            if after == nil then
+                values[#values + 1] = seg:sub(pos)
+                pos = #seg + 1
+            else
+                local at = seg:find(after, pos + 1, true)
+                if not at then return nil end
+                values[#values + 1] = seg:sub(pos, at - 1)
+                pos = at
+            end
+        end
+    end
+    if pos ~= #seg + 1 then return nil end
+    return values
+end
+
 local function match_dynamic(child, seg, params)
     local tokens = child.tokens
     local values
     if child.lua_pattern then
-        values = {seg:match(child.lua_pattern)}
-        if #values == 0 then return false end
+        values = scan(tokens, seg)
+        if not values then return false end
     else
         if seg == "" then return false end
         values = {seg}
@@ -258,6 +285,9 @@ end
 -- Depth-first search from `node` at segment `i`; `method` nil accepts any
 -- node with routes. Returns the node and its route.
 local function search(self, node, segs, i, params, method)
+    -- A bound on the work of one match, whatever the routes and the path.
+    segs.budget = segs.budget - 1
+    if segs.budget < 0 then return nil end
     if i > #segs then
         if method == nil then
             if next(node.routes) then return node end
@@ -294,8 +324,11 @@ local function search(self, node, segs, i, params, method)
     -- Wildcards take the rest (the longest first, as far as it can end).
     for _, w in ipairs(node.wild) do
         local min = w.kind == "+" and i or i - 1
+        -- A wildcard at the end of its routes takes everything at once.
+        if not next(w.node.static) and not next(w.node.dynamic) and not next(w.node.wild) then min = #segs end
         for j = #segs, min, -1 do
-            local value = table.concat(segs, "/", i, j)
+            -- The value as the client wrote it, from the path itself.
+            local value = j >= i and segs.path:sub(segs.starts[i], segs.starts[j] + #segs[j] - 1) or ""
             if not (w.kind == "+" and value == "") then
                 local found, route = search(self, w.node, segs, j + 1, params, method)
                 if found then
@@ -303,6 +336,7 @@ local function search(self, node, segs, i, params, method)
                     return found, route
                 end
             end
+            if segs.budget < 0 then return nil end
         end
     end
     return nil
@@ -310,11 +344,22 @@ end
 
 -- The segments of a path (no leading slash; a trailing one dropped unless
 -- strict).
+local MAX_SEGMENTS = 128
+local BUDGET = 10000
+
 local function split(self, path)
     if not self.strict_routing and #path > 1 and path:sub(-1) == "/" then path = path:sub(1, -2) end
-    local segs = {}
+    local segs = {path = path, starts = {}, budget = BUDGET}
     if path == "/" then return segs end
-    for seg in (path:sub(2) .. "/"):gmatch("([^/]*)/") do segs[#segs + 1] = seg end
+    local pos = 2
+    while true do
+        local stop = path:find("/", pos, true)
+        segs[#segs + 1] = path:sub(pos, (stop or #path + 1) - 1)
+        segs.starts[#segs] = pos
+        if #segs > MAX_SEGMENTS then return nil end
+        if not stop then break end
+        pos = stop + 1
+    end
     return segs
 end
 
@@ -325,7 +370,9 @@ function Router:add(method, path, handlers, domain)
     if type(path) ~= "string" or path:sub(1, 1) ~= "/" then bad(path, "a path starting with \"/\" expected") end
     local tree = domain and domain.tree or self.tree
     local node, seen, all_tokens = tree, {}, {}
-    for _, seg in ipairs(split(self, path)) do
+    local segments = split(self, path)
+    if not segments then bad(path, ("more than %d segments"):format(MAX_SEGMENTS)) end
+    for _, seg in ipairs(segments) do
         local tokens = parse_segment(seg, path)
         all_tokens[#all_tokens + 1] = tokens
         for _, token in ipairs(tokens) do
@@ -393,13 +440,16 @@ end
 ---@param host? string
 function Router:match(method, path, host)
     local segs = split(self, path)
+    if not segs then return nil end   -- more segments than any route has: not found
     local allowed
     host = host_of(host)
     local function try(tree)
         local params = {}
+        segs.budget = BUDGET
         local node, route = search(self, tree, segs, 1, params, method)
         if node then return route, params end
         if not allowed then
+            segs.budget = BUDGET
             local any = search(self, tree, segs, 1, {}, nil)
             if any then
                 allowed = {}
@@ -471,8 +521,10 @@ function Router:url_for(name, params, opts)
                         error(("http: url_for %q: the parameter \"+\" is missing"):format(name), 3)
                     end
                 else
+                    -- Empty pieces are dropped: a value "/evil.com/x" must not
+                    -- make "//evil.com/x" (a URL of another host).
                     local pieces = {}
-                    for piece in (tostring(value) .. "/"):gmatch("([^/]*)/") do pieces[#pieces + 1] = url.encode(piece) end
+                    for piece in tostring(value):gmatch("[^/]+") do pieces[#pieces + 1] = url.encode(piece) end
                     out[#out + 1] = table.concat(pieces, "/")
                 end
                 if #out == 0 then skip = true end
@@ -515,7 +567,7 @@ function Router:remove(path, method)
         if route.path == path and (method == nil or route.method == method) then
             local tree = route.domain and route.domain.tree or self.tree
             local node = tree
-            for _, seg in ipairs(split(self, path)) do
+            for _, seg in ipairs(split(self, path) or {}) do
                 local tokens = parse_segment(seg, path)
                 if #tokens == 1 and type(tokens[1]) == "string" then
                     node = node.static[self.case_sensitive and tokens[1] or tokens[1]:lower()]
