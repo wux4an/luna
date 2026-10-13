@@ -1056,6 +1056,91 @@ function Context:stream(fn)
     return setmetatable({status = self._status or 200, headers = self._headers, stream = fn}, Response)
 end
 
+-- One event in the text/event-stream format.
+local function event_text(event)
+    if type(event) == "string" then event = {data = event} end
+    if type(event) ~= "table" then error("bad argument #1 to 'send' (a string or an event table expected)", 3) end
+    local lines = {}
+    local function field(name, value)
+        if type(value) ~= "string" or value:find("[\r\n%z]") then
+            error(("bad argument #1 to 'send' (%s: a single line expected)"):format(name), 4)
+        end
+        lines[#lines + 1] = name .. ": " .. value
+    end
+    if event.comment ~= nil then
+        for line in (tostring(event.comment) .. "\n"):gmatch("([^\r\n]*)\r?\n") do lines[#lines + 1] = ": " .. line end
+    end
+    if event.event ~= nil then field("event", event.event) end
+    if event.id ~= nil then field("id", tostring(event.id)) end
+    if event.retry ~= nil then
+        if type(event.retry) ~= "number" or event.retry % 1 ~= 0 or event.retry < 0 then
+            error("bad argument #1 to 'send' (retry: whole milliseconds expected)", 3)
+        end
+        lines[#lines + 1] = ("retry: %d"):format(event.retry)
+    end
+    if event.data ~= nil then
+        local data = event.data
+        if type(data) ~= "string" then data = json.encode(data) end
+        for line in (data .. "\n"):gmatch("([^\r\n]*)\r?\n") do lines[#lines + 1] = "data: " .. line end
+    end
+    if #lines == 0 then error("bad argument #1 to 'send' (an empty event)", 3) end
+    return table.concat(lines, "\n") .. "\n\n"
+end
+
+---Answers with server-sent events: `fn(send)` sends each one, `send(e)`
+---with a string (the data) or `{event, data, id, retry, comment}` (data
+---may be a table: JSON), and returns false once the client left. With
+---`opts.ping` (seconds), a comment keeps an idle stream open. The
+---client's Last-Event-ID is `c:header("Last-Event-ID")`.
+---
+---```lua
+---app:get("/events", function(c)
+---    return c:sse(function(send)
+---        for i = 1, 10 do
+---            if not send({event = "tick", id = i, data = {n = i}}) then break end
+---            async.sleep(1)
+---        end
+---    end, {ping = 15})
+---end)
+---```
+---@param fn fun(send: fun(event: string|table): boolean)
+---@param opts? {ping?: number}
+---@return std.http.response_value
+function Context:sse(fn, opts)
+    if type(fn) ~= "function" then error("bad argument #1 to 'sse' (a function expected)", 2) end
+    local ping = opts and opts.ping
+    if ping ~= nil and (type(ping) ~= "number" or ping <= 0) then
+        error("bad argument #2 to 'sse' (ping: seconds expected)", 2)
+    end
+    local h = self._headers
+    h:set("Content-Type", "text/event-stream")
+    h:set("Cache-Control", "no-cache")
+    h:set("X-Accel-Buffering", "no")
+    return self:stream(function(write)
+        local alive = true
+        local function send(event)
+            if not alive then return false end
+            local ok = write(event_text(event))
+            if not ok then alive = false end
+            return ok == true
+        end
+        local pinger
+        if ping then
+            local async = require("@std.async")
+            pinger = async.spawn(function()
+                while alive do
+                    async.sleep(ping)
+                    if alive and not write(":\n\n") then alive = false end
+                end
+            end)
+        end
+        local ok, err = pcall(fn, send)
+        alive = false
+        if pinger and not pinger:done() then pinger:cancel() end
+        if not ok then error(err, 0) end
+    end)
+end
+
 ---Answers with `element` encoded by @std.xml (which the program loads).
 ---@param element table
 ---@return std.http.response_value

@@ -39,7 +39,7 @@ touches green (also as binaries), one commit.
 - [x] **T16: middlewares, security and authentication** (helmet, cors, csrf, host_authorization, encrypt_cookie, basic_auth, key_auth, jwt, session)
 - [x] **T17: middlewares, traffic and content** (limiter, idempotency, cache, etag, compress, decompress, static, favicon)
 - [x] **T18: middlewares, routes and operation** (rewrite, redirect, trailing_slash, method_override, healthcheck, metrics, paginate, body_dump, proxy)
-- [ ] **T19: server-sent events** (c:sse, res:event)
+- [x] **T19: server-sent events** (c:sse, res:event)
 - [ ] **T20: WebSocket** (ws.c, server and client, permessage-deflate)
 - [ ] **T21: HTTP/2** (h2.c, server and client, the same app tests over h1, h2 and app:test)
 - [ ] Checkpoint (suites, bootstrap, security review of WebSocket, HTTP/2 and the guarding middlewares)
