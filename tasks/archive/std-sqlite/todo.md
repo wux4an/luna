@@ -28,3 +28,7 @@ commit.
     transactions broken inside tasks, ways to commit after a failure);
     each fixed with a test that failed first (spec decision 8).
 - [x] **T6: docs** (AGENTS.md, README.md, tasks/std-4-network.md, docs/specs/std-conventions.md)
+- [x] Final checkpoint (every suite, cross, bootstrap)
+  - 2026-10-13: every suite green (cross included); bootstrap gen 2 ==
+    gen 3 with SQLite inside; with -O size a binary that opens a
+    database and queries it is about 1.25 MB.

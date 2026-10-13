@@ -1,7 +1,8 @@
 # Spec: `@std.sqlite`
 
-Status: **approved** (2026-10-13), revised after an adversarial review
-(decision 7). Decided with the user: a synchronous driver (as Bun's
+Status: **done** (2026-10-13), after adversarial reviews of the spec
+(decision 7) and the code (decision 8). Plan and tasks:
+`tasks/archive/std-sqlite/`. Decided with the user: a synchronous driver (as Bun's
 `bun:sqlite` and better-sqlite3), integers as numbers and as
 `@std.int64` past 2^53, safe defaults, then `@std.sql` over it. Round 4
 (map: tasks/std-4-network.md, id `std-sqlite`, decisions 3, 15, 16 and
