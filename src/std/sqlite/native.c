@@ -48,7 +48,19 @@
 
 typedef struct {
     sqlite3 *db;
+    /* While a statement steps: the Lua state stepping it and the stack
+     * index of the connection's functions table there, for SQL functions
+     * written in Lua; `stepping` counts nested steps (close() raises). */
+    lua_State *L;
+    int functions;
+    int stepping;
 } Conn;
+
+/* An SQL function written in Lua: found by name in the functions table. */
+typedef struct {
+    Conn *conn;
+    char name[1];
+} Func;
 
 typedef struct {
     sqlite3_stmt *stmt;
@@ -253,6 +265,35 @@ static int sq_blob(lua_State *L) {
     return 1;
 }
 
+/* Steps --------------------------------------------------------------------------- */
+
+typedef struct {
+    lua_State *L;
+    int functions;
+} Saved;
+
+/* Before a step on `c` from `L`, where the connection userdata is at
+ * `conn_index`: functions written in Lua run in this state. */
+static Saved step_begin(lua_State *L, Conn *c, int conn_index) {
+    Saved saved = {c->L, c->functions};
+    lua_getfenv(L, conn_index);
+    lua_getfield(L, -1, "functions");
+    lua_remove(L, -2);
+    c->L = L;
+    c->functions = lua_gettop(L);
+    c->stepping++;
+    return saved;
+}
+
+/* After the step: the functions table removed (it is at `c->functions`,
+ * below what the step pushed). */
+static void step_end(lua_State *L, Conn *c, Saved saved) {
+    lua_remove(L, c->functions);
+    c->L = saved.L;
+    c->functions = saved.functions;
+    c->stepping--;
+}
+
 /* Connections ---------------------------------------------------------------------- */
 
 static Conn *check_conn(lua_State *L, int index) {
@@ -272,6 +313,9 @@ static int sq_open(lua_State *L) {
         flags |= SQLITE_OPEN_CREATE;
     Conn *c = (Conn *)lua_newuserdata(L, sizeof(Conn));
     c->db = NULL;
+    c->L = NULL;
+    c->functions = 0;
+    c->stepping = 0;
     luaL_getmetatable(L, CONN_META);
     lua_setmetatable(L, -2);
     lua_createtable(L, 0, 2);
@@ -317,6 +361,8 @@ static void finalize_all(lua_State *L, int index) {
 /* conn:close(): every statement finalized, then closed; twice is fine */
 static int conn_close(lua_State *L) {
     Conn *c = (Conn *)luaL_checkudata(L, 1, CONN_META);
+    if (c->stepping)
+        return luaL_error(L, "sqlite: close: inside a statement (an SQL function cannot close its connection)");
     if (c->db) {
         finalize_all(L, 1);
         sqlite3_close_v2(c->db);
@@ -397,9 +443,11 @@ static int conn_exec(lua_State *L) {
             rc = -1;
         }
         if (rc == SQLITE_OK) {
+            Saved saved = step_begin(L, c, 1);
             do
                 rc = sqlite3_step(st);
             while (rc == SQLITE_ROW);
+            step_end(L, c, saved);
             if (rc == SQLITE_DONE)
                 rc = SQLITE_OK;
             else
@@ -574,7 +622,13 @@ static int st_step(lua_State *L) {
     Stmt *s = check_stmt(L, 1);
     const char *mode = luaL_checkstring(L, 2);
     const char *func = luaL_checkstring(L, 3);
+    lua_getfenv(L, 1);
+    lua_getfield(L, -1, "conn");
+    lua_remove(L, -2);
+    Saved saved = step_begin(L, s->conn, lua_gettop(L));
     int rc = sqlite3_step(s->stmt);
+    step_end(L, s->conn, saved);
+    lua_pop(L, 1); /* the connection */
     if (rc == SQLITE_DONE) {
         lua_pushboolean(L, 0);
         return 1;
@@ -659,11 +713,159 @@ static int st_open(lua_State *L) {
     return 1;
 }
 
+/* Functions ------------------------------------------------------------------------ */
+
+static void push_value(lua_State *L, sqlite3_value *v) {
+    switch (sqlite3_value_type(v)) {
+    case SQLITE_INTEGER: {
+        sqlite3_int64 n = sqlite3_value_int64(v);
+        if (n >= -SAFE_INT && n <= SAFE_INT)
+            lua_pushnumber(L, (lua_Number)n);
+        else
+            luna_int64_push(L, (uint64_t)n, 0);
+        break;
+    }
+    case SQLITE_FLOAT:
+        lua_pushnumber(L, sqlite3_value_double(v));
+        break;
+    case SQLITE_TEXT:
+        lua_pushlstring(L, (const char *)sqlite3_value_text(v), (size_t)sqlite3_value_bytes(v));
+        break;
+    case SQLITE_BLOB: {
+        const void *p = sqlite3_value_blob(v);
+        lua_pushlstring(L, p ? (const char *)p : "", (size_t)sqlite3_value_bytes(v));
+        break;
+    }
+    default:
+        lua_pushnil(L);
+        break;
+    }
+}
+
+/* The function's result from the Lua value at the top, by bind's rules;
+ * 0, or -1 when the value cannot be one. */
+static int set_result(lua_State *L, sqlite3_context *ctx) {
+    int index = lua_gettop(L);
+    switch (lua_type(L, index)) {
+    case LUA_TNIL:
+        sqlite3_result_null(ctx);
+        return 0;
+    case LUA_TBOOLEAN:
+        sqlite3_result_int(ctx, lua_toboolean(L, index));
+        return 0;
+    case LUA_TNUMBER: {
+        double d = lua_tonumber(L, index);
+        if (isnan(d))
+            return -1;
+        if (d == floor(d) && fabs(d) <= (double)SAFE_INT && !(d == 0 && signbit(d)))
+            sqlite3_result_int64(ctx, (sqlite3_int64)d);
+        else
+            sqlite3_result_double(ctx, d);
+        return 0;
+    }
+    case LUA_TSTRING: {
+        size_t len;
+        const char *s = lua_tolstring(L, index, &len);
+        if (text_ok((const unsigned char *)s, len))
+            sqlite3_result_text64(ctx, s, len, SQLITE_TRANSIENT, SQLITE_UTF8);
+        else
+            sqlite3_result_blob64(ctx, s, len, SQLITE_TRANSIENT);
+        return 0;
+    }
+    case LUA_TUSERDATA: {
+        const luna_int64 *x = luna_int64_test(L, index);
+        if (x && !(x->is_unsigned && x->bits > (uint64_t)INT64_MAX)) {
+            sqlite3_result_int64(ctx, (sqlite3_int64)x->bits);
+            return 0;
+        }
+        if (is_meta(L, index, NULL_META)) {
+            sqlite3_result_null(ctx);
+            return 0;
+        }
+        if (is_meta(L, index, BLOB_META)) {
+            lua_getfenv(L, index);
+            lua_rawgeti(L, -1, 1);
+            size_t len;
+            const char *s = lua_tolstring(L, -1, &len);
+            sqlite3_result_blob64(ctx, s ? s : "", len, SQLITE_TRANSIENT);
+            lua_pop(L, 2);
+            return 0;
+        }
+        return -1;
+    }
+    default:
+        return -1;
+    }
+}
+
+/* SQLite calls this for a function written in Lua: the function runs
+ * under lua_pcall in the state that is stepping the statement, so an
+ * error (or a yield, which Lua 5.1 refuses across this C call) becomes
+ * the statement's error and never crosses SQLite's frames. */
+static void call_function(sqlite3_context *ctx, int argc, sqlite3_value **argv) {
+    Func *f = (Func *)sqlite3_user_data(ctx);
+    Conn *c = f->conn;
+    lua_State *L = c->L;
+    if (!L || !c->functions) {
+        sqlite3_result_error(ctx, "a Lua function called outside a statement of luna", -1);
+        return;
+    }
+    int top = lua_gettop(L);
+    if (!lua_checkstack(L, argc + 4)) {
+        sqlite3_result_error_nomem(ctx);
+        return;
+    }
+    lua_getfield(L, c->functions, f->name);
+    if (!lua_isfunction(L, -1)) {
+        lua_settop(L, top);
+        sqlite3_result_error(ctx, "the Lua function is gone", -1);
+        return;
+    }
+    for (int i = 0; i < argc; i++)
+        push_value(L, argv[i]);
+    if (lua_pcall(L, argc, 1, 0) != 0) {
+        const char *message = lua_tostring(L, -1);
+        sqlite3_result_error(ctx, message ? message : "an error in a Lua function", -1);
+    } else if (set_result(L, ctx) != 0) {
+        lua_pushfstring(L, "%s returned a %s, which cannot be an SQL value", f->name, luaL_typename(L, -1));
+        sqlite3_result_error(ctx, lua_tostring(L, -1), -1);
+    }
+    lua_settop(L, top);
+}
+
+/* conn:func(name, fn, args, deterministic, innocuous) */
+static int conn_func(lua_State *L) {
+    Conn *c = check_conn(L, 1);
+    size_t len;
+    const char *name = luaL_checklstring(L, 2, &len);
+    luaL_checktype(L, 3, LUA_TFUNCTION);
+    int args = (int)luaL_optinteger(L, 4, -1);
+    int flags = SQLITE_UTF8 | (lua_toboolean(L, 5) ? SQLITE_DETERMINISTIC : 0) |
+                (lua_toboolean(L, 6) ? SQLITE_INNOCUOUS : SQLITE_DIRECTONLY);
+    Func *f = (Func *)sqlite3_malloc64(sizeof(Func) + len);
+    if (!f)
+        return luaL_error(L, "sqlite: func: out of memory");
+    f->conn = c;
+    memcpy(f->name, name, len + 1);
+    int rc = sqlite3_create_function_v2(c->db, name, args, flags, f, call_function, NULL, NULL, sqlite3_free);
+    if (rc != SQLITE_OK)
+        return fail_rc(L, "sqlite.func", c->db, rc, NULL); /* (SQLite freed f) */
+    /* kept in the connection's environment, never the registry: a function
+     * that refers to its own connection does not keep it alive */
+    lua_getfenv(L, 1);
+    lua_getfield(L, -1, "functions");
+    lua_pushvalue(L, 3);
+    lua_setfield(L, -2, name);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
 int luaopen_std_sqlite_native(lua_State *L) {
     static const luaL_Reg conn_methods[] = {
         {"close", conn_close},         {"busy_timeout", conn_busy_timeout}, {"changes", conn_changes},
         {"last_id", conn_last_id},     {"autocommit", conn_autocommit},     {"closed", conn_closed},
-        {"exec", conn_exec},           {"prepare", conn_prepare},           {NULL, NULL},
+        {"exec", conn_exec},           {"prepare", conn_prepare},           {"func", conn_func},
+        {NULL, NULL},
     };
     static const luaL_Reg stmt_methods[] = {
         {"bind", st_bind},       {"step", st_step},         {"reset", st_reset}, {"columns", st_columns},

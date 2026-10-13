@@ -16,7 +16,7 @@ commit.
   - Acceptance: the spec's transaction rules, each with a test (a failed
     `tx:run` never committed, failed COMMIT rolled back, savepoints,
     SQLite's own rollback, another task raising, manual COMMIT raising).
-- [ ] **T4: functions, backup, closing** (native.c, sqlite.lua)
+- [x] **T4: functions, backup, closing** (native.c, sqlite.lua)
   - Acceptance: `func` (raise, yield, innocuous, DIRECTONLY, collected
     when self-referencing), `backup` (snapshot, stale siblings, no
     partial file), `close` rules, a thread with its own connection.
