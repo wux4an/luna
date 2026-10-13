@@ -524,6 +524,52 @@ function App:mount(prefix, other)
     return self
 end
 
+---A WebSocket endpoint: `handler(ws)` runs once the handshake is done
+---(after the route's middlewares). `opts.protocols` (subprotocols, in the
+---server's order), `origins` (a list, "*" or a function; by default only
+---this server's own origin, against cross-site WebSocket hijacking),
+---`compress` (permessage-deflate), `max` (message bytes; listen's
+---`limits.websocket_message_bytes`), `ping` (seconds, 30: a peer silent
+---for two pings is gone).
+---
+---```lua
+---app:websocket("/chat", function(ws)
+---    local message = ws:receive()
+---    while message do ws:send("echo: " .. message) message = ws:receive() end
+---end)
+---```
+---@param path string
+---@param handler fun(ws: std.http.websocket)
+---@param opts? {protocols?: string[], origins?: string[]|"*"|function, compress?: boolean, max?: integer|string, ping?: number|false}
+---@return std.http.route
+function App:websocket(path, handler, opts)
+    if type(handler) ~= "function" then bad("websocket", "a handler expected") end
+    opts = options.check(opts, {protocols = true, origins = true, compress = true, max = true, ping = true}, "websocket")
+    local ws = require("@std.http.internal.ws")
+    local max = opts.max and options.size(opts.max, "max", "websocket")
+    return add(self, {"GET"}, path, {function(c)
+        local settings = c._info.settings
+        local conn, err, message, code = ws.upgrade(c, {protocols = opts.protocols, origins = opts.origins,
+            compress = opts.compress, max = max or (settings and settings.limits.websocket_message_bytes),
+            ping = opts.ping == nil and 30 or opts.ping or nil,
+            write_timeout = settings and settings.timeouts.write})
+        if not conn then
+            if err then return err end
+            return c:drop()
+        end
+        local ok, failure = pcall(handler, conn)
+        if not conn.closed then
+            if ok then conn:close(1000) else conn:close(1011, "server error") end
+        end
+        if not ok then
+            if async.is_cancelled(failure) then error(failure, 0) end
+            io.stderr:write("http: websocket ", path, " failed: ", tostring(failure), "\n")
+        end
+        -- The connection was the WebSocket's: nothing more is written.
+        return c:drop()
+    end}, "websocket")
+end
+
 ---Routes for hosts like `pattern` (`":tenant.example.com"`): a router
 ---whose routes match only those hosts; `c:domain_param(name)` reads them.
 function App:domain(pattern)

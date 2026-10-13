@@ -179,10 +179,6 @@ local function serve_requests(server, conn, info, dispatch, entry)
             end
             return
         end
-        if request.upgrade and not server.upgrades then
-            refuse(conn, 400, "upgrades are not served here")
-            return
-        end
         local expect = headers.first(request.headers, "expect")
         -- An HTTP/1.0 client's Expect is ignored (RFC 9110 §10.1.1).
         if request.version ~= "1.1" then expect = nil end
@@ -200,7 +196,10 @@ local function serve_requests(server, conn, info, dispatch, entry)
         entry.cleanup = res.cleanup
         -- What the handler did not read of the body is drained (a little) or
         -- the connection closes.
+        -- After an upgrade request answered without upgrading, the bytes
+        -- that follow are not HTTP: the connection ends.
         local keep = request.keep_alive and server.keepalive and not close and not server.closing
+            and not reader.upgraded
         -- A stream to an HTTP/1.0 client ends with the connection: it has
         -- no chunks to mark its end (review).
         if res.stream and request.version ~= "1.1" then keep = false end
