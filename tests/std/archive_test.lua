@@ -590,3 +590,123 @@ test.describe("zip reader", function()
         test.eq({r, code}, {nil, "not_found"})
     end)
 end)
+
+-- An HTTP-like body: `data` given by read(n) in pieces of `size`, no size known.
+local RANDOMISH = (function()
+    local out, x = {}, 12345
+    for i = 1, 30000 do
+        x = (x * 16807) % 2147483647                  -- Park-Miller: exact in doubles
+        out[i] = string.char(math.floor(x / 256) % 256)
+    end
+    return table.concat(out)
+end)()
+
+test.describe("zip writer", function()
+    test("round trips: files, directories, links, modes, times, a reader of unknown size", function()
+        local w = zip.writer()
+        w:add("hello.txt", "Hello\n", {mode = "600", mtime = 1700000000})
+        w:add("empty.txt", "", {mtime = 1700000000})
+        w:add_dir("dir", {mtime = 1700000000})
+        w:add_symlink("link", "hello.txt", {mtime = 1700000000})
+        w:add("ñandú/café.txt", "café\n", {mtime = 0})
+        w:add("run.sh", "#!/bin/sh\n", {mode = "755", mtime = -86400})
+        w:add("random.bin", RANDOMISH, {mtime = 1700000000})
+        w:add("big.bin", stream(BIG, 777), {mtime = 1700000000})
+        local data = assert(w:finish())
+        test.eq(contents(assert(zip.reader(data))), {
+            {name = "hello.txt", kind = "file", size = 6, mode = "600", mtime = 1700000000, data = "Hello\n"},
+            {name = "empty.txt", kind = "file", size = 0, mode = "644", mtime = 1700000000, data = ""},
+            {name = "dir/", kind = "dir", size = 0, mode = "755", mtime = 1700000000},
+            {name = "link", kind = "symlink", size = 0, mode = "777", mtime = 1700000000, link = "hello.txt"},
+            {name = "ñandú/café.txt", kind = "file", size = 6, mode = "644", mtime = 0, data = "café\n"},
+            {name = "run.sh", kind = "file", size = 10, mode = "755", mtime = -86400, data = "#!/bin/sh\n"},
+            {name = "random.bin", kind = "file", size = #RANDOMISH, mode = "644", mtime = 1700000000, data = RANDOMISH},
+            {name = "big.bin", kind = "file", size = #BIG, mode = "644", mtime = 1700000000, data = BIG},
+        })
+    end)
+
+    test("deflate, or store when deflate does not shrink; the UTF-8 flag", function()
+        local w = zip.writer()
+        w:add("text.txt", ("abc"):rep(1000), {mtime = 1})
+        w:add("random.bin", RANDOMISH, {mtime = 1})
+        w:add("ñ", "x", {mtime = 1})
+        local data = assert(w:finish())
+        local function local_at(name)
+            local at = 1
+            while true do
+                at = assert(data:find("PK\3\4", at, true))
+                local n = data:byte(at + 26) + data:byte(at + 27) * 256
+                if data:sub(at + 30, at + 29 + n) == name then return at end
+                at = at + 4
+            end
+        end
+        local function method(name) local at = local_at(name) return data:byte(at + 8) end
+        local function flags(name) local at = local_at(name) return data:byte(at + 6) + data:byte(at + 7) * 256 end
+        test.eq({method("text.txt"), method("random.bin")}, {8, 0})
+        test.eq({math.floor(flags("ñ") / 2048) % 2, math.floor(flags("text.txt") / 2048) % 2}, {1, 0})
+    end)
+
+    test("the same input gives the same bytes", function()
+        local function make()
+            local w = zip.writer({level = 9})
+            w:add("a.txt", BIG, {mtime = 1})
+            w:add("b.txt", stream("bbb", 1), {mtime = 1})
+            w:add_dir("d", {mtime = 1})
+            return assert(w:finish())
+        end
+        test.eq(make(), make())
+    end)
+
+    test("zip64 records when needed (forced here: 4 GiB is too slow for a test)", function()
+        local w = zip.writer()
+        w._zip64 = true
+        w:add("a.txt", "a", {mtime = 1})
+        w:add("b.txt", stream(BIG, 4096), {mtime = 1})
+        local data = assert(w:finish())
+        test.ok(data:find("PK\6\6", 1, true) and data:find("PK\6\7", 1, true))
+        local got = contents(assert(zip.reader(data)))
+        test.eq({got[1].data, got[2].data == BIG}, {"a", true})
+    end)
+
+    test("names that cannot be written raise", function()
+        for _, name in ipairs({"/etc/passwd", "../x", "a\0b", ""}) do
+            test.raises(function() zip.writer():add(name, "x") end, "name")
+        end
+    end)
+
+    test("to a path and to a stream; an abandoned writer leaves nothing", function()
+        local dir = temp_dir()
+        local w = assert(zip.writer(dir .. "/out.zip"))
+        w:add("a.txt", "a", {mtime = 1})
+        test.eq(fs.exists(dir .. "/out.zip"), false)
+        test.eq(w:finish(), true)
+        test.eq(contents(assert(zip.open(dir .. "/out.zip")))[1].data, "a")
+        local pieces = {}
+        w = zip.writer({write = function(_, piece) pieces[#pieces + 1] = piece return true end})
+        w:add("a.txt", stream(BIG, 5000), {mtime = 1})
+        test.eq(w:finish(), true)
+        test.eq(contents(assert(zip.reader(table.concat(pieces))))[1].data == BIG, true)
+        w = assert(zip.writer(dir .. "/gone.zip"))
+        w:add("a.txt", "a")
+        w:close()
+        test.eq(fs.list(dir), {"out.zip"})
+        assert(fs.remove(dir, {recursive = true}))
+    end)
+
+    test("add_file: a file, a directory, a symlink", function()
+        local dir = temp_dir()
+        assert(fs.write(dir .. "/f.sh", "#!/bin/sh\n", {mode = "750"}))
+        assert(fs.touch(dir .. "/f.sh", {mtime = 1600000000}))
+        assert(fs.symlink("f.sh", dir .. "/l"))
+        assert(fs.mkdir(dir .. "/d"))
+        local w = zip.writer()
+        assert(w:add_file("f.sh", dir .. "/f.sh"))
+        assert(w:add_file("l", dir .. "/l"))
+        assert(w:add_file("d", dir .. "/d"))
+        local got = contents(assert(zip.reader(assert(w:finish()))))
+        test.eq({got[1].mode, got[1].mtime, got[1].data}, {"750", 1600000000, "#!/bin/sh\n"})
+        test.eq({got[2].kind, got[2].link}, {"symlink", "f.sh"})
+        test.eq({got[3].name, got[3].kind}, {"d/", "dir"})
+        assert(fs.remove(dir, {recursive = true}))
+    end)
+end)

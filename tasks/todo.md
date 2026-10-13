@@ -21,7 +21,7 @@ commit.
   - Acceptance: every zip fixture reads to its manifest, `find` works,
     zip64 and the stub; disagreeing headers, bad CRCs, encryption and
     other methods give their codes.
-- [ ] **T5: zip writer** (zip.lua)
+- [x] **T5: zip writer** (zip.lua)
   - Acceptance: round trips (store/deflate choice, zip64 past 4 GiB of
     offsets simulated with a sparse stream, data descriptors for readers,
     modes, UTF-8, times); same input, same bytes.
