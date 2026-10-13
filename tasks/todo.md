@@ -25,7 +25,7 @@ commit.
   - Acceptance: round trips (store/deflate choice, zip64 past 4 GiB of
     offsets simulated with a sparse stream, data descriptors for readers,
     modes, UTF-8, times); same input, same bytes.
-- [ ] **T6: extraction** (src/std/archive/internal/extract.lua, tar.lua, zip.lua)
+- [x] **T6: extraction** (src/std/archive/internal/extract.lua, tar.lua, zip.lua)
   - Acceptance: every hostile fixture refused with `"unsafe"` and nothing
     written outside; `max`, `entries`, `strip`, `filter`, `overwrite`,
     modes without setuid; devices skipped.
