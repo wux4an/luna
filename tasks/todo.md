@@ -4,7 +4,7 @@ Every task: a failing test first where there is behavior, the suites it
 touches green (`sh tests/run.sh std:archive`, also as a binary), one
 commit.
 
-- [ ] **T1: fixtures** (tests/std/archive_data/make.sh, the archives, MANIFEST)
+- [x] **T1: fixtures** (tests/std/archive_data/make.sh, the archives, MANIFEST)
   - Acceptance: the real tools' archives of every kind in the spec's
     testing strategy, hostile and damaged ones, committed with a
     manifest of names, kinds, sizes and checksums.

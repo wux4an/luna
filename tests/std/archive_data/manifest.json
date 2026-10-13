@@ -1,0 +1,1315 @@
+{
+ "absolute.tar": [
+  {
+   "crc32": 3074411898,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "/tmp/luna-archive-evil.txt",
+   "size": 5
+  }
+ ],
+ "backslash.zip": [
+  {
+   "crc32": 1441377242,
+   "kind": "file",
+   "mode": "600",
+   "mtime": 1791907282,
+   "name": "dir\\file.txt",
+   "size": 8
+  }
+ ],
+ "bsd.tar": [
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./",
+   "size": 0
+  },
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./dir/",
+   "size": 0
+  },
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./emptydir/",
+   "size": 0
+  },
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./ñandú/",
+   "size": 0
+  },
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./long/",
+   "size": 0
+  },
+  {
+   "crc32": 3656117950,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./hello.txt",
+   "size": 15
+  },
+  {
+   "crc32": 0,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./empty.txt",
+   "size": 0
+  },
+  {
+   "crc32": 3923393071,
+   "kind": "file",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./run.sh",
+   "size": 18
+  },
+  {
+   "crc32": 417862647,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./data.bin",
+   "size": 70000
+  },
+  {
+   "crc32": 2892854951,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./text.txt",
+   "size": 30196
+  },
+  {
+   "kind": "symlink",
+   "link": "hello.txt",
+   "mode": "777",
+   "mtime": 1700000000,
+   "name": "./link",
+   "size": 0
+  },
+  {
+   "kind": "hardlink",
+   "link": "./hello.txt",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./hard.txt",
+   "size": 0
+  },
+  {
+   "crc32": 983527660,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./long/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.txt",
+   "size": 10
+  },
+  {
+   "crc32": 2302995666,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./ñandú/café.txt",
+   "size": 6
+  },
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./dir/sub/",
+   "size": 0
+  },
+  {
+   "crc32": 664713346,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./dir/sub/deep.txt",
+   "size": 5
+  }
+ ],
+ "bzip2.zip": [
+  {
+   "kind": "file",
+   "mode": "600",
+   "mtime": 1791907282,
+   "name": "x.txt",
+   "size": 6
+  }
+ ],
+ "device.tar": [
+  {
+   "kind": "other",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "null",
+   "size": 0
+  },
+  {
+   "kind": "other",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "disk",
+   "size": 0
+  },
+  {
+   "kind": "other",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "pipe",
+   "size": 0
+  },
+  {
+   "crc32": 864367579,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "after.txt",
+   "size": 6
+  }
+ ],
+ "dotdot.tar": [
+  {
+   "crc32": 3658878589,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "ok.txt",
+   "size": 3
+  },
+  {
+   "crc32": 3074411898,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "../evil.txt",
+   "size": 5
+  }
+ ],
+ "dotdot_inner.tar": [
+  {
+   "crc32": 3074411898,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "a/../../evil.txt",
+   "size": 5
+  }
+ ],
+ "duplicate.tar": [
+  {
+   "crc32": 3343561514,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "same.txt",
+   "size": 6
+  },
+  {
+   "crc32": 101695614,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "same.txt",
+   "size": 7
+  }
+ ],
+ "empty.zip": [],
+ "encrypted.zip": [
+  {
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "hello.txt",
+   "size": 15
+  }
+ ],
+ "file_then_dir.tar": [
+  {
+   "crc32": 804030913,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "x",
+   "size": 5
+  },
+  {
+   "crc32": 1609644382,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "x/y.txt",
+   "size": 2
+  }
+ ],
+ "gnu.tar": [
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./",
+   "size": 0
+  },
+  {
+   "crc32": 417862647,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./data.bin",
+   "size": 70000
+  },
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./dir/",
+   "size": 0
+  },
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./dir/sub/",
+   "size": 0
+  },
+  {
+   "crc32": 664713346,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./dir/sub/deep.txt",
+   "size": 5
+  },
+  {
+   "crc32": 0,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./empty.txt",
+   "size": 0
+  },
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./emptydir/",
+   "size": 0
+  },
+  {
+   "crc32": 3656117950,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./hard.txt",
+   "size": 15
+  },
+  {
+   "kind": "hardlink",
+   "link": "./hard.txt",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./hello.txt",
+   "size": 0
+  },
+  {
+   "kind": "symlink",
+   "link": "hello.txt",
+   "mode": "777",
+   "mtime": 1700000000,
+   "name": "./link",
+   "size": 0
+  },
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./long/",
+   "size": 0
+  },
+  {
+   "crc32": 983527660,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./long/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.txt",
+   "size": 10
+  },
+  {
+   "crc32": 3923393071,
+   "kind": "file",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./run.sh",
+   "size": 18
+  },
+  {
+   "crc32": 2892854951,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./text.txt",
+   "size": 30196
+  },
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./ñandú/",
+   "size": 0
+  },
+  {
+   "crc32": 2302995666,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./ñandú/café.txt",
+   "size": 6
+  }
+ ],
+ "gnu.tar.gz": [
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./",
+   "size": 0
+  },
+  {
+   "crc32": 417862647,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./data.bin",
+   "size": 70000
+  },
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./dir/",
+   "size": 0
+  },
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./dir/sub/",
+   "size": 0
+  },
+  {
+   "crc32": 664713346,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./dir/sub/deep.txt",
+   "size": 5
+  },
+  {
+   "crc32": 0,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./empty.txt",
+   "size": 0
+  },
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./emptydir/",
+   "size": 0
+  },
+  {
+   "crc32": 3656117950,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./hard.txt",
+   "size": 15
+  },
+  {
+   "kind": "hardlink",
+   "link": "./hard.txt",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./hello.txt",
+   "size": 0
+  },
+  {
+   "kind": "symlink",
+   "link": "hello.txt",
+   "mode": "777",
+   "mtime": 1700000000,
+   "name": "./link",
+   "size": 0
+  },
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./long/",
+   "size": 0
+  },
+  {
+   "crc32": 983527660,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./long/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.txt",
+   "size": 10
+  },
+  {
+   "crc32": 3923393071,
+   "kind": "file",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./run.sh",
+   "size": 18
+  },
+  {
+   "crc32": 2892854951,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./text.txt",
+   "size": 30196
+  },
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./ñandú/",
+   "size": 0
+  },
+  {
+   "crc32": 2302995666,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./ñandú/café.txt",
+   "size": 6
+  }
+ ],
+ "gnu_base256.tar": [
+  {
+   "crc32": 3800583600,
+   "kind": "file",
+   "mode": "644",
+   "mtime": -86400,
+   "name": "old.txt",
+   "size": 4
+  }
+ ],
+ "hardlink_in.tar": [
+  {
+   "crc32": 4162300063,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "one.txt",
+   "size": 4
+  },
+  {
+   "kind": "hardlink",
+   "link": "one.txt",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "two.txt",
+   "size": 0
+  }
+ ],
+ "hardlink_out.tar": [
+  {
+   "kind": "hardlink",
+   "link": "/etc/passwd",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "pw",
+   "size": 0
+  }
+ ],
+ "hardlink_rel.tar": [
+  {
+   "kind": "hardlink",
+   "link": "../outside.txt",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "pw",
+   "size": 0
+  }
+ ],
+ "info.zip": [
+  {
+   "crc32": 664713346,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "dir/sub/deep.txt",
+   "size": 5
+  },
+  {
+   "crc32": 2302995666,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "ñandú/café.txt",
+   "size": 6
+  },
+  {
+   "crc32": 983527660,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "long/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.txt",
+   "size": 10
+  },
+  {
+   "crc32": 3656117950,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "hello.txt",
+   "size": 15
+  },
+  {
+   "crc32": 0,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "empty.txt",
+   "size": 0
+  },
+  {
+   "crc32": 3923393071,
+   "kind": "file",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "run.sh",
+   "size": 18
+  },
+  {
+   "crc32": 417862647,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "data.bin",
+   "size": 70000
+  },
+  {
+   "crc32": 2892854951,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "text.txt",
+   "size": 30196
+  }
+ ],
+ "lzma.zip": [
+  {
+   "kind": "file",
+   "mode": "600",
+   "mtime": 1791907282,
+   "name": "x.txt",
+   "size": 5
+  }
+ ],
+ "mismatch.zip": [
+  {
+   "crc32": 1189742623,
+   "kind": "file",
+   "mode": "600",
+   "mtime": 1700000000,
+   "name": "good.txt",
+   "size": 2
+  }
+ ],
+ "pax.tar": [
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./",
+   "size": 0
+  },
+  {
+   "crc32": 417862647,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./data.bin",
+   "size": 70000
+  },
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./dir/",
+   "size": 0
+  },
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./dir/sub/",
+   "size": 0
+  },
+  {
+   "crc32": 664713346,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./dir/sub/deep.txt",
+   "size": 5
+  },
+  {
+   "crc32": 0,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./empty.txt",
+   "size": 0
+  },
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./emptydir/",
+   "size": 0
+  },
+  {
+   "crc32": 3656117950,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./hard.txt",
+   "size": 15
+  },
+  {
+   "kind": "hardlink",
+   "link": "./hard.txt",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./hello.txt",
+   "size": 0
+  },
+  {
+   "kind": "symlink",
+   "link": "hello.txt",
+   "mode": "777",
+   "mtime": 1700000000,
+   "name": "./link",
+   "size": 0
+  },
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./long/",
+   "size": 0
+  },
+  {
+   "crc32": 983527660,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./long/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.txt",
+   "size": 10
+  },
+  {
+   "crc32": 3923393071,
+   "kind": "file",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./run.sh",
+   "size": 18
+  },
+  {
+   "crc32": 2892854951,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./text.txt",
+   "size": 30196
+  },
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./ñandú/",
+   "size": 0
+  },
+  {
+   "crc32": 2302995666,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./ñandú/café.txt",
+   "size": 6
+  }
+ ],
+ "python.zip": [
+  {
+   "crc32": 4157204885,
+   "kind": "file",
+   "mode": "600",
+   "mtime": 1700000000,
+   "name": "a/b.txt",
+   "size": 7
+  },
+  {
+   "kind": "dir",
+   "mode": "600",
+   "mtime": 1700000000,
+   "name": "a/",
+   "size": 0
+  }
+ ],
+ "setuid.tar": [
+  {
+   "crc32": 83598621,
+   "kind": "file",
+   "mode": "6755",
+   "mtime": 1700000000,
+   "name": "suid",
+   "size": 10
+  },
+  {
+   "kind": "dir",
+   "mode": "1777",
+   "mtime": 1700000000,
+   "name": "sticky/",
+   "size": 0
+  }
+ ],
+ "stdin.zip": [
+  {
+   "crc32": 2892854951,
+   "kind": "file",
+   "mode": "600",
+   "mtime": 1791907282,
+   "name": "-",
+   "size": 30196
+  }
+ ],
+ "store.zip": [
+  {
+   "crc32": 3656117950,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "hello.txt",
+   "size": 15
+  },
+  {
+   "crc32": 417862647,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "data.bin",
+   "size": 70000
+  },
+  {
+   "crc32": 2892854951,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "text.txt",
+   "size": 30196
+  }
+ ],
+ "stream.zip": [
+  {
+   "crc32": 3656117950,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "hello.txt",
+   "size": 15
+  },
+  {
+   "crc32": 2892854951,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "text.txt",
+   "size": 30196
+  }
+ ],
+ "stub.zip": [
+  {
+   "crc32": 3656117950,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "hello.txt",
+   "size": 15
+  },
+  {
+   "crc32": 417862647,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "data.bin",
+   "size": 70000
+  },
+  {
+   "crc32": 2892854951,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "text.txt",
+   "size": 30196
+  }
+ ],
+ "stub_raw.zip": [
+  {
+   "crc32": 3656117950,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "hello.txt",
+   "size": 15
+  },
+  {
+   "crc32": 417862647,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "data.bin",
+   "size": 70000
+  },
+  {
+   "crc32": 2892854951,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "text.txt",
+   "size": 30196
+  }
+ ],
+ "symlink_abs.tar": [
+  {
+   "kind": "symlink",
+   "link": "/etc/passwd",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "passwd",
+   "size": 0
+  }
+ ],
+ "symlink_chain.tar": [
+  {
+   "kind": "symlink",
+   "link": ".",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "a",
+   "size": 0
+  },
+  {
+   "kind": "symlink",
+   "link": "../..",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "a/b",
+   "size": 0
+  },
+  {
+   "crc32": 3074411898,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "a/b/evil.txt",
+   "size": 5
+  }
+ ],
+ "symlink_in.tar": [
+  {
+   "crc32": 4267806708,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "dir/target.txt",
+   "size": 7
+  },
+  {
+   "kind": "symlink",
+   "link": "target.txt",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "dir/link",
+   "size": 0
+  },
+  {
+   "kind": "symlink",
+   "link": "dir/../dir",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "up",
+   "size": 0
+  }
+ ],
+ "symlink_out.tar": [
+  {
+   "kind": "symlink",
+   "link": "/tmp",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "out",
+   "size": 0
+  },
+  {
+   "crc32": 3074411898,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "out/luna-archive-evil.txt",
+   "size": 5
+  }
+ ],
+ "symlink_parent.tar": [
+  {
+   "kind": "symlink",
+   "link": "..",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "up",
+   "size": 0
+  },
+  {
+   "crc32": 3074411898,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "up/evil.txt",
+   "size": 5
+  }
+ ],
+ "symlinks.zip": [
+  {
+   "kind": "symlink",
+   "link": "hello.txt",
+   "mode": "777",
+   "mtime": 1700000000,
+   "name": "link",
+   "size": 0
+  },
+  {
+   "crc32": 3656117950,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "hello.txt",
+   "size": 15
+  }
+ ],
+ "ustar.tar": [
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1791907282,
+   "name": "./",
+   "size": 0
+  },
+  {
+   "crc32": 417862647,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./data.bin",
+   "size": 70000
+  },
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./dir/",
+   "size": 0
+  },
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./dir/sub/",
+   "size": 0
+  },
+  {
+   "crc32": 664713346,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./dir/sub/deep.txt",
+   "size": 5
+  },
+  {
+   "crc32": 0,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./empty.txt",
+   "size": 0
+  },
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./emptydir/",
+   "size": 0
+  },
+  {
+   "crc32": 3656117950,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./hard.txt",
+   "size": 15
+  },
+  {
+   "kind": "hardlink",
+   "link": "./hard.txt",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./hello.txt",
+   "size": 0
+  },
+  {
+   "kind": "symlink",
+   "link": "hello.txt",
+   "mode": "777",
+   "mtime": 1791907282,
+   "name": "./link",
+   "size": 0
+  },
+  {
+   "crc32": 3923393071,
+   "kind": "file",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./run.sh",
+   "size": 18
+  },
+  {
+   "crc32": 2892854951,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./text.txt",
+   "size": 30196
+  },
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./ñandú/",
+   "size": 0
+  },
+  {
+   "crc32": 2302995666,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./ñandú/café.txt",
+   "size": 6
+  }
+ ],
+ "v7.tar": [
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1791907282,
+   "name": "./",
+   "size": 0
+  },
+  {
+   "crc32": 417862647,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./data.bin",
+   "size": 70000
+  },
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./dir/",
+   "size": 0
+  },
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./dir/sub/",
+   "size": 0
+  },
+  {
+   "crc32": 664713346,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./dir/sub/deep.txt",
+   "size": 5
+  },
+  {
+   "crc32": 0,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./empty.txt",
+   "size": 0
+  },
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./emptydir/",
+   "size": 0
+  },
+  {
+   "crc32": 3656117950,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./hard.txt",
+   "size": 15
+  },
+  {
+   "kind": "hardlink",
+   "link": "./hard.txt",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./hello.txt",
+   "size": 0
+  },
+  {
+   "kind": "symlink",
+   "link": "hello.txt",
+   "mode": "777",
+   "mtime": 1791907282,
+   "name": "./link",
+   "size": 0
+  },
+  {
+   "crc32": 3923393071,
+   "kind": "file",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./run.sh",
+   "size": 18
+  },
+  {
+   "crc32": 2892854951,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./text.txt",
+   "size": 30196
+  },
+  {
+   "kind": "dir",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "./ñandú/",
+   "size": 0
+  },
+  {
+   "crc32": 2302995666,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "./ñandú/café.txt",
+   "size": 6
+  }
+ ],
+ "zip64.zip": [
+  {
+   "crc32": 3656117950,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "hello.txt",
+   "size": 15
+  },
+  {
+   "crc32": 2892854951,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "text.txt",
+   "size": 30196
+  }
+ ],
+ "zip_absolute.zip": [
+  {
+   "crc32": 3074411898,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "/tmp/luna-archive-evil.txt",
+   "size": 5
+  }
+ ],
+ "zip_backslash_dotdot.zip": [
+  {
+   "crc32": 3074411898,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "..\\evil.txt",
+   "size": 5
+  }
+ ],
+ "zip_dotdot.zip": [
+  {
+   "crc32": 3074411898,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "../evil.txt",
+   "size": 5
+  }
+ ],
+ "zip_setuid.zip": [
+  {
+   "crc32": 83598621,
+   "kind": "file",
+   "mode": "755",
+   "mtime": 1700000000,
+   "name": "suid",
+   "size": 10
+  }
+ ],
+ "zip_symlink_out.zip": [
+  {
+   "kind": "symlink",
+   "link": "/tmp",
+   "mode": "777",
+   "mtime": 1700000000,
+   "name": "out",
+   "size": 0
+  },
+  {
+   "crc32": 3074411898,
+   "kind": "file",
+   "mode": "644",
+   "mtime": 1700000000,
+   "name": "out/luna-archive-evil.txt",
+   "size": 5
+  }
+ ]
+}
