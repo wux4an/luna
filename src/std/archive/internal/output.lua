@@ -44,7 +44,7 @@ function M.open(target, api)
     local self = setmetatable({api = api, pending = {}, size = 0}, Output)
     if type(target) == "string" then
         local dir = path.dirname(target)
-        local temp, message, code = fs.temp_file({dir = dir, prefix = "." .. path.basename(target) .. ".tmp-"})
+        local temp, message, code = fs.temp_file({dir = dir, prefix = ".archive-"})
         if not temp then return nil, message, code end
         local file
         file, message, code = fs.open(temp, "w")

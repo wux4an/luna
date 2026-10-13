@@ -451,7 +451,8 @@ local function raw_zip(entries, comment)
     for i, e in ipairs(entries) do
         central[#central + 1] = "PK\1\2" .. le(e.made_by or 0x031e, 2) .. le(20, 2) .. le(0, 2) .. le(0, 2) .. le(0, 4)
             .. le(hash.crc32(e.data), 4) .. le(e.csize or #e.data, 4) .. le(#e.data, 4) .. le(#e.name, 2)
-            .. le(0, 2) .. le(0, 2) .. le(0, 2) .. le(0, 2) .. le(0x81a40000, 4) .. le(e.at or offsets[i], 4) .. e.name
+            .. le(0, 2) .. le(0, 2) .. le(0, 2) .. le(0, 2) .. le((e.attr or 0x81a4) * 65536, 4) .. le(e.at or offsets[i], 4)
+            .. e.name
     end
     local cd = table.concat(central)
     comment = comment or ""
@@ -1031,6 +1032,140 @@ test.describe("@std.archive", function()
             filter = function(name) return not name:find("lib") end}))
         for _, e in ipairs(assert(archive.list(base .. "/f.zip"))) do names[#names + 1] = e.name end
         test.eq(names, {"Luna.toml", "self.tar", "src/", "src/entry.lua", "src/main.lua"})
+        cleanup(base)
+    end)
+end)
+
+-- What an adversarial review of the code found (each test failed before its fix).
+test.describe("review", function()
+    test("a zip link target with a NUL is refused (C would cut it to '..')", function()
+        local base, dest = sandbox()
+        local data = raw_zip({{name = "up", data = "..\0", attr = 0xA1FF}})
+        local report, _, code = zip.extract(save(base, "n.zip", data), dest)
+        test.eq({report, code}, {nil, "invalid"})
+        test.eq(fs.list(dest), {})
+        cleanup(base)
+    end)
+
+    test("a link on disk to outside: nothing is created through it", function()
+        local base, dest = sandbox()
+        assert(fs.mkdir(base .. "/outside"))
+        assert(fs.symlink("../outside", dest .. "/a"))
+        local data = tar_of(function(w) w:add("a/b/c/file", "x") end)
+        local report, _, code = tar.extract(save(base, "a.tar", data), dest)
+        test.eq({report, code, fs.list(base .. "/outside")}, {nil, "unsafe", {}})
+        cleanup(base)
+    end)
+
+    test("negative sizes are invalid, in a header or a meta header", function()
+        local neg = ("\255"):rep(12)                                   -- base-256: -1
+        local entry, _, code = assert(tar.reader(header({size = neg}) .. END)):next()
+        test.eq({entry, code}, {nil, "invalid"})
+        entry, _, code = assert(tar.reader(header({type = "x", size = neg}) .. END)):next()
+        test.eq({entry, code}, {nil, "invalid"})
+    end)
+
+    test("pax and GNU long-name data count toward max", function()
+        local data = pax({"path=" .. ("p"):rep(3000)}) .. header({}) .. END
+        local entry, _, code = assert(tar.reader(data, {max = 1000})):next()
+        test.eq({entry, code}, {nil, "too_long"})
+    end)
+
+    test("only a few end-record candidates are tried (each may parse a whole directory)", function()
+        local real = raw_zip({{name = "real.txt", data = "real"}})
+        local fake = "PK\5\6" .. le(0, 2) .. le(0, 2) .. le(1, 2) .. le(1, 2) .. le(46, 4) .. le(0, 4) .. le(0, 2)
+        -- the real record behind four fakes (each a candidate ending at the end)
+        local fakes = fake:sub(1, 20) .. le(22 * 3, 2) .. fake:sub(1, 20) .. le(22 * 2, 2) .. fake:sub(1, 20)
+            .. le(22, 2) .. fake
+        local data = real:sub(1, -3) .. le(#fakes, 2) .. fakes
+        local r, _, code = zip.reader(data)
+        test.eq({r, code}, {nil, "invalid"})
+        test.ok(zip.reader(real:sub(1, -3) .. le(#fake * 2, 2) .. fake:sub(1, 20) .. le(22, 2) .. fake))
+    end)
+
+    test("a zip's link target is read when asked for, not when the reader opens", function()
+        local data = raw_zip({{name = "l", data = "target", attr = 0xA1FF}, {name = "f", data = "x"}})
+        local at = data:find("target", 1, true)
+        data = data:sub(1, at - 1) .. "TARGET" .. data:sub(at + 6)        -- its CRC no longer matches
+        local r = assert(zip.reader(data))
+        local link = assert(r:next())
+        test.eq({link.kind, link.link}, {"symlink", nil})
+        test.eq(assert(r:next()).name, "f")
+    end)
+
+    test("names past 240 bytes extract and write", function()
+        local base, dest = sandbox()
+        local name = ("n"):rep(250)
+        local data = tar_of(function(w) w:add(name, "x") end)
+        assert(tar.extract(save(base, "a.tar", data), dest))
+        test.eq(fs.read(dest .. "/" .. name), "x")
+        local w = assert(tar.writer(base .. "/" .. name))
+        w:add("x", "x")
+        assert(w:finish())
+        cleanup(base)
+    end)
+
+    test("later entries win over a symlink of the same name", function()
+        local base, dest = sandbox()
+        local data = tar_of(function(w)
+            w:add_symlink("x", "elsewhere")
+            w:add_dir("x")
+            w:add("x/f", "f")
+        end)
+        assert(tar.extract(save(base, "a.tar", data), dest))
+        test.eq({fs.lstat(dest .. "/x").type, fs.read(dest .. "/x/f")}, {"dir", "f"})
+        cleanup(base)
+    end)
+
+    test("the UTF-8 flag only for names that are UTF-8", function()
+        local w = zip.writer()
+        w:add("bad\255name.txt", "x", {mtime = 1})
+        local data = assert(w:finish())
+        test.eq(math.floor((data:byte(7) + data:byte(8) * 256) / 2048) % 2, 0)
+    end)
+
+    test("a file whose size is not what stat said is invalid, in both writers", function()
+        -- /proc files say 0 bytes and hold more
+        for _, writer in ipairs({tar.writer, zip.writer}) do
+            local w = writer()
+            local ok, _, code = w:add_file("status", "/proc/self/status")
+            test.eq({ok, code}, {nil, "invalid"})
+        end
+    end)
+
+    test("detection takes a signed checksum, as the tar reader does", function()
+        local base = temp_dir()
+        local block = header({name = "\200\200\200.txt", checksum = "        "})
+        local signed = 0
+        for i = 1, 512 do
+            local b = block:byte(i)
+            signed = signed + (b >= 128 and b - 256 or b)
+        end
+        block = block:sub(1, 148) .. ("%06o\0 "):format(signed) .. block:sub(157)
+        local r = assert(archive.open(save(base, "s.tar", block .. END)))
+        test.eq(assert(r:next()).name, "\200\200\200.txt")
+        r:close()
+        cleanup(base)
+    end)
+
+    test("create never holds its output, however its path is spelled", function()
+        local base = temp_dir()
+        tree(base .. "/src")
+        assert(fs.symlink("src", base .. "/alias"))
+        assert(archive.create(base .. "/alias/out.tar", {base .. "/src"}, {base = base .. "/src"}))
+        for _, e in ipairs(assert(archive.list(base .. "/src/out.tar"))) do
+            test.ok(not e.name:find("out%.tar") and not e.name:find("^%."), e.name)
+        end
+        cleanup(base)
+    end)
+
+    test("create leaves nothing when a writer raises", function()
+        local base = temp_dir()
+        tree(base .. "/p")
+        test.raises(function()
+            archive.create(base .. "/out.zip", {base .. "/p/src/lib", base .. "/p/src/lib/util.lua"}, {base = base .. "/p"})
+        end, "twice")
+        test.eq(fs.list(base), {"p"})
         cleanup(base)
     end)
 end)

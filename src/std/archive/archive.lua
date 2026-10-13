@@ -36,9 +36,13 @@ local function detect(p)
     if #head == 512 then
         local stored = head:sub(149, 156):match("^ *([0-7]+)[ %z]")
         if stored then
-            local sum = 0
-            for i = 1, 512 do sum = sum + ((i >= 149 and i <= 156) and 32 or head:byte(i)) end
-            if tonumber(stored, 8) == sum then return "tar" end
+            local unsigned, signed = 0, 0
+            for i = 1, 512 do
+                local b = (i >= 149 and i <= 156) and 32 or head:byte(i)
+                unsigned, signed = unsigned + b, signed + (b >= 128 and b - 256 or b)
+            end
+            stored = tonumber(stored, 8)
+            if stored == unsigned or stored == signed then return "tar" end
         end
     end
     return "zip"
@@ -185,46 +189,59 @@ function archive.create(out, paths, opts)
     end
     local w, message, code = new_writer(out, {format = opts.format, level = opts.level})
     if not w then return nil, message, code end
-    -- Never the output itself, nor its temporary.
-    local out_abs = assert(fs.absolute(out))
-    local out_dir, temp_prefix = path.dirname(out_abs), "." .. path.basename(out_abs) .. ".tmp-"
-    local function is_output(abs)
-        return abs == out_abs or (path.dirname(abs) == out_dir and path.basename(abs):sub(1, #temp_prefix) == temp_prefix)
+    -- Never the output itself, nor its temporary, however their paths are
+    -- spelled: by device and inode.
+    local function id_of(p)
+        local info = fs.lstat(p)
+        return info and (tostring(info.device) .. ":" .. tostring(info.inode))
+    end
+    local outputs = {}
+    for _, p in ipairs({w.out.temp, out}) do
+        local id = id_of(p)
+        if id then outputs[id] = true end
     end
     local meta = {mtime = opts.mtime, follow = opts.follow}
     local function add(name, abs, kind)
-        if is_output(abs) then return true end
         if kind == "fifo" or kind == "socket" or kind == "char" or kind == "block" then return true end
+        if outputs[id_of(abs)] then return true end
         return w:add_file(name, abs, meta)
     end
-    local function failed(m, c)
-        w:close()
-        return nil, m, c
-    end
-    for i, p in ipairs(paths) do
-        local abs = assert(fs.absolute(p))
-        local info
-        info, message, code = (opts.follow and fs.stat or fs.lstat)(abs)
-        if not info then return failed(message, code) end
-        local name = names[i]
-        if name ~= "" and (not opts.filter or opts.filter(name)) then
-            local ok
-            ok, message, code = add(name, abs, info.type)
-            if not ok then return failed(message, code) end
-        end
-        if info.type == "dir" and (name == "" or not opts.filter or opts.filter(name)) then
-            for entry in fs.walk(abs, {follow = opts.follow}) do
-                if entry.err then return failed(entry.err, entry.code) end
-                local rel = path.relative(base, entry.path)
-                if opts.filter and not opts.filter(rel) then
-                    if entry.type == "dir" then entry:skip() end
-                else
-                    local ok
-                    ok, message, code = add(rel, entry.path, entry.type)
-                    if not ok then return failed(message, code) end
+    local function walk()
+        for i, p in ipairs(paths) do
+            local abs = assert(fs.absolute(p))
+            local info, m, c = (opts.follow and fs.stat or fs.lstat)(abs)
+            if not info then return nil, m, c end
+            local name = names[i]
+            if name ~= "" and (not opts.filter or opts.filter(name)) then
+                local ok
+                ok, m, c = add(name, abs, info.type)
+                if not ok then return nil, m, c end
+            end
+            if info.type == "dir" and (name == "" or not opts.filter or opts.filter(name)) then
+                for entry in fs.walk(abs, {follow = opts.follow}) do
+                    if entry.err then return nil, entry.err, entry.code end
+                    local rel = path.relative(base, entry.path)
+                    if opts.filter and not opts.filter(rel) then
+                        if entry.type == "dir" then entry:skip() end
+                    else
+                        local ok
+                        ok, m, c = add(rel, entry.path, entry.type)
+                        if not ok then return nil, m, c end
+                    end
                 end
             end
         end
+        return true
+    end
+    -- A writer or a filter that raises leaves no temporary behind.
+    local ran, ok, m, c = pcall(walk)
+    if not ran then
+        w:close()
+        error(ok, 0)
+    end
+    if not ok then
+        w:close()
+        return nil, m, c
     end
     return w:finish()
 end

@@ -114,6 +114,10 @@ end
 -- its padding, at most `max`.
 local function meta_data(self, size, max, what)
     if size > max then return fail(self, ("%s of %d bytes (at most %d)"):format(what, size, max), "too_long") end
+    if self.max and size > self.max - self.through then
+        return fail(self, ("%s of %d bytes, past what is left of max"):format(what, size), "too_long")
+    end
+    self.through = self.through + size
     local data, message, code = self.src:need(size)
     if data == false then data, message, code = nil, "the data ends inside an entry", "truncated" end
     if not data then return input_fail(self, message, code) end
@@ -230,6 +234,7 @@ function Reader:next()
         local size
         size, message, code = source.octal(block:sub(125, 136))
         if not size then return fail(self, "size: " .. message, code) end
+        if size < 0 then return fail(self, "a negative size", "invalid") end
         local type = block:sub(157, 157)
         if type == "x" or type == "g" then
             local data
