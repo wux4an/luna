@@ -1574,6 +1574,14 @@ end
 
 local exit_policy = {action = "cancel", grace = 5, warn = true}
 
+-- For @std code only (@std.sqlite: who holds a transaction; not part of
+-- the API): the running task, the same object through pcall's worker
+-- coroutines and nested calls.
+---@package
+function async._current()
+    return current
+end
+
 ---What happens to the tasks still alive when the main code ends:
 ---`{action = "cancel" | "wait" | "kill", grace = seconds, warn = boolean}`,
 ---or a function that receives them (`async.tasks()`) and returns the

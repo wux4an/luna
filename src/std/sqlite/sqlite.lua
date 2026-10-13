@@ -19,6 +19,15 @@ local function bad(func, message, level)
     error(("bad argument to 'sqlite.%s' (%s)"):format(func, message), (level or 2) + 1)
 end
 
+-- Who runs: the @std.async task when the program loaded it (the same
+-- object through pcall's worker coroutines), else one owner for all.
+local MAIN = {}
+local function current()
+    local async = package.loaded["@std.async"]
+    if async then return async._current() end
+    return MAIN
+end
+
 -- Statements -------------------------------------------------------------------------
 
 -- What the reading functions share, over a core statement `st` already
@@ -61,22 +70,27 @@ local function all(st, func)
 end
 
 ---A loop over rows: call it in a `for`; `close()` releases its statement
----when a loop ends early.
+---when a loop ends early (as its collection does).
 ---@class std.sqlite.rows
 ---@field package st userdata?
 ---@field package release fun()?
+---@field package check fun()?
+---@field package on_error fun(message: string, code: string?, detail: string?)?
+---@field package proxy userdata
 local Rows = {}
 Rows.__index = Rows
 
 function Rows:__call()
     if not self.st then return nil end
-    local row, message = self.st:step("row", "sqlite.rows")
+    if self.check then self.check() end
+    local row, message, code, detail = self.st:step("row", "sqlite.rows")
     if row == false then
         self:close()
         return nil
     end
     if row == nil then
         self:close()
+        if self.on_error then self.on_error(message, code, detail) end
         error(message, 2)
     end
     return row
@@ -87,9 +101,19 @@ function Rows:close()
     local st = self.st
     if st then
         self.st = nil
-        st:reset()
+        if st:open() then st:reset() end
         if self.release then self.release() end
     end
+end
+
+-- A loop whose statement goes back when the loop is collected (Lua 5.1
+-- runs __gc only for userdata: a proxy carries it).
+local function new_rows(fields)
+    local rows = setmetatable(fields, Rows)
+    local proxy = newproxy(true)
+    getmetatable(proxy).__gc = function() rows:close() end
+    rows.proxy = proxy
+    return rows
 end
 
 -- Connections ------------------------------------------------------------------------
@@ -100,19 +124,22 @@ end
 ---@field package cache_size integer
 ---@field package cache table<string, table>
 ---@field package lru string[]
+---@field package levels table[]
+---@field package tx_owner any
+---@field package tx_lost table?
 local Connection = {}
 Connection.__index = Connection
 
--- The running coroutine, or MAIN for the main thread (Lua 5.1 gives nil).
-local MAIN = {}
-local function current() return coroutine.running() or MAIN end
+local function check_owner(self, func, level)
+    if self.tx_owner and self.tx_owner ~= current() then
+        error(("sqlite: %s: the connection is in a transaction of another task"):format(func), level + 1)
+    end
+end
 
 local function check(self, func)
     if getmetatable(self) ~= Connection then error(("sqlite: %s: not a connection"):format(func), 3) end
     if self.conn:closed() then error(("sqlite: %s: the connection is closed"):format(func), 3) end
-    if self.tx_owner and self.tx_owner ~= current() then
-        error(("sqlite: %s: the connection is in a transaction of another task"):format(func), 3)
-    end
+    check_owner(self, func, 3)
 end
 
 local function check_sql(sql, func)
@@ -121,16 +148,17 @@ local function check_sql(sql, func)
     end
 end
 
--- A statement for `sql` from the cache, with a function that gives it back;
--- or nil, message, code, detail (the second value is then the message). A cached statement still held (by a loop)
--- is not shared: another is prepared, finalized when given back.
+-- A statement for `sql` from the cache and a function that gives it back,
+-- or nil, message, code, detail. A cached statement still held (by a loop
+-- or a running step) is not shared: another is prepared, finalized when
+-- given back.
 ---@return userdata|nil st
 ---@return any release
 ---@return string? code
 ---@return string? detail
 local function acquire(self, sql, func)
     local entry = self.cache[sql]
-    if entry and not entry.busy then
+    if entry and not entry.busy and not entry.st:running() then
         entry.busy = true
         for i, s in ipairs(self.lru) do
             if s == sql then
@@ -143,7 +171,7 @@ local function acquire(self, sql, func)
     end
     local st, message, code, detail = self.conn:prepare(sql, not entry, false, "sqlite." .. func)
     if not st then return nil, message, code, detail end
-    if entry then return st, function() st:finalize() end end
+    if entry then return st, function() if not st:running() then st:finalize() end end end
     entry = {st = st, busy = true}
     self.cache[sql] = entry
     table.insert(self.lru, 1, sql)
@@ -151,13 +179,28 @@ local function acquire(self, sql, func)
     for i = #self.lru, 1, -1 do
         if #self.lru <= self.cache_size then break end
         local old = self.cache[self.lru[i]]
-        if not old.busy then
+        if not old.busy and not old.st:running() then
             old.st:finalize()
             self.cache[self.lru[i]] = nil
             table.remove(self.lru, i)
         end
     end
     return st, function() entry.busy = false end
+end
+
+-- Binds `...` to `st`: true, or (a value SQLite refuses: too long) nil,
+-- message, code, detail; a programming error raises at `level`.
+local function bind(st, func, level, ...)
+    local ok, bound, message, code, detail = pcall(st.bind, st, func, ...)
+    if not ok then
+        st:reset()
+        error(bound, level + 1)
+    end
+    if not bound then
+        st:reset()
+        return nil, message, code, detail
+    end
+    return true
 end
 
 -- Calls `fn(st)` with the cached statement for `sql` holding `...`.
@@ -170,11 +213,10 @@ local function with_statement(self, sql, func, fn, ...)
     check_sql(sql, func)
     local st, release, code, detail = acquire(self, sql, func)
     if not st then return nil, release, code, detail end
-    local ok, err = pcall(st.bind, st, "sqlite." .. func, ...)
+    local ok, message, c, d = bind(st, "sqlite." .. func, 3, ...)
     if not ok then
-        st:reset()
         release()
-        error(err, 3)
+        return nil, message, c, d
     end
     local results = {fn(st)}
     release()
@@ -263,7 +305,7 @@ end
 
 ---A loop over the rows (errors in the middle raise); nil, message, code,
 ---detail when the statement cannot be prepared. A loop left with `break`
----holds its statement until `close()`:
+---holds its statement until `close()` or its collection:
 ---
 ---```lua
 ---for row in assert(db:rows("SELECT * FROM users")) do print(row.name) end
@@ -278,13 +320,12 @@ function Connection:rows(sql, ...)
     check_sql(sql, "rows")
     local st, release, code, detail = acquire(self, sql, "rows")
     if not st then return nil, release, code, detail end
-    local ok, err = pcall(st.bind, st, "sqlite.rows", ...)
+    local ok, message, c, d = bind(st, "sqlite.rows", 2, ...)
     if not ok then
-        st:reset()
         release()
-        error(err, 2)
+        return nil, message, c, d
     end
-    return setmetatable({st = st, release = release}, Rows)
+    return new_rows({st = st, release = release, check = function() check_owner(self, "rows", 3) end})
 end
 
 ---A statement the caller owns, run many times with other values. Options:
@@ -318,26 +359,102 @@ end
 
 -- What a call inside a transaction raises on a failure: transaction()
 -- catches it and returns its values after the rollback.
-local Failure = {}
+local Failure = {__tostring = function(f) return tostring(f[1]) end}
+
+local function raise(failure) error(setmetatable(failure, Failure), 0) end
+
+-- Each proxy's connection, never a field of the proxy (no way back to the
+-- calls that return errors instead of raising them).
+local PROXIED = setmetatable({}, {__mode = "k"})
+
+-- A failure inside the transaction: recorded (SQLite may have rolled the
+-- whole transaction back; the innermost level may not commit), then raised.
+local function failed(db, message, code, detail)
+    local failure = {message, code, detail}
+    if db.conn:autocommit() and not db.tx_lost then db.tx_lost = failure end
+    local level = db.levels[#db.levels]
+    if level and not level.failure then level.failure = failure end
+    raise(failure)
+end
+
+-- Before a call inside the transaction: the transaction must still exist.
+local function alive(db)
+    if db.conn:autocommit() then
+        raise(db.tx_lost or {"sqlite: the transaction was rolled back by SQLite", "invalid", "sql"})
+    end
+end
+
+-- Calls `method(target, ...)` raising its failure.
+local function guarded(db, method, target, ...)
+    alive(db)
+    local results = {method(target, ...)}
+    if results[1] == nil and results[2] ~= nil then failed(db, results[2], results[3], results[4]) end
+    return unpack(results, 1, table.maxn(results))
+end
 
 ---The connection as `transaction` gives it to its function: the same
----calls, raising on a failure (an error cannot be ignored and committed).
+---calls, raising on a failure (an error cannot be ignored and committed),
+---also through statements it prepares, loops and nested transactions.
 ---@class std.sqlite.tx
 local Tx = {}
-Tx.__index = function(tx, key)
-    local db = rawget(tx, "db")
-    if key == "transaction" or key == "prepare" then
-        return function(_, ...) return db[key](db, ...) end
+
+-- A statement prepared through a tx: its calls raise too.
+local TxStatement = {}
+TxStatement.__index = function(proxy, key)
+    local entry = PROXIED[proxy]
+    local st, db = entry.st, entry.db
+    if key == "run" or key == "one" or key == "all" or key == "value" then
+        return function(_, ...) return guarded(db, st[key], st, ...) end
     end
-    local method = Connection[key]
-    if type(method) ~= "function" or key == "close" then return nil end
-    return function(_, ...)
-        local results = {method(db, ...)}
-        if results[1] == nil and results[2] ~= nil then
-            error(setmetatable({results[2], results[3], results[4]}, Failure), 0)
+    if key == "rows" then
+        return function(_, ...)
+            alive(db)
+            local rows = st:rows(...)
+            rows.on_error = function(m, c, d) pcall(failed, db, m, c, d) end
+            return rows
         end
-        return unpack(results, 1, table.maxn(results))
     end
+    if key == "columns" or key == "close" then return function() return st[key](st) end end
+    return nil
+end
+
+Tx.__index = function(proxy, key)
+    local db = PROXIED[proxy]
+    local method = Connection[key]
+    if key == "close" or type(method) ~= "function" then return nil end
+    if key == "prepare" then
+        return function(_, ...)
+            local st = guarded(db, method, db, ...)
+            local wrapped = setmetatable({}, TxStatement)
+            PROXIED[wrapped] = {st = st, db = db}
+            return wrapped
+        end
+    end
+    if key == "rows" then
+        return function(_, ...)
+            local rows = guarded(db, method, db, ...)
+            rows.on_error = function(m, c, d) pcall(failed, db, m, c, d) end
+            return rows
+        end
+    end
+    if key == "transaction" then
+        -- a nested transaction's failure raises too; its savepoint is
+        -- already rolled back, so the outer level may still commit if
+        -- the function catches it
+        return function(_, ...)
+            alive(db)
+            local results = {method(db, ...)}
+            if results[1] == nil and results[2] ~= nil then raise({results[2], results[3], results[4]}) end
+            return unpack(results, 1, table.maxn(results))
+        end
+    end
+    return function(_, ...) return guarded(db, method, db, ...) end
+end
+
+local function new_tx(db)
+    local proxy = setmetatable({}, Tx)
+    PROXIED[proxy] = db
+    return proxy
 end
 
 local MODES = {deferred = "DEFERRED", immediate = "IMMEDIATE", exclusive = "EXCLUSIVE"}
@@ -345,11 +462,13 @@ local MODES = {deferred = "DEFERRED", immediate = "IMMEDIATE", exclusive = "EXCL
 local function quiet(conn, sql) conn:exec(sql, "sqlite.transaction") end
 
 ---Runs `fn(tx)` in a transaction: committed when `fn` returns (its values,
----or true), rolled back when it raises (the error goes on), returns `nil,
----err` (returned), or when a call on `tx` fails (`nil, message, code,
----detail` returned: inside, `tx`'s calls raise). Nested calls are
----savepoints. `opts.mode`: "immediate" (default), "deferred",
----"exclusive". While it runs, other tasks' calls on this connection raise.
+---or true); rolled back when it raises (the error goes on), returns `nil,
+---err` (returned), or when a call on `tx` failed (`nil, message, code,
+---detail` returned: inside, `tx`'s calls raise, and a failure caught with
+---pcall still prevents the commit). Nested calls are savepoints whose
+---failure raises out of the inner call. `opts.mode`: "immediate"
+---(default), "deferred", "exclusive". While it runs, other tasks' calls on
+---this connection raise.
 ---
 ---```lua
 ---assert(db:transaction(function(tx)
@@ -374,24 +493,28 @@ function Connection:transaction(fn, opts)
     local mode = MODES[opts.mode or "immediate"]
     if not mode then bad("transaction", "mode: \"immediate\", \"deferred\" or \"exclusive\"") end
     local conn = self.conn
-    local outer = conn:autocommit()
+    local levels = self.levels
+    local outer = #levels == 0
     local savepoint
     if outer then
         local ok, message, code, detail = conn:exec("BEGIN " .. mode, "sqlite.transaction")
-        if not ok then return nil, message:gsub("statement 1: ", ""), code, detail end
-        self.tx_owner, self.tx_lost, self.depth = current(), nil, 0
+        if not ok then return nil, (message:gsub("statement 1: ", "")), code, detail end
+        self.tx_owner, self.tx_lost = current(), nil
     else
-        self.depth = (self.depth or 0) + 1
-        savepoint = "luna_sp" .. self.depth
-        local ok, message, code, detail = conn:exec("SAVEPOINT " .. savepoint, "sqlite.transaction")
-        if not ok then
-            self.depth = self.depth - 1
-            return nil, message:gsub("statement 1: ", ""), code, detail
+        if conn:autocommit() then          -- SQLite rolled the outer transaction back
+            local lost = self.tx_lost or {"sqlite: the transaction was rolled back by SQLite", "invalid", "sql"}
+            return nil, lost[1], lost[2], lost[3]
         end
+        savepoint = "luna_sp" .. #levels
+        local ok, message, code, detail = conn:exec("SAVEPOINT " .. savepoint, "sqlite.transaction")
+        if not ok then return nil, (message:gsub("statement 1: ", "")), code, detail end
     end
+    local level = {}
+    levels[#levels + 1] = level
 
     local function finish()
-        if outer then self.tx_owner, self.depth = nil, nil else self.depth = self.depth - 1 end
+        levels[#levels] = nil
+        if outer then self.tx_owner, self.tx_lost = nil, nil end
     end
     -- Rolls back what this call opened, unless SQLite already rolled the
     -- whole transaction back (then nothing is left to undo).
@@ -400,30 +523,35 @@ function Connection:transaction(fn, opts)
         if outer then quiet(conn, "ROLLBACK")
         else quiet(conn, ("ROLLBACK TO %s; RELEASE %s"):format(savepoint, savepoint)) end
     end
-    local function lost(message, code, detail)
-        if conn:autocommit() and not self.tx_lost then self.tx_lost = {message, code, detail} end
+    local function lost()
+        local gone = self.tx_lost or {"sqlite: the transaction was rolled back by SQLite", "invalid", "sql"}
+        return gone[1], gone[2], gone[3]
     end
 
-    local results = {pcall(fn, setmetatable({db = self}, Tx))}
+    local results = {pcall(fn, new_tx(self))}
     local n = table.maxn(results)
     if not results[1] then
         local err = results[2]
-        if getmetatable(err) == Failure then
-            lost(err[1], err[2], err[3])
-            rollback()
-            finish()
-            return nil, err[1], err[2], err[3]
-        end
         rollback()
         finish()
+        if getmetatable(err) == Failure then return nil, err[1], err[2], err[3] end
         error(err, 0)
     end
     if conn:autocommit() then
         -- the transaction is gone: SQLite rolled it back, or fn ended it
         local gone = self.tx_lost
+        if gone or level.failure then
+            local message, code, detail = lost()
+            finish()
+            return nil, message, code, detail
+        end
         finish()
-        if gone then return nil, gone[1], gone[2], gone[3] end
         error("sqlite: transaction: the transaction was ended inside its function (COMMIT or ROLLBACK by hand)", 2)
+    end
+    if level.failure then                 -- a failure inside, caught by fn: never committed
+        rollback()
+        finish()
+        return nil, level.failure[1], level.failure[2], level.failure[3]
     end
     if results[2] == nil and n >= 3 and results[3] ~= nil then
         rollback()
@@ -439,7 +567,7 @@ function Connection:transaction(fn, opts)
     if not ok then
         rollback()
         finish()
-        return nil, message:gsub("statement 1: ", ""), code, detail
+        return nil, (message:gsub("statement 1: ", "")), code, detail
     end
     finish()
     if n < 2 then return true end
@@ -450,10 +578,11 @@ end
 
 local FUNC = {args = true, deterministic = true, innocuous = true}
 
----Adds a scalar SQL function written in Lua. Options: `args` (how many,
-----1 any: the default), `deterministic`, `innocuous` (usable in views,
----triggers, CHECK, indexes and generated columns; otherwise only in the
----program's own SQL). An error raised inside is the statement's.
+---Adds a scalar SQL function written in Lua, per name and argument count.
+---Options: `args` (how many, -1 any: the default), `deterministic`,
+---`innocuous` (usable in views, triggers, CHECK, indexes and generated
+---columns; otherwise only in the program's own SQL). An error raised
+---inside is the statement's.
 ---
 ---```lua
 ---db:func("slug", function(s) return (s:lower():gsub("%W+", "-")) end, {deterministic = true})
@@ -476,6 +605,9 @@ function Connection:func(name, fn, opts)
     end
     local args = opts.args or -1
     if type(args) ~= "number" or args % 1 ~= 0 or args < -1 or args > 127 then bad("func", "args: -1 to 127") end
+    for _, key in ipairs({"deterministic", "innocuous"}) do
+        if opts[key] ~= nil and type(opts[key]) ~= "boolean" then bad("func", key .. ": a boolean expected") end
+    end
     return self.conn:func(name, fn, args, opts.deterministic, opts.innocuous)
 end
 
@@ -504,8 +636,13 @@ function Connection:backup(path)
     if not temp then return nil, message, code end
     local ok, detail
     self.conn:trusted(true)                 -- the program's own VACUUM, also when untrusted
-    ok, message, code, detail = self:run("VACUUM INTO ?", temp)
+    ok, message, code, detail = pcall(self.run, self, "VACUUM INTO ?", temp)
     self.conn:trusted(false)
+    if not ok then
+        fs.remove(temp)
+        error(message, 0)
+    end
+    ok = message
     if ok then
         local file
         file, message, code = fs.open(temp, "rw")
@@ -515,6 +652,9 @@ function Connection:backup(path)
         else
             ok = nil
         end
+    else
+        message, code = code, detail
+        detail = nil
     end
     if ok then ok, message, code = fs.rename(temp, path) end
     if not ok then
@@ -549,39 +689,50 @@ local Statement = {}
 Statement.__index = Statement
 sqlite._Statement = Statement
 
+-- The core statement holding `...`, or nil, message, code, detail.
 local function bound(self, func, ...)
     if getmetatable(self) ~= Statement then error(("sqlite: %s: not a statement"):format(func), 3) end
-    local ok, err = pcall(self.st.bind, self.st, "sqlite." .. func, ...)
-    if not ok then
-        if not self.st:open() then error(("sqlite: %s: the statement is closed (or its connection)"):format(func), 3) end
-        error(err, 3)
-    end
+    if not self.st:open() then error(("sqlite: %s: the statement is closed (or its connection)"):format(func), 3) end
+    check_owner(self.owner, func, 3)
+    local ok, message, code, detail = bind(self.st, "sqlite." .. func, 3, ...)
+    if not ok then return nil, message, code, detail end
     return self.st
 end
 
 ---As `db:run`, with this statement.
 function Statement:run(...)
-    return run(self.owner.conn, bound(self, "run", ...), "sqlite.run")
+    local st, message, code, detail = bound(self, "run", ...)
+    if not st then return nil, message, code, detail end
+    return run(self.owner.conn, st, "sqlite.run")
 end
 
 ---As `db:one`, with this statement.
 function Statement:one(...)
-    return one(bound(self, "one", ...), "row", "sqlite.one")
+    local st, message, code, detail = bound(self, "one", ...)
+    if not st then return nil, message, code, detail end
+    return one(st, "row", "sqlite.one")
 end
 
 ---As `db:all`, with this statement.
 function Statement:all(...)
-    return all(bound(self, "all", ...), "sqlite.all")
+    local st, message, code, detail = bound(self, "all", ...)
+    if not st then return nil, message, code, detail end
+    return all(st, "sqlite.all")
 end
 
 ---As `db:value`, with this statement.
 function Statement:value(...)
-    return one(bound(self, "value", ...), "value", "sqlite.value")
+    local st, message, code, detail = bound(self, "value", ...)
+    if not st then return nil, message, code, detail end
+    return one(st, "value", "sqlite.value")
 end
 
 ---As `db:rows`, with this statement (held until the loop ends or `close`).
 function Statement:rows(...)
-    return setmetatable({st = bound(self, "rows", ...)}, Rows)
+    local st, message, code, detail = bound(self, "rows", ...)
+    if not st then return nil, message, code, detail end
+    local owner = self.owner
+    return new_rows({st = st, check = function() check_owner(owner, "rows", 3) end})
 end
 
 ---Each column's `name` and declared `type` (absent for an expression).
@@ -600,20 +751,22 @@ end
 
 local OPEN = {readonly = true, create = true, wal = true, foreign_keys = true, busy_timeout = true,
               synchronous = true, cache = true, timeout = true, untrusted = true}
+local BOOLEANS = {"readonly", "create", "wal", "foreign_keys", "untrusted"}
 
 ---Opens the database at `path` (a file, relative to the current
 ---directory, or `":memory:"`), with safe defaults: WAL, foreign keys, a
 ---busy timeout of 5 s, defensive mode, `trusted_schema` off. Options:
 ---`readonly`, `create` (true), `wal` (true), `foreign_keys` (true),
 ---`busy_timeout` (seconds, 5), `synchronous` ("normal" with WAL, or
----"full"), `cache` (64 statements). nil, message, code, detail on a
----failure.
+---"full"), `cache` (64 statements), `timeout` (seconds a statement may
+---run), `untrusted` (SQL or the file comes from elsewhere). nil, message,
+---code, detail on a failure.
 ---
 ---```lua
 ---local db = assert(sqlite.open("app.db"))
 ---```
 ---@param path string
----@param opts? {readonly?: boolean, create?: boolean, wal?: boolean, foreign_keys?: boolean, busy_timeout?: number, synchronous?: "normal"|"full", cache?: integer}
+---@param opts? {readonly?: boolean, create?: boolean, wal?: boolean, foreign_keys?: boolean, busy_timeout?: number, synchronous?: "normal"|"full", cache?: integer, timeout?: number, untrusted?: boolean}
 ---@return std.sqlite.connection|nil
 ---@return string? message
 ---@return string? code
@@ -624,6 +777,9 @@ function sqlite.open(path, opts)
     opts = opts or {}
     for key in pairs(opts) do
         if not OPEN[key] then bad("open", ("unknown option '%s'"):format(tostring(key))) end
+    end
+    for _, key in ipairs(BOOLEANS) do
+        if opts[key] ~= nil and type(opts[key]) ~= "boolean" then bad("open", key .. ": a boolean expected") end
     end
     local busy = opts.busy_timeout
     if busy == nil then busy = 5 end
@@ -642,14 +798,14 @@ function sqlite.open(path, opts)
     local create = not readonly and opts.create ~= false
     local conn, message, code, detail = core.open(path, readonly, create, "sqlite.open")
     if not conn then return nil, message, code, detail end
-    local self = setmetatable({conn = conn, cache_size = cache, cache = {}, lru = {}}, Connection)
+    local self = setmetatable({conn = conn, cache_size = cache, cache = {}, lru = {}, levels = {}}, Connection)
     -- the busy timeout first: the pragmas after it may need a lock
-    conn:busy_timeout(math.floor(busy * 1000 + 0.5))
+    conn:busy_timeout(busy * 1000)
     local function setup(sql)
         local ok, m, c, d = conn:exec(sql, "sqlite.open")
         if not ok then
             conn:close()
-            return nil, m:gsub("statement 1: ", ""), c, d
+            return nil, (m:gsub("statement %d+: ", "")), c, d
         end
         return true
     end
