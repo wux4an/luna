@@ -38,6 +38,8 @@
 #include "mbedtls/ssl.h"
 #include "mbedtls/ssl_ticket.h"
 #include "mbedtls/x509_crt.h"
+#include "mbedtls/x509_csr.h"
+#include "mbedtls/pem.h"
 #include "psa/crypto.h"
 
 /* The TLS part of @std.crypto's core (docs/specs/std-tls.md): a part of its
@@ -198,11 +200,13 @@ static int c_roots(lua_State *L) {
 /* --- configurations ------------------------------------------------------------ */
 
 /* A certificate chain and its key; `name` is the SNI name it serves
- * (exact, or "*." and a suffix), NULL for the default. */
+ * (exact, or "*." and a suffix), NULL for the default; `alpn`, when set,
+ * the only protocol it is served for (ACME's acme-tls/1, RFC 8737). */
 typedef struct {
     mbedtls_x509_crt chain;
     mbedtls_pk_context key;
     char *name;
+    char *alpn;
 } Identity;
 
 typedef struct {
@@ -233,6 +237,7 @@ static void config_release(Config *config) {
         mbedtls_x509_crt_free(&config->ids[i].chain);
         mbedtls_pk_free(&config->ids[i].key);
         free(config->ids[i].name);
+        free(config->ids[i].alpn);
     }
     free(config->ids);
     if (config->alpn) {
@@ -276,6 +281,58 @@ static int fail_config(lua_State *L, Config *config, const char *fmt, ...) {
     return 3;
 }
 
+/* id-pe-acmeIdentifier (RFC 8737): 1.3.6.1.5.5.7.1.31 */
+static const char ACME_OID[] = "\x2B\x06\x01\x05\x05\x07\x01\x1F";
+
+/* The one critical extension Mbed TLS does not know that a certificate
+ * here may carry: ACME's TLS-ALPN-01 identifier (a server's own). */
+static int known_extension(void *p, mbedtls_x509_crt const *crt, mbedtls_x509_buf const *oid, int critical,
+                           const unsigned char *start, const unsigned char *end) {
+    (void)p, (void)crt, (void)critical, (void)start, (void)end;
+    return oid->len == sizeof ACME_OID - 1 && memcmp(oid->p, ACME_OID, oid->len) == 0 ? 0 : -1;
+}
+
+/* mbedtls_x509_crt_parse, with known_extension: every certificate of PEM
+ * text, or one DER. 0, the number that failed, or an error. */
+static int crt_parse(mbedtls_x509_crt *crt, const unsigned char *data, size_t length) {
+    if (length == 0 || data[length - 1] != 0 || !strstr((const char *)data, "-----BEGIN CERTIFICATE-----"))
+        return mbedtls_x509_crt_parse_der_with_ext_cb(crt, data, length, 1, known_extension, NULL);
+    int parsed = 0, failed = 0, first_error = 0;
+    while (length > 1) {
+        mbedtls_pem_context pem;
+        size_t used;
+        mbedtls_pem_init(&pem);
+        int r = mbedtls_pem_read_buffer(&pem, "-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----", data, NULL,
+                                        0, &used);
+        if (r == MBEDTLS_ERR_PEM_NO_HEADER_FOOTER_PRESENT) {
+            mbedtls_pem_free(&pem);
+            break;
+        }
+        if (r == MBEDTLS_ERR_PEM_BAD_INPUT_DATA) {
+            mbedtls_pem_free(&pem);
+            return r;
+        }
+        data += used;
+        length -= used;
+        if (r == 0) {
+            size_t der_length;
+            const unsigned char *der = mbedtls_pem_get_buffer(&pem, &der_length);
+            r = mbedtls_x509_crt_parse_der_with_ext_cb(crt, der, der_length, 1, known_extension, NULL);
+        }
+        mbedtls_pem_free(&pem);
+        if (r == MBEDTLS_ERR_X509_ALLOC_FAILED)
+            return r;
+        if (r != 0) {
+            if (!first_error)
+                first_error = r;
+            ++failed;
+        } else {
+            ++parsed;
+        }
+    }
+    return parsed ? failed : first_error ? first_error : MBEDTLS_ERR_X509_INVALID_FORMAT;
+}
+
 /* Certificates from field `name` of the table at `index`: a list of PEM or
  * DER strings, every one of which must parse. */
 static int parse_certs(lua_State *L, int index, const char *name, mbedtls_x509_crt *crt, char *why, size_t size) {
@@ -285,7 +342,7 @@ static int parse_certs(lua_State *L, int index, const char *name, mbedtls_x509_c
         lua_rawgeti(L, -1, i);
         size_t length;
         const char *data = lua_tolstring(L, -1, &length);
-        int r = data ? mbedtls_x509_crt_parse(crt, (const unsigned char *)data, parse_length(data, length)) : -1;
+        int r = data ? crt_parse(crt, (const unsigned char *)data, parse_length(data, length)) : -1;
         lua_pop(L, 1);
         if (r != 0) {
             if (r > 0)
@@ -316,19 +373,35 @@ static int key_matches(mbedtls_pk_context *public, mbedtls_pk_context *private) 
            mbedtls_pk_verify(public, MBEDTLS_MD_SHA256, digest, sizeof digest, signature, length) == 0;
 }
 
+/* A copy of string field `field` of the table at `index` into *out (left
+ * NULL when absent); 0 when out of memory. */
+static int copy_field(lua_State *L, int index, const char *field, char **out) {
+    const char *value;
+    size_t length;
+    *out = NULL;
+    if (!string_field(L, index, field, &value, &length))
+        return 1;
+    *out = malloc(length + 1);
+    if (!*out)
+        return 0;
+    memcpy(*out, value, length + 1);
+    return 1;
+}
+
 /* An identity from the table at `index`: {chain = {pem...}, key = pem,
- * password = ?, name = ?}. */
+ * password = ?, name = ?, alpn = ?}. */
 static int parse_identity(lua_State *L, int index, Identity *id, char *why, size_t size) {
     mbedtls_x509_crt_init(&id->chain);
     mbedtls_pk_init(&id->key);
     id->name = NULL;
+    id->alpn = NULL;
     if (parse_certs(L, index, "chain", &id->chain, why, size) == 0) {
         if (!*why)
             snprintf(why, size, "no certificate");
         return 0;
     }
-    const char *key, *password = NULL, *name;
-    size_t key_length, password_length = 0, name_length;
+    const char *key, *password = NULL;
+    size_t key_length, password_length = 0;
     if (!string_field(L, index, "key", &key, &key_length)) {
         snprintf(why, size, "no key");
         return 0;
@@ -354,13 +427,9 @@ static int parse_identity(lua_State *L, int index, Identity *id, char *why, size
         snprintf(why, size, "the key does not match the certificate");
         return 0;
     }
-    if (string_field(L, index, "name", &name, &name_length)) {
-        id->name = malloc(name_length + 1);
-        if (!id->name) {
-            snprintf(why, size, "out of memory");
-            return 0;
-        }
-        memcpy(id->name, name, name_length + 1);
+    if (!copy_field(L, index, "name", &id->name) || !copy_field(L, index, "alpn", &id->alpn)) {
+        snprintf(why, size, "out of memory");
+        return 0;
     }
     return 1;
 }
@@ -402,6 +471,7 @@ static int valid_host(const unsigned char *name, size_t length) {
 
 typedef struct Conn Conn;
 static int sni_callback(void *p, mbedtls_ssl_context *ssl, const unsigned char *name, size_t length);
+static int cert_callback(mbedtls_ssl_context *ssl);
 static int verify_callback(void *p, mbedtls_x509_crt *crt, int depth, uint32_t *flags);
 
 /* core.config(opts) -> config | nil, message, "invalid". opts: server,
@@ -501,7 +571,7 @@ static int c_config(lua_State *L) {
             lua_pop(L, 1);
             return fail_config(L, config, "certificate %d: %s", i, why);
         }
-        if (!id->name) {
+        if (!id->name && !id->alpn) {
             r = mbedtls_ssl_conf_own_cert(&config->conf, &id->chain, &id->key);
             if (r != 0) {
                 error_text(r, why, sizeof why);
@@ -515,6 +585,7 @@ static int c_config(lua_State *L) {
         if (config->n_ids == 0)
             return fail_config(L, config, "a server needs a certificate");
         mbedtls_ssl_conf_sni(&config->conf, sni_callback, config);
+        mbedtls_ssl_conf_cert_cb(&config->conf, cert_callback);
     }
 
     /* ALPN: the protocols, in order of preference. */
@@ -725,8 +796,10 @@ static void export_keys(void *p, mbedtls_ssl_key_export_type type, const unsigne
     mbedtls_platform_zeroize(line, sizeof line);
 }
 
-/* A server's SNI: the identity for the name, else the default (or the
- * handshake fails when there is none). Names are kept for conn:hostname(). */
+/* A server's SNI: a valid name, kept for conn:hostname() and for
+ * cert_callback, which chooses once the protocol is known too. A name no
+ * certificate serves, without a default, is refused here (the client gets
+ * an unrecognized_name alert). */
 static int sni_callback(void *p, mbedtls_ssl_context *ssl, const unsigned char *name, size_t length) {
     Config *config = p;
     Conn *conn = mbedtls_ssl_get_user_data_p(ssl);
@@ -734,17 +807,48 @@ static int sni_callback(void *p, mbedtls_ssl_context *ssl, const unsigned char *
         return -1;
     memcpy(conn->sni, name, length);
     conn->sni[length] = 0;
-    /* An exact name first, then a wildcard. */
-    for (int pass = 0; pass < 2; ++pass) {
+    for (int i = 0; i < config->n_ids; ++i) {
+        const char *pattern = config->ids[i].name;
+        if (!pattern ? !config->ids[i].alpn
+                     : config->ids[i].alpn ? strcasecmp(pattern, conn->sni) == 0 : name_matches(pattern, conn->sni))
+            return 0;
+    }
+    return -1;
+}
+
+/* A server's certificate, after the ClientHello (ALPN chosen): when the
+ * protocol has identities of its own (acme-tls/1), only one of those for
+ * the exact name, or the handshake fails; else the identity for the name
+ * (exact, then a wildcard), else the default, else the handshake fails. */
+static int cert_callback(mbedtls_ssl_context *ssl) {
+    Conn *conn = mbedtls_ssl_get_user_data_p(ssl);
+    Config *config = conn->config;
+    const char *alpn = mbedtls_ssl_get_alpn_protocol(ssl);
+    if (alpn) {
+        int own = 0;
         for (int i = 0; i < config->n_ids; ++i) {
-            const char *pattern = config->ids[i].name;
-            if (!pattern || (pattern[0] == '*') != pass || !name_matches(pattern, conn->sni))
+            Identity *id = &config->ids[i];
+            if (!id->alpn || strcmp(id->alpn, alpn) != 0)
                 continue;
-            return mbedtls_ssl_set_hs_own_cert(ssl, &config->ids[i].chain, &config->ids[i].key);
+            own = 1;
+            if (conn->sni[0] && strcasecmp(id->name, conn->sni) == 0)
+                return mbedtls_ssl_set_hs_own_cert(ssl, &id->chain, &id->key);
+        }
+        if (own)
+            return -1;
+    }
+    if (conn->sni[0]) {
+        for (int pass = 0; pass < 2; ++pass) {
+            for (int i = 0; i < config->n_ids; ++i) {
+                Identity *id = &config->ids[i];
+                if (!id->name || id->alpn || (id->name[0] == '*') != pass || !name_matches(id->name, conn->sni))
+                    continue;
+                return mbedtls_ssl_set_hs_own_cert(ssl, &id->chain, &id->key);
+            }
         }
     }
     for (int i = 0; i < config->n_ids; ++i)
-        if (!config->ids[i].name)
+        if (!config->ids[i].name && !config->ids[i].alpn)
             return 0;
     return -1;
 }
@@ -1154,8 +1258,272 @@ static int conn_peer_certificate(lua_State *L) {
     return 1;
 }
 
+/* --- certificates and signing requests ------------------------------------------ */
+
+static int fail_x509(lua_State *L, const char *func, int code) {
+    char why[200];
+    error_text(code, why, sizeof why);
+    lua_pushnil(L);
+    lua_pushfstring(L, "tls.%s: %s", func, why);
+    lua_pushliteral(L, "invalid");
+    return 3;
+}
+
+static int fail_text(lua_State *L, const char *func, const char *text) {
+    lua_pushnil(L);
+    lua_pushfstring(L, "tls.%s: %s", func, text);
+    lua_pushliteral(L, "invalid");
+    return 3;
+}
+
+/* A private key from field `field` (PEM or DER, unencrypted). */
+static int load_key(lua_State *L, int index, const char *field, mbedtls_pk_context *key) {
+    const char *data;
+    size_t length;
+    if (!string_field(L, index, field, &data, &length))
+        return MBEDTLS_ERR_PK_BAD_INPUT_DATA;
+    return mbedtls_pk_parse_key(key, (const unsigned char *)data, parse_length(data, length), NULL, 0);
+}
+
+/* The subject alternative names of field "names" (host names, IPv4 and
+ * IPv6 addresses) as Mbed TLS's list, in `nodes` and `ips` (n entries),
+ * last first: Mbed TLS writes the list backwards. */
+static int san_list(lua_State *L, int index, mbedtls_x509_san_list *nodes, unsigned char (*ips)[16], int n) {
+    lua_getfield(L, index, "names");
+    for (int i = 0; i < n; ++i) {
+        lua_rawgeti(L, -1, i + 1);
+        size_t length;
+        const char *name = lua_tolstring(L, -1, &length);
+        lua_pop(L, 1); /* the table keeps the string */
+        mbedtls_x509_san_list *node = &nodes[n - 1 - i];
+        memset(node, 0, sizeof *node);
+        node->next = i > 0 ? &nodes[n - i] : NULL;
+        if (inet_pton(AF_INET, name, ips[i]) == 1) {
+            node->node.type = MBEDTLS_X509_SAN_IP_ADDRESS;
+            node->node.san.unstructured_name.p = ips[i];
+            node->node.san.unstructured_name.len = 4;
+        } else if (inet_pton(AF_INET6, name, ips[i]) == 1) {
+            node->node.type = MBEDTLS_X509_SAN_IP_ADDRESS;
+            node->node.san.unstructured_name.p = ips[i];
+            node->node.san.unstructured_name.len = 16;
+        } else {
+            node->node.type = MBEDTLS_X509_SAN_DNS_NAME;
+            node->node.san.unstructured_name.p = (unsigned char *)name;
+            node->node.san.unstructured_name.len = length;
+        }
+    }
+    lua_pop(L, 1);
+    return n;
+}
+
+/* The PEM a writer made into `buffer`, pushed. */
+static int push_pem(lua_State *L, unsigned char *buffer) {
+    lua_pushstring(L, (const char *)buffer);
+    return 1;
+}
+
+#define X509_BUFFER 16384
+
+/* core.csr({key, subject, names}) -> pem | nil, message, "invalid".
+ * tls.lua has checked the types (names: 1 to 100 strings). */
+static int c_csr(lua_State *L) {
+    luaL_checktype(L, 1, LUA_TTABLE);
+    lua_getfield(L, 1, "names");
+    int n = (int)lua_objlen(L, -1);
+    lua_pop(L, 1);
+    mbedtls_pk_context key;
+    mbedtls_x509write_csr csr;
+    mbedtls_pk_init(&key);
+    mbedtls_x509write_csr_init(&csr);
+    mbedtls_x509_san_list *nodes = calloc((size_t)n, sizeof *nodes);
+    unsigned char(*ips)[16] = calloc((size_t)n, sizeof *ips);
+    unsigned char *buffer = malloc(X509_BUFFER);
+    const char *subject = NULL;
+    size_t subject_length;
+    int r = (!nodes || !ips || !buffer) ? MBEDTLS_ERR_X509_ALLOC_FAILED : load_key(L, 1, "key", &key);
+    if (r == 0) {
+        string_field(L, 1, "subject", &subject, &subject_length);
+        mbedtls_x509write_csr_set_key(&csr, &key);
+        mbedtls_x509write_csr_set_md_alg(&csr, MBEDTLS_MD_SHA256);
+        r = mbedtls_x509write_csr_set_subject_name(&csr, subject);
+    }
+    if (r == 0 && n > 0)
+        r = mbedtls_x509write_csr_set_subject_alternative_name(&csr, (san_list(L, 1, nodes, ips, n), nodes));
+    if (r == 0)
+        r = mbedtls_x509write_csr_pem(&csr, buffer, X509_BUFFER);
+    int results = r == 0 ? push_pem(L, buffer) : fail_x509(L, "csr", r);
+    mbedtls_x509write_csr_free(&csr);
+    mbedtls_pk_free(&key);
+    free(nodes);
+    free(ips);
+    free(buffer);
+    return results;
+}
+
+/* core.certificate({key | csr, subject, names, issuer_cert?, issuer_key?,
+ * not_before, not_after ("YYYYMMDDhhmmss", UTC), serial (raw bytes), ca,
+ * acme (the 32-byte SHA-256 of the key authorization)}) -> pem | nil,
+ * message, "invalid". Self-signed without an issuer. */
+static int c_certificate(lua_State *L) {
+    luaL_checktype(L, 1, LUA_TTABLE);
+    lua_getfield(L, 1, "names");
+    int n = lua_istable(L, -1) ? (int)lua_objlen(L, -1) : 0;
+    lua_pop(L, 1);
+    mbedtls_pk_context key, issuer_key;
+    mbedtls_x509_csr csr;
+    mbedtls_x509_crt issuer;
+    mbedtls_x509write_cert crt;
+    mbedtls_pk_init(&key);
+    mbedtls_pk_init(&issuer_key);
+    mbedtls_x509_csr_init(&csr);
+    mbedtls_x509_crt_init(&issuer);
+    mbedtls_x509write_crt_init(&crt);
+    mbedtls_x509_san_list *nodes = calloc((size_t)(n > 0 ? n : 1), sizeof *nodes);
+    unsigned char(*ips)[16] = calloc((size_t)(n > 0 ? n : 1), sizeof *ips);
+    unsigned char *buffer = malloc(X509_BUFFER);
+    char issuer_name[1024];
+    const char *text, *subject = NULL, *not_before = NULL, *not_after = NULL, *serial = NULL, *acme = NULL;
+    size_t length, serial_length = 0, acme_length = 0;
+    const char *problem = NULL;
+    int r = (!nodes || !ips || !buffer) ? MBEDTLS_ERR_X509_ALLOC_FAILED : 0;
+
+    /* The subject's public key: the key's, or the request's. */
+    mbedtls_pk_context *subject_key = &key;
+    if (r == 0 && string_field(L, 1, "csr", &text, &length)) {
+        r = mbedtls_x509_csr_parse(&csr, (const unsigned char *)text, parse_length(text, length));
+        subject_key = &csr.pk;
+    } else if (r == 0) {
+        r = load_key(L, 1, "key", &key);
+    }
+    /* The issuer: a certificate and its key, or the subject itself. */
+    mbedtls_pk_context *signer = &key;
+    if (r == 0 && string_field(L, 1, "issuer_cert", &text, &length)) {
+        r = crt_parse(&issuer, (const unsigned char *)text, parse_length(text, length));
+        if (r == 0)
+            r = load_key(L, 1, "issuer_key", &issuer_key);
+        if (r == 0 && !key_matches(&issuer.pk, &issuer_key))
+            problem = "the issuer's key does not match its certificate";
+        if (r == 0 && !problem && mbedtls_x509_dn_gets(issuer_name, sizeof issuer_name, &issuer.subject) < 0)
+            problem = "the issuer's name is too long";
+        signer = &issuer_key;
+    } else if (r == 0 && subject_key != &key) {
+        problem = "a certificate for a request needs an issuer";
+    }
+    string_field(L, 1, "subject", &subject, &length);
+    string_field(L, 1, "not_before", &not_before, &length);
+    string_field(L, 1, "not_after", &not_after, &length);
+    string_field(L, 1, "serial", &serial, &serial_length);
+    string_field(L, 1, "acme", &acme, &acme_length);
+    lua_getfield(L, 1, "ca");
+    int ca = lua_toboolean(L, -1);
+    lua_pop(L, 1);
+
+    if (r == 0 && !problem) {
+        mbedtls_x509write_crt_set_version(&crt, MBEDTLS_X509_CRT_VERSION_3);
+        mbedtls_x509write_crt_set_md_alg(&crt, MBEDTLS_MD_SHA256);
+        mbedtls_x509write_crt_set_subject_key(&crt, subject_key);
+        mbedtls_x509write_crt_set_issuer_key(&crt, signer);
+        r = mbedtls_x509write_crt_set_subject_name(&crt, subject);
+    }
+    if (r == 0 && !problem)
+        r = mbedtls_x509write_crt_set_issuer_name(&crt, signer == &key ? subject : issuer_name);
+    if (r == 0 && !problem)
+        r = mbedtls_x509write_crt_set_serial_raw(&crt, (unsigned char *)serial, serial_length);
+    if (r == 0 && !problem)
+        r = mbedtls_x509write_crt_set_validity(&crt, not_before, not_after);
+    if (r == 0 && !problem)
+        r = mbedtls_x509write_crt_set_basic_constraints(&crt, ca, ca ? 0 : -1);
+    if (r == 0 && !problem)
+        r = mbedtls_x509write_crt_set_key_usage(&crt, ca ? MBEDTLS_X509_KU_KEY_CERT_SIGN | MBEDTLS_X509_KU_CRL_SIGN
+                                                         : MBEDTLS_X509_KU_DIGITAL_SIGNATURE |
+                                                               MBEDTLS_X509_KU_KEY_ENCIPHERMENT);
+    if (r == 0 && !problem)
+        r = mbedtls_x509write_crt_set_subject_key_identifier(&crt);
+    if (r == 0 && !problem && signer != &key)
+        r = mbedtls_x509write_crt_set_authority_key_identifier(&crt);
+    if (r == 0 && !problem && n > 0)
+        r = mbedtls_x509write_crt_set_subject_alternative_name(&crt, (san_list(L, 1, nodes, ips, n), nodes));
+    if (r == 0 && !problem && acme) {
+        /* critical, an OCTET STRING of the digest */
+        unsigned char value[34] = {0x04, 0x20};
+        memcpy(value + 2, acme, 32);
+        r = mbedtls_x509write_crt_set_extension(&crt, ACME_OID, sizeof ACME_OID - 1, 1, value, sizeof value);
+    }
+    if (r == 0 && !problem)
+        r = mbedtls_x509write_crt_pem(&crt, buffer, X509_BUFFER);
+    int results = problem ? fail_text(L, "certificate", problem)
+                  : r == 0 ? push_pem(L, buffer)
+                           : fail_x509(L, "certificate", r);
+    mbedtls_x509write_crt_free(&crt);
+    mbedtls_x509_crt_free(&issuer);
+    mbedtls_x509_csr_free(&csr);
+    mbedtls_pk_free(&issuer_key);
+    mbedtls_pk_free(&key);
+    free(nodes);
+    free(ips);
+    free(buffer);
+    return results;
+}
+
+/* core.csr_info(pem) -> {names = {...}, subject} | nil, message, "invalid":
+ * what a request asks for (its signature checked). */
+static int c_csr_info(lua_State *L) {
+    size_t length;
+    const char *text = luaL_checklstring(L, 1, &length);
+    mbedtls_x509_csr csr;
+    mbedtls_x509_csr_init(&csr);
+    int r = mbedtls_x509_csr_parse(&csr, (const unsigned char *)text, parse_length(text, length));
+    if (r != 0) {
+        mbedtls_x509_csr_free(&csr);
+        return fail_x509(L, "csr_info", r);
+    }
+    /* The request is signed by its own key. */
+    unsigned char digest[64];
+    size_t digest_length = 0;
+    mbedtls_md_type_t md = csr.MBEDTLS_PRIVATE(sig_md);
+    psa_algorithm_t alg = md == MBEDTLS_MD_SHA256   ? PSA_ALG_SHA_256
+                          : md == MBEDTLS_MD_SHA384 ? PSA_ALG_SHA_384
+                          : md == MBEDTLS_MD_SHA512 ? PSA_ALG_SHA_512
+                                                    : 0;
+    if (!alg || psa_hash_compute(alg, csr.cri.p, csr.cri.len, digest, sizeof digest, &digest_length) != PSA_SUCCESS ||
+        mbedtls_pk_verify_ext(csr.MBEDTLS_PRIVATE(sig_pk), &csr.pk, md, digest, digest_length,
+                              csr.MBEDTLS_PRIVATE(sig).p, csr.MBEDTLS_PRIVATE(sig).len) != 0) {
+        mbedtls_x509_csr_free(&csr);
+        return fail_text(L, "csr_info", "the request's signature does not verify");
+    }
+    char subject[1024];
+    lua_createtable(L, 0, 2);
+    if (mbedtls_x509_dn_gets(subject, sizeof subject, &csr.subject) >= 0) {
+        lua_pushstring(L, subject);
+        lua_setfield(L, -2, "subject");
+    }
+    lua_newtable(L);
+    int i = 0;
+    for (const mbedtls_x509_sequence *cur = &csr.subject_alt_names; cur && cur->buf.p; cur = cur->next) {
+        mbedtls_x509_subject_alternative_name san;
+        if (mbedtls_x509_parse_subject_alt_name(&cur->buf, &san) != 0)
+            continue;
+        if (san.type == MBEDTLS_X509_SAN_DNS_NAME) {
+            lua_pushlstring(L, (const char *)san.san.unstructured_name.p, san.san.unstructured_name.len);
+            lua_rawseti(L, -2, ++i);
+        } else if (san.type == MBEDTLS_X509_SAN_IP_ADDRESS) {
+            char ip[INET6_ADDRSTRLEN];
+            size_t n = san.san.unstructured_name.len;
+            if ((n == 4 || n == 16) && inet_ntop(n == 4 ? AF_INET : AF_INET6, san.san.unstructured_name.p, ip, sizeof ip)) {
+                lua_pushstring(L, ip);
+                lua_rawseti(L, -2, ++i);
+            }
+        }
+        mbedtls_x509_free_subject_alt_name(&san);
+    }
+    lua_setfield(L, -2, "names");
+    mbedtls_x509_csr_free(&csr);
+    return 1;
+}
+
 int luaopen_std_crypto_native_tls(lua_State *L) {
-    static const luaL_Reg functions[] = {{"config", c_config}, {"roots", c_roots}, {NULL, NULL}};
+    static const luaL_Reg functions[] = {{"config", c_config},           {"roots", c_roots}, {"csr", c_csr},
+                                              {"certificate", c_certificate}, {"csr_info", c_csr_info}, {NULL, NULL}};
     static const luaL_Reg config_methods[] = {{"conn", config_conn}, {NULL, NULL}};
     static const luaL_Reg conn_methods[] = {
         {"handshake", conn_handshake},

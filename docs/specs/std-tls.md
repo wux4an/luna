@@ -261,6 +261,34 @@ targets.
     server that is already listening (a socket a process inherited:
     @std.http's workers), with `tls.listen`'s TLS options.
 
+17. ACME's needs (@std.http.acme), in the TLS part of the crypto core:
+    - `tls.csr({key, names, subject})` and `tls.certificate({key | csr,
+      names, subject, issuer = {cert, key}, days | not_before/not_after,
+      ca, acme_identifier})` write PEM with Mbed TLS's `x509write`
+      (`MBEDTLS_X509_CRT_WRITE_C`, `_CSR_WRITE_C`); keys are PEM, a path
+      or a @std.crypto key (ECDSA or RSA; Ed25519 is not in Mbed TLS's
+      X.509). Serials are 128 random bits; leaves get digitalSignature
+      and keyEncipherment, CAs keyCertSign and cRLSign; key identifiers
+      are written. Mbed TLS writes the alternative names backwards: the
+      core hands them over reversed, so they come out in the given order.
+    - `tls.csr_info(pem)` checks a request's signature and returns its
+      names and subject (a CA's side, the test CA's).
+    - `alpn_certs = {[protocol] = {[host] = {cert, key}}}` serves a
+      certificate only to a client that chose `protocol` (acme-tls/1,
+      RFC 8737); the protocol joins the ALPN list. The certificate is
+      chosen in Mbed TLS's certificate callback, which runs after the
+      ClientHello (ALPN known); the SNI callback only checks and keeps the
+      name, and still refuses a name nothing serves with an alert. A
+      client that chose such a protocol for a name without its
+      certificate fails: it never gets the ordinary one.
+    - The critical acmeIdentifier extension is accepted when a server's
+      own certificates are parsed (Mbed TLS refuses unknown critical
+      extensions); Mbed TLS's client still refuses it, so a TLS-ALPN-01
+      certificate is validated by a CA, never by this module.
+    - `server:configure(opts | config)` replaces a server's certificates:
+      the next handshakes use them; connections already made keep theirs
+      (each holds a reference to its configuration).
+
 ## Open questions
 
 - None blocking. Interoperability is tested only against this module

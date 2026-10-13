@@ -21,7 +21,8 @@
  *
  * TLS 1.2 and 1.3, clients and servers, ECDHE only (no static RSA, no PSK
  * without forward secrecy), AEAD only (tls.c lists the suites), no
- * renegotiation, no DTLS, no CRL. Certificates are parsed (never written).
+ * renegotiation, no DTLS, no CRL. Certificates and signing requests are
+ * written too (tls.certificate, tls.csr: ACME's needs).
  * Nothing that opens sockets of its own: luna's BIO callbacks do the I/O. */
 
 #define MBEDTLS_CONFIG_VERSION 0x04000000
@@ -51,3 +52,7 @@
 #define MBEDTLS_X509_USE_C
 #define MBEDTLS_X509_CRT_PARSE_C
 #define MBEDTLS_X509_RSASSA_PSS_SUPPORT
+#define MBEDTLS_X509_CREATE_C
+#define MBEDTLS_X509_CRT_WRITE_C
+#define MBEDTLS_X509_CSR_WRITE_C
+#define MBEDTLS_X509_CSR_PARSE_C
