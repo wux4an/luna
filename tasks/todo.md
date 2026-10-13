@@ -9,7 +9,7 @@ commit.
     testing strategy, hostile and damaged ones, committed with a
     manifest of names, kinds, sizes and checksums.
   - Verify: make.sh regenerates them; the manifest matches.
-- [ ] **T2: tar reader** (src/std/compress/compress.lua `_step`, src/std/archive/internal/source.lua, tar.lua, tests/std/archive_test.lua)
+- [x] **T2: tar reader** (src/std/compress/compress.lua `_step`, src/std/archive/internal/source.lua, tar.lua, tests/std/archive_test.lua)
   - Acceptance: every tar fixture reads to its manifest, from a path, a
     string and a stream; damaged and truncated ones give their codes,
     never a raise or a hang; pax and GNU limits hold.

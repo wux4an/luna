@@ -254,8 +254,9 @@ run). Checks are on paths (@std.fs has no directory descriptors).
   follows is the pax `size` if any, else the header's, for every type
   (data of a non-file entry is skipped). Meta headers left with no entry
   after them are `"invalid"`. The archive ends at a zero block; data that
-  ends before one is `"truncated"`. A compressed tar's stream is finished
-  after the end (its checksum checked; what follows is ignored).
+  ends before one is `"truncated"`. A compressed tar's stream is
+  decompressed to its own end after the archive's (counted in `max`), so
+  a damaged trailer or data after the stream is an error.
 - zip: the end record is the last candidate within the last 64 KiB + 22
   bytes whose comment ends at the end of the data and whose central
   directory checks out; zip64's when present. Offsets are adjusted for
