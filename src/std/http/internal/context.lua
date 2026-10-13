@@ -434,7 +434,9 @@ end
 -- The body ------------------------------------------------------------------------
 
 local function body_limit(self)
-    return self._info.settings and self._info.settings.limits.body_bytes or self.app.body_limit
+    local limit = self._info.settings and self._info.settings.limits.body_bytes or self.app.body_limit
+    if self._limit and self._limit < limit then limit = self._limit end
+    return limit
 end
 
 -- Reads the body's pieces (once): a list, or raises an HTTP error.
