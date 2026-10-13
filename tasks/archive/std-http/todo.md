@@ -46,4 +46,4 @@ touches green (also as binaries), one commit.
 - [x] **T22: tls extensions for ACME** (certificate swap, after-ALPN choice, CSR and self-signed in the crypto core)
 - [x] **T23: ACME** (client, challenges, cache, renewal, a test CA)
 - [x] **T24: docs**
-- [ ] Final checkpoint (suites, bootstrap, cross, interop by hand, sizes, benchmark; archive)
+- [x] Final checkpoint (suites, bootstrap, cross, interop by hand, sizes, benchmark; archive)

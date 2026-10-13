@@ -1155,6 +1155,32 @@ Proposed here:
     a 128 MiB window (pages are touched only as output is produced, and
     output is bounded by the body limit).
 
+42. The final checkpoint (2026-10-13):
+    - Every suite (`all`, with cross under qemu) and `xmake bootstrap`
+      (gen 2 == gen 3, the `quick` suites with gen 3) pass.
+    - Interop (tests/std/http_data/interop/interop.sh, Alpine): curl
+      over HTTP/1.1, h2 (TLS, ALPN), h2c by prior knowledge, POST, a
+      1 MiB body, 20 parallel requests and gzip all pass. h2spec 2.6:
+      138 of 146; the 8 others are nghttp2 1.70's behavior with RFC
+      7540 priorities off (frames on closed streams and PRIORITY frames
+      ignored, a stream's window overflow answered with GOAWAY instead
+      of RST_STREAM, a lower stream id seen after a response was
+      already sent): none lets a peer do more than RFC 9113 allows.
+      Autobahn's fuzzing client: 247 cases without compression OK (4
+      non-strict, 3 informational), 162 of permessage-deflate's OK and
+      54 unimplemented (window sizes other than 32 KB, declined by
+      design, decision 37), none failed. Pebble was not run.
+    - Sizes with `-O size`: a client-only program 2.0 MB, a server
+      2.2 MB (Mbed TLS, nghttp2, llhttp and the compressors they may
+      use), a program that only uses `@std.http` 254 KB.
+    - Speed (tests/std/http_data/bench/bench.sh: each server in a
+      container with one CPU and 256 MB, wrk with 50 connections on
+      other CPUs): about 8,000 hello-world requests per second for
+      @std.http against about 30,000 for Go's net/http, with 8 MB and
+      6 MB of memory. The goal of 10,000 is not reached: the rest is the
+      interpreter (Lua 5.1, no JIT) running the parser's head, the
+      context, the router and the response for each request.
+
 ## Open questions
 
 - The exact versions are confirmed when each part starts (llhttp,
