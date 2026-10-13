@@ -1162,6 +1162,100 @@ end
 
 local default
 
+---A WebSocket connection to `u` (`ws://`, `wss://`, or `http(s)://`):
+---the connection (`ws:send`, `ws:receive`, `ws:ping`, `ws:close`,
+---`ws.protocol`), or `nil, message, code`. `opts.protocols` (offered, in
+---order), `headers`, `origin`, `compress` (offer permessage-deflate),
+---`max` (message bytes, 1 MiB), `timeout` (the handshake, 30 s), `tls`,
+---`proxy`, `ping` (seconds; off by default).
+---
+---```lua
+---local ws = assert(client.websocket("wss://example.com/chat", {protocols = {"chat.v1"}}))
+---ws:send("hi")
+---print(ws:receive({timeout = 5}))
+---ws:close()
+---```
+---@param u string
+---@param opts? {protocols?: string[], headers?: table, origin?: string, compress?: boolean, max?: integer|string, timeout?: number, tls?: table, proxy?: string|false, ping?: number}
+---@return std.http.websocket?
+---@return string?
+---@return string?
+function M.websocket(u, opts)
+    local func = "client.websocket"
+    opts = options.check(opts, {protocols = true, headers = true, origin = true, compress = true, max = true,
+                                timeout = true, tls = true, proxy = true, ping = true}, func)
+    if type(u) ~= "string" then bad(func, "a URL expected") end
+    local ws = require("@std.http.internal.ws")
+    local parsed = url.parse(u)
+    local schemes = {ws = "http", wss = "https", http = "http", https = "https"}
+    if not parsed or not schemes[parsed.scheme] then bad(func, ("a ws or wss URL expected, got %q"):format(u)) end
+    local scheme = schemes[parsed.scheme]
+    local self = default or M.new()
+    default = self
+    local timeout = opts.timeout and options.seconds(opts.timeout, "timeout", func) or 30
+    local deadline = time.monotonic() + timeout
+    local req = {scheme = scheme, host = parsed.hostname:gsub("^%[(.*)%]$", "%1"),
+                 port = parsed.port or (scheme == "https" and 443 or 80), tls = opts.tls, proxy = check_proxy(opts.proxy, func, 1)}
+    req.href = scheme .. "://" .. parsed.host .. parsed.path .. (parsed.query and "?" .. parsed.query or "")
+    req.via = proxy_for(self, req)
+    if req.via == false then return nil, "http.websocket: the proxy in the environment is unusable", "invalid" end
+    if req.via and req.via.scheme == "http" and scheme == "http" then
+        -- (an HTTP proxy forwards requests; a WebSocket needs a tunnel)
+        req.via = nil
+    end
+    local entry, message, code = connect(self, req, deadline)
+    if not entry then return nil, message, code end
+    local key = encoding.base64.encode(require("@std.random").bytes(16))
+    local h = headers.new()
+    h:add("Host", parsed.host)
+    h:add("Upgrade", "websocket")
+    h:add("Connection", "Upgrade")
+    h:add("Sec-WebSocket-Key", key)
+    h:add("Sec-WebSocket-Version", "13")
+    if opts.protocols then h:add("Sec-WebSocket-Protocol", table.concat(opts.protocols, ", ")) end
+    if opts.compress then h:add("Sec-WebSocket-Extensions", "permessage-deflate") end
+    if opts.origin then h:add("Origin", opts.origin) end
+    merge_headers(h, opts.headers, func, 1)
+    local conn = entry.conn
+    local function failed(m, c)
+        conn:close()
+        return nil, "http.websocket: " .. m, c
+    end
+    local ok
+    ok, message, code = conn:write(h1.request_head("GET", parsed.path .. (parsed.query and "?" .. parsed.query or ""), h),
+                                   {timeout = math.max(0.001, deadline - time.monotonic())})
+    if not ok then return failed(tostring(message), code) end
+    local reader = entry.reader
+    local head
+    head, message, code = reader:head(math.max(0.001, deadline - time.monotonic()))
+    if not head then return failed(message or "the server closed the connection", code or "closed") end
+    if head.status ~= 101 then return failed(("the server answered %d, not 101"):format(head.status), "refused") end
+    local rh = head.headers
+    if not ws.has_token(rh.upgrade, "websocket") or not ws.has_token(rh.connection, "upgrade") then
+        return failed("not a WebSocket upgrade", "invalid")
+    end
+    if rh["sec-websocket-accept"] ~= ws.accept_key(key) then return failed("a wrong Sec-WebSocket-Accept", "invalid") end
+    local protocol = rh["sec-websocket-protocol"]
+    if protocol then
+        local offered = false
+        for _, p in ipairs(opts.protocols or {}) do if p == protocol then offered = true end end
+        if not offered then return failed("the server chose a subprotocol not offered", "invalid") end
+    end
+    local agreed
+    local params = ws.deflate_params(rh["sec-websocket-extensions"])
+    if params then
+        if not opts.compress or (params.client_max_window_bits and params.client_max_window_bits ~= "15") then
+            return failed("an extension not offered", "invalid")
+        end
+        agreed = {own_takeover = params.client_no_context_takeover == nil,
+                  peer_takeover = params.server_no_context_takeover == nil}
+    elseif rh["sec-websocket-extensions"] then
+        return failed("an extension not offered", "invalid")
+    end
+    local max = opts.max and options.size(opts.max, "max", func) or 1024 * 1024
+    return ws.new(conn, reader:rest(), "client", {max = max, deflate = agreed, protocol = protocol, ping = opts.ping})
+end
+
 ---Sends a request with the default client: a response, or `nil, message,
 ---code`. A 4xx or 5xx is a response (`res.ok` is false), not an error.
 ---

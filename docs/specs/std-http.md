@@ -1056,6 +1056,19 @@ Proposed here:
     @std.net echo of the same bytes; the rest is HTTP's own work (the
     parser's head, the context, routing, the response).
 
+37. WebSocket, as built: a handshake is a route (`app:websocket`, after
+    the route's middlewares); the server checks Origin (its own origin by
+    default), the version (426), the key, and agrees to
+    permessage-deflate only with 32 KB windows (other offers are
+    declined), with or without context takeover; a compressed message is
+    inflated in 1 KB pieces so a bomb stops at the message limit (1009);
+    frames must be masked by clients only (1002), text must be UTF-8
+    (1007), control frames short and whole; the server pings every 30 s
+    and drops a peer silent for two intervals; closing is the RFC's
+    handshake with a 5 s wait. `client.websocket` connects through the
+    client's TLS and proxies (an HTTP proxy only by CONNECT). `mw.proxy`
+    relays WebSockets both ways with the subprotocol the target chose.
+
 ## Open questions
 
 - The exact versions are confirmed when each part starts (llhttp,

@@ -282,6 +282,7 @@ function M.proxy(opts)
     local fetcher = client.new({timeout = opts.timeout or 30, redirects = 0, decompress = false, proxy = false,
                                 tls = opts.tls})
     local turn = 0
+    local proxy_websocket
     if opts.health then
         local async = require("@std.async")
         local interval = opts.health.interval or 10
@@ -318,6 +319,47 @@ function M.proxy(opts)
         return result
     end
 
+    -- A WebSocket goes through: the target's connection first, then the
+    -- client's handshake with the subprotocol the target chose, and the
+    -- messages pumped both ways until either side closes.
+    function proxy_websocket(c, list, h)
+        local ws = require("@std.http.internal.ws")
+        local async = require("@std.async")
+        local protocols = {}
+        for p in (c:header("Sec-WebSocket-Protocol") or ""):gmatch("[^,%s]+") do protocols[#protocols + 1] = p end
+        local forward = {}
+        for name, value in pairs(h) do
+            local lower = name:lower()
+            if not lower:find("^sec%-websocket%-") then forward[name] = value end
+        end
+        local upstream, message
+        for _, t in ipairs(list) do
+            local target = t.base:gsub("^http", "ws") .. c:original_url()
+            upstream, message = client.websocket(target, {protocols = #protocols > 0 and protocols or nil,
+                                                          headers = forward, timeout = opts.timeout or 30, tls = opts.tls})
+            if upstream then break end
+        end
+        if not upstream then return http.error.bad_gateway(message and (message:gsub("^http%.websocket: ", "")) or nil) end
+        local down, err = ws.upgrade(c, {protocols = upstream.protocol and {upstream.protocol} or nil, origins = "*",
+                                         max = upstream.max})
+        if not down then
+            upstream:close(1001)
+            return err or c:drop()
+        end
+        local function pump(from, to)
+            while true do
+                local data, kind = from:receive()
+                if not data then break end
+                if not to:send(data, {binary = kind == "binary"}) then break end
+            end
+            if not to.closed then to:close(from.close_code ~= 1005 and from.close_code or 1000, from.close_reason) end
+        end
+        local back = async.spawn(function() pump(upstream, down) end)
+        pump(down, upstream)
+        back:wait()
+        return c:drop()
+    end
+
     return function(c, next)
         local request = c.request
         local hops = hop_set(request.headers)
@@ -336,6 +378,9 @@ function M.proxy(opts)
         h["X-Forwarded-For"] = (prior and prior .. ", " or "") .. (c._info.remote or "")
         h["X-Forwarded-Proto"] = c:scheme()
         h["X-Forwarded-Host"] = c:host()
+        if (request.headers.upgrade or ""):lower():find("websocket", 1, true) then
+            return proxy_websocket(c, order(c), h)
+        end
         local body = c:body()
         local res, message, code
         for attempt, t in ipairs(order(c)) do

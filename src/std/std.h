@@ -47,6 +47,7 @@ int luaopen_std_http_native(lua_State *L);
 int luaopen_std_http_native_h1(lua_State *L); /* parts of the core: src/std/http/<part>.c */
 int luaopen_std_http_native_h2(lua_State *L);
 int luaopen_std_http_native_psl(lua_State *L);
+int luaopen_std_http_native_ws(lua_State *L);
 int luaopen_std_int64(lua_State *L);
 int luaopen_std_fs_native(lua_State *L);
 int luaopen_std_json_native(lua_State *L);
