@@ -363,9 +363,59 @@ The expected column is an estimate, made from the profile:
 
 Each phase records its real numbers here as a decision.
 
+## Lua 5.1, 5.4 and 5.5 measured (2026-10-13)
+
+Stock Lua 5.1.5, 5.4.7 and 5.5.1, each compiled with `luna cc -O2`
+(musl, so the allocator is the same as luna's), and luna's runtime,
+running the same script. The script is the best of three runs, with
+`os.clock`; times are in ns. The last row is request-shaped Lua work:
+parse a request line and 6 headers, route, build a context and the
+response head.
+
+| Operation | 5.1.5 | 5.4.7 | 5.5.1 | luna (5.1.5 + runtime) |
+|---|---|---|---|---|
+| empty call | 29 | 21 | 15 | 27 |
+| `{}` | 141 | 63 | 60 | 108 |
+| 4-field hash table | 655 | 659 | 317 | 789 |
+| `"a"..i.."b"` | 614 | 336 | 357 | 716 |
+| `string.format` | 618 | 477 | 551 | 677 |
+| method call via `__index` table | 59 | 40 | 36 | 57 |
+| `pcall`, main thread | 86 | 75 | 62 | 252 |
+| `coroutine.create` | 2,834 | 1,570 | 2,256 | 2,562 |
+| resume/yield pair | 108 | 117 | 121 | **1,538** |
+| `pcall` inside a coroutine | 79 (cannot yield) | 52 | 54 | **2,867** |
+| yield *through* `pcall` | impossible | 170 | 161 | (emulated: the row above) |
+| request-shaped work | 11,048 | 9,124 | 9,572 | 10,131 |
+
+Readings:
+- **The VM:** 5.4 and 5.5 are 15–45 % faster on most operations. 5.5
+  also halves the cost of building hash tables.
+- **The protected call:** 5.4 and 5.5 yield through `pcall` natively at
+  ~0.17 µs. luna's emulation costs ~2.9 µs per call, and its resume/yield
+  ~1.5 µs.
+- **Coroutine creation** is slow on all of them: musl's allocator is
+  behind it, so decision 2 is needed on any version.
+- **What a version change does not touch:** request-shaped work in Lua
+  is still ~9 µs on 5.4. Only the C hot path (phases 3–5) brings the
+  request below Go's ~30 µs.
+
 ## Open questions (for the user)
 
-- **Decision 3:** may Lua 5.1.5 be patched (a patch file applied at
+- **Lua 5.4 instead of patching 5.1 (decision 3):**
+  - **What 5.4 already does natively:**
+    - it yields through `pcall`, metamethods and `for` iterators;
+    - it has 64-bit integers, `<close>` variables, a generational GC,
+      and a VM 15–45 % faster.
+  - **What it costs:**
+    - the language luna runs changes (integer and float subtypes,
+      `_ENV` in place of `setfenv`, `table.unpack`…);
+    - compiler.c's bytecode reader is rewritten for 5.4's opcodes;
+    - the C API of every native module is ported;
+    - every test is reviewed.
+
+  If the answer is yes, decision 3 becomes "Lua 5.4" and the patch is
+  not needed.
+- **Decision 3, if Lua stays at 5.1:** may Lua 5.1.5 be patched (a patch file applied at
   fetch, never committed sources) to give coroutines their own C
   stacks? It is the change with the biggest effect on everything async.
 - **Decision 9:** is it acceptable that a context used after its
