@@ -43,6 +43,7 @@ implementation plans and task lists in `tasks/`.
 | `luna doc`, `fmt`, `lint`, `lsp`, `add`, `tidy`, `task`; templates | ❌ spec below |
 | `@std` round 4 base: `async` (tasks, groups, scopes, channels, select, threads; waits through pcall/coroutines; `time.sleep`, `process`, `fs.watch`, `tty`, signals wait through it) | ✅ done |
 | `@std` round 4: `net` (TCP, Unix streams and datagrams, UDP and multicast, DNS on core threads, IP/CIDR, interfaces), `url` (WHATWG URL Standard), `tls` (Mbed TLS 4.1 in crypto's core), `compress` (zlib, brotli, zstd) | ✅ done |
+| `@std` round 4: `http` (`.server`, `.client`, `.middleware`, `.acme`, `.jar`; HTTP/1.1 over llhttp, HTTP/2 over nghttp2, WebSocket, SSE, workers, ACME) | ✅ done |
 | Rest of the standard library (rounds 4–6, tasks/std-maps.md) | ❌ maps drafted |
 | Windows / macOS / Wasm targets | ❌ planned |
 | CI | ❌ intentionally none before a stable V1 |
@@ -407,8 +408,16 @@ build report are done (docs/specs/build-project.md).
   connection being a net connection over a TLS transport; `compress`,
   gzip/zlib/deflate (zlib), brotli and zstd with a limit on what
   decompression produces.
-- Planned, by round (tasks/std-maps.md): 4 network (http,
-  sqlite…, on async, net and url), 5 GUI (Nuklear), 6 proposals (ffi, image, array, frame).
+- Round 4, HTTP (spec: docs/specs/std-http.md): a module per side,
+  `@std.http` (status, errors, headers), `.server` (router, context,
+  HTTP/1.1 and 2, WebSocket, SSE, workers with reloads), `.client`
+  (pool, HTTP/2, cookies through `.jar` and the Public Suffix List,
+  retries, proxies), `.middleware` (one internal file per group), `.acme`
+  (RFC 8555, TLS-ALPN-01 and HTTP-01, ARI renewal); the internal parts
+  are `@std.http.internal.*` over a native core with `h1` (llhttp),
+  `h2` (nghttp2), `ws` and `psl` parts.
+- Planned, by round (tasks/std-maps.md): 4 network (sqlite, sql,
+  archive), 5 GUI (Nuklear), 6 proposals (ffi, image, array, frame).
 - Every public function carries LuaLS annotations and an example.
 
 ### Projects
@@ -735,3 +744,22 @@ build report are done (docs/specs/build-project.md).
 - Regenerating `tests/std/tls_data/` (OpenSSL in an Alpine container,
   `make.sh`) changes every certificate and pin: commit the whole
   directory at once.
+- @std.http's HTTP/2 server runs one task per stream and at most 100
+  handlers per connection; a stream reset before its response cancels
+  its handler (rapid reset). Its idle deadline is set when the last
+  stream ends and frames that open none never move it: keep both if
+  the loop in `internal/h2.lua` changes.
+- `mw.proxy` writes the forwarding headers itself and drops the
+  client's (any case): headers it builds are keyed in lower case, so a
+  client's `x-forwarded-for` can never travel next to the proxy's.
+- @std.tls's `alpn_certs` choose a certificate in Mbed TLS's
+  certificate callback (after the ClientHello, ALPN known); the SNI
+  callback only checks the name. Mbed TLS's own client refuses a
+  TLS-ALPN-01 certificate (an unknown critical extension), so tests
+  check such a certificate with `tls.certificate_info`, never over a
+  handshake.
+- @std.http.acme runs in one process (`listen` refuses `workers ~= 1`
+  with it) and its tests use a CA written in `tests/std/http_acme_test.lua`
+  over @std.http itself; Pebble is tried by hand.
+- Context setters are `c:set_header`/`c:append_header`; `c:header(name)`
+  reads the request.

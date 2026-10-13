@@ -45,5 +45,5 @@ touches green (also as binaries), one commit.
 - [x] Checkpoint (security reviews of WebSocket, HTTP/2 and the middlewares, fixed; suites and bootstrap at the final checkpoint)
 - [x] **T22: tls extensions for ACME** (certificate swap, after-ALPN choice, CSR and self-signed in the crypto core)
 - [x] **T23: ACME** (client, challenges, cache, renewal, a test CA)
-- [ ] **T24: docs**
+- [x] **T24: docs**
 - [ ] Final checkpoint (suites, bootstrap, cross, interop by hand, sizes, benchmark; archive)

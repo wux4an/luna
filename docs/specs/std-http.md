@@ -1,6 +1,6 @@
 # Spec: `@std.http`
 
-Status: **approved** (2026-10-12). Built from the HTTP design session
+Status: **implemented** (2026-10-13; approved 2026-10-12). Built from the HTTP design session
 (2026-10-07; round 4 map, tasks/std-4-network.md, decisions 9–14) and
 from what `async`, `net`, `url`, `tls` and `compress` turned out to be;
 the changes to the session's decisions (no HTTP/3, inherited sockets,
