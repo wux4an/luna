@@ -503,7 +503,9 @@ function Connection:backup(path)
     local temp, message, code = fs.temp_file({dir = path_of.dirname(path), prefix = ".sqlite-"})
     if not temp then return nil, message, code end
     local ok, detail
+    self.conn:trusted(true)                 -- the program's own VACUUM, also when untrusted
     ok, message, code, detail = self:run("VACUUM INTO ?", temp)
+    self.conn:trusted(false)
     if ok then
         local file
         file, message, code = fs.open(temp, "rw")
@@ -520,6 +522,13 @@ function Connection:backup(path)
         return nil, message, code, detail
     end
     return true
+end
+
+---Stops the statement running on this connection (it fails with
+---`"timeout"`): for a signal handler or another thread's watchdog.
+function Connection:interrupt()
+    check(self, "interrupt")
+    self.conn:interrupt()
 end
 
 ---Closes the connection: every statement finalized; twice is fine.
@@ -622,6 +631,11 @@ function sqlite.open(path, opts)
     local cache = opts.cache
     if cache == nil then cache = 64 end
     if type(cache) ~= "number" or cache < 0 or cache % 1 ~= 0 then bad("open", "cache: a whole number, 0 or more") end
+    local timeout = opts.timeout
+    if timeout == nil and opts.untrusted then timeout = 5 end
+    if timeout ~= nil and (type(timeout) ~= "number" or timeout < 0 or timeout ~= timeout) then
+        bad("open", "timeout: seconds, 0 or more")
+    end
     local sync = opts.synchronous
     if sync ~= nil and sync ~= "normal" and sync ~= "full" then bad("open", "synchronous: \"normal\" or \"full\"") end
     local readonly = opts.readonly == true
@@ -656,6 +670,21 @@ function sqlite.open(path, opts)
         ok, message, code, detail = setup(("PRAGMA synchronous = %s"):format(
             sync == "full" and "FULL" or (wal and "NORMAL" or "FULL")))
         if not ok then return nil, message, code, detail end
+    end
+    if timeout and timeout > 0 then conn:timeout(timeout) end
+    if opts.untrusted then
+        -- the file's checks, then the limits and the authorizer
+        ok, message, code, detail = setup("PRAGMA cell_size_check = ON; PRAGMA mmap_size = 0;")
+        if not ok then return nil, message, code, detail end
+        local check_result
+        check_result, message, code, detail = self:value("PRAGMA quick_check")
+        if check_result ~= "ok" then
+            conn:close()
+            if check_result == nil and message then return nil, message, code, detail end
+            return nil, ("sqlite.open: %s: the file is damaged (%s)"):format(path, tostring(check_result)), "invalid",
+                   "corrupt"
+        end
+        conn:untrusted()
     end
     return self
 end
