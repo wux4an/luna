@@ -419,3 +419,123 @@ test.describe("content", function()
         fs.remove(dir, {recursive = true})
     end)
 end)
+
+local client = require("@std.http.client")
+
+test.describe("routes", function()
+    test("rewrite and redirect with wildcards", function()
+        local app = server.app()
+        app:pre(mw.rewrite({["/old/*"] = "/new/$1", ["/v1/*/items/*"] = "/items/$2?owner=$1"}))
+        app:pre(mw.redirect({["/moved/*"] = "/here/$1"}, 301))
+        app:get("/new/*", function(c) return c:text("new " .. c:param("*")) end)
+        app:get("/items/:id", function(c) return c:text(c:param("id") .. " of " .. c:query("owner")) end)
+        test.eq(app:test({path = "/old/a/b"}):body(), "new a/b")
+        test.eq(app:test({path = "/v1/ana/items/7"}):body(), "7 of ana")
+        local res = app:test({path = "/moved/x?q=1"})
+        test.eq({res.status, res.headers.location}, {301, "/here/x?q=1"})
+    end)
+
+    test("trailing_slash: redirect to the path without it, or rewrite in place", function()
+        local app = server.app({strict_routing = true})
+        app:pre(mw.trailing_slash())
+        app:get("/a", function(c) return c:text("a") end)
+        local res = app:test({path = "/a/?x=1"})
+        test.eq({res.status, res.headers.location}, {301, "/a?x=1"})
+        test.eq(app:test({method = "POST", path = "/a/"}).status, 308)
+        local quiet = server.app({strict_routing = true})
+        quiet:pre(mw.trailing_slash({redirect = false}))
+        quiet:get("/a", function(c) return c:text("a") end)
+        test.eq(quiet:test({path = "/a/"}):body(), "a")
+        test.eq(app:test({path = "//evil.com/"}).headers.location, "/evil.com")
+    end)
+
+    test("method_override: a form's POST as PUT, PATCH or DELETE", function()
+        local app = server.app()
+        app:pre(mw.method_override())
+        app:delete("/x", function(c) return c:text("deleted") end)
+        test.eq(app:test({method = "POST", path = "/x", form = {_method = "DELETE"}}):body(), "deleted")
+        test.eq(app:test({method = "POST", path = "/x", headers = {["X-HTTP-Method-Override"] = "DELETE"}}):body(), "deleted")
+        test.eq(app:test({method = "POST", path = "/x", form = {_method = "TRACE"}}).status, 405)
+    end)
+end)
+
+test.describe("operation", function()
+    test("healthcheck: liveness, readiness from checks", function()
+        local ready = false
+        local app = ok_app(mw.healthcheck({ready = function() return ready end}))
+        test.eq(app:test({path = "/livez"}).status, 200)
+        test.eq(app:test({path = "/readyz"}).status, 503)
+        ready = true
+        test.eq(app:test({path = "/readyz"}):body(), "OK")
+        test.eq(app:test({path = "/startupz"}).status, 200)
+    end)
+
+    test("metrics: Prometheus text, by route, method and status", function()
+        local app = server.app()
+        app:use(mw.metrics())
+        app:get("/users/:id", function(c) return c:text("u") end)
+        app:test({path = "/users/1"})
+        app:test({path = "/users/2"})
+        app:test({path = "/nope"})
+        local text = app:test({path = "/metrics"}):body()
+        assert(text:find('http_requests_total{method="GET",route="/users/:id",status="200"} 2', 1, true), text)
+        assert(text:find('route="unmatched",status="404"} 1', 1, true), text)
+        assert(text:find("# TYPE http_request_duration_seconds histogram", 1, true), text)
+        assert(text:find('http_request_duration_seconds_bucket{le="+Inf"}', 1, true), text)
+    end)
+
+    test("paginate: page and per_page checked into c.locals.page", function()
+        local app = server.app()
+        app:use(mw.paginate({default = 10, max = 50}))
+        app:get("/", function(c) return c:json(c.locals.page) end)
+        test.eq(app:test({path = "/"}):json(), {page = 1, per_page = 10, offset = 0, limit = 10})
+        test.eq(app:test({path = "/", query = {page = 3, per_page = 20}}):json(), {page = 3, per_page = 20, offset = 40, limit = 20})
+        test.eq(app:test({path = "/", query = {per_page = 500}}):json().per_page, 50)
+        test.eq(app:test({path = "/", query = {page = 0}}).status, 400)
+    end)
+
+    test("body_dump: what came and went, for debugging", function()
+        local seen
+        local app = server.app()
+        app:use(mw.body_dump(function(c, request, response) seen = {request, response} end))
+        app:post("/", function(c) return c:text("got " .. c:body()) end)
+        app:test({method = "POST", path = "/", body = "hi"})
+        test.eq(seen, {"hi", "got hi"})
+    end)
+
+    test("proxy: forwards, balances, retries a dead target, strips hop-by-hop headers", function()
+        local function upstream(name)
+            local app = server.app()
+            app:all("/*", function(c)
+                return c:json({name = name, path = c:path(), query = c:query("q"), xff = c:header("X-Forwarded-For"),
+                               host = c:header("X-Forwarded-Host"), body = c:body(), conn = c:header("X-Hop")})
+            end)
+            local ready, port = async.event(), nil
+            app:on("listen", function(info) port = info.addresses[1].port ready:set() end)
+            local task = async.spawn(function() app:listen("127.0.0.1:0") end)
+            ready:wait()
+            return ("http://127.0.0.1:%d"):format(port), function() app:shutdown(1) task:wait() end
+        end
+        local a, stop_a = upstream("a")
+        local b, stop_b = upstream("b")
+        local dead = "http://127.0.0.1:1"
+        local front = server.app()
+        front:use("/api", mw.proxy({targets = {a, dead, b}, balance = "round_robin", retries = 2}))
+        local names = {}
+        for _ = 1, 4 do
+            local res = front:test({method = "POST", path = "/api/x", query = {q = "1"}, body = "data",
+                                    headers = {Connection = "close, X-Hop", ["X-Hop"] = "secret"}})
+            test.eq(res.status, 200)
+            local got = res:json()
+            names[#names + 1] = got.name
+            test.eq({got.path, got.query, got.xff, got.host, got.body, got.conn},
+                    {"/api/x", "1", "127.0.0.1", "localhost", "data", nil})
+        end
+        assert(table.concat(names):find("a") and table.concat(names):find("b"), table.concat(names, ","))
+        stop_a()
+        stop_b()
+        test.eq(front:test({path = "/api/x"}).status, 502)
+        test.raises(function() mw.proxy({targets = {}}) end, "targets")
+        local _ = client
+    end)
+end)

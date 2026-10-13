@@ -79,7 +79,9 @@ function M.normalize(target)
     local rest = path:match("^[%a][%w+.%-]*://[^/]*(.*)$")
     if rest then path = rest ~= "" and rest or "/" end
     if path:sub(1, 1) ~= "/" then return nil end
-    if not path:find(".", 1, true) and not path:find("%", 1, true) then return path end
+    -- Repeated slashes merge (as nginx's merge_slashes): "//host/x" never
+    -- reaches a Location as another host.
+    if not path:find(".", 1, true) and not path:find("%", 1, true) and not path:find("//", 1, true) then return path end
     local out, dir = {}, false
     for raw in path:gmatch("[^/]+") do
         local seg = url.decode(raw)

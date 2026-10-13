@@ -1035,6 +1035,17 @@ Proposed here:
     descriptor is taken over once; `process.spawn` checks `files` before
     copying any.
 
+35. Route and operation middlewares, as built: `rewrite` and `redirect`
+    take `{["/old/*"] = "/new/$1"}`; paths merge repeated slashes when
+    normalized (nginx's merge_slashes), so "//host" never reaches a
+    Location; `trailing_slash` redirects (301 for GET/HEAD, 308 else) or
+    rewrites; `method_override` turns a POST into PUT, PATCH or DELETE
+    only; `metrics` labels by route pattern ("unmatched" else), never by
+    raw path; `proxy` buffers the request's body, streams the answer,
+    drops hop-by-hop headers (and those Connection names), retries the
+    next target only when one cannot be reached, and answers 502 or 504.
+    WebSocket proxying comes with WebSocket (T20).
+
 ## Open questions
 
 - The exact versions are confirmed when each part starts (llhttp,

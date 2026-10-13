@@ -855,7 +855,10 @@ function App:test(request, opts)
         if cookie then h:set("Cookie", cookie) end
     end
     if body then h:set("Content-Length", #body) end
-    h:set("Connection", "close")
+    local connection = h.connection
+    if not connection or not connection:lower():find("close", 1, true) then
+        h:set("Connection", connection and connection .. ", close" or "close")
+    end
     local wire = h1.request_head(method, target, h) .. (body or "")
     local out = {}
     local given = false
