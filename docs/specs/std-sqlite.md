@@ -260,8 +260,14 @@ as an iterator of plain items does (the conventions).
   `COMMIT`, then `fn`'s values (or `true`).
 - A failed `COMMIT` (a deferred foreign key, `busy`) is rolled back and
   its error returned: the connection never stays inside a transaction.
+- Inside, a failure caught by `fn` (pcall) still prevents the commit;
+  `tx` reaches no raw connection, and statements it prepares, loops it
+  opens and nested transactions raise their failures too. Calls after
+  SQLite rolled the transaction back raise, never autocommit.
 - Nested calls are savepoints: `SAVEPOINT sN`, then `RELEASE sN`, or
-  `ROLLBACK TO sN; RELEASE sN`. Whether a transaction is open comes from
+  `ROLLBACK TO sN; RELEASE sN`; a nested failure raises out of the inner
+  call (its savepoint already rolled back), so `fn` either lets the whole
+  transaction fail or catches it and goes on. Whether a transaction is open comes from
   SQLite (`sqlite3_get_autocommit`), not from a counter; when SQLite
   already rolled the whole transaction back (a full disk, an
   interruption), no rollback is attempted and the original error is the
@@ -413,6 +419,26 @@ Runs as a binary on the three targets.
    and compile options. This version answers each: `tx` raises, failed
    commits roll back, the owning task is checked, functions run under
    `lua_pcall`, `untrusted`, the binding and value rules above.
+
+8. An adversarial review of the code found: the owning-task check broke
+   transactions inside any task (luna's pcall runs a function in a worker
+   coroutine; the owner is now @std.async's task, through an internal
+   `async._current`); an SQL function could finalize the statement calling
+   it (a use-after-free: a running statement now refuses reset, rebind
+   and close); cached statements kept stale column names after a schema
+   change (names are reread after each run's first row); loops left with
+   `break` were never released (a proxy's `__gc` releases them); values
+   past the length limit became NULL silently (bind errors are returned);
+   ways to commit after a failure (the raw connection behind `tx`,
+   prepared statements, nested transactions, a failure caught with pcall:
+   each now raises or blocks the commit), calls after SQLite lost the
+   transaction autocommitted; and smaller gaps (a timeout per row,
+   functions keyed by name only, busy timeouts that wrapped, a heap limit
+   never lifted, boolean options unchecked, pragmas that act without a
+   value). Each has a test ("review") that failed before its fix. On the
+   main thread, a wait inside an SQL function pumps the event loop (luna's
+   main-thread waits do): other tasks may run meanwhile, safely, since a
+   running statement refuses to be reset or closed.
 
 ## Open questions
 
