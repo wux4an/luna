@@ -245,3 +245,41 @@ test.describe("detect", function()
                 {"gzip", "zlib", "zstd", nil, nil, nil})
     end)
 end)
+
+test.describe("steps (for @std.archive)", function()
+    test("one step gives at most 64 KiB, whatever one write could give", function()
+        for _, name in ipairs({"gzip", "zstd", "brotli"}) do
+            local ext = ({gzip = "gz", zstd = "zst", brotli = "br"})[name]
+            local bomb = read("bomb." .. ext)       -- 128 MiB of zeros
+            local dec = formats[name].decompressor({max = false})
+            local total, from, steps, status = 0, 1, 0, nil
+            while status ~= "end" do
+                local piece, next
+                piece, next, status = dec:_step(bomb, from)
+                assert(piece, next)
+                test.ok(#piece <= 65536, name)
+                total, from, steps = total + #piece, next, steps + 1
+                if status == "input" then break end
+            end
+            -- (gzip says "input" at the end: another member may follow)
+            test.eq({total, from, dec:finish()}, {128 * MiB, #bomb + 1, ""}, name)
+            test.ok(steps >= 2048, name)
+        end
+    end)
+
+    test("a damaged stream fails its step; the limit still counts", function()
+        local function drain(dec, data)
+            local from = 1
+            while true do
+                local piece, next, status = dec:_step(data, from)
+                if not piece then return next, status end
+                if status ~= "output" then return status end
+                from = next
+            end
+        end
+        local _, code = drain(formats.gzip.decompressor(), read("corrupt.gz"))
+        test.eq(code, "invalid")
+        _, code = drain(formats.zstd.decompressor({max = 100000}), read("bomb.zst"))
+        test.eq(code, "too_long")
+    end)
+end)
