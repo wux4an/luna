@@ -2,6 +2,7 @@
 -- the real tools wrote (tests/std/archive_data/, made by its make.sh,
 -- manifest.json listing each archive as Python reads it), written and read
 -- back, and extraction that hostile archives cannot escape.
+local archive = require("@std.archive")
 local fs = require("@std.fs")
 local hash = require("@std.hash")
 local json = require("@std.json")
@@ -933,5 +934,103 @@ test.describe("extraction", function()
         test.eq({entries[1].name, entries[2].name}, {"a/b.txt", "a/"})
         local list, _, code = tar.list(DATA .. "missing.tar")
         test.eq({list, code}, {nil, "not_found"})
+    end)
+end)
+
+-- A small tree under `dir`: files, a nested directory, a link.
+local function tree(dir)
+    assert(fs.mkdir(dir .. "/src/lib", {parents = true}))
+    assert(fs.write(dir .. "/src/main.lua", "print('hi')\n"))
+    assert(fs.write(dir .. "/src/lib/util.lua", ("-- util\n"):rep(500)))
+    assert(fs.write(dir .. "/Luna.toml", "[package]\nname = \"x\"\n"))
+    assert(fs.symlink("main.lua", dir .. "/src/entry.lua"))
+end
+
+test.describe("@std.archive", function()
+    test("the format comes from the content", function()
+        for _, name in ipairs({"gnu.tar", "gnu.tar.gz", "pax.tar.zst", "v7.tar", "info.zip", "stub.zip", "python.zip"}) do
+            local r = assert(archive.open(DATA .. name), name)
+            test.ok(r:next(), name)
+            r:close()
+        end
+        local base = temp_dir()
+        local _, _, code = archive.open(save(base, "empty", ""))
+        test.eq(code, "invalid")
+        _, _, code = archive.open(save(base, "text", "just some text, not an archive\n"))
+        test.eq(code, "invalid")
+        _, _, code = archive.open(save(base, "b.tar.bz2", "BZh91AY&SY" .. ("\0"):rep(600)))
+        test.eq(code, "unsupported")
+        cleanup(base)
+    end)
+
+    test("extract and list, either format", function()
+        local base, dest = sandbox()
+        assert(archive.extract(DATA .. "gnu.tar.gz", dest))
+        assert(archive.extract(DATA .. "info.zip", base .. "/z"))
+        test.eq({fs.read(dest .. "/hello.txt"), fs.read(base .. "/z/hello.txt")}, {"Hello, archive\n", "Hello, archive\n"})
+        test.eq(#assert(archive.list(DATA .. "pax.tar.zst")), #MANIFEST["pax.tar"])
+        test.eq(#assert(archive.list(DATA .. "store.zip")), 3)
+        cleanup(base)
+    end)
+
+    test("writer: the format from the extension, or given", function()
+        local base = temp_dir()
+        for _, name in ipairs({"a.zip", "a.tar", "a.tar.gz", "a.tgz", "a.tar.zst", "a.tzst"}) do
+            local w = assert(archive.writer(base .. "/" .. name))
+            w:add("x.txt", "x")
+            assert(w:finish())
+            test.eq(assert(archive.list(base .. "/" .. name))[1].name, "x.txt", name)
+        end
+        test.raises(function() archive.writer(base .. "/a.rar") end, "format")
+        test.raises(function() archive.writer() end, "format")
+        local w = archive.writer({format = "tar.zst"})
+        w:add("x.txt", "x")
+        test.eq(assert(w:finish()):sub(1, 4), "\40\181\47\253")
+        cleanup(base)
+    end)
+
+    test("create: a tree, in walk order, with links kept", function()
+        local base = temp_dir()
+        tree(base .. "/proj")
+        for _, name in ipairs({"out.tar.gz", "out.zip"}) do
+            assert(archive.create(base .. "/" .. name, {base .. "/proj/src", base .. "/proj/Luna.toml"},
+                                  {base = base .. "/proj"}))
+            local names = {}
+            for _, e in ipairs(assert(archive.list(base .. "/" .. name))) do names[#names + 1] = e.name .. ":" .. e.kind end
+            test.eq(names, {"src/:dir", "src/entry.lua:symlink", "src/lib/:dir", "src/lib/util.lua:file",
+                            "src/main.lua:file", "Luna.toml:file"}, name)
+        end
+        cleanup(base)
+    end)
+
+    test("create is reproducible with mtime, from any path", function()
+        local base = temp_dir()
+        tree(base .. "/one")
+        tree(base .. "/two/deeper")
+        for _, name in ipairs({"x.tar.gz", "x.zip", "x.tar.zst"}) do
+            assert(archive.create(base .. "/1" .. name, {base .. "/one"}, {base = base .. "/one", mtime = 0}))
+            assert(archive.create(base .. "/2" .. name, {base .. "/two/deeper"}, {base = base .. "/two/deeper", mtime = 0}))
+            test.eq(fs.read(base .. "/1" .. name), fs.read(base .. "/2" .. name), name)
+        end
+        cleanup(base)
+    end)
+
+    test("create skips its own output; paths outside base raise; failure leaves nothing", function()
+        local base = temp_dir()
+        tree(base .. "/p")
+        assert(archive.create(base .. "/p/self.tar", {base .. "/p"}, {base = base .. "/p"}))
+        for _, e in ipairs(assert(archive.list(base .. "/p/self.tar"))) do
+            test.ok(not e.name:find("self"), e.name)
+        end
+        test.raises(function() archive.create(base .. "/o.tar", {base .. "/p"}, {base = base .. "/p/src"}) end, "base")
+        local ok, _, code = archive.create(base .. "/o.tar", {base .. "/p/missing"}, {base = base .. "/p"})
+        test.eq({ok, code, fs.exists(base .. "/o.tar")}, {nil, "not_found", false})
+        test.eq(#fs.list(base), 1)
+        local names = {}
+        assert(archive.create(base .. "/f.zip", {base .. "/p"}, {base = base .. "/p",
+            filter = function(name) return not name:find("lib") end}))
+        for _, e in ipairs(assert(archive.list(base .. "/f.zip"))) do names[#names + 1] = e.name end
+        test.eq(names, {"Luna.toml", "self.tar", "src/", "src/entry.lua", "src/main.lua"})
+        cleanup(base)
     end)
 end)
