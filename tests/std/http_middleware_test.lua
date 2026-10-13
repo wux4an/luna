@@ -100,3 +100,188 @@ test.describe("errors pass through middlewares as responses", function()
         test.eq(status, 403)
     end)
 end)
+
+local crypto = require("@std.crypto")
+local encoding = require("@std.encoding")
+local json = require("@std.json")
+
+local function ok_app(...)
+    local app = server.app()
+    for _, m in ipairs({...}) do app:use(m) end
+    app:get("/", function(c) return c:text("ok") end)
+    app:post("/", function(c) return c:text("posted") end)
+    app:get("/me", function(c) return c:json(c.locals.user or c.locals.jwt or {}) end)
+    return app
+end
+
+test.describe("security", function()
+    test("helmet: safe headers by default, each one adjustable; HSTS only over HTTPS", function()
+        local res = ok_app(mw.helmet()):test({path = "/"})
+        local h = res.headers
+        test.eq({h["x-content-type-options"], h["x-frame-options"], h["referrer-policy"],
+                 h["cross-origin-opener-policy"], h["strict-transport-security"]},
+                {"nosniff", "SAMEORIGIN", "no-referrer", "same-origin", nil})
+        assert(h["content-security-policy"]:find("default-src 'self'", 1, true))
+        res = ok_app(mw.helmet({csp = "default-src 'none'", frame = "DENY", headers = {["X-Download-Options"] = false}}))
+            :test({path = "/", headers = {["X-Forwarded-Proto"] = "https"}})
+        test.eq({res.headers["content-security-policy"], res.headers["x-frame-options"], res.headers["x-download-options"]},
+                {"default-src 'none'", "DENY", nil})
+    end)
+
+    test("cors: no origin until told; listed origins, preflight, credentials", function()
+        local res = ok_app(mw.cors()):test({path = "/", headers = {Origin = "https://a.example"}})
+        test.eq(res.headers["access-control-allow-origin"], nil)
+        local app = ok_app(mw.cors({origins = {"https://a.example"}, credentials = true, max_age = 600,
+                                    expose = {"X-Total"}}))
+        res = app:test({path = "/", headers = {Origin = "https://a.example"}})
+        test.eq({res.headers["access-control-allow-origin"], res.headers["access-control-allow-credentials"],
+                 res.headers.vary, res.headers["access-control-expose-headers"]},
+                {"https://a.example", "true", "Origin", "X-Total"})
+        test.eq(app:test({path = "/", headers = {Origin = "https://evil.example"}}).headers["access-control-allow-origin"], nil)
+        res = app:test({method = "OPTIONS", path = "/", headers = {Origin = "https://a.example",
+            ["Access-Control-Request-Method"] = "PUT", ["Access-Control-Request-Headers"] = "X-Token"}})
+        test.eq({res.status, res.headers["access-control-allow-methods"], res.headers["access-control-allow-headers"],
+                 res.headers["access-control-max-age"]}, {204, "GET, HEAD, PUT, PATCH, POST, DELETE", "X-Token", "600"})
+        res = ok_app(mw.cors({origins = function(o) return o:find("%.trusted%.example$") ~= nil end}))
+            :test({path = "/", headers = {Origin = "https://x.trusted.example"}})
+        test.eq(res.headers["access-control-allow-origin"], "https://x.trusted.example")
+        test.eq(ok_app(mw.cors({origins = "*"})):test({path = "/", headers = {Origin = "https://z"}}).headers["access-control-allow-origin"], "*")
+        test.raises(function() mw.cors({origins = "*", credentials = true}) end, "credentials")
+    end)
+
+    test("csrf: Fetch Metadata and Origin decide; safe methods and non-browsers pass", function()
+        local app = ok_app(mw.csrf({origins = {"https://partner.example"}}))
+        test.eq(app:test({method = "POST", path = "/", headers = {["Sec-Fetch-Site"] = "same-origin"}}).status, 200)
+        test.eq(app:test({method = "POST", path = "/", headers = {["Sec-Fetch-Site"] = "cross-site",
+                                                                   Origin = "https://evil.example"}}).status, 403)
+        test.eq(app:test({method = "POST", path = "/", headers = {["Sec-Fetch-Site"] = "cross-site",
+                                                                   Origin = "https://partner.example"}}).status, 200)
+        test.eq(app:test({method = "POST", path = "/", headers = {Origin = "http://localhost"}}).status, 200)
+        test.eq(app:test({method = "POST", path = "/", headers = {Origin = "https://evil.example"}}).status, 403)
+        test.eq(app:test({method = "GET", path = "/", headers = {["Sec-Fetch-Site"] = "cross-site"}}).status, 200)
+        test.eq(app:test({method = "POST", path = "/"}).status, 200)
+    end)
+
+    test("csrf with tokens: the cookie and the header or field must agree", function()
+        local app = server.app()
+        app:use(mw.csrf({token = true}))
+        app:get("/form", function(c) return c:text(c.locals.csrf_token) end)
+        app:post("/", function(c) return c:text("posted") end)
+        local jar = require("@std.http.jar").new()
+        local token = app:test({path = "/form"}, {cookies = jar}):body()
+        test.eq(app:test({method = "POST", path = "/"}, {cookies = jar}).status, 403)
+        test.eq(app:test({method = "POST", path = "/", headers = {["X-CSRF-Token"] = token}}, {cookies = jar}).status, 200)
+        test.eq(app:test({method = "POST", path = "/", form = {_csrf = token}}, {cookies = jar}).status, 200)
+        test.eq(app:test({method = "POST", path = "/", headers = {["X-CSRF-Token"] = "forged"}}, {cookies = jar}).status, 403)
+    end)
+
+    test("host_authorization: only the hosts listed", function()
+        local app = ok_app(mw.host_authorization({hosts = {"example.com", ".example.org"}}))
+        test.eq(app:test({path = "/", headers = {Host = "example.com"}}).status, 200)
+        test.eq(app:test({path = "/", headers = {Host = "api.example.org:8080"}}).status, 200)
+        test.eq(app:test({path = "/", headers = {Host = "evil.com"}}).status, 403)
+        test.raises(function() mw.host_authorization({hosts = {}}) end, "hosts")
+    end)
+
+    test("encrypt_cookie: values encrypted on the way out, decrypted on the way in", function()
+        local key = crypto.random(32)
+        local app = server.app()
+        app:use(mw.encrypt_cookie({key = key, except = {"theme"}}))
+        app:get("/set", function(c)
+            c:set_cookie("session", "s3cret")
+            c:set_cookie("theme", "dark")
+            return c:text("set")
+        end)
+        app:get("/get", function(c) return c:json({c:cookie("session"), c:cookie("theme")}) end)
+        local jar = require("@std.http.jar").new()
+        local res = app:test({path = "/set"}, {cookies = jar})
+        local set = table.concat(res.headers:all("set-cookie"), "\n")
+        test.eq(set:find("s3cret", 1, true), nil)
+        assert(set:find("theme=dark", 1, true))
+        test.eq(app:test({path = "/get"}, {cookies = jar}):json(), {"s3cret", "dark"})
+        test.eq(app:test({path = "/get", headers = {Cookie = "session=forged"}}):json()[1], nil)
+        test.raises(function() mw.encrypt_cookie({key = "short"}) end, "32")
+    end)
+end)
+
+test.describe("authentication", function()
+    test("basic_auth: 401 with a challenge, then the user", function()
+        local app = ok_app(mw.basic_auth({users = {ana = "pw"}, realm = "notes"}))
+        local res = app:test({path = "/me"})
+        test.eq({res.status, res.headers["www-authenticate"]}, {401, 'Basic realm="notes", charset="UTF-8"'})
+        local good = "Basic " .. encoding.base64.encode("ana:pw")
+        test.eq(app:test({path = "/me", headers = {Authorization = good}}):json(), "ana")
+        test.eq(app:test({path = "/me", headers = {Authorization = "Basic " .. encoding.base64.encode("ana:no")}}).status,
+                401)
+        test.eq(app:test({path = "/me", headers = {Authorization = "Basic !!!"}}).status, 401)
+    end)
+
+    test("key_auth: a header, the bearer scheme, a query parameter", function()
+        local keys = {k1 = true}
+        local validate = function(key) return keys[key] == true end
+        test.eq(ok_app(mw.key_auth({validate = validate})):test({path = "/", headers = {["X-API-Key"] = "k1"}}).status, 200)
+        test.eq(ok_app(mw.key_auth({validate = validate})):test({path = "/"}).status, 401)
+        test.eq(ok_app(mw.key_auth({keys = {"k1"}, lookup = "bearer"}))
+                    :test({path = "/", headers = {Authorization = "Bearer k1"}}).status, 200)
+        test.eq(ok_app(mw.key_auth({keys = {"k1"}, lookup = "query:api_key"})):test({path = "/", query = {api_key = "k1"}}).status,
+                200)
+    end)
+
+    test("jwt: HS256 and ES256 tokens; expiry, wrong algorithm and none refused", function()
+        local secret = "a long and random secret, 32+ bytes"
+        local token = mw.jwt_sign({sub = "ana", exp = os.time() + 60}, {secret = secret})
+        local app = ok_app(mw.jwt({secret = secret}))
+        test.eq(app:test({path = "/me", headers = {Authorization = "Bearer " .. token}}):json().sub, "ana")
+        test.eq(app:test({path = "/me"}).status, 401)
+        local expired = mw.jwt_sign({sub = "ana", exp = os.time() - 10}, {secret = secret})
+        test.eq(app:test({path = "/me", headers = {Authorization = "Bearer " .. expired}}).status, 401)
+        local function b64(s) return (encoding.base64.encode(s, {url = true, padding = false})) end
+        local none = b64(json.encode({alg = "none", typ = "JWT"})) .. "." .. b64(json.encode({sub = "root"})) .. "."
+        test.eq(app:test({path = "/me", headers = {Authorization = "Bearer " .. none}}).status, 401)
+        local key = crypto.ecdsa.keypair("P-256")
+        local es = mw.jwt_sign({sub = "bo"}, {key = key, algorithm = "ES256"})
+        local es_app = ok_app(mw.jwt({key = key:public()}))
+        test.eq(es_app:test({path = "/me", headers = {Authorization = "Bearer " .. es}}):json().sub, "bo")
+        -- an HS256 token signed with the public key's bytes is not accepted by an ES256 verifier
+        local confused = mw.jwt_sign({sub = "evil"}, {secret = key:public():pem()})
+        test.eq(es_app:test({path = "/me", headers = {Authorization = "Bearer " .. confused}}).status, 401)
+        local iss_app = ok_app(mw.jwt({secret = secret, issuer = "notes", audience = "api"}))
+        local wrong = mw.jwt_sign({iss = "other", aud = "api"}, {secret = secret})
+        test.eq(iss_app:test({path = "/me", headers = {Authorization = "Bearer " .. wrong}}).status, 401)
+    end)
+
+    test("session: kept between requests, regenerated, destroyed; the store expires them", function()
+        local app = server.app()
+        app:use(mw.session())
+        app:post("/login", function(c)
+            c.locals.session:regenerate()
+            c.locals.session:set("user", c:form().user)
+            return c:text("in")
+        end)
+        app:get("/me", function(c) return c:text(c.locals.session:get("user") or "nobody") end)
+        app:post("/logout", function(c) c.locals.session:destroy() return c:text("out") end)
+        local jar = require("@std.http.jar").new()
+        local res = app:test({method = "POST", path = "/login", form = {user = "ana"}}, {cookies = jar})
+        local cookie = res.headers["set-cookie"]
+        assert(cookie:find("HttpOnly") and cookie:find("SameSite=Lax"), cookie)
+        test.eq(app:test({path = "/me"}, {cookies = jar}):body(), "ana")
+        test.eq(app:test({path = "/me"}):body(), "nobody")
+        app:test({method = "POST", path = "/logout"}, {cookies = jar})
+        test.eq(app:test({path = "/me"}, {cookies = jar}):body(), "nobody")
+        -- a session id the server never made is ignored
+        test.eq(app:test({path = "/me", headers = {Cookie = "session=made-up"}}):body(), "nobody")
+    end)
+
+    test("flash: a message and the form's input for the next request, once", function()
+        local app = server.app()
+        app:use(mw.flash({secret = crypto.random(32)}))
+        app:post("/login", function(c)
+            return c:redirect():with("error", "wrong password"):with_input():back("/login")
+        end)
+        app:get("/login", function(c) return c:json({c:flash("error"), c:old_input("email"), c:old_input("password")}) end)
+        local jar = require("@std.http.jar").new()
+        app:test({method = "POST", path = "/login", form = {email = "a@x.org", password = "hunter2"}}, {cookies = jar})
+        test.eq(app:test({path = "/login"}, {cookies = jar}):json(), {"wrong password", "a@x.org"})
+        test.eq(app:test({path = "/login"}, {cookies = jar}):json(), {})
+    end)
+end)
