@@ -9,3 +9,253 @@ test.describe("build", function()
         test.eq(sqlite.version(), "3.54.0")
     end)
 end)
+
+local fs = require("@std.fs")
+local int64 = require("@std.int64")
+
+local function temp_db()
+    local dir = assert(fs.temp_dir({prefix = "sqlite-test-"}))
+    return dir .. "/test.db", dir
+end
+
+local function mem()
+    return assert(sqlite.open(":memory:"))
+end
+
+test.describe("values", function()
+    test("both ways, as the spec's table says", function()
+        local db = mem()
+        local negzero = -1 / math.huge      -- (a -0.0 literal shares the constant 0 in Lua 5.1)
+        assert(db:exec("CREATE TABLE v (x ANY) STRICT"))
+        local cases = {
+            {nil, "null", nil}, {true, "integer", 1}, {false, "integer", 0},
+            {42, "integer", 42}, {-7, "integer", -7}, {2 ^ 53 - 1, "integer", 2 ^ 53 - 1},
+            {-(2 ^ 53 - 1), "integer", -(2 ^ 53 - 1)}, {1.5, "real", 1.5}, {3.0, "integer", 3},
+            {2 ^ 53, "real", 2 ^ 53}, {2 ^ 60, "real", 2 ^ 60}, {negzero, "real", 0},
+            {"text", "text", "text"}, {"", "text", ""}, {"caf\195\169", "text", "caf\195\169"},
+            {"a\0b", "blob", "a\0b"}, {"\255\254", "blob", "\255\254"},
+            {sqlite.blob("abc"), "blob", "abc"}, {sqlite.null, "null", nil},
+        }
+        for i, c in ipairs(cases) do
+            assert(db:run("INSERT INTO v VALUES (?)", c[1]))
+            local row = assert(db:one("SELECT typeof(x) AS t, x FROM v WHERE rowid = ?", i))
+            test.eq({row.t, row.x}, {c[2], c[3]}, "case " .. i)
+        end
+        local neg = assert(db:value("SELECT x FROM v WHERE rowid = 12"))
+        test.eq(1 / neg < 0, true)                      -- -0.0 kept its sign as REAL
+    end)
+
+    test("integers past 2^53 are int64, exactly, both ways", function()
+        local db = mem()
+        local max = int64("9223372036854775807")
+        test.eq(db:value("SELECT 9223372036854775807 AS x"), max)
+        test.eq(db:value("SELECT -9223372036854775808 AS x"), int64("-9223372036854775808"))
+        test.eq(db:value("SELECT 9007199254740992 AS x"), int64("9007199254740992"))   -- 2^53
+        test.eq(db:value("SELECT 9007199254740991 AS x"), 2 ^ 53 - 1)
+        test.eq(db:value("SELECT ? + 0 AS x", max), max)
+        assert(db:exec("CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT)"))
+        local r = assert(db:run("INSERT INTO t (id, v) VALUES (?, 'x')", int64("9007199254740993")))
+        test.eq(r.last_id, int64("9007199254740993"))
+        test.eq(r.changes, 1)
+    end)
+
+    test("what cannot be a value raises", function()
+        local db = mem()
+        for _, v in ipairs({{}, print, 0 / 0, io.stdout}) do
+            test.raises(function() db:value("SELECT ?", v) end, "value")
+        end
+    end)
+
+    test("a BLOB that is valid UTF-8 written back with sqlite.blob into a STRICT table", function()
+        local db = mem()
+        assert(db:exec("CREATE TABLE b (data BLOB) STRICT"))
+        assert(db:run("INSERT INTO b VALUES (?)", sqlite.blob("plain")))
+        local data = assert(db:value("SELECT data FROM b"))
+        local _, _, code, detail = db:run("INSERT INTO b VALUES (?)", data)
+        test.eq({code, detail}, {"constraint", "datatype"})
+        assert(db:run("INSERT INTO b VALUES (?)", sqlite.blob(data)))
+    end)
+end)
+
+test.describe("binding", function()
+    test("positional, trailing nils counted, ?NNN gaps", function()
+        local db = mem()
+        test.eq(db:one("SELECT ? AS a, ? AS b", 1, nil), {a = 1})
+        test.raises(function() db:one("SELECT ? AS a, ? AS b", 1) end, "values")
+        test.raises(function() db:one("SELECT ? AS a", 1, 2) end, "values")
+        test.eq(db:one("SELECT ?1 AS a, ?3 AS c", 1, "gap", 3), {a = 1, c = 3})
+    end)
+
+    test("named: every key used, none missing, sqlite.null for NULL", function()
+        local db = mem()
+        test.eq(db:one("SELECT :a AS a, @b AS b, $c AS c", {a = 1, b = 2, c = 3}), {a = 1, b = 2, c = 3})
+        test.raises(function() db:one("SELECT :a AS a, :b AS b", {a = 1}) end, "b")
+        test.raises(function() db:one("SELECT :a AS a", {a = 1, typo = 2}) end, "typo")
+        test.eq(db:one("SELECT :a AS a, :b AS b", {a = 1, b = sqlite.null}), {a = 1})
+        test.raises(function() db:prepare("SELECT ? AS a, :b AS b") end, "mix")
+    end)
+end)
+
+test.describe("statements", function()
+    test("exec, run, one, all, value, rows", function()
+        local db = mem()
+        assert(db:exec("CREATE TABLE u (id INTEGER PRIMARY KEY, name TEXT); CREATE INDEX u_name ON u (name);"))
+        for _, name in ipairs({"ana", "bea", "cris"}) do assert(db:run("INSERT INTO u (name) VALUES (?)", name)) end
+        local r = assert(db:run("UPDATE u SET name = upper(name) WHERE id > ?", 1))
+        test.eq(r.changes, 2)
+        test.eq(db:one("SELECT * FROM u WHERE id = 1"), {id = 1, name = "ana"})
+        test.eq({db:one("SELECT * FROM u WHERE id = 99")}, {})
+        test.eq(assert(db:all("SELECT name FROM u ORDER BY id")), {{name = "ana"}, {name = "BEA"}, {name = "CRIS"}})
+        test.eq(db:value("SELECT count(*) AS n FROM u"), 3)
+        local names = {}
+        for row in assert(db:rows("SELECT name FROM u ORDER BY id")) do names[#names + 1] = row.name end
+        test.eq(names, {"ana", "BEA", "CRIS"})
+    end)
+
+    test("exec: not atomic, the failing statement named, a script's BEGIN rolled back", function()
+        local db = mem()
+        local ok, message, code = db:exec("CREATE TABLE a (x); CREATE TABLE b (x); CREATE TABLE a (x);")
+        test.eq({ok, code}, {nil, "invalid"})
+        test.ok(message:find("statement 3", 1, true), message)
+        test.eq(db:value("SELECT count(*) AS n FROM sqlite_schema"), 2)
+        ok = db:exec("BEGIN; INSERT INTO a VALUES (1); SELECT nope;")
+        test.eq(ok, nil)
+        test.eq(db:value("SELECT count(*) AS n FROM a"), 0)
+        test.eq(db:exec("SELECT ?"), nil)
+    end)
+
+    test("rows: break and close, errors before and during the loop", function()
+        local db = mem()
+        assert(db:exec("CREATE TABLE n (x); INSERT INTO n VALUES (1), (2), (3);"))
+        local it = assert(db:rows("SELECT x FROM n"))
+        for row in it do if row.x == 1 then break end end
+        it:close()
+        local rows, _, code = db:rows("SELECT nope FROM n")
+        test.eq({rows, code}, {nil, "invalid"})
+        local sql = "SELECT json(CASE WHEN x = 2 THEN '{' ELSE '1' END) AS y FROM n"
+        test.raises(function() for _ in assert(db:rows(sql)) do end end, "malformed JSON")
+    end)
+
+    test("prepare: reuse, columns, arrays, duplicate names", function()
+        local db = mem()
+        assert(db:exec("CREATE TABLE a (id INTEGER, v TEXT); CREATE TABLE b (id INTEGER, w REAL);"))
+        assert(db:exec("INSERT INTO a VALUES (1, 'x'); INSERT INTO b VALUES (1, 2.5);"))
+        local st = assert(db:prepare("SELECT v FROM a WHERE id = ?"))
+        test.eq({st:one(1), st:one(2), st:value(1)}, {{v = "x"}, nil, "x"})
+        test.eq(st:columns(), {{name = "v", type = "TEXT"}})
+        st:close()
+        local _, message, code, detail = db:all("SELECT * FROM a JOIN b ON a.id = b.id")
+        test.eq({code, detail}, {"invalid", "columns"})
+        test.ok(message:find("id", 1, true))
+        local arr = assert(db:prepare("SELECT * FROM a JOIN b ON a.id = b.id", {array = true}))
+        test.eq(arr:all(), {{1, "x", 1, 2.5, n = 4}})
+        test.eq(db:one("SELECT NULL AS a, 1 AS b"), {b = 1})
+    end)
+
+    test("the cache: more statements than it holds, one held by a loop", function()
+        local db = assert(sqlite.open(":memory:", {cache = 2}))
+        for i = 1, 10 do test.eq(db:value("SELECT " .. i .. " AS x"), i) end
+        local outer = 0
+        for row in assert(db:rows("SELECT 1 AS x UNION ALL SELECT 2")) do
+            outer = outer + row.x
+            test.eq(db:value("SELECT 1 AS x UNION ALL SELECT 2"), 1)   -- same SQL while the loop holds it
+        end
+        test.eq(outer, 3)
+    end)
+end)
+
+test.describe("open", function()
+    test("defaults: WAL, foreign keys, busy timeout, defensive, trusted_schema off", function()
+        local path, dir = temp_db()
+        local db = assert(sqlite.open(path))
+        test.eq(db:value("PRAGMA journal_mode"), "wal")
+        test.eq(db:value("PRAGMA foreign_keys"), 1)
+        test.eq(db:value("PRAGMA busy_timeout"), 5000)
+        test.eq(db:value("PRAGMA trusted_schema"), 0)
+        test.eq(db:value("PRAGMA synchronous"), 1)
+        local _, _, code = db:exec("PRAGMA writable_schema = ON; UPDATE sqlite_schema SET sql = 'x';")
+        test.ok(code, "defensive mode refused writing the schema")
+        assert(db:exec("CREATE TABLE p (id INTEGER PRIMARY KEY); CREATE TABLE c (p INTEGER REFERENCES p (id));"))
+        local _, _, c2, detail = db:run("INSERT INTO c VALUES (9)")
+        test.eq({c2, detail}, {"constraint", "foreign_key"})
+        db:close()
+        local ro = assert(sqlite.open(path, {readonly = true}))
+        local _, _, c3 = ro:run("INSERT INTO p VALUES (1)")
+        test.eq(c3, "read_only")
+        ro:close()
+        assert(fs.remove(dir, {recursive = true}))
+    end)
+
+    test("options: create, wal off, busy_timeout, synchronous", function()
+        local path, dir = temp_db()
+        local db, _, code = sqlite.open(path, {create = false})
+        test.eq({db, code}, {nil, "not_found"})
+        db = assert(sqlite.open(path, {wal = false, busy_timeout = 0.25, synchronous = "full"}))
+        test.eq({db:value("PRAGMA journal_mode"), db:value("PRAGMA busy_timeout"), db:value("PRAGMA synchronous")},
+                {"delete", 250, 2})
+        db:close()
+        test.raises(function() sqlite.open(path, {nope = 1}) end, "nope")
+        local _, _, c = sqlite.open(dir .. "/missing/x.db")
+        test.eq(c, "not_found")
+        assert(fs.remove(dir, {recursive = true}))
+    end)
+
+    test("busy: a second connection waits for the lock, then gives up", function()
+        local path, dir = temp_db()
+        local a = assert(sqlite.open(path))
+        local b = assert(sqlite.open(path, {busy_timeout = 0.1}))
+        assert(a:exec("CREATE TABLE t (x); BEGIN IMMEDIATE; INSERT INTO t VALUES (1);"))
+        local _, _, code = b:run("INSERT INTO t VALUES (2)")
+        test.eq(code, "busy")
+        assert(a:exec("COMMIT"))
+        assert(b:run("INSERT INTO t VALUES (2)"))
+        a:close() b:close()
+        assert(fs.remove(dir, {recursive = true}))
+    end)
+
+    test("the build: FTS5, JSON, math; no extension loading", function()
+        local db = mem()
+        local options = {}
+        for row in assert(db:rows("PRAGMA compile_options")) do options[row.compile_options] = true end
+        test.ok(options.ENABLE_FTS5 and options.ENABLE_MATH_FUNCTIONS and options.OMIT_LOAD_EXTENSION
+                and options["THREADSAFE=2"], "compile options")
+        test.eq(db:value("SELECT json_extract('{\"a\": [1, 2]}', '$.a[1]') AS x"), 2)
+        test.eq(db:value("SELECT round(sqrt(16)) AS x"), 4)
+        assert(db:exec("CREATE VIRTUAL TABLE d USING fts5(body); INSERT INTO d VALUES ('luna sqlite driver');"))
+        test.eq(db:value("SELECT body FROM d WHERE d MATCH 'sqlite'"), "luna sqlite driver")
+        local _, _, code = db:value("SELECT load_extension('x') AS x")
+        test.eq(code, "invalid")
+    end)
+
+    test("errors: codes and details", function()
+        local db = mem()
+        assert(db:exec([[CREATE TABLE e (id INTEGER PRIMARY KEY, u TEXT UNIQUE, n TEXT NOT NULL,
+                                       c INTEGER CHECK (c > 0), i INTEGER) STRICT]]))
+        assert(db:run("INSERT INTO e (id, u, n, c) VALUES (1, 'a', 'x', 1)"))
+        local function detail(sql) local _, _, code, d = db:run(sql) return code .. ":" .. tostring(d) end
+        test.eq(detail("INSERT INTO e (u, n, c) VALUES ('a', 'x', 1)"), "constraint:unique")
+        test.eq(detail("INSERT INTO e (id, n, c) VALUES (1, 'x', 1)"), "constraint:primary_key")
+        test.eq(detail("INSERT INTO e (c) VALUES (1)"), "constraint:not_null")
+        test.eq(detail("INSERT INTO e (n, c) VALUES ('x', 0)"), "constraint:check")
+        test.eq(detail("INSERT INTO e (n, c, i) VALUES ('x', 1, 'word')"), "constraint:datatype")
+        test.eq(detail("SELEC 1"), "invalid:sql")
+        test.eq(detail("SELECT * FROM nope"), "invalid:sql")
+        local _, message = db:run("SELEC 1")
+        test.ok(message:find("^sqlite%.run: "), message)
+        local path, dir = temp_db()
+        assert(fs.write(path, ("not a database "):rep(100)))
+        local bad, _, code, d = sqlite.open(path)
+        if bad then _, _, code, d = bad:value("SELECT count(*) AS n FROM sqlite_schema") end
+        test.eq({code, d}, {"invalid", "corrupt"})
+        assert(fs.remove(dir, {recursive = true}))
+    end)
+
+    test("close: twice is fine; then calls raise", function()
+        local db = mem()
+        local st = assert(db:prepare("SELECT 1 AS x"))
+        db:close()
+        db:close()
+        test.raises(function() db:value("SELECT 1 AS x") end, "closed")
+        test.raises(function() st:one() end, "closed")
+    end)
+end)
