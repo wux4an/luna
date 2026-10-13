@@ -638,6 +638,7 @@ local function listen_settings(app, opts)
     if reload ~= false and type(reload) ~= "string" then bad("listen", "reload_signal: a signal name or false", 2) end
     return {timeouts = timeouts, limits = limits, max_connections = max, keepalive = opts.keepalive ~= false,
             workers = workers, reload_signal = reload or nil,
+            http2 = opts.http2 ~= false, h2c = opts.http2 == "h2c" and not opts.tls,
             shutdown_timeout = opts.shutdown_timeout and options.seconds(opts.shutdown_timeout, "shutdown_timeout",
                                                                         "listen", 2) or 15,
             tls = opts.tls, banner = opts.banner ~= false, backlog = opts.backlog,

@@ -350,6 +350,8 @@ end
 ---@field package per_host integer
 ---@field package pool_idle number
 ---@field package cookies std.http.jar?
+---@field package h2conns table<string, table>
+---@field package http2 boolean|"h2c"
 ---@field package proxy table|string|false|nil
 ---@field package log table?
 local Client = {}
@@ -360,7 +362,7 @@ local FETCH = {method = true, headers = true, query = true, body = true, json = 
                tls = true, redirects = true, retry = true, cookies = true, proxy = true}
 local NEW = {base_url = true, headers = true, query = true, timeout = true, connect_timeout = true,
              max_response_bytes = true, decompress = true, tls = true, unix = true, redirects = true, retry = true,
-             pool = true, cookies = true, proxy = true, log = true}
+             pool = true, cookies = true, proxy = true, log = true, http2 = true}
 
 local function merge_headers(h, extra, func, level)
     if extra == nil then return end
@@ -650,7 +652,7 @@ local function connect(self, req, deadline)
     local proxy = req.via
     local function tls_opts()
         local opts = {timeout = math.min(math.max(0.001, deadline - time.monotonic()), self.connect_timeout),
-                      alpn = {"http/1.1"}}
+                      alpn = self.http2 ~= false and {"h2", "http/1.1"} or {"http/1.1"}}
         for key, value in pairs(req.tls or {}) do opts[key] = value end
         return opts
     end
@@ -683,7 +685,62 @@ local function connect(self, req, deadline)
         conn, message, code = net.tcp.connect(req.host, req.port, {timeout = limit})
     end
     if not conn then return fail("fetch", message, code) end
+    if (conn.alpn and conn:alpn() == "h2") or (self.http2 == "h2c" and req.scheme == "http" and not proxy) then
+        local h2 = require("@std.http.internal.h2")
+        return {conn = conn, h2 = h2.client(conn, LIMITS)}
+    end
     return {conn = conn, reader = h1.reader(conn, "response", LIMITS)}
+end
+
+-- A request on an HTTP/2 connection: the response (its head), or nil,
+-- message, code.
+local function exchange_h2(self, req, entry, key, deadline)
+    local h = req.headers
+    local list = {":method", req.method, ":scheme", req.scheme, ":authority", headers.first(h, "host") or req.host,
+                  ":path", req.target}
+    local h2 = require("@std.http.internal.h2")
+    for _, part in ipairs({h2.flat(h, true)}) do
+        for i = 1, #part, 2 do
+            if part[i] ~= "host" then
+                list[#list + 1] = part[i]
+                list[#list + 1] = part[i + 1]
+            end
+        end
+    end
+    local body = req.body()
+    if type(body) == "function" then
+        -- (a body from a source is gathered: HTTP/2 sends it as one buffer)
+        local pieces = {}
+        while true do
+            local piece = body()
+            if piece == nil then break end
+            pieces[#pieces + 1] = piece
+        end
+        body = table.concat(pieces)
+    end
+    if body == "" and req.method ~= "POST" and req.method ~= "PUT" and req.method ~= "PATCH" then body = nil end
+    local client = entry.h2
+    local response, reader, code = client:request(list, body, deadline)
+    if not response then
+        if client.dead or client.goaway then self.h2conns[key] = nil end
+        return fail("fetch", reader, code)
+    end
+    local res = setmetatable({status = response.status, ok = response.status >= 200 and response.status < 300,
+                              headers = response.headers, url = req.href, redirected = false, version = "2",
+                              reason = "", _reader = reader, _received = 0, _max = req.max, _buffer = ""}, Response)
+    res._timeout = function()
+        local left = deadline - time.monotonic()
+        return left > 0 and left or 0.001
+    end
+    local id = reader.stream.id
+    res._release = function(reusable)
+        if not reusable then client:cancel(id) end
+    end
+    local encoding = req.decompress and (response.headers["content-encoding"] or ""):lower():match("^%s*(%S+)%s*$")
+    local decoder = encoding and decoders()[encoding]
+    if decoder then res._decoder = decoder.decompressor({max = req.max}) end
+    if not reader.in_body or req.method == "HEAD" then res:_finish(true) end
+    return res
 end
 
 -- Writes all of `data` before the deadline.
@@ -772,6 +829,12 @@ local function exchange(self, req, deadline)
     end
     local key = (self.unix and "unix:" .. self.unix .. "|" or "") .. (req.via and req.via.href .. "|" or "")
         .. req.scheme .. "://" .. req.host .. ":" .. req.port .. (req.scheme == "https" and "|" .. tls_key(req.tls) or "")
+    -- An HTTP/2 connection to the origin carries every request at once.
+    local shared = self.h2conns[key]
+    if shared and not shared.h2.dead and not shared.h2.goaway then
+        return exchange_h2(self, req, shared, key, deadline)
+    end
+    self.h2conns[key] = nil
     for attempt = 1, 2 do
         local entry = take_idle(self, key)
         local reused = entry ~= nil
@@ -779,6 +842,10 @@ local function exchange(self, req, deadline)
         if not entry then
             entry, message, code = connect(self, req, deadline)
             if not entry then return nil, message, code end
+            if entry.h2 then
+                self.h2conns[key] = entry
+                return exchange_h2(self, req, entry, key, deadline)
+            end
         end
         local function close() entry.conn:close() end
         local ok
@@ -1082,6 +1149,10 @@ function Client:close()
         for _, entry in ipairs(list) do entry.conn:close() end
         self.idle[key] = nil
     end
+    for key, entry in pairs(self.h2conns) do
+        entry.h2:close()
+        self.h2conns[key] = nil
+    end
 end
 
 ---A client with settings for every request: `base_url`, `headers`,
@@ -1099,7 +1170,13 @@ function M.new(opts)
     opts = options.check(opts, NEW, "client.new")
     local self = setmetatable({timeout = DEFAULTS.timeout, connect_timeout = DEFAULTS.connect_timeout,
                                max_response_bytes = DEFAULTS.max_response_bytes, decompress = true, redirects = 10,
-                               idle = {}, per_host = 16, pool_idle = 90}, Client)
+                               idle = {}, per_host = 16, pool_idle = 90, h2conns = {}, http2 = true}, Client)
+    if opts.http2 ~= nil then
+        if opts.http2 ~= true and opts.http2 ~= false and opts.http2 ~= "h2c" then
+            bad("client.new", "http2: true, false or \"h2c\" (HTTP/2 without TLS, by prior knowledge)")
+        end
+        self.http2 = opts.http2
+    end
     if opts.redirects ~= nil then
         if type(opts.redirects) ~= "number" or opts.redirects % 1 ~= 0 or opts.redirects < 0 then
             bad("client.new", "redirects: a whole number expected")

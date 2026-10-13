@@ -41,7 +41,7 @@ touches green (also as binaries), one commit.
 - [x] **T18: middlewares, routes and operation** (rewrite, redirect, trailing_slash, method_override, healthcheck, metrics, paginate, body_dump, proxy)
 - [x] **T19: server-sent events** (c:sse, res:event)
 - [x] **T20: WebSocket** (ws.c, server and client, permessage-deflate)
-- [ ] **T21: HTTP/2** (h2.c, server and client, the same app tests over h1, h2 and app:test)
+- [x] **T21: HTTP/2** (h2.c, server and client, the same app tests over h1, h2 and app:test)
 - [ ] Checkpoint (suites, bootstrap, security review of WebSocket, HTTP/2 and the guarding middlewares)
 - [ ] **T22: tls extensions for ACME** (certificate swap, after-ALPN choice, CSR and self-signed in the crypto core)
 - [ ] **T23: ACME** (client, challenges, cache, renewal, a test CA)

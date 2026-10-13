@@ -610,7 +610,8 @@ client.new({
 - Server push is not implemented (browsers removed it); 103 Early Hints
   replace it.
 - The client uses HTTP/2 when the server offers it, one connection per
-  origin with multiplexed requests.
+  origin with multiplexed requests (`http2 = false` to keep HTTP/1.1,
+  `http2 = "h2c"` for prior knowledge without TLS).
 
 ### Client
 
@@ -1068,6 +1069,23 @@ Proposed here:
     handshake with a 5 s wait. `client.websocket` connects through the
     client's TLS and proxies (an HTTP proxy only by CONNECT). `mw.proxy`
     relays WebSockets both ways with the subprotocol the target chose.
+
+38. HTTP/2, as built: nghttp2 is the core part `@std.http.native.h2`, a
+    session in memory (bytes in with `feed`, bytes out with `pending`);
+    `internal/h2.lua` drives it over a connection for both sides. The
+    server runs one task per stream, with a reader that has the HTTP/1
+    reader's interface, so the context, the middlewares and the
+    responses (files, ranges, streams, SSE) are the same code over both
+    protocols; the window is opened as the app reads the body, and a
+    stream's writes wait while more than 256 KB is buffered. A handler
+    that fails after its head is sent resets its stream (INTERNAL_ERROR),
+    not the connection; shutdown sends GOAWAY and lets open streams end.
+    The client keeps one connection per origin and multiplexes on it:
+    one waiting task reads the connection at a time and hands the turn
+    over when its own stream is done. A request body from a source is
+    gathered before it is sent. `client.new({http2 = false})` keeps a
+    client on HTTP/1.1, and `http2 = "h2c"` speaks HTTP/2 without TLS
+    by prior knowledge, like the server's option.
 
 ## Open questions
 
