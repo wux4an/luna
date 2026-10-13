@@ -39,7 +39,8 @@ end
 
 local CLIENT = set("hostname", "ca", "cert", "key", "password", "pin", "alpn", "versions", "session", "timeout",
                    "insecure")
-local SERVER = set("cert", "key", "password", "certs", "client_auth", "alpn", "versions", "tickets", "timeout")
+local SERVER = set("cert", "key", "password", "certs", "alpn_certs", "client_auth", "alpn", "versions", "tickets",
+                   "timeout")
 local LISTEN = set("backlog", "reuse_port", "v6_only")
 
 local function check_timeout(timeout, func)
@@ -117,8 +118,8 @@ local function materials(values, what, func)
     return list
 end
 
--- An identity for the core: {chain = {pem}, key = pem, password, name}.
-local function identity(entry, name, func, where)
+-- An identity for the core: {chain = {pem}, key = pem, password, name, alpn}.
+local function identity(entry, name, func, where, alpn)
     if type(entry.cert) ~= "string" or type(entry.key) ~= "string" then
         bad(func, where .. ": cert and key expected (paths or PEM text)", 3)
     end
@@ -128,7 +129,7 @@ local function identity(entry, name, func, where)
     local key
     key, message, code = material(entry.key, "key", func)
     if not key then return nil, message, code end
-    return {chain = {chain}, key = key, password = entry.password, name = name}
+    return {chain = {chain}, key = key, password = entry.password, name = name, alpn = alpn}
 end
 
 local function hex(raw)
@@ -226,6 +227,49 @@ local function server_config(opts, func)
         end
     end
     if #ids == 0 then bad(func, "a certificate expected (cert and key, or certs)", 2) end
+    if opts.alpn_certs ~= nil then
+        -- Certificates served only to a client that chose their protocol
+        -- (ACME's acme-tls/1, RFC 8737), by exact name; the protocol joins
+        -- the ALPN list.
+        if type(opts.alpn_certs) ~= "table" then
+            bad(func, "alpn_certs: a table of protocol = {host = {cert, key}} expected", 2)
+        end
+        local protocols = {}
+        for protocol in pairs(opts.alpn_certs) do protocols[#protocols + 1] = protocol end
+        table.sort(protocols)
+        spec.alpn = spec.alpn or {"http/1.1"}
+        for _, protocol in ipairs(protocols) do
+            local entries = opts.alpn_certs[protocol]
+            if type(protocol) ~= "string" or #protocol == 0 or #protocol > 255 or type(entries) ~= "table" then
+                bad(func, "alpn_certs: a table of protocol = {host = {cert, key}} expected", 2)
+            end
+            local listed = false
+            for _, p in ipairs(spec.alpn) do listed = listed or p == protocol end
+            if not listed then
+                local copy = {}
+                for i, p in ipairs(spec.alpn) do copy[i] = p end
+                copy[#copy + 1] = protocol
+                spec.alpn = copy
+            end
+            local names = {}
+            for name in pairs(entries) do
+                if type(name) ~= "string" or not name:match("^[%w][%w.%-]*$") then
+                    bad(func, ("alpn_certs[%q]: %q is not a host name"):format(protocol, tostring(name)), 2)
+                end
+                names[#names + 1] = name
+            end
+            table.sort(names)
+            for _, name in ipairs(names) do
+                local entry = entries[name]
+                local where = ("alpn_certs[%q][%q]"):format(protocol, name)
+                if type(entry) ~= "table" then bad(func, where .. ": a table {cert, key} expected", 2) end
+                local id
+                id, message, code = identity(entry, name, func, where, protocol)
+                if not id then return nil, message, code end
+                ids[#ids + 1] = id
+            end
+        end
+    end
     spec.identities = ids
     if opts.client_auth ~= nil then
         local auth = opts.client_auth
@@ -250,7 +294,7 @@ end
 ---local config = assert(tls.server_config({cert = "cert.pem", key = "key.pem"}))
 ---local secure = assert(tls.wrap(raw_conn, config))
 ---```
----@param opts {cert?: string, key?: string, password?: string, certs?: table<string, {cert: string, key: string, password?: string}>, client_auth?: {ca: string|string[], required?: boolean}, alpn?: string[], versions?: {min?: "1.2"|"1.3", max?: "1.2"|"1.3"}, tickets?: boolean, timeout?: number}
+---@param opts {cert?: string, key?: string, password?: string, certs?: table<string, {cert: string, key: string, password?: string}>, alpn_certs?: table<string, table<string, {cert: string, key: string, password?: string}>>, client_auth?: {ca: string|string[], required?: boolean}, alpn?: string[], versions?: {min?: "1.2"|"1.3", max?: "1.2"|"1.3"}, tickets?: boolean, timeout?: number}
 ---@return std.tls.server_config|nil config
 ---@return string? message
 ---@return string? code
@@ -749,6 +793,32 @@ end
 ---@return integer
 function Server:fd() return self.net:fd() end
 
+---Replaces the server's certificates and settings (the options of
+---`tls.listen` but `backlog`, `reuse_port` and `v6_only`, or a
+---`tls.server_config`): the handshakes that start afterwards use them,
+---the connections already made keep theirs. Renewed certificates go in
+---this way, without a restart.
+---
+---```lua
+---assert(server:configure({cert = "new.pem", key = "new.key"}))
+---```
+---@param opts table|std.tls.server_config
+---@return true|nil ok
+---@return string? message
+---@return string? code
+function Server:configure(opts)
+    if getmetatable(opts) == ServerConfig then
+        self.config = opts
+        return true
+    end
+    if type(opts) ~= "table" then bad("server:configure", "options or a tls.server_config expected", 1) end
+    check_options(opts, SERVER, "server:configure")
+    local config, message, code = server_config(opts, "server:configure")
+    if not config then return nil, message, code end
+    self.config = config
+    return true
+end
+
 ---Listens on `host` and `port` (as `net.tcp.listen`, with its `backlog`,
 ---`reuse_port` and `v6_only`) with a certificate: `cert` and `key`, or
 ---`certs` by host name (exact names and `*.` wildcards, for SNI; `cert`
@@ -803,6 +873,147 @@ function tls.server(listener, opts)
     local config, message, code = server_config(opts, "server")
     if not config then return nil, message, code end
     return setmetatable({net = listener, config = config}, Server)
+end
+
+-- Certificates and signing requests ------------------------------------------------
+
+-- A private key as PEM: text, a file, or a @std.crypto key.
+local function key_pem(key, func)
+    if type(key) == "table" and type(key.pem) == "function" then return key:pem() end
+    if type(key) ~= "string" then bad(func, "key: PEM text, a path or a @std.crypto key expected", 3) end
+    return material(key, "key", func)
+end
+
+local function check_names(names, func, required)
+    if names == nil and not required then return {} end
+    if type(names) ~= "table" or (required and #names == 0) or #names > 100 then
+        bad(func, "names: a list of 1 to 100 host names or addresses expected", 3)
+    end
+    for _, name in ipairs(names) do
+        if type(name) ~= "string" or #name == 0 or #name > 253 or not name:match("^[%w*:.%-]+$") then
+            bad(func, ("names: %q is not a host name or an address"):format(tostring(name)), 3)
+        end
+    end
+    return names
+end
+
+local function check_subject(subject, names, func)
+    if subject == nil then
+        local first = names[1]
+        return first and "CN=" .. first or "CN=luna"
+    end
+    if type(subject) ~= "string" or not subject:find("=", 1, true) then
+        bad(func, 'subject: a distinguished name expected ("CN=example.com,O=Example")', 3)
+    end
+    return subject
+end
+
+local CSR = set("key", "names", "subject")
+
+---A certificate signing request (PEM) for `names` (host names and
+---addresses), signed by `key` (PEM text, a path or a @std.crypto key),
+---as ACME and other CAs take them.
+---
+---```lua
+---local crypto = require("@std.crypto")
+---local key = crypto.ecdsa.keypair("p256")
+---local csr = assert(tls.csr({key = key, names = {"example.com", "www.example.com"}}))
+---```
+---@param opts {key: string|table, names: string[], subject?: string}
+---@return string|nil pem
+---@return string? message
+---@return string? code
+function tls.csr(opts)
+    check_options(opts, CSR, "csr")
+    local names = check_names(opts.names, "csr", true)
+    local key, message, code = key_pem(opts.key, "csr")
+    if not key then return nil, message, code end
+    return core.csr({key = key, names = names, subject = check_subject(opts.subject, names, "csr")})
+end
+
+---What a certificate signing request asks for, once its signature is
+---checked: `{names = {...}, subject = "CN=..."}`.
+---
+---```lua
+---local info = assert(tls.csr_info(csr))
+---print(info.names[1])
+---```
+---@param pem string
+---@return {names: string[], subject: string?}|nil info
+---@return string? message
+---@return string? code
+function tls.csr_info(pem)
+    if type(pem) ~= "string" then bad("csr_info", "a PEM or DER request expected", 1) end
+    return core.csr_info(pem)
+end
+
+local CERTIFICATE = set("key", "csr", "names", "subject", "issuer", "days", "not_before", "not_after", "ca",
+                        "acme_identifier")
+
+local function utc(seconds) return os.date("!%Y%m%d%H%M%S", math.floor(seconds)) end
+
+---A certificate (PEM): self-signed by `key`, or signed by `issuer`
+---(`{cert, key}`, a CA) for `key`'s public part or a request's (`csr`).
+---It is valid from `not_before` (default: an hour ago) for `days` (90)
+---or until `not_after` (Unix times), for `names` (host names and
+---addresses); `ca = true` makes a CA; `acme_identifier` (the 32 bytes of
+---SHA-256 of a key authorization) makes ACME's TLS-ALPN-01 certificate
+---(RFC 8737). Keys are ECDSA or RSA.
+---
+---```lua
+---local crypto = require("@std.crypto")
+---local key = crypto.ecdsa.keypair("p256")
+---local cert = assert(tls.certificate({key = key, names = {"localhost", "127.0.0.1"}, days = 30}))
+---local server = assert(tls.listen("127.0.0.1", 8443, {cert = cert, key = key:pem()}))
+---```
+---@param opts {key?: string|table, csr?: string, names?: string[], subject?: string, issuer?: {cert: string, key: string|table}, days?: number, not_before?: number, not_after?: number, ca?: boolean, acme_identifier?: string}
+---@return string|nil pem
+---@return string? message
+---@return string? code
+function tls.certificate(opts)
+    local func = "certificate"
+    check_options(opts, CERTIFICATE, func)
+    if (opts.key == nil) == (opts.csr == nil) then bad(func, "key or csr expected (one of them)", 1) end
+    if opts.csr ~= nil and opts.issuer == nil then bad(func, "a certificate for a request needs an issuer", 1) end
+    local names = check_names(opts.names, func, false)
+    local spec = {names = names, subject = check_subject(opts.subject, names, func), ca = opts.ca == true}
+    local message, code
+    if opts.key ~= nil then
+        spec.key, message, code = key_pem(opts.key, func)
+        if not spec.key then return nil, message, code end
+    else
+        if type(opts.csr) ~= "string" then bad(func, "csr: a PEM or DER request expected", 1) end
+        spec.csr = opts.csr
+    end
+    if opts.issuer ~= nil then
+        local issuer = opts.issuer
+        if type(issuer) ~= "table" or type(issuer.cert) ~= "string" or issuer.key == nil then
+            bad(func, "issuer: {cert, key} expected", 1)
+        end
+        spec.issuer_cert, message, code = material(issuer.cert, "issuer.cert", func)
+        if not spec.issuer_cert then return nil, message, code end
+        spec.issuer_key, message, code = key_pem(issuer.key, func)
+        if not spec.issuer_key then return nil, message, code end
+    end
+    for _, field in ipairs({"days", "not_before", "not_after"}) do
+        local v = opts[field]
+        if v ~= nil and (type(v) ~= "number" or v ~= v or v < 0) then bad(func, field .. ": a number expected", 1) end
+    end
+    local now = os.time()
+    local from = opts.not_before or now - 3600
+    local to = opts.not_after or from + (opts.days or 90) * 86400
+    if to <= from then bad(func, "the certificate ends before it starts", 1) end
+    spec.not_before, spec.not_after = utc(from), utc(to)
+    if opts.acme_identifier ~= nil then
+        if type(opts.acme_identifier) ~= "string" or #opts.acme_identifier ~= 32 then
+            bad(func, "acme_identifier: the 32 bytes of a SHA-256 expected", 1)
+        end
+        spec.acme = opts.acme_identifier
+    end
+    -- A positive serial of 128 random bits (RFC 5280: at most 20 bytes).
+    local serial = crypto_core.random(16)
+    spec.serial = string.char(serial:byte(1) % 128 + (serial:byte(1) % 128 == 0 and 1 or 0)) .. serial:sub(2)
+    return core.certificate(spec)
 end
 
 return tls
