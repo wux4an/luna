@@ -3,6 +3,7 @@
 -- any stream (docs/specs/std-archive.md).
 local fs = require("@std.fs")
 local gzip = require("@std.compress.gzip")
+local output = require("@std.archive.internal.output")
 local source = require("@std.archive.internal.source")
 local zstd = require("@std.compress.zstd")
 
@@ -463,6 +464,334 @@ function tar.open(path, opts)
     local file, message, code = fs.open(path, "r")
     if not file then return nil, message, code end
     return new_reader(source.new(source.reading(file)), file, opts, "open")
+end
+
+-- Writing ----------------------------------------------------------------------------
+
+-- The largest value an octal field of 12 bytes holds (11 digits).
+local OCTAL_MAX = 8 ^ 11 - 1
+-- tar's record: an archive's length is a multiple of it.
+local RECORD = 10240
+
+local function octal(value, width)
+    return ("%0" .. (width - 1) .. "o"):format(value) .. "\0"
+end
+
+local function field(text, width) return text .. ("\0"):rep(width - #text) end
+
+-- A ustar header block.
+local function header_block(name, prefix, type, size, mode, mtime, link)
+    local function block(sum)
+        return field(name, 100) .. octal(mode, 8) .. octal(0, 8) .. octal(0, 8) .. octal(size, 12)
+            .. octal(mtime, 12) .. sum .. type .. field(link, 100) .. "ustar\0" .. "00" .. field("", 32)
+            .. field("", 32) .. octal(0, 8) .. octal(0, 8) .. field(prefix, 155) .. field("", 12)
+    end
+    local sum, draft = 0, block("        ")
+    for i = 1, BLOCK do sum = sum + draft:byte(i) end
+    return block(("%06o\0 "):format(sum))
+end
+
+-- `name` as ustar's prefix and name, or nil when it does not fit.
+local function split_name(name)
+    if #name <= 100 then return name, "" end
+    local at = 0
+    while true do
+        at = name:find("/", at + 1, true)
+        if not at or at > 156 then return nil end
+        if #name - at <= 100 and at < #name then return name:sub(at + 1), name:sub(1, at - 1) end
+    end
+end
+
+-- pax records, sorted by key: "<length> <key>=<value>\n".
+local function pax_data(records)
+    local keys = {}
+    for k in pairs(records) do keys[#keys + 1] = k end
+    table.sort(keys)
+    local out = {}
+    for _, k in ipairs(keys) do
+        local line = " " .. k .. "=" .. records[k] .. "\n"
+        local n = #line + 1
+        while #tostring(n) + #line ~= n do n = #tostring(n) + #line end
+        out[#out + 1] = n .. line
+    end
+    return table.concat(out)
+end
+
+local function padding(size) return ("\0"):rep((BLOCK - size % BLOCK) % BLOCK) end
+
+---A tar writer: entries one after the other, then `finish`.
+---@class std.archive.tar.writer
+---@field package out std.archive.output
+---@field package written integer
+local Writer = {}
+Writer.__index = Writer
+
+local function put(self, data)
+    self.written = self.written + #data
+    return self.out:put(data)
+end
+
+local function check_open(self, func)
+    if getmetatable(self) ~= Writer then error(("archive.tar: writer:%s: not a writer"):format(func), 3) end
+    if self.out.done then error(("archive.tar: writer:%s: the writer is finished"):format(func), 3) end
+end
+
+local function mode_of(mode, default, func)
+    if mode == nil then return default end
+    if type(mode) == "string" and mode:match("^[0-7][0-7][0-7][0-7]?$") then return tonumber(mode, 8) end
+    if type(mode) == "number" and mode >= 0 and mode <= 4095 and mode % 1 == 0 then return mode end
+    bad(func, ("mode: an octal string such as \"644\" expected, got %s"):format(tostring(mode)), 3)
+end
+
+local function mtime_of(mtime, func)
+    if mtime == nil then return os.time() end
+    if type(mtime) ~= "number" or mtime ~= mtime or mtime == math.huge or mtime == -math.huge then
+        bad(func, "mtime: a number of seconds expected, got " .. tostring(mtime), 3)
+    end
+    return math.floor(mtime)
+end
+
+-- Writes the header(s) of an entry: pax records for what ustar cannot hold.
+local function write_header(self, name, type, size, mode, mtime, link)
+    local records = {}
+    local short, prefix = split_name(name)
+    if not short then
+        records.path = name
+        short, prefix = name:sub(1, 100), ""
+    end
+    if #link > 100 then
+        records.linkpath = link
+        link = link:sub(1, 100)
+    end
+    local size_field = size
+    if size > OCTAL_MAX then
+        records.size = ("%d"):format(size)
+        size_field = 0
+    end
+    local mtime_field = mtime
+    if mtime < 0 or mtime > OCTAL_MAX then
+        records.mtime = ("%d"):format(mtime)
+        mtime_field = mtime < 0 and 0 or OCTAL_MAX
+    end
+    if next(records) then
+        local data = pax_data(records)
+        local base = name:gsub("/$", ""):match("[^/]*$")
+        local ok, message, code = put(self, header_block(("PaxHeaders/" .. base):sub(1, 100), "", "x", #data,
+                                                         420, mtime_field, "") .. data .. padding(#data))
+        if not ok then return nil, message, code end
+    end
+    return put(self, header_block(short, prefix, type, size_field, mode, mtime_field, link))
+end
+
+local function writer_fail(self, message, code)
+    self.out:abort()
+    self.out.failure = {message, code}
+    return nil, message, code
+end
+
+-- Copies exactly `size` bytes of `stream` into the archive.
+local function copy(self, stream, size, name)
+    local left = size
+    while left > 0 do
+        local piece, message, code = stream:read(math.min(left, source.CHUNK))
+        if piece == nil or piece == "" then
+            if message then return writer_fail(self, message, code) end
+            return writer_fail(self, ("archive.tar: %q: the data ended %d bytes before its size"):format(name, left),
+                               "invalid")
+        end
+        if #piece > left then
+            return writer_fail(self, ("archive.tar: %q: more data than its size"):format(name), "invalid")
+        end
+        left = left - #piece
+        local ok
+        ok, message, code = put(self, piece)
+        if not ok then return nil, message, code end
+    end
+    local more = stream:read(1)
+    if more ~= nil and more ~= "" then
+        return writer_fail(self, ("archive.tar: %q: more data than its size"):format(name), "invalid")
+    end
+    return put(self, padding(size))
+end
+
+local ADD = {mode = true, mtime = true, size = true}
+
+---Adds a file named `name` holding `data`: a string, or any object with
+---`read(n)` giving exactly `opts.size` bytes (a tar header comes before
+---its data). Options: `mode` (`"644"`), `mtime` (now). true, or nil,
+---message, code.
+---
+---```lua
+---w:add("hello.txt", "Hello\n", {mode = "644", mtime = 0})
+---w:add("big.iso", assert(fs.open("big.iso")), {size = 734003200})
+---```
+---@param name string
+---@param data string|{read: fun(self: any, n: integer): string?, string?, string?}
+---@param opts? {mode?: string|integer, mtime?: number, size?: integer}
+---@return true|nil
+---@return string? message
+---@return string? code
+function Writer:add(name, data, opts)
+    check_open(self, "add")
+    name = output.check_name(name, "archive.tar: writer:add", 2)
+    opts = options(opts, ADD, "writer:add")
+    local mode, mtime = mode_of(opts.mode, 420, "writer:add"), mtime_of(opts.mtime, "writer:add")
+    if type(data) == "string" then
+        local ok, message, code = write_header(self, name, "0", #data, mode, mtime, "")
+        if not ok then return nil, message, code end
+        ok, message, code = put(self, data)
+        if not ok then return nil, message, code end
+        return put(self, padding(#data))
+    end
+    if not output.is_stream(data) and not ((type(data) == "table" or type(data) == "userdata") and data.read) then
+        bad("writer:add", "data: a string or an object with read(n) expected, got " .. type(data))
+    end
+    local size = opts.size
+    if type(size) ~= "number" or size < 0 or size % 1 ~= 0 then
+        bad("writer:add", "size: a reader needs its size (a tar header comes before the data)")
+    end
+    local ok, message, code = write_header(self, name, "0", size, mode, mtime, "")
+    if not ok then return nil, message, code end
+    return copy(self, data, size, name)
+end
+
+local META = {mode = true, mtime = true}
+
+---Adds a directory (its name gets a "/"). Options: `mode` (`"755"`),
+---`mtime` (now).
+---@param name string
+---@param opts? {mode?: string|integer, mtime?: number}
+---@return true|nil
+---@return string? message
+---@return string? code
+function Writer:add_dir(name, opts)
+    check_open(self, "add_dir")
+    name = output.check_name(name, "archive.tar: writer:add_dir", 2)
+    opts = options(opts, META, "writer:add_dir")
+    return write_header(self, name .. "/", "5", 0, mode_of(opts.mode, 493, "writer:add_dir"),
+                        mtime_of(opts.mtime, "writer:add_dir"), "")
+end
+
+---Adds a symbolic link to `target`. Options: `mtime` (now).
+---@param name string
+---@param target string
+---@param opts? {mode?: string|integer, mtime?: number}
+---@return true|nil
+---@return string? message
+---@return string? code
+function Writer:add_symlink(name, target, opts)
+    check_open(self, "add_symlink")
+    name = output.check_name(name, "archive.tar: writer:add_symlink", 2)
+    if type(target) ~= "string" or target == "" or target:find("%z") then
+        bad("writer:add_symlink", "target: a non-empty string without NUL expected")
+    end
+    opts = options(opts, META, "writer:add_symlink")
+    return write_header(self, name, "2", 0, mode_of(opts.mode, 511, "writer:add_symlink"),
+                        mtime_of(opts.mtime, "writer:add_symlink"), target)
+end
+
+local ADD_FILE = {mode = true, mtime = true, follow = true}
+
+---Adds what is at `path` on disk as `name`: a file (its data, mode and
+---time), a directory (the entry only), or a symlink (as a link, or with
+---`opts.follow` what it points to). Other kinds are `"invalid"`.
+---
+---```lua
+---assert(w:add_file("docs/README.md", "README.md"))
+---```
+---@param name string
+---@param path string
+---@param opts? {mode?: string|integer, mtime?: number, follow?: boolean}
+---@return true|nil
+---@return string? message
+---@return string? code
+function Writer:add_file(name, path, opts)
+    check_open(self, "add_file")
+    output.check_name(name, "archive.tar: writer:add_file", 2)
+    if type(path) ~= "string" then bad("writer:add_file", "path: a string expected") end
+    opts = options(opts, ADD_FILE, "writer:add_file")
+    local info, message, code = (opts.follow and fs.stat or fs.lstat)(path)
+    if not info then return nil, message, code end
+    local meta = {mode = opts.mode or info.mode, mtime = opts.mtime or info.mtime}
+    if info.type == "dir" then return self:add_dir(name, meta) end
+    if info.type == "link" then
+        local target
+        target, message, code = fs.readlink(path)
+        if not target then return nil, message, code end
+        return self:add_symlink(name, target, {mtime = meta.mtime})
+    end
+    if info.type ~= "file" then
+        return nil, ("archive.tar: %q: a %s, not a file, directory or link"):format(path, info.type), "invalid"
+    end
+    local file
+    file, message, code = fs.open(path, "r")
+    if not file then return nil, message, code end
+    meta.size = info.size
+    local ok
+    ok, message, code = self:add(name, file, meta)
+    file:close()
+    return ok, message, code
+end
+
+---Ends the archive (two zero blocks, padded to 10240 bytes): true for a
+---path or a stream, the bytes for memory; or nil, message, code.
+---@return true|string|nil
+---@return string? message
+---@return string? code
+function Writer:finish()
+    check_open(self, "finish")
+    local ending = ("\0"):rep(2 * BLOCK)
+    local total = self.written + #ending
+    local ok, message, code = put(self, ending .. ("\0"):rep((RECORD - total % RECORD) % RECORD))
+    if not ok then return nil, message, code end
+    return self.out:finish()
+end
+
+---Abandons the writer: a path's temporary is removed, nothing is written.
+function Writer:close()
+    if getmetatable(self) == Writer and not self.out.done then self.out:abort() end
+end
+
+local WRITER = {compression = true, level = true}
+
+local function compression_of(target)
+    if type(target) ~= "string" then return "none" end
+    if target:find("%.tar%.gz$") or target:find("%.tgz$") then return "gzip" end
+    if target:find("%.tar%.zst$") or target:find("%.tzst$") then return "zstd" end
+    return "none"
+end
+
+---A writer to `target`: a path (written to a temporary and renamed by
+---`finish`; compression from its extension: .tar.gz/.tgz, .tar.zst/.tzst),
+---any object with `write(data)`, or nothing (memory: `finish` returns the
+---bytes). Options: `compression` (`"gzip"`, `"zstd"`, `"none"`), `level`.
+---nil, message, code when a path's temporary cannot be made.
+---
+---```lua
+---local w = assert(tar.writer("site.tar.gz"))
+---w:add("index.html", html)
+---assert(w:finish())
+---```
+---@param target? string|{write: fun(self: any, data: string): any}
+---@param opts? {compression?: "gzip"|"zstd"|"none", level?: integer}
+---@return std.archive.tar.writer|nil
+---@return string? message
+---@return string? code
+function tar.writer(target, opts)
+    if type(target) == "table" and not output.is_stream(target) and opts == nil then target, opts = nil, target end
+    if target ~= nil and type(target) ~= "string" and not output.is_stream(target) then
+        error(("bad argument #1 to 'archive.tar.writer' (a path, a stream or nothing expected, got %s)")
+              :format(type(target)), 2)
+    end
+    opts = options(opts, WRITER, "writer")
+    local compression = opts.compression or compression_of(target)
+    if not COMPRESSIONS[compression] then
+        bad("writer", ("compression: \"gzip\", \"zstd\" or \"none\" expected, got %s"):format(tostring(compression)))
+    end
+    local out, message, code = output.open(target, "archive.tar")
+    if not out then return nil, message, code end
+    if compression ~= "none" then out:compress(COMPRESSIONS[compression], opts.level) end
+    return setmetatable({out = out, written = 0}, Writer)
 end
 
 return tar

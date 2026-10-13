@@ -13,7 +13,7 @@ commit.
   - Acceptance: every tar fixture reads to its manifest, from a path, a
     string and a stream; damaged and truncated ones give their codes,
     never a raise or a hang; pax and GNU limits hold.
-- [ ] **T3: tar writer** (tar.lua)
+- [x] **T3: tar writer** (tar.lua)
   - Acceptance: round trips (names past 100 bytes, sizes, links, modes,
     times, gzip, zstd) to a path, a stream and memory; same input, same
     bytes; a reader without `size` raises.

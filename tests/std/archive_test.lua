@@ -273,3 +273,152 @@ test.describe("tar reader", function()
         test.eq({r, code}, {nil, "not_found"})
     end)
 end)
+
+-- Everything a reader holds, data included (as strings).
+local function contents(r)
+    local out = {}
+    while true do
+        local entry, message, code = r:next()
+        if not entry then
+            assert(not message, message)
+            return out, code
+        end
+        local e = {name = entry.name, kind = entry.kind, size = entry.size, mode = entry.mode,
+                   mtime = entry.mtime, link = entry.link}
+        if entry.kind == "file" then e.data = assert(entry:read_all({max = false})) end
+        out[#out + 1] = e
+    end
+end
+
+local function temp_dir()
+    return assert(fs.temp_dir({prefix = "archive-test-"}))
+end
+
+local BIG = ("0123456789abcdef"):rep(200000)        -- 3.2 MB
+
+test.describe("tar writer", function()
+    test("round trips: files, directories, links, long names, modes and times", function()
+        local long_dir = ("d"):rep(120) .. "/" .. ("f"):rep(90)          -- prefix + name
+        local long_one = ("x"):rep(300)                                  -- pax path
+        local w = tar.writer()
+        w:add("hello.txt", "Hello\n", {mode = "600", mtime = 1700000000})
+        w:add("empty.txt", "", {mtime = 0})
+        w:add_dir("dir", {mtime = 5})
+        w:add_dir("dir/sub/", {mode = "700", mtime = 6})
+        w:add(long_dir, "a", {mtime = 7})
+        w:add(long_one, "b", {mtime = 8})
+        w:add_symlink("link", ("t"):rep(150), {mtime = 9})
+        w:add_symlink("near", "hello.txt", {mtime = 10})
+        w:add("ñandú/café.txt", "café\n", {mtime = 11})
+        w:add("old.txt", "old", {mtime = -5})
+        w:add("future.txt", "future", {mtime = 2 ^ 40})
+        w:add("big.bin", BIG, {mtime = 12})
+        local data = assert(w:finish())
+        test.eq(#data % 10240, 0)
+        test.eq(contents(tar.reader(data)), {
+            {name = "hello.txt", kind = "file", size = 6, mode = "600", mtime = 1700000000, data = "Hello\n"},
+            {name = "empty.txt", kind = "file", size = 0, mode = "644", mtime = 0, data = ""},
+            {name = "dir/", kind = "dir", size = 0, mode = "755", mtime = 5},
+            {name = "dir/sub/", kind = "dir", size = 0, mode = "700", mtime = 6},
+            {name = long_dir, kind = "file", size = 1, mode = "644", mtime = 7, data = "a"},
+            {name = long_one, kind = "file", size = 1, mode = "644", mtime = 8, data = "b"},
+            {name = "link", kind = "symlink", size = 0, mode = "777", mtime = 9, link = ("t"):rep(150)},
+            {name = "near", kind = "symlink", size = 0, mode = "777", mtime = 10, link = "hello.txt"},
+            {name = "ñandú/café.txt", kind = "file", size = 6, mode = "644", mtime = 11, data = "café\n"},
+            {name = "old.txt", kind = "file", size = 3, mode = "644", mtime = -5, data = "old"},
+            {name = "future.txt", kind = "file", size = 6, mode = "644", mtime = 2 ^ 40, data = "future"},
+            {name = "big.bin", kind = "file", size = #BIG, mode = "644", mtime = 12, data = BIG},
+        })
+    end)
+
+    test("a reader as data, with its size", function()
+        local w = tar.writer()
+        w:add("big.bin", stream(BIG, 1000), {size = #BIG, mtime = 1})
+        w:add("after.txt", "after", {mtime = 1})
+        local got = contents(tar.reader(assert(w:finish())))
+        test.eq({got[1].data == BIG, got[2].data}, {true, "after"})
+    end)
+
+    test("a reader must give exactly its size, and say it", function()
+        test.raises(function() tar.writer():add("x", stream("abc", 10)) end, "size")
+        local w = tar.writer()
+        local ok, _, code = w:add("short", stream("abc", 10), {size = 5})
+        test.eq({ok, code}, {nil, "invalid"})
+        w = tar.writer()
+        ok, _, code = w:add("long", stream("abcdef", 10), {size = 5})
+        test.eq({ok, code}, {nil, "invalid"})
+    end)
+
+    test("names that cannot be written raise", function()
+        for _, name in ipairs({"/etc/passwd", "../x", "a/../../x", "a\0b", "", "."}) do
+            test.raises(function() tar.writer():add(name, "x") end, "name")
+        end
+    end)
+
+    test("gzip and zstd; the same input gives the same bytes", function()
+        for _, compression in ipairs({"none", "gzip", "zstd"}) do
+            local function make()
+                local w = tar.writer({compression = compression})
+                w:add("a.txt", BIG, {mtime = 1})
+                w:add_dir("d", {mtime = 1})
+                return assert(w:finish())
+            end
+            local one, two = make(), make()
+            test.eq(one, two, compression)
+            test.eq(#contents(tar.reader(one)), 2, compression)
+            if compression ~= "none" then test.ok(#one < #BIG / 10, compression) end
+        end
+    end)
+
+    test("to a path (compression from its extension) and to a stream", function()
+        local dir = temp_dir()
+        local w = assert(tar.writer(dir .. "/out.tar.gz"))
+        w:add("a.txt", "a", {mtime = 1})
+        test.eq(fs.exists(dir .. "/out.tar.gz"), false)   -- a temporary until finish
+        test.eq(w:finish(), true)
+        local data = assert(fs.read(dir .. "/out.tar.gz"))
+        test.eq(data:sub(1, 2), "\31\139")
+        test.eq(contents(assert(tar.open(dir .. "/out.tar.gz")))[1].data, "a")
+        local pieces = {}
+        local out = {write = function(_, piece) pieces[#pieces + 1] = piece return true end}
+        w = tar.writer(out, {compression = "zstd"})
+        w:add("a.txt", "a", {mtime = 1})
+        test.eq(w:finish(), true)
+        test.eq(contents(tar.reader(table.concat(pieces)))[1].data, "a")
+        -- an abandoned writer leaves nothing
+        w = assert(tar.writer(dir .. "/gone.tar"))
+        w:add("a.txt", "a")
+        w:close()
+        test.eq(fs.list(dir), {"out.tar.gz"})
+        assert(fs.remove(dir, {recursive = true}))
+    end)
+
+    test("a stream's write error is the writer's", function()
+        local out = {write = function() return nil, "net.write: broken pipe", "closed" end}
+        local w = tar.writer(out)
+        local ok, message, code = w:add("a.txt", ("x"):rep(100000))
+        if ok then ok, message, code = w:finish() end
+        test.eq({ok, message, code}, {nil, "net.write: broken pipe", "closed"})
+    end)
+
+    test("add_file: a file, a directory, a symlink (or what it points to)", function()
+        local dir = temp_dir()
+        assert(fs.write(dir .. "/f.sh", "#!/bin/sh\n", {mode = "750"}))
+        assert(fs.touch(dir .. "/f.sh", {mtime = 1600000000}))
+        assert(fs.symlink("f.sh", dir .. "/l"))
+        assert(fs.mkdir(dir .. "/d"))
+        local w = tar.writer()
+        assert(w:add_file("f.sh", dir .. "/f.sh"))
+        assert(w:add_file("l", dir .. "/l"))
+        assert(w:add_file("lf", dir .. "/l", {follow = true}))
+        assert(w:add_file("d", dir .. "/d"))
+        local ok, _, code = w:add_file("missing", dir .. "/missing")
+        test.eq({ok, code}, {nil, "not_found"})
+        local got = contents(tar.reader(assert(w:finish())))
+        test.eq({got[1].kind, got[1].mode, got[1].mtime, got[1].data}, {"file", "750", 1600000000, "#!/bin/sh\n"})
+        test.eq({got[2].kind, got[2].link}, {"symlink", "f.sh"})
+        test.eq({got[3].kind, got[3].data}, {"file", "#!/bin/sh\n"})
+        test.eq({got[4].name, got[4].kind}, {"d/", "dir"})
+        assert(fs.remove(dir, {recursive = true}))
+    end)
+end)
