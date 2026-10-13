@@ -312,9 +312,19 @@ function App:use(prefix, ...)
     if #fns == 0 then bad("use", "a middleware expected") end
     for _, fn in ipairs(fns) do
         if type(fn) ~= "function" then bad("use", "middlewares are functions(c, next)") end
-        self.uses[#self.uses + 1] = {prefix = prefix and prefix:gsub("/$", "") or nil, fn = fn}
+        local clean = prefix and prefix:gsub("/$", "") or nil
+        if clean == "" then clean = nil end
+        local run = fn
+        if clean then
+            -- The middleware knows the prefix it was added under (mw.static
+            -- serves paths below it).
+            run = function(c, nxt)
+                c._prefix = clean
+                return fn(c, nxt)
+            end
+        end
+        self.uses[#self.uses + 1] = {prefix = clean, fn = run}
     end
-    for _, use in ipairs(self.uses) do if use.prefix == "" then use.prefix = nil end end
     return self
 end
 
