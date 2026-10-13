@@ -3,7 +3,7 @@
 Every task: a failing test first, the suites it touches green
 (`sh tests/run.sh std:sql`, also as a binary), one commit.
 
-- [ ] **T1: driver contract and SQLite driver** (sql.lua, internal/sqlite.lua, tests/std/sql_test.lua)
+- [x] **T1: driver contract and SQLite driver** (sql.lua, internal/sqlite.lua, tests/std/sql_test.lua)
   - Acceptance: `sql.open("sqlite:…")` and `":memory:"`; `sql.use` with a
     fake driver; the SQLite driver's run/all/exec/transaction/errors/
     introspection.
