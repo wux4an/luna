@@ -152,6 +152,7 @@ local function serve_requests(server, conn, info, dispatch, entry)
     local limits, timeouts = server.limits, server.timeouts
     local reader = h1.reader(conn, "request", {head_bytes = limits.header_bytes, url_bytes = limits.url_bytes,
                                                fields = limits.header_count})
+    if info.initial then reader.data, info.initial = info.initial, nil end
     info.reader, info.conn, info.settings = reader, conn, server
     local first = true
     while not server.closing do
@@ -248,6 +249,24 @@ function M.connection(server, conn, info, dispatch)
             if not secured then return end
             conn = secured
             entry.conn = conn
+            if conn:alpn() == "h2" then
+                info.http2 = true
+                return require("@std.http.internal.h2").serve(server, conn, info, dispatch, entry)
+            end
+        elseif server.h2c then
+            -- HTTP/2 by prior knowledge: the client starts with the preface.
+            local h2 = require("@std.http.internal.h2")
+            local first = ""
+            while #first < #h2.PREFACE and h2.PREFACE:sub(1, #first) == first do
+                local more = conn:read(65536, {timeout = server.timeouts.header})
+                if not more then return end
+                first = first .. more
+            end
+            if first:sub(1, #h2.PREFACE) == h2.PREFACE then
+                info.http2 = true
+                return h2.serve(server, conn, info, dispatch, entry, first)
+            end
+            info.initial = first
         end
         serve_requests(server, conn, info, dispatch, entry)
     end)
@@ -328,7 +347,7 @@ function M.secure(list, opts)
     local tls = require("@std.tls")
     local tls_opts = {}
     for k, v in pairs(opts.tls) do tls_opts[k] = v end
-    tls_opts.alpn = tls_opts.alpn or {"http/1.1"}
+    tls_opts.alpn = tls_opts.alpn or (opts.http2 ~= false and {"h2", "http/1.1"} or {"http/1.1"})
     tls_opts.timeout = tls_opts.timeout or opts.timeouts.header
     local config, message, code = tls.server_config(tls_opts)
     if not config then
