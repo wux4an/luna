@@ -54,7 +54,12 @@ end
 -- Calls `fn(c, next)`: always a response (errors answered here).
 local function invoke(app, c, fn, nxt)
     local ok, result = xpcall(function() return fn(c, nxt) end, traceback)
-    if not ok then return answer_error(app, c, result) end
+    if not ok then
+        -- A cancellation (a timeout around the handler, a shutdown) is not
+        -- the handler's error: it goes on to whoever cancelled.
+        if async.is_cancelled(result) then error(result, 0) end
+        return answer_error(app, c, result)
+    end
     if context.is_response(result) then return result end
     if http.error.is(result) then return answer_error(app, c, result) end
     if result == nil then
