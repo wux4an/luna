@@ -1,0 +1,36 @@
+# Todo: @std.sql
+
+Every task: a failing test first, the suites it touches green
+(`sh tests/run.sh std:sql`, also as a binary), one commit.
+
+- [ ] **T1: driver contract and SQLite driver** (sql.lua, internal/sqlite.lua, tests/std/sql_test.lua)
+  - Acceptance: `sql.open("sqlite:…")` and `":memory:"`; `sql.use` with a
+    fake driver; the SQLite driver's run/all/exec/transaction/errors/
+    introspection.
+- [ ] **T2: tables and DDL** (internal/schema.lua)
+  - Acceptance: every column type and option to DDL under each
+    protection setting; relations declared; bad declarations raise.
+- [ ] **T3: queries** (internal/query.lua, internal/compile.lua; sql.pick, like escaping)
+  - Acceptance: every operator and combination compiles to the expected
+    text and values; immutability; suggestions for unknown names.
+- [ ] **T4: reading** (sql.lua, internal/values.lua)
+  - Acceptance: all/first/find/count/exists/sql/explain; every column
+    type read back; hidden columns.
+- [ ] **T5: writing** (sql.lua, internal/values.lua, internal/errors.lua)
+  - Acceptance: insert/update/upsert/delete with RETURNING, increments,
+    require_where, hooks, validation, defaults, every explained error.
+- [ ] **T6: relations** (internal/query.lua, sql.lua)
+  - Acceptance: with/join for every kind, nested, batched, query counts.
+- [ ] **T7: pool and transactions** (internal/pool.lua, sql.lua)
+  - Acceptance: two tasks writing never see busy; reads during a write;
+    tx rules; crashes and cancellations release what they held.
+- [ ] Checkpoint (every suite, bootstrap, review)
+- [ ] **T8: migrations** (internal/migrate.lua)
+  - Acceptance: up/down/to/status, checksums, missing files, the lock
+    across two processes, foreign keys off.
+- [ ] **T9: sync and diff** (internal/diff.lua)
+  - Acceptance: additive and destructive changes keep the data;
+    `diff`'s text applied gives the schema.
+- [ ] **T10: command and logging** (internal/command.lua, sql.lua)
+- [ ] Final checkpoint (every suite, cross, bootstrap, review, LuaLS)
+- [ ] **T11: docs, and round 4's task files archived**
