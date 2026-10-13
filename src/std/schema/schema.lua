@@ -301,7 +301,8 @@ end
 ---@return std.schema.Schema
 function schema.list(item, opts)
     if not is_schema(item) then error("bad argument #1 to 'schema.list' (a schema expected)", 2) end
-    return new("list", check_opts(opts, "list"), function(s, v, path, errors)
+    local list
+    list = new("list", check_opts(opts, "list"), function(s, v, path, errors)
         local o = s.opts
         if type(v) ~= "table" or not is_list(v) then
             return fail(errors, path, message(s, "type", "must be a list"))
@@ -316,6 +317,8 @@ function schema.list(item, opts)
         for i = 1, #v do out[i] = validate(item, v[i], key_path(path, i), errors) end
         return out
     end)
+    list.item = item   -- (for @std.http's bind)
+    return list
 end
 
 --- A table whose keys match `key` and values match `value`.
@@ -348,7 +351,9 @@ end
 ---@return std.schema.Schema
 function schema.optional(s)
     if not is_schema(s) then error("bad argument #1 to 'schema.optional' (a schema expected)", 2) end
-    return new("optional", {default = s.opts.default}, function(_, v, path, errors) return s.run(s, v, path, errors) end)
+    local o = new("optional", {default = s.opts.default}, function(_, v, path, errors) return s.run(s, v, path, errors) end)
+    o.inner = s
+    return o
 end
 
 --- `s`, or the `null` value (e.g. `json.null`).
@@ -357,10 +362,12 @@ end
 ---@return std.schema.Schema
 function schema.nullable(s, null)
     if not is_schema(s) then error("bad argument #1 to 'schema.nullable' (a schema expected)", 2) end
-    return new("nullable", s.opts, function(_, v, path, errors)
+    local n = new("nullable", s.opts, function(_, v, path, errors)
         if v == null then return v end
         return s.run(s, v, path, errors)
     end)
+    n.inner = s
+    return n
 end
 
 --- The first alternative that validates.

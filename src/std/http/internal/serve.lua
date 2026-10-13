@@ -29,66 +29,106 @@ local REASON = context.TEXT
 
 local NO_BODY = {[204] = true, [304] = true}
 
+-- Headers that frame the message: the writer makes them, a handler's own
+-- are dropped (review: a handler's Transfer-Encoding next to the
+-- generated Content-Length desynchronizes a proxy).
+local FRAMING = {"Transfer-Encoding", "Content-Length", "Connection", "Keep-Alive", "Upgrade", "Trailer"}
+
+-- The least rate a client must read a file at (bytes per second): a slow
+-- reader cannot hold a connection forever with a big file.
+local MIN_RATE = 8192
+
+-- Sends a file's bytes (`offset`, `length`) before `deadline`.
+local function send_file_part(conn, path, offset, length, deadline)
+    local fs = require("@std.fs")
+    local f, m, c = fs.open(path, "r")
+    if not f then return nil, m, c end
+    if offset > 0 then f:seek(offset, "set") end
+    local left = length
+    while left > 0 do
+        local piece = f:read(math.min(left, 65536))
+        if not piece then f:close() return nil, "http: the file ended early", "io" end
+        left = left - #piece
+        local wait = deadline - time.monotonic()
+        if wait <= 0 then f:close() return nil, "http: the client reads too slowly", "timeout" end
+        local ok, message, code = conn:write(piece, {timeout = wait})
+        if not ok then f:close() return nil, message, code end
+    end
+    f:close()
+    return true
+end
+
 -- Writes `res` for `request` on `conn`: true, or nil, message, code. The
 -- connection is closed by the caller when this fails or `close` is set.
 local function write_response(conn, request, res, close, write_timeout)
     local h = res.headers
     local status = res.status
+    for _, name in ipairs(FRAMING) do
+        if headers.has(h, name:lower()) then h:remove(name) end
+    end
     if not headers.has(h, "date") then headers.append(h, "Date", date()) end
-    if close then h:set("Connection", "close") end
+    if close then headers.append(h, "Connection", "close") end
     local opts = {timeout = write_timeout}
     local head_only = request.method == "HEAD" or NO_BODY[status] or status < 200
     if res.stream then
-        h:remove("Content-Length")
         local chunked = request.version == "1.1"
-        if chunked then h:set("Transfer-Encoding", "chunked") end
+        if chunked then headers.append(h, "Transfer-Encoding", "chunked") end
         local ok, message, code = conn:write(h1.response_head(status, REASON(status) or "", h), opts)
         if not ok or head_only then return ok, message, code end
-        local failure
+        local failure, finished = nil, false
         local function write(data)
-            if failure then return nil end
+            -- A write after the response ended goes nowhere (review: a kept
+            -- closure wrote into the next response on the connection).
+            if failure or finished then return nil end
             if type(data) ~= "string" then error("stream: write expects a string", 2) end
             if #data == 0 then return true end
             local ok2, m, c = conn:write(chunked and h1.chunk(data) or data, opts)
             if not ok2 then failure = {m, c} return nil end
             return true
         end
-        res.stream(write)
+        local ran, err = pcall(res.stream, write)
+        finished = true
+        if not ran then
+            if async.is_cancelled(err) then error(err, 0) end
+            -- The head is gone: the connection closes, the response never
+            -- looks complete (guarantee 5).
+            io.stderr:write("http: a stream failed: ", tostring(err), "\n")
+            return nil, "http: the stream failed", "io"
+        end
         if failure then return nil, failure[1], failure[2] end
         if chunked then return conn:write(h1.last_chunk(), opts) end
         return true
     end
-    if res.file then
-        local file = res.file
-        h:set("Content-Length", file.length)
+    if res.file or res.parts then
+        local total = 0
+        if res.file then
+            total = res.file.length
+        else
+            for _, part in ipairs(res.parts) do total = total + (part.length or #part) end
+        end
+        headers.append(h, "Content-Length", tostring(total))
         local ok, message, code = conn:write(h1.response_head(status, REASON(status) or "", h), opts)
         if not ok or head_only then return ok, message, code end
-        local fs = require("@std.fs")
-        local f, m, c = fs.open(file.path, "r")
-        if not f then return nil, m, c end
-        if file.offset > 0 then f:seek(file.offset, "set") end
-        local left = file.length
-        while left > 0 do
-            local piece = f:read(math.min(left, 65536))
-            if not piece then f:close() return nil, "http: the file ended early", "io" end
-            left = left - #piece
-            ok, message, code = conn:write(piece, opts)
-            if not ok then f:close() return nil, message, code end
+        local deadline = time.monotonic() + write_timeout + total / MIN_RATE
+        if res.file then return send_file_part(conn, res.file.path, res.file.offset, res.file.length, deadline) end
+        for _, part in ipairs(res.parts) do
+            if type(part) == "string" then
+                ok, message, code = conn:write(part, {timeout = math.max(0.001, deadline - time.monotonic())})
+            else
+                ok, message, code = send_file_part(conn, part.path, part.offset, part.length, deadline)
+            end
+            if not ok then return nil, message, code end
         end
-        f:close()
         return true
     end
     local body = res.body or ""
-    if not NO_BODY[status] and status >= 200 then
-        if headers.has(h, "content-length") then h:set("Content-Length", #body)
-        else headers.append(h, "Content-Length", tostring(#body)) end
-    end
+    if not NO_BODY[status] and status >= 200 then headers.append(h, "Content-Length", tostring(#body)) end
     local head = h1.response_head(status, REASON(status) or "", h)
     if head_only then return conn:write(head, opts) end
     if #body <= 65536 then return conn:write(head .. body, opts) end
     local ok, message, code = conn:write(head, opts)
     if not ok then return nil, message, code end
-    return conn:write(body, opts)
+    return conn:write(body, {timeout = write_timeout + #body / MIN_RATE})
 end
 M.write_response = write_response
 
@@ -100,16 +140,12 @@ local function refuse(conn, status, message)
                {timeout = 1})
 end
 
--- Serves one connection until it ends. `server` holds the settings and
--- the state shared with shutdown (the accept loop counted the connection
--- in `server.active`); `dispatch(request, info)` answers.
-function M.connection(server, conn, info, dispatch)
+-- The requests of one connection, until it ends.
+local function serve_requests(server, conn, info, dispatch, entry)
     local limits, timeouts = server.limits, server.timeouts
     local reader = h1.reader(conn, "request", {head_bytes = limits.header_bytes, url_bytes = limits.url_bytes,
                                                fields = limits.header_count})
     info.reader, info.conn, info.settings = reader, conn, server
-    local entry = {conn = conn, idle = true}
-    server.connections[entry] = true
     local first = true
     while not server.closing do
         entry.idle = true
@@ -122,27 +158,34 @@ function M.connection(server, conn, info, dispatch)
             elseif code == "invalid" then
                 refuse(conn, 400, "malformed request")
             end
-            break
+            return
         end
         if request.upgrade and not server.upgrades then
             refuse(conn, 400, "upgrades are not served here")
-            break
+            return
         end
         local expect = request.headers.expect
+        -- An HTTP/1.0 client's Expect is ignored (RFC 9110 §10.1.1).
+        if request.version ~= "1.1" then expect = nil end
         if expect and expect:lower() ~= "100-continue" then
             refuse(conn, 417)
-            break
+            return
         end
         if request.content_length and request.content_length > limits.body_bytes and expect then
             -- A body announced too large is refused before it is sent.
             refuse(conn, 413)
-            break
+            return
         end
         local res, close = dispatch(request, info)
-        if res == nil then break end   -- dropped, or the connection was taken (an upgrade)
+        if res == nil then return end   -- dropped, or the connection was taken (an upgrade)
+        entry.cleanup = res.cleanup
         -- What the handler did not read of the body is drained (a little) or
         -- the connection closes.
         local keep = request.keep_alive and server.keepalive and not close and not server.closing
+        -- A stream to an HTTP/1.0 client ends with the connection: it has
+        -- no chunks to mark its end (review).
+        if res.stream and request.version ~= "1.1" then keep = false end
+        if (res.headers:get("Connection") or ""):lower():find("close", 1, true) then keep = false end
         if keep and reader.in_body then
             local left, deadline = 262144, time.monotonic() + 1
             while reader.in_body do
@@ -158,11 +201,39 @@ function M.connection(server, conn, info, dispatch)
         local ok = write_response(conn, request, res, not keep, timeouts.write)
         if res.cleanup then
             for _, fn in ipairs(res.cleanup) do pcall(fn) end
+            entry.cleanup = nil
         end
-        if not ok or not keep then break end
+        if not ok or not keep then return end
+    end
+end
+
+-- Serves one connection until it ends. `server` holds the settings and
+-- the state shared with shutdown (the accept loop counted the connection
+-- in `server.active`); `dispatch(request, info)` answers. Whatever
+-- happens inside (a failure, a cancellation), the connection is closed,
+-- its uploads removed and its place given back (review: a stream that
+-- raised leaked all three).
+function M.connection(server, conn, info, dispatch)
+    local entry = {conn = conn, idle = true}
+    server.connections[entry] = true
+    local ok, err = pcall(function()
+        if server.tls_config then
+            -- The TLS handshake runs in the connection's own task, bounded by
+            -- the header timeout and max_connections (review: a pool of 64
+            -- handshakes in front of accept let 64 silent clients shut HTTPS).
+            local tls = require("@std.tls")
+            local secured = tls.wrap(conn, server.tls_config)
+            if not secured then return end
+            conn = secured
+            entry.conn = conn
+        end
+        serve_requests(server, conn, info, dispatch, entry)
+    end)
+    if entry.cleanup then
+        for _, fn in ipairs(entry.cleanup) do pcall(fn) end
     end
     server.connections[entry] = nil
-    conn:close()
+    entry.conn:close()
     server.active = server.active - 1
     if server.room then
         local room = server.room
@@ -170,6 +241,10 @@ function M.connection(server, conn, info, dispatch)
         room:set()
     end
     if server.active == 0 and server.drained then server.drained:set() end
+    if not ok then
+        if async.is_cancelled(err) then error(err, 0) end
+        io.stderr:write("http: a connection failed: ", tostring(err), "\n")
+    end
 end
 
 -- Addresses: ":8080", "host:port", "[::1]:8080", 8080, "unix:/path".
@@ -223,7 +298,9 @@ function M.inherit(addresses, first)
     return list
 end
 
--- TLS over the listeners when `opts.tls` asks for it.
+-- TLS for the listeners when `opts.tls` asks for it: a server
+-- configuration the connections' tasks wrap with (the listeners stay
+-- plain). Returns the list, or nil, message, code.
 function M.secure(list, opts)
     if not opts.tls then return list end
     local tls = require("@std.tls")
@@ -231,14 +308,12 @@ function M.secure(list, opts)
     for k, v in pairs(opts.tls) do tls_opts[k] = v end
     tls_opts.alpn = tls_opts.alpn or {"http/1.1"}
     tls_opts.timeout = tls_opts.timeout or opts.timeouts.header
-    for _, l in ipairs(list) do
-        local secured, message, code = tls.server(l.server, tls_opts)
-        if not secured then
-            for _, x in ipairs(list) do x.server:close() end
-            return nil, message, code
-        end
-        l.server = secured
+    local config, message, code = tls.server_config(tls_opts)
+    if not config then
+        for _, x in ipairs(list) do x.server:close() end
+        return nil, message, code
     end
+    opts.tls_config = config
     return list
 end
 
@@ -267,6 +342,12 @@ function M.accept_loop(server, listeners, handle)
                     -- descriptors, the server waits a little for some to free.
                     if code == "limit" or code == "memory" then async.sleep(0.05) end
                 else
+                    -- Every listener's loop may have accepted at once: the
+                    -- limit holds before the connection is served.
+                    while server.active >= server.max_connections and not server.closing do
+                        server.room = server.room or async.event()
+                        server.room:wait()
+                    end
                     -- Counted now, before the next accept, so the limit holds.
                     server.active = server.active + 1
                     async.spawn({detached = true}, handle, conn, l)

@@ -291,3 +291,108 @@ test.describe("app:test", function()
         test.eq(app:test({path = "/me"}):text(), "nobody")
     end)
 end)
+
+local schema = require("@std.schema")
+
+test.describe("found by the server's review", function()
+    test("a middleware under a prefix cannot be passed by case or percent-encoding; dot segments", function()
+        local app = server.app()
+        app:use("/api", function(c, next)
+            if c:header("X-Key") ~= "k" then return http.error.unauthorized() end
+            return next()
+        end)
+        app:get("/api/users", function(c) return c:text("secret") end)
+        for _, path in ipairs({"/api/users", "/API/users", "/%61pi/users", "/Api/users/", "/x/../api/users"}) do
+            test.eq(app:test({path = path}).status, 401, path)
+        end
+        test.eq(app:test({path = "/../api/users"}).status, 400)
+    end)
+
+    test("the parent's middlewares run for a mounted app", function()
+        local admin = server.app()
+        admin:get("/users", function(c) return c:text("admin") end)
+        local app = server.app()
+        app:use(function(c, next)
+            if c:header("X-Key") ~= "k" then return http.error.unauthorized() end
+            return next()
+        end)
+        app:mount("/admin", admin)
+        test.eq(app:test({path = "/admin/users"}).status, 401)
+        test.eq(app:test({path = "/ADMIN/users", headers = {["X-Key"] = "k"}}):body(), "admin")
+    end)
+
+    test("a stream that fails closes its connection and frees its place", function()
+        local app = server.app()
+        app:get("/s", function(c) return c:stream(function(write) write("a") error("boom") end) end)
+        app:get("/ok", function(c) return c:text("ok") end)
+        local base, port = start(app, {max_connections = 1})
+        for _ = 1, 3 do
+            local conn = assert(net.tcp.connect("127.0.0.1", port))
+            conn:write("GET /s HTTP/1.1\r\nHost: x\r\n\r\n")
+            local all = conn:read_all({timeout = 5})
+            assert(not all:find("0\r\n\r\n", 1, true), "a failed stream never looks complete")
+            conn:close()
+        end
+        test.eq(assert(client.fetch(base .. "/ok", {timeout = 5})):body(), "ok")
+    end)
+
+    test("silent clients do not shut HTTPS: handshakes run in the connections' tasks", function()
+        local tls = require("@std.tls")
+        local _, port = start(hello(), {tls = {cert = "tests/std/tls_data/server.pem", key = "tests/std/tls_data/server.key"}})
+        local silent = {}
+        for i = 1, 70 do silent[i] = assert(net.tcp.connect("127.0.0.1", port)) end
+        local conn = assert(tls.connect("127.0.0.1", port, {hostname = "localhost", ca = "tests/std/tls_data/ca.pem",
+                                                            timeout = 5}))
+        conn:close()
+        for _, s in ipairs(silent) do s:close() end
+    end)
+
+    test("framing: a final 1xx is refused; a stream to HTTP/1.0 closes the connection", function()
+        local app = server.app()
+        app:get("/one", function(c) return c:status(102):text("x") end)
+        app:get("/s", function(c) return c:stream(function(write) write("abc") end) end)
+        local _, port = start(app)
+        test.eq(app:test({path = "/one"}).status, 500)
+        local conn = assert(net.tcp.connect("127.0.0.1", port))
+        conn:write("GET /s HTTP/1.0\r\nConnection: keep-alive\r\n\r\nGET /s HTTP/1.0\r\n\r\n")
+        local all = conn:read_all({timeout = 5})
+        conn:close()
+        local _, responses = all:gsub("HTTP/1.1 200", "")
+        test.eq(responses, 1)
+        assert(all:find("Connection: close", 1, true), all)
+    end)
+
+    test("redirects never make //host; bind drops undeclared fields at every depth; ints stay exact", function()
+        local app = server.app()
+        app:get("/files/*", function(c) return c:text("f") end):name("files")
+        app:get("/to", function(c) return c:redirect():route("files", {["*"] = "/evil.com/x"}) end)
+        app:get("/back", function(c) return c:redirect():back("/home") end)
+        app:post("/bind", function(c)
+            return c:json(c:bind(schema.table({profile = schema.table({bio = schema.string()}),
+                                               tags = schema.optional(schema.list(schema.table({n = schema.string()})))})))
+        end)
+        app:get("/n/:id", function(c) return c:json(c:param_int("id")) end)
+        test.eq(app:test({path = "/to"}).headers.location, "/files/evil.com/x")
+        test.eq(app:test({path = "/back", headers = {Referer = "http://localhost//evil.com/x"}}).headers.location, "/home")
+        test.eq(app:test({method = "POST", path = "/bind",
+                          json = {profile = {bio = "x", role = "admin"}, tags = {{n = "a", admin = true}}}}):json(),
+                {profile = {bio = "x"}, tags = {{n = "a"}}})
+        test.eq(app:test({path = "/n/9007199254740993"}).status, 400)
+    end)
+
+    test("send_file with a root and views never leave them", function()
+        local fs = require("@std.fs")
+        local dir = assert(fs.temp_dir())
+        assert(fs.mkdir(dir .. "/files"))
+        assert(fs.write(dir .. "/files/a.txt", "a"))
+        assert(fs.write(dir .. "/secret.txt", "s"))
+        assert(fs.mkdir(dir .. "/views"))
+        local app = server.app({views = dir .. "/views"})
+        app:get("/f/*", function(c) return c:send_file(c:param("*"), {root = dir .. "/files"}) end)
+        app:get("/v", function(c) return c:render("../secret.txt") end)
+        test.eq(app:test({path = "/f/a.txt"}):body(), "a")
+        test.eq(app:test({path = "/f/..%2Fsecret.txt"}).status, 404)
+        test.eq(app:test({path = "/v"}).status, 500)
+        fs.remove(dir, {recursive = true})
+    end)
+end)

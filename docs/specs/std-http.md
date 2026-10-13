@@ -565,9 +565,10 @@ client.new({
    trickles bytes is closed when its phase ends (slowloris).
 2. **No request can exhaust memory**: limits on the request line,
    headers (count and bytes), body (413), multipart files, WebSocket
-   messages, decompressed request bodies; bodies larger than 1 MB are
-   spooled to a temporary file, never one growing string;
-   `max_connections` bounds the rest.
+   messages, decompressed request bodies; `c:body()` keeps at most the
+   body limit in memory, and multipart uploads are parsed as they arrive
+   with files past 1 MB spooled to temporary files, never one growing
+   string; `max_connections` bounds the rest.
 3. **A handler that fails affects no other request**: each connection
    is a task, errors become responses or a closed connection.
 4. **Shutdown cuts no one**: INT/TERM stop accepting, let running
@@ -1008,6 +1009,31 @@ Proposed here:
     `basic_auth` and `key_auth` compare in constant time; `mw.timeout`
     answers 503 (a cancellation passes through the server's own error
     handling to whoever cancelled).
+
+34. Second security review (the server), every finding fixed with a
+    test: `use` and `mount` prefixes compare the router's canonical
+    segments (decoded, case-folded), and dot segments are resolved once
+    per request ("/.." above the root is a 400); the parent's `use`
+    middlewares run before a mounted app; a connection's task always
+    closes, cleans up and frees its place, whatever its handler or stream
+    does; TLS handshakes run in the connections' tasks (bounded by the
+    header timeout and `max_connections`), not in a pool in front of
+    accept; the router caps a path at 128 segments, bounds its search,
+    scans multi-parameter segments linearly and takes wildcard values
+    from the path; a body has one read deadline, files and large bodies
+    a minimum rate (8 KB/s); `timeouts.handler` is applied (503);
+    X-Forwarded-For is walked from the right without skipping an entry
+    that does not parse (`ip:port` read), X-Forwarded-Proto's rightmost
+    value counts; a final 1xx status raises, handler framing headers are
+    dropped, a stream to HTTP/1.0 closes the connection, Expect is
+    ignored for HTTP/1.0; several ranges stream from the file with a
+    random boundary; `redirect():back` and `url_for` never make
+    "//host"; `bind` drops undeclared fields at every depth (schemas keep
+    `item` and `inner`); `send_file(path, {root})` and views never leave
+    their root; integers past 15 digits are malformed; workers remove
+    their variables after reading them and check the socket count; a
+    descriptor is taken over once; `process.spawn` checks `files` before
+    copying any.
 
 ## Open questions
 

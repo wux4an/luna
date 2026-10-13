@@ -10,6 +10,7 @@ local context = require("@std.http.internal.context")
 local http = require("@std.http")
 local options = require("@std.http.internal.options")
 local router = require("@std.http.internal.router")
+local url = require("@std.url")
 local serve = require("@std.http.internal.serve")
 
 ---@class std.http.server_module
@@ -75,41 +76,79 @@ local function chain(app, c, list, i, final)
     return invoke(app, c, fn, function() return chain(app, c, list, i + 1, final) end)
 end
 
--- Under `prefix` (a whole segment).
-local function under(path, prefix)
-    if prefix == "/" then return true end
-    return path:sub(1, #prefix) == prefix and (#path == #prefix or path:sub(#prefix + 1, #prefix + 1) == "/")
+-- A path's segments as the router compares them: percent-decoded, and
+-- lower case unless the app is case-sensitive. Prefixes of `use` and
+-- `mount` are compared this way too, so "/API" or "/%61pi" cannot get past
+-- a middleware added under "/api" while the router serves them (review).
+local function canonical(app, path)
+    local list = {}
+    for raw in path:gmatch("[^/]+") do
+        local seg = url.decode(raw)
+        if not app.opts.case_sensitive then seg = seg:lower() end
+        list[#list + 1] = seg
+    end
+    return list
 end
+
+-- The request's canonical segments are under `prefix` (whole segments).
+local function under(segs, prefix)
+    if #prefix > #segs then return false end
+    for i = 1, #prefix do
+        if segs[i] ~= prefix[i] then return false end
+    end
+    return true
+end
+M._canonical = canonical
 
 local route_and_run
 
+-- The middlewares added with `use` that apply to the request.
+local function uses_of(app, c)
+    local uses = {}
+    local segs
+    for _, use in ipairs(app.uses) do
+        if not use.prefix then
+            uses[#uses + 1] = use.fn
+        else
+            segs = segs or canonical(app, c:path())
+            if under(segs, use.segs) then uses[#uses + 1] = use.fn end
+        end
+    end
+    return uses
+end
+
 -- A mounted app under `prefix` answers its requests: its path as the app
--- sees it, its middlewares, its errors.
+-- sees it, its middlewares, its errors; the parent's `use` middlewares run
+-- first (review: they did not, and an auth middleware was skipped).
 local function mounted(app, c)
-    local path = c:path()
+    if #app.mounts == 0 then return app, false end
+    local segs = canonical(app, c:path())
     for _, m in ipairs(app.mounts) do
-        if under(path, m.prefix) then
-            c._path = path:sub(#m.prefix + 1)
-            if c._path == "" then c._path = "/" end
-            c.app = m.app
-            return m.app, true
+        if under(segs, m.segs) then
+            local raw = {}
+            for seg in c:path():gmatch("[^/]+") do raw[#raw + 1] = seg end
+            local rest = table.concat(raw, "/", #m.segs + 1)
+            return m.app, true, "/" .. rest .. ((c:path():sub(-1) == "/" and rest ~= "") and "/" or "")
         end
     end
     return app, false
 end
 
 function route_and_run(app, c)
-    local sub, moved = mounted(app, c)
+    local sub, moved, sub_path = mounted(app, c)
     if moved then
-        if #sub.pres == 0 then return invoke(sub, c, function(cc) return route_and_run(sub, cc) end) end
-        return chain(sub, c, sub.pres, 1, function(cc) return route_and_run(sub, cc) end)
+        local function enter(cc)
+            cc._path, cc.app = sub_path, sub
+            if #sub.pres == 0 then return invoke(sub, cc, function(x) return route_and_run(sub, x) end) end
+            return chain(sub, cc, sub.pres, 1, function(x) return route_and_run(sub, x) end)
+        end
+        local parent_uses = uses_of(app, c)
+        if #parent_uses == 0 then return enter(c) end
+        return chain(app, c, parent_uses, 1, enter)
     end
     local request = c.request
     local route, params, domain = app.router:match(request.method, c:path(), request.headers.host)
-    local uses = {}
-    for _, use in ipairs(app.uses) do
-        if not use.prefix or under(c:path(), use.prefix) then uses[#uses + 1] = use.fn end
-    end
+    local uses = uses_of(app, c)
     local final
     if route then
         c._params, c._route, c._domain = params, route, domain
@@ -137,9 +176,17 @@ function route_and_run(app, c)
 end
 
 local function dispatch(app, request, info)
+    if request.path == nil then
+        local path = context.normalize(request.target)
+        if not path then
+            local c = context.new(app, request, info)
+            return context.error_response(c, http.error.bad_request("a malformed path")), true
+        end
+        request.path = path
+    end
     if app.hosts then
         -- Virtual hosts: the app of the request's host.
-        local host = (request.headers.host or ""):lower():gsub(":%d*$", "")
+        local host = (request.headers.host or ""):lower():gsub(":%d*$", ""):gsub("%.$", "")
         local target = app.hosts.exact[host]
         if not target then
             for _, w in ipairs(app.hosts.wild) do
@@ -155,10 +202,19 @@ local function dispatch(app, request, info)
     end
     local c = context.new(app, request, info)
     local res
-    if #app.pres == 0 then
-        res = invoke(app, c, function(cc) return route_and_run(app, cc) end)
+    local function run()
+        if #app.pres == 0 then return invoke(app, c, function(cc) return route_and_run(app, cc) end) end
+        return chain(app, c, app.pres, 1, function(cc) return route_and_run(app, cc) end)
+    end
+    local limit = info.settings and info.settings.timeouts.handler
+    if limit then
+        local _, _, code
+        res, _, code = async.timeout(limit, run)
+        if code == "timeout" then
+            res = context.error_response(c, http.error.service_unavailable("the request took too long"))
+        end
     else
-        res = chain(app, c, app.pres, 1, function(cc) return route_and_run(app, cc) end)
+        res = run()
     end
     if #c._cleanup > 0 then res.cleanup = c._cleanup end
     if res.drop then
@@ -314,6 +370,7 @@ function App:use(prefix, ...)
         if type(fn) ~= "function" then bad("use", "middlewares are functions(c, next)") end
         local clean = prefix and prefix:gsub("/$", "") or nil
         if clean == "" then clean = nil end
+        local segs = clean and canonical(self, clean)
         local run = fn
         if clean then
             -- The middleware knows the prefix it was added under (mw.static
@@ -323,7 +380,7 @@ function App:use(prefix, ...)
                 return fn(c, nxt)
             end
         end
-        self.uses[#self.uses + 1] = {prefix = clean, fn = run}
+        self.uses[#self.uses + 1] = {prefix = clean, segs = segs, fn = run}
     end
     return self
 end
@@ -452,8 +509,8 @@ function App:mount(prefix, other)
     if type(prefix) ~= "string" or prefix:sub(1, 1) ~= "/" then bad("mount", "a path prefix expected") end
     if getmetatable(other) ~= App or other == self then bad("mount", "another application expected") end
     prefix = prefix:gsub("/$", "")
-    self.mounts[#self.mounts + 1] = {prefix = prefix, app = other}
-    table.sort(self.mounts, function(a, b) return #a.prefix > #b.prefix end)
+    self.mounts[#self.mounts + 1] = {prefix = prefix, segs = canonical(self, prefix), app = other}
+    table.sort(self.mounts, function(a, b) return #a.segs > #b.segs end)
     run_hooks(other, "mount", self)
     return self
 end
@@ -578,10 +635,14 @@ function App:listen(addr, opts)
     local settings = listen_settings(self, opts)
     local workers = require("@std.http.internal.workers")
     local env = require("@std.env")
-    local worker_id = workers.worker_id()
+    local worker_id, worker_fds = workers.worker_id()
     local listeners, message, code
     if worker_id then
         -- A worker: the supervisor's sockets, from descriptor 3 on.
+        if worker_fds ~= #addresses then
+            return nil, ("http.listen: the supervisor passed %s sockets for %d addresses"):format(
+                tostring(worker_fds), #addresses), "invalid"
+        end
         listeners, message, code = serve.inherit(addresses, 3)
     elseif os.getenv("LISTEN_PID") == tostring(env.pid()) and tonumber(os.getenv("LISTEN_FDS") or "") == #addresses then
         -- systemd's socket activation: the sockets it opened, in order.
@@ -646,6 +707,10 @@ end
 ---@param timeout? number
 function App:shutdown(timeout)
     local settings = self.serving
+    if settings and settings.stop_workers then
+        -- The supervisor: stop the workers; its listen returns then.
+        return settings.stop_workers()
+    end
     if not settings or settings.closing then return end
     settings.closing = true
     run_hooks(self, "pre_shutdown")

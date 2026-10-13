@@ -508,7 +508,30 @@ typedef struct {
     int pending_err; /* an error recv met after returning data: the next recv's */
     char *datagram;  /* recvfrom's buffer, kept and grown: a flood of datagrams allocates nothing */
     size_t datagram_size;
+    int adopted;     /* taken over with from_fd: its number is in `adopted_fds` */
 } Socket;
+
+/* The descriptors taken over with from_fd, so one cannot get two owners
+ * (two closes would close an unrelated descriptor that reused the number;
+ * review). Process-wide: async.thread states share it. */
+#define ADOPTED_MAX (1 << 20)
+static unsigned char adopted_fds[ADOPTED_MAX / 8];
+static pthread_mutex_t adopted_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static int adopt(int fd) {
+    pthread_mutex_lock(&adopted_lock);
+    int taken = adopted_fds[fd / 8] & (1 << (fd % 8));
+    if (!taken)
+        adopted_fds[fd / 8] |= (unsigned char)(1 << (fd % 8));
+    pthread_mutex_unlock(&adopted_lock);
+    return !taken;
+}
+
+static void unadopt(int fd) {
+    pthread_mutex_lock(&adopted_lock);
+    adopted_fds[fd / 8] &= (unsigned char)~(1 << (fd % 8));
+    pthread_mutex_unlock(&adopted_lock);
+}
 
 /* nil, reason (strerror, first letter lowered), code. A kernel's
  * ETIMEDOUT on an open connection (retransmissions, keepalive) is a dead
@@ -553,6 +576,7 @@ static Socket *push_socket(lua_State *L, int fd, int family) {
     sock->pending_err = 0;
     sock->datagram = NULL;
     sock->datagram_size = 0;
+    sock->adopted = 0;
     luaL_getmetatable(L, SOCKET_TYPE);
     lua_setmetatable(L, -2);
     return sock;
@@ -579,7 +603,7 @@ static int c_socket(lua_State *L) {
  * close-on-exec, and closes with the socket. */
 static int c_from_fd(lua_State *L) {
     lua_Integer fd = luaL_checkinteger(L, 1);
-    luaL_argcheck(L, fd >= 0 && fd < 1 << 20, 1, "a descriptor expected");
+    luaL_argcheck(L, fd >= 0 && fd < ADOPTED_MAX, 1, "a descriptor expected");
     int value = 0;
     socklen_t len = sizeof value;
     if (getsockopt((int)fd, SOL_SOCKET, SO_TYPE, &value, &len) != 0) {
@@ -598,10 +622,12 @@ static int c_from_fd(lua_State *L) {
         return fail(L, errno);
     if (family != AF_INET && family != AF_INET6 && family != AF_UNIX)
         return luna_std_fail(L, "net", "invalid", "descriptor %d is not an IP or Unix socket", (int)fd);
+    if (!adopt((int)fd))
+        return luna_std_fail(L, "net", "invalid", "descriptor %d was already taken over", (int)fd);
     fcntl((int)fd, F_SETFD, fcntl((int)fd, F_GETFD) | FD_CLOEXEC);
     fcntl((int)fd, F_SETFL, fcntl((int)fd, F_GETFL) | O_NONBLOCK);
     Socket *sock = push_socket(L, (int)fd, family);
-    (void)sock;
+    sock->adopted = 1;
     lua_pushstring(L, family == AF_INET ? "ipv4" : family == AF_INET6 ? "ipv6" : "unix");
     return 2;
 }
@@ -939,6 +965,8 @@ static int sock_shutdown(lua_State *L) {
 static int sock_close(lua_State *L) {
     Socket *sock = check_socket(L);
     if (sock->fd >= 0) {
+        if (sock->adopted)
+            unadopt(sock->fd);
         close(sock->fd);
         sock->fd = -1;
     }

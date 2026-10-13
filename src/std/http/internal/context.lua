@@ -15,6 +15,7 @@ local multipart = require("@std.http.internal.multipart")
 local negotiate = require("@std.http.internal.negotiate")
 local net = require("@std.net")
 local template = require("@std.template")
+local time = require("@std.time")
 local url = require("@std.url")
 
 local M = {}
@@ -66,12 +67,45 @@ function Context:method()
     return self.request.method
 end
 
----The path, without the query (as the client sent it, percent-encoded).
+---The path of a request target, without its query, its dot segments
+---resolved ("/a/./b/../c" is "/a/c"; "." and ".." also when encoded), still
+---percent-encoded; an absolute-form target ("http://host/path") gives its
+---path. Nil when ".." would climb above the root, or the target is no path.
+---@param target string
+---@return string?
+function M.normalize(target)
+    if target == "*" then return "*" end
+    local path = target:match("^[^?#]*")
+    local rest = path:match("^[%a][%w+.%-]*://[^/]*(.*)$")
+    if rest then path = rest ~= "" and rest or "/" end
+    if path:sub(1, 1) ~= "/" then return nil end
+    if not path:find(".", 1, true) and not path:find("%", 1, true) then return path end
+    local out, dir = {}, false
+    for raw in path:gmatch("[^/]+") do
+        local seg = url.decode(raw)
+        if seg == "." then
+            dir = true
+        elseif seg == ".." then
+            if #out == 0 then return nil end
+            out[#out] = nil
+            dir = true
+        else
+            out[#out + 1] = raw
+            dir = false
+        end
+    end
+    local result = "/" .. table.concat(out, "/")
+    if #out > 0 and (dir or path:sub(-1) == "/") then result = result .. "/" end
+    return result
+end
+
+---The path, without the query (percent-encoded, its dot segments
+---resolved).
 ---@return string
 function Context:path()
     local path = self._path
     if not path then
-        path = self.request.target:match("^[^?#]*")
+        path = self.request.path or M.normalize(self.request.target) or "/"
         self._path = path
     end
     return path
@@ -106,7 +140,8 @@ end
 function Context:scheme()
     if self._info.secure then return "https" end
     if trusted_peer(self) then
-        local proto = (self.request.headers["x-forwarded-proto"] or ""):lower():match("^%s*(%a+)")
+        -- The rightmost value: the one the trusted proxy added.
+        local proto = (self.request.headers["x-forwarded-proto"] or ""):lower():match("(%a+)%s*$")
         if proto == "https" then return "https" end
     end
     return "http"
@@ -166,14 +201,25 @@ function Context:subdomains(offset)
     return labels
 end
 
--- The forwarded chain a trusted proxy reported (X-Forwarded-For), valid
--- addresses only.
+-- An address of X-Forwarded-For: an IP, also as "ip:port" or "[ipv6]:port"
+-- (proxies that add the port); nil for anything else.
+local function forwarded_ip(item)
+    local ip = net.ip(item)
+    if ip then return ip end
+    local v6 = item:match("^%[([^%]]+)%]")
+    if v6 then return net.ip(v6) end
+    local v4 = item:match("^([%d.]+):%d+$")
+    return v4 and net.ip(v4) or nil
+end
+
+-- The forwarded chain a trusted proxy reported (X-Forwarded-For), every
+-- entry as written (trimmed), in order.
 local function forwarded(self)
     local list = {}
     for _, value in ipairs(self.request.headers:all("x-forwarded-for")) do
         for item in value:gmatch("[^,]+") do
-            local address = item:match("^%s*(.-)%s*$")
-            if net.ip(address) then list[#list + 1] = tostring(net.ip(address)) end
+            local entry = item:match("^%s*(.-)%s*$")
+            if entry ~= "" then list[#list + 1] = entry end
         end
     end
     return list
@@ -191,16 +237,20 @@ function Context:ip()
         local ip = net.ip((self.request.headers["x-real-ip"] or ""):match("^%s*(.-)%s*$"))
         return ip and tostring(ip) or peer
     end
+    -- From the right: past the trusted proxies, the first other entry is
+    -- the client. One that does not parse is not skipped (review: skipping
+    -- it gave the client's own left part); the peer is the answer then.
     local chain = forwarded(self)
     for i = #chain, 1, -1 do
-        local ip = net.ip(chain[i])
+        local ip = forwarded_ip(chain[i])
+        if not ip then return peer end
         local inner = false
         for _, cidr in ipairs(proxy.trusted) do
             if cidr:contains(ip) then inner = true break end
         end
-        if not inner then return chain[i] end
+        if not inner then return tostring(ip) end
     end
-    return chain[1] or peer
+    return chain[1] and tostring(forwarded_ip(chain[1])) or peer
 end
 
 ---The forwarded chain, only from a trusted proxy (else empty).
@@ -250,7 +300,8 @@ local function raise_bad(what, name, expected)
 end
 
 local PARSERS = {
-    int = function(v) return v:match("^%-?%d+$") and tonumber(v) or nil end,
+    -- At most 15 digits: past 2^53 a number is no longer exact.
+    int = function(v) return v:match("^%-?%d+$") and #v:gsub("^%-", "") <= 15 and tonumber(v) or nil end,
     float = function(v)
         local n = v:match("^%-?%d+%.?%d*$") and tonumber(v)
         if n and n == n and n ~= math.huge and n ~= -math.huge then return n end
@@ -439,26 +490,33 @@ local function body_limit(self)
     return limit
 end
 
--- Reads the body's pieces (once): a list, or raises an HTTP error.
-local function read_body(self)
-    if self._body_pieces then return self._body_pieces end
+-- Gives each piece of the body to `take(piece)` as it arrives (within the
+-- limits and one deadline), or raises an HTTP error; once per request.
+local function each_piece(self, take)
+    if self._body_read then error("http: the request's body was already read", 0) end
+    self._body_read = true
     local request, reader = self.request, self._info.reader
     local limit = body_limit(self)
     local length = request.content_length
     if length and length > limit then
         error(http.error.content_too_large(("a body larger than %d bytes"):format(limit)), 0)
     end
-    local pieces, size = {}, 0
+    local size = 0
     if reader and reader.in_body then
-        if not self._continued and (request.headers.expect or ""):lower() == "100-continue" then
+        if not self._continued and request.version == "1.1"
+            and (request.headers.expect or ""):lower() == "100-continue" then
             self._continued = true
             local conn = self._info.conn
             if conn then conn:write("HTTP/1.1 100 Continue\r\n\r\n", {timeout = self._info.settings.timeouts.write}) end
         end
-        local timeout = self._info.settings and self._info.settings.timeouts.read or 30
+        -- One deadline for the whole body (review: a fresh one per piece let
+        -- a client trickle a byte at a time for weeks).
+        local deadline = time.monotonic() + (self._info.settings and self._info.settings.timeouts.read or 30)
         local decoder = self._decoder
         while true do
-            local piece, message, code = reader:body(timeout)
+            local left = deadline - time.monotonic()
+            if left <= 0 then error(http.error.request_timeout(), 0) end
+            local piece, message, code = reader:body(left)
             if not piece then
                 if message then
                     if code == "timeout" then error(http.error.request_timeout(), 0) end
@@ -486,14 +544,16 @@ local function read_body(self)
             if size > limit then
                 error(http.error.content_too_large(("a body larger than %d bytes"):format(limit)), 0)
             end
-            pieces[#pieces + 1] = piece
-        end
-    elseif self._test_body then
-        pieces[1] = self._test_body
-        if #self._test_body > limit then
-            error(http.error.content_too_large(("a body larger than %d bytes"):format(limit)), 0)
+            take(piece)
         end
     end
+end
+
+-- The body's pieces (once): a list, or raises an HTTP error.
+local function read_body(self)
+    if self._body_pieces then return self._body_pieces end
+    local pieces = {}
+    each_piece(self, function(piece) pieces[#pieces + 1] = piece end)
     self._body_pieces = pieces
     return pieces
 end
@@ -531,10 +591,16 @@ local function parse_form(self)
         local parser = multipart.parser(boundary, {files = limits.multipart_files,
                                                    file_bytes = limits.multipart_file_bytes})
         self._cleanup[#self._cleanup + 1] = function() parser:cleanup() end
-        local ok, message, code
-        for _, piece in ipairs(read_body(self)) do
-            ok, message, code = parser:feed(piece)
-            if not ok then break end
+        -- The parts are parsed as they arrive: files past 1 MB go to disk and
+        -- the body is never whole in memory (guarantee 2).
+        local ok, message, code = true, nil, nil
+        local function feed(piece)
+            if ok then ok, message, code = parser:feed(piece) end
+        end
+        if self._body_pieces then
+            for _, piece in ipairs(self._body_pieces) do feed(piece) end
+        else
+            each_piece(self, feed)
         end
         local result
         if ok ~= nil or message == nil then result, message, code = parser:finish() end
@@ -568,6 +634,25 @@ end
 ---@return std.http.file[]
 function Context:form_files(field)
     return parse_form(self).files[field] or {}
+end
+
+-- Drops what a schema does not declare, at every depth (a field the
+-- client added never reaches the application: no mass assignment; review:
+-- nested tables kept theirs); a strict schema already refused it, one
+-- with `rest` asked for it.
+local function strip(schema, value)
+    while schema and (schema.kind == "optional" or schema.kind == "nullable") do schema = schema.inner end
+    if not schema or type(value) ~= "table" then return end
+    if schema.kind == "table" and schema.fields then
+        if not schema.opts.strict and not schema.opts.rest then
+            for key in pairs(value) do
+                if schema.fields[key] == nil then value[key] = nil end
+            end
+        end
+        for key, sub in pairs(schema.fields) do strip(sub, value[key]) end
+    elseif schema.kind == "list" and schema.item then
+        for _, item in ipairs(value) do strip(schema.item, item) end
+    end
 end
 
 local SOURCES = {body = true, query = true, params = true, header = true, cookie = true, form = true, all = true}
@@ -633,14 +718,7 @@ function Context:bind(s, opts)
     if value == nil and message then
         error(http.error.unprocessable_content(message, errors), 0)
     end
-    -- What the schema does not declare is dropped (a field the client
-    -- added never reaches the application: no mass assignment); a strict
-    -- schema already refused it, one with `rest` asked for it.
-    if s.kind == "table" and s.fields and type(value) == "table" and not s.opts.strict and not s.opts.rest then
-        for key in pairs(value) do
-            if s.fields[key] == nil then value[key] = nil end
-        end
-    end
+    strip(s, value)
     return value
 end
 
@@ -658,8 +736,10 @@ M.response = response
 ---@param code integer
 ---@return std.http.context
 function Context:status(code)
-    if type(code) ~= "number" or code % 1 ~= 0 or code < 100 or code > 599 then
-        error(("bad argument #1 to 'status' (a status code expected, got %s)"):format(tostring(code)), 2)
+    if type(code) ~= "number" or code % 1 ~= 0 or code < 200 or code > 599 then
+        -- (1xx are interim answers the server sends itself: a final 1xx
+        -- would answer the next request too)
+        error(("bad argument #1 to 'status' (a status code from 200 to 599 expected, got %s)"):format(tostring(code)), 2)
     end
     self._status = code
     return self
@@ -894,10 +974,21 @@ end
 ---ETag, a 304 when the client's copy is current, ranges (206). A missing
 ---file is a 404.
 ---@param path string
----@param opts? {type?: string}
+---@param opts? {type?: string, root?: string}
 ---@return std.http.response_value
 function Context:send_file(path, opts)
     if type(path) ~= "string" then error("bad argument #1 to 'send_file' (a path expected)", 2) end
+    if opts and opts.root then
+        -- A path below `root` only (a parameter is not a safe path).
+        if path:sub(1, 1) == "/" or path:find("%z") then return http.error.not_found() end
+        for seg in path:gmatch("[^/]+") do
+            if seg == ".." then return http.error.not_found() end
+        end
+        local root = fs.realpath(opts.root)
+        local full = root and fs.realpath(opts.root .. "/" .. path)
+        if not full or (full ~= root and full:sub(1, #root + 1) ~= root .. "/") then return http.error.not_found() end
+        path = full
+    end
     local info = fs.stat(path)
     if not info or info.type ~= "file" then return http.error.not_found() end
     local h = self._headers
@@ -927,21 +1018,19 @@ function Context:send_file(path, opts)
         res.file = {path = path, offset = r[1], length = r[2] - r[1] + 1}
         return res
     end
-    -- Several ranges: multipart/byteranges.
-    local boundary = ("luna%x%x"):format(info.size, mtime)
+    -- Several ranges: multipart/byteranges, sent from the file piece by
+    -- piece (review: they were read into memory), with a random boundary.
+    local boundary = "luna-" .. require("@std.random").bytes(12):gsub(".", function(b) return ("%02x"):format(b:byte()) end)
     local file_type = h:get("Content-Type")
     h:set("Content-Type", "multipart/byteranges; boundary=" .. boundary)
-    local f = fs.open(path, "r")
-    if not f then return http.error.not_found() end
     local parts = {}
-    for _, r in ipairs(ranges) do
-        f:seek(r[1], "set")
-        parts[#parts + 1] = ("--%s\r\nContent-Type: %s\r\nContent-Range: bytes %d-%d/%d\r\n\r\n"):format(
-            boundary, file_type, r[1], r[2], info.size) .. (f:read(r[2] - r[1] + 1) or "") .. "\r\n"
+    for i, r in ipairs(ranges) do
+        parts[#parts + 1] = (i > 1 and "\r\n" or "") .. ("--%s\r\nContent-Type: %s\r\nContent-Range: bytes %d-%d/%d\r\n\r\n"):format(
+            boundary, file_type, r[1], r[2], info.size)
+        parts[#parts + 1] = {path = path, offset = r[1], length = r[2] - r[1] + 1}
     end
-    f:close()
-    parts[#parts + 1] = "--" .. boundary .. "--\r\n"
-    res.body = table.concat(parts)
+    parts[#parts + 1] = "\r\n--" .. boundary .. "--\r\n"
+    res.parts = parts
     return res
 end
 
@@ -972,6 +1061,15 @@ function Context:xml(element)
     return response(self, xml.encode(element), "application/xml; charset=utf-8")
 end
 
+-- A view name stays inside the views (no "..", not absolute).
+local function safe_name(name)
+    if type(name) ~= "string" or name:sub(1, 1) == "/" or name:find("%z") then return false end
+    for seg in name:gmatch("[^/]+") do
+        if seg == ".." then return false end
+    end
+    return true
+end
+
 -- The app's template family (compiled templates, cached).
 local function views(app)
     local v = app._views
@@ -980,9 +1078,15 @@ local function views(app)
     local loader
     if type(source) == "string" then
         local dir = source
-        loader = function(name) return fs.read(dir .. "/" .. name) end
+        loader = function(name)
+            if safe_name(name) then return fs.read(dir .. "/" .. name) end
+            return nil, "a view name may not leave the views"
+        end
     elseif type(source) == "table" and type(source.read) == "function" then
-        loader = function(name) return source:read(name) end
+        loader = function(name)
+            if safe_name(name) then return source:read(name) end
+            return nil, "a view name may not leave the views"
+        end
     else
         error("http: views: a directory or a file system (@std.embed) expected", 0)
     end
@@ -1045,7 +1149,10 @@ function Redirect:back(fallback, status)
     local referer = self.c.request.headers.referer
     local base = self.c:base_url()
     if referer and (referer == base or referer:sub(1, #base + 1) == base .. "/") then
-        return redirect_to(self.c, referer:sub(#base + 1) ~= "" and referer:sub(#base + 1) or "/", status)
+        local rest = referer:sub(#base + 1)
+        if rest == "" then rest = "/" end
+        -- "//evil.com" or "/\evil.com" would be another host to a browser.
+        if not rest:match("^/[/\\]") then return redirect_to(self.c, rest, status) end
     end
     return redirect_to(self.c, fallback or "/", status)
 end

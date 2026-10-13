@@ -844,6 +844,11 @@ static int core_spawn(lua_State *L) {
         int n = (int)lua_objlen(L, 11);
         if (n > 64)
             return luaL_argerror(L, 11, "at most 64 descriptors");
+        for (int i = 1; i <= n; ++i) { /* all checked before any is copied (no leak on an error) */
+            lua_rawgeti(L, 11, i);
+            luaL_checkinteger(L, -1);
+            lua_pop(L, 1);
+        }
         for (int i = 1; i <= n; ++i) {
             lua_rawgeti(L, 11, i);
             int fd = (int)luaL_checkinteger(L, -1);

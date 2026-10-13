@@ -18,7 +18,9 @@ local function command()
     local exe = assert(env.executable())
     local script = arg and arg[0]
     local cmd = {exe}
-    local own = script and fs.realpath(script)
+    -- A binary started through PATH has a bare name in arg[0].
+    local own = script and (fs.realpath(script) or (not script:find("/", 1, true) and process.which(script)
+        and fs.realpath(process.which(script))))
     if not (own and own == fs.realpath(exe)) then
         cmd[#cmd + 1] = "run"
         cmd[#cmd + 1] = script
@@ -27,9 +29,19 @@ local function command()
     return cmd
 end
 
----Whether this process is a worker started by a supervisor.
+local worker, worker_fds
+
+---This process's worker number, when a supervisor started it, and how
+---many sockets it passed. The variables are read once and removed, so a
+---program the app starts does not take itself for a worker (review).
 function M.worker_id()
-    return tonumber(os.getenv("LUNA_HTTP_WORKER") or "")
+    if worker == nil then
+        worker = tonumber(os.getenv("LUNA_HTTP_WORKER") or "") or false
+        worker_fds = tonumber(os.getenv("LUNA_HTTP_FDS") or "")
+        env.unset("LUNA_HTTP_WORKER")
+        env.unset("LUNA_HTTP_FDS")
+    end
+    return worker or nil, worker_fds
 end
 
 ---Runs the supervisor: `listeners` (bound, plain) are passed to `count`
@@ -96,6 +108,7 @@ function M.supervise(settings, listeners, count, hooks)
     end
 
     start_generation()
+    settings.stop_workers = function() async.spawn({detached = true}, stop_all) end
     for _, name in ipairs({"INT", "TERM"}) do
         async.spawn({detached = true}, function()
             async.signal(name)

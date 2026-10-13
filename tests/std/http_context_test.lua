@@ -212,3 +212,17 @@ test.describe("errors in handlers", function()
         test.eq({res.status, res:body()}, {409, "taken"})
     end)
 end)
+
+test.describe("found by the server's review", function()
+    test("an X-Forwarded-For entry that does not parse is not skipped; ip:port is read; Proto is the rightmost", function()
+        local base = probe("GET", "/", function(c) return {c:ip(), c:scheme()} end,
+                           {listen = {proxy = {trusted = {"127.0.0.1"}}}})
+        local function get(xff, proto)
+            return assert(assert(client.fetch(base .. "/", {headers = {["X-Forwarded-For"] = xff,
+                                                                        ["X-Forwarded-Proto"] = proto}})):json())
+        end
+        test.eq(get("6.6.6.6, 5.5.5.5:4711", "https, http"), {"5.5.5.5", "http"})
+        test.eq(get("6.6.6.6, unknown", "http"), {"127.0.0.1", "http"})
+        test.eq(get("[2001:db8::1]:443", "https"), {"2001:db8::1", "https"})
+    end)
+end)
