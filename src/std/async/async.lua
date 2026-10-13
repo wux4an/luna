@@ -73,32 +73,64 @@ Task.__index = Task
 local main_task = setmetatable({name = "main", status = "running", scopes = {}, shield = 0}, Task)
 local current = main_task
 
-local function heap_push(entry)
-    timers[#timers + 1] = entry
-    local i = #timers
+-- The timers' heap: each entry knows its place (`entry.i`), so a timer
+-- that is cancelled leaves at once (a connection's idle timeout cancelled
+-- thousands of times a second would otherwise stay until it is due).
+local function heap_swap(a, b)
+    local ea, eb = timers[a], timers[b]
+    timers[a], timers[b] = eb, ea
+    eb.i, ea.i = a, b
+end
+
+local function heap_up(i)
     while i > 1 do
         local parent = math.floor(i / 2)
         if timers[parent].at <= timers[i].at then break end
-        timers[parent], timers[i] = timers[i], timers[parent]
+        heap_swap(parent, i)
         i = parent
     end
 end
 
+local function heap_down(i)
+    local n = #timers
+    while true do
+        local smallest, l, r = i, i * 2, i * 2 + 1
+        if l <= n and timers[l].at < timers[smallest].at then smallest = l end
+        if r <= n and timers[r].at < timers[smallest].at then smallest = r end
+        if smallest == i then break end
+        heap_swap(smallest, i)
+        i = smallest
+    end
+end
+
+local function heap_push(entry)
+    local i = #timers + 1
+    timers[i] = entry
+    entry.i = i
+    heap_up(i)
+end
+
+-- Takes `entry` out of the heap (if it is still there).
+local function heap_remove(entry)
+    local i = entry.i
+    if not i or timers[i] ~= entry then return end
+    entry.i = nil
+    local n = #timers
+    if i == n then
+        timers[n] = nil
+        return
+    end
+    local last = timers[n]
+    timers[n] = nil
+    timers[i] = last
+    last.i = i
+    heap_up(i)
+    heap_down(last.i)
+end
+
 local function heap_pop()
     local top = timers[1]
-    local last = table.remove(timers)
-    if #timers > 0 then
-        timers[1] = last
-        local i = 1
-        while true do
-            local smallest, l, r = i, i * 2, i * 2 + 1
-            if timers[l] and timers[l].at < timers[smallest].at then smallest = l end
-            if timers[r] and timers[r].at < timers[smallest].at then smallest = r end
-            if smallest == i then break end
-            timers[smallest], timers[i] = timers[i], timers[smallest]
-            i = smallest
-        end
-    end
+    heap_remove(top)
     return top
 end
 
@@ -127,14 +159,14 @@ end
 local function add_timer(at, wait, ...)
     local entry = {at = at, wait = wait, values = pack(...)}
     heap_push(entry)
-    return function() entry.dead = true end
+    return function() heap_remove(entry) end
 end
 
 -- A timer that calls fn at `at` (a timeout cancelling its scope).
 local function add_callback(at, fn)
     local entry = {at = at, fn = fn}
     heap_push(entry)
-    return function() entry.dead = true end
+    return function() heap_remove(entry) end
 end
 
 -- Queues of waits (channels, semaphores, events): first come, first
@@ -186,6 +218,16 @@ end
 -- Waits ---------------------------------------------------------------------------
 
 local pump
+
+-- A wait's description (`what` may be a function that makes it).
+local function describe(wait)
+    local what = wait and wait.what
+    if type(what) == "function" then
+        what = what()
+        wait.what = what
+    end
+    return what
+end
 
 -- The current task waits: `register(wait)` installs what will fire it and
 -- returns a clean-up (or false, message, code when it cannot: then that is
@@ -478,7 +520,7 @@ local function step(target)
         if ready_head <= ready_tail then return end
         if target and not target.fired then
             error(("async: deadlock: the main code waits for %s and no task, timer or descriptor can wake it")
-                :format(target.what or "something"), 0)
+                :format(describe(target) or "something"), 0)
         end
         return
     end
@@ -522,6 +564,9 @@ end
 -- Waits for the first of `list` ({fd, "r" | "w", ...}) to be ready: fd and
 -- its mode, or nil, message, code ("timeout", or the poller's refusal).
 ---@return integer|nil, string?, string?
+local TIMEOUT_MESSAGES = {ready = "async.ready: timeout", readable = "async.readable: timeout",
+                          writable = "async.writable: timeout"}
+
 local function wait_fds(list, timeout, func)
     if type(list) ~= "table" or #list == 0 then
         error(("bad argument #1 to '%s' (a descriptor and a mode expected)"):format(func), 3)
@@ -540,8 +585,13 @@ local function wait_fds(list, timeout, func)
         end
     end
     if timeout ~= nil then check_seconds(timeout, 2, func, 3) end
-    local what = {}
-    for i = 1, #list, 2 do what[#what + 1] = ("%d%s"):format(list[i], list[i + 1]) end
+    -- What the task waits for, described only when someone asks (a dump, a
+    -- deadlock): waits on sockets happen thousands of times a second.
+    local function what()
+        local parts = {}
+        for i = 1, #list, 2 do parts[#parts + 1] = ("%d%s"):format(list[i], list[i + 1]) end
+        return ("%s %s"):format(func, table.concat(parts, " "))
+    end
     return suspend(function(wait)
         local added = {}
         local function undo()
@@ -564,13 +614,13 @@ local function wait_fds(list, timeout, func)
         end
         local cancel_timer
         if timeout then
-            cancel_timer = add_timer(now() + timeout, wait, nil, ("async.%s: timeout"):format(func), "timeout")
+            cancel_timer = add_timer(now() + timeout, wait, nil, TIMEOUT_MESSAGES[func], "timeout")
         end
         return function()
             undo()
             if cancel_timer then cancel_timer() end
         end
-    end, ("%s %s"):format(func, table.concat(what, " ")))
+    end, what)
 end
 
 ---Waits until one of the descriptors is ready: `list` is `{fd, "r" | "w",
@@ -1458,7 +1508,7 @@ function async.tasks()
     local list = {}
     for task in pairs(live) do
         list[#list + 1] = {name = task.name, id = task.id, status = task.status,
-                           waiting_for = task.waiting and task.waiting.what or nil}
+                           waiting_for = describe(task.waiting)}
     end
     table.sort(list, function(a, b) return a.id < b.id end)
     for _, t in ipairs(list) do t.id = nil end
@@ -1513,7 +1563,7 @@ function async.dump()
     local lines = {}
     for task in pairs(live) do
         lines[#lines + 1] = ("task %q (%s%s)\n%s"):format(task.name, task.status,
-            task.waiting and (", waiting for " .. tostring(task.waiting.what)) or "",
+            task.waiting and (", waiting for " .. tostring(describe(task.waiting))) or "",
             debug.traceback(task.co, "", 0):gsub("^\n", ""))
     end
     table.sort(lines)

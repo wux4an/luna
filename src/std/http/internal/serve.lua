@@ -32,7 +32,8 @@ local NO_BODY = {[204] = true, [304] = true}
 -- Headers that frame the message: the writer makes them, a handler's own
 -- are dropped (review: a handler's Transfer-Encoding next to the
 -- generated Content-Length desynchronizes a proxy).
-local FRAMING = {"Transfer-Encoding", "Content-Length", "Connection", "Keep-Alive", "Upgrade", "Trailer"}
+local FRAMING = {["transfer-encoding"] = true, ["content-length"] = true, connection = true, ["keep-alive"] = true,
+                 upgrade = true, trailer = true}
 
 -- The least rate a client must read a file at (bytes per second): a slow
 -- reader cannot hold a connection forever with a big file.
@@ -63,10 +64,16 @@ end
 local function write_response(conn, request, res, close, write_timeout)
     local h = res.headers
     local status = res.status
-    for _, name in ipairs(FRAMING) do
-        if headers.has(h, name:lower()) then h:remove(name) end
+    -- One pass: framing headers out, Date found.
+    local lowers, framed, dated = h._lower, false, false
+    for i = 1, h._n do
+        local name = lowers[i]
+        if FRAMING[name] then framed = true elseif name == "date" then dated = true end
     end
-    if not headers.has(h, "date") then headers.append(h, "Date", date()) end
+    if framed then
+        for name in pairs(FRAMING) do h:remove(name) end
+    end
+    if not dated then headers.append(h, "Date", date()) end
     if close then headers.append(h, "Connection", "close") end
     local opts = {timeout = write_timeout}
     local head_only = request.method == "HEAD" or NO_BODY[status] or status < 200
@@ -149,7 +156,19 @@ local function serve_requests(server, conn, info, dispatch, entry)
     local first = true
     while not server.closing do
         entry.idle = true
-        local request, message, code, kind = reader:head(timeouts.header, first and timeouts.header or timeouts.idle)
+        local request, message, code, kind
+        if server.sweeping then
+            -- The wait has no timer of its own: the server's sweep closes the
+            -- connection at its deadline (idle until the first byte, then the
+            -- header timeout), which is cheaper than a timer per request.
+            entry.deadline = time.monotonic() + (first and timeouts.header or timeouts.idle)
+            reader.on_first_byte = function() entry.deadline = time.monotonic() + timeouts.header end
+            request, message, code, kind = reader:head()
+            entry.deadline = nil
+            if not request and entry.timed_out then message, code = nil, nil end
+        else
+            request, message, code, kind = reader:head(timeouts.header, first and timeouts.header or timeouts.idle)
+        end
         first = false
         entry.idle = false
         if not request then
@@ -164,7 +183,7 @@ local function serve_requests(server, conn, info, dispatch, entry)
             refuse(conn, 400, "upgrades are not served here")
             return
         end
-        local expect = request.headers.expect
+        local expect = headers.first(request.headers, "expect")
         -- An HTTP/1.0 client's Expect is ignored (RFC 9110 §10.1.1).
         if request.version ~= "1.1" then expect = nil end
         if expect and expect:lower() ~= "100-continue" then
@@ -185,7 +204,11 @@ local function serve_requests(server, conn, info, dispatch, entry)
         -- A stream to an HTTP/1.0 client ends with the connection: it has
         -- no chunks to mark its end (review).
         if res.stream and request.version ~= "1.1" then keep = false end
-        if (res.headers:get("Connection") or ""):lower():find("close", 1, true) then keep = false end
+        -- A handler's "Connection: close" is honored (the header itself is
+        -- the writer's to make).
+        if headers.has(res.headers, "connection") and res.headers:get("Connection"):lower():find("close", 1, true) then
+            keep = false
+        end
         if keep and reader.in_body then
             local left, deadline = 262144, time.monotonic() + 1
             while reader.in_body do
@@ -322,6 +345,25 @@ function M.open(addresses, opts)
     local list, message, code = M.bind(addresses, opts)
     if not list then return nil, message, code end
     return M.secure(list, opts)
+end
+
+-- Closes the connections whose deadline passed, every quarter second,
+-- until the server closes.
+function M.sweep(server)
+    server.sweeping = true
+    return async.spawn({detached = true}, function()
+        while not server.closing do
+            async.sleep(0.25)
+            local now = time.monotonic()
+            for entry in pairs(server.connections) do
+                if entry.deadline and now > entry.deadline then
+                    entry.timed_out = true
+                    entry.deadline = nil
+                    entry.conn:close()
+                end
+            end
+        end
+    end)
 end
 
 -- Accepts on every listener until they close, at most `max_connections`

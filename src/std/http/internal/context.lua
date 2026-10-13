@@ -728,7 +728,9 @@ end
 
 local function response(self, body, content_type)
     local h = self._headers
-    if content_type and not h:get("Content-Type") then h:set("Content-Type", content_type) end
+    if content_type and (h._n == 0 or not headers.has(h, "content-type")) then
+        headers.append(h, "Content-Type", content_type)
+    end
     return setmetatable({status = self._status or 200, headers = h, body = body}, Response)
 end
 M.response = response

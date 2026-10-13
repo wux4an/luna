@@ -26,6 +26,7 @@ local READ = 65536
 ---@field trailers std.http.headers?
 ---@field upgraded boolean?
 ---@field received boolean?
+---@field on_first_byte fun()?
 local Reader = {}
 Reader.__index = Reader
 
@@ -43,6 +44,7 @@ local function fill(self, deadline)
         if message then return nil, message, code end
         return nil
     end
+    if not self.received and self.on_first_byte then self.on_first_byte() end
     self.received = true
     if self.pos > #self.data then
         self.data, self.pos = data, 1

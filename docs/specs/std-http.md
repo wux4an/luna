@@ -1046,6 +1046,16 @@ Proposed here:
     next target only when one cannot be reached, and answers 502 or 504.
     WebSocket proxying comes with WebSocket (T20).
 
+36. Speed: a connection's wait for its next request has no timer of its
+    own; one sweep per server, every quarter second, closes the
+    connections past their deadline (idle, then the header timeout from
+    the first byte). Hot paths read headers without method lookups and
+    each app's root handler is made once. On the development machine
+    (one core, the benchmark of tests/std/http_data/bench/): about 8,000
+    hello-world requests per second, against about 15,000 for a raw
+    @std.net echo of the same bytes; the rest is HTTP's own work (the
+    parser's head, the context, routing, the response).
+
 ## Open questions
 
 - The exact versions are confirmed when each part starts (llhttp,
