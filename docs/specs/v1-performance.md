@@ -1,9 +1,10 @@
 # Spec: performance for the V1 pre-release (`@std.async`, `@std.net`, `@std.http`)
 
-Status: **draft** (2026-10-13), for the V1 pre-release; the working
-`@std.http` (docs/specs/std-http.md) stays as it is until then. Needs the
-user's approval of decision 3 (Lua 5.1.5 patched with C stacks per
-coroutine) before any work starts.
+Status: **approved direction** (2026-10-13), for the V1 pre-release; the
+working `@std.http` (docs/specs/std-http.md) stays as it is until then.
+The user approved moving luna to **Lua 5.4** (decision 3) as the
+pre-release's first phase; decision 9 and the TechEmpower question are
+still open.
 
 ## Objective
 
@@ -104,16 +105,16 @@ the Lua that remains (the handler) must not pay for emulation layers.
          │ (radix tree in C), lazy context, response buffer, writev   │
          │   │  only the matched route's middlewares and handler      │
          │   ▼                                                        │
-         │ Lua fiber (a coroutine with its own C stack): handler,     │
-         │ middlewares; native pcall; waits yield straight to the loop│
+         │ Lua 5.4 coroutine: handler, middlewares; native pcall;     │
+         │ waits yield straight to the loop                           │
          └────────────────────────────────────────────────────────────┘
 ```
 
 Five layers, each measurable alone, each a phase of the plan:
 
 1. **An allocator for Lua states** (decision 2).
-2. **Fibers: coroutines with their own C stacks** (decision 3): native
-   `pcall`, and yields that cross C calls, metamethods and iterators.
+2. **Lua 5.4** (decision 3): native yields through `pcall`, metamethods
+   and iterators, a faster VM, 64-bit integers.
 3. **The event loop in C** (decisions 4–6).
 4. **The native HTTP/1 connection** (decisions 7–13).
 5. **Several cores** (decision 14), then HTTP/2 on the same context
@@ -158,49 +159,64 @@ Five layers, each measurable alone, each a phase of the plan:
        as a follow-up if C-side allocation shows up after phase 4);
      - tuning mallocng (not configurable).
 
-3. **Fibers: every coroutine runs on a C stack of its own** (Lua 5.1.5
-   patched).
-   - **How:**
-     - `lua_resume` switches to the coroutine's stack;
-     - `lua_yield` from any depth switches back;
-     - a C function, a metamethod, a `for` iterator or a `pcall` between
-       them no longer matters.
-     - This is what Coco did for Lua 5.1 (LuaJIT 1.x's patch), and what
-       Go does for goroutines.
-   - **Stacks:**
-     - `mmap`'d with a guard page and committed lazily: 64 KB reserved,
-       a few KB touched;
-     - pooled, like today's protected-call coroutines.
-   - **The switch:** a few instructions of assembly per architecture
-     (x86_64, aarch64, riscv64). musl has no `makecontext`.
+3. **luna moves from Lua 5.1.5 to Lua 5.4** (the latest 5.4 release,
+   pinned in scripts/deps.lock; 5.4.9 today). Approved by the user on
+   2026-10-13, after the measurements in "Lua 5.1, 5.4 and 5.5
+   measured".
+   - **Why:**
+     - Lua 5.4 yields through `pcall`, `xpcall`, metamethods and `for`
+       iterators natively, ~0.17 µs against the ~2.9 µs of luna's
+       emulation;
+     - its resume/yield is ~0.12 µs against luna's ~1.5 µs;
+     - the VM is 15–45 % faster on most operations;
+     - it brings 64-bit integers, `<close>` variables, a generational
+       GC and native bitwise operators.
+     - And the move is cheapest now: after V1 it would break users'
+       code.
    - **What it removes:**
-     - the Lua `pcall`/`xpcall`/`coroutine.resume` wrappers of the
-       runtime: they become the native ones everywhere;
-     - std-async.md's decisions 10, 14 and 17: waits work in `for`
-       iterators and metamethods, and `xpcall`'s handler runs at the
-       error point.
-   - **Expected:**
-     - ~3 µs per protected call;
-     - a resume/yield near stock Lua's 0.2 µs instead of 2 µs;
-     - simpler `@std.async`.
-   - **How the patch is kept:**
-     - a patch file, applied when deps.lock fetches Lua; Lua is still
-       never committed;
-     - a new `patch` key in scripts/deps.lock;
-     - covered by the Lua test suite of the project and by a stress test
-       of yields from every kind of C boundary.
-
-   This is the one decision that changes something AGENTS.md calls
-   fixed ("deps/ … do not modify"). It needs the user's approval.
-
-   Considered:
-   - **Lua 5.4** (yieldable pcall through continuations, a faster VM, a
-     generational GC): it changes the language luna runs. Rejected for
-     V1.
-   - **LuaJIT:** no riscv64, and luna's toolchain reads Lua 5.1.5's
-     internals. Rejected.
-   - **Keeping the wrappers and only calling `pcall` less often:** the
-     user's handlers and middlewares use `pcall` freely. Rejected.
+     - the runtime's yield pass-through (`luna.yield`: the Lua
+       `pcall`/`xpcall`/`coroutine.resume` wrappers and their pooled
+       coroutines);
+     - the native `yieldable()` (now `coroutine.isyieldable`);
+     - std-async.md's decisions 10, 14, 16 and 17: waits work in `for`
+       iterators and metamethods, `xpcall`'s handler runs at the error
+       point, and a generator yields inside `pcall` as Lua does.
+     - C functions that call Lua and must let waits through use
+       `lua_callk`/`lua_pcallk` (those of @std that take callbacks).
+   - **What it changes:**
+     - **The language luna runs:**
+       - integer and float subtypes: `tostring(3.0)` is `"3.0"`, and
+         `//` exists;
+       - `_ENV` in place of `setfenv`/`getfenv`;
+       - `table.unpack`, `load` for strings;
+       - no `module`, no `math.pow`.
+     - **Docs and tooling:** README, AGENTS.md, LuaLS's `runtime.version`
+       and the projects `luna init` makes.
+   - **Work:**
+     - `src/core/compiler.c` reads 5.4's `Proto` and opcodes: the
+       detection of `require` and `@std.embed` calls on bytecode;
+       `string.dump`'s format;
+     - every native module's C API (`luaL_register` → `luaL_setfuncs`/
+       `luaL_newlib`, `lua_objlen` → `lua_rawlen`, environments);
+     - the Lua of `@std` and `src/cmd/`;
+     - `@std.int64` over native integers;
+     - `@std.bit` kept as a compatibility module over the operators;
+     - the JSON, TOML and YAML integer/float rules;
+     - every test.
+     - Bytecode in binaries keeps its rule: only targets with the host's
+       format.
+   - **Considered:**
+     - **A patched Lua 5.1.5 with a C stack per coroutine (Coco's way):**
+       - it solves only the yields;
+       - it keeps a patch and assembly for three architectures;
+       - it gives none of 5.4's speed or features.
+     - **Lua 5.5:**
+       - similar speed in these measurements, except tables built
+         faster;
+       - it is recent;
+       - it brings another break (read-only `for` variables).
+       - It is a candidate after V1, not for it.
+     - **LuaJIT:** no riscv64. Rejected.
 
 4. **The event loop moves to C**:
    - the ready queue, the timer heap (today in async.lua) and the map
@@ -347,8 +363,8 @@ Five layers, each measurable alone, each a phase of the plan:
 
 | Phase | Work | Expected after it (one CPU) |
 |---|---|---|
-| 1 | Allocator for Lua states (decision 2) | http ~9–10k |
-| 2 | Fibers with C stacks; wrappers removed (decision 3) | http ~13–15k |
+| 1 | Lua 5.4: the VM, the C API of every module, compiler.c, @std, tests; the yield wrappers removed (decision 3) | http ~11–13k |
+| 2 | Allocator for Lua states (decision 2) | http ~13–15k |
 | 3 | Event loop in C, epoll ET (decisions 4–6) | raw ≥ 60k, http ~18–20k |
 | 4 | Native HTTP/1 connection, router, context, response (7–13) | http ≥ 40k |
 | 5 | SO_REUSEPORT workers, 4-CPU benchmark (14) | ≥ 1.2 × Go on 4 CPUs |
@@ -356,8 +372,9 @@ Five layers, each measurable alone, each a phase of the plan:
 | 7 | Review, interop, two-machine benchmark, docs | pre-release |
 
 The expected column is an estimate, made from the profile:
-- Phase 1 removes most of the allocator's share.
-- Phase 2 removes the four protected calls and the slow switch.
+- Phase 1 removes the four emulated protected calls and the slow
+  switch, and speeds up the VM.
+- Phase 2 removes most of the allocator's share.
 - Phase 3 removes the Lua scheduler and a third of the syscalls.
 - Phase 4 removes the HTTP work in Lua.
 
@@ -401,23 +418,6 @@ Readings:
 
 ## Open questions (for the user)
 
-- **Lua 5.4 instead of patching 5.1 (decision 3):**
-  - **What 5.4 already does natively:**
-    - it yields through `pcall`, metamethods and `for` iterators;
-    - it has 64-bit integers, `<close>` variables, a generational GC,
-      and a VM 15–45 % faster.
-  - **What it costs:**
-    - the language luna runs changes (integer and float subtypes,
-      `_ENV` in place of `setfenv`, `table.unpack`…);
-    - compiler.c's bytecode reader is rewritten for 5.4's opcodes;
-    - the C API of every native module is ported;
-    - every test is reviewed.
-
-  If the answer is yes, decision 3 becomes "Lua 5.4" and the patch is
-  not needed.
-- **Decision 3, if Lua stays at 5.1:** may Lua 5.1.5 be patched (a patch file applied at
-  fetch, never committed sources) to give coroutines their own C
-  stacks? It is the change with the biggest effect on everything async.
 - **Decision 9:** is it acceptable that a context used after its
   request raises, instead of working by accident?
 - The target uses Go's numbers from this machine. Should the
