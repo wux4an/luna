@@ -220,3 +220,11 @@ threads. Runs as a binary on the three targets.
     second security review): a server's accepting task and handshakes
     serve later `accept` calls, so a timeout around one call must not
     cancel them; the module stops them itself (`server:close()`).
+29. Speed for servers (found with @std.http's benchmark): inside a
+    coroutine, `pcall` reuses the coroutines it runs calls in (a pool of
+    at most 32: one whose call returned waits for the next; one whose
+    call failed is dropped), instead of creating one per call; a timer
+    that is cancelled leaves the heap at once (each entry knows its
+    place), so idle timeouts cancelled thousands of times a second do not
+    pile up; a wait's description is made only when someone reads it (a
+    dump, a deadlock).

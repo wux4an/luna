@@ -148,6 +148,16 @@ local M = {}
 M.append = append
 M.methods = methods
 
+---The first value of the lower-case `lower`, or nil: for @std.http's own
+---hot paths (no method lookup, no case folding).
+function M.first(self, lower)
+    local lowers = self._lower
+    for i = 1, self._n do
+        if lowers[i] == lower then return self._values[i] end
+    end
+    return nil
+end
+
 ---A headers value of lists the native parser made ({_names, _lower,
 ---_values, _n}).
 function M.wrap(t)

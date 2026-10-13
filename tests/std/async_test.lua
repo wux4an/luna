@@ -566,3 +566,30 @@ async.sleep(0)
         test.eq(quiet.stderr, "")
     end)
 end)
+
+test.describe("protected calls reuse their coroutines", function()
+    test("results, nils, errors, waits inside and nesting, many times over", function()
+        local async = require("@std.async")
+        async.spawn(function()
+            for i = 1, 200 do
+                test.eq({pcall(function(a, b) return a, nil, b end, i, "x")}, {true, i, nil, "x"})
+                local ok, err = pcall(error, "bad " .. i, 0)
+                test.eq({ok, err}, {false, "bad " .. i})
+                test.eq({pcall(function() async.sleep(0) return "waited" end)}, {true, "waited"})
+                test.eq({pcall(function() return pcall(function() return select("#", nil, nil) end) end)},
+                        {true, true, 2})
+            end
+        end):wait()
+    end)
+
+    test("a cancellation reaches a pooled pcall as its error, as with any pcall", function()
+        local async = require("@std.async")
+        local caught
+        async.timeout(0.05, function()
+            pcall(function() async.sleep(0) end)          -- a coroutine goes back to the pool
+            local ok, err = pcall(function() async.sleep(1) end)
+            caught = {ok, async.is_cancelled(err)}
+        end)
+        test.eq(caught, {false, true})
+    end)
+end)

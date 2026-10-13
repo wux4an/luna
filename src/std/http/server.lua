@@ -10,6 +10,7 @@ local context = require("@std.http.internal.context")
 local http = require("@std.http")
 local options = require("@std.http.internal.options")
 local router = require("@std.http.internal.router")
+local headers_first = require("@std.http.internal.headers").first
 local url = require("@std.url")
 local serve = require("@std.http.internal.serve")
 
@@ -54,7 +55,7 @@ end
 
 -- Calls `fn(c, next)`: always a response (errors answered here).
 local function invoke(app, c, fn, nxt)
-    local ok, result = xpcall(function() return fn(c, nxt) end, traceback)
+    local ok, result = pcall(fn, c, nxt)
     if not ok then
         -- A cancellation (a timeout around the handler, a shutdown) is not
         -- the handler's error: it goes on to whoever cancelled.
@@ -103,7 +104,10 @@ M._canonical = canonical
 local route_and_run
 
 -- The middlewares added with `use` that apply to the request.
+local NONE = {}
+
 local function uses_of(app, c)
+    if #app.uses == 0 then return NONE end
     local uses = {}
     local segs
     for _, use in ipairs(app.uses) do
@@ -147,7 +151,7 @@ function route_and_run(app, c)
         return chain(app, c, parent_uses, 1, enter)
     end
     local request = c.request
-    local route, params, domain = app.router:match(request.method, c:path(), request.headers.host)
+    local route, params, domain = app.router:match(request.method, c:path(), headers_first(request.headers, "host"))
     local uses = uses_of(app, c)
     local final
     if route then
@@ -202,9 +206,14 @@ local function dispatch(app, request, info)
     end
     local c = context.new(app, request, info)
     local res
+    local root = app._root
+    if not root then
+        root = function(cc) return route_and_run(app, cc) end
+        app._root = root
+    end
     local function run()
-        if #app.pres == 0 then return invoke(app, c, function(cc) return route_and_run(app, cc) end) end
-        return chain(app, c, app.pres, 1, function(cc) return route_and_run(app, cc) end)
+        if #app.pres == 0 then return invoke(app, c, root) end
+        return chain(app, c, app.pres, 1, root)
     end
     local limit = info.settings and info.settings.timeouts.handler
     if limit then
@@ -688,6 +697,7 @@ function App:listen(addr, opts)
         local host, port = l.server:address()
         info.addresses[#info.addresses + 1] = {host = host, port = port}
     end
+    settings.sweeper = serve.sweep(settings)
     settings.accepting = serve.accept_loop(settings, listeners, handle)
     for _, name in ipairs({"INT", "TERM"}) do
         settings[name] = async.spawn({detached = true}, function()
