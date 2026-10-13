@@ -259,3 +259,117 @@ test.describe("open", function()
         test.raises(function() st:one() end, "closed")
     end)
 end)
+
+local function accounts()
+    local db = mem()
+    assert(db:exec([[CREATE TABLE a (id INTEGER PRIMARY KEY, balance INTEGER NOT NULL CHECK (balance >= 0));
+                    INSERT INTO a VALUES (1, 100), (2, 0);]]))
+    return db
+end
+
+local function balances(db)
+    return {db:value("SELECT balance FROM a WHERE id = 1"), db:value("SELECT balance FROM a WHERE id = 2")}
+end
+
+test.describe("transactions", function()
+    test("commit: fn's values, or true", function()
+        local db = accounts()
+        local ok = db:transaction(function(tx)
+            tx:run("UPDATE a SET balance = balance - 30 WHERE id = 1")
+            tx:run("UPDATE a SET balance = balance + 30 WHERE id = 2")
+        end)
+        test.eq({ok, balances(db), db.conn:autocommit()}, {true, {70, 30}, true})
+        test.eq({db:transaction(function() return "x", 2 end)}, {"x", 2})
+    end)
+
+    test("a failed call inside is never committed, even when fn ignores it", function()
+        local db = accounts()
+        local ok, message, code, detail = db:transaction(function(tx)
+            tx:run("UPDATE a SET balance = balance + 500 WHERE id = 2")
+            tx:run("UPDATE a SET balance = balance - 500 WHERE id = 1")     -- CHECK fails: raises inside
+            return true
+        end)
+        test.eq({ok, code, detail, balances(db)}, {nil, "constraint", "check", {100, 0}})
+        test.ok(message:find("CHECK", 1, true), message)
+    end)
+
+    test("fn raising: rollback, the error goes on; fn returning nil, err: rollback, returned", function()
+        local db = accounts()
+        test.raises(function()
+            db:transaction(function(tx)
+                tx:run("UPDATE a SET balance = 0 WHERE id = 1")
+                error("boom")
+            end)
+        end, "boom")
+        test.eq({balances(db), db.conn:autocommit()}, {{100, 0}, true})
+        local a, b = db:transaction(function(tx)
+            tx:run("UPDATE a SET balance = 0 WHERE id = 1")
+            return nil, "not enough money"
+        end)
+        test.eq({a, b, balances(db)}, {nil, "not enough money", {100, 0}})
+    end)
+
+    test("a COMMIT that fails (a deferred foreign key) rolls back: never left open", function()
+        local db = mem()
+        assert(db:exec([[CREATE TABLE p (id INTEGER PRIMARY KEY);
+                        CREATE TABLE c (p INTEGER REFERENCES p (id) DEFERRABLE INITIALLY DEFERRED);]]))
+        local ok, _, code, detail = db:transaction(function(tx) tx:run("INSERT INTO c VALUES (9)") end)
+        test.eq({ok, code, detail, db.conn:autocommit()}, {nil, "constraint", "foreign_key", true})
+        test.eq(db:value("SELECT count(*) AS n FROM c"), 0)
+    end)
+
+    test("nested calls are savepoints", function()
+        local db = accounts()
+        local ok = db:transaction(function(tx)
+            tx:run("UPDATE a SET balance = 90 WHERE id = 1")
+            local inner, _, code = tx:transaction(function(t2)
+                t2:run("UPDATE a SET balance = 80 WHERE id = 1")
+                t2:run("UPDATE a SET balance = -1 WHERE id = 1")             -- fails: only the inner part goes
+            end)
+            test.eq({inner, code}, {nil, "constraint"})
+            tx:transaction(function(t2) t2:run("UPDATE a SET balance = 5 WHERE id = 2") end)
+        end)
+        test.eq({ok, balances(db)}, {true, {90, 5}})
+    end)
+
+    test("when SQLite rolls the whole transaction back, nothing is rolled back twice", function()
+        local db = accounts()
+        assert(db:exec([[CREATE TRIGGER stop BEFORE UPDATE ON a WHEN NEW.balance = 7
+                        BEGIN SELECT RAISE(ROLLBACK, 'stopped'); END;]]))
+        local ok, message, code = db:transaction(function(tx)
+            tx:run("UPDATE a SET balance = 50 WHERE id = 1")
+            local inner, m = tx:transaction(function(t2) t2:run("UPDATE a SET balance = 7 WHERE id = 2") end)
+            test.eq(inner, nil)
+            test.ok(m:find("stopped", 1, true), m)
+        end)
+        test.eq({ok, code, balances(db), db.conn:autocommit()}, {nil, "constraint", {100, 0}, true})
+        test.ok(message:find("stopped", 1, true), message)
+    end)
+
+    test("modes; a COMMIT by hand inside raises", function()
+        local db = accounts()
+        for _, mode in ipairs({"deferred", "immediate", "exclusive"}) do
+            assert(db:transaction(function(tx) tx:run("UPDATE a SET balance = 1 WHERE id = 2") end, {mode = mode}))
+        end
+        test.raises(function() db:transaction(function() end, {mode = "eventually"}) end, "mode")
+        test.raises(function() db:transaction(function(tx) tx:exec("COMMIT") end) end, "ended")
+        test.eq(db.conn:autocommit(), true)
+    end)
+
+    test("another task's call during a transaction raises", function()
+        local async = require("@std.async")
+        local db = accounts()
+        local other
+        local ok = db:transaction(function(tx)
+            tx:run("UPDATE a SET balance = 1 WHERE id = 1")
+            other = async.spawn(function()
+                return pcall(db.run, db, "UPDATE a SET balance = 2 WHERE id = 2")
+            end)
+            async.sleep(0.01)
+        end)
+        local called, err = other:wait()
+        test.eq({ok, called}, {true, false})
+        test.ok(tostring(err):find("another task", 1, true), tostring(err))
+        test.eq(balances(db), {1, 0})
+    end)
+end)
