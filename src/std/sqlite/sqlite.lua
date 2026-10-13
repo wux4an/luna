@@ -671,6 +671,46 @@ function Connection:interrupt()
     self.conn:interrupt()
 end
 
+---Whether `sql` (one statement) only reads, or nil, message, code,
+---detail when it cannot be prepared. For drivers and tools: it prepares
+---the statement without running it.
+---
+---```lua
+---assert(db:readonly("SELECT 1"))   --> true
+---```
+---@param sql string
+---@return boolean|nil
+---@return string? message
+---@return string? code
+---@return string? detail
+function Connection:readonly(sql)
+    check(self, "readonly")
+    check_sql(sql, "readonly")
+    local st, release, code, detail = acquire(self, sql, "readonly")
+    if not st then return nil, release, code, detail end
+    local only = st:readonly()
+    release()
+    return only
+end
+
+local LIMITS = {length = true, sql_length = true, columns = true, expression_depth = true, compound_select = true,
+                variables = true, attached = true, trigger_depth = true}
+
+---One of the connection's limits: "variables" (bound values in a
+---statement), "length", "sql_length", "columns", "expression_depth",
+---"compound_select", "attached", "trigger_depth".
+---
+---```lua
+---print(db:limit("variables"))   --> 32766
+---```
+---@param name string
+---@return integer
+function Connection:limit(name)
+    check(self, "limit")
+    if not LIMITS[name] then bad("limit", ("unknown limit '%s'"):format(tostring(name))) end
+    return self.conn:limit(name)
+end
+
 ---Closes the connection: every statement finalized; twice is fine.
 function Connection:close()
     if getmetatable(self) ~= Connection then error("sqlite: close: not a connection", 2) end
@@ -733,6 +773,13 @@ function Statement:rows(...)
     if not st then return nil, message, code, detail end
     local owner = self.owner
     return new_rows({st = st, check = function() check_owner(owner, "rows", 3) end})
+end
+
+---Whether the statement only reads.
+---@return boolean
+function Statement:readonly()
+    if not self.st:open() then error("sqlite: readonly: the statement is closed (or its connection)", 2) end
+    return self.st:readonly()
 end
 
 ---Each column's `name` and declared `type` (absent for an expression).
