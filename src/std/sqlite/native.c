@@ -15,14 +15,224 @@
  *               ||--|| *
  */
 
+#include "std/errors.h"
+#include "std/int64.h"
 #include "std/std.h"
 
 #include "lauxlib.h"
 
 #include "sqlite3.h"
 
+#include <math.h>
+#include <stdint.h>
+#include <string.h>
+
 /* The core of @std.sqlite (docs/specs/std-sqlite.md): SQLite's
- * amalgamation (deps/sqlite/) behind connections and statements. */
+ * amalgamation (deps/sqlite/) behind connections and statements. Values
+ * are bound and pushed here, by the spec's table; rows are built here;
+ * sqlite.lua holds the API, the options, the cache and transactions.
+ *
+ * Lifetimes: a statement's environment holds its connection, so a
+ * connection outlives its statements; a connection's environment holds a
+ * weak table of its statements, finalized by close(). Connections close
+ * with sqlite3_close_v2, so a statement finalized later (by its __gc)
+ * never touches freed memory. */
+
+#define CONN_META "luna.sqlite.connection"
+#define STMT_META "luna.sqlite.statement"
+#define BLOB_META "luna.sqlite.blob"
+#define NULL_META "luna.sqlite.null"
+
+/* The largest integer a Lua number holds exactly, both ways. */
+#define SAFE_INT 9007199254740991LL
+
+typedef struct {
+    sqlite3 *db;
+} Conn;
+
+typedef struct {
+    sqlite3_stmt *stmt;
+    Conn *conn;
+    int named;    /* parameters are :name, @name or $name (else ? and ?NNN) */
+    int params;   /* sqlite3_bind_parameter_count */
+    int columns;
+    int array;    /* rows as arrays */
+} Stmt;
+
+/* Errors --------------------------------------------------------------------------- */
+
+static const char *constraint_kind(int rc) {
+    switch (rc) {
+    case SQLITE_CONSTRAINT_UNIQUE: return "unique";
+    case SQLITE_CONSTRAINT_PRIMARYKEY: return "primary_key";
+    case SQLITE_CONSTRAINT_FOREIGNKEY: return "foreign_key";
+    case SQLITE_CONSTRAINT_NOTNULL: return "not_null";
+    case SQLITE_CONSTRAINT_CHECK: return "check";
+    case SQLITE_CONSTRAINT_DATATYPE: return "datatype";
+    case SQLITE_CONSTRAINT_TRIGGER: return "trigger";
+    case SQLITE_CONSTRAINT_ROWID: return "rowid";
+    case SQLITE_CONSTRAINT_FUNCTION: return "function";
+    default: return NULL;
+    }
+}
+
+/* nil, "<func>: <message>", code, detail for SQLite's result `rc`
+ * (extended); `prefix` (may be NULL) goes before SQLite's message.
+ * Returns 4. */
+static int fail_rc(lua_State *L, const char *func, sqlite3 *db, int rc, const char *prefix) {
+    const char *code = "io", *detail = NULL;
+    int err = db ? sqlite3_system_errno(db) : 0;
+    switch (rc & 0xff) {
+    case SQLITE_CONSTRAINT: code = "constraint"; detail = constraint_kind(rc); break;
+    case SQLITE_MISMATCH: code = "constraint"; detail = "datatype"; break;
+    case SQLITE_BUSY: case SQLITE_LOCKED: code = "busy"; break;
+    case SQLITE_READONLY: code = "read_only"; break;
+    case SQLITE_INTERRUPT: code = "timeout"; break;
+    case SQLITE_TOOBIG: code = "too_long"; break;
+    case SQLITE_NOMEM: code = "memory"; break;
+    case SQLITE_PERM: case SQLITE_AUTH: code = "permission"; break;
+    case SQLITE_FULL: code = "no_space"; break;
+    case SQLITE_CANTOPEN: code = err ? luna_std_errno_code(err) : "not_found"; break;
+    case SQLITE_IOERR: code = err ? luna_std_errno_code(err) : "io"; break;
+    case SQLITE_CORRUPT: case SQLITE_NOTADB: code = "invalid"; detail = "corrupt"; break;
+    case SQLITE_ERROR: case SQLITE_SCHEMA: case SQLITE_RANGE: code = "invalid"; detail = "sql"; break;
+    default: break;
+    }
+    const char *message = db ? sqlite3_errmsg(db) : sqlite3_errstr(rc);
+    if (prefix)
+        luna_std_fail(L, func, code, "%s%s", prefix, message);
+    else
+        luna_std_fail(L, func, code, "%s", message);
+    if (detail)
+        lua_pushstring(L, detail);
+    else
+        lua_pushnil(L);
+    return 4;
+}
+
+/* Values --------------------------------------------------------------------------- */
+
+/* Whether s[0..len) is UTF-8 as decoders check it, without NUL. */
+static int text_ok(const unsigned char *s, size_t len) {
+    size_t i = 0;
+    while (i < len) {
+        unsigned c = s[i];
+        if (c == 0)
+            return 0;
+        if (c < 0x80) {
+            i++;
+            continue;
+        }
+        size_t n;
+        unsigned lo = 0x80, hi = 0xBF;
+        if (c >= 0xC2 && c <= 0xDF)
+            n = 2;
+        else if (c >= 0xE0 && c <= 0xEF) {
+            n = 3;
+            if (c == 0xE0) lo = 0xA0;
+            else if (c == 0xED) hi = 0x9F;
+        } else if (c >= 0xF0 && c <= 0xF4) {
+            n = 4;
+            if (c == 0xF0) lo = 0x90;
+            else if (c == 0xF4) hi = 0x8F;
+        } else
+            return 0;
+        if (i + n > len)
+            return 0;
+        for (size_t j = 1; j < n; j++) {
+            unsigned b = s[i + j];
+            if (j == 1 ? (b < lo || b > hi) : (b < 0x80 || b > 0xBF))
+                return 0;
+        }
+        i += n;
+    }
+    return 1;
+}
+
+static int is_meta(lua_State *L, int index, const char *meta) {
+    if (!lua_getmetatable(L, index))
+        return 0;
+    luaL_getmetatable(L, meta);
+    int same = lua_rawequal(L, -1, -2);
+    lua_pop(L, 2);
+    return same;
+}
+
+/* Binds the value at `index` to parameter `i`; raises for a value that
+ * cannot be one (`what` names it in the message). */
+static int bind_value(lua_State *L, sqlite3_stmt *st, int i, int index, const char *what) {
+    switch (lua_type(L, index)) {
+    case LUA_TNIL:
+        return sqlite3_bind_null(st, i);
+    case LUA_TBOOLEAN:
+        return sqlite3_bind_int(st, i, lua_toboolean(L, index));
+    case LUA_TNUMBER: {
+        double d = lua_tonumber(L, index);
+        if (isnan(d))
+            return luaL_error(L, "sqlite: %s: NaN cannot be a value", what);
+        if (d == floor(d) && fabs(d) <= (double)SAFE_INT && !(d == 0 && signbit(d)))
+            return sqlite3_bind_int64(st, i, (sqlite3_int64)d);
+        return sqlite3_bind_double(st, i, d);
+    }
+    case LUA_TSTRING: {
+        size_t len;
+        const char *s = lua_tolstring(L, index, &len);
+        if (text_ok((const unsigned char *)s, len))
+            return sqlite3_bind_text64(st, i, s, len, SQLITE_TRANSIENT, SQLITE_UTF8);
+        return sqlite3_bind_blob64(st, i, s, len, SQLITE_TRANSIENT);
+    }
+    case LUA_TUSERDATA: {
+        const luna_int64 *x = luna_int64_test(L, index);
+        if (x) {
+            if (x->is_unsigned && x->bits > (uint64_t)INT64_MAX)
+                return luaL_error(L, "sqlite: %s: an unsigned int64 past 2^63 cannot be a value", what);
+            return sqlite3_bind_int64(st, i, (sqlite3_int64)x->bits);
+        }
+        if (is_meta(L, index, NULL_META))
+            return sqlite3_bind_null(st, i);
+        if (is_meta(L, index, BLOB_META)) {
+            lua_getfenv(L, index);
+            lua_rawgeti(L, -1, 1);
+            size_t len;
+            const char *s = lua_tolstring(L, -1, &len);
+            int rc = sqlite3_bind_blob64(st, i, s ? s : "", len, SQLITE_TRANSIENT);
+            lua_pop(L, 2);
+            return rc;
+        }
+        break;
+    }
+    default:
+        break;
+    }
+    return luaL_error(L, "sqlite: %s: a %s cannot be a value", what, luaL_typename(L, index));
+}
+
+static void push_column(lua_State *L, sqlite3_stmt *st, int i) {
+    switch (sqlite3_column_type(st, i)) {
+    case SQLITE_INTEGER: {
+        sqlite3_int64 v = sqlite3_column_int64(st, i);
+        if (v >= -SAFE_INT && v <= SAFE_INT)
+            lua_pushnumber(L, (lua_Number)v);
+        else
+            luna_int64_push(L, (uint64_t)v, 0);
+        break;
+    }
+    case SQLITE_FLOAT:
+        lua_pushnumber(L, sqlite3_column_double(st, i));
+        break;
+    case SQLITE_TEXT:
+        lua_pushlstring(L, (const char *)sqlite3_column_text(st, i), (size_t)sqlite3_column_bytes(st, i));
+        break;
+    case SQLITE_BLOB: {
+        const void *p = sqlite3_column_blob(st, i);
+        lua_pushlstring(L, p ? (const char *)p : "", (size_t)sqlite3_column_bytes(st, i));
+        break;
+    }
+    default:
+        lua_pushnil(L);
+        break;
+    }
+}
 
 /* version() -> "3.54.0" */
 static int sqlite_version(lua_State *L) {
@@ -30,12 +240,463 @@ static int sqlite_version(lua_State *L) {
     return 1;
 }
 
+/* blob(s): a value bound as BLOB */
+static int sq_blob(lua_State *L) {
+    luaL_checkstring(L, 1);
+    lua_newuserdata(L, 1);
+    luaL_getmetatable(L, BLOB_META);
+    lua_setmetatable(L, -2);
+    lua_createtable(L, 1, 0);
+    lua_pushvalue(L, 1);
+    lua_rawseti(L, -2, 1);
+    lua_setfenv(L, -2);
+    return 1;
+}
+
+/* Connections ---------------------------------------------------------------------- */
+
+static Conn *check_conn(lua_State *L, int index) {
+    Conn *c = (Conn *)luaL_checkudata(L, index, CONN_META);
+    if (!c->db)
+        luaL_error(L, "sqlite: the connection is closed");
+    return c;
+}
+
+/* open(path, readonly, create, func) -> connection | nil, message, code, detail */
+static int sq_open(lua_State *L) {
+    const char *path = luaL_checkstring(L, 1);
+    int readonly = lua_toboolean(L, 2), create = lua_toboolean(L, 3);
+    const char *func = luaL_optstring(L, 4, "sqlite.open");
+    int flags = SQLITE_OPEN_EXRESCODE | (readonly ? SQLITE_OPEN_READONLY : SQLITE_OPEN_READWRITE);
+    if (!readonly && create)
+        flags |= SQLITE_OPEN_CREATE;
+    Conn *c = (Conn *)lua_newuserdata(L, sizeof(Conn));
+    c->db = NULL;
+    luaL_getmetatable(L, CONN_META);
+    lua_setmetatable(L, -2);
+    lua_createtable(L, 0, 2);
+    lua_newtable(L); /* statements, weak keys */
+    lua_createtable(L, 0, 1);
+    lua_pushliteral(L, "k");
+    lua_setfield(L, -2, "__mode");
+    lua_setmetatable(L, -2);
+    lua_setfield(L, -2, "statements");
+    lua_newtable(L);
+    lua_setfield(L, -2, "functions");
+    lua_setfenv(L, -2);
+    sqlite3 *db = NULL;
+    int rc = sqlite3_open_v2(path, &db, flags, NULL);
+    if (rc != SQLITE_OK) {
+        lua_pushfstring(L, "%s: ", path);
+        int n = fail_rc(L, func, db, rc, lua_tostring(L, -1));
+        sqlite3_close_v2(db);
+        return n;
+    }
+    c->db = db;
+    sqlite3_db_config(db, SQLITE_DBCONFIG_DEFENSIVE, 1, (int *)0);
+    sqlite3_db_config(db, SQLITE_DBCONFIG_TRUSTED_SCHEMA, 0, (int *)0);
+    return 1;
+}
+
+/* Finalizes every statement of the connection at `index` (its environment). */
+static void finalize_all(lua_State *L, int index) {
+    lua_getfenv(L, index);
+    lua_getfield(L, -1, "statements");
+    lua_pushnil(L);
+    while (lua_next(L, -2)) {
+        lua_pop(L, 1);
+        Stmt *s = (Stmt *)lua_touserdata(L, -1);
+        if (s && s->stmt) {
+            sqlite3_finalize(s->stmt);
+            s->stmt = NULL;
+        }
+    }
+    lua_pop(L, 2);
+}
+
+/* conn:close(): every statement finalized, then closed; twice is fine */
+static int conn_close(lua_State *L) {
+    Conn *c = (Conn *)luaL_checkudata(L, 1, CONN_META);
+    if (c->db) {
+        finalize_all(L, 1);
+        sqlite3_close_v2(c->db);
+        c->db = NULL;
+    }
+    return 0;
+}
+
+static int conn_gc(lua_State *L) {
+    Conn *c = (Conn *)luaL_checkudata(L, 1, CONN_META);
+    if (c->db) {
+        sqlite3_close_v2(c->db); /* a zombie until its statements are finalized */
+        c->db = NULL;
+    }
+    return 0;
+}
+
+/* conn:busy_timeout(ms) */
+static int conn_busy_timeout(lua_State *L) {
+    Conn *c = check_conn(L, 1);
+    sqlite3_busy_timeout(c->db, (int)luaL_checkinteger(L, 2));
+    return 0;
+}
+
+/* conn:changes() -> number */
+static int conn_changes(lua_State *L) {
+    lua_pushnumber(L, (lua_Number)sqlite3_changes64(check_conn(L, 1)->db));
+    return 1;
+}
+
+/* conn:last_id() -> number | int64 */
+static int conn_last_id(lua_State *L) {
+    sqlite3_int64 v = sqlite3_last_insert_rowid(check_conn(L, 1)->db);
+    if (v >= -SAFE_INT && v <= SAFE_INT)
+        lua_pushnumber(L, (lua_Number)v);
+    else
+        luna_int64_push(L, (uint64_t)v, 0);
+    return 1;
+}
+
+/* conn:autocommit() -> whether no transaction is open */
+static int conn_autocommit(lua_State *L) {
+    lua_pushboolean(L, sqlite3_get_autocommit(check_conn(L, 1)->db));
+    return 1;
+}
+
+/* conn:closed() -> boolean */
+static int conn_closed(lua_State *L) {
+    lua_pushboolean(L, ((Conn *)luaL_checkudata(L, 1, CONN_META))->db == NULL);
+    return 1;
+}
+
+/* conn:exec(script, func) -> true | nil, message, code, detail: statements
+ * one by one, rows discarded; a statement taking values is invalid; a
+ * transaction the script opened is rolled back on a failure. */
+static int conn_exec(lua_State *L) {
+    Conn *c = check_conn(L, 1);
+    size_t len;
+    const char *sql = luaL_checklstring(L, 2, &len);
+    const char *func = luaL_optstring(L, 3, "sqlite.exec");
+    const char *end = sql + len;
+    int was_autocommit = sqlite3_get_autocommit(c->db);
+    int index = 0;
+    while (sql < end) {
+        sqlite3_stmt *st = NULL;
+        const char *tail = NULL;
+        int rc = sqlite3_prepare_v2(c->db, sql, (int)(end - sql), &st, &tail);
+        if (rc == SQLITE_OK && !st)
+            break; /* only whitespace or comments left */
+        index++;
+        char prefix[48];
+        snprintf(prefix, sizeof prefix, "statement %d: ", index);
+        if (rc == SQLITE_OK && sqlite3_bind_parameter_count(st) > 0) {
+            sqlite3_finalize(st);
+            st = NULL;
+            luna_std_fail(L, func, "invalid", "statement %d takes values (exec runs SQL without them: use run)", index);
+            lua_pushliteral(L, "sql");
+            rc = -1;
+        }
+        if (rc == SQLITE_OK) {
+            do
+                rc = sqlite3_step(st);
+            while (rc == SQLITE_ROW);
+            if (rc == SQLITE_DONE)
+                rc = SQLITE_OK;
+            else
+                rc = sqlite3_extended_errcode(c->db);
+        }
+        if (rc != SQLITE_OK) {
+            if (rc != -1)
+                fail_rc(L, func, c->db, rc, prefix);
+            if (st)
+                sqlite3_finalize(st);
+            if (was_autocommit && !sqlite3_get_autocommit(c->db))
+                sqlite3_exec(c->db, "ROLLBACK", NULL, NULL, NULL);
+            return 4;
+        }
+        sqlite3_finalize(st);
+        sql = tail;
+    }
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* Statements ----------------------------------------------------------------------- */
+
+static Stmt *check_stmt(lua_State *L, int index) {
+    Stmt *s = (Stmt *)luaL_checkudata(L, index, STMT_META);
+    if (!s->stmt)
+        luaL_error(L, "sqlite: the statement is closed (or its connection)");
+    return s;
+}
+
+/* conn:prepare(sql, persistent, array, func) -> statement | nil, message,
+ * code, detail; raises for more than one statement, none, or parameters
+ * that mix ? and names. */
+static int conn_prepare(lua_State *L) {
+    Conn *c = check_conn(L, 1);
+    size_t len;
+    const char *sql = luaL_checklstring(L, 2, &len);
+    int persistent = lua_toboolean(L, 3), array = lua_toboolean(L, 4);
+    const char *func = luaL_optstring(L, 5, "sqlite.prepare");
+    sqlite3_stmt *st = NULL;
+    const char *tail = NULL;
+    int rc = sqlite3_prepare_v3(c->db, sql, (int)len, persistent ? SQLITE_PREPARE_PERSISTENT : 0, &st, &tail);
+    if (rc != SQLITE_OK)
+        return fail_rc(L, func, c->db, rc, NULL);
+    if (!st)
+        return luaL_error(L, "%s: no SQL statement in %s", func, lua_tostring(L, 2));
+    if (tail && tail < sql + len) {
+        sqlite3_stmt *next = NULL;
+        rc = sqlite3_prepare_v2(c->db, tail, (int)(sql + len - tail), &next, NULL);
+        if (next || rc != SQLITE_OK) {
+            sqlite3_finalize(next);
+            sqlite3_finalize(st);
+            return luaL_error(L, "%s: one statement expected (several are exec's)", func);
+        }
+    }
+    int params = sqlite3_bind_parameter_count(st), named = 0, positional = 0;
+    for (int i = 1; i <= params; i++) {
+        const char *name = sqlite3_bind_parameter_name(st, i);
+        if (!name || name[0] == '?')
+            positional = 1;
+        else
+            named = 1;
+    }
+    if (named && positional) {
+        sqlite3_finalize(st);
+        return luaL_error(L, "%s: the statement mixes ? and named parameters", func);
+    }
+    int columns = sqlite3_column_count(st);
+    /* duplicate column names: an error unless rows are arrays */
+    lua_createtable(L, columns, 0);
+    int names = lua_gettop(L);
+    lua_newtable(L);
+    int seen = lua_gettop(L);
+    for (int i = 0; i < columns; i++) {
+        const char *name = sqlite3_column_name(st, i);
+        lua_pushstring(L, name ? name : "");
+        lua_pushvalue(L, -1);
+        lua_rawget(L, seen);
+        if (!lua_isnil(L, -1) && !array) {
+            sqlite3_finalize(st);
+            lua_pushnil(L);
+            lua_pushfstring(L, "%s: two columns named %s (alias one with AS, or prepare with array = true)", func,
+                            lua_tostring(L, -3));
+            lua_pushliteral(L, "invalid");
+            lua_pushliteral(L, "columns");
+            return 4;
+        }
+        lua_pop(L, 1);
+        lua_pushvalue(L, -1);
+        lua_pushboolean(L, 1);
+        lua_rawset(L, seen);
+        lua_rawseti(L, names, i + 1);
+    }
+    lua_pop(L, 1); /* seen */
+    Stmt *s = (Stmt *)lua_newuserdata(L, sizeof(Stmt));
+    s->stmt = st;
+    s->conn = c;
+    s->named = named;
+    s->params = params;
+    s->columns = columns;
+    s->array = array;
+    luaL_getmetatable(L, STMT_META);
+    lua_setmetatable(L, -2);
+    lua_createtable(L, 0, 3);
+    lua_pushvalue(L, 1);
+    lua_setfield(L, -2, "conn");
+    lua_pushvalue(L, names);
+    lua_setfield(L, -2, "names");
+    lua_setfenv(L, -2);
+    /* the connection's weak list, for close() */
+    lua_getfenv(L, 1);
+    lua_getfield(L, -1, "statements");
+    lua_pushvalue(L, -3);
+    lua_pushboolean(L, 1);
+    lua_rawset(L, -3);
+    lua_pop(L, 2);
+    return 1;
+}
+
+/* st:bind(...): positional values, or one table of named ones (every
+ * parameter given, no key without one); raises on a mismatch. */
+static int st_bind(lua_State *L) {
+    Stmt *s = check_stmt(L, 1);
+    const char *func = luaL_checkstring(L, 2);
+    int n = lua_gettop(L) - 2;
+    sqlite3_reset(s->stmt);
+    sqlite3_clear_bindings(s->stmt);
+    if (s->named) {
+        if (n != 1 || !lua_istable(L, 3))
+            return luaL_error(L, "%s: named parameters take one table of values", func);
+        for (int i = 1; i <= s->params; i++) {
+            const char *name = sqlite3_bind_parameter_name(s->stmt, i);
+            lua_getfield(L, 3, name + 1);
+            if (lua_isnil(L, -1))
+                return luaL_error(L, "%s: no value for %s (an intended NULL is sqlite.null)", func, name);
+            bind_value(L, s->stmt, i, lua_gettop(L), name);
+            lua_pop(L, 1);
+        }
+        lua_pushnil(L);
+        while (lua_next(L, 3)) {
+            lua_pop(L, 1);
+            int found = 0;
+            if (lua_type(L, -1) == LUA_TSTRING) {
+                const char *key = lua_tostring(L, -1);
+                for (int i = 1; i <= s->params && !found; i++) {
+                    const char *name = sqlite3_bind_parameter_name(s->stmt, i);
+                    found = strcmp(name + 1, key) == 0;
+                }
+            }
+            if (!found) {
+                if (lua_type(L, -1) == LUA_TSTRING)
+                    return luaL_error(L, "%s: no parameter for the value %s", func, lua_tostring(L, -1));
+                return luaL_error(L, "%s: named values take string keys, got a %s", func, luaL_typename(L, -1));
+            }
+        }
+        return 0;
+    }
+    if (n != s->params)
+        return luaL_error(L, "%s: the statement takes %d values, got %d", func, s->params, n);
+    for (int i = 1; i <= n; i++) {
+        char what[32];
+        snprintf(what, sizeof what, "value %d", i);
+        bind_value(L, s->stmt, i, i + 2, what);
+    }
+    return 0;
+}
+
+/* st:step(mode, func) -> row | false (done) | nil, message, code, detail.
+ * mode: "row" (keyed, or an array for array statements), "value" (the
+ * first column). */
+static int st_step(lua_State *L) {
+    Stmt *s = check_stmt(L, 1);
+    const char *mode = luaL_checkstring(L, 2);
+    const char *func = luaL_checkstring(L, 3);
+    int rc = sqlite3_step(s->stmt);
+    if (rc == SQLITE_DONE) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    if (rc != SQLITE_ROW) {
+        rc = sqlite3_extended_errcode(s->conn->db);
+        return fail_rc(L, func, s->conn->db, rc, NULL);
+    }
+    if (mode[0] == 'v') {
+        if (s->columns == 0)
+            lua_pushnil(L);
+        else
+            push_column(L, s->stmt, 0);
+        return 1;
+    }
+    if (s->array) {
+        lua_createtable(L, s->columns, 1);
+        for (int i = 0; i < s->columns; i++) {
+            push_column(L, s->stmt, i);
+            lua_rawseti(L, -2, i + 1);
+        }
+        lua_pushinteger(L, s->columns);
+        lua_setfield(L, -2, "n");
+        return 1;
+    }
+    lua_getfenv(L, 1);
+    lua_getfield(L, -1, "names");
+    lua_createtable(L, 0, s->columns);
+    for (int i = 0; i < s->columns; i++) {
+        if (sqlite3_column_type(s->stmt, i) == SQLITE_NULL)
+            continue;
+        lua_rawgeti(L, -2, i + 1);
+        push_column(L, s->stmt, i);
+        lua_rawset(L, -3);
+    }
+    return 1;
+}
+
+/* st:reset(): ready to run again, values cleared */
+static int st_reset(lua_State *L) {
+    Stmt *s = (Stmt *)luaL_checkudata(L, 1, STMT_META);
+    if (s->stmt) {
+        sqlite3_reset(s->stmt);
+        sqlite3_clear_bindings(s->stmt);
+    }
+    return 0;
+}
+
+/* st:columns() -> {{name =, type =}...} */
+static int st_columns(lua_State *L) {
+    Stmt *s = check_stmt(L, 1);
+    lua_createtable(L, s->columns, 0);
+    for (int i = 0; i < s->columns; i++) {
+        lua_createtable(L, 0, 2);
+        const char *name = sqlite3_column_name(s->stmt, i);
+        lua_pushstring(L, name ? name : "");
+        lua_setfield(L, -2, "name");
+        const char *type = sqlite3_column_decltype(s->stmt, i);
+        if (type) {
+            lua_pushstring(L, type);
+            lua_setfield(L, -2, "type");
+        }
+        lua_rawseti(L, -2, i + 1);
+    }
+    return 1;
+}
+
+/* st:finalize() */
+static int st_finalize(lua_State *L) {
+    Stmt *s = (Stmt *)luaL_checkudata(L, 1, STMT_META);
+    if (s->stmt) {
+        sqlite3_finalize(s->stmt);
+        s->stmt = NULL;
+    }
+    return 0;
+}
+
+/* st:open() -> whether the statement and its connection are open */
+static int st_open(lua_State *L) {
+    Stmt *s = (Stmt *)luaL_checkudata(L, 1, STMT_META);
+    lua_pushboolean(L, s->stmt != NULL);
+    return 1;
+}
+
 int luaopen_std_sqlite_native(lua_State *L) {
-    static const luaL_Reg functions[] = {
-        {"version", sqlite_version},
-        {NULL, NULL},
+    static const luaL_Reg conn_methods[] = {
+        {"close", conn_close},         {"busy_timeout", conn_busy_timeout}, {"changes", conn_changes},
+        {"last_id", conn_last_id},     {"autocommit", conn_autocommit},     {"closed", conn_closed},
+        {"exec", conn_exec},           {"prepare", conn_prepare},           {NULL, NULL},
     };
+    static const luaL_Reg stmt_methods[] = {
+        {"bind", st_bind},       {"step", st_step},         {"reset", st_reset}, {"columns", st_columns},
+        {"finalize", st_finalize}, {"open", st_open},        {NULL, NULL},
+    };
+    static const luaL_Reg functions[] = {
+        {"version", sqlite_version}, {"open", sq_open}, {"blob", sq_blob}, {NULL, NULL},
+    };
+    if (luaL_newmetatable(L, CONN_META)) {
+        lua_newtable(L);
+        luaL_register(L, NULL, conn_methods);
+        lua_setfield(L, -2, "__index");
+        lua_pushcfunction(L, conn_gc);
+        lua_setfield(L, -2, "__gc");
+    }
+    lua_pop(L, 1);
+    if (luaL_newmetatable(L, STMT_META)) {
+        lua_newtable(L);
+        luaL_register(L, NULL, stmt_methods);
+        lua_setfield(L, -2, "__index");
+        lua_pushcfunction(L, st_finalize);
+        lua_setfield(L, -2, "__gc");
+    }
+    lua_pop(L, 1);
+    luaL_newmetatable(L, BLOB_META);
+    lua_pop(L, 1);
+    luaL_newmetatable(L, NULL_META);
+    lua_pop(L, 1);
     lua_newtable(L);
     luaL_register(L, NULL, functions);
+    lua_newuserdata(L, 1); /* sqlite.null */
+    luaL_getmetatable(L, NULL_META);
+    lua_setmetatable(L, -2);
+    lua_setfield(L, -2, "null");
     return 1;
 }

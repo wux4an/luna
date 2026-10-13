@@ -8,7 +8,7 @@ commit.
   - Acceptance: `sqlite.version()` is "3.54.0" in `luna run` and in a
     built binary on the three targets; the bootstrap reaches gen 2 ==
     gen 3; the binary's size noted.
-- [ ] **T2: connections, values, rows** (native.c, sqlite.lua, tests/std/sqlite_test.lua)
+- [x] **T2: connections, values, rows** (native.c, sqlite.lua, tests/std/sqlite_test.lua)
   - Acceptance: the spec's value table both ways, every reading
     function, named and positional values, the cache, the defaults,
     every error code.
