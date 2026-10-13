@@ -101,9 +101,16 @@ end
 local Connection = {}
 Connection.__index = Connection
 
+-- The running coroutine, or MAIN for the main thread (Lua 5.1 gives nil).
+local MAIN = {}
+local function current() return coroutine.running() or MAIN end
+
 local function check(self, func)
     if getmetatable(self) ~= Connection then error(("sqlite: %s: not a connection"):format(func), 3) end
     if self.conn:closed() then error(("sqlite: %s: the connection is closed"):format(func), 3) end
+    if self.tx_owner and self.tx_owner ~= current() then
+        error(("sqlite: %s: the connection is in a transaction of another task"):format(func), 3)
+    end
 end
 
 local function check_sql(sql, func)
@@ -305,9 +312,142 @@ function Connection:prepare(sql, opts)
     return setmetatable({st = st, owner = self}, sqlite._Statement)
 end
 
+-- Transactions -----------------------------------------------------------------------
+
+-- What a call inside a transaction raises on a failure: transaction()
+-- catches it and returns its values after the rollback.
+local Failure = {}
+
+---The connection as `transaction` gives it to its function: the same
+---calls, raising on a failure (an error cannot be ignored and committed).
+---@class std.sqlite.tx
+local Tx = {}
+Tx.__index = function(tx, key)
+    local db = rawget(tx, "db")
+    if key == "transaction" or key == "prepare" then
+        return function(_, ...) return db[key](db, ...) end
+    end
+    local method = Connection[key]
+    if type(method) ~= "function" or key == "close" then return nil end
+    return function(_, ...)
+        local results = {method(db, ...)}
+        if results[1] == nil and results[2] ~= nil then
+            error(setmetatable({results[2], results[3], results[4]}, Failure), 0)
+        end
+        return unpack(results, 1, table.maxn(results))
+    end
+end
+
+local MODES = {deferred = "DEFERRED", immediate = "IMMEDIATE", exclusive = "EXCLUSIVE"}
+
+local function quiet(conn, sql) conn:exec(sql, "sqlite.transaction") end
+
+---Runs `fn(tx)` in a transaction: committed when `fn` returns (its values,
+---or true), rolled back when it raises (the error goes on), returns `nil,
+---err` (returned), or when a call on `tx` fails (`nil, message, code,
+---detail` returned: inside, `tx`'s calls raise). Nested calls are
+---savepoints. `opts.mode`: "immediate" (default), "deferred",
+---"exclusive". While it runs, other tasks' calls on this connection raise.
+---
+---```lua
+---assert(db:transaction(function(tx)
+---    tx:run("UPDATE accounts SET balance = balance - 100 WHERE id = ?", 1)
+---    tx:run("UPDATE accounts SET balance = balance + 100 WHERE id = ?", 2)
+---end))
+---```
+---@param fn fun(tx: std.sqlite.tx): any
+---@param opts? {mode?: "immediate"|"deferred"|"exclusive"}
+---@return any
+---@return string? message
+---@return string? code
+---@return string? detail
+function Connection:transaction(fn, opts)
+    check(self, "transaction")
+    if type(fn) ~= "function" then bad("transaction", "a function expected") end
+    if opts ~= nil and type(opts) ~= "table" then bad("transaction", "options: a table expected") end
+    opts = opts or {}
+    for key in pairs(opts) do
+        if key ~= "mode" then bad("transaction", ("unknown option '%s'"):format(tostring(key))) end
+    end
+    local mode = MODES[opts.mode or "immediate"]
+    if not mode then bad("transaction", "mode: \"immediate\", \"deferred\" or \"exclusive\"") end
+    local conn = self.conn
+    local outer = conn:autocommit()
+    local savepoint
+    if outer then
+        local ok, message, code, detail = conn:exec("BEGIN " .. mode, "sqlite.transaction")
+        if not ok then return nil, message:gsub("statement 1: ", ""), code, detail end
+        self.tx_owner, self.tx_lost, self.depth = current(), nil, 0
+    else
+        self.depth = (self.depth or 0) + 1
+        savepoint = "luna_sp" .. self.depth
+        local ok, message, code, detail = conn:exec("SAVEPOINT " .. savepoint, "sqlite.transaction")
+        if not ok then
+            self.depth = self.depth - 1
+            return nil, message:gsub("statement 1: ", ""), code, detail
+        end
+    end
+
+    local function finish()
+        if outer then self.tx_owner, self.depth = nil, nil else self.depth = self.depth - 1 end
+    end
+    -- Rolls back what this call opened, unless SQLite already rolled the
+    -- whole transaction back (then nothing is left to undo).
+    local function rollback()
+        if conn:autocommit() then return end
+        if outer then quiet(conn, "ROLLBACK")
+        else quiet(conn, ("ROLLBACK TO %s; RELEASE %s"):format(savepoint, savepoint)) end
+    end
+    local function lost(message, code, detail)
+        if conn:autocommit() and not self.tx_lost then self.tx_lost = {message, code, detail} end
+    end
+
+    local results = {pcall(fn, setmetatable({db = self}, Tx))}
+    local n = table.maxn(results)
+    if not results[1] then
+        local err = results[2]
+        if getmetatable(err) == Failure then
+            lost(err[1], err[2], err[3])
+            rollback()
+            finish()
+            return nil, err[1], err[2], err[3]
+        end
+        rollback()
+        finish()
+        error(err, 0)
+    end
+    if conn:autocommit() then
+        -- the transaction is gone: SQLite rolled it back, or fn ended it
+        local gone = self.tx_lost
+        finish()
+        if gone then return nil, gone[1], gone[2], gone[3] end
+        error("sqlite: transaction: the transaction was ended inside its function (COMMIT or ROLLBACK by hand)", 2)
+    end
+    if results[2] == nil and n >= 3 and results[3] ~= nil then
+        rollback()
+        finish()
+        return unpack(results, 2, n)
+    end
+    local ok, message, code, detail
+    if outer then
+        ok, message, code, detail = conn:exec("COMMIT", "sqlite.transaction")
+    else
+        ok, message, code, detail = conn:exec("RELEASE " .. savepoint, "sqlite.transaction")
+    end
+    if not ok then
+        rollback()
+        finish()
+        return nil, message:gsub("statement 1: ", ""), code, detail
+    end
+    finish()
+    if n < 2 then return true end
+    return unpack(results, 2, n)
+end
+
 ---Closes the connection: every statement finalized; twice is fine.
 function Connection:close()
     if getmetatable(self) ~= Connection then error("sqlite: close: not a connection", 2) end
+    if self.tx_owner then error("sqlite: close: inside a transaction", 2) end
     self.conn:close()
     self.cache, self.lru = {}, {}
 end

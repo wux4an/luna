@@ -12,7 +12,7 @@ commit.
   - Acceptance: the spec's value table both ways, every reading
     function, named and positional values, the cache, the defaults,
     every error code.
-- [ ] **T3: transactions** (sqlite.lua, native.c)
+- [x] **T3: transactions** (sqlite.lua, native.c)
   - Acceptance: the spec's transaction rules, each with a test (a failed
     `tx:run` never committed, failed COMMIT rolled back, savepoints,
     SQLite's own rollback, another task raising, manual COMMIT raising).
