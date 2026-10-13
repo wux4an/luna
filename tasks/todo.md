@@ -4,7 +4,7 @@ Every task: a failing test first where there is behavior, the suites it
 touches green (`sh tests/run.sh std:sqlite`, also as a binary), one
 commit.
 
-- [ ] **T1: source and linking** (scripts/deps.lock, src/std/sqlite/{build.conf,native.c,sqlite.lua}, src/std/std.{c,h})
+- [x] **T1: source and linking** (scripts/deps.lock, src/std/sqlite/{build.conf,native.c,sqlite.lua}, src/std/std.{c,h})
   - Acceptance: `sqlite.version()` is "3.54.0" in `luna run` and in a
     built binary on the three targets; the bootstrap reaches gen 2 ==
     gen 3; the binary's size noted.
