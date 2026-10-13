@@ -954,6 +954,25 @@ static int st_open(lua_State *L) {
     return 1;
 }
 
+/* st:readonly() -> whether the statement only reads */
+static int st_readonly(lua_State *L) {
+    lua_pushboolean(L, sqlite3_stmt_readonly(check_stmt(L, 1)->stmt));
+    return 1;
+}
+
+/* conn:limit(name) -> the connection's limit */
+static int conn_limit(lua_State *L) {
+    Conn *c = check_conn(L, 1);
+    static const char *const names[] = {"length", "sql_length", "columns", "expression_depth", "compound_select",
+                                        "variables", "attached", "trigger_depth", NULL};
+    static const int ids[] = {SQLITE_LIMIT_LENGTH, SQLITE_LIMIT_SQL_LENGTH, SQLITE_LIMIT_COLUMN,
+                              SQLITE_LIMIT_EXPR_DEPTH, SQLITE_LIMIT_COMPOUND_SELECT, SQLITE_LIMIT_VARIABLE_NUMBER,
+                              SQLITE_LIMIT_ATTACHED, SQLITE_LIMIT_TRIGGER_DEPTH};
+    int which = luaL_checkoption(L, 2, NULL, names);
+    lua_pushinteger(L, sqlite3_limit(c->db, ids[which], -1));
+    return 1;
+}
+
 /* st:running() -> whether it is inside sqlite3_step (an SQL function's caller) */
 static int st_running(lua_State *L) {
     Stmt *s = (Stmt *)luaL_checkudata(L, 1, STMT_META);
@@ -1139,11 +1158,12 @@ int luaopen_std_sqlite_native(lua_State *L) {
         {"last_id", conn_last_id},     {"autocommit", conn_autocommit},     {"closed", conn_closed},
         {"exec", conn_exec},           {"prepare", conn_prepare},           {"func", conn_func},
         {"timeout", conn_timeout},     {"interrupt", conn_interrupt},       {"untrusted", conn_untrusted},
-        {"trusted", conn_trusted},     {NULL, NULL},
+        {"trusted", conn_trusted},     {"limit", conn_limit},              {NULL, NULL},
     };
     static const luaL_Reg stmt_methods[] = {
         {"bind", st_bind},       {"step", st_step},         {"reset", st_reset}, {"columns", st_columns},
-        {"finalize", st_finalize}, {"open", st_open},        {"running", st_running}, {NULL, NULL},
+        {"finalize", st_finalize}, {"open", st_open},        {"running", st_running}, {"readonly", st_readonly},
+        {NULL, NULL},
     };
     static const luaL_Reg functions[] = {
         {"version", sqlite_version}, {"open", sq_open}, {"blob", sq_blob}, {NULL, NULL},

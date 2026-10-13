@@ -691,3 +691,22 @@ test.describe("review", function()
         test.eq(db:value("PRAGMA user_version"), 0)                  -- reading a setting is fine
     end)
 end)
+
+test.describe("for drivers", function()
+    test("readonly: whether a statement only reads", function()
+        local db = mem()
+        assert(db:exec("CREATE TABLE t (x)"))
+        test.eq({db:readonly("SELECT * FROM t"), db:readonly("INSERT INTO t VALUES (1)"),
+                 db:readonly("PRAGMA user_version")}, {true, false, true})
+        local _, _, code = db:readonly("SELEC")
+        test.eq(code, "invalid")
+        local st = assert(db:prepare("DELETE FROM t"))
+        test.eq(st:readonly(), false)
+    end)
+
+    test("limit: the connection's limits", function()
+        test.eq(mem():limit("variables"), 32766)
+        test.eq(assert(sqlite.open(":memory:", {untrusted = true})):limit("variables"), 1000)
+        test.raises(function() mem():limit("nope") end, "nope")
+    end)
+end)
