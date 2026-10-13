@@ -1,6 +1,6 @@
 # Plan: @std.sqlite
 
-Spec: [docs/specs/std-sqlite.md](../docs/specs/std-sqlite.md).
+Spec: [docs/specs/std-sqlite.md](../../../docs/specs/std-sqlite.md).
 
 Dependency order: SQLite comes in and builds in every mode (luna, the
 bootstrap, `luna build`, cross) before code uses it; the core's values
