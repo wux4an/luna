@@ -286,17 +286,23 @@ static const char ACME_OID[] = "\x2B\x06\x01\x05\x05\x07\x01\x1F";
 
 /* The one critical extension Mbed TLS does not know that a certificate
  * here may carry: ACME's TLS-ALPN-01 identifier (a server's own). */
+/* `p`, when given, receives the extension's 32-byte digest (an OCTET
+ * STRING inside the extension's value). */
 static int known_extension(void *p, mbedtls_x509_crt const *crt, mbedtls_x509_buf const *oid, int critical,
                            const unsigned char *start, const unsigned char *end) {
-    (void)p, (void)crt, (void)critical, (void)start, (void)end;
-    return oid->len == sizeof ACME_OID - 1 && memcmp(oid->p, ACME_OID, oid->len) == 0 ? 0 : -1;
+    (void)crt, (void)critical;
+    if (oid->len != sizeof ACME_OID - 1 || memcmp(oid->p, ACME_OID, oid->len) != 0)
+        return -1;
+    if (p && end - start == 34 && start[0] == 0x04 && start[1] == 0x20)
+        memcpy(p, start + 2, 32);
+    return 0;
 }
 
 /* mbedtls_x509_crt_parse, with known_extension: every certificate of PEM
  * text, or one DER. 0, the number that failed, or an error. */
-static int crt_parse(mbedtls_x509_crt *crt, const unsigned char *data, size_t length) {
+static int crt_parse_with(mbedtls_x509_crt *crt, const unsigned char *data, size_t length, void *acme) {
     if (length == 0 || data[length - 1] != 0 || !strstr((const char *)data, "-----BEGIN CERTIFICATE-----"))
-        return mbedtls_x509_crt_parse_der_with_ext_cb(crt, data, length, 1, known_extension, NULL);
+        return mbedtls_x509_crt_parse_der_with_ext_cb(crt, data, length, 1, known_extension, acme);
     int parsed = 0, failed = 0, first_error = 0;
     while (length > 1) {
         mbedtls_pem_context pem;
@@ -317,7 +323,8 @@ static int crt_parse(mbedtls_x509_crt *crt, const unsigned char *data, size_t le
         if (r == 0) {
             size_t der_length;
             const unsigned char *der = mbedtls_pem_get_buffer(&pem, &der_length);
-            r = mbedtls_x509_crt_parse_der_with_ext_cb(crt, der, der_length, 1, known_extension, NULL);
+            r = mbedtls_x509_crt_parse_der_with_ext_cb(crt, der, der_length, 1, known_extension, acme);
+            acme = NULL; /* (the first certificate's only) */
         }
         mbedtls_pem_free(&pem);
         if (r == MBEDTLS_ERR_X509_ALLOC_FAILED)
@@ -331,6 +338,10 @@ static int crt_parse(mbedtls_x509_crt *crt, const unsigned char *data, size_t le
         }
     }
     return parsed ? failed : first_error ? first_error : MBEDTLS_ERR_X509_INVALID_FORMAT;
+}
+
+static int crt_parse(mbedtls_x509_crt *crt, const unsigned char *data, size_t length) {
+    return crt_parse_with(crt, data, length, NULL);
 }
 
 /* Certificates from field `name` of the table at `index`: a list of PEM or
@@ -1210,11 +1221,8 @@ static void push_sha256(lua_State *L, const unsigned char *data, size_t length) 
 /* conn:peer_certificate() -> {subject, issuer, sans, not_before, not_after,
  * sha256 (raw, of the DER), spki_sha256 (raw, of the public key), der,
  * verified (the chain and the name were checked and passed)} | nil */
-static int conn_peer_certificate(lua_State *L) {
-    Conn *conn = check_conn(L);
-    const mbedtls_x509_crt *crt = mbedtls_ssl_get_peer_cert(&conn->ssl);
-    if (!crt)
-        return 0;
+/* A certificate's fields, pushed as a table. */
+static void push_crt_info(lua_State *L, const mbedtls_x509_crt *crt) {
     char text[512];
     lua_createtable(L, 0, 8);
     if (mbedtls_x509_dn_gets(text, sizeof text, &crt->subject) < 0)
@@ -1253,6 +1261,14 @@ static int conn_peer_certificate(lua_State *L) {
     lua_setfield(L, -2, "spki_sha256");
     lua_pushlstring(L, (const char *)crt->raw.p, crt->raw.len);
     lua_setfield(L, -2, "der");
+}
+
+static int conn_peer_certificate(lua_State *L) {
+    Conn *conn = check_conn(L);
+    const mbedtls_x509_crt *crt = mbedtls_ssl_get_peer_cert(&conn->ssl);
+    if (!crt)
+        return 0;
+    push_crt_info(L, crt);
     lua_pushboolean(L, mbedtls_ssl_get_verify_result(&conn->ssl) == 0);
     lua_setfield(L, -2, "verified");
     return 1;
@@ -1465,6 +1481,41 @@ static int c_certificate(lua_State *L) {
     return results;
 }
 
+/* core.certificate_info(pem) -> the fields of peer_certificate (the first
+ * certificate of the text), with serial and aki (raw bytes: the authority
+ * key identifier, ACME's renewal information) and acme_identifier, or nil,
+ * message, "invalid". */
+static int c_certificate_info(lua_State *L) {
+    size_t length;
+    const char *text = luaL_checklstring(L, 1, &length);
+    mbedtls_x509_crt crt;
+    mbedtls_x509_crt_init(&crt);
+    unsigned char acme[32];
+    int has_acme = 0;
+    memset(acme, 0, sizeof acme);
+    int r = crt_parse_with(&crt, (const unsigned char *)text, parse_length(text, length), acme);
+    if (r != 0) {
+        mbedtls_x509_crt_free(&crt);
+        return r > 0 ? fail_text(L, "certificate_info", "the certificate could not be parsed")
+                     : fail_x509(L, "certificate_info", r);
+    }
+    for (size_t i = 0; i < sizeof acme; ++i)
+        has_acme |= acme[i];
+    push_crt_info(L, &crt);
+    lua_pushlstring(L, (const char *)crt.serial.p, crt.serial.len);
+    lua_setfield(L, -2, "serial");
+    if (crt.authority_key_id.keyIdentifier.p) {
+        lua_pushlstring(L, (const char *)crt.authority_key_id.keyIdentifier.p, crt.authority_key_id.keyIdentifier.len);
+        lua_setfield(L, -2, "aki");
+    }
+    if (has_acme) {
+        lua_pushlstring(L, (const char *)acme, sizeof acme);
+        lua_setfield(L, -2, "acme_identifier");
+    }
+    mbedtls_x509_crt_free(&crt);
+    return 1;
+}
+
 /* core.csr_info(pem) -> {names = {...}, subject} | nil, message, "invalid":
  * what a request asks for (its signature checked). */
 static int c_csr_info(lua_State *L) {
@@ -1523,7 +1574,8 @@ static int c_csr_info(lua_State *L) {
 
 int luaopen_std_crypto_native_tls(lua_State *L) {
     static const luaL_Reg functions[] = {{"config", c_config},           {"roots", c_roots}, {"csr", c_csr},
-                                              {"certificate", c_certificate}, {"csr_info", c_csr_info}, {NULL, NULL}};
+                                              {"certificate", c_certificate}, {"csr_info", c_csr_info},
+                                              {"certificate_info", c_certificate_info}, {NULL, NULL}};
     static const luaL_Reg config_methods[] = {{"conn", config_conn}, {NULL, NULL}};
     static const luaL_Reg conn_methods[] = {
         {"handshake", conn_handshake},

@@ -138,6 +138,22 @@ test("server:configure swaps certificates for the next handshakes", function()
     test.raises(function() server:configure(42) end, "options or a tls.server_config expected")
 end)
 
+test("certificate_info reads what tls.certificate wrote", function()
+    local ca_key = crypto.ecdsa.keypair("P-256")
+    local ca = assert(tls.certificate({key = ca_key, ca = true, subject = "CN=Info CA"}))
+    local digest = crypto.hash("sha256", "authz", {raw = true})
+    local leaf = assert(tls.certificate({key = key, issuer = {cert = ca, key = ca_key}, names = {"a.test", "10.0.0.1"},
+                                         acme_identifier = digest, not_before = 0, not_after = 86400}))
+    local info = assert(tls.certificate_info(leaf))
+    test.eq({info.subject, info.issuer, info.sans, info.not_before, info.not_after, info.acme_identifier},
+            {"CN=a.test", "CN=Info CA", {"a.test", "10.0.0.1"}, "1970-01-01T00:00:00Z", "1970-01-02T00:00:00Z", digest})
+    assert(info.serial:match("^%x+$") and #info.serial == 32, info.serial)
+    assert(info.aki and #info.aki == 20)
+    test.eq(assert(tls.certificate_info(ca)).acme_identifier, nil)
+    local _, _, code = tls.certificate_info("-----BEGIN CERTIFICATE-----\nnope\n-----END CERTIFICATE-----\n")
+    test.eq(code, "invalid")
+end)
+
 test("bad arguments", function()
     test.raises(function() tls.certificate({names = {"x"}}) end, "key or csr expected")
     test.raises(function() tls.certificate({csr = "x"}) end, "needs an issuer")

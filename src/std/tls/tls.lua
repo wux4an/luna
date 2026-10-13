@@ -947,6 +947,31 @@ function tls.csr_info(pem)
     return core.csr_info(pem)
 end
 
+---A certificate's fields (the first of PEM text, or DER): those of
+---`conn:peer_certificate()` (`subject`, `issuer`, `sans`, `not_before`,
+---`not_after`, `sha256`, `pin`, `der`) and `serial` (hex), `aki` (the
+---authority key identifier's raw bytes, if any) and `acme_identifier`
+---(ACME's TLS-ALPN-01 digest, if any).
+---
+---```lua
+---local info = assert(tls.certificate_info(assert(fs.read("cert.pem"))))
+---print(info.not_after, info.sans[1])
+---```
+---@param pem string
+---@return {subject: string, issuer: string, sans: string[], not_before: string, not_after: string, sha256: string, pin: string, der: string, serial: string, aki: string?, acme_identifier: string?}|nil info
+---@return string? message
+---@return string? code
+function tls.certificate_info(pem)
+    if type(pem) ~= "string" then bad("certificate_info", "a PEM or DER certificate expected", 1) end
+    local info, message, code = core.certificate_info(pem)
+    if not info then return nil, message, code end
+    info.sha256 = hex(info.sha256)
+    info.pin = "sha256/" .. crypto_core.base64_encode(info.spki_sha256)
+    info.spki_sha256 = nil
+    info.serial = hex(info.serial)
+    return info
+end
+
 local CERTIFICATE = set("key", "csr", "names", "subject", "issuer", "days", "not_before", "not_after", "ca",
                         "acme_identifier")
 
