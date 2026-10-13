@@ -308,7 +308,11 @@ static int h2_attach_out(H2 *h, int32_t stream) {
     if (h->outs)
         h->outs->prev = out;
     h->outs = out;
-    nghttp2_session_set_stream_user_data(h->s, stream, out);
+    if (nghttp2_session_set_stream_user_data(h->s, stream, out) != 0) {
+        /* the stream is gone (reset meanwhile): nothing will free it */
+        h2_out_free(h, out);
+        return 1;
+    }
     return 0;
 }
 
@@ -326,8 +330,15 @@ static int h2_submit_response(lua_State *L) {
     nva[0] = (nghttp2_nv){(uint8_t *)":status", (uint8_t *)status_text, 7, 3, NGHTTP2_NV_FLAG_NONE};
     memcpy(nva + 1, given, sizeof(nghttp2_nv) * count);
     nghttp2_data_provider2 provider = {.read_callback = h2_read_body};
-    if (has_body && h2_attach_out(h, stream) != 0)
+    int attached = has_body ? h2_attach_out(h, stream) : 0;
+    if (attached < 0)
         return luaL_error(L, "http2: out of memory");
+    if (attached > 0) {
+        lua_pushnil(L);
+        lua_pushliteral(L, "http2: the stream was reset");
+        lua_pushliteral(L, "reset");
+        return 3;
+    }
     int rv = nghttp2_submit_response2(h->s, stream, nva, count + 1, has_body ? &provider : NULL);
     if (rv != 0)
         return h2_fail(L, rv);
@@ -389,8 +400,13 @@ static int h2_send(lua_State *L) {
         return 0;
     }
     if (length > 0) {
-        if (out->off > 0 && out->off == out->len)
-            out->off = out->len = 0;
+        /* What was sent leaves the buffer before it grows: a peer that
+         * never lets it empty keeps it at the unsent bytes, not the body. */
+        if (out->off > 0 && (out->off == out->len || out->len + length > out->cap)) {
+            memmove(out->buf, out->buf + out->off, out->len - out->off);
+            out->len -= out->off;
+            out->off = 0;
+        }
         if (out->len + length > out->cap) {
             size_t cap = out->cap ? out->cap : 16384;
             while (cap < out->len + length)

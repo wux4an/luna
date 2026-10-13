@@ -9,6 +9,10 @@ local time = require("@std.time")
 
 local M = {}
 
+-- Streams a connection serves at once (SETTINGS_MAX_CONCURRENT_STREAMS),
+-- and handlers it runs at once.
+local MAX_STREAMS = 100
+
 M.PREFACE = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
 
 -- Headers that belong to one HTTP/1 connection, never sent in HTTP/2
@@ -92,7 +96,13 @@ local function request_of(list, info)
         elseif name:sub(1, 1) ~= ":" then headers.append(h, name, value) end
     end
     if not method or not path or (method ~= "CONNECT" and not scheme) then return nil end
-    if authority and not headers.has(h, "host") then headers.append(h, "host", authority) end
+    -- :authority wins over Host (RFC 9113 §8.3.1); both, and different,
+    -- is a malformed request.
+    if authority then
+        local host = headers.first(h, "host")
+        if host and host:lower() ~= authority:lower() then return nil end
+        if not host then headers.append(h, "host", authority) end
+    end
     local length = headers.first(h, "content-length")
     return {method = method, target = path, version = "2", headers = h, keep_alive = true,
             content_length = length and tonumber(length), upgrade = false, chunked = false, complete = false}
@@ -191,7 +201,7 @@ function M.serve(server, conn, info, dispatch, entry, initial)
     local dates = require("@std.http.internal.dates")
     local limits, timeouts = server.limits, server.timeouts
     local sess = core.session("server", {max_header_bytes = limits.header_bytes, max_fields = limits.header_count,
-                                         max_streams = 100, window = 65535})
+                                         max_streams = MAX_STREAMS, window = 65535})
     local streams, active = {}, 0
     local state = {sess = sess, settings = server}
     local writing = false
@@ -205,34 +215,73 @@ function M.serve(server, conn, info, dispatch, entry, initial)
     local handle
     -- Writes what the session has to send (one writer at a time: the bytes
     -- of two flushes never interleave).
+    local function flush_all()
+        while true do
+            local bytes, events = sess:pending()
+            if not bytes then write_failed = true return end
+            handle(events)
+            if #bytes == 0 then return end
+            if not conn:write(bytes, {timeout = timeouts.write}) then write_failed = true return end
+        end
+    end
     function state.flush()
         if writing or write_failed then return end
         writing = true
-        while true do
-            local bytes, events = sess:pending()
-            if not bytes then write_failed = true break end
-            handle(events)
-            if #bytes == 0 then break end
-            if not conn:write(bytes, {timeout = timeouts.write}) then write_failed = true break end
-        end
+        -- (a task cancelled inside the write must not leave the flag set:
+        -- every later flush of the connection would do nothing)
+        local ok, err = pcall(flush_all)
         writing = false
+        if not ok then error(err, 0) end
+    end
+    -- The connection's deadline (the sweep closes it past it): while no
+    -- stream runs, `idle` from the moment the last one ended, never moved
+    -- by frames that open none (PING, SETTINGS…); bytes that arrive then
+    -- must make a request within the header timeout.
+    local deadline, header_armed = time.monotonic() + timeouts.idle, false
+    local function rearm()
+        if active > 0 then
+            deadline, header_armed = nil, false
+        elseif not deadline then
+            deadline, header_armed = time.monotonic() + timeouts.idle, false
+        end
+        if server.sweeping then entry.deadline = deadline end
+    end
+    -- What a stream left unread goes back to the connection's window.
+    local function discard(s)
+        local n = 0
+        for i = s.head, s.tail do
+            n = n + #s.queue[i]
+            s.queue[i] = nil
+        end
+        s.head = s.tail + 1
+        if n > 0 then sess:consume(s.id, n) end
+    end
+    local function finish(s)
+        s.done = true
+        active = active - 1
+        -- A body the handler did not read: dropped, and the client told
+        -- to stop sending it (NO_ERROR).
+        if not s.ended and not s.closed then sess:rst(s.id, 0) end
+        discard(s)
+        rearm()
     end
     local function run_stream(s, request)
         local stream_info = {remote = info.remote, remote_port = info.remote_port, secure = info.secure,
                              listener = info.listener, settings = server, reader = s.reader}
         local ok, res = pcall(dispatch, request, stream_info)
         if ok and res then
-            pcall(respond, state, s, request, res)
+            s.responding = true
+            local sent, err = pcall(respond, state, s, request, res)
             if res.cleanup then for _, fn in ipairs(res.cleanup) do pcall(fn) end end
+            if not sent and async.is_cancelled(err) then finish(s) error(err, 0) end
         elseif ok then
             sess:rst(s.id, 8)   -- dropped: CANCEL
-            state.flush()
-        else
-            if async.is_cancelled(res) then error(res, 0) end
+        elseif not async.is_cancelled(res) then
             sess:rst(s.id, 2)
-            state.flush()
         end
-        active = active - 1
+        finish(s)
+        pcall(state.flush)
+        if not ok and async.is_cancelled(res) then error(res, 0) end
     end
     function handle(events)
         for _, e in ipairs(events or {}) do
@@ -243,19 +292,24 @@ function M.serve(server, conn, info, dispatch, entry, initial)
                     local request = request_of(e[3], info)
                     if not request then
                         sess:rst(id, 1)
-                    elseif server.closing then
-                        sess:rst(id, 7)   -- REFUSED_STREAM
+                    elseif server.closing or active >= MAX_STREAMS then
+                        -- REFUSED_STREAM: shutting down, or as many handlers
+                        -- run as streams may be open (streams reset at once
+                        -- still hold theirs until their task stops)
+                        sess:rst(id, 7)
                     else
                         s = {id = id, queue = {}, head = 1, tail = 0, conn_state = state}
                         s.reader = setmetatable({stream = s, in_body = not e[4], received = true}, StreamReader)
                         streams[id] = s
                         active = active + 1
-                        async.spawn({detached = true}, run_stream, s, request)
+                        rearm()
+                        s.task = async.spawn({detached = true}, run_stream, s, request)
                     end
                 end
             elseif kind == "data" and s then
                 s.tail = s.tail + 1
                 s.queue[s.tail] = e[3]
+                if s.done then discard(s) end
                 wake(s)
             elseif kind == "end" and s then
                 s.ended = true
@@ -267,6 +321,10 @@ function M.serve(server, conn, info, dispatch, entry, initial)
                     wake(s)
                     if s.window then s.window:set() end
                     streams[id] = nil
+                    discard(s)
+                    -- Reset before its response was made: the handler's
+                    -- work is cancelled (rapid reset, CVE-2023-44487).
+                    if not s.done and not s.responding and s.task then s.task:cancel("http2: the stream was reset") end
                 end
             elseif kind == "goaway" then
                 state.goaway = true
@@ -292,13 +350,17 @@ function M.serve(server, conn, info, dispatch, entry, initial)
             end
             local want_read, want_write = sess:want()
             if not want_read and not want_write and active == 0 then break end
-            if server.sweeping then
-                entry.deadline = active == 0 and time.monotonic() + timeouts.idle or nil
-            end
+            rearm()
             entry.idle = active == 0
-            local data, message, code = conn:read(65536)
+            local data = conn:read(65536)
             entry.idle = false
             if not data then break end
+            if active == 0 and not header_armed then
+                header_armed = true
+                deadline = math.min(deadline, time.monotonic() + timeouts.header)
+                if server.sweeping then entry.deadline = deadline end
+            end
+            local message, code
             local events
             events, message, code = sess:feed(data)
             if not events then break end
@@ -333,17 +395,22 @@ function M.client(conn, limits)
     return self
 end
 
+local function client_flush(self)
+    while true do
+        local bytes, events = self.sess:pending()
+        if not bytes then self.dead = true return end
+        self:handle(events)
+        if #bytes == 0 then return end
+        if not self.conn:write(bytes, {timeout = 30}) then self.dead = true return end
+    end
+end
+
 function Client:flush()
     if self.writing or self.dead then return true end
     self.writing = true
-    while true do
-        local bytes, events = self.sess:pending()
-        if not bytes then self.dead = true break end
-        self:handle(events)
-        if #bytes == 0 then break end
-        if not self.conn:write(bytes, {timeout = 30}) then self.dead = true break end
-    end
+    local ok, err = pcall(client_flush, self)
     self.writing = false
+    if not ok then error(err, 0) end
     return not self.dead
 end
 
@@ -402,8 +469,12 @@ function Client:pump(s, done, deadline)
             if left then async.timeout(left, function() s.signal:wait() end) else s.signal:wait() end
         else
             self.reading = true
-            local data, message, code = self.conn:read(65536, left and {timeout = left} or nil)
+            local ok, data, message, code = pcall(self.conn.read, self.conn, 65536, left and {timeout = left} or nil)
             self.reading = false
+            if not ok then
+                for _, other in pairs(self.streams) do wake_client(other) end
+                error(data, 0)
+            end
             -- Another stream's task may read now.
             for _, other in pairs(self.streams) do wake_client(other) end
             if not data then

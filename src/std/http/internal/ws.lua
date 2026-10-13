@@ -157,6 +157,8 @@ local function inflate(self, payload)
     return table.concat(out)
 end
 
+local receive
+
 ---The next message: `data, "text"` or `data, "binary"`; or `nil, message,
 ---code` (`"closed"` once the peer closed: `ws.close_code` says how;
 ---`"timeout"`; `"too_long"`, `"invalid"` when the peer broke the
@@ -166,6 +168,14 @@ end
 ---@return string?
 ---@return string?
 function WS:receive(opts)
+    self.receiving = true
+    local ok, data, kind, code = pcall(receive, self, opts)
+    self.receiving = false
+    if not ok then error(data, 0) end
+    return data, kind, code
+end
+
+function receive(self, opts)
     if self.closed then return nil, "websocket: the connection is closed", "closed" end
     local deadline = opts and opts.timeout and time.monotonic() + opts.timeout
     local function left()
@@ -288,7 +298,13 @@ function WS:close(code, reason, timeout)
     end
     -- The peer's close frame (messages still on the way are dropped).
     local deadline = time.monotonic() + (timeout or 5)
-    while not self.closed do
+    local async = package.loaded["@std.async"]
+    if self.receiving and async then
+        -- Another task reads (a relay's other direction): it takes the
+        -- peer's close frame; this one waits for it to.
+        while self.receiving and not self.closed and time.monotonic() < deadline do async.sleep(0.02) end
+    end
+    while not self.closed and not self.receiving do
         local left = deadline - time.monotonic()
         if left <= 0 then break end
         local data, _, c = self:receive({timeout = left})
@@ -313,7 +329,10 @@ function M.new(conn, rest, role, opts)
             while not self.closed do
                 async.sleep(opts.ping)
                 if self.closed then return end
-                -- No word from the peer for two intervals: it is gone.
+                -- No word from the peer for two intervals: it is gone. Only
+                -- what receive reads tells: while nothing reads (a handler
+                -- that only sends), a failed send is what says so.
+                if not self.receiving then self.last_seen = time.monotonic() end
                 if time.monotonic() - self.last_seen > 2 * opts.ping then
                     self.closed = true
                     self.close_code = 1006
