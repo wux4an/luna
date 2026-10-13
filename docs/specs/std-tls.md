@@ -273,6 +273,9 @@ targets.
       core hands them over reversed, so they come out in the given order.
     - `tls.csr_info(pem)` checks a request's signature and returns its
       names and subject (a CA's side, the test CA's).
+    - `tls.certificate_info(pem)` gives a certificate's fields (those of
+      `peer_certificate`) with its serial, authority key identifier
+      (ACME Renewal Information's certificate ID) and acmeIdentifier.
     - `alpn_certs = {[protocol] = {[host] = {cert, key}}}` serves a
       certificate only to a client that chose `protocol` (acme-tls/1,
       RFC 8737); the protocol joins the ALPN list. The certificate is
