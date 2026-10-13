@@ -1131,6 +1131,30 @@ Proposed here:
     chose acme-tls/1 and failed on that extension, and the extension's
     content is checked with `tls.certificate_info`.
 
+41. The checkpoint's second review (the middlewares), fixed:
+    `mw.proxy` writes X-Forwarded-For/-Proto/-Host itself, drops every
+    forwarding header the client sent (any case, with Forwarded and
+    X-Real-IP) and keeps the incoming chain only from a peer `listen`'s
+    `proxy` trusts; it forwards origin-form targets without an encoded
+    `/` or `\` (400 otherwise) and retries a reset only for idempotent
+    methods. `redirect` and `trailing_slash` turn leading slashes into
+    one and encode backslashes (`/\evil.com` was another host to
+    browsers). `cache` keys by host too, honors Vary (no `Vary: *`), and
+    keeps no answer to a request with Authorization or cookies unless it
+    says `public`/`s-maxage`. `idempotency` scopes keys by who sent them
+    (credentials, else the address; `scope`), answers 422 to the same
+    key with another body, never replays Set-Cookie, and clears a key
+    whose handler failed or was cancelled. The bounded stores count
+    bytes (64 MB; answers over 1 MB are not kept) and compact their
+    order after deletes. `limiter` keys IPv6 clients by /64. `metrics`
+    labels unknown methods OTHER and caps series at 2000. `static`
+    serves only files whose real path is inside its directory. Sessions
+    end `max_age` (7 days) after they began, `file_store` removes
+    expired files hourly, `memory_store` evicts in constant time; flash
+    values expire after `max_age` (600 s). Accepted: zstd decoders keep
+    a 128 MiB window (pages are touched only as output is produced, and
+    output is bounded by the body limit).
+
 ## Open questions
 
 - The exact versions are confirmed when each part starts (llhttp,

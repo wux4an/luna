@@ -162,13 +162,22 @@ function M.static(source, opts)
     local cache_control = opts.max_age and ("public, max-age=%d"):format(opts.max_age)
     local precompressed = opts.precompressed ~= false
 
+    -- A file that is really below the directory: a symbolic link inside it
+    -- (an upload folder, an unpacked archive) never serves what is outside.
+    local root_real
+    local function inside(path)
+        root_real = root_real or fs.realpath(source)
+        local full = root_real and fs.realpath(path)
+        return full ~= nil and full:sub(1, #root_real + 1) == root_real .. "/"
+    end
+
     local function is_file(path)
         if embedded then
             local data = source:read(path)
             return data ~= nil
         end
         local info = fs.stat(path)
-        return info ~= nil and info.type == "file"
+        return info ~= nil and info.type == "file" and inside(path)
     end
 
     local function serve_file(c, path, name)

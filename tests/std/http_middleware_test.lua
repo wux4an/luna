@@ -539,3 +539,107 @@ test.describe("operation", function()
         local _ = client
     end)
 end)
+
+-- The checkpoint's security review (docs/specs/std-http.md, decision 41).
+test.describe("review fixes", function()
+    local fs = require("@std.fs")
+
+    local function upstream()
+        local app = server.app()
+        app:all("/*", function(c)
+            return c:json({xff = c:headers():all("x-forwarded-for"), proto = c:headers():all("x-forwarded-proto"),
+                           host = c:headers():all("x-forwarded-host"), real = c:header("x-real-ip"),
+                           forwarded = c:header("forwarded"), path = c:path()})
+        end)
+        local ready, port = async.event(), nil
+        app:on("listen", function(info) port = info.addresses[1].port ready:set() end)
+        local task = async.spawn(function() app:listen("127.0.0.1:0") end)
+        ready:wait()
+        return ("http://127.0.0.1:%d"):format(port), function() app:shutdown(1) task:wait() end
+    end
+
+    test("proxy: what the client says about its origin never reaches the target", function()
+        local target, stop = upstream()
+        local front = server.app()
+        front:use(mw.proxy({targets = {target}}))
+        local got = front:test({path = "/x", headers = {["x-forwarded-for"] = "6.6.6.6",
+            ["x-forwarded-proto"] = "https", ["x-forwarded-host"] = "evil.com", ["X-Real-IP"] = "6.6.6.6",
+            Forwarded = "for=6.6.6.6"}}):json()
+        test.eq({got.xff, got.proto, got.host, got.real, got.forwarded},
+                {{"127.0.0.1"}, {"http"}, {"localhost"}, nil, nil})
+        test.eq(front:test({path = "/api/..%2fadmin"}).status, 400)
+        test.eq(front:test({path = "/a%5c..%5cb"}).status, 400)
+        stop()
+    end)
+
+    test("redirect and trailing_slash never send a browser to another host", function()
+        local app = app_with(mw.trailing_slash())
+        local res = app:test({path = "/\\evil.com/"})
+        test.eq({res.status, res.headers.location}, {301, "/%5Cevil.com"})
+        res = app:test({path = "//evil.com/"})
+        assert(not res.headers.location or not res.headers.location:match("^//"), res.headers.location)
+        app = app_with(mw.redirect({["/go/*"] = "/$1", ["/out/*"] = "https://docs.example/$1"}))
+        test.eq(app:test({path = "/go/\\evil.com"}).headers.location, "/%5Cevil.com")
+        test.eq(app:test({path = "/out/page"}).headers.location, "https://docs.example/page")
+    end)
+
+    test("cache: never shares answers to requests with credentials; keeps Vary and Host apart", function()
+        local app = server.app()
+        app:use(mw.cache())
+        local n = 0
+        app:get("/me", function(c) n = n + 1 return c:text("for " .. (c:header("Cookie") or "anyone") .. " " .. n) end)
+        app:get("/lang", function(c)
+            return c:set_header("Vary", "Accept-Language"):text(c:header("Accept-Language") or "none")
+        end)
+        app:get("/host", function(c) return c:text(c:host()) end)
+        test.eq(app:test({path = "/me", headers = {Cookie = "sid=alice"}}):body(), "for sid=alice 1")
+        test.eq(app:test({path = "/me"}):body(), "for anyone 2")
+        test.eq(app:test({path = "/lang", headers = {["Accept-Language"] = "es"}}):body(), "es")
+        test.eq(app:test({path = "/lang", headers = {["Accept-Language"] = "en"}}):body(), "en")
+        test.eq(app:test({path = "/host", headers = {Host = "evil.com"}}):body(), "evil.com")
+        test.eq(app:test({path = "/host"}):body(), "localhost")
+    end)
+
+    test("idempotency: keys belong to who sent them, to one body, and never replay cookies", function()
+        local app = server.app()
+        app:use(mw.idempotency())
+        local n = 0
+        app:post("/pay", function(c)
+            n = n + 1
+            if c:body() == "fail" then error("boom") end
+            return c:set_header("Set-Cookie", "sid=secret"):text("paid " .. n)
+        end)
+        local function pay(auth, body)
+            return app:test({method = "POST", path = "/pay", body = body or "10",
+                             headers = {["Idempotency-Key"] = "order-1", Authorization = auth}})
+        end
+        test.eq(pay("Bearer alice"):body(), "paid 1")
+        local again = pay("Bearer alice")
+        test.eq({again:body(), again.headers["set-cookie"], again.headers["idempotent-replayed"]},
+                {"paid 1", nil, "true"})
+        test.eq(pay("Bearer bob"):body(), "paid 2")
+        test.eq(pay("Bearer alice", "20").status, 422)
+        -- a failed request does not leave its key running
+        test.eq(pay("Bearer carol", "fail").status, 500)
+        test.eq(pay("Bearer carol", "fail").status, 500)
+    end)
+
+    test("static: a symbolic link out of the directory is not served", function()
+        local root = assert(fs.temp_dir())
+        assert(fs.mkdir(root .. "/public"))
+        assert(fs.write(root .. "/secret.txt", "secret"))
+        assert(fs.write(root .. "/public/ok.txt", "ok"))
+        assert(fs.symlink(root .. "/secret.txt", root .. "/public/leak.txt"))
+        local app = app_with(mw.static(root .. "/public"))
+        test.eq(app:test({path = "/ok.txt"}):body(), "ok")
+        test.eq(app:test({path = "/leak.txt"}).status, 404)
+        fs.remove(root, {recursive = true})
+    end)
+
+    test("metrics: made-up methods share one series", function()
+        local app = app_with(mw.metrics())
+        for i = 1, 5 do app:test({method = "M" .. i, path = "/"}) end
+        local text = app:test({path = "/metrics"}):body()
+        assert(not text:find('method="M1"', 1, true), text)
+    end)
+end)
