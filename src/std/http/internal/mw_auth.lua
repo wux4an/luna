@@ -239,7 +239,7 @@ end
 ---@param opts? {max?: integer}
 function M.memory_store(opts)
     opts = options.check(opts, {max = true}, "middleware.memory_store")
-    local max, data, order, count = opts.max or 100000, {}, {}, 0
+    local max, data, order, head, count = opts.max or 100000, {}, {}, 1, 0
     local store = {}
     function store.get(id)
         local entry = data[id]
@@ -253,14 +253,19 @@ function M.memory_store(opts)
             order[#order + 1] = id
         end
         data[id] = {value = value, expires = os.time() + ttl}
-        while count > max and #order > 0 do
-            local oldest = table.remove(order, 1)
+        while count > max and head <= #order do
+            local oldest = order[head]
+            order[head] = nil
+            head = head + 1
             if data[oldest] then data[oldest] = nil count = count - 1 end
         end
-        if #order > 2 * max then
-            local kept = {}
-            for _, k in ipairs(order) do if data[k] then kept[#kept + 1] = k end end
-            order = kept
+        if #order - head > 2 * max or (head > 1024 and head > #order / 2) then
+            local kept, seen = {}, {}
+            for i = head, #order do
+                local k = order[i]
+                if data[k] and not seen[k] then kept[#kept + 1] = k seen[k] = true end
+            end
+            order, head = kept, 1
         end
     end
     function store.delete(id)
@@ -270,7 +275,7 @@ function M.memory_store(opts)
 end
 
 ---A store of sessions as files in `dir` (private; names are hashes of the
----ids), kept across restarts.
+---ids), kept across restarts; expired files are removed hourly.
 ---@param dir string
 function M.file_store(dir)
     if type(dir) ~= "string" then bad("middleware.file_store", "a directory expected") end
@@ -284,8 +289,25 @@ function M.file_store(dir)
         if entry.expires <= os.time() then fs.remove(file(id)) return nil end
         return entry.value
     end
+    local swept = 0
+    -- Sessions nobody comes back for leave the disk once expired.
+    local function sweep(now)
+        swept = now
+        for _, entry in ipairs(fs.list(dir) or {}) do
+            local name = type(entry) == "table" and entry.name or entry
+            if type(name) == "string" and name:match("^%x+%.json$") then
+                local text = fs.read(dir .. "/" .. name)
+                local doc = text and json.decode(text)
+                if type(doc) ~= "table" or type(doc.expires) ~= "number" or doc.expires <= now then
+                    fs.remove(dir .. "/" .. name)
+                end
+            end
+        end
+    end
     function store.set(id, value, ttl)
-        fs.write(file(id), json.encode({value = value, expires = os.time() + ttl}), {atomic = true, mode = "600"})
+        local now = os.time()
+        fs.write(file(id), json.encode({value = value, expires = now + ttl}), {atomic = true, mode = "600"})
+        if now - swept >= 3600 then pcall(sweep, now) end
     end
     function store.delete(id) fs.remove(file(id)) end
     return store
@@ -310,10 +332,12 @@ function Session:destroy() self.data = {} self.destroyed = true self.changed = t
 ---Sessions: a random id in a cookie (`cookie`, "session"; HttpOnly,
 ---SameSite=Lax, Secure over HTTPS, Path=/), data in `store`
 ---(`memory_store()` by default; `file_store(dir)`, or any {get, set,
----delete}), for `ttl` seconds (24 h) since the last request.
----@param opts? {store?: table, cookie?: string, ttl?: number}
+---delete}), for `ttl` seconds (24 h) since the last request and
+---`max_age` (7 days) since it began, however active.
+---@param opts? {store?: table, cookie?: string, ttl?: number, max_age?: number}
 function M.session(opts)
-    opts = options.check(opts, {store = true, cookie = true, ttl = true}, "middleware.session")
+    opts = options.check(opts, {store = true, cookie = true, ttl = true, max_age = true}, "middleware.session")
+    local max_age = opts.max_age or (7 * 86400)
     local store = opts.store or M.memory_store()
     if type(store) ~= "table" or type(store.get) ~= "function" or type(store.set) ~= "function"
         or type(store.delete) ~= "function" then
@@ -323,8 +347,16 @@ function M.session(opts)
     local ttl = opts.ttl or 86400
     return function(c, next)
         local id = c:cookie(name)
-        local data = id and id:match("^[%w%-_]+$") and #id == 43 and store.get(id)
-        if type(data) ~= "table" then data, id = nil, nil end
+        local entry = id and id:match("^[%w%-_]+$") and #id == 43 and store.get(id)
+        local now = os.time()
+        local data, created
+        if type(entry) == "table" and type(entry.data) == "table" and type(entry.created) == "number"
+            and entry.created + max_age > now then
+            data, created = entry.data, entry.created
+        else
+            if type(entry) == "table" then store.delete(id) end
+            id = nil
+        end
         local session = setmetatable({data = data or {}, id = id}, Session)
         c.locals.session = session
         local res = next()
@@ -339,8 +371,10 @@ function M.session(opts)
         end
         if not session.changed and not session.id then return res end
         if not session.id then session.id = b64(crypto.random(32)) end
-        store.set(session.id, session.data, ttl)
-        local cookie = ("%s=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Lax"):format(name, session.id, ttl)
+        created = created or now
+        local left = math.min(ttl, created + max_age - now)
+        store.set(session.id, {data = session.data, created = created}, left)
+        local cookie = ("%s=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Lax"):format(name, session.id, left)
         if c:secure() then cookie = cookie .. "; Secure" end
         res.headers:add("Set-Cookie", cookie)
         return res
@@ -351,10 +385,12 @@ end
 
 ---Messages for the next request (`c:redirect():with(k, v)`, `c:flash(k)`)
 ---and a form's input (`with_input`, `c:old_input(name)`), in a cookie
----encrypted with `secret` (32 bytes), read once.
----@param opts {secret: string, cookie?: string}
+---encrypted with `secret` (32 bytes), read once, valid for `max_age`
+---seconds (600).
+---@param opts {secret: string, cookie?: string, max_age?: number}
 function M.flash(opts)
-    opts = options.check(opts, {secret = true, cookie = true}, "middleware.flash")
+    opts = options.check(opts, {secret = true, cookie = true, max_age = true}, "middleware.flash")
+    local max_age = opts.max_age or 600
     local secret = opts.secret
     if type(secret) ~= "string" or #secret ~= 32 then bad("middleware.flash", "secret: 32 random bytes expected") end
     local name = opts.cookie or "flash"
@@ -366,7 +402,9 @@ function M.flash(opts)
             local sealed = unb64(raw)
             local opened = sealed and aead.open(secret, sealed, {aad = name})
             local value = opened and json.decode(opened)
-            if type(value) == "table" then
+            -- (an old sealed value replayed, or planted by a sibling
+            -- subdomain long ago, is ignored)
+            if type(value) == "table" and type(value.t) == "number" and value.t + max_age >= os.time() then
                 incoming = type(value.messages) == "table" and value.messages or {}
                 old_input = type(value.input) == "table" and value.input or nil
             end
@@ -376,10 +414,12 @@ function M.flash(opts)
         local res = next()
         local has_out = next_key(flash.out) ~= nil or flash.input ~= nil
         if has_out then
-            local payload = json.encode({messages = flash.out, input = flash.input})
-            if #payload > 3000 then payload = json.encode({messages = flash.out}) end
+            local t = os.time()
+            local payload = json.encode({messages = flash.out, input = flash.input, t = t})
+            if #payload > 3000 then payload = json.encode({messages = flash.out, t = t}) end
+            local cookie_age = ("; Max-Age=%d"):format(max_age)
             local value = b64(aead.seal(secret, payload, {aad = name}))
-            local cookie = ("%s=%s; Path=/; HttpOnly; SameSite=Lax"):format(name, value)
+            local cookie = ("%s=%s; Path=/; HttpOnly; SameSite=Lax"):format(name, value) .. cookie_age
             if c:secure() then cookie = cookie .. "; Secure" end
             res.headers:add("Set-Cookie", cookie)
         elseif raw then

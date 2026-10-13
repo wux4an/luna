@@ -32,7 +32,7 @@ local function apply(list, path)
     for _, rule in ipairs(list) do
         local captures = {path:match(rule.pattern)}
         if #captures > 0 or path:match(rule.pattern) then
-            return (rule.to:gsub("%$(%d)", function(n) return captures[tonumber(n)] or "" end))
+            return (rule.to:gsub("%$(%d)", function(n) return captures[tonumber(n)] or "" end)), rule
         end
     end
     return nil
@@ -61,6 +61,14 @@ function M.rewrite(rules)
     end
 end
 
+-- A path to redirect to that stays on this host: "//evil.com" and
+-- "/\evil.com" are other hosts to a browser, so leading slashes and
+-- backslashes become one "/", and a backslash anywhere is encoded.
+local function same_host(to)
+    if to:match("^[%a][%w+.%-]*:") then return to end   -- a URL the rules wrote
+    return ((to:gsub("\\", "%%5C"):gsub("^/+", "/")))
+end
+
 ---Redirects paths (`{["/old/*"] = "/new/$1"}`) with `status` (302); the
 ---query goes along.
 ---@param rules table<string, string>
@@ -69,8 +77,11 @@ function M.redirect(rules, status)
     local list = rules_of(rules, "middleware.redirect")
     status = status or 302
     return function(c, next)
-        local to = apply(list, c:path())
+        local to, rule = apply(list, c:path())
         if not to then return next() end
+        -- (a captured part comes from the request: it never makes a URL of
+        -- a relative replacement)
+        if not rule.to:match("^[%a][%w+.%-]*:") then to = same_host(to) end
         local query = c:original_url():match("%?(.*)$")
         if query and not to:find("?", 1, true) then to = to .. "?" .. query end
         return c:redirect(to, status)
@@ -89,7 +100,7 @@ function M.trailing_slash(opts)
             local bare = path:gsub("/+$", "")
             if bare == "" then bare = "/" end
             local query = c:original_url():match("%?(.*)$")
-            local to = bare .. (query and "?" .. query or "")
+            local to = same_host(bare) .. (query and "?" .. query or "")
             if opts.redirect == false then
                 retarget(c, to)
             else
@@ -102,6 +113,12 @@ function M.trailing_slash(opts)
 end
 
 local OVERRIDES = {PUT = true, PATCH = true, DELETE = true}
+
+-- The methods metrics label by name; any other is "OTHER" (HTTP/2 lets a
+-- client make up methods: each would be a series).
+local METHODS = {GET = true, HEAD = true, POST = true, PUT = true, PATCH = true, DELETE = true, OPTIONS = true,
+                 CONNECT = true, TRACE = true}
+local MAX_SERIES = 2000
 
 ---A form's POST as PUT, PATCH or DELETE, from its `_method` field (an
 ---urlencoded form) or the X-HTTP-Method-Override header (`app:pre`).
@@ -184,8 +201,14 @@ function M.metrics(opts)
         in_flight = in_flight - 1
         local seconds = time.monotonic() - started
         local route = c:route()
+        local method = c:method()
+        if not METHODS[method] then method = "OTHER" end
         local key = ('http_requests_total{method="%s",route="%s",status="%d"}'):format(
-            label(c:method()), label(route and route.path or "unmatched"), res.status)
+            label(method), label(route and route.path or "unmatched"), res.status)
+        -- A bounded number of series: past it, one for the rest.
+        if not counts[key] and #order >= MAX_SERIES then
+            key = 'http_requests_total{method="OTHER",route="other",status="0"}'
+        end
         if not counts[key] then
             counts[key] = 0
             order[#order + 1] = key
@@ -237,6 +260,11 @@ local HOP = {connection = true, ["keep-alive"] = true, te = true, trailer = true
 
 -- The hop-by-hop headers of a message: the fixed ones and those its
 -- Connection header names.
+-- What the proxy says about the request's origin (written by it alone).
+local FORWARDING = {["x-forwarded-for"] = true, ["x-forwarded-proto"] = true, ["x-forwarded-host"] = true,
+                    ["x-forwarded-port"] = true, ["x-forwarded-prefix"] = true, forwarded = true,
+                    ["x-real-ip"] = true}
+
 local function hop_set(h)
     local set = {}
     for k in pairs(HOP) do set[k] = true end
@@ -246,7 +274,10 @@ local function hop_set(h)
     return set
 end
 
-local RETRYABLE = {refused = true, unreachable = true, not_found = true, reset = true}
+-- Failures that mean the target never got the request; a reset may come
+-- after it did, so only requests safe to repeat are retried on it.
+local RETRYABLE = {refused = true, unreachable = true, not_found = true}
+local IDEMPOTENT = {GET = true, HEAD = true, OPTIONS = true, PUT = true, DELETE = true, TRACE = true}
 
 ---A reverse proxy to `targets` (base URLs): `balance` "round_robin" (the
 ---default), "least_connections" or "hash" (by the client's address);
@@ -362,22 +393,34 @@ function M.proxy(opts)
 
     return function(c, next)
         local request = c.request
+        local target = c:original_url()
+        -- Origin-form only, and no encoded "/" or "\": a target may resolve
+        -- them otherwise (/api/..%2fadmin leaving the prefix).
+        if target:sub(1, 1) ~= "/" or target:match("^[^?]*%%2[fF]") or target:match("^[^?]*%%5[cC]") then
+            return http.error.bad_request("a path the proxy does not forward")
+        end
         local hops = hop_set(request.headers)
+        -- Names in lower case (one key per header, whatever case the client
+        -- used); what says where the request came from is the proxy's to
+        -- write, never the client's.
         local h = {}
         for name, value in request.headers:pairs() do
-            if not hops[name:lower()] then
-                if h[name] then
-                    if type(h[name]) == "string" then h[name] = {h[name]} end
-                    h[name][#h[name] + 1] = value
+            local lower = name:lower()
+            if not hops[lower] and not FORWARDING[lower] then
+                if h[lower] then
+                    if type(h[lower]) == "string" then h[lower] = {h[lower]} end
+                    h[lower][#h[lower] + 1] = value
                 else
-                    h[name] = value
+                    h[lower] = value
                 end
             end
         end
-        local prior = request.headers["x-forwarded-for"]
-        h["X-Forwarded-For"] = (prior and prior .. ", " or "") .. (c._info.remote or "")
-        h["X-Forwarded-Proto"] = c:scheme()
-        h["X-Forwarded-Host"] = c:host()
+        -- The chain so far only from a proxy listen's `proxy` trusts.
+        local prior = c:_trusted_peer() and request.headers:all("x-forwarded-for")
+        prior = prior and #prior > 0 and table.concat(prior, ", ") or nil
+        h["x-forwarded-for"] = (prior and prior .. ", " or "") .. (c._info.remote or "")
+        h["x-forwarded-proto"] = c:scheme()
+        h["x-forwarded-host"] = c:host()
         if (request.headers.upgrade or ""):lower():find("websocket", 1, true) then
             return proxy_websocket(c, order(c), h)
         end
@@ -386,10 +429,10 @@ function M.proxy(opts)
         for attempt, t in ipairs(order(c)) do
             if attempt > retries + 1 then break end
             t.active = t.active + 1
-            res, message, code = fetcher:fetch(t.base .. c:original_url(), {method = request.method, headers = h,
+            res, message, code = fetcher:fetch(t.base .. target, {method = request.method, headers = h,
                                                                            body = body, stream = true})
             if not res then t.active = t.active - 1 end
-            if res or not RETRYABLE[code] then
+            if res or not (RETRYABLE[code] or (code == "reset" and IDEMPOTENT[request.method])) then
                 if res then
                     local target = t
                     local finish = function() target.active = target.active - 1 end

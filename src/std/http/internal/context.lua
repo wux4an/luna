@@ -139,6 +139,9 @@ end
 
 ---"https" on TLS, or behind a trusted proxy that says so (X-Forwarded-Proto).
 ---@return "http"|"https"
+-- (for mw.proxy: whether the peer is a proxy listen's `proxy` trusts)
+Context._trusted_peer = trusted_peer
+
 function Context:scheme()
     if self._info.secure then return "https" end
     if trusted_peer(self) then

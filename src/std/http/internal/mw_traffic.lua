@@ -12,32 +12,44 @@ local M = {}
 
 local bad = options.bad
 
--- A bounded map: the oldest keys go first past `max`.
-local function bounded(max)
-    local data, order, head, count = {}, {}, 1, 0
+-- A bounded map: the oldest keys go first past `max` keys or `max_bytes`
+-- (the sizes given to `set`). The order of keys is compacted as it grows,
+-- whether keys leave by eviction or by `delete`.
+local function bounded(max, max_bytes)
+    local data, sizes, order, head, count, bytes = {}, {}, {}, 1, 0, 0
     local map = {}
     function map.get(key) return data[key] end
-    function map.set(key, value)
+    local function remove(key)
+        if data[key] ~= nil then
+            data[key] = nil
+            count = count - 1
+            bytes = bytes - (sizes[key] or 0)
+            sizes[key] = nil
+        end
+    end
+    function map.set(key, value, size)
         if data[key] == nil then
             count = count + 1
             order[#order + 1] = key
         end
-        data[key] = value
-        while count > max do
+        bytes = bytes - (sizes[key] or 0) + (size or 0)
+        data[key], sizes[key] = value, size
+        while (count > max or (max_bytes and bytes > max_bytes)) and head <= #order do
             local oldest = order[head]
             order[head] = nil
             head = head + 1
-            if data[oldest] ~= nil then data[oldest] = nil count = count - 1 end
+            if oldest ~= key then remove(oldest) end
         end
-        if head > 1024 and head > #order / 2 then
-            local kept = {}
-            for i = head, #order do kept[#kept + 1] = order[i] end
+        if #order - head > 2 * max + 1024 or (head > 1024 and head > #order / 2) then
+            local kept, seen = {}, {}
+            for i = head, #order do
+                local k = order[i]
+                if data[k] ~= nil and not seen[k] then kept[#kept + 1] = k seen[k] = true end
+            end
             order, head = kept, 1
         end
     end
-    function map.delete(key)
-        if data[key] ~= nil then data[key] = nil count = count - 1 end
-    end
+    map.delete = remove
     return map
 end
 
@@ -57,7 +69,16 @@ function M.limiter(opts)
     local max, window = opts.max or 60, opts.window or 60
     if type(max) ~= "number" or max < 1 or max % 1 ~= 0 then bad("middleware.limiter", "max: a positive whole number") end
     options.seconds(window, "window", "middleware.limiter")
-    local key_of = opts.key or function(c) return c:ip() end
+    -- An IPv6 client owns at least a /64: its addresses are one key.
+    local key_of = opts.key or function(c)
+        local ip = c:ip()
+        if ip:find(":", 1, true) then
+            local net = require("@std.net")
+            local cidr = net.cidr(ip .. "/64")
+            if cidr then return tostring(cidr) end
+        end
+        return ip
+    end
     local store = bounded(opts.keys or 100000)
     return function(c, next)
         local key = tostring(key_of(c) or "")
@@ -90,43 +111,76 @@ end
 
 -- idempotency -----------------------------------------------------------------------
 
-local function copy_response(res)
+-- What the response stores keep at most: in all, and per answer.
+local MAX_BYTES = 64 * 1024 * 1024
+local MAX_ENTRY = 1024 * 1024
+
+local function copy_response(res, drop_cookies)
     local h = headers.new(res.headers)
+    if drop_cookies then h:remove("Set-Cookie") end
     return {status = res.status, headers = h, body = res.body}
+end
+
+-- Who is asking, as far as a middleware can tell without knowing the
+-- app's users: its credentials (Authorization, cookies), else its address.
+local function requester(c)
+    local auth, cookie = c:header("Authorization"), c:header("Cookie")
+    if auth or cookie then
+        return crypto.hash("sha256", (auth or "") .. "\0" .. (cookie or ""))
+    end
+    return c:ip()
 end
 
 ---Requests with an Idempotency-Key (POST and PATCH by default) run once:
 ---a repeat within `lifetime` seconds (a day) gets the first answer again
----(with `Idempotent-Replayed: true`); one that arrives while the first
----still runs gets a 409. Answers of 5xx are not kept. Keys are 1 to 255
+---(with `Idempotent-Replayed: true`, without its Set-Cookie); one that
+---arrives while the first still runs gets a 409; the same key with
+---another body gets a 422. Keys belong to who sent them (`scope(c)`: by
+---default its credentials, Authorization and cookies, else its address).
+---Answers of 5xx, streams and files are not kept. Keys are 1 to 255
 ---visible characters (else 400).
----@param opts? {lifetime?: number, methods?: string[], header?: string, keys?: integer}
+---@param opts? {lifetime?: number, methods?: string[], header?: string, keys?: integer, scope?: (fun(c: table): string), max_bytes?: integer}
 function M.idempotency(opts)
-    opts = options.check(opts, {lifetime = true, methods = true, header = true, keys = true}, "middleware.idempotency")
+    opts = options.check(opts, {lifetime = true, methods = true, header = true, keys = true, scope = true,
+                                max_bytes = true},
+                         "middleware.idempotency")
+    local scope = opts.scope or requester
     local lifetime = opts.lifetime or 86400
     local header = opts.header or "Idempotency-Key"
     local methods = {}
     for _, m in ipairs(opts.methods or {"POST", "PATCH"}) do methods[m] = true end
-    local store = bounded(opts.keys or 10000)
+    local store = bounded(opts.keys or 10000, opts.max_bytes or MAX_BYTES)
     return function(c, next)
         local key = c:header(header)
         if not key or not methods[c:method()] then return next() end
         if #key > 255 or not key:match("^[!-~]+$") then return http.error.bad_request("a malformed " .. header) end
-        local id = c:method() .. " " .. c:path() .. " " .. key
+        local id = table.concat({tostring(scope(c)), c:method(), c:path(), key}, "\0")
+        local body = c:body() or ""
+        local fingerprint = crypto.hash("sha256", body)
         local now = time.monotonic()
         local entry = store.get(id)
         if entry and entry.expires > now then
+            if entry.fingerprint ~= fingerprint then
+                return http.error.new(422, "the " .. header .. " was used with another request")
+            end
             if entry.running then return http.error.conflict("a request with this key is still running") end
-            local res = copy_response(entry.response)
+            local res = copy_response(entry.response, true)
             res.headers:set("Idempotent-Replayed", "true")
             return setmetatable(res, getmetatable(entry.original))
         end
-        store.set(id, {running = true, expires = now + lifetime})
-        local res = next()
-        if res.status >= 500 or res.stream or res.file then
+        store.set(id, {running = true, fingerprint = fingerprint, expires = now + lifetime}, 64)
+        -- (a cancelled or failed handler leaves no key stuck as running)
+        local ok, res = pcall(next)
+        if not ok then
+            store.delete(id)
+            error(res, 0)
+        end
+        local size = res.body and #res.body or 0
+        if res.status >= 500 or res.stream or res.file or size > MAX_ENTRY then
             store.delete(id)
         else
-            store.set(id, {response = copy_response(res), original = res, expires = now + lifetime})
+            store.set(id, {response = copy_response(res), original = res, fingerprint = fingerprint,
+                           expires = now + lifetime}, size + 256)
         end
         return res
     end
@@ -141,16 +195,27 @@ local function directives(value)
 end
 
 ---Keeps GET (and HEAD) answers for `expiration` seconds (60) by
----`key(c)` (the method, path and query): answers with Set-Cookie, a
----`Cache-Control` of private, no-store or no-cache, a stream or a file, or
----a status other than 200 are not kept; a request with Cache-Control
----no-cache or no-store skips it. `X-Cache: hit` or `miss`.
----@param opts? {expiration?: number, key?: (fun(c: table): string), keys?: integer}
+---`key(c)` (the method, host, path and query) and the request's values of
+---the answer's Vary headers. Not kept: answers with Set-Cookie, a
+---`Cache-Control` of private, no-store or no-cache, `Vary: *`, a stream or
+---a file, a status other than 200, more than 1 MB; answers to requests
+---with Authorization or cookies (unless the answer says `public` or
+---`s-maxage`). A request with Cache-Control no-cache or no-store skips
+---it. At most `keys` answers (10000) and `max_bytes` (64 MB). `X-Cache:
+---hit` or `miss`. Put it after the middlewares that decide who may see a
+---page (a hit answers before what follows it runs).
+---@param opts? {expiration?: number, key?: (fun(c: table): string), keys?: integer, max_bytes?: integer}
 function M.cache(opts)
-    opts = options.check(opts, {expiration = true, key = true, keys = true}, "middleware.cache")
+    opts = options.check(opts, {expiration = true, key = true, keys = true, max_bytes = true}, "middleware.cache")
     local expiration = opts.expiration or 60
-    local key_of = opts.key or function(c) return c:method() .. " " .. c:original_url() end
-    local store = bounded(opts.keys or 10000)
+    local key_of = opts.key or function(c) return c:method() .. " " .. c:host() .. " " .. c:original_url() end
+    local store = bounded(opts.keys or 10000, opts.max_bytes or MAX_BYTES)
+    -- The request's values of `names` (the answer's Vary).
+    local function varied(c, names)
+        local values = {}
+        for i, name in ipairs(names) do values[i] = c:header(name) or "" end
+        return table.concat(values, "\0")
+    end
     return function(c, next)
         local method = c:method()
         if method ~= "GET" and method ~= "HEAD" then return next() end
@@ -159,7 +224,7 @@ function M.cache(opts)
         local now = time.monotonic()
         if not asked["no-cache"] and not asked["no-store"] then
             local entry = store.get(key)
-            if entry and entry.expires > now then
+            if entry and entry.expires > now and varied(c, entry.vary) == entry.values then
                 local res = copy_response(entry.response)
                 res.headers:set("X-Cache", "hit")
                 return setmetatable(res, getmetatable(entry.original))
@@ -167,9 +232,19 @@ function M.cache(opts)
         end
         local res = next()
         local told = directives(res.headers:get("Cache-Control"))
-        if res.status == 200 and res.body and not res.stream and not res.file and not res.headers:get("Set-Cookie")
-            and not told.private and not told["no-store"] and not told["no-cache"] then
-            store.set(key, {response = copy_response(res), original = res, expires = now + expiration})
+        local vary = {}
+        for _, value in ipairs(res.headers:all("Vary")) do
+            for name in value:gmatch("[^,%s]+") do vary[#vary + 1] = name:lower() end
+        end
+        local star = false
+        for _, name in ipairs(vary) do star = star or name == "*" end
+        local credentials = c:header("Authorization") or c:header("Cookie")
+        if res.status == 200 and res.body and #res.body <= MAX_ENTRY and not res.stream and not res.file
+            and not res.headers:get("Set-Cookie") and not told.private and not told["no-store"]
+            and not told["no-cache"] and not star
+            and (not credentials or told.public or told["s-maxage"]) then
+            store.set(key, {response = copy_response(res), original = res, expires = now + expiration, vary = vary,
+                            values = varied(c, vary)}, #res.body + 256)
         end
         res.headers:set("X-Cache", "miss")
         return res
