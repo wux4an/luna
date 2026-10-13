@@ -782,4 +782,27 @@ function tls.listen(host, port, opts)
     return setmetatable({net = server, config = config}, Server)
 end
 
+---A TLS server over a @std.net server that is already listening (one a
+---process inherited: `net.tcp.from_fd`), with the options of
+---`tls.listen` but `backlog`, `reuse_port` and `v6_only`.
+---
+---```lua
+---local server = assert(tls.server(assert(net.tcp.from_fd(3)), {cert = "cert.pem", key = "key.pem"}))
+---```
+---@param listener std.net.server
+---@param opts table
+---@return std.tls.server|nil server
+---@return string? message
+---@return string? code
+function tls.server(listener, opts)
+    if type(listener) ~= "table" or type(listener.accept) ~= "function" then
+        bad("server", "a @std.net server expected", 2)
+    end
+    if type(opts) ~= "table" then bad("server", "options: a table with cert and key expected", 2) end
+    check_options(opts, SERVER, "server")
+    local config, message, code = server_config(opts, "server")
+    if not config then return nil, message, code end
+    return setmetatable({net = listener, config = config}, Server)
+end
+
 return tls

@@ -260,3 +260,8 @@ Runs as a binary on the three targets.
     core checks it with every signal blocked and waits with `ppoll` and
     the program's mask, so the signal interrupts the wait or the wait
     does not start.
+16. `net.tcp.from_fd(fd)` and `net.unix.from_fd(fd)` take over a
+    listening socket the process inherited (@std.http's workers,
+    systemd's LISTEN_FDS): it must be a listening stream socket of that
+    family (else `"invalid"`), becomes non-blocking and close-on-exec,
+    and a Unix one's file is left to the process that bound it.

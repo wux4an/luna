@@ -573,6 +573,39 @@ static int c_socket(lua_State *L) {
     return 1;
 }
 
+/* from_fd(fd) -> socket, family ("ipv4", "ipv6", "unix") | nil, message,
+ * code: takes over a listening stream socket the process inherited (from
+ * a supervisor, or systemd's LISTEN_FDS): it becomes non-blocking and
+ * close-on-exec, and closes with the socket. */
+static int c_from_fd(lua_State *L) {
+    lua_Integer fd = luaL_checkinteger(L, 1);
+    luaL_argcheck(L, fd >= 0 && fd < 1 << 20, 1, "a descriptor expected");
+    int value = 0;
+    socklen_t len = sizeof value;
+    if (getsockopt((int)fd, SOL_SOCKET, SO_TYPE, &value, &len) != 0) {
+        if (errno == ENOTSOCK || errno == EBADF)
+            return luna_std_fail(L, "net", "invalid", "descriptor %d is not an open socket", (int)fd);
+        return fail(L, errno);
+    }
+    if (value != SOCK_STREAM)
+        return luna_std_fail(L, "net", "invalid", "descriptor %d is not a stream socket", (int)fd);
+    len = sizeof value;
+    if (getsockopt((int)fd, SOL_SOCKET, SO_ACCEPTCONN, &value, &len) != 0 || !value)
+        return luna_std_fail(L, "net", "invalid", "descriptor %d is not listening", (int)fd);
+    int family = 0;
+    len = sizeof family;
+    if (getsockopt((int)fd, SOL_SOCKET, SO_DOMAIN, &family, &len) != 0)
+        return fail(L, errno);
+    if (family != AF_INET && family != AF_INET6 && family != AF_UNIX)
+        return luna_std_fail(L, "net", "invalid", "descriptor %d is not an IP or Unix socket", (int)fd);
+    fcntl((int)fd, F_SETFD, fcntl((int)fd, F_GETFD) | FD_CLOEXEC);
+    fcntl((int)fd, F_SETFL, fcntl((int)fd, F_GETFL) | O_NONBLOCK);
+    Socket *sock = push_socket(L, (int)fd, family);
+    (void)sock;
+    lua_pushstring(L, family == AF_INET ? "ipv4" : family == AF_INET6 ? "ipv6" : "unix");
+    return 2;
+}
+
 /* Fills `address` from the Lua arguments at `index`: the address's bytes
  * (4 or 16) and a port, or a Unix path ("@name": the abstract namespace).
  * Returns its length, or 0 (with an error pushed by luaL_argerror). */
@@ -1274,6 +1307,7 @@ int luaopen_std_net_native(lua_State *L) {
         {"reverse", c_reverse},
         {"hostname", c_hostname},
         {"socket", c_socket},
+        {"from_fd", c_from_fd},
         {"now", c_now},
         {"file_type", c_file_type},
         {"unlink_socket", c_unlink_socket},

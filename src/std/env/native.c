@@ -24,6 +24,7 @@
 #include <errno.h>
 #include <limits.h>
 #include <pwd.h>
+#include <sched.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -173,9 +174,25 @@ static int core_executable(lua_State *L) {
     return 1;
 }
 
+/* cpus() -> the processors this process may run on (its affinity: a
+ * container or taskset limits it), at least 1. */
+static int core_cpus(lua_State *L) {
+    cpu_set_t set;
+    int count = 0;
+    if (sched_getaffinity(0, sizeof set, &set) == 0)
+        count = CPU_COUNT(&set);
+    if (count < 1) {
+        long online = sysconf(_SC_NPROCESSORS_ONLN);
+        count = online > 0 ? (int)online : 1;
+    }
+    lua_pushinteger(L, count);
+    return 1;
+}
+
 int luaopen_std_env_native(lua_State *L) {
     static const luaL_Reg functions[] = {
-        {"all", core_all},   {"chdir", core_chdir}, {"cwd", core_cwd},       {"executable", core_executable},
+        {"all", core_all},   {"chdir", core_chdir}, {"cpus", core_cpus},     {"cwd", core_cwd},
+        {"executable", core_executable},
         {"gid", core_gid},   {"hostname", core_hostname}, {"passwd", core_passwd}, {"pid", core_pid},
         {"ppid", core_ppid}, {"set", core_set},     {"uid", core_uid},       {"unset", core_unset},
         {NULL, NULL},

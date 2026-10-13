@@ -33,7 +33,7 @@ touches green (also as binaries), one commit.
 - [x] **T11: the context: request, parameters, negotiation, binding, uploads**
 - [x] **T12: responses, files, streams, redirects and flash, views**
 - [x] **T13: on_error, hooks, http.serve, app:test, banner**; benchmark measured (≈6,900 req/s, server at 78% of a core; tests/std/http_data/bench/)
-- [ ] **T14: workers** (net from_fd, process.spawn descriptors, supervisor, reload, socket activation)
+- [x] **T14: workers** (net from_fd, process.spawn descriptors, supervisor, reload, socket activation)
 - [ ] Checkpoint (suites, bootstrap, security review of the server)
 - [ ] **T15: middlewares, basics** (logger, recover, request_id, response_time, timeout, body_limit, skip)
 - [ ] **T16: middlewares, security and authentication** (helmet, cors, csrf, host_authorization, encrypt_cookie, basic_auth, key_auth, jwt, session)

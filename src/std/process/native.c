@@ -815,8 +815,9 @@ static int stream_mode(lua_State *L, int index) {
     return luaL_checkoption(L, index, NULL, names);
 }
 
-/* spawn(path, argv, envp|nil, cwd|nil, stdin, stdout, stderr, group, detach, func)
- * -> child | nil, message, code */
+/* spawn(path, argv, envp|nil, cwd|nil, stdin, stdout, stderr, group, detach, func,
+ *       files|nil) -> child | nil, message, code; `files` are descriptors the
+ * child gets as 3, 4… */
 static int core_spawn(lua_State *L) {
     const char *path = luaL_checkstring(L, 1);
     luaL_checktype(L, 2, LUA_TTABLE);
@@ -827,7 +828,6 @@ static int core_spawn(lua_State *L) {
     const char *func = luaL_checkstring(L, 10);
     const char **argv = string_array(L, 2);
     const char **envp = lua_isnil(L, 3) ? NULL : string_array(L, 3);
-
     struct stat info;
     if (cwd && stat(cwd, &info) != 0)
         return luna_std_fail_errno(L, func, cwd, errno);
@@ -837,6 +837,27 @@ static int core_spawn(lua_State *L) {
         return luna_std_fail_errno(L, func, path, errno);
     if (S_ISDIR(info.st_mode) || access(path, X_OK) != 0)
         return luna_std_fail_errno(L, func, path, EACCES);
+    /* Each passed descriptor is first copied above any target (>= 100), so
+     * the dup2s into 3, 4… cannot overwrite one another's source. */
+    int passed[64], npassed = 0;
+    if (lua_istable(L, 11)) {
+        int n = (int)lua_objlen(L, 11);
+        if (n > 64)
+            return luaL_argerror(L, 11, "at most 64 descriptors");
+        for (int i = 1; i <= n; ++i) {
+            lua_rawgeti(L, 11, i);
+            int fd = (int)luaL_checkinteger(L, -1);
+            lua_pop(L, 1);
+            int copy = fcntl(fd, F_DUPFD_CLOEXEC, 100);
+            if (copy < 0) {
+                int e = errno;
+                for (int k = 0; k < npassed; ++k)
+                    close(passed[k]);
+                return luna_std_fail_errno(L, func, "files", e);
+            }
+            passed[npassed++] = copy;
+        }
+    }
 
     Child *child = (Child *)lua_newuserdata(L, sizeof(Child));
     memset(child, 0, sizeof(*child));
@@ -864,6 +885,8 @@ static int core_spawn(lua_State *L) {
         else if (modes[i] == STREAM_STDOUT)
             posix_spawn_file_actions_adddup2(&actions, 1, 2);
     }
+    for (int i = 0; i < npassed; ++i)
+        posix_spawn_file_actions_adddup2(&actions, passed[i], 3 + i); /* dup2 clears close-on-exec */
     if (cwd)
         posix_spawn_file_actions_addchdir_np(&actions, cwd);
     /* The child starts with no blocked signals and default dispositions. */
@@ -907,6 +930,8 @@ static int core_spawn(lua_State *L) {
     }
     posix_spawn_file_actions_destroy(&actions);
     posix_spawnattr_destroy(&attr);
+    for (int i = 0; i < npassed; ++i)
+        close(passed[i]);
     /* Our ends stay; the child's ends close here. */
     for (int i = 0; i < 3; ++i) {
         int ours = i == 0 ? 1 : 0;

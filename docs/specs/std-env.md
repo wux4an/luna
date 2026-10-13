@@ -114,3 +114,6 @@ for each target (qemu) is that target.
    `env_test.lua` checks `env.target` against it on every target (qemu).
 5. The "visible to child processes" check waits for `@std.process`
    (`process_test.lua`).
+6. `env.cpus()`: the processors the process may run on, from its CPU
+   affinity (a container's or `taskset`'s limit), at least 1; for
+   @std.http's `workers = 0`.

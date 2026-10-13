@@ -238,3 +238,6 @@ The same file runs in a built binary on the three targets.
     exits, like any unwaited child: `detach` means "not stopped", not
     "not a child" (`posix_spawn` cannot double-fork). Every other child is
     reaped by `wait`, `run` or its handle's collection.
+16. `spawn`'s `files` passes descriptors: the child has them as 3, 4…
+    (at most 64). Each is first copied above 100 in the parent, so the
+    copies into 3, 4… never overwrite a source (for @std.http's workers).

@@ -47,7 +47,7 @@ local OPTIONS = {
            timeout = true, grace = true},
     output = {cwd = true, env = true, clear_env = true, stdin = true, stderr = true, timeout = true, grace = true},
     spawn = {cwd = true, env = true, clear_env = true, stdin = true, stdout = true, stderr = true,
-             detach = true, group = true},
+             detach = true, group = true, files = true},
     exec = {cwd = true, env = true, clear_env = true},
 }
 
@@ -87,6 +87,12 @@ local function check_options(func, opts, spawn)
         local value = opts[name]
         if value ~= nil and (type(value) ~= "number" or value < 0 or value ~= value) then
             bad(name, value, "seconds, 0 or more")
+        end
+    end
+    if opts.files ~= nil then
+        if type(opts.files) ~= "table" or #opts.files > 64 then bad("files", opts.files, "a list of at most 64 descriptors") end
+        for _, fd in ipairs(opts.files) do
+            if type(fd) ~= "number" or fd % 1 ~= 0 or fd < 0 then bad("files", fd, "descriptors (integers)") end
         end
     end
     if opts.env then
@@ -145,7 +151,7 @@ local function start(func, cmd, opts, modes)
     end
     local child
     child, err, code = core.spawn(program, cmd, envp, opts.cwd, modes[1], modes[2], modes[3],
-        modes.group, opts.detach, "process." .. func)
+        modes.group, opts.detach, "process." .. func, opts.files)
     if not child then
         return nil, err, code
     end
@@ -333,7 +339,9 @@ end
 --- result of `child:wait`. Unless `detach`, a handle that is collected (or
 --- still running when Luna exits) stops its program. `group` runs it in
 --- its own process group: `kill` then reaches everything it started, and
---- Ctrl-C is still forwarded to it.
+--- Ctrl-C is still forwarded to it. `files` passes descriptors: the child
+--- has the first as 3, the next as 4… (a listening socket for workers, as
+--- systemd's LISTEN_FDS).
 ---
 --- ```lua
 --- local child = assert(process.spawn({"sort"}, {stdin = "pipe", stdout = "pipe"}))
@@ -343,7 +351,7 @@ end
 --- assert(child:wait())
 --- ```
 ---@param cmd string[]
----@param opts? std.process.options | {detach?: boolean, group?: boolean}
+---@param opts? std.process.options | {detach?: boolean, group?: boolean, files?: integer[]}
 ---@return std.process.child? child
 ---@return string? err
 ---@return string? code
