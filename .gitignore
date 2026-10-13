@@ -19,6 +19,7 @@ compile_commands.json
 .xmake
 *.deb
 *.zip
+!tests/std/archive_data/*.zip
 *.gch
 *.gch.d
 .xmake
