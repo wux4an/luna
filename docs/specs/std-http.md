@@ -1087,6 +1087,26 @@ Proposed here:
     client on HTTP/1.1, and `http2 = "h2c"` speaks HTTP/2 without TLS
     by prior knowledge, like the server's option.
 
+39. The checkpoint's security review of WebSocket and HTTP/2, fixed:
+    a stream reset before its response cancels its handler's task, and a
+    connection runs at most 100 handlers (more streams are refused with
+    REFUSED_STREAM): rapid reset bounded where the work is, not only in
+    nghttp2. An h2 connection's idle deadline starts when its last stream
+    ends and frames that open none (PING, SETTINGS) never move it; bytes
+    while idle must make a request within the header timeout. A
+    response's send buffer drops what was sent before it grows (a peer
+    that keeps it from emptying no longer makes it hold the whole body).
+    Unread request bodies go back to the connection's window, and a
+    handler that ends before the body tells the client to stop
+    (RST_STREAM NO_ERROR). `:authority` wins over Host; both and
+    different is a malformed request. The flags that keep one writer and
+    one reader per connection survive a cancelled task. WebSocket's
+    silent-peer check counts only while `receive` reads (a handler that
+    only sends learns from a failed send), and `close` while another task
+    reads lets that task take the peer's close frame (`mw.proxy`'s relay).
+    Accepted: Lua out of memory inside nghttp2's callbacks unwinds through
+    C (the session is then unusable and the connection ends).
+
 ## Open questions
 
 - The exact versions are confirmed when each part starts (llhttp,

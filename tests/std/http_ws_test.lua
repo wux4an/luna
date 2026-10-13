@@ -118,6 +118,38 @@ test.describe("conversations", function()
         conn:close()
         ws:close()
     end)
+
+    test("a handler that only sends keeps a live peer past the ping intervals", function()
+        local app = server.app()
+        app:websocket("/feed", function(ws)
+            for i = 1, 8 do
+                if not ws:send("tick " .. i) then return end
+                async.sleep(0.1)
+            end
+            ws:close()
+        end, {ping = 0.1})
+        local base = start(app)
+        local ws = assert(client.websocket(base .. "/feed"))
+        local got = {}
+        while true do
+            local data = ws:receive({timeout = 5})
+            if not data then break end
+            got[#got + 1] = data
+        end
+        test.eq({#got, ws.close_code}, {8, 1000})
+    end)
+
+    test("both sides of a relay close cleanly (one reads while the other closes)", function()
+        local mw = require("@std.http.middleware")
+        local backend = server.app()
+        backend:websocket("/bye", function(ws) ws:send("only this") ws:close(1000, "done") end, {origins = "*"})
+        local front = server.app()
+        front:use(mw.proxy({targets = {(start(backend):gsub("^ws", "http"))}}))
+        local ws = assert(client.websocket(start(front) .. "/bye"))
+        test.eq(ws:receive({timeout = 5}), "only this")
+        local data, _, code = ws:receive({timeout = 5})
+        test.eq({data, code, ws.close_code}, {nil, "closed", 1000})
+    end)
 end)
 
 -- A raw client: the handshake, then frames written by hand.

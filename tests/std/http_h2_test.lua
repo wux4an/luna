@@ -7,6 +7,9 @@ local fs = require("@std.fs")
 local http = require("@std.http")
 local server = require("@std.http.server")
 local test = require("@std.test")
+local time = require("@std.time")
+
+local function time_now() return time.monotonic() end
 
 local TLS = "tests/std/tls_data/"
 
@@ -132,4 +135,104 @@ test("an app:test and a real HTTP/2 request agree", function()
     local fake = app:test({path = "/teapot"})
     test.eq({real.status, real:body()}, {fake.status, fake:body()})
     c:close()
+end)
+
+-- Raw frames: what a well-behaved client never sends.
+test.describe("under attack", function()
+    local core = require("@std.http.native.h2")
+    local net = require("@std.net")
+
+    test("rapid reset: handlers of reset streams are cancelled; no more than 100 run", function()
+        local app = server.app()
+        local running, peak, cancelled = 0, 0, 0
+        app:get("/", function(c)
+            running = running + 1
+            if running > peak then peak = running end
+            local ok, err = pcall(async.sleep, 3)
+            running = running - 1
+            if not ok then cancelled = cancelled + 1 error(err, 0) end
+            return c:text("x")
+        end)
+        local port = start(app, {http2 = "h2c"})
+        local conn = assert(net.tcp.connect("127.0.0.1", port))
+        local sess = core.session("client", {})
+        for _ = 1, 300 do
+            local id = sess:submit_request({":method", "GET", ":path", "/", ":scheme", "http", ":authority", "x"}, nil)
+            assert(conn:write((sess:pending())))
+            sess:rst(id, 8)
+            assert(conn:write((sess:pending())))
+        end
+        async.sleep(0.5)
+        assert(peak <= 100, "at most 100 handlers at once, saw " .. peak)
+        assert(cancelled > 0 and running == 0, ("reset streams' handlers stop (%d cancelled, %d running)"):format(
+            cancelled, running))
+        conn:close()
+    end)
+
+    local PREFACE = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n" .. "\0\0\0\4\0\0\0\0\0"
+    local PING = "\0\0\8\6\0\0\0\0\0" .. "12345678"
+
+    -- Seconds until the server closes a connection that sends `step()` every
+    -- 0.25 s (nil: still open after `limit`).
+    local function closed_after(port, first, limit)
+        local conn = assert(net.tcp.connect("127.0.0.1", port))
+        assert(conn:write(PREFACE .. (first or "")))
+        local started = time_now()
+        while time_now() - started < limit do
+            async.sleep(0.25)
+            if not conn:write(PING) then conn:close() return time_now() - started end
+            local data, _, code = conn:read(65536, {timeout = 0.05})
+            if not data and code ~= "timeout" then conn:close() return time_now() - started end
+        end
+        conn:close()
+        return nil
+    end
+
+    test("pings do not keep an idle connection open", function()
+        local port = start(the_app(), {http2 = "h2c", timeouts = {idle = 1, header = 1}})
+        local seconds = closed_after(port, nil, 4)
+        assert(seconds, "the connection stayed open")
+    end)
+
+    test("a header block that never ends is cut at the header timeout", function()
+        local port = start(the_app(), {http2 = "h2c", timeouts = {idle = 30, header = 1}})
+        -- HEADERS on stream 1 without END_HEADERS: one byte of its block
+        local seconds = closed_after(port, "\0\0\1\1\0\0\0\0\1" .. "\130", 4)
+        assert(seconds, "the connection stayed open")
+    end)
+
+    test("a request with Host different from :authority is refused", function()
+        local port = start(the_app(), {http2 = "h2c"})
+        local conn = assert(net.tcp.connect("127.0.0.1", port))
+        local sess = core.session("client", {})
+        local id = sess:submit_request({":method", "GET", ":path", "/", ":scheme", "http", ":authority", "a.test",
+                                        "host", "b.test"}, nil)
+        assert(conn:write((sess:pending())))
+        local reset
+        for _ = 1, 20 do
+            local data = conn:read(65536, {timeout = 2})
+            if not data then break end
+            local events = assert(sess:feed(data))
+            for _, e in ipairs(events) do
+                if e[1] == "close" and e[2] == id then reset = e[3] end
+            end
+            if reset then break end
+        end
+        test.eq(reset, 1)   -- PROTOCOL_ERROR
+        conn:close()
+    end)
+
+    test("bodies a handler leaves unread give their window back", function()
+        local app = the_app()
+        app:post("/ignore", function(c) return c:text("ignored") end)
+        local port = start(app, {tls = {cert = TLS .. "server.pem", key = TLS .. "server.key"}})
+        local c = client.new({tls = {ca = TLS .. "ca.pem"}})
+        local base = ("https://localhost:%d"):format(port)
+        local body = ("x"):rep(40000)
+        for _ = 1, 5 do   -- 200 KB unread, past the 64 KB connection window
+            test.eq(assert(c:fetch(base .. "/ignore", {method = "POST", body = body, timeout = 5})):body(), "ignored")
+        end
+        test.eq(assert(c:fetch(base .. "/echo", {method = "POST", body = body, timeout = 5})):body(), body)
+        c:close()
+    end)
 end)
