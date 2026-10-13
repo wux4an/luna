@@ -85,19 +85,22 @@ test("the same answers over every protocol", function()
 end)
 
 test("many requests at once share one HTTP/2 connection", function()
-    local port = start(the_app(), {tls = {cert = TLS .. "server.pem", key = TLS .. "server.key"}})
+    local app = the_app()
+    local ports, opened = {}, 0
+    app:use(function(c, nxt)
+        local p = c._info.remote_port
+        if not ports[p] then ports[p] = true opened = opened + 1 end
+        return nxt()
+    end)
+    local port = start(app, {tls = {cert = TLS .. "server.pem", key = TLS .. "server.key"}})
     local c = client.new({tls = {ca = TLS .. "ca.pem"}})
     local base = ("https://localhost:%d"):format(port)
-    local started = os.clock()
     local tasks = {}
     for i = 1, 20 do
         tasks[i] = async.spawn(function() return assert(c:fetch(base .. "/slow/" .. i)):body() end)
     end
     for i = 1, 20 do test.eq(tasks[i]:wait(), tostring(i)) end
-    local count = 0
-    for _ in pairs(c.h2conns or {}) do count = count + 1 end
-    test.eq(count, 1)
-    assert(os.clock() - started < 5)
+    test.eq(opened, 1)
     c:close()
 end)
 

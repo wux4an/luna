@@ -830,6 +830,15 @@ local function exchange(self, req, deadline)
     local key = (self.unix and "unix:" .. self.unix .. "|" or "") .. (req.via and req.via.href .. "|" or "")
         .. req.scheme .. "://" .. req.host .. ":" .. req.port .. (req.scheme == "https" and "|" .. tls_key(req.tls) or "")
     -- An HTTP/2 connection to the origin carries every request at once.
+    -- While a connection that may become HTTP/2 is being made to the
+    -- origin, the other requests wait for it instead of each making one.
+    local async = package.loaded["@std.async"]
+    local maybe_h2 = self.http2 ~= false and (req.scheme == "https" or self.http2 == "h2c")
+    local pending = self.h2pending and self.h2pending[key]
+    if pending and async then
+        local left = deadline - time.monotonic()
+        if left > 0 then async.timeout(left, function() pending:wait() end) end
+    end
     local shared = self.h2conns[key]
     if shared and not shared.h2.dead and not shared.h2.goaway then
         return exchange_h2(self, req, shared, key, deadline)
@@ -840,7 +849,20 @@ local function exchange(self, req, deadline)
         local reused = entry ~= nil
         local message, code
         if not entry then
-            entry, message, code = connect(self, req, deadline)
+            local mine
+            if maybe_h2 and async and not (self.h2pending and self.h2pending[key]) then
+                self.h2pending = self.h2pending or {}
+                mine = async.event()
+                self.h2pending[key] = mine
+            end
+            local ok
+            ok, entry, message, code = pcall(connect, self, req, deadline)
+            if mine then
+                self.h2pending[key] = nil
+                if ok and entry and entry.h2 then self.h2conns[key] = entry end
+                mine:set()
+            end
+            if not ok then error(entry, 0) end
             if not entry then return nil, message, code end
             if entry.h2 then
                 self.h2conns[key] = entry

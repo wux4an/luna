@@ -306,9 +306,14 @@ test("a refused challenge is retried later and logged; the server keeps serving"
     local manager, port = site(ca, {challenge = "http-01", http_port = 0,
                                     log = function(level, message) logged[#logged + 1] = level .. ": " .. message end})
     ca.http_port = 1   -- the CA fetches the wrong port: the challenge fails
-    local _, _, code = manager:wait(3)
-    test.eq(code, "timeout")
+    -- (the CA's answer may take a while under an emulator: wait for the log)
+    for _ = 1, 600 do
+        if logged[1] then break end
+        async.sleep(0.05)
+    end
     assert(logged[1] and logged[1]:find("^error: obtaining the certificate failed"), logged[1])
+    local _, _, code = manager:wait(0.1)
+    test.eq(code, "timeout")
     -- still serving, with the temporary certificate
     local conn = assert(tls.connect("localhost", port, {insecure = true, timeout = 5}))
     test.eq(conn:peer_certificate().issuer, "CN=localhost")
