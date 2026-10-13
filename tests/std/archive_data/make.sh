@@ -68,7 +68,8 @@ P=$W/sparse; mkdir "$P"; truncate -s 1048576 "$P/holes.bin"; printf 'x' | dd of=
 printf '#!/bin/sh\necho stub\nexit 0\n' > "$W/stub"
 cat "$W/stub" /out/store.zip > /out/stub_raw.zip
 cp /out/stub_raw.zip /out/stub.zip; zip -q -A /out/stub.zip
-# A pipe given to zip: a data descriptor with zip64 sizes.
+# A pipe given to zip with -fz: zip 3.0 writes an end record pointing at
+# a zip64 record it never writes (no tool reads it: an error case).
 (cd "$T" && cat text.txt | zip -q -X -fz - - | cat > /out/stdin.zip)
 
 python3 - <<'PY'
@@ -182,7 +183,7 @@ for f in sorted(os.listdir(".")):
                     kind = "dir" if i.filename.endswith("/") else ("symlink" if attr & 0o170000 == 0o120000 else "file")
                     e = {"name": i.filename, "kind": kind, "size": i.file_size if kind == "file" else 0,
                          "mtime": calendar.timegm(i.date_time + (0, 0, 0))}
-                    if attr and i.create_system == 3: e["mode"] = "%o" % (attr & 0o777)
+                    if attr and i.create_system == 3: e["mode"] = "%o" % (attr & 0o7777)
                     if kind == "file" and not i.flag_bits & 1 and i.compress_type in (0, 8):
                         e["crc32"] = i.CRC
                     if kind == "symlink": e["link"] = zf.read(i).decode()

@@ -17,7 +17,7 @@ commit.
   - Acceptance: round trips (names past 100 bytes, sizes, links, modes,
     times, gzip, zstd) to a path, a stream and memory; same input, same
     bytes; a reader without `size` raises.
-- [ ] **T4: zip reader** (src/std/archive/zip.lua)
+- [x] **T4: zip reader** (src/std/archive/zip.lua)
   - Acceptance: every zip fixture reads to its manifest, `find` works,
     zip64 and the stub; disagreeing headers, bad CRCs, encryption and
     other methods give their codes.

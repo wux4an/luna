@@ -7,6 +7,7 @@ local hash = require("@std.hash")
 local json = require("@std.json")
 local tar = require("@std.archive.tar")
 local test = require("@std.test")
+local zip = require("@std.archive.zip")
 
 local DATA = "tests/std/archive_data/"
 local MANIFEST = assert(json.decode(assert(fs.read(DATA .. "manifest.json"))))
@@ -420,5 +421,172 @@ test.describe("tar writer", function()
         test.eq({got[3].kind, got[3].data}, {"file", "#!/bin/sh\n"})
         test.eq({got[4].name, got[4].kind}, {"d/", "dir"})
         assert(fs.remove(dir, {recursive = true}))
+    end)
+end)
+
+-- Little-endian bytes.
+local function le(value, n)
+    local out = {}
+    for i = 1, n do
+        out[i] = string.char(value % 256)
+        value = math.floor(value / 256)
+    end
+    return table.concat(out)
+end
+
+-- A stored zip made by hand: `entries` of {name, data, at = an offset to
+-- point the directory entry at (default: its own local header)}.
+local function raw_zip(entries, comment)
+    local locals, central, offsets = {}, {}, {}
+    local at = 0
+    for i, e in ipairs(entries) do
+        local crc = hash.crc32(e.data)
+        local head = "PK\3\4" .. le(20, 2) .. le(0, 2) .. le(0, 2) .. le(0, 4) .. le(crc, 4) .. le(e.csize or #e.data, 4)
+            .. le(#e.data, 4) .. le(#e.name, 2) .. le(0, 2) .. e.name
+        offsets[i] = at
+        locals[#locals + 1] = (e.raw or head .. e.data)
+        at = at + #locals[#locals]
+    end
+    for i, e in ipairs(entries) do
+        central[#central + 1] = "PK\1\2" .. le(0x031e, 2) .. le(20, 2) .. le(0, 2) .. le(0, 2) .. le(0, 4)
+            .. le(hash.crc32(e.data), 4) .. le(e.csize or #e.data, 4) .. le(#e.data, 4) .. le(#e.name, 2)
+            .. le(0, 2) .. le(0, 2) .. le(0, 2) .. le(0, 2) .. le(0x81a40000, 4) .. le(e.at or offsets[i], 4) .. e.name
+    end
+    local cd = table.concat(central)
+    comment = comment or ""
+    return table.concat(locals) .. cd .. "PK\5\6" .. le(0, 2) .. le(0, 2) .. le(#entries, 2) .. le(#entries, 2)
+        .. le(#cd, 4) .. le(at, 4) .. le(#comment, 2) .. comment
+end
+
+-- Every entry of a zip reader, keeping only the keys the manifest has.
+local function like_manifest(r, want, size)
+    local got = {}
+    local entries, message, code = entries_of(r, size)
+    if not entries then return nil, message, code end
+    for i, e in ipairs(entries) do
+        local w, g = want[i] or {}, {}
+        for k in pairs(w) do g[k] = e[k] end
+        g.name, g.kind, g.size = e.name, e.kind, e.size
+        got[i] = g
+    end
+    return got
+end
+
+local ZIPS = {"info.zip", "symlinks.zip", "store.zip", "zip64.zip", "stream.zip", "stub.zip",
+              "stub_raw.zip", "python.zip", "empty.zip", "backslash.zip", "zip_dotdot.zip", "zip_absolute.zip",
+              "zip_backslash_dotdot.zip", "zip_symlink_out.zip", "zip_setuid.zip"}
+
+test.describe("zip reader", function()
+    test("every fixture reads as the tools wrote it, from a path and a string", function()
+        for _, name in ipairs(ZIPS) do
+            local want = MANIFEST[name]
+            test.eq(like_manifest(assert(zip.open(DATA .. name)), want), want, name .. " (path)")
+            test.eq(like_manifest(assert(zip.reader(read(name))), want, 1000), want, name .. " (string)")
+        end
+    end)
+
+    test("find, at any time; entries can be read in any order", function()
+        local r = assert(zip.open(DATA .. "store.zip"))
+        local text, hello = assert(r:find("text.txt")), assert(r:find("hello.txt"))
+        test.eq(hello:read(5), "Hello")
+        test.ok(#assert(text:read_all()) > 1000)
+        test.eq(hello:read_all(), ", archive\n")
+        local missing, _, code = r:find("nope")
+        test.eq({missing, code}, {nil, "not_found"})
+        r:close()
+    end)
+
+    test("unsupported: encryption, other methods", function()
+        for _, name in ipairs({"encrypted.zip", "lzma.zip", "bzip2.zip"}) do
+            local r = assert(zip.open(DATA .. name))
+            local entry = assert(r:next())
+            local data, _, code = entry:read(100)
+            test.eq({data, code}, {nil, "unsupported"}, name)
+        end
+    end)
+
+    test("a local header that disagrees with the directory", function()
+        local r, _, code = zip.reader(read("mismatch.zip"))
+        test.eq({r, code}, {nil, "invalid"})
+    end)
+
+    test("overlapping entries and duplicate names", function()
+        local inner = raw_zip({{name = "b", data = ("B"):rep(100)}})
+        local b_local = inner:sub(1, 30 + 1 + 100)
+        -- a's data holds b's local header and data; b's entry points inside a
+        local data = raw_zip({{name = "a", data = b_local}, {name = "b", data = ("B"):rep(100), at = 30 + 1, raw = ""}})
+        local r, _, code = zip.reader(data)
+        test.eq({r, code}, {nil, "invalid"})
+        r, _, code = zip.reader(raw_zip({{name = "same", data = "1"}, {name = "same", data = "2"}}))
+        test.eq({r, code}, {nil, "invalid"})
+    end)
+
+    test("a fake end record in the comment is passed over", function()
+        local fake = "PK\5\6" .. le(0, 2) .. le(0, 2) .. le(1, 2) .. le(1, 2) .. le(46, 4) .. le(0, 4) .. le(0, 2)
+        local r = assert(zip.reader(raw_zip({{name = "real.txt", data = "real"}}, fake)))
+        test.eq(assert(r:next()).name, "real.txt")
+    end)
+
+    test("damage is an error, never a raise or a hang", function()
+        local good = read("store.zip")
+        local at = good:find("Hello, archive", 1, true)
+        local bad = good:sub(1, at - 1) .. "J" .. good:sub(at + 1)
+        local entry = assert(assert(zip.reader(bad)):find("hello.txt"))
+        local data, _, code = entry:read_all()
+        test.eq({data, code}, {nil, "invalid"})
+        local small = read("python.zip")
+        for cut = 0, #small - 1 do
+            local r, message, c = zip.reader(small:sub(1, cut))
+            test.eq(r, nil, "cut at " .. cut)
+            test.ok(c == "invalid" or c == "truncated", "cut at " .. cut .. ": " .. tostring(message))
+        end
+        local r, _, c = zip.reader("not a zip at all, not even close to one")
+        test.eq({r, c}, {nil, "invalid"})
+        -- zip 3.0 with -fz to a pipe: an end record pointing at no zip64 record
+        -- (unzip and Python cannot read it either)
+        r, _, c = zip.open(DATA .. "stdin.zip")
+        test.eq({r, c}, {nil, "invalid"})
+    end)
+
+    test("a deflated entry whose data says more than its sizes", function()
+        local info = read("info.zip")
+        local r = assert(zip.reader(info))
+        local entry = assert(r:find("text.txt"))
+        test.ok(entry.size > 1000)
+        -- the directory's uncompressed size lowered by one: the data is too long
+        local cd = info:find("PK\1\2", 1, true)
+        local i = cd
+        while true do
+            local name_len = info:byte(i + 28) + info:byte(i + 29) * 256
+            if info:sub(i + 46, i + 45 + name_len) == "text.txt" then break end
+            local extra = info:byte(i + 30) + info:byte(i + 31) * 256
+            local comment = info:byte(i + 32) + info:byte(i + 33) * 256
+            i = i + 46 + name_len + extra + comment
+        end
+        local size = info:byte(i + 24) + info:byte(i + 25) * 256 + info:byte(i + 26) * 65536
+        local lowered = info:sub(1, i + 23) .. le(size - 1, 4) .. info:sub(i + 28)
+        -- and in its local header (where the directory says it is)
+        local at = info:byte(i + 42) + info:byte(i + 43) * 256 + info:byte(i + 44) * 65536 + 1
+        lowered = lowered:sub(1, at + 21) .. le(size - 1, 4) .. lowered:sub(at + 26)
+        entry = assert(assert(zip.reader(lowered)):find("text.txt"))
+        local data, _, code = entry:read_all()
+        test.eq({data, code}, {nil, "invalid"})
+    end)
+
+    test("limits: entries and max", function()
+        local r, _, code = zip.open(DATA .. "info.zip", {entries = 3})
+        test.eq({r, code}, {nil, "too_long"})
+        r = assert(zip.open(DATA .. "store.zip", {max = 10000}))
+        local entry = assert(r:find("data.bin"))
+        local data
+        data, _, code = entry:read(100)
+        test.eq({data, code}, {nil, "too_long"})
+        data, _, code = assert(r:find("data.bin")):read_all({max = 100})
+        test.eq({data, code}, {nil, "too_long"})
+    end)
+
+    test("open fails with fs's code; data that is not a zip", function()
+        local r, _, code = zip.open(DATA .. "missing.zip")
+        test.eq({r, code}, {nil, "not_found"})
     end)
 end)
