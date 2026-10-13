@@ -1,6 +1,6 @@
 # Spec: `@std` round 4 — async, network and data (capability map)
 
-Status: **in progress**: `async`, `net`, `url`, `tls` and `compress` done; the HTTP and SQL design
+Status: **in progress**: `async`, `net`, `url`, `tls`, `compress`, `http` and `archive` done; the HTTP and SQL design
 sessions are done (2026-10-07), and their decisions are below. Module
 specs are written as each module starts. Index: [`std-maps.md`](std-maps.md).
 
@@ -22,11 +22,11 @@ SQL knowledge, compression and archives.
 | `std-url` | Parse/build URLs, query strings, percent-encoding, relative resolution (WHATWG) | std-utf8 | L | ✅ docs/specs/std-url.md |
 | `std-compress` | gzip/deflate (zlib), brotli, zstd; streaming | std-bytes | N | ✅ docs/specs/std-compress.md |
 | `std-http` | Client (`@std.http.client`) and server (`@std.http.server`), a module per side: HTTP/1.1 and 2, WebSocket, SSE, middleware, ACME (decisions below) | std-tls, std-url, std-compress, std-json, std-mime, std-schema, std-template | M | ✅ docs/specs/std-http.md |
-| `std-archive` | tar and zip read/write | std-compress, std-fs | L | |
+| `std-archive` | tar and zip read/write, safe extraction | std-compress, std-fs | L | ✅ docs/specs/std-archive.md |
 | `std-sqlite` | The SQLite driver: open, prepared statements, rows as tables, transactions, int64 rowids, JSON and FTS5, backup | std-int64 | N (SQLite) | |
 | `std-sql` | The ORM over a driver contract: schema, chained queries, relations, transactions, migrations, CLI command (decisions below) | std-sqlite, std-schema, std-embed, std-cli, std-log | L | |
 
-Build order: async ✅ → net ✅ → url ✅ → tls ✅ → compress ✅ → http ✅ → archive;
+Build order: async ✅ → net ✅ → url ✅ → tls ✅ → compress ✅ → http ✅ → archive ✅;
 sqlite → sql is independent of the network branch and can go at any
 point. WebSocket is part of `std-http` (no module of its own).
 

@@ -77,6 +77,10 @@ local data = assert(fs.read("config.toml"))   -- or fail loudly
 | `exit` | A program exited with a failure (`@std.process`) | module checks |
 | `not_terminal` | A terminal was needed (`@std.tty`) | `ENOTTY`, module checks |
 | `closed` | The input ended where more was needed (`tty.read_key`, `@std.cli` prompts) | module checks |
+| `truncated` | Data ended inside what it was still describing (`@std.compress`, `@std.archive`) | module checks |
+| `too_long` | Past a limit on size or count (`max`, `entries`) | module checks |
+| `unsafe` | Refused as hostile: an archive entry that would leave its destination (`@std.archive`) | module checks |
+| `unsupported` | Valid input using what the module does not implement (an encrypted zip entry, bzip2) | module checks |
 | `io` | Any other system error | everything else |
 
 `reason` for a system error is `strerror` with its first letter in lower

@@ -44,6 +44,7 @@ implementation plans and task lists in `tasks/`.
 | `@std` round 4 base: `async` (tasks, groups, scopes, channels, select, threads; waits through pcall/coroutines; `time.sleep`, `process`, `fs.watch`, `tty`, signals wait through it) | ✅ done |
 | `@std` round 4: `net` (TCP, Unix streams and datagrams, UDP and multicast, DNS on core threads, IP/CIDR, interfaces), `url` (WHATWG URL Standard), `tls` (Mbed TLS 4.1 in crypto's core), `compress` (zlib, brotli, zstd) | ✅ done |
 | `@std` round 4: `http` (`.server`, `.client`, `.middleware`, `.acme`, `.jar`; HTTP/1.1 over llhttp, HTTP/2 over nghttp2, WebSocket, SSE, workers, ACME) | ✅ done |
+| `@std` round 4: `archive` (`.tar`, `.zip`: read, write, extraction that hostile archives cannot escape) | ✅ done |
 | Rest of the standard library (rounds 4–6, tasks/std-maps.md) | ❌ maps drafted |
 | Windows / macOS / Wasm targets | ❌ planned |
 | CI | ❌ intentionally none before a stable V1 |
@@ -416,8 +417,13 @@ build report are done (docs/specs/build-project.md).
   (RFC 8555, TLS-ALPN-01 and HTTP-01, ARI renewal); the internal parts
   are `@std.http.internal.*` over a native core with `h1` (llhttp),
   `h2` (nghttp2), `ws` and `psl` parts.
-- Planned, by round (tasks/std-maps.md): 4 network (sqlite, sql,
-  archive), 5 GUI (Nuklear), 6 proposals (ffi, image, array, frame).
+- Round 4, archives (spec: docs/specs/std-archive.md): `@std.archive.tar`
+  and `.zip` (Lua over @std.compress, @std.hash and @std.fs), each a
+  reader, a writer, `extract` and `list`; `@std.archive` picks
+  the format and adds `create`; internal parts `source`, `output`,
+  `extract`.
+- Planned, by round (tasks/std-maps.md): 4 network (sqlite, sql),
+  5 GUI (Nuklear), 6 proposals (ffi, image, array, frame).
 - Every public function carries LuaLS annotations and an example.
 
 ### Projects
@@ -763,3 +769,20 @@ build report are done (docs/specs/build-project.md).
   over @std.http itself; Pebble is tried by hand.
 - Context setters are `c:set_header`/`c:append_header`; `c:header(name)`
   reads the request.
+- @std.archive's extraction (`internal/extract.lua`) is the module's
+  attack surface: names normalized before `strip`; files written to an
+  exclusive temporary (`fs.temp_file`) then renamed over their name, so a
+  link there is replaced, never written through; symlinks made last and
+  refused when absolute, textually outside, or with a `..` after a
+  component that is a link (of the archive, in any order, or on disk);
+  hard links only to regular files of the run; modes `& 0755`. Keep all
+  of that if the loop changes; `tests/std/archive_test.lua` has the
+  attacks (an adversarial review found the `..`-after-a-link escape).
+- @std.archive drives decompressors through `stream:_step` (one call into
+  the core, at most 64 KiB out), never `write`: a 64 KiB zstd piece may
+  expand to gigabytes at once.
+- `tests/std/archive_data/` (make.sh: GNU tar, bsdtar, Info-ZIP, Python in
+  Alpine) holds a `manifest.json` of each archive as Python reads it;
+  regenerating changes every file (Info-ZIP stores access times): commit
+  the directory at once. `stdin.zip` is zip 3.0's own broken output
+  (`-fz` to a pipe), read by no tool: an error case.
