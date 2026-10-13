@@ -993,6 +993,22 @@ Proposed here:
     The program runs again as itself: a binary with its arguments, or
     `luna run <script>` with them.
 
+32. `@std.http.middleware` brings @std.crypto (HMAC, AEAD, signatures
+    for csrf tokens, encrypt_cookie, jwt, session ids, flash): a program
+    that uses no middleware carries none of it.
+33. Middlewares, as built: `cors` allows no origin until told and never
+    `"*"` with credentials; `csrf` follows Fetch Metadata, then Origin,
+    and lets requests without either through (not a browser), with
+    tokens as an option (a cookie and a header or `_csrf` field);
+    `jwt` takes the algorithm from the key, never from the token
+    (`none` never; an HMAC never verified with a public key's bytes) and
+    wants 32+ byte secrets; `jwt_sign` makes tokens; `session` ids are
+    32 random bytes, the store a {get, set, delete} (`memory_store`,
+    `file_store`; @std.sql's later), with `regenerate` for logins;
+    `basic_auth` and `key_auth` compare in constant time; `mw.timeout`
+    answers 503 (a cancellation passes through the server's own error
+    handling to whoever cancelled).
+
 ## Open questions
 
 - The exact versions are confirmed when each part starts (llhttp,

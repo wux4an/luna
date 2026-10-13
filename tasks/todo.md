@@ -36,7 +36,7 @@ touches green (also as binaries), one commit.
 - [x] **T14: workers** (net from_fd, process.spawn descriptors, supervisor, reload, socket activation)
 - [ ] Checkpoint (suites, bootstrap, security review of the server)
 - [x] **T15: middlewares, basics** (logger, recover, request_id, response_time, timeout, body_limit, skip)
-- [ ] **T16: middlewares, security and authentication** (helmet, cors, csrf, host_authorization, encrypt_cookie, basic_auth, key_auth, jwt, session)
+- [x] **T16: middlewares, security and authentication** (helmet, cors, csrf, host_authorization, encrypt_cookie, basic_auth, key_auth, jwt, session)
 - [ ] **T17: middlewares, traffic and content** (limiter, idempotency, cache, etag, compress, decompress, static, favicon)
 - [ ] **T18: middlewares, routes and operation** (rewrite, redirect, trailing_slash, method_override, healthcheck, metrics, paginate, body_dump, proxy)
 - [ ] **T19: server-sent events** (c:sse, res:event)
