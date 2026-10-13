@@ -224,14 +224,16 @@ run). Checks are on paths (@std.fs has no directory descriptors).
   deflated a piece at a time with a data descriptor and a zip64 local
   extra field (sizes unknown when the header goes out), so any size works
   without holding it. Unix modes in the external attributes ("made by"
-  Unix), the UTF-8 flag for non-ASCII names, the extended timestamp
+  Unix), the UTF-8 flag for non-ASCII names that are valid UTF-8
+  (Python refuses a whole archive whose flagged name is not), the extended timestamp
   (`0x5455`, the time in UTC) and the DOS time also in UTC (clamped to
   1980–2107; Info-ZIP and Python read the DOS time as local time); zip64
   records when a size, an offset or the entry count needs them.
 - `create` walks directories in byte order of names and writes nothing
   but what the options say: with `mtime`, the same tree gives the same
   bytes on every target (modes are as on disk). It skips its own output
-  and the walk's FIFOs, sockets and devices (never opening them); a path
+  (by device and inode, however its path is spelled) and the walk's
+  FIFOs, sockets and devices (never opening them); a path
   outside `base` raises; a file whose size changes while read fails
   (`"invalid"`). The output is written to a temporary next to it and
   renamed: a failed `create` leaves no partial archive.
@@ -252,7 +254,8 @@ run). Checks are on paths (@std.fs has no directory descriptors).
   `7` and unknown ones are files (a v7 file whose name ends in `/` is a
   directory), `1` hard link, `2` symlink, `5` directory, `3`, `4`, `6`
   other, `V` (a label) skipped, `D` a directory (its listing skipped),
-  `M` and `N` `"unsupported"`. The size that decides how much data
+  `M` and `N` `"unsupported"`. A negative size is `"invalid"`; pax and
+  long-name data count toward `max`. The size that decides how much data
   follows is the pax `size` if any, else the header's, for every type
   (data of a non-file entry is skipped). Meta headers left with no entry
   after them are `"invalid"`. The archive ends at a zero block; data that
@@ -275,7 +278,10 @@ run). Checks are on paths (@std.fs has no directory descriptors).
   Unix, its target its data (at most 4096 bytes, CRC checked). Bytes
   after the end of a deflate stream within the compressed size are
   `"invalid"`. Info-ZIP's Unicode path field (`0x7075`) is ignored: names
-  are the header's bytes.
+  are the header's bytes. At most 3 end records are tried, from the end
+  (each may parse a whole directory). A symlink's target is read when
+  `entry.link` is first asked for (opening a reader reads no data); one
+  with a NUL is `"invalid"`.
 - Readers never raise for what the archive holds, and every loop moves
   forward or ends: damaged or truncated data is an error, never a hang.
 - Memory stays bounded: data moves in pieces of at most 64 KiB (a
@@ -421,6 +427,16 @@ function archive.extract(path, dir, opts)
 11. High-level functions take paths only: a string that could be either
     a path or an archive's bytes lets whoever sent the bytes name a local
     file.
+
+12. A second adversarial review, of the code, found a zip link target
+    with a NUL that C cut to `..`, directories made through a link on
+    disk before its check, negative tar sizes (a hang, `max` bypassed),
+    end-record candidates costing an hour of CPU, link targets held in
+    memory at open, temporaries too long for long names, `create`
+    holding its own temporary under another spelling or leaving one when
+    a writer raised, the UTF-8 flag on invalid names, and smaller gaps.
+    Each has a test in `tests/std/archive_test.lua` ("review") that
+    failed before its fix.
 
 ## Open questions
 
