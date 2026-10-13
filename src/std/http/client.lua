@@ -69,6 +69,7 @@ end
 ---@field package _decoder table?
 ---@field package _timeout fun(): number
 ---@field package _release fun(reusable: boolean)
+---@field package _last_event_id string?
 local Response = {}
 Response.__index = Response
 
@@ -249,6 +250,76 @@ function Response:lines()
             local piece, message = next_piece(self)
             if message then error(message, 2) end
             if piece then self._buffer = piece else ended = true end
+        end
+    end
+end
+
+-- The next line of a streamed body (without its end), within `max` bytes;
+-- nil at the end of the body; or nil, message, code.
+local function next_line(self, max)
+    while true do
+        local buffer = self._buffer
+        local at = buffer:find("\n", 1, true)
+        if at then
+            self._buffer = buffer:sub(at + 1)
+            return (buffer:sub(1, at - 1):gsub("\r$", ""))
+        end
+        if #buffer > max then return nil, ("http: an event larger than %d bytes"):format(max), "too_long" end
+        local piece, message, code = next_piece(self)
+        if not piece then
+            if message then return nil, message, code end
+            if buffer == "" then return nil end
+            self._buffer = ""
+            return buffer
+        end
+        self._buffer = buffer .. piece
+    end
+end
+
+---The next server-sent event of a streamed text/event-stream response:
+---`{event, data, id, retry}` (`event` "message" unless named; `id` the
+---last one the stream set), nil at its end, or `nil, message, code`.
+---An event larger than `opts.max` bytes (1 MiB) is `"too_long"`.
+---
+---```lua
+---local res = assert(client.fetch(url, {stream = true}))
+---local event = res:event()
+---while event do print(event.event, event.data) event = res:event() end
+---```
+---@param opts? {max?: integer}
+---@return {event: string, data: string, id: string?, retry: integer?}?
+---@return string?
+---@return string?
+function Response:event(opts)
+    check_open(self, "event")
+    local max = opts and opts.max or 1024 * 1024
+    local data, kind, retry, size = nil, nil, nil, 0
+    while true do
+        local line, message, code = next_line(self, max)
+        if not line then
+            if message then return nil, message, code end
+            return nil
+        end
+        size = size + #line
+        if size > max then return nil, ("http: an event larger than %d bytes"):format(max), "too_long" end
+        if line == "" then
+            if data then
+                return {event = kind or "message", data = table.concat(data, "\n"), id = self._last_event_id,
+                        retry = retry}
+            end
+            kind, retry, size = nil, nil, 0
+        elseif line:sub(1, 1) ~= ":" then
+            local name, value = line:match("^([^:]*):? ?(.*)$")
+            if name == "data" then
+                data = data or {}
+                data[#data + 1] = value
+            elseif name == "event" then
+                kind = value
+            elseif name == "id" then
+                if not value:find("%z") then self._last_event_id = value end
+            elseif name == "retry" then
+                if value:match("^%d+$") then retry = tonumber(value) end
+            end
         end
     end
 end
