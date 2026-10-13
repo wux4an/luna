@@ -155,6 +155,32 @@ function Stream:finish()
     return out
 end
 
+-- For @std code only (@std.archive reads archives of any size through a
+-- decompressor; not part of the API): one call into the core, so at most
+-- 64 KiB out however much one write of `data` would give. Returns the
+-- piece (maybe ""), the first position of `data` not consumed, and the
+-- core's status: "input" (give it more), "output" (call again) or "end";
+-- or nil, message, code. `max` counts as in write.
+---@package
+---@param data string
+---@param from integer
+---@return string|nil piece
+---@return integer|string next
+---@return string status
+function Stream:_step(data, from)
+    if self.failure then return nil, self.failure[1], self.failure[2] end
+    local limit = CHUNK
+    if self.max then limit = math.min(CHUNK, self.max - self.produced + 1) end
+    local piece, next, status = self.core:run(data, from, "process", limit)
+    if not piece then return failed(self, "write", next, status) end
+    self.produced = self.produced + #piece
+    if self.max and self.produced > self.max then
+        return failed(self, "write", ("more than %d bytes"):format(self.max), "too_long")
+    end
+    if status == "end" then self.ended = true end
+    return piece, next, status
+end
+
 -- Formats -------------------------------------------------------------------------
 
 ---One format: one-shot functions and streams.
