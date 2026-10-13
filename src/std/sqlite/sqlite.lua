@@ -5,6 +5,8 @@
 -- the core binds values and builds rows, this file holds the options,
 -- the statement cache and the rules.
 local core = require("@std.sqlite.native")
+local fs = require("@std.fs")
+local path_of = require("@std.path")
 require("@std.int64") -- integers past 2^53 come back as int64 (and luna build links it)
 
 ---@class std.sqlite
@@ -442,6 +444,82 @@ function Connection:transaction(fn, opts)
     finish()
     if n < 2 then return true end
     return unpack(results, 2, n)
+end
+
+-- Functions and backup ---------------------------------------------------------------
+
+local FUNC = {args = true, deterministic = true, innocuous = true}
+
+---Adds a scalar SQL function written in Lua. Options: `args` (how many,
+----1 any: the default), `deterministic`, `innocuous` (usable in views,
+---triggers, CHECK, indexes and generated columns; otherwise only in the
+---program's own SQL). An error raised inside is the statement's.
+---
+---```lua
+---db:func("slug", function(s) return (s:lower():gsub("%W+", "-")) end, {deterministic = true})
+---print(db:value("SELECT slug(title) AS s FROM posts"))
+---```
+---@param name string
+---@param fn function
+---@param opts? {args?: integer, deterministic?: boolean, innocuous?: boolean}
+---@return true|nil
+---@return string? message
+---@return string? code
+function Connection:func(name, fn, opts)
+    check(self, "func")
+    if type(name) ~= "string" or name == "" then bad("func", "name: a non-empty string expected") end
+    if type(fn) ~= "function" then bad("func", "a function expected") end
+    if opts ~= nil and type(opts) ~= "table" then bad("func", "options: a table expected") end
+    opts = opts or {}
+    for key in pairs(opts) do
+        if not FUNC[key] then bad("func", ("unknown option '%s'"):format(tostring(key))) end
+    end
+    local args = opts.args or -1
+    if type(args) ~= "number" or args % 1 ~= 0 or args < -1 or args > 127 then bad("func", "args: -1 to 127") end
+    return self.conn:func(name, fn, args, opts.deterministic, opts.innocuous)
+end
+
+---Writes a consistent copy of the database to `path` (`VACUUM INTO` a
+---temporary next to it, synced, then renamed): a failed backup leaves
+---nothing. `"exists"` when `path`'s -wal, -shm or -journal files exist
+---(they would be replayed over the copy); raises inside a transaction.
+---
+---```lua
+---assert(db:backup("backups/app.db"))
+---```
+---@param path string
+---@return true|nil
+---@return string? message
+---@return string? code
+function Connection:backup(path)
+    check(self, "backup")
+    if type(path) ~= "string" or path == "" then bad("backup", "path: a non-empty string expected") end
+    if not self.conn:autocommit() then error("sqlite: backup: inside a transaction", 2) end
+    for _, suffix in ipairs({"-wal", "-shm", "-journal"}) do
+        if fs.lstat(path .. suffix) then
+            return nil, ("sqlite.backup: %s%s exists (it would be replayed over the copy)"):format(path, suffix), "exists"
+        end
+    end
+    local temp, message, code = fs.temp_file({dir = path_of.dirname(path), prefix = ".sqlite-"})
+    if not temp then return nil, message, code end
+    local ok, detail
+    ok, message, code, detail = self:run("VACUUM INTO ?", temp)
+    if ok then
+        local file
+        file, message, code = fs.open(temp, "rw")
+        if file then
+            ok, message, code = file:sync()
+            file:close()
+        else
+            ok = nil
+        end
+    end
+    if ok then ok, message, code = fs.rename(temp, path) end
+    if not ok then
+        fs.remove(temp)
+        return nil, message, code, detail
+    end
+    return true
 end
 
 ---Closes the connection: every statement finalized; twice is fine.
