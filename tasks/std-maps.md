@@ -8,7 +8,7 @@ is approved, each module gets its spec in `docs/specs/` and the round its
 Already done: `cc`, `test`, `json`, `toml`, `embed`, `path`, `fs` (with
 `watch`), `env`, `time`, `process` (docs/specs/std*.md), and rounds 1–4:
 their maps are in `archive/std-maps/`, their plans in `archive/`. Rounds
-5 and 6 are for pre-release 2.
+5 and 6 are for the beta ([`roadmap.md`](roadmap.md)).
 
 | Round | Map | Modules | Status |
 |---|---|---|---|
@@ -16,8 +16,8 @@ their maps are in `archive/std-maps/`, their plans in `archive/`. Rounds
 | 2 | [`std-2-text.md`](archive/std-maps/std-2-text.md) | text, fmt, semver, csv, ini, dotenv, yaml, xml, html, markdown, template, mime, shlex, toml/json additions | done (plan in `archive/std-round-2/`) |
 | 3 | [`std-3-toolbox.md`](archive/std-maps/std-3-toolbox.md) | tablex, iter, collections, class, schema, math, pattern, serialize, datetime, peg, regex, signal, tty, log, cli, test additions, bench | done (plan in `archive/std-round-3/`) |
 | 4 | [`std-4-network.md`](archive/std-maps/std-4-network.md) | async, signal (with async), net, tls, url, compress, http (WebSocket inside), archive, sqlite, sql | done (plans in `archive/std-*/`) |
-| 5 | [`std-5-gui.md`](std-5-gui.md) | gui (Nuklear, CPU, X11 protocol) | draft, pre-release 2 |
-| 6 | [`std-6-proposed.md`](std-6-proposed.md) | ffi, image, array, frame | proposal (open questions), pre-release 2 |
+| 5 | [`std-5-gui.md`](std-5-gui.md) | gui (Nuklear, CPU, X11 protocol) | draft, beta |
+| 6 | [`std-6-proposed.md`](std-6-proposed.md) | ffi, image, array, frame | proposal (open questions), beta |
 
 ## Cross-round dependencies
 
@@ -42,6 +42,5 @@ round 1 + rounds 2–4 ─────────────── round 6 (ff
 
 ## After @std (roadmap)
 
-`luna task` → dependencies (`luna add`, `tidy`, `Luna.lock`; maybe
-LuaRocks) → the CLI framework (luna's CLI on `@std.cli`) → the
-documentation site.
+In [`roadmap.md`](roadmap.md): `luna lint`, `fmt`, `lsp` and `doc`, then
+`luna task`, `tidy` and `add`.

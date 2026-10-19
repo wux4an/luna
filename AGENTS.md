@@ -14,7 +14,8 @@ not implemented.
 Deep dive on the compiler: [`docs/compiler.md`](docs/compiler.md). Read it
 before touching `src/backend/`, `scripts/` or the build. Feature specs live
 in [`docs/specs/`](docs/specs/) (e.g. [`luna-build.md`](docs/specs/luna-build.md));
-implementation plans and task lists in `tasks/`.
+implementation plans and task lists in `tasks/`; the order of the work
+in [`tasks/roadmap.md`](tasks/roadmap.md).
 
 ---
 
@@ -47,7 +48,7 @@ implementation plans and task lists in `tasks/`.
 | `@std` round 4: `archive` (`.tar`, `.zip`: read, write, extraction that hostile archives cannot escape) | ✅ done |
 | `@std` round 4: `sqlite` (SQLite 3.54.0, synchronous: safe defaults, values by rule, transactions that cannot stay open, Lua functions, backup, an untrusted mode) | ✅ done |
 | `@std` round 4: `sql` (an ORM over a driver contract: tables, chained queries, relations in batches, a pool with one writer, transactions, migrations inside the program, `sync`/`diff` with SQLite's rebuild, a CLI command, logs; row types for LuaLS) | ✅ done |
-| Rounds 5 (GUI) and 6 (proposals) of the standard library (tasks/std-maps.md) | ❌ pre-release 2 |
+| Rounds 5 (GUI) and 6 (proposals) of the standard library (tasks/std-maps.md) | ❌ beta (tasks/roadmap.md) |
 | Windows / macOS / Wasm targets | ❌ planned |
 | CI | ❌ intentionally none before a stable V1 |
 
@@ -439,7 +440,8 @@ build report are done (docs/specs/build-project.md).
   the program, `sync`/`diff` (`internal/diff.lua`), `sql.command` (an
   @std.cli group) and `log = true`.
 - Rounds 1–4 are done (their maps in `tasks/archive/std-maps/`); rounds 5
-  (GUI) and 6 (proposals) are for pre-release 2 (tasks/std-maps.md).
+  (GUI) and 6 (proposals) are for the beta (tasks/std-maps.md,
+  tasks/roadmap.md).
 - Every public function carries LuaLS annotations and an example.
 
 ### Projects
