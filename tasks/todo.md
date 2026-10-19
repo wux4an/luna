@@ -24,8 +24,12 @@ Every task: a failing test first, the suites it touches green
 - [x] **T7: pool and transactions** (internal/pool.lua, sql.lua)
   - Acceptance: two tasks writing never see busy; reads during a write;
     tx rules; crashes and cancellations release what they held.
-- [ ] Checkpoint (every suite, bootstrap, review)
-- [ ] **T8: migrations** (internal/migrate.lua)
+- [x] Checkpoint (every suite, bootstrap, review)
+  - 2026-10-19: a fresh-context review of the code found 21 defects (update
+    and delete dropping joins and limits, sql_read running BEGIN, a hang
+    when @std.async loads inside a transaction…); each fixed with a test
+    that failed first.
+- [x] **T8: migrations** (internal/migrate.lua)
   - Acceptance: up/down/to/status, checksums, missing files, the lock
     across two processes, foreign keys off.
 - [ ] **T9: sync and diff** (internal/diff.lua)

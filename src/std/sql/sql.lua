@@ -8,6 +8,7 @@ local query = require("@std.sql.internal.query")
 local schema = require("@std.sql.internal.schema")
 local sqlite_driver = require("@std.sql.internal.sqlite")
 local errors = require("@std.sql.internal.errors")
+local migrate = require("@std.sql.internal.migrate")
 local pool = require("@std.sql.internal.pool")
 local values = require("@std.sql.internal.values")
 require("@std.int64") -- keys and integers past 2^53
@@ -1018,6 +1019,8 @@ local function finish(results)
     return unpack(results, 2, table.maxn(results))
 end
 
+Db._new_tx = function(base, conn, state) return new_tx(base, conn, state) end
+
 local TX = {read = true}
 
 ---Runs `fn(tx)` in a transaction: committed when fn returns (its values,
@@ -1091,6 +1094,175 @@ function Db:transaction(fn, opts)
     self.in_tx[cur] = nil
     release()
     return finish(results)
+end
+
+-- Migrations -------------------------------------------------------------------------
+
+local MIGRATE = {dir = true, to = true, down = true, env = true, allow_gaps = true, lock_timeout = true}
+
+local function migration_table(self, conn)
+    local dq = self.driver.dialect.quote
+    return conn:exec(("CREATE TABLE IF NOT EXISTS %s (%s TEXT PRIMARY KEY, %s TEXT NOT NULL, %s TEXT NOT NULL)"):format(
+        dq("schema_migrations"), dq("name"), dq("checksum"), dq("at")))
+end
+
+local function read_applied(self, conn)
+    local rows, message, code, detail = conn:all("SELECT name, checksum, at FROM " ..
+                                                 self.driver.dialect.quote("schema_migrations"))
+    if not rows then return nil, message, code, detail end
+    return migrate.applied_map(rows)
+end
+
+-- Runs one migration's `up` or `down` in its own transaction, waiting
+-- for the write lock up to `timeout`: true, or nil, message, code, detail.
+local function run_migration(self, file, m, direction, timeout)
+    local dialect = self.driver.dialect
+    local conn = self.writer
+    local fk_off = m.foreign_keys == false and dialect.foreign_keys
+    local step = m[direction]
+    if step == nil then return nil, ("sql.migrate: %s: it has no %s"):format(file.name, direction), "invalid" end
+    if fk_off then conn:exec(dialect.foreign_keys(false)) end
+    local p = dialect.placeholder
+    local clock = require("@std.time")
+    local deadline = clock.now() + timeout
+    local results
+    while true do
+        results = {pcall(conn.transaction, conn, function(dtx)
+            local done = dtx:all(("SELECT 1 AS done FROM %s WHERE %s = %s"):format(dialect.quote("schema_migrations"),
+                dialect.quote("name"), p(1)), {file.name, n = 1})
+            if direction == "up" and #done > 0 then return true end        -- another process ran it
+            if direction == "down" and #done == 0 then return true end
+            if type(step) == "string" then
+                local ok, message, code, detail = dtx:exec(step)
+                if not ok then return nil, message, code, detail end
+            else
+                local state = {}
+                step(self._new_tx(self, dtx, state))
+                if state.failure then return nil, unpack(state.failure, 1, 4) end
+            end
+            if fk_off and dialect.foreign_key_check then
+                local bad = dtx:all(dialect.foreign_key_check)
+                if #bad > 0 then
+                    return nil, ("a foreign key has no row to refer to (%s)"):format(tostring(bad[1].table)),
+                           "constraint", "foreign_key"
+                end
+            end
+            if direction == "up" then
+                dtx:run(("INSERT INTO %s (name, checksum, at) VALUES (%s, %s, %s)"):format(
+                    dialect.quote("schema_migrations"), p(1), p(2), p(3)),
+                    {file.name, file.checksum, values.format_time(clock.now()), n = 3})
+            else
+                dtx:run(("DELETE FROM %s WHERE name = %s"):format(dialect.quote("schema_migrations"), p(1)),
+                        {file.name, n = 1})
+            end
+            return true
+        end, {mode = "immediate"})}
+        local busy = results[1] and results[2] == nil and results[4] == "busy"
+        if not busy or clock.now() >= deadline then break end
+        clock.sleep(0.05)
+    end
+    if fk_off then conn:exec(dialect.foreign_keys(true)) end
+    if not results[1] then
+        local err = results[2]
+        if type(err) == "table" and err[1] then
+            return nil, ("sql.migrate: %s: %s"):format(file.name, tostring(err[1])), err[2], err[3]
+        end
+        return nil, ("sql.migrate: %s: %s"):format(file.name, tostring(err)), "invalid"
+    end
+    if results[2] == nil then
+        return nil, ("sql.migrate: %s: %s"):format(file.name, tostring(results[3])), results[4], results[5]
+    end
+    return true
+end
+
+---Applies the pending migrations of `migrations` (an @std.embed file
+---system, an object with `list` and `read`, or a table `{["0001_x.lua"] =
+---text}`) in number order, each in its own transaction. Options: `dir`
+---(where they are), `to` (a migration name: down to it if applied, up to
+---it if pending), `down` (undo the last n), `env` (helpers for function
+---migrations), `allow_gaps`, `lock_timeout` (seconds, 60). true, or nil,
+---message, code, detail (refusals and failures name the file).
+---
+---```lua
+---local migrations = require("@std.embed").files("migrations/*.lua")
+---assert(db:migrate(migrations, {dir = "migrations"}))
+---```
+---@param migrations any
+---@param opts? table
+---@return true|nil
+---@return string? message
+---@return string? code
+---@return string? detail
+function Db:migrate(migrations, opts)
+    check(self, "migrate")
+    if rawget(self, "_base") then error("sql: migrate: not inside a transaction", 2) end
+    opts = opts or {}
+    for k in pairs(opts) do
+        if not MIGRATE[k] then bad("migrate", ("unknown option '%s'"):format(tostring(k))) end
+    end
+    local files = migrate.files(migrations, opts.dir, 2)
+    local by_name = {}
+    for _, f in ipairs(files) do by_name[f.name] = f end
+    return pool.with_turn(self.turn, function()
+        local ok, message, code, detail = migration_table(self, self.writer)
+        if not ok then return nil, message, code, detail end
+        local applied
+        applied, message, code, detail = read_applied(self, self.writer)
+        if not applied then return nil, message, code, detail end
+        for _, e in ipairs(migrate.status(files, applied)) do
+            if e.problem and not (opts.allow_gaps and e.problem:find("pending", 1, true)) then
+                return nil, ("sql.migrate: %s: %s"):format(e.name, e.problem), "invalid"
+            end
+        end
+        -- what to do: the pending ones up (to `to`), or the last ones down
+        local plan, direction = {}, "up"
+        local done = {}
+        for _, f in ipairs(files) do if applied[f.name] then done[#done + 1] = f end end
+        if opts.down then
+            direction = "down"
+            for i = #done, math.max(1, #done - opts.down + 1), -1 do plan[#plan + 1] = done[i] end
+        elseif opts.to then
+            local target = by_name[opts.to]
+            if not target then return nil, ("sql.migrate: no migration %q"):format(tostring(opts.to)), "invalid" end
+            if applied[opts.to] then
+                direction = "down"
+                for i = #done, 1, -1 do
+                    if done[i].number > target.number or (done[i].number == target.number and done[i].name > target.name) then
+                        plan[#plan + 1] = done[i]
+                    end
+                end
+            else
+                for _, f in ipairs(files) do
+                    if not applied[f.name] then
+                        plan[#plan + 1] = f
+                        if f == target then break end
+                    end
+                end
+            end
+        else
+            for _, f in ipairs(files) do if not applied[f.name] then plan[#plan + 1] = f end end
+        end
+        for _, f in ipairs(plan) do
+            local m, err = migrate.load(f, opts.env)
+            if not m then return nil, ("sql.migrate: %s: %s"):format(f.name, err), "invalid" end
+            local okm, mm, mc, md = run_migration(self, f, m, direction, opts.lock_timeout or migrate.LOCK_TIMEOUT)
+            if not okm then return nil, mm, mc, md end
+        end
+        return true
+    end, self.writer)
+end
+
+---The migrations' report: one entry per migration (`name`, `applied`,
+---`at`, `problem`), sorted by name; never fails on what it finds.
+---@param migrations any
+---@param opts? {dir?: string}
+---@return table[]
+function Db:migrations(migrations, opts)
+    check(self, "migrations")
+    opts = opts or {}
+    local files = migrate.files(migrations, opts.dir, 2)
+    local applied = use(self, false, function(conn) return read_applied(self, conn) end) or {}
+    return migrate.status(files, applied)
 end
 
 ---The statements this database's dialect runs to create `t`: CREATE
