@@ -96,7 +96,7 @@ end
 ---@class std.sql.Table
 ---@field name string
 ---@field columns table<string, std.sql.column>
----@field order string[] the columns, the primary key first, then by name
+---@field column_order string[] the columns, the primary key first, then by name
 ---@field opts table
 ---@field relations table<string, table>
 ---@field primary string[]
@@ -173,7 +173,7 @@ function M.table(name, columns, opts)
     table.sort(first)
     table.sort(rest)
     for _, c in ipairs(rest) do first[#first + 1] = c end
-    t.order = first
+    t.column_order = first
     return t
 end
 
@@ -301,7 +301,7 @@ function M.ddl(t, dialect)
     local types = dialect.types
     local defs, constraints = {}, {}
     local composite = #t.primary > 1
-    for _, cname in ipairs(t.order) do
+    for _, cname in ipairs(t.column_order) do
         local col = t.columns[cname]
         local parts = {q(cname)}
         if col.kind == "id" then
@@ -375,7 +375,7 @@ function M.ddl(t, dialect)
     for _, ix in ipairs(t.opts.indexes or {}) do
         if ix.columns then index(ix.columns, ix.unique, ix.where) else index(ix) end
     end
-    for _, cname in ipairs(t.order) do
+    for _, cname in ipairs(t.column_order) do
         if t.columns[cname].opts.index then index({cname}) end
     end
     return out

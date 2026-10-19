@@ -10,7 +10,7 @@ Every task: a failing test first, the suites it touches green
 - [x] **T2: tables and DDL** (internal/schema.lua)
   - Acceptance: every column type and option to DDL under each
     protection setting; relations declared; bad declarations raise.
-- [ ] **T3: queries** (internal/query.lua, internal/compile.lua; sql.pick, like escaping)
+- [x] **T3: queries** (internal/query.lua, internal/compile.lua; sql.pick, like escaping)
   - Acceptance: every operator and combination compiles to the expected
     text and values; immutability; suggestions for unknown names.
 - [ ] **T4: reading** (sql.lua, internal/values.lua)

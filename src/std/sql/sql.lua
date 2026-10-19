@@ -3,6 +3,8 @@
 -- queries that touch the database only when given to `db`, relations
 -- without N+1, a pool with one writer at a time, migrations inside the
 -- program. Any database through a driver contract; SQLite is included.
+local compile = require("@std.sql.internal.compile")
+local query = require("@std.sql.internal.query")
 local schema = require("@std.sql.internal.schema")
 local sqlite_driver = require("@std.sql.internal.sqlite")
 
@@ -19,69 +21,74 @@ local sql = {}
 ---```lua
 ---local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}})
 ---```
----@generic T
----@param name string
----@param columns T
----@param opts? table
----@return std.sql.Table
+---@type fun(name: string, columns: table<string, any>, opts?: table): std.sql.Table
 sql.table = schema.table
 
 ---`INTEGER PRIMARY KEY` (`{autoincrement = true}`: ids never reused).
----@param opts? table
----@return integer
+---@type fun(opts?: table): integer
 sql.id = schema.id
 ---An integer column (an @std.int64 past 2^53).
----@param opts? table
----@return integer
+---@type fun(opts?: table): integer
 sql.integer = schema.integer
 ---A REAL column.
----@param opts? table
----@return number
+---@type fun(opts?: table): number
 sql.number = schema.number
 ---A TEXT column.
----@param opts? table
----@return string
+---@type fun(opts?: table): string
 sql.text = schema.text
 ---A boolean, stored as 0/1.
----@param opts? table
----@return boolean
+---@type fun(opts?: table): boolean
 sql.boolean = schema.boolean
 ---A time: ISO 8601 UTC text of fixed width (`2026-10-13T14:00:00.000Z`).
----@param opts? table
----@return string
+---@type fun(opts?: table): string
 sql.time = schema.time
 ---A JSON value, stored as text.
----@param opts? table
----@return any
+---@type fun(opts?: table): any
 sql.json = schema.json
 ---A BLOB.
----@param opts? table
----@return string
+---@type fun(opts?: table): string
 sql.blob = schema.blob
 ---A UUID, stored as text.
----@param opts? table
----@return string
+---@type fun(opts?: table): string
 sql.uuid = schema.uuid
 ---One of `values` (strings).
----@param values string[]
----@param opts? table
----@return string
+---@type fun(values: string[], opts?: table): string
 sql.enum = schema.enum
 ---A reference to another table's key: the table, or its name (resolved by
 ---`sql.open`; for self and mutual references).
----@param target std.sql.Table|string
----@param opts? table
----@return any
+---@type fun(target: std.sql.Table|string, opts?: table): any
 sql.ref = schema.ref
 
 ---A default: the time of the write.
+---@type fun()
 sql.now = schema.now
 ---A default: a new UUID v7.
+---@type fun()
 sql.uuid_v7 = schema.uuid_v7
 ---NULL, in conditions and writes (a Lua table cannot hold nil).
+---@type fun()
 sql.null = schema.null
 ---JSON's null in a json column (SQL NULL is `sql.null`).
+---@type fun()
 sql.json_null = schema.json_null
+
+---Raw SQL in a select list (`users:select("role", sql.raw("count(*) AS n"))`).
+---@type fun(text: string)
+sql.raw = query.raw
+
+---Escapes LIKE's wildcards in `s` (`%`, `_`, `\`), for `like` patterns.
+---@type fun(s: string): string
+sql.like_escape = query.like_escape
+
+---Keeps the keys of `input` that `allowed` lists: a new table, or nil,
+---message, "invalid" when it holds another (keys, operators and orders
+---are code: input passes through here first).
+---
+---```lua
+---local cond = assert(sql.pick(req.query, {"role", "age >="}))
+---```
+---@type fun(input: table, allowed: string[]): string? code
+sql.pick = query.pick
 
 ---An empty JSON object, as a default (`{}` in Lua would be ambiguous).
 function sql.json_object() return schema.JSON_OBJECT end
@@ -211,6 +218,26 @@ function Db:sql_read(text, values)
     return conn:all(text, values)
 end
 
+---The SQL text and values of a query, in `db`'s dialect (SQLite's
+---without one).
+---
+---```lua
+---print(users:where{role = "writer"}:sql())
+---```
+---@param db? std.sql.db
+---@return string text
+---@return any[] values
+local function query_sql(q, db)
+    if q == nil then error("sql: sql: a query expected", 2) end
+    if getmetatable(q) == schema.Table then q = query.new(q) end
+    if db ~= nil and getmetatable(db) ~= Db then error("sql: sql: a database expected", 2) end
+    local dialect = db and db.driver.dialect or sqlite_driver.dialect
+    local protect = db and db.protect or {hidden = true}
+    return compile.select(q, dialect, {hidden = protect.hidden})
+end
+query.Query.sql = query_sql
+schema.Table.sql = query_sql
+
 ---The statements this database's dialect runs to create `t`: CREATE
 ---TABLE, then its indexes. `t` must be in the schema.
 ---
@@ -266,7 +293,19 @@ function sql.open(url, opts)
     if not driver then return nil, ("sql.open: no driver for %q (sql.use adds one)"):format(scheme), "invalid" end
     local conn, message, code, detail = driver.open(rest, opts.driver or {})
     if not conn then return nil, message, code, detail end
-    return setmetatable({driver = driver, writer = conn, opts = opts, tables = tables}, Db)
+    local protect = {require_where = true, foreign_keys = true, explain = true, hidden = true}
+    if opts.plain then
+        for k in pairs(protect) do protect[k] = false end
+    end
+    if opts.protect ~= nil then
+        if type(opts.protect) ~= "table" then bad("open", "protect: a table expected") end
+        for k, v in pairs(opts.protect) do
+            if protect[k] == nil then bad("open", ("protect: unknown protection '%s'"):format(tostring(k))) end
+            if type(v) ~= "boolean" then bad("open", ("protect.%s: a boolean expected"):format(k)) end
+            protect[k] = v
+        end
+    end
+    return setmetatable({driver = driver, writer = conn, opts = opts, tables = tables, protect = protect}, Db)
 end
 
 return sql
