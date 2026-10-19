@@ -359,3 +359,99 @@ test.describe("reading", function()
         test.eq(db:find(legacy, 1), {id = 1, flag = "yes", at = "2026-10-13 14:00:00"})
     end)
 end)
+
+test.describe("writing", function()
+    local function tables()
+        local users = sql.table("users", {
+            id = sql.id(),
+            email = sql.text{unique = true, validate = schema.string({pattern = "^[^@]+@[^@]+$"})},
+            name = sql.text(),
+            age = sql.integer{null = true, check = "age >= 0"},
+            role = sql.enum({"reader", "writer", "admin"}, {default = "reader"}),
+            balance = sql.integer{default = 0},
+            settings = sql.json{default = sql.json_object()},
+            password_hash = sql.text{hidden = true, null = true},
+            token = sql.uuid{default = sql.uuid_v7},
+            created_at = sql.time{default = sql.now},
+        }, {before_insert = function(row) if row.email then row.email = row.email:lower() end end})
+        local posts = sql.table("posts", {
+            id = sql.id(), author_id = sql.ref("users", {on_delete = "cascade"}), title = sql.text(),
+        })
+        return users, posts
+    end
+
+    test("insert returns the row as stored: defaults, hooks on a copy, hidden columns left out", function()
+        local users, posts = tables()
+        local db = ready({users, posts})
+        local input = {email = "ANA@X.ORG", name = "Ana", password_hash = "h"}
+        local ana = assert(db:insert(users, input))
+        test.eq(input.email, "ANA@X.ORG")                         -- the caller's table is untouched
+        test.eq({ana.id, ana.email, ana.role, ana.balance, ana.settings, ana.password_hash},
+                {1, "ana@x.org", "reader", 0, {}, nil})
+        test.ok(ana.token:match("^%x+%-%x+%-7"), ana.token)       -- a UUID v7
+        test.ok(ana.created_at:match("^%d%d%d%d%-%d%d%-%d%dT%d%d:%d%d:%d%d%.%d%d%dZ$"), ana.created_at)
+        local more = assert(db:insert(users, {{email = "b@x.org", name = "Bea"}, {email = "c@x.org", name = "Cris"}}))
+        test.eq({more[1].name, more[2].name, more[1].id, more[2].id}, {"Bea", "Cris", 2, 3})
+    end)
+
+    test("update with values, increments and NULL; delete; both need a condition", function()
+        local users, posts = tables()
+        local db = ready({users, posts})
+        assert(db:insert(users, {email = "a@x.org", name = "A", age = 30}))
+        assert(db:insert(users, {email = "b@x.org", name = "B"}))
+        test.eq(db:update(users:where{id = 1}, {name = "Ana", age = sql.null, ["balance +"] = 100}), 1)
+        test.eq(db:update(users:where{id = 1}, {["balance -"] = 30}), 1)
+        local a = db:find(users, 1)
+        test.eq({a.name, a.age, a.balance}, {"Ana", nil, 70})
+        test.raises(function() db:update(users, {name = "x"}) end, "all_rows")
+        test.raises(function() db:delete(users) end, "all_rows")
+        test.raises(function() db:update(users:where{id = 1}, {nope = 1}) end, "nope")
+        test.eq(db:update(users:all_rows(), {role = "writer"}), 2)
+        test.eq(db:delete(users:where{id = 2}), 1)
+        test.eq(db:delete(users:all_rows()), 1)
+    end)
+
+    test("upsert: the row, inserted or updated on its unique key", function()
+        local users, posts = tables()
+        local db = ready({users, posts})
+        local first = assert(db:upsert(users, {email = "a@x.org", name = "A"}, {on = "email"}))
+        local again = assert(db:upsert(users, {email = "a@x.org", name = "A2"}, {on = "email"}))
+        test.eq({first.id, again.id, again.name, db:count(users)}, {1, 1, "A2", 1})
+        local only = assert(db:upsert(users, {email = "a@x.org", name = "A3", age = 5}, {on = "email", update = {"age"}}))
+        test.eq({only.name, only.age}, {"A2", 5})
+    end)
+
+    test("validation: schemas, types and enums before the database sees them", function()
+        local users, posts = tables()
+        local db = ready({users, posts})
+        local _, message, code, detail = db:insert(users, {email = "not-an-email", name = "X"})
+        test.eq({code, detail}, {"invalid", "validate"})
+        test.ok(message:find("users.email", 1, true), message)
+        _, _, code = db:insert(users, {email = "a@x.org", name = "X", role = "boss"})
+        test.eq(code, "invalid")
+        _, _, code = db:insert(users, {email = "a@x.org", name = 5})
+        test.eq(code, "invalid")
+        test.raises(function() db:insert(users, {email = "a@x.org", name = "X", nope = 1}) end, "nope")
+    end)
+
+    test("errors explain without values; the values come apart", function()
+        local users, posts = tables()
+        local db = ready({users, posts})
+        assert(db:insert(users, {email = "ana@x.org", name = "Ana"}))
+        local _, message, code, detail, vals = db:insert(users, {email = "ana@x.org", name = "Other"})
+        test.eq({message, code, detail, vals},
+                {"users.email must be unique: a row with this value exists", "constraint", "unique",
+                 {email = "ana@x.org"}})
+        _, message, code, detail = db:insert(posts, {author_id = 999, title = "x"})
+        test.eq({message, code, detail}, {"posts.author_id refers to users.id: no such row", "constraint", "foreign_key"})
+        _, message, code, detail = db:insert(users, {email = "z@x.org", name = "Z", age = -3})
+        test.eq({code, detail}, {"constraint", "check"})
+        test.eq(message, "users.age failed users_age_check (age >= 0)")
+        _, message = db:sql("INSERT INTO users (email) VALUES ('q@x.org')")
+        test.ok(message:find("NOT NULL", 1, true), message)
+        local raw = ready({users, posts}, {protect = {explain = false}})
+        assert(raw:insert(users, {email = "ana@x.org", name = "Ana"}))
+        _, message = raw:insert(users, {email = "ana@x.org", name = "Ana"})
+        test.ok(message:find("UNIQUE constraint failed", 1, true), message)
+    end)
+end)

@@ -22,7 +22,11 @@ function Conn:run(text, values) return self.db:run(text, spread(values)) end
 function Conn:all(text, values) return self.db:all(text, spread(values)) end
 function Conn:exec(script) return self.db:exec(script) end
 function Conn:readonly(text) return self.db:readonly(text) end
-function Conn:transaction(fn, opts) return self.db:transaction(fn, opts) end
+-- fn gets a connection of the same shape over @std.sqlite's tx (whose
+-- calls raise on a failure).
+function Conn:transaction(fn, opts)
+    return self.db:transaction(function(tx) return fn(setmetatable({db = tx}, Conn)) end, opts)
+end
 function Conn:ok() return not self.closed end
 function Conn:close()
     self.closed = true

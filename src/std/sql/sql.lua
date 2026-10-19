@@ -7,6 +7,7 @@ local compile = require("@std.sql.internal.compile")
 local query = require("@std.sql.internal.query")
 local schema = require("@std.sql.internal.schema")
 local sqlite_driver = require("@std.sql.internal.sqlite")
+local errors = require("@std.sql.internal.errors")
 local values = require("@std.sql.internal.values")
 require("@std.int64") -- keys and integers past 2^53
 
@@ -395,6 +396,290 @@ function Db:explain(q)
     local lines = {}
     for i, r in ipairs(rows) do lines[i] = tostring(r.detail) end
     return table.concat(lines, "\n")
+end
+
+-- Writing ----------------------------------------------------------------------------
+
+local function check_table(self, t, func)
+    if getmetatable(t) ~= schema.Table then error(("sql: %s: a table expected"):format(func), 3) end
+    if self.tables[t.name] ~= t then error(("sql: %s: %s is not in this database's schema"):format(func, t.name), 3) end
+end
+
+-- A copy of `row` through the hook, with Lua-filled defaults, every
+-- column validated and converted: the columns (sorted), their database
+-- values and the Lua row; or nil, message, "invalid", "validate", values.
+-- Unknown columns raise (at `level`).
+local function prepare_row(self, t, row, hook, defaults, level)
+    if type(row) ~= "table" then error("sql: a row (a table) expected", level + 1) end
+    local copy = {}
+    for k, v in pairs(row) do copy[k] = v end
+    if hook then hook(copy) end
+    for k in pairs(copy) do
+        if type(k) ~= "string" or not t.columns[k] then
+            query.check_column(t, tostring(k), level + 1)
+        end
+    end
+    if defaults then
+        for name, col in pairs(t.columns) do
+            if copy[name] == nil then
+                if col.opts.default == schema.now then
+                    copy[name] = values.format_time(require("@std.time").now())
+                elseif col.opts.default == schema.uuid_v7 then
+                    copy[name] = require("@std.uuid").v7()
+                end
+            end
+        end
+    end
+    local cols = {}
+    for k in pairs(copy) do cols[#cols + 1] = k end
+    table.sort(cols)
+    local db_values = {n = #cols}
+    for i, name in ipairs(cols) do
+        local v = copy[name]
+        local col = t.columns[name]
+        if col.opts.validate and v ~= schema.null then
+            local ok, err = col.opts.validate:validate(v)
+            if ok == nil and err then
+                return nil, ("%s.%s: %s"):format(t.name, name, err), "invalid", "validate",
+                       not col.opts.hidden and {[name] = v} or nil
+            end
+        end
+        local out, err, is_null = values.to_db(t, name, v, self.driver.dialect.convert)
+        if err then return nil, err, "invalid", "validate", not col.opts.hidden and {[name] = v} or nil end
+        db_values[i] = (is_null and nil) or out
+    end
+    return cols, db_values, copy
+end
+
+local function returning_list(self, t)
+    local q = self.driver.dialect.quote
+    local out = {}
+    for _, name in ipairs(t.column_order) do
+        if not t.columns[name].opts.hidden then out[#out + 1] = q(name) end
+    end
+    return table.concat(out, ", ")
+end
+
+-- Runs a statement that returns rows; a failure (also one @std.sqlite's
+-- transaction raises) comes back as nil, message, code, detail.
+local function run_rows(conn, text, vals)
+    local ok, rows, message, code, detail = pcall(conn.all, conn, text, vals)
+    if not ok then
+        if type(rows) == "table" and rows[1] then return nil, rows[1], rows[2], rows[3] end
+        error(rows, 0)
+    end
+    return rows, message, code, detail
+end
+
+local function run_changes(conn, text, vals)
+    local ok, r, message, code, detail = pcall(conn.run, conn, text, vals)
+    if not ok then
+        if type(r) == "table" and r[1] then return nil, r[1], r[2], r[3] end
+        error(r, 0)
+    end
+    return r, message, code, detail
+end
+
+local function explained(self, conn, t, row, message, code, detail)
+    if not self.protect.explain then return nil, message, code, detail end
+    local m, c, d, v = errors.explain(t, row, message, code, detail, conn, self.driver.dialect)
+    return nil, m, c, d, v
+end
+
+local function insert_one(self, conn, t, row)
+    local cols, vals, copy, d, v = prepare_row(self, t, row, t.opts.before_insert, true, 4)
+    if not cols then return nil, vals, copy, d, v end
+    local q = self.driver.dialect.quote
+    local text
+    if #cols == 0 then
+        text = ("INSERT INTO %s DEFAULT VALUES RETURNING %s"):format(q(t.name), returning_list(self, t))
+    else
+        local names, marks = {}, {}
+        for i, c in ipairs(cols) do names[i], marks[i] = q(c), self.driver.dialect.placeholder(i) end
+        text = ("INSERT INTO %s (%s) VALUES (%s) RETURNING %s"):format(q(t.name), table.concat(names, ", "),
+            table.concat(marks, ", "), returning_list(self, t))
+    end
+    local rows, message, code, detail = run_rows(conn, text, vals)
+    if not rows then return explained(self, conn, t, copy, message, code, detail) end
+    return values.from_db(t, rows[1])
+end
+
+---Inserts a row (or a list of rows, in one transaction): the row as
+---stored (hidden columns left out), or a list; or nil, message, code,
+---detail, values (`"invalid"`/`"validate"`, `"constraint"`/its kind).
+---
+---```lua
+---local user = assert(db:insert(users, {email = "ana@x.org", name = "Ana"}))
+---```
+---@param t std.sql.Table
+---@param row table
+---@return table|nil
+---@return string? message
+---@return string? code
+---@return string? detail
+---@return table? values
+function Db:insert(t, row)
+    check(self, "insert")
+    check_table(self, t, "insert")
+    if type(row) ~= "table" then error("sql: insert: a row or a list of rows expected", 2) end
+    if row[1] == nil then return insert_one(self, self.writer, t, row) end
+    local out = {}
+    local ok, message, code, detail, vals = self.writer:transaction(function(tx)
+        for i, r in ipairs(row) do
+            local inserted, m, c, d, v = insert_one(self, tx, t, r)
+            if not inserted then return nil, m, c, d, v end
+            out[i] = inserted
+        end
+        return true
+    end)
+    if not ok then return nil, message, code, detail, vals end
+    return out
+end
+
+local function require_where(self, q, func)
+    if self.protect.require_where and #q.groups == 0 and not q.every then
+        error(("sql: %s without a condition: add where{…} or :all_rows()"):format(func), 3)
+    end
+end
+
+---Changes the rows of a query: `changes` maps columns to values
+---(`sql.null` for NULL) or `["col +"]`/`["col -"]` to an amount. How many
+---rows changed, or nil, message, code, detail, values.
+---
+---```lua
+---db:update(accounts:where{id = 2}, {["balance +"] = 100})
+---```
+---@param q std.sql.Query
+---@param changes table
+---@return integer|nil
+---@return string? message
+---@return string? code
+---@return string? detail
+---@return table? values
+function Db:update(q, changes)
+    check(self, "update")
+    q = as_query(q, "update")
+    check_query(self, q, "update")
+    require_where(self, q, "update")
+    if type(changes) ~= "table" or next(changes) == nil then error("sql: update: a table of changes expected", 2) end
+    local t = q.table
+    local plain, steps = {}, {}
+    for k, v in pairs(changes) do
+        local name, op = tostring(k):match("^([%w_]+)%s*([%+%-]?)$")
+        if not name then error(("sql: update: %q is not a column (or column +/-)"):format(tostring(k)), 2) end
+        query.check_column(t, name, 2)
+        if op ~= "" then
+            if type(v) ~= "number" and not (package.loaded["@std.int64"].is(v)) then
+                error(("sql: update: %q takes a number"):format(k), 2)
+            end
+            steps[name] = {op, v}
+        else
+            plain[name] = v
+        end
+    end
+    local cols, vals, copy, d, v = prepare_row(self, t, plain, t.opts.before_update, false, 2)
+    if not cols then return nil, vals, copy, d, v end
+    local dialect = self.driver.dialect
+    local dq = dialect.quote
+    local st = compile.new_state(dialect, compile_opts(self))
+    st.convert = compile.convert
+    local sets = {}
+    for i, name in ipairs(cols) do sets[#sets + 1] = ("%s = %s"):format(dq(name), compile.bind(st, vals[i])) end
+    local step_names = {}
+    for name in pairs(steps) do step_names[#step_names + 1] = name end
+    table.sort(step_names)
+    for _, name in ipairs(step_names) do
+        sets[#sets + 1] = ("%s = %s %s %s"):format(dq(name), dq(name), steps[name][1], compile.bind(st, steps[name][2]))
+    end
+    local text = ("UPDATE %s SET %s"):format(dq(t.name), table.concat(sets, ", "))
+    local where = compile.where(st, q, false)
+    if where then text = text .. " WHERE " .. where end
+    st.values.n = st.n
+    local r, message, code, detail = run_changes(self.writer, text, st.values)
+    if not r then return explained(self, self.writer, t, copy, message, code, detail) end
+    return r.changes
+end
+
+---Deletes the rows of a query: how many, or nil, message, code, detail.
+---
+---```lua
+---db:delete(posts:where{published = false})
+---```
+---@param q std.sql.Query
+---@return integer|nil
+---@return string? message
+---@return string? code
+---@return string? detail
+function Db:delete(q)
+    check(self, "delete")
+    q = as_query(q, "delete")
+    check_query(self, q, "delete")
+    require_where(self, q, "delete")
+    local dialect = self.driver.dialect
+    local st = compile.new_state(dialect, compile_opts(self))
+    st.convert = compile.convert
+    local text = "DELETE FROM " .. dialect.quote(q.table.name)
+    local where = compile.where(st, q, false)
+    if where then text = text .. " WHERE " .. where end
+    st.values.n = st.n
+    local r, message, code, detail = run_changes(self.writer, text, st.values)
+    if not r then return explained(self, self.writer, q.table, nil, message, code, detail) end
+    return r.changes
+end
+
+---Inserts `row`, or on a conflict on `opts.on` (a unique column or list)
+---updates `opts.update` (by default the given columns but `on`): the row,
+---or nil, message, code, detail, values.
+---
+---```lua
+---db:upsert(users, {email = "ana@x.org", name = "Ana"}, {on = "email"})
+---```
+---@param t std.sql.Table
+---@param row table
+---@param opts {on: string|string[], update?: string[]}
+---@return table|nil
+---@return string? message
+---@return string? code
+---@return string? detail
+---@return table? values
+function Db:upsert(t, row, opts)
+    check(self, "upsert")
+    check_table(self, t, "upsert")
+    if type(opts) ~= "table" or opts.on == nil then error("sql: upsert: {on = column(s)} expected", 2) end
+    local on = type(opts.on) == "string" and {opts.on} or opts.on
+    for _, c in ipairs(on) do query.check_column(t, c, 2) end
+    local cols, vals, copy, d, v = prepare_row(self, t, row, t.opts.before_insert, true, 2)
+    if not cols then return nil, vals, copy, d, v end
+    local is_on = {}
+    for _, c in ipairs(on) do is_on[c] = true end
+    local update = opts.update
+    if update == nil then
+        update = {}
+        for _, c in ipairs(cols) do
+            if not is_on[c] and row[c] ~= nil then update[#update + 1] = c end
+        end
+    end
+    for _, c in ipairs(update) do query.check_column(t, c, 2) end
+    local dialect = self.driver.dialect
+    local dq = dialect.quote
+    local names, marks = {}, {}
+    for i, c in ipairs(cols) do names[i], marks[i] = dq(c), dialect.placeholder(i) end
+    local target = {}
+    for i, c in ipairs(on) do target[i] = dq(c) end
+    local where = ""
+    for _, ix in ipairs(t.opts.indexes or {}) do
+        if ix.columns and ix.unique and ix.where and table.concat(ix.columns, ",") == table.concat(on, ",") then
+            where = " WHERE " .. ix.where
+        end
+    end
+    local sets = {}
+    for i, c in ipairs(#update > 0 and update or {on[1]}) do sets[i] = ("%s = excluded.%s"):format(dq(c), dq(c)) end
+    local text = ("INSERT INTO %s (%s) VALUES (%s) ON CONFLICT (%s)%s DO UPDATE SET %s RETURNING %s"):format(
+        dq(t.name), table.concat(names, ", "), table.concat(marks, ", "), table.concat(target, ", "), where,
+        table.concat(sets, ", "), returning_list(self, t))
+    local rows, message, code, detail = run_rows(self.writer, text, vals)
+    if not rows then return explained(self, self.writer, t, copy, message, code, detail) end
+    return values.from_db(t, rows[1])
 end
 
 ---The statements this database's dialect runs to create `t`: CREATE
