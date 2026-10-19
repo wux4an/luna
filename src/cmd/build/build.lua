@@ -11,6 +11,7 @@ local targets = require("luna.cmd.build.targets")
 local fs = require("@std.fs")
 local internal = require("luna.internal")
 local jobs = require("luna.cmd.build.jobs")
+local t = require("luna.cmd.lib.i18n")
 local time = require("@std.time")
 
 -- User errors: message without a traceback and exit code 1. An unexpected
@@ -50,10 +51,6 @@ local function size_text(bytes)
     return ("%.1f MB"):format(bytes / (1024 * 1024))
 end
 
-local function plural(count, word)
-    return ("%d %s%s"):format(count, word, count == 1 and "" or "s")
-end
-
 -- options: {entry?, output?, optimize?, targets = {...}, quiet, verbose}
 local function build(options)
     local err
@@ -64,8 +61,8 @@ local function build(options)
     if not entry then
         local root = config.find(".")
         if not root then
-            fail("no input file and no Luna.toml in this directory or above: "
-                .. "pass a file (luna build app.lua) or create a project (luna init)")
+            fail(t("no input file and no Luna.toml in this directory or above: "
+                .. "pass a file (luna build app.lua) or create a project (luna init)"))
         end
         project, err = config.load(root)
         if not project then
@@ -92,7 +89,7 @@ local function build(options)
         end
     end
     if options.output and #chosen > 1 then
-        fail(("-o needs a single target (%d given): with several, each binary is <name>-<os>-<arch>"):format(#chosen))
+        fail(t("-o needs a single target ({n} given): with several, each binary is <name>-<os>-<arch>", {n = #chosen}))
     end
 
     -- One binary per target: <name> with one target, <name>-<os>-<arch> with more.
@@ -105,7 +102,7 @@ local function build(options)
     for _, target in ipairs(chosen) do
         target.output = options.output or (#chosen == 1 and base or base .. "-" .. targets.label(target))
         if without_dot_slash(target.output) == without_dot_slash(entry) then
-            fail(("the output would overwrite the input (%s); choose another one with -o"):format(target.output))
+            fail(t("the output would overwrite the input ({path}); choose another one with -o", {path = target.output}))
         end
     end
 
@@ -115,7 +112,7 @@ local function build(options)
         fail(err)
     end
     for _, warning in ipairs(program.warnings) do
-        io.stderr:write("luna build: warning: ", warning, "\n")
+        io.stderr:write("luna build: ", t("warning: {message}", {message = warning}), "\n")
     end
 
     -- Files declared with @std.embed.
@@ -161,7 +158,8 @@ local function build(options)
         end
     end
     table.sort(std_names)
-    local details = {("lua: %s + %s"):format(program.entry.chunkname:sub(2), plural(lua_modules, "module"))}
+    local details = {("lua: %s + %s"):format(program.entry.chunkname:sub(2),
+        t.plural("{n} module", "{n} modules", lua_modules))}
     if #std_names > 0 then
         details[#details + 1] = "@std: " .. table.concat(std_names, ", ")
     end
@@ -170,7 +168,8 @@ local function build(options)
         for _, file in ipairs(program.embed.files) do
             bytes = bytes + file.size
         end
-        details[#details + 1] = ("embedded: %s, %s"):format(plural(#program.embed.files, "file"), size_text(bytes))
+        details[#details + 1] = t("embedded: {files}, {size}", {
+            files = t.plural("{n} file", "{n} files", #program.embed.files), size = size_text(bytes)})
     end
 
     -- One link per target; each output is written to a temporary next to it and
@@ -227,7 +226,7 @@ local function build(options)
         if not jobs.run({link}, 1) then
             fs.remove(temporary)
             cleanup()
-            fail("link failed (see the error above)")
+            fail(t("link failed (see the error above)"))
         end
         local renamed, rename_err = fs.rename(temporary, output)
         if not renamed then
@@ -238,29 +237,29 @@ local function build(options)
 
         if not options.quiet then
             local info = fs.stat(output)
-            io.stdout:write(("built %s (%s, %s) %s in %.1f s\n  %s\n"):format(output,
-                targets.label(target):gsub("%-", "/", 1), mode, size_text(info and info.size or 0),
-                time.monotonic() - started, table.concat(details, " · ")))
+            io.stdout:write(t("built {output} ({target}, {mode}) {size} in {seconds} s", {output = output,
+                target = (targets.label(target):gsub("%-", "/", 1)), mode = mode, size = size_text(info and info.size or 0),
+                seconds = ("%.1f"):format(time.monotonic() - started)}), "\n  ", table.concat(details, " · "), "\n")
         end
     end
     cleanup()
 end
 
-return cli.command("build [input]", "Compile a Lua program, or the project, into static executables", {
-    output = cli.path("-o, --output", "output binary (default: dist/<name> in a project, the input without .lua "
-        .. "in the current directory otherwise); one target only"),
-    target = cli.strings("-t, --target", "os/arch (linux/amd64, linux/arm64, linux/rv64), arch or triple; can be "
-        .. "repeated; default: the host", {placeholder = "target"}),
-    optimize = cli.choice("-O, --optimize", "what to optimize for (default: speed)", {"speed", "size", "debug"}),
-    quiet = cli.flag("-q, --quiet", "no build report"),
-    verbose = cli.flag("-v, --verbose", "show each step and each compiler command"),
+return cli.command("build [input]", t("Compile a Lua program, or the project, into static executables"), {
+    output = cli.path("-o, --output", t("output binary (default: dist/<name> in a project, the input without .lua "
+        .. "in the current directory otherwise); one target only")),
+    target = cli.strings("-t, --target", t("os/arch (linux/amd64, linux/arm64, linux/rv64), arch or triple; can be "
+        .. "repeated; default: the host"), {placeholder = "target"}),
+    optimize = cli.choice("-O, --optimize", t("what to optimize for (default: speed)"), {"speed", "size", "debug"}),
+    quiet = cli.flag("-q, --quiet", t("no build report")),
+    verbose = cli.flag("-v, --verbose", t("show each step and each compiler command")),
 }, function(ctx)
     build({entry = ctx.args.input, output = ctx.flags.output, targets = ctx.flags.target,
            optimize = ctx.flags.optimize, quiet = ctx.flags.quiet, verbose = ctx.flags.verbose})
-end):arg("input", "the program's entry (default: the project's)")
-    :example("luna build app.lua -O size", "a small binary of app.lua")
-    :example("luna build -t linux/arm64 -t linux/rv64", "the project, for two targets")
-    :env("LUNA_CACHE_DIR", "where the compiled runtime and @std objects are kept")
-    :env("XDG_CACHE_HOME", "the cache's base without LUNA_CACHE_DIR (default: ~/.cache)")
-    :epilog("Without an input file, builds the project (the nearest Luna.toml upwards): entry, output "
-        .. "directory, optimization and targets come from its [build] section, and the options override them.")
+end):arg("input", t("the program's entry (default: the project's)"))
+    :example("luna build app.lua -O size", t("a small binary of app.lua"))
+    :example("luna build -t linux/arm64 -t linux/rv64", t("the project, for two targets"))
+    :env("LUNA_CACHE_DIR", t("where the compiled runtime and @std objects are kept"))
+    :env("XDG_CACHE_HOME", t("the cache's base without LUNA_CACHE_DIR (default: ~/.cache)"))
+    :epilog(t("Without an input file, builds the project (the nearest Luna.toml upwards): entry, output "
+        .. "directory, optimization and targets come from its [build] section, and the options override them."))

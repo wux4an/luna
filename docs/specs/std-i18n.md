@@ -138,7 +138,8 @@ branch on; LLVM's diagnostics (`luna cc`); right-to-left scripts.
 ## Success criteria
 
 1. `LANG=es_ES.UTF-8 luna --help` (and `LUNA_LANG=es` over `LANG=C`), `luna build --help` and a usage error
-   are in Spanish, with the same number of lines as in English.
+   are in Spanish, and no help takes more lines than in English (a
+   wrapped paragraph may take fewer).
 2. `i18n.check` passes on luna's and @std.cli's catalogs; it reports each
    kind of problem on purpose-made catalogs.
 3. A binary built from a program with a Spanish catalog shows Spanish
@@ -160,3 +161,10 @@ branch on; LLVM's diagnostics (`luna cc`); right-to-left scripts.
 5. luna ships the Romance languages (es, pt, fr, it, ro, ca) at once;
    plural rules cover every CLDR language, for programs (the user,
    2026-10-19).
+6. Luna.toml's errors come from @std.schema: luna passes its own
+   messages (`unknown key`, `must be a string`…), so they are
+   translated; what @std.schema says by itself stays English until it
+   takes catalogs too.
+7. A help row near the terminal's width wraps when its translation is
+   longer: the catalogs are written so that no help gets more lines
+   (tests/build/unit/i18n_test.lua checks every command's help).

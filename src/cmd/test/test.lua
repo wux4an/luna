@@ -10,6 +10,7 @@ local from_cwd = require("luna.cmd.lib.paths").from_cwd
 local fs = require("@std.fs")
 local internal = require("luna.internal")
 local process = require("@std.process")
+local t = require("luna.cmd.lib.i18n")
 local time = require("@std.time")
 
 -- User errors: message without a traceback and exit code 1.
@@ -73,7 +74,7 @@ local function test(options)
         jobs, timeout = 1, options.timeout or 0
     end
     if #files == 0 and not options.watch then
-        io.stdout:write(options.bench and "no benchmarks found\n" or "no tests found\n")
+        io.stdout:write(options.bench and t("no benchmarks found") or t("no tests found"), "\n")
         return
     end
 
@@ -121,18 +122,19 @@ local function test(options)
                 traces[file] = loaded
                 fs.remove(slot.trace)
             end
-            local how = result.code and ("code %d"):format(result.code) or ("signal %s"):format(result.signal)
+            local how = result.code and t("code {code}", {code = result.code})
+                or t("signal {signal}", {signal = result.signal})
             local extra
             if slot.timed_out then
                 -- Whatever it reported before the kill is lost with the report.
                 passed, failed, failures = 0, 1, {}
-                extra = ("timed out after %d s"):format(timeout)
+                extra = t("timed out after {seconds} s", {seconds = timeout})
             elseif not passed then
                 passed, failed, failures = 0, 1, {}
-                extra = ("exited without reporting (%s)"):format(how)
+                extra = t("exited without reporting ({how})", {how = how})
             elseif not result.ok and failed == 0 then
                 failed = 1
-                extra = ("exited with %s"):format(how)
+                extra = t("exited with {how}", {how = how})
             end
             failures = failures or {}
             if extra then
@@ -210,7 +212,7 @@ local function test(options)
         end
 
         if #summary > 0 then
-            local lines = {"", "failures:"}
+            local lines = {"", t("failures:")}
             for _, failure in ipairs(summary) do
                 -- A file-level failure (syntax error, timeout, crash) is named after the file.
                 lines[#lines + 1] = failure.name == failure.file and ("  " .. failure.file)
@@ -219,15 +221,16 @@ local function test(options)
             end
             io.stdout:write(table.concat(lines, "\n"), "\n")
         end
-        local others = (total_skipped > 0 and (", %d skipped"):format(total_skipped) or "")
-            .. (total_todo > 0 and (", %d todo"):format(total_todo) or "")
+        local others = (total_skipped > 0 and t(", {n} skipped", {n = total_skipped}) or "")
+            .. (total_todo > 0 and t(", {n} todo", {n = total_todo}) or "")
+        local seconds = ("%.1f"):format(time.monotonic() - started)
         if options.bench then
-            io.stdout:write(("\n%d benchmark(s) in %d file(s), %d failed (%.1f s)\n")
-                :format(total_passed, #list, total_failed, time.monotonic() - started))
+            io.stdout:write("\n", t("{n} benchmark(s) in {files} file(s), {failed} failed ({seconds} s)",
+                {n = total_passed, files = #list, failed = total_failed, seconds = seconds}), "\n")
         else
-            io.stdout:write(("\n%d test(s) in %d file(s): %d passed, %d failed%s (%.1f s)\n")
-                :format(total_passed + total_failed, #list, total_passed, total_failed, others,
-                        time.monotonic() - started))
+            io.stdout:write("\n", t("{n} test(s) in {files} file(s): {passed} passed, {failed} failed{others} ({seconds} s)",
+                {n = total_passed + total_failed, files = #list, passed = total_passed, failed = total_failed,
+                 others = others, seconds = seconds}), "\n")
         end
         io.stdout:flush()
         return total_failed == 0, traces
@@ -241,10 +244,6 @@ local function test(options)
     end
 
     -- --- --watch (docs/specs/test-watch.md) ----------------------------------------------
-
-    local function plural(count, word)
-        return ("%d %s%s"):format(count, word, count == 1 and "" or "s")
-    end
 
     local tty = fs.stderr:is_terminal()
     local function separator(text)
@@ -283,7 +282,7 @@ local function test(options)
                 watch_path(path)
             end
         end
-        separator("watching " .. plural(watched_count, "file"))
+        separator(t.plural("watching {n} file", "watching {n} files", watched_count))
     end
 
     local function watch_test_paths()
@@ -331,9 +330,12 @@ local function test(options)
                 end
             end
         end
-        local what = #events == 1 and ("%s %s"):format(from_cwd(events[1].path),
-            ({create = "created", modify = "changed", remove = "removed"})[events[1].kind])
-            or plural(#events, "file") .. " changed"
+        local what = #events == 1 and ({
+                create = t("{path} created", {path = from_cwd(events[1].path)}),
+                modify = t("{path} changed", {path = from_cwd(events[1].path)}),
+                remove = t("{path} removed", {path = from_cwd(events[1].path)}),
+            })[events[1].kind]
+            or t.plural("{n} file changed", "{n} files changed", #events)
         if everything then
             files, test_paths, project, project_file = find_files()
             watch_test_paths()
@@ -343,26 +345,26 @@ local function test(options)
             table.sort(to_run)
         end
         if #to_run == 0 then
-            separator(what .. ": nothing to run")
+            separator(what .. ": " .. t("nothing to run"))
         else
-            separator(what .. ": " .. plural(#to_run, "test file"))
+            separator(what .. ": " .. t.plural("{n} test file", "{n} test files", #to_run))
             run(to_run)
         end
     end
 end
 
-return cli.command("test [paths]...", "Run the tests (@std.test)", {
-    filter = cli.string("--filter", "run only the tests whose full name (\"group > test\") matches the Lua pattern",
+return cli.command("test [paths]...", t("Run the tests (@std.test)"), {
+    filter = cli.string("--filter", t("run only the tests whose full name (\"group > test\") matches the Lua pattern"),
         {placeholder = "pattern"}),
-    jobs = cli.int("-j, --jobs", "files in parallel (default: [test] jobs, or the cores)", {min = 0}),
-    timeout = cli.int("--timeout", "kill a file after this many seconds, 0 = never (default: [test] timeout, "
-        .. "or 60)", {min = 0, placeholder = "s"}),
-    watch = cli.flag("--watch", "keep running: after the first run, re-run the test files that load a changed "
-        .. "file (and new test files)"),
-    clear = cli.flag("--clear", "with --watch, clear the screen before each run"),
-    update_snapshots = cli.flag("--update-snapshots", "rewrite the snapshots (test.snapshot) that differ"),
-    bench = cli.flag("--bench", "run the benchmarks (*_bench.lua, bench_*.lua; @std.bench) instead of the "
-        .. "tests, one file at a time"),
+    jobs = cli.int("-j, --jobs", t("files in parallel (default: [test] jobs, or the cores)"), {min = 0}),
+    timeout = cli.int("--timeout", t("kill a file after this many seconds, 0 = never (default: [test] timeout, "
+        .. "or 60)"), {min = 0, placeholder = "s"}),
+    watch = cli.flag("--watch", t("keep running: after the first run, re-run the test files that load a changed "
+        .. "file (and new test files)")),
+    clear = cli.flag("--clear", t("with --watch, clear the screen before each run")),
+    update_snapshots = cli.flag("--update-snapshots", t("rewrite the snapshots (test.snapshot) that differ")),
+    bench = cli.flag("--bench", t("run the benchmarks (*_bench.lua, bench_*.lua; @std.bench) instead of the "
+        .. "tests, one file at a time")),
     -- A child process runs one file and leaves its counts in the report.
     file = cli.string("--file", "", {hidden = true}),
     report = cli.string("--report", "", {hidden = true}),
@@ -371,13 +373,13 @@ return cli.command("test [paths]...", "Run the tests (@std.test)", {
     return test({paths = ctx.args.paths, filter = flags.filter, jobs = flags.jobs, timeout = flags.timeout,
                  watch = flags.watch, clear = flags.clear, update_snapshots = flags.update_snapshots,
                  bench = flags.bench, file = flags.file, report = flags.report})
-end):arg("paths", "test files and directories (default: the project's [test] paths, or .)")
+end):arg("paths", t("test files and directories (default: the project's [test] paths, or .)"))
     :together("file", "report")
     :exclusive("bench", "watch")
     :exclusive("bench", "update_snapshots")
-    :check(function(ctx) return not ctx.flags.clear or ctx.flags.watch, "--clear needs --watch" end)
-    :example("luna test --filter 'json > decode'", "only some tests")
-    :example("luna test -j 8 --timeout 10", "8 files at a time, 10 s each")
-    :epilog("In a directory it looks for test_*.lua and *_test.lua, recursively and without entering hidden "
+    :check(function(ctx) return not ctx.flags.clear or ctx.flags.watch, t("--clear needs --watch") end)
+    :example("luna test --filter 'json > decode'", t("only some tests"))
+    :example("luna test -j 8 --timeout 10", t("8 files at a time, 10 s each"))
+    :epilog(t("In a directory it looks for test_*.lua and *_test.lua, recursively and without entering hidden "
         .. "directories; a file given explicitly runs even if it does not match. Each file runs in its own "
-        .. "process, as with `luna run`.")
+        .. "process, as with `luna run`."))

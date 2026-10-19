@@ -1,4 +1,6 @@
 -- From what the user writes (--target) to a supported triple.
+local t = require("luna.cmd.lib.i18n")
+
 local targets = {}
 
 -- Canonical name (the triple's), aliases and Lua 5.1 bytecode format
@@ -70,27 +72,27 @@ function targets.resolve(spec, host)
         os_name, arch_name = "linux", spec
     end
     if not os_name then
-        return nil, "invalid target: " .. spec
+        return nil, t("invalid target: {target}", {target = spec})
     end
 
     if PLANNED[os_name] then
-        return nil, ("%s: operating system not supported yet"):format(spec)
+        return nil, spec .. ": " .. t("operating system not supported yet")
     end
     if os_name ~= "linux" then
-        return nil, ("%s: unknown operating system: %s"):format(spec, os_name)
+        return nil, spec .. ": " .. t("unknown operating system: {name}", {name = os_name})
     end
     if env and env ~= "musl" then
-        return nil, ("%s: only musl is supported on linux"):format(spec)
+        return nil, spec .. ": " .. t("only musl is supported on linux")
     end
 
     local arch = canonical_arch(arch_name)
     if not arch then
-        return nil, ("%s: unknown architecture: %s"):format(spec, arch_name)
+        return nil, spec .. ": " .. t("unknown architecture: {name}", {name = arch_name})
     end
     local info, host_info = ARCHES[arch], ARCHES[canonical_arch(host_arch)]
     if info.bits ~= host_info.bits or info.endian ~= host_info.endian then
-        return nil, ("%s: its Lua bytecode format (%d bits, %s-endian) differs from the host's; target not supported yet")
-            :format(spec, info.bits, info.endian)
+        return nil, spec .. ": " .. t("its Lua bytecode format ({bits} bits, {endian}-endian) differs from the host's; "
+            .. "target not supported yet", {bits = info.bits, endian = info.endian})
     end
     return {triple = arch .. "-unknown-linux-musl", arch = arch}
 end

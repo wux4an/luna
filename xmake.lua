@@ -282,7 +282,8 @@ else
         -- Embedded Lua sources (src/core/embedded.h): the command line
         -- (every src/cmd/**.lua -> luna.cmd.<path>; <dir>/<dir>.lua is the
         -- directory's module: src/cmd/build/build.lua -> luna.cmd.build, and
-        -- src/cmd/cmd.lua -> luna.cmd) and the Lua of the @std modules: src/std/<name>/<name>.lua of a Lua module (no native.c)
+        -- src/cmd/cmd.lua -> luna.cmd), luna's translations (src/i18n/<lang>.lua
+        -- -> luna.i18n.<lang>) and the Lua of the @std modules: src/std/<name>/<name>.lua of a Lua module (no native.c)
         -- or of a mixed one (native.c too). In a native module it is a `---@meta`
         -- annotation stub and is not embedded (docs/specs/std-conventions.md).
         on_load(function (target)
@@ -312,6 +313,12 @@ else
                     name = name .. "." .. table.concat(parts, ".")
                 end
                 table.insert(modules, {name = name, file = file, chunkname = "@" .. path.relative(file, root)})
+            end
+            -- luna's translations (docs/specs/std-i18n.md): src/i18n/<lang>.lua
+            -- is luna.i18n.<lang>.
+            for _, file in ipairs(os.files(path.join(root, "src/i18n/*.lua"))) do
+                table.insert(modules, {name = "luna.i18n." .. path.basename(file), file = file,
+                                       chunkname = "@" .. path.relative(file, root)})
             end
             for _, dir in ipairs(os.dirs(path.join(root, "src/std/*"))) do
                 local name = path.filename(dir)

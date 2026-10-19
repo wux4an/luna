@@ -3,6 +3,7 @@
 -- followed recursively.
 local fs = require("@std.fs")
 local internal = require("luna.internal")
+local t = require("luna.cmd.lib.i18n")
 
 local resolve = {}
 
@@ -50,7 +51,7 @@ end
 function resolve.program(entry)
     local source = fs.read(entry)
     if not source then
-        return nil, "cannot read " .. entry
+        return nil, t("cannot read {path}", {path = entry})
     end
 
     local templates = resolve.templates(entry)
@@ -93,8 +94,8 @@ function resolve.program(entry)
                 line = embed.line, kind = embed.kind, patterns = embed.patterns}
         end
         for _, dynamic in ipairs(compiled.dynamic) do
-            program.warnings[#program.warnings + 1] = ("%s:%d: non-static require: the module must be "
-                .. "included with a literal require or it will fail at runtime"):format(file, dynamic.line)
+            program.warnings[#program.warnings + 1] = ("%s:%d: "):format(file, dynamic.line)
+                .. t("non-static require: the module must be included with a literal require or it will fail at runtime")
         end
         for _, required in ipairs(compiled.requires) do
             local ok, add_err = add_module(required.name, file, required.line, is_std)
@@ -114,15 +115,15 @@ function resolve.program(entry)
     local function add_std(std, name, where, from_std)
         local owner = std:match("^([%w_]+)%.internal%.[%w_]+$")
         if owner and not from_std then
-            return nil, ("%s%s is internal to @std.%s"):format(where, name, owner)
+            return nil, where .. t("{name} is internal to @std.{owner}", {name = name, owner = owner})
         end
         local core = std:match("^([%w_]+)%.native$") or std:match("^([%w_]+)%.native%.[%w_]+$")
         if core then
             if not from_std then
-                return nil, ("%s%s is internal to @std.%s"):format(where, name, core)
+                return nil, where .. t("{name} is internal to @std.{owner}", {name = name, owner = core})
             end
             if not resolve.std_native(core) then
-                return nil, where .. "unknown @std module: " .. name
+                return nil, where .. t("unknown @std module: {name}", {name = name})
             end
             if not seen["@std." .. std] then
                 seen["@std." .. std] = true
@@ -131,7 +132,7 @@ function resolve.program(entry)
             return true
         end
         if STD_LUNA_ONLY[std] then
-            return nil, where .. name .. " only exists inside luna (luna run); it cannot go into a binary"
+            return nil, where .. t("{name} only exists inside luna (luna run); it cannot go into a binary", {name = name})
         end
         local canonical = "@std." .. std
         if seen[canonical] then
@@ -140,7 +141,7 @@ function resolve.program(entry)
         local source, chunkname = internal.embedded(canonical)
         if not source then
             if not std:match("^[%w_]+$") or not resolve.std_native(std) then
-                return nil, where .. "unknown @std module: " .. name
+                return nil, where .. t("unknown @std module: {name}", {name = name})
             end
             seen[canonical] = true
             program.natives[#program.natives + 1] = std
@@ -167,7 +168,7 @@ function resolve.program(entry)
             return add_std(std, name, where, from_std)
         end
         if name:match("^luna%.") then
-            return nil, where .. name .. " is an internal luna module"
+            return nil, where .. t("{name} is an internal luna module", {name = name})
         end
 
         seen[name] = true
@@ -188,7 +189,7 @@ function resolve.program(entry)
             end
             tried[#tried + 1] = file
         end
-        return nil, where .. "module not found: " .. name .. "\n  searched in:\n    "
+        return nil, where .. t("module not found: {name}", {name = name}) .. "\n  " .. t("searched in:") .. "\n    "
             .. table.concat(tried, "\n    ")
     end
 
