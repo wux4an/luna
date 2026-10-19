@@ -5,7 +5,7 @@ Status: **done** (2026-10-13), after two adversarial reviews (decisions
 the common methods (tar plain, gzip or zstd; zip store and deflate,
 zip64), a high-level API and a streaming one, strict protections on
 extraction by default, tar also over streams. Round 4 (map:
-tasks/std-4-network.md, id `std-archive`, over `std-compress` and
+tasks/archive/std-maps/std-4-network.md, id `std-archive`, over `std-compress` and
 `std-fs`).
 
 ## Objective

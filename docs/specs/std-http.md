@@ -1,7 +1,7 @@
 # Spec: `@std.http`
 
 Status: **implemented** (2026-10-13; approved 2026-10-12). Built from the HTTP design session
-(2026-10-07; round 4 map, tasks/std-4-network.md, decisions 9–14) and
+(2026-10-07; round 4 map, tasks/archive/std-maps/std-4-network.md, decisions 9–14) and
 from what `async`, `net`, `url`, `tls` and `compress` turned out to be;
 the changes to the session's decisions (no HTTP/3, inherited sockets,
 no OCSP stapling) were approved by the user.
@@ -839,7 +839,7 @@ function Context:json(value)
 
 ## Decisions
 
-From the map (tasks/std-4-network.md): 10 (namespaces: `http.status`,
+From the map (tasks/archive/std-maps/std-4-network.md): 10 (namespaces: `http.status`,
 `http.error`; no `get`/`post` shortcuts: every request is `fetch`), 11 (the
 whole first version), 12 (the libraries), 13 (one handler type, fresh
 contexts, errors as values, `function(c, next)`), 14 (Go's rigidity).

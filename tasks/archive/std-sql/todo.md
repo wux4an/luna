@@ -36,5 +36,5 @@ Every task: a failing test first, the suites it touches green
   - Acceptance: additive and destructive changes keep the data;
     `diff`'s text applied gives the schema.
 - [x] **T10: command and logging** (internal/command.lua, sql.lua)
-- [ ] Final checkpoint (every suite, cross, bootstrap, review, LuaLS)
-- [ ] **T11: docs, and round 4's task files archived**
+- [x] Final checkpoint (every suite, cross, bootstrap, review, LuaLS)
+- [x] **T11: docs, and round 4's task files archived**

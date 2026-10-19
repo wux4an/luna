@@ -3,7 +3,7 @@
 Status: **done** (2026-10-12). Decided with the user: shortcuts and a
 wrapper, the full first version (mTLS, certificates by SNI, pinning,
 resumption, SSLKEYLOGFILE), test certificates made once with OpenSSL.
-Round 4 (map: tasks/std-4-network.md, decisions 1 and 9); `@std.http`
+Round 4 (map: tasks/archive/std-maps/std-4-network.md, decisions 1 and 9); `@std.http`
 builds on it.
 
 ## Objective

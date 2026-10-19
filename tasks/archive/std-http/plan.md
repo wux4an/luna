@@ -1,6 +1,6 @@
 # Plan: @std.http
 
-Spec: [docs/specs/std-http.md](../docs/specs/std-http.md).
+Spec: [docs/specs/std-http.md](../../../docs/specs/std-http.md).
 
 Dependency order: the capability map of the spec, bottom up. The
 foundations (libraries linked in every mode, internal submodules, the

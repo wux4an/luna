@@ -1,6 +1,6 @@
 # Spec: `@std.test` additions (round 3)
 
-Status: **implemented**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
+Status: **implemented**. Map: [`tasks/archive/std-maps/std-3-toolbox.md`](../../tasks/archive/std-maps/std-3-toolbox.md)
 (id `std-test-plus`). Extends [`luna-test.md`](luna-test.md).
 
 ## Objective

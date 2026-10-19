@@ -208,6 +208,7 @@ built main (linux/amd64, speed) 332 KB in 8.0 s
 | `@std.http` | HTTP for both sides, a module per side: `@std.http.server` (routing, a context per request, HTTP/1.1 and 2, WebSocket, SSE, files and ranges, uploads, workers and reloads without dropping connections), `@std.http.client` (pooled, HTTP/2, cookies, redirects, retries, proxies, streaming), `@std.http.middleware` (logging, CORS, CSRF, sessions, JWT, rate limits, caching, compression, static files, a reverse proxy…), `@std.http.acme` (certificates from Let's Encrypt, renewed while serving) |
 | `@std.archive` | tar (plain, gzip, zstd) and zip: extract, create, list, or entry by entry over a file, a string or a stream; extraction refuses what would leave the destination (`..`, links out, setuid) and stops at limits |
 | `@std.sqlite` | SQLite 3.54 in one call: rows as tables, values bound by rule (never pasted), transactions that roll back whole and never stay open, savepoints, SQL functions in Lua, backups while in use; foreign keys, WAL and a busy timeout by default, and an `untrusted` mode for SQL or files from elsewhere |
+| `@std.sql` | Databases without writing SQL: tables declared in Lua, chained queries, relations loaded in batches, transactions that roll back on any failure, migrations inside the binary, `sync`/`diff` for schema changes (destructive ones only when asked), a ready `db` command for your CLI; SQLite included, other databases through drivers |
 | `@std.async` | Tasks without function colors: groups, timeouts and cancellation by scopes, channels and `select`, threads; `time.sleep`, processes, `fs.watch` and keys wait without stopping the other tasks |
 | `@std.color` | Colors: hex/RGB/HSL, mixing and contrast, styles made once, themes, colors that adapt to a light or dark terminal, gradients |
 | `@std.tty` | Terminals: size, colors that respect `NO_COLOR`, styles, raw mode that is always restored, keys, cursor, hyperlinks |
@@ -220,7 +221,7 @@ built main (linux/amd64, speed) 332 KB in 8.0 s
 Every function that can fail returns `nil, message, code`, Go style: use
 `assert(...)`, or branch on a stable code (`if code == "not_found" then`).
 
-Planned: `sqlite`, `archive` and more ([roadmap](#status)).
+Planned: a GUI and more, after the first pre-release ([roadmap](#status)).
 
 ### HTTP
 
@@ -241,6 +242,29 @@ assert(app:listen(":8080"))
 local client = require("@std.http.client")
 local res = assert(client.fetch("https://example.com/api", {timeout = 10}))
 print(res.status, res:json().name)
+```
+
+### Databases
+
+```lua
+local sql = require("@std.sql")
+
+local users = sql.table("users", {
+    id = sql.id(),
+    email = sql.text{unique = true},
+    role = sql.enum({"reader", "admin"}, {default = "reader"}),
+    password_hash = sql.text{hidden = true, null = true},   -- never selected or logged
+})
+local posts = sql.table("posts", {id = sql.id(), author_id = sql.ref("users"), title = sql.text()})
+users:has_many("posts", posts, "author_id")
+
+local db = assert(sql.open("sqlite:app.db", {schema = {users, posts}}))
+assert(db:sync())                     -- or db:migrate(files) in production
+local ana = assert(db:insert(users, {email = "ana@x.org"}))
+assert(db:insert(posts, {author_id = ana.id, title = "Hello"}))
+for _, u in ipairs(assert(db:all(users:where{role = "reader"}:with("posts")))) do
+    print(u.email, #u.posts)
+end
 ```
 
 ### Concurrency
@@ -352,9 +376,9 @@ expect breaking changes.
 
 | | |
 |---|---|
-| ✅ Done | `luna run` and `luna test` (with `--watch`, snapshots, `--bench`), `luna build` (projects, several targets, reproducible), `luna init`, `luna cc`/`c++` and LLVM tools, 56 `@std` modules (system, data, crypto, text and formats, the toolbox: `regex`, `peg`, `datetime`, `tty`, `cli`, `log`…, `async`, `net`, `url`, `tls`, `compress`, `http`, `archive` and `sqlite`), Linux amd64/arm64/rv64, self-hosting |
-| 🚧 Next | the rest of `@std` round 4: `sqlite`, the `sql` ORM, `archive` |
-| 🗺️ Planned | the rest of `@std` (network; a GUI), `luna doc`/`fmt`/`lint`/`lsp`, `luna task`, dependencies (`luna add`), Windows, macOS and WebAssembly targets |
+| ✅ Done | `luna run` and `luna test` (with `--watch`, snapshots, `--bench`), `luna build` (projects, several targets, reproducible), `luna init`, `luna cc`/`c++` and LLVM tools, 57 `@std` modules (system, data, crypto, text and formats, the toolbox: `regex`, `peg`, `datetime`, `tty`, `cli`, `log`…, `async`, `net`, `url`, `tls`, `compress`, `http`, `archive`, `sqlite` and `sql`), Linux amd64/arm64/rv64, self-hosting |
+| 🚧 Next | `luna task` (tasks in `Luna.toml`) |
+| 🗺️ Planned | dependencies (`luna add`), `luna doc`/`fmt`/`lint`/`lsp`, the rest of `@std` (a GUI; pre-release 2), Windows, macOS and WebAssembly targets |
 
 Feature specs live in [`docs/specs/`](docs/specs/).
 

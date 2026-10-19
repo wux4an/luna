@@ -1,6 +1,6 @@
 # Plan: `@std` round 1 — bit, int64, bytes, encoding, hash, utf8, random, uuid, crypto, password
 
-Map: [`std-1-data.md`](../../std-1-data.md). Specs: [`std-bit`](../../../docs/specs/std-bit.md),
+Map: [`std-1-data.md`](../std-maps/std-1-data.md). Specs: [`std-bit`](../../../docs/specs/std-bit.md),
 [`std-int64`](../../../docs/specs/std-int64.md), [`std-bytes`](../../../docs/specs/std-bytes.md),
 [`std-encoding`](../../../docs/specs/std-encoding.md), [`std-hash`](../../../docs/specs/std-hash.md),
 [`std-utf8`](../../../docs/specs/std-utf8.md), [`std-random`](../../../docs/specs/std-random.md),
