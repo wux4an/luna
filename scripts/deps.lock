@@ -100,7 +100,7 @@ sha256  = "819ecf3bba08c1e6ea182c78d0236990004d47651cc5165aaafc879cb0d71444"
 license = "MIT"
 root    = "."
 dest    = "deps/luals-3.19.2"
-files   = ["LICENSE", "main.lua", "script/**", "locale/**", "meta/spell/**", "meta/template/**", "meta/whimsical/**", "make/modules.cpp", "make/bootstrap.lua", "3rd/bee.lua/LICENSE", "3rd/bee.lua/bee/**", "3rd/bee.lua/binding/**", "3rd/bee.lua/bootstrap/**", "3rd/bee.lua/3rd/filesystem.h", "3rd/bee.lua/3rd/fmt/**", "3rd/bee.lua/3rd/lua-patch/**", "3rd/bee.lua/3rd/lua-seri/**", "3rd/bee.lua/3rd/lua54/**", "3rd/bee.lua/3rd/lua55/**", "3rd/lpeglabel/LICENSE", "3rd/lpeglabel/*.c", "3rd/lpeglabel/*.h", "3rd/EmmyLuaCodeStyle/LICENSE", "3rd/EmmyLuaCodeStyle/CodeFormatLib/**", "3rd/EmmyLuaCodeStyle/CodeFormatCore/**", "3rd/EmmyLuaCodeStyle/LuaParser/**", "3rd/EmmyLuaCodeStyle/Util/**", "3rd/EmmyLuaCodeStyle/3rd/wildcards/**"]
+files   = ["LICENSE", "changelog.md", "main.lua", "script/**", "locale/**", "meta/spell/**", "meta/template/**", "meta/whimsical/**", "make/modules.cpp", "make/bootstrap.lua", "3rd/bee.lua/LICENSE", "3rd/bee.lua/bee/**", "3rd/bee.lua/binding/**", "3rd/bee.lua/bootstrap/**", "3rd/bee.lua/3rd/filesystem.h", "3rd/bee.lua/3rd/fmt/**", "3rd/bee.lua/3rd/lua-patch/**", "3rd/bee.lua/3rd/lua-seri/**", "3rd/bee.lua/3rd/lua54/**", "3rd/bee.lua/3rd/lua55/**", "3rd/lpeglabel/LICENSE", "3rd/lpeglabel/*.c", "3rd/lpeglabel/*.h", "3rd/EmmyLuaCodeStyle/LICENSE", "3rd/EmmyLuaCodeStyle/CodeFormatLib/**", "3rd/EmmyLuaCodeStyle/CodeFormatCore/**", "3rd/EmmyLuaCodeStyle/LuaParser/**", "3rd/EmmyLuaCodeStyle/Util/**", "3rd/EmmyLuaCodeStyle/3rd/wildcards/**"]
 
 # TF-PSA-Crypto: the cryptography of Mbed TLS 4.x (PSA API), from its LTS
 # branch (1.1, with Mbed TLS 4.1 LTS: supported until March 2029). Installed

@@ -367,6 +367,19 @@ else
         add_links("luna_backend", "libstdc++.a", "unwind")
 end
 
+-- LuaLS, luna's companion for lint, fmt, lsp and doc (docs/specs/luals.md):
+-- compiled by the luna just built, for the host, from deps/luals-<version>/
+-- (scripts/xmake/luals.lua). Another target: `xmake luals <arch>`.
+if not in_gen0 then
+    target("luals")
+        set_kind("phony")
+        add_deps("luna")
+        on_build(function (target)
+            import("luals", {rootdir = path.join(os.projectdir(), "scripts/xmake")})
+            luals.build("x86_64-unknown-linux-musl", path.join(os.projectdir(), "luna"))
+        end)
+end
+
 -- NOTE: Tasks
 
 task("bundle")
