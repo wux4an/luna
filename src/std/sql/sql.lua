@@ -7,6 +7,16 @@ local compile = require("@std.sql.internal.compile")
 local query = require("@std.sql.internal.query")
 local schema = require("@std.sql.internal.schema")
 local sqlite_driver = require("@std.sql.internal.sqlite")
+local values = require("@std.sql.internal.values")
+require("@std.int64") -- keys and integers past 2^53
+
+-- Conditions convert their values by column; a value that cannot be one
+-- is a programming error there.
+compile.convert = function(t, name, v)
+    local out, err = values.to_db(t, name, v)
+    if err then error("sql: where: " .. err, 6) end
+    return out
+end
 
 ---@class std.sql
 local sql = {}
@@ -233,10 +243,159 @@ local function query_sql(q, db)
     if db ~= nil and getmetatable(db) ~= Db then error("sql: sql: a database expected", 2) end
     local dialect = db and db.driver.dialect or sqlite_driver.dialect
     local protect = db and db.protect or {hidden = true}
-    return compile.select(q, dialect, {hidden = protect.hidden})
+    local text, vals = compile.select(q, dialect, {hidden = protect.hidden})
+    vals.n = nil
+    return text, vals
 end
 query.Query.sql = query_sql
 schema.Table.sql = query_sql
+
+-- Reading ----------------------------------------------------------------------------
+
+local function as_query(x, func)
+    if getmetatable(x) == schema.Table then return query.new(x) end
+    if getmetatable(x) ~= query.Query then error(("sql: %s: a query or a table expected"):format(func), 3) end
+    return x
+end
+
+local function check_query(self, q, func)
+    if not self.tables[q.table.name] or self.tables[q.table.name] ~= q.table then
+        error(("sql: %s: %s is not in this database's schema"):format(func, q.table.name), 3)
+    end
+end
+
+local function compile_opts(self) return {hidden = self.protect.hidden} end
+
+-- Runs a SELECT and converts its rows (unless they are raw: group or raw
+-- columns).
+local function read(self, q, text, vals)
+    local rows, message, code, detail = self.writer:all(text, vals)
+    if not rows then return nil, message, code, detail end
+    local raw = q.group_by
+    for _, c in ipairs(q.columns or {}) do
+        if getmetatable(c) == query.Raw then raw = true end
+    end
+    if not raw then
+        for _, row in ipairs(rows) do values.from_db(q.table, row) end
+    end
+    return rows
+end
+
+---The rows of a query (or every row of a table), or nil, message, code,
+---detail.
+---
+---```lua
+---local writers = assert(db:all(users:where{role = "writer"}:order"-created_at"))
+---```
+---@param q std.sql.Query|std.sql.Table
+---@return table[]|nil
+---@return string? message
+---@return string? code
+---@return string? detail
+function Db:all(q)
+    check(self, "all")
+    q = as_query(q, "all")
+    check_query(self, q, "all")
+    local text, vals = compile.select(q, self.driver.dialect, compile_opts(self))
+    return read(self, q, text, vals)
+end
+
+---The first row (by primary key when the query has no order), nil when
+---there is none, or nil, message, code, detail.
+---
+---```lua
+---local ana = db:first(users:where{email = "ana@x.org"})
+---```
+---@param q std.sql.Query|std.sql.Table
+---@return table|nil
+---@return string? message
+---@return string? code
+---@return string? detail
+function Db:first(q)
+    check(self, "first")
+    q = as_query(q, "first")
+    check_query(self, q, "first")
+    if not q.orders and #q.table.primary > 0 then q = q:order(unpack(q.table.primary)) end
+    local text, vals = compile.select(q:limit(1), self.driver.dialect, compile_opts(self))
+    local rows, message, code, detail = read(self, q, text, vals)
+    if not rows then return nil, message, code, detail end
+    return rows[1]
+end
+
+---The row of `t` (a table or a query of it) whose primary key is `key`,
+---nil, or nil, message, code, detail.
+---
+---```lua
+---local u = db:find(users, 1)
+---```
+---@param t std.sql.Query|std.sql.Table
+---@param key any
+---@return table|nil
+---@return string? message
+---@return string? code
+---@return string? detail
+function Db:find(t, key)
+    check(self, "find")
+    local q = as_query(t, "find")
+    if key == nil then error("sql: find: a key expected (nil finds nothing)", 2) end
+    local primary = q.table.primary
+    if #primary ~= 1 then error(("sql: find: %s has no single-column key"):format(q.table.name), 2) end
+    return self:first(q:where{[primary[1]] = key})
+end
+
+---How many rows a query has (without its limit and offset, unless
+---`opts.page`), or nil, message, code, detail.
+---
+---```lua
+---print(db:count(posts:where{published = true}))
+---```
+---@param q std.sql.Query|std.sql.Table
+---@param opts? {page?: boolean}
+---@return integer|nil
+---@return string? message
+---@return string? code
+---@return string? detail
+function Db:count(q, opts)
+    check(self, "count")
+    q = as_query(q, "count")
+    check_query(self, q, "count")
+    local text, vals = compile.count(q, self.driver.dialect, compile_opts(self), opts and opts.page)
+    local rows, message, code, detail = self.writer:all(text, vals)
+    if not rows then return nil, message, code, detail end
+    return rows[1].n
+end
+
+---Whether a query has a row, or nil, message, code, detail.
+---@param q std.sql.Query|std.sql.Table
+---@return boolean|nil
+---@return string? message
+---@return string? code
+---@return string? detail
+function Db:exists(q)
+    check(self, "exists")
+    q = as_query(q, "exists")
+    local row, message, code, detail = self:first(q)
+    if row == nil and message then return nil, message, code, detail end
+    return row ~= nil
+end
+
+---The database's plan for a query, as text.
+---@param q std.sql.Query|std.sql.Table
+---@return string|nil
+---@return string? message
+---@return string? code
+---@return string? detail
+function Db:explain(q)
+    check(self, "explain")
+    q = as_query(q, "explain")
+    check_query(self, q, "explain")
+    local text, vals = compile.select(q, self.driver.dialect, compile_opts(self))
+    local rows, message, code, detail = self.writer:all("EXPLAIN QUERY PLAN " .. text, vals)
+    if not rows then return nil, message, code, detail end
+    local lines = {}
+    for i, r in ipairs(rows) do lines[i] = tostring(r.detail) end
+    return table.concat(lines, "\n")
+end
 
 ---The statements this database's dialect runs to create `t`: CREATE
 ---TABLE, then its indexes. `t` must be in the schema.
