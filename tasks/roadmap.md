@@ -18,7 +18,7 @@ in `tasks/`, then TDD.
 ## Order
 
 1. ✅ `@std` rounds 1–4 (tasks/std-maps.md; maps and plans in `archive/`).
-2. Internationalization: `@std.i18n`, @std.cli and luna's command line
+2. ✅ Internationalization: `@std.i18n`, @std.cli and luna's command line
    in the user's language, translations no wider than their English
    (docs/specs/std-i18n.md).
 3. The language tools, on LuaLS compiled by luna (tools-map.md), in this order:

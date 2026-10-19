@@ -37,5 +37,6 @@ commit.
   - Verify: `i18n.check` over luna's catalogs with `source = "src/cmd"`;
     `LANG=es_ES.UTF-8 luna --help`, `luna build --help`, a usage error in
     Spanish with the English layout; no `LANG` → English.
-- [ ] Checkpoint (every suite, bootstrap, review)
-- [ ] **T6: docs** (AGENTS.md, README.md, the spec; plan archived)
+- [x] Checkpoint (every suite, bootstrap, review)
+  - 2026-10-19: tests/run.sh all green (cross included); xmake bootstrap: gen 2 == gen 3, quick tests green.
+- [x] **T6: docs** (AGENTS.md, README.md, the spec; plan archived)
