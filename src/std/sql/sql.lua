@@ -531,8 +531,9 @@ end
 ---```lua
 ---local writers = assert(db:all(users:where{role = "writer"}:order"-created_at"))
 ---```
----@param q std.sql.Query|std.sql.Table
----@return table[]|nil
+---@generic Row
+---@param q {__row: Row} a query or a table
+---@return Row[]|nil
 ---@return string? message
 ---@return string? code
 ---@return string? detail
@@ -558,8 +559,9 @@ end
 ---```lua
 ---local ana = db:first(users:where{email = "ana@x.org"})
 ---```
----@param q std.sql.Query|std.sql.Table
----@return table|nil
+---@generic Row
+---@param q {__row: Row} a query or a table
+---@return Row|nil
 ---@return string? message
 ---@return string? code
 ---@return string? detail
@@ -586,9 +588,10 @@ end
 ---```lua
 ---local u = db:find(users, 1)
 ---```
----@param t std.sql.Query|std.sql.Table
+---@generic Row
+---@param t {__row: Row} a table or a query
 ---@param key any
----@return table|nil
+---@return Row|nil
 ---@return string? message
 ---@return string? code
 ---@return string? detail
@@ -774,9 +777,10 @@ end
 ---```lua
 ---local user = assert(db:insert(users, {email = "ana@x.org", name = "Ana"}))
 ---```
----@param t std.sql.Table
+---@generic Row
+---@param t std.sql.Table|{__row: Row}
 ---@param row table
----@return table|nil
+---@return Row|Row[]|nil
 ---@return string? message
 ---@return string? code
 ---@return string? detail
@@ -919,10 +923,11 @@ end
 ---```lua
 ---db:upsert(users, {email = "ana@x.org", name = "Ana"}, {on = "email"})
 ---```
----@param t std.sql.Table
+---@generic Row
+---@param t std.sql.Table|{__row: Row}
 ---@param row table
 ---@param opts {on: string|string[], update?: string[]}
----@return table|nil
+---@return Row|nil
 ---@return string? message
 ---@return string? code
 ---@return string? detail

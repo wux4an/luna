@@ -47,7 +47,7 @@ local sql = require("@std.sql")
 ---@field email string
 ---@field age integer?
 
----@type sql.Table<User>
+---@type std.sql.Table<User>
 local users = sql.table("users", {
     id = sql.id(),
     email = sql.text{unique = true, validate = schema.string({pattern = "^[^@]+@[^@]+$"})},
@@ -136,16 +136,19 @@ defaults (json) are copied for each row. `sql.json_object()` and
 
 ### Row types
 
-Every function is annotated with generics, so LuaLS gives a row's type
-where it can follow it: `db:find(users, 1)`, `db:first(users)`, `db:all(users)`
-over a table given directly, when the table carries a row class. A
+Every function that returns rows is annotated with generics, so LuaLS
+gives a row's type when the table carries a row class: `db:find(users,
+1)` is a `User`, `db:all(users:where{…}:order("-id"))` a `User[]`, along
+any chain of query methods (`first`, `upsert` and `insert` too). A
 program declares that class once per table (`---@class User` with its
-fields, then `---@type sql.Table<User>` on the table) — the module cannot
-derive it from the columns, which LuaLS's type system cannot map. Along a
-chain (`users:where{…}:limit(3)`) LuaLS 3.15 loses the type; the
-annotations stay, so a newer LuaLS (or the pre-release's Lua 5.4 types)
-may follow it. Checked with lua-language-server by hand
-(`tests/std/sql_data/luals.sh`), not a test gate.
+fields, then `---@type std.sql.Table<User>` on the table): the module
+cannot derive it from the columns, which LuaLS's type system cannot map.
+The type travels in a field that exists only for LuaLS (`__row`): LuaLS
+3.15 does not substitute a generic class's parameter in its methods, but
+it captures one from a field. `select` and `with` keep the row class (a
+program that selects fewer columns or loads relations declares the
+fields it reads). Checked with lua-language-server by hand
+(`tests/std/sql_data/luals.sh` over `row_types.lua`), not a test gate.
 
 ### Opening
 
@@ -623,7 +626,7 @@ Runs as a binary on the three targets.
 6. Row types (the user's choice after LuaLS 3.15 was checked: it keeps a
    row type when a table is passed directly, loses it along a chain):
    generic annotations everywhere, and row classes declared by the
-   program (`---@class User`, `---@type sql.Table<User>`), documented;
+   program (`---@class User`, `---@type std.sql.Table<User>`), documented;
    no promise about chains.
 7. An adversarial review of the first draft found: `where{x = nil}`
    meaning every row; `:memory:` pools as separate databases; a
@@ -699,4 +702,11 @@ Runs as a binary on the three targets.
     keys), so drivers see the same values as before. Failures, including
     a statement that does not compile, are `warn` with `error` and
     `code`, never values.
+11. Row types (the final checkpoint's LuaLS check): a generic class's
+    parameter is not substituted in its methods by LuaLS 3.15, so
+    `std.sql.Table<Row>` and `std.sql.Query<Row>` carry it in a field
+    (`{ __row: Row }`) and every method takes `self` as `{__row: Row}`.
+    A table's query methods are functions of `schema.lua` (they require
+    the query module when called), so LuaLS knows them; the chain keeps
+    the type, which the draft expected to lose.
 

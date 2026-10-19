@@ -81,8 +81,10 @@ M.check_column = check_column
 
 -- Queries --------------------------------------------------------------------------------
 
----A query: a value built from a table; `db` runs it.
----@class std.sql.Query
+---A query: a value built from a table; `db` runs it. `Row` is the row
+---class a program declared for the table (docs/specs/std-sql.md, "Row
+---types"); `__row` exists only for LuaLS.
+---@class std.sql.Query<Row>: { __row: Row }
 ---@field table std.sql.Table
 ---@field groups table[] OR-ed groups of AND-ed conditions
 ---@field columns table? selected columns (names or raw)
@@ -224,16 +226,25 @@ end
 
 ---Conditions, AND-ed with the ones before: a table (the operator in the
 ---key) or SQL text with its values.
+---@generic Row
+---@param self {__row: Row}
+---@return std.sql.Query<Row>
 function Query:where(cond, ...)
     return add_conditions(as_query(self), cond, {n = select("#", ...), ...}, false, 2)
 end
 
 ---A group of conditions OR-ed with the ones before.
+---@generic Row
+---@param self {__row: Row}
+---@return std.sql.Query<Row>
 function Query:or_where(cond, ...)
     return add_conditions(as_query(self), cond, {n = select("#", ...), ...}, true, 2)
 end
 
 ---The columns (names, or `sql.raw(...)`).
+---@generic Row
+---@param self {__row: Row}
+---@return std.sql.Query<Row>
 function Query:select(...)
     local q = as_query(self)
     local cols = {}
@@ -248,6 +259,9 @@ function Query:select(...)
 end
 
 ---The order: column names, "-name" descending, or a list of them.
+---@generic Row
+---@param self {__row: Row}
+---@return std.sql.Query<Row>
 function Query:order(...)
     local q = as_query(self)
     local items = {...}
@@ -270,6 +284,9 @@ local function count_arg(n, what)
     end
 end
 
+---@generic Row
+---@param self {__row: Row}
+---@return std.sql.Query<Row>
 function Query:limit(n)
     count_arg(n, "limit")
     local q = as_query(self)
@@ -277,6 +294,9 @@ function Query:limit(n)
     return q
 end
 
+---@generic Row
+---@param self {__row: Row}
+---@return std.sql.Query<Row>
 function Query:offset(n)
     count_arg(n, "offset")
     local q = as_query(self)
@@ -285,6 +305,9 @@ function Query:offset(n)
 end
 
 ---GROUP BY the columns (names only).
+---@generic Row
+---@param self {__row: Row}
+---@return std.sql.Query<Row>
 function Query:group(...)
     local q = as_query(self)
     local cols = {...}
@@ -295,6 +318,9 @@ function Query:group(...)
 end
 
 ---HAVING, SQL text with its values.
+---@generic Row
+---@param self {__row: Row}
+---@return std.sql.Query<Row>
 function Query:having(text, ...)
     if type(text) ~= "string" then error("sql: having: SQL text expected", 2) end
     local q = as_query(self)
@@ -306,6 +332,9 @@ function Query:having(text, ...)
 end
 
 ---Every row, said explicitly (update and delete need a condition or this).
+---@generic Row
+---@param self {__row: Row}
+---@return std.sql.Query<Row>
 function Query:all_rows()
     local q = as_query(self)
     q.every = true
@@ -326,6 +355,9 @@ end
 
 ---Relations to load with the rows: names, or `{name = query}` (a query of
 ---the relation's table: conditions, order, per-parent limit, nested `with`).
+---@generic Row
+---@param self {__row: Row}
+---@return std.sql.Query<Row>
 function Query:with(...)
     local q = as_query(self)
     q.withs = q.withs or {}
@@ -369,20 +401,17 @@ end
 
 ---Filters by a relation: rows that have a match (INNER JOIN, or EXISTS for
 ---has_many); its columns are conditions ("rel.col").
+---@generic Row
+---@param self {__row: Row}
+---@return std.sql.Query<Row>
 function Query:join(name) return add_join(self, name, "inner") end
 
 ---As `join`, keeping rows without a match; conditions on its columns go
 ---into its ON.
+---@generic Row
+---@param self {__row: Row}
+---@return std.sql.Query<Row>
 function Query:left_join(name) return add_join(self, name, "left") end
-
--- A table answers the query methods as a query of all its rows.
-for _, name in ipairs({"where", "or_where", "select", "order", "limit", "offset", "group", "having", "all_rows",
-                       "with", "join", "left_join"}) do
-    schema.Table[name] = function(t, ...)
-        if getmetatable(t) ~= schema.Table then error(("sql: %s: a table expected"):format(name), 2) end
-        return Query[name](new(t), ...)
-    end
-end
 
 M.new = new
 M.suggest = suggest
