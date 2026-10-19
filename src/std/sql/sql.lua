@@ -3,10 +3,90 @@
 -- queries that touch the database only when given to `db`, relations
 -- without N+1, a pool with one writer at a time, migrations inside the
 -- program. Any database through a driver contract; SQLite is included.
+local schema = require("@std.sql.internal.schema")
 local sqlite_driver = require("@std.sql.internal.sqlite")
 
 ---@class std.sql
 local sql = {}
+
+-- Tables ------------------------------------------------------------------------------
+
+---A table: its columns (a map name -> column), options (`indexes`,
+---`primary`, `checks`, `strict`, `nulls`, `renamed_from`,
+---`before_insert`, `before_update`) and, through `has_many`, `belongs_to`
+---and `has_one`, relations. Raises for a bad declaration.
+---
+---```lua
+---local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}})
+---```
+---@generic T
+---@param name string
+---@param columns T
+---@param opts? table
+---@return std.sql.Table
+sql.table = schema.table
+
+---`INTEGER PRIMARY KEY` (`{autoincrement = true}`: ids never reused).
+---@param opts? table
+---@return integer
+sql.id = schema.id
+---An integer column (an @std.int64 past 2^53).
+---@param opts? table
+---@return integer
+sql.integer = schema.integer
+---A REAL column.
+---@param opts? table
+---@return number
+sql.number = schema.number
+---A TEXT column.
+---@param opts? table
+---@return string
+sql.text = schema.text
+---A boolean, stored as 0/1.
+---@param opts? table
+---@return boolean
+sql.boolean = schema.boolean
+---A time: ISO 8601 UTC text of fixed width (`2026-10-13T14:00:00.000Z`).
+---@param opts? table
+---@return string
+sql.time = schema.time
+---A JSON value, stored as text.
+---@param opts? table
+---@return any
+sql.json = schema.json
+---A BLOB.
+---@param opts? table
+---@return string
+sql.blob = schema.blob
+---A UUID, stored as text.
+---@param opts? table
+---@return string
+sql.uuid = schema.uuid
+---One of `values` (strings).
+---@param values string[]
+---@param opts? table
+---@return string
+sql.enum = schema.enum
+---A reference to another table's key: the table, or its name (resolved by
+---`sql.open`; for self and mutual references).
+---@param target std.sql.Table|string
+---@param opts? table
+---@return any
+sql.ref = schema.ref
+
+---A default: the time of the write.
+sql.now = schema.now
+---A default: a new UUID v7.
+sql.uuid_v7 = schema.uuid_v7
+---NULL, in conditions and writes (a Lua table cannot hold nil).
+sql.null = schema.null
+---JSON's null in a json column (SQL NULL is `sql.null`).
+sql.json_null = schema.json_null
+
+---An empty JSON object, as a default (`{}` in Lua would be ambiguous).
+function sql.json_object() return schema.JSON_OBJECT end
+---An empty JSON array, as a default.
+function sql.json_array() return schema.JSON_ARRAY end
 
 local function bad(func, message, level)
     error(("bad argument to 'sql.%s' (%s)"):format(func, message), (level or 2) + 1)
@@ -17,7 +97,8 @@ end
 local drivers = {}
 
 local DIALECT_REQUIRED = {"quote", "placeholder", "types"}
-local DIALECT_DEFAULTS = {returning = false, single_writer = false, transactional_ddl = true, like_case = "sensitive"}
+local DIALECT_DEFAULTS = {returning = false, single_writer = false, transactional_ddl = true, like_case = "sensitive",
+                          strict_suffix = ""}
 
 ---A driver for `sql.use`: `name` (the URL scheme), `open(rest, opts)`
 ---giving a connection (`run`, `all`, `exec`, `readonly`, `transaction`,
@@ -130,6 +211,22 @@ function Db:sql_read(text, values)
     return conn:all(text, values)
 end
 
+---The statements this database's dialect runs to create `t`: CREATE
+---TABLE, then its indexes. `t` must be in the schema.
+---
+---```lua
+---for _, statement in ipairs(db:ddl(users)) do print(statement) end
+---```
+---@param t std.sql.Table
+---@return string[]
+function Db:ddl(t)
+    check(self, "ddl")
+    if getmetatable(t) ~= schema.Table or self.tables[t.name] ~= t then
+        error("sql: ddl: a table of this database's schema expected", 2)
+    end
+    return schema.ddl(t, self.driver.dialect)
+end
+
 ---Closes every connection.
 function Db:close()
     if getmetatable(self) ~= Db then error("sql: close: not a database", 2) end
@@ -164,11 +261,12 @@ function sql.open(url, opts)
     for key in pairs(opts) do
         if not OPEN[key] then bad("open", ("unknown option '%s'"):format(tostring(key))) end
     end
+    local tables = schema.resolve(opts.schema or {}, 2)
     local driver = drivers[scheme]
     if not driver then return nil, ("sql.open: no driver for %q (sql.use adds one)"):format(scheme), "invalid" end
     local conn, message, code, detail = driver.open(rest, opts.driver or {})
     if not conn then return nil, message, code, detail end
-    return setmetatable({driver = driver, writer = conn, opts = opts}, Db)
+    return setmetatable({driver = driver, writer = conn, opts = opts, tables = tables}, Db)
 end
 
 return sql
