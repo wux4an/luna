@@ -61,18 +61,18 @@ function M.explain(t, row, message, code, detail, conn, dialect)
     if detail == "check" then
         local name = message:match("CHECK constraint failed: ([%w_]+)")
         if name then
+            local tcheck = name:match("^" .. t.name .. "_check_([%w_]+)$")
+            if tcheck and t.opts.checks and t.opts.checks[tcheck] then
+                return ("%s failed %s (%s)"):format(t.name, name, t.opts.checks[tcheck]), code, detail
+            end
             local column, suffix = name:match("^" .. t.name .. "_([%w_]+)_(%a+)$")
             if column and t.columns[column] then
-                if suffix == "check" then
+                if suffix == "check" and t.columns[column].opts.check then
                     return ("%s.%s failed %s (%s)"):format(t.name, column, name, t.columns[column].opts.check), code,
                            detail, values_of(t, row, {column})
                 elseif CHECKS[suffix] then
                     return CHECKS[suffix](t, column), code, detail, values_of(t, row, {column})
                 end
-            end
-            local tcheck = name:match("^" .. t.name .. "_([%w_]+)_check$")
-            if tcheck and t.opts.checks and t.opts.checks[tcheck] then
-                return ("%s failed %s (%s)"):format(t.name, name, t.opts.checks[tcheck]), code, detail
             end
         end
         return message, code, detail

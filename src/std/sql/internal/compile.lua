@@ -21,13 +21,17 @@ local function bind(st, value)
     return st.dialect.placeholder(st.n)
 end
 
--- A raw fragment: its `?` become the dialect's placeholders.
+-- A raw fragment: its placeholders (not a `?` inside a literal) become
+-- the dialect's.
 local function fragment(st, text, values)
-    local i = 0
-    return (text:gsub("%?", function()
-        i = i + 1
-        return bind(st, values[i])
-    end))
+    local out, from = {}, 1
+    for i, at in ipairs(query.marks(text)) do
+        out[#out + 1] = text:sub(from, at - 1)
+        out[#out + 1] = bind(st, values[i])
+        from = at + 1
+    end
+    out[#out + 1] = text:sub(from)
+    return table.concat(out)
 end
 
 -- Raises when a hidden column is used and the protection is on.
@@ -64,10 +68,10 @@ local function condition_sql(st, t, c, alias)
     if op == "contains" or op == "starts with" or op == "ends with" then
         local e = query.like_escape(v)
         local pattern = op == "contains" and ("%" .. e .. "%") or op == "starts with" and (e .. "%") or ("%" .. e)
-        return ("%s LIKE %s ESCAPE '\\'"):format(r, bind(st, pattern))
+        return ("%s LIKE %s %s"):format(r, bind(st, pattern), st.dialect.like_escape)
     end
     if op == "like" or op == "not like" then
-        return ("%s %s %s ESCAPE '\\'"):format(r, op == "like" and "LIKE" or "NOT LIKE", bind(st, v))
+        return ("%s %s %s %s"):format(r, op == "like" and "LIKE" or "NOT LIKE", bind(st, v), st.dialect.like_escape)
     end
     local sqlop = ({["="] = "=", ["!="] = "<>", ["<>"] = "<>"})[op] or op
     return ("%s %s %s"):format(r, sqlop, bind(st, st.convert(t, c.column, v)))
@@ -91,7 +95,7 @@ local function plan_joins(q)
                     error(("sql: %s: a condition on %s needs :join(%q) or :left_join(%q)"):format(
                         q.table.name, c.relation, c.relation, c.relation), 4)
                 end
-                local owned = j.kind == "left" or j.relation.kind == "has_many"
+                local owned = j.kind == "left" or j.relation.kind ~= "belongs_to"
                 if owned then
                     if #q.groups > 1 then
                         error(("sql: %s: conditions on %s cannot be in an or_where"):format(q.table.name, c.relation), 4)
@@ -128,7 +132,7 @@ local function from_sql(st, q, joins)
     for _, jdecl in ipairs(q.joins or {}) do
         local j = joins[jdecl.name]
         local r = j.relation
-        if r.kind ~= "has_many" then
+        if r.kind == "belongs_to" then
             local on = {on_sql(st, q, j)}
             if j.kind == "left" then
                 for _, p in ipairs(owned_conditions(st, j)) do on[#on + 1] = p end
@@ -186,7 +190,7 @@ local function where_sql(st, q, joins, alias)
     if body then all[1] = (#groups > 1 and q.joins) and ("(" .. body .. ")") or body end
     for _, jdecl in ipairs(q.joins or {}) do
         local j = joins[jdecl.name]
-        if j.relation.kind == "has_many" then all[#all + 1] = exists_sql(st, q, j) end
+        if j.relation.kind ~= "belongs_to" then all[#all + 1] = exists_sql(st, q, j) end
     end
     if #all == 0 then return nil end
     return table.concat(all, " AND ")
@@ -222,15 +226,19 @@ end
 local function limit_sql(st, limit_n, offset_n)
     if not limit_n and not offset_n then return nil end
     if st.dialect.limit then return st.dialect.limit(limit_n, offset_n) end
-    local text = ("LIMIT %d"):format(limit_n or -1)
-    if offset_n then text = text .. (" OFFSET %d"):format(offset_n) end
-    return text
+    local parts = {}
+    if limit_n then parts[#parts + 1] = ("LIMIT %d"):format(limit_n) end
+    if offset_n then parts[#parts + 1] = ("OFFSET %d"):format(offset_n) end
+    return table.concat(parts, " ")
 end
 
 local function group_sql(st, q, alias)
     if not q.group_by then return nil end
     local g = {}
-    for i, c in ipairs(q.group_by) do g[i] = ref(st, alias, c) end
+    for i, c in ipairs(q.group_by) do
+        check_hidden(st, q.table, c, "groups")
+        g[i] = ref(st, alias, c)
+    end
     local text = "GROUP BY " .. table.concat(g, ", ")
     if q.having_sql then text = text .. " HAVING " .. fragment(st, q.having_sql[1], q.having_sql[2]) end
     return text
@@ -320,8 +328,27 @@ function M.count(q, dialect, opts, page)
     return text, st.values
 end
 
----The WHERE body of `q` alone (update, delete), or nil.
+---The WHERE body of `q` alone (update, delete), or nil; a query with
+---joins, a limit, an offset or an order is a key IN (SELECT key …).
 function M.where(st, q)
+    if (q.joins and #q.joins > 0) or q.limit_n or q.offset_n or q.orders then
+        local pk = q.table.primary
+        if #pk ~= 1 then
+            error(("sql: %s: a join, limit or order in an update or delete needs a single-column key"):format(q.table.name), 4)
+        end
+        local keys = setmetatable({}, {__index = q})
+        keys.columns = {pk[1]}
+        local joins = plan_joins(keys)
+        local alias = (q.joins and #q.joins > 0) and q.table.name or nil
+        local text = {("SELECT %s %s"):format(ref(st, alias, pk[1]), from_sql(st, keys, joins))}
+        local w = where_sql(st, keys, joins, alias)
+        if w then text[#text + 1] = "WHERE " .. w end
+        local order = order_sql(st, keys, alias)
+        if order then text[#text + 1] = order end
+        local limit = limit_sql(st, q.limit_n, q.offset_n)
+        if limit then text[#text + 1] = limit end
+        return ("%s IN (%s)"):format(st.dialect.quote(pk[1]), table.concat(text, " "))
+    end
     return where_sql(st, q, plan_joins(q), nil)
 end
 

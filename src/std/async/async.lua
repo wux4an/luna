@@ -1582,6 +1582,13 @@ function async._current()
     return current
 end
 
+-- For @std code only: the main code's task (what `_current` gives outside
+-- any task).
+---@package
+function async._main()
+    return main_task
+end
+
 ---What happens to the tasks still alive when the main code ends:
 ---`{action = "cancel" | "wait" | "kill", grace = seconds, warn = boolean}`,
 ---or a function that receives them (`async.tasks()`) and returns the

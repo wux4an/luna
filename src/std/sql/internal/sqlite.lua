@@ -34,6 +34,10 @@ function Conn:close()
 end
 function Conn:limit(name) return self.db:limit(name) end
 
+local TIME_GLOB = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9].[0-9][0-9][0-9]Z"
+local H4 = "[0-9a-f][0-9a-f][0-9a-f][0-9a-f]"
+local UUID_GLOB = H4 .. H4 .. "-" .. H4 .. "-" .. H4 .. "-" .. H4 .. "-" .. H4 .. H4 .. H4
+
 local M = {name = "sqlite"}
 
 ---Opens `rest` (a path, or ":memory:") with @std.sqlite's options.
@@ -53,7 +57,23 @@ M.dialect = {
     transactional_ddl = true,
     like_case = "insensitive",
     strict_suffix = " STRICT",
+    now_default = "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+    like_escape = "ESCAPE '\\'",
+    explain = "EXPLAIN QUERY PLAN ",
+    limit = function(limit, offset)
+        local text = ("LIMIT %d"):format(limit or -1)
+        if offset then text = text .. (" OFFSET %d"):format(offset) end
+        return text
+    end,
+    checks = {
+        json = function(c) return ("json_valid(%s)"):format(c) end,
+        uuid = function(c) return ("%s GLOB '%s'"):format(c, UUID_GLOB) end,
+        time = function(c) return ("%s GLOB '%s'"):format(c, TIME_GLOB) end,
+    },
     read_only_sql = "PRAGMA query_only = ON",
+    read_write_sql = "PRAGMA query_only = OFF",
+    foreign_keys = function(on) return on and "PRAGMA foreign_keys = ON" or "PRAGMA foreign_keys = OFF" end,
+    foreign_key_check = "PRAGMA foreign_key_check",
     convert = {blob = {write = sqlite.blob}},
     max_variables = function(conn) return conn:limit("variables") end,
 }

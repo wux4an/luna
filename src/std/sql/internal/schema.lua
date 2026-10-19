@@ -269,15 +269,11 @@ local function literal(value)
     error("sql: a default of type " .. type(value) .. " has no SQL form", 4)
 end
 
-local TIME_GLOB = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9].[0-9][0-9][0-9]Z"
-local H4 = "[0-9a-f][0-9a-f][0-9a-f][0-9a-f]"
-local UUID_GLOB = H4 .. H4 .. "-" .. H4 .. "-" .. H4 .. "-" .. H4 .. "-" .. H4 .. H4 .. H4
-
 -- The DDL default of a column, or nil (none, or filled in Lua).
-local function default_sql(col)
+local function default_sql(col, dialect)
     local d = col.opts.default
     if d == nil or d == M.uuid_v7 then return nil end
-    if d == M.now then return "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))" end
+    if d == M.now then return dialect.now_default end
     if col.kind == "json" then
         if d == M.JSON_OBJECT then return "'{}'" end
         if d == M.JSON_ARRAY then return "'[]'" end
@@ -318,7 +314,7 @@ function M.ddl(t, dialect)
             end
             parts[#parts + 1] = types[kind]
             if not M.nullable(t, col) then parts[#parts + 1] = "NOT NULL" end
-            local d = default_sql(col)
+            local d = default_sql(col, dialect)
             if d then parts[#parts + 1] = "DEFAULT " .. d end
             if col.opts.unique then parts[#parts + 1] = "UNIQUE" end
             if col.kind == "ref" then
@@ -338,18 +334,14 @@ function M.ddl(t, dialect)
             local values = {}
             for i, v in ipairs(col.values) do values[i] = literal(v) end
             add("enum", ("%s IN (%s)"):format(q(cname), table.concat(values, ", ")))
-        elseif col.kind == "boolean" then
+        elseif col.kind == "boolean" and types.boolean ~= "BOOLEAN" then
             add("boolean", ("%s IN (0, 1)"):format(q(cname)))
-        elseif col.kind == "json" then
-            add("json", ("json_valid(%s)"):format(q(cname)))
-        elseif col.kind == "uuid" then
-            add("uuid", ("%s GLOB '%s'"):format(q(cname), UUID_GLOB))
-        elseif col.kind == "time" then
-            add("time", ("%s GLOB '%s'"):format(q(cname), TIME_GLOB))
+        elseif dialect.checks and dialect.checks[col.kind] then
+            add(col.kind, dialect.checks[col.kind](q(cname)))
         end
     end
     for cname, body in pairs(t.opts.checks or {}) do
-        constraints[#constraints + 1] = {t.name .. "_" .. cname .. "_check", body}
+        constraints[#constraints + 1] = {t.name .. "_check_" .. cname, body}
     end
     table.sort(constraints, function(a, b) return a[1] < b[1] end)
     local items = defs

@@ -7,6 +7,32 @@ local schema = require("@std.sql.internal.schema")
 
 local M = {}
 
+---The positions of the `?` of SQL `text` that are placeholders: not
+---inside a string literal ('…'), a quoted name ("…", `…`, […]) or a
+---comment.
+function M.marks(text)
+    local out, i, n = {}, 1, #text
+    while i <= n do
+        local c = text:sub(i, i)
+        if c == "'" or c == '"' or c == "`" then
+            local close = text:find(c, i + 1, true)
+            while close and text:sub(close + 1, close + 1) == c do close = text:find(c, close + 2, true) end
+            i = (close or n) + 1
+        elseif c == "[" then
+            i = (text:find("]", i + 1, true) or n) + 1
+        elseif c == "-" and text:sub(i + 1, i + 1) == "-" then
+            i = (text:find("\n", i + 2, true) or n) + 1
+        elseif c == "/" and text:sub(i + 1, i + 1) == "*" then
+            local close = text:find("*/", i + 2, true)
+            i = (close and close + 2) or (n + 1)
+        else
+            if c == "?" then out[#out + 1] = i end
+            i = i + 1
+        end
+    end
+    return out
+end
+
 -- Raw SQL in a select list (`sql.raw("count(*) AS n")`).
 local Raw = {}
 Raw.__index = Raw
@@ -14,6 +40,7 @@ M.Raw = Raw
 
 function M.raw(text)
     if type(text) ~= "string" or text == "" then error("sql.raw: SQL text expected", 2) end
+    if #M.marks(text) > 0 then error("sql.raw: a select expression takes no value (?)", 2) end
     return setmetatable({text = text}, Raw)
 end
 
@@ -177,7 +204,7 @@ local function add_conditions(q, cond, values, new_group, level)
         group = q.groups[#q.groups]
     end
     if type(cond) == "string" then
-        local wanted = select(2, cond:gsub("%?", ""))
+        local wanted = #M.marks(cond)
         if wanted ~= values.n then
             error(("sql: where: the fragment takes %d value(s), got %d"):format(wanted, values.n), level + 1)
         end
@@ -272,7 +299,7 @@ function Query:having(text, ...)
     if type(text) ~= "string" then error("sql: having: SQL text expected", 2) end
     local q = as_query(self)
     local values = {n = select("#", ...), ...}
-    local wanted = select(2, text:gsub("%?", ""))
+    local wanted = #M.marks(text)
     if wanted ~= values.n then error(("sql: having: the text takes %d value(s), got %d"):format(wanted, values.n), 2) end
     q.having_sql = {text, values}
     return q
@@ -328,7 +355,10 @@ end
 
 local function add_join(self, name, kind)
     local q = as_query(self)
-    relation_of(q, name, kind == "left" and "left_join" or "join", 3)
+    local r = relation_of(q, name, kind == "left" and "left_join" or "join", 3)
+    if kind == "left" and r.kind ~= "belongs_to" then
+        error(("sql: left_join: %s is a %s: a left_join keeps every row (use with to load it)"):format(name, r.kind), 3)
+    end
     q.joins = q.joins or {}
     for _, j in ipairs(q.joins) do
         if j.name == name then error(("sql: join: %s twice"):format(name), 3) end
