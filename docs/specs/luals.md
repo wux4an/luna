@@ -92,6 +92,10 @@ lib/luna/tools/luals/
   walk as `lib/luna/`), spawns it with `@std.process` (arguments, never a
   shell), with `--logpath` and `--metapath` under luna's cache directory
   (never in the project), and returns its exit code and output.
+- LuaLS writes a debug copy of what it generates to
+  `<install>/log/middleScript.lua` whatever `--logpath` says
+  (`script/library.lua`); it fails silently on a read-only install, so it
+  is left alone.
 - A missing install is the error `luna <command>: LuaLS is not installed
   in <prefix>/lib/luna/tools/luals (build luna with xmake)`.
 - The tests run it with an empty environment (`env -i`): it reads
