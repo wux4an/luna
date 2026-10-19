@@ -18,16 +18,19 @@ in `tasks/`, then TDD.
 ## Order
 
 1. ✅ `@std` rounds 1–4 (tasks/std-maps.md; maps and plans in `archive/`).
-2. The language tools, in this order:
+2. Internationalization: `@std.i18n`, @std.cli and luna's command line
+   in the user's language, translations no wider than their English
+   (docs/specs/std-i18n.md).
+3. The language tools, on LuaLS compiled by luna (tools-map.md), in this order:
    1. `luna lint`
    2. `luna fmt`
    3. `luna lsp`
    4. `luna doc`
-3. The project tools, in this order:
+4. The project tools, in this order:
    1. `luna task` (`[tasks.<name>]` in `Luna.toml`: `script`, `desc`, `depends`)
    2. `luna tidy`
    3. `luna add` (`[dependencies]`, `Luna.lock`)
-4. Then, as before: the CLI framework (luna's CLI on `@std.cli`) and the
+5. Then, as before: the CLI framework (luna's CLI on `@std.cli`) and the
    documentation site.
 
 ## The prototype
