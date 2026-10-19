@@ -23,7 +23,7 @@ commit.
     without `other`, lines wider than the source or a different number of
     lines; `width = false`.
   - Verify: a catalog made to break each rule reports exactly that.
-- [ ] **T4: @std.cli** (src/std/cli/cli.lua, src/std/cli/internal/*, tests/std/cli_test.lua)
+- [x] **T4: @std.cli** (src/std/cli/cli.lua, src/std/cli/internal/*, tests/std/cli_test.lua)
   - Acceptance: its own text through `@std.i18n` with a Spanish catalog;
     the Romance languages too (es, pt, fr, it, ro, ca);
     `cli.app{i18n = t}` translates an app's help; help in Spanish has the

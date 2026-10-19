@@ -10,6 +10,7 @@ local color = require("@std.color")
 local env = require("@std.env")
 local fmt = require("@std.fmt")
 local fs = require("@std.fs")
+local i18n = require("@std.i18n")
 local json = require("@std.json")
 local text = require("@std.text")
 local time = require("@std.time")
@@ -18,6 +19,27 @@ local tty = require("@std.tty")
 
 ---@class std.cli
 local cli = {}
+
+-- Language -------------------------------------------------------------------
+
+-- @std.cli's own text in the user's language (docs/specs/std-i18n.md):
+-- English here, translations in internal/locales.lua. While an app runs,
+-- its text follows the app's translator (cli.app's `i18n`) or else the
+-- locale of the app's environment; outside a run, the process's.
+local CATALOGS = require("@std.cli.internal.locales")
+local translators = {}
+local running_locale ---@type string[]?
+
+local function t(message, values)
+    local tags = running_locale or i18n.locale()
+    local key = table.concat(tags, ",")
+    local translate = translators[key]
+    if not translate then
+        translate = i18n.new(CATALOGS, {locale = tags})
+        translators[key] = translate
+    end
+    return translate(message, values)
+end
 
 -- Types ------------------------------------------------------------------------
 
@@ -32,7 +54,7 @@ local TYPES = {}
 TYPES.string = {placeholder = "value", parse = function(raw)
     if type(raw) == "string" then return raw end
     if type(raw) == "number" or type(raw) == "boolean" then return tostring(raw) end
-    return nil, "a string expected"
+    return nil, t("a string expected")
 end}
 
 TYPES.boolean = {parse = function(raw)
@@ -40,21 +62,21 @@ TYPES.boolean = {parse = function(raw)
     local lower = tostring(raw):lower()
     if TRUE[lower] then return true end
     if FALSE[lower] then return false end
-    return nil, ("%q is not a boolean (true or false)"):format(tostring(raw))
+    return nil, t("{value} is not a boolean (true or false)", {value = ("%q"):format(tostring(raw))})
 end}
 
 TYPES.count = {parse = function(raw)
     local n = tonumber(raw)
-    if not n or n < 0 or n % 1 ~= 0 then return nil, ("%q is not a count"):format(tostring(raw)) end
+    if not n or n < 0 or n % 1 ~= 0 then return nil, t("{value} is not a count", {value = ("%q"):format(tostring(raw))}) end
     return n
 end}
 
 local function bounded(n, spec, raw, kind)
     if spec.min and n < spec.min then
-        return nil, ("%s is less than %s"):format(tostring(raw), tostring(spec.min))
+        return nil, t("{value} is less than {min}", {value = tostring(raw), min = tostring(spec.min)})
     end
     if spec.max and n > spec.max then
-        return nil, ("%s is more than %s"):format(tostring(raw), tostring(spec.max))
+        return nil, t("{value} is more than {max}", {value = tostring(raw), max = tostring(spec.max)})
     end
     return n
 end
@@ -62,14 +84,14 @@ end
 TYPES.int = {placeholder = "int", parse = function(raw, spec)
     local n = tonumber(tostring(raw))
     if not n or n % 1 ~= 0 or tostring(raw):find("[^%d+-]") then
-        return nil, ("%q is not an integer"):format(tostring(raw))
+        return nil, t("{value} is not an integer", {value = ("%q"):format(tostring(raw))})
     end
     return bounded(n, spec, raw)
 end}
 
 TYPES.number = {placeholder = "number", parse = function(raw, spec)
     local n = tonumber(tostring(raw))
-    if not n or n ~= n then return nil, ("%q is not a number"):format(tostring(raw)) end
+    if not n or n ~= n then return nil, t("{value} is not a number", {value = ("%q"):format(tostring(raw))}) end
     return bounded(n, spec, raw)
 end}
 
@@ -82,28 +104,28 @@ local function expand_home(path)
 end
 
 TYPES.path = {placeholder = "path", parse = function(raw)
-    if type(raw) ~= "string" then return nil, "a path expected" end
+    if type(raw) ~= "string" then return nil, t("a path expected") end
     return expand_home(raw)
 end}
 
 TYPES.file = {placeholder = "file", parse = function(raw)
-    if type(raw) ~= "string" then return nil, "a path expected" end
+    if type(raw) ~= "string" then return nil, t("a path expected") end
     local path = expand_home(raw)
-    if not fs.is_file(path) then return nil, ("no such file: %s"):format(raw) end
+    if not fs.is_file(path) then return nil, t("no such file: {path}", {path = raw}) end
     return path
 end}
 
 TYPES.dir = {placeholder = "dir", parse = function(raw)
-    if type(raw) ~= "string" then return nil, "a path expected" end
+    if type(raw) ~= "string" then return nil, t("a path expected") end
     local path = expand_home(raw)
-    if not fs.is_dir(path) then return nil, ("no such directory: %s"):format(raw) end
+    if not fs.is_dir(path) then return nil, t("no such directory: {path}", {path = raw}) end
     return path
 end}
 
 TYPES.duration = {placeholder = "duration", parse = function(raw)
     if type(raw) == "number" then return raw end
     local seconds = time.parse_duration(tostring(raw))
-    if not seconds then return nil, ("%q is not a duration (1h30m, 2.5s…)"):format(tostring(raw)) end
+    if not seconds then return nil, t("{value} is not a duration (1h30m, 2.5s…)", {value = ("%q"):format(tostring(raw))}) end
     return seconds
 end}
 
@@ -129,14 +151,14 @@ TYPES.choice = {parse = function(raw, spec)
         if allowed == raw then return raw end
     end
     local hint = suggest(raw, spec.values)
-    return nil, ("%q is not one of %s%s"):format(raw, table.concat(spec.values, ", "),
-        hint and (" (did you mean %s?)"):format(hint) or "")
+    return nil, t("{value} is not one of {values}{hint}", {value = ("%q"):format(raw),
+        values = table.concat(spec.values, ", "), hint = hint and t(" (did you mean {name}?)", {name = hint}) or ""})
 end}
 
 TYPES.value = {placeholder = "value", parse = function(raw, spec)
     local ok, value, reason = pcall(spec.parse, tostring(raw))
     if not ok then return nil, tostring(value) end
-    if value == nil then return nil, reason or ("%q is not valid"):format(tostring(raw)) end
+    if value == nil then return nil, reason or t("{value} is not valid", {value = ("%q"):format(tostring(raw))}) end
     return value
 end}
 
@@ -486,6 +508,7 @@ Group.__index = Group
 ---@field package validated boolean?
 ---@field package theme table|false|nil
 ---@field package styles table?
+---@field package i18n std.i18n.translator?
 local App = setmetatable({}, {__index = Group})
 App.__index = App
 
@@ -860,6 +883,7 @@ end
 ---@field config? string|string[] config files read in order (TOML or JSON by extension); adds `--config <file>`
 ---@field completion? boolean the `completion` command (default true)
 ---@field theme? table<string, std.color.Spec>|false styles over the default theme's, by role (`usage`, `heading`, `options`, `examples`, `command`, `flag`, `description`, `env`, `error`); false: no colors
+---@field i18n? std.i18n.translator the app's translator (@std.i18n): @std.cli's own text (usage, errors, help headings) follows its language; without one, the environment's locale (`LANG`…)
 
 ---A command-line program: a group of commands with a name, a version and
 ---the program's flags.
@@ -877,7 +901,7 @@ function cli.app(name, description, opts)
     opts = opts or {}
     if type(opts) ~= "table" then error("bad argument #3 to 'app' (table expected)", 2) end
     for key in pairs(opts) do
-        if key ~= "version" and key ~= "config" and key ~= "completion" and key ~= "theme" then
+        if key ~= "version" and key ~= "config" and key ~= "completion" and key ~= "theme" and key ~= "i18n" then
             error(("cli.app: unknown option '%s'"):format(tostring(key)), 2)
         end
     end
@@ -892,9 +916,15 @@ function cli.app(name, description, opts)
         end
     end
     app.theme = opts.theme
+    if opts.i18n ~= nil then
+        if type(opts.i18n) ~= "table" or type(opts.i18n.locale) ~= "string" then
+            error("cli.app: i18n must be a translator (i18n.new)", 2)
+        end
+        app.i18n = opts.i18n
+    end
     if opts.config then
         app.config_files = type(opts.config) == "string" and {opts.config} or opts.config --[[@as string[] ]]
-        local config = new_flag("file", "app", "--config", "read the configuration from this file")
+        local config = new_flag("file", "app", "--config", "")
         config.placeholder, config.is_config = "file", true
         app.flag_specs.config = config
     end
@@ -1044,8 +1074,8 @@ local function scan(root, argv)
         if root.version then names[#names + 1] = "--version" end
         table.sort(names)
         local hint = suggest(display, names)
-        usage_error(node, "unknown_flag", ("unknown flag %s%s"):format(display,
-            hint and (" (did you mean %s?)"):format(hint) or ""), hint)
+        usage_error(node, "unknown_flag", t("unknown flag {flag}{hint}", {flag = display,
+            hint = hint and t(" (did you mean {name}?)", {name = hint}) or ""}), hint)
     end
     while i <= #argv do
         local token = argv[i]
@@ -1062,8 +1092,8 @@ local function scan(root, argv)
                         local child = target.children and find_child(target, argv[j])
                         if not child then
                             local hint = target.children and suggest(argv[j], child_names(target))
-                            usage_error(target, "unknown_command", ("unknown command '%s'%s"):format(argv[j],
-                                hint and (" (did you mean '%s'?)"):format(hint) or ""), hint)
+                            usage_error(target, "unknown_command", t("unknown command '{name}'{hint}", {name = argv[j],
+                                hint = hint and t(" (did you mean '{name}'?)", {name = hint}) or ""}), hint)
                         end
                         target = child
                     end
@@ -1072,8 +1102,8 @@ local function scan(root, argv)
                 local child = find_child(node, token)
                 if not child then
                     local hint = suggest(token, child_names(node))
-                    usage_error(node, "unknown_command", ("unknown command '%s'%s"):format(token,
-                        hint and (" (did you mean '%s'?)"):format(hint) or ""), hint)
+                    usage_error(node, "unknown_command", t("unknown command '{name}'{hint}", {name = token,
+                        hint = hint and t(" (did you mean '{name}'?)", {name = hint}) or ""}), hint)
                 end
                 node = child
             else
@@ -1090,7 +1120,7 @@ local function scan(root, argv)
             local entry = by_long[name]
             local negated = not entry and name:sub(1, 3) == "no-" and by_long[name:sub(4)]
             if negated and negated.spec.type == "boolean" then
-                if value then usage_error(node, "invalid", ("--%s takes no value"):format(name)) end
+                if value then usage_error(node, "invalid", t("{flag} takes no value", {flag = "--" .. name})) end
                 set(negated, false, "--" .. name)
             elseif name == "help" and not entry then
                 action = action or "help"
@@ -1100,14 +1130,14 @@ local function scan(root, argv)
                 unknown("--" .. name)
             elseif entry.spec.type == "boolean" or entry.spec.type == "count" then
                 if value and entry.spec.type == "count" then
-                    usage_error(node, "invalid", ("--%s takes no value"):format(name))
+                    usage_error(node, "invalid", t("{flag} takes no value", {flag = "--" .. name}))
                 end
                 set(entry, value == nil and true or value, "--" .. name)
             else
                 if value == nil then
                     value = argv[i + 1]
                     if value == nil then
-                        usage_error(node, "missing_value", ("--%s needs a value"):format(name))
+                        usage_error(node, "missing_value", t("{flag} needs a value", {flag = "--" .. name}))
                     end
                     i = i + 1
                 end
@@ -1138,7 +1168,7 @@ local function scan(root, argv)
                     if value == "" then
                         value = argv[i + 1]
                         if value == nil then
-                            usage_error(node, "missing_value", ("-%s needs a value"):format(letter))
+                            usage_error(node, "missing_value", t("{flag} needs a value", {flag = "-" .. letter}))
                         end
                         i = i + 1
                     end
@@ -1188,7 +1218,7 @@ local function config_values(root, node, files, getenv)
                 if depth > 1 then
                     level = type(level) == "table" and level[owner.name] or nil
                     if level ~= nil and type(level) ~= "table" then
-                        usage_error(node, "config", ("%s: %s must be a table"):format(file, full_name(owner)))
+                        usage_error(node, "config", t("{file}: {name} must be a table", {file = file, name = full_name(owner)}))
                     end
                 end
                 if not level then break end
@@ -1196,9 +1226,8 @@ local function config_values(root, node, files, getenv)
                     local is_child = owner.children and owner.children[key] and type(value) == "table"
                     if not is_child then
                         if not owner.flag_specs[key] or owner.flag_specs[key].is_config then
-                            usage_error(node, "config", ("%s: unknown key '%s'%s"):format(file,
-                                depth > 1 and (table.concat(path_of(owner), ".", 2) .. "." .. key) or key,
-                                ""))
+                            usage_error(node, "config", t("{file}: unknown key '{key}'", {file = file,
+                                key = depth > 1 and (table.concat(path_of(owner), ".", 2) .. "." .. key) or key}))
                         end
                         values[key], from[key] = value, file
                     end
@@ -1240,7 +1269,7 @@ local function resolve(scanned, io)
         if chosen then
             local path = chosen[#chosen]
             if not fs.is_file(expand_home(path)) then
-                usage_error(node, "invalid", ("--config: no such file: %s"):format(path))
+                usage_error(node, "invalid", "--config: " .. t("no such file: {path}", {path = path}))
             end
             files = {path}
         end
@@ -1253,7 +1282,8 @@ local function resolve(scanned, io)
         local given = scanned.given[key]
         if given then
             if spec.deprecated then
-                io.stderr:write(("%s: %s is deprecated: %s\n"):format(full_name(node), given.display, spec.deprecated))
+                io.stderr:write(("%s: %s\n"):format(full_name(node), t("{flag} is deprecated: {message}",
+                    {flag = given.display, message = spec.deprecated})))
             end
             if spec.type == "count" then
                 local n = 0
@@ -1308,7 +1338,7 @@ local function resolve(scanned, io)
             end
             if flags[key] == nil then
                 if spec.required then
-                    usage_error(node, "missing_flag", ("missing flag %s"):format(spec.long and "--" .. spec.long or "-" .. spec.short))
+                    usage_error(node, "missing_flag", t("missing flag {flag}", {flag = spec.long and "--" .. spec.long or "-" .. spec.short}))
                 end
                 if spec.type == "boolean" then flags[key] = false
                 elseif spec.type == "count" then flags[key] = 0
@@ -1329,7 +1359,7 @@ local function resolve(scanned, io)
                 n = n + 1
             end
             if #values == 0 and not spec.optional then
-                usage_error(node, "missing_argument", ("missing argument <%s>"):format(spec.name))
+                usage_error(node, "missing_argument", t("missing argument <{name}>", {name = spec.name}))
             end
             args[spec.name] = values
         elseif positional[n] ~= nil then
@@ -1338,11 +1368,11 @@ local function resolve(scanned, io)
             args[spec.name] = value
             n = n + 1
         elseif not spec.optional then
-            usage_error(node, "missing_argument", ("missing argument <%s>"):format(spec.name))
+            usage_error(node, "missing_argument", t("missing argument <{name}>", {name = spec.name}))
         end
     end
     if positional[n] ~= nil then
-        usage_error(node, "unexpected_argument", ("unexpected argument '%s'"):format(positional[n]))
+        usage_error(node, "unexpected_argument", t("unexpected argument '{value}'", {value = positional[n]}))
     end
     -- Rules of the node and of the groups above it.
     local _, by_key = visible_flags(node)
@@ -1362,11 +1392,11 @@ local function resolve(scanned, io)
                 if sources[key] and sources[key] ~= "default" then present[#present + 1] = key end
             end
             if rule.kind == "exclusive" and #present > 1 then
-                usage_error(node, "conflict", ("%s cannot be used together"):format(table.concat(names(present), " and ")))
+                usage_error(node, "conflict", t("{flags} cannot be used together", {flags = table.concat(names(present), t(" and "))}))
             elseif rule.kind == "together" and #present > 0 and #present < #rule then
-                usage_error(node, "conflict", ("%s go together"):format(table.concat(names(rule), ", ")))
+                usage_error(node, "conflict", t("{flags} go together", {flags = table.concat(names(rule), ", ")}))
             elseif rule.kind == "one_required" and #present == 0 then
-                usage_error(node, "missing_flag", ("one of %s is needed"):format(table.concat(names(rule), ", ")))
+                usage_error(node, "missing_flag", t("one of {flags} is needed", {flags = table.concat(names(rule), ", ")}))
             end
         end
         current = current.parent
@@ -1404,11 +1434,11 @@ end
 local function flag_help(spec)
     local notes = {}
     if spec.default ~= nil and spec.type ~= "boolean" and not spec.secret then
-        notes[#notes + 1] = "default: " .. show_value(spec.default)
+        notes[#notes + 1] = t("default: {value}", {value = show_value(spec.default)})
     end
-    if spec.env then notes[#notes + 1] = "env: " .. spec.env end
-    if spec.required then notes[#notes + 1] = "required" end
-    local help = spec.help or ""
+    if spec.env then notes[#notes + 1] = t("env: {name}", {name = spec.env}) end
+    if spec.required then notes[#notes + 1] = t("required") end
+    local help = spec.is_config and t("read the configuration from this file") or spec.help or ""
     if #notes > 0 then help = (help ~= "" and help .. " " or "") .. "(" .. table.concat(notes, "; ") .. ")" end
     return help
 end
@@ -1469,13 +1499,13 @@ end
 
 local function usage_line(node)
     local parts = {full_name(node)}
-    if node.children then parts[#parts + 1] = "<command>" end
-    parts[#parts + 1] = "[options]"
+    if node.children then parts[#parts + 1] = t("<command>") end
+    parts[#parts + 1] = t("[options]")
     for _, spec in ipairs(node.args or {}) do
         local label = spec.name .. (spec.many and "..." or "")
         parts[#parts + 1] = spec.optional and "[" .. label .. "]" or "<" .. label .. ">"
     end
-    if node.is_passthrough and #(node.args or {}) == 0 then parts[#parts + 1] = "[arguments...]" end
+    if node.is_passthrough and #(node.args or {}) == 0 then parts[#parts + 1] = t("[arguments...]") end
     return table.concat(parts, " ")
 end
 
@@ -1487,9 +1517,9 @@ local function help_text(node, width, depth)
         local wrapped = text.wrap(node.description, width) or node.description
         sections[#sections + 1] = (wrapped:gsub("[^\n]+", function(line) return paint("description", line) end))
     end
-    sections[#sections + 1] = paint("usage", "Usage:") .. " " .. usage_line(node)
+    sections[#sections + 1] = paint("usage", t("Usage:")) .. " " .. usage_line(node)
     if #node.aliases > 0 then
-        sections[#sections + 1] = paint("heading", "Aliases:") .. " " .. table.concat(node.aliases, ", ")
+        sections[#sections + 1] = paint("heading", t("Aliases:")) .. " " .. table.concat(node.aliases, ", ")
     end
     if node.children then
         local by_section, titles = {}, {}
@@ -1502,19 +1532,19 @@ local function help_text(node, width, depth)
         end
         for _, child in ipairs(node.order) do
             if not child.is_hidden and not child.deprecation then
-                add(child.section_title or "Commands", {child.name, child.description})
+                add(child.section_title or t("Commands:"), {child.name, child.description})
             end
         end
         if node == root and root.completion_enabled then
-            add("Commands", {"completion", "Print a shell completion script (bash, zsh, fish)"})
+            add(t("Commands:"), {"completion", t("Print a shell completion script (bash, zsh, fish)")})
         end
-        add("Commands", {"help", "Show the help of a command"})
+        add(t("Commands:"), {"help", t("Show the help of a command")})
         local width_left = 0
         for _, title in ipairs(titles) do
             for _, row in ipairs(by_section[title]) do width_left = math.max(width_left, tty.width(row[1])) end
         end
         for _, title in ipairs(titles) do
-            sections[#sections + 1] = paint("heading", title .. ":") .. "\n"
+            sections[#sections + 1] = paint("heading", title:find(":$") and title or title .. ":") .. "\n"
                 .. columns(by_section[title], width, math.max(width_left, 11), paint, "command", "description")
         end
     end
@@ -1523,7 +1553,7 @@ local function help_text(node, width, depth)
         if spec.help ~= "" then args[#args + 1] = {spec.name, spec.help} end
     end
     if #args > 0 then
-        sections[#sections + 1] = paint("heading", "Arguments:") .. "\n"
+        sections[#sections + 1] = paint("heading", t("Arguments:")) .. "\n"
             .. columns(args, width, nil, paint, "flag", "description")
     end
     local own, inherited = {}, {}
@@ -1533,19 +1563,19 @@ local function help_text(node, width, depth)
             table.insert(entry.inherited and inherited or own, {flag_label(spec), flag_help(spec)})
         end
     end
-    own[#own + 1] = {"-h, --help", "show this help"}
-    if root.version and node == root then own[#own + 1] = {"-V, --version", "show the version"} end
+    own[#own + 1] = {"-h, --help", t("show this help")}
+    if root.version and node == root then own[#own + 1] = {"-V, --version", t("show the version")} end
     local left = 0
     for _, row in ipairs(own) do left = math.max(left, tty.width(row[1])) end
     for _, row in ipairs(inherited) do left = math.max(left, tty.width(row[1])) end
-    sections[#sections + 1] = paint("options", "Options:") .. "\n"
+    sections[#sections + 1] = paint("options", t("Options:")) .. "\n"
         .. columns(own, width, left, paint, "flag", "description")
     if #inherited > 0 then
-        sections[#sections + 1] = paint("options", "Global options:") .. "\n"
+        sections[#sections + 1] = paint("options", t("Global options:")) .. "\n"
             .. columns(inherited, width, left, paint, "flag", "description")
     end
     if #node.env_vars > 0 then
-        sections[#sections + 1] = paint("heading", "Environment variables:") .. "\n"
+        sections[#sections + 1] = paint("heading", t("Environment variables:")) .. "\n"
             .. columns(node.env_vars, width, nil, paint, "env", "description")
     end
     if #node.examples > 0 then
@@ -1554,7 +1584,7 @@ local function help_text(node, width, depth)
             if example[2] then lines[#lines + 1] = "  " .. paint("description", "# " .. example[2]) end
             lines[#lines + 1] = "  " .. example[1]
         end
-        sections[#sections + 1] = paint("examples", "Examples:") .. "\n" .. table.concat(lines, "\n")
+        sections[#sections + 1] = paint("examples", t("Examples:")) .. "\n" .. table.concat(lines, "\n")
     end
     if node.epilog_text then
         sections[#sections + 1] = text.wrap(node.epilog_text, width) or node.epilog_text
@@ -1670,7 +1700,7 @@ local function failure_code(err, node, io)
         local name = full_name(err.node)
         local paint = painter(root_of(node), io.depth("stderr"))
         io.stderr:write(paint("error", name .. ":") .. " " .. err.message .. "\n"
-            .. paint("description", ("Run '%s --help' for usage."):format(name)) .. "\n")
+            .. paint("description", t("Run '{command} --help' for usage.", {command = name})) .. "\n")
         return 2
     end
     local message = class == Failure and err.message or tostring(err)
@@ -1679,7 +1709,7 @@ local function failure_code(err, node, io)
     return 1
 end
 
-local function execute(app, argv, io)
+local function run_app(app, argv, io)
     if not app.validated then
         validate(app)
         app.validated = true
@@ -1696,14 +1726,14 @@ local function execute(app, argv, io)
         local shell = list[2]
         if shell == "-h" or shell == "--help" or shell == nil then
             local out = shell and io.stdout or io.stderr
-            out:write(("Usage: %s completion <bash|zsh|fish>\n\nPrints a script that completes %s's commands and"
-                .. " flags in that shell:\n\n  %s completion bash > ~/.local/share/bash-completion/completions/%s\n")
-                :format(app.name, app.name, app.name, app.name))
+            out:write(t("Usage:"), (" %s completion <bash|zsh|fish>\n\n"):format(app.name),
+                t("Prints a script that completes the commands and flags\nof {app} in that shell:", {app = app.name}),
+                ("\n\n  %s completion bash > ~/.local/share/bash-completion/completions/%s\n"):format(app.name, app.name))
             return shell and 0 or 2
         end
         local script = cli._completion_script(app, shell)
         if not script then
-            io.stderr:write(("%s completion: unknown shell '%s' (bash, zsh, fish)\n"):format(app.name, shell))
+            io.stderr:write(("%s completion: %s\n"):format(app.name, t("unknown shell '{shell}' (bash, zsh, fish)", {shell = shell})))
             return 2
         end
         io.stdout:write(script)
@@ -1730,7 +1760,7 @@ local function execute(app, argv, io)
         local name = full_name(err.node)
         local paint = painter(app, io.depth("stderr"))
         io.stderr:write(paint("error", name .. ":") .. " " .. err.message .. "\n"
-            .. paint("description", ("Run '%s --help' for usage."):format(name)) .. "\n")
+            .. paint("description", t("Run '{command} --help' for usage.", {command = name})) .. "\n")
         return 2
     end
     local node = scanned.node
@@ -1744,11 +1774,12 @@ local function execute(app, argv, io)
     if node.children then
         local name = full_name(node)
         local paint = painter(app, io.depth("stderr"))
-        io.stderr:write(paint("error", name .. ":") .. " missing command\n\n", help_text(node, io.width(), io.depth("stderr")))
+        io.stderr:write(paint("error", name .. ":") .. " " .. t("missing command") .. "\n\n",
+            help_text(node, io.width(), io.depth("stderr")))
         return 2
     end
     if node.deprecation then
-        io.stderr:write(("%s: deprecated: %s\n"):format(full_name(node), node.deprecation))
+        io.stderr:write(("%s: %s\n"):format(full_name(node), t("deprecated: {message}", {message = node.deprecation})))
     end
     local path = path_of(node)
     table.remove(path, 1)
@@ -1759,8 +1790,8 @@ local function execute(app, argv, io)
         if not passed then
             local name = full_name(node)
             local paint = painter(app, io.depth("stderr"))
-            io.stderr:write(paint("error", name .. ":") .. " " .. tostring(message or "invalid") .. "\n"
-                .. paint("description", ("Run '%s --help' for usage."):format(name)) .. "\n")
+            io.stderr:write(paint("error", name .. ":") .. " " .. tostring(message or t("invalid")) .. "\n"
+                .. paint("description", t("Run '{command} --help' for usage.", {command = name})) .. "\n")
             return 2
         end
     end
@@ -1792,6 +1823,22 @@ local function execute(app, argv, io)
         if not ran and code == 0 then code = failure_code(err, node, io) end
     end
     return code
+end
+
+-- Runs fn(...) (one result) in the app's language: its translator's (cli.app's
+-- `i18n`), else the locale `getenv` reads. An app run inside another's
+-- command (a program run by a CLI) has its own.
+local function in_language(app, getenv, fn, ...)
+    local saved = running_locale
+    running_locale = app.i18n and {app.i18n.locale} or i18n.locale(getenv)
+    local results = {pcall(fn, ...)}
+    running_locale = saved
+    if not results[1] then error(results[2], 0) end
+    return results[2]
+end
+
+local function execute(app, argv, io)
+    return in_language(app, io.getenv, run_app, app, argv, io)
 end
 
 ---Runs the program on its arguments (default: the script's `arg`) and
@@ -1857,7 +1904,7 @@ function App:help(path, width)
     for _, name in ipairs(path or {}) do
         node = node.children and find_child(node, name) or error(("App:help: unknown command %s"):format(tostring(name)), 2)
     end
-    return help_text(node, width or 80)
+    return in_language(self, nil, help_text, node, width or 80)
 end
 
 ---A program of one command: a usage line, a description, flags and the
@@ -2056,16 +2103,8 @@ local function roff(s)
     return (s:gsub("\n([.'])", "\n\\&%1"):gsub("^([.'])", "\\&%1"))
 end
 
----The program's documentation: `"markdown"` (one section per command,
----with its help) or `"man"` (a man page, section 1).
----
----```lua
----fs.write("docs/notes.md", app:docs("markdown"))
----fs.write("man/notes.1", app:docs("man"))
----```
----@param format "markdown"|"man"
----@return string
-function App:docs(format)
+-- The docs of an app in a format (App:docs).
+local function docs_text(self, format)
     local out = {}
     if format == "markdown" then
         each_node(self, function(node)
@@ -2090,7 +2129,7 @@ function App:docs(format)
         end
         out[#out + 1] = ".SH OPTIONS\n"
         options(self)
-        out[#out + 1] = ".TP\n.B \\-h, \\-\\-help\nshow the help\n"
+        out[#out + 1] = ".TP\n.B \\-h, \\-\\-help\n" .. roff(t("show this help")) .. "\n"
         if #self.env_vars > 0 then
             out[#out + 1] = ".SH ENVIRONMENT\n"
             for _, var in ipairs(self.env_vars) do
@@ -2109,7 +2148,23 @@ function App:docs(format)
         end
         return table.concat(out)
     end
-    error(("App:docs: unknown format %s (markdown, man)"):format(tostring(format)), 2)
+    return nil
+end
+
+---The program's documentation: `"markdown"` (one section per command,
+---with its help) or `"man"` (a man page, section 1).
+---
+---```lua
+---fs.write("docs/notes.md", app:docs("markdown"))
+---fs.write("man/notes.1", app:docs("man"))
+---```
+---@param format "markdown"|"man"
+---@return string
+function App:docs(format)
+    if format ~= "markdown" and format ~= "man" then
+        error(("App:docs: unknown format %s (markdown, man)"):format(tostring(format)), 2)
+    end
+    return in_language(self, nil, docs_text, self, format)
 end
 
 -- Low level --------------------------------------------------------------------------------
@@ -2179,17 +2234,21 @@ function cli.parse(argv, flags, usage)
     local quiet = {stdout = {write = function() end}, stderr = {write = function() end},
                    getenv = function() return nil end, interactive = function() return false end,
                    width = function() return 80 end}
+    -- Messages in the process's language, whatever app may be running.
+    local saved = running_locale
+    running_locale = i18n.locale()
     local ok, scanned = pcall(scan, command, list)
     local values, _, args
     if ok then
         if scanned.action then
-            ok, scanned = false, setmetatable({kind = "unknown_flag", message = "unknown flag --" .. scanned.action},
-                                              UsageError)
+            ok, scanned = false, setmetatable({kind = "unknown_flag",
+                message = t("unknown flag {flag}{hint}", {flag = "--" .. scanned.action, hint = ""})}, UsageError)
         else
             ok, values, _, args = pcall(resolve, scanned, quiet)
             if not ok then scanned = values end
         end
     end
+    running_locale = saved
     if not ok then
         if getmetatable(scanned) ~= UsageError then error(scanned, 0) end
         return nil, {kind = scanned.kind, message = scanned.message, suggestion = scanned.suggestion}
@@ -2244,7 +2303,7 @@ local function ask(func, question, hint, opts, convert_answer)
         local ok = value ~= nil
         if ok then ok, problem = passes(opts.check, value) end
         if ok then return value end
-        problem = tostring(problem or "invalid answer")
+        problem = tostring(problem or t("invalid answer"))
         if not interactive() then return nil, func .. ": " .. problem, "invalid" end
         prompt_write(problem, "\n")
     end
@@ -2282,10 +2341,10 @@ function cli.prompt.number(question, opts)
     opts = opts or {}
     return ask("cli.prompt.number", question, opts.default and (" [" .. opts.default .. "]"), opts, function(line)
         local n = tonumber(line)
-        if not n then return nil, ("%q is not a number"):format(line) end
-        if opts.integer and n % 1 ~= 0 then return nil, ("%q is not an integer"):format(line) end
-        if opts.min and n < opts.min then return nil, ("at least %s"):format(tostring(opts.min)) end
-        if opts.max and n > opts.max then return nil, ("at most %s"):format(tostring(opts.max)) end
+        if not n then return nil, t("{value} is not a number", {value = ("%q"):format(line)}) end
+        if opts.integer and n % 1 ~= 0 then return nil, t("{value} is not an integer", {value = ("%q"):format(line)}) end
+        if opts.min and n < opts.min then return nil, t("at least {min}", {min = tostring(opts.min)}) end
+        if opts.max and n > opts.max then return nil, t("at most {max}", {max = tostring(opts.max)}) end
         return n
     end)
 end
@@ -2302,7 +2361,7 @@ end
 ---@return string? code
 function cli.prompt.list(question, opts)
     opts = opts or {}
-    local hint = opts.default and (" [" .. table.concat(opts.default, ", ") .. "]") or " (separated by commas)"
+    local hint = opts.default and (" [" .. table.concat(opts.default, ", ") .. "]") or t(" (separated by commas)")
     return ask("cli.prompt.list", question, hint, opts, function(line)
         local items = {}
         for item in line:gmatch("[^,]+") do
@@ -2358,11 +2417,11 @@ function cli.prompt.secret(question, opts)
         if not first then return nil, message, code end
         if not opts.confirm then return first end
         local second
-        second, message, code = once("Repeat " .. question:sub(1, 1):lower() .. question:sub(2))
+        second, message, code = once(t("Repeat {question}", {question = question:sub(1, 1):lower() .. question:sub(2)}))
         if not second then return nil, message, code end
         if first == second then return first end
         if not interactive() then return nil, "cli.prompt.secret: the two did not match", "invalid" end
-        prompt_write("They do not match; again.\n")
+        prompt_write(t("They do not match; again."), "\n")
     end
 end
 
@@ -2377,15 +2436,17 @@ end
 ---@return string? message
 ---@return string? code
 function cli.prompt.confirm(question, default)
-    local hint = default == true and "[Y/n]" or default == false and "[y/N]" or "[y/n]"
+    local hint = default == true and t("[Y/n]") or default == false and t("[y/N]") or t("[y/n]")
+    local yes, no = {y = true, yes = true}, {n = true, no = true}
+    yes[t("y"):lower()], yes[t("yes"):lower()], no[t("n"):lower()], no[t("no"):lower()] = true, true, true, true
     while true do
         prompt_write(question, " ", hint, " ")
         local line, message, code = read_line("cli.prompt.confirm")
         if not line then return nil, message, code end
         local answer = line:lower():match("^%s*(.-)%s*$")
         if answer == "" and default ~= nil then return default end
-        if answer == "y" or answer == "yes" then return true end
-        if answer == "n" or answer == "no" then return false end
+        if yes[answer] then return true end
+        if no[answer] then return false end
         if not interactive() then return nil, "cli.prompt.confirm: answer yes or no", "invalid" end
     end
 end
@@ -2405,8 +2466,8 @@ function cli.prompt.toggle(question, default)
     if not interactive() then return cli.prompt.confirm(question, default) end
     local value = default == true
     local function draw()
-        local yes = value and tty.style("[Yes]", {bold = true, depth = 16}) or " Yes "
-        local no = value and " No " or tty.style("[No]", {bold = true, depth = 16})
+        local yes = value and tty.style("[" .. t("Yes") .. "]", {bold = true, depth = 16}) or " " .. t("Yes") .. " "
+        local no = value and " " .. t("No") .. " " or tty.style("[" .. t("No") .. "]", {bold = true, depth = 16})
         prompt_write("\27[2K\r", question, ": ", no, " / ", yes)
     end
     local results = {tty.raw(function()
@@ -2418,9 +2479,9 @@ function cli.prompt.toggle(question, default)
             if key == "ctrl+c" or key == "escape" then return nil, "cli.prompt.toggle: cancelled", "cancelled" end
             if key == "left" or key == "right" or key == " " or key == "tab" or key == "h" or key == "l" then
                 value = not value
-            elseif key == "y" then
+            elseif key == "y" or key == t("y"):lower() then
                 value = true
-            elseif key == "n" then
+            elseif key == "n" or key == t("n"):lower() then
                 value = false
             end
             draw()
@@ -2669,7 +2730,7 @@ function Progress:line(final)
     if final then
         parts[#parts + 1] = time.format_duration(elapsed)
     elseif rate > 0 and self.count < self.total then
-        parts[#parts + 1] = time.format_duration((self.total - self.count) / rate) .. " left"
+        parts[#parts + 1] = t("{time} left", {time = time.format_duration((self.total - self.count) / rate)})
     end
     return table.concat(parts, " ")
 end
