@@ -281,4 +281,302 @@ function i18n.new(catalogs, opts)
     return t --[[@as std.i18n.translator]]
 end
 
+-- Checking catalogs -------------------------------------------------------
+
+local CATEGORIES = {zero = true, one = true, two = true, few = true, many = true, other = true}
+local CHECK_OPTIONS = {source = true, names = true, width = true}
+local ESCAPES = {a = "\a", b = "\b", f = "\f", n = "\n", r = "\r", t = "\t", v = "\v",
+    ["\\"] = "\\", ['"'] = '"', ["'"] = "'", ["\n"] = "\n"}
+
+-- The end of a long bracket opened at `at` ("[[", "[==["): the position
+-- after its closing, and the text inside; nil when `at` opens none.
+local function long_bracket(src, at)
+    local eq = src:match("^%[(=*)%[", at)
+    if not eq then return nil end
+    local open_end = at + #eq + 2
+    local close_at, close_end = src:find("]" .. eq .. "]", open_end, true)
+    if not close_at then return #src + 1, src:sub(open_end) end
+    local body = src:sub(open_end, close_at - 1):gsub("^\r?\n", "")
+    return close_end + 1, body
+end
+
+-- A quoted string's value (Lua's escapes) and the position after it.
+local function quoted(src, at)
+    local quote, out, pos = src:sub(at, at), {}, at + 1
+    while pos <= #src do
+        local c = src:sub(pos, pos)
+        if c == quote then return table.concat(out), pos + 1 end
+        if c == "\n" then break end
+        if c == "\\" then
+            local e = src:sub(pos + 1, pos + 1)
+            if ESCAPES[e] then
+                out[#out + 1], pos = ESCAPES[e], pos + 2
+            elseif e:match("%d") then
+                local digits = src:match("^%d%d?%d?", pos + 1)
+                out[#out + 1], pos = string.char(tonumber(digits) % 256), pos + 1 + #digits
+            elseif e == "x" and src:match("^%x%x", pos + 2) then
+                out[#out + 1], pos = string.char(tonumber(src:sub(pos + 2, pos + 3), 16)), pos + 4
+            elseif e == "z" then
+                pos = src:find("[^%s]", pos + 2) or #src + 1
+            else
+                out[#out + 1], pos = e, pos + 2
+            end
+        else
+            out[#out + 1], pos = c, pos + 1
+        end
+    end
+    return table.concat(out), pos
+end
+
+-- The tokens of a Lua source that matter here: names, strings and
+-- punctuation; comments, numbers and spaces are dropped.
+local function tokens(src)
+    local list, pos = {}, 1
+    while pos <= #src do
+        local c = src:sub(pos, pos)
+        if c:match("%s") then
+            pos = src:find("[^%s]", pos) or #src + 1
+        elseif src:sub(pos, pos + 1) == "--" then
+            local after = long_bracket(src, pos + 2)
+            pos = after or (src:find("\n", pos, true) or #src) + 1
+        elseif c == '"' or c == "'" then
+            local value, after = quoted(src, pos)
+            list[#list + 1], pos = {kind = "string", value = value}, after
+        elseif c == "[" and src:match("^%[=*%[", pos) then
+            local after, value = long_bracket(src, pos)
+            list[#list + 1], pos = {kind = "string", value = value}, after or #src + 1
+        elseif c:match("[%a_]") then
+            local name = src:match("^[%a_][%w_]*", pos)
+            list[#list + 1], pos = {kind = "name", value = name}, pos + #name
+        elseif c:match("%d") or (c == "." and src:match("^%.%d", pos)) then
+            pos = pos + #src:match("^%.?%d[%w%.]*", pos)
+            if src:match("^[%+%-]", pos) and src:sub(pos - 1, pos - 1):match("[eEpP]") then
+                pos = pos + #src:match("^[%+%-]%w*", pos)
+            end
+        else
+            list[#list + 1], pos = {kind = "op", value = c}, pos + 1
+        end
+    end
+    return list
+end
+
+-- The source texts of a file: `found[text] = {one, other}` for plurals,
+-- `true` for plain texts, from calls to any of `names` ("t", "i18n.t")
+-- with a literal first argument.
+local function scan(src, names, found)
+    local list = tokens(src)
+    local function at(i, kind, value)
+        local tok = list[i]
+        return tok and tok.kind == kind and (value == nil or tok.value == value)
+    end
+    for _, name in ipairs(names) do
+        local parts = {}
+        for part in name:gmatch("[^.]+") do parts[#parts + 1] = part end
+        for i = 1, #list do
+            local prev = list[i - 1]
+            local matched = not (prev and prev.kind == "op" and (prev.value == "." or prev.value == ":"))
+            local j = i
+            for k, part in ipairs(parts) do
+                if not matched then break end
+                if k > 1 then
+                    matched = at(j, "op", ".")
+                    j = j + 1
+                end
+                matched = matched and at(j, "name", part)
+                j = j + 1
+            end
+            if matched then
+                if at(j, "string") then
+                    found[list[j].value] = found[list[j].value] or true
+                elseif at(j, "op", "(") and at(j + 1, "string") and (at(j + 2, "op", ",") or at(j + 2, "op", ")")) then
+                    found[list[j + 1].value] = found[list[j + 1].value] or true
+                elseif at(j, "op", ".") and at(j + 1, "name", "plural") and at(j + 2, "op", "(")
+                    and at(j + 3, "string") and at(j + 4, "op", ",") and at(j + 5, "string") then
+                    found[list[j + 3].value] = {list[j + 3].value, list[j + 5].value}
+                end
+            end
+        end
+    end
+end
+
+-- Every .lua file of `source` (a file, a directory, or a list of them).
+local function source_files(source, fs)
+    local files = {}
+    local list = type(source) == "table" and source or {source}
+    for _, item in ipairs(list) do
+        if type(item) ~= "string" then error("i18n.check: source: paths expected", 3) end
+        local stat, message = fs.stat(item)
+        if not stat then error(("i18n.check: source: %s"):format(tostring(message)), 3) end
+        if stat.type == "dir" then
+            for entry in fs.walk(item) do
+                if entry.type == "file" and entry.name:match("%.lua$") then files[#files + 1] = entry.path end
+            end
+        else
+            files[#files + 1] = item
+        end
+    end
+    table.sort(files)
+    return files
+end
+
+-- The placeholders of a text, as a sorted set and as "{a} {b}".
+local function placeholders(text)
+    local set, list = {}, {}
+    local plain = text:gsub("{{", ""):gsub("}}", "")
+    for name in plain:gmatch("{([%a_][%w_]*)}") do
+        if not set[name] then
+            set[name] = true
+            list[#list + 1] = name
+        end
+    end
+    table.sort(list)
+    for i, name in ipairs(list) do list[i] = "{" .. name .. "}" end
+    return set, table.concat(list, " ")
+end
+
+local function show(text)
+    return '"' .. text:gsub('[\\"]', "\\%0"):gsub("\n", "\\n"):gsub("\t", "\\t"):gsub("\r", "\\r") .. '"'
+end
+
+-- The lines of a text as it shows, placeholders taken out.
+local function lines(text)
+    local plain = text:gsub("{{", "{"):gsub("}}", "}"):gsub("{[%a_][%w_]*}", "")
+    local list = {}
+    for line in (plain .. "\n"):gmatch("([^\n]*)\n") do list[#list + 1] = line end
+    return list
+end
+
+---Checks catalogs and returns their problems, one line each, sorted;
+---empty when all is well. It reports placeholders that differ from the
+---source's (a plural form may leave one out), a plural without `other`
+---or with a category CLDR does not have, and, unless `opts.width` is
+---false, **a translation with another number of lines than its source or
+---a line wider than the source's** (`utf8.width`, placeholders not
+---counted): a translation takes the same space as its source. With
+---`opts.source` (a file, a directory or a list of them), the `.lua` files
+---are read for calls to the translator (`opts.names`, default `{"t"}`)
+---with a literal text, which gives missing and stale entries and plural
+---forms to measure against.
+---
+---```lua
+---test("translations fit", function()
+---    test.eq(i18n.check({es = require("locales.es")}, {source = "src"}), {})
+---end)
+---```
+---@param catalogs table<string, table>
+---@param opts? {source?: string|string[], names?: string[], width?: boolean}
+---@return string[] problems
+function i18n.check(catalogs, opts)
+    if type(catalogs) ~= "table" then
+        error(("bad argument #1 to 'i18n.check' (table expected, got %s)"):format(type(catalogs)), 2)
+    end
+    opts = opts or {}
+    for k in pairs(opts) do
+        if not CHECK_OPTIONS[k] then error(("i18n.check: unknown option '%s'"):format(tostring(k)), 2) end
+    end
+    local utf8 = require("@std.utf8")
+    local found
+    if opts.source ~= nil then
+        local fs = require("@std.fs")
+        found = {}
+        for _, file in ipairs(source_files(opts.source, fs)) do
+            local src = fs.read(file)
+            if src then scan(src, opts.names or {"t"}, found) end
+        end
+    end
+
+    local problems = {}
+    local function problem(language, text, message)
+        problems[#problems + 1] = {language, text, ("%s: %s: %s"):format(language, show(text), message)}
+    end
+
+    -- A translation against its source text: lines and widths.
+    local function fits(language, key, translation, source, what)
+        if opts.width == false then return end
+        local got, want = lines(translation), lines(source)
+        if #got ~= #want then
+            problem(language, key, ("%d line(s)%s, the source %d"):format(#got, what, #want))
+            return
+        end
+        for i = 1, #got do
+            local wide, limit = utf8.width(got[i]), utf8.width(want[i])
+            if wide > limit then
+                problem(language, key, ("line %d%s is %d columns, the source %d"):format(i, what, wide, limit))
+            end
+        end
+    end
+
+    for language, catalog in pairs(catalogs) do
+        if type(catalog) ~= "table" then error(("i18n.check: catalogs: a table expected for %s"):format(tostring(language)), 2) end
+        for key, entry in pairs(catalog) do
+            if key == "plural" and type(entry) == "function" then
+                -- the catalog's own rule
+            elseif type(key) ~= "string" then
+                problem(language, tostring(key), "a text expected as the key")
+            elseif found and found[key] == nil then
+                problem(language, key, "not in the source")
+            elseif type(entry) == "string" then
+                if found and type(found[key]) == "table" then
+                    problem(language, key, "a plural in the source, a table of forms expected")
+                else
+                    local _, want = placeholders(key)
+                    local _, got = placeholders(entry)
+                    if got ~= want then
+                        problem(language, key, ("placeholders %s, the source has %s"):format(got, want))
+                    end
+                    fits(language, key, entry, key, "")
+                end
+            elseif type(entry) == "table" then
+                local forms_of = found and found[key]
+                if forms_of == true then
+                    problem(language, key, "not a plural in the source, a string expected")
+                else
+                    if entry.other == nil then problem(language, key, "a plural without other") end
+                    local source_set, source_list = placeholders(type(forms_of) == "table"
+                        and forms_of[1] .. " " .. forms_of[2] or key)
+                    local categories = {}
+                    for category in pairs(entry) do categories[#categories + 1] = tostring(category) end
+                    table.sort(categories)
+                    for _, category in ipairs(categories) do
+                        local form = entry[category]
+                        if not CATEGORIES[category] then
+                            problem(language, key, ("%s is no CLDR category"):format(category))
+                        elseif type(form) ~= "string" then
+                            problem(language, key, ("%s: a string expected"):format(category))
+                        else
+                            local set, list = placeholders(form)
+                            for name in pairs(set) do
+                                if not source_set[name] then
+                                    problem(language, key, ("placeholders %s in %s, the source has %s"):format(
+                                        list, category, source_list))
+                                    break
+                                end
+                            end
+                            -- Measured only against forms the source shows.
+                            if type(forms_of) == "table" then
+                                fits(language, key, form, category == "one" and forms_of[1] or forms_of[2],
+                                    " of " .. category)
+                            end
+                        end
+                    end
+                end
+            else
+                problem(language, key, ("a string or a table of plural forms expected, got %s"):format(type(entry)))
+            end
+        end
+        if found then
+            for text in pairs(found) do
+                if catalog[text] == nil then problem(language, text, "missing") end
+            end
+        end
+    end
+    table.sort(problems, function(a, b)
+        if a[1] ~= b[1] then return a[1] < b[1] end
+        if a[2] ~= b[2] then return a[2] < b[2] end
+        return a[3] < b[3]
+    end)
+    for i, p in ipairs(problems) do problems[i] = p[3] end
+    return problems
+end
+
 return i18n
