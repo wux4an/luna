@@ -23,7 +23,7 @@ Every task: a failing check first, the suites it touches green
     script run inside the binary formats with `code_format`; all in
     `env -i`.
   - Verify: `sh tests/run.sh luals`.
-- [ ] **T4: @std for LuaLS** (src/cmd/lib/luals/plugin.lua, config.lua, the library install)
+- [x] **T4: @std for LuaLS** (src/luals/plugin.lua, the library install; the settings are T5's)
   - Acceptance: a fixture with `require("@std.fs")` and `require("std.json")`
     has no undefined-module report; a wrong argument to `fs.read` is
     reported (types known); the project's own modules resolve as in

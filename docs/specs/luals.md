@@ -72,11 +72,14 @@ lib/luna/tools/luals/
   luna/                       Luna's own files (below)
 ```
 
-- `luna/library/`: the `@std` modules' annotated Lua (the `---@meta`
-  stubs and the Lua modules), so LuaLS knows every `@std` function.
-- `luna/plugin.lua`: a LuaLS plugin whose `ResolveRequire` maps
-  `@std.x` and `std.x` to `luna/library/`, and a project's modules as
-  `luna run` finds them (`<entry dir>/?.lua`, `lib/?.lua`).
+- `luna/library/@std/`: the `@std` modules' annotated Lua (the `---@meta`
+  stubs, the Lua modules, their submodules and internal parts), so LuaLS
+  knows every `@std` function; `require("@std.x")` resolves there by
+  LuaLS's own `?.lua` rule.
+- `luna/plugin.lua` (from `src/luals/plugin.lua`, not embedded in luna:
+  it runs inside LuaLS): its `ResolveRequire` maps `std.x` to the same
+  file. A project's modules resolve by LuaLS's default rules, as
+  `luna run` finds them (checked by the suite).
 - `luna/config.lua`: the settings luna passes (`runtime.version` = the
   runtime's Lua, 5.1 today; the library; the plugin), so a project
   needs no `.luarc.json` for luna to work.
@@ -107,7 +110,7 @@ sh tests/run.sh luals      # the new suite
 ```
 scripts/xmake/luals.lua      the source list and the build (luna cc/c++)
 src/cmd/lib/luals.lua        finding and spawning it
-src/cmd/lib/luals/           Luna's files installed into luna/ (plugin, config, scripts)
+src/luals/                   Luna's files installed into luna/ (plugin, the tools' scripts)
 tests/luals/run.sh           the suite: build, run, cross under qemu
 tests/luals/fixtures/        small projects: @std requires, a type error
 ```
