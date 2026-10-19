@@ -7,7 +7,7 @@ Every task: a failing test first, the suites it touches green
   - Acceptance: `sql.open("sqlite:…")` and `":memory:"`; `sql.use` with a
     fake driver; the SQLite driver's run/all/exec/transaction/errors/
     introspection.
-- [ ] **T2: tables and DDL** (internal/schema.lua)
+- [x] **T2: tables and DDL** (internal/schema.lua)
   - Acceptance: every column type and option to DDL under each
     protection setting; relations declared; bad declarations raise.
 - [ ] **T3: queries** (internal/query.lua, internal/compile.lua; sql.pick, like escaping)

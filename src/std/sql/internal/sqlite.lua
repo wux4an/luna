@@ -48,6 +48,7 @@ M.dialect = {
     single_writer = true,
     transactional_ddl = true,
     like_case = "insensitive",
+    strict_suffix = " STRICT",
     max_variables = function(conn) return conn:limit("variables") end,
 }
 

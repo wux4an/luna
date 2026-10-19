@@ -111,6 +111,17 @@ Relations: `has_many(name, table, key)`, `belongs_to(name, table, key)`,
 …, to = …})`. A relation named like a column raises. Tables referenced by
 name are resolved by `sql.open` (an unknown name raises there).
 
+### The DDL
+
+`db:ddl(table)` gives the statements the database's dialect would run to
+create a table (`CREATE TABLE`, then its indexes), the way `q:sql()`
+shows a query: columns in a fixed order (the primary key first, then by
+name), every constraint named (`<table>_<column>_check`,
+`<table>_<column>_enum`, `<table>_<column>_boolean`, `<table>_<column>_json`,
+`<table>_<column>_uuid`, `<table>_<column>_time` for the fixed time
+format), indexes named `<table>_<columns>_index`. `sync` and `diff` run
+and write these.
+
 ### Defaults
 
 A constant default goes into the DDL (`DEFAULT 'reader'`) and is filled
