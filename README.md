@@ -221,7 +221,7 @@ built main (linux/amd64, speed) 332 KB in 8.0 s
 Every function that can fail returns `nil, message, code`, Go style: use
 `assert(...)`, or branch on a stable code (`if code == "not_found" then`).
 
-Planned: a GUI and more, after the first pre-release ([roadmap](#status)).
+Planned: a GUI and more, for the beta ([roadmap](#status)).
 
 ### HTTP
 
@@ -377,8 +377,8 @@ expect breaking changes.
 | | |
 |---|---|
 | ✅ Done | `luna run` and `luna test` (with `--watch`, snapshots, `--bench`), `luna build` (projects, several targets, reproducible), `luna init`, `luna cc`/`c++` and LLVM tools, 57 `@std` modules (system, data, crypto, text and formats, the toolbox: `regex`, `peg`, `datetime`, `tty`, `cli`, `log`…, `async`, `net`, `url`, `tls`, `compress`, `http`, `archive`, `sqlite` and `sql`), Linux amd64/arm64/rv64, self-hosting |
-| 🚧 Next | `luna task` (tasks in `Luna.toml`) |
-| 🗺️ Planned | dependencies (`luna add`), `luna doc`/`fmt`/`lint`/`lsp`, the rest of `@std` (a GUI; pre-release 2), Windows, macOS and WebAssembly targets |
+| 🚧 Next | `luna lint`, `fmt`, `lsp` and `doc`; then `luna task`, `tidy` and `add` |
+| 🗺️ Planned | the rest of `@std` (a GUI; the beta), Windows, macOS and WebAssembly targets |
 
 Feature specs live in [`docs/specs/`](docs/specs/).
 
