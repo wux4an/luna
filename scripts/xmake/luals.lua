@@ -149,6 +149,9 @@ end
 -- whatever is left over is removed):
 --   bin/lua-language-server, bin/main.lua (LuaLS's bootstrap)
 --   main.lua, changelog.md (its version), LICENSE, script/, locale/, meta/
+--   luna/plugin.lua (src/luals/), luna/library/@std/: every @std module's
+--   Lua (src/std/<m>/<m>.lua as @std/<m>.lua, its submodules and internal
+--   parts below @std/<m>/), the stubs of native ones included
 function install(binary)
     local root = src_root()
     local dest = path.join(os.projectdir(), "lib/luna/tools/luals")
@@ -162,6 +165,17 @@ function install(binary)
     for _, dir in ipairs({"script", "locale", "meta"}) do
         for _, file in ipairs(os.files(path.join(root, dir, "**"))) do
             files[path.unix(path.relative(file, root))] = file
+        end
+    end
+    local project = os.projectdir()
+    files["luna/plugin.lua"] = path.join(project, "src/luals/plugin.lua")
+    for _, dir in ipairs(os.dirs(path.join(project, "src/std/*"))) do
+        local name = path.filename(dir)
+        for _, file in ipairs(table.join(os.files(path.join(dir, "*.lua")), os.files(path.join(dir, "internal/*.lua")))) do
+            local relative = path.unix(path.relative(file, dir))
+            local target = relative == name .. ".lua" and ("@std/" .. name .. ".lua")
+                or ("@std/" .. name .. "/" .. relative)
+            files["luna/library/" .. target] = file
         end
     end
     for relative, file in pairs(files) do

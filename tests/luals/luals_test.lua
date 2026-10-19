@@ -47,6 +47,41 @@ test("--check reports a planted type error", function()
     test.eq(codes, {"param-type-mismatch:5"})
 end)
 
+-- --check with luna's settings: Lua 5.1, @std as a library, luna's plugin.
+local function check(dir)
+    local config = DIR .. "/config.json"
+    assert(fs.write(config, json.encode({
+        ["runtime.version"] = "Lua 5.1",
+        ["workspace.library"] = {HOME .. "/luna/library"},
+        ["runtime.plugin"] = HOME .. "/luna/plugin.lua",
+    })))
+    local logs = DIR .. "/log-" .. dir:gsub("[^%w]", "_")
+    run({"--check=" .. assert(fs.absolute(dir)), "--check_format=json", "--configpath=" .. config,
+        "--logpath=" .. logs, "--metapath=" .. DIR .. "/meta"})
+    local report = json.decode(fs.read(logs .. "/check.json") or "{}") or {}
+    local codes = {}
+    for _, diagnostics in pairs(report) do
+        for _, d in ipairs(diagnostics) do codes[#codes + 1] = d.code .. ":" .. (d.range.start.line + 1) end
+    end
+    table.sort(codes)
+    return codes
+end
+
+test("@std is known by both of its names", function()
+    test.eq(check("tests/luals/fixtures/std"), {"param-type-mismatch:5", "undefined-field:5"})
+end)
+
+test("a project's modules resolve as luna run finds them", function()
+    test.eq(check("tests/luals/fixtures/project"), {"param-type-mismatch:4"})
+end)
+
+test("the library holds every @std module and its parts", function()
+    for _, path in ipairs({"@std/fs.lua", "@std/json.lua", "@std/cli.lua", "@std/cli/internal/locales.lua",
+                           "@std/compress/gzip.lua", "@std/sql/internal/schema.lua", "@std/i18n/internal/plural.lua"}) do
+        test.ok(fs.is_file(HOME .. "/luna/library/" .. path), path)
+    end
+end)
+
 test("a script runs inside it, with its formatter", function()
     local script = DIR .. "/format.lua"
     assert(fs.write(script, 'local cf = require "code_format"\n'
