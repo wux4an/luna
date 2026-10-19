@@ -17,7 +17,7 @@ commit.
     negotiation tag → language → source; never raises on a missing entry
     or value; annotations and examples.
   - Verify: the std test, also as a built binary.
-- [ ] **T3: `i18n.check`** (src/std/i18n/i18n.lua, tests/std/i18n_test.lua)
+- [x] **T3: `i18n.check`** (src/std/i18n/i18n.lua, tests/std/i18n_test.lua)
   - Acceptance: missing and extra entries (source files scanned for
     `t("…")`, other names by option), placeholders that differ, a plural
     without `other`, lines wider than the source or a different number of
