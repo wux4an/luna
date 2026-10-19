@@ -548,15 +548,15 @@ function Connection:transaction(fn, opts)
         finish()
         error("sqlite: transaction: the transaction was ended inside its function (COMMIT or ROLLBACK by hand)", 2)
     end
+    if results[2] == nil and n >= 3 and results[3] ~= nil then
+        rollback()                        -- fn's own failure: its values win
+        finish()
+        return unpack(results, 2, n)
+    end
     if level.failure then                 -- a failure inside, caught by fn: never committed
         rollback()
         finish()
         return nil, level.failure[1], level.failure[2], level.failure[3]
-    end
-    if results[2] == nil and n >= 3 and results[3] ~= nil then
-        rollback()
-        finish()
-        return unpack(results, 2, n)
     end
     local ok, message, code, detail
     if outer then
