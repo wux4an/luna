@@ -394,6 +394,21 @@ task("bundle")
         description = "Installs a target bundle <arch>-linux-musl from Alpine's packages.",
         options = {{nil, "arch", "v", "x86_64", "Architecture (x86_64, aarch64, riscv64, ...)."}}})
 
+-- LuaLS for another target (docs/specs/luals.md): build/luals/<triple>/,
+-- compiled by ./luna with that target's bundle (`xmake bundle <arch>` first).
+task("luals")
+    set_category("plugin")
+    on_run(function ()
+        import("core.base.option")
+        import("luals", {rootdir = path.join(os.projectdir(), "scripts/xmake")})
+        local arch = option.get("arch")
+        print(luals.build(arch .. "-unknown-linux-musl", path.join(os.projectdir(), "luna")))
+    end)
+    set_menu({
+        usage = "xmake luals [arch]",
+        description = "Compiles LuaLS for <arch>-linux-musl into build/luals/<triple>/.",
+        options = {{nil, "arch", "v", "aarch64", "Architecture (x86_64, aarch64, riscv64)."}}})
+
 -- The tests: tests/run.sh, every suite unless a selection is given
 -- (`xmake smoke std:yaml build`; see tests/README.md).
 task("smoke")

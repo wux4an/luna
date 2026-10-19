@@ -7,7 +7,10 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 luna="${LUNA:-$root/luna}"
 cd "$root"
 
-if env -i LUNA="$luna" "$luna" test tests/luals; then
+# The cross binaries (xmake luals <arch>) run under qemu when it is there.
+qemu_aarch64="$(command -v qemu-aarch64 || true)"
+qemu_riscv64="$(command -v qemu-riscv64 || true)"
+if env -i LUNA="$luna" QEMU_AARCH64="$qemu_aarch64" QEMU_RISCV64="$qemu_riscv64" "$luna" test tests/luals; then
     echo; echo "all luals tests passed"
 else
     echo; echo "luals test(s) failed"; exit 1
