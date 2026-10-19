@@ -119,7 +119,7 @@ shows a query: columns in a fixed order (the primary key first, then by
 name), every constraint named (`<table>_<column>_check`,
 `<table>_<column>_enum`, `<table>_<column>_boolean`, `<table>_<column>_json`,
 `<table>_<column>_uuid`, `<table>_<column>_time` for the fixed time
-format), indexes named `<table>_<columns>_index`. `sync` and `diff` run
+format; a table's `checks` are `<table>_check_<name>`), indexes named `<table>_<columns>_index`. `sync` and `diff` run
 and write these.
 
 ### Defaults
@@ -636,6 +636,27 @@ Runs as a binary on the three targets.
    renames as drop + add; missing rebuild steps; `require` in embedded
    migrations; options colliding with named values; and many smaller
    gaps. This version answers each as described above.
+
+8. An adversarial review of the code found: update and delete that
+   dropped joins, limits and orders (they now filter by a key IN
+   subquery); `sql_read` running BEGIN or a setting PRAGMA (refused);
+   read transactions that could write on one connection (query_only
+   around them); two `db`s of one file in one task meeting busy (an
+   error now); a hang when @std.async loads inside a transaction (the
+   main code is one owner, `async._main`); limits in a belongs_to `with`,
+   left joins of has_many/has_one and groups in `with` (they raise; a
+   join on has_one is an EXISTS, so rows never repeat); column and table
+   checks of one name (table checks are `<table>_check_<name>`); foreign
+   keys ignoring the protection; invalid dates, offsets, leap seconds
+   and non-finite times taken; JSON null read as @std.json's; upsert
+   overwriting columns not given; increments on text; `?` inside
+   literals counted as values; SQLite's own text in dialect-neutral code
+   (now the dialect's: `now_default`, `like_escape`, `explain`, `limit`,
+   `checks`, `read_only_sql`, `read_write_sql`, `foreign_keys`,
+   `foreign_key_check`). Each has a test ("review") that failed before
+   its fix. Left as it is: a Lua table cannot hold `nil`, so
+   `where{a = x, b = nil_value}` is `where{a = x}`: only an empty `where{}`
+   is caught; programs check their inputs (`sql.pick`).
 
 ## Open questions
 
