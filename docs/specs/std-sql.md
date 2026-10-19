@@ -667,8 +667,9 @@ Runs as a binary on the three targets.
 - None.
 9. `sync` and `diff` (T9): the comparison is structural (columns' type,
    NULL, default without its parentheses and key position; the sets of
-   unique columns, foreign keys and named checks; STRICT; AUTOINCREMENT),
-   never the stored text, which `ADD COLUMN` and renames rewrite. Indexes
+   unique columns, foreign keys and named checks; STRICT; AUTOINCREMENT;
+   a JSON default by the value its literal holds, as @std.json writes an
+   object's keys in no fixed order), never the stored text, which `ADD COLUMN` and renames rewrite. Indexes
    named `<table>_…_index` (also under `renamed_from`) belong to the
    schema: changed ones are recreated, undeclared ones dropped; other
    indexes are the program's and survive rebuilds. A column is added

@@ -1180,6 +1180,33 @@ test.describe("sync and diff", function()
         test.eq(columns(b, "t"), {"id", "x"})
     end)
 
+    test("review: a JSON default compares by value, not by the order its keys were written in", function()
+        local t = sql.table("t", {id = sql.id(), j = sql.json{default = {a = 1, b = 2}}})
+        local db = assert(sql.open("sqlite::memory:", {schema = {t}}))
+        -- the table made with the same object, its keys in the other order
+        local written = require("@std.json").encode({a = 1, b = 2})
+        local other = written == '{"a":1,"b":2}' and '{"b":2,"a":1}' or '{"a":1,"b":2}'
+        local ddl = db:ddl(t)[1]
+        assert(db:sql((ddl:gsub(written:gsub("%p", "%%%0"), (other:gsub("%%", "%%%%"))))))
+        local stored = assert(db:sql_read("SELECT dflt_value AS d FROM pragma_table_info('t') WHERE name = 'j'"))[1].d
+        test.eq(stored, "'" .. other .. "'")
+        test.eq(assert(db:sync()), {applied = {}, pending = {}, lost = {}})
+    end)
+
+    test("review: a rebuild that leaves rows without the row they refer to fails, and nothing changes", function()
+        local users = sql.table("users", {id = sql.id()})
+        local posts = sql.table("posts", {id = sql.id(), author_id = sql.ref("users")})
+        local db = assert(sql.open("sqlite::memory:", {schema = {users, posts}}))
+        assert(db:sql('CREATE TABLE "users" ("id" INTEGER PRIMARY KEY) STRICT'))
+        assert(db:sql('CREATE TABLE "posts" ("id" INTEGER PRIMARY KEY, "author_id" INTEGER NOT NULL) STRICT'))
+        assert(db:sql('INSERT INTO "posts" ("author_id") VALUES (7)'))
+        local ok, message, code, detail = db:sync()
+        test.eq({ok, code, detail}, {nil, "constraint", "foreign_key"})
+        test.ok(message:find("posts", 1, true), message)
+        test.eq(#assert(db:sql_read("SELECT * FROM pragma_foreign_key_list('posts')")), 0)
+        test.eq(assert(db:sql_read("PRAGMA foreign_keys")), {{foreign_keys = 1}})
+    end)
+
     test("diff writes a migration whose up makes the schema, and down undoes it", function()
         local users, posts = v1()
         local path = temp_dir() .. "/s.db"
