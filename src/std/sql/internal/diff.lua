@@ -5,6 +5,7 @@
 -- carries its statements both ways, so `diff` writes them as a migration
 -- and `sync` runs them. Internal.
 
+local json = require("@std.json")
 local schema = require("@std.sql.internal.schema")
 
 local M = {}
@@ -50,7 +51,8 @@ local function declared(t, dialect)
         local col = t.columns[cname]
         local sql_type = col.kind == "id" and dialect.types.id:match("^(%S+)") or schema.sql_type(col, dialect)
         d.columns[cname] = {type = upper(sql_type), null = col.kind == "id" or schema.nullable(t, col),
-                            default = bare(schema.default_sql(col, dialect)), primary = pk[cname] or 0}
+                            default = bare(schema.default_sql(col, dialect)), primary = pk[cname] or 0,
+                            kind = col.kind}
         if col.opts.unique and col.kind ~= "id" then d.uniques[cname] = true end
         if col.kind == "id" and col.opts.autoincrement then d.autoincrement = true end
         if col.kind == "ref" then
@@ -81,11 +83,33 @@ local function stored(s)
     return d
 end
 
+local function same_value(a, b)
+    if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+    for k, v in pairs(a) do if not same_value(v, b[k]) then return false end end
+    for k in pairs(b) do if a[k] == nil then return false end end
+    return true
+end
+
+-- Whether two defaults are the same: as text, or for JSON as the value
+-- their literals hold (an object's keys may be written in any order).
+local function same_default(want, have, kind)
+    if want == have then return true end
+    if kind ~= "json" or not want or not have then return false end
+    local function decoded(sql)
+        local body = sql:match("^'(.*)'$")
+        if not body then return nil end
+        local ok, v = pcall(json.decode, (body:gsub("''", "'")))
+        return ok and {v} or nil
+    end
+    local a, b = decoded(want), decoded(have)
+    return a ~= nil and b ~= nil and same_value(a[1], b[1])
+end
+
 local function column_changes(want, have)
     local out = {}
     if want.type ~= have.type then out[#out + 1] = ("type %s to %s"):format(have.type, want.type) end
     if want.null ~= have.null then out[#out + 1] = want.null and "NOT NULL to NULL" or "NULL to NOT NULL" end
-    if want.default ~= have.default then out[#out + 1] = "default" end
+    if not same_default(want.default, have.default, want.kind) then out[#out + 1] = "default" end
     if want.primary ~= have.primary then out[#out + 1] = "primary key" end
     return out
 end
