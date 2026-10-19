@@ -3,6 +3,7 @@
 local cli = require("@std.cli")
 local config = require("luna.cmd.lib.config")
 local fs = require("@std.fs")
+local t = require("luna.cmd.lib.i18n")
 local templates = require("luna.cmd.init.templates")
 
 
@@ -84,25 +85,26 @@ local function init(options)
     local dir = options.dir or "."
     local info = fs.stat(dir)
     if info and info.type ~= "dir" then
-        fail(dir .. ": not a directory")
+        fail(t("{path}: not a directory", {path = dir}))
     end
     local target = absolute(dir)
 
     local name = options.name or basename(target)
     if not config.valid_name(name) then
         if options.name then
-            fail(("invalid package name %q: it must match [a-z][a-z0-9_-]* (at most 64 characters)"):format(name))
+            fail(t("invalid package name {name}: it must match [a-z][a-z0-9_-]* (at most 64 characters)",
+                {name = ("%q"):format(name)}))
         end
-        fail(("the directory name %q is not a valid package name ([a-z][a-z0-9_-]*, at most 64 characters): "
-            .. "use --name <name>"):format(name))
+        fail(t("the directory name {name} is not a valid package name ([a-z][a-z0-9_-]*, at most 64 characters): "
+            .. "use --name <name>", {name = ("%q"):format(name)}))
     end
 
     local base = existing(target)
     local project = config.find(base)
     if project == target then
-        fail(("%s is already a project (it has a %s)"):format(dir, config.FILE))
+        fail(t("{path} is already a project (it has a {file})", {path = dir, file = config.FILE}))
     elseif project then
-        fail(("%s is already inside the project at %s"):format(dir, project))
+        fail(t("{path} is already inside the project at {project}", {path = dir, project = project}))
     end
 
     local files = templates.files(name)
@@ -113,7 +115,7 @@ local function init(options)
         end
     end
     if #conflicts > 0 then
-        fail("these files already exist, nothing was written:\n  " .. table.concat(conflicts, "\n  "))
+        fail(t("these files already exist, nothing was written:") .. "\n  " .. table.concat(conflicts, "\n  "))
     end
     local git = options.git and not inside_git(base)
 
@@ -132,15 +134,16 @@ local function init(options)
         end
     end
 
-    local lines = {("created project %q in %s"):format(name, dir == "." and "the current directory" or dir)}
+    local lines = {dir == "." and t("created project {name} in the current directory", {name = ("%q"):format(name)})
+        or t("created project {name} in {path}", {name = ("%q"):format(name), path = dir})}
     for _, file in ipairs(files) do
         lines[#lines + 1] = "  " .. file[1]
     end
     if git then
-        lines[#lines + 1] = "  .git/  (an empty git repository)"
+        lines[#lines + 1] = "  .git/  " .. t("(an empty git repository)")
     end
     lines[#lines + 1] = ""
-    lines[#lines + 1] = "next steps:"
+    lines[#lines + 1] = t("next steps:")
     if dir ~= "." then
         lines[#lines + 1] = "  cd " .. dir
     end
@@ -150,11 +153,11 @@ local function init(options)
     io.stdout:write(table.concat(lines, "\n"), "\n")
 end
 
-return cli.command("init [dir]", "Create a project (Luna.toml, src/, tests/)", {
-    name = cli.string("--name", "package name (default: the directory's name)"),
-    no_git = cli.flag("--no-git", "do not create a git repository"),
+return cli.command("init [dir]", t("Create a project (Luna.toml, src/, tests/)"), {
+    name = cli.string("--name", t("package name (default: the directory's name)")),
+    no_git = cli.flag("--no-git", t("do not create a git repository")),
 }, function(ctx)
     init({dir = ctx.args.dir, name = ctx.flags.name, git = not ctx.flags.no_git})
-end):arg("dir", "where (default: the current directory; created if missing)")
-    :example("luna init hello", "a project in ./hello")
-    :epilog("Existing files are never overwritten.")
+end):arg("dir", t("where (default: the current directory; created if missing)"))
+    :example("luna init hello", t("a project in ./hello"))
+    :epilog(t("Existing files are never overwritten."))

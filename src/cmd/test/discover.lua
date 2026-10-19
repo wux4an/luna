@@ -53,7 +53,7 @@ function discover.files(paths, bench)
     for _, path in ipairs(paths) do
         local info = fs.stat(path)
         if not info then
-            return nil, "does not exist: " .. path
+            return nil, require("luna.cmd.lib.i18n")("does not exist: {path}", {path = path})
         end
         if info.type == "dir" then
             local ok, err = walk(path, found, bench and discover.is_bench or discover.is_test)

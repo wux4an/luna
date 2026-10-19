@@ -3,6 +3,7 @@
 -- relocatable object.
 local fs = require("@std.fs")
 local internal = require("luna.internal")
+local t = require("luna.cmd.lib.i18n")
 local jobs = require("luna.cmd.build.jobs")
 
 local runtime = {}
@@ -34,7 +35,7 @@ function runtime.cache_dir(getenv)
     if home and home ~= "" then
         return home .. "/.cache/luna"
     end
-    return nil, "nowhere to put the cache: set LUNA_CACHE_DIR (or HOME)"
+    return nil, t("nowhere to put the cache: set LUNA_CACHE_DIR (or HOME)")
 end
 
 function runtime.source_dir()
@@ -88,7 +89,7 @@ local function cached_object(target, mode, options, spec)
     options = options or {}
     local bundle = internal.prefix() .. "/lib/luna/targets/" .. target.triple
     if not fs.exists(bundle .. "/luna.cfg") then
-        return nil, ("target not installed: %s (missing %s)"):format(target.triple, bundle)
+        return nil, t("target not installed: {triple} (missing {path})", {triple = target.triple, path = bundle})
     end
     local cache, cache_err = runtime.cache_dir(options.getenv)
     if not cache then
@@ -136,7 +137,7 @@ local function cached_object(target, mode, options, spec)
     local compiled, failed = jobs.run(compile_jobs)
     if not compiled then
         fs.remove(work, {recursive = true})
-        return nil, ("compiling %s failed: %s (see the error above)"):format(spec.label, spec.sources[failed])
+        return nil, t("compiling {what} failed: {file} (see the error above)", {what = spec.label, file = spec.sources[failed]})
     end
 
     local joined = ("%s/%s.o"):format(work, spec.name)
@@ -147,7 +148,7 @@ local function cached_object(target, mode, options, spec)
     end
     if not jobs.run({link}, 1) then
         fs.remove(work, {recursive = true})
-        return nil, ("linking %s failed (see the error above)"):format(spec.label)
+        return nil, t("linking {what} failed (see the error above)", {what = spec.label})
     end
 
     ok, err = fs.mkdir(final_dir, {parents = true})
@@ -189,10 +190,10 @@ function runtime.object(target, mode, options)
     local source_dir = runtime.source_dir()
     local files = files_under(source_dir)
     if not files then
-        return nil, "runtime sources missing in " .. source_dir
+        return nil, t("runtime sources missing in {path}", {path = source_dir})
     end
     return cached_object(target, mode, options, {
-        name = "runtime", label = "the runtime", root = source_dir,
+        name = "runtime", label = t("the runtime"), root = source_dir,
         sources = runtime.std_sources(files), inputs = inputs_of(source_dir, files, ""),
         includes = {source_dir},
     })
@@ -252,17 +253,17 @@ function runtime.std_build_conf(text)
             local directive, rest = line:match("^(%S+)%s*(.*)$")
             local list = ({define = "defines", include = "includes", source = "sources"})[directive]
             if not list then
-                return fail(("unknown directive '%s'"):format(directive))
+                return fail(t("unknown directive '{name}'", {name = directive}))
             elseif rest == "" then
                 return fail(directive .. " needs a value")
             elseif rest:find("%s") then
                 return fail(directive .. " takes one " .. (directive == "define" and "value" or "path"))
             elseif directive == "define" then
                 if not rest:match("^[%a_][%w_]*$") and not rest:match("^[%a_][%w_]*=") then
-                    return fail(("invalid define '%s'"):format(rest))
+                    return fail(t("invalid define '{define}'", {define = rest}))
                 end
             elseif not inside(rest) then
-                return fail("path leaves the module: " .. rest)
+                return fail(t("path leaves the module: {path}", {path = rest}))
             end
             table.insert(conf[list], rest)
         end
@@ -283,7 +284,7 @@ function runtime.std_build(root, files, conf)
     if #conf.sources > 0 then
         for _, source in ipairs(conf.sources) do
             if not present[source] then
-                return nil, "build.conf: no such source: " .. source
+                return nil, "build.conf: " .. t("no such source: {path}", {path = source})
             end
         end
         build.sources = conf.sources
@@ -297,7 +298,7 @@ function runtime.std_build(root, files, conf)
             end
         end
         if not found then
-            return nil, "build.conf: no such directory: " .. dir
+            return nil, "build.conf: " .. t("no such directory: {path}", {path = dir})
         end
         build.includes[#build.includes + 1] = root .. "/" .. dir
     end
@@ -313,7 +314,7 @@ function runtime.std_object(name, target, mode, options)
     local root = std_dir .. "/" .. name
     local files = files_under(root)
     if not files or not fs.is_file(root .. "/native.c") then
-        return nil, ("native module not installed: @std.%s (missing %s/native.c)"):format(name, root)
+        return nil, t("native module not installed: @std.{name} (missing {path})", {name = name, path = root .. "/native.c"})
     end
     local source_dir = runtime.source_dir()
     local inputs = inputs_of(root, files, name .. "/")

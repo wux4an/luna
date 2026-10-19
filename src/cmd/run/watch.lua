@@ -7,6 +7,7 @@ local from_cwd = require("luna.cmd.lib.paths").from_cwd
 local fs = require("@std.fs")
 local internal = require("luna.internal")
 local process = require("@std.process")
+local t = require("luna.cmd.lib.i18n")
 
 local function fail(message)
     require("luna.cmd.lib.ui").fail("run", message)
@@ -26,8 +27,8 @@ return function(options)
     if rest[1] == nil or rest[1] == "--" then
         local root = config.find(".")
         if not root then
-            fail("no script and no Luna.toml in this directory or above: "
-                .. "pass a file (luna run --watch app.lua) or create a project (luna init)")
+            fail(t("no script and no Luna.toml in this directory or above: "
+                .. "pass a file (luna run --watch app.lua) or create a project (luna init)"))
         end
         local project, err = config.load(root)
         if not project then
@@ -126,10 +127,6 @@ return function(options)
         process.kill(-child.pid, "KILL")
     end
 
-    local function plural(count, word)
-        return ("%d %s%s"):format(count, word, count == 1 and "" or "s")
-    end
-
     start()
     local reported = false
     while true do
@@ -138,18 +135,18 @@ return function(options)
         if not reported and not child:running() then
             local result = assert(child:wait())
             late = late or read_trace()
-            local how = result.code and ("exited with code %d"):format(result.code)
-                or ("killed by signal %s"):format(result.signal)
-            separator(("%s · watching %s"):format(how, plural(watched_count, "file")))
+            local how = result.code and t("exited with code {code}", {code = result.code})
+                or t("killed by signal {signal}", {signal = result.signal})
+            separator(how .. " · " .. t.plural("watching {n} file", "watching {n} files", watched_count))
             reported = true
         end
         if late and #events == 0 then
             events = {{path = late, kind = "modify"}}
         end
         if #events > 0 then
-            local what = #events == 1 and from_cwd(events[1].path) .. " changed"
-                or plural(#events, "file") .. " changed"
-            separator("restarting: " .. what)
+            local what = #events == 1 and t("{path} changed", {path = from_cwd(events[1].path)})
+                or t.plural("{n} file changed", "{n} files changed", #events)
+            separator(t("restarting: {what}", {what = what}))
             stop()
             start()
             reported = false

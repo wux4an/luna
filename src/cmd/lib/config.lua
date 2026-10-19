@@ -4,6 +4,7 @@ local fs = require("@std.fs")
 local internal = require("luna.internal")
 local targets = require("luna.cmd.build.targets")
 local schema = require("@std.schema")
+local t = require("luna.cmd.lib.i18n")
 local toml = require("@std.toml")
 
 local config = {}
@@ -23,7 +24,7 @@ local function clean_path(path)
     return true
 end
 
-local PATH_RULE = "must be a relative path inside the project, without . or .. components"
+local PATH_RULE = t("must be a relative path inside the project, without . or .. components")
 
 -- A package name: [a-z][a-z0-9_-]*, at most 64 characters.
 function config.valid_name(name)
@@ -32,7 +33,7 @@ end
 
 local function path_field(default)
     return schema.custom(function(value)
-        if type(value) ~= "string" then return false, "must be a string" end
+        if type(value) ~= "string" then return false, t("must be a string") end
         if not clean_path(value) then return false, PATH_RULE end
         return true
     end, nil, {default = default})
@@ -60,24 +61,24 @@ end
 local function section(fields, order, opts)
     opts = opts or {}
     opts.strict, opts.plain, opts.order = true, true, order
-    opts.messages = {required = "required table", type = "must be a table"}
+    opts.messages = {required = t("required table"), type = t("must be a table"), unknown = t("unknown key")}
     return schema.table(fields, opts)
 end
 
 local SCHEMA = schema.table({
     package = section({
         name = schema.custom(function(value)
-            if type(value) ~= "string" then return false, "must be a string" end
+            if type(value) ~= "string" then return false, t("must be a string") end
             if not config.valid_name(value) then
-                return false, "must match [a-z][a-z0-9_-]* (at most 64 characters)"
+                return false, t("must match [a-z][a-z0-9_-]* (at most 64 characters)")
             end
             return true
         end),
         version = schema.custom(function(value)
-            if type(value) ~= "string" then return false, "must be a string" end
+            if type(value) ~= "string" then return false, t("must be a string") end
             local core, rest = value:match("^(%d+%.%d+%.%d+)(.*)$")
             if not core or not (rest == "" or rest:match("^[-+][0-9A-Za-z.+-]+$")) then
-                return false, "must be MAJOR.MINOR.PATCH (e.g. 0.1.0)"
+                return false, t("must be MAJOR.MINOR.PATCH (e.g. 0.1.0)")
             end
             return true
         end),
@@ -87,10 +88,10 @@ local SCHEMA = schema.table({
         entry = path_field("src/main.lua"),
         output = path_field("dist"),
         optimize = schema.one_of({"speed", "size", "debug"},
-            {default = "speed", messages = {type = "must be speed, size or debug"}}),
+            {default = "speed", messages = {type = t("must be speed, size or debug")}}),
         targets = schema.custom(function(value)
             local list = string_list(value)
-            if not list then return false, "must be an array of strings" end
+            if not list then return false, t("must be an array of strings") end
             for _, spec in ipairs(list) do
                 local ok, target_err = targets.resolve(spec, internal.host_triple())
                 if not ok then return false, target_err end
@@ -101,16 +102,16 @@ local SCHEMA = schema.table({
     test = section({
         paths = schema.custom(function(value)
             local list = string_list(value)
-            if not list then return false, "must be an array of strings" end
+            if not list then return false, t("must be an array of strings") end
             for _, path in ipairs(list) do
                 if not clean_path(path) then return false, path .. ": " .. PATH_RULE end
             end
             return true, list
         end, nil, {default = toml.array({"tests", "src"})}),
-        timeout = whole(0, "must be a whole number of seconds, 0 or more", 60),
-        jobs = whole(0, "must be a whole number, 0 or more", 0),
+        timeout = whole(0, t("must be a whole number of seconds, 0 or more"), 60),
+        jobs = whole(0, t("must be a whole number, 0 or more"), 0),
     }, {"paths", "timeout", "jobs"}, {default = {}}),
-}, {strict = true, order = {"package", "build", "test"}, messages = {unknown = "unknown table"}})
+}, {strict = true, order = {"package", "build", "test"}, messages = {unknown = t("unknown table")}})
 
 -- decoded: the table from toml.decode -> config | nil, "Luna.toml: <problem>"
 function config.validate(decoded)

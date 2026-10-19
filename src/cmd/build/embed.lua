@@ -2,6 +2,7 @@
 -- found by resolve to the files that go into the binary.
 local fs = require("@std.fs")
 local internal = require("luna.internal")
+local t = require("luna.cmd.lib.i18n")
 
 local embed = {}
 
@@ -21,7 +22,7 @@ function embed.resolve(program)
         local where = ("%s:%d: "):format(decl.file, decl.line)
         for _, pattern in ipairs(decl.patterns) do
             if pattern:find("\n", 1, true) then
-                return nil, where .. ("embed.%s: invalid pattern %q"):format(decl.kind, pattern)
+                return nil, where .. ("embed.%s: "):format(decl.kind) .. t("invalid pattern {pattern}", {pattern = ("%q"):format(pattern)})
             end
         end
         local paths, err = internal.embed_match(decl.dir, decl.patterns)
@@ -29,7 +30,7 @@ function embed.resolve(program)
             return nil, where .. ("embed.%s: %s"):format(decl.kind, err)
         end
         if decl.kind == "file" and #paths ~= 1 then
-            return nil, where .. ('embed.file: pattern "%s" matches %d files'):format(decl.patterns[1], #paths)
+            return nil, where .. "embed.file: " .. t("pattern {pattern} matches {n} files", {pattern = ('"%s"'):format(decl.patterns[1]), n = #paths})
         end
         local entries = {}
         for _, path in ipairs(paths) do
@@ -38,7 +39,7 @@ function embed.resolve(program)
                 return nil, where .. real_err
             end
             if unsupported(absolute) then
-                return nil, where .. ("embed.%s: %s: unsupported character in the path"):format(decl.kind, absolute)
+                return nil, where .. ("embed.%s: %s: "):format(decl.kind, absolute) .. t("unsupported character in the path")
             end
             if not index_of[absolute] then
                 result.files[#result.files + 1] = {path = absolute, size = assert(fs.stat(absolute)).size}

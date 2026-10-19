@@ -29,7 +29,7 @@ commit.
     `cli.app{i18n = t}` translates an app's help; help in Spanish has the
     same lines and no wider line than in English.
   - Verify: cli tests with the locale set by option, catalogs checked.
-- [ ] **T5: luna** (src/i18n/{es,pt,fr,it,ro,ca}.lua, xmake.lua embedding, src/cmd/lib/i18n.lua, src/cmd/**, tests/build/unit/i18n_test.lua, tests/run/)
+- [x] **T5: luna** (src/i18n/{es,pt,fr,it,ro,ca}.lua, xmake.lua embedding, src/cmd/lib/i18n.lua, src/cmd/**, tests/build/unit/i18n_test.lua, tests/run/)
   - Acceptance: `LUNA_LANG` over the system's locale; every message of
     `src/cmd/` through `t`; `luna.i18n.<lang>` embedded for es, pt, fr,
     it, ro, ca; the user's
