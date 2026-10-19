@@ -4,6 +4,7 @@
 -- without N+1, a pool with one writer at a time, migrations inside the
 -- program. Any database through a driver contract; SQLite is included.
 local compile = require("@std.sql.internal.compile")
+local diff = require("@std.sql.internal.diff")
 local query = require("@std.sql.internal.query")
 local schema = require("@std.sql.internal.schema")
 local sqlite_driver = require("@std.sql.internal.sqlite")
@@ -1263,6 +1264,99 @@ function Db:migrations(migrations, opts)
     local files = migrate.files(migrations, opts.dir, 2)
     local applied = use(self, false, function(conn) return read_applied(self, conn) end) or {}
     return migrate.status(files, applied)
+end
+
+-- Sync and diff ---------------------------------------------------------------------------
+
+local SYNC = {destructive = true, drop = true}
+
+-- Checks sync's and diff's options and the driver: the tables to drop.
+local function sync_opts(self, func, opts)
+    if opts ~= nil and type(opts) ~= "table" then bad(func, "options: a table expected", 3) end
+    opts = opts or {}
+    for k in pairs(opts) do
+        if not SYNC[k] or (func == "diff" and k == "destructive") then
+            bad(func, ("unknown option '%s'"):format(tostring(k)), 3)
+        end
+    end
+    if opts.drop ~= nil and type(opts.drop) ~= "table" then bad(func, "drop: a list of table names expected", 3) end
+    for _, name in ipairs(opts.drop or {}) do
+        if type(name) ~= "string" then bad(func, "drop: a list of table names expected", 3) end
+        if diff.internal(name) then bad(func, ("drop: %s is not a table sync may drop"):format(name), 3) end
+        if self.tables[name] then bad(func, ("drop: %s is in the schema"):format(name), 3) end
+    end
+    if not self.driver.dialect.introspect then
+        error(("sql: %s: the %s driver cannot describe a database"):format(func, self.driver.name), 3)
+    end
+    return opts
+end
+
+-- Runs fn(tx) under the writer's turn in one immediate transaction with
+-- foreign keys off; `keep` false rolls it back: fn's results.
+local function schema_change(self, keep, fn)
+    local dialect = self.driver.dialect
+    return pool.with_turn(self.turn, function()
+        local conn = self.writer
+        local fk = dialect.foreign_keys and self.protect.foreign_keys
+        if fk then assert(conn:exec(dialect.foreign_keys(false))) end
+        local results
+        local ok, err = pcall(conn.transaction, conn, function(tx)
+            results = {fn(tx)}
+            if results[1] == nil or not keep then return nil, "rollback" end
+            return true
+        end, {mode = "immediate"})
+        if fk then assert(conn:exec(dialect.foreign_keys(true))) end
+        if not ok then error(err, 0) end
+        return unpack(results, 1, table.maxn(results))
+    end, self.writer)
+end
+
+---Makes the database the schema: tables, columns and indexes it lacks
+---are added, `renamed_from` renames, and what loses data (a dropped
+---column, a type change, NULL to NOT NULL without `fill`, the tables in
+---`drop`) waits for `destructive = true`. Rebuilds follow SQLite's 12
+---steps; it all runs in one transaction. The report names what was
+---applied, what is pending and what is (or would be) lost; nil, message,
+---code, detail on a failure (nothing changed).
+---
+---```lua
+---local report = assert(db:sync())
+---for _, item in ipairs(report.pending) do print("pending: " .. item) end
+---```
+---@param opts? {destructive?: boolean, drop?: string[]}
+---@return {applied: string[], pending: string[], lost: string[]}|nil
+---@return string? message
+---@return string? code
+---@return string? detail
+function Db:sync(opts)
+    check(self, "sync")
+    if rawget(self, "_base") then error("sql: sync: not inside a transaction", 2) end
+    opts = sync_opts(self, "sync", opts)
+    return schema_change(self, true, function(tx) return diff.sync(tx, self.tables, self.driver.dialect, opts) end)
+end
+
+---The text of a migration file whose `up` makes the database the schema
+---and whose `down` undoes it, steps that lose data marked
+---`-- DESTRUCTIVE: …`; the database does not change. Options: `drop`
+---(tables to drop). nil, message, code when it already matches.
+---
+---```lua
+---local text = assert(db:diff("add_role"))
+---```
+---@param name string
+---@param opts? {drop?: string[]}
+---@return string|nil
+---@return string? message
+---@return string? code
+---@return string? detail
+function Db:diff(name, opts)
+    check(self, "diff")
+    if rawget(self, "_base") then error("sql: diff: not inside a transaction", 2) end
+    if type(name) ~= "string" then bad("diff", "name: a string expected") end
+    opts = sync_opts(self, "diff", opts)
+    return schema_change(self, false, function(tx)
+        return diff.text(tx, self.tables, self.driver.dialect, name, opts.drop)
+    end)
 end
 
 ---The statements this database's dialect runs to create `t`: CREATE

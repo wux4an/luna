@@ -32,7 +32,7 @@ Every task: a failing test first, the suites it touches green
 - [x] **T8: migrations** (internal/migrate.lua)
   - Acceptance: up/down/to/status, checksums, missing files, the lock
     across two processes, foreign keys off.
-- [ ] **T9: sync and diff** (internal/diff.lua)
+- [x] **T9: sync and diff** (internal/diff.lua)
   - Acceptance: additive and destructive changes keep the data;
     `diff`'s text applied gives the schema.
 - [ ] **T10: command and logging** (internal/command.lua, sql.lua)
