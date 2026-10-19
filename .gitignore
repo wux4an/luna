@@ -47,3 +47,5 @@ package-lock.json
 # The `build` pattern above would also catch these source directories.
 !/src/cmd/build/
 !/tests/build/
+# Generated from CLDR by scripts/xmake/cldr.lua.
+/src/std/i18n/internal/plural.lua

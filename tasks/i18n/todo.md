@@ -4,7 +4,7 @@ Every task: a failing test first, the suites it touches green
 (`sh tests/run.sh std:i18n`, `std:cli`, `build`, also as a binary), one
 commit.
 
-- [ ] **T1: CLDR plural rules** (scripts/deps.lock, scripts/xmake/cldr.lua, scripts/xmake/deps.lua, .gitignore)
+- [x] **T1: CLDR plural rules** (scripts/deps.lock, scripts/xmake/cldr.lua, scripts/xmake/deps.lua, .gitignore)
   - Acceptance: `[cldr]` pins CLDR 48.2's core.zip (plurals.xml and its
     license) into `build/cldr/`; the generator writes
     `src/std/i18n/internal/plural.lua` (gitignored, rewritten only when
@@ -25,12 +25,14 @@ commit.
   - Verify: a catalog made to break each rule reports exactly that.
 - [ ] **T4: @std.cli** (src/std/cli/cli.lua, src/std/cli/internal/*, tests/std/cli_test.lua)
   - Acceptance: its own text through `@std.i18n` with a Spanish catalog;
+    the Romance languages too (es, pt, fr, it, ro, ca);
     `cli.app{i18n = t}` translates an app's help; help in Spanish has the
     same lines and no wider line than in English.
   - Verify: cli tests with the locale set by option, catalogs checked.
-- [ ] **T5: luna** (src/i18n/es.lua, xmake.lua embedding, src/cmd/lib/i18n.lua, src/cmd/**, tests/build/unit/i18n_test.lua, tests/run/)
+- [ ] **T5: luna** (src/i18n/{es,pt,fr,it,ro,ca}.lua, xmake.lua embedding, src/cmd/lib/i18n.lua, src/cmd/**, tests/build/unit/i18n_test.lua, tests/run/)
   - Acceptance: `LUNA_LANG` over the system's locale; every message of
-    `src/cmd/` through `t`; `luna.i18n.es` embedded; the user's
+    `src/cmd/` through `t`; `luna.i18n.<lang>` embedded for es, pt, fr,
+    it, ro, ca; the user's
     `src/locales/` moved to `src/i18n/`.
   - Verify: `i18n.check` over luna's catalogs with `source = "src/cmd"`;
     `LANG=es_ES.UTF-8 luna --help`, `luna build --help`, a usage error in
