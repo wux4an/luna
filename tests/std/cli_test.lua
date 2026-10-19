@@ -9,6 +9,9 @@ local test = require("@std.test")
 
 local LUNA = os.getenv("LUNA") or assert(env.executable())
 
+-- The expected text is English: the tests do not follow the user's locale.
+for _, name in ipairs({"LC_ALL", "LC_MESSAGES", "LANG"}) do env.unset(name) end
+
 -- The example program of the spec. `log` collects what the commands saw.
 local function notes(log)
     log = log or {}
@@ -522,6 +525,58 @@ test.describe("low level", function()
     end)
 end)
 
+test.describe("languages", function()
+    local i18n = require("@std.i18n")
+    local ES = {LANG = "es_ES.UTF-8", LC_ALL = false, LC_MESSAGES = false}
+
+    test("errors in the environment's language", function()
+        local app = notes()
+        local r = app:test({"add"}, {env = ES})
+        test.eq({r.code, r.stderr}, {2, "notes add: falta el argumento <text>\nUsa 'notes add --help' para ver el uso.\n"})
+        r = app:test({"add", "x", "--priorty", "2"}, {env = ES})
+        test.eq(r.stderr, "notes add: opción no válida --priorty (¿quizás --priority?)\n"
+            .. "Usa 'notes add --help' para ver el uso.\n")
+        r = app:test({"add", "x", "-p", "9"}, {env = {LANG = "fr_FR.UTF-8", LC_ALL = false, LC_MESSAGES = false}})
+        test.eq(r.stderr, "notes add: -p: 9 est supérieur à 5\nLancez 'notes add --help' pour l'usage.\n")
+        r = app:test({"add"}, {env = {LANG = "C", LC_ALL = false, LC_MESSAGES = false}})
+        test.eq(r.stderr, "notes add: missing argument <text>\nRun 'notes add --help' for usage.\n")
+    end)
+
+    test("help keeps its shape: the same lines, about as wide", function()
+        local app = notes()
+        local english = app:test({"--help"}, {env = {LANG = "C", LC_ALL = false, LC_MESSAGES = false}}).stdout
+        for _, lang in ipairs({"es", "pt", "fr", "it", "ro", "ca"}) do
+            local env = {LANG = lang .. ".UTF-8", LC_ALL = false, LC_MESSAGES = false}
+            local translated = app:test({"--help"}, {env = env}).stdout
+            test.neq(translated, english, lang)
+            local en_lines, lines = {}, {}
+            for line in english:gmatch("([^\n]*)\n") do en_lines[#en_lines + 1] = line end
+            for line in translated:gmatch("([^\n]*)\n") do lines[#lines + 1] = line end
+            test.eq(#lines, #en_lines, lang .. ": lines")
+        end
+        local es = app:test({"--help"}, {env = ES}).stdout
+        assert(es:find("Uso: notes <comando> %[opciones%]\n"), es)
+        assert(es:find("\nComandos:\n"), es)
+        assert(es:find("%-h, %-%-help +muestra esta ayuda\n"), es)
+    end)
+
+    test("the app's translator decides, over the environment", function()
+        local app = cli.app("x", "", {i18n = i18n.new({it = {}}, {locale = "it-IT"})})
+        app:command("go <n>", "", function() end)
+        local r = app:test({"go"}, {env = {LANG = "es_ES.UTF-8"}})
+        test.eq(r.stderr, "x go: manca l'argomento <n>\nUsa 'x go --help' per l'uso.\n")
+        app = cli.app("x", "", {i18n = i18n.new({it = {}}, {locale = "de"})})
+        app:command("go <n>", "", function() end)
+        r = app:test({"go"}, {env = {LANG = "es_ES.UTF-8"}})
+        test.eq(r.stderr, "x go: missing argument <n>\nRun 'x go --help' for usage.\n", "the app is in English")
+        test.raises(function() cli.app("x", "", {i18n = "es"}) end, "i18n")
+    end)
+
+    test("the catalogs fit and cover every text", function()
+        test.eq(i18n.check(dofile("src/std/cli/internal/locales.lua"), {source = "src/std/cli"}), {})
+    end)
+end)
+
 test.describe("programs", function()
     local dir = assert(fs.temp_dir())
 
@@ -566,6 +621,14 @@ print(cli.prompt.input("More"))
             "luna", "nil\tcli.prompt.input: a number\tinvalid", "s3cret", "true\ttrue\tfalse", "8080\ta+b+c",
             "2\tgreen", "1,3\ta,c", 'nil\tcli.prompt.select: "5" is not a choice\tinvalid',
             "nil\tcli.prompt.input: end of input\tclosed", ""}, "\n"))
+    end)
+
+    test("prompts answer in the user's language", function()
+        local r = run([[
+print(cli.prompt.confirm("¿Seguro?"), cli.prompt.confirm("¿De verdad?"), cli.prompt.confirm("¿Y esto?"))
+]], {}, {stdin = "s\nsí\nno\n", env = {LANG = "es_ES.UTF-8"}})
+        test.eq(r.stdout, "true\ttrue\tfalse\n")
+        test.eq(r.stderr, "¿Seguro? [s/n] ¿De verdad? [s/n] ¿Y esto? [s/n] ")
     end)
 
     fs.remove(dir, {recursive = true})
