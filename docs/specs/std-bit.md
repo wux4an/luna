@@ -1,6 +1,6 @@
 # Spec: `@std.bit`
 
-Status: **implemented**. Map: [`tasks/std-1-data.md`](../../tasks/std-1-data.md)
+Status: **implemented**. Map: [`tasks/archive/std-maps/std-1-data.md`](../../tasks/archive/std-maps/std-1-data.md)
 (id `std-bit`).
 
 ## Objective

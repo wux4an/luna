@@ -1,6 +1,6 @@
 # Plan: @std.tls
 
-Spec: [docs/specs/std-tls.md](../docs/specs/std-tls.md).
+Spec: [docs/specs/std-tls.md](../../../docs/specs/std-tls.md).
 
 Dependency order: the sources come in and build in every mode (luna, the
 bootstrap, `luna build`) before any code uses them; net's buffer is shared

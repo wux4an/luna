@@ -3,7 +3,7 @@
 Status: **done** (2026-10-12). Decided with the user: a one-shot API and
 a streaming one, the formats of the round 4 map (gzip, zlib, deflate,
 brotli, zstd), a limit on what decompression produces by default. Round 4
-(map: tasks/std-4-network.md, decision 12); `@std.http` (content
+(map: tasks/archive/std-maps/std-4-network.md, decision 12); `@std.http` (content
 encodings) and `@std.archive` build on it.
 
 ## Objective

@@ -46,7 +46,8 @@ implementation plans and task lists in `tasks/`.
 | `@std` round 4: `http` (`.server`, `.client`, `.middleware`, `.acme`, `.jar`; HTTP/1.1 over llhttp, HTTP/2 over nghttp2, WebSocket, SSE, workers, ACME) | ✅ done |
 | `@std` round 4: `archive` (`.tar`, `.zip`: read, write, extraction that hostile archives cannot escape) | ✅ done |
 | `@std` round 4: `sqlite` (SQLite 3.54.0, synchronous: safe defaults, values by rule, transactions that cannot stay open, Lua functions, backup, an untrusted mode) | ✅ done |
-| Rest of the standard library (rounds 4–6, tasks/std-maps.md) | ❌ maps drafted |
+| `@std` round 4: `sql` (an ORM over a driver contract: tables, chained queries, relations in batches, a pool with one writer, transactions, migrations inside the program, `sync`/`diff` with SQLite's rebuild, a CLI command, logs; row types for LuaLS) | ✅ done |
+| Rounds 5 (GUI) and 6 (proposals) of the standard library (tasks/std-maps.md) | ❌ pre-release 2 |
 | Windows / macOS / Wasm targets | ❌ planned |
 | CI | ❌ intentionally none before a stable V1 |
 
@@ -128,7 +129,8 @@ tests/watch/            `luna run --watch` and `luna test --watch`, driven by li
 tests/std/              @std modules: *_test.lua run with `luna test`, and binaries.sh runs each as a
                         built binary (cross under qemu); crypto_data/, tls_data/: keys and
                         certificates made by OpenSSL (make.sh); compress_data/: files made
-                        by gzip, brotli and zstd (make.sh)
+                        by gzip, brotli and zstd (make.sh); sql_data/: migrations and
+                        luals.sh (row types under lua-language-server, by hand)
 tests/build/            unit/*_test.lua (@std.test, run with `luna test`), build.sh (integration), fixtures/
 tests/project/          run.sh: unit/config_test.lua, init.sh (luna init), build.sh (project build/run)
 deps/                   Lua 5.1.5 and argparse, fetched (scripts/deps.lock) — do not modify
@@ -426,10 +428,18 @@ build report are done (docs/specs/build-project.md).
 - Round 4, SQLite (spec: docs/specs/std-sqlite.md): `@std.sqlite`, a
   synchronous driver over SQLite 3.54.0's amalgamation
   (`src/std/sqlite/deps/sqlite/`, `build.conf`: multi-thread mode, no
-  extension loading, FTS5, math functions); the driver `@std.sql` will
-  build on.
-- Planned, by round (tasks/std-maps.md): 4 network (sql); rounds 5 (GUI)
-  and 6 (proposals) are for pre-release-2.
+  extension loading, FTS5, math functions); the driver `@std.sql`
+  builds on.
+- Round 4, SQL (spec: docs/specs/std-sql.md): `@std.sql`, Lua over a
+  driver contract (`sql.driver`, `sql.use`; SQLite's driver is
+  `internal/sqlite.lua` over @std.sqlite): tables and their DDL, immutable
+  queries with the operator in the key, relations loaded one query per
+  level, a writer's turn per file (waits through @std.async), reading
+  connections, transactions whose `tx` raises, migrations embedded in
+  the program, `sync`/`diff` (`internal/diff.lua`), `sql.command` (an
+  @std.cli group) and `log = true`.
+- Rounds 1–4 are done (their maps in `tasks/archive/std-maps/`); rounds 5
+  (GUI) and 6 (proposals) are for pre-release 2 (tasks/std-maps.md).
 - Every public function carries LuaLS annotations and an example.
 
 ### Projects
@@ -805,3 +815,25 @@ build report are done (docs/specs/build-project.md).
   transaction is open comes from `sqlite3_get_autocommit`, never a counter.
 - `VACUUM INTO` attaches its target: in untrusted mode the program's own
   `backup` raises the ATTACH limit while it runs (`conn:trusted`).
+- @std.sql writes through one writer's turn per database file and Lua
+  state (`internal/pool.lua`), reentrant for the task that holds it; a
+  task holding it through one `db` that writes through another `db` of
+  the same file raises (it would wait for itself). Reading connections
+  run with `query_only`; a memory database is one connection.
+- @std.sql's row types: LuaLS 3.15 does not substitute a generic class's
+  parameter in its methods, so `std.sql.Table<Row>`/`Query<Row>` carry
+  it in a field (`{ __row: Row }`) and each method takes `self` as
+  `{__row: Row}`; a table's query methods are functions of
+  `internal/schema.lua` for that reason. Check a change with
+  `sh tests/std/sql_data/luals.sh`.
+- @std.sql's logs name each value by its column through
+  `compile.tags[values]` (weak keys): code that binds a value of a
+  column passes the table and the column (`compile.bind(st, v, t, name)`,
+  `compile.tag`), or a hidden column's value reaches the log.
+- `sync`'s rebuild re-creates the views and triggers that name the table
+  and checks each view with `SELECT * FROM view LIMIT 0` (SQLite takes a
+  broken view at CREATE); indexes named `<table>_…_index` belong to the
+  schema and an undeclared one is dropped.
+- Function migrations run with an environment that has no `require`
+  (`luna build` cannot see inside a migration's text): helpers come
+  through `migrate`'s `env`.

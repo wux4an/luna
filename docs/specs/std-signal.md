@@ -1,6 +1,6 @@
 # Spec: `@std.signal`
 
-Status: **implemented**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
+Status: **implemented**. Map: [`tasks/archive/std-maps/std-3-toolbox.md`](../../tasks/archive/std-maps/std-3-toolbox.md)
 (id `std-signal`, decision 4).
 
 ## Objective

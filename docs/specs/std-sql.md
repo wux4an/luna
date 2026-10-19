@@ -1,7 +1,7 @@
 # Spec: `@std.sql`
 
-Status: **approved** (2026-10-13), revised after an adversarial review
-(decision 7). From the SQL design session (map: tasks/std-4-network.md,
+Status: **implemented** (2026-10-19); approved 2026-10-13, revised
+after an adversarial review (decision 7). From the SQL design session (map: tasks/archive/std-maps/std-4-network.md,
 decisions 15–21) and the user's choices of 2026-10-13: a pool with one
 writer at a time, times as ISO 8601 text in Lua, the whole first version
 (`sync` and `diff` included, destructive changes too), row types through

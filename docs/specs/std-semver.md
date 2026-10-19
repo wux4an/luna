@@ -1,6 +1,6 @@
 # Spec: `@std.semver`
 
-Status: **implemented**. Map: [`tasks/std-2-text.md`](../../tasks/std-2-text.md)
+Status: **implemented**. Map: [`tasks/archive/std-maps/std-2-text.md`](../../tasks/archive/std-maps/std-2-text.md)
 (id `std-semver`).
 
 ## Objective

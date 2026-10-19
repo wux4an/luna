@@ -1,6 +1,6 @@
 # Spec: `@std.datetime`
 
-Status: **implemented**. Map: [`tasks/std-3-toolbox.md`](../../tasks/std-3-toolbox.md)
+Status: **implemented**. Map: [`tasks/archive/std-maps/std-3-toolbox.md`](../../tasks/archive/std-maps/std-3-toolbox.md)
 (id `std-datetime`, decision 7).
 
 ## Objective

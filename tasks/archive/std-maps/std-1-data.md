@@ -1,7 +1,7 @@
 # Spec: `@std` round 1 — what Lua 5.1 lacks, bytes and crypto (capability map)
 
 Status: **done**; module specs in `docs/specs/std-<name>.md`, plan in
-[`plan.md`](archive/std-round-1/plan.md). Index: [`std-maps.md`](std-maps.md).
+[`plan.md`](../std-round-1/plan.md). Index: [`std-maps.md`](../../std-maps.md).
 
 ## Objective
 

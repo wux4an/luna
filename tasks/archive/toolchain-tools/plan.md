@@ -1,6 +1,6 @@
 # Plan: toolchain tools and compiler-rt
 
-Spec: [`docs/specs/toolchain-tools.md`](../docs/specs/toolchain-tools.md).
+Spec: [`docs/specs/toolchain-tools.md`](../../../docs/specs/toolchain-tools.md).
 Tasks: [`tasks/todo.md`](todo.md). Previous plan: `tasks/archive/luna-build/`.
 
 ## Architecture decisions

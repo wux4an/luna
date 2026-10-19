@@ -1,6 +1,6 @@
 # Spec: `@std.url`
 
-Status: **done** (2026-10-08). Round 4 (map: tasks/std-4-network.md);
+Status: **done** (2026-10-08). Round 4 (map: tasks/archive/std-maps/std-4-network.md);
 `@std.http` builds on it.
 
 ## Objective
