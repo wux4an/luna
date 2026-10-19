@@ -196,3 +196,96 @@ test.describe("tables and DDL", function()
         test.eq(db:ddl(t), {'CREATE TABLE "t" ("id" INTEGER PRIMARY KEY, "x" TEXT)'})
     end)
 end)
+
+test.describe("queries", function()
+    local users = sql.table("users", {
+        id = sql.id(), email = sql.text(), name = sql.text(), age = sql.integer{null = true},
+        role = sql.text(), created_at = sql.time{default = sql.now}, deleted_at = sql.time{null = true},
+        password_hash = sql.text{hidden = true, null = true},
+    })
+    local COLS = '"id", "age", "created_at", "deleted_at", "email", "name", "role"'
+
+    local function compiled(q) return {q:sql()} end
+
+    test("every column but hidden ones; where with each operator", function()
+        test.eq(compiled(users:where{role = "writer", ["age >="] = 18}:order("-created_at"):limit(20)), {
+            'SELECT ' .. COLS .. ' FROM "users" WHERE "age" >= ? AND "role" = ? ORDER BY "created_at" DESC LIMIT 20',
+            {18, "writer"}})
+        local cases = {
+            {{["role !="] = "admin"}, '"role" <> ?', {"admin"}},
+            {{["role <>"] = "admin"}, '"role" <> ?', {"admin"}},
+            {{["age >"] = 1}, '"age" > ?', {1}},
+            {{["age <"] = 1}, '"age" < ?', {1}},
+            {{["age <="] = 1}, '"age" <= ?', {1}},
+            {{["name like"] = "An%"}, [["name" LIKE ? ESCAPE '\']], {"An%"}},
+            {{["name not like"] = "An%"}, [["name" NOT LIKE ? ESCAPE '\']], {"An%"}},
+            {{["name contains"] = "50%_x"}, [["name" LIKE ? ESCAPE '\']], {"%50\\%\\_x%"}},
+            {{["name starts with"] = "a\\b"}, [["name" LIKE ? ESCAPE '\']], {"a\\\\b%"}},
+            {{["name ends with"] = "z"}, [["name" LIKE ? ESCAPE '\']], {"%z"}},
+            {{["id in"] = {1, 2, 3}}, '"id" IN (?, ?, ?)', {1, 2, 3}},
+            {{["id not in"] = {4}}, '"id" NOT IN (?)', {4}},
+            {{["id in"] = {}}, '1 = 0', {}},
+            {{["id not in"] = {}}, '1 = 1', {}},
+            {{["age between"] = {18, 65}}, '"age" BETWEEN ? AND ?', {18, 65}},
+            {{deleted_at = sql.null}, '"deleted_at" IS NULL', {}},
+            {{["deleted_at !="] = sql.null}, '"deleted_at" IS NOT NULL', {}},
+        }
+        for _, c in ipairs(cases) do
+            test.eq(compiled(users:where(c[1])), {'SELECT ' .. COLS .. ' FROM "users" WHERE ' .. c[2], c[3]}, c[2])
+        end
+    end)
+
+    test("or_where, fragments, select, order, offset, group, having", function()
+        test.eq(compiled(users:where{role = "admin"}:or_where{["age >="] = 65}), {
+            'SELECT ' .. COLS .. ' FROM "users" WHERE ("role" = ?) OR ("age" >= ?)', {"admin", 65}})
+        test.eq(compiled(users:where("lower(email) = lower(?)", "A@X"):where{role = "x"}), {
+            'SELECT ' .. COLS .. ' FROM "users" WHERE lower(email) = lower(?) AND "role" = ?', {"A@X", "x"}})
+        test.eq(compiled(users:select("id", "email"):order({"name", "-age"}):limit(20):offset(40)), {
+            'SELECT "id", "email" FROM "users" ORDER BY "name", "age" DESC LIMIT 20 OFFSET 40', {}})
+        test.eq(compiled(users:offset(5)), {'SELECT ' .. COLS .. ' FROM "users" LIMIT -1 OFFSET 5', {}})
+        test.eq(compiled(users:select("role", sql.raw("count(*) AS n")):group("role"):having("count(*) > ?", 5)), {
+            'SELECT "role", count(*) AS n FROM "users" GROUP BY "role" HAVING count(*) > ?', {5}})
+        test.eq(compiled(users:select("password_hash")), {'SELECT "password_hash" FROM "users"', {}})
+    end)
+
+    test("queries are immutable values", function()
+        local base = users:where{role = "x"}
+        local a, b = base:limit(1), base:where{["age >"] = 3}
+        test.eq(compiled(base), {'SELECT ' .. COLS .. ' FROM "users" WHERE "role" = ?', {"x"}})
+        test.ok(compiled(a)[1]:find("LIMIT 1", 1, true))
+        test.ok(not compiled(b)[1]:find("LIMIT", 1, true))
+    end)
+
+    test("what cannot be a query raises, with suggestions", function()
+        test.raises(function() users:where{} end, "where{}")
+        test.raises(function() users:where{emial = "x"} end, 'did you mean "email"')
+        test.raises(function() users:where{["age >>"] = 1} end, "operator")
+        test.raises(function() users:where{["id in"] = {1, nil, 3}} end, "hole")
+        test.raises(function() users:where{["id in"] = {1, sql.null}} end, "null")
+        test.raises(function() users:where{["id in"] = 3} end, "list")
+        test.raises(function() users:where{["age between"] = {1}} end, "between")
+        test.raises(function() users:where{["age >"] = sql.null} end, "null")
+        test.raises(function() users:order("nope") end, "nope")
+        test.raises(function() users:select("nope") end, "nope")
+        test.raises(function() users:limit(-1) end, "limit")
+        test.raises(function() users:group("nope") end, "nope")
+        test.raises(function() users:where("x = ?") end, "value")
+    end)
+
+    test("hidden columns are refused in conditions and orders (unless the protection is off)", function()
+        local db = assert(sql.open("sqlite::memory:", {schema = {users}}))
+        test.raises(function() users:where{["password_hash like"] = "a%"}:sql(db) end, "hidden")
+        test.raises(function() users:order("password_hash"):sql(db) end, "hidden")
+        local open = assert(sql.open("sqlite::memory:", {schema = {users}, protect = {hidden = false}}))
+        test.ok(users:where{password_hash = "x"}:sql(open))
+    end)
+
+    test("sql.pick keeps only the keys a program allows", function()
+        local input = {role = "writer", ["age >="] = "18", password_hash = "x"}
+        local picked, message, code = sql.pick(input, {"role", "age >="})
+        test.eq({picked, code}, {nil, "invalid"})
+        test.ok(message:find("password_hash", 1, true), message)
+        test.eq(sql.pick({role = "writer"}, {"role", "age >="}), {role = "writer"})
+        test.eq(sql.like_escape("50%_\\"), "50\\%\\_\\\\")
+    end)
+end)
