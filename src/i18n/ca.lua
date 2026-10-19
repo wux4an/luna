@@ -21,6 +21,8 @@ return {
     ["Generate the index of a static library"] = "Genera l'índex d'una biblioteca estàtica",
     ["In a directory it looks for test_*.lua and *_test.lua, recursively and without entering hidden directories; a file given explicitly runs even if it does not match. Each file runs in its own process, as with `luna run`."] = "En un directori cerca test_*.lua i *_test.lua, de manera recursiva i sense entrar als directoris ocults; un fitxer donat explícitament s'executa encara que no coincideixi. Cada fitxer s'executa en el seu procés, com amb `luna run`.",
     ["List the symbols of an object file"] = "Llista els símbols d'un fitxer objecte",
+    ["LuaLS failed (exit code {code}): {output}"] = "LuaLS ha fallat (codi {code}): {output}",
+    ["LuaLS is not installed in {path} (build luna with xmake)"] = "LuaLS no és instal·lat a {path} (compileu luna amb xmake)",
     ["Remove symbols and debug information"] = "Treu símbols i informació de depuració",
     ["Run a Lua script, or the project's entry"] = "Executa un script Lua, o l'entrada del projecte",
     ["Run the tests (@std.test)"] = "Executa les proves (@std.test)",

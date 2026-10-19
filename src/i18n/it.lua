@@ -21,6 +21,8 @@ return {
     ["Generate the index of a static library"] = "Genera l'indice di una libreria statica",
     ["In a directory it looks for test_*.lua and *_test.lua, recursively and without entering hidden directories; a file given explicitly runs even if it does not match. Each file runs in its own process, as with `luna run`."] = "In una directory cerca test_*.lua e *_test.lua, ricorsivamente e senza entrare nelle directory nascoste; un file dato esplicitamente viene eseguito anche se non corrisponde. Ogni file gira nel suo processo, come con `luna run`.",
     ["List the symbols of an object file"] = "Elenca i simboli di un file oggetto",
+    ["LuaLS failed (exit code {code}): {output}"] = "LuaLS è fallito (codice {code}): {output}",
+    ["LuaLS is not installed in {path} (build luna with xmake)"] = "LuaLS non è installato in {path} (compila luna con xmake)",
     ["Remove symbols and debug information"] = "Rimuove simboli e informazioni di debug",
     ["Run a Lua script, or the project's entry"] = "Esegue uno script Lua, o l'ingresso del progetto",
     ["Run the tests (@std.test)"] = "Esegue i test (@std.test)",

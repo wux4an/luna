@@ -29,7 +29,7 @@ Every task: a failing check first, the suites it touches green
     reported (types known); the project's own modules resolve as in
     `luna run`.
   - Verify: the suite's new cases fail first, then pass.
-- [ ] **T5: running it from luna** (src/cmd/lib/luals.lua, tests/build/unit/luals_test.lua)
+- [x] **T5: running it from luna** (src/cmd/lib/luals.lua, tests/build/unit/luals_test.lua)
   - Acceptance: finds the install from luna's prefix; `check`, `run_script`;
     `--logpath`/`--metapath` in luna's cache, nothing written in the
     project or the install; the error when it is missing.

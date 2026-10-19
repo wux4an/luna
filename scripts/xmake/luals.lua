@@ -4,7 +4,7 @@
 -- --target <triple>` (luna's compiler and the target's bundle, libc++,
 -- static), linked and stripped into build/luals/<triple>/lua-language-server.
 -- Objects are rebuilt only when their source, their command (flags) or
--- luna change.
+-- the compiler (gen 0's backend) change.
 -- Third-party code: compiled with -w, as every library luna ships.
 
 import("async.runjobs")
@@ -104,7 +104,9 @@ function build(triple, luna)
     local out = path.join(os.projectdir(), "build", "luals", triple)
     local objdir = path.join(out, "obj")
     os.mkdir(objdir)
-    local luna_mtime = os.mtime(luna)
+    -- The compiler is the backend of gen 0 (luna's frontend changes with
+    -- every edit of its Lua and compiles nothing differently).
+    local compiler_mtime = os.mtime(path.join(os.projectdir(), "build/gen0/luna"))
     local list = units(triple)
     local objects, todo = {}, {}
     for _, unit in ipairs(list) do
@@ -120,7 +122,7 @@ function build(triple, luna)
         local stamp = object .. ".cmd"
         local fresh = os.isfile(object) and os.isfile(stamp) and io.readfile(stamp) == key
             and os.mtime(object) >= os.mtime(path.join(root, unit.source))
-            and os.mtime(object) >= luna_mtime
+            and os.mtime(object) >= compiler_mtime
         if not fresh then table.insert(todo, {argv = argv, key = key, stamp = stamp}) end
         table.insert(objects, object)
     end

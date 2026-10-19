@@ -1,0 +1,64 @@
+-- luna.cmd.lib.luals: finding LuaLS next to luna and running it with
+-- luna's settings (docs/specs/luals.md). Needs `xmake` to have installed it.
+local fs = require("@std.fs")
+local internal = require("luna.internal")
+local luals = require("luna.cmd.lib.luals")
+local test = require("@std.test")
+
+local HOME = internal.prefix() .. "/lib/luna/tools/luals"
+
+-- Every file under dir with its size and mtime: what a run must not change.
+-- LuaLS writes a debug copy to <its root>/log/middleScript.lua whatever it
+-- is told (script/library.lua); that directory is left out.
+local function listing(dir)
+    local out = {}
+    for entry in fs.walk(dir) do
+        if entry.name == "log" and entry.type == "dir" then entry:skip() end
+        if entry.type == "file" then
+            local info = fs.stat(entry.path)
+            out[#out + 1] = ("%s %d %s"):format(entry.path, info.size, tostring(info.mtime))
+        end
+    end
+    table.sort(out)
+    return out
+end
+
+test("found next to luna", function()
+    test.eq(luals.home(), HOME)
+end)
+
+test("missing: a message that says how to get it", function()
+    local dir = assert(fs.temp_dir())
+    local home, message = luals.home(dir)
+    test.eq(home, nil)
+    test.ok(message:find(dir .. "/lib/luna/tools/luals", 1, true), message)
+    test.ok(message:find("xmake", 1, true), message)
+    fs.remove(dir, {recursive = true})
+end)
+
+test("check: diagnostics with luna's settings, nothing written in the project or the install", function()
+    local project, install = listing("tests/luals/fixtures/std"), listing(HOME)
+    local diagnostics = assert(luals.check("tests/luals/fixtures/std"))
+    local codes = {}
+    for _, d in ipairs(diagnostics) do codes[#codes + 1] = d.code .. ":" .. d.line end
+    table.sort(codes)
+    test.eq(codes, {"param-type-mismatch:5", "undefined-field:5"})
+    test.ok(diagnostics[1].file:find("tests/luals/fixtures/std/main.lua", 1, true), diagnostics[1].file)
+    test.eq(listing("tests/luals/fixtures/std"), project)
+    test.eq(listing(HOME), install)
+end)
+
+test("check: a clean directory gives an empty list", function()
+    local dir = assert(fs.temp_dir())
+    assert(fs.write(dir .. "/ok.lua", "local x = 1\nprint(x)\n"))
+    test.eq(assert(luals.check(dir)), {})
+    fs.remove(dir, {recursive = true})
+end)
+
+test("run_script: luna's scripts run inside LuaLS", function()
+    local dir = assert(fs.temp_dir())
+    assert(fs.write(dir .. "/s.lua", 'io.write(select("#", ...), " ", (...), " ", type(require("code_format")))\n'))
+    local result = assert(luals.run_script(dir .. "/s.lua", {"a", "b"}))
+    test.eq({result.code, result.stdout}, {0, "2 a table"})
+    fs.remove(dir, {recursive = true})
+end)
