@@ -1022,3 +1022,178 @@ test.describe("review", function()
         test.raises(function() db:all(t:select(sql.raw("count(*) AS n")):group("secret")) end, "hidden")
     end)
 end)
+
+test.describe("sync and diff", function()
+    local function v1()
+        local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, age = sql.integer{null = true}},
+                                {indexes = {{"age"}}})
+        local posts = sql.table("posts", {id = sql.id(), author_id = sql.ref("users"), title = sql.text()})
+        return users, posts
+    end
+
+    local function names(db, kind)
+        local out = {}
+        for _, r in ipairs(assert(db:sql_read("SELECT name FROM sqlite_schema WHERE type = ? AND name NOT LIKE 'sqlite_%' ORDER BY name", {kind}))) do
+            out[#out + 1] = r.name
+        end
+        return out
+    end
+
+    local function columns(db, t)
+        local out = {}
+        for _, r in ipairs(assert(db:sql_read("PRAGMA table_info(" .. t .. ")"))) do out[#out + 1] = r.name end
+        table.sort(out)
+        return out
+    end
+
+    test("tables and indexes created; twice is a no-op", function()
+        local users, posts = v1()
+        local db = assert(sql.open("sqlite::memory:", {schema = {users, posts}}))
+        local report = assert(db:sync())
+        test.eq(names(db, "table"), {"posts", "users"})
+        test.eq(names(db, "index"), {"users_age_index"})
+        test.ok(#report.applied > 0)
+        test.eq(assert(db:sync()), {applied = {}, pending = {}, lost = {}})
+    end)
+
+    test("additive: a column, an index, renames; data kept", function()
+        local users, posts = v1()
+        local path = temp_dir() .. "/s.db"
+        local db = assert(sql.open("sqlite:" .. path, {schema = {users, posts}}))
+        assert(db:sync())
+        assert(db:insert(users, {email = "a@x", age = 3}))
+        local u2 = sql.table("users", {id = sql.id(), mail = sql.text{unique = true, renamed_from = "email"},
+                                       age = sql.integer{null = true}, nick = sql.text{null = true}},
+                             {indexes = {{"age"}, {"nick"}}})
+        local db2 = assert(sql.open("sqlite:" .. path, {schema = {u2, posts}}))
+        local report = assert(db2:sync())
+        test.eq(#report.pending, 0)
+        test.eq(columns(db2, "users"), {"age", "id", "mail", "nick"})
+        test.eq(db2:find(u2, 1).mail, "a@x")
+        test.eq(names(db2, "index"), {"users_age_index", "users_nick_index"})
+        test.eq(assert(db2:sync()), {applied = {}, pending = {}, lost = {}})
+    end)
+
+    test("what loses data waits for destructive = true, then goes through the rebuild", function()
+        local users, posts = v1()
+        local path = temp_dir() .. "/s.db"
+        local db = assert(sql.open("sqlite:" .. path, {schema = {users, posts}}))
+        assert(db:sync())
+        assert(db:insert(users, {{email = "a@x", age = 3}, {email = "b@x"}}))
+        assert(db:insert(posts, {author_id = 1, title = "t"}))
+        assert(db:sql("CREATE VIEW mails AS SELECT email FROM users WHERE id > 0"))
+        assert(db:sql("CREATE TRIGGER no_empty BEFORE INSERT ON users WHEN NEW.email = '' BEGIN SELECT RAISE(ABORT, 'empty'); END"))
+        -- age dropped, a NOT NULL column with a fill, email STRICT TEXT kept
+        local u2 = sql.table("users", {id = sql.id(), email = sql.text{unique = true},
+                                       level = sql.integer{fill = 1}}, {})
+        local db2 = assert(sql.open("sqlite:" .. path, {schema = {u2, posts}}))
+        local report = assert(db2:sync())
+        test.eq(#report.applied, 0)
+        test.ok(#report.pending > 0 and report.lost[1]:find("users.age", 1, true), report.lost[1])
+        test.eq(columns(db2, "users"), {"age", "email", "id"})
+        report = assert(db2:sync({destructive = true}))
+        test.eq(columns(db2, "users"), {"email", "id", "level"})
+        test.eq(assert(db2:sql_read("SELECT email, level FROM users ORDER BY id")),
+                {{email = "a@x", level = 1}, {email = "b@x", level = 1}})
+        test.eq(names(db2, "trigger"), {"no_empty"})
+        test.eq(assert(db2:sql_read("SELECT email FROM mails ORDER BY email")), {{email = "a@x"}, {email = "b@x"}})
+        test.eq(#assert(db2:sql_read("SELECT * FROM posts")), 1)
+        test.eq(assert(db2:sql_read("PRAGMA foreign_key_check")), {})
+        test.eq(assert(db2:sync({destructive = true})), {applied = {}, pending = {}, lost = {}})
+    end)
+
+    test("a view that needs a dropped column fails the rebuild, naming it; nothing changes", function()
+        local users, posts = v1()
+        local path = temp_dir() .. "/s.db"
+        local db = assert(sql.open("sqlite:" .. path, {schema = {users, posts}}))
+        assert(db:sync())
+        assert(db:sql("CREATE VIEW ages AS SELECT age FROM users"))
+        local u2 = sql.table("users", {id = sql.id(), email = sql.text{unique = true}})
+        local db2 = assert(sql.open("sqlite:" .. path, {schema = {u2, posts}}))
+        local ok, message = db2:sync({destructive = true})
+        test.eq(ok, nil)
+        test.ok(message:find("ages", 1, true), message)
+        test.eq(columns(db2, "users"), {"age", "email", "id"})
+    end)
+
+    test("undeclared tables stay unless dropped by name; internals never", function()
+        local users = sql.table("users", {id = sql.id(), email = sql.text()})
+        local db = assert(sql.open("sqlite::memory:", {schema = {users}}))
+        assert(db:sql("CREATE TABLE legacy (x)"))
+        assert(db:sql("CREATE TABLE gone (x)"))
+        assert(db:sync())
+        test.eq(names(db, "table"), {"gone", "legacy", "users"})
+        assert(db:sync({destructive = true, drop = {"gone"}}))
+        test.eq(names(db, "table"), {"legacy", "users"})
+        test.raises(function() db:sync({drop = {"schema_migrations"}}) end, "schema_migrations")
+    end)
+
+    test("a table renamed; a type changed through using; AUTOINCREMENT's counter carried; a new check loses nothing", function()
+        local users = sql.table("users", {id = sql.id{autoincrement = true}, email = sql.text{unique = true},
+                                          age = sql.integer{null = true}}, {indexes = {{"age"}}})
+        local path = temp_dir() .. "/s.db"
+        local db = assert(sql.open("sqlite:" .. path, {schema = {users}}))
+        assert(db:sync())
+        assert(db:insert(users, {{email = "a", age = 5}, {email = "b", age = 7}}))
+        assert(db:delete(users:where{email = "b"}))
+        local people = sql.table("people", {id = sql.id{autoincrement = true}, email = sql.text{unique = true},
+            age = sql.text{null = true, using = "CAST(age AS TEXT)"}},
+            {renamed_from = "users", checks = {mail = "length(email) > 0"}})
+        local db2 = assert(sql.open("sqlite:" .. path, {schema = {people}}))
+        local report = assert(db2:sync())
+        test.eq({#report.applied, report.pending, report.lost}, {2, {}, {}})
+        test.ok(report.applied[1]:find("rename table users to people", 1, true), report.applied[1])
+        test.eq(names(db2, "table"), {"people"})
+        test.eq(names(db2, "index"), {})
+        test.eq(assert(db2:sql_read("SELECT id, age FROM people")), {{id = 1, age = "5"}})
+        local r = assert(db2:insert(people, {email = "c"}))
+        test.eq(r.id, 3)
+        local _, message = db2:insert(people, {email = ""})
+        test.ok(message:find("people_check_mail", 1, true), message)
+        test.eq(assert(db2:sync()), {applied = {}, pending = {}, lost = {}})
+        local none, why = db2:diff("nothing")
+        test.eq(none, nil)
+        test.ok(why:find("matches", 1, true), why)
+    end)
+
+    test("a NOT NULL column without fill over rows fails, naming it; options are checked", function()
+        local t = sql.table("t", {id = sql.id(), x = sql.text()})
+        local db = assert(sql.open("sqlite::memory:", {schema = {t}}))
+        assert(db:sync())
+        assert(db:insert(t, {x = "a"}))
+        local t2 = sql.table("t", {id = sql.id(), x = sql.text(), y = sql.integer()})
+        local db2 = assert(sql.open("sqlite::memory:", {schema = {t2}}))
+        assert(db2:sync())
+        test.raises(function() db:sync({nope = true}) end, "nope")
+        test.raises(function() db:diff("x", {destructive = true}) end, "destructive")
+        test.raises(function() db:sync({drop = {"t"}}) end, "schema")
+        test.raises(function() db:diff(1) end, "name")
+        -- over rows: the copy fails and names the step
+        local path = temp_dir() .. "/n.db"
+        local a = assert(sql.open("sqlite:" .. path, {schema = {t}}))
+        assert(a:sync())
+        assert(a:insert(t, {x = "a"}))
+        local b = assert(sql.open("sqlite:" .. path, {schema = {t2}}))
+        local ok, message, code = b:sync()
+        test.eq({ok, code}, {nil, "constraint"})
+        test.ok(message:find("copying the rows", 1, true) and message:find("t.y", 1, true), message)
+        test.eq(columns(b, "t"), {"id", "x"})
+    end)
+
+    test("diff writes a migration whose up makes the schema, and down undoes it", function()
+        local users, posts = v1()
+        local path = temp_dir() .. "/s.db"
+        local db = assert(sql.open("sqlite:" .. path, {schema = {users, posts}}))
+        assert(db:sync())
+        assert(db:insert(users, {email = "a@x", age = 3}))
+        local u2 = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, nick = sql.text{null = true}})
+        local db2 = assert(sql.open("sqlite:" .. path, {schema = {u2, posts}}))
+        local text = assert(db2:diff("drop_age"))
+        test.ok(text:find("DESTRUCTIVE", 1, true) and text:find("users.age", 1, true), text)
+        assert(db2:migrate({["0001_drop_age.lua"] = text}))
+        test.eq(assert(db2:sync()), {applied = {}, pending = {}, lost = {}})
+        test.eq(db2:find(u2, 1).email, "a@x")
+        assert(db2:migrate({["0001_drop_age.lua"] = text}, {down = 1}))
+        test.eq(columns(db2, "users"), {"age", "email", "id"})
+    end)
+end)

@@ -33,7 +33,7 @@ M.Column = Column
 
 -- Options each kind takes, beyond the ones every column takes.
 local COMMON = {null = true, default = true, unique = true, check = true, index = true, hidden = true,
-                validate = true, renamed_from = true}
+                validate = true, renamed_from = true, fill = true, using = true}
 local EXTRA = {
     id = {autoincrement = true},
     ref = {on_delete = true, on_update = true},
@@ -290,62 +290,81 @@ function M.nullable(t, col)
     return col.opts.null == true
 end
 
----The statements that create `t` in `dialect`: CREATE TABLE, then its
----indexes.
-function M.ddl(t, dialect)
+-- The SQL type of a column (a reference takes its target key's).
+function M.sql_type(col, dialect)
+    if col.kind == "id" then return dialect.types.id end
+    local kind = col.kind
+    if kind == "ref" then
+        local target = col.resolved
+        local key = target.columns[target.primary[1]]
+        kind = key.kind == "id" and "integer" or key.kind
+    elseif kind == "enum" then
+        kind = "text"
+    end
+    return dialect.types[kind]
+end
+
+---A column's definition: name, type, NOT NULL, DEFAULT, UNIQUE,
+---REFERENCES (its checks are table constraints).
+function M.column_def(t, cname, dialect)
     local q = dialect.quote
-    local types = dialect.types
-    local defs, constraints = {}, {}
-    local composite = #t.primary > 1
+    local col = t.columns[cname]
+    local parts = {q(cname)}
+    if col.kind == "id" then
+        parts[#parts + 1] = dialect.types.id
+        if col.opts.autoincrement then parts[#parts + 1] = "AUTOINCREMENT" end
+        return table.concat(parts, " ")
+    end
+    parts[#parts + 1] = M.sql_type(col, dialect)
+    if not M.nullable(t, col) then parts[#parts + 1] = "NOT NULL" end
+    local d = default_sql(col, dialect)
+    if d then parts[#parts + 1] = "DEFAULT " .. d end
+    if col.opts.unique then parts[#parts + 1] = "UNIQUE" end
+    if col.kind == "ref" then
+        local target = col.resolved
+        parts[#parts + 1] = ("REFERENCES %s (%s)"):format(q(target.name), q(target.primary[1]))
+        if col.opts.on_delete then parts[#parts + 1] = "ON DELETE " .. ACTIONS[col.opts.on_delete] end
+        if col.opts.on_update then parts[#parts + 1] = "ON UPDATE " .. ACTIONS[col.opts.on_update] end
+    end
+    return table.concat(parts, " ")
+end
+
+M.default_sql = function(col, dialect) return default_sql(col, dialect) end
+M.literal = function(v) return literal(v) end
+M.ACTIONS = ACTIONS
+
+---The named CHECK constraints of `t`: {name, body}, sorted by name.
+function M.check_constraints(t, dialect)
+    local q = dialect.quote
+    local out = {}
     for _, cname in ipairs(t.column_order) do
         local col = t.columns[cname]
-        local parts = {q(cname)}
-        if col.kind == "id" then
-            parts[#parts + 1] = types.id
-            if col.opts.autoincrement then parts[#parts + 1] = "AUTOINCREMENT" end
-        else
-            local kind = col.kind
-            if kind == "ref" then
-                local target = col.resolved
-                local key = target.columns[target.primary[1]]
-                kind = key.kind == "id" and "integer" or key.kind
-            elseif kind == "enum" then
-                kind = "text"
-            end
-            parts[#parts + 1] = types[kind]
-            if not M.nullable(t, col) then parts[#parts + 1] = "NOT NULL" end
-            local d = default_sql(col, dialect)
-            if d then parts[#parts + 1] = "DEFAULT " .. d end
-            if col.opts.unique then parts[#parts + 1] = "UNIQUE" end
-            if col.kind == "ref" then
-                local target = col.resolved
-                parts[#parts + 1] = ("REFERENCES %s (%s)"):format(q(target.name), q(target.primary[1]))
-                if col.opts.on_delete then parts[#parts + 1] = "ON DELETE " .. ACTIONS[col.opts.on_delete] end
-                if col.opts.on_update then parts[#parts + 1] = "ON UPDATE " .. ACTIONS[col.opts.on_update] end
-            end
-        end
-        defs[#defs + 1] = table.concat(parts, " ")
-        -- column constraints, named
-        local function add(suffix, body)
-            constraints[#constraints + 1] = {t.name .. "_" .. cname .. "_" .. suffix, body}
-        end
+        local function add(suffix, body) out[#out + 1] = {t.name .. "_" .. cname .. "_" .. suffix, body} end
         if col.opts.check then add("check", col.opts.check) end
         if col.kind == "enum" then
             local values = {}
             for i, v in ipairs(col.values) do values[i] = literal(v) end
             add("enum", ("%s IN (%s)"):format(q(cname), table.concat(values, ", ")))
-        elseif col.kind == "boolean" and types.boolean ~= "BOOLEAN" then
+        elseif col.kind == "boolean" and dialect.types.boolean ~= "BOOLEAN" then
             add("boolean", ("%s IN (0, 1)"):format(q(cname)))
         elseif dialect.checks and dialect.checks[col.kind] then
             add(col.kind, dialect.checks[col.kind](q(cname)))
         end
     end
-    for cname, body in pairs(t.opts.checks or {}) do
-        constraints[#constraints + 1] = {t.name .. "_check_" .. cname, body}
-    end
-    table.sort(constraints, function(a, b) return a[1] < b[1] end)
+    for cname, body in pairs(t.opts.checks or {}) do out[#out + 1] = {t.name .. "_check_" .. cname, body} end
+    table.sort(out, function(a, b) return a[1] < b[1] end)
+    return out
+end
+
+---The statements that create `t` in `dialect`: CREATE TABLE, then its
+---indexes.
+function M.ddl(t, dialect)
+    local q = dialect.quote
+    local defs, constraints = {}, {}
+    for _, cname in ipairs(t.column_order) do defs[#defs + 1] = M.column_def(t, cname, dialect) end
+    for _, c in ipairs(M.check_constraints(t, dialect)) do constraints[#constraints + 1] = c end
     local items = defs
-    if composite then
+    if #t.primary > 1 then
         local cols = {}
         for i, c in ipairs(t.primary) do cols[i] = q(c) end
         items[#items + 1] = ("PRIMARY KEY (%s)"):format(table.concat(cols, ", "))

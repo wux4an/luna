@@ -498,10 +498,11 @@ SQLite driver (`@std.sql.internal.sqlite`) is the reference.
 
 ### Appendix: introspection's description
 
-`{[table] = {columns = {{name, type, null, default (SQL text), primary,
-generated}…}, indexes = {{name, columns, unique, where}…}, foreign_keys =
-{{columns, table, to, on_delete, on_update}…}, checks = {{name, sql}…},
-strict, ddl}}`.
+`{tables = {[table] = {columns = {{name, type, null, default (SQL text),
+primary, generated}…}, indexes = {{name, columns, unique, origin, sql}…},
+foreign_keys = {{columns, table, to, on_delete, on_update}…}, checks =
+{{name, sql}…}, strict, autoincrement, ddl}}, objects = {{kind ("view" or
+"trigger"), name, table, sql}…}}` (objects in creation order).
 
 ## Behavior notes
 
@@ -661,3 +662,28 @@ Runs as a binary on the three targets.
 ## Open questions
 
 - None.
+9. `sync` and `diff` (T9): the comparison is structural (columns' type,
+   NULL, default without its parentheses and key position; the sets of
+   unique columns, foreign keys and named checks; STRICT; AUTOINCREMENT),
+   never the stored text, which `ADD COLUMN` and renames rewrite. Indexes
+   named `<table>_…_index` (also under `renamed_from`) belong to the
+   schema: changed ones are recreated, undeclared ones dropped; other
+   indexes are the program's and survive rebuilds. A column is added
+   with `ADD COLUMN` only when that gives it exactly (no key, unique,
+   check, `fill`, `using` or non-constant default; nullable or with a
+   default); otherwise the table is rebuilt. A rebuild that loses
+   nothing (a new check, STRICT, a type changed through `using`) runs
+   without `destructive`: data that does not fit fails the copy, it is
+   not dropped. Renames are applied first and the database described
+   again, so the rest compares names as they will be; `diff` does the
+   same inside a transaction it rolls back. Views are checked after a
+   rebuild with `SELECT * FROM view LIMIT 0` (SQLite takes a broken view
+   at CREATE), so the failure names the view; dependents are the views
+   and triggers that name the table, transitively. `sync` runs in one
+   transaction (all or nothing). `diff` with nothing to do returns nil,
+   message, `"invalid"`; its `down` rebuilds back into the stored DDL.
+   The planner writes SQLite's statements; the description is the
+   driver's `introspect` (the appendix: `{tables = {[name] = …},
+   objects = {{kind, name, table, sql}…}}`), and a driver without it
+   cannot `sync`.
+
