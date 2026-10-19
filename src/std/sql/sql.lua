@@ -8,6 +8,7 @@ local query = require("@std.sql.internal.query")
 local schema = require("@std.sql.internal.schema")
 local sqlite_driver = require("@std.sql.internal.sqlite")
 local errors = require("@std.sql.internal.errors")
+local pool = require("@std.sql.internal.pool")
 local values = require("@std.sql.internal.values")
 require("@std.int64") -- keys and integers past 2^53
 
@@ -171,9 +172,58 @@ sql.use(sql.driver(sqlite_driver))
 local Db = {}
 Db.__index = Db
 
+-- A view of a database inside a transaction: the same methods, on the
+-- transaction's connection (`_conn`), over the database (`_base`).
+local function view_of(base, conn, state)
+    return setmetatable({_base = base, _conn = conn, _state = state}, {__index = function(_, k)
+        local m = Db[k]
+        if m ~= nil then return m end
+        return base[k]
+    end})
+end
+
 local function check(self, func)
-    if getmetatable(self) ~= Db then error(("sql: %s: not a database"):format(func), 3) end
-    if self.closed then error(("sql: %s: the database is closed"):format(func), 3) end
+    local base = rawget(self, "_base") or self
+    if getmetatable(base) ~= Db then error(("sql: %s: not a database"):format(func), 3) end
+    if base.closed then error(("sql: %s: the database is closed"):format(func), 3) end
+    if not rawget(self, "_base") and base.in_tx[pool.current()] then
+        error(("sql: %s: inside a transaction: use tx"):format(func), 3)
+    end
+end
+
+-- A reading connection free of read transactions (opened as needed, up
+-- to `pool`); waits through @std.async when all are held.
+local function reader(self)
+    while true do
+        for _, r in ipairs(self.readers) do
+            if not r.held then return r end
+        end
+        if #self.readers < self.pool_size then
+            local conn, message = self.driver.open(self.rest, self.opts.driver or {})
+            if not conn then error("sql: a reading connection: " .. tostring(message), 0) end
+            local only = self.driver.dialect.read_only_sql
+            if only then assert(conn:exec(only)) end
+            local r = {conn = conn}
+            self.readers[#self.readers + 1] = r
+            return r
+        end
+        local async = package.loaded["@std.async"]
+        if not async then error("sql: every reading connection is held by a read transaction", 0) end
+        async.sleep(0.002)
+    end
+end
+
+-- Runs fn(conn) on the connection a call gets: the transaction's inside
+-- one; for a write, the writer under the turn; for a read, a reading
+-- connection (the writer under the turn for a memory database).
+local function use(self, write, fn)
+    local conn = rawget(self, "_conn")
+    if conn then return fn(conn) end
+    if not self.driver.dialect.single_writer then return fn(self.writer) end
+    if write or self.pool_size == 0 then
+        return pool.with_turn(self.turn, function() return fn(self.writer) end)
+    end
+    return fn(reader(self).conn)
 end
 
 local function check_values(values, func)
@@ -199,11 +249,12 @@ function Db:sql(text, values)
     check(self, "sql")
     if type(text) ~= "string" then bad("sql", "SQL text expected") end
     check_values(values, "sql")
-    local conn = self.writer
-    local only, message, code, detail = conn:readonly(text)
-    if only == nil then return nil, message, code, detail end
-    if only then error("sql: sql: the statement only reads: use db:sql_read", 2) end
-    return conn:run(text, values)
+    return use(self, true, function(conn)
+        local only, message, code, detail = conn:readonly(text)
+        if only == nil then return nil, message, code, detail end
+        if only then error("sql: sql: the statement only reads: use db:sql_read", 4) end
+        return conn:run(text, values)
+    end)
 end
 
 ---Runs SQL that only reads, with its values: the rows as the driver gives
@@ -222,11 +273,12 @@ function Db:sql_read(text, values)
     check(self, "sql_read")
     if type(text) ~= "string" then bad("sql_read", "SQL text expected") end
     check_values(values, "sql_read")
-    local conn = self.writer
-    local only, message, code, detail = conn:readonly(text)
-    if only == nil then return nil, message, code, detail end
-    if not only then error("sql: sql_read: the statement writes: use db:sql", 2) end
-    return conn:all(text, values)
+    return use(self, false, function(conn)
+        local only, message, code, detail = conn:readonly(text)
+        if only == nil then return nil, message, code, detail end
+        if not only then error("sql: sql_read: the statement writes: use db:sql", 4) end
+        return conn:all(text, values)
+    end)
 end
 
 ---The SQL text and values of a query, in `db`'s dialect (SQLite's
@@ -269,8 +321,8 @@ local function compile_opts(self) return {hidden = self.protect.hidden} end
 
 -- Runs a SELECT and converts its rows (unless they are raw: group or raw
 -- columns).
-local function read(self, q, text, vals)
-    local rows, message, code, detail = self.writer:all(text, vals)
+local function read(conn, q, text, vals)
+    local rows, message, code, detail = conn:all(text, vals)
     if not rows then return nil, message, code, detail end
     local raw = q.group_by
     for _, c in ipairs(q.columns or {}) do
@@ -325,10 +377,10 @@ local load_relations
 
 -- Rows of `sub` restricted to `keys` (in batches the variable limit
 -- allows), through `opts` (carry, window); nested relations loaded.
-local function fetch(self, sub, column, keys, opts)
+local function fetch(self, conn, sub, column, keys, opts)
     local dialect = self.driver.dialect
     local _, own = compile.select(sub, dialect, compile_opts(self))
-    local max = dialect.max_variables and dialect.max_variables(self.writer) or 999
+    local max = dialect.max_variables and dialect.max_variables(conn) or 999
     local size = math.max(1, max - own.n)
     local out = {}
     for start = 1, #keys, size do
@@ -341,21 +393,21 @@ local function fetch(self, sub, column, keys, opts)
             o.restrict = {column = column, keys = batch}
         end
         local text, vals = compile.select(sub, dialect, o)
-        local rows, message, code, detail = read(self, sub, text, vals)
+        local rows, message, code, detail = read(conn, sub, text, vals)
         if not rows then return nil, message, code, detail end
         for _, row in ipairs(rows) do
             row.__sql_n = nil
             out[#out + 1] = row
         end
     end
-    local ok, message, code, detail = load_relations(self, sub, out)
+    local ok, message, code, detail = load_relations(self, conn, sub, out)
     if not ok then return nil, message, code, detail end
     return out
 end
 
 -- Loads `q`'s relations (`with`) into `rows`: one query per relation
 -- (and batch). true, or nil, message, code, detail.
-load_relations = function(self, q, rows)
+load_relations = function(self, conn, q, rows)
     if not q.withs or #rows == 0 then return true end
     local names = {}
     for name in pairs(q.withs) do names[#names + 1] = name end
@@ -368,7 +420,7 @@ load_relations = function(self, q, rows)
         local sub = spec == true and query.new(target) or spec
         if r.kind == "belongs_to" then
             local keys = distinct(rows, r.key)
-            local found, message, code, detail = fetch(self, with_keys(sub), pk, keys, {})
+            local found, message, code, detail = fetch(self, conn, with_keys(sub), pk, keys, {})
             if not found then return nil, message, code, detail end
             local by_key = {}
             for _, row in ipairs(found) do by_key[row[pk]] = row end
@@ -390,7 +442,7 @@ load_relations = function(self, q, rows)
                 if not has then sub = sub:select(r.key, unpack(sub.columns)) end
             end
             sub = with_keys(sub)
-            local found, message, code, detail = fetch(self, sub, r.key, keys, opts)
+            local found, message, code, detail = fetch(self, conn, sub, r.key, keys, opts)
             if not found then return nil, message, code, detail end
             local groups = {}
             for _, child in ipairs(found) do
@@ -434,12 +486,14 @@ function Db:all(q)
     check_query(self, q, "all")
     q = with_keys(q)
     local text, vals = compile.select(q, self.driver.dialect, compile_opts(self))
-    local rows, message, code, detail = read(self, q, text, vals)
-    if not rows then return nil, message, code, detail end
-    local ok
-    ok, message, code, detail = load_relations(self, q, rows)
-    if not ok then return nil, message, code, detail end
-    return rows
+    return use(self, false, function(conn)
+        local rows, message, code, detail = read(conn, q, text, vals)
+        if not rows then return nil, message, code, detail end
+        local ok
+        ok, message, code, detail = load_relations(self, conn, q, rows)
+        if not ok then return nil, message, code, detail end
+        return rows
+    end)
 end
 
 ---The first row (by primary key when the query has no order), nil when
@@ -460,12 +514,14 @@ function Db:first(q)
     if not q.orders and #q.table.primary > 0 then q = q:order(unpack(q.table.primary)) end
     q = with_keys(q:limit(1))
     local text, vals = compile.select(q, self.driver.dialect, compile_opts(self))
-    local rows, message, code, detail = read(self, q, text, vals)
-    if not rows then return nil, message, code, detail end
-    local ok
-    ok, message, code, detail = load_relations(self, q, rows)
-    if not ok then return nil, message, code, detail end
-    return rows[1]
+    return use(self, false, function(conn)
+        local rows, message, code, detail = read(conn, q, text, vals)
+        if not rows then return nil, message, code, detail end
+        local ok
+        ok, message, code, detail = load_relations(self, conn, q, rows)
+        if not ok then return nil, message, code, detail end
+        return rows[1]
+    end)
 end
 
 ---The row of `t` (a table or a query of it) whose primary key is `key`,
@@ -506,9 +562,11 @@ function Db:count(q, opts)
     q = as_query(q, "count")
     check_query(self, q, "count")
     local text, vals = compile.count(q, self.driver.dialect, compile_opts(self), opts and opts.page)
-    local rows, message, code, detail = self.writer:all(text, vals)
-    if not rows then return nil, message, code, detail end
-    return rows[1].n
+    return use(self, false, function(conn)
+        local rows, message, code, detail = conn:all(text, vals)
+        if not rows then return nil, message, code, detail end
+        return rows[1].n
+    end)
 end
 
 ---Whether a query has a row, or nil, message, code, detail.
@@ -536,11 +594,13 @@ function Db:explain(q)
     q = as_query(q, "explain")
     check_query(self, q, "explain")
     local text, vals = compile.select(q, self.driver.dialect, compile_opts(self))
-    local rows, message, code, detail = self.writer:all("EXPLAIN QUERY PLAN " .. text, vals)
-    if not rows then return nil, message, code, detail end
-    local lines = {}
-    for i, r in ipairs(rows) do lines[i] = tostring(r.detail) end
-    return table.concat(lines, "\n")
+    return use(self, false, function(conn)
+        local rows, message, code, detail = conn:all("EXPLAIN QUERY PLAN " .. text, vals)
+        if not rows then return nil, message, code, detail end
+        local lines = {}
+        for i, r in ipairs(rows) do lines[i] = tostring(r.detail) end
+        return table.concat(lines, "\n")
+    end)
 end
 
 -- Writing ----------------------------------------------------------------------------
@@ -667,18 +727,20 @@ function Db:insert(t, row)
     check(self, "insert")
     check_table(self, t, "insert")
     if type(row) ~= "table" then error("sql: insert: a row or a list of rows expected", 2) end
-    if row[1] == nil then return insert_one(self, self.writer, t, row) end
-    local out = {}
-    local ok, message, code, detail, vals = self.writer:transaction(function(tx)
-        for i, r in ipairs(row) do
-            local inserted, m, c, d, v = insert_one(self, tx, t, r)
-            if not inserted then return nil, m, c, d, v end
-            out[i] = inserted
-        end
-        return true
+    return use(self, true, function(conn)
+        if row[1] == nil then return insert_one(self, conn, t, row) end
+        local out = {}
+        local ok, message, code, detail, vals = conn:transaction(function(tx)
+            for i, r in ipairs(row) do
+                local inserted, m, c, d, v = insert_one(self, tx, t, r)
+                if not inserted then return nil, m, c, d, v end
+                out[i] = inserted
+            end
+            return true
+        end)
+        if not ok then return nil, message, code, detail, vals end
+        return out
     end)
-    if not ok then return nil, message, code, detail, vals end
-    return out
 end
 
 local function require_where(self, q, func)
@@ -740,9 +802,11 @@ function Db:update(q, changes)
     local where = compile.where(st, q)
     if where then text = text .. " WHERE " .. where end
     st.values.n = st.n
-    local r, message, code, detail = run_changes(self.writer, text, st.values)
-    if not r then return explained(self, self.writer, t, copy, message, code, detail) end
-    return r.changes
+    return use(self, true, function(conn)
+        local r, message, code, detail = run_changes(conn, text, st.values)
+        if not r then return explained(self, conn, t, copy, message, code, detail) end
+        return r.changes
+    end)
 end
 
 ---Deletes the rows of a query: how many, or nil, message, code, detail.
@@ -767,9 +831,11 @@ function Db:delete(q)
     local where = compile.where(st, q)
     if where then text = text .. " WHERE " .. where end
     st.values.n = st.n
-    local r, message, code, detail = run_changes(self.writer, text, st.values)
-    if not r then return explained(self, self.writer, q.table, nil, message, code, detail) end
-    return r.changes
+    return use(self, true, function(conn)
+        local r, message, code, detail = run_changes(conn, text, st.values)
+        if not r then return explained(self, conn, q.table, nil, message, code, detail) end
+        return r.changes
+    end)
 end
 
 ---Inserts `row`, or on a conflict on `opts.on` (a unique column or list)
@@ -822,9 +888,119 @@ function Db:upsert(t, row, opts)
     local text = ("INSERT INTO %s (%s) VALUES (%s) ON CONFLICT (%s)%s DO UPDATE SET %s RETURNING %s"):format(
         dq(t.name), table.concat(names, ", "), table.concat(marks, ", "), table.concat(target, ", "), where,
         table.concat(sets, ", "), returning_list(self, t))
-    local rows, message, code, detail = run_rows(self.writer, text, vals)
-    if not rows then return explained(self, self.writer, t, copy, message, code, detail) end
-    return values.from_db(t, rows[1])
+    return use(self, true, function(conn)
+        local rows, message, code, detail = run_rows(conn, text, vals)
+        if not rows then return explained(self, conn, t, copy, message, code, detail) end
+        return values.from_db(t, rows[1])
+    end)
+end
+
+-- Transactions -----------------------------------------------------------------------
+
+-- What tx's calls raise on a failure, and what tx:rollback raises:
+-- transaction() turns them into its return values.
+local TxFailure = {}
+local Rollback = {}
+
+-- The transaction's handle: db's methods on the transaction's connection,
+-- raising on a failure (recorded: a failure caught by fn still prevents
+-- the commit, unless a nested transaction rolled it back).
+local function new_tx(base, conn, state)
+    local view = view_of(base, conn, state)
+    return setmetatable({}, {__index = function(_, k)
+        if k == "rollback" then
+            return function(_, message)
+                error(setmetatable({message or "rolled back"}, Rollback), 0)
+            end
+        end
+        local m = Db[k]
+        if type(m) ~= "function" or k == "close" or k == "ddl" then return nil end
+        return function(_, ...)
+            local results = {m(view, ...)}
+            if results[1] == nil and results[2] ~= nil then
+                local failure = {results[2], results[3], results[4], results[5]}
+                if k ~= "transaction" and not state.failure then state.failure = failure end
+                error(setmetatable(failure, TxFailure), 0)
+            end
+            return unpack(results, 1, table.maxn(results))
+        end
+    end})
+end
+
+local function finish(results)
+    if not results[1] then
+        local err = results[2]
+        if getmetatable(err) == Rollback then return nil, err[1] end
+        if getmetatable(err) == TxFailure then return nil, err[1], err[2], err[3], err[4] end
+        error(err, 0)
+    end
+    return unpack(results, 2, table.maxn(results))
+end
+
+local TX = {read = true}
+
+---Runs `fn(tx)` in a transaction: committed when fn returns (its values,
+---or true); rolled back when it raises (the error goes on), when a call on
+---`tx` fails (inside, tx's calls raise; the failure is returned:
+---`nil, message, code, detail, values`, also when fn caught it), or on
+---`tx:rollback(message)` (nil, message: nothing after it runs). Nested
+---calls are savepoints. `opts.read`: a read-only snapshot on a reading
+---connection, no writer's turn. A write transaction waits for the
+---writer's turn. Inside, the same task's calls on `db` raise.
+---
+---```lua
+---local ok, err = db:transaction(function(tx)
+---    local from = assert(tx:find(accounts, 1))
+---    if from.balance < 100 then tx:rollback("not enough money") end
+---    tx:update(accounts:where{id = 1}, {balance = from.balance - 100})
+---end)
+---```
+---@param fn fun(tx: std.sql.db): any
+---@param opts? {read?: boolean}
+---@return any
+---@return string? message
+---@return string? code
+---@return string? detail
+---@return table? values
+function Db:transaction(fn, opts)
+    check(self, "transaction")
+    if type(fn) ~= "function" then bad("transaction", "a function expected") end
+    if opts ~= nil and type(opts) ~= "table" then bad("transaction", "options: a table expected") end
+    opts = opts or {}
+    for k in pairs(opts) do
+        if not TX[k] then bad("transaction", ("unknown option '%s'"):format(tostring(k))) end
+    end
+    local base = rawget(self, "_base") or self
+    local function body(conn)
+        local state = {}
+        return function(dtx)
+            local results = {fn(new_tx(base, dtx, state))}
+            if state.failure then return nil, unpack(state.failure, 1, 4) end
+            return unpack(results, 1, table.maxn(results))
+        end
+    end
+    local inner = rawget(self, "_conn")
+    if inner then                         -- nested: a savepoint on the same connection
+        return finish({pcall(inner.transaction, inner, body(inner))})
+    end
+    local cur = pool.current()
+    local conn, release
+    if opts.read and self.pool_size > 0 and self.driver.dialect.single_writer then
+        local r = reader(self)
+        r.held = true
+        conn, release = r.conn, function() r.held = false end
+    elseif self.driver.dialect.single_writer then
+        pool.acquire(self.turn)
+        conn, release = self.writer, function() pool.release(self.turn) end
+    else
+        conn, release = self.writer, function() end
+    end
+    self.in_tx[cur] = true
+    local results = {pcall(conn.transaction, conn, body(conn),
+                           {mode = opts.read and "deferred" or "immediate"})}
+    self.in_tx[cur] = nil
+    release()
+    return finish(results)
 end
 
 ---The statements this database's dialect runs to create `t`: CREATE
@@ -849,6 +1025,7 @@ function Db:close()
     if self.closed then return end
     self.closed = true
     self.writer:close()
+    for _, r in ipairs(self.readers) do r.conn:close() end
 end
 
 local OPEN = {schema = true, plain = true, protect = true, log = true, pool = true, driver = true}
@@ -894,7 +1071,17 @@ function sql.open(url, opts)
             protect[k] = v
         end
     end
-    return setmetatable({driver = driver, writer = conn, opts = opts, tables = tables, protect = protect}, Db)
+    local size = opts.pool
+    if size == nil then size = 4 end
+    if type(size) ~= "number" or size < 0 or size % 1 ~= 0 then bad("open", "pool: a whole number, 0 or more") end
+    local memory = rest == ":memory:" or conn.memory
+    if memory then size = 0 end
+    local key
+    if driver.dialect.single_writer and not memory then
+        key = driver.name .. ":" .. (require("@std.fs").absolute(rest) or rest)
+    end
+    return setmetatable({driver = driver, writer = conn, opts = opts, tables = tables, protect = protect,
+                         rest = rest, readers = {}, pool_size = size, turn = pool.turn(key), in_tx = {}}, Db)
 end
 
 return sql

@@ -21,7 +21,7 @@ Every task: a failing test first, the suites it touches green
     require_where, hooks, validation, defaults, every explained error.
 - [x] **T6: relations** (internal/query.lua, sql.lua)
   - Acceptance: with/join for every kind, nested, batched, query counts.
-- [ ] **T7: pool and transactions** (internal/pool.lua, sql.lua)
+- [x] **T7: pool and transactions** (internal/pool.lua, sql.lua)
   - Acceptance: two tasks writing never see busy; reads during a write;
     tx rules; crashes and cancellations release what they held.
 - [ ] Checkpoint (every suite, bootstrap, review)
