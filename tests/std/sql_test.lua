@@ -158,7 +158,7 @@ test.describe("tables and DDL", function()
         local db = assert(sql.open("sqlite::memory:", {schema = {tags, log}}))
         test.eq(db:ddl(tags), {
             'CREATE TABLE "tags" ("name" TEXT NOT NULL, "post_id" INTEGER, "note" TEXT, "weight" REAL, '
-            .. 'PRIMARY KEY ("post_id", "name"), CONSTRAINT "tags_short_check" CHECK (length(name) < 20))',
+            .. 'PRIMARY KEY ("post_id", "name"), CONSTRAINT "tags_check_short" CHECK (length(name) < 20))',
             'CREATE UNIQUE INDEX "tags_name_index" ON "tags" ("name") WHERE note IS NOT NULL',
             'CREATE INDEX "tags_weight_index" ON "tags" ("weight")',
         })
@@ -741,5 +741,159 @@ test.describe("transactions and the pool", function()
         pcall(a.wait, a)
         assert(db:insert(accounts, {owner = "b", balance = 1}))
         test.eq(db:count(accounts), 1)                                -- a's insert rolled back
+    end)
+end)
+
+-- What an adversarial review of the code found (each test failed before its fix).
+test.describe("review", function()
+    local function blogdb()
+        local users = sql.table("users", {id = sql.id(), name = sql.text(), role = sql.text{default = "reader"}})
+        local posts = sql.table("posts", {id = sql.id(), author_id = sql.ref("users", {null = true}), title = sql.text()})
+        users:has_many("posts", posts, "author_id")
+        users:has_one("first_post", posts, "author_id")
+        posts:belongs_to("author", users, "author_id")
+        local db = ready({users, posts})
+        assert(db:insert(users, {{name = "ana", role = "writer"}, {name = "bea"}}))
+        assert(db:insert(posts, {{author_id = 1, title = "a1"}, {author_id = 1, title = "a2"}, {author_id = 2, title = "b1"}}))
+        return db, users, posts
+    end
+
+    test("update and delete keep joins, limits and orders (through the key)", function()
+        local db, users, posts = blogdb()
+        test.eq(db:delete(posts:join("author"):where{["author.role"] = "writer"}), 2)
+        test.eq(db:count(posts), 1)
+        db, users, posts = blogdb()
+        test.eq(db:delete(posts:where{["id >"] = 0}:order("-id"):limit(1)), 1)
+        test.eq(db:find(posts, 3), nil)
+        test.eq(db:update(users:join("posts"):where{["posts.title"] = "a1"}, {name = "X"}), 1)
+        test.eq(db:find(users, 2).name, "bea")
+    end)
+
+    test("sql_read refuses what changes the connection", function()
+        local db = blogdb()
+        for _, text in ipairs({"BEGIN", "COMMIT", "ROLLBACK", "SAVEPOINT x", "PRAGMA query_only = 0",
+                               "PRAGMA query_only(0)", "PRAGMA foreign_keys = OFF"}) do
+            test.raises(function() db:sql_read(text) end, "sql_read")
+        end
+        test.ok(db:sql_read("PRAGMA table_info(users)"))
+    end)
+
+    test("read transactions cannot write, also on one connection", function()
+        local db, users = blogdb()
+        local ok = db:transaction(function(tx) tx:insert(users, {name = "c"}) end, {read = true})
+        test.eq({ok, db:count(users)}, {nil, 2})
+        test.ok(db:insert(users, {name = "d"}))                       -- the connection writes again after
+    end)
+
+    test("two dbs of one file in one task: an error, never busy", function()
+        local dir = temp_dir()
+        local t = sql.table("t", {id = sql.id(), x = sql.text()})
+        local a = assert(sql.open("sqlite:" .. dir .. "/x.db", {schema = {t}}))
+        for _, s in ipairs(a:ddl(t)) do assert(a:sql(s)) end
+        local b = assert(sql.open("sqlite:" .. dir .. "/x.db", {schema = {t}}))
+        local started = os.clock()
+        test.raises(function()
+            a:transaction(function(tx)
+                tx:insert(t, {x = "1"})
+                b:insert(t, {x = "2"})
+            end)
+        end, "another database")
+        test.ok(os.clock() - started < 1)
+        a:close() b:close()
+        assert(fs.remove(dir, {recursive = true}))
+    end)
+
+    test("loading @std.async inside a transaction: db still raises 'use tx'", function()
+        local db, users = blogdb()
+        test.raises(function()
+            db:transaction(function()
+                require("@std.async")
+                db:count(users)
+            end)
+        end, "use tx")
+    end)
+
+    test("relations: limits only where they mean something; joins never repeat rows", function()
+        local db, users, posts = blogdb()
+        test.raises(function() db:all(posts:with{author = users:limit(1)}) end, "belongs_to")
+        test.raises(function() db:all(users:left_join("posts")) end, "left_join")
+        test.eq(#assert(db:all(users:join("first_post"))), 2)          -- EXISTS: ana once
+        test.eq(db:count(users:join("first_post")), 2)
+        test.raises(function() db:all(users:with{posts = posts:select("author_id"):group("author_id")}) end, "group")
+    end)
+
+    test("a table check named like a column; distinct constraint names", function()
+        local acc = sql.table("acc", {id = sql.id(), email = sql.text{check = "length(email) > 3"}},
+                              {checks = {email = "email LIKE '%@%'"}})
+        local db = ready({acc})
+        local _, message, code, detail = db:insert(acc, {email = "abcdef"})
+        test.eq({code, detail}, {"constraint", "check"})
+        test.ok(message:find("acc_check_email", 1, true), message)
+    end)
+
+    test("foreign keys follow the protection", function()
+        local t = sql.table("t", {id = sql.id()})
+        for _, opts in ipairs({{plain = true}, {protect = {foreign_keys = false}}}) do
+            local db = ready({t}, opts)
+            test.eq(assert(db:sql_read("PRAGMA foreign_keys")), {{foreign_keys = 0}})
+        end
+    end)
+
+    test("times: impossible dates, offsets, leap seconds and non-finite numbers are invalid", function()
+        local t = sql.table("t", {id = sql.id(), at = sql.time()})
+        local db = ready({t})
+        for _, v in ipairs({"2026-02-31", "2026-10-13T10:00:00+99:99", "2026-10-13T23:59:60Z", 0 / 0, math.huge}) do
+            local _, _, code, detail = db:insert(t, {at = v})
+            test.eq({code, detail}, {"invalid", "validate"}, tostring(v))
+        end
+    end)
+
+    test("JSON null reads back as sql.json_null", function()
+        local t = sql.table("t", {id = sql.id(), j = sql.json()})
+        local db = ready({t})
+        test.eq(assert(db:insert(t, {j = sql.json_null})).j, sql.json_null)
+    end)
+
+    test("upsert: update columns must be given; hooks' columns count; index columns in any order", function()
+        local t = sql.table("t", {id = sql.id(), a = sql.text(), b = sql.text(), name = sql.text{null = true},
+                                  stamp = sql.text{null = true}},
+                            {indexes = {{columns = {"a", "b"}, unique = true, where = "a IS NOT NULL"}},
+                             before_insert = function(r) r.stamp = "hooked" end})
+        local db = ready({t})
+        assert(db:insert(t, {a = "x", b = "y", name = "keep"}))
+        test.raises(function() db:upsert(t, {a = "x", b = "y"}, {on = {"b", "a"}, update = {"name"}}) end, "name")
+        local row = assert(db:upsert(t, {a = "x", b = "y"}, {on = {"b", "a"}}))
+        test.eq({row.name, row.stamp}, {"keep", "hooked"})
+    end)
+
+    test("increments: numeric columns only, not with the same column set", function()
+        local t = sql.table("t", {id = sql.id(), name = sql.text(), n = sql.integer()})
+        local db = ready({t})
+        assert(db:insert(t, {name = "big", n = 1}))
+        test.raises(function() db:update(t:where{id = 1}, {["name +"] = 1}) end, "name")
+        test.raises(function() db:update(t:where{id = 1}, {n = 1, ["n +"] = 5}) end, "twice")
+    end)
+
+    test("insert: an empty table raises; a list inside tx keeps the values", function()
+        local t = sql.table("t", {id = sql.id(), u = sql.text{unique = true}})
+        local db = ready({t})
+        test.raises(function() db:insert(t, {}) end, "empty")
+        assert(db:insert(t, {u = "a"}))
+        local _, _, code, _, vals = db:transaction(function(tx) tx:insert(t, {{u = "b"}, {u = "a"}}) end)
+        test.eq({code, vals}, {"constraint", {u = "a"}})
+    end)
+
+    test("fragments: a ? in a string literal is not a value; raw select takes none", function()
+        local t = sql.table("t", {id = sql.id(), x = sql.text()})
+        local db = ready({t})
+        assert(db:insert(t, {x = "what?"}))
+        test.eq(#assert(db:all(t:where("x LIKE '%?' AND id = ?", 1))), 1)
+        test.raises(function() t:select(sql.raw("? AS v")) end, "value")
+    end)
+
+    test("group refuses hidden columns", function()
+        local t = sql.table("t", {id = sql.id(), secret = sql.text{hidden = true}})
+        local db = ready({t})
+        test.raises(function() db:all(t:select(sql.raw("count(*) AS n")):group("secret")) end, "hidden")
     end)
 end)

@@ -53,7 +53,10 @@ function M.parse_time(text)
     local y, mo, d, rest = text:match("^(%d%d%d%d)%-(%d%d)%-(%d%d)(.*)$")
     if not y then return nil end
     y, mo, d = tonumber(y), tonumber(mo), tonumber(d)
-    if mo < 1 or mo > 12 or d < 1 or d > 31 then return nil end
+    if mo < 1 or mo > 12 or d < 1 then return nil end
+    local days = ({31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31})[mo]
+    if mo == 2 and (y % 4 == 0 and (y % 100 ~= 0 or y % 400 == 0)) then days = 29 end
+    if d > days then return nil end
     local h, mi, s, frac, zone = 0, 0, 0, 0, ""
     if rest ~= "" then
         local hh, mm, tail = rest:match("^[T ](%d%d):(%d%d)(.*)$")
@@ -67,13 +70,13 @@ function M.parse_time(text)
         end
         zone = tail
     end
-    if h > 23 or mi > 59 or s > 60 then return nil end
+    if h > 23 or mi > 59 or s > 59 then return nil end
     local offset = 0
     if zone == "Z" or zone == "" then
         offset = 0
     else
         local sign, oh, om = zone:match("^([+-])(%d%d):?(%d%d)$")
-        if not sign then return nil end
+        if not sign or tonumber(oh) > 23 or tonumber(om) > 59 then return nil end
         offset = (tonumber(oh) * 3600 + tonumber(om) * 60) * (sign == "-" and -1 or 1)
     end
     return days_from_civil(y, mo, d) * 86400 + h * 3600 + mi * 60 + s + frac - offset
@@ -125,7 +128,7 @@ function M.to_db(t, name, v, convert)
     elseif kind == "time" then
         local seconds
         if type(v) == "number" then
-            seconds = v
+            if v == v and v ~= math.huge and v ~= -math.huge then seconds = v end
         elseif type(v) == "string" then
             seconds = M.parse_time(v)
         else
@@ -139,7 +142,7 @@ function M.to_db(t, name, v, convert)
         if not text then return nil, ("%s: a time expected (ISO 8601 text, epoch seconds or a datetime)"):format(where) end
         return text
     elseif kind == "json" then
-        if v == schema.json_null then return "null" end
+        if v == schema.json_null or v == json.null then return "null" end
         if v == schema.JSON_OBJECT then return "{}" end
         if v == schema.JSON_ARRAY then return "[]" end
         local ok, text = pcall(json.encode, v)
@@ -165,8 +168,8 @@ function M.from_db(t, row)
                 if v == 1 then row[name] = true elseif v == 0 then row[name] = false end
             elseif col.kind == "json" and type(v) == "string" then
                 local ok, decoded = pcall(json.decode, v)
-                if ok and decoded ~= nil then row[name] = decoded
-                elseif ok and v == "null" then row[name] = schema.json_null end
+                if ok and (decoded == nil or decoded == json.null) then row[name] = schema.json_null
+                elseif ok then row[name] = decoded end
             end
         end
     end

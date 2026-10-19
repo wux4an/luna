@@ -203,6 +203,9 @@ local function reader(self)
             if not conn then error("sql: a reading connection: " .. tostring(message), 0) end
             local only = self.driver.dialect.read_only_sql
             if only then assert(conn:exec(only)) end
+            if not self.protect.foreign_keys and self.driver.dialect.foreign_keys then
+                assert(conn:exec(self.driver.dialect.foreign_keys(false)))
+            end
             local r = {conn = conn}
             self.readers[#self.readers + 1] = r
             return r
@@ -221,7 +224,7 @@ local function use(self, write, fn)
     if conn then return fn(conn) end
     if not self.driver.dialect.single_writer then return fn(self.writer) end
     if write or self.pool_size == 0 then
-        return pool.with_turn(self.turn, function() return fn(self.writer) end)
+        return pool.with_turn(self.turn, function() return fn(self.writer) end, self.writer)
     end
     return fn(reader(self).conn)
 end
@@ -230,6 +233,47 @@ local function check_values(values, func)
     if values ~= nil and type(values) ~= "table" then
         error(("bad argument #2 to 'sql.%s' (values: a table expected, got %s)"):format(func, type(values)), 3)
     end
+end
+
+-- Pragmas that only read (others set something, also in the form
+-- PRAGMA name(value)).
+local READ_PRAGMAS = {}
+for _, name in ipairs({"application_id", "busy_timeout", "cache_size", "collation_list", "compile_options",
+                       "data_version", "database_list", "encoding", "foreign_key_check", "foreign_key_list",
+                       "foreign_keys", "freelist_count", "function_list", "index_info", "index_list", "index_xinfo",
+                       "integrity_check", "journal_mode", "module_list", "page_count", "page_size", "pragma_list",
+                       "quick_check", "schema_version", "synchronous", "table_info", "table_list", "table_xinfo",
+                       "trusted_schema", "user_version", "query_only"}) do
+    READ_PRAGMAS[name] = true
+end
+-- The read pragmas whose argument names what to read (not a value to set).
+local READ_WITH_ARGUMENT = {foreign_key_check = true, foreign_key_list = true, index_info = true, index_list = true,
+                           index_xinfo = true, integrity_check = true, quick_check = true, table_info = true,
+                           table_xinfo = true, table_list = true}
+
+-- Whether SQL text begins a transaction, ends one, or changes a setting:
+-- statements a driver may call read-only that a reading connection must
+-- never run.
+local function changes_connection(text)
+    local body = text:gsub("^%s+", "")
+    while true do
+        local after = body:gsub("^%-%-[^\n]*\n?%s*", ""):gsub("^/%*.-%*/%s*", "")
+        if after == body then break end
+        body = after
+    end
+    local word = (body:match("^(%a+)") or ""):upper()
+    if word == "BEGIN" or word == "COMMIT" or word == "END" or word == "ROLLBACK" or word == "SAVEPOINT"
+        or word == "RELEASE" or word == "ATTACH" or word == "DETACH" or word == "VACUUM" then
+        return true
+    end
+    if word == "PRAGMA" then
+        local name, rest = body:match("^%a+%s+([%w_%.]+)%s*(.*)$")
+        name = (name or ""):lower():gsub("^%w+%.", "")
+        if not READ_PRAGMAS[name] then return true end
+        if rest:match("^=") then return true end
+        if rest:match("^%(") and not READ_WITH_ARGUMENT[name] then return true end
+    end
+    return false
 end
 
 ---Runs SQL that writes, with its values (one table: an array, or named):
@@ -273,6 +317,9 @@ function Db:sql_read(text, values)
     check(self, "sql_read")
     if type(text) ~= "string" then bad("sql_read", "SQL text expected") end
     check_values(values, "sql_read")
+    if changes_connection(text) then
+        error("sql: sql_read: the statement changes the connection (a transaction or a setting): not for sql_read", 2)
+    end
     return use(self, false, function(conn)
         local only, message, code, detail = conn:readonly(text)
         if only == nil then return nil, message, code, detail end
@@ -418,7 +465,11 @@ load_relations = function(self, conn, q, rows)
         local target = r.target
         local pk = target.primary[1]
         local sub = spec == true and query.new(target) or spec
+        if sub.group_by then error(("sql: with: %s: a relation's query cannot group"):format(name), 0) end
         if r.kind == "belongs_to" then
+            if sub.limit_n or sub.offset_n then
+                error(("sql: with: %s is a belongs_to: one row per parent, no limit or offset"):format(name), 0)
+            end
             local keys = distinct(rows, r.key)
             local found, message, code, detail = fetch(self, conn, with_keys(sub), pk, keys, {})
             if not found then return nil, message, code, detail end
@@ -595,7 +646,8 @@ function Db:explain(q)
     check_query(self, q, "explain")
     local text, vals = compile.select(q, self.driver.dialect, compile_opts(self))
     return use(self, false, function(conn)
-        local rows, message, code, detail = conn:all("EXPLAIN QUERY PLAN " .. text, vals)
+        if not self.driver.dialect.explain then return nil, "sql.explain: this driver has no plan", "invalid" end
+        local rows, message, code, detail = conn:all(self.driver.dialect.explain .. text, vals)
         if not rows then return nil, message, code, detail end
         local lines = {}
         for i, r in ipairs(rows) do lines[i] = tostring(r.detail) end
@@ -727,9 +779,18 @@ function Db:insert(t, row)
     check(self, "insert")
     check_table(self, t, "insert")
     if type(row) ~= "table" then error("sql: insert: a row or a list of rows expected", 2) end
+    if next(row) == nil then error("sql: insert: an empty row or list (give columns, or rows)", 2) end
     return use(self, true, function(conn)
         if row[1] == nil then return insert_one(self, conn, t, row) end
         local out = {}
+        if rawget(self, "_conn") then          -- inside a transaction: its atomicity is enough
+            for i, r in ipairs(row) do
+                local inserted, m, c, d, v = insert_one(self, conn, t, r)
+                if not inserted then return nil, m, c, d, v end
+                out[i] = inserted
+            end
+            return out
+        end
         local ok, message, code, detail, vals = conn:transaction(function(tx)
             for i, r in ipairs(row) do
                 local inserted, m, c, d, v = insert_one(self, tx, t, r)
@@ -776,6 +837,10 @@ function Db:update(q, changes)
         if not name then error(("sql: update: %q is not a column (or column +/-)"):format(tostring(k)), 2) end
         query.check_column(t, name, 2)
         if op ~= "" then
+            local kind = t.columns[name].kind
+            if kind ~= "integer" and kind ~= "number" then
+                error(("sql: update: %q: %s.%s is not a number"):format(k, t.name, name), 2)
+            end
             if type(v) ~= "number" and not (package.loaded["@std.int64"].is(v)) then
                 error(("sql: update: %q takes a number"):format(k), 2)
             end
@@ -783,6 +848,9 @@ function Db:update(q, changes)
         else
             plain[name] = v
         end
+    end
+    for name in pairs(steps) do
+        if plain[name] ~= nil then error(("sql: update: %s.%s twice (a value and an increment)"):format(t.name, name), 2) end
     end
     local cols, vals, copy, d, v = prepare_row(self, t, plain, t.opts.before_update, false, 2)
     if not cols then return nil, vals, copy, d, v end
@@ -863,14 +931,21 @@ function Db:upsert(t, row, opts)
     if not cols then return nil, vals, copy, d, v end
     local is_on = {}
     for _, c in ipairs(on) do is_on[c] = true end
+    local given = {}
+    for _, c in ipairs(cols) do given[c] = true end
     local update = opts.update
     if update == nil then
         update = {}
         for _, c in ipairs(cols) do
-            if not is_on[c] and row[c] ~= nil then update[#update + 1] = c end
+            if not is_on[c] then update[#update + 1] = c end
         end
     end
-    for _, c in ipairs(update) do query.check_column(t, c, 2) end
+    for _, c in ipairs(update) do
+        query.check_column(t, c, 2)
+        if not given[c] then
+            error(("sql: upsert: update names %s, which the row does not give (it would become NULL)"):format(c), 2)
+        end
+    end
     local dialect = self.driver.dialect
     local dq = dialect.quote
     local names, marks = {}, {}
@@ -878,8 +953,14 @@ function Db:upsert(t, row, opts)
     local target = {}
     for i, c in ipairs(on) do target[i] = dq(c) end
     local where = ""
+    local function as_set(list)
+        local sorted = {}
+        for i, c in ipairs(list) do sorted[i] = c end
+        table.sort(sorted)
+        return table.concat(sorted, ",")
+    end
     for _, ix in ipairs(t.opts.indexes or {}) do
-        if ix.columns and ix.unique and ix.where and table.concat(ix.columns, ",") == table.concat(on, ",") then
+        if ix.columns and ix.unique and ix.where and as_set(ix.columns) == as_set(on) then
             where = " WHERE " .. ix.where
         end
     end
@@ -990,8 +1071,17 @@ function Db:transaction(fn, opts)
         r.held = true
         conn, release = r.conn, function() r.held = false end
     elseif self.driver.dialect.single_writer then
-        pool.acquire(self.turn)
+        pool.acquire(self.turn, self.writer)
         conn, release = self.writer, function() pool.release(self.turn) end
+        local dialect = self.driver.dialect
+        if opts.read and dialect.read_only_sql and dialect.read_write_sql then
+            assert(conn:exec(dialect.read_only_sql))
+            local give_back = release
+            release = function()
+                conn:exec(dialect.read_write_sql)
+                give_back()
+            end
+        end
     else
         conn, release = self.writer, function() end
     end
@@ -1074,6 +1164,8 @@ function sql.open(url, opts)
     local size = opts.pool
     if size == nil then size = 4 end
     if type(size) ~= "number" or size < 0 or size % 1 ~= 0 then bad("open", "pool: a whole number, 0 or more") end
+    local dialect = driver.dialect
+    if not protect.foreign_keys and dialect.foreign_keys then assert(conn:exec(dialect.foreign_keys(false))) end
     local memory = rest == ":memory:" or conn.memory
     if memory then size = 0 end
     local key
