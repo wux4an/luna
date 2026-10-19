@@ -96,4 +96,41 @@ test("no path of this machine reaches the binary", function()
     test.ok(not bytes:find(PREFIX, 1, true), PREFIX)
 end)
 
+-- The other targets (`xmake luals <arch>`), under qemu: a script inside
+-- the binary drives every native part (code_format, bee.lua, lpeglabel);
+-- LuaLS's own Lua is the same on every target. Each binary runs in a copy
+-- of the install's layout. `--check` is not used: it spawns itself, which
+-- qemu without binfmt cannot follow.
+local CROSS_SCRIPT = [[
+local cf = require "code_format"
+local fs = require "bee.filesystem"
+local lpeg = require "lpeglabel"
+local ok, out = cf.format("x.lua", "local   a={1,2 ,3}\n", {})
+local names = 0
+for _ in fs.pairs(fs.path(arg[1])) do names = names + 1 end
+io.write(tostring(ok), "|", out, "|", tostring(names > 0), "|", tostring(lpeg.match(lpeg.R("az") ^ 1, "luna")))
+]]
+for _, triple in ipairs({"aarch64-unknown-linux-musl", "riscv64-unknown-linux-musl"}) do
+    local binary = "build/luals/" .. triple .. "/lua-language-server"
+    local arch = triple:match("^[^-]+")
+    -- tests/luals/run.sh passes where qemu is (the tests have no PATH).
+    local found = os.getenv("QEMU_" .. arch:upper())
+    local reason = not fs.is_file(binary) and ("no " .. binary .. ": xmake luals " .. arch)
+        or not (found and found ~= "") and ("no qemu-" .. arch)
+    if reason then
+        test.skip(("%s under qemu (%s)"):format(triple, reason), function() end)
+    else
+        test(triple .. " under qemu", function()
+            local root = DIR .. "/" .. triple
+            assert(fs.mkdir(root .. "/bin", {parents = true}))
+            assert(fs.copy(binary, root .. "/bin/lua-language-server"))
+            assert(fs.copy(HOME .. "/bin/main.lua", root .. "/bin/main.lua"))
+            assert(fs.write(root .. "/s.lua", CROSS_SCRIPT))
+            local r = assert(process.run({found, root .. "/bin/lua-language-server", root .. "/s.lua", root},
+                {clear_env = true}))
+            test.eq({r.code, r.stdout}, {0, "true|local a = { 1, 2, 3 }\n|true|5"}, r.stderr)
+        end)
+    end
+end
+
 fs.remove(DIR, {recursive = true})

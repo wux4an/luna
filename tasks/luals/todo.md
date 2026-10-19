@@ -34,7 +34,7 @@ Every task: a failing check first, the suites it touches green
     `--logpath`/`--metapath` in luna's cache, nothing written in the
     project or the install; the error when it is missing.
   - Verify: unit tests (a fake prefix without the install, a real run).
-- [ ] **T6: cross** (xmake.lua task `luals`, tests/luals/run.sh cross part)
+- [x] **T6: cross** (xmake.lua task `luals`, tests/luals/run.sh cross part)
   - Acceptance: `xmake luals aarch64` and `xmake luals riscv64`; under
     qemu each runs an in-process script that parses, formats and
     diagnoses one file.

@@ -125,10 +125,11 @@ tests/luals/fixtures/        small projects: @std requires, a type error
   `--version`; `--check` on a fixture that requires `@std.fs` reports no
   undefined module and does report a planted type error; a script run
   inside it gets `code_format`.
-- The `cross` suite: the aarch64 and riscv64 builds run, under qemu, a
-  script inside the binary (parse, format, a check of one file in the
-  same process), since `--check` spawns itself and qemu without binfmt
-  cannot follow.
+- The same suite runs the aarch64 and riscv64 builds (`xmake luals
+  <arch>`) under qemu when they and qemu are there: a script inside each
+  drives every native part (code_format, bee.lua, lpeglabel), since
+  `--check` spawns itself and qemu without binfmt cannot follow; LuaLS's
+  Lua is the same on every target.
 - Reproducibility: two builds from different paths give the same bytes.
 
 ## Boundaries
