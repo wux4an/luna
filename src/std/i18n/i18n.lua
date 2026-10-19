@@ -90,4 +90,195 @@ function i18n.plural(tag, n)
     return rule(nn, i, v, w, f, t, e)
 end
 
+-- The forms of a tag, longest first: "es-419-x" -> "es-419-x", "es-419", "es".
+local function forms(tag)
+    local list = {}
+    local key = tag
+    while key do
+        list[#list + 1] = key
+        key = key:match("^(.+)%-[^%-]+$")
+    end
+    return list
+end
+
+---The user's locales, best first, from the first of `LC_ALL`,
+---`LC_MESSAGES` and `LANG` that is set and not empty (POSIX's order): a
+---tag and its language. `C`, `POSIX` and anything that is no tag give an
+---empty list.
+---
+---```lua
+----- LANG=es_PA.UTF-8
+---i18n.locale()   --> {"es-PA", "es"}
+---```
+---@return string[]
+function i18n.locale()
+    local value
+    for _, name in ipairs({"LC_ALL", "LC_MESSAGES", "LANG"}) do
+        value = os.getenv(name)
+        if value and value ~= "" then break end
+        value = nil
+    end
+    if not value or value:match("^C[.@]") or value == "C" or value == "POSIX" then return {} end
+    local tag = normalize(value)
+    if not tag then return {} end
+    return forms(tag)
+end
+
+-- {name} replaced by tostring(values[name]) when it has one; {{ and }}
+-- are braces; anything else is left as written.
+-- One pass, so a value is never read again as a placeholder or a brace.
+local function fill(text, values)
+    if not text:find("[{}]") then return text end
+    local out, pos = {}, 1
+    while pos <= #text do
+        local at = text:find("[{}]", pos)
+        if not at then
+            out[#out + 1] = text:sub(pos)
+            break
+        end
+        out[#out + 1] = text:sub(pos, at - 1)
+        local pair = text:sub(at, at + 1)
+        local name = text:match("^{([%a_][%w_]*)}", at)
+        if pair == "{{" or pair == "}}" then
+            out[#out + 1], pos = pair:sub(1, 1), at + 2
+        elseif name then
+            local value = values and values[name]
+            out[#out + 1] = value == nil and "{" .. name .. "}" or tostring(value)
+            pos = at + #name + 2
+        else
+            out[#out + 1], pos = text:sub(at, at), at + 1
+        end
+    end
+    return table.concat(out)
+end
+
+local NEW_OPTIONS = {locale = true, source = true}
+
+---A translator: `t(text, values?)` translates, `t.plural(...)` picks a
+---plural form.
+---@class std.i18n.translator
+---@field locale string the user's tag that chose the language (or the source's)
+---@field language string the catalog's tag, or the source's
+---@field plural fun(one: string, other: string, n: number|string, values?: table): string
+---@overload fun(text: string, values?: table): string
+
+---A translator for the user's language. `catalogs` maps a language tag
+---(`"es"`, `"pt-BR"`) to a table from source text to its translation (a
+---string, or for plurals a table of CLDR categories); a catalog may bring
+---its own plural rule as `plural = function(n) return category end`.
+---The catalog is the first that matches the user's locales, tag by tag
+---(`es-PA`, then `es`); a locale in the source language, or none, keeps
+---the source text. A missing entry or value never raises: the source
+---text, or the placeholder as written, is shown (`i18n.check` is where
+---they fail).
+---
+---```lua
+---local t = i18n.new({es = {["Hello, {name}!"] = "¡Hola, {name}!",
+---    ["{n} file"] = {one = "{n} archivo", other = "{n} archivos"}}})
+---print(t("Hello, {name}!", {name = "Ana"}))      -- ¡Hola, Ana!   (LANG=es_ES.UTF-8)
+---print(t.plural("{n} file", "{n} files", 3))      -- 3 archivos
+---print(t.locale, t.language)                      -- es-ES   es
+---```
+---@param catalogs table<string, table>
+---@param opts? {locale?: string|string[], source?: string} `locale` (default `i18n.locale()`), `source` (the code's language, default "en")
+---@return std.i18n.translator
+function i18n.new(catalogs, opts)
+    if type(catalogs) ~= "table" then
+        error(("bad argument #1 to 'i18n.new' (table expected, got %s)"):format(type(catalogs)), 2)
+    end
+    local by_tag = {}
+    for tag, catalog in pairs(catalogs) do
+        if type(tag) ~= "string" or type(catalog) ~= "table" then
+            error(("i18n.new: catalogs: a table per language tag expected, got %s for %s"):format(
+                type(catalog), tostring(tag)), 2)
+        end
+        by_tag[tag:gsub("_", "-"):lower()] = {tag = tag:gsub("_", "-"), catalog = catalog}
+    end
+    opts = opts or {}
+    if type(opts) ~= "table" then error(("bad argument #2 to 'i18n.new' (table expected, got %s)"):format(type(opts)), 2) end
+    for k in pairs(opts) do
+        if not NEW_OPTIONS[k] then error(("i18n.new: unknown option '%s'"):format(tostring(k)), 2) end
+    end
+    local source = opts.source or "en"
+    if type(source) ~= "string" then error("i18n.new: source: a language tag expected", 2) end
+    local wanted = opts.locale
+    if wanted == nil then
+        wanted = i18n.locale()
+    elseif type(wanted) == "string" then
+        wanted = {wanted}
+    elseif type(wanted) ~= "table" then
+        error(("i18n.new: locale: a tag or a list of tags expected, got %s"):format(type(wanted)), 2)
+    end
+
+    -- The first of the user's tags that the source or a catalog answers.
+    local locale, language, catalog = source, source, nil
+    for _, value in ipairs(wanted) do
+        local tag = type(value) == "string" and normalize(value)
+        if tag then
+            local found = false
+            for _, form in ipairs(forms(tag)) do
+                if form:lower() == source:lower() then
+                    found = true
+                    break
+                end
+                local entry = by_tag[form:lower()]
+                if entry then
+                    language, catalog, found = entry.tag, entry.catalog, true
+                    break
+                end
+            end
+            if found then
+                locale = tag
+                break
+            end
+        end
+    end
+    local rule = catalog and type(catalog.plural) == "function" and catalog.plural
+        or function(n) return i18n.plural(language, n) end
+
+    local t = {locale = locale, language = language}
+
+    ---A plural, keyed by the singular `one`: the catalog's entry is a table
+    ---of categories; in the source language `one` or `other`. `{n}` is `n`
+    ---unless `values.n` is given.
+    ---@param one string
+    ---@param other string
+    ---@param n number|string
+    ---@param values? table
+    ---@return string
+    function t.plural(one, other, n, values)
+        if type(one) ~= "string" or type(other) ~= "string" then
+            error("bad arguments to 't.plural' (the singular and the plural texts expected)", 2)
+        end
+        if values ~= nil and type(values) ~= "table" then
+            error(("bad argument #4 to 't.plural' (table expected, got %s)"):format(type(values)), 2)
+        end
+        local all = {n = n}
+        for k, v in pairs(values or {}) do all[k] = v end
+        local entry = catalog and catalog[one]
+        local text
+        if type(entry) == "table" then
+            text = entry[rule(n)] or entry.other
+        elseif type(entry) == "string" then
+            text = entry
+        end
+        if not text then
+            text = i18n.plural(source, n) == "one" and one or other
+        end
+        return fill(text, all)
+    end
+
+    setmetatable(t, {__call = function(_, text, values)
+        if type(text) ~= "string" then
+            error(("bad argument #1 to 't' (string expected, got %s)"):format(type(text)), 2)
+        end
+        if values ~= nil and type(values) ~= "table" then
+            error(("bad argument #2 to 't' (table expected, got %s)"):format(type(values)), 2)
+        end
+        local entry = catalog and catalog[text]
+        return fill(type(entry) == "string" and entry or text, values)
+    end})
+    return t --[[@as std.i18n.translator]]
+end
+
 return i18n

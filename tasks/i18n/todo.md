@@ -11,7 +11,7 @@ commit.
     it changes): a function per rule group, every locale mapped.
   - Verify: `tests/std/i18n_test.lua` checks every locale against every
     sample of plurals.xml (integers and decimals as strings).
-- [ ] **T2: the module** (src/std/i18n/i18n.lua, tests/std/i18n_test.lua)
+- [x] **T2: the module** (src/std/i18n/i18n.lua, tests/std/i18n_test.lua)
   - Acceptance: `i18n.new`, `t(text, values)`, plurals, `t.locale`,
     `t.language`, `i18n.locale()` (LC_ALL, LC_MESSAGES, LANG; C/POSIX),
     negotiation tag → language → source; never raises on a missing entry
