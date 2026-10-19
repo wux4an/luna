@@ -93,7 +93,10 @@ end
 -- Tables ---------------------------------------------------------------------------------
 
 ---A table: its columns, options and relations; queries start from it.
----@class std.sql.Table
+---A table answers the query methods as a query of all its rows. `Row`
+---is the row class a program declares (`---@type std.sql.Table<User>`);
+---`__row` exists only for LuaLS.
+---@class std.sql.Table<Row>: { __row: Row }
 ---@field name string
 ---@field columns table<string, std.sql.column>
 ---@field column_order string[] the columns, the primary key first, then by name
@@ -176,6 +179,75 @@ function M.table(name, columns, opts)
     t.column_order = first
     return t
 end
+
+-- A table answers the query methods as a query of all its rows (one
+-- function each, so LuaLS knows them with their row type; the query
+-- module is required when called, as it requires this one).
+local function query_of(name, t, ...)
+    if getmetatable(t) ~= Table then error(("sql: %s: a table expected"):format(name), 3) end
+    local query = require("@std.sql.internal.query")
+    return query.Query[name](query.new(t), ...)
+end
+
+---@generic Row
+---@param self {__row: Row}
+---@return std.sql.Query<Row>
+function Table.where(self, ...) return query_of("where", self, ...) end
+
+---@generic Row
+---@param self {__row: Row}
+---@return std.sql.Query<Row>
+function Table.or_where(self, ...) return query_of("or_where", self, ...) end
+
+---@generic Row
+---@param self {__row: Row}
+---@return std.sql.Query<Row>
+function Table.select(self, ...) return query_of("select", self, ...) end
+
+---@generic Row
+---@param self {__row: Row}
+---@return std.sql.Query<Row>
+function Table.order(self, ...) return query_of("order", self, ...) end
+
+---@generic Row
+---@param self {__row: Row}
+---@return std.sql.Query<Row>
+function Table.limit(self, ...) return query_of("limit", self, ...) end
+
+---@generic Row
+---@param self {__row: Row}
+---@return std.sql.Query<Row>
+function Table.offset(self, ...) return query_of("offset", self, ...) end
+
+---@generic Row
+---@param self {__row: Row}
+---@return std.sql.Query<Row>
+function Table.group(self, ...) return query_of("group", self, ...) end
+
+---@generic Row
+---@param self {__row: Row}
+---@return std.sql.Query<Row>
+function Table.having(self, ...) return query_of("having", self, ...) end
+
+---@generic Row
+---@param self {__row: Row}
+---@return std.sql.Query<Row>
+function Table.all_rows(self, ...) return query_of("all_rows", self, ...) end
+
+---@generic Row
+---@param self {__row: Row}
+---@return std.sql.Query<Row>
+function Table.with(self, ...) return query_of("with", self, ...) end
+
+---@generic Row
+---@param self {__row: Row}
+---@return std.sql.Query<Row>
+function Table.join(self, ...) return query_of("join", self, ...) end
+
+---@generic Row
+---@param self {__row: Row}
+---@return std.sql.Query<Row>
+function Table.left_join(self, ...) return query_of("left_join", self, ...) end
 
 -- Relations ------------------------------------------------------------------------------
 
