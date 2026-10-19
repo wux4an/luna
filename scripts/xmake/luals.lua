@@ -1,0 +1,145 @@
+-- LuaLS compiled by luna (docs/specs/luals.md): the source list of its
+-- build tool (luamake: make.lua, make/code_format.lua and bee.lua's
+-- compile/*.lua) written out once, compiled with `luna cc`/`luna c++
+-- --target <triple>` (luna's compiler and the target's bundle, libc++,
+-- static), linked and stripped into build/luals/<triple>/lua-language-server.
+-- Objects are rebuilt only when their source, their flags or luna change.
+-- Third-party code: compiled with -w, as every library luna ships.
+
+import("async.runjobs")
+import("core.base.hashset")
+
+local VERSION = "3.19.2"
+
+local function src_root()
+    return path.join(os.projectdir(), "deps", "luals-" .. VERSION)
+end
+
+-- The OS part of a triple ("x86_64-unknown-linux-musl" -> "linux").
+local function os_of(triple)
+    for _, name in ipairs({"linux", "windows", "darwin", "freebsd", "openbsd", "netbsd"}) do
+        if triple:find(name, 1, true) then return name end
+    end
+    raise("luals: unsupported target %s", triple)
+end
+
+-- bee.lua keeps one file per OS family (`_win.cpp`, `/osx/`): the
+-- families each OS compiles, as luamake's `need` lists them.
+local FAMILIES = {
+    linux = {"linux", "posix"}, darwin = {"osx", "posix"}, windows = {"win"},
+    freebsd = {"bsd", "posix"}, openbsd = {"bsd", "posix"}, netbsd = {"bsd", "posix"},
+}
+local ALL_FAMILIES = {"win", "posix", "osx", "linux", "bsd"}
+
+local function bee_sources(root, os_name)
+    local keep = hashset.from(FAMILIES[os_name])
+    local list = {}
+    for _, file in ipairs(os.files(path.join(root, "3rd/bee.lua/bee/**.cpp"))) do
+        local rel = path.unix(path.relative(file, root))
+        local skip = false
+        for _, family in ipairs(ALL_FAMILIES) do
+            if not keep:has(family) and (rel:find("_" .. family .. "%.cpp$") or rel:find("/bee/" .. family .. "/", 1, true)) then
+                skip = true
+            end
+        end
+        -- luamake leaves out the crash handler on Linux.
+        if os_name == "linux" and rel:find("/bee/crash/linux/", 1, true) then skip = true end
+        if not skip then table.insert(list, rel) end
+    end
+    return list
+end
+
+-- Every compilation unit: {lang = "c"|"c++", source, flags = {...}}.
+function units(triple)
+    local root = src_root()
+    local os_name = os_of(triple)
+    local lua_os = os_name == "darwin" and "LUA_USE_MACOSX" or "LUA_USE_LINUX"
+    local bee = "3rd/bee.lua"
+    local lua55 = bee .. "/3rd/lua55"
+    local list = {}
+    local function add(lang, sources, flags)
+        for _, source in ipairs(sources) do
+            table.insert(list, {lang = lang, source = source, flags = flags})
+        end
+    end
+    local function rel(pattern)
+        local out = {}
+        for _, file in ipairs(os.files(path.join(root, pattern))) do
+            table.insert(out, path.unix(path.relative(file, root)))
+        end
+        table.sort(out)
+        return out
+    end
+    add("c", {lua55 .. "/onelua.c"}, {"-DMAKE_LIB", "-D" .. lua_os, "-I" .. lua55})
+    add("c", rel("3rd/lpeglabel/*.c"), {"-DMAXRECLEVEL=1000", "-I" .. lua55})
+    add("c++", {bee .. "/3rd/lua-seri/lua-seri.cpp"}, {"-I" .. lua55})
+    add("c++", {bee .. "/3rd/fmt/format.cc"}, {"-I" .. bee .. "/3rd"})
+    local bee_list = bee_sources(root, os_name)
+    table.sort(bee_list)
+    add("c++", bee_list, {"-I" .. bee, "-I" .. lua55})
+    add("c++", rel(bee .. "/binding/*.cpp"), {"-DBEE_STATIC", "-I" .. bee, "-I" .. lua55})
+    add("c", {bee .. "/3rd/lua-patch/bee_newstate.c"}, {"-DBEE_STATIC", "-I" .. bee, "-I" .. lua55})
+    add("c++", {bee .. "/bootstrap/main.cpp", bee .. "/bootstrap/bootstrap_init.cpp"}, {"-D" .. lua_os, "-I" .. bee, "-I" .. lua55})
+    -- EmmyLuaCodeStyle (code_format) uses dynamic_cast: compiled with RTTI.
+    local style = "3rd/EmmyLuaCodeStyle"
+    local style_sources = table.join(rel(style .. "/CodeFormatLib/src/*.cpp"), rel(style .. "/LuaParser/src/**.cpp"),
+        {style .. "/Util/src/StringUtil.cpp", style .. "/Util/src/Utf8.cpp"}, rel(style .. "/Util/src/SymSpell/*.cpp"),
+        rel(style .. "/Util/src/InfoTree/*.cpp"), rel(style .. "/CodeFormatCore/src/**.cpp"))
+    add("c++", style_sources, {"-frtti", "-I" .. style .. "/Util/include", "-I" .. style .. "/CodeFormatCore/include",
+        "-I" .. style .. "/LuaParser/include", "-I" .. bee .. "/3rd/lua54", "-I" .. style .. "/3rd/wildcards/include"})
+    add("c++", {"make/modules.cpp"}, {"-DCODE_FORMAT", "-I" .. bee, "-I" .. lua55})
+    return list
+end
+
+-- The object's name: its source path, flattened.
+local function object_name(source)
+    return source:gsub("[/%.]", "_") .. ".o"
+end
+
+-- Builds LuaLS for `triple` with the luna at `luna`; returns the binary's path.
+function build(triple, luna)
+    local root = src_root()
+    assert(os.isdir(root), "luals: deps/luals-" .. VERSION .. " is missing (run xmake)")
+    local out = path.join(os.projectdir(), "build", "luals", triple)
+    local objdir = path.join(out, "obj")
+    os.mkdir(objdir)
+    local luna_mtime = os.mtime(luna)
+    local script_mtime = os.mtime(path.join(os.projectdir(), "scripts/xmake/luals.lua"))
+    local list = units(triple)
+    local objects, todo = {}, {}
+    for _, unit in ipairs(list) do
+        local object = path.join(objdir, object_name(unit.source))
+        local argv = {unit.lang == "c" and "cc" or "c++", "--target=" .. triple, "-O2", "-w",
+            unit.lang == "c" and "-std=c11" or "-std=c++17"}
+        if unit.lang == "c++" and not table.contains(unit.flags, "-frtti") then table.insert(argv, "-fno-rtti") end
+        -- Reproducible: no absolute path of this machine reaches the binary.
+        table.join2(argv, {"-ffile-prefix-map=" .. root .. "=luals", "-fdebug-compilation-dir=."})
+        table.join2(argv, unit.flags)
+        table.join2(argv, {"-c", unit.source, "-o", object})
+        local key = table.concat(argv, " ")
+        local stamp = object .. ".cmd"
+        local fresh = os.isfile(object) and os.isfile(stamp) and io.readfile(stamp) == key
+            and os.mtime(object) >= os.mtime(path.join(root, unit.source))
+            and os.mtime(object) >= luna_mtime and os.mtime(object) >= script_mtime
+        if not fresh then table.insert(todo, {argv = argv, key = key, stamp = stamp}) end
+        table.insert(objects, object)
+    end
+    if #todo > 0 then
+        print("luna: compiling LuaLS %s for %s (%d files)", VERSION, triple, #todo)
+        runjobs("luals", function(index)
+            local job = todo[index]
+            os.execv(luna, job.argv, {curdir = root})
+            io.writefile(job.stamp, job.key)
+        end, {total = #todo, comax = os.default_njob()})
+    end
+    local binary = path.join(out, "lua-language-server")
+    local newest = 0
+    for _, object in ipairs(objects) do newest = math.max(newest, os.mtime(object)) end
+    if #todo > 0 or not os.isfile(binary) or os.mtime(binary) < newest then
+        local link = path.join(out, "lua-language-server.tmp")
+        os.execv(luna, table.join({"c++", "--target=" .. triple, "-static", "-O2", "-pthread"}, objects, {"-o", link}))
+        os.execv(luna, {"strip", "-o", binary, link})
+        os.rm(link)
+    end
+    return binary
+end

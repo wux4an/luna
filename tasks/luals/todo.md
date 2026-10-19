@@ -10,7 +10,7 @@ Every task: a failing check first, the suites it touches green
     `xmake` fetches nothing.
   - Verify: a clean `deps/luals-*` refetched; the stamp unchanged on a
     no-op.
-- [ ] **T2: build for a target** (scripts/xmake/luals.lua, xmake.lua)
+- [x] **T2: build for a target** (scripts/xmake/luals.lua, xmake.lua)
   - Acceptance: the source list per OS in one file; `./luna cc`/`c++
     --target <triple>`, `-w`, RTTI only for EmmyLuaCodeStyle; parallel;
     objects rebuilt only when their source, flags or luna change; static
