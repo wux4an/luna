@@ -3,7 +3,7 @@
 Every task: a failing check first, the suites it touches green
 (`sh tests/run.sh luals`, `build` for unit tests), one commit.
 
-- [ ] **T1: sources** (scripts/deps.lock)
+- [x] **T1: sources** (scripts/deps.lock)
   - Acceptance: `xmake` fetches the release archive (sha256 checked) into
     `deps/luals-3.19.2/`: the C/C++ of the build, `script/`, `meta/`
     without `meta/3rd/`, every `locale/`, `main.lua`, `LICENSE`; a second
