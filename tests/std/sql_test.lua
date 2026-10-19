@@ -744,6 +744,131 @@ test.describe("transactions and the pool", function()
     end)
 end)
 
+test.describe("migrations", function()
+    local embed = require("@std.embed")
+    local files = embed.files("sql_data/migrations/*.lua")
+    local DIR = "sql_data/migrations"
+    local env = {seed_emails = function() return {"a@seed", "b@seed"} end}
+
+    local function applied(db)
+        local names = {}
+        for i, r in ipairs(assert(db:sql_read("SELECT name FROM schema_migrations ORDER BY name"))) do names[i] = r.name end
+        return names
+    end
+
+    test("up in number order, once; down and to", function()
+        local db = assert(sql.open("sqlite::memory:"))
+        assert(db:migrate(files, {dir = DIR, env = env}))
+        test.eq(applied(db), {"0001_init", "0002_add_role", "0003_seed"})
+        test.eq(assert(db:sql_read("SELECT count(*) AS n FROM users")), {{n = 2}})
+        assert(db:migrate(files, {dir = DIR, env = env}))               -- nothing pending
+        test.eq(#applied(db), 3)
+        assert(db:migrate(files, {dir = DIR, env = env, to = "0001_init"}))
+        test.eq(applied(db), {"0001_init"})
+        assert(db:migrate(files, {dir = DIR, env = env, to = "0002_add_role"}))
+        test.eq(applied(db), {"0001_init", "0002_add_role"})
+        local status = db:migrations(files, {dir = DIR})
+        test.eq({status[1].applied, status[3].name, status[3].applied}, {true, "0003_seed", false})
+    end)
+
+    test("a plain table of files; a failure stops there, the earlier ones stay", function()
+        local db = assert(sql.open("sqlite::memory:"))
+        local plain = {
+            ["0001_a.lua"] = "return {up = [[CREATE TABLE a (x)]], down = [[DROP TABLE a]]}",
+            ["0002_bad.lua"] = "return {up = [[CREATE TABLE b (x); SELEC nonsense;]]}",
+            ["0003_c.lua"] = "return {up = [[CREATE TABLE c (x)]]}",
+        }
+        local ok, message, code = db:migrate(plain)
+        test.eq({ok, code}, {nil, "invalid"})
+        test.ok(message:find("0002_bad", 1, true), message)
+        test.eq(applied(db), {"0001_a"})
+        test.eq(#assert(db:sql_read("SELECT name FROM sqlite_schema WHERE name = 'b'")), 0)
+        local _, _, c2 = db:migrate(plain, {to = "0001_a"})
+        test.eq(c2, nil)
+        local _, m3, c3 = db:migrate({["0001_a.lua"] = "return {up = [[CREATE TABLE a (x)]]}"}, {to = "0000"})
+        test.eq(c3, "invalid", m3)
+    end)
+
+    test("refusals: a changed applied file, a missing one, a gap; status reports them", function()
+        local db = assert(sql.open("sqlite::memory:"))
+        local one = "return {up = [[CREATE TABLE a (x)]], down = [[DROP TABLE a]]}"
+        local three = "return {up = [[CREATE TABLE c (x)]], down = [[DROP TABLE c]]}"
+        assert(db:migrate({["0001_a.lua"] = one, ["0003_c.lua"] = three}))
+        local _, m1, c1 = db:migrate({["0001_a.lua"] = one .. " -- edited", ["0003_c.lua"] = three})
+        test.eq(c1, "invalid")
+        test.ok(m1:find("0001_a", 1, true) and m1:find("changed", 1, true), m1)
+        local _, m2, c2 = db:migrate({["0003_c.lua"] = three})
+        test.eq(c2, "invalid")
+        test.ok(m2:find("0001_a", 1, true), m2)
+        local _, m3, c3 = db:migrate({["0001_a.lua"] = one, ["0002_b.lua"] = one:gsub(" a ", " b "), ["0003_c.lua"] = three})
+        test.eq(c3, "invalid")
+        test.ok(m3:find("0002_b", 1, true), m3)
+        assert(db:migrate({["0001_a.lua"] = one, ["0002_b.lua"] = "return {up = [[CREATE TABLE b (x)]]}",
+                          ["0003_c.lua"] = three}, {allow_gaps = true}))
+        local status = db:migrations({["0001_a.lua"] = one .. "--x", ["0002_b.lua"] = "return {up = [[CREATE TABLE b (x)]]}"})
+        test.eq({status[1].problem ~= nil, status[3].name, status[3].problem ~= nil}, {true, "0003_c", true})
+        test.raises(function() db:migrate({["init.lua"] = one}) end, "NNNN")
+    end)
+
+    test("foreign keys off for a rebuild, checked before they come back", function()
+        local db = assert(sql.open("sqlite::memory:"))
+        assert(db:migrate(files, {dir = DIR, env = env, to = "0002_add_role"}))
+        assert(db:sql("INSERT INTO users (email) VALUES ('x@y')"))
+        assert(db:sql("INSERT INTO posts (author_id, title) VALUES (1, 't')"))
+        local rebuild = [[return {foreign_keys = false, up = [=[
+            CREATE TABLE users_new (id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, role TEXT NOT NULL) STRICT;
+            INSERT INTO users_new SELECT id, email, role FROM users;
+            DROP TABLE users;
+            ALTER TABLE users_new RENAME TO users;
+        ]=]}]]
+        local plain = {}
+        for _, n in ipairs({"0001_init.lua", "0002_add_role.lua"}) do plain[n] = assert(files:read(DIR .. "/" .. n)) end
+        plain["0003_rebuild.lua"] = rebuild
+        assert(db:migrate(plain))
+        test.eq(assert(db:sql_read("SELECT count(*) AS n FROM posts")), {{n = 1}})
+        test.eq(assert(db:sql_read("PRAGMA foreign_keys")), {{foreign_keys = 1}})
+        plain["0004_orphan.lua"] = [[return {foreign_keys = false, up = "DELETE FROM users"}]]
+        local _, message, code = db:migrate(plain)
+        test.eq(code, "constraint")
+        test.ok(message:find("0004_orphan", 1, true), message)
+        test.eq(assert(db:sql_read("SELECT count(*) AS n FROM users")), {{n = 1}})
+    end)
+
+    test("two processes: the second waits for the lock and finds the work done", function()
+        local process = require("@std.process")
+        local env_mod = require("@std.env")
+        local LUNA = os.getenv("LUNA") or assert(env_mod.executable())
+        local dir = temp_dir()
+        local path = dir .. "/m.db"
+        local script = dir .. "/child.lua"
+        assert(fs.write(script, ([[
+            local sql = require("@std.sql")
+            local db = assert(sql.open("sqlite:%s"))
+            assert(db:migrate({
+                ["0001_slow.lua"] = "return {up = function(tx) require_sleep(0.5) tx:sql('CREATE TABLE s (x)') end}",
+            }, {env = {require_sleep = require("@std.time").sleep}}))
+            print("child done")
+        ]]):format(path)))
+        local child = assert(process.spawn({LUNA, "run", script}, {stdout = "pipe"}))
+        require("@std.time").sleep(0.2)
+        local db = assert(sql.open("sqlite:" .. path))
+        assert(db:migrate({
+            ["0001_slow.lua"] = "return {up = function(tx) require_sleep(0.5) tx:sql('CREATE TABLE s (x)') end}",
+        }, {env = {require_sleep = function() end}}))
+        local out = ""
+        while true do
+            local piece = child:read(4096)
+            if not piece then break end
+            out = out .. piece
+        end
+        local result = child:wait()
+        test.eq({result.code, out:find("child done", 1, true) ~= nil}, {0, true})
+        test.eq(assert(db:sql_read("SELECT count(*) AS n FROM schema_migrations")), {{n = 1}})
+        db:close()
+        assert(fs.remove(dir, {recursive = true}))
+    end)
+end)
+
 -- What an adversarial review of the code found (each test failed before its fix).
 test.describe("review", function()
     local function blogdb()
