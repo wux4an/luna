@@ -147,7 +147,34 @@ function M.select(q, dialect, opts)
     local where = M.where(st, q, false)
     if where then parts[#parts + 1] = "WHERE " .. where end
     for _, p in ipairs(tail(st, q)) do parts[#parts + 1] = p end
+    st.values.n = st.n
     return table.concat(parts, " "), st.values
+end
+
+---SELECT count(*): the rows of `q` (its limit and offset too with
+---`page`).
+function M.count(q, dialect, opts, page)
+    local st = new_state(dialect, opts)
+    st.convert = M.convert
+    local inner = q.group_by or (page and (q.limit_n or q.offset_n))
+    local text
+    if inner then
+        local parts = {("SELECT 1 FROM %s"):format(dialect.quote(q.table.name))}
+        local where = M.where(st, q, false)
+        if where then parts[#parts + 1] = "WHERE " .. where end
+        local saved_orders = q.orders
+        if not page then q = setmetatable({}, {__index = q}); q.limit_n, q.offset_n = nil, nil end
+        for _, p in ipairs(tail(st, q)) do parts[#parts + 1] = p end
+        q.orders = saved_orders
+        text = ("SELECT count(*) AS n FROM (%s)"):format(table.concat(parts, " "))
+    else
+        local parts = {("SELECT count(*) AS n FROM %s"):format(dialect.quote(q.table.name))}
+        local where = M.where(st, q, false)
+        if where then parts[#parts + 1] = "WHERE " .. where end
+        text = table.concat(parts, " ")
+    end
+    st.values.n = st.n
+    return text, st.values
 end
 
 M.new_state = new_state

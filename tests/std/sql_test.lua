@@ -289,3 +289,73 @@ test.describe("queries", function()
         test.eq(sql.like_escape("50%_\\"), "50\\%\\_\\\\")
     end)
 end)
+
+-- A memory database with the tables created.
+local function ready(tables, opts)
+    opts = opts or {}
+    opts.schema = tables
+    local db = assert(sql.open("sqlite::memory:", opts))
+    for _, t in ipairs(tables) do
+        for _, statement in ipairs(db:ddl(t)) do assert(db:sql(statement)) end
+    end
+    return db
+end
+
+test.describe("reading", function()
+    local items = sql.table("items", {
+        id = sql.id(), name = sql.text(), done = sql.boolean{default = false},
+        at = sql.time{null = true}, meta = sql.json{null = true}, kind = sql.enum({"a", "b"}, {default = "a"}),
+        secret = sql.text{hidden = true, null = true}, big = sql.integer{null = true},
+    })
+
+    local function fill(db)
+        assert(db:sql([[INSERT INTO items (id, name, done, at, meta, kind, secret, big) VALUES
+            (1, 'one', 1, '2026-10-13T14:00:00.000Z', '{"tags":["x"]}', 'a', 's1', 9007199254740993),
+            (2, 'two', 0, NULL, NULL, 'b', 's2', NULL),
+            (3, 'three', 0, '2026-10-14T00:00:00.500Z', '[1,2]', 'a', 's3', 5)]]))
+    end
+
+    test("all, first, find, count, exists: rows converted by column, hidden ones left out", function()
+        local db = ready({items})
+        fill(db)
+        local rows = assert(db:all(items:order("id")))
+        test.eq(#rows, 3)
+        test.eq(rows[1], {id = 1, name = "one", done = true, at = "2026-10-13T14:00:00.000Z", meta = {tags = {"x"}},
+                          kind = "a", big = require("@std.int64")("9007199254740993")})
+        test.eq(rows[2], {id = 2, name = "two", done = false, kind = "b"})
+        test.eq(rows[3].meta, {1, 2})
+        test.eq(db:first(items:where{done = false}).id, 2)          -- by primary key without an order
+        test.eq(db:find(items, 3).name, "three")
+        test.eq(db:find(items, 99), nil)
+        test.eq(db:count(items), 3)
+        test.eq(db:count(items:where{done = false}:limit(1)), 2)     -- the rows, not the page
+        test.eq(db:count(items:limit(1), {page = true}), 1)
+        test.eq({db:exists(items:where{name = "two"}), db:exists(items:where{name = "nine"})}, {true, false})
+        test.eq(assert(db:all(items:select("secret"):order("id")))[1], {secret = "s1"})
+        test.raises(function() db:find(items, nil) end, "key")
+    end)
+
+    test("conditions convert their values by column", function()
+        local db = ready({items})
+        fill(db)
+        test.eq(#assert(db:all(items:where{done = true})), 1)
+        test.eq(db:first(items:where{["at >="] = "2026-10-13T20:00:00+02:00"}).id, 3)  -- 18:00Z: only row 3 after
+        test.eq(#assert(db:all(items:where{["at >"] = 1791921600})), 1)              -- epoch seconds (2026-10-13T20:00Z)
+        test.raises(function() db:all(items:where{done = "yes"}) end, "boolean")
+        test.raises(function() db:all(items:where{kind = "z"}) end, "kind")
+    end)
+
+    test("explain gives the plan", function()
+        local db = ready({items})
+        test.ok(assert(db:explain(items:where{id = 1})):find("items", 1, true))
+    end)
+
+    test("reads never fail on legacy data: raw values pass", function()
+        local legacy = sql.table("legacy", {id = sql.id(), flag = sql.boolean(), at = sql.time()},
+                                 {strict = false})
+        local db = assert(sql.open("sqlite::memory:", {schema = {legacy}}))
+        assert(db:sql('CREATE TABLE "legacy" ("id" INTEGER PRIMARY KEY, "flag", "at")'))
+        assert(db:sql("INSERT INTO legacy VALUES (1, 'yes', '2026-10-13 14:00:00')"))
+        test.eq(db:find(legacy, 1), {id = 1, flag = "yes", at = "2026-10-13 14:00:00"})
+    end)
+end)

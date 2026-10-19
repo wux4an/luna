@@ -49,6 +49,7 @@ M.dialect = {
     transactional_ddl = true,
     like_case = "insensitive",
     strict_suffix = " STRICT",
+    convert = {blob = {write = sqlite.blob}},
     max_variables = function(conn) return conn:limit("variables") end,
 }
 

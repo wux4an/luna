@@ -13,7 +13,7 @@ Every task: a failing test first, the suites it touches green
 - [x] **T3: queries** (internal/query.lua, internal/compile.lua; sql.pick, like escaping)
   - Acceptance: every operator and combination compiles to the expected
     text and values; immutability; suggestions for unknown names.
-- [ ] **T4: reading** (sql.lua, internal/values.lua)
+- [x] **T4: reading** (sql.lua, internal/values.lua)
   - Acceptance: all/first/find/count/exists/sql/explain; every column
     type read back; hidden columns.
 - [ ] **T5: writing** (sql.lua, internal/values.lua, internal/errors.lua)
