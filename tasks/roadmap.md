@@ -47,7 +47,6 @@ against the product spec):
 | `add`, `tidy` | `internal/pm/pm.go`, `cmd/luna/subcmd/{add,tidy}.go`: dependencies in `Luna.toml`, a lock file, unused ones removed |
 
 The prototype ran LuaLS and StyLua as programs it extracted to
-`~/.luna/`. Luna never runs another program and has no Lua 5.1 parser of
-its own yet, so how each tool gets one (written in Lua on `@std.peg`, a
-library such as luacheck's, a C library) is the first question of the
-`lint` spec.
+`~/.luna/`. Luna keeps LuaLS but compiles it itself, for every target
+(`luals` in [`tools-map.md`](tools-map.md)); StyLua (Rust) gives way to
+LuaLS's own formatter.
