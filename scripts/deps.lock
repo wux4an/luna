@@ -75,6 +75,19 @@ root    = "."
 dest    = "build/unicode/ucd"
 files   = ["UnicodeData.txt", "SpecialCasing.txt", "CaseFolding.txt", "EastAsianWidth.txt", "DerivedNormalizationProps.txt", "NormalizationTest.txt"]
 
+# CLDR's plural rules (Unicode CLDR 48.2, core data): @std.i18n's rules
+# for every language are generated from plurals.xml into
+# src/std/i18n/internal/plural.lua (scripts/xmake/cldr.lua); its tests
+# check every locale against the file's own samples.
+[cldr]
+version = "48.2"
+url     = "https://unicode.org/Public/cldr/48.2/core.zip"
+sha256  = "d2844f9dbf6124d11a7b047f5381a467902d82a673be3d658f4c0791ffa0b83b"
+license = "Unicode-3.0"
+root    = "."
+dest    = "build/cldr"
+files   = ["LICENSE", "common/supplemental/plurals.xml => plurals.xml"]
+
 # TF-PSA-Crypto: the cryptography of Mbed TLS 4.x (PSA API), from its LTS
 # branch (1.1, with Mbed TLS 4.1 LTS: supported until March 2029). Installed
 # flat (sources and internal headers together; public headers under psa/,

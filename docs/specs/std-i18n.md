@@ -62,6 +62,7 @@ branch on; LLVM's diagnostics (`luna cc`); right-to-left scripts.
 | `t(text, values?)` | The translation of `text` for the best catalog, else `text` itself; `{name}` placeholders replaced from `values` (`{{`/`}}` are braces) |
 | `t(text, {n = …})` | A plural: the entry is a table of CLDR categories (`one`, `few`, `many`, `other`…), chosen by the language's rule for `n` |
 | `t.locale`, `t.language` | The tag chosen (`es-PA`) and the catalog used (`es`, or the source) |
+| `i18n.plural(tag, n)` | The CLDR category of `n` in a language (`"one"`, `"few"`, `"other"`…); a tag CLDR does not know falls back to its language, then to `"other"` |
 | `i18n.locale()` | The user's locales, best first, from `LC_ALL`, `LC_MESSAGES`, `LANG` (`es_PA.UTF-8` → `{"es-PA", "es"}`; `C`/`POSIX` → `{}`) |
 | `i18n.check(catalogs, opts?)` | A list of problems, empty when all is well: an entry missing or extra (with `opts.source`, the files whose `t("…")` calls give the source texts), placeholders that differ, a plural without `other`, **a line wider than its source or a different number of lines** (`utf8.width`, placeholders not counted). `opts.width = false` turns the width rule off for a program that wants that |
 
@@ -92,8 +93,10 @@ branch on; LLVM's diagnostics (`luna cc`); right-to-left scripts.
   the English in the code (AGENTS.md: the repository stays in English);
   luna's catalogs are `src/i18n/<lang>.lua` (embedded as
   `luna.i18n.<lang>`), a level above `src/cmd/`: they are luna's, not
-  only its command line's. Spanish (`es`) ships with the first version; a
-  language is added by adding its file. @std's catalogs live in their
+  only its command line's. The Romance languages ship with the first
+  version: Spanish (`es`), Portuguese (`pt`), French (`fr`), Italian
+  (`it`), Romanian (`ro`) and Catalan (`ca`); a language is added by
+  adding its file. @std's catalogs live in their
   modules (`src/std/cli/…`), since binaries carry them.
 - luna's language: `LUNA_LANG` when it is set (`LUNA_LANG=es luna build`),
   else the system's (`LC_ALL`, `LC_MESSAGES`, `LANG`). `LUNA_LANG` is
@@ -147,3 +150,6 @@ branch on; LLVM's diagnostics (`luna cc`); right-to-left scripts.
 3. luna's catalogs in `src/i18n/` (the user's `src/locales/` sketch
    renamed), Lua tables.
 4. English is the key: no message ids to keep in sync with the code.
+5. luna ships the Romance languages (es, pt, fr, it, ro, ca) at once;
+   plural rules cover every CLDR language, for programs (the user,
+   2026-10-19).
