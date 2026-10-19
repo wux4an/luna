@@ -307,10 +307,17 @@ test.describe("check", function()
         })
     end)
 
-    test("wider than the source, or another number of lines", function()
+    test("wider than the source allows, or another number of lines", function()
+        -- At most the source's width + 25 % (rounded up), and never less than + 2.
         test.eq(i18n.check({es = {["Save the file"] = "Guardar el archivo"}}), {
-            'es: "Save the file": line 1 is 18 columns, the source 13',
+            'es: "Save the file": line 1 is 18 columns, at most 17 (the source 13)',
         })
+        test.eq(i18n.check({es = {["Save the file"] = "Guardar archivo"}}), {})
+        test.eq(i18n.check({es = {["Save the file"] = "Guardar el fichero"}}, {tolerance = 0.5}), {})
+        test.eq(i18n.check({es = {["Save the file"] = "Guardar archivo"}}, {tolerance = 0}), {
+            'es: "Save the file": line 1 is 15 columns, at most 13 (the source 13)',
+        })
+        test.eq(i18n.check({fr = {["No"] = "Non"}, pt = {["{time} left"] = "faltam {time}"}}), {})
         test.eq(i18n.check({es = {["Save the file"] = "Guardar"}}), {})
         test.eq(i18n.check({es = {["one\ntwo"] = "uno"}}), {
             'es: "one\\ntwo": 1 line(s), the source 2',
@@ -318,7 +325,7 @@ test.describe("check", function()
         -- Placeholders do not count; wide characters count twice.
         test.eq(i18n.check({es = {["{path} saved"] = "{path} listo"}}), {})
         test.eq(i18n.check({ja = {["Saved"] = "保存済み"}}), {
-            'ja: "Saved": line 1 is 8 columns, the source 5',
+            'ja: "Saved": line 1 is 8 columns, at most 7 (the source 5)',
         })
         test.eq(i18n.check({es = {["Save the file"] = "Guardar el archivo"}}, {width = false}), {})
     end)
@@ -365,7 +372,7 @@ test.describe("check", function()
         with_sources({["a.lua"] = 'print(t.plural("{n} file", "{n} files", n))'}, function(dir)
             test.eq(i18n.check({pt = {["{n} file"] = {one = "{n} arq.", other = "{n} arqs."}}}, {source = dir}), {})
             test.eq(i18n.check({pt = {["{n} file"] = {one = "{n} arq.", other = "{n} arquivos"}}}, {source = dir}), {
-                'pt: "{n} file": line 1 of other is 9 columns, the source 6',
+                'pt: "{n} file": line 1 of other is 9 columns, at most 8 (the source 6)',
             })
             test.eq(i18n.check({pt = {["{n} file"] = "{n} arq."}}, {source = dir}), {
                 'pt: "{n} file": a plural in the source, a table of forms expected',
@@ -381,6 +388,7 @@ test.describe("check", function()
     test("bad arguments raise", function()
         test.raises(function() i18n.check("x") end, "i18n.check")
         test.raises(function() i18n.check({}, {nope = 1}) end, "i18n.check")
+        test.raises(function() i18n.check({}, {tolerance = -1}) end, "i18n.check")
         test.raises(function() i18n.check({}, {source = "/no/such/dir"}) end, "i18n.check")
     end)
 end)

@@ -287,7 +287,7 @@ end
 -- Checking catalogs -------------------------------------------------------
 
 local CATEGORIES = {zero = true, one = true, two = true, few = true, many = true, other = true}
-local CHECK_OPTIONS = {source = true, names = true, width = true}
+local CHECK_OPTIONS = {source = true, names = true, width = true, tolerance = true}
 local ESCAPES = {a = "\a", b = "\b", f = "\f", n = "\n", r = "\r", t = "\t", v = "\v",
     ["\\"] = "\\", ['"'] = '"', ["'"] = "'", ["\n"] = "\n"}
 
@@ -456,8 +456,10 @@ end
 ---source's (a plural form may leave one out), a plural without `other`
 ---or with a category CLDR does not have, and, unless `opts.width` is
 ---false, **a translation with another number of lines than its source or
----a line wider than the source's** (`utf8.width`, placeholders not
----counted): a translation takes the same space as its source. With
+---a line wider than the source's allows** (`utf8.width`, placeholders not
+---counted): the source's width plus `opts.tolerance` (0.25: 25 %, rounded
+---up, and at least 2 columns when it is not 0), so a translation takes
+---about the space of its source. With
 ---`opts.source` (a file, a directory or a list of them), the `.lua` files
 ---are read for calls to the translator (`opts.names`, default `{"t"}`)
 ---with a literal text, which gives missing and stale entries and plural
@@ -469,7 +471,7 @@ end
 ---end)
 ---```
 ---@param catalogs table<string, table>
----@param opts? {source?: string|string[], names?: string[], width?: boolean}
+---@param opts? {source?: string|string[], names?: string[], width?: boolean, tolerance?: number}
 ---@return string[] problems
 function i18n.check(catalogs, opts)
     if type(catalogs) ~= "table" then
@@ -478,6 +480,10 @@ function i18n.check(catalogs, opts)
     opts = opts or {}
     for k in pairs(opts) do
         if not CHECK_OPTIONS[k] then error(("i18n.check: unknown option '%s'"):format(tostring(k)), 2) end
+    end
+    local tolerance = opts.tolerance or 0.25
+    if type(tolerance) ~= "number" or tolerance < 0 then
+        error("i18n.check: tolerance: a number of 0 or more expected", 2)
     end
     local utf8 = require("@std.utf8")
     local found
@@ -504,9 +510,11 @@ function i18n.check(catalogs, opts)
             return
         end
         for i = 1, #got do
-            local wide, limit = utf8.width(got[i]), utf8.width(want[i])
+            local wide, source_width = utf8.width(got[i]), utf8.width(want[i])
+            local limit = math.max(math.ceil(source_width * (1 + tolerance)), source_width + (tolerance > 0 and 2 or 0))
             if wide > limit then
-                problem(language, key, ("line %d%s is %d columns, the source %d"):format(i, what, wide, limit))
+                problem(language, key, ("line %d%s is %d columns, at most %d (the source %d)"):format(
+                    i, what, wide, limit, source_width))
             end
         end
     end

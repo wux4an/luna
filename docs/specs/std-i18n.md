@@ -19,9 +19,9 @@ of tasks.
 luna speaks the user's language, and so can every program written with
 it, with one rule that keeps the terminal tidy: **a translation takes the
 same space as its source.** English is the source, written in the code;
-a translation is never wider than the English on any line and has the
-same number of lines, so help screens, tables and reports keep their
-shape in every language. A test enforces it, for luna's catalogs and for
+a translation has the same number of lines and no line wider than the
+English's plus 25 % (rounded up, at least 2 columns), so help screens,
+tables and reports keep their shape in every language. A test enforces it, for luna's catalogs and for
 any program's (`i18n.check`).
 
 ```lua
@@ -64,7 +64,7 @@ branch on; LLVM's diagnostics (`luna cc`); right-to-left scripts.
 | `t.locale`, `t.language` | The tag chosen (`es-PA`) and the catalog used (`es`, or the source) |
 | `i18n.plural(tag, n)` | The CLDR category of `n` in a language (`"one"`, `"few"`, `"other"`…); a tag CLDR does not know falls back to its language, then to `"other"` |
 | `i18n.locale(getenv?)` | The user's locales, best first, from `LC_ALL`, `LC_MESSAGES`, `LANG` (`es_PA.UTF-8` → `{"es-PA", "es"}`; `C`/`POSIX` → `{}`) |
-| `i18n.check(catalogs, opts?)` | A list of problems, empty when all is well: an entry missing or extra (with `opts.source`, the files whose `t("…")` calls give the source texts), placeholders that differ, a plural without `other`, **a line wider than its source or a different number of lines** (`utf8.width`, placeholders not counted). `opts.width = false` turns the width rule off for a program that wants that |
+| `i18n.check(catalogs, opts?)` | A list of problems, empty when all is well: an entry missing or extra (with `opts.source`, the files whose `t("…")` calls give the source texts), placeholders that differ, a plural without `other`, **a line wider than its source allows or a different number of lines** (`utf8.width`, placeholders not counted): the source's width + `opts.tolerance` (0.25, rounded up, at least 2 columns; 0 is strict). `opts.width = false` turns the width rule off |
 
 - Choosing a catalog: each of the user's tags, then its language alone
   (`es-PA`, `es`), the first that has a catalog; none → the source text.
@@ -84,8 +84,13 @@ branch on; LLVM's diagnostics (`luna cc`); right-to-left scripts.
 - Its own text (`Usage:`, `Options:`, `Run 'x --help' for usage.`, its
   errors and prompts) goes through `@std.i18n` with catalogs inside
   @std.cli, every one meeting the width rule.
-- `cli.app{…, i18n = t}`: the app's descriptions and help go through the
-  app's translator; @std.cli's own text follows the same locale.
+- `cli.app(name, description, {i18n = t})`: @std.cli's own text follows
+  the app's translator's language (an app that falls back to English
+  keeps @std.cli in English); without one, the locale of the app's
+  environment. The app translates its own text where it declares it
+  (`app:command("add", t("Add a note"), …)`), so `i18n.check` finds it.
+- `App:docs` and `App:help` use their app's language; `cli.parse` and the
+  prompts outside a run, the process's.
 
 ## luna
 
@@ -117,7 +122,7 @@ branch on; LLVM's diagnostics (`luna cc`); right-to-left scripts.
   column positions).
 - `tests/build/unit/i18n_test.lua`: `i18n.check` over luna's catalogs
   and @std.cli's, with `source = "src/cmd"`: no missing entry, nothing
-  wider than its English.
+  wider than its English allows.
 - The existing tests run with an empty environment (no `LANG`): they keep
   seeing English.
 
@@ -126,15 +131,14 @@ branch on; LLVM's diagnostics (`luna cc`); right-to-left scripts.
 - **Always:** English in the code; every translation checked by
   `i18n.check` in the tests.
 - **Ask first:** a new language in luna; a translation that cannot fit
-  (the rule has no per-entry exception today).
+  even with the tolerance (the rule has no per-entry exception).
 - **Never:** translate error codes, flag names or anything a script may
   parse; let a missing translation raise.
 
 ## Success criteria
 
 1. `LANG=es_ES.UTF-8 luna --help` (and `LUNA_LANG=es` over `LANG=C`), `luna build --help` and a usage error
-   are in Spanish, with the same number of lines and no line wider than
-   in English.
+   are in Spanish, with the same number of lines as in English.
 2. `i18n.check` passes on luna's and @std.cli's catalogs; it reports each
    kind of problem on purpose-made catalogs.
 3. A binary built from a program with a Spanish catalog shows Spanish
@@ -143,8 +147,11 @@ branch on; LLVM's diagnostics (`luna cc`); right-to-left scripts.
 
 ## Decisions
 
-1. Not wider than the source, line by line, and the same number of lines
-   (the user, 2026-10-19).
+1. The same number of lines, and no line wider than the source's + 25 %
+   (rounded up, at least 2 columns). First "never wider" (the user,
+   2026-10-19); measured on @std.cli's six catalogs, 208 of 420 natural
+   translations were wider (Romance languages run 15–30 % longer), so the
+   user chose the tolerance; with it, 56 needed a shorter wording.
 2. `LUNA_LANG` overrides the system's locale for luna; the default is
    the system's (`LANG=es_ES.UTF-8` gives Spanish).
 3. luna's catalogs in `src/i18n/` (the user's `src/locales/` sketch
