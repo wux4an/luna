@@ -21,6 +21,9 @@ tests/
 │   └── fixtures/
 ├── project/          Luna.toml, luna init, project builds           → suite project
 │   ├── unit/  init.sh  build.sh (reproducibility)  fixtures/
+├── luals/            LuaLS as luna compiles and installs it          → suite luals
+│   ├── luals_test.lua  version, --check, its formatter, no host paths
+│   └── fixtures/
 └── std/              one file per @std module                       → suites std, cross
     ├── <module>_test.lua      run with luna test, then as binaries
     ├── <module>_data/         its fixtures (embed_data/, crypto_data/…)
@@ -63,6 +66,7 @@ and before pushing.
 | `src/cmd/run/` | run, watch |
 | `src/project/` | project |
 | `src/backend/`, `scripts/gen0/`, `scripts/alpine.lock`, `tests/compiler/` | compiler, tools |
+| `scripts/xmake/luals.lua` | luals |
 | `tests/<suite>/…` | that suite |
 | `docs/`, `tasks/`, `*.md` | nothing |
 | anything else (`xmake.lua`, `scripts/deps.lock`, the driver…) | quick |

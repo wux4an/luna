@@ -376,7 +376,7 @@ if not in_gen0 then
         add_deps("luna")
         on_build(function (target)
             import("luals", {rootdir = path.join(os.projectdir(), "scripts/xmake")})
-            luals.build("x86_64-unknown-linux-musl", path.join(os.projectdir(), "luna"))
+            luals.install(luals.build("x86_64-unknown-linux-musl", path.join(os.projectdir(), "luna")))
         end)
 end
 
