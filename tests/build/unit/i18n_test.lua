@@ -59,6 +59,12 @@ test("no help takes more lines than the English", function()
     end
 end)
 
+test("the help names the variables that choose the language", function()
+    local help = luna({"--help"}).stdout
+    assert(help:find("\n  LUNA_LANG +luna's language: en, es, pt, fr, it, ro, ca %(default: LANG%)\n"), help)
+    assert(help:find("\n  LANG +the system's language, unless LC_ALL or LC_MESSAGES are set\n"), help)
+end)
+
 test("errors in the user's language, the exit codes unchanged", function()
     local r = luna({"build", "--nope"}, {LUNA_LANG = "es"})
     test.eq({r.code, r.stderr}, {2, "luna build: opción no válida --nope\nUsa 'luna build --help' para ver el uso.\n"})

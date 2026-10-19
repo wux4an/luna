@@ -107,6 +107,10 @@ branch on; LLVM's diagnostics (`luna cc`); right-to-left scripts.
   else the system's (`LC_ALL`, `LC_MESSAGES`, `LANG`). `LUNA_LANG` is
   luna's only: programs read the system's locale (or pass
   `opts.locale`).
+- English is the code's own text, so it has no catalog: it is what luna
+  shows when no catalog matches, and `LUNA_LANG=en` asks for it over a
+  system in another language. `luna --help` lists `LUNA_LANG` and `LANG`
+  with its other environment variables.
 - What luna passes through untranslated: the program's own output, the
   compiler's diagnostics, file paths, flag names and values.
 - The few messages in C (fatal errors before the Lua state exists, in
