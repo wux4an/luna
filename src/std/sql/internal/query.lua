@@ -285,8 +285,69 @@ function Query:all_rows()
     return q
 end
 
+local function relation_of(q, name, func, level)
+    local r = q.table.relations[name]
+    if not r then
+        local names = {}
+        for n in pairs(q.table.relations) do names[#names + 1] = n end
+        table.sort(names)
+        error(('sql: %s: %s has no relation "%s"%s'):format(func, q.table.name, tostring(name),
+                                                          suggest(tostring(name), names)), level + 1)
+    end
+    return r
+end
+
+---Relations to load with the rows: names, or `{name = query}` (a query of
+---the relation's table: conditions, order, per-parent limit, nested `with`).
+function Query:with(...)
+    local q = as_query(self)
+    q.withs = q.withs or {}
+    for i = 1, select("#", ...) do
+        local arg = select(i, ...)
+        if type(arg) == "string" then
+            relation_of(q, arg, "with", 2)
+            q.withs[arg] = true
+        elseif type(arg) == "table" and getmetatable(arg) == nil then
+            for name, sub in pairs(arg) do
+                local r = relation_of(q, name, "with", 2)
+                if sub ~= true then
+                    local st = getmetatable(sub) == schema.Table and sub or (getmetatable(sub) == Query and sub.table)
+                    if st ~= r.target then
+                        error(("sql: with: %s takes a query of %s"):format(name, r.target.name), 2)
+                    end
+                    if getmetatable(sub) == schema.Table then sub = new(sub) end
+                end
+                q.withs[name] = sub
+            end
+        else
+            error("sql: with: relation names or {name = query} expected", 2)
+        end
+    end
+    return q
+end
+
+local function add_join(self, name, kind)
+    local q = as_query(self)
+    relation_of(q, name, kind == "left" and "left_join" or "join", 3)
+    q.joins = q.joins or {}
+    for _, j in ipairs(q.joins) do
+        if j.name == name then error(("sql: join: %s twice"):format(name), 3) end
+    end
+    q.joins[#q.joins + 1] = {name = name, kind = kind}
+    return q
+end
+
+---Filters by a relation: rows that have a match (INNER JOIN, or EXISTS for
+---has_many); its columns are conditions ("rel.col").
+function Query:join(name) return add_join(self, name, "inner") end
+
+---As `join`, keeping rows without a match; conditions on its columns go
+---into its ON.
+function Query:left_join(name) return add_join(self, name, "left") end
+
 -- A table answers the query methods as a query of all its rows.
-for _, name in ipairs({"where", "or_where", "select", "order", "limit", "offset", "group", "having", "all_rows"}) do
+for _, name in ipairs({"where", "or_where", "select", "order", "limit", "offset", "group", "having", "all_rows",
+                       "with", "join", "left_join"}) do
     schema.Table[name] = function(t, ...)
         if getmetatable(t) ~= schema.Table then error(("sql: %s: a table expected"):format(name), 2) end
         return Query[name](new(t), ...)

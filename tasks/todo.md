@@ -19,7 +19,7 @@ Every task: a failing test first, the suites it touches green
 - [x] **T5: writing** (sql.lua, internal/values.lua, internal/errors.lua)
   - Acceptance: insert/update/upsert/delete with RETURNING, increments,
     require_where, hooks, validation, defaults, every explained error.
-- [ ] **T6: relations** (internal/query.lua, sql.lua)
+- [x] **T6: relations** (internal/query.lua, sql.lua)
   - Acceptance: with/join for every kind, nested, batched, query counts.
 - [ ] **T7: pool and transactions** (internal/pool.lua, sql.lua)
   - Acceptance: two tasks writing never see busy; reads during a write;
