@@ -16,7 +16,7 @@ Every task: a failing test first, the suites it touches green
 - [x] **T4: reading** (sql.lua, internal/values.lua)
   - Acceptance: all/first/find/count/exists/sql/explain; every column
     type read back; hidden columns.
-- [ ] **T5: writing** (sql.lua, internal/values.lua, internal/errors.lua)
+- [x] **T5: writing** (sql.lua, internal/values.lua, internal/errors.lua)
   - Acceptance: insert/update/upsert/delete with RETURNING, increments,
     require_where, hooks, validation, defaults, every explained error.
 - [ ] **T6: relations** (internal/query.lua, sql.lua)
