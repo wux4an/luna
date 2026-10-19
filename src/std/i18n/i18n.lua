@@ -104,17 +104,20 @@ end
 ---The user's locales, best first, from the first of `LC_ALL`,
 ---`LC_MESSAGES` and `LANG` that is set and not empty (POSIX's order): a
 ---tag and its language. `C`, `POSIX` and anything that is no tag give an
----empty list.
+---empty list. `getenv` reads the variables instead of `os.getenv` (a
+---program's own environment, a test's).
 ---
 ---```lua
 ----- LANG=es_PA.UTF-8
 ---i18n.locale()   --> {"es-PA", "es"}
 ---```
+---@param getenv? fun(name: string): string?
 ---@return string[]
-function i18n.locale()
+function i18n.locale(getenv)
+    getenv = getenv or os.getenv
     local value
     for _, name in ipairs({"LC_ALL", "LC_MESSAGES", "LANG"}) do
-        value = os.getenv(name)
+        value = getenv(name)
         if value and value ~= "" then break end
         value = nil
     end

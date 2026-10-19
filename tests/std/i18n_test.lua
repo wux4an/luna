@@ -148,6 +148,11 @@ test.describe("the user's locale", function()
         with_env({LANG = "it"}, function() test.eq(i18n.locale(), {"it"}) end)
     end)
 
+    test("from another environment", function()
+        local vars = {LANG = "ro_RO.UTF-8"}
+        test.eq(i18n.locale(function(name) return vars[name] end), {"ro-RO", "ro"})
+    end)
+
     test("C, POSIX, nothing or garbage: no preference", function()
         with_env({LANG = "C.UTF-8"}, function() test.eq(i18n.locale(), {}) end)
         with_env({LANG = "POSIX"}, function() test.eq(i18n.locale(), {}) end)

@@ -63,7 +63,7 @@ branch on; LLVM's diagnostics (`luna cc`); right-to-left scripts.
 | `t.plural(one, other, n, values?)` | A plural, keyed by the singular: the catalog's entry is a table of CLDR categories (`one`, `few`, `many`, `other`…) chosen by the language's rule for `n`; in the source language, `one` or `other` by its rule. `{n}` is `n` unless `values.n` says otherwise |
 | `t.locale`, `t.language` | The tag chosen (`es-PA`) and the catalog used (`es`, or the source) |
 | `i18n.plural(tag, n)` | The CLDR category of `n` in a language (`"one"`, `"few"`, `"other"`…); a tag CLDR does not know falls back to its language, then to `"other"` |
-| `i18n.locale()` | The user's locales, best first, from `LC_ALL`, `LC_MESSAGES`, `LANG` (`es_PA.UTF-8` → `{"es-PA", "es"}`; `C`/`POSIX` → `{}`) |
+| `i18n.locale(getenv?)` | The user's locales, best first, from `LC_ALL`, `LC_MESSAGES`, `LANG` (`es_PA.UTF-8` → `{"es-PA", "es"}`; `C`/`POSIX` → `{}`) |
 | `i18n.check(catalogs, opts?)` | A list of problems, empty when all is well: an entry missing or extra (with `opts.source`, the files whose `t("…")` calls give the source texts), placeholders that differ, a plural without `other`, **a line wider than its source or a different number of lines** (`utf8.width`, placeholders not counted). `opts.width = false` turns the width rule off for a program that wants that |
 
 - Choosing a catalog: each of the user's tags, then its language alone
