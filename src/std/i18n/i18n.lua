@@ -357,7 +357,9 @@ local function tokens(src)
                 pos = pos + #src:match("^[%+%-]%w*", pos)
             end
         else
-            list[#list + 1], pos = {kind = "op", value = c}, pos + 1
+            -- ".." and "..." are one token: a concatenation is no field access.
+            local op = src:match("^%.%.%.?", pos) or c
+            list[#list + 1], pos = {kind = "op", value = op}, pos + #op
         end
     end
     return list
