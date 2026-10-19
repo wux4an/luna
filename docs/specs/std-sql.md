@@ -686,4 +686,17 @@ Runs as a binary on the three targets.
    driver's `introspect` (the appendix: `{tables = {[name] = …},
    objects = {{kind, name, table, sql}…}}`), and a driver without it
    cannot `sync`.
+10. The command and logging (T10): `sql.command` requires @std.cli only
+    when called (`@std.sql.internal.command`). `status` exits 1 when a
+    migration has a problem; `diff` refuses until every migration is
+    applied and prints the database's answer when nothing differs (exit
+    0, no file); `down` asks through `cli.prompt.confirm` unless
+    `--yes`, and a missing answer is an error. A log record's fields are
+    `sql`, `ms`, `rows` (rows read, or changed), `values` (by position;
+    `"<hidden>"` for a hidden column's) and `columns` (`table.column`
+    per position, `?` for values the program bound itself); the column
+    of each value travels beside the values table (`compile.tags`, weak
+    keys), so drivers see the same values as before. Failures, including
+    a statement that does not compile, are `warn` with `error` and
+    `code`, never values.
 

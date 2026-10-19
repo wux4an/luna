@@ -1197,3 +1197,95 @@ test.describe("sync and diff", function()
         test.eq(columns(db2, "users"), {"age", "email", "id"})
     end)
 end)
+
+test.describe("command and logging", function()
+    local cli = require("@std.cli")
+    local users = sql.table("users", {id = sql.id(), email = sql.text(), password_hash = sql.text{hidden = true}})
+
+    local function app(path, migrations, dir)
+        local a = cli.app("notes", "Keep notes")
+        a:add(sql.command{open = function() return sql.open("sqlite:" .. path, {schema = {users}}) end,
+                          migrations = migrations, dir = dir})
+        return a
+    end
+
+    test("status, up, down, new and diff", function()
+        local dir = temp_dir()
+        local path, mdir = dir .. "/app.db", dir .. "/migrations"
+        local migrations = {
+            ["0001_init.lua"] = 'return {up = [[CREATE TABLE "users" ("id" INTEGER PRIMARY KEY, '
+                .. '"email" TEXT NOT NULL) STRICT]], down = [[DROP TABLE "users"]]}',
+        }
+        local a = app(path, migrations, mdir)
+        local r = a:test({"db", "status"})
+        test.eq({r.code, r.stdout}, {0, "pending  0001_init\n0 applied, 1 pending, 0 with problems\n"})
+        r = a:test({"db", "diff", "x"})
+        test.eq(r.code, 1)
+        test.ok(r.stderr:find("apply every migration first", 1, true), r.stderr)
+        r = a:test({"db", "up"})
+        test.eq({r.code, r.stdout}, {0, "applied 1 migration(s)\n"})
+        test.eq(a:test({"db", "up"}).stdout, "nothing to apply\n")
+        r = a:test({"db", "status"})
+        test.ok(r.stdout:find("^applied  0001_init  %d%d%d%d%-"), r.stdout)
+        -- the schema has a column the migrations lack: diff writes it as 0002
+        r = a:test({"db", "diff", "add_password"})
+        test.eq({r.code, r.stdout}, {0, "wrote " .. mdir .. "/0002_add_password.lua\n"})
+        local text = assert(fs.read(mdir .. "/0002_add_password.lua"))
+        test.ok(text:find("password_hash", 1, true), text)
+        -- new numbers past the files on disk too
+        r = a:test({"db", "new", "seed"})
+        test.eq({r.code, r.stdout}, {0, "wrote " .. mdir .. "/0003_seed.lua\n"})
+        test.eq(a:test({"db", "new", "bad name"}).code, 1)
+        -- the embedded migrations now include 0002: up, then down with --yes
+        migrations["0002_add_password.lua"] = text
+        a = app(path, migrations, mdir)
+        test.eq(a:test({"db", "up"}).stdout, "applied 1 migration(s)\n")
+        test.eq(a:test({"db", "diff", "again"}).stdout, "sql.diff: the database already matches the schema\n")
+        r = a:test({"db", "down", "2", "--yes"})
+        test.eq({r.code, r.stdout}, {0, "undid 2 migration(s)\n"})
+        local db = assert(sql.open("sqlite:" .. path))
+        test.eq(assert(db:sql_read("SELECT count(*) AS n FROM sqlite_schema WHERE name = 'users'")), {{n = 0}})
+        db:close()
+        -- a changed file is a problem: status says so and fails
+        a:test({"db", "up"})
+        migrations["0001_init.lua"] = migrations["0001_init.lua"] .. " "
+        r = app(path, migrations, mdir):test({"db", "status"})
+        test.eq(r.code, 1)
+        test.ok(r.stdout:find("problem  0001_init: applied, and its file changed since", 1, true), r.stdout)
+        test.raises(function() sql.command({open = 1, migrations = {}}) end, "open")
+        test.raises(function() sql.command({open = print, migrations = {}, nope = 1}) end, "nope")
+    end)
+
+    test("log = true: each statement through @std.log, hidden values hidden, errors without values", function()
+        local log = require("@std.log")
+        local json = require("@std.json")
+        local lines = {}
+        log.configure({output = {write = function(_, line) lines[#lines + 1] = line end}, format = "json",
+                       level = "info", modules = {sql = "debug"}})
+        local ok, err = pcall(function()
+            local db = assert(sql.open("sqlite::memory:", {schema = {users}, log = true}))
+            assert(db:sync())
+            assert(db:insert(users, {email = "a@x", password_hash = "secret"}))
+            assert(db:all(users:where{email = "a@x"}))
+            db:sql("INSERT INTO nosuch VALUES (?)", {"value"})
+        end)
+        log.configure({output = fs.stderr, format = "text", modules = {}})
+        assert(ok, err)
+        local records = {}
+        for _, line in ipairs(lines) do records[#records + 1] = json.decode(line) end
+        local insert, select, failed
+        for _, r in ipairs(records) do
+            if r.sql and r.sql:find("^INSERT INTO \"users\"") then insert = r end
+            if r.sql and r.sql:find("^SELECT") and r.sql:find('"users"', 1, true) then select = r end
+            if r.level == "warn" then failed = r end
+        end
+        test.eq({insert.msg, insert.values, insert.columns, insert.rows},
+                {"statement", {"a@x", "<hidden>"}, {"users.email", "users.password_hash"}, 1})
+        test.eq({select.values, select.columns, select.rows}, {{"a@x"}, {"users.email"}, 1})
+        test.ok(type(select.ms) == "number")
+        test.eq({failed.msg, failed.values, failed.code}, {"statement failed", nil, "invalid"})
+        test.ok(failed.error:find("nosuch", 1, true), failed.error)
+        for _, line in ipairs(lines) do test.ok(not line:find("secret", 1, true), line) end
+        test.raises(function() sql.open("sqlite::memory:", {log = "yes"}) end, "log")
+    end)
+end)

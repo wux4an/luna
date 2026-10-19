@@ -193,6 +193,8 @@ local function check(self, func)
     end
 end
 
+local logged -- (Logging, below)
+
 -- A reading connection free of read transactions (opened as needed, up
 -- to `pool`); waits through @std.async when all are held.
 local function reader(self)
@@ -203,6 +205,7 @@ local function reader(self)
         if #self.readers < self.pool_size then
             local conn, message = self.driver.open(self.rest, self.opts.driver or {})
             if not conn then error("sql: a reading connection: " .. tostring(message), 0) end
+            if self.opts.log then conn = logged(conn) end
             local only = self.driver.dialect.read_only_sql
             if only then assert(conn:exec(only)) end
             if not self.protect.foreign_keys and self.driver.dialect.foreign_keys then
@@ -706,6 +709,7 @@ local function prepare_row(self, t, row, hook, defaults, level)
         local out, err, is_null = values.to_db(t, name, v, self.driver.dialect.convert)
         if err then return nil, err, "invalid", "validate", not col.opts.hidden and {[name] = v} or nil end
         db_values[i] = (is_null and nil) or out
+        compile.tag(db_values, i, t, name)
     end
     return cols, db_values, copy
 end
@@ -861,12 +865,12 @@ function Db:update(q, changes)
     local st = compile.new_state(dialect, compile_opts(self))
     st.convert = compile.convert
     local sets = {}
-    for i, name in ipairs(cols) do sets[#sets + 1] = ("%s = %s"):format(dq(name), compile.bind(st, vals[i])) end
+    for i, name in ipairs(cols) do sets[#sets + 1] = ("%s = %s"):format(dq(name), compile.bind(st, vals[i], t, name)) end
     local step_names = {}
     for name in pairs(steps) do step_names[#step_names + 1] = name end
     table.sort(step_names)
     for _, name in ipairs(step_names) do
-        sets[#sets + 1] = ("%s = %s %s %s"):format(dq(name), dq(name), steps[name][1], compile.bind(st, steps[name][2]))
+        sets[#sets + 1] = ("%s = %s %s %s"):format(dq(name), dq(name), steps[name][1], compile.bind(st, steps[name][2], t, name))
     end
     local text = ("UPDATE %s SET %s"):format(dq(t.name), table.concat(sets, ", "))
     local where = compile.where(st, q)
@@ -1384,6 +1388,94 @@ function Db:close()
     for _, r in ipairs(self.readers) do r.conn:close() end
 end
 
+-- The command ---------------------------------------------------------------------------
+
+---An @std.cli group (`db`) of commands over the program's database and
+---migrations: `status`, `up`, `down [n] [--yes]`, `new <name>` and
+---`diff <name>` (these two write into `dir`, relative to the current
+---directory). Options: `open` (a function returning the database),
+---`migrations` (as `db:migrate` takes them), `dir` ("migrations"), `name`
+---("db"), `env` (for function migrations).
+---
+---```lua
+---local app = cli.app("notes", "Keep notes")
+---app:add(sql.command{open = function() return sql.open("sqlite:notes.db", {schema = schema}) end,
+---                    migrations = require("@std.embed").files("migrations/*.lua"), dir = "migrations"})
+---```
+---@param opts {open: (fun(): (std.sql.db|nil)), migrations: any, dir?: string, name?: string, env?: table}
+---@return std.cli.Group
+function sql.command(opts)
+    return require("@std.sql.internal.command").command(opts, 2)
+end
+
+-- Logging ------------------------------------------------------------------------------
+
+-- The fields of a statement's log record: its values by position, each
+-- named by its column when @std.sql bound it (hidden ones as "<hidden>").
+local function log_values(vals, fields)
+    if vals == nil or next(vals) == nil then return end
+    local tags = compile.tags[vals]
+    if vals[1] == nil and not vals.n then
+        local named = {}
+        for k, v in pairs(vals) do named[k] = v end
+        fields.values = named
+        return
+    end
+    local list, columns = {}, {}
+    for i = 1, vals.n or table.maxn(vals) do
+        local tag = tags and tags[i]
+        local v = vals[i]
+        if v == nil then v = "NULL" end
+        list[i] = (tag and tag.hidden) and "<hidden>" or v
+        columns[i] = tag and tag.name or "?"
+    end
+    fields.values, fields.columns = list, columns
+end
+
+-- `conn` logging each statement through @std.log (the `sql` logger): debug
+-- with the SQL, values, time and rows; warn with the error, no values.
+function logged(conn)
+    local logger = require("@std.log").named("sql")
+    local clock = require("@std.time")
+    local function call(method, text, vals)
+        local start = clock.now()
+        local results = {pcall(conn[method], conn, text, vals)}
+        local ms = math.floor((clock.now() - start) * 1e6 + 0.5) / 1e3
+        if not results[1] or results[2] == nil then
+            local err = results[1] and results[3] or results[2]
+            local message, code = err, results[1] and results[4] or nil
+            if type(err) == "table" then message, code = err[1] or err.message, err[2] end
+            logger.warn("statement failed", {sql = text, error = tostring(message), code = code, ms = ms})
+            if not results[1] then error(results[2], 0) end
+        elseif require("@std.log").enabled("debug", "sql") then
+            local fields = {sql = text, ms = ms}
+            local r = results[2]
+            if method == "all" then fields.rows = #r elseif method == "run" then fields.rows = r.changes end
+            log_values(vals, fields)
+            logger.debug("statement", fields)
+        end
+        return unpack(results, 2, table.maxn(results))
+    end
+    local proxy = {}
+    function proxy.run(_, text, vals) return call("run", text, vals) end
+    function proxy.all(_, text, vals) return call("all", text, vals) end
+    function proxy.exec(_, text) return call("exec", text) end
+    -- a statement that does not compile fails here, before it runs
+    function proxy.readonly(_, text)
+        local only, message, code, detail = conn:readonly(text)
+        if only == nil then logger.warn("statement failed", {sql = text, error = tostring(message), code = code}) end
+        return only, message, code, detail
+    end
+    function proxy.transaction(_, fn, opts)
+        return conn:transaction(function(tx) return fn(logged(tx)) end, opts)
+    end
+    return setmetatable(proxy, {__index = function(_, k)
+        local v = conn[k]
+        if type(v) ~= "function" then return v end
+        return function(_, ...) return v(conn, ...) end
+    end})
+end
+
 local OPEN = {schema = true, plain = true, protect = true, log = true, pool = true, driver = true}
 
 ---Opens a database by URL (`"sqlite:app.db"`, `"sqlite::memory:"`, or a
@@ -1413,8 +1505,10 @@ function sql.open(url, opts)
     local tables = schema.resolve(opts.schema or {}, 2)
     local driver = drivers[scheme]
     if not driver then return nil, ("sql.open: no driver for %q (sql.use adds one)"):format(scheme), "invalid" end
+    if opts.log ~= nil and type(opts.log) ~= "boolean" then bad("open", "log: a boolean expected") end
     local conn, message, code, detail = driver.open(rest, opts.driver or {})
     if not conn then return nil, message, code, detail end
+    if opts.log then conn = logged(conn) end
     local protect = {require_where = true, foreign_keys = true, explain = true, hidden = true}
     if opts.plain then
         for k in pairs(protect) do protect[k] = false end

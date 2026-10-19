@@ -15,9 +15,25 @@ local function new_state(dialect, opts)
     return {dialect = dialect, values = {}, n = 0, opts = opts or {}, convert = M.convert}
 end
 
-local function bind(st, value)
+-- The column each bound value is for, by values table (weak keys): what a
+-- log names, and hides for hidden columns.
+M.tags = setmetatable({}, {__mode = "k"})
+
+---Tags value `i` of `vals` as `t`'s column `column`.
+function M.tag(vals, i, t, column)
+    local tags = M.tags[vals]
+    if not tags then
+        tags = {}
+        M.tags[vals] = tags
+    end
+    local col = t.columns[column]
+    tags[i] = {name = t.name .. "." .. column, hidden = col ~= nil and col.opts.hidden == true}
+end
+
+local function bind(st, value, t, column)
     st.n = st.n + 1
     st.values[st.n] = value
+    if t then M.tag(st.values, st.n, t, column) end
     return st.dialect.placeholder(st.n)
 end
 
@@ -58,23 +74,23 @@ local function condition_sql(st, t, c, alias)
     if op == "in" or op == "not in" then
         if #v == 0 then return op == "in" and "1 = 0" or "1 = 1" end
         local marks = {}
-        for i = 1, #v do marks[i] = bind(st, st.convert(t, c.column, v[i])) end
+        for i = 1, #v do marks[i] = bind(st, st.convert(t, c.column, v[i]), t, c.column) end
         return ("%s %s (%s)"):format(r, op == "in" and "IN" or "NOT IN", table.concat(marks, ", "))
     end
     if op == "between" then
-        return ("%s BETWEEN %s AND %s"):format(r, bind(st, st.convert(t, c.column, v[1])),
-                                              bind(st, st.convert(t, c.column, v[2])))
+        return ("%s BETWEEN %s AND %s"):format(r, bind(st, st.convert(t, c.column, v[1]), t, c.column),
+                                              bind(st, st.convert(t, c.column, v[2]), t, c.column))
     end
     if op == "contains" or op == "starts with" or op == "ends with" then
         local e = query.like_escape(v)
         local pattern = op == "contains" and ("%" .. e .. "%") or op == "starts with" and (e .. "%") or ("%" .. e)
-        return ("%s LIKE %s %s"):format(r, bind(st, pattern), st.dialect.like_escape)
+        return ("%s LIKE %s %s"):format(r, bind(st, pattern, t, c.column), st.dialect.like_escape)
     end
     if op == "like" or op == "not like" then
-        return ("%s %s %s %s"):format(r, op == "like" and "LIKE" or "NOT LIKE", bind(st, v), st.dialect.like_escape)
+        return ("%s %s %s %s"):format(r, op == "like" and "LIKE" or "NOT LIKE", bind(st, v, t, c.column), st.dialect.like_escape)
     end
     local sqlop = ({["="] = "=", ["!="] = "<>", ["<>"] = "<>"})[op] or op
-    return ("%s %s %s"):format(r, sqlop, bind(st, st.convert(t, c.column, v)))
+    return ("%s %s %s"):format(r, sqlop, bind(st, st.convert(t, c.column, v), t, c.column))
 end
 
 -- Joins ----------------------------------------------------------------------------------
