@@ -32,7 +32,7 @@ local t = i18n.new({
 })
 
 print(t("Hello, {name}!", {name = "Ana"}))  -- ¡Hola, Ana!   (LANG=es_PA.UTF-8)
-print(t("{n} file", {n = 3}))               -- 3 archivos
+print(t.plural("{n} file", "{n} files", 3))  -- 3 archivos
 print(t.locale)                              -- es-PA
 ```
 
@@ -60,7 +60,7 @@ branch on; LLVM's diagnostics (`luna cc`); right-to-left scripts.
 |---|---|
 | `i18n.new(catalogs, opts?)` | A translator `t`. `catalogs`: language tag → table of source text → translation. `opts.locale`: a tag or a list of tags (default: `i18n.locale()`); `opts.source`: the language of the source text (`"en"`) |
 | `t(text, values?)` | The translation of `text` for the best catalog, else `text` itself; `{name}` placeholders replaced from `values` (`{{`/`}}` are braces) |
-| `t(text, {n = …})` | A plural: the entry is a table of CLDR categories (`one`, `few`, `many`, `other`…), chosen by the language's rule for `n` |
+| `t.plural(one, other, n, values?)` | A plural, keyed by the singular: the catalog's entry is a table of CLDR categories (`one`, `few`, `many`, `other`…) chosen by the language's rule for `n`; in the source language, `one` or `other` by its rule. `{n}` is `n` unless `values.n` says otherwise |
 | `t.locale`, `t.language` | The tag chosen (`es-PA`) and the catalog used (`es`, or the source) |
 | `i18n.plural(tag, n)` | The CLDR category of `n` in a language (`"one"`, `"few"`, `"other"`…); a tag CLDR does not know falls back to its language, then to `"other"` |
 | `i18n.locale()` | The user's locales, best first, from `LC_ALL`, `LC_MESSAGES`, `LANG` (`es_PA.UTF-8` → `{"es-PA", "es"}`; `C`/`POSIX` → `{}`) |

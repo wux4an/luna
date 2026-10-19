@@ -111,3 +111,149 @@ test.describe("plural rules", function()
         test.raises(function() i18n.plural(1, 1) end, "i18n.plural")
     end)
 end)
+
+local env = require("@std.env")
+
+-- Runs fn with the locale variables set as given (nil unsets), then
+-- restores them.
+local function with_env(vars, fn)
+    local names = {"LC_ALL", "LC_MESSAGES", "LANG"}
+    local saved = {}
+    for _, name in ipairs(names) do saved[name] = os.getenv(name) end
+    for _, name in ipairs(names) do
+        if vars[name] then env.set(name, vars[name]) else env.unset(name) end
+    end
+    local ok, err = pcall(fn)
+    for _, name in ipairs(names) do
+        if saved[name] then env.set(name, saved[name]) else env.unset(name) end
+    end
+    if not ok then error(err, 0) end
+end
+
+local ES = {
+    ["Hello, {name}!"] = "¡Hola, {name}!",
+    ["{n} file"] = {one = "{n} archivo", other = "{n} archivos"},
+    ["Saved."] = "Listo.",
+}
+
+test.describe("the user's locale", function()
+    test("LC_ALL, then LC_MESSAGES, then LANG", function()
+        with_env({LANG = "es_PA.UTF-8"}, function() test.eq(i18n.locale(), {"es-PA", "es"}) end)
+        with_env({LANG = "es_PA.UTF-8", LC_MESSAGES = "fr_FR.UTF-8"}, function()
+            test.eq(i18n.locale(), {"fr-FR", "fr"})
+        end)
+        with_env({LANG = "es_PA.UTF-8", LC_MESSAGES = "fr_FR", LC_ALL = "pt_BR.UTF-8@x"}, function()
+            test.eq(i18n.locale(), {"pt-BR", "pt"})
+        end)
+        with_env({LANG = "it"}, function() test.eq(i18n.locale(), {"it"}) end)
+    end)
+
+    test("C, POSIX, nothing or garbage: no preference", function()
+        with_env({LANG = "C.UTF-8"}, function() test.eq(i18n.locale(), {}) end)
+        with_env({LANG = "POSIX"}, function() test.eq(i18n.locale(), {}) end)
+        with_env({}, function() test.eq(i18n.locale(), {}) end)
+        with_env({LANG = "../../x"}, function() test.eq(i18n.locale(), {}) end)
+        -- An empty LC_ALL does not hide LANG (POSIX).
+        with_env({LC_ALL = "", LANG = "es"}, function() test.eq(i18n.locale(), {"es"}) end)
+    end)
+end)
+
+test.describe("translating", function()
+    test("a catalog for the locale, placeholders filled", function()
+        local t = i18n.new({es = ES}, {locale = "es-PA"})
+        test.eq(t("Hello, {name}!", {name = "Ana"}), "¡Hola, Ana!")
+        test.eq(t("Saved."), "Listo.")
+        test.eq(t.locale, "es-PA")
+        test.eq(t.language, "es")
+    end)
+
+    test("the source when nothing matches, or the user prefers it", function()
+        local t = i18n.new({es = ES}, {locale = {"de-DE", "de"}})
+        test.eq(t("Hello, {name}!", {name = "Ana"}), "Hello, Ana!")
+        test.eq(t.language, "en")
+        t = i18n.new({es = ES}, {locale = {"en-GB", "es"}})
+        test.eq(t("Saved."), "Saved.")
+        test.eq(t.locale, "en-GB")
+        test.eq(t.language, "en")
+        t = i18n.new({en = {["Saved."] = "Done."}, es = ES}, {locale = "en"})
+        test.eq(t("Saved."), "Saved.", "the source language's text is the code's")
+    end)
+
+    test("the user's later choices count", function()
+        local t = i18n.new({es = ES}, {locale = {"de", "es-MX", "es"}})
+        test.eq(t("Saved."), "Listo.")
+        test.eq(t.locale, "es-MX")
+    end)
+
+    test("a region's catalog before its language's", function()
+        local t = i18n.new({es = ES, ["es-AR"] = {["Saved."] = "Guardado."}}, {locale = "es_AR.UTF-8"})
+        test.eq(t("Saved."), "Guardado.")
+        test.eq(t("Hello, {name}!", {name = "Ana"}), "Hello, Ana!", "no fallback between catalogs")
+        test.eq(t.language, "es-AR")
+    end)
+
+    test("the environment's locale by default", function()
+        with_env({LANG = "es_ES.UTF-8"}, function()
+            test.eq(i18n.new({es = ES})("Saved."), "Listo.")
+        end)
+        with_env({}, function()
+            test.eq(i18n.new({es = ES})("Saved."), "Saved.")
+        end)
+    end)
+
+    test("a missing entry or value never raises", function()
+        local t = i18n.new({es = ES}, {locale = "es"})
+        test.eq(t("Not translated, {x}."), "Not translated, {x}.")
+        test.eq(t("Hello, {name}!"), "¡Hola, {name}!")
+        test.eq(t("Hello, {name}!", {name = 42}), "¡Hola, 42!")
+    end)
+
+    test("braces", function()
+        local t = i18n.new({}, {locale = "en"})
+        test.eq(t("{{literal}} and {x}", {x = "%1"}), "{literal} and %1")
+        test.eq(t("a }} b {{"), "a } b {")
+        test.eq(t("{not a name!}", {}), "{not a name!}")
+        test.eq(t("{x} {y}", {x = "{{y}}", y = "}}"}), "{{y}} }}", "values are never read again")
+    end)
+
+    test("plurals", function()
+        local t = i18n.new({es = ES}, {locale = "es"})
+        test.eq(t.plural("{n} file", "{n} files", 1), "1 archivo")
+        test.eq(t.plural("{n} file", "{n} files", 3), "3 archivos")
+        test.eq(t.plural("{n} file", "{n} files", 1000000), "1000000 archivos")
+        local en = i18n.new({es = ES}, {locale = "en"})
+        test.eq(en.plural("{n} file", "{n} files", 1), "1 file")
+        test.eq(en.plural("{n} file", "{n} files", 0), "0 files")
+        test.eq(en.plural("{n} file", "{n} files", "1.0"), "1.0 files")
+        test.eq(en.plural("{n} file in {dir}", "{n} files in {dir}", 2, {dir = "src"}), "2 files in src")
+        test.eq(en.plural("{n} file", "{n} files", 2, {n = "two"}), "two files")
+    end)
+
+    test("a plural missing a category falls back to other, then to the source", function()
+        local ru = i18n.new({ru = {["{n} file"] = {one = "{n} файл", other = "{n} файла"}}}, {locale = "ru"})
+        test.eq(ru.plural("{n} file", "{n} files", 1), "1 файл")
+        test.eq(ru.plural("{n} file", "{n} files", 5), "5 файла", "many is missing: other")
+        local bad = i18n.new({es = {["{n} file"] = "{n} archivo(s)"}}, {locale = "es"})
+        test.eq(bad.plural("{n} file", "{n} files", 2), "2 archivo(s)", "a string where a table is due")
+        local none = i18n.new({es = {["{n} file"] = {one = "{n} archivo"}}}, {locale = "es"})
+        test.eq(none.plural("{n} file", "{n} files", 2), "2 files", "no other: the source")
+    end)
+
+    test("a catalog's own plural rule", function()
+        local t = i18n.new({xx = {plural = function(n) return n == 2 and "two" or "other" end,
+            ["{n} file"] = {two = "a pair", other = "{n} things"}}}, {locale = "xx"})
+        test.eq(t.plural("{n} file", "{n} files", 2), "a pair")
+        test.eq(t.plural("{n} file", "{n} files", 3), "3 things")
+    end)
+
+    test("bad arguments raise", function()
+        test.raises(function() i18n.new("es") end, "i18n.new")
+        test.raises(function() i18n.new({es = "x"}) end, "i18n.new")
+        test.raises(function() i18n.new({}, {locale = 1}) end, "i18n.new")
+        test.raises(function() i18n.new({}, {nope = 1}) end, "i18n.new")
+        local t = i18n.new({}, {locale = "en"})
+        test.raises(function() t(1) end, "t")
+        test.raises(function() t("x", "y") end, "t")
+        test.raises(function() t.plural("x", nil, 1) end, "t.plural")
+    end)
+end)
