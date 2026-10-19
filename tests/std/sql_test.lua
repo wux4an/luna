@@ -455,3 +455,140 @@ test.describe("writing", function()
         test.ok(message:find("UNIQUE constraint failed", 1, true), message)
     end)
 end)
+
+-- A driver over @std.sqlite that counts the queries it runs (the
+-- contract, written by a program: tests cannot reach @std's internals).
+local counted = {n = 0}
+do
+    local sqlite = require("@std.sqlite")
+    local function spread(v)
+        if v == nil or next(v) == nil then return end
+        if v[1] ~= nil or v.n then return unpack(v, 1, v.n or table.maxn(v)) end
+        return v
+    end
+    local Conn = {}
+    Conn.__index = Conn
+    function Conn:run(text, v) return self.db:run(text, spread(v)) end
+    function Conn:all(text, v) counted.n = counted.n + 1 return self.db:all(text, spread(v)) end
+    function Conn:exec(text) return self.db:exec(text) end
+    function Conn:readonly(text) return self.db:readonly(text) end
+    function Conn:transaction(fn, opts)
+        return self.db:transaction(function(tx) return fn(setmetatable({db = tx}, Conn)) end, opts)
+    end
+    function Conn:ok() return true end
+    function Conn:close() self.db:close() end
+    function Conn:limit(name) return self.db:limit(name) end
+    sql.use(sql.driver({
+        name = "counted",
+        open = function(rest, opts)
+            local db, m, c, d = sqlite.open(rest, opts)
+            if not db then return nil, m, c, d end
+            return setmetatable({db = db}, Conn)
+        end,
+        dialect = {
+            quote = function(name) return '"' .. name:gsub('"', '""') .. '"' end,
+            placeholder = function() return "?" end,
+            types = {id = "INTEGER PRIMARY KEY", integer = "INTEGER", number = "REAL", text = "TEXT",
+                     boolean = "INTEGER", time = "TEXT", json = "TEXT", blob = "BLOB", uuid = "TEXT"},
+            returning = true, single_writer = true, strict_suffix = " STRICT",
+            convert = {blob = {write = sqlite.blob}},
+            max_variables = function(conn) return conn:limit("variables") end,
+        },
+    }))
+end
+
+test.describe("relations", function()
+    local function tables()
+        local users = sql.table("users", {id = sql.id(), name = sql.text(), role = sql.text{default = "reader"}})
+        local profiles = sql.table("profiles", {id = sql.id(), user_id = sql.ref("users"), bio = sql.text()})
+        local posts = sql.table("posts", {
+            id = sql.id(), author_id = sql.ref("users", {null = true}), title = sql.text(),
+            published = sql.boolean{default = true},
+        })
+        local groups = sql.table("groups", {id = sql.id(), name = sql.text()})
+        local members = sql.table("members", {id = sql.id(), user_id = sql.ref("users"), group_id = sql.ref("groups")})
+        users:has_many("posts", posts, "author_id")
+        users:has_one("profile", profiles, "user_id")
+        users:has_many("groups", groups, {through = members, from = "user_id", to = "group_id"})
+        posts:belongs_to("author", users, "author_id")
+        return users, profiles, posts, groups, members
+    end
+
+    local function seeded()
+        local users, profiles, posts, groups, members = tables()
+        local tbls = {users, profiles, posts, groups, members}
+        local db = assert(sql.open("counted::memory:", {schema = tbls}))
+        for _, t in ipairs(tbls) do
+            for _, s in ipairs(db:ddl(t)) do assert(db:sql(s)) end
+        end
+        assert(db:insert(users, {{name = "ana", role = "writer"}, {name = "bea"}, {name = "cris", role = "writer"}}))
+        assert(db:insert(profiles, {{user_id = 1, bio = "hi"}, {user_id = 3, bio = "yo"}}))
+        assert(db:insert(posts, {{author_id = 1, title = "a1"}, {author_id = 1, title = "a2"},
+                                 {author_id = 3, title = "c1", published = false}, {author_id = 1, title = "a3"},
+                                 {title = "orphan"}}))
+        assert(db:insert(groups, {{name = "g1"}, {name = "g2"}}))
+        assert(db:insert(members, {{user_id = 1, group_id = 1}, {user_id = 1, group_id = 2}, {user_id = 3, group_id = 2}}))
+        return db, users, profiles, posts, groups, members
+    end
+
+    test("with: each kind, one query per relation", function()
+        local db, users, _, posts = seeded()
+        counted.n = 0
+        local feed = assert(db:all(posts:with("author"):order("id")))
+        test.eq(counted.n, 2)
+        test.eq({feed[1].author.name, feed[3].author.name, feed[5].author}, {"ana", "cris", nil})
+        counted.n = 0
+        local people = assert(db:all(users:with("posts", "profile", "groups"):order("id")))
+        test.eq(counted.n, 4)
+        local titles = {}
+        for i, p in ipairs(people[1].posts) do titles[i] = p.title end
+        test.eq(titles, {"a1", "a2", "a3"})
+        test.eq({#people[2].posts, people[2].profile, people[1].profile.bio, #people[3].groups},
+                {0, nil, "hi", 1})
+        local names = {}
+        for i, g in ipairs(people[1].groups) do names[i] = g.name end
+        test.eq(names, {"g1", "g2"})
+        test.eq(people[1].groups[1].__sql_from, nil)                 -- the carried key is stripped
+    end)
+
+    test("with conditions, orders, per-parent limits, nested", function()
+        local db, users, _, posts = seeded()
+        local people = assert(db:all(users:with{posts = posts:where{published = true}:order("-id"):limit(2)}:order("id")))
+        local titles = {}
+        for i, p in ipairs(people[1].posts) do titles[i] = p.title end
+        test.eq({titles, #people[3].posts}, {{"a3", "a2"}, 0})
+        local nested = assert(db:find(posts:with{author = users:with("profile")}, 3))
+        test.eq(nested.author.profile.bio, "yo")
+        local picked = assert(db:all(users:select("name"):with("posts"):order("id")))
+        test.eq({picked[1].name, #picked[1].posts}, {"ana", 3})        -- the key it needs is added
+    end)
+
+    test("batches past the variable limit", function()
+        local users = sql.table("users", {id = sql.id(), name = sql.text()})
+        local posts = sql.table("posts", {id = sql.id(), author_id = sql.ref("users"), title = sql.text()})
+        users:has_many("posts", posts, "author_id")
+        local db = assert(sql.open("counted::memory:", {schema = {users, posts}, driver = {untrusted = true}}))
+        for _, t in ipairs({users, posts}) do for _, s in ipairs(db:ddl(t)) do assert(db:sql(s)) end end
+        local rows = {}
+        for i = 1, 2500 do rows[i] = {name = "u" .. i} end
+        assert(db:insert(users, rows))
+        assert(db:insert(posts, {{author_id = 2500, title = "last"}}))
+        counted.n = 0
+        local all = assert(db:all(users:with("posts")))
+        test.eq({#all, #all[2500].posts, counted.n}, {2500, 1, 4})   -- 1 + 3 batches of at most 1000
+    end)
+
+    test("join filters without repeating rows; left_join keeps rows without a match", function()
+        local db, users, _, posts = seeded()
+        local writers_posts = assert(db:all(posts:join("author"):where{["author.role"] = "writer"}:order("id")))
+        test.eq(#writers_posts, 4)
+        local with_posts = assert(db:all(users:join("posts"):where{["posts.published"] = true}:order("id")))
+        local names = {}
+        for i, u in ipairs(with_posts) do names[i] = u.name end
+        test.eq(names, {"ana"})                                       -- once, though ana has three
+        test.eq(db:count(users:join("posts")), 2)
+        local left = assert(db:all(posts:left_join("author"):where{["author.role"] = "writer"}:order("id")))
+        test.eq(#left, 5)                                             -- conditions go into ON
+        test.raises(function() db:all(posts:where{["author.role"] = "x"}) end, "join")
+    end)
+end)

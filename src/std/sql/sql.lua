@@ -282,6 +282,141 @@ local function read(self, q, text, vals)
     return rows
 end
 
+-- Relations --------------------------------------------------------------------------
+
+-- The distinct non-nil values of `rows[i][column]`, in order (int64 keys
+-- are interned: equal values are one userdata).
+local function distinct(rows, column)
+    local seen, out = {}, {}
+    for _, row in ipairs(rows) do
+        local v = row[column]
+        if v ~= nil and not seen[v] then
+            seen[v] = true
+            out[#out + 1] = v
+        end
+    end
+    return out
+end
+
+-- The columns a query must select for its relations' keys.
+local function with_keys(q)
+    if not q.withs or not q.columns then return q end
+    local need, have = {}, {}
+    for _, c in ipairs(q.columns) do if type(c) == "string" then have[c] = true end end
+    for name in pairs(q.withs) do
+        local r = q.table.relations[name]
+        if r.kind == "belongs_to" then need[#need + 1] = r.key else need[#need + 1] = q.table.primary[1] end
+    end
+    local cols = {}
+    for _, c in ipairs(q.columns) do cols[#cols + 1] = c end
+    for _, c in ipairs(need) do
+        if not have[c] then
+            cols[#cols + 1] = c
+            have[c] = true
+        end
+    end
+    local copy = setmetatable({}, query.Query)
+    for k, v in pairs(q) do copy[k] = v end
+    copy.columns = cols
+    return copy
+end
+
+local load_relations
+
+-- Rows of `sub` restricted to `keys` (in batches the variable limit
+-- allows), through `opts` (carry, window); nested relations loaded.
+local function fetch(self, sub, column, keys, opts)
+    local dialect = self.driver.dialect
+    local _, own = compile.select(sub, dialect, compile_opts(self))
+    local max = dialect.max_variables and dialect.max_variables(self.writer) or 999
+    local size = math.max(1, max - own.n)
+    local out = {}
+    for start = 1, #keys, size do
+        local batch = {}
+        for i = start, math.min(#keys, start + size - 1) do batch[#batch + 1] = keys[i] end
+        local o = {hidden = self.protect.hidden, window = opts.window}
+        if opts.carry then
+            o.carry = {through = opts.carry.through, from = opts.carry.from, to = opts.carry.to, keys = batch}
+        else
+            o.restrict = {column = column, keys = batch}
+        end
+        local text, vals = compile.select(sub, dialect, o)
+        local rows, message, code, detail = read(self, sub, text, vals)
+        if not rows then return nil, message, code, detail end
+        for _, row in ipairs(rows) do
+            row.__sql_n = nil
+            out[#out + 1] = row
+        end
+    end
+    local ok, message, code, detail = load_relations(self, sub, out)
+    if not ok then return nil, message, code, detail end
+    return out
+end
+
+-- Loads `q`'s relations (`with`) into `rows`: one query per relation
+-- (and batch). true, or nil, message, code, detail.
+load_relations = function(self, q, rows)
+    if not q.withs or #rows == 0 then return true end
+    local names = {}
+    for name in pairs(q.withs) do names[#names + 1] = name end
+    table.sort(names)
+    for _, name in ipairs(names) do
+        local spec = q.withs[name]
+        local r = q.table.relations[name]
+        local target = r.target
+        local pk = target.primary[1]
+        local sub = spec == true and query.new(target) or spec
+        if r.kind == "belongs_to" then
+            local keys = distinct(rows, r.key)
+            local found, message, code, detail = fetch(self, with_keys(sub), pk, keys, {})
+            if not found then return nil, message, code, detail end
+            local by_key = {}
+            for _, row in ipairs(found) do by_key[row[pk]] = row end
+            for _, row in ipairs(rows) do
+                local k = row[r.key]
+                row[name] = k ~= nil and by_key[k] or nil
+            end
+        else
+            local parent_pk = q.table.primary[1]
+            local keys = distinct(rows, parent_pk)
+            if not sub.orders then sub = sub:order(pk) end
+            local group_key = r.through and "__sql_from" or r.key
+            local opts = {window = (sub.limit_n or sub.offset_n) and {partition = r.key} or nil}
+            if r.through then
+                opts.carry = {through = r.through, from = r.from, to = r.to}
+            elseif sub.columns then
+                local has = false
+                for _, c in ipairs(sub.columns) do if c == r.key then has = true end end
+                if not has then sub = sub:select(r.key, unpack(sub.columns)) end
+            end
+            sub = with_keys(sub)
+            local found, message, code, detail = fetch(self, sub, r.key, keys, opts)
+            if not found then return nil, message, code, detail end
+            local groups = {}
+            for _, child in ipairs(found) do
+                local k = child[group_key]
+                local list = groups[k]
+                if not list then
+                    list = {seen = {}}
+                    groups[k] = list
+                end
+                local id = child[pk]
+                if not (r.through and id ~= nil and list.seen[id]) then
+                    if id ~= nil then list.seen[id] = true end
+                    list[#list + 1] = child
+                end
+                child.__sql_from = nil
+            end
+            for _, row in ipairs(rows) do
+                local list = groups[row[parent_pk]] or {}
+                list.seen = nil
+                if r.kind == "has_one" then row[name] = list[1] else row[name] = list end
+            end
+        end
+    end
+    return true
+end
+
 ---The rows of a query (or every row of a table), or nil, message, code,
 ---detail.
 ---
@@ -297,8 +432,14 @@ function Db:all(q)
     check(self, "all")
     q = as_query(q, "all")
     check_query(self, q, "all")
+    q = with_keys(q)
     local text, vals = compile.select(q, self.driver.dialect, compile_opts(self))
-    return read(self, q, text, vals)
+    local rows, message, code, detail = read(self, q, text, vals)
+    if not rows then return nil, message, code, detail end
+    local ok
+    ok, message, code, detail = load_relations(self, q, rows)
+    if not ok then return nil, message, code, detail end
+    return rows
 end
 
 ---The first row (by primary key when the query has no order), nil when
@@ -317,9 +458,13 @@ function Db:first(q)
     q = as_query(q, "first")
     check_query(self, q, "first")
     if not q.orders and #q.table.primary > 0 then q = q:order(unpack(q.table.primary)) end
-    local text, vals = compile.select(q:limit(1), self.driver.dialect, compile_opts(self))
+    q = with_keys(q:limit(1))
+    local text, vals = compile.select(q, self.driver.dialect, compile_opts(self))
     local rows, message, code, detail = read(self, q, text, vals)
     if not rows then return nil, message, code, detail end
+    local ok
+    ok, message, code, detail = load_relations(self, q, rows)
+    if not ok then return nil, message, code, detail end
     return rows[1]
 end
 
@@ -592,7 +737,7 @@ function Db:update(q, changes)
         sets[#sets + 1] = ("%s = %s %s %s"):format(dq(name), dq(name), steps[name][1], compile.bind(st, steps[name][2]))
     end
     local text = ("UPDATE %s SET %s"):format(dq(t.name), table.concat(sets, ", "))
-    local where = compile.where(st, q, false)
+    local where = compile.where(st, q)
     if where then text = text .. " WHERE " .. where end
     st.values.n = st.n
     local r, message, code, detail = run_changes(self.writer, text, st.values)
@@ -619,7 +764,7 @@ function Db:delete(q)
     local st = compile.new_state(dialect, compile_opts(self))
     st.convert = compile.convert
     local text = "DELETE FROM " .. dialect.quote(q.table.name)
-    local where = compile.where(st, q, false)
+    local where = compile.where(st, q)
     if where then text = text .. " WHERE " .. where end
     st.values.n = st.n
     local r, message, code, detail = run_changes(self.writer, text, st.values)
