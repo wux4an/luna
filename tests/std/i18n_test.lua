@@ -342,6 +342,7 @@ test.describe("check", function()
                 'print(x.t("a field"), x:t("a method"), "t(\\"in a string\\")")',
                 'print(tt("another name"))',
                 'print("[" .. t("Concatenated") .. "]", 1 .. t"After a number")',
+                'print(t("A long " .. "message", {x = 1}), t("Not " .. constant))',
             }, "\n"),
             ["sub/more.lua"] = 'print(t("Escapes\\t\\"quoted\\" \\65"))',
             ["notes.txt"] = 't("not Lua")',
@@ -352,6 +353,7 @@ test.describe("check", function()
                 ["Stale"] = "Viejo",
             }
             test.eq(i18n.check({es = es}, {source = dir}), {
+                'es: "A long message": missing',
                 'es: "After a number": missing',
                 'es: "Concatenated": missing',
                 'es: "Escapes\\t\\"quoted\\" A": missing',

@@ -374,6 +374,19 @@ local function scan(src, names, found)
         local tok = list[i]
         return tok and tok.kind == kind and (value == nil or tok.value == value)
     end
+    -- A constant text at i: string literals joined by `..` ("a" .. "b"),
+    -- and the index after it; nil when it is not one.
+    local function literal(i)
+        if not at(i, "string") then return nil end
+        local parts = {list[i].value}
+        i = i + 1
+        while at(i, "op", "..") do
+            if not at(i + 1, "string") then return nil end
+            parts[#parts + 1] = list[i + 1].value
+            i = i + 2
+        end
+        return table.concat(parts), i
+    end
     for _, name in ipairs(names) do
         local parts = {}
         for part in name:gmatch("[^.]+") do parts[#parts + 1] = part end
@@ -393,11 +406,18 @@ local function scan(src, names, found)
             if matched then
                 if at(j, "string") then
                     found[list[j].value] = found[list[j].value] or true
-                elseif at(j, "op", "(") and at(j + 1, "string") and (at(j + 2, "op", ",") or at(j + 2, "op", ")")) then
-                    found[list[j + 1].value] = found[list[j + 1].value] or true
-                elseif at(j, "op", ".") and at(j + 1, "name", "plural") and at(j + 2, "op", "(")
-                    and at(j + 3, "string") and at(j + 4, "op", ",") and at(j + 5, "string") then
-                    found[list[j + 3].value] = {list[j + 3].value, list[j + 5].value}
+                elseif at(j, "op", "(") then
+                    local text, after = literal(j + 1)
+                    if text and (at(after, "op", ",") or at(after, "op", ")")) then
+                        found[text] = found[text] or true
+                    end
+                elseif at(j, "op", ".") and at(j + 1, "name", "plural") and at(j + 2, "op", "(") then
+                    local one, after = literal(j + 3)
+                    local other, after_other
+                    if one and at(after, "op", ",") then other, after_other = literal(after + 1) end
+                    if other and (at(after_other, "op", ",") or at(after_other, "op", ")")) then
+                        found[one] = {one, other}
+                    end
                 end
             end
         end
@@ -462,7 +482,8 @@ end
 ---about the space of its source. With
 ---`opts.source` (a file, a directory or a list of them), the `.lua` files
 ---are read for calls to the translator (`opts.names`, default `{"t"}`)
----with a literal text, which gives missing and stale entries and plural
+---with a constant text (literals, joined with `..` or not), which gives
+---missing and stale entries and plural
 ---forms to measure against.
 ---
 ---```lua
