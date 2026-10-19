@@ -592,3 +592,154 @@ test.describe("relations", function()
         test.raises(function() db:all(posts:where{["author.role"] = "x"}) end, "join")
     end)
 end)
+
+test.describe("transactions and the pool", function()
+    local function accounts_table()
+        return sql.table("accounts", {id = sql.id(), owner = sql.text{unique = true},
+                                      balance = sql.integer{check = "balance >= 0"}})
+    end
+
+    local function file_db(dir, t, opts)
+        opts = opts or {}
+        opts.schema = {t}
+        local db = assert(sql.open("sqlite:" .. dir .. "/bank.db", opts))
+        return db
+    end
+
+    local function create(db, t)
+        for _, s in ipairs(db:ddl(t)) do assert(db:sql(s)) end
+    end
+
+    test("commit, rollback, tx:rollback ends fn, a failed call never committed", function()
+        local accounts = accounts_table()
+        local db = ready({accounts})
+        assert(db:insert(accounts, {{owner = "a", balance = 100}, {owner = "b", balance = 0}}))
+        assert(db:transaction(function(tx)
+            local from = assert(tx:find(accounts, 1))
+            tx:update(accounts:where{id = 1}, {balance = from.balance - 30})
+            tx:update(accounts:where{id = 2}, {["balance +"] = 30})
+        end))
+        test.eq({db:find(accounts, 1).balance, db:find(accounts, 2).balance}, {70, 30})
+        local after = false
+        local ok, message = db:transaction(function(tx)
+            tx:update(accounts:where{id = 1}, {balance = 0})
+            tx:rollback("not enough money")
+            after = true
+        end)
+        test.eq({ok, message, after, db:find(accounts, 1).balance}, {nil, "not enough money", false, 70})
+        local _, m2, code, detail = db:transaction(function(tx)
+            tx:update(accounts:where{id = 2}, {["balance +"] = 500})
+            tx:update(accounts:where{id = 1}, {balance = -1})          -- CHECK fails: raises out
+        end)
+        test.eq({code, detail, db:find(accounts, 2).balance}, {"constraint", "check", 30})
+        test.ok(m2:find("accounts.balance", 1, true), m2)
+        local ok3, _, code3 = db:transaction(function(tx)
+            tx:update(accounts:where{id = 2}, {["balance +"] = 500})
+            pcall(tx.update, tx, accounts:where{id = 1}, {balance = -1})   -- caught: still no commit
+        end)
+        test.eq({ok3, code3, db:find(accounts, 2).balance}, {nil, "constraint", 30})
+    end)
+
+    test("nested transactions are savepoints; db inside a transaction raises", function()
+        local accounts = accounts_table()
+        local db = ready({accounts})
+        assert(db:insert(accounts, {owner = "a", balance = 1}))
+        assert(db:transaction(function(tx)
+            tx:update(accounts:where{id = 1}, {balance = 2})
+            local called = pcall(tx.transaction, tx, function(t2)
+                t2:update(accounts:where{id = 1}, {balance = 3})
+                t2:rollback("inner only")
+            end)
+            test.eq(called, false)
+            test.raises(function() db:all(accounts) end, "use tx")
+        end))
+        test.eq(db:find(accounts, 1).balance, 2)
+    end)
+
+    test("a read transaction refuses writes", function()
+        local dir = temp_dir()
+        local accounts = accounts_table()
+        local db = file_db(dir, accounts)
+        create(db, accounts)
+        assert(db:insert(accounts, {owner = "a", balance = 1}))
+        local ok, _, code = db:transaction(function(tx)
+            test.eq(#tx:all(accounts), 1)
+            tx:update(accounts:where{id = 1}, {balance = 5})
+        end, {read = true})
+        test.eq({ok, code ~= nil, db:find(accounts, 1).balance}, {nil, true, 1})
+        db:close()
+        assert(fs.remove(dir, {recursive = true}))
+    end)
+
+    test("two tasks writing at once never meet busy; reads go on meanwhile", function()
+        local async = require("@std.async")
+        local dir = temp_dir()
+        local accounts = accounts_table()
+        local db = file_db(dir, accounts, {driver = {busy_timeout = 0}})
+        create(db, accounts)
+        local other = file_db(dir, accounts, {driver = {busy_timeout = 0}})   -- the same file: one turn
+        local order = {}
+        local a = async.spawn(function()
+            return db:transaction(function(tx)
+                tx:insert(accounts, {owner = "a", balance = 1})
+                order[#order + 1] = "a in"
+                async.sleep(0.05)
+                order[#order + 1] = "a out"
+            end)
+        end)
+        local b = async.spawn(function()
+            async.sleep(0.01)
+            local row, message = other:insert(accounts, {owner = "b", balance = 2})
+            order[#order + 1] = "b"
+            return row, message
+        end)
+        local c = async.spawn(function()
+            async.sleep(0.02)
+            local seen = db:count(accounts)                           -- a reader: a's row is not committed
+            order[#order + 1] = "c " .. seen
+            return seen
+        end)
+        test.eq(a:wait(), true)
+        test.ok(b:wait())
+        test.eq(c:wait(), 0)
+        test.eq(order, {"a in", "c 0", "a out", "b"})
+        test.eq(db:count(accounts), 2)
+        db:close()
+        other:close()
+        assert(fs.remove(dir, {recursive = true}))
+    end)
+
+    test("a memory database is one connection: reads wait for the turn", function()
+        local async = require("@std.async")
+        local accounts = accounts_table()
+        local db = ready({accounts})
+        local a = async.spawn(function()
+            return db:transaction(function(tx)
+                tx:insert(accounts, {owner = "a", balance = 1})
+                async.sleep(0.03)
+            end)
+        end)
+        local c = async.spawn(function()
+            async.sleep(0.01)
+            return db:count(accounts)
+        end)
+        test.eq({a:wait(), c:wait()}, {true, 1})
+    end)
+
+    test("a cancelled task gives its turn back", function()
+        local async = require("@std.async")
+        local accounts = accounts_table()
+        local db = ready({accounts})
+        local a = async.spawn(function()
+            db:transaction(function(tx)
+                tx:insert(accounts, {owner = "a", balance = 1})
+                async.sleep(10)
+            end)
+        end)
+        async.sleep(0.01)
+        a:cancel()
+        pcall(a.wait, a)
+        assert(db:insert(accounts, {owner = "b", balance = 1}))
+        test.eq(db:count(accounts), 1)                                -- a's insert rolled back
+    end)
+end)
