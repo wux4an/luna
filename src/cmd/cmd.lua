@@ -44,6 +44,8 @@ app:env("LUNA_CACHE_DIR", t("where luna build keeps the compiled runtime and @st
     :env("TERM", t("the terminal's kind: *-256color gives 256 colors, dumb none"))
     :env("COLORFGBG", t("the background's color, when the terminal does not tell it"))
     :env("COLUMNS", t("the width of the help when it is not a terminal"))
+    :env("LUNA_LANG", t("luna's language: en, es, pt, fr, it, ro, ca (default: LANG)"))
+    :env("LANG", t("the system's language, unless LC_ALL or LC_MESSAGES are set"))
 
 app:epilog(t("The drop-in tools also answer to their own name: with a symlink `cc -> luna`, `cc hello.c` is "
     .. "the same as `luna cc hello.c`."))
