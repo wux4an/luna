@@ -1,6 +1,6 @@
 # Spec: `@std.i18n` and luna in other languages
 
-Status: **approved** (2026-10-19). Order:
+Status: **implemented** (2026-10-19). Plan and tasks: `tasks/archive/i18n/`. Order:
 [`tasks/roadmap.md`](../../tasks/roadmap.md) (before `luals`).
 
 ## Capability map

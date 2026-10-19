@@ -48,6 +48,7 @@ in [`tasks/roadmap.md`](tasks/roadmap.md).
 | `@std` round 4: `archive` (`.tar`, `.zip`: read, write, extraction that hostile archives cannot escape) | ✅ done |
 | `@std` round 4: `sqlite` (SQLite 3.54.0, synchronous: safe defaults, values by rule, transactions that cannot stay open, Lua functions, backup, an untrusted mode) | ✅ done |
 | `@std` round 4: `sql` (an ORM over a driver contract: tables, chained queries, relations in batches, a pool with one writer, transactions, migrations inside the program, `sync`/`diff` with SQLite's rebuild, a CLI command, logs; row types for LuaLS) | ✅ done |
+| `@std.i18n` (catalogs, locale, CLDR plurals, `i18n.check`), @std.cli and luna in es, pt, fr, it, ro, ca (`LUNA_LANG`) | ✅ done |
 | Rounds 5 (GUI) and 6 (proposals) of the standard library (tasks/std-maps.md) | ❌ beta (tasks/roadmap.md) |
 | Windows / macOS / Wasm targets | ❌ planned |
 | CI | ❌ intentionally none before a stable V1 |
@@ -91,8 +92,9 @@ src/cmd/                the command line, and nothing about it elsewhere (docs/s
   <command>/*.lua       its pipeline (build: targets, resolve, embed, runtime, codegen, jobs;
                         test: discover, scan, child; run: watch; init: templates)
   run/run.c             runs a script in a Lua state of its own (fast path, luna.cmd.native.run_script)
-  lib/                  what commands share: config (Luna.toml), paths, ui (errors)
+  lib/                  what commands share: config (Luna.toml), paths, ui (errors), i18n (luna's translator)
                         every src/cmd/**.lua is embedded as luna.cmd.<path> (<dir>/<dir>.lua -> luna.cmd.<dir>)
+src/i18n/<lang>.lua     luna's translations (luna.i18n.<lang>): English (src/cmd/) -> text
 src/runtime/            shared entry of `luna run` and built binaries (also compiled per target)
 src/core/compiler.c     luna.internal: bytecode + require detection, sha256, root and loading helpers
                         (files and processes are @std.fs and @std.process)
@@ -439,6 +441,10 @@ build report are done (docs/specs/build-project.md).
   connections, transactions whose `tx` raises, migrations embedded in
   the program, `sync`/`diff` (`internal/diff.lua`), `sql.command` (an
   @std.cli group) and `log = true`.
+- i18n (spec: docs/specs/std-i18n.md): `@std.i18n`, catalogs keyed by
+  the English text, CLDR's plural rules for every language (generated
+  from plurals.xml by scripts/xmake/cldr.lua), `i18n.check`; @std.cli's
+  own text and luna's command line in the Romance languages.
 - Rounds 1–4 are done (their maps in `tasks/archive/std-maps/`); rounds 5
   (GUI) and 6 (proposals) are for the beta (tasks/std-maps.md,
   tasks/roadmap.md).
@@ -486,7 +492,7 @@ build report are done (docs/specs/build-project.md).
   which provides a temporary cache).
 - Commits: Conventional Commits, `type(scope): description`
   (`feat`, `fix`, `docs`, `build`, `chore`, `refactor`, `test`).
-- Everything in the repository is written in English: code, comments, CLI messages and help, test names and output, docs, specs, plans and commit messages.
+- Everything in the repository is written in English: code, comments, CLI messages and help, test names and output, docs, specs, plans and commit messages. The only exception is translations: `src/i18n/<lang>.lua` and @std's catalogs (`src/std/cli/internal/locales.lua`).
 - License: MPL-2.0.
 
 ---
@@ -839,3 +845,19 @@ build report are done (docs/specs/build-project.md).
 - Function migrations run with an environment that has no `require`
   (`luna build` cannot see inside a migration's text): helpers come
   through `migrate`'s `env`.
+- Every message luna prints about itself is `t("…")`
+  (`luna.cmd.lib.i18n`) with the English in the code; a new or changed
+  message needs its six translations in `src/i18n/` or
+  tests/build/unit/i18n_test.lua fails (`i18n.check`: missing, stale,
+  wider than the English + 25 %, a help with more lines). The check finds
+  texts that are literals (joined with `..` or not): a message built at
+  run time is not translatable.
+- @std.cli's own text follows the running app's language (`cli.app`'s
+  `i18n`, else the app's environment); its catalogs are
+  `src/std/cli/internal/locales.lua`. Tests that compare English output
+  run with an empty environment, or unset `LC_ALL`, `LC_MESSAGES` and
+  `LANG` (tests/std/cli_test.lua).
+- @std.i18n's plural rules are generated into
+  `src/std/i18n/internal/plural.lua` (gitignored) by
+  scripts/xmake/cldr.lua; tests/std/i18n_test.lua checks them against
+  build/cldr/plurals.xml's samples.

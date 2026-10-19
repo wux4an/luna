@@ -213,6 +213,7 @@ built main (linux/amd64, speed) 332 KB in 8.0 s
 | `@std.color` | Colors: hex/RGB/HSL, mixing and contrast, styles made once, themes, colors that adapt to a light or dark terminal, gradients |
 | `@std.tty` | Terminals: size, colors that respect `NO_COLOR`, styles, raw mode that is always restored, keys, cursor, hyperlinks |
 | `@std.log` | Structured logging: levels, named loggers, text or JSON Lines, configured from `LUNA_LOG` |
+| `@std.i18n` | Programs in the user's language: catalogs by locale, placeholders, plurals for every CLDR language, and a check that keeps translations complete and about as wide as their English |
 | `@std.cli` | Command-line programs: flags typed for LuaLS, commands as values, help, suggestions, config files, shell completions and man pages; prompts, spinners, progress bars |
 | `@std.test` | Tests: `test`, `describe`, `each`, deep `eq`, `raises`; skip/todo/only, hooks, snapshots, spies, mocks, fake time |
 | `@std.bench` | Benchmarks with warmup and statistics, run with `luna test --bench` |
@@ -376,7 +377,7 @@ expect breaking changes.
 
 | | |
 |---|---|
-| ✅ Done | `luna run` and `luna test` (with `--watch`, snapshots, `--bench`), `luna build` (projects, several targets, reproducible), `luna init`, `luna cc`/`c++` and LLVM tools, 57 `@std` modules (system, data, crypto, text and formats, the toolbox: `regex`, `peg`, `datetime`, `tty`, `cli`, `log`…, `async`, `net`, `url`, `tls`, `compress`, `http`, `archive`, `sqlite` and `sql`), Linux amd64/arm64/rv64, self-hosting |
+| ✅ Done | `luna run` and `luna test` (with `--watch`, snapshots, `--bench`), `luna build` (projects, several targets, reproducible), `luna init`, `luna cc`/`c++` and LLVM tools, luna and `@std.cli` in Spanish, Portuguese, French, Italian, Romanian and Catalan (`LUNA_LANG`), 58 `@std` modules (system, data, crypto, text and formats, the toolbox: `regex`, `peg`, `datetime`, `tty`, `cli`, `log`…, `async`, `net`, `url`, `tls`, `compress`, `http`, `archive`, `sqlite`, `sql` and `i18n`), Linux amd64/arm64/rv64, self-hosting |
 | 🚧 Next | `luna lint`, `fmt`, `lsp` and `doc`; then `luna task`, `tidy` and `add` |
 | 🗺️ Planned | the rest of `@std` (a GUI; the beta), Windows, macOS and WebAssembly targets |
 
