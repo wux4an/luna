@@ -17,7 +17,7 @@ Every task: a failing check first, the suites it touches green
     link, strip; `build/luals/<triple>/lua-language-server`.
   - Verify: the binary answers `--version` with 3.19.2; a no-op `xmake`
     compiles nothing; two builds from different paths are identical.
-- [ ] **T3: install and the suite** (xmake.lua, tests/luals/, tests/run.sh, tests/README.md)
+- [x] **T3: install and the suite** (xmake.lua, tests/luals/, tests/run.sh, tests/README.md)
   - Acceptance: `xmake` mirrors `lib/luna/tools/luals/`; suite `luals`:
     `--version`, `--check` on a fixture reports a planted type error, a
     script run inside the binary formats with `code_format`; all in

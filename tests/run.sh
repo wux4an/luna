@@ -4,7 +4,7 @@
 # needs, it carries. See tests/README.md.
 #
 # Usage: sh tests/run.sh [options] [selection...]
-#   selection   a suite (compiler tools run test watch build project std
+#   selection   a suite (compiler tools run test watch build project luals std
 #               cross), a suite with items (std:yaml,html  cross:yaml), or
 #               a profile: quick (every suite but cross; the default) or all
 #   --changed [ref]  the suites affected by the files changed since ref
@@ -19,8 +19,8 @@ set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
-SUITES="compiler tools run test watch build project std cross"
-QUICK="compiler tools run test watch build project std"
+SUITES="compiler tools run test watch build project luals std cross"
+QUICK="compiler tools run test watch build project luals std"
 logs="$root/build/tests/logs"
 
 if [ -t 1 ]; then
@@ -39,6 +39,7 @@ describe() {
         watch) echo "luna run --watch, luna test --watch (tests/watch/)" ;;
         build) echo "luna build: pipeline unit tests and integration (tests/build/)" ;;
         project) echo "Luna.toml, luna init, project builds, reproducibility (tests/project/)" ;;
+        luals) echo "LuaLS as luna compiles and installs it (tests/luals/)" ;;
         std) echo "@std modules with luna test, then as linux/amd64 binaries (tests/std/)" ;;
         cross) echo "@std modules as linux/arm64 and linux/rv64 binaries, under qemu" ;;
     esac
@@ -77,6 +78,7 @@ affected() {
         tests/watch/*) echo watch ;;
         tests/build/*) echo build ;;
         tests/project/*) echo project ;;
+        tests/luals/* | scripts/xmake/luals.lua) echo luals ;;
         *) echo quick ;; # the build, the driver, deps: anything
     esac
 }
@@ -184,6 +186,7 @@ run_suite() {
         watch) sh tests/watch/run.sh ;;
         build) sh tests/build/run.sh && sh tests/build/build.sh ;;
         project) sh tests/project/run.sh ;;
+        luals) sh tests/luals/run.sh ;;
         std) LUNA_TEST_TARGETS=linux/amd64 sh tests/std/run.sh "$@" ;;
         cross) LUNA_TEST_TARGETS="linux/arm64 linux/rv64" sh tests/std/binaries.sh "$@" ;;
     esac

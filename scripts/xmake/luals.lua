@@ -3,7 +3,8 @@
 -- compile/*.lua) written out once, compiled with `luna cc`/`luna c++
 -- --target <triple>` (luna's compiler and the target's bundle, libc++,
 -- static), linked and stripped into build/luals/<triple>/lua-language-server.
--- Objects are rebuilt only when their source, their flags or luna change.
+-- Objects are rebuilt only when their source, their command (flags) or
+-- luna change.
 -- Third-party code: compiled with -w, as every library luna ships.
 
 import("async.runjobs")
@@ -104,7 +105,6 @@ function build(triple, luna)
     local objdir = path.join(out, "obj")
     os.mkdir(objdir)
     local luna_mtime = os.mtime(luna)
-    local script_mtime = os.mtime(path.join(os.projectdir(), "scripts/xmake/luals.lua"))
     local list = units(triple)
     local objects, todo = {}, {}
     for _, unit in ipairs(list) do
@@ -120,7 +120,7 @@ function build(triple, luna)
         local stamp = object .. ".cmd"
         local fresh = os.isfile(object) and os.isfile(stamp) and io.readfile(stamp) == key
             and os.mtime(object) >= os.mtime(path.join(root, unit.source))
-            and os.mtime(object) >= luna_mtime and os.mtime(object) >= script_mtime
+            and os.mtime(object) >= luna_mtime
         if not fresh then table.insert(todo, {argv = argv, key = key, stamp = stamp}) end
         table.insert(objects, object)
     end
@@ -142,4 +142,39 @@ function build(triple, luna)
         os.rm(link)
     end
     return binary
+end
+
+-- Installs a binary built for the host, with LuaLS's Lua, into
+-- lib/luna/tools/luals/ as an exact mirror (only what changed is copied,
+-- whatever is left over is removed):
+--   bin/lua-language-server, bin/main.lua (LuaLS's bootstrap)
+--   main.lua, changelog.md (its version), LICENSE, script/, locale/, meta/
+function install(binary)
+    local root = src_root()
+    local dest = path.join(os.projectdir(), "lib/luna/tools/luals")
+    local files = {
+        ["bin/lua-language-server"] = binary,
+        ["bin/main.lua"] = path.join(root, "make/bootstrap.lua"),
+    }
+    for _, name in ipairs({"main.lua", "changelog.md", "LICENSE"}) do
+        files[name] = path.join(root, name)
+    end
+    for _, dir in ipairs({"script", "locale", "meta"}) do
+        for _, file in ipairs(os.files(path.join(root, dir, "**"))) do
+            files[path.unix(path.relative(file, root))] = file
+        end
+    end
+    for relative, file in pairs(files) do
+        local copy = path.join(dest, relative)
+        if not os.isfile(copy) or os.filesize(copy) ~= os.filesize(file)
+            or io.readfile(copy, {encoding = "binary"}) ~= io.readfile(file, {encoding = "binary"}) then
+            os.mkdir(path.directory(copy))
+            os.cp(file, copy)
+        end
+    end
+    for _, copy in ipairs(os.files(path.join(dest, "**"))) do
+        if not files[path.unix(path.relative(copy, dest))] then
+            os.rm(copy)
+        end
+    end
 end
