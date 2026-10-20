@@ -94,7 +94,7 @@ env -i LUNA_TRACE="$out/trace" "$out/app-bin" >/dev/null 2>&1
 first_line() { printf '%s\n' "$1" | head -n 1; }
 a="$(env -i "$luna" run tests/build/fixtures/parity/parity.lua error 2>&1 >/dev/null)"
 b="$(cd / && env -i "$luna" run "$root/tests/build/fixtures/parity/parity.lua" error 2>&1 >/dev/null)"
-[ "$(first_line "$a")" = "luna: parity.lua:3: boom" ] && [ "$a" = "$b" ] \
+[ "$(first_line "$a")" = "error[E0299]: boom" ] && echo "$a" | grep -q "^  --> parity.lua:3$" && [ "$a" = "$b" ] \
     && pass "luna run: single-file chunknames relative to the entry, from any directory" \
     || fail "luna run: single-file chunknames relative to the entry, from any directory" "$(printf '%s\n---\n%s' "$a" "$b")"
 
@@ -105,7 +105,8 @@ printf 'return {boom = function()\n    error("boom")\nend}\n' > "$out/proj/src/l
 a="$(cd "$out/proj" && env -i "$luna" run src/main.lua 2>&1)"
 b="$(cd "$out/proj/src/lib" && env -i "$luna" run ../main.lua 2>&1)"
 c="$(cd / && env -i "$luna" run "$out/proj/src/main.lua" 2>&1)"
-if [ "$(first_line "$a")" = "luna: src/lib/util.lua:2: boom" ] && [ "$a" = "$b" ] && [ "$a" = "$c" ] \
+if [ "$(first_line "$a")" = "error[E0299]: boom" ] && echo "$a" | grep -q "^  --> src/lib/util.lua:2$" \
+   && [ "$a" = "$b" ] && [ "$a" = "$c" ] \
    && echo "$a" | grep -q "src/main.lua:2: in main chunk"; then
     pass "luna run: project chunknames relative to the root, from any directory"
 else fail "luna run: project chunknames relative to the root, from any directory" "$(printf '%s\n---\n%s\n---\n%s' "$a" "$b" "$c")"; fi
@@ -182,7 +183,7 @@ else fail "@std.test: an error of the test itself carries a traceback, without @
 
 printf 'local test = require("std.test")\ntest.eq(1, 2)\n' > "$out/toplevel.lua"
 got="$(env -i "$luna" run "$out/toplevel.lua" 2>&1)"
-if [ $? -ne 0 ] && echo "$got" | grep -q "toplevel.lua:2: expected 2, got 1"; then
+if [ $? -ne 0 ] && echo "$got" | grep -q "^error\[E0299\]: expected 2, got 1$" && echo "$got" | grep -q "^  --> toplevel.lua:2$"; then
     pass "@std.test: an assertion outside a test is a regular error"
 else fail "@std.test: an assertion outside a test is a regular error" "$got"; fi
 

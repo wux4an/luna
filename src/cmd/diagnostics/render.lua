@@ -87,7 +87,12 @@ function render.pretty(d, opts)
     if lines and lines[d.line] then
         out[#out + 1] = paint("gutter", pad .. " |")
         local first = lines[d.line]
-        local column = d.column or 1
+        local column, end_column = d.column, d.end_column
+        if not column then
+            -- Lua's runtime errors give a line only: its text is the span.
+            column = (first:find("%S")) or 1
+            end_column = #first:gsub("%s+$", "")
+        end
         if last and last > d.line and lines[last] then
             code_line(d.line, first)
             caret_line(first, column, #first)
@@ -96,7 +101,7 @@ function render.pretty(d, opts)
             caret_line(lines[last], 1, d.end_column or #lines[last], d.label)
         else
             code_line(d.line, first)
-            caret_line(first, column, d.end_column or column, d.label)
+            caret_line(first, column, end_column or column, d.label)
         end
         if (d.help and #d.help > 0) or (d.notes and #d.notes > 0) then
             out[#out + 1] = paint("gutter", pad .. " |")

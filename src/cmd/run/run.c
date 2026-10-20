@@ -54,8 +54,36 @@ static int load_script(lua_State *L, void *script) {
     return status;
 }
 
+/* The error reporter of `luna run` (docs/specs/luna-lint.md): in a Lua
+ * state of its own (the program's may be broken: out of memory, a stack
+ * overflow), luna.cmd.diagnostics.report prints the error with its code
+ * and source line. Any failure of its own leaves the plain message. */
+static int report_error(const char *progname, const char *message, int while_loading, const char *root) {
+    lua_State *L = luaL_newstate();
+    if (!L)
+        return 0;
+    luaL_openlibs(L);
+    preload(L);
+    lua_getglobal(L, "require");
+    lua_pushliteral(L, "luna.cmd.diagnostics.report");
+    int ok = lua_pcall(L, 1, 1, 0) == 0;
+    if (ok) {
+        lua_pushstring(L, progname);
+        lua_pushstring(L, message);
+        lua_pushboolean(L, while_loading);
+        if (root)
+            lua_pushstring(L, root);
+        else
+            lua_pushnil(L);
+        ok = lua_pcall(L, 4, 1, 0) == 0 && lua_toboolean(L, -1);
+    }
+    lua_close(L);
+    return ok;
+}
+
 int luna_cmd_run_script(int argc, const char **argv) {
     /* arg[0] = script, arg[1..] = arguments, as in lua.c. */
+    luna_runtime_set_reporter(report_error);
     return luna_runtime_main("luna", argc, argv, preload, load_script, (void *)argv[0]);
 }
 

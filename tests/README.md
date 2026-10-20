@@ -21,6 +21,7 @@ tests/
 │   └── fixtures/
 ├── project/          Luna.toml, luna init, project builds           → suite project
 │   ├── unit/  init.sh  build.sh (reproducibility)  fixtures/
+├── lint/             error codes, luna --explain, luna lint            → suite lint
 ├── luals/            LuaLS as luna compiles and installs it          → suite luals
 │   ├── luals_test.lua  version, --check, its formatter, no host paths
 │   └── fixtures/
@@ -66,6 +67,7 @@ and before pushing.
 | `src/cmd/run/` | run, watch |
 | `src/project/` | project |
 | `src/backend/`, `scripts/gen0/`, `scripts/alpine.lock`, `tests/compiler/` | compiler, tools |
+| `src/cmd/diagnostics/`, `src/cmd/explain/` | build, lint |
 | `scripts/xmake/luals.lua` | luals |
 | `tests/<suite>/…` | that suite |
 | `docs/`, `tasks/`, `*.md` | nothing |
