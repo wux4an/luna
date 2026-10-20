@@ -55,6 +55,26 @@ test("check: a clean directory gives an empty list", function()
     fs.remove(dir, {recursive = true})
 end)
 
+test("check: modules resolve as luna run finds them, nothing else", function()
+    local codes = {}
+    for _, d in ipairs(assert(luals.check("tests/luals/fixtures/paths"))) do
+        codes[#codes + 1] = d.file:match("[^/]+$") .. ":" .. d.code .. ":" .. d.line .. ":" .. d.column
+    end
+    test.eq(codes, {"main.lua:param-type-mismatch:6:24"})
+end)
+
+test("check: a file is checked alone, with its directory's modules", function()
+    local diagnostics = assert(luals.check("tests/luals/fixtures/std/main.lua"))
+    test.eq(#diagnostics, 2)
+    for _, d in ipairs(diagnostics) do test.ok(d.file:find("fixtures/std/main.lua", 1, true), d.file) end
+end)
+
+test("check: a missing path, an error with a message", function()
+    local diagnostics, message = luals.check("tests/luals/fixtures/nope")
+    test.eq(diagnostics, nil)
+    test.ok(message and message:find("tests/luals/fixtures/nope", 1, true), message)
+end)
+
 test("run_script: luna's scripts run inside LuaLS", function()
     local dir = assert(fs.temp_dir())
     assert(fs.write(dir .. "/s.lua", 'io.write(select("#", ...), " ", (...), " ", type(require("code_format")))\n'))
