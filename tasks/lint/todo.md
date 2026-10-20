@@ -31,6 +31,6 @@ commit; every new code with its explanation and fixture.
 - [x] **T8: `--fix`**
   - Verify: `.fixed.lua` per fixable lint; a second lint finds nothing fixable.
 - [x] Checkpoint (every suite, bootstrap; review at the end)
-- [ ] **T9: the middleware** (`luna build`, `luna run`/`test` on failure, `LUNA_LINT`, `--no-lint`, `[lint] enabled`)
+- [x] **T9: the middleware** (`luna build`, `luna run`/`test` on failure, `LUNA_LINT`, `--no-lint`, `[lint] enabled`)
 - [ ] **T10: dogfooding** (`luna lint` on this repository; its errors fixed)
 - [ ] **T11: docs** (`docs/errors.md` generated and checked, AGENTS.md, README, the spec; plan archived)

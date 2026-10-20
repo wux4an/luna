@@ -31,11 +31,23 @@ return function(_, message, while_loading, root)
     local depth = 0
     local ok, tty = pcall(require, "@std.tty")
     if ok then depth = tty.colors(io.stderr) end
-    io.stderr:write(render.pretty({
+    local item = {
         level = "error", code = info.code, message = info.text, file = path, line = info.line,
         column = column, end_column = end_column,
         notes = {("`luna --explain %s`"):format(info.code)},
-    }, {display = info.file, depth = depth}))
+    }
+    io.stderr:write(render.pretty(item, {display = info.file, depth = depth}))
+    io.stderr:flush()
+    -- The error is out; now what the linter finds on that line (seconds
+    -- the first time, then cached), unless it is off.
+    if path and info.line and not path:match("^std/") and require("@std.fs").is_file(path) then
+        local middleware = require("luna.cmd.lint.middleware")
+        local project = middleware.project(root)
+        if middleware.enabled(project) then
+            local helps = middleware.explain(path, info.line, project)
+            if #helps > 0 then io.stderr:write(render.help(item, helps, {depth = depth})) end
+        end
+    end
     if info.traceback then io.stderr:write("stack traceback:\n", info.traceback, "\n") end
     io.stderr:flush()
     return true

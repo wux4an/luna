@@ -137,7 +137,8 @@ if log="$(build "$out/bigembed/main.lua" -o "$out/bigapp" 2>&1)"; then
     [ "$got" = "4194304" ] && pass "@std.embed: a 4 MB asset" || fail "@std.embed: a 4 MB asset" "$got"
 else fail "@std.embed: a 4 MB asset compiles" "$log"; fi
 
-if log="$(build tests/build/fixtures/embed_global/main.lua -o "$out/embedglobal" 2>&1)"; then
+# --no-lint: the linter rightly refuses this program (L1052); the test is the binary's failure.
+if log="$(build --no-lint tests/build/fixtures/embed_global/main.lua -o "$out/embedglobal" 2>&1)"; then
     got="$(cd / && env -i "$out/embedglobal" 2>&1)"
     if [ $? -ne 0 ] && echo "$got" | grep -q "was not embedded by luna build"; then
         pass "@std.embed: a declaration the build did not see fails loudly"

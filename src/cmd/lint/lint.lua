@@ -63,18 +63,8 @@ local function lint(options)
     for _, d in ipairs(diagnostics) do
         local display = from_cwd(d.file)
         files[d.file] = true
-        local level = d.level == "deny" and "error" or "warning"
-        if level == "error" then errors = errors + 1 else warnings = warnings + 1 end
-        -- LuaLS's message: its first line is the header, the rest a note.
-        local header, rest = d.message:match("^([^\n]*)\n(.*)$")
-        local item = {level = level, code = d.code, name = d.name, message = header or d.message,
-            file = d.file, line = d.line, column = d.column, end_line = d.end_line ~= d.line and d.end_line or nil,
-            end_column = d.end_line == d.line and d.end_column or nil, notes = {}}
-        if rest then item.notes[#item.notes + 1] = rest end
-        if d.code then
-            item.notes[#item.notes + 1] = t("`{name}` ({group}): `luna --explain {code}`",
-                {name = d.name, group = d.group, code = d.code})
-        end
+        local item = engine.item(d)
+        if item.level == "error" then errors = errors + 1 else warnings = warnings + 1 end
         if options.format == "short" then
             io.stdout:write(render.short(item, {display = display}), "\n")
         elseif options.format == "json" then

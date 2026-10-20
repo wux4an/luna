@@ -116,6 +116,22 @@ function render.pretty(d, opts)
     return table.concat(out, "\n") .. "\n"
 end
 
+---`= help: …` lines for `d`, aligned as `render.pretty(d)` aligns its
+---own: what comes later under a diagnostic already printed.
+---@param d table
+---@param helps string[]
+---@param opts? {depth?: integer}
+---@return string
+function render.help(d, helps, opts)
+    local paint = painter((opts or {}).depth)
+    local pad = (" "):rep(#tostring(d.end_line or d.line or 0) + 1)
+    local out = {}
+    for _, help in ipairs(helps) do
+        out[#out + 1] = pad .. paint("gutter", " = ") .. paint("help", "help") .. ": " .. help .. "\n"
+    end
+    return table.concat(out)
+end
+
 ---`file:line:col: level[code]: message`, one line, for editors and grep.
 ---@param d table
 ---@param opts? {display?: string}

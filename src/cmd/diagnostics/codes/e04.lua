@@ -208,6 +208,46 @@ Fix the line:
 ]===],
     },
     {
+        code = "E0412", name = "lint-errors",
+        summary = "the program has error-level lints: luna build stops",
+        explain = [===[
+Before compiling, `luna build` lints the program (the entry and the
+modules it requires). A lint at the error level (`correctness`, or one
+raised to `deny`) is a bug the binary would carry: a global nobody
+defines, a misspelled field, an argument of the wrong type. They are
+printed above the error.
+
+```lua
+local fs = require("@std.fs")
+print(fs.raed("notes.txt")) -- L1002 undefined-field
+```
+
+Fix them, or lower their level in `Luna.toml`'s `[lint.levels]`. To
+build anyway: `luna build --no-lint` (or `LUNA_LINT=off`).
+
+```lua
+print(fs.read("notes.txt"))
+```
+]===],
+    },
+    {
+        code = "W0401", name = "lint-warnings",
+        summary = "the program has warning-level lints",
+        explain = [===[
+Before compiling, `luna build` lints the program and counts the lints at
+the warning level (`suspicious`, `style`, `complexity`, `perf`…). They do
+not stop the build; `luna lint` lists them.
+
+```lua
+local unused = 1 -- L3001 unused-local
+```
+
+```lua
+-- remove it, or name it _unused
+```
+]===],
+    },
+    {
         code = "E0501", name = "embed-invalid-pattern",
         summary = "an `embed.files` pattern that is not valid",
         explain = [===[

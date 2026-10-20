@@ -28,6 +28,7 @@ end
 return cli.command("run [file] [args]...", t("Run a Lua script, or the project's entry"), {
     watch = cli.flag("--watch", t("restart it when a file it loaded (or Luna.toml) changes")),
     clear = cli.flag("--clear", t("with --watch, clear the screen before each run")),
+    no_lint = cli.flag("--no-lint", t("when the program fails, do not ask the linter about the error")),
 }, function(ctx)
     local rest, i = ctx.rest, 1
     local watch, clear = false, false
@@ -40,6 +41,9 @@ return cli.command("run [file] [args]...", t("Run a Lua script, or the project's
             watch = true
         elseif flag == "--clear" then
             clear = true
+        elseif flag == "--no-lint" then
+            -- Read by the error reporter (luna.cmd.diagnostics.report).
+            require("@std.env").set("LUNA_LINT", "off")
         elseif flag == "-h" or flag == "--help" then
             ctx:write(ctx:help())
             return 0
