@@ -24,7 +24,7 @@ version = "0.1.0"
 #
 # [fmt]                       # luna fmt: any option of its style (docs/specs/luna-fmt.md)
 # indent_size = 2
-# max_line_length = 80
+# max_line_length = 120
 ]]):format(name)},
         {"README.md", ([[
 # %s

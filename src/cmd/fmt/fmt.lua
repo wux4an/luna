@@ -172,5 +172,5 @@ return cli.command("fmt [paths]...", t("Format Lua code in luna's style (Luna.to
 end):arg("paths", t("files and directories (default: the project, or .); - formats stdin to stdout"))
     :example("luna fmt", t("the whole project"))
     :example("luna fmt --check", t("for CI: exit 1 when a file is not formatted"))
-    :epilog(t("The style is the default of luna (2 spaces, 80 columns, double quotes) with Luna.toml's [fmt] "
+    :epilog(t("The style is the default of luna (2 spaces, 120 columns, double quotes) with Luna.toml's [fmt] "
         .. "over it: any option of the formatter, by name. See docs/specs/luna-fmt.md."))
