@@ -395,3 +395,73 @@ test.describe("check", function()
         test.raises(function() check({}, {source = "/no/such/dir"}) end, "i18n.check")
     end)
 end)
+
+test.describe("found by review", function()
+    test("plurals of numbers printed with an exponent, and never a raise in a translator", function()
+        test.eq(i18n.plural("en", 1e-7), "other")
+        test.eq(i18n.plural("en", 2 ^ 60), "other")
+        test.eq(i18n.plural("ru", 1e20), "many")
+        local t = i18n.new({}, {locale = "en"})
+        test.ok(t.plural("{n} file", "{n} files", 0 / 0):find("nan files$"))
+        test.eq(t.plural("{n} file", "{n} files", "not a number"), "not a number files")
+    end)
+
+    test("the user's locale: only real tags", function()
+        with_env({LANG = "POSIX.UTF-8"}, function() test.eq(i18n.locale(), {}) end)
+        with_env({LANG = "c.utf8"}, function() test.eq(i18n.locale(), {}) end)
+        with_env({LANG = "en-"}, function() test.eq(i18n.locale(), {}) end)
+        with_env({LANG = "english"}, function() test.eq(i18n.locale(), {}) end)
+        with_env({LANG = "sr_RS@latin"}, function() test.eq(i18n.locale(), {"sr-Latn-RS", "sr-Latn", "sr"}) end)
+        with_env({LANG = "zh_Hant_TW.UTF-8"}, function() test.eq(i18n.locale(), {"zh-Hant-TW", "zh-Hant", "zh"}) end)
+    end)
+
+    test("two catalogs for one tag raise", function()
+        test.raises(function() i18n.new({es_ES = {}, ["es-ES"] = {}}) end, "i18n.new")
+    end)
+
+    test("check: the tolerance in integers; escaped braces measured as shown", function()
+        local source = ("x"):rep(30)
+        test.eq(check({es = {[source] = ("y"):rep(34)}}, {tolerance = 0.1}), {
+            'es: "' .. source .. '": line 1 is 34 columns, at most 33 (the source 30)',
+        })
+        test.eq(check({es = {["{{name}}"] = "{{nombre_largo}}"}}), {
+            'es: "{{name}}": line 1 is 14 columns, at most 8 (the source 6)', -- "{name}" shows 6 columns
+        })
+    end)
+
+    test("check: {n} is always a plural's placeholder", function()
+        test.eq(check({es = {["a file"] = {one = "un archivo", other = "{n} archivos"}}}), {})
+    end)
+
+    test("check: Lua 5.1's escapes, CRLF files", function()
+        with_sources({["a.lua"] = 'print(t("\\x41"), t("a\\z  b"))\r\nprint(t([[one\r\ntwo]]), t("x\\\r\ny"))\r\n'},
+            function(dir)
+                test.eq(check({es = {}}, {source = dir}), {
+                    'es: "az  b": missing', 'es: "one\\ntwo": missing', 'es: "x\\ny": missing', 'es: "x41": missing',
+                })
+            end)
+    end)
+
+    test("check: a source that cannot be read is a problem; links are followed", function()
+        with_sources({["real.lua"] = 'print(t("linked"))', ["bad.lua"] = 'print(t("x"))'}, function(dir)
+            assert(fs.mkdir(dir .. "/sub"))
+            assert(fs.symlink(dir .. "/real.lua", dir .. "/sub/link.lua"))
+            assert(fs.chmod(dir .. "/bad.lua", tonumber("000", 8)))
+            local problems = check({es = {linked = "enlazado"}}, {source = dir .. "/sub"})
+            test.eq(problems, {})
+            problems = check({es = {linked = "enlazado", x = "x"}}, {source = dir})
+            assert(fs.chmod(dir .. "/bad.lua", tonumber("644", 8)))
+            -- root reads anything: the case only holds for other users.
+            if #problems > 0 then
+                local text = table.concat(problems, "\n")
+                test.ok(text:find('source: "' .. dir .. '/bad.lua": cannot read', 1, true), text)
+            end
+        end)
+    end)
+
+    test("check: options are checked", function()
+        test.raises(function() check({}, {width = "no"}) end, "width")
+        test.raises(function() check({}, {names = "t"}) end, "names")
+        test.raises(function() check({}, {source = 3}) end, "source")
+    end)
+end)
