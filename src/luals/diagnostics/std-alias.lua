@@ -13,8 +13,8 @@ return function(uri, callback)
         if not arg or arg.type ~= "string" then return end
         local name = arg[1]:match("^std%.(.+)$")
         if name and lint.std_exists(name) then
-            callback({start = arg.start, finish = arg.finish,
-                message = lint.message("std-alias", arg[1], name)})
+            callback({start = arg.start, finish = arg.finish, message = lint.message("std-alias", arg[1], name),
+                data = {fix = (lint.text(uri, arg):gsub("std%.", "@std.", 1))}})
         end
     end)
 end

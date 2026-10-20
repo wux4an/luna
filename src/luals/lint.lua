@@ -125,6 +125,17 @@ function lint.text(uri, node)
     return text:sub(guide.positionToOffset(state, node.start) + 1, guide.positionToOffset(state, node.finish))
 end
 
+---The text of the file after `node`, up to the end of its line.
+---@param uri string
+---@param node table
+---@return string
+function lint.rest_of_line(uri, node)
+    local state = files.getState(uri)
+    local text = files.getText(uri)
+    if not state or not text then return "" end
+    return text:match("^[^\n]*", guide.positionToOffset(state, node.finish) + 1) or ""
+end
+
 ---Whether @std has a module named `name` (`fs`, `http.server`): a file of
 ---the library next to this plugin.
 ---@param name string

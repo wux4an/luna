@@ -131,3 +131,27 @@ test("unchanged files: the cached report, no LuaLS; a changed file: a new check"
     fs.remove(dir, {recursive = true})
     fs.remove(cache, {recursive = true})
 end)
+
+-- tests/lint/fix/<code>.lua becomes <code>.fixed.lua with --fix (the
+-- cases a fix must leave alone are there too); a second --fix finds
+-- nothing more to fix.
+test("--fix: each fixable lint's fixture becomes its .fixed.lua", function()
+    local src = assert(fs.absolute("tests/lint/fix"))
+    local dir = assert(fs.temp_dir())
+    local names = {}
+    for _, name in ipairs(assert(fs.list(src))) do
+        if not name:find("%.fixed%.lua$") then
+            names[#names + 1] = name
+            assert(fs.write(dir .. "/" .. name, assert(fs.read(src .. "/" .. name))))
+        end
+    end
+    test.eq(#names, 6)
+    local r = assert(process.run({LUNA, "lint", "--fix", "--format", "short", "."}, {cwd = dir, timeout = 120}))
+    test.ok(r.stdout:find("^luna lint: fixed 13 problem%(s%) in 6 file%(s%)\n"), r.stdout)
+    for _, name in ipairs(names) do
+        test.eq(fs.read(dir .. "/" .. name), fs.read(src .. "/" .. name:gsub("%.lua$", ".fixed.lua")), name)
+    end
+    r = assert(process.run({LUNA, "lint", "--fix", "--format", "short", "."}, {cwd = dir, timeout = 120}))
+    test.ok(not r.stdout:find("fixed", 1, true), r.stdout)
+    fs.remove(dir, {recursive = true})
+end)

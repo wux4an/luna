@@ -9,7 +9,12 @@ return function(uri, callback)
     guide.eachSourceType(state.ast, "local", function(source)
         local value = source.value
         if value and value.type == "nil" and not source.attrs then
-            callback({start = source.start, finish = value.finish, message = lint.message("redundant-nil")})
+            -- Fixed only alone (`local x = nil`): `local a, b = nil, 1`
+            -- and `local x = nil, 2` keep their value list.
+            local text = lint.text(uri, {start = source.start, finish = value.finish})
+            local alone = text:match("^[%w_]+%s*=%s*nil$") and not lint.rest_of_line(uri, value):match("^%s*,")
+            callback({start = source.start, finish = value.finish, message = lint.message("redundant-nil"),
+                data = alone and {fix = source[1]} or nil})
         end
     end)
 end
