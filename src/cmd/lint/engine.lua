@@ -94,6 +94,7 @@ function engine.run(opts)
             paths = module_paths(dir, entry_dir or dir), globals = lint.globals, ignore = ignore,
             statuses = statuses, locale = LUALS_LOCALES[opts.language or ""] or "en-us",
             closure = opts.closure, root = root, timeout = opts.timeout,
+            format = (require("luna.cmd.fmt.style").resolve(opts.project and opts.project.fmt)),
         })
         if not diagnostics then return nil, err, "E0002" end
         for _, d in ipairs(diagnostics) do
