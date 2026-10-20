@@ -38,6 +38,7 @@ return {
     ["created project {name} in the current directory"] = "projeto {name} criado no diretório atual",
     ["created project {name} in {path}"] = "projeto {name} criado em {path}",
     ["do not create a git repository"] = "não criar um repositório git",
+    ["does not exist: {path}"] = "não existe: {path}",
     ["embedded: {files}, {size}"] = "embutidos: {files}, {size}",
     ["exited with code {code}"] = "saiu com código {code}",
     ["exited with {how}"] = "saiu com {how}",

@@ -1,6 +1,7 @@
 -- Test files of `luna test`: the ones given, and in directories the
 -- test_*.lua and *_test.lua files, recursively and skipping hidden ones.
 local fs = require("@std.fs")
+local t = require("luna.cmd.lib.i18n")
 
 local discover = {}
 
@@ -53,7 +54,7 @@ function discover.files(paths, bench)
     for _, path in ipairs(paths) do
         local info = fs.stat(path)
         if not info then
-            return nil, require("luna.cmd.lib.i18n")("does not exist: {path}", {path = path})
+            return nil, t("does not exist: {path}", {path = path})
         end
         if info.type == "dir" then
             local ok, err = walk(path, found, bench and discover.is_bench or discover.is_test)

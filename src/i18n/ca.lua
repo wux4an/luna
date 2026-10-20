@@ -38,6 +38,7 @@ return {
     ["created project {name} in the current directory"] = "projecte {name} creat al directori actual",
     ["created project {name} in {path}"] = "projecte {name} creat a {path}",
     ["do not create a git repository"] = "no creïs cap repositori git",
+    ["does not exist: {path}"] = "no existeix: {path}",
     ["embedded: {files}, {size}"] = "incrustats: {files}, {size}",
     ["exited with code {code}"] = "ha sortit amb codi {code}",
     ["exited with {how}"] = "ha sortit amb {how}",
