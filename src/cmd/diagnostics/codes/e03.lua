@@ -22,6 +22,25 @@ Fix the path or its permissions, or write somewhere else:
 ]===],
     },
     {
+        code = "E0002", name = "process-failed",
+        summary = "luna could not start a process it needs",
+        explain = [===[
+luna starts itself again for some work (`luna run --watch` runs the
+program in a child, `luna test` one child per file); starting it failed:
+too many processes, no memory, an executable that moved.
+
+```lua
+-- luna run --watch app.lua   (with the process limit reached)
+```
+
+Free resources (or raise the limit) and run it again:
+
+```lua
+-- ulimit -u 4096
+```
+]===],
+    },
+    {
         code = "E0301", name = "module-not-found",
         summary = "a required module is in none of the places luna looks",
         explain = [===[

@@ -13,11 +13,11 @@ local function project_entry()
     local root = config.find(".")
     if not root then
         ui.fail("run", t("no script and no Luna.toml in this directory or above: "
-            .. "pass a file (luna run app.lua) or create a project (luna init)"))
+            .. "pass a file (luna run app.lua) or create a project (luna init)"), "E0607")
     end
-    local project, err = config.load(root)
+    local project, err, code = config.load(root)
     if not project then
-        ui.fail("run", err)
+        ui.fail("run", err, code)
     end
     return root .. "/" .. project.build.entry
 end

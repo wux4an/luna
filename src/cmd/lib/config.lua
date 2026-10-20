@@ -113,11 +113,24 @@ local SCHEMA = schema.table({
     }, {"paths", "timeout", "jobs"}, {default = {}}),
 }, {strict = true, order = {"package", "build", "test"}, messages = {unknown = t("unknown table")}})
 
--- decoded: the table from toml.decode -> config | nil, "Luna.toml: <problem>"
+-- The code of a schema problem (docs/specs/luna-lint.md), by the message
+-- luna gave it; anything else is a value of the wrong kind.
+local function code_of(err)
+    for message, code in pairs({
+        [t("unknown key")] = "E0602", [t("unknown table")] = "E0602",
+        [t("must match [a-z][a-z0-9_-]* (at most 64 characters)")] = "E0604",
+        [t("must be MAJOR.MINOR.PATCH (e.g. 0.1.0)")] = "E0605", [PATH_RULE] = "E0606",
+    }) do
+        if err:find(message, 1, true) then return code end
+    end
+    return "E0603"
+end
+
+-- decoded: the table from toml.decode -> config | nil, "Luna.toml: <problem>", code
 function config.validate(decoded)
     local result, err = SCHEMA:validate(decoded)
     if not result then
-        return nil, config.FILE .. ": " .. err
+        return nil, config.FILE .. ": " .. err, code_of(err)
     end
     return result
 end
@@ -129,22 +142,22 @@ function config.find(dir)
     return absolute and internal.find_root(absolute)
 end
 
--- root: absolute path of the project -> config (with .root) | nil, error
+-- root: absolute path of the project -> config (with .root) | nil, error, code
 function config.load(root)
     local text, read_err = fs.read(root .. "/" .. config.FILE)
     if not text then
-        return nil, read_err
+        return nil, read_err, "E0001"
     end
     local decoded, err = toml.decode(text)
     if not decoded then
         local line, message = err:match("^toml%.decode: line (%d+): (.*)$")
         return nil, line and ("%s:%s: %s"):format(config.FILE, line, message)
-            or (config.FILE .. ": " .. err:gsub("^toml%.decode: ", ""))
+            or (config.FILE .. ": " .. err:gsub("^toml%.decode: ", "")), "E0601"
     end
-    local result
-    result, err = config.validate(decoded)
+    local result, code
+    result, err, code = config.validate(decoded)
     if not result then
-        return nil, err
+        return nil, err, code
     end
     result.root = root
     return result

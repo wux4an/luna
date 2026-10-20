@@ -14,8 +14,8 @@ local t = require("luna.cmd.lib.i18n")
 local time = require("@std.time")
 
 -- User errors: message without a traceback and exit code 1.
-local function fail(message)
-    require("luna.cmd.lib.ui").fail("test", message)
+local function fail(message, code)
+    require("luna.cmd.lib.ui").fail("test", message, code)
 end
 
 -- options: {paths, filter?, jobs?, timeout?, watch, clear, update_snapshots,
@@ -35,10 +35,10 @@ local function test(options)
         if #paths == 0 then
             local root = config.find(".")
             if root then
-                local err
-                project, err = config.load(root)
+                local err, code
+                project, err, code = config.load(root)
                 if not project then
-                    fail(err)
+                    fail(err, code)
                 end
                 project_file = root .. "/" .. config.FILE
                 paths = {}
@@ -56,7 +56,7 @@ local function test(options)
             local err
             files, err = discover.files(paths, options.bench)
             if not files then
-                fail(err)
+                fail(err, "E0611")
             end
         end
         return files, #paths > 0 and paths or {"."}, project, project_file

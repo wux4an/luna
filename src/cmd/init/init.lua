@@ -7,8 +7,8 @@ local t = require("luna.cmd.lib.i18n")
 local templates = require("luna.cmd.init.templates")
 
 
-local function fail(message)
-    require("luna.cmd.lib.ui").fail("init", message)
+local function fail(message, code)
+    require("luna.cmd.lib.ui").fail("init", message, code)
 end
 
 -- lstat: a broken link with a template's name is a conflict too.
@@ -68,14 +68,14 @@ local function write(path, content)
     -- "x": a file that appeared since the conflict check is never overwritten.
     local file, err = fs.open(path, "x", {parents = true})
     if not file then
-        fail(err)
+        fail(err, "E0001")
     end
     local ok, write_err = file:write(content)
     if ok then
         ok, write_err = file:close()
     end
     if not ok then
-        fail(write_err)
+        fail(write_err, "E0001")
     end
 end
 
@@ -85,7 +85,7 @@ local function init(options)
     local dir = options.dir or "."
     local info = fs.stat(dir)
     if info and info.type ~= "dir" then
-        fail(t("{path}: not a directory", {path = dir}))
+        fail(t("{path}: not a directory", {path = dir}), "E0610")
     end
     local target = absolute(dir)
 
@@ -93,18 +93,18 @@ local function init(options)
     if not config.valid_name(name) then
         if options.name then
             fail(t("invalid package name {name}: it must match [a-z][a-z0-9_-]* (at most 64 characters)",
-                {name = ("%q"):format(name)}))
+                {name = ("%q"):format(name)}), "E0604")
         end
         fail(t("the directory name {name} is not a valid package name ([a-z][a-z0-9_-]*, at most 64 characters): "
-            .. "use --name <name>", {name = ("%q"):format(name)}))
+            .. "use --name <name>", {name = ("%q"):format(name)}), "E0604")
     end
 
     local base = existing(target)
     local project = config.find(base)
     if project == target then
-        fail(t("{path} is already a project (it has a {file})", {path = dir, file = config.FILE}))
+        fail(t("{path} is already a project (it has a {file})", {path = dir, file = config.FILE}), "E0608")
     elseif project then
-        fail(t("{path} is already inside the project at {project}", {path = dir, project = project}))
+        fail(t("{path} is already inside the project at {project}", {path = dir, project = project}), "E0608")
     end
 
     local files = templates.files(name)
@@ -115,7 +115,7 @@ local function init(options)
         end
     end
     if #conflicts > 0 then
-        fail(t("these files already exist, nothing was written:") .. "\n  " .. table.concat(conflicts, "\n  "))
+        fail(t("these files already exist, nothing was written:") .. "\n  " .. table.concat(conflicts, "\n  "), "E0609")
     end
     local git = options.git and not inside_git(base)
 
@@ -126,7 +126,7 @@ local function init(options)
         for _, path in ipairs(templates.git.dirs) do
             local ok, mkdir_err = fs.mkdir(target .. "/" .. path, {parents = true})
             if not ok then
-                fail(mkdir_err)
+                fail(mkdir_err, "E0001")
             end
         end
         for _, file in ipairs(templates.git.files) do
