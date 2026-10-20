@@ -1670,18 +1670,33 @@ function Context:error(fmt, ...)
     error(setmetatable({message = message}, Failure), 0)
 end
 
+local USAGE_KINDS = {unknown_flag = true, unknown_command = true, missing_argument = true, missing_value = true,
+    invalid = true, conflict = true, missing_flag = true, unexpected_argument = true}
+
 ---Ends the command with a usage error (exit code 2), written as the ones
 ---the parser gives: for commands that read some arguments themselves
----(`passthrough`).
+---(`passthrough`). A first argument `{kind = "unknown_flag"}` names its
+---kind for the app's `report` (default "invalid").
 ---
 ---```lua
 ---ctx:usage_error("unknown flag %s", flag)
+---ctx:usage_error({kind = "unknown_flag"}, "unknown flag %s", flag)
 ---```
----@param fmt string
+---@param fmt string|{kind: string}
 ---@param ... any
-function Context:usage_error(fmt, ...)
+local function raise_usage(node, kind, fmt, ...)
     local message = select("#", ...) > 0 and fmt:format(...) or tostring(fmt)
-    usage_error(self.node, "invalid", message)
+    usage_error(node, kind, message)
+end
+
+function Context:usage_error(fmt, ...)
+    if type(fmt) == "table" then
+        if not USAGE_KINDS[fmt.kind] then
+            error(("Context:usage_error: unknown kind %s"):format(tostring(fmt.kind)), 2)
+        end
+        return raise_usage(self.node, fmt.kind, ...)
+    end
+    return raise_usage(self.node, "invalid", fmt, ...)
 end
 
 ---Ends the command with this exit code.

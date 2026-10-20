@@ -201,10 +201,10 @@ got="$(env -i "$luna" run --help 2>&1)"; code=$?
 [ $code -eq 0 ] && echo "$got" | grep -q "^Usage: luna run \[options\] \[file\] \[args\.\.\.\]$" \
     && echo "$got" | grep -q "  --watch  *restart it" && pass "luna run --help" || fail "luna run --help" "$got"
 got="$(env -i "$luna" run --clear "$out/args.lua" 2>&1)"; code=$?
-[ $code -eq 2 ] && [ "$got" = "$(printf "luna run: --clear needs --watch\nRun 'luna run --help' for usage.")" ] \
+[ $code -eq 2 ] && [ "$got" = "$(printf "error[E0706]: luna run: --clear needs --watch\n   = help: Run 'luna run --help' for usage.\n   = note: \`luna --explain E0706\`")" ] \
     && pass "luna run --clear without --watch: a usage error" || fail "luna run --clear without --watch: a usage error" "$code $got"
 got="$(env -i "$luna" run --bogus 2>&1)"; code=$?
-[ $code -eq 2 ] && echo "$got" | grep -q "^luna run: unknown flag --bogus$" \
+[ $code -eq 2 ] && echo "$got" | grep -q "^error\[E0701\]: luna run: unknown flag --bogus$" \
     && pass "luna run: an unknown flag before the file" || fail "luna run: an unknown flag before the file" "$code $got"
 proj="$out/proj"
 mkdir -p "$proj/src"
@@ -224,7 +224,7 @@ got="$(env -i "$luna" __complete b 2>&1)"
 env -i "$luna" completion bash | grep -q "complete -F _luna_complete luna" \
     && pass "luna completion bash" || fail "luna completion bash"
 got="$(env -i "$luna" bulid 2>&1)"; code=$?
-[ $code -eq 2 ] && echo "$got" | grep -q "^luna: unknown command 'bulid' (did you mean 'build'?)$" \
+[ $code -eq 2 ] && echo "$got" | grep -q "^error\[E0702\]: luna: unknown command 'bulid' (did you mean 'build'?)$" \
     && pass "a mistyped command: a suggestion" || fail "a mistyped command: a suggestion" "$code $got"
 
 echo

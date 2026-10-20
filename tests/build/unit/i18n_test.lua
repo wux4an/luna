@@ -72,7 +72,9 @@ end)
 
 test("errors in the user's language, the exit codes unchanged", function()
     local r = luna({"build", "--nope"}, {LUNA_LANG = "es"})
-    test.eq({r.code, r.stderr}, {2, "luna build: opción no válida --nope\nUsa 'luna build --help' para ver el uso.\n"})
+    test.eq({r.code, r.stderr}, {2, "error[E0701]: luna build: opción no válida --nope\n"
+        .. "   = help: Usa 'luna build --help' para ver el uso.\n   = note: `luna --explain E0701`\n"})
     r = luna({"run", "--clear"}, {LUNA_LANG = "pt"})
-    test.eq({r.code, r.stderr}, {2, "luna run: --clear exige --watch\nUse 'luna run --help' para ver o uso.\n"})
+    test.eq({r.code, r.stderr}, {2, "error[E0706]: luna run: --clear exige --watch\n"
+        .. "   = help: Use 'luna run --help' para ver o uso.\n   = note: `luna --explain E0706`\n"})
 end)

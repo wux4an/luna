@@ -60,6 +60,29 @@ function ui.fail(command, message, code)
     os.exit(1)
 end
 
+-- @std.cli's usage errors -> their codes (docs/specs/luna-lint.md).
+local USAGE_CODES = {
+    unknown_flag = "E0701", unknown_command = "E0702", missing_argument = "E0703", missing_value = "E0704",
+    invalid = "E0705", conflict = "E0706", check = "E0706", missing_flag = "E0707",
+    unexpected_argument = "E0708", config = "E0709", missing_command = "E0710",
+}
+
+---luna's `report` for @std.cli (cli.app's option): a usage error with its
+---code in rustc's layout, where to read the usage as help, and a
+---group's help after a missing command.
+---@param err std.cli.UsageReport
+---@return boolean
+function ui.usage(err)
+    local render = require("luna.cmd.diagnostics.render")
+    local code = USAGE_CODES[err.kind] or "E0705"
+    io.stderr:write(render.pretty({
+        level = "error", code = code, message = ("%s: %s"):format(err.command, err.message),
+        help = {err.usage}, notes = {("`luna --explain %s`"):format(code)},
+    }, {depth = tty.colors(io.stderr)}))
+    if err.help then io.stderr:write("\n", err.help) end
+    return true
+end
+
 ---Prints a warning (with its code) on stderr and goes on.
 ---@param message string
 ---@param code string W0301…
