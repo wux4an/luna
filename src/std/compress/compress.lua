@@ -183,8 +183,25 @@ end
 
 -- Formats -------------------------------------------------------------------------
 
----One format: one-shot functions and streams.
+---One format: one-shot functions and streams, called with a dot
+---(`gzip.compress(data)`).
+---
+---`compress(data, opts?)`: `data` compressed (`opts.level`).
+---`decompress(data, opts?)`: at most `opts.max` bytes (64 MiB; `false`: no
+---limit), or `nil, message, code` (`"invalid"`, `"truncated"`, `"too_long"`).
+---`compressor(opts?)`, `decompressor(opts?)`: streams, a piece at a time.
+---`version()`: the version of the format's library (`"1.3.2"`).
 ---@class std.compress.format
+---@field compress fun(data: string, opts?: {level?: integer}): string
+---@field decompress fun(data: string, opts?: {max?: integer|false}): out: string|nil, message: string?, code: string?
+---@field compressor fun(opts?: {level?: integer}): std.compress.stream
+---@field decompressor fun(opts?: {max?: integer|false}): std.compress.stream
+---@field version fun(): string
+
+-- The functions behind a format's table, each given the format's state
+-- first (compress._format binds it).
+---@class std.compress.format_state
+---@field package name string
 local Format = {}
 Format.__index = Format
 
@@ -249,6 +266,7 @@ end
 -- `open(compressing, level)` makes a stream of the core's part; `version`
 -- gives the library's version.
 ---@package
+---@return std.compress.format
 function compress._format(name, open, version)
     local t = {name = name, open = open, library_version = version}
     local api = {}
