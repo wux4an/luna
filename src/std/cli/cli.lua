@@ -520,6 +520,7 @@ Group.__index = Group
 ---@field package theme table|false|nil
 ---@field package styles table?
 ---@field package i18n std.i18n.translator?
+---@field package report fun(err: std.cli.UsageReport, io: table): boolean?
 local App = setmetatable({}, {__index = Group})
 App.__index = App
 
@@ -889,11 +890,21 @@ function Command:passthrough()
     return self
 end
 
+---A usage error, as an app's `report` gets it.
+---@class std.cli.UsageReport
+---@field kind string "unknown_flag", "unknown_command", "missing_argument", "missing_value", "invalid", "conflict", "missing_flag", "unexpected_argument", "config", "missing_command", "check"
+---@field message string the message, in the run's language
+---@field command string the command's full name ("notes add")
+---@field suggestion? string what was probably meant (a flag or a command)
+---@field usage string "Run '<command> --help' for usage.", in the run's language
+---@field help? string the group's help (a missing command)
+
 ---@class std.cli.AppOptions
 ---@field version? string `--version` prints "<name> <version>"
 ---@field config? string|string[] config files read in order (TOML or JSON by extension); adds `--config <file>`
 ---@field completion? boolean the `completion` command (default true)
 ---@field theme? table<string, std.color.Spec>|false styles over the default theme's, by role (`usage`, `heading`, `options`, `examples`, `command`, `flag`, `description`, `env`, `error`); false: no colors
+---@field report? fun(err: std.cli.UsageReport, io: table): boolean prints a usage error itself (true) instead of @std.cli's "<command>: <message>"
 ---@field i18n? std.i18n.translator the app's translator (@std.i18n): @std.cli's own text (usage, errors, help headings) follows its language; without one, the environment's locale (`LANG`…)
 
 ---A command-line program: a group of commands with a name, a version and
@@ -912,7 +923,8 @@ function cli.app(name, description, opts)
     opts = opts or {}
     if type(opts) ~= "table" then error("bad argument #3 to 'app' (table expected)", 2) end
     for key in pairs(opts) do
-        if key ~= "version" and key ~= "config" and key ~= "completion" and key ~= "theme" and key ~= "i18n" then
+        if key ~= "version" and key ~= "config" and key ~= "completion" and key ~= "theme" and key ~= "i18n"
+            and key ~= "report" then
             error(("cli.app: unknown option '%s'"):format(tostring(key)), 2)
         end
     end
@@ -927,6 +939,10 @@ function cli.app(name, description, opts)
         end
     end
     app.theme = opts.theme
+    if opts.report ~= nil then
+        if type(opts.report) ~= "function" then error("cli.app: report must be a function", 2) end
+        app.report = opts.report
+    end
     if opts.i18n ~= nil then
         if type(opts.i18n) ~= "table" or type(opts.i18n.locale) ~= "string" then
             error("cli.app: i18n must be a translator (i18n.new)", 2)
@@ -1706,15 +1722,32 @@ local function hooks_of(node)
     return before, after
 end
 
+-- A usage error on stderr: through the app's `report` when it takes it,
+-- else "<command>: <message>" and where to read the usage. `kind` is the
+-- error's (unknown_flag, missing_argument…, missing_command, check); a
+-- missing command also shows the group's help.
+local function usage_message(app, io, node, kind, message, suggestion)
+    local name = full_name(node)
+    local help = kind == "missing_command" and help_text(node, io.width(), io.depth("stderr")) or nil
+    if app.report and app.report({kind = kind, message = message, command = name, suggestion = suggestion,
+        usage = t("Run '{command} --help' for usage.", {command = name}), help = help}, io) then
+        return
+    end
+    local paint = painter(app, io.depth("stderr"))
+    if help then
+        io.stderr:write(paint("error", name .. ":") .. " " .. message .. "\n\n", help)
+        return
+    end
+    io.stderr:write(paint("error", name .. ":") .. " " .. message .. "\n"
+        .. paint("description", t("Run '{command} --help' for usage.", {command = name})) .. "\n")
+end
+
 -- An error of a command or hook -> exit code, writing its message.
 local function failure_code(err, node, io)
     local class = getmetatable(err)
     if class == Exit then return err.code end
     if class == UsageError then
-        local name = full_name(err.node)
-        local paint = painter(root_of(node), io.depth("stderr"))
-        io.stderr:write(paint("error", name .. ":") .. " " .. err.message .. "\n"
-            .. paint("description", t("Run '{command} --help' for usage.", {command = name})) .. "\n")
+        usage_message(root_of(node), io, err.node, err.kind, err.message, err.suggestion)
         return 2
     end
     local message = class == Failure and err.message or tostring(err)
@@ -1771,10 +1804,7 @@ local function run_app(app, argv, io)
                 return 0
             end
         end
-        local name = full_name(err.node)
-        local paint = painter(app, io.depth("stderr"))
-        io.stderr:write(paint("error", name .. ":") .. " " .. err.message .. "\n"
-            .. paint("description", t("Run '{command} --help' for usage.", {command = name})) .. "\n")
+        usage_message(app, io, err.node, err.kind, err.message, err.suggestion)
         return 2
     end
     local node = scanned.node
@@ -1786,10 +1816,7 @@ local function run_app(app, argv, io)
         return 0
     end
     if node.children then
-        local name = full_name(node)
-        local paint = painter(app, io.depth("stderr"))
-        io.stderr:write(paint("error", name .. ":") .. " " .. t("missing command") .. "\n\n",
-            help_text(node, io.width(), io.depth("stderr")))
+        usage_message(app, io, node, "missing_command", t("missing command"))
         return 2
     end
     if node.deprecation then
@@ -1802,10 +1829,7 @@ local function run_app(app, argv, io)
     for _, check in ipairs(node.checks) do
         local passed, message = check(ctx)
         if not passed then
-            local name = full_name(node)
-            local paint = painter(app, io.depth("stderr"))
-            io.stderr:write(paint("error", name .. ":") .. " " .. tostring(message or t("invalid")) .. "\n"
-                .. paint("description", t("Run '{command} --help' for usage.", {command = name})) .. "\n")
+            usage_message(app, io, node, "check", tostring(message or t("invalid")))
             return 2
         end
     end
