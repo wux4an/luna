@@ -44,12 +44,12 @@ return cli.command("run [file] [args]...", t("Run a Lua script, or the project's
             ctx:write(ctx:help())
             return 0
         else
-            ctx:usage_error(t("unknown flag {flag}", {flag = flag}))
+            ctx:usage_error({kind = "unknown_flag"}, t("unknown flag {flag}", {flag = flag}))
         end
         i = i + 1
     end
     if clear and not watch then
-        ctx:usage_error(t("--clear needs --watch"))
+        ctx:usage_error({kind = "conflict"}, t("--clear needs --watch"))
     end
     -- After the flags: the file, unless `--` said that there is none.
     local file

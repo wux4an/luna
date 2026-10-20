@@ -8,6 +8,7 @@ local t = require("luna.cmd.lib.i18n")
 local app = cli.app("luna", t("A Lua 5.1 runtime and toolchain in one static binary."), {
     version = ("%s (backend API %d)"):format(native.version, native.backend_api),
     i18n = t,
+    report = require("luna.cmd.lib.ui").usage,
 })
 
 app:add(require("luna.cmd.run"), require("luna.cmd.build"), require("luna.cmd.test"), require("luna.cmd.init"))
