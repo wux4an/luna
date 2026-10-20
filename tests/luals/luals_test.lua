@@ -47,21 +47,11 @@ test("--check reports a planted type error", function()
     test.eq(codes, {"param-type-mismatch:5"})
 end)
 
--- --check with luna's settings: Lua 5.1, @std as a library, luna's plugin.
-local function check(dir)
-    local config = DIR .. "/config.json"
-    assert(fs.write(config, json.encode({
-        ["runtime.version"] = "Lua 5.1",
-        ["workspace.library"] = {HOME .. "/luna/library"},
-        ["runtime.plugin"] = HOME .. "/luna/plugin.lua",
-    })))
-    local logs = DIR .. "/log-" .. dir:gsub("[^%w]", "_")
-    run({"--check=" .. assert(fs.absolute(dir)), "--check_format=json", "--configpath=" .. config,
-        "--logpath=" .. logs, "--metapath=" .. DIR .. "/meta"})
-    local report = json.decode(fs.read(logs .. "/check.json") or "{}") or {}
+-- --check with luna's settings (luna.cmd.lib.luals: the same as `luna lint`).
+local function check(dir, paths)
     local codes = {}
-    for _, diagnostics in pairs(report) do
-        for _, d in ipairs(diagnostics) do codes[#codes + 1] = d.code .. ":" .. (d.range.start.line + 1) end
+    for _, d in ipairs(assert(require("luna.cmd.lib.luals").check(dir, {paths = paths}))) do
+        codes[#codes + 1] = d.code .. ":" .. d.line
     end
     table.sort(codes)
     return codes
@@ -71,8 +61,27 @@ test("@std is known by both of its names", function()
     test.eq(check("tests/luals/fixtures/std"), {"param-type-mismatch:5", "undefined-field:5"})
 end)
 
+test("std.x never reaches an internal part, nor outside the library", function()
+    -- The plugin's ResolveRequire, called inside LuaLS with its own modules.
+    local script = DIR .. "/resolve.lua"
+    assert(fs.write(script, ([[
+package.path = %q .. "/script/?.lua;" .. package.path
+local env = setmetatable({}, {__index = _G})
+assert(loadfile(%q, "t", env))()
+for _, name in ipairs({"std.json", "std.compress.gzip", "std.http.internal.h2", "std.fs/../../luna/plugin",
+                       "std.fs.", "json"}) do
+    local found = env.ResolveRequire(nil, name)
+    io.write(name, "=", found and found[1]:gsub("%%%%40", "@"):match("library/(.*)$") or "nil", "\n")
+end
+]]):format(HOME, HOME .. "/luna/plugin.lua")))
+    local r = run({script})
+    test.eq({r.code, r.stdout}, {0, table.concat({"std.json=@std/json.lua", "std.compress.gzip=@std/compress/gzip.lua",
+        "std.http.internal.h2=nil", "std.fs/../../luna/plugin=nil", "std.fs.=nil", "json=nil", ""}, "\n")}, r.stderr)
+end)
+
 test("a project's modules resolve as luna run finds them", function()
-    test.eq(check("tests/luals/fixtures/project"), {"param-type-mismatch:4"})
+    -- The entry is src/main.lua: modules are src/?.lua and src/lib/?.lua.
+    test.eq(check("tests/luals/fixtures/project", {"src/?.lua", "src/lib/?.lua"}), {"param-type-mismatch:4"})
 end)
 
 test("the library holds every @std module and its parts", function()
