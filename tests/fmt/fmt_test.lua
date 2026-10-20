@@ -1,0 +1,92 @@
+-- `luna fmt` (docs/specs/luna-fmt.md): the project in luna's style, [fmt]
+-- over it, --check, stdin, files it leaves alone, links and modes.
+local fs = require("@std.fs")
+local process = require("@std.process")
+local test = require("@std.test")
+
+local LUNA = os.getenv("LUNA") or assert(require("@std.env").executable())
+local CACHE = os.getenv("LUNA_CACHE_DIR")
+
+local UGLY = "local t = {a=1,b=2}\nlocal function f ( x ) return x..'y' end\nprint (f'z')\n"
+local PRETTY = 'local t = { a = 1, b = 2 }\nlocal function f(x) return x .. "y" end\nprint(f("z"))\n'
+local PROJECT = '[package]\nname = "p"\nversion = "0.1.0"\n'
+
+local function luna(dir, args, opts)
+    local cmd = {LUNA}
+    for _, a in ipairs(args) do cmd[#cmd + 1] = a end
+    return assert(process.run(cmd, {cwd = dir, env = {LUNA_CACHE_DIR = CACHE}, clear_env = true, timeout = 120,
+        stdin = opts and opts.stdin}))
+end
+
+local function tree(files)
+    local dir = assert(fs.realpath(assert(fs.temp_dir())))
+    for name, text in pairs(files) do assert(fs.write(dir .. "/" .. name, text, {parents = true})) end
+    return dir
+end
+
+test("a project: every Lua file rewritten in the default style; a second run changes nothing", function()
+    local dir = tree({["Luna.toml"] = PROJECT, ["src/main.lua"] = UGLY, ["tests/a_test.lua"] = UGLY,
+        ["build/gen.lua"] = UGLY, [".hidden/x.lua"] = UGLY, ["src/build/step.lua"] = UGLY})
+    local r = luna(dir .. "/src", {"fmt"})
+    test.eq({r.code, r.stdout}, {0, "luna fmt: 3 of 3 file(s) formatted\n"})
+    for _, name in ipairs({"src/main.lua", "tests/a_test.lua", "src/build/step.lua"}) do
+        test.eq(fs.read(dir .. "/" .. name), PRETTY, name)
+    end
+    test.eq(fs.read(dir .. "/build/gen.lua"), UGLY, "build/ at the top is left alone")
+    test.eq(fs.read(dir .. "/.hidden/x.lua"), UGLY, "hidden directories too")
+    test.eq(luna(dir, {"fmt"}).stdout, "luna fmt: 0 of 3 file(s) formatted\n")
+    fs.remove(dir, {recursive = true})
+end)
+
+test("--check: lists what would change, rewrites nothing, exit 1 (0 when all is formatted)", function()
+    local dir = tree({["a.lua"] = UGLY, ["b.lua"] = PRETTY})
+    local r = luna(dir, {"fmt", "--check"})
+    test.eq({r.code, r.stdout}, {1, "a.lua\nluna fmt: 1 of 2 file(s) would change\n"})
+    test.eq(fs.read(dir .. "/a.lua"), UGLY)
+    test.eq(luna(dir, {"fmt", "--check", "b.lua"}).code, 0)
+    fs.remove(dir, {recursive = true})
+end)
+
+test("-: stdin to stdout", function()
+    local r = luna(".", {"fmt", "-"}, {stdin = UGLY})
+    test.eq({r.code, r.stdout}, {0, PRETTY})
+    r = luna(".", {"fmt", "-"}, {stdin = "local x = = 1\n"})
+    test.eq({r.code, r.stdout}, {1, "local x = = 1\n"})
+    test.ok(r.stderr:find("error[E0901]", 1, true), r.stderr)
+end)
+
+test("a file that does not parse is left as it is (E0901); the others are formatted; exit 1", function()
+    local dir = tree({["a.lua"] = UGLY, ["bad.lua"] = "local x = = 1\n"})
+    local r = luna(dir, {"fmt"})
+    test.eq(r.code, 1)
+    test.ok(r.stderr:find("error[E0901]: bad.lua: does not parse", 1, true), r.stderr)
+    test.eq({fs.read(dir .. "/a.lua"), fs.read(dir .. "/bad.lua")}, {PRETTY, "local x = = 1\n"})
+    fs.remove(dir, {recursive = true})
+end)
+
+test("[fmt]: options over the default, exclude; an unknown option is E0602", function()
+    local dir = tree({["Luna.toml"] = PROJECT .. '\n[fmt]\nindent_size = 4\nspace_around_table_field_list = false\n'
+        .. 'exclude = ["vendor"]\n', ["src/a.lua"] = "local t = {a=1}\nif x then\n  y()\nend\n",
+        ["src/vendor/v.lua"] = UGLY})
+    luna(dir, {"fmt"})
+    test.eq(fs.read(dir .. "/src/a.lua"), "local t = {a = 1}\nif x then\n    y()\nend\n")
+    test.eq(fs.read(dir .. "/src/vendor/v.lua"), UGLY)
+    assert(fs.write(dir .. "/Luna.toml", PROJECT .. "\n[fmt]\nindent = 4\n"))
+    local r = luna(dir, {"fmt"})
+    test.eq(r.code, 1)
+    test.ok(r.stderr:find("error[E0602]", 1, true) and r.stderr:find("indent: unknown key", 1, true), r.stderr)
+    fs.remove(dir, {recursive = true})
+end)
+
+test("a link's target is rewritten (the link stays); a file keeps its mode", function()
+    local ext = tree({["x.lua"] = UGLY})
+    local dir = tree({["a.lua"] = UGLY})
+    assert(fs.chmod(dir .. "/a.lua", "750"))
+    assert(fs.symlink(ext .. "/x.lua", dir .. "/x.lua"))
+    luna(dir, {"fmt", "a.lua", "x.lua"})
+    test.eq(assert(fs.lstat(dir .. "/x.lua")).type, "link")
+    test.eq({fs.read(ext .. "/x.lua"), fs.read(dir .. "/a.lua")}, {PRETTY, PRETTY})
+    test.eq(assert(fs.stat(dir .. "/a.lua")).mode, "750")
+    fs.remove(ext, {recursive = true})
+    fs.remove(dir, {recursive = true})
+end)

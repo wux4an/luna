@@ -4,7 +4,7 @@
 # needs, it carries. See tests/README.md.
 #
 # Usage: sh tests/run.sh [options] [selection...]
-#   selection   a suite (compiler tools run test watch build project luals lint std
+#   selection   a suite (compiler tools run test watch build project luals lint fmt std
 #               cross), a suite with items (std:yaml,html  cross:yaml), or
 #               a profile: quick (every suite but cross; the default) or all
 #   --changed [ref]  the suites affected by the files changed since ref
@@ -19,8 +19,8 @@ set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
-SUITES="compiler tools run test watch build project luals lint std cross"
-QUICK="compiler tools run test watch build project luals lint std"
+SUITES="compiler tools run test watch build project luals lint fmt std cross"
+QUICK="compiler tools run test watch build project luals lint fmt std"
 logs="$root/build/tests/logs"
 
 if [ -t 1 ]; then
@@ -41,6 +41,7 @@ describe() {
         project) echo "Luna.toml, luna init, project builds, reproducibility (tests/project/)" ;;
         luals) echo "LuaLS as luna compiles and installs it (tests/luals/)" ;;
         lint) echo "error codes and luna lint (tests/lint/)" ;;
+        fmt) echo "luna fmt (tests/fmt/)" ;;
         std) echo "@std modules with luna test, then as linux/amd64 binaries (tests/std/)" ;;
         cross) echo "@std modules as linux/arm64 and linux/rv64 binaries, under qemu" ;;
     esac
@@ -71,6 +72,7 @@ affected() {
         src/runtime/* | src/core/* | src/cmd/build/*) echo run build project std ;;
         src/cmd/lib/luals.lua) echo build luals lint ;;
         src/cmd/diagnostics/* | src/cmd/explain/* | src/cmd/lint/*) echo build lint ;;
+        src/cmd/fmt/*) echo build fmt ;;
         src/cmd/* | src/cmd/main.c) echo tools run test build project ;;
         src/cmd/test/*) echo test watch ;;
         src/cmd/run/*) echo run watch ;;
@@ -82,8 +84,9 @@ affected() {
         tests/build/*) echo build ;;
         tests/project/*) echo project ;;
         tests/luals/* | scripts/xmake/luals.lua) echo luals ;;
-        src/luals/*) echo luals lint ;;
+        src/luals/*) echo luals lint fmt ;;
         tests/lint/*) echo lint ;;
+        tests/fmt/*) echo fmt ;;
         *) echo quick ;; # the build, the driver, deps: anything
     esac
 }
@@ -193,6 +196,7 @@ run_suite() {
         project) sh tests/project/run.sh ;;
         luals) sh tests/luals/run.sh ;;
         lint) sh tests/lint/run.sh ;;
+        fmt) sh tests/fmt/run.sh ;;
         std) LUNA_TEST_TARGETS=linux/amd64 sh tests/std/run.sh "$@" ;;
         cross) LUNA_TEST_TARGETS="linux/arm64 linux/rv64" sh tests/std/binaries.sh "$@" ;;
     esac

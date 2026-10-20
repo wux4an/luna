@@ -90,4 +90,12 @@ function ui.warn(message, code)
     report("warning", message, code)
 end
 
+---Prints an error (with its code) on stderr and goes on: the command ends
+---with a failure later (luna fmt's files that do not parse).
+---@param message string
+---@param code string E0901…
+function ui.error(message, code)
+    report("error", message, code)
+end
+
 return ui
