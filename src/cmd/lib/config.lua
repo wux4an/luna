@@ -111,7 +111,34 @@ local SCHEMA = schema.table({
         timeout = whole(0, t("must be a whole number of seconds, 0 or more"), 60),
         jobs = whole(0, t("must be a whole number, 0 or more"), 0),
     }, {"paths", "timeout", "jobs"}, {default = {}}),
-}, {strict = true, order = {"package", "build", "test"}, messages = {unknown = t("unknown table")}})
+    -- luna lint (docs/specs/luna-lint.md): levels by code, name or group.
+    lint = section({
+        enabled = schema.boolean({default = true}),
+        exclude = schema.custom(function(value)
+            local list = string_list(value)
+            if not list then return false, t("must be an array of strings") end
+            return true, list
+        end, nil, {default = toml.array({})}),
+        globals = schema.custom(function(value)
+            local list = string_list(value)
+            if not list then return false, t("must be an array of strings") end
+            return true, list
+        end, nil, {default = toml.array({})}),
+        levels = schema.custom(function(value)
+            if type(value) ~= "table" or getmetatable(value) == toml.array then return false, t("must be a table") end
+            local codes = require("luna.cmd.diagnostics.codes")
+            for key, level in pairs(value) do
+                if not codes.GROUPS[key] and not (codes.get(key) and codes.get(key).kind == "lint") then
+                    return false, t("{key}: no such lint or group", {key = tostring(key)})
+                end
+                if level ~= "allow" and level ~= "warn" and level ~= "deny" then
+                    return false, t("{key}: must be allow, warn or deny", {key = tostring(key)})
+                end
+            end
+            return true, value
+        end, nil, {default = {}}),
+    }, {"enabled", "exclude", "globals", "levels"}, {default = {}}),
+}, {strict = true, order = {"package", "build", "test", "lint"}, messages = {unknown = t("unknown table")}})
 
 -- The code of a schema problem (docs/specs/luna-lint.md), by the message
 -- luna gave it; anything else is a value of the wrong kind.

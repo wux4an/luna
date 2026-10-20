@@ -21,7 +21,7 @@ commit; every new code with its explanation and fixture.
 - [x] **T4: luna's own errors** (ui.fail and its callers, @std.cli's usage errors, the E03–E08 and W ranges)
   - Acceptance: every error luna prints has its code; `luna --explain` knows it.
   - Verify: a fixture per code; a test that scans src/cmd for errors without a code.
-- [ ] **T5: `luna lint`** (src/cmd/lint/, luals.check options, the L ranges for LuaLS's diagnostics)
+- [x] **T5: `luna lint`** (src/cmd/lint/, luals.check options, the L ranges for LuaLS's diagnostics)
   - Acceptance: paths, `[lint]` in Luna.toml, `-W/-A/-D`, `--format`, `--list`, `--explain`, exit codes; `---@diagnostic` comments.
   - Verify: fixtures per lint code.
 - [ ] **T6: luna's own lints** (src/luals/plugin.lua, src/luals/core/diagnostics/*, the `xx50+` codes)
