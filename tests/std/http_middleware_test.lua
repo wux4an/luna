@@ -272,6 +272,20 @@ test.describe("authentication", function()
         test.eq(app:test({path = "/me", headers = {Cookie = "session=made-up"}}):body(), "nobody")
     end)
 
+    test("file_store: kept on disk; a session it cannot write is an error, never lost silently", function()
+        local fs = require("@std.fs")
+        local dir = assert(fs.temp_dir())
+        local store = mw.file_store(dir .. "/sessions")
+        store.set("id", {user = "ana"}, 60)
+        test.eq(store.get("id"), {user = "ana"})
+        assert(fs.chmod(dir .. "/sessions", "500"))
+        if not fs.write(dir .. "/sessions/probe", "") then  -- root writes anyway: nothing to check
+            test.raises(function() store.set("other", {}, 60) end, "middleware.file_store: ")
+        end
+        assert(fs.chmod(dir .. "/sessions", "700"))
+        fs.remove(dir, {recursive = true})
+    end)
+
     test("flash: a message and the form's input for the next request, once", function()
         local app = server.app()
         app:use(mw.flash({secret = crypto.random(32)}))
