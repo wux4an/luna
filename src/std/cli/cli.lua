@@ -187,6 +187,7 @@ end
 ---@field prompt? boolean|string ask for it on a terminal when it has no value (the question, or the help)
 ---@field secret? boolean a secret: not echoed when asked, its default not shown
 ---@field hidden? boolean left out of the help and completions
+---@field inherit? boolean `false`: a flag of this node only, not of the commands under it (default true)
 ---@field deprecated? string accepted, with this warning
 ---@field placeholder? string the value's name in the help (`--out <file>`)
 ---@field complete? fun(prefix: string): string[] candidates for shell completion
@@ -196,7 +197,7 @@ end
 ---@field max? number
 
 local FLAG_OPTIONS = {default = true, env = true, required = true, prompt = true, secret = true, hidden = true,
-                      deprecated = true, placeholder = true, complete = true, min = true, max = true}
+                      deprecated = true, placeholder = true, complete = true, min = true, max = true, inherit = true}
 
 local Flag = {}
 Flag.__index = Flag
@@ -969,7 +970,8 @@ local function sorted_keys(t)
 end
 
 -- Every flag a node accepts: {key, spec, owner} from the root down (a
--- group's flags apply to everything under it), by key, long and short.
+-- group's flags apply to everything under it, but those declared with
+-- `inherit = false`), by key, long and short.
 local function visible_flags(node)
     local chain = {}
     local current = node
@@ -981,11 +983,13 @@ local function visible_flags(node)
     for _, owner in ipairs(chain) do
         for _, key in ipairs(sorted_keys(owner.flag_specs)) do
             local spec = owner.flag_specs[key]
-            local entry = {key = key, spec = spec, owner = owner, inherited = owner ~= node}
-            list[#list + 1] = entry
-            by_key[key] = entry
-            if spec.long then by_long[spec.long] = entry end
-            if spec.short then by_short[spec.short] = entry end
+            if owner == node or spec.inherit ~= false then
+                local entry = {key = key, spec = spec, owner = owner, inherited = owner ~= node}
+                list[#list + 1] = entry
+                by_key[key] = entry
+                if spec.long then by_long[spec.long] = entry end
+                if spec.short then by_short[spec.short] = entry end
+            end
         end
     end
     return list, by_key, by_long, by_short

@@ -150,6 +150,19 @@ test.describe("flags", function()
         local help = app:test({"go", "--help"}).stdout
         assert(not help:find("--old", 1, true) and not help:find("--internal", 1, true), help)
     end)
+
+    test("inherit = false: the app's flag only, not one of its commands'", function()
+        local app = cli.app("i", "")
+        app:flags({only = cli.string("--only", "the app's own", {inherit = false}), all = cli.flag("--all", "")})
+        local seen
+        app:command("go", "", {}, function(ctx) seen = ctx.flags end)
+        test.ok(app:test({"--help"}).stdout:find("--only", 1, true))
+        local help = app:test({"go", "--help"}).stdout
+        assert(not help:find("--only", 1, true) and help:find("--all", 1, true), help)
+        test.eq(app:test({"go", "--only", "x"}).code, 2)
+        app:test({"go", "--all"})
+        test.eq(seen.all, true)
+    end)
 end)
 
 test.describe("config files", function()
