@@ -15,7 +15,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [The command line](#e07-the-command-line): 10
 - [`luna test`](#e08-luna-test): 4
 - [Lints: correctness (deny)](#l1-lints-correctness-deny): 19
-- [Lints: suspicious (warn)](#l2-lints-suspicious-warn): 22
+- [Lints: suspicious (warn)](#l2-lints-suspicious-warn): 23
 - [Lints: style (warn)](#l3-lints-style-warn): 11
 - [Lints: complexity (warn)](#l4-lints-complexity-warn): 4
 - [Lints: perf (warn)](#l5-lints-perf-warn): 2
@@ -1933,11 +1933,12 @@ local assets = embed.files("assets/*")
 
 ### L1053 format-arguments
 
-*a literal format whose conversions do not match its values* · group `correctness`, `deny` by default
+*a literal format that gets fewer values than it takes, or a conversion Lua has not* · group `correctness`, `deny` by default
 
 `string.format` takes one value per conversion (`%%` takes none). Too
-few raise "bad argument"; too many are dropped; a conversion Lua 5.1 has
-not (`%y`, `%b`) raises "invalid option" (E0215).
+few raise "bad argument"; a conversion Lua 5.1 has not (`%y`, `%b`)
+raises "invalid option" (E0215). Too many values are dropped without an
+error: that is L2054 (format-extra-arguments), a warning.
 
 ```lua
 print(("%s has %d items"):format(name))
@@ -2341,6 +2342,22 @@ config.port = config.port
 
 ```lua
 config.port = options.port
+```
+
+### L2054 format-extra-arguments
+
+*a literal format that gets more values than it takes* · group `suspicious`, `warn` by default
+
+`string.format` drops the values its format has no conversion for,
+without an error: usually a conversion left out, or a value that went
+to the wrong call. (Fewer values than conversions is L1053, an error.)
+
+```lua
+print(("%s has items"):format(name, #items))
+```
+
+```lua
+print(("%s has %d items"):format(name, #items))
 ```
 
 ## L3 Lints: style (warn)

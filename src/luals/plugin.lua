@@ -64,7 +64,7 @@ local define = require("proto.define")
 -- xx50+ of each range); luna.lint is what they share.
 local LINTS = {
     "missing-std-module", "thread-upvalue", "embed-unresolved", "format-arguments", "int64-number-compare",
-    "unchecked-result", "non-literal-require", "pcall-of-call", "self-assignment",
+    "unchecked-result", "non-literal-require", "pcall-of-call", "self-assignment", "format-extra-arguments",
     "std-alias", "redundant-nil", "flippable-negation", "bool-comparison",
     "concat-in-loop", "table-insert-append",
 }

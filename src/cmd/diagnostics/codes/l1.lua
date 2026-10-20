@@ -313,11 +313,12 @@ local assets = embed.files("assets/*")
     },
     {
         code = "L1053", name = "format-arguments", group = "correctness",
-        summary = "a literal format whose conversions do not match its values",
+        summary = "a literal format that gets fewer values than it takes, or a conversion Lua has not",
         explain = [===[
 `string.format` takes one value per conversion (`%%` takes none). Too
-few raise "bad argument"; too many are dropped; a conversion Lua 5.1 has
-not (`%y`, `%b`) raises "invalid option" (E0215).
+few raise "bad argument"; a conversion Lua 5.1 has not (`%y`, `%b`)
+raises "invalid option" (E0215). Too many values are dropped without an
+error: that is L2054 (format-extra-arguments), a warning.
 
 ```lua
 print(("%s has %d items"):format(name))

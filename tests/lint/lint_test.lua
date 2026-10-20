@@ -102,7 +102,7 @@ test("luna's own lints: each fires where marked, and only there", function()
             test.eq(found[entry.code] or {}, marked, entry.code)
         end
     end
-    test.eq(count, 15)
+    test.eq(count, 16)
 end)
 
 test("a ---@diagnostic comment silences luna's lints by name, without unknown-diag-code", function()

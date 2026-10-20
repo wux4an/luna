@@ -44,6 +44,11 @@ local MESSAGES = {
         ["es-419"] = "el formato tiene %d conversión(es) y recibe %d valor(es)",
         ["pt-br"] = "o formato tem %d conversão(ões) e recebe %d valor(es)",
     },
+    ["format-many"] = {
+        ["en-us"] = "the format has %d conversion(s) and gets %d value(s): the extra ones are dropped",
+        ["es-419"] = "el formato tiene %d conversión(es) y recibe %d valor(es): los de más se descartan",
+        ["pt-br"] = "o formato tem %d conversão(ões) e recebe %d valor(es): os a mais são descartados",
+    },
     ["format-bad"] = {
         ["en-us"] = "`%s` is not a conversion of string.format (%%c %%d %%i %%o %%u %%x %%X %%e %%E %%f %%g %%G %%q %%s %%%%)",
         ["es-419"] = "`%s` no es una conversión de string.format (%%c %%d %%i %%o %%u %%x %%X %%e %%E %%f %%g %%G %%q %%s %%%%)",
@@ -193,6 +198,46 @@ function lint.args(call)
         if not (i == 1 and arg.type == "self") then args[#args + 1] = arg end
     end
     return args
+end
+
+-- string.format's calls (format-arguments, format-extra-arguments).
+local CONVERSIONS = "cdiouxXeEfgGqs"
+
+---The number of values a literal format takes, or nil and the conversion
+---Lua 5.1 does not have.
+function lint.format_conversions(format)
+    local count, i = 0, 1
+    while true do
+        local at = format:find("%", i, true)
+        if not at then return count end
+        if format:sub(at + 1, at + 1) == "%" then
+            i = at + 2
+        else
+            local spec, conv = format:match("^(%%[-+ #0]*%d*%.?%d*)(.?)", at)
+            if conv == "" or not CONVERSIONS:find(conv, 1, true) then return nil, spec .. conv end
+            count = count + 1
+            i = at + #spec + 1
+        end
+    end
+end
+
+---The literal format (its node) and the values of a `string.format` or
+---`("..."):format` call, or nil.
+function lint.format_call(call)
+    local node = call.node
+    if not node then return nil end
+    if node.type == "getmethod" and guide.getKeyName(node) == "format" then
+        local receiver = node.node
+        if receiver and receiver.type == "paren" then receiver = receiver.exp end
+        if receiver and receiver.type == "string" then return receiver, lint.args(call) end
+    elseif node.type == "getfield" and guide.getKeyName(node) == "format" and node.node
+        and node.node.type == "getglobal" and node.node[1] == "string" then
+        local args = lint.args(call)
+        if args[1] and args[1].type == "string" then
+            return args[1], {select(2, table.unpack(args))}
+        end
+    end
+    return nil
 end
 
 return lint
