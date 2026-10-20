@@ -92,6 +92,7 @@ space_inside_square_brackets                t[ 1 ] vs t[1]              true | f
 space_around_table_append_operator          t[#t+1] vs t[#t + 1]        true | false
   proposal: true (t[#t + 1])
   answer: true
+  (spike: the option reads backwards, `true` writes t[#t+1]; t[#t + 1] is `false`, the default)
 space_around_math_operator                  a+b vs a + b                true | false | no_space_asym
   proposal: true
   answer: true
