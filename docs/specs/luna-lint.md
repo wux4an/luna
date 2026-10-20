@@ -203,3 +203,21 @@ L3005 = "allow"
    translated (i18n). Translating the explanations is later work.
 4. LuaLS's diagnostics keep LuaLS's names, so `---@diagnostic` comments
    work in the editor and in `luna lint` alike.
+6. luna's own lints are LuaLS diagnostic modules in
+   `src/luals/diagnostics/<name>.lua`, registered by luna's plugin
+   (`src/luals/plugin.lua`: `proto.diagnostic.register`, LuaLS's
+   default severity and status tables, and the names `---@diagnostic`
+   comments accept); what they share is `src/luals/lint.lua`. Their
+   messages follow LuaLS's language (English, es-419, pt-br). LuaLS
+   checks `diagnostics.neededFileStatus` against the names it knew
+   before the plugin ran, so luna passes only LuaLS's lints there (one
+   unknown name would drop the whole table).
+7. A name is unique in the registry across kinds (`luna --explain`
+   takes names): the lints that would share an error's name were named
+   apart — L1050 `missing-std-module` (E0302 is unknown-std-module),
+   L1052 `embed-unresolved` (E0505 embed-not-literal), L1054
+   `int64-number-compare` (E0221 int64-compare), L2051
+   `non-literal-require` (W0301 dynamic-require).
+8. L1055 `wait-in-iterator` was dropped: nothing in @std is annotated
+   `---@async`, so no static check can tell an iterator that waits; the
+   run-time error (E0220) stays the guard.

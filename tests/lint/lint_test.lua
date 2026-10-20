@@ -72,3 +72,42 @@ test("--list: every lint with its group and level", function()
     end
     test.ok(count >= 63, count)
 end)
+
+-- tests/lint/codes/<code>.lua: luna's lint <code> fires exactly on the
+-- lines marked `--! <code>` (the others are cases it must leave alone).
+test("luna's own lints: each fires where marked, and only there", function()
+    local dir = assert(fs.absolute("tests/lint/codes"))
+    local r = assert(process.run({LUNA, "lint", "--format", "json", "."}, {cwd = dir, timeout = 120}))
+    local found = {}
+    for line in r.stdout:gmatch("[^\n]+") do
+        local d = json.decode(line)
+        local code = d.file:match("(L%d+)%.lua$")
+        if code and d.code == code then
+            found[code] = found[code] or {}
+            found[code][#found[code] + 1] = d.line
+        end
+    end
+    local count = 0
+    for _, entry in ipairs(codes.all()) do
+        if entry.kind == "lint" and tonumber(entry.code:sub(3)) >= 50 then
+            count = count + 1
+            local text = fs.read(dir .. "/" .. entry.code .. ".lua")
+            test.ok(text, entry.code .. " has no fixture")
+            local marked, n = {}, 0
+            for source in (text or ""):gmatch("([^\n]*)\n") do
+                n = n + 1
+                if source:find("--! " .. entry.code, 1, true) then marked[#marked + 1] = n end
+            end
+            test.ok(#marked > 0, entry.code)
+            test.eq(found[entry.code] or {}, marked, entry.code)
+        end
+    end
+    test.eq(count, 15)
+end)
+
+test("a ---@diagnostic comment silences luna's lints by name, without unknown-diag-code", function()
+    local dir = assert(fs.absolute("tests/lint/codes"))
+    local r = assert(process.run({LUNA, "lint", "--format", "short", "L2053.lua"}, {cwd = dir, timeout = 120}))
+    test.ok(not r.stdout:find("L2053.lua:8:", 1, true), r.stdout)
+    test.ok(not r.stdout:find("L7009", 1, true), r.stdout)
+end)

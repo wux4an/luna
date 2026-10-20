@@ -23,3 +23,30 @@ function ResolveRequire(_, name)
     handle:close()
     return {furi.encode(file)}
 end
+
+-- luna's own lints (docs/specs/luna-lint.md): each a module of
+-- diagnostics/ next to this file, registered as LuaLS's are (a severity, a
+-- file status and a name `---@diagnostic` comments know). Their level is
+-- luna's: luna lint keeps or drops what they report.
+local diagnostic = require("proto.diagnostic")
+local define = require("proto.define")
+
+-- Each a module of diagnostics/ (codes in src/cmd/diagnostics/codes/: the
+-- xx50+ of each range); luna.lint is what they share.
+local LINTS = {
+    "missing-std-module", "thread-upvalue", "embed-unresolved", "format-arguments", "int64-number-compare",
+    "unchecked-result", "non-literal-require", "pcall-of-call", "self-assignment",
+    "std-alias", "redundant-nil", "flippable-negation", "bool-comparison",
+    "concat-in-loop", "table-insert-append",
+}
+
+package.preload["luna.lint"] = function() return dofile(here .. "/lint.lua") end
+for _, name in ipairs(LINTS) do
+    package.preload["core.diagnostics." .. name] = function()
+        return dofile(here .. "/diagnostics/" .. name .. ".lua")
+    end
+    define.DiagnosticDefaultSeverity[name] = "Warning"
+    define.DiagnosticDefaultNeededFileStatus[name] = "Any"
+    diagnostic.getDiagAndErrNameMap()[name] = true
+end
+diagnostic.register(LINTS)({group = "luna", severity = "Warning", status = "Any"})

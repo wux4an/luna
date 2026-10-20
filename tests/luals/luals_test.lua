@@ -58,14 +58,15 @@ local function check(dir, paths)
 end
 
 test("@std is known by both of its names", function()
-    test.eq(check("tests/luals/fixtures/std"), {"param-type-mismatch:5", "undefined-field:5"})
+    -- std-alias: luna's own lint, on the alias the fixture uses.
+    test.eq(check("tests/luals/fixtures/std"), {"param-type-mismatch:5", "std-alias:4", "undefined-field:5"})
 end)
 
 test("std.x never reaches an internal part, nor outside the library", function()
     -- The plugin's ResolveRequire, called inside LuaLS with its own modules.
     local script = DIR .. "/resolve.lua"
     assert(fs.write(script, ([[
-package.path = %q .. "/script/?.lua;" .. package.path
+package.path = %q .. "/script/?.lua;" .. %q .. "/script/?/init.lua;" .. package.path
 local env = setmetatable({}, {__index = _G})
 assert(loadfile(%q, "t", env))()
 for _, name in ipairs({"std.json", "std.compress.gzip", "std.http.internal.h2", "std.fs/../../luna/plugin",
@@ -73,7 +74,7 @@ for _, name in ipairs({"std.json", "std.compress.gzip", "std.http.internal.h2", 
     local found = env.ResolveRequire(nil, name)
     io.write(name, "=", found and found[1]:gsub("%%%%40", "@"):match("library/(.*)$") or "nil", "\n")
 end
-]]):format(HOME, HOME .. "/luna/plugin.lua")))
+]]):format(HOME, HOME, HOME .. "/luna/plugin.lua")))
     local r = run({script})
     test.eq({r.code, r.stdout}, {0, table.concat({"std.json=@std/json.lua", "std.compress.gzip=@std/compress/gzip.lua",
         "std.http.internal.h2=nil", "std.fs/../../luna/plugin=nil", "std.fs.=nil", "json=nil", ""}, "\n")}, r.stderr)

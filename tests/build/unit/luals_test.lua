@@ -42,7 +42,8 @@ test("check: diagnostics with luna's settings, nothing written in the project or
     local codes = {}
     for _, d in ipairs(diagnostics) do codes[#codes + 1] = d.code .. ":" .. d.line end
     table.sort(codes)
-    test.eq(codes, {"param-type-mismatch:5", "undefined-field:5"})
+    -- std-alias: luna's own lint (the plugin's), on the alias the fixture uses.
+    test.eq(codes, {"param-type-mismatch:5", "std-alias:4", "undefined-field:5"})
     test.ok(diagnostics[1].file:find("tests/luals/fixtures/std/main.lua", 1, true), diagnostics[1].file)
     test.eq(listing("tests/luals/fixtures/std"), project)
     test.eq(listing(HOME), install)
@@ -65,7 +66,7 @@ end)
 
 test("check: a file is checked alone, with its directory's modules", function()
     local diagnostics = assert(luals.check("tests/luals/fixtures/std/main.lua"))
-    test.eq(#diagnostics, 2)
+    test.eq(#diagnostics, 3)
     for _, d in ipairs(diagnostics) do test.ok(d.file:find("fixtures/std/main.lua", 1, true), d.file) end
 end)
 

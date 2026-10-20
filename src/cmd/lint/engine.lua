@@ -46,7 +46,13 @@ end
 ---@return string? code
 function engine.run(opts)
     local statuses = {}
-    for name, level in pairs(opts.levels) do statuses[name] = level == "allow" and "None!" or "Any!" end
+    for name, level in pairs(opts.levels) do
+        -- LuaLS's lints only: it checks this table against the names it
+        -- knew before luna's plugin registered its own (xx50+), and would
+        -- drop the whole table for one of ours.
+        local entry = codes.get(name)
+        if tonumber(entry.code:sub(3)) < 50 then statuses[name] = level == "allow" and "None!" or "Any!" end
+    end
     local lint = opts.project and opts.project.lint or {}
     local ignore = {}
     for _, dir in ipairs(IGNORE) do ignore[#ignore + 1] = dir end

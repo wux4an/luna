@@ -233,4 +233,100 @@ print("x")
 ```
 ]===],
     },
+    -- luna's own lints (src/luals/diagnostics/).
+    {
+        code = "L1050", name = "missing-std-module", group = "correctness",
+        summary = "a require of a module @std does not have",
+        explain = [===[
+`require("@std.x")` (or `std.x`) names no module of @std: the program
+fails as it loads it (E0302). Usually a misspelling.
+
+```lua
+local json = require("@std.jsno")
+```
+
+```lua
+local json = require("@std.json")
+```
+]===],
+    },
+    {
+        code = "L1051", name = "thread-upvalue", group = "correctness",
+        summary = "a thread's function uses a local of the code around it",
+        explain = [===[
+`async.thread(fn)` and `pool:run(fn)` send `fn` as bytecode to a Lua
+state of its own: the locals it captures (its upvalues) do not exist
+there, and the call raises. Require modules inside the function and pass
+values as arguments.
+
+```lua
+local json = require("@std.json")
+async.thread(function(text) return json.decode(text) end, text)
+```
+
+```lua
+async.thread(function(text)
+    return require("@std.json").decode(text)
+end, text)
+```
+]===],
+    },
+    {
+        code = "L1052", name = "embed-unresolved", group = "correctness",
+        summary = "an `embed.files`/`embed.file` call `luna build` cannot resolve",
+        explain = [===[
+`luna build` finds what to embed on the bytecode: literal strings, on a
+local (or upvalue) holding a literal `require("@std.embed")`, or a call
+chained on it. Anything else (a variable pattern, `embed` from a global
+or another module) is not followed, and the binary fails at that call.
+
+```lua
+local embed = require("@std.embed")
+local dir = "assets/*"
+local assets = embed.files(dir)
+```
+
+```lua
+local assets = embed.files("assets/*")
+```
+]===],
+    },
+    {
+        code = "L1053", name = "format-arguments", group = "correctness",
+        summary = "a literal format whose conversions do not match its values",
+        explain = [===[
+`string.format` takes one value per conversion (`%%` takes none). Too
+few raise "bad argument"; too many are dropped; a conversion Lua 5.1 has
+not (`%y`, `%b`) raises "invalid option" (E0215).
+
+```lua
+print(("%s has %d items"):format(name))
+```
+
+```lua
+print(("%s has %d items"):format(name, #items))
+```
+]===],
+    },
+    {
+        code = "L1054", name = "int64-number-compare", group = "correctness",
+        summary = "an int64 compared with a plain number",
+        explain = [===[
+Lua 5.1 never compares a userdata with a number: `x < 10` raises for an
+int64 (E0221), and `x == 10` is always false. Compare with a method, or
+make the number an int64.
+
+```lua
+local int64 = require("@std.int64")
+local size = int64("5000000000")
+if size > 0 then end
+```
+
+```lua
+if not size:le(0) then end
+if size > int64(0) then end
+if size:cmp(5) == 0 then end
+```
+]===],
+    },
 }

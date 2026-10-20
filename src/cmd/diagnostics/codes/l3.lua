@@ -1,4 +1,5 @@
--- L3xxx: style (warn), L4xxx: complexity (warn), L6xxx: pedantic (allow).
+-- L3xxx: style (warn), L4xxx: complexity (warn), L5xxx: perf (warn),
+-- L6xxx: pedantic (allow).
 -- `level` overrides the group's default where a lint differs.
 return {
     {
@@ -344,6 +345,107 @@ local function add(a, b) return a + b end
 ---@param b number
 ---@return number
 local function add(a, b) return a + b end
+```
+]===],
+    },
+    -- luna's own lints (src/luals/diagnostics/).
+    {
+        code = "L3050", name = "std-alias", group = "style",
+        summary = "`require(\"std.x\")` instead of `require(\"@std.x\")`",
+        explain = [===[
+`std.x` is an alias the runtime accepts; `@std.x` is the module's name.
+One spelling makes modules easy to find (`luna lint --fix` rewrites it).
+
+```lua
+local fs = require("std.fs")
+```
+
+```lua
+local fs = require("@std.fs")
+```
+]===],
+    },
+    {
+        code = "L3051", name = "redundant-nil", group = "style",
+        summary = "`local x = nil`",
+        explain = [===[
+A local without a value starts as nil.
+
+```lua
+local result = nil
+```
+
+```lua
+local result
+```
+]===],
+    },
+    {
+        code = "L4050", name = "flippable-negation", group = "complexity",
+        summary = "`not (a == b)` instead of `a ~= b`",
+        explain = [===[
+The negation of a comparison reads better as the opposite comparison.
+
+```lua
+if not (kind == "file") then end
+```
+
+```lua
+if kind ~= "file" then end
+```
+]===],
+    },
+    {
+        code = "L4051", name = "bool-comparison", group = "complexity",
+        summary = "a boolean compared with `true` or `false`",
+        explain = [===[
+`ok == true` is `ok`, and `ok == false` is `not ok`, when `ok` is a
+boolean (only then: for a value that may be nil, `== false` and `not`
+differ, and it is not reported).
+
+```lua
+local ok = fs.exists(path)
+if ok == false then end
+```
+
+```lua
+if not ok then end
+```
+]===],
+    },
+    {
+        code = "L5050", name = "concat-in-loop", group = "perf",
+        summary = "a string grown with `..` in a loop",
+        explain = [===[
+Lua strings are immutable: `s = s .. x` copies all of `s` at each step,
+which is quadratic in the length. Collect the parts in a table and join
+them once.
+
+```lua
+local out = ""
+for _, line in ipairs(lines) do out = out .. line .. "\n" end
+```
+
+```lua
+local parts = {}
+for _, line in ipairs(lines) do parts[#parts + 1] = line end
+local out = table.concat(parts, "\n") .. "\n"
+```
+]===],
+    },
+    {
+        code = "L5051", name = "table-insert-append", group = "perf",
+        summary = "`table.insert(t, v)` to append",
+        explain = [===[
+`t[#t + 1] = v` appends without a function call (`luna lint --fix`
+rewrites it).
+
+```lua
+table.insert(items, item)
+```
+
+```lua
+items[#items + 1] = item
 ```
 ]===],
     },

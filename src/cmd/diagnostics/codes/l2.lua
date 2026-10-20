@@ -322,4 +322,79 @@ local p = {x = 1, y = 2}
 ```
 ]===],
     },
+    -- luna's own lints (src/luals/diagnostics/).
+    {
+        code = "L2050", name = "unchecked-result", group = "suspicious",
+        summary = "the `nil, message, code` of an @std function is dropped",
+        explain = [===[
+@std functions that can fail return `nil, message, code`
+(docs/specs/std-conventions.md) instead of raising. Called as a
+statement, the failure goes unnoticed. Wrap it in `assert`, or check it.
+
+```lua
+local fs = require("@std.fs")
+fs.write("out.txt", data)
+```
+
+```lua
+assert(fs.write("out.txt", data))
+local ok, err = fs.write("out.txt", data)
+if not ok then print(err) end
+```
+]===],
+    },
+    {
+        code = "L2051", name = "non-literal-require", group = "suspicious",
+        summary = "a require of a value instead of a literal name",
+        explain = [===[
+`luna build` puts in a binary the modules required by literal names: one
+required by a value is missing there and fails at run time (`luna build`
+warns W0301). `luna run` finds it either way.
+
+```lua
+local name = "handlers." .. kind
+local handler = require(name)
+```
+
+```lua
+local handlers = {
+    json = require("handlers.json"),
+    text = require("handlers.text"),
+}
+local handler = handlers[kind]
+```
+]===],
+    },
+    {
+        code = "L2052", name = "pcall-of-call", group = "suspicious",
+        summary = "`pcall(f(x))`: the call runs before pcall",
+        explain = [===[
+`pcall(f(x))` calls `f` first and gives pcall its result: an error of
+`f` is not caught. `pcall(f, x)` calls `f` inside pcall. Not reported
+when the call returns a function.
+
+```lua
+local ok, value = pcall(json.decode(text))
+```
+
+```lua
+local ok, value = pcall(json.decode, text)
+```
+]===],
+    },
+    {
+        code = "L2053", name = "self-assignment", group = "suspicious",
+        summary = "a variable or field assigned to itself",
+        explain = [===[
+`x = x` does nothing: another name was meant, or it is left over.
+
+```lua
+config.port = config.port
+```
+
+```lua
+config.port = options.port
+```
+]===],
+    },
 }
