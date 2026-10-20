@@ -83,7 +83,7 @@ end
 ---changed, or nil and a message when a file cannot be read or written.
 ---@param diagnostics table[]
 ---@return integer? count
----@return integer|string files_or_message
+---@return (integer|string)? files_or_message
 function fix.run(diagnostics)
     local by_file, order = {}, {}
     for _, d in ipairs(diagnostics) do

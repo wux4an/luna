@@ -16,7 +16,7 @@ local THREADED = {["async.thread"] = true, ["Pool.run"] = true}
 local function threaded(node)
     for _, def in ipairs(vm.getDefs(node)) do
         local uri = guide.getUri(def):gsub("%%40", "@")
-        if uri:match("/library/@std/async%.lua$") and def.node then
+        if (uri:match("/library/@std/async%.lua$") or uri:match("/async/async%.lua$")) and def.node then
             local owner, key = guide.getKeyName(def.node), guide.getKeyName(def)
             if owner and key and THREADED[owner .. "." .. key] then return true end
         end

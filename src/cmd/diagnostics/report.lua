@@ -26,7 +26,7 @@ return function(_, message, while_loading, root)
             if n == info.line then line = text break end
         end
         local at = line and line:find(name, 1, true)
-        if at and not line:find(name, at + 1, true) then column, end_column = at, at + #name - 1 end
+        if at and line and not line:find(name, at + 1, true) then column, end_column = at, at + #name - 1 end
     end
     local depth = 0
     local ok, tty = pcall(require, "@std.tty")

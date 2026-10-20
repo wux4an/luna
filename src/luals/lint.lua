@@ -9,6 +9,11 @@ local vm = require("vm")
 
 local lint = {}
 
+-- A file uri's path (LuaLS's file-uri).
+local function furi_path(uri)
+    return require("file-uri").decode(uri)
+end
+
 local here = debug.getinfo(1, "S").source:sub(2):match("^(.*)/[^/]*$")
 local LIBRARY = here .. "/library/@std/"
 
@@ -136,13 +141,26 @@ function lint.rest_of_line(uri, node)
     return text:match("^[^\n]*", guide.positionToOffset(state, node.finish) + 1) or ""
 end
 
+-- luna's own src/std when that is what is checked (the plugin's
+-- --std-source), else false: modules are then the library's.
+local function source()
+    return package.loaded["luna.std_source"] or false
+end
+
 ---Whether @std has a module named `name` (`fs`, `http.server`): a file of
----the library next to this plugin.
+---the library next to this plugin (or of luna's src/std).
 ---@param name string
 ---@return boolean
 function lint.std_exists(name)
     if not name:match("^[%w_]+$") and not name:match("^[%w_]+%.[%w_.]*[%w_]$") then return false end
-    local handle = io.open(LIBRARY .. name:gsub("%.", "/") .. ".lua", "rb")
+    local file
+    if source() then
+        local first, rest = name:match("^([%w_]+)%.?(.*)$")
+        file = source() .. "/" .. first .. "/" .. (rest == "" and first or rest:gsub("%.", "/")) .. ".lua"
+    else
+        file = LIBRARY .. name:gsub("%.", "/") .. ".lua"
+    end
+    local handle = io.open(file, "rb")
     if handle then handle:close() return true end
     return false
 end
@@ -153,8 +171,14 @@ end
 ---@return string?
 function lint.std_file(node)
     for _, def in ipairs(vm.getDefs(node)) do
-        local uri = guide.getUri(def)
-        local file = uri and uri:gsub("%%40", "@"):match("/library/@std/(.+)$")
+        local uri = (guide.getUri(def) or ""):gsub("%%40", "@")
+        local file = uri:match("/library/@std/(.+)$")
+        if not file and source() then
+            -- src/std/<m>/<m>.lua is the library's <m>.lua.
+            file = furi_path(uri):match("^" .. source():gsub("%p", "%%%0") .. "/(.+)$")
+            local module = file and file:match("^([%w_]+)/([%w_]+)%.lua$")
+            if module and file == module .. "/" .. module .. ".lua" then file = module .. ".lua" end
+        end
         if file then return file end
     end
     return nil
