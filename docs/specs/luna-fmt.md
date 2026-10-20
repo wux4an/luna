@@ -54,9 +54,11 @@ parentheses on every call; the user's choices in the form):
 | `space_around_math_operator`, `space_after_comma` | `true` (`a + b`, also `t[#t + 1]`) |
 | `space_around_table_append_operator` | `false`: `true` is EmmyLuaCodeStyle's exception that writes `t[#t+1]` |
 | `space_around_concat_operator` | `always` |
-| `space_before_inline_comment`, `space_after_comment_dash` | `1`, `true` |
+| `space_before_inline_comment` | `1` |
+| `space_after_comment_dash` | `false`: comments as written (`true` also rewrites `---@param` as `--- @param`) |
 | every `align_*` | `false` (one changed line never moves a block) |
-| `line_space_after_function_statement`, `line_space_around_block` | `fixed(1)` |
+| `line_space_after_function_statement` | `fixed(2)`: one blank line after `function x()` (N counts line breaks; `local function` has no rule: its blank lines stay) |
+| `line_space_around_block` | `fixed(1)`: none at a block's edges |
 | the other `line_space_after_*` | `max(2)` (the author's blank lines, one at most) |
 | `end_statement_with_semicolon` | `never` (`;` between two statements on a line stays) |
 | `remove_leading_zero_in_float`, `keep_indents_on_empty_lines`, `auto_collapse_lines` | `false` |
@@ -76,6 +78,12 @@ parentheses on every call; the user's choices in the form):
 - `max_line_length` is a target: long strings, comments and expressions
   EmmyLuaCodeStyle does not break stay longer (about 3000 lines of the
   repository past 80 columns).
+- `fixed(N)`, `min(N)`, `max(N)` count line breaks: one blank line is
+  `fixed(2)`. `line_space_after_function_statement` covers `function
+  x()` only, not `local function`.
+- `space_after_comment_dash = true` also rewrites annotations (`---@param`
+  → `--- @param`): the default is `false`, comments as written (the form
+  said `true`; the user is told).
 - `space_around_table_append_operator` reads backwards: `true` is the
   exception `t[#t+1]`; luna's default is `false` (the form's answer was
   `t[#t + 1]`).

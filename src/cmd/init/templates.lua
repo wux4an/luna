@@ -21,6 +21,10 @@ version = "0.1.0"
 # paths = ["tests", "src"]
 # timeout = 60                # seconds per file; 0 = none
 # jobs = 0                    # files in parallel; 0 = the number of cores
+#
+# [fmt]                       # luna fmt: any option of its style (docs/specs/luna-fmt.md)
+# indent_size = 2
+# max_line_length = 80
 ]]):format(name)},
         {"README.md", ([[
 # %s
@@ -32,6 +36,11 @@ A Luna project.
 - `luna build` builds a static binary: `dist/%s`.
 ]]):format(name, name)},
         {".gitignore", "dist/\n"},
+        -- luna fmt's style for editors (luna fmt rewrites it from [fmt]).
+        {".editorconfig", (function()
+            local style = require("luna.cmd.fmt.style")
+            return style.editorconfig((style.resolve(nil)))
+        end)()},
         {".luarc.json", [[
 {
   "runtime.version": "Lua 5.1",
@@ -55,17 +64,17 @@ local greet = {}
 ---@param name string
 ---@return string
 function greet.hello(name)
-    return ("Hello, %s!"):format(name)
+  return ("Hello, %s!"):format(name)
 end
 
 return greet
 ]]},
         {"tests/greet_test.lua", [[
-local greet = require("greet")
 local test = require("@std.test")
+local greet = require("greet")
 
 test("greets by name", function()
-    test.eq(greet.hello("Luna"), "Hello, Luna!")
+  test.eq(greet.hello("Luna"), "Hello, Luna!")
 end)
 ]]},
     }

@@ -16,7 +16,7 @@ init() { (cd "$1" && shift && env -i LUNA_CACHE_DIR="$cache" "$luna" init "$@");
 # --- a new project works right away ---------------------------------------------
 if log="$(init "$out" app 2>&1)"; then
     missing=""
-    for f in Luna.toml README.md .gitignore .luarc.json src/main.lua src/greet.lua tests/greet_test.lua \
+    for f in Luna.toml README.md .gitignore .editorconfig .luarc.json src/main.lua src/greet.lua tests/greet_test.lua \
              .git/HEAD .git/config .git/description .git/info/exclude; do
         [ -f "$out/app/$f" ] || missing="$missing $f"
     done
@@ -33,6 +33,10 @@ else fail "init app" "$log"; fi
 
 got="$(cd "$out/app" && env -i "$luna" run src/main.lua 2>&1)"
 [ "$got" = "Hello, world!" ] && pass "the new project runs" || fail "the new project runs" "$got"
+
+got="$(cd "$out/app" && env -i "$luna" fmt --check 2>&1)"
+[ $? -eq 0 ] && pass "the new project is already formatted (luna fmt --check)" \
+    || fail "the new project is already formatted (luna fmt --check)" "$got"
 got="$(cd "$out/app" && env -i "$luna" run src/main.lua Luna 2>&1)"
 [ "$got" = "Hello, Luna!" ] && pass "the new project reads its arguments" || fail "the new project reads its arguments" "$got"
 if got="$(cd "$out/app" && env -i "$luna" test tests 2>&1)"; then

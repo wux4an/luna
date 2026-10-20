@@ -186,6 +186,7 @@ return {
     ["{path} created"] = "{path} créé",
     ["{path} is already a project (it has a {file})"] = "{path} est déjà un projet (il a un {file})",
     ["{path} is already inside the project at {project}"] = "{path} est déjà dans le projet {project}",
+    ["{path} is not luna's and says another style for: {keys}"] = "{path} n'est pas de luna et dit un autre style pour : {keys}",
     ["{path} removed"] = "{path} supprimé",
     ["{path}: does not parse: left as it is"] = "{path} : illisible : laissé tel quel",
     ["{path}: formatting it again kept changing it: left as it is (luna's bug)"] = "{path} : le reformater le changeait encore : laissé (bogue de luna)",

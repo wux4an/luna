@@ -95,6 +95,36 @@ local function stdin(options, luna)
     end
 end
 
+-- The project's .editorconfig: luna's own (its header) or none is written
+-- from the style (never with --check); one of the project's is left alone,
+-- with a warning naming the Lua keys that say another style.
+local function editorconfig(root, options, check)
+    local style = require("luna.cmd.fmt.style")
+    local path = root .. "/.editorconfig"
+    local wanted = style.editorconfig(options)
+    local text = fs.read(path)
+    if not text or text:sub(1, #style.HEADER) == style.HEADER then
+        if text ~= wanted and not check then write(path, wanted) end
+        return
+    end
+    -- Keys of the sections that reach Lua files ([*], [*.lua]).
+    local section, differ = nil, {}
+    for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+        local name = line:match("^%s*%[(.-)%]%s*$")
+        if name then
+            section = name
+        elseif section == "*" or section == "*.lua" then
+            local key, value = line:match("^%s*([%w_]+)%s*=%s*(.-)%s*$")
+            if key and options[key] and value:lower() ~= options[key] then differ[#differ + 1] = key end
+        end
+    end
+    if #differ > 0 then
+        table.sort(differ)
+        ui.warn(t("{path} is not luna's and says another style for: {keys}",
+            {path = from_cwd(path), keys = table.concat(differ, ", ")}), "W0901")
+    end
+end
+
 local function fmt(options)
     local project
     local root = config.find(".")
@@ -107,6 +137,7 @@ local function fmt(options)
     local formatter, luna = style.resolve(project and project.fmt)
     if #options.paths == 1 and options.paths[1] == "-" then return stdin(formatter, luna) end
 
+    if root then editorconfig(root, formatter, options.check) end
     local paths = #options.paths > 0 and options.paths or {root and from_cwd(root) or "."}
     local files = collect(paths, root, project and project.fmt.exclude)
     local results, err = require("luna.cmd.fmt.format").files(files, formatter)

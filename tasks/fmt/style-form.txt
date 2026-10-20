@@ -108,6 +108,7 @@ space_before_inline_comment                 x = 1 -- note: spaces before "--"   
 space_after_comment_dash                    --note vs -- note           true | false
   proposal: true
   answer: true
+  (implementation: `true` also rewrites ---@param as --- @param; the default is false, comments as written)
 
 
 E. Alignment (aligned columns move whole blocks when one line changes)
@@ -139,6 +140,7 @@ F. Blank lines
 --------------
 line_space_after_function_statement   blank lines after a function       fixed(N) | min(N) | max(N) | keep
   proposal: fixed(1)
+  (implementation: N counts line breaks, so one blank line is fixed(2), the default)
   answer:
 line_space_around_block               blank lines at the start and end of a block   fixed(N) | keep
   proposal: fixed(1) (that is: none inside the block's edges)
