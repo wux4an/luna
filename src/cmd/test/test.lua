@@ -128,13 +128,13 @@ local function test(options)
             if slot.timed_out then
                 -- Whatever it reported before the kill is lost with the report.
                 passed, failed, failures = 0, 1, {}
-                extra = t("timed out after {seconds} s", {seconds = timeout})
+                extra = "[E0803] " .. t("timed out after {seconds} s", {seconds = timeout})
             elseif not passed then
                 passed, failed, failures = 0, 1, {}
-                extra = t("exited without reporting ({how})", {how = how})
+                extra = "[E0804] " .. t("exited without reporting ({how})", {how = how})
             elseif not result.ok and failed == 0 then
                 failed = 1
-                extra = t("exited with {how}", {how = how})
+                extra = "[E0802] " .. t("exited with {how}", {how = how})
             end
             failures = failures or {}
             if extra then
@@ -219,6 +219,7 @@ local function test(options)
                     or ("  %s › %s"):format(failure.file, failure.name)
                 lines[#lines + 1] = "      " .. (failure.message:match("^[^\n]*") or "")
             end
+            lines[#lines + 1] = "  = note: `luna --explain E0801`"
             io.stdout:write(table.concat(lines, "\n"), "\n")
         end
         local others = (total_skipped > 0 and t(", {n} skipped", {n = total_skipped}) or "")
