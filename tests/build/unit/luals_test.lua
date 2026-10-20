@@ -70,6 +70,24 @@ test("check: a file is checked alone, with its directory's modules", function()
     for _, d in ipairs(diagnostics) do test.ok(d.file:find("fixtures/std/main.lua", 1, true), d.file) end
 end)
 
+test("check: a file is checked with what it requires, not its whole directory", function()
+    -- A sibling not required is never loaded by `luna run`: its global is
+    -- not there, and LuaLS must not see it (nor spend time on it).
+    local dir = assert(fs.temp_dir())
+    assert(fs.write(dir .. "/main.lua", 'local util = require("lib.util")\nhelper()\nutil.twice("x")\n'))
+    assert(fs.write(dir .. "/lib/util.lua", "---@param n number\nlocal function twice(n) return n * 2 end\n"
+        .. "return {twice = twice}\n", {parents = true}))
+    assert(fs.write(dir .. "/other.lua", "function helper() end\n"))
+    local codes = {}
+    for _, d in ipairs(assert(luals.check(dir .. "/main.lua", {cache = false}))) do
+        codes[#codes + 1] = d.code .. ":" .. d.line
+        test.eq(d.file, dir .. "/main.lua")
+    end
+    table.sort(codes)
+    test.eq(codes, {"param-type-mismatch:3", "undefined-global:2"})
+    fs.remove(dir, {recursive = true})
+end)
+
 test("check: a missing path, an error with a message", function()
     local diagnostics, message = luals.check("tests/luals/fixtures/nope")
     test.eq(diagnostics, nil)

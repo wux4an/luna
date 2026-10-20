@@ -91,33 +91,76 @@ local function ignored(name, ignore)
     return false
 end
 
--- The cache key of a check: luna and LuaLS (their files' sizes and
--- mtimes, as luna build's cache does for the runtime), the settings and
--- the language, and the content of every Lua file the check can read (the
--- whole directory: a file's diagnostics depend on the modules it uses).
--- Nil when the check reads modules outside `dir` (a `..` in `paths`).
-local function cache_key(home, dir, settings, locale)
-    for _, p in ipairs(settings["runtime.path"]) do
-        if p:find("..", 1, true) then return nil end
-    end
-    local exe = fs.stat(internal.self_exe())
-    if not exe then return nil end
-    local parts = {"luna-lint-1", version_of(home), locale, canonical(settings), exe.size .. ":" .. exe.mtime}
-    for entry in fs.walk(home .. "/luna") do
-        local info = entry.type == "file" and fs.stat(entry.path)
-        if info then parts[#parts + 1] = entry.path .. ":" .. info.size .. ":" .. info.mtime end
-    end
-    local ignore = settings["workspace.ignoreDir"]
+-- The Lua files of a directory a check reads (and its .luarc.json), as
+-- LuaLS skips them: nil when the walk fails.
+local function directory_files(dir, ignore)
+    local list = {}
     for entry in fs.walk(dir) do
         if entry.err then return nil end
         if entry.type == "dir" and ignored(entry.name, ignore) then
             entry:skip()
         elseif entry.type == "file" and (entry.name:match("%.lua$") or entry.name:match("^%.luarc%.jsonc?$")) then
-            local text = fs.read(entry.path)
-            if not text then return nil end
-            parts[#parts + 1] = entry.path
-            parts[#parts + 1] = text
+            list[#list + 1] = entry.path
         end
+    end
+    return list
+end
+
+-- What the check of one file reads: the file, the modules it requires
+-- (literal requires, followed as `luna run` finds them through `paths`,
+-- relative to `dir`) and the directory's .luarc.json. Nil when `paths`
+-- reaches outside `dir`: then the whole directory is checked.
+local function file_closure(file, dir, paths)
+    for _, p in ipairs(paths) do
+        if p:find("..", 1, true) or p:sub(1, 1) == "/" then return nil end
+    end
+    local list, seen, queue = {}, {[file] = true}, {file}
+    while #queue > 0 do
+        local current = table.remove(queue, 1)
+        list[#list + 1] = current
+        local text = fs.read(current)
+        local compiled = text and internal.compile(text, "@" .. current)
+        for _, required in ipairs(type(compiled) == "table" and compiled.requires or {}) do
+            local name = required.name
+            if not name:match("^@?std%.") and not name:find("..", 1, true) then
+                local relative = name:gsub("%.", "/"):gsub("%%", "%%%%")
+                for _, p in ipairs(paths) do
+                    local candidate = dir .. "/" .. p:gsub("%?", relative)
+                    if fs.is_file(candidate) then
+                        if not seen[candidate] then
+                            seen[candidate] = true
+                            queue[#queue + 1] = candidate
+                        end
+                        break
+                    end
+                end
+            end
+        end
+    end
+    for _, name in ipairs({".luarc.json", ".luarc.jsonc"}) do
+        if fs.is_file(dir .. "/" .. name) then list[#list + 1] = dir .. "/" .. name end
+    end
+    return list
+end
+
+-- The cache key of a check: luna and LuaLS (their files' sizes and
+-- mtimes, as luna build's cache does for the runtime), the settings, the
+-- language, the directory, and the content of every file the check reads.
+local function cache_key(home, dir, files, settings, locale)
+    local exe = fs.stat(internal.self_exe())
+    if not exe then return nil end
+    local parts = {"luna-lint-2", version_of(home), locale, canonical(settings), exe.size .. ":" .. exe.mtime, dir}
+    for entry in fs.walk(home .. "/luna") do
+        local info = entry.type == "file" and fs.stat(entry.path)
+        if info then parts[#parts + 1] = entry.path .. ":" .. info.size .. ":" .. info.mtime end
+    end
+    local sorted = {unpack(files)}
+    table.sort(sorted)
+    for _, file in ipairs(sorted) do
+        local text = fs.read(file)
+        if not text then return nil end
+        parts[#parts + 1] = file
+        parts[#parts + 1] = text
     end
     return internal.sha256(table.concat(parts, "\0"))
 end
@@ -183,8 +226,18 @@ function luals.check(path, opts)
     end
     local settings = luals.settings(home, opts)
     local locale = opts.locale or "en-us"
+    -- One file: LuaLS checks every file of its workspace, so the workspace
+    -- is a copy of what the file reads, not its whole directory (the
+    -- repository's root, say).
+    local files = only and file_closure(only, dir, settings["runtime.path"])
+    local copied = files ~= nil
+    files = files or directory_files(dir, settings["workspace.ignoreDir"])
+    local outside = false
+    for _, p in ipairs(settings["runtime.path"]) do
+        if p:find("..", 1, true) then outside = true end
+    end
     local cache = require("luna.cmd.build.runtime").cache_dir()
-    local key = opts.cache ~= false and cache and cache_key(home, dir, settings, locale)
+    local key = opts.cache ~= false and cache and files and not outside and cache_key(home, dir, files, settings, locale)
     local cached = key and cache .. "/luals/lint-" .. key .. ".json"
     local decoded = cached and fs.is_file(cached) and json.decode(fs.read(cached) or "")
     if type(decoded) == "table" then return report(decoded, only) end
@@ -197,7 +250,20 @@ function luals.check(path, opts)
         fs.remove(run, {recursive = true})
         return nil, write_err
     end
-    local result, run_err = process.run({home .. "/bin/lua-language-server", "--check=" .. dir,
+    local checked = dir
+    if copied then
+        checked = run .. "/workspace"
+        for _, file in ipairs(files) do
+            local copy = checked .. file:sub(#dir + 1)
+            local text = fs.read(file)
+            local made, copy_err = text and fs.write(copy, text, {parents = true})
+            if not made then
+                fs.remove(run, {recursive = true})
+                return nil, copy_err or t("cannot read {path}", {path = file})
+            end
+        end
+    end
+    local result, run_err = process.run({home .. "/bin/lua-language-server", "--check=" .. checked,
         "--check_format=json", "--checklevel=Hint", "--configpath=" .. config,
         "--logpath=" .. run, "--metapath=" .. meta, "--locale=" .. locale},
         {timeout = opts.timeout or 600})
@@ -216,6 +282,16 @@ function luals.check(path, opts)
     decoded, decode_err = json.decode(text)
     if type(decoded) ~= "table" then
         return nil, t("LuaLS's report cannot be read: {message}", {message = tostring(decode_err)})
+    end
+    if copied then
+        -- The copies' names back to the files'.
+        local renamed = {}
+        for uri, list in pairs(decoded) do
+            local file = from_uri(uri)
+            if file:sub(1, #checked + 1) == checked .. "/" then file = dir .. file:sub(#checked + 1) end
+            renamed["file://" .. file:gsub("%%", "%%25")] = list
+        end
+        decoded, text = renamed, json.encode(renamed)
     end
     -- Written atomically: a check running at the same time reads the
     -- whole report or none. A cache that cannot be written is no error.
