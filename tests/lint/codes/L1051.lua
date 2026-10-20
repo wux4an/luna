@@ -12,3 +12,5 @@ local function work(n) return n + limit end --! L1051
 async.thread(work, 1)
 local other = {thread = function(fn) return fn end}
 other.thread(function() return limit end)
+local scope = async.scope()
+scope:run(function() return limit end)
