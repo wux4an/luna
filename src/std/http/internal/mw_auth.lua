@@ -306,7 +306,11 @@ function M.file_store(dir)
     end
     function store.set(id, value, ttl)
         local now = os.time()
-        fs.write(file(id), json.encode({value = value, expires = now + ttl}), {atomic = true, mode = "600"})
+        -- A session that cannot be saved is an error of the request (a 500
+        -- that is logged), never a user logged out without a word.
+        local ok, message = fs.write(file(id), json.encode({value = value, expires = now + ttl}),
+                                     {atomic = true, mode = "600"})
+        if not ok then error("middleware.file_store: " .. message, 0) end
         if now - swept >= 3600 then pcall(sweep, now) end
     end
     function store.delete(id) fs.remove(file(id)) end
