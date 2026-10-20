@@ -13,11 +13,34 @@ for tag, index in pairs(plural_data.locales) do
     rules_by_tag[tag:lower()] = plural_data.rules[index]
 end
 
--- "es_PA.UTF-8@euro" -> "es-PA"; nil when it is no tag.
-local function normalize(tag)
-    tag = tag:gsub("[.@].*$", ""):gsub("_", "-")
-    if not tag:match("^%a%a%a?[%w%-]*$") then return nil end
-    return tag
+-- Scripts a POSIX locale names with its @modifier.
+local MODIFIER_SCRIPTS = {latin = "Latn", cyrillic = "Cyrl", devanagari = "Deva", arabic = "Arab"}
+
+-- A locale name as a tag: language (2 or 3 letters), then a script (4
+-- letters) and a region (2 letters or 3 digits), each optional:
+-- "es_PA.UTF-8" -> "es-PA", "sr_RS@latin" -> "sr-Latn-RS",
+-- "zh_Hant_TW" -> "zh-Hant-TW"; nil when it is not one ("C", "POSIX",
+-- "english", "en-").
+local function normalize(name)
+    local modifier = name:match("@(%a+)")
+    local base = name:gsub("@.*$", ""):gsub("%..*$", "")
+    local parts = {}
+    for part in (base:gsub("_", "-") .. "-"):gmatch("([^-]*)-") do parts[#parts + 1] = part end
+    local language = parts[1] and parts[1]:match("^%a%a%a?$")
+    if not language then return nil end
+    local tag, i = {language:lower()}, 2
+    if parts[i] and parts[i]:match("^%a%a%a%a$") then
+        tag[#tag + 1] = parts[i]:sub(1, 1):upper() .. parts[i]:sub(2):lower()
+        i = i + 1
+    elseif modifier and MODIFIER_SCRIPTS[modifier:lower()] then
+        tag[#tag + 1] = MODIFIER_SCRIPTS[modifier:lower()]
+    end
+    if parts[i] and (parts[i]:match("^%a%a$") or parts[i]:match("^%d%d%d$")) then
+        tag[#tag + 1] = parts[i]:upper()
+        i = i + 1
+    end
+    if parts[i] ~= nil then return nil end
+    return table.concat(tag, "-")
 end
 
 -- The rule of a tag, else of its shorter forms (es-419 -> es), else nil.
@@ -40,8 +63,13 @@ local function operands(value)
     local s = value
     if type(value) == "number" then
         if value ~= value or value == math.huge or value == -math.huge then return nil end
-        s = (value % 1 == 0 and math.abs(value) < 2 ^ 53) and ("%d"):format(value) or ("%.15g"):format(value)
-        if s:find("e") then return nil end
+        -- Digits without an exponent, whatever the size (1e-7, 2^60, 1e20).
+        if value % 1 == 0 then
+            s = ("%.0f"):format(value)
+        else
+            s = ("%.15g"):format(value)
+            if s:find("e") then s = ("%.20f"):format(value):gsub("0+$", "") end
+        end
     elseif type(value) ~= "string" then
         return nil
     end
@@ -121,7 +149,7 @@ function i18n.locale(getenv)
         if value and value ~= "" then break end
         value = nil
     end
-    if not value or value:match("^C[.@]") or value == "C" or value == "POSIX" then return {} end
+    if not value then return {} end
     local tag = normalize(value)
     if not tag then return {} end
     return forms(tag)
@@ -195,7 +223,12 @@ function i18n.new(catalogs, opts)
             error(("i18n.new: catalogs: a table per language tag expected, got %s for %s"):format(
                 type(catalog), tostring(tag)), 2)
         end
-        by_tag[tag:gsub("_", "-"):lower()] = {tag = tag:gsub("_", "-"), catalog = catalog}
+        local normal = normalize(tag)
+        if not normal then error(("i18n.new: catalogs: %q is not a language tag"):format(tag), 2) end
+        if by_tag[normal:lower()] then
+            error(("i18n.new: catalogs: %s and %s are the same tag"):format(by_tag[normal:lower()].given, tag), 2)
+        end
+        by_tag[normal:lower()] = {tag = normal, given = tag, catalog = catalog}
     end
     opts = opts or {}
     if type(opts) ~= "table" then error(("bad argument #2 to 'i18n.new' (table expected, got %s)"):format(type(opts)), 2) end
@@ -236,8 +269,16 @@ function i18n.new(catalogs, opts)
             end
         end
     end
-    local rule = catalog and type(catalog.plural) == "function" and catalog.plural
-        or function(n) return i18n.plural(language, n) end
+    local own = catalog and type(catalog.plural) == "function" and catalog.plural
+    -- A category for any n, never a raise: "other" when n is no number.
+    local function rule(n)
+        local ok, category = pcall(own or i18n.plural, own and n or language, n)
+        return ok and category or "other"
+    end
+    local function source_category(n)
+        local ok, category = pcall(i18n.plural, source, n)
+        return ok and category or "other"
+    end
 
     local t = {locale = locale, language = language}
 
@@ -266,7 +307,7 @@ function i18n.new(catalogs, opts)
             text = entry
         end
         if not text then
-            text = i18n.plural(source, n) == "one" and one or other
+            text = source_category(n) == "one" and one or other
         end
         return fill(text, all)
     end

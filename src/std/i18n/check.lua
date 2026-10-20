@@ -6,8 +6,10 @@ local check_module = {}
 
 local CATEGORIES = {zero = true, one = true, two = true, few = true, many = true, other = true}
 local CHECK_OPTIONS = {source = true, names = true, width = true, tolerance = true}
+-- Lua 5.1's escapes (the runtime's): \x and \z are 5.2's, so "\x41" is
+-- "x41" here, as luna reads it.
 local ESCAPES = {a = "\a", b = "\b", f = "\f", n = "\n", r = "\r", t = "\t", v = "\v",
-    ["\\"] = "\\", ['"'] = '"', ["'"] = "'", ["\n"] = "\n"}
+    ["\\"] = "\\", ['"'] = '"', ["'"] = "'"}
 
 -- The end of a long bracket opened at `at` ("[[", "[==["): the position
 -- after its closing, and the text inside; nil when `at` opens none.
@@ -17,8 +19,10 @@ local function long_bracket(src, at)
     local open_end = at + #eq + 2
     local close_at, close_end = src:find("]" .. eq .. "]", open_end, true)
     if not close_at then return #src + 1, src:sub(open_end) end
-    local body = src:sub(open_end, close_at - 1):gsub("^\r?\n", "")
-    return close_end + 1, body
+    -- Lua reads any line break (\n, \r\n, \n\r, \r) as "\n", and skips one
+    -- right after the opening bracket.
+    local body = src:sub(open_end, close_at - 1):gsub("\r\n", "\n"):gsub("\n\r", "\n"):gsub("\r", "\n")
+    return close_end + 1, (body:gsub("^\n", ""))
 end
 
 -- A quoted string's value (Lua's escapes) and the position after it.
@@ -27,18 +31,18 @@ local function quoted(src, at)
     while pos <= #src do
         local c = src:sub(pos, pos)
         if c == quote then return table.concat(out), pos + 1 end
-        if c == "\n" then break end
+        if c == "\n" or c == "\r" then break end
         if c == "\\" then
             local e = src:sub(pos + 1, pos + 1)
             if ESCAPES[e] then
                 out[#out + 1], pos = ESCAPES[e], pos + 2
+            elseif e == "\n" or e == "\r" then
+                -- An escaped line break, of any kind, is "\n".
+                local pair = src:sub(pos + 1, pos + 2)
+                out[#out + 1], pos = "\n", pos + ((pair == "\r\n" or pair == "\n\r") and 3 or 2)
             elseif e:match("%d") then
                 local digits = src:match("^%d%d?%d?", pos + 1)
                 out[#out + 1], pos = string.char(tonumber(digits) % 256), pos + 1 + #digits
-            elseif e == "x" and src:match("^%x%x", pos + 2) then
-                out[#out + 1], pos = string.char(tonumber(src:sub(pos + 2, pos + 3), 16)), pos + 4
-            elseif e == "z" then
-                pos = src:find("[^%s]", pos + 2) or #src + 1
             else
                 out[#out + 1], pos = e, pos + 2
             end
@@ -142,24 +146,29 @@ local function scan(src, names, found)
     end
 end
 
--- Every .lua file of `source` (a file, a directory, or a list of them).
+-- Every .lua file of `source` (a file, a directory, or a list of them),
+-- links followed; and the paths that could not be read, with why.
 local function source_files(source, fs)
-    local files = {}
+    local files, unreadable = {}, {}
     local list = type(source) == "table" and source or {source}
     for _, item in ipairs(list) do
-        if type(item) ~= "string" then error("i18n.check: source: paths expected", 3) end
         local stat, message = fs.stat(item)
         if not stat then error(("i18n.check: source: %s"):format(tostring(message)), 3) end
         if stat.type == "dir" then
-            for entry in fs.walk(item) do
-                if entry.type == "file" and entry.name:match("%.lua$") then files[#files + 1] = entry.path end
+            for entry in fs.walk(item, {follow = true}) do
+                if entry.err then
+                    unreadable[#unreadable + 1] = {entry.path, entry.err}
+                elseif entry.name:match("%.lua$") and (entry.type == "file"
+                    or entry.type == "link" and fs.is_file(entry.path)) then
+                    files[#files + 1] = entry.path
+                end
             end
         else
             files[#files + 1] = item
         end
     end
     table.sort(files)
-    return files
+    return files, unreadable
 end
 
 -- The placeholders of a text, as a sorted set and as "{a} {b}".
@@ -181,9 +190,10 @@ local function show(text)
     return '"' .. text:gsub('[\\"]', "\\%0"):gsub("\n", "\\n"):gsub("\t", "\\t"):gsub("\r", "\\r") .. '"'
 end
 
--- The lines of a text as it shows, placeholders taken out.
+-- The lines of a text as it shows, placeholders taken out: escaped braces
+-- are set aside first, so "{{name}}" counts as the 6 columns it shows.
 local function lines(text)
-    local plain = text:gsub("{{", "{"):gsub("}}", "}"):gsub("{[%a_][%w_]*}", "")
+    local plain = text:gsub("{{", "\1"):gsub("}}", "\2"):gsub("{[%a_][%w_]*}", ""):gsub("\1", "{"):gsub("\2", "}")
     local list = {}
     for line in (plain .. "\n"):gmatch("([^\n]*)\n") do list[#list + 1] = line end
     return list
@@ -225,20 +235,47 @@ local function check(catalogs, opts)
     if type(tolerance) ~= "number" or tolerance < 0 then
         error("i18n.check: tolerance: a number of 0 or more expected", 2)
     end
+    if opts.width ~= nil and type(opts.width) ~= "boolean" then
+        error("i18n.check: width: a boolean expected", 2)
+    end
+    if opts.names ~= nil then
+        local ok = type(opts.names) == "table" and #opts.names > 0
+        for _, name in ipairs(type(opts.names) == "table" and opts.names or {}) do
+            ok = ok and type(name) == "string" and name:match("^[%a_][%w_]*[%w_.]*$") ~= nil
+        end
+        if not ok then error("i18n.check: names: a list of names (\"t\", \"i18n.t\") expected", 2) end
+    end
+    if opts.source ~= nil then
+        local ok = type(opts.source) == "string" or type(opts.source) == "table"
+        for _, item in ipairs(type(opts.source) == "table" and opts.source or {}) do
+            ok = ok and type(item) == "string"
+        end
+        if not ok then error("i18n.check: source: a path or a list of paths expected", 2) end
+    end
     local utf8 = require("@std.utf8")
-    local found
+    local found, unreadable_sources
     if opts.source ~= nil then
         local fs = require("@std.fs")
         found = {}
-        for _, file in ipairs(source_files(opts.source, fs)) do
-            local src = fs.read(file)
-            if src then scan(src, opts.names or {"t"}, found) end
+        local files
+        files, unreadable_sources = source_files(opts.source, fs)
+        for _, file in ipairs(files) do
+            local src, err = fs.read(file)
+            if src then
+                scan(src, opts.names or {"t"}, found)
+            else
+                unreadable_sources[#unreadable_sources + 1] = {file, err}
+            end
         end
     end
 
     local problems = {}
     local function problem(language, text, message)
         problems[#problems + 1] = {language, text, ("%s: %s: %s"):format(language, show(text), message)}
+    end
+    -- A source no one can read hides its texts: never a silent pass.
+    for _, item in ipairs(unreadable_sources or {}) do
+        problem("source", item[1], "cannot read: " .. tostring(item[2]))
     end
 
     -- A translation against its source text: lines and widths.
@@ -251,7 +288,9 @@ local function check(catalogs, opts)
         end
         for i = 1, #got do
             local wide, source_width = utf8.width(got[i]), utf8.width(want[i])
-            local limit = math.max(math.ceil(source_width * (1 + tolerance)), source_width + (tolerance > 0 and 2 or 0))
+            -- In integers where it matters: 30 * 1.1 is 33.000000000000004.
+            local slack = math.ceil(source_width * tolerance - 1e-9)
+            local limit = source_width + math.max(slack, tolerance > 0 and 2 or 0)
             if wide > limit then
                 problem(language, key, ("line %d%s is %d columns, at most %d (the source %d)"):format(
                     i, what, wide, limit, source_width))
@@ -285,8 +324,9 @@ local function check(catalogs, opts)
                     problem(language, key, "not a plural in the source, a string expected")
                 else
                     if entry.other == nil then problem(language, key, "a plural without other") end
-                    local source_set, source_list = placeholders(type(forms_of) == "table"
-                        and forms_of[1] .. " " .. forms_of[2] or key)
+                    -- {n} is always there: t.plural fills it with the count.
+                    local source_set, source_list = placeholders("{n} " .. (type(forms_of) == "table"
+                        and forms_of[1] .. " " .. forms_of[2] or key))
                     local categories = {}
                     for category in pairs(entry) do categories[#categories + 1] = tostring(category) end
                     table.sort(categories)
