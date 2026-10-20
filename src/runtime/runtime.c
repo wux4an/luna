@@ -510,9 +510,17 @@ int luna_runtime_main(const char *progname, int argc, const char **argv,
     int status = load(L, data);
     int while_loading = status != 0;
     if (status == 0) {
-        for (int i = 1; i < argc; ++i)
-            lua_pushstring(L, argv[i]);
-        status = lua_pcall(L, argc - 1, 0, 1);
+        /* The arguments are the chunk's `...`: room for them first (a Lua
+         * state starts with LUA_MINSTACK slots), as lua.c does. */
+        if (!lua_checkstack(L, argc + LUA_MINSTACK)) {
+            lua_pop(L, 1);
+            lua_pushliteral(L, "too many arguments to script");
+            status = LUA_ERRRUN;
+        } else {
+            for (int i = 1; i < argc; ++i)
+                lua_pushstring(L, argv[i]);
+            status = lua_pcall(L, argc - 1, 0, 1);
+        }
     }
     if (status != 0) {
         const char *message = lua_tostring(L, -1);

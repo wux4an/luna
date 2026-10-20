@@ -21,6 +21,13 @@ if [ $? -ne 0 ] && echo "$got" | grep -q "boom" && echo "$got" | grep -q "traceb
     pass "luna run: error with a traceback and exit code != 0"
 else fail "luna run: error with a traceback and exit code != 0" "$got"; fi
 
+# Arguments go to the script's `...`: any number of them (the Lua stack
+# has room for 20 at first: luna once crashed past about 40).
+printf 'print(select("#", ...), select(1000, ...), #arg)\n' > "$out/many.lua"
+got="$(env -i "$luna" run "$out/many.lua" $(seq 1 1000) 2>&1)"
+[ "$got" = "$(printf '1000\t1000\t1000')" ] && pass "luna run: a thousand arguments" \
+    || fail "luna run: a thousand arguments" "$got"
+
 got="$(env -i "$luna" run "$out/missing.lua" 2>&1)"
 if [ $? -ne 0 ] && echo "$got" | grep -q "^luna: cannot open .*missing.lua"; then
     pass "luna run: a missing script is an error with exit code != 0"
