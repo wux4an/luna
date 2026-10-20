@@ -352,6 +352,27 @@ finds on the failing line. Levels go in `Luna.toml`'s `[lint]`;
 `LUNA_LINT=off` turns it off. Every code is listed in
 [`docs/errors.md`](docs/errors.md).
 
+### Formatting
+
+`luna fmt` writes Lua in one style (2 spaces, 120 columns, double
+quotes, parentheses on every call), strict as gofmt: the same code always
+comes out the same way. The formatter is EmmyLuaCodeStyle, inside the
+LuaLS luna compiles; a project changes any option in `Luna.toml`, and
+luna writes `.editorconfig` so editors agree.
+
+```sh
+luna fmt                 # rewrite the project
+luna fmt --check         # CI: list what would change, exit 1
+luna fmt - < a.lua       # stdin to stdout, for editors
+```
+
+```toml
+[fmt]
+indent_size = 4
+max_line_length = 100
+exclude = ["vendor"]
+```
+
 ### Watch mode
 
 `luna run --watch` restarts the program when a file **it loaded** changes:
@@ -415,8 +436,8 @@ expect breaking changes.
 
 | | |
 |---|---|
-| ✅ Done | `luna run` and `luna test` (with `--watch`, snapshots, `--bench`), `luna build` (projects, several targets, reproducible), `luna init`, `luna lint` (LuaLS with luna's lints, `--fix`, error codes, `luna --explain`), `luna cc`/`c++` and LLVM tools, luna and `@std.cli` in Spanish, Portuguese, French, Italian, Romanian and Catalan (`LUNA_LANG`), 58 `@std` modules (system, data, crypto, text and formats, the toolbox: `regex`, `peg`, `datetime`, `tty`, `cli`, `log`…, `async`, `net`, `url`, `tls`, `compress`, `http`, `archive`, `sqlite`, `sql` and `i18n`), Linux amd64/arm64/rv64, self-hosting |
-| 🚧 Next | `luna fmt`, `lsp` and `doc` on LuaLS (already compiled by luna for every Linux target); then `luna task`, `tidy` and `add` |
+| ✅ Done | `luna run` and `luna test` (with `--watch`, snapshots, `--bench`), `luna build` (projects, several targets, reproducible), `luna init`, `luna lint` (LuaLS with luna's lints, `--fix`, error codes, `luna --explain`), `luna fmt`, `luna cc`/`c++` and LLVM tools, luna and `@std.cli` in Spanish, Portuguese, French, Italian, Romanian and Catalan (`LUNA_LANG`), 58 `@std` modules (system, data, crypto, text and formats, the toolbox: `regex`, `peg`, `datetime`, `tty`, `cli`, `log`…, `async`, `net`, `url`, `tls`, `compress`, `http`, `archive`, `sqlite`, `sql` and `i18n`), Linux amd64/arm64/rv64, self-hosting |
+| 🚧 Next | `luna lsp` and `doc` on LuaLS (already compiled by luna for every Linux target); then `luna task`, `tidy` and `add` |
 | 🗺️ Planned | the rest of `@std` (a GUI; the beta), Windows, macOS and WebAssembly targets |
 
 Feature specs live in [`docs/specs/`](docs/specs/).
