@@ -60,6 +60,8 @@ function luals.settings(home, opts)
         ["runtime.pathStrict"] = true,
         ["workspace.library"] = {home .. "/luna/library"},
         ["runtime.plugin"] = home .. "/luna/plugin.lua",
+        -- `_` and `_name` mark a value kept on purpose (L3001's advice).
+        ["diagnostics.unusedLocalExclude"] = {"_*"},
     }
     if opts.globals and #opts.globals > 0 then settings["diagnostics.globals"] = opts.globals end
     if opts.ignore and #opts.ignore > 0 then settings["workspace.ignoreDir"] = opts.ignore end
@@ -144,7 +146,8 @@ local function report(decoded, only)
                 diagnostics[#diagnostics + 1] = {file = file, line = d.range.start.line + 1,
                     column = d.range.start.character + 1, end_line = d.range["end"].line + 1,
                     end_column = d.range["end"].character, code = d.code, severity = d.severity,
-                    message = d.message}
+                    message = d.message, fix = type(d.data) == "table" and type(d.data.fix) == "string"
+                    and d.data.fix or nil}
             end
         end
     end
@@ -158,8 +161,9 @@ end
 
 ---The diagnostics of `path` (a directory: every Lua file under it; a
 ---file: that file, with its directory's modules), sorted by file and
----line: `{file, line, column, code, severity, message}` (lines and columns
----from 1); nil and a message when LuaLS cannot run or its report cannot
+---line: `{file, line, column, end_line, end_column, code, severity, message,
+---fix}` (lines and columns from 1, columns in UTF-16 units as LSP's; `fix`:
+---the text that replaces the range, when the lint gives one); nil and a message when LuaLS cannot run or its report cannot
 ---be read. A check of unchanged files with the same settings reads the
 ---cached report and starts no LuaLS (`cache = false`: always run it).
 ---@param path string

@@ -18,7 +18,8 @@ return function(uri, callback)
         if #args ~= 2 or args[2].type == "call" or args[2].type == "varargs" then return end
         local t = lint.text(uri, args[1])
         if not t:match("^[%w_.]+$") then return end
-        callback({start = call.start, finish = call.finish, message = lint.message("table-insert-append",
-            lint.text(uri, call), ("%s[#%s + 1] = %s"):format(t, t, lint.text(uri, args[2])))})
+        local better = ("%s[#%s + 1] = %s"):format(t, t, lint.text(uri, args[2]))
+        callback({start = call.start, finish = call.finish, data = {fix = better},
+            message = lint.message("table-insert-append", lint.text(uri, call), better)})
     end)
 end

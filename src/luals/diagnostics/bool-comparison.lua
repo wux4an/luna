@@ -18,7 +18,11 @@ return function(uri, callback)
         local positive = (literal[1] == true) == (op == "==")
         local text = lint.text(uri, other)
         local better = positive and text or (other.type:match("^get") and "not " .. text or "not (" .. text .. ")")
+        local parent = source.parent
+        local op2 = parent and parent.op and parent.op.type
+        local safe = not (parent and (parent.type == "unary" or (parent.type == "binary" and op2 ~= "and" and op2 ~= "or")))
         callback({start = source.start, finish = source.finish,
-            message = lint.message("bool-comparison", tostring(literal[1]), better)})
+            message = lint.message("bool-comparison", tostring(literal[1]), better),
+            data = safe and {fix = better} or nil})
     end)
 end

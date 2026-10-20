@@ -17,7 +17,13 @@ return function(uri, callback)
         local flipped = FLIP[binary.op and binary.op.type]
         if not flipped then return end
         local better = ("%s %s %s"):format(lint.text(uri, binary[1]), flipped, lint.text(uri, binary[2]))
+        -- Fixed where the comparison keeps its grouping without the
+        -- parentheses: not as an operand of another operator than and/or.
+        local parent = source.parent
+        local op = parent and parent.op and parent.op.type
+        local safe = not (parent and (parent.type == "unary" or (parent.type == "binary" and op ~= "and" and op ~= "or")))
         callback({start = source.start, finish = source.finish,
-            message = lint.message("flippable-negation", lint.text(uri, source), better)})
+            message = lint.message("flippable-negation", lint.text(uri, source), better),
+            data = safe and {fix = better} or nil})
     end)
 end

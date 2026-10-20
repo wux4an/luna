@@ -39,9 +39,23 @@ local function lint(options)
     end
     local paths = #options.paths > 0 and options.paths or {root and from_cwd(root) or "."}
     local engine = require("luna.cmd.lint.engine")
-    local diagnostics, err, code = engine.run({paths = paths, project = project,
-        levels = levels.resolve(project and project.lint.levels, flags), language = t.language})
+    local run = {paths = paths, project = project, language = t.language,
+        levels = levels.resolve(project and project.lint.levels, flags)}
+    local diagnostics, err, code = engine.run(run)
     if not diagnostics then ui.fail("lint", err, code) end
+    if options.fix then
+        -- The safe fixes, then a new check: what is printed is what is left.
+        local count, files_or_err = require("luna.cmd.lint.fix").run(diagnostics)
+        if not count then ui.fail("lint", files_or_err, "E0001") end
+        if count > 0 then
+            if options.format ~= "json" then
+                io.stdout:write(t("luna lint: fixed {count} problem(s) in {files} file(s)",
+                    {count = count, files = files_or_err}), "\n")
+            end
+            diagnostics, err, code = engine.run(run)
+            if not diagnostics then ui.fail("lint", err, code) end
+        end
+    end
 
     local render = require("luna.cmd.diagnostics.render")
     local depth = require("@std.tty").colors(io.stdout)
@@ -87,11 +101,14 @@ return cli.command("lint [paths]...", t("Check Lua code for bugs and style (like
     format = cli.choice("--format", t("pretty (default), short (one line each) or json (one object each)"),
         {"pretty", "short", "json"}),
     list = cli.flag("--list", t("list every lint: code, name, group, default level")),
+    fix = cli.flag("--fix", t("apply the fixes lints mark safe, then report what is left")),
 }, function(ctx)
     lint({paths = ctx.args.paths or {}, warn = ctx.flags.warn or {}, allow = ctx.flags.allow or {},
-          deny = ctx.flags.deny or {}, format = ctx.flags.format or "pretty", list = ctx.flags.list})
+          deny = ctx.flags.deny or {}, format = ctx.flags.format or "pretty", list = ctx.flags.list,
+          fix = ctx.flags.fix})
 end):arg("paths", t("files and directories (default: the project, or .)"))
     :example("luna lint", t("the whole project"))
     :example("luna lint -D warnings src", t("src/, every warning an error (for CI)"))
+    :example("luna lint --fix", t("fix what can be fixed safely"))
     :epilog(t("Silence one place with a comment: ---@diagnostic disable-next-line: <name>. "
         .. "Levels for the project go in Luna.toml's [lint.levels]."))
