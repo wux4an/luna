@@ -18,7 +18,7 @@ commit; every new code with its explanation and fixture.
   - Acceptance: under `luna run`/`luna test`, a syntax or runtime error
     is printed with its code and source line; binaries unchanged.
   - Verify: tests/lint/ fixtures per code; tests/run still green.
-- [ ] **T4: luna's own errors** (ui.fail and its callers, @std.cli's usage errors, the E03–E08 and W ranges)
+- [x] **T4: luna's own errors** (ui.fail and its callers, @std.cli's usage errors, the E03–E08 and W ranges)
   - Acceptance: every error luna prints has its code; `luna --explain` knows it.
   - Verify: a fixture per code; a test that scans src/cmd for errors without a code.
 - [ ] **T5: `luna lint`** (src/cmd/lint/, luals.check options, the L ranges for LuaLS's diagnostics)
