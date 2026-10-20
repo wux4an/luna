@@ -378,7 +378,7 @@ expect breaking changes.
 | | |
 |---|---|
 | ✅ Done | `luna run` and `luna test` (with `--watch`, snapshots, `--bench`), `luna build` (projects, several targets, reproducible), `luna init`, `luna cc`/`c++` and LLVM tools, luna and `@std.cli` in Spanish, Portuguese, French, Italian, Romanian and Catalan (`LUNA_LANG`), 58 `@std` modules (system, data, crypto, text and formats, the toolbox: `regex`, `peg`, `datetime`, `tty`, `cli`, `log`…, `async`, `net`, `url`, `tls`, `compress`, `http`, `archive`, `sqlite`, `sql` and `i18n`), Linux amd64/arm64/rv64, self-hosting |
-| 🚧 Next | `luna lint`, `fmt`, `lsp` and `doc`; then `luna task`, `tidy` and `add` |
+| 🚧 Next | `luna lint`, `fmt`, `lsp` and `doc` on LuaLS (already compiled by luna for every Linux target); then `luna task`, `tidy` and `add` |
 | 🗺️ Planned | the rest of `@std` (a GUI; the beta), Windows, macOS and WebAssembly targets |
 
 Feature specs live in [`docs/specs/`](docs/specs/).

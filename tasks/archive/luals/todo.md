@@ -39,8 +39,13 @@ Every task: a failing check first, the suites it touches green
     qemu each runs an in-process script that parses, formats and
     diagnoses one file.
   - Verify: `sh tests/run.sh cross` (or `luals` with qemu present).
-- [ ] Checkpoint (every suite, cross, bootstrap, review)
-- [ ] **T7: docs** (AGENTS.md, docs/compiler.md, README.md, the spec; plan archived)
+- [x] Checkpoint (every suite, cross, bootstrap, review)
+  - 2026-10-19: every suite green except one std run that stopped after its
+    luna test part (log overwritten; not reproduced in two runs since);
+    the bootstrap reached the fixed point, and its quick run found that
+    the luals suite looked for LuaLS beside $LUNA instead of luna's
+    prefix (fixed with a commit of its own).
+- [x] **T7: docs** (AGENTS.md, docs/compiler.md, README.md, the spec; plan archived)
   - Acceptance: the companion rule, the layout, the commands, the
     gotchas found; spec status "implemented"; `tasks/luals/` to
     `tasks/archive/luals/`.

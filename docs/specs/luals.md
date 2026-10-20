@@ -1,6 +1,6 @@
 # Spec: `luals`, LuaLS compiled by luna
 
-Status: **draft** (2026-10-19), for review. Map:
+Status: **implemented** (2026-10-19). Plan and tasks: `tasks/archive/luals/`. Map:
 [`tasks/tools-map.md`](../../tasks/tools-map.md) (id `luals`).
 
 ## Objective
