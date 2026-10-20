@@ -22,66 +22,112 @@ function luals.home(prefix)
     return home
 end
 
--- A fresh directory for one run under luna's cache, and the shared meta
--- directory (LuaLS writes its standard library's definitions there once).
-local function workspace()
+-- LuaLS's version, from the changelog it shows with --version.
+local function version_of(home)
+    local text = fs.read(home .. "/changelog.md") or ""
+    return text:match("## (%d+%.%d+%.%d+)") or "unknown"
+end
+
+-- A fresh directory for one run under luna's cache (unique, never another
+-- run's), and the meta directory of this LuaLS version (LuaLS writes its
+-- standard library's definitions there once).
+local function workspace(home)
     local cache, err = require("luna.cmd.build.runtime").cache_dir()
     if not cache then return nil, err end
     local base = cache .. "/luals"
-    local ok, mkdir_err = fs.mkdir(base .. "/meta", {parents = true})
+    local meta = base .. "/meta-" .. version_of(home)
+    local ok, mkdir_err = fs.mkdir(meta, {parents = true})
     if not ok then return nil, mkdir_err end
-    local run = ("%s/run-%d"):format(base, internal.pid())
-    fs.remove(run, {recursive = true})
-    ok, mkdir_err = fs.mkdir(run, {parents = true})
-    if not ok then return nil, mkdir_err end
-    return run, base .. "/meta"
+    local run, run_err = fs.temp_dir({dir = base, prefix = "run-"})
+    if not run then return nil, run_err end
+    return run, meta
 end
 
--- luna's settings for LuaLS, written into the run's directory.
-local function settings(home, run)
-    local path = run .. "/config.json"
-    local ok, err = fs.write(path, json.encode({
+---luna's settings for LuaLS: Lua 5.1, @std as a library, luna's plugin,
+---and modules found only as `luna run` finds them (`paths`, relative to
+---the checked directory: `?.lua` and `lib/?.lua` by default).
+---@param home string
+---@param paths? string[]
+---@return table
+function luals.settings(home, paths)
+    return {
         ["runtime.version"] = "Lua 5.1",
+        ["runtime.path"] = paths or {"?.lua", "lib/?.lua"},
+        ["runtime.pathStrict"] = true,
         ["workspace.library"] = {home .. "/luna/library"},
         ["runtime.plugin"] = home .. "/luna/plugin.lua",
-    }))
-    if not ok then return nil, err end
-    return path
+    }
 end
 
 local function from_uri(uri)
     return (uri:gsub("^file://", ""):gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end))
 end
 
----The diagnostics of every Lua file under `dir`, sorted by file and line:
----`{file, line, column, code, severity, message}` (lines and columns
----from 1); nil and a message when LuaLS cannot run.
----@param dir string
+-- The last line with text in a process's output.
+local function last_line(result)
+    local last
+    for line in ((result.stderr or "") .. "\n" .. (result.stdout or "")):gmatch("[^\n]+") do
+        if line:find("%S") then last = line end
+    end
+    return last or ""
+end
+
+---The diagnostics of `path` (a directory: every Lua file under it; a
+---file: that file, with its directory's modules), sorted by file and
+---line: `{file, line, column, code, severity, message}` (lines and columns
+---from 1); nil and a message when LuaLS cannot run or its report cannot
+---be read.
+---@param path string
+---@param opts? {paths?: string[], timeout?: number} `paths`: where modules are found (see `luals.settings`); `timeout`: seconds (default 600)
 ---@return table[]? diagnostics
 ---@return string? message
-function luals.check(dir)
+function luals.check(path, opts)
+    opts = opts or {}
     local home, err = luals.home()
     if not home then return nil, err end
-    local absolute = assert(fs.absolute(dir))
-    local run, meta = workspace()
+    local absolute = fs.absolute(path)
+    local info = absolute and fs.stat(absolute)
+    if not info then return nil, t("cannot read {path}", {path = path}) end
+    local dir, only = absolute, nil
+    if info.type ~= "dir" then
+        dir, only = absolute:match("^(.*)/[^/]*$"), absolute
+    end
+    local run, meta = workspace(home)
     if not run then return nil, meta end
-    local config, config_err = settings(home, run)
-    if not config then return nil, config_err end
-    local result, run_err = process.run({home .. "/bin/lua-language-server", "--check=" .. absolute,
-        "--check_format=json", "--checklevel=Information", "--configpath=" .. config,
-        "--logpath=" .. run, "--metapath=" .. meta})
+    local config = run .. "/config.json"
+    local ok, write_err = fs.write(config, json.encode(luals.settings(home, opts.paths)))
+    if not ok then
+        fs.remove(run, {recursive = true})
+        return nil, write_err
+    end
+    local result, run_err = process.run({home .. "/bin/lua-language-server", "--check=" .. dir,
+        "--check_format=json", "--checklevel=Hint", "--configpath=" .. config,
+        "--logpath=" .. run, "--metapath=" .. meta}, {timeout = opts.timeout or 600})
     local report = fs.read(run .. "/check.json")
     fs.remove(run, {recursive = true})
     if not result then return nil, run_err end
-    if not report then
+    if result.timed_out then
+        return nil, t("LuaLS did not finish in {seconds} s", {seconds = opts.timeout or 600})
+    end
+    -- --check exits 1 when it found problems, 0 when it found none.
+    if not report or (result.code ~= 0 and result.code ~= 1) then
         return nil, t("LuaLS failed (exit code {code}): {output}", {code = tostring(result.code),
-            output = (result.stderr ~= "" and result.stderr or result.stdout):match("[^\n]*$") or ""})
+            output = last_line(result)})
+    end
+    local decoded, decode_err = json.decode(report)
+    if type(decoded) ~= "table" then
+        return nil, t("LuaLS's report cannot be read: {message}", {message = tostring(decode_err)})
     end
     local diagnostics = {}
-    for uri, list in pairs(json.decode(report) or {}) do
-        for _, d in ipairs(list) do
-            diagnostics[#diagnostics + 1] = {file = from_uri(uri), line = d.range.start.line + 1,
-                column = d.range.start.character + 1, code = d.code, severity = d.severity, message = d.message}
+    for uri, list in pairs(decoded) do
+        local file = from_uri(uri)
+        if not only or file == only then
+            for _, d in ipairs(list) do
+                diagnostics[#diagnostics + 1] = {file = file, line = d.range.start.line + 1,
+                    column = d.range.start.character + 1, end_line = d.range["end"].line + 1,
+                    end_column = d.range["end"].character, code = d.code, severity = d.severity,
+                    message = d.message}
+            end
         end
     end
     table.sort(diagnostics, function(a, b)
