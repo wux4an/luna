@@ -91,9 +91,12 @@ test("render: bytes that are not UTF-8 and C1 controls show as text", function()
     end
 end)
 
-test("render: a document nested too deep for @std.markdown is shown as its text", function()
-    local out = md.render(("> "):rep(10000) .. "x", {width = 40})
-    test.ok(out:find("x", 1, true))
+test("render: however deep a document nests, it is drawn (deep parts as their text)", function()
+    for _, source in ipairs({("> "):rep(20000) .. "x\n", ("- "):rep(20000) .. "x\n",
+                             ("*"):rep(100000) .. "x" .. ("*"):rep(100000) .. "\n"}) do
+        local out = md.render(source, {width = 40, depth = 256})
+        test.ok(out:find("x", 1, true) and widest(out) <= 40, source:sub(1, 10))
+    end
 end)
 
 test("render: every line fits the width (but code and words longer than it)", function()
