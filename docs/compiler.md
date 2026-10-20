@@ -189,7 +189,10 @@ flags into jobs, just like `clang`:
 - **Link job:** the driver points it to `--ld-path` (`luna` itself) and
   prepends `ld.lld`, which dispatches to the embedded LLD.
 
-Luna never runs any binary other than itself.
+The compiler never runs any binary other than itself. (luna's language
+tools run one companion, LuaLS, which luna compiles itself from pinned
+sources and installs beside it: docs/specs/luals.md. Nothing from the
+host is ever run.)
 
 Re-executing itself **isolates** crashes and LLVM's global state, but does
 not parallelize: Clang's driver runs the jobs in sequence. Parallelism

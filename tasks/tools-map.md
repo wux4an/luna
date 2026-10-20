@@ -1,6 +1,6 @@
 # Capability map: the language tools (`lint`, `fmt`, `lsp`, `doc`)
 
-Status: **draft** (2026-10-19), for review. Order: [`roadmap.md`](roadmap.md).
+Status: **approved** (2026-10-19); `luals` is done. Order: [`roadmap.md`](roadmap.md).
 
 ## Objective
 
@@ -21,7 +21,7 @@ stripped) runs `--check` on luna's `src/` natively and under qemu.
 
 | id | Responsibility | Depends on | Spec |
 |---|---|---|---|
-| `luals` | LuaLS built by luna for each target from pinned sources, installed in `lib/luna/tools/luals/`, run by luna (never the host's); `@std` as its library, `require("@std.x")` resolved; a way to run luna's own scripts inside it | — | [`luals.md`](../docs/specs/luals.md) |
+| `luals` ✅ | LuaLS built by luna for each target from pinned sources, installed in `lib/luna/tools/luals/`, run by luna (never the host's); `@std` as its library, `require("@std.x")` resolved; a way to run luna's own scripts inside it | — | [`luals.md`](../docs/specs/luals.md) |
 | `luna-lint` | `--check` with Luna's levels and groups, rustc-style output, Luna's own diagnostics (`@std`, `luna build`) added to LuaLS's | luals, project | to write |
 | `luna-fmt` | EmmyLuaCodeStyle (LuaLS's formatter) with one style, `--check` | luals | to write |
 | `luna-lsp` | LuaLS as the server over stdio, configured by luna, with lint's diagnostics and fmt's style | luals, lint, fmt | to write |

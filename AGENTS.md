@@ -4,7 +4,9 @@
 `luna run` executes Lua scripts; `luna build` turns a Lua program into a
 standalone static executable for any supported target. The binary embeds
 everything it needs — Lua VM, standard library and a full C/C++ compiler
-(Clang + LLVM + LLD) — and never calls tools installed on the host.
+(Clang + LLVM + LLD) — and never calls tools installed on the host. Its
+only companion program, LuaLS (for lint, fmt, lsp and doc), is compiled
+by luna itself from pinned sources and installed beside it.
 
 Status: **pre-alpha**. The compiler backend, `luna run`, `luna build`
 (Linux targets), `luna test`, `luna init`, projects (`Luna.toml`) and
@@ -41,7 +43,8 @@ in [`tasks/roadmap.md`](tasks/roadmap.md).
 | `@std` round 2: `text`, `fmt`, `semver`, `mime`, `shlex`, `ini`, `csv`, `dotenv`, `html`, `template`, `yaml`, `xml`, `markdown`; JSONC/JSON Lines/int64 in `json`; `toml.encode` | ✅ done |
 | `@std` round 3: `tablex`, `iter`, `collections`, `class`, `schema`, `math`, `pattern`, `serialize`, `datetime`, `peg`, `regex`, `signal`, `tty`, `color`, `log`, `cli`, `bench`; `@std.test` additions | ✅ done |
 | `luna test` (project mode, `--filter`, `-j`, `--timeout`, failure summary, `--watch`, `--update-snapshots`, `--bench`) | ✅ done |
-| `luna doc`, `fmt`, `lint`, `lsp`, `add`, `tidy`, `task`; templates | ❌ spec below |
+| LuaLS 3.19.2 compiled by luna (`luna cc`/`c++`, every Linux target, cross), installed in `lib/luna/tools/luals/` with `@std` as its library; `luna.cmd.lib.luals` | ✅ done |
+| `luna doc`, `fmt`, `lint`, `lsp`, `add`, `tidy`, `task`; templates | ❌ spec below (lint, fmt, lsp, doc on LuaLS: tasks/tools-map.md) |
 | `@std` round 4 base: `async` (tasks, groups, scopes, channels, select, threads; waits through pcall/coroutines; `time.sleep`, `process`, `fs.watch`, `tty`, signals wait through it) | ✅ done |
 | `@std` round 4: `net` (TCP, Unix streams and datagrams, UDP and multicast, DNS on core threads, IP/CIDR, interfaces), `url` (WHATWG URL Standard), `tls` (Mbed TLS 4.1 in crypto's core), `compress` (zlib, brotli, zstd) | ✅ done |
 | `@std` round 4: `http` (`.server`, `.client`, `.middleware`, `.acme`, `.jar`; HTTP/1.1 over llhttp, HTTP/2 over nghttp2, WebSocket, SSE, workers, ACME) | ✅ done |
@@ -65,11 +68,12 @@ compiler is used for Luna itself. `just` is an optional front door
 |---|---|
 | `xmake` | Build `./luna` (builds gen 0 in docker if missing) |
 | `xmake smoke [selection]` | The tests (`tests/run.sh`): every suite, or the suites/items/profile given (`std:yaml build`) |
-| `sh tests/run.sh [selection]` | The test driver: suites `compiler tools run test watch build project std cross`, items (`std:yaml,html`), profiles (`quick`, the default; `all`), `--changed`, `-n`, `-v`; see tests/README.md |
+| `sh tests/run.sh [selection]` | The test driver: suites `compiler tools run test watch build project luals std cross`, items (`std:yaml,html`), profiles (`quick`, the default; `all`), `--changed`, `-n`, `-v`; see tests/README.md |
 | `just std <m>…`, `just test-changed`, `just check` | One module's tests and binaries; the suites the changes affect; every suite + bootstrap |
 | `luna test [paths]` | Run `@std.test` files (`test_*.lua`, `*_test.lua`); from the root it runs Luna's own unit tests |
 | `xmake bootstrap` | Rebuild luna with itself: gen 1 → 2 → 3, assert gen 2 == gen 3, then the `quick` tests with gen 3 |
 | `xmake bundle <arch>` | Install target bundle `<arch>-unknown-linux-musl` |
+| `xmake luals <arch>` | Compile LuaLS for another target into `build/luals/<triple>/` (the host's is built and installed by `xmake`) |
 | `LUNA_JOBS=N xmake` | Parallelism inside the container (default 2) |
 
 While working, test what the change touches (`just std <module>`,
@@ -103,6 +107,7 @@ src/std/std.{c,h}       @std registry for `luna run` (natives + embedded Lua) an
 src/std/errors.h        the error convention (nil, message, code), header-only
 src/std/int64.h         @std.int64's C API (push, test, format), header-only, for any native module
 src/std/glob.h          the glob matcher of @std.pattern, fs.glob and @std.embed, header-only
+src/luals/              luna's files for LuaLS (plugin.lua: `std.x` requires), installed in its luna/
 src/std/<name>/         one @std module: <name>.lua (code, or ---@meta stub if native),
                         native.c (luaopen_std_<name>, or luaopen_std_<name>_native for the
                         core of a mixed module), deps/<lib>/ (fetched: scripts/deps.lock),
@@ -172,7 +177,7 @@ backend (C++): Clang driver + cc1, LLVM, LLD    ← compiled once, in gen 0
 
 ### Compiler invariants (see docs/compiler.md)
 
-- Luna never executes another program. The Clang driver builds jobs; each
+- The compiler never executes another program. The Clang driver builds jobs; each
   `-cc1`/`-cc1as` job re-executes luna; the link job is redirected to
   embedded LLD.
 - Driver defaults live in `lib/luna/targets/<triple>/luna.cfg` (a Clang
@@ -861,3 +866,22 @@ build report are done (docs/specs/build-project.md).
   `src/std/i18n/internal/plural.lua` (gitignored) by
   scripts/xmake/cldr.lua; tests/std/i18n_test.lua checks them against
   build/cldr/plurals.xml's samples.
+- LuaLS (docs/specs/luals.md) is luna's only companion program: compiled
+  by `./luna cc`/`c++ --target` from `deps/luals-<version>/`
+  (scripts/xmake/luals.lua holds luamake's source lists, per OS) and
+  installed as a mirror in `lib/luna/tools/luals/` with `@std` as
+  `luna/library/@std/` and `src/luals/plugin.lua`. Luna runs it only
+  through `luna.cmd.lib.luals` (never one on the host's PATH), with its
+  logs and meta in luna's cache. Never edit LuaLS's files: what luna adds
+  is files of its own next to them.
+- LuaLS's objects are rebuilt when their source, their command or gen
+  0's backend changes, not when `./luna` relinks (its frontend compiles
+  nothing differently): a full LuaLS build is about 2–3 minutes.
+- LuaLS's `--check` spawns workers of itself: under qemu it needs binfmt,
+  so cross tests run scripts inside the binary instead. Given a script
+  as its first argument, the binary runs it with bee.lua, lpeglabel and
+  `code_format` (`luals.run_script`). EmmyLuaCodeStyle needs RTTI; the
+  rest is compiled without it, as luamake does.
+- LuaLS writes `<install>/log/middleScript.lua` whatever `--logpath`
+  says (its script/library.lua); harmless, and the mirror removes it on
+  the next `xmake`.
