@@ -119,8 +119,12 @@ luna run … [--no-lint]            # also luna test
 - `-W/-A/-D` take a code, a name or a group (`-D warnings` for CI);
   inline: LuaLS's `---@diagnostic disable-next-line: <name>` with any
   name, luna's included.
-- `--fix` applies the fixes marked safe (luna's lints provide them;
-  LuaLS's where luna writes one: `unused-local` → `_name`, `std-alias`).
+- `--fix` applies the fixes marked safe: `std-alias`, `redundant-nil`,
+  `flippable-negation`, `bool-comparison` (as a whole condition only) and,
+  written by luna, `unused-local` → `_name` (when neither name appears
+  elsewhere in the file). A fix applies only where its range still holds
+  the text the lint saw, and never makes a file that compiled stop
+  compiling; a link's target is what changes.
 - Exit codes: `luna lint` 1 with any error-level diagnostic.
 
 ## The middleware (the debatable part)
@@ -238,3 +242,37 @@ L3005 = "allow"
 
    The warnings (unused locals, unchecked best-effort cleanups) stay
    warnings; `local _ = f()` marks a result dropped on purpose.
+10. The adversarial review of the whole work (2026-10-20) found, now
+    fixed with a test each (tests/lint/review_test.lua):
+    - the workspace was the checked file's directory, so in a project
+      with its entry in `src/` @std's types never reached `src/`,
+      `src/lib/` or `tests/`. A project's checks now run from its root,
+      and the plugin resolves `@std.x` itself;
+    - LuaLS's columns (UTF-16) were taken for bytes: rendering crashed and
+      `--fix` corrupted text that is not ASCII. Columns become bytes once
+      (`luna.cmd.lint.columns`, LuaLS's own counting);
+    - `--fix` could change a program: a fix applies only where its range
+      still holds the text its lint saw, and never makes a file that
+      compiled stop compiling. `unused-local` never shadows an `_name`,
+      `bool-comparison` fixes whole conditions only, and
+      `table-insert-append` has no fix (`table.insert` skips
+      `__newindex`);
+    - stale cache: `.gitignore` is no longer read (`[lint] exclude` is
+      luna's), linked files and directories are followed, a cache behind
+      a link works, and a malformed cached report is ignored. The cache
+      keeps the 256 newest reports;
+    - a failing run's explanation could hang (10 s and 512 KB at most
+      now); `[lint] exclude` held in neither file mode nor `luna build`;
+      `build` and `deps` are skipped only at the top; LuaLS's parser
+      errors are L1000 parse-error (deny); a module that does not load
+      is reported at its own line; the reporter never loses the code;
+      `--fix` writes through links;
+    - `luna run --no-lint` no longer sets `LUNA_LINT` in the program's
+      environment (it reaches the reporter through `run_script`);
+    - L5050 skips a local made inside the loop, L2052 a call that gives a
+      table or a function, L2053 fields (`obj.x = obj.x` is an idiom).
+
+    Kept as they are: the `help:` lines come after the `note:` (the error
+    prints first, the linter's answer after), and a `.luarc.json`'s
+    `diagnostics.disable` silences a lint whatever luna's levels say, as
+    it does in an editor.

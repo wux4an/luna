@@ -147,7 +147,7 @@ test("--fix: each fixable lint's fixture becomes its .fixed.lua", function()
     end
     test.eq(#names, 6)
     local r = assert(process.run({LUNA, "lint", "--fix", "--format", "short", "."}, {cwd = dir, timeout = 120}))
-    test.ok(r.stdout:find("^luna lint: fixed 13 problem%(s%) in 6 file%(s%)\n"), r.stdout)
+    test.ok(r.stdout:find("^luna lint: fixed 10 problem%(s%) in 5 file%(s%)\n"), r.stdout)
     for _, name in ipairs(names) do
         test.eq(fs.read(dir .. "/" .. name), fs.read(src .. "/" .. name:gsub("%.lua$", ".fixed.lua")), name)
     end

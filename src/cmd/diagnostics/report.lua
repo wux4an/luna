@@ -6,7 +6,7 @@
 local classify = require("luna.cmd.diagnostics.classify")
 local render = require("luna.cmd.diagnostics.render")
 
-return function(_, message, while_loading, root)
+return function(_, message, while_loading, root, lint)
     local info = classify.error(message, while_loading)
     if not info then return false end
     -- Chunknames are relative to the program's root (luna.root): the
@@ -36,14 +36,17 @@ return function(_, message, while_loading, root)
         column = column, end_column = end_column,
         notes = {("`luna --explain %s`"):format(info.code)},
     }
-    io.stderr:write(render.pretty(item, {display = info.file, depth = depth}))
+    -- The layout must never cost the code: a failure there prints it plain.
+    local drawn, text = pcall(render.pretty, item, {display = info.file, depth = depth})
+    io.stderr:write(drawn and text or ("error[%s]: %s\n  --> %s:%s\n"):format(info.code, info.text,
+        tostring(info.file), tostring(info.line)))
     io.stderr:flush()
     -- The error is out; now what the linter finds on that line (seconds
     -- the first time, then cached), unless it is off.
-    if path and info.line and not path:match("^std/") and require("@std.fs").is_file(path) then
+    if path and info.line and require("@std.fs").is_file(path) then
         local middleware = require("luna.cmd.lint.middleware")
         local project = middleware.project(root)
-        if middleware.enabled(project) then
+        if lint ~= false and middleware.enabled(project) then
             local helps = middleware.explain(path, info.line, project)
             if #helps > 0 then io.stderr:write(render.help(item, helps, {depth = depth})) end
         end

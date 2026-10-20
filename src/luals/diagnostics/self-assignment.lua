@@ -4,7 +4,9 @@ local files = require("files")
 local guide = require("parser.guide")
 local lint = require("luna.lint")
 
-local SETS = {"setlocal", "setglobal", "setfield", "setindex"}
+-- Variables only: `t.k = t.k` is an idiom (it copies what a metatable's
+-- __index gives into the table itself).
+local SETS = {"setlocal", "setglobal"}
 
 return function(uri, callback)
     local state = files.getState(uri)

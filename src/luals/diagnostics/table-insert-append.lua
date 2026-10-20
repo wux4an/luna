@@ -19,7 +19,10 @@ return function(uri, callback)
         local t = lint.text(uri, args[1])
         if not t:match("^[%w_.]+$") then return end
         local better = ("%s[#%s + 1] = %s"):format(t, t, lint.text(uri, args[2]))
-        callback({start = call.start, finish = call.finish, data = {fix = better},
+        -- No fix: table.insert sets with rawset (no __newindex) and reads
+        -- the length after the value is computed; the assignment does
+        -- neither, so only a reader can tell whether they are the same.
+        callback({start = call.start, finish = call.finish,
             message = lint.message("table-insert-append", lint.text(uri, call), better)})
     end)
 end

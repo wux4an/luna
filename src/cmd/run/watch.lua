@@ -43,6 +43,7 @@ return function(options)
     end
 
     local cmd = {internal.self_exe(), "run"}
+    if options.lint == false then cmd[#cmd + 1] = "--no-lint" end
     for _, arg in ipairs(rest) do
         cmd[#cmd + 1] = arg
     end

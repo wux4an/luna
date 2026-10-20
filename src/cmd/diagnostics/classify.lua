@@ -88,7 +88,17 @@ end
 function classify.error(message, while_loading)
     local head, traceback = message:match("^(.-)\nstack traceback:\n(.*)$")
     head = head or message
-    local file, line, text = head:match("^(.-):(%d+): (.*)$")
+    -- A module that does not load (require's "error loading module"): its
+    -- own syntax error, at its own place.
+    local inner = head:match("^error loading module '[^\n]-' from file '[^\n]-':\n%s*(.*)$")
+    if inner then
+        local f, l, why = inner:match("^([^\n]-):(%d+): (.*)$")
+        if f then
+            return {code = match(SYNTAX, why, "E0199"), file = f, line = tonumber(l), text = why,
+                traceback = traceback}
+        end
+    end
+    local file, line, text = head:match("^([^\n]-):(%d+): (.*)$")
     if not file then
         file, line, text = nil, nil, head
         -- An error raised again without its place (error(msg, 0), a task's

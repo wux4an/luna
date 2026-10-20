@@ -13,8 +13,12 @@ return function(uri, callback)
         if not arg or arg.type ~= "string" then return end
         local name = arg[1]:match("^std%.(.+)$")
         if name and lint.std_exists(name) then
+            -- Fixed when the literal is written plainly ("std.x", 'std.x'),
+            -- not with escapes or as a long string.
+            local raw = lint.text(uri, arg)
+            local plain = raw:match("^[\"']std%.") ~= nil
             callback({start = arg.start, finish = arg.finish, message = lint.message("std-alias", arg[1], name),
-                data = {fix = (lint.text(uri, arg):gsub("std%.", "@std.", 1))}})
+                data = plain and {fix = (raw:gsub("std%.", "@std.", 1)), text = raw} or nil})
         end
     end)
 end

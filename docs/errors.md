@@ -14,7 +14,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [Projects (`Luna.toml`, `luna init`)](#e06-projects-lunatoml-luna-init): 11
 - [The command line](#e07-the-command-line): 10
 - [`luna test`](#e08-luna-test): 4
-- [Lints: correctness (deny)](#l1-lints-correctness-deny): 18
+- [Lints: correctness (deny)](#l1-lints-correctness-deny): 19
 - [Lints: suspicious (warn)](#l2-lints-suspicious-warn): 22
 - [Lints: style (warn)](#l3-lints-style-warn): 11
 - [Lints: complexity (warn)](#l4-lints-complexity-warn): 4
@@ -1640,6 +1640,25 @@ Fix what the output shows, then run the file alone:
 
 ## L1 Lints: correctness (deny)
 
+### L1000 parse-error
+
+*LuaLS's parser cannot read the code* · group `correctness`, `deny` by default
+
+The file does not parse (a missing `end`, a stray symbol, `=` where `==`
+was meant): Lua refuses to load it (E01xx), and LuaLS checks nothing
+after the error. The message names what it expected.
+
+```lua
+if ready then
+    start()
+```
+
+```lua
+if ready then
+    start()
+end
+```
+
 ### L1001 undefined-global
 
 *a global nobody defines* · group `correctness`, `deny` by default
@@ -2581,8 +2600,10 @@ local out = table.concat(parts, "\n") .. "\n"
 
 *`table.insert(t, v)` to append* · group `perf`, `warn` by default
 
-`t[#t + 1] = v` appends without a function call (`luna lint --fix`
-rewrites it).
+`t[#t + 1] = v` appends without a function call. `luna lint --fix`
+leaves it to you: `table.insert` sets without `__newindex` and reads the
+length after the value is computed, so the two differ for a table with a
+metatable or a value whose call appends too.
 
 ```lua
 table.insert(items, item)

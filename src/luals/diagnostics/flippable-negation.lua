@@ -24,6 +24,6 @@ return function(uri, callback)
         local safe = not (parent and (parent.type == "unary" or (parent.type == "binary" and op ~= "and" and op ~= "or")))
         callback({start = source.start, finish = source.finish,
             message = lint.message("flippable-negation", lint.text(uri, source), better),
-            data = safe and {fix = better} or nil})
+            data = safe and {fix = better, text = lint.text(uri, source)} or nil})
     end)
 end
