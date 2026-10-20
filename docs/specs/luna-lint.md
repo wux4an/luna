@@ -1,6 +1,6 @@
 # Spec: `luna lint` and luna's error codes
 
-Status: **approved** (2026-10-19). Map:
+Status: **implemented** (2026-10-20). Map:
 [`tasks/tools-map.md`](../../tasks/tools-map.md) (ids `luna-diagnostics`,
 `luna-lint`).
 
@@ -51,25 +51,27 @@ types dominates), `src/cmd/` about 5 s; results are cached by content.
 
 ## Codes
 
-| Range | What | Examples |
-|---|---|---|
-| `E01xx` | Syntax (the Lua parser) | E0101 unexpected-symbol, E0102 expected-token, E0103 unfinished-string, E0104 unfinished-long-string, E0105 malformed-number, E0106 invalid-escape, E0107 ambiguous-call, E0108 vararg-outside-function, E0109 break-outside-loop, E0110 too-many-locals, E0111 too-many-upvalues, E0112 too-complex, E0113 version-syntax (newer than the runtime's Lua) |
-| `E02xx` | Runtime (an error while the program runs) | E0201 call-nil, E0202 call-non-function, E0203 index-nil, E0204 call-nil-field, E0205 arithmetic-on-nil, E0206 arithmetic-on-string, E0207 concat-nil, E0208 compare-types, E0209 table-index-nil, E0210 bad-argument, E0211 stack-overflow, E0212 yield-across-c, E0213 assertion-failed, E0214 bad-pattern, E0215 bad-format, E0216 closed-file, E0217 out-of-memory, E0218 dead-coroutine, E0219 for-not-number, E0220 wait-in-for-iterator (@std.async), E0221 int64-compare (@std.int64), E0299 error-raised (the program's own `error(...)`) |
-| `E03xx` | Modules | E0301 module-not-found, E0302 unknown-std-module, E0303 std-internal-module, E0304 luna-only-module, E0305 module-load-loop, E0306 module-syntax-error |
-| `E04xx` | `luna build` | E0401 invalid-target, E0402 target-not-installed, E0403 unsupported-target, E0404 compile-failed, E0405 link-failed, E0406 no-cache-dir, E0407 output-over-input, E0408 single-output-several-targets, E0409 native-module-missing |
-| `E05xx` | `@std.embed` | E0501 embed-not-literal, E0502 embed-invalid-pattern, E0503 embed-file-many, E0504 embed-bad-path |
-| `E06xx` | Projects (`Luna.toml`, `luna init`) | E0601 toml-syntax, E0602 unknown-key, E0603 wrong-type, E0604 invalid-name, E0605 invalid-version, E0606 path-outside, E0607 no-project, E0608 already-a-project, E0609 files-exist |
-| `E07xx` | The command line | E0701 unknown-flag, E0702 unknown-command, E0703 missing-argument, E0704 missing-value, E0705 invalid-value, E0706 flags-conflict |
-| `E08xx` | `luna test` | E0801 test-failed, E0802 file-crashed, E0803 timed-out, E0804 no-report |
-| `W03xx` | Warnings of `luna build` about modules | W0301 dynamic-require (the module must come by a literal require or it fails at run time) |
-| `W07xx` | Warnings of the command line | W0701 deprecated-flag, W0702 deprecated-command |
-| `L1xxx` | Lints: correctness (deny) | L1001 undefined-global, L1002 undefined-field, L1003 param-type-mismatch, L1004 assign-type-mismatch, L1005 return-type-mismatch, L1006 missing-parameter, L1007 redundant-parameter, L1008 duplicate-index, L1009 count-down-loop, L1010 cast-type-mismatch, L1011 close-non-object, L1012 not-yieldable, L1013 global-in-nil-env, + luna's: L1050 unknown-std-member, L1051 thread-upvalue, L1052 embed-not-literal, L1053 format-arguments, L1054 int64-compare, L1055 wait-in-iterator |
-| `L2xxx` | suspicious (warn) | L2001 need-check-nil, L2002 unbalanced-assignments, L2003 redundant-value, L2004 missing-return, L2005 missing-return-value, L2006 redundant-return-value, L2007 newline-call, L2008 newfield-call, L2009 ambiguity-1, L2010 different-requires, L2011 inject-field, L2012 duplicate-set-field, L2013 discard-returns, L2014 deprecated, L2015 invisible, L2016 unreachable-code, L2017 code-after-break, + luna's: L2050 unchecked-result (`nil, message, code` dropped), L2051 dynamic-require, L2052 pcall-of-call, L2053 self-assignment |
-| `L3xxx` | style (warn) | L3001 unused-local, L3002 unused-function, L3003 unused-label, L3004 unused-vararg, L3005 redefined-local, L3006 empty-block, L3007 redundant-return, L3008 lowercase-global, L3009 trailing-space (off: `fmt`'s), + luna's: L3050 std-alias (`require("std.x")`), L3051 redundant-nil |
-| `L4xxx` | complexity (warn) | L4001 unnecessary-assert, L4002 cast-local-type, + luna's: L4050 flippable-negation, L4051 bool-comparison |
-| `L5xxx` | perf (warn) | luna's: L5050 concat-in-loop, L5051 table-insert-append |
-| `L6xxx` | pedantic (allow) | L6001 no-unknown, L6002 global-element, L6003 missing-fields, L6004 await-in-sync, L6005 undefined-env-child, L6006 spell-check, L6007 name-style-check, L6008 codestyle-check, L6009 missing-global-doc, L6010 missing-local-export-doc, L6011 incomplete-signature-doc |
-| `L7xxx` | annotations (`---@`, warn) | L7001 undefined-doc-name, L7002 undefined-doc-class, L7003 undefined-doc-param, L7004 duplicate-doc-param, L7005 duplicate-doc-field, L7006 duplicate-doc-alias, L7007 doc-field-no-class, L7008 circle-doc-class, L7009 unknown-diag-code, L7010 unknown-cast-variable, L7011 unknown-operator |
+Every code, with its explanation: [`docs/errors.md`](../errors.md)
+(generated from the registry, checked by the tests).
+
+| Range | What |
+|---|---|
+| `E00xx` | General: files, processes |
+| `E01xx` | Syntax (the Lua parser) |
+| `E02xx` | Runtime (an error while the program runs) |
+| `E03xx`, `W03xx` | Modules |
+| `E04xx`, `W04xx` | `luna build` (E0412: error-level lints stop it; W0401: the warnings, counted) |
+| `E05xx` | `@std.embed` |
+| `E06xx` | Projects (`Luna.toml`, `luna init`) |
+| `E07xx` | The command line |
+| `E08xx` | `luna test` |
+| `L1xxx` | Lints: correctness (deny) |
+| `L2xxx` | Lints: suspicious (warn) |
+| `L3xxx` | Lints: style (warn) |
+| `L4xxx` | Lints: complexity (warn) |
+| `L5xxx` | Lints: perf (warn): luna's own only |
+| `L6xxx` | Lints: pedantic (allow) |
+| `L7xxx` | Lints: annotations (`---@`, warn) |
 
 - The initial says the kind: **E** an error (luna stops), **W** a
   warning luna gives on its own (it goes on), **L** a lint (its level

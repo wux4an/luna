@@ -142,3 +142,8 @@ test("luna --explain on a terminal: Markdown drawn with colors; piped: the Markd
     test.ok(piped:find("```lua", 1, true) and not piped:find("\27", 1, true), piped)
     fs.remove(dir, {recursive = true})
 end)
+
+test("docs/errors.md is the registry's (luna run scripts/errors_md.lua > docs/errors.md)", function()
+    local fs = require("@std.fs")
+    test.eq(fs.read("docs/errors.md"), require("luna.cmd.diagnostics.index")(), "regenerate docs/errors.md")
+end)

@@ -74,7 +74,10 @@ Hello, Luna!
 - **Files inside the binary, Go style.** `embed.file("schema.sql")` reads
   from disk under `luna run` and from the executable after `luna build`.
 - **Built-in tooling.** Projects (`Luna.toml`), a parallel test runner with
-  timeouts, and `luna cc` / `luna c++` as drop-in C and C++ compilers.
+  timeouts, a linter with Clippy's groups, and `luna cc` / `luna c++` as
+  drop-in C and C++ compilers.
+- **Errors that explain themselves.** Every error has a code and rustc's
+  layout; `luna --explain E0204` tells what it means and how to fix it.
 - **Self-hosting.** Luna compiles itself, and the second and third
   generations are byte-for-byte identical.
 
@@ -314,6 +317,41 @@ luna test --update-snapshots    # accept the new values of test.snapshot
 luna test --bench               # run the benchmarks (*_bench.lua) instead
 ```
 
+### Lint and error codes
+
+`luna lint` runs LuaLS (compiled by luna, never one from the host) with
+luna's own lints on top, in Clippy's groups: `correctness` fails,
+`suspicious`, `style`, `complexity`, `perf` and `annotations` warn,
+`pedantic` is off. It knows `@std`'s types, so a misspelled function of a
+module or an argument of the wrong type is found before the program runs:
+
+```console
+$ luna lint
+error[L1002]: Undefined field `raed`.
+  --> src/main.lua:3:10
+   |
+ 3 | print(fs.raed("notes.txt"))
+   |          ^^^^
+   |
+   = note: `undefined-field` (correctness): `luna --explain L1002`
+
+luna lint: 1 error(s), 0 warning(s) in 1 file(s)
+```
+
+```sh
+luna lint -D warnings src       # every warning an error (CI)
+luna lint -A style --format short
+luna lint --fix                 # the fixes marked safe, then what is left
+luna --explain L2050            # what a code means, with an example and its fix
+```
+
+The linter also runs where it costs nothing to a working program:
+`luna build` refuses a program with error-level lints (`--no-lint` builds
+anyway), and a failing `luna run` or `luna test` adds what the linter
+finds on the failing line. Levels go in `Luna.toml`'s `[lint]`;
+`LUNA_LINT=off` turns it off. Every code is listed in
+[`docs/errors.md`](docs/errors.md).
+
 ### Watch mode
 
 `luna run --watch` restarts the program when a file **it loaded** changes:
@@ -377,8 +415,8 @@ expect breaking changes.
 
 | | |
 |---|---|
-| ✅ Done | `luna run` and `luna test` (with `--watch`, snapshots, `--bench`), `luna build` (projects, several targets, reproducible), `luna init`, `luna cc`/`c++` and LLVM tools, luna and `@std.cli` in Spanish, Portuguese, French, Italian, Romanian and Catalan (`LUNA_LANG`), 58 `@std` modules (system, data, crypto, text and formats, the toolbox: `regex`, `peg`, `datetime`, `tty`, `cli`, `log`…, `async`, `net`, `url`, `tls`, `compress`, `http`, `archive`, `sqlite`, `sql` and `i18n`), Linux amd64/arm64/rv64, self-hosting |
-| 🚧 Next | `luna lint`, `fmt`, `lsp` and `doc` on LuaLS (already compiled by luna for every Linux target); then `luna task`, `tidy` and `add` |
+| ✅ Done | `luna run` and `luna test` (with `--watch`, snapshots, `--bench`), `luna build` (projects, several targets, reproducible), `luna init`, `luna lint` (LuaLS with luna's lints, `--fix`, error codes, `luna --explain`), `luna cc`/`c++` and LLVM tools, luna and `@std.cli` in Spanish, Portuguese, French, Italian, Romanian and Catalan (`LUNA_LANG`), 58 `@std` modules (system, data, crypto, text and formats, the toolbox: `regex`, `peg`, `datetime`, `tty`, `cli`, `log`…, `async`, `net`, `url`, `tls`, `compress`, `http`, `archive`, `sqlite`, `sql` and `i18n`), Linux amd64/arm64/rv64, self-hosting |
+| 🚧 Next | `luna fmt`, `lsp` and `doc` on LuaLS (already compiled by luna for every Linux target); then `luna task`, `tidy` and `add` |
 | 🗺️ Planned | the rest of `@std` (a GUI; the beta), Windows, macOS and WebAssembly targets |
 
 Feature specs live in [`docs/specs/`](docs/specs/).

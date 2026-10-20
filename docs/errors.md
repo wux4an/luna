@@ -1,0 +1,2965 @@
+# luna's error, warning and lint codes
+
+Generated from `src/cmd/diagnostics/codes/` (`luna run scripts/errors_md.lua > docs/errors.md`);
+`luna --explain <code|name>` prints the same text. **E** is an error (luna stops), **W** a
+warning luna gives on its own, **L** a lint of `luna lint` (its level comes from its group,
+`Luna.toml`'s `[lint.levels]` and `-A`/`-W`/`-D`). A code never changes meaning.
+
+- [General (files, processes)](#e00-general-files-processes): 2
+- [Syntax (the Lua parser)](#e01-syntax-the-lua-parser): 14
+- [Runtime errors](#e02-runtime-errors): 23
+- [Modules](#e03-modules): 6
+- [`luna build`](#e04-luna-build): 12
+- [`@std.embed`](#e05-stdembed): 5
+- [Projects (`Luna.toml`, `luna init`)](#e06-projects-lunatoml-luna-init): 11
+- [The command line](#e07-the-command-line): 10
+- [`luna test`](#e08-luna-test): 4
+- [Lints: correctness (deny)](#l1-lints-correctness-deny): 18
+- [Lints: suspicious (warn)](#l2-lints-suspicious-warn): 22
+- [Lints: style (warn)](#l3-lints-style-warn): 11
+- [Lints: complexity (warn)](#l4-lints-complexity-warn): 4
+- [Lints: perf (warn)](#l5-lints-perf-warn): 2
+- [Lints: pedantic (allow)](#l6-lints-pedantic-allow): 10
+- [Lints: annotations (warn)](#l7-lints-annotations-warn): 11
+- [Warnings: modules](#w03-warnings-modules): 1
+- [Warnings: `luna build`](#w04-warnings-luna-build): 1
+
+## E00 General (files, processes)
+
+### E0001 file-system
+
+*luna could not read or write a file it needs*
+
+A file or a directory luna works with could not be read, written,
+created or renamed: a missing directory, a permission, a full disk. The
+message names the path and the system's reason.
+
+```lua
+-- luna build -o /root/app main.lua
+-- error[E0001]: /root/.app.luna-123: permission denied
+```
+
+Fix the path or its permissions, or write somewhere else:
+
+```lua
+-- luna build -o dist/app main.lua
+```
+
+### E0002 process-failed
+
+*luna could not start a process it needs*
+
+luna starts itself again for some work (`luna run --watch` runs the
+program in a child, `luna test` one child per file); starting it failed:
+too many processes, no memory, an executable that moved.
+
+```lua
+-- luna run --watch app.lua   (with the process limit reached)
+```
+
+Free resources (or raise the limit) and run it again:
+
+```lua
+-- ulimit -u 4096
+```
+
+## E01 Syntax (the Lua parser)
+
+### E0101 unexpected-symbol
+
+*a symbol where the grammar allows none*
+
+The parser met a token it cannot use at that point: a stray character, an
+operator with nothing before it, or a statement that is really an
+expression (Lua does not allow a bare expression as a statement).
+
+```lua
+local total = 1 +* 2
+x == 3
+```
+
+Remove the stray token, or make the expression part of a statement:
+
+```lua
+local total = 1 * 2
+local same = x == 3
+```
+
+### E0102 expected-token
+
+*a keyword or a symbol the grammar needs is missing*
+
+The parser needed a specific token (`end`, `then`, `do`, `)`, `=`, `in`
+or the end of the file) and found something else. When the missing token
+closes a block, the message says where the block opened: the mistake is
+often there, or between the two lines.
+
+```lua
+if ready then
+    start()
+-- 'end' expected (to close 'if' at line 1) near <eof>
+```
+
+Add the missing token at the end of the block:
+
+```lua
+if ready then
+    start()
+end
+```
+
+### E0103 unfinished-string
+
+*a quoted string that does not end on its line*
+
+A string in quotes must end on the line where it starts: a newline (or
+the end of the file) came before the closing quote.
+
+```lua
+print("hello)
+```
+
+Close the string, or use a long string for text over several lines:
+
+```lua
+print("hello")
+local text = [==[
+two
+lines]==]
+```
+
+### E0104 unfinished-long-string
+
+*a long string or a long comment that never closes*
+
+A long string (`[[ ... ]]`, `[==[ ... ]==]`) or a long comment
+(`--[[ ... ]]`) needs its closing bracket with the same number of `=`;
+the file ended first.
+
+```lua
+--[[ a comment
+local x = 1
+```
+
+Close it with the same level it was opened with:
+
+```lua
+--[[ a comment ]]
+local x = 1
+```
+
+### E0105 malformed-number
+
+*a number literal Lua cannot read*
+
+A numeral is followed by letters or digits that do not belong to it, or
+has two dots or a bad exponent.
+
+```lua
+local size = 3x
+local pi = 3.14.15
+```
+
+Write one number, or separate the number from the name:
+
+```lua
+local size = 3 * x
+local pi = 3.1415
+```
+
+### E0106 invalid-escape
+
+*an escape in a string that Lua 5.1 does not accept*
+
+In Lua 5.1 a decimal escape `\ddd` must be at most 255, and a long
+bracket must be `[` followed by `=` signs and another `[`. Newer escapes
+such as `\x41` or `\u{41}` are not Lua 5.1 either.
+
+```lua
+local s = "\300"
+```
+
+Use a value up to 255, or write the bytes of the character:
+
+```lua
+local s = "\200"
+local e = "\195\169" -- é in UTF-8
+```
+
+### E0107 ambiguous-call
+
+*a line that starts with `(` reads as a call of the previous line*
+
+Lua 5.1 refuses a call whose arguments start on the next line, because
+it cannot tell a call from two statements.
+
+```lua
+local f = g
+(h or print)("hi")
+```
+
+End the previous statement with `;`, or keep the call on one line:
+
+```lua
+local f = g;
+(h or print)("hi")
+```
+
+### E0108 vararg-outside-function
+
+*`...` used in a function that does not take `...`*
+
+`...` is the variable arguments of the function that declares them. A
+function without `...` among its parameters cannot use it (the main
+chunk can: its `...` are the script's arguments).
+
+```lua
+local function sum(a, b)
+    return select("#", ...)
+end
+```
+
+Declare `...` in the parameters:
+
+```lua
+local function sum(...)
+    return select("#", ...)
+end
+```
+
+### E0109 break-outside-loop
+
+*`break` with no loop around it*
+
+`break` leaves the innermost `while`, `repeat` or `for`; there is none
+around this one (a function body starts a new scope: a `break` inside a
+callback does not reach the loop that calls it).
+
+```lua
+if done then break end
+```
+
+Return from the function instead, or move the check into the loop:
+
+```lua
+for _, item in ipairs(items) do
+    if done then break end
+end
+```
+
+### E0110 too-many-locals
+
+*more than 200 local variables in one function*
+
+Lua 5.1 allows at most 200 active locals per function (and 60 upvalues):
+a generated or very long function went past it.
+
+```lua
+local a1, a2, a3 -- ... a201
+```
+
+Keep related values in a table, or split the function:
+
+```lua
+local values = {}
+values[1] = 1
+```
+
+### E0111 too-many-upvalues
+
+*a function that uses more than 60 outer locals*
+
+A Lua 5.1 function can capture at most 60 locals of the functions
+around it.
+
+```lua
+local function f() return a1 + a2 --[[ ... ]] + a61 end
+```
+
+Group the outer values in a table and capture that one local:
+
+```lua
+local config = {a1 = 1, a2 = 2}
+local function f() return config.a1 + config.a2 end
+```
+
+### E0112 too-complex
+
+*a function, expression or nesting past Lua's limits*
+
+Lua's compiler has fixed limits: 200 levels of nesting, jumps of at most
+131071 instructions, registers per function. A generated file or a huge
+table constructor in one expression can reach them.
+
+```lua
+local t = {{{{{{ --[[ ... 200 levels ... ]] }}}}}}
+```
+
+Build the data in steps, or load it from a file at run time:
+
+```lua
+local t = {}
+t.inner = {}
+```
+
+### E0113 version-syntax
+
+*syntax of a newer Lua than the runtime's (5.1)*
+
+luna runs Lua 5.1: `goto` and labels, integer division `//`, bitwise
+operators (`&`, `|`, `~`, `<<`, `>>`) and attributes (`<const>`,
+`<close>`) are Lua 5.2–5.4.
+
+```lua
+local x <const> = 10
+local half = x // 2
+```
+
+Write it the 5.1 way (`@std.bit` has the bitwise operations):
+
+```lua
+local x = 10
+local half = math.floor(x / 2)
+```
+
+### E0199 syntax-error
+
+*a syntax error no more specific code describes*
+
+The parser refused the file with a message luna has no code for yet. The
+message itself says what was wrong and where.
+
+```lua
+local = 1
+```
+
+Fix what the message points at; `luna lint` may say more.
+
+```lua
+local x = 1
+```
+
+## E02 Runtime errors
+
+### E0201 call-nil
+
+*a call of a variable that holds nil*
+
+The program called a global, local or upvalue whose value is `nil`: a
+misspelled name, a function defined later than it is called, or a module
+that returned nothing.
+
+```lua
+prnit("hello")
+```
+
+Call the name that exists, or define the function before the call:
+
+```lua
+print("hello")
+```
+
+### E0202 call-non-function
+
+*a call of a value that is not a function*
+
+A number, a string, a table without `__call` or a boolean was called as a
+function, often a variable that shadows a function of the same name.
+
+```lua
+local print = 1
+print("hello")
+```
+
+Rename the variable, or call the function it was meant to be:
+
+```lua
+local count = 1
+print("hello", count)
+```
+
+### E0203 index-nil
+
+*a field read or written on nil*
+
+`a.b` or `a[b]` was used while `a` was `nil`: a missing field one level
+up, a function that returned nothing, a misspelled name.
+
+```lua
+local config = {}
+print(config.server.port)
+```
+
+Check the value before going deeper, or give it a default:
+
+```lua
+local server = config.server or {}
+print(server.port)
+```
+
+### E0204 call-nil-field
+
+*a call of a field or method that does not exist*
+
+`t.f()` or `t:f()` was called but `t` has no `f`: a misspelled function
+name (`fs.raed`), a method of another type, a module that does not export
+it. `luna lint` finds most of these before the program runs.
+
+```lua
+local fs = require("@std.fs")
+local text = fs.raed("notes.txt")
+```
+
+Use the name the module exports:
+
+```lua
+local text = fs.read("notes.txt")
+```
+
+### E0205 arithmetic-on-nil
+
+*arithmetic with a value that is nil*
+
+`+`, `-`, `*`, `/`, `%`, `^` or unary `-` got `nil`: a missing field, a
+variable never set, a function that returned nothing.
+
+```lua
+local totals = {}
+totals.apples = totals.apples + 1
+```
+
+Start from a value:
+
+```lua
+totals.apples = (totals.apples or 0) + 1
+```
+
+### E0206 arithmetic-on-non-number
+
+*arithmetic with a table, a boolean or a string that is no number*
+
+Arithmetic works on numbers, and on strings that read as numbers
+(`"10" + 1` is 11). A table without the metamethod, a boolean or a string
+like `"ten"` cannot take part.
+
+```lua
+local n = "ten" + 1
+```
+
+Convert first, and handle what is not a number:
+
+```lua
+local n = (tonumber(input) or 0) + 1
+```
+
+### E0207 concat-non-string
+
+*`..` with nil, a table or a boolean*
+
+`..` joins strings and numbers. `nil`, a boolean or a table (without
+`__concat`) cannot be joined.
+
+```lua
+local name
+print("hello " .. name)
+```
+
+Convert with `tostring`, or give a default:
+
+```lua
+print("hello " .. tostring(name or "world"))
+```
+
+### E0208 compare-types
+
+*`<`, `<=`, `>` or `>=` between values of different types*
+
+Order comparisons need two numbers or two strings (or tables with
+`__lt`/`__le`). A number compared with a string, or anything with `nil`,
+is an error.
+
+```lua
+if input > 10 then end -- input is "12", a string
+```
+
+Convert one side:
+
+```lua
+if tonumber(input) > 10 then end
+```
+
+### E0209 table-index-nil
+
+*a table key that is nil or NaN*
+
+A table cannot have `nil` or NaN as a key: `t[nil] = v` raises (reading
+`t[nil]` gives nil).
+
+```lua
+local counts = {}
+counts[word] = 1 -- word is nil
+```
+
+Skip the missing key:
+
+```lua
+if word ~= nil then counts[word] = 1 end
+```
+
+### E0210 bad-argument
+
+*a function got an argument of the wrong type or value*
+
+A library function checked its argument and refused it: the message
+names the argument's position, the function, what it expected and what it
+got.
+
+```lua
+table.insert(nil, 1)
+-- bad argument #1 to 'insert' (table expected, got nil)
+```
+
+Pass what the function expects:
+
+```lua
+local list = {}
+table.insert(list, 1)
+```
+
+### E0211 stack-overflow
+
+*too many calls inside one another*
+
+A function called itself (or a cycle of functions called each other)
+without end, or recursion went deeper than Lua's stack allows.
+
+```lua
+local function count(n) return count(n + 1) end
+count(1)
+```
+
+Give the recursion an end, or use a loop:
+
+```lua
+local function count(n) if n > 10 then return n end return count(n + 1) end
+```
+
+### E0212 yield-across-c
+
+*a coroutine yielded through a C function or a metamethod*
+
+Lua 5.1 cannot suspend a coroutine while a C function or a metamethod is
+on its stack (a `table.sort` comparator, an `__index` function, a
+`gsub` callback). luna lets waits pass through `pcall`, but not those.
+
+```lua
+table.sort(list, function(a, b) coroutine.yield() return a < b end)
+```
+
+Do the waiting before or after, outside the callback:
+
+```lua
+local keys = fetch_all()
+table.sort(keys)
+```
+
+### E0213 assertion-failed
+
+*`assert` got a false value without a message*
+
+`assert(v)` raises when `v` is `nil` or `false`. With functions that
+return `nil, message`, `assert(f())` raises that message; without one the
+text is "assertion failed!".
+
+```lua
+assert(#items > 0)
+```
+
+Give `assert` a message that says what was expected:
+
+```lua
+assert(#items > 0, "at least one item expected")
+```
+
+### E0214 bad-pattern
+
+*a malformed Lua pattern*
+
+A pattern given to `string.find`, `match`, `gmatch` or `gsub` is not
+valid: a `%` at the end, a `[` set that never closes, an unbalanced
+capture, `%b` or `%f` without their arguments.
+
+```lua
+("a.b"):find("[.")
+```
+
+Close the set, or search plainly:
+
+```lua
+("a.b"):find(".", 1, true)
+```
+
+### E0215 bad-format
+
+*a `string.format` directive Lua does not know*
+
+`string.format` takes `%d %i %u %c %x %X %o %e %E %f %g %G %q %s %%` with
+flags, width and precision; another letter, or a width over 99, is an
+error.
+
+```lua
+string.format("%y", 1)
+```
+
+Use a directive Lua has:
+
+```lua
+string.format("%d", 1)
+```
+
+### E0216 closed-file
+
+*a file used after it was closed*
+
+A file handle was read, written or closed again after `close`.
+
+```lua
+local f = io.open("a.txt")
+f:close()
+print(f:read("*a"))
+```
+
+Read before closing (with `@std.fs`, `fs.read` does both):
+
+```lua
+local text = require("@std.fs").read("a.txt")
+```
+
+### E0217 out-of-memory
+
+*the program ran out of memory*
+
+An allocation failed: a string or a table grew without end, often by
+appending in a loop that never stops.
+
+```lua
+local s = ""
+while true do s = s .. "x" end
+```
+
+Bound the loop, and build big strings in a table:
+
+```lua
+local parts = {}
+for i = 1, 1000 do parts[i] = "x" end
+local s = table.concat(parts)
+```
+
+### E0218 dead-coroutine
+
+*a coroutine resumed after it ended*
+
+`coroutine.resume` was called on a coroutine that already returned or
+failed.
+
+```lua
+local co = coroutine.create(function() end)
+coroutine.resume(co)
+assert(coroutine.resume(co))
+```
+
+Check its status first:
+
+```lua
+if coroutine.status(co) ~= "dead" then coroutine.resume(co) end
+```
+
+### E0219 for-not-number
+
+*a numeric `for` whose start, limit or step is no number*
+
+`for i = a, b, c` needs numbers (or strings that read as numbers) for its
+three values.
+
+```lua
+for i = 1, list do end -- list is a table
+```
+
+Use the length, or `ipairs`:
+
+```lua
+for i = 1, #list do end
+```
+
+### E0220 wait-in-for-iterator
+
+*an @std.async wait inside a generic `for`'s iterator, in a task*
+
+Lua 5.1 calls a generic `for`'s iterator through a C call, so a task
+cannot wait there: `for line in conn:lines()` inside `async.spawn` raises.
+In the main code it works (luna pumps the loop).
+
+```lua
+async.spawn(function()
+    for line in conn:lines() do print(line) end
+end)
+```
+
+Call the reading function by hand:
+
+```lua
+async.spawn(function()
+    while true do
+        local line = conn:read_line()
+        if not line then break end
+        print(line)
+    end
+end)
+```
+
+### E0221 int64-compare
+
+*an @std.int64 compared with a number by `<`*
+
+Lua 5.1 never compares a userdata with a number: `x < 10` raises when `x`
+is an int64 (from @std.int64, SQLite rowids, JSON integers past 2^53).
+
+```lua
+local int64 = require("@std.int64")
+local n = int64("9007199254740993")
+if n < 10 then end
+```
+
+Use its methods, or make both sides int64:
+
+```lua
+if n:lt(10) then end
+if n < int64(10) then end
+```
+
+### E0222 index-non-table
+
+*a field of a number, a boolean or a function*
+
+`a.b` was used on a value that has no fields: a number, a boolean, a
+function. (Strings have the methods of `string`.)
+
+```lua
+local count = 3
+print(count.value)
+```
+
+Index the table you meant:
+
+```lua
+local stats = {count = 3}
+print(stats.count)
+```
+
+### E0299 error-raised
+
+*an error the program raised itself (`error(...)`)*
+
+The program called `error(message)` (or a library raised a message luna
+has no code for). The message is the program's own: read it, and the
+traceback says where it came from.
+
+```lua
+error("no configuration file")
+```
+
+Handle the case before raising, or return `nil, message` to the caller:
+
+```lua
+local function load()
+    local text, err = fs.read("config.toml")
+    if not text then return nil, err end
+    return text
+end
+```
+
+## E03 Modules
+
+### E0301 module-not-found
+
+*a required module is in none of the places luna looks*
+
+`require("name")` looks next to the entry (`<entry dir>/name.lua`) and in
+its `lib/` (`lib/name.lua`); dots are directories (`a.b` is `a/b.lua`).
+Nothing else is searched: no system paths, no C modules, so a program
+finds the same modules in `luna run` and in its binary.
+
+```lua
+local util = require("utils") -- the file is lib/util.lua
+```
+
+Require the module by the name of its file:
+
+```lua
+local util = require("util")
+```
+
+### E0302 unknown-std-module
+
+*`@std.x` names no module of the standard library*
+
+The standard library's modules are `@std.<name>` (`std.<name>` is an
+alias). The name is misspelled, or the module does not exist.
+
+```lua
+local json = require("@std.jsn")
+```
+
+Use the module's name (the message suggests the closest one):
+
+```lua
+local json = require("@std.json")
+```
+
+### E0303 std-internal-module
+
+*a program requires an internal part of `@std`*
+
+`@std.<x>.native` and `@std.<x>.internal.<y>` are parts of a module, for
+`@std`'s own code: their names and contents change without notice.
+
+```lua
+local core = require("@std.fs.native")
+```
+
+Use the module's public API:
+
+```lua
+local fs = require("@std.fs")
+```
+
+### E0304 luna-only-module
+
+*a `luna.*` module in a program that is built*
+
+`luna.internal` and `luna.cmd.*` exist inside luna (for testing luna's
+own pipeline with `luna run`); they never go into a binary and are not
+an API.
+
+```lua
+local internal = require("luna.internal")
+```
+
+Use `@std` instead (files: `@std.fs`; processes: `@std.process`):
+
+```lua
+local fs = require("@std.fs")
+```
+
+### E0305 module-load-loop
+
+*a module required itself, directly or through others*
+
+Lua found a module that was still loading: `a` requires `b`, which
+requires `a` before `a` returned.
+
+```lua
+-- a.lua
+local b = require("b")
+-- b.lua
+local a = require("a")
+```
+
+Move what both need into a third module, or require lazily inside the
+function that needs it:
+
+```lua
+-- b.lua
+local function f() return require("a").value end
+```
+
+### E0306 unreadable-module
+
+*a module's file exists but cannot be read*
+
+luna found the file of a module (or of the entry) but could not read it:
+a permission, or a directory where a file was expected.
+
+```lua
+-- chmod 000 lib/util.lua
+local util = require("util")
+```
+
+Make the file readable:
+
+```lua
+-- chmod 644 lib/util.lua
+```
+
+## E04 `luna build`
+
+### E0401 invalid-target
+
+*a `--target` luna does not know*
+
+A target is `os/arch` (`linux/amd64`, `linux/arm64`, `linux/rv64`), an
+architecture alone (`arm64`), or a triple
+(`aarch64-unknown-linux-musl`). Linux targets use musl.
+
+```lua
+-- luna build -t linux/x64 app.lua
+```
+
+Use a known name (`amd64` is `x86_64`):
+
+```lua
+-- luna build -t linux/amd64 app.lua
+```
+
+### E0402 target-not-installed
+
+*the target's bundle (its libc and libc++) is not installed*
+
+Building for a target needs its bundle in `lib/luna/targets/<triple>/`:
+the C library, libc++ and Clang's settings for it. A luna built from
+source installs the host's; others are installed on request.
+
+```lua
+-- luna build -t linux/rv64 app.lua
+```
+
+Install it (in a luna checkout), then build again:
+
+```lua
+-- xmake bundle riscv64
+```
+
+### E0403 unsupported-target
+
+*a target luna knows but cannot build for yet*
+
+Windows, macOS and WebAssembly are planned. Targets whose Lua bytecode
+format differs from the host's (32-bit, big-endian) cannot take the
+bytecode luna compiles on the host.
+
+```lua
+-- luna build -t windows/amd64 app.lua
+```
+
+Build for a Linux target for now:
+
+```lua
+-- luna build -t linux/amd64 app.lua
+```
+
+### E0404 compile-failed
+
+*compiling the runtime or a native @std module failed*
+
+luna compiles its runtime and the native `@std` modules a program uses
+per target, and caches them. A failure here is luna's own (a broken
+install, a damaged cache), not the program's: the compiler's message is
+printed above.
+
+```lua
+-- luna build app.lua   (with a damaged lib/luna/std/)
+```
+
+Clear the cache and build again; if it persists, reinstall luna:
+
+```lua
+-- rm -rf ~/.cache/luna && luna build app.lua
+```
+
+### E0405 link-failed
+
+*linking the binary failed*
+
+The last step, linking the program with its runtime and modules, failed;
+the linker's message is printed above. A missing target bundle or a
+damaged cache are the usual causes.
+
+```lua
+-- luna build app.lua
+```
+
+Clear the cache and build again:
+
+```lua
+-- rm -rf ~/.cache/luna && luna build app.lua
+```
+
+### E0406 no-cache-dir
+
+*no directory for luna's build cache*
+
+`luna build` keeps compiled objects in `$LUNA_CACHE_DIR`, else
+`$XDG_CACHE_HOME/luna`, else `~/.cache/luna`; none of them is set (an
+empty environment).
+
+```lua
+-- env -i luna build app.lua
+```
+
+Set one of them:
+
+```lua
+-- LUNA_CACHE_DIR=/tmp/luna-cache luna build app.lua
+```
+
+### E0407 output-over-input
+
+*the binary would overwrite the program's source*
+
+The output path is the input file itself, usually `-o app.lua`.
+
+```lua
+-- luna build app.lua -o app.lua
+```
+
+Choose another output:
+
+```lua
+-- luna build app.lua -o app
+```
+
+### E0408 one-output-many-targets
+
+*`-o` with more than one target*
+
+`-o` names one file; with several targets each binary is
+`<name>-<os>-<arch>` next to the default output.
+
+```lua
+-- luna build -t linux/amd64 -t linux/arm64 -o app main.lua
+```
+
+Leave out `-o`, or build one target at a time:
+
+```lua
+-- luna build -t linux/amd64 -t linux/arm64 main.lua
+```
+
+### E0409 native-module-missing
+
+*a native @std module's sources are not installed*
+
+`luna build` compiles the native `@std` modules from
+`lib/luna/std/<name>/`; that directory is missing: a broken or partial
+install.
+
+```lua
+-- luna build app.lua   (lib/luna/std/json/ removed)
+```
+
+Rebuild or reinstall luna (in a checkout: `xmake`):
+
+```lua
+-- xmake
+```
+
+### E0410 runtime-missing
+
+*the runtime's sources are not installed*
+
+`lib/luna/runtime/` holds the Lua VM and the runtime every binary is
+built with; it is missing from this install.
+
+```lua
+-- luna build app.lua   (lib/luna/runtime/ removed)
+```
+
+Rebuild or reinstall luna:
+
+```lua
+-- xmake
+```
+
+### E0411 bad-build-conf
+
+*a native module's build.conf is wrong*
+
+A native module's `build.conf` (`define`, `include`, `source` lines)
+names something wrong: an unknown directive, a bad define, a path out of
+the module, a missing file. It is luna's own module: a broken install or
+a module being written.
+
+```lua
+-- build.conf: sourc deps/lib/a.c
+```
+
+Fix the line:
+
+```lua
+-- build.conf: source deps/lib/a.c
+```
+
+### E0412 lint-errors
+
+*the program has error-level lints: luna build stops*
+
+Before compiling, `luna build` lints the program (the entry and the
+modules it requires). A lint at the error level (`correctness`, or one
+raised to `deny`) is a bug the binary would carry: a global nobody
+defines, a misspelled field, an argument of the wrong type. They are
+printed above the error.
+
+```lua
+local fs = require("@std.fs")
+print(fs.raed("notes.txt")) -- L1002 undefined-field
+```
+
+Fix them, or lower their level in `Luna.toml`'s `[lint.levels]`. To
+build anyway: `luna build --no-lint` (or `LUNA_LINT=off`).
+
+```lua
+print(fs.read("notes.txt"))
+```
+
+## E05 `@std.embed`
+
+### E0501 embed-invalid-pattern
+
+*an `embed.files` pattern that is not valid*
+
+`embed.files` takes glob patterns (`*`, `**`, `?`, `[...]`, `{a,b}`); a
+set or a brace left open is not one.
+
+```lua
+local embed = require("@std.embed")
+local pages = embed.files("pages/[*.html")
+```
+
+Close it:
+
+```lua
+local pages = embed.files("pages/*.html")
+```
+
+### E0502 embed-file-many
+
+*`embed.file` matched more than one file*
+
+`embed.file` embeds one file: its pattern must match exactly one.
+
+```lua
+local schema = embed.file("schemas/*.sql")
+```
+
+Name the file, or use `embed.files` for several:
+
+```lua
+local schema = embed.file("schemas/init.sql")
+local all = embed.files("schemas/*.sql")
+```
+
+### E0503 embed-bad-path
+
+*an embedded file whose path has a character luna cannot embed*
+
+Embedded files are written into the binary's C source by path: a path
+with a quote, a backslash or a newline cannot be.
+
+```lua
+local f = embed.file('data/"odd".txt')
+```
+
+Rename the file:
+
+```lua
+local f = embed.file("data/odd.txt")
+```
+
+### E0504 embed-failed
+
+*a file to embed could not be found or read*
+
+A pattern given to `embed.file`/`embed.files` matched nothing, or a
+matched file could not be read; paths are relative to the file that
+declares them.
+
+```lua
+local logo = embed.file("img/logo.png") -- the file is assets/logo.png
+```
+
+Point at the file from the declaring file's directory:
+
+```lua
+local logo = embed.file("assets/logo.png")
+```
+
+### E0505 embed-not-literal
+
+*an @std.embed call `luna build` cannot read*
+
+`luna build` reads `embed.file`/`embed.files` calls in the bytecode: their
+patterns must be literal strings, on a literal `require("@std.embed")`
+(a local, an upvalue or the chained call). A pattern built at run time
+cannot be embedded.
+
+```lua
+local embed = require("@std.embed")
+local page = embed.file("pages/" .. name .. ".html")
+```
+
+Embed the whole set with a literal pattern, then pick at run time:
+
+```lua
+local pages = embed.files("pages/*.html")
+local page = pages["pages/" .. name .. ".html"]
+```
+
+## E06 Projects (`Luna.toml`, `luna init`)
+
+### E0601 toml-syntax
+
+*Luna.toml is not valid TOML*
+
+`Luna.toml` must be TOML: `key = value` lines under `[table]` headers,
+strings in quotes, arrays in brackets. The message gives the line.
+
+```lua
+-- [package]
+-- name = hello
+```
+
+Quote strings:
+
+```lua
+-- [package]
+-- name = "hello"
+```
+
+### E0602 unknown-key
+
+*a table or a key Luna.toml does not have*
+
+`Luna.toml` is strict: `[package]` (`name`, `version`, `description`),
+`[build]` (`entry`, `output`, `optimize`, `targets`) and `[test]`
+(`paths`, `timeout`, `jobs`). Anything else is an error, so a typo never
+goes unnoticed.
+
+```lua
+-- [build]
+-- targe = ["linux/arm64"]
+```
+
+Use the key's name:
+
+```lua
+-- [build]
+-- targets = ["linux/arm64"]
+```
+
+### E0603 invalid-value
+
+*a Luna.toml value of the wrong type or out of range*
+
+Each key takes one kind of value: `optimize` is `speed`, `size` or
+`debug`; `targets` and `paths` are arrays of strings; `timeout` and
+`jobs` whole numbers of 0 or more.
+
+```lua
+-- [test]
+-- timeout = "10s"
+```
+
+Give the value its kind:
+
+```lua
+-- [test]
+-- timeout = 10
+```
+
+### E0604 invalid-name
+
+*a package name that is not `[a-z][a-z0-9_-]*`*
+
+A package's name starts with a lowercase letter and holds lowercase
+letters, digits, `_` and `-`, at most 64 characters: it names the
+binary and, later, the package others depend on.
+
+```lua
+-- luna init "My App"
+```
+
+Choose a name that fits (`--name` when the directory's does not):
+
+```lua
+-- luna init "My App" --name my-app
+```
+
+### E0605 invalid-version
+
+*a version that is not MAJOR.MINOR.PATCH*
+
+`version` is a semantic version: three numbers, and optionally a
+pre-release or build part (`1.0.0-beta.1`, `1.0.0+build.5`).
+
+```lua
+-- version = "1.0"
+```
+
+Write all three numbers:
+
+```lua
+-- version = "1.0.0"
+```
+
+### E0606 path-outside
+
+*a Luna.toml path that leaves the project*
+
+`entry`, `output` and the test `paths` are relative to the project's
+root and stay inside it: no absolute paths, no `.` or `..` components.
+
+```lua
+-- [build]
+-- output = "../dist"
+```
+
+Keep it inside the project:
+
+```lua
+-- [build]
+-- output = "dist"
+```
+
+### E0607 no-project
+
+*no file was given and there is no Luna.toml here or above*
+
+`luna run`, `luna build` and `luna test` without a file use the project:
+the nearest `Luna.toml` from the current directory up. There is none.
+
+```lua
+-- cd /tmp && luna build
+```
+
+Pass a file, or create a project:
+
+```lua
+-- luna build app.lua
+-- luna init hello && cd hello && luna build
+```
+
+### E0608 already-a-project
+
+*`luna init` where a project already is*
+
+`luna init` never creates a project inside another: the directory has a
+`Luna.toml`, or one of its parents has.
+
+```lua
+-- cd my-project/src && luna init tools
+```
+
+Create it elsewhere, or add the code to the existing project:
+
+```lua
+-- cd ~/code && luna init tools
+```
+
+### E0609 files-exist
+
+*`luna init` would overwrite files*
+
+`luna init` never overwrites a file: some of the files it creates
+(`Luna.toml`, `src/main.lua`, `README.md`…) already exist, and nothing
+was written.
+
+```lua
+-- luna init .   (in a directory that has a README.md)
+```
+
+Move or rename them, or create the project in a new directory:
+
+```lua
+-- luna init hello
+```
+
+### E0610 not-a-directory
+
+*`luna init` given a file where a directory belongs*
+
+`luna init <dir>` creates the project in `<dir>`: that path is a file.
+
+```lua
+-- luna init notes.txt
+```
+
+Name a directory (it is created when missing):
+
+```lua
+-- luna init notes
+```
+
+### E0611 path-not-found
+
+*a path given to luna does not exist*
+
+A file or a directory named on the command line (`luna test <path>`) is
+not there.
+
+```lua
+-- luna test test/
+```
+
+Check the path (tests usually live in `tests/`):
+
+```lua
+-- luna test tests/
+```
+
+## E07 The command line
+
+### E0701 unknown-flag
+
+*a flag the command does not have*
+
+The command has no such flag; the message suggests the closest one, and
+`--help` lists them all.
+
+```lua
+-- luna build --optimise size app.lua
+```
+
+Use the flag's name:
+
+```lua
+-- luna build --optimize size app.lua
+```
+
+### E0702 unknown-command
+
+*a command luna does not have*
+
+`luna` has no such command; the message suggests the closest one, and
+`luna --help` lists them all.
+
+```lua
+-- luna bulid app.lua
+```
+
+```lua
+-- luna build app.lua
+```
+
+### E0703 missing-argument
+
+*a command's argument is missing*
+
+The command needs an argument that was not given (the usage line shows
+`<name>` for required ones).
+
+```lua
+-- luna --explain
+```
+
+```lua
+-- luna --explain E0703
+```
+
+### E0704 missing-value
+
+*a flag that takes a value was given none*
+
+A flag like `-o <path>` or `--target <target>` needs a value after it
+(or after `=`).
+
+```lua
+-- luna build app.lua -o
+```
+
+```lua
+-- luna build app.lua -o dist/app
+```
+
+### E0705 invalid-flag-value
+
+*a flag or an argument with a value of the wrong kind*
+
+The value does not fit: a number where a number is expected, one of the
+listed choices, an existing file.
+
+```lua
+-- luna test -j many
+```
+
+```lua
+-- luna test -j 4
+```
+
+### E0706 flags-conflict
+
+*flags that cannot go together, or one that needs another*
+
+Some flags exclude each other (`--bench` and `--watch` of `luna test`),
+and some need another (`--clear` only means something with `--watch`).
+
+```lua
+-- luna run --clear app.lua
+```
+
+```lua
+-- luna run --watch --clear app.lua
+```
+
+### E0707 missing-flag
+
+*a required flag was not given*
+
+The command needs this flag (from the command line, the environment or a
+config file, as its help says).
+
+```lua
+-- tool deploy
+```
+
+```lua
+-- tool deploy --env production
+```
+
+### E0708 unexpected-argument
+
+*more arguments than the command takes*
+
+The command took all its arguments and one is left over: often a value
+meant for a flag, or a path with a space that needs quotes.
+
+```lua
+-- luna init my app
+```
+
+```lua
+-- luna init "my app" --name my-app
+```
+
+### E0709 config-file
+
+*a configuration file a program reads is wrong*
+
+A program built with @std.cli can read its flags from a config file
+(TOML or JSON); this one has a syntax error or an unknown key, named in
+the message.
+
+```lua
+-- tool --config tool.toml   (with a key `prot = 80`)
+```
+
+Fix the file (keys are the flags' names):
+
+```lua
+-- port = 80
+```
+
+### E0710 missing-command
+
+*a group of commands was run without one*
+
+The name is a group: it needs one of its commands, listed after the
+message.
+
+```lua
+-- tool remote
+```
+
+```lua
+-- tool remote add origin
+```
+
+## E08 `luna test`
+
+### E0801 test-failed
+
+*a test's assertion failed or the test raised*
+
+A test (`test("name", fn)`) failed: an assertion (`test.eq`, `test.ok`…)
+did not hold, or the function raised. The summary names the file and the
+test; the message says what was expected and what came.
+
+```lua
+test("adds", function() test.eq(add(1, 2), 4) end)
+```
+
+Fix the code or the expectation:
+
+```lua
+test("adds", function() test.eq(add(1, 2), 3) end)
+```
+
+### E0802 test-file-crashed
+
+*a test file's process ended with an error or a signal*
+
+Each test file runs in a process of its own; this one ended with an exit
+code other than 0 or was killed by a signal (an `os.exit(1)` in the
+code under test, a crash of a native module), after reporting.
+
+```lua
+test("exits", function() os.exit(3) end)
+```
+
+Do not exit from code under test; return an error instead:
+
+```lua
+test("fails cleanly", function() test.eq(run(), nil) end)
+```
+
+### E0803 test-timed-out
+
+*a test file ran past its time limit*
+
+A file is killed after `--timeout` seconds (`[test] timeout`, 60 by
+default): a loop that never ends, a wait nothing wakes, a network call
+that hangs.
+
+```lua
+test("waits", function() while true do end end)
+```
+
+Bound the waits, or give slow files more time:
+
+```lua
+-- luna test --timeout 300
+```
+
+### E0804 test-no-report
+
+*a test file's process ended before reporting its results*
+
+The file's process ended before `luna test` got its counts: a syntax
+error, an error outside any test, `os.exit` at the top level, a crash.
+Its output, printed above, says why.
+
+```lua
+local x = require("missing_module")
+test("never runs", function() end)
+```
+
+Fix what the output shows, then run the file alone:
+
+```lua
+-- luna test tests/that_test.lua
+```
+
+## L1 Lints: correctness (deny)
+
+### L1001 undefined-global
+
+*a global nobody defines* · group `correctness`, `deny` by default
+
+The name is read (or changed) as a global, but no file defines it and it
+is none of Lua's: almost always a misspelling or a missing `local`.
+Globals a host defines (`love`) go in `[lint] globals`.
+
+```lua
+pirnt("hello")
+```
+
+```lua
+print("hello")
+```
+
+### L1002 undefined-field
+
+*a field a value of a known type does not have* · group `correctness`, `deny` by default
+
+The value's type is known (a module of `@std`, an annotated class) and it
+has no such field: a misspelled function, a method of another type. It
+fails at run time as E0204 or E0203.
+
+```lua
+local fs = require("@std.fs")
+local text = fs.raed("notes.txt")
+```
+
+```lua
+local text = fs.read("notes.txt")
+```
+
+### L1003 param-type-mismatch
+
+*an argument of a type the parameter does not take* · group `correctness`, `deny` by default
+
+The function's annotation (`---@param name type`) says what each
+parameter takes; this argument cannot be that type.
+
+```lua
+local fs = require("@std.fs")
+fs.read(42)
+```
+
+```lua
+fs.read("notes.txt")
+```
+
+### L1004 assign-type-mismatch
+
+*a value of the wrong type assigned to an annotated variable or field* · group `correctness`, `deny` by default
+
+The variable or field is annotated (`---@type`, `---@field`) and gets a
+value of another type.
+
+```lua
+---@type integer
+local count = "three"
+```
+
+```lua
+---@type integer
+local count = 3
+```
+
+### L1005 return-type-mismatch
+
+*a function returns a type its annotation does not allow* · group `correctness`, `deny` by default
+
+`---@return type` promises what the function gives back; this `return`
+breaks the promise, and every caller trusts it.
+
+```lua
+---@return integer
+local function size() return "big" end
+```
+
+```lua
+---@return integer
+local function size() return 10 end
+```
+
+### L1006 missing-parameter
+
+*a call with fewer arguments than the function needs* · group `correctness`, `deny` by default
+
+The function's required parameters (not marked optional with `?`) are
+not all given; the missing ones arrive as nil.
+
+```lua
+---@param a number
+---@param b number
+local function add(a, b) return a + b end
+add(1)
+```
+
+```lua
+add(1, 2)
+```
+
+### L1007 redundant-parameter
+
+*a call with more arguments than the function takes* · group `correctness`, `deny` by default
+
+The extra arguments are dropped: often a misplaced parenthesis or a
+function that changed its parameters.
+
+```lua
+local function greet(name) print("hi " .. name) end
+greet("ana", "!")
+```
+
+```lua
+greet("ana")
+```
+
+### L1008 duplicate-index
+
+*the same key twice in one table constructor* · group `correctness`, `deny` by default
+
+The second value replaces the first: a copy-and-paste left behind, or a
+key that should have been another.
+
+```lua
+local config = {port = 80, host = "a", port = 8080}
+```
+
+```lua
+local config = {port = 8080, host = "a"}
+```
+
+### L1009 count-down-loop
+
+*a numeric `for` from a high value to a low one without a negative step* · group `correctness`, `deny` by default
+
+`for i = #t, 1 do` never runs: the default step is +1.
+
+```lua
+for i = #list, 1 do print(list[i]) end
+```
+
+```lua
+for i = #list, 1, -1 do print(list[i]) end
+```
+
+### L1010 cast-type-mismatch
+
+*a `---@cast` to a type the value cannot have* · group `correctness`, `deny` by default
+
+`---@cast x T` tells the checker to treat `x` as `T`; `T` is not one of
+the types `x` can hold.
+
+```lua
+---@type string
+local s = "a"
+---@cast s integer
+```
+
+```lua
+---@type string|integer
+local v = read()
+---@cast v integer
+```
+
+### L1011 close-non-object
+
+*a to-be-closed variable that is not an object* · group `correctness`, `deny` by default
+
+A `<close>` variable needs a value with `__close`; this one has none
+(Lua 5.4 syntax, which luna's 5.1 also refuses as E0113).
+
+```lua
+local x <close> = 1
+```
+
+```lua
+local file = assert(io.open("a.txt"))
+-- close it by hand in Lua 5.1
+file:close()
+```
+
+### L1012 not-yieldable
+
+*a call that waits, in a function that cannot wait* · group `correctness`, `deny` by default
+
+A function annotated `---@async` (it waits) is called from one that is
+not a coroutine context.
+
+```lua
+---@async
+local function fetch() end
+local function sync() fetch() end
+```
+
+```lua
+---@async
+local function caller() fetch() end
+```
+
+### L1013 global-in-nil-env
+
+*a global used where `_ENV` is nil* · group `correctness`, `deny` by default
+
+The code sets `_ENV` (or a `setfenv` environment) to nil, so no global
+can be read or written there.
+
+```lua
+local _ENV = nil
+print("x")
+```
+
+```lua
+local print = print
+local _ENV = nil
+print("x")
+```
+
+### L1050 missing-std-module
+
+*a require of a module @std does not have* · group `correctness`, `deny` by default
+
+`require("@std.x")` (or `std.x`) names no module of @std: the program
+fails as it loads it (E0302). Usually a misspelling.
+
+```lua
+local json = require("@std.jsno")
+```
+
+```lua
+local json = require("@std.json")
+```
+
+### L1051 thread-upvalue
+
+*a thread's function uses a local of the code around it* · group `correctness`, `deny` by default
+
+`async.thread(fn)` and `pool:run(fn)` send `fn` as bytecode to a Lua
+state of its own: the locals it captures (its upvalues) do not exist
+there, and the call raises. Require modules inside the function and pass
+values as arguments.
+
+```lua
+local json = require("@std.json")
+async.thread(function(text) return json.decode(text) end, text)
+```
+
+```lua
+async.thread(function(text)
+    return require("@std.json").decode(text)
+end, text)
+```
+
+### L1052 embed-unresolved
+
+*an `embed.files`/`embed.file` call `luna build` cannot resolve* · group `correctness`, `deny` by default
+
+`luna build` finds what to embed on the bytecode: literal strings, on a
+local (or upvalue) holding a literal `require("@std.embed")`, or a call
+chained on it. Anything else (a variable pattern, `embed` from a global
+or another module) is not followed, and the binary fails at that call.
+
+```lua
+local embed = require("@std.embed")
+local dir = "assets/*"
+local assets = embed.files(dir)
+```
+
+```lua
+local assets = embed.files("assets/*")
+```
+
+### L1053 format-arguments
+
+*a literal format whose conversions do not match its values* · group `correctness`, `deny` by default
+
+`string.format` takes one value per conversion (`%%` takes none). Too
+few raise "bad argument"; too many are dropped; a conversion Lua 5.1 has
+not (`%y`, `%b`) raises "invalid option" (E0215).
+
+```lua
+print(("%s has %d items"):format(name))
+```
+
+```lua
+print(("%s has %d items"):format(name, #items))
+```
+
+### L1054 int64-number-compare
+
+*an int64 compared with a plain number* · group `correctness`, `deny` by default
+
+Lua 5.1 never compares a userdata with a number: `x < 10` raises for an
+int64 (E0221), and `x == 10` is always false. Compare with a method, or
+make the number an int64.
+
+```lua
+local int64 = require("@std.int64")
+local size = int64("5000000000")
+if size > 0 then end
+```
+
+```lua
+if not size:le(0) then end
+if size > int64(0) then end
+if size:cmp(5) == 0 then end
+```
+
+## L2 Lints: suspicious (warn)
+
+### L2001 need-check-nil
+
+*a value that may be nil used without a check* · group `suspicious`, `warn` by default
+
+The value's type includes nil (a function that returns `nil, message` on
+failure, an optional field) and it is indexed or called as if it could
+not be.
+
+```lua
+local fs = require("@std.fs")
+local text = fs.read("a.txt")
+print(text:upper())
+```
+
+```lua
+local text = assert(fs.read("a.txt"))
+print(text:upper())
+```
+
+### L2002 unbalanced-assignments
+
+*fewer values than variables in an assignment* · group `suspicious`, `warn` by default
+
+The variables without a value get nil: often a value forgotten.
+
+```lua
+local a, b = 1
+```
+
+```lua
+local a, b = 1, 2
+```
+
+### L2003 redundant-value
+
+*more values than variables in an assignment* · group `suspicious`, `warn` by default
+
+The extra values are dropped.
+
+```lua
+local a = 1, 2
+```
+
+```lua
+local a, b = 1, 2
+```
+
+### L2004 missing-return
+
+*a function annotated to return that can end without `return`* · group `suspicious`, `warn` by default
+
+`---@return` promises a value, and a path through the function reaches
+its end without one.
+
+```lua
+---@return integer
+local function sign(n) if n > 0 then return 1 end end
+```
+
+```lua
+---@return integer
+local function sign(n) if n > 0 then return 1 end return 0 end
+```
+
+### L2005 missing-return-value
+
+*a `return` with fewer values than annotated* · group `suspicious`, `warn` by default
+
+The annotation lists more return values than this `return` gives.
+
+```lua
+---@return integer, string
+local function f() return 1 end
+```
+
+```lua
+---@return integer, string
+local function f() return 1, "one" end
+```
+
+### L2006 redundant-return-value
+
+*a `return` with more values than annotated* · group `suspicious`, `warn` by default
+
+The extra values are not part of the function's contract.
+
+```lua
+---@return integer
+local function f() return 1, "one" end
+```
+
+```lua
+---@return integer, string
+local function f() return 1, "one" end
+```
+
+### L2007 newline-call
+
+*a line starting with `(` that continues the previous one* · group `suspicious`, `warn` by default
+
+Lua reads `f` and `(x)` on the next line as one call (5.1 refuses it,
+E0107).
+
+```lua
+local f = g
+(h or print)("hi")
+```
+
+```lua
+local f = g;
+(h or print)("hi")
+```
+
+### L2008 newfield-call
+
+*a table constructor read as a call of the previous line* · group `suspicious`, `warn` by default
+
+A `{` at the start of a line after an expression is a call with a table:
+`f {x}`.
+
+```lua
+local t = f
+{1, 2}
+```
+
+```lua
+local t = f;
+local list = {1, 2}
+```
+
+### L2009 ambiguity-1
+
+*`a or b == c` or `not a == b`: precedence that misleads* · group `suspicious`, `warn` by default
+
+`not` binds tighter than `==`, and `==` tighter than `or`: the code does
+not group the way it reads.
+
+```lua
+if not count == 0 then end
+```
+
+```lua
+if count ~= 0 then end
+```
+
+### L2010 different-requires
+
+*one file required under two names* · group `suspicious`, `warn` by default
+
+The same module is loaded twice (once per name), so it runs twice and
+its state is split.
+
+```lua
+local a = require("lib.util")
+local b = require("util")
+```
+
+```lua
+local util = require("util")
+```
+
+### L2011 inject-field
+
+*a new field set on a value of a class that does not declare it* · group `suspicious`, `warn` by default
+
+The class (`---@class`) lists its fields; setting another one is usually
+a misspelling of a declared one.
+
+```lua
+---@class Point
+---@field x number
+local p = {x = 1}
+p.xx = 2
+```
+
+```lua
+p.x = 2
+```
+
+### L2012 duplicate-set-field
+
+*a field (often a method) defined twice* · group `suspicious`, `warn` by default
+
+The second definition replaces the first.
+
+```lua
+function M.load() end
+function M.load() end
+```
+
+```lua
+function M.load() end
+function M.reload() end
+```
+
+### L2013 discard-returns
+
+*the result of a `---@nodiscard` function is dropped* · group `suspicious`, `warn` by default
+
+The function says its result matters (`---@nodiscard`): dropping it
+loses an error or a value.
+
+```lua
+---@nodiscard
+local function open(p) return io.open(p) end
+open("a.txt")
+```
+
+```lua
+local file = assert(open("a.txt"))
+```
+
+### L2014 deprecated
+
+*a use of something marked `---@deprecated`* · group `suspicious`, `warn` by default
+
+The function or field is deprecated: it may go away; its annotation
+names what replaces it.
+
+```lua
+local n = table.getn(list)
+```
+
+```lua
+local n = #list
+```
+
+### L2015 invisible
+
+*a private or protected member used from outside* · group `suspicious`, `warn` by default
+
+The field is `---@private` or `---@protected` (or `---@package`): not
+part of what others may use.
+
+```lua
+local conn = db:connect()
+conn.socket:close()
+```
+
+```lua
+conn:close()
+```
+
+### L2016 unreachable-code
+
+*code after a `return`, an `error` or an endless loop* · group `suspicious`, `warn` by default
+
+It can never run: a statement left after `return`, or code after
+`error(...)`.
+
+```lua
+local function f()
+    return 1
+    print("never")
+end
+```
+
+```lua
+local function f()
+    print("now")
+    return 1
+end
+```
+
+### L2017 code-after-break
+
+*code after `break` in the same block* · group `suspicious`, `warn` by default
+
+`break` leaves the loop; what follows it in the block never runs.
+
+```lua
+for _, x in ipairs(list) do
+    break
+    print(x)
+end
+```
+
+```lua
+for _, x in ipairs(list) do
+    print(x)
+    break
+end
+```
+
+### L2018 missing-fields
+
+*a table of a class without its required fields* · group `suspicious`, `warn` by default
+
+The table is typed as a class (`---@type Point`) whose fields are not
+optional, and some are missing.
+
+```lua
+---@class Point
+---@field x number
+---@field y number
+---@type Point
+local p = {x = 1}
+```
+
+```lua
+---@type Point
+local p = {x = 1, y = 2}
+```
+
+### L2050 unchecked-result
+
+*the `nil, message, code` of an @std function is dropped* · group `suspicious`, `warn` by default
+
+@std functions that can fail return `nil, message, code`
+(docs/specs/std-conventions.md) instead of raising. Called as a
+statement, the failure goes unnoticed. Wrap it in `assert`, or check it.
+
+```lua
+local fs = require("@std.fs")
+fs.write("out.txt", data)
+```
+
+```lua
+assert(fs.write("out.txt", data))
+local ok, err = fs.write("out.txt", data)
+if not ok then print(err) end
+```
+
+### L2051 non-literal-require
+
+*a require of a value instead of a literal name* · group `suspicious`, `warn` by default
+
+`luna build` puts in a binary the modules required by literal names: one
+required by a value is missing there and fails at run time (`luna build`
+warns W0301). `luna run` finds it either way.
+
+```lua
+local name = "handlers." .. kind
+local handler = require(name)
+```
+
+```lua
+local handlers = {
+    json = require("handlers.json"),
+    text = require("handlers.text"),
+}
+local handler = handlers[kind]
+```
+
+### L2052 pcall-of-call
+
+*`pcall(f(x))`: the call runs before pcall* · group `suspicious`, `warn` by default
+
+`pcall(f(x))` calls `f` first and gives pcall its result: an error of
+`f` is not caught. `pcall(f, x)` calls `f` inside pcall. Not reported
+when the call returns a function.
+
+```lua
+local ok, value = pcall(json.decode(text))
+```
+
+```lua
+local ok, value = pcall(json.decode, text)
+```
+
+### L2053 self-assignment
+
+*a variable or field assigned to itself* · group `suspicious`, `warn` by default
+
+`x = x` does nothing: another name was meant, or it is left over.
+
+```lua
+config.port = config.port
+```
+
+```lua
+config.port = options.port
+```
+
+## L3 Lints: style (warn)
+
+### L3001 unused-local
+
+*a local that is never read* · group `style`, `warn` by default
+
+The variable is set and never used: dead code, or a name used where
+another was meant. Name it `_` or `_name` when it must stay (a value in
+a multiple assignment).
+
+```lua
+local count = 0
+local name, rest = parse(line)
+print(name)
+```
+
+```lua
+local name, _rest = parse(line)
+print(name)
+```
+
+### L3002 unused-function
+
+*a local function that is never called* · group `style`, `warn` by default
+
+Nothing calls it: dead code, or the call uses another name.
+
+```lua
+local function helper() end
+```
+
+```lua
+-- remove it, or call it
+```
+
+### L3003 unused-label
+
+*a label no `goto` jumps to* · group `style`, `warn` by default
+
+A `::label::` without its `goto` (Lua 5.2+ syntax).
+
+```lua
+::continue::
+```
+
+```lua
+-- remove the label
+```
+
+### L3004 unused-vararg
+
+*a function takes `...` and never uses them* · group `style`, `warn` by default
+
+The function declares variable arguments it never reads.
+
+```lua
+local function log(msg, ...) print(msg) end
+```
+
+```lua
+local function log(msg) print(msg) end
+```
+
+### L3005 redefined-local
+
+*a local declared again in the same scope* · group `style`, `warn` by default
+
+`local x` twice in one block hides the first: often meant as an
+assignment.
+
+```lua
+local total = 0
+local total = total + 1
+```
+
+```lua
+local total = 0
+total = total + 1
+```
+
+### L3006 empty-block
+
+*an empty `if`, loop or `do` block* · group `style`, `warn` by default
+
+An empty block does nothing: unfinished code, or a condition left
+behind.
+
+```lua
+if ready then end
+```
+
+```lua
+if ready then start() end
+```
+
+### L3007 redundant-return
+
+*a `return` with nothing at the end of a function* · group `style`, `warn` by default
+
+A function returns by itself at its end.
+
+```lua
+local function f() print(1) return end
+```
+
+```lua
+local function f() print(1) end
+```
+
+### L3008 lowercase-global
+
+*a global with a lowercase name: usually a missing `local`* · group `style`, `warn` by default
+
+Setting `count = 0` without `local` makes a global every file shares.
+luna's modules return a table; they need no globals.
+
+```lua
+count = 0
+```
+
+```lua
+local count = 0
+```
+
+### L3009 trailing-space
+
+*spaces at the end of a line (luna fmt removes them)* · group `style`, `allow` by default
+
+Layout is `luna fmt`'s: this lint is off by default.
+
+```lua
+local x = 1
+```
+
+```lua
+local x = 1
+```
+
+### L3050 std-alias
+
+*`require("std.x")` instead of `require("@std.x")`* · group `style`, `warn` by default
+
+`std.x` is an alias the runtime accepts; `@std.x` is the module's name.
+One spelling makes modules easy to find (`luna lint --fix` rewrites it).
+
+```lua
+local fs = require("std.fs")
+```
+
+```lua
+local fs = require("@std.fs")
+```
+
+### L3051 redundant-nil
+
+*`local x = nil`* · group `style`, `warn` by default
+
+A local without a value starts as nil.
+
+```lua
+local result = nil
+```
+
+```lua
+local result
+```
+
+## L4 Lints: complexity (warn)
+
+### L4001 unnecessary-assert
+
+*an `assert` of a value that cannot be false or nil* · group `complexity`, `warn` by default
+
+The checker knows the value is always truthy: the `assert` checks
+nothing.
+
+```lua
+local t = assert({})
+```
+
+```lua
+local t = {}
+```
+
+### L4002 cast-local-type
+
+*a local gets a value of another type than it started with* · group `complexity`, `warn` by default
+
+A variable that changes type midway is hard to follow (and to check);
+use a second variable.
+
+```lua
+local id = "42"
+id = tonumber(id)
+```
+
+```lua
+local text = "42"
+local id = tonumber(text)
+```
+
+### L4050 flippable-negation
+
+*`not (a == b)` instead of `a ~= b`* · group `complexity`, `warn` by default
+
+The negation of a comparison reads better as the opposite comparison.
+
+```lua
+if not (kind == "file") then end
+```
+
+```lua
+if kind ~= "file" then end
+```
+
+### L4051 bool-comparison
+
+*a boolean compared with `true` or `false`* · group `complexity`, `warn` by default
+
+`ok == true` is `ok`, and `ok == false` is `not ok`, when `ok` is a
+boolean (only then: for a value that may be nil, `== false` and `not`
+differ, and it is not reported).
+
+```lua
+local ok = fs.exists(path)
+if ok == false then end
+```
+
+```lua
+if not ok then end
+```
+
+## L5 Lints: perf (warn)
+
+### L5050 concat-in-loop
+
+*a string grown with `..` in a loop* · group `perf`, `warn` by default
+
+Lua strings are immutable: `s = s .. x` copies all of `s` at each step,
+which is quadratic in the length. Collect the parts in a table and join
+them once.
+
+```lua
+local out = ""
+for _, line in ipairs(lines) do out = out .. line .. "\n" end
+```
+
+```lua
+local parts = {}
+for _, line in ipairs(lines) do parts[#parts + 1] = line end
+local out = table.concat(parts, "\n") .. "\n"
+```
+
+### L5051 table-insert-append
+
+*`table.insert(t, v)` to append* · group `perf`, `warn` by default
+
+`t[#t + 1] = v` appends without a function call (`luna lint --fix`
+rewrites it).
+
+```lua
+table.insert(items, item)
+```
+
+```lua
+items[#items + 1] = item
+```
+
+## L6 Lints: pedantic (allow)
+
+### L6001 no-unknown
+
+*a variable whose type the checker cannot infer* · group `pedantic`, `allow` by default
+
+Strict typing: every value should have a known type (annotate it).
+
+```lua
+local value = read()
+```
+
+```lua
+---@type string
+local value = read()
+```
+
+### L6002 global-element
+
+*any global set in a file* · group `pedantic`, `allow` by default
+
+A stricter `lowercase-global`: no globals at all.
+
+```lua
+VERSION = "1.0"
+```
+
+```lua
+local VERSION = "1.0"
+```
+
+### L6003 undefined-env-child
+
+*a global read in an environment that does not define it* · group `pedantic`, `allow` by default
+
+A function with a custom environment (`setfenv`) reads a name that
+environment does not have.
+
+```lua
+local env = {}
+setfenv(f, env) -- f reads print
+```
+
+```lua
+local env = {print = print}
+setfenv(f, env)
+```
+
+### L6004 await-in-sync
+
+*a waiting call in a function not marked `---@async`* · group `pedantic`, `allow` by default
+
+Strict async annotations: a function that calls an `---@async` one is
+itself async.
+
+```lua
+local function load() fetch() end -- fetch is ---@async
+```
+
+```lua
+---@async
+local function load() fetch() end
+```
+
+### L6005 spell-check
+
+*a misspelled word in a name or a string* · group `pedantic`, `allow` by default
+
+A dictionary check of identifiers and strings.
+
+```lua
+local recieve = 1
+```
+
+```lua
+local receive = 1
+```
+
+### L6006 name-style-check
+
+*a name that does not follow the naming style* · group `pedantic`, `allow` by default
+
+Names in snake_case (luna's style for locals and functions).
+
+```lua
+local myValue = 1
+```
+
+```lua
+local my_value = 1
+```
+
+### L6007 codestyle-check
+
+*code not in the formatter's style* · group `pedantic`, `allow` by default
+
+What `luna fmt` would change, reported instead of fixed.
+
+```lua
+local x=1
+```
+
+```lua
+local x = 1
+```
+
+### L6008 missing-global-doc
+
+*a global function without annotations* · group `pedantic`, `allow` by default
+
+Every global function documents its parameters and returns.
+
+```lua
+function greet(name) end
+```
+
+```lua
+---@param name string
+function greet(name) end
+```
+
+### L6009 missing-local-export-doc
+
+*an exported function of a module without annotations* · group `pedantic`, `allow` by default
+
+Functions a module returns document their parameters and returns
+(luna's convention for @std).
+
+```lua
+local M = {}
+function M.add(a, b) return a + b end
+return M
+```
+
+```lua
+---@param a number
+---@param b number
+---@return number
+function M.add(a, b) return a + b end
+```
+
+### L6010 incomplete-signature-doc
+
+*an annotated function with some parameters or returns undocumented* · group `pedantic`, `allow` by default
+
+Once a function has annotations, they cover every parameter and return.
+
+```lua
+---@param a number
+local function add(a, b) return a + b end
+```
+
+```lua
+---@param a number
+---@param b number
+---@return number
+local function add(a, b) return a + b end
+```
+
+## L7 Lints: annotations (warn)
+
+### L7001 undefined-doc-name
+
+*an annotation names a type nobody defines* · group `annotations`, `warn` by default
+
+`---@param x Foo` with no `---@class Foo` or `---@alias Foo` anywhere.
+
+```lua
+---@param p Pointt
+local function draw(p) end
+```
+
+```lua
+---@param p Point
+local function draw(p) end
+```
+
+### L7002 undefined-doc-class
+
+*a class inherits from a class nobody defines* · group `annotations`, `warn` by default
+
+`---@class B: A` where `A` does not exist.
+
+```lua
+---@class Dog: Animall
+```
+
+```lua
+---@class Dog: Animal
+```
+
+### L7003 undefined-doc-param
+
+*a `---@param` for a parameter the function does not have* · group `annotations`, `warn` by default
+
+The annotation names a parameter that is not in the function's list.
+
+```lua
+---@param nme string
+local function greet(name) end
+```
+
+```lua
+---@param name string
+local function greet(name) end
+```
+
+### L7004 duplicate-doc-param
+
+*a parameter annotated twice* · group `annotations`, `warn` by default
+
+Two `---@param` for one parameter: one is stale.
+
+```lua
+---@param a number
+---@param a string
+local function f(a) end
+```
+
+```lua
+---@param a number
+local function f(a) end
+```
+
+### L7005 duplicate-doc-field
+
+*a class field annotated twice* · group `annotations`, `warn` by default
+
+Two `---@field` with one name in a class.
+
+```lua
+---@class P
+---@field x number
+---@field x string
+```
+
+```lua
+---@class P
+---@field x number
+```
+
+### L7006 duplicate-doc-alias
+
+*an alias or class defined twice* · group `annotations`, `warn` by default
+
+Two definitions of one type name; one shadows the other.
+
+```lua
+---@alias Id string
+---@alias Id integer
+```
+
+```lua
+---@alias Id integer
+```
+
+### L7007 doc-field-no-class
+
+*a `---@field` outside a class* · group `annotations`, `warn` by default
+
+`---@field` belongs right after a `---@class`.
+
+```lua
+---@field x number
+local p = {}
+```
+
+```lua
+---@class Point
+---@field x number
+local p = {}
+```
+
+### L7008 circle-doc-class
+
+*classes that inherit from each other* · group `annotations`, `warn` by default
+
+`A: B` and `B: A`: inheritance in a circle.
+
+```lua
+---@class A: B
+---@class B: A
+```
+
+```lua
+---@class A
+---@class B: A
+```
+
+### L7009 unknown-diag-code
+
+*a `---@diagnostic` comment names no lint* · group `annotations`, `warn` by default
+
+`---@diagnostic disable: <name>` takes lint names (`luna lint --list`).
+
+```lua
+---@diagnostic disable-next-line: unused-locals
+```
+
+```lua
+---@diagnostic disable-next-line: unused-local
+```
+
+### L7010 unknown-cast-variable
+
+*a `---@cast` of a variable that does not exist* · group `annotations`, `warn` by default
+
+The cast names a variable not in scope.
+
+```lua
+---@cast vlaue string
+```
+
+```lua
+---@cast value string
+```
+
+### L7011 unknown-operator
+
+*an `---@operator` annotation for an operator Lua has not* · group `annotations`, `warn` by default
+
+`---@operator` takes Lua's metamethod names (`add`, `sub`, `concat`…).
+
+```lua
+---@operator plus(Vec): Vec
+```
+
+```lua
+---@operator add(Vec): Vec
+```
+
+## W03 Warnings: modules
+
+### W0301 dynamic-require
+
+*a require whose name is not a literal string*
+
+`luna build` finds modules by the literal names given to `require`: a
+name built at run time cannot be followed, so the module is not in the
+binary, and the call fails there (it works under `luna run`, which reads
+files).
+
+```lua
+local name = "plugins." .. kind
+local plugin = require(name)
+```
+
+Require each possible module by its name, and choose between them:
+
+```lua
+local plugins = {csv = require("plugins.csv"), json = require("plugins.json")}
+local plugin = plugins[kind]
+```
+
+## W04 Warnings: `luna build`
+
+### W0401 lint-warnings
+
+*the program has warning-level lints*
+
+Before compiling, `luna build` lints the program and counts the lints at
+the warning level (`suspicious`, `style`, `complexity`, `perf`…). They do
+not stop the build; `luna lint` lists them.
+
+```lua
+local unused = 1 -- L3001 unused-local
+```
+
+```lua
+-- remove it, or name it _unused
+```
