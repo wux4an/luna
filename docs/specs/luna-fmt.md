@@ -92,8 +92,8 @@ sort_requires = false
 
 - Every option of the table may be set (the user: "all of this must be
   changeable by the user"); a name the formatter does not have, or a
-  value it does not take, is an error (E0612, the strict schema of
-  `Luna.toml`).
+  value it does not take, is an error of `Luna.toml` like any other
+  (E0602 unknown-key, E0603 wrong-type).
 - luna writes the style to `.editorconfig` (its `[*.lua]` section, with
   a header saying it is generated from `Luna.toml`), so editors with
   EmmyLuaCodeStyle, StyLua-like plugins or plain EditorConfig agree:
