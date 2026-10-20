@@ -5,13 +5,31 @@ local files = require("files")
 local guide = require("parser.guide")
 local lint = require("luna.lint")
 
-local NAMES = {thread = true, run = true}
+local vm = require("vm")
+
+-- The functions that send their function to another state: async.thread
+-- and Pool:run (not Scope:run, a task of the same state).
+local THREADED = {["async.thread"] = true, ["Pool.run"] = true}
+
+-- Whether `node` (a call's function) is one of them: by its definitions
+-- in @std.async (`function Pool:run`: owner Pool, key run).
+local function threaded(node)
+    for _, def in ipairs(vm.getDefs(node)) do
+        local uri = guide.getUri(def):gsub("%%40", "@")
+        if uri:match("/library/@std/async%.lua$") and def.node then
+            local owner, key = guide.getKeyName(def.node), guide.getKeyName(def)
+            if owner and key and THREADED[owner .. "." .. key] then return true end
+        end
+    end
+    return false
+end
 
 return function(uri, callback)
     local state = files.getState(uri)
     if not state then return end
     guide.eachSourceType(state.ast, "call", function(call)
-        if not NAMES[guide.getKeyName(call.node) or ""] or lint.std_file(call.node) ~= "async.lua" then return end
+        local key = guide.getKeyName(call.node)
+        if (key ~= "thread" and key ~= "run") or not threaded(call.node) then return end
         local fn = lint.args(call)[1]
         if fn and fn.type == "getlocal" and fn.node and fn.node.value and fn.node.value.type == "function" then
             fn = fn.node.value
