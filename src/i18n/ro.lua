@@ -2,6 +2,7 @@
 -- i18n.check keeps each one within its English's width + 25 %.
 
 return {
+    [" (did you mean {name}?)"] = " (poate {name}?)",
     ["(an empty git repository)"] = "(un depozit git gol)",
     [", {n} skipped"] = ", {n} omise",
     [", {n} todo"] = ", {n} rest",
@@ -47,6 +48,7 @@ return {
     ["exited with code {code}"] = "a ieșit cu codul {code}",
     ["exited with {how}"] = "a ieșit cu {how}",
     ["exited without reporting ({how})"] = "a ieșit fără raport ({how})",
+    ["explain an error, warning or lint code (E0101, L2050)"] = "explică un cod de eroare, avertisment, lint (E0101, L2050)",
     ["failures:"] = "eșecuri:",
     ["files in parallel (default: [test] jobs, or the cores)"] = "fișiere în paralel (implicit: jobs din [test], sau nuclee)",
     ["invalid define '{define}'"] = "define invalid '{define}'",
@@ -93,7 +95,7 @@ return {
     ["path leaves the module: {path}"] = "calea iese din modul: {path}",
     ["pattern {pattern} matches {n} files"] = "tiparul {pattern} găsește {n} fișiere",
     ["required table"] = "tabel obligatoriu",
-    ["restart it when a file it loaded (or Luna.toml) changes"] = "îl repornește când se schimbă un fișier încărcat (sau Luna.toml)",
+    ["restart it when a file it loaded (or Luna.toml) changes"] = "repornește când se schimbă un fișier încărcat sau Luna.toml",
     ["restarting: {what}"] = "repornire: {what}",
     ["rewrite the snapshots (test.snapshot) that differ"] = "rescrie snapshot-urile (test.snapshot) diferite",
     ["run only the tests whose full name (\"group > test\") matches the Lua pattern"] = "doar testele al căror nume complet (\"grup > test\") urmează tiparul Lua",
@@ -122,6 +124,7 @@ return {
     ["truecolor or 24bit: 16 million colors"] = "truecolor sau 24bit: 16 milioane de culori",
     ["unknown @std module: {name}"] = "modul @std necunoscut: {name}",
     ["unknown architecture: {name}"] = "arhitectură necunoscută: {name}",
+    ["unknown code {code}{hint}"] = "cod necunoscut {code}{hint}",
     ["unknown directive '{name}'"] = "directivă necunoscută '{name}'",
     ["unknown flag {flag}"] = "opțiune invalidă {flag}",
     ["unknown key"] = "cheie invalidă",

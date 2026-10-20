@@ -2,6 +2,7 @@
 -- i18n.check keeps each one within its English's width + 25 %.
 
 return {
+    [" (did you mean {name}?)"] = " (peut-être {name} ?)",
     ["(an empty git repository)"] = "(un dépôt git vide)",
     [", {n} skipped"] = ", {n} ignorés",
     [", {n} todo"] = ", {n} à f.",
@@ -47,6 +48,7 @@ return {
     ["exited with code {code}"] = "terminé avec le code {code}",
     ["exited with {how}"] = "terminé avec {how}",
     ["exited without reporting ({how})"] = "terminé sans rapport ({how})",
+    ["explain an error, warning or lint code (E0101, L2050)"] = "explique un code d'erreur, d'avis, de lint (E0101, L2050)",
     ["failures:"] = "échecs :",
     ["files in parallel (default: [test] jobs, or the cores)"] = "fichiers en parallèle (défaut : jobs de [test], ou cœurs)",
     ["invalid define '{define}'"] = "define invalide '{define}'",
@@ -122,6 +124,7 @@ return {
     ["truecolor or 24bit: 16 million colors"] = "truecolor ou 24bit : 16 millions de couleurs",
     ["unknown @std module: {name}"] = "module @std inconnu : {name}",
     ["unknown architecture: {name}"] = "architecture inconnue : {name}",
+    ["unknown code {code}{hint}"] = "code inconnu {code}{hint}",
     ["unknown directive '{name}'"] = "directive inconnue '{name}'",
     ["unknown flag {flag}"] = "option inconnue {flag}",
     ["unknown key"] = "clé inconnue",

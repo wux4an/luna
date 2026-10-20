@@ -12,6 +12,24 @@ local app = cli.app("luna", t("A Lua 5.1 runtime and toolchain in one static bin
 
 app:add(require("luna.cmd.run"), require("luna.cmd.build"), require("luna.cmd.test"), require("luna.cmd.init"))
 
+-- `luna --explain <code|name>` (luna.cmd.explain): luna's own flag, not a
+-- command's (inherit = false); handled before @std.cli would ask for a
+-- command.
+local explain = require("luna.cmd.explain")
+app:flags({
+    explain = cli.string("--explain", t("explain an error, warning or lint code (E0101, L2050)"),
+        {placeholder = "code", inherit = false}),
+})
+local run = app.run
+function app:run(argv)
+    argv = argv or {}
+    local key = argv[1] == "--explain" and argv[2] or (argv[1] or ""):match("^%-%-explain=(.+)$")
+    if key and (#argv == (argv[1] == "--explain" and 2 or 1)) then
+        return explain(key, io.stdout, io.stderr)
+    end
+    return run(self, argv)
+end
+
 app:command("version", t("Show the version (also -V, --version)"), function(ctx)
     ctx:print("luna %s (backend API %d)", native.version, native.backend_api)
 end)

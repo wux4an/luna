@@ -2,6 +2,7 @@
 -- i18n.check keeps each one within its English's width + 25 %.
 
 return {
+    [" (did you mean {name}?)"] = " (potser {name}?)",
     ["(an empty git repository)"] = "(un repositori git buit)",
     [", {n} skipped"] = ", {n} omesos",
     [", {n} todo"] = ", {n} pend.",
@@ -47,6 +48,7 @@ return {
     ["exited with code {code}"] = "ha sortit amb codi {code}",
     ["exited with {how}"] = "ha sortit amb {how}",
     ["exited without reporting ({how})"] = "ha sortit sense informar ({how})",
+    ["explain an error, warning or lint code (E0101, L2050)"] = "explica un codi d'error, avís o lint (E0101, L2050)",
     ["failures:"] = "errors:",
     ["files in parallel (default: [test] jobs, or the cores)"] = "fitxers en paral·lel (defecte: jobs de [test], o nuclis)",
     ["invalid define '{define}'"] = "define no vàlid '{define}'",
@@ -93,7 +95,7 @@ return {
     ["path leaves the module: {path}"] = "el camí surt del mòdul: {path}",
     ["pattern {pattern} matches {n} files"] = "patró {pattern}: {n} fitxers",
     ["required table"] = "taula obligatòria",
-    ["restart it when a file it loaded (or Luna.toml) changes"] = "el reinicia quan canvia un fitxer que ha carregat (o Luna.toml)",
+    ["restart it when a file it loaded (or Luna.toml) changes"] = "el reinicia si canvia un fitxer carregat (o Luna.toml)",
     ["restarting: {what}"] = "reiniciant: {what}",
     ["rewrite the snapshots (test.snapshot) that differ"] = "reescriu les snapshots (test.snapshot) diferents",
     ["run only the tests whose full name (\"group > test\") matches the Lua pattern"] = "només les proves amb nom complet (\"grup > prova\") que segueix el patró Lua",
@@ -122,6 +124,7 @@ return {
     ["truecolor or 24bit: 16 million colors"] = "truecolor o 24bit: 16 milions de colors",
     ["unknown @std module: {name}"] = "mòdul de @std desconegut: {name}",
     ["unknown architecture: {name}"] = "arquitectura desconeguda: {name}",
+    ["unknown code {code}{hint}"] = "codi desconegut {code}{hint}",
     ["unknown directive '{name}'"] = "directiva desconeguda '{name}'",
     ["unknown flag {flag}"] = "opció no vàlida {flag}",
     ["unknown key"] = "clau no vàlida",

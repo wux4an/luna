@@ -13,7 +13,7 @@ for every problem luna reports. Two parts:
    runtime error, a module `luna build` cannot find, a bad `Luna.toml`,
    a lint — carries a stable code (`E0201`, `L1003`) and a name, is
    printed the same way (rustc's layout: the source line, a caret, `help:`
-   and `note:`), and is explained by `luna explain <code>` with an example
+   and `note:`), and is explained by `luna --explain <code>` with an example
    and its fix. Every code is documented in one registry, as rustc's
    error index is.
 2. **The linter is global, like a middleware.** `luna lint` checks a
@@ -32,7 +32,7 @@ error[E0204]: attempt to call a nil value (field 'raed')
    |
    = help: did you mean `fs.read`?
    = note: found by the linter: L1002 undefined-field
-   = note: `luna explain E0204`
+   = note: `luna --explain E0204`
 stack traceback:
         app.lua:7: in main chunk
 ```
@@ -82,9 +82,8 @@ types dominates), `src/cmd/` about 5 s; results are cached by content.
 - One registry, `src/cmd/diagnostics/codes/<range>.lua`: per code its
   name, group, level, a one-line summary and the explanation (what it
   means, why, an example that triggers it and the fixed version). It
-  feeds `luna explain`, `luna lint --list` and the generated index
-  `docs/errors.md`. The texts are English, translated through the i18n
-  catalogs like every other message.
+  feeds `luna --explain`, `luna lint --list` and the generated index
+  `docs/errors.md`. The explanations are English (decision 5).
 - Tests: every code has its explanation and a fixture that produces it
   (`tests/lint/codes/<code>.lua` with its expected output); no message
   luna prints about a program lacks a code.
@@ -99,7 +98,7 @@ warning[L2050]: the error of `fs.write` is never checked
    |     ^^^^^^^^^^^^^^^^^^^^ returns `nil, message, code` when it fails
    |
    = help: `assert(fs.write(path, data))`, or check the result
-   = note: `unchecked-result` is on by default (suspicious); `luna explain L2050`
+   = note: `unchecked-result` is on by default (suspicious); `luna --explain L2050`
 ```
 
 `--format short` (`file:line:col: level[code]: message`) and `--format
@@ -110,7 +109,7 @@ json` (one object per line) for editors and CI. Colors on a terminal,
 
 ```
 luna lint [paths…] [--fix] [-W x]… [-A x]… [-D x]… [--format pretty|short|json] [--list]
-luna explain <code|name>          # E0204, L2050, unchecked-result
+luna --explain <code|name>        # E0204, L2050, unchecked-result
 luna build … [--no-lint]
 luna run … [--no-lint]            # also luna test
 ```
@@ -128,7 +127,7 @@ Proposed, with the cost in mind (3 s per check):
 
 | Command | What the linter does | Cost |
 |---|---|---|
-| any error luna prints | always: its code, rustc's layout, `luna explain` | none |
+| any error luna prints | always: its code, rustc's layout, `luna --explain` | none |
 | `luna lint` | the whole project, every enabled level | seconds; cached |
 | `luna build` | before compiling: error-level lints (correctness) on the program's files fail the build; warnings are printed | seconds the first time; cached by content after |
 | `luna run`, `luna test` | **only when they fail**: the error is printed at once, then luna checks the files in its traceback and adds what explains it (the `help:` of the example above) | none when the program works |
@@ -178,7 +177,7 @@ L3005 = "allow"
 
 1. Every error luna prints about a program has a code and an
    explanation; `docs/errors.md` lists all of them.
-2. The diagnostics above exist with fixtures; `luna explain` answers
+2. The diagnostics above exist with fixtures; `luna --explain` answers
    each code and name.
 3. A failing `luna run` shows the error at once and its lint `help:`
    after; a working one costs nothing more than today.
@@ -195,7 +194,12 @@ L3005 = "allow"
    layout are always there (the user, 2026-10-19).
 2. Codes are an initial per kind (E, W, L) and four digits by area,
    each with a name (the user, 2026-10-19).
-3. `luna explain <code|name>` and `luna lint --explain` (the user,
-   2026-10-19).
+3. `luna --explain <code|name>`, a flag of luna itself (the user asked
+   for it over a command, 2026-10-19). It is luna's own flag, not a
+   command's: `luna build --explain` is a usage error, and commands'
+   help does not list it.
+5. The explanations of the registry are English, as rustc's error
+   index is; the diagnostics' messages and luna's commands are
+   translated (i18n). Translating the explanations is later work.
 4. LuaLS's diagnostics keep LuaLS's names, so `---@diagnostic` comments
    work in the editor and in `luna lint` alike.
