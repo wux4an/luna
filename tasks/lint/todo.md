@@ -3,10 +3,10 @@
 Every task: a failing test first, the suites it touches green, one
 commit; every new code with its explanation and fixture.
 
-- [ ] **T1: the registry and `luna explain`** (src/cmd/diagnostics/codes*.lua, src/cmd/explain/, tests/build/unit/codes_test.lua)
+- [x] **T1: the registry and `luna --explain`** (src/cmd/diagnostics/codes*.lua, src/cmd/explain/, tests/build/unit/codes_test.lua)
   - Acceptance: a code's entry (code, name, kind, group, level, summary,
     explain with an example and its fix); lookup by code or name;
-    `luna explain E0101` and `luna explain unexpected-symbol`; an
+    `luna --explain E0101` and `luna --explain unexpected-symbol`; an
     unknown one suggests the closest; the E01 range complete.
   - Verify: unit tests (unique, in range, complete), the command's output.
 - [ ] **T2: the renderer** (src/cmd/diagnostics/render.lua)
@@ -19,7 +19,7 @@ commit; every new code with its explanation and fixture.
     is printed with its code and source line; binaries unchanged.
   - Verify: tests/lint/ fixtures per code; tests/run still green.
 - [ ] **T4: luna's own errors** (ui.fail and its callers, @std.cli's usage errors, the E03–E08 and W ranges)
-  - Acceptance: every error luna prints has its code; `luna explain` knows it.
+  - Acceptance: every error luna prints has its code; `luna --explain` knows it.
   - Verify: a fixture per code; a test that scans src/cmd for errors without a code.
 - [ ] **T5: `luna lint`** (src/cmd/lint/, luals.check options, the L ranges for LuaLS's diagnostics)
   - Acceptance: paths, `[lint]` in Luna.toml, `-W/-A/-D`, `--format`, `--list`, `--explain`, exit codes; `---@diagnostic` comments.

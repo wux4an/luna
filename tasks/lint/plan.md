@@ -11,7 +11,7 @@ src/cmd/diagnostics/            luna.cmd.diagnostics
   codes.lua                     lookup by code or name, checks, the generated index
   render.lua                    rustc's layout, short, JSON (colors through @std.color/@std.tty)
   classify.lua                  a Lua error message -> its code (syntax, runtime, modules)
-src/cmd/explain/explain.lua     `luna explain <code|name>`
+src/cmd/explain/explain.lua     `luna --explain <code|name>` (a flag of the app)
 src/cmd/lint/                   `luna lint`: paths, levels, -W/-A/-D, cache, --fix, --list, --explain
 src/luals/plugin.lua            + registers luna's lints (proto.diagnostic.register)
 src/luals/core/diagnostics/     luna's lints, one LuaLS diagnostic module each
@@ -40,7 +40,7 @@ src/luals/core/diagnostics/     luna's lints, one LuaLS diagnostic module each
 
 ## Order and checkpoints
 
-1. The registry and `luna explain` (T1), the renderer (T2). Each code
+1. The registry and `luna --explain` (T1), the renderer (T2). Each code
    range then arrives with its explanations and fixtures.
 2. luna's own errors with codes: syntax and runtime through the
    reporter (T3), modules, build, embed, projects, command line, tests
