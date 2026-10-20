@@ -22,12 +22,13 @@ stripped) runs `--check` on luna's `src/` natively and under qemu.
 | id | Responsibility | Depends on | Spec |
 |---|---|---|---|
 | `luals` ✅ | LuaLS built by luna for each target from pinned sources, installed in `lib/luna/tools/luals/`, run by luna (never the host's); `@std` as its library, `require("@std.x")` resolved; a way to run luna's own scripts inside it | — | [`luals.md`](../docs/specs/luals.md) |
-| `luna-lint` | `--check` with Luna's levels and groups, rustc-style output, Luna's own diagnostics (`@std`, `luna build`) added to LuaLS's | luals, project | to write |
+| `luna-diagnostics` | A code for every error luna reports (syntax, runtime, modules, build, embed, projects, command line, tests, lints), rustc's layout, `luna explain`, the generated index `docs/errors.md` | — | [`luna-lint.md`](../docs/specs/luna-lint.md) |
+| `luna-lint` | LuaLS's checks and luna's own lints in Clippy's groups, `luna lint`, `--fix`; global like a middleware (build refuses error-level lints; a failing run or test is explained), off with `LUNA_LINT=off` or `--no-lint` | luals, luna-diagnostics, project | [`luna-lint.md`](../docs/specs/luna-lint.md) |
 | `luna-fmt` | EmmyLuaCodeStyle (LuaLS's formatter) with one style, `--check` | luals | to write |
 | `luna-lsp` | LuaLS as the server over stdio, configured by luna, with lint's diagnostics and fmt's style | luals, lint, fmt | to write |
 | `luna-doc` | LuaLS's `--doc` export rendered to the terminal, Markdown, HTML, `--serve` | luals | to write |
 
-Build order (the user's): luals → lint → fmt → lsp → doc.
+Build order (the user's): luals → diagnostics → lint → fmt → lsp → doc.
 
 ## Decisions
 
