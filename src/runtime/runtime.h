@@ -36,9 +36,20 @@ typedef int (*luna_load_fn)(lua_State *L, void *data);
 /* Creates the state, opens the standard libs, applies `preload`, builds
  * `arg` (arg[0] = argv[0], arg[i] = argv[i]), loads the chunk with `load`
  * and runs it with argv[1..] as `...`. Errors are printed to stderr as
- * "<progname>: <message>" with a traceback. Returns the exit code. */
+ * "<progname>: <message>" with a traceback, or handed to the reporter
+ * (luna_runtime_set_reporter). Returns the exit code. */
 int luna_runtime_main(const char *progname, int argc, const char **argv,
                       luna_preload_fn preload, luna_load_fn load, void *data);
+
+/* An error reporter (docs/specs/luna-lint.md): given the program's error
+ * (the message with its traceback), whether it came while loading the
+ * chunk (a syntax error) or while running it, and the program's root
+ * (registry["luna.root"], or NULL), it prints the error itself and returns
+ * non-zero; zero lets the runtime print it as usual. luna sets one for
+ * `luna run`; built binaries have none. */
+typedef int (*luna_error_reporter)(const char *progname, const char *message, int while_loading,
+                                   const char *root);
+void luna_runtime_set_reporter(luna_error_reporter reporter);
 
 /* registry[LUNA_STATE_FACTORY_KEY]: a light userdata to a struct
  * luna_state_factory, for @std.async's threads. `make(from)` returns a new

@@ -48,10 +48,14 @@ bin: $bin_out"
 env -i "$out/parity" exit >/dev/null 2>&1; code=$?
 [ "$code" -eq 7 ] && pass "parity: os.exit(7)" || fail "parity: os.exit(7)" "code $code"
 
-run_err="$(env -i "$luna" run tests/build/fixtures/parity/parity.lua error 2>&1 >/dev/null | sed 's/^luna: //')"
-bin_err="$(env -i "$out/parity" error 2>&1 >/dev/null | sed 's/^parity: //')"
+# luna run prints the error with its code (docs/specs/luna-lint.md), a binary
+# plainly; the traceback is the same.
+run_err="$(env -i "$luna" run tests/build/fixtures/parity/parity.lua error 2>&1 >/dev/null)"
+bin_err="$(env -i "$out/parity" error 2>&1 >/dev/null)"
 env -i "$out/parity" error >/dev/null 2>&1; code=$?
-if [ "$code" -ne 0 ] && [ "$run_err" = "$bin_err" ] && echo "$bin_err" | grep -q "parity.lua:3: boom"; then
+if [ "$code" -ne 0 ] && [ "$(printf '%s\n' "$run_err" | sed -n '/^stack traceback:/,$p')" = "$(printf '%s\n' "$bin_err" | sed -n '/stack traceback:/,$p')" ] \
+   && echo "$bin_err" | grep -q "^parity: parity.lua:3: boom" && echo "$run_err" | grep -q "^error\[E0299\]: boom$" \
+   && echo "$run_err" | grep -q "^  --> parity.lua:3$"; then
     pass "parity: error with the same traceback and exit code != 0"
 else fail "parity: error with the same traceback and exit code != 0" "run: $run_err
 bin: $bin_err

@@ -476,6 +476,12 @@ static lua_State *new_thread_state(lua_State *from) {
 
 static const struct luna_state_factory thread_states = {new_thread_state};
 
+static luna_error_reporter error_reporter;
+
+void luna_runtime_set_reporter(luna_error_reporter reporter) {
+    error_reporter = reporter;
+}
+
 int luna_runtime_main(const char *progname, int argc, const char **argv,
                       luna_preload_fn preload, luna_load_fn load, void *data) {
     trace_begin();
@@ -502,6 +508,7 @@ int luna_runtime_main(const char *progname, int argc, const char **argv,
 
     lua_pushcfunction(L, traceback);
     int status = load(L, data);
+    int while_loading = status != 0;
     if (status == 0) {
         for (int i = 1; i < argc; ++i)
             lua_pushstring(L, argv[i]);
@@ -509,8 +516,13 @@ int luna_runtime_main(const char *progname, int argc, const char **argv,
     }
     if (status != 0) {
         const char *message = lua_tostring(L, -1);
-        fprintf(stderr, "%s: %s\n", progname, message ? message : "(error without a message)");
-        lua_pop(L, 1);
+        if (!message)
+            message = "(error without a message)";
+        lua_getfield(L, LUA_REGISTRYINDEX, LUNA_ROOT_REGISTRY_KEY);
+        const char *root = lua_tostring(L, -1);
+        if (!error_reporter || !error_reporter(progname, message, while_loading, root))
+            fprintf(stderr, "%s: %s\n", progname, message);
+        lua_pop(L, 2);
     }
     run_exit_hook(L, status != 0);
     lua_close(L);

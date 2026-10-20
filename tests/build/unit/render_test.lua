@@ -78,6 +78,19 @@ test("tabs and wide characters keep the carets under the text", function()
     }, "\n"))
 end)
 
+test("a line without a column: its text underlined, the location without a column", function()
+    local text = render.pretty({level = "error", code = "E0204", message = "attempt to call field 'raed'",
+        file = APP, line = 4}, {display = "app.lua"})
+    test.eq(text, table.concat({
+        "error[E0204]: attempt to call field 'raed'",
+        "  --> app.lua:4",
+        "   |",
+        " 4 |     local text = fs.raed(path)",
+        "   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^",
+        "",
+    }, "\n"))
+end)
+
 test("no source to show: the location only", function()
     local text = render.pretty({level = "error", code = "E0301", message = "module not found: x",
         file = DIR .. "/missing.lua", line = 3, column = 1}, {display = "missing.lua"})

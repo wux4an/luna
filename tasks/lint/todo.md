@@ -14,7 +14,7 @@ commit; every new code with its explanation and fixture.
     carets under the span, `help:`, `note:`), multi-line spans, tabs,
     wide characters; colors only on a terminal; short and JSON forms.
   - Verify: unit tests against expected text.
-- [ ] **T3: a running program's errors** (src/runtime/runtime.c, src/cmd/diagnostics/classify.lua, src/cmd/run/, the E01 and E02 ranges)
+- [x] **T3: a running program's errors** (src/runtime/runtime.c, src/cmd/diagnostics/classify.lua, src/cmd/run/, the E01 and E02 ranges)
   - Acceptance: under `luna run`/`luna test`, a syntax or runtime error
     is printed with its code and source line; binaries unchanged.
   - Verify: tests/lint/ fixtures per code; tests/run still green.
