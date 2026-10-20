@@ -16,8 +16,9 @@ local time = require("@std.time")
 
 -- User errors: message without a traceback and exit code 1. An unexpected
 -- error (a bug) exits with a traceback through the runtime.
-local function fail(message)
-    require("luna.cmd.lib.ui").fail("build", message)
+-- An error with its code (docs/specs/luna-lint.md), exit 1.
+local function fail(message, code)
+    require("luna.cmd.lib.ui").fail("build", message, code)
 end
 
 local function basename(file)
@@ -53,7 +54,7 @@ end
 
 -- options: {entry?, output?, optimize?, targets = {...}, quiet, verbose}
 local function build(options)
-    local err
+    local err, code
 
     -- Project mode: no input file, the nearest Luna.toml upwards.
     local project
@@ -62,11 +63,11 @@ local function build(options)
         local root = config.find(".")
         if not root then
             fail(t("no input file and no Luna.toml in this directory or above: "
-                .. "pass a file (luna build app.lua) or create a project (luna init)"))
+                .. "pass a file (luna build app.lua) or create a project (luna init)"), "E0607")
         end
-        project, err = config.load(root)
+        project, err, code = config.load(root)
         if not project then
-            fail(err)
+            fail(err, code)
         end
         entry = from_cwd(root .. "/" .. project.build.entry)
     end
@@ -79,9 +80,9 @@ local function build(options)
     local chosen, seen = {}, {}
     for _, spec in ipairs(#specs > 0 and specs or {false}) do
         local target
-        target, err = targets.resolve(spec or nil, internal.host_triple())
+        target, err, code = targets.resolve(spec or nil, internal.host_triple())
         if not target then
-            fail(err)
+            fail(err, code)
         end
         if not seen[target.triple] then
             seen[target.triple] = true
@@ -89,7 +90,7 @@ local function build(options)
         end
     end
     if options.output and #chosen > 1 then
-        fail(t("-o needs a single target ({n} given): with several, each binary is <name>-<os>-<arch>", {n = #chosen}))
+        fail(t("-o needs a single target ({n} given): with several, each binary is <name>-<os>-<arch>", {n = #chosen}), "E0408")
     end
 
     -- One binary per target: <name> with one target, <name>-<os>-<arch> with more.
@@ -102,41 +103,41 @@ local function build(options)
     for _, target in ipairs(chosen) do
         target.output = options.output or (#chosen == 1 and base or base .. "-" .. targets.label(target))
         if without_dot_slash(target.output) == without_dot_slash(entry) then
-            fail(t("the output would overwrite the input ({path}); choose another one with -o", {path = target.output}))
+            fail(t("the output would overwrite the input ({path}); choose another one with -o", {path = target.output}), "E0407")
         end
     end
 
     local program
-    program, err = resolve.program(entry)
+    program, err, code = resolve.program(entry)
     if not program then
-        fail(err)
+        fail(err, code)
     end
     for _, warning in ipairs(program.warnings) do
-        io.stderr:write("luna build: ", t("warning: {message}", {message = warning}), "\n")
+        require("luna.cmd.lib.ui").warn(warning, "W0301")
     end
 
     -- Files declared with @std.embed.
-    program.embed, err = embed.resolve(program)
+    program.embed, err, code = embed.resolve(program)
     if not program.embed then
-        fail(err)
+        fail(err, code)
     end
 
     -- main.c (data only, the same for every target: they share the bytecode
     -- format) in a work directory of this process.
     local cache
-    cache, err = runtime.cache_dir()
+    cache, err, code = runtime.cache_dir()
     if not cache then
-        fail(err)
+        fail(err, code)
     end
     local work = ("%s/tmp/%d-link"):format(cache, internal.pid())
     local ok, mkdir_err = fs.mkdir(work, {parents = true})
     if not ok then
-        fail(mkdir_err)
+        fail(mkdir_err, "E0001")
     end
     local main_c = work .. "/main.c"
     local written, write_err = fs.write(main_c, codegen.main_c(program))
     if not written then
-        fail(write_err)
+        fail(write_err, "E0001")
     end
     local function cleanup()
         fs.remove(work, {recursive = true})
@@ -178,10 +179,10 @@ local function build(options)
         local started = time.monotonic()
         local objects = {}
         local object
-        object, err = runtime.object(target, mode, {verbose = options.verbose})
+        object, err, code = runtime.object(target, mode, {verbose = options.verbose})
         if not object then
             cleanup()
-            fail(err)
+            fail(err, code)
         end
         objects[1] = object
         local linked = {}
@@ -191,10 +192,10 @@ local function build(options)
             local module = name:match("^[^.]+")
             if not linked[module] then
                 linked[module] = true
-                object, err = runtime.std_object(module, target, mode, {verbose = options.verbose})
+                object, err, code = runtime.std_object(module, target, mode, {verbose = options.verbose})
                 if not object then
                     cleanup()
-                    fail(err)
+                    fail(err, code)
                 end
                 objects[#objects + 1] = object
             end
@@ -204,7 +205,7 @@ local function build(options)
         ok, mkdir_err = fs.mkdir(directory(output), {parents = true})
         if not ok then
             cleanup()
-            fail(mkdir_err)
+            fail(mkdir_err, "E0001")
         end
         local temporary = ("%s/.%s.luna-%d"):format(directory(output), basename(output), internal.pid())
         local link = {"cc", "--target=" .. target.triple}
@@ -226,13 +227,13 @@ local function build(options)
         if not jobs.run({link}, 1) then
             fs.remove(temporary)
             cleanup()
-            fail(t("link failed (see the error above)"))
+            fail(t("link failed (see the error above)"), "E0405")
         end
         local renamed, rename_err = fs.rename(temporary, output)
         if not renamed then
             fs.remove(temporary)
             cleanup()
-            fail(rename_err)
+            fail(rename_err, "E0001")
         end
 
         if not options.quiet then

@@ -131,7 +131,6 @@ return {
     ["unknown operating system: {name}"] = "sistem de operare necunoscut: {name}",
     ["unknown table"] = "tabel invalid",
     ["unsupported character in the path"] = "caracter nesuportat în cale",
-    ["warning: {message}"] = "atenție: {message}",
     ["watching {n} file"] = {one = "urmăresc {n} fișier", few = "urmăresc {n} fișiere", other = "urmăresc {n} fișiere"},
     ["what to optimize for (default: speed)"] = "ce să optimizeze (implicit: speed)",
     ["where (default: the current directory; created if missing)"] = "unde (implicit: directorul curent; creat dacă lipsește)",
