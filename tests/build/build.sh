@@ -45,6 +45,10 @@ bin_out="$(env -i "$out/parity" a "b c" 2>&1)"
 [ "$run_out" = "$bin_out" ] && pass "parity: arg and ..." || fail "parity: arg and ..." "run: $run_out
 bin: $bin_out"
 
+got="$(env -i "$out/parity" $(seq 1 1000) 2>&1 | cut -f1-2)"
+[ "$got" = "$(printf '1\t1000')" ] && pass "parity: a binary takes a thousand arguments" \
+    || fail "parity: a binary takes a thousand arguments" "$got"
+
 env -i "$out/parity" exit >/dev/null 2>&1; code=$?
 [ "$code" -eq 7 ] && pass "parity: os.exit(7)" || fail "parity: os.exit(7)" "code $code"
 
