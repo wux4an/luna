@@ -5,11 +5,12 @@
 -- translations are src/i18n/<lang>.lua (luna.i18n.<lang>).
 local i18n = require("@std.i18n")
 
-local LANGUAGES = {"es", "pt", "fr", "it", "ro", "ca"}
-
+-- Every embedded catalog (src/i18n/<lang>.lua): a language is added by
+-- adding its file.
 local catalogs = {}
-for _, lang in ipairs(LANGUAGES) do
-    catalogs[lang] = require("luna.i18n." .. lang)
+for name in pairs(package.preload) do
+    local lang = name:match("^luna%.i18n%.([%w%-_]+)$")
+    if lang then catalogs[lang] = require(name) end
 end
 
 local chosen = os.getenv("LUNA_LANG")

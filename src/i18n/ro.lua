@@ -38,6 +38,7 @@ return {
     ["created project {name} in the current directory"] = "proiectul {name} creat în directorul curent",
     ["created project {name} in {path}"] = "proiectul {name} creat în {path}",
     ["do not create a git repository"] = "nu crea un depozit git",
+    ["does not exist: {path}"] = "nu există: {path}",
     ["embedded: {files}, {size}"] = "încorporate: {files}, {size}",
     ["exited with code {code}"] = "a ieșit cu codul {code}",
     ["exited with {how}"] = "a ieșit cu {how}",

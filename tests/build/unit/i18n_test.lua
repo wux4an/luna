@@ -7,7 +7,12 @@ local process = require("@std.process")
 local test = require("@std.test")
 
 local LUNA = os.getenv("LUNA") or assert(env.executable())
-local LANGUAGES = {"es", "pt", "fr", "it", "ro", "ca"}
+-- Every catalog of src/i18n/ (the tests run from the repository's root).
+local LANGUAGES = {}
+for _, name in ipairs(assert(require("@std.fs").list("src/i18n"))) do
+    LANGUAGES[#LANGUAGES + 1] = name:match("^(.+)%.lua$")
+end
+table.sort(LANGUAGES)
 
 -- luna's output with only these locale variables (the rest of the
 -- environment as it is).
