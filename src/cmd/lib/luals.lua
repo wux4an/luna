@@ -49,9 +49,9 @@ end
 ---names a host defines; `ignore`: directories left out (gitignore
 ---patterns); `statuses`: a diagnostic's name -> "Any!" (checked) or
 ---"None!" (not); `std_source`: luna's own src/std, when it is what is
----checked.
+---checked; `format`: luna fmt's style (codestyle-check).
 ---@param home string
----@param opts? {paths?: string[], globals?: string[], ignore?: string[], statuses?: table<string, string>, std_source?: string}
+---@param opts? {paths?: string[], globals?: string[], ignore?: string[], statuses?: table<string, string>, std_source?: string, format?: table<string, string>}
 ---@return table
 function luals.settings(home, opts)
     opts = opts or {}
@@ -72,6 +72,8 @@ function luals.settings(home, opts)
         settings["workspace.library"] = nil
         settings["runtime.pluginArgs"] = {"--std-source=" .. opts.std_source}
     end
+    -- luna fmt's style (luna.cmd.fmt.style), for codestyle-check.
+    if opts.format then settings["format.defaultConfig"] = opts.format end
     if opts.globals and #opts.globals > 0 then settings["diagnostics.globals"] = opts.globals end
     if opts.ignore and #opts.ignore > 0 then settings["workspace.ignoreDir"] = opts.ignore end
     if opts.statuses then settings["diagnostics.neededFileStatus"] = opts.statuses end

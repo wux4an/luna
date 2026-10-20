@@ -122,3 +122,13 @@ test(".editorconfig: written from [fmt] in a project, kept current; one of the p
     test.eq(fs.read(dir .. "/.editorconfig"), own)
     fs.remove(dir, {recursive = true})
 end)
+
+test("luna lint's codestyle-check (L6007, off by default) reports what luna fmt would change, [fmt] included", function()
+    local dir = tree({["Luna.toml"] = PROJECT .. "\n[fmt]\nindent_size = 4\n", ["a.lua"] = "if x then\n  print(1)\nend\n",
+        ["b.lua"] = "if x then\n    print(1)\nend\n"})
+    test.eq(luna(dir, {"lint", "--format", "short"}).stdout:find("L6007", 1, true), nil)
+    local r = luna(dir, {"lint", "--format", "short", "-W", "codestyle-check"})
+    test.ok(r.stdout:find("a.lua:2:1: warning[L6007]", 1, true), r.stdout)
+    test.ok(not r.stdout:find("b.lua:%d+:%d+: warning%[L6007%]"), r.stdout)
+    fs.remove(dir, {recursive = true})
+end)
