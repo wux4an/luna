@@ -237,8 +237,8 @@ function ini.parse(text, opts)
     local o = options(opts)
     local lines, message = scan(text, o)
     if not lines then return nil, "ini.parse: " .. message, "invalid" end
-    return setmetatable({lines = lines, o = o, crlf = text:find("\r\n", 1, true) ~= nil,
-        final_newline = text:sub(-1) == "\n"}, Document)
+    return (setmetatable({lines = lines, o = o, crlf = text:find("\r\n", 1, true) ~= nil,
+        final_newline = text:sub(-1) == "\n"}, Document))
 end
 
 --- The value of `key` in `section` (`""`, or the document's root, for

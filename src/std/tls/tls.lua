@@ -190,6 +190,7 @@ end
 local ServerConfig = {}
 ServerConfig.__index = ServerConfig
 
+---@return std.tls.server_config|nil config, string? message, string? code
 local function server_config(opts, func)
     local spec = {server = true, alpn = check_alpn(opts.alpn, func)}
     spec.min, spec.max = check_versions(opts.versions, func)
@@ -284,7 +285,7 @@ local function server_config(opts, func)
     local config
     config, message, code = core.config(spec)
     if not config then return nil, renamed(message, func), code end
-    return setmetatable({core = config, timeout = timeout}, ServerConfig)
+    return (setmetatable({core = config, timeout = timeout}, ServerConfig))
 end
 
 ---A server configuration for `tls.wrap` (the options of `tls.listen`):
@@ -514,6 +515,7 @@ end
 -- Makes `raw` (a socket taken from a net connection) a TLS connection and
 -- runs the handshake: client with `opts` and `config`, or server with a
 -- server configuration. Closes the socket on failure.
+---@return std.tls.conn|nil conn, string? message, string? code
 local function secure(sock, kind, config, opts, deadline, func)
     local hostname, ip, session
     if opts then
@@ -539,7 +541,7 @@ local function secure(sock, kind, config, opts, deadline, func)
     if not done then error(err, 0) end      -- a cancellation: the socket is closed
     if not ok then return nil, message, code end
     if opts and opts.pins then
-        local cert = conn:peer_certificate()
+        local cert = (conn --[[@as std.tls.conn]]):peer_certificate()
         -- A TLS 1.3 resumption shows no certificate: the session was made
         -- under these same pins (the trust it is bound to), so it passed them.
         local matched = cert == nil and session ~= nil
@@ -551,7 +553,7 @@ local function secure(sock, kind, config, opts, deadline, func)
             return nil, ("tls.%s: the server's key matches no pin"):format(func), "certificate"
         end
     end
-    return conn
+    return conn --[[@as std.tls.conn]]
 end
 
 ---Secures a connection that exists (after STARTTLS, a proxy's CONNECT…):
@@ -652,6 +654,7 @@ local MAX_HANDSHAKES = 64
 -- The handshake of a client `raw` connection: the connection, or nil,
 -- message, code. A client's failure is never "closed", the server's own
 -- code: the loop that stops on "closed" goes on after a client that left.
+---@return std.tls.conn|nil conn, string? message, string? code
 local function handshake_client(self, raw)
     local sock, kind = internal.take(raw, "tls.accept")
     local timeout = self.config.timeout or HANDSHAKE_TIMEOUT
@@ -762,14 +765,14 @@ function Server:accept(opts)
     if async then
         return accept_async(self, async, opts)
     end
-    local raw, message, code = self.net:accept(opts)
+    local raw, message, code = self.net:accept(opts --[[@as {timeout?: number}]])
     if not raw then return nil, (message:gsub("^net%.", "tls.")), code end
     return handshake_client(self, raw)
 end
 
----The address bound: host and port.
+---The address bound: host and port (or nil and a message).
 ---@return string|nil host
----@return integer? port
+---@return integer|string? port
 function Server:address() return self.net:address() end
 
 ---Stops listening; a task waiting in `accept` gets `"closed"`, the
@@ -849,7 +852,7 @@ function tls.listen(host, port, opts)
     local server
     server, message, code = net.tcp.listen(host, port, net_opts)
     if not server then return nil, (message:gsub("^net%.tcp%.listen", "tls.listen")), code end
-    return setmetatable({net = server, config = config}, Server)
+    return (setmetatable({net = server, config = config}, Server))
 end
 
 ---A TLS server over a @std.net server that is already listening (one a
@@ -872,7 +875,7 @@ function tls.server(listener, opts)
     check_options(opts, SERVER, "server")
     local config, message, code = server_config(opts, "server")
     if not config then return nil, message, code end
-    return setmetatable({net = listener, config = config}, Server)
+    return (setmetatable({net = listener, config = config}, Server))
 end
 
 -- Certificates and signing requests ------------------------------------------------

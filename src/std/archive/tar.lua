@@ -418,7 +418,7 @@ local function new_reader(src, file, opts, func)
         self.src = source.new(source.decompressing(function()
             local piece, message, code = raw:some(source.CHUNK)
             return piece, message, code
-        end, COMPRESSIONS[compression]))
+        end, COMPRESSIONS[compression] --[[@as std.compress.format]]))
         self.compressed = true
     end
     return self
@@ -797,7 +797,7 @@ function tar.writer(target, opts)
     local out, message, code = output.open(target, "archive.tar")
     if not out then return nil, message, code end
     if compression ~= "none" then out:compress(COMPRESSIONS[compression], opts.level) end
-    return setmetatable({out = out, written = 0}, Writer)
+    return (setmetatable({out = out, written = 0}, Writer))
 end
 
 -- Extraction -------------------------------------------------------------------------

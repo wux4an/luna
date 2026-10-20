@@ -253,7 +253,9 @@ end
 ---print(tty.width("日本")) --> 4
 ---```
 ---@param text string
----@return integer
+---@return integer? columns nil (and a message and "invalid") when `text` is not UTF-8
+---@return string? message
+---@return string? code
 function tty.width(text)
     return utf8.width(tty.strip(text))
 end

@@ -60,7 +60,7 @@ end
 
 ---A stream that compresses or decompresses a piece at a time.
 ---@class std.compress.stream
----@field package core userdata
+---@field package core any the core part's stream (at_end, close, run)
 ---@field package name string
 ---@field package decompressing boolean
 ---@field package max integer?
@@ -202,6 +202,8 @@ end
 -- first (compress._format binds it).
 ---@class std.compress.format_state
 ---@field package name string
+---@field package open fun(compressing: boolean, level: integer?): any
+---@field package library_version fun(): string
 local Format = {}
 Format.__index = Format
 

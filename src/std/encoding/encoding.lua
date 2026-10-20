@@ -14,6 +14,34 @@ local core = require("@std.encoding.native")
 ---@field encode fun(data: string, opts?: table): string
 ---@field decode fun(text: string, opts?: table): string?, string?, string?
 
+---@class std.encoding.hex
+---@field encode fun(data: string, opts?: {upper?: boolean}): string
+---@field decode fun(text: string): string?, string?, string?
+
+---@class std.encoding.base64
+---@field encode fun(data: string, opts?: {url?: boolean, padding?: boolean, wrap?: integer, newline?: string}): string
+---@field decode fun(text: string, opts?: {url?: boolean, wrap?: integer|boolean, mime?: boolean}): string?, string?, string?
+
+---@class std.encoding.base32
+---@field encode fun(data: string, opts?: {hex?: boolean, padding?: boolean}): string
+---@field decode fun(text: string, opts?: {hex?: boolean}): string?, string?, string?
+
+---@class std.encoding.ascii85
+---@field encode fun(data: string, opts?: {delimiters?: boolean}): string
+---@field decode fun(text: string, opts?: {delimiters?: boolean}): string?, string?, string?
+
+---@class std.encoding.varint
+---@field encode fun(n: integer|std.int64.value, opts?: {zigzag?: boolean}): string
+---@field decode fun(s: string, pos?: integer|{zigzag?: boolean}, opts?: {zigzag?: boolean}): (integer|std.int64.value)?, (integer|string)?, string?
+
+---@class std.encoding.quoted_printable
+---@field encode fun(data: string, opts?: {binary?: boolean}): string
+---@field decode fun(text: string): string?, string?, string?
+
+---@class std.encoding.percent
+---@field encode fun(data: string, opts?: {safe?: string, form?: boolean}): string
+---@field decode fun(text: string, opts?: {form?: boolean}): string?, string?, string?
+
 ---@class std.encoding
 local encoding = {}
 
@@ -24,7 +52,7 @@ local encoding = {}
 --- encoding.hex.encode("luna")        --> "6c756e61"
 --- encoding.hex.decode("6C756E61")    --> "luna"
 --- ```
----@type {encode: fun(data: string, opts?: {upper?: boolean}): string, decode: fun(text: string): string?, string?, string?}
+---@type std.encoding.hex
 encoding.hex = core.hex
 
 --- Base64 (RFC 4648). Options: `url` (URL-safe alphabet), `padding`
@@ -37,7 +65,7 @@ encoding.hex = core.hex
 --- encoding.base64.encode("luna")                                --> "bHVuYQ=="
 --- encoding.base64.encode("luna", {url = true, padding = false})  --> "bHVuYQ"
 --- ```
----@type {encode: fun(data: string, opts?: {url?: boolean, padding?: boolean, wrap?: integer, newline?: string}): string, decode: fun(text: string, opts?: {url?: boolean, wrap?: integer|boolean, mime?: boolean}): string?, string?, string?}
+---@type std.encoding.base64
 encoding.base64 = core.base64
 
 --- Base32 (RFC 4648). Options: `hex` (the base32hex alphabet), `padding`
@@ -46,7 +74,7 @@ encoding.base64 = core.base64
 --- ```lua
 --- encoding.base32.encode("foo")  --> "MZXW6==="
 --- ```
----@type {encode: fun(data: string, opts?: {hex?: boolean, padding?: boolean}): string, decode: fun(text: string, opts?: {hex?: boolean}): string?, string?, string?}
+---@type std.encoding.base32
 encoding.base32 = core.base32
 
 --- Base58 with Bitcoin's alphabet; leading zero bytes are `1`s.
@@ -64,7 +92,7 @@ encoding.base58 = core.base58
 --- ```lua
 --- encoding.ascii85.encode("hello world")  --> "BOu!rD]j7BEbo7"
 --- ```
----@type {encode: fun(data: string, opts?: {delimiters?: boolean}): string, decode: fun(text: string, opts?: {delimiters?: boolean}): string?, string?, string?}
+---@type std.encoding.ascii85
 encoding.ascii85 = core.ascii85
 
 --- Varints: unsigned LEB128, as in protobuf. `encode(n, opts?)` takes an
@@ -77,7 +105,7 @@ encoding.ascii85 = core.ascii85
 --- encoding.varint.decode("\172\2")                  --> 300, 3
 --- encoding.varint.encode(-1, {zigzag = true})       --> "\1"
 --- ```
----@type {encode: fun(n: integer|std.int64.value, opts?: {zigzag?: boolean}): string, decode: fun(s: string, pos?: integer|{zigzag?: boolean}, opts?: {zigzag?: boolean}): (integer|std.int64.value)?, (integer|string)?, string?}
+---@type std.encoding.varint
 encoding.varint = core.varint
 
 --- Quoted-printable (RFC 2045): lines of at most 76 columns with soft
@@ -87,7 +115,7 @@ encoding.varint = core.varint
 --- ```lua
 --- encoding.quoted_printable.encode("café")  --> "caf=C3=A9"
 --- ```
----@type {encode: fun(data: string, opts?: {binary?: boolean}): string, decode: fun(text: string): string?, string?, string?}
+---@type std.encoding.quoted_printable
 encoding.quoted_printable = core.quoted_printable
 
 --- Percent-encoding (RFC 3986): unreserved characters and those in `safe`
@@ -99,7 +127,7 @@ encoding.quoted_printable = core.quoted_printable
 --- encoding.percent.encode("/a b", {safe = "/"})         --> "/a%20b"
 --- encoding.percent.decode("a+b", {form = true})         --> "a b"
 --- ```
----@type {encode: fun(data: string, opts?: {safe?: string, form?: boolean}): string, decode: fun(text: string, opts?: {form?: boolean}): string?, string?, string?}
+---@type std.encoding.percent
 encoding.percent = core.percent
 
 return encoding

@@ -14,7 +14,7 @@ Iter.__index = Iter
 Iter.__call = function(self) return self._next() end
 
 local function new(step)
-    return setmetatable({_next = step}, Iter)
+    return setmetatable({_next = step}, Iter --[[@as table]])
 end
 
 local function check_function(value, n, func)

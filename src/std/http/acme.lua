@@ -83,7 +83,7 @@ local function write_cached(cfg, name, data)
     if not cfg.cache then return true end
     local ok, message = fs.mkdir(cfg.cache, {parents = true, mode = "700"})
     if not ok and not fs.exists(cfg.cache) then return nil, message end
-    return fs.write(cache_path(cfg, name), data, {mode = "600", atomic = true})
+    return fs.write(cfg.cache .. "/" .. name, data, {mode = "600", atomic = true})
 end
 
 -- A file name for a set of domains: the first, made safe.
@@ -164,6 +164,7 @@ end
 
 -- HTTP-01: a small server on `port` that answers the CA's requests and
 -- sends everything else to HTTPS. -> the app, its port (once listening).
+---@return std.http.app|nil app, integer|string|nil port_or_message, std.async.Task|string|nil task_or_code
 local function challenge_server(cfg, tokens)
     local server = require("@std.http.server")
     local app = server.app({name = "acme"})
@@ -208,9 +209,8 @@ function acme.obtain(opts)
     local c, message, code = client_for(cfg)
     if not c then return nil, message, code end
     local tokens = {}
-    local app
-    app, message, code = challenge_server(cfg, tokens)
-    if not app then return nil, message, code end
+    local app, failure_message, failure_code = challenge_server(cfg, tokens)
+    if not app then return nil, failure_message --[[@as string]], failure_code --[[@as string]] end
     local solver = {type = "http-01", present = function(_, token, ka) tokens[token] = ka end,
                     cleanup = function(_, token) tokens[token] = nil end}
     local ok, chain, key, failure = pcall(obtain, cfg, c, solver)

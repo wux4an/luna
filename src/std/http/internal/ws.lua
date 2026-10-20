@@ -320,7 +320,7 @@ end
 ---past the handshake; `role` "server" or "client"; `opts.max` (message
 ---bytes), `opts.deflate` ({own_takeover, peer_takeover}), `opts.ping`.
 function M.new(conn, rest, role, opts)
-    local self = setmetatable({conn = conn, pending = rest or "", role = role, max = opts.max or 1024 * 1024,
+    local self = setmetatable({conn = conn, pending = rest or "", role = role, max = opts.max or (1024 * 1024),
                                deflate = opts.deflate, protocol = opts.protocol, write_timeout = opts.write_timeout or 30,
                                last_seen = time.monotonic()}, WS)
     if opts.ping and package.loaded["@std.async"] then

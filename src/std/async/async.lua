@@ -30,6 +30,10 @@ end
 
 -- What a cancelled task gets at its wait: an error value with code
 -- "cancelled" (and the scope that cancelled it, for timeouts).
+---@class std.async.cancelled
+---@field code "cancelled"
+---@field reason string
+---@field scope std.async.Scope?
 local Cancelled = {}
 Cancelled.__index = Cancelled
 Cancelled.__tostring = function(self) return "cancelled: " .. tostring(self.reason) end
@@ -42,6 +46,7 @@ end
 ---task's top or its scope).
 ---@param err any
 ---@return boolean
+---@return_cast err std.async.cancelled
 function async.is_cancelled(err)
     return getmetatable(err) == Cancelled
 end
@@ -66,6 +71,8 @@ local next_id = 0
 ---@field package waiters table[]
 ---@field package results table?
 ---@field package error any
+---@field package co thread? its coroutine (none for the main code)
+---@field package scope std.async.Scope?
 local Task = {}
 Task.__index = Task
 
@@ -233,6 +240,7 @@ end
 -- returns a clean-up (or false, message, code when it cannot: then that is
 -- the result, at once). Returns the values it is fired with; a
 -- cancellation is raised here (never between two waits).
+---@return any ...
 local function suspend(register, what)
     local task = current
     if task.cancel_pending and task.shield == 0 then
@@ -792,6 +800,9 @@ end
 ---@class std.async.Group
 ---@field package slot_waiters table[]
 ---@field package waiter table?
+---@field package tasks std.async.Task[]
+---@field package scope std.async.Scope
+---@field package ended boolean?
 local Group = {}
 Group.__index = Group
 
@@ -868,7 +879,7 @@ function async.group(fn)
     -- Wait for every task, also when this task is cancelled meanwhile.
     local ok, err = pcall(wait_group, group)
     if not ok then
-        group.scope:cancel(async.is_cancelled(err) and err.reason or "cancelled")
+        group.scope:cancel(async.is_cancelled(err) and (err --[[@as std.async.cancelled]]).reason or "cancelled")
         async.shield(wait_group, group)
         group.ended = true
         error(err, 0)
@@ -1448,11 +1459,6 @@ function async.threads(opts)
     return setmetatable({size = size, slots = async.semaphore(size), running = 0, most = 0}, Pool)
 end
 
----Runs `fn(...)` on one of the pool's threads when there is a place: its
----task.
----@param fn function
----@param ... any
----@return std.async.Task
 -- Whether a value can be copied to a thread; -> nil, or the type that cannot.
 local function uncopyable(value, seen)
     local kind = type(value)
@@ -1469,6 +1475,11 @@ local function uncopyable(value, seen)
     return kind
 end
 
+---Runs `fn(...)` on one of the pool's threads when there is a place: its
+---task.
+---@param fn function
+---@param ... any
+---@return std.async.Task
 function Pool:run(fn, ...)
     check_thread_function(fn, "threads", 2)
     local args = pack(...)

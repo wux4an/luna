@@ -247,7 +247,7 @@ local function check(catalogs, opts)
     end
     if opts.source ~= nil then
         local ok = type(opts.source) == "string" or type(opts.source) == "table"
-        for _, item in ipairs(type(opts.source) == "table" and opts.source or {}) do
+        for _, item in ipairs((type(opts.source) == "table" and opts.source or {}) --[[@as string[] ]]) do
             ok = ok and type(item) == "string"
         end
         if not ok then error("i18n.check: source: a path or a list of paths expected", 2) end

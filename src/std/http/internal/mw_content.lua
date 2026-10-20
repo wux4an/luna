@@ -157,7 +157,7 @@ function M.static(source, opts)
     local embedded = type(source) == "table"
     if not embedded and type(source) ~= "string" then bad("middleware.static", "a directory or a file system expected") end
     if embedded and (type(source.read) ~= "function") then bad("middleware.static", "a file system with read expected") end
-    local base = embedded and (opts.root and opts.root:gsub("/$", "") .. "/" or "") or source:gsub("/$", "") .. "/"
+    local base = embedded and (opts.root and opts.root:gsub("/$", "") .. "/" or "") or (source --[[@as string]]):gsub("/$", "") .. "/"
     local index = opts.index == nil and "index.html" or opts.index
     local cache_control = opts.max_age and ("public, max-age=%d"):format(opts.max_age)
     local precompressed = opts.precompressed ~= false
@@ -166,7 +166,7 @@ function M.static(source, opts)
     -- (an upload folder, an unpacked archive) never serves what is outside.
     local root_real
     local function inside(path)
-        root_real = root_real or fs.realpath(source)
+        root_real = root_real or fs.realpath(source --[[@as string]])
         local full = root_real and fs.realpath(path)
         return full ~= nil and full:sub(1, #root_real + 1) == root_real .. "/"
     end

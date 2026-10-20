@@ -204,7 +204,7 @@ local function bump_pre(v, identifier)
         -- Keep the bumped number when the prerelease already starts with
         -- the identifier's parts followed by a number; else start the
         -- identifier at 0 (1.2.0-beta.1 → beta.2; 1.2.0-alpha.3 → beta.0).
-        local parts = identifiers(identifier, true)
+        local parts = identifiers(identifier, true) --[[@as table]]
         local same = true
         for i, part in ipairs(parts) do
             if v.prerelease[i] == nil or compare_identifiers(v.prerelease[i], part) ~= 0 then same = false end
@@ -437,7 +437,7 @@ function semver.range(s, opts)
         if not set then return invalid("range", "not a range", s) end
         sets[#sets + 1] = set
     end
-    return setmetatable({sets = sets, include_pre = include_pre, text = s}, Range)
+    return (setmetatable({sets = sets, include_pre = include_pre, text = s}, Range))
 end
 
 local function test_comparator(c, version)

@@ -20,7 +20,7 @@ local function command()
     local cmd = {exe}
     -- A binary started through PATH has a bare name in arg[0].
     local own = script and (fs.realpath(script) or (not script:find("/", 1, true) and process.which(script)
-        and fs.realpath(process.which(script))))
+        and fs.realpath(process.which(script) --[[@as string]])))
     if not (own and own == fs.realpath(exe)) then
         cmd[#cmd + 1] = "run"
         cmd[#cmd + 1] = script

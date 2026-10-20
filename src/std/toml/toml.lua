@@ -16,7 +16,10 @@ local toml = {}
 --- assert(getmetatable(v.a) == toml.array)
 --- toml.encode({tags = toml.array()})   --> 'tags = []\n'
 --- ```
----@type table|fun(t?: table): table
+---@class std.toml.array_marker
+---@overload fun(t?: table): table
+
+---@type std.toml.array_marker
 toml.array = core.array
 setmetatable(toml.array, {__call = function(_, t)
     if t == nil then t = {} end
@@ -101,7 +104,7 @@ function toml.date(text)
         ok = h and (frac == "" or #frac > 1) and valid_time(h, mi, s)
     end
     if not ok then return nil, ("toml.date: invalid date or time %q"):format(text), "invalid" end
-    return setmetatable({text = text}, Date) --[[@as std.toml.date]]
+    return (setmetatable({text = text}, Date)) --[[@as std.toml.date]]
 end
 
 ---@class std.toml.date

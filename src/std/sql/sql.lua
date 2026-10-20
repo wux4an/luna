@@ -16,7 +16,8 @@ require("@std.int64") -- keys and integers past 2^53
 
 -- Conditions convert their values by column; a value that cannot be one
 -- is a programming error there.
-compile.convert = function(t, name, v)
+---@diagnostic disable-next-line: duplicate-set-field
+compile.convert = function(t, name, v) -- replaces compile's default (internal/compile.lua)
     local out, err = values.to_db(t, name, v)
     if err then error("sql: where: " .. err, 6) end
     return out
@@ -74,16 +75,16 @@ sql.enum = schema.enum
 sql.ref = schema.ref
 
 ---A default: the time of the write.
----@type fun()
+---@type table
 sql.now = schema.now
 ---A default: a new UUID v7.
----@type fun()
+---@type table
 sql.uuid_v7 = schema.uuid_v7
 ---NULL, in conditions and writes (a Lua table cannot hold nil).
----@type fun()
+---@type table
 sql.null = schema.null
 ---JSON's null in a json column (SQL NULL is `sql.null`).
----@type fun()
+---@type table
 sql.json_null = schema.json_null
 
 ---Raw SQL in a select list (`users:select("role", sql.raw("count(*) AS n"))`).
@@ -171,6 +172,12 @@ sql.use(sql.driver(sqlite_driver))
 ---@field package driver table
 ---@field package writer table
 ---@field package opts table
+---@field package tables table<string, std.sql.Table>
+---@field package readers table[]
+---@field package pool_size integer
+---@field package turn table the writer's turn (internal/pool.lua)
+---@field package in_tx table<thread, true>
+---@field package protect table
 local Db = {}
 Db.__index = Db
 
@@ -224,6 +231,7 @@ end
 -- Runs fn(conn) on the connection a call gets: the transaction's inside
 -- one; for a write, the writer under the turn; for a read, a reading
 -- connection (the writer under the turn for a memory database).
+---@return any ...
 local function use(self, write, fn)
     local conn = rawget(self, "_conn")
     if conn then return fn(conn) end
@@ -674,6 +682,7 @@ end
 -- column validated and converted: the columns (sorted), their database
 -- values and the Lua row; or nil, message, "invalid", "validate", values.
 -- Unknown columns raise (at `level`).
+---@return any cols, any values_or_message, any row_or_code, any detail, any values
 local function prepare_row(self, t, row, hook, defaults, level)
     if type(row) ~= "table" then error("sql: a row (a table) expected", level + 1) end
     local copy = {}
@@ -936,7 +945,7 @@ function Db:upsert(t, row, opts)
     check(self, "upsert")
     check_table(self, t, "upsert")
     if type(opts) ~= "table" or opts.on == nil then error("sql: upsert: {on = column(s)} expected", 2) end
-    local on = type(opts.on) == "string" and {opts.on} or opts.on
+    local on = (type(opts.on) == "string" and {opts.on} or opts.on) --[[@as string[] ]]
     for _, c in ipairs(on) do query.check_column(t, c, 2) end
     local cols, vals, copy, d, v = prepare_row(self, t, row, t.opts.before_insert, true, 2)
     if not cols then return nil, vals, copy, d, v end
@@ -1302,6 +1311,7 @@ end
 
 -- Runs fn(tx) under the writer's turn in one immediate transaction with
 -- foreign keys off; `keep` false rolls it back: fn's results.
+---@return any ...
 local function schema_change(self, keep, fn)
     local dialect = self.driver.dialect
     return pool.with_turn(self.turn, function()
@@ -1537,8 +1547,8 @@ function sql.open(url, opts)
     if driver.dialect.single_writer and not memory then
         key = driver.name .. ":" .. (require("@std.fs").absolute(rest) or rest)
     end
-    return setmetatable({driver = driver, writer = conn, opts = opts, tables = tables, protect = protect,
-                         rest = rest, readers = {}, pool_size = size, turn = pool.turn(key), in_tx = {}}, Db)
+    return (setmetatable({driver = driver, writer = conn, opts = opts, tables = tables, protect = protect,
+                          rest = rest, readers = {}, pool_size = size, turn = pool.turn(key), in_tx = {}}, Db))
 end
 
 return sql

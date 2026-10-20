@@ -817,6 +817,9 @@ end
 
 ---@class std.fs.watcher
 ---@field backend "inotify"|"poll"
+---@field package _recursive boolean
+---@field package _debounce number seconds
+---@field package _interval number seconds between polls
 local Watcher = {}
 Watcher.__index = Watcher
 

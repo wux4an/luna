@@ -81,7 +81,8 @@ end
 --- crypto.sha256("luna")  --> "a7…" (64 hex digits)
 --- ```
 ---@type fun(data: string, opts?: {raw?: boolean}): string
-crypto.sha256 = crypto.sha256
+---@diagnostic disable-next-line: self-assignment
+crypto.sha256 = crypto.sha256 -- made with the others above; written again for its annotation
 
 ---@class std.crypto.hasher
 ---@field update fun(self: std.crypto.hasher, data: string): std.crypto.hasher
@@ -442,18 +443,19 @@ end
 
 -- --- key objects --------------------------------------------------------------
 
+local SIGN_HASHES = {sha224 = true, sha256 = true, sha384 = true, sha512 = true, sha3_224 = true, sha3_256 = true,
+    sha3_384 = true, sha3_512 = true}
+
 ---@class std.crypto.key
 ---@field type "rsa"|"ecdsa"|"ed25519"
 ---@field curve? string `"P-256"`, `"P-384"` or `"P-521"` for ECDSA keys
 ---@field bits integer
 ---@field ["private"] boolean Whether it has the private half
-
-local SIGN_HASHES = {sha224 = true, sha256 = true, sha384 = true, sha512 = true, sha3_224 = true, sha3_256 = true,
-    sha3_384 = true, sha3_512 = true}
-
+---@field package _key any the core's key
 local Key = {}
 Key.__index = Key
 
+---@return std.crypto.key
 local function wrap(k)
     local kind, curve, bits, private = k:info()
     return setmetatable({type = kind, curve = curve, bits = bits, private = private, _key = k}, Key)
@@ -696,7 +698,7 @@ function crypto.load_key(data, password)
     if ed then return ed end
     local k, message = core.key_load(data, password)
     if not k then return nil, "crypto.load_key: " .. message, "invalid" end
-    return wrap(k)
+    return (wrap(k))
 end
 
 --- `n` bytes from the system's CSPRNG (the same as `random.bytes`).

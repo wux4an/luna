@@ -372,7 +372,7 @@ function Router:add(method, path, handlers, domain)
     local tree = domain and domain.tree or self.tree
     local node, seen, all_tokens = tree, {}, {}
     local segments = split(self, path)
-    if not segments then bad(path, ("more than %d segments"):format(MAX_SEGMENTS)) end
+    if not segments then return bad(path, ("more than %d segments"):format(MAX_SEGMENTS)) end
     for _, seg in ipairs(segments) do
         local tokens = parse_segment(seg, path)
         all_tokens[#all_tokens + 1] = tokens

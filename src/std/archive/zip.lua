@@ -497,7 +497,7 @@ function Entry:read(n)
             if #piece == 0 then return failed("archive.zip: " .. ("%q: the data ends early"):format(self.name), "truncated") end
             state.pos, state.left = state.pos + #piece, state.left - #piece
             state.produced = state.produced + #piece
-            state.crc = hash.crc32(piece, state.crc)
+            state.crc = hash.crc32(piece, state.crc) --[[@as integer]]
             if state.produced > self._usize then
                 return failed("archive.zip: " .. ("%q: more data than its header says"):format(self.name), "invalid")
             end
@@ -523,7 +523,7 @@ function Entry:read(n)
             return failed("archive.zip: " .. ("%q: data after the end of its compressed stream"):format(self.name),
                           "invalid")
         end
-        local piece, next, status = state.dec:_step(state.raw, state.from)
+        local piece, next, status = state.dec:_step(state.raw, state.from --[[@as integer]])
         if not piece then return failed("archive.zip: " .. ("%q: "):format(self.name)
                                         .. next:gsub("^compress%.[%w.]+: ", ""), status) end
         local progress = next > state.from or #piece > 0
@@ -537,7 +537,7 @@ function Entry:read(n)
             if state.produced > self._usize then
                 return failed("archive.zip: " .. ("%q: more data than its header says"):format(self.name), "invalid")
             end
-            state.crc = hash.crc32(piece, state.crc)
+            state.crc = hash.crc32(piece, state.crc) --[[@as integer]]
             if #piece > n then
                 state.extra = piece:sub(n + 1)
                 piece = piece:sub(1, n)
@@ -795,7 +795,7 @@ local function add_stream(self, name, stream, attr, mtime, size)
             if message then return writer_fail(self, message, code) end
             break
         end
-        crc, usize = hash.crc32(piece, crc), usize + #piece
+        crc, usize = hash.crc32(piece, crc) --[[@as integer]], usize + #piece
         if size and usize > size then
             return writer_fail(self, ("archive.zip: %q: more data than its size"):format(name), "invalid")
         end
@@ -1017,7 +1017,7 @@ function zip.writer(target, opts)
     if opts.level ~= nil then deflate.compressor({level = opts.level}) end   -- checks it (raises)
     local out, message, code = output.open(target, "archive.zip")
     if not out then return nil, message, code end
-    return setmetatable({out = out, written = 0, records = {}, names = {}, level = opts.level}, Writer)
+    return (setmetatable({out = out, written = 0, records = {}, names = {}, level = opts.level}, Writer))
 end
 
 -- Extraction -------------------------------------------------------------------------

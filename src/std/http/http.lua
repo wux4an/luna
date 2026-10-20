@@ -142,7 +142,52 @@ end
 ---    return c:json(user)
 ---end)
 ---```
+---@class std.http.error_options
+---@field headers? table<string, string>
+---@field cause? any
+---@field retry_after? integer whole seconds, for 429 and 503
+---@field allow? string[] the methods, for 405
+
 ---@class std.http.error
+---@field bad_gateway fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field bad_request fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field conflict fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field content_too_large fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field expectation_failed fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field failed_dependency fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field forbidden fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field gateway_timeout fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field gone fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field http_version_not_supported fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field insufficient_storage fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field internal_server_error fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field length_required fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field locked fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field loop_detected fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field method_not_allowed fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field misdirected_request fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field network_authentication_required fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field not_acceptable fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field not_extended fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field not_found fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field not_implemented fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field payment_required fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field precondition_failed fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field precondition_required fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field proxy_authentication_required fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field range_not_satisfiable fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field request_header_fields_too_large fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field request_timeout fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field service_unavailable fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field too_early fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field too_many_requests fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field unauthorized fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field unavailable_for_legal_reasons fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field unprocessable_content fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field unsupported_media_type fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field upgrade_required fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field uri_too_long fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
+---@field variant_also_negotiates fun(message?: string, details?: any, opts?: std.http.error_options): std.http.error_value
 local errors = {}
 
 for _, entry in ipairs(REGISTRY) do
@@ -162,7 +207,7 @@ end
 ---@param code integer
 ---@param message? string
 ---@param details? any
----@param opts? {headers?: table<string, string>, cause?: any, retry_after?: integer, allow?: string[]}
+---@param opts? std.http.error_options
 ---@return std.http.error_value
 function errors.new(code, message, details, opts)
     if not is_code(code) or code < 400 then bad("error.new", "a 4xx or 5xx status code expected") end

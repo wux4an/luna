@@ -461,7 +461,7 @@ end
 ---A connection (TCP or a Unix stream): buffered reads, writes that send
 ---everything, and every wait bounded by `opts.timeout` (seconds).
 ---@class std.net.conn
----@field package sock userdata
+---@field package sock any the core's socket
 ---@field package kind "tcp"|"unix"
 ---@field package api string
 ---@field package closed boolean?
@@ -804,7 +804,7 @@ net._internal = {
 
 ---A server: `accept` gives the next connection.
 ---@class std.net.server
----@field package sock userdata
+---@field package sock any the core's socket
 ---@field package kind "tcp"|"unix"
 ---@field package path string?
 ---@field package closed boolean?
@@ -831,7 +831,7 @@ function Server:accept(opts)
             if self.closed then return closed_error("accept") end
             return failed("accept", message, code)
         else
-            return new_conn(sock, self.kind)
+            return (new_conn(sock, self.kind))
         end
     end
 end
@@ -1037,6 +1037,7 @@ function net.tcp.listen(host, port, opts)
 end
 
 -- A server over an inherited listening descriptor of `kind`.
+---@return std.net.server|nil server, string? message, string? code
 local function from_fd(kind, fd, func)
     if type(fd) ~= "number" or fd % 1 ~= 0 or fd < 0 then arg_error(1, func, "descriptor", fd) end
     local sock, family, code = core.from_fd(fd)
@@ -1046,7 +1047,7 @@ local function from_fd(kind, fd, func)
         return nil, ("net.%s: descriptor %d is a%s socket"):format(func, fd, family == "unix" and " Unix" or "n IP"),
             "invalid"
     end
-    return setmetatable({sock = sock, kind = kind}, Server)
+    return (setmetatable({sock = sock, kind = kind}, Server))
 end
 
 ---A TCP server over a listening socket this process inherited (from a
@@ -1070,7 +1071,7 @@ local DATAGRAM_MAX = 64 * 1024
 
 ---A datagram socket (UDP or Unix): one message per send, one per receive.
 ---@class std.net.datagram
----@field package sock userdata
+---@field package sock any the core's socket
 ---@field package kind "udp"|"unix"
 ---@field package family string?
 ---@field package path string?

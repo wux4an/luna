@@ -486,7 +486,7 @@ local function map_domain(domain)
         end
     end
     local utf8 = require("@std.utf8")
-    return utf8.nfc(utf8.lower(concat(parts)))
+    return utf8.nfc(utf8.lower(concat(parts)) --[[@as string]])
 end
 
 local function domain_to_ascii(domain)
@@ -1182,6 +1182,13 @@ function url.query.encode(t)
     return concat(out, "&")
 end
 
+local LITERAL_PATH = make_set(PATH, "#%\\")
+local LITERAL_FRAGMENT = make_set(FRAGMENT, "%")
+
+local function build_error(why)
+    return nil, "url.build: " .. why, "invalid"
+end
+
 ---Builds a URL from its parts and parses it, so what it returns is what
 ---`url.parse` gives back. `path` and `fragment` are literal text (every
 ---`%` is encoded); `query` is a table (`url.query.encode`) or a query as
@@ -1197,13 +1204,6 @@ end
 ---@return string|nil href
 ---@return string? message
 ---@return string? code
-local LITERAL_PATH = make_set(PATH, "#%\\")
-local LITERAL_FRAGMENT = make_set(FRAGMENT, "%")
-
-local function build_error(why)
-    return nil, "url.build: " .. why, "invalid"
-end
-
 function url.build(parts)
     if type(parts) ~= "table" or type(parts.scheme) ~= "string" then
         error("bad argument #1 to 'build' (a table with a scheme expected)", 2)

@@ -17,6 +17,11 @@ local time = require("@std.time")
 local toml = require("@std.toml")
 local tty = require("@std.tty")
 
+-- Columns of a text (bytes when it is not UTF-8: never nil).
+local function text_width(s)
+    return tty.width(s) or #s
+end
+
 ---@class std.cli
 local cli = {}
 
@@ -1504,7 +1509,7 @@ end
 -- layout, so colors never change it.
 local function columns(rows, width, min_left, paint, left_role, right_role)
     local left_width = min_left or 0
-    for _, row in ipairs(rows) do left_width = math.max(left_width, tty.width(row[1])) end
+    for _, row in ipairs(rows) do left_width = math.max(left_width, text_width(row[1])) end
     local out = {}
     local hanging = (" "):rep(2 + left_width + 2)
     for _, row in ipairs(rows) do
@@ -1516,7 +1521,7 @@ local function columns(rows, width, min_left, paint, left_role, right_role)
             local first = true
             for line in (wrapped .. "\n"):gmatch("([^\n]*)\n") do
                 if first then
-                    out[#out + 1] = "  " .. left .. (" "):rep(left_width - tty.width(row[1]) + 2) .. paint(right_role, line)
+                    out[#out + 1] = "  " .. left .. (" "):rep(left_width - text_width(row[1]) + 2) .. paint(right_role, line)
                     first = false
                 else
                     out[#out + 1] = hanging .. paint(right_role, line)
@@ -1571,7 +1576,7 @@ local function help_text(node, width, depth)
         add(t("Commands:"), {"help", t("Show the help of a command")})
         local width_left = 0
         for _, title in ipairs(titles) do
-            for _, row in ipairs(by_section[title]) do width_left = math.max(width_left, tty.width(row[1])) end
+            for _, row in ipairs(by_section[title]) do width_left = math.max(width_left, text_width(row[1])) end
         end
         for _, title in ipairs(titles) do
             sections[#sections + 1] = paint("heading", title:find(":$") and title or title .. ":") .. "\n"
@@ -1596,8 +1601,8 @@ local function help_text(node, width, depth)
     own[#own + 1] = {"-h, --help", t("show this help")}
     if root.version and node == root then own[#own + 1] = {"-V, --version", t("show the version")} end
     local left = 0
-    for _, row in ipairs(own) do left = math.max(left, tty.width(row[1])) end
-    for _, row in ipairs(inherited) do left = math.max(left, tty.width(row[1])) end
+    for _, row in ipairs(own) do left = math.max(left, text_width(row[1])) end
+    for _, row in ipairs(inherited) do left = math.max(left, text_width(row[1])) end
     sections[#sections + 1] = paint("options", t("Options:")) .. "\n"
         .. columns(own, width, left, paint, "flag", "description")
     if #inherited > 0 then
@@ -1673,6 +1678,12 @@ end
 local USAGE_KINDS = {unknown_flag = true, unknown_command = true, missing_argument = true, missing_value = true,
     invalid = true, conflict = true, missing_flag = true, unexpected_argument = true}
 
+-- A usage error of `node`, its message formatted.
+local function raise_usage(node, kind, fmt, ...)
+    local message = select("#", ...) > 0 and fmt:format(...) or tostring(fmt)
+    usage_error(node, kind, message)
+end
+
 ---Ends the command with a usage error (exit code 2), written as the ones
 ---the parser gives: for commands that read some arguments themselves
 ---(`passthrough`). A first argument `{kind = "unknown_flag"}` names its
@@ -1684,11 +1695,6 @@ local USAGE_KINDS = {unknown_flag = true, unknown_command = true, missing_argume
 ---```
 ---@param fmt string|{kind: string}
 ---@param ... any
-local function raise_usage(node, kind, fmt, ...)
-    local message = select("#", ...) > 0 and fmt:format(...) or tostring(fmt)
-    usage_error(node, kind, message)
-end
-
 function Context:usage_error(fmt, ...)
     if type(fmt) == "table" then
         if not USAGE_KINDS[fmt.kind] then
@@ -2785,7 +2791,7 @@ function Progress:line(final)
     local fraction = self.total > 0 and math.min(self.count / self.total, 1) or 1
     local filled = math.floor(fraction * self.width + 0.5)
     local bar = ("="):rep(math.max(filled - 1, 0)) .. (filled > 0 and (fraction < 1 and ">" or "=") or "")
-    bar = bar .. (" "):rep(self.width - tty.width(bar))
+    bar = bar .. (" "):rep(self.width - text_width(bar))
     local elapsed = time.monotonic() - self.start
     local rate = elapsed > 0 and self.count / elapsed or 0
     local parts = {}
