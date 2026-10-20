@@ -40,7 +40,7 @@ check "--filter: only the matching tests run" 0 \
 check "--filter without matches" 0 "0 test(s) in 1 file(s)" -- --filter "nothing" "$f/fail.lua"
 
 check "syntax error: the file fails" 1 "1 failed" -- "$f/crash_syntax.lua"
-check "os.exit in the test: the file fails" 1 "\[E0804\] exited without reporting" -- "$f/crash_exit.lua"
+check "os.exit in the test: the file fails" 1 "[E0804] exited without reporting" -- "$f/crash_exit.lua"
 check "file-level error: fails, and what ran before counts" 1 \
     "2 test(s) in 1 file(s): 1 passed, 1 failed" -- "$f/crash_toplevel.lua"
 check "several files: they add up" 1 \
@@ -81,7 +81,7 @@ if [ $code -ne 0 ] && [ $elapsed -lt 10 ] && echo "$got" | grep -q "timed out af
     pass "--timeout: a stuck file is killed and counts as a failure"
 else fail "--timeout: a stuck file is killed and counts as a failure" "$(printf 'code %s, %s s
 %s' "$code" "$elapsed" "$got")"; fi
-check "--timeout 1 kills a slow file" 1 "\[E0803\] timed out after 1 s" -- --timeout 1 "$f/slow.lua"
+check "--timeout 1 kills a slow file" 1 "[E0803] timed out after 1 s" -- --timeout 1 "$f/slow.lua"
 check "--timeout 0 disables the timeout" 0 "1 test(s) in 1 file(s): 1 passed, 0 failed" -- --timeout 0 "$f/slow.lua"
 check "-j must be a whole number (a usage error)" 2 "-j: \"x\" is not an integer" -- -j x "$f/pass"
 
