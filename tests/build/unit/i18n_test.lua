@@ -2,7 +2,7 @@
 -- src/i18n/ cover every text of src/cmd/ and fit, and luna picks its
 -- language from LUNA_LANG, else the system's locale.
 local env = require("@std.env")
-local i18n = require("@std.i18n")
+local check = require("@std.i18n.check")
 local process = require("@std.process")
 local test = require("@std.test")
 
@@ -31,7 +31,7 @@ end
 test("the catalogs cover every text of src/cmd and fit", function()
     local catalogs = {}
     for _, lang in ipairs(LANGUAGES) do catalogs[lang] = require("luna.i18n." .. lang) end
-    test.eq(i18n.check(catalogs, {source = "src/cmd"}), {})
+    test.eq(check(catalogs, {source = "src/cmd"}), {})
 end)
 
 test("the system's locale, LUNA_LANG over it, English without either", function()

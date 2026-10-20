@@ -7,7 +7,7 @@ Status: **implemented** (2026-10-19). Plan and tasks: `tasks/archive/i18n/`. Ord
 
 | id | Responsibility | Depends on |
 |---|---|---|
-| `std-i18n` | Catalogs, the locale from the environment, placeholders, plurals, and `i18n.check`: missing or extra entries, placeholders that differ, translations wider than their source | std-utf8 |
+| `std-i18n` | Catalogs, the locale from the environment, placeholders, plurals, and `@std.i18n.check`: missing or extra entries, placeholders that differ, translations wider than their source | std-utf8 |
 | `cli-i18n` | @std.cli's own text (usage, help headings, errors) in every language it ships, and an app's text through its catalogs | std-i18n, std-cli |
 | `luna-i18n` | luna's command line (help, errors, reports of run/build/test/init and every command after) through `@std.i18n`; Spanish first | cli-i18n |
 
@@ -22,7 +22,7 @@ same space as its source.** English is the source, written in the code;
 a translation has the same number of lines and no line wider than the
 English's plus 25 % (rounded up, at least 2 columns), so help screens,
 tables and reports keep their shape in every language. A test enforces it, for luna's catalogs and for
-any program's (`i18n.check`).
+any program's (`@std.i18n.check`).
 
 ```lua
 local i18n = require("@std.i18n")
@@ -39,7 +39,7 @@ print(t.locale)                              -- es-PA
 ```lua
 -- tests/locales_test.lua
 test("translations fit", function()
-    test.eq(i18n.check({es = require("locales.es")}, {source = "src"}), {})
+    test.eq(require("@std.i18n.check")({es = require("locales.es")}, {source = "src"}), {})
 end)
 ```
 
@@ -64,7 +64,7 @@ branch on; LLVM's diagnostics (`luna cc`); right-to-left scripts.
 | `t.locale`, `t.language` | The tag chosen (`es-PA`) and the catalog used (`es`, or the source) |
 | `i18n.plural(tag, n)` | The CLDR category of `n` in a language (`"one"`, `"few"`, `"other"`…); a tag CLDR does not know falls back to its language, then to `"other"` |
 | `i18n.locale(getenv?)` | The user's locales, best first, from `LC_ALL`, `LC_MESSAGES`, `LANG` (`es_PA.UTF-8` → `{"es-PA", "es"}`; `C`/`POSIX` → `{}`) |
-| `i18n.check(catalogs, opts?)` | A list of problems, empty when all is well: an entry missing or extra (with `opts.source`, the files whose `t("…")` calls give the source texts), placeholders that differ, a plural without `other`, **a line wider than its source allows or a different number of lines** (`utf8.width`, placeholders not counted): the source's width + `opts.tolerance` (0.25, rounded up, at least 2 columns; 0 is strict). `opts.width = false` turns the width rule off |
+| `require("@std.i18n.check")(catalogs, opts?)` | A list of problems, empty when all is well: an entry missing or extra (with `opts.source`, the files whose `t("…")` calls give the source texts), placeholders that differ, a plural without `other`, **a line wider than its source allows or a different number of lines** (`utf8.width`, placeholders not counted): the source's width + `opts.tolerance` (0.25, rounded up, at least 2 columns; 0 is strict). `opts.width = false` turns the width rule off |
 
 - Choosing a catalog: each of the user's tags, then its language alone
   (`es-PA`, `es`), the first that has a catalog; none → the source text.
@@ -75,7 +75,7 @@ branch on; LLVM's diagnostics (`luna cc`); right-to-left scripts.
   catalog may bring its own rule (`plural = function(n) … end`).
 - A missing entry or a missing placeholder value never raises: the
   source text is shown (a program is never broken by a translation).
-  `i18n.check` is where they fail.
+  `@std.i18n.check` is where they fail.
 - Catalogs are Lua tables, so `luna build` sees them through `require`
   and a binary carries only the languages its program requires.
 
@@ -88,7 +88,7 @@ branch on; LLVM's diagnostics (`luna cc`); right-to-left scripts.
   the app's translator's language (an app that falls back to English
   keeps @std.cli in English); without one, the locale of the app's
   environment. The app translates its own text where it declares it
-  (`app:command("add", t("Add a note"), …)`), so `i18n.check` finds it.
+  (`app:command("add", t("Add a note"), …)`), so `@std.i18n.check` finds it.
 - `App:docs` and `App:help` use their app's language; `cli.parse` and the
   prompts outside a run, the process's.
 
@@ -124,7 +124,7 @@ branch on; LLVM's diagnostics (`luna cc`); right-to-left scripts.
 - `tests/std/cli_test.lua`: help and errors in Spanish with
   `LANG=es_ES.UTF-8`, the same layout as in English (same lines, same
   column positions).
-- `tests/build/unit/i18n_test.lua`: `i18n.check` over luna's catalogs
+- `tests/build/unit/i18n_test.lua`: `@std.i18n.check` over luna's catalogs
   and @std.cli's, with `source = "src/cmd"`: no missing entry, nothing
   wider than its English allows.
 - The existing tests run with an empty environment (no `LANG`): they keep
@@ -133,7 +133,7 @@ branch on; LLVM's diagnostics (`luna cc`); right-to-left scripts.
 ## Boundaries
 
 - **Always:** English in the code; every translation checked by
-  `i18n.check` in the tests.
+  `@std.i18n.check` in the tests.
 - **Ask first:** a new language in luna; a translation that cannot fit
   even with the tolerance (the rule has no per-entry exception).
 - **Never:** translate error codes, flag names or anything a script may
@@ -144,7 +144,7 @@ branch on; LLVM's diagnostics (`luna cc`); right-to-left scripts.
 1. `LANG=es_ES.UTF-8 luna --help` (and `LUNA_LANG=es` over `LANG=C`), `luna build --help` and a usage error
    are in Spanish, and no help takes more lines than in English (a
    wrapped paragraph may take fewer).
-2. `i18n.check` passes on luna's and @std.cli's catalogs; it reports each
+2. `@std.i18n.check` passes on luna's and @std.cli's catalogs; it reports each
    kind of problem on purpose-made catalogs.
 3. A binary built from a program with a Spanish catalog shows Spanish
    under `LANG=es_*`, and carries no catalog it does not require.
@@ -172,3 +172,7 @@ branch on; LLVM's diagnostics (`luna cc`); right-to-left scripts.
 7. A help row near the terminal's width wraps when its translation is
    longer: the catalogs are written so that no help gets more lines
    (tests/build/unit/i18n_test.lua checks every command's help).
+8. The check is a module of its own, `@std.i18n.check`: as a function of
+   `@std.i18n` its lexer, @std.fs and @std.utf8 went into every binary
+   that translates (478 KB against 267 KB with `-O size`; found by an
+   adversarial review).

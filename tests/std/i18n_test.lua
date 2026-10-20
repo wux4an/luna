@@ -2,6 +2,7 @@
 -- CLDR's own samples: build/cldr/plurals.xml, fetched through
 -- scripts/deps.lock (tests run from the repository's root).
 local i18n = require("@std.i18n")
+local check = require("@std.i18n.check")
 local test = require("@std.test")
 
 local PLURALS = "build/cldr/plurals.xml"
@@ -278,56 +279,56 @@ end
 
 test.describe("check", function()
     test("good catalogs give no problems", function()
-        test.eq(i18n.check({es = ES}), {})
-        test.eq(i18n.check({}), {})
+        test.eq(check({es = ES}), {})
+        test.eq(check({}), {})
     end)
 
     test("placeholders that differ", function()
-        test.eq(i18n.check({es = {["Hello, {name}!"] = "¡Hola, {nombre}!"}}), {
+        test.eq(check({es = {["Hello, {name}!"] = "¡Hola, {nombre}!"}}), {
             'es: "Hello, {name}!": placeholders {nombre}, the source has {name}',
         })
-        test.eq(i18n.check({es = {["{a} {b}"] = "{a}"}}), {
+        test.eq(check({es = {["{a} {b}"] = "{a}"}}), {
             'es: "{a} {b}": placeholders {a}, the source has {a} {b}',
         })
     end)
 
     test("plurals: other is required, a category may drop a placeholder", function()
-        test.eq(i18n.check({es = {["{n} file"] = {one = "un archivo", other = "{n} archivos"}}}), {})
-        test.eq(i18n.check({es = {["{n} file"] = {one = "{n} archivo"}}}), {
+        test.eq(check({es = {["{n} file"] = {one = "un archivo", other = "{n} archivos"}}}), {})
+        test.eq(check({es = {["{n} file"] = {one = "{n} archivo"}}}), {
             'es: "{n} file": a plural without other',
         })
-        test.eq(i18n.check({es = {["{n} file"] = {one = "{n} archivo", other = "{n} {x}"}}}), {
+        test.eq(check({es = {["{n} file"] = {one = "{n} archivo", other = "{n} {x}"}}}), {
             'es: "{n} file": placeholders {n} {x} in other, the source has {n}',
         })
-        test.eq(i18n.check({es = {["{n} file"] = {other = "{n} archivos", lots = "x"}}}), {
+        test.eq(check({es = {["{n} file"] = {other = "{n} archivos", lots = "x"}}}), {
             'es: "{n} file": lots is no CLDR category',
         })
-        test.eq(i18n.check({es = {["{n} file"] = 3}}), {
+        test.eq(check({es = {["{n} file"] = 3}}), {
             'es: "{n} file": a string or a table of plural forms expected, got number',
         })
     end)
 
     test("wider than the source allows, or another number of lines", function()
         -- At most the source's width + 25 % (rounded up), and never less than + 2.
-        test.eq(i18n.check({es = {["Save the file"] = "Guardar el archivo"}}), {
+        test.eq(check({es = {["Save the file"] = "Guardar el archivo"}}), {
             'es: "Save the file": line 1 is 18 columns, at most 17 (the source 13)',
         })
-        test.eq(i18n.check({es = {["Save the file"] = "Guardar archivo"}}), {})
-        test.eq(i18n.check({es = {["Save the file"] = "Guardar el fichero"}}, {tolerance = 0.5}), {})
-        test.eq(i18n.check({es = {["Save the file"] = "Guardar archivo"}}, {tolerance = 0}), {
+        test.eq(check({es = {["Save the file"] = "Guardar archivo"}}), {})
+        test.eq(check({es = {["Save the file"] = "Guardar el fichero"}}, {tolerance = 0.5}), {})
+        test.eq(check({es = {["Save the file"] = "Guardar archivo"}}, {tolerance = 0}), {
             'es: "Save the file": line 1 is 15 columns, at most 13 (the source 13)',
         })
-        test.eq(i18n.check({fr = {["No"] = "Non"}, pt = {["{time} left"] = "faltam {time}"}}), {})
-        test.eq(i18n.check({es = {["Save the file"] = "Guardar"}}), {})
-        test.eq(i18n.check({es = {["one\ntwo"] = "uno"}}), {
+        test.eq(check({fr = {["No"] = "Non"}, pt = {["{time} left"] = "faltam {time}"}}), {})
+        test.eq(check({es = {["Save the file"] = "Guardar"}}), {})
+        test.eq(check({es = {["one\ntwo"] = "uno"}}), {
             'es: "one\\ntwo": 1 line(s), the source 2',
         })
         -- Placeholders do not count; wide characters count twice.
-        test.eq(i18n.check({es = {["{path} saved"] = "{path} listo"}}), {})
-        test.eq(i18n.check({ja = {["Saved"] = "保存済み"}}), {
+        test.eq(check({es = {["{path} saved"] = "{path} listo"}}), {})
+        test.eq(check({ja = {["Saved"] = "保存済み"}}), {
             'ja: "Saved": line 1 is 8 columns, at most 7 (the source 5)',
         })
-        test.eq(i18n.check({es = {["Save the file"] = "Guardar el archivo"}}, {width = false}), {})
+        test.eq(check({es = {["Save the file"] = "Guardar el archivo"}}, {width = false}), {})
     end)
 
     test("against the source files: missing and extra entries", function()
@@ -352,7 +353,7 @@ test.describe("check", function()
                 ["{n} file"] = {one = "{n} arch", other = "{n} archs"},
                 ["Stale"] = "Viejo",
             }
-            test.eq(i18n.check({es = es}, {source = dir}), {
+            test.eq(check({es = es}, {source = dir}), {
                 'es: "A long message": missing',
                 'es: "After a number": missing',
                 'es: "Concatenated": missing',
@@ -361,7 +362,7 @@ test.describe("check", function()
                 'es: "Long\\nstring": missing',
                 'es: "Stale": not in the source',
             })
-            test.eq(i18n.check({es = es}, {source = {dir .. "/main.lua"}, names = {"tt"}}), {
+            test.eq(check({es = es}, {source = {dir .. "/main.lua"}, names = {"tt"}}), {
                 'es: "Saved.": not in the source',
                 'es: "Stale": not in the source',
                 'es: "another name": missing',
@@ -372,25 +373,25 @@ test.describe("check", function()
 
     test("a plural's width is measured against the source's plural form", function()
         with_sources({["a.lua"] = 'print(t.plural("{n} file", "{n} files", n))'}, function(dir)
-            test.eq(i18n.check({pt = {["{n} file"] = {one = "{n} arq.", other = "{n} arqs."}}}, {source = dir}), {})
-            test.eq(i18n.check({pt = {["{n} file"] = {one = "{n} arq.", other = "{n} arquivos"}}}, {source = dir}), {
+            test.eq(check({pt = {["{n} file"] = {one = "{n} arq.", other = "{n} arqs."}}}, {source = dir}), {})
+            test.eq(check({pt = {["{n} file"] = {one = "{n} arq.", other = "{n} arquivos"}}}, {source = dir}), {
                 'pt: "{n} file": line 1 of other is 9 columns, at most 8 (the source 6)',
             })
-            test.eq(i18n.check({pt = {["{n} file"] = "{n} arq."}}, {source = dir}), {
+            test.eq(check({pt = {["{n} file"] = "{n} arq."}}, {source = dir}), {
                 'pt: "{n} file": a plural in the source, a table of forms expected',
             })
         end)
         with_sources({["a.lua"] = 'print(t("Saved."))'}, function(dir)
-            test.eq(i18n.check({pt = {["Saved."] = {other = "Salvo."}}}, {source = dir}), {
+            test.eq(check({pt = {["Saved."] = {other = "Salvo."}}}, {source = dir}), {
                 'pt: "Saved.": not a plural in the source, a string expected',
             })
         end)
     end)
 
     test("bad arguments raise", function()
-        test.raises(function() i18n.check("x") end, "i18n.check")
-        test.raises(function() i18n.check({}, {nope = 1}) end, "i18n.check")
-        test.raises(function() i18n.check({}, {tolerance = -1}) end, "i18n.check")
-        test.raises(function() i18n.check({}, {source = "/no/such/dir"}) end, "i18n.check")
+        test.raises(function() check("x") end, "i18n.check")
+        test.raises(function() check({}, {nope = 1}) end, "i18n.check")
+        test.raises(function() check({}, {tolerance = -1}) end, "i18n.check")
+        test.raises(function() check({}, {source = "/no/such/dir"}) end, "i18n.check")
     end)
 end)
