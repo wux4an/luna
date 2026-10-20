@@ -22,8 +22,8 @@ in `tasks/`, then TDD.
    in the user's language, translations no wider than their English
    (docs/specs/std-i18n.md).
 3. The language tools, on LuaLS compiled by luna (tools-map.md), in this order:
-   1. `luna lint` (paused before its checkpoint for a side mission:
-      `luna --explain` drawn on the terminal, tasks/explain-render/)
+   1. ✅ `luna lint`, error codes and `luna --explain` (docs/specs/luna-lint.md;
+      `luna --explain` drawn on the terminal: docs/specs/explain-render.md)
    2. `luna fmt`
    3. `luna lsp`
    4. `luna doc`

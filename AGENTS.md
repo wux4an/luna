@@ -44,7 +44,9 @@ in [`tasks/roadmap.md`](tasks/roadmap.md).
 | `@std` round 3: `tablex`, `iter`, `collections`, `class`, `schema`, `math`, `pattern`, `serialize`, `datetime`, `peg`, `regex`, `signal`, `tty`, `color`, `log`, `cli`, `bench`; `@std.test` additions | ✅ done |
 | `luna test` (project mode, `--filter`, `-j`, `--timeout`, failure summary, `--watch`, `--update-snapshots`, `--bench`) | ✅ done |
 | LuaLS 3.19.2 compiled by luna (`luna cc`/`c++`, every Linux target, cross), installed in `lib/luna/tools/luals/` with `@std` as its library; `luna.cmd.lib.luals` | ✅ done |
-| `luna doc`, `fmt`, `lint`, `lsp`, `add`, `tidy`, `task`; templates | ❌ spec below (lint, fmt, lsp, doc on LuaLS: tasks/tools-map.md) |
+| Error codes for everything luna prints (E/W/L, rustc's layout, `docs/errors.md`), `luna --explain`; `luna --explain` drawn on the terminal | ✅ done |
+| `luna lint` (LuaLS + luna's lints, Clippy's groups, `[lint]`, `--fix`, cache) and the middleware (`luna build` refuses error-level lints; failing `run`/`test` explained) | ✅ done |
+| `luna doc`, `fmt`, `lsp`, `add`, `tidy`, `task`; templates | ❌ spec below (fmt, lsp, doc on LuaLS: tasks/tools-map.md) |
 | `@std` round 4 base: `async` (tasks, groups, scopes, channels, select, threads; waits through pcall/coroutines; `time.sleep`, `process`, `fs.watch`, `tty`, signals wait through it) | ✅ done |
 | `@std` round 4: `net` (TCP, Unix streams and datagrams, UDP and multicast, DNS on core threads, IP/CIDR, interfaces), `url` (WHATWG URL Standard), `tls` (Mbed TLS 4.1 in crypto's core), `compress` (zlib, brotli, zstd) | ✅ done |
 | `@std` round 4: `http` (`.server`, `.client`, `.middleware`, `.acme`, `.jar`; HTTP/1.1 over llhttp, HTTP/2 over nghttp2, WebSocket, SSE, workers, ACME) | ✅ done |
@@ -68,7 +70,7 @@ compiler is used for Luna itself. `just` is an optional front door
 |---|---|
 | `xmake` | Build `./luna` (builds gen 0 in docker if missing) |
 | `xmake smoke [selection]` | The tests (`tests/run.sh`): every suite, or the suites/items/profile given (`std:yaml build`) |
-| `sh tests/run.sh [selection]` | The test driver: suites `compiler tools run test watch build project luals std cross`, items (`std:yaml,html`), profiles (`quick`, the default; `all`), `--changed`, `-n`, `-v`; see tests/README.md |
+| `sh tests/run.sh [selection]` | The test driver: suites `compiler tools run test watch build project luals lint std cross`, items (`std:yaml,html`), profiles (`quick`, the default; `all`), `--changed`, `-n`, `-v`; see tests/README.md |
 | `just std <m>…`, `just test-changed`, `just check` | One module's tests and binaries; the suites the changes affect; every suite + bootstrap |
 | `luna test [paths]` | Run `@std.test` files (`test_*.lua`, `*_test.lua`); from the root it runs Luna's own unit tests |
 | `xmake bootstrap` | Rebuild luna with itself: gen 1 → 2 → 3, assert gen 2 == gen 3, then the `quick` tests with gen 3 |
@@ -96,7 +98,12 @@ src/cmd/                the command line, and nothing about it elsewhere (docs/s
   <command>/*.lua       its pipeline (build: targets, resolve, embed, runtime, codegen, jobs;
                         test: discover, scan, child; run: watch; init: templates)
   run/run.c             runs a script in a Lua state of its own (fast path, luna.cmd.native.run_script)
-  lib/                  what commands share: config (Luna.toml), paths, ui (errors), i18n (luna's translator)
+  lib/                  what commands share: config (Luna.toml), paths, ui (errors), i18n (luna's translator),
+                        luals (LuaLS), markdown + highlight (Markdown drawn on a terminal)
+  diagnostics/          the registry of codes (codes.lua, codes/<range>.lua), render (rustc's layout,
+                        short, json), classify + report (a program's errors), index (docs/errors.md)
+  lint/                 luna lint: levels, engine (LuaLS -> luna's codes), fix, middleware
+  explain/              `luna --explain <code|name>` (a flag of luna, not a command)
                         every src/cmd/**.lua is embedded as luna.cmd.<path> (<dir>/<dir>.lua -> luna.cmd.<dir>)
 src/i18n/<lang>.lua     luna's translations (luna.i18n.<lang>): English (src/cmd/) -> text
 src/runtime/            shared entry of `luna run` and built binaries (also compiled per target)
@@ -107,7 +114,8 @@ src/std/std.{c,h}       @std registry for `luna run` (natives + embedded Lua) an
 src/std/errors.h        the error convention (nil, message, code), header-only
 src/std/int64.h         @std.int64's C API (push, test, format), header-only, for any native module
 src/std/glob.h          the glob matcher of @std.pattern, fs.glob and @std.embed, header-only
-src/luals/              luna's files for LuaLS (plugin.lua: `std.x` requires), installed in its luna/
+src/luals/              luna's files for LuaLS, installed in its luna/: plugin.lua (`std.x` requires,
+                        luna's lints registered), lint.lua (what they share), diagnostics/<name>.lua
 src/std/<name>/         one @std module: <name>.lua (code, or ---@meta stub if native),
                         native.c (luaopen_std_<name>, or luaopen_std_<name>_native for the
                         core of a mixed module), deps/<lib>/ (fetched: scripts/deps.lock),
@@ -140,9 +148,13 @@ tests/std/              @std modules: *_test.lua run with `luna test`, and binar
                         by gzip, brotli and zstd (make.sh); sql_data/: migrations and
                         luals.sh (row types under lua-language-server, by hand)
 tests/build/            unit/*_test.lua (@std.test, run with `luna test`), build.sh (integration), fixtures/
+tests/lint/             error codes of luna run (errors_test), luna lint (lint_test, fixtures/), the middleware;
+                        codes/<code>.lua marks where each of luna's lints fires (`--! <code>`),
+                        fix/<code>.lua and its .fixed.lua (luna lint --fix)
 tests/project/          run.sh: unit/config_test.lua, init.sh (luna init), build.sh (project build/run)
 deps/                   Lua 5.1.5 and argparse, fetched (scripts/deps.lock) — do not modify
 docs/compiler.md        compiler architecture, decisions and rationale
+docs/errors.md          every code (generated: luna run scripts/errors_md.lua > docs/errors.md)
 docs/specs/             feature specs (objective, behavior, decisions)
 tasks/                  implementation plans and task lists
 .luarc.json             LuaLS: Lua 5.1, generated dirs ignored
@@ -352,7 +364,8 @@ the old code.
 | `luna test [paths…] [--filter p] [-j N] [--timeout S] [--watch [--clear]] [--update-snapshots] [--bench]` | Discover and run `@std.test` files, one process per file; `--watch` re-runs the affected ones; `--bench` runs the benchmarks (done) |
 | `luna doc [file] [--html] [--serve] [--out]` | Docs from LuaLS annotations (`---@class`, `---@param`…) |
 | `luna fmt [files…] [--write\|--check]` | Format Lua sources |
-| `luna lint [paths…]` | Lint Lua sources |
+| `luna lint [paths…] [-W/-A/-D x]… [--format pretty\|short\|json] [--list] [--fix]` | Lint Lua sources: LuaLS's checks and luna's own, Clippy's groups (done) |
+| `luna --explain <code\|name>` | What a code means, an example and its fix (done) |
 | `luna lsp` | Language server for editors, with @std type stubs |
 | `luna init [dir] [--name n] [--no-git]` | Create a project (done) |
 | `luna add <dep>`, `luna tidy` | Dependency management |
@@ -885,3 +898,32 @@ build report are done (docs/specs/build-project.md).
 - LuaLS writes `<install>/log/middleScript.lua` whatever `--logpath`
   says (its script/library.lua); harmless, and the mirror removes it on
   the next `xmake`.
+- Every error, warning and lint luna prints has a code in the registry
+  (`src/cmd/diagnostics/codes/<range>.lua`: name, summary, explanation
+  with an example and its fix); a name is unique across kinds
+  (`luna --explain` takes names). `ui.fail(command, message, code)`;
+  tests/build/unit/codes_test.lua refuses a `fail(` without a code and
+  `docs/errors.md` out of date (regenerate it, never edit it).
+- luna's own lints are LuaLS diagnostics in `src/luals/diagnostics/`,
+  listed in the plugin's LINTS and in the registry (codes xx50+), with a
+  fixture in `tests/lint/codes/`. They run inside LuaLS (Lua 5.5,
+  `table.unpack`, no `unpack`). LuaLS validates
+  `diagnostics.neededFileStatus` against the names it knew before the
+  plugin ran: the engine passes only LuaLS's names there.
+- `luna lint <file>` checks a copy of the file and the modules it
+  requires (literal requires, as luna run finds them), never its whole
+  directory: LuaLS diagnoses every file of its workspace.
+- Linting luna's own `src/std`, the plugin resolves `@std.x` to the
+  sources (`--std-source` in its arguments) and no library is given: with
+  the installed copy too, LuaLS sees every module twice.
+- `luna build` lints the program first and refuses error-level lints: an
+  @std annotation LuaLS misreads refuses correct programs. Keep
+  `---@class` and `---@param` blocks right above their table or
+  function (code or a blank line in between moves them to the next
+  thing), give functions a `---@field` each rather than an inline
+  `{a: fun(): x, b: fun(): y}` (the comma after a return is ambiguous),
+  and wrap a tail call or `setmetatable` that returns one value in
+  parentheses when LuaLS counts more. `luna lint src/std` must stay at
+  no errors.
+- Tests that build programs holding wrong code on purpose (@std's
+  binaries, `embed_global`) build with `--no-lint`.
