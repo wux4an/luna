@@ -9,7 +9,7 @@ commit; every new code with its explanation and fixture.
     `luna --explain E0101` and `luna --explain unexpected-symbol`; an
     unknown one suggests the closest; the E01 range complete.
   - Verify: unit tests (unique, in range, complete), the command's output.
-- [ ] **T2: the renderer** (src/cmd/diagnostics/render.lua)
+- [x] **T2: the renderer** (src/cmd/diagnostics/render.lua)
   - Acceptance: rustc's layout (header, `-->`, gutter, source line,
     carets under the span, `help:`, `note:`), multi-line spans, tabs,
     wide characters; colors only on a terminal; short and JSON forms.
