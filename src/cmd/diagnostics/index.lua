@@ -8,7 +8,8 @@ local codes = require("luna.cmd.diagnostics.codes")
 local RANGES = {
     E00 = "General (files, processes)", E01 = "Syntax (the Lua parser)", E02 = "Runtime errors",
     E03 = "Modules", E04 = "`luna build`", E05 = "`@std.embed`", E06 = "Projects (`Luna.toml`, `luna init`)", E07 = "The command line",
-    E08 = "`luna test`", W03 = "Warnings: modules", W04 = "Warnings: `luna build`",
+    E08 = "`luna test`", E09 = "`luna fmt`", W03 = "Warnings: modules", W04 = "Warnings: `luna build`",
+    W09 = "Warnings: `luna fmt`",
     L1 = "Lints: correctness (deny)", L2 = "Lints: suspicious (warn)", L3 = "Lints: style (warn)",
     L4 = "Lints: complexity (warn)", L5 = "Lints: perf (warn)", L6 = "Lints: pedantic (allow)",
     L7 = "Lints: annotations (warn)",

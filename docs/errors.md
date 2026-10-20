@@ -14,6 +14,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [Projects (`Luna.toml`, `luna init`)](#e06-projects-lunatoml-luna-init): 11
 - [The command line](#e07-the-command-line): 10
 - [`luna test`](#e08-luna-test): 4
+- [`luna fmt`](#e09-luna-fmt): 3
 - [Lints: correctness (deny)](#l1-lints-correctness-deny): 19
 - [Lints: suspicious (warn)](#l2-lints-suspicious-warn): 23
 - [Lints: style (warn)](#l3-lints-style-warn): 11
@@ -23,6 +24,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [Lints: annotations (warn)](#l7-lints-annotations-warn): 11
 - [Warnings: modules](#w03-warnings-modules): 1
 - [Warnings: `luna build`](#w04-warnings-luna-build): 1
+- [Warnings: `luna fmt`](#w09-warnings-luna-fmt): 1
 
 ## E00 General (files, processes)
 
@@ -1638,6 +1640,60 @@ Fix what the output shows, then run the file alone:
 -- luna test tests/that_test.lua
 ```
 
+## E09 `luna fmt`
+
+### E0901 unformattable
+
+*luna fmt cannot read a file: it does not parse*
+
+The formatter reads the code before it writes it again: a file with a
+syntax error is left as it is (the other files are formatted). `luna run`
+or `luna lint` names the error.
+
+```lua
+local x = = 1
+```
+
+```lua
+local x = 1
+```
+
+### E0902 format-breaks-code
+
+*the formatted text would not compile: the file is left as it was*
+
+luna compiles every result before it writes it; this one would not
+compile though the file did, so the formatter got it wrong and the file
+is untouched. Report it, with the file: it is luna's bug. Meanwhile
+`[fmt] exclude` keeps the file out.
+
+```lua
+-- the file stays as written
+```
+
+```toml
+[fmt]
+exclude = ["src/odd.lua"]
+```
+
+### E0903 format-unstable
+
+*formatting the file again kept changing it: the file is left as it was*
+
+luna formats a file until the text stops changing (one pass of the
+formatter is not always enough); this file did not settle in 10 passes,
+so it is untouched. Report it, with the file: it is luna's bug. Meanwhile
+`[fmt] exclude` keeps the file out.
+
+```lua
+-- the file stays as written
+```
+
+```toml
+[fmt]
+exclude = ["src/odd.lua"]
+```
+
 ## L1 Lints: correctness (deny)
 
 ### L1000 parse-error
@@ -3000,4 +3056,25 @@ local unused = 1 -- L3001 unused-local
 
 ```lua
 -- remove it, or name it _unused
+```
+
+## W09 Warnings: `luna fmt`
+
+### W0901 editorconfig-differs
+
+*an .editorconfig luna did not write says another style*
+
+luna writes `.editorconfig` from `Luna.toml`'s `[fmt]` so editors format
+as `luna fmt` does, but this project has one of its own (without luna's
+header), and some of its Lua keys differ: editors may undo what
+`luna fmt` writes. Put the style in `[fmt]` and remove the file (luna
+writes its own), or make its keys agree.
+
+```lua
+-- .editorconfig (not luna's):  [*.lua] indent_size = 4
+-- Luna.toml:                   [fmt] nothing (2 spaces)
+```
+
+```lua
+-- Luna.toml:  [fmt] indent_size = 4   (and luna writes .editorconfig)
 ```

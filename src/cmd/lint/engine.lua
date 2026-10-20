@@ -4,6 +4,7 @@
 -- luna.cmd.lint.levels.
 local codes = require("luna.cmd.diagnostics.codes")
 local fs = require("@std.fs")
+local excluded = require("luna.cmd.lib.exclude")
 local luals = require("luna.cmd.lib.luals")
 local t = require("luna.cmd.lib.i18n")
 
@@ -35,31 +36,6 @@ local function module_paths(dir, entry_dir)
     local rel = relative(dir, entry_dir)
     local prefix = rel == "" and "" or rel .. "/"
     return {prefix .. "?.lua", prefix .. "lib/?.lua"}
-end
-
--- A pattern of `[lint] exclude` (gitignore's, simplified) as a Lua
--- pattern: `*` within a name, `?` one character, `**` any depth.
-local function glob(p)
-    return (p:gsub("[%^%$%(%)%%%.%[%]%+%-]", "%%%0"):gsub("%*%*/?", "\1"):gsub("%*", "[^/]*"):gsub("%?", "[^/]")
-        :gsub("\1", ".-"))
-end
-
--- Whether `rel` (a path relative to the project's root) is under one of
--- `[lint] exclude`'s patterns: one with a `/` is anchored at the root
--- (`src/vendor`), one without matches any name (`vendor`, `*.gen.lua`).
-local function excluded(rel, patterns)
-    for _, p in ipairs(patterns or {}) do
-        p = p:gsub("^/", ""):gsub("/%*%*$", ""):gsub("/$", "")
-        local pattern = glob(p)
-        if p:find("/", 1, true) then
-            if rel:match("^" .. pattern .. "$") or rel:match("^" .. pattern .. "/") then return true end
-        else
-            for part in rel:gmatch("[^/]+") do
-                if part:match("^" .. pattern .. "$") then return true end
-            end
-        end
-    end
-    return false
 end
 
 -- The lines of a file (without their line ends), read once per run.
