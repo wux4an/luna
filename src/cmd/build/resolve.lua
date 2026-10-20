@@ -47,11 +47,12 @@ end
 --     warnings = {"file:line: ...", ...}}
 -- Chunknames are relative to root, like in `luna run` (docs/specs/project.md);
 -- diagnostics name files as they were given.
---    | nil, error
+--    | nil, error, code (docs/specs/luna-lint.md: E01xx for a syntax error,
+--      E03xx for modules, E0505 for an @std.embed declaration)
 function resolve.program(entry)
     local source = fs.read(entry)
     if not source then
-        return nil, t("cannot read {path}", {path = entry})
+        return nil, t("cannot read {path}", {path = entry}), "E0306"
     end
 
     local templates = resolve.templates(entry)
@@ -84,10 +85,11 @@ function resolve.program(entry)
             if err:sub(1, #label + 1) == label .. ":" then
                 err = file .. err:sub(#label + 1)
             end
-            return nil, err
+            local info = require("luna.cmd.diagnostics.classify").error(err, true)
+            return nil, err, info and info.code or "E0199"
         end
         for _, e in ipairs(compiled.embed_errors) do
-            return nil, ("%s:%d: %s"):format(file, e.line, e.message)
+            return nil, ("%s:%d: %s"):format(file, e.line, e.message), "E0505"
         end
         for _, embed in ipairs(compiled.embeds) do
             program.embeds[#program.embeds + 1] = {chunkname = chunkname, file = file, dir = directory(file),
@@ -98,9 +100,9 @@ function resolve.program(entry)
                 .. t("non-static require: the module must be included with a literal require or it will fail at runtime")
         end
         for _, required in ipairs(compiled.requires) do
-            local ok, add_err = add_module(required.name, file, required.line, is_std)
+            local ok, add_err, code = add_module(required.name, file, required.line, is_std)
             if not ok then
-                return nil, add_err
+                return nil, add_err, code
             end
         end
         return compiled
@@ -115,15 +117,15 @@ function resolve.program(entry)
     local function add_std(std, name, where, from_std)
         local owner = std:match("^([%w_]+)%.internal%.[%w_]+$")
         if owner and not from_std then
-            return nil, where .. t("{name} is internal to @std.{owner}", {name = name, owner = owner})
+            return nil, where .. t("{name} is internal to @std.{owner}", {name = name, owner = owner}), "E0303"
         end
         local core = std:match("^([%w_]+)%.native$") or std:match("^([%w_]+)%.native%.[%w_]+$")
         if core then
             if not from_std then
-                return nil, where .. t("{name} is internal to @std.{owner}", {name = name, owner = core})
+                return nil, where .. t("{name} is internal to @std.{owner}", {name = name, owner = core}), "E0303"
             end
             if not resolve.std_native(core) then
-                return nil, where .. t("unknown @std module: {name}", {name = name})
+                return nil, where .. t("unknown @std module: {name}", {name = name}), "E0302"
             end
             if not seen["@std." .. std] then
                 seen["@std." .. std] = true
@@ -132,7 +134,7 @@ function resolve.program(entry)
             return true
         end
         if STD_LUNA_ONLY[std] then
-            return nil, where .. t("{name} only exists inside luna (luna run); it cannot go into a binary", {name = name})
+            return nil, where .. t("{name} only exists inside luna (luna run); it cannot go into a binary", {name = name}), "E0304"
         end
         local canonical = "@std." .. std
         if seen[canonical] then
@@ -141,7 +143,7 @@ function resolve.program(entry)
         local source, chunkname = internal.embedded(canonical)
         if not source then
             if not std:match("^[%w_]+$") or not resolve.std_native(std) then
-                return nil, where .. t("unknown @std module: {name}", {name = name})
+                return nil, where .. t("unknown @std module: {name}", {name = name}), "E0302"
             end
             seen[canonical] = true
             program.natives[#program.natives + 1] = std
@@ -150,9 +152,9 @@ function resolve.program(entry)
         seen[canonical] = true
         local module = {name = canonical, chunkname = chunkname}
         program.modules[#program.modules + 1] = module
-        local compiled, err = visit(chunkname:sub(2), chunkname, source, true)
+        local compiled, err, code = visit(chunkname:sub(2), chunkname, source, true)
         if not compiled then
-            return nil, err
+            return nil, err, code
         end
         module.bytecode = compiled.bytecode
         return true
@@ -168,7 +170,7 @@ function resolve.program(entry)
             return add_std(std, name, where, from_std)
         end
         if name:match("^luna%.") then
-            return nil, where .. t("{name} is an internal luna module", {name = name})
+            return nil, where .. t("{name} is an internal luna module", {name = name}), "E0304"
         end
 
         seen[name] = true
@@ -180,9 +182,9 @@ function resolve.program(entry)
             if text then
                 local module = {name = name, path = file, chunkname = chunkname_of(file)}
                 program.modules[#program.modules + 1] = module
-                local compiled, err = visit(file, module.chunkname, text)
+                local compiled, err, code = visit(file, module.chunkname, text)
                 if not compiled then
-                    return nil, err
+                    return nil, err, code
                 end
                 module.bytecode = compiled.bytecode
                 return true
@@ -190,13 +192,13 @@ function resolve.program(entry)
             tried[#tried + 1] = file
         end
         return nil, where .. t("module not found: {name}", {name = name}) .. "\n  " .. t("searched in:") .. "\n    "
-            .. table.concat(tried, "\n    ")
+            .. table.concat(tried, "\n    "), "E0301"
     end
 
     local chunkname = chunkname_of(entry)
-    local compiled, err = visit(entry, chunkname, source)
+    local compiled, err, code = visit(entry, chunkname, source)
     if not compiled then
-        return nil, err
+        return nil, err, code
     end
     program.entry = {path = entry, chunkname = chunkname, bytecode = compiled.bytecode}
     return program

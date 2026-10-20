@@ -131,7 +131,6 @@ return {
     ["unknown operating system: {name}"] = "sistema desconhecido: {name}",
     ["unknown table"] = "tabela inválida",
     ["unsupported character in the path"] = "caractere sem suporte no caminho",
-    ["warning: {message}"] = "aviso: {message}",
     ["watching {n} file"] = {one = "vigiando {n} arquivo", other = "vigiando {n} arquivos"},
     ["what to optimize for (default: speed)"] = "o que otimizar (padrão: speed)",
     ["where (default: the current directory; created if missing)"] = "onde (padrão: o diretório atual; criado se faltar)",

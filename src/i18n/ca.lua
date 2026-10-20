@@ -131,7 +131,6 @@ return {
     ["unknown operating system: {name}"] = "sistema operatiu desconegut: {name}",
     ["unknown table"] = "taula no vàlida",
     ["unsupported character in the path"] = "caràcter no suportat al camí",
-    ["warning: {message}"] = "avís: {message}",
     ["watching {n} file"] = {one = "vigilant {n} fitxer", other = "vigilant {n} fitxers"},
     ["what to optimize for (default: speed)"] = "què optimitzar (per defecte: speed)",
     ["where (default: the current directory; created if missing)"] = "on (per defecte: el directori actual; es crea si falta)",

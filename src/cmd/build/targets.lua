@@ -72,27 +72,27 @@ function targets.resolve(spec, host)
         os_name, arch_name = "linux", spec
     end
     if not os_name then
-        return nil, t("invalid target: {target}", {target = spec})
+        return nil, t("invalid target: {target}", {target = spec}), "E0401"
     end
 
     if PLANNED[os_name] then
-        return nil, spec .. ": " .. t("operating system not supported yet")
+        return nil, spec .. ": " .. t("operating system not supported yet"), "E0403"
     end
     if os_name ~= "linux" then
-        return nil, spec .. ": " .. t("unknown operating system: {name}", {name = os_name})
+        return nil, spec .. ": " .. t("unknown operating system: {name}", {name = os_name}), "E0401"
     end
     if env and env ~= "musl" then
-        return nil, spec .. ": " .. t("only musl is supported on linux")
+        return nil, spec .. ": " .. t("only musl is supported on linux"), "E0401"
     end
 
     local arch = canonical_arch(arch_name)
     if not arch then
-        return nil, spec .. ": " .. t("unknown architecture: {name}", {name = arch_name})
+        return nil, spec .. ": " .. t("unknown architecture: {name}", {name = arch_name}), "E0401"
     end
     local info, host_info = ARCHES[arch], ARCHES[canonical_arch(host_arch)]
     if info.bits ~= host_info.bits or info.endian ~= host_info.endian then
         return nil, spec .. ": " .. t("its Lua bytecode format ({bits} bits, {endian}-endian) differs from the host's; "
-            .. "target not supported yet", {bits = info.bits, endian = info.endian})
+            .. "target not supported yet", {bits = info.bits, endian = info.endian}), "E0403"
     end
     return {triple = arch .. "-unknown-linux-musl", arch = arch}
 end

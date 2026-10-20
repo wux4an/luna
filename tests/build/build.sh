@@ -63,7 +63,7 @@ code: $code"; fi
 
 # --- dynamic requires -------------------------------------------------------
 if log="$(build tests/build/fixtures/dynamic/main.lua -o "$out/dynamic" 2>&1)"; then
-    echo "$log" | grep -q "dynamic/main.lua:2: non-static require" \
+    echo "$log" | grep -q "^warning\[W0301\]: non-static require" && echo "$log" | grep -q -- "--> tests/build/fixtures/dynamic/main.lua:2$" \
         && pass "dynamic: build warning with file:line" || fail "dynamic: build warning with file:line" "$log"
     got="$(cd "$fixtures/app" && env -i "$out/dynamic" 2>&1)"
     if [ $? -ne 0 ] && echo "$got" | grep -q "module 'util' not found"; then
@@ -150,20 +150,23 @@ expect_build_error() { # name, pattern, arguments...
     got="$(build "$@" 2>&1)"
     if [ $? -ne 0 ] && echo "$got" | grep -q -- "$pattern"; then pass "$name"; else fail "$name" "$got"; fi
 }
-expect_build_error "error: missing module with file:line" "missing/main.lua:2: module not found" \
+expect_build_error "error: missing module with file:line" "^error\[E0301\]: module not found: does.not.exist" \
     tests/build/fixtures/missing/main.lua -o "$out/missing"
-expect_build_error "error: syntax with file:line" "syntax/main.lua:2:" tests/build/fixtures/syntax/main.lua -o "$out/syntax"
-expect_build_error "error: @std.cc" "@std.cc only exists inside luna" tests/build/fixtures/stdcc/main.lua -o "$out/stdcc"
-expect_build_error "error: unknown @std" "stdunknown/main.lua:2: unknown @std module: @std.nope" \
+expect_build_error "error: syntax with file:line" "^error\[E0102\]: " tests/build/fixtures/syntax/main.lua -o "$out/syntax"
+got="$(build tests/build/fixtures/missing/main.lua -o "$out/missing" 2>&1)"
+echo "$got" | grep -q -- "--> tests/build/fixtures/missing/main.lua:2:23$" && echo "$got" | grep -q "luna --explain E0301" \
+    && pass "error: the place, its span and luna --explain" || fail "error: the place, its span and luna --explain" "$got"
+expect_build_error "error: @std.cc" "^error\[E0304\]: @std.cc only exists inside luna" tests/build/fixtures/stdcc/main.lua -o "$out/stdcc"
+expect_build_error "error: unknown @std" "^error\[E0302\]: unknown @std module: @std.nope" \
     tests/build/fixtures/stdunknown/main.lua -o "$out/stdunknown"
 expect_build_error "error: non-literal @std.embed declaration" \
-    "embed_dynamic/main.lua:3: embed.files needs literal string arguments" \
+    "^error\[E0505\]: embed.files needs literal string arguments" \
     tests/build/fixtures/embed_dynamic/main.lua -o "$out/embeddynamic"
 expect_build_error "error: @std.embed pattern without matches" \
-    'embed_missing/main.lua:1: embed.files: pattern "nope/.": no matching files' \
+    '^error\[E0504\]: embed.files: pattern "nope/.": no matching files' \
     tests/build/fixtures/embed_missing/main.lua -o "$out/embedmissing"
-expect_build_error "error: unsupported target" "not supported" tests/build/fixtures/hello/hello.lua -t windows/amd64
-expect_build_error "error: missing input" "cannot read" tests/build/fixtures/nope.lua
+expect_build_error "error: unsupported target" "^error\[E0403\]: .*not supported" tests/build/fixtures/hello/hello.lua -t windows/amd64
+expect_build_error "error: missing input" "^error\[E0306\]: cannot read" tests/build/fixtures/nope.lua
 [ -e "$out/syntax" ] && fail "error: leaves no partial binary" || pass "error: leaves no partial binary"
 
 # --- default output -------------------------------------------------------

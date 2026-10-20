@@ -35,7 +35,7 @@ function runtime.cache_dir(getenv)
     if home and home ~= "" then
         return home .. "/.cache/luna"
     end
-    return nil, t("nowhere to put the cache: set LUNA_CACHE_DIR (or HOME)")
+    return nil, t("nowhere to put the cache: set LUNA_CACHE_DIR (or HOME)"), "E0406"
 end
 
 function runtime.source_dir()
@@ -89,11 +89,11 @@ local function cached_object(target, mode, options, spec)
     options = options or {}
     local bundle = internal.prefix() .. "/lib/luna/targets/" .. target.triple
     if not fs.exists(bundle .. "/luna.cfg") then
-        return nil, t("target not installed: {triple} (missing {path})", {triple = target.triple, path = bundle})
+        return nil, t("target not installed: {triple} (missing {path})", {triple = target.triple, path = bundle}), "E0402"
     end
     local cache, cache_err = runtime.cache_dir(options.getenv)
     if not cache then
-        return nil, cache_err
+        return nil, cache_err, "E0406"
     end
 
     local key = cache_key(target, mode, spec, bundle)
@@ -108,7 +108,7 @@ local function cached_object(target, mode, options, spec)
     local work = ("%s/tmp/%d-%s-%s"):format(cache, internal.pid(), spec.name, key:sub(1, 16))
     local ok, err = fs.mkdir(work, {parents = true})
     if not ok then
-        return nil, err
+        return nil, err, "E0001"
     end
     local compile_jobs, objects = {}, {}
     for _, source in ipairs(spec.sources) do
@@ -137,7 +137,7 @@ local function cached_object(target, mode, options, spec)
     local compiled, failed = jobs.run(compile_jobs)
     if not compiled then
         fs.remove(work, {recursive = true})
-        return nil, t("compiling {what} failed: {file} (see the error above)", {what = spec.label, file = spec.sources[failed]})
+        return nil, t("compiling {what} failed: {file} (see the error above)", {what = spec.label, file = spec.sources[failed]}), "E0404"
     end
 
     local joined = ("%s/%s.o"):format(work, spec.name)
@@ -148,7 +148,7 @@ local function cached_object(target, mode, options, spec)
     end
     if not jobs.run({link}, 1) then
         fs.remove(work, {recursive = true})
-        return nil, t("linking {what} failed (see the error above)", {what = spec.label})
+        return nil, t("linking {what} failed (see the error above)", {what = spec.label}), "E0405"
     end
 
     ok, err = fs.mkdir(final_dir, {parents = true})
@@ -157,7 +157,7 @@ local function cached_object(target, mode, options, spec)
     end
     fs.remove(work, {recursive = true})
     if not ok then
-        return nil, err
+        return nil, err, "E0001"
     end
     return final, false
 end
@@ -190,7 +190,7 @@ function runtime.object(target, mode, options)
     local source_dir = runtime.source_dir()
     local files = files_under(source_dir)
     if not files then
-        return nil, t("runtime sources missing in {path}", {path = source_dir})
+        return nil, t("runtime sources missing in {path}", {path = source_dir}), "E0410"
     end
     return cached_object(target, mode, options, {
         name = "runtime", label = t("the runtime"), root = source_dir,
@@ -246,7 +246,7 @@ function runtime.std_build_conf(text)
     for line in (text .. "\n"):gmatch("([^\n]*)\n") do
         number = number + 1
         local function fail(message)
-            return nil, ("build.conf:%d: %s"):format(number, message)
+            return nil, ("build.conf:%d: %s"):format(number, message), "E0411"
         end
         line = line:match("^%s*(.-)%s*$")
         if line ~= "" and line:sub(1, 1) ~= "#" then
@@ -284,7 +284,7 @@ function runtime.std_build(root, files, conf)
     if #conf.sources > 0 then
         for _, source in ipairs(conf.sources) do
             if not present[source] then
-                return nil, "build.conf: " .. t("no such source: {path}", {path = source})
+                return nil, "build.conf: " .. t("no such source: {path}", {path = source}), "E0411"
             end
         end
         build.sources = conf.sources
@@ -298,7 +298,7 @@ function runtime.std_build(root, files, conf)
             end
         end
         if not found then
-            return nil, "build.conf: " .. t("no such directory: {path}", {path = dir})
+            return nil, "build.conf: " .. t("no such directory: {path}", {path = dir}), "E0411"
         end
         build.includes[#build.includes + 1] = root .. "/" .. dir
     end
@@ -314,7 +314,7 @@ function runtime.std_object(name, target, mode, options)
     local root = std_dir .. "/" .. name
     local files = files_under(root)
     if not files or not fs.is_file(root .. "/native.c") then
-        return nil, t("native module not installed: @std.{name} (missing {path})", {name = name, path = root .. "/native.c"})
+        return nil, t("native module not installed: @std.{name} (missing {path})", {name = name, path = root .. "/native.c"}), "E0409"
     end
     local source_dir = runtime.source_dir()
     local inputs = inputs_of(root, files, name .. "/")
@@ -335,12 +335,12 @@ function runtime.std_object(name, target, mode, options)
         local err
         conf, err = runtime.std_build_conf(assert(fs.read(root .. "/build.conf")))
         if not conf then
-            return nil, ("@std.%s: %s"):format(name, err)
+            return nil, ("@std.%s: %s"):format(name, err), "E0411"
         end
     end
-    local build, err = runtime.std_build(root, files, conf)
+    local build, err, code = runtime.std_build(root, files, conf)
     if not build then
-        return nil, ("@std.%s: %s"):format(name, err)
+        return nil, ("@std.%s: %s"):format(name, err), code or "E0411"
     end
     return cached_object(target, mode, options, {
         name = "std-" .. name, label = "@std." .. name, root = root,
