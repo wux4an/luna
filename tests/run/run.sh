@@ -214,7 +214,7 @@ got="$(cd "$proj" && env -i "$luna" run -- -a b 2>&1)"
 [ "$got" = "entry -a b" ] && pass "luna run -- <args>: the project's entry with arguments" \
     || fail "luna run -- <args>: the project's entry with arguments" "$got"
 got="$(cd "$out" && env -i "$luna" run 2>&1)"; code=$?
-[ $code -eq 1 ] && echo "$got" | grep -q "^luna run: no script and no Luna.toml" \
+[ $code -eq 1 ] && echo "$got" | grep -q "^error\[E0607\]: no script and no Luna.toml" \
     && pass "luna run outside a project: a user error" || fail "luna run outside a project: a user error" "$code $got"
 got="$(env -i "$luna" version 2>&1)"
 [ "$got" = "$(env -i "$luna" --version 2>&1)" ] && echo "$got" | grep -q "^luna [0-9.]* (backend API [0-9]*)$" \

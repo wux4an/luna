@@ -110,3 +110,16 @@ test.describe("find and load", function()
         test.eq(err, "Luna.toml:3: missing value")
     end)
 end)
+
+test("each problem has its code (docs/specs/luna-lint.md)", function()
+    local function code_of(t)
+        local _, _, code = config.validate(t)
+        return code
+    end
+    test.eq(code_of({package = {name = "a", version = "0.1.0"}, build = {targe = {}}}), "E0602")
+    test.eq(code_of({package = {name = "a", version = "0.1.0"}, extra = {}}), "E0602")
+    test.eq(code_of({package = {name = "A b", version = "0.1.0"}}), "E0604")
+    test.eq(code_of({package = {name = "a", version = "1.0"}}), "E0605")
+    test.eq(code_of({package = {name = "a", version = "0.1.0"}, build = {output = "../dist"}}), "E0606")
+    test.eq(code_of({package = {name = "a", version = "0.1.0"}, test = {timeout = "10s"}}), "E0603")
+end)

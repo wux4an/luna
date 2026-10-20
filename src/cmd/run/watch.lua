@@ -9,8 +9,8 @@ local internal = require("luna.internal")
 local process = require("@std.process")
 local t = require("luna.cmd.lib.i18n")
 
-local function fail(message)
-    require("luna.cmd.lib.ui").fail("run", message)
+local function fail(message, code)
+    require("luna.cmd.lib.ui").fail("run", message, code)
 end
 
 -- options: {file?, args = {...}, clear} -> never returns (Ctrl-C ends it)
@@ -28,11 +28,11 @@ return function(options)
         local root = config.find(".")
         if not root then
             fail(t("no script and no Luna.toml in this directory or above: "
-                .. "pass a file (luna run --watch app.lua) or create a project (luna init)"))
+                .. "pass a file (luna run --watch app.lua) or create a project (luna init)"), "E0607")
         end
-        local project, err = config.load(root)
+        local project, err, code = config.load(root)
         if not project then
-            fail(err)
+            fail(err, code)
         end
         entry = root .. "/" .. project.build.entry
         project_file = root .. "/" .. config.FILE
@@ -111,7 +111,7 @@ return function(options)
             env = {LUNA_TRACE = trace}})
         if not child then
             fs.remove(trace)
-            fail(err)
+            fail(err, "E0002")
         end
     end
 
