@@ -1,6 +1,6 @@
 # Spec: `luna fmt`
 
-Status: **proposed** (2026-10-20). Map: [`tasks/tools-map.md`](../../tasks/tools-map.md)
+Status: **approved** (2026-10-20). Map: [`tasks/tools-map.md`](../../tasks/tools-map.md)
 (id `luna-fmt`). Plan: [`tasks/fmt/`](../../tasks/fmt/). The style was chosen
 in [`tasks/fmt/style-form.txt`](../../tasks/fmt/style-form.txt).
 
@@ -51,7 +51,8 @@ parentheses on every call; the user's choices in the form):
 | `break_table_list`, `remove_call_expression_list_finish_comma` | `smart`, `true` |
 | `space_around_table_field_list` | `true` (`{ a = 1 }`) |
 | spaces before `(` (functions, calls, closures), inside `()` and `[]` | none |
-| `space_around_table_append_operator`, `space_around_math_operator`, `space_after_comma` | `true` |
+| `space_around_math_operator`, `space_after_comma` | `true` (`a + b`, also `t[#t + 1]`) |
+| `space_around_table_append_operator` | `false`: `true` is EmmyLuaCodeStyle's exception that writes `t[#t+1]` |
 | `space_around_concat_operator` | `always` |
 | `space_before_inline_comment`, `space_after_comment_dash` | `1`, `true` |
 | every `align_*` | `false` (one changed line never moves a block) |
@@ -60,6 +61,24 @@ parentheses on every call; the user's choices in the form):
 | `end_statement_with_semicolon` | `never` (`;` between two statements on a line stays) |
 | `remove_leading_zero_in_float`, `keep_indents_on_empty_lines`, `auto_collapse_lines` | `false` |
 | `sort_requires` (luna's own) | `true`: a file's leading block of `local x = require("…")` lines sorted by module |
+
+## What the spike found (F1, 2026-10-20)
+
+- The style goes to `code_format` through `set_default_config`
+  (`format`'s third argument only takes `insertSpaces` and `tabSize`).
+- One pass is not idempotent on 251 of luna's 314 Lua files (a call
+  broken across lines is indented again on the next pass). `luna fmt`
+  formats until the text stops changing: at most 4 passes on this
+  repository, 10 allowed; a file that does not settle is left alone and
+  reported (E0903). The whole repository takes about 4 s in one LuaLS.
+- Every result compiled, but one file that did not compile before
+  (`scripts/xmake/psl.lua`, xmake's Lua 5.4).
+- `max_line_length` is a target: long strings, comments and expressions
+  EmmyLuaCodeStyle does not break stay longer (about 3000 lines of the
+  repository past 80 columns).
+- `space_around_table_append_operator` reads backwards: `true` is the
+  exception `t[#t+1]`; luna's default is `false` (the form's answer was
+  `t[#t + 1]`).
 
 ## Configuration
 
@@ -105,8 +124,8 @@ formatting.
   written; writes are atomic and keep the file's mode; a link's target is
   what changes (as `luna lint --fix`).
 - Codes: `E09xx` for `luna fmt` (E0901 does-not-parse, E0902
-  format-broke-code, E0903 editorconfig-differs as a warning W0901), in
-  the registry with explanations.
+  format-broke-code, E0903 no-fixed-point, W0901 editorconfig-differs),
+  in the registry with explanations.
 
 ## Testing strategy
 
@@ -136,14 +155,6 @@ formatting.
    read the same style from the generated `.editorconfig`.
 3. Formatting is idempotent and never breaks a file.
 
-## Open question
-
-1. luna's own code is 4 spaces and 120 columns: with the default style,
-   `luna fmt` on this repository rewrites nearly every file. Options:
-   run it once and keep the repository in luna's style (one large commit
-   of formatting only), or keep the repository as it is (no
-   `Luna.toml` at the root, so it would need an `[fmt]` somewhere).
-
 ## Decisions
 
 1. EmmyLuaCodeStyle (inside LuaLS), not StyLua (Rust): nothing new to
@@ -153,3 +164,6 @@ formatting.
    (the user, 2026-10-20, through the form).
 3. `luna fmt` rewrites; `--check` for CI; `-` for editors (the user).
 4. `codestyle-check` reports formatting, off by default (the user).
+5. luna's own code takes luna's style: once `luna fmt` works, it runs on
+   the repository in one commit of formatting only, and the repository
+   stays formatted (the user, 2026-10-20).
