@@ -183,3 +183,8 @@ branch on; LLVM's diagnostics (`luna cc`); right-to-left scripts.
    `@std.i18n` its lexer, @std.fs and @std.utf8 went into every binary
    that translates (478 KB against 267 KB with `-O size`; found by an
    adversarial review).
+9. The check finds texts that are literals, joined with `..` or not, in
+   calls `t("…")`, `t "…"`, `t [[…]]` and `t.plural("…", "…", …)`;
+   `t(("…"))`, `t{…}` and texts built at run time are not seen (a
+   trade-off, from the adversarial review: such a call is rare and the
+   tests catch what it hides as "not in the source").
