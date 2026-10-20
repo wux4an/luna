@@ -24,7 +24,7 @@ commit; every new code with its explanation and fixture.
 - [x] **T5: `luna lint`** (src/cmd/lint/, luals.check options, the L ranges for LuaLS's diagnostics)
   - Acceptance: paths, `[lint]` in Luna.toml, `-W/-A/-D`, `--format`, `--list`, `--explain`, exit codes; `---@diagnostic` comments.
   - Verify: fixtures per lint code.
-- [ ] **T6: luna's own lints** (src/luals/plugin.lua, src/luals/core/diagnostics/*, the `xx50+` codes)
+- [x] **T6: luna's own lints** (src/luals/plugin.lua, src/luals/core/diagnostics/*, the `xx50+` codes)
   - Verify: a fixture per lint that fires and one that must not.
 - [ ] **T7: the cache**
   - Verify: a second `luna lint` of an unchanged project starts no LuaLS.

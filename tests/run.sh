@@ -69,8 +69,8 @@ affected() {
             module="${1#tests/std/}"; echo "std:${module%%_*}" ;;
         tests/std/*) echo std ;;
         src/runtime/* | src/core/* | src/cmd/build/*) echo run build project std ;;
-        src/cmd/lib/luals.lua) echo build luals ;;
-        src/cmd/diagnostics/* | src/cmd/explain/*) echo build lint ;;
+        src/cmd/lib/luals.lua) echo build luals lint ;;
+        src/cmd/diagnostics/* | src/cmd/explain/* | src/cmd/lint/*) echo build lint ;;
         src/cmd/* | src/cmd/main.c) echo tools run test build project ;;
         src/cmd/test/*) echo test watch ;;
         src/cmd/run/*) echo run watch ;;
@@ -81,7 +81,8 @@ affected() {
         tests/watch/*) echo watch ;;
         tests/build/*) echo build ;;
         tests/project/*) echo project ;;
-        tests/luals/* | scripts/xmake/luals.lua | src/luals/*) echo luals ;;
+        tests/luals/* | scripts/xmake/luals.lua) echo luals ;;
+        src/luals/*) echo luals lint ;;
         tests/lint/*) echo lint ;;
         *) echo quick ;; # the build, the driver, deps: anything
     esac
