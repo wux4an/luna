@@ -24,7 +24,25 @@ test.describe("validate", function()
             build = {entry = "src/main.lua", output = "dist", optimize = "speed", targets = {}},
             test = {paths = {"tests", "src"}, timeout = 60, jobs = 0},
             lint = {enabled = true, exclude = {}, globals = {}, levels = {}},
+            fmt = {},
         })
+    end)
+
+    test("[fmt]: any option of luna fmt's style, checked by kind; E0602 for one it has not", function()
+        local result = assert(validate(MINIMAL .. '[fmt]\nexclude = ["vendor"]\nindent_size = 4\n'
+            .. 'quote_style = "single"\nalign_if_branch = true\nline_space_around_block = "keep"\n'
+            .. 'space_around_math_operator = false\nsort_requires = false\n'))
+        test.eq(result.fmt.indent_size, 4)
+        local _, err, code = validate(MINIMAL .. '[fmt]\nindent = 4\n')
+        test.eq(code, "E0602")
+        test.ok(err:find("indent: unknown key", 1, true), err)
+        for _, case in ipairs({{"indent_size = 0", "whole number"}, {'quote_style = "fancy"', "double, single"},
+                               {'align_if_branch = "yes"', "true or false"}, {'line_space_around_block = "2"', "fixed(N)"},
+                               {"space_before_inline_comment = -1", "keep or a whole number"}}) do
+            _, err, code = validate(MINIMAL .. "[fmt]\n" .. case[1] .. "\n")
+            test.eq(code, "E0603", case[1])
+            test.ok(err:find(case[2], 1, true), err)
+        end
     end)
 
     test("[lint]: levels by code, name or group, checked", function()

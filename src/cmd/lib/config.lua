@@ -138,7 +138,12 @@ local SCHEMA = schema.table({
             return true, value
         end, nil, {default = {}}),
     }, {"enabled", "exclude", "globals", "levels"}, {default = {}}),
-}, {strict = true, order = {"package", "build", "test", "lint"}, messages = {unknown = t("unknown table")}})
+    -- luna fmt (docs/specs/luna-fmt.md): any option of its style, by name.
+    fmt = schema.custom(function(value)
+        if type(value) == "table" and getmetatable(value) == toml.array then return false, t("must be a table") end
+        return require("luna.cmd.fmt.style").check(value)
+    end, nil, {default = {}}),
+}, {strict = true, order = {"package", "build", "test", "lint", "fmt"}, messages = {unknown = t("unknown table")}})
 
 -- The code of a schema problem (docs/specs/luna-lint.md), by the message
 -- luna gave it; anything else is a value of the wrong kind.
