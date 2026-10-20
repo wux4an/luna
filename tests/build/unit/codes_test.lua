@@ -127,3 +127,18 @@ test("every code luna's sources use is in the registry", function()
     end
     test.eq(unknown, {})
 end)
+
+test("luna --explain on a terminal: Markdown drawn with colors; piped: the Markdown itself", function()
+    local fs = require("@std.fs")
+    local dir = assert(fs.temp_dir())
+    local helper = dir .. "/pty_helper"
+    assert(process.run({LUNA, "cc", "-O2", "-o", helper, "tests/std/tty_data/pty_helper.c"}))
+    local r = assert(process.run({helper, "100", "30", "", "0", LUNA, "--explain", "L2050"},
+        {timeout = 60, env = {TERM = "xterm-256color"}}))
+    local output = r.stdout:match("^(.*)\n%-%-\nstatus=")
+    test.ok(output and output:find("\27[", 1, true), r.stdout)
+    test.ok(output:find("│", 1, true) and not output:find("```", 1, true), output)
+    local piped = assert(process.run({LUNA, "--explain", "L2050"})).stdout
+    test.ok(piped:find("```lua", 1, true) and not piped:find("\27", 1, true), piped)
+    fs.remove(dir, {recursive = true})
+end)

@@ -6,6 +6,20 @@
 local codes = require("luna.cmd.diagnostics.codes")
 local t = require("luna.cmd.lib.i18n")
 
+-- The band of the code (red for errors, yellow for warnings, magenta for
+-- lints), its name and its summary.
+local BANDS = {error = "red", warning = "yellow", lint = "magenta"}
+local function heading(entry, depth, width)
+    local color = require("@std.color")
+    -- Black on the band: a terminal's red, yellow or magenta may be light
+    -- or dark, and black reads on both (white does not on a light one).
+    local summary = require("luna.cmd.lib.markdown").render(entry.summary, {margin = 2, width = width, depth = depth})
+    return "  " .. color.paint(" " .. entry.code .. " ", {fg = "black", bg = BANDS[entry.kind], bold = true}, depth)
+        .. " " .. color.paint(entry.name, {bold = true}, depth)
+        .. (entry.group and color.paint(" (" .. entry.group .. ", " .. (entry.level or "") .. ")", {dim = true}, depth) or "")
+        .. "\n" .. summary:gsub("\n$", "")
+end
+
 -- Writes the explanation of `key` to `out` -> exit code (2: unknown code).
 return function(key, out, err)
     local entry = codes.get(key)
@@ -15,6 +29,15 @@ return function(key, out, err)
             hint = hint and t(" (did you mean {name}?)", {name = hint}) or ""}), "\n")
         return 2
     end
-    out:write(("%s %s: %s\n\n%s"):format(entry.code, entry.name, entry.summary, entry.explain))
+    local tty = require("@std.tty")
+    if not tty.is_terminal(out) then
+        -- Piped or redirected: the Markdown itself, as rustc --explain.
+        out:write(("%s %s: %s\n\n%s"):format(entry.code, entry.name, entry.summary, entry.explain))
+        return 0
+    end
+    local columns = tty.size(out)
+    local width = math.min(columns and columns > 0 and columns or 80, 100)
+    out:write(heading(entry, tty.colors(out), width), "\n\n")
+    out:write(require("luna.cmd.lib.markdown").render(entry.explain, {width = width, depth = tty.colors(out)}))
     return 0
 end
