@@ -46,7 +46,8 @@ in [`tasks/roadmap.md`](tasks/roadmap.md).
 | LuaLS 3.19.2 compiled by luna (`luna cc`/`c++`, every Linux target, cross), installed in `lib/luna/tools/luals/` with `@std` as its library; `luna.cmd.lib.luals` | ✅ done |
 | Error codes for everything luna prints (E/W/L, rustc's layout, `docs/errors.md`), `luna --explain`; `luna --explain` drawn on the terminal | ✅ done |
 | `luna lint` (LuaLS + luna's lints, Clippy's groups, `[lint]`, `--fix`, cache) and the middleware (`luna build` refuses error-level lints; failing `run`/`test` explained) | ✅ done |
-| `luna doc`, `fmt`, `lsp`, `add`, `tidy`, `task`; templates | ❌ spec below (fmt, lsp, doc on LuaLS: tasks/tools-map.md) |
+| `luna fmt` (EmmyLuaCodeStyle inside LuaLS, one process, to a fixed point; `[fmt]` for any option; `--check`, `-`; `.editorconfig`; sorted requires) | ✅ done |
+| `luna doc`, `lsp`, `add`, `tidy`, `task`; templates | ❌ spec below (lsp, doc on LuaLS: tasks/tools-map.md) |
 | `@std` round 4 base: `async` (tasks, groups, scopes, channels, select, threads; waits through pcall/coroutines; `time.sleep`, `process`, `fs.watch`, `tty`, signals wait through it) | ✅ done |
 | `@std` round 4: `net` (TCP, Unix streams and datagrams, UDP and multicast, DNS on core threads, IP/CIDR, interfaces), `url` (WHATWG URL Standard), `tls` (Mbed TLS 4.1 in crypto's core), `compress` (zlib, brotli, zstd) | ✅ done |
 | `@std` round 4: `http` (`.server`, `.client`, `.middleware`, `.acme`, `.jar`; HTTP/1.1 over llhttp, HTTP/2 over nghttp2, WebSocket, SSE, workers, ACME) | ✅ done |
@@ -70,7 +71,7 @@ compiler is used for Luna itself. `just` is an optional front door
 |---|---|
 | `xmake` | Build `./luna` (builds gen 0 in docker if missing) |
 | `xmake smoke [selection]` | The tests (`tests/run.sh`): every suite, or the suites/items/profile given (`std:yaml build`) |
-| `sh tests/run.sh [selection]` | The test driver: suites `compiler tools run test watch build project luals lint std cross`, items (`std:yaml,html`), profiles (`quick`, the default; `all`), `--changed`, `-n`, `-v`; see tests/README.md |
+| `sh tests/run.sh [selection]` | The test driver: suites `compiler tools run test watch build project luals lint fmt std cross`, items (`std:yaml,html`), profiles (`quick`, the default; `all`), `--changed`, `-n`, `-v`; see tests/README.md |
 | `just std <m>…`, `just test-changed`, `just check` | One module's tests and binaries; the suites the changes affect; every suite + bootstrap |
 | `luna test [paths]` | Run `@std.test` files (`test_*.lua`, `*_test.lua`); from the root it runs Luna's own unit tests |
 | `xmake bootstrap` | Rebuild luna with itself: gen 1 → 2 → 3, assert gen 2 == gen 3, then the `quick` tests with gen 3 |
@@ -104,6 +105,7 @@ src/cmd/                the command line, and nothing about it elsewhere (docs/s
                         short, json), classify + report (a program's errors), index (docs/errors.md)
   lint/                 luna lint: levels, engine (LuaLS -> luna's codes), fix, middleware
   explain/              `luna --explain <code|name>` (a flag of luna, not a command)
+  fmt/                  luna fmt: style (the default, [fmt], .editorconfig), format (drives LuaLS), requires
                         every src/cmd/**.lua is embedded as luna.cmd.<path> (<dir>/<dir>.lua -> luna.cmd.<dir>)
 src/i18n/<lang>.lua     luna's translations (luna.i18n.<lang>): English (src/cmd/) -> text
 src/runtime/            shared entry of `luna run` and built binaries (also compiled per target)
@@ -115,7 +117,7 @@ src/std/errors.h        the error convention (nil, message, code), header-only
 src/std/int64.h         @std.int64's C API (push, test, format), header-only, for any native module
 src/std/glob.h          the glob matcher of @std.pattern, fs.glob and @std.embed, header-only
 src/luals/              luna's files for LuaLS, installed in its luna/: plugin.lua (`std.x` requires,
-                        luna's lints registered), lint.lua (what they share), diagnostics/<name>.lua
+                        luna's lints), lint.lua (what they share), diagnostics/<name>.lua, format.lua (luna fmt)
 src/std/<name>/         one @std module: <name>.lua (code, or ---@meta stub if native),
                         native.c (luaopen_std_<name>, or luaopen_std_<name>_native for the
                         core of a mixed module), deps/<lib>/ (fetched: scripts/deps.lock),
@@ -151,6 +153,7 @@ tests/build/            unit/*_test.lua (@std.test, run with `luna test`), build
 tests/lint/             error codes of luna run (errors_test), luna lint (lint_test, fixtures/), the middleware;
                         codes/<code>.lua marks where each of luna's lints fires (`--! <code>`),
                         fix/<code>.lua and its .fixed.lua (luna lint --fix)
+tests/fmt/              luna fmt (fmt_test), and the repository in luna's style (repo_test)
 tests/project/          run.sh: unit/config_test.lua, init.sh (luna init), build.sh (project build/run)
 deps/                   Lua 5.1.5 and argparse, fetched (scripts/deps.lock) — do not modify
 docs/compiler.md        compiler architecture, decisions and rationale
@@ -363,7 +366,7 @@ the old code.
 | `luna build [file] [-t os/arch]… [-O speed\|size\|debug] [-o out] [-q]` | Standalone static binaries, file or project mode (done for Linux; default `-O speed`) |
 | `luna test [paths…] [--filter p] [-j N] [--timeout S] [--watch [--clear]] [--update-snapshots] [--bench]` | Discover and run `@std.test` files, one process per file; `--watch` re-runs the affected ones; `--bench` runs the benchmarks (done) |
 | `luna doc [file] [--html] [--serve] [--out]` | Docs from LuaLS annotations (`---@class`, `---@param`…) |
-| `luna fmt [files…] [--write\|--check]` | Format Lua sources |
+| `luna fmt [paths…] [--check]`, `luna fmt -` | Format Lua in luna's style, `[fmt]` over it (done) |
 | `luna lint [paths…] [-W/-A/-D x]… [--format pretty\|short\|json] [--list] [--fix]` | Lint Lua sources: LuaLS's checks and luna's own, Clippy's groups (done) |
 | `luna --explain <code\|name>` | What a code means, an example and its fix (done) |
 | `luna lsp` | Language server for editors, with @std type stubs |
@@ -508,6 +511,8 @@ build report are done (docs/specs/build-project.md).
   new command is added in `src/cmd/cmd.lua`. Their unit tests are `tests/build/unit/*_test.lua`,
   written with `@std.test` and run with `luna test` (`tests/build/run.sh`,
   which provides a temporary cache).
+- Lua code is in luna fmt's style (2 spaces, 120 columns, double quotes; docs/specs/luna-fmt.md):
+  run `luna fmt` on what you change; tests/fmt/repo_test.lua checks the repository.
 - Commits: Conventional Commits, `type(scope): description`
   (`feat`, `fix`, `docs`, `build`, `chore`, `refactor`, `test`).
 - Everything in the repository is written in English: code, comments, CLI messages and help, test names and output, docs, specs, plans and commit messages. The only exception is translations: `src/i18n/<lang>.lua` and @std's catalogs (`src/std/cli/internal/locales.lua`).
@@ -927,3 +932,18 @@ build report are done (docs/specs/build-project.md).
   no errors.
 - Tests that build programs holding wrong code on purpose (@std's
   binaries, `embed_global`) build with `--no-lint`.
+- luna fmt passes its style to `code_format` with `set_default_config`
+  (`format`'s third argument takes only the indentation), and formats a
+  file until it stops changing: one pass of EmmyLuaCodeStyle is not
+  idempotent. Its options read in odd ways: `fixed(N)` counts line
+  breaks (one blank line is `fixed(2)`),
+  `line_space_after_function_statement` covers `function x()` but not
+  `local function`, `space_around_table_append_operator = true` writes
+  `t[#t+1]`, and `space_after_comment_dash = true` rewrites `---@` as
+  `--- @`. At 80 columns it breaks expressions at odd places: 120 is the
+  default.
+- Generated Lua that is committed (luna's catalogs in `src/i18n/`) is
+  formatted after it is generated: `luna fmt src/i18n`.
+- `luna fmt`'s results are compiled before they are written (a file that
+  compiled must still compile), and a file that does not parse is left
+  as it is (E0901).

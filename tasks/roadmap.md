@@ -24,7 +24,7 @@ in `tasks/`, then TDD.
 3. The language tools, on LuaLS compiled by luna (tools-map.md), in this order:
    1. ✅ `luna lint`, error codes and `luna --explain` (docs/specs/luna-lint.md, tasks/archive/lint/;
       `luna --explain` drawn on the terminal: docs/specs/explain-render.md)
-   2. `luna fmt`
+   2. ✅ `luna fmt` (docs/specs/luna-fmt.md, tasks/archive/fmt/)
    3. `luna lsp`
    4. `luna doc`
 4. The project tools, in this order:

@@ -1,6 +1,6 @@
 # Spec: `luna fmt`
 
-Status: **approved** (2026-10-20). Map: [`tasks/tools-map.md`](../../tasks/tools-map.md)
+Status: **implemented** (2026-10-20). Map: [`tasks/tools-map.md`](../../tasks/tools-map.md)
 (id `luna-fmt`). Plan: [`tasks/fmt/`](../../tasks/fmt/). The style was chosen
 in [`tasks/fmt/style-form.txt`](../../tasks/fmt/style-form.txt).
 
