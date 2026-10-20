@@ -316,6 +316,41 @@ function render_blocks(node, width, depth, tight)
     return out
 end
 
+-- Nodes deeper than this are drawn as their text: the drawing recurses
+-- once per level, and a document can nest thousands deep.
+local MAX_DEPTH = 48
+
+-- The text of a subtree, gathered without recursion.
+local function plain_text(node)
+    local parts, stack = {}, {node}
+    while #stack > 0 do
+        local n = table.remove(stack)
+        if type(n) == "table" then
+            if n.text then parts[#parts + 1] = n.text end
+            for i = #n, 1, -1 do stack[#stack + 1] = n[i] end
+        end
+    end
+    return table.concat(parts, " ")
+end
+
+-- The tree with every node below MAX_DEPTH replaced by its text (a paragraph).
+local function cap(tree)
+    local stack = {{tree, 0}}
+    while #stack > 0 do
+        local node, depth = unpack(table.remove(stack))
+        for i, child in ipairs(node) do
+            if type(child) == "table" then
+                if depth + 1 >= MAX_DEPTH and #child > 0 then
+                    node[i] = {type = "paragraph", {type = "text", text = plain_text(child)}}
+                else
+                    stack[#stack + 1] = {child, depth + 1}
+                end
+            end
+        end
+    end
+    return tree
+end
+
 ---Markdown for a terminal: `opts.width` columns (default 80, the
 ---margin included), `opts.depth` colors (0: none, the layout kept),
 ---`opts.margin` columns on the left (default 2, as glow).
@@ -330,7 +365,7 @@ function term.render(source, opts)
     -- it is, made visible.
     local ok, tree = pcall(markdown.parse, source)
     if not ok then tree = {type = "document", {type = "paragraph", {type = "text", text = source}}} end
-    local lines = render_blocks(tree, width - #margin, opts.depth or 0)
+    local lines = render_blocks(cap(tree), width - #margin, opts.depth or 0)
     for i, l in ipairs(lines) do lines[i] = l == "" and l or margin .. l end
     return table.concat(lines, "\n") .. "\n"
 end
