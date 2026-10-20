@@ -17,7 +17,7 @@ style.OPTIONS = {
     {"indent_size", WHOLE, 2},
     {"tab_width", WHOLE, 2},
     {"continuation_indent", WHOLE, 2},
-    {"max_line_length", WHOLE, 80},
+    {"max_line_length", WHOLE, 120},
     {"quote_style", {"double", "single", "none"}, "double"},
     {"end_of_line", {"lf", "crlf", "cr", "auto"}, "lf"},
     {"detect_end_of_line", BOOL, false},

@@ -31,6 +31,7 @@ indent_size                   number of spaces
 max_line_length               columns
   proposal: 80
   answer: 80
+  (changed to 120 with the user: at 80 the formatter breaks expressions at odd places)
 quote_style                   double | single | none (keep as written)
   proposal: double (a string with a double quote inside keeps its single quotes)
   answer: double (a string with a double quote inside keeps its single quotes)

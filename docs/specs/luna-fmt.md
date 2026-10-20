@@ -37,13 +37,13 @@ luna fmt -                   # stdin to stdout (editors)
 
 ## The style
 
-The default (the prototype's: 2 spaces, 80 columns, double quotes,
+The default (the prototype's: 2 spaces, double quotes,
 parentheses on every call; the user's choices in the form):
 
 | Option | Default |
 |---|---|
 | `indent_style`, `indent_size`, `continuation_indent` | `space`, `2`, `2` |
-| `max_line_length` | `80` |
+| `max_line_length` | `120` (the form said 80: at 80 the formatter breaks lines inside expressions, `x = d` + `.column`, 142 times in this repository; 9 at 120) |
 | `quote_style` | `double` (a string holding `"` keeps its quotes) |
 | `end_of_line`, `insert_final_newline` | `lf`, `true` |
 | `table_separator_style`, `trailing_table_separator` | `comma`, `smart` (only when the table spans lines) |
@@ -78,6 +78,10 @@ parentheses on every call; the user's choices in the form):
 - `max_line_length` is a target: long strings, comments and expressions
   EmmyLuaCodeStyle does not break stay longer (about 3000 lines of the
   repository past 80 columns).
+- At 80 columns the formatter breaks expressions at odd places (`x = d`
+  then `.column` on the next line): 142 such breaks in this repository,
+  42 at 100, 9 at 120, 2 with no limit. The default width is 120 (the
+  user, 2026-10-20).
 - `fixed(N)`, `min(N)`, `max(N)` count line breaks: one blank line is
   `fixed(2)`. `line_space_after_function_statement` covers `function
   x()` only, not `local function`.
@@ -175,3 +179,5 @@ formatting.
 5. luna's own code takes luna's style: once `luna fmt` works, it runs on
    the repository in one commit of formatting only, and the repository
    stays formatted (the user, 2026-10-20).
+6. The default width is 120 columns, not the form's 80 (the user,
+   2026-10-20, after the measure in "What the spike found").

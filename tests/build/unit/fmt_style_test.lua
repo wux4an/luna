@@ -7,7 +7,7 @@ test("the default: the prototype's style, as the form chose it", function()
     local options, luna = style.resolve(nil)
     test.eq({options.indent_size, options.max_line_length, options.quote_style, options.call_arg_parentheses,
         options.space_around_table_field_list, options.space_around_table_append_operator, options.end_of_line},
-        {"2", "80", "double", "always", "true", "false", "lf"})
+        {"2", "120", "double", "always", "true", "false", "lf"})
     test.eq(luna, {sort_requires = true})
 end)
 
