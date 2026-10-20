@@ -397,4 +397,21 @@ config.port = options.port
 ```
 ]===],
     },
+    {
+        code = "L2054", name = "format-extra-arguments", group = "suspicious",
+        summary = "a literal format that gets more values than it takes",
+        explain = [===[
+`string.format` drops the values its format has no conversion for,
+without an error: usually a conversion left out, or a value that went
+to the wrong call. (Fewer values than conversions is L1053, an error.)
+
+```lua
+print(("%s has items"):format(name, #items))
+```
+
+```lua
+print(("%s has %d items"):format(name, #items))
+```
+]===],
+    },
 }

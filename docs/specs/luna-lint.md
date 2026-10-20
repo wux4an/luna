@@ -1,6 +1,6 @@
 # Spec: `luna lint` and luna's error codes
 
-Status: **implemented** (2026-10-20). Map:
+Status: **implemented** (2026-10-20); plan in [`tasks/archive/lint/`](../../tasks/archive/lint/). Map:
 [`tasks/tools-map.md`](../../tasks/tools-map.md) (ids `luna-diagnostics`,
 `luna-lint`).
 
@@ -276,3 +276,9 @@ L3005 = "allow"
     prints first, the linter's answer after), and a `.luarc.json`'s
     `diagnostics.disable` silences a lint whatever luna's levels say, as
     it does in an editor.
+11. `string.format` with more values than its format takes runs (Lua 5.1
+    drops them), so it cannot stop `luna build`: it is L2054
+    `format-extra-arguments` (suspicious, warn), apart from L1053
+    `format-arguments` (correctness: too few values, or a conversion Lua
+    has not, which raise). The user left the choice to the implementer
+    (2026-10-20).
