@@ -63,11 +63,12 @@ affected() {
     case "$1" in
         docs/* | tasks/* | *.md | LICENSE | .gitignore | .luarc.json | .clangd) ;;
         src/std/std.c | src/std/std.h | src/std/errors.h | src/std/int64.h) echo std ;;
-        src/std/*/*) module="${1#src/std/}"; echo "std:${module%%/*}" ;;
+        src/std/*/*) module="${1#src/std/}"; echo "std:${module%%/*}" luals ;; # also LuaLS's library
         tests/std/*_test.lua | tests/std/*_data/* | tests/std/*_cases.lua)
             module="${1#tests/std/}"; echo "std:${module%%_*}" ;;
         tests/std/*) echo std ;;
         src/runtime/* | src/core/* | src/cmd/build/*) echo run build project std ;;
+        src/cmd/lib/luals.lua) echo build luals ;;
         src/cmd/* | src/cmd/main.c) echo tools run test build project ;;
         src/cmd/test/*) echo test watch ;;
         src/cmd/run/*) echo run watch ;;
@@ -78,7 +79,7 @@ affected() {
         tests/watch/*) echo watch ;;
         tests/build/*) echo build ;;
         tests/project/*) echo project ;;
-        tests/luals/* | scripts/xmake/luals.lua) echo luals ;;
+        tests/luals/* | scripts/xmake/luals.lua | src/luals/*) echo luals ;;
         *) echo quick ;; # the build, the driver, deps: anything
     esac
 }
