@@ -221,3 +221,18 @@ L3005 = "allow"
 8. L1055 `wait-in-iterator` was dropped: nothing in @std is annotated
    `---@async`, so no static check can tell an iterator that waits; the
    run-time error (E0220) stays the guard.
+9. Dogfooding (T10) covers luna's own Lua: `src/cmd` and `src/std` lint
+   with no error. `tests/` holds wrong code on purpose, and `src/luals`
+   runs inside LuaLS (its own modules and Lua 5.5). What it found in @std:
+   - annotations that missed their function (a blank line or code
+     between them): `std.crypto.key` had no methods, `url.build`,
+     `Pool:run` and `ctx:usage_error` had no types;
+   - inline table types LuaLS reads wrong (`{encode: fun(): string,
+     decode: …}` lost `decode`: `encoding.base64.decode` was unknown);
+   - error constructors made in a loop (`http.error.not_found`…), now
+     listed as fields;
+   - a session store that lost sessions silently (fixed apart);
+   - internal fields declared on their classes.
+
+   The warnings (unused locals, unchecked best-effort cleanups) stay
+   warnings; `local _ = f()` marks a result dropped on purpose.

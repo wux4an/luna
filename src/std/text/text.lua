@@ -483,7 +483,7 @@ end
 function text.similarity(a, b)
     local distance, message, code = text.levenshtein(a, b)
     if not distance then return nil, message, code end
-    local longest = math.max(utf8.len(a), utf8.len(b))
+    local longest = math.max(utf8.len(a) --[[@as integer]], utf8.len(b) --[[@as integer]])
     if longest == 0 then return 1 end
     return 1 - distance / longest
 end

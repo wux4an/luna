@@ -197,7 +197,7 @@ end
 --- ```
 ---@param source string|{read: fun(self: any, n: integer): string?}
 ---@param opts? {delimiter?: string, quote?: string, header?: boolean|string[], strict?: boolean}
----@return fun(): (table|false)?, string?, string?
+---@return fun(): table|false|nil, string?, string?
 function csv.rows(source, opts)
     local o = options(opts, "rows")
     if type(source) ~= "string" and not (type(source) == "table" or type(source) == "userdata") then

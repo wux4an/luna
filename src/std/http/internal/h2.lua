@@ -35,12 +35,6 @@ local function flat(h, skip_length)
 end
 M.flat = flat
 
--- A wait for something to happen on a stream (with @std.async), or nil.
-local function event()
-    local async = package.loaded["@std.async"]
-    return async and async.event() or nil
-end
-
 -- Server ----------------------------------------------------------------------------
 
 -- A stream's request body, read like an HTTP/1 reader's (context.lua).
@@ -384,6 +378,9 @@ end
 
 ---A client's HTTP/2 connection.
 ---@class std.http.h2_client
+---@field package conn table the net or TLS connection
+---@field package streams table<integer, table>
+---@field package sess any nghttp2's session (the core's h2 part)
 local Client = {}
 Client.__index = Client
 

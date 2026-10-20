@@ -64,6 +64,10 @@ local MONTHS = {"january", "february", "march", "april", "may", "june", "july", 
 
 ---@class std.datetime.zone
 ---@field name string
+---@field package fixed integer? a fixed offset, seconds east of UTC
+---@field package abbr string? the fixed offset's abbreviation
+---@field package data table? the zone's TZif transitions (times, types, infos)
+---@field package posix table? its POSIX TZ rule, after the last transition
 local Zone = {}
 Zone.__index = Zone
 Zone.__tostring = function(z) return z.name end
@@ -232,6 +236,7 @@ end
 
 local zones = setmetatable({}, {__mode = "v"})
 
+---@return std.datetime.zone
 local function fixed_zone(seconds, name)
     return setmetatable({name = name, fixed = seconds, abbr = name}, Zone)
 end
@@ -258,6 +263,7 @@ local function parse_offset(s)
     return seconds
 end
 
+---@return std.datetime.zone?
 local function named_zone(name)
     local z = zones[name]
     if z then return z end
@@ -271,6 +277,7 @@ end
 local UTC = fixed_zone(0, "UTC")
 
 -- The system's zone: TZ, else /etc/localtime's name, else UTC.
+---@return std.datetime.zone
 local function local_zone()
     local tz = env.get("TZ")
     if tz ~= nil then
@@ -294,19 +301,19 @@ end
 --- ```lua
 --- local madrid = assert(datetime.zone("Europe/Madrid"))
 --- ```
----@param name string
+---@param name string|std.datetime.zone
 ---@return std.datetime.zone? zone
 ---@return string? err
 ---@return string? code
 function datetime.zone(name)
-    if getmetatable(name) == Zone then return name end
+    if getmetatable(name) == Zone then return name --[[@as std.datetime.zone]] end
     if type(name) ~= "string" then
         error(("bad argument #1 to 'zone' (string expected, got %s)"):format(type(name)), 2)
     end
     if name == "UTC" or name == "Z" then return UTC end
-    if name == "local" then return local_zone() end
+    if name == "local" then return (local_zone()) end
     local seconds = parse_offset(name)
-    if seconds then return fixed_zone(seconds, offset_text(seconds, true)) end
+    if seconds then return (fixed_zone(seconds, offset_text(seconds, true))) end
     local z = named_zone(name)
     if not z then return nil, ("datetime.zone: unknown zone %q"):format(name), "not_found" end
     return z
@@ -343,6 +350,10 @@ end
 ---@field offset? integer seconds east of UTC (zoned)
 ---@field zone? std.datetime.zone (zoned)
 ---@field abbr? string the zone's abbreviation then (zoned)
+---@field package days integer days since the epoch (date)
+---@field package secs integer local seconds since the epoch (local)
+---@field package utc integer UTC seconds since the epoch (zoned)
+---@field package ns integer nanoseconds of the second
 local Value = {}
 
 local FIELDS = {year = true, month = true, day = true, hour = true, minute = true, second = true,
@@ -884,7 +895,7 @@ local function parse_layout(text, layout)
                 local s = text:match("^%d+", pos)
                 if s then
                     pos = pos + #s
-                    value = floor(tonumber((s .. "000000000"):sub(1, 9)))
+                    value = floor(tonumber((s .. "000000000"):sub(1, 9)) or 0)
                 end
                 f.nanosecond = value
             elseif d == "p" then
@@ -986,7 +997,7 @@ function datetime.parse(text, opts)
                     f.second = tonumber(s)
                     if frac ~= "" then
                         if #frac < 2 then return invalid(text) end
-                        f.nanosecond = floor(tonumber((frac:sub(2) .. "000000000"):sub(1, 9)))
+                        f.nanosecond = floor(tonumber((frac:sub(2) .. "000000000"):sub(1, 9)) or 0)
                     end
                 else
                     zone = after
@@ -1004,7 +1015,7 @@ function datetime.parse(text, opts)
             local h, mi, s, frac = text:match("^(%d%d):(%d%d):?(%d?%d?)(%.?%d*)$")
             if not h then return invalid(text) end
             f = {hour = tonumber(h), minute = tonumber(mi), second = tonumber(s) or 0}
-            if frac ~= "" then f.nanosecond = floor(tonumber((frac:sub(2) .. "000000000"):sub(1, 9))) end
+            if frac ~= "" then f.nanosecond = floor(tonumber((frac:sub(2) .. "000000000"):sub(1, 9)) or 0) end
         end
     end
     local value = f and build(f, opts)

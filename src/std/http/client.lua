@@ -517,7 +517,7 @@ local function bypassed(host)
         if entry == "*" then return true end
         local cidr = ip and (net.cidr(entry) or (net.ip(entry) and net.cidr(entry .. (entry:find(":") and "/128" or "/32"))))
         if cidr then
-            if cidr:contains(ip) then return true end
+            if cidr:contains(ip --[[@as std.net.ip]]) then return true end
         else
             local name = entry:gsub("^%.", ""):lower()
             if host == name or host:sub(-#name - 1) == "." .. name then return true end

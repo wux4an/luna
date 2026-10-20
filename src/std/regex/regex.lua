@@ -19,6 +19,7 @@ local regex = {}
 ---@field pattern string
 ---@field groups integer number of capture groups
 ---@field names string[] names of the named groups, by group number
+---@field package code any the compiled pattern (PCRE2)
 local Regex = {}
 Regex.__index = Regex
 
@@ -82,7 +83,7 @@ function regex.compile(pattern, opts)
     local groups, names = core.groups(code)
     local named = {}
     for _, name in pairs(names) do named[name] = true end
-    return setmetatable({pattern = pattern, groups = groups, names = names, named = named, code = code}, Regex)
+    return (setmetatable({pattern = pattern, groups = groups, names = names, named = named, code = code}, Regex))
 end
 
 ---Whether the pattern was compiled to machine code by the JIT.
@@ -300,7 +301,7 @@ function Regex:gsub(s, repl, n)
         elseif kind == "table" then
             value = repl[m[0]]
         else
-            value = repl(m)
+            value = repl(m --[[@as std.regex.Match]])
         end
         if value == nil or value == false then
             value = m[0]

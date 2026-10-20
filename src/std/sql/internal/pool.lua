@@ -76,6 +76,7 @@ end
 
 ---Runs `fn()` holding the turn, released whatever happens: fn's results,
 ---or its error raised again.
+---@return any ...
 function M.with_turn(turn, fn, conn)
     M.acquire(turn, conn)
     local results = {pcall(fn)}

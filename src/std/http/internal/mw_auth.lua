@@ -42,7 +42,7 @@ function M.basic_auth(opts)
     local realm = (opts.realm or "Restricted"):gsub('[\\"]', "")
     local challenge = ('Basic realm="%s", charset="UTF-8"'):format(realm)
     local users = opts.users
-    local check = opts.validate or function(user, password)
+    local check = opts.validate or function(user, password, _)
         local expected = users[user]
         -- The same work for an unknown user (timing).
         return crypto.equal(password, expected or ("\0" .. password)) and expected ~= nil
@@ -77,7 +77,7 @@ function M.key_auth(opts)
         bad("middleware.key_auth", "lookup: \"header:<name>\", \"bearer\", \"query:<name>\" or \"cookie:<name>\"")
     end
     local keys = opts.keys
-    local check = opts.validate or function(key) return any_equal(key, keys) end
+    local check = opts.validate or function(key, _) return any_equal(key, keys) end
     return function(c, next)
         local key
         if kind == "header" then key = c:header(name)

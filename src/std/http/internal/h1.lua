@@ -14,7 +14,7 @@ local READ = 65536
 
 ---@class std.http.h1_reader
 ---@field conn table
----@field parser userdata
+---@field parser any llhttp's parser (the core's h1 part)
 ---@field data string
 ---@field pos integer
 ---@field queue string[]

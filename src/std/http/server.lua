@@ -248,6 +248,7 @@ end
 ---@field package router std.http.router
 ---@field package uses table[]
 ---@field package pres function[]
+---@field package mounts table[] mounted applications, the longest prefix first
 ---@field package hooks table<string, function[]>
 ---@field package error_handler function?
 ---@field package not_found_handler function?
@@ -257,6 +258,8 @@ App.__index = App
 
 ---A route, as `app:get` returns it.
 ---@class std.http.route
+---@field package route table the router's entry
+---@field package app std.http.app
 local Route = {}
 Route.__index = Route
 

@@ -220,7 +220,7 @@ function archive.create(out, paths, opts)
             if info.type == "dir" and (name == "" or not opts.filter or opts.filter(name)) then
                 for entry in fs.walk(abs, {follow = opts.follow}) do
                     if entry.err then return nil, entry.err, entry.code end
-                    local rel = path.relative(base, entry.path)
+                    local rel = path.relative(base, entry.path) or entry.path
                     if opts.filter and not opts.filter(rel) then
                         if entry.type == "dir" then entry:skip() end
                     else
@@ -243,7 +243,10 @@ function archive.create(out, paths, opts)
         w:close()
         return nil, m, c
     end
-    return w:finish()
+    -- To a path, finish gives true (or nil, message, code).
+    local done, message, code = w:finish()
+    if not done then return nil, message, code end
+    return true
 end
 
 return archive

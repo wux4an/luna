@@ -218,7 +218,7 @@ function Reader:string()
                 out[#out + 1], i = SIMPLE[e], i + 2
             elseif e:match("%d") then
                 local digits = text:match("^%d%d?%d?", i + 1)
-                local b = tonumber(digits)
+                local b = tonumber(digits) --[[@as integer]]
                 if b > 255 then self:fail("escape too large", i) end
                 out[#out + 1], i = string.char(b), i + 1 + #digits
             else

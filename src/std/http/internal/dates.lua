@@ -58,7 +58,7 @@ local function build(y, month, d, hh, mm, ss)
     local m = MONTH[month]
     y, d, hh, mm, ss = tonumber(y), tonumber(d), tonumber(hh), tonumber(mm), tonumber(ss)
     if not m or d < 1 or d > days_in(y, m) or hh > 23 or mm > 59 or ss > 60 then return nil end
-    return days_from_civil(y, m, d) * 86400 + hh * 3600 + mm * 60 + math.min(ss, 59)
+    return days_from_civil(y, m, d) * 86400 + hh * 3600 + mm * 60 + math.min(ss --[[@as number]], 59)
 end
 
 ---Unix seconds of an HTTP date in any of its three forms, or `nil`.

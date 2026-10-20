@@ -72,11 +72,11 @@ end
 ---A loop over rows: call it in a `for`; `close()` releases its statement
 ---when a loop ends early (as its collection does).
 ---@class std.sqlite.rows
----@field package st userdata?
+---@field package st any? the core's statement
 ---@field package release fun()?
 ---@field package check fun()?
 ---@field package on_error fun(message: string, code: string?, detail: string?)?
----@field package proxy userdata
+---@field package proxy any
 local Rows = {}
 Rows.__index = Rows
 
@@ -120,7 +120,7 @@ end
 
 ---A connection to a database.
 ---@class std.sqlite.connection
----@field package conn userdata
+---@field package conn any the core's connection
 ---@field package cache_size integer
 ---@field package cache table<string, table>
 ---@field package lru string[]
@@ -152,7 +152,7 @@ end
 -- or nil, message, code, detail. A cached statement still held (by a loop
 -- or a running step) is not shared: another is prepared, finalized when
 -- given back.
----@return userdata|nil st
+---@return any st the core's statement, or nil
 ---@return any release
 ---@return string? code
 ---@return string? detail
@@ -352,7 +352,7 @@ function Connection:prepare(sql, opts)
     end
     local st, message, code, detail = self.conn:prepare(sql, true, opts.array, "sqlite.prepare")
     if not st then return nil, message, code, detail end
-    return setmetatable({st = st, owner = self}, sqlite._Statement)
+    return (setmetatable({st = st, owner = self}, sqlite._Statement))
 end
 
 -- Transactions -----------------------------------------------------------------------
@@ -551,7 +551,7 @@ function Connection:transaction(fn, opts)
     if results[2] == nil and n >= 3 and results[3] ~= nil then
         rollback()                        -- fn's own failure: its values win
         finish()
-        return unpack(results, 2, n)
+        return unpack(results --[[@as any[] ]], 2, n)
     end
     if level.failure then                 -- a failure inside, caught by fn: never committed
         rollback()
@@ -571,7 +571,7 @@ function Connection:transaction(fn, opts)
     end
     finish()
     if n < 2 then return true end
-    return unpack(results, 2, n)
+    return unpack(results --[[@as any[] ]], 2, n)
 end
 
 -- Functions and backup ---------------------------------------------------------------
@@ -723,7 +723,7 @@ end
 
 ---A statement prepared by `db:prepare`.
 ---@class std.sqlite.statement
----@field package st userdata
+---@field package st any the core's statement
 ---@field package owner std.sqlite.connection
 local Statement = {}
 Statement.__index = Statement

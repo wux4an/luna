@@ -46,6 +46,9 @@ end
 ---@field package _params table<string, string>
 ---@field package _status integer?
 ---@field package _headers std.http.headers
+---@field package _info table the connection's (remote, port, secure, conn, settings)
+---@field package _route table? the matched route
+---@field package _domain table<string, string>? the host pattern's parameters
 local Context = {}
 Context.__index = Context
 M.Context = Context
@@ -321,6 +324,7 @@ local PARSERS = {
 }
 local EXPECTED = {int = "an integer", float = "a number", bool = "a boolean"}
 
+---@return any
 local function typed(what, kind, name, value, default)
     if value == nil or value == "" then return default end
     local parsed = PARSERS[kind](value)
@@ -960,7 +964,7 @@ function Context:range(size)
             if n > 0 then first, last = math.max(0, size - n), size - 1 end   -- "-0" asks for nothing
         else
             first = tonumber(a)
-            last = b == "" and size - 1 or math.min(tonumber(b), size - 1)
+            last = b == "" and size - 1 or math.min(tonumber(b) or size - 1, size - 1)
             if b ~= "" and tonumber(b) < first then return nil end
         end
         if first and first < size then
@@ -982,7 +986,7 @@ end
 ---file is a 404.
 ---@param path string
 ---@param opts? {type?: string, root?: string}
----@return std.http.response_value
+---@return std.http.response_value|std.http.error_value
 function Context:send_file(path, opts)
     if type(path) ~= "string" then error("bad argument #1 to 'send_file' (a path expected)", 2) end
     if opts and opts.root then
@@ -1044,7 +1048,7 @@ end
 ---A file as a download named `name` (by default its own name).
 ---@param path string
 ---@param name? string
----@return std.http.response_value
+---@return std.http.response_value|std.http.error_value
 function Context:download(path, name)
     self:attachment(name or path:match("[^/]*$"))
     return self:send_file(path)
@@ -1218,6 +1222,7 @@ end
 local REDIRECTS = {[300] = true, [301] = true, [302] = true, [303] = true, [304] = true, [307] = true, [308] = true}
 
 ---@class std.http.redirect
+---@field package c std.http.context
 local Redirect = {}
 Redirect.__index = Redirect
 

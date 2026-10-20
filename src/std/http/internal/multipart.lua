@@ -34,6 +34,7 @@ end
 ---@field filename string as the client gave it (never a path to trust)
 ---@field type string
 ---@field size integer
+---@field package _chunks string[] the content, in pieces
 ---@field path string? where it is on disk, once past the memory limit
 local File = {}
 File.__index = File
