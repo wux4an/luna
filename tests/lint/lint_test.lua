@@ -111,3 +111,23 @@ test("a ---@diagnostic comment silences luna's lints by name, without unknown-di
     test.ok(not r.stdout:find("L2053.lua:8:", 1, true), r.stdout)
     test.ok(not r.stdout:find("L7009", 1, true), r.stdout)
 end)
+
+-- The cache (luna.cmd.lib.luals): a report planted in it is what a second
+-- run prints, so that run started no LuaLS; a changed file runs it again.
+test("unchanged files: the cached report, no LuaLS; a changed file: a new check", function()
+    local dir, cache = assert(fs.temp_dir()), assert(fs.temp_dir())
+    assert(fs.write(dir .. "/main.lua", 'prnt("y")\n'))
+    local function run()
+        return assert(process.run({LUNA, "lint", "--format", "short", "."},
+            {cwd = dir, env = {LUNA_CACHE_DIR = cache}, timeout = 120})).stdout
+    end
+    test.ok(run():find("Undefined global `prnt`", 1, true))
+    local reports = assert(fs.glob(cache .. "/luals/lint-*.json"))
+    test.eq(#reports, 1)
+    assert(fs.write(reports[1], (assert(fs.read(reports[1])):gsub("Undefined global", "Planted global"))))
+    test.ok(run():find("Planted global `prnt`", 1, true))
+    assert(fs.write(dir .. "/main.lua", 'prnt("z")\n'))
+    test.ok(run():find("Undefined global `prnt`", 1, true))
+    fs.remove(dir, {recursive = true})
+    fs.remove(cache, {recursive = true})
+end)
