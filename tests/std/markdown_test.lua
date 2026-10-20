@@ -80,6 +80,20 @@ test.describe("rendering", function()
         local html = markdown.to_html(("> "):rep(5000) .. "deep\n")
         test.eq(select(2, html:gsub("<blockquote>", "")), 5000)
     end)
+
+    test("parsing never fails, however deep: quotes, lists, emphasis, images", function()
+        for _, source in ipairs({
+            ("> "):rep(20000) .. "x\n",
+            ("- "):rep(20000) .. "x\n",
+            ("*"):rep(100000) .. "x" .. ("*"):rep(100000) .. "\n",
+            ("!["):rep(10000) .. "x" .. ("](u)"):rep(10000) .. "\n",
+        }) do
+            local tree = markdown.parse(source)
+            test.eq(tree.type, "document")
+            assert(markdown.to_html(source))
+        end
+        test.eq(select(2, markdown.to_html(("> "):rep(20000) .. "x\n"):gsub("<blockquote>", "")), 20000)
+    end)
 end)
 
 test.describe("front matter", function()

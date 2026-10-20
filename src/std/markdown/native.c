@@ -26,12 +26,16 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* The tree is built on the Lua stack: the open nodes, from the document
- * (at `base`) up. Text is gathered in `buffer` and becomes a node (or a
- * leaf's `text`) when something else happens. */
+/* The open node is at `base`, the top of the Lua stack; its ancestors,
+ * from the document down, are in the table at `ancestors` (`depth` of
+ * them): the stack stays the same size however deep the document nests.
+ * Text is gathered in `buffer` and becomes a node (or a leaf's `text`)
+ * when something else happens. */
 typedef struct {
     lua_State *L;
     int base;
+    int ancestors;
+    int depth;
     int leaf;    /* inside a code span, code block or HTML block */
     int pending; /* what the buffer holds: 0 nothing, 1 text, 2 inline HTML */
     char *buffer;
@@ -126,17 +130,23 @@ static void flush(Builder *b) {
 static void open_node(Builder *b, const char *type) {
     flush(b);
     lua_State *L = b->L;
-    if (!lua_checkstack(L, 4))
-        luaL_error(L, "markdown: nesting too deep");
+    lua_rawseti(L, b->ancestors, ++b->depth); /* the open node becomes an ancestor */
     lua_newtable(L);
     lua_pushstring(L, type);
     lua_setfield(L, -2, "type");
 }
 
+/* The open node goes to its parent, which is open again. */
 static void close_node(Builder *b) {
     flush(b);
-    if (lua_gettop(b->L) > b->base)
-        add_child(b);
+    if (b->depth == 0)
+        return;
+    lua_State *L = b->L;
+    lua_rawgeti(L, b->ancestors, b->depth);
+    lua_pushnil(L);
+    lua_rawseti(L, b->ancestors, b->depth--);
+    lua_insert(L, -2);
+    add_child(b);
 }
 
 static void set_string(Builder *b, const char *field, const char *value) {
@@ -400,6 +410,8 @@ static int c_parse(lua_State *L) {
     lua_setfield(L, -2, "__gc");
     lua_setmetatable(L, -2);
     b->L = L;
+    lua_newtable(L);
+    b->ancestors = lua_gettop(L);
     lua_newtable(L); /* the document */
     lua_pushliteral(L, "document");
     lua_setfield(L, -2, "type");

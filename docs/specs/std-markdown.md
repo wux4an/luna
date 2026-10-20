@@ -111,3 +111,8 @@ Runs as a binary on the three targets.
    cases).
 10. Size: a binary that renders Markdown is about 755 KB, as it links
     `@std.yaml` and `@std.toml` for front matter.
+11. The tree is built with only the open node on the Lua stack and its
+    ancestors in a table (native.c): parsing never fails, however deep a
+    document nests (it raised "nesting too deep" past about 8000 levels,
+    Lua 5.1's limit on a C function's stack). Found by the adversarial
+    review of `luna --explain`'s renderer (docs/specs/explain-render.md).
