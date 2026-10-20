@@ -85,12 +85,19 @@ branch on; LLVM's diagnostics (`luna cc`); right-to-left scripts.
   errors and prompts) goes through `@std.i18n` with catalogs inside
   @std.cli, every one meeting the width rule.
 - `cli.app(name, description, {i18n = t})`: @std.cli's own text follows
-  the app's translator's language (an app that falls back to English
-  keeps @std.cli in English); without one, the locale of the app's
-  environment. The app translates its own text where it declares it
+  the app's translator's language, whatever the app's source language
+  (an app written in Spanish shown to a German user without a German
+  catalog speaks Spanish, and so does @std.cli: one language on the
+  screen); without one, the locale of the app's environment. The
+  language of a run is kept per @std.async task, so tasks running apps
+  at once each keep theirs. The app translates its own text where it declares it
   (`app:command("add", t("Add a note"), …)`), so `@std.i18n.check` finds it.
-- `App:docs` and `App:help` use their app's language; `cli.parse` and the
-  prompts outside a run, the process's.
+- `App:docs` and `App:help` use their app's translator, else English:
+  generated docs are the same on every machine. `cli.parse` and the
+  prompts outside a run use the process's language.
+- `cli.prompt.confirm` takes the answers of the language without
+  accents and in any case (`si`, `SÍ`, `NÃO`, `nao`), and always `y`,
+  `yes`, `n`, `no`.
 
 ## luna
 

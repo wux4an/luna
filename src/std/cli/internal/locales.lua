@@ -1,6 +1,6 @@
 -- @std.cli's own text in other languages (docs/specs/std-i18n.md): source
--- text (English, in cli.lua) -> translation, never wider than the English
--- on any line (tests/std/cli_test.lua runs i18n.check over them).
+-- text (English, in cli.lua) -> translation, about as wide as the English
+-- (tests/std/cli_test.lua runs @std.i18n.check over them).
 
 return {
     es = {
