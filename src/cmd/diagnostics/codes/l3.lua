@@ -149,6 +149,7 @@ local x = 1
     },
     {
         code = "L4001", name = "unnecessary-assert", group = "complexity",
+        retired = "LuaLS 3.19 does not have this diagnostic (it is commented out of its list)",
         summary = "an `assert` of a value that cannot be false or nil",
         explain = [===[
 The checker knows the value is always truthy: the `assert` checks

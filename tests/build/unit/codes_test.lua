@@ -147,3 +147,21 @@ test("docs/errors.md is the registry's (luna run scripts/errors_md.lua > docs/er
     local fs = require("@std.fs")
     test.eq(fs.read("docs/errors.md"), require("luna.cmd.diagnostics.index")(), "regenerate docs/errors.md")
 end)
+
+test("every lint luna passes to LuaLS is one of its diagnostics (one it lacks would drop every status)", function()
+    local fs = require("@std.fs")
+    local list = assert(fs.glob("deps/luals-*/script/proto/diagnostic.lua"))
+    local text = assert(fs.read(assert(list[1], "LuaLS's sources (xmake fetches them)")))
+    local known = {}
+    for line in text:gmatch("[^\n]+") do
+        local name = line:match("^%s*'([%w-]+)',?%s*$")
+        if name then known[name] = true end
+    end
+    for _, entry in ipairs(codes.all()) do
+        local n = tonumber(entry.code:sub(3))
+        if entry.kind == "lint" and not entry.retired and n < 50 and entry.code ~= "L1000" then
+            test.ok(known[entry.name], entry.code .. " " .. entry.name)
+        end
+    end
+    test.ok(codes.get("L4001").retired)
+end)

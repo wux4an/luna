@@ -282,3 +282,14 @@ L3005 = "allow"
     `format-arguments` (correctness: too few values, or a conversion Lua
     has not, which raise). The user left the choice to the implementer
     (2026-10-20).
+12. luna's levels never reached LuaLS until `luna fmt`'s work found it
+    (2026-10-20): `diagnostics.neededFileStatus` is checked against the
+    names LuaLS knows, and one it lacks drops the whole table. Two names
+    did that on every run: L4001 `unnecessary-assert` (commented out of
+    LuaLS 3.19's list: the code is now retired, explained and never
+    reused) and luna's own lints, registered with `proto.diagnostic.register`
+    (LuaLS's `--check` writes every registered name into the table). The
+    plugin no longer registers them (the default tables are enough), and
+    codes_test checks that every name luna sends is LuaLS's. Visible
+    effect: `allow` lints no longer run, and the `codestyle`,
+    `spell-check` and `name-style-check` diagnostics run when asked.

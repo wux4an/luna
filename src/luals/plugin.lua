@@ -54,9 +54,9 @@ function ResolveRequire(_, name)
 end
 
 -- luna's own lints (docs/specs/luna-lint.md): each a module of
--- diagnostics/ next to this file, registered as LuaLS's are (a severity, a
--- file status and a name `---@diagnostic` comments know). Their level is
--- luna's: luna lint keeps or drops what they report.
+-- diagnostics/ next to this file, with a default severity and file status
+-- and a name `---@diagnostic` comments know. Their level is luna's:
+-- luna lint keeps or drops what they report.
 local diagnostic = require("proto.diagnostic")
 local define = require("proto.define")
 
@@ -78,4 +78,8 @@ for _, name in ipairs(LINTS) do
     define.DiagnosticDefaultNeededFileStatus[name] = "Any"
     diagnostic.getDiagAndErrNameMap()[name] = true
 end
-diagnostic.register(LINTS)({group = "luna", severity = "Warning", status = "Any"})
+-- Not proto.diagnostic.register: LuaLS's --check sets every registered
+-- diagnostic's status in neededFileStatus, and that table is checked
+-- against the names LuaLS knew before this plugin, so one of ours would
+-- drop the whole table (codestyle-check, among others, would then never
+-- run). The default tables above are all a diagnostic needs.

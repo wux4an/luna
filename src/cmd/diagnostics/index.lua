@@ -59,6 +59,7 @@ return function()
             out[#out + 1] = ""
             local where = entry.kind == "lint" and (" · group `%s`, `%s` by default"):format(entry.group, entry.level) or ""
             out[#out + 1] = ("*%s*%s"):format(entry.summary, where)
+                .. (entry.retired and ("\n\n**Retired:** " .. entry.retired .. ".") or "")
             out[#out + 1] = ""
             out[#out + 1] = (entry.explain:gsub("%s+$", ""))
         end

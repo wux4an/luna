@@ -14,11 +14,11 @@ local function apply(result, layer)
             if (pass == "group") == is_group then
                 if is_group then
                     for _, entry in ipairs(codes.all()) do
-                        if entry.group == key then result[entry.name] = level end
+                        if entry.group == key and not entry.retired then result[entry.name] = level end
                     end
                 else
                     local entry = codes.get(key)
-                    if entry and entry.kind == "lint" then result[entry.name] = level end
+                    if entry and entry.kind == "lint" and not entry.retired then result[entry.name] = level end
                 end
             end
         end
@@ -32,7 +32,7 @@ end
 function levels.resolve(config, flags)
     local result = {}
     for _, entry in ipairs(codes.all()) do
-        if entry.kind == "lint" then result[entry.name] = entry.level end
+        if entry.kind == "lint" and not entry.retired then result[entry.name] = entry.level end
     end
     apply(result, config or {})
     flags = flags or {}

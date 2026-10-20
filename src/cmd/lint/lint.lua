@@ -13,7 +13,7 @@ local ui = require("luna.cmd.lib.ui")
 -- Every lint: code, name, group, default level, summary.
 local function list()
     for _, entry in ipairs(codes.all()) do
-        if entry.kind == "lint" then
+        if entry.kind == "lint" and not entry.retired then
             io.stdout:write(("%s  %-26s %-12s %-6s %s\n"):format(entry.code, entry.name, entry.group, entry.level,
                 entry.summary))
         end

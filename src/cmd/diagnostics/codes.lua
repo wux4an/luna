@@ -3,6 +3,8 @@
 -- src/cmd/diagnostics/codes/<range>.lua. A code never changes meaning and
 -- is never reused. E: an error (luna stops), W: a warning luna gives on its
 -- own, L: a lint (its level comes from its group and the configuration).
+-- An entry with `retired` (the reason) is a code no longer given: it stays,
+-- explained, and is never reused; lint levels and --list leave it out.
 
 local codes = {}
 
