@@ -437,8 +437,10 @@ local out = table.concat(parts, "\n") .. "\n"
         code = "L5051", name = "table-insert-append", group = "perf",
         summary = "`table.insert(t, v)` to append",
         explain = [===[
-`t[#t + 1] = v` appends without a function call (`luna lint --fix`
-rewrites it).
+`t[#t + 1] = v` appends without a function call. `luna lint --fix`
+leaves it to you: `table.insert` sets without `__newindex` and reads the
+length after the value is computed, so the two differ for a table with a
+metatable or a value whose call appends too.
 
 ```lua
 table.insert(items, item)

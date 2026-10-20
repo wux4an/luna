@@ -1,21 +1,18 @@
 -- luna lint --fix (docs/specs/luna-lint.md): the fixes lints mark safe,
 -- applied to the files. luna's lints give theirs (`fix`: the text that
--- replaces the diagnostic's range); for LuaLS's, luna writes the ones it
--- can prove safe here (`unused-local` -> `_name`).
+-- replaces the diagnostic's range, `fix_text`: the text they saw there);
+-- for LuaLS's, luna writes the ones it can prove safe here
+-- (`unused-local` -> `_name`). A fix whose range does not hold the text
+-- its lint saw, or a file that would no longer compile, is left alone.
 local fs = require("@std.fs")
+local internal = require("luna.internal")
 
 local fix = {}
 
--- The byte offset (1-based) of `units` UTF-16 units into `text` from byte
--- `at`: LSP's columns count UTF-16 units, and a file is UTF-8.
-local function advance(text, at, units)
-    while units > 0 and at <= #text do
-        local byte = text:byte(at)
-        local size = byte < 0x80 and 1 or byte < 0xE0 and 2 or byte < 0xF0 and 3 or 4
-        at = at + size
-        units = units - (size == 4 and 2 or 1)
-    end
-    return at
+local KEYWORDS = {}
+for word in ("and break do else elseif end false for function if in local nil not or repeat return then true until while")
+        :gmatch("%a+") do
+    KEYWORDS[word] = true
 end
 
 -- The byte offset where each line starts.
@@ -29,54 +26,72 @@ local function line_starts(text)
     end
 end
 
--- The fix LuaLS's `unused-local` does not give: `_name`, when the name
--- appears nowhere else in the file (not even in a comment or a string),
--- so no write or other scope can refer to it.
-local function unused_local(text, name)
-    if not name:match("^[%a][%w_]*$") then return nil end
-    local count = 0
-    for _ in text:gmatch("%f[%w_]" .. name .. "%f[^%w_]") do count = count + 1 end
-    return count == 1 and "_" .. name or nil
+-- How often `word` appears in `text` as a whole name.
+local function count(text, word)
+    local n = 0
+    for _ in text:gmatch("%f[%w_]" .. word .. "%f[^%w_]") do n = n + 1 end
+    return n
 end
 
--- What a diagnostic's range is in `text`: its first and last byte.
-local function span(text, starts, d)
-    local first = starts[d.line] and advance(text, starts[d.line], d.column - 1)
-    local stop = starts[d.end_line] and advance(text, starts[d.end_line], d.end_column)
-    if not first or not stop or stop < first then return nil end
-    return first, stop - 1
+-- The fix LuaLS's `unused-local` does not give: `_name`, when the name
+-- (the one its message quotes) appears nowhere else in the file, not even
+-- in a comment or a string, and `_name` appears nowhere at all: no write
+-- or other scope can refer to it, and the new name shadows nothing.
+local function unused_local(text, span, message)
+    local quoted = message:match("`([%a_][%w_]*)`")
+    if span ~= quoted or KEYWORDS[span] or span:sub(1, 1) == "_" then return nil end
+    if count(text, span) ~= 1 or count(text, "_" .. span) ~= 0 then return nil end
+    return "_" .. span
+end
+
+-- A diagnostic's range in `text` (columns are bytes): its first and last byte.
+local function span(starts, d)
+    local first = starts[d.line] and starts[d.line] + d.column - 1
+    local last = starts[d.end_line] and starts[d.end_line] + d.end_column - 1
+    if not first or not last or last < first then return nil end
+    return first, last
 end
 
 ---Applies the fixes of `diagnostics` that belong to `text` (one file's):
 ---the new text and how many fixes went in. A fix that overlaps another
 ---is left for a next run.
 ---@param text string
----@param diagnostics table[] luna lint's (`fix`, `name`, ranges)
+---@param diagnostics table[] luna lint's (`fix`, `fix_text`, `name`, ranges in bytes)
 ---@return string text
 ---@return integer count
 function fix.apply(text, diagnostics)
     local starts = line_starts(text)
     local edits = {}
     for _, d in ipairs(diagnostics) do
-        local first, last = span(text, starts, d)
+        local first, last = span(starts, d)
         if first then
-            local replacement = d.fix
-            if not replacement and d.name == "unused-local" then
-                replacement = unused_local(text, text:sub(first, last))
+            local seen = text:sub(first, last)
+            local replacement
+            if d.fix and d.fix_text == seen then
+                replacement = d.fix
+            elseif not d.fix and d.name == "unused-local" then
+                replacement = unused_local(text, seen, d.message or "")
             end
-            if replacement then edits[#edits + 1] = {first = first, last = last, text = replacement} end
+            if replacement and replacement ~= seen then
+                edits[#edits + 1] = {first = first, last = last, text = replacement}
+            end
         end
     end
     table.sort(edits, function(a, b) return a.first > b.first end)
-    local count, limit = 0, #text + 1
+    local done, limit = 0, #text + 1
+    local fixed = text
     for _, edit in ipairs(edits) do
         if edit.last < limit then
-            text = text:sub(1, edit.first - 1) .. edit.text .. text:sub(edit.last + 1)
-            count = count + 1
+            fixed = fixed:sub(1, edit.first - 1) .. edit.text .. fixed:sub(edit.last + 1)
+            done = done + 1
             limit = edit.first
         end
     end
-    return text, count
+    -- A file that compiled and would not any more keeps its text.
+    if done > 0 and internal.compile(text, "=fix") and not internal.compile(fixed, "=fix") then
+        return text, 0
+    end
+    return fixed, done
 end
 
 ---Fixes every file of `diagnostics`: how many fixes and how many files
@@ -98,12 +113,15 @@ function fix.run(diagnostics)
     for _, file in ipairs(order) do
         local text, err = fs.read(file)
         if not text then return nil, err end
-        local fixed, count = fix.apply(text, by_file[file])
-        if count > 0 then
-            local info = fs.stat(file)
-            local ok, write_err = fs.write(file, fixed, {atomic = true, mode = info and info.mode})
+        local fixed, n = fix.apply(text, by_file[file])
+        if n > 0 then
+            -- A link's target is what changes (an atomic write to the link
+            -- would replace the link with a file).
+            local target = fs.realpath(file) or file
+            local info = fs.stat(target)
+            local ok, write_err = fs.write(target, fixed, {atomic = true, mode = info and info.mode})
             if not ok then return nil, write_err end
-            total, changed = total + count, changed + 1
+            total, changed = total + n, changed + 1
         end
     end
     return total, changed

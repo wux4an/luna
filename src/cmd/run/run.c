@@ -58,6 +58,10 @@ static int load_script(lua_State *L, void *script) {
  * state of its own (the program's may be broken: out of memory, a stack
  * overflow), luna.cmd.diagnostics.report prints the error with its code
  * and source line. Any failure of its own leaves the plain message. */
+/* run_script's `lint = false` (luna run --no-lint): the reporter asks no
+ * linter. Kept here, not in the environment, so the program never sees it. */
+static int report_lint = 1;
+
 static int report_error(const char *progname, const char *message, int while_loading, const char *root) {
     lua_State *L = luaL_newstate();
     if (!L)
@@ -75,7 +79,8 @@ static int report_error(const char *progname, const char *message, int while_loa
             lua_pushstring(L, root);
         else
             lua_pushnil(L);
-        ok = lua_pcall(L, 4, 1, 0) == 0 && lua_toboolean(L, -1);
+        lua_pushboolean(L, report_lint);
+        ok = lua_pcall(L, 5, 1, 0) == 0 && lua_toboolean(L, -1);
     }
     lua_close(L);
     return ok;
@@ -87,10 +92,17 @@ int luna_cmd_run_script(int argc, const char **argv) {
     return luna_runtime_main("luna", argc, argv, preload, load_script, (void *)argv[0]);
 }
 
-/* run_script({script, arguments...}) -> exit status: the script in a Lua
- * state of its own (the command line's state stays out of its way). */
+/* run_script({script, arguments...}, opts?) -> exit status: the script in
+ * a Lua state of its own (the command line's state stays out of its way).
+ * opts.lint = false: a failure is not explained by the linter. */
 static int run_script(lua_State *L) {
     luaL_checktype(L, 1, LUA_TTABLE);
+    report_lint = 1;
+    if (lua_istable(L, 2)) {
+        lua_getfield(L, 2, "lint");
+        report_lint = !(lua_isboolean(L, -1) && !lua_toboolean(L, -1));
+        lua_pop(L, 1);
+    }
     int argc = (int)lua_objlen(L, 1);
     if (argc < 1)
         return luaL_argerror(L, 1, "the script is missing");

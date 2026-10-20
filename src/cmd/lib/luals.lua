@@ -61,6 +61,9 @@ function luals.settings(home, opts)
         ["runtime.pathStrict"] = true,
         ["workspace.library"] = {home .. "/luna/library"},
         ["runtime.plugin"] = home .. "/luna/plugin.lua",
+        -- Directories left out are luna's (`ignore`): a .gitignore would
+        -- change a check without changing its cache key.
+        ["workspace.useGitIgnore"] = false,
         -- `_` and `_name` mark a value kept on purpose (L3001's advice).
         ["diagnostics.unusedLocalExclude"] = {"_*"},
     }
@@ -90,9 +93,12 @@ end
 -- Whether a directory's name is one of `ignore`'s patterns that name a
 -- directory alone (`build`, `.*`): the cache key skips it as LuaLS does.
 -- Other patterns are not skipped: they only add inputs to the key.
-local function ignored(name, ignore)
+local function ignored(name, depth, ignore)
     for _, pattern in ipairs(ignore or {}) do
-        if pattern == name or (pattern == ".*" and name:sub(1, 1) == ".") then return true end
+        if pattern == name or (pattern == "/" .. name and depth == 1)
+            or (pattern == ".*" and name:sub(1, 1) == ".") then
+            return true
+        end
     end
     return false
 end
@@ -101,9 +107,10 @@ end
 -- LuaLS skips them: nil when the walk fails.
 local function directory_files(dir, ignore)
     local list = {}
-    for entry in fs.walk(dir) do
+    -- Links are followed (their targets are read), as LuaLS reads them.
+    for entry in fs.walk(dir, {follow = true}) do
         if entry.err then return nil end
-        if entry.type == "dir" and ignored(entry.name, ignore) then
+        if entry.type == "dir" and ignored(entry.name, entry.depth, ignore) then
             entry:skip()
         elseif entry.type == "file" and (entry.name:match("%.lua$") or entry.name:match("^%.luarc%.jsonc?$")) then
             list[#list + 1] = entry.path
@@ -171,6 +178,37 @@ local function cache_key(home, dir, files, settings, locale)
     return internal.sha256(table.concat(parts, "\0"))
 end
 
+-- Whether a decoded report has the shape LuaLS writes: uri -> list of
+-- diagnostics with a range, a code and a message.
+local function well_formed(decoded)
+    if type(decoded) ~= "table" or decoded[1] ~= nil then return false end
+    for uri, list in pairs(decoded) do
+        if type(uri) ~= "string" or type(list) ~= "table" then return false end
+        for _, d in ipairs(list) do
+            if type(d) ~= "table" or type(d.range) ~= "table" or type(d.range.start) ~= "table"
+                or type(d.range["end"]) ~= "table" or type(d.message) ~= "string" then
+                return false
+            end
+        end
+    end
+    return true
+end
+
+-- At most this many reports stay in the cache: the oldest go first.
+local CACHE_KEEP = 256
+
+local function prune(dir)
+    local list = {}
+    for _, name in ipairs(fs.list(dir) or {}) do
+        local file = dir .. "/" .. name
+        local info = name:match("^lint%-%x+%.json$") and fs.stat(file)
+        if info then list[#list + 1] = {file = file, mtime = info.mtime} end
+    end
+    if #list <= CACHE_KEEP then return end
+    table.sort(list, function(a, b) return a.mtime > b.mtime end)
+    for i = CACHE_KEEP + 1, #list do fs.remove(list[i].file) end
+end
+
 local function from_uri(uri)
     return (uri:gsub("^file://", ""):gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end))
 end
@@ -184,19 +222,20 @@ local function last_line(result)
     return last or ""
 end
 
--- LuaLS's report (uri -> diagnostics) as luna's list, only `only`'s when
--- it is a file, sorted by file and line.
-local function report(decoded, only)
+-- LuaLS's report (uri -> diagnostics) as luna's list, sorted by file and
+-- line: only `only`'s when it is a file, or the files under `under`.
+local function report(decoded, only, under)
     local diagnostics = {}
     for uri, list in pairs(decoded) do
         local file = from_uri(uri)
-        if not only or file == only then
+        if (not only or file == only) and (not under or file:sub(1, #under + 1) == under .. "/") then
             for _, d in ipairs(list) do
                 diagnostics[#diagnostics + 1] = {file = file, line = d.range.start.line + 1,
                     column = d.range.start.character + 1, end_line = d.range["end"].line + 1,
                     end_column = d.range["end"].character, code = d.code, severity = d.severity,
                     message = d.message, fix = type(d.data) == "table" and type(d.data.fix) == "string"
-                    and d.data.fix or nil}
+                    and d.data.fix or nil,
+                    fix_text = type(d.data) == "table" and type(d.data.text) == "string" and d.data.text or nil}
             end
         end
     end
@@ -215,9 +254,10 @@ end
 ---the text that replaces the range, when the lint gives one); nil and a message when LuaLS cannot run or its report cannot
 ---be read. A check of unchanged files with the same settings reads the
 ---cached report and starts no LuaLS (`cache = false`: always run it). For
----a file, `closure = true` also reports the modules it requires.
+---a file, `closure = true` also reports the modules it requires. `root`:
+---the project's root, the workspace for any path below it.
 ---@param path string
----@param opts? {paths?: string[], globals?: string[], ignore?: string[], statuses?: table<string, string>, timeout?: number, locale?: string, cache?: boolean, closure?: boolean} the settings (see `luals.settings`), `timeout`: seconds (default 600), `locale`: LuaLS's language for its messages (en-us, es-419, pt-br…)
+---@param opts? {paths?: string[], globals?: string[], ignore?: string[], statuses?: table<string, string>, timeout?: number, locale?: string, cache?: boolean, closure?: boolean, root?: string} the settings (see `luals.settings`), `timeout`: seconds (default 600), `locale`: LuaLS's language for its messages (en-us, es-419, pt-br…)
 ---@return table[]? diagnostics
 ---@return string? message
 function luals.check(path, opts)
@@ -230,6 +270,15 @@ function luals.check(path, opts)
     local dir, only = absolute, nil
     if info.type ~= "dir" then
         dir, only = absolute:match("^(.*)/[^/]*$"), absolute
+    end
+    -- `root` (a project's): the workspace, so modules are found from it
+    -- (`src/?.lua`) wherever the checked path is; a directory below it
+    -- keeps only its own files.
+    local under
+    local root = opts.root and fs.absolute(opts.root)
+    if root and (dir == root or dir:sub(1, #root + 1) == root .. "/") then
+        if not only and dir ~= root then under = dir end
+        dir = root
     end
     local settings = luals.settings(home, opts)
     local locale = opts.locale or "en-us"
@@ -250,10 +299,12 @@ function luals.check(path, opts)
     -- `closure`: the diagnostics of every file the check read (the file's
     -- modules too), not only the file's.
     local keep = not (copied and opts.closure) and only or nil
-    if type(decoded) == "table" then return report(decoded, keep) end
+    if decoded and well_formed(decoded) then return report(decoded, keep, under) end
 
     local run, meta = workspace(home)
     if not run then return nil, meta end
+    -- LuaLS names files by their real path: so must the copies' directory.
+    run = fs.realpath(run) or run
     local config = run .. "/config.json"
     local ok, write_err = fs.write(config, json.encode(settings))
     if not ok then
@@ -290,7 +341,7 @@ function luals.check(path, opts)
     end
     local decode_err
     decoded, decode_err = json.decode(text)
-    if type(decoded) ~= "table" then
+    if type(decoded) ~= "table" or not well_formed(decoded) then
         return nil, t("LuaLS's report cannot be read: {message}", {message = tostring(decode_err)})
     end
     if copied then
@@ -305,8 +356,11 @@ function luals.check(path, opts)
     end
     -- Written atomically: a check running at the same time reads the
     -- whole report or none. A cache that cannot be written is no error.
-    if cached then fs.write(cached, text, {atomic = true}) end
-    return report(decoded, keep)
+    if cached then
+        local _ = fs.write(cached, text, {atomic = true})
+        prune(cache .. "/luals")
+    end
+    return report(decoded, keep, under)
 end
 
 ---Runs one of luna's scripts inside LuaLS (its Lua 5.5 with bee.lua,

@@ -3,6 +3,26 @@
 -- `---@diagnostic disable-next-line: <name>` works in the editor too.
 return {
     {
+        code = "L1000", name = "parse-error", group = "correctness",
+        summary = "LuaLS's parser cannot read the code",
+        explain = [===[
+The file does not parse (a missing `end`, a stray symbol, `=` where `==`
+was meant): Lua refuses to load it (E01xx), and LuaLS checks nothing
+after the error. The message names what it expected.
+
+```lua
+if ready then
+    start()
+```
+
+```lua
+if ready then
+    start()
+end
+```
+]===],
+    },
+    {
         code = "L1001", name = "undefined-global", group = "correctness",
         summary = "a global nobody defines",
         explain = [===[

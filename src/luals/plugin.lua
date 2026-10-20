@@ -1,8 +1,9 @@
 -- luna's plugin for LuaLS (docs/specs/luals.md), installed as
 -- lib/luna/tools/luals/luna/plugin.lua and run inside LuaLS, not luna.
 -- `require("std.x")` is `require("@std.x")`, as luna's runtime aliases it;
--- `@std.x` itself resolves from the library next to this file
--- (luna/library/@std/x.lua). Internal parts have no `std.` alias.
+-- both resolve here, from the library next to this file
+-- (luna/library/@std/x.lua), whatever the project's module paths. Internal
+-- parts have no `std.` alias.
 --
 -- Checking luna's own @std (`--std-source=<src/std>` in its arguments),
 -- the modules resolve to their sources (`@std.fs` -> fs/fs.lua,
@@ -45,8 +46,9 @@ function ResolveRequire(_, name)
     -- `std.x`: names only, and never an internal part (those have no std.
     -- alias: only @std code may require them, as @std.x.internal.y).
     if alias and ("." .. alias .. "."):find(".internal.", 1, true) then return nil end
-    -- `@std.x` is LuaLS's own business (the library), but in luna's source.
-    local module = alias or (SOURCE and name:match("^@std%.(.+)$"))
+    -- `@std.x` too: LuaLS would look for `@std/x.lua` along runtime.path,
+    -- which a project's module paths (`src/?.lua`) do not lead to.
+    local module = alias or name:match("^@std%.(.+)$")
     local file = module and std_file(module)
     return file and {furi.encode(file)} or nil
 end

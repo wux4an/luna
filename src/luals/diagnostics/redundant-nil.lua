@@ -14,7 +14,7 @@ return function(uri, callback)
             local text = lint.text(uri, {start = source.start, finish = value.finish})
             local alone = text:match("^[%w_]+%s*=%s*nil$") and not lint.rest_of_line(uri, value):match("^%s*,")
             callback({start = source.start, finish = value.finish, message = lint.message("redundant-nil"),
-                data = alone and {fix = source[1]} or nil})
+                data = alone and {fix = source[1], text = text} or nil})
         end
     end)
 end

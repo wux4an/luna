@@ -31,7 +31,7 @@ return cli.command("run [file] [args]...", t("Run a Lua script, or the project's
     no_lint = cli.flag("--no-lint", t("when the program fails, do not ask the linter about the error")),
 }, function(ctx)
     local rest, i = ctx.rest, 1
-    local watch, clear = false, false
+    local watch, clear, lint = false, false, true
     while rest[i] and rest[i]:sub(1, 1) == "-" and rest[i] ~= "-" do
         local flag = rest[i]
         if flag == "--" then
@@ -42,8 +42,7 @@ return cli.command("run [file] [args]...", t("Run a Lua script, or the project's
         elseif flag == "--clear" then
             clear = true
         elseif flag == "--no-lint" then
-            -- Read by the error reporter (luna.cmd.diagnostics.report).
-            require("@std.env").set("LUNA_LINT", "off")
+            lint = false
         elseif flag == "-h" or flag == "--help" then
             ctx:write(ctx:help())
             return 0
@@ -64,12 +63,12 @@ return cli.command("run [file] [args]...", t("Run a Lua script, or the project's
     local args = {}
     for j = i, #rest do args[#args + 1] = rest[j] end
     if watch then
-        require("luna.cmd.run.watch")({file = file, args = args, clear = clear})
+        require("luna.cmd.run.watch")({file = file, args = args, clear = clear, lint = lint})
         return 0
     end
     local argv = {file or project_entry()}
     for _, value in ipairs(args) do argv[#argv + 1] = value end
-    return native.run_script(argv)
+    return native.run_script(argv, {lint = lint})
 end):passthrough()
     :arg("file", t("the script (default: the project's entry)"))
     :arg("args", t("the script's arguments (in `arg` and `...`)"))

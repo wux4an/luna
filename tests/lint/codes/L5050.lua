@@ -8,3 +8,8 @@ for i = 1, 3 do
     local f = function() line = line .. i end
     f()
 end
+for _, w in ipairs({"a"}) do
+    local s = w
+    s = s .. "!"
+    print(s)
+end

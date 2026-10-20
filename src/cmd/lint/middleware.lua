@@ -31,12 +31,16 @@ function middleware.project(root)
     return (require("luna.cmd.lib.config").load(root))
 end
 
+-- After a failure, the linter gets this long (seconds) and files this
+-- large (bytes) at most: an error is never held up by its explanation.
+local EXPLAIN_TIMEOUT, EXPLAIN_SIZE = 10, 512 * 1024
+
 -- The diagnostics of `file` and the modules it requires, at the project's
 -- levels; nil when LuaLS fails (the middleware then says nothing).
-local function check(file, project)
+local function check(file, project, timeout)
     local levels = require("luna.cmd.lint.levels").resolve(project and project.lint.levels)
     return (require("luna.cmd.lint.engine").run({paths = {file}, project = project, levels = levels,
-        language = t.language, closure = true}))
+        language = t.language, closure = true, timeout = timeout}))
 end
 
 ---Before `luna build`: lints the program (the entry and what it requires).
@@ -76,7 +80,9 @@ end
 ---@return string[] notes
 function middleware.explain(file, line, project)
     local notes = {}
-    for _, d in ipairs(check(file, project) or {}) do
+    local info = fs.stat(file)
+    if not info or info.size > EXPLAIN_SIZE then return notes end
+    for _, d in ipairs(check(file, project, EXPLAIN_TIMEOUT) or {}) do
         if d.file == fs.absolute(file) and d.line == line and d.code then
             local entry = codes.get(d.code)
             notes[#notes + 1] = t("found by the linter: {code} {name}: {message}", {code = d.code,

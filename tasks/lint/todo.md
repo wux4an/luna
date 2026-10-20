@@ -34,4 +34,4 @@ commit; every new code with its explanation and fixture.
 - [x] **T9: the middleware** (`luna build`, `luna run`/`test` on failure, `LUNA_LINT`, `--no-lint`, `[lint] enabled`)
 - [x] **T10: dogfooding** (`luna lint` on this repository; its errors fixed)
 - [x] **T11: docs** (`docs/errors.md` generated and checked, AGENTS.md, README, the spec)
-- [ ] Adversarial review of the whole lint work (fresh context), cross-model offer; then the plan goes to tasks/archive/lint/
+- [x] Adversarial review of the whole lint work (fresh context): fixed with tests (the spec's decision 10)

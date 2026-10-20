@@ -47,11 +47,19 @@ local function source_lines(path)
     return lines
 end
 
--- A source line as shown (tabs expanded) and the shown width of its first
--- `bytes` bytes.
-local function shown(line) return (line:gsub("\t", TAB)) end
+-- A source line as shown: tabs expanded, control characters as text (`^[`
+-- for ESC, `<U+009B>` for a C1 control) so a file never moves the cursor.
+local function shown(line)
+    return (line:gsub("\t", TAB):gsub("[%z\1-\8\11-\31\127]", function(c)
+        return c == "\127" and "^?" or "^" .. string.char(c:byte() + 64)
+    end):gsub("\194([\128-\159])", function(c) return ("<U+%04X>"):format(c:byte()) end))
+end
+
+-- The shown width of a line's first `bytes` bytes (bytes that are not
+-- UTF-8 count one column each).
 local function width_of(line, bytes)
-    return utf8.width((line:sub(1, bytes):gsub("\t", TAB)))
+    local text = shown(line:sub(1, bytes))
+    return utf8.width(text) or #text
 end
 
 ---The diagnostic in rustc's layout, ending with a newline.
@@ -143,6 +151,13 @@ function render.short(d, opts)
     return ("%s%s%s: %s"):format(where, d.level, d.code and "[" .. d.code .. "]" or "", d.message)
 end
 
+-- A list as a JSON array even when empty (`{}` would be an object).
+local function json_list(list)
+    local out = require("@std.json").array()
+    for i, v in ipairs(list) do out[i] = v end
+    return out
+end
+
 ---One JSON object, on one line.
 ---@param d table
 ---@param opts? {display?: string}
@@ -153,7 +168,8 @@ function render.json(d, opts)
     return require("@std.json").encode({
         file = d.file and (opts.display or d.file), line = d.line, column = d.column,
         end_line = d.end_line or d.line, end_column = d.end_column, level = d.level, code = d.code,
-        name = d.name, message = d.message, help = d.help, notes = d.notes,
+        name = d.name, message = d.message, help = d.help and json_list(d.help),
+        notes = d.notes and json_list(d.notes),
     })
 end
 

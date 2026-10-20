@@ -9,8 +9,9 @@ local t = require("luna.cmd.lib.i18n")
 
 local engine = {}
 
--- Directories never linted (build outputs, fetched sources, hidden ones).
-local IGNORE = {"build", "deps", ".*"}
+-- Directories never linted: build outputs and fetched sources at the
+-- top of the checked directory (`/`: anchored there), hidden ones anywhere.
+local IGNORE = {"/build", "/deps", ".*"}
 
 -- LuaLS's language for its messages, from luna's.
 local LUALS_LOCALES = {es = "es-419", pt = "pt-br", ["pt-BR"] = "pt-br", ["zh-CN"] = "zh-cn", ["zh-TW"] = "zh-tw", ja = "ja-jp"}
@@ -36,11 +37,49 @@ local function module_paths(dir, entry_dir)
     return {prefix .. "?.lua", prefix .. "lib/?.lua"}
 end
 
+-- A pattern of `[lint] exclude` (gitignore's, simplified) as a Lua
+-- pattern: `*` within a name, `?` one character, `**` any depth.
+local function glob(p)
+    return (p:gsub("[%^%$%(%)%%%.%[%]%+%-]", "%%%0"):gsub("%*%*/?", "\1"):gsub("%*", "[^/]*"):gsub("%?", "[^/]")
+        :gsub("\1", ".-"))
+end
+
+-- Whether `rel` (a path relative to the project's root) is under one of
+-- `[lint] exclude`'s patterns: one with a `/` is anchored at the root
+-- (`src/vendor`), one without matches any name (`vendor`, `*.gen.lua`).
+local function excluded(rel, patterns)
+    for _, p in ipairs(patterns or {}) do
+        p = p:gsub("^/", ""):gsub("/%*%*$", ""):gsub("/$", "")
+        local pattern = glob(p)
+        if p:find("/", 1, true) then
+            if rel:match("^" .. pattern .. "$") or rel:match("^" .. pattern .. "/") then return true end
+        else
+            for part in rel:gmatch("[^/]+") do
+                if part:match("^" .. pattern .. "$") then return true end
+            end
+        end
+    end
+    return false
+end
+
+-- The lines of a file (without their line ends), read once per run.
+local function lines_of(cache, file)
+    local lines = cache[file]
+    if not lines then
+        lines = {}
+        for line in ((require("@std.fs").read(file) or "") .. "\n"):gmatch("([^\n]*)\n") do
+            lines[#lines + 1] = (line:gsub("\r$", ""))
+        end
+        cache[file] = lines
+    end
+    return lines
+end
+
 ---Lints `paths` (files or directories): every diagnostic whose lint is not
 ---"allow", sorted by file and line, each `{file, line, column, end_line,
----end_column, code, name, group, level, message}`; nil and a message (and
+---end_column, code, name, group, level, message, fix}` (columns in bytes); nil and a message (and
 ---a code) when LuaLS cannot run.
----@param opts {paths: string[], levels: table<string, string>, project?: table, language?: string, closure?: boolean} `closure`: a file's required modules are reported too
+---@param opts {paths: string[], levels: table<string, string>, project?: table, language?: string, closure?: boolean, timeout?: number} `closure`: a file's required modules are reported too; `timeout`: seconds for LuaLS
 ---@return table[]? diagnostics
 ---@return string? message
 ---@return string? code
@@ -51,19 +90,25 @@ function engine.run(opts)
         -- knew before luna's plugin registered its own (xx50+), and would
         -- drop the whole table for one of ours.
         local entry = codes.get(name)
-        if tonumber(entry.code:sub(3)) < 50 then statuses[name] = level == "allow" and "None!" or "Any!" end
+        -- (L1000 is LuaLS's parser errors, which are no diagnostic of its own.)
+        local n = tonumber(entry.code:sub(3))
+        if n < 50 and entry.code ~= "L1000" then statuses[name] = level == "allow" and "None!" or "Any!" end
     end
     local lint = opts.project and opts.project.lint or {}
     local ignore = {}
     for _, dir in ipairs(IGNORE) do ignore[#ignore + 1] = dir end
     for _, pattern in ipairs(lint.exclude or {}) do ignore[#ignore + 1] = pattern end
-    local entry_dir = opts.project and (opts.project.root .. "/" .. opts.project.build.entry):match("^(.*)/[^/]*$")
-    local found = {}
+    local root = opts.project and opts.project.root
+    local entry_dir = root and (root .. "/" .. opts.project.build.entry):match("^(.*)/[^/]*$")
+    local found, seen, sources = {}, {}, {}
     for _, path in ipairs(opts.paths) do
         local absolute = fs.absolute(path)
         local info = absolute and fs.stat(absolute)
         if not info then return nil, t("cannot read {path}", {path = path}), "E0611" end
         local dir = info.type == "dir" and absolute or absolute:match("^(.*)/[^/]*$")
+        -- In a project the workspace is its root (luals.check's `root`):
+        -- modules are found from there, for src/, tests/ and lib/ alike.
+        if root and (dir == root or dir:sub(1, #root + 1) == root .. "/") then dir = root end
         -- luna's own @std (a source tree next to this luna): checked
         -- against its sources, not the installed copy of itself.
         local std = fs.realpath(require("luna.internal").prefix() .. "/src/std")
@@ -72,15 +117,21 @@ function engine.run(opts)
         local diagnostics, err = luals.check(absolute, {std_source = std_source,
             paths = module_paths(dir, entry_dir or dir), globals = lint.globals, ignore = ignore,
             statuses = statuses, locale = LUALS_LOCALES[opts.language or ""] or "en-us",
-            closure = opts.closure,
+            closure = opts.closure, root = root, timeout = opts.timeout,
         })
         if not diagnostics then return nil, err, "E0002" end
         for _, d in ipairs(diagnostics) do
-            local entry = codes.get(d.code)
-            local level = entry and opts.levels[entry.name] or "warn"
-            if level ~= "allow" then
-                d.name, d.code = d.code, entry and entry.code
-                d.group, d.level = entry and entry.group, level
+            -- A name the registry does not have is one of LuaLS's parser
+            -- errors (miss-symbol, miss-end…): L1000 parse-error.
+            local entry = codes.get(d.code) or codes.get("parse-error")
+            local level = opts.levels[entry.name] or "deny"
+            local rel = root and d.file:sub(1, #root + 1) == root .. "/" and d.file:sub(#root + 2)
+            local key = ("%s:%d:%d:%s:%s"):format(d.file, d.line, d.column, d.code, d.message)
+            if level ~= "allow" and not seen[key] and not (rel and excluded(rel, lint.exclude)) then
+                seen[key] = true
+                d.name = entry.code == "L1000" and "parse-error" or d.code
+                d.code, d.group, d.level = entry.code, entry.group, level
+                require("luna.cmd.lint.columns").convert(d, lines_of(sources, d.file))
                 found[#found + 1] = d
             end
         end

@@ -18,11 +18,13 @@ return function(uri, callback)
         local positive = (literal[1] == true) == (op == "==")
         local text = lint.text(uri, other)
         local better = positive and text or (other.type:match("^get") and "not " .. text or "not (" .. text .. ")")
+        -- Fixed only as a whole condition (if, elseif, while, until): there
+        -- a boolean that may be nil reads the same both ways, and nothing
+        -- follows on its line but a keyword.
         local parent = source.parent
-        local op2 = parent and parent.op and parent.op.type
-        local safe = not (parent and (parent.type == "unary" or (parent.type == "binary" and op2 ~= "and" and op2 ~= "or")))
+        local safe = parent and parent.filter == source
         callback({start = source.start, finish = source.finish,
             message = lint.message("bool-comparison", tostring(literal[1]), better),
-            data = safe and {fix = better} or nil})
+            data = safe and {fix = better, text = lint.text(uri, source)} or nil})
     end)
 end
