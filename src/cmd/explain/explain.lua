@@ -8,12 +8,17 @@ local t = require("luna.cmd.lib.i18n")
 
 -- The band of the code (red for errors, yellow for warnings, magenta for
 -- lints), its name and its summary.
+-- A code's summary, and why it is retired when it is.
+local function summary_of(entry)
+    return entry.summary .. (entry.retired and " (retired: " .. entry.retired .. ")" or "")
+end
+
 local BANDS = {error = "red", warning = "yellow", lint = "magenta"}
 local function heading(entry, depth, width)
     local color = require("@std.color")
     -- Black on the band: a terminal's red, yellow or magenta may be light
     -- or dark, and black reads on both (white does not on a light one).
-    local summary = require("luna.cmd.lib.markdown").render(entry.summary, {margin = 2, width = width, depth = depth})
+    local summary = require("luna.cmd.lib.markdown").render(summary_of(entry), {margin = 2, width = width, depth = depth})
     return "  " .. color.paint(" " .. entry.code .. " ", {fg = "black", bg = BANDS[entry.kind], bold = true}, depth)
         .. " " .. color.paint(entry.name, {bold = true}, depth)
         .. (entry.group and color.paint(" (" .. entry.group .. ", " .. (entry.level or "") .. ")", {dim = true}, depth) or "")
@@ -32,7 +37,7 @@ return function(key, out, err)
     local tty = require("@std.tty")
     if not tty.is_terminal(out) then
         -- Piped or redirected: the Markdown itself, as rustc --explain.
-        out:write(("%s %s: %s\n\n%s"):format(entry.code, entry.name, entry.summary, entry.explain))
+        out:write(("%s %s: %s\n\n%s"):format(entry.code, entry.name, summary_of(entry), entry.explain))
         return 0
     end
     local columns = tty.size(out)

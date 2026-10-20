@@ -65,9 +65,11 @@ test("--list: every lint with its group and level", function()
     local r = lint("clean", {"--list"})
     local count = 0
     for _, entry in ipairs(codes.all()) do
-        if entry.kind == "lint" then
+        if entry.kind == "lint" and not entry.retired then
             count = count + 1
             test.ok(r.stdout:find(entry.code .. "  " .. entry.name, 1, true), entry.code)
+        elseif entry.retired then
+            test.ok(not r.stdout:find(entry.code, 1, true), entry.code .. " is retired")
         end
     end
     test.ok(count >= 63, count)

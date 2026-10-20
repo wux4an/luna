@@ -2589,6 +2589,8 @@ local result
 
 *an `assert` of a value that cannot be false or nil* · group `complexity`, `warn` by default
 
+**Retired:** LuaLS 3.19 does not have this diagnostic (it is commented out of its list).
+
 The checker knows the value is always truthy: the `assert` checks
 nothing.
 
