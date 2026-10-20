@@ -67,9 +67,18 @@ local function write(file, text)
     if not ok then ui.fail("fmt", err, "E0001") end
 end
 
+-- A file's text in luna's style: the formatter's result (or `original`
+-- when it changed nothing), its leading requires sorted when the style
+-- says so.
+local function final(result, original, luna)
+    local text = result.text or original
+    if luna.sort_requires then text = require("luna.cmd.fmt.requires")(text) end
+    return text
+end
+
 -- `-`: stdin formatted to stdout (what does not format comes back as it
 -- was, and the problem goes to stderr).
-local function stdin(options)
+local function stdin(options, luna)
     local text = io.stdin:read("*a") or ""
     local dir = assert(fs.temp_dir())
     local file = dir .. "/stdin.lua"
@@ -78,7 +87,7 @@ local function stdin(options)
     fs.remove(dir, {recursive = true})
     if not results then ui.fail("fmt", err, "E0002") end
     local result = results[file]
-    io.stdout:write(result.text or text)
+    io.stdout:write(PROBLEMS[result.status] and text or final(result, text, luna))
     io.stdout:flush()
     if PROBLEMS[result.status] then
         ui.error(PROBLEMS[result.status][2]("-"), PROBLEMS[result.status][1])
@@ -95,8 +104,8 @@ local function fmt(options)
         if not project then ui.fail("fmt", err, code) end
     end
     local style = require("luna.cmd.fmt.style")
-    local formatter = style.resolve(project and project.fmt)
-    if #options.paths == 1 and options.paths[1] == "-" then return stdin(formatter) end
+    local formatter, luna = style.resolve(project and project.fmt)
+    if #options.paths == 1 and options.paths[1] == "-" then return stdin(formatter, luna) end
 
     local paths = #options.paths > 0 and options.paths or {root and from_cwd(root) or "."}
     local files = collect(paths, root, project and project.fmt.exclude)
@@ -105,9 +114,11 @@ local function fmt(options)
     local changed, problems = 0, 0
     for _, file in ipairs(files) do
         local result = results[file]
-        if result.status == "ok" then
+        local original = not PROBLEMS[result.status] and fs.read(file)
+        local text = original and final(result, original, luna)
+        if text and text ~= original then
             changed = changed + 1
-            if options.check then io.stdout:write(from_cwd(file), "\n") else write(file, result.text) end
+            if options.check then io.stdout:write(from_cwd(file), "\n") else write(file, text) end
         elseif PROBLEMS[result.status] then
             problems = problems + 1
             ui.error(PROBLEMS[result.status][2](from_cwd(file)), PROBLEMS[result.status][1])

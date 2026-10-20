@@ -90,3 +90,16 @@ test("a link's target is rewritten (the link stays); a file keeps its mode", fun
     fs.remove(ext, {recursive = true})
     fs.remove(dir, {recursive = true})
 end)
+
+test("sort_requires: the leading requires sorted; off in [fmt]", function()
+    local source = 'local json = require("@std.json")\nlocal fs = require("@std.fs")\nprint(json, fs)\n'
+    local dir = tree({["a.lua"] = source})
+    local r = luna(dir, {"fmt", "--check"})
+    test.eq(r.stdout, "a.lua\nluna fmt: 1 of 1 file(s) would change\n")
+    luna(dir, {"fmt"})
+    test.eq(fs.read(dir .. "/a.lua"), 'local fs = require("@std.fs")\nlocal json = require("@std.json")\nprint(json, fs)\n')
+    fs.remove(dir, {recursive = true})
+    dir = tree({["Luna.toml"] = PROJECT .. "\n[fmt]\nsort_requires = false\n", ["a.lua"] = source})
+    test.eq(luna(dir, {"fmt", "--check"}).code, 0)
+    fs.remove(dir, {recursive = true})
+end)
