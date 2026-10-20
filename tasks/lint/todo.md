@@ -26,7 +26,7 @@ commit; every new code with its explanation and fixture.
   - Verify: fixtures per lint code.
 - [x] **T6: luna's own lints** (src/luals/plugin.lua, src/luals/core/diagnostics/*, the `xx50+` codes)
   - Verify: a fixture per lint that fires and one that must not.
-- [ ] **T7: the cache**
+- [x] **T7: the cache**
   - Verify: a second `luna lint` of an unchanged project starts no LuaLS.
 - [ ] **T8: `--fix`**
   - Verify: `.fixed.lua` per fixable lint; a second lint finds nothing fixable.

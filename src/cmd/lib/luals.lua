@@ -67,6 +67,59 @@ function luals.settings(home, opts)
     return settings
 end
 
+-- A value as text with its keys sorted: the same settings give the same
+-- text whatever the order pairs() walks them in.
+local function canonical(value)
+    if type(value) ~= "table" then return json.encode(value) end
+    local keys = {}
+    for k in pairs(value) do keys[#keys + 1] = k end
+    table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+    local parts = {}
+    for _, k in ipairs(keys) do parts[#parts + 1] = json.encode(tostring(k)) .. ":" .. canonical(value[k]) end
+    return "{" .. table.concat(parts, ",") .. "}"
+end
+
+-- Whether a directory's name is one of `ignore`'s patterns that name a
+-- directory alone (`build`, `.*`): the cache key skips it as LuaLS does.
+-- Other patterns are not skipped: they only add inputs to the key.
+local function ignored(name, ignore)
+    for _, pattern in ipairs(ignore or {}) do
+        if pattern == name or (pattern == ".*" and name:sub(1, 1) == ".") then return true end
+    end
+    return false
+end
+
+-- The cache key of a check: luna and LuaLS (their files' sizes and
+-- mtimes, as luna build's cache does for the runtime), the settings and
+-- the language, and the content of every Lua file the check can read (the
+-- whole directory: a file's diagnostics depend on the modules it uses).
+-- Nil when the check reads modules outside `dir` (a `..` in `paths`).
+local function cache_key(home, dir, settings, locale)
+    for _, p in ipairs(settings["runtime.path"]) do
+        if p:find("..", 1, true) then return nil end
+    end
+    local exe = fs.stat(internal.self_exe())
+    if not exe then return nil end
+    local parts = {"luna-lint-1", version_of(home), locale, canonical(settings), exe.size .. ":" .. exe.mtime}
+    for entry in fs.walk(home .. "/luna") do
+        local info = entry.type == "file" and fs.stat(entry.path)
+        if info then parts[#parts + 1] = entry.path .. ":" .. info.size .. ":" .. info.mtime end
+    end
+    local ignore = settings["workspace.ignoreDir"]
+    for entry in fs.walk(dir) do
+        if entry.err then return nil end
+        if entry.type == "dir" and ignored(entry.name, ignore) then
+            entry:skip()
+        elseif entry.type == "file" and (entry.name:match("%.lua$") or entry.name:match("^%.luarc%.jsonc?$")) then
+            local text = fs.read(entry.path)
+            if not text then return nil end
+            parts[#parts + 1] = entry.path
+            parts[#parts + 1] = text
+        end
+    end
+    return internal.sha256(table.concat(parts, "\0"))
+end
+
 local function from_uri(uri)
     return (uri:gsub("^file://", ""):gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end))
 end
@@ -80,53 +133,9 @@ local function last_line(result)
     return last or ""
 end
 
----The diagnostics of `path` (a directory: every Lua file under it; a
----file: that file, with its directory's modules), sorted by file and
----line: `{file, line, column, code, severity, message}` (lines and columns
----from 1); nil and a message when LuaLS cannot run or its report cannot
----be read.
----@param path string
----@param opts? {paths?: string[], globals?: string[], ignore?: string[], statuses?: table<string, string>, timeout?: number, locale?: string} the settings (see `luals.settings`), `timeout`: seconds (default 600), `locale`: LuaLS's language for its messages (en-us, es-419, pt-br…)
----@return table[]? diagnostics
----@return string? message
-function luals.check(path, opts)
-    opts = opts or {}
-    local home, err = luals.home()
-    if not home then return nil, err end
-    local absolute = fs.absolute(path)
-    local info = absolute and fs.stat(absolute)
-    if not info then return nil, t("cannot read {path}", {path = path}) end
-    local dir, only = absolute, nil
-    if info.type ~= "dir" then
-        dir, only = absolute:match("^(.*)/[^/]*$"), absolute
-    end
-    local run, meta = workspace(home)
-    if not run then return nil, meta end
-    local config = run .. "/config.json"
-    local ok, write_err = fs.write(config, json.encode(luals.settings(home, opts)))
-    if not ok then
-        fs.remove(run, {recursive = true})
-        return nil, write_err
-    end
-    local result, run_err = process.run({home .. "/bin/lua-language-server", "--check=" .. dir,
-        "--check_format=json", "--checklevel=Hint", "--configpath=" .. config,
-        "--logpath=" .. run, "--metapath=" .. meta, "--locale=" .. (opts.locale or "en-us")},
-        {timeout = opts.timeout or 600})
-    local report = fs.read(run .. "/check.json")
-    fs.remove(run, {recursive = true})
-    if not result then return nil, run_err end
-    if result.timed_out then
-        return nil, t("LuaLS did not finish in {seconds} s", {seconds = opts.timeout or 600})
-    end
-    -- --check exits 1 when it found problems, 0 when it found none.
-    if not report or (result.code ~= 0 and result.code ~= 1) then
-        return nil, t("LuaLS failed (exit code {code}): {output}", {code = tostring(result.code),
-            output = last_line(result)})
-    end
-    local decoded, decode_err = json.decode(report)
-    if type(decoded) ~= "table" then
-        return nil, t("LuaLS's report cannot be read: {message}", {message = tostring(decode_err)})
-    end
+-- LuaLS's report (uri -> diagnostics) as luna's list, only `only`'s when
+-- it is a file, sorted by file and line.
+local function report(decoded, only)
     local diagnostics = {}
     for uri, list in pairs(decoded) do
         local file = from_uri(uri)
@@ -145,6 +154,69 @@ function luals.check(path, opts)
         return a.column < b.column
     end)
     return diagnostics
+end
+
+---The diagnostics of `path` (a directory: every Lua file under it; a
+---file: that file, with its directory's modules), sorted by file and
+---line: `{file, line, column, code, severity, message}` (lines and columns
+---from 1); nil and a message when LuaLS cannot run or its report cannot
+---be read. A check of unchanged files with the same settings reads the
+---cached report and starts no LuaLS (`cache = false`: always run it).
+---@param path string
+---@param opts? {paths?: string[], globals?: string[], ignore?: string[], statuses?: table<string, string>, timeout?: number, locale?: string, cache?: boolean} the settings (see `luals.settings`), `timeout`: seconds (default 600), `locale`: LuaLS's language for its messages (en-us, es-419, pt-br…)
+---@return table[]? diagnostics
+---@return string? message
+function luals.check(path, opts)
+    opts = opts or {}
+    local home, err = luals.home()
+    if not home then return nil, err end
+    local absolute = fs.absolute(path)
+    local info = absolute and fs.stat(absolute)
+    if not info then return nil, t("cannot read {path}", {path = path}) end
+    local dir, only = absolute, nil
+    if info.type ~= "dir" then
+        dir, only = absolute:match("^(.*)/[^/]*$"), absolute
+    end
+    local settings = luals.settings(home, opts)
+    local locale = opts.locale or "en-us"
+    local cache = require("luna.cmd.build.runtime").cache_dir()
+    local key = opts.cache ~= false and cache and cache_key(home, dir, settings, locale)
+    local cached = key and cache .. "/luals/lint-" .. key .. ".json"
+    local decoded = cached and fs.is_file(cached) and json.decode(fs.read(cached) or "")
+    if type(decoded) == "table" then return report(decoded, only) end
+
+    local run, meta = workspace(home)
+    if not run then return nil, meta end
+    local config = run .. "/config.json"
+    local ok, write_err = fs.write(config, json.encode(settings))
+    if not ok then
+        fs.remove(run, {recursive = true})
+        return nil, write_err
+    end
+    local result, run_err = process.run({home .. "/bin/lua-language-server", "--check=" .. dir,
+        "--check_format=json", "--checklevel=Hint", "--configpath=" .. config,
+        "--logpath=" .. run, "--metapath=" .. meta, "--locale=" .. locale},
+        {timeout = opts.timeout or 600})
+    local text = fs.read(run .. "/check.json")
+    fs.remove(run, {recursive = true})
+    if not result then return nil, run_err end
+    if result.timed_out then
+        return nil, t("LuaLS did not finish in {seconds} s", {seconds = opts.timeout or 600})
+    end
+    -- --check exits 1 when it found problems, 0 when it found none.
+    if not text or (result.code ~= 0 and result.code ~= 1) then
+        return nil, t("LuaLS failed (exit code {code}): {output}", {code = tostring(result.code),
+            output = last_line(result)})
+    end
+    local decode_err
+    decoded, decode_err = json.decode(text)
+    if type(decoded) ~= "table" then
+        return nil, t("LuaLS's report cannot be read: {message}", {message = tostring(decode_err)})
+    end
+    -- Written atomically: a check running at the same time reads the
+    -- whole report or none. A cache that cannot be written is no error.
+    if cached then fs.write(cached, text, {atomic = true}) end
+    return report(decoded, only)
 end
 
 ---Runs one of luna's scripts inside LuaLS (its Lua 5.5 with bee.lua,
