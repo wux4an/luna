@@ -64,7 +64,12 @@ function engine.run(opts)
         local info = absolute and fs.stat(absolute)
         if not info then return nil, t("cannot read {path}", {path = path}), "E0611" end
         local dir = info.type == "dir" and absolute or absolute:match("^(.*)/[^/]*$")
-        local diagnostics, err = luals.check(absolute, {
+        -- luna's own @std (a source tree next to this luna): checked
+        -- against its sources, not the installed copy of itself.
+        local std = fs.realpath(require("luna.internal").prefix() .. "/src/std")
+        local real = absolute and fs.realpath(absolute)
+        local std_source = std and real and (real == std or real:sub(1, #std + 1) == std .. "/") and std or nil
+        local diagnostics, err = luals.check(absolute, {std_source = std_source,
             paths = module_paths(dir, entry_dir or dir), globals = lint.globals, ignore = ignore,
             statuses = statuses, locale = LUALS_LOCALES[opts.language or ""] or "en-us",
             closure = opts.closure,

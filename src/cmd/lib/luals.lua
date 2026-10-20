@@ -48,9 +48,10 @@ end
 ---the checked directory: `?.lua` and `lib/?.lua` by default). `globals`:
 ---names a host defines; `ignore`: directories left out (gitignore
 ---patterns); `statuses`: a diagnostic's name -> "Any!" (checked) or
----"None!" (not).
+---"None!" (not); `std_source`: luna's own src/std, when it is what is
+---checked.
 ---@param home string
----@param opts? {paths?: string[], globals?: string[], ignore?: string[], statuses?: table<string, string>}
+---@param opts? {paths?: string[], globals?: string[], ignore?: string[], statuses?: table<string, string>, std_source?: string}
 ---@return table
 function luals.settings(home, opts)
     opts = opts or {}
@@ -63,6 +64,11 @@ function luals.settings(home, opts)
         -- `_` and `_name` mark a value kept on purpose (L3001's advice).
         ["diagnostics.unusedLocalExclude"] = {"_*"},
     }
+    if opts.std_source then
+        -- luna's own @std checked: its sources are the modules, no library.
+        settings["workspace.library"] = nil
+        settings["runtime.pluginArgs"] = {"--std-source=" .. opts.std_source}
+    end
     if opts.globals and #opts.globals > 0 then settings["diagnostics.globals"] = opts.globals end
     if opts.ignore and #opts.ignore > 0 then settings["workspace.ignoreDir"] = opts.ignore end
     if opts.statuses then settings["diagnostics.neededFileStatus"] = opts.statuses end
@@ -257,7 +263,7 @@ function luals.check(path, opts)
     local checked = dir
     if copied then
         checked = run .. "/workspace"
-        for _, file in ipairs(files) do
+        for _, file in ipairs(files --[[@as string[] ]]) do
             local copy = checked .. file:sub(#dir + 1)
             local text = fs.read(file)
             local made, copy_err = text and fs.write(copy, text, {parents = true})

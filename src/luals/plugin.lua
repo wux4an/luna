@@ -3,25 +3,52 @@
 -- `require("std.x")` is `require("@std.x")`, as luna's runtime aliases it;
 -- `@std.x` itself resolves from the library next to this file
 -- (luna/library/@std/x.lua). Internal parts have no `std.` alias.
+--
+-- Checking luna's own @std (`--std-source=<src/std>` in its arguments),
+-- the modules resolve to their sources (`@std.fs` -> fs/fs.lua,
+-- `@std.http.server` -> http/server.lua) and luna gives no library: LuaLS
+-- sees each module once.
 local furi = require("file-uri")
 
 local here = debug.getinfo(1, "S").source:sub(2):match("^(.*)/[^/]*$")
 local LIBRARY = here .. "/library"
 
----@diagnostic disable-next-line: lowercase-global
-function ResolveRequire(_, name)
-    local module = name:match("^std%.(.+)$")
-    -- Names only (a.b.c), and never an internal part: those have no std.
-    -- alias (only @std code may require them, as @std.x.internal.y).
-    if not module or not module:match("^[%w_]+$") and not module:match("^[%w_]+%.[%w_.]*[%w_]$")
-        or module:find("..", 1, true) or ("." .. module .. "."):find(".internal.", 1, true) then
+local _, _, args = ...
+local SOURCE
+for _, arg in ipairs(type(args) == "table" and args or {}) do
+    SOURCE = type(arg) == "string" and arg:match("^%-%-std%-source=(.+)$") or SOURCE
+end
+-- For luna's lints (luna.lint), which ask where @std lives.
+package.loaded["luna.std_source"] = SOURCE or false
+
+-- The file of @std's module `module` (`fs`, `http.server`), or nil.
+local function std_file(module)
+    if not module:match("^[%w_]+$") and not module:match("^[%w_]+%.[%w_.]*[%w_]$") or module:find("..", 1, true) then
         return nil
     end
-    local file = LIBRARY .. "/@std/" .. module:gsub("%.", "/") .. ".lua"
+    local file
+    if SOURCE then
+        local first, rest = module:match("^([%w_]+)%.?(.*)$")
+        file = SOURCE .. "/" .. first .. "/" .. (rest == "" and first or rest:gsub("%.", "/")) .. ".lua"
+    else
+        file = LIBRARY .. "/@std/" .. module:gsub("%.", "/") .. ".lua"
+    end
     local handle = io.open(file, "rb")
     if not handle then return nil end
     handle:close()
-    return {furi.encode(file)}
+    return file
+end
+
+---@diagnostic disable-next-line: lowercase-global
+function ResolveRequire(_, name)
+    local alias = name:match("^std%.(.+)$")
+    -- `std.x`: names only, and never an internal part (those have no std.
+    -- alias: only @std code may require them, as @std.x.internal.y).
+    if alias and ("." .. alias .. "."):find(".internal.", 1, true) then return nil end
+    -- `@std.x` is LuaLS's own business (the library), but in luna's source.
+    local module = alias or (SOURCE and name:match("^@std%.(.+)$"))
+    local file = module and std_file(module)
+    return file and {furi.encode(file)} or nil
 end
 
 -- luna's own lints (docs/specs/luna-lint.md): each a module of
