@@ -2,14 +2,14 @@
 -- lib/luna/tools/luals/, it runs with an empty environment, checks, and
 -- runs luna's own scripts with its formatter.
 -- binaries.sh: skip (drives the installed LuaLS, not a module)
-local env = require("@std.env")
 local fs = require("@std.fs")
 local json = require("@std.json")
 local process = require("@std.process")
 local test = require("@std.test")
 
-local LUNA = os.getenv("LUNA") or assert(env.executable())
-local PREFIX = assert(fs.absolute(LUNA)):match("^(.*)/[^/]*$")
+-- The prefix luna finds for itself (it walks up from its directory): the
+-- test runs in a child of the luna under test.
+local PREFIX = require("luna.internal").prefix()
 local HOME = PREFIX .. "/lib/luna/tools/luals"
 local LUALS = HOME .. "/bin/lua-language-server"
 local DIR = assert(fs.temp_dir())
