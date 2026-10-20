@@ -527,6 +527,7 @@ end)
 
 test.describe("languages", function()
     local i18n = require("@std.i18n")
+    local check = require("@std.i18n.check")
     local ES = {LANG = "es_ES.UTF-8", LC_ALL = false, LC_MESSAGES = false}
 
     test("errors in the environment's language", function()
@@ -573,7 +574,7 @@ test.describe("languages", function()
     end)
 
     test("the catalogs fit and cover every text", function()
-        test.eq(i18n.check(dofile("src/std/cli/internal/locales.lua"), {source = "src/std/cli"}), {})
+        test.eq(check(dofile("src/std/cli/internal/locales.lua"), {source = "src/std/cli"}), {})
     end)
 end)
 
