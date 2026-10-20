@@ -40,6 +40,8 @@
 
 
 static const char *string_constant(const Proto *p, int index) {
+    if (index < 0 || index >= p->sizek)
+        return NULL;
     const TValue *k = &p->k[index];
     return ttisstring(k) ? svalue(k) : NULL;
 }
@@ -78,6 +80,12 @@ static void append(lua_State *L, int list, const char *name, int line) {
 static void scan(lua_State *L, const Proto *p, int requires, int dynamic) {
     for (int pc = 0; pc < p->sizecode; ++pc) {
         Instruction i = p->code[pc];
+        /* SETLIST with C = 0 keeps its count in the next word: not an
+         * instruction (a table of more than 25550 items has one). */
+        if (GET_OPCODE(i) == OP_SETLIST && GETARG_C(i) == 0) {
+            ++pc;
+            continue;
+        }
         if (GET_OPCODE(i) != OP_GETGLOBAL)
             continue;
         const char *global = string_constant(p, GETARG_Bx(i));
@@ -167,6 +175,10 @@ static void scan_embed(lua_State *L, const Proto *p, const unsigned char *up, in
         Instruction i = p->code[pc];
         OpCode op = GET_OPCODE(i);
         int a = GETARG_A(i);
+        if (op == OP_SETLIST && GETARG_C(i) == 0) { /* its count is the next word */
+            ++pc;
+            continue;
+        }
         if (op == OP_GETGLOBAL && embed_require(p, pc)) {
             clear(reg, a, MAX_REGISTERS - 1);
             reg[a] = 1;
@@ -186,7 +198,7 @@ static void scan_embed(lua_State *L, const Proto *p, const unsigned char *up, in
             if (key && (strcmp(key, "files") == 0 || strcmp(key, "file") == 0))
                 embed_declaration(L, p, pc, key, embeds, errors);
         }
-        if (op == OP_CLOSURE) {
+        if (op == OP_CLOSURE && GETARG_Bx(i) < (unsigned)p->sizep) {
             const Proto *child = p->p[GETARG_Bx(i)];
             unsigned char captured[MAX_REGISTERS] = {0};
             for (int k = 0; k < child->nups && pc + 1 + k < p->sizecode; ++k) {

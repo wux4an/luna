@@ -157,3 +157,11 @@ test("embed: other objects with a files field are not declarations", function()
         'local text = io.open("f"):read("*a")'))},
         {"", ""})
 end)
+
+test("a table of 40000 items compiles (SETLIST keeps its count in the next word)", function()
+  local items = {}
+  for i = 1, 40000 do items[i] = "1" end
+  local source = "local t = {" .. table.concat(items, ",") .. '}\nlocal x = require("big")\nreturn t, x\n'
+  local compiled = assert(require("luna.internal").compile(source, "=big"))
+  test.eq(compiled.requires[1].name, "big")
+end)
