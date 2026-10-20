@@ -1,0 +1,174 @@
+luna fmt: the style form
+========================
+
+Each option of the formatter (EmmyLuaCodeStyle, inside LuaLS) with the
+values it takes and a proposal: the prototype's style (StyLua: 2 spaces,
+80 columns, double quotes, parentheses on every call), strict as gofmt
+(the same code always comes out the same way: no "keep" where a choice can
+be made). Write your choice after "answer:" (leave it empty to take the
+proposal), and anything else under "notes:". When it is filled, tell me:
+the answers become docs/specs/luna-fmt.md.
+
+
+A. Which options may a project change in Luna.toml's [fmt]?
+-----------------------------------------------------------
+  1. none: one style for every Lua project (gofmt), [fmt] holds only
+     `exclude` (files fmt leaves alone)
+  2. a few: indent (2|4|tab), width (columns), quotes (double|single)
+  3. any option of this form
+  proposal: 2 (a style per project is common in Lua; the rest stays fixed)
+  answer:
+
+
+B. Basics
+---------
+indent_style                  space | tab
+  proposal: space
+  answer: space
+indent_size                   number of spaces
+  proposal: 2
+  answer: 2
+max_line_length               columns
+  proposal: 80
+  answer: 80
+quote_style                   double | single | none (keep as written)
+  proposal: double (a string with a double quote inside keeps its single quotes)
+  answer: double (a string with a double quote inside keeps its single quotes)
+end_of_line                   lf | crlf | auto
+  proposal: lf
+  answer: lf
+insert_final_newline          true | false
+  proposal: true
+  answer: true
+continuation_indent           number (lines that go on from the previous one)
+  proposal: 2
+  answer: 2
+
+
+C. Tables and calls
+-------------------
+table_separator_style         comma | semicolon | none (keep)
+  proposal: comma
+  answer: comma
+trailing_table_separator      always | never | smart (when the table spans lines) | keep
+  proposal: smart
+  answer: smart
+call_arg_parentheses          always | keep | remove | remove_string_only | remove_table_only
+  (f"x" and f{x} written as f("x") and f({x}), or the other way)
+  proposal: always (the prototype's)
+  answer: always
+break_table_list              smart | never | lazy
+  (a table too long for the line: one field per line)
+  proposal: smart
+  answer: smart
+remove_call_expression_list_finish_comma  true | false
+  proposal: true
+  answer: true
+
+
+D. Spaces
+---------
+space_around_table_field_list               { a = 1 } vs {a = 1}       true | false
+  proposal: false (luna's own code writes {a = 1})
+  answer: true
+space_before_function_open_parenthesis      function f () vs function f()   true | false
+  proposal: false
+  answer: false
+space_before_function_call_open_parenthesis f () vs f()               true | false
+  proposal: false
+  answer: false
+space_before_closure_open_parenthesis       function () vs function()  true | false
+  proposal: false
+  answer: false
+space_inside_function_call_parentheses      f( a ) vs f(a)              true | false
+  proposal: false
+  answer: false
+space_inside_function_param_list_parentheses                          true | false
+  proposal: false
+  answer: false
+space_inside_square_brackets                t[ 1 ] vs t[1]              true | false
+  proposal: false
+  answer: false
+space_around_table_append_operator          t[#t+1] vs t[#t + 1]        true | false
+  proposal: true (t[#t + 1])
+  answer: true
+space_around_math_operator                  a+b vs a + b                true | false | no_space_asym
+  proposal: true
+  answer: true
+space_around_concat_operator                a..b vs a .. b              always | none | no_space_asym
+  proposal: always
+  answer: always
+space_after_comma                           true | false
+  proposal: true
+  answer: true
+space_before_inline_comment                 x = 1 -- note: spaces before "--"   keep | a number
+  proposal: 1
+  answer: 1
+space_after_comment_dash                    --note vs -- note           true | false
+  proposal: true
+  answer: true
+
+
+E. Alignment (aligned columns move whole blocks when one line changes)
+----------------------------------------------------------------------
+align_continuous_assign_statement   local a   = 1 / local bcd = 2     true | false | when_extra_space
+  proposal: false
+  answer: false
+align_continuous_rect_table_field   the same inside tables               true | false | when_extra_space
+  proposal: false
+  answer: false
+align_continuous_inline_comment     comments of consecutive lines lined up   true | false
+  proposal: false
+  answer: false
+align_function_params               a long parameter list wrapped under its first parameter   true | false
+  proposal: false (wrapped lines get the continuation indent)
+  answer: false
+align_call_args                     the same for call arguments          true | false
+  proposal: false
+  answer:
+align_array_table                   true | false | contain_curly
+  proposal: false
+  answer:
+align_if_branch                     true | false
+  proposal: false
+  answer:
+
+
+F. Blank lines
+--------------
+line_space_after_function_statement   blank lines after a function       fixed(N) | min(N) | max(N) | keep
+  proposal: fixed(1)
+  answer:
+line_space_around_block               blank lines at the start and end of a block   fixed(N) | keep
+  proposal: fixed(1) (that is: none inside the block's edges)
+  answer:
+line_space_after_local_or_assign_statement, ..._if_, ..._for_, ..._while_, ..._do_, ..._repeat_,
+..._expression_, ..._comment       max(N) | keep
+  proposal: max(2) (keep the author's blank lines, at most one empty line)
+  answer:
+
+
+G. Other
+--------
+end_statement_with_semicolon        keep | always | never | replace_with_newline | same_line
+  proposal: never (a `;` that separates two statements on a line stays)
+  answer:
+remove_leading_zero_in_float        0.5 vs .5   true | false
+  proposal: false
+  answer:
+keep_indents_on_empty_lines         true | false
+  proposal: false
+  answer:
+auto_collapse_lines                 join lines that fit in the width   true | false
+  proposal: false
+  answer:
+sort requires (StyLua's --sort-requires: the prototype did it; EmmyLuaCodeStyle cannot)
+  1. no
+  2. luna sorts a file's leading block of `local x = require(...)` lines itself
+  proposal: 2
+  answer:
+
+
+H. Anything else you want (or do not want)
+------------------------------------------
+notes: Lo que está vacio es tu proposal. Ojo, todo esto se debe poder modificar por el usuario.
