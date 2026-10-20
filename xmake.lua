@@ -376,7 +376,9 @@ if not in_gen0 then
         add_deps("luna")
         on_build(function (target)
             import("luals", {rootdir = path.join(os.projectdir(), "scripts/xmake")})
-            luals.install(luals.build("x86_64-unknown-linux-musl", path.join(os.projectdir(), "luna")))
+            -- The host's triple: the host bundle's (lib/luna/host/<triple>).
+            local host = path.filename(os.dirs(path.join(os.projectdir(), "lib/luna/host/*"))[1])
+            luals.install(luals.build(host, path.join(os.projectdir(), "luna")))
         end)
 end
 
@@ -402,6 +404,9 @@ task("luals")
         import("core.base.option")
         import("luals", {rootdir = path.join(os.projectdir(), "scripts/xmake")})
         local arch = option.get("arch")
+        if arch ~= "x86_64" and arch ~= "aarch64" and arch ~= "riscv64" then
+            raise("xmake luals: unsupported architecture %s (x86_64, aarch64, riscv64)", tostring(arch))
+        end
         print(luals.build(arch .. "-unknown-linux-musl", path.join(os.projectdir(), "luna")))
     end)
     set_menu({

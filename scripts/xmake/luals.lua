@@ -97,21 +97,38 @@ local function object_name(source)
     return source:gsub("[/%.]", "_") .. ".o"
 end
 
+-- The files of a target's bundle that every object depends on: its
+-- Clang configuration, libc++ and libc (`xmake bundle <arch>` installs them).
+local function bundle_files(triple)
+    local bundle = path.join(os.projectdir(), "lib/luna/targets", triple)
+    local files = {path.join(bundle, "luna.cfg"), path.join(bundle, "usr/lib/libc++.a"), path.join(bundle, "usr/lib/libc.a")}
+    for _, file in ipairs(files) do
+        if not os.isfile(file) then
+            raise("luals: the %s bundle is not installed (missing %s): xmake bundle %s", triple, file, triple:match("^[^-]+"))
+        end
+    end
+    return files
+end
+
 -- Builds LuaLS for `triple` with the luna at `luna`; returns the binary's path.
 function build(triple, luna)
     local root = src_root()
     assert(os.isdir(root), "luals: deps/luals-" .. VERSION .. " is missing (run xmake)")
+    assert(os.isfile(luna), "luals: " .. luna .. " is missing (run xmake)")
     local out = path.join(os.projectdir(), "build", "luals", triple)
     local objdir = path.join(out, "obj")
     os.mkdir(objdir)
     -- The compiler is the backend of gen 0 (luna's frontend changes with
-    -- every edit of its Lua and compiles nothing differently).
+    -- every edit of its Lua and compiles nothing differently), with the
+    -- target's bundle.
     local compiler_mtime = os.mtime(path.join(os.projectdir(), "build/gen0/luna"))
+    for _, file in ipairs(bundle_files(triple)) do compiler_mtime = math.max(compiler_mtime, os.mtime(file)) end
     local list = units(triple)
     local objects, todo = {}, {}
     for _, unit in ipairs(list) do
         local object = path.join(objdir, object_name(unit.source))
-        local argv = {unit.lang == "c" and "cc" or "c++", "--target=" .. triple, "-O2", "-w",
+        -- -DNDEBUG: luamake's release mode, as LuaLS's releases are built.
+        local argv = {unit.lang == "c" and "cc" or "c++", "--target=" .. triple, "-O2", "-DNDEBUG", "-w",
             unit.lang == "c" and "-std=c11" or "-std=c++17"}
         if unit.lang == "c++" and not table.contains(unit.flags, "-frtti") then table.insert(argv, "-fno-rtti") end
         -- Reproducible: no absolute path of this machine reaches the binary.
@@ -134,14 +151,23 @@ function build(triple, luna)
             io.writefile(job.stamp, job.key)
         end, {total = #todo, comax = os.default_njob()})
     end
+    -- Linked again when an object is newer or the link command (the list
+    -- of objects, the flags) changed; stripped to a temporary that is
+    -- renamed, so a failure never leaves a binary that looks current.
     local binary = path.join(out, "lua-language-server")
-    local newest = 0
+    local link_argv = table.join({"c++", "--target=" .. triple, "-static", "-O2", "-pthread"}, objects)
+    local link_stamp = binary .. ".cmd"
+    local link_key = table.concat(link_argv, " ")
+    local newest = compiler_mtime
     for _, object in ipairs(objects) do newest = math.max(newest, os.mtime(object)) end
-    if #todo > 0 or not os.isfile(binary) or os.mtime(binary) < newest then
-        local link = path.join(out, "lua-language-server.tmp")
-        os.execv(luna, table.join({"c++", "--target=" .. triple, "-static", "-O2", "-pthread"}, objects, {"-o", link}))
-        os.execv(luna, {"strip", "-o", binary, link})
-        os.rm(link)
+    if #todo > 0 or not os.isfile(binary) or os.mtime(binary) < newest
+        or not os.isfile(link_stamp) or io.readfile(link_stamp) ~= link_key then
+        local linked, stripped = binary .. ".link.tmp", binary .. ".strip.tmp"
+        os.execv(luna, table.join(link_argv, {"-o", linked}))
+        os.execv(luna, {"strip", "-o", stripped, linked})
+        os.rm(linked)
+        os.mv(stripped, binary)
+        io.writefile(link_stamp, link_key)
     end
     return binary
 end
@@ -180,10 +206,11 @@ function install(binary)
             files["luna/library/" .. target] = file
         end
     end
+    -- A copy is current when it has the source's size and is not older
+    -- (os.cp gives it a new mtime); no file is read on a no-op build.
     for relative, file in pairs(files) do
         local copy = path.join(dest, relative)
-        if not os.isfile(copy) or os.filesize(copy) ~= os.filesize(file)
-            or io.readfile(copy, {encoding = "binary"}) ~= io.readfile(file, {encoding = "binary"}) then
+        if not os.isfile(copy) or os.filesize(copy) ~= os.filesize(file) or os.mtime(copy) < os.mtime(file) then
             os.mkdir(path.directory(copy))
             os.cp(file, copy)
         end
@@ -192,5 +219,11 @@ function install(binary)
         if not files[path.unix(path.relative(copy, dest))] then
             os.rm(copy)
         end
+    end
+    -- Directories left empty, deepest first.
+    local dirs = os.dirs(path.join(dest, "**"))
+    table.sort(dirs, function(a, b) return #a > #b end)
+    for _, dir in ipairs(dirs) do
+        if #os.filedirs(path.join(dir, "*")) == 0 then os.rmdir(dir) end
     end
 end

@@ -80,18 +80,25 @@ lib/luna/tools/luals/
   it runs inside LuaLS): its `ResolveRequire` maps `std.x` to the same
   file. A project's modules resolve by LuaLS's default rules, as
   `luna run` finds them (checked by the suite).
-- `luna/config.lua`: the settings luna passes (`runtime.version` = the
-  runtime's Lua, 5.1 today; the library; the plugin), so a project
-  needs no `.luarc.json` for luna to work.
 - Scripts the other tools run inside the binary (`fmt.lua`, the lint
   driver) live in `luna/` too.
 
 ### Running it
 
 - `luna.cmd.lib.luals` finds the install from luna's prefix (the same
-  walk as `lib/luna/`), spawns it with `@std.process` (arguments, never a
-  shell), with `--logpath` and `--metapath` under luna's cache directory
-  (never in the project), and returns its exit code and output.
+  walk as `lib/luna/`) and spawns it with `@std.process` (arguments,
+  never a shell, a timeout of 600 s). `luals.settings` are luna's
+  settings, written per run into a config file of the run's own
+  directory: Lua 5.1, `@std` as the library, the plugin, and modules
+  found only where `luna run` finds them (`runtime.path` relative to the
+  checked directory, `?.lua` and `lib/?.lua` by default, a project's
+  entry directory given by the caller; `runtime.pathStrict`), so a
+  project needs no `.luarc.json`.
+- `luals.check(path)` checks a directory, or a file with its directory's
+  modules, at every level (Hint included), and returns the diagnostics
+  sorted; a report that cannot be read is an error, never a clean
+  result. Logs go to a fresh directory of luna's cache, the meta to one
+  per LuaLS version (`<cache>/luals/meta-<version>`).
 - LuaLS writes a debug copy of what it generates to
   `<install>/log/middleScript.lua` whatever `--logpath` says
   (`script/library.lua`); it fails silently on a read-only install, so it
@@ -130,7 +137,10 @@ tests/luals/fixtures/        small projects: @std requires, a type error
   drives every native part (code_format, bee.lua, lpeglabel), since
   `--check` spawns itself and qemu without binfmt cannot follow; LuaLS's
   Lua is the same on every target.
-- Reproducibility: two builds from different paths give the same bytes.
+- Reproducibility: two builds from scratch give the same bytes (checked
+  by hand); from another path the bytes rely on `-ffile-prefix-map`, as
+  luna build's do (tests/project/build.sh checks that one). A build per
+  path in the suite would take minutes: a trade-off, written down here.
 
 ## Boundaries
 
