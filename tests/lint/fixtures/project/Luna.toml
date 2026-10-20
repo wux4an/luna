@@ -1,0 +1,11 @@
+[package]
+name = "fixture"
+version = "0.1.0"
+
+[lint]
+exclude = ["vendor"]
+globals = ["love"]
+
+[lint.levels]
+style = "allow"
+undefined-global = "warn"

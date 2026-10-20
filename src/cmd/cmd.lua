@@ -11,7 +11,8 @@ local app = cli.app("luna", t("A Lua 5.1 runtime and toolchain in one static bin
     report = require("luna.cmd.lib.ui").usage,
 })
 
-app:add(require("luna.cmd.run"), require("luna.cmd.build"), require("luna.cmd.test"), require("luna.cmd.init"))
+app:add(require("luna.cmd.run"), require("luna.cmd.build"), require("luna.cmd.test"), require("luna.cmd.init"),
+    require("luna.cmd.lint"))
 
 -- `luna --explain <code|name>` (luna.cmd.explain): luna's own flag, not a
 -- command's (inherit = false); handled before @std.cli would ask for a

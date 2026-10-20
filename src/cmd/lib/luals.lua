@@ -45,18 +45,26 @@ end
 
 ---luna's settings for LuaLS: Lua 5.1, @std as a library, luna's plugin,
 ---and modules found only as `luna run` finds them (`paths`, relative to
----the checked directory: `?.lua` and `lib/?.lua` by default).
+---the checked directory: `?.lua` and `lib/?.lua` by default). `globals`:
+---names a host defines; `ignore`: directories left out (gitignore
+---patterns); `statuses`: a diagnostic's name -> "Any!" (checked) or
+---"None!" (not).
 ---@param home string
----@param paths? string[]
+---@param opts? {paths?: string[], globals?: string[], ignore?: string[], statuses?: table<string, string>}
 ---@return table
-function luals.settings(home, paths)
-    return {
+function luals.settings(home, opts)
+    opts = opts or {}
+    local settings = {
         ["runtime.version"] = "Lua 5.1",
-        ["runtime.path"] = paths or {"?.lua", "lib/?.lua"},
+        ["runtime.path"] = opts.paths or {"?.lua", "lib/?.lua"},
         ["runtime.pathStrict"] = true,
         ["workspace.library"] = {home .. "/luna/library"},
         ["runtime.plugin"] = home .. "/luna/plugin.lua",
     }
+    if opts.globals and #opts.globals > 0 then settings["diagnostics.globals"] = opts.globals end
+    if opts.ignore and #opts.ignore > 0 then settings["workspace.ignoreDir"] = opts.ignore end
+    if opts.statuses then settings["diagnostics.neededFileStatus"] = opts.statuses end
+    return settings
 end
 
 local function from_uri(uri)
@@ -78,7 +86,7 @@ end
 ---from 1); nil and a message when LuaLS cannot run or its report cannot
 ---be read.
 ---@param path string
----@param opts? {paths?: string[], timeout?: number} `paths`: where modules are found (see `luals.settings`); `timeout`: seconds (default 600)
+---@param opts? {paths?: string[], globals?: string[], ignore?: string[], statuses?: table<string, string>, timeout?: number, locale?: string} the settings (see `luals.settings`), `timeout`: seconds (default 600), `locale`: LuaLS's language for its messages (en-us, es-419, pt-br…)
 ---@return table[]? diagnostics
 ---@return string? message
 function luals.check(path, opts)
@@ -95,14 +103,15 @@ function luals.check(path, opts)
     local run, meta = workspace(home)
     if not run then return nil, meta end
     local config = run .. "/config.json"
-    local ok, write_err = fs.write(config, json.encode(luals.settings(home, opts.paths)))
+    local ok, write_err = fs.write(config, json.encode(luals.settings(home, opts)))
     if not ok then
         fs.remove(run, {recursive = true})
         return nil, write_err
     end
     local result, run_err = process.run({home .. "/bin/lua-language-server", "--check=" .. dir,
         "--check_format=json", "--checklevel=Hint", "--configpath=" .. config,
-        "--logpath=" .. run, "--metapath=" .. meta}, {timeout = opts.timeout or 600})
+        "--logpath=" .. run, "--metapath=" .. meta, "--locale=" .. (opts.locale or "en-us")},
+        {timeout = opts.timeout or 600})
     local report = fs.read(run .. "/check.json")
     fs.remove(run, {recursive = true})
     if not result then return nil, run_err end

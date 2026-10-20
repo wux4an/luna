@@ -23,7 +23,19 @@ test.describe("validate", function()
             package = {name = "hello", version = "0.1.0"},
             build = {entry = "src/main.lua", output = "dist", optimize = "speed", targets = {}},
             test = {paths = {"tests", "src"}, timeout = 60, jobs = 0},
+            lint = {enabled = true, exclude = {}, globals = {}, levels = {}},
         })
+    end)
+
+    test("[lint]: levels by code, name or group, checked", function()
+        local result = assert(validate(MINIMAL .. '[lint]\nenabled = false\nglobals = ["love"]\n'
+            .. '[lint.levels]\npedantic = "warn"\nL3001 = "allow"\nundefined-field = "deny"\n'))
+        test.eq(result.lint, {enabled = false, exclude = {}, globals = {"love"},
+            levels = {pedantic = "warn", L3001 = "allow", ["undefined-field"] = "deny"}})
+        local _, err = validate(MINIMAL .. '[lint.levels]\nunused-locals = "allow"\n')
+        test.ok(err:find("unused-locals", 1, true), err)
+        _, err = validate(MINIMAL .. '[lint.levels]\nstyle = "off"\n')
+        test.ok(err:find("allow, warn or deny", 1, true), err)
     end)
 
     test("every key set", function()
