@@ -573,6 +573,46 @@ test.describe("languages", function()
         test.raises(function() cli.app("x", "", {i18n = "es"}) end, "i18n")
     end)
 
+    test("tasks running apps at once keep each its language", function()
+        local async = require("@std.async")
+        local function app_of()
+            local app = cli.app("x", "")
+            -- The message is made after the wait, while the other task runs.
+            app:command("go <n:int>", "", function(ctx)
+                async.sleep(0.05)
+                ctx:usage_error("late")
+            end)
+            return app
+        end
+        local results = {}
+        async.group(function(g)
+            g:spawn(function()
+                async.sleep(0.01)
+                results.es = app_of():test({"go", "1"}, {env = {LANG = "es_ES.UTF-8"}}).stderr
+            end)
+            g:spawn(function()
+                results.fr = app_of():test({"go", "2"}, {env = {LANG = "fr_FR.UTF-8"}}).stderr
+                async.sleep(0.02)
+                results.fr2 = app_of():test({"go", "3"}, {env = {LANG = "fr_FR.UTF-8"}}).stderr
+            end)
+        end)
+        test.ok(results.es:find("Usa 'x go --help'", 1, true), results.es)
+        test.ok(results.fr:find("Lancez 'x go --help'", 1, true), results.fr)
+        test.ok(results.fr2:find("Lancez 'x go --help'", 1, true), results.fr2)
+        -- Nothing stays behind: outside a run, the process's language (none: English).
+        test.ok(app_of():test({"go", "4"}).stderr:find("Run 'x go --help'", 1, true))
+    end)
+
+    test("docs and help without a translator are in English, whatever LANG says", function()
+        local env = require("@std.env")
+        env.set("LANG", "es_ES.UTF-8")
+        local md = notes():docs("markdown")
+        local help = notes():help()
+        env.unset("LANG")
+        test.ok(md:find("Usage: notes <command>", 1, true), md)
+        test.ok(help:find("Usage: notes <command>", 1, true), help)
+    end)
+
     test("the catalogs fit and cover every text", function()
         test.eq(check(dofile("src/std/cli/internal/locales.lua"), {source = "src/std/cli"}), {})
     end)
@@ -622,6 +662,16 @@ print(cli.prompt.input("More"))
             "luna", "nil\tcli.prompt.input: a number\tinvalid", "s3cret", "true\ttrue\tfalse", "8080\ta+b+c",
             "2\tgreen", "1,3\ta,c", 'nil\tcli.prompt.select: "5" is not a choice\tinvalid',
             "nil\tcli.prompt.input: end of input\tclosed", ""}, "\n"))
+    end)
+
+    test("confirm takes answers without accents and in capitals", function()
+        local r = run([[
+print(cli.prompt.confirm("a?"), cli.prompt.confirm("b?"), cli.prompt.confirm("c?"), cli.prompt.confirm("d?"))
+]], {}, {stdin = "si\nSÍ\nNO\nYes\n", env = {LANG = "es_ES.UTF-8"}})
+        test.eq(r.stdout, "true\ttrue\tfalse\ttrue\n")
+        r = run([[print(cli.prompt.confirm("a?"), cli.prompt.confirm("b?"))]], {},
+            {stdin = "nao\nNÃO\n", env = {LANG = "pt_BR.UTF-8"}})
+        test.eq(r.stdout, "false\tfalse\n")
     end)
 
     test("prompts answer in the user's language", function()

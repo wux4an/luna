@@ -25,13 +25,23 @@ local cli = {}
 -- @std.cli's own text in the user's language (docs/specs/std-i18n.md):
 -- English here, translations in internal/locales.lua. While an app runs,
 -- its text follows the app's translator (cli.app's `i18n`) or else the
--- locale of the app's environment; outside a run, the process's.
+-- locale of the app's environment; outside a run, the process's. The
+-- language of a run is kept per @std.async task (when the program loaded
+-- it; a coroutine is no key: luna runs a pcall inside a coroutine in a
+-- coroutine of its own): tasks running apps at once each keep their own,
+-- and a task a command starts speaks the process's.
 local CATALOGS = require("@std.cli.internal.locales")
 local translators = {}
-local running_locale ---@type string[]?
+local MAIN = {}
+local running_locales = setmetatable({}, {__mode = "k"}) -- task (or MAIN) -> tags
+
+local function flow()
+    local async = package.loaded["@std.async"]
+    return async and async._current() or MAIN
+end
 
 local function t(message, values)
-    local tags = running_locale or i18n.locale()
+    local tags = running_locales[flow()] or i18n.locale()
     local key = table.concat(tags, ",")
     local translate = translators[key]
     if not translate then
@@ -1828,11 +1838,15 @@ end
 -- Runs fn(...) (one result) in the app's language: its translator's (cli.app's
 -- `i18n`), else the locale `getenv` reads. An app run inside another's
 -- command (a program run by a CLI) has its own.
+-- Docs and help printed by the program (not by a run) are the same on
+-- every machine: the translator's language, else English.
+local function no_env() return nil end
 local function in_language(app, getenv, fn, ...)
-    local saved = running_locale
-    running_locale = app.i18n and {app.i18n.locale} or i18n.locale(getenv)
+    local co = flow()
+    local saved = running_locales[co]
+    running_locales[co] = app.i18n and {app.i18n.locale} or i18n.locale(getenv)
     local results = {pcall(fn, ...)}
-    running_locale = saved
+    running_locales[co] = saved
     if not results[1] then error(results[2], 0) end
     return results[2]
 end
@@ -1904,7 +1918,7 @@ function App:help(path, width)
     for _, name in ipairs(path or {}) do
         node = node.children and find_child(node, name) or error(("App:help: unknown command %s"):format(tostring(name)), 2)
     end
-    return in_language(self, nil, help_text, node, width or 80)
+    return in_language(self, no_env, help_text, node, width or 80)
 end
 
 ---A program of one command: a usage line, a description, flags and the
@@ -2164,7 +2178,7 @@ function App:docs(format)
     if format ~= "markdown" and format ~= "man" then
         error(("App:docs: unknown format %s (markdown, man)"):format(tostring(format)), 2)
     end
-    return in_language(self, nil, docs_text, self, format)
+    return in_language(self, no_env, docs_text, self, format)
 end
 
 -- Low level --------------------------------------------------------------------------------
@@ -2235,8 +2249,9 @@ function cli.parse(argv, flags, usage)
                    getenv = function() return nil end, interactive = function() return false end,
                    width = function() return 80 end}
     -- Messages in the process's language, whatever app may be running.
-    local saved = running_locale
-    running_locale = i18n.locale()
+    local co = flow()
+    local saved = running_locales[co]
+    running_locales[co] = i18n.locale()
     local ok, scanned = pcall(scan, command, list)
     local values, _, args
     if ok then
@@ -2248,7 +2263,7 @@ function cli.parse(argv, flags, usage)
             if not ok then scanned = values end
         end
     end
-    running_locale = saved
+    running_locales[co] = saved
     if not ok then
         if getmetatable(scanned) ~= UsageError then error(scanned, 0) end
         return nil, {kind = scanned.kind, message = scanned.message, suggestion = scanned.suggestion}
@@ -2425,6 +2440,15 @@ function cli.prompt.secret(question, opts)
     end
 end
 
+-- An answer as compared: lower case, without accents ("SÍ", "si" and "sí"
+-- are one answer; "NÃO" and "nao" too).
+local function answer_key(text)
+    local utf8 = require("@std.utf8")
+    local lowered = utf8.lower(text) or text:lower()
+    local decomposed = utf8.nfd(lowered) or lowered
+    return (decomposed:gsub("\204[\128-\191]", ""):gsub("\205[\128-\175]", ""))
+end
+
 ---A yes/no question; an empty answer is `default` (if given).
 ---
 ---```lua
@@ -2438,12 +2462,12 @@ end
 function cli.prompt.confirm(question, default)
     local hint = default == true and t("[Y/n]") or default == false and t("[y/N]") or t("[y/n]")
     local yes, no = {y = true, yes = true}, {n = true, no = true}
-    yes[t("y"):lower()], yes[t("yes"):lower()], no[t("n"):lower()], no[t("no"):lower()] = true, true, true, true
+    yes[answer_key(t("y"))], yes[answer_key(t("yes"))], no[answer_key(t("n"))], no[answer_key(t("no"))] = true, true, true, true
     while true do
         prompt_write(question, " ", hint, " ")
         local line, message, code = read_line("cli.prompt.confirm")
         if not line then return nil, message, code end
-        local answer = line:lower():match("^%s*(.-)%s*$")
+        local answer = answer_key(line:match("^%s*(.-)%s*$"))
         if answer == "" and default ~= nil then return default end
         if yes[answer] then return true end
         if no[answer] then return false end
