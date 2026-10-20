@@ -116,6 +116,17 @@ local function build(options)
         require("luna.cmd.lib.ui").warn(warning, "W0301")
     end
 
+    -- The linter, before anything is compiled (docs/specs/luna-lint.md).
+    local middleware = require("luna.cmd.lint.middleware")
+    if options.lint ~= false and middleware.enabled(project) then
+        local depth = require("@std.tty").colors(io.stderr)
+        local errors = middleware.gate(entry, project or middleware.project(program.root), depth)
+        if errors > 0 then
+            fail(t("{count} lint error(s) in the program: fix them, or build with --no-lint", {count = errors}),
+                "E0412")
+        end
+    end
+
     -- Files declared with @std.embed.
     program.embed, err, code = embed.resolve(program)
     if not program.embed then
@@ -254,9 +265,11 @@ return cli.command("build [input]", t("Compile a Lua program, or the project, in
     optimize = cli.choice("-O, --optimize", t("what to optimize for (default: speed)"), {"speed", "size", "debug"}),
     quiet = cli.flag("-q, --quiet", t("no build report")),
     verbose = cli.flag("-v, --verbose", t("show each step and each compiler command")),
+    no_lint = cli.flag("--no-lint", t("do not lint the program before compiling it")),
 }, function(ctx)
     build({entry = ctx.args.input, output = ctx.flags.output, targets = ctx.flags.target,
-           optimize = ctx.flags.optimize, quiet = ctx.flags.quiet, verbose = ctx.flags.verbose})
+           optimize = ctx.flags.optimize, quiet = ctx.flags.quiet, verbose = ctx.flags.verbose,
+           lint = not ctx.flags.no_lint})
 end):arg("input", t("the program's entry (default: the project's)"))
     :example("luna build app.lua -O size", t("a small binary of app.lua"))
     :example("luna build -t linux/arm64 -t linux/rv64", t("the project, for two targets"))

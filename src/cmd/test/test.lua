@@ -96,6 +96,21 @@ local function test(options)
     -- `trace`, each file's child records what it loads: the result maps each
     -- file to the set of absolute paths it loaded (itself included).
     -- -> all passed (boolean), traces
+    -- What the linter finds on a failure's line (`file.lua:12: …`, the
+    -- file relative to the test file's root), unless it is off.
+    local middleware = options.lint ~= false and require("luna.cmd.lint.middleware")
+    local function lint_helps(failure)
+        local file, line = (failure.message or ""):match("^([^:\n]+%.lua):(%d+):")
+        if not middleware or not file then return {} end
+        local dir = fs.absolute(failure.file):match("^(.*)/[^/]*$")
+        local root = internal.find_root(dir) or dir
+        local path = file:sub(1, 1) == "/" and file or root .. "/" .. file
+        if not fs.is_file(path) then return {} end
+        local project = middleware.project(root)
+        if not middleware.enabled(project) then return {} end
+        return middleware.explain(path, tonumber(line), project)
+    end
+
     local function run_files(list, trace)
         -- One slot per file, printed in discovery order as soon as it and every
         -- file before it are done, so the output does not depend on -j.
@@ -218,6 +233,7 @@ local function test(options)
                 lines[#lines + 1] = failure.name == failure.file and ("  " .. failure.file)
                     or ("  %s › %s"):format(failure.file, failure.name)
                 lines[#lines + 1] = "      " .. (failure.message:match("^[^\n]*") or "")
+                for _, help in ipairs(lint_helps(failure)) do lines[#lines + 1] = "      = help: " .. help end
             end
             lines[#lines + 1] = "  = note: `luna --explain E0801`"
             io.stdout:write(table.concat(lines, "\n"), "\n")
@@ -367,13 +383,14 @@ return cli.command("test [paths]...", t("Run the tests (@std.test)"), {
     bench = cli.flag("--bench", t("run the benchmarks (*_bench.lua, bench_*.lua; @std.bench) instead of the "
         .. "tests, one file at a time")),
     -- A child process runs one file and leaves its counts in the report.
+    no_lint = cli.flag("--no-lint", t("do not ask the linter about the failures")),
     file = cli.string("--file", "", {hidden = true}),
     report = cli.string("--report", "", {hidden = true}),
 }, function(ctx)
     local flags = ctx.flags
     return test({paths = ctx.args.paths, filter = flags.filter, jobs = flags.jobs, timeout = flags.timeout,
                  watch = flags.watch, clear = flags.clear, update_snapshots = flags.update_snapshots,
-                 bench = flags.bench, file = flags.file, report = flags.report})
+                 bench = flags.bench, file = flags.file, report = flags.report, lint = not flags.no_lint})
 end):arg("paths", t("test files and directories (default: the project's [test] paths, or .)"))
     :together("file", "report")
     :exclusive("bench", "watch")

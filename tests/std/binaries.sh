@@ -80,7 +80,8 @@ run_target() {
         name="$(basename "$file" .lua)"
         label="$name ($target)"
         bin="$out/$name-$tag"
-        if ! log="$(env -i LUNA_CACHE_DIR="$cache" "$luna" build -q -t "$target" "$file" -o "$bin" 2>&1)"; then
+        # --no-lint: the tests call @std with wrong values on purpose.
+        if ! log="$(env -i LUNA_CACHE_DIR="$cache" "$luna" build -q --no-lint -t "$target" "$file" -o "$bin" 2>&1)"; then
             fail "$label: build" "$log"
             continue
         fi

@@ -40,7 +40,7 @@ end
 ---"allow", sorted by file and line, each `{file, line, column, end_line,
 ---end_column, code, name, group, level, message}`; nil and a message (and
 ---a code) when LuaLS cannot run.
----@param opts {paths: string[], levels: table<string, string>, project?: table, language?: string}
+---@param opts {paths: string[], levels: table<string, string>, project?: table, language?: string, closure?: boolean} `closure`: a file's required modules are reported too
 ---@return table[]? diagnostics
 ---@return string? message
 ---@return string? code
@@ -67,6 +67,7 @@ function engine.run(opts)
         local diagnostics, err = luals.check(absolute, {
             paths = module_paths(dir, entry_dir or dir), globals = lint.globals, ignore = ignore,
             statuses = statuses, locale = LUALS_LOCALES[opts.language or ""] or "en-us",
+            closure = opts.closure,
         })
         if not diagnostics then return nil, err, "E0002" end
         for _, d in ipairs(diagnostics) do
@@ -85,6 +86,25 @@ function engine.run(opts)
         return a.column < b.column
     end)
     return found
+end
+
+---A diagnostic of `engine.run` as luna.cmd.diagnostics.render takes it:
+---its level as error or warning, LuaLS's message (its first line the
+---header, the rest a note) and a note with the lint's name and code.
+---@param d table
+---@return table
+function engine.item(d)
+    local header, rest = d.message:match("^([^\n]*)\n(.*)$")
+    local item = {level = d.level == "deny" and "error" or "warning", code = d.code, name = d.name,
+        message = header or d.message, file = d.file, line = d.line, column = d.column,
+        end_line = d.end_line ~= d.line and d.end_line or nil,
+        end_column = d.end_line == d.line and d.end_column or nil, notes = {}}
+    if rest then item.notes[#item.notes + 1] = rest end
+    if d.code then
+        item.notes[#item.notes + 1] = t("`{name}` ({group}): `luna --explain {code}`",
+            {name = d.name, group = d.group, code = d.code})
+    end
+    return item
 end
 
 return engine

@@ -208,9 +208,10 @@ end
 ---fix}` (lines and columns from 1, columns in UTF-16 units as LSP's; `fix`:
 ---the text that replaces the range, when the lint gives one); nil and a message when LuaLS cannot run or its report cannot
 ---be read. A check of unchanged files with the same settings reads the
----cached report and starts no LuaLS (`cache = false`: always run it).
+---cached report and starts no LuaLS (`cache = false`: always run it). For
+---a file, `closure = true` also reports the modules it requires.
 ---@param path string
----@param opts? {paths?: string[], globals?: string[], ignore?: string[], statuses?: table<string, string>, timeout?: number, locale?: string, cache?: boolean} the settings (see `luals.settings`), `timeout`: seconds (default 600), `locale`: LuaLS's language for its messages (en-us, es-419, pt-br…)
+---@param opts? {paths?: string[], globals?: string[], ignore?: string[], statuses?: table<string, string>, timeout?: number, locale?: string, cache?: boolean, closure?: boolean} the settings (see `luals.settings`), `timeout`: seconds (default 600), `locale`: LuaLS's language for its messages (en-us, es-419, pt-br…)
 ---@return table[]? diagnostics
 ---@return string? message
 function luals.check(path, opts)
@@ -240,7 +241,10 @@ function luals.check(path, opts)
     local key = opts.cache ~= false and cache and files and not outside and cache_key(home, dir, files, settings, locale)
     local cached = key and cache .. "/luals/lint-" .. key .. ".json"
     local decoded = cached and fs.is_file(cached) and json.decode(fs.read(cached) or "")
-    if type(decoded) == "table" then return report(decoded, only) end
+    -- `closure`: the diagnostics of every file the check read (the file's
+    -- modules too), not only the file's.
+    local keep = not (copied and opts.closure) and only or nil
+    if type(decoded) == "table" then return report(decoded, keep) end
 
     local run, meta = workspace(home)
     if not run then return nil, meta end
@@ -296,7 +300,7 @@ function luals.check(path, opts)
     -- Written atomically: a check running at the same time reads the
     -- whole report or none. A cache that cannot be written is no error.
     if cached then fs.write(cached, text, {atomic = true}) end
-    return report(decoded, only)
+    return report(decoded, keep)
 end
 
 ---Runs one of luna's scripts inside LuaLS (its Lua 5.5 with bee.lua,
