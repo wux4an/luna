@@ -82,3 +82,48 @@ test("classify: a re-raised error takes its place from the program's first frame
         .. "\tsrc/app.lua:12: in main chunk", false)
     test.eq({e.file, e.line}, {"src/app.lua", 12})
 end)
+
+test("every error luna's commands print has a code", function()
+    local fs = require("@std.fs")
+    local missing = {}
+    for entry in fs.walk("src/cmd") do
+        if entry.type == "file" and entry.name:match("%.lua$") then
+            local source = assert(fs.read(entry.path))
+            -- A file whose local fail returns its own code (build.conf's).
+            local pos = source:find('local function fail%b()%s*\n%s*return nil, [^\n]*"[EW]%d%d%d%d"') and #source + 1 or 1
+            while true do
+                local at, open = source:find("fail%(", pos)
+                if not at then break end
+                -- The call's text, to its closing parenthesis.
+                local depth, i = 1, open + 1
+                while depth > 0 and i <= #source do
+                    local c = source:sub(i, i)
+                    if c == "(" then depth = depth + 1 elseif c == ")" then depth = depth - 1 end
+                    i = i + 1
+                end
+                local call = source:sub(at, i - 1)
+                local definition = source:sub(math.max(1, at - 15), at - 1):find("function [%w_.:]*$")
+                if not definition and not call:find('"[EW]%d%d%d%d"') and not call:find("code%)$")
+                    and not call:find("^fail%(message, code%)$") then
+                    local line = select(2, source:sub(1, at):gsub("\n", "")) + 1
+                    missing[#missing + 1] = ("%s:%d: %s"):format(entry.path, line, call:sub(1, 60))
+                end
+                pos = i
+            end
+        end
+    end
+    test.eq(missing, {})
+end)
+
+test("every code luna's sources use is in the registry", function()
+    local fs = require("@std.fs")
+    local unknown = {}
+    for entry in fs.walk("src/cmd") do
+        if entry.type == "file" and entry.name:match("%.lua$") and not entry.path:find("/codes/", 1, true) then
+            for code in assert(fs.read(entry.path)):gmatch('"([EW]%d%d%d%d)"') do
+                if not codes.get(code) then unknown[#unknown + 1] = entry.path .. ": " .. code end
+            end
+        end
+    end
+    test.eq(unknown, {})
+end)
