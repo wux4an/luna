@@ -2,10 +2,11 @@
 -- lparser.c, lcode.c). Explanations: what happened, why, an example and
 -- its fix (docs/specs/luna-lint.md).
 return {
-    {
-        code = "E0101", name = "unexpected-symbol",
-        summary = "a symbol where the grammar allows none",
-        explain = [===[
+  {
+    code = "E0101",
+    name = "unexpected-symbol",
+    summary = "a symbol where the grammar allows none",
+    explain = [===[
 The parser met a token it cannot use at that point: a stray character, an
 operator with nothing before it, or a statement that is really an
 expression (Lua does not allow a bare expression as a statement).
@@ -22,11 +23,12 @@ local total = 1 * 2
 local same = x == 3
 ```
 ]===],
-    },
-    {
-        code = "E0102", name = "expected-token",
-        summary = "a keyword or a symbol the grammar needs is missing",
-        explain = [===[
+  },
+  {
+    code = "E0102",
+    name = "expected-token",
+    summary = "a keyword or a symbol the grammar needs is missing",
+    explain = [===[
 The parser needed a specific token (`end`, `then`, `do`, `)`, `=`, `in`
 or the end of the file) and found something else. When the missing token
 closes a block, the message says where the block opened: the mistake is
@@ -46,11 +48,12 @@ if ready then
 end
 ```
 ]===],
-    },
-    {
-        code = "E0103", name = "unfinished-string",
-        summary = "a quoted string that does not end on its line",
-        explain = [===[
+  },
+  {
+    code = "E0103",
+    name = "unfinished-string",
+    summary = "a quoted string that does not end on its line",
+    explain = [===[
 A string in quotes must end on the line where it starts: a newline (or
 the end of the file) came before the closing quote.
 
@@ -67,11 +70,12 @@ two
 lines]==]
 ```
 ]===],
-    },
-    {
-        code = "E0104", name = "unfinished-long-string",
-        summary = "a long string or a long comment that never closes",
-        explain = [===[
+  },
+  {
+    code = "E0104",
+    name = "unfinished-long-string",
+    summary = "a long string or a long comment that never closes",
+    explain = [===[
 A long string (`[[ ... ]]`, `[==[ ... ]==]`) or a long comment
 (`--[[ ... ]]`) needs its closing bracket with the same number of `=`;
 the file ended first.
@@ -88,11 +92,12 @@ Close it with the same level it was opened with:
 local x = 1
 ```
 ]===],
-    },
-    {
-        code = "E0105", name = "malformed-number",
-        summary = "a number literal Lua cannot read",
-        explain = [===[
+  },
+  {
+    code = "E0105",
+    name = "malformed-number",
+    summary = "a number literal Lua cannot read",
+    explain = [===[
 A numeral is followed by letters or digits that do not belong to it, or
 has two dots or a bad exponent.
 
@@ -108,11 +113,12 @@ local size = 3 * x
 local pi = 3.1415
 ```
 ]===],
-    },
-    {
-        code = "E0106", name = "invalid-escape",
-        summary = "an escape in a string that Lua 5.1 does not accept",
-        explain = [===[
+  },
+  {
+    code = "E0106",
+    name = "invalid-escape",
+    summary = "an escape in a string that Lua 5.1 does not accept",
+    explain = [===[
 In Lua 5.1 a decimal escape `\ddd` must be at most 255, and a long
 bracket must be `[` followed by `=` signs and another `[`. Newer escapes
 such as `\x41` or `\u{41}` are not Lua 5.1 either.
@@ -128,11 +134,12 @@ local s = "\200"
 local e = "\195\169" -- é in UTF-8
 ```
 ]===],
-    },
-    {
-        code = "E0107", name = "ambiguous-call",
-        summary = "a line that starts with `(` reads as a call of the previous line",
-        explain = [===[
+  },
+  {
+    code = "E0107",
+    name = "ambiguous-call",
+    summary = "a line that starts with `(` reads as a call of the previous line",
+    explain = [===[
 Lua 5.1 refuses a call whose arguments start on the next line, because
 it cannot tell a call from two statements.
 
@@ -148,11 +155,12 @@ local f = g;
 (h or print)("hi")
 ```
 ]===],
-    },
-    {
-        code = "E0108", name = "vararg-outside-function",
-        summary = "`...` used in a function that does not take `...`",
-        explain = [===[
+  },
+  {
+    code = "E0108",
+    name = "vararg-outside-function",
+    summary = "`...` used in a function that does not take `...`",
+    explain = [===[
 `...` is the variable arguments of the function that declares them. A
 function without `...` among its parameters cannot use it (the main
 chunk can: its `...` are the script's arguments).
@@ -171,11 +179,12 @@ local function sum(...)
 end
 ```
 ]===],
-    },
-    {
-        code = "E0109", name = "break-outside-loop",
-        summary = "`break` with no loop around it",
-        explain = [===[
+  },
+  {
+    code = "E0109",
+    name = "break-outside-loop",
+    summary = "`break` with no loop around it",
+    explain = [===[
 `break` leaves the innermost `while`, `repeat` or `for`; there is none
 around this one (a function body starts a new scope: a `break` inside a
 callback does not reach the loop that calls it).
@@ -192,11 +201,12 @@ for _, item in ipairs(items) do
 end
 ```
 ]===],
-    },
-    {
-        code = "E0110", name = "too-many-locals",
-        summary = "more than 200 local variables in one function",
-        explain = [===[
+  },
+  {
+    code = "E0110",
+    name = "too-many-locals",
+    summary = "more than 200 local variables in one function",
+    explain = [===[
 Lua 5.1 allows at most 200 active locals per function (and 60 upvalues):
 a generated or very long function went past it.
 
@@ -211,11 +221,12 @@ local values = {}
 values[1] = 1
 ```
 ]===],
-    },
-    {
-        code = "E0111", name = "too-many-upvalues",
-        summary = "a function that uses more than 60 outer locals",
-        explain = [===[
+  },
+  {
+    code = "E0111",
+    name = "too-many-upvalues",
+    summary = "a function that uses more than 60 outer locals",
+    explain = [===[
 A Lua 5.1 function can capture at most 60 locals of the functions
 around it.
 
@@ -230,11 +241,12 @@ local config = {a1 = 1, a2 = 2}
 local function f() return config.a1 + config.a2 end
 ```
 ]===],
-    },
-    {
-        code = "E0112", name = "too-complex",
-        summary = "a function, expression or nesting past Lua's limits",
-        explain = [===[
+  },
+  {
+    code = "E0112",
+    name = "too-complex",
+    summary = "a function, expression or nesting past Lua's limits",
+    explain = [===[
 Lua's compiler has fixed limits: 200 levels of nesting, jumps of at most
 131071 instructions, registers per function. A generated file or a huge
 table constructor in one expression can reach them.
@@ -250,11 +262,12 @@ local t = {}
 t.inner = {}
 ```
 ]===],
-    },
-    {
-        code = "E0113", name = "version-syntax",
-        summary = "syntax of a newer Lua than the runtime's (5.1)",
-        explain = [===[
+  },
+  {
+    code = "E0113",
+    name = "version-syntax",
+    summary = "syntax of a newer Lua than the runtime's (5.1)",
+    explain = [===[
 luna runs Lua 5.1: `goto` and labels, integer division `//`, bitwise
 operators (`&`, `|`, `~`, `<<`, `>>`) and attributes (`<const>`,
 `<close>`) are Lua 5.2–5.4.
@@ -271,11 +284,12 @@ local x = 10
 local half = math.floor(x / 2)
 ```
 ]===],
-    },
-    {
-        code = "E0199", name = "syntax-error",
-        summary = "a syntax error no more specific code describes",
-        explain = [===[
+  },
+  {
+    code = "E0199",
+    name = "syntax-error",
+    summary = "a syntax error no more specific code describes",
+    explain = [===[
 The parser refused the file with a message luna has no code for yet. The
 message itself says what was wrong and where.
 
@@ -289,5 +303,5 @@ Fix what the message points at; `luna lint` may say more.
 local x = 1
 ```
 ]===],
-    },
+  },
 }

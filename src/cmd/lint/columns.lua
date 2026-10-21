@@ -7,15 +7,15 @@ local columns = {}
 
 -- UTF-8's sequences as LuaLS reads them: byte length and UTF-16 units.
 local SEQUENCES = {
-    {"^[%z\1-\127]", 1, 1},
-    {"^[\194-\223][\128-\191]", 2, 1},
-    {"^\224[\160-\191][\128-\191]", 3, 1},
-    {"^[\225-\236][\128-\191][\128-\191]", 3, 1},
-    {"^\237[\128-\159][\128-\191]", 3, 1},
-    {"^[\238-\239][\128-\191][\128-\191]", 3, 1},
-    {"^\240[\144-\191][\128-\191][\128-\191]", 4, 2},
-    {"^[\241-\243][\128-\191][\128-\191][\128-\191]", 4, 2},
-    {"^\244[\128-\143][\128-\191][\128-\191]", 4, 2},
+  { "^[%z\1-\127]", 1, 1 },
+  { "^[\194-\223][\128-\191]", 2, 1 },
+  { "^\224[\160-\191][\128-\191]", 3, 1 },
+  { "^[\225-\236][\128-\191][\128-\191]", 3, 1 },
+  { "^\237[\128-\159][\128-\191]", 3, 1 },
+  { "^[\238-\239][\128-\191][\128-\191]", 3, 1 },
+  { "^\240[\144-\191][\128-\191][\128-\191]", 4, 2 },
+  { "^[\241-\243][\128-\191][\128-\191][\128-\191]", 4, 2 },
+  { "^\244[\128-\143][\128-\191][\128-\191]", 4, 2 },
 }
 
 ---The byte (from 1) just after `units` UTF-16 units of `line`, from its
@@ -24,19 +24,19 @@ local SEQUENCES = {
 ---@param units integer
 ---@return integer
 function columns.byte(line, units)
-    local at = 1
-    while units > 0 and at <= #line do
-        local size, count = 1, 1
-        for _, seq in ipairs(SEQUENCES) do
-            if line:find(seq[1], at) then
-                size, count = seq[2], seq[3]
-                break
-            end
-        end
-        at = at + size
-        units = units - count
+  local at = 1
+  while units > 0 and at <= #line do
+    local size, count = 1, 1
+    for _, seq in ipairs(SEQUENCES) do
+      if line:find(seq[1], at) then
+        size, count = seq[2], seq[3]
+        break
+      end
     end
-    return at
+    at = at + size
+    units = units - count
+  end
+  return at
 end
 
 ---A diagnostic's range in bytes of its lines: `column` (the first byte)
@@ -46,10 +46,10 @@ end
 ---@param d table {line, column, end_line, end_column}
 ---@param lines string[] the file's lines
 function columns.convert(d, lines)
-    local first, last = lines[d.line], lines[d.end_line]
-    if first then d.column = columns.byte(first, d.column - 1) end
-    if last then d.end_column = columns.byte(last, d.end_column) - 1 end
-    if d.end_line == d.line and d.end_column < d.column then d.end_column = d.column end
+  local first, last = lines[d.line], lines[d.end_line]
+  if first then d.column = columns.byte(first, d.column - 1) end
+  if last then d.end_column = columns.byte(last, d.end_column) - 1 end
+  if d.end_line == d.line and d.end_column < d.column then d.end_column = d.column end
 end
 
 return columns

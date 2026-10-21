@@ -4,8 +4,8 @@ local templates = {}
 
 -- name -> {{path, content}, ...} in creation order
 function templates.files(name)
-    return {
-        {"Luna.toml", ([[
+  return {
+    { "Luna.toml", ([[
 [package]
 name = "%s"
 version = "0.1.0"
@@ -25,8 +25,8 @@ version = "0.1.0"
 # [fmt]                       # luna fmt: any option of its style (docs/specs/luna-fmt.md)
 # indent_size = 2
 # max_line_length = 120
-]]):format(name)},
-        {"README.md", ([[
+]]):format(name) },
+    { "README.md", ([[
 # %s
 
 A Luna project.
@@ -34,26 +34,26 @@ A Luna project.
 - `luna run` runs `src/main.lua` (`luna run -- <args>` passes arguments).
 - `luna test` runs the tests in `tests/` and `src/`.
 - `luna build` builds a static binary: `dist/%s`.
-]]):format(name, name)},
-        {".gitignore", "dist/\n"},
-        -- luna fmt's style for editors (luna fmt rewrites it from [fmt]).
-        {".editorconfig", (function()
-            local style = require("luna.cmd.fmt.style")
-            return style.editorconfig((style.resolve(nil)))
-        end)()},
-        {".luarc.json", [[
+]]):format(name, name) },
+    { ".gitignore", "dist/\n" },
+    -- luna fmt's style for editors (luna fmt rewrites it from [fmt]).
+    { ".editorconfig", (function()
+      local style = require("luna.cmd.fmt.style")
+      return style.editorconfig((style.resolve(nil)))
+    end)() },
+    { ".luarc.json", [[
 {
   "runtime.version": "Lua 5.1",
   "workspace.ignoreDir": ["dist"]
 }
-]]},
-        {"src/main.lua", [[
+]] },
+    { "src/main.lua", [[
 -- Entry point: `luna run` runs it and `luna build` turns it into a binary.
 local greet = require("greet")
 
 print(greet.hello(arg[1] or "world"))
-]]},
-        {"src/greet.lua", [[
+]] },
+    { "src/greet.lua", [[
 local greet = {}
 
 --- A greeting for `name`.
@@ -68,40 +68,40 @@ function greet.hello(name)
 end
 
 return greet
-]]},
-        {"tests/greet_test.lua", [[
+]] },
+    { "tests/greet_test.lua", [[
 local test = require("@std.test")
 local greet = require("greet")
 
 test("greets by name", function()
   test.eq(greet.hello("Luna"), "Hello, Luna!")
 end)
-]]},
-    }
+]] },
+  }
 end
 
 -- The files `git init` writes for an empty repository (git never runs).
 templates.git = {
-    dirs = {".git/objects/info", ".git/objects/pack", ".git/refs/heads", ".git/refs/tags", ".git/info"},
-    files = {
-        {".git/HEAD", "ref: refs/heads/main\n"},
-        {".git/config", [[
+  dirs = { ".git/objects/info", ".git/objects/pack", ".git/refs/heads", ".git/refs/tags", ".git/info" },
+  files = {
+    { ".git/HEAD", "ref: refs/heads/main\n" },
+    { ".git/config", [[
 [core]
 	repositoryformatversion = 0
 	filemode = true
 	bare = false
 	logallrefupdates = true
-]]},
-        {".git/description", "Unnamed repository; edit this file 'description' to name the repository.\n"},
-        {".git/info/exclude", [[
+]] },
+    { ".git/description", "Unnamed repository; edit this file 'description' to name the repository.\n" },
+    { ".git/info/exclude", [[
 # git ls-files --others --exclude-from=.git/info/exclude
 # Lines that start with '#' are comments.
 # For a project mostly in C, the following would be a good set of
 # exclude patterns (uncomment them if you want to use them):
 # *.[oa]
 # *~
-]]},
-    },
+]] },
+  },
 }
 
 return templates

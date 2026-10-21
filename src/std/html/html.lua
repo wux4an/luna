@@ -8,12 +8,12 @@ local core = require("@std.html.native")
 local html = {}
 
 local function check_string(value, n, func)
-    if type(value) ~= "string" then
-        error(("bad argument #%d to '%s' (string expected, got %s)"):format(n, func, type(value)), 3)
-    end
+  if type(value) ~= "string" then
+    error(("bad argument #%d to '%s' (string expected, got %s)"):format(n, func, type(value)), 3)
+  end
 end
 
-local ESCAPE = {["&"] = "&amp;", ["<"] = "&lt;", [">"] = "&gt;", ['"'] = "&quot;", ["'"] = "&#39;"}
+local ESCAPE = { ["&"] = "&amp;", ["<"] = "&lt;", [">"] = "&gt;", ['"'] = "&quot;", ["'"] = "&#39;" }
 
 --- `s` with `&`, `<`, `>`, `"` and `'` escaped: safe as text and inside
 --- quoted attribute values.
@@ -25,8 +25,8 @@ local ESCAPE = {["&"] = "&amp;", ["<"] = "&lt;", [">"] = "&gt;", ['"'] = "&quot;
 ---@param s string
 ---@return string
 function html.escape(s)
-    check_string(s, 1, "escape")
-    return (s:gsub("[&<>\"']", ESCAPE))
+  check_string(s, 1, "escape")
+  return (s:gsub("[&<>\"']", ESCAPE))
 end
 
 --- `s` with every named and numeric character reference decoded by
@@ -38,8 +38,8 @@ end
 ---@param s string
 ---@return string
 function html.unescape(s)
-    check_string(s, 1, "unescape")
-    return core.unescape(s)
+  check_string(s, 1, "unescape")
+  return core.unescape(s)
 end
 
 ---@class std.html.node
@@ -54,8 +54,8 @@ local methods = core.node_metatable.methods
 ---@param name string
 ---@return string?
 function Node:attr(name)
-    check_string(name, 1, "attr")
-    return methods.attr(self, name)
+  check_string(name, 1, "attr")
+  return methods.attr(self, name)
 end
 
 --- Every attribute as `{name = value}`.
@@ -93,9 +93,9 @@ function Node:previous() return methods.previous(self) end
 --- A doctype's `{name, public_id, system_id}`, or `nil` for other nodes.
 ---@return {name: string, public_id: string, system_id: string}?
 function Node:doctype()
-    local name, public_id, system_id = methods.doctype(self)
-    if name == nil then return nil end
-    return {name = name, public_id = public_id, system_id = system_id}
+  local name, public_id, system_id = methods.doctype(self)
+  if name == nil then return nil end
+  return { name = name, public_id = public_id, system_id = system_id }
 end
 
 --- The descendants matching a CSS selector, in document order, without
@@ -107,16 +107,16 @@ end
 ---@param css string
 ---@return std.html.node[]
 function Node:select(css)
-    check_string(css, 1, "select")
-    return methods.select(self, css, false)
+  check_string(css, 1, "select")
+  return methods.select(self, css, false)
 end
 
 --- The first descendant matching a CSS selector, or `nil`.
 ---@param css string
 ---@return std.html.node?
 function Node:select_one(css)
-    check_string(css, 1, "select_one")
-    return methods.select(self, css, true)[1]
+  check_string(css, 1, "select_one")
+  return methods.select(self, css, true)[1]
 end
 
 --- Sets an attribute; returns the node.
@@ -124,16 +124,16 @@ end
 ---@param value any
 ---@return std.html.node
 function Node:set_attr(name, value)
-    check_string(name, 1, "set_attr")
-    return methods.set_attr(self, name, tostring(value))
+  check_string(name, 1, "set_attr")
+  return methods.set_attr(self, name, tostring(value))
 end
 
 --- Removes an attribute; returns the node.
 ---@param name string
 ---@return std.html.node
 function Node:remove_attr(name)
-    check_string(name, 1, "remove_attr")
-    return methods.remove_attr(self, name)
+  check_string(name, 1, "remove_attr")
+  return methods.remove_attr(self, name)
 end
 
 --- Replaces the content with text (escaped when serialized); returns the
@@ -141,25 +141,25 @@ end
 ---@param text string
 ---@return std.html.node
 function Node:set_text(text)
-    check_string(text, 1, "set_text")
-    return methods.set_text(self, text)
+  check_string(text, 1, "set_text")
+  return methods.set_text(self, text)
 end
 
 --- Replaces the content with parsed HTML; returns the node.
 ---@param s string
 ---@return std.html.node
 function Node:set_inner_html(s)
-    check_string(s, 1, "set_inner_html")
-    return methods.set_inner_html(self, s)
+  check_string(s, 1, "set_inner_html")
+  return methods.set_inner_html(self, s)
 end
 
 local function inserter(where)
-    return function(self, x)
-        if type(x) ~= "string" and not (type(x) == "userdata" and getmetatable(x) == core.node_metatable) then
-            error(("bad argument #1 to '%s' (HTML text or a node expected)"):format(where), 2)
-        end
-        return methods.insert(self, where, x)
+  return function(self, x)
+    if type(x) ~= "string" and not (type(x) == "userdata" and getmetatable(x) == core.node_metatable) then
+      error(("bad argument #1 to '%s' (HTML text or a node expected)"):format(where), 2)
     end
+    return methods.insert(self, where, x)
+  end
 end
 
 --- Inserts HTML text or a node (of the same document; it moves) as the
@@ -184,13 +184,13 @@ Node.replace = inserter("replace")
 ---@return std.html.node
 function Node:remove() return methods.remove(self) end
 
-local PROPERTIES = {type = 1, tag = 2, namespace = 3}
+local PROPERTIES = { type = 1, tag = 2, namespace = 3 }
 
 local mt = core.node_metatable
 mt.__index = function(self, key)
-    local which = PROPERTIES[key]
-    if which then return (select(which, methods.info(self))) end
-    return Node[key]
+  local which = PROPERTIES[key]
+  if which then return (select(which, methods.info(self))) end
+  return Node[key]
 end
 mt.__tostring = function(self) return methods.html(self, false) end
 
@@ -204,8 +204,8 @@ mt.__tostring = function(self) return methods.html(self, false) end
 ---@param text string
 ---@return std.html.node
 function html.parse(text)
-    check_string(text, 1, "parse")
-    return core.parse(text)
+  check_string(text, 1, "parse")
+  return core.parse(text)
 end
 
 --- The nodes of a fragment parsed as the content of a `context` element
@@ -218,9 +218,9 @@ end
 ---@param context? string
 ---@return std.html.node[]
 function html.fragment(text, context)
-    check_string(text, 1, "fragment")
-    if context ~= nil then check_string(context, 2, "fragment") end
-    return core.fragment(text, context)
+  check_string(text, 1, "fragment")
+  if context ~= nil then check_string(context, 2, "fragment") end
+  return core.fragment(text, context)
 end
 
 return html

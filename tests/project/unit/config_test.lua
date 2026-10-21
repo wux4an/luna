@@ -1,63 +1,67 @@
 -- luna.cmd.lib.config: Luna.toml schema, validation and root discovery
 -- (docs/specs/project.md).
-local config = require("luna.cmd.lib.config")
 local fs = require("@std.fs")
 local test = require("@std.test")
 local toml = require("@std.toml")
+local config = require("luna.cmd.lib.config")
 
 local FIXTURES = "tests/project/fixtures"
 
 local function decoded(text)
-    return assert(toml.decode(text))
+  return assert(toml.decode(text))
 end
 
 local MINIMAL = '[package]\nname = "hello"\nversion = "0.1.0"\n'
 
 local function validate(text)
-    return config.validate(decoded(text))
+  return config.validate(decoded(text))
 end
 
 test.describe("validate", function()
-    test("minimal: every default", function()
-        test.eq(validate(MINIMAL), {
-            package = {name = "hello", version = "0.1.0"},
-            build = {entry = "src/main.lua", output = "dist", optimize = "speed", targets = {}},
-            test = {paths = {"tests", "src"}, timeout = 60, jobs = 0},
-            lint = {enabled = true, exclude = {}, globals = {}, levels = {}},
-            fmt = {},
-        })
-    end)
+  test("minimal: every default", function()
+    test.eq(validate(MINIMAL), {
+      package = { name = "hello", version = "0.1.0" },
+      build = { entry = "src/main.lua", output = "dist", optimize = "speed", targets = {} },
+      test = { paths = { "tests", "src" }, timeout = 60, jobs = 0 },
+      lint = { enabled = true, exclude = {}, globals = {}, levels = {} },
+      fmt = {},
+    })
+  end)
 
-    test("[fmt]: any option of luna fmt's style, checked by kind; E0602 for one it has not", function()
-        local result = assert(validate(MINIMAL .. '[fmt]\nexclude = ["vendor"]\nindent_size = 4\n'
-            .. 'quote_style = "single"\nalign_if_branch = true\nline_space_around_block = "keep"\n'
-            .. 'space_around_math_operator = false\nsort_requires = false\n'))
-        test.eq(result.fmt.indent_size, 4)
-        local _, err, code = validate(MINIMAL .. '[fmt]\nindent = 4\n')
-        test.eq(code, "E0602")
-        test.ok(err:find("indent: unknown key", 1, true), err)
-        for _, case in ipairs({{"indent_size = 0", "whole number"}, {'quote_style = "fancy"', "double, single"},
-                               {'align_if_branch = "yes"', "true or false"}, {'line_space_around_block = "2"', "fixed(N)"},
-                               {"space_before_inline_comment = -1", "keep or a whole number"}}) do
-            _, err, code = validate(MINIMAL .. "[fmt]\n" .. case[1] .. "\n")
-            test.eq(code, "E0603", case[1])
-            test.ok(err:find(case[2], 1, true), err)
-        end
-    end)
+  test("[fmt]: any option of luna fmt's style, checked by kind; E0602 for one it has not", function()
+    local result = assert(validate(MINIMAL .. '[fmt]\nexclude = ["vendor"]\nindent_size = 4\n'
+      .. 'quote_style = "single"\nalign_if_branch = true\nline_space_around_block = "keep"\n'
+      .. "space_around_math_operator = false\nsort_requires = false\n"))
+    test.eq(result.fmt.indent_size, 4)
+    local _, err, code = validate(MINIMAL .. "[fmt]\nindent = 4\n")
+    test.eq(code, "E0602")
+    test.ok(err:find("indent: unknown key", 1, true), err)
+    for _, case in ipairs({ { "indent_size = 0", "whole number" }, { 'quote_style = "fancy"', "double, single" },
+      { 'align_if_branch = "yes"', "true or false" }, { 'line_space_around_block = "2"', "fixed(N)" },
+      { "space_before_inline_comment = -1", "keep or a whole number" } }) do
+      _, err, code = validate(MINIMAL .. "[fmt]\n" .. case[1] .. "\n")
+      test.eq(code, "E0603", case[1])
+      test.ok(err:find(case[2], 1, true), err)
+    end
+  end)
 
-    test("[lint]: levels by code, name or group, checked", function()
-        local result = assert(validate(MINIMAL .. '[lint]\nenabled = false\nglobals = ["love"]\n'
-            .. '[lint.levels]\npedantic = "warn"\nL3001 = "allow"\nundefined-field = "deny"\n'))
-        test.eq(result.lint, {enabled = false, exclude = {}, globals = {"love"},
-            levels = {pedantic = "warn", L3001 = "allow", ["undefined-field"] = "deny"}})
-        local _, err = validate(MINIMAL .. '[lint.levels]\nunused-locals = "allow"\n')
-        test.ok(err:find("unused-locals", 1, true), err)
-        _, err = validate(MINIMAL .. '[lint.levels]\nstyle = "off"\n')
-        test.ok(err:find("allow, warn or deny", 1, true), err)
-    end)
+  test("[lint]: levels by code, name or group, checked", function()
+    local result = assert(validate(MINIMAL .. '[lint]\nenabled = false\nglobals = ["love"]\n'
+      .. '[lint.levels]\npedantic = "warn"\nL3001 = "allow"\nundefined-field = "deny"\n'))
+    test.eq(result.lint, {
+      enabled = false,
+      exclude = {},
+      globals = { "love" },
+      levels = { pedantic = "warn", L3001 = "allow", ["undefined-field"] = "deny" },
+    })
+    local _, err = validate(MINIMAL .. '[lint.levels]\nunused-locals = "allow"\n')
+    test.ok(err:find("unused-locals", 1, true), err)
+    _, err = validate(MINIMAL .. '[lint.levels]\nstyle = "off"\n')
+    test.ok(err:find("allow, warn or deny", 1, true), err)
+  end)
 
-    test("every key set", function()
-        local result = assert(validate(MINIMAL .. [[
+  test("every key set", function()
+    local result = assert(validate(MINIMAL .. [[
 description = "a tool"
 [build]
 entry = "app/start.lua"
@@ -69,87 +73,124 @@ paths = ["spec"]
 timeout = 0
 jobs = 4
 ]]))
-        test.eq(result.package.description, "a tool")
-        test.eq(result.build, {entry = "app/start.lua", output = "out/bin", optimize = "size",
-            targets = {"linux/amd64", "arm64"}})
-        test.eq(result.test, {paths = {"spec"}, timeout = 0, jobs = 4})
-    end)
+    test.eq(result.package.description, "a tool")
+    test.eq(result.build, {
+      entry = "app/start.lua",
+      output = "out/bin",
+      optimize = "size",
+      targets = { "linux/amd64", "arm64" },
+    })
+    test.eq(result.test, { paths = { "spec" }, timeout = 0, jobs = 4 })
+  end)
 
-    test("versions with pre-release and build metadata", function()
-        test.ok(validate('[package]\nname = "a"\nversion = "1.0.0-rc.1+build.5"\n'))
-    end)
+  test("versions with pre-release and build metadata", function()
+    test.ok(validate('[package]\nname = "a"\nversion = "1.0.0-rc.1+build.5"\n'))
+  end)
 
-    test.each({
-        {name = "missing package", text = "", err = "package: required table"},
-        {name = "missing name", text = '[package]\nversion = "1.0.0"\n', err = "package.name: required"},
-        {name = "missing version", text = '[package]\nname = "a"\n', err = "package.version: required"},
-        {name = "name with uppercase", text = '[package]\nname = "App"\nversion = "1.0.0"\n',
-         err = "package.name: must match [a-z][a-z0-9_-]* (at most 64 characters)"},
-        {name = "name too long", text = '[package]\nname = "' .. ("a"):rep(65) .. '"\nversion = "1.0.0"\n',
-         err = "package.name: must match [a-z][a-z0-9_-]* (at most 64 characters)"},
-        {name = "bad version", text = '[package]\nname = "a"\nversion = "1.0"\n',
-         err = "package.version: must be MAJOR.MINOR.PATCH (e.g. 0.1.0)"},
-        {name = "wrong type", text = '[package]\nname = 3\nversion = "1.0.0"\n', err = "package.name: must be a string"},
-        {name = "unknown table", text = MINIMAL .. "[bulid]\n", err = "bulid: unknown table"},
-        {name = "unknown key", text = MINIMAL .. "[build]\ntarge = 1\n", err = "build.targe: unknown key"},
-        {name = "invalid optimize", text = MINIMAL .. '[build]\noptimize = "fast"\n',
-         err = "build.optimize: must be speed, size or debug"},
-        {name = "targets not an array", text = MINIMAL .. '[build]\ntargets = "linux/amd64"\n',
-         err = "build.targets: must be an array of strings"},
-        {name = "unsupported target", text = MINIMAL .. '[build]\ntargets = ["windows/amd64"]\n',
-         err = "build.targets: windows/amd64: operating system not supported yet"},
-        {name = "entry outside the root", text = MINIMAL .. '[build]\nentry = "../x.lua"\n',
-         err = "build.entry: must be a relative path inside the project, without . or .. components"},
-        {name = "absolute output", text = MINIMAL .. '[build]\noutput = "/tmp/x"\n',
-         err = "build.output: must be a relative path inside the project, without . or .. components"},
-        {name = "negative timeout", text = MINIMAL .. "[test]\ntimeout = -1\n",
-         err = "test.timeout: must be a whole number of seconds, 0 or more"},
-        {name = "fractional jobs", text = MINIMAL .. "[test]\njobs = 1.5\n",
-         err = "test.jobs: must be a whole number, 0 or more"},
-        {name = "paths with an invalid entry", text = MINIMAL .. '[test]\npaths = ["tests", "a/../b"]\n',
-         err = "test.paths: a/../b: must be a relative path inside the project, without . or .. components"},
-    }, function(case)
-        local result, err = validate(case.text)
-        test.eq(result, nil)
-        test.eq(err, "Luna.toml: " .. case.err)
-    end)
+  test.each({
+    { name = "missing package", text = "", err = "package: required table" },
+    { name = "missing name", text = '[package]\nversion = "1.0.0"\n', err = "package.name: required" },
+    { name = "missing version", text = '[package]\nname = "a"\n', err = "package.version: required" },
+    {
+      name = "name with uppercase",
+      text = '[package]\nname = "App"\nversion = "1.0.0"\n',
+      err = "package.name: must match [a-z][a-z0-9_-]* (at most 64 characters)",
+    },
+    {
+      name = "name too long",
+      text = '[package]\nname = "' .. ("a"):rep(65) .. '"\nversion = "1.0.0"\n',
+      err = "package.name: must match [a-z][a-z0-9_-]* (at most 64 characters)",
+    },
+    {
+      name = "bad version",
+      text = '[package]\nname = "a"\nversion = "1.0"\n',
+      err = "package.version: must be MAJOR.MINOR.PATCH (e.g. 0.1.0)",
+    },
+    { name = "wrong type", text = '[package]\nname = 3\nversion = "1.0.0"\n', err = "package.name: must be a string" },
+    { name = "unknown table", text = MINIMAL .. "[bulid]\n", err = "bulid: unknown table" },
+    { name = "unknown key", text = MINIMAL .. "[build]\ntarge = 1\n", err = "build.targe: unknown key" },
+    {
+      name = "invalid optimize",
+      text = MINIMAL .. '[build]\noptimize = "fast"\n',
+      err = "build.optimize: must be speed, size or debug",
+    },
+    {
+      name = "targets not an array",
+      text = MINIMAL .. '[build]\ntargets = "linux/amd64"\n',
+      err = "build.targets: must be an array of strings",
+    },
+    {
+      name = "unsupported target",
+      text = MINIMAL .. '[build]\ntargets = ["windows/amd64"]\n',
+      err = "build.targets: windows/amd64: operating system not supported yet",
+    },
+    {
+      name = "entry outside the root",
+      text = MINIMAL .. '[build]\nentry = "../x.lua"\n',
+      err = "build.entry: must be a relative path inside the project, without . or .. components",
+    },
+    {
+      name = "absolute output",
+      text = MINIMAL .. '[build]\noutput = "/tmp/x"\n',
+      err = "build.output: must be a relative path inside the project, without . or .. components",
+    },
+    {
+      name = "negative timeout",
+      text = MINIMAL .. "[test]\ntimeout = -1\n",
+      err = "test.timeout: must be a whole number of seconds, 0 or more",
+    },
+    {
+      name = "fractional jobs",
+      text = MINIMAL .. "[test]\njobs = 1.5\n",
+      err = "test.jobs: must be a whole number, 0 or more",
+    },
+    {
+      name = "paths with an invalid entry",
+      text = MINIMAL .. '[test]\npaths = ["tests", "a/../b"]\n',
+      err = "test.paths: a/../b: must be a relative path inside the project, without . or .. components",
+    },
+  }, function(case)
+    local result, err = validate(case.text)
+    test.eq(result, nil)
+    test.eq(err, "Luna.toml: " .. case.err)
+  end)
 end)
 
 test.describe("find and load", function()
-    test("find walks up from a nested directory", function()
-        local root = fs.realpath(FIXTURES .. "/app")
-        test.eq(config.find(FIXTURES .. "/app/src/deep/er"), root)
-        test.eq(config.find(FIXTURES .. "/app"), root)
-    end)
+  test("find walks up from a nested directory", function()
+    local root = fs.realpath(FIXTURES .. "/app")
+    test.eq(config.find(FIXTURES .. "/app/src/deep/er"), root)
+    test.eq(config.find(FIXTURES .. "/app"), root)
+  end)
 
-    test("find outside any project is nil", function()
-        test.eq(config.find("/"), nil)
-    end)
+  test("find outside any project is nil", function()
+    test.eq(config.find("/"), nil)
+  end)
 
-    test("load: validated config with the root", function()
-        local root = fs.realpath(FIXTURES .. "/app")
-        local result = assert(config.load(root))
-        test.eq(result.root, root)
-        test.eq(result.package, {name = "app", version = "1.2.3"})
-        test.eq(result.build.targets, {"linux/amd64"})
-    end)
+  test("load: validated config with the root", function()
+    local root = fs.realpath(FIXTURES .. "/app")
+    local result = assert(config.load(root))
+    test.eq(result.root, root)
+    test.eq(result.package, { name = "app", version = "1.2.3" })
+    test.eq(result.build.targets, { "linux/amd64" })
+  end)
 
-    test("load: syntax errors carry the line", function()
-        local result, err = config.load(fs.realpath(FIXTURES .. "/broken"))
-        test.eq(result, nil)
-        test.eq(err, "Luna.toml:3: missing value")
-    end)
+  test("load: syntax errors carry the line", function()
+    local result, err = config.load(fs.realpath(FIXTURES .. "/broken"))
+    test.eq(result, nil)
+    test.eq(err, "Luna.toml:3: missing value")
+  end)
 end)
 
 test("each problem has its code (docs/specs/luna-lint.md)", function()
-    local function code_of(t)
-        local _, _, code = config.validate(t)
-        return code
-    end
-    test.eq(code_of({package = {name = "a", version = "0.1.0"}, build = {targe = {}}}), "E0602")
-    test.eq(code_of({package = {name = "a", version = "0.1.0"}, extra = {}}), "E0602")
-    test.eq(code_of({package = {name = "A b", version = "0.1.0"}}), "E0604")
-    test.eq(code_of({package = {name = "a", version = "1.0"}}), "E0605")
-    test.eq(code_of({package = {name = "a", version = "0.1.0"}, build = {output = "../dist"}}), "E0606")
-    test.eq(code_of({package = {name = "a", version = "0.1.0"}, test = {timeout = "10s"}}), "E0603")
+  local function code_of(t)
+    local _, _, code = config.validate(t)
+    return code
+  end
+  test.eq(code_of({ package = { name = "a", version = "0.1.0" }, build = { targe = {} } }), "E0602")
+  test.eq(code_of({ package = { name = "a", version = "0.1.0" }, extra = {} }), "E0602")
+  test.eq(code_of({ package = { name = "A b", version = "0.1.0" } }), "E0604")
+  test.eq(code_of({ package = { name = "a", version = "1.0" } }), "E0605")
+  test.eq(code_of({ package = { name = "a", version = "0.1.0" }, build = { output = "../dist" } }), "E0606")
+  test.eq(code_of({ package = { name = "a", version = "0.1.0" }, test = { timeout = "10s" } }), "E0603")
 end)

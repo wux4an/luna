@@ -70,30 +70,37 @@ function buffer:write(...) end
 ---@param endian? "little"|"big"
 ---@return std.bytes.buffer self
 function buffer:write_u32(v, endian) end
+
 ---@param v integer|std.int64.value
 ---@param endian? "little"|"big"
 ---@return std.bytes.buffer self
 function buffer:write_u8(v, endian) end
+
 ---@param v integer|std.int64.value
 ---@param endian? "little"|"big"
 ---@return std.bytes.buffer self
 function buffer:write_u16(v, endian) end
+
 ---@param v integer|std.int64.value
 ---@param endian? "little"|"big"
 ---@return std.bytes.buffer self
 function buffer:write_u64(v, endian) end
+
 ---@param v integer|std.int64.value
 ---@param endian? "little"|"big"
 ---@return std.bytes.buffer self
 function buffer:write_i8(v, endian) end
+
 ---@param v integer|std.int64.value
 ---@param endian? "little"|"big"
 ---@return std.bytes.buffer self
 function buffer:write_i16(v, endian) end
+
 ---@param v integer|std.int64.value
 ---@param endian? "little"|"big"
 ---@return std.bytes.buffer self
 function buffer:write_i32(v, endian) end
+
 ---@param v integer|std.int64.value
 ---@param endian? "little"|"big"
 ---@return std.bytes.buffer self
@@ -104,6 +111,7 @@ function buffer:write_i64(v, endian) end
 ---@param endian? "little"|"big"
 ---@return std.bytes.buffer self
 function buffer:write_f32(v, endian) end
+
 ---@param v number
 ---@param endian? "little"|"big"
 ---@return std.bytes.buffer self
@@ -132,6 +140,7 @@ function buffer:sub(i, j) end
 --- Empties the buffer, keeping its memory.
 ---@return std.bytes.buffer self
 function buffer:clear() end
+
 ---@diagnostic enable: missing-return
 
 --- A growable byte buffer, optionally with `initial` contents.
@@ -171,25 +180,25 @@ local reader = {}
 reader.__index = reader
 
 local function pack_n(...)
-    return {n = select("#", ...), ...}
+  return { n = select("#", ...), ... }
 end
 
 local function check_endian(endian, n)
-    if endian ~= nil and endian ~= "little" and endian ~= "big" then
-        error(("bad argument #%d (endian must be \"little\" or \"big\")"):format(n), 3)
-    end
-    return endian == "big" and ">" or "<"
+  if endian ~= nil and endian ~= "little" and endian ~= "big" then
+    error(("bad argument #%d (endian must be \"little\" or \"big\")"):format(n), 3)
+  end
+  return endian == "big" and ">" or "<"
 end
 
 -- Reads one value with `fmt` (prefixed with the endianness) and moves on;
 -- nil, message, "invalid" when the data is short or malformed.
 local function read(self, func, fmt)
-    local value, next_pos = core.try_unpack(fmt, self.s, self.offset + 1)
-    if value == nil then
-        return nil, ("reader.%s: %s"):format(func, next_pos), "invalid"
-    end
-    self.offset = next_pos - 1
-    return value
+  local value, next_pos = core.try_unpack(fmt, self.s, self.offset + 1)
+  if value == nil then
+    return nil, ("reader.%s: %s"):format(func, next_pos), "invalid"
+  end
+  self.offset = next_pos - 1
+  return value
 end
 
 --- `n` bytes, or `nil, message, "invalid"` when fewer are left.
@@ -202,24 +211,24 @@ end
 ---@return string? message
 ---@return string? code
 function reader:read(n)
-    if type(n) ~= "number" or n < 0 or n ~= math.floor(n) then
-        error("bad argument #1 to 'read' (non-negative integer expected)", 2)
-    end
-    if n > #self.s - self.offset then
-        return nil, ("reader.read: %d bytes needed at byte %d, %d left"):format(n, self.offset + 1,
-            #self.s - self.offset), "invalid"
-    end
-    local data = self.s:sub(self.offset + 1, self.offset + n)
-    self.offset = self.offset + n
-    return data
+  if type(n) ~= "number" or n < 0 or n ~= math.floor(n) then
+    error("bad argument #1 to 'read' (non-negative integer expected)", 2)
+  end
+  if n > #self.s - self.offset then
+    return nil, ("reader.read: %d bytes needed at byte %d, %d left"):format(n, self.offset + 1,
+      #self.s - self.offset), "invalid"
+  end
+  local data = self.s:sub(self.offset + 1, self.offset + n)
+  self.offset = self.offset + n
+  return data
 end
 
-for _, spec in ipairs({{"u8", "B"}, {"u16", "I2"}, {"u32", "I4"}, {"u64", "I8"}, {"i8", "b"}, {"i16", "i2"},
-    {"i32", "i4"}, {"i64", "i8"}, {"f32", "f"}, {"f64", "d"}}) do
-    local name, format = "read_" .. spec[1], spec[2]
-    reader[name] = function(self, endian)
-        return read(self, name, check_endian(endian, 1) .. format)
-    end
+for _, spec in ipairs({ { "u8", "B" }, { "u16", "I2" }, { "u32", "I4" }, { "u64", "I8" }, { "i8", "b" }, { "i16", "i2" },
+  { "i32", "i4" }, { "i64", "i8" }, { "f32", "f" }, { "f64", "d" } }) do
+  local name, format = "read_" .. spec[1], spec[2]
+  reader[name] = function(self, endian)
+    return read(self, name, check_endian(endian, 1) .. format)
+  end
 end
 
 --- Unpacks values with a format at the current position; `nil, message,
@@ -231,13 +240,13 @@ end
 ---@param fmt string
 ---@return any ...
 function reader:unpack(fmt)
-    -- try_unpack raises on a bad format and returns nil, message on bad data.
-    local results = pack_n(core.try_unpack(fmt, self.s, self.offset + 1))
-    if results[1] == nil then
-        return nil, "reader.unpack: " .. results[2], "invalid"
-    end
-    self.offset = results[results.n] - 1
-    return unpack(results, 1, results.n - 1)
+  -- try_unpack raises on a bad format and returns nil, message on bad data.
+  local results = pack_n(core.try_unpack(fmt, self.s, self.offset + 1))
+  if results[1] == nil then
+    return nil, "reader.unpack: " .. results[2], "invalid"
+  end
+  self.offset = results[results.n] - 1
+  return unpack(results, 1, results.n - 1)
 end
 
 --- The number of bytes read so far (an offset from the start, like
@@ -249,11 +258,11 @@ function reader:pos() return self.offset end
 ---@param offset integer
 ---@return integer
 function reader:seek(offset)
-    if type(offset) ~= "number" or offset < 0 or offset > #self.s or offset ~= math.floor(offset) then
-        error(("bad argument #1 to 'seek' (offset out of range 0..%d)"):format(#self.s), 2)
-    end
-    self.offset = offset
-    return offset
+  if type(offset) ~= "number" or offset < 0 or offset > #self.s or offset ~= math.floor(offset) then
+    error(("bad argument #1 to 'seek' (offset out of range 0..%d)"):format(#self.s), 2)
+  end
+  self.offset = offset
+  return offset
 end
 
 --- The bytes left.
@@ -271,10 +280,10 @@ function reader:remaining() return #self.s - self.offset end
 ---@param s string
 ---@return std.bytes.reader
 function bytes.reader(s)
-    if type(s) ~= "string" then
-        error(("bad argument #1 to 'reader' (string expected, got %s)"):format(type(s)), 2)
-    end
-    return setmetatable({s = s, offset = 0}, reader)
+  if type(s) ~= "string" then
+    error(("bad argument #1 to 'reader' (string expected, got %s)"):format(type(s)), 2)
+  end
+  return setmetatable({ s = s, offset = 0 }, reader)
 end
 
 --- Bytewise XOR of two strings of the same length.
@@ -308,20 +317,20 @@ function bytes.find(s, sub, init) return string.find(s, sub, init, true) end
 ---@param sep string
 ---@return string[]
 function bytes.split(s, sep)
-    local parts = {}
-    if sep == "" then
-        for i = 1, #s do parts[i] = s:sub(i, i) end
-        return parts
-    end
-    local start = 1
-    while true do
-        local first, last = string.find(s, sep, start, true)
-        if not first then break end
-        parts[#parts + 1] = s:sub(start, first - 1)
-        start = last + 1
-    end
-    parts[#parts + 1] = s:sub(start)
+  local parts = {}
+  if sep == "" then
+    for i = 1, #s do parts[i] = s:sub(i, i) end
     return parts
+  end
+  local start = 1
+  while true do
+    local first, last = string.find(s, sep, start, true)
+    if not first then break end
+    parts[#parts + 1] = s:sub(start, first - 1)
+    start = last + 1
+  end
+  parts[#parts + 1] = s:sub(start)
+  return parts
 end
 
 --- Non-overlapping occurrences of `sub` (an empty `sub` counts `#s + 1`).
@@ -333,13 +342,13 @@ end
 ---@param sub string
 ---@return integer
 function bytes.count(s, sub)
-    if sub == "" then return #s + 1 end
-    local n, start = 0, 1
-    while true do
-        local _, last = string.find(s, sub, start, true)
-        if not last then return n end
-        n, start = n + 1, last + 1
-    end
+  if sub == "" then return #s + 1 end
+  local n, start = 0, 1
+  while true do
+    local _, last = string.find(s, sub, start, true)
+    if not last then return n end
+    n, start = n + 1, last + 1
+  end
 end
 
 --- Whether `s` starts with `prefix`.

@@ -1,10 +1,11 @@
 -- E02xx: errors while a program runs, from Lua 5.1's VM and libraries
 -- (ldebug.c, ldo.c, lauxlib.c, lstrlib.c, liolib.c) and luna's runtime.
 return {
-    {
-        code = "E0201", name = "call-nil",
-        summary = "a call of a variable that holds nil",
-        explain = [===[
+  {
+    code = "E0201",
+    name = "call-nil",
+    summary = "a call of a variable that holds nil",
+    explain = [===[
 The program called a global, local or upvalue whose value is `nil`: a
 misspelled name, a function defined later than it is called, or a module
 that returned nothing.
@@ -19,11 +20,12 @@ Call the name that exists, or define the function before the call:
 print("hello")
 ```
 ]===],
-    },
-    {
-        code = "E0202", name = "call-non-function",
-        summary = "a call of a value that is not a function",
-        explain = [===[
+  },
+  {
+    code = "E0202",
+    name = "call-non-function",
+    summary = "a call of a value that is not a function",
+    explain = [===[
 A number, a string, a table without `__call` or a boolean was called as a
 function, often a variable that shadows a function of the same name.
 
@@ -39,11 +41,12 @@ local count = 1
 print("hello", count)
 ```
 ]===],
-    },
-    {
-        code = "E0203", name = "index-nil",
-        summary = "a field read or written on nil",
-        explain = [===[
+  },
+  {
+    code = "E0203",
+    name = "index-nil",
+    summary = "a field read or written on nil",
+    explain = [===[
 `a.b` or `a[b]` was used while `a` was `nil`: a missing field one level
 up, a function that returned nothing, a misspelled name.
 
@@ -59,11 +62,12 @@ local server = config.server or {}
 print(server.port)
 ```
 ]===],
-    },
-    {
-        code = "E0204", name = "call-nil-field",
-        summary = "a call of a field or method that does not exist",
-        explain = [===[
+  },
+  {
+    code = "E0204",
+    name = "call-nil-field",
+    summary = "a call of a field or method that does not exist",
+    explain = [===[
 `t.f()` or `t:f()` was called but `t` has no `f`: a misspelled function
 name (`fs.raed`), a method of another type, a module that does not export
 it. `luna lint` finds most of these before the program runs.
@@ -79,11 +83,12 @@ Use the name the module exports:
 local text = fs.read("notes.txt")
 ```
 ]===],
-    },
-    {
-        code = "E0205", name = "arithmetic-on-nil",
-        summary = "arithmetic with a value that is nil",
-        explain = [===[
+  },
+  {
+    code = "E0205",
+    name = "arithmetic-on-nil",
+    summary = "arithmetic with a value that is nil",
+    explain = [===[
 `+`, `-`, `*`, `/`, `%`, `^` or unary `-` got `nil`: a missing field, a
 variable never set, a function that returned nothing.
 
@@ -98,11 +103,12 @@ Start from a value:
 totals.apples = (totals.apples or 0) + 1
 ```
 ]===],
-    },
-    {
-        code = "E0206", name = "arithmetic-on-non-number",
-        summary = "arithmetic with a table, a boolean or a string that is no number",
-        explain = [===[
+  },
+  {
+    code = "E0206",
+    name = "arithmetic-on-non-number",
+    summary = "arithmetic with a table, a boolean or a string that is no number",
+    explain = [===[
 Arithmetic works on numbers, and on strings that read as numbers
 (`"10" + 1` is 11). A table without the metamethod, a boolean or a string
 like `"ten"` cannot take part.
@@ -117,11 +123,12 @@ Convert first, and handle what is not a number:
 local n = (tonumber(input) or 0) + 1
 ```
 ]===],
-    },
-    {
-        code = "E0207", name = "concat-non-string",
-        summary = "`..` with nil, a table or a boolean",
-        explain = [===[
+  },
+  {
+    code = "E0207",
+    name = "concat-non-string",
+    summary = "`..` with nil, a table or a boolean",
+    explain = [===[
 `..` joins strings and numbers. `nil`, a boolean or a table (without
 `__concat`) cannot be joined.
 
@@ -136,11 +143,12 @@ Convert with `tostring`, or give a default:
 print("hello " .. tostring(name or "world"))
 ```
 ]===],
-    },
-    {
-        code = "E0208", name = "compare-types",
-        summary = "`<`, `<=`, `>` or `>=` between values of different types",
-        explain = [===[
+  },
+  {
+    code = "E0208",
+    name = "compare-types",
+    summary = "`<`, `<=`, `>` or `>=` between values of different types",
+    explain = [===[
 Order comparisons need two numbers or two strings (or tables with
 `__lt`/`__le`). A number compared with a string, or anything with `nil`,
 is an error.
@@ -155,11 +163,12 @@ Convert one side:
 if tonumber(input) > 10 then end
 ```
 ]===],
-    },
-    {
-        code = "E0209", name = "table-index-nil",
-        summary = "a table key that is nil or NaN",
-        explain = [===[
+  },
+  {
+    code = "E0209",
+    name = "table-index-nil",
+    summary = "a table key that is nil or NaN",
+    explain = [===[
 A table cannot have `nil` or NaN as a key: `t[nil] = v` raises (reading
 `t[nil]` gives nil).
 
@@ -174,11 +183,12 @@ Skip the missing key:
 if word ~= nil then counts[word] = 1 end
 ```
 ]===],
-    },
-    {
-        code = "E0210", name = "bad-argument",
-        summary = "a function got an argument of the wrong type or value",
-        explain = [===[
+  },
+  {
+    code = "E0210",
+    name = "bad-argument",
+    summary = "a function got an argument of the wrong type or value",
+    explain = [===[
 A library function checked its argument and refused it: the message
 names the argument's position, the function, what it expected and what it
 got.
@@ -195,11 +205,12 @@ local list = {}
 table.insert(list, 1)
 ```
 ]===],
-    },
-    {
-        code = "E0211", name = "stack-overflow",
-        summary = "too many calls inside one another",
-        explain = [===[
+  },
+  {
+    code = "E0211",
+    name = "stack-overflow",
+    summary = "too many calls inside one another",
+    explain = [===[
 A function called itself (or a cycle of functions called each other)
 without end, or recursion went deeper than Lua's stack allows.
 
@@ -214,11 +225,12 @@ Give the recursion an end, or use a loop:
 local function count(n) if n > 10 then return n end return count(n + 1) end
 ```
 ]===],
-    },
-    {
-        code = "E0212", name = "yield-across-c",
-        summary = "a coroutine yielded through a C function or a metamethod",
-        explain = [===[
+  },
+  {
+    code = "E0212",
+    name = "yield-across-c",
+    summary = "a coroutine yielded through a C function or a metamethod",
+    explain = [===[
 Lua 5.1 cannot suspend a coroutine while a C function or a metamethod is
 on its stack (a `table.sort` comparator, an `__index` function, a
 `gsub` callback). luna lets waits pass through `pcall`, but not those.
@@ -234,11 +246,12 @@ local keys = fetch_all()
 table.sort(keys)
 ```
 ]===],
-    },
-    {
-        code = "E0213", name = "assertion-failed",
-        summary = "`assert` got a false value without a message",
-        explain = [===[
+  },
+  {
+    code = "E0213",
+    name = "assertion-failed",
+    summary = "`assert` got a false value without a message",
+    explain = [===[
 `assert(v)` raises when `v` is `nil` or `false`. With functions that
 return `nil, message`, `assert(f())` raises that message; without one the
 text is "assertion failed!".
@@ -253,11 +266,12 @@ Give `assert` a message that says what was expected:
 assert(#items > 0, "at least one item expected")
 ```
 ]===],
-    },
-    {
-        code = "E0214", name = "bad-pattern",
-        summary = "a malformed Lua pattern",
-        explain = [===[
+  },
+  {
+    code = "E0214",
+    name = "bad-pattern",
+    summary = "a malformed Lua pattern",
+    explain = [===[
 A pattern given to `string.find`, `match`, `gmatch` or `gsub` is not
 valid: a `%` at the end, a `[` set that never closes, an unbalanced
 capture, `%b` or `%f` without their arguments.
@@ -272,11 +286,12 @@ Close the set, or search plainly:
 ("a.b"):find(".", 1, true)
 ```
 ]===],
-    },
-    {
-        code = "E0215", name = "bad-format",
-        summary = "a `string.format` directive Lua does not know",
-        explain = [===[
+  },
+  {
+    code = "E0215",
+    name = "bad-format",
+    summary = "a `string.format` directive Lua does not know",
+    explain = [===[
 `string.format` takes `%d %i %u %c %x %X %o %e %E %f %g %G %q %s %%` with
 flags, width and precision; another letter, or a width over 99, is an
 error.
@@ -291,11 +306,12 @@ Use a directive Lua has:
 string.format("%d", 1)
 ```
 ]===],
-    },
-    {
-        code = "E0216", name = "closed-file",
-        summary = "a file used after it was closed",
-        explain = [===[
+  },
+  {
+    code = "E0216",
+    name = "closed-file",
+    summary = "a file used after it was closed",
+    explain = [===[
 A file handle was read, written or closed again after `close`.
 
 ```lua
@@ -310,11 +326,12 @@ Read before closing (with `@std.fs`, `fs.read` does both):
 local text = require("@std.fs").read("a.txt")
 ```
 ]===],
-    },
-    {
-        code = "E0217", name = "out-of-memory",
-        summary = "the program ran out of memory",
-        explain = [===[
+  },
+  {
+    code = "E0217",
+    name = "out-of-memory",
+    summary = "the program ran out of memory",
+    explain = [===[
 An allocation failed: a string or a table grew without end, often by
 appending in a loop that never stops.
 
@@ -331,11 +348,12 @@ for i = 1, 1000 do parts[i] = "x" end
 local s = table.concat(parts)
 ```
 ]===],
-    },
-    {
-        code = "E0218", name = "dead-coroutine",
-        summary = "a coroutine resumed after it ended",
-        explain = [===[
+  },
+  {
+    code = "E0218",
+    name = "dead-coroutine",
+    summary = "a coroutine resumed after it ended",
+    explain = [===[
 `coroutine.resume` was called on a coroutine that already returned or
 failed.
 
@@ -351,11 +369,12 @@ Check its status first:
 if coroutine.status(co) ~= "dead" then coroutine.resume(co) end
 ```
 ]===],
-    },
-    {
-        code = "E0219", name = "for-not-number",
-        summary = "a numeric `for` whose start, limit or step is no number",
-        explain = [===[
+  },
+  {
+    code = "E0219",
+    name = "for-not-number",
+    summary = "a numeric `for` whose start, limit or step is no number",
+    explain = [===[
 `for i = a, b, c` needs numbers (or strings that read as numbers) for its
 three values.
 
@@ -369,11 +388,12 @@ Use the length, or `ipairs`:
 for i = 1, #list do end
 ```
 ]===],
-    },
-    {
-        code = "E0220", name = "wait-in-for-iterator",
-        summary = "an @std.async wait inside a generic `for`'s iterator, in a task",
-        explain = [===[
+  },
+  {
+    code = "E0220",
+    name = "wait-in-for-iterator",
+    summary = "an @std.async wait inside a generic `for`'s iterator, in a task",
+    explain = [===[
 Lua 5.1 calls a generic `for`'s iterator through a C call, so a task
 cannot wait there: `for line in conn:lines()` inside `async.spawn` raises.
 In the main code it works (luna pumps the loop).
@@ -396,11 +416,12 @@ async.spawn(function()
 end)
 ```
 ]===],
-    },
-    {
-        code = "E0221", name = "int64-compare",
-        summary = "an @std.int64 compared with a number by `<`",
-        explain = [===[
+  },
+  {
+    code = "E0221",
+    name = "int64-compare",
+    summary = "an @std.int64 compared with a number by `<`",
+    explain = [===[
 Lua 5.1 never compares a userdata with a number: `x < 10` raises when `x`
 is an int64 (from @std.int64, SQLite rowids, JSON integers past 2^53).
 
@@ -417,11 +438,12 @@ if n:lt(10) then end
 if n < int64(10) then end
 ```
 ]===],
-    },
-    {
-        code = "E0222", name = "index-non-table",
-        summary = "a field of a number, a boolean or a function",
-        explain = [===[
+  },
+  {
+    code = "E0222",
+    name = "index-non-table",
+    summary = "a field of a number, a boolean or a function",
+    explain = [===[
 `a.b` was used on a value that has no fields: a number, a boolean, a
 function. (Strings have the methods of `string`.)
 
@@ -437,11 +459,12 @@ local stats = {count = 3}
 print(stats.count)
 ```
 ]===],
-    },
-    {
-        code = "E0299", name = "error-raised",
-        summary = "an error the program raised itself (`error(...)`)",
-        explain = [===[
+  },
+  {
+    code = "E0299",
+    name = "error-raised",
+    summary = "an error the program raised itself (`error(...)`)",
+    explain = [===[
 The program called `error(message)` (or a library raised a message luna
 has no code for). The message is the program's own: read it, and the
 traceback says where it came from.
@@ -460,5 +483,5 @@ local function load()
 end
 ```
 ]===],
-    },
+  },
 }

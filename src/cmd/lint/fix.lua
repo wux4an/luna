@@ -11,26 +11,26 @@ local fix = {}
 
 local KEYWORDS = {}
 for word in ("and break do else elseif end false for function if in local nil not or repeat return then true until while")
-        :gmatch("%a+") do
-    KEYWORDS[word] = true
+:gmatch("%a+") do
+  KEYWORDS[word] = true
 end
 
 -- The byte offset where each line starts.
 local function line_starts(text)
-    local starts, at = {1}, 1
-    while true do
-        local newline = text:find("\n", at, true)
-        if not newline then return starts end
-        at = newline + 1
-        starts[#starts + 1] = at
-    end
+  local starts, at = { 1 }, 1
+  while true do
+    local newline = text:find("\n", at, true)
+    if not newline then return starts end
+    at = newline + 1
+    starts[#starts + 1] = at
+  end
 end
 
 -- How often `word` appears in `text` as a whole name.
 local function count(text, word)
-    local n = 0
-    for _ in text:gmatch("%f[%w_]" .. word .. "%f[^%w_]") do n = n + 1 end
-    return n
+  local n = 0
+  for _ in text:gmatch("%f[%w_]" .. word .. "%f[^%w_]") do n = n + 1 end
+  return n
 end
 
 -- The fix LuaLS's `unused-local` does not give: `_name`, when the name
@@ -38,18 +38,18 @@ end
 -- in a comment or a string, and `_name` appears nowhere at all: no write
 -- or other scope can refer to it, and the new name shadows nothing.
 local function unused_local(text, span, message)
-    local quoted = message:match("`([%a_][%w_]*)`")
-    if span ~= quoted or KEYWORDS[span] or span:sub(1, 1) == "_" then return nil end
-    if count(text, span) ~= 1 or count(text, "_" .. span) ~= 0 then return nil end
-    return "_" .. span
+  local quoted = message:match("`([%a_][%w_]*)`")
+  if span ~= quoted or KEYWORDS[span] or span:sub(1, 1) == "_" then return nil end
+  if count(text, span) ~= 1 or count(text, "_" .. span) ~= 0 then return nil end
+  return "_" .. span
 end
 
 -- A diagnostic's range in `text` (columns are bytes): its first and last byte.
 local function span(starts, d)
-    local first = starts[d.line] and starts[d.line] + d.column - 1
-    local last = starts[d.end_line] and starts[d.end_line] + d.end_column - 1
-    if not first or not last or last < first then return nil end
-    return first, last
+  local first = starts[d.line] and starts[d.line] + d.column - 1
+  local last = starts[d.end_line] and starts[d.end_line] + d.end_column - 1
+  if not first or not last or last < first then return nil end
+  return first, last
 end
 
 ---Applies the fixes of `diagnostics` that belong to `text` (one file's):
@@ -60,38 +60,38 @@ end
 ---@return string text
 ---@return integer count
 function fix.apply(text, diagnostics)
-    local starts = line_starts(text)
-    local edits = {}
-    for _, d in ipairs(diagnostics) do
-        local first, last = span(starts, d)
-        if first then
-            local seen = text:sub(first, last)
-            local replacement
-            if d.fix and d.fix_text == seen then
-                replacement = d.fix
-            elseif not d.fix and d.name == "unused-local" then
-                replacement = unused_local(text, seen, d.message or "")
-            end
-            if replacement and replacement ~= seen then
-                edits[#edits + 1] = {first = first, last = last, text = replacement}
-            end
-        end
+  local starts = line_starts(text)
+  local edits = {}
+  for _, d in ipairs(diagnostics) do
+    local first, last = span(starts, d)
+    if first then
+      local seen = text:sub(first, last)
+      local replacement
+      if d.fix and d.fix_text == seen then
+        replacement = d.fix
+      elseif not d.fix and d.name == "unused-local" then
+        replacement = unused_local(text, seen, d.message or "")
+      end
+      if replacement and replacement ~= seen then
+        edits[#edits + 1] = { first = first, last = last, text = replacement }
+      end
     end
-    table.sort(edits, function(a, b) return a.first > b.first end)
-    local done, limit = 0, #text + 1
-    local fixed = text
-    for _, edit in ipairs(edits) do
-        if edit.last < limit then
-            fixed = fixed:sub(1, edit.first - 1) .. edit.text .. fixed:sub(edit.last + 1)
-            done = done + 1
-            limit = edit.first
-        end
+  end
+  table.sort(edits, function(a, b) return a.first > b.first end)
+  local done, limit = 0, #text + 1
+  local fixed = text
+  for _, edit in ipairs(edits) do
+    if edit.last < limit then
+      fixed = fixed:sub(1, edit.first - 1) .. edit.text .. fixed:sub(edit.last + 1)
+      done = done + 1
+      limit = edit.first
     end
-    -- A file that compiled and would not any more keeps its text.
-    if done > 0 and internal.compile(text, "=fix") and not internal.compile(fixed, "=fix") then
-        return text, 0
-    end
-    return fixed, done
+  end
+  -- A file that compiled and would not any more keeps its text.
+  if done > 0 and internal.compile(text, "=fix") and not internal.compile(fixed, "=fix") then
+    return text, 0
+  end
+  return fixed, done
 end
 
 ---Fixes every file of `diagnostics`: how many fixes and how many files
@@ -100,31 +100,31 @@ end
 ---@return integer? count
 ---@return (integer|string)? files_or_message
 function fix.run(diagnostics)
-    local by_file, order = {}, {}
-    for _, d in ipairs(diagnostics) do
-        if not by_file[d.file] then
-            by_file[d.file] = {}
-            order[#order + 1] = d.file
-        end
-        local list = by_file[d.file]
-        list[#list + 1] = d
+  local by_file, order = {}, {}
+  for _, d in ipairs(diagnostics) do
+    if not by_file[d.file] then
+      by_file[d.file] = {}
+      order[#order + 1] = d.file
     end
-    local total, changed = 0, 0
-    for _, file in ipairs(order) do
-        local text, err = fs.read(file)
-        if not text then return nil, err end
-        local fixed, n = fix.apply(text, by_file[file])
-        if n > 0 then
-            -- A link's target is what changes (an atomic write to the link
-            -- would replace the link with a file).
-            local target = fs.realpath(file) or file
-            local info = fs.stat(target)
-            local ok, write_err = fs.write(target, fixed, {atomic = true, mode = info and info.mode})
-            if not ok then return nil, write_err end
-            total, changed = total + n, changed + 1
-        end
+    local list = by_file[d.file]
+    list[#list + 1] = d
+  end
+  local total, changed = 0, 0
+  for _, file in ipairs(order) do
+    local text, err = fs.read(file)
+    if not text then return nil, err end
+    local fixed, n = fix.apply(text, by_file[file])
+    if n > 0 then
+      -- A link's target is what changes (an atomic write to the link
+      -- would replace the link with a file).
+      local target = fs.realpath(file) or file
+      local info = fs.stat(target)
+      local ok, write_err = fs.write(target, fixed, { atomic = true, mode = info and info.mode })
+      if not ok then return nil, write_err end
+      total, changed = total + n, changed + 1
     end
-    return total, changed
+  end
+  return total, changed
 end
 
 return fix

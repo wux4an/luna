@@ -11,5 +11,5 @@ local core = require("@std.compress.native.zlib")
 ---```
 ---@class std.compress.zlib: std.compress.format
 local zlib = compress._format("zlib", function(compressing, level) return core.stream("zlib", compressing, level) end,
-                              core.version)
+  core.version)
 return zlib

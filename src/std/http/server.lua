@@ -6,19 +6,19 @@
 -- src/std/http/internal/ (router, context, serve).
 
 local async = require("@std.async")
-local context = require("@std.http.internal.context")
 local http = require("@std.http")
+local context = require("@std.http.internal.context")
+local headers_first = require("@std.http.internal.headers").first
 local options = require("@std.http.internal.options")
 local router = require("@std.http.internal.router")
-local headers_first = require("@std.http.internal.headers").first
-local url = require("@std.url")
 local serve = require("@std.http.internal.serve")
+local url = require("@std.url")
 
 ---@class std.http.server_module
 local M = {}
 
 local bad = options.bad
-local METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
+local METHODS = { "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS" }
 
 -- Dispatch ----------------------------------------------------------------------------
 
@@ -27,54 +27,54 @@ local METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
 -- a traceback here would show the wrapper, not the handler; the message
 -- already says where (file:line).
 local function traceback(err)
-    return err
+  return err
 end
 
 local function log_bug(app, c, err)
-    local where = c._route and (c._route.method .. " " .. c._route.path) or (c:method() .. " " .. c:path())
-    io.stderr:write(("http: %s failed: %s\n"):format(where, tostring(err)))
+  local where = c._route and (c._route.method .. " " .. c._route.path) or (c:method() .. " " .. c:path())
+  io.stderr:write(("http: %s failed: %s\n"):format(where, tostring(err)))
 end
 
 -- The response for an error: the application's on_error, or the default.
 local function answer_error(app, c, err)
-    if not http.error.is(err) then
-        log_bug(app, c, err)
-        err = http.error.internal_server_error(nil, nil, {cause = err})
+  if not http.error.is(err) then
+    log_bug(app, c, err)
+    err = http.error.internal_server_error(nil, nil, { cause = err })
+  end
+  if app.error_handler then
+    local ok, res = xpcall(function() return app.error_handler(c, err) end, traceback)
+    if ok and context.is_response(res) then
+      res.error = res.error or err
+      return res
     end
-    if app.error_handler then
-        local ok, res = xpcall(function() return app.error_handler(c, err) end, traceback)
-        if ok and context.is_response(res) then
-            res.error = res.error or err
-            return res
-        end
-        log_bug(app, c, ok and "on_error returned no response" or res)
-        err = http.error.internal_server_error()
-    end
-    return context.error_response(c, err)
+    log_bug(app, c, ok and "on_error returned no response" or res)
+    err = http.error.internal_server_error()
+  end
+  return context.error_response(c, err)
 end
 
 -- Calls `fn(c, next)`: always a response (errors answered here).
 local function invoke(app, c, fn, nxt)
-    local ok, result = pcall(fn, c, nxt)
-    if not ok then
-        -- A cancellation (a timeout around the handler, a shutdown) is not
-        -- the handler's error: it goes on to whoever cancelled.
-        if async.is_cancelled(result) then error(result, 0) end
-        return answer_error(app, c, result)
-    end
-    if context.is_response(result) then return result end
-    if http.error.is(result) then return answer_error(app, c, result) end
-    if result == nil then
-        return answer_error(app, c, "the handler returned no response (a missing return?)")
-    end
-    return answer_error(app, c, ("the handler returned a %s, not a response"):format(type(result)))
+  local ok, result = pcall(fn, c, nxt)
+  if not ok then
+    -- A cancellation (a timeout around the handler, a shutdown) is not
+    -- the handler's error: it goes on to whoever cancelled.
+    if async.is_cancelled(result) then error(result, 0) end
+    return answer_error(app, c, result)
+  end
+  if context.is_response(result) then return result end
+  if http.error.is(result) then return answer_error(app, c, result) end
+  if result == nil then
+    return answer_error(app, c, "the handler returned no response (a missing return?)")
+  end
+  return answer_error(app, c, ("the handler returned a %s, not a response"):format(type(result)))
 end
 
 -- Runs `list[i..]` then `final(c)`, each with a `next` for the rest.
 local function chain(app, c, list, i, final)
-    local fn = list[i]
-    if not fn then return invoke(app, c, final, nil) end
-    return invoke(app, c, fn, function() return chain(app, c, list, i + 1, final) end)
+  local fn = list[i]
+  if not fn then return invoke(app, c, final, nil) end
+  return invoke(app, c, fn, function() return chain(app, c, list, i + 1, final) end)
 end
 
 -- A path's segments as the router compares them: percent-decoded, and
@@ -82,22 +82,22 @@ end
 -- `mount` are compared this way too, so "/API" or "/%61pi" cannot get past
 -- a middleware added under "/api" while the router serves them (review).
 local function canonical(app, path)
-    local list = {}
-    for raw in path:gmatch("[^/]+") do
-        local seg = url.decode(raw)
-        if not app.opts.case_sensitive then seg = seg:lower() end
-        list[#list + 1] = seg
-    end
-    return list
+  local list = {}
+  for raw in path:gmatch("[^/]+") do
+    local seg = url.decode(raw)
+    if not app.opts.case_sensitive then seg = seg:lower() end
+    list[#list + 1] = seg
+  end
+  return list
 end
 
 -- The request's canonical segments are under `prefix` (whole segments).
 local function under(segs, prefix)
-    if #prefix > #segs then return false end
-    for i = 1, #prefix do
-        if segs[i] ~= prefix[i] then return false end
-    end
-    return true
+  if #prefix > #segs then return false end
+  for i = 1, #prefix do
+    if segs[i] ~= prefix[i] then return false end
+  end
+  return true
 end
 M._canonical = canonical
 
@@ -107,137 +107,140 @@ local route_and_run
 local NONE = {}
 
 local function uses_of(app, c)
-    if #app.uses == 0 then return NONE end
-    local uses = {}
-    local segs
-    for _, use in ipairs(app.uses) do
-        if not use.prefix then
-            uses[#uses + 1] = use.fn
-        else
-            segs = segs or canonical(app, c:path())
-            if under(segs, use.segs) then uses[#uses + 1] = use.fn end
-        end
+  if #app.uses == 0 then return NONE end
+  local uses = {}
+  local segs
+  for _, use in ipairs(app.uses) do
+    if not use.prefix then
+      uses[#uses + 1] = use.fn
+    else
+      segs = segs or canonical(app, c:path())
+      if under(segs, use.segs) then uses[#uses + 1] = use.fn end
     end
-    return uses
+  end
+  return uses
 end
 
 -- A mounted app under `prefix` answers its requests: its path as the app
 -- sees it, its middlewares, its errors; the parent's `use` middlewares run
 -- first (review: they did not, and an auth middleware was skipped).
 local function mounted(app, c)
-    if #app.mounts == 0 then return app, false end
-    local segs = canonical(app, c:path())
-    for _, m in ipairs(app.mounts) do
-        if under(segs, m.segs) then
-            local raw = {}
-            for seg in c:path():gmatch("[^/]+") do raw[#raw + 1] = seg end
-            local rest = table.concat(raw, "/", #m.segs + 1)
-            return m.app, true, "/" .. rest .. ((c:path():sub(-1) == "/" and rest ~= "") and "/" or "")
-        end
+  if #app.mounts == 0 then return app, false end
+  local segs = canonical(app, c:path())
+  for _, m in ipairs(app.mounts) do
+    if under(segs, m.segs) then
+      local raw = {}
+      for seg in c:path():gmatch("[^/]+") do raw[#raw + 1] = seg end
+      local rest = table.concat(raw, "/", #m.segs + 1)
+      return m.app, true, "/" .. rest .. ((c:path():sub(-1) == "/" and rest ~= "") and "/" or "")
     end
-    return app, false
+  end
+  return app, false
 end
 
 function route_and_run(app, c)
-    local sub, moved, sub_path = mounted(app, c)
-    if moved then
-        local function enter(cc)
-            cc._path, cc.app = sub_path, sub
-            if #sub.pres == 0 then return invoke(sub, cc, function(x) return route_and_run(sub, x) end) end
-            return chain(sub, cc, sub.pres, 1, function(x) return route_and_run(sub, x) end)
-        end
-        local parent_uses = uses_of(app, c)
-        if #parent_uses == 0 then return enter(c) end
-        return chain(app, c, parent_uses, 1, enter)
+  local sub, moved, sub_path = mounted(app, c)
+  if moved then
+    local function enter(cc)
+      cc._path, cc.app = sub_path, sub
+      if #sub.pres == 0 then return invoke(sub, cc, function(x) return route_and_run(sub, x) end) end
+      return chain(sub, cc, sub.pres, 1, function(x) return route_and_run(sub, x) end)
     end
-    local request = c.request
-    local route, params, domain = app.router:match(request.method, c:path(), headers_first(request.headers, "host"))
-    local uses = uses_of(app, c)
-    local final
-    if route then
-        c._params, c._route, c._domain = params, route, domain
-        local handlers = route.handlers
-        if #handlers == 1 and #uses == 0 then
-            -- The common case: one handler, no middleware; the caller's
-            -- protected call covers it.
-            return handlers[1](c)
-        end
-        final = function()
-            return chain(app, c, handlers, 1, function() return nil end)
-        end
-        if #handlers == 1 then final = handlers[1] end
-    elseif params then   -- the path exists with other methods
-        local allowed = params
-        if request.method == "OPTIONS" then
-            final = function(cc) return cc:set_header("Allow", table.concat(allowed, ", ")):empty() end
-        else
-            final = function() return http.error.method_not_allowed(nil, nil, {allow = allowed}) end
-        end
+    local parent_uses = uses_of(app, c)
+    if #parent_uses == 0 then return enter(c) end
+    return chain(app, c, parent_uses, 1, enter)
+  end
+  local request = c.request
+  local route, params, domain = app.router:match(request.method, c:path(), headers_first(request.headers, "host"))
+  local uses = uses_of(app, c)
+  local final
+  if route then
+    c._params, c._route, c._domain = params, route, domain
+    local handlers = route.handlers
+    if #handlers == 1 and #uses == 0 then
+      -- The common case: one handler, no middleware; the caller's
+      -- protected call covers it.
+      return handlers[1](c)
+    end
+    final = function()
+      return chain(app, c, handlers, 1, function() return nil end)
+    end
+    if #handlers == 1 then final = handlers[1] end
+  elseif params then -- the path exists with other methods
+    local allowed = params
+    if request.method == "OPTIONS" then
+      final = function(cc) return cc:set_header("Allow", table.concat(allowed, ", ")):empty() end
     else
-        final = app.not_found_handler or function() return http.error.not_found() end
+      final = function() return http.error.method_not_allowed(nil, nil, { allow = allowed }) end
     end
-    return chain(app, c, uses, 1, final)
+  else
+    final = app.not_found_handler or function() return http.error.not_found() end
+  end
+  return chain(app, c, uses, 1, final)
 end
 
 local function dispatch(app, request, info)
-    if request.path == nil then
-        local path = context.normalize(request.target)
-        if not path then
-            local c = context.new(app, request, info)
-            return context.error_response(c, http.error.bad_request("a malformed path")), true
+  if request.path == nil then
+    local path = context.normalize(request.target)
+    if not path then
+      local c = context.new(app, request, info)
+      return context.error_response(c, http.error.bad_request("a malformed path")), true
+    end
+    request.path = path
+  end
+  if app.hosts then
+    -- Virtual hosts: the app of the request's host.
+    local host = (request.headers.host or ""):lower():gsub(":%d*$", ""):gsub("%.$", "")
+    local target = app.hosts.exact[host]
+    if not target then
+      for _, w in ipairs(app.hosts.wild) do
+        if #host > #w.suffix and host:sub(- #w.suffix) == w.suffix then
+          target = w.app
+          break
         end
-        request.path = path
+      end
     end
-    if app.hosts then
-        -- Virtual hosts: the app of the request's host.
-        local host = (request.headers.host or ""):lower():gsub(":%d*$", ""):gsub("%.$", "")
-        local target = app.hosts.exact[host]
-        if not target then
-            for _, w in ipairs(app.hosts.wild) do
-                if #host > #w.suffix and host:sub(-#w.suffix) == w.suffix then target = w.app break end
-            end
-        end
-        target = target or app.hosts.default
-        if not target then
-            local c = context.new(app, request, info)
-            return context.error_response(c, http.error.misdirected_request())
-        end
-        return dispatch(target, request, info)
+    target = target or app.hosts.default
+    if not target then
+      local c = context.new(app, request, info)
+      return context.error_response(c, http.error.misdirected_request())
     end
-    local c = context.new(app, request, info)
-    local res
-    local root = app._root
-    if not root then
-        root = function(cc) return route_and_run(app, cc) end
-        app._root = root
+    return dispatch(target, request, info)
+  end
+  local c = context.new(app, request, info)
+  local res
+  local root = app._root
+  if not root then
+    root = function(cc) return route_and_run(app, cc) end
+    app._root = root
+  end
+  local function run()
+    if #app.pres == 0 then return invoke(app, c, root) end
+    return chain(app, c, app.pres, 1, root)
+  end
+  local limit = info.settings and info.settings.timeouts.handler
+  if limit then
+    local _, _, code
+    res, _, code = async.timeout(limit, run)
+    if code == "timeout" then
+      res = context.error_response(c, http.error.service_unavailable("the request took too long"))
     end
-    local function run()
-        if #app.pres == 0 then return invoke(app, c, root) end
-        return chain(app, c, app.pres, 1, root)
-    end
-    local limit = info.settings and info.settings.timeouts.handler
-    if limit then
-        local _, _, code
-        res, _, code = async.timeout(limit, run)
-        if code == "timeout" then
-            res = context.error_response(c, http.error.service_unavailable("the request took too long"))
-        end
-    else
-        res = run()
-    end
-    if #c._cleanup > 0 then res.cleanup = c._cleanup end
-    if res.drop then
-        if res.cleanup then for _, fn in ipairs(res.cleanup) do pcall(fn) end end
-        return nil
-    end
-    return res, res.close
+  else
+    res = run()
+  end
+  if #c._cleanup > 0 then res.cleanup = c._cleanup end
+  if res.drop then
+    if res.cleanup then for _, fn in ipairs(res.cleanup) do pcall(fn) end end
+    return nil
+  end
+  return res, res.close
 end
 
 local function run_hooks(app, event, ...)
-    for _, hook in ipairs(app.hooks[event] or {}) do
-        local ok, err = pcall(hook, ...)
-        if not ok then io.stderr:write(("http: the %q hook failed: %s\n"):format(event, tostring(err))) end
-    end
+  for _, hook in ipairs(app.hooks[event] or {}) do
+    local ok, err = pcall(hook, ...)
+    if not ok then io.stderr:write(("http: the %q hook failed: %s\n"):format(event, tostring(err))) end
+  end
 end
 
 -- Applications ------------------------------------------------------------------------
@@ -267,47 +270,47 @@ Route.__index = Route
 ---@param name string
 ---@return std.http.route
 function Route:name(name)
-    if type(name) ~= "string" or name == "" then bad("name", "a name expected") end
-    self.route.name = name
-    self.app.router:named(self.route)
-    return self
+  if type(name) ~= "string" or name == "" then bad("name", "a name expected") end
+  self.route.name = name
+  self.app.router:named(self.route)
+  return self
 end
 
 local function check_handlers(func, ...)
-    local handlers = {...}
-    if #handlers == 0 then bad(func, "a handler expected", 2) end
-    for i = 1, select("#", ...) do
-        if type(handlers[i]) ~= "function" then
-            bad(func, ("handler %d: a function expected, got %s"):format(i, type(handlers[i])), 2)
-        end
+  local handlers = { ... }
+  if #handlers == 0 then bad(func, "a handler expected", 2) end
+  for i = 1, select("#", ...) do
+    if type(handlers[i]) ~= "function" then
+      bad(func, ("handler %d: a function expected, got %s"):format(i, type(handlers[i])), 2)
     end
-    return handlers
+  end
+  return handlers
 end
 
 local function add(self, methods, path, handlers, func, prefix, before, domain)
-    local full = (prefix or "") .. path
-    if prefix and path == "/" then full = prefix end
-    local list = {}
-    for _, h in ipairs(before or {}) do list[#list + 1] = h end
-    -- Route middlewares wrap the handler: every function but the last is
-    -- function(c, next).
-    for _, h in ipairs(handlers) do list[#list + 1] = h end
-    local last = list[#list]
-    list[#list] = function(c) return last(c) end
-    local route
-    for _, method in ipairs(methods) do
-        local ok, result = pcall(self.router.add, self.router, method, full, list, domain)
-        if not ok then error((tostring(result):gsub("^[^:]*:%d+: ", "")), 3) end
-        route = result
-        for _, hook in ipairs(self.hooks.route or {}) do hook({method = method, path = full}) end
-    end
-    return setmetatable({route = route, app = self}, Route)
+  local full = (prefix or "") .. path
+  if prefix and path == "/" then full = prefix end
+  local list = {}
+  for _, h in ipairs(before or {}) do list[#list + 1] = h end
+  -- Route middlewares wrap the handler: every function but the last is
+  -- function(c, next).
+  for _, h in ipairs(handlers) do list[#list + 1] = h end
+  local last = list[#list]
+  list[#list] = function(c) return last(c) end
+  local route
+  for _, method in ipairs(methods) do
+    local ok, result = pcall(self.router.add, self.router, method, full, list, domain)
+    if not ok then error((tostring(result):gsub("^[^:]*:%d+: ", "")), 3) end
+    route = result
+    for _, hook in ipairs(self.hooks.route or {}) do hook({ method = method, path = full }) end
+  end
+  return setmetatable({ route = route, app = self }, Route)
 end
 
 local function method_adder(method)
-    return function(self, path, ...)
-        return add(self, {method}, path, check_handlers(method:lower(), ...), method:lower())
-    end
+  return function(self, path, ...)
+    return add(self, { method }, path, check_handlers(method:lower(), ...), method:lower())
+  end
 end
 
 ---Adds a GET route (it answers HEAD too): `app:get(path, [middlewares…,] handler)`.
@@ -334,7 +337,7 @@ App.options = method_adder("OPTIONS")
 ---@param path string
 ---@return std.http.route
 function App:all(path, ...)
-    return add(self, {"ALL"}, path, check_handlers("all", ...), "all")
+  return add(self, { "ALL" }, path, check_handlers("all", ...), "all")
 end
 
 ---A route for some methods: `app:add({"GET", "POST"}, path, handler)`.
@@ -342,106 +345,110 @@ end
 ---@param path string
 ---@return std.http.route
 function App:add(methods, path, ...)
-    if type(methods) ~= "table" or #methods == 0 then bad("add", "a list of methods expected") end
-    for _, m in ipairs(methods) do
-        if type(m) ~= "string" or not m:match("^%u+$") then bad("add", ("method %q: an upper-case token expected"):format(tostring(m))) end
+  if type(methods) ~= "table" or #methods == 0 then bad("add", "a list of methods expected") end
+  for _, m in ipairs(methods) do
+    if type(m) ~= "string" or not m:match("^%u+$") then
+      bad("add",
+        ("method %q: an upper-case token expected"):format(tostring(m)))
     end
-    return add(self, methods, path, check_handlers("add", ...), "add")
+  end
+  return add(self, methods, path, check_handlers("add", ...), "add")
 end
 
 ---Routes on one path, chained: `app:route("/events"):get(list):post(create)`.
 ---@param path string
 function App:route(path)
-    local app = self
-    local chainer = {}
-    for _, method in ipairs(METHODS) do
-        chainer[method:lower()] = function(ch, ...)
-            add(app, {method}, path, check_handlers(method:lower(), ...), method:lower())
-            return ch
-        end
+  local app = self
+  local chainer = {}
+  for _, method in ipairs(METHODS) do
+    chainer[method:lower()] = function(ch, ...)
+      add(app, { method }, path, check_handlers(method:lower(), ...), method:lower())
+      return ch
     end
-    function chainer.all(ch, ...)
-        add(app, {"ALL"}, path, check_handlers("all", ...), "all")
-        return ch
-    end
-    return chainer
+  end
+  function chainer.all(ch, ...)
+    add(app, { "ALL" }, path, check_handlers("all", ...), "all")
+    return ch
+  end
+
+  return chainer
 end
 
 ---Adds a middleware `function(c, next)` for every request, or for those
 ---under `prefix`: `app:use(mw)`, `app:use("/api", mw)`.
 function App:use(prefix, ...)
-    local fns = {...}
-    if type(prefix) == "function" then
-        table.insert(fns, 1, prefix)
-        prefix = nil
-    elseif type(prefix) ~= "string" or prefix:sub(1, 1) ~= "/" then
-        bad("use", "a path prefix or a middleware expected")
+  local fns = { ... }
+  if type(prefix) == "function" then
+    table.insert(fns, 1, prefix)
+    prefix = nil
+  elseif type(prefix) ~= "string" or prefix:sub(1, 1) ~= "/" then
+    bad("use", "a path prefix or a middleware expected")
+  end
+  if #fns == 0 then bad("use", "a middleware expected") end
+  for _, fn in ipairs(fns) do
+    if type(fn) ~= "function" then bad("use", "middlewares are functions(c, next)") end
+    local clean = prefix and prefix:gsub("/$", "") or nil
+    if clean == "" then clean = nil end
+    local segs = clean and canonical(self, clean)
+    local run = fn
+    if clean then
+      -- The middleware knows the prefix it was added under (mw.static
+      -- serves paths below it).
+      run = function(c, nxt)
+        c._prefix = clean
+        return fn(c, nxt)
+      end
     end
-    if #fns == 0 then bad("use", "a middleware expected") end
-    for _, fn in ipairs(fns) do
-        if type(fn) ~= "function" then bad("use", "middlewares are functions(c, next)") end
-        local clean = prefix and prefix:gsub("/$", "") or nil
-        if clean == "" then clean = nil end
-        local segs = clean and canonical(self, clean)
-        local run = fn
-        if clean then
-            -- The middleware knows the prefix it was added under (mw.static
-            -- serves paths below it).
-            run = function(c, nxt)
-                c._prefix = clean
-                return fn(c, nxt)
-            end
-        end
-        self.uses[#self.uses + 1] = {prefix = clean, segs = segs, fn = run}
-    end
-    return self
+    self.uses[#self.uses + 1] = { prefix = clean, segs = segs, fn = run }
+  end
+  return self
 end
 
 ---Adds a middleware that runs before the router (it may rewrite the path).
 function App:pre(...)
-    for _, fn in ipairs({...}) do
-        if type(fn) ~= "function" then bad("pre", "middlewares are functions(c, next)") end
-        self.pres[#self.pres + 1] = fn
-    end
-    return self
+  for _, fn in ipairs({ ... }) do
+    if type(fn) ~= "function" then bad("pre", "middlewares are functions(c, next)") end
+    self.pres[#self.pres + 1] = fn
+  end
+  return self
 end
 
 ---The handler of requests no route matches (404 by default).
 ---@param fn fun(c: std.http.context): std.http.response_value
 function App:not_found(fn)
-    if type(fn) ~= "function" then bad("not_found", "a handler expected") end
-    self.not_found_handler = fn
-    return self
+  if type(fn) ~= "function" then bad("not_found", "a handler expected") end
+  self.not_found_handler = fn
+  return self
 end
 
 ---The function that turns errors into responses: `fn(c, err)`, `err` an
 ---HTTP error (a bug becomes a 500 error, its cause logged).
 ---@param fn fun(c: std.http.context, err: std.http.error_value): std.http.response_value
 function App:on_error(fn)
-    if type(fn) ~= "function" then bad("on_error", "a function expected") end
-    self.error_handler = fn
-    return self
+  if type(fn) ~= "function" then bad("on_error", "a function expected") end
+  self.error_handler = fn
+  return self
 end
 
-local EVENTS = {route = true, listen = true, shutdown = true, pre_shutdown = true, worker = true, mount = true}
+local EVENTS = { route = true, listen = true, shutdown = true, pre_shutdown = true, worker = true, mount = true }
 
 ---Runs `fn` on an event: "route" (each route added), "listen", "pre_shutdown",
 ---"shutdown", "worker", "mount".
 function App:on(event, fn)
-    if not EVENTS[event] then bad("on", ("unknown event %q"):format(tostring(event))) end
-    if type(fn) ~= "function" then bad("on", "a function expected") end
-    local list = self.hooks[event] or {}
-    self.hooks[event] = list
-    list[#list + 1] = fn
-    return self
+  if not EVENTS[event] then bad("on", ("unknown event %q"):format(tostring(event))) end
+  if type(fn) ~= "function" then bad("on", "a function expected") end
+  local list = self.hooks[event] or {}
+  self.hooks[event] = list
+  list[#list + 1] = fn
+  return self
 end
 
 ---Adds a route constraint: `fn(value, arg)` is true when it holds.
 function App:constraint(name, fn)
-    if type(name) ~= "string" or not name:match("^[%a_][%w_]*$") then bad("constraint", "a name expected") end
-    if type(fn) ~= "function" then bad("constraint", "a function expected") end
-    self.router:constraint(name, fn)
-    return self
+  if type(name) ~= "string" or not name:match("^[%a_][%w_]*$") then bad("constraint", "a name expected") end
+  if type(fn) ~= "function" then bad("constraint", "a function expected") end
+  self.router:constraint(name, fn)
+  return self
 end
 
 ---The path of the route named `name`.
@@ -450,63 +457,67 @@ end
 ---@param opts? {query?: table}
 ---@return string
 function App:url_for(name, params, opts)
-    return self.router:url_for(name, params, opts)
+  return self.router:url_for(name, params, opts)
 end
 
 ---Every route: `{method, path, name}`, in the order added.
 ---@return {method: string, path: string, name: string?}[]
 function App:routes()
-    local list = {}
-    for _, r in ipairs(self.router:routes()) do list[#list + 1] = {method = r.method, path = r.path, name = r.name} end
-    return list
+  local list = {}
+  for _, r in ipairs(self.router:routes()) do list[#list + 1] = { method = r.method, path = r.path, name = r.name } end
+  return list
 end
 
 ---Removes the routes on `path` (of `method`, or every one).
 function App:remove_route(path, method)
-    self.router:remove(path, method)
-    return self
+  self.router:remove(path, method)
+  return self
 end
 
 local function group_of(app, prefix, before, domain)
-    local g = {}
-    for _, method in ipairs(METHODS) do
-        g[method:lower()] = function(_, path, ...)
-            return add(app, {method}, path, check_handlers(method:lower(), ...), method:lower(), prefix, before, domain)
-        end
+  local g = {}
+  for _, method in ipairs(METHODS) do
+    g[method:lower()] = function(_, path, ...)
+      return add(app, { method }, path, check_handlers(method:lower(), ...), method:lower(), prefix, before, domain)
     end
-    function g.all(_, path, ...)
-        return add(app, {"ALL"}, path, check_handlers("all", ...), "all", prefix, before, domain)
+  end
+  function g.all(_, path, ...)
+    return add(app, { "ALL" }, path, check_handlers("all", ...), "all", prefix, before, domain)
+  end
+
+  function g.add(_, methods, path, ...)
+    return add(app, methods, path, check_handlers("add", ...), "add", prefix, before, domain)
+  end
+
+  function g.group(_, sub, ...)
+    local more = {}
+    for _, h in ipairs(before) do more[#more + 1] = h end
+    for _, h in ipairs({ ... }) do
+      if type(h) ~= "function" then bad("group", "middlewares are functions(c, next)") end
+      more[#more + 1] = h
     end
-    function g.add(_, methods, path, ...)
-        return add(app, methods, path, check_handlers("add", ...), "add", prefix, before, domain)
-    end
-    function g.group(_, sub, ...)
-        local more = {}
-        for _, h in ipairs(before) do more[#more + 1] = h end
-        for _, h in ipairs({...}) do
-            if type(h) ~= "function" then bad("group", "middlewares are functions(c, next)") end
-            more[#more + 1] = h
-        end
-        return group_of(app, (prefix or "") .. sub:gsub("/$", ""), more, domain)
-    end
-    function g.use(_, ...)
-        for _, h in ipairs({...}) do before[#before + 1] = h end
-        return g
-    end
+    return group_of(app, (prefix or "") .. sub:gsub("/$", ""), more, domain)
+  end
+
+  function g.use(_, ...)
+    for _, h in ipairs({ ... }) do before[#before + 1] = h end
     return g
+  end
+
+  return g
 end
 
 ---A router under `prefix`, whose routes run its middlewares first:
 ---`local api = app:group("/api", mw.cors())`, then `api:get(...)`.
 function App:group(prefix, ...)
-    if type(prefix) ~= "string" or prefix:sub(1, 1) ~= "/" then bad("group", "a path prefix expected") end
-    prefix = prefix:gsub("/$", "")
-    local before = {}
-    for _, h in ipairs({...}) do
-        if type(h) ~= "function" then bad("group", "middlewares are functions(c, next)") end
-        before[#before + 1] = h
-    end
-    return group_of(self, prefix, before)
+  if type(prefix) ~= "string" or prefix:sub(1, 1) ~= "/" then bad("group", "a path prefix expected") end
+  prefix = prefix:gsub("/$", "")
+  local before = {}
+  for _, h in ipairs({ ... }) do
+    if type(h) ~= "function" then bad("group", "middlewares are functions(c, next)") end
+    before[#before + 1] = h
+  end
+  return group_of(self, prefix, before)
 end
 
 ---Serves `other` (an app) under `prefix`: its routes with their paths
@@ -518,13 +529,13 @@ end
 ---@param prefix string
 ---@param other std.http.app
 function App:mount(prefix, other)
-    if type(prefix) ~= "string" or prefix:sub(1, 1) ~= "/" then bad("mount", "a path prefix expected") end
-    if getmetatable(other) ~= App or other == self then bad("mount", "another application expected") end
-    prefix = prefix:gsub("/$", "")
-    self.mounts[#self.mounts + 1] = {prefix = prefix, segs = canonical(self, prefix), app = other}
-    table.sort(self.mounts, function(a, b) return #a.segs > #b.segs end)
-    run_hooks(other, "mount", self)
-    return self
+  if type(prefix) ~= "string" or prefix:sub(1, 1) ~= "/" then bad("mount", "a path prefix expected") end
+  if getmetatable(other) ~= App or other == self then bad("mount", "another application expected") end
+  prefix = prefix:gsub("/$", "")
+  self.mounts[#self.mounts + 1] = { prefix = prefix, segs = canonical(self, prefix), app = other }
+  table.sort(self.mounts, function(a, b) return #a.segs > #b.segs end)
+  run_hooks(other, "mount", self)
+  return self
 end
 
 ---A WebSocket endpoint: `handler(ws)` runs once the handshake is done
@@ -546,126 +557,166 @@ end
 ---@param opts? {protocols?: string[], origins?: string[]|"*"|function, compress?: boolean, max?: integer|string, ping?: number|false}
 ---@return std.http.route
 function App:websocket(path, handler, opts)
-    if type(handler) ~= "function" then bad("websocket", "a handler expected") end
-    opts = options.check(opts, {protocols = true, origins = true, compress = true, max = true, ping = true}, "websocket")
-    local ws = require("@std.http.internal.ws")
-    local max = opts.max and options.size(opts.max, "max", "websocket")
-    return add(self, {"GET"}, path, {function(c)
-        local settings = c._info.settings
-        local conn, err, message, code = ws.upgrade(c, {protocols = opts.protocols, origins = opts.origins,
-            compress = opts.compress, max = max or (settings and settings.limits.websocket_message_bytes),
-            ping = opts.ping == nil and 30 or opts.ping or nil,
-            write_timeout = settings and settings.timeouts.write})
-        if not conn then
-            if err then return err end
-            return c:drop()
-        end
-        local ok, failure = pcall(handler, conn)
-        if not conn.closed then
-            if ok then conn:close(1000) else conn:close(1011, "server error") end
-        end
-        if not ok then
-            if async.is_cancelled(failure) then error(failure, 0) end
-            io.stderr:write("http: websocket ", path, " failed: ", tostring(failure), "\n")
-        end
-        -- The connection was the WebSocket's: nothing more is written.
-        return c:drop()
-    end}, "websocket")
+  if type(handler) ~= "function" then bad("websocket", "a handler expected") end
+  opts = options.check(opts, { protocols = true, origins = true, compress = true, max = true, ping = true }, "websocket")
+  local ws = require("@std.http.internal.ws")
+  local max = opts.max and options.size(opts.max, "max", "websocket")
+  return add(self, { "GET" }, path, { function(c)
+    local settings = c._info.settings
+    local conn, err, message, code = ws.upgrade(c, {
+      protocols = opts.protocols,
+      origins = opts.origins,
+      compress = opts.compress,
+      max = max or (settings and settings.limits.websocket_message_bytes),
+      ping = opts.ping == nil and 30 or opts.ping or nil,
+      write_timeout = settings and settings.timeouts.write,
+    })
+    if not conn then
+      if err then return err end
+      return c:drop()
+    end
+    local ok, failure = pcall(handler, conn)
+    if not conn.closed then
+      if ok then conn:close(1000) else conn:close(1011, "server error") end
+    end
+    if not ok then
+      if async.is_cancelled(failure) then error(failure, 0) end
+      io.stderr:write("http: websocket ", path, " failed: ", tostring(failure), "\n")
+    end
+    -- The connection was the WebSocket's: nothing more is written.
+    return c:drop()
+  end }, "websocket")
 end
 
 ---Routes for hosts like `pattern` (`":tenant.example.com"`): a router
 ---whose routes match only those hosts; `c:domain_param(name)` reads them.
 function App:domain(pattern)
-    local ok, domain = pcall(self.router.domain, self.router, pattern)
-    if not ok then bad("domain", (tostring(domain):gsub("^[^:]*:%d+: ", ""))) end
-    return group_of(self, nil, {}, domain)
+  local ok, domain = pcall(self.router.domain, self.router, pattern)
+  if not ok then bad("domain", (tostring(domain):gsub("^[^:]*:%d+: ", ""))) end
+  return group_of(self, nil, {}, domain)
 end
 
 -- Listening ---------------------------------------------------------------------------
 
-local LISTEN = {tls = true, http2 = true, workers = true, timeouts = true, limits = true, max_connections = true,
-                proxy = true, keepalive = true, shutdown_timeout = true, reload_signal = true, banner = true,
-                backlog = true}
-local TIMEOUTS = {header = true, read = true, write = true, idle = true, handler = true}
-local LIMITS = {header_bytes = true, header_count = true, url_bytes = true, body_bytes = true, multipart_files = true,
-                multipart_file_bytes = true, websocket_message_bytes = true}
+local LISTEN = {
+  tls = true,
+  http2 = true,
+  workers = true,
+  timeouts = true,
+  limits = true,
+  max_connections = true,
+  proxy = true,
+  keepalive = true,
+  shutdown_timeout = true,
+  reload_signal = true,
+  banner = true,
+  backlog = true,
+}
+local TIMEOUTS = { header = true, read = true, write = true, idle = true, handler = true }
+local LIMITS = {
+  header_bytes = true,
+  header_count = true,
+  url_bytes = true,
+  body_bytes = true,
+  multipart_files = true,
+  multipart_file_bytes = true,
+  websocket_message_bytes = true,
+}
 
 -- Whom to believe about the client's address (listen's `proxy`): the
 -- trusted networks and the header they set.
 local function proxy_trust(given)
-    if given == nil then return nil end
-    options.check(given, {trusted = true, header = true}, "listen (proxy)", 3)
-    local net = require("@std.net")
-    local trusted = {}
-    for _, item in ipairs(given.trusted or {}) do
-        local cidr = type(item) == "string" and (net.cidr(item) or (net.ip(item) and
-            net.cidr(item .. (item:find(":", 1, true) and "/128" or "/32"))))
-        if not cidr then bad("listen", ("proxy.trusted: an address or network expected, got %s"):format(tostring(item)), 3) end
-        trusted[#trusted + 1] = cidr
-    end
-    local header = given.header or "X-Forwarded-For"
-    if header ~= "X-Forwarded-For" and header ~= "X-Real-IP" then
-        bad("listen", "proxy.header: \"X-Forwarded-For\" or \"X-Real-IP\" expected", 3)
-    end
-    return {trusted = trusted, header = header:lower()}
+  if given == nil then return nil end
+  options.check(given, { trusted = true, header = true }, "listen (proxy)", 3)
+  local net = require("@std.net")
+  local trusted = {}
+  for _, item in ipairs(given.trusted or {}) do
+    local cidr = type(item) == "string" and (net.cidr(item) or (net.ip(item) and
+      net.cidr(item .. (item:find(":", 1, true) and "/128" or "/32"))))
+    if not cidr then bad("listen", ("proxy.trusted: an address or network expected, got %s"):format(tostring(item)), 3) end
+    trusted[#trusted + 1] = cidr
+  end
+  local header = given.header or "X-Forwarded-For"
+  if header ~= "X-Forwarded-For" and header ~= "X-Real-IP" then
+    bad("listen", "proxy.header: \"X-Forwarded-For\" or \"X-Real-IP\" expected", 3)
+  end
+  return { trusted = trusted, header = header:lower() }
 end
 
 local function listen_settings(app, opts)
-    opts = options.check(opts, LISTEN, "listen", 2)
-    local timeouts = {header = 10, read = 30, write = 30, idle = 60}
-    for key, value in pairs(options.check(opts.timeouts, TIMEOUTS, "listen (timeouts)", 2)) do
-        timeouts[key] = options.seconds(value, "timeouts." .. key, "listen", 2)
+  opts = options.check(opts, LISTEN, "listen", 2)
+  local timeouts = { header = 10, read = 30, write = 30, idle = 60 }
+  for key, value in pairs(options.check(opts.timeouts, TIMEOUTS, "listen (timeouts)", 2)) do
+    timeouts[key] = options.seconds(value, "timeouts." .. key, "listen", 2)
+  end
+  local limits = {
+    header_bytes = 65536,
+    header_count = 100,
+    url_bytes = 8192,
+    body_bytes = app.body_limit,
+    multipart_files = 16,
+    multipart_file_bytes = 32 * 1024 * 1024,
+    websocket_message_bytes = 1024 * 1024,
+  }
+  for key, value in pairs(options.check(opts.limits, LIMITS, "listen (limits)", 2)) do
+    if key == "header_count" or key == "multipart_files" then
+      if type(value) ~= "number" or value % 1 ~= 0 or value < 1 then
+        bad("listen", ("limits.%s: a positive whole number expected"):format(key), 2)
+      end
+      limits[key] = value
+    else
+      limits[key] = options.size(value, "limits." .. key, "listen", 2)
     end
-    local limits = {header_bytes = 65536, header_count = 100, url_bytes = 8192, body_bytes = app.body_limit,
-                    multipart_files = 16, multipart_file_bytes = 32 * 1024 * 1024,
-                    websocket_message_bytes = 1024 * 1024}
-    for key, value in pairs(options.check(opts.limits, LIMITS, "listen (limits)", 2)) do
-        if key == "header_count" or key == "multipart_files" then
-            if type(value) ~= "number" or value % 1 ~= 0 or value < 1 then
-                bad("listen", ("limits.%s: a positive whole number expected"):format(key), 2)
-            end
-            limits[key] = value
-        else
-            limits[key] = options.size(value, "limits." .. key, "listen", 2)
-        end
-    end
-    local max = opts.max_connections or 10000
-    if type(max) ~= "number" or max % 1 ~= 0 or max < 1 then bad("listen", "max_connections: a positive number", 2) end
-    local workers = opts.workers or 1
-    if type(workers) ~= "number" or workers % 1 ~= 0 or workers < 0 then
-        bad("listen", "workers: a whole number expected (0: one per processor)", 2)
-    end
-    if workers == 0 then workers = require("@std.env").cpus() end
-    local reload = opts.reload_signal
-    if reload == nil then reload = "HUP" end
-    if reload ~= false and type(reload) ~= "string" then bad("listen", "reload_signal: a signal name or false", 2) end
-    return {timeouts = timeouts, limits = limits, max_connections = max, keepalive = opts.keepalive ~= false,
-            workers = workers, reload_signal = reload or nil,
-            http2 = opts.http2 ~= false, h2c = opts.http2 == "h2c" and not opts.tls,
-            shutdown_timeout = opts.shutdown_timeout and options.seconds(opts.shutdown_timeout, "shutdown_timeout",
-                                                                        "listen", 2) or 15,
-            tls = opts.tls, banner = opts.banner ~= false, backlog = opts.backlog,
-            proxy = proxy_trust(opts.proxy),
-            active = 0, connections = {}}
+  end
+  local max = opts.max_connections or 10000
+  if type(max) ~= "number" or max % 1 ~= 0 or max < 1 then bad("listen", "max_connections: a positive number", 2) end
+  local workers = opts.workers or 1
+  if type(workers) ~= "number" or workers % 1 ~= 0 or workers < 0 then
+    bad("listen", "workers: a whole number expected (0: one per processor)", 2)
+  end
+  if workers == 0 then workers = require("@std.env").cpus() end
+  local reload = opts.reload_signal
+  if reload == nil then reload = "HUP" end
+  if reload ~= false and type(reload) ~= "string" then bad("listen", "reload_signal: a signal name or false", 2) end
+  return {
+    timeouts = timeouts,
+    limits = limits,
+    max_connections = max,
+    keepalive = opts.keepalive ~= false,
+    workers = workers,
+    reload_signal = reload or nil,
+    http2 = opts.http2 ~= false,
+    h2c = opts.http2 == "h2c" and not opts.tls,
+    shutdown_timeout = opts.shutdown_timeout and options.seconds(opts.shutdown_timeout, "shutdown_timeout",
+      "listen", 2) or 15,
+    tls = opts.tls,
+    banner = opts.banner ~= false,
+    backlog = opts.backlog,
+    proxy = proxy_trust(opts.proxy),
+    active = 0,
+    connections = {},
+  }
 end
 
 local function banner(app, listeners, settings)
-    local fs = require("@std.fs")
-    if not settings.banner or not fs.stdout:is_terminal() then return end
-    local lines = {("%s listening on"):format(app.opts.name or "http")}
-    for _, l in ipairs(listeners) do
-        local a = l.address
-        if a.unix then
-            lines[#lines + 1] = "  unix:" .. a.unix
-        else
-            local _, port = l.server:address()
-            lines[#lines + 1] = ("  %s://%s:%d"):format(settings.tls and "https" or "http",
-                                                       a.host == "*" and "localhost" or a.host, port)
-        end
+  local fs = require("@std.fs")
+  if not settings.banner or not fs.stdout:is_terminal() then return end
+  local lines = { ("%s listening on"):format(app.opts.name or "http") }
+  for _, l in ipairs(listeners) do
+    local a = l.address
+    if a.unix then
+      lines[#lines + 1] = "  unix:" .. a.unix
+    else
+      local _, port = l.server:address()
+      lines[#lines + 1] = ("  %s://%s:%d"):format(settings.tls and "https" or "http",
+        a.host == "*" and "localhost" or a.host, port)
     end
-    for _, r in ipairs(app:routes()) do lines[#lines + 1] = ("  %-7s %s%s"):format(r.method, r.path,
-                                                                                    r.name and "  (" .. r.name .. ")" or "") end
-    io.stdout:write(table.concat(lines, "\n") .. "\n")
+  end
+  for _, r in ipairs(app:routes()) do
+    lines[#lines + 1] = ("  %-7s %s%s"):format(r.method, r.path,
+      r.name and "  (" .. r.name .. ")" or "")
+  end
+  io.stdout:write(table.concat(lines, "\n") .. "\n")
 end
 
 ---Serves the application until it is shut down (INT, TERM, or
@@ -683,85 +734,88 @@ end
 ---@return string?
 ---@return string?
 function App:listen(addr, opts)
-    if self.serving then error("http: the application is already listening", 2) end
-    local list = type(addr) == "table" and addr or {addr}
-    local addresses = {}
-    for _, a in ipairs(list) do
-        local parsed = serve.parse_address(a)
-        if not parsed then bad("listen", ("an address expected (\":8080\", \"host:port\", \"unix:/path\"), got %s"):format(tostring(a))) end
-        addresses[#addresses + 1] = parsed
+  if self.serving then error("http: the application is already listening", 2) end
+  local list = type(addr) == "table" and addr or { addr }
+  local addresses = {}
+  for _, a in ipairs(list) do
+    local parsed = serve.parse_address(a)
+    if not parsed then
+      bad("listen",
+        ("an address expected (\":8080\", \"host:port\", \"unix:/path\"), got %s"):format(tostring(a)))
     end
-    local settings = listen_settings(self, opts)
-    if type(settings.tls) == "table" and settings.tls._acme and settings.workers ~= 1 then
-        return nil, "http.listen: acme: one worker only (workers = 1): the CA's challenges reach one process", "invalid"
+    addresses[#addresses + 1] = parsed
+  end
+  local settings = listen_settings(self, opts)
+  if type(settings.tls) == "table" and settings.tls._acme and settings.workers ~= 1 then
+    return nil, "http.listen: acme: one worker only (workers = 1): the CA's challenges reach one process", "invalid"
+  end
+  local workers = require("@std.http.internal.workers")
+  local env = require("@std.env")
+  local worker_id, worker_fds = workers.worker_id()
+  local listeners, message, code
+  if worker_id then
+    -- A worker: the supervisor's sockets, from descriptor 3 on.
+    if worker_fds ~= #addresses then
+      return nil, ("http.listen: the supervisor passed %s sockets for %d addresses"):format(
+        tostring(worker_fds), #addresses), "invalid"
     end
-    local workers = require("@std.http.internal.workers")
-    local env = require("@std.env")
-    local worker_id, worker_fds = workers.worker_id()
-    local listeners, message, code
-    if worker_id then
-        -- A worker: the supervisor's sockets, from descriptor 3 on.
-        if worker_fds ~= #addresses then
-            return nil, ("http.listen: the supervisor passed %s sockets for %d addresses"):format(
-                tostring(worker_fds), #addresses), "invalid"
-        end
-        listeners, message, code = serve.inherit(addresses, 3)
-    elseif os.getenv("LISTEN_PID") == tostring(env.pid()) and tonumber(os.getenv("LISTEN_FDS") or "") == #addresses then
-        -- systemd's socket activation: the sockets it opened, in order.
-        listeners, message, code = serve.inherit(addresses, 3)
-        env.unset("LISTEN_PID")
-        env.unset("LISTEN_FDS")
-        env.unset("LISTEN_FDNAMES")
-    else
-        listeners, message, code = serve.bind(addresses, settings)
-    end
-    if not listeners then return nil, ("http.listen: %s"):format(message), code end
-    if settings.workers ~= 1 and not worker_id then
-        -- The supervisor: it serves nothing itself.
-        self.serving = settings
-        settings.listeners = listeners
-        local info = {addresses = {}, tls = settings.tls ~= nil, workers = settings.workers}
-        for _, l in ipairs(listeners) do
-            local host, port = l.server:address()
-            info.addresses[#info.addresses + 1] = {host = host, port = port}
-        end
-        local ok = workers.supervise(settings, listeners, settings.workers, function()
-            banner(self, listeners, settings)
-            run_hooks(self, "listen", info)
-        end)
-        self.serving = nil
-        run_hooks(self, "shutdown")
-        return ok
-    end
-    listeners, message, code = serve.secure(listeners, settings)
-    if not listeners then return nil, ("http.listen: %s"):format(message), code end
-    if worker_id then run_hooks(self, "worker", {id = worker_id}) end
+    listeners, message, code = serve.inherit(addresses, 3)
+  elseif os.getenv("LISTEN_PID") == tostring(env.pid()) and tonumber(os.getenv("LISTEN_FDS") or "") == #addresses then
+    -- systemd's socket activation: the sockets it opened, in order.
+    listeners, message, code = serve.inherit(addresses, 3)
+    env.unset("LISTEN_PID")
+    env.unset("LISTEN_FDS")
+    env.unset("LISTEN_FDNAMES")
+  else
+    listeners, message, code = serve.bind(addresses, settings)
+  end
+  if not listeners then return nil, ("http.listen: %s"):format(message), code end
+  if settings.workers ~= 1 and not worker_id then
+    -- The supervisor: it serves nothing itself.
     self.serving = settings
     settings.listeners = listeners
-    settings.done = async.event()
-    local app = self
-    local function handle(conn, l)
-        local host, port = conn:remote_address()
-        local info = {remote = host, remote_port = port, secure = settings.tls ~= nil, listener = l}
-        serve.connection(settings, conn, info, function(request, i) return dispatch(app, request, i) end)
-    end
-    local info = {addresses = {}, tls = settings.tls ~= nil}
+    local info = { addresses = {}, tls = settings.tls ~= nil, workers = settings.workers }
     for _, l in ipairs(listeners) do
-        local host, port = l.server:address()
-        info.addresses[#info.addresses + 1] = {host = host, port = port}
+      local host, port = l.server:address()
+      info.addresses[#info.addresses + 1] = { host = host, port = port }
     end
-    settings.sweeper = serve.sweep(settings)
-    settings.accepting = serve.accept_loop(settings, listeners, handle)
-    for _, name in ipairs({"INT", "TERM"}) do
-        settings[name] = async.spawn({detached = true}, function()
-            async.signal(name)
-            app:shutdown()
-        end)
-    end
-    banner(self, listeners, settings)
-    run_hooks(self, "listen", info)
-    settings.done:wait()
-    return true
+    local ok = workers.supervise(settings, listeners, settings.workers, function()
+      banner(self, listeners, settings)
+      run_hooks(self, "listen", info)
+    end)
+    self.serving = nil
+    run_hooks(self, "shutdown")
+    return ok
+  end
+  listeners, message, code = serve.secure(listeners, settings)
+  if not listeners then return nil, ("http.listen: %s"):format(message), code end
+  if worker_id then run_hooks(self, "worker", { id = worker_id }) end
+  self.serving = settings
+  settings.listeners = listeners
+  settings.done = async.event()
+  local app = self
+  local function handle(conn, l)
+    local host, port = conn:remote_address()
+    local info = { remote = host, remote_port = port, secure = settings.tls ~= nil, listener = l }
+    serve.connection(settings, conn, info, function(request, i) return dispatch(app, request, i) end)
+  end
+  local info = { addresses = {}, tls = settings.tls ~= nil }
+  for _, l in ipairs(listeners) do
+    local host, port = l.server:address()
+    info.addresses[#info.addresses + 1] = { host = host, port = port }
+  end
+  settings.sweeper = serve.sweep(settings)
+  settings.accepting = serve.accept_loop(settings, listeners, handle)
+  for _, name in ipairs({ "INT", "TERM" }) do
+    settings[name] = async.spawn({ detached = true }, function()
+      async.signal(name)
+      app:shutdown()
+    end)
+  end
+  banner(self, listeners, settings)
+  run_hooks(self, "listen", info)
+  settings.done:wait()
+  return true
 end
 
 ---Stops serving: no new connections, the running requests finish (for
@@ -769,34 +823,44 @@ end
 ---connections close; then `listen` returns.
 ---@param timeout? number
 function App:shutdown(timeout)
-    local settings = self.serving
-    if settings and settings.stop_workers then
-        -- The supervisor: stop the workers; its listen returns then.
-        return settings.stop_workers()
-    end
-    if not settings or settings.closing then return end
-    settings.closing = true
-    run_hooks(self, "pre_shutdown")
-    for _, l in ipairs(settings.listeners) do l.server:close() end
-    for entry in pairs(settings.connections) do
-        if entry.idle then entry.conn:close() end
-    end
-    if settings.active > 0 then
-        settings.drained = async.event()
-        async.timeout(timeout or settings.shutdown_timeout, function() settings.drained:wait() end)
-        for entry in pairs(settings.connections) do entry.conn:close() end
-    end
-    for _, name in ipairs({"INT", "TERM"}) do
-        if settings[name] and not settings[name]:done() then settings[name]:cancel() end
-    end
-    self.serving = nil
-    run_hooks(self, "shutdown")
-    settings.done:set()
+  local settings = self.serving
+  if settings and settings.stop_workers then
+    -- The supervisor: stop the workers; its listen returns then.
+    return settings.stop_workers()
+  end
+  if not settings or settings.closing then return end
+  settings.closing = true
+  run_hooks(self, "pre_shutdown")
+  for _, l in ipairs(settings.listeners) do l.server:close() end
+  for entry in pairs(settings.connections) do
+    if entry.idle then entry.conn:close() end
+  end
+  if settings.active > 0 then
+    settings.drained = async.event()
+    async.timeout(timeout or settings.shutdown_timeout, function() settings.drained:wait() end)
+    for entry in pairs(settings.connections) do entry.conn:close() end
+  end
+  for _, name in ipairs({ "INT", "TERM" }) do
+    if settings[name] and not settings[name]:done() then settings[name]:cancel() end
+  end
+  self.serving = nil
+  run_hooks(self, "shutdown")
+  settings.done:set()
 end
 
-local APP = {name = true, server_header = true, strict_routing = true, case_sensitive = true, methods = true,
-             body_limit = true, secret = true, views = true, layout = true, helpers = true,
-             stream_request_body = true}
+local APP = {
+  name = true,
+  server_header = true,
+  strict_routing = true,
+  case_sensitive = true,
+  methods = true,
+  body_limit = true,
+  secret = true,
+  views = true,
+  layout = true,
+  helpers = true,
+  stream_request_body = true,
+}
 
 ---An application.
 ---
@@ -808,13 +872,22 @@ local APP = {name = true, server_header = true, strict_routing = true, case_sens
 ---@param opts? {name?: string, server_header?: boolean, strict_routing?: boolean, case_sensitive?: boolean, methods?: string[], body_limit?: integer|string, secret?: string, views?: string|table, layout?: string, helpers?: table, stream_request_body?: boolean}
 ---@return std.http.app
 function M.app(opts)
-    opts = options.check(opts, APP, "server.app")
-    local app = setmetatable({router = router.new({strict_routing = opts.strict_routing,
-                                                   case_sensitive = opts.case_sensitive}),
-                              uses = {}, pres = {}, hooks = {}, state = {}, opts = opts, mounts = {},
-                              body_limit = opts.body_limit and options.size(opts.body_limit, "body_limit", "server.app")
-                                  or 4 * 1024 * 1024}, App)
-    return app
+  opts = options.check(opts, APP, "server.app")
+  local app = setmetatable({
+    router = router.new({
+      strict_routing = opts.strict_routing,
+      case_sensitive = opts.case_sensitive,
+    }),
+    uses = {},
+    pres = {},
+    hooks = {},
+    state = {},
+    opts = opts,
+    mounts = {},
+    body_limit = opts.body_limit and options.size(opts.body_limit, "body_limit", "server.app")
+      or 4 * 1024 * 1024,
+  }, App)
+  return app
 end
 
 ---An application that answers each request with the app of its host:
@@ -823,23 +896,23 @@ end
 ---@param hosts table<string, std.http.app>
 ---@return std.http.app
 function M.hosts(hosts)
-    if type(hosts) ~= "table" then bad("hosts", "a table of host = app expected") end
-    local dispatcher = M.app()
-    local table_ = {exact = {}, wild = {}}
-    for name, app in pairs(hosts) do
-        if type(name) ~= "string" or getmetatable(app) ~= App then bad("hosts", "host names and apps expected") end
-        name = name:lower()
-        if name == "*" then
-            table_.default = app
-        elseif name:sub(1, 2) == "*." then
-            table_.wild[#table_.wild + 1] = {suffix = name:sub(2), app = app}
-        else
-            table_.exact[name] = app
-        end
+  if type(hosts) ~= "table" then bad("hosts", "a table of host = app expected") end
+  local dispatcher = M.app()
+  local table_ = { exact = {}, wild = {} }
+  for name, app in pairs(hosts) do
+    if type(name) ~= "string" or getmetatable(app) ~= App then bad("hosts", "host names and apps expected") end
+    name = name:lower()
+    if name == "*" then
+      table_.default = app
+    elseif name:sub(1, 2) == "*." then
+      table_.wild[#table_.wild + 1] = { suffix = name:sub(2), app = app }
+    else
+      table_.exact[name] = app
     end
-    table.sort(table_.wild, function(a, b) return #a.suffix > #b.suffix end)
-    dispatcher.hosts = table_
-    return dispatcher
+  end
+  table.sort(table_.wild, function(a, b) return #a.suffix > #b.suffix end)
+  dispatcher.hosts = table_
+  return dispatcher
 end
 
 ---Serves virtual hosts (`server.hosts(hosts)`) on `addr` until shut down.
@@ -854,7 +927,7 @@ end
 ---@return string?
 ---@return string?
 function M.serve(addr, hosts, opts)
-    return M.hosts(hosts):listen(addr, opts)
+  return M.hosts(hosts):listen(addr, opts)
 end
 
 -- app:test --------------------------------------------------------------------------
@@ -869,16 +942,18 @@ TestResponse.__index = TestResponse
 
 ---The body. @return string
 function TestResponse:body() return self.body_text end
+
 ---The body as text. @return string
 function TestResponse:text() return self.body_text end
+
 ---The body decoded as JSON (raises if it is not). @return any
 function TestResponse:json()
-    local value, message = require("@std.json").decode(self.body_text)
-    if message then error("http: the response is not JSON: " .. message, 2) end
-    return value
+  local value, message = require("@std.json").decode(self.body_text)
+  if message then error("http: the response is not JSON: " .. message, 2) end
+  return value
 end
 
-local TEST = {method = true, path = true, query = true, headers = true, body = true, json = true, form = true}
+local TEST = { method = true, path = true, query = true, headers = true, body = true, json = true, form = true }
 
 ---Runs a request through the application without a network: the same
 ---parser, middlewares and writer as a connection. `request`: `method`
@@ -893,74 +968,84 @@ local TEST = {method = true, path = true, query = true, headers = true, body = t
 ---@param opts? {cookies?: table, listen?: table}
 ---@return std.http.test_response
 function App:test(request, opts)
-    options.check(request, TEST, "test")
-    opts = options.check(opts, {cookies = true, listen = true}, "test")
-    local headers = require("@std.http.internal.headers")
-    local h1 = require("@std.http.internal.h1")
-    local url = require("@std.url")
-    local json = require("@std.json")
-    local method = request.method or "GET"
-    local target = request.path or "/"
-    if request.query then target = target .. (target:find("?", 1, true) and "&" or "?") .. url.query.encode(request.query) end
-    local h = headers.new(request.headers)
-    if not h.host then h:set("Host", "localhost") end
-    local body = request.body
-    if request.json ~= nil then
-        body = json.encode(request.json)
-        if not h["content-type"] then h:set("Content-Type", "application/json") end
-    elseif request.form ~= nil then
-        body = url.query.encode(request.form)
-        if not h["content-type"] then h:set("Content-Type", "application/x-www-form-urlencoded") end
-    end
-    local origin = "http://" .. h.host .. target
-    if opts.cookies and not h.cookie then
-        local cookie = opts.cookies:header(origin)
-        if cookie then h:set("Cookie", cookie) end
-    end
-    if body then h:set("Content-Length", #body) end
-    local connection = h.connection
-    if not connection or not connection:lower():find("close", 1, true) then
-        h:set("Connection", connection and connection .. ", close" or "close")
-    end
-    local wire = h1.request_head(method, target, h) .. (body or "")
-    local out = {}
-    local given = false
-    local conn = {
-        read = function() if given then return nil end given = true return wire end,
-        write = function(_, data) out[#out + 1] = data return true end,
-        close = function() end, shutdown = function() end,
-        remote_address = function() return "127.0.0.1", 1 end,
-    }
-    local settings = listen_settings(self, opts.listen)
-    settings.max_connections = 1
-    settings.active = 1
-    local app = self
-    serve.connection(settings, conn, {remote = "127.0.0.1", remote_port = 1, secure = false},
-                     function(req, i) return dispatch(app, req, i) end)
-    local response_wire = table.concat(out)
-    local reader = h1.reader({read = function()
-        if response_wire == "" then return nil end
-        local data = response_wire
-        response_wire = ""
-        return data
-    end}, "response", {head_bytes = 1024 * 1024, fields = 1000})
-    if method == "HEAD" then reader:skip_body() end
-    local head
-    repeat
-        head = reader:head()
-        if head and head.status < 200 then while reader:body() do end end
-    until not head or head.status >= 200
-    if not head then error("http: app:test: the application answered nothing (a dropped request?)", 2) end
-    local pieces = {}
-    while true do
-        local piece = reader:body()
-        if not piece then break end
-        pieces[#pieces + 1] = piece
-    end
-    if opts.cookies then
-        for _, value in ipairs(head.headers:all("set-cookie")) do opts.cookies:set(origin, value) end
-    end
-    return setmetatable({status = head.status, headers = head.headers, body_text = table.concat(pieces)}, TestResponse)
+  options.check(request, TEST, "test")
+  opts = options.check(opts, { cookies = true, listen = true }, "test")
+  local headers = require("@std.http.internal.headers")
+  local h1 = require("@std.http.internal.h1")
+  local url = require("@std.url")
+  local json = require("@std.json")
+  local method = request.method or "GET"
+  local target = request.path or "/"
+  if request.query then target = target .. (target:find("?", 1, true) and "&" or "?") .. url.query.encode(request.query) end
+  local h = headers.new(request.headers)
+  if not h.host then h:set("Host", "localhost") end
+  local body = request.body
+  if request.json ~= nil then
+    body = json.encode(request.json)
+    if not h["content-type"] then h:set("Content-Type", "application/json") end
+  elseif request.form ~= nil then
+    body = url.query.encode(request.form)
+    if not h["content-type"] then h:set("Content-Type", "application/x-www-form-urlencoded") end
+  end
+  local origin = "http://" .. h.host .. target
+  if opts.cookies and not h.cookie then
+    local cookie = opts.cookies:header(origin)
+    if cookie then h:set("Cookie", cookie) end
+  end
+  if body then h:set("Content-Length", #body) end
+  local connection = h.connection
+  if not connection or not connection:lower():find("close", 1, true) then
+    h:set("Connection", connection and connection .. ", close" or "close")
+  end
+  local wire = h1.request_head(method, target, h) .. (body or "")
+  local out = {}
+  local given = false
+  local conn = {
+    read = function()
+      if given then return nil end
+      given = true
+      return wire
+    end,
+    write = function(_, data)
+      out[#out + 1] = data
+      return true
+    end,
+    close = function() end,
+    shutdown = function() end,
+    remote_address = function() return "127.0.0.1", 1 end,
+  }
+  local settings = listen_settings(self, opts.listen)
+  settings.max_connections = 1
+  settings.active = 1
+  local app = self
+  serve.connection(settings, conn, { remote = "127.0.0.1", remote_port = 1, secure = false },
+    function(req, i) return dispatch(app, req, i) end)
+  local response_wire = table.concat(out)
+  local reader = h1.reader({
+    read = function()
+      if response_wire == "" then return nil end
+      local data = response_wire
+      response_wire = ""
+      return data
+    end,
+  }, "response", { head_bytes = 1024 * 1024, fields = 1000 })
+  if method == "HEAD" then reader:skip_body() end
+  local head
+  repeat
+    head = reader:head()
+    if head and head.status < 200 then while reader:body() do end end
+  until not head or head.status >= 200
+  if not head then error("http: app:test: the application answered nothing (a dropped request?)", 2) end
+  local pieces = {}
+  while true do
+    local piece = reader:body()
+    if not piece then break end
+    pieces[#pieces + 1] = piece
+  end
+  if opts.cookies then
+    for _, value in ipairs(head.headers:all("set-cookie")) do opts.cookies:set(origin, value) end
+  end
+  return setmetatable({ status = head.status, headers = head.headers, body_text = table.concat(pieces) }, TestResponse)
 end
 
 return M

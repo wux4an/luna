@@ -1,9 +1,10 @@
 -- E04xx: `luna build` (targets, compiling, linking) and E05xx: @std.embed.
 return {
-    {
-        code = "E0401", name = "invalid-target",
-        summary = "a `--target` luna does not know",
-        explain = [===[
+  {
+    code = "E0401",
+    name = "invalid-target",
+    summary = "a `--target` luna does not know",
+    explain = [===[
 A target is `os/arch` (`linux/amd64`, `linux/arm64`, `linux/rv64`), an
 architecture alone (`arm64`), or a triple
 (`aarch64-unknown-linux-musl`). Linux targets use musl.
@@ -18,11 +19,12 @@ Use a known name (`amd64` is `x86_64`):
 -- luna build -t linux/amd64 app.lua
 ```
 ]===],
-    },
-    {
-        code = "E0402", name = "target-not-installed",
-        summary = "the target's bundle (its libc and libc++) is not installed",
-        explain = [===[
+  },
+  {
+    code = "E0402",
+    name = "target-not-installed",
+    summary = "the target's bundle (its libc and libc++) is not installed",
+    explain = [===[
 Building for a target needs its bundle in `lib/luna/targets/<triple>/`:
 the C library, libc++ and Clang's settings for it. A luna built from
 source installs the host's; others are installed on request.
@@ -37,11 +39,12 @@ Install it (in a luna checkout), then build again:
 -- xmake bundle riscv64
 ```
 ]===],
-    },
-    {
-        code = "E0403", name = "unsupported-target",
-        summary = "a target luna knows but cannot build for yet",
-        explain = [===[
+  },
+  {
+    code = "E0403",
+    name = "unsupported-target",
+    summary = "a target luna knows but cannot build for yet",
+    explain = [===[
 Windows, macOS and WebAssembly are planned. Targets whose Lua bytecode
 format differs from the host's (32-bit, big-endian) cannot take the
 bytecode luna compiles on the host.
@@ -56,11 +59,12 @@ Build for a Linux target for now:
 -- luna build -t linux/amd64 app.lua
 ```
 ]===],
-    },
-    {
-        code = "E0404", name = "compile-failed",
-        summary = "compiling the runtime or a native @std module failed",
-        explain = [===[
+  },
+  {
+    code = "E0404",
+    name = "compile-failed",
+    summary = "compiling the runtime or a native @std module failed",
+    explain = [===[
 luna compiles its runtime and the native `@std` modules a program uses
 per target, and caches them. A failure here is luna's own (a broken
 install, a damaged cache), not the program's: the compiler's message is
@@ -76,11 +80,12 @@ Clear the cache and build again; if it persists, reinstall luna:
 -- rm -rf ~/.cache/luna && luna build app.lua
 ```
 ]===],
-    },
-    {
-        code = "E0405", name = "link-failed",
-        summary = "linking the binary failed",
-        explain = [===[
+  },
+  {
+    code = "E0405",
+    name = "link-failed",
+    summary = "linking the binary failed",
+    explain = [===[
 The last step, linking the program with its runtime and modules, failed;
 the linker's message is printed above. A missing target bundle or a
 damaged cache are the usual causes.
@@ -95,11 +100,12 @@ Clear the cache and build again:
 -- rm -rf ~/.cache/luna && luna build app.lua
 ```
 ]===],
-    },
-    {
-        code = "E0406", name = "no-cache-dir",
-        summary = "no directory for luna's build cache",
-        explain = [===[
+  },
+  {
+    code = "E0406",
+    name = "no-cache-dir",
+    summary = "no directory for luna's build cache",
+    explain = [===[
 `luna build` keeps compiled objects in `$LUNA_CACHE_DIR`, else
 `$XDG_CACHE_HOME/luna`, else `~/.cache/luna`; none of them is set (an
 empty environment).
@@ -114,11 +120,12 @@ Set one of them:
 -- LUNA_CACHE_DIR=/tmp/luna-cache luna build app.lua
 ```
 ]===],
-    },
-    {
-        code = "E0407", name = "output-over-input",
-        summary = "the binary would overwrite the program's source",
-        explain = [===[
+  },
+  {
+    code = "E0407",
+    name = "output-over-input",
+    summary = "the binary would overwrite the program's source",
+    explain = [===[
 The output path is the input file itself, usually `-o app.lua`.
 
 ```lua
@@ -131,11 +138,12 @@ Choose another output:
 -- luna build app.lua -o app
 ```
 ]===],
-    },
-    {
-        code = "E0408", name = "one-output-many-targets",
-        summary = "`-o` with more than one target",
-        explain = [===[
+  },
+  {
+    code = "E0408",
+    name = "one-output-many-targets",
+    summary = "`-o` with more than one target",
+    explain = [===[
 `-o` names one file; with several targets each binary is
 `<name>-<os>-<arch>` next to the default output.
 
@@ -149,11 +157,12 @@ Leave out `-o`, or build one target at a time:
 -- luna build -t linux/amd64 -t linux/arm64 main.lua
 ```
 ]===],
-    },
-    {
-        code = "E0409", name = "native-module-missing",
-        summary = "a native @std module's sources are not installed",
-        explain = [===[
+  },
+  {
+    code = "E0409",
+    name = "native-module-missing",
+    summary = "a native @std module's sources are not installed",
+    explain = [===[
 `luna build` compiles the native `@std` modules from
 `lib/luna/std/<name>/`; that directory is missing: a broken or partial
 install.
@@ -168,11 +177,12 @@ Rebuild or reinstall luna (in a checkout: `xmake`):
 -- xmake
 ```
 ]===],
-    },
-    {
-        code = "E0410", name = "runtime-missing",
-        summary = "the runtime's sources are not installed",
-        explain = [===[
+  },
+  {
+    code = "E0410",
+    name = "runtime-missing",
+    summary = "the runtime's sources are not installed",
+    explain = [===[
 `lib/luna/runtime/` holds the Lua VM and the runtime every binary is
 built with; it is missing from this install.
 
@@ -186,11 +196,12 @@ Rebuild or reinstall luna:
 -- xmake
 ```
 ]===],
-    },
-    {
-        code = "E0411", name = "bad-build-conf",
-        summary = "a native module's build.conf is wrong",
-        explain = [===[
+  },
+  {
+    code = "E0411",
+    name = "bad-build-conf",
+    summary = "a native module's build.conf is wrong",
+    explain = [===[
 A native module's `build.conf` (`define`, `include`, `source` lines)
 names something wrong: an unknown directive, a bad define, a path out of
 the module, a missing file. It is luna's own module: a broken install or
@@ -206,11 +217,12 @@ Fix the line:
 -- build.conf: source deps/lib/a.c
 ```
 ]===],
-    },
-    {
-        code = "E0412", name = "lint-errors",
-        summary = "the program has error-level lints: luna build stops",
-        explain = [===[
+  },
+  {
+    code = "E0412",
+    name = "lint-errors",
+    summary = "the program has error-level lints: luna build stops",
+    explain = [===[
 Before compiling, `luna build` lints the program (the entry and the
 modules it requires). A lint at the error level (`correctness`, or one
 raised to `deny`) is a bug the binary would carry: a global nobody
@@ -229,11 +241,12 @@ build anyway: `luna build --no-lint` (or `LUNA_LINT=off`).
 print(fs.read("notes.txt"))
 ```
 ]===],
-    },
-    {
-        code = "W0401", name = "lint-warnings",
-        summary = "the program has warning-level lints",
-        explain = [===[
+  },
+  {
+    code = "W0401",
+    name = "lint-warnings",
+    summary = "the program has warning-level lints",
+    explain = [===[
 Before compiling, `luna build` lints the program and counts the lints at
 the warning level (`suspicious`, `style`, `complexity`, `perf`…). They do
 not stop the build; `luna lint` lists them.
@@ -246,11 +259,12 @@ local unused = 1 -- L3001 unused-local
 -- remove it, or name it _unused
 ```
 ]===],
-    },
-    {
-        code = "E0501", name = "embed-invalid-pattern",
-        summary = "an `embed.files` pattern that is not valid",
-        explain = [===[
+  },
+  {
+    code = "E0501",
+    name = "embed-invalid-pattern",
+    summary = "an `embed.files` pattern that is not valid",
+    explain = [===[
 `embed.files` takes glob patterns (`*`, `**`, `?`, `[...]`, `{a,b}`); a
 set or a brace left open is not one.
 
@@ -265,11 +279,12 @@ Close it:
 local pages = embed.files("pages/*.html")
 ```
 ]===],
-    },
-    {
-        code = "E0502", name = "embed-file-many",
-        summary = "`embed.file` matched more than one file",
-        explain = [===[
+  },
+  {
+    code = "E0502",
+    name = "embed-file-many",
+    summary = "`embed.file` matched more than one file",
+    explain = [===[
 `embed.file` embeds one file: its pattern must match exactly one.
 
 ```lua
@@ -283,11 +298,12 @@ local schema = embed.file("schemas/init.sql")
 local all = embed.files("schemas/*.sql")
 ```
 ]===],
-    },
-    {
-        code = "E0503", name = "embed-bad-path",
-        summary = "an embedded file whose path has a character luna cannot embed",
-        explain = [===[
+  },
+  {
+    code = "E0503",
+    name = "embed-bad-path",
+    summary = "an embedded file whose path has a character luna cannot embed",
+    explain = [===[
 Embedded files are written into the binary's C source by path: a path
 with a quote, a backslash or a newline cannot be.
 
@@ -301,11 +317,12 @@ Rename the file:
 local f = embed.file("data/odd.txt")
 ```
 ]===],
-    },
-    {
-        code = "E0504", name = "embed-failed",
-        summary = "a file to embed could not be found or read",
-        explain = [===[
+  },
+  {
+    code = "E0504",
+    name = "embed-failed",
+    summary = "a file to embed could not be found or read",
+    explain = [===[
 A pattern given to `embed.file`/`embed.files` matched nothing, or a
 matched file could not be read; paths are relative to the file that
 declares them.
@@ -320,11 +337,12 @@ Point at the file from the declaring file's directory:
 local logo = embed.file("assets/logo.png")
 ```
 ]===],
-    },
-    {
-        code = "E0505", name = "embed-not-literal",
-        summary = "an @std.embed call `luna build` cannot read",
-        explain = [===[
+  },
+  {
+    code = "E0505",
+    name = "embed-not-literal",
+    summary = "an @std.embed call `luna build` cannot read",
+    explain = [===[
 `luna build` reads `embed.file`/`embed.files` calls in the bytecode: their
 patterns must be literal strings, on a literal `require("@std.embed")`
 (a local, an upvalue or the chained call). A pattern built at run time
@@ -342,5 +360,5 @@ local pages = embed.files("pages/*.html")
 local page = pages["pages/" .. name .. ".html"]
 ```
 ]===],
-    },
+  },
 }

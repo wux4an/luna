@@ -2,38 +2,45 @@
 -- file is compiled (luna.internal.compile) and its literal requires are
 -- followed recursively.
 local fs = require("@std.fs")
-local internal = require("luna.internal")
 local t = require("luna.cmd.lib.i18n")
+local internal = require("luna.internal")
 
 local resolve = {}
 
 -- Lua 5.1 libraries the VM already has.
 local LUA_STDLIB = {
-    _G = true, coroutine = true, debug = true, io = true, math = true,
-    os = true, package = true, string = true, table = true,
+  _G = true,
+  coroutine = true,
+  debug = true,
+  io = true,
+  math = true,
+  os = true,
+  package = true,
+  string = true,
+  table = true,
 }
 
 -- @std modules that only exist inside luna. The ones that can go into a
 -- binary: those written in Lua, embedded in luna (luna.internal.embedded),
 -- and the native ones installed in lib/luna/std/<name>/ (docs/specs/std.md).
-local STD_LUNA_ONLY = {cc = true}
+local STD_LUNA_ONLY = { cc = true }
 
 -- Is there a native @std module (or the core of a mixed one) installed in
 -- lib/luna/std/<name>/?
 function resolve.std_native(name)
-    return fs.is_file(("%s/lib/luna/std/%s/native.c"):format(internal.prefix(), name))
+  return fs.is_file(("%s/lib/luna/std/%s/native.c"):format(internal.prefix(), name))
 end
 
 local function directory(file)
-    return file:match("^(.*)/[^/]*$") or "."
+  return file:match("^(.*)/[^/]*$") or "."
 end
 
 -- Search templates: the same ones `luna run` puts in package.path
 -- (src/cmd/run/run.c), so a program finds the same modules, with the same
 -- file names in tracebacks, in both modes.
 function resolve.templates(entry)
-    local dir = directory(entry)
-    return {dir .. "/?.lua", dir .. "/lib/?.lua"}
+  local dir = directory(entry)
+  return { dir .. "/?.lua", dir .. "/lib/?.lua" }
 end
 
 -- entry: path of the entry .lua.
@@ -50,158 +57,165 @@ end
 --    | nil, error, code (docs/specs/luna-lint.md: E01xx for a syntax error,
 --      E03xx for modules, E0505 for an @std.embed declaration)
 function resolve.program(entry)
-    local source = fs.read(entry)
+  local source = fs.read(entry)
+  if not source then
+    return nil, t("cannot read {path}", { path = entry }), "E0306"
+  end
+
+  local templates = resolve.templates(entry)
+  local entry_path = assert(fs.realpath(entry))
+  local entry_dir = entry_path:match("^(.*)/[^/]*$")
+  entry_dir = entry_dir == "" and "/" or entry_dir
+  local root = internal.find_root(entry_dir) or entry_dir
+  local program = { modules = {}, natives = {}, embeds = {}, warnings = {}, root = root }
+
+  local function chunkname_of(file)
+    local absolute = fs.realpath(file) or file
+    if root == "/" then
+      return "@" .. absolute:sub(2)
+    end
+    if absolute:sub(1, #root + 1) == root .. "/" then
+      return "@" .. absolute:sub(#root + 2)
+    end
+    return "@" .. absolute
+  end
+  local seen = {}
+  local add_module
+
+  -- file: the path as given (diagnostics, directory); chunkname: the
+  -- root-relative name ("@src/util.lua") or "@std/<name>.lua"; is_std: the
+  -- file is the Lua of an @std module
+  local function visit(file, chunkname, text, is_std)
+    local compiled, err = internal.compile(text, chunkname)
+    if not compiled then
+      local label = chunkname:sub(2)
+      if err:sub(1, #label + 1) == label .. ":" then
+        err = file .. err:sub(#label + 1)
+      end
+      local info = require("luna.cmd.diagnostics.classify").error(err, true)
+      return nil, err, info and info.code or "E0199"
+    end
+    for _, e in ipairs(compiled.embed_errors) do
+      return nil, ("%s:%d: %s"):format(file, e.line, e.message), "E0505"
+    end
+    for _, embed in ipairs(compiled.embeds) do
+      program.embeds[#program.embeds + 1] = {
+        chunkname = chunkname,
+        file = file,
+        dir = directory(file),
+        line = embed.line,
+        kind = embed.kind,
+        patterns = embed.patterns,
+      }
+    end
+    for _, dynamic in ipairs(compiled.dynamic) do
+      program.warnings[#program.warnings + 1] = ("%s:%d: "):format(file, dynamic.line)
+        .. t("non-static require: the module must be included with a literal require or it will fail at runtime")
+    end
+    for _, required in ipairs(compiled.requires) do
+      local ok, add_err, code = add_module(required.name, file, required.line, is_std)
+      if not ok then
+        return nil, add_err, code
+      end
+    end
+    return compiled
+  end
+
+  -- @std.<x>: std.<x> is an alias the runtime resolves to @std.<x>, so the
+  -- module goes into the binary only once, under its canonical name.
+  -- @std.<x>.native is the core of a mixed module, and @std.<x>.native.<part>
+  -- a part of it with an entry of its own (linked only when required);
+  -- @std.<x>.internal.<part> is a Lua file of a module that is not API:
+  -- only @std code may require them (docs/specs/std-conventions.md).
+  local function add_std(std, name, where, from_std)
+    local owner = std:match("^([%w_]+)%.internal%.[%w_]+$")
+    if owner and not from_std then
+      return nil, where .. t("{name} is internal to @std.{owner}", { name = name, owner = owner }), "E0303"
+    end
+    local core = std:match("^([%w_]+)%.native$") or std:match("^([%w_]+)%.native%.[%w_]+$")
+    if core then
+      if not from_std then
+        return nil, where .. t("{name} is internal to @std.{owner}", { name = name, owner = core }), "E0303"
+      end
+      if not resolve.std_native(core) then
+        return nil, where .. t("unknown @std module: {name}", { name = name }), "E0302"
+      end
+      if not seen["@std." .. std] then
+        seen["@std." .. std] = true
+        program.natives[#program.natives + 1] = std
+      end
+      return true
+    end
+    if STD_LUNA_ONLY[std] then
+      return nil, where .. t("{name} only exists inside luna (luna run); it cannot go into a binary", { name = name }),
+        "E0304"
+    end
+    local canonical = "@std." .. std
+    if seen[canonical] then
+      return true
+    end
+    local source, chunkname = internal.embedded(canonical)
     if not source then
-        return nil, t("cannot read {path}", {path = entry}), "E0306"
+      if not std:match("^[%w_]+$") or not resolve.std_native(std) then
+        return nil, where .. t("unknown @std module: {name}", { name = name }), "E0302"
+      end
+      seen[canonical] = true
+      program.natives[#program.natives + 1] = std
+      return true
+    end
+    seen[canonical] = true
+    local module = { name = canonical, chunkname = chunkname }
+    program.modules[#program.modules + 1] = module
+    local compiled, err, code = visit(chunkname:sub(2), chunkname, source, true)
+    if not compiled then
+      return nil, err, code
+    end
+    module.bytecode = compiled.bytecode
+    return true
+  end
+
+  function add_module(name, from, line, from_std)
+    if LUA_STDLIB[name] or seen[name] then
+      return true
+    end
+    local where = ("%s:%d: "):format(from, line)
+    local std = name:match("^@std%.(.+)$") or name:match("^std%.(.+)$")
+    if std then
+      return add_std(std, name, where, from_std)
+    end
+    if name:match("^luna%.") then
+      return nil, where .. t("{name} is an internal luna module", { name = name }), "E0304"
     end
 
-    local templates = resolve.templates(entry)
-    local entry_path = assert(fs.realpath(entry))
-    local entry_dir = entry_path:match("^(.*)/[^/]*$")
-    entry_dir = entry_dir == "" and "/" or entry_dir
-    local root = internal.find_root(entry_dir) or entry_dir
-    local program = {modules = {}, natives = {}, embeds = {}, warnings = {}, root = root}
-
-    local function chunkname_of(file)
-        local absolute = fs.realpath(file) or file
-        if root == "/" then
-            return "@" .. absolute:sub(2)
-        end
-        if absolute:sub(1, #root + 1) == root .. "/" then
-            return "@" .. absolute:sub(#root + 2)
-        end
-        return "@" .. absolute
-    end
-    local seen = {}
-    local add_module
-
-    -- file: the path as given (diagnostics, directory); chunkname: the
-    -- root-relative name ("@src/util.lua") or "@std/<name>.lua"; is_std: the
-    -- file is the Lua of an @std module
-    local function visit(file, chunkname, text, is_std)
-        local compiled, err = internal.compile(text, chunkname)
-        if not compiled then
-            local label = chunkname:sub(2)
-            if err:sub(1, #label + 1) == label .. ":" then
-                err = file .. err:sub(#label + 1)
-            end
-            local info = require("luna.cmd.diagnostics.classify").error(err, true)
-            return nil, err, info and info.code or "E0199"
-        end
-        for _, e in ipairs(compiled.embed_errors) do
-            return nil, ("%s:%d: %s"):format(file, e.line, e.message), "E0505"
-        end
-        for _, embed in ipairs(compiled.embeds) do
-            program.embeds[#program.embeds + 1] = {chunkname = chunkname, file = file, dir = directory(file),
-                line = embed.line, kind = embed.kind, patterns = embed.patterns}
-        end
-        for _, dynamic in ipairs(compiled.dynamic) do
-            program.warnings[#program.warnings + 1] = ("%s:%d: "):format(file, dynamic.line)
-                .. t("non-static require: the module must be included with a literal require or it will fail at runtime")
-        end
-        for _, required in ipairs(compiled.requires) do
-            local ok, add_err, code = add_module(required.name, file, required.line, is_std)
-            if not ok then
-                return nil, add_err, code
-            end
-        end
-        return compiled
-    end
-
-    -- @std.<x>: std.<x> is an alias the runtime resolves to @std.<x>, so the
-    -- module goes into the binary only once, under its canonical name.
-    -- @std.<x>.native is the core of a mixed module, and @std.<x>.native.<part>
-    -- a part of it with an entry of its own (linked only when required);
-    -- @std.<x>.internal.<part> is a Lua file of a module that is not API:
-    -- only @std code may require them (docs/specs/std-conventions.md).
-    local function add_std(std, name, where, from_std)
-        local owner = std:match("^([%w_]+)%.internal%.[%w_]+$")
-        if owner and not from_std then
-            return nil, where .. t("{name} is internal to @std.{owner}", {name = name, owner = owner}), "E0303"
-        end
-        local core = std:match("^([%w_]+)%.native$") or std:match("^([%w_]+)%.native%.[%w_]+$")
-        if core then
-            if not from_std then
-                return nil, where .. t("{name} is internal to @std.{owner}", {name = name, owner = core}), "E0303"
-            end
-            if not resolve.std_native(core) then
-                return nil, where .. t("unknown @std module: {name}", {name = name}), "E0302"
-            end
-            if not seen["@std." .. std] then
-                seen["@std." .. std] = true
-                program.natives[#program.natives + 1] = std
-            end
-            return true
-        end
-        if STD_LUNA_ONLY[std] then
-            return nil, where .. t("{name} only exists inside luna (luna run); it cannot go into a binary", {name = name}), "E0304"
-        end
-        local canonical = "@std." .. std
-        if seen[canonical] then
-            return true
-        end
-        local source, chunkname = internal.embedded(canonical)
-        if not source then
-            if not std:match("^[%w_]+$") or not resolve.std_native(std) then
-                return nil, where .. t("unknown @std module: {name}", {name = name}), "E0302"
-            end
-            seen[canonical] = true
-            program.natives[#program.natives + 1] = std
-            return true
-        end
-        seen[canonical] = true
-        local module = {name = canonical, chunkname = chunkname}
+    seen[name] = true
+    local relative = name:gsub("%.", "/")
+    local tried = {}
+    for _, template in ipairs(templates) do
+      local file = template:gsub("%?", (relative:gsub("%%", "%%%%")))
+      local text = fs.read(file)
+      if text then
+        local module = { name = name, path = file, chunkname = chunkname_of(file) }
         program.modules[#program.modules + 1] = module
-        local compiled, err, code = visit(chunkname:sub(2), chunkname, source, true)
+        local compiled, err, code = visit(file, module.chunkname, text)
         if not compiled then
-            return nil, err, code
+          return nil, err, code
         end
         module.bytecode = compiled.bytecode
         return true
+      end
+      tried[#tried + 1] = file
     end
+    return nil, where .. t("module not found: {name}", { name = name }) .. "\n  " .. t("searched in:") .. "\n    "
+      .. table.concat(tried, "\n    "), "E0301"
+  end
 
-    function add_module(name, from, line, from_std)
-        if LUA_STDLIB[name] or seen[name] then
-            return true
-        end
-        local where = ("%s:%d: "):format(from, line)
-        local std = name:match("^@std%.(.+)$") or name:match("^std%.(.+)$")
-        if std then
-            return add_std(std, name, where, from_std)
-        end
-        if name:match("^luna%.") then
-            return nil, where .. t("{name} is an internal luna module", {name = name}), "E0304"
-        end
-
-        seen[name] = true
-        local relative = name:gsub("%.", "/")
-        local tried = {}
-        for _, template in ipairs(templates) do
-            local file = template:gsub("%?", (relative:gsub("%%", "%%%%")))
-            local text = fs.read(file)
-            if text then
-                local module = {name = name, path = file, chunkname = chunkname_of(file)}
-                program.modules[#program.modules + 1] = module
-                local compiled, err, code = visit(file, module.chunkname, text)
-                if not compiled then
-                    return nil, err, code
-                end
-                module.bytecode = compiled.bytecode
-                return true
-            end
-            tried[#tried + 1] = file
-        end
-        return nil, where .. t("module not found: {name}", {name = name}) .. "\n  " .. t("searched in:") .. "\n    "
-            .. table.concat(tried, "\n    "), "E0301"
-    end
-
-    local chunkname = chunkname_of(entry)
-    local compiled, err, code = visit(entry, chunkname, source)
-    if not compiled then
-        return nil, err, code
-    end
-    program.entry = {path = entry, chunkname = chunkname, bytecode = compiled.bytecode}
-    return program
+  local chunkname = chunkname_of(entry)
+  local compiled, err, code = visit(entry, chunkname, source)
+  if not compiled then
+    return nil, err, code
+  end
+  program.entry = { path = entry, chunkname = chunkname, bytecode = compiled.bytecode }
+  return program
 end
 
 return resolve

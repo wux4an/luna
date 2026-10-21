@@ -2,72 +2,72 @@
 -- commands in src/cmd/<command>/. main.c runs it for everything but the
 -- backend's tools and `luna run <file>`.
 local cli = require("@std.cli")
-local native = require("luna.cmd.native")
 local t = require("luna.cmd.lib.i18n")
+local native = require("luna.cmd.native")
 
 local app = cli.app("luna", t("A Lua 5.1 runtime and toolchain in one static binary."), {
-    version = ("%s (backend API %d)"):format(native.version, native.backend_api),
-    i18n = t,
-    report = require("luna.cmd.lib.ui").usage,
+  version = ("%s (backend API %d)"):format(native.version, native.backend_api),
+  i18n = t,
+  report = require("luna.cmd.lib.ui").usage,
 })
 
 app:add(require("luna.cmd.run"), require("luna.cmd.build"), require("luna.cmd.test"), require("luna.cmd.init"),
-    require("luna.cmd.lint"), require("luna.cmd.fmt"))
+  require("luna.cmd.lint"), require("luna.cmd.fmt"))
 
 -- `luna --explain <code|name>` (luna.cmd.explain): luna's own flag, not a
 -- command's (inherit = false); handled before @std.cli would ask for a
 -- command.
 local explain = require("luna.cmd.explain")
 app:flags({
-    explain = cli.string("--explain", t("explain an error, warning or lint code (E0101, L2050)"),
-        {placeholder = "code", inherit = false}),
+  explain = cli.string("--explain", t("explain an error, warning or lint code (E0101, L2050)"),
+    { placeholder = "code", inherit = false }),
 })
 local run = app.run
 function app:run(argv)
-    argv = argv or {}
-    local key = argv[1] == "--explain" and argv[2] or (argv[1] or ""):match("^%-%-explain=(.+)$")
-    if key and (#argv == (argv[1] == "--explain" and 2 or 1)) then
-        return explain(key, io.stdout, io.stderr)
-    end
-    return run(self, argv)
+  argv = argv or {}
+  local key = argv[1] == "--explain" and argv[2] or (argv[1] or ""):match("^%-%-explain=(.+)$")
+  if key and (#argv == (argv[1] == "--explain" and 2 or 1)) then
+    return explain(key, io.stdout, io.stderr)
+  end
+  return run(self, argv)
 end
 
 app:command("version", t("Show the version (also -V, --version)"), function(ctx)
-    ctx:print("luna %s (backend API %d)", native.version, native.backend_api)
+  ctx:print("luna %s (backend API %d)", native.version, native.backend_api)
 end)
 
 -- The drop-in tools: the backend runs them before the command line starts
 -- (src/backend/dispatch.cpp, tools.cpp); they are here for the help and
 -- for shell completion.
 local TOOLS = {
-    {"cc", t("C compiler (full Clang driver)")},
-    {"c++", t("C++ compiler")},
-    {"ar", t("Create and modify static libraries")},
-    {"ranlib", t("Generate the index of a static library")},
-    {"objcopy", t("Copy and transform object files")},
-    {"strip", t("Remove symbols and debug information")},
-    {"nm", t("List the symbols of an object file")},
-    {"readelf", t("Display the structure of an ELF file")},
+  { "cc", t("C compiler (full Clang driver)") },
+  { "c++", t("C++ compiler") },
+  { "ar", t("Create and modify static libraries") },
+  { "ranlib", t("Generate the index of a static library") },
+  { "objcopy", t("Copy and transform object files") },
+  { "strip", t("Remove symbols and debug information") },
+  { "nm", t("List the symbols of an object file") },
+  { "readelf", t("Display the structure of an ELF file") },
 }
 for _, tool in ipairs(TOOLS) do
-    app:command(tool[1], tool[2], function(ctx)
-        ctx:error(t("{tool} is run by the backend, before the command line", {tool = tool[1]}))
-    end):passthrough():section(t("Drop-in tools (same arguments as their LLVM/binutils counterparts)"))
+  app:command(tool[1], tool[2], function(ctx)
+    ctx:error(t("{tool} is run by the backend, before the command line", { tool = tool[1] }))
+  end):passthrough():section(t("Drop-in tools (same arguments as their LLVM/binutils counterparts)"))
 end
 
 -- Every environment variable luna reads (LUNA_TRACE is internal: --watch's).
 app:env("LUNA_CACHE_DIR", t("where luna build keeps the compiled runtime and @std objects"))
-    :env("XDG_CACHE_HOME", t("the cache's base without LUNA_CACHE_DIR (default: ~/.cache)"))
-    :env("NO_COLOR", t("not empty: no colors (no-color.org)"))
-    :env("FORCE_COLOR", t("colors even without a terminal (0-3: none, 16, 256, truecolor)"))
-    :env("COLORTERM", t("truecolor or 24bit: 16 million colors"))
-    :env("TERM", t("the terminal's kind: *-256color gives 256 colors, dumb none"))
-    :env("COLORFGBG", t("the background's color, when the terminal does not tell it"))
-    :env("COLUMNS", t("the width of the help when it is not a terminal"))
-    :env("LUNA_LANG", t("luna's language: en, es, pt, fr, it, ro, ca (default: LANG)"))
-    :env("LANG", t("the system's language, unless LC_ALL or LC_MESSAGES are set"))
+  :env("XDG_CACHE_HOME", t("the cache's base without LUNA_CACHE_DIR (default: ~/.cache)"))
+  :env("NO_COLOR", t("not empty: no colors (no-color.org)"))
+  :env("FORCE_COLOR", t("colors even without a terminal (0-3: none, 16, 256, truecolor)"))
+  :env("COLORTERM", t("truecolor or 24bit: 16 million colors"))
+  :env("TERM", t("the terminal's kind: *-256color gives 256 colors, dumb none"))
+  :env("COLORFGBG", t("the background's color, when the terminal does not tell it"))
+  :env("COLUMNS", t("the width of the help when it is not a terminal"))
+  :env("LUNA_LANG", t("luna's language: en, es, pt, fr, it, ro, ca (default: LANG)"))
+  :env("LANG", t("the system's language, unless LC_ALL or LC_MESSAGES are set"))
 
 app:epilog(t("The drop-in tools also answer to their own name: with a symlink `cc -> luna`, `cc hello.c` is "
-    .. "the same as `luna cc hello.c`."))
+  .. "the same as `luna cc hello.c`."))
 
 return app

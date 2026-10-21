@@ -1,9 +1,10 @@
 -- E07xx: the command line (usage errors, exit code 2).
 return {
-    {
-        code = "E0701", name = "unknown-flag",
-        summary = "a flag the command does not have",
-        explain = [===[
+  {
+    code = "E0701",
+    name = "unknown-flag",
+    summary = "a flag the command does not have",
+    explain = [===[
 The command has no such flag; the message suggests the closest one, and
 `--help` lists them all.
 
@@ -17,11 +18,12 @@ Use the flag's name:
 -- luna build --optimize size app.lua
 ```
 ]===],
-    },
-    {
-        code = "E0702", name = "unknown-command",
-        summary = "a command luna does not have",
-        explain = [===[
+  },
+  {
+    code = "E0702",
+    name = "unknown-command",
+    summary = "a command luna does not have",
+    explain = [===[
 `luna` has no such command; the message suggests the closest one, and
 `luna --help` lists them all.
 
@@ -33,11 +35,12 @@ Use the flag's name:
 -- luna build app.lua
 ```
 ]===],
-    },
-    {
-        code = "E0703", name = "missing-argument",
-        summary = "a command's argument is missing",
-        explain = [===[
+  },
+  {
+    code = "E0703",
+    name = "missing-argument",
+    summary = "a command's argument is missing",
+    explain = [===[
 The command needs an argument that was not given (the usage line shows
 `<name>` for required ones).
 
@@ -49,11 +52,12 @@ The command needs an argument that was not given (the usage line shows
 -- luna --explain E0703
 ```
 ]===],
-    },
-    {
-        code = "E0704", name = "missing-value",
-        summary = "a flag that takes a value was given none",
-        explain = [===[
+  },
+  {
+    code = "E0704",
+    name = "missing-value",
+    summary = "a flag that takes a value was given none",
+    explain = [===[
 A flag like `-o <path>` or `--target <target>` needs a value after it
 (or after `=`).
 
@@ -65,11 +69,12 @@ A flag like `-o <path>` or `--target <target>` needs a value after it
 -- luna build app.lua -o dist/app
 ```
 ]===],
-    },
-    {
-        code = "E0705", name = "invalid-flag-value",
-        summary = "a flag or an argument with a value of the wrong kind",
-        explain = [===[
+  },
+  {
+    code = "E0705",
+    name = "invalid-flag-value",
+    summary = "a flag or an argument with a value of the wrong kind",
+    explain = [===[
 The value does not fit: a number where a number is expected, one of the
 listed choices, an existing file.
 
@@ -81,11 +86,12 @@ listed choices, an existing file.
 -- luna test -j 4
 ```
 ]===],
-    },
-    {
-        code = "E0706", name = "flags-conflict",
-        summary = "flags that cannot go together, or one that needs another",
-        explain = [===[
+  },
+  {
+    code = "E0706",
+    name = "flags-conflict",
+    summary = "flags that cannot go together, or one that needs another",
+    explain = [===[
 Some flags exclude each other (`--bench` and `--watch` of `luna test`),
 and some need another (`--clear` only means something with `--watch`).
 
@@ -97,11 +103,12 @@ and some need another (`--clear` only means something with `--watch`).
 -- luna run --watch --clear app.lua
 ```
 ]===],
-    },
-    {
-        code = "E0707", name = "missing-flag",
-        summary = "a required flag was not given",
-        explain = [===[
+  },
+  {
+    code = "E0707",
+    name = "missing-flag",
+    summary = "a required flag was not given",
+    explain = [===[
 The command needs this flag (from the command line, the environment or a
 config file, as its help says).
 
@@ -113,11 +120,12 @@ config file, as its help says).
 -- tool deploy --env production
 ```
 ]===],
-    },
-    {
-        code = "E0708", name = "unexpected-argument",
-        summary = "more arguments than the command takes",
-        explain = [===[
+  },
+  {
+    code = "E0708",
+    name = "unexpected-argument",
+    summary = "more arguments than the command takes",
+    explain = [===[
 The command took all its arguments and one is left over: often a value
 meant for a flag, or a path with a space that needs quotes.
 
@@ -129,11 +137,12 @@ meant for a flag, or a path with a space that needs quotes.
 -- luna init "my app" --name my-app
 ```
 ]===],
-    },
-    {
-        code = "E0709", name = "config-file",
-        summary = "a configuration file a program reads is wrong",
-        explain = [===[
+  },
+  {
+    code = "E0709",
+    name = "config-file",
+    summary = "a configuration file a program reads is wrong",
+    explain = [===[
 A program built with @std.cli can read its flags from a config file
 (TOML or JSON); this one has a syntax error or an unknown key, named in
 the message.
@@ -148,11 +157,12 @@ Fix the file (keys are the flags' names):
 -- port = 80
 ```
 ]===],
-    },
-    {
-        code = "E0710", name = "missing-command",
-        summary = "a group of commands was run without one",
-        explain = [===[
+  },
+  {
+    code = "E0710",
+    name = "missing-command",
+    summary = "a group of commands was run without one",
+    explain = [===[
 The name is a group: it needs one of its commands, listed after the
 message.
 
@@ -164,5 +174,5 @@ message.
 -- tool remote add origin
 ```
 ]===],
-    },
+  },
 }

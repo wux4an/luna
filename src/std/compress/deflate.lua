@@ -13,6 +13,6 @@ local core = require("@std.compress.native.zlib")
 ---```
 ---@class std.compress.deflate: std.compress.format
 local deflate = compress._format("deflate",
-                                 function(compressing, level) return core.stream("deflate", compressing, level) end,
-                                 core.version)
+  function(compressing, level) return core.stream("deflate", compressing, level) end,
+  core.version)
 return deflate

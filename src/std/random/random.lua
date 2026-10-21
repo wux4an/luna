@@ -32,11 +32,11 @@ local methods = core.methods
 ---@param p? number
 ---@return boolean
 function methods:bool(p)
-    if p == nil then p = 0.5 end
-    if type(p) ~= "number" or not (p >= 0 and p <= 1) then
-        error("random.bool: the probability must be a number in [0, 1]", 2)
-    end
-    return self:float() < p
+  if p == nil then p = 0.5 end
+  if type(p) ~= "number" or not (p >= 0 and p <= 1) then
+    error("random.bool: the probability must be a number in [0, 1]", 2)
+  end
+  return self:float() < p
 end
 
 --- A number from a normal distribution (Box–Muller), default mean 0 and
@@ -49,9 +49,9 @@ end
 ---@param stdev? number
 ---@return number
 function methods:normal(mean, stdev)
-    local u1 = 1 - self:float() -- (0, 1]: log(0) is impossible
-    local u2 = self:float()
-    return (mean or 0) + (stdev or 1) * math.sqrt(-2 * math.log(u1)) * math.cos(2 * math.pi * u2)
+  local u1 = 1 - self:float() -- (0, 1]: log(0) is impossible
+  local u2 = self:float()
+  return (mean or 0) + (stdev or 1) * math.sqrt(-2 * math.log(u1)) * math.cos(2 * math.pi * u2)
 end
 
 --- A random element of `list`, or `nil` when it is empty.
@@ -63,9 +63,9 @@ end
 ---@param list T[]
 ---@return T?
 function methods:choice(list)
-    local n = #list
-    if n == 0 then return nil end
-    return list[self:int(1, n)]
+  local n = #list
+  if n == 0 then return nil end
+  return list[self:int(1, n)]
 end
 
 --- Shuffles `list` in place (Fisher–Yates) and returns it.
@@ -77,11 +77,11 @@ end
 ---@param list T[]
 ---@return T[]
 function methods:shuffle(list)
-    for i = #list, 2, -1 do
-        local j = self:int(1, i)
-        list[i], list[j] = list[j], list[i]
-    end
-    return list
+  for i = #list, 2, -1 do
+    local j = self:int(1, i)
+    list[i], list[j] = list[j], list[i]
+  end
+  return list
 end
 
 --- `k` distinct elements of `list`, in random order (a new list; `list` is
@@ -95,32 +95,32 @@ end
 ---@param k integer
 ---@return T[]
 function methods:sample(list, k)
-    local n = #list
-    if type(k) ~= "number" or k < 0 or k > n or k ~= math.floor(k) then
-        error(("random.sample: k must be an integer in 0..%d"):format(n), 2)
-    end
-    local pool, result = {}, {}
-    for i = 1, n do pool[i] = list[i] end
-    for i = 1, k do
-        local j = self:int(i, n)
-        pool[i], pool[j] = pool[j], pool[i]
-        result[i] = pool[i]
-    end
-    return result
+  local n = #list
+  if type(k) ~= "number" or k < 0 or k > n or k ~= math.floor(k) then
+    error(("random.sample: k must be an integer in 0..%d"):format(n), 2)
+  end
+  local pool, result = {}, {}
+  for i = 1, n do pool[i] = list[i] end
+  for i = 1, k do
+    local j = self:int(i, n)
+    pool[i], pool[j] = pool[j], pool[i]
+    result[i] = pool[i]
+  end
+  return result
 end
 
 -- Keys in a stable order (numbers first, then by text), so that a seeded
 -- generator picks the same key on every run.
 local function sorted_keys(items)
-    local keys = {}
-    for k in pairs(items) do keys[#keys + 1] = k end
-    table.sort(keys, function(a, b)
-        local ta, tb = type(a) == "number", type(b) == "number"
-        if ta ~= tb then return ta end
-        if ta then return a < b end
-        return tostring(a) < tostring(b)
-    end)
-    return keys
+  local keys = {}
+  for k in pairs(items) do keys[#keys + 1] = k end
+  table.sort(keys, function(a, b)
+    local ta, tb = type(a) == "number", type(b) == "number"
+    if ta ~= tb then return ta end
+    if ta then return a < b end
+    return tostring(a) < tostring(b)
+  end)
+  return keys
 end
 
 --- A key of `items` (`{key = weight}`), or an index of a list of weights,
@@ -134,24 +134,24 @@ end
 ---@param items table<any, number>
 ---@return any
 function methods:weighted(items)
-    local keys, total = sorted_keys(items), 0
-    for _, k in ipairs(keys) do
-        local w = items[k]
-        if type(w) ~= "number" or w < 0 or w ~= w then
-            error(("random.weighted: weight of %s must be a non-negative number"):format(tostring(k)), 2)
-        end
-        total = total + w
+  local keys, total = sorted_keys(items), 0
+  for _, k in ipairs(keys) do
+    local w = items[k]
+    if type(w) ~= "number" or w < 0 or w ~= w then
+      error(("random.weighted: weight of %s must be a non-negative number"):format(tostring(k)), 2)
     end
-    if total <= 0 then error("random.weighted: the weights are all zero", 2) end
-    local r, sum = self:float() * total, 0
-    for _, k in ipairs(keys) do
-        local w = items[k]
-        sum = sum + w
-        if w > 0 and r < sum then return k end
-    end
-    for i = #keys, 1, -1 do -- rounding: the last key with weight
-        if items[keys[i]] > 0 then return keys[i] end
-    end
+    total = total + w
+  end
+  if total <= 0 then error("random.weighted: the weights are all zero", 2) end
+  local r, sum = self:float() * total, 0
+  for _, k in ipairs(keys) do
+    local w = items[k]
+    sum = sum + w
+    if w > 0 and r < sum then return k end
+  end
+  for i = #keys, 1, -1 do -- rounding: the last key with weight
+    if items[keys[i]] > 0 then return keys[i] end
+  end
 end
 
 ---@class std.random
@@ -189,28 +189,35 @@ local default = core.new()
 --- ```
 ---@return number
 function random.float() return default:float() end
+
 ---@param a integer|std.int64.value
 ---@param b integer|std.int64.value
 ---@return integer|std.int64.value
 function random.int(a, b) return default:int(a, b) end
+
 ---@param p? number
 ---@return boolean
 function random.bool(p) return default:bool(p) end
+
 ---@param mean? number
 ---@param stdev? number
 ---@return number
 function random.normal(mean, stdev) return default:normal(mean, stdev) end
+
 ---@generic T
 ---@param list T[]
 ---@return T?
 function random.choice(list) return default:choice(list) end
+
 ---@param items table<any, number>
 ---@return any
 function random.weighted(items) return default:weighted(items) end
+
 ---@generic T
 ---@param list T[]
 ---@return T[]
 function random.shuffle(list) return default:shuffle(list) end
+
 ---@generic T
 ---@param list T[]
 ---@param k integer

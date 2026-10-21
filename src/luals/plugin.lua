@@ -17,40 +17,40 @@ local LIBRARY = here .. "/library"
 local _, _, args = ...
 local SOURCE
 for _, arg in ipairs(type(args) == "table" and args or {}) do
-    SOURCE = type(arg) == "string" and arg:match("^%-%-std%-source=(.+)$") or SOURCE
+  SOURCE = type(arg) == "string" and arg:match("^%-%-std%-source=(.+)$") or SOURCE
 end
 -- For luna's lints (luna.lint), which ask where @std lives.
 package.loaded["luna.std_source"] = SOURCE or false
 
 -- The file of @std's module `module` (`fs`, `http.server`), or nil.
 local function std_file(module)
-    if not module:match("^[%w_]+$") and not module:match("^[%w_]+%.[%w_.]*[%w_]$") or module:find("..", 1, true) then
-        return nil
-    end
-    local file
-    if SOURCE then
-        local first, rest = module:match("^([%w_]+)%.?(.*)$")
-        file = SOURCE .. "/" .. first .. "/" .. (rest == "" and first or rest:gsub("%.", "/")) .. ".lua"
-    else
-        file = LIBRARY .. "/@std/" .. module:gsub("%.", "/") .. ".lua"
-    end
-    local handle = io.open(file, "rb")
-    if not handle then return nil end
-    handle:close()
-    return file
+  if not module:match("^[%w_]+$") and not module:match("^[%w_]+%.[%w_.]*[%w_]$") or module:find("..", 1, true) then
+    return nil
+  end
+  local file
+  if SOURCE then
+    local first, rest = module:match("^([%w_]+)%.?(.*)$")
+    file = SOURCE .. "/" .. first .. "/" .. (rest == "" and first or rest:gsub("%.", "/")) .. ".lua"
+  else
+    file = LIBRARY .. "/@std/" .. module:gsub("%.", "/") .. ".lua"
+  end
+  local handle = io.open(file, "rb")
+  if not handle then return nil end
+  handle:close()
+  return file
 end
 
 ---@diagnostic disable-next-line: lowercase-global
 function ResolveRequire(_, name)
-    local alias = name:match("^std%.(.+)$")
-    -- `std.x`: names only, and never an internal part (those have no std.
-    -- alias: only @std code may require them, as @std.x.internal.y).
-    if alias and ("." .. alias .. "."):find(".internal.", 1, true) then return nil end
-    -- `@std.x` too: LuaLS would look for `@std/x.lua` along runtime.path,
-    -- which a project's module paths (`src/?.lua`) do not lead to.
-    local module = alias or name:match("^@std%.(.+)$")
-    local file = module and std_file(module)
-    return file and {furi.encode(file)} or nil
+  local alias = name:match("^std%.(.+)$")
+  -- `std.x`: names only, and never an internal part (those have no std.
+  -- alias: only @std code may require them, as @std.x.internal.y).
+  if alias and ("." .. alias .. "."):find(".internal.", 1, true) then return nil end
+  -- `@std.x` too: LuaLS would look for `@std/x.lua` along runtime.path,
+  -- which a project's module paths (`src/?.lua`) do not lead to.
+  local module = alias or name:match("^@std%.(.+)$")
+  local file = module and std_file(module)
+  return file and { furi.encode(file) } or nil
 end
 
 -- luna's own lints (docs/specs/luna-lint.md): each a module of
@@ -63,20 +63,20 @@ local define = require("proto.define")
 -- Each a module of diagnostics/ (codes in src/cmd/diagnostics/codes/: the
 -- xx50+ of each range); luna.lint is what they share.
 local LINTS = {
-    "missing-std-module", "thread-upvalue", "embed-unresolved", "format-arguments", "int64-number-compare",
-    "unchecked-result", "non-literal-require", "pcall-of-call", "self-assignment", "format-extra-arguments",
-    "std-alias", "redundant-nil", "flippable-negation", "bool-comparison",
-    "concat-in-loop", "table-insert-append",
+  "missing-std-module", "thread-upvalue", "embed-unresolved", "format-arguments", "int64-number-compare",
+  "unchecked-result", "non-literal-require", "pcall-of-call", "self-assignment", "format-extra-arguments",
+  "std-alias", "redundant-nil", "flippable-negation", "bool-comparison",
+  "concat-in-loop", "table-insert-append",
 }
 
 package.preload["luna.lint"] = function() return dofile(here .. "/lint.lua") end
 for _, name in ipairs(LINTS) do
-    package.preload["core.diagnostics." .. name] = function()
-        return dofile(here .. "/diagnostics/" .. name .. ".lua")
-    end
-    define.DiagnosticDefaultSeverity[name] = "Warning"
-    define.DiagnosticDefaultNeededFileStatus[name] = "Any"
-    diagnostic.getDiagAndErrNameMap()[name] = true
+  package.preload["core.diagnostics." .. name] = function()
+    return dofile(here .. "/diagnostics/" .. name .. ".lua")
+  end
+  define.DiagnosticDefaultSeverity[name] = "Warning"
+  define.DiagnosticDefaultNeededFileStatus[name] = "Any"
+  diagnostic.getDiagAndErrNameMap()[name] = true
 end
 -- Not proto.diagnostic.register: LuaLS's --check sets every registered
 -- diagnostic's status in neededFileStatus, and that table is checked

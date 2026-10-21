@@ -4,22 +4,22 @@
 -- project's entry (`luna run`, `luna run -- args`) and --watch.
 local cli = require("@std.cli")
 local config = require("luna.cmd.lib.config")
-local native = require("luna.cmd.native")
 local t = require("luna.cmd.lib.i18n")
 local ui = require("luna.cmd.lib.ui")
+local native = require("luna.cmd.native")
 
 -- The project's entry, or a user error.
 local function project_entry()
-    local root = config.find(".")
-    if not root then
-        ui.fail("run", t("no script and no Luna.toml in this directory or above: "
-            .. "pass a file (luna run app.lua) or create a project (luna init)"), "E0607")
-    end
-    local project, err, code = config.load(root)
-    if not project then
-        ui.fail("run", err, code)
-    end
-    return root .. "/" .. project.build.entry
+  local root = config.find(".")
+  if not root then
+    ui.fail("run", t("no script and no Luna.toml in this directory or above: "
+      .. "pass a file (luna run app.lua) or create a project (luna init)"), "E0607")
+  end
+  local project, err, code = config.load(root)
+  if not project then
+    ui.fail("run", err, code)
+  end
+  return root .. "/" .. project.build.entry
 end
 
 -- The flags come before the file, and what follows the file is the
@@ -29,48 +29,48 @@ return cli.command("run [file] [args]...", t("Run a Lua script, or the project's
     watch = cli.flag("--watch", t("restart it when a file it loaded (or Luna.toml) changes")),
     clear = cli.flag("--clear", t("with --watch, clear the screen before each run")),
     no_lint = cli.flag("--no-lint", t("when the program fails, do not ask the linter about the error")),
-}, function(ctx)
+  }, function(ctx)
     local rest, i = ctx.rest, 1
     local watch, clear, lint = false, false, true
     while rest[i] and rest[i]:sub(1, 1) == "-" and rest[i] ~= "-" do
-        local flag = rest[i]
-        if flag == "--" then
-            i = i + 1
-            break
-        elseif flag == "--watch" then
-            watch = true
-        elseif flag == "--clear" then
-            clear = true
-        elseif flag == "--no-lint" then
-            lint = false
-        elseif flag == "-h" or flag == "--help" then
-            ctx:write(ctx:help())
-            return 0
-        else
-            ctx:usage_error({kind = "unknown_flag"}, t("unknown flag {flag}", {flag = flag}))
-        end
+      local flag = rest[i]
+      if flag == "--" then
         i = i + 1
+        break
+      elseif flag == "--watch" then
+        watch = true
+      elseif flag == "--clear" then
+        clear = true
+      elseif flag == "--no-lint" then
+        lint = false
+      elseif flag == "-h" or flag == "--help" then
+        ctx:write(ctx:help())
+        return 0
+      else
+        ctx:usage_error({ kind = "unknown_flag" }, t("unknown flag {flag}", { flag = flag }))
+      end
+      i = i + 1
     end
     if clear and not watch then
-        ctx:usage_error({kind = "conflict"}, t("--clear needs --watch"))
+      ctx:usage_error({ kind = "conflict" }, t("--clear needs --watch"))
     end
     -- After the flags: the file, unless `--` said that there is none.
     local file
     if rest[i - 1] ~= "--" and rest[i] ~= nil then
-        file = rest[i]
-        i = i + 1
+      file = rest[i]
+      i = i + 1
     end
     local args = {}
     for j = i, #rest do args[#args + 1] = rest[j] end
     if watch then
-        require("luna.cmd.run.watch")({file = file, args = args, clear = clear, lint = lint})
-        return 0
+      require("luna.cmd.run.watch")({ file = file, args = args, clear = clear, lint = lint })
+      return 0
     end
-    local argv = {file or project_entry()}
+    local argv = { file or project_entry() }
     for _, value in ipairs(args) do argv[#argv + 1] = value end
-    return native.run_script(argv, {lint = lint})
-end):passthrough()
-    :arg("file", t("the script (default: the project's entry)"))
-    :arg("args", t("the script's arguments (in `arg` and `...`)"))
-    :example("luna run app.lua --port 8080", t("a script and its arguments"))
-    :example("luna run --watch", t("the project's entry, restarted on changes"))
+    return native.run_script(argv, { lint = lint })
+  end):passthrough()
+  :arg("file", t("the script (default: the project's entry)"))
+  :arg("args", t("the script's arguments (in `arg` and `...`)"))
+  :example("luna run app.lua --port 8080", t("a script and its arguments"))
+  :example("luna run --watch", t("the project's entry, restarted on changes"))
