@@ -1,8 +1,8 @@
 # Spec: `luna fmt`
 
 Status: **implemented** (2026-10-20). Map: [`tasks/tools-map.md`](../../tasks/tools-map.md)
-(id `luna-fmt`). Plan: [`tasks/fmt/`](../../tasks/fmt/). The style was chosen
-in [`tasks/fmt/style-form.txt`](../../tasks/fmt/style-form.txt).
+(id `luna-fmt`). Plan: [`tasks/archive/fmt/`](../../tasks/archive/fmt/). The style was chosen
+in [`tasks/archive/fmt/style-form.txt`](../../tasks/archive/fmt/style-form.txt).
 
 ## Objective
 
@@ -116,9 +116,13 @@ sort_requires = false
 
 ## With `luna lint`
 
-`codestyle-check` (L6007, pedantic, off by default) uses the same style
-(LuaLS's `format.defaultConfig`): turned on, `luna lint` reports what
-`luna fmt` would change. `luna build`, `run` and `test` never look at
+`codestyle-check` (L6007, pedantic, off by default) is `luna fmt`
+itself: turned on, `luna lint` runs luna fmt's formatter on the files it
+checks (`[fmt]`'s style and exclude, `[lint]`'s exclude too) and reports
+each file luna fmt would change, at the first line that would differ.
+LuaLS's own codestyle-check stays off: it reads a project's own
+`.editorconfig` and knows nothing of luna's checks (sorted requires, the
+same-program check). `luna build`, `run` and `test` never look at
 formatting.
 
 ## Technical design
@@ -132,12 +136,20 @@ formatting.
   of luna's (`src/luals/format.lua`, installed with the plugin) that
   reads a list of paths and the options and writes each result, so a
   project costs one start of LuaLS, not one per file.
-- The result is checked with `luna.internal.compile` before a file is
-  written; writes are atomic and keep the file's mode; a link's target is
-  what changes (as `luna lint --fix`).
-- Codes: `E09xx` for `luna fmt` (E0901 does-not-parse, E0902
-  format-broke-code, E0903 no-fixed-point, W0901 editorconfig-differs),
-  in the registry with explanations.
+- The result is checked before a file is written: the original and the
+  result must compile to the same bytecode, line numbers aside
+  (`luna.cmd.fmt.same`), so a result that would not compile or would do
+  something else is refused (E0902). Sorting requires comes after that
+  check and is safe by construction (only exact `local x =
+  require("lit")` lines with distinct names). A file is written only if
+  it still holds what luna read (else W0902); writes are atomic and keep
+  the file's mode, except for a file with hard links (written in place)
+  and a read-only one (refused); a link's target is what changes (as
+  `luna lint --fix`). An explicit path that is neither a file nor a
+  directory (a FIFO) is an error.
+- Codes: `E09xx` for `luna fmt` (E0901 unformattable, E0902
+  format-breaks-code, E0903 format-unstable, W0901 editorconfig-differs,
+  W0902 changed-while-formatting), in the registry with explanations.
 
 ## Testing strategy
 
@@ -181,3 +193,16 @@ formatting.
    stays formatted (the user, 2026-10-20).
 6. The default width is 120 columns, not the form's 80 (the user,
    2026-10-20, after the measure in "What the spike found").
+7. After the adversarial review (2026-10-20): a result is written only
+   if it is the same program as the file (their bytecode compared, line
+   numbers aside), since EmmyLuaCodeStyle can change a long string's
+   trailing spaces and an option can turn `a - -b` into a comment;
+   sorting requires takes only exact `local x = require("lit")` lines
+   with distinct names, and no file opening with a long comment; a file
+   saved while luna formats it is left alone (W0902); a read-only file
+   is refused and one with hard links written in place; option numbers
+   go up to 10000; `table_separator_style`'s `none` and `only_kv_colon`
+   are gone (they change what a table means); luna's `.editorconfig`
+   has no `root = true`; `codestyle-check` is luna fmt itself, not
+   LuaLS's. A path of another project is formatted with the style of
+   the project the command runs in (a known limit).

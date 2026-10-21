@@ -8,4 +8,4 @@
 - [x] **F6: `.editorconfig`** (written by fmt and init, the warning)
 - [x] **F7: `codestyle-check`** with the same style
 - [x] **F8: docs** (spec, AGENTS.md, README, roadmap); the repository formatted
-- [ ] Adversarial review (fresh context), cross-model offer; plan archived
+- [x] Adversarial review (fresh context): sort_requires, same-program check, writes, bounds, codestyle-check, exclude fixed; plan archived

@@ -944,6 +944,12 @@ build report are done (docs/specs/build-project.md).
   default.
 - Generated Lua that is committed (luna's catalogs in `src/i18n/`) is
   formatted after it is generated: `luna fmt src/i18n`.
-- `luna fmt`'s results are compiled before they are written (a file that
-  compiled must still compile), and a file that does not parse is left
-  as it is (E0901).
+- `luna fmt` writes a result only when it is the same program as the
+  file (`luna.cmd.fmt.same`: the bytecode, line numbers aside):
+  EmmyLuaCodeStyle drops spaces at a line's end inside a long string, and
+  `space_around_math_operator = false` turns `a - -b` into a comment.
+  A file that does not parse is left as it is (E0901). Requires are
+  sorted after that check: keep `luna.cmd.fmt.requires` to exact
+  `local x = require("lit")` lines with distinct names.
+- `codestyle-check` (L6007) is luna fmt run by `luna lint`'s engine, not
+  LuaLS's own (kept off): LuaLS's reads a project's `.editorconfig`.

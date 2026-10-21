@@ -24,7 +24,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [Lints: annotations (warn)](#l7-lints-annotations-warn): 11
 - [Warnings: modules](#w03-warnings-modules): 1
 - [Warnings: `luna build`](#w04-warnings-luna-build): 1
-- [Warnings: `luna fmt`](#w09-warnings-luna-fmt): 1
+- [Warnings: `luna fmt`](#w09-warnings-luna-fmt): 2
 
 ## E00 General (files, processes)
 
@@ -1660,20 +1660,23 @@ local x = 1
 
 ### E0902 format-breaks-code
 
-*the formatted text would not compile: the file is left as it was*
+*formatted, the file would not compile or would do something else: it is left as it was*
 
-luna compiles every result before it writes it; this one would not
-compile though the file did, so the formatter got it wrong and the file
-is untouched. Report it, with the file: it is luna's bug. Meanwhile
-`[fmt] exclude` keeps the file out.
+luna compiles the file and the formatted text and compares what they do
+(their bytecode, line numbers aside) before it writes anything; here they
+differ, so the file is untouched. An option can cause it
+(`space_around_math_operator = false` would turn `a - -b` into the
+comment `a --b`), or the formatter can get a case wrong (spaces at the
+end of a line inside a `[[long string]]`). Change the option or the
+code, or keep the file out with `[fmt] exclude`.
 
 ```lua
--- the file stays as written
+-- Luna.toml: [fmt] space_around_math_operator = false
+local d = a - -b
 ```
 
-```toml
-[fmt]
-exclude = ["src/odd.lua"]
+```lua
+local d = a - (-b)
 ```
 
 ### E0903 format-unstable
@@ -1682,8 +1685,8 @@ exclude = ["src/odd.lua"]
 
 luna formats a file until the text stops changing (one pass of the
 formatter is not always enough); this file did not settle in 10 passes,
-so it is untouched. Report it, with the file: it is luna's bug. Meanwhile
-`[fmt] exclude` keeps the file out.
+so it is untouched. Report it, with the file; meanwhile `[fmt] exclude`
+keeps the file out.
 
 ```lua
 -- the file stays as written
@@ -3079,4 +3082,20 @@ writes its own), or make its keys agree.
 
 ```lua
 -- Luna.toml:  [fmt] indent_size = 4   (and luna writes .editorconfig)
+```
+
+### W0902 changed-while-formatting
+
+*a file changed between luna reading it and writing it: it is left as it is*
+
+luna writes a formatted file only if it still holds what luna read: here
+it changed in between (an editor saved it), and writing would lose that
+change. Run `luna fmt` again.
+
+```lua
+-- luna fmt   (while the editor saves src/main.lua)
+```
+
+```lua
+-- luna fmt   (again, once the file is saved)
 ```

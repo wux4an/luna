@@ -1,0 +1,36 @@
+-- Luna.toml's `exclude` patterns (luna.cmd.lib.exclude), shared by [lint]
+-- and [fmt].
+local test = require("@std.test")
+local excluded = require("luna.cmd.lib.exclude")
+
+test("a name without a slash matches at any depth, and what is under it", function()
+  test.ok(excluded("vendor/a.lua", { "vendor" }))
+  test.ok(excluded("src/vendor/x/a.lua", { "vendor" }))
+  test.ok(excluded("src/a.gen.lua", { "*.gen.lua" }))
+  test.ok(not excluded("src/vendors/a.lua", { "vendor" }))
+end)
+
+test("a leading slash anchors at the root", function()
+  test.ok(excluded("gen.lua", { "/gen.lua" }))
+  test.ok(not excluded("src/gen.lua", { "/gen.lua" }))
+  test.ok(excluded("src/vendor/a.lua", { "src/vendor" }))
+  test.ok(excluded("src/vendor/a.lua", { "src/vendor/" }))
+  test.ok(not excluded("lib/src/vendor/a.lua", { "src/vendor" }))
+end)
+
+test("** is any number of whole directories, none too", function()
+  test.ok(excluded("src/gen.lua", { "src/**/gen.lua" }))
+  test.ok(excluded("src/a/b/gen.lua", { "src/**/gen.lua" }))
+  test.ok(not excluded("src/xgen.lua", { "src/**/gen.lua" }))
+  test.ok(not excluded("src/a/xgen.lua", { "src/**/gen.lua" }))
+  test.ok(excluded("src/a/b.lua", { "src/**" }))
+  test.ok(excluded("a/b/c.lua", { "**/c.lua" }))
+end)
+
+test("* stays within a name, ? is one character", function()
+  test.ok(excluded("src/a1.lua", { "src/a?.lua" }))
+  test.ok(not excluded("src/a12.lua", { "src/a?.lua" }))
+  test.ok(not excluded("src/a/b.lua", { "src/*.lua" }))
+  test.ok(not excluded("anything.lua", {}))
+  test.ok(not excluded("anything.lua", nil))
+end)
