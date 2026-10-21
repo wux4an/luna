@@ -28,8 +28,8 @@ Output.__index = Output
 
 ---Whether `target` is a stream (an object with `write`).
 function M.is_stream(target)
-    local t = type(target)
-    return (t == "table" or t == "userdata") and target.write ~= nil
+  local t = type(target)
+  return (t == "table" or t == "userdata") and target.write ~= nil
 end
 
 ---An output to `target`: a path (a temporary next to it until `finish`),
@@ -41,67 +41,67 @@ end
 ---@return string? message
 ---@return string? code
 function M.open(target, api)
-    local self = setmetatable({api = api, pending = {}, size = 0}, Output)
-    if type(target) == "string" then
-        local dir = path.dirname(target)
-        local temp, message, code = fs.temp_file({dir = dir, prefix = ".archive-"})
-        if not temp then return nil, message, code end
-        local file
-        file, message, code = fs.open(temp, "w")
-        if not file then
-            fs.remove(temp)
-            return nil, message, code
-        end
-        self.file, self.temp, self.dest = file, temp, target
-    elseif target == nil then
-        self.memory = {}
-    else
-        self.stream = target
+  local self = setmetatable({ api = api, pending = {}, size = 0 }, Output)
+  if type(target) == "string" then
+    local dir = path.dirname(target)
+    local temp, message, code = fs.temp_file({ dir = dir, prefix = ".archive-" })
+    if not temp then return nil, message, code end
+    local file
+    file, message, code = fs.open(temp, "w")
+    if not file then
+      fs.remove(temp)
+      return nil, message, code
     end
-    return self
+    self.file, self.temp, self.dest = file, temp, target
+  elseif target == nil then
+    self.memory = {}
+  else
+    self.stream = target
+  end
+  return self
 end
 
 ---Compresses what goes out from now on with `format` (an @std.compress
 ---format module) at `level`.
 function Output:compress(format, level)
-    self.compressor = format.compressor({level = level})
+  self.compressor = format.compressor({ level = level })
 end
 
 local function failed(self, message, code)
-    self.failure = {message, code}
-    if self.file then
-        self.file:close()
-        self.file = nil
-        fs.remove(self.temp)
-    end
-    return nil, message, code
+  self.failure = { message, code }
+  if self.file then
+    self.file:close()
+    self.file = nil
+    fs.remove(self.temp)
+  end
+  return nil, message, code
 end
 
 -- Sends the gathered bytes to the target.
 local function flush(self)
-    if self.size == 0 then return true end
-    local data = table.concat(self.pending)
-    self.pending, self.size = {}, 0
-    if self.memory then
-        self.memory[#self.memory + 1] = data
-        return true
-    end
-    local ok, message, code
-    if self.file then
-        ok, message, code = self.file:write(data)
-    else
-        ok, message, code = self.stream:write(data)
-    end
-    if not ok then return failed(self, message or (self.api .. ": the stream refused the data"), code or "io") end
+  if self.size == 0 then return true end
+  local data = table.concat(self.pending)
+  self.pending, self.size = {}, 0
+  if self.memory then
+    self.memory[#self.memory + 1] = data
     return true
+  end
+  local ok, message, code
+  if self.file then
+    ok, message, code = self.file:write(data)
+  else
+    ok, message, code = self.stream:write(data)
+  end
+  if not ok then return failed(self, message or (self.api .. ": the stream refused the data"), code or "io") end
+  return true
 end
 
 local function raw_put(self, data)
-    if data == "" then return true end
-    self.pending[#self.pending + 1] = data
-    self.size = self.size + #data
-    if self.size >= BUFFER then return flush(self) end
-    return true
+  if data == "" then return true end
+  self.pending[#self.pending + 1] = data
+  self.size = self.size + #data
+  if self.size >= BUFFER then return flush(self) end
+  return true
 end
 
 ---Sends `data` (through the compressor, if any): true, or nil, message,
@@ -111,13 +111,13 @@ end
 ---@return string? message
 ---@return string? code
 function Output:put(data)
-    if self.failure then return nil, self.failure[1], self.failure[2] end
-    if self.compressor then
-        local out, message, code = self.compressor:write(data)
-        if not out then return failed(self, message, code) end
-        data = out
-    end
-    return raw_put(self, data)
+  if self.failure then return nil, self.failure[1], self.failure[2] end
+  if self.compressor then
+    local out, message, code = self.compressor:write(data)
+    if not out then return failed(self, message, code) end
+    data = out
+  end
+  return raw_put(self, data)
 end
 
 ---Ends the output: a path's temporary renamed over it (true), a stream's
@@ -126,41 +126,41 @@ end
 ---@return string? message
 ---@return string? code
 function Output:finish()
-    if self.failure then return nil, self.failure[1], self.failure[2] end
-    if self.compressor then
-        local out, message, code = self.compressor:finish()
-        if not out then return failed(self, message, code) end
-        local ok
-        ok, message, code = raw_put(self, out)
-        if not ok then return nil, message, code end
-    end
-    local ok, message, code = flush(self)
+  if self.failure then return nil, self.failure[1], self.failure[2] end
+  if self.compressor then
+    local out, message, code = self.compressor:finish()
+    if not out then return failed(self, message, code) end
+    local ok
+    ok, message, code = raw_put(self, out)
     if not ok then return nil, message, code end
-    self.done = true
-    if self.memory then return table.concat(self.memory) end
-    if self.file then
-        local file = self.file
-        self.file = nil
-        ok, message, code = file:close()
-        if ok then ok, message, code = fs.chmod(self.temp, "644") end
-        if ok then ok, message, code = fs.rename(self.temp, self.dest) end
-        if not ok then
-            fs.remove(self.temp)
-            self.failure = {message, code}
-            return nil, message, code
-        end
+  end
+  local ok, message, code = flush(self)
+  if not ok then return nil, message, code end
+  self.done = true
+  if self.memory then return table.concat(self.memory) end
+  if self.file then
+    local file = self.file
+    self.file = nil
+    ok, message, code = file:close()
+    if ok then ok, message, code = fs.chmod(self.temp, "644") end
+    if ok then ok, message, code = fs.rename(self.temp, self.dest) end
+    if not ok then
+      fs.remove(self.temp)
+      self.failure = { message, code }
+      return nil, message, code
     end
-    return true
+  end
+  return true
 end
 
 ---Abandons the output: a path's temporary is removed.
 function Output:abort()
-    if self.file then
-        self.file:close()
-        self.file = nil
-        fs.remove(self.temp)
-    end
-    self.done = true
+  if self.file then
+    self.file:close()
+    self.file = nil
+    fs.remove(self.temp)
+  end
+  self.done = true
 end
 
 ---Checks a name given to a writer: raises (at `level`) for an empty one,
@@ -171,19 +171,19 @@ end
 ---@param level integer
 ---@return string
 function M.check_name(name, api, level)
-    if type(name) ~= "string" then
-        error(("%s: name: a string expected, got %s"):format(api, type(name)), level + 1)
-    end
-    local parts = {}
-    if name:find("%z") or name:sub(1, 1) == "/" then
-        error(("%s: name %q: absolute, or with a NUL"):format(api, name), level + 1)
-    end
-    for part in name:gmatch("[^/]+") do
-        if part == ".." then error(("%s: name %q: a '..' component"):format(api, name), level + 1) end
-        if part ~= "." then parts[#parts + 1] = part end
-    end
-    if #parts == 0 then error(("%s: name %q: empty"):format(api, name), level + 1) end
-    return table.concat(parts, "/")
+  if type(name) ~= "string" then
+    error(("%s: name: a string expected, got %s"):format(api, type(name)), level + 1)
+  end
+  local parts = {}
+  if name:find("%z") or name:sub(1, 1) == "/" then
+    error(("%s: name %q: absolute, or with a NUL"):format(api, name), level + 1)
+  end
+  for part in name:gmatch("[^/]+") do
+    if part == ".." then error(("%s: name %q: a '..' component"):format(api, name), level + 1) end
+    if part ~= "." then parts[#parts + 1] = part end
+  end
+  if #parts == 0 then error(("%s: name %q: empty"):format(api, name), level + 1) end
+  return table.concat(parts, "/")
 end
 
 return M

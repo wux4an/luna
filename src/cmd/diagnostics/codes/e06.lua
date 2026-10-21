@@ -1,9 +1,10 @@
 -- E06xx: projects (Luna.toml, `luna init`, finding files).
 return {
-    {
-        code = "E0601", name = "toml-syntax",
-        summary = "Luna.toml is not valid TOML",
-        explain = [===[
+  {
+    code = "E0601",
+    name = "toml-syntax",
+    summary = "Luna.toml is not valid TOML",
+    explain = [===[
 `Luna.toml` must be TOML: `key = value` lines under `[table]` headers,
 strings in quotes, arrays in brackets. The message gives the line.
 
@@ -19,11 +20,12 @@ Quote strings:
 -- name = "hello"
 ```
 ]===],
-    },
-    {
-        code = "E0602", name = "unknown-key",
-        summary = "a table or a key Luna.toml does not have",
-        explain = [===[
+  },
+  {
+    code = "E0602",
+    name = "unknown-key",
+    summary = "a table or a key Luna.toml does not have",
+    explain = [===[
 `Luna.toml` is strict: `[package]` (`name`, `version`, `description`),
 `[build]` (`entry`, `output`, `optimize`, `targets`) and `[test]`
 (`paths`, `timeout`, `jobs`). Anything else is an error, so a typo never
@@ -41,11 +43,12 @@ Use the key's name:
 -- targets = ["linux/arm64"]
 ```
 ]===],
-    },
-    {
-        code = "E0603", name = "invalid-value",
-        summary = "a Luna.toml value of the wrong type or out of range",
-        explain = [===[
+  },
+  {
+    code = "E0603",
+    name = "invalid-value",
+    summary = "a Luna.toml value of the wrong type or out of range",
+    explain = [===[
 Each key takes one kind of value: `optimize` is `speed`, `size` or
 `debug`; `targets` and `paths` are arrays of strings; `timeout` and
 `jobs` whole numbers of 0 or more.
@@ -62,11 +65,12 @@ Give the value its kind:
 -- timeout = 10
 ```
 ]===],
-    },
-    {
-        code = "E0604", name = "invalid-name",
-        summary = "a package name that is not `[a-z][a-z0-9_-]*`",
-        explain = [===[
+  },
+  {
+    code = "E0604",
+    name = "invalid-name",
+    summary = "a package name that is not `[a-z][a-z0-9_-]*`",
+    explain = [===[
 A package's name starts with a lowercase letter and holds lowercase
 letters, digits, `_` and `-`, at most 64 characters: it names the
 binary and, later, the package others depend on.
@@ -81,11 +85,12 @@ Choose a name that fits (`--name` when the directory's does not):
 -- luna init "My App" --name my-app
 ```
 ]===],
-    },
-    {
-        code = "E0605", name = "invalid-version",
-        summary = "a version that is not MAJOR.MINOR.PATCH",
-        explain = [===[
+  },
+  {
+    code = "E0605",
+    name = "invalid-version",
+    summary = "a version that is not MAJOR.MINOR.PATCH",
+    explain = [===[
 `version` is a semantic version: three numbers, and optionally a
 pre-release or build part (`1.0.0-beta.1`, `1.0.0+build.5`).
 
@@ -99,11 +104,12 @@ Write all three numbers:
 -- version = "1.0.0"
 ```
 ]===],
-    },
-    {
-        code = "E0606", name = "path-outside",
-        summary = "a Luna.toml path that leaves the project",
-        explain = [===[
+  },
+  {
+    code = "E0606",
+    name = "path-outside",
+    summary = "a Luna.toml path that leaves the project",
+    explain = [===[
 `entry`, `output` and the test `paths` are relative to the project's
 root and stay inside it: no absolute paths, no `.` or `..` components.
 
@@ -119,11 +125,12 @@ Keep it inside the project:
 -- output = "dist"
 ```
 ]===],
-    },
-    {
-        code = "E0607", name = "no-project",
-        summary = "no file was given and there is no Luna.toml here or above",
-        explain = [===[
+  },
+  {
+    code = "E0607",
+    name = "no-project",
+    summary = "no file was given and there is no Luna.toml here or above",
+    explain = [===[
 `luna run`, `luna build` and `luna test` without a file use the project:
 the nearest `Luna.toml` from the current directory up. There is none.
 
@@ -138,11 +145,12 @@ Pass a file, or create a project:
 -- luna init hello && cd hello && luna build
 ```
 ]===],
-    },
-    {
-        code = "E0608", name = "already-a-project",
-        summary = "`luna init` where a project already is",
-        explain = [===[
+  },
+  {
+    code = "E0608",
+    name = "already-a-project",
+    summary = "`luna init` where a project already is",
+    explain = [===[
 `luna init` never creates a project inside another: the directory has a
 `Luna.toml`, or one of its parents has.
 
@@ -156,11 +164,12 @@ Create it elsewhere, or add the code to the existing project:
 -- cd ~/code && luna init tools
 ```
 ]===],
-    },
-    {
-        code = "E0609", name = "files-exist",
-        summary = "`luna init` would overwrite files",
-        explain = [===[
+  },
+  {
+    code = "E0609",
+    name = "files-exist",
+    summary = "`luna init` would overwrite files",
+    explain = [===[
 `luna init` never overwrites a file: some of the files it creates
 (`Luna.toml`, `src/main.lua`, `README.md`…) already exist, and nothing
 was written.
@@ -175,11 +184,12 @@ Move or rename them, or create the project in a new directory:
 -- luna init hello
 ```
 ]===],
-    },
-    {
-        code = "E0610", name = "not-a-directory",
-        summary = "`luna init` given a file where a directory belongs",
-        explain = [===[
+  },
+  {
+    code = "E0610",
+    name = "not-a-directory",
+    summary = "`luna init` given a file where a directory belongs",
+    explain = [===[
 `luna init <dir>` creates the project in `<dir>`: that path is a file.
 
 ```lua
@@ -192,11 +202,12 @@ Name a directory (it is created when missing):
 -- luna init notes
 ```
 ]===],
-    },
-    {
-        code = "E0611", name = "path-not-found",
-        summary = "a path given to luna does not exist",
-        explain = [===[
+  },
+  {
+    code = "E0611",
+    name = "path-not-found",
+    summary = "a path given to luna does not exist",
+    explain = [===[
 A file or a directory named on the command line (`luna test <path>`) is
 not there.
 
@@ -210,5 +221,5 @@ Check the path (tests usually live in `tests/`):
 -- luna test tests/
 ```
 ]===],
-    },
+  },
 }

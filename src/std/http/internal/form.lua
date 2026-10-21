@@ -13,23 +13,23 @@ local M = {}
 ---@return string?
 ---@return string?
 function M.parse(body, opts)
-    local max = opts and opts.max_fields or 1000
-    local _, separators = body:gsub("&", "&")
-    if separators >= max then
-        local count = 0
-        for piece in body:gmatch("[^&]+") do
-            count = count + 1
-            if count > max then return nil, ("more than %d form fields"):format(max), "too_long" end
-        end
+  local max = opts and opts.max_fields or 1000
+  local _, separators = body:gsub("&", "&")
+  if separators >= max then
+    local count = 0
+    for piece in body:gmatch("[^&]+") do
+      count = count + 1
+      if count > max then return nil, ("more than %d form fields"):format(max), "too_long" end
     end
-    return url.query.parse(body)
+  end
+  return url.query.parse(body)
 end
 
 ---A table as a form body (names sorted, a list repeats its name).
 ---@param t table
 ---@return string
 function M.encode(t)
-    return url.query.encode(t)
+  return url.query.encode(t)
 end
 
 return M

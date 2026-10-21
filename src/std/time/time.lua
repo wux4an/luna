@@ -12,9 +12,9 @@ local core = require("@std.time.native")
 local time = {}
 
 local function check(n, func, value, expected)
-    if type(value) ~= expected then
-        error(("bad argument #%d to '%s' (%s expected, got %s)"):format(n, func, expected, type(value)), 3)
-    end
+  if type(value) ~= expected then
+    error(("bad argument #%d to '%s' (%s expected, got %s)"):format(n, func, expected, type(value)), 3)
+  end
 end
 
 --- Durations, in seconds: `time.sleep(250 * time.millisecond)`.
@@ -34,7 +34,7 @@ time.day = 86400
 --- ```
 ---@return number
 function time.now()
-    return core.now()
+  return core.now()
 end
 
 --- Seconds from an arbitrary point; never goes backwards. For measuring.
@@ -46,7 +46,7 @@ end
 --- ```
 ---@return number
 function time.monotonic()
-    return core.monotonic()
+  return core.monotonic()
 end
 
 --- Sleeps at least `seconds` (interrupted sleeps resume). 0 returns at once.
@@ -58,29 +58,29 @@ end
 ---@param seconds number
 ---@return true
 function time.sleep(seconds)
-    check(1, "sleep", seconds, "number")
-    if seconds < 0 or seconds ~= seconds then
-        error(("time.sleep: invalid duration %s"):format(tostring(seconds)), 2)
-    end
-    -- Never required here: a program without tasks links nothing more.
-    local async = package.loaded["@std.async"]
-    if async then
-        async.sleep(seconds)
-        return true
-    end
-    return core.sleep(seconds)
+  check(1, "sleep", seconds, "number")
+  if seconds < 0 or seconds ~= seconds then
+    error(("time.sleep: invalid duration %s"):format(tostring(seconds)), 2)
+  end
+  -- Never required here: a program without tasks links nothing more.
+  local async = package.loaded["@std.async"]
+  if async then
+    async.sleep(seconds)
+    return true
+  end
+  return core.sleep(seconds)
 end
 
 -- `value / 10^digits` as text: the whole part and the fraction with its
 -- trailing zeros removed ("" when none). `value` is an integer.
 local function fraction(value, digits)
-    local scale = 10 ^ digits
-    local whole = math.floor(value / scale)
-    local rest = value - whole * scale
-    if rest == 0 then
-        return whole, ""
-    end
-    return whole, "." .. (("%0" .. digits .. "d"):format(rest):gsub("0+$", ""))
+  local scale = 10 ^ digits
+  local whole = math.floor(value / scale)
+  local rest = value - whole * scale
+  if rest == 0 then
+    return whole, ""
+  end
+  return whole, "." .. (("%0" .. digits .. "d"):format(rest):gsub("0+$", ""))
 end
 
 --- A duration as text, in Go's style: `"1h2m3.5s"`, `"250ms"`, `"1.5µs"`,
@@ -93,40 +93,46 @@ end
 ---@param seconds number
 ---@return string
 function time.format_duration(seconds)
-    check(1, "format_duration", seconds, "number")
-    if seconds ~= seconds or seconds == math.huge or seconds == -math.huge then
-        error(("time.format_duration: invalid duration %s"):format(tostring(seconds)), 2)
+  check(1, "format_duration", seconds, "number")
+  if seconds ~= seconds or seconds == math.huge or seconds == -math.huge then
+    error(("time.format_duration: invalid duration %s"):format(tostring(seconds)), 2)
+  end
+  local ns = math.floor(math.abs(seconds) * 1e9 + 0.5)
+  local text
+  if ns == 0 then
+    return "0s"
+  elseif ns < 1e3 then
+    text = ("%dns"):format(ns)
+  elseif ns < 1e6 then
+    local whole, rest = fraction(ns, 3)
+    text = ("%d%sµs"):format(whole, rest)
+  elseif ns < 1e9 then
+    local whole, rest = fraction(ns, 6)
+    text = ("%d%sms"):format(whole, rest)
+  else
+    local whole, rest = fraction(ns, 9)
+    text = ("%d%ss"):format(whole % 60, rest)
+    local minutes = math.floor(whole / 60)
+    if minutes > 0 then
+      text = ("%dm"):format(minutes % 60) .. text
+      local hours = math.floor(minutes / 60)
+      if hours > 0 then
+        text = ("%dh"):format(hours) .. text
+      end
     end
-    local ns = math.floor(math.abs(seconds) * 1e9 + 0.5)
-    local text
-    if ns == 0 then
-        return "0s"
-    elseif ns < 1e3 then
-        text = ("%dns"):format(ns)
-    elseif ns < 1e6 then
-        local whole, rest = fraction(ns, 3)
-        text = ("%d%sµs"):format(whole, rest)
-    elseif ns < 1e9 then
-        local whole, rest = fraction(ns, 6)
-        text = ("%d%sms"):format(whole, rest)
-    else
-        local whole, rest = fraction(ns, 9)
-        text = ("%d%ss"):format(whole % 60, rest)
-        local minutes = math.floor(whole / 60)
-        if minutes > 0 then
-            text = ("%dm"):format(minutes % 60) .. text
-            local hours = math.floor(minutes / 60)
-            if hours > 0 then
-                text = ("%dh"):format(hours) .. text
-            end
-        end
-    end
-    return seconds < 0 and "-" .. text or text
+  end
+  return seconds < 0 and "-" .. text or text
 end
 
 local UNITS = {
-    ns = 1e-9, us = 1e-6, ["\194\181s"] = 1e-6, ["\206\188s"] = 1e-6, -- µs (micro sign), μs (mu)
-    ms = 1e-3, s = 1, m = 60, h = 3600,
+  ns = 1e-9,
+  us = 1e-6,
+  ["\194\181s"] = 1e-6,
+  ["\206\188s"] = 1e-6, -- µs (micro sign), μs (mu)
+  ms = 1e-3,
+  s = 1,
+  m = 60,
+  h = 3600,
 }
 
 --- Seconds from Go's duration syntax: numbers with a unit (`ns`, `us`/`µs`,
@@ -141,111 +147,111 @@ local UNITS = {
 ---@return string? err
 ---@return string? code `invalid`
 function time.parse_duration(text)
-    check(1, "parse_duration", text, "string")
-    local function invalid(why)
-        return nil, ("time.parse_duration: %s %q"):format(why, text), "invalid"
+  check(1, "parse_duration", text, "string")
+  local function invalid(why)
+    return nil, ("time.parse_duration: %s %q"):format(why, text), "invalid"
+  end
+  local rest, negative = text, false
+  local sign = rest:sub(1, 1)
+  if sign == "-" or sign == "+" then
+    negative = sign == "-"
+    rest = rest:sub(2)
+  end
+  if rest == "0" then
+    return 0
+  end
+  if rest == "" then
+    return invalid("invalid duration")
+  end
+  local total = 0
+  while rest ~= "" do
+    local whole, after = rest:match("^(%d*)(.*)$")
+    local frac, dot = "", false
+    if after:sub(1, 1) == "." then
+      dot = true
+      frac, after = after:match("^%.(%d*)(.*)$")
     end
-    local rest, negative = text, false
-    local sign = rest:sub(1, 1)
-    if sign == "-" or sign == "+" then
-        negative = sign == "-"
-        rest = rest:sub(2)
+    if whole == "" and frac == "" then
+      return invalid("invalid duration")
     end
-    if rest == "0" then
-        return 0
+    local unit, next_part = after:match("^([^%d%.]+)(.*)$")
+    if not unit then
+      return invalid("missing unit in duration")
     end
-    if rest == "" then
-        return invalid("invalid duration")
+    local scale = UNITS[unit]
+    if not scale then
+      return invalid(("unknown unit %q in duration"):format(unit))
     end
-    local total = 0
-    while rest ~= "" do
-        local whole, after = rest:match("^(%d*)(.*)$")
-        local frac, dot = "", false
-        if after:sub(1, 1) == "." then
-            dot = true
-            frac, after = after:match("^%.(%d*)(.*)$")
-        end
-        if whole == "" and frac == "" then
-            return invalid("invalid duration")
-        end
-        local unit, next_part = after:match("^([^%d%.]+)(.*)$")
-        if not unit then
-            return invalid("missing unit in duration")
-        end
-        local scale = UNITS[unit]
-        if not scale then
-            return invalid(("unknown unit %q in duration"):format(unit))
-        end
-        local number = tonumber((whole == "" and "0" or whole) .. (dot and "." .. (frac == "" and "0" or frac) or ""))
-        total = total + number * scale
-        rest = next_part
-    end
-    return negative and -total or total
+    local number = tonumber((whole == "" and "0" or whole) .. (dot and "." .. (frac == "" and "0" or frac) or ""))
+    total = total + number * scale
+    rest = next_part
+  end
+  return negative and -total or total
 end
 
 -- --- Zones ------------------------------------------------------------------------
 
-local ZONE_OPTIONS = {utc = true, offset = true}
+local ZONE_OPTIONS = { utc = true, offset = true }
 
 -- "+05:30", "-0500", "Z" or seconds -> seconds east of UTC | nil
 local function parse_offset(offset)
-    if offset == "Z" or offset == "z" then
-        return 0
+  if offset == "Z" or offset == "z" then
+    return 0
+  end
+  if type(offset) == "number" then
+    if offset % 1 == 0 and math.abs(offset) < 86400 then
+      return offset
     end
-    if type(offset) == "number" then
-        if offset % 1 == 0 and math.abs(offset) < 86400 then
-            return offset
-        end
-        return nil
-    end
-    if type(offset) ~= "string" then
-        return nil
-    end
-    local sign, hours, minutes = offset:match("^([+-])(%d%d):?(%d%d)$")
-    if not sign or tonumber(hours) > 23 or tonumber(minutes) > 59 then
-        return nil
-    end
-    local seconds = tonumber(hours) * 3600 + tonumber(minutes) * 60
-    return sign == "-" and -seconds or seconds
+    return nil
+  end
+  if type(offset) ~= "string" then
+    return nil
+  end
+  local sign, hours, minutes = offset:match("^([+-])(%d%d):?(%d%d)$")
+  if not sign or tonumber(hours) > 23 or tonumber(minutes) > 59 then
+    return nil
+  end
+  local seconds = tonumber(hours) * 3600 + tonumber(minutes) * 60
+  return sign == "-" and -seconds or seconds
 end
 
 -- opts -> "utc" | "local" | "offset", seconds. Raises on invalid options.
 local function zone_of(func, opts)
-    if opts == nil then
-        return "local", 0
-    end
-    if type(opts) ~= "table" then
-        error(("%s: options must be a table"):format(func), 3)
-    end
-    for key in pairs(opts) do
-        if not ZONE_OPTIONS[key] then
-            error(("%s: unknown option %q"):format(func, tostring(key)), 3)
-        end
-    end
-    if opts.utc and opts.offset ~= nil then
-        error(("%s: utc and offset cannot be used together"):format(func), 3)
-    end
-    if opts.utc then
-        return "utc", 0
-    end
-    if opts.offset ~= nil then
-        local seconds = parse_offset(opts.offset)
-        if not seconds then
-            error(("%s: invalid offset %s (\"+05:30\", \"Z\" or seconds)"):format(func, tostring(opts.offset)), 3)
-        end
-        return "offset", seconds
-    end
+  if opts == nil then
     return "local", 0
+  end
+  if type(opts) ~= "table" then
+    error(("%s: options must be a table"):format(func), 3)
+  end
+  for key in pairs(opts) do
+    if not ZONE_OPTIONS[key] then
+      error(("%s: unknown option %q"):format(func, tostring(key)), 3)
+    end
+  end
+  if opts.utc and opts.offset ~= nil then
+    error(("%s: utc and offset cannot be used together"):format(func), 3)
+  end
+  if opts.utc then
+    return "utc", 0
+  end
+  if opts.offset ~= nil then
+    local seconds = parse_offset(opts.offset)
+    if not seconds then
+      error(("%s: invalid offset %s (\"+05:30\", \"Z\" or seconds)"):format(func, tostring(opts.offset)), 3)
+    end
+    return "offset", seconds
+  end
+  return "local", 0
 end
 
 -- "+05:30" (separator ":"), "+0530" (""), or "Z" for 0 when `z`.
 local function offset_text(seconds, separator, z)
-    if z and seconds == 0 then
-        return "Z"
-    end
-    local sign = seconds < 0 and "-" or "+"
-    local a = math.abs(seconds)
-    return ("%s%02d%s%02d"):format(sign, math.floor(a / 3600), separator, math.floor(a % 3600 / 60))
+  if z and seconds == 0 then
+    return "Z"
+  end
+  local sign = seconds < 0 and "-" or "+"
+  local a = math.abs(seconds)
+  return ("%s%02d%s%02d"):format(sign, math.floor(a / 3600), separator, math.floor(a % 3600 / 60))
 end
 
 -- --- Calendar ---------------------------------------------------------------------
@@ -277,16 +283,16 @@ end
 ---@return string? err
 ---@return string? code
 function time.date(t, opts)
-    check(1, "date", t, "number")
-    local zone, offset = zone_of("time.date", opts)
-    local fields, err, code = core.breakdown(t, zone, offset)
-    if not fields then
-        return nil, err, code
-    end
-    return fields
+  check(1, "date", t, "number")
+  local zone, offset = zone_of("time.date", opts)
+  local fields, err, code = core.breakdown(t, zone, offset)
+  if not fields then
+    return nil, err, code
+  end
+  return fields
 end
 
-local DATE_FIELDS = {"year", "month", "day", "hour", "min", "sec", "usec"}
+local DATE_FIELDS = { "year", "month", "day", "hour", "min", "sec", "usec" }
 
 --- The time of calendar fields (`year`, `month` and `day` required; the
 --- rest default to 0). Out-of-range values normalize, like `mktime`
@@ -301,80 +307,80 @@ local DATE_FIELDS = {"year", "month", "day", "hour", "min", "sec", "usec"}
 ---@return string? err
 ---@return string? code `invalid` for a missing or non-integer field
 function time.from_date(fields, opts)
-    check(1, "from_date", fields, "table")
-    local zone, offset = zone_of("time.from_date", opts)
-    local values = {}
-    for i, name in ipairs(DATE_FIELDS) do
-        local value = fields[name]
-        if value == nil and i > 3 then
-            value = 0
-        end
-        if type(value) ~= "number" or value % 1 ~= 0 then
-            return nil, ("time.from_date: %s must be a whole number (got %s)"):format(name, tostring(value)), "invalid"
-        end
-        values[i] = value
+  check(1, "from_date", fields, "table")
+  local zone, offset = zone_of("time.from_date", opts)
+  local values = {}
+  for i, name in ipairs(DATE_FIELDS) do
+    local value = fields[name]
+    if value == nil and i > 3 then
+      value = 0
     end
-    return core.compose(values[1], values[2], values[3], values[4], values[5], values[6], values[7] / 1e6,
-        zone, offset)
+    if type(value) ~= "number" or value % 1 ~= 0 then
+      return nil, ("time.from_date: %s must be a whole number (got %s)"):format(name, tostring(value)), "invalid"
+    end
+    values[i] = value
+  end
+  return core.compose(values[1], values[2], values[3], values[4], values[5], values[6], values[7] / 1e6,
+    zone, offset)
 end
 
 -- --- Text ---------------------------------------------------------------------------
 
-local MONTHS = {"January", "February", "March", "April", "May", "June", "July", "August", "September",
-                "October", "November", "December"}
-local DAYS = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"}
+local MONTHS = { "January", "February", "March", "April", "May", "June", "July", "August", "September",
+  "October", "November", "December" }
+local DAYS = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" }
 
 -- The directive at `i` of `layout` ("%Y", "%:z", "%3f"...) and the index
 -- after it; nil when unknown.
 local function directive_at(layout, i)
-    local c = layout:sub(i + 1, i + 1)
-    if c == ":" and layout:sub(i + 2, i + 2) == "z" then
-        return ":z", i + 3
-    end
-    if (c == "3" or c == "6") and layout:sub(i + 2, i + 2) == "f" then
-        return c .. "f", i + 3
-    end
-    if c ~= "" and ("YmdHMSyejabABpIuwZzsfFT%"):find(c, 1, true) then
-        return c, i + 2
-    end
-    return nil
+  local c = layout:sub(i + 1, i + 1)
+  if c == ":" and layout:sub(i + 2, i + 2) == "z" then
+    return ":z", i + 3
+  end
+  if (c == "3" or c == "6") and layout:sub(i + 2, i + 2) == "f" then
+    return c .. "f", i + 3
+  end
+  if c ~= "" and ("YmdHMSyejabABpIuwZzsfFT%"):find(c, 1, true) then
+    return c, i + 2
+  end
+  return nil
 end
 
 local function fraction_text(usec)
-    if usec == 0 then
-        return ""
-    end
-    return "." .. (("%06d"):format(usec):gsub("0+$", ""))
+  if usec == 0 then
+    return ""
+  end
+  return "." .. (("%06d"):format(usec):gsub("0+$", ""))
 end
 
 local FORMAT = {
-    Y = function(d) return ("%04d"):format(d.year) end,
-    m = function(d) return ("%02d"):format(d.month) end,
-    d = function(d) return ("%02d"):format(d.day) end,
-    H = function(d) return ("%02d"):format(d.hour) end,
-    M = function(d) return ("%02d"):format(d.min) end,
-    S = function(d) return ("%02d"):format(d.sec) end,
-    y = function(d) return ("%02d"):format(d.year % 100) end,
-    e = function(d) return ("%2d"):format(d.day) end,
-    j = function(d) return ("%03d"):format(d.yday) end,
-    a = function(d) return DAYS[d.wday]:sub(1, 3) end,
-    A = function(d) return DAYS[d.wday] end,
-    b = function(d) return MONTHS[d.month]:sub(1, 3) end,
-    B = function(d) return MONTHS[d.month] end,
-    p = function(d) return d.hour < 12 and "AM" or "PM" end,
-    I = function(d) return ("%02d"):format(d.hour % 12 == 0 and 12 or d.hour % 12) end,
-    u = function(d) return tostring((d.wday + 5) % 7 + 1) end,
-    w = function(d) return tostring(d.wday - 1) end,
-    Z = function(d, zone) return zone or offset_text(d.offset, ":", false) end,
-    z = function(d) return offset_text(d.offset, "", false) end,
-    [":z"] = function(d) return offset_text(d.offset, ":", false) end,
-    s = function(_, _, t) return ("%d"):format(math.floor(t)) end,
-    f = function(d) return ("%06d"):format(d.usec) end,
-    ["6f"] = function(d) return ("%06d"):format(d.usec) end,
-    ["3f"] = function(d) return ("%03d"):format(math.floor(d.usec / 1000)) end,
-    F = function(d) return ("%04d-%02d-%02d"):format(d.year, d.month, d.day) end,
-    T = function(d) return ("%02d:%02d:%02d"):format(d.hour, d.min, d.sec) end,
-    ["%"] = function() return "%" end,
+  Y = function(d) return ("%04d"):format(d.year) end,
+  m = function(d) return ("%02d"):format(d.month) end,
+  d = function(d) return ("%02d"):format(d.day) end,
+  H = function(d) return ("%02d"):format(d.hour) end,
+  M = function(d) return ("%02d"):format(d.min) end,
+  S = function(d) return ("%02d"):format(d.sec) end,
+  y = function(d) return ("%02d"):format(d.year % 100) end,
+  e = function(d) return ("%2d"):format(d.day) end,
+  j = function(d) return ("%03d"):format(d.yday) end,
+  a = function(d) return DAYS[d.wday]:sub(1, 3) end,
+  A = function(d) return DAYS[d.wday] end,
+  b = function(d) return MONTHS[d.month]:sub(1, 3) end,
+  B = function(d) return MONTHS[d.month] end,
+  p = function(d) return d.hour < 12 and "AM" or "PM" end,
+  I = function(d) return ("%02d"):format(d.hour % 12 == 0 and 12 or d.hour % 12) end,
+  u = function(d) return tostring((d.wday + 5) % 7 + 1) end,
+  w = function(d) return tostring(d.wday - 1) end,
+  Z = function(d, zone) return zone or offset_text(d.offset, ":", false) end,
+  z = function(d) return offset_text(d.offset, "", false) end,
+  [":z"] = function(d) return offset_text(d.offset, ":", false) end,
+  s = function(_, _, t) return ("%d"):format(math.floor(t)) end,
+  f = function(d) return ("%06d"):format(d.usec) end,
+  ["6f"] = function(d) return ("%06d"):format(d.usec) end,
+  ["3f"] = function(d) return ("%03d"):format(math.floor(d.usec / 1000)) end,
+  F = function(d) return ("%04d-%02d-%02d"):format(d.year, d.month, d.day) end,
+  T = function(d) return ("%02d:%02d:%02d"):format(d.hour, d.min, d.sec) end,
+  ["%"] = function() return "%" end,
 }
 
 --- `t` as text. Without a layout, RFC 3339 with the offset (`Z` in UTC)
@@ -394,252 +400,269 @@ local FORMAT = {
 ---@return string? err
 ---@return string? code
 function time.format(t, layout, opts)
-    check(1, "format", t, "number")
-    if layout ~= nil then
-        check(2, "format", layout, "string")
+  check(1, "format", t, "number")
+  if layout ~= nil then
+    check(2, "format", layout, "string")
+  end
+  local zone, offset = zone_of("time.format", opts)
+  local d, zone_name, code = core.breakdown(t, zone, offset)
+  if not d then
+    return nil, zone_name, code
+  end
+  if layout == nil then
+    return ("%04d-%02d-%02dT%02d:%02d:%02d%s%s"):format(d.year, d.month, d.day, d.hour, d.min, d.sec,
+      fraction_text(d.usec), offset_text(d.offset, ":", true))
+  end
+  local out, i = {}, 1
+  while i <= #layout do
+    local percent = layout:find("%", i, true)
+    if not percent then
+      out[#out + 1] = layout:sub(i)
+      break
     end
-    local zone, offset = zone_of("time.format", opts)
-    local d, zone_name, code = core.breakdown(t, zone, offset)
-    if not d then
-        return nil, zone_name, code
+    out[#out + 1] = layout:sub(i, percent - 1)
+    local name, next_i = directive_at(layout, percent)
+    if not name then
+      error(("time.format: unknown directive %q"):format(layout:sub(percent, percent + 1)), 2)
     end
-    if layout == nil then
-        return ("%04d-%02d-%02dT%02d:%02d:%02d%s%s"):format(d.year, d.month, d.day, d.hour, d.min, d.sec,
-            fraction_text(d.usec), offset_text(d.offset, ":", true))
-    end
-    local out, i = {}, 1
-    while i <= #layout do
-        local percent = layout:find("%", i, true)
-        if not percent then
-            out[#out + 1] = layout:sub(i)
-            break
-        end
-        out[#out + 1] = layout:sub(i, percent - 1)
-        local name, next_i = directive_at(layout, percent)
-        if not name then
-            error(("time.format: unknown directive %q"):format(layout:sub(percent, percent + 1)), 2)
-        end
-        out[#out + 1] = FORMAT[name](d, zone_name, t)
-        i = next_i
-    end
-    return table.concat(out)
+    out[#out + 1] = FORMAT[name](d, zone_name, t)
+    i = next_i
+  end
+  return table.concat(out)
 end
 
 local function days_in_month(year, month)
-    local days = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31}
-    if month == 2 and (year % 4 == 0 and (year % 100 ~= 0 or year % 400 == 0)) then
-        return 29
-    end
-    return days[month]
+  local days = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 }
+  if month == 2 and (year % 4 == 0 and (year % 100 ~= 0 or year % 400 == 0)) then
+    return 29
+  end
+  return days[month]
 end
 
 -- A cursor over `text` for the parsers: every failure names its position.
 local function reader(text)
-    local r = {pos = 1}
-    function r.fail(why, at)
-        error({position = at or r.pos, message = why}, 0)
+  local r = { pos = 1 }
+  function r.fail(why, at)
+    error({ position = at or r.pos, message = why }, 0)
+  end
+
+  function r.digits(count, what)
+    local s = text:sub(r.pos, r.pos + count - 1)
+    if #s ~= count or not s:match("^%d+$") then
+      r.fail("expected " .. what)
     end
-    function r.digits(count, what)
-        local s = text:sub(r.pos, r.pos + count - 1)
-        if #s ~= count or not s:match("^%d+$") then
-            r.fail("expected " .. what)
-        end
-        r.pos = r.pos + count
-        return tonumber(s)
+    r.pos = r.pos + count
+    return tonumber(s)
+  end
+
+  function r.char(set)
+    local c = text:sub(r.pos, r.pos)
+    if c ~= "" and set:find(c, 1, true) then
+      r.pos = r.pos + 1
+      return c
     end
-    function r.char(set)
-        local c = text:sub(r.pos, r.pos)
-        if c ~= "" and set:find(c, 1, true) then
-            r.pos = r.pos + 1
-            return c
-        end
-        return nil
+    return nil
+  end
+
+  function r.expect(c, what)
+    if text:sub(r.pos, r.pos) ~= c then
+      r.fail("expected " .. what)
     end
-    function r.expect(c, what)
-        if text:sub(r.pos, r.pos) ~= c then
-            r.fail("expected " .. what)
-        end
-        r.pos = r.pos + 1
+    r.pos = r.pos + 1
+  end
+
+  function r.fraction()
+    local digits = text:match("^%d+", r.pos)
+    if not digits or #digits > 9 then
+      r.fail("expected 1 to 9 digits of fraction")
     end
-    function r.fraction()
-        local digits = text:match("^%d+", r.pos)
-        if not digits or #digits > 9 then
-            r.fail("expected 1 to 9 digits of fraction")
-        end
-        r.pos = r.pos + #digits
-        return tonumber("0." .. digits)
+    r.pos = r.pos + #digits
+    return tonumber("0." .. digits)
+  end
+
+  function r.offset()
+    if r.char("Zz") then
+      return 0
     end
-    function r.offset()
-        if r.char("Zz") then
-            return 0
-        end
-        local at = r.pos
-        local sign = r.char("+-")
-        if not sign then
-            r.fail("expected an offset (Z or +hh:mm)")
-        end
-        local hours = r.digits(2, "offset hours")
-        r.char(":")
-        local minutes = r.digits(2, "offset minutes")
-        if hours > 23 or minutes > 59 then
-            r.fail("offset out of range", at)
-        end
-        local seconds = hours * 3600 + minutes * 60
-        return sign == "-" and -seconds or seconds
+    local at = r.pos
+    local sign = r.char("+-")
+    if not sign then
+      r.fail("expected an offset (Z or +hh:mm)")
     end
-    function r.rest()
-        return text:sub(r.pos)
+    local hours = r.digits(2, "offset hours")
+    r.char(":")
+    local minutes = r.digits(2, "offset minutes")
+    if hours > 23 or minutes > 59 then
+      r.fail("offset out of range", at)
     end
-    return r
+    local seconds = hours * 3600 + minutes * 60
+    return sign == "-" and -seconds or seconds
+  end
+
+  function r.rest()
+    return text:sub(r.pos)
+  end
+
+  return r
 end
 
 local function check_ranges(r, v, where)
-    if v.month < 1 or v.month > 12 then
-        r.fail("month out of range", where.month)
-    end
-    if v.day < 1 or v.day > days_in_month(v.year, v.month) then
-        r.fail("day out of range", where.day)
-    end
-    if v.hour > 23 then
-        r.fail("hour out of range", where.hour)
-    end
-    if v.min > 59 then
-        r.fail("minute out of range", where.min)
-    end
-    if v.sec > 59 then
-        r.fail("second out of range", where.sec)
-    end
+  if v.month < 1 or v.month > 12 then
+    r.fail("month out of range", where.month)
+  end
+  if v.day < 1 or v.day > days_in_month(v.year, v.month) then
+    r.fail("day out of range", where.day)
+  end
+  if v.hour > 23 then
+    r.fail("hour out of range", where.hour)
+  end
+  if v.min > 59 then
+    r.fail("minute out of range", where.min)
+  end
+  if v.sec > 59 then
+    r.fail("second out of range", where.sec)
+  end
 end
 
 -- RFC 3339 and its relatives: a date, then optionally a time (T, t or a
 -- space; seconds and their fraction optional) and an offset.
 local function parse_rfc3339(r)
-    local v = {hour = 0, min = 0, sec = 0, fraction = 0}
-    local where = {}
-    v.year = r.digits(4, "a year (YYYY-MM-DD)")
-    r.expect("-", "'-'")
-    where.month = r.pos
-    v.month = r.digits(2, "a month")
-    r.expect("-", "'-'")
-    where.day = r.pos
-    v.day = r.digits(2, "a day")
-    if r.char("Tt ") then
-        where.hour = r.pos
-        v.hour = r.digits(2, "an hour")
-        r.expect(":", "':'")
-        where.min = r.pos
-        v.min = r.digits(2, "minutes")
-        if r.char(":") then
-            where.sec = r.pos
-            v.sec = r.digits(2, "seconds")
-            if r.char(".") then
-                v.fraction = r.fraction()
-            end
-        end
-        if r.rest() ~= "" then
-            v.offset = r.offset()
-        end
+  local v = { hour = 0, min = 0, sec = 0, fraction = 0 }
+  local where = {}
+  v.year = r.digits(4, "a year (YYYY-MM-DD)")
+  r.expect("-", "'-'")
+  where.month = r.pos
+  v.month = r.digits(2, "a month")
+  r.expect("-", "'-'")
+  where.day = r.pos
+  v.day = r.digits(2, "a day")
+  if r.char("Tt ") then
+    where.hour = r.pos
+    v.hour = r.digits(2, "an hour")
+    r.expect(":", "':'")
+    where.min = r.pos
+    v.min = r.digits(2, "minutes")
+    if r.char(":") then
+      where.sec = r.pos
+      v.sec = r.digits(2, "seconds")
+      if r.char(".") then
+        v.fraction = r.fraction()
+      end
     end
     if r.rest() ~= "" then
-        r.fail("unexpected text")
+      v.offset = r.offset()
     end
-    check_ranges(r, v, where)
-    return v
+  end
+  if r.rest() ~= "" then
+    r.fail("unexpected text")
+  end
+  check_ranges(r, v, where)
+  return v
 end
 
 -- The index in `names` of the full or three-letter name at the cursor,
 -- case-insensitive (full names first: "May" and "March" start alike).
 local function name_at(r, text, names)
-    local lower = text:sub(r.pos):lower()
-    for _, abbreviated in ipairs({false, true}) do
-        for i, name in ipairs(names) do
-            local candidate = (abbreviated and name:sub(1, 3) or name):lower()
-            if lower:sub(1, #candidate) == candidate then
-                r.pos = r.pos + #candidate
-                return i
-            end
-        end
+  local lower = text:sub(r.pos):lower()
+  for _, abbreviated in ipairs({ false, true }) do
+    for i, name in ipairs(names) do
+      local candidate = (abbreviated and name:sub(1, 3) or name):lower()
+      if lower:sub(1, #candidate) == candidate then
+        r.pos = r.pos + #candidate
+        return i
+      end
     end
-    return nil
+  end
+  return nil
 end
 
 -- A layout of strftime directives, matched exactly against the text.
 local function parse_layout(r, text, layout)
-    layout = layout:gsub("%%F", "%%Y-%%m-%%d"):gsub("%%T", "%%H:%%M:%%S")
-    local v = {year = 1970, month = 1, day = 1, hour = 0, min = 0, sec = 0, fraction = 0}
-    local where = {}
-    local pm
-    local i = 1
-    while i <= #layout do
-        local c = layout:sub(i, i)
-        if c ~= "%" then
-            if text:sub(r.pos, r.pos) ~= c then
-                r.fail(r.rest() == "" and "the text ends too early" or ("expected %q"):format(c))
-            end
-            r.pos = r.pos + 1
-            i = i + 1
-        else
-            local name, next_i = directive_at(layout, i) -- checked by time.parse
-            local at = r.pos
-            if name == "Y" then v.year = r.digits(4, "a year")
-            elseif name == "m" then where.month = at; v.month = r.digits(2, "a month")
-            elseif name == "d" then where.day = at; v.day = r.digits(2, "a day")
-            elseif name == "e" then
-                where.day = at
-                if r.char(" ") then v.day = r.digits(1, "a day") else v.day = r.digits(2, "a day") end
-            elseif name == "H" then where.hour = at; v.hour = r.digits(2, "an hour")
-            elseif name == "I" then
-                where.hour = at
-                v.hour = r.digits(2, "an hour (01-12)")
-                if v.hour < 1 or v.hour > 12 then r.fail("hour out of range", at) end
-            elseif name == "M" then where.min = at; v.min = r.digits(2, "minutes")
-            elseif name == "S" then where.sec = at; v.sec = r.digits(2, "seconds")
-            elseif name == "y" then
-                local yy = r.digits(2, "a two-digit year")
-                v.year = yy < 69 and 2000 + yy or 1900 + yy
-            elseif name == "j" then
-                v.yday = r.digits(3, "a day of the year")
-                if v.yday < 1 or v.yday > 366 then r.fail("day of the year out of range", at) end
-            elseif name == "f" then v.fraction = r.fraction()
-            elseif name == "3f" then v.fraction = r.digits(3, "3 digits of milliseconds") / 1e3
-            elseif name == "6f" then v.fraction = r.digits(6, "6 digits of microseconds") / 1e6
-            elseif name == "b" or name == "B" then
-                v.month = name_at(r, text, MONTHS) or r.fail("expected a month name")
-            elseif name == "a" or name == "A" then
-                local _ = name_at(r, text, DAYS) or r.fail("expected a weekday name")
-            elseif name == "p" then
-                local word = text:sub(r.pos, r.pos + 1):upper()
-                if word ~= "AM" and word ~= "PM" then r.fail("expected AM or PM") end
-                pm = word == "PM"
-                r.pos = r.pos + 2
-            elseif name == "z" or name == ":z" then v.offset = r.offset()
-            elseif name == "Z" then
-                local word = text:match("^%a+", r.pos)
-                if word ~= "UTC" and word ~= "GMT" and word ~= "Z" then r.fail("unknown zone name") end
-                r.pos = r.pos + #word
-                v.offset = 0
-            elseif name == "s" then
-                local digits = text:match("^%-?%d+", r.pos) or r.fail("expected seconds since the epoch")
-                r.pos = r.pos + #digits
-                v.epoch = tonumber(digits)
-            else -- "%"
-                r.expect("%", "'%'")
-            end
-            i = next_i
-        end
-    end
-    if r.rest() ~= "" then
-        r.fail("unexpected text")
-    end
-    if pm ~= nil then
-        v.hour = v.hour % 12 + (pm and 12 or 0)
-    end
-    if v.yday then
-        v.month, v.day = 1, v.yday
+  layout = layout:gsub("%%F", "%%Y-%%m-%%d"):gsub("%%T", "%%H:%%M:%%S")
+  local v = { year = 1970, month = 1, day = 1, hour = 0, min = 0, sec = 0, fraction = 0 }
+  local where = {}
+  local pm
+  local i = 1
+  while i <= #layout do
+    local c = layout:sub(i, i)
+    if c ~= "%" then
+      if text:sub(r.pos, r.pos) ~= c then
+        r.fail(r.rest() == "" and "the text ends too early" or ("expected %q"):format(c))
+      end
+      r.pos = r.pos + 1
+      i = i + 1
     else
-        check_ranges(r, v, where)
+      local name, next_i = directive_at(layout, i) -- checked by time.parse
+      local at = r.pos
+      if name == "Y" then
+        v.year = r.digits(4, "a year")
+      elseif name == "m" then
+        where.month = at; v.month = r.digits(2, "a month")
+      elseif name == "d" then
+        where.day = at; v.day = r.digits(2, "a day")
+      elseif name == "e" then
+        where.day = at
+        if r.char(" ") then v.day = r.digits(1, "a day") else v.day = r.digits(2, "a day") end
+      elseif name == "H" then
+        where.hour = at; v.hour = r.digits(2, "an hour")
+      elseif name == "I" then
+        where.hour = at
+        v.hour = r.digits(2, "an hour (01-12)")
+        if v.hour < 1 or v.hour > 12 then r.fail("hour out of range", at) end
+      elseif name == "M" then
+        where.min = at; v.min = r.digits(2, "minutes")
+      elseif name == "S" then
+        where.sec = at; v.sec = r.digits(2, "seconds")
+      elseif name == "y" then
+        local yy = r.digits(2, "a two-digit year")
+        v.year = yy < 69 and 2000 + yy or 1900 + yy
+      elseif name == "j" then
+        v.yday = r.digits(3, "a day of the year")
+        if v.yday < 1 or v.yday > 366 then r.fail("day of the year out of range", at) end
+      elseif name == "f" then
+        v.fraction = r.fraction()
+      elseif name == "3f" then
+        v.fraction = r.digits(3, "3 digits of milliseconds") / 1e3
+      elseif name == "6f" then
+        v.fraction = r.digits(6, "6 digits of microseconds") / 1e6
+      elseif name == "b" or name == "B" then
+        v.month = name_at(r, text, MONTHS) or r.fail("expected a month name")
+      elseif name == "a" or name == "A" then
+        local _ = name_at(r, text, DAYS) or r.fail("expected a weekday name")
+      elseif name == "p" then
+        local word = text:sub(r.pos, r.pos + 1):upper()
+        if word ~= "AM" and word ~= "PM" then r.fail("expected AM or PM") end
+        pm = word == "PM"
+        r.pos = r.pos + 2
+      elseif name == "z" or name == ":z" then
+        v.offset = r.offset()
+      elseif name == "Z" then
+        local word = text:match("^%a+", r.pos)
+        if word ~= "UTC" and word ~= "GMT" and word ~= "Z" then r.fail("unknown zone name") end
+        r.pos = r.pos + #word
+        v.offset = 0
+      elseif name == "s" then
+        local digits = text:match("^%-?%d+", r.pos) or r.fail("expected seconds since the epoch")
+        r.pos = r.pos + #digits
+        v.epoch = tonumber(digits)
+      else -- "%"
+        r.expect("%", "'%'")
+      end
+      i = next_i
     end
-    return v
+  end
+  if r.rest() ~= "" then
+    r.fail("unexpected text")
+  end
+  if pm ~= nil then
+    v.hour = v.hour % 12 + (pm and 12 or 0)
+  end
+  if v.yday then
+    v.month, v.day = 1, v.yday
+  else
+    check_ranges(r, v, where)
+  end
+  return v
 end
 
 --- Parses a time. Without a layout it accepts RFC 3339 and its common
@@ -660,42 +683,42 @@ end
 ---@return string? err names the position that failed
 ---@return string? code `invalid`
 function time.parse(text, layout, opts)
-    check(1, "parse", text, "string")
-    if layout ~= nil then
-        check(2, "parse", layout, "string")
+  check(1, "parse", text, "string")
+  if layout ~= nil then
+    check(2, "parse", layout, "string")
+  end
+  local zone, offset = zone_of("time.parse", opts)
+  if layout then
+    -- A bad layout is a programming error, raised at the caller.
+    local i = layout:find("%", 1, true)
+    while i do
+      local name, next_i = directive_at(layout, i)
+      if not name or name == "u" or name == "w" then
+        error(("time.parse: %s directive %q"):format(name and "unsupported" or "unknown",
+          layout:sub(i, i + 1)), 2)
+      end
+      i = layout:find("%", next_i, true)
     end
-    local zone, offset = zone_of("time.parse", opts)
-    if layout then
-        -- A bad layout is a programming error, raised at the caller.
-        local i = layout:find("%", 1, true)
-        while i do
-            local name, next_i = directive_at(layout, i)
-            if not name or name == "u" or name == "w" then
-                error(("time.parse: %s directive %q"):format(name and "unsupported" or "unknown",
-                    layout:sub(i, i + 1)), 2)
-            end
-            i = layout:find("%", next_i, true)
-        end
+  end
+  local r = reader(text)
+  local ok, v = pcall(layout and parse_layout or parse_rfc3339, r, text, layout)
+  if not ok then
+    if type(v) == "table" then
+      return nil, ("time.parse: %q: position %d: %s"):format(text, v.position, v.message), "invalid"
     end
-    local r = reader(text)
-    local ok, v = pcall(layout and parse_layout or parse_rfc3339, r, text, layout)
-    if not ok then
-        if type(v) == "table" then
-            return nil, ("time.parse: %q: position %d: %s"):format(text, v.position, v.message), "invalid"
-        end
-        error(v, 0)
-    end
-    if v.epoch then
-        return v.epoch + v.fraction
-    end
-    if v.offset then
-        zone, offset = "offset", v.offset
-    end
-    local t, err, code = core.compose(v.year, v.month, v.day, v.hour, v.min, v.sec, v.fraction, zone, offset)
-    if not t then
-        return nil, (tostring(err):gsub("^time%.from_date", "time.parse")), code
-    end
-    return t
+    error(v, 0)
+  end
+  if v.epoch then
+    return v.epoch + v.fraction
+  end
+  if v.offset then
+    zone, offset = "offset", v.offset
+  end
+  local t, err, code = core.compose(v.year, v.month, v.day, v.hour, v.min, v.sec, v.fraction, zone, offset)
+  if not t then
+    return nil, (tostring(err):gsub("^time%.from_date", "time.parse")), code
+  end
+  return t
 end
 
 return time

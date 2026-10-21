@@ -2,10 +2,10 @@
 -- format of an archive to read comes from its content, of one to write
 -- from its extension; each format is a module of its own,
 -- @std.archive.tar and @std.archive.zip, for programs that need only one.
-local fs = require("@std.fs")
-local path = require("@std.path")
 local tar = require("@std.archive.tar")
 local zip = require("@std.archive.zip")
+local fs = require("@std.fs")
+local path = require("@std.path")
 
 ---@class std.archive
 local archive = {}
@@ -26,41 +26,44 @@ local archive = {}
 
 -- The format of the archive at `p`: "tar" or "zip", or nil, message, code.
 local function detect(p)
-    local file, message, code = fs.open(p, "r")
-    if not file then return nil, message, code end
-    local head = file:read(512) or ""
-    file:close()
-    if head:sub(1, 2) == "\31\139" or head:sub(1, 4) == "\40\181\47\253" then return "tar" end
-    if head:sub(1, 3) == "BZh" then return nil, ("archive: %q: bzip2 compression"):format(p), "unsupported" end
-    if head:sub(1, 6) == "\253" .. "7zXZ\0" then return nil, ("archive: %q: xz compression"):format(p), "unsupported" end
-    if #head == 512 then
-        local stored = head:sub(149, 156):match("^ *([0-7]+)[ %z]")
-        if stored then
-            local unsigned, signed = 0, 0
-            for i = 1, 512 do
-                local b = (i >= 149 and i <= 156) and 32 or head:byte(i)
-                unsigned, signed = unsigned + b, signed + (b >= 128 and b - 256 or b)
-            end
-            stored = tonumber(stored, 8)
-            if stored == unsigned or stored == signed then return "tar" end
-        end
+  local file, message, code = fs.open(p, "r")
+  if not file then return nil, message, code end
+  local head = file:read(512) or ""
+  file:close()
+  if head:sub(1, 2) == "\31\139" or head:sub(1, 4) == "\40\181\47\253" then return "tar" end
+  if head:sub(1, 3) == "BZh" then return nil, ("archive: %q: bzip2 compression"):format(p), "unsupported" end
+  if head:sub(1, 6) == "\253" .. "7zXZ\0" then return nil, ("archive: %q: xz compression"):format(p), "unsupported" end
+  if #head == 512 then
+    local stored = head:sub(149, 156):match("^ *([0-7]+)[ %z]")
+    if stored then
+      local unsigned, signed = 0, 0
+      for i = 1, 512 do
+        local b = (i >= 149 and i <= 156) and 32 or head:byte(i)
+        unsigned, signed = unsigned + b, signed + (b >= 128 and b - 256 or b)
+      end
+      stored = tonumber(stored, 8)
+      if stored == unsigned or stored == signed then return "tar" end
     end
-    return "zip"
+  end
+  return "zip"
 end
 
 local function opener(func)
-    return function(p, ...)
-        if type(p) ~= "string" then error(("bad argument #1 to 'archive.%s' (string expected, got %s)"):format(func, type(p)), 2) end
-        local format, message, code = detect(p)
-        if not format then return nil, message, code end
-        local result
-        result, message, code = (format == "tar" and tar or zip)[func](p, ...)
-        if not result and format == "zip" and code == "invalid" then
-            message = ("archive.%s: %q: neither a tar nor a zip archive (%s)"):format(func, p,
-                                                                                     (message:gsub("^archive%.zip: ", "")))
-        end
-        return result, message, code
+  return function(p, ...)
+    if type(p) ~= "string" then
+      error(
+        ("bad argument #1 to 'archive.%s' (string expected, got %s)"):format(func, type(p)), 2)
     end
+    local format, message, code = detect(p)
+    if not format then return nil, message, code end
+    local result
+    result, message, code = (format == "tar" and tar or zip)[func](p, ...)
+    if not result and format == "zip" and code == "invalid" then
+      message = ("archive.%s: %q: neither a tar nor a zip archive (%s)"):format(func, p,
+        (message:gsub("^archive%.zip: ", "")))
+    end
+    return result, message, code
+  end
 end
 
 ---A reader of the archive at `path` (tar, compressed or not, or zip: from
@@ -93,38 +96,38 @@ archive.extract = opener("extract")
 archive.list = opener("list")
 
 local FORMATS = {
-    tar = {tar, "none"}, ["tar.gz"] = {tar, "gzip"}, ["tar.zst"] = {tar, "zstd"}, zip = {zip},
+  tar = { tar, "none" }, ["tar.gz"] = { tar, "gzip" }, ["tar.zst"] = { tar, "zstd" }, zip = { zip },
 }
 
 local function format_of(target, format)
-    if format ~= nil then
-        if not FORMATS[format] then
-            error(("archive: format: \"tar\", \"tar.gz\", \"tar.zst\" or \"zip\" expected, got %s"):format(tostring(format)), 4)
-        end
-        return format
+  if format ~= nil then
+    if not FORMATS[format] then
+      error(("archive: format: \"tar\", \"tar.gz\", \"tar.zst\" or \"zip\" expected, got %s"):format(tostring(format)), 4)
     end
-    if type(target) == "string" then
-        for ext, f in pairs({[".zip"] = "zip", [".tar"] = "tar", [".tar.gz"] = "tar.gz", [".tgz"] = "tar.gz",
-                             [".tar.zst"] = "tar.zst", [".tzst"] = "tar.zst"}) do
-            if target:sub(-#ext) == ext then return f end
-        end
+    return format
+  end
+  if type(target) == "string" then
+    for ext, f in pairs({ [".zip"] = "zip", [".tar"] = "tar", [".tar.gz"] = "tar.gz", [".tgz"] = "tar.gz",
+      [".tar.zst"] = "tar.zst", [".tzst"] = "tar.zst" }) do
+      if target:sub(- #ext) == ext then return f end
     end
-    error(("archive: no format for %s (an extension .tar, .tar.gz, .tgz, .tar.zst, .tzst, .zip, or opts.format)")
-          :format(type(target) == "string" and ("%q"):format(target) or "a stream or memory"), 4)
+  end
+  error(("archive: no format for %s (an extension .tar, .tar.gz, .tgz, .tar.zst, .tzst, .zip, or opts.format)")
+    :format(type(target) == "string" and ("%q"):format(target) or "a stream or memory"), 4)
 end
 
 local function new_writer(target, opts)
-    if type(target) == "table" and target.write == nil and opts == nil then target, opts = nil, target end
-    opts = opts or {}
-    if type(opts) ~= "table" then error("bad argument #2 to 'archive.writer' (options: a table expected)", 3) end
-    for key in pairs(opts) do
-        if key ~= "format" and key ~= "level" then
-            error(("bad argument #2 to 'archive.writer' (unknown option '%s')"):format(tostring(key)), 3)
-        end
+  if type(target) == "table" and target.write == nil and opts == nil then target, opts = nil, target end
+  opts = opts or {}
+  if type(opts) ~= "table" then error("bad argument #2 to 'archive.writer' (options: a table expected)", 3) end
+  for key in pairs(opts) do
+    if key ~= "format" and key ~= "level" then
+      error(("bad argument #2 to 'archive.writer' (unknown option '%s')"):format(tostring(key)), 3)
     end
-    local f = FORMATS[format_of(target, opts.format)]
-    if f[1] == zip then return zip.writer(target, {level = opts.level}) end
-    return tar.writer(target, {compression = f[2], level = opts.level})
+  end
+  local f = FORMATS[format_of(target, opts.format)]
+  if f[1] == zip then return zip.writer(target, { level = opts.level }) end
+  return tar.writer(target, { compression = f[2], level = opts.level })
 end
 
 ---A writer to `target` (a path, any object with `write(data)`, or nothing
@@ -144,10 +147,10 @@ end
 ---@return string? message
 ---@return string? code
 function archive.writer(target, opts)
-    return new_writer(target, opts)
+  return new_writer(target, opts)
 end
 
-local CREATE = {format = true, level = true, base = true, mtime = true, follow = true, filter = true}
+local CREATE = { format = true, level = true, base = true, mtime = true, follow = true, filter = true }
 
 ---Writes an archive at `path` (its format from the extension or
 ---`opts.format`) holding `paths` (files, links and directories, walked in
@@ -167,86 +170,86 @@ local CREATE = {format = true, level = true, base = true, mtime = true, follow =
 ---@return string? message
 ---@return string? code
 function archive.create(out, paths, opts)
-    if type(out) ~= "string" then error("bad argument #1 to 'archive.create' (string expected)", 2) end
-    if type(paths) ~= "table" then error("bad argument #2 to 'archive.create' (a list of paths expected)", 2) end
-    opts = opts or {}
-    if type(opts) ~= "table" then error("bad argument #3 to 'archive.create' (options: a table expected)", 2) end
-    for key in pairs(opts) do
-        if not CREATE[key] then error(("bad argument #3 to 'archive.create' (unknown option '%s')"):format(tostring(key)), 2) end
+  if type(out) ~= "string" then error("bad argument #1 to 'archive.create' (string expected)", 2) end
+  if type(paths) ~= "table" then error("bad argument #2 to 'archive.create' (a list of paths expected)", 2) end
+  opts = opts or {}
+  if type(opts) ~= "table" then error("bad argument #3 to 'archive.create' (options: a table expected)", 2) end
+  for key in pairs(opts) do
+    if not CREATE[key] then error(("bad argument #3 to 'archive.create' (unknown option '%s')"):format(tostring(key)), 2) end
+  end
+  if opts.filter ~= nil and type(opts.filter) ~= "function" then
+    error("bad argument #3 to 'archive.create' (filter: a function expected)", 2)
+  end
+  local base = assert(fs.absolute(opts.base or "."))
+  local names = {}
+  for i, p in ipairs(paths) do
+    if type(p) ~= "string" then error(("bad argument #2 to 'archive.create' (paths[%d]: a string expected)"):format(i), 2) end
+    local rel = path.relative(base, assert(fs.absolute(p)))
+    if not rel or rel == ".." or rel:sub(1, 3) == "../" then
+      error(("archive.create: %q is outside base %q"):format(p, base), 2)
     end
-    if opts.filter ~= nil and type(opts.filter) ~= "function" then
-        error("bad argument #3 to 'archive.create' (filter: a function expected)", 2)
-    end
-    local base = assert(fs.absolute(opts.base or "."))
-    local names = {}
+    names[i] = rel == "." and "" or rel
+  end
+  local w, message, code = new_writer(out, { format = opts.format, level = opts.level })
+  if not w then return nil, message, code end
+  -- Never the output itself, nor its temporary, however their paths are
+  -- spelled: by device and inode.
+  local function id_of(p)
+    local info = fs.lstat(p)
+    return info and (tostring(info.device) .. ":" .. tostring(info.inode))
+  end
+  local outputs = {}
+  for _, p in ipairs({ w.out.temp, out }) do
+    local id = id_of(p)
+    if id then outputs[id] = true end
+  end
+  local meta = { mtime = opts.mtime, follow = opts.follow }
+  local function add(name, abs, kind)
+    if kind == "fifo" or kind == "socket" or kind == "char" or kind == "block" then return true end
+    if outputs[id_of(abs)] then return true end
+    return w:add_file(name, abs, meta)
+  end
+  local function walk()
     for i, p in ipairs(paths) do
-        if type(p) ~= "string" then error(("bad argument #2 to 'archive.create' (paths[%d]: a string expected)"):format(i), 2) end
-        local rel = path.relative(base, assert(fs.absolute(p)))
-        if not rel or rel == ".." or rel:sub(1, 3) == "../" then
-            error(("archive.create: %q is outside base %q"):format(p, base), 2)
+      local abs = assert(fs.absolute(p))
+      local info, m, c = (opts.follow and fs.stat or fs.lstat)(abs)
+      if not info then return nil, m, c end
+      local name = names[i]
+      if name ~= "" and (not opts.filter or opts.filter(name)) then
+        local ok
+        ok, m, c = add(name, abs, info.type)
+        if not ok then return nil, m, c end
+      end
+      if info.type == "dir" and (name == "" or not opts.filter or opts.filter(name)) then
+        for entry in fs.walk(abs, { follow = opts.follow }) do
+          if entry.err then return nil, entry.err, entry.code end
+          local rel = path.relative(base, entry.path) or entry.path
+          if opts.filter and not opts.filter(rel) then
+            if entry.type == "dir" then entry:skip() end
+          else
+            local ok
+            ok, m, c = add(rel, entry.path, entry.type)
+            if not ok then return nil, m, c end
+          end
         end
-        names[i] = rel == "." and "" or rel
+      end
     end
-    local w, message, code = new_writer(out, {format = opts.format, level = opts.level})
-    if not w then return nil, message, code end
-    -- Never the output itself, nor its temporary, however their paths are
-    -- spelled: by device and inode.
-    local function id_of(p)
-        local info = fs.lstat(p)
-        return info and (tostring(info.device) .. ":" .. tostring(info.inode))
-    end
-    local outputs = {}
-    for _, p in ipairs({w.out.temp, out}) do
-        local id = id_of(p)
-        if id then outputs[id] = true end
-    end
-    local meta = {mtime = opts.mtime, follow = opts.follow}
-    local function add(name, abs, kind)
-        if kind == "fifo" or kind == "socket" or kind == "char" or kind == "block" then return true end
-        if outputs[id_of(abs)] then return true end
-        return w:add_file(name, abs, meta)
-    end
-    local function walk()
-        for i, p in ipairs(paths) do
-            local abs = assert(fs.absolute(p))
-            local info, m, c = (opts.follow and fs.stat or fs.lstat)(abs)
-            if not info then return nil, m, c end
-            local name = names[i]
-            if name ~= "" and (not opts.filter or opts.filter(name)) then
-                local ok
-                ok, m, c = add(name, abs, info.type)
-                if not ok then return nil, m, c end
-            end
-            if info.type == "dir" and (name == "" or not opts.filter or opts.filter(name)) then
-                for entry in fs.walk(abs, {follow = opts.follow}) do
-                    if entry.err then return nil, entry.err, entry.code end
-                    local rel = path.relative(base, entry.path) or entry.path
-                    if opts.filter and not opts.filter(rel) then
-                        if entry.type == "dir" then entry:skip() end
-                    else
-                        local ok
-                        ok, m, c = add(rel, entry.path, entry.type)
-                        if not ok then return nil, m, c end
-                    end
-                end
-            end
-        end
-        return true
-    end
-    -- A writer or a filter that raises leaves no temporary behind.
-    local ran, ok, m, c = pcall(walk)
-    if not ran then
-        w:close()
-        error(ok, 0)
-    end
-    if not ok then
-        w:close()
-        return nil, m, c
-    end
-    -- To a path, finish gives true (or nil, message, code).
-    local done, message, code = w:finish()
-    if not done then return nil, message, code end
     return true
+  end
+  -- A writer or a filter that raises leaves no temporary behind.
+  local ran, ok, m, c = pcall(walk)
+  if not ran then
+    w:close()
+    error(ok, 0)
+  end
+  if not ok then
+    w:close()
+    return nil, m, c
+  end
+  -- To a path, finish gives true (or nil, message, code).
+  local done, message, code = w:finish()
+  if not done then return nil, message, code end
+  return true
 end
 
 return archive

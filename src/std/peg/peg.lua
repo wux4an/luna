@@ -15,15 +15,17 @@ core.re_source = nil
 local chunk = assert(loadstring(source, "=lpeg/re.lua"))
 local sandbox = {}
 sandbox._G = sandbox
-setmetatable(sandbox, {__index = function(_, key)
+setmetatable(sandbox, {
+  __index = function(_, key)
     if key == "require" then
-        return function(name)
-            if name ~= "lpeg" then error("re.lua requires only lpeg", 2) end
-            return core
-        end
+      return function(name)
+        if name ~= "lpeg" then error("re.lua requires only lpeg", 2) end
+        return core
+      end
     end
     return _G[key]
-end})
+  end,
+})
 setfenv(chunk, sandbox)
 peg.re = chunk()
 

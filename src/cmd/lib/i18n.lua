@@ -9,9 +9,9 @@ local i18n = require("@std.i18n")
 -- adding its file.
 local catalogs = {}
 for name in pairs(package.preload) do
-    local lang = name:match("^luna%.i18n%.([%w%-_]+)$")
-    if lang then catalogs[lang] = require(name) end
+  local lang = name:match("^luna%.i18n%.([%w%-_]+)$")
+  if lang then catalogs[lang] = require(name) end
 end
 
 local chosen = os.getenv("LUNA_LANG")
-return i18n.new(catalogs, {locale = (chosen and chosen ~= "") and {chosen} or i18n.locale()})
+return i18n.new(catalogs, { locale = (chosen and chosen ~= "") and { chosen } or i18n.locale() })

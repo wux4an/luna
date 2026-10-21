@@ -2,8 +2,8 @@
 -- (docs/specs/std-yaml.md). libyaml's event parser (the native core
 -- src/std/yaml/native.c, @std.yaml.native) with YAML 1.2's Core Schema,
 -- anchors that share tables, merge keys and several documents.
-local core = require("@std.yaml.native")
 local encoding = require("@std.encoding")
+local core = require("@std.yaml.native")
 require("@std.int64") -- integers beyond 2^53 are int64 values
 
 ---@class std.yaml
@@ -34,45 +34,45 @@ local ARRAY = {}
 ---@param t? table
 ---@return table
 function yaml.array(t)
-    if t == nil then t = {} end
-    if type(t) ~= "table" then
-        error(("bad argument #1 to 'array' (table expected, got %s)"):format(type(t)), 2)
-    end
-    local mt = getmetatable(t)
-    if mt ~= nil and mt ~= ARRAY then error("yaml.array: the table already has a metatable", 2) end
-    return setmetatable(t, ARRAY)
+  if t == nil then t = {} end
+  if type(t) ~= "table" then
+    error(("bad argument #1 to 'array' (table expected, got %s)"):format(type(t)), 2)
+  end
+  local mt = getmetatable(t)
+  if mt ~= nil and mt ~= ARRAY then error("yaml.array: the table already has a metatable", 2) end
+  return setmetatable(t, ARRAY)
 end
 
 local function check_string(value, n, func)
-    if type(value) ~= "string" then
-        error(("bad argument #%d to '%s' (string expected, got %s)"):format(n, func, type(value)), 3)
-    end
+  if type(value) ~= "string" then
+    error(("bad argument #%d to '%s' (string expected, got %s)"):format(n, func, type(value)), 3)
+  end
 end
 
 local function check_opts(opts, func)
-    if opts == nil then return {} end
-    if type(opts) ~= "table" then
-        error(("bad argument #2 to '%s' (table expected, got %s)"):format(func, type(opts)), 3)
-    end
-    if opts.tags ~= nil and type(opts.tags) ~= "table" then error(func .. ": opts.tags must be a table", 3) end
-    return opts
+  if opts == nil then return {} end
+  if type(opts) ~= "table" then
+    error(("bad argument #2 to '%s' (table expected, got %s)"):format(func, type(opts)), 3)
+  end
+  if opts.tags ~= nil and type(opts.tags) ~= "table" then error(func .. ": opts.tags must be a table", 3) end
+  return opts
 end
 
 -- The handler of tags the core does not know: `!!binary`, then
 -- `opts.tags`. Returns true, value or false, message.
 local function tag_handler(opts)
-    local tags = opts.tags or {}
-    return function(tag, value)
-        local convert = tags[tag]
-        if convert then return true, convert(value) end
-        if tag == "!!binary" then
-            if type(value) ~= "string" then return false, "!!binary on a collection" end
-            local bytes = encoding.base64.decode((value:gsub("%s", "")))
-            if not bytes then return false, "invalid !!binary value" end
-            return true, bytes
-        end
-        return false, "unknown tag " .. tag
+  local tags = opts.tags or {}
+  return function(tag, value)
+    local convert = tags[tag]
+    if convert then return true, convert(value) end
+    if tag == "!!binary" then
+      if type(value) ~= "string" then return false, "!!binary on a collection" end
+      local bytes = encoding.base64.decode((value:gsub("%s", "")))
+      if not bytes then return false, "invalid !!binary value" end
+      return true, bytes
     end
+    return false, "unknown tag " .. tag
+  end
 end
 
 --- Decodes the first document of a YAML text. Types follow YAML 1.2's
@@ -91,9 +91,9 @@ end
 ---@return string? err
 ---@return string? code a stable error code (docs/specs/std-conventions.md)
 function yaml.decode(text, opts)
-    check_string(text, 1, "decode")
-    opts = check_opts(opts, "decode")
-    return core.decode(text, false, yaml.null, ARRAY, tag_handler(opts))
+  check_string(text, 1, "decode")
+  opts = check_opts(opts, "decode")
+  return core.decode(text, false, yaml.null, ARRAY, tag_handler(opts))
 end
 
 --- Decodes every document of a YAML stream (separated by `---`), as a
@@ -108,22 +108,22 @@ end
 ---@return string? err
 ---@return string? code a stable error code (docs/specs/std-conventions.md)
 function yaml.decode_all(text, opts)
-    check_string(text, 1, "decode_all")
-    opts = check_opts(opts, "decode_all")
-    return core.decode(text, true, yaml.null, ARRAY, tag_handler(opts))
+  check_string(text, 1, "decode_all")
+  opts = check_opts(opts, "decode_all")
+  return core.decode(text, true, yaml.null, ARRAY, tag_handler(opts))
 end
 
 local function indent_of(opts, func)
-    if opts == nil then return 2 end
-    if type(opts) ~= "table" then
-        error(("bad argument #2 to '%s' (table expected, got %s)"):format(func, type(opts)), 3)
-    end
-    local indent = opts.indent
-    if indent == nil then return 2 end
-    if type(indent) ~= "number" or indent ~= math.floor(indent) or indent < 2 or indent > 9 then
-        error(func .. ": opts.indent must be an integer from 2 to 9", 3)
-    end
-    return indent
+  if opts == nil then return 2 end
+  if type(opts) ~= "table" then
+    error(("bad argument #2 to '%s' (table expected, got %s)"):format(func, type(opts)), 3)
+  end
+  local indent = opts.indent
+  if indent == nil then return 2 end
+  if type(indent) ~= "number" or indent ~= math.floor(indent) or indent < 2 or indent > 9 then
+    error(func .. ": opts.indent must be an integer from 2 to 9", 3)
+  end
+  return indent
 end
 
 --- Writes a value as block-style YAML: keys sorted (null, numbers,
@@ -144,7 +144,7 @@ end
 ---@param opts? std.yaml.encode_options
 ---@return string
 function yaml.encode(value, opts)
-    return core.encode(value, false, indent_of(opts, "encode"), yaml.null, ARRAY)
+  return core.encode(value, false, indent_of(opts, "encode"), yaml.null, ARRAY)
 end
 
 --- Writes several documents, each after `---`.
@@ -156,10 +156,10 @@ end
 ---@param opts? std.yaml.encode_options
 ---@return string
 function yaml.encode_all(documents, opts)
-    if type(documents) ~= "table" then
-        error(("bad argument #1 to 'encode_all' (table expected, got %s)"):format(type(documents)), 2)
-    end
-    return core.encode(documents, true, indent_of(opts, "encode_all"), yaml.null, ARRAY)
+  if type(documents) ~= "table" then
+    error(("bad argument #1 to 'encode_all' (table expected, got %s)"):format(type(documents)), 2)
+  end
+  return core.encode(documents, true, indent_of(opts, "encode_all"), yaml.null, ARRAY)
 end
 
 ---@class std.yaml.encode_options

@@ -12,8 +12,8 @@ local test = require("@std.test")
 
 local LUNA = os.getenv("LUNA") or assert(env.executable())
 local ZONEINFO = "build/tzdata/zoneinfo"
-local ZONES = {"America/New_York", "Europe/Madrid", "Australia/Lord_Howe", "Asia/Kathmandu", "America/Sao_Paulo",
-               "Africa/Casablanca", "Pacific/Chatham", "America/Santiago", "Europe/Dublin", "Asia/Tehran"}
+local ZONES = { "America/New_York", "Europe/Madrid", "Australia/Lord_Howe", "Asia/Kathmandu", "America/Sao_Paulo",
+  "Africa/Casablanca", "Pacific/Chatham", "America/Santiago", "Europe/Dublin", "Asia/Tehran" }
 
 local HELPER = [[
 #include <stdio.h>
@@ -32,42 +32,43 @@ int main(void) {
 ]]
 
 test("offsets, DST flags and abbreviations agree with musl's localtime", function()
-    assert(fs.is_dir(ZONEINFO), "build/tzdata/zoneinfo missing: build with xmake, run from the root")
-    local dir = assert(fs.temp_dir())
-    assert(fs.write(dir .. "/helper.c", HELPER))
-    assert(process.run({LUNA, "cc", "-O2", "-o", dir .. "/helper", dir .. "/helper.c"}))
-    local mismatches = {}
-    for _, name in ipairs(ZONES) do
-        local zone = assert(datetime.zone(name))
-        -- Instants: around every transition, and the first of each month.
-        local instants = {}
-        for _, t in ipairs(zone.data.times) do
-            if t > -2208988800 and t < 4102444800 then
-                instants[#instants + 1] = t - 1
-                instants[#instants + 1] = t
-            end
-        end
-        local month = datetime.datetime({year = 1900, month = 1, day = 1}, "UTC")
-        while month.year < 2100 do
-            instants[#instants + 1] = month:timestamp()
-            month = month:add({months = 1})
-        end
-        local input = {}
-        for i, t in ipairs(instants) do input[i] = ("%d"):format(t) end
-        local tz = fs.realpath(ZONEINFO) .. "/" .. name
-        local result = assert(process.run({dir .. "/helper"}, {stdin = table.concat(input, "\n") .. "\n", env = {TZ = tz}}))
-        for line in result.stdout:gmatch("[^\n]+") do
-            local t, offset, dst, abbr = line:match("^(%-?%d+) (%-?%d+) (%d) (.+)$")
-            t, offset = tonumber(t), tonumber(offset)
-            local ours = datetime.from_timestamp(t, zone)
-            local _, our_abbr, our_dst = zone:at(t)
-            if ours.offset ~= offset or our_abbr ~= abbr or our_dst ~= (dst == "1") then
-                mismatches[#mismatches + 1] = ("%s %d: musl %d %s %s, ours %d %s %s"):format(name, t, offset, dst,
-                    abbr, ours.offset, tostring(our_dst), our_abbr)
-                if #mismatches > 20 then break end
-            end
-        end
+  assert(fs.is_dir(ZONEINFO), "build/tzdata/zoneinfo missing: build with xmake, run from the root")
+  local dir = assert(fs.temp_dir())
+  assert(fs.write(dir .. "/helper.c", HELPER))
+  assert(process.run({ LUNA, "cc", "-O2", "-o", dir .. "/helper", dir .. "/helper.c" }))
+  local mismatches = {}
+  for _, name in ipairs(ZONES) do
+    local zone = assert(datetime.zone(name))
+    -- Instants: around every transition, and the first of each month.
+    local instants = {}
+    for _, t in ipairs(zone.data.times) do
+      if t > -2208988800 and t < 4102444800 then
+        instants[#instants + 1] = t - 1
+        instants[#instants + 1] = t
+      end
     end
-    fs.remove(dir, {recursive = true})
-    test.eq(mismatches, {})
+    local month = datetime.datetime({ year = 1900, month = 1, day = 1 }, "UTC")
+    while month.year < 2100 do
+      instants[#instants + 1] = month:timestamp()
+      month = month:add({ months = 1 })
+    end
+    local input = {}
+    for i, t in ipairs(instants) do input[i] = ("%d"):format(t) end
+    local tz = fs.realpath(ZONEINFO) .. "/" .. name
+    local result = assert(process.run({ dir .. "/helper" },
+      { stdin = table.concat(input, "\n") .. "\n", env = { TZ = tz } }))
+    for line in result.stdout:gmatch("[^\n]+") do
+      local t, offset, dst, abbr = line:match("^(%-?%d+) (%-?%d+) (%d) (.+)$")
+      t, offset = tonumber(t), tonumber(offset)
+      local ours = datetime.from_timestamp(t, zone)
+      local _, our_abbr, our_dst = zone:at(t)
+      if ours.offset ~= offset or our_abbr ~= abbr or our_dst ~= (dst == "1") then
+        mismatches[#mismatches + 1] = ("%s %d: musl %d %s %s, ours %d %s %s"):format(name, t, offset, dst,
+          abbr, ours.offset, tostring(our_dst), our_abbr)
+        if #mismatches > 20 then break end
+      end
+    end
+  end
+  fs.remove(dir, { recursive = true })
+  test.eq(mismatches, {})
 end)

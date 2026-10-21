@@ -7,11 +7,11 @@ local test = require("@std.test")
 local CASES = dofile("tests/std/pattern_cases.lua")
 
 test("embed.files matches the shared cases", function()
-    for _, case in ipairs(CASES) do
-        local files = embed.files("pattern_data/" .. case[1])
-        local found = {}
-        for _, p in ipairs(files:paths()) do found[#found + 1] = p:sub(#"pattern_data/" + 1) end
-        table.sort(found)
-        test.eq(found, case[2], case[1])
-    end
+  for _, case in ipairs(CASES) do
+    local files = embed.files("pattern_data/" .. case[1])
+    local found = {}
+    for _, p in ipairs(files:paths()) do found[#found + 1] = p:sub(#"pattern_data/" + 1) end
+    table.sort(found)
+    test.eq(found, case[2], case[1])
+  end
 end)
