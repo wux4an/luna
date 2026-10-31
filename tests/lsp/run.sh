@@ -1,0 +1,16 @@
+#!/bin/sh
+# Tests of `luna lsp` (docs/specs/luna-lsp.md): tests/lsp/*_test.lua with
+# `luna test`, an empty environment and a client of our own
+# (lib/client.lua); each server has a cache of its own. 300 s a file, as
+# each starts LuaLS several times.
+# Usage: xmake smoke lsp   (or sh tests/lsp/run.sh). LUNA=<path> tests another binary.
+set -u
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+luna="${LUNA:-$root/luna}"
+cd "$root"
+
+if env -i LUNA="$luna" "$luna" test --timeout 300 tests/lsp; then
+    echo; echo "all lsp tests passed"
+else
+    echo; echo "lsp test(s) failed"; exit 1
+fi

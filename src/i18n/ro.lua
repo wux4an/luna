@@ -20,6 +20,8 @@ return {
   ["Copy and transform object files"] = "Copiază și transformă fișiere obiect",
   ["Create a project (Luna.toml, src/, tests/)"] = "Creează un proiect (Luna.toml, src/, tests/)",
   ["Create and modify static libraries"] = "Creează și modifică biblioteci statice",
+  ["Diagnostics are luna lint's (codes, levels, Luna.toml's [lint]) and formatting is luna fmt's. See docs/editors.md for each editor's configuration."] =
+  "Diagnosticele sunt cele ale luna lint (coduri, niveluri, [lint] din Luna.toml), iar formatarea e cea a luna fmt. Vezi docs/editors.md pentru fiecare editor.",
   ["Display the structure of an ELF file"] = "Afișează structura unui fișier ELF",
   ["Drop-in tools (same arguments as their LLVM/binutils counterparts)"] =
   "Unelte integrate (aceleași argumente ca echivalentele LLVM/binutils)",
@@ -37,6 +39,7 @@ return {
   ["Remove symbols and debug information"] = "Elimină simbolurile și depanarea",
   ["Run a Lua script, or the project's entry"] = "Rulează un script Lua, sau intrarea proiectului",
   ["Run the tests (@std.test)"] = "Rulează testele (@std.test)",
+  ["Serve editors: LuaLS with luna's lints and style"] = "Servește editoarele: LuaLS cu lint-urile și stilul luna",
   ["Show the version (also -V, --version)"] = "Afișează versiunea (și -V, --version)",
   ["Silence one place with a comment: ---@diagnostic disable-next-line: <name>. Levels for the project go in Luna.toml's [lint.levels]."] =
   "Tăceți un loc cu un comentariu: ---@diagnostic disable-next-line: <name>. Nivelurile proiectului în [lint.levels] din Luna.toml.",
@@ -47,6 +50,9 @@ return {
   ["Without an input file, builds the project (the nearest Luna.toml upwards): entry, output directory, optimization and targets come from its [build] section, and the options override them."] =
   "Fără fișier de intrare, compilează proiectul (cel mai apropiat Luna.toml în sus): intrarea, directorul de ieșire, optimizarea și țintele vin din secțiunea [build], iar opțiunile le înlocuiesc.",
   ["`{name}` ({group}): `luna --explain {code}`"] = "`{name}` ({group}): `luna --explain {code}`",
+  ["a message has a bad Content-Length: {value}"] = "un mesaj are un Content-Length greșit: {value}",
+  ["a message has no Content-Length header"] = "un mesaj nu are antetul Content-Length",
+  ["a message's header is too long"] = "antetul unui mesaj e prea lung",
   ["a project in ./hello"] = "un proiect în ./hello",
   ["a script and its arguments"] = "un script și argumentele lui",
   ["a small binary of app.lua"] = "un binar mic din app.lua",
@@ -102,6 +108,7 @@ return {
   ["luna lint: fixed {count} problem(s) in {files} file(s)"] = "luna lint: {count} corecturi în {files} fișiere",
   ["luna lint: {errors} error(s), {warnings} warning(s) in {files} file(s)"] =
   "luna lint: {errors} erori, {warnings} avertismente în {files} fișiere",
+  ["luna lsp: LuaLS stopped; restart the language server"] = "luna lsp: LuaLS s-a oprit; repornește serverul de limbaj",
   ["luna's language: en, es, pt, fr, it, ro, ca (default: LANG)"] =
   "limba lui luna: en, es, pt, fr, it, ro, ca (implicit: LANG)",
   ["make a lint, a code or a group an error (-D warnings: every warning)"] =
@@ -164,6 +171,10 @@ return {
   ["show each step and each compiler command"] = "arată fiecare pas și comandă de compilare",
   ["signal {signal}"] = "semnalul {signal}",
   ["src/, every warning an error (for CI)"] = "src/, orice avertisment e eroare (CI)",
+  ["started by the editor, which talks to it over stdin and stdout"] =
+  "pornit de editor, care îi vorbește prin stdin și stdout",
+  ["talk over stdin and stdout (the default; editors' clients add it)"] =
+  "vorbește prin stdin și stdout (implicit; editoarele îl adaugă)",
   ["target not installed: {triple} (missing {path})"] = "țintă neinstalată: {triple} (lipsește {path})",
   ["test files and directories (default: the project's [test] paths, or .)"] =
   "fișiere și directoare de test (implicit: paths din [test], sau .)",
