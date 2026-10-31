@@ -11,18 +11,6 @@ local t = require("luna.cmd.lib.i18n")
 local from_cwd = require("luna.cmd.lib.paths").from_cwd
 local ui = require("luna.cmd.lib.ui")
 
--- Why a file was left alone: its code and its message (literal texts for
--- the catalogs' check).
-local PROBLEMS = {
-  parse = { "E0901", function(path) return t("{path}: does not parse: left as it is", { path = path }) end },
-  broken = { "E0902", function(path)
-    return t("{path}: formatted, it would not compile or would do something else: left as it is", { path = path })
-  end },
-  unstable = { "E0903", function(path)
-    return t("{path}: formatting it again kept changing it: left as it is", { path = path })
-  end },
-}
-
 -- Writes `text` over `file` (through a link, its target), which held
 -- `original` when it was read: "changed" when it holds something else
 -- now (saved while luna formatted it), nil and a message when it cannot
@@ -54,7 +42,7 @@ local function stdin(options, luna, check)
   if not results then ui.fail("fmt", err, "E0002") end
   local result = results[file]
   if result.status == "unreadable" then ui.fail("fmt", result.message, "E0001") end
-  local problem = PROBLEMS[result.status]
+  local problem = format.problem(result.status, "-")
   local formatted = problem and text or format.final(result, luna)
   if check then
     if formatted ~= text then io.stdout:write("-\n") end
@@ -63,7 +51,7 @@ local function stdin(options, luna, check)
   end
   io.stdout:flush()
   if problem then
-    ui.error(problem[2]("-"), problem[1])
+    ui.error(problem.message, problem.code)
     os.exit(1)
   end
   if check and formatted ~= text then os.exit(1) end
@@ -138,13 +126,13 @@ local function fmt(options)
   local changed, problems = 0, 0
   for _, file in ipairs(files) do
     local result = results[file]
-    local problem = PROBLEMS[result.status]
+    local problem = format.problem(result.status, from_cwd(file))
     if result.status == "unreadable" then
       problems = problems + 1
       ui.error(from_cwd(file) .. ": " .. tostring(result.message), "E0001")
     elseif problem then
       problems = problems + 1
-      ui.error(problem[2](from_cwd(file)), problem[1])
+      ui.error(problem.message, problem.code)
     else
       local text = format.final(result, luna)
       if text ~= result.original then
