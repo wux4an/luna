@@ -404,7 +404,7 @@ end
 ---@field close_stdin fun(self: std.process.child): true the program sees the end of its input
 ---@field read fun(self: std.process.child, n?: integer, timeout?: number): string?, string?, string? from stdout = "pipe": up to n bytes, waiting at most timeout seconds (then nil, message, "timeout"); nil at the end
 ---@field lines fun(self: std.process.child): fun(): string? the lines of stdout = "pipe" (raises on a read error)
----@field wait fun(self: std.process.child, timeout?: number): std.process.result?, string?, string? `timeout` if still running then
+---@field wait fun(self: std.process.child, timeout?: number): std.process.result?, string?, string? at most `timeout` seconds (0: only asks), then nil, message, `timeout` if still running
 ---@field kill fun(self: std.process.child, signal?: string|integer): true?, string?, string? "TERM" by default
 ---@field running fun(self: std.process.child): boolean
 
