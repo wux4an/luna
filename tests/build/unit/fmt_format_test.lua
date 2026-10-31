@@ -70,6 +70,15 @@ test("a result that is not the same program is refused: broken", function()
   fs.remove(dir, { recursive = true })
 end)
 
+test("a file Lua 5.1 does not compile is left alone, even when the formatter accepts it: parse", function()
+  -- EmmyLuaCodeStyle formats an unclosed string by dropping what follows it.
+  local dir, list = files({ ["a.lua"] = 'local s = "x\nlocal  t=s"\n', ["b.lua"] = "goto x\n::x::\n" })
+  local results = assert(format.files(list, DEFAULT))
+  test.eq(results[list[1]], { status = "parse", original = 'local s = "x\nlocal  t=s"\n' })
+  test.eq(results[list[2]].status, "parse", "Lua 5.2's goto")
+  fs.remove(dir, { recursive = true })
+end)
+
 test("a shebang stays; a file that cannot be read is unreadable, the others are formatted", function()
   local dir, list = files({ ["a.lua"] = "#!/usr/bin/env luna\nlocal x=1\nprint(x)\n" })
   list[#list + 1] = dir .. "/missing.lua"
