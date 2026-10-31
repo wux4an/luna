@@ -33,7 +33,7 @@ local SEVERITY = { deny = 1, warn = 2 }
 -- Whether a file is under [lint].exclude.
 local function is_excluded(ws, uri)
   local root, lint = ws.root, ws.project and ws.project.lint
-  local file = workspace.path(uri)
+  local file = workspace.real(uri)
   if not (root and lint and lint.exclude and file and file:sub(1, #root + 1) == root .. "/") then return false end
   return excluded(file:sub(#root + 2), lint.exclude)
 end

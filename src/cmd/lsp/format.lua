@@ -16,7 +16,7 @@ local lsp_format = {}
 ---@param uri string
 ---@return boolean
 function lsp_format.applies(ws, uri)
-  local file = workspace.path(uri)
+  local file = workspace.real(uri)
   if not file or not file:match("%.lua$") then return false end
   local root, fmt = ws.root, ws.project and ws.project.fmt
   if root and fmt and fmt.exclude and file:sub(1, #root + 1) == root .. "/" then
