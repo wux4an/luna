@@ -665,3 +665,28 @@ test("a template is never formatted", function()
     test.eq(c:stop(), 0)
   end)
 end)
+
+test("LuaLS's actions that change its settings change them for the session only: nothing is written", function()
+  with_server(LINTED, function(c, dir, cache)
+    c:initialize()
+    local uri = c:open("src/main.lua")
+    local list = c:diagnostics(uri, function(l) return find(l, "L1001") and find(l, "L3001") end)
+    local ran = 0
+    for _, code in ipairs({ "L1001", "L3001" }) do
+      for _, a in ipairs(actions(c, uri, find(list, code))) do
+        if a.command and a.command.command:find("setConfig", 1, true) then
+          local r = c:request("workspace/executeCommand",
+            { command = a.command.command, arguments = a.command.arguments })
+          test.eq(r.error, nil)
+          ran = ran + 1
+        end
+      end
+    end
+    test.ok(ran >= 2, "the actions that mark a global and disable a lint ran")
+    -- They apply: undefined_name is a global now.
+    c:diagnostics(uri, function(l) return not find(l, "L1001") end)
+    test.eq(c:stop(), 0)
+    test.eq(fs.is_file(dir .. "/.luarc.json"), false)
+    test.eq(fs.is_file(dir .. "/.luarc.jsonc"), false)
+  end)
+end)

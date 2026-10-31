@@ -102,6 +102,16 @@ function OnSetText(uri, text)
   return diffs
 end
 
+-- LuaLS changes its settings for some actions (mark a global, disable a
+-- lint in the workspace, a library's settings) by writing them into the
+-- project's .luarc.json, the settings file luna gave it, or the editor's
+-- settings. luna writes nothing into a project and its settings come
+-- from Luna.toml: such changes hold in memory, for the session.
+local client = require("client")
+local set_config = client.setConfig
+---@diagnostic disable-next-line: duplicate-set-field, redundant-parameter
+function client.setConfig(changes) return set_config(changes, true) end
+
 -- luna's own lints (docs/specs/luna-lint.md): each a module of
 -- diagnostics/ next to this file, with a default severity and file status
 -- and a name `---@diagnostic` comments know. Their level is luna's:
