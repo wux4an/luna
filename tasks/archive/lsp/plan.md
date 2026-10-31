@@ -1,6 +1,6 @@
 # Plan: `luna lsp`
 
-Spec: [`docs/specs/luna-lsp.md`](../../docs/specs/luna-lsp.md). Tasks: [`todo.md`](todo.md).
+Spec: [`docs/specs/luna-lsp.md`](../../../docs/specs/luna-lsp.md). Tasks: [`todo.md`](todo.md).
 
 ## Order
 
