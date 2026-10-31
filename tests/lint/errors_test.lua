@@ -65,6 +65,7 @@ local WITHOUT = {
   E0199 = "no Lua 5.1 syntax message falls outside the known ones (classify's unit test covers it)",
   E0217 = "running out of memory takes too long for a test",
   E0113 = "newer syntax is found by luna lint (LuaLS with Lua 5.1), not by the parser's message",
+  E0114 = "luna lsp reports it for a template (tests/lsp/); a program gets @std.template's own error",
 }
 
 local function run(code, source)

@@ -93,6 +93,14 @@ function Documents:text(uri)
   return doc and doc.text
 end
 
+---The byte offset (1-based) of LSP's `position` in `text`.
+---@param text string
+---@param position {line: integer, character: integer}
+---@return integer
+function Documents:offset(text, position)
+  return offset(self, text, position)
+end
+
 ---The text of `uri` in `range`, or nil when it is not open.
 ---@param uri string
 ---@param range {start: table, ["end"]: table}

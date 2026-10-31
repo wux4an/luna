@@ -536,7 +536,7 @@ test("a template: hover on a declared helper and on an input shows their types",
   end)
 end)
 
-test("a template that does not translate gives LuaLS nothing to say about its HTML", function()
+test("a template that does not translate: LuaLS says nothing about its HTML", function()
   local broken = "<p>Hello <%= name\n<div class='x'>\n"
   with_server({ ["Luna.toml"] = LINTED["Luna.toml"], ["views/broken.lt"] = broken, ["src/main.lua"] = "local u = 1\n" },
     function(c)
@@ -545,7 +545,10 @@ test("a template that does not translate gives LuaLS nothing to say about its HT
       local main = c:open("src/main.lua")
       c:diagnostics(main, has("L3001")) -- LuaLS has diagnosed by then
       c:request("textDocument/hover", { textDocument = { uri = uri }, position = { line = 0, character = 1 } })
-      for _, list in ipairs(c.seen_diagnostics[uri] or {}) do test.eq(list, {}) end
+      -- Only luna's own error (E0114), nothing of LuaLS's.
+      for _, list in ipairs(c.seen_diagnostics[uri] or {}) do
+        for _, d in ipairs(list) do test.eq(d.code, "E0114") end
+      end
       test.eq(c:stop(), 0)
     end)
 end)
@@ -576,5 +579,89 @@ test("the translator gives the same chunk in LuaLS (Lua 5.5) as in luna (5.1)", 
     end
     local result = assert(luals.run_script(script, files))
     test.eq(result.stdout, table.concat(expected), result.stderr)
+  end)
+end)
+
+test("a template's own error (E0114) as it is typed, gone once fixed", function()
+  with_server({ ["Luna.toml"] = LINTED["Luna.toml"], ["views/page.lt"] = "<p><%= name %></p>\n" }, function(c)
+    c:initialize()
+    local uri = c:open("views/page.lt", nil, "lua-template")
+    c:notify("textDocument/didChange", {
+      textDocument = { uri = uri, version = 2 }, contentChanges = { { text = "<p>\n<%= name </p>\n" } },
+    })
+    local d = find(c:diagnostics(uri, has("E0114")), "E0114")
+    test.eq({ d.range.start.line, d.severity, d.source }, { 1, 1, "luna" })
+    test.ok(d.message:find("unclosed <%=", 1, true), d.message)
+    c:notify("textDocument/didChange", {
+      textDocument = { uri = uri, version = 3 }, contentChanges = { { text = "<p>\n<%= name %></p>\n" } },
+    })
+    c:diagnostics(uri, function(l) return not find(l, "E0114") end)
+    test.eq(c:stop(), 0)
+  end)
+end)
+
+test("a template: requests outside its code get nothing, inside they reach LuaLS; no semantic tokens", function()
+  with_server({ ["Luna.toml"] = LINTED["Luna.toml"], ["views/page.lt"] = PAGE }, function(c)
+    c:initialize()
+    local uri = c:open("views/page.lt", nil, "lua-template")
+    local inside = c:ask("textDocument/hover", uri, 4, 8)
+    test.ok(type(inside.result) == "table" and inside.result.contents, require("@std.json").encode(inside))
+    local outside = c:request("textDocument/hover",
+      { textDocument = { uri = uri }, position = { line = 4, character = 1 } })
+    local null = require("@std.json").null
+    test.eq(outside.result, null)
+    local completion = c:request("textDocument/completion", {
+      textDocument = { uri = uri }, position = { line = 4, character = 20 },
+    })
+    test.eq(completion.result, null)
+    local tokens = c:request("textDocument/semanticTokens/full", { textDocument = { uri = uri } })
+    test.eq(tokens.result, null)
+    test.eq(c:stop(), 0)
+  end)
+end)
+
+test("a template: renaming an input touches only its code", function()
+  with_server({ ["Luna.toml"] = LINTED["Luna.toml"], ["views/page.lt"] = PAGE }, function(c)
+    c:initialize()
+    local uri = c:open("views/page.lt", nil, "lua-template")
+    c:ask("textDocument/hover", uri, 4, 8)
+    local response = c:request("textDocument/rename", {
+      textDocument = { uri = uri }, position = { line = 4, character = 8 }, newName = "member",
+    })
+    local edit = response.result or {}
+    local edits = edit.changes and edit.changes[uri] or {}
+    for _, change in ipairs(edit.documentChanges or {}) do
+      if change.textDocument.uri == uri then edits = change.edits end
+    end
+    test.ok(#edits > 0, require("@std.json").encode(response))
+    for _, e in ipairs(edits) do
+      test.eq(e.range.start.line, 4, require("@std.json").encode(e)) -- `user.nmae`, never the first lines
+    end
+    test.eq(c:stop(), 0)
+  end)
+end)
+
+test("a template without declared inputs: its names come from its data, no undefined-global", function()
+  local files = {
+    ["Luna.toml"] = LINTED["Luna.toml"],
+    ["views/plain.lt"] =
+    "<p><%= title %></p>\n<% local unused = 1 %>\n",
+  }
+  with_server(files, function(c)
+    c:initialize()
+    local uri = c:open("views/plain.lt", nil, "lua-template")
+    local list = c:diagnostics(uri, has("L3001"))
+    test.eq(find(list, "L1001"), nil)
+    test.eq(find(list, "L3001").range.start, { line = 1, character = 9 })
+    test.eq(c:stop(), 0)
+  end)
+end)
+
+test("a template is never formatted", function()
+  with_server({ ["Luna.toml"] = LINTED["Luna.toml"], ["views/page.lt"] = "<p><%=   x   %></p>\n" }, function(c)
+    c:initialize()
+    local uri = c:open("views/page.lt", nil, "lua-template")
+    test.eq(formatting(c, uri).result, {})
+    test.eq(c:stop(), 0)
   end)
 end)
