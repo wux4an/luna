@@ -4,6 +4,7 @@
 -- template helpers and the safe parts of the standard library.
 local fs = require("@std.fs")
 local path = require("@std.path")
+local translate = require("@std.template.internal.translate")
 local core = require("@std.template.native")
 
 ---@class std.template
@@ -52,180 +53,23 @@ local STDLIB = {
 -- The template functions every render defines (see run).
 local FUNCTIONS = { include = true, layout = true, escape = true, raw = true }
 
--- Where Lua code of a tag ends in a line comment, the comment rewritten as
--- a long comment, so what follows on the same line is still code. Skips
--- strings and long brackets; leaves malformed code for the compiler.
-local function close_comment(code)
-  local i, n = 1, #code
-  while i <= n do
-    local c = code:sub(i, i)
-    if c == "-" and code:sub(i + 1, i + 1) == "-" then
-      local level = code:match("^%[(=*)%[", i + 2)
-      if level then
-        local close = code:find("]" .. level .. "]", i + 2, true)
-        if not close then return code end
-        i = close + #level + 2
-      else
-        local eol = code:find("\n", i + 2, true)
-        if eol then
-          i = eol + 1
-        else
-          local text = code:sub(i + 2)
-          local eq = ""
-          while (text .. "]"):find("]" .. eq .. "]", 1, true) do eq = eq .. "=" end
-          return code:sub(1, i - 1) .. "--[" .. eq .. "[" .. text .. "]" .. eq .. "]"
-        end
-      end
-    elseif c == '"' or c == "'" then
-      i = i + 1
-      while i <= n do
-        local d = code:sub(i, i)
-        if d == "\\" then i = i + 1 elseif d == c or d == "\n" then break end
-        i = i + 1
-      end
-      i = i + 1
-    elseif c == "[" and code:match("^%[=*%[", i) then
-      local level = code:match("^%[(=*)%[", i)
-      local close = code:find("]" .. level .. "]", i + 2 + #level, true)
-      if not close then return code end
-      i = close + #level + 2
-    else
-      i = i + 1
-    end
-  end
-  return code
-end
-
--- Without the spaces and tabs around a tag's code (line breaks stay).
-local function trim_spaces(s)
-  return (s:gsub("^[ \t]+", ""):gsub("[ \t]+$", ""))
-end
-
-local function line_at(source, pos)
-  local _, count = source:sub(1, pos - 1):gsub("\n", "")
-  return count + 1
-end
-
--- The inputs a template declares: `---@param name type` lines of its
--- first code block (a description goes after `#`). Returns a list of
--- {name, optional, type}, or nil and an error message.
-local function declarations(body, name, line)
-  local params = {}
-  for text in (body .. "\n"):gmatch("(.-)\n") do
-    local param, optional, kind = text:match("^%s*%-%-%-%s*@param%s+([%a_][%w_]*)(%??)%s+(.-)%s*$")
-    if param then
-      kind = kind:gsub("%s*#.*$", "")
-      if kind == "" or kind:find("]]", 1, true) then
-        return nil, ("%s:%d: bad type for input '%s'"):format(name, line, param)
-      end
-      params[#params + 1] = { name = param, optional = optional == "?", type = kind }
-    end
-    line = line + 1
-  end
-  return params
-end
-
--- The first line's prefix: the output functions and the data, and the
--- declared inputs as locals (typed for LuaLS with an inline cast).
-local function preamble(params)
-  if not params or #params == 0 then return "local _p, _e, _r = ...;" end
-  local fields, names, values = {}, {}, {}
-  for i, param in ipairs(params) do
-    fields[i] = param.name .. (param.optional and "?" or "") .. ": " .. param.type
-    names[i], values[i] = param.name, "_d." .. param.name
-  end
-  return ("local _p, _e, _r, _d0 = ...; local _d = _d0 --[[@as {%s} ]]; local %s = %s;"):format(
-    table.concat(fields, ", "), table.concat(names, ", "), table.concat(values, ", "))
-end
-
--- The Lua chunk of a template: line k of the template is line k of the
--- chunk. The chunk receives the output functions `_p` (text), `_e`
--- (escaped value) and `_r` (raw value), and the data. Returns the code
--- and the declared inputs (nil when the template declares none), or nil
--- and an error message.
-local function translate(source, name)
-  local out = { "" }
-  local text = {}
-  local params
-  local function flush()
-    local s = table.concat(text)
-    text = {}
-    -- %q writes a line break as `\` + line break: lines stay 1:1.
-    if s ~= "" then out[#out + 1] = ("_p(%q);"):format(s) end
-  end
-  local pos = 1
-  while true do
-    local open = source:find("<%", pos, true)
-    if not open then
-      text[#text + 1] = source:sub(pos)
-      break
-    end
-    text[#text + 1] = source:sub(pos, open - 1)
-    local kind = source:sub(open + 2, open + 2)
-    if kind == "%" then
-      text[#text + 1] = "<%"
-      pos = open + 3
-    else
-      local start = (kind == "=" or kind == "-" or kind == "#") and open + 3 or open + 2
-      local close = source:find("%>", start, true)
-      if not close then
-        local tag = "<%" .. ((kind == "=" or kind == "-" or kind == "#") and kind or "")
-        return nil, ("%s:%d: unclosed %s"):format(name, line_at(source, open), tag)
-      end
-      local body, trim = source:sub(start, close - 1), false
-      if body:sub(-1) == "-" and #body > 0 then body, trim = body:sub(1, -2), true end
-      flush()
-      if kind == "#" then
-        -- Nothing but its line breaks, to keep lines 1:1.
-        out[#out + 1] = ("\n"):rep(select(2, body:gsub("\n", "")))
-      elseif kind == "=" then
-        out[#out + 1] = "_e(" .. close_comment(trim_spaces(body)) .. ");"
-      elseif kind == "-" then
-        out[#out + 1] = "_r(" .. close_comment(trim_spaces(body)) .. ");"
-      else
-        if not params then
-          local err
-          params, err = declarations(body, name, line_at(source, start))
-          if not params then return nil, err end
-        end
-        out[#out + 1] = close_comment(trim_spaces(body))
-      end
-      pos = close + 2
-      if trim then
-        local eol = source:match("^\r?\n", pos)
-        if eol then
-          pos = pos + #eol
-          out[#out + 1] = "\n"
-        end
-      end
-    end
-  end
-  flush()
-  out[1] = preamble(params)
-  -- Pieces are separated by a space, except at line breaks: no
-  -- trailing spaces in the code (it is also what editors check).
-  local code, last = {}, ""
-  for _, piece in ipairs(out) do
-    if piece ~= "" then
-      if last ~= "" and last:sub(-1) ~= "\n" and piece:sub(1, 1) ~= "\n" then code[#code + 1] = " " end
-      code[#code + 1] = piece
-      last = piece
-    end
-  end
-  return table.concat(code), params and #params > 0 and params or nil
-end
-
 -- Compiles a template of `family` (the options and the cache shared by a
 -- template and the ones it includes). Returns the compiled template
 -- `{name, chunk}`, or nil, message, code.
 local function compile_in(family, source, name)
-  local code, params = translate(source, name)
-  if not code then return nil, params, "invalid" end
+  local translated, terr = translate.chunk(source, name)
+  if not translated then return nil, terr, "invalid" end
+  local code, decl = translated.code, translated.decl
+  for _, helper in ipairs(decl.helpers) do
+    if family.helpers[helper.name] == nil then
+      return nil, ("%s:%d: helper '%s' is not given (opts.helpers)"):format(name, helper.line, helper.name), "invalid"
+    end
+  end
   local chunk, err = loadstring(code, "@" .. name)
   if not chunk then return nil, err, "invalid" end
   -- With declared inputs, every other global is a typo: found on the
   -- bytecode, before anything renders.
-  if params then
+  if #decl.params > 0 then
     local uses = core.globals(chunk)
     for i, use in ipairs(uses) do use.index = i end
     table.sort(uses, function(a, b)
@@ -345,7 +189,7 @@ function run(compiled, data, stack)
   local chunk = compiled.chunk
   local previous = getfenv(chunk)
   setfenv(chunk, env)
-  local ok, err = pcall(chunk, put, put_escaped, put_raw, data)
+  local ok, err = pcall(chunk, put, put_escaped, put_raw, data, functions, helpers)
   setfenv(chunk, previous)
   stack[#stack] = nil
   if not ok then error(err, 0) end
@@ -490,9 +334,9 @@ end
 function template.to_lua(source, opts)
   check_string(source, 1, "to_lua")
   family_of(opts, "to_lua")
-  local code, err = translate(source, opts and opts.name or "template")
-  if not code then return nil, err, "invalid" end
-  return code
+  local translated, err = translate.chunk(source, opts and opts.name or "template")
+  if not translated then return nil, err, "invalid" end
+  return translated.code
 end
 
 --- A value written without escaping (from `raw` in a template).

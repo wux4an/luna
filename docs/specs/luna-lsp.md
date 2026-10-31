@@ -226,7 +226,7 @@ src/std/template/internal/translate.lua   the translator, shared by @std.templat
   both, checked by both test suites. It returns the chunk as pieces with
   the source range each replaces. The plugin turns them into LuaLS's
   diffs, and `@std.template` concatenates them into the chunk.
-  `template.to_lua`'s result is unchanged. Declarations (`---@param`,
+  `template.to_lua` returns their joined text. Declarations (`---@param`,
   `---@helper`) become plain comments in the chunk, so LuaLS reads no
   annotation of nothing, and the inputs, helpers and template functions
   are typed locals on line 1.

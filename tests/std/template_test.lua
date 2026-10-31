@@ -198,6 +198,26 @@ test.describe("declared inputs (LuaLS)", function()
     test.eq(select(2, template.compile(source)), "template:1: unknown name 'upper'")
   end)
 
+  test("declared helpers: typed locals, and refused when opts.helpers lacks them", function()
+    local source = "<%\n---@param price number\n---@helper money fun(n: number): string # formats\n%><%= money(price) %>"
+    local fn = assert(template.compile(source, { helpers = { money = function(n) return ("$%.2f"):format(n) end } }))
+    test.eq(fn({ price = 2.5 }), "$2.50")
+    local _, err, code = template.compile(source, { name = "shop.lt" })
+    test.eq({ code, err }, { "invalid", "shop.lt:3: helper 'money' is not given (opts.helpers)" })
+    test.ok(assert(template.to_lua(source)):find("local money = _h.money --[[@as fun(n: number): string ]];", 1, true))
+    test.eq(select(2, template.compile("<% ---@helper f %>", { helpers = { f = print } })),
+      "template:1: bad type for helper 'f'")
+    -- Helpers alone: typed locals, the data still found by name.
+    local only = assert(template.compile("<% ---@helper up fun(s: string): string %><%= up(name) %>",
+      { helpers = { up = string.upper } }))
+    test.eq(only({ name = "ana" }), "ANA")
+  end)
+
+  test("with declared inputs, an input named like a template function shadows it", function()
+    local fn = assert(template.compile("<% ---@param raw string %><%= raw %>"))
+    test.eq(fn({ raw = "<b>" }), "&lt;b&gt;")
+  end)
+
   test("only the first code block declares", function()
     local fn = assert(template.compile("<% local x = 1 %><% ---@param a string %><%= a %>"))
     test.eq(fn({ a = "data" }), "data", "no declarations: names come from data")
@@ -206,8 +226,11 @@ test.describe("declared inputs (LuaLS)", function()
   test("to_lua: the annotated chunk, line for line", function()
     local source = "<%\n---@param name string\n---@param items? {n: number}[]\n-%>\nHi <%= name %>\n"
     local lua = assert(template.to_lua(source, { name = "hi.lt" }))
-    test.eq(lua, "local _p, _e, _r, _d0 = ...; local _d = _d0 --[[@as {name: string, items?: {n: number}[]} ]]; "
-      .. "local name, items = _d.name, _d.items;\n---@param name string\n---@param items? {n: number}[]\n\n"
+    test.eq(lua,
+      "local _p, _e, _r, _d0, _t0, _h = ...; local _d = _d0 --[[@as {name: string, items?: {n: number}[]} ]]; "
+      .. "local _t = _t0 --[[@as std.template.env ]]; "
+      .. "local include, layout, escape, raw = _t.include, _t.layout, _t.escape, _t.raw; "
+      .. "local name, items = _d.name, _d.items;\n-- @param name string\n-- @param items? {n: number}[]\n\n"
       .. "_p(\"Hi \"); _e(name); _p(\"\\\n\");")
     test.ok(not lua:find(" \n"), "no trailing spaces")
     test.eq(select(2, lua:gsub("\n", "")), select(2, source:gsub("\n", "")), "lines 1:1")
