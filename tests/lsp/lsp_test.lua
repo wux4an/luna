@@ -709,3 +709,30 @@ test("a NUL byte in a file of the workspace does not end the server", function()
     test.eq(c:stop(), 0)
   end)
 end)
+
+test("a project opened through a link keeps its excludes", function()
+  local files = {
+    ["Luna.toml"] = LINTED["Luna.toml"] .. '\n[lint]\nexclude = ["src/gen"]\n[fmt]\nexclude = ["src/gen"]\n',
+    ["src/main.lua"] = "local unused = 1\n",
+    ["src/gen/made.lua"] = UGLY .. "local unused = 1\n",
+  }
+  client.project(files, function(dir)
+    local link = dir .. "-link"
+    assert(fs.symlink(dir, link))
+    local cache = assert(fs.realpath(assert(fs.temp_dir())))
+    local c = client.start(link, cache)
+    local ok, err = pcall(function()
+      c:initialize()
+      local made = c:open("src/gen/made.lua")
+      local main = c:open("src/main.lua")
+      c:diagnostics(main, has("L3001"))
+      test.eq(formatting(c, made).result, {})
+      for _, list in ipairs(c.seen_diagnostics[made] or {}) do test.eq(list, {}) end
+      test.eq(c:stop(), 0)
+    end)
+    if c.child:running() then c.child:kill("KILL") end
+    fs.remove(link)
+    fs.remove(cache, { recursive = true })
+    if not ok then error(err, 0) end
+  end)
+end)

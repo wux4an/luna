@@ -16,6 +16,19 @@ function workspace.path(uri)
   return (rest:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end))
 end
 
+---A file uri's path through any links (the project's root is a real
+---path: a folder opened through a link has the same files), or nil.
+---@param uri string
+---@return string?
+function workspace.real(uri)
+  local path = workspace.path(uri)
+  if not path then return nil end
+  local dir, name = path:match("^(.*)/([^/]*)$")
+  -- The file may be new (not saved yet): its directory's real path.
+  local real_dir = dir and fs.realpath(dir ~= "" and dir or "/")
+  return fs.realpath(path) or (real_dir and real_dir .. "/" .. name) or path
+end
+
 ---A path's file uri (LSP's: reserved characters escaped).
 ---@param path string
 ---@return string
