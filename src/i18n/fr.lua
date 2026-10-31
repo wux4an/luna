@@ -109,6 +109,7 @@ return {
   "luna lint : {errors} erreur(s), {warnings} avert. dans {files} fichier(s)",
   ["luna lsp: LuaLS stopped; restart the language server"] =
   "luna lsp : LuaLS s'est arrêté ; relancez le serveur de langage",
+  ["luna lsp: Luna.toml: {message} ({code})"] = "luna lsp : Luna.toml : {message} ({code})",
   ["luna's language: en, es, pt, fr, it, ro, ca (default: LANG)"] =
   "langue de luna : en, es, pt, fr, it, ro, ca (défaut : LANG)",
   ["make a lint, a code or a group an error (-D warnings: every warning)"] =

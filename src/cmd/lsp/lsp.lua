@@ -19,64 +19,105 @@ local function to_editor(body)
   fs.stdout:flush()
 end
 
+-- A notification for the editor: a message to show (1 error, 2 warning).
+local function show(kind, message)
+  to_editor(json.encode({ jsonrpc = "2.0", method = "window/showMessage", params = { type = kind, message = message } }))
+end
+
 local function serve()
   local async = require("@std.async")
   local native = require("luna.cmd.native")
+  local proxy = require("luna.cmd.lsp.proxy")
+  local workspace = require("luna.cmd.lsp.workspace")
   local home, home_err = luals.home()
   if not home then ui.fail("lsp", home_err, "E0002") end
-  local server, err = luals.serve(luals.settings(home))
-  if not server then ui.fail("lsp", err, "E0002") end
-  local child = server.child
+  local reader = rpc.reader()
   -- The editor's shutdown, then its exit: the only clean end.
   local shutdown, exited = false, false
 
-  -- The editor's messages to LuaLS.
-  local function up()
-    local reader = rpc.reader()
+  -- The editor's next messages (bodies), waiting for them; nil at the end
+  -- of its input or when it is not JSON-RPC.
+  local function next_messages()
     while true do
       async.readable(0)
       local bytes = native.read(0, CHUNK)
-      if not bytes or bytes == "" then return end
+      if not bytes or bytes == "" then return nil end
       local messages = reader:feed(bytes)
+      if not messages then return nil end
+      if #messages > 0 then return messages end
+    end
+  end
+
+  -- LuaLS starts with the settings of the editor's folder, which the
+  -- first request (initialize) names; what comes before it waits.
+  local early, initialize = {}, nil
+  while not initialize do
+    local messages = next_messages()
+    if not messages then os.exit(1) end
+    for _, body in ipairs(messages) do
+      local message = json.decode(body)
+      if type(message) == "table" and message.method == "initialize" then initialize = message end
+      early[#early + 1] = { body = body, message = message }
+    end
+  end
+  local ws, ws_err, ws_code = workspace.load(workspace.folder(initialize.params))
+  if ws_err then show(1, t("luna lsp: Luna.toml: {message} ({code})", { message = ws_err, code = ws_code })) end
+  local server, err = luals.serve(luals.settings(home, ws.options), { locale = ws.options.locale })
+  if not server then ui.fail("lsp", err, "E0002") end
+  local child = server.child
+  local through = proxy.new(ws)
+
+  -- An editor's message to LuaLS; false when LuaLS cannot take it or the
+  -- editor said exit.
+  local function pass_up(body, message)
+    if type(message) ~= "table" then return child:write(rpc.frame(body)) ~= nil end
+    if message.method == "shutdown" then shutdown = true end
+    local out, changed = through:editor(message)
+    local ok = true
+    if out then ok = child:write(rpc.frame(changed and json.encode(out) or body)) ~= nil end
+    if message.method == "exit" then
+      exited = true
+      return false
+    end
+    return ok
+  end
+
+  local function up()
+    for _, m in ipairs(early) do
+      if not pass_up(m.body, m.message) then return end
+    end
+    while true do
+      local messages = next_messages()
       if not messages then return end
       for _, body in ipairs(messages) do
-        local message = json.decode(body)
-        local method = type(message) == "table" and message.method
-        if method == "shutdown" then shutdown = true end
-        local ok = child:write(rpc.frame(body))
-        if method == "exit" then
-          exited = true
-          return
-        end
-        if not ok then return end
+        if not pass_up(body, json.decode(body)) then return end
       end
     end
   end
 
   -- LuaLS's messages to the editor.
   local function down()
-    local reader = rpc.reader()
+    local from = rpc.reader()
     while true do
       local bytes = child:read(CHUNK)
       if not bytes then return end
-      local messages = reader:feed(bytes)
+      local messages = from:feed(bytes)
       if not messages then return end
-      for _, body in ipairs(messages) do to_editor(body) end
+      for _, body in ipairs(messages) do
+        local message = json.decode(body)
+        if type(message) ~= "table" then
+          to_editor(body)
+        else
+          local out, changed = through:server(message)
+          if out then to_editor(changed and json.encode(out) or body) end
+        end
+      end
     end
   end
 
   async.race(up, down)
-  if not exited then
-    -- LuaLS ended first: the editor is told, so it can start the server again.
-    if not child:running() then
-      to_editor(json.encode({
-        jsonrpc = "2.0",
-        method = "window/showMessage",
-        params = {
-          type = 1, message = t("luna lsp: LuaLS stopped; restart the language server") },
-      }))
-    end
-  end
+  -- LuaLS ended first: the editor is told, so it can start the server again.
+  if not exited and not child:running() then show(1, t("luna lsp: LuaLS stopped; restart the language server")) end
   child:close_stdin()
   if not child:wait(2) then
     child:kill("KILL")
