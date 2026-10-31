@@ -232,3 +232,70 @@ test("files under [lint].exclude get no diagnostics", function()
     test.eq(c:stop(), 0)
   end)
 end)
+
+test("a change of Luna.toml while running: new levels, without a restart", function()
+  with_server(LINTED, function(c, dir)
+    c:initialize()
+    local uri = c:open("src/main.lua")
+    test.eq(find(c:diagnostics(uri, has("L3001")), "L3001").severity, 2)
+    assert(fs.write(dir .. "/Luna.toml", LINTED["Luna.toml"] .. '\n[lint.levels]\nunused-local = "deny"\n'))
+    c:diagnostics(uri, function(l) return find(l, "L3001") and find(l, "L3001").severity == 1 end)
+    assert(fs.write(dir .. "/Luna.toml", LINTED["Luna.toml"] .. '\n[lint.levels]\nunused-local = "allow"\n'))
+    c:diagnostics(uri, function(l) return find(l, "L1001") and not find(l, "L3001") end)
+    test.eq(c:stop(), 0)
+  end)
+end)
+
+test("a Luna.toml that does not load is reported once; the last good one stays", function()
+  local files = {
+    ["Luna.toml"] = LINTED["Luna.toml"] .. '\n[lint.levels]\nunused-local = "deny"\n',
+    ["src/main.lua"] = LINTED["src/main.lua"],
+  }
+  with_server(files, function(c, dir)
+    c:initialize()
+    local uri = c:open("src/main.lua")
+    c:diagnostics(uri, function(l) return find(l, "L3001") and find(l, "L3001").severity == 1 end)
+    assert(fs.write(dir .. "/Luna.toml", "[package\n"))
+    local shown = c:wait(function(m) return m.method == "window/showMessage" end, 30, "a message")
+    test.ok(shown.params.message:find("Luna.toml", 1, true), shown.params.message)
+    test.eq(shown.params.type, 1)
+    -- Saved again, still broken: not reported a second time.
+    assert(fs.write(dir .. "/Luna.toml", "[package\n\n"))
+    local again = pcall(c.wait, c, function(m) return m.method == "window/showMessage" end, 2)
+    test.eq(again, false)
+    -- The levels are still the good file's.
+    c:notify("textDocument/didChange", {
+      textDocument = { uri = uri, version = 2 }, contentChanges = { { text = "local other = 1\n" } },
+    })
+    c:diagnostics(uri, function(l) return find(l, "L3001") and find(l, "L3001").severity == 1 end)
+    test.eq(c:stop(), 0)
+  end)
+end)
+
+test("a change of the entry in Luna.toml changes where modules are found", function()
+  local files = {
+    ["Luna.toml"] = LINTED["Luna.toml"],
+    ["src/main.lua"] = 'local m = require("helper")\nprint(m.value)\n',
+    ["app/helper.lua"] = "return { value = 1 }\n",
+  }
+  with_server(files, function(c, dir)
+    c:initialize()
+    local uri = c:open("src/main.lua")
+    c:ask("textDocument/hover", uri, 1, 1) -- the workspace is loaded
+    local function definition()
+      local r = c:request("textDocument/definition",
+        { textDocument = { uri = uri }, position = { line = 1, character = 9 } })
+      return require("@std.json").encode(r.result or {})
+    end
+    test.eq(definition():find("app/helper.lua", 1, true), nil)
+    assert(fs.write(dir .. "/Luna.toml", LINTED["Luna.toml"] .. '\n[build]\nentry = "app/main.lua"\n'))
+    local deadline = require("@std.time").monotonic() + 30
+    local found
+    repeat
+      require("@std.time").sleep(0.5)
+      found = definition():find("app/helper.lua", 1, true)
+    until found or require("@std.time").monotonic() > deadline
+    test.ok(found, "helper.lua found from app/ after the change")
+    test.eq(c:stop(), 0)
+  end)
+end)
