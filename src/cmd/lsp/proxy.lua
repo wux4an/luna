@@ -195,8 +195,10 @@ end
 -- Capabilities luna does not offer: luna fmt formats whole files.
 local DROPPED = { "documentRangeFormattingProvider", "documentOnTypeFormattingProvider" }
 
--- LSP's error code for a request that could not be done.
+-- LSP's error codes: a request that could not be done, one whose
+-- document changed before its answer.
 local REQUEST_FAILED = -32803
+local CONTENT_MODIFIED = -32801
 
 ---The answer to a formatting request: luna fmt on the document's text,
 ---one edit of the whole document (none when nothing changes, when the
@@ -211,6 +213,12 @@ function Proxy:format(message)
   local response = { jsonrpc = "2.0", id = message.id, result = json.array({}) }
   if not text or not lsp_format.applies(self.ws, uri) then return response end
   local formatted, problem = lsp_format.text(self.ws, uri, text)
+  -- Changed meanwhile: an edit of the old text would undo the change.
+  if self.docs:text(uri) ~= text then
+    response.result = nil
+    response.error = { code = CONTENT_MODIFIED, message = t("the document changed while it was formatted") }
+    return response
+  end
   if not formatted then
     response.result = nil
     response.error = {
