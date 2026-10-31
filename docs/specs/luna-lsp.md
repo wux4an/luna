@@ -367,3 +367,25 @@ None. The user's answers of 2026-10-30 are below.
     tokens would be the server's way, but Helix 25.01 has none, and
     LuaLS's tokens for a template's chunk would paint the HTML as Lua:
     tokens for the code alone are left for later.
+16. The adversarial review (2026-10-31) found the following, all fixed in
+    commits of their own, with tests:
+    - LuaLS wrote `.luarc.json` into the project for some actions (mark
+      a global, disable a lint in the workspace). The plugin keeps every
+      such change in memory.
+    - A NUL byte in a workspace file ended the server.
+    - Excludes did not apply through a link.
+    - Malformed messages ended the server, and TERM left its directory
+      in the cache.
+    - Formatting could answer for text that changed meanwhile
+      (`ContentModified`).
+    - In templates: columns after an adjacent tag, the code of the
+      declaring block, empty tags, generated places in renames and
+      references, whole-chunk requests (symbols, inlay hints, folds),
+      and chunks that do not compile.
+
+    What it leaves:
+    - Renaming a declared input does not rename its `---@param` line,
+      which is a comment.
+    - An unused declared input is not reported (decision 12).
+    - Writes to the editor block, which only a client that does not read
+      while it writes would notice.
