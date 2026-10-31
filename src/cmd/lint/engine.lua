@@ -144,6 +144,18 @@ function engine.luals_options(opts, dir)
   }
 end
 
+---A LuaLS diagnostic's name as luna's: its registry entry and level.
+---A name the registry does not have is one of LuaLS's parser errors
+---(miss-symbol, miss-end…): L1000 parse-error.
+---@param name string
+---@param levels table<string, string>
+---@return table entry
+---@return string level
+function engine.classify(name, levels)
+  local entry = codes.get(name) or codes.get("parse-error")
+  return entry, levels[entry.name] or "deny"
+end
+
 ---Lints `paths` (files or directories): every diagnostic whose lint is not
 ---"allow", sorted by file and line, each `{file, line, column, end_line,
 ---end_column, code, name, group, level, message, fix}` (columns in bytes); nil and a message (and
@@ -174,10 +186,7 @@ function engine.run(opts)
     local diagnostics, err = luals.check(absolute, check)
     if not diagnostics then return nil, err, "E0002" end
     for _, d in ipairs(diagnostics) do
-      -- A name the registry does not have is one of LuaLS's parser
-      -- errors (miss-symbol, miss-end…): L1000 parse-error.
-      local entry = codes.get(d.code) or codes.get("parse-error")
-      local level = opts.levels[entry.name] or "deny"
+      local entry, level = engine.classify(d.code, opts.levels)
       local rel = root and d.file:sub(1, #root + 1) == root .. "/" and d.file:sub(#root + 2)
       local key = ("%s:%d:%d:%s:%s"):format(d.file, d.line, d.column, d.code, d.message)
       if level ~= "allow" and not seen[key] and not (rel and excluded(rel, lint.exclude)) then

@@ -2,7 +2,7 @@
 
 - [x] **P1: pass-through** (native read, rpc framing, two tasks, LuaLS spawned; `lsp` suite; cost per message measured: 0.36 ms to decode 9 KB). Found on the way: `child:wait(0)` blocked (fixed in @std.process)
 - [x] **P2: workspace** (root, project, settings shared with lint, capabilities; multi-file project resolves). LuaLS starts at initialize; luna's plugin trusted (`--trust_all_plugins`), or LuaLS asks the editor every session
-- [ ] **P3: diagnostics** (luna codes, source, levels, exclude, raw lists kept)
+- [x] **P3: diagnostics** (luna codes, source, levels, exclude, raw lists kept)
 - [ ] **P4: Luna.toml watched** (reload, settings file, republish, bad file reported once)
 - [ ] Checkpoint A: suites pass, Helix on a project, review with the user
 - [ ] **P5: documents and formatting** (UTF-16 edits; luna fmt's pipeline, E0901–E0903, exclude)

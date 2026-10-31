@@ -152,3 +152,83 @@ test("range and on-type formatting are not offered; nothing is written in the pr
     test.eq(listing(dir), before)
   end)
 end)
+
+-- The first diagnostic with `code`, or nil.
+local function find(list, code)
+  for _, d in ipairs(list) do
+    if d.code == code then return d end
+  end
+  return nil
+end
+
+local function has(code)
+  return function(list) return find(list, code) ~= nil end
+end
+
+local LINTED = {
+  ["Luna.toml"] = '[package]\nname = "app"\nversion = "0.1.0"\n',
+  ["src/main.lua"] = 'local unused = 1\nprint(undefined_name)\nlocal fs = require("std.fs")\nprint(fs)\n',
+}
+
+test("diagnostics carry luna's codes, its source and severities by level", function()
+  with_server(LINTED, function(c)
+    c:initialize()
+    local uri = c:open("src/main.lua")
+    local list = c:diagnostics(uri, function(l) return find(l, "L3001") and find(l, "L1001") and find(l, "L3050") end)
+    test.eq({ find(list, "L3001").severity, find(list, "L3001").source }, { 2, "luna" }) -- style: warn
+    test.eq(find(list, "L1001").severity, 1) -- correctness: deny
+    test.eq(find(list, "L3050").severity, 2) -- luna's std-alias
+    for _, d in ipairs(list) do test.ok(d.code:match("^L%d%d%d%d$"), d.code) end
+    test.eq(c:stop(), 0)
+  end)
+end)
+
+test("[lint.levels]: allow drops a lint, deny makes it an error", function()
+  local files = {
+    ["Luna.toml"] = LINTED["Luna.toml"] .. '\n[lint.levels]\nunused-local = "allow"\nstd-alias = "deny"\n',
+    ["src/main.lua"] = LINTED["src/main.lua"],
+  }
+  with_server(files, function(c)
+    c:initialize()
+    local uri = c:open("src/main.lua")
+    local list = c:diagnostics(uri, function(l) return find(l, "L1001") and find(l, "L3050") end)
+    test.eq(find(list, "L3001"), nil)
+    test.eq(find(list, "L3050").severity, 1)
+    test.eq(c:stop(), 0)
+  end)
+end)
+
+test("a parse error is L1000; diagnostics follow the text as it changes", function()
+  with_server(LINTED, function(c)
+    c:initialize()
+    local uri = c:open("src/main.lua", "local = 1\n")
+    c:diagnostics(uri, has("L1000"))
+    c:notify("textDocument/didChange", {
+      textDocument = { uri = uri, version = 2 }, contentChanges = { { text = "local fixed = 1\nprint(fixed)\n" } },
+    })
+    c:diagnostics(uri, function(l) return #l == 0 end)
+    test.ok(c.last_diagnostics_body:find('"diagnostics":[]', 1, true), c.last_diagnostics_body) -- an array
+    c:notify("textDocument/didChange", {
+      textDocument = { uri = uri, version = 3 }, contentChanges = { { text = "local again = 1\n" } },
+    })
+    c:diagnostics(uri, has("L3001"))
+    test.eq(c:stop(), 0)
+  end)
+end)
+
+test("files under [lint].exclude get no diagnostics", function()
+  local files = {
+    ["Luna.toml"] = LINTED["Luna.toml"] .. '\n[lint]\nexclude = ["src/gen"]\n',
+    ["src/main.lua"] = "local unused = 1\n",
+    ["src/gen/made.lua"] = "local unused = 1\n",
+  }
+  with_server(files, function(c)
+    c:initialize()
+    local made = c:open("src/gen/made.lua")
+    local main = c:open("src/main.lua")
+    c:diagnostics(main, has("L3001"))
+    -- Published for made.lua by then, if at all: always empty.
+    for _, m in ipairs(c.seen_diagnostics[made] or {}) do test.eq(m, {}) end
+    test.eq(c:stop(), 0)
+  end)
+end)
