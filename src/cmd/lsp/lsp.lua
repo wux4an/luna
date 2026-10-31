@@ -61,7 +61,12 @@ local function serve()
     end
   end
   local ws, ws_err, ws_code = workspace.load(workspace.folder(initialize.params))
-  if ws_err then show(1, t("luna lsp: Luna.toml: {message} ({code})", { message = ws_err, code = ws_code })) end
+  -- What was last said about Luna.toml: the same error is said once.
+  local shown
+  if ws_err then
+    shown = t("luna lsp: Luna.toml: {message} ({code})", { message = ws_err, code = ws_code })
+    show(1, shown)
+  end
   local server, err = luals.serve(luals.settings(home, ws.options), { locale = ws.options.locale })
   if not server then ui.fail("lsp", err, "E0002") end
   local child = server.child
@@ -115,7 +120,37 @@ local function serve()
     end
   end
 
-  async.race(up, down)
+  -- Luna.toml: a change reloads the project, gives LuaLS its settings (it
+  -- reloads the file itself) and republishes with the new levels. A file
+  -- that does not load is said once and the last good one stays.
+  local function watch()
+    local watcher = fs.watch((ws.root or ws.folder) .. "/" .. require("luna.cmd.lib.config").FILE)
+    if not watcher then return async.event():wait() end
+    while true do
+      local events = watcher:wait()
+      if events and #events > 0 then
+        local new, err, code = workspace.load(ws.folder)
+        if err then
+          local text = t("luna lsp: Luna.toml: {message} ({code})", { message = err, code = code })
+          if text ~= shown then show(1, text) end
+          shown = text
+        else
+          shown = nil
+          ws, through.ws = new, new
+          fs.write(server.config, json.encode(luals.settings(home, new.options)))
+          for _, raw in pairs(through.raw) do
+            to_editor(json.encode({
+              jsonrpc = "2.0",
+              method = "textDocument/publishDiagnostics",
+              params = through:diagnostics(raw),
+            }))
+          end
+        end
+      end
+    end
+  end
+
+  async.race(up, down, watch)
   -- LuaLS ended first: the editor is told, so it can start the server again.
   if not exited and not child:running() then show(1, t("luna lsp: LuaLS stopped; restart the language server")) end
   child:close_stdin()
