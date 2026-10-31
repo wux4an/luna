@@ -10,6 +10,9 @@ local luals = require("luna.cmd.lib.luals")
 local ui = require("luna.cmd.lib.ui")
 local rpc = require("luna.cmd.lsp.rpc")
 
+-- JSON-RPC's code for a request luna failed on.
+local INTERNAL_ERROR = -32603
+
 -- Bytes read from a stream at a time.
 local CHUNK = 64 * 1024
 
@@ -74,9 +77,14 @@ local function serve()
 
   -- luna's own work for the editor (formatting, codestyle-check), in a
   -- task of its own: its answer, if any, goes to the editor.
-  local function run_job(job)
+  -- A job that fails (luna's bug) answers its request with the error.
+  local function run_job(job, id)
     async.spawn(function()
-      local answer = job()
+      local ok, answer = pcall(job)
+      if not ok then
+        if id == nil then return io.stderr:write("luna lsp: ", tostring(answer), "\n") end
+        answer = { jsonrpc = "2.0", id = id, error = { code = INTERNAL_ERROR, message = tostring(answer) } }
+      end
       if answer then to_editor(rpc.encode(answer)) end
     end)
   end
@@ -86,8 +94,14 @@ local function serve()
   local function pass_up(body, message)
     if type(message) ~= "table" then return child:write(rpc.frame(body)) ~= nil end
     if message.method == "shutdown" then shutdown = true end
-    local out, changed, job = through:editor(message)
-    if job then run_job(job) end
+    -- A message luna cannot read (a field missing, of another type) goes
+    -- on as it came: LuaLS answers it.
+    local ok_proxy, out, changed, job = pcall(through.editor, through, message)
+    if not ok_proxy then
+      io.stderr:write("luna lsp: ", tostring(out), "\n")
+      out, changed, job = message, false, nil
+    end
+    if job then run_job(job, message.method and message.id) end
     local ok = true
     if out then ok = child:write(rpc.frame(changed and rpc.encode(out) or body)) ~= nil end
     if message.method == "exit" then
@@ -123,7 +137,11 @@ local function serve()
         if type(message) ~= "table" then
           to_editor(body)
         else
-          local out, changed = through:server(message)
+          local ok_proxy, out, changed = pcall(through.server, through, message)
+          if not ok_proxy then
+            io.stderr:write("luna lsp: ", tostring(out), "\n")
+            out, changed = message, false
+          end
           if out then to_editor(changed and rpc.encode(out) or body) end
         end
       end
@@ -151,15 +169,18 @@ local function serve()
           for uri in pairs(through.raw) do to_editor(rpc.encode(through:publish(uri))) end
           -- codestyle-check may have been turned on or off.
           for uri in pairs(through.docs.open_docs) do
-            local job = through:style_job(uri)
-            if job then run_job(job) end
+            local ok_job, job = pcall(through.style_job, through, uri)
+            if ok_job and job then run_job(job) end
           end
         end
       end
     end
   end
 
-  async.race(up, down, watch)
+  -- TERM, INT and HUP end it as an exit does, LuaLS and its files with it.
+  local function signal(name) return function() async.signal(name) end end
+  local ok, race_err = pcall(async.race, up, down, watch, signal("TERM"), signal("INT"), signal("HUP"))
+  if not ok then io.stderr:write("luna lsp: ", tostring(race_err), "\n") end
   -- LuaLS ended first: the editor is told, so it can start the server again.
   if not exited and not child:running() then show(1, t("luna lsp: LuaLS stopped; restart the language server")) end
   child:close_stdin()
