@@ -77,7 +77,8 @@ local function serve()
   local function pass_up(body, message)
     if type(message) ~= "table" then return child:write(rpc.frame(body)) ~= nil end
     if message.method == "shutdown" then shutdown = true end
-    local out, changed = through:editor(message)
+    local out, changed, job = through:editor(message)
+    if job then async.spawn(function() to_editor(json.encode(job())) end) end
     local ok = true
     if out then ok = child:write(rpc.frame(changed and json.encode(out) or body)) ~= nil end
     if message.method == "exit" then

@@ -299,3 +299,96 @@ test("a change of the entry in Luna.toml changes where modules are found", funct
     test.eq(c:stop(), 0)
   end)
 end)
+
+-- `text` as `luna fmt -` formats it in `dir` (its project's style).
+local function luna_fmt(dir, text)
+  local r = assert(require("@std.process").run({ client.LUNA, "fmt", "-" }, {
+    cwd = dir, stdin = text, clear_env = true, env = { LUNA_CACHE_DIR = dir .. "/.cache" },
+  }))
+  return r.stdout
+end
+
+-- The editor's formatting of `uri`: its response.
+local function formatting(c, uri)
+  return c:request("textDocument/formatting", {
+    textDocument = { uri = uri }, options = { tabSize = 8, insertSpaces = false },
+  })
+end
+
+local UGLY = 'local b = require("b")\nlocal a = require("a")\nlocal  x={1,2}\nif x then print( a,b ) end\n'
+
+test("formatting gives what luna fmt - gives: one edit of the whole document", function()
+  with_server({ ["Luna.toml"] = LINTED["Luna.toml"], ["src/main.lua"] = UGLY }, function(c, dir)
+    c:initialize()
+    local uri = c:open("src/main.lua")
+    local response = formatting(c, uri)
+    test.eq(#response.result, 1)
+    local edit = response.result[1]
+    test.eq(edit.range.start, { line = 0, character = 0 })
+    test.eq(edit.range["end"], { line = 4, character = 0 })
+    test.eq(edit.newText, luna_fmt(dir, UGLY))
+    test.ok(edit.newText:find('local a = require("a")\nlocal b = require("b")', 1, true), edit.newText) -- sorted
+    test.eq(c:stop(), 0)
+  end)
+end)
+
+test("formatting follows [fmt] and ignores the editor's options; unchanged text gives no edits", function()
+  local files = {
+    ["Luna.toml"] = LINTED["Luna.toml"] .. '\n[fmt]\nquote_style = "single"\nindent_size = 4\n',
+    ["src/main.lua"] = 'if x then\nprint("hi")\nend\n',
+  }
+  with_server(files, function(c)
+    c:initialize()
+    local uri = c:open("src/main.lua")
+    local text = formatting(c, uri).result[1].newText
+    test.eq(text, "if x then\n    print('hi')\nend\n")
+    c:notify("textDocument/didChange", {
+      textDocument = { uri = uri, version = 2 }, contentChanges = { { text = text } },
+    })
+    local again = formatting(c, uri)
+    test.eq(again.result, {})
+    test.eq(c:stop(), 0)
+  end)
+end)
+
+test("formatting follows incremental changes of the document", function()
+  with_server({ ["Luna.toml"] = LINTED["Luna.toml"], ["src/main.lua"] = 'local s = "é😀"\n' }, function(c)
+    c:initialize()
+    local uri = c:open("src/main.lua")
+    c:notify("textDocument/didChange", {
+      textDocument = { uri = uri, version = 2 },
+      contentChanges = { {
+        range = { start = { line = 0, character = 15 }, ["end"] = { line = 0, character = 15 } },
+        text = "\nlocal  t=s",
+      } },
+    })
+    local edits = formatting(c, uri).result
+    test.eq(edits[1].newText, 'local s = "é😀"\nlocal t = s\n')
+    test.eq(c:stop(), 0)
+  end)
+end)
+
+test("a document that does not parse is not formatted: E0901", function()
+  with_server({ ["Luna.toml"] = LINTED["Luna.toml"], ["src/main.lua"] = "local = 1\n" }, function(c)
+    c:initialize()
+    local uri = c:open("src/main.lua")
+    local response = formatting(c, uri)
+    test.eq(response.result, nil)
+    test.eq(response.error.data.code, "E0901")
+    test.ok(response.error.message:find("does not parse", 1, true), response.error.message)
+    test.eq(c:stop(), 0)
+  end)
+end)
+
+test("files under [fmt].exclude are not formatted", function()
+  local files = {
+    ["Luna.toml"] = LINTED["Luna.toml"] .. '\n[fmt]\nexclude = ["src/gen"]\n',
+    ["src/gen/made.lua"] = UGLY,
+  }
+  with_server(files, function(c)
+    c:initialize()
+    local uri = c:open("src/gen/made.lua")
+    test.eq(formatting(c, uri).result, {})
+    test.eq(c:stop(), 0)
+  end)
+end)

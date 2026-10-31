@@ -68,6 +68,29 @@ function format.final(result, luna)
   return text
 end
 
+-- Why a file was left alone: its code and its message (literal texts for
+-- the catalogs' check).
+local PROBLEMS = {
+  parse = { "E0901", function(path) return t("{path}: does not parse: left as it is", { path = path }) end },
+  broken = { "E0902", function(path)
+    return t("{path}: formatted, it would not compile or would do something else: left as it is", { path = path })
+  end },
+  unstable = { "E0903", function(path)
+    return t("{path}: formatting it again kept changing it: left as it is", { path = path })
+  end },
+}
+
+---What a result's status says about a file luna fmt leaves alone (it does
+---not parse, would not be the same program, does not settle): `{code,
+---message}` naming the file as `path`, or nil for the other statuses.
+---@param status string
+---@param path string
+---@return {code: string, message: string}?
+function format.problem(status, path)
+  local problem = PROBLEMS[status]
+  return problem and { code = problem[1], message = problem[2](path) } or nil
+end
+
 -- The last line with text of a process's output.
 local function last_line(text)
   local last
