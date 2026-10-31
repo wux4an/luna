@@ -106,15 +106,16 @@ local function codestyle(opts, found, level)
   return true
 end
 
----Lints `paths` (files or directories): every diagnostic whose lint is not
----"allow", sorted by file and line, each `{file, line, column, end_line,
----end_column, code, name, group, level, message, fix}` (columns in bytes); nil and a message (and
----a code) when LuaLS cannot run.
----@param opts {paths: string[], levels: table<string, string>, project?: table, language?: string, closure?: boolean, timeout?: number} `closure`: a file's required modules are reported too; `timeout`: seconds for LuaLS
----@return table[]? diagnostics
----@return string? message
----@return string? code
-function engine.run(opts)
+---LuaLS's options (luals.settings') for checking `dir` (absolute) with
+---`opts` (engine.run's: levels, project, language): the lints' statuses
+---(only LuaLS's lints that are not "allow" run), the directories left
+---out, where modules are found (`luna run`'s rule from the project's
+---entry), [lint]'s globals and LuaLS's language. luna lsp starts LuaLS
+---with the same.
+---@param opts {levels: table<string, string>, project?: table, language?: string}
+---@param dir string
+---@return {paths: string[], globals?: string[], ignore: string[], statuses: table<string, string>, locale: string}
+function engine.luals_options(opts, dir)
   local statuses = {}
   for name, level in pairs(opts.levels) do
     -- LuaLS's lints only: it checks this table against the names it
@@ -130,10 +131,30 @@ function engine.run(opts)
   statuses["codestyle-check"] = "None!"
   local lint = opts.project and opts.project.lint or {}
   local ignore = {}
-  for _, dir in ipairs(IGNORE) do ignore[#ignore + 1] = dir end
+  for _, d in ipairs(IGNORE) do ignore[#ignore + 1] = d end
   for _, pattern in ipairs(lint.exclude or {}) do ignore[#ignore + 1] = pattern end
   local root = opts.project and opts.project.root
   local entry_dir = root and (root .. "/" .. opts.project.build.entry):match("^(.*)/[^/]*$")
+  return {
+    paths = module_paths(dir, entry_dir or dir),
+    globals = lint.globals,
+    ignore = ignore,
+    statuses = statuses,
+    locale = LUALS_LOCALES[opts.language or ""] or "en-us",
+  }
+end
+
+---Lints `paths` (files or directories): every diagnostic whose lint is not
+---"allow", sorted by file and line, each `{file, line, column, end_line,
+---end_column, code, name, group, level, message, fix}` (columns in bytes); nil and a message (and
+---a code) when LuaLS cannot run.
+---@param opts {paths: string[], levels: table<string, string>, project?: table, language?: string, closure?: boolean, timeout?: number} `closure`: a file's required modules are reported too; `timeout`: seconds for LuaLS
+---@return table[]? diagnostics
+---@return string? message
+---@return string? code
+function engine.run(opts)
+  local lint = opts.project and opts.project.lint or {}
+  local root = opts.project and opts.project.root
   local found, seen, sources = {}, {}, {}
   for _, path in ipairs(opts.paths) do
     local absolute = fs.absolute(path)
@@ -148,17 +169,9 @@ function engine.run(opts)
     local std = fs.realpath(require("luna.internal").prefix() .. "/src/std")
     local real = absolute and fs.realpath(absolute)
     local std_source = std and real and (real == std or real:sub(1, #std + 1) == std .. "/") and std or nil
-    local diagnostics, err = luals.check(absolute, {
-      std_source = std_source,
-      paths = module_paths(dir, entry_dir or dir),
-      globals = lint.globals,
-      ignore = ignore,
-      statuses = statuses,
-      locale = LUALS_LOCALES[opts.language or ""] or "en-us",
-      closure = opts.closure,
-      root = root,
-      timeout = opts.timeout,
-    })
+    local check = engine.luals_options(opts, dir)
+    check.std_source, check.closure, check.root, check.timeout = std_source, opts.closure, root, opts.timeout
+    local diagnostics, err = luals.check(absolute, check)
     if not diagnostics then return nil, err, "E0002" end
     for _, d in ipairs(diagnostics) do
       -- A name the registry does not have is one of LuaLS's parser

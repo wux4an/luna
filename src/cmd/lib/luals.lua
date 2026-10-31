@@ -394,7 +394,10 @@ function luals.serve(settings, opts)
     return nil, write_err
   end
   local child, spawn_err = process.spawn({ home .. "/bin/lua-language-server", "--configpath=" .. config,
-      "--logpath=" .. run, "--metapath=" .. meta, "--locale=" .. (opts and opts.locale or "en-us") },
+      "--logpath=" .. run, "--metapath=" .. meta, "--locale=" .. (opts and opts.locale or "en-us"),
+      -- The plugin is luna's own (the settings file names it over any
+      -- .luarc.json): LuaLS would ask the editor to trust it, every session.
+      "--trust_all_plugins=true" },
     { stdin = "pipe", stdout = "pipe", stderr = "null" })
   if not child then
     fs.remove(run, { recursive = true })
