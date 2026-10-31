@@ -47,7 +47,8 @@ in [`tasks/roadmap.md`](tasks/roadmap.md).
 | Error codes for everything luna prints (E/W/L, rustc's layout, `docs/errors.md`), `luna --explain`; `luna --explain` drawn on the terminal | ✅ done |
 | `luna lint` (LuaLS + luna's lints, Clippy's groups, `[lint]`, `--fix`, cache) and the middleware (`luna build` refuses error-level lints; failing `run`/`test` explained) | ✅ done |
 | `luna fmt` (EmmyLuaCodeStyle inside LuaLS, one process, to a fixed point; `[fmt]` for any option; `--check`, `-`; `.editorconfig`; sorted requires) | ✅ done |
-| `luna doc`, `lsp`, `add`, `tidy`, `task`; templates | ❌ spec below (lsp, doc on LuaLS: tasks/tools-map.md) |
+| `luna lsp` (LuaLS behind luna: lint's codes and levels live, fmt's formatting, `--fix` as quick fixes, `Luna.toml` followed; `@std.template` files; docs/editors.md) | ✅ done |
+| `luna doc`, `add`, `tidy`, `task`; templates | ❌ spec below (doc on LuaLS: tasks/tools-map.md) |
 | `@std` round 4 base: `async` (tasks, groups, scopes, channels, select, threads; waits through pcall/coroutines; `time.sleep`, `process`, `fs.watch`, `tty`, signals wait through it) | ✅ done |
 | `@std` round 4: `net` (TCP, Unix streams and datagrams, UDP and multicast, DNS on core threads, IP/CIDR, interfaces), `url` (WHATWG URL Standard), `tls` (Mbed TLS 4.1 in crypto's core), `compress` (zlib, brotli, zstd) | ✅ done |
 | `@std` round 4: `http` (`.server`, `.client`, `.middleware`, `.acme`, `.jar`; HTTP/1.1 over llhttp, HTTP/2 over nghttp2, WebSocket, SSE, workers, ACME) | ✅ done |
@@ -106,6 +107,8 @@ src/cmd/                the command line, and nothing about it elsewhere (docs/s
   lint/                 luna lint: levels, engine (LuaLS -> luna's codes), fix, middleware
   explain/              `luna --explain <code|name>` (a flag of luna, not a command)
   fmt/                  luna fmt: style (the default, [fmt], .editorconfig), format (drives LuaLS), requires
+  lsp/                  luna lsp: rpc (framing), proxy (the messages luna changes), workspace (Luna.toml,
+                        settings), documents (open texts), format, templates (.lt); lsp.lua runs both ways
                         every src/cmd/**.lua is embedded as luna.cmd.<path> (<dir>/<dir>.lua -> luna.cmd.<dir>)
 src/i18n/<lang>.lua     luna's translations (luna.i18n.<lang>): English (src/cmd/) -> text
 src/runtime/            shared entry of `luna run` and built binaries (also compiled per target)
@@ -117,7 +120,8 @@ src/std/errors.h        the error convention (nil, message, code), header-only
 src/std/int64.h         @std.int64's C API (push, test, format), header-only, for any native module
 src/std/glob.h          the glob matcher of @std.pattern, fs.glob and @std.embed, header-only
 src/luals/              luna's files for LuaLS, installed in its luna/: plugin.lua (`std.x` requires,
-                        luna's lints), lint.lua (what they share), diagnostics/<name>.lua, format.lua (luna fmt)
+                        luna's lints, templates through OnSetText), lint.lua (what they share),
+                        diagnostics/<name>.lua, format.lua (luna fmt)
 src/std/<name>/         one @std module: <name>.lua (code, or ---@meta stub if native),
                         native.c (luaopen_std_<name>, or luaopen_std_<name>_native for the
                         core of a mixed module), deps/<lib>/ (fetched: scripts/deps.lock),
@@ -154,6 +158,7 @@ tests/lint/             error codes of luna run (errors_test), luna lint (lint_t
                         codes/<code>.lua marks where each of luna's lints fires (`--! <code>`),
                         fix/<code>.lua and its .fixed.lua (luna lint --fix)
 tests/fmt/              luna fmt (fmt_test), and the repository in luna's style (repo_test)
+tests/lsp/              luna lsp, driven by an LSP client of its own (lib/client.lua, deadlines on every read)
 tests/project/          run.sh: unit/config_test.lua, init.sh (luna init), build.sh (project build/run)
 deps/                   Lua 5.1.5 and argparse, fetched (scripts/deps.lock) — do not modify
 docs/compiler.md        compiler architecture, decisions and rationale
@@ -369,7 +374,7 @@ the old code.
 | `luna fmt [paths…] [--check]`, `luna fmt -` | Format Lua in luna's style, `[fmt]` over it (done) |
 | `luna lint [paths…] [-W/-A/-D x]… [--format pretty\|short\|json] [--list] [--fix]` | Lint Lua sources: LuaLS's checks and luna's own, Clippy's groups (done) |
 | `luna --explain <code\|name>` | What a code means, an example and its fix (done) |
-| `luna lsp` | Language server for editors, with @std type stubs |
+| `luna lsp` | Language server for editors: LuaLS with luna's lints, style and @std, templates too (done) |
 | `luna init [dir] [--name n] [--no-git]` | Create a project (done) |
 | `luna add <dep>`, `luna tidy` | Dependency management |
 | `luna task [name]` | Run project tasks from `Luna.toml` |
@@ -953,3 +958,22 @@ build report are done (docs/specs/build-project.md).
   `local x = require("lit")` lines with distinct names.
 - `codestyle-check` (L6007) is luna fmt run by `luna lint`'s engine, not
   LuaLS's own (kept off): LuaLS's reads a project's `.editorconfig`.
+- `luna lsp` sits between the editor and LuaLS (`src/cmd/lsp/`): one
+  @std.async task per direction, stdin read with `luna.cmd.native.read`
+  (one `read(2)` after `async.readable(0)`: stdio's buffer would hide
+  data from the poller). Its writes to the editor block: the test
+  client (`tests/lsp/lib/client.lua`) keeps reading while it waits for
+  the server to end, as an editor does.
+- `luna lsp` answers formatting itself (luna fmt's pipeline) and turns
+  every diagnostic into luna's (`engine.classify`); code actions get
+  LuaLS's names back (it offers its actions by name). Settings are
+  luna lint's (`engine.luals_options`), in a file LuaLS watches
+  (`--configpath`): a change of `Luna.toml` rewrites it.
+- Templates in luna lsp: LuaLS's `OnSetText` in luna's plugin gives the
+  chunk of `@std.template.internal.translate` as edits of the template
+  (the code inside tags untouched). The translator runs in luna's Lua
+  5.1 and in LuaLS's 5.5: plain string handling, its own quoting (never
+  `%q`), checked by tests/lsp (`the translator gives the same chunk`).
+- `luna fmt` refuses a file Lua 5.1 does not compile (E0901), even when
+  EmmyLuaCodeStyle formats it: it drops what follows an unclosed string.
+  Lua for xmake (5.4) that luna fmt checks is written for 5.1 too.

@@ -373,6 +373,18 @@ max_line_length = 100
 exclude = ["vendor"]
 ```
 
+### In the editor
+
+`luna lsp` is a language server for any editor: LuaLS with luna's
+settings, so the editor shows `luna lint`'s diagnostics as you type (its
+codes, levels and `[lint]`), formats with `luna fmt`, offers `--fix`'s
+fixes as quick fixes, and knows `@std` and the project's modules. Inside
+`@std.template` files (`.lt`) it works on the Lua of the tags, at the
+template's own lines and columns. Nothing is configured in the editor
+but the command, and nothing is written into the project; a change of
+`Luna.toml` applies at once. Helix, Neovim and VS Code:
+[`docs/editors.md`](docs/editors.md).
+
 ### Watch mode
 
 `luna run --watch` restarts the program when a file **it loaded** changes:
@@ -436,8 +448,8 @@ expect breaking changes.
 
 | | |
 |---|---|
-| ✅ Done | `luna run` and `luna test` (with `--watch`, snapshots, `--bench`), `luna build` (projects, several targets, reproducible), `luna init`, `luna lint` (LuaLS with luna's lints, `--fix`, error codes, `luna --explain`), `luna fmt`, `luna cc`/`c++` and LLVM tools, luna and `@std.cli` in Spanish, Portuguese, French, Italian, Romanian and Catalan (`LUNA_LANG`), 58 `@std` modules (system, data, crypto, text and formats, the toolbox: `regex`, `peg`, `datetime`, `tty`, `cli`, `log`…, `async`, `net`, `url`, `tls`, `compress`, `http`, `archive`, `sqlite`, `sql` and `i18n`), Linux amd64/arm64/rv64, self-hosting |
-| 🚧 Next | `luna lsp` and `doc` on LuaLS (already compiled by luna for every Linux target); then `luna task`, `tidy` and `add` |
+| ✅ Done | `luna run` and `luna test` (with `--watch`, snapshots, `--bench`), `luna build` (projects, several targets, reproducible), `luna init`, `luna lint` (LuaLS with luna's lints, `--fix`, error codes, `luna --explain`), `luna fmt`, `luna lsp` (templates too), `luna cc`/`c++` and LLVM tools, luna and `@std.cli` in Spanish, Portuguese, French, Italian, Romanian and Catalan (`LUNA_LANG`), 58 `@std` modules (system, data, crypto, text and formats, the toolbox: `regex`, `peg`, `datetime`, `tty`, `cli`, `log`…, `async`, `net`, `url`, `tls`, `compress`, `http`, `archive`, `sqlite`, `sql` and `i18n`), Linux amd64/arm64/rv64, self-hosting |
+| 🚧 Next | `luna doc` on LuaLS (already compiled by luna for every Linux target); then `luna task`, `tidy` and `add` |
 | 🗺️ Planned | the rest of `@std` (a GUI; the beta), Windows, macOS and WebAssembly targets |
 
 Feature specs live in [`docs/specs/`](docs/specs/).
