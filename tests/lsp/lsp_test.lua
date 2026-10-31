@@ -392,3 +392,48 @@ test("files under [fmt].exclude are not formatted", function()
     test.eq(c:stop(), 0)
   end)
 end)
+
+test("codestyle-check, when its level is not allow: L6007 where luna fmt would change, gone once formatted", function()
+  local files = {
+    ["Luna.toml"] = LINTED["Luna.toml"] .. '\n[lint.levels]\ncodestyle-check = "warn"\n',
+    ["src/main.lua"] = 'print("ok")\nlocal  x=1\nprint(x)\n',
+  }
+  with_server(files, function(c)
+    c:initialize()
+    local uri = c:open("src/main.lua")
+    local d = find(c:diagnostics(uri, has("L6007")), "L6007")
+    test.eq({ d.range.start.line, d.severity, d.source }, { 1, 2, "luna" })
+    local edits = formatting(c, uri).result
+    c:notify("textDocument/didChange", {
+      textDocument = { uri = uri, version = 2 }, contentChanges = { { text = edits[1].newText } },
+    })
+    c:diagnostics(uri, function(l) return not find(l, "L6007") end)
+    test.eq(c:stop(), 0)
+  end)
+end)
+
+test("codestyle-check at allow (its default): luna fmt never runs for it", function()
+  with_server({ ["Luna.toml"] = LINTED["Luna.toml"], ["src/main.lua"] = "local  x=1\nprint(x)\n" }, function(c)
+    c:initialize()
+    local uri = c:open("src/main.lua")
+    c:ask("textDocument/hover", uri, 1, 6)
+    local seen = false
+    for _, list in ipairs(c.seen_diagnostics[uri] or {}) do
+      if find(list, "L6007") then seen = true end
+    end
+    test.eq(seen, false)
+    test.eq(c:stop(), 0)
+  end)
+end)
+
+test("codestyle-check turned on in Luna.toml while a file is open: checked at once", function()
+  with_server({ ["Luna.toml"] = LINTED["Luna.toml"], ["src/main.lua"] = "local  x=1\nprint(x)\n" }, function(c, dir)
+    c:initialize()
+    local uri = c:open("src/main.lua")
+    c:ask("textDocument/hover", uri, 1, 6)
+    assert(fs.write(dir .. "/Luna.toml", LINTED["Luna.toml"] .. '\n[lint.levels]\ncodestyle-check = "deny"\n'))
+    local d = find(c:diagnostics(uri, has("L6007")), "L6007")
+    test.eq({ d.range.start.line, d.severity }, { 0, 1 })
+    test.eq(c:stop(), 0)
+  end)
+end)

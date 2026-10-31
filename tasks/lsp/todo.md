@@ -6,7 +6,7 @@
 - [x] **P4: Luna.toml watched** (reload, settings file, republish, bad file reported once)
 - [ ] Checkpoint A: suites pass, Helix on a project, review with the user
 - [x] **P5: documents and formatting** (UTF-16 edits; luna fmt's pipeline, E0901–E0903, exclude). Found on the way: luna fmt dropped code after an unclosed string (fixed)
-- [ ] **P6: codestyle-check live** (0.5 s after the last change, cancelled by newer changes)
+- [x] **P6: codestyle-check live** (0.5 s after the last change, cancelled by newer changes)
 - [ ] **P7: code actions** (codes back to names; luna fixes as quick fixes)
 - [ ] Checkpoint B: every suite, review with the user
 - [ ] **P8: the template translator** (internal/translate.lua with pieces, `---@helper`, typed locals, env class)
