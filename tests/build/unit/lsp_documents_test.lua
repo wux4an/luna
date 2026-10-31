@@ -77,3 +77,12 @@ test("closed documents are forgotten", function()
   docs:change("u", { { text = "y" } }, 2) -- not open: ignored
   test.eq(docs:text("u"), nil)
 end)
+
+test("a stray lead byte of UTF-8 never swallows a line break", function()
+  local docs = documents.new()
+  docs:open("u", "ab\240\ncd\n", 1)
+  docs:change("u", { { range = range(1, 0, 1, 1), text = "X" } }, 2)
+  test.eq(docs:text("u"), "ab\240\nXd\n")
+  docs:change("u", { { range = range(0, 3, 0, 9), text = "!" } }, 3)
+  test.eq(docs:text("u"), "ab\240!\nXd\n")
+end)
