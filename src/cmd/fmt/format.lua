@@ -132,11 +132,16 @@ function format.files(files, options)
         local entry = { status = status, original = job.original }
         if status == "ok" then
           entry.text = fs.read(job.output)
-          if not entry.text then
-            entry.status = "parse"
-          elseif same(job.original, entry.text) == false then
+          local verdict = entry.text and same(job.original, entry.text)
+          -- nil: the file is no Lua 5.1 program, whatever the formatter
+          -- made of it (an unclosed string, its rest dropped).
+          if verdict == nil then
+            entry.status, entry.text = "parse", nil
+          elseif verdict == false then
             entry.status, entry.text = "broken", nil
           end
+        elseif status == "unchanged" and same(job.original, job.original) == nil then
+          entry.status = "parse"
         end
         results[job.file] = entry
       end

@@ -20,7 +20,10 @@ function generate(dat, output, version)
         kind, rule = EXCEPTION, rule:sub(2)
       end
       rule = rule:lower()
-      kinds[rule] = (kinds[rule] or 0) | kind
+      -- The bit of `kind` set (written for Lua 5.1 too, so luna fmt can check it).
+      local bits = kinds[rule] or 0
+      if bits % (2 * kind) < kind then bits = bits + kind end
+      kinds[rule] = bits
     end
   end
   local rules = table.keys(kinds)
