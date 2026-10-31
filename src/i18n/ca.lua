@@ -111,6 +111,7 @@ return {
   ["luna lsp: Luna.toml: {message} ({code})"] = "luna lsp: Luna.toml: {message} ({code})",
   ["luna's language: en, es, pt, fr, it, ro, ca (default: LANG)"] =
   "idioma de luna: en, es, pt, fr, it, ro, ca (defecte: LANG)",
+  ["luna: apply the fix of {name} ({code})"] = "luna: aplicar la correcció de {name} ({code})",
   ["make a lint, a code or a group an error (-D warnings: every warning)"] =
   "fa error d'un lint, codi o grup (-D warnings: tot avís)",
   ["module not found: {name}"] = "mòdul no trobat: {name}",

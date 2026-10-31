@@ -93,6 +93,18 @@ function Documents:text(uri)
   return doc and doc.text
 end
 
+---The text of `uri` in `range`, or nil when it is not open.
+---@param uri string
+---@param range {start: table, ["end"]: table}
+---@return string?
+function Documents:slice(uri, range)
+  local doc = self.open_docs[uri]
+  if not doc or type(range) ~= "table" or type(range.start) ~= "table" or type(range["end"]) ~= "table" then
+    return nil
+  end
+  return doc.text:sub(offset(self, doc.text, range.start), offset(self, doc.text, range["end"]) - 1)
+end
+
 ---The position just past the end of `text`.
 ---@param text string
 ---@return {line: integer, character: integer}

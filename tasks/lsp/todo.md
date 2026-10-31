@@ -7,7 +7,7 @@
 - [ ] Checkpoint A: suites pass, Helix on a project, review with the user
 - [x] **P5: documents and formatting** (UTF-16 edits; luna fmt's pipeline, E0901–E0903, exclude). Found on the way: luna fmt dropped code after an unclosed string (fixed)
 - [x] **P6: codestyle-check live** (0.5 s after the last change, cancelled by newer changes)
-- [ ] **P7: code actions** (codes back to names; luna fixes as quick fixes)
+- [x] **P7: code actions** (codes back to names; luna fixes as quick fixes)
 - [ ] Checkpoint B: every suite, review with the user
 - [ ] **P8: the template translator** (internal/translate.lua with pieces, `---@helper`, typed locals, env class)
 - [ ] **P9: the plugin and .lt** (associations, OnSetText diffs, failures blanked, 5.1 = 5.5)
