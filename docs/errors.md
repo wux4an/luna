@@ -6,7 +6,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 `Luna.toml`'s `[lint.levels]` and `-A`/`-W`/`-D`). A code never changes meaning.
 
 - [General (files, processes)](#e00-general-files-processes): 2
-- [Syntax (the Lua parser)](#e01-syntax-the-lua-parser): 14
+- [Syntax (the Lua parser)](#e01-syntax-the-lua-parser): 15
 - [Runtime errors](#e02-runtime-errors): 23
 - [Modules](#e03-modules): 6
 - [`luna build`](#e04-luna-build): 12
@@ -322,6 +322,33 @@ Write it the 5.1 way (`@std.bit` has the bitwise operations):
 ```lua
 local x = 10
 local half = math.floor(x / 2)
+```
+
+### E0114 template-error
+
+*a template @std.template cannot translate*
+
+A template (`@std.template`, a `.lt` file) has a tag that is never closed
+or a declaration without a type: it cannot become Lua, so it cannot be
+compiled, and `luna lsp` checks nothing else in it until it is fixed.
+
+```lua
+-- page.lt
+<h1><%= title </h1>
+<%
+---@param title
+%>
+```
+
+Close every tag with `%>` and give each `---@param` and `---@helper` a
+type:
+
+```lua
+-- page.lt
+<h1><%= title %></h1>
+<%
+---@param title string
+%>
 ```
 
 ### E0199 syntax-error

@@ -286,6 +286,35 @@ local half = math.floor(x / 2)
 ]===],
   },
   {
+    code = "E0114",
+    name = "template-error",
+    summary = "a template @std.template cannot translate",
+    explain = [===[
+A template (`@std.template`, a `.lt` file) has a tag that is never closed
+or a declaration without a type: it cannot become Lua, so it cannot be
+compiled, and `luna lsp` checks nothing else in it until it is fixed.
+
+```lua
+-- page.lt
+<h1><%= title </h1>
+<%
+---@param title
+%>
+```
+
+Close every tag with `%>` and give each `---@param` and `---@helper` a
+type:
+
+```lua
+-- page.lt
+<h1><%= title %></h1>
+<%
+---@param title string
+%>
+```
+]===],
+  },
+  {
     code = "E0199",
     name = "syntax-error",
     summary = "a syntax error no more specific code describes",

@@ -11,6 +11,7 @@ local t = require("luna.cmd.lib.i18n")
 local engine = require("luna.cmd.lint.engine")
 local documents = require("luna.cmd.lsp.documents")
 local lsp_format = require("luna.cmd.lsp.format")
+local templates = require("luna.cmd.lsp.templates")
 local workspace = require("luna.cmd.lsp.workspace")
 
 local proxy = {}
@@ -22,7 +23,8 @@ Proxy.__index = Proxy
 ---@param ws table
 ---@return table
 function proxy.new(ws)
-  return setmetatable({ ws = ws, pending = {}, raw = {}, docs = documents.new(), style = {}, turns = {} }, Proxy)
+  return setmetatable({ ws = ws, pending = {}, raw = {}, docs = documents.new(), style = {}, turns = {}, tmpl = {} },
+    Proxy)
 end
 
 -- LSP's severities for luna's levels.
@@ -36,6 +38,58 @@ local function is_excluded(ws, uri)
   return excluded(file:sub(#root + 2), lint.exclude)
 end
 
+---What luna knows of the template `uri` (templates.read's), from its
+---open text or the file: nil when it is no template or cannot be read.
+---@param uri string
+---@return {text: string, spans?: table, declared?: boolean, error?: table}?
+function Proxy:template(uri)
+  if not templates.is(uri) then return nil end
+  local text = self.docs:text(uri)
+  local cached = self.tmpl[uri]
+  if cached and cached.text == text and text then return cached end
+  if not text then
+    local path = workspace.path(uri)
+    text = path and require("@std.fs").read(path)
+    if not text then return nil end
+  end
+  local info = templates.read(text, uri:match("[^/]*$"))
+  info.text = text
+  self.tmpl[uri] = info
+  return info
+end
+
+-- Whether LSP's `range` of the template `info` lies in its code.
+function Proxy:in_code(info, range)
+  if type(range) ~= "table" or type(range.start) ~= "table" or type(range["end"]) ~= "table" then return false end
+  return templates.in_code(info, self.docs:offset(info.text, range.start))
+    and templates.in_code(info, self.docs:offset(info.text, range["end"]))
+end
+
+---A WorkspaceEdit without the edits of templates outside their code
+---(LuaLS would rename a declared input in the line the template never
+---shows).
+---@param edit any
+function Proxy:keep_code(edit)
+  if type(edit) ~= "table" then return end
+  local function filter(uri, edits)
+    local info = self:template(uri)
+    if not info or type(edits) ~= "table" then return edits end
+    local kept = {}
+    for _, e in ipairs(edits) do
+      if type(e) == "table" and info.spans and self:in_code(info, e.range) then kept[#kept + 1] = e end
+    end
+    return json.array(kept)
+  end
+  if type(edit.changes) == "table" then
+    for uri, edits in pairs(edit.changes) do edit.changes[uri] = filter(uri, edits) end
+  end
+  for _, change in ipairs(type(edit.documentChanges) == "table" and edit.documentChanges or {}) do
+    if type(change) == "table" and type(change.textDocument) == "table" then
+      change.edits = filter(change.textDocument.uri, change.edits)
+    end
+  end
+end
+
 ---LuaLS's diagnostics of a file as luna's (`publishDiagnostics` params):
 ---luna's code, `source` luna, the severity of the lint's level; lints at
 ---"allow" and files under [lint].exclude have none.
@@ -44,9 +98,20 @@ end
 ---@return table params
 function Proxy:diagnostics(params, only_luals)
   local list = {}
+  -- A template: its own error, or LuaLS's diagnostics of its code (and no
+  -- undefined names when it declares no inputs: they come from its data).
+  local template = self:template(params.uri)
+  if template and template.error then
+    if not only_luals then list[1] = template.error end
+    return { uri = params.uri, version = params.version, diagnostics = json.array(list) }
+  end
   if not is_excluded(self.ws, params.uri) then
     for _, d in ipairs(type(params.diagnostics) == "table" and params.diagnostics or {}) do
       local entry, level = engine.classify(tostring(d.code), self.ws.levels)
+      if template and (not self:in_code(template, d.range)
+          or (not template.declared and entry.name == "undefined-global")) then
+        level = "allow"
+      end
       if level ~= "allow" then
         local out = {}
         for k, v in pairs(d) do out[k] = v end
@@ -214,6 +279,23 @@ function Proxy:code_action(message)
   return message
 end
 
+-- Requests of a template answered with nothing whatever their position.
+local OUTSIDE_CODE = {
+  ["textDocument/semanticTokens/full"] = true,
+  ["textDocument/semanticTokens/full/delta"] = true,
+  ["textDocument/semanticTokens/range"] = true,
+}
+
+---The job after a document changed: codestyle-check's for Lua files; for
+---a template, publishing its diagnostics again (its own error comes and
+---goes with the text, before LuaLS says anything).
+---@param uri string
+---@return (fun(): table?)?
+function Proxy:changed_job(uri)
+  if templates.is(uri) then return function() return self:publish(uri) end end
+  return self:style_job(uri)
+end
+
 ---An editor's message on its way to LuaLS.
 ---@param message table
 ---@return table? message to pass on (nil: none)
@@ -226,13 +308,23 @@ function Proxy:editor(message)
     self.pending[message.id] = "initialize"
   elseif method == "textDocument/didOpen" and type(doc.text) == "string" then
     self.docs:open(doc.uri, doc.text, doc.version)
-    return message, false, self:style_job(doc.uri)
+    return message, false, self:changed_job(doc.uri)
   elseif method == "textDocument/didChange" and type(params.contentChanges) == "table" then
     self.docs:change(doc.uri, params.contentChanges, doc.version)
-    return message, false, self:style_job(doc.uri)
+    return message, false, self:changed_job(doc.uri)
   elseif method == "textDocument/didClose" then
     self.docs:close(doc.uri)
     self.style[doc.uri], self.turns[doc.uri] = nil, nil
+  elseif message.id ~= nil and templates.is(doc.uri) and (OUTSIDE_CODE[method] or type(params.position) == "table") then
+    -- A template: the HTML around its tags is no Lua, and semantic tokens
+    -- would paint it as Lua.
+    local info = self:template(doc.uri)
+    if OUTSIDE_CODE[method] or not info or not info.spans
+      or not templates.in_code(info, self.docs:offset(info.text, params.position)) then
+      return nil, false, function() return { jsonrpc = "2.0", id = message.id, result = json.null } end
+    end
+    if method == "textDocument/rename" then self.pending[message.id] = { kind = "edit" } end
+    return message, false
   elseif method == "textDocument/codeAction" and message.id ~= nil and type(doc.uri) == "string" then
     return self:code_action(message), true
   elseif method == "textDocument/formatting" and message.id ~= nil then
@@ -251,6 +343,10 @@ function Proxy:server(message)
     self.raw[message.params.uri] = message.params
     return self:publish(message.params.uri), true
   end
+  if message.method == "workspace/applyEdit" and type(message.params) == "table" then
+    self:keep_code(message.params.edit)
+    return message, true
+  end
   if message.method == nil and message.id ~= nil then
     local kind = self.pending[message.id]
     self.pending[message.id] = nil
@@ -258,6 +354,7 @@ function Proxy:server(message)
       -- LuaLS's actions name its diagnostics; the editor knows luna's.
       local list = type(message.result) == "table" and message.result or {}
       for _, action in ipairs(list) do
+        if type(action) == "table" then self:keep_code(action.edit) end
         if type(action) == "table" and type(action.diagnostics) == "table" then
           local converted = self:diagnostics({ uri = kind.uri, diagnostics = action.diagnostics }, true).diagnostics
           action.diagnostics = converted
@@ -265,6 +362,10 @@ function Proxy:server(message)
       end
       for _, fix in ipairs(kind.fixes) do list[#list + 1] = fix end
       if message.error == nil then message.result = json.array(list) end
+      return message, true
+    end
+    if type(kind) == "table" and kind.kind == "edit" then
+      self:keep_code(message.result)
       return message, true
     end
     if kind == "initialize" and type(message.result) == "table" and type(message.result.capabilities) == "table" then
