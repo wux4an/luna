@@ -107,10 +107,14 @@ end
 -- project's .luarc.json, the settings file luna gave it, or the editor's
 -- settings. luna writes nothing into a project and its settings come
 -- from Luna.toml: such changes hold in memory, for the session.
-local client = require("client")
-local set_config = client.setConfig
----@diagnostic disable-next-line: duplicate-set-field, redundant-parameter
-function client.setConfig(changes) return set_config(changes, true) end
+-- (Only inside LuaLS: a script that loads the plugin alone has no `log`.)
+---@diagnostic disable-next-line: undefined-global
+if log then
+  local client = require("client")
+  local set_config = client.setConfig
+  ---@diagnostic disable-next-line: duplicate-set-field, redundant-parameter
+  function client.setConfig(changes) return set_config(changes, true) end
+end
 
 -- luna's own lints (docs/specs/luna-lint.md): each a module of
 -- diagnostics/ next to this file, with a default severity and file status
