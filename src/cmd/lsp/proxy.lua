@@ -5,7 +5,9 @@
 -- it came as). Responses are matched to the requests luna cares about by
 -- id: ids are the editor's for its requests, LuaLS's for its own.
 local json = require("@std.json")
+local codes = require("luna.cmd.diagnostics.codes")
 local excluded = require("luna.cmd.lib.exclude")
+local t = require("luna.cmd.lib.i18n")
 local engine = require("luna.cmd.lint.engine")
 local documents = require("luna.cmd.lsp.documents")
 local lsp_format = require("luna.cmd.lsp.format")
@@ -20,7 +22,7 @@ Proxy.__index = Proxy
 ---@param ws table
 ---@return table
 function proxy.new(ws)
-  return setmetatable({ ws = ws, pending = {}, raw = {}, docs = documents.new() }, Proxy)
+  return setmetatable({ ws = ws, pending = {}, raw = {}, docs = documents.new(), style = {}, turns = {} }, Proxy)
 end
 
 -- LSP's severities for luna's levels.
@@ -52,7 +54,76 @@ function Proxy:diagnostics(params)
       end
     end
   end
+  -- luna's own: codestyle-check (when its level says so).
+  local style = self.style[params.uri]
+  local level = self.ws.levels["codestyle-check"]
+  if style and level and level ~= "allow" and not is_excluded(self.ws, params.uri) then
+    local d = {}
+    for k, v in pairs(style) do d[k] = v end
+    d.severity = SEVERITY[level] or 1
+    list[#list + 1] = d
+  end
   return { uri = params.uri, version = params.version, diagnostics = json.array(list) }
+end
+
+---The diagnostics to publish for `uri` now: LuaLS's last ones (or none)
+---with luna's, as a notification.
+---@param uri string
+---@return table notification
+function Proxy:publish(uri)
+  return {
+    jsonrpc = "2.0",
+    method = "textDocument/publishDiagnostics",
+    params = self:diagnostics(self.raw[uri] or { uri = uri, diagnostics = {} }),
+  }
+end
+
+-- Seconds of quiet after a change before codestyle-check runs.
+local STYLE_DELAY = 0.5
+
+---A job for codestyle-check of `uri` (L6007, docs/specs/luna-lsp.md):
+---half a second after the document's last change, luna fmt on its text;
+---the notification to publish when what it says changed, else nil. A
+---newer change makes an older job give up. Nil when the lint is at
+---allow or the file is not formatted by luna fmt.
+---@param uri string
+---@return (fun(): table?)?
+function Proxy:style_job(uri)
+  local level = self.ws.levels["codestyle-check"]
+  if not level or level == "allow" or not lsp_format.applies(self.ws, uri) then
+    if self.style[uri] then
+      self.style[uri] = nil
+      return function() return self:publish(uri) end
+    end
+    return nil
+  end
+  local turn = (self.turns[uri] or 0) + 1
+  self.turns[uri] = turn
+  return function()
+    require("@std.async").sleep(STYLE_DELAY)
+    local text = self.docs:text(uri)
+    if self.turns[uri] ~= turn or not text then return nil end
+    local formatted = lsp_format.text(self.ws, uri, text)
+    if self.turns[uri] ~= turn or self.docs:text(uri) ~= text then return nil end
+    local before = self.style[uri]
+    self.style[uri] = nil
+    if formatted and formatted ~= text then
+      local line, at = 0, 1
+      while at <= #text and text:sub(at, at) == formatted:sub(at, at) do
+        if text:byte(at) == 10 then line = line + 1 end
+        at = at + 1
+      end
+      local entry = codes.get("codestyle-check")
+      self.style[uri] = {
+        range = { start = { line = line, character = 0 }, ["end"] = { line = line, character = 0 } },
+        code = entry.code,
+        source = "luna",
+        message = t("luna fmt would change this file from this line on"),
+      }
+    end
+    if before == nil and self.style[uri] == nil then return nil end
+    return self:publish(uri)
+  end
 end
 
 -- Capabilities luna does not offer: luna fmt formats whole files.
@@ -102,10 +173,13 @@ function Proxy:editor(message)
     self.pending[message.id] = "initialize"
   elseif method == "textDocument/didOpen" and type(doc.text) == "string" then
     self.docs:open(doc.uri, doc.text, doc.version)
+    return message, false, self:style_job(doc.uri)
   elseif method == "textDocument/didChange" and type(params.contentChanges) == "table" then
     self.docs:change(doc.uri, params.contentChanges, doc.version)
+    return message, false, self:style_job(doc.uri)
   elseif method == "textDocument/didClose" then
     self.docs:close(doc.uri)
+    self.style[doc.uri], self.turns[doc.uri] = nil, nil
   elseif method == "textDocument/formatting" and message.id ~= nil then
     return nil, false, function() return self:format(message) end
   end
@@ -120,7 +194,7 @@ function Proxy:server(message)
   if message.method == "textDocument/publishDiagnostics" and type(message.params) == "table" then
     -- Kept as LuaLS sent them: a change of levels republishes from here.
     self.raw[message.params.uri] = message.params
-    return { jsonrpc = "2.0", method = message.method, params = self:diagnostics(message.params) }, true
+    return self:publish(message.params.uri), true
   end
   if message.method == nil and message.id ~= nil then
     local kind = self.pending[message.id]

@@ -72,13 +72,22 @@ local function serve()
   local child = server.child
   local through = proxy.new(ws)
 
+  -- luna's own work for the editor (formatting, codestyle-check), in a
+  -- task of its own: its answer, if any, goes to the editor.
+  local function run_job(job)
+    async.spawn(function()
+      local answer = job()
+      if answer then to_editor(json.encode(answer)) end
+    end)
+  end
+
   -- An editor's message to LuaLS; false when LuaLS cannot take it or the
   -- editor said exit.
   local function pass_up(body, message)
     if type(message) ~= "table" then return child:write(rpc.frame(body)) ~= nil end
     if message.method == "shutdown" then shutdown = true end
     local out, changed, job = through:editor(message)
-    if job then async.spawn(function() to_editor(json.encode(job())) end) end
+    if job then run_job(job) end
     local ok = true
     if out then ok = child:write(rpc.frame(changed and json.encode(out) or body)) ~= nil end
     if message.method == "exit" then
@@ -139,12 +148,11 @@ local function serve()
           shown = nil
           ws, through.ws = new, new
           fs.write(server.config, json.encode(luals.settings(home, new.options)))
-          for _, raw in pairs(through.raw) do
-            to_editor(json.encode({
-              jsonrpc = "2.0",
-              method = "textDocument/publishDiagnostics",
-              params = through:diagnostics(raw),
-            }))
+          for uri in pairs(through.raw) do to_editor(json.encode(through:publish(uri))) end
+          -- codestyle-check may have been turned on or off.
+          for uri in pairs(through.docs.open_docs) do
+            local job = through:style_job(uri)
+            if job then run_job(job) end
           end
         end
       end
