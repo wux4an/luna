@@ -100,8 +100,11 @@ standard library.
 - **`template.to_lua`** returns the annotated module: what `luna lsp`
   hands LuaLS as a virtual document for completion and diagnostics inside
   `.lt` files.
-- **Helpers** have a `---@meta` stub (`template_env.lua`) for completion
-  inside `<% %>` blocks.
+- **Helpers** are declared next to the inputs, `---@helper name type`:
+  typed locals in the chunk, and a compile error when `opts.helpers`
+  does not give one (decision 14). The template functions are a class,
+  `std.template.env` (`template_env.lua`), whose fields a template with
+  declared inputs gets as typed locals.
 - Template files use the `.lt` extension (a convention: any name works).
 
 ## Behavior
@@ -179,11 +182,16 @@ system, cycles; linear time (100 000 items take about ten times what
 9. The speed test checks linear growth instead of a fixed time budget:
    the std tests also run under qemu, which is several times slower.
 10. Declarations: the `---@param name type` lines (`name?` for an
-    optional input; a description goes after `#`) of the template's
-    first `<% %>` block, wherever it is. The inputs become locals on the
-    chunk's first line (lines stay 1:1). Inputs are not checked at
-    render time: a missing one is `nil`, as LuaLS's types are for the
-    editor.
+    optional input; a description goes after `#`) and `---@helper name
+    type` lines of the template's first `<% %>` block, wherever it is.
+    With inputs declared, the template functions, the declared helpers
+    and the inputs, in that order (an input shadows the others), become
+    typed locals on the chunk's first line (lines stay 1:1); the
+    declaration lines become plain comments (`-- @param`, the same
+    length), so LuaLS reads no annotation of nothing. Inputs are not
+    checked at render time: a missing one is `nil`, as LuaLS's types are
+    for the editor. A template without declarations is a chunk of
+    globals, its data first (the lookup order above).
 11. With declarations, `luna` reads the chunk's global names
     (`GETGLOBAL`/`SETGLOBAL`, nested functions included) from its
     bytecode with the native core (`@std.template.native`'s `globals`).
@@ -195,13 +203,16 @@ system, cycles; linear time (100 000 items take about ten times what
     not checked (their names come from the data).
 12. `to_lua` returns the same code `compile` loads (one piece per tag,
     separated by spaces, none at the end of a line), so what LuaLS sees
-    is what runs. Checked with LuaLS 3: undefined globals and fields of
-    typed inputs are reported at the template's lines. Two diagnostics
-    are artifacts of the generated code and `luna lsp` turns them off
-    for templates: `undefined-doc-param` (the `---@param` lines belong
-    to no function) and `unused-local` (`_r` when no `<%-` is used).
-13. The helpers' stub is `src/std/template/template_env.lua`
-    (`---@meta`, globals `include`, `layout`, `escape`, `raw`): for
-    `luna lsp` to load with templates only. The repository's
-    `.luarc.json` ignores it, so those globals do not appear valid in
-    ordinary Lua files.
+    is what runs. The translator (`internal/translate.lua`) gives it as
+    pieces of the source too, for `luna lsp` (docs/specs/luna-lsp.md):
+    the code inside tags keeps its own text, so every position maps
+    back. It is plain string handling for Lua 5.1 and LuaLS's 5.5, with
+    its own quoting (5.1's and 5.4's `%q` differ on control characters).
+13. The template functions' stub is `src/std/template/template_env.lua`
+    (`---@meta`): a class, `std.template.env`, not globals, so the
+    installed library (LuaLS's view of @std) declares no `include` or
+    `raw` for ordinary Lua files.
+14. `---@helper name type` (the user, 2026-10-30, for `luna lsp`): a
+    template that uses a helper says so, the editor knows its type, and
+    `compile` refuses a declared helper that `opts.helpers` lacks
+    (`page.lt:3: helper 'fmt' is not given (opts.helpers)`).
