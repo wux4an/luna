@@ -47,6 +47,7 @@ function client.start(dir, cache)
     responses = {},
     notifications = {},
     server_requests = {},
+    seen_diagnostics = {},
   }, Client)
 end
 
@@ -66,7 +67,10 @@ function Client:read_one(left)
       if #self.buffer >= stop + 3 + n then
         local body = self.buffer:sub(stop + 4, stop + 3 + n)
         self.buffer = self.buffer:sub(stop + 4 + n)
-        return assert(json.decode(body))
+        local message = assert(json.decode(body))
+        -- The bytes too, for checks of the encoding ([] and not {}).
+        if type(message) == "table" and message.method then message.body = body end
+        return message
       end
     end
     if left <= 0 then return nil end
@@ -93,6 +97,11 @@ function Client:take(message)
     end
     self:send({ id = message.id, result = result })
   elseif message.method then
+    if message.method == "textDocument/publishDiagnostics" then
+      local seen = self.seen_diagnostics[message.params.uri] or {}
+      seen[#seen + 1] = message.params.diagnostics
+      self.seen_diagnostics[message.params.uri] = seen
+    end
     self.notifications[#self.notifications + 1] = message
   else
     self.responses[message.id] = message
@@ -164,6 +173,7 @@ function Client:diagnostics(uri, match, timeout)
     self:wait(function(m)
       if m.method ~= "textDocument/publishDiagnostics" or m.params.uri ~= uri then return false end
       last = m.params.diagnostics
+      self.last_diagnostics_body = m.body
       return match == nil or match(last)
     end, timeout, "diagnostics for " .. uri)
   end)
