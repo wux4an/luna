@@ -3,6 +3,7 @@
 -- JSON. The reader takes the stream in pieces of any size; a body is
 -- gathered as a list of pieces and joined once, never grown a piece at a
 -- time.
+local json = require("@std.json")
 local t = require("luna.cmd.lib.i18n")
 
 local rpc = {}
@@ -16,6 +17,25 @@ local MAX_BODY = 256 * 1024 * 1024
 ---@return string
 function rpc.frame(body)
   return "Content-Length: " .. #body .. "\r\n\r\n" .. body
+end
+
+-- `value` with every NUL byte of its strings as U+FFFD.
+local function without_nul(value)
+  if type(value) == "string" then return (value:gsub("%z", "\239\191\189")) end
+  if type(value) ~= "table" or value == json.null then return value end
+  local copy = {}
+  for k, v in pairs(value) do copy[k] = without_nul(v) end
+  return setmetatable(copy, getmetatable(value))
+end
+
+---A message as JSON. A NUL byte, which @std.json does not write (LuaLS
+---quotes a line of code holding one), becomes U+FFFD.
+---@param value any
+---@return string
+function rpc.encode(value)
+  local ok, text = pcall(json.encode, value)
+  if ok then return text end
+  return json.encode(without_nul(value))
 end
 
 -- The body's length from a header block, or nil and a message.

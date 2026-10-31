@@ -690,3 +690,22 @@ test("LuaLS's actions that change its settings change them for the session only:
     test.eq(fs.is_file(dir .. "/.luarc.jsonc"), false)
   end)
 end)
+
+test("a NUL byte in a file of the workspace does not end the server", function()
+  local files = {
+    ["Luna.toml"] = LINTED["Luna.toml"],
+    ["src/bad.lua"] = "local s = 1 \0 x\n",
+    ["src/main.lua"] =
+    "local u = 1\n",
+  }
+  with_server(files, function(c)
+    c:initialize()
+    local uri = c:open("src/main.lua")
+    c:diagnostics(uri, has("L3001"))
+    -- Not opened (the client cannot write a NUL either): LuaLS diagnoses
+    -- the workspace, and its message quotes the line.
+    c:diagnostics(client.uri(c.dir .. "/src/bad.lua"), function(l) return #l > 0 end)
+    test.ok(c.child:running())
+    test.eq(c:stop(), 0)
+  end)
+end)
