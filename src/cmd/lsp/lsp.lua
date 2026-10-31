@@ -21,7 +21,7 @@ end
 
 -- A notification for the editor: a message to show (1 error, 2 warning).
 local function show(kind, message)
-  to_editor(json.encode({ jsonrpc = "2.0", method = "window/showMessage", params = { type = kind, message = message } }))
+  to_editor(rpc.encode({ jsonrpc = "2.0", method = "window/showMessage", params = { type = kind, message = message } }))
 end
 
 local function serve()
@@ -77,7 +77,7 @@ local function serve()
   local function run_job(job)
     async.spawn(function()
       local answer = job()
-      if answer then to_editor(json.encode(answer)) end
+      if answer then to_editor(rpc.encode(answer)) end
     end)
   end
 
@@ -89,7 +89,7 @@ local function serve()
     local out, changed, job = through:editor(message)
     if job then run_job(job) end
     local ok = true
-    if out then ok = child:write(rpc.frame(changed and json.encode(out) or body)) ~= nil end
+    if out then ok = child:write(rpc.frame(changed and rpc.encode(out) or body)) ~= nil end
     if message.method == "exit" then
       exited = true
       return false
@@ -124,7 +124,7 @@ local function serve()
           to_editor(body)
         else
           local out, changed = through:server(message)
-          if out then to_editor(changed and json.encode(out) or body) end
+          if out then to_editor(changed and rpc.encode(out) or body) end
         end
       end
     end
@@ -148,7 +148,7 @@ local function serve()
           shown = nil
           ws, through.ws = new, new
           fs.write(server.config, json.encode(luals.settings(home, new.options)))
-          for uri in pairs(through.raw) do to_editor(json.encode(through:publish(uri))) end
+          for uri in pairs(through.raw) do to_editor(rpc.encode(through:publish(uri))) end
           -- codestyle-check may have been turned on or off.
           for uri in pairs(through.docs.open_docs) do
             local job = through:style_job(uri)
