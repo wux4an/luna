@@ -437,3 +437,63 @@ test("codestyle-check turned on in Luna.toml while a file is open: checked at on
     test.eq(c:stop(), 0)
   end)
 end)
+
+-- The code actions for diagnostic `d` of `uri`.
+local function actions(c, uri, d)
+  local response = c:request("textDocument/codeAction", {
+    textDocument = { uri = uri }, range = d.range, context = { diagnostics = { d } },
+  })
+  return response.result or {}
+end
+
+-- `text` with an action's edits of `uri` applied (from the end, as they
+-- do not overlap); positions are in bytes for ASCII text.
+local function apply(text, edits)
+  local lines = {}
+  for line in (text .. "\n"):gmatch("([^\n]*)\n") do lines[#lines + 1] = line end
+  table.sort(edits, function(a, b)
+    if a.range.start.line ~= b.range.start.line then return a.range.start.line > b.range.start.line end
+    return a.range.start.character > b.range.start.character
+  end)
+  local function offset(p)
+    local at = 1
+    for i = 1, p.line do at = at + #lines[i] + 1 end
+    return at + p.character
+  end
+  for _, e in ipairs(edits) do
+    text = text:sub(1, offset(e.range.start) - 1) .. e.newText .. text:sub(offset(e.range["end"]))
+  end
+  return text
+end
+
+test("LuaLS's code actions work on luna's codes: disable a lint on a line", function()
+  with_server(LINTED, function(c)
+    c:initialize()
+    local uri = c:open("src/main.lua")
+    local d = find(c:diagnostics(uri, has("L3001")), "L3001")
+    local found
+    for _, a in ipairs(actions(c, uri, d)) do
+      local text = require("@std.json").encode(a.edit or {})
+      if text:find("disable-next-line: unused-local", 1, true) then found = a end
+    end
+    test.ok(found, "an action that disables unused-local")
+    for _, ad in ipairs(found.diagnostics or {}) do test.ok(ad.code:match("^L%d+$"), ad.code) end
+    test.eq(c:stop(), 0)
+  end)
+end)
+
+test("a luna lint's fix is a quick fix: what luna lint --fix writes", function()
+  local text = 'local fs = require("std.fs")\nprint(fs)\n'
+  with_server({ ["Luna.toml"] = LINTED["Luna.toml"], ["src/main.lua"] = text }, function(c)
+    c:initialize()
+    local uri = c:open("src/main.lua")
+    local d = find(c:diagnostics(uri, has("L3050")), "L3050")
+    local fix
+    for _, a in ipairs(actions(c, uri, d)) do
+      if a.kind == "quickfix" and a.title:find("luna", 1, true) then fix = a end
+    end
+    test.ok(fix, "luna's quick fix")
+    test.eq(apply(text, fix.edit.changes[uri]), 'local fs = require("@std.fs")\nprint(fs)\n')
+    test.eq(c:stop(), 0)
+  end)
+end)

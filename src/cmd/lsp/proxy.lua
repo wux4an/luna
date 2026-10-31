@@ -40,8 +40,9 @@ end
 ---luna's code, `source` luna, the severity of the lint's level; lints at
 ---"allow" and files under [lint].exclude have none.
 ---@param params {uri: string, diagnostics: table[], version?: integer}
+---@param only_luals? boolean without luna's own (codestyle-check)
 ---@return table params
-function Proxy:diagnostics(params)
+function Proxy:diagnostics(params, only_luals)
   local list = {}
   if not is_excluded(self.ws, params.uri) then
     for _, d in ipairs(type(params.diagnostics) == "table" and params.diagnostics or {}) do
@@ -57,7 +58,7 @@ function Proxy:diagnostics(params)
   -- luna's own: codestyle-check (when its level says so).
   local style = self.style[params.uri]
   local level = self.ws.levels["codestyle-check"]
-  if style and level and level ~= "allow" and not is_excluded(self.ws, params.uri) then
+  if style and not only_luals and level and level ~= "allow" and not is_excluded(self.ws, params.uri) then
     local d = {}
     for k, v in pairs(style) do d[k] = v end
     d.severity = SEVERITY[level] or 1
@@ -161,6 +162,58 @@ function Proxy:format(message)
   return response
 end
 
+-- Whether two ranges are the same.
+local function same_range(a, b)
+  return type(a) == "table" and type(b) == "table" and type(a.start) == "table" and type(b.start) == "table"
+    and a.start.line == b.start.line and a.start.character == b.start.character
+    and a["end"].line == b["end"].line and a["end"].character == b["end"].character
+end
+
+-- LuaLS's own diagnostic for one luna published (same range and
+-- message), or nil (luna's own, like codestyle-check).
+function Proxy:original(uri, d)
+  local raw = self.raw[uri]
+  for _, r in ipairs(raw and raw.diagnostics or {}) do
+    if same_range(r.range, d.range) and r.message == d.message then return r end
+  end
+  return nil
+end
+
+---A code action request on its way to LuaLS: the diagnostics of its
+---context back as LuaLS published them (it offers its actions by name),
+---and luna's quick fixes kept for the response: a luna lint's fix (what
+---luna lint --fix writes), when the range still holds the text the lint
+---saw.
+---@param message table
+---@return table message
+function Proxy:code_action(message)
+  local params = message.params
+  local uri = params.textDocument.uri
+  local context = type(params.context) == "table" and params.context or {}
+  local originals, fixes = {}, {}
+  for _, d in ipairs(type(context.diagnostics) == "table" and context.diagnostics or {}) do
+    local original = type(d) == "table" and self:original(uri, d)
+    if original then
+      originals[#originals + 1] = original
+      local data = original.data
+      if type(data) == "table" and type(data.fix) == "string" and type(data.text) == "string"
+        and self.docs:slice(uri, original.range) == data.text then
+        fixes[#fixes + 1] = {
+          title = t("luna: apply the fix of {name} ({code})", { name = tostring(original.code), code = d.code }),
+          kind = "quickfix",
+          diagnostics = json.array({ d }),
+          isPreferred = true,
+          edit = { changes = { [uri] = json.array({ { range = original.range, newText = data.fix } }) } },
+        }
+      end
+    end
+  end
+  context.diagnostics = json.array(originals)
+  params.context = context
+  self.pending[message.id] = { kind = "codeAction", uri = uri, fixes = fixes }
+  return message
+end
+
 ---An editor's message on its way to LuaLS.
 ---@param message table
 ---@return table? message to pass on (nil: none)
@@ -180,6 +233,8 @@ function Proxy:editor(message)
   elseif method == "textDocument/didClose" then
     self.docs:close(doc.uri)
     self.style[doc.uri], self.turns[doc.uri] = nil, nil
+  elseif method == "textDocument/codeAction" and message.id ~= nil and type(doc.uri) == "string" then
+    return self:code_action(message), true
   elseif method == "textDocument/formatting" and message.id ~= nil then
     return nil, false, function() return self:format(message) end
   end
@@ -199,6 +254,19 @@ function Proxy:server(message)
   if message.method == nil and message.id ~= nil then
     local kind = self.pending[message.id]
     self.pending[message.id] = nil
+    if type(kind) == "table" and kind.kind == "codeAction" then
+      -- LuaLS's actions name its diagnostics; the editor knows luna's.
+      local list = type(message.result) == "table" and message.result or {}
+      for _, action in ipairs(list) do
+        if type(action) == "table" and type(action.diagnostics) == "table" then
+          local converted = self:diagnostics({ uri = kind.uri, diagnostics = action.diagnostics }, true).diagnostics
+          action.diagnostics = converted
+        end
+      end
+      for _, fix in ipairs(kind.fixes) do list[#list + 1] = fix end
+      if message.error == nil then message.result = json.array(list) end
+      return message, true
+    end
     if kind == "initialize" and type(message.result) == "table" and type(message.result.capabilities) == "table" then
       local caps = message.result.capabilities
       for _, name in ipairs(DROPPED) do caps[name] = nil end
