@@ -16,30 +16,33 @@ function templates.is(uri)
 end
 
 ---What luna knows of a template's `text`: `{spans, declared}` (the byte
----spans of its code, whether it declares inputs), or `{error}`, a
----diagnostic for the editor.
+---spans of its tags' Lua, whether it declares inputs), or `{error}`, a
+---diagnostic for the editor (it does not translate, or its chunk does
+---not compile).
 ---@param text string
 ---@param name string
 ---@return {spans?: {[1]: integer, [2]: integer}[], declared?: boolean, error?: table}
 function templates.read(text, name)
   local chunk, err = translate.chunk(text, name)
-  if not chunk then
-    local line = tonumber(tostring(err):match(":(%d+): ")) or 1
+  local function failure(message)
+    local line = tonumber(tostring(message):match(":(%d+): ")) or 1
     return {
-      error = {
-        range = { start = { line = line - 1, character = 0 }, ["end"] = { line = line - 1, character = 0 } },
-        severity = 1,
-        code = codes.get("template-error").code,
-        source = "luna",
-        message = tostring(err):gsub("^.-:%d+: ", ""),
-      },
+      range = { start = { line = line - 1, character = 0 }, ["end"] = { line = line - 1, character = 0 } },
+      severity = 1,
+      code = codes.get("template-error").code,
+      source = "luna",
+      message = (tostring(message):gsub("^.-:%d+: ", "")),
     }
   end
-  local spans = {}
-  for _, piece in ipairs(chunk.pieces) do
-    if piece.code then spans[#spans + 1] = { piece.start, piece.finish } end
-  end
-  return { spans = spans, declared = #chunk.decl.params > 0 }
+  if not chunk then return { error = failure(err) } end
+  -- The tags' bodies, an empty one too: where a user starts typing.
+  local info = { spans = chunk.tags, declared = #chunk.decl.params > 0 }
+  -- A chunk that does not compile (`<%= (1 %>`): LuaLS's own error would
+  -- sit on generated text, so luna says it, on its line; the rest of
+  -- what LuaLS knows stays (a template is often half typed).
+  local ok, compile_err = loadstring(chunk.code, "=" .. name)
+  if not ok then info.error, info.compiled = failure(compile_err), false end
+  return info
 end
 
 ---Whether the byte offset `at` (1-based: the position before that byte)
