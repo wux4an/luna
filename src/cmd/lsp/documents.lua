@@ -15,12 +15,17 @@ function documents.new(encoding)
   return setmetatable({ encoding = encoding or "utf-16", open_docs = {} }, Documents)
 end
 
--- The length of a UTF-8 sequence from its first byte (1 for a stray byte).
-local function sequence(byte)
-  if byte >= 0xF0 and byte < 0xF8 then return 4 end
-  if byte >= 0xE0 then return byte < 0xF0 and 3 or 1 end
-  if byte >= 0xC0 then return 2 end
-  return 1
+-- The length of the UTF-8 sequence at `at` of `text`: 1 for a byte that
+-- starts none, or whose continuation bytes are missing (a line break is
+-- never taken into a sequence).
+local function sequence(text, at)
+  local byte = text:byte(at)
+  local n = byte >= 0xF0 and byte < 0xF8 and 4 or byte >= 0xE0 and byte < 0xF0 and 3 or byte >= 0xC0 and 2 or 1
+  for i = at + 1, at + n - 1 do
+    local c = text:byte(i)
+    if not c or c < 0x80 or c > 0xBF then return 1 end
+  end
+  return n
 end
 
 -- Code units of an `n`-byte sequence in `encoding`.
@@ -44,7 +49,7 @@ local function offset(self, text, position)
   while counted < column and at <= #text do
     local byte = text:byte(at)
     if byte == 10 or byte == 13 then break end
-    local n = sequence(byte)
+    local n = sequence(text, at)
     counted = counted + units(self.encoding, n)
     at = at + n
   end
@@ -128,7 +133,7 @@ function Documents:end_of(text)
   local count, i = 0, start
   while i <= #text do
     local byte = text:byte(i)
-    local n = sequence(byte)
+    local n = sequence(text, i)
     count = count + units(self.encoding, n)
     i = i + n
   end
