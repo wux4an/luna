@@ -1,0 +1,241 @@
+-- An LSP client for the tests of tests/lsp/: runs `luna lsp` with pipes and
+-- speaks JSON-RPC to it, with a deadline on every wait, so a missing
+-- message fails with what did arrive instead of hanging. Requests of the
+-- server (configuration, progress, registrations) are answered as an
+-- editor would; notifications are kept in order for `wait`.
+local env = require("@std.env")
+local fs = require("@std.fs")
+local json = require("@std.json")
+local process = require("@std.process")
+local time = require("@std.time")
+
+local client = {}
+client.LUNA = os.getenv("LUNA") or assert(env.executable())
+
+local Client = {}
+Client.__index = Client
+
+-- Writes `files` ({path = text}) under a new temporary directory and runs
+-- fn(dir); the directory is removed afterwards.
+function client.project(files, fn)
+  local dir = assert(fs.realpath(assert(fs.temp_dir())))
+  for name, text in pairs(files) do assert(fs.write(dir .. "/" .. name, text, { parents = true })) end
+  local ok, err = pcall(fn, dir)
+  fs.remove(dir, { recursive = true })
+  if not ok then error(err, 0) end
+end
+
+function client.uri(path)
+  return "file://" .. path:gsub("[^%w/%-%._~]", function(c) return ("%%%02X"):format(c:byte()) end)
+end
+
+-- Starts `luna lsp` in `dir` with a cache of its own (`cache`).
+function client.start(dir, cache)
+  local child = assert(process.spawn({ client.LUNA, "lsp" }, {
+    cwd = dir,
+    env = { LUNA_CACHE_DIR = cache },
+    clear_env = true,
+    stdin = "pipe",
+    stdout = "pipe",
+    stderr = "null",
+  }))
+  return setmetatable({
+    child = child,
+    dir = dir,
+    buffer = "",
+    next_id = 0,
+    responses = {},
+    notifications = {},
+    server_requests = {},
+  }, Client)
+end
+
+function Client:send(message)
+  message.jsonrpc = "2.0"
+  local body = json.encode(message)
+  assert(self.child:write("Content-Length: " .. #body .. "\r\n\r\n" .. body))
+end
+
+-- Reads one message within `left` seconds: the decoded message, or nil
+-- (time is up, or the server ended).
+function Client:read_one(left)
+  while true do
+    local stop = self.buffer:find("\r\n\r\n", 1, true)
+    if stop then
+      local n = tonumber(self.buffer:sub(1, stop):match("Content%-Length: (%d+)"))
+      if #self.buffer >= stop + 3 + n then
+        local body = self.buffer:sub(stop + 4, stop + 3 + n)
+        self.buffer = self.buffer:sub(stop + 4 + n)
+        return assert(json.decode(body))
+      end
+    end
+    if left <= 0 then return nil end
+    local started = time.monotonic()
+    local chunk, _, code = self.child:read(nil, left)
+    if not chunk then
+      if code ~= "timeout" then self.ended = true end
+      return nil
+    end
+    self.buffer = self.buffer .. chunk
+    left = left - (time.monotonic() - started)
+  end
+end
+
+-- Takes in one message: a response is kept by id, a server's request is
+-- answered, a notification is queued.
+function Client:take(message)
+  if message.method and message.id ~= nil then
+    self.server_requests[#self.server_requests + 1] = message.method
+    local result = json.null
+    if message.method == "workspace/configuration" then
+      result = {}
+      for i = 1, #(message.params.items or {}) do result[i] = json.null end
+    end
+    self:send({ id = message.id, result = result })
+  elseif message.method then
+    self.notifications[#self.notifications + 1] = message
+  else
+    self.responses[message.id] = message
+  end
+end
+
+-- Waits for the response to request `id`.
+function Client:response(id, timeout)
+  local deadline = time.monotonic() + (timeout or 60)
+  while not self.responses[id] do
+    local message = self:read_one(deadline - time.monotonic())
+    if not message then
+      error(("no response to request %s (%s)"):format(id, self.ended and "the server ended" or "time is up"), 2)
+    end
+    self:take(message)
+  end
+  local response = self.responses[id]
+  self.responses[id] = nil
+  return response
+end
+
+function Client:request(method, params, timeout)
+  self.next_id = self.next_id + 1
+  local id = self.next_id
+  self:send({ id = id, method = method, params = params or json.null })
+  return self:response(id, timeout)
+end
+
+-- A request about a position, sent again while LuaLS is still loading
+-- the workspace (it answers "Workspace loading" or nothing meanwhile).
+function Client:ask(method, uri, line, character, extra, timeout)
+  local deadline = time.monotonic() + (timeout or 60)
+  while true do
+    local params = { textDocument = { uri = uri }, position = { line = line, character = character } }
+    for k, v in pairs(extra or {}) do params[k] = v end
+    local response = self:request(method, params, deadline - time.monotonic())
+    local text = json.encode(response.result or json.null)
+    if response.error or (text ~= "null" and not text:find("Workspace loading", 1, true)) then return response end
+    if time.monotonic() > deadline then return response end
+    time.sleep(0.2)
+  end
+end
+
+function Client:notify(method, params)
+  self:send({ method = method, params = params or json.null })
+end
+
+-- Waits for a notification for which `match(message)` is true (queued ones
+-- first, which are consumed up to it). Returns it.
+function Client:wait(match, timeout, what)
+  local deadline = time.monotonic() + (timeout or 60)
+  while true do
+    while #self.notifications > 0 do
+      local message = table.remove(self.notifications, 1)
+      if match(message) then return message end
+    end
+    local message = self:read_one(deadline - time.monotonic())
+    if not message then
+      error(("no %s (%s)"):format(what or "notification", self.ended and "the server ended" or "time is up"), 2)
+    end
+    self:take(message)
+  end
+end
+
+-- Waits for the diagnostics of `uri` for which `match(list)` is true.
+function Client:diagnostics(uri, match, timeout)
+  local last
+  local ok, err = pcall(function()
+    self:wait(function(m)
+      if m.method ~= "textDocument/publishDiagnostics" or m.params.uri ~= uri then return false end
+      last = m.params.diagnostics
+      return match == nil or match(last)
+    end, timeout, "diagnostics for " .. uri)
+  end)
+  if not ok then error(err .. "; the last ones were " .. json.encode(last or {}), 2) end
+  return last
+end
+
+-- initialize + initialized, with the editor's capabilities a common
+-- editor has.
+function Client:initialize()
+  local response = self:request("initialize", {
+    processId = json.null,
+    rootUri = client.uri(self.dir),
+    workspaceFolders = { { uri = client.uri(self.dir), name = "test" } },
+    capabilities = {
+      workspace = { configuration = true, workspaceFolders = true, didChangeWatchedFiles = { dynamicRegistration = true } },
+      window = { workDoneProgress = true },
+      textDocument = {
+        hover = { contentFormat = { "markdown", "plaintext" } },
+        publishDiagnostics = { relatedInformation = true },
+        synchronization = { didSave = true },
+      },
+    },
+  })
+  self:notify("initialized", {})
+  return response
+end
+
+function Client:open(path, text, language)
+  local uri = client.uri(self.dir .. "/" .. path)
+  self:notify("textDocument/didOpen", {
+    textDocument = { uri = uri, languageId = language or "lua", version = 1, text = text or assert(fs.read(self.dir .. "/" .. path)) },
+  })
+  return uri
+end
+
+-- shutdown, exit, and the server's exit code (nil if it is still running
+-- after `timeout`).
+function Client:stop(timeout)
+  self:request("shutdown")
+  self:notify("exit")
+  return self:finish(timeout)
+end
+
+function Client:finish(timeout)
+  -- An editor keeps reading: a server whose output nobody reads would
+  -- block on a full pipe.
+  local deadline = time.monotonic() + (timeout or 10)
+  while not self.ended and time.monotonic() < deadline do
+    local message = self:read_one(deadline - time.monotonic())
+    if message then self:take(message) end
+  end
+  local result = self.child:wait(math.max(deadline - time.monotonic(), 0.5))
+  if not result then
+    self.child:kill("KILL")
+    self.child:wait()
+    return nil
+  end
+  return result.code
+end
+
+-- The processes whose command line mentions `text` (LuaLS started with a
+-- cache directory names it), from /proc.
+function client.processes(text)
+  local found = {}
+  for _, name in ipairs(fs.list("/proc") or {}) do
+    if name:match("^%d+$") then
+      local cmdline = fs.read("/proc/" .. name .. "/cmdline")
+      if cmdline and cmdline:find(text, 1, true) then found[#found + 1] = tonumber(name) end
+    end
+  end
+  return found
+end
+
+return client

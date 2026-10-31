@@ -23,6 +23,7 @@ tests/
 │   ├── unit/  init.sh  build.sh (reproducibility)  fixtures/
 ├── lint/             error codes, luna --explain, luna lint            → suite lint
 ├── fmt/              luna fmt                                          → suite fmt
+├── lsp/              luna lsp, through an LSP client (lib/client.lua)  → suite lsp
 ├── luals/            LuaLS as luna compiles and installs it          → suite luals
 │   ├── luals_test.lua  version, --check, its formatter, no host paths
 │   └── fixtures/
@@ -69,7 +70,8 @@ and before pushing.
 | `src/project/` | project |
 | `src/backend/`, `scripts/gen0/`, `scripts/alpine.lock`, `tests/compiler/` | compiler, tools |
 | `src/cmd/diagnostics/`, `src/cmd/explain/` | build, lint |
-| `src/cmd/fmt/` | build, fmt |
+| `src/cmd/fmt/` | build, fmt, lsp |
+| `src/cmd/lsp/` | build, lsp |
 | `scripts/xmake/luals.lua` | luals |
 | `tests/<suite>/…` | that suite |
 | `docs/`, `tasks/`, `*.md` | nothing |

@@ -20,6 +20,8 @@ return {
   ["Copy and transform object files"] = "Copia e transforma arquivos objeto",
   ["Create a project (Luna.toml, src/, tests/)"] = "Cria um projeto (Luna.toml, src/, tests/)",
   ["Create and modify static libraries"] = "Cria e modifica bibliotecas estáticas",
+  ["Diagnostics are luna lint's (codes, levels, Luna.toml's [lint]) and formatting is luna fmt's. See docs/editors.md for each editor's configuration."] =
+  "Os diagnósticos são os do luna lint (códigos, níveis, o [lint] do Luna.toml) e a formatação, a do luna fmt. Veja docs/editors.md para configurar cada editor.",
   ["Display the structure of an ELF file"] = "Mostra a estrutura de um arquivo ELF",
   ["Drop-in tools (same arguments as their LLVM/binutils counterparts)"] =
   "Ferramentas embutidas (mesmos argumentos que as do LLVM/binutils)",
@@ -37,6 +39,7 @@ return {
   ["Remove symbols and debug information"] = "Remove símbolos e informação de depuração",
   ["Run a Lua script, or the project's entry"] = "Executa um script Lua, ou a entrada do projeto",
   ["Run the tests (@std.test)"] = "Roda os testes (@std.test)",
+  ["Serve editors: LuaLS with luna's lints and style"] = "Servir editores: LuaLS com os lints e o estilo do luna",
   ["Show the version (also -V, --version)"] = "Mostra a versão (também -V, --version)",
   ["Silence one place with a comment: ---@diagnostic disable-next-line: <name>. Levels for the project go in Luna.toml's [lint.levels]."] =
   "Cale um lugar com um comentário: ---@diagnostic disable-next-line: <name>. Os níveis do projeto vão em [lint.levels] do Luna.toml.",
@@ -47,6 +50,9 @@ return {
   ["Without an input file, builds the project (the nearest Luna.toml upwards): entry, output directory, optimization and targets come from its [build] section, and the options override them."] =
   "Sem arquivo de entrada, compila o projeto (o Luna.toml mais próximo acima): entrada, diretório de saída, otimização e alvos vêm da seção [build], e as opções os substituem.",
   ["`{name}` ({group}): `luna --explain {code}`"] = "`{name}` ({group}): `luna --explain {code}`",
+  ["a message has a bad Content-Length: {value}"] = "uma mensagem tem um Content-Length inválido: {value}",
+  ["a message has no Content-Length header"] = "uma mensagem não tem cabeçalho Content-Length",
+  ["a message's header is too long"] = "cabeçalho de mensagem longo demais",
   ["a project in ./hello"] = "um projeto em ./hello",
   ["a script and its arguments"] = "um script e seus argumentos",
   ["a small binary of app.lua"] = "um binário pequeno de app.lua",
@@ -101,6 +107,7 @@ return {
   ["luna lint: fixed {count} problem(s) in {files} file(s)"] = "luna lint: {count} correção(ões) em {files} arquivo(s)",
   ["luna lint: {errors} error(s), {warnings} warning(s) in {files} file(s)"] =
   "luna lint: {errors} erro(s), {warnings} aviso(s) em {files} arquivo(s)",
+  ["luna lsp: LuaLS stopped; restart the language server"] = "luna lsp: o LuaLS parou; reinicie o servidor de linguagem",
   ["luna's language: en, es, pt, fr, it, ro, ca (default: LANG)"] =
   "idioma do luna: en, es, pt, fr, it, ro, ca (padrão: LANG)",
   ["make a lint, a code or a group an error (-D warnings: every warning)"] =
@@ -164,6 +171,10 @@ return {
   ["show each step and each compiler command"] = "mostra cada passo e cada comando do compilador",
   ["signal {signal}"] = "sinal {signal}",
   ["src/, every warning an error (for CI)"] = "src/, todo aviso como erro (para CI)",
+  ["started by the editor, which talks to it over stdin and stdout"] =
+  "iniciado pelo editor, que fala com ele por stdin e stdout",
+  ["talk over stdin and stdout (the default; editors' clients add it)"] =
+  "falar por stdin e stdout (o padrão; os editores o adicionam)",
   ["target not installed: {triple} (missing {path})"] = "alvo não instalado: {triple} (falta {path})",
   ["test files and directories (default: the project's [test] paths, or .)"] =
   "arquivos e diretórios de teste (padrão: paths de [test], ou .)",

@@ -22,9 +22,38 @@
 
 #include "lauxlib.h"
 
+#include <errno.h>
+#include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #define LUNA_VERSION "0.1.0"
+
+/* read(fd, n): one read(2) of at most n bytes (luna lsp reads stdin
+ * after async.readable, which stdio's buffer would fool): the bytes, ""
+ * at the end, or nil and a message. */
+static int native_read(lua_State *L) {
+    int fd = luaL_checkint(L, 1);
+    lua_Integer n = luaL_checkinteger(L, 2);
+    luaL_argcheck(L, n > 0 && n <= (1 << 24), 2, "from 1 to 16 MiB");
+    char *buffer = malloc((size_t)n);
+    if (!buffer)
+        return luaL_error(L, "out of memory");
+    ssize_t got;
+    do {
+        got = read(fd, buffer, (size_t)n);
+    } while (got < 0 && errno == EINTR);
+    if (got < 0) {
+        int err = errno;
+        free(buffer);
+        lua_pushnil(L);
+        lua_pushstring(L, strerror(err));
+        return 2;
+    }
+    lua_pushlstring(L, buffer, (size_t)got);
+    free(buffer);
+    return 1;
+}
 
 /* luna.cmd.native: what the command line needs from C. */
 static int open_native(lua_State *L) {
@@ -34,6 +63,8 @@ static int open_native(lua_State *L) {
     lua_pushinteger(L, (lua_Integer)luna_backend_api_version());
     lua_setfield(L, -2, "backend_api");
     luna_cmd_run_register(L);
+    lua_pushcfunction(L, native_read);
+    lua_setfield(L, -2, "read");
     return 1;
 }
 

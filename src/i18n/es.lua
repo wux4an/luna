@@ -20,6 +20,8 @@ return {
   ["Copy and transform object files"] = "Copia y transforma archivos objeto",
   ["Create a project (Luna.toml, src/, tests/)"] = "Crea un proyecto (Luna.toml, src/, tests/)",
   ["Create and modify static libraries"] = "Crea y modifica bibliotecas estáticas",
+  ["Diagnostics are luna lint's (codes, levels, Luna.toml's [lint]) and formatting is luna fmt's. See docs/editors.md for each editor's configuration."] =
+  "Los diagnósticos son los de luna lint (códigos, niveles, el [lint] de Luna.toml) y el formato, el de luna fmt. Ver docs/editors.md para configurar cada editor.",
   ["Display the structure of an ELF file"] = "Muestra la estructura de un archivo ELF",
   ["Drop-in tools (same arguments as their LLVM/binutils counterparts)"] =
   "Herramientas integradas (mismos argumentos que sus pares de LLVM/binutils)",
@@ -37,6 +39,7 @@ return {
   ["Remove symbols and debug information"] = "Quita símbolos e información de depuración",
   ["Run a Lua script, or the project's entry"] = "Ejecuta un script Lua, o la entrada del proyecto",
   ["Run the tests (@std.test)"] = "Ejecuta las pruebas (@std.test)",
+  ["Serve editors: LuaLS with luna's lints and style"] = "Servir a editores: LuaLS con los lints y el estilo de luna",
   ["Show the version (also -V, --version)"] = "Muestra la versión (también -V, --version)",
   ["Silence one place with a comment: ---@diagnostic disable-next-line: <name>. Levels for the project go in Luna.toml's [lint.levels]."] =
   "Calla un lugar con un comentario: ---@diagnostic disable-next-line: <name>. Los niveles del proyecto van en [lint.levels] de Luna.toml.",
@@ -47,6 +50,9 @@ return {
   ["Without an input file, builds the project (the nearest Luna.toml upwards): entry, output directory, optimization and targets come from its [build] section, and the options override them."] =
   "Sin archivo de entrada, compila el proyecto (el Luna.toml más cercano hacia arriba): entrada, directorio de salida, optimización y targets salen de su sección [build], y las opciones los reemplazan.",
   ["`{name}` ({group}): `luna --explain {code}`"] = "`{name}` ({group}): `luna --explain {code}`",
+  ["a message has a bad Content-Length: {value}"] = "un mensaje tiene un Content-Length inválido: {value}",
+  ["a message has no Content-Length header"] = "un mensaje no tiene cabecera Content-Length",
+  ["a message's header is too long"] = "la cabecera de un mensaje es muy larga",
   ["a project in ./hello"] = "un proyecto en ./hello",
   ["a script and its arguments"] = "un script y sus argumentos",
   ["a small binary of app.lua"] = "un binario pequeño de app.lua",
@@ -102,6 +108,8 @@ return {
   ["luna lint: fixed {count} problem(s) in {files} file(s)"] = "luna lint: {count} arreglo(s) en {files} archivo(s)",
   ["luna lint: {errors} error(s), {warnings} warning(s) in {files} file(s)"] =
   "luna lint: {errors} error(es), {warnings} aviso(s) en {files} archivo(s)",
+  ["luna lsp: LuaLS stopped; restart the language server"] =
+  "luna lsp: LuaLS se detuvo; reinicia el servidor de lenguaje",
   ["luna's language: en, es, pt, fr, it, ro, ca (default: LANG)"] =
   "idioma de luna: en, es, pt, fr, it, ro, ca (por defecto: LANG)",
   ["make a lint, a code or a group an error (-D warnings: every warning)"] =
@@ -166,6 +174,10 @@ return {
   ["show each step and each compiler command"] = "muestra cada paso y cada comando del compilador",
   ["signal {signal}"] = "señal {signal}",
   ["src/, every warning an error (for CI)"] = "src/, todo aviso como error (para CI)",
+  ["started by the editor, which talks to it over stdin and stdout"] =
+  "lo inicia el editor, que le habla por stdin y stdout",
+  ["talk over stdin and stdout (the default; editors' clients add it)"] =
+  "hablar por stdin y stdout (por defecto; los editores lo añaden)",
   ["target not installed: {triple} (missing {path})"] = "target no instalado: {triple} (falta {path})",
   ["test files and directories (default: the project's [test] paths, or .)"] =
   "archivos y directorios de pruebas (por defecto: paths de [test], o .)",

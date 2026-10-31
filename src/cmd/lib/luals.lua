@@ -372,6 +372,37 @@ function luals.check(path, opts)
   return report(decoded, keep, under)
 end
 
+---Starts LuaLS as a language server (luna lsp) with `settings`
+---(`luals.settings`'), written to a file of a fresh directory of luna's
+---cache that LuaLS reads and watches (`--configpath`): `{child, dir,
+---config}`, the child's stdin and stdout piped; nil and a message when it
+---cannot start. The caller removes `dir` when the server ends.
+---@param settings table
+---@param opts? {locale?: string} LuaLS's language (en-us, es-419…)
+---@return {child: std.process.child, dir: string, config: string}? server
+---@return string? message
+function luals.serve(settings, opts)
+  local home, err = luals.home()
+  if not home then return nil, err end
+  local run, meta = workspace(home)
+  if not run then return nil, meta end
+  run = fs.realpath(run) or run
+  local config = run .. "/config.json"
+  local ok, write_err = fs.write(config, json.encode(settings))
+  if not ok then
+    fs.remove(run, { recursive = true })
+    return nil, write_err
+  end
+  local child, spawn_err = process.spawn({ home .. "/bin/lua-language-server", "--configpath=" .. config,
+      "--logpath=" .. run, "--metapath=" .. meta, "--locale=" .. (opts and opts.locale or "en-us") },
+    { stdin = "pipe", stdout = "pipe", stderr = "null" })
+  if not child then
+    fs.remove(run, { recursive = true })
+    return nil, spawn_err
+  end
+  return { child = child, dir = run, config = config }
+end
+
 ---Runs one of luna's scripts inside LuaLS (its Lua 5.5 with bee.lua,
 ---lpeglabel and code_format), with `args` in `...`.
 ---@param script string
