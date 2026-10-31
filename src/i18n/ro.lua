@@ -185,6 +185,7 @@ return {
   "baza cache-ului fără LUNA_CACHE_DIR (implicit: ~/.cache)",
   ["the directory name {name} is not a valid package name ([a-z][a-z0-9_-]*, at most 64 characters): use --name <name>"] =
   "numele directorului {name} nu e un nume de pachet valid ([a-z][a-z0-9_-]*, maxim 64 de caractere): folosiți --name <name>",
+  ["the document changed while it was formatted"] = "documentul s-a schimbat în timpul formatării",
   ["the file is read-only"] = "fișierul e doar citire",
   ["the output would overwrite the input ({path}); choose another one with -o"] =
   "ieșirea ar suprascrie intrarea ({path}); alegeți alta cu -o",

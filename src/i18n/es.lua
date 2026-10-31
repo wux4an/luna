@@ -188,6 +188,7 @@ return {
   "la base de la caché sin LUNA_CACHE_DIR (por defecto: ~/.cache)",
   ["the directory name {name} is not a valid package name ([a-z][a-z0-9_-]*, at most 64 characters): use --name <name>"] =
   "el nombre del directorio {name} no es un nombre de paquete válido ([a-z][a-z0-9_-]*, máximo 64 caracteres): usa --name <name>",
+  ["the document changed while it was formatted"] = "el documento cambió mientras se formateaba",
   ["the file is read-only"] = "archivo de solo lectura",
   ["the output would overwrite the input ({path}); choose another one with -o"] =
   "la salida sobrescribiría la entrada ({path}); elige otra con -o",

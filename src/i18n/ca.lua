@@ -184,6 +184,7 @@ return {
   "la base de la cau sense LUNA_CACHE_DIR (per defecte: ~/.cache)",
   ["the directory name {name} is not a valid package name ([a-z][a-z0-9_-]*, at most 64 characters): use --name <name>"] =
   "el nom del directori {name} no és un nom de paquet vàlid ([a-z][a-z0-9_-]*, màxim 64 caràcters): feu servir --name <name>",
+  ["the document changed while it was formatted"] = "el document ha canviat mentre es formatava",
   ["the file is read-only"] = "el fitxer és només lectura",
   ["the output would overwrite the input ({path}); choose another one with -o"] =
   "la sortida sobreescriuria l'entrada ({path}); trieu-ne una altra amb -o",
