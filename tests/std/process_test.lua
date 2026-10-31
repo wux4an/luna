@@ -285,6 +285,8 @@ test.describe("spawn", function()
     local value, err, code = child:wait(0.1)
     test.eq({ value, code }, { nil, "timeout" })
     test.ok(err:find("still running", 1, true), err)
+    -- 0 asks without waiting, as read's does.
+    test.eq(select(3, child:wait(0)), "timeout")
     test.eq(child:running(), true)
     test.eq(child:kill(), true)
     local r = assert(child:wait())

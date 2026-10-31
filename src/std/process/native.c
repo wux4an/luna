@@ -511,14 +511,15 @@ static int child_communicate(lua_State *L) {
     return 1;
 }
 
-/* child:wait(timeout, func, step) -> result | nil, message, "timeout" (still running) */
+/* child:wait(timeout, func, step) -> result | nil, message, "timeout" (still
+ * running); without a timeout it waits for the end, with 0 it only asks. */
 static int child_wait(lua_State *L) {
     Child *child = check_child(L);
-    double timeout = luaL_optnumber(L, 2, 0);
+    double timeout = luaL_optnumber(L, 2, -1);
     const char *func = luaL_optstring(L, 3, "child:wait");
     int step = step_mode(L, 4);
     if (step != STEP_MORE)
-        child->step = (Deadline){timeout > 0 ? monotonic() + timeout : 0, 0, 0, 0, 0, 0};
+        child->step = (Deadline){timeout >= 0 ? monotonic() + (timeout > 0 ? timeout : 1e-9) : 0, 0, 0, 0, 0, 0};
     Want want;
     int err = drain(child, NULL, 0, &child->step, step ? &want : NULL);
     if (err == WOULD_BLOCK)
