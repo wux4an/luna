@@ -138,6 +138,7 @@ end
 ---@field code string the Lua chunk
 ---@field decl {params: table[], helpers: table[]} the declarations (empty lists when there are none)
 ---@field pieces {start: integer, finish: integer, text: string, code: boolean}[] `code`: the source's own Lua
+---@field tags {[1]: integer, [2]: integer}[] the bodies of the tags with Lua (`<% %>`, `<%= %>`, `<%- %>`), from their first byte to their last (an empty one ends before it starts)
 
 ---The chunk of `source` (`name` in errors), or nil and an error message
 ---(`name:line: unclosed <%=`, a bad type).
@@ -147,7 +148,7 @@ end
 ---@return string? err
 function translate.chunk(source, name)
   -- Items in source order: {start, finish, text, code}.
-  local items = {}
+  local items, tags = {}, {}
   local decl
   -- The pieces of one tag (or one run of text) share a group: spaces go
   -- between groups, never inside one (`_e(name);`).
@@ -203,10 +204,12 @@ function translate.chunk(source, name)
         -- Nothing but its line breaks, to keep lines 1:1.
         item(open, close + 1, ("\n"):rep(select(2, source:sub(open, close + 1):gsub("\n", ""))))
       elseif kind == "=" or kind == "-" then
+        tags[#tags + 1] = { start, body_end }
         item(open, start - 1, kind == "=" and "_e(" or "_r(")
         code_item(start, body_end, body)
         item(body_end + 1, close + 1, ");")
       else
+        tags[#tags + 1] = { start, body_end }
         item(open, start - 1, "")
         local done = false
         if not decl then
@@ -216,14 +219,25 @@ function translate.chunk(source, name)
           local declared = plain(body)
           done = declared ~= body
           if done then
-            -- The declarations as plain comments: the same length, so the
-            -- code keeps its columns.
+            -- The declarations as plain comments, the same length; every
+            -- other line is code, the source's own.
             local lead = #body:match("^[ \t]*")
             local trail = #body:sub(lead + 1):match("[ \t]*$")
             if lead > 0 then item(start, start + lead - 1, "") end
             local inner = declared:sub(lead + 1, #declared - trail)
+            local original = body:sub(lead + 1, #body - trail)
+            -- close_comment changes only the last line (a line comment
+            -- with nothing after it).
             local closed = close_comment(inner)
-            item(start + lead, body_end - trail, closed, false)
+            local at = 1
+            while at <= #inner do
+              local eol = inner:find("\n", at, true) or #inner
+              local last = eol == #inner
+              local piece = last and closed:sub(at) or inner:sub(at, eol)
+              local from = start + lead + at - 1
+              item(from, from + eol - at, piece, piece == original:sub(at, eol))
+              at = eol + 1
+            end
             if trail > 0 then item(body_end - trail + 1, body_end, "") end
           end
         end
@@ -271,7 +285,7 @@ function translate.chunk(source, name)
     piece.group = nil
     code[i] = piece.text
   end
-  return { code = table.concat(code), decl = decl, pieces = pieces }
+  return { code = table.concat(code), decl = decl, pieces = pieces, tags = tags }
 end
 
 return translate

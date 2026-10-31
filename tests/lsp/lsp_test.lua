@@ -764,3 +764,114 @@ test("TERM ends the server, LuaLS with it, and nothing is left in the cache", fu
     test.eq(#fs.list(cache .. "/luals"), 1) -- only meta-<version>
   end)
 end)
+
+-- The diagnostics with `code`, as "line:character" of their starts.
+local function starts(list, code)
+  local out = {}
+  for _, d in ipairs(list) do
+    if d.code == code then out[#out + 1] = d.range.start.line .. ":" .. d.range.start.character end
+  end
+  table.sort(out)
+  return out
+end
+
+test("a template: tags next to each other keep their columns", function()
+  local page = table.concat({
+    "<%", "---@param user {name: string}", "%>",
+    "<p><%= nope1 %><%= nope2 %></p>",
+    "<%= nope4 %><%= nope5 %>",
+    "<% if user then %><%= nope6 %><% end %>",
+    "<%=nope7%>x<%=nope8%>",
+    "",
+  }, "\n")
+  with_server({ ["Luna.toml"] = LINTED["Luna.toml"], ["views/page.lt"] = page }, function(c)
+    c:initialize()
+    local uri = c:open("views/page.lt", nil, "lua-template")
+    local list = c:diagnostics(uri, function(l) return #starts(l, "L1001") >= 7 end)
+    local expected = { "3:7", "3:19", "4:4", "4:16", "5:22", "6:3", "6:14" }
+    table.sort(expected)
+    test.eq(starts(list, "L1001"), expected)
+    test.eq(c:stop(), 0)
+  end)
+end)
+
+test("a template: the code of its declaring block is code", function()
+  local page = "<%\n---@param user {name: string}\nlocal n = user.nmae\nprint(missing1)\n%>\n<p><%= n %></p>\n"
+  with_server({ ["Luna.toml"] = LINTED["Luna.toml"], ["views/page.lt"] = page }, function(c)
+    c:initialize()
+    local uri = c:open("views/page.lt", nil, "lua-template")
+    local list = c:diagnostics(uri, function(l) return find(l, "L1002") and find(l, "L1001") end)
+    test.eq(starts(list, "L1002"), { "2:15" })
+    test.eq(starts(list, "L1001"), { "3:6" })
+    local hover = require("@std.json").encode(c:ask("textDocument/hover", uri, 2, 7).result)
+    test.ok(hover:find("local n", 1, true), hover)
+    test.eq(c:stop(), 0)
+  end)
+end)
+
+test("a template: rename and references give the template's own places only", function()
+  with_server({ ["Luna.toml"] = LINTED["Luna.toml"], ["views/page.lt"] = PAGE }, function(c)
+    c:initialize()
+    local uri = c:open("views/page.lt", nil, "lua-template")
+    c:ask("textDocument/hover", uri, 4, 8)
+    local response = c:request("textDocument/rename", {
+      textDocument = { uri = uri }, position = { line = 4, character = 8 }, newName = "member",
+    })
+    local edits = {}
+    local edit = response.result or {}
+    for _, e in ipairs(edit.changes and edit.changes[uri] or {}) do edits[#edits + 1] = e end
+    for _, change in ipairs(edit.documentChanges or {}) do
+      if change.textDocument.uri == uri then for _, e in ipairs(change.edits) do edits[#edits + 1] = e end end
+    end
+    -- PAGE's only use of `user` (line 4): renamed once, its whole name.
+    test.eq(#edits, 1, require("@std.json").encode(edits))
+    test.eq({ edits[1].range.start, edits[1].range["end"], edits[1].newText },
+      { { line = 4, character = 7 }, { line = 4, character = 11 }, "member" })
+    local refs = c:request("textDocument/references", {
+      textDocument = { uri = uri }, position = { line = 4, character = 8 }, context = { includeDeclaration = true },
+    }).result or {}
+    for _, r in ipairs(refs) do
+      test.ok(r.range.start.line == 4 and r.range.start.character == 7 and r.range["end"].character == 11,
+        require("@std.json").encode(r))
+    end
+    test.eq(c:stop(), 0)
+  end)
+end)
+
+test("a template: symbols, inlay hints and folding of the generated code are not given", function()
+  with_server({ ["Luna.toml"] = LINTED["Luna.toml"], ["views/page.lt"] = PAGE }, function(c)
+    c:initialize()
+    local uri = c:open("views/page.lt", nil, "lua-template")
+    c:ask("textDocument/hover", uri, 4, 8)
+    local null = require("@std.json").null
+    for _, method in ipairs({ "textDocument/documentSymbol", "textDocument/foldingRange", "textDocument/codeLens" }) do
+      test.eq(c:request(method, { textDocument = { uri = uri } }).result, null, method)
+    end
+    local range = { start = { line = 0, character = 0 }, ["end"] = { line = 6, character = 0 } }
+    test.eq(c:request("textDocument/inlayHint", { textDocument = { uri = uri }, range = range }).result, null)
+    test.eq(c:stop(), 0)
+  end)
+end)
+
+test("a template: an empty tag is code (completion as one starts typing)", function()
+  local page = "<%\n---@param user {name: string}\n%>\n<p><%=  %></p>\n"
+  with_server({ ["Luna.toml"] = LINTED["Luna.toml"], ["views/page.lt"] = page }, function(c)
+    c:initialize()
+    local uri = c:open("views/page.lt", nil, "lua-template")
+    local r = c:ask("textDocument/completion", uri, 3, 7)
+    local text = require("@std.json").encode(r.result)
+    test.ok(text:find('"user"', 1, true), text)
+    test.eq(c:stop(), 0)
+  end)
+end)
+
+test("a template whose Lua does not compile: E0114 on its line", function()
+  with_server({ ["Luna.toml"] = LINTED["Luna.toml"], ["views/page.lt"] = "<p>\n<%= (1 %></p>\n" }, function(c)
+    c:initialize()
+    local uri = c:open("views/page.lt", nil, "lua-template")
+    local list = c:diagnostics(uri, has("E0114"))
+    test.eq(starts(list, "E0114"), { "1:0" })
+    test.eq(starts(list, "L1000"), {})
+    test.eq(c:stop(), 0)
+  end)
+end)

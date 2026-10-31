@@ -59,25 +59,51 @@ function Proxy:template(uri)
 end
 
 -- Whether LSP's `range` of the template `info` lies in its code.
-function Proxy:in_code(info, range)
+-- With `places`, an empty range is out too: LuaLS's place for a local of
+-- the chunk's first line (a declared input), which the template never
+-- shows.
+function Proxy:in_code(info, range, places)
   if type(range) ~= "table" or type(range.start) ~= "table" or type(range["end"]) ~= "table" then return false end
-  return templates.in_code(info, self.docs:offset(info.text, range.start))
-    and templates.in_code(info, self.docs:offset(info.text, range["end"]))
+  local from, to = self.docs:offset(info.text, range.start), self.docs:offset(info.text, range["end"])
+  if places and from == to then return false end
+  return templates.in_code(info, from) and templates.in_code(info, to)
+end
+
+---LuaLS's places (Location, LocationLink, DocumentHighlight, or a list of
+---them) without those of templates outside their code.
+---@param result any
+---@return any
+function Proxy:keep_places(result)
+  if type(result) ~= "table" then return result end
+  local list = result[1] == nil and (result.uri or result.targetUri) and { result } or result
+  local kept = {}
+  for _, place in ipairs(list) do
+    local uri = type(place) == "table" and (place.uri or place.targetUri)
+    local info = uri and self:template(uri)
+    -- A DocumentHighlight has no uri: it is of the request's document.
+    if type(place) == "table" and not uri then info = self.places_of and self:template(self.places_of) end
+    local range = type(place) == "table" and (place.range or place.targetSelectionRange)
+    if not info or (info.spans and self:in_code(info, range, true)) then kept[#kept + 1] = place end
+  end
+  return json.array(kept)
 end
 
 ---A WorkspaceEdit without the edits of templates outside their code
 ---(LuaLS would rename a declared input in the line the template never
----shows).
+---shows): true when it dropped any.
 ---@param edit any
+---@return boolean dropped
 function Proxy:keep_code(edit)
-  if type(edit) ~= "table" then return end
+  if type(edit) ~= "table" then return false end
+  local dropped = false
   local function filter(uri, edits)
     local info = self:template(uri)
     if not info or type(edits) ~= "table" then return edits end
     local kept = {}
     for _, e in ipairs(edits) do
-      if type(e) == "table" and info.spans and self:in_code(info, e.range) then kept[#kept + 1] = e end
+      if type(e) == "table" and info.spans and self:in_code(info, e.range, true) then kept[#kept + 1] = e end
     end
+    dropped = dropped or #kept < #edits
     return json.array(kept)
   end
   if type(edit.changes) == "table" then
@@ -88,6 +114,21 @@ function Proxy:keep_code(edit)
       change.edits = filter(change.textDocument.uri, change.edits)
     end
   end
+  return dropped
+end
+
+---Whether a WorkspaceEdit still has an edit.
+---@param edit any
+---@return boolean
+function Proxy:has_edits(edit)
+  if type(edit) ~= "table" then return false end
+  for _, edits in pairs(type(edit.changes) == "table" and edit.changes or {}) do
+    if type(edits) == "table" and #edits > 0 then return true end
+  end
+  for _, change in ipairs(type(edit.documentChanges) == "table" and edit.documentChanges or {}) do
+    if type(change) ~= "table" or type(change.edits) ~= "table" or #change.edits > 0 then return true end
+  end
+  return false
 end
 
 ---LuaLS's diagnostics of a file as luna's (`publishDiagnostics` params):
@@ -103,13 +144,15 @@ function Proxy:diagnostics(params, only_luals)
   local template = self:template(params.uri)
   if template and template.error then
     if not only_luals then list[1] = template.error end
-    return { uri = params.uri, version = params.version, diagnostics = json.array(list) }
+    -- One that does not translate: LuaLS was given its line breaks only.
+    if not template.spans then return { uri = params.uri, version = params.version, diagnostics = json.array(list) } end
   end
   if not is_excluded(self.ws, params.uri) then
     for _, d in ipairs(type(params.diagnostics) == "table" and params.diagnostics or {}) do
       local entry, level = engine.classify(tostring(d.code), self.ws.levels)
       if template and (not self:in_code(template, d.range)
-          or (not template.declared and entry.name == "undefined-global")) then
+          or (not template.declared and entry.name == "undefined-global")
+          or (template.compiled == false and entry.name == "parse-error")) then
         level = "allow"
       end
       if level ~= "allow" then
@@ -292,6 +335,23 @@ local OUTSIDE_CODE = {
   ["textDocument/semanticTokens/full"] = true,
   ["textDocument/semanticTokens/full/delta"] = true,
   ["textDocument/semanticTokens/range"] = true,
+  -- Of the whole chunk: its first line's locals, folds of generated code.
+  ["textDocument/documentSymbol"] = true,
+  ["textDocument/inlayHint"] = true,
+  ["textDocument/codeLens"] = true,
+  ["textDocument/foldingRange"] = true,
+  ["textDocument/documentColor"] = true,
+  ["textDocument/documentLink"] = true,
+}
+
+-- Requests whose answers are places, of templates too.
+local PLACES = {
+  ["textDocument/definition"] = true,
+  ["textDocument/declaration"] = true,
+  ["textDocument/typeDefinition"] = true,
+  ["textDocument/implementation"] = true,
+  ["textDocument/references"] = true,
+  ["textDocument/documentHighlight"] = true,
 }
 
 ---The job after a document changed: codestyle-check's for Lua files; for
@@ -332,7 +392,10 @@ function Proxy:editor(message)
       return nil, false, function() return { jsonrpc = "2.0", id = message.id, result = json.null } end
     end
     if method == "textDocument/rename" then self.pending[message.id] = { kind = "edit" } end
+    if PLACES[method] then self.pending[message.id] = { kind = "places", uri = doc.uri } end
     return message, false
+  elseif PLACES[method] and message.id ~= nil then
+    self.pending[message.id] = { kind = "places", uri = doc.uri }
   elseif method == "textDocument/codeAction" and message.id ~= nil and type(doc.uri) == "string" then
     return self:code_action(message), true
   elseif method == "textDocument/formatting" and message.id ~= nil then
@@ -360,9 +423,13 @@ function Proxy:server(message)
     self.pending[message.id] = nil
     if type(kind) == "table" and kind.kind == "codeAction" then
       -- LuaLS's actions name its diagnostics; the editor knows luna's.
-      local list = type(message.result) == "table" and message.result or {}
-      for _, action in ipairs(list) do
-        if type(action) == "table" then self:keep_code(action.edit) end
+      local all = type(message.result) == "table" and message.result or {}
+      local list = {}
+      for _, action in ipairs(all) do
+        -- One whose edits all fell outside a template's code does nothing.
+        local emptied = type(action) == "table" and self:keep_code(action.edit) and not action.command
+          and not self:has_edits(action.edit)
+        if not emptied then list[#list + 1] = action end
         if type(action) == "table" and type(action.diagnostics) == "table" then
           local converted = self:diagnostics({ uri = kind.uri, diagnostics = action.diagnostics }, true).diagnostics
           action.diagnostics = converted
@@ -370,6 +437,12 @@ function Proxy:server(message)
       end
       for _, fix in ipairs(kind.fixes) do list[#list + 1] = fix end
       if message.error == nil then message.result = json.array(list) end
+      return message, true
+    end
+    if type(kind) == "table" and kind.kind == "places" then
+      self.places_of = kind.uri
+      message.result = self:keep_places(message.result)
+      self.places_of = nil
       return message, true
     end
     if type(kind) == "table" and kind.kind == "edit" then

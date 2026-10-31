@@ -89,6 +89,13 @@ function OnSetText(uri, text)
       diffs[#diffs + 1] = last
     end
   end
+  -- An edit shorter than what it replaces is padded with spaces to its
+  -- length: LuaLS maps a position at its end one byte early, onto the
+  -- space before the code (`" %><%= "` -> `"); _e("`).
+  for _, diff in ipairs(diffs) do
+    local length = diff.finish - diff.start + 1
+    if #diff.text < length then diff.text = diff.text .. (" "):rep(length - #diff.text) end
+  end
   -- The locals of the first line (template functions, helpers, inputs)
   -- used once at the end, for LuaLS only: an unused one would be reported
   -- inside the line it never shows.
