@@ -53,6 +53,55 @@ function ResolveRequire(_, name)
   return file and { furi.encode(file) } or nil
 end
 
+-- @std.template's files (`.lt`, docs/specs/luna-lsp.md): LuaLS reads them
+-- as the chunk the template compiles to, given as edits of the template
+-- (its pieces that are not the template's own code), so LuaLS maps every
+-- position back to the template. The translator is @std.template's own,
+-- installed with the library. A template that does not translate (an
+-- unclosed tag) is given as its line breaks only: LuaLS would read its
+-- HTML as Lua. luna lsp reports the template's own error.
+local translator
+local function chunk_of(text, name)
+  if translator == nil then
+    local file = SOURCE and SOURCE .. "/template/internal/translate.lua"
+      or LIBRARY .. "/@std/template/internal/translate.lua"
+    local ok, loaded = pcall(dofile, file)
+    translator = ok and loaded or false
+  end
+  return translator and translator.chunk(text, name)
+end
+
+---@diagnostic disable-next-line: lowercase-global
+function OnSetText(uri, text)
+  if not uri:match("%.lt$") then return nil end
+  local chunk = chunk_of(text, uri:match("[^/]*$"))
+  if not chunk then return (text:gsub("[^\n]", "")) end
+  -- Pieces between two pieces of code make one edit: an empty edit next
+  -- to the code (the spaces after `<%=`) would draw positions to it.
+  local diffs, last = {}, nil
+  for _, piece in ipairs(chunk.pieces) do
+    if piece.code then
+      last = nil
+    elseif last then
+      last.finish, last.text = piece.finish, last.text .. piece.text
+    else
+      last = { start = piece.start, finish = piece.finish, text = piece.text }
+      diffs[#diffs + 1] = last
+    end
+  end
+  -- The locals of the first line (template functions, helpers, inputs)
+  -- used once at the end, for LuaLS only: an unused one would be reported
+  -- inside the line it never shows.
+  local names = {}
+  if #chunk.decl.params > 0 then names = { "include", "layout", "escape", "raw" } end
+  for _, helper in ipairs(chunk.decl.helpers) do names[#names + 1] = helper.name end
+  for _, param in ipairs(chunk.decl.params) do names[#names + 1] = param.name end
+  if #names > 0 then
+    diffs[#diffs + 1] = { start = #text + 1, finish = #text, text = " local _ = { " .. table.concat(names, ", ") .. " }" }
+  end
+  return diffs
+end
+
 -- luna's own lints (docs/specs/luna-lint.md): each a module of
 -- diagnostics/ next to this file, with a default severity and file status
 -- and a name `---@diagnostic` comments know. Their level is luna's:

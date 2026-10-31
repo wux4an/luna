@@ -10,7 +10,7 @@
 - [x] **P7: code actions** (codes back to names; luna fixes as quick fixes)
 - [ ] Checkpoint B: every suite, review with the user
 - [x] **P8: the template translator** (internal/translate.lua with pieces, `---@helper`, typed locals, env class)
-- [ ] **P9: the plugin and .lt** (associations, OnSetText diffs, failures blanked, 5.1 = 5.5)
+- [x] **P9: the plugin and .lt** (associations, OnSetText diffs, failures blanked, 5.1 = 5.5)
 - [ ] **P10: the proxy for .lt** (template-error, requests outside code, edits filtered, no tokens/format)
 - [ ] Checkpoint C: every suite, bootstrap, review with the user
 - [ ] **P11: docs and editors** (docs/editors.md, README, AGENTS.md, maps; Helix by hand on a multi-file playground)
