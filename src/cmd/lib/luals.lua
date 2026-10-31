@@ -49,9 +49,10 @@ end
 ---names a host defines; `ignore`: directories left out (gitignore
 ---patterns); `statuses`: a diagnostic's name -> "Any!" (checked) or
 ---"None!" (not); `std_source`: luna's own src/std, when it is what is
----checked.
+---checked; `templates`: `.lt` files are Lua (luna lsp), their chunk given
+---by luna's plugin.
 ---@param home string
----@param opts? {paths?: string[], globals?: string[], ignore?: string[], statuses?: table<string, string>, std_source?: string}
+---@param opts? {paths?: string[], globals?: string[], ignore?: string[], statuses?: table<string, string>, std_source?: string, templates?: boolean}
 ---@return table
 function luals.settings(home, opts)
   opts = opts or {}
@@ -75,6 +76,8 @@ function luals.settings(home, opts)
   if opts.globals and #opts.globals > 0 then settings["diagnostics.globals"] = opts.globals end
   if opts.ignore and #opts.ignore > 0 then settings["workspace.ignoreDir"] = opts.ignore end
   if opts.statuses then settings["diagnostics.neededFileStatus"] = opts.statuses end
+  -- @std.template's files: Lua to LuaLS, the plugin gives it their chunk.
+  if opts.templates then settings["files.associations"] = { ["*.lt"] = "lua" } end
   return settings
 end
 

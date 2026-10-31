@@ -497,3 +497,84 @@ test("a luna lint's fix is a quick fix: what luna lint --fix writes", function()
     test.eq(c:stop(), 0)
   end)
 end)
+
+-- Templates (.lt): LuaLS sees the chunk @std.template compiles them to, as
+-- edits of the template, so positions inside tags are the template's own.
+local PAGE = table.concat({
+  "<%",
+  "---@param user {name: string}",
+  "---@helper money fun(n: number): string",
+  "%>",
+  "<p><%= user.nmae %></p>",
+  "<p><%= missing %> <%= money(1) %></p>",
+  "",
+}, "\n")
+
+test("a template: an undefined field and name on their own lines and columns", function()
+  with_server({ ["Luna.toml"] = LINTED["Luna.toml"], ["views/page.lt"] = PAGE }, function(c)
+    c:initialize()
+    local uri = c:open("views/page.lt", nil, "lua-template")
+    local list = c:diagnostics(uri, function(l) return find(l, "L1002") and find(l, "L1001") end)
+    test.eq(find(list, "L1002").range.start, { line = 4, character = 12 })
+    test.eq(find(list, "L1002").range["end"], { line = 4, character = 16 })
+    test.eq(find(list, "L1001").range.start, { line = 5, character = 7 })
+    -- Nothing about the generated code or the HTML.
+    for _, d in ipairs(list) do test.ok(d.code == "L1001" or d.code == "L1002", require("@std.json").encode(d)) end
+    test.eq(c:stop(), 0)
+  end)
+end)
+
+test("a template: hover on a declared helper and on an input shows their types", function()
+  with_server({ ["Luna.toml"] = LINTED["Luna.toml"], ["views/page.lt"] = PAGE }, function(c)
+    c:initialize()
+    local uri = c:open("views/page.lt", nil, "lua-template")
+    local helper = require("@std.json").encode(c:ask("textDocument/hover", uri, 5, 24).result)
+    test.ok(helper:find("local money: fun(n: number)", 1, true), helper)
+    local input = require("@std.json").encode(c:ask("textDocument/hover", uri, 4, 8).result)
+    test.ok(input:find("name: string", 1, true), input)
+    test.eq(c:stop(), 0)
+  end)
+end)
+
+test("a template that does not translate gives LuaLS nothing to say about its HTML", function()
+  local broken = "<p>Hello <%= name\n<div class='x'>\n"
+  with_server({ ["Luna.toml"] = LINTED["Luna.toml"], ["views/broken.lt"] = broken, ["src/main.lua"] = "local u = 1\n" },
+    function(c)
+      c:initialize()
+      local uri = c:open("views/broken.lt", nil, "lua-template")
+      local main = c:open("src/main.lua")
+      c:diagnostics(main, has("L3001")) -- LuaLS has diagnosed by then
+      c:request("textDocument/hover", { textDocument = { uri = uri }, position = { line = 0, character = 1 } })
+      for _, list in ipairs(c.seen_diagnostics[uri] or {}) do test.eq(list, {}) end
+      test.eq(c:stop(), 0)
+    end)
+end)
+
+test("the translator gives the same chunk in LuaLS (Lua 5.5) as in luna (5.1)", function()
+  local luals = require("luna.cmd.lib.luals")
+  local template = require("@std.template")
+  local home = assert(luals.home())
+  local sources = { PAGE, "a <%% b <%- c -%>\nd\r\n<%# x\ny %>\0\127\"\\", "<% for i = 1, 3 do %><%= i %><% end %>" }
+  client.project({}, function(dir)
+    local script = dir .. "/chunks.lua"
+    assert(fs.write(script, ([[
+      local translate = dofile(%q)
+      local sources = { ... }
+      for i = 1, #sources do
+        local f = assert(io.open(sources[i], "rb"))
+        local chunk = assert(translate.chunk(f:read("a"), "t"))
+        f:close()
+        io.write(#chunk.code, "\n", chunk.code)
+      end
+    ]]):format(home .. "/luna/library/@std/template/internal/translate.lua")))
+    local files, expected = {}, {}
+    for i, source in ipairs(sources) do
+      files[i] = dir .. "/" .. i .. ".lt"
+      assert(fs.write(files[i], source))
+      local code = assert(template.to_lua(source, { name = "t" }))
+      expected[#expected + 1] = #code .. "\n" .. code
+    end
+    local result = assert(luals.run_script(script, files))
+    test.eq(result.stdout, table.concat(expected), result.stderr)
+  end)
+end)

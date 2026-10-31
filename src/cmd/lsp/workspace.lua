@@ -58,6 +58,7 @@ function workspace.load(folder)
   -- luna's own repository: @std is its sources (as luna lint does for them).
   local std = fs.realpath(require("luna.internal").prefix() .. "/src/std")
   if std and (within(folder, std) or within(std, folder)) then options.std_source = std end
+  options.templates = true
   return { folder = folder, root = root, project = project, levels = levels, options = options }, err, code
 end
 
