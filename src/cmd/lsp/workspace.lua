@@ -43,7 +43,8 @@ end
 function workspace.folder(params)
   params = type(params) == "table" and params or {}
   local folders = type(params.workspaceFolders) == "table" and params.workspaceFolders or {}
-  local path = folders[1] and workspace.path(folders[1].uri) or workspace.path(params.rootUri)
+  local first = type(folders[1]) == "table" and folders[1] or {}
+  local path = workspace.path(first.uri) or workspace.path(params.rootUri)
     or (type(params.rootPath) == "string" and params.rootPath) or "."
   return fs.realpath(path) or fs.absolute(path) or path
 end
