@@ -1,6 +1,6 @@
 # Spec: `luna lsp`
 
-Status: **approved** (2026-10-30); plan in [`tasks/lsp/`](../../tasks/lsp/). Map: [`tasks/tools-map.md`](../../tasks/tools-map.md)
+Status: **implemented** (2026-10-31); plan in [`tasks/archive/lsp/`](../../tasks/archive/lsp/). Map: [`tasks/tools-map.md`](../../tasks/tools-map.md)
 (id `luna-lsp`).
 
 ## Objective
@@ -332,3 +332,38 @@ None. The user's answers of 2026-10-30 are below.
    Not taken: preloading templates (LuaLS scans the workspace itself),
    an HTTP page to inspect the source maps (`template.to_lua` shows the
    chunk), and formatting templates.
+8. LuaLS starts once the editor's `initialize` names the folder: its
+   settings depend on the project, so what the editor sends before that
+   waits (P2).
+9. luna's plugin is trusted (`--trust_all_plugins=true`): LuaLS would ask
+   the editor to trust it in every session, as the trust it keeps lives
+   in the logs directory, which is a fresh one each time. The settings
+   file names luna's plugin over any `.luarc.json`, so no other plugin is
+   trusted by it (P2).
+10. Messages are decoded whole (`@std.json`): measured in P1, a
+    completion response of 9 KB decodes in 0.36 ms. One that luna does
+    not change goes on as the bytes it came as.
+11. Lists luna builds are marked `json.array`: an empty one would be
+    `{}`, which LSP refuses where it wants `[]`.
+12. In a template, the generated pieces between two pieces of code are
+    one edit for LuaLS: an empty edit next to the code (the space after
+    `<%=`) draws positions to it. The first line's locals (template
+    functions, helpers, inputs) are used once at the end of LuaLS's text,
+    for LuaLS only: an unused one would be reported at a place of the
+    template that is not code. Unused declared inputs are therefore not
+    reported (P9).
+13. A template's own error is E0114 (`template-error`, E01xx: a syntax
+    error), published as the template changes; LuaLS gets only its line
+    breaks meanwhile (P10).
+14. Found on the way and fixed apart: `child:wait(0)` of @std.process
+    blocked until the child ended (P1), and `luna fmt` wrote a file
+    shortened by EmmyLuaCodeStyle when the file did not compile in
+    Lua 5.1, an unclosed string (P5).
+15. Highlighting of templates without an extension (the user's question,
+    2026-10-31): `.lt` uses ERB's and EJS's syntax, so tree-sitter's
+    `embedded-template` grammar (in Helix, nvim-treesitter and Zed)
+    parses it, with HTML injected around the tags and Lua inside. This
+    is editor configuration only, in docs/editors.md. LSP semantic
+    tokens would be the server's way, but Helix 25.01 has none, and
+    LuaLS's tokens for a template's chunk would paint the HTML as Lua:
+    tokens for the code alone are left for later.

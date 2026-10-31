@@ -25,7 +25,7 @@ in `tasks/`, then TDD.
    1. ✅ `luna lint`, error codes and `luna --explain` (docs/specs/luna-lint.md, tasks/archive/lint/;
       `luna --explain` drawn on the terminal: docs/specs/explain-render.md)
    2. ✅ `luna fmt` (docs/specs/luna-fmt.md, tasks/archive/fmt/)
-   3. `luna lsp`
+   3. ✅ `luna lsp` (docs/specs/luna-lsp.md, tasks/archive/lsp/; editors: docs/editors.md)
    4. `luna doc`
 4. The project tools, in this order:
    1. `luna task` (`[tasks.<name>]` in `Luna.toml`: `script`, `desc`, `depends`)
