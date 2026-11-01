@@ -38,7 +38,7 @@ test("the site: home, guides in their order, modules, types, sources, index, sea
     local files = tree(dir)
     for _, name in ipairs({ "index.html", "all.html", "search.html", "greet.html", "User.html",
       "guide.intro.html", "guide.advanced.tips.html", "source/src/greet.lua.html", "_luna/site.css", "_luna/site.js",
-      "_luna/fonts/LICENSE-IBM-Plex-Sans.txt", "_luna/manifest.txt" }) do
+      "_luna/fonts/LICENSE-IBM-Plex-Sans.txt", "_luna/manifest.txt", "_luna/search/index.js" }) do
       test.ok(files[name], name)
     end
     test.ok(files["index.html"]:find("Greets people in several languages", 1, true), "the README is the home")

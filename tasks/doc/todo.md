@@ -7,7 +7,7 @@
 - [ ] Checkpoint A: the user tries luna doc <name>
 - [x] **D5: the HTML core** (markdown -> HTML, highlighter, .lt pages, CSS, fonts)
 - [x] **D6: the site** (home, guides, index, types, views, source, navigation, [doc], i18n, reproducible, file://)
-- [ ] **D7: search** (JS index, names, text, signatures, aliases, ?q=)
+- [x] **D7: search** (JS index, names, text, signatures, aliases, ?q=)
 - [ ] Checkpoint B: the user browses the site
 - [ ] **D8: doctests** (programs, -->, kinds, luna test, --check, --fix, @example)
 - [ ] **D9: doc lints and --annotate** (L80xx, group doc, editor, fixes)

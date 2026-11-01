@@ -57,6 +57,7 @@ return {
   ["Modules"] = "Mòduls",
   ["Names are the project's first, then @std's. See docs/specs/luna-doc.md."] =
   "Els noms són primer del projecte, després de @std. Vegeu docs/specs/luna-doc.md.",
+  ["Nothing matches the search."] = "Res no coincideix amb la cerca.",
   ["Nothing to document here yet."] = "Encara no hi ha res a documentar.",
   ["Parameter"] = "Paràmetre",
   ["Parameters"] = "Paràmetres",
@@ -136,6 +137,7 @@ return {
   ["found by the linter: {code} {name}: {message}"] = "trobat pel linter: {code} {name}: {message}",
   ["from {type}"] = "de {type}",
   ["function"] = "funció",
+  ["guide"] = "guia",
   ["invalid define '{define}'"] = "define no vàlid '{define}'",
   ["invalid package name {name}: it must match [a-z][a-z0-9_-]* (at most 64 characters)"] =
   "nom de paquet no vàlid {name}: ha de seguir [a-z][a-z0-9_-]* (com a màxim 64 caràcters)",

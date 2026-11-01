@@ -57,6 +57,7 @@ return {
   ["Modules"] = "Modules",
   ["Names are the project's first, then @std's. See docs/specs/luna-doc.md."] =
   "Les noms sont d'abord ceux du projet, puis de @std. Voir docs/specs/luna-doc.md.",
+  ["Nothing matches the search."] = "Rien ne correspond à la recherche.",
   ["Nothing to document here yet."] = "Rien à documenter ici pour l'instant.",
   ["Parameter"] = "Paramètre",
   ["Parameters"] = "Paramètres",
@@ -137,6 +138,7 @@ return {
   ["found by the linter: {code} {name}: {message}"] = "trouvé par le linter : {code} {name} : {message}",
   ["from {type}"] = "de {type}",
   ["function"] = "fonction",
+  ["guide"] = "guide",
   ["invalid define '{define}'"] = "define invalide '{define}'",
   ["invalid package name {name}: it must match [a-z][a-z0-9_-]* (at most 64 characters)"] =
   "nom de paquet invalide {name} : il doit suivre [a-z][a-z0-9_-]* (64 caractères au plus)",

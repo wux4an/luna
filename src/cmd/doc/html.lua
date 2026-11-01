@@ -66,10 +66,14 @@ local function safe_href(href)
   return not scheme or ({ http = true, https = true, mailto = true })[scheme:lower()] == true
 end
 
--- A heading's anchor: its text in lower case, words joined with `-`.
-local function slug(text)
+---A heading's anchor: its text in lower case, words joined with `-`.
+---@param text string
+---@return string
+function html.slug(text)
   return (text:lower():gsub("[^%w%s_-]", ""):gsub("%s+", "-"))
 end
+
+local slug = html.slug
 
 local function plain(node, out)
   if node.text then out[#out + 1] = node.text end
