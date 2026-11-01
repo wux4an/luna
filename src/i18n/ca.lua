@@ -18,10 +18,13 @@ return {
   ["Check Lua code for bugs and style (like Clippy)"] = "Revisa el codi Lua: errors i estil (com Clippy)",
   ["Compile a Lua program, or the project, into static executables"] =
   "Compila un programa Lua, o el projecte, en executables estàtics",
+  ["Contents"] = "Contingut",
+  ["Contents of this page"] = "En aquesta pàgina",
   ["Copy and transform object files"] = "Copia i transforma fitxers objecte",
   ["Create a project (Luna.toml, src/, tests/)"] = "Crea un projecte (Luna.toml, src/, tests/)",
   ["Create and modify static libraries"] = "Crea i modifica biblioteques estàtiques",
   ["Deprecated"] = "Obsolet",
+  ["Description"] = "Descripció",
   ["Diagnostics are luna lint's (codes, levels, Luna.toml's [lint]) and formatting is luna fmt's. See docs/editors.md for each editor's configuration."] =
   "Els diagnòstics són els de luna lint (codis, nivells, el [lint] de Luna.toml) i el format, el de luna fmt. Vegeu docs/editors.md per a cada editor.",
   ["Display the structure of an ELF file"] = "Mostra l'estructura d'un fitxer ELF",
@@ -38,6 +41,7 @@ return {
   ["Generate the index of a static library"] = "Genera l'índex d'una biblioteca estàtica",
   ["In a directory it looks for test_*.lua and *_test.lua, recursively and without entering hidden directories; a file given explicitly runs even if it does not match. Each file runs in its own process, as with `luna run`."] =
   "En un directori cerca test_*.lua i *_test.lua, de manera recursiva i sense entrar als directoris ocults; un fitxer donat explícitament s'executa encara que no coincideixi. Cada fitxer s'executa en el seu procés, com amb `luna run`.",
+  ["Index"] = "Índex",
   ["List the symbols of an object file"] = "Llista els símbols d'un fitxer objecte",
   ["LuaLS did not finish in {seconds} s"] = "LuaLS no ha acabat en {seconds} s",
   ["LuaLS failed (exit code {code}): {output}"] = "LuaLS ha fallat (codi {code}): {output}",
@@ -45,11 +49,14 @@ return {
   "LuaLS no és instal·lat a {path} (compileu luna amb xmake)",
   ["LuaLS's report cannot be read: {message}"] = "l'informe de LuaLS no es llegeix: {message}",
   ["Markdown, one file per module, in [doc] output"] = "Markdown, un fitxer per mòdul, a [doc] output",
+  ["Menu"] = "Menú",
+  ["Metamethods"] = "Metamètodes",
   ["Methods"] = "Mètodes",
   ["Modules"] = "Mòduls",
   ["Names are the project's first, then @std's. See docs/specs/luna-doc.md."] =
   "Els noms són primer del projecte, després de @std. Vegeu docs/specs/luna-doc.md.",
   ["Nothing to document here yet."] = "Encara no hi ha res a documentar.",
+  ["Parameter"] = "Paràmetre",
   ["Parameters"] = "Paràmetres",
   ["Programs"] = "Programes",
   ["Remove symbols and debug information"] = "Treu símbols i informació de depuració",
@@ -58,15 +65,22 @@ return {
   ["Returns nil, a message and a code: {codes}."] = "Retorna nil, un missatge i un codi: {codes}.",
   ["Run a Lua script, or the project's entry"] = "Executa un script Lua, o l'entrada del projecte",
   ["Run the tests (@std.test)"] = "Executa les proves (@std.test)",
+  ["Search names, text or signatures (string -> integer)"] = "Cerca noms, text o signatures (string -> integer)",
+  ["Search the documentation"] = "Cerca a la documentació",
   ["See also: {names}"] = "Vegeu també: {names}",
   ["Serve editors: LuaLS with luna's lints and style"] = "Servir els editors: LuaLS amb els lints i l'estil de luna",
   ["Show the version (also -V, --version)"] = "Mostra la versió (també -V, --version)",
   ["Silence one place with a comment: ---@diagnostic disable-next-line: <name>. Levels for the project go in Luna.toml's [lint.levels]."] =
   "Calleu un lloc amb un comentari: ---@diagnostic disable-next-line: <name>. Els nivells del projecte van a [lint.levels] de Luna.toml.",
+  ["Site"] = "Lloc",
+  ["Skip to the content"] = "Ves al contingut",
+  ["Switch to the dark theme"] = "Canvia al tema fosc",
+  ["Switch to the light theme"] = "Canvia al tema clar",
   ["The drop-in tools also answer to their own name: with a symlink `cc -> luna`, `cc hello.c` is the same as `luna cc hello.c`."] =
   "Les eines integrades també responen al seu propi nom: amb un enllaç `cc -> luna`, `cc hello.c` és el mateix que `luna cc hello.c`.",
   ["The style is the default of luna (2 spaces, 120 columns, double quotes) with Luna.toml's [fmt] over it: any option of the formatter, by name. See docs/specs/luna-fmt.md."] =
   "L'estil és el de luna (2 espais, 120 columnes, cometes dobles) amb [fmt] de Luna.toml a sobre: qualsevol opció del formatador, pel nom. Vegeu docs/specs/luna-fmt.md.",
+  ["Type"] = "Tipus",
   ["Types"] = "Tipus",
   ["Values"] = "Valors",
   ["Without an input file, builds the project (the nearest Luna.toml upwards): entry, output directory, optimization and targets come from its [build] section, and the options override them."] =
@@ -93,6 +107,7 @@ return {
   ["colors even without a terminal (0-3: none, 16, 256, truecolor)"] =
   "colors fins sense terminal (0-3: cap, 16, 256, truecolor)",
   ["compiling {what} failed: {file} (see the error above)"] = "ha fallat la compilació de {what}: {file} (vegeu l'error)",
+  ["copy the link"] = "copia l'enllaç",
   ["created project {name} in the current directory"] = "projecte {name} creat al directori actual",
   ["created project {name} in {path}"] = "projecte {name} creat a {path}",
   ["do not ask the linter about the failures"] = "no consultar el linter sobre les fallades",
@@ -197,6 +212,7 @@ return {
   ["pattern {pattern} matches {n} files"] = "patró {pattern}: {n} fitxers",
   ["pretty (default), short (one line each) or json (one object each)"] =
   "pretty (per defecte), short (una línia) o json (un objecte)",
+  ["private"] = "privat",
   ["program"] = "programa",
   ["required table"] = "taula obligatòria",
   ["restart it when a file it loaded (or Luna.toml) changes"] = "el reinicia si canvia un fitxer carregat (o Luna.toml)",
@@ -213,6 +229,7 @@ return {
   ["show each step and each compiler command"] = "mostra cada pas i cada ordre del compilador",
   ["signal {signal}"] = "senyal {signal}",
   ["since {version}"] = "des de {version}",
+  ["source"] = "font",
   ["src/, every warning an error (for CI)"] = "src/, tot avís com a error (per a CI)",
   ["started by the editor, which talks to it over stdin and stdout"] =
   "l'inicia l'editor, que hi parla per stdin i stdout",

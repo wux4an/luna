@@ -1,0 +1,46 @@
+-- luna doc's HTML (luna.cmd.doc.html): Markdown of doc comments as the
+-- site's HTML: intra-doc links resolved, headings with anchors, Lua
+-- highlighted, raw HTML and dangerous links never passed through.
+local test = require("@std.test")
+local html = require("luna.cmd.doc.html")
+
+local function resolve(name)
+  local known = { ["greet.hello"] = "greet.html#greet.hello", User = "User.html" }
+  return known[name]
+end
+
+test("paragraphs, emphasis, inline code, lists", function()
+  test.eq(html.render("Some *text* and `code`.\n\n- a\n- **b**\n"),
+    "<p>Some <em>text</em> and <code>code</code>.</p>\n<ul>\n<li>a</li>\n<li><strong>b</strong></li>\n</ul>\n")
+end)
+
+test("intra-doc links: [`name`] and [text](name), resolved or left as code", function()
+  test.eq(html.render("See [`greet.hello`] and [`nope`].", { resolve = resolve }),
+    '<p>See <a href="greet.html#greet.hello"><code>greet.hello</code></a> and <code>nope</code>.</p>\n')
+  test.eq(html.render("A [user](User).", { resolve = resolve }), '<p>A <a href="User.html">user</a>.</p>\n')
+  test.eq(html.render("[x](https://example.com/a?b=1&c=2)"),
+    '<p><a href="https://example.com/a?b=1&amp;c=2">x</a></p>\n')
+end)
+
+test("Lua blocks are highlighted; other languages are escaped as they are", function()
+  local out = html.render('```lua\nlocal x = "a" -- c\n```\n')
+  test.ok(out:find('<pre class="code lua"><code>', 1, true), out)
+  test.ok(out:find('<span class="tk-keyword">local</span>', 1, true), out)
+  test.ok(out:find('<span class="tk-string">&quot;a&quot;</span>', 1, true), out)
+  test.ok(out:find('<span class="tk-comment">-- c</span>', 1, true), out)
+  test.eq(html.render("```sh\necho <b>\n```\n"), '<pre class="code sh"><code>echo &lt;b&gt;\n</code></pre>\n')
+end)
+
+test("headings get anchors, shifted by a level", function()
+  test.eq(html.render("# Examples\n\n## Two words\n", { heading = 2 }),
+    '<h3 id="examples">Examples</h3>\n<h4 id="two-words">Two words</h4>\n')
+end)
+
+test("raw HTML is escaped and dangerous links are dropped", function()
+  test.eq(html.render("<script>alert(1)</script>\n"), "<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>\n")
+  test.eq(html.render("[x](javascript:alert(1))"), "<p>x</p>\n")
+end)
+
+test("summary text: inline Markdown only, no paragraph", function()
+  test.eq(html.inline("Reads a *whole* file."), "Reads a <em>whole</em> file.")
+end)

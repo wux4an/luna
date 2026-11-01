@@ -1,0 +1,205 @@
+-- luna doc's HTML of doc comments (docs/specs/luna-doc.md): Markdown parsed
+-- by @std.markdown (md4c), written by luna. `` [`name`] `` and
+-- `[text](name)` links are resolved by the caller; Lua blocks are
+-- highlighted with luna's tokenizer (luna.cmd.lib.highlight), at build
+-- time; raw HTML is always text, and links to `javascript:` and the like
+-- are dropped.
+local markdown = require("@std.markdown")
+local highlight = require("luna.cmd.lib.highlight")
+
+local html = {}
+
+local ESCAPES = { ["&"] = "&amp;", ["<"] = "&lt;", [">"] = "&gt;", ['"'] = "&quot;", ["'"] = "&#39;" }
+
+---`s` with `&`, `<`, `>`, `"` and `'` escaped.
+---@param s string
+---@return string
+function html.escape(s)
+  return (tostring(s):gsub("[&<>\"']", ESCAPES))
+end
+
+local escape = html.escape
+
+---Lua code as highlighted HTML: spans `tk-<kind>` (luna's tokenizer's
+---kinds: keyword, string, comment, number…).
+---@param code string
+---@return string
+function html.lua(code)
+  local out = {}
+  for _, token in ipairs(highlight.tokens(code)) do
+    local text = escape(token[2])
+    out[#out + 1] = token[1] == "normal" and text or ('<span class="tk-' .. token[1] .. '">' .. text .. "</span>")
+  end
+  return table.concat(out)
+end
+
+-- Whether a link's destination is safe to write.
+local function safe_href(href)
+  local scheme = href:match("^%s*([%a][%w+.-]*):")
+  return not scheme or ({ http = true, https = true, mailto = true })[scheme:lower()] == true
+end
+
+-- A heading's anchor: its text in lower case, words joined with `-`.
+local function slug(text)
+  return (text:lower():gsub("[^%w%s_-]", ""):gsub("%s+", "-"))
+end
+
+local function plain(node, out)
+  if node.text then out[#out + 1] = node.text end
+  for _, child in ipairs(node) do plain(child, out) end
+  return out
+end
+
+-- The children of an inline container, with `[` code `]` turned into an
+-- intra-doc link (md4c leaves a bracket with no destination as text).
+local function inlines(node, ctx, out)
+  local i = 1
+  while i <= #node do
+    local child = node[i]
+    local nxt, after = node[i + 1], node[i + 2]
+    if child.type == "text" and child.text:sub(-1) == "[" and nxt and nxt.type == "code" and after
+      and after.type == "text" and after.text:sub(1, 1) == "]" and after.text:sub(2, 2) ~= "(" then
+      out[#out + 1] = escape(child.text:sub(1, -2))
+      local href = ctx.resolve and ctx.resolve(nxt.text)
+      local code = "<code>" .. escape(nxt.text) .. "</code>"
+      out[#out + 1] = href and ('<a href="' .. escape(href) .. '">' .. code .. "</a>") or code
+      -- The rest of the text after `]` goes on as text.
+      node[i + 2] = { type = "text", text = after.text:sub(2) }
+      i = i + 2
+    else
+      html.node(child, ctx, out)
+      i = i + 1
+    end
+  end
+end
+
+local BLOCK_TAGS = {
+  paragraph = "p",
+  blockquote = "blockquote",
+  table_head = "thead",
+  table_body = "tbody",
+  table_row = "tr",
+}
+local INLINE_TAGS = { emphasis = "em", strong = "strong", strikethrough = "del" }
+
+---Writes one node to `out` (a list of strings).
+---@param node table
+---@param ctx table
+---@param out string[]
+function html.node(node, ctx, out)
+  local t = node.type
+  if t == "document" then
+    for _, child in ipairs(node) do html.node(child, ctx, out) end
+  elseif t == "paragraph" then
+    if ctx.tight then
+      inlines(node, ctx, out)
+    else
+      out[#out + 1] = "<p>"
+      inlines(node, ctx, out)
+      out[#out + 1] = "</p>\n"
+    end
+  elseif t == "heading" then
+    local level = math.min(node.level + (ctx.heading or 0), 6)
+    out[#out + 1] = ("<h%d id=\"%s\">"):format(level, escape(slug(table.concat(plain(node, {})))))
+    inlines(node, ctx, out)
+    out[#out + 1] = ("</h%d>\n"):format(level)
+  elseif t == "list" then
+    local tag = node.ordered and "ol" or "ul"
+    out[#out + 1] = "<" ..
+      tag .. ((node.ordered and node.start and node.start ~= 1) and (' start="' .. node.start .. '"') or "")
+      .. ">\n"
+    local tight = ctx.tight
+    ctx.tight = node.tight
+    for _, child in ipairs(node) do html.node(child, ctx, out) end
+    ctx.tight = tight
+    out[#out + 1] = "</" .. tag .. ">\n"
+  elseif t == "item" then
+    out[#out + 1] = "<li>"
+    if node.task then out[#out + 1] = '<input type="checkbox" disabled' .. (node.checked and " checked" or "") .. "> " end
+    for _, child in ipairs(node) do html.node(child, ctx, out) end
+    out[#out + 1] = "</li>\n"
+  elseif t == "code_block" then
+    local lang = (node.lang or ""):match("^[%w_+-]*")
+    local body = (lang == "" or lang == "lua") and html.lua(node.text) or escape(node.text)
+    local class = "code" .. (lang ~= "" and " " .. escape(lang) or " lua")
+    out[#out + 1] = '<pre class="' .. class .. '"><code>' .. body .. "</code></pre>\n"
+  elseif t == "html_block" or t == "html" then
+    out[#out + 1] = escape(node.text)
+  elseif t == "thematic_break" then
+    out[#out + 1] = "<hr>\n"
+  elseif t == "table" then
+    out[#out + 1] = "<table>\n"
+    for _, child in ipairs(node) do html.node(child, ctx, out) end
+    out[#out + 1] = "</table>\n"
+  elseif BLOCK_TAGS[t] then
+    out[#out + 1] = "<" .. BLOCK_TAGS[t] .. ">\n"
+    for _, child in ipairs(node) do html.node(child, ctx, out) end
+    out[#out + 1] = "</" .. BLOCK_TAGS[t] .. ">\n"
+  elseif t == "table_cell" then
+    local tag = node.header and "th" or "td"
+    local align = node.align and node.align ~= "default" and (' style="text-align:' .. node.align .. '"') or ""
+    out[#out + 1] = "<" .. tag .. align .. ">"
+    inlines(node, ctx, out)
+    out[#out + 1] = "</" .. tag .. ">\n"
+  elseif t == "text" then
+    out[#out + 1] = escape(node.text)
+  elseif t == "softbreak" then
+    out[#out + 1] = "\n"
+  elseif t == "hardbreak" then
+    out[#out + 1] = "<br>\n"
+  elseif INLINE_TAGS[t] then
+    out[#out + 1] = "<" .. INLINE_TAGS[t] .. ">"
+    inlines(node, ctx, out)
+    out[#out + 1] = "</" .. INLINE_TAGS[t] .. ">"
+  elseif t == "code" then
+    out[#out + 1] = "<code>" .. escape(node.text) .. "</code>"
+  elseif t == "link" then
+    local href = node.href or ""
+    -- A destination that is no URL nor path is a name of the docs.
+    if not href:match("^%a[%w+.-]*:") and not href:match("^[#./]") and ctx.resolve then
+      href = ctx.resolve(href) or href
+    end
+    if safe_href(href) then
+      out[#out + 1] = '<a href="' ..
+        escape(href) .. '"' .. (node.title and (' title="' .. escape(node.title) .. '"') or "") .. ">"
+      inlines(node, ctx, out)
+      out[#out + 1] = "</a>"
+    else
+      inlines(node, ctx, out)
+    end
+  elseif t == "image" then
+    if safe_href(node.src or "") then
+      out[#out + 1] = '<img src="' ..
+        escape(node.src or "") .. '" alt="' .. escape(table.concat(plain(node, {}))) .. '">'
+    end
+  else
+    for _, child in ipairs(node) do html.node(child, ctx, out) end
+  end
+end
+
+---@class luna.doc.html_options
+---@field resolve? fun(name: string): string? the link of a name of the docs (nil: it stays code)
+---@field heading? integer levels to shift headings by
+
+---Markdown as HTML (see luna.doc.html_options).
+---@param source string
+---@param opts? luna.doc.html_options
+---@return string
+function html.render(source, opts)
+  local out = {}
+  html.node(markdown.parse(source or ""), opts or {}, out)
+  return table.concat(out)
+end
+
+---Markdown of one line (a summary) as inline HTML, no paragraph.
+---@param source string
+---@param opts? luna.doc.html_options
+---@return string
+function html.inline(source, opts)
+  local ctx = { resolve = opts and opts.resolve, tight = true }
+  local out = {}
+  html.node(markdown.parse(source or ""), ctx, out)
+  return (table.concat(out):gsub("\n$", ""))
+end
+
+return html

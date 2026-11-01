@@ -88,15 +88,24 @@ local function signature_sections(sig, out, h)
     end
     out[#out + 1] = table.concat(list, "\n")
   end
-  if fails_by_convention(sig) then
+  local errors = md.errors(sig)
+  if errors then
     out[#out + 1] = h .. " " .. t("Errors")
-    local listed = codes_of(sig)
-    if #listed > 0 then
-      out[#out + 1] = t("Returns nil, a message and a code: {codes}.", { codes = table.concat(listed, ", ") })
-    else
-      out[#out + 1] = t("Returns nil, a message and a code.")
-    end
+    out[#out + 1] = errors
   end
+end
+
+---The Errors text of a signature that follows luna's error convention
+---(Markdown, its codes listed when the `code` return names them), or nil.
+---@param sig table
+---@return string?
+function md.errors(sig)
+  if not fails_by_convention(sig) then return nil end
+  local listed = codes_of(sig)
+  if #listed > 0 then
+    return t("Returns nil, a message and a code: {codes}.", { codes = table.concat(listed, ", ") })
+  end
+  return t("Returns nil, a message and a code.")
 end
 
 -- Deprecation and "see also" lines.

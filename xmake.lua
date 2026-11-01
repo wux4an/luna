@@ -272,6 +272,17 @@ else
       end
     end
     mirror(std, path.join(root, "lib/luna/std"))
+
+    -- luna doc's site (docs/specs/luna-doc.md): its pages, CSS and script
+    -- (src/cmd/doc/site/) and its fonts (scripts/deps.lock's font_*).
+    local doc = {}
+    for _, file in ipairs(os.files(path.join(root, "src/cmd/doc/site/**"))) do
+      doc[path.relative(file, path.join(root, "src/cmd/doc/site"))] = file
+    end
+    for _, file in ipairs(os.files(path.join(root, "deps/fonts/*/*"))) do
+      doc[path.join("fonts", path.filename(file))] = file
+    end
+    mirror(doc, path.join(root, "lib/luna/doc"))
   end)
 
   add_files("src/cmd/main.c", "src/cmd/run/run.c", "src/std/*.c",

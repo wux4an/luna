@@ -1,0 +1,27 @@
+<%
+---@param page {crumbs: {href: string, text: string}[], name: string, kind: string, actions: {href: string, text: string}[], lede?: string, doc: string, call?: string, groups: {id: string, title: string, rows: {href: string, text: string, summary: string, deprecated?: boolean}[]}[], cards: string[]}
+-%>
+<div class="crumbs"><% for i, c in ipairs(page.crumbs) do %><% if i > 1 then %> / <% end %><% if c.href ~= "" then %><a href="<%= c.href %>"><%= c.text %></a><% else %><%= c.text %><% end %><% end %></div>
+<div class="title">
+  <h1><%= page.name %></h1>
+  <span class="kind"><%= page.kind %></span>
+  <span class="actions"><% for _, a in ipairs(page.actions) do %><a href="<%= a.href %>"><%= a.text %></a><% end %></span>
+</div>
+<% if page.lede then -%>
+<p class="lede"><%- page.lede %></p>
+<% end -%>
+<div class="doc"><%- page.doc %></div>
+<% if page.call then -%>
+<%- page.call %>
+<% end -%>
+<% for _, group in ipairs(page.groups) do -%>
+<h2 class="section" id="<%= group.id %>"><%= group.title %></h2>
+<table class="summary">
+<% for _, row in ipairs(group.rows) do -%>
+  <tr><td><a class="mono<% if row.deprecated then %> deprecated<% end %>" href="<%= row.href %>"><%= row.text %></a></td><td><%- row.summary %></td></tr>
+<% end -%>
+</table>
+<% end -%>
+<% for _, card in ipairs(page.cards) do -%>
+<%- card %>
+<% end -%>

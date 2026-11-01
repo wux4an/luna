@@ -18,10 +18,13 @@ return {
   ["Check Lua code for bugs and style (like Clippy)"] = "Vérifie le code Lua : bogues et style (comme Clippy)",
   ["Compile a Lua program, or the project, into static executables"] =
   "Compile un programme Lua, ou le projet, en exécutables statiques",
+  ["Contents"] = "Sommaire",
+  ["Contents of this page"] = "Sur cette page",
   ["Copy and transform object files"] = "Copie et transforme des fichiers objets",
   ["Create a project (Luna.toml, src/, tests/)"] = "Crée un projet (Luna.toml, src/, tests/)",
   ["Create and modify static libraries"] = "Crée et modifie des bibliothèques statiques",
   ["Deprecated"] = "Obsolète",
+  ["Description"] = "Description",
   ["Diagnostics are luna lint's (codes, levels, Luna.toml's [lint]) and formatting is luna fmt's. See docs/editors.md for each editor's configuration."] =
   "Les diagnostics sont ceux de luna lint (codes, niveaux, [lint] de Luna.toml) et le formatage celui de luna fmt. Voir docs/editors.md pour chaque éditeur.",
   ["Display the structure of an ELF file"] = "Affiche la structure d'un fichier ELF",
@@ -38,6 +41,7 @@ return {
   ["Generate the index of a static library"] = "Génère l'index d'une bibliothèque statique",
   ["In a directory it looks for test_*.lua and *_test.lua, recursively and without entering hidden directories; a file given explicitly runs even if it does not match. Each file runs in its own process, as with `luna run`."] =
   "Dans un dossier, il cherche test_*.lua et *_test.lua, récursivement, sans entrer dans les dossiers cachés ; un fichier donné explicitement tourne même s'il ne correspond pas. Chaque fichier a son processus, comme `luna run`.",
+  ["Index"] = "Index",
   ["List the symbols of an object file"] = "Liste les symboles d'un fichier objet",
   ["LuaLS did not finish in {seconds} s"] = "LuaLS n'a pas fini en {seconds} s",
   ["LuaLS failed (exit code {code}): {output}"] = "LuaLS a échoué (code {code}) : {output}",
@@ -45,11 +49,14 @@ return {
   "LuaLS n'est pas installé dans {path} (compilez luna avec xmake)",
   ["LuaLS's report cannot be read: {message}"] = "rapport de LuaLS illisible : {message}",
   ["Markdown, one file per module, in [doc] output"] = "Markdown, un fichier par module, dans [doc] output",
+  ["Menu"] = "Menu",
+  ["Metamethods"] = "Métaméthodes",
   ["Methods"] = "Méthodes",
   ["Modules"] = "Modules",
   ["Names are the project's first, then @std's. See docs/specs/luna-doc.md."] =
   "Les noms sont d'abord ceux du projet, puis de @std. Voir docs/specs/luna-doc.md.",
   ["Nothing to document here yet."] = "Rien à documenter ici pour l'instant.",
+  ["Parameter"] = "Paramètre",
   ["Parameters"] = "Paramètres",
   ["Programs"] = "Programmes",
   ["Remove symbols and debug information"] = "Retire les symboles et le débogage",
@@ -58,15 +65,22 @@ return {
   ["Returns nil, a message and a code: {codes}."] = "Renvoie nil, un message et un code : {codes}.",
   ["Run a Lua script, or the project's entry"] = "Lance un script Lua, ou l'entrée du projet",
   ["Run the tests (@std.test)"] = "Lance les tests (@std.test)",
+  ["Search names, text or signatures (string -> integer)"] = "Cherchez noms, texte ou signatures (string -> integer)",
+  ["Search the documentation"] = "Chercher dans la documentation",
   ["See also: {names}"] = "Voir aussi : {names}",
   ["Serve editors: LuaLS with luna's lints and style"] = "Pour les éditeurs : LuaLS avec les lints et le style de luna",
   ["Show the version (also -V, --version)"] = "Affiche la version (aussi -V, --version)",
   ["Silence one place with a comment: ---@diagnostic disable-next-line: <name>. Levels for the project go in Luna.toml's [lint.levels]."] =
   "Taisez un endroit par un commentaire : ---@diagnostic disable-next-line: <name>. Les niveaux du projet : [lint.levels] de Luna.toml.",
+  ["Site"] = "Site",
+  ["Skip to the content"] = "Aller au contenu",
+  ["Switch to the dark theme"] = "Passer au thème sombre",
+  ["Switch to the light theme"] = "Passer au thème clair",
   ["The drop-in tools also answer to their own name: with a symlink `cc -> luna`, `cc hello.c` is the same as `luna cc hello.c`."] =
   "Les outils intégrés répondent aussi à leur propre nom : avec un lien `cc -> luna`, `cc hello.c` équivaut à `luna cc hello.c`.",
   ["The style is the default of luna (2 spaces, 120 columns, double quotes) with Luna.toml's [fmt] over it: any option of the formatter, by name. See docs/specs/luna-fmt.md."] =
   "Le style est celui de luna (2 espaces, 120 colonnes, guillemets doubles) avec [fmt] de Luna.toml par-dessus : toute option du formateur, par nom. Voir docs/specs/luna-fmt.md.",
+  ["Type"] = "Type",
   ["Types"] = "Types",
   ["Values"] = "Valeurs",
   ["Without an input file, builds the project (the nearest Luna.toml upwards): entry, output directory, optimization and targets come from its [build] section, and the options override them."] =
@@ -93,6 +107,7 @@ return {
   "couleurs même sans terminal (0-3 : aucune, 16, 256, truecolor)",
   ["compiling {what} failed: {file} (see the error above)"] =
   "échec de la compilation de {what} : {file} (voir l'erreur)",
+  ["copy the link"] = "copier le lien",
   ["created project {name} in the current directory"] = "projet {name} créé dans le dossier courant",
   ["created project {name} in {path}"] = "projet {name} créé dans {path}",
   ["do not ask the linter about the failures"] = "ne pas consulter le linter sur les échecs",
@@ -199,6 +214,7 @@ return {
   ["pattern {pattern} matches {n} files"] = "le motif {pattern} trouve {n} fichiers",
   ["pretty (default), short (one line each) or json (one object each)"] =
   "pretty (défaut), short (une ligne) ou json (un objet)",
+  ["private"] = "privé",
   ["program"] = "programme",
   ["required table"] = "table requise",
   ["restart it when a file it loaded (or Luna.toml) changes"] =
@@ -216,6 +232,7 @@ return {
   ["show each step and each compiler command"] = "montre chaque étape et chaque commande",
   ["signal {signal}"] = "signal {signal}",
   ["since {version}"] = "depuis {version}",
+  ["source"] = "source",
   ["src/, every warning an error (for CI)"] = "src/, tout avert. en erreur (pour la CI)",
   ["started by the editor, which talks to it over stdin and stdout"] =
   "lancé par l'éditeur, qui lui parle par stdin et stdout",
