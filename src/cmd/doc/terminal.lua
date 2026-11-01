@@ -30,14 +30,6 @@ local function write(out, text)
   end
 end
 
----Writes the overview of model `m` (its programs and modules) to `out`.
----@param m table
----@param title string
----@param out table
-function terminal.overview(m, title, out)
-  write(out, md.overview(m, title))
-end
-
 ---Writes the docs of `name` to `out`: true, or nil, a message and a code
 ---(E0711 when nothing has that name).
 ---@param name string

@@ -98,8 +98,10 @@ end
 ---The Errors text of a signature that follows luna's error convention
 ---(Markdown, its codes listed when the `code` return names them), or nil.
 ---@param sig table
+---@param tr? table a translator (luna's by default)
 ---@return string?
-function md.errors(sig)
+function md.errors(sig, tr)
+  local t = tr or t
   if not fails_by_convention(sig) then return nil end
   local listed = codes_of(sig)
   if #listed > 0 then

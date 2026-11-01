@@ -44,3 +44,12 @@ end)
 test("summary text: inline Markdown only, no paragraph", function()
   test.eq(html.inline("Reads a *whole* file."), "Reads a <em>whole</em> file.")
 end)
+
+test("lines of highlighted Lua: a long comment is split at its line breaks", function()
+  test.eq(html.lua_lines("local x\n--[[a\nb]]\nreturn x"), {
+    '<span class="tk-keyword">local</span> x',
+    '<span class="tk-comment">--[[a</span>',
+    '<span class="tk-comment">b]]</span>',
+    '<span class="tk-keyword">return</span> x',
+  })
+end)

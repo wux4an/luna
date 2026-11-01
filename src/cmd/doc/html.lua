@@ -33,6 +33,33 @@ function html.lua(code)
   return table.concat(out)
 end
 
+---Lua code as highlighted HTML, one string per line (a token over
+---several lines, a long string or comment, is closed and reopened at
+---each line break).
+---@param code string
+---@return string[]
+function html.lua_lines(code)
+  local lines, current = {}, {}
+  for _, token in ipairs(highlight.tokens(code)) do
+    local kind, text = token[1], token[2]
+    local start = 1
+    while true do
+      local nl = text:find("\n", start, true)
+      local piece = text:sub(start, nl and nl - 1 or #text)
+      if piece ~= "" then
+        current[#current + 1] = kind == "normal" and escape(piece)
+          or ('<span class="tk-' .. kind .. '">' .. escape(piece) .. "</span>")
+      end
+      if not nl then break end
+      lines[#lines + 1] = table.concat(current)
+      current = {}
+      start = nl + 1
+    end
+  end
+  lines[#lines + 1] = table.concat(current)
+  return lines
+end
+
 -- Whether a link's destination is safe to write.
 local function safe_href(href)
   local scheme = href:match("^%s*([%a][%w+.-]*):")

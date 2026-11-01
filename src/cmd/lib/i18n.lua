@@ -14,4 +14,14 @@ for name in pairs(package.preload) do
 end
 
 local chosen = os.getenv("LUNA_LANG")
-return i18n.new(catalogs, { locale = (chosen and chosen ~= "") and { chosen } or i18n.locale() })
+local t = i18n.new(catalogs, { locale = (chosen and chosen ~= "") and { chosen } or i18n.locale() })
+
+---A translator for language `lang` instead of the user's: what luna
+---writes for others (luna doc's site, in its [doc] language).
+---@param lang string
+---@return std.i18n.translator
+function t.at(lang)
+  return i18n.new(catalogs, { locale = { lang } })
+end
+
+return t

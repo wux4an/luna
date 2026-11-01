@@ -1,0 +1,132 @@
+-- luna doc's site (docs/specs/luna-doc.md): what `luna doc` writes. Every
+-- link resolves inside the site (pages, anchors, assets), nothing is
+-- absolute, two builds are the same bytes, and [doc] is honoured.
+local env = require("@std.env")
+local fs = require("@std.fs")
+local process = require("@std.process")
+local test = require("@std.test")
+
+local LUNA = os.getenv("LUNA") or assert(env.executable())
+local PROJECT = "tests/doc/fixtures/project"
+
+local function doc(cwd, ...)
+  return assert(process.run({ LUNA, "doc", ... }, {
+    cwd = cwd, clear_env = true, env = { LUNA_CACHE_DIR = os.getenv("LUNA_CACHE_DIR") }, timeout = 300,
+  }))
+end
+
+-- Every file of a directory, by its path inside it.
+local function tree(dir)
+  local out = {}
+  for entry in fs.walk(dir) do
+    if entry.type == "file" then out[entry.path:sub(#dir + 2)] = assert(fs.read(entry.path)) end
+  end
+  return out
+end
+
+local function with_site(fn)
+  local dir = assert(fs.realpath(assert(fs.temp_dir())))
+  local ok, err = pcall(fn, dir)
+  fs.remove(dir, { recursive = true })
+  if not ok then error(err, 0) end
+end
+
+test("the site: home, guides in their order, modules, types, sources, index, search", function()
+  with_site(function(dir)
+    local r = doc(PROJECT, "-o", dir)
+    test.eq(r.code, 0, r.stderr)
+    local files = tree(dir)
+    for _, name in ipairs({ "index.html", "all.html", "search.html", "greet.html", "User.html",
+      "guide.intro.html", "guide.advanced.tips.html", "source/src/greet.lua.html", "_luna/site.css", "_luna/site.js",
+      "_luna/fonts/LICENSE-IBM-Plex-Sans.txt", "_luna/manifest.txt" }) do
+      test.ok(files[name], name)
+    end
+    test.ok(files["index.html"]:find("Greets people in several languages", 1, true), "the README is the home")
+    local intro, tips = files["index.html"]:find("Getting started", 1, true), files["index.html"]:find(">Tips<", 1, true)
+    test.ok(intro and tips and intro < tips, "guides in their order")
+    test.ok(files["source/src/greet.lua.html"]:find('id="L14"', 1, true))
+  end)
+end)
+
+-- Every relative link of every page of `files` resolves to a file of the
+-- site, and its anchor to an id of that page; nothing is absolute.
+local function check_links(files)
+  local ids = {}
+  for name, text in pairs(files) do
+    if name:match("%.html$") then
+      ids[name] = {}
+      for id in text:gmatch('id="([^"]+)"') do ids[name][id] = true end
+    end
+  end
+  for name, text in pairs(files) do
+    if name:match("%.html$") then
+      local base = name:match("^(.*)/[^/]*$") or ""
+      for attr, link in text:gmatch('(%a+)="([^"]*)"') do
+        if attr == "href" or attr == "src" then
+          test.ok(not link:match("^/") and not link:match("^file:"), name .. ": absolute " .. link)
+          if not link:match("^%a[%w+.-]*:") and link ~= "" then
+            local page, anchor = link:match("^([^#?]*)[?]?[^#]*#?(.*)$")
+            local target = page == "" and name or (base == "" and page or base .. "/" .. page)
+            local parts = {}
+            for part in target:gmatch("[^/]+") do
+              if part == ".." then parts[#parts] = nil elseif part ~= "." then parts[#parts + 1] = part end
+            end
+            target = table.concat(parts, "/")
+            test.ok(files[target], name .. ": " .. link)
+            if anchor ~= "" and ids[target] then test.ok(ids[target][anchor], name .. ": " .. link) end
+          end
+        end
+      end
+    end
+  end
+end
+
+test("every relative link resolves inside the site; nothing is absolute", function()
+  with_site(function(dir)
+    doc(PROJECT, "-o", dir)
+    check_links(tree(dir))
+  end)
+end)
+
+test("@std's reference: a page per module, its links resolved", function()
+  with_site(function(dir)
+    local r = doc(PROJECT, "@std", "-o", dir)
+    test.eq(r.code, 0, r.stderr)
+    local files = tree(dir .. "/std")
+    test.ok(files["std.fs.html"] and files["std.fs.html"]:find('id="@std.fs.read"', 1, true))
+    test.ok(files["std.fs.file.html"])
+    check_links(files)
+  end)
+end)
+
+test("two builds from two places are the same bytes; a file no longer made is removed", function()
+  with_site(function(a)
+    with_site(function(b)
+      doc(PROJECT, "-o", a)
+      doc(PROJECT .. "/src", "-o", b) -- from another directory of the project
+      test.eq(tree(a), tree(b))
+      assert(fs.write(b .. "/stale.html", "x"))
+      local manifest = assert(fs.read(b .. "/_luna/manifest.txt"))
+      assert(fs.write(b .. "/_luna/manifest.txt", manifest .. "stale.html\n"))
+      doc(PROJECT, "-o", b)
+      test.eq(fs.is_file(b .. "/stale.html"), false)
+      test.ok(fs.is_file(b .. "/index.html"))
+    end)
+  end)
+end)
+
+test("[doc]: the interface's language, the system's fonts, the accent", function()
+  with_site(function(dir)
+    local project = dir .. "/project"
+    for name, text in pairs(tree(PROJECT)) do assert(fs.write(project .. "/" .. name, text, { parents = true })) end
+    assert(fs.write(project .. "/Luna.toml", '[package]\nname = "greeter"\nversion = "0.1.0"\n\n'
+      .. '[doc]\nlanguage = "es"\nfonts = "system"\naccent = "#aa3355"\n'))
+    local r = doc(project)
+    test.eq(r.code, 0, r.stderr)
+    local files = tree(project .. "/dist/doc")
+    test.ok(files["greet.html"]:find('<html lang="es" class="fonts-system">', 1, true))
+    test.ok(files["greet.html"]:find("Parámetro", 1, true))
+    test.ok(files["greet.html"]:find("--accent: #aa3355", 1, true))
+    test.eq(files["_luna/fonts/LICENSE-IBM-Plex-Sans.txt"], nil)
+  end)
+end)
