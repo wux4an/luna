@@ -57,6 +57,7 @@ return {
   ["Modules"] = "Module",
   ["Names are the project's first, then @std's. See docs/specs/luna-doc.md."] =
   "Numele sunt întâi ale proiectului, apoi din @std. Vezi docs/specs/luna-doc.md.",
+  ["Nothing matches the search."] = "Nimic nu se potrivește.",
   ["Nothing to document here yet."] = "Încă nimic de documentat aici.",
   ["Parameter"] = "Parametru",
   ["Parameters"] = "Parametri",
@@ -138,6 +139,7 @@ return {
   ["found by the linter: {code} {name}: {message}"] = "găsit de linter: {code} {name}: {message}",
   ["from {type}"] = "din {type}",
   ["function"] = "funcție",
+  ["guide"] = "ghid",
   ["invalid define '{define}'"] = "define invalid '{define}'",
   ["invalid package name {name}: it must match [a-z][a-z0-9_-]* (at most 64 characters)"] =
   "nume de pachet invalid {name}: trebuie să urmeze [a-z][a-z0-9_-]* (cel mult 64 de caractere)",

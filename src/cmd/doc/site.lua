@@ -64,6 +64,19 @@ local function labels(t)
     everything = t("Every documented name"),
     search_page = t("Search"),
     no_script = t("The search needs JavaScript; the index lists every name."),
+    no_results = t("Nothing matches the search."),
+    kinds = {
+      ["function"] = t("function"),
+      method = t("method"),
+      value = t("value"),
+      field = t("field"),
+      module = t("module"),
+      class = t("class"),
+      alias = t("alias"),
+      enum = t("enum"),
+      program = t("program"),
+      guide = t("guide"),
+    },
   }
 end
 
@@ -106,6 +119,150 @@ local function guides_of(dir)
     return a.title < b.title
   end)
   return list
+end
+
+-- Plain text of Markdown, or of a parsed node (for the search index): no
+-- markup, no code blocks, one line.
+local function plain_text(source)
+  local out = {}
+  local function walk(node)
+    if node.type == "code_block" then return end
+    if node.text then out[#out + 1] = node.text end
+    for _, child in ipairs(node) do walk(child) end
+    if node.type == "paragraph" or node.type == "heading" or node.type == "item" then out[#out + 1] = " " end
+  end
+  walk(type(source) == "table" and source or require("@std.markdown").parse(source or ""))
+  return (table.concat(out):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", ""))
+end
+
+-- A type as the search compares it: without spaces and outer parentheses
+-- (`(string|nil)`, `(T)?` is `T?`; not `(a)|(b)`).
+local function base_type(kind)
+  local text = tostring(kind or "any"):gsub("%s", "")
+  local optional = text:match("%?$") and "?" or ""
+  local inner = optional == "?" and text:sub(1, -2) or text
+  if inner:sub(1, 1) ~= "(" or inner:sub(-1) ~= ")" then return text end
+  local depth = 0
+  for i = 1, #inner - 1 do
+    local c = inner:sub(i, i)
+    if c == "(" then depth = depth + 1 elseif c == ")" then depth = depth - 1 end
+    if depth == 0 then return text end
+  end
+  return inner:sub(2, -2) .. optional
+end
+
+---The search's ranking (docs/specs/luna-doc.md, Search): what each kind
+---of match scores. The script reads it from the index, and the tests read
+---it here: it is written once.
+site.search_rules = {
+  exact = 1000, -- the whole name, or its last segment (`read`, `fs.read`)
+  prefix = 600, -- the start of the name or of its last segment
+  segments = 500, -- prefixes of each segment, in order (`f.re` for `fs.read`)
+  substring = 300, -- inside the name
+  keyword = 400, -- an @keyword word
+  summary = 120, -- a word of the summary
+  text = 60, -- a word of the docs or of a guide's section
+  signature = 800, -- every type of the query found by polarity
+  near = 0.5, -- a near type match (`?`, a union, a parent class) counts this much
+  extra_type = 40, -- taken off per type of a signature the query does not name
+  module = 20, -- a module or a type over its items, on equal scores
+  length = 1, -- taken off per character of the name, on equal matches
+  limit = 50, -- results on the search page (8 in the box)
+  split = 65536, -- bytes of words over which the words are split by first letter
+}
+
+-- The words of a text, as the search's word index keys them.
+local function words_of(text, out)
+  out = out or {}
+  for word in text:lower():gmatch("[%w_]+") do
+    if #word >= 2 then out[word] = true end
+  end
+  return out
+end
+
+---The search index of a site's `entries` (each `{n, k, h, s}`: name,
+---kind, link, summary, and as they apply `i`/`o` (a function's parameter
+---and return types), `w` (@keyword words), `x` (the docs' text), `d`
+---(deprecated)), with `parents` (`{[type] = {parent…}}`) and `texts`
+---(the kinds' names and the "no results" line, in the site's language). The index is
+---JavaScript, never JSON: `<script>` tags load it, so the search works
+---from the disk. `search/index.js` holds the entries (without their text),
+---the rules and the parents; the words of the texts (`{[word] = {entry…}}`)
+---go in it too, or, when they are more than `rules.split` bytes, in
+---`search/words-<letter>.js`, loaded when a query has a word of that letter.
+---@param entries table[]
+---@param parents table<string, string[]>
+---@param texts {kinds: table<string, string>, none: string}
+---@return table<string, string>
+function site.search_files(entries, parents, texts)
+  local json = require("@std.json")
+  local rules = site.search_rules
+  local function encode(value)
+    if type(value) ~= "table" then return json.encode(value) end
+    if value[1] ~= nil or next(value) == nil then
+      local list = {}
+      for i, v in ipairs(value) do list[i] = encode(v) end
+      return "[" .. table.concat(list, ",") .. "]"
+    end
+    local keys = {}
+    for k in pairs(value) do keys[#keys + 1] = k end
+    table.sort(keys)
+    local list = {}
+    for i, k in ipairs(keys) do list[i] = json.encode(k) .. ":" .. encode(value[k]) end
+    return "{" .. table.concat(list, ",") .. "}"
+  end
+  -- The words: `{[letter] = {[word] = {entry…}}}`, entries counted from 0.
+  local letters, size = {}, 0
+  local rows = {}
+  for id, e in ipairs(entries) do
+    local found = words_of(e.x or "")
+    local list = {}
+    for word in pairs(found) do list[#list + 1] = word end
+    table.sort(list)
+    for _, word in ipairs(list) do
+      local letter = word:sub(1, 1)
+      letters[letter] = letters[letter] or {}
+      local ids = letters[letter][word]
+      if not ids then
+        ids = {}
+        letters[letter][word] = ids
+        size = size + #word + 4
+      end
+      ids[#ids + 1] = id - 1
+      size = size + #tostring(id) + 1
+    end
+    local row = {}
+    for _, key in ipairs({ "n", "k", "h", "s", "i", "o", "w", "d" }) do
+      if e[key] ~= nil then row[#row + 1] = json.encode(key) .. ":" .. encode(e[key]) end
+    end
+    rows[id] = "{" .. table.concat(row, ",") .. "}"
+  end
+  local split = size > rules.split
+  local files = {}
+  local out = {
+    "// luna doc's search index (generated).\n",
+    "window.lunaSearch = window.lunaSearch || {};\n",
+    "lunaSearch.rules = ", encode(rules), ";\n",
+    "lunaSearch.parents = ", encode(parents), ";\n",
+    "lunaSearch.texts = ", encode(texts), ";\n",
+    "lunaSearch.entries = [\n", table.concat(rows, ",\n"), "\n];\n",
+  }
+  local names = {}
+  for letter in pairs(letters) do names[#names + 1] = letter end
+  table.sort(names)
+  if split then
+    out[#out + 1] = "lunaSearch.parts = " .. encode(names) .. ";\n"
+    out[#out + 1] = "lunaSearch.words = {};\n"
+    for _, letter in ipairs(names) do
+      files["search/words-" .. letter .. ".js"] = "lunaSearch.words[" .. json.encode(letter) .. "] = "
+        .. encode(letters[letter]) .. ";\n"
+    end
+  else
+    out[#out + 1] = "lunaSearch.parts = [];\n"
+    out[#out + 1] = "lunaSearch.words = " .. encode(letters) .. ";\n"
+  end
+  files["search/index.js"] = table.concat(out)
+  return files
 end
 
 ---The site of a model: `files` (`{[path] = text}`, every page) and
@@ -457,6 +614,94 @@ function site.build(m, opts)
     files["all.html"] = page(L.index, "all.html", nil, body, toc)
   end
 
+  -- The search index: every name, a function's types, the guides' text.
+  do
+    local entries = {}
+    local function sig_types(sig)
+      if not sig then return nil, nil end
+      local ins, outs = {}, {}
+      for _, p in ipairs(sig.params) do ins[#ins + 1] = base_type(p.type) end
+      for _, r in ipairs(sig.returns) do outs[#outs + 1] = base_type(r.type) end
+      return ins, outs
+    end
+    local function add_item(item, kind)
+      if not visible(item) then return end
+      local ins, outs = sig_types(item.signature)
+      entries[#entries + 1] = {
+        n = item.path,
+        k = kind,
+        h = href(item.path),
+        s = plain_text(item.summary),
+        i = ins,
+        o = outs,
+        w = item.keywords,
+        d = item.deprecated and 1 or nil,
+        x = plain_text(item.doc),
+      }
+    end
+    for _, mod in ipairs(m.modules) do
+      local ins, outs = sig_types(mod.call)
+      entries[#entries + 1] = {
+        n = mod.name,
+        k = mod.kind == "program" and "program" or "module",
+        h = site.file_of(mod.name),
+        s = plain_text(mod.summary),
+        i = ins,
+        o = outs,
+      }
+      for _, item in ipairs(mod.functions) do add_item(item, item.kind) end
+      for _, item in ipairs(mod.values) do add_item(item, "value") end
+    end
+    for _, ty in ipairs(m.types) do
+      entries[#entries + 1] = { n = ty.name, k = ty.kind, h = site.file_of(ty.name), s = plain_text(ty.summary) }
+      for _, item in ipairs(ty.methods) do add_item(item, item.kind) end
+      for _, item in ipairs(ty.fields) do
+        if visible(item) then
+          entries[#entries + 1] = {
+            n = item.path,
+            k = "field",
+            h = site.file_of(ty.name) .. "#fields",
+            s = plain_text(item.summary),
+          }
+        end
+      end
+    end
+    for _, g in ipairs(guides) do
+      -- A section per heading, with its text; the text before the first
+      -- heading is the guide's own (left out when it is empty).
+      local sections = { { title = g.title, anchor = "", nodes = { type = "document" } } }
+      for _, node in ipairs(require("@std.markdown").parse(g.body)) do
+        if node.type == "heading" then
+          local title = plain_text(node)
+          sections[#sections + 1] = { title = title, anchor = html.slug(title), nodes = { type = "document" } }
+        else
+          local nodes = sections[#sections].nodes
+          nodes[#nodes + 1] = node
+        end
+      end
+      for i, sec in ipairs(sections) do
+        local body = plain_text(sec.nodes)
+        if i > 1 or body ~= "" or #sections == 1 then
+          entries[#entries + 1] = {
+            n = sec.title,
+            k = "guide",
+            h = g.page .. (sec.anchor ~= "" and "#" .. sec.anchor or ""),
+            s = sec.title ~= g.title and g.title or nil,
+            x = sec.title .. " " .. body,
+          }
+        end
+      end
+    end
+    local parents = {}
+    for _, ty in ipairs(m.types) do
+      if ty.parents then parents[ty.name] = ty.parents end
+    end
+    for path, text in pairs(site.search_files(entries, parents, { kinds = L.kinds, none = L.no_results })) do
+      files["_luna/" .. path] =
+        text
+    end
+  end
+
   -- The search page (its results come from the script).
   files["search.html"] = page(L.search_page, "search.html", nil,
     '<div class="title"><h1>' .. html.escape(L.search_page) .. "</h1></div>\n"
@@ -511,7 +756,7 @@ end
 function site.pages(m, opts)
   local out = {}
   for name, text in pairs(site.build(m, opts).files) do
-    if not name:match("^source/") and name ~= "index.html" and name ~= "all.html" and name ~= "search.html"
+    if not name:match("^source/") and not name:match("^_luna/") and name ~= "index.html" and name ~= "all.html" and name ~= "search.html"
       and not name:match("^guide%.") then
       out[name] = text
     end

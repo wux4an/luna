@@ -251,8 +251,9 @@ lines of luna's own script.
 - **The index is JavaScript, not JSON.** It is loaded by `<script>`
   tags, never by `fetch`, so the site searches when opened from
   `file://`. Zig's autodoc needs a server for that reason. For a large
-  site (@std), it is split by the names' first letters and a part is
-  loaded when a query needs it, as Pagefind does. Results show their kind, path and summary, with deprecated
+  site (@std), the words of its texts are split by their first letters
+  and a part is loaded when a query needs it, as Pagefind does
+  (decision 20). Results show their kind, path and summary, with deprecated
   ones last and struck through.
 
 ### `--serve`
@@ -629,3 +630,12 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
     apply). Types only, never prose.
 19. Fonts: IBM Plex Sans and JetBrains Mono, carried in the site (the
     user asked for a nicer typeface than the system's, 2026-10-31).
+20. The search index splits the words, not the entries (D7,
+    2026-10-31). Substrings, abbreviations and signatures compare a
+    query with every entry, so `search/index.js` holds them all
+    (name, kind, link, summary, types, aliases: about 480 KB for @std,
+    loaded when the box is first used). The words of the docs and the
+    guides go in it for a small site and, past 64 KiB, in
+    `search/words-<letter>.js`, loaded when a query has a word of that
+    letter. The ranking is `site.search_rules`, written into the index
+    and read by the script and by the tests.
