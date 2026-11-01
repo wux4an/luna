@@ -162,10 +162,10 @@ end
 -- The cache key of a check: luna and LuaLS (their files' sizes and
 -- mtimes, as luna build's cache does for the runtime), the settings, the
 -- language, the directory, and the content of every file the check reads.
-local function cache_key(home, dir, files, settings, locale)
+local function cache_key(home, dir, files, settings, locale, kind)
   local exe = fs.stat(internal.self_exe())
   if not exe then return nil end
-  local parts = { "luna-lint-2", version_of(home), locale, canonical(settings), exe.size .. ":" .. exe.mtime, dir }
+  local parts = { kind or "luna-lint-2", version_of(home), locale, canonical(settings), exe.size .. ":" .. exe.mtime, dir }
   for entry in fs.walk(home .. "/luna") do
     local info = entry.type == "file" and fs.stat(entry.path)
     if info then parts[#parts + 1] = entry.path .. ":" .. info.size .. ":" .. info.mtime end
@@ -204,7 +204,7 @@ local function prune(dir)
   local list = {}
   for _, name in ipairs(fs.list(dir) or {}) do
     local file = dir .. "/" .. name
-    local info = name:match("^lint%-%x+%.json$") and fs.stat(file)
+    local info = (name:match("^lint%-%x+%.json$") or name:match("^doc%-%x+%.json$")) and fs.stat(file)
     if info then list[#list + 1] = { file = file, mtime = info.mtime } end
   end
   if #list <= CACHE_KEEP then return end
@@ -373,6 +373,74 @@ function luals.check(path, opts)
     prune(cache .. "/luals")
   end
   return report(decoded, keep, under)
+end
+
+-- `script` as LuaLS's `docScriptPath` for documenting `dir`: LuaLS joins
+-- it to `dir`'s absolute path as a string, so a script elsewhere climbs
+-- to the root first.
+local function doc_script_path(dir, script)
+  local depth = select(2, dir:gsub("/[^/]+", ""))
+  return "/" .. ("../"):rep(depth) .. script:gsub("^/", "")
+end
+
+---luna doc's raw model of `dir` (docs/specs/luna-doc.md): LuaLS's `--doc`
+---with luna's settings (`opts`, as `luals.settings`) and luna's export
+---script (luna/doc.lua), which writes each module's value, types and
+---lines. nil and a message when LuaLS cannot run or its output cannot be
+---read.
+---@param dir string an absolute directory
+---@param opts? table luals.settings' options, and `timeout`, `locale`
+---@return table? raw `{raw = 1, root, modules}`
+---@return string? message
+function luals.doc(dir, opts)
+  opts = opts or {}
+  local home, err = luals.home()
+  if not home then return nil, err end
+  local run, meta = workspace(home)
+  if not run then return nil, meta end
+  run = fs.realpath(run) or run
+  dir = fs.realpath(dir) or dir
+  local settings = luals.settings(home, opts)
+  settings["docScriptPath"] = doc_script_path(dir, home .. "/luna/doc.lua")
+  -- Cached by the content of every file LuaLS reads, as luna lint's
+  -- checks are (`cache = false`: always run it).
+  local cache = require("luna.cmd.build.runtime").cache_dir()
+  local files = opts.cache ~= false and cache and directory_files(dir, settings["workspace.ignoreDir"])
+  local key = files and cache_key(home, dir, files, settings, opts.locale or "en-us", "luna-doc-1")
+  local cached = key and cache .. "/luals/doc-" .. key .. ".json"
+  local hit = cached and fs.read(cached)
+  local decoded_hit = hit and json.decode(hit)
+  if type(decoded_hit) == "table" and decoded_hit.raw == 1 and type(decoded_hit.modules) == "table" then
+    fs.remove(run, { recursive = true })
+    return decoded_hit
+  end
+  local config = run .. "/config.json"
+  local ok, write_err = fs.write(config, json.encode(settings))
+  if not ok then
+    fs.remove(run, { recursive = true })
+    return nil, write_err
+  end
+  local result, run_err = process.run({ home .. "/bin/lua-language-server", "--doc=" .. dir, "--doc_out_path=" .. run,
+    "--configpath=" .. config, "--logpath=" .. run, "--metapath=" .. meta, "--locale=" .. (opts.locale or "en-us"),
+    "--trust_all_plugins=true" }, { timeout = opts.timeout or 600 })
+  local text = fs.read(run .. "/luna-doc.json")
+  fs.remove(run, { recursive = true })
+  if not result then return nil, run_err end
+  if result.timed_out then
+    return nil, t("LuaLS did not finish in {seconds} s", { seconds = opts.timeout or 600 })
+  end
+  if not text then
+    return nil,
+      t("LuaLS failed (exit code {code}): {output}", { code = tostring(result.code), output = last_line(result) })
+  end
+  local decoded, decode_err = json.decode(text)
+  if type(decoded) ~= "table" or decoded.raw ~= 1 or type(decoded.modules) ~= "table" then
+    return nil, t("LuaLS's report cannot be read: {message}", { message = tostring(decode_err or "raw model") })
+  end
+  if cached then
+    local _ = fs.write(cached, text, { atomic = true })
+  end
+  return decoded
 end
 
 ---Starts LuaLS as a language server (luna lsp) with `settings`

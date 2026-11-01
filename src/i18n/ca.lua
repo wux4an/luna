@@ -116,6 +116,7 @@ return {
   "fa error d'un lint, codi o grup (-D warnings: tot avís)",
   ["module not found: {name}"] = "mòdul no trobat: {name}",
   ["must be MAJOR.MINOR.PATCH (e.g. 0.1.0)"] = "ha de ser MAJOR.MINOR.PATCH (p. ex. 0.1.0)",
+  ["must be a colour as #rrggbb"] = "ha de ser un color #rrggbb",
   ["must be a relative path inside the project, without . or .. components"] =
   "ha de ser un camí relatiu dins del projecte, sense components . ni ..",
   ["must be a string"] = "ha de ser un text",
@@ -123,6 +124,8 @@ return {
   ["must be a whole number of seconds, 0 or more"] = "ha de ser un nombre enter de segons, 0 o més",
   ["must be a whole number, 0 or more"] = "ha de ser un nombre enter, 0 o més",
   ["must be an array of strings"] = "ha de ser un array de textos",
+  ["must be luna or system"] = "ha de ser luna o system",
+  ["must be one of en, es, pt, fr, it, ro, ca"] = "ha de ser en, es, pt, fr, it, ro o ca",
   ["must be speed, size or debug"] = "ha de ser speed, size o debug",
   ["must match [a-z][a-z0-9_-]* (at most 64 characters)"] = "ha de seguir [a-z][a-z0-9_-]* (màxim 64 caràcters)",
   ["native module not installed: @std.{name} (missing {path})"] = "mòdul natiu no instal·lat: @std.{name} (falta {path})",
@@ -227,6 +230,7 @@ return {
   "{count} error(s) de lint al programa: corregeix-los, o --no-lint",
   ["{count} lint warning(s) in the program: `luna lint` shows them"] =
   "{count} avís(os) de lint al programa: `luna lint` els mostra",
+  ["{key}: must be a URL (https://…)"] = "{key}: ha de ser una URL (https://…)",
   ["{key}: must be a whole number from 1 to 10000"] = "{key}: ha de ser un enter d'1 a 10000",
   ["{key}: must be allow, warn or deny"] = "{key}: ha de ser allow, warn o deny",
   ["{key}: must be keep or a whole number of spaces up to 10000"] =

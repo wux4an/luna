@@ -66,84 +66,128 @@ local function section(fields, order, opts)
 end
 
 local SCHEMA = schema.table({
-  package = section({
-    name = schema.custom(function(value)
-      if type(value) ~= "string" then return false, t("must be a string") end
-      if not config.valid_name(value) then
-        return false, t("must match [a-z][a-z0-9_-]* (at most 64 characters)")
-      end
-      return true
-    end),
-    version = schema.custom(function(value)
-      if type(value) ~= "string" then return false, t("must be a string") end
-      local core, rest = value:match("^(%d+%.%d+%.%d+)(.*)$")
-      if not core or not (rest == "" or rest:match("^[-+][0-9A-Za-z.+-]+$")) then
-        return false, t("must be MAJOR.MINOR.PATCH (e.g. 0.1.0)")
-      end
-      return true
-    end),
-    description = schema.optional(schema.string()),
-  }, { "name", "version", "description" }),
-  build = section({
-    entry = path_field("src/main.lua"),
-    output = path_field("dist"),
-    optimize = schema.one_of({ "speed", "size", "debug" },
-      { default = "speed", messages = { type = t("must be speed, size or debug") } }),
-    targets = schema.custom(function(value)
-      local list = string_list(value)
-      if not list then return false, t("must be an array of strings") end
-      for _, spec in ipairs(list) do
-        local ok, target_err = targets.resolve(spec, internal.host_triple())
-        if not ok then return false, target_err end
-      end
-      return true, list
-    end, nil, { default = toml.array({}) }),
-  }, { "entry", "output", "optimize", "targets" }, { default = {} }),
-  test = section({
-    paths = schema.custom(function(value)
-      local list = string_list(value)
-      if not list then return false, t("must be an array of strings") end
-      for _, path in ipairs(list) do
-        if not clean_path(path) then return false, path .. ": " .. PATH_RULE end
-      end
-      return true, list
-    end, nil, { default = toml.array({ "tests", "src" }) }),
-    timeout = whole(0, t("must be a whole number of seconds, 0 or more"), 60),
-    jobs = whole(0, t("must be a whole number, 0 or more"), 0),
-  }, { "paths", "timeout", "jobs" }, { default = {} }),
-  -- luna lint (docs/specs/luna-lint.md): levels by code, name or group.
-  lint = section({
-    enabled = schema.boolean({ default = true }),
-    exclude = schema.custom(function(value)
-      local list = string_list(value)
-      if not list then return false, t("must be an array of strings") end
-      return true, list
-    end, nil, { default = toml.array({}) }),
-    globals = schema.custom(function(value)
-      local list = string_list(value)
-      if not list then return false, t("must be an array of strings") end
-      return true, list
-    end, nil, { default = toml.array({}) }),
-    levels = schema.custom(function(value)
-      if type(value) ~= "table" or getmetatable(value) == toml.array then return false, t("must be a table") end
-      local codes = require("luna.cmd.diagnostics.codes")
-      for key, level in pairs(value) do
-        if not codes.GROUPS[key] and not (codes.get(key) and codes.get(key).kind == "lint") then
-          return false, t("{key}: no such lint or group", { key = tostring(key) })
+    package = section({
+      name = schema.custom(function(value)
+        if type(value) ~= "string" then return false, t("must be a string") end
+        if not config.valid_name(value) then
+          return false, t("must match [a-z][a-z0-9_-]* (at most 64 characters)")
         end
-        if level ~= "allow" and level ~= "warn" and level ~= "deny" then
-          return false, t("{key}: must be allow, warn or deny", { key = tostring(key) })
+        return true
+      end),
+      version = schema.custom(function(value)
+        if type(value) ~= "string" then return false, t("must be a string") end
+        local core, rest = value:match("^(%d+%.%d+%.%d+)(.*)$")
+        if not core or not (rest == "" or rest:match("^[-+][0-9A-Za-z.+-]+$")) then
+          return false, t("must be MAJOR.MINOR.PATCH (e.g. 0.1.0)")
         end
-      end
-      return true, value
+        return true
+      end),
+      description = schema.optional(schema.string()),
+    }, { "name", "version", "description" }),
+    build = section({
+      entry = path_field("src/main.lua"),
+      output = path_field("dist"),
+      optimize = schema.one_of({ "speed", "size", "debug" },
+        { default = "speed", messages = { type = t("must be speed, size or debug") } }),
+      targets = schema.custom(function(value)
+        local list = string_list(value)
+        if not list then return false, t("must be an array of strings") end
+        for _, spec in ipairs(list) do
+          local ok, target_err = targets.resolve(spec, internal.host_triple())
+          if not ok then return false, target_err end
+        end
+        return true, list
+      end, nil, { default = toml.array({}) }),
+    }, { "entry", "output", "optimize", "targets" }, { default = {} }),
+    test = section({
+      paths = schema.custom(function(value)
+        local list = string_list(value)
+        if not list then return false, t("must be an array of strings") end
+        for _, path in ipairs(list) do
+          if not clean_path(path) then return false, path .. ": " .. PATH_RULE end
+        end
+        return true, list
+      end, nil, { default = toml.array({ "tests", "src" }) }),
+      timeout = whole(0, t("must be a whole number of seconds, 0 or more"), 60),
+      jobs = whole(0, t("must be a whole number, 0 or more"), 0),
+    }, { "paths", "timeout", "jobs" }, { default = {} }),
+    -- luna lint (docs/specs/luna-lint.md): levels by code, name or group.
+    lint = section({
+      enabled = schema.boolean({ default = true }),
+      exclude = schema.custom(function(value)
+        local list = string_list(value)
+        if not list then return false, t("must be an array of strings") end
+        return true, list
+      end, nil, { default = toml.array({}) }),
+      globals = schema.custom(function(value)
+        local list = string_list(value)
+        if not list then return false, t("must be an array of strings") end
+        return true, list
+      end, nil, { default = toml.array({}) }),
+      levels = schema.custom(function(value)
+        if type(value) ~= "table" or getmetatable(value) == toml.array then return false, t("must be a table") end
+        local codes = require("luna.cmd.diagnostics.codes")
+        for key, level in pairs(value) do
+          if not codes.GROUPS[key] and not (codes.get(key) and codes.get(key).kind == "lint") then
+            return false, t("{key}: no such lint or group", { key = tostring(key) })
+          end
+          if level ~= "allow" and level ~= "warn" and level ~= "deny" then
+            return false, t("{key}: must be allow, warn or deny", { key = tostring(key) })
+          end
+        end
+        return true, value
+      end, nil, { default = {} }),
+    }, { "enabled", "exclude", "globals", "levels" }, { default = {} }),
+    -- luna fmt (docs/specs/luna-fmt.md): any option of its style, by name.
+    fmt = schema.custom(function(value)
+      if type(value) == "table" and getmetatable(value) == toml.array then return false, t("must be a table") end
+      return require("luna.cmd.fmt.style").check(value)
     end, nil, { default = {} }),
-  }, { "enabled", "exclude", "globals", "levels" }, { default = {} }),
-  -- luna fmt (docs/specs/luna-fmt.md): any option of its style, by name.
-  fmt = schema.custom(function(value)
-    if type(value) == "table" and getmetatable(value) == toml.array then return false, t("must be a table") end
-    return require("luna.cmd.fmt.style").check(value)
-  end, nil, { default = {} }),
-}, { strict = true, order = { "package", "build", "test", "lint", "fmt" }, messages = { unknown = t("unknown table") } })
+    -- luna doc (docs/specs/luna-doc.md): the site and where it links.
+    doc = section({
+      output = path_field("dist/doc"),
+      title = schema.optional(schema.string()),
+      logo = schema.optional(path_field()),
+      favicon = schema.optional(path_field()),
+      accent = schema.optional(schema.custom(function(value)
+        if type(value) == "string" and value:match("^#%x%x%x%x%x%x$") then return true end
+        return false, t("must be a colour as #rrggbb")
+      end)),
+      css = schema.optional(path_field()),
+      fonts = schema.one_of({ "luna", "system" },
+        { default = "luna", messages = { type = t("must be luna or system") } }),
+      guides = path_field("docs"),
+      source = schema.optional(schema.string()),
+      std_url = schema.optional(schema.string()),
+      language = schema.one_of({ "en", "es", "pt", "fr", "it", "ro", "ca" },
+        { default = "en", messages = { type = t("must be one of en, es, pt, fr, it, ro, ca") } }),
+      exclude = schema.custom(function(value)
+        local list = string_list(value)
+        if not list then return false, t("must be an array of strings") end
+        return true, list
+      end, nil, { default = toml.array({}) }),
+      private = schema.boolean({ default = false }),
+      links = schema.custom(function(value)
+        if type(value) ~= "table" or getmetatable(value) == toml.array then return false, t("must be a table") end
+        for name, url in pairs(value) do
+          if type(url) ~= "string" or not url:match("^%a[%w+.-]*://") then
+            return false, t("{key}: must be a URL (https://…)", { key = tostring(name) })
+          end
+        end
+        return true, value
+      end, nil, { default = {} }),
+      examples = schema.custom(function(value)
+        local list = string_list(value)
+        if not list then return false, t("must be an array of strings") end
+        for _, path in ipairs(list) do
+          if not clean_path(path) then return false, path .. ": " .. PATH_RULE end
+        end
+        return true, list
+      end, nil, { default = toml.array({ "examples", "tests" }) }),
+    }, { "output", "title", "logo", "favicon", "accent", "css", "fonts", "guides", "source", "std_url", "language",
+      "exclude", "private", "links", "examples" }, { default = {} }),
+  },
+  { strict = true, order = { "package", "build", "test", "lint", "fmt", "doc" }, messages = { unknown = t("unknown table") } })
 
 -- The code of a schema problem (docs/specs/luna-lint.md), by the message
 -- luna gave it; anything else is a value of the wrong kind.

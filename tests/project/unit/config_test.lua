@@ -25,7 +25,37 @@ test.describe("validate", function()
       test = { paths = { "tests", "src" }, timeout = 60, jobs = 0 },
       lint = { enabled = true, exclude = {}, globals = {}, levels = {} },
       fmt = {},
+      doc = {
+        output = "dist/doc",
+        guides = "docs",
+        fonts = "luna",
+        language = "en",
+        exclude = {},
+        private = false,
+        links = {},
+        examples = { "examples", "tests" },
+      },
     })
+  end)
+
+  test("[doc]: luna doc's site; paths inside the project, a colour, a language luna has", function()
+    local result = assert(validate(MINIMAL .. '[doc]\ntitle = "Greeter"\nlogo = "assets/logo.svg"\n'
+      .. 'accent = "#4ec9b0"\nfonts = "system"\nlanguage = "es"\n'
+      .. 'source = "https://example.com/blob/main/{path}#L{line}"\n'
+      .. 'links = { penlight = "https://lunarmodules.github.io/Penlight/" }\n'))
+    test.eq({ result.doc.title, result.doc.accent, result.doc.fonts, result.doc.language },
+      { "Greeter", "#4ec9b0", "system", "es" })
+    test.eq(result.doc.links.penlight, "https://lunarmodules.github.io/Penlight/")
+    for _, case in ipairs({ { 'accent = "teal"', "#rrggbb" }, { 'language = "de"', "en, es" },
+      { 'output = "../out"', "relative path" }, { 'fonts = "comic"', "luna or system" },
+      { "links = { x = 1 }", "a URL" } }) do
+      local _, err, code = validate(MINIMAL .. "[doc]\n" .. case[1] .. "\n")
+      test.ok(code == "E0603" or code == "E0606", case[1] .. ": " .. tostring(code))
+      test.ok(err:find(case[2], 1, true), err)
+    end
+    local _, err, code = validate(MINIMAL .. "[doc]\ntheme = 1\n")
+    test.eq(code, "E0602")
+    test.ok(err:find("theme: unknown key", 1, true), err)
   end)
 
   test("[fmt]: any option of luna fmt's style, checked by kind; E0602 for one it has not", function()
