@@ -68,10 +68,11 @@ local function signature_block(sig)
   return "```lua\n" .. sig.label .. "\n```"
 end
 
--- The parameters and returns of a signature, and its errors.
-local function signature_sections(sig, out)
+-- The parameters and returns of a signature, and its errors, under
+-- headings `h` ("##", "###"…).
+local function signature_sections(sig, out, h)
   if #sig.params > 0 then
-    out[#out + 1] = "## " .. t("Parameters")
+    out[#out + 1] = h .. " " .. t("Parameters")
     local list = {}
     for _, p in ipairs(sig.params) do
       list[#list + 1] = "- " .. code(p.name) .. " " .. code(p.type or "any") .. (p.doc and " — " .. p.doc or "")
@@ -79,7 +80,7 @@ local function signature_sections(sig, out)
     out[#out + 1] = table.concat(list, "\n")
   end
   if #sig.returns > 0 then
-    out[#out + 1] = "## " .. t("Returns")
+    out[#out + 1] = h .. " " .. t("Returns")
     local list = {}
     for _, r in ipairs(sig.returns) do
       list[#list + 1] = "- " ..
@@ -88,7 +89,7 @@ local function signature_sections(sig, out)
     out[#out + 1] = table.concat(list, "\n")
   end
   if fails_by_convention(sig) then
-    out[#out + 1] = "## " .. t("Errors")
+    out[#out + 1] = h .. " " .. t("Errors")
     local listed = codes_of(sig)
     if #listed > 0 then
       out[#out + 1] = t("Returns nil, a message and a code: {codes}.", { codes = table.concat(listed, ", ") })
@@ -111,16 +112,19 @@ local function notes(thing, out, link)
   end
 end
 
----An item (a function, a method, a value, a field) as Markdown.
+---An item (a function, a method, a value, a field) as Markdown, its title
+---a heading of `level` (1 by default; 2 inside its module's page).
 ---@param item table
 ---@param link? fun(path: string): string?
+---@param level? integer
 ---@return string
-function md.item(item, link)
-  local out = { "# " .. code(item.path), meta_line(kind_name(item.kind), item) }
+function md.item(item, link, level)
+  local h = ("#"):rep(level or 1)
+  local out = { h .. " " .. code(item.path), meta_line(kind_name(item.kind), item) }
   if item.signature then out[#out + 1] = signature_block(item.signature) end
   if item.type then out[#out + 1] = code(item.type) end
   if item.doc ~= "" then out[#out + 1] = with_links(item.doc, item.links, link) end
-  if item.signature then signature_sections(item.signature, out) end
+  if item.signature then signature_sections(item.signature, out, h .. "#") end
   notes(item, out, link)
   return table.concat(out, "\n\n") .. "\n"
 end
@@ -150,7 +154,7 @@ function md.module(mod, m, link)
   local out = { "# " .. code(mod.name), meta_line(kind_name(mod.kind == "program" and "program" or "module"), mod) }
   if mod.call then out[#out + 1] = signature_block(mod.call) end
   if mod.doc ~= "" then out[#out + 1] = with_links(mod.doc, mod.links, link) end
-  if mod.call then signature_sections(mod.call, out) end
+  if mod.call then signature_sections(mod.call, out, "##") end
   listing(t("Functions"), mod.functions, out, link)
   local types = {}
   for _, name in ipairs(mod.types) do

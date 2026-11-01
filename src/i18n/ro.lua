@@ -44,6 +44,7 @@ return {
   ["LuaLS is not installed in {path} (build luna with xmake)"] =
   "LuaLS nu e instalat în {path} (compilați luna cu xmake)",
   ["LuaLS's report cannot be read: {message}"] = "raportul LuaLS e ilizibil: {message}",
+  ["Markdown, one file per module, in [doc] output"] = "Markdown, un fișier pe modul, în [doc] output",
   ["Methods"] = "Metode",
   ["Modules"] = "Module",
   ["Names are the project's first, then @std's. See docs/specs/luna-doc.md."] =
@@ -132,6 +133,7 @@ return {
   ["link failed (see the error above)"] = "legarea a eșuat (vezi eroarea de sus)",
   ["linking {what} failed (see the error above)"] = "legarea {what} a eșuat (vezi eroarea de sus)",
   ["list every lint: code, name, group, default level"] = "listează fiecare lint: cod, nume, grup, nivel",
+  ["luna doc: {count} file(s) in {dir}"] = "luna doc: {count} fișier(e) în {dir}",
   ["luna fmt would change this file from this line on"] = "luna fmt ar schimba acest fișier de la această linie",
   ["luna fmt: {changed} of {total} file(s) formatted"] = "luna fmt: {changed} din {total} fișiere formatate",
   ["luna fmt: {changed} of {total} file(s) would change"] = "luna fmt: {changed} din {total} fișiere s-ar schimba",
@@ -145,6 +147,7 @@ return {
   ["luna: apply the fix of {name} ({code})"] = "luna: aplică fixul pentru {name} ({code})",
   ["make a lint, a code or a group an error (-D warnings: every warning)"] =
   "face eroare un lint, cod sau grup (-D warnings: toate avert.)",
+  ["md (one file per module and type) or json (the model)"] = "md (un fișier pe modul și tip) sau json (modelul)",
   ["method"] = "metodă",
   ["module"] = "modul",
   ["module not found: {name}"] = "modul negăsit: {name}",
@@ -261,6 +264,7 @@ return {
   "dacă programul eșuează, nu întreba linterul despre eroare",
   ["where (default: the current directory; created if missing)"] =
   "unde (implicit: directorul curent; creat dacă lipsește)",
+  ["where --format writes (a directory; - is stdout)"] = "unde scrie --format (un director; - e stdout)",
   ["where luna build keeps the compiled runtime and @std objects"] = "unde luna build ține runtime-ul și obiectele @std",
   ["where the compiled runtime and @std objects are kept"] = "unde se păstrează runtime-ul compilat și obiectele @std",
   ["with --watch, clear the screen before each run"] = "cu --watch, curăță ecranul înainte de fiecare rulare",

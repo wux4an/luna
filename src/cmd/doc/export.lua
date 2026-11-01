@@ -1,0 +1,108 @@
+-- luna doc's files of --format md and json (docs/specs/luna-doc.md): the
+-- model as JSON (keys sorted, indented: the same model gives the same
+-- bytes), and Markdown, one file per module and per type with their
+-- items in full, linked to each other, and an index.
+local json = require("@std.json")
+local md = require("luna.cmd.doc.markdown")
+
+local export = {}
+
+-- Keys whose values are lists, `[]` when empty.
+local LISTS = {
+  modules = true,
+  types = true,
+  functions = true,
+  values = true,
+  metamethods = true,
+  fields = true,
+  methods = true,
+  params = true,
+  returns = true,
+  keywords = true,
+  see = true,
+  examples = true,
+  overloads = true,
+  parents = true,
+}
+
+-- `value` as JSON at `indent`; `list`: an empty table is `[]`.
+local function encode(value, indent, list)
+  if type(value) ~= "table" then return json.encode(value) end
+  local pad, inner = ("  "):rep(indent), ("  "):rep(indent + 1)
+  if #value > 0 or (list and next(value) == nil) then
+    if #value == 0 then return "[]" end
+    local parts = {}
+    for i, v in ipairs(value) do parts[i] = inner .. encode(v, indent + 1, false) end
+    return "[\n" .. table.concat(parts, ",\n") .. "\n" .. pad .. "]"
+  end
+  local keys = {}
+  for k in pairs(value) do keys[#keys + 1] = tostring(k) end
+  table.sort(keys)
+  if #keys == 0 then return "{}" end
+  local parts = {}
+  for i, k in ipairs(keys) do
+    parts[i] = inner .. json.encode(k) .. ": " .. encode(value[k], indent + 1, LISTS[k])
+  end
+  return "{\n" .. table.concat(parts, ",\n") .. "\n" .. pad .. "}"
+end
+
+---The model as JSON (without its name index, which it is made from).
+---@param m table
+---@return string
+function export.json(m)
+  local copy = {}
+  for k, v in pairs(m) do
+    if k ~= "names" then copy[k] = v end
+  end
+  return encode(copy, 0, false) .. "\n"
+end
+
+-- A module's or a type's file name.
+local function file_of(name)
+  return (name:gsub("[^%w%._@-]", "_")) .. ".md"
+end
+
+---The model as Markdown files: `{[name] = text}`, `index.md` (the
+---modules) and one file per module and per type, each item in full under
+---its owner, names linked to their files.
+---@param m table
+---@param title string
+---@return table<string, string>
+function export.markdown(m, title)
+  local owner = {}
+  for _, mod in ipairs(m.modules) do
+    owner[mod.name] = mod.name
+    for _, list in ipairs({ mod.functions, mod.values }) do
+      for _, item in ipairs(list) do owner[item.path] = mod.name end
+    end
+  end
+  for _, ty in ipairs(m.types) do
+    owner[ty.name] = ty.name
+    for _, list in ipairs({ ty.fields, ty.methods }) do
+      for _, item in ipairs(list) do owner[item.path] = ty.name end
+    end
+  end
+  local function link(path)
+    return owner[path] and file_of(owner[path]) or nil
+  end
+  local files = { ["index.md"] = md.overview(m, title) }
+  for _, mod in ipairs(m.modules) do
+    local parts = { md.module(mod, m, link) }
+    for _, list in ipairs({ mod.functions, mod.values }) do
+      for _, item in ipairs(list) do
+        if not item.private or m.private then parts[#parts + 1] = md.item(item, link, 2) end
+      end
+    end
+    files[file_of(mod.name)] = table.concat(parts, "\n")
+  end
+  for _, ty in ipairs(m.types) do
+    local parts = { md.type(ty, link) }
+    for _, item in ipairs(ty.methods) do
+      if not item.private or m.private then parts[#parts + 1] = md.item(item, link, 2) end
+    end
+    files[file_of(ty.name)] = table.concat(parts, "\n")
+  end
+  return files
+end
+
+return export

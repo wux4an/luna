@@ -44,6 +44,7 @@ return {
   ["LuaLS is not installed in {path} (build luna with xmake)"] =
   "LuaLS no és instal·lat a {path} (compileu luna amb xmake)",
   ["LuaLS's report cannot be read: {message}"] = "l'informe de LuaLS no es llegeix: {message}",
+  ["Markdown, one file per module, in [doc] output"] = "Markdown, un fitxer per mòdul, a [doc] output",
   ["Methods"] = "Mètodes",
   ["Modules"] = "Mòduls",
   ["Names are the project's first, then @std's. See docs/specs/luna-doc.md."] =
@@ -130,6 +131,7 @@ return {
   ["link failed (see the error above)"] = "ha fallat l'enllaç (vegeu l'error)",
   ["linking {what} failed (see the error above)"] = "ha fallat l'enllaç de {what} (vegeu l'error)",
   ["list every lint: code, name, group, default level"] = "llista cada lint: codi, nom, grup, nivell",
+  ["luna doc: {count} file(s) in {dir}"] = "luna doc: {count} fitxer(s) a {dir}",
   ["luna fmt would change this file from this line on"] = "luna fmt canviaria aquest fitxer des d'aquesta línia",
   ["luna fmt: {changed} of {total} file(s) formatted"] = "luna fmt: {changed} de {total} fitxer(s) formatat(s)",
   ["luna fmt: {changed} of {total} file(s) would change"] = "luna fmt: {changed} de {total} fitxer(s) canviaria(n)",
@@ -144,6 +146,7 @@ return {
   ["luna: apply the fix of {name} ({code})"] = "luna: aplicar la correcció de {name} ({code})",
   ["make a lint, a code or a group an error (-D warnings: every warning)"] =
   "fa error d'un lint, codi o grup (-D warnings: tot avís)",
+  ["md (one file per module and type) or json (the model)"] = "md (un fitxer per mòdul i tipus) o json (el model)",
   ["method"] = "mètode",
   ["module"] = "mòdul",
   ["module not found: {name}"] = "mòdul no trobat: {name}",
@@ -260,6 +263,7 @@ return {
   "si el programa falla, no consultar el linter sobre l'error",
   ["where (default: the current directory; created if missing)"] =
   "on (per defecte: el directori actual; es crea si falta)",
+  ["where --format writes (a directory; - is stdout)"] = "on escriu --format (un directori; - és stdout)",
   ["where luna build keeps the compiled runtime and @std objects"] =
   "on luna build desa el runtime compilat i els objectes de @std",
   ["where the compiled runtime and @std objects are kept"] = "on es desen el runtime compilat i els objectes de @std",
