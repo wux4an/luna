@@ -23,13 +23,14 @@ local COMMON = { "-DLUA_USE_POSIX", "-w" }
 -- getenv can be injected for the tests (Lua 5.1 cannot change the environment).
 function runtime.cache_dir(getenv)
   getenv = getenv or os.getenv
+  -- Absolute: LuaLS, which luna starts in other directories, reads it too.
   local luna = getenv("LUNA_CACHE_DIR")
   if luna and luna ~= "" then
-    return luna
+    return fs.absolute(luna) or luna
   end
   local xdg = getenv("XDG_CACHE_HOME")
   if xdg and xdg ~= "" then
-    return xdg .. "/luna"
+    return (fs.absolute(xdg) or xdg) .. "/luna"
   end
   local home = getenv("HOME")
   if home and home ~= "" then
