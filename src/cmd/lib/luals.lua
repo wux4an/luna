@@ -52,7 +52,7 @@ end
 ---checked; `templates`: `.lt` files are Lua (luna lsp), their chunk given
 ---by luna's plugin.
 ---@param home string
----@param opts? {paths?: string[], globals?: string[], ignore?: string[], statuses?: table<string, string>, std_source?: string, templates?: boolean}
+---@param opts? {paths?: string[], globals?: string[], ignore?: string[], statuses?: table<string, string>, std_source?: string, templates?: boolean, library?: boolean}
 ---@return table
 function luals.settings(home, opts)
   opts = opts or {}
@@ -68,6 +68,8 @@ function luals.settings(home, opts)
     -- `_` and `_name` mark a value kept on purpose (L3001's advice).
     ["diagnostics.unusedLocalExclude"] = { "_*" },
   }
+  -- `library = false`: the workspace is the library itself (luna doc @std).
+  if opts.library == false then settings["workspace.library"] = nil end
   if opts.std_source then
     -- luna's own @std checked: its sources are the modules, no library.
     settings["workspace.library"] = nil

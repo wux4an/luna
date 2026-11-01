@@ -12,7 +12,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [`luna build`](#e04-luna-build): 12
 - [`@std.embed`](#e05-stdembed): 5
 - [Projects (`Luna.toml`, `luna init`)](#e06-projects-lunatoml-luna-init): 11
-- [The command line](#e07-the-command-line): 10
+- [The command line](#e07-the-command-line): 11
 - [`luna test`](#e08-luna-test): 4
 - [`luna fmt`](#e09-luna-fmt): 3
 - [Lints: correctness (deny)](#l1-lints-correctness-deny): 19
@@ -1590,6 +1590,25 @@ message.
 
 ```lua
 -- tool remote add origin
+```
+
+### E0711 unknown-doc-name
+
+*luna doc was asked for a name that nothing documents*
+
+`luna doc <name>` looks the name up in the project's modules, then in
+@std: a module (`greet`), a function or value of one (`greet.hello`), a
+type (`User`) or a method (`User:greeting`). Nothing has that name; the
+message names the nearest one when there is one.
+
+```lua
+-- luna doc greet.helo
+```
+
+Ask for the name as `require` gives it, or as it is written in the code:
+
+```lua
+-- luna doc greet.hello
 ```
 
 ## E08 `luna test`

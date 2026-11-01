@@ -2,7 +2,7 @@
 
 - [x] **D1: spike** (docScriptPath, module returns walked, model's first shape, unknown tags, time on src/std)
 - [x] **D2: the model** (luals.doc, names, privacy, links, cache, [doc] schema)
-- [ ] **D3: the terminal** (luna doc <name>, suggestions, pipe, the command)
+- [x] **D3: the terminal** (luna doc <name>, suggestions, pipe, the command)
 - [ ] **D4: Markdown and JSON** (--format md|json)
 - [ ] Checkpoint A: the user tries luna doc <name>
 - [ ] **D5: the HTML core** (markdown -> HTML, highlighter, .lt pages, CSS, fonts)

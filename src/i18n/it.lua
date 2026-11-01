@@ -12,6 +12,7 @@ return {
   ["8 files at a time, 10 s each"] = "8 file alla volta, 10 s ciascuno",
   ["A Lua 5.1 runtime and toolchain in one static binary."] =
   "Un runtime Lua 5.1 e la sua toolchain in un solo binario statico.",
+  ["Ask for one: `luna doc <name>`."] = "Chiedine uno: `luna doc <nome>`.",
   ["C compiler (full Clang driver)"] = "Compilatore C (driver Clang completo)",
   ["C++ compiler"] = "Compilatore C++",
   ["Check Lua code for bugs and style (like Clippy)"] = "Controlla il codice Lua: bug e stile (come Clippy)",
@@ -20,14 +21,21 @@ return {
   ["Copy and transform object files"] = "Copia e trasforma file oggetto",
   ["Create a project (Luna.toml, src/, tests/)"] = "Crea un progetto (Luna.toml, src/, tests/)",
   ["Create and modify static libraries"] = "Crea e modifica librerie statiche",
+  ["Deprecated"] = "Deprecato",
   ["Diagnostics are luna lint's (codes, levels, Luna.toml's [lint]) and formatting is luna fmt's. See docs/editors.md for each editor's configuration."] =
   "I diagnostici sono quelli di luna lint (codici, livelli, [lint] di Luna.toml) e la formattazione quella di luna fmt. Vedi docs/editors.md per ogni editor.",
   ["Display the structure of an ELF file"] = "Mostra la struttura di un file ELF",
+  ["Document the project from its annotated Lua (or show one name)"] =
+  "Documenta il progetto dal suo Lua annotato (o mostra un nome)",
   ["Drop-in tools (same arguments as their LLVM/binutils counterparts)"] =
   "Strumenti integrati (stessi argomenti dei loro omologhi LLVM/binutils)",
+  ["Errors"] = "Errori",
   ["Existing files are never overwritten."] = "I file esistenti non vengono mai sovrascritti.",
+  ["Extends {types}"] = "Estende {types}",
+  ["Fields"] = "Campi",
   ["Format Lua code in luna's style (Luna.toml's [fmt])"] =
   "Formatta il codice Lua nello stile di luna ([fmt] di Luna.toml)",
+  ["Functions"] = "Funzioni",
   ["Generate the index of a static library"] = "Genera l'indice di una libreria statica",
   ["In a directory it looks for test_*.lua and *_test.lua, recursively and without entering hidden directories; a file given explicitly runs even if it does not match. Each file runs in its own process, as with `luna run`."] =
   "In una directory cerca test_*.lua e *_test.lua, ricorsivamente e senza entrare nelle directory nascoste; un file dato esplicitamente viene eseguito anche se non corrisponde. Ogni file gira nel suo processo, come con `luna run`.",
@@ -37,9 +45,20 @@ return {
   ["LuaLS is not installed in {path} (build luna with xmake)"] =
   "LuaLS non è installato in {path} (compila luna con xmake)",
   ["LuaLS's report cannot be read: {message}"] = "report di LuaLS illeggibile: {message}",
+  ["Methods"] = "Metodi",
+  ["Modules"] = "Moduli",
+  ["Names are the project's first, then @std's. See docs/specs/luna-doc.md."] =
+  "I nomi sono prima del progetto, poi di @std. Vedi docs/specs/luna-doc.md.",
+  ["Nothing to document here yet."] = "Ancora niente da documentare qui.",
+  ["Parameters"] = "Parametri",
+  ["Programs"] = "Programmi",
   ["Remove symbols and debug information"] = "Rimuove simboli e informazioni di debug",
+  ["Returns"] = "Ritorna",
+  ["Returns nil, a message and a code."] = "Restituisce nil, un messaggio e un codice.",
+  ["Returns nil, a message and a code: {codes}."] = "Restituisce nil, un messaggio e un codice: {codes}.",
   ["Run a Lua script, or the project's entry"] = "Esegue uno script Lua, o l'ingresso del progetto",
   ["Run the tests (@std.test)"] = "Esegue i test (@std.test)",
+  ["See also: {names}"] = "Vedi anche: {names}",
   ["Serve editors: LuaLS with luna's lints and style"] = "Servire gli editor: LuaLS con i lint e lo stile di luna",
   ["Show the version (also -V, --version)"] = "Mostra la versione (anche -V, --version)",
   ["Silence one place with a comment: ---@diagnostic disable-next-line: <name>. Levels for the project go in Luna.toml's [lint.levels]."] =
@@ -48,20 +67,28 @@ return {
   "Gli strumenti integrati rispondono anche al proprio nome: con un link `cc -> luna`, `cc hello.c` equivale a `luna cc hello.c`.",
   ["The style is the default of luna (2 spaces, 120 columns, double quotes) with Luna.toml's [fmt] over it: any option of the formatter, by name. See docs/specs/luna-fmt.md."] =
   "Lo stile è quello di luna (2 spazi, 120 colonne, virgolette doppie) con [fmt] di Luna.toml sopra: ogni opzione del formattatore, per nome. Vedi docs/specs/luna-fmt.md.",
+  ["Types"] = "Tipi",
+  ["Values"] = "Valori",
   ["Without an input file, builds the project (the nearest Luna.toml upwards): entry, output directory, optimization and targets come from its [build] section, and the options override them."] =
   "Senza file di ingresso, compila il progetto (il Luna.toml più vicino salendo): ingresso, directory di uscita, ottimizzazione e target vengono dalla sezione [build], e le opzioni li sostituiscono.",
   ["`{name}` ({group}): `luna --explain {code}`"] = "`{name}` ({group}): `luna --explain {code}`",
   ["a message has a bad Content-Length: {value}"] = "messaggio con Content-Length errato: {value}",
   ["a message has no Content-Length header"] = "un messaggio senza intestazione Content-Length",
   ["a message's header is too long"] = "intestazione di messaggio troppo lunga",
+  ["a module, function, type or method: greet, greet.hello, User:greeting, fs.read"] =
+  "un modulo, una funzione, un tipo o un metodo: greet, greet.hello, User:greeting, fs.read",
   ["a project in ./hello"] = "un progetto in ./hello",
   ["a script and its arguments"] = "uno script e i suoi argomenti",
   ["a small binary of app.lua"] = "un binario piccolo di app.lua",
+  ["alias"] = "alias",
   ["allow (silence) a lint, a code or a group"] = "consente (zittisce) un lint, codice o gruppo",
+  ["also what is private (_name, ---@private, ---@package)"] =
+  "anche ciò che è privato (_nome, ---@private, ---@package)",
   ["apply the fixes lints mark safe, then report what is left"] = "applica le correzioni sicure, poi segnala il resto",
   ["built {output} ({target}, {mode}) {size} in {seconds} s"] =
   "compilato {output} ({target}, {mode}) {size} in {seconds} s",
   ["cannot read {path}"] = "illeggibile: {path}",
+  ["class"] = "classe",
   ["code {code}"] = "codice {code}",
   ["colors even without a terminal (0-3: none, 16, 256, truecolor)"] =
   "colori pure senza terminale (0-3: nessuno, 16, 256, truecolor)",
@@ -74,11 +101,13 @@ return {
   ["do not lint the program before compiling it"] = "niente lint prima di compilare",
   ["does not exist: {path}"] = "non esiste: {path}",
   ["embedded: {files}, {size}"] = "incorporati: {files}, {size}",
+  ["enum"] = "enum",
   ["exited with code {code}"] = "uscito con codice {code}",
   ["exited with {how}"] = "uscito con {how}",
   ["exited without reporting ({how})"] = "uscito senza report ({how})",
   ["explain an error, warning or lint code (E0101, L2050)"] = "spiega un codice di errore, avviso o lint (E0101, L2050)",
   ["failures:"] = "fallimenti:",
+  ["field"] = "campo",
   ["files and directories (default: the project, or .)"] = "file e directory (default: il progetto, o .)",
   ["files and directories (default: the project, or .); - formats stdin to stdout"] =
   "file e directory (default: il progetto, o .); - formatta stdin su stdout",
@@ -86,6 +115,8 @@ return {
   ["fix what can be fixed safely"] = "corregge ciò che è sicuro",
   ["for CI: exit 1 when a file is not formatted"] = "per la CI: esce con 1 se un file non è formattato",
   ["found by the linter: {code} {name}: {message}"] = "trovato dal linter: {code} {name}: {message}",
+  ["from {type}"] = "da {type}",
+  ["function"] = "funzione",
   ["invalid define '{define}'"] = "define non valido '{define}'",
   ["invalid package name {name}: it must match [a-z][a-z0-9_-]* (at most 64 characters)"] =
   "nome di pacchetto non valido {name}: deve seguire [a-z][a-z0-9_-]* (al massimo 64 caratteri)",
@@ -114,6 +145,8 @@ return {
   ["luna: apply the fix of {name} ({code})"] = "luna: applica il fix di {name} ({code})",
   ["make a lint, a code or a group an error (-D warnings: every warning)"] =
   "rende errore un lint, codice o gruppo (-D warnings: ogni avviso)",
+  ["method"] = "metodo",
+  ["module"] = "modulo",
   ["module not found: {name}"] = "modulo non trovato: {name}",
   ["must be MAJOR.MINOR.PATCH (e.g. 0.1.0)"] = "deve essere MAJOR.MINOR.PATCH (es. 0.1.0)",
   ["must be a colour as #rrggbb"] = "deve essere un colore #rrggbb",
@@ -146,9 +179,11 @@ return {
   ["non-static require: the module must be included with a literal require or it will fail at runtime"] =
   "require non statico: il modulo va incluso con un require letterale o fallirà a runtime",
   ["not empty: no colors (no-color.org)"] = "non vuota: niente colori (no-color.org)",
+  ["nothing is documented as {name}{hint}"] = "niente è documentato come {name}{hint}",
   ["nothing to run"] = "niente da eseguire",
   ["nowhere to put the cache: set LUNA_CACHE_DIR (or HOME)"] =
   "nessun posto per la cache: imposta LUNA_CACHE_DIR (o HOME)",
+  ["one function, in the terminal"] = "una funzione, nel terminale",
   ["only musl is supported on linux"] = "su linux è supportato solo musl",
   ["only some tests"] = "solo alcuni test",
   ["operating system not supported yet"] = "sistema operativo non ancora supportato",
@@ -161,6 +196,7 @@ return {
   ["pattern {pattern} matches {n} files"] = "il pattern {pattern} trova {n} file",
   ["pretty (default), short (one line each) or json (one object each)"] =
   "pretty (default), short (una riga) o json (un oggetto)",
+  ["program"] = "programma",
   ["required table"] = "tabella richiesta",
   ["restart it when a file it loaded (or Luna.toml) changes"] = "lo riavvia quando cambia un file caricato (o Luna.toml)",
   ["restarting: {what}"] = "riavvio: {what}",
@@ -175,6 +211,7 @@ return {
   ["searched in:"] = "cercato in:",
   ["show each step and each compiler command"] = "mostra passi e comandi del compilatore",
   ["signal {signal}"] = "segnale {signal}",
+  ["since {version}"] = "da {version}",
   ["src/, every warning an error (for CI)"] = "src/, ogni avviso un errore (per la CI)",
   ["started by the editor, which talks to it over stdin and stdout"] =
   "avviato dall'editor, che gli parla via stdin e stdout",
@@ -190,6 +227,7 @@ return {
   "il nome della directory {name} non è un nome di pacchetto valido ([a-z][a-z0-9_-]*, massimo 64 caratteri): usa --name <name>",
   ["the document changed while it was formatted"] = "il documento è cambiato durante la formattazione",
   ["the file is read-only"] = "il file è di sola lettura",
+  ["the names of @std too"] = "anche i nomi di @std",
   ["the output would overwrite the input ({path}); choose another one with -o"] =
   "l'uscita sovrascriverebbe l'ingresso ({path}); scegline un'altra con -o",
   ["the program's entry (default: the project's)"] = "l'ingresso del programma (default: quello del progetto)",
@@ -216,6 +254,7 @@ return {
   ["unknown operating system: {name}"] = "sistema operativo sconosciuto: {name}",
   ["unknown table"] = "tabella ignota",
   ["unsupported character in the path"] = "carattere non supportato nel percorso",
+  ["value"] = "valore",
   ["warn for a lint, a code or a group"] = "avvisa per un lint, un codice o un gruppo",
   ["watching {n} file"] = { one = "osservo {n} file", other = "osservo {n} file" },
   ["what to optimize for (default: speed)"] = "cosa ottimizzare (default: speed)",
