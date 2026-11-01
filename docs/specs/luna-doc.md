@@ -1,0 +1,591 @@
+# Spec: `luna doc`
+
+Status: **approved** (2026-10-31); plan in [`tasks/doc/`](../../tasks/doc/). Map: [`tasks/tools-map.md`](../../tasks/tools-map.md)
+(id `luna-doc`). The prototype's (`../luna`, `internal/doc/`) look is the
+starting point of the site's design.
+
+## Objective
+
+Documentation of Lua as good as rustdoc's: written next to the code,
+checked like code, and readable everywhere it is needed. `luna doc`
+turns a project's annotated Lua into:
+- a static site: linked types, search, guides, source;
+- an answer in the terminal (`luna doc fs.read`);
+- Markdown;
+- JSON.
+
+The examples in the comments are tests (`luna test` runs them), and
+documentation problems are lints with codes, which show in `luna lint`
+and in the editor. The same engine documents `@std` (`luna doc @std`),
+which becomes the reference of luna's own documentation site.
+
+The prototype ran LuaLS's `--doc`, which lists classes and globals, and
+rendered that through Markdown into one page per class. Here the unit is
+the **module**, what `require` returns. The model is luna's own, built
+inside LuaLS with its type system (no second parser), and every renderer
+works from that one model.
+
+## Commands
+
+```
+luna doc                        # the project's site, in dist/doc/ ([doc] output, -o)
+luna doc --open                 # ... and open it in the browser
+luna doc --serve [--port N]     # serve it, rebuild what changed on save, reload the page
+luna doc <name>                 # in the terminal: a module, a function, a type, a method
+luna doc @std [name]            # @std's reference: the site, or one name in the terminal
+luna doc --format md|json [-o dir|-]   # Markdown (one file per module) or the model as JSON
+luna doc --private              # also what is private (_name, ---@private, ---@package)
+luna doc --check                # lints and doctests only: nothing written (CI)
+luna doc --coverage             # how much of the public API is documented, per module
+luna doc --fix                  # rewrite each `-->` of the examples with what the code gives (Documenter's fix mode)
+luna doc --annotate [paths]     # write the ---@param and ---@return lines LuaLS can infer into the files
+```
+
+- **Names** in the terminal, resolved as Lua reads them:
+  - `greet` is a module of the project;
+  - `greet.hello` is a function or field;
+  - `User:greeting` is a method;
+  - `User` is a type;
+  - `@std.fs.read`, `fs.read` and `std.fs.read` are @std's (`fs.read`
+    when the project has no `fs`);
+  - a name that is not found gives the nearest names
+    (`did you mean greet.hello?`).
+
+  The output is drawn with the renderer of `luna --explain`: Markdown,
+  highlighted Lua, the terminal's width, colour only on a terminal. On
+  a pipe it is plain Markdown.
+- Exit codes: 0; 1 when a lint at `deny` fired or a doctest failed
+  (`--check`, and the site is still written otherwise); 2 for usage.
+
+## What is documented
+
+**A module is what its file returns.** For each Lua file of the
+project's modules (found as `luna run` finds them), luna documents what
+`require` gives:
+- the returned table's fields: functions, values, nested tables;
+- the classes the module defines or returns;
+- the aliases and enums of the module.
+
+The module needs no `---@class`. Documentation is:
+- **Module docs:** the comment at the top of the file (after a shebang),
+  or `---@module` text.
+- **Item docs:** `---` comments right above a definition, as LuaLS reads
+  them.
+
+**Public** is what the module returns, minus names that start with `_`
+and items marked `---@private` or `---@package`. `--private` shows those
+too, marked. A local function the module never exposes is not
+documented, but it is linked when a public item's type names it.
+
+Entry points are documented too: `src/main.lua` and the project's
+binaries are shown as programs, with their file docs and the `arg` they
+read when annotated. Tests are not documented.
+
+### Doc comments
+
+The text is CommonMark (`@std.markdown`).
+
+- **First sentence.** It is the item's summary. Indexes, search results
+  and the terminal's listing show it.
+- **Intra-doc links.** `` [`fs.read`] ``, `` [`User:greeting`] ``,
+  `[the reader](std.fs.file)` and `` [`#section`] `` link to the item or
+  the heading. The name is resolved from the item's module, then the
+  project, then @std. A link that does not resolve is a lint (L80xx,
+  below).
+- **Sections** a description may have, shown as headings as rustdoc
+  does:
+  - `# Examples` (or a lone ```lua block, which is one);
+  - `# Errors`;
+  - `# Raises`;
+  - `# Notes`.
+- **Topics.** A module's docs may group its items the way DocC's Topics
+  and Elm's `@docs` do. Under a `# Topics` heading, each `##` heading
+  and its list of `` [`name`] `` becomes a group of the module page's
+  summary, in that order. Items that no group names go into "Other",
+  sorted. Without Topics, the groups are functions, types and values.
+- **Inherited docs.** A method without docs that a class has from a
+  parent, or that it redefines, shows the parent's docs, marked "from
+  `Parent`" (rustdoc does this for trait methods).
+- **Re-exports.** A value that a module takes from another module
+  (`M.read = fs.read`) is documented once, where it is defined. The
+  module that re-exports it lists it under "Re-exports" with a link
+  (dartdoc's canonical library).
+- **Examples from files.** `---@example examples/greet.lua` shows that
+  file as one of the item's examples, and it is a doctest like the
+  others (Kotlin's `@sample`, Go's examples in test files).
+- **luna's error convention** (docs/specs/std-conventions.md). A function
+  that returns `T?, string?, string?` (named `err`/`message` and `code`)
+  gets an **Errors** section by itself: "returns nil, a message and a
+  code". It lists the codes its `code` return describes in backticks
+  (`` `not_found`, `permission` ``).
+
+### Annotations shown
+
+Every annotation of LuaLS that says something to a reader:
+
+| Annotation | Shown as |
+|---|---|
+| `@param name type desc`, `name?`, `...` | the signature, and a parameter table (name, type, description, optional) |
+| `@return type name desc` | the signature, and a return table (named returns by name) |
+| `@class Name: Parent`, `@field` (with `private`/`protected`/`package`) | a type page: fields, methods, its parents and what extends it, inherited members folded |
+| `@alias`, literal unions, `@enum` | the alias's definition; an enum's or a literal union's values listed with their docs |
+| `@generic T: constraint` | type parameters in the signature, linked |
+| `@overload fun(...)` | one signature per form, each with its own parameters |
+| `@operator add(T): T` | the type's operators, rustdoc's trait implementations: `+`, `..`, `#`, `()` |
+| `@deprecated` | struck through in indexes and search, a warning box with its text (a replacement in `` [`x`] `` is linked) |
+| `@see name` or a URL | "See also", linked |
+| `@async` | a badge in the signature (it waits: @std.async) |
+| `@nodiscard` | a badge, "the result must be used" |
+| `@since 1.2.0` (luna's) | a version badge; ignored by LuaLS, read by luna |
+| `@example path` (luna's) | the file shown as an example and run as a doctest |
+| `@keyword len, size` (luna's) | search aliases: the item is found by these words too (rustdoc's `doc(alias)`) |
+| `@version 5.1` | which Lua versions it is for, when not all |
+| `@meta` files (native @std modules) | documented as the module they describe |
+| `@cast`, `@diagnostic`, `@type` on locals | not shown (they are for the checker) |
+
+**Metamethods** set on a class's metatable (`__index`, `__call`,
+`__tostring`, `__eq`, `__lt`…) are listed with the operators. A
+module's metatable `__call` is documented as calling the module.
+
+### Templates (`.lt`)
+
+Templates (docs/specs/std-template.md) are documented as **views**. Each
+view shows:
+- its description: the comment at the start of its first block;
+- its inputs (`---@param`, typed and linked);
+- its helpers (`---@helper`);
+- the layout and the includes it names with literal strings, each
+  linked to its page.
+
+## The site
+
+### Layout and design
+
+The prototype's look, refined:
+- monochrome greys, one accent colour;
+- a top bar with the project, its version and the search;
+- a sidebar of guides, modules, types and views;
+- the content in the middle;
+- the page's table of contents on the right;
+- items as cards, each with its signature in a box with an accent border.
+
+Refined means:
+- IBM Plex Sans for text and JetBrains Mono for code, both under the
+  OFL. They are pinned in scripts/deps.lock, subset to the characters
+  of luna's languages, and shipped inside the site as woff2 (about
+  150 KB), never from a CDN. `[doc] fonts = "system"` uses the
+  system's fonts instead;
+- light and dark themes from the system, plus a switch that is
+  remembered;
+- **Lua highlighted by luna's own tokenizer** at build time, with no
+  JavaScript;
+- an anchor and a copy button on every item, and a "source" link on
+  every item;
+- a phone layout, with the sidebar in a drawer;
+- print styles;
+- focus rings and landmarks for accessibility;
+- `prefers-reduced-motion` honoured.
+
+Pages:
+- **Home:** the README, or `docs/index.md`, then the list of modules
+  with their summaries.
+- **Module:** its docs, then summary tables (functions, types, values),
+  then each item in full.
+- **Type:** its docs, fields, methods, operators, parents and children,
+  and where it appears (functions that take or return it).
+- **View:** a template, as above.
+- **Guide:** `docs/*.md`. Front matter (`title`, `order`) sets the
+  order; nested directories become sections. Guides can link to the API
+  with `` [`name`] ``.
+- **Index:** every public item A–Z, and a page of every type.
+- **Found in the code:** each function lists up to five of its calls in
+  the project's `examples/` and `tests/`, shortest first, each a few
+  lines with a link to its place (rustdoc's scraped examples).
+- **Mentioned in:** each item lists the guides that link to it (DocC's
+  "mentioned in").
+- **Source:** each file, highlighted, with line anchors. Every item's
+  "source" link goes there, or to `[doc] source` (a URL with `{path}`
+  and `{line}`, e.g. a repository's blob URL).
+- **Other projects' names (intersphinx, ExDoc's links to dependencies).**
+  Every site writes `links.js`, an inventory of its names and their
+  pages. `[doc] links = { name = "https://…/" }` lets a project link
+  to another site's names; luna reads that site's inventory when it is
+  given as a local file or found in a dependency's directory. luna
+  carries @std's inventory itself. As a result, a link to @std is
+  checked offline (`broken-doc-link`), and it points to `[doc] std_url`
+  or to a local `luna doc @std` site.
+
+**For readers that are programs.** Every page also exists as Markdown
+next to its HTML (`fs.html` and `fs.md`), with a "copy as Markdown"
+button. The site's root has `llms.txt` (the index of pages, the
+convention ExDoc and Anthropic's docs follow) and `llms-full.txt` (all
+the API in one Markdown file).
+
+The site is a directory of static files: HTML, one CSS file, one small
+script, and the search index. It works opened from disk (`file://`) or
+from any static host, with no CDN and nothing fetched. Every page
+works without JavaScript; search and the theme switch need it.
+
+### Search
+
+The search index is built with the site and searched by a few hundred
+lines of luna's own script.
+
+- **Names, rustdoc's way:** `read`, `fs.read`, `User:greet`, prefixes
+  and abbreviations of path segments, with ranking (exact, prefix,
+  substring, then the docs' text).
+- **Text:** the summaries and the guides' headings and paragraphs.
+- **Signatures** (Hoogle's and sherlodoc's type search):
+  - `string -> integer` finds the functions that take a string and
+    return an integer;
+  - `-> std.fs.file` finds the ones that give a file.
+
+  Types are matched by polarity, inputs on one side and outputs on the
+  other, in any order of parameters. `?`, unions and a class's parents
+  count as near matches, and shorter signatures rank first.
+- **Aliases:** an item's `@keyword` words find it too.
+- **Shared and kept.** The query is in the URL (`?q=`). The page a result
+  opens highlights the words searched.
+- `/` focuses the search box, the arrows choose a result and Enter
+  opens it.
+- **The index is JavaScript, not JSON.** It is loaded by `<script>`
+  tags, never by `fetch`, so the site searches when opened from
+  `file://`. Zig's autodoc needs a server for that reason. For a large
+  site (@std), it is split by the names' first letters and a part is
+  loaded when a query needs it, as Pagefind does. Results show their kind, path and summary, with deprecated
+  ones last and struck through.
+
+### `--serve`
+
+- **Server.** `luna doc --serve` builds the site in memory and serves it
+  on `localhost` with @std.http (port 4242, or the next free one;
+  `--port`).
+- **Rebuild.** It watches the project's modules, the guides and
+  `Luna.toml` (fs.watch). On a change it rebuilds the pages that changed
+  and the pages that link to them.
+- **Reload.** The browser reloads by server-sent events at the same
+  scroll position.
+- **Errors.** A build error is shown in the page, with luna's code, until
+  it is fixed.
+
+### `[doc]` in `Luna.toml`
+
+```toml
+[doc]
+output = "dist/doc"          # the site's directory
+title = "Greeter"            # default: [package].name
+logo = "assets/logo.svg"     # shown in the top bar; also the favicon unless `favicon`
+favicon = "assets/icon.png"
+accent = "#4ec9b0"           # the one accent colour (light and dark derived)
+fonts = "luna"               # "luna" (IBM Plex Sans, JetBrains Mono, in the site) or "system"
+css = "docs/extra.css"       # appended after luna's CSS
+guides = "docs"              # the guides' directory
+source = "https://example.com/repo/blob/main/{path}#L{line}"
+std_url = "https://…/std"    # where @std's names link
+language = "en"              # the site's interface: en, es, pt, fr, it, ro, ca
+exclude = ["src/vendor"]     # modules left out
+private = false              # as --private
+links = { penlight = "https://lunarmodules.github.io/Penlight/" }   # other sites' names
+examples = ["examples", "tests"]   # where calls are found ("Found in the code")
+```
+
+The schema is strict, as the rest of `Luna.toml`. The site's interface
+(Search, Parameters, Returns, On this page…) is translated through
+luna's catalogs (`src/i18n/`). Messages of `luna doc` itself follow
+`LUNA_LANG`.
+
+## Doctests
+
+- **Which blocks.** Every ```lua block of a public item's docs, a
+  module's docs and a guide is a test. ` ```lua no-run ` is shown but
+  not run. ` ```lua should-raise ` must raise.
+- **Isolation.** Each block is a program of its own (no state shared
+  between blocks): it runs in the
+  project, as `luna run` does, so it can `require` the project's modules
+  and @std. A block that `require`s nothing gets its item's module as
+  the local of its usual name (`fs` for @std.fs's docs), as the examples
+  of @std are written.
+- **Checks.**
+  - `expr --> value` on a line checks `expr` against `value`, a Lua
+    literal, with deep equality as `test.eq`.
+  - `--> error: text` expects `expr` to raise with `text` in its
+    message.
+  - A line without `-->` only runs.
+  - A literal that does not parse (`--> table: 0x…`) is not checked.
+- **Hidden lines.** A line that starts with `# ` (as in rustdoc) runs
+  but is not shown: the setup an example needs (`# local fs = require("@std.fs")`).
+- **Omitted and partial results.** `expr --> ...` checks only that
+  `expr` does not raise. In `--> error: text...`, the text before the
+  `...` must be how the message starts (Elixir's doctests).
+- **Kinds of block:**
+  - ` ```lua no-run ` is checked by LuaLS (luna lint's lints run on it)
+    but not run, as rustdoc's `no_run` is compiled and not run;
+  - ` ```lua ignore ` is neither run nor checked;
+  - ` ```lua should-raise ` must raise.
+- **`--fix`.** `luna doc --fix` runs the examples and rewrites each
+  `-->` with the value the code gives, keeping the comment's layout, as
+  Documenter.jl's fix mode and luna's own `--update-snapshots` do. It
+  never touches a `-->` whose code raises.
+- **`luna test`** runs them: they are tests named
+  `doc: <module>.<item> (block N)`, filtered and reported like the
+  others, in their own process per module.
+- **`luna doc --check`** runs only them and the doc lints.
+- **Failures** point at the line of the comment in the source file, so
+  the editor jumps there: `src/greet.lua:12`.
+
+## Lints: the `doc` group
+
+New lints of luna, in a new group `doc` (Clippy's `rustdoc::` lints).
+Each has its code and its explanation (`luna --explain`). They run in
+`luna doc`, `luna lint` and the editor (`luna lsp`), and their levels go
+in `[lint.levels]`.
+
+| Lint | Default |
+|---|---|
+| `broken-doc-link`: `` [`x`] `` that resolves to nothing | warn |
+| `doctest-failed`: a doc example that raises or whose `-->` does not hold (luna doc and luna test only) | deny |
+| `missing-doc`: a public item without docs | allow |
+| `missing-param-type`: a public function's parameter without `@param` type | allow |
+| `missing-return-doc`: a public function that returns values without `@return` | allow |
+| `bare-url`: a URL in docs that is not a link | allow |
+| `private-doc-link`: a public item's docs link to a private one | warn |
+| `unknown-doc-section`: a `#` heading in an item's docs that is not one of the sections | allow |
+| `missing-example`: a public function without an example | allow |
+| `topics-unknown-item`: a Topics list names an item the module does not have | warn |
+
+### `--annotate`: annotations written for you
+
+`missing-param-type` and `missing-return-doc` carry a fix: the
+`---@param name type` and `---@return type` lines LuaLS infers for a
+public function (from its uses, its defaults and what it returns). The
+fixes are written:
+- by `luna doc --annotate`, for the project or the paths given;
+- by `luna lint --fix`, as for every lint with a fix;
+- in the editor, as a quick fix (luna lsp).
+
+The fix is written above the function, after its existing docs. It
+names the type LuaLS infers, written as LuaLS shows it (`string`,
+`integer?`, `std.fs.file`, `fun(x: integer): string`).
+
+What it never does:
+- write a type LuaLS cannot infer (`unknown`, `any`): that parameter
+  stays unannotated and its lint keeps warning;
+- invent prose: it writes types and names, never descriptions;
+- touch a function that already has the annotation, nor a private one.
+
+The result is checked as `luna lint --fix` checks every fix: the file
+must still compile.
+
+`luna doc --coverage` prints, per module, the share of public items with
+docs and with examples, as `cargo doc --show-coverage`.
+
+## Inspiration (2026-10-31)
+
+What other documentation tools do best, and what luna takes from each:
+
+| Tool | Its best idea | In luna doc |
+|---|---|---|
+| rustdoc | intra-doc links, doctests with hidden lines and `no_run`, type pages with trait implementations, scraped examples, `--show-coverage`, versioned JSON | all of them: links, `# ` lines, `no-run`/`ignore`, operators and metamethods, "Found in the code", `--coverage`, `"model": 1` |
+| Go (`go doc`, pkgsite) | `go doc` in the terminal, `[Name]` links, testable examples with `// Output:` | `luna doc <name>`, `` [`name`] ``, `-->` checked, `---@example` |
+| Elixir (ExDoc, ExUnit.DocTest) | doctests as tests, omitted results and `...` in messages, links to dependencies' docs, cheatsheets, Markdown and `llms.txt` beside the HTML, EPUB | doctests in `luna test`, `--> ...`, `links`, `.md` pages and `llms.txt` |
+| Julia (Documenter.jl) | `doctest = :fix` rewrites the expected outputs; setup blocks; filters | `luna doc --fix`; hidden lines for setup |
+| Haskell Hoogle, OCaml sherlodoc | search by type, inputs and outputs by polarity, argument order ignored, short types first | the signature search |
+| Swift DocC, Elm | the author curates a module's page (Topics, `@docs`); "mentioned in" backlinks | `# Topics`, "Mentioned in" |
+| Dart (dartdoc) | categories, reusable doc text (`{@template}`), a canonical place for re-exported names | Topics; "Re-exports" |
+| Kotlin (Dokka) | `@sample` embeds a test function as an example | `---@example path` |
+| Sphinx intersphinx | each site publishes an inventory, others link to it | `links.js`, `[doc] links`, @std's inventory in luna |
+| Deno, JSR | `deno doc --lint`; code blocks checked; a documentation score | the `doc` lints, `no-run` blocks checked by LuaLS, `--coverage` |
+| Pagefind, Material for MkDocs | a chunked index loaded on demand; shareable searches; found words highlighted | the split index, `?q=`, highlights |
+| Zig autodoc | a tiny site rendered in the browser from the sources (WASM) | not taken: it needs a server (no `file://`), and pages need JavaScript |
+| Racket Scribble, Unison | examples evaluated when the docs build, so docs cannot lie | doctests, and `--fix` writes the real results |
+| Lua: LDoc, LuaLS `--doc`, emmylua_doc_cli, Moonwave (Luau) | `@usage` examples, a README in the site; JSON plus a static site; Moonwave's `@within` on Docusaurus | luna documents modules (no `@within`), runs its examples and needs no Node |
+
+Sources:
+- [rustdoc scraped examples](https://doc.rust-lang.org/rustdoc/scraped-examples.html)
+- [rustdoc JSON (RFC 2963)](https://rust-lang.github.io/rfcs/2963-rustdoc-json.html)
+- [Go testable examples](https://go.dev/blog/examples)
+- [ExDoc](https://github.com/elixir-lang/ex_doc)
+- [ExUnit.DocTest](https://ex-unit.hexdocs.pm/ExUnit.DocTest.html)
+- [Documenter.jl doctests](https://documenter.juliadocs.org/stable/man/doctests/)
+- [sherlodoc](https://ocaml.org/p/sherlodoc/latest)
+- [Swift-DocC](https://forums.swift.org/t/announcing-swift-docc/52797)
+- [dartdoc directives](https://dart.googlesource.com/dartdoc/+/4d461298345722c92f7f54b3a58c9ee3250d6bc9/doc/directives.md)
+- [Dokka `@sample`](https://medium.com/@rfletcher_96265/testable-samples-in-kotlin-api-docs-f7cd2da17c4f)
+- [intersphinx](https://www.sphinx-doc.org/page/usage/extensions/intersphinx.html)
+- [JSR score](https://jsr.io/@deno/doc/score)
+- [Pagefind](https://dee.underscore.world/blog/building-pagefind-ui)
+- [Zig 0.12 autodoc](https://ziglang.org/download/0.12.0/release-notes.html)
+- [Scribble](https://plt.cs.northwestern.edu/pkg-build/doc/scribble/index.html)
+- [Unison docs](https://unison-lang.org/docs/usage-topics/documentation)
+- [LDoc](https://github.com/lunarmodules/LDoc)
+- [emmylua_doc_cli](https://docs.rs/crate/emmylua_doc_cli/0.21.0/source/README.md)
+- [Moonwave](https://eryn.io/moonwave/)
+- [llms.txt adoption](https://www.rankability.com/blog/llms-txt-adoption/)
+
+## Technical design
+
+```
+LuaLS (luna's export script: src/luals/doc.lua)  ->  the model (JSON, versioned)
+the model  ->  luna.cmd.doc.{terminal, site, markdown, json}   (luna, Lua 5.1)
+             site: @std.template pages, luna's Lua tokenizer, the search index
+           ->  luna.cmd.doc.doctest  (examples -> programs, run as luna test runs files)
+           ->  lints: L80xx, from the model (luna doc / luna lint) and luna's plugin (editor)
+```
+
+- **The engine runs inside LuaLS.** LuaLS's `--doc` loads the workspace
+  with luna's settings. Its export step is replaced by luna's own
+  script, given through `Lua.docScriptPath`, LuaLS's own hook, so none
+  of LuaLS's files are edited. The script walks each module file's
+  returned value with LuaLS's `vm`: fields, inferred types, classes,
+  docs, positions. It writes **luna's model**, a JSON document with its
+  own version (`"model": 1`), which `--format json` gives as it is.
+- **Rendering is luna's.**
+  - Markdown goes through @std.markdown (md4c), with luna's own HTML
+    renderer, which resolves intra-doc links and highlights Lua.
+  - Pages are @std.template views, embedded in luna.
+  - CSS and JavaScript are files of `src/cmd/doc/site/`, embedded with
+    `@std.embed`.
+  - The highlighter is one tokenizer shared by the site and the
+    terminal (`luna.cmd.lib.highlight`).
+- **Cache.** The model is cached by the content of the files it reads,
+  as `luna lint` caches. `--serve` keeps it in memory and asks LuaLS
+  again only for the files that changed.
+- **@std's reference** is the same pipeline on luna's own `src/std` (or
+  the installed library), with `@meta` stubs read as their modules.
+- **Reproducible.** The same sources give the same bytes: no dates, no
+  absolute paths, names sorted.
+
+## Project structure
+
+```
+src/cmd/doc/doc.lua        the command
+src/cmd/doc/model.lua      runs LuaLS, reads and checks the model, names and links
+src/cmd/doc/terminal.lua   luna doc <name>
+src/cmd/doc/site.lua       pages, assets, search index; site/ (css, js, .lt views)
+src/cmd/doc/markdown.lua   --format md
+src/cmd/doc/doctest.lua    examples as programs; used by luna test
+src/cmd/doc/serve.lua      --serve
+src/luals/doc.lua          the export script run inside LuaLS
+tests/doc/                 the suite `doc`: fixtures (a project, templates, guides), the site's pages
+```
+
+## Testing strategy
+
+- **Model.** Fixtures cover:
+  - a module of each shape: a table, a class, a function, a metatable
+    `__call`;
+  - every annotation of the table above;
+  - privacy, inheritance and generics;
+  - overloads and operators;
+  - `@meta` stubs, templates, an entry point.
+
+  The model's JSON is compared with an expected file per fixture.
+- **Terminal.** `luna doc <name>` for each kind of name, an unknown name
+  with its suggestion, output on a pipe and widths.
+- **Site.** Pages of a fixture project are compared with expected HTML,
+  normalized. Links are checked: every `href` resolves. A test checks
+  that the site works from `file://` (no absolute URLs) and that two
+  builds are byte-identical.
+- **Search.** luna runs no JavaScript, so the search is checked in two
+  parts:
+  - in Lua, the index's data (entries, kinds, signatures, ranking keys)
+    and the ranking rules, which are written once as data the script
+    reads;
+  - by hand, the script itself in a browser, as part of the plan.
+- **Doctests.**
+  - Passing, failing, `-->` with tables and errors, `no-run`,
+    `should-raise`.
+  - The implicit module local.
+  - `luna test` reports them with the source line.
+  - @std's own examples all pass, which checks @std's documentation as
+    a side effect.
+- **Lints.** A fixture per code in `tests/lint/codes/`, as for every
+  lint.
+- **Serve.** A change of a module is visible on the next request, and
+  the reload event arrives, both under deadlines (tests/watch's style).
+- Run with an empty environment, as every suite.
+
+## Boundaries
+
+- **Always:**
+  - one model, every output from it;
+  - LuaLS's files untouched;
+  - pages that work without JavaScript and without the network;
+  - every message through `t()`.
+- **Ask first:**
+  - adding a JavaScript or CSS dependency (there is none);
+  - changing @std's docs to fit the renderer instead of fixing the
+    renderer;
+  - a new annotation beyond `@since`.
+- **Never:**
+  - fetch anything at build or view time;
+  - write outside the output directory;
+  - document what the module does not export, unless `--private`.
+
+## Success criteria
+
+1. `luna doc @std` builds the reference of every @std module (60 of
+   them) with no `broken-doc-link`, in under 30 s, and every example of
+   @std passes as a doctest.
+2. On a project from `luna init`, `luna doc --open` shows its modules,
+   its README as the home page, and search finds `hello` by name and by
+   `string -> string`.
+3. `luna doc fs.read` prints the signature, docs, errors and example of
+   `@std.fs`'s `read` in under 1 s, once the cache is warm.
+4. A doctest that fails makes `luna test` fail with the file and line of
+   the comment.
+5. The site of a project is the same bytes from any path or machine.
+
+## Open questions
+
+1. Where @std's names point from a project's site by default. luna's
+   published reference does not exist yet. Until it does, `std_url` is
+   empty: @std's names link to a local `luna doc @std` site when one is
+   built next to it, else they are plain text with a title. Either way
+   they are checked against the inventory luna carries. To confirm.
+2. Whether the editor (luna lsp) shows `doctest-failed`. Running every
+   example while typing is costly. Proposed: only on save, and only for
+   the file saved.
+3. Whether luna's new annotations (`@since`, `@example`, `@keyword`)
+   pass LuaLS quietly. To be checked in the first task: if LuaLS warns
+   about unknown tags, luna's plugin declares them.
+
+## Decisions
+
+1. Outputs: terminal, site, Markdown and JSON, from one model (the user,
+   2026-10-31).
+2. Examples are doctests, run by `luna test` (the user).
+3. A module is what `require` returns (the user).
+4. @std is linked, and has a reference of its own, `luna doc @std` (the
+   user).
+5. The design is the prototype's, refined (the user).
+6. The site has guides, source links, the index, and quality warnings
+   as lints of a `doc` group (the user).
+7. The search covers names and text, with no server (the user), plus
+   signatures (rustdoc's type search: the user asked for Rust's
+   quality).
+8. `--serve` with a live reload (the user).
+9. `luna doc` builds the site, and `luna doc <name>` answers in the
+   terminal (the user).
+10. The site goes to `dist/doc/` (the user).
+11. The interface's language is `[doc] language`, English by default
+    (the user).
+12. Templates are documented as views (the user).
+13. Doctests: each block is a program, and `-->` is checked (the user).
+14. Annotations: `@deprecated`, `@see`, `@async`, `@nodiscard` and
+    luna's `@since`, and every other annotation a reader needs:
+    generics, overloads, operators, enums, inheritance, visibility,
+    `@version`. The user asked for Rust's quality.
+15. Customization: `title`, `logo`, `favicon`, `accent` and `css` (the
+    user).
+16. The engine is a script of luna's inside LuaLS, through its
+    `docScriptPath` hook, not LuaLS's own export. LuaLS's export is per
+    class and global, and luna's unit is the module.
+17. What other tools do best is taken where it fits Lua and luna (the
+    user asked for outside inspiration, 2026-10-31): see Inspiration.
+18. `luna doc --annotate` writes the annotations LuaLS can infer, as the
+    fixes of the doc lints (the user, 2026-10-31: affordable because it
+    reuses the model and the fixes that luna lint and luna lsp already
+    apply). Types only, never prose.
+19. Fonts: IBM Plex Sans and JetBrains Mono, carried in the site (the
+    user asked for a nicer typeface than the system's, 2026-10-31).
