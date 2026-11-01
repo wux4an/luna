@@ -37,3 +37,16 @@ test("module names: the deepest directory that holds the file", function()
   test.eq(model.module_name("tests/x_test.lua", { "src", "src/lib" }), nil)
   test.eq(model.module_name("a.lua", { "", "lib" }), "a")
 end)
+
+test("an item is listed once, even when the module's class and its table both have it", function()
+  local m = assert(model.std())
+  for _, mod in ipairs(m.modules) do
+    local seen = {}
+    for _, list in ipairs({ mod.functions, mod.values, mod.metamethods }) do
+      for _, item in ipairs(list) do
+        test.ok(not seen[item.path], item.path)
+        seen[item.path] = true
+      end
+    end
+  end
+end)

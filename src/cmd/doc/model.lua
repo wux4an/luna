@@ -169,7 +169,25 @@ local function item_of(field, owner, sep, root, lines_of, own_class)
 end
 
 -- Items sorted by name.
+-- Sorted by name, each path once: a module's class and its table (and a
+-- field set in several places) give the same item more than once; the
+-- first with docs is kept.
 local function sort_items(list)
+  local first, keep = {}, {}
+  for _, item in ipairs(list) do
+    local had = first[item.path]
+    if not had then
+      first[item.path] = item
+      keep[#keep + 1] = item
+    elseif (had.doc or "") == "" and (item.doc or "") ~= "" then
+      for i, k in ipairs(keep) do
+        if k == had then keep[i] = item end
+      end
+      first[item.path] = item
+    end
+  end
+  for i = #list, 1, -1 do list[i] = nil end
+  for i, item in ipairs(keep) do list[i] = item end
   table.sort(list, function(a, b) return tostring(a.name) < tostring(b.name) end)
 end
 
@@ -311,6 +329,13 @@ function model.from_raw(raw, opts)
       end
       sort_items(mod.functions)
       sort_items(mod.values)
+      sort_items(mod.metamethods)
+      -- A name seen as a function and as a value is a function.
+      local is_function = {}
+      for _, item in ipairs(mod.functions) do is_function[item.path] = true end
+      for i = #mod.values, 1, -1 do
+        if is_function[mod.values[i].path] then table.remove(mod.values, i) end
+      end
       out.modules[#out.modules + 1] = mod
     end
   end
