@@ -26,6 +26,13 @@ test("cache: then XDG_CACHE_HOME/luna and HOME/.cache/luna", function()
   assert(runtime.cache_dir(env({ HOME = "/h" })) == "/h/.cache/luna")
 end)
 
+test("cache: a relative directory is made absolute (LuaLS, started elsewhere, reads it too)", function()
+  local fs = require("@std.fs")
+  local dir = runtime.cache_dir(env({ LUNA_CACHE_DIR = "rel/cache" }))
+  assert(dir == fs.absolute("rel/cache"), dir)
+  assert(runtime.cache_dir(env({ XDG_CACHE_HOME = "x" })) == fs.absolute("x") .. "/luna")
+end)
+
 test("cache: without any variable it is an error that mentions LUNA_CACHE_DIR", function()
   local dir, err = runtime.cache_dir(env({}))
   assert(dir == nil and err:find("LUNA_CACHE_DIR"), err)
