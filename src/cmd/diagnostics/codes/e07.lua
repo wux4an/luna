@@ -175,4 +175,25 @@ message.
 ```
 ]===],
   },
+  {
+    code = "E0711",
+    name = "unknown-doc-name",
+    summary = "luna doc was asked for a name that nothing documents",
+    explain = [===[
+`luna doc <name>` looks the name up in the project's modules, then in
+@std: a module (`greet`), a function or value of one (`greet.hello`), a
+type (`User`) or a method (`User:greeting`). Nothing has that name; the
+message names the nearest one when there is one.
+
+```lua
+-- luna doc greet.helo
+```
+
+Ask for the name as `require` gives it, or as it is written in the code:
+
+```lua
+-- luna doc greet.hello
+```
+]===],
+  },
 }

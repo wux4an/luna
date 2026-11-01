@@ -12,6 +12,7 @@ return {
   ["8 files at a time, 10 s each"] = "8 fitxers alhora, 10 s cadascun",
   ["A Lua 5.1 runtime and toolchain in one static binary."] =
   "Un runtime de Lua 5.1 i el seu toolchain en un sol binari estàtic.",
+  ["Ask for one: `luna doc <name>`."] = "Demana'n un: `luna doc <nom>`.",
   ["C compiler (full Clang driver)"] = "Compilador de C (driver de Clang)",
   ["C++ compiler"] = "Compilador C++",
   ["Check Lua code for bugs and style (like Clippy)"] = "Revisa el codi Lua: errors i estil (com Clippy)",
@@ -20,13 +21,20 @@ return {
   ["Copy and transform object files"] = "Copia i transforma fitxers objecte",
   ["Create a project (Luna.toml, src/, tests/)"] = "Crea un projecte (Luna.toml, src/, tests/)",
   ["Create and modify static libraries"] = "Crea i modifica biblioteques estàtiques",
+  ["Deprecated"] = "Obsolet",
   ["Diagnostics are luna lint's (codes, levels, Luna.toml's [lint]) and formatting is luna fmt's. See docs/editors.md for each editor's configuration."] =
   "Els diagnòstics són els de luna lint (codis, nivells, el [lint] de Luna.toml) i el format, el de luna fmt. Vegeu docs/editors.md per a cada editor.",
   ["Display the structure of an ELF file"] = "Mostra l'estructura d'un fitxer ELF",
+  ["Document the project from its annotated Lua (or show one name)"] =
+  "Documenta el projecte des del seu Lua anotat (o mostra un nom)",
   ["Drop-in tools (same arguments as their LLVM/binutils counterparts)"] =
   "Eines integrades (mateixos arguments que les seves parelles LLVM/binutils)",
+  ["Errors"] = "Errors",
   ["Existing files are never overwritten."] = "Mai sobreescriu fitxers existents.",
+  ["Extends {types}"] = "Estén {types}",
+  ["Fields"] = "Camps",
   ["Format Lua code in luna's style (Luna.toml's [fmt])"] = "Formata codi Lua a l'estil de luna ([fmt] de Luna.toml)",
+  ["Functions"] = "Funcions",
   ["Generate the index of a static library"] = "Genera l'índex d'una biblioteca estàtica",
   ["In a directory it looks for test_*.lua and *_test.lua, recursively and without entering hidden directories; a file given explicitly runs even if it does not match. Each file runs in its own process, as with `luna run`."] =
   "En un directori cerca test_*.lua i *_test.lua, de manera recursiva i sense entrar als directoris ocults; un fitxer donat explícitament s'executa encara que no coincideixi. Cada fitxer s'executa en el seu procés, com amb `luna run`.",
@@ -36,9 +44,20 @@ return {
   ["LuaLS is not installed in {path} (build luna with xmake)"] =
   "LuaLS no és instal·lat a {path} (compileu luna amb xmake)",
   ["LuaLS's report cannot be read: {message}"] = "l'informe de LuaLS no es llegeix: {message}",
+  ["Methods"] = "Mètodes",
+  ["Modules"] = "Mòduls",
+  ["Names are the project's first, then @std's. See docs/specs/luna-doc.md."] =
+  "Els noms són primer del projecte, després de @std. Vegeu docs/specs/luna-doc.md.",
+  ["Nothing to document here yet."] = "Encara no hi ha res a documentar.",
+  ["Parameters"] = "Paràmetres",
+  ["Programs"] = "Programes",
   ["Remove symbols and debug information"] = "Treu símbols i informació de depuració",
+  ["Returns"] = "Retorna",
+  ["Returns nil, a message and a code."] = "Retorna nil, un missatge i un codi.",
+  ["Returns nil, a message and a code: {codes}."] = "Retorna nil, un missatge i un codi: {codes}.",
   ["Run a Lua script, or the project's entry"] = "Executa un script Lua, o l'entrada del projecte",
   ["Run the tests (@std.test)"] = "Executa les proves (@std.test)",
+  ["See also: {names}"] = "Vegeu també: {names}",
   ["Serve editors: LuaLS with luna's lints and style"] = "Servir els editors: LuaLS amb els lints i l'estil de luna",
   ["Show the version (also -V, --version)"] = "Mostra la versió (també -V, --version)",
   ["Silence one place with a comment: ---@diagnostic disable-next-line: <name>. Levels for the project go in Luna.toml's [lint.levels]."] =
@@ -47,21 +66,28 @@ return {
   "Les eines integrades també responen al seu propi nom: amb un enllaç `cc -> luna`, `cc hello.c` és el mateix que `luna cc hello.c`.",
   ["The style is the default of luna (2 spaces, 120 columns, double quotes) with Luna.toml's [fmt] over it: any option of the formatter, by name. See docs/specs/luna-fmt.md."] =
   "L'estil és el de luna (2 espais, 120 columnes, cometes dobles) amb [fmt] de Luna.toml a sobre: qualsevol opció del formatador, pel nom. Vegeu docs/specs/luna-fmt.md.",
+  ["Types"] = "Tipus",
+  ["Values"] = "Valors",
   ["Without an input file, builds the project (the nearest Luna.toml upwards): entry, output directory, optimization and targets come from its [build] section, and the options override them."] =
   "Sense fitxer d'entrada, compila el projecte (el Luna.toml més proper cap amunt): entrada, directori de sortida, optimització i objectius surten de la secció [build], i les opcions els substitueixen.",
   ["`{name}` ({group}): `luna --explain {code}`"] = "`{name}` ({group}): `luna --explain {code}`",
   ["a message has a bad Content-Length: {value}"] = "un missatge té un Content-Length invàlid: {value}",
   ["a message has no Content-Length header"] = "un missatge no té capçalera Content-Length",
   ["a message's header is too long"] = "capçalera de missatge massa llarga",
+  ["a module, function, type or method: greet, greet.hello, User:greeting, fs.read"] =
+  "un mòdul, funció, tipus o mètode: greet, greet.hello, User:greeting, fs.read",
   ["a project in ./hello"] = "un projecte a ./hello",
   ["a script and its arguments"] = "un script i els seus arguments",
   ["a small binary of app.lua"] = "un binari petit d'app.lua",
+  ["alias"] = "àlies",
   ["allow (silence) a lint, a code or a group"] = "permet (calla) un lint, un codi o un grup",
+  ["also what is private (_name, ---@private, ---@package)"] = "també el que és privat (_nom, ---@private, ---@package)",
   ["apply the fixes lints mark safe, then report what is left"] =
   "aplica els arranjaments segurs, després informa del que queda",
   ["built {output} ({target}, {mode}) {size} in {seconds} s"] =
   "compilat {output} ({target}, {mode}) {size} en {seconds} s",
   ["cannot read {path}"] = "no es llegeix {path}",
+  ["class"] = "classe",
   ["code {code}"] = "codi {code}",
   ["colors even without a terminal (0-3: none, 16, 256, truecolor)"] =
   "colors fins sense terminal (0-3: cap, 16, 256, truecolor)",
@@ -73,11 +99,13 @@ return {
   ["do not lint the program before compiling it"] = "no revisar el programa abans de compilar-lo",
   ["does not exist: {path}"] = "no existeix: {path}",
   ["embedded: {files}, {size}"] = "incrustats: {files}, {size}",
+  ["enum"] = "enum",
   ["exited with code {code}"] = "ha sortit amb codi {code}",
   ["exited with {how}"] = "ha sortit amb {how}",
   ["exited without reporting ({how})"] = "ha sortit sense informar ({how})",
   ["explain an error, warning or lint code (E0101, L2050)"] = "explica un codi d'error, avís o lint (E0101, L2050)",
   ["failures:"] = "errors:",
+  ["field"] = "camp",
   ["files and directories (default: the project, or .)"] = "fitxers i directoris (per defecte: el projecte, o .)",
   ["files and directories (default: the project, or .); - formats stdin to stdout"] =
   "fitxers i directoris (per defecte: el projecte, o .); - formata stdin a stdout",
@@ -85,6 +113,8 @@ return {
   ["fix what can be fixed safely"] = "corregeix el que és segur",
   ["for CI: exit 1 when a file is not formatted"] = "per a CI: surt amb 1 si un fitxer no està formatat",
   ["found by the linter: {code} {name}: {message}"] = "trobat pel linter: {code} {name}: {message}",
+  ["from {type}"] = "de {type}",
+  ["function"] = "funció",
   ["invalid define '{define}'"] = "define no vàlid '{define}'",
   ["invalid package name {name}: it must match [a-z][a-z0-9_-]* (at most 64 characters)"] =
   "nom de paquet no vàlid {name}: ha de seguir [a-z][a-z0-9_-]* (com a màxim 64 caràcters)",
@@ -114,6 +144,8 @@ return {
   ["luna: apply the fix of {name} ({code})"] = "luna: aplicar la correcció de {name} ({code})",
   ["make a lint, a code or a group an error (-D warnings: every warning)"] =
   "fa error d'un lint, codi o grup (-D warnings: tot avís)",
+  ["method"] = "mètode",
+  ["module"] = "mòdul",
   ["module not found: {name}"] = "mòdul no trobat: {name}",
   ["must be MAJOR.MINOR.PATCH (e.g. 0.1.0)"] = "ha de ser MAJOR.MINOR.PATCH (p. ex. 0.1.0)",
   ["must be a colour as #rrggbb"] = "ha de ser un color #rrggbb",
@@ -145,9 +177,11 @@ return {
   ["non-static require: the module must be included with a literal require or it will fail at runtime"] =
   "require no estàtic: el mòdul s'ha d'incloure amb un require literal o fallarà en executar-se",
   ["not empty: no colors (no-color.org)"] = "no buida: sense colors (no-color.org)",
+  ["nothing is documented as {name}{hint}"] = "res no està documentat com {name}{hint}",
   ["nothing to run"] = "res a executar",
   ["nowhere to put the cache: set LUNA_CACHE_DIR (or HOME)"] =
   "no hi ha on posar la memòria cau: definiu LUNA_CACHE_DIR (o HOME)",
+  ["one function, in the terminal"] = "una funció, al terminal",
   ["only musl is supported on linux"] = "a linux només es suporta musl",
   ["only some tests"] = "algunes proves",
   ["operating system not supported yet"] = "sistema operatiu encara no suportat",
@@ -160,6 +194,7 @@ return {
   ["pattern {pattern} matches {n} files"] = "patró {pattern}: {n} fitxers",
   ["pretty (default), short (one line each) or json (one object each)"] =
   "pretty (per defecte), short (una línia) o json (un objecte)",
+  ["program"] = "programa",
   ["required table"] = "taula obligatòria",
   ["restart it when a file it loaded (or Luna.toml) changes"] = "el reinicia si canvia un fitxer carregat (o Luna.toml)",
   ["restarting: {what}"] = "reiniciant: {what}",
@@ -174,6 +209,7 @@ return {
   ["searched in:"] = "cercat a:",
   ["show each step and each compiler command"] = "mostra cada pas i cada ordre del compilador",
   ["signal {signal}"] = "senyal {signal}",
+  ["since {version}"] = "des de {version}",
   ["src/, every warning an error (for CI)"] = "src/, tot avís com a error (per a CI)",
   ["started by the editor, which talks to it over stdin and stdout"] =
   "l'inicia l'editor, que hi parla per stdin i stdout",
@@ -189,6 +225,7 @@ return {
   "el nom del directori {name} no és un nom de paquet vàlid ([a-z][a-z0-9_-]*, màxim 64 caràcters): feu servir --name <name>",
   ["the document changed while it was formatted"] = "el document ha canviat mentre es formatava",
   ["the file is read-only"] = "el fitxer és només lectura",
+  ["the names of @std too"] = "i els noms de @std",
   ["the output would overwrite the input ({path}); choose another one with -o"] =
   "la sortida sobreescriuria l'entrada ({path}); trieu-ne una altra amb -o",
   ["the program's entry (default: the project's)"] = "l'entrada del programa (per defecte: la del projecte)",
@@ -215,6 +252,7 @@ return {
   ["unknown operating system: {name}"] = "sistema operatiu desconegut: {name}",
   ["unknown table"] = "taula no vàlida",
   ["unsupported character in the path"] = "caràcter no suportat al camí",
+  ["value"] = "valor",
   ["warn for a lint, a code or a group"] = "avisa per un lint, un codi o un grup",
   ["watching {n} file"] = { one = "vigilant {n} fitxer", other = "vigilant {n} fitxers" },
   ["what to optimize for (default: speed)"] = "què optimitzar (per defecte: speed)",

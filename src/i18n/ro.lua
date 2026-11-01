@@ -12,6 +12,7 @@ return {
   ["8 files at a time, 10 s each"] = "8 fișiere odată, 10 s fiecare",
   ["A Lua 5.1 runtime and toolchain in one static binary."] =
   "Un runtime Lua 5.1 și toolchain-ul lui într-un singur binar static.",
+  ["Ask for one: `luna doc <name>`."] = "Cere unul: `luna doc <nume>`.",
   ["C compiler (full Clang driver)"] = "Compilator C (driver Clang complet)",
   ["C++ compiler"] = "Compilator C++",
   ["Check Lua code for bugs and style (like Clippy)"] = "Verifică codul Lua: erori și stil (precum Clippy)",
@@ -20,13 +21,20 @@ return {
   ["Copy and transform object files"] = "Copiază și transformă fișiere obiect",
   ["Create a project (Luna.toml, src/, tests/)"] = "Creează un proiect (Luna.toml, src/, tests/)",
   ["Create and modify static libraries"] = "Creează și modifică biblioteci statice",
+  ["Deprecated"] = "Învechit",
   ["Diagnostics are luna lint's (codes, levels, Luna.toml's [lint]) and formatting is luna fmt's. See docs/editors.md for each editor's configuration."] =
   "Diagnosticele sunt cele ale luna lint (coduri, niveluri, [lint] din Luna.toml), iar formatarea e cea a luna fmt. Vezi docs/editors.md pentru fiecare editor.",
   ["Display the structure of an ELF file"] = "Afișează structura unui fișier ELF",
+  ["Document the project from its annotated Lua (or show one name)"] =
+  "Documentează proiectul din Lua adnotat (sau arată un nume)",
   ["Drop-in tools (same arguments as their LLVM/binutils counterparts)"] =
   "Unelte integrate (aceleași argumente ca echivalentele LLVM/binutils)",
+  ["Errors"] = "Erori",
   ["Existing files are never overwritten."] = "Nu suprascrie fișiere existente.",
+  ["Extends {types}"] = "Extinde {types}",
+  ["Fields"] = "Câmpuri",
   ["Format Lua code in luna's style (Luna.toml's [fmt])"] = "Formatează codul Lua în stilul luna ([fmt] din Luna.toml)",
+  ["Functions"] = "Funcții",
   ["Generate the index of a static library"] = "Generează indexul unei biblioteci statice",
   ["In a directory it looks for test_*.lua and *_test.lua, recursively and without entering hidden directories; a file given explicitly runs even if it does not match. Each file runs in its own process, as with `luna run`."] =
   "Într-un director caută test_*.lua și *_test.lua, recursiv și fără a intra în directoare ascunse; un fișier dat explicit rulează chiar dacă nu se potrivește. Fiecare fișier rulează în propriul proces, ca la `luna run`.",
@@ -36,9 +44,20 @@ return {
   ["LuaLS is not installed in {path} (build luna with xmake)"] =
   "LuaLS nu e instalat în {path} (compilați luna cu xmake)",
   ["LuaLS's report cannot be read: {message}"] = "raportul LuaLS e ilizibil: {message}",
+  ["Methods"] = "Metode",
+  ["Modules"] = "Module",
+  ["Names are the project's first, then @std's. See docs/specs/luna-doc.md."] =
+  "Numele sunt întâi ale proiectului, apoi din @std. Vezi docs/specs/luna-doc.md.",
+  ["Nothing to document here yet."] = "Încă nimic de documentat aici.",
+  ["Parameters"] = "Parametri",
+  ["Programs"] = "Programe",
   ["Remove symbols and debug information"] = "Elimină simbolurile și depanarea",
+  ["Returns"] = "Întoarce",
+  ["Returns nil, a message and a code."] = "Întoarce nil, un mesaj și un cod.",
+  ["Returns nil, a message and a code: {codes}."] = "Întoarce nil, un mesaj și un cod: {codes}.",
   ["Run a Lua script, or the project's entry"] = "Rulează un script Lua, sau intrarea proiectului",
   ["Run the tests (@std.test)"] = "Rulează testele (@std.test)",
+  ["See also: {names}"] = "Vezi și: {names}",
   ["Serve editors: LuaLS with luna's lints and style"] = "Servește editoarele: LuaLS cu lint-urile și stilul luna",
   ["Show the version (also -V, --version)"] = "Afișează versiunea (și -V, --version)",
   ["Silence one place with a comment: ---@diagnostic disable-next-line: <name>. Levels for the project go in Luna.toml's [lint.levels]."] =
@@ -47,20 +66,27 @@ return {
   "Uneltele integrate răspund și la propriul nume: cu un link `cc -> luna`, `cc hello.c` e același lucru cu `luna cc hello.c`.",
   ["The style is the default of luna (2 spaces, 120 columns, double quotes) with Luna.toml's [fmt] over it: any option of the formatter, by name. See docs/specs/luna-fmt.md."] =
   "Stilul e cel al luna (2 spații, 120 coloane, ghilimele duble) cu [fmt] din Luna.toml deasupra: orice opțiune a formatorului, după nume. Vezi docs/specs/luna-fmt.md.",
+  ["Types"] = "Tipuri",
+  ["Values"] = "Valori",
   ["Without an input file, builds the project (the nearest Luna.toml upwards): entry, output directory, optimization and targets come from its [build] section, and the options override them."] =
   "Fără fișier de intrare, compilează proiectul (cel mai apropiat Luna.toml în sus): intrarea, directorul de ieșire, optimizarea și țintele vin din secțiunea [build], iar opțiunile le înlocuiesc.",
   ["`{name}` ({group}): `luna --explain {code}`"] = "`{name}` ({group}): `luna --explain {code}`",
   ["a message has a bad Content-Length: {value}"] = "un mesaj are un Content-Length greșit: {value}",
   ["a message has no Content-Length header"] = "un mesaj nu are antetul Content-Length",
   ["a message's header is too long"] = "antetul unui mesaj e prea lung",
+  ["a module, function, type or method: greet, greet.hello, User:greeting, fs.read"] =
+  "un modul, o funcție, un tip sau o metodă: greet, greet.hello, User:greeting, fs.read",
   ["a project in ./hello"] = "un proiect în ./hello",
   ["a script and its arguments"] = "un script și argumentele lui",
   ["a small binary of app.lua"] = "un binar mic din app.lua",
+  ["alias"] = "alias",
   ["allow (silence) a lint, a code or a group"] = "permite (tace) un lint, cod sau grup",
+  ["also what is private (_name, ---@private, ---@package)"] = "și ce e privat (_nume, ---@private, ---@package)",
   ["apply the fixes lints mark safe, then report what is left"] = "aplică corecturile sigure, apoi raportează restul",
   ["built {output} ({target}, {mode}) {size} in {seconds} s"] =
   "compilat {output} ({target}, {mode}) {size} în {seconds} s",
   ["cannot read {path}"] = "nu citesc {path}",
+  ["class"] = "clasă",
   ["code {code}"] = "codul {code}",
   ["colors even without a terminal (0-3: none, 16, 256, truecolor)"] =
   "culori chiar fără terminal (0-3: deloc, 16, 256, truecolor)",
@@ -73,12 +99,14 @@ return {
   ["do not lint the program before compiling it"] = "nu verifica programul înainte de compilare",
   ["does not exist: {path}"] = "nu există: {path}",
   ["embedded: {files}, {size}"] = "încorporate: {files}, {size}",
+  ["enum"] = "enum",
   ["exited with code {code}"] = "a ieșit cu codul {code}",
   ["exited with {how}"] = "a ieșit cu {how}",
   ["exited without reporting ({how})"] = "a ieșit fără raport ({how})",
   ["explain an error, warning or lint code (E0101, L2050)"] =
   "explică un cod de eroare, avertisment, lint (E0101, L2050)",
   ["failures:"] = "eșecuri:",
+  ["field"] = "câmp",
   ["files and directories (default: the project, or .)"] = "fișiere și directoare (implicit: proiectul, sau .)",
   ["files and directories (default: the project, or .); - formats stdin to stdout"] =
   "fișiere și directoare (implicit: proiectul, sau .); - formatează stdin în stdout",
@@ -87,6 +115,8 @@ return {
   ["fix what can be fixed safely"] = "corectează ce e sigur",
   ["for CI: exit 1 when a file is not formatted"] = "pentru CI: iese cu 1 dacă un fișier nu e formatat",
   ["found by the linter: {code} {name}: {message}"] = "găsit de linter: {code} {name}: {message}",
+  ["from {type}"] = "din {type}",
+  ["function"] = "funcție",
   ["invalid define '{define}'"] = "define invalid '{define}'",
   ["invalid package name {name}: it must match [a-z][a-z0-9_-]* (at most 64 characters)"] =
   "nume de pachet invalid {name}: trebuie să urmeze [a-z][a-z0-9_-]* (cel mult 64 de caractere)",
@@ -115,6 +145,8 @@ return {
   ["luna: apply the fix of {name} ({code})"] = "luna: aplică fixul pentru {name} ({code})",
   ["make a lint, a code or a group an error (-D warnings: every warning)"] =
   "face eroare un lint, cod sau grup (-D warnings: toate avert.)",
+  ["method"] = "metodă",
+  ["module"] = "modul",
   ["module not found: {name}"] = "modul negăsit: {name}",
   ["must be MAJOR.MINOR.PATCH (e.g. 0.1.0)"] = "trebuie să fie MAJOR.MINOR.PATCH (ex. 0.1.0)",
   ["must be a colour as #rrggbb"] = "trebuie să fie o culoare #rrggbb",
@@ -146,8 +178,10 @@ return {
   ["non-static require: the module must be included with a literal require or it will fail at runtime"] =
   "require nestatic: modulul trebuie inclus cu un require literal, altfel va eșua la rulare",
   ["not empty: no colors (no-color.org)"] = "nevidă: fără culori (no-color.org)",
+  ["nothing is documented as {name}{hint}"] = "nimic nu e documentat ca {name}{hint}",
   ["nothing to run"] = "nimic de rulat",
   ["nowhere to put the cache: set LUNA_CACHE_DIR (or HOME)"] = "nicăieri pentru cache: setați LUNA_CACHE_DIR (sau HOME)",
+  ["one function, in the terminal"] = "o funcție, în terminal",
   ["only musl is supported on linux"] = "pe linux e suportat doar musl",
   ["only some tests"] = "doar unele teste",
   ["operating system not supported yet"] = "sistem de operare încă nesuportat",
@@ -160,6 +194,7 @@ return {
   ["pattern {pattern} matches {n} files"] = "tiparul {pattern} găsește {n} fișiere",
   ["pretty (default), short (one line each) or json (one object each)"] =
   "pretty (implicit), short (o linie) sau json (un obiect)",
+  ["program"] = "program",
   ["required table"] = "tabel obligatoriu",
   ["restart it when a file it loaded (or Luna.toml) changes"] =
   "repornește când se schimbă un fișier încărcat sau Luna.toml",
@@ -175,6 +210,7 @@ return {
   ["searched in:"] = "căutat în:",
   ["show each step and each compiler command"] = "arată fiecare pas și comandă de compilare",
   ["signal {signal}"] = "semnalul {signal}",
+  ["since {version}"] = "din {version}",
   ["src/, every warning an error (for CI)"] = "src/, orice avertisment e eroare (CI)",
   ["started by the editor, which talks to it over stdin and stdout"] =
   "pornit de editor, care îi vorbește prin stdin și stdout",
@@ -190,6 +226,7 @@ return {
   "numele directorului {name} nu e un nume de pachet valid ([a-z][a-z0-9_-]*, maxim 64 de caractere): folosiți --name <name>",
   ["the document changed while it was formatted"] = "documentul s-a schimbat în timpul formatării",
   ["the file is read-only"] = "fișierul e doar citire",
+  ["the names of @std too"] = "și numele din @std",
   ["the output would overwrite the input ({path}); choose another one with -o"] =
   "ieșirea ar suprascrie intrarea ({path}); alegeți alta cu -o",
   ["the program's entry (default: the project's)"] = "intrarea programului (implicit: a proiectului)",
@@ -216,6 +253,7 @@ return {
   ["unknown operating system: {name}"] = "sistem de operare necunoscut: {name}",
   ["unknown table"] = "tabel invalid",
   ["unsupported character in the path"] = "caracter nesuportat în cale",
+  ["value"] = "valoare",
   ["warn for a lint, a code or a group"] = "avertizează pentru un lint, cod sau grup",
   ["watching {n} file"] = { one = "urmăresc {n} fișier", few = "urmăresc {n} fișiere", other = "urmăresc {n} fișiere" },
   ["what to optimize for (default: speed)"] = "ce să optimizeze (implicit: speed)",

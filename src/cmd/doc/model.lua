@@ -262,6 +262,35 @@ function model.from_raw(raw, opts)
         mod.call = signature(rawmod.call, doc, name or file, rawmod.kind == "table" and "call" or "function")
       end
       apply_doc(mod, mod_doc)
+      -- A class named as its module (`---@class greet`, @std's
+      -- `---@class std.fs`) is the module's table, not a type.
+      local short = name and name:match("^@std%.(.+)$")
+      if class and (class == name or (short and class == "std." .. short)) then
+        for i = #out.types, 1, -1 do
+          local ty = out.types[i]
+          if ty.name == class and ty.module == mod.name then
+            table.remove(out.types, i)
+            for j = #mod.types, 1, -1 do
+              if mod.types[j] == class then table.remove(mod.types, j) end
+            end
+            for _, list in ipairs({ ty.methods, ty.fields }) do
+              for _, item in ipairs(list) do
+                item.path = mod.name .. (item.kind == "method" and ":" or ".") .. tostring(item.name)
+                if item.signature then
+                  local label = item.signature.label
+                  local prefix = label:match("^function ") and "function " or ""
+                  item.signature.label = prefix .. item.path .. (label:match("^[^(]*(%(.*)$") or "()")
+                end
+                local into = (item.kind == "function" or item.kind == "method") and mod.functions or mod.values
+                into[#into + 1] = item
+              end
+            end
+            for _, item in ipairs(ty.metamethods) do mod.metamethods[#mod.metamethods + 1] = item end
+            if mod.doc == "" then apply_doc(mod, { prose = ty.doc, keywords = {}, see = {}, examples = {} }) end
+          end
+        end
+        class = nil
+      end
       if class then
         mod.kind, mod.class = "class", class
       else
@@ -293,6 +322,32 @@ function model.from_raw(raw, opts)
   model.index(out)
   model.resolve_links(out)
   return out
+end
+
+---The model of @std, from the library installed with LuaLS (every
+---module's annotated Lua, `---@meta` stubs included): modules named
+---`@std.<name>`; internal parts and the template functions' stub are
+---left out. Cached as every model is.
+---@param opts? {timeout?: number}
+---@return table? model
+---@return string? message
+---@return string? code
+function model.std(opts)
+  local luals = require("luna.cmd.lib.luals")
+  local home, err = luals.home()
+  if not home then return nil, err, "E0002" end
+  local dir = home .. "/luna/library"
+  local raw, doc_err = luals.doc(dir, { paths = { "?.lua" }, library = false, timeout = opts and opts.timeout })
+  if not raw then return nil, doc_err, "E0002" end
+  return model.from_raw(raw, {
+    root = fs.realpath(dir) or dir,
+    dirs = {},
+    module_name = function(file)
+      local rest = file:match("^@std/(.+)%.lua$")
+      if not rest or ("/" .. rest .. "/"):find("/internal/", 1, true) or rest:match("_env$") then return nil end
+      return "@std." .. rest:gsub("/", ".")
+    end,
+  })
 end
 
 ---Fills `m.names`: every documented name (modules, their items, types
@@ -344,6 +399,71 @@ function model.lookup(m, name, module)
     if entry then return entry end
   end
   return m.names[name] or m.names[(name:gsub(":", "."))]
+end
+
+---What `path` (an entry's, model.lookup's) names in `m`: its kind
+---("module", "type", "item") and the module, type or item itself.
+---@param m table
+---@param path string
+---@return string? kind
+---@return table? thing
+function model.find(m, path)
+  for _, mod in ipairs(m.modules) do
+    if mod.name == path then return "module", mod end
+    for _, list in ipairs({ mod.functions, mod.values, mod.metamethods }) do
+      for _, item in ipairs(list) do
+        if item.path == path then return "item", item end
+      end
+    end
+  end
+  for _, ty in ipairs(m.types) do
+    if ty.name == path then return "type", ty end
+    for _, list in ipairs({ ty.fields, ty.methods, ty.metamethods }) do
+      for _, item in ipairs(list) do
+        if item.path == path then return "item", item end
+      end
+    end
+  end
+  return nil
+end
+
+-- The edit distance of two names (insertions, deletions, substitutions),
+-- giving up past `cap`.
+local function distance(a, b, cap)
+  if math.abs(#a - #b) > cap then return cap + 1 end
+  local previous = {}
+  for j = 0, #b do previous[j] = j end
+  for i = 1, #a do
+    local current, best = { [0] = i }, i
+    for j = 1, #b do
+      local cost = a:byte(i) == b:byte(j) and 0 or 1
+      current[j] = math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost)
+      if current[j] < best then best = current[j] end
+    end
+    if best > cap then return cap + 1 end
+    previous = current
+  end
+  return previous[#b]
+end
+
+---The documented name nearest to `name` in any of `models` (at most a
+---third of its length away), or nil.
+---@param models table[]
+---@param name string
+---@return string?
+function model.suggest(models, name)
+  local cap = math.max(1, math.floor(#name / 3))
+  local best, best_d
+  for _, m in ipairs(models) do
+    local keys = {}
+    for key in pairs(m.names) do keys[#keys + 1] = key end
+    table.sort(keys)
+    for _, key in ipairs(keys) do
+      local d = distance(name, key, cap)
+      if d <= cap and (not best_d or d < best_d) then best, best_d = key, d end
+    end
+  end
+  return best
 end
 
 ---Resolves every link of every doc text: `links` on each module, item
