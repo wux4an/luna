@@ -18,10 +18,13 @@ return {
   ["Check Lua code for bugs and style (like Clippy)"] = "Verifică codul Lua: erori și stil (precum Clippy)",
   ["Compile a Lua program, or the project, into static executables"] =
   "Compilează un program Lua, sau proiectul, în executabile statice",
+  ["Contents"] = "Cuprins",
+  ["Contents of this page"] = "Pe această pagină",
   ["Copy and transform object files"] = "Copiază și transformă fișiere obiect",
   ["Create a project (Luna.toml, src/, tests/)"] = "Creează un proiect (Luna.toml, src/, tests/)",
   ["Create and modify static libraries"] = "Creează și modifică biblioteci statice",
   ["Deprecated"] = "Învechit",
+  ["Description"] = "Descriere",
   ["Diagnostics are luna lint's (codes, levels, Luna.toml's [lint]) and formatting is luna fmt's. See docs/editors.md for each editor's configuration."] =
   "Diagnosticele sunt cele ale luna lint (coduri, niveluri, [lint] din Luna.toml), iar formatarea e cea a luna fmt. Vezi docs/editors.md pentru fiecare editor.",
   ["Display the structure of an ELF file"] = "Afișează structura unui fișier ELF",
@@ -38,6 +41,7 @@ return {
   ["Generate the index of a static library"] = "Generează indexul unei biblioteci statice",
   ["In a directory it looks for test_*.lua and *_test.lua, recursively and without entering hidden directories; a file given explicitly runs even if it does not match. Each file runs in its own process, as with `luna run`."] =
   "Într-un director caută test_*.lua și *_test.lua, recursiv și fără a intra în directoare ascunse; un fișier dat explicit rulează chiar dacă nu se potrivește. Fiecare fișier rulează în propriul proces, ca la `luna run`.",
+  ["Index"] = "Index",
   ["List the symbols of an object file"] = "Listează simbolurile unui fișier obiect",
   ["LuaLS did not finish in {seconds} s"] = "LuaLS n-a terminat în {seconds} s",
   ["LuaLS failed (exit code {code}): {output}"] = "LuaLS a eșuat (codul {code}): {output}",
@@ -45,11 +49,14 @@ return {
   "LuaLS nu e instalat în {path} (compilați luna cu xmake)",
   ["LuaLS's report cannot be read: {message}"] = "raportul LuaLS e ilizibil: {message}",
   ["Markdown, one file per module, in [doc] output"] = "Markdown, un fișier pe modul, în [doc] output",
+  ["Menu"] = "Meniu",
+  ["Metamethods"] = "Metametode",
   ["Methods"] = "Metode",
   ["Modules"] = "Module",
   ["Names are the project's first, then @std's. See docs/specs/luna-doc.md."] =
   "Numele sunt întâi ale proiectului, apoi din @std. Vezi docs/specs/luna-doc.md.",
   ["Nothing to document here yet."] = "Încă nimic de documentat aici.",
+  ["Parameter"] = "Parametru",
   ["Parameters"] = "Parametri",
   ["Programs"] = "Programe",
   ["Remove symbols and debug information"] = "Elimină simbolurile și depanarea",
@@ -58,15 +65,22 @@ return {
   ["Returns nil, a message and a code: {codes}."] = "Întoarce nil, un mesaj și un cod: {codes}.",
   ["Run a Lua script, or the project's entry"] = "Rulează un script Lua, sau intrarea proiectului",
   ["Run the tests (@std.test)"] = "Rulează testele (@std.test)",
+  ["Search names, text or signatures (string -> integer)"] = "Caută nume, text sau semnături (string -> integer)",
+  ["Search the documentation"] = "Caută în documentație",
   ["See also: {names}"] = "Vezi și: {names}",
   ["Serve editors: LuaLS with luna's lints and style"] = "Servește editoarele: LuaLS cu lint-urile și stilul luna",
   ["Show the version (also -V, --version)"] = "Afișează versiunea (și -V, --version)",
   ["Silence one place with a comment: ---@diagnostic disable-next-line: <name>. Levels for the project go in Luna.toml's [lint.levels]."] =
   "Tăceți un loc cu un comentariu: ---@diagnostic disable-next-line: <name>. Nivelurile proiectului în [lint.levels] din Luna.toml.",
+  ["Site"] = "Site",
+  ["Skip to the content"] = "Sari la conținut",
+  ["Switch to the dark theme"] = "Treci la tema întunecată",
+  ["Switch to the light theme"] = "Treci la tema luminoasă",
   ["The drop-in tools also answer to their own name: with a symlink `cc -> luna`, `cc hello.c` is the same as `luna cc hello.c`."] =
   "Uneltele integrate răspund și la propriul nume: cu un link `cc -> luna`, `cc hello.c` e același lucru cu `luna cc hello.c`.",
   ["The style is the default of luna (2 spaces, 120 columns, double quotes) with Luna.toml's [fmt] over it: any option of the formatter, by name. See docs/specs/luna-fmt.md."] =
   "Stilul e cel al luna (2 spații, 120 coloane, ghilimele duble) cu [fmt] din Luna.toml deasupra: orice opțiune a formatorului, după nume. Vezi docs/specs/luna-fmt.md.",
+  ["Type"] = "Tip",
   ["Types"] = "Tipuri",
   ["Values"] = "Valori",
   ["Without an input file, builds the project (the nearest Luna.toml upwards): entry, output directory, optimization and targets come from its [build] section, and the options override them."] =
@@ -93,6 +107,7 @@ return {
   "culori chiar fără terminal (0-3: deloc, 16, 256, truecolor)",
   ["compiling {what} failed: {file} (see the error above)"] =
   "compilarea {what} a eșuat: {file} (vezi eroarea de mai sus)",
+  ["copy the link"] = "copiază linkul",
   ["created project {name} in the current directory"] = "proiectul {name} creat în directorul curent",
   ["created project {name} in {path}"] = "proiectul {name} creat în {path}",
   ["do not ask the linter about the failures"] = "nu întreba linterul despre eșecuri",
@@ -197,6 +212,7 @@ return {
   ["pattern {pattern} matches {n} files"] = "tiparul {pattern} găsește {n} fișiere",
   ["pretty (default), short (one line each) or json (one object each)"] =
   "pretty (implicit), short (o linie) sau json (un obiect)",
+  ["private"] = "privat",
   ["program"] = "program",
   ["required table"] = "tabel obligatoriu",
   ["restart it when a file it loaded (or Luna.toml) changes"] =
@@ -214,6 +230,7 @@ return {
   ["show each step and each compiler command"] = "arată fiecare pas și comandă de compilare",
   ["signal {signal}"] = "semnalul {signal}",
   ["since {version}"] = "din {version}",
+  ["source"] = "sursă",
   ["src/, every warning an error (for CI)"] = "src/, orice avertisment e eroare (CI)",
   ["started by the editor, which talks to it over stdin and stdout"] =
   "pornit de editor, care îi vorbește prin stdin și stdout",

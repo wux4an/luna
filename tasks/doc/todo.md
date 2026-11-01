@@ -5,7 +5,7 @@
 - [x] **D3: the terminal** (luna doc <name>, suggestions, pipe, the command)
 - [x] **D4: Markdown and JSON** (--format md|json)
 - [ ] Checkpoint A: the user tries luna doc <name>
-- [ ] **D5: the HTML core** (markdown -> HTML, highlighter, .lt pages, CSS, fonts)
+- [x] **D5: the HTML core** (markdown -> HTML, highlighter, .lt pages, CSS, fonts)
 - [ ] **D6: the site** (home, guides, index, types, views, source, navigation, [doc], i18n, reproducible, file://)
 - [ ] **D7: search** (JS index, names, text, signatures, aliases, ?q=)
 - [ ] Checkpoint B: the user browses the site

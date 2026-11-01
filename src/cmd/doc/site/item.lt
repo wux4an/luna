@@ -1,0 +1,45 @@
+<%
+---@param item {id: string, path: string, badges: {text: string, class?: string}[], source?: {href: string, text: string}, signature?: string, type?: string, deprecated?: string, doc: string, params: {name: string, type: string, doc?: string}[], returns: {name?: string, type: string, doc?: string}[], errors?: string, see?: string}
+---@param L table<string, string>
+-%>
+<section class="card" id="<%= item.id %>" aria-labelledby="<%= item.id %>-h">
+  <div class="head">
+    <h3 id="<%= item.id %>-h"><a href="#<%= item.id %>"><%= item.path %></a></h3>
+<% for _, badge in ipairs(item.badges) do -%>
+    <span class="badge<% if badge.class then %> <%= badge.class %><% end %>"><%= badge.text %></span>
+<% end -%>
+    <span class="actions"><% if item.source then %><a href="<%= item.source.href %>"><%= item.source.text %></a><% end %><a href="#<%= item.id %>" data-copy="#<%= item.id %>"><%= L.copy_link %></a></span>
+  </div>
+<% if item.signature then -%>
+  <pre class="signature"><code><%- item.signature %></code></pre>
+<% elseif item.type then -%>
+  <pre class="signature"><code><%= item.type %></code></pre>
+<% end -%>
+<% if item.deprecated then -%>
+  <div class="notice" role="note"><strong><%= L.deprecated %></strong> <%- item.deprecated %></div>
+<% end -%>
+  <div class="doc"><%- item.doc %></div>
+<% if #item.params > 0 then -%>
+  <table class="params">
+    <tr><th scope="col"><%= L.parameter %></th><th scope="col"><%= L.type %></th><th scope="col"><span class="vh"><%= L.description %></span></th></tr>
+<% for _, p in ipairs(item.params) do -%>
+    <tr><td class="name"><%= p.name %></td><td class="type"><%= p.type %></td><td><%= p.doc or "" %></td></tr>
+<% end -%>
+  </table>
+<% end -%>
+<% if #item.returns > 0 then -%>
+  <table class="params">
+    <tr><th scope="col"><%= L.returns %></th><th scope="col"><%= L.type %></th><th scope="col"><span class="vh"><%= L.description %></span></th></tr>
+<% for _, r in ipairs(item.returns) do -%>
+    <tr><td class="name"><%= r.name or "" %></td><td class="type"><%= r.type %></td><td><%= r.doc or "" %></td></tr>
+<% end -%>
+  </table>
+<% end -%>
+<% if item.errors then -%>
+  <h4><%= L.errors %></h4>
+  <p><%- item.errors %></p>
+<% end -%>
+<% if item.see then -%>
+  <p class="see"><%- item.see %></p>
+<% end -%>
+</section>

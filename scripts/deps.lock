@@ -497,3 +497,25 @@ license = "Public-Domain"
 root    = "sqlite-amalgamation-3540000"
 dest    = "src/std/sqlite/deps/sqlite"
 files   = ["sqlite3.c", "sqlite3.h"]
+
+# luna doc's fonts (docs/specs/luna-doc.md): IBM Plex Sans and JetBrains
+# Mono, fontsource's woff2 subsets for Latin and Latin Extended (luna's
+# languages), shipped inside every site with their licence; xmake copies
+# them to lib/luna/doc/fonts/.
+[font_plex_sans]
+version = "5.3.0"
+url     = "https://registry.npmjs.org/@fontsource/ibm-plex-sans/-/ibm-plex-sans-5.3.0.tgz"
+sha256  = "232592af20ae413026cc705fc9c104135fb760432fd710f06a02c39e062d3213"
+license = "OFL-1.1"
+root    = "package"
+dest    = "deps/fonts/plex-sans"
+files   = ["LICENSE => LICENSE-IBM-Plex-Sans.txt", "files/ibm-plex-sans-latin-400-normal.woff2 => .", "files/ibm-plex-sans-latin-ext-400-normal.woff2 => .", "files/ibm-plex-sans-latin-400-italic.woff2 => .", "files/ibm-plex-sans-latin-ext-400-italic.woff2 => .", "files/ibm-plex-sans-latin-600-normal.woff2 => .", "files/ibm-plex-sans-latin-ext-600-normal.woff2 => .", "files/ibm-plex-sans-latin-700-normal.woff2 => .", "files/ibm-plex-sans-latin-ext-700-normal.woff2 => ."]
+
+[font_jetbrains_mono]
+version = "5.3.0"
+url     = "https://registry.npmjs.org/@fontsource/jetbrains-mono/-/jetbrains-mono-5.3.0.tgz"
+sha256  = "1bbea47d1387406da5b6ccc4184cc61eae6851cc0db5c1d9bbd088ea9daa0b4a"
+license = "OFL-1.1"
+root    = "package"
+dest    = "deps/fonts/jetbrains-mono"
+files   = ["LICENSE => LICENSE-JetBrains-Mono.txt", "files/jetbrains-mono-latin-400-normal.woff2 => .", "files/jetbrains-mono-latin-ext-400-normal.woff2 => .", "files/jetbrains-mono-latin-700-normal.woff2 => .", "files/jetbrains-mono-latin-ext-700-normal.woff2 => ."]
