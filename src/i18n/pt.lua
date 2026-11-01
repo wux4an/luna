@@ -33,12 +33,14 @@ return {
   ["Drop-in tools (same arguments as their LLVM/binutils counterparts)"] =
   "Ferramentas embutidas (mesmos argumentos que as do LLVM/binutils)",
   ["Errors"] = "Erros",
+  ["Every documented name"] = "Nomes documentados",
   ["Existing files are never overwritten."] = "Nunca sobrescreve arquivos existentes.",
   ["Extends {types}"] = "Estende {types}",
   ["Fields"] = "Campos",
   ["Format Lua code in luna's style (Luna.toml's [fmt])"] = "Formata código Lua no estilo do luna ([fmt] do Luna.toml)",
   ["Functions"] = "Funções",
   ["Generate the index of a static library"] = "Gera o índice de uma biblioteca estática",
+  ["Guides"] = "Guias",
   ["In a directory it looks for test_*.lua and *_test.lua, recursively and without entering hidden directories; a file given explicitly runs even if it does not match. Each file runs in its own process, as with `luna run`."] =
   "Num diretório procura test_*.lua e *_test.lua, de forma recursiva e sem entrar em diretórios ocultos; um arquivo dado explicitamente roda mesmo sem casar. Cada arquivo roda no seu próprio processo, como com `luna run`.",
   ["Index"] = "Índice",
@@ -65,6 +67,7 @@ return {
   ["Returns nil, a message and a code: {codes}."] = "Retorna nil, uma mensagem e um código: {codes}.",
   ["Run a Lua script, or the project's entry"] = "Executa um script Lua, ou a entrada do projeto",
   ["Run the tests (@std.test)"] = "Roda os testes (@std.test)",
+  ["Search"] = "Buscar",
   ["Search names, text or signatures (string -> integer)"] = "Busque nomes, texto ou assinaturas (string -> integer)",
   ["Search the documentation"] = "Buscar na documentação",
   ["See also: {names}"] = "Veja também: {names}",
@@ -78,6 +81,8 @@ return {
   ["Switch to the light theme"] = "Mudar para o tema claro",
   ["The drop-in tools also answer to their own name: with a symlink `cc -> luna`, `cc hello.c` is the same as `luna cc hello.c`."] =
   "As ferramentas embutidas também respondem pelo próprio nome: com um link `cc -> luna`, `cc hello.c` é o mesmo que `luna cc hello.c`.",
+  ["The search needs JavaScript; the index lists every name."] =
+  "A busca precisa de JavaScript; o índice lista todos os nomes.",
   ["The style is the default of luna (2 spaces, 120 columns, double quotes) with Luna.toml's [fmt] over it: any option of the formatter, by name. See docs/specs/luna-fmt.md."] =
   "O estilo é o do luna (2 espaços, 120 colunas, aspas duplas) com [fmt] do Luna.toml por cima: qualquer opção do formatador, por nome. Ver docs/specs/luna-fmt.md.",
   ["Type"] = "Tipo",
@@ -148,6 +153,7 @@ return {
   ["linking {what} failed (see the error above)"] = "falhou a ligação de {what} (veja o erro acima)",
   ["list every lint: code, name, group, default level"] = "lista cada lint: código, nome, grupo, nível",
   ["luna doc: {count} file(s) in {dir}"] = "luna doc: {count} arquivo(s) em {dir}",
+  ["luna doc: {count} page(s) in {dir}"] = "luna doc: {count} página(s) em {dir}",
   ["luna fmt would change this file from this line on"] = "luna fmt mudaria este arquivo a partir desta linha",
   ["luna fmt: {changed} of {total} file(s) formatted"] = "luna fmt: {changed} de {total} arquivo(s) formatado(s)",
   ["luna fmt: {changed} of {total} file(s) would change"] = "luna fmt: {changed} de {total} arquivo(s) mudaria(m)",
@@ -251,6 +257,7 @@ return {
   "a saída sobrescreveria a entrada ({path}); escolha outra com -o",
   ["the program's entry (default: the project's)"] = "a entrada do programa (padrão: a do projeto)",
   ["the project's entry, restarted on changes"] = "a entrada do projeto, reiniciada ao mudar",
+  ["the project's site, in [doc] output (dist/doc)"] = "o site do projeto, em [doc] output (dist/doc)",
   ["the project, for two targets"] = "o projeto, para dois alvos",
   ["the runtime"] = "o runtime",
   ["the script (default: the project's entry)"] = "o script (padrão: a entrada do projeto)",

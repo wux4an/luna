@@ -33,12 +33,14 @@ return {
   ["Drop-in tools (same arguments as their LLVM/binutils counterparts)"] =
   "Unelte integrate (aceleași argumente ca echivalentele LLVM/binutils)",
   ["Errors"] = "Erori",
+  ["Every documented name"] = "Nume documentate",
   ["Existing files are never overwritten."] = "Nu suprascrie fișiere existente.",
   ["Extends {types}"] = "Extinde {types}",
   ["Fields"] = "Câmpuri",
   ["Format Lua code in luna's style (Luna.toml's [fmt])"] = "Formatează codul Lua în stilul luna ([fmt] din Luna.toml)",
   ["Functions"] = "Funcții",
   ["Generate the index of a static library"] = "Generează indexul unei biblioteci statice",
+  ["Guides"] = "Ghiduri",
   ["In a directory it looks for test_*.lua and *_test.lua, recursively and without entering hidden directories; a file given explicitly runs even if it does not match. Each file runs in its own process, as with `luna run`."] =
   "Într-un director caută test_*.lua și *_test.lua, recursiv și fără a intra în directoare ascunse; un fișier dat explicit rulează chiar dacă nu se potrivește. Fiecare fișier rulează în propriul proces, ca la `luna run`.",
   ["Index"] = "Index",
@@ -65,6 +67,7 @@ return {
   ["Returns nil, a message and a code: {codes}."] = "Întoarce nil, un mesaj și un cod: {codes}.",
   ["Run a Lua script, or the project's entry"] = "Rulează un script Lua, sau intrarea proiectului",
   ["Run the tests (@std.test)"] = "Rulează testele (@std.test)",
+  ["Search"] = "Caută",
   ["Search names, text or signatures (string -> integer)"] = "Caută nume, text sau semnături (string -> integer)",
   ["Search the documentation"] = "Caută în documentație",
   ["See also: {names}"] = "Vezi și: {names}",
@@ -78,6 +81,8 @@ return {
   ["Switch to the light theme"] = "Treci la tema luminoasă",
   ["The drop-in tools also answer to their own name: with a symlink `cc -> luna`, `cc hello.c` is the same as `luna cc hello.c`."] =
   "Uneltele integrate răspund și la propriul nume: cu un link `cc -> luna`, `cc hello.c` e același lucru cu `luna cc hello.c`.",
+  ["The search needs JavaScript; the index lists every name."] =
+  "Căutarea cere JavaScript; indexul listează toate numele.",
   ["The style is the default of luna (2 spaces, 120 columns, double quotes) with Luna.toml's [fmt] over it: any option of the formatter, by name. See docs/specs/luna-fmt.md."] =
   "Stilul e cel al luna (2 spații, 120 coloane, ghilimele duble) cu [fmt] din Luna.toml deasupra: orice opțiune a formatorului, după nume. Vezi docs/specs/luna-fmt.md.",
   ["Type"] = "Tip",
@@ -149,6 +154,7 @@ return {
   ["linking {what} failed (see the error above)"] = "legarea {what} a eșuat (vezi eroarea de sus)",
   ["list every lint: code, name, group, default level"] = "listează fiecare lint: cod, nume, grup, nivel",
   ["luna doc: {count} file(s) in {dir}"] = "luna doc: {count} fișier(e) în {dir}",
+  ["luna doc: {count} page(s) in {dir}"] = "luna doc: {count} pagină(i) în {dir}",
   ["luna fmt would change this file from this line on"] = "luna fmt ar schimba acest fișier de la această linie",
   ["luna fmt: {changed} of {total} file(s) formatted"] = "luna fmt: {changed} din {total} fișiere formatate",
   ["luna fmt: {changed} of {total} file(s) would change"] = "luna fmt: {changed} din {total} fișiere s-ar schimba",
@@ -251,6 +257,7 @@ return {
   "ieșirea ar suprascrie intrarea ({path}); alegeți alta cu -o",
   ["the program's entry (default: the project's)"] = "intrarea programului (implicit: a proiectului)",
   ["the project's entry, restarted on changes"] = "intrarea proiectului, repornită la schimbări",
+  ["the project's site, in [doc] output (dist/doc)"] = "site-ul proiectului, în [doc] output (dist/doc)",
   ["the project, for two targets"] = "proiectul, pentru două ținte",
   ["the runtime"] = "runtime-ul",
   ["the script (default: the project's entry)"] = "scriptul (implicit: intrarea proiectului)",

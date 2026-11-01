@@ -15,6 +15,15 @@ local function project_model(project, private)
   return m
 end
 
+-- A path as luna shows it: from the current directory, or absolute when
+-- it is not under it.
+local function shown(path)
+  local fs = require("@std.fs")
+  local absolute = fs.absolute(path) or path
+  local rel = require("luna.cmd.lib.paths").from_cwd(absolute)
+  return rel:match("^%.%./") and absolute or rel
+end
+
 -- --format md|json: the files, to `-o` (a directory; `-` is stdout).
 local function write_format(m, options, project, title)
   local export = require("luna.cmd.doc.export")
@@ -42,8 +51,72 @@ local function write_format(m, options, project, title)
     if not ok then ui.fail("doc", err, "E0001") end
   end
   io.stdout:write(t("luna doc: {count} file(s) in {dir}", {
-    count = #names, dir = require("luna.cmd.lib.paths").from_cwd(fs.absolute(dir) or dir) }), "\n")
+    count = #names, dir = shown(dir) }), "\n")
   io.stdout:flush()
+end
+
+-- The site: every page and file of luna.cmd.doc.site, written into `dir`;
+-- the files a previous build wrote there and this one does not are
+-- removed (its list, _luna/manifest.txt), nothing else is touched.
+local function write_site(m, dir, opts)
+  local fs = require("@std.fs")
+  local built = require("luna.cmd.doc.site").build(m, opts)
+  local paths = {}
+  for path in pairs(built.files) do paths[#paths + 1] = path end
+  for path in pairs(built.copies) do paths[#paths + 1] = path end
+  table.sort(paths)
+  local manifest = dir .. "/_luna/manifest.txt"
+  local now = {}
+  for _, path in ipairs(paths) do now[path] = true end
+  for old in ((fs.read(manifest) or "") .. "\n"):gmatch("([^\n]*)\n") do
+    if old ~= "" and not now[old] and not old:find("..", 1, true) then fs.remove(dir .. "/" .. old) end
+  end
+  for _, path in ipairs(paths) do
+    local text = built.files[path]
+    if not text then
+      local err
+      text, err = fs.read(built.copies[path])
+      if not text then ui.fail("doc", err, "E0001") end
+    end
+    local target = dir .. "/" .. path
+    if fs.read(target) ~= text then
+      local ok, err = fs.write(target, text, { parents = true, atomic = true })
+      if not ok then ui.fail("doc", err, "E0001") end
+    end
+  end
+  local ok, err = fs.write(manifest, table.concat(paths, "\n") .. "\n", { parents = true, atomic = true })
+  if not ok then ui.fail("doc", err, "E0001") end
+  local pages = 0
+  for _ in pairs(built.files) do pages = pages + 1 end
+  return pages
+end
+
+-- The options of the site of a project (or of @std).
+local function site_options(project, title, out_dir, std, is_std)
+  local fs = require("@std.fs")
+  local doc = project and project.doc or {}
+  local root = project and project.root
+  local opts = {
+    title = doc.title or title,
+    version = is_std and ("luna " .. require("luna.cmd.native").version) or (project and project.package.version),
+    dir = require("luna.internal").prefix() .. "/lib/luna/doc",
+    root = is_std and std.root or root,
+    readme = not is_std and root and fs.is_file(root .. "/README.md") and root .. "/README.md" or nil,
+    guides = not is_std and root and root .. "/" .. (doc.guides or "docs") or nil,
+    std = std,
+    std_url = doc.std_url,
+    source = doc.source,
+    private = doc.private,
+    language = doc.language or "en",
+    logo = doc.logo,
+    favicon = doc.favicon,
+    accent = doc.accent,
+    css = doc.css,
+    fonts = doc.fonts,
+  }
+  -- @std's reference built next to the project's site: its names link there.
+  if not is_std and not opts.std_url and fs.is_file(out_dir .. "/std/index.html") then opts.std_url = "std" end
+  return opts
 end
 
 local function doc(options)
@@ -70,10 +143,16 @@ local function doc(options)
     return write_format(m, options, project, title)
   end
   if not name or name == "@std" then
-    -- An overview, until the site is built here (luna doc's plan, D6).
-    local m = name == "@std" and std or models[1]
-    local title = name == "@std" and "@std" or (project and project.package.name) or "."
-    terminal.overview(m, title, io.stdout)
+    local fs = require("@std.fs")
+    local is_std = name == "@std"
+    local out = options.output or ((project and project.root .. "/" .. project.doc.output) or "dist/doc")
+    local dir = is_std and out .. "/std" or out
+    local m = is_std and std or models[1]
+    local title = is_std and "@std" or (project and project.package.name) or "."
+    m.private = private
+    local pages = write_site(m, dir, site_options(not is_std and project or nil, title, out, std, is_std))
+    io.stdout:write(t("luna doc: {count} page(s) in {dir}", {
+      count = pages, dir = shown(dir) }), "\n")
     io.stdout:flush()
     return
   end
@@ -89,6 +168,7 @@ return cli.command("doc [name]", t("Document the project from its annotated Lua 
   }, function(ctx)
     doc({ name = ctx.args.name, private = ctx.flags.private, format = ctx.flags.format, output = ctx.flags.output })
   end):arg("name", t("a module, function, type or method: greet, greet.hello, User:greeting, fs.read"))
+  :example("luna doc", t("the project's site, in [doc] output (dist/doc)"))
   :example("luna doc greet.hello", t("one function, in the terminal"))
   :example("luna doc fs.read", t("the names of @std too"))
   :example("luna doc --format md", t("Markdown, one file per module, in [doc] output"))

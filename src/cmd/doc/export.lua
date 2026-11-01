@@ -52,7 +52,7 @@ end
 function export.json(m)
   local copy = {}
   for k, v in pairs(m) do
-    if k ~= "names" then copy[k] = v end
+    if k ~= "names" and k ~= "root" and k ~= "private" then copy[k] = v end
   end
   return encode(copy, 0, false) .. "\n"
 end

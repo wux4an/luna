@@ -33,12 +33,14 @@ return {
   ["Drop-in tools (same arguments as their LLVM/binutils counterparts)"] =
   "Eines integrades (mateixos arguments que les seves parelles LLVM/binutils)",
   ["Errors"] = "Errors",
+  ["Every documented name"] = "Noms documentats",
   ["Existing files are never overwritten."] = "Mai sobreescriu fitxers existents.",
   ["Extends {types}"] = "Estén {types}",
   ["Fields"] = "Camps",
   ["Format Lua code in luna's style (Luna.toml's [fmt])"] = "Formata codi Lua a l'estil de luna ([fmt] de Luna.toml)",
   ["Functions"] = "Funcions",
   ["Generate the index of a static library"] = "Genera l'índex d'una biblioteca estàtica",
+  ["Guides"] = "Guies",
   ["In a directory it looks for test_*.lua and *_test.lua, recursively and without entering hidden directories; a file given explicitly runs even if it does not match. Each file runs in its own process, as with `luna run`."] =
   "En un directori cerca test_*.lua i *_test.lua, de manera recursiva i sense entrar als directoris ocults; un fitxer donat explícitament s'executa encara que no coincideixi. Cada fitxer s'executa en el seu procés, com amb `luna run`.",
   ["Index"] = "Índex",
@@ -65,6 +67,7 @@ return {
   ["Returns nil, a message and a code: {codes}."] = "Retorna nil, un missatge i un codi: {codes}.",
   ["Run a Lua script, or the project's entry"] = "Executa un script Lua, o l'entrada del projecte",
   ["Run the tests (@std.test)"] = "Executa les proves (@std.test)",
+  ["Search"] = "Cerca",
   ["Search names, text or signatures (string -> integer)"] = "Cerca noms, text o signatures (string -> integer)",
   ["Search the documentation"] = "Cerca a la documentació",
   ["See also: {names}"] = "Vegeu també: {names}",
@@ -78,6 +81,8 @@ return {
   ["Switch to the light theme"] = "Canvia al tema clar",
   ["The drop-in tools also answer to their own name: with a symlink `cc -> luna`, `cc hello.c` is the same as `luna cc hello.c`."] =
   "Les eines integrades també responen al seu propi nom: amb un enllaç `cc -> luna`, `cc hello.c` és el mateix que `luna cc hello.c`.",
+  ["The search needs JavaScript; the index lists every name."] =
+  "La cerca necessita JavaScript; l'índex llista tots els noms.",
   ["The style is the default of luna (2 spaces, 120 columns, double quotes) with Luna.toml's [fmt] over it: any option of the formatter, by name. See docs/specs/luna-fmt.md."] =
   "L'estil és el de luna (2 espais, 120 columnes, cometes dobles) amb [fmt] de Luna.toml a sobre: qualsevol opció del formatador, pel nom. Vegeu docs/specs/luna-fmt.md.",
   ["Type"] = "Tipus",
@@ -147,6 +152,7 @@ return {
   ["linking {what} failed (see the error above)"] = "ha fallat l'enllaç de {what} (vegeu l'error)",
   ["list every lint: code, name, group, default level"] = "llista cada lint: codi, nom, grup, nivell",
   ["luna doc: {count} file(s) in {dir}"] = "luna doc: {count} fitxer(s) a {dir}",
+  ["luna doc: {count} page(s) in {dir}"] = "luna doc: {count} pàgina(es) a {dir}",
   ["luna fmt would change this file from this line on"] = "luna fmt canviaria aquest fitxer des d'aquesta línia",
   ["luna fmt: {changed} of {total} file(s) formatted"] = "luna fmt: {changed} de {total} fitxer(s) formatat(s)",
   ["luna fmt: {changed} of {total} file(s) would change"] = "luna fmt: {changed} de {total} fitxer(s) canviaria(n)",
@@ -250,6 +256,7 @@ return {
   "la sortida sobreescriuria l'entrada ({path}); trieu-ne una altra amb -o",
   ["the program's entry (default: the project's)"] = "l'entrada del programa (per defecte: la del projecte)",
   ["the project's entry, restarted on changes"] = "l'entrada del projecte, reiniciada en canviar",
+  ["the project's site, in [doc] output (dist/doc)"] = "el lloc del projecte, a [doc] output (dist/doc)",
   ["the project, for two targets"] = "el projecte, per a dos objectius",
   ["the runtime"] = "el runtime",
   ["the script (default: the project's entry)"] = "el script (per defecte: l'entrada del projecte)",

@@ -8,7 +8,7 @@ local function project_model(name)
   local root = assert(config.find("tests/doc/fixtures/" .. name))
   local project = assert(config.load(root))
   local m = assert(model.build({ project = project }))
-  m.names = nil -- checked below, not in the snapshot
+  m.names, m.root = nil, nil -- checked below, and a path of this machine
   return m
 end
 

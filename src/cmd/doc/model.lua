@@ -227,7 +227,9 @@ end
 function model.from_raw(raw, opts)
   local root = opts.root
   local lines_of = lines_reader()
-  local out = { model = model.VERSION, modules = {}, types = {} }
+  -- `root` is for luna's own use (reading the files); --format json leaves
+  -- it out, as an absolute path would break the same bytes everywhere.
+  local out = { model = model.VERSION, modules = {}, types = {}, root = root }
   for _, rawmod in ipairs(raw.modules) do
     local file = relative(root, rawmod.file)
     local name = opts.module_name and opts.module_name(file) or model.module_name(file, opts.dirs)

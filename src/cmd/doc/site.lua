@@ -1,12 +1,16 @@
--- luna doc's site (docs/specs/luna-doc.md): the model as HTML pages, from
--- @std.template views (src/cmd/doc/site/*.lt, installed in lib/luna/doc/)
--- with the docs' Markdown rendered by luna.cmd.doc.html. Pages are flat
--- files at the site's root, named after their module or type, with an
--- anchor per item (its path).
+-- luna doc's site (docs/specs/luna-doc.md): the model as a directory of
+-- static pages, from @std.template views (src/cmd/doc/site/*.lt, installed
+-- in lib/luna/doc/) with the docs' Markdown rendered by luna.cmd.doc.html:
+-- the home page (the README), guides (docs/*.md), a page per module and
+-- per type with an anchor per item (its path), the index of every name,
+-- the sources, and the search page. Pages sit at the site's root, the
+-- sources under source/; every link is relative, so the site works from
+-- any host or from the disk.
+local fs = require("@std.fs")
 local html = require("luna.cmd.doc.html")
 local md = require("luna.cmd.doc.markdown")
 local model = require("luna.cmd.doc.model")
-local t = require("luna.cmd.lib.i18n")
+local base_t = require("luna.cmd.lib.i18n")
 
 local site = {}
 
@@ -22,8 +26,8 @@ function site.file_of(name)
   return (name:gsub("^@", ""):gsub("[^%w%._-]", "_")) .. ".html"
 end
 
--- The interface's texts (the site's language is luna's catalogs').
-local function labels()
+-- The interface's texts, in the site's language.
+local function labels(t)
   return {
     skip = t("Skip to the content"),
     menu = t("Menu"),
@@ -56,6 +60,10 @@ local function labels()
     alias = t("alias"),
     enum = t("enum"),
     program = t("program"),
+    guides = t("Guides"),
+    everything = t("Every documented name"),
+    search_page = t("Search"),
+    no_script = t("The search needs JavaScript; the index lists every name."),
   }
 end
 
@@ -69,18 +77,53 @@ local function views(dir)
   return out
 end
 
----The pages of a model: `{[file] = html}` for every module and type.
----`opts`: `title`, `version`, `dir` (lib/luna/doc), `std` (@std's model,
----for links to it), `std_url` (where they go), `source` (a URL with
----`{path}` and `{line}`, else the site's source pages), `private`,
----`language`, the site's look (`logo`, `favicon`, `accent`, `css`,
----`fonts_system`).
+-- The guides of `dir` (*.md, any depth, index.md aside): `{file, title,
+-- order, page, body}` sorted by order then title.
+local function guides_of(dir)
+  local list = {}
+  if not dir or not fs.is_dir(dir) then return list end
+  for entry in fs.walk(dir, { hidden = false }) do
+    if entry.type == "file" and entry.name:match("%.md$") then
+      local rel = entry.path:sub(#dir + 2)
+      if rel ~= "index.md" then
+        local text = fs.read(entry.path) or ""
+        local meta, body = require("@std.markdown").frontmatter(text)
+        meta = type(meta) == "table" and meta or {}
+        local title = type(meta.title) == "string" and meta.title or body:match("^#%s+([^\n]+)")
+          or (rel:gsub("%.md$", ""))
+        list[#list + 1] = {
+          file = rel,
+          title = title,
+          order = type(meta.order) == "number" and meta.order or math.huge,
+          page = "guide." .. rel:gsub("%.md$", ""):gsub("/", ".") .. ".html",
+          body = body,
+        }
+      end
+    end
+  end
+  table.sort(list, function(a, b)
+    if a.order ~= b.order then return a.order < b.order end
+    return a.title < b.title
+  end)
+  return list
+end
+
+---The site of a model: `files` (`{[path] = text}`, every page) and
+---`copies` (`{[path] = source file}`: the CSS, the script, the fonts, the
+---project's logo, favicon and CSS). `opts`: `title`, `version`, `dir`
+---(lib/luna/doc), `root` (the project's, for its files), `readme`,
+---`guides` (a directory, absolute), `std` (@std's model, for links to
+---it), `std_url`, `source` (a URL with `{path}` and `{line}`, else the
+---site's source pages), `private`, `language`, and the look: `logo`,
+---`favicon`, `accent`, `css`, `fonts` ("luna" or "system").
 ---@param m table
 ---@param opts table
----@return table<string, string>
-function site.pages(m, opts)
-  local L = labels()
+---@return {files: table<string, string>, copies: table<string, string>}
+function site.build(m, opts)
+  local t = base_t.at(opts.language or "en")
+  local L = labels(t)
   local v = views(opts.dir)
+  local guides = guides_of(opts.guides)
   local owner = {}
   for _, mod in ipairs(m.modules) do
     owner[mod.name] = mod.name
@@ -94,7 +137,7 @@ function site.pages(m, opts)
       for _, item in ipairs(list) do owner[item.path] = ty.name end
     end
   end
-  -- A path's link: its page, and its anchor for an item.
+  -- A path's link from the root: its page, and its anchor for an item.
   local function href(path)
     local page = owner[path]
     if page then return site.file_of(page) .. (page == path and "" or "#" .. path) end
@@ -104,11 +147,11 @@ function site.pages(m, opts)
   local function resolver(scope)
     return function(name)
       local entry = model.lookup(m, name, scope)
-      if entry then return href(entry.path) end
+      if entry and href(entry.path) then return href(entry.path) end
       local std = opts.std and model.lookup(opts.std, name)
       if std and opts.std_url then
-        return opts.std_url:gsub("/$", "") .. "/" .. site.file_of(std.path:match("^(@std%.[%w_]+)") or std.path)
-          .. "#" .. std.path
+        local mod = std.path:match("^(@std%.[%w_]+)") or std.path
+        return (opts.std_url:gsub("/$", "")) .. "/" .. site.file_of(mod) .. "#" .. std.path
       end
       return nil
     end
@@ -120,6 +163,9 @@ function site.pages(m, opts)
       return { href = (opts.source:gsub("{path}", thing.file):gsub("{line}", tostring(line))), text = L.source }
     end
     return { href = "source/" .. thing.file .. ".html#L" .. line, text = L.source }
+  end
+  local function visible(item)
+    return not item.private or opts.private
   end
 
   local function card(item, scope)
@@ -134,14 +180,15 @@ function site.pages(m, opts)
     if item.see then
       local list = {}
       for i, s in ipairs(item.see) do
-        local target = not s:match("^%a+://") and resolve(s)
-        list[i] = s:match("^%a+://") and ('<a href="' .. html.escape(s) .. '">' .. html.escape(s) .. "</a>")
+        local url = s:match("^%a+://")
+        local target = not url and resolve(s)
+        list[i] = url and ('<a href="' .. html.escape(s) .. '">' .. html.escape(s) .. "</a>")
           or (target and ('<a class="mono" href="' .. html.escape(target) .. '">' .. html.escape(s) .. "</a>"))
           or ("<code>" .. html.escape(s) .. "</code>")
       end
       see = t("See also: {names}", { names = table.concat(list, ", ") })
     end
-    local errors = item.signature and md.errors(item.signature)
+    local errors = item.signature and md.errors(item.signature, t)
     return v.item({
       item = {
         id = item.path,
@@ -162,31 +209,36 @@ function site.pages(m, opts)
     })
   end
 
-  -- The sidebar: the modules, then the types of the page's module.
+  -- The sidebar: the guides, the programs, the modules, then the types
+  -- of the page's module.
   local function nav(current, module_name)
-    local modules, programs, types = {}, {}, {}
+    local guide_links, modules, programs, types = {}, {}, {}, {}
+    for _, g in ipairs(guides) do
+      guide_links[#guide_links + 1] = { href = g.page, text = g.title, current = g.page == current }
+    end
     for _, mod in ipairs(m.modules) do
       local list = mod.kind == "program" and programs or modules
       list[#list + 1] = { href = site.file_of(mod.name), text = mod.name, mono = true, current = mod.name == current }
     end
     for _, ty in ipairs(m.types) do
-      if ty.module == module_name then
+      if module_name and ty.module == module_name then
         types[#types + 1] = { href = site.file_of(ty.name), text = ty.name, mono = true, current = ty.name == current }
       end
     end
     local groups = {}
+    if #guide_links > 0 then groups[#groups + 1] = { title = L.guides, links = guide_links } end
     if #programs > 0 then groups[#groups + 1] = { title = L.programs, links = programs } end
     if #modules > 0 then groups[#groups + 1] = { title = L.modules, links = modules } end
     if #types > 0 then groups[#groups + 1] = { title = L.types, links = types } end
     return groups
   end
 
-  local function rows(items, scope)
+  local function rows(items, scope, link_of)
     local out = {}
     for _, item in ipairs(items) do
-      if not item.private or opts.private then
+      if visible(item) then
         out[#out + 1] = {
-          href = "#" .. item.path,
+          href = link_of and link_of(item) or "#" .. item.path,
           text = item.path,
           summary = raw(html.inline(item.summary or "", { resolve = resolver(scope) })),
           deprecated = item.deprecated and true or nil,
@@ -196,27 +248,30 @@ function site.pages(m, opts)
     return out
   end
 
-  local function page(title, current, module_name, body, toc)
+  local function page(title, current, module_name, body, toc, base)
     return v.layout({
       lang = opts.language or "en",
-      title = title .. " — " .. opts.title,
+      base = base or "",
+      title = title == opts.title and title or title .. " — " .. opts.title,
       site = {
         title = opts.title,
         version = opts.version,
         logo = opts.logo,
-        favicon = opts.favicon,
+        favicon = opts.favicon or opts.logo,
         accent = opts.accent,
-        fonts_system = opts.fonts_system,
+        fonts_system = opts.fonts == "system",
         css = opts.css,
       },
       L = L,
       nav = nav(current, module_name),
-      toc = toc,
+      toc = toc or {},
       body = raw(body),
     })
   end
 
-  local pages = {}
+  local files = {}
+
+  -- A page per module.
   for _, mod in ipairs(m.modules) do
     local cards, toc, groups = {}, {}, {}
     local function group(id, title, items)
@@ -225,7 +280,7 @@ function site.pages(m, opts)
       groups[#groups + 1] = { id = id, title = title, rows = list }
       toc[#toc + 1] = { href = "#" .. id, text = title }
       for _, item in ipairs(items) do
-        if not item.private or opts.private then
+        if visible(item) then
           cards[#cards + 1] = raw(card(item, mod.name))
           toc[#toc + 1] = { href = "#" .. item.path, text = item.path, mono = true }
         end
@@ -270,21 +325,19 @@ function site.pages(m, opts)
         cards = cards,
       },
     })
-    pages[site.file_of(mod.name)] = page(mod.name, mod.name, mod.name, body, toc)
+    files[site.file_of(mod.name)] = page(mod.name, mod.name, mod.name, body, toc)
   end
+
+  -- A page per type.
   for _, ty in ipairs(m.types) do
     local cards, toc, groups = {}, {}, {}
     local function group(id, title, items, with_cards)
-      local list = rows(items, ty.name)
+      local list = rows(items, ty.name, not with_cards and function() return "#" .. id end or nil)
       if #list == 0 then return end
-      -- Without cards (fields), a row links to its section.
-      if not with_cards then
-        for _, row in ipairs(list) do row.href = "#" .. id end
-      end
       groups[#groups + 1] = { id = id, title = title, rows = list }
       toc[#toc + 1] = { href = "#" .. id, text = title }
       for _, item in ipairs(with_cards and items or {}) do
-        if not item.private or opts.private then
+        if visible(item) then
           cards[#cards + 1] = raw(card(item, ty.name))
           toc[#toc + 1] = { href = "#" .. item.path, text = item.path, mono = true }
         end
@@ -318,9 +371,152 @@ function site.pages(m, opts)
         cards = cards,
       },
     })
-    pages[site.file_of(ty.name)] = page(ty.name, ty.name, ty.module, body, toc)
+    files[site.file_of(ty.name)] = page(ty.name, ty.name, ty.module, body, toc)
   end
-  return pages
+
+  -- A table of rows, as page.lt writes its groups.
+  local function groups_html(groups)
+    return v.page({ page = { crumbs = {}, name = "", kind = "", actions = {}, doc = "", groups = groups, cards = {} } })
+      :gsub('^<div class="crumbs"></div>\n<div class="title">.-</div>\n<div class="doc"></div>\n', "")
+  end
+
+  -- The home page: the README (or the guides' index.md), then the modules.
+  do
+    local intro = opts.readme and fs.read(opts.readme)
+      or (opts.guides and fs.read(opts.guides .. "/index.md")) or ("# " .. opts.title .. "\n")
+    local _, intro_body = require("@std.markdown").frontmatter(intro)
+    local groups, programs, modules = {}, {}, {}
+    for _, mod in ipairs(m.modules) do
+      local row = {
+        href = site.file_of(mod.name),
+        text = mod.name,
+        summary = raw(html.inline(mod.summary or "", { resolve = resolver(nil) })),
+      }
+      if mod.kind == "program" then programs[#programs + 1] = row else modules[#modules + 1] = row end
+    end
+    if #programs > 0 then groups[#groups + 1] = { id = "programs", title = L.programs, rows = programs } end
+    if #modules > 0 then groups[#groups + 1] = { id = "modules", title = L.modules, rows = modules } end
+    local body = '<div class="doc">' .. html.render(intro_body, { resolve = resolver(nil) }) .. "</div>\n"
+      .. groups_html(groups)
+    files["index.html"] = page(opts.title, "index.html", nil, body)
+  end
+
+  -- The guides.
+  for _, g in ipairs(guides) do
+    local body = '<div class="doc">' .. html.render(g.body, { resolve = resolver(nil) }) .. "</div>\n"
+    files[g.page] = page(g.title, g.page, nil, body)
+  end
+
+  -- Every name, A to Z.
+  do
+    local all = {}
+    local function add(entry) all[#all + 1] = entry end
+    for _, mod in ipairs(m.modules) do
+      add({ path = mod.name, summary = mod.summary, link = site.file_of(mod.name) })
+      for _, list in ipairs({ mod.functions, mod.values }) do
+        for _, item in ipairs(list) do
+          if visible(item) then
+            add({ path = item.path, summary = item.summary, link = href(item.path), deprecated = item.deprecated })
+          end
+        end
+      end
+    end
+    for _, ty in ipairs(m.types) do
+      add({ path = ty.name, summary = ty.summary, link = site.file_of(ty.name) })
+      for _, item in ipairs(ty.methods) do
+        if visible(item) then
+          add({ path = item.path, summary = item.summary, link = href(item.path), deprecated = item.deprecated })
+        end
+      end
+    end
+    table.sort(all, function(a, b)
+      local x, y = a.path:lower():gsub("^@", ""), b.path:lower():gsub("^@", "")
+      if x ~= y then return x < y end
+      return a.path < b.path
+    end)
+    local letters, current = {}, nil
+    for _, entry in ipairs(all) do
+      local letter = entry.path:gsub("^@", ""):sub(1, 1):upper()
+      if letter ~= current then
+        current = letter
+        letters[#letters + 1] = { id = "letter-" .. letter, title = letter, rows = {} }
+      end
+      local list = letters[#letters].rows
+      list[#list + 1] = {
+        href = entry.link,
+        text = entry.path,
+        deprecated = entry.deprecated and true or nil,
+        summary = raw(html.inline(entry.summary or "", { resolve = resolver(nil) })),
+      }
+    end
+    local toc = {}
+    for _, l in ipairs(letters) do toc[#toc + 1] = { href = "#" .. l.id, text = l.title } end
+    local body = '<div class="crumbs"><a href="index.html">' .. html.escape(opts.title) .. "</a> / "
+      .. html.escape(L.index) .. '</div>\n<div class="title"><h1>' .. html.escape(L.everything) .. "</h1></div>\n"
+      .. groups_html(letters)
+    files["all.html"] = page(L.index, "all.html", nil, body, toc)
+  end
+
+  -- The search page (its results come from the script).
+  files["search.html"] = page(L.search_page, "search.html", nil,
+    '<div class="title"><h1>' .. html.escape(L.search_page) .. "</h1></div>\n"
+    .. '<div id="results" role="region" aria-live="polite"></div>\n'
+    ..
+    "<noscript><p>" ..
+    html.escape(L.no_script) .. ' <a href="all.html">' .. html.escape(L.index) .. "</a></p></noscript>\n")
+
+  -- The sources, line by line, each line an anchor.
+  if not opts.source then
+    local seen = {}
+    local function add_source(file)
+      if not file or seen[file] then return end
+      seen[file] = true
+      local text = opts.root and fs.read(opts.root .. "/" .. file)
+      if not text then return end
+      local path = "source/" .. file .. ".html"
+      local base = ("../"):rep(select(2, path:gsub("/", "")))
+      local out = { '<div class="title"><h1>' .. html.escape(file) .. '</h1></div>\n<pre class="code lua source"><code>' }
+      local lines = html.lua_lines((text:gsub("\n$", "")))
+      for i, line in ipairs(lines) do
+        out[#out + 1] = '<span class="line" id="L' .. i .. '"><a class="n" href="#L' .. i .. '">' .. i .. "</a>"
+          .. line .. "</span>"
+      end
+      out[#out + 1] = "</code></pre>\n"
+      files[path] = page(file, path, nil, table.concat(out), nil, base)
+    end
+    for _, mod in ipairs(m.modules) do add_source(mod.file) end
+    for _, ty in ipairs(m.types) do add_source(ty.file) end
+  end
+
+  -- What is copied: luna's CSS, script and fonts, the project's files.
+  local copies = {
+    ["_luna/site.css"] = opts.dir .. "/site.css",
+    ["_luna/site.js"] = opts.dir .. "/site.js",
+  }
+  if opts.fonts ~= "system" then
+    for _, name in ipairs(fs.list(opts.dir .. "/fonts") or {}) do
+      copies["_luna/fonts/" .. name] = opts.dir .. "/fonts/" .. name
+    end
+  end
+  for _, key in ipairs({ "logo", "favicon", "css" }) do
+    if opts[key] and opts.root then copies[opts[key]] = opts.root .. "/" .. opts[key] end
+  end
+  return { files = files, copies = copies }
+end
+
+---The pages of modules and types only (`site.build`'s files).
+---@param m table
+---@param opts table
+---@return table<string, string>
+function site.pages(m, opts)
+  local out = {}
+  for name, text in pairs(site.build(m, opts).files) do
+    if not name:match("^source/") and name ~= "index.html" and name ~= "all.html" and name ~= "search.html"
+      and not name:match("^guide%.") then
+      out[name] = text
+    end
+  end
+  return out
 end
 
 return site
