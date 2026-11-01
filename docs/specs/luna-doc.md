@@ -546,9 +546,49 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
 2. Whether the editor (luna lsp) shows `doctest-failed`. Running every
    example while typing is costly. Proposed: only on save, and only for
    the file saved.
-3. Whether luna's new annotations (`@since`, `@example`, `@keyword`)
-   pass LuaLS quietly. To be checked in the first task: if LuaLS warns
-   about unknown tags, luna's plugin declares them.
+
+## What the spike found (D1, 2026-10-31)
+
+- **The hook works.**
+  - LuaLS's `--doc` with luna's settings and `Lua.docScriptPath`
+    pointing at luna's script loads the workspace, with luna's plugin
+    and @std.
+  - The script replaces `gatherGlobals`, `makeDocs` and
+    `serializeAndExport`.
+  - LuaLS joins the path to the documented directory's absolute path
+    as a string: a script elsewhere is written `/` +
+    `../` × (the directory's depth) + its absolute path.
+- **A module's value** is the expression of the main chunk's `return`
+  (`ast.returns[1][1]`). `vm.getFields` gives its fields, with their
+  inferred types (`vm.getInfer(…):view()`), docs, positions, visibility
+  and deprecation, and functions' labels, arguments and returns.
+- **Shapes found on fixtures**, each to be handled by the model (D2):
+  - a table module;
+  - a class (its fields include the parent's, and they are to be told
+    apart by where they are declared);
+  - a function module (`return function …`: its label is the module's
+    call);
+  - `setmetatable(M, {__call = …})` (the call's arguments are to be
+    read);
+  - a field set to a local function (`M.twice = helper`: its value is
+    to be followed to the function);
+  - metamethods that are fields (`__index`: to be listed as
+    metamethods, not members).
+- **Docs.** `core.hover.description` renders the parameters' docs into
+  the text; the model is to take the raw comment and the parameters'
+  docs apart (the `@param` and `@return` nodes bound to the function).
+- **Unknown tags** (`@since`, `@keyword`) pass LuaLS quietly: no
+  warning at any level (open question 3, closed).
+- **Doc lints exist in LuaLS:** `incomplete-signature-doc`,
+  `missing-local-export-doc` and `missing-global-doc` (pedantic, L6009…)
+  already report missing `@param`/`@return`. The `doc` group takes
+  them over under its names and levels instead of duplicating them.
+- **Time:** luna's whole `src/std` (113 files, 1186 items, 779 with
+  docs) takes 10 s on three cores, under the 30 s of success
+  criterion 1. A project of four files takes 3 s, mostly loading @std.
+- **Found on the way**, fixed apart: a relative `LUNA_CACHE_DIR` made
+  LuaLS, started in another directory, lose its built-in definitions
+  (false `undefined-global` for `setmetatable`).
 
 ## Decisions
 
