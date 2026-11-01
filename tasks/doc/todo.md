@@ -1,7 +1,7 @@
 # Todo: `luna doc`
 
 - [x] **D1: spike** (docScriptPath, module returns walked, model's first shape, unknown tags, time on src/std)
-- [ ] **D2: the model** (luals.doc, names, privacy, links, cache, [doc] schema)
+- [x] **D2: the model** (luals.doc, names, privacy, links, cache, [doc] schema)
 - [ ] **D3: the terminal** (luna doc <name>, suggestions, pipe, the command)
 - [ ] **D4: Markdown and JSON** (--format md|json)
 - [ ] Checkpoint A: the user tries luna doc <name>

@@ -116,6 +116,7 @@ return {
   "torna erro um lint, código ou grupo (-D warnings: todo aviso)",
   ["module not found: {name}"] = "módulo não encontrado: {name}",
   ["must be MAJOR.MINOR.PATCH (e.g. 0.1.0)"] = "deve ser MAJOR.MINOR.PATCH (ex.: 0.1.0)",
+  ["must be a colour as #rrggbb"] = "deve ser uma cor #rrggbb",
   ["must be a relative path inside the project, without . or .. components"] =
   "deve ser um caminho relativo dentro do projeto, sem componentes . ou ..",
   ["must be a string"] = "deve ser um texto",
@@ -123,6 +124,8 @@ return {
   ["must be a whole number of seconds, 0 or more"] = "deve ser um número inteiro de segundos, 0 ou mais",
   ["must be a whole number, 0 or more"] = "deve ser um número inteiro, 0 ou mais",
   ["must be an array of strings"] = "deve ser um array de textos",
+  ["must be luna or system"] = "deve ser luna ou system",
+  ["must be one of en, es, pt, fr, it, ro, ca"] = "deve ser en, es, pt, fr, it, ro ou ca",
   ["must be speed, size or debug"] = "deve ser speed, size ou debug",
   ["must match [a-z][a-z0-9_-]* (at most 64 characters)"] = "deve casar com [a-z][a-z0-9_-]* (máximo 64 caracteres)",
   ["native module not installed: @std.{name} (missing {path})"] =
@@ -227,6 +230,7 @@ return {
   "{count} erro(s) de lint no programa: corrija, ou use --no-lint",
   ["{count} lint warning(s) in the program: `luna lint` shows them"] =
   "{count} aviso(s) de lint no programa: `luna lint` os mostra",
+  ["{key}: must be a URL (https://…)"] = "{key}: deve ser uma URL (https://…)",
   ["{key}: must be a whole number from 1 to 10000"] = "{key}: deve ser um inteiro de 1 a 10000",
   ["{key}: must be allow, warn or deny"] = "{key}: deve ser allow, warn ou deny",
   ["{key}: must be keep or a whole number of spaces up to 10000"] =

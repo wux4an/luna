@@ -24,6 +24,7 @@ tests/
 ├── lint/             error codes, luna --explain, luna lint            → suite lint
 ├── fmt/              luna fmt                                          → suite fmt
 ├── lsp/              luna lsp, through an LSP client (lib/client.lua)  → suite lsp
+├── doc/              luna doc: the model (snapshots), outputs, doctests → suite doc
 ├── luals/            LuaLS as luna compiles and installs it          → suite luals
 │   ├── luals_test.lua  version, --check, its formatter, no host paths
 │   └── fixtures/
@@ -72,6 +73,7 @@ and before pushing.
 | `src/cmd/diagnostics/`, `src/cmd/explain/` | build, lint |
 | `src/cmd/fmt/` | build, fmt, lsp |
 | `src/cmd/lsp/` | build, lsp |
+| `src/cmd/doc/` | build, doc |
 | `scripts/xmake/luals.lua` | luals |
 | `tests/<suite>/…` | that suite |
 | `docs/`, `tasks/`, `*.md` | nothing |

@@ -1,0 +1,376 @@
+-- luna doc's model (docs/specs/luna-doc.md): what a project documents, as
+-- every output (terminal, site, Markdown, JSON) reads it. LuaLS gives the
+-- values, types and lines (src/luals/doc.lua, through luals.doc); here
+-- the comments are read from the files (luna.cmd.doc.comments), modules
+-- get their names as `luna run` finds them, private things are marked,
+-- names are indexed, and `` [`name`] `` links are resolved.
+local fs = require("@std.fs")
+local comments = require("luna.cmd.doc.comments")
+
+local model = {}
+
+-- The model's version (`--format json` gives it as it is).
+model.VERSION = 1
+
+-- A path relative to `root`.
+local function relative(root, file)
+  if file:sub(1, #root + 1) == root .. "/" then return file:sub(#root + 2) end
+  return file
+end
+
+-- Lines of a file, read once.
+local function lines_reader()
+  local cache = {}
+  return function(file)
+    local lines = cache[file]
+    if not lines then
+      lines = {}
+      for line in ((fs.read(file) or "") .. "\n"):gmatch("([^\n]*)\n") do lines[#lines + 1] = (line:gsub("\r$", "")) end
+      cache[file] = lines
+    end
+    return lines
+  end
+end
+
+---A module's name from its file: relative to the deepest of `dirs` that
+---holds it (where `require` finds modules: the entry's directory and its
+---lib/), `/` as `.`; nil for a file under none of them.
+---@param file string relative to the root
+---@param dirs string[] relative to the root ("" for the root)
+---@return string?
+function model.module_name(file, dirs)
+  if not file:match("%.lua$") then return nil end
+  local best
+  for _, dir in ipairs(dirs) do
+    local prefix = dir == "" and "" or dir .. "/"
+    if file:sub(1, #prefix) == prefix and (not best or #dir > #best) then best = dir end
+  end
+  if not best then return nil end
+  local prefix = best == "" and "" or best .. "/"
+  return (file:sub(#prefix + 1, -5):gsub("/", "."))
+end
+
+---The model of a project (`project`, a loaded Luna.toml) or of a
+---directory without one (`dir`): LuaLS with luna lint's settings, then
+---model.from_raw. nil and a message (and a code) when LuaLS cannot run.
+---@param opts {project?: table, dir?: string, language?: string, timeout?: number}
+---@return table? model
+---@return string? message
+---@return string? code
+function model.build(opts)
+  local project = opts.project
+  local root = project and project.root or fs.realpath(opts.dir or ".")
+  if not root then
+    return nil, require("luna.cmd.lib.i18n")("cannot read {path}", { path = tostring(opts.dir) }), "E0001"
+  end
+  local entry = project and project.build and project.build.entry or nil
+  local entry_dir = entry and (entry:match("^(.*)/[^/]*$") or "") or ""
+  local dirs = { entry_dir, entry_dir == "" and "lib" or entry_dir .. "/lib" }
+  local options = require("luna.cmd.lint.engine").luals_options(
+    { levels = {}, project = project, language = opts.language }, root)
+  options.timeout = opts.timeout
+  local raw, err = require("luna.cmd.lib.luals").doc(root, options)
+  if not raw then return nil, err, "E0002" end
+  return model.from_raw(raw, { root = root, dirs = dirs, entry = entry, exclude = project and project.doc.exclude })
+end
+
+-- Whether a name is private: `_name` (not a metamethod), or marked.
+local function is_private(name, raw_visible, doc)
+  if doc.visibility == "private" or doc.visibility == "package" or doc.visibility == "protected" then return true end
+  if raw_visible and raw_visible ~= "public" then return true end
+  return type(name) == "string" and name:match("^_") ~= nil and not name:match("^__")
+end
+
+-- A metamethod's name.
+local function is_metamethod(name)
+  return type(name) == "string" and name:match("^__%l") ~= nil
+end
+
+-- LuaLS's label without its "(method) " prefix.
+local function clean_label(label)
+  return label and (label:gsub("^%(method%) ", ""))
+end
+
+-- A signature: LuaLS's types, the comment's names and descriptions, under
+-- the name it is documented by (`path`): a method's `self` and a
+-- `__call`'s first argument (the table called) are not parameters.
+local function signature(func, doc, path, how)
+  if not func then return nil end
+  local params = {}
+  for i, a in ipairs(func.args or {}) do
+    if not ((how == "method" and a.name == "self") or (how == "call" and i == 1)) then
+      local d = doc.params[a.name] or {}
+      params[#params + 1] = {
+        name = a.name,
+        type = a.type,
+        doc = d.doc,
+        optional = d.optional or (a.type or ""):match("%?$") ~= nil,
+      }
+    end
+  end
+  local returns = {}
+  for i, r in ipairs(func.returns or {}) do
+    local d = doc.returns[i] or {}
+    returns[i] = { type = r.type, name = d.name, doc = d.doc }
+  end
+  -- LuaLS's label from its parameters on: `(x: integer)\n  -> string`.
+  -- (LuaLS's label of a `__call`, as a method's, has no first argument.)
+  local rest = (clean_label(func.label) or ""):match("^[^(]*(%(.*)$") or "()"
+  return {
+    label = (how == "method" and "" or "function ") .. path .. rest,
+    params = params,
+    returns = returns,
+    async = func.async or doc.async or nil,
+    nodiscard = doc.nodiscard or nil,
+    overloads = #doc.overloads > 0 and doc.overloads or nil,
+  }
+end
+
+-- What an item's comment gives the item.
+local function apply_doc(item, doc)
+  item.doc = doc.prose
+  item.summary = comments.summary(doc.prose)
+  item.since = doc.since
+  item.keywords = #doc.keywords > 0 and doc.keywords or nil
+  item.see = #doc.see > 0 and doc.see or nil
+  item.examples = #doc.examples > 0 and doc.examples or nil
+  if doc.deprecated then item.deprecated = doc.deprecated end
+end
+
+-- An item of a module or a type, from a raw field.
+local function item_of(field, owner, sep, root, lines_of, own_class)
+  local file = field.file
+  local lines = lines_of(file)
+  local block = comments.block(lines, field.line or 1)
+  if #block == 0 and field.func and field.func.line and field.func.line ~= field.line then
+    -- `M.twice = helper`: the comment of `local function helper`.
+    block = comments.block(lines, field.func.line)
+  end
+  local doc = comments.parse(block)
+  -- A `---@field`'s docs are the rest of its line.
+  if field.kind == "doc.field" then doc = comments.parse({ field.doc or "" }) end
+  local kind = field.func and (field.kind == "setmethod" and "method" or "function")
+    or (field.kind == "doc.field" and "field" or "value")
+  local path = owner .. (kind == "method" and ":" or sep) .. tostring(field.name)
+  local item = {
+    name = field.name,
+    path = path,
+    kind = kind,
+    file = relative(root, file),
+    line = field.line,
+    type = not field.func and field.type or nil,
+    signature = signature(field.func, doc, path, kind),
+    private = is_private(field.name, field.visible, doc) or nil,
+    deprecated = field.deprecated or nil,
+  }
+  apply_doc(item, doc)
+  if field.owner and own_class and field.owner ~= own_class then item.from = field.owner end
+  return item
+end
+
+-- Items sorted by name.
+local function sort_items(list)
+  table.sort(list, function(a, b) return tostring(a.name) < tostring(b.name) end)
+end
+
+-- A type of a module (a class, an alias, an enum).
+local function type_of(raw, module_name, file, root, lines_of)
+  local lines = lines_of(file)
+  local doc = comments.parse(comments.block(lines, raw.line or 1))
+  local t = {
+    name = raw.name,
+    kind = raw.kind,
+    module = module_name,
+    file = relative(root, file),
+    line = raw.line,
+    parents = raw.parents and #raw.parents > 0 and raw.parents or nil,
+    alias = raw.type,
+    fields = {},
+    methods = {},
+    metamethods = {},
+  }
+  apply_doc(t, doc)
+  for _, field in ipairs(raw.members or {}) do
+    if field.name ~= nil then
+      local item = item_of(field, raw.name, ".", root, lines_of, raw.name)
+      if is_metamethod(field.name) then
+        -- `__index` set to the class itself only says it is a class.
+        if not (field.name == "__index" and field.type == raw.name) then t.metamethods[#t.metamethods + 1] = item end
+      elseif item.kind == "method" or item.kind == "function" then
+        t.methods[#t.methods + 1] = item
+      else
+        t.fields[#t.fields + 1] = item
+      end
+    end
+  end
+  return t
+end
+
+-- The `` [`name`] `` and `[text](name)` links of a text that are no URL.
+local function links_of(text)
+  local found = {}
+  for name in (text or ""):gmatch("%[`([^`%]]+)`%]") do found[#found + 1] = name end
+  for target in (text or ""):gmatch("%]%(([^)%s]+)%)") do
+    if not target:match("^%a[%w+.-]*:") and not target:match("^[#./]") then found[#found + 1] = target end
+  end
+  return found
+end
+
+---Builds the model from LuaLS's raw model (luals.doc's). `opts`:
+---`root` (absolute), `dirs` (where modules are, relative to the root),
+---`entry` (the program's file, relative), `exclude` ([doc]'s patterns),
+---`module_name` (a function
+---that names a file's module instead of model.module_name).
+---@param raw table
+---@param opts {root: string, dirs: string[], entry?: string, exclude?: string[], module_name?: fun(file: string): string?}
+---@return table model `{model, modules, types, names}`
+function model.from_raw(raw, opts)
+  local root = opts.root
+  local lines_of = lines_reader()
+  local out = { model = model.VERSION, modules = {}, types = {} }
+  for _, rawmod in ipairs(raw.modules) do
+    local file = relative(root, rawmod.file)
+    local name = opts.module_name and opts.module_name(file) or model.module_name(file, opts.dirs)
+    local is_entry = opts.entry and file == opts.entry
+    if opts.exclude and require("luna.cmd.lib.exclude")(file, opts.exclude) then name, is_entry = nil, false end
+    if name or is_entry then
+      local lines = lines_of(rawmod.file)
+      local mod = {
+        name = is_entry and file or name,
+        kind = is_entry and "program" or rawmod.kind,
+        file = file,
+        functions = {},
+        values = {},
+        metamethods = {},
+        types = {},
+      }
+      local leading = comments.leading(lines)
+      local mod_doc = comments.parse(leading or {})
+      local class
+      for _, rt in ipairs(rawmod.types or {}) do
+        local t = type_of(rt, mod.name, rawmod.file, root, lines_of)
+        out.types[#out.types + 1] = t
+        mod.types[#mod.types + 1] = t.name
+        if rt.kind == "class" and rt.name == rawmod.type then class = rt.name end
+      end
+      if rawmod.call then
+        -- A module that is a function (or callable): its comment is the
+        -- function's.
+        local block = comments.block(lines, rawmod.call.line or rawmod.line or 1)
+        local doc = comments.parse(block)
+        if #block > 0 and not leading then mod_doc = doc end
+        mod.call = signature(rawmod.call, doc, name or file, rawmod.kind == "table" and "call" or "function")
+      end
+      apply_doc(mod, mod_doc)
+      if class then
+        mod.kind, mod.class = "class", class
+      else
+        for _, field in ipairs(rawmod.fields or {}) do
+          if field.name ~= nil then
+            local item = item_of(field, mod.name, ".", root, lines_of, nil)
+            if is_metamethod(field.name) then
+              mod.metamethods[#mod.metamethods + 1] = item
+            elseif item.kind == "function" or item.kind == "method" then
+              mod.functions[#mod.functions + 1] = item
+            else
+              mod.values[#mod.values + 1] = item
+            end
+          end
+        end
+      end
+      sort_items(mod.functions)
+      sort_items(mod.values)
+      out.modules[#out.modules + 1] = mod
+    end
+  end
+  table.sort(out.modules, function(a, b) return a.name < b.name end)
+  table.sort(out.types, function(a, b) return a.name < b.name end)
+  for _, t in ipairs(out.types) do
+    sort_items(t.fields)
+    sort_items(t.methods)
+    sort_items(t.metamethods)
+  end
+  model.index(out)
+  model.resolve_links(out)
+  return out
+end
+
+---Fills `m.names`: every documented name (modules, their items, types
+---and their members) -> `{kind, path}`, by every way it can be written:
+---a module's item by `module.item`, a type's member by `Type.member` and
+---`Type:method`, @std's names also without `@` and as `std.`.
+---@param m table
+function model.index(m)
+  local names = {}
+  local function add(name, entry)
+    if names[name] == nil then names[name] = entry end
+  end
+  local function add_std(name, entry)
+    add(name, entry)
+    local short = name:match("^@std%.(.+)$")
+    if short then
+      add("std." .. short, entry)
+      add(short, entry)
+    end
+  end
+  for _, mod in ipairs(m.modules) do
+    add_std(mod.name, { kind = "module", path = mod.name })
+    for _, list in ipairs({ mod.functions, mod.values, mod.metamethods }) do
+      for _, item in ipairs(list) do add_std(item.path, { kind = item.kind, path = item.path }) end
+    end
+  end
+  for _, t in ipairs(m.types) do
+    add_std(t.name, { kind = "type", path = t.name })
+    for _, list in ipairs({ t.fields, t.methods, t.metamethods }) do
+      for _, item in ipairs(list) do
+        add_std(item.path, { kind = item.kind, path = item.path })
+        add_std(t.name .. "." .. tostring(item.name), { kind = item.kind, path = item.path })
+      end
+    end
+  end
+  m.names = names
+end
+
+---Resolves `name` as written in the docs of `module` (a module's name,
+---or nil): first in that module (`hello` -> `greet.hello`), then as
+---written. The entry `{kind, path}`, or nil.
+---@param m table
+---@param name string
+---@param module? string
+---@return table?
+function model.lookup(m, name, module)
+  if module then
+    local entry = m.names[module .. "." .. name] or m.names[module .. ":" .. name]
+    if entry then return entry end
+  end
+  return m.names[name] or m.names[(name:gsub(":", "."))]
+end
+
+---Resolves every link of every doc text: `links` on each module, item
+---and type, `{name = path | false}` (false: it resolves to nothing).
+---@param m table
+function model.resolve_links(m)
+  local function resolve(thing, module)
+    local found = links_of(thing.doc)
+    if #found == 0 then return end
+    thing.links = {}
+    for _, name in ipairs(found) do
+      local entry = model.lookup(m, name, module)
+      thing.links[name] = entry and entry.path or false
+    end
+  end
+  for _, mod in ipairs(m.modules) do
+    resolve(mod, mod.name)
+    for _, list in ipairs({ mod.functions, mod.values, mod.metamethods }) do
+      for _, item in ipairs(list) do resolve(item, mod.name) end
+    end
+  end
+  for _, t in ipairs(m.types) do
+    resolve(t, t.module)
+    for _, list in ipairs({ t.fields, t.methods, t.metamethods }) do
+      for _, item in ipairs(list) do resolve(item, t.name) end
+    end
+  end
+end
+
+return model

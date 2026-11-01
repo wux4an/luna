@@ -1,0 +1,342 @@
+-- Snapshots of model_test.lua (@std.test): compared on every run;
+-- `luna test --update-snapshots` rewrites them.
+return {
+["a project: modules by their require names, items, classes, the program"] = [[
+{
+  model = 1,
+  modules = {
+    {
+      call = {
+        label = "function counter(start: any)\n  -> unknown",
+        params = {
+          {
+            name = "start",
+            optional = false,
+            type = "any",
+          },
+        },
+        returns = {
+          {
+            type = "unknown",
+          },
+        },
+      },
+      doc = "A counter you call.",
+      file = "src/counter.lua",
+      functions = {
+        {
+          doc = "",
+          file = "src/counter.lua",
+          kind = "function",
+          line = 4,
+          name = "reset",
+          path = "counter.reset",
+          signature = {
+            label = "function counter.reset(n: integer)",
+            params = {
+              {
+                name = "n",
+                optional = false,
+                type = "integer",
+              },
+            },
+            returns = {},
+          },
+          summary = "",
+        },
+      },
+      kind = "table",
+      metamethods = {},
+      name = "counter",
+      summary = "A counter you call.",
+      types = {},
+      values = {},
+    },
+    {
+      doc = "Greetings in several languages.\n\n```lua\ngreet.hello(\"Ada\") --> \"Hello, Ada!\"\n```",
+      file = "src/greet.lua",
+      functions = {
+        {
+          doc = "",
+          file = "src/greet.lua",
+          kind = "function",
+          line = 22,
+          name = "_private",
+          path = "greet._private",
+          private = true,
+          signature = {
+            label = "function greet._private()",
+            params = {},
+            returns = {},
+          },
+          summary = "",
+        },
+        {
+          doc = "Greets someone by name.",
+          file = "src/greet.lua",
+          keywords = {
+            "salute",
+            "hi",
+          },
+          kind = "function",
+          line = 14,
+          name = "hello",
+          path = "greet.hello",
+          signature = {
+            label = "function greet.hello(name: string, lang?: \"en\"|\"es\")\n  -> greeting: string",
+            params = {
+              {
+                doc = "who to greet",
+                name = "name",
+                optional = false,
+                type = "string",
+              },
+              {
+                doc = "the language (default \"en\")",
+                name = "lang",
+                optional = true,
+                type = "(\"en\"|\"es\")?",
+              },
+            },
+            returns = {
+              {
+                name = "greeting",
+                type = "string",
+              },
+            },
+          },
+          since = "1.2.0",
+          summary = "Greets someone by name.",
+        },
+        {
+          doc = "",
+          file = "src/greet.lua",
+          kind = "function",
+          line = 25,
+          name = "twice",
+          path = "greet.twice",
+          signature = {
+            label = "function greet.twice(x: any)\n  -> unknown",
+            params = {
+              {
+                name = "x",
+                optional = false,
+                type = "any",
+              },
+            },
+            returns = {
+              {
+                type = "unknown",
+              },
+            },
+          },
+          summary = "",
+        },
+      },
+      kind = "table",
+      metamethods = {},
+      name = "greet",
+      summary = "Greetings in several languages.",
+      types = {},
+      values = {
+        {
+          doc = "The default language. See [`hello`] and [`greet.nope`].",
+          file = "src/greet.lua",
+          kind = "value",
+          line = 20,
+          links = {
+            ["greet.nope"] = false,
+            hello = "greet.hello",
+          },
+          name = "default",
+          path = "greet.default",
+          summary = "The default language.",
+          type = "string",
+        },
+      },
+    },
+    {
+      call = {
+        label = "function slug(s: string)\n  -> string",
+        params = {
+          {
+            name = "s",
+            optional = false,
+            type = "string",
+          },
+        },
+        returns = {
+          {
+            type = "string",
+          },
+        },
+      },
+      doc = "A name as a slug.",
+      file = "src/lib/slug.lua",
+      functions = {},
+      kind = "function",
+      metamethods = {},
+      name = "slug",
+      summary = "A name as a slug.",
+      types = {},
+      values = {},
+    },
+    {
+      doc = "Greets the person named on the command line.",
+      file = "src/main.lua",
+      functions = {},
+      kind = "program",
+      metamethods = {},
+      name = "src/main.lua",
+      summary = "Greets the person named on the command line.",
+      types = {},
+      values = {},
+    },
+    {
+      class = "User",
+      doc = "A user of the app.",
+      file = "src/user.lua",
+      functions = {},
+      kind = "class",
+      metamethods = {},
+      name = "user",
+      summary = "A user of the app.",
+      types = {
+        "Person",
+        "User",
+      },
+      values = {},
+    },
+  },
+  types = {
+    {
+      doc = "",
+      fields = {
+        {
+          doc = "the person's name",
+          file = "src/user.lua",
+          kind = "field",
+          line = 4,
+          name = "name",
+          path = "Person.name",
+          summary = "the person's name",
+          type = "string",
+        },
+      },
+      file = "src/user.lua",
+      kind = "class",
+      line = 3,
+      metamethods = {},
+      methods = {},
+      module = "user",
+      name = "Person",
+      summary = "",
+    },
+    {
+      doc = "",
+      fields = {
+        {
+          doc = "",
+          file = "src/user.lua",
+          kind = "field",
+          line = 8,
+          name = "age",
+          path = "User.age",
+          summary = "",
+          type = "integer",
+        },
+        {
+          doc = "the person's name",
+          file = "src/user.lua",
+          from = "Person",
+          kind = "field",
+          line = 4,
+          name = "name",
+          path = "User.name",
+          summary = "the person's name",
+          type = "string",
+        },
+      },
+      file = "src/user.lua",
+      kind = "class",
+      line = 7,
+      metamethods = {},
+      methods = {
+        {
+          doc = "How the user is greeted.",
+          file = "src/user.lua",
+          kind = "method",
+          line = 20,
+          name = "greeting",
+          path = "User:greeting",
+          signature = {
+            label = "User:greeting()\n  -> string",
+            params = {},
+            returns = {
+              {
+                type = "string",
+              },
+            },
+          },
+          summary = "How the user is greeted.",
+        },
+        {
+          deprecated = "use User:greeting",
+          doc = "",
+          file = "src/user.lua",
+          kind = "method",
+          line = 23,
+          name = "hi",
+          path = "User:hi",
+          signature = {
+            label = "User:hi()\n  -> string",
+            params = {},
+            returns = {
+              {
+                type = "string",
+              },
+            },
+          },
+          summary = "",
+        },
+        {
+          doc = "Makes a user.",
+          file = "src/user.lua",
+          kind = "function",
+          line = 16,
+          name = "new",
+          path = "User.new",
+          signature = {
+            label = "function User.new(name: string, age: integer)\n  -> User",
+            params = {
+              {
+                name = "name",
+                optional = false,
+                type = "string",
+              },
+              {
+                name = "age",
+                optional = false,
+                type = "integer",
+              },
+            },
+            returns = {
+              {
+                type = "User",
+              },
+            },
+          },
+          summary = "Makes a user.",
+        },
+      },
+      module = "user",
+      name = "User",
+      parents = {
+        "Person",
+      },
+      summary = "",
+    },
+  },
+}
+]],
+}

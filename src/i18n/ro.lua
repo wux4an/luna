@@ -117,6 +117,7 @@ return {
   "face eroare un lint, cod sau grup (-D warnings: toate avert.)",
   ["module not found: {name}"] = "modul negăsit: {name}",
   ["must be MAJOR.MINOR.PATCH (e.g. 0.1.0)"] = "trebuie să fie MAJOR.MINOR.PATCH (ex. 0.1.0)",
+  ["must be a colour as #rrggbb"] = "trebuie să fie o culoare #rrggbb",
   ["must be a relative path inside the project, without . or .. components"] =
   "trebuie să fie o cale relativă în proiect, fără componente . sau ..",
   ["must be a string"] = "trebuie să fie text",
@@ -124,6 +125,8 @@ return {
   ["must be a whole number of seconds, 0 or more"] = "trebuie un număr întreg de secunde, 0 sau mai mult",
   ["must be a whole number, 0 or more"] = "trebuie să fie un întreg, 0 sau mai mult",
   ["must be an array of strings"] = "trebuie să fie un array de texte",
+  ["must be luna or system"] = "trebuie: luna sau system",
+  ["must be one of en, es, pt, fr, it, ro, ca"] = "trebuie să fie en, es, pt, fr, it, ro sau ca",
   ["must be speed, size or debug"] = "trebuie speed, size sau debug",
   ["must match [a-z][a-z0-9_-]* (at most 64 characters)"] = "trebuie să urmeze [a-z][a-z0-9_-]* (maxim 64 de caractere)",
   ["native module not installed: @std.{name} (missing {path})"] = "modul nativ neinstalat: @std.{name} (lipsește {path})",
@@ -227,6 +230,7 @@ return {
   "{count} erori lint în program: corectează-le, sau --no-lint",
   ["{count} lint warning(s) in the program: `luna lint` shows them"] =
   "{count} avertismente lint în program: `luna lint` le arată",
+  ["{key}: must be a URL (https://…)"] = "{key}: trebuie să fie URL (https://…)",
   ["{key}: must be a whole number from 1 to 10000"] = "{key}: trebuie un întreg de la 1 la 10000",
   ["{key}: must be allow, warn or deny"] = "{key}: trebuie allow, warn sau deny",
   ["{key}: must be keep or a whole number of spaces up to 10000"] =
