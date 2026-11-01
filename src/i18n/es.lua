@@ -44,6 +44,7 @@ return {
   ["LuaLS is not installed in {path} (build luna with xmake)"] =
   "LuaLS no está instalado en {path} (compila luna con xmake)",
   ["LuaLS's report cannot be read: {message}"] = "el informe de LuaLS no se lee: {message}",
+  ["Markdown, one file per module, in [doc] output"] = "Markdown, un archivo por módulo, en [doc] output",
   ["Methods"] = "Métodos",
   ["Modules"] = "Módulos",
   ["Names are the project's first, then @std's. See docs/specs/luna-doc.md."] =
@@ -132,6 +133,7 @@ return {
   ["link failed (see the error above)"] = "falló el enlazado (ver el error arriba)",
   ["linking {what} failed (see the error above)"] = "falló el enlazado de {what} (ver el error arriba)",
   ["list every lint: code, name, group, default level"] = "lista cada lint: código, nombre, grupo, nivel",
+  ["luna doc: {count} file(s) in {dir}"] = "luna doc: {count} archivo(s) en {dir}",
   ["luna fmt would change this file from this line on"] = "luna fmt cambiaría este archivo desde esta línea",
   ["luna fmt: {changed} of {total} file(s) formatted"] = "luna fmt: {changed} de {total} archivo(s) formateado(s)",
   ["luna fmt: {changed} of {total} file(s) would change"] = "luna fmt: {changed} de {total} archivo(s) cambiaría(n)",
@@ -146,6 +148,7 @@ return {
   ["luna: apply the fix of {name} ({code})"] = "luna: aplicar el arreglo de {name} ({code})",
   ["make a lint, a code or a group an error (-D warnings: every warning)"] =
   "vuelve error un lint, código o grupo (-D warnings: todo aviso)",
+  ["md (one file per module and type) or json (the model)"] = "md (un archivo por módulo y tipo) o json (el modelo)",
   ["method"] = "método",
   ["module"] = "módulo",
   ["module not found: {name}"] = "módulo no encontrado: {name}",
@@ -264,6 +267,7 @@ return {
   "si el programa falla, no consultar al linter sobre el error",
   ["where (default: the current directory; created if missing)"] =
   "dónde (por defecto: el directorio actual; se crea si falta)",
+  ["where --format writes (a directory; - is stdout)"] = "dónde escribe --format (un directorio; - es stdout)",
   ["where luna build keeps the compiled runtime and @std objects"] =
   "dónde guarda luna build el runtime y los objetos de @std",
   ["where the compiled runtime and @std objects are kept"] =
