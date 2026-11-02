@@ -167,7 +167,36 @@ function md.module(mod, m, link)
   if mod.call then out[#out + 1] = signature_block(mod.call) end
   if mod.doc ~= "" then out[#out + 1] = with_links(mod.doc, mod.links, link) end
   if mod.call then signature_sections(mod.call, out, "##") end
-  listing(t("Functions"), mod.functions, out, link)
+  if mod.topics then
+    -- The author's groups, then what they leave out (Topics).
+    local by_name, named = {}, {}
+    local all = {}
+    for _, list in ipairs({ mod.functions, mod.values, mod.metamethods }) do
+      for _, item in ipairs(list) do
+        all[#all + 1] = item
+        by_name[item.path], by_name[tostring(item.name)] = item, item
+      end
+    end
+    for _, topic in ipairs(mod.topics) do
+      local items = {}
+      for _, name in ipairs(topic.names) do
+        local item = by_name[name] or by_name[mod.name .. "." .. name] or by_name[mod.name .. ":" .. name]
+        if item and not named[item] then
+          named[item] = true
+          items[#items + 1] = item
+        end
+      end
+      listing(topic.title, items, out, link)
+    end
+    local other = {}
+    for _, item in ipairs(all) do
+      if not named[item] then other[#other + 1] = item end
+    end
+    table.sort(other, function(a, b) return a.path < b.path end)
+    listing(t("Other"), other, out, link)
+  else
+    listing(t("Functions"), mod.functions, out, link)
+  end
   local types = {}
   for _, name in ipairs(mod.types) do
     for _, ty in ipairs(m.types) do
@@ -175,7 +204,7 @@ function md.module(mod, m, link)
     end
   end
   listing(t("Types"), types, out, link)
-  listing(t("Values"), mod.values, out, link)
+  if not mod.topics then listing(t("Values"), mod.values, out, link) end
   return table.concat(out, "\n\n") .. "\n"
 end
 

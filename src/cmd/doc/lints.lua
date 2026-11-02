@@ -58,7 +58,7 @@ end
 function lints.check(m, opts)
   local out = {}
   local broken, private = opts.levels["broken-doc-link"], opts.levels["private-doc-link"]
-  if broken == "allow" and private == "allow" then return out end
+  if broken == "allow" and private == "allow" and opts.levels["topics-unknown-item"] == "allow" then return out end
   if not m.names then model.index(m) end
   model.resolve_links(m)
   local lines_cache = {}
@@ -114,6 +114,25 @@ function lints.check(m, opts)
   end
   for _, mod in ipairs(m.modules) do
     check(mod)
+    for _, topic in ipairs(mod.topics or {}) do
+      for _, name in ipairs(topic.names) do
+        local entry = model.lookup(m, name, mod.name)
+        local item = entry and select(2, model.find(m, entry.path))
+        local owned = false
+        for _, type_name in ipairs(mod.types) do
+          if entry and entry.path == type_name then owned = true end
+        end
+        for _, list in ipairs({ mod.functions, mod.values, mod.metamethods }) do
+          for _, it in ipairs(list) do
+            if it == item then owned = true end
+          end
+        end
+        if not owned then
+          add(mod, name, "topics-unknown-item",
+            t("`{name}` is in the Topics of {module}, which has no such item", { name = name, module = mod.name }))
+        end
+      end
+    end
     for _, list in ipairs({ mod.functions, mod.values, mod.metamethods }) do
       for _, item in ipairs(list) do check(item) end
     end

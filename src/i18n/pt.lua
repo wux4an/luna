@@ -61,6 +61,7 @@ return {
   "Os nomes são primeiro do projeto, depois de @std. Veja docs/specs/luna-doc.md.",
   ["Nothing matches the search."] = "Nada corresponde à pesquisa.",
   ["Nothing to document here yet."] = "Ainda não há nada a documentar aqui.",
+  ["Other"] = "Outros",
   ["Parameter"] = "Parâmetro",
   ["Parameters"] = "Parâmetros",
   ["Programs"] = "Programas",
@@ -94,6 +95,8 @@ return {
   ["Without an input file, builds the project (the nearest Luna.toml upwards): entry, output directory, optimization and targets come from its [build] section, and the options override them."] =
   "Sem arquivo de entrada, compila o projeto (o Luna.toml mais próximo acima): entrada, diretório de saída, otimização e alvos vêm da seção [build], e as opções os substituem.",
   ["`{name}` ({group}): `luna --explain {code}`"] = "`{name}` ({group}): `luna --explain {code}`",
+  ["`{name}` is in the Topics of {module}, which has no such item"] =
+  "`{name}` está nos Topics de {module}, que não tem esse item",
   ["`{name}` is private: the docs of a public item link to it, and it has no page"] =
   "`{name}` é privado: a documentação de um item público aponta para ele, que não tem página",
   ["`{name}` names nothing that the docs of the project or of @std know"] =

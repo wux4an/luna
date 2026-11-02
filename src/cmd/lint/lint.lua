@@ -25,7 +25,9 @@ end
 -- LuaLS's, for the files under the paths checked.
 local function with_doc_lints(run, diagnostics)
   local project = run.project
-  if not project or (run.levels["broken-doc-link"] == "allow" and run.levels["private-doc-link"] == "allow") then
+  local levels = run.levels
+  if not project or (levels["broken-doc-link"] == "allow" and levels["private-doc-link"] == "allow"
+      and levels["topics-unknown-item"] == "allow") then
     return diagnostics
   end
   local doc_lints = require("luna.cmd.doc.lints")

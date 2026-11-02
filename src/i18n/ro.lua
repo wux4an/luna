@@ -61,6 +61,7 @@ return {
   "Numele sunt întâi ale proiectului, apoi din @std. Vezi docs/specs/luna-doc.md.",
   ["Nothing matches the search."] = "Nimic nu se potrivește.",
   ["Nothing to document here yet."] = "Încă nimic de documentat aici.",
+  ["Other"] = "Altele",
   ["Parameter"] = "Parametru",
   ["Parameters"] = "Parametri",
   ["Programs"] = "Programe",
@@ -94,6 +95,8 @@ return {
   ["Without an input file, builds the project (the nearest Luna.toml upwards): entry, output directory, optimization and targets come from its [build] section, and the options override them."] =
   "Fără fișier de intrare, compilează proiectul (cel mai apropiat Luna.toml în sus): intrarea, directorul de ieșire, optimizarea și țintele vin din secțiunea [build], iar opțiunile le înlocuiesc.",
   ["`{name}` ({group}): `luna --explain {code}`"] = "`{name}` ({group}): `luna --explain {code}`",
+  ["`{name}` is in the Topics of {module}, which has no such item"] =
+  "`{name}` e în Topics din {module}, care nu are acest element",
   ["`{name}` is private: the docs of a public item link to it, and it has no page"] =
   "`{name}` e privat: documentația unui element public îl leagă, și nu are pagină",
   ["`{name}` names nothing that the docs of the project or of @std know"] =
