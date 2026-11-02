@@ -114,6 +114,7 @@ local function site_options(project, title, out_dir, std, is_std)
     css = doc.css,
     fonts = doc.fonts,
     examples = doc.examples,
+    links = doc.links,
   }
   -- @std's reference built next to the project's site: its names link there.
   if not is_std and not opts.std_url and fs.is_file(out_dir .. "/std/index.html") then opts.std_url = "std" end
@@ -149,7 +150,10 @@ local function report_lints(m, project)
   local from_cwd = require("luna.cmd.lib.paths").from_cwd
   local depth = require("@std.tty").colors(io.stderr)
   local errors = 0
-  for _, d in ipairs(require("luna.cmd.doc.lints").check(m, { root = project.root, levels = lint_levels(project) })) do
+  local found = require("luna.cmd.doc.lints").check(m, {
+    root = project.root, levels = lint_levels(project), links = project.doc.links,
+  })
+  for _, d in ipairs(found) do
     local item = engine.item(d)
     if item.level == "error" then errors = errors + 1 end
     io.stderr:write(render.pretty(item, { display = from_cwd(d.file), depth = depth }), "\n")

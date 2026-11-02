@@ -37,7 +37,7 @@ local function with_doc_lints(run, diagnostics)
   local fs = require("@std.fs")
   local under = {}
   for _, path in ipairs(run.paths) do under[#under + 1] = fs.realpath(path) or fs.absolute(path) end
-  for _, d in ipairs(doc_lints.check(m, { root = project.root, levels = run.levels })) do
+  for _, d in ipairs(doc_lints.check(m, { root = project.root, levels = run.levels, links = project.doc.links })) do
     for _, dir in ipairs(under) do
       if d.file == dir or d.file:sub(1, #dir + 1) == dir .. "/" then
         diagnostics[#diagnostics + 1] = d

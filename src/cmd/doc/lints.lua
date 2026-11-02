@@ -53,7 +53,7 @@ end
 ---end_column, code, name, group, level, message}`, `file` absolute),
 ---for the lints `levels` does not allow.
 ---@param m table
----@param opts {root: string, levels: table<string, string>}
+---@param opts {root: string, levels: table<string, string>, links?: table<string, string>}
 ---@return table[]
 function lints.check(m, opts)
   local out = {}
@@ -61,6 +61,7 @@ function lints.check(m, opts)
   if broken == "allow" and private == "allow" and opts.levels["topics-unknown-item"] == "allow" then return out end
   if not m.names then model.index(m) end
   model.resolve_links(m)
+  local other_sites = require("luna.cmd.doc.links").resolver(opts.links)
   local lines_cache = {}
   local function lines_of(file)
     if not lines_cache[file] then
@@ -99,7 +100,8 @@ function lints.check(m, opts)
       -- `` [`x`](url) `` is a link of its own, not a name to look up.
       local explicit = (thing.doc or ""):find("[`" .. name .. "`](", 1, true)
       if name:sub(1, 1) ~= "#" and not explicit then
-        if path == false and not lints.std_has(name) then
+        local other, is_other = other_sites(name)
+        if path == false and not lints.std_has(name) and not (is_other and other) then
           add(thing, name, "broken-doc-link",
             t("`{name}` names nothing that the docs of the project or of @std know", { name = name }))
         elseif path and not thing.private then
