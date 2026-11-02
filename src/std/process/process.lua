@@ -206,6 +206,19 @@ end
 ---@field timeout? number seconds; the program and everything it started are stopped
 ---@field grace? number seconds between TERM and KILL (default 1)
 
+---@class std.process.spawn_options
+---@field cwd? string directory to run in
+---@field env? table<string, string|false> merged over the current environment; false removes
+---@field clear_env? boolean start from an empty environment (plus `env`)
+---@field stdin? string a string to feed, "inherit", "null" (default) or "pipe" (child:write)
+---@field stdout? "capture"|"inherit"|"null"|"pipe"
+---@field stderr? "capture"|"inherit"|"null"|"stdout"|"pipe"
+---@field timeout? number seconds; the program and everything it started are stopped
+---@field grace? number seconds between TERM and KILL (default 1)
+---@field detach? boolean
+---@field group? boolean
+---@field files? integer[]
+
 -- With @std.async loaded (never required here: a program without tasks
 -- links nothing more), a child's waits go through the event loop. The core
 -- does each wait in steps: a step that would block answers false, the
@@ -377,7 +390,7 @@ end
 --- assert(child:wait())
 --- ```
 ---@param cmd string[]
----@param opts? std.process.options | {detach?: boolean, group?: boolean, files?: integer[]}
+---@param opts? std.process.spawn_options
 ---@return std.process.child? child
 ---@return string? err
 ---@return string? code
