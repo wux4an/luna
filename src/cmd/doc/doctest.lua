@@ -144,7 +144,12 @@ local function translate(block, file)
       local want = ("%q"):format(expected)
       local prefix, rhs = code:match("^(%s*local%s+[%a_][%w_,%s]*=%s*)(.+)$")
       if not prefix then prefix, rhs = code:match("^(%s*[%a_][%w_%.]*%s*=%s*)([^=].*)$") end
-      if compiles("return " .. code) then
+      local printed = code:match("^%s*print(%b())%s*$")
+      if printed and compiles("return " .. printed) then
+        -- Every value print gets: the arguments without print's parentheses.
+        out[i] = "__doc.printed(" .. pos .. ", function() return " .. printed:sub(2, -2) .. " end, " .. want .. ")"
+        done[i] = true
+      elseif compiles("return " .. code) then
         out[i] = "__doc.check(" .. pos .. ", function() return " .. code .. " end, " .. want .. ")"
         done[i] = true
       elseif prefix and compiles("return " .. rhs) then
@@ -178,8 +183,9 @@ local function local_name(module)
 end
 
 ---The program of a file: `tests` (`{name, module?, block}`, a block of
----doctest.blocks) on the lines they have in it. A block that requires
----nothing gets its module as a local (`local fs = require("@std.fs")`).
+---doctest.blocks) on the lines they have in it. A block that does not
+---require its module (nor makes a local of its name) gets it as a local
+---(`local fs = require("@std.fs")`).
 ---@param file string the file's path from the project's root (chunknames, positions)
 ---@param tests table[]
 ---@return string
@@ -193,12 +199,17 @@ function doctest.program(file, tests)
   for _, case in ipairs(tests) do
     local block = case.block
     local name = ("%q"):format(case.name)
-    local has_require = false
+    -- The module as a local, unless the block requires it or makes a
+    -- local of that name itself.
+    local short = local_name(case.module)
     for _, l in ipairs(block.lines) do
-      if l.text:find("require", 1, true) then has_require = true end
+      if short and (l.text:find('require("' .. case.module .. '")', 1, true)
+          or l.text:find("require('" .. case.module .. "')", 1, true)
+          or l.text:find("%f[%w_]local%s+[%w_,%s]*%f[%w_]" .. short .. "%f[^%w_]")) then
+        short = nil
+      end
     end
     local implicit = ""
-    local short = not has_require and local_name(case.module)
     if short then implicit = ("local %s = require(%q);"):format(short, case.module) end
     local code = translate(block, file)
     if block.kind == "should-raise" then

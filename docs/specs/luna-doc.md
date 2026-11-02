@@ -704,3 +704,23 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
     `[doc] examples`. A module that does not compile is a build error,
     with its E01 code, though LuaLS would document what it reads of
     it. Ports: `--port` (4242) and the 20 after it, then E0713.
+29. D12 (2026-11-02), what making every example of @std pass taught:
+    - **Work directory.** Each file's doctests run in an empty
+      temporary directory, so an example that writes `out.txt` never
+      writes into the project; a file an example reads is made by its
+      hidden lines.
+    - **Implicit local.** A block gets its module as a local unless it
+      requires that module or makes a local of its name (the earlier
+      rule, "requires nothing", left `tls` undefined in a block that
+      required @std.crypto).
+    - **`print(x) --> text`** compares what print writes (spaces and
+      tabs alike; a quoted string or a number as its value).
+    - **int64** values compare with the digits after the arrow.
+    - **An ellipsis (…)** marks a value shown in part or one that
+      changes from run to run: `--> "3f8e…"`, `--> 1790000000.12 (… now)`.
+    - **@std.** A snippet that needs a context gets `# ` lines that make
+      it (a database, a reader, a key). One that needs the network, a
+      terminal, a host program, files of a project or a running server
+      is `no-run`, and so is one that declares tests. `luna doc @std
+      --check` runs them all (416, about 8 s) and the doc suite checks
+      it.

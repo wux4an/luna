@@ -72,3 +72,24 @@ test("--check outside a project is E0712", function()
   test.eq(r.code, 1)
   test.ok(r.stderr:find("E0712", 1, true), r.stderr)
 end)
+
+test("luna doc @std --check: every example of @std passes", function()
+  local r = luna(".", "doc", "@std", "--check")
+  test.eq(r.code, 0, r.stdout)
+  test.ok(r.stdout:find(" 0 failed", 1, true), r.stdout)
+end)
+
+test("an example runs in an empty directory of its own: what it writes never reaches the project", function()
+  local dir = assert(fs.realpath(assert(fs.temp_dir())))
+  assert(fs.write(dir .. "/Luna.toml", '[package]\nname = "p"\nversion = "0.1.0"\n'))
+  assert(fs.write(dir .. "/src/m.lua",
+    'local m = {}\n\n--- Writes.\n---\n--- ```lua\n--- local fs = require("@std.fs")\n'
+    ..
+    '--- assert(fs.write("out.txt", "x"))\n--- fs.exists("Luna.toml") --> false\n--- ```\nfunction m.f() end\n\nreturn m\n',
+    { parents = true }))
+  local r = luna(dir, "test")
+  local leaked = fs.exists(dir .. "/out.txt")
+  fs.remove(dir, { recursive = true })
+  test.eq(r.code, 0, r.stdout)
+  test.eq(leaked, false)
+end)

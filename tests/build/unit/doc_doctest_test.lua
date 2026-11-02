@@ -68,7 +68,9 @@ test("program: an expression over lines, a block that requires, should-raise", f
     { name = "one", module = "calc", block = blocks[1] },
     { name = "two", module = "calc", block = blocks[2] },
   }))
-  test.eq(lines[1], 'local __doc = require("luna.cmd.doc.check"); __doc.test("one", function() ')
+  -- (It requires another module: its own still comes as a local.)
+  test.eq(lines[1],
+    'local __doc = require("luna.cmd.doc.check"); __doc.test("one", function() local calc = require("calc");')
   test.eq(lines[3], '__doc.check("a.lua:4", function() return m.f(')
   test.eq(lines[4], "  1) end, \"2\")")
   test.eq(lines[6], '__doc.test("two", function() __doc.raises("a.lua:6", function() local calc = require("calc");')
@@ -103,4 +105,32 @@ test("hidden lines are not shown: in Markdown and in a block's code", function()
   test.eq(doctest.hide("Text\n# not hidden\n```lua\n# local x = 1\nx --> 1\n```\n```sh\n# a comment\n```"),
     "Text\n# not hidden\n```lua\nx --> 1\n```\n```sh\n# a comment\n```")
   test.eq(doctest.hide_lines("# local x = 1\n#\nx\n#t\n"), "x\n#t\n")
+end)
+
+test("check: print's output, an int64 against its digits, an ellipsis that shows a value in part", function()
+  check.printed("f:1", function() return "a", 2 end, "a  2")
+  check.printed("f:1", function() return "hi" end, '"hi"')
+  check.printed("f:1", function() return 1.5 end, "1.5")
+  check.printed("f:1", function() return os.time() end, "1790000000 (… now)")
+  test.raises(function() check.printed("f:2", function() return "a" end, "b") end, "f:2:")
+  local int64 = require("@std.int64")
+  check.check("f:3", function() return int64("9007199254740993") end, "9007199254740993")
+  test.raises(function() check.check("f:3", function() return int64(1) end, "2") end, "f:3:")
+  check.check("f:4", function() return "01ARYZ6S41HXVBKN809JJ6V8ZC" end, '"01ARYZ6S41…"')
+end)
+
+test("program: print(x) --> checks what print writes; the module local unless the block requires it", function()
+  local blocks = doctest.blocks({
+    "```lua", "print(m.f()) --> 1  2", "```",
+    "```lua", 'local crypto = require("@std.crypto")', "tls.f()", "```",
+    "```lua", 'local tls = require("@std.tls")', "```",
+  }, 1)
+  local lines = lines_of(doctest.program("a.lua", {
+    { name = "one", module = "m", block = blocks[1] },
+    { name = "two", module = "@std.tls", block = blocks[2] },
+    { name = "three", module = "@std.tls", block = blocks[3] },
+  }))
+  test.eq(lines[2], '__doc.printed("a.lua:2", function() return m.f() end, "1  2")')
+  test.ok(lines[4]:find('local tls = require("@std.tls");', 1, true), lines[4])
+  test.ok(not lines[7]:find("local tls = require", 1, true), lines[7])
 end)

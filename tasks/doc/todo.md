@@ -13,6 +13,6 @@
 - [x] **D9: doc lints and --annotate** (L80xx, group doc, editor, fixes)
 - [x] **D10: extras** (Topics, inheritance, re-exports, found in code, mentioned in, inventories, llms.txt, --coverage)
 - [ ] **D11: --serve and --open**
-- [ ] **D12: luna doc @std** (every example passes)
+- [x] **D12: luna doc @std** (every example passes)
 - [ ] Checkpoint C: every suite, bootstrap, the user reviews
 - [ ] **D13: docs, adversarial review, cross-model offer; plan archived**
