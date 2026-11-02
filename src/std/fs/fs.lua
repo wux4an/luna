@@ -1037,6 +1037,7 @@ end
 --- `timeout` (seconds), `{}` if nothing changed by then.
 ---
 --- ```lua no-run
+--- # local watcher ---@type any
 --- for _, event in ipairs(assert(watcher:wait())) do print(event.kind, event.path) end
 --- ```
 ---@param timeout? number

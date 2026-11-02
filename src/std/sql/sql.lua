@@ -136,6 +136,8 @@ local DIALECT_DEFAULTS = {
 ---`rebuild`, `explain`). Raises when something required is missing.
 ---
 ---```lua no-run
+---# local open ---@type any
+---# local dialect ---@type any
 ---sql.use(sql.driver({name = "postgres", open = open, dialect = dialect}))
 ---```
 ---@param def table
@@ -1543,6 +1545,8 @@ end
 ---("db"), `env` (for function migrations).
 ---
 ---```lua no-run
+---# local cli ---@type any
+---# local schema ---@type any
 ---local app = cli.app("notes", "Keep notes")
 ---app:add(sql.command{open = function() return sql.open("sqlite:notes.db", {schema = schema}) end,
 ---                    migrations = require("@std.embed").files("migrations/*.lua"), dir = "migrations"})

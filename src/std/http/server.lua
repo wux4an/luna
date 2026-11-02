@@ -527,6 +527,7 @@ end
 ---inside it, its middlewares and its errors.
 ---
 ---```lua no-run
+---# local app ---@type any
 ---app:mount("/admin", require("admin"))
 ---```
 ---@param prefix string
@@ -732,6 +733,7 @@ end
 ---a task.
 ---
 ---```lua no-run
+---# local app ---@type any
 ---assert(app:listen(":8080", {timeouts = {idle = 30}}))
 ---```
 ---@param addr string|integer|(string|integer)[]
@@ -924,6 +926,8 @@ end
 ---Serves virtual hosts (`server.hosts(hosts)`) on `addr` until shut down.
 ---
 ---```lua no-run
+---# local api ---@type any
+---# local site ---@type any
 ---server.serve(":8080", {["api.example.com"] = api, ["*"] = site})
 ---```
 ---@param addr string|integer|(string|integer)[]

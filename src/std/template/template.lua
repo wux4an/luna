@@ -266,6 +266,7 @@ end
 --- name, and `include`/`layout` names are relative to it.
 ---
 --- ```lua no-run
+--- # local items ---@type any
 --- local page = assert(template.compile_file("views/page.lt"))
 --- print(page({title = "Menu", items = items}))
 --- ```

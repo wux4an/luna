@@ -197,6 +197,7 @@ end
 --- loop), then the iteration ends.
 ---
 --- ```lua no-run
+--- # local fs ---@type any
 --- for row, err in csv.rows(assert(fs.open("big.csv")), {header = true}) do
 ---     if err then error(err) end
 ---     print(row.name)
@@ -317,6 +318,7 @@ end
 --- per row; with `opts.header` (a list), the header row comes first.
 ---
 --- ```lua no-run
+--- # local fs ---@type any
 --- local w = csv.writer(assert(fs.open("out.csv", "w")), {header = {"id", "name"}})
 --- w:write({id = 1, name = "ann"})
 --- ```

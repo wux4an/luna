@@ -672,6 +672,7 @@ end
 ---it by hand: Lua 5.1 cannot wait inside a `for` iterator.
 ---
 ---```lua no-run
+---# local conn ---@type any
 ---for line in conn:lines() do print(line) end
 ---```
 ---@param opts? {timeout?: number, max?: integer}

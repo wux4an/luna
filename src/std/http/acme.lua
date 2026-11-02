@@ -280,6 +280,7 @@ Manager.__index = Manager
 ---errors go to stderr by default).
 ---
 ---```lua no-run
+---# local app ---@type any
 ---local acme = require("@std.http.acme")
 ---assert(app:listen(":443", {tls = acme.tls({domains = {"example.com", "www.example.com"},
 ---                                           email = "ops@example.com", cache = "/var/lib/app/certs"})}))

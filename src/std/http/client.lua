@@ -282,6 +282,7 @@ end
 ---An event larger than `opts.max` bytes (1 MiB) is `"too_long"`.
 ---
 ---```lua no-run
+---# local url ---@type any
 ---local res = assert(client.fetch(url, {stream = true}))
 ---local event = res:event()
 ---while event do print(event.event, event.data) event = res:event() end

@@ -163,6 +163,8 @@ end
 --- Wraps a Lua iterator (the three values a generic `for` takes).
 ---
 --- ```lua no-run
+--- # local nonempty ---@type any
+--- # local t ---@type any
 --- iter.from(io.lines("notes.txt")):filter(nonempty):count()
 --- iter.from(pairs(t)):collect()
 --- ```

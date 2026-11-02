@@ -125,6 +125,7 @@ end
 --- value, as `false` is also a JSON value. Options are `decode`'s.
 ---
 --- ```lua no-run
+--- # local fs ---@type any
 --- for record, err in json.lines(assert(fs.open("events.jsonl"))) do
 ---     if err then error(err) end
 ---     print(record.type)
