@@ -133,6 +133,7 @@ return {
   ["do not create a git repository"] = "não criar um repositório git",
   ["do not lint the program before compiling it"] = "não verificar o programa antes de compilar",
   ["docs from {type}"] = "docs de {type}",
+  ["documented"] = "documentado",
   ["does not exist: {path}"] = "não existe: {path}",
   ["embedded: {files}, {size}"] = "embutidos: {files}, {size}",
   ["enum"] = "enum",
@@ -155,6 +156,8 @@ return {
   ["from {type}"] = "de {type}",
   ["function"] = "função",
   ["guide"] = "guia",
+  ["how much of the public API has docs and examples, per module"] =
+  "quanto da API pública tem documentação e exemplos, por módulo",
   ["invalid define '{define}'"] = "define inválido '{define}'",
   ["invalid package name {name}: it must match [a-z][a-z0-9_-]* (at most 64 characters)"] =
   "nome de pacote inválido {name}: deve casar com [a-z][a-z0-9_-]* (no máximo 64 caracteres)",
@@ -289,6 +292,7 @@ return {
   ["the runtime"] = "o runtime",
   ["the script (default: the project's entry)"] = "o script (padrão: a entrada do projeto)",
   ["the script's arguments (in `arg` and `...`)"] = "os argumentos do script (em `arg` e `...`)",
+  ["the share of documented items, per module"] = "a parte de itens documentados, por módulo",
   ["the system's language, unless LC_ALL or LC_MESSAGES are set"] =
   "o idioma do sistema, a menos que haja LC_ALL ou LC_MESSAGES",
   ["the terminal's kind: *-256color gives 256 colors, dumb none"] =
@@ -297,6 +301,7 @@ return {
   ["the width of the help when it is not a terminal"] = "a largura da ajuda quando não é um terminal",
   ["these files already exist, nothing was written:"] = "estes arquivos já existem, nada foi escrito:",
   ["timed out after {seconds} s"] = "tempo esgotado após {seconds} s",
+  ["total"] = "total",
   ["truecolor or 24bit: 16 million colors"] = "truecolor ou 24bit: 16 milhões de cores",
   ["unknown @std module: {name}"] = "módulo @std desconhecido: {name}",
   ["unknown architecture: {name}"] = "arquitetura desconhecida: {name}",
@@ -319,6 +324,7 @@ return {
   "onde luna build guarda o runtime e os objetos de @std",
   ["where the compiled runtime and @std objects are kept"] = "onde ficam o runtime compilado e os objetos de @std",
   ["with --watch, clear the screen before each run"] = "com --watch, limpa a tela antes de cada execução",
+  ["with examples"] = "com exemplos",
   ["write the ---@param and ---@return types LuaLS infers (name: a path)"] =
   "escreve os tipos ---@param e ---@return que o LuaLS infere (name: um caminho)",
   ["write the types LuaLS infers into src/"] = "escreve em src/ os tipos que o LuaLS infere",

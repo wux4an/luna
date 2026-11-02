@@ -257,6 +257,16 @@ local function doc(options)
     if not project then ui.fail("doc", err, code) end
   end
   if options.annotate then return annotate(project, options.name) end
+  if options.coverage then
+    local coverage = require("luna.cmd.doc.coverage")
+    local m = options.name == "@std" and assert(require("luna.cmd.doc.model").std()) or project_model(project, false)
+    local rows, total = coverage.compute(m)
+    io.stdout:write(coverage.render(rows, total, {
+      module = t("module"), docs = t("documented"), examples = t("with examples"), total = t("total"),
+    }))
+    io.stdout:flush()
+    return
+  end
   if options.check or options.fix then
     if not project then ui.fail("doc", t("--check and --fix need a project (a Luna.toml here or above)"), "E0712") end
     return run_doctests(project, options.fix)
@@ -303,6 +313,7 @@ return cli.command("doc [name]", t("Document the project from its annotated Lua 
     check = cli.flag("--check", t("run the examples of the docs (doctests); write nothing")),
     fix = cli.flag("--fix", t("run the examples and write the values the code gives after their -->")),
     annotate = cli.flag("--annotate", t("write the ---@param and ---@return types LuaLS infers (name: a path)")),
+    coverage = cli.flag("--coverage", t("how much of the public API has docs and examples, per module")),
   }, function(ctx)
     local f = ctx.flags
     doc({
@@ -313,6 +324,7 @@ return cli.command("doc [name]", t("Document the project from its annotated Lua 
       check = f.check,
       fix = f.fix,
       annotate = f.annotate,
+      coverage = f.coverage,
     })
   end):arg("name", t("a module, function, type or method: greet, greet.hello, User:greeting, fs.read"))
   :example("luna doc", t("the project's site, in [doc] output (dist/doc)"))
@@ -321,6 +333,7 @@ return cli.command("doc [name]", t("Document the project from its annotated Lua 
   :example("luna doc --format md", t("Markdown, one file per module, in [doc] output"))
   :example("luna doc --check", t("run the examples of the docs, as luna test does"))
   :example("luna doc --annotate src", t("write the types LuaLS infers into src/"))
+  :example("luna doc --coverage", t("the share of documented items, per module"))
   :exclusive("check", "fix")
   :exclusive("annotate", "check")
   :exclusive("annotate", "fix")

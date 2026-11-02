@@ -133,6 +133,7 @@ return {
   ["do not create a git repository"] = "nu crea un depozit git",
   ["do not lint the program before compiling it"] = "nu verifica programul înainte de compilare",
   ["docs from {type}"] = "docs din {type}",
+  ["documented"] = "documentat",
   ["does not exist: {path}"] = "nu există: {path}",
   ["embedded: {files}, {size}"] = "încorporate: {files}, {size}",
   ["enum"] = "enum",
@@ -156,6 +157,8 @@ return {
   ["from {type}"] = "din {type}",
   ["function"] = "funcție",
   ["guide"] = "ghid",
+  ["how much of the public API has docs and examples, per module"] =
+  "cât din API-ul public are documentație și exemple, pe modul",
   ["invalid define '{define}'"] = "define invalid '{define}'",
   ["invalid package name {name}: it must match [a-z][a-z0-9_-]* (at most 64 characters)"] =
   "nume de pachet invalid {name}: trebuie să urmeze [a-z][a-z0-9_-]* (cel mult 64 de caractere)",
@@ -289,6 +292,7 @@ return {
   ["the runtime"] = "runtime-ul",
   ["the script (default: the project's entry)"] = "scriptul (implicit: intrarea proiectului)",
   ["the script's arguments (in `arg` and `...`)"] = "argumentele scriptului (în `arg` și `...`)",
+  ["the share of documented items, per module"] = "partea de elemente documentate, pe modul",
   ["the system's language, unless LC_ALL or LC_MESSAGES are set"] =
   "limba sistemului, dacă nu există LC_ALL sau LC_MESSAGES",
   ["the terminal's kind: *-256color gives 256 colors, dumb none"] =
@@ -297,6 +301,7 @@ return {
   ["the width of the help when it is not a terminal"] = "lățimea ajutorului când nu e un terminal",
   ["these files already exist, nothing was written:"] = "aceste fișiere există deja, nu s-a scris nimic:",
   ["timed out after {seconds} s"] = "timp expirat după {seconds} s",
+  ["total"] = "total",
   ["truecolor or 24bit: 16 million colors"] = "truecolor sau 24bit: 16 milioane de culori",
   ["unknown @std module: {name}"] = "modul @std necunoscut: {name}",
   ["unknown architecture: {name}"] = "arhitectură necunoscută: {name}",
@@ -319,6 +324,7 @@ return {
   ["where luna build keeps the compiled runtime and @std objects"] = "unde luna build ține runtime-ul și obiectele @std",
   ["where the compiled runtime and @std objects are kept"] = "unde se păstrează runtime-ul compilat și obiectele @std",
   ["with --watch, clear the screen before each run"] = "cu --watch, curăță ecranul înainte de fiecare rulare",
+  ["with examples"] = "cu exemple",
   ["write the ---@param and ---@return types LuaLS infers (name: a path)"] =
   "scrie tipurile ---@param și ---@return deduse de LuaLS (name: o cale)",
   ["write the types LuaLS infers into src/"] = "scrie în src/ tipurile deduse de LuaLS",

@@ -681,3 +681,19 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
 26. `doctest-failed` at `allow` turns the doctests off (`luna test` and
     `--check` run none); at `warn` they run and `--check` does not fail
     on them.
+27. D10 (2026-11-02):
+    - **Topics** leave the module's prose; a type of the module may be
+      named there (it stays in Types).
+    - **Re-exports** are found by luna's LuaLS script: a field whose value
+      LuaLS defines in another file.
+    - **Found in the code** is a look at the text, not LuaLS's
+      references. It covers the files under `[doc] examples` that
+      require the item's module, and a call is the module's local and
+      the name (`greet.hello(`) or a method's name (`:greeting(`).
+    - **[doc] links** stay URLs: a `file://` URL's inventory
+      (`_luna/links.js`) is read, and any other URL takes its names to
+      the site's root, unchecked. @std's "inventory" is its stubs
+      (`lints.std_has`) and its model.
+    - **`--coverage`** counts a module, its functions, values, types,
+      methods and own fields as items; examples count over functions
+      and methods.

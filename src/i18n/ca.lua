@@ -133,6 +133,7 @@ return {
   ["do not create a git repository"] = "no creïs cap repositori git",
   ["do not lint the program before compiling it"] = "no revisar el programa abans de compilar-lo",
   ["docs from {type}"] = "docs de {type}",
+  ["documented"] = "documentat",
   ["does not exist: {path}"] = "no existeix: {path}",
   ["embedded: {files}, {size}"] = "incrustats: {files}, {size}",
   ["enum"] = "enum",
@@ -154,6 +155,8 @@ return {
   ["from {type}"] = "de {type}",
   ["function"] = "funció",
   ["guide"] = "guia",
+  ["how much of the public API has docs and examples, per module"] =
+  "quant de l'API pública té documentació i exemples, per mòdul",
   ["invalid define '{define}'"] = "define no vàlid '{define}'",
   ["invalid package name {name}: it must match [a-z][a-z0-9_-]* (at most 64 characters)"] =
   "nom de paquet no vàlid {name}: ha de seguir [a-z][a-z0-9_-]* (com a màxim 64 caràcters)",
@@ -288,6 +291,7 @@ return {
   ["the runtime"] = "el runtime",
   ["the script (default: the project's entry)"] = "el script (per defecte: l'entrada del projecte)",
   ["the script's arguments (in `arg` and `...`)"] = "els arguments del script (a `arg` i `...`)",
+  ["the share of documented items, per module"] = "la part d'elements documentats, per mòdul",
   ["the system's language, unless LC_ALL or LC_MESSAGES are set"] =
   "l'idioma del sistema, llevat que hi hagi LC_ALL o LC_MESSAGES",
   ["the terminal's kind: *-256color gives 256 colors, dumb none"] =
@@ -296,6 +300,7 @@ return {
   ["the width of the help when it is not a terminal"] = "l'amplada de l'ajuda quan no és un terminal",
   ["these files already exist, nothing was written:"] = "aquests fitxers ja existeixen, no s'ha escrit res:",
   ["timed out after {seconds} s"] = "temps esgotat: {seconds} s",
+  ["total"] = "total",
   ["truecolor or 24bit: 16 million colors"] = "truecolor o 24bit: 16 milions de colors",
   ["unknown @std module: {name}"] = "mòdul de @std desconegut: {name}",
   ["unknown architecture: {name}"] = "arquitectura desconeguda: {name}",
@@ -319,6 +324,7 @@ return {
   "on luna build desa el runtime compilat i els objectes de @std",
   ["where the compiled runtime and @std objects are kept"] = "on es desen el runtime compilat i els objectes de @std",
   ["with --watch, clear the screen before each run"] = "amb --watch, neteja la pantalla abans de cada execució",
+  ["with examples"] = "amb exemples",
   ["write the ---@param and ---@return types LuaLS infers (name: a path)"] =
   "escriu els tipus ---@param i ---@return que LuaLS infereix (name: un camí)",
   ["write the types LuaLS infers into src/"] = "escriu a src/ els tipus que LuaLS infereix",
