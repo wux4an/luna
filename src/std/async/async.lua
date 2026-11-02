@@ -660,6 +660,8 @@ end
 ---file). For modules that do I/O (@std.process, @std.net).
 ---
 ---```lua no-run
+---# local sock ---@type any
+---# local pipe ---@type any
 ---local fd, mode = async.ready({sock, "r", pipe, "w"}, 5)
 ---```
 ---@param list (integer|string)[]

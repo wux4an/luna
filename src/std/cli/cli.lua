@@ -306,7 +306,7 @@ end
 
 ---A boolean flag: `--force` is true, `--no-force` false (default false).
 ---
----```lua no-run
+---```lua ignore
 ---force = cli.flag("-f, --force", "overwrite files"),
 ---```
 ---@param names string "-f, --force"
@@ -317,7 +317,7 @@ function cli.flag(names, help, opts) return new_flag("boolean", "flag", names, h
 
 ---A counted flag: `-vvv` is 3 (default 0).
 ---
----```lua no-run
+---```lua ignore
 ---verbose = cli.count("-v, --verbose", "more output (-vv: even more)"),
 ---```
 ---@param names string
@@ -328,7 +328,7 @@ function cli.count(names, help, opts) return new_flag("count", "count", names, h
 
 ---A text flag.
 ---
----```lua no-run
+---```lua ignore
 ---name = cli.string("-n, --name", "who to greet", {default = "world"}),
 ---```
 ---@param names string
@@ -339,7 +339,7 @@ function cli.string(names, help, opts) return new_flag("string", "string", names
 
 ---An integer flag (`min`, `max`).
 ---
----```lua no-run
+---```lua ignore
 ---port = cli.int("-p, --port", "port to listen on", {default = 8080, min = 1, max = 65535}),
 ---```
 ---@param names string
@@ -357,7 +357,7 @@ function cli.number(names, help, opts) return new_flag("number", "number", names
 
 ---A path (`~` expanded).
 ---
----```lua no-run
+---```lua ignore
 ---out = cli.path("-o, --out", "where to write", {default = "out.txt"}),
 ---```
 ---@param names string
@@ -382,7 +382,7 @@ function cli.dir(names, help, opts) return new_flag("dir", "dir", names, help, o
 
 ---A duration in seconds, written `90`, `1m30s`, `2.5h`.
 ---
----```lua no-run
+---```lua ignore
 ---timeout = cli.duration("--timeout", "give up after", {default = 30}),
 ---```
 ---@param names string
@@ -393,7 +393,7 @@ function cli.duration(names, help, opts) return new_flag("duration", "duration",
 
 ---One of `values` (listed in the help and suggested on a typo).
 ---
----```lua no-run
+---```lua ignore
 ---format = cli.choice("--format", "output format", {"text", "json"}, {default = "text"}),
 ---```
 ---@param names string
@@ -411,7 +411,7 @@ end
 ---A flag that can be given several times: a list of strings (default
 ---empty). From the environment, comma-separated.
 ---
----```lua no-run
+---```lua ignore
 ---tag = cli.strings("-t, --tag", "a tag"),   -- -t a -t b → {"a", "b"}
 ---```
 ---@param names string
@@ -437,7 +437,7 @@ function cli.paths(names, help, opts) return new_flag("path", "paths", names, he
 ---A flag of your own type: `parse` turns the text into the value (or
 ---returns `nil, reason`), and the flag has the type it returns.
 ---
----```lua no-run
+---```lua ignore
 ---version = cli.value("--version", "a semantic version", semver.parse),
 ---```
 ---@generic T
@@ -649,7 +649,7 @@ end
 ---A group of commands (`notes remote add`, `notes remote remove`), to add
 ---to an app or another group.
 ---
----```lua no-run
+---```lua ignore
 ---local remote = cli.group("remote", "Manage remotes")
 ---remote:command("add <name> <url>", "Add a remote", function(ctx) … end)
 ---```
@@ -669,6 +669,7 @@ end
 ---or another file that returns one).
 ---
 ---```lua no-run
+---# local app ---@type any
 ---app:add(require("commands.add"), require("commands.remote"))
 ---```
 ---@param ... std.cli.Command|std.cli.Group
@@ -695,7 +696,7 @@ end
 
 ---Adds a command to this group (see `cli.command`) and returns it.
 ---
----```lua no-run
+---```lua ignore
 ---app:command("list", "List notes", {
 ---    limit = cli.int("--limit", "how many", {default = 20}),
 ---}, function(ctx) … end):alias("ls")
@@ -790,7 +791,7 @@ end
 
 ---An example for the help: a command line and what it does.
 ---
----```lua no-run
+---```lua ignore
 ---:example("notes add 'buy milk' -t home", "a note with a tag")
 ---```
 ---@param line string
@@ -922,7 +923,7 @@ end
 ---A check of the values together: `fn(ctx)` returns true, or `nil,
 ---message` (a usage error).
 ---
----```lua no-run
+---```lua ignore
 ---:check(function(ctx) return ctx.flags.from <= ctx.flags.to, "--from is after --to" end)
 ---```
 ---@param fn fun(ctx: std.cli.AnyContext): boolean?, string?
@@ -937,7 +938,7 @@ end
 
 ---The help of an argument of the usage line.
 ---
----```lua no-run
+---```lua ignore
 ---:arg("text", "the note")
 ---```
 ---@param name string
@@ -995,7 +996,7 @@ end
 ---A command-line program: a group of commands with a name, a version and
 ---the program's flags.
 ---
----```lua no-run
+---```lua ignore
 ---local app = cli.app("notes", "Keep notes in plain files.", {version = "1.2.0"})
 ---app:command("list", "List notes", function(ctx) … end)
 ---os.exit(app:run())
@@ -1744,6 +1745,9 @@ end
 ---as it is without them).
 ---
 ---```lua no-run
+---# local ctx ---@type any
+---# local text ---@type any
+---# local tags ---@type any
 ---ctx:print("added %q (%d tags)", text, #tags)
 ---```
 ---@param fmt string
@@ -1763,6 +1767,9 @@ end
 ---after the command's name: `notes add: no such note: 3`.
 ---
 ---```lua no-run
+---# local note ---@type any
+---# local ctx ---@type any
+---# local id ---@type any
 ---if not note then ctx:error("no such note: %s", id) end
 ---```
 ---@param fmt string
@@ -1795,6 +1802,8 @@ end
 ---kind for the app's `report` (default "invalid").
 ---
 ---```lua no-run
+---# local ctx ---@type any
+---# local flag ---@type any
 ---ctx:usage_error("unknown flag %s", flag)
 ---ctx:usage_error({kind = "unknown_flag"}, "unknown flag %s", flag)
 ---```
@@ -2023,6 +2032,7 @@ end
 ---number; `false` is 1), 1 for an error, 2 for a usage error.
 ---
 ---```lua no-run
+---# local app ---@type any
 ---os.exit(app:run())
 ---```
 ---@param argv? string[]
@@ -2041,6 +2051,9 @@ end
 ---interactive.
 ---
 ---```lua no-run
+---# local app ---@type any
+---# local dir ---@type any
+---# local test ---@type any
 ---local r = app:test({"add", "milk", "-t", "home"}, {env = {NOTES_DIR = dir}})
 ---test.eq(r.stdout, 'added "milk" (1 tags)\n')
 ---```
@@ -2629,7 +2642,7 @@ end
 
 ---A yes/no question; an empty answer is `default` (if given).
 ---
----```lua no-run
+---```lua ignore
 ---if cli.prompt.confirm("Delete it?", false) then … end
 ---```
 ---@param question string

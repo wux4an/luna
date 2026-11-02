@@ -436,7 +436,7 @@ end
 ---the wait, in seconds. Use it inside `tty.raw` (otherwise the terminal
 ---delivers whole lines).
 ---
----```lua no-run
+---```lua ignore
 ---local key, _, code = tty.read_key({timeout = 1})
 ---if code == "timeout" then … end
 ---```
@@ -556,6 +556,7 @@ function tty.screen.clear_line() write("\27[2K\r") end
 ---comes back to the normal one, with its content, even if `fn` raises.
 ---
 ---```lua no-run
+---# local draw ---@type any
 ---tty.screen.alternate(function() draw(); tty.read_key() end)
 ---```
 ---@param fn fun(): ...

@@ -642,6 +642,8 @@ end
 --- (SubjectPublicKeyInfo) with `opts.public` or for public keys.
 ---
 --- ```lua no-run
+--- # local fs ---@type any
+--- # local key ---@type any
 --- fs.write("key.pem", key:pem(), {mode = "600"})
 --- fs.write("key.pub.pem", key:pem({public = true}))
 --- ```
@@ -791,6 +793,8 @@ end
 --- else, or a wrong or missing password, returns `nil, message, "invalid"`.
 ---
 --- ```lua no-run
+--- # local fs ---@type any
+--- # local password ---@type any
 --- local key = assert(crypto.load_key(assert(fs.read("key.pem")), password))
 --- ```
 ---@param data string

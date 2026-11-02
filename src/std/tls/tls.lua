@@ -295,6 +295,7 @@ end
 ---certificates and keys are read and checked once.
 ---
 ---```lua no-run
+---# local raw_conn ---@type any
 ---local config = assert(tls.server_config({cert = "cert.pem", key = "key.pem"}))
 ---local secure = assert(tls.wrap(raw_conn, config))
 ---```
@@ -454,6 +455,8 @@ end
 ---1.3 server's session ticket that arrives after the close).
 ---
 ---```lua no-run
+---# local conn ---@type any
+---# local request ---@type any
 ---conn:write(request)
 ---conn:shutdown("write")
 ---local rest = conn:read_all()
@@ -572,6 +575,7 @@ end
 ---before the handshake).
 ---
 ---```lua no-run
+---# local net ---@type any
 ---local raw = assert(net.tcp.connect("mail.example.com", 587))
 ---local secure = assert(tls.wrap(raw, {hostname = "mail.example.com"}))
 ---```
@@ -756,6 +760,8 @@ end
 ---server is closed.
 ---
 ---```lua no-run
+---# local server ---@type any
+---# local handle ---@type any
 ---while true do
 ---    local conn, err, code = server:accept()
 ---    if conn then handle(conn) elseif code == "closed" then break end
@@ -811,6 +817,7 @@ function Server:fd() return self.net:fd() end
 ---this way, without a restart.
 ---
 ---```lua no-run
+---# local server ---@type any
 ---assert(server:configure({cert = "new.pem", key = "new.key"}))
 ---```
 ---@param opts table|std.tls.server_config
@@ -868,6 +875,7 @@ end
 ---`tls.listen` but `backlog`, `reuse_port` and `v6_only`.
 ---
 ---```lua no-run
+---# local net ---@type any
 ---local server = assert(tls.server(assert(net.tcp.from_fd(3)), {cert = "cert.pem", key = "key.pem"}))
 ---```
 ---@param listener std.net.server
@@ -967,6 +975,7 @@ end
 ---(ACME's TLS-ALPN-01 digest, if any).
 ---
 ---```lua no-run
+---# local fs ---@type any
 ---local info = assert(tls.certificate_info(assert(fs.read("cert.pem"))))
 ---print(info.not_after, info.sans[1])
 ---```

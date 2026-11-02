@@ -326,7 +326,7 @@ end
 --- test` finds `only` before the file runs and skips every other test
 --- (the file's report says how many). Remove it before committing.
 ---
---- ```lua no-run
+--- ```lua ignore
 --- test.only("the one being debugged", function() … end)
 --- ```
 ---@param name string
@@ -352,7 +352,7 @@ end
 
 --- A test that is not run (reported as skipped; it does not fail).
 ---
---- ```lua no-run
+--- ```lua ignore
 --- test.skip("slow migration", function() … end)
 --- ```
 ---@param name string
@@ -394,6 +394,7 @@ function test.after_all(fn) add_hook("after_all", fn) end
 --- Runs `fn` before each test of this describe (or file), outer ones first.
 ---
 --- ```lua no-run
+--- # local open_temp ---@type any
 --- test.before_each(function() db = open_temp() end)
 --- ```
 ---@param fn fun()
@@ -421,6 +422,7 @@ end
 --- error outside a test counts as a failed test of the group.
 ---
 --- ```lua no-run
+--- # local json ---@type any
 --- test.describe("json", function()
 ---     test("empty", function() test.eq(json.encode({}), "{}") end)
 --- end)
@@ -471,6 +473,7 @@ end
 --- (if given) with the same arguments.
 ---
 --- ```lua no-run
+--- # local retry ---@type any
 --- local send = test.spy(function() return nil, "down" end)
 --- retry(send)
 --- test.eq(send.calls, 3)
@@ -496,6 +499,7 @@ end
 --- Returns the original value.
 ---
 --- ```lua no-run
+--- # local net ---@type any
 --- test.mock(net, "send", test.spy())
 --- ```
 ---@param t table
@@ -537,6 +541,7 @@ end
 --- `time.now` into a local before keeps the real one.
 ---
 --- ```lua no-run
+--- # local cache ---@type any
 --- local clock = test.fake_time()
 --- cache:set("k", 1, {ttl = 60})
 --- clock:advance(61)
@@ -620,6 +625,7 @@ end
 --- snapshots in a test are numbered, or named with `name`.
 ---
 --- ```lua no-run
+--- # local render_report ---@type any
 --- test("report", function() test.snapshot(render_report(db)) end)
 --- ```
 ---@param value any

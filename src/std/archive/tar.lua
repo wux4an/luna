@@ -208,6 +208,7 @@ end
 ---code`. What was left of the previous entry's data is skipped.
 ---
 ---```lua no-run
+---# local r ---@type any
 ---while true do
 ---    local entry = assert(r:next())    -- (nil at the end: assert would raise; check first)
 ---end
@@ -663,6 +664,8 @@ local ADD = { mode = true, mtime = true, size = true }
 ---message, code.
 ---
 ---```lua no-run
+---# local w ---@type any
+---# local fs ---@type any
 ---w:add("hello.txt", "Hello\n", {mode = "644", mtime = 0})
 ---w:add("big.iso", assert(fs.open("big.iso")), {size = 734003200})
 ---```
@@ -738,6 +741,7 @@ local ADD_FILE = { mode = true, mtime = true, follow = true }
 ---`opts.follow` what it points to). Other kinds are `"invalid"`.
 ---
 ---```lua no-run
+---# local w ---@type any
 ---assert(w:add_file("docs/README.md", "README.md"))
 ---```
 ---@param name string
@@ -809,6 +813,7 @@ end
 ---nil, message, code when a path's temporary cannot be made.
 ---
 ---```lua no-run
+---# local html ---@type any
 ---local w = assert(tar.writer("site.tar.gz"))
 ---w:add("index.html", html)
 ---assert(w:finish())

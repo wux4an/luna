@@ -419,6 +419,8 @@ end
 --- error's message, `"invalid"` and every error as `{path, message}`.
 ---
 --- ```lua no-run
+--- # local Config ---@type any
+--- # local decoded ---@type any
 --- local config, err = Config:validate(decoded)
 --- ```
 ---@param value any

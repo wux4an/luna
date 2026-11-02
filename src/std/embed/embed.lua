@@ -47,6 +47,7 @@ function embed.file(path) end
 --- Contents of an embedded file.
 ---
 --- ```lua no-run
+--- # local site ---@type any
 --- local html, err = site:read("templates/index.html")
 --- ```
 ---@param path string
@@ -57,7 +58,7 @@ function fs:read(path) end
 
 --- Whether `path` is an embedded file or a directory that contains one.
 ---
---- ```lua no-run
+--- ```lua ignore
 --- if site:exists("static/img") then ... end
 --- ```
 ---@param path string
@@ -67,6 +68,7 @@ function fs:exists(path) end
 --- Size of an embedded file in bytes.
 ---
 --- ```lua no-run
+--- # local site ---@type any
 --- print(site:size("static/logo.png"))
 --- ```
 ---@param path string
@@ -78,6 +80,7 @@ function fs:size(path) end
 --- Entries of a directory (`""` or nil for the root), sorted by name.
 ---
 --- ```lua no-run
+--- # local site ---@type any
 --- for _, entry in ipairs(assert(site:list("static"))) do
 ---     print(entry.name, entry.is_dir, entry.size)
 --- end
@@ -91,6 +94,7 @@ function fs:list(dir) end
 --- Every embedded file path, sorted.
 ---
 --- ```lua no-run
+--- # local site ---@type any
 --- for _, path in ipairs(site:paths()) do print(path) end
 --- ```
 ---@return string[]
