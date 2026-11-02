@@ -128,6 +128,29 @@ local function compiles(text)
   return (loadstring(text)) ~= nil
 end
 
+-- A Lua string literal of `s` on one line (`%q` writes a newline as a
+-- backslash and a real one, which would move every line after it).
+local function quote(s)
+  local text = s:gsub('[\\"]', "\\%0"):gsub("\n", "\\n"):gsub("\r", "\\r"):gsub("%z", "\\0")
+  return '"' .. text .. '"'
+end
+
+-- The lines of a block that start inside a long string or comment
+-- (`[[` on an earlier line): their `-->` is text, never a check.
+local function inside_long(block)
+  local code = {}
+  for i, l in ipairs(block.lines) do code[i] = l.text end
+  local inside, line = {}, 1
+  for _, token in ipairs(require("luna.cmd.lib.highlight").tokens(table.concat(code, "\n"))) do
+    local _, breaks = token[2]:gsub("\n", "")
+    if (token[1] == "string" or token[1] == "comment") and breaks > 0 then
+      for k = line + 1, line + breaks do inside[k] = true end
+    end
+    line = line + breaks
+  end
+  return inside
+end
+
 -- The block's code lines as the program's, each `-->` turned into a check
 -- (`__doc.check(pos, function() return expr end, "expected")`): an
 -- expression, `local x = expr`, or an expression that starts on an
@@ -136,12 +159,13 @@ local function translate(block, file)
   local out = {}
   for i, l in ipairs(block.lines) do out[i] = l.text end
   if block.kind == "should-raise" then return out end
-  local done = {}
+  local done, inside = {}, inside_long(block)
   for i, l in ipairs(block.lines) do
     local code, expected = doctest.arrow(l.text)
+    if inside[i] then code = nil end
     if code and expected ~= "" and code:match("%S") then
-      local pos = ("%q"):format(file .. ":" .. l.line)
-      local want = ("%q"):format(expected)
+      local pos = quote(file .. ":" .. l.line)
+      local want = quote(expected)
       local prefix, rhs = code:match("^(%s*local%s+[%a_][%w_,%s]*=%s*)(.+)$")
       if not prefix then prefix, rhs = code:match("^(%s*[%a_][%w_%.]*%s*=%s*)([^=].*)$") end
       local printed = code:match("^%s*print(%b())%s*$")
@@ -176,9 +200,16 @@ local function translate(block, file)
 end
 
 -- A Lua name for a module's implicit local (`fs` for @std.fs).
+local KEYWORDS = {}
+for word in ("and break do else elseif end false for function if in local nil not or repeat return then true until while")
+:gmatch("%a+") do
+  KEYWORDS[word] = true
+end
+
 local function local_name(module)
   local last = module and module:match("([%a_][%w_]*)$")
-  if not last or module:match("%.lua$") then return nil end
+  -- (A module named like a keyword, src/repeat.lua, has no local.)
+  if not last or module:match("%.lua$") or KEYWORDS[last] then return nil end
   return last
 end
 
@@ -198,7 +229,7 @@ function doctest.program(file, tests)
   put(1, 'local __doc = require("luna.cmd.doc.check");')
   for _, case in ipairs(tests) do
     local block = case.block
-    local name = ("%q"):format(case.name)
+    local name = quote(case.name)
     -- The module as a local, unless the block requires it or makes a
     -- local of that name itself.
     local short = local_name(case.module)
@@ -210,11 +241,11 @@ function doctest.program(file, tests)
       end
     end
     local implicit = ""
-    if short then implicit = ("local %s = require(%q);"):format(short, case.module) end
+    if short then implicit = ("local %s = require(%s);"):format(short, quote(case.module)) end
     local code = translate(block, file)
     if block.kind == "should-raise" then
-      put(block.open, ("__doc.test(%s, function() __doc.raises(%q, function() %s"):format(name,
-        file .. ":" .. block.open, implicit))
+      put(block.open, ("__doc.test(%s, function() __doc.raises(%s, function() %s"):format(name,
+        quote(file .. ":" .. block.open), implicit))
       put(block.close, "end) end)")
     else
       put(block.open, ("__doc.test(%s, function() %s"):format(name, implicit))
@@ -276,6 +307,8 @@ function doctest.collect(m, opts)
       if #lines > 0 then
         local block = { kind = "run", open = 1, close = #lines + 1, lines = {} }
         for n, text in ipairs(lines) do block.lines[n] = { text = text, line = n } end
+        -- A shebang would follow the test's opening on line 1: it goes.
+        if lines[1] and lines[1]:match("^#!") then block.lines[1].text = "" end
         -- The test opens on line 1, before the file's own first line.
         add(example, { name = ("doc: %s (%s)"):format(name, example), module = module, block = block })
       end

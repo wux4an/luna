@@ -77,3 +77,22 @@ test("---@ annotations show their tag, and the name and type after it", function
     '<span class="tk-comment">---</span><span class="tk-doctag">@since</span><span class="tk-comment"> 1.2.0</span>')
   test.eq(html.lua("--- Greets."), '<span class="tk-comment">--- Greets.</span>')
 end)
+
+test("a link's scheme is read as a browser reads it: no space or control character hides javascript:", function()
+  for _, href in ipairs({ "javascript:alert(1)", "java\tscript:alert(1)", "java\nscript:x", "\1javascript:x",
+    " JavaScript:x", "data:text/html,x", "vbscript:x" }) do
+    test.ok(not html.safe_href(href), href)
+  end
+  for _, href in ipairs({ "https://example.com", "mailto:a@b.c", "file:///tmp/site/x.html", "greet.html#a", "#x",
+    "../x.html", "x/y.html" }) do
+    test.ok(html.safe_href(href), href)
+  end
+  test.eq(html.render("[a](java&#9;script:alert(1))"), "<p>a</p>\n")
+  test.eq(html.render("See [`x`].", { resolve = function() return "javascript:alert(1)" end }),
+    "<p>See <code>x</code>.</p>\n")
+end)
+
+test("an unlabeled block keeps its # lines; only a Lua block hides them", function()
+  test.ok(html.render("```\n# install\nmake\n```\n"):find("</span> install", 1, true))
+  test.ok(not html.render("```lua\n# local x = 1\nx\n```\n"):find("local x", 1, true))
+end)

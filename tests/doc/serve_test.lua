@@ -78,3 +78,35 @@ test("pages from memory, reloads that name what changed, errors in the page, an 
     test.ok(result, "it ended on TERM")
   end)
 end)
+
+test("a busy port: the next one, and its own URL; a first build that fails: its error on a page", function()
+  with_copy(function(dir)
+    local net = require("@std.net")
+    local port = 20000 + (env.pid() + 7) % 20000
+    local busy = assert(net.tcp.listen("127.0.0.1", port))
+    assert(fs.write(dir .. "/Luna.toml", "[package]\nname = 1\n"))
+    local child = assert(process.spawn({ LUNA, "doc", "--serve", "--port", tostring(port) }, {
+      cwd = dir,
+      clear_env = true,
+      env = { LUNA_CACHE_DIR = os.getenv("LUNA_CACHE_DIR") },
+      stdout = "pipe",
+      stderr = "capture",
+      group = true,
+    }))
+    local ok, err = pcall(function()
+      local line = child:lines(120)()
+      test.ok(line and line:find("localhost:" .. (port + 1) .. "/", 1, true), tostring(line))
+      local res = assert(client.fetch("http://127.0.0.1:" .. (port + 1) .. "/greet.html", { timeout = 30 }))
+      test.eq(res.status, 503)
+      local text = res:text()
+      test.ok(text:find('role="alert"', 1, true) and text:find("EventSource", 1, true), text)
+    end)
+    busy:close()
+    child:kill("TERM")
+    if not child:wait(20) then
+      process.kill(-child.pid, "KILL")
+      child:wait()
+    end
+    if not ok then error(err, 0) end
+  end)
+end)

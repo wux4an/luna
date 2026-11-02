@@ -325,12 +325,14 @@ end
 local function doc(options)
   local project
   local root = config.find(".")
+  -- --serve loads the project on every build: a broken Luna.toml is an
+  -- error shown in the page, not the end of the server.
+  if options.serve then return serve_site(options, root) end
   if root then
     local err, code
     project, err, code = config.load(root)
     if not project then ui.fail("doc", err, code) end
   end
-  if options.serve then return serve_site(options, root) end
   if options.annotate then return annotate(project, options.name) end
   if options.coverage then
     local coverage = require("luna.cmd.doc.coverage")

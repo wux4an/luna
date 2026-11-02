@@ -245,7 +245,9 @@ function html.node(node, ctx, out)
     out[#out + 1] = "</li>\n"
   elseif t == "code_block" then
     local lang = (node.lang or ""):match("^[%w_+-]*")
-    local body = (lang == "" or lang == "lua") and html.lua(require("luna.cmd.doc.doctest").hide_lines(node.text))
+    -- (Hidden `# ` lines are a Lua block's only: a shell comment stays.)
+    local body = lang == "lua" and html.lua(require("luna.cmd.doc.doctest").hide_lines(node.text))
+      or lang == "" and html.lua(node.text)
       or escape(node.text)
     local class = "code" .. (lang ~= "" and " " .. escape(lang) or " lua")
     out[#out + 1] = '<pre class="' .. class .. '"><code>' .. body .. "</code></pre>\n"

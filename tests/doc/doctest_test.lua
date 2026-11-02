@@ -93,3 +93,40 @@ test("an example runs in an empty directory of its own: what it writes never rea
   test.eq(r.code, 0, r.stdout)
   test.eq(leaked, false)
 end)
+
+-- A project of `files` in a temporary directory, given to `fn`.
+local function with_project(files, fn)
+  local dir = assert(fs.realpath(assert(fs.temp_dir())))
+  assert(fs.write(dir .. "/Luna.toml", '[package]\nname = "p"\nversion = "0.1.0"\n'))
+  for name, text in pairs(files) do assert(fs.write(dir .. "/" .. name, text, { parents = true })) end
+  local ok, err = pcall(fn, dir)
+  fs.remove(dir, { recursive = true })
+  if not ok then error(err, 0) end
+end
+
+test("an @example that is a test file stays a test", function()
+  with_project({
+    ["src/m.lua"] = "local m = {}\n\n--- One.\n---@example tests/m_test.lua\nfunction m.one() return 1 end\n\nreturn m\n",
+    ["tests/m_test.lua"] = 'local test = require("@std.test")\nlocal m = require("m")\n'
+      .. 'test("one", function() test.eq(m.one(), 1) end)\n',
+  }, function(dir)
+    local r = luna(dir, "test")
+    test.eq(r.code, 0, r.stdout)
+    test.ok(r.stdout:find("✓ one", 1, true), r.stdout)
+  end)
+end)
+
+test("--fix rewrites every wrong value of a block in one run, print's too", function()
+  local source = table.concat({
+    "local m = {}", "", "--- One.", "---", "--- ```lua",
+    "--- m.one() --> 2", "--- m.one() + 1 --> 3", "--- print(m.one()) --> 5", "--- ```",
+    "function m.one() return 1 end", "", "return m", "",
+  }, "\n")
+  with_project({ ["src/m.lua"] = source }, function(dir)
+    local r = luna(dir, "doc", "--fix")
+    test.ok(r.stdout:find("3 example value(s) rewritten", 1, true), r.stdout)
+    local text = fs.read(dir .. "/src/m.lua")
+    test.ok(text:find("--- m.one() --> 1\n--- m.one() + 1 --> 2\n--- print(m.one()) --> 1\n", 1, true), text)
+    test.eq(luna(dir, "doc", "--check").code, 0)
+  end)
+end)
