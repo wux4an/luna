@@ -312,7 +312,21 @@ function Proxy:code_action(message)
     if original then
       originals[#originals + 1] = original
       local data = original.data
-      if type(data) == "table" and type(data.fix) == "string" and type(data.text) == "string"
+      -- Lines added above a line (luna doc's annotations), when that line
+      -- is still the one the lint saw.
+      local line_range = type(data) == "table" and type(data.insert) == "string" and type(data.line) == "number"
+        and type(data.text) == "string"
+        and { start = { line = data.line, character = 0 }, ["end"] = { line = data.line, character = #data.text } }
+      if line_range and self.docs:slice(uri, line_range) == data.text then
+        local at = { start = line_range.start, ["end"] = line_range.start }
+        fixes[#fixes + 1] = {
+          title = t("luna: apply the fix of {name} ({code})", { name = tostring(original.code), code = d.code }),
+          kind = "quickfix",
+          diagnostics = json.array({ d }),
+          isPreferred = true,
+          edit = { changes = { [uri] = json.array({ { range = at, newText = data.insert .. "\n" } }) } },
+        }
+      elseif type(data) == "table" and type(data.fix) == "string" and type(data.text) == "string"
         and self.docs:slice(uri, original.range) == data.text then
         fixes[#fixes + 1] = {
           title = t("luna: apply the fix of {name} ({code})", { name = tostring(original.code), code = d.code }),

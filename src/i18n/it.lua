@@ -95,6 +95,10 @@ return {
   ["Without an input file, builds the project (the nearest Luna.toml upwards): entry, output directory, optimization and targets come from its [build] section, and the options override them."] =
   "Senza file di ingresso, compila il progetto (il Luna.toml più vicino salendo): ingresso, directory di uscita, ottimizzazione e target vengono dalla sezione [build], e le opzioni li sostituiscono.",
   ["`{name}` ({group}): `luna --explain {code}`"] = "`{name}` ({group}): `luna --explain {code}`",
+  ["`{name}` is private: the docs of a public item link to it, and it has no page"] =
+  "`{name}` è privato: la documentazione di un elemento pubblico lo collega, e non ha pagina",
+  ["`{name}` names nothing that the docs of the project or of @std know"] =
+  "`{name}` non nomina nulla di noto alla documentazione del progetto o di @std",
   ["a message has a bad Content-Length: {value}"] = "messaggio con Content-Length errato: {value}",
   ["a message has no Content-Length header"] = "un messaggio senza intestazione Content-Length",
   ["a message's header is too long"] = "intestazione di messaggio troppo lunga",
@@ -159,6 +163,8 @@ return {
   ["link failed (see the error above)"] = "link fallito (vedi l'errore sopra)",
   ["linking {what} failed (see the error above)"] = "link di {what} fallito (vedi l'errore sopra)",
   ["list every lint: code, name, group, default level"] = "elenca ogni lint: codice, nome, gruppo, livello",
+  ["luna doc: {count} annotation(s) written in {files} file(s); {left} left (no type LuaLS infers)"] =
+  "luna doc: {count} annotazione/i scritta/e in {files} file; ne restano {left} (nessun tipo che LuaLS deduca)",
   ["luna doc: {count} example value(s) rewritten"] = "luna doc: {count} valore/i di esempio riscritti",
   ["luna doc: {count} file(s) in {dir}"] = "luna doc: {count} file in {dir}",
   ["luna doc: {count} page(s) in {dir}"] = "luna doc: {count} pagina/e in {dir}",
@@ -307,6 +313,9 @@ return {
   "dove luna build tiene il runtime compilato e gli oggetti @std",
   ["where the compiled runtime and @std objects are kept"] = "dove stanno il runtime compilato e gli oggetti @std",
   ["with --watch, clear the screen before each run"] = "con --watch, pulisce lo schermo prima di ogni avvio",
+  ["write the ---@param and ---@return types LuaLS infers (name: a path)"] =
+  "scrive i tipi ---@param e ---@return che LuaLS deduce (name: un percorso)",
+  ["write the types LuaLS infers into src/"] = "scrive in src/ i tipi che LuaLS deduce",
   ["{count} lint error(s) in the program: fix them, or build with --no-lint"] =
   "{count} errore/i di lint nel programma: correggili, o --no-lint",
   ["{count} lint warning(s) in the program: `luna lint` shows them"] =

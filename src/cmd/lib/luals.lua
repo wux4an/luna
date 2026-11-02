@@ -255,6 +255,12 @@ local function report(decoded, only, under)
             and d.data.fix or nil,
           fix_text = type(d.data) == "table" and type(d.data.text) == "string" and d.data.text or nil,
         }
+        -- A fix that adds lines above a line (luna doc's annotations).
+        local data = type(d.data) == "table" and d.data or {}
+        if type(data.insert) == "string" and type(data.line) == "number" then
+          local item = diagnostics[#diagnostics]
+          item.fix_insert, item.fix_line, item.fix_order = data.insert, data.line + 1, tonumber(data.order) or 0
+        end
       end
     end
   end

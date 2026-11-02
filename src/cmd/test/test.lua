@@ -69,7 +69,9 @@ local function test(options)
   -- file, run like a test file under the file's name. Only in project mode
   -- (or with --doc-only), not with --bench or --watch.
   local doc_programs, doc_dir = {}, nil
-  if project and not options.bench and not options.watch and (#options.paths == 0 or options.doc_only) then
+  local doctests_on = project and
+    require("luna.cmd.lint.levels").resolve(project.lint.levels)["doctest-failed"] ~= "allow"
+  if doctests_on and not options.bench and not options.watch and (#options.paths == 0 or options.doc_only) then
     local doctest = require("luna.cmd.doc.doctest")
     local guides = project.root .. "/" .. (project.doc.guides or "docs")
     if doctest.likely(project.root, guides) then

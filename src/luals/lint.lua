@@ -119,12 +119,148 @@ local MESSAGES = {
     ["pt-br"] =
     "`%s` faz crescer uma string em um laço (cada passo a copia): junte as partes numa tabela e use table.concat",
   },
+  ["missing-doc"] = {
+    ["en-us"] = "`%s` is public and has no docs",
+    ["es-419"] = "`%s` es público y no tiene documentación",
+    ["pt-br"] = "`%s` é público e não tem documentação",
+  },
+  ["missing-param-type"] = {
+    ["en-us"] = "parameter `%s` of `%s` has no ---@param type",
+    ["es-419"] = "el parámetro `%s` de `%s` no tiene tipo ---@param",
+    ["pt-br"] = "o parâmetro `%s` de `%s` não tem tipo ---@param",
+  },
+  ["missing-return-doc"] = {
+    ["en-us"] = "`%s` returns values and has no ---@return",
+    ["es-419"] = "`%s` devuelve valores y no tiene ---@return",
+    ["pt-br"] = "`%s` retorna valores e não tem ---@return",
+  },
+  ["bare-url"] = {
+    ["en-us"] = "a bare URL is no link: write `<%s>`",
+    ["es-419"] = "una URL suelta no es un enlace: escribe `<%s>`",
+    ["pt-br"] = "uma URL solta não é um link: escreva `<%s>`",
+  },
+  ["unknown-doc-section"] = {
+    ["en-us"] = "`# %s` is not a section of an item's docs (Examples, Errors, Raises, Notes)",
+    ["es-419"] = "`# %s` no es una sección de la documentación de un elemento (Examples, Errors, Raises, Notes)",
+    ["pt-br"] = "`# %s` não é uma seção da documentação de um item (Examples, Errors, Raises, Notes)",
+  },
+  ["missing-example"] = {
+    ["en-us"] = "`%s` is public and its docs have no example",
+    ["es-419"] = "`%s` es público y su documentación no tiene ejemplo",
+    ["pt-br"] = "`%s` é público e sua documentação não tem exemplo",
+  },
   ["table-insert-append"] = {
     ["en-us"] = "`%s` appends through a call: `%s` does it without one",
     ["es-419"] = "`%s` agrega mediante una llamada: `%s` lo hace sin ella",
     ["pt-br"] = "`%s` acrescenta por meio de uma chamada: `%s` faz isso sem ela",
   },
 }
+
+---The items a file exports (luna doc's public items): the fields of the
+---local table its main chunk returns (`function M.f`, `function M:f`,
+---`M.x = v`), each `{source, name, key, value, docs, func}`, private ones
+---(`_name`, `---@private`, `---@package`) left out. `key` is the node
+---of the name, `docs` the comment's nodes.
+---@param state table
+---@return table[]
+function lint.exports(state)
+  local returned, out = {}, {}
+  for _, ret in ipairs(state.ast.returns or {}) do
+    for _, value in ipairs(ret) do
+      if value.type == "getlocal" and value.node then returned[value.node] = true end
+    end
+  end
+  local private = { ["doc.private"] = true, ["doc.package"] = true, ["doc.protected"] = true }
+  for _, kind in ipairs({ "setfield", "setmethod" }) do
+    guide.eachSourceType(state.ast, kind, function(source)
+      local node = source.node
+      if not (node and node.type == "getlocal" and returned[node.node]) then return end
+      if guide.getParentFunction(source) ~= state.ast then return end
+      local name = guide.getKeyName(source)
+      if type(name) ~= "string" or name:sub(1, 1) == "_" then return end
+      local docs = source.bindDocs or (source.value and source.value.bindDocs) or {}
+      for _, doc in ipairs(docs) do
+        if private[doc.type] then return end
+      end
+      local value = source.value
+      out[#out + 1] = {
+        source = source,
+        name = node[1] .. (kind == "setmethod" and ":" or ".") .. name,
+        key = source.field or source.method or source,
+        value = value,
+        docs = docs,
+        func = value and value.type == "function" and value or nil,
+      }
+    end)
+  end
+  return out
+end
+
+---The prose lines of an item's comment (its `---` lines that are no
+---annotation), each `{text, start}`: `start` is the text's position.
+---@param docs table[]
+---@return {text: string, start: integer}[]
+function lint.doc_lines(docs)
+  local out = {}
+  for _, doc in ipairs(docs) do
+    -- Docs are `---` lines (as luna doc reads them): a `--` comment at
+    -- the end of a line is no doc.
+    local text = doc.type == "doc.comment" and doc.comment and doc.comment.type == "comment.short"
+      and doc.comment.text or ""
+    if text:sub(1, 1) == "-" then
+      -- `--- x`: the comment's text is `- x`; its position is after `--`.
+      local skip = #(text:match("^%-? ?") or "")
+      out[#out + 1] = { text = text:sub(skip + 1), start = doc.comment.start + 2 + skip }
+    end
+  end
+  return out
+end
+
+---Whether an item's comment has an example: a ```lua block or an
+---`@example` (luna's tag).
+---@param uri string
+---@param docs table[]
+---@return boolean
+function lint.has_example(uri, docs)
+  for _, doc in ipairs(docs) do
+    local text = lint.text(uri, doc)
+    if text:find("```lua", 1, true) or text:find("@example", 1, true) then return true end
+  end
+  return false
+end
+
+---Where to write annotations for a function's statement: the 0-based
+---line it starts on, that line's text (what a fix checks is still
+---there) and its indentation.
+---@param uri string
+---@param export table
+---@return integer line
+---@return string text
+---@return string indent
+function lint.annotation_place(uri, export)
+  local state = files.getState(uri)
+  local text = files.getText(uri)
+  local start = export.source.start
+  if export.func and export.func.start < start then start = export.func.start end
+  local row = guide.rowColOf(start)
+  local offset = guide.positionToOffset(state, guide.positionOf(row, 0))
+  local line = text:match("^[^\n]*", offset + 1) or ""
+  return row, line, line:match("^%s*")
+end
+
+---The type LuaLS infers for a node, as it shows it; nil when it cannot
+---tell (`unknown`, `any`).
+---@param uri string
+---@param node table
+---@return string?
+function lint.inferred(uri, node)
+  local vm = require("vm")
+  local view = vm.getInfer(node):view(uri)
+  if not view or view == "" or view == "unknown" or view == "any" or view:find("unknown", 1, true) then
+    return nil
+  end
+  return view
+end
 
 ---A message in LuaLS's language, formatted with `...`.
 ---@param key string

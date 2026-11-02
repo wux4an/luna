@@ -20,6 +20,37 @@ local function list()
   end
 end
 
+-- luna doc's lints of its model (broken and private links,
+-- luna.cmd.doc.lints), in a project whose docs have links: added to
+-- LuaLS's, for the files under the paths checked.
+local function with_doc_lints(run, diagnostics)
+  local project = run.project
+  if not project or (run.levels["broken-doc-link"] == "allow" and run.levels["private-doc-link"] == "allow") then
+    return diagnostics
+  end
+  local doc_lints = require("luna.cmd.doc.lints")
+  if not doc_lints.likely(project.root) then return diagnostics end
+  local m, err, code = require("luna.cmd.doc.model").build({ project = project })
+  if not m then ui.fail("lint", err, code) end
+  local fs = require("@std.fs")
+  local under = {}
+  for _, path in ipairs(run.paths) do under[#under + 1] = fs.realpath(path) or fs.absolute(path) end
+  for _, d in ipairs(doc_lints.check(m, { root = project.root, levels = run.levels })) do
+    for _, dir in ipairs(under) do
+      if d.file == dir or d.file:sub(1, #dir + 1) == dir .. "/" then
+        diagnostics[#diagnostics + 1] = d
+        break
+      end
+    end
+  end
+  table.sort(diagnostics, function(a, b)
+    if a.file ~= b.file then return a.file < b.file end
+    if a.line ~= b.line then return a.line < b.line end
+    return a.column < b.column
+  end)
+  return diagnostics
+end
+
 local function lint(options)
   if options.list then return list() end
   local levels = require("luna.cmd.lint.levels")
@@ -49,6 +80,7 @@ local function lint(options)
   }
   local diagnostics, err, code = engine.run(run)
   if not diagnostics then ui.fail("lint", err, code) end
+  diagnostics = with_doc_lints(run, diagnostics)
   if options.fix then
     -- The safe fixes, then a new check: what is printed is what is left.
     local count, files_or_err = require("luna.cmd.lint.fix").run(diagnostics)
@@ -60,6 +92,7 @@ local function lint(options)
       end
       diagnostics, err, code = engine.run(run)
       if not diagnostics then ui.fail("lint", err, code) end
+      diagnostics = with_doc_lints(run, diagnostics)
     end
   end
 

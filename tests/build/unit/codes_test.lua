@@ -160,7 +160,7 @@ test("every lint luna passes to LuaLS is one of its diagnostics (one it lacks wo
   end
   for _, entry in ipairs(codes.all()) do
     local n = tonumber(entry.code:sub(3))
-    if entry.kind == "lint" and not entry.retired and n < 50 and entry.code ~= "L1000" then
+    if entry.kind == "lint" and not entry.retired and n < 50 and entry.code ~= "L1000" and not entry.model then
       test.ok(known[entry.name], entry.code .. " " .. entry.name)
     end
   end

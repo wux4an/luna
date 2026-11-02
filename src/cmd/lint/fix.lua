@@ -56,7 +56,7 @@ end
 ---the new text and how many fixes went in. A fix that overlaps another
 ---is left for a next run.
 ---@param text string
----@param diagnostics table[] luna lint's (`fix`, `fix_text`, `name`, ranges in bytes)
+---@param diagnostics table[] luna lint's (`fix`, `fix_text`, `name`, ranges in bytes; `fix_insert`, `fix_line`, `fix_order`)
 ---@return string text
 ---@return integer count
 function fix.apply(text, diagnostics)
@@ -64,6 +64,16 @@ function fix.apply(text, diagnostics)
   local edits = {}
   for _, d in ipairs(diagnostics) do
     local first, last = span(starts, d)
+    -- Lines added above line `fix_line`, when it still is the line the
+    -- lint saw (several at one place go in their `fix_order`).
+    if d.fix_insert and starts[d.fix_line] then
+      local at = starts[d.fix_line]
+      local line = text:match("^[^\n]*", at)
+      if line == d.fix_text then
+        edits[#edits + 1] = { first = at, last = at - 1, text = d.fix_insert .. "\n", order = d.fix_order or 0 }
+      end
+      first = nil
+    end
     if first then
       local seen = text:sub(first, last)
       local replacement
@@ -77,7 +87,10 @@ function fix.apply(text, diagnostics)
       end
     end
   end
-  table.sort(edits, function(a, b) return a.first > b.first end)
+  table.sort(edits, function(a, b)
+    if a.first ~= b.first then return a.first > b.first end
+    return (a.order or 0) > (b.order or 0)
+  end)
   local done, limit = 0, #text + 1
   local fixed = text
   for _, edit in ipairs(edits) do

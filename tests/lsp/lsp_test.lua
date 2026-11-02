@@ -498,6 +498,25 @@ test("a luna lint's fix is a quick fix: what luna lint --fix writes", function()
   end)
 end)
 
+test("an annotation luna doc infers is a quick fix: the line written above the function", function()
+  local text =
+  'local m = {}\n\n--- Greets.\nfunction m.greet(name)\n  return "Hello, " .. tostring(name)\nend\n\nreturn m\n'
+  local toml = LINTED["Luna.toml"] .. '\n[lint.levels]\nmissing-return-doc = "warn"\n'
+  with_server({ ["Luna.toml"] = toml, ["src/m.lua"] = text }, function(c)
+    c:initialize()
+    local uri = c:open("src/m.lua")
+    local d = find(c:diagnostics(uri, has("L8052")), "L8052")
+    local fix
+    for _, a in ipairs(actions(c, uri, d)) do
+      if a.kind == "quickfix" and a.title:find("luna", 1, true) then fix = a end
+    end
+    test.ok(fix, "luna's quick fix")
+    test.eq(apply(text, fix.edit.changes[uri]),
+      'local m = {}\n\n--- Greets.\n---@return string\nfunction m.greet(name)\n  return "Hello, " .. tostring(name)\nend\n\nreturn m\n')
+    test.eq(c:stop(), 0)
+  end)
+end)
+
 -- Templates (.lt): LuaLS sees the chunk @std.template compiles them to, as
 -- edits of the template, so positions inside tags are the template's own.
 local PAGE = table.concat({

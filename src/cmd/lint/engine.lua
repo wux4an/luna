@@ -124,7 +124,10 @@ function engine.luals_options(opts, dir)
     local entry = codes.get(name)
     -- (L1000 is LuaLS's parser errors, which are no diagnostic of its own.)
     local n = tonumber(entry.code:sub(3))
-    if n < 50 and entry.code ~= "L1000" then statuses[name] = level == "allow" and "None!" or "Any!" end
+    -- (Lints of luna doc's model are luna's, not LuaLS's.)
+    if n < 50 and entry.code ~= "L1000" and not entry.model then
+      statuses[name] = level == "allow" and "None!" or "Any!"
+    end
   end
   -- codestyle-check is luna fmt itself (below): LuaLS's would read a
   -- project's own .editorconfig and skip what luna fmt checks after.

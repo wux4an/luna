@@ -72,6 +72,7 @@ Every code, with its explanation: [`docs/errors.md`](../errors.md)
 | `L5xxx` | Lints: perf (warn): luna's own only |
 | `L6xxx` | Lints: pedantic (allow) |
 | `L7xxx` | Lints: annotations (`---@`, warn) |
+| `L8xxx` | Lints: doc (luna doc's, docs/specs/luna-doc.md; each its own level) |
 
 - The initial says the kind: **E** an error (luna stops), **W** a
   warning luna gives on its own (it goes on), **L** a lint (its level

@@ -94,6 +94,10 @@ return {
   ["Without an input file, builds the project (the nearest Luna.toml upwards): entry, output directory, optimization and targets come from its [build] section, and the options override them."] =
   "Sense fitxer d'entrada, compila el projecte (el Luna.toml més proper cap amunt): entrada, directori de sortida, optimització i objectius surten de la secció [build], i les opcions els substitueixen.",
   ["`{name}` ({group}): `luna --explain {code}`"] = "`{name}` ({group}): `luna --explain {code}`",
+  ["`{name}` is private: the docs of a public item link to it, and it has no page"] =
+  "`{name}` és privat: la documentació d'un element públic l'enllaça, i no té pàgina",
+  ["`{name}` names nothing that the docs of the project or of @std know"] =
+  "`{name}` no anomena res que conegui la documentació del projecte o de @std",
   ["a message has a bad Content-Length: {value}"] = "un missatge té un Content-Length invàlid: {value}",
   ["a message has no Content-Length header"] = "un missatge no té capçalera Content-Length",
   ["a message's header is too long"] = "capçalera de missatge massa llarga",
@@ -157,6 +161,8 @@ return {
   ["link failed (see the error above)"] = "ha fallat l'enllaç (vegeu l'error)",
   ["linking {what} failed (see the error above)"] = "ha fallat l'enllaç de {what} (vegeu l'error)",
   ["list every lint: code, name, group, default level"] = "llista cada lint: codi, nom, grup, nivell",
+  ["luna doc: {count} annotation(s) written in {files} file(s); {left} left (no type LuaLS infers)"] =
+  "luna doc: {count} anotació(ns) escrita(es) a {files} fitxer(s); en queden {left} (sense tipus inferit)",
   ["luna doc: {count} example value(s) rewritten"] = "luna doc: {count} valor(s) d'exemple reescrits",
   ["luna doc: {count} file(s) in {dir}"] = "luna doc: {count} fitxer(s) a {dir}",
   ["luna doc: {count} page(s) in {dir}"] = "luna doc: {count} pàgina(es) a {dir}",
@@ -305,6 +311,9 @@ return {
   "on luna build desa el runtime compilat i els objectes de @std",
   ["where the compiled runtime and @std objects are kept"] = "on es desen el runtime compilat i els objectes de @std",
   ["with --watch, clear the screen before each run"] = "amb --watch, neteja la pantalla abans de cada execució",
+  ["write the ---@param and ---@return types LuaLS infers (name: a path)"] =
+  "escriu els tipus ---@param i ---@return que LuaLS infereix (name: un camí)",
+  ["write the types LuaLS infers into src/"] = "escriu a src/ els tipus que LuaLS infereix",
   ["{count} lint error(s) in the program: fix them, or build with --no-lint"] =
   "{count} error(s) de lint al programa: corregeix-los, o --no-lint",
   ["{count} lint warning(s) in the program: `luna lint` shows them"] =
