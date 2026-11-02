@@ -18,7 +18,7 @@ D1 spike: docScriptPath ─ D2 model ─┬─ D3 terminal ─ D4 md, json
                                     ├─ D8 doctests
                                     └─ D9 doc lints, --annotate
 D10 extras (Topics, inheritance, re-exports, found in code, inventories, llms.txt, --coverage)
-D11 --serve, --open
+D11 --serve (--open dropped)
 D12 luna doc @std (every example of @std a passing doctest)
 D13 docs, review, archive
 ```
@@ -147,14 +147,12 @@ D13 docs, review, archive
 - `.md` beside each page, `llms.txt` and `llms-full.txt`.
 - `--coverage`.
 
-### D11. `--serve`, `--open`
+### D11. `--serve`
 
 - `--serve`: @std.http on localhost, fs.watch, a rebuild of the pages
   that changed, a reload by SSE that keeps the scroll, and build errors
   shown in the page.
-- `--open`: opens the site in the browser (`xdg-open` through
-  @std.process; luna runs no other host program, so it only prints the
-  path when there is no opener). To confirm with the user at D11.
+- `--open` was dropped by the user (spec, decision 30).
 
 ### D12. `luna doc @std`
 
@@ -190,4 +188,4 @@ Fixes of @std's docs found by D12 go in commits of their own.
 | Signature search is noisy (Lua types are loose) | polarity and short-first ranking; checked on @std in D12 |
 | @std's examples do not all run (sockets, time, files) | `no-run` where they cannot, decided per example; a real mistake is fixed |
 | Fonts: subsetting needs a tool luna does not have | pinned prebuilt subsets (fontsource's latin and latin-ext woff2) |
-| `--open` needs a host program (`xdg-open`) | decided with the user at D11; the fallback prints the path |
+| `--open` needs a host program (`xdg-open`) | dropped (the user, 2026-11-02) |

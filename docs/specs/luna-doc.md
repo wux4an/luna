@@ -29,7 +29,6 @@ works from that one model.
 
 ```
 luna doc                        # the project's site, in dist/doc/ ([doc] output, -o)
-luna doc --open                 # ... and open it in the browser
 luna doc --serve [--port N]     # serve it, rebuild what changed on save, reload the page
 luna doc <name>                 # in the terminal: a module, a function, a type, a method
 luna doc @std [name]            # @std's reference: the site, or one name in the terminal
@@ -528,7 +527,7 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
 1. `luna doc @std` builds the reference of every @std module (60 of
    them) with no `broken-doc-link`, in under 30 s, and every example of
    @std passes as a doctest.
-2. On a project from `luna init`, `luna doc --open` shows its modules,
+2. On a project from `luna init`, `luna doc`'s site shows its modules,
    its README as the home page, and search finds `hello` by name and by
    `string -> string`.
 3. `luna doc fs.read` prints the signature, docs, errors and example of
@@ -724,3 +723,6 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
       is `no-run`, and so is one that declares tests. `luna doc @std
       --check` runs them all (416, about 8 s) and the doc suite checks
       it.
+30. No `--open` (the user, 2026-11-02): opening a browser means running
+    a host program (`xdg-open`), which luna does nowhere else. `luna doc`
+    prints where the site is, and `--serve` its URL.
