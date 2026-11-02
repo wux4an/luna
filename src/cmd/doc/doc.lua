@@ -248,6 +248,65 @@ local function annotate(project, path)
   io.stdout:flush()
 end
 
+-- --serve: the site rebuilt in memory on every change, and served
+-- (luna.cmd.doc.serve).
+local function serve_site(options, root)
+  local fs = require("@std.fs")
+  local model = require("luna.cmd.doc.model")
+  local std, std_err, std_code = model.std()
+  if not std then ui.fail("doc", std_err, std_code) end
+  local function build()
+    local project, err, code
+    if root then
+      project, err, code = config.load(root)
+      if not project then return nil, err, code end
+    end
+    local m
+    m, err, code = model.build({ project = project, dir = ".", language = t.language })
+    if not m then return nil, err, code end
+    -- A module that does not compile is the build's error (LuaLS would
+    -- document what it could read of it).
+    local internal = require("luna.internal")
+    for _, mod in ipairs(m.modules) do
+      local text = fs.read(m.root .. "/" .. mod.file)
+      local ok, why = true, nil
+      if text then ok, why = internal.compile(text, "@" .. mod.file) end
+      if not ok then
+        local c = require("luna.cmd.diagnostics.classify").error(why, true)
+        if c then return nil, ("%s:%d: %s"):format(c.file or mod.file, c.line or 1, c.text), c.code end
+        return nil, why, "E0199"
+      end
+    end
+    m.private = options.private or (project and project.doc.private) or false
+    local title = (project and project.package.name) or "."
+    local out = (project and project.root .. "/" .. project.doc.output) or "dist/doc"
+    return require("luna.cmd.doc.site").build(m, site_options(project, title, out, std, false))
+  end
+  local watch = {}
+  local function add(path, recursive)
+    if fs.exists(path) then watch[#watch + 1] = { path = path, recursive = recursive } end
+  end
+  if root then
+    local project = config.load(root)
+    add(root .. "/Luna.toml")
+    add(root .. "/README.md")
+    if project then
+      local entry_dir = (root .. "/" .. project.build.entry):match("^(.*)/[^/]*$")
+      add(entry_dir, true)
+      add(root .. "/" .. (project.doc.guides or "docs"), true)
+      for _, dir in ipairs(project.doc.examples or {}) do add(root .. "/" .. dir, true) end
+    end
+  else
+    add(".", true)
+  end
+  local ok, err, code = require("luna.cmd.doc.serve").run({
+    build = build, watch = watch, port = options.port or 4242, out = io.stdout,
+  })
+  if not ok then ui.fail("doc", err, code == "address_in_use" and "E0713" or "E0001") end
+  -- Stopped (INT, TERM): the watcher's task ends with the process.
+  os.exit(0)
+end
+
 local function doc(options)
   local project
   local root = config.find(".")
@@ -256,6 +315,7 @@ local function doc(options)
     project, err, code = config.load(root)
     if not project then ui.fail("doc", err, code) end
   end
+  if options.serve then return serve_site(options, root) end
   if options.annotate then return annotate(project, options.name) end
   if options.coverage then
     local coverage = require("luna.cmd.doc.coverage")
@@ -314,6 +374,8 @@ return cli.command("doc [name]", t("Document the project from its annotated Lua 
     fix = cli.flag("--fix", t("run the examples and write the values the code gives after their -->")),
     annotate = cli.flag("--annotate", t("write the ---@param and ---@return types LuaLS infers (name: a path)")),
     coverage = cli.flag("--coverage", t("how much of the public API has docs and examples, per module")),
+    serve = cli.flag("--serve", t("serve the site on localhost, rebuilt and reloaded on every change")),
+    port = cli.int("--port", t("with --serve, the first port tried (default 4242)"), { min = 1, max = 65535 }),
   }, function(ctx)
     local f = ctx.flags
     doc({
@@ -325,6 +387,8 @@ return cli.command("doc [name]", t("Document the project from its annotated Lua 
       fix = f.fix,
       annotate = f.annotate,
       coverage = f.coverage,
+      serve = f.serve,
+      port = f.port,
     })
   end):arg("name", t("a module, function, type or method: greet, greet.hello, User:greeting, fs.read"))
   :example("luna doc", t("the project's site, in [doc] output (dist/doc)"))
@@ -334,6 +398,8 @@ return cli.command("doc [name]", t("Document the project from its annotated Lua 
   :example("luna doc --check", t("run the examples of the docs, as luna test does"))
   :example("luna doc --annotate src", t("write the types LuaLS infers into src/"))
   :example("luna doc --coverage", t("the share of documented items, per module"))
+  :example("luna doc --serve", t("write the docs with the site open in a browser: it reloads on save"))
+  :check(function(ctx) return not ctx.flags.port or ctx.flags.serve, t("--port needs --serve") end)
   :exclusive("check", "fix")
   :exclusive("annotate", "check")
   :exclusive("annotate", "fix")

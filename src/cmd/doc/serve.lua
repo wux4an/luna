@@ -1,0 +1,156 @@
+-- `luna doc --serve` (docs/specs/luna-doc.md): the site built in memory and
+-- served on localhost with @std.http; fs.watch rebuilds it when a watched
+-- file changes, and the pages that changed reload by server-sent events
+-- at the same scroll position. A build that fails keeps the last site and
+-- shows its error, with luna's code, at the top of every page until a
+-- build works again. Nothing is written to the disk.
+local async = require("@std.async")
+local fs = require("@std.fs")
+local t = require("luna.cmd.lib.i18n")
+
+local serve = {}
+
+-- What every served page gets before </body>: the reload, which keeps
+-- the scroll (only for the pages that changed).
+local RELOAD = [[
+<script>(function () {
+  var key = "luna-doc-scroll:" + location.pathname;
+  try {
+    var y = sessionStorage.getItem(key);
+    if (y !== null) {
+      sessionStorage.removeItem(key);
+      addEventListener("load", function () { scrollTo(0, +y); });
+    }
+  } catch (e) {}
+  var page = decodeURIComponent(location.pathname.replace(/^\//, "")) || "index.html";
+  var events = new EventSource("/_luna/events");
+  events.addEventListener("reload", function (e) {
+    var d = JSON.parse(e.data);
+    if (d.all || d.changed.indexOf(page) >= 0) {
+      try { sessionStorage.setItem(key, String(scrollY)); } catch (x) {}
+      location.reload();
+    }
+  });
+})();</script>
+]]
+
+local STYLE = "position:sticky;top:0;z-index:100;margin:0;padding:12px 16px;background:#5c1a1a;color:#fff;"
+  .. "font:14px/1.5 ui-monospace,monospace;white-space:pre-wrap"
+
+---A page as served: the build's error (if any) at the top, the reload
+---script at the end.
+---@param text string
+---@param err? string
+---@return string
+function serve.page(text, err)
+  local html = require("luna.cmd.doc.html")
+  if err then
+    local banner = '<pre role="alert" style="' .. STYLE .. '">' .. html.escape(err) .. "</pre>\n"
+    text = text:gsub("(<body[^>]*>)", function(body) return body .. "\n" .. banner end, 1)
+  end
+  local at = text:find("</body>", 1, true)
+  if not at then return text .. RELOAD end
+  return text:sub(1, at - 1) .. RELOAD .. text:sub(at)
+end
+
+---The pages of `new` whose text is not `old`'s (or that `old` lacks).
+---@param old table<string, string>
+---@param new table<string, string>
+---@return string[]
+function serve.changed(old, new)
+  local out = {}
+  for path, text in pairs(new) do
+    if old[path] ~= text then out[#out + 1] = path end
+  end
+  table.sort(out)
+  return out
+end
+
+---Serves until the process is stopped (INT, TERM). `opts`: `build`
+---(a function: `{files, copies}`, or nil and an error with its code),
+---`watch` (`{path, recursive}`, what makes it rebuild), `port` (the first
+---one tried: up to 20 more after it), `out` (where it says its address).
+---@param opts {build: fun(): (table?, string?, string?), watch: {path: string, recursive?: boolean}[], port: integer, out: file*}
+---@return true? ok
+---@return string? err
+---@return string? code
+function serve.run(opts)
+  local server = require("@std.http.server")
+  local mime = require("@std.mime")
+  local json = require("@std.json")
+  local state = { files = {}, copies = {}, err = nil, event = async.event(), data = nil }
+
+  local function build()
+    local ok, built, err, code = pcall(opts.build)
+    if not ok then built, err, code = nil, tostring(built), nil end
+    local before_err = state.err
+    if built then
+      local changed = serve.changed(state.files, built.files)
+      state.files, state.copies, state.err = built.files, built.copies, nil
+      return { changed = changed, all = before_err ~= nil }
+    end
+    state.err = (code and ("error[" .. code .. "]: ") or "error: ") .. tostring(err)
+    return { changed = {}, all = state.err ~= before_err }
+  end
+  -- Tells the pages: every waiting stream gets this rebuild's news.
+  local function announce(news)
+    if #news.changed == 0 and not news.all then return end
+    local event = state.event
+    state.data, state.event = json.encode({ changed = json.array(news.changed), all = news.all }), async.event()
+    event:set()
+  end
+
+  build()
+  local app = server.app({ name = "luna doc" })
+  app:get("/_luna/events", function(c)
+    return c:sse(function(send)
+      while true do
+        local event = state.event
+        event:wait()
+        if not send({ event = "reload", data = state.data }) then return end
+      end
+    end, { ping = 15 })
+  end)
+  app:get("/*", function(c)
+    local path = c:param("*") or ""
+    if path == "" or path:sub(-1) == "/" then path = path .. "index.html" end
+    local text = state.files[path]
+    if not text and state.copies[path] then text = fs.read(state.copies[path]) end
+    if not text then return c:status(404):text(t("the site has no page at {path}", { path = path })) end
+    local kind = mime.type(path) or "application/octet-stream"
+    if kind == "text/html" then text = serve.page(text, state.err) end
+    c:set_header("Content-Type", kind:match("^text/") and kind .. "; charset=utf-8" or kind)
+    c:set_header("Cache-Control", "no-store")
+    return c:send(text)
+  end)
+
+  -- The watcher: a batch of changes, a short wait for the rest of them,
+  -- then one rebuild.
+  async.spawn(function()
+    local watcher = assert(fs.watch())
+    for _, w in ipairs(opts.watch) do watcher:add(w.path, { recursive = w.recursive }) end
+    while true do
+      local events = watcher:wait()
+      if events and #events > 0 then
+        watcher:wait(0.1)
+        announce(build())
+      end
+    end
+  end)
+
+  for port = opts.port, opts.port + 20 do
+    local listening = false
+    app:on("listen", function()
+      if listening then return end
+      listening = true
+      opts.out:write(t("luna doc: serving the site at http://localhost:{port}/ (Ctrl-C stops it)", { port = port }), "\n")
+      opts.out:flush()
+    end)
+    local ok, err, code = app:listen("127.0.0.1:" .. port, { banner = false, shutdown_timeout = 1 })
+    if ok then return true end
+    if code ~= "address_in_use" then return nil, err, code end
+  end
+  return nil, t("no free port from {port} to the 20 ports after it", { port = opts.port }), "address_in_use"
+end
+
+return serve

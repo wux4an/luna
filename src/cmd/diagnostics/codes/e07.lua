@@ -216,4 +216,24 @@ Run it in the project, or create one with `luna init`:
 ```
 ]===],
   },
+  {
+    code = "E0713",
+    name = "doc-serve-no-port",
+    summary = "luna doc --serve found no free port to listen on",
+    explain = [===[
+`luna doc --serve` listens on `localhost`, on `--port` (4242 by default)
+or the next free one of the 20 after it; every one of them is taken, or
+listening was refused.
+
+```lua
+-- luna doc --serve --port 8000
+```
+
+Stop what holds those ports, or start from another one:
+
+```lua
+-- luna doc --serve --port 9000
+```
+]===],
+  },
 }
