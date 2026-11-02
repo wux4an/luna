@@ -172,6 +172,14 @@ pre code { font-size: inherit; background: none; padding: 0; }
 .source .line:target { background: var(--inline-code); }
 .source .n { display: inline-block; width: 4.5em; padding-right: 1em; text-align: right; color: var(--muted); user-select: none; }
 
+/* Where an item is used */
+.mentioned { font-size: 14px; color: var(--muted); }
+details.found { margin-top: 12px; }
+details.found summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+details.found .call { margin-top: 8px; }
+details.found .where { font-size: 12.5px; color: var(--muted); }
+details.found pre { margin: 4px 0 0; }
+
 /* Search: the box's results and the search page */
 .search-pop { position: absolute; top: 40px; left: 0; right: 0; z-index: 20; max-height: 70vh; overflow-y: auto;
   background: var(--card); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 24px rgba(0, 0, 0, .15); }

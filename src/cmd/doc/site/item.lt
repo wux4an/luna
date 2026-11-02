@@ -1,5 +1,5 @@
 <%
----@param item {id: string, path: string, badges: {text: string, class?: string}[], source?: {href: string, text: string}, signature?: string, type?: string, deprecated?: string, doc: string, params: {name: string, type: string, doc?: string}[], returns: {name?: string, type: string, doc?: string}[], errors?: string, see?: string}
+---@param item {id: string, path: string, badges: {text: string, class?: string}[], source?: {href: string, text: string}, signature?: string, type?: string, deprecated?: string, doc: string, params: {name: string, type: string, doc?: string}[], returns: {name?: string, type: string, doc?: string}[], errors?: string, see?: string, found?: {href: string, where: string, code: string}[], mentioned?: {href: string, text: string}[]}
 ---@param L table<string, string>
 -%>
 <section class="card" id="<%= item.id %>" aria-labelledby="<%= item.id %>-h">
@@ -41,5 +41,16 @@
 <% end -%>
 <% if item.see then -%>
   <p class="see"><%- item.see %></p>
+<% end -%>
+<% if item.mentioned then -%>
+  <p class="mentioned"><%= L.mentioned_in %> <% for i, g in ipairs(item.mentioned) do %><% if i > 1 then %>, <% end %><a href="<%= g.href %>"><%= g.text %></a><% end %></p>
+<% end -%>
+<% if item.found then -%>
+  <details class="found">
+    <summary><%= L.found_in_code %></summary>
+<% for _, f in ipairs(item.found) do -%>
+    <div class="call"><a class="where mono" href="<%= f.href %>"><%= f.where %></a><pre class="code lua"><code><%- f.code %></code></pre></div>
+<% end -%>
+  </details>
 <% end -%>
 </section>

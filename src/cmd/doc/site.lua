@@ -57,6 +57,8 @@ local function labels(t)
     metamethods = t("Metamethods"),
     other = t("Other"),
     reexports = t("Re-exports"),
+    found_in_code = t("Found in the code"),
+    mentioned_in = t("Mentioned in:"),
     module = t("module"),
     class = t("class"),
     alias = t("alias"),
@@ -326,6 +328,12 @@ function site.build(m, opts)
   local function visible(item)
     return not item.private or opts.private
   end
+  -- Where the items are used: calls in the examples and tests, guides
+  -- that link to them (luna.cmd.doc.uses).
+  local uses = require("luna.cmd.doc.uses")
+  local calls = opts.root and uses.calls(m, opts.root, opts.examples or { "examples", "tests" }) or {}
+  local mentions = uses.mentions(m, guides)
+  local call_files = {}
 
   local function card(item, scope)
     local resolve = resolver(scope)
@@ -349,6 +357,19 @@ function site.build(m, opts)
       see = t("See also: {names}", { names = table.concat(list, ", ") })
     end
     local errors = item.signature and md.errors(item.signature, t)
+    local found
+    for _, call in ipairs(calls[item.path] or {}) do
+      found = found or {}
+      call_files[call.file] = true
+      local href = opts.source and (opts.source:gsub("{path}", call.file):gsub("{line}", tostring(call.line)))
+        or ("source/" .. call.file .. ".html#L" .. call.line)
+      found[#found + 1] = { href = href, where = call.file .. ":" .. call.line, code = raw(html.lua(call.code)) }
+    end
+    local mentioned
+    for _, g in ipairs(mentions[item.path] or {}) do
+      mentioned = mentioned or {}
+      mentioned[#mentioned + 1] = { href = g.page, text = g.title }
+    end
     return v.item({
       item = {
         id = item.path,
@@ -364,6 +385,8 @@ function site.build(m, opts)
         returns = item.signature and item.signature.returns or {},
         errors = errors and raw(html.inline(errors)) or nil,
         see = see and raw(see) or nil,
+        found = found,
+        mentioned = mentioned,
       },
       L = L,
     })
@@ -780,6 +803,11 @@ function site.build(m, opts)
     end
     for _, mod in ipairs(m.modules) do add_source(mod.file) end
     for _, ty in ipairs(m.types) do add_source(ty.file) end
+    -- The files of the calls shown (Found in the code), in their order.
+    local list = {}
+    for file in pairs(call_files) do list[#list + 1] = file end
+    table.sort(list)
+    for _, file in ipairs(list) do add_source(file) end
   end
 
   -- What is copied: luna's CSS, script and fonts, the project's files.

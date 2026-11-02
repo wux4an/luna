@@ -45,6 +45,11 @@ test("the site: home, guides in their order, modules, types, sources, index, sea
     local intro, tips = files["index.html"]:find("Getting started", 1, true), files["index.html"]:find(">Tips<", 1, true)
     test.ok(intro and tips and intro < tips, "guides in their order")
     test.ok(files["source/src/greet.lua.html"]:find('id="L14"', 1, true))
+    -- Where greet.hello is used: a test calls it, a guide links to it.
+    local greet = files["greet.html"]
+    test.ok(greet:find('href="source/tests/greet_check.lua.html#L3">tests/greet_check.lua:3</a>', 1, true), greet)
+    test.ok(files["source/tests/greet_check.lua.html"], "the call's file has its source page")
+    test.ok(greet:find('<a href="guide.intro.html">Getting started</a>', 1, true), "mentioned in the guide")
   end)
 end)
 
