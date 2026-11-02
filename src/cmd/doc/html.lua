@@ -20,16 +20,56 @@ end
 
 local escape = html.escape
 
+-- What a type looks like in an annotation (no spaces: `string?`,
+-- `"en"|"es"`, `table<string, integer>` up to its first space).
+local TYPED = {
+  param = "name type",
+  field = "name type",
+  ["return"] = "type",
+  type = "type",
+  class = "type",
+  alias = "type",
+  cast = "name type",
+  generic = "type",
+  overload = "type",
+  enum = "type",
+}
+
+-- A comment as highlighted HTML: a `---@tag` line shows its tag, and the
+-- name and type that follow it, apart from the rest of the comment.
+local function comment_html(text)
+  local dashes, tag, rest = text:match("^(%-%-%-%s*)@([%w_]+)(.*)$")
+  local shape = tag and TYPED[tag]
+  if not tag then return '<span class="tk-comment">' .. escape(text) .. "</span>" end
+  local out = { '<span class="tk-comment">' .. escape(dashes) .. "</span>",
+    '<span class="tk-doctag">@' .. escape(tag) .. "</span>" }
+  if shape then
+    for part in shape:gmatch("%S+") do
+      local space, word, after = rest:match("^(%s+)(%S+)(.*)$")
+      if not word then break end
+      out[#out + 1] = escape(space) .. '<span class="tk-' .. (part == "name" and "docname" or "type") .. '">'
+        .. escape(word) .. "</span>"
+      rest = after
+    end
+  end
+  if rest ~= "" then out[#out + 1] = '<span class="tk-comment">' .. escape(rest) .. "</span>" end
+  return table.concat(out)
+end
+
+-- A token as HTML.
+local function token_html(kind, text)
+  if kind == "normal" then return escape(text) end
+  if kind == "comment" then return comment_html(text) end
+  return '<span class="tk-' .. kind .. '">' .. escape(text) .. "</span>"
+end
+
 ---Lua code as highlighted HTML: spans `tk-<kind>` (luna's tokenizer's
 ---kinds: keyword, string, comment, number…).
 ---@param code string
 ---@return string
 function html.lua(code)
   local out = {}
-  for _, token in ipairs(highlight.tokens(code)) do
-    local text = escape(token[2])
-    out[#out + 1] = token[1] == "normal" and text or ('<span class="tk-' .. token[1] .. '">' .. text .. "</span>")
-  end
+  for _, token in ipairs(highlight.tokens(code)) do out[#out + 1] = token_html(token[1], token[2]) end
   return table.concat(out)
 end
 
@@ -94,10 +134,7 @@ function html.lua_lines(code)
     while true do
       local nl = text:find("\n", start, true)
       local piece = text:sub(start, nl and nl - 1 or #text)
-      if piece ~= "" then
-        current[#current + 1] = kind == "normal" and escape(piece)
-          or ('<span class="tk-' .. kind .. '">' .. escape(piece) .. "</span>")
-      end
+      if piece ~= "" then current[#current + 1] = token_html(kind, piece) end
       if not nl then break end
       lines[#lines + 1] = table.concat(current)
       current = {}

@@ -65,3 +65,15 @@ test("a signature: its parameters' and returns' types are types, a named return'
   test.ok(out:find('-&gt;</span> greeting: <span class="tk-type">string</span>', 1, true), out)
   test.ok(html.signature("function m.g()\n  -> std.fs.file"):find('<span class="tk-type">std.fs.file</span>', 1, true))
 end)
+
+test("---@ annotations show their tag, and the name and type after it", function()
+  test.eq(html.lua('---@param lang? "en"|"es" the language'), '<span class="tk-comment">---</span>'
+    .. '<span class="tk-doctag">@param</span> <span class="tk-docname">lang?</span> '
+    .. '<span class="tk-type">&quot;en&quot;|&quot;es&quot;</span><span class="tk-comment"> the language</span>')
+  test.eq(html.lua("---@return string greeting"), '<span class="tk-comment">---</span>'
+    .. '<span class="tk-doctag">@return</span> <span class="tk-type">string</span>'
+    .. '<span class="tk-comment"> greeting</span>')
+  test.eq(html.lua("---@since 1.2.0"),
+    '<span class="tk-comment">---</span><span class="tk-doctag">@since</span><span class="tk-comment"> 1.2.0</span>')
+  test.eq(html.lua("--- Greets."), '<span class="tk-comment">--- Greets.</span>')
+end)
