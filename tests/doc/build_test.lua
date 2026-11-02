@@ -45,6 +45,13 @@ test("the site: home, guides in their order, modules, types, sources, index, sea
     local intro, tips = files["index.html"]:find("Getting started", 1, true), files["index.html"]:find(">Tips<", 1, true)
     test.ok(intro and tips and intro < tips, "guides in their order")
     test.ok(files["source/src/greet.lua.html"]:find('id="L14"', 1, true))
+    -- Markdown beside the pages, and the indexes for programs.
+    test.ok(files["greet.md"]:find("# `greet`", 1, true), "greet.md")
+    test.ok(files["guide.intro.md"]:find("Call [`greet.hello`]", 1, true), "a guide's Markdown")
+    test.ok(files["greet.html"]:find('<a href="greet.md" data-copy-md>', 1, true), "copy as Markdown")
+    test.ok(files["llms.txt"]:find("- [greet](greet.md): Greetings in several languages.", 1, true), files["llms.txt"])
+    test.ok(files["llms.txt"]:find("- [Getting started](guide.intro.md)", 1, true), files["llms.txt"])
+    test.ok(files["llms-full.txt"]:find("## `greet.hello`", 1, true), "llms-full.txt")
     -- Where greet.hello is used: a test calls it, a guide links to it.
     local greet = files["greet.html"]
     test.ok(greet:find('href="source/tests/greet_check.lua.html#L3">tests/greet_check.lua:3</a>', 1, true), greet)

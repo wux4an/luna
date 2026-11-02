@@ -125,6 +125,7 @@ return {
   "couleurs même sans terminal (0-3 : aucune, 16, 256, truecolor)",
   ["compiling {what} failed: {file} (see the error above)"] =
   "échec de la compilation de {what} : {file} (voir l'erreur)",
+  ["copy as Markdown"] = "copier en Markdown",
   ["copy the link"] = "copier le lien",
   ["created project {name} in the current directory"] = "projet {name} créé dans le dossier courant",
   ["created project {name} in {path}"] = "projet {name} créé dans {path}",

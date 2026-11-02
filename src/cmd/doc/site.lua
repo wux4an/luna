@@ -58,6 +58,7 @@ local function labels(t)
     other = t("Other"),
     reexports = t("Re-exports"),
     found_in_code = t("Found in the code"),
+    copy_markdown = t("copy as Markdown"),
     mentioned_in = t("Mentioned in:"),
     module = t("module"),
     class = t("class"),
@@ -457,6 +458,17 @@ function site.build(m, opts)
 
   local files = {}
 
+  -- A page's .md beside its .html (the same name), for readers that are
+  -- programs; its actions: the source and "copy as Markdown".
+  local function md_of(name)
+    return (site.file_of(name):gsub("%.html$", ".md"))
+  end
+  local function actions_of(source, name)
+    local list = { { href = md_of(name), text = L.copy_markdown, copy = true } }
+    if source then table.insert(list, 1, source) end
+    return list
+  end
+
   -- A page per module.
   for _, mod in ipairs(m.modules) do
     local cards, toc, groups = {}, {}, {}
@@ -543,7 +555,7 @@ function site.build(m, opts)
         crumbs = { { href = "index.html", text = opts.title }, { href = "", text = mod.name } },
         name = mod.name,
         kind = L[mod.kind == "program" and "program" or "module"],
-        actions = source and { source } or {},
+        actions = actions_of(source, mod.name),
         doc = raw(html.render(mod.doc, { resolve = resolver(mod.name), heading = 1 })),
         call = mod.call and raw(card({
           path = mod.name,
@@ -595,7 +607,7 @@ function site.build(m, opts)
           { href = "", text = ty.name } },
         name = ty.name,
         kind = L[ty.kind] or ty.kind,
-        actions = source and { source } or {},
+        actions = actions_of(source, ty.name),
         lede = lede and raw(lede) or nil,
         doc = raw(html.render(ty.doc, { resolve = resolver(ty.name), heading = 1 })
           .. (ty.alias and ('<pre class="code lua"><code>' .. html.lua(ty.alias) .. "</code></pre>") or "")),
@@ -777,6 +789,51 @@ function site.build(m, opts)
     end
   end
 
+  -- Markdown beside the pages, llms.txt (the index of them) and
+  -- llms-full.txt (all of it in one file).
+  do
+    local export = require("luna.cmd.doc.export")
+    local md_files = export.markdown(m, opts.title, { file_of = md_of })
+    local full = { md_files["index.md"] }
+    local index = { "# " .. opts.title, "" }
+    if opts.description then
+      index[#index + 1] = "> " .. opts.description
+      index[#index + 1] = ""
+    end
+    local function section(title, list)
+      if #list == 0 then return end
+      index[#index + 1] = "## " .. title
+      index[#index + 1] = ""
+      for _, line in ipairs(list) do index[#index + 1] = line end
+      index[#index + 1] = ""
+    end
+    local guide_lines, module_lines, type_lines = {}, {}, {}
+    for _, g in ipairs(guides) do
+      local name = (g.page:gsub("%.html$", ".md"))
+      files[name] = g.body
+      full[#full + 1] = g.body
+      guide_lines[#guide_lines + 1] = ("- [%s](%s)"):format(g.title, name)
+    end
+    for _, mod in ipairs(m.modules) do
+      local name = md_of(mod.name)
+      full[#full + 1] = md_files[name]
+      module_lines[#module_lines + 1] = ("- [%s](%s)%s"):format(mod.name, name,
+        (mod.summary or "") ~= "" and ": " .. mod.summary or "")
+    end
+    for _, ty in ipairs(m.types) do
+      local name = md_of(ty.name)
+      full[#full + 1] = md_files[name]
+      type_lines[#type_lines + 1] = ("- [%s](%s)%s"):format(ty.name, name,
+        (ty.summary or "") ~= "" and ": " .. ty.summary or "")
+    end
+    section(L.guides, guide_lines)
+    section(L.modules, module_lines)
+    section(L.types, type_lines)
+    for name, text in pairs(md_files) do files[name] = text end
+    files["llms.txt"] = table.concat(index, "\n")
+    files["llms-full.txt"] = table.concat(full, "\n\n")
+  end
+
   -- The inventory: every public name and its page, for other sites'
   -- [doc] links (luna.cmd.doc.links).
   do
@@ -849,7 +906,8 @@ end
 function site.pages(m, opts)
   local out = {}
   for name, text in pairs(site.build(m, opts).files) do
-    if not name:match("^source/") and not name:match("^_luna/") and name ~= "index.html" and name ~= "all.html" and name ~= "search.html"
+    if name:match("%.html$") and not name:match("^source/") and not name:match("^_luna/") and name ~= "index.html"
+      and name ~= "all.html" and name ~= "search.html"
       and not name:match("^guide%.") then
       out[name] = text
     end

@@ -127,6 +127,7 @@ return {
   "colori pure senza terminale (0-3: nessuno, 16, 256, truecolor)",
   ["compiling {what} failed: {file} (see the error above)"] =
   "compilazione di {what} fallita: {file} (vedi l'errore sopra)",
+  ["copy as Markdown"] = "copia come Markdown",
   ["copy the link"] = "copia il link",
   ["created project {name} in the current directory"] = "progetto {name} creato nella directory corrente",
   ["created project {name} in {path}"] = "progetto {name} creato in {path}",

@@ -1,11 +1,11 @@
 <%
----@param page {crumbs: {href: string, text: string}[], name: string, kind: string, actions: {href: string, text: string}[], lede?: string, doc: string, call?: string, groups: {id: string, title: string, rows: {href: string, text: string, summary: string, deprecated?: boolean}[]}[], cards: string[]}
+---@param page {crumbs: {href: string, text: string}[], name: string, kind: string, actions: {href: string, text: string, copy?: boolean}[], lede?: string, doc: string, call?: string, groups: {id: string, title: string, rows: {href: string, text: string, summary: string, deprecated?: boolean}[]}[], cards: string[]}
 -%>
 <div class="crumbs"><% for i, c in ipairs(page.crumbs) do %><% if i > 1 then %> / <% end %><% if c.href ~= "" then %><a href="<%= c.href %>"><%= c.text %></a><% else %><%= c.text %><% end %><% end %></div>
 <div class="title">
   <h1><%= page.name %></h1>
   <span class="kind"><%= page.kind %></span>
-  <span class="actions"><% for _, a in ipairs(page.actions) do %><a href="<%= a.href %>"><%= a.text %></a><% end %></span>
+  <span class="actions"><% for _, a in ipairs(page.actions) do %><a href="<%= a.href %>"<% if a.copy then %> data-copy-md<% end %>><%= a.text %></a><% end %></span>
 </div>
 <% if page.lede then -%>
 <p class="lede"><%- page.lede %></p>
