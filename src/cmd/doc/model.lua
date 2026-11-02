@@ -1,4 +1,4 @@
--- luna doc's model (docs/specs/luna-doc.md): what a project documents, as
+-- luna doc's model (internals/specs/luna-doc.md): what a project documents, as
 -- every output (terminal, site, Markdown, JSON) reads it. LuaLS gives the
 -- values, types and lines (src/luals/doc.lua, through luals.doc); here
 -- the comments are read from the files (luna.cmd.doc.comments), modules
@@ -142,7 +142,7 @@ end
 
 ---A module's docs without their `# Topics` section, and its groups
 ---(`{title, names}`: each `##` heading and the `` [`name`] `` of its
----list), or nil when it has none (docs/specs/luna-doc.md, Topics).
+---list), or nil when it has none (internals/specs/luna-doc.md, Topics).
 ---@param doc string
 ---@return string doc
 ---@return {title: string, names: string[]}[]? topics
@@ -220,8 +220,11 @@ function model.fun_type(text)
     local name, optional, kind = part:match("^([%a_][%w_]*)(%??)%s*:%s*(.+)$")
     if not name then name, optional, kind = part:match("^(%.%.%.)(%??)%s*:?%s*(.*)$") end
     if name then
-      args[#args + 1] = { name = name, type = (kind ~= "" and kind or "any") .. (optional == "?" and "?" or ""),
-        shown = name .. optional .. ": " .. (kind ~= "" and kind or "any") }
+      args[#args + 1] = {
+        name = name,
+        type = (kind ~= "" and kind or "any") .. (optional == "?" and "?" or ""),
+        shown = name .. optional .. ": " .. (kind ~= "" and kind or "any"),
+      }
     end
   end
   local rest = text:sub(close + 1):match("^%s*:%s*(.+)$")
