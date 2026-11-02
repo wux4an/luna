@@ -246,6 +246,7 @@ return {
   ["pattern {pattern} matches {n} files"] = "tiparul {pattern} găsește {n} fișiere",
   ["pretty (default), short (one line each) or json (one object each)"] =
   "pretty (implicit), short (o linie) sau json (un obiect)",
+  ["printed {got}, expected {expected}"] = "a afișat {got}, se aștepta {expected}",
   ["private"] = "privat",
   ["program"] = "program",
   ["required table"] = "tabel obligatoriu",
@@ -304,6 +305,7 @@ return {
   "limba sistemului, dacă nu există LC_ALL sau LC_MESSAGES",
   ["the terminal's kind: *-256color gives 256 colors, dumb none"] =
   "tipul terminalului: *-256color dă 256 de culori, dumb deloc",
+  ["the value is {got}, and the example expects {expected}"] = "valoarea este {got}, iar exemplul așteaptă {expected}",
   ["the whole project"] = "tot proiectul",
   ["the width of the help when it is not a terminal"] = "lățimea ajutorului când nu e un terminal",
   ["these files already exist, nothing was written:"] = "aceste fișiere există deja, nu s-a scris nimic:",

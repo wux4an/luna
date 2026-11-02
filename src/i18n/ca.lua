@@ -246,6 +246,7 @@ return {
   ["pattern {pattern} matches {n} files"] = "patró {pattern}: {n} fitxers",
   ["pretty (default), short (one line each) or json (one object each)"] =
   "pretty (per defecte), short (una línia) o json (un objecte)",
+  ["printed {got}, expected {expected}"] = "ha imprès {got}, s'esperava {expected}",
   ["private"] = "privat",
   ["program"] = "programa",
   ["required table"] = "taula obligatòria",
@@ -303,6 +304,7 @@ return {
   "l'idioma del sistema, llevat que hi hagi LC_ALL o LC_MESSAGES",
   ["the terminal's kind: *-256color gives 256 colors, dumb none"] =
   "el tipus de terminal: *-256color dona 256 colors, dumb cap",
+  ["the value is {got}, and the example expects {expected}"] = "el valor és {got} i l'exemple espera {expected}",
   ["the whole project"] = "tot el projecte",
   ["the width of the help when it is not a terminal"] = "l'amplada de l'ajuda quan no és un terminal",
   ["these files already exist, nothing was written:"] = "aquests fitxers ja existeixen, no s'ha escrit res:",

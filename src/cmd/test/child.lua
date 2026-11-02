@@ -61,7 +61,7 @@ function child.run(options)
       -- The doctests have the file's lines: their chunkname is the file's.
       local program
       program, err = fs.read(options.doc)
-      if program then chunk, err = loadstring(program, "@" .. path:sub(#root + 2)) end
+      if program then chunk, err = loadstring(program, "@" .. (options.doc_name or path:sub(#root + 2))) end
     elseif not err then
       chunk, err = internal.loadfile(path, root)
     end

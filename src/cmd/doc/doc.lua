@@ -327,6 +327,22 @@ local function doc(options)
     io.stdout:flush()
     return
   end
+  if (options.check or options.fix) and options.name == "@std" then
+    -- @std's examples (each module's docs as luna installs them).
+    local args = { require("luna.internal").self_exe(), "test", "--doc-std" }
+    local process = require("@std.process")
+    local fs = require("@std.fs")
+    local record = options.fix and assert(fs.temp_file({ prefix = "luna-doc-fix-" }))
+    local result = assert(process.run(args, {
+      stdout = "inherit", stderr = "inherit", env = record and { LUNA_DOC_FIX = record } or nil,
+    }))
+    if record then
+      io.stdout:write(fs.read(record) or "")
+      fs.remove(record)
+    end
+    if result.code ~= 0 then os.exit(1) end
+    return
+  end
   if options.check or options.fix then
     if not project then ui.fail("doc", t("--check and --fix need a project (a Luna.toml here or above)"), "E0712") end
     return run_doctests(project, options.fix)

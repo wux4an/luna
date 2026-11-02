@@ -248,6 +248,7 @@ return {
   ["pattern {pattern} matches {n} files"] = "le motif {pattern} trouve {n} fichiers",
   ["pretty (default), short (one line each) or json (one object each)"] =
   "pretty (défaut), short (une ligne) ou json (un objet)",
+  ["printed {got}, expected {expected}"] = "a affiché {got}, attendu {expected}",
   ["private"] = "privé",
   ["program"] = "programme",
   ["required table"] = "table requise",
@@ -305,6 +306,7 @@ return {
   "la langue du système, sauf si LC_ALL ou LC_MESSAGES existent",
   ["the terminal's kind: *-256color gives 256 colors, dumb none"] =
   "type de terminal : *-256color donne 256 couleurs, dumb aucune",
+  ["the value is {got}, and the example expects {expected}"] = "la valeur est {got}, et l'exemple attend {expected}",
   ["the whole project"] = "tout le projet",
   ["the width of the help when it is not a terminal"] = "la largeur de l'aide hors d'un terminal",
   ["these files already exist, nothing was written:"] = "ces fichiers existent déjà, rien n'a été écrit :",

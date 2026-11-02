@@ -67,27 +67,36 @@ local function test(options)
 
   -- The project's doctests (luna.cmd.doc.doctest): one program per source
   -- file, run like a test file under the file's name. Only in project mode
-  -- (or with --doc-only), not with --bench or --watch.
-  local doc_programs, doc_dir = {}, nil
+  -- (or with --doc-only), not with --bench or --watch; --doc-std runs
+  -- @std's (luna doc @std --check).
+  local doc_programs, doc_names, doc_dir = {}, {}, nil
+  local function add_doctests(m, root, guides, private)
+    local found = require("luna.cmd.doc.doctest").collect(m, { root = root, guides = guides, private = private })
+    if #found > 0 and not doc_dir then doc_dir = assert(fs.temp_dir({ prefix = "luna-doctest-" })) end
+    for i, entry in ipairs(found) do
+      local program = doc_dir .. "/" .. i .. ".lua"
+      assert(fs.write(program, entry.program))
+      local file = from_cwd(root .. "/" .. entry.file)
+      if not doc_programs[file] then
+        files[#files + 1] = file
+        doc_programs[file], doc_names[file] = program, entry.file
+      end
+    end
+  end
   local doctests_on = project and
     require("luna.cmd.lint.levels").resolve(project.lint.levels)["doctest-failed"] ~= "allow"
-  if doctests_on and not options.bench and not options.watch and (#options.paths == 0 or options.doc_only) then
+  if options.doc_std then
+    files = {}
+    local m, err, code = require("luna.cmd.doc.model").std()
+    if not m then fail(err, code) end
+    add_doctests(m, m.root)
+  elseif doctests_on and not options.bench and not options.watch and (#options.paths == 0 or options.doc_only) then
     local doctest = require("luna.cmd.doc.doctest")
     local guides = project.root .. "/" .. (project.doc.guides or "docs")
     if doctest.likely(project.root, guides) then
       local m, err, code = require("luna.cmd.doc.model").build({ project = project })
       if not m then fail(err, code) end
-      local found = doctest.collect(m, { root = project.root, guides = guides, private = project.doc.private })
-      if #found > 0 then doc_dir = assert(fs.temp_dir({ prefix = "luna-doctest-" })) end
-      for i, entry in ipairs(found) do
-        local program = doc_dir .. "/" .. i .. ".lua"
-        assert(fs.write(program, entry.program))
-        local file = from_cwd(project.root .. "/" .. entry.file)
-        if not doc_programs[file] then
-          files[#files + 1] = file
-          doc_programs[file] = program
-        end
-      end
+      add_doctests(m, project.root, guides, project.doc.private)
     end
   end
   local function remove_programs()
@@ -202,9 +211,16 @@ local function test(options)
       local slot = { report = assert(fs.temp_file({ prefix = "luna-test-" })) }
       results[index] = slot
       local cmd = { self, "test", "--file", list[index], "--report", slot.report }
+      local work_dir
       if doc_programs[list[index]] then
+        -- Examples run in an empty directory of their own: what one
+        -- writes (`fs.write("out.txt", …)`) never lands in the project.
+        work_dir = assert(fs.temp_dir({ dir = doc_dir, prefix = "work-" }))
+        cmd[4] = assert(fs.absolute(list[index]))
         cmd[#cmd + 1] = "--doc"
         cmd[#cmd + 1] = doc_programs[list[index]]
+        cmd[#cmd + 1] = "--doc-name"
+        cmd[#cmd + 1] = doc_names[list[index]]
       end
       if options.filter then
         cmd[#cmd + 1] = "--filter"
@@ -216,7 +232,7 @@ local function test(options)
       if options.bench then
         cmd[#cmd + 1] = "--bench"
       end
-      local spawn_options = { stdin = "null", stdout = "capture", stderr = "stdout", group = true }
+      local spawn_options = { stdin = "null", stdout = "capture", stderr = "stdout", group = true, cwd = work_dir }
       if trace then
         slot.trace = assert(fs.temp_file({ prefix = "luna-trace-" }))
         spawn_options.env = { LUNA_TRACE = slot.trace }
@@ -431,6 +447,8 @@ return cli.command("test [paths]...", t("Run the tests (@std.test)"), {
     doc = cli.string("--doc", "", { hidden = true }),
     -- luna doc --check: only the project's doctests.
     doc_only = cli.flag("--doc-only", "", { hidden = true }),
+    doc_std = cli.flag("--doc-std", "", { hidden = true }),
+    doc_name = cli.string("--doc-name", "", { hidden = true }),
   }, function(ctx)
     local flags = ctx.flags
     return test({
@@ -446,6 +464,8 @@ return cli.command("test [paths]...", t("Run the tests (@std.test)"), {
       report = flags.report,
       doc = flags.doc,
       doc_only = flags.doc_only,
+      doc_std = flags.doc_std,
+      doc_name = flags.doc_name,
       lint = not flags.no_lint,
     })
   end):arg("paths", t("test files and directories (default: the project's [test] paths, or .)"))

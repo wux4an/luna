@@ -2,7 +2,9 @@
 -- check of each `-->`. `expr --> value` compares with a Lua literal (deep
 -- equality, as test.eq), `--> ...` only runs, `--> error: text` expects
 -- an error with `text` in its message (`text...`: how it starts). A value
--- that is not a literal (`--> table: 0x…`, prose) is not checked. With
+-- that is not a literal (`--> table: 0x…`, prose) or that has an ellipsis
+-- (`--> "01ARZ3…"`, shown in part) is not checked; `print(x) --> text`
+-- compares what print writes. With
 -- LUNA_DOC_FIX set to a file, each value that differs is written there
 -- (`pos\tliteral\n`) for `luna doc --fix`.
 local test = require("@std.test")
@@ -57,6 +59,40 @@ function check.raises(pos, fn)
   if pcall(fn) then error(pos .. ": " .. t("the example should have raised an error, and it did not"), 0) end
 end
 
+---The check of `print(x) --> text`: what print writes for `x` is the
+---text after the arrow (a string's without its quotes).
+---@param pos string
+---@param fn fun(): ...
+---@param expected string
+function check.printed(pos, fn, expected)
+  local values = pack(fn())
+  local parts = {}
+  for i = 1, values.n do parts[i] = tostring(values[i]) end
+  -- print's tabs as the docs write them: spaces.
+  local got = (table.concat(parts, "\t"):gsub("%s+", " "))
+  expected = expected:gsub("%s+", " ")
+  if got == expected or expected:find("\226\128\166", 1, true) then return end
+  -- A quoted string or a number after the arrow: its value, as printed.
+  local chunk = loadstring("return " .. expected)
+  if chunk then
+    setfenv(chunk, {})
+    local ok, literal = pcall(chunk)
+    if ok and (type(literal) == "string" and got == literal or type(literal) == "number" and tonumber(got) == literal) then
+      return
+    end
+  end
+  error(("%s: %s"):format(pos, t("printed {got}, expected {expected}", { got = got, expected = expected })), 0)
+end
+
+-- An int64 against the number written after the arrow: by its digits
+-- (Lua 5.1 never compares a userdata with a number).
+local function int64_matches(got, expected, want)
+  local int64 = package.loaded["@std.int64"]
+  if not (int64 and int64.is(got)) then return nil end
+  return tostring(got) == expected or (type(want) == "number" and tostring(got) == ("%.0f"):format(want))
+    or (int64.is(want) and tostring(got) == tostring(want))
+end
+
 ---The check of one `-->`: `fn` gives the values, `expected` is the text
 ---after the arrow. Returns `fn`'s values (`local x = f() --> 1` keeps x).
 ---@param pos string
@@ -84,6 +120,8 @@ function check.check(pos, fn, expected)
     return
   end
   local got = pack(fn())
+  -- An ellipsis (…) says the value is only shown in part: not checked.
+  if expected:find("\226\128\166", 1, true) then return unpack(got, 1, got.n) end
   local chunk = loadstring("return " .. expected)
   if not chunk then return unpack(got, 1, got.n) end
   -- A literal: nothing of the program's is visible from it.
@@ -92,7 +130,12 @@ function check.check(pos, fn, expected)
   local ok, want = pcall(function() return pack(chunk()) end)
   if not ok then return unpack(got, 1, got.n) end
   local same, err
-  if want.n <= 1 then
+  local as_int64
+  if want.n <= 1 then as_int64 = int64_matches(got[1], expected, want[1]) end
+  if as_int64 ~= nil then
+    same, err = as_int64,
+      t("the value is {got}, and the example expects {expected}", { expected = expected, got = tostring(got[1]) })
+  elseif want.n <= 1 then
     same, err = pcall(test.eq, got[1], want[1])
   else
     local first = { n = want.n }
