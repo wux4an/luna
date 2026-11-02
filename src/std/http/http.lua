@@ -37,9 +37,11 @@ local TEXT = {}
 ---and what to ask of a code.
 ---
 ---```lua no-run
+---# local c, user ---@type std.http.context, table
 ---return c:status(http.status.created):json(user)
 ---```
 ---@class std.http.status
+---@field [string] integer a code by its name (`created` is 201)
 local status = {}
 
 for _, entry in ipairs(REGISTRY) do
@@ -139,6 +141,8 @@ end
 ---`opts.cause`, `opts.retry_after` for 429 and 503, `opts.allow` for 405).
 ---
 ---```lua no-run
+---# local app ---@type any
+---# local users ---@type any
 ---app:get("/users/:id<int>", function(c)
 ---    local user = users[c:param_int("id")]
 ---    if not user then return http.error.not_found("no such user") end
