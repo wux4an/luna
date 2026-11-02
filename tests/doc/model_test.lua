@@ -50,3 +50,18 @@ test("an item is listed once, even when the module's class and its table both ha
     end
   end
 end)
+
+test("@std's sources: module names as luna gives them, internal parts and deps left out", function()
+  test.eq(model.std_source_name("fs/fs.lua"), "@std.fs")
+  test.eq(model.std_source_name("http/server.lua"), "@std.http.server")
+  test.eq(model.std_source_name("compress/gzip.lua"), "@std.compress.gzip")
+  test.eq(model.std_source_name("http/internal/h2.lua"), nil)
+  test.eq(model.std_source_name("x/deps/lib/y.lua"), nil)
+  test.eq(model.std_source_name("std.c"), nil)
+  -- In luna's tree, @std is documented from its sources.
+  local source = model.std_source()
+  test.ok(source and source:match("/src/std$"), tostring(source))
+  local m = assert(model.std())
+  local _, fs_module = model.find(m, "@std.fs")
+  test.eq(fs_module.file, "fs/fs.lua")
+end)

@@ -767,3 +767,10 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
     `setmetatable(M, …)` and the fields of a local's table literal.
     Nested tables made @std's `net.tcp`, `net.unix` and `net.udp`
     examples doctests: they are `no-run` (they open sockets).
+33. In luna's own tree (a `src/std` with `std.c` next to the binary),
+    @std is documented from its sources, not the copy installed as
+    LuaLS's library (2026-11-02): editing @std's docs needs no rebuild,
+    and `luna doc` run inside `src/std` is `luna doc @std` (the site, by
+    default, in luna's `build/doc/std`, never in the sources), with
+    `--serve`, `--check`, `--coverage` and the rest. An installed luna
+    keeps the library. `luna doc @std --serve` serves @std too.
