@@ -125,6 +125,7 @@ return {
   ["colors even without a terminal (0-3: none, 16, 256, truecolor)"] =
   "cores mesmo sem terminal (0-3: nenhuma, 16, 256, truecolor)",
   ["compiling {what} failed: {file} (see the error above)"] = "falhou a compilação de {what}: {file} (veja o erro acima)",
+  ["copy as Markdown"] = "copiar como Markdown",
   ["copy the link"] = "copiar o link",
   ["created project {name} in the current directory"] = "projeto {name} criado no diretório atual",
   ["created project {name} in {path}"] = "projeto {name} criado em {path}",

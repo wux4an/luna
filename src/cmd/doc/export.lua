@@ -67,8 +67,10 @@ end
 ---its owner, names linked to their files.
 ---@param m table
 ---@param title string
+---@param opts? {file_of?: fun(name: string): string} how a module's or type's file is named (the site's own)
 ---@return table<string, string>
-function export.markdown(m, title)
+function export.markdown(m, title, opts)
+  local file_of = opts and opts.file_of or file_of
   local owner = {}
   for _, mod in ipairs(m.modules) do
     owner[mod.name] = mod.name

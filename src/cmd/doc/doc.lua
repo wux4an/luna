@@ -115,6 +115,7 @@ local function site_options(project, title, out_dir, std, is_std)
     fonts = doc.fonts,
     examples = doc.examples,
     links = doc.links,
+    description = not is_std and project and project.package.description or nil,
   }
   -- @std's reference built next to the project's site: its names link there.
   if not is_std and not opts.std_url and fs.is_file(out_dir .. "/std/index.html") then opts.std_url = "std" end

@@ -125,6 +125,7 @@ return {
   "culori chiar fără terminal (0-3: deloc, 16, 256, truecolor)",
   ["compiling {what} failed: {file} (see the error above)"] =
   "compilarea {what} a eșuat: {file} (vezi eroarea de mai sus)",
+  ["copy as Markdown"] = "copiază ca Markdown",
   ["copy the link"] = "copiază linkul",
   ["created project {name} in the current directory"] = "proiectul {name} creat în directorul curent",
   ["created project {name} in {path}"] = "proiectul {name} creat în {path}",

@@ -125,6 +125,7 @@ return {
   ["colors even without a terminal (0-3: none, 16, 256, truecolor)"] =
   "colors fins sense terminal (0-3: cap, 16, 256, truecolor)",
   ["compiling {what} failed: {file} (see the error above)"] = "ha fallat la compilació de {what}: {file} (vegeu l'error)",
+  ["copy as Markdown"] = "copia com a Markdown",
   ["copy the link"] = "copia l'enllaç",
   ["created project {name} in the current directory"] = "projecte {name} creat al directori actual",
   ["created project {name} in {path}"] = "projecte {name} creat a {path}",

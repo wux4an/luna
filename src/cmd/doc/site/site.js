@@ -52,6 +52,17 @@
         if (navigator.clipboard) navigator.clipboard.writeText(text);
       });
     });
+    // "Copy as Markdown": the page's .md to the clipboard where it can be
+    // read (a server), else opened (from the disk a page cannot read it).
+    Array.prototype.forEach.call(document.querySelectorAll("[data-copy-md]"), function (el) {
+      el.addEventListener("click", function (e) {
+        if (!window.fetch || !navigator.clipboard || location.protocol === "file:") return;
+        e.preventDefault();
+        fetch(el.href).then(function (r) { return r.text(); }).then(function (text) {
+          return navigator.clipboard.writeText(text);
+        }).catch(function () { location.href = el.href; });
+      });
+    });
     highlight();
     setupSearch();
   });
