@@ -97,7 +97,7 @@ local function views(dir)
   local template = require("@std.template")
   local out = {}
   for _, name in ipairs({ "layout", "item", "page" }) do
-    out[name] = assert(template.compile_file(dir .. "/" .. name .. ".lt"))
+    out[name] = assert(template.compile_file(dir .. "/" .. name .. ".lt", { helpers = { wbr = html.breakable } }))
   end
   return out
 end
@@ -437,10 +437,10 @@ function site.build(m, opts)
     })
   end
 
-  -- The sidebar: the guides, the programs, the modules, then the types
-  -- of the page's module.
-  local function nav(current, module_name)
-    local guide_links, modules, programs, types = {}, {}, {}, {}
+  -- The sidebar: the guides, the programs and the modules (a module's
+  -- types are in its page's Types).
+  local function nav(current)
+    local guide_links, modules, programs = {}, {}, {}
     for _, g in ipairs(guides) do
       guide_links[#guide_links + 1] = { href = g.page, text = g.title, current = g.page == current }
     end
@@ -448,16 +448,10 @@ function site.build(m, opts)
       local list = mod.kind == "program" and programs or modules
       list[#list + 1] = { href = site.file_of(mod.name), text = mod.name, mono = true, current = mod.name == current }
     end
-    for _, ty in ipairs(m.types) do
-      if module_name and ty.module == module_name then
-        types[#types + 1] = { href = site.file_of(ty.name), text = ty.name, mono = true, current = ty.name == current }
-      end
-    end
     local groups = {}
     if #guide_links > 0 then groups[#groups + 1] = { title = L.guides, links = guide_links } end
     if #programs > 0 then groups[#groups + 1] = { title = L.programs, links = programs } end
     if #modules > 0 then groups[#groups + 1] = { title = L.modules, links = modules } end
-    if #types > 0 then groups[#groups + 1] = { title = L.types, links = types } end
     return groups
   end
 

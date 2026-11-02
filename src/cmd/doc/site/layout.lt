@@ -1,4 +1,5 @@
 <%
+---@helper wbr fun(s: string): string
 ---@param lang string
 ---@param base string
 ---@param title string
@@ -52,7 +53,7 @@
     <h2><%= group.title %></h2>
     <ul>
 <% for _, link in ipairs(group.links) do -%>
-      <li><a href="<%= base %><%= link.href %>"<% if link.mono then %> class="mono<% if link.deprecated then %> deprecated<% end %>"<% end %><% if link.current then %> aria-current="page"<% end %>><%= link.text %></a></li>
+      <li><a href="<%= base %><%= link.href %>"<% if link.mono then %> class="mono<% if link.deprecated then %> deprecated<% end %>"<% end %><% if link.current then %> aria-current="page"<% end %>><%- wbr(link.text) %></a></li>
 <% end -%>
     </ul>
 <% end -%>
@@ -65,7 +66,7 @@
     <aside class="toc" aria-label="<%= L.on_this_page %>"><div>
       <h2><%= L.on_this_page %></h2>
 <% for _, entry in ipairs(toc) do -%>
-      <a href="<%= entry.href %>"<% if entry.mono then %> class="mono"<% end %>><%= entry.text %></a>
+      <a href="<%= entry.href %>"<% if entry.mono then %> class="mono"<% end %>><%- wbr(entry.text) %></a>
 <% end -%>
     </div></aside>
 <% end -%>

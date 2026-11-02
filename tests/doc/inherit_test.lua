@@ -62,7 +62,7 @@ test("a member without docs takes its parent's; a module's re-exports link to wh
     for _, item in ipairs(shapes.values) do test.ok(not item.reexport, item.path) end
     local pages = site.pages(m, { title = "p", dir = DIR })
     local page = pages["shapes.html"]
-    test.ok(page:find('<a class="mono" href="util.html#util.twice">shapes.twice</a>', 1, true), page)
+    test.ok(page:find('<a class="mono" href="util.html#util.twice">shapes.<wbr>twice</a>', 1, true), page)
     test.ok(not page:find('id="shapes.twice"', 1, true), "no card of its own")
     test.ok(pages["Square.html"]:find("docs from Shape", 1, true))
   end)
