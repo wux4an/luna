@@ -89,6 +89,24 @@ local function field_of(field)
     item.owner = field.class and field.class.class and field.class.class[1] or nil
     item.doc = field.comment and field.comment.text or nil
   end
+  -- A value taken from another file (`M.read = fs.read`): a re-export,
+  -- named as the code names it.
+  local value = field.value
+  if value and (value.type == "getfield" or value.type == "getlocal" or value.type == "getglobal") then
+    local uri = guide.getUri(field)
+    for _, def in ipairs(vm.getDefs(value)) do
+      local def_uri = guide.getUri(def)
+      if def_uri and def_uri ~= uri and def.type ~= "local" then
+        local state = files.getState(uri)
+        local text = state and files.getText(uri)
+        if text then
+          item.reexport = text:sub(guide.positionToOffset(state, value.start) + 1,
+            guide.positionToOffset(state, value.finish))
+        end
+        break
+      end
+    end
+  end
   local fn = function_of(field.value)
   if fn then
     item.func = signature(fn, field.type == "setmethod")

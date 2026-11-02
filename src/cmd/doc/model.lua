@@ -199,6 +199,7 @@ local function item_of(field, owner, sep, root, lines_of, own_class)
     private = is_private(field.name, field.visible, doc) or nil,
     deprecated = field.deprecated or nil,
     doc_lines = field.kind ~= "doc.field" and span(block, first) or nil,
+    reexport = field.reexport,
   }
   apply_doc(item, doc)
   if field.owner and own_class and field.owner ~= own_class then item.from = field.owner end
@@ -371,6 +372,15 @@ function model.from_raw(raw, opts)
       sort_items(mod.functions)
       sort_items(mod.values)
       sort_items(mod.metamethods)
+      -- A value taken from another module is documented there; this one
+      -- lists it (Re-exports).
+      mod.reexports = {}
+      for _, list in ipairs({ mod.functions, mod.values }) do
+        for i = #list, 1, -1 do
+          if list[i].reexport then table.insert(mod.reexports, 1, table.remove(list, i)) end
+        end
+      end
+      sort_items(mod.reexports)
       -- A name seen as a function and as a value is a function.
       local is_function = {}
       for _, item in ipairs(mod.functions) do is_function[item.path] = true end
@@ -382,6 +392,33 @@ function model.from_raw(raw, opts)
   end
   table.sort(out.modules, function(a, b) return a.name < b.name end)
   table.sort(out.types, function(a, b) return a.name < b.name end)
+  -- A member without docs takes its parent's (the nearest that has them),
+  -- marked with where they come from.
+  local by_name = {}
+  for _, ty in ipairs(out.types) do by_name[ty.name] = ty end
+  for _, ty in ipairs(out.types) do
+    for _, list in ipairs({ ty.methods, ty.fields, ty.metamethods }) do
+      for _, item in ipairs(list) do
+        if (item.doc or "") == "" then
+          local queue, seen = { unpack(ty.parents or {}) }, {}
+          while #queue > 0 and item.doc == "" do
+            local parent = by_name[table.remove(queue, 1)]
+            if parent and not seen[parent] then
+              seen[parent] = true
+              for _, plist in ipairs({ parent.methods, parent.fields, parent.metamethods }) do
+                for _, member in ipairs(plist) do
+                  if member.name == item.name and (member.doc or "") ~= "" and item.doc == "" then
+                    item.doc, item.summary, item.doc_from = member.doc, member.summary, parent.name
+                  end
+                end
+              end
+              for _, p in ipairs(parent.parents or {}) do queue[#queue + 1] = p end
+            end
+          end
+        end
+      end
+    end
+  end
   for _, t in ipairs(out.types) do
     sort_items(t.fields)
     sort_items(t.methods)

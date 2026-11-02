@@ -56,6 +56,7 @@ local function labels(t)
     fields = t("Fields"),
     metamethods = t("Metamethods"),
     other = t("Other"),
+    reexports = t("Re-exports"),
     module = t("module"),
     class = t("class"),
     alias = t("alias"),
@@ -334,6 +335,7 @@ function site.build(m, opts)
     if item.signature and item.signature.async then badges[#badges + 1] = { text = "async" } end
     if item.signature and item.signature.nodiscard then badges[#badges + 1] = { text = "nodiscard" } end
     if item.private then badges[#badges + 1] = { text = t("private") } end
+    if item.doc_from then badges[#badges + 1] = { text = t("docs from {type}", { type = item.doc_from }) } end
     local see
     if item.see then
       local list = {}
@@ -475,6 +477,23 @@ function site.build(m, opts)
       group("functions", L.functions, mod.functions)
       group("values", L.values, mod.values)
       group("metamethods", L.metamethods, mod.metamethods)
+    end
+    -- Re-exports: a link to where each is documented.
+    local reexport_rows = {}
+    for _, item in ipairs(mod.reexports or {}) do
+      if visible(item) then
+        local target = resolver(mod.name)(item.reexport)
+        local source = source_of(item)
+        reexport_rows[#reexport_rows + 1] = {
+          href = target or (source and source.href) or site.file_of(mod.name),
+          text = item.path,
+          summary = raw("= <code>" .. html.escape(item.reexport) .. "</code>"),
+        }
+      end
+    end
+    if #reexport_rows > 0 then
+      groups[#groups + 1] = { id = "reexports", title = L.reexports, rows = reexport_rows }
+      toc[#toc + 1] = { href = "#reexports", text = L.reexports }
     end
     local type_rows = {}
     for _, name in ipairs(mod.types) do
