@@ -130,3 +130,20 @@ test("--fix rewrites every wrong value of a block in one run, print's too", func
     test.eq(luna(dir, "doc", "--check").code, 0)
   end)
 end)
+
+test("no-run blocks are checked, never run: a name nothing defines fails at the comment's line", function()
+  local source = table.concat({
+    "local m = {}", "",
+    "--- Bad.", "---", "--- ```lua no-run", "--- os.exit(m.f(undefined_thing))", "--- ```", "---",
+    "--- ```lua no-run", "--- # local conn ---@type any", "--- print(conn)", "--- ```", "---",
+    "--- ```lua ignore", "--- this is not Lua", "--- ```",
+    "function m.f(x) return x end", "", "return m", "",
+  }, "\n")
+  with_project({ ["src/m.lua"] = source }, function(dir)
+    local r = luna(dir, "doc", "--check")
+    test.eq(r.code, 1, r.stderr .. r.stdout)
+    test.ok(r.stderr:find("src/m.lua:6:17", 1, true) and r.stderr:find("L1001", 1, true), r.stderr)
+    test.ok(not r.stderr:find("conn", 1, true), "a hidden line declares it")
+    test.ok(not r.stderr:find("L1000", 1, true), "ignore is not checked")
+  end)
+end)

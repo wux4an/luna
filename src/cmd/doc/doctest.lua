@@ -250,6 +250,23 @@ local function local_name(module)
   return last
 end
 
+---A block's implicit local (`local fs = require("@std.fs");`), or "":
+---the module as a local, unless the block requires it or makes a local
+---of that name itself.
+---@param case {module?: string, block: table}
+---@return string
+function doctest.implicit(case)
+  local short = local_name(case.module)
+  for _, l in ipairs(case.block.lines) do
+    if short and (l.text:find('require("' .. case.module .. '")', 1, true)
+        or l.text:find("require('" .. case.module .. "')", 1, true)
+        or l.text:find("%f[%w_]local%s+[%w_,%s]*%f[%w_]" .. short .. "%f[^%w_]")) then
+      short = nil
+    end
+  end
+  return short and ("local %s = require(%s);"):format(short, quote(case.module)) or ""
+end
+
 ---The program of a file: `tests` (`{name, module?, block}`, a block of
 ---doctest.blocks) on the lines they have in it. A block that does not
 ---require its module (nor makes a local of its name) gets it as a local
@@ -267,18 +284,7 @@ function doctest.program(file, tests)
   for _, case in ipairs(tests) do
     local block = case.block
     local name = quote(case.name)
-    -- The module as a local, unless the block requires it or makes a
-    -- local of that name itself.
-    local short = local_name(case.module)
-    for _, l in ipairs(block.lines) do
-      if short and (l.text:find('require("' .. case.module .. '")', 1, true)
-          or l.text:find("require('" .. case.module .. "')", 1, true)
-          or l.text:find("%f[%w_]local%s+[%w_,%s]*%f[%w_]" .. short .. "%f[^%w_]")) then
-        short = nil
-      end
-    end
-    local implicit = ""
-    if short then implicit = ("local %s = require(%s);"):format(short, quote(case.module)) end
+    local implicit = doctest.implicit(case)
     local code = translate(block, file)
     if block.kind == "should-raise" then
       put(block.open, ("__doc.test(%s, function() __doc.raises(%s, function() %s"):format(name,
@@ -314,10 +320,11 @@ end
 ---project's, absolute), `guides` (a directory of Markdown files,
 ---absolute), `private` (also the private items' examples).
 ---@param m table
----@param opts {root: string, guides?: string, private?: boolean}
+---@param opts {root: string, guides?: string, private?: boolean, kinds?: table<string, boolean>, cases?: boolean}
 ---@return {file: string, program: string, count: integer}[]
 function doctest.collect(m, opts)
   local root = opts.root
+  local wanted = opts.kinds or { run = true, ["should-raise"] = true }
   local read = reader(root)
   local by_file, seen = {}, {}
   local function add(file, case)
@@ -334,7 +341,7 @@ function doctest.collect(m, opts)
       local texts = {}
       for n = thing.doc_lines[1], thing.doc_lines[2] do texts[#texts + 1] = comments.text(lines[n] or "") or "" end
       for i, block in ipairs(doctest.blocks(texts, thing.doc_lines[1])) do
-        if block.kind == "run" or block.kind == "should-raise" then
+        if wanted[block.kind] then
           add(thing.file, { name = ("doc: %s (block %d)"):format(name, i), module = module, block = block })
         end
       end
@@ -369,12 +376,27 @@ function doctest.collect(m, opts)
       if entry.type == "file" and entry.name:match("%.md$") then
         local file = entry.path:sub(#root + 2)
         for i, block in ipairs(doctest.blocks(read(file), 1)) do
-          if block.kind == "run" or block.kind == "should-raise" then
+          if wanted[block.kind] then
             add(file, { name = ("doc: %s (block %d)"):format(file, i), block = block })
           end
         end
       end
     end
+  end
+  -- (With `cases`, the blocks themselves, not programs: luna.cmd.doc.norun.)
+  if opts.cases then
+    local list = {}
+    for file, cases in pairs(by_file) do
+      for _, case in ipairs(cases) do
+        case.file = file
+        list[#list + 1] = case
+      end
+    end
+    table.sort(list, function(a, b)
+      if a.file ~= b.file then return a.file < b.file end
+      return a.block.open < b.block.open
+    end)
+    return list
   end
   local out = {}
   for file, cases in pairs(by_file) do
