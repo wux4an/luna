@@ -726,3 +726,12 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
 30. No `--open` (the user, 2026-11-02): opening a browser means running
     a host program (`xdg-open`), which luna does nowhere else. `luna doc`
     prints where the site is, and `--serve` its URL.
+31. Not done (the adversarial review, 2026-11-02): ```` ```lua no-run ````
+    blocks are shown but neither run nor checked by LuaLS, which the
+    Doctests section promises. It needs each block given to LuaLS as a
+    file of its own; left for later. Fixed after the same review: links
+    whose scheme hides behind control characters, the output
+    directory's cleanup through a link, pages named like the site's,
+    `@example` test files, `--fix` in one run, `--serve`'s port line
+    and first failed build, and the generator's keyword locals,
+    shebangs, newlines in names and `-->` inside long strings.
