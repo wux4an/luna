@@ -50,6 +50,7 @@ return {
   "In una directory cerca test_*.lua e *_test.lua, ricorsivamente e senza entrare nelle directory nascoste; un file dato esplicitamente viene eseguito anche se non corrisponde. Ogni file gira nel suo processo, come con `luna run`.",
   ["Index"] = "Indice",
   ["List the symbols of an object file"] = "Elenca i simboli di un file oggetto",
+  ["Lua {versions}"] = "Lua {versions}",
   ["LuaLS did not finish in {seconds} s"] = "LuaLS non ha finito in {seconds} s",
   ["LuaLS failed (exit code {code}): {output}"] = "LuaLS è fallito (codice {code}): {output}",
   ["LuaLS is not installed in {path} (build luna with xmake)"] =
@@ -65,6 +66,7 @@ return {
   "I nomi sono prima del progetto, poi di @std. Vedi docs/specs/luna-doc.md.",
   ["Nothing matches the search."] = "Nulla corrisponde alla ricerca.",
   ["Nothing to document here yet."] = "Ancora niente da documentare qui.",
+  ["Operators"] = "Operatori",
   ["Other"] = "Altro",
   ["Parameter"] = "Parametro",
   ["Parameters"] = "Parametri",

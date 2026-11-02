@@ -147,9 +147,34 @@ local function types_of(ast)
         members = members,
       }
     elseif d.type == "doc.alias" then
-      types[#types + 1] = { kind = "alias", name = d.alias[1], line = line_of(d), type = view(d) }
+      -- Its values, one per `---| value # doc` line (or the union).
+      local values = {}
+      local extends = d.extends
+      for _, t in ipairs(extends and (extends.types or { extends }) or {}) do
+        local state = files.getState(guide.getUri(d))
+        local text = state and files.getText(guide.getUri(d))
+        local value = text and
+          text:sub(guide.positionToOffset(state, t.start) + 1, guide.positionToOffset(state, t.finish))
+        values[#values + 1] = { value = value, doc = t.comment, line = line_of(t) }
+      end
+      types[#types + 1] = { kind = "alias", name = d.alias[1], line = line_of(d), type = view(d), values = values }
     elseif d.type == "doc.enum" then
-      types[#types + 1] = { kind = "enum", name = d.enum[1], line = line_of(d) }
+      -- Its values: the fields of the table it names.
+      local values = {}
+      local source = d.bindSource
+      local uri = guide.getUri(d)
+      local state, text = files.getState(uri), files.getText(uri)
+      for _, field in ipairs(source and source.type == "table" and source or {}) do
+        local key = field.type == "tablefield" and field.field and field.field[1]
+          or field.type == "tableindex" and field.index and field.index[1]
+        if key ~= nil then
+          -- The value as written (`1`, `"red"`), not its type.
+          local value = field.value and state and text and text:sub(guide.positionToOffset(state, field.value.start) + 1,
+            guide.positionToOffset(state, field.value.finish))
+          values[#values + 1] = { name = tostring(key), value = value, line = line_of(field) }
+        end
+      end
+      types[#types + 1] = { kind = "enum", name = d.enum[1], line = line_of(d), values = values }
     end
   end
   return types
@@ -184,8 +209,34 @@ local function module_of(uri)
   else
     mod.kind = "table"
   end
+  -- A field that is a table of its own (`M.sub = {}`, then
+  -- `function M.sub.run()`): its fields too, three levels down.
+  local function nested(field, depth)
+    local item = field_of(field)
+    local value = field.value
+    if depth < 3 and value and value.type == "table" and not item.func then
+      local children = {}
+      -- (The fields of the field itself: those set later, `M.sub.run = …`,
+      -- and the table's own.)
+      local seen = {}
+      for _, source in ipairs({ field, value }) do
+        for _, child in ipairs(vm.getFields(source)) do
+          if not seen[child] then
+            seen[child] = true
+            children[#children + 1] = nested(child, depth + 1)
+          end
+        end
+      end
+      table.sort(children, function(a, b)
+        if tostring(a.name) ~= tostring(b.name) then return tostring(a.name) < tostring(b.name) end
+        return (a.line or 0) < (b.line or 0)
+      end)
+      if #children > 0 then item.fields = children end
+    end
+    return item
+  end
   for _, field in ipairs(vm.getFields(table_value)) do
-    mod.fields[#mod.fields + 1] = field_of(field)
+    mod.fields[#mod.fields + 1] = nested(field, 1)
   end
   table.sort(mod.fields, function(a, b)
     if tostring(a.name) ~= tostring(b.name) then return tostring(a.name) < tostring(b.name) end

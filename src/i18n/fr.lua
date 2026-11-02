@@ -49,6 +49,7 @@ return {
   "Dans un dossier, il cherche test_*.lua et *_test.lua, récursivement, sans entrer dans les dossiers cachés ; un fichier donné explicitement tourne même s'il ne correspond pas. Chaque fichier a son processus, comme `luna run`.",
   ["Index"] = "Index",
   ["List the symbols of an object file"] = "Liste les symboles d'un fichier objet",
+  ["Lua {versions}"] = "Lua {versions}",
   ["LuaLS did not finish in {seconds} s"] = "LuaLS n'a pas fini en {seconds} s",
   ["LuaLS failed (exit code {code}): {output}"] = "LuaLS a échoué (code {code}) : {output}",
   ["LuaLS is not installed in {path} (build luna with xmake)"] =
@@ -64,6 +65,7 @@ return {
   "Les noms sont d'abord ceux du projet, puis de @std. Voir docs/specs/luna-doc.md.",
   ["Nothing matches the search."] = "Rien ne correspond à la recherche.",
   ["Nothing to document here yet."] = "Rien à documenter ici pour l'instant.",
+  ["Operators"] = "Opérateurs",
   ["Other"] = "Autres",
   ["Parameter"] = "Paramètre",
   ["Parameters"] = "Paramètres",

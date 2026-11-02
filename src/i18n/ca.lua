@@ -49,6 +49,7 @@ return {
   "En un directori cerca test_*.lua i *_test.lua, de manera recursiva i sense entrar als directoris ocults; un fitxer donat explícitament s'executa encara que no coincideixi. Cada fitxer s'executa en el seu procés, com amb `luna run`.",
   ["Index"] = "Índex",
   ["List the symbols of an object file"] = "Llista els símbols d'un fitxer objecte",
+  ["Lua {versions}"] = "Lua {versions}",
   ["LuaLS did not finish in {seconds} s"] = "LuaLS no ha acabat en {seconds} s",
   ["LuaLS failed (exit code {code}): {output}"] = "LuaLS ha fallat (codi {code}): {output}",
   ["LuaLS is not installed in {path} (build luna with xmake)"] =
@@ -64,6 +65,7 @@ return {
   "Els noms són primer del projecte, després de @std. Vegeu docs/specs/luna-doc.md.",
   ["Nothing matches the search."] = "Res no coincideix amb la cerca.",
   ["Nothing to document here yet."] = "Encara no hi ha res a documentar.",
+  ["Operators"] = "Operadors",
   ["Other"] = "Altres",
   ["Parameter"] = "Paràmetre",
   ["Parameters"] = "Paràmetres",

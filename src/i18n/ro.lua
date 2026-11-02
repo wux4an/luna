@@ -49,6 +49,7 @@ return {
   "Într-un director caută test_*.lua și *_test.lua, recursiv și fără a intra în directoare ascunse; un fișier dat explicit rulează chiar dacă nu se potrivește. Fiecare fișier rulează în propriul proces, ca la `luna run`.",
   ["Index"] = "Index",
   ["List the symbols of an object file"] = "Listează simbolurile unui fișier obiect",
+  ["Lua {versions}"] = "Lua {versions}",
   ["LuaLS did not finish in {seconds} s"] = "LuaLS n-a terminat în {seconds} s",
   ["LuaLS failed (exit code {code}): {output}"] = "LuaLS a eșuat (codul {code}): {output}",
   ["LuaLS is not installed in {path} (build luna with xmake)"] =
@@ -64,6 +65,7 @@ return {
   "Numele sunt întâi ale proiectului, apoi din @std. Vezi docs/specs/luna-doc.md.",
   ["Nothing matches the search."] = "Nimic nu se potrivește.",
   ["Nothing to document here yet."] = "Încă nimic de documentat aici.",
+  ["Operators"] = "Operatori",
   ["Other"] = "Altele",
   ["Parameter"] = "Parametru",
   ["Parameters"] = "Parametri",

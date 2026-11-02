@@ -58,8 +58,12 @@ end)
 
 test("check: modules resolve as luna run finds them, nothing else", function()
   local codes = {}
+  -- (What luna's default levels keep: the doc group's lints are allow.)
+  local levels = require("luna.cmd.lint.levels").resolve()
   for _, d in ipairs(assert(luals.check("tests/luals/fixtures/paths"))) do
-    codes[#codes + 1] = d.file:match("[^/]+$") .. ":" .. d.code .. ":" .. d.line .. ":" .. d.column
+    if levels[d.code] ~= "allow" then
+      codes[#codes + 1] = d.file:match("[^/]+$") .. ":" .. d.code .. ":" .. d.line .. ":" .. d.column
+    end
   end
   test.eq(codes, { "main.lua:param-type-mismatch:6:24" })
 end)

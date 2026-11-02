@@ -164,24 +164,56 @@ local MESSAGES = {
 ---@param state table
 ---@return table[]
 function lint.exports(state)
-  local returned, out = {}, {}
+  local returned, out, tables = {}, {}, {}
+  -- What the main chunk returns: a local (also through setmetatable(M,
+  -- ...)), or a table literal; a local's own table literal is exported too.
   for _, ret in ipairs(state.ast.returns or {}) do
     for _, value in ipairs(ret) do
-      if value.type == "getlocal" and value.node then returned[value.node] = true end
+      if value.type == "call" and value.node and value.node[1] == "setmetatable" and value.args then
+        value = value.args[1]
+      end
+      if value and value.type == "getlocal" and value.node then
+        returned[value.node] = true
+        local init = value.node.value
+        if init and init.type == "table" then tables[#tables + 1] = { node = init, owner = value.node[1] } end
+      elseif value and value.type == "table" then
+        tables[#tables + 1] = { node = value, owner = "M" }
+      end
     end
   end
   local private = { ["doc.private"] = true, ["doc.package"] = true, ["doc.protected"] = true }
+  local function is_private(name, docs)
+    if type(name) ~= "string" or name:sub(1, 1) == "_" then return true end
+    for _, doc in ipairs(docs) do
+      if private[doc.type] then return true end
+    end
+    return false
+  end
+  for _, t in ipairs(tables) do
+    for _, field in ipairs(t.node) do
+      local name = field.type == "tablefield" and field.field and field.field[1]
+      local docs = field.bindDocs or (field.value and field.value.bindDocs) or {}
+      if name and not is_private(name, docs) then
+        local value = field.value
+        out[#out + 1] = {
+          source = field,
+          name = t.owner .. "." .. name,
+          key = field.field,
+          value = value,
+          docs = docs,
+          func = value and value.type == "function" and value or nil,
+        }
+      end
+    end
+  end
   for _, kind in ipairs({ "setfield", "setmethod" }) do
     guide.eachSourceType(state.ast, kind, function(source)
       local node = source.node
       if not (node and node.type == "getlocal" and returned[node.node]) then return end
       if guide.getParentFunction(source) ~= state.ast then return end
       local name = guide.getKeyName(source)
-      if type(name) ~= "string" or name:sub(1, 1) == "_" then return end
       local docs = source.bindDocs or (source.value and source.value.bindDocs) or {}
-      for _, doc in ipairs(docs) do
-        if private[doc.type] then return end
-      end
+      if is_private(name, docs) then return end
       local value = source.value
       out[#out + 1] = {
         source = source,

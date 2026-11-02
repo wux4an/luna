@@ -1,4 +1,8 @@
-local M = {}
+local M = {
+  literal = 1, --! L8050
+  --- Documented in the table.
+  documented = 2,
+}
 
 function M.undocumented() end --! L8050
 

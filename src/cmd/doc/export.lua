@@ -98,7 +98,7 @@ function export.markdown(m, title, opts)
     local parts = { md.module(mod, m, link) }
     for _, list in ipairs({ mod.functions, mod.values }) do
       for _, item in ipairs(list) do
-        if not item.private or m.private then parts[#parts + 1] = md.item(item, link, 2) end
+        if not item.private or m.private then parts[#parts + 1] = md.item(item, link, 2, m.root) end
       end
     end
     files[file_of(mod.name)] = table.concat(parts, "\n")
@@ -106,7 +106,7 @@ function export.markdown(m, title, opts)
   for _, ty in ipairs(m.types) do
     local parts = { md.type(ty, link) }
     for _, item in ipairs(ty.methods) do
-      if not item.private or m.private then parts[#parts + 1] = md.item(item, link, 2) end
+      if not item.private or m.private then parts[#parts + 1] = md.item(item, link, 2, m.root) end
     end
     files[file_of(ty.name)] = table.concat(parts, "\n")
   end

@@ -63,6 +63,7 @@ local function labels(t)
     metamethods = t("Metamethods"),
     other = t("Other"),
     reexports = t("Re-exports"),
+    operators = t("Operators"),
     found_in_code = t("Found in the code"),
     copy_markdown = t("copy as Markdown"),
     mentioned_in = t("Mentioned in:"),
@@ -385,6 +386,8 @@ function site.build(m, opts)
     if item.signature and item.signature.nodiscard then badges[#badges + 1] = { text = "nodiscard" } end
     if item.private then badges[#badges + 1] = { text = t("private") } end
     if item.doc_from then badges[#badges + 1] = { text = t("docs from {type}", { type = item.doc_from }) } end
+    if item.version then badges[#badges + 1] = { text = t("Lua {versions}", { versions = item.version }) } end
+    if item.generics then badges[#badges + 1] = { text = "<" .. table.concat(item.generics, ", ") .. ">" } end
     local see
     if item.see then
       local list = {}
@@ -625,6 +628,26 @@ function site.build(m, opts)
         end
       end
     end
+    -- An alias's or an enum's values, a class's operators: rows of their own.
+    local function plain_rows(id, title, list)
+      if #list == 0 then return end
+      groups[#groups + 1] = { id = id, title = title, rows = list }
+      toc[#toc + 1] = { href = "#" .. id, text = title }
+    end
+    local value_rows = {}
+    for _, value in ipairs(ty.values or {}) do
+      value_rows[#value_rows + 1] = {
+        href = "#values",
+        text = value.name and (value.name .. (value.value and " = " .. value.value or "")) or value.value or "",
+        summary = raw(html.inline(value.doc or "", { resolve = resolver(ty.name) })),
+      }
+    end
+    plain_rows("values", L.values, value_rows)
+    local operator_rows = {}
+    for _, operator in ipairs(ty.operators or {}) do
+      operator_rows[#operator_rows + 1] = { href = "#operators", text = operator, summary = raw("") }
+    end
+    plain_rows("operators", L.operators, operator_rows)
     group("fields", L.fields, ty.fields, false)
     group("methods", L.methods, ty.methods, true)
     group("metamethods", L.metamethods, ty.metamethods, true)
