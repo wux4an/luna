@@ -12,7 +12,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [`luna build`](#e04-luna-build): 12
 - [`@std.embed`](#e05-stdembed): 5
 - [Projects (`Luna.toml`, `luna init`)](#e06-projects-lunatoml-luna-init): 11
-- [The command line](#e07-the-command-line): 12
+- [The command line](#e07-the-command-line): 13
 - [`luna test`](#e08-luna-test): 4
 - [`luna fmt`](#e09-luna-fmt): 3
 - [Lints: correctness (deny)](#l1-lints-correctness-deny): 19
@@ -1628,6 +1628,24 @@ Run it in the project, or create one with `luna init`:
 
 ```lua
 -- cd greeter && luna doc --check
+```
+
+### E0713 doc-serve-no-port
+
+*luna doc --serve found no free port to listen on*
+
+`luna doc --serve` listens on `localhost`, on `--port` (4242 by default)
+or the next free one of the 20 after it; every one of them is taken, or
+listening was refused.
+
+```lua
+-- luna doc --serve --port 8000
+```
+
+Stop what holds those ports, or start from another one:
+
+```lua
+-- luna doc --serve --port 9000
 ```
 
 ## E08 `luna test`

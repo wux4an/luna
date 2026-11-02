@@ -9,6 +9,7 @@ return {
   ["--check and --fix need a project (a Luna.toml here or above)"] =
   "--check e --fix richiedono un progetto (un Luna.toml qui o sopra)",
   ["--clear needs --watch"] = "--clear richiede --watch",
+  ["--port needs --serve"] = "--port richiede --serve",
   ["-o needs a single target ({n} given): with several, each binary is <name>-<os>-<arch>"] =
   "-o vuole un solo target ({n} dati): con più target, ogni binario è <name>-<os>-<arch>",
   ["8 files at a time, 10 s each"] = "8 file alla volta, 10 s ciascuno",
@@ -174,6 +175,8 @@ return {
   ["link failed (see the error above)"] = "link fallito (vedi l'errore sopra)",
   ["linking {what} failed (see the error above)"] = "link di {what} fallito (vedi l'errore sopra)",
   ["list every lint: code, name, group, default level"] = "elenca ogni lint: codice, nome, gruppo, livello",
+  ["luna doc: serving the site at http://localhost:{port}/ (Ctrl-C stops it)"] =
+  "luna doc: sito servito su http://localhost:{port}/ (Ctrl-C lo ferma)",
   ["luna doc: {count} annotation(s) written in {files} file(s); {left} left (no type LuaLS infers)"] =
   "luna doc: {count} annotazione/i scritta/e in {files} file; ne restano {left} (nessun tipo che LuaLS deduca)",
   ["luna doc: {count} example value(s) rewritten"] = "luna doc: {count} valore/i di esempio riscritti",
@@ -214,6 +217,7 @@ return {
   ["next steps:"] = "e poi:",
   ["no benchmarks found"] = "nessun benchmark trovato",
   ["no build report"] = "niente report",
+  ["no free port from {port} to the 20 ports after it"] = "nessuna porta libera da {port} alle 20 successive",
   ["no input file and no Luna.toml in this directory or above: pass a file (luna build app.lua) or create a project (luna init)"] =
   "nessun file di ingresso né Luna.toml qui o sopra: passa un file (luna build app.lua) o crea un progetto (luna init)",
   ["no script and no Luna.toml in this directory or above: pass a file (luna run --watch app.lua) or create a project (luna init)"] =
@@ -263,6 +267,8 @@ return {
   ["run the examples of the docs, as luna test does"] = "esegue gli esempi della documentazione, come luna test",
   ["runtime sources missing in {path}"] = "sorgenti del runtime assenti in {path}",
   ["searched in:"] = "cercato in:",
+  ["serve the site on localhost, rebuilt and reloaded on every change"] =
+  "serve il sito su localhost, ricostruito e ricaricato a ogni modifica",
   ["show each step and each compiler command"] = "mostra passi e comandi del compilatore",
   ["signal {signal}"] = "segnale {signal}",
   ["since {version}"] = "da {version}",
@@ -294,6 +300,7 @@ return {
   ["the script (default: the project's entry)"] = "lo script (default: l'ingresso del progetto)",
   ["the script's arguments (in `arg` and `...`)"] = "gli argomenti dello script (in `arg` e `...`)",
   ["the share of documented items, per module"] = "la quota di elementi documentati, per modulo",
+  ["the site has no page at {path}"] = "il sito non ha pagine in {path}",
   ["the system's language, unless LC_ALL or LC_MESSAGES are set"] =
   "la lingua del sistema, salvo se ci sono LC_ALL o LC_MESSAGES",
   ["the terminal's kind: *-256color gives 256 colors, dumb none"] =
@@ -325,10 +332,13 @@ return {
   ["where luna build keeps the compiled runtime and @std objects"] =
   "dove luna build tiene il runtime compilato e gli oggetti @std",
   ["where the compiled runtime and @std objects are kept"] = "dove stanno il runtime compilato e gli oggetti @std",
+  ["with --serve, the first port tried (default 4242)"] = "con --serve, la prima porta provata (predefinita 4242)",
   ["with --watch, clear the screen before each run"] = "con --watch, pulisce lo schermo prima di ogni avvio",
   ["with examples"] = "con esempi",
   ["write the ---@param and ---@return types LuaLS infers (name: a path)"] =
   "scrive i tipi ---@param e ---@return che LuaLS deduce (name: un percorso)",
+  ["write the docs with the site open in a browser: it reloads on save"] =
+  "scrivi la documentazione col sito aperto in un browser: si ricarica al salvataggio",
   ["write the types LuaLS infers into src/"] = "scrive in src/ i tipi che LuaLS deduce",
   ["{count} lint error(s) in the program: fix them, or build with --no-lint"] =
   "{count} errore/i di lint nel programma: correggili, o --no-lint",

@@ -9,6 +9,7 @@ return {
   ["--check and --fix need a project (a Luna.toml here or above)"] =
   "--check și --fix cer un proiect (un Luna.toml aici sau mai sus)",
   ["--clear needs --watch"] = "--clear cere --watch",
+  ["--port needs --serve"] = "--port cere --serve",
   ["-o needs a single target ({n} given): with several, each binary is <name>-<os>-<arch>"] =
   "-o cere o singură țintă ({n} date): cu mai multe, fiecare binar e <name>-<os>-<arch>",
   ["8 files at a time, 10 s each"] = "8 fișiere odată, 10 s fiecare",
@@ -174,6 +175,8 @@ return {
   ["link failed (see the error above)"] = "legarea a eșuat (vezi eroarea de sus)",
   ["linking {what} failed (see the error above)"] = "legarea {what} a eșuat (vezi eroarea de sus)",
   ["list every lint: code, name, group, default level"] = "listează fiecare lint: cod, nume, grup, nivel",
+  ["luna doc: serving the site at http://localhost:{port}/ (Ctrl-C stops it)"] =
+  "luna doc: site servit la http://localhost:{port}/ (Ctrl-C îl oprește)",
   ["luna doc: {count} annotation(s) written in {files} file(s); {left} left (no type LuaLS infers)"] =
   "luna doc: {count} adnotare(ări) scrisă(e) în {files} fișier(e); rămân {left} (fără tip dedus de LuaLS)",
   ["luna doc: {count} example value(s) rewritten"] = "luna doc: {count} valoare(i) de exemplu rescrise",
@@ -213,6 +216,7 @@ return {
   ["next steps:"] = "apoi:",
   ["no benchmarks found"] = "niciun benchmark găsit",
   ["no build report"] = "fără raport",
+  ["no free port from {port} to the 20 ports after it"] = "niciun port liber de la {port} la următoarele 20",
   ["no input file and no Luna.toml in this directory or above: pass a file (luna build app.lua) or create a project (luna init)"] =
   "niciun fișier de intrare și niciun Luna.toml aici sau mai sus: dă un fișier (luna build app.lua) sau creează un proiect (luna init)",
   ["no script and no Luna.toml in this directory or above: pass a file (luna run --watch app.lua) or create a project (luna init)"] =
@@ -262,6 +266,8 @@ return {
   ["run the examples of the docs, as luna test does"] = "rulează exemplele documentației, ca luna test",
   ["runtime sources missing in {path}"] = "lipsesc sursele runtime-ului în {path}",
   ["searched in:"] = "căutat în:",
+  ["serve the site on localhost, rebuilt and reloaded on every change"] =
+  "servește site-ul pe localhost, refăcut și reîncărcat la fiecare schimbare",
   ["show each step and each compiler command"] = "arată fiecare pas și comandă de compilare",
   ["signal {signal}"] = "semnalul {signal}",
   ["since {version}"] = "din {version}",
@@ -293,6 +299,7 @@ return {
   ["the script (default: the project's entry)"] = "scriptul (implicit: intrarea proiectului)",
   ["the script's arguments (in `arg` and `...`)"] = "argumentele scriptului (în `arg` și `...`)",
   ["the share of documented items, per module"] = "partea de elemente documentate, pe modul",
+  ["the site has no page at {path}"] = "site-ul nu are pagină la {path}",
   ["the system's language, unless LC_ALL or LC_MESSAGES are set"] =
   "limba sistemului, dacă nu există LC_ALL sau LC_MESSAGES",
   ["the terminal's kind: *-256color gives 256 colors, dumb none"] =
@@ -323,10 +330,13 @@ return {
   ["where --format writes (a directory; - is stdout)"] = "unde scrie --format (un director; - e stdout)",
   ["where luna build keeps the compiled runtime and @std objects"] = "unde luna build ține runtime-ul și obiectele @std",
   ["where the compiled runtime and @std objects are kept"] = "unde se păstrează runtime-ul compilat și obiectele @std",
+  ["with --serve, the first port tried (default 4242)"] = "cu --serve, primul port încercat (implicit 4242)",
   ["with --watch, clear the screen before each run"] = "cu --watch, curăță ecranul înainte de fiecare rulare",
   ["with examples"] = "cu exemple",
   ["write the ---@param and ---@return types LuaLS infers (name: a path)"] =
   "scrie tipurile ---@param și ---@return deduse de LuaLS (name: o cale)",
+  ["write the docs with the site open in a browser: it reloads on save"] =
+  "scrie documentația cu site-ul deschis într-un browser: se reîncarcă la salvare",
   ["write the types LuaLS infers into src/"] = "scrie în src/ tipurile deduse de LuaLS",
   ["{count} lint error(s) in the program: fix them, or build with --no-lint"] =
   "{count} erori lint în program: corectează-le, sau --no-lint",

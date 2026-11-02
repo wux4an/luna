@@ -697,3 +697,10 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
     - **`--coverage`** counts a module, its functions, values, types,
       methods and own fields as items; examples count over functions
       and methods.
+28. `--serve` (D11, 2026-11-02) rebuilds the whole site in memory on a
+    change (the model is cached by content) and tells the pages which
+    of them changed; only those reload, at their scroll. It watches
+    `Luna.toml`, the README, the entry's directory, the guides and
+    `[doc] examples`. A module that does not compile is a build error,
+    with its E01 code, though LuaLS would document what it reads of
+    it. Ports: `--port` (4242) and the 20 after it, then E0713.
