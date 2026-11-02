@@ -137,7 +137,7 @@ end
 ---
 ---```lua
 ----- LANG=es_PA.UTF-8
----i18n.locale()   --> {"es-PA", "es"}
+---i18n.locale()   --> {"es-PA", "es"} (… with that LANG)
 ---```
 ---@param getenv? fun(name: string): string?
 ---@return string[]

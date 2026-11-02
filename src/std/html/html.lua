@@ -102,6 +102,8 @@ end
 --- duplicates. An invalid selector raises.
 ---
 --- ```lua
+--- # local page = "<html><head><title>Luna</title></head><body><article><a href='/x'>x</a></article><ul></ul></body></html>"
+--- # local doc = html.parse(page)
 --- for _, a in ipairs(doc:select("article a[href]")) do print(a:attr("href")) end
 --- ```
 ---@param css string
@@ -167,6 +169,8 @@ end
 --- node, or in its place (`replace`); returns the node.
 ---
 --- ```lua
+--- # local page = "<html><head><title>Luna</title></head><body><article><a href='/x'>x</a></article><ul></ul></body></html>"
+--- # local doc = html.parse(page)
 --- doc:select_one("ul"):append("<li>new</li>")
 --- ```
 ---@type fun(self: std.html.node, x: string|std.html.node): std.html.node
@@ -198,6 +202,8 @@ mt.__tostring = function(self) return methods.html(self, false) end
 --- `<html>`, `<head>` and `<body>`, misnested tags fixed). Input is UTF-8.
 ---
 --- ```lua
+--- # local page = "<html><head><title>Luna</title></head><body><article><a href='/x'>x</a></article><ul></ul></body></html>"
+--- # local doc = html.parse(page)
 --- local doc = html.parse(page)
 --- print(doc:select_one("title"):text())
 --- ```

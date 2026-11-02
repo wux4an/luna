@@ -671,7 +671,7 @@ end
 ---An iterator of lines (as `read_line`), raising on errors. In a task call
 ---it by hand: Lua 5.1 cannot wait inside a `for` iterator.
 ---
----```lua
+---```lua no-run
 ---for line in conn:lines() do print(line) end
 ---```
 ---@param opts? {timeout?: number, max?: integer}
@@ -1464,7 +1464,7 @@ end
 ---the system has IPv6) and `port` (0: any). Options: `reuse_port`,
 ---`broadcast`, `multicast_ttl`, `multicast_loop`, `multicast_interface`.
 ---
----```lua
+---```lua no-run
 ---local sock = assert(net.udp.bind("*", 5353, {reuse_port = true}))
 ---local data, host, port = sock:receive_from()
 ---```

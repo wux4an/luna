@@ -30,7 +30,7 @@ time.day = 86400
 --- The current time: seconds since the epoch, with a fraction.
 ---
 --- ```lua
---- print(time.now())  --> 1790000000.123456
+--- print(time.now())  --> 1790000000.123456 (… now)
 --- ```
 ---@return number
 function time.now()
@@ -40,9 +40,12 @@ end
 --- Seconds from an arbitrary point; never goes backwards. For measuring.
 ---
 --- ```lua
+--- # local env = require("@std.env")
+--- # local function work() end
+--- # local t = 1790794985
 --- local start = time.monotonic()
 --- work()
---- print(time.format_duration(time.monotonic() - start))  --> 1.2s
+--- print(time.format_duration(time.monotonic() - start))  --> 1.2s (… what work took)
 --- ```
 ---@return number
 function time.monotonic()
@@ -140,6 +143,9 @@ local UNITS = {
 --- `"1h30m"`, `"1.5s"`, `"-2m"`. `"0"` needs no unit.
 ---
 --- ```lua
+--- # local env = require("@std.env")
+--- # local function work() end
+--- # local t = 1790794985
 --- local timeout = assert(time.parse_duration(env.get("TIMEOUT", "30s")))
 --- ```
 ---@param text string
@@ -390,7 +396,10 @@ local FORMAT = {
 --- %%` and `%f` (microseconds), `%3f`, `%6f`. Same options as `date`.
 ---
 --- ```lua
---- time.format(t)                          --> "2026-09-30T14:03:05-05:00"
+--- # local env = require("@std.env")
+--- # local function work() end
+--- # local t = 1790794985
+--- time.format(t)                          --> "2026-09-30T14:03:05-05:00" (… in the local zone)
 --- time.format(t, "%d %b %Y", {utc = true}) --> "30 Sep 2026"
 --- ```
 ---@param t number

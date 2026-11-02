@@ -67,6 +67,7 @@ end
 --- returns `nil`, a message with line and column, and `"invalid"`.
 ---
 --- ```lua
+--- # local text, jsonc = '{"a": 1}', '{"a": 1 // one\n}'
 --- local value, err = json.decode(text)
 --- if not value then error(err) end  -- json.decode: line 3, column 8: unexpected character 'x'
 --- local settings = assert(json.decode(jsonc, {comments = true}))
@@ -123,7 +124,7 @@ end
 --- loop), and iteration goes on with the next one: check the second
 --- value, as `false` is also a JSON value. Options are `decode`'s.
 ---
---- ```lua
+--- ```lua no-run
 --- for record, err in json.lines(assert(fs.open("events.jsonl"))) do
 ---     if err then error(err) end
 ---     print(record.type)

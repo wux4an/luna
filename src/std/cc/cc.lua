@@ -9,7 +9,7 @@ local cc = {}
 --- It is the backend's C API mirrored 1:1: `argv[1]` is "cc" or "c++" and
 --- the rest are Clang flags.
 ---
---- ```lua
+--- ```lua no-run
 --- local cc = require("@std.cc")
 --- assert(cc.run({"cc", "-O2", "main.c", "-o", "main"}) == 0)
 --- ```

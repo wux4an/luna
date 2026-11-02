@@ -316,6 +316,9 @@ end
 ---Adds a GET route (it answers HEAD too): `app:get(path, [middlewares…,] handler)`.
 ---
 ---```lua
+---# local app, users = server.app(), {}
+---# local test, http = require("@std.test"), require("@std.http")
+---# app:post("/users", function(c) return c:status(http.status.created):json({}) end)
 ---app:get("/users/:id<int>", function(c) return c:json(users[c:param_int("id")]) end)
 ---```
 ---@type fun(self: std.http.app, path: string, ...: function): std.http.route
@@ -523,7 +526,7 @@ end
 ---Serves `other` (an app) under `prefix`: its routes with their paths
 ---inside it, its middlewares and its errors.
 ---
----```lua
+---```lua no-run
 ---app:mount("/admin", require("admin"))
 ---```
 ---@param prefix string
@@ -547,6 +550,9 @@ end
 ---for two pings is gone).
 ---
 ---```lua
+---# local app, users = server.app(), {}
+---# local test, http = require("@std.test"), require("@std.http")
+---# app:post("/users", function(c) return c:status(http.status.created):json({}) end)
 ---app:websocket("/chat", function(ws)
 ---    local message = ws:receive()
 ---    while message do ws:send("echo: " .. message) message = ws:receive() end
@@ -725,7 +731,7 @@ end
 ---`"unix:/run/app.sock"`, or a list of them. Loads @std.async; can run in
 ---a task.
 ---
----```lua
+---```lua no-run
 ---assert(app:listen(":8080", {timeouts = {idle = 30}}))
 ---```
 ---@param addr string|integer|(string|integer)[]
@@ -864,7 +870,7 @@ local APP = {
 
 ---An application.
 ---
----```lua
+---```lua no-run
 ---local app = server.app()
 ---app:get("/", function(c) return c:text("hello, luna") end)
 ---assert(app:listen(":8080"))
@@ -917,7 +923,7 @@ end
 
 ---Serves virtual hosts (`server.hosts(hosts)`) on `addr` until shut down.
 ---
----```lua
+---```lua no-run
 ---server.serve(":8080", {["api.example.com"] = api, ["*"] = site})
 ---```
 ---@param addr string|integer|(string|integer)[]
@@ -961,6 +967,9 @@ local TEST = { method = true, path = true, query = true, headers = true, body = 
 ---`opts.cookies`: a jar (@std.http.jar) kept across calls.
 ---
 ---```lua
+---# local app, users = server.app(), {}
+---# local test, http = require("@std.test"), require("@std.http")
+---# app:post("/users", function(c) return c:status(http.status.created):json({}) end)
 ---local res = app:test({method = "POST", path = "/users", json = {name = "Ana"}})
 ---test.eq(res.status, http.status.created)
 ---```

@@ -123,6 +123,7 @@ end
 --- (`id` attributes from the headings' text, unique in the document).
 ---
 --- ```lua
+--- # local text, post = "Hello", "---\ntitle: Hi\n---\nBody\n"
 --- local tree = markdown.parse(text)
 --- table.insert(tree, 1, {type = "heading", level = 1, {type = "text", text = "Notes"}})
 --- print(markdown.render(tree))
@@ -305,6 +306,7 @@ end
 --- whole text; when it does not decode, `nil`, a message and `"invalid"`.
 ---
 --- ```lua
+--- # local text, post = "Hello", "---\ntitle: Hi\n---\nBody\n"
 --- local meta, body = markdown.frontmatter(post)
 --- if meta then print(meta.title) end
 --- ```

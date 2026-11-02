@@ -98,6 +98,7 @@ hash.xxh3 = core.xxh3
 --- `xxh32_stream`, `xxh64_stream`, `xxh3_stream`.
 ---
 --- ```lua
+--- # local chunks = coroutine.wrap(function() coroutine.yield("lu") coroutine.yield("na") end)
 --- local h = hash.crc32_stream()
 --- for chunk in chunks do h:update(chunk) end
 --- print(h:digest({hex = true}))

@@ -229,6 +229,13 @@ end
 ---rolled back.
 ---
 ---```lua
+---# local sqlite = require("@std.sqlite")
+---# local db = assert(sqlite.open(":memory:"))
+---# assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT);"
+---#   .. "CREATE TABLE accounts (id INTEGER PRIMARY KEY, balance REAL); CREATE TABLE posts (title TEXT);"
+---#   .. "CREATE TABLE files (data BLOB); INSERT INTO users (name, email) VALUES ('Ana', 'ana@x.org');"
+---#   .. "INSERT INTO accounts (balance) VALUES (500), (0); INSERT INTO posts VALUES ('Hello World');"))
+---# local bytes = "\0\1\2"
 ---assert(db:exec("CREATE TABLE t (x); CREATE INDEX t_x ON t (x);"))
 ---```
 ---@param script string
@@ -246,6 +253,13 @@ end
 ---values): `{changes =, last_id =}`, or nil, message, code, detail.
 ---
 ---```lua
+---# local sqlite = require("@std.sqlite")
+---# local db = assert(sqlite.open(":memory:"))
+---# assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT);"
+---#   .. "CREATE TABLE accounts (id INTEGER PRIMARY KEY, balance REAL); CREATE TABLE posts (title TEXT);"
+---#   .. "CREATE TABLE files (data BLOB); INSERT INTO users (name, email) VALUES ('Ana', 'ana@x.org');"
+---#   .. "INSERT INTO accounts (balance) VALUES (500), (0); INSERT INTO posts VALUES ('Hello World');"))
+---# local bytes = "\0\1\2"
 ---local r = assert(db:run("INSERT INTO users (name) VALUES (?)", "Ana"))
 ---print(r.last_id)
 ---```
@@ -263,6 +277,13 @@ end
 ---or nil, message, code, detail.
 ---
 ---```lua
+---# local sqlite = require("@std.sqlite")
+---# local db = assert(sqlite.open(":memory:"))
+---# assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT);"
+---#   .. "CREATE TABLE accounts (id INTEGER PRIMARY KEY, balance REAL); CREATE TABLE posts (title TEXT);"
+---#   .. "CREATE TABLE files (data BLOB); INSERT INTO users (name, email) VALUES ('Ana', 'ana@x.org');"
+---#   .. "INSERT INTO accounts (balance) VALUES (500), (0); INSERT INTO posts VALUES ('Hello World');"))
+---# local bytes = "\0\1\2"
 ---local user = db:one("SELECT * FROM users WHERE id = ?", 1)
 ---```
 ---@param sql string
@@ -277,6 +298,13 @@ end
 ---Every row, or nil, message, code, detail.
 ---
 ---```lua
+---# local sqlite = require("@std.sqlite")
+---# local db = assert(sqlite.open(":memory:"))
+---# assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT);"
+---#   .. "CREATE TABLE accounts (id INTEGER PRIMARY KEY, balance REAL); CREATE TABLE posts (title TEXT);"
+---#   .. "CREATE TABLE files (data BLOB); INSERT INTO users (name, email) VALUES ('Ana', 'ana@x.org');"
+---#   .. "INSERT INTO accounts (balance) VALUES (500), (0); INSERT INTO posts VALUES ('Hello World');"))
+---# local bytes = "\0\1\2"
 ---for _, u in ipairs(assert(db:all("SELECT name FROM users"))) do print(u.name) end
 ---```
 ---@param sql string
@@ -292,6 +320,13 @@ end
 ---value is NULL), or nil, message, code, detail.
 ---
 ---```lua
+---# local sqlite = require("@std.sqlite")
+---# local db = assert(sqlite.open(":memory:"))
+---# assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT);"
+---#   .. "CREATE TABLE accounts (id INTEGER PRIMARY KEY, balance REAL); CREATE TABLE posts (title TEXT);"
+---#   .. "CREATE TABLE files (data BLOB); INSERT INTO users (name, email) VALUES ('Ana', 'ana@x.org');"
+---#   .. "INSERT INTO accounts (balance) VALUES (500), (0); INSERT INTO posts VALUES ('Hello World');"))
+---# local bytes = "\0\1\2"
 ---local n = assert(db:value("SELECT count(*) AS n FROM users"))
 ---```
 ---@param sql string
@@ -308,6 +343,13 @@ end
 ---holds its statement until `close()` or its collection:
 ---
 ---```lua
+---# local sqlite = require("@std.sqlite")
+---# local db = assert(sqlite.open(":memory:"))
+---# assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT);"
+---#   .. "CREATE TABLE accounts (id INTEGER PRIMARY KEY, balance REAL); CREATE TABLE posts (title TEXT);"
+---#   .. "CREATE TABLE files (data BLOB); INSERT INTO users (name, email) VALUES ('Ana', 'ana@x.org');"
+---#   .. "INSERT INTO accounts (balance) VALUES (500), (0); INSERT INTO posts VALUES ('Hello World');"))
+---# local bytes = "\0\1\2"
 ---for row in assert(db:rows("SELECT * FROM users")) do print(row.name) end
 ---```
 ---@param sql string
@@ -332,6 +374,13 @@ end
 ---`array = true` gives rows as arrays in column order (`n` set).
 ---
 ---```lua
+---# local sqlite = require("@std.sqlite")
+---# local db = assert(sqlite.open(":memory:"))
+---# assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT);"
+---#   .. "CREATE TABLE accounts (id INTEGER PRIMARY KEY, balance REAL); CREATE TABLE posts (title TEXT);"
+---#   .. "CREATE TABLE files (data BLOB); INSERT INTO users (name, email) VALUES ('Ana', 'ana@x.org');"
+---#   .. "INSERT INTO accounts (balance) VALUES (500), (0); INSERT INTO posts VALUES ('Hello World');"))
+---# local bytes = "\0\1\2"
 ---local st = assert(db:prepare("SELECT * FROM users WHERE email = ?"))
 ---local ana = st:one("ana@x.org")
 ---st:close()
@@ -471,6 +520,13 @@ local function quiet(conn, sql) conn:exec(sql, "sqlite.transaction") end
 ---this connection raise.
 ---
 ---```lua
+---# local sqlite = require("@std.sqlite")
+---# local db = assert(sqlite.open(":memory:"))
+---# assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT);"
+---#   .. "CREATE TABLE accounts (id INTEGER PRIMARY KEY, balance REAL); CREATE TABLE posts (title TEXT);"
+---#   .. "CREATE TABLE files (data BLOB); INSERT INTO users (name, email) VALUES ('Ana', 'ana@x.org');"
+---#   .. "INSERT INTO accounts (balance) VALUES (500), (0); INSERT INTO posts VALUES ('Hello World');"))
+---# local bytes = "\0\1\2"
 ---assert(db:transaction(function(tx)
 ---    tx:run("UPDATE accounts SET balance = balance - 100 WHERE id = ?", 1)
 ---    tx:run("UPDATE accounts SET balance = balance + 100 WHERE id = ?", 2)
@@ -588,6 +644,13 @@ local FUNC = { args = true, deterministic = true, innocuous = true }
 ---inside is the statement's.
 ---
 ---```lua
+---# local sqlite = require("@std.sqlite")
+---# local db = assert(sqlite.open(":memory:"))
+---# assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT);"
+---#   .. "CREATE TABLE accounts (id INTEGER PRIMARY KEY, balance REAL); CREATE TABLE posts (title TEXT);"
+---#   .. "CREATE TABLE files (data BLOB); INSERT INTO users (name, email) VALUES ('Ana', 'ana@x.org');"
+---#   .. "INSERT INTO accounts (balance) VALUES (500), (0); INSERT INTO posts VALUES ('Hello World');"))
+---# local bytes = "\0\1\2"
 ---db:func("slug", function(s) return (s:lower():gsub("%W+", "-")) end, {deterministic = true})
 ---print(db:value("SELECT slug(title) AS s FROM posts"))
 ---```
@@ -619,7 +682,7 @@ end
 ---nothing. `"exists"` when `path`'s -wal, -shm or -journal files exist
 ---(they would be replayed over the copy); raises inside a transaction.
 ---
----```lua
+---```lua no-run
 ---assert(db:backup("backups/app.db"))
 ---```
 ---@param path string
@@ -679,6 +742,13 @@ end
 ---the statement without running it.
 ---
 ---```lua
+---# local sqlite = require("@std.sqlite")
+---# local db = assert(sqlite.open(":memory:"))
+---# assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT);"
+---#   .. "CREATE TABLE accounts (id INTEGER PRIMARY KEY, balance REAL); CREATE TABLE posts (title TEXT);"
+---#   .. "CREATE TABLE files (data BLOB); INSERT INTO users (name, email) VALUES ('Ana', 'ana@x.org');"
+---#   .. "INSERT INTO accounts (balance) VALUES (500), (0); INSERT INTO posts VALUES ('Hello World');"))
+---# local bytes = "\0\1\2"
 ---assert(db:readonly("SELECT 1"))   --> true
 ---```
 ---@param sql string
@@ -712,6 +782,13 @@ local LIMITS = {
 ---"compound_select", "attached", "trigger_depth".
 ---
 ---```lua
+---# local sqlite = require("@std.sqlite")
+---# local db = assert(sqlite.open(":memory:"))
+---# assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT);"
+---#   .. "CREATE TABLE accounts (id INTEGER PRIMARY KEY, balance REAL); CREATE TABLE posts (title TEXT);"
+---#   .. "CREATE TABLE files (data BLOB); INSERT INTO users (name, email) VALUES ('Ana', 'ana@x.org');"
+---#   .. "INSERT INTO accounts (balance) VALUES (500), (0); INSERT INTO posts VALUES ('Hello World');"))
+---# local bytes = "\0\1\2"
 ---print(db:limit("variables"))   --> 32766
 ---```
 ---@param name string
@@ -916,6 +993,13 @@ end
 ---valid UTF-8 is a BLOB already).
 ---
 ---```lua
+---# local sqlite = require("@std.sqlite")
+---# local db = assert(sqlite.open(":memory:"))
+---# assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT);"
+---#   .. "CREATE TABLE accounts (id INTEGER PRIMARY KEY, balance REAL); CREATE TABLE posts (title TEXT);"
+---#   .. "CREATE TABLE files (data BLOB); INSERT INTO users (name, email) VALUES ('Ana', 'ana@x.org');"
+---#   .. "INSERT INTO accounts (balance) VALUES (500), (0); INSERT INTO posts VALUES ('Hello World');"))
+---# local bytes = "\0\1\2"
 ---db:run("INSERT INTO files (data) VALUES (?)", sqlite.blob(bytes))
 ---```
 ---@param bytes string

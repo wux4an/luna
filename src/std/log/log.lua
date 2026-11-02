@@ -128,6 +128,7 @@ end
 ---to skip computing expensive fields.
 ---
 ---```lua
+---# local function expensive() return {} end
 ---if log.enabled("debug") then log.debug("state", {dump = expensive()}) end
 ---```
 ---@param level "trace"|"debug"|"info"|"warn"|"error"

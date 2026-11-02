@@ -207,7 +207,7 @@ end
 ---The next entry, `nil` at the end of the archive, or `nil, message,
 ---code`. What was left of the previous entry's data is skipped.
 ---
----```lua
+---```lua no-run
 ---while true do
 ---    local entry = assert(r:next())    -- (nil at the end: assert would raise; check first)
 ---end
@@ -322,6 +322,11 @@ end
 ---ends.
 ---
 ---```lua
+---# local tar = require("@std.archive.tar")
+---# local mem = assert(tar.writer())
+---# mem:add("hello.txt", "Hello\n")
+---# local res = assert(mem:finish())
+---# local r = assert(tar.reader(res))
 ---for entry in r:entries() do
 ---    if entry.err then error(entry.err) end
 ---    print(entry.name, entry.size)
@@ -454,6 +459,11 @@ end
 ---detected from the first bytes unless `opts.compression` says.
 ---
 ---```lua
+---# local tar = require("@std.archive.tar")
+---# local mem = assert(tar.writer())
+---# mem:add("hello.txt", "Hello\n")
+---# local res = assert(mem:finish())
+---# local r = assert(tar.reader(res))
 ---local r = assert(tar.reader(res))   -- a streamed HTTP response
 ---while true do
 ---    local entry, err = r:next()
@@ -478,7 +488,7 @@ end
 
 ---A reader of the archive at `path`, or `nil, message, code`.
 ---
----```lua
+---```lua no-run
 ---local r = assert(tar.open("release.tar.gz"))
 ---for entry in r:entries() do print(entry.name) end
 ---r:close()
@@ -652,7 +662,7 @@ local ADD = { mode = true, mtime = true, size = true }
 ---its data). Options: `mode` (`"644"`), `mtime` (now). true, or nil,
 ---message, code.
 ---
----```lua
+---```lua no-run
 ---w:add("hello.txt", "Hello\n", {mode = "644", mtime = 0})
 ---w:add("big.iso", assert(fs.open("big.iso")), {size = 734003200})
 ---```
@@ -727,7 +737,7 @@ local ADD_FILE = { mode = true, mtime = true, follow = true }
 ---time), a directory (the entry only), or a symlink (as a link, or with
 ---`opts.follow` what it points to). Other kinds are `"invalid"`.
 ---
----```lua
+---```lua no-run
 ---assert(w:add_file("docs/README.md", "README.md"))
 ---```
 ---@param name string
@@ -798,7 +808,7 @@ end
 ---bytes). Options: `compression` (`"gzip"`, `"zstd"`, `"none"`), `level`.
 ---nil, message, code when a path's temporary cannot be made.
 ---
----```lua
+---```lua no-run
 ---local w = assert(tar.writer("site.tar.gz"))
 ---w:add("index.html", html)
 ---assert(w:finish())
@@ -831,7 +841,7 @@ end
 ---(docs/specs/std-archive.md): a report `{entries, bytes, skipped}`, or
 ---nil, message, code (`"unsafe"` for an entry it refuses).
 ---
----```lua
+---```lua no-run
 ---local report = assert(tar.extract("release.tar.gz", "out", {strip = 1}))
 ---```
 ---@param path string
@@ -855,7 +865,7 @@ end
 ---What the archive at `path` holds: its entries as plain tables, or nil,
 ---message, code.
 ---
----```lua
+---```lua no-run
 ---for _, e in ipairs(assert(tar.list("release.tar.gz"))) do print(e.name, e.size) end
 ---```
 ---@param path string

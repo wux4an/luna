@@ -304,7 +304,7 @@ end
 --- status; `nil, message, code` only if it could not run (`not_found`,
 --- `permission`, `invalid`). Output is captured, stdin is empty, by default.
 ---
---- ```lua
+--- ```lua no-run
 --- local r = assert(process.run({"make", "-j4"}, {cwd = "build", timeout = 600}))
 --- if not r.ok then io.stderr:write(r.stderr) end
 --- ```
@@ -333,7 +333,7 @@ end
 --- The output of a program that exits with 0. Any other end is an error:
 --- `exit` (the message ends with the first lines of stderr) or `timeout`.
 ---
---- ```lua
+--- ```lua no-run
 --- local branch = assert(process.output({"git", "branch", "--show-current"}))
 --- ```
 ---@param cmd string[]
@@ -369,7 +369,7 @@ end
 --- has the first as 3, the next as 4… (a listening socket for workers, as
 --- systemd's LISTEN_FDS).
 ---
---- ```lua
+--- ```lua no-run
 --- local child = assert(process.spawn({"sort"}, {stdin = "pipe", stdout = "pipe"}))
 --- child:write("b\na\n")
 --- child:close_stdin()
@@ -435,7 +435,7 @@ end
 
 --- The path `PATH` resolves `name` to (a name with a `/` is returned as is).
 ---
---- ```lua
+--- ```lua no-run
 --- if not process.which("git") then error("git is required") end
 --- ```
 ---@param name string

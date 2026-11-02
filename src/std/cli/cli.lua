@@ -306,7 +306,7 @@ end
 
 ---A boolean flag: `--force` is true, `--no-force` false (default false).
 ---
----```lua
+---```lua no-run
 ---force = cli.flag("-f, --force", "overwrite files"),
 ---```
 ---@param names string "-f, --force"
@@ -317,7 +317,7 @@ function cli.flag(names, help, opts) return new_flag("boolean", "flag", names, h
 
 ---A counted flag: `-vvv` is 3 (default 0).
 ---
----```lua
+---```lua no-run
 ---verbose = cli.count("-v, --verbose", "more output (-vv: even more)"),
 ---```
 ---@param names string
@@ -328,7 +328,7 @@ function cli.count(names, help, opts) return new_flag("count", "count", names, h
 
 ---A text flag.
 ---
----```lua
+---```lua no-run
 ---name = cli.string("-n, --name", "who to greet", {default = "world"}),
 ---```
 ---@param names string
@@ -339,7 +339,7 @@ function cli.string(names, help, opts) return new_flag("string", "string", names
 
 ---An integer flag (`min`, `max`).
 ---
----```lua
+---```lua no-run
 ---port = cli.int("-p, --port", "port to listen on", {default = 8080, min = 1, max = 65535}),
 ---```
 ---@param names string
@@ -357,7 +357,7 @@ function cli.number(names, help, opts) return new_flag("number", "number", names
 
 ---A path (`~` expanded).
 ---
----```lua
+---```lua no-run
 ---out = cli.path("-o, --out", "where to write", {default = "out.txt"}),
 ---```
 ---@param names string
@@ -382,7 +382,7 @@ function cli.dir(names, help, opts) return new_flag("dir", "dir", names, help, o
 
 ---A duration in seconds, written `90`, `1m30s`, `2.5h`.
 ---
----```lua
+---```lua no-run
 ---timeout = cli.duration("--timeout", "give up after", {default = 30}),
 ---```
 ---@param names string
@@ -393,7 +393,7 @@ function cli.duration(names, help, opts) return new_flag("duration", "duration",
 
 ---One of `values` (listed in the help and suggested on a typo).
 ---
----```lua
+---```lua no-run
 ---format = cli.choice("--format", "output format", {"text", "json"}, {default = "text"}),
 ---```
 ---@param names string
@@ -411,7 +411,7 @@ end
 ---A flag that can be given several times: a list of strings (default
 ---empty). From the environment, comma-separated.
 ---
----```lua
+---```lua no-run
 ---tag = cli.strings("-t, --tag", "a tag"),   -- -t a -t b → {"a", "b"}
 ---```
 ---@param names string
@@ -437,7 +437,7 @@ function cli.paths(names, help, opts) return new_flag("path", "paths", names, he
 ---A flag of your own type: `parse` turns the text into the value (or
 ---returns `nil, reason`), and the flag has the type it returns.
 ---
----```lua
+---```lua no-run
 ---version = cli.value("--version", "a semantic version", semver.parse),
 ---```
 ---@generic T
@@ -649,7 +649,7 @@ end
 ---A group of commands (`notes remote add`, `notes remote remove`), to add
 ---to an app or another group.
 ---
----```lua
+---```lua no-run
 ---local remote = cli.group("remote", "Manage remotes")
 ---remote:command("add <name> <url>", "Add a remote", function(ctx) … end)
 ---```
@@ -668,7 +668,7 @@ end
 ---Adds commands and groups made elsewhere (`cli.command`, `cli.group`,
 ---or another file that returns one).
 ---
----```lua
+---```lua no-run
 ---app:add(require("commands.add"), require("commands.remote"))
 ---```
 ---@param ... std.cli.Command|std.cli.Group
@@ -695,7 +695,7 @@ end
 
 ---Adds a command to this group (see `cli.command`) and returns it.
 ---
----```lua
+---```lua no-run
 ---app:command("list", "List notes", {
 ---    limit = cli.int("--limit", "how many", {default = 20}),
 ---}, function(ctx) … end):alias("ls")
@@ -716,6 +716,11 @@ end
 ---Adds a group of commands to this group and returns it.
 ---
 ---```lua
+---# local fs = require("@std.fs")
+---# local app = cli.app("notes", "Keep notes")
+---# local chunks = coroutine.wrap(function() coroutine.yield("a") end)
+---# local files = {"a", "b"}
+---# local function copy() end
 ---local remote = app:group("remote", "Manage remotes")
 ---```
 ---@param name string
@@ -731,6 +736,11 @@ end
 ---and `notes add -v`).
 ---
 ---```lua
+---# local fs = require("@std.fs")
+---# local app = cli.app("notes", "Keep notes")
+---# local chunks = coroutine.wrap(function() coroutine.yield("a") end)
+---# local files = {"a", "b"}
+---# local function copy() end
 ---app:flags {
 ---    verbose = cli.count("-v, --verbose", "more output"),
 ---}
@@ -780,7 +790,7 @@ end
 
 ---An example for the help: a command line and what it does.
 ---
----```lua
+---```lua no-run
 ---:example("notes add 'buy milk' -t home", "a note with a tag")
 ---```
 ---@param line string
@@ -809,6 +819,11 @@ end
 ---A paragraph at the end of the help (notes, links).
 ---
 ---```lua
+---# local fs = require("@std.fs")
+---# local app = cli.app("notes", "Keep notes")
+---# local chunks = coroutine.wrap(function() coroutine.yield("a") end)
+---# local files = {"a", "b"}
+---# local function copy() end
 ---app:epilog("Report bugs at https://example.org/issues.")
 ---```
 ---@generic T: std.cli.Node
@@ -826,6 +841,11 @@ end
 ---the flag.)
 ---
 ---```lua
+---# local fs = require("@std.fs")
+---# local app = cli.app("notes", "Keep notes")
+---# local chunks = coroutine.wrap(function() coroutine.yield("a") end)
+---# local files = {"a", "b"}
+---# local function copy() end
 ---app:env("NOTES_EDITOR", "the editor for `notes edit` (default: $EDITOR)")
 ---```
 ---@generic T: std.cli.Node
@@ -902,7 +922,7 @@ end
 ---A check of the values together: `fn(ctx)` returns true, or `nil,
 ---message` (a usage error).
 ---
----```lua
+---```lua no-run
 ---:check(function(ctx) return ctx.flags.from <= ctx.flags.to, "--from is after --to" end)
 ---```
 ---@param fn fun(ctx: std.cli.AnyContext): boolean?, string?
@@ -917,7 +937,7 @@ end
 
 ---The help of an argument of the usage line.
 ---
----```lua
+---```lua no-run
 ---:arg("text", "the note")
 ---```
 ---@param name string
@@ -975,7 +995,7 @@ end
 ---A command-line program: a group of commands with a name, a version and
 ---the program's flags.
 ---
----```lua
+---```lua no-run
 ---local app = cli.app("notes", "Keep notes in plain files.", {version = "1.2.0"})
 ---app:command("list", "List notes", function(ctx) … end)
 ---os.exit(app:run())
@@ -1723,7 +1743,7 @@ end
 ---Writes a line to stdout: `fmt` with `string.format`'s arguments (or
 ---as it is without them).
 ---
----```lua
+---```lua no-run
 ---ctx:print("added %q (%d tags)", text, #tags)
 ---```
 ---@param fmt string
@@ -1742,7 +1762,7 @@ end
 ---Ends the command as failed (exit code 1) with this message on stderr,
 ---after the command's name: `notes add: no such note: 3`.
 ---
----```lua
+---```lua no-run
 ---if not note then ctx:error("no such note: %s", id) end
 ---```
 ---@param fmt string
@@ -1774,7 +1794,7 @@ end
 ---(`passthrough`). A first argument `{kind = "unknown_flag"}` names its
 ---kind for the app's `report` (default "invalid").
 ---
----```lua
+---```lua no-run
 ---ctx:usage_error("unknown flag %s", flag)
 ---ctx:usage_error({kind = "unknown_flag"}, "unknown flag %s", flag)
 ---```
@@ -2002,7 +2022,7 @@ end
 ---returns the exit code, without exiting: 0, what the command returned (a
 ---number; `false` is 1), 1 for an error, 2 for a usage error.
 ---
----```lua
+---```lua no-run
 ---os.exit(app:run())
 ---```
 ---@param argv? string[]
@@ -2020,7 +2040,7 @@ end
 ---comes before the real environment (`false` unsets), nothing is
 ---interactive.
 ---
----```lua
+---```lua no-run
 ---local r = app:test({"add", "milk", "-t", "home"}, {env = {NOTES_DIR = dir}})
 ---test.eq(r.stdout, 'added "milk" (1 tags)\n')
 ---```
@@ -2071,7 +2091,7 @@ end
 ---A program of one command: a usage line, a description, flags and the
 ---function; runs it on `arg` and returns the exit code.
 ---
----```lua
+---```lua no-run
 ---os.exit(cli.run("greet <name>", "Say hello", {
 ---    loud = cli.flag("--loud", "shout"),
 ---}, function(ctx)
@@ -2316,6 +2336,11 @@ end
 ---with its help) or `"man"` (a man page, section 1).
 ---
 ---```lua
+---# local fs = require("@std.fs")
+---# local app = cli.app("notes", "Keep notes")
+---# local chunks = coroutine.wrap(function() coroutine.yield("a") end)
+---# local files = {"a", "b"}
+---# local function copy() end
 ---fs.write("docs/notes.md", app:docs("markdown"))
 ---fs.write("man/notes.1", app:docs("man"))
 ---```
@@ -2376,7 +2401,7 @@ end
 ---[more]..."`). Flags come only from the command line and their
 ---defaults.
 ---
----```lua
+---```lua no-run
 ---local r, err = cli.parse(arg, {jobs = cli.int("-j, --jobs", "", {default = 0})}, "<input>")
 ---if not r then io.stderr:write(err.message, "\n") os.exit(2) end
 ---print(r.flags.jobs, r.args.input)
@@ -2565,7 +2590,7 @@ end
 ---A secret: not shown while typed on a terminal. `opts.confirm` asks
 ---twice and compares.
 ---
----```lua
+---```lua no-run
 ---local token = assert(cli.prompt.secret("Token"))
 ---```
 ---@param question string
@@ -2604,7 +2629,7 @@ end
 
 ---A yes/no question; an empty answer is `default` (if given).
 ---
----```lua
+---```lua no-run
 ---if cli.prompt.confirm("Delete it?", false) then … end
 ---```
 ---@param question string
@@ -2805,6 +2830,11 @@ Spinner.__index = Spinner
 ---mark. Without a terminal it prints one line when it ends.
 ---
 ---```lua
+---# local fs = require("@std.fs")
+---# local app = cli.app("notes", "Keep notes")
+---# local chunks = coroutine.wrap(function() coroutine.yield("a") end)
+---# local files = {"a", "b"}
+---# local function copy() end
 ---local s = cli.spinner("downloading")
 ---for chunk in chunks do s:tick() end
 ---s:done("downloaded")
@@ -2874,6 +2904,11 @@ Progress.__index = Progress
 ---when done.
 ---
 ---```lua
+---# local fs = require("@std.fs")
+---# local app = cli.app("notes", "Keep notes")
+---# local chunks = coroutine.wrap(function() coroutine.yield("a") end)
+---# local files = {"a", "b"}
+---# local function copy() end
 ---local bar = cli.progress(#files, {label = "copying"})
 ---for _, f in ipairs(files) do copy(f); bar:add(1) end
 ---bar:done()

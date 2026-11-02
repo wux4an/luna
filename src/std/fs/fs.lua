@@ -82,6 +82,7 @@ local APPEND_OPTIONS = { parents = true, mode = true }
 --- `path`, so readers never see a partial file.
 ---
 --- ```lua
+--- # local text = "report\n"
 --- assert(fs.write("out/report.txt", text, {parents = true, atomic = true}))
 --- ```
 ---@param path string
@@ -133,8 +134,9 @@ end
 --- Metadata of a file, following symbolic links.
 ---
 --- ```lua
+--- # assert(fs.write("main.lua", "print(1)\n"))
 --- local info = assert(fs.stat("main.lua"))
---- print(info.type, info.size, info.mode)  --> file  812  644
+--- print(info.type, info.size, info.mode)  --> file  812  644 (…)
 --- ```
 ---@param p string
 ---@return std.fs.stat? info
@@ -158,7 +160,7 @@ end
 --- Whether `p` exists (following links: a broken link does not). Never fails.
 ---
 --- ```lua
---- if not fs.exists("config.toml") then ... end
+--- if not fs.exists("config.toml") then print("using the defaults") end
 --- ```
 ---@param p string
 ---@return boolean
@@ -188,6 +190,7 @@ end
 --- The names in a directory, sorted bytewise, without `.` and `..`.
 ---
 --- ```lua
+--- # assert(fs.write("src/a.lua", "", {parents = true}))
 --- for _, name in ipairs(assert(fs.list("src"))) do print(name) end
 --- ```
 ---@param dir string
@@ -285,6 +288,7 @@ end
 --- within a file system; across file systems the code is `cross_device`.
 ---
 --- ```lua
+--- # assert(fs.write("report.tmp", "r"))
 --- assert(fs.rename("report.tmp", "report.txt"))
 --- ```
 ---@param from string
@@ -365,6 +369,8 @@ local COPY_OPTIONS = { recursive = true, overwrite = true, preserve = true }
 --- `preserve` keeps modes and modification times.
 ---
 --- ```lua
+--- # assert(fs.write("assets/logo.svg", "<svg/>", {parents = true}))
+--- # assert(fs.mkdir("dist"))
 --- assert(fs.copy("assets", "dist/assets", {recursive = true}))
 --- ```
 ---@param from string
@@ -437,6 +443,7 @@ end
 --- Sets the permissions of `p`: an octal string (`"755"`) or an integer.
 ---
 --- ```lua
+--- # assert(fs.write("deploy.sh", "echo\n"))
 --- assert(fs.chmod("deploy.sh", "755"))
 --- ```
 ---@param p string
@@ -478,7 +485,7 @@ end
 --- resolved and nothing needs to exist.
 ---
 --- ```lua
---- fs.absolute("src/../main.lua")  --> "/home/me/app/main.lua"
+--- fs.absolute("src/../main.lua")  --> "/home/me/app/main.lua" (… in /home/me/app)
 --- ```
 ---@param p string
 ---@return string? absolute
@@ -1029,7 +1036,7 @@ end
 --- Waits for the next batch of changes: one event per path, sorted. With
 --- `timeout` (seconds), `{}` if nothing changed by then.
 ---
---- ```lua
+--- ```lua no-run
 --- for _, event in ipairs(assert(watcher:wait())) do print(event.kind, event.path) end
 --- ```
 ---@param timeout? number
@@ -1131,7 +1138,7 @@ local WATCH_OPTIONS = { recursive = true, debounce = true, poll = true }
 --- notifications). Each batch has one event per path, `create`, `modify` or
 --- `remove`, from its state before and after: an atomic save is a `modify`.
 ---
---- ```lua
+--- ```lua no-run
 --- local watcher = assert(fs.watch({"src", "Luna.toml"}, {recursive = true}))
 --- for event in watcher:events() do print(event.kind, event.path) end
 --- ```
@@ -1235,6 +1242,7 @@ end
 --- without one is included). The file closes at the end.
 ---
 --- ```lua
+--- # assert(fs.write("data.csv", "a,b\n"))
 --- for line in assert(fs.lines("data.csv")) do print(line) end
 --- ```
 ---@param p string

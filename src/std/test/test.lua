@@ -120,7 +120,7 @@ end
 --- depth and the error points at where they differ.
 ---
 --- ```lua
---- test.eq({a = {1, 2}}, {a = {1, 3}})  --> at .a[2]: expected 3, got 2
+--- test.eq({a = {1, 2}}, {a = {1, 3}})  --> error: at .a[2]: expected 3, got 2
 --- ```
 ---@param got any
 ---@param expected any
@@ -139,6 +139,9 @@ end
 --- Fails if `got` and `other` are equal (in depth, like `eq`).
 ---
 --- ```lua
+--- # local json = require("@std.json")
+--- # local function file_exists() return true end
+--- # local ready = true
 --- test.neq(json.encode({}), "[]")
 --- ```
 ---@param got any
@@ -153,6 +156,9 @@ end
 --- Fails if `value` is `nil` or `false`.
 ---
 --- ```lua
+--- # local json = require("@std.json")
+--- # local function file_exists() return true end
+--- # local ready = true
 --- test.ok(file_exists("out.txt"), "out.txt is missing")
 --- ```
 ---@param value any
@@ -166,6 +172,9 @@ end
 --- Always fails.
 ---
 --- ```lua
+--- # local json = require("@std.json")
+--- # local function file_exists() return true end
+--- # local ready = true
 --- if not ready then test.fail("it never got ready") end
 --- ```
 ---@param message? string
@@ -177,7 +186,10 @@ end
 --- contain `text` (literal search). Returns the error message.
 ---
 --- ```lua
---- local message = test.raises(function() json.encode(math.huge) end, "NaN")
+--- # local json = require("@std.json")
+--- # local function file_exists() return true end
+--- # local ready = true
+--- local message = test.raises(function() json.encode(math.huge) end, "unrepresentable")
 --- ```
 ---@param fn fun()
 ---@param text? string
@@ -292,7 +304,7 @@ end
 
 --- Runs a test. It can also be called as `test(name, fn)`.
 ---
---- ```lua
+--- ```lua no-run
 --- test("sum", function() test.eq(1 + 1, 2) end)
 --- ```
 ---@param name string
@@ -314,7 +326,7 @@ end
 --- test` finds `only` before the file runs and skips every other test
 --- (the file's report says how many). Remove it before committing.
 ---
---- ```lua
+--- ```lua no-run
 --- test.only("the one being debugged", function() … end)
 --- ```
 ---@param name string
@@ -340,7 +352,7 @@ end
 
 --- A test that is not run (reported as skipped; it does not fail).
 ---
---- ```lua
+--- ```lua no-run
 --- test.skip("slow migration", function() … end)
 --- ```
 ---@param name string
@@ -351,7 +363,7 @@ end
 
 --- A test still to write (reported as todo; it does not fail).
 ---
---- ```lua
+--- ```lua no-run
 --- test.todo("handles conflicts")
 --- ```
 ---@param name string
@@ -381,7 +393,7 @@ function test.after_all(fn) add_hook("after_all", fn) end
 
 --- Runs `fn` before each test of this describe (or file), outer ones first.
 ---
---- ```lua
+--- ```lua no-run
 --- test.before_each(function() db = open_temp() end)
 --- ```
 ---@param fn fun()
@@ -408,7 +420,7 @@ end
 --- Groups tests; it can be nested. Names become "group > test". An
 --- error outside a test counts as a failed test of the group.
 ---
---- ```lua
+--- ```lua no-run
 --- test.describe("json", function()
 ---     test("empty", function() test.eq(json.encode({}), "{}") end)
 --- end)
@@ -431,7 +443,7 @@ end
 
 --- One test per case, named `case.name` or "case N".
 ---
---- ```lua
+--- ```lua no-run
 --- test.each({{name = "zero", n = 0}, {n = 1}}, function(case)
 ---     test.ok(case.n >= 0)
 --- end)
@@ -458,7 +470,7 @@ end
 --- A function that records its calls (`calls`, `args`) and calls `fn`
 --- (if given) with the same arguments.
 ---
---- ```lua
+--- ```lua no-run
 --- local send = test.spy(function() return nil, "down" end)
 --- retry(send)
 --- test.eq(send.calls, 3)
@@ -483,7 +495,7 @@ end
 --- Replaces `t[key]` with `value` until the test (or the describe) ends.
 --- Returns the original value.
 ---
---- ```lua
+--- ```lua no-run
 --- test.mock(net, "send", test.spy())
 --- ```
 ---@param t table
@@ -524,7 +536,7 @@ end
 --- time) and only moves with `sleep`, `advance` and `set`. Code that copied
 --- `time.now` into a local before keeps the real one.
 ---
---- ```lua
+--- ```lua no-run
 --- local clock = test.fake_time()
 --- cache:set("k", 1, {ttl = 60})
 --- clock:advance(61)
@@ -607,7 +619,7 @@ end
 --- `@std.serialize`'s pretty dump: deterministic and readable. Several
 --- snapshots in a test are numbered, or named with `name`.
 ---
---- ```lua
+--- ```lua no-run
 --- test("report", function() test.snapshot(render_report(db)) end)
 --- ```
 ---@param value any

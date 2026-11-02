@@ -53,6 +53,8 @@ end
 ---Measures `fn` and returns its statistics (without printing).
 ---
 ---```lua
+---# local json = require("@std.json")
+---# local parts, doc, value = {"a", "b"}, "[1, 2]", {1, 2}
 ---local r = bench.run(function() table.concat(parts) end)
 ---print(r.mean, r.rsd, r.ops)
 ---```
@@ -166,6 +168,8 @@ bench._count = 0 -- benchmarks run, for `luna test --bench`
 ---Returns the statistics.
 ---
 ---```lua
+---# local json = require("@std.json")
+---# local parts, doc, value = {"a", "b"}, "[1, 2]", {1, 2}
 ---bench("decode", function() json.decode(doc) end)
 ---bench("concat", function(n) local t = {} for i = 1, n do t[i] = "x" end table.concat(t) end, {loop = true})
 ---```
@@ -201,6 +205,8 @@ end
 ---`opts` apply to each benchmark of the group.
 ---
 ---```lua
+---# local json = require("@std.json")
+---# local parts, doc, value = {"a", "b"}, "[1, 2]", {1, 2}
 ---bench.group("encode", function()
 ---    bench("compact", function() json.encode(value) end)
 ---    bench("pretty", function() json.encode(value, {pretty = true}) end)

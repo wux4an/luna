@@ -255,6 +255,9 @@ end
 --- not copied).
 ---
 --- ```lua
+--- # local config = {server = {tls = {cert = "cert.pem"}}}
+--- # local people = {{name = "Ana", age = 30, city = "Lima"}, {name = "Bo", age = 25, city = "Quito"}}
+--- # local defaults, overrides = {a = {b = 1, c = 2}}, {a = {c = 3}}
 --- local copy = tablex.copy(config, {deep = true})
 --- ```
 ---@param t table
@@ -351,6 +354,9 @@ end
 --- are replaced).
 ---
 --- ```lua
+--- # local config = {server = {tls = {cert = "cert.pem"}}}
+--- # local people = {{name = "Ana", age = 30, city = "Lima"}, {name = "Bo", age = 25, city = "Quito"}}
+--- # local defaults, overrides = {a = {b = 1, c = 2}}, {a = {c = 3}}
 --- tablex.deep_merge(defaults, overrides)
 --- ```
 ---@param ... table
@@ -498,7 +504,10 @@ end
 --- order.
 ---
 --- ```lua
---- tablex.group_by(people, "city")   --> {Lima = {...}, Quito = {...}}
+--- # local config = {server = {tls = {cert = "cert.pem"}}}
+--- # local people = {{name = "Ana", age = 30, city = "Lima"}, {name = "Bo", age = 25, city = "Quito"}}
+--- # local defaults, overrides = {a = {b = 1, c = 2}}, {a = {c = 3}}
+--- tablex.group_by(people, "city")   --> {Lima = {…}, Quito = {…}}
 --- ```
 ---@param list any[]
 ---@param key string|fun(item: any): any
@@ -551,6 +560,9 @@ end
 --- (still stable).
 ---
 --- ```lua
+--- # local config = {server = {tls = {cert = "cert.pem"}}}
+--- # local people = {{name = "Ana", age = 30, city = "Lima"}, {name = "Bo", age = 25, city = "Quito"}}
+--- # local defaults, overrides = {a = {b = 1, c = 2}}, {a = {c = 3}}
 --- tablex.sort_by(people, "age")
 --- ```
 ---@param list any[]
@@ -651,6 +663,9 @@ end
 --- keys), or `nil` when a step is missing.
 ---
 --- ```lua
+--- # local config = {server = {tls = {cert = "cert.pem"}}}
+--- # local people = {{name = "Ana", age = 30, city = "Lima"}, {name = "Bo", age = 25, city = "Quito"}}
+--- # local defaults, overrides = {a = {b = 1, c = 2}}, {a = {c = 3}}
 --- tablex.get(config, "server.tls.cert")
 --- ```
 ---@param t table

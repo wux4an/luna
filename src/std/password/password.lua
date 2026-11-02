@@ -114,6 +114,11 @@ end
 --- returns `nil, message, "invalid"`.
 ---
 --- ```lua
+--- # local input = "hunter2"
+--- # local stored = password.hash(input)
+--- # local user = {password_hash = stored}
+--- # local function login() end
+--- # local function save() end
 --- if password.verify(input, user.password_hash) then login(user) end
 --- ```
 ---@param pw string
@@ -146,6 +151,11 @@ end
 --- module makes them. A malformed hash returns `nil, message, "invalid"`.
 ---
 --- ```lua
+--- # local input = "hunter2"
+--- # local stored = password.hash(input)
+--- # local user = {password_hash = stored}
+--- # local function login() end
+--- # local function save() end
 --- if password.verify(input, stored) and password.needs_rehash(stored) then
 ---     save(password.hash(input))
 --- end

@@ -418,7 +418,7 @@ end
 --- Validates `value`: a copy with defaults filled, or `nil`, the first
 --- error's message, `"invalid"` and every error as `{path, message}`.
 ---
---- ```lua
+--- ```lua no-run
 --- local config, err = Config:validate(decoded)
 --- ```
 ---@param value any

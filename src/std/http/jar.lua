@@ -73,6 +73,7 @@ end
 ---rules allow it: true, or false when the cookie was refused.
 ---
 ---```lua
+---# local j = jar.new()
 ---j:set("https://example.com/login", "session=abc; Path=/; Secure; HttpOnly")
 ---```
 ---@param u string
@@ -231,6 +232,7 @@ end
 ---only; JSON, written atomically with mode 0600).
 ---
 ---```lua
+---# local client = require("@std.http.client")
 ---local j = jar.new({file = "cookies.json"})
 ---local api = client.new({cookies = j})
 ---```

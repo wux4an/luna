@@ -76,7 +76,7 @@ end
 --- A random UUID (version 4), from the system's CSPRNG.
 ---
 --- ```lua
---- uuid.v4()  --> "3f8e2a9c-1b2d-4c3e-8f40-123456789abc"
+--- uuid.v4()  --> "3f8e2a9c-1b2d-4c3e-8f40-123456789abc" (… random)
 --- ```
 ---@return string
 function uuid.v4()
