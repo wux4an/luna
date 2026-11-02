@@ -184,6 +184,31 @@ local function report_lints(m, project)
   return errors
 end
 
+-- The no-run blocks' diagnostics (luna.cmd.doc.norun), printed on stderr
+-- as luna lint prints them: how many are errors.
+local function report_norun(m, root, project)
+  local engine = require("luna.cmd.lint.engine")
+  local render = require("luna.cmd.diagnostics.render")
+  local from_cwd = require("luna.cmd.lib.paths").from_cwd
+  local depth = require("@std.tty").colors(io.stderr)
+  local found, err, code = require("luna.cmd.doc.norun").check(m, {
+    root = root,
+    levels = lint_levels(project),
+    project = project,
+    language = t.language,
+    private = project and project.doc.private,
+  })
+  if not found then ui.fail("doc", err, code) end
+  local errors = 0
+  for _, d in ipairs(found) do
+    local item = engine.item(d)
+    if item.level == "error" then errors = errors + 1 end
+    io.stderr:write(render.pretty(item, { display = from_cwd(d.file), depth = depth }), "\n")
+  end
+  io.stderr:flush()
+  return errors
+end
+
 -- --check and --fix: the project's doctests, through `luna test`
 -- (--doc-only). --fix then writes each value the code gave over the one
 -- its `-->` expected.
@@ -191,8 +216,10 @@ local function run_doctests(project, fix)
   local fs = require("@std.fs")
   local doctest_level = lint_levels(project)["doctest-failed"]
   if not fix then
-    -- The lints of the model first, then the doctests (unless allowed).
-    local errors = report_lints(project_model(project, false), project)
+    -- The lints of the model, the no-run blocks' checks, then the
+    -- doctests (unless allowed).
+    local m = project_model(project, false)
+    local errors = report_lints(m, project) + report_norun(m, project.root, project)
     if doctest_level == "allow" then
       if errors > 0 then os.exit(1) end
       return
@@ -357,6 +384,15 @@ local function doc(options)
     }))
     io.stdout:flush()
     return
+  end
+  if options.check and options.name == "@std" then
+    local std = assert(require("luna.cmd.doc.model").std())
+    if report_norun(std, std.root, nil) > 0 then
+      io.stdout:flush()
+      local args = { require("luna.internal").self_exe(), "test", "--doc-std" }
+      assert(require("@std.process").run(args, { stdout = "inherit", stderr = "inherit" }))
+      os.exit(1)
+    end
   end
   if (options.check or options.fix) and options.name == "@std" then
     -- @std's examples (each module's docs as luna installs them).
