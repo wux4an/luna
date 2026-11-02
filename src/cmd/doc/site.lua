@@ -327,11 +327,15 @@ function site.build(m, opts)
       return (other_sites(name))
     end
   end
+  -- `[doc] source` with a file and a line (a path may hold a `%`).
+  local function source_url(file, line)
+    return (opts.source:gsub("{path}", function() return file end):gsub("{line}", function() return tostring(line) end))
+  end
   local function source_of(thing)
     if not thing.file then return nil end
     local line = thing.line or 1
     if opts.source then
-      return { href = (opts.source:gsub("{path}", thing.file):gsub("{line}", tostring(line))), text = L.source }
+      return { href = source_url(thing.file, line), text = L.source }
     end
     return { href = "source/" .. thing.file .. ".html#L" .. line, text = L.source }
   end
@@ -372,7 +376,7 @@ function site.build(m, opts)
     for _, call in ipairs(calls[item.path] or {}) do
       found = found or {}
       call_files[call.file] = true
-      local href = opts.source and (opts.source:gsub("{path}", call.file):gsub("{line}", tostring(call.line)))
+      local href = opts.source and source_url(call.file, call.line)
         or ("source/" .. call.file .. ".html#L" .. call.line)
       found[#found + 1] = { href = href, where = call.file .. ":" .. call.line, code = raw(html.lua(call.code)) }
     end
@@ -817,8 +821,9 @@ function site.build(m, opts)
     local guide_lines, module_lines, type_lines = {}, {}, {}
     for _, g in ipairs(guides) do
       local name = (g.page:gsub("%.html$", ".md"))
-      files[name] = g.body
-      full[#full + 1] = g.body
+      local body = require("luna.cmd.doc.doctest").hide(g.body)
+      files[name] = body
+      full[#full + 1] = body
       guide_lines[#guide_lines + 1] = ("- [%s](%s)"):format(g.title, name)
     end
     for _, mod in ipairs(m.modules) do

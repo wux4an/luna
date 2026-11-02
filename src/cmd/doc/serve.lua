@@ -86,8 +86,17 @@ function serve.run(opts)
     local before_err = state.err
     if built then
       local changed = serve.changed(state.files, built.files)
+      -- A copied file (the project's CSS, its logo) counts by its size
+      -- and time: every page shows it.
+      local stamps = {}
+      for path, source in pairs(built.copies) do
+        local info = fs.stat(source)
+        stamps[path] = info and (info.size .. ":" .. tostring(info.mtime)) or ""
+      end
+      local copies_changed = state.stamps ~= nil and #serve.changed(state.stamps, stamps) > 0
+      state.stamps = stamps
       state.files, state.copies, state.err = built.files, built.copies, nil
-      return { changed = changed, all = before_err ~= nil }
+      return { changed = changed, all = before_err ~= nil or copies_changed }
     end
     state.err = (code and ("error[" .. code .. "]: ") or "error: ") .. tostring(err)
     return { changed = {}, all = state.err ~= before_err }

@@ -134,3 +134,15 @@ test("program: print(x) --> checks what print writes; the module local unless th
   test.ok(lines[4]:find('local tls = require("@std.tls");', 1, true), lines[4])
   test.ok(not lines[7]:find("local tls = require", 1, true), lines[7])
 end)
+
+test("program: a keyword module has no local, a newline in a name keeps the lines, a long string's --> is text",
+  function()
+    local blocks = doctest.blocks({ "```lua", "f() --> 1", "```" }, 1)
+    local text = doctest.program("a.lua", { { name = "doc:\nx", module = "repeat", block = blocks[1] } })
+    test.ok(not text:find("local repeat", 1, true), text)
+    test.ok(loadstring(text), "it compiles")
+    test.eq(#lines_of(text), 3)
+    blocks = doctest.blocks({ "```lua", "local s = [[", "x --> 1", "]]", "```" }, 1)
+    local lines = lines_of(doctest.program("a.lua", { { name = "n", block = blocks[1] } }))
+    test.eq(lines[3], "x --> 1")
+  end)
