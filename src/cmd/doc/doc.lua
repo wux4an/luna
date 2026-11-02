@@ -114,13 +114,17 @@ local function site_options(project, title, out_dir, std, is_std)
   local fs = require("@std.fs")
   local doc = project and project.doc or {}
   local root = project and project.root
+  -- In luna's tree, @std's site is luna's: its guides are luna's docs/.
+  local luna_docs = is_std and require("luna.cmd.doc.model").std_source()
+    and require("luna.internal").prefix() .. "/docs"
+  if luna_docs and not fs.is_dir(luna_docs) then luna_docs = nil end
   local opts = {
-    title = doc.title or title,
+    title = luna_docs and "luna" or doc.title or title,
     version = is_std and ("luna " .. require("luna.cmd.native").version) or (project and project.package.version),
     dir = require("luna.internal").prefix() .. "/lib/luna/doc",
     root = is_std and std.root or root,
     readme = not is_std and root and fs.is_file(root .. "/README.md") and root .. "/README.md" or nil,
-    guides = not is_std and root and root .. "/" .. (doc.guides or "docs") or nil,
+    guides = luna_docs or (not is_std and root and root .. "/" .. (doc.guides or "docs")) or nil,
     std = std,
     std_url = doc.std_url,
     source = doc.source,
@@ -186,7 +190,7 @@ end
 
 -- The no-run blocks' diagnostics (luna.cmd.doc.norun), printed on stderr
 -- as luna lint prints them: how many are errors.
-local function report_norun(m, root, project)
+local function report_norun(m, root, project, guides)
   local engine = require("luna.cmd.lint.engine")
   local render = require("luna.cmd.diagnostics.render")
   local from_cwd = require("luna.cmd.lib.paths").from_cwd
@@ -197,6 +201,7 @@ local function report_norun(m, root, project)
     project = project,
     language = t.language,
     private = project and project.doc.private,
+    guides = guides,
   })
   if not found then ui.fail("doc", err, code) end
   local errors = 0
@@ -412,7 +417,13 @@ local function doc(options)
   end
   if options.check and options.name == "@std" then
     local std = assert(require("luna.cmd.doc.model").std())
-    if report_norun(std, std.root, nil) > 0 then
+    local errors = report_norun(std, std.root, nil)
+    -- luna's guides (docs/), in luna's tree.
+    local prefix = require("luna.internal").prefix()
+    if require("luna.cmd.doc.model").std_source() and require("@std.fs").is_dir(prefix .. "/docs") then
+      errors = errors + report_norun({ modules = {}, types = {} }, prefix, nil, prefix .. "/docs")
+    end
+    if errors > 0 then
       io.stdout:flush()
       local args = { require("luna.internal").self_exe(), "test", "--doc-std" }
       assert(require("@std.process").run(args, { stdout = "inherit", stderr = "inherit" }))

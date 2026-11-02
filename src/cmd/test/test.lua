@@ -69,7 +69,7 @@ local function test(options)
   -- file, run like a test file under the file's name. Only in project mode
   -- (or with --doc-only), not with --bench or --watch; --doc-std runs
   -- @std's (luna doc @std --check).
-  local doc_programs, doc_names, doc_dir = {}, {}, nil
+  local doc_programs, doc_names, doc_dir, doc_count = {}, {}, nil, 0
   local function add_doctests(m, root, guides, private)
     local found = require("luna.cmd.doc.doctest").collect(m, { root = root, guides = guides, private = private })
     if #found > 0 and not doc_dir then doc_dir = assert(fs.temp_dir({ prefix = "luna-doctest-" })) end
@@ -77,8 +77,9 @@ local function test(options)
     -- file) stays a test.
     local tests = {}
     for _, f in ipairs(files) do tests[fs.absolute(f) or f] = true end
-    for i, entry in ipairs(found) do
-      local program = doc_dir .. "/" .. i .. ".lua"
+    for _, entry in ipairs(found) do
+      doc_count = doc_count + 1
+      local program = doc_dir .. "/" .. doc_count .. ".lua"
       assert(fs.write(program, entry.program))
       local file = from_cwd(root .. "/" .. entry.file)
       if not doc_programs[file] and not tests[fs.absolute(file) or file] then
@@ -91,9 +92,15 @@ local function test(options)
     require("luna.cmd.lint.levels").resolve(project.lint.levels)["doctest-failed"] ~= "allow"
   if options.doc_std then
     files = {}
-    local m, err, code = require("luna.cmd.doc.model").std()
+    local model = require("luna.cmd.doc.model")
+    local m, err, code = model.std()
     if not m then fail(err, code) end
     add_doctests(m, m.root)
+    -- luna's guides (docs/), in luna's tree.
+    local prefix = internal.prefix()
+    if model.std_source() and fs.is_dir(prefix .. "/docs") then
+      add_doctests({ modules = {}, types = {} }, prefix, prefix .. "/docs")
+    end
   elseif doctests_on and not options.bench and not options.watch and (#options.paths == 0 or options.doc_only) then
     local doctest = require("luna.cmd.doc.doctest")
     local guides = project.root .. "/" .. (project.doc.guides or "docs")
