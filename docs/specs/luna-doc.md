@@ -639,3 +639,23 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
     `search/words-<letter>.js`, loaded when a query has a word of that
     letter. The ranking is `site.search_rules`, written into the index
     and read by the script and by the tests.
+21. A file's doctests are one program with the file's lines (D8,
+    2026-11-02): each block's code stays on its own lines and its test
+    opens and closes on its fences, so errors carry the comment's
+    `file:line` without any mapping. The program is an @std.test file
+    run by `luna test`'s child under the file's chunkname (`--doc`).
+    Blocks share the file's globals, never their locals. A block's
+    implicit local is the module's last name segment (`fs`, `greet`).
+22. `luna test` runs the doctests in project mode only: not for the
+    paths it is given, not with `--bench` or `--watch`. A quick look
+    for ```` ```lua ```` and `@example` comes first, so a project
+    without examples never starts LuaLS. With them, the model costs
+    about 3 s cold and 0.1 s warm. Without a cache directory (no
+    `HOME`), LuaLS works in a temporary directory, so `luna test`
+    still runs. `luna doc --check` and `--fix` are `luna test
+    --doc-only` (hidden), the second with `LUNA_DOC_FIX` set.
+23. After `-->`, a text that reads a name (`x`, `table: 0x…` does not
+    parse) is not a literal and is not checked; `math.huge` and
+    `math.pi` are allowed. `--fix` rewrites only the checked values
+    that differ, as `serialize.dump` writes them, and leaves a
+    `--> error:` or a `-->` whose code raises as it is.

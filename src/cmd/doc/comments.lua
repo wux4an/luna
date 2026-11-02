@@ -14,11 +14,16 @@ local function text_of(line)
   return (rest:gsub("^ ", ""))
 end
 
+---A comment line's text (without `---`/`--` and one space), or nil.
+comments.text = text_of
+
 ---The `---` block right above line `line` of `lines` (no blank line in
----between): its lines' text, top to bottom (empty when there is none).
+---between): its lines' text, top to bottom (empty when there is none),
+---and the line the block starts at.
 ---@param lines string[]
 ---@param line integer
 ---@return string[]
+---@return integer first
 function comments.block(lines, line)
   local out = {}
   local i = line - 1
@@ -28,16 +33,19 @@ function comments.block(lines, line)
     table.insert(out, 1, text)
     i = i - 1
   end
-  return out
+  return out, i + 1
 end
 
 ---The comment at the top of a file (after a shebang) when it is the
----module's: its lines' text, or nil. A block with annotations belongs to
----the definition under it, not to the module.
+---module's: its lines' text and the line it starts at, or nil. A
+---block with annotations belongs to the definition under it, not to the
+---module.
 ---@param lines string[]
 ---@return string[]?
+---@return integer? first
 function comments.leading(lines)
   local i = (lines[1] or ""):match("^#") and 2 or 1
+  local first = i
   local out = {}
   while lines[i] and lines[i]:match("^%s*%-%-") do
     local text = text_of(lines[i])
@@ -47,7 +55,7 @@ function comments.leading(lines)
     i = i + 1
   end
   if #out == 0 then return nil end
-  return out
+  return out, first
 end
 
 -- The type at the start of `s` (balanced brackets, unions, a function's

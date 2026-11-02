@@ -3,7 +3,8 @@
 -- leaves "<passed> <failed> <skipped> <todo>" in the report. If the process
 -- dies earlier, the report stays empty and the parent counts the file as
 -- failed. With --bench the file holds benchmarks (@std.bench): "passed"
--- counts the benchmarks that ran.
+-- counts the benchmarks that ran. With --doc the file is a source file and
+-- the program is its doctests (luna.cmd.doc.doctest), under its name.
 local fs = require("@std.fs")
 local internal = require("luna.internal")
 
@@ -16,7 +17,7 @@ local function traceback(err)
   return (trace:gsub("\n%s*%[C%]: in function 'xpcall'.*$", ""))
 end
 
--- options: {file, report, filter, update_snapshots, bench}
+-- options: {file, report, filter, update_snapshots, bench, doc}
 function child.run(options)
   local file = options.file
   arg = { [0] = file }
@@ -28,7 +29,7 @@ function child.run(options)
   if options.bench then
     bench = require("@std.bench")
     bench._configure({ filter = options.filter })
-  else
+  elseif not options.doc then
     -- Tests run as they are declared: whether the file uses test.only
     -- must be known before it runs (luna.cmd.test.scan).
     local source = fs.read(file)
@@ -56,7 +57,12 @@ function child.run(options)
         package.path = ("%s;%s/?.lua;%s/lib/?.lua"):format(package.path, entry_dir, entry_dir)
       end
     end
-    if not err then
+    if not err and options.doc then
+      -- The doctests have the file's lines: their chunkname is the file's.
+      local program
+      program, err = fs.read(options.doc)
+      if program then chunk, err = loadstring(program, "@" .. path:sub(#root + 2)) end
+    elseif not err then
       chunk, err = internal.loadfile(path, root)
     end
   else

@@ -12,7 +12,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [`luna build`](#e04-luna-build): 12
 - [`@std.embed`](#e05-stdembed): 5
 - [Projects (`Luna.toml`, `luna init`)](#e06-projects-lunatoml-luna-init): 11
-- [The command line](#e07-the-command-line): 11
+- [The command line](#e07-the-command-line): 12
 - [`luna test`](#e08-luna-test): 4
 - [`luna fmt`](#e09-luna-fmt): 3
 - [Lints: correctness (deny)](#l1-lints-correctness-deny): 19
@@ -1609,6 +1609,24 @@ Ask for the name as `require` gives it, or as it is written in the code:
 
 ```lua
 -- luna doc greet.hello
+```
+
+### E0712 doc-needs-project
+
+*luna doc --check or --fix outside a project*
+
+The doctests run in a project, as `luna test` runs its tests: the
+examples `require` the project's modules. There is no `Luna.toml` in
+this directory or above it.
+
+```lua
+-- cd /tmp && luna doc --check
+```
+
+Run it in the project, or create one with `luna init`:
+
+```lua
+-- cd greeter && luna doc --check
 ```
 
 ## E08 `luna test`

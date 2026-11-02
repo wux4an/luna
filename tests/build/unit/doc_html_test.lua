@@ -53,3 +53,7 @@ test("lines of highlighted Lua: a long comment is split at its line breaks", fun
     '<span class="tk-keyword">return</span> x',
   })
 end)
+
+test("a Lua block's hidden lines (`# `) are not shown", function()
+  test.eq(html.render("```lua\n# local x = 1\nx\n```\n"), '<pre class="code lua"><code>x\n</code></pre>\n')
+end)

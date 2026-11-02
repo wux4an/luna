@@ -6,6 +6,8 @@ return {
   ["(an empty git repository)"] = "(un depozit git gol)",
   [", {n} skipped"] = ", {n} omise",
   [", {n} todo"] = ", {n} rest",
+  ["--check and --fix need a project (a Luna.toml here or above)"] =
+  "--check și --fix cer un proiect (un Luna.toml aici sau mai sus)",
   ["--clear needs --watch"] = "--clear cere --watch",
   ["-o needs a single target ({n} given): with several, each binary is <name>-<os>-<arch>"] =
   "-o cere o singură țintă ({n} date): cu mai multe, fiecare binar e <name>-<os>-<arch>",
@@ -125,6 +127,8 @@ return {
   ["exited with code {code}"] = "a ieșit cu codul {code}",
   ["exited with {how}"] = "a ieșit cu {how}",
   ["exited without reporting ({how})"] = "a ieșit fără raport ({how})",
+  ["expected an error ({text}), but there was none"] = "se aștepta o eroare ({text}), nu a fost",
+  ["expected an error with {text}, got {got}"] = "se aștepta o eroare cu {text}, a venit {got}",
   ["explain an error, warning or lint code (E0101, L2050)"] =
   "explică un cod de eroare, avertisment, lint (E0101, L2050)",
   ["failures:"] = "eșecuri:",
@@ -155,6 +159,7 @@ return {
   ["link failed (see the error above)"] = "legarea a eșuat (vezi eroarea de sus)",
   ["linking {what} failed (see the error above)"] = "legarea {what} a eșuat (vezi eroarea de sus)",
   ["list every lint: code, name, group, default level"] = "listează fiecare lint: cod, nume, grup, nivel",
+  ["luna doc: {count} example value(s) rewritten"] = "luna doc: {count} valoare(i) de exemplu rescrise",
   ["luna doc: {count} file(s) in {dir}"] = "luna doc: {count} fișier(e) în {dir}",
   ["luna doc: {count} page(s) in {dir}"] = "luna doc: {count} pagină(i) în {dir}",
   ["luna fmt would change this file from this line on"] = "luna fmt ar schimba acest fișier de la această linie",
@@ -233,6 +238,11 @@ return {
   "doar testele al căror nume complet (\"grup > test\") urmează tiparul Lua",
   ["run the benchmarks (*_bench.lua, bench_*.lua; @std.bench) instead of the tests, one file at a time"] =
   "rulează benchmark-urile (*_bench.lua, bench_*.lua; @std.bench) în loc de teste, câte un fișier",
+  ["run the examples and write the values the code gives after their -->"] =
+  "rulează exemplele și scrie după --> valorile date de cod",
+  ["run the examples of the docs (doctests); write nothing"] =
+  "rulează exemplele documentației (doctests); nu scrie nimic",
+  ["run the examples of the docs, as luna test does"] = "rulează exemplele documentației, ca luna test",
   ["runtime sources missing in {path}"] = "lipsesc sursele runtime-ului în {path}",
   ["searched in:"] = "căutat în:",
   ["show each step and each compiler command"] = "arată fiecare pas și comandă de compilare",
@@ -253,6 +263,7 @@ return {
   ["the directory name {name} is not a valid package name ([a-z][a-z0-9_-]*, at most 64 characters): use --name <name>"] =
   "numele directorului {name} nu e un nume de pachet valid ([a-z][a-z0-9_-]*, maxim 64 de caractere): folosiți --name <name>",
   ["the document changed while it was formatted"] = "documentul s-a schimbat în timpul formatării",
+  ["the example should have raised an error, and it did not"] = "exemplul trebuia să arunce o eroare și nu a făcut-o",
   ["the file is read-only"] = "fișierul e doar citire",
   ["the names of @std too"] = "și numele din @std",
   ["the output would overwrite the input ({path}); choose another one with -o"] =

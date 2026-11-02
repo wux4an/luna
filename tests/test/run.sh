@@ -88,7 +88,8 @@ check "-j must be a whole number (a usage error)" 2 "-j: \"x\" is not an integer
 proj="$(mktemp -d)"
 (cd "$proj" && env -i "$luna" init app >/dev/null 2>&1)
 got="$(cd "$proj/app/src" && env -i "$luna" test 2>&1)"
-echo "$got" | grep -q "^../tests/greet_test.lua (" && echo "$got" | grep -qF "1 test(s) in 1 file(s): 1 passed, 0 failed" \
+# The template's example is a doctest too (docs/specs/luna-doc.md).
+echo "$got" | grep -q "^../tests/greet_test.lua (" && echo "$got" | grep -qF "2 test(s) in 2 file(s): 2 passed, 0 failed" \
     && pass "project mode: [test] paths from any subdirectory" || fail "project mode: [test] paths from any subdirectory" "$got"
 printf '\n[test]\ntimeout = 1\n' >> "$proj/app/Luna.toml"
 cp "$f/slow.lua" "$proj/app/tests/slow_test.lua"
