@@ -160,6 +160,14 @@ end
 
 local safe_href = html.safe_href
 
+---A name as HTML that breaks only after `.`, `:`, `_` or `/`
+---(`std.archive.extract_options` never as `extract_option|s`).
+---@param text string
+---@return string
+function html.breakable(text)
+  return (escape(text):gsub("([%.:_/])", "%1<wbr>"))
+end
+
 ---A heading's anchor: its text in lower case, words joined with `-`.
 ---@param text string
 ---@return string

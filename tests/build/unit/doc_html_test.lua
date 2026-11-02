@@ -96,3 +96,8 @@ test("an unlabeled block keeps its # lines; only a Lua block hides them", functi
   test.ok(html.render("```\n# install\nmake\n```\n"):find("</span> install", 1, true))
   test.ok(not html.render("```lua\n# local x = 1\nx\n```\n"):find("local x", 1, true))
 end)
+
+test("a name breaks only after its separators", function()
+  test.eq(html.breakable("std.archive.extract_options"), "std.<wbr>archive.<wbr>extract_<wbr>options")
+  test.eq(html.breakable("a<b"), "a&lt;b")
+end)

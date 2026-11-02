@@ -1,4 +1,5 @@
 <%
+---@helper wbr fun(s: string): string
 ---@param page {crumbs: {href: string, text: string}[], name: string, kind: string, actions: {href: string, text: string, copy?: boolean}[], lede?: string, doc: string, call?: string, groups: {id: string, title: string, rows: {href: string, text: string, summary: string, deprecated?: boolean}[]}[], cards: string[]}
 -%>
 <div class="crumbs"><% for i, c in ipairs(page.crumbs) do %><% if i > 1 then %> / <% end %><% if c.href ~= "" then %><a href="<%= c.href %>"><%= c.text %></a><% else %><%= c.text %><% end %><% end %></div>
@@ -18,7 +19,7 @@
 <h2 class="section" id="<%= group.id %>"><%= group.title %></h2>
 <table class="summary">
 <% for _, row in ipairs(group.rows) do -%>
-  <tr><td><a class="mono<% if row.deprecated then %> deprecated<% end %>" href="<%= row.href %>"><%= row.text %></a></td><td><%- row.summary %></td></tr>
+  <tr><td><a class="mono<% if row.deprecated then %> deprecated<% end %>" href="<%= row.href %>"><%- wbr(row.text) %></a></td><td><%- row.summary %></td></tr>
 <% end -%>
 </table>
 <% end -%>
