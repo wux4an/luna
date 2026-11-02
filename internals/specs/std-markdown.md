@@ -115,4 +115,4 @@ Runs as a binary on the three targets.
     ancestors in a table (native.c): parsing never fails, however deep a
     document nests (it raised "nesting too deep" past about 8000 levels,
     Lua 5.1's limit on a C function's stack). Found by the adversarial
-    review of `luna --explain`'s renderer (docs/specs/explain-render.md).
+    review of `luna --explain`'s renderer (internals/specs/explain-render.md).

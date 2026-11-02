@@ -27,7 +27,7 @@
 #include <string.h>
 #include <time.h>
 
-/* The native core of @std.time (docs/specs/std-time.md): clocks and
+/* The native core of @std.time (internals/specs/std-time.md): clocks and
  * sleeping. The API and durations are in time.lua. */
 
 static double read_clock(clockid_t clock) {

@@ -1,4 +1,4 @@
--- @std.http's content middlewares (docs/specs/std-http.md, "Middleware"):
+-- @std.http's content middlewares (internals/specs/std-http.md, "Middleware"):
 -- compress, decompress, static, favicon. Content encodings follow what the
 -- program loaded (decision 17). Internal: the API is
 -- @std.http.middleware.

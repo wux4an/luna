@@ -1,5 +1,5 @@
 -- luna.cmd.lib.config: Luna.toml schema, validation and root discovery
--- (docs/specs/project.md).
+-- (internals/specs/project.md).
 local fs = require("@std.fs")
 local test = require("@std.test")
 local toml = require("@std.toml")
@@ -212,7 +212,7 @@ test.describe("find and load", function()
   end)
 end)
 
-test("each problem has its code (docs/specs/luna-lint.md)", function()
+test("each problem has its code (internals/specs/luna-lint.md)", function()
   local function code_of(t)
     local _, _, code = config.validate(t)
     return code

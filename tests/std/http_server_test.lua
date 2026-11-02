@@ -1,4 +1,4 @@
--- @std.http.server (docs/specs/std-http.md, "Server" and "Guarantees of a
+-- @std.http.server (internals/specs/std-http.md, "Server" and "Guarantees of a
 -- server"): listening, routing answers, limits, timeouts, the graceful
 -- shutdown, errors; through @std.http.client and through raw sockets for
 -- what a well-behaved client never sends.

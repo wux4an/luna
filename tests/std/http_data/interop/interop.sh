@@ -1,6 +1,6 @@
 #!/bin/sh
 # Real clients against @std.http's server (a manual check of the final
-# checkpoint, docs/specs/std-http.md): curl over HTTP/1.1, h2 (TLS, ALPN)
+# checkpoint, internals/specs/std-http.md): curl over HTTP/1.1, h2 (TLS, ALPN)
 # and h2c (prior knowledge), and h2spec, HTTP/2's conformance suite. From
 # the repository root:
 #   docker run --rm -v "$PWD:/repo:ro" alpine:3.24 sh /repo/tests/std/http_data/interop/interop.sh

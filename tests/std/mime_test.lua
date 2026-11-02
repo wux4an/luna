@@ -1,4 +1,4 @@
--- @std.mime (docs/specs/std-mime.md): the mime-db table with mime-types'
+-- @std.mime (internals/specs/std-mime.md): the mime-db table with mime-types'
 -- choices (expected values from mime-types 3.0.2 and mime-db 1.54.0), and
 -- RFC 9110 Content-Type headers.
 local mime = require("@std.mime")

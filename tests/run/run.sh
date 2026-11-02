@@ -60,7 +60,7 @@ got="$(printf 'first\nrest\nof it' | env -i "$luna" run "$out/stdin.lua" 2>&1)"
 [ "$got" = "$(printf 'first\trest\nof it')" ] && pass "@std.fs: fs.stdin reads lines and the rest" \
     || fail "@std.fs: fs.stdin reads lines and the rest" "$got"
 
-# Load trace (docs/specs/run-watch.md): every file loaded from disk, as
+# Load trace (internals/specs/run-watch.md): every file loaded from disk, as
 # absolute paths, appended as loaded; hidden from the program and its children.
 app="$(cd tests/build/fixtures/app && pwd)"
 env -i LUNA_TRACE="$out/trace" "$luna" run tests/build/fixtures/app/main.lua >/dev/null 2>&1
@@ -199,7 +199,7 @@ else fail "@std.cc from Lua" "$log"; fi
 got="$(env -i "$out/hello" 2>&1)"
 [ "$got" = "hello from C" ] && pass "@std.cc: run what it compiled" || fail "@std.cc: run what it compiled" "$got"
 
-# --- the command line (docs/specs/luna-cli.md) ---------------------------------------
+# --- the command line (internals/specs/luna-cli.md) ---------------------------------------
 printf 'io.write(table.concat({...}, " "), "\\n")\n' > "$out/args.lua"
 got="$(env -i "$luna" run "$out/args.lua" --watch -x 1 2>&1)"
 [ "$got" = "--watch -x 1" ] && pass "luna run <file>: flags after the file are the script's" \

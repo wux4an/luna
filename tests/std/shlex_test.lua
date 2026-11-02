@@ -1,4 +1,4 @@
--- @std.shlex (docs/specs/std-shlex.md): POSIX shell word splitting and
+-- @std.shlex (internals/specs/std-shlex.md): POSIX shell word splitting and
 -- quoting. CPYTHON lists CPython's test_shlex.py POSIX cases (the one that
 -- treats `#` inside a word as a comment, unlike a POSIX shell, is left out).
 local shlex = require("@std.shlex")

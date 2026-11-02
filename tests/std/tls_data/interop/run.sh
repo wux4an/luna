@@ -1,6 +1,6 @@
 #!/bin/sh
 # OpenSSL against @std.tls, both ways, on loopback (a manual check of the
-# final checkpoint, docs/specs/std-tls.md): from the repository root,
+# final checkpoint, internals/specs/std-tls.md): from the repository root,
 #   docker run --rm -e OUT=/out -v "$PWD:/repo:ro" \
 #     -v "$(mktemp -d):/out" alpine:3.24 sh /repo/tests/std/tls_data/interop/run.sh
 # luna is static, so the repository's ./luna runs in the container as is.

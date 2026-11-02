@@ -1,5 +1,5 @@
 -- @std.sql: a database layer that needs no SQL knowledge and hides
--- nothing (docs/specs/std-sql.md): tables declared in Lua, chained
+-- nothing (internals/specs/std-sql.md): tables declared in Lua, chained
 -- queries that touch the database only when given to `db`, relations
 -- without N+1, a pool with one writer at a time, migrations inside the
 -- program. Any database through a driver contract; SQLite is included.

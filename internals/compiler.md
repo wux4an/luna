@@ -191,7 +191,7 @@ flags into jobs, just like `clang`:
 
 The compiler never runs any binary other than itself. (luna's language
 tools run one companion, LuaLS, which luna compiles itself from pinned
-sources and installs beside it: docs/specs/luals.md. Nothing from the
+sources and installs beside it: internals/specs/luals.md. Nothing from the
 host is ever run.)
 
 Re-executing itself **isolates** crashes and LLVM's global state, but does
@@ -303,7 +303,7 @@ Met: the hash is the same between gen 2 and gen 3, and across runs too.
    Tests: `xmake smoke`.
 3. ✅ **C API + Lua binding:** the compiler lives in `luna-c`, which is compiled
    with luna itself; `luna run` + `@std.cc`; `luna build` uses it to
-   compile the runtime and link the binaries (`docs/specs/luna-build.md`).
+   compile the runtime and link the binaries (`internals/specs/luna-build.md`).
 4. ✅ **Self-hosting:** gen 1 → gen 2 → gen 3 with a fixed-point check
    (`xmake bootstrap`).
 5. **More targets:** Windows (COFF, brings libxml2 back), macOS, Wasm; LLVM with

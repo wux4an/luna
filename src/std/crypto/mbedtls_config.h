@@ -15,7 +15,7 @@
  */
 
 
-/* Mbed TLS's configuration for @std.tls (docs/specs/std-tls.md), copied over
+/* Mbed TLS's configuration for @std.tls (internals/specs/std-tls.md), copied over
  * the library's mbedtls/mbedtls_config.h by scripts/deps.lock's overlay. The
  * crypto underneath is TF-PSA-Crypto's, configured by crypto_config.h.
  *

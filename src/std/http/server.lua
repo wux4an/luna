@@ -1,4 +1,4 @@
--- @std.http.server: applications (docs/specs/std-http.md, "Server").
+-- @std.http.server: applications (internals/specs/std-http.md, "Server").
 -- `server.app` makes one: routes and handlers `function(c)`, middlewares
 -- `function(c, next)`, errors as values handled in one place, and
 -- `listen`, with Go's rigidity (timeouts and limits on by default, a

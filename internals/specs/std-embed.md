@@ -59,7 +59,7 @@ local schema = embed.file("schema.sql")   -- a string
 - Patterns are relative to the **directory of the declaring file** and use
   `/`. They follow the glob rules shared with `fs.glob` and
   `@std.pattern` (`*`, `?`, `[...]`, `**`, `{a,b}`, `\` escapes;
-  docs/specs/std-pattern.md): a leading `.` must be matched explicitly. No
+  internals/specs/std-pattern.md): a leading `.` must be matched explicitly. No
   `.` or `..` components, no leading or trailing `/`, no empty components.
 - A pattern that names a directory embeds its whole tree, skipping entries
   whose name starts with `.`; a hidden file named explicitly (or matched by

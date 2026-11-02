@@ -1,6 +1,6 @@
 # Plan: `luals`, LuaLS compiled by luna
 
-Spec: [`docs/specs/luals.md`](../../docs/specs/luals.md). Map:
+Spec: [`internals/specs/luals.md`](../../internals/specs/luals.md). Map:
 [`../tools-map.md`](../tools-map.md).
 
 ## Approach
@@ -50,7 +50,7 @@ src/cmd/lib/luals.lua ──@std.process──▶ runs it (lint, fmt, lsp, doc)
 6. **Tests**: suite `luals` (`tests/luals/run.sh`) and its place in
    `tests/run.sh`, `tests/README.md`, `--changed` patterns; the cross part.
 7. **Docs**: AGENTS.md (layout, the companion rule, gotchas),
-   docs/compiler.md (the invariant names the companion), the spec's
+   internals/compiler.md (the invariant names the companion), the spec's
    status and decisions.
 
 ## Risks

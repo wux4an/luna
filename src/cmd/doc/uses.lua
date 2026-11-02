@@ -1,4 +1,4 @@
--- Where luna doc's items are used (docs/specs/luna-doc.md): "Found in the
+-- Where luna doc's items are used (internals/specs/luna-doc.md): "Found in the
 -- code", the calls of each function in the project's examples and tests
 -- (rustdoc's scraped examples), and "Mentioned in", the guides that link
 -- to an item (DocC's). Calls are found in the text of files that require

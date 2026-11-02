@@ -5,7 +5,7 @@ smoke` green and a commit. Tasks that touch what is linked into luna or the
 runtime also need `xmake bootstrap`.
 
 - [x] **T1: specs and plan**
-  - Files: `docs/specs/{watch,std-fs-watch,run-watch,test-watch}.md`, `tasks/`. (S)
+  - Files: `internals/specs/{watch,std-fs-watch,run-watch,test-watch}.md`, `tasks/`. (S)
 
 - [x] **T2: `fs.watch` model with the polling backend**
   - Acceptance: the spec's API and event rules (one event per path from before/after states, batches with debounce and a 1 s cap, files not yet created, directories, `recursive` with new subdirectories, removed directories) with `poll`.
@@ -37,7 +37,7 @@ runtime also need `xmake bootstrap`.
 
 - [x] **T7: documentation**
   - Acceptance: AGENTS.md, README (watch in the tour and the status table), help text; specs marked implemented with their decisions; plan archived.
-  - Files: `AGENTS.md`, `README.md`, `src/main.c`, `docs/specs/`, `tasks/`. (S)
+  - Files: `AGENTS.md`, `README.md`, `src/main.c`, `internals/specs/`, `tasks/`. (S)
 
 ### Final checkpoint
 - [x] Every spec's success criteria met

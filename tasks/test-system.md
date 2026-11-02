@@ -1,6 +1,6 @@
 # Plan: the test system
 
-Spec: [`docs/specs/tests.md`](../docs/specs/tests.md).
+Spec: [`internals/specs/tests.md`](../internals/specs/tests.md).
 
 - [x] Measure each suite (the std binaries took 559 s of ~760 s).
 - [x] `tests/std/binaries.sh` and `run.sh`: modules as arguments,

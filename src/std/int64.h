@@ -18,7 +18,7 @@
 #ifndef LUNA_STD_INT64_H
 #define LUNA_STD_INT64_H
 
-/* The C API of @std.int64 (docs/specs/std-int64.md), for every native module
+/* The C API of @std.int64 (internals/specs/std-int64.md), for every native module
  * that takes or returns 64-bit integers (bytes, hash, random, json...).
  *
  * Header-only, like errors.h: each module gets its own static copy and no

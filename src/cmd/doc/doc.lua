@@ -1,4 +1,4 @@
--- `luna doc` (docs/specs/luna-doc.md): the documentation of a project, from
+-- `luna doc` (internals/specs/luna-doc.md): the documentation of a project, from
 -- its annotated Lua. `luna doc <name>` answers in the terminal (a module,
 -- a function, a type, a method; the project's, then @std's).
 local cli = require("@std.cli")
@@ -516,4 +516,4 @@ return cli.command("doc [name]", t("Document the project from its annotated Lua 
   :exclusive("check", "fix")
   :exclusive("annotate", "check")
   :exclusive("annotate", "fix")
-  :epilog(t("Names are the project's first, then @std's. See docs/specs/luna-doc.md."))
+  :epilog(t("Names are the project's first, then @std's. See internals/specs/luna-doc.md."))

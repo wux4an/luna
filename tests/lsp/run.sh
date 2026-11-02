@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tests of `luna lsp` (docs/specs/luna-lsp.md): tests/lsp/*_test.lua with
+# Tests of `luna lsp` (internals/specs/luna-lsp.md): tests/lsp/*_test.lua with
 # `luna test`, an empty environment and a client of our own
 # (lib/client.lua); each server has a cache of its own. 300 s a file, as
 # each starts LuaLS several times.

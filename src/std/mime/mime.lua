@@ -1,4 +1,4 @@
--- @std.mime: media types (docs/specs/std-mime.md). File names to
+-- @std.mime: media types (internals/specs/std-mime.md). File names to
 -- `Content-Type` values and back, from mime-db (generated into the native
 -- core, src/std/mime/native.c, @std.mime.native), with the choices of the
 -- mime-types package; and RFC 9110 `Content-Type` parsing and formatting.

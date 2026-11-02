@@ -1,4 +1,4 @@
--- luna doc's Topics (docs/specs/luna-doc.md): a module's `# Topics`
+-- luna doc's Topics (internals/specs/luna-doc.md): a module's `# Topics`
 -- groups its items on its page and in Markdown, in the author's order,
 -- with "Other" for the rest; a name that is no item is a lint.
 local fs = require("@std.fs")

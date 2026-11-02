@@ -1,4 +1,4 @@
--- LuaLS compiled by luna (docs/specs/luals.md): the source list of its
+-- LuaLS compiled by luna (internals/specs/luals.md): the source list of its
 -- build tool (luamake: make.lua, make/code_format.lua and bee.lua's
 -- compile/*.lua) written out once, compiled with `luna cc`/`luna c++
 -- --target <triple>` (luna's compiler and the target's bundle, libc++,

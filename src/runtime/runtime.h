@@ -41,7 +41,7 @@ typedef int (*luna_load_fn)(lua_State *L, void *data);
 int luna_runtime_main(const char *progname, int argc, const char **argv,
                       luna_preload_fn preload, luna_load_fn load, void *data);
 
-/* An error reporter (docs/specs/luna-lint.md): given the program's error
+/* An error reporter (internals/specs/luna-lint.md): given the program's error
  * (the message with its traceback), whether it came while loading the
  * chunk (a syntax error) or while running it, and the program's root
  * (registry["luna.root"], or NULL), it prints the error itself and returns
@@ -66,7 +66,7 @@ struct luna_state_factory {
 /* --- Source files (luna run, luna test) -------------------------------------
  * Chunknames are relative to the project root, or to the entry's directory
  * for a single file, so errors and @std.embed keys do not depend on the
- * current directory (docs/specs/project.md). */
+ * current directory (internals/specs/project.md). */
 
 /* Registry key with the root (a string) while running sources. */
 #define LUNA_ROOT_REGISTRY_KEY "luna.root"
@@ -80,7 +80,7 @@ char *luna_runtime_find_root(const char *dir);
  * is stored in the registry. */
 void luna_runtime_use_root(lua_State *L, const char *root, const char *dir);
 
-/* The load trace (docs/specs/run-watch.md): luna_runtime_main reads and
+/* The load trace (internals/specs/run-watch.md): luna_runtime_main reads and
  * unsets LUNA_TRACE; then every file loaded from disk is appended to the
  * file it names, one absolute path per line, as it is loaded. Binaries
  * never start it, so luna_runtime_trace does nothing there. */
@@ -99,13 +99,13 @@ struct luna_bundle_module {
     size_t size;
 };
 
-/* A native @std module linked into a binary (docs/specs/std.md). */
+/* A native @std module linked into a binary (internals/specs/std.md). */
 struct luna_bundle_native {
     const char *name; /* "@std.json" */
     lua_CFunction open; /* luaopen_std_json */
 };
 
-/* A file embedded by an @std.embed declaration (docs/specs/std-embed.md). */
+/* A file embedded by an @std.embed declaration (internals/specs/std-embed.md). */
 struct luna_bundle_embed_file {
     const char *path; /* as matched, relative to the declaring file's directory */
     const unsigned char *data;

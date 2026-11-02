@@ -39,7 +39,7 @@
 #include <time.h>
 #include <unistd.h>
 
-/* The native core of @std.process (docs/specs/std-process.md): spawning,
+/* The native core of @std.process (internals/specs/std-process.md): spawning,
  * pipes, waiting, timeouts and signal forwarding. Options, results and the
  * public API are in process.lua. */
 

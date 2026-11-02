@@ -1,6 +1,6 @@
 # Plan: `luna fmt`
 
-Spec: [`docs/specs/luna-fmt.md`](../../docs/specs/luna-fmt.md). The style: [`style-form.txt`](style-form.txt).
+Spec: [`internals/specs/luna-fmt.md`](../../internals/specs/luna-fmt.md). The style: [`style-form.txt`](style-form.txt).
 
 ## Order
 

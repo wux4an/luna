@@ -1,4 +1,4 @@
--- @std.sql's sync and diff (docs/specs/std-sql.md, "`sync` and `diff`"):
+-- @std.sql's sync and diff (internals/specs/std-sql.md, "`sync` and `diff`"):
 -- the declared tables compared with what the driver's introspection
 -- describes, and the steps that make the database the schema: renames,
 -- additive statements, and SQLite's 12-step rebuild for the rest. A step

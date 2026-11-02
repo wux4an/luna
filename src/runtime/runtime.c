@@ -38,7 +38,7 @@ static int traceback(lua_State *L) {
 }
 
 /* Yields that pass through pcall, xpcall and user coroutines
- * (docs/specs/std-async.md). Lua 5.1 cannot yield across pcall, so a task
+ * (internals/specs/std-async.md). Lua 5.1 cannot yield across pcall, so a task
  * of @std.async that waits inside one would fail. These replacements run a
  * protected call (or a user coroutine) as a coroutine of its own and pass
  * the yields marked with registry["luna.yield"].mark outward: to the
@@ -179,7 +179,7 @@ static void install_yield_passthrough(lua_State *L) {
 
 /* When the main chunk has returned (or failed): registry["luna.yield"].
  * on_exit, set by @std.async, decides what happens to the tasks still
- * alive (docs/specs/std-async.md). Its errors are reported, not raised. */
+ * alive (internals/specs/std-async.md). Its errors are reported, not raised. */
 static void run_exit_hook(lua_State *L, int failed) {
     lua_getfield(L, LUA_REGISTRYINDEX, "luna.yield");
     if (!lua_istable(L, -1)) {
@@ -212,7 +212,7 @@ static int require_std_alias(lua_State *L) {
     return 1;
 }
 
-/* For each @std.X in package.preload, registers std.X (docs/specs/std.md),
+/* For each @std.X in package.preload, registers std.X (internals/specs/std.md),
  * submodules too (@std.compress.gzip). What is internal to @std gets no
  * alias: the cores of mixed modules and their parts (@std.X.native,
  * @std.X.native.Y) and internal submodules (@std.X.internal.Y). The names

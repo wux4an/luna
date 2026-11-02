@@ -1,4 +1,4 @@
--- The messages luna lsp changes (docs/specs/luna-lsp.md), in both
+-- The messages luna lsp changes (internals/specs/luna-lsp.md), in both
 -- directions: each passes through `proxy:editor` (editor -> LuaLS) or
 -- `proxy:server` (LuaLS -> editor), which return the message to pass on
 -- and whether they changed it (an unchanged message goes on as the bytes
@@ -190,7 +190,7 @@ end
 -- Seconds of quiet after a change before codestyle-check runs.
 local STYLE_DELAY = 0.5
 
----A job for codestyle-check of `uri` (L6007, docs/specs/luna-lsp.md):
+---A job for codestyle-check of `uri` (L6007, internals/specs/luna-lsp.md):
 ---half a second after the document's last change, luna fmt on its text;
 ---the notification to publish when what it says changed, else nil. A
 ---newer change makes an older job give up. Nil when the lint is at

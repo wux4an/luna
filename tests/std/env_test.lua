@@ -1,4 +1,4 @@
--- @std.env (docs/specs/std-env.md). Runs with `luna test` and as a built
+-- @std.env (internals/specs/std-env.md). Runs with `luna test` and as a built
 -- binary (tests/std/binaries.sh passes LUNA_TARGET: the target it built).
 local env = require("@std.env")
 local fs = require("@std.fs")

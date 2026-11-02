@@ -1,4 +1,4 @@
--- luna fmt's sort_requires (docs/specs/luna-fmt.md): a file's leading block
+-- luna fmt's sort_requires (internals/specs/luna-fmt.md): a file's leading block
 -- of `local x = require("module")` lines sorted by module, as StyLua's
 -- --sort-requires did in the prototype. Only lines that are exactly that
 -- (a name, a literal without escapes, at most a line comment after it)

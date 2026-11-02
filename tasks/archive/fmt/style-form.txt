@@ -7,7 +7,7 @@ values it takes and a proposal: the prototype's style (StyLua: 2 spaces,
 (the same code always comes out the same way: no "keep" where a choice can
 be made). Write your choice after "answer:" (leave it empty to take the
 proposal), and anything else under "notes:". When it is filled, tell me:
-the answers become docs/specs/luna-fmt.md.
+the answers become internals/specs/luna-fmt.md.
 
 
 A. Which options may a project change in Luna.toml's [fmt]?

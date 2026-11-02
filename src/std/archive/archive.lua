@@ -1,4 +1,4 @@
--- @std.archive: tar and zip together (docs/specs/std-archive.md). The
+-- @std.archive: tar and zip together (internals/specs/std-archive.md). The
 -- format of an archive to read comes from its content, of one to write
 -- from its extension; each format is a module of its own,
 -- @std.archive.tar and @std.archive.zip, for programs that need only one.

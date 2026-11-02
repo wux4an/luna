@@ -29,7 +29,7 @@
 #include <string.h>
 #include <unistd.h>
 
-/* The native core of @std.env (docs/specs/std-env.md): system calls with
+/* The native core of @std.env (internals/specs/std-env.md): system calls with
  * the error convention. The API, `expand` and the XDG directories are in
  * env.lua. */
 

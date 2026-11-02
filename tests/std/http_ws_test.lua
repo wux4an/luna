@@ -1,4 +1,4 @@
--- WebSocket (docs/specs/std-http.md, "WebSocket"): app:websocket and
+-- WebSocket (internals/specs/std-http.md, "WebSocket"): app:websocket and
 -- client.websocket together, and raw frames for what a well-behaved peer
 -- never sends (RFC 6455's failure cases, limits, compression bombs).
 local async = require("@std.async")

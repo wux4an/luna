@@ -1,4 +1,4 @@
--- @std.int64 (docs/specs/std-int64.md): exact 64-bit integers.
+-- @std.int64 (internals/specs/std-int64.md): exact 64-bit integers.
 local int64 = require("@std.int64")
 local json = require("@std.json")
 local test = require("@std.test")

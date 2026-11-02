@@ -27,9 +27,9 @@ green and a commit.
   - Files: `src/backend/tools.cpp`, `xmake.lua`, `tests/…`. (M)
 
 - [x] **T5: zig-style `luna --help` + documentation**
-  - Acceptance: help with Luna's commands and the drop-in tools apart; AGENTS.md, docs/compiler.md and the spec up to date.
+  - Acceptance: help with Luna's commands and the drop-in tools apart; AGENTS.md, internals/compiler.md and the spec up to date.
   - Verify: `xmake smoke`, `xmake bootstrap`.
-  - Files: `src/main.c`, `AGENTS.md`, `docs/compiler.md`, `docs/specs/toolchain-tools.md`. (S)
+  - Files: `src/main.c`, `AGENTS.md`, `internals/compiler.md`, `internals/specs/toolchain-tools.md`. (S)
 
 ### Final checkpoint
 - [x] The spec's success criteria met

@@ -1,4 +1,4 @@
--- @std.async and the modules that wait (docs/specs/std-async.md): waits on
+-- @std.async and the modules that wait (internals/specs/std-async.md): waits on
 -- descriptors, time.sleep and @std.process inside tasks. Each module waits
 -- through async only when the program loaded it.
 local async = require("@std.async")

@@ -1,10 +1,10 @@
--- @std.process: run other programs (docs/specs/std-process.md). A mixed
+-- @std.process: run other programs (internals/specs/std-process.md). A mixed
 -- module: this file is the API; spawning, pipes, waiting and signals are in
 -- the native core (src/std/process/native.c, @std.process.native).
 --
 -- A command is an array of strings, {program, args...}: no shell is ever
 -- involved. Functions that can fail return `nil, message, code`
--- (docs/specs/std-conventions.md); wrong arguments raise.
+-- (internals/specs/std-conventions.md); wrong arguments raise.
 local env = require("@std.env")
 local core = require("@std.process.native")
 
@@ -278,7 +278,7 @@ function methods.write(self, data)
 end
 
 -- In a task, call the iterator by hand: Lua 5.1 cannot wait inside a for
--- iterator (docs/specs/std-async.md).
+-- iterator (internals/specs/std-async.md).
 function methods.lines(self)
   local async = package.loaded["@std.async"]
   if not async then return blocking.lines(self) end

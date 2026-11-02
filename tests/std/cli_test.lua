@@ -1,4 +1,4 @@
--- @std.cli (docs/specs/std-cli.md). Programs run with app:test (captured
+-- @std.cli (internals/specs/std-cli.md). Programs run with app:test (captured
 -- output); prompts and cli.run through child programs, fed by a pipe (no
 -- terminal) and by tests/std/tty_data/pty_helper.c (a terminal).
 local cli = require("@std.cli")

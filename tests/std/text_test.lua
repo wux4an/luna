@@ -1,4 +1,4 @@
--- @std.text (docs/specs/std-text.md): splitting, layout by terminal
+-- @std.text (internals/specs/std-text.md): splitting, layout by terminal
 -- columns, case styles, slugs, edit distance and unified diffs (expected
 -- output from GNU diff 3.12, `diff -u --label a --label b`).
 local test = require("@std.test")

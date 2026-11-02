@@ -1,4 +1,4 @@
--- @std.class (docs/specs/std-class.md).
+-- @std.class (internals/specs/std-class.md).
 local class = require("@std.class")
 local test = require("@std.test")
 

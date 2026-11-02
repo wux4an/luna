@@ -1,4 +1,4 @@
--- `luna build` (docs/specs/luna-build.md): the command and its pipeline.
+-- `luna build` (internals/specs/luna-build.md): the command and its pipeline.
 --   options (+ Luna.toml) -> targets -> modules (bytecode) -> @std.embed
 --   files -> per target: cached runtime and native @std objects -> link
 local cli = require("@std.cli")
@@ -16,7 +16,7 @@ local internal = require("luna.internal")
 
 -- User errors: message without a traceback and exit code 1. An unexpected
 -- error (a bug) exits with a traceback through the runtime.
--- An error with its code (docs/specs/luna-lint.md), exit 1.
+-- An error with its code (internals/specs/luna-lint.md), exit 1.
 local function fail(message, code)
   require("luna.cmd.lib.ui").fail("build", message, code)
 end
@@ -118,7 +118,7 @@ local function build(options)
     require("luna.cmd.lib.ui").warn(warning, "W0301")
   end
 
-  -- The linter, before anything is compiled (docs/specs/luna-lint.md).
+  -- The linter, before anything is compiled (internals/specs/luna-lint.md).
   local middleware = require("luna.cmd.lint.middleware")
   if options.lint ~= false and middleware.enabled(project) then
     local depth = require("@std.tty").colors(io.stderr)

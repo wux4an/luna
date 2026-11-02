@@ -1,4 +1,4 @@
--- `luna init [dir] [--name <name>] [--no-git]` (docs/specs/luna-init.md):
+-- `luna init [dir] [--name <name>] [--no-git]` (internals/specs/luna-init.md):
 -- the command and what it does.
 local cli = require("@std.cli")
 local fs = require("@std.fs")

@@ -1,4 +1,4 @@
--- @std.csv (docs/specs/std-csv.md): RFC 4180 and common dialects, records,
+-- @std.csv (internals/specs/std-csv.md): RFC 4180 and common dialects, records,
 -- streaming, errors with positions, and the csv-spectrum cases (fetched
 -- into build/testdata/ through scripts/deps.lock; tests run from the
 -- repository root).

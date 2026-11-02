@@ -1,4 +1,4 @@
--- @std.http's serving (docs/specs/std-http.md, "Listening" and "Guarantees
+-- @std.http's serving (internals/specs/std-http.md, "Listening" and "Guarantees
 -- of a server"): listeners, one task per connection, HTTP/1.1 requests
 -- read with the limits and timeouts of `listen`, answers written, and the
 -- graceful shutdown. The application's dispatch (routing, middlewares,

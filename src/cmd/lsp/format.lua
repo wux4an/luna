@@ -1,4 +1,4 @@
--- luna fmt on an open document's text (docs/specs/luna-lsp.md), for the
+-- luna fmt on an open document's text (internals/specs/luna-lsp.md), for the
 -- editor's formatting and for codestyle-check: the project's style
 -- ([fmt] over luna's), the fixed point, the same-program check and the
 -- sorted requires, as `luna fmt` writes files.

@@ -1,4 +1,4 @@
--- luna doc --format md|json (docs/specs/luna-doc.md): the model as JSON,
+-- luna doc --format md|json (internals/specs/luna-doc.md): the model as JSON,
 -- the same bytes every time, and Markdown files linked to each other.
 local env = require("@std.env")
 local fs = require("@std.fs")

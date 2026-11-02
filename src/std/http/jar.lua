@@ -1,4 +1,4 @@
--- @std.http.jar: cookie jars for the client and app:test (docs/specs/
+-- @std.http.jar: cookie jars for the client and app:test (internals/specs/
 -- std-http.md, decision 18): RFC 6265's storage model, a cookie's Domain
 -- refused for a public suffix (the Public Suffix List, through
 -- @std.http.internal.psl), Secure cookies only over HTTPS, the __Host- and

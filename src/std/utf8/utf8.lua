@@ -1,4 +1,4 @@
--- @std.utf8: text as characters (docs/specs/std-utf8.md). Lua 5.3's
+-- @std.utf8: text as characters (internals/specs/std-utf8.md). Lua 5.3's
 -- `utf8` library in Lua 5.1, plus validation, slicing, sanitizing, display
 -- width, case mapping and normalization, with Unicode tables generated from
 -- the UCD pinned in scripts/deps.lock. A mixed module: the work is in the

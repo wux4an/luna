@@ -1,4 +1,4 @@
--- Whether two texts are the same program (docs/specs/luna-fmt.md): their
+-- Whether two texts are the same program (internals/specs/luna-fmt.md): their
 -- bytecode, read from Lua 5.1's dump, is equal once what only says where
 -- things are (line numbers) is left out. Code, constants (every string and
 -- number, to the byte), nested functions, parameters, local and upvalue

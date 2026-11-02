@@ -1,4 +1,4 @@
--- luna in Italian: English (src/cmd/) -> translation (docs/specs/std-i18n.md);
+-- luna in Italian: English (src/cmd/) -> translation (internals/specs/std-i18n.md);
 -- i18n.check keeps each one within its English's width + 25 %.
 
 return {
@@ -28,8 +28,8 @@ return {
   ["Create and modify static libraries"] = "Crea e modifica librerie statiche",
   ["Deprecated"] = "Deprecato",
   ["Description"] = "Descrizione",
-  ["Diagnostics are luna lint's (codes, levels, Luna.toml's [lint]) and formatting is luna fmt's. See docs/editors.md for each editor's configuration."] =
-  "I diagnostici sono quelli di luna lint (codici, livelli, [lint] di Luna.toml) e la formattazione quella di luna fmt. Vedi docs/editors.md per ogni editor.",
+  ["Diagnostics are luna lint's (codes, levels, Luna.toml's [lint]) and formatting is luna fmt's. See internals/editors.md for each editor's configuration."] =
+  "I diagnostici sono quelli di luna lint (codici, livelli, [lint] di Luna.toml) e la formattazione quella di luna fmt. Vedi internals/editors.md per ogni editor.",
   ["Display the structure of an ELF file"] = "Mostra la struttura di un file ELF",
   ["Document the project from its annotated Lua (or show one name)"] =
   "Documenta il progetto dal suo Lua annotato (o mostra un nome)",
@@ -62,8 +62,8 @@ return {
   ["Metamethods"] = "Metametodi",
   ["Methods"] = "Metodi",
   ["Modules"] = "Moduli",
-  ["Names are the project's first, then @std's. See docs/specs/luna-doc.md."] =
-  "I nomi sono prima del progetto, poi di @std. Vedi docs/specs/luna-doc.md.",
+  ["Names are the project's first, then @std's. See internals/specs/luna-doc.md."] =
+  "I nomi sono prima del progetto, poi di @std. Vedi internals/specs/luna-doc.md.",
   ["Nothing matches the search."] = "Nulla corrisponde alla ricerca.",
   ["Nothing to document here yet."] = "Ancora niente da documentare qui.",
   ["Operators"] = "Operatori",
@@ -94,8 +94,8 @@ return {
   "Gli strumenti integrati rispondono anche al proprio nome: con un link `cc -> luna`, `cc hello.c` equivale a `luna cc hello.c`.",
   ["The search needs JavaScript; the index lists every name."] =
   "La ricerca richiede JavaScript; l'indice elenca tutti i nomi.",
-  ["The style is the default of luna (2 spaces, 120 columns, double quotes) with Luna.toml's [fmt] over it: any option of the formatter, by name. See docs/specs/luna-fmt.md."] =
-  "Lo stile è quello di luna (2 spazi, 120 colonne, virgolette doppie) con [fmt] di Luna.toml sopra: ogni opzione del formattatore, per nome. Vedi docs/specs/luna-fmt.md.",
+  ["The style is the default of luna (2 spaces, 120 columns, double quotes) with Luna.toml's [fmt] over it: any option of the formatter, by name. See internals/specs/luna-fmt.md."] =
+  "Lo stile è quello di luna (2 spazi, 120 colonne, virgolette doppie) con [fmt] di Luna.toml sopra: ogni opzione del formattatore, per nome. Vedi internals/specs/luna-fmt.md.",
   ["Type"] = "Tipo",
   ["Types"] = "Tipi",
   ["Values"] = "Valori",

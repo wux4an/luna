@@ -1,4 +1,4 @@
--- @std.math: arithmetic and statistics helpers (docs/specs/std-math.md),
+-- @std.math: arithmetic and statistics helpers (internals/specs/std-math.md),
 -- with exact definitions: rounding modes, a compensated sum and NumPy's
 -- default percentile method.
 

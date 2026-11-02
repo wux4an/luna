@@ -1,4 +1,4 @@
--- luna's language (docs/specs/std-i18n.md): LUNA_LANG when it is set
+-- luna's language (internals/specs/std-i18n.md): LUNA_LANG when it is set
 -- (`LUNA_LANG=es luna build`), else the system's locale (LC_ALL,
 -- LC_MESSAGES, LANG). Returns the translator every message luna prints
 -- about itself goes through, `t("…")` with the English in the code; the

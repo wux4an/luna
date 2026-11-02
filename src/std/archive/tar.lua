@@ -1,6 +1,6 @@
 -- @std.archive.tar: tar archives, POSIX ustar and pax, GNU's long names
 -- and base-256 numbers read; plain, gzip or zstd; over a path, a string or
--- any stream (docs/specs/std-archive.md).
+-- any stream (internals/specs/std-archive.md).
 local extract = require("@std.archive.internal.extract")
 local output = require("@std.archive.internal.output")
 local source = require("@std.archive.internal.source")
@@ -843,7 +843,7 @@ end
 -- Extraction -------------------------------------------------------------------------
 
 ---Extracts the archive at `path` into `dir` (created if missing), safely
----(docs/specs/std-archive.md): a report `{entries, bytes, skipped}`, or
+---(internals/specs/std-archive.md): a report `{entries, bytes, skipped}`, or
 ---nil, message, code (`"unsafe"` for an entry it refuses).
 ---
 ---```lua no-run

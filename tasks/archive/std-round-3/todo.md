@@ -6,7 +6,7 @@ that touch what is linked into luna also need `xmake bootstrap`. Every
 `tests/std/*_test.lua` also runs as a binary on the three targets.
 
 - [x] **T1: specs and plan**
-  - Files: `docs/specs/std-{tablex,iter,class,math,pattern,collections,schema,serialize,datetime,peg,regex,signal,tty,log,cli,test-plus,bench}.md`, `tasks/`. (S)
+  - Files: `internals/specs/std-{tablex,iter,class,math,pattern,collections,schema,serialize,datetime,peg,regex,signal,tty,log,cli,test-plus,bench}.md`, `tasks/`. (S)
 
 - [x] **T2: `@std.tablex`**
   - Acceptance: every function; stable `sort_by`; deterministic `keys`; arguments unchanged.
@@ -102,7 +102,7 @@ that touch what is linked into luna also need `xmake bootstrap`. Every
 
 - [x] **T18: documentation**
   - Acceptance: AGENTS.md, README's `@std` table and status; specs marked implemented with their decisions; plan archived.
-  - Files: `AGENTS.md`, `README.md`, `docs/specs/`, `tasks/`. (S)
+  - Files: `AGENTS.md`, `README.md`, `internals/specs/`, `tasks/`. (S)
 
 ### Final checkpoint
 - [x] Every spec's success criteria met

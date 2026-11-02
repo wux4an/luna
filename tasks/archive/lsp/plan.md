@@ -1,6 +1,6 @@
 # Plan: `luna lsp`
 
-Spec: [`docs/specs/luna-lsp.md`](../../../docs/specs/luna-lsp.md). Tasks: [`todo.md`](todo.md).
+Spec: [`internals/specs/luna-lsp.md`](../../../internals/specs/luna-lsp.md). Tasks: [`todo.md`](todo.md).
 
 ## Order
 
@@ -153,9 +153,9 @@ the user tries Helix on a project, and we review together.
 
 ### P11. Docs, editors, review
 
-- `docs/editors.md` covers Neovim, Helix and VS Code, plus an HTML
+- `internals/editors.md` covers Neovim, Helix and VS Code, plus an HTML
   server for `.lt`. The README's tour, AGENTS.md (state, layout,
-  gotchas), tools-map and roadmap are updated, `docs/errors.md` is
+  gotchas), tools-map and roadmap are updated, `internals/errors.md` is
   regenerated, and the spec moves to **implemented**.
 - By hand in Helix: a multi-file playground project (modules in `src/`
   and `lib/`, `@std`, a template with a layout and helpers), checking

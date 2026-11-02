@@ -13,5 +13,5 @@
 - [x] **P9: the plugin and .lt** (associations, OnSetText diffs, failures blanked, 5.1 = 5.5)
 - [x] **P10: the proxy for .lt** (template-error, requests outside code, edits filtered, no tokens/format)
 - [x] Checkpoint C: every suite, bootstrap, review with the user
-- [x] **P11: docs and editors** (docs/editors.md, README, AGENTS.md, maps; Helix by hand on a multi-file playground)
+- [x] **P11: docs and editors** (internals/editors.md, README, AGENTS.md, maps; Helix by hand on a multi-file playground)
 - [x] Adversarial review (fresh context): .luarc.json writes, NUL bytes, links, malformed messages, TERM, stale formatting, template places and columns fixed; plan archived

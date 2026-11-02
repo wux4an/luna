@@ -1,5 +1,5 @@
 -- @std.crypto: modern cryptography that is hard to misuse
--- (docs/specs/std-crypto.md). A mixed module: the primitives are in the
+-- (internals/specs/std-crypto.md). A mixed module: the primitives are in the
 -- native core (src/std/crypto/native.c, @std.crypto.native) on
 -- TF-PSA-Crypto (Mbed TLS 4.x's PSA API) and Monocypher, fetched through
 -- scripts/deps.lock; this file is the API.

@@ -1,6 +1,6 @@
 -- @std.shlex: split command lines into words and quote words, the way a
 -- POSIX shell reads them, without running a shell
--- (docs/specs/std-shlex.md). No expansion of any kind: `$VAR`, globs and
+-- (internals/specs/std-shlex.md). No expansion of any kind: `$VAR`, globs and
 -- `~` stay literal.
 
 ---@class std.shlex

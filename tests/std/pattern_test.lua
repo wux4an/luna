@@ -1,4 +1,4 @@
--- @std.pattern (docs/specs/std-pattern.md): the syntax, options, errors,
+-- @std.pattern (internals/specs/std-pattern.md): the syntax, options, errors,
 -- linear time, and agreement with fs.glob on tests/std/pattern_data/
 -- (run from the repository root).
 local fs = require("@std.fs")

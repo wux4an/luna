@@ -133,7 +133,7 @@ client's handshake failure as `nil, message, code`: the server goes on.
   (`luaopen_std_crypto_native_tls`, src/std/crypto/tls.c): `luna build`
   links crypto's object once and collects the sections no entry reaches,
   so a program that only hashes carries no Mbed TLS
-  (docs/specs/std-conventions.md, "Mixed modules").
+  (internals/specs/std-conventions.md, "Mixed modules").
 
 ## Commands
 

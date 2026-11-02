@@ -1,4 +1,4 @@
--- @std.tty (docs/specs/std-tty.md). The color policy, styles and key
+-- @std.tty (internals/specs/std-tty.md). The color policy, styles and key
 -- decoding are pure; size, raw mode and keys run on a real pseudo-terminal:
 -- tests/std/tty_data/pty_helper.c, compiled with `luna cc` on the spot,
 -- runs `luna run` on a small script with a pty as its terminal (see the

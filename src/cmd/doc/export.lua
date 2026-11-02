@@ -1,4 +1,4 @@
--- luna doc's files of --format md and json (docs/specs/luna-doc.md): the
+-- luna doc's files of --format md and json (internals/specs/luna-doc.md): the
 -- model as JSON (keys sorted, indented: the same model gives the same
 -- bytes), and Markdown, one file per module and per type with their
 -- items in full, linked to each other, and an index.

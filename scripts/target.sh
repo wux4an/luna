@@ -1,6 +1,6 @@
 #!/bin/sh
 # scripts/target.sh <arch> - Materializes the target bundle <arch>-unknown-linux-musl
-# from Alpine's packages for that architecture (see docs/compiler.md,
+# from Alpine's packages for that architecture (see internals/compiler.md,
 # "Host/target separation").
 #
 #   lib/luna/targets/<triple>/usr/{include,lib}   standard sysroot

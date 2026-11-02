@@ -13,9 +13,9 @@ Status: **pre-alpha**. The compiler backend, `luna run`, `luna build`
 self-hosting work; the rest of the product surface below is specified but
 not implemented.
 
-Deep dive on the compiler: [`docs/compiler.md`](docs/compiler.md). Read it
+Deep dive on the compiler: [`internals/compiler.md`](internals/compiler.md). Read it
 before touching `src/backend/`, `scripts/` or the build. Feature specs live
-in [`docs/specs/`](docs/specs/) (e.g. [`luna-build.md`](docs/specs/luna-build.md));
+in [`internals/specs/`](internals/specs/) (e.g. [`luna-build.md`](internals/specs/luna-build.md));
 implementation plans and task lists in `tasks/`; the order of the work
 in [`tasks/roadmap.md`](tasks/roadmap.md).
 
@@ -44,10 +44,10 @@ in [`tasks/roadmap.md`](tasks/roadmap.md).
 | `@std` round 3: `tablex`, `iter`, `collections`, `class`, `schema`, `math`, `pattern`, `serialize`, `datetime`, `peg`, `regex`, `signal`, `tty`, `color`, `log`, `cli`, `bench`; `@std.test` additions | ✅ done |
 | `luna test` (project mode, `--filter`, `-j`, `--timeout`, failure summary, `--watch`, `--update-snapshots`, `--bench`) | ✅ done |
 | LuaLS 3.19.2 compiled by luna (`luna cc`/`c++`, every Linux target, cross), installed in `lib/luna/tools/luals/` with `@std` as its library; `luna.cmd.lib.luals` | ✅ done |
-| Error codes for everything luna prints (E/W/L, rustc's layout, `docs/errors.md`), `luna --explain`; `luna --explain` drawn on the terminal | ✅ done |
+| Error codes for everything luna prints (E/W/L, rustc's layout, `internals/errors.md`), `luna --explain`; `luna --explain` drawn on the terminal | ✅ done |
 | `luna lint` (LuaLS + luna's lints, Clippy's groups, `[lint]`, `--fix`, cache) and the middleware (`luna build` refuses error-level lints; failing `run`/`test` explained) | ✅ done |
 | `luna fmt` (EmmyLuaCodeStyle inside LuaLS, one process, to a fixed point; `[fmt]` for any option; `--check`, `-`; `.editorconfig`; sorted requires) | ✅ done |
-| `luna lsp` (LuaLS behind luna: lint's codes and levels live, fmt's formatting, `--fix` as quick fixes, `Luna.toml` followed; `@std.template` files; docs/editors.md) | ✅ done |
+| `luna lsp` (LuaLS behind luna: lint's codes and levels live, fmt's formatting, `--fix` as quick fixes, `Luna.toml` followed; `@std.template` files; internals/editors.md) | ✅ done |
 | `luna doc` (a static site on LuaLS's model: search, guides, sources, Markdown and `llms.txt`; the terminal; doctests in `luna test`, `--check`, `--fix`; the `doc` lints, `--annotate`; Topics, re-exports, inventories; `--serve`, `--coverage`) | ✅ done |
 | `luna add`, `tidy`, `task`; templates | ❌ spec below |
 | `@std` round 4 base: `async` (tasks, groups, scopes, channels, select, threads; waits through pcall/coroutines; `time.sleep`, `process`, `fs.watch`, `tty`, signals wait through it) | ✅ done |
@@ -94,7 +94,7 @@ they prove luna uses nothing from the host. Keep it that way.
 ## Repository layout
 
 ```
-src/cmd/                the command line, and nothing about it elsewhere (docs/specs/luna-cli.md):
+src/cmd/                the command line, and nothing about it elsewhere (internals/specs/luna-cli.md):
   main.c                process entry: backend first, the `luna run <file>` fast path, then the app
   cmd.lua               the app (luna.cmd): an @std.cli app of the commands below, the drop-in tools
   <command>/<command>.lua  a command (run, build, test, init): its cli.command and what it does
@@ -104,7 +104,7 @@ src/cmd/                the command line, and nothing about it elsewhere (docs/s
   lib/                  what commands share: config (Luna.toml), paths, ui (errors), i18n (luna's translator),
                         luals (LuaLS), markdown + highlight (Markdown drawn on a terminal)
   diagnostics/          the registry of codes (codes.lua, codes/<range>.lua), render (rustc's layout,
-                        short, json), classify + report (a program's errors), index (docs/errors.md)
+                        short, json), classify + report (a program's errors), index (internals/errors.md)
   lint/                 luna lint: levels, engine (LuaLS -> luna's codes), fix, middleware
   explain/              `luna --explain <code|name>` (a flag of luna, not a command)
   fmt/                  luna fmt: style (the default, [fmt], .editorconfig), format (drives LuaLS), requires
@@ -165,9 +165,9 @@ tests/lsp/              luna lsp, driven by an LSP client of its own (lib/client
 tests/doc/              luna doc: model, terminal, export, site, search, doctests (fixtures/doctests), lints, --serve
 tests/project/          run.sh: unit/config_test.lua, init.sh (luna init), build.sh (project build/run)
 deps/                   Lua 5.1.5 and argparse, fetched (scripts/deps.lock) — do not modify
-docs/compiler.md        compiler architecture, decisions and rationale
-docs/errors.md          every code (generated: luna run scripts/errors_md.lua > docs/errors.md)
-docs/specs/             feature specs (objective, behavior, decisions)
+internals/compiler.md        compiler architecture, decisions and rationale
+internals/errors.md          every code (generated: luna run scripts/errors_md.lua > internals/errors.md)
+internals/specs/             feature specs (objective, behavior, decisions)
 tasks/                  implementation plans and task lists
 .luarc.json             LuaLS: Lua 5.1, generated dirs ignored
 ```
@@ -199,7 +199,7 @@ backend (C++): Clang driver + cc1, LLVM, LLD    ← compiled once, in gen 0
   clang when invoked as `clang`/`clang++`/`cc`/`c++` (symlink), or as the
   tool of the same name (`ar`, `strip`, `readelf`…).
 
-### Compiler invariants (see docs/compiler.md)
+### Compiler invariants (see internals/compiler.md)
 
 - The compiler never executes another program. The Clang driver builds jobs; each
   `-cc1`/`-cc1as` job re-executes luna; the link job is redirected to
@@ -236,7 +236,7 @@ built by luna use **libc++** from their target bundle.
   `<entry dir>/?.lua;<entry dir>/lib/?.lua` and empties `cpath`; built
   binaries have the modules in `package.preload` and both paths empty
   (nothing is loaded from disk).
-- **Project root** (docs/specs/project.md): the nearest directory with a
+- **Project root** (internals/specs/project.md): the nearest directory with a
   `Luna.toml` above the entry's directory, else the entry's directory. One
   finder in C (`luna_runtime_find_root`, `luna.internal.find_root` in Lua).
   Chunknames are relative to the root in `luna run`, `luna test` and
@@ -245,13 +245,13 @@ built by luna use **libc++** from their target bundle.
   paths as given; reports and headers show them relative to the cwd
   (`luna.cmd.lib.paths`).
 - `@std.<name>` modules are registered in `package.preload` (see
-  docs/specs/std.md). In `luna run` all of them are there: native ones
+  internals/specs/std.md). In `luna run` all of them are there: native ones
   compiled into luna, Lua ones embedded as source. The runtime adds
   `std.<name>` as an alias loader that calls `require("@std.<name>")`, in
   both modes, so both names return the same table. Code that drives the
   compiler from Lua spawns luna as a child process (LLVM global state must
   not live inside the interpreter).
-- **Yields through pcall** (docs/specs/std-async.md): the runtime
+- **Yields through pcall** (internals/specs/std-async.md): the runtime
   replaces `pcall`, `xpcall` and `coroutine.resume`/`wrap` (Lua wrappers
   inside coroutines, the native ones in the main thread) so @std.async's
   waits (yields marked with `registry["luna.yield"].mark`) pass outward,
@@ -260,7 +260,7 @@ built by luna use **libc++** from their target bundle.
   `registry["luna.new_state"]` makes the Lua state of an `async.thread`
   as the program's (same preload, path and root), marked with
   `registry["luna.thread"]`.
-- **Error convention** (docs/specs/std-conventions.md): every `@std`
+- **Error convention** (internals/specs/std-conventions.md): every `@std`
   function that can fail returns `nil, message, code`, `code` a stable
   string (`not_found`, `exists`, `permission`, `invalid`, `timeout`,
   `exit`…) from `src/std/errors.h`; programming errors raise. Iterators
@@ -290,7 +290,7 @@ built by luna use **libc++** from their target bundle.
   **internal and unstable**. `luna run` preloads them only so the pipeline can be tested
   with Lua scripts; they never go into `@std` or into built binaries.
 
-### `--watch` (see docs/specs/watch.md)
+### `--watch` (see internals/specs/watch.md)
 
 - **Load trace**: with `LUNA_TRACE` set, `luna_runtime_main` (luna run and
   the luna test children) appends every file it loads from disk —
@@ -304,7 +304,7 @@ built by luna use **libc++** from their target bundle.
   wake-up; every batch rescans what is watched and compares snapshots, so
   both backends report the same events.
 
-### `luna build` (see docs/specs/luna-build.md)
+### `luna build` (see internals/specs/luna-build.md)
 
 ```
 args → target → resolve (bytecode + requires) → cached runtime.o + native @std objects
@@ -325,7 +325,7 @@ args → target → resolve (bytecode + requires) → cached runtime.o + native 
   (target, mode, module) with the same cache as the runtime and registered
   through the `natives` table of the generated `main.c`. Only the modules a
   program requires go in.
-- `@std.embed` (docs/specs/std-embed.md): `embed.files(...)`/`embed.file(...)`
+- `@std.embed` (internals/specs/std-embed.md): `embed.files(...)`/`embed.file(...)`
   calls with literal strings are found on the bytecode (the register holding
   a literal `require("@std.embed")`, also through upvalues), resolved with
   the matcher shared with the module (`src/std/embed/match.c`, via
@@ -334,7 +334,7 @@ args → target → resolve (bytecode + requires) → cached runtime.o + native 
   the registry; in a binary the module never reads the disk.
 - Outputs are written to a temporary next to the destination and renamed:
   a failed build never leaves a partial binary.
-- Project mode (docs/specs/build-project.md): without an entry, `[build]` of
+- Project mode (internals/specs/build-project.md): without an entry, `[build]` of
   the nearest `Luna.toml`; flags override it. Several targets give
   `<output>/<name>-<os>-<arch>`. A report per target on stdout (`-q` hides it).
 - **Reproducible:** the same sources give the same bytes in every mode,
@@ -342,7 +342,7 @@ args → target → resolve (bytecode + requires) → cached runtime.o + native 
   and `-ffile-prefix-map` (luna prefix → `luna`, work dir → `.`). Nothing
   with a timestamp, PID or absolute path may reach a binary.
 
-### `luna test` (see docs/specs/luna-test.md, test-robust.md)
+### `luna test` (see internals/specs/luna-test.md, test-robust.md)
 
 - One child process per file (`luna test --file f --report r`), `-j` at a
   time, each a `process.spawn` with `group = true` (stdout and stderr
@@ -392,11 +392,11 @@ entry's directory and its `lib/`, bytecode compiled inside luna, data-only
 `main.c`, cached per-target runtime, static link. Hello world: ~260 KB
 (`speed`), ~225 KB (`size`).
 
-`@std` modules in binaries are done too (docs/specs/std.md): only the
+`@std` modules in binaries are done too (internals/specs/std.md): only the
 modules actually used are compiled and linked. Files are embedded in code
-with `@std.embed`, Go style (docs/specs/std-embed.md): there is no special
+with `@std.embed`, Go style (internals/specs/std-embed.md): there is no special
 directory. Project mode, several targets, reproducible binaries and the
-build report are done (docs/specs/build-project.md).
+build report are done (internals/specs/build-project.md).
 
 ### Targets
 
@@ -416,36 +416,36 @@ build report are done (docs/specs/build-project.md).
   the code and the LuaLS annotations), native (the `.lua` is a `---@meta`
   stub) or mixed (a Lua API over a native core).
 - Existing: `cc` (`luna run` only), `test`, `json`, `embed`, `toml`,
-  `path`, `fs`, `env`, `time`, `process` (specs: docs/specs/luna-test.md,
+  `path`, `fs`, `env`, `time`, `process` (specs: internals/specs/luna-test.md,
   std-json.md, std-embed.md, std-toml.md, and std-system.md for the last
   five and the error convention), and round 1 (below).
-- Round 1 (specs: docs/specs/std-{bit,int64,bytes,encoding,hash,utf8,
+- Round 1 (specs: internals/specs/std-{bit,int64,bytes,encoding,hash,utf8,
   random,uuid,crypto,password}.md): `bit`, `int64`, `bytes`, `encoding`,
   `hash`, `utf8` (Unicode 17 tables generated at build time), `random`,
   `uuid`, `crypto` (TF-PSA-Crypto 1.1 LTS + Monocypher), `password`.
-- Round 2 (specs: docs/specs/std-{text,fmt,semver,mime,shlex,ini,csv,
+- Round 2 (specs: internals/specs/std-{text,fmt,semver,mime,shlex,ini,csv,
   dotenv,html,template,yaml,xml,markdown,json-plus,toml-encode}.md):
   `text`, `fmt`, `semver`, `mime` (mime-db), `shlex`, `ini`, `csv`,
   `dotenv`, `html` (lexbor), `template` (`<% %>` tags, LuaLS-typed
   inputs), `yaml` (libyaml + YAML 1.2 Core Schema), `xml` (expat),
   `markdown` (md4c + a Lua renderer, front matter); `json` gained JSONC,
   JSON Lines and exact integers, `toml` gained `encode` and int64.
-- Round 3 (specs: docs/specs/std-{tablex,iter,collections,class,schema,
+- Round 3 (specs: internals/specs/std-{tablex,iter,collections,class,schema,
   math,pattern,serialize,datetime,peg,regex,signal,tty,log,cli,test-plus,
   bench}.md): the toolbox; `datetime` embeds IANA's tzdata (compiled by
   zic), `peg` is LPeg, `regex` is PCRE2 with its JIT.
-- Round 4's base (spec: docs/specs/std-async.md): `async`, tasks over an
+- Round 4's base (spec: internals/specs/std-async.md): `async`, tasks over an
   epoll loop that is implicit (the main code pumps it while it waits),
   structured concurrency (groups, scopes, timeouts), channels, `select`,
   threads in Lua states of their own.
-- Round 4 (specs: docs/specs/std-{net,url,tls,compress}.md): `net`, sockets that wait
+- Round 4 (specs: internals/specs/std-{net,url,tls,compress}.md): `net`, sockets that wait
   through `async` when it is loaded and block otherwise; `url`, the WHATWG
   URL Standard in Lua, checked against the web-platform-tests' cases;
   `tls`, Mbed TLS 4.1 over the crypto core's TF-PSA-Crypto, a TLS
   connection being a net connection over a TLS transport; `compress`,
   gzip/zlib/deflate (zlib), brotli and zstd with a limit on what
   decompression produces.
-- Round 4, HTTP (spec: docs/specs/std-http.md): a module per side,
+- Round 4, HTTP (spec: internals/specs/std-http.md): a module per side,
   `@std.http` (status, errors, headers), `.server` (router, context,
   HTTP/1.1 and 2, WebSocket, SSE, workers with reloads), `.client`
   (pool, HTTP/2, cookies through `.jar` and the Public Suffix List,
@@ -453,17 +453,17 @@ build report are done (docs/specs/build-project.md).
   (RFC 8555, TLS-ALPN-01 and HTTP-01, ARI renewal); the internal parts
   are `@std.http.internal.*` over a native core with `h1` (llhttp),
   `h2` (nghttp2), `ws` and `psl` parts.
-- Round 4, archives (spec: docs/specs/std-archive.md): `@std.archive.tar`
+- Round 4, archives (spec: internals/specs/std-archive.md): `@std.archive.tar`
   and `.zip` (Lua over @std.compress, @std.hash and @std.fs), each a
   reader, a writer, `extract` and `list`; `@std.archive` picks
   the format and adds `create`; internal parts `source`, `output`,
   `extract`.
-- Round 4, SQLite (spec: docs/specs/std-sqlite.md): `@std.sqlite`, a
+- Round 4, SQLite (spec: internals/specs/std-sqlite.md): `@std.sqlite`, a
   synchronous driver over SQLite 3.54.0's amalgamation
   (`src/std/sqlite/deps/sqlite/`, `build.conf`: multi-thread mode, no
   extension loading, FTS5, math functions); the driver `@std.sql`
   builds on.
-- Round 4, SQL (spec: docs/specs/std-sql.md): `@std.sql`, Lua over a
+- Round 4, SQL (spec: internals/specs/std-sql.md): `@std.sql`, Lua over a
   driver contract (`sql.driver`, `sql.use`; SQLite's driver is
   `internal/sqlite.lua` over @std.sqlite): tables and their DDL, immutable
   queries with the operator in the key, relations loaded one query per
@@ -471,7 +471,7 @@ build report are done (docs/specs/build-project.md).
   connections, transactions whose `tx` raises, migrations embedded in
   the program, `sync`/`diff` (`internal/diff.lua`), `sql.command` (an
   @std.cli group) and `log = true`.
-- i18n (spec: docs/specs/std-i18n.md): `@std.i18n`, catalogs keyed by
+- i18n (spec: internals/specs/std-i18n.md): `@std.i18n`, catalogs keyed by
   the English text, CLDR's plural rules for every language (generated
   from plurals.xml by scripts/xmake/cldr.lua), `i18n.check`; @std.cli's
   own text and luna's command line in the Romance languages.
@@ -482,7 +482,7 @@ build report are done (docs/specs/build-project.md).
 
 ### Projects
 
-- Done (docs/specs/project.md, luna-init.md): `luna init` creates
+- Done (internals/specs/project.md, luna-init.md): `luna init` creates
   `Luna.toml`, `README.md`, `.gitignore`, `.luarc.json`, `src/main.lua`,
   `src/greet.lua`, `tests/greet_test.lua` and an empty `.git`. It never
   overwrites a file. `Luna.toml` has `[package]`
@@ -511,7 +511,7 @@ build report are done (docs/specs/build-project.md).
 - Nothing built by the system compiler or against glibc may be linked into
   luna. New C dependencies are pinned in `scripts/deps.lock` (fetched, never
   committed) and compiled as part of a luna target.
-- New features start with a spec in `docs/specs/` and a plan in `tasks/`;
+- New features start with a spec in `internals/specs/` and a plan in `tasks/`;
   decisions taken during implementation are recorded in the spec.
 - Command-line code is `src/cmd/` only, one directory per command: its
   `<command>.lua` returns the `cli.command` and turns the flags into the
@@ -520,7 +520,7 @@ build report are done (docs/specs/build-project.md).
   new command is added in `src/cmd/cmd.lua`. Their unit tests are `tests/build/unit/*_test.lua`,
   written with `@std.test` and run with `luna test` (`tests/build/run.sh`,
   which provides a temporary cache).
-- Lua code is in luna fmt's style (2 spaces, 120 columns, double quotes; docs/specs/luna-fmt.md):
+- Lua code is in luna fmt's style (2 spaces, 120 columns, double quotes; internals/specs/luna-fmt.md):
   run `luna fmt` on what you change; tests/fmt/repo_test.lua checks the repository.
 - Commits: Conventional Commits, `type(scope): description`
   (`feat`, `fix`, `docs`, `build`, `chore`, `refactor`, `test`).
@@ -656,7 +656,7 @@ build report are done (docs/specs/build-project.md).
   are not ours to fix, and luna's own C keeps every warning.
 - A native module whose library needs defines, an include directory
   inside its tree or a source list says so in `src/std/<name>/build.conf`
-  (`define`, `include`, `source`; docs/specs/std-conventions.md). xmake
+  (`define`, `include`, `source`; internals/specs/std-conventions.md). xmake
   (scripts/xmake/std_build.lua), the bootstrap (the target's file
   configuration) and `luna build` (`runtime.std_build_conf`) read it: never
   special-case a library in one of them. With `source` lines only those
@@ -745,7 +745,7 @@ build report are done (docs/specs/build-project.md).
   registry) must be safe with `async.thread`: `pthread_once`, a mutex.
   Signal handlers run only on the program's main thread (threads start
   with every signal blocked). TF-PSA-Crypto is built with
-  `MBEDTLS_THREADING_C` (docs/specs/std-async.md, decision 27).
+  `MBEDTLS_THREADING_C` (internals/specs/std-async.md, decision 27).
 - A test that reads a child's output line by line uses `child:lines()`:
   with `setvbuf("no")`, `print` writes the text and the newline apart, so
   a `read` may return half a line.
@@ -893,7 +893,7 @@ build report are done (docs/specs/build-project.md).
   `src/std/i18n/internal/plural.lua` (gitignored) by
   scripts/xmake/cldr.lua; tests/std/i18n_test.lua checks them against
   build/cldr/plurals.xml's samples.
-- LuaLS (docs/specs/luals.md) is luna's only companion program: compiled
+- LuaLS (internals/specs/luals.md) is luna's only companion program: compiled
   by `./luna cc`/`c++ --target` from `deps/luals-<version>/`
   (scripts/xmake/luals.lua holds luamake's source lists, per OS) and
   installed as a mirror in `lib/luna/tools/luals/` with `@std` as
@@ -917,7 +917,7 @@ build report are done (docs/specs/build-project.md).
   with an example and its fix); a name is unique across kinds
   (`luna --explain` takes names). `ui.fail(command, message, code)`;
   tests/build/unit/codes_test.lua refuses a `fail(` without a code and
-  `docs/errors.md` out of date (regenerate it, never edit it).
+  `internals/errors.md` out of date (regenerate it, never edit it).
 - luna's own lints are LuaLS diagnostics in `src/luals/diagnostics/`,
   listed in the plugin's LINTS and in the registry (codes xx50+), with a
   fixture in `tests/lint/codes/`. They run inside LuaLS (Lua 5.5,

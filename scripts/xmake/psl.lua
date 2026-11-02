@@ -1,4 +1,4 @@
--- The Public Suffix List's table for @std.http.jar (docs/specs/std-http.md),
+-- The Public Suffix List's table for @std.http.jar (internals/specs/std-http.md),
 -- generated from public_suffix_list.dat (fetched through scripts/deps.lock)
 -- into one C header (src/std/http/deps/psl/psl.h, gitignored): every rule,
 -- ICANN's and private ones, as browsers use them, sorted by its bytes, each

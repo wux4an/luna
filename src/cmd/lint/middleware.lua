@@ -1,4 +1,4 @@
--- The linter as a middleware (docs/specs/luna-lint.md): `luna build`
+-- The linter as a middleware (internals/specs/luna-lint.md): `luna build`
 -- checks the program before compiling it (an error-level lint stops the
 -- build), and a failing `luna run` or `luna test` adds what the linter
 -- finds on the failing line. Off with `LUNA_LINT=off`, `--no-lint` or

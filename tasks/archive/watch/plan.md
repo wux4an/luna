@@ -1,8 +1,8 @@
 # Plan: `--watch` — `fs.watch`, load trace, `luna run --watch`, `luna test --watch`
 
-Specs: [`watch.md`](../../../docs/specs/watch.md) (map),
-[`std-fs-watch.md`](../../../docs/specs/std-fs-watch.md), [`run-watch.md`](../../../docs/specs/run-watch.md),
-[`test-watch.md`](../../../docs/specs/test-watch.md).
+Specs: [`watch.md`](../../../internals/specs/watch.md) (map),
+[`std-fs-watch.md`](../../../internals/specs/std-fs-watch.md), [`run-watch.md`](../../../internals/specs/run-watch.md),
+[`test-watch.md`](../../../internals/specs/test-watch.md).
 Tasks: [`tasks/todo.md`](todo.md). Previous plans: `tasks/archive/`.
 
 ## Architecture decisions

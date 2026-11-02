@@ -1,4 +1,4 @@
--- luna doc's annotations (docs/specs/luna-doc.md, "Annotations shown"):
+-- luna doc's annotations (internals/specs/luna-doc.md, "Annotations shown"):
 -- an alias's and an enum's values, a class's operators, @version and
 -- @generic, overloads and @example files in every output, and the items
 -- of a nested table (fixtures/annotations).

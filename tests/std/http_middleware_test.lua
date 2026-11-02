@@ -1,4 +1,4 @@
--- @std.http.middleware (docs/specs/std-http.md, "Middleware"), through
+-- @std.http.middleware (internals/specs/std-http.md, "Middleware"), through
 -- app:test: each middleware's behavior and its safe defaults.
 local async = require("@std.async")
 local http = require("@std.http")
@@ -635,7 +635,7 @@ test.describe("operation", function()
   end)
 end)
 
--- The checkpoint's security review (docs/specs/std-http.md, decision 41).
+-- The checkpoint's security review (internals/specs/std-http.md, decision 41).
 test.describe("review fixes", function()
   local fs = require("@std.fs")
 

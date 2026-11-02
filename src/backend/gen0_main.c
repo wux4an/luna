@@ -19,7 +19,7 @@
 #include <stdio.h>
 
 /* Gen 0 compiler: only the backend, without the Lua runtime. It is used to
- * compile the full luna (see docs/compiler.md, "Generations"). */
+ * compile the full luna (see internals/compiler.md, "Generations"). */
 int main(int argc, char **argv) {
     int handled;
     int result = luna_backend_main(argc, (const char *const *)argv, &handled);

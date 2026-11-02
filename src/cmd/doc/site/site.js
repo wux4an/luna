@@ -1,4 +1,4 @@
-// luna doc's site (docs/specs/luna-doc.md): the theme switch (remembered),
+// luna doc's site (internals/specs/luna-doc.md): the theme switch (remembered),
 // the phone's menu, the "copy" buttons and the search. The pages work
 // without it.
 (function () {

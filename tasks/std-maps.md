@@ -2,11 +2,11 @@
 
 The complete standard library, split into rounds. Each map lists its
 modules (stable ids), what they depend on and the build order; once a map
-is approved, each module gets its spec in `docs/specs/` and the round its
+is approved, each module gets its spec in `internals/specs/` and the round its
 `plan.md`/`todo.md`, as usual.
 
 Already done: `cc`, `test`, `json`, `toml`, `embed`, `path`, `fs` (with
-`watch`), `env`, `time`, `process` (docs/specs/std*.md), and rounds 1–4:
+`watch`), `env`, `time`, `process` (internals/specs/std*.md), and rounds 1–4:
 their maps are in `archive/std-maps/`, their plans in `archive/`. Rounds
 5 and 6 are for the beta ([`roadmap.md`](roadmap.md)).
 

@@ -1,4 +1,4 @@
--- @std.sql's tables (docs/specs/std-sql.md, "Tables", "The DDL",
+-- @std.sql's tables (internals/specs/std-sql.md, "Tables", "The DDL",
 -- "Defaults"): column constructors, tables and their options, relations,
 -- references resolved by name, and the DDL a dialect runs to create a
 -- table. Internal.

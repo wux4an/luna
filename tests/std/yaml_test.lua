@@ -1,4 +1,4 @@
--- @std.yaml (docs/specs/std-yaml.md): the YAML 1.2 Core Schema, anchors,
+-- @std.yaml (internals/specs/std-yaml.md): the YAML 1.2 Core Schema, anchors,
 -- merges, tags, documents, errors, and the YAML test suite (fetched into
 -- build/testdata/ through scripts/deps.lock; tests run from the
 -- repository root).

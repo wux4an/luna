@@ -1,4 +1,4 @@
--- @std.random (docs/specs/std-random.md): xoshiro256** seeded through
+-- @std.random (internals/specs/std-random.md): xoshiro256** seeded through
 -- SplitMix64 gives the same sequences on every target (this file also runs
 -- as a binary under qemu), the helpers keep their contracts, and the
 -- system's CSPRNG is behind random.secure and random.bytes.

@@ -1,4 +1,4 @@
--- How `luna run` prints a program's error (docs/specs/luna-lint.md): the
+-- How `luna run` prints a program's error (internals/specs/luna-lint.md): the
 -- runtime hands it the message with its traceback in a Lua state of its
 -- own (src/cmd/run/run.c); it prints the error with its code, the source
 -- line and the traceback. Returns false to let the runtime print the plain

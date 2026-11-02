@@ -24,7 +24,7 @@
 /* Generated from mime-db by scripts/xmake/mimedb.lua (gitignored). */
 #include "mimedb.h"
 
-/* The core of @std.mime (docs/specs/std-mime.md, @std.mime.native): binary
+/* The core of @std.mime (internals/specs/std-mime.md, @std.mime.native): binary
  * searches in the generated table. mime.lua normalizes names (lowercase,
  * no parameters) before calling. */
 

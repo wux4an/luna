@@ -21,7 +21,7 @@
 
 #include <string.h>
 
-/* @std.http.native.psl: the Public Suffix List (docs/specs/std-http.md),
+/* @std.http.native.psl: the Public Suffix List (internals/specs/std-http.md),
  * for @std.http.jar: a cookie may not name a public suffix as its domain.
  * The table is generated at build time (scripts/xmake/psl.lua). */
 

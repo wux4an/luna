@@ -1,4 +1,4 @@
--- @std.toml: TOML 1.1 (docs/specs/std-toml.md, std-toml-encode.md).
+-- @std.toml: TOML 1.1 (internals/specs/std-toml.md, std-toml-encode.md).
 -- tomlc17 decodes (the native core src/std/toml/native.c,
 -- @std.toml.native); writing, dates and the array mark are here.
 local int64 = require("@std.int64")
@@ -47,7 +47,7 @@ setmetatable(toml.array, {
 ---@param text string
 ---@return table? value
 ---@return string? err
----@return string? code a stable error code (docs/specs/std-conventions.md)
+---@return string? code a stable error code (internals/specs/std-conventions.md)
 function toml.decode(text)
   if type(text) ~= "string" then
     error(("bad argument #1 to 'decode' (string expected, got %s)"):format(type(text)), 2)
@@ -84,7 +84,7 @@ end
 ---@param text string
 ---@return std.toml.date? date
 ---@return string? err
----@return string? code a stable error code (docs/specs/std-conventions.md)
+---@return string? code a stable error code (internals/specs/std-conventions.md)
 function toml.date(text)
   if type(text) ~= "string" then
     error(("bad argument #1 to 'date' (string expected, got %s)"):format(type(text)), 2)

@@ -1,4 +1,4 @@
--- @std.fmt (docs/specs/std-fmt.md): format with any value and columns,
+-- @std.fmt (internals/specs/std-fmt.md): format with any value and columns,
 -- inspect, and the small formatters.
 local fmt = require("@std.fmt")
 local int64 = require("@std.int64")

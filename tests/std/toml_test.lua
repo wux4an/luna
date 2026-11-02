@@ -1,4 +1,4 @@
--- @std.toml (docs/specs/std-toml.md).
+-- @std.toml (internals/specs/std-toml.md).
 local fs = require("@std.fs")
 local int64 = require("@std.int64")
 local test = require("@std.test")

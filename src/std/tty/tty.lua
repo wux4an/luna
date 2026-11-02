@@ -1,4 +1,4 @@
--- @std.tty: terminals (docs/specs/std-tty.md). Whether a stream is a
+-- @std.tty: terminals (internals/specs/std-tty.md). Whether a stream is a
 -- terminal and its size, the color policy and styles, raw mode that is
 -- always restored, keys, cursor and screen, hyperlinks. termios, sizes and
 -- reads are in the core (@std.tty.native); the rest is here.

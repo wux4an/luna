@@ -1,6 +1,6 @@
 -- E01xx: syntax errors, from Lua 5.1's lexer and parser (llex.c,
 -- lparser.c, lcode.c). Explanations: what happened, why, an example and
--- its fix (docs/specs/luna-lint.md).
+-- its fix (internals/specs/luna-lint.md).
 return {
   {
     code = "E0101",

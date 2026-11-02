@@ -42,7 +42,7 @@
 #include "mbedtls/pem.h"
 #include "psa/crypto.h"
 
-/* The TLS part of @std.crypto's core (docs/specs/std-tls.md): a part of its
+/* The TLS part of @std.crypto's core (internals/specs/std-tls.md): a part of its
  * own (@std.crypto.native.tls, luaopen_std_crypto_native_tls), so a binary
  * that only hashes carries no Mbed TLS. @std.tls (tls.lua) drives it.
  *

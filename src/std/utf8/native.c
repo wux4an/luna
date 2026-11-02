@@ -28,7 +28,7 @@
 /* Generated from the UCD by scripts/xmake/unicode.lua (gitignored). */
 #include "deps/unicode/tables.h"
 
-/* The core of @std.utf8 (docs/specs/std-utf8.md, @std.utf8.native). Lua
+/* The core of @std.utf8 (internals/specs/std-utf8.md, @std.utf8.native). Lua
  * 5.3's utf8 functions (ported from lutf8lib.c) and the additions, on one
  * strict decoder: RFC 3629, Unicode table 3-7 (no overlongs, no surrogates,
  * nothing above U+10FFFF). */

@@ -1,4 +1,4 @@
--- @std.http's workers (docs/specs/std-http.md, "Workers and reloads"): the
+-- @std.http's workers (internals/specs/std-http.md, "Workers and reloads"): the
 -- first process binds the sockets and supervises N processes of the same
 -- program, which inherit them (descriptors 3, 4…) and serve. A worker that
 -- dies is started again; INT and TERM stop every worker gracefully; the

@@ -11,7 +11,7 @@
 -- Host dependencies: xmake and docker. The gen 0 toolchain (LLVM, Clang,
 -- LLD and the target packages) lives in the scripts/gen0 container; the
 -- full luna is compiled by Luna's own compiler. See
--- docs/compiler.md.
+-- internals/compiler.md.
 --
 --   xmake                  builds ./luna
 --   xmake bundle <arch>    installs the <arch>-linux-musl target (aarch64, riscv64, ...)
@@ -33,7 +33,7 @@ local in_gen0 = os.getenv("LUNA_LLVM_ROOT") ~= nil
 local llvm_src = os.getenv("LUNA_LLVM_SRC") or ""
 
 -- What any generation needs to link a luna without recompiling C++: the
--- backend (ld -r) and its runtime (docs/compiler.md, "Generations").
+-- backend (ld -r) and its runtime (internals/compiler.md, "Generations").
 local host_bundle = "lib/luna/host/x86_64-unknown-linux-musl"
 
 if in_gen0 then
@@ -166,7 +166,7 @@ else
   --- luna: the gen 0 compiler (build/gen0/clang, clang++) ---
   toolchain("luna")
   set_kind("standalone")
-  set_description("Luna compiler (embedded Clang/LLD, see docs/compiler.md)")
+  set_description("Luna compiler (embedded Clang/LLD, see internals/compiler.md)")
   on_check(function(toolchain)
     import("gen0", { rootdir = path.join(os.projectdir(), "scripts/xmake") })
     return gen0.compiler() ~= nil
@@ -273,7 +273,7 @@ else
     end
     mirror(std, path.join(root, "lib/luna/std"))
 
-    -- luna doc's site (docs/specs/luna-doc.md): its pages, CSS and script
+    -- luna doc's site (internals/specs/luna-doc.md): its pages, CSS and script
     -- (src/cmd/doc/site/) and its fonts (scripts/deps.lock's font_*).
     local doc = {}
     for _, file in ipairs(os.files(path.join(root, "src/cmd/doc/site/**"))) do
@@ -295,7 +295,7 @@ else
   -- src/cmd/cmd.lua -> luna.cmd), luna's translations (src/i18n/<lang>.lua
   -- -> luna.i18n.<lang>) and the Lua of the @std modules: src/std/<name>/<name>.lua of a Lua module (no native.c)
   -- or of a mixed one (native.c too). In a native module it is a `---@meta`
-  -- annotation stub and is not embedded (docs/specs/std-conventions.md).
+  -- annotation stub and is not embedded (internals/specs/std-conventions.md).
   on_load(function(target)
     -- The C of each @std module: its own files and the third-party
     -- code in src/std/<name>/deps/<lib>/ (fetched from
@@ -324,7 +324,7 @@ else
       end
       table.insert(modules, { name = name, file = file, chunkname = "@" .. path.relative(file, root) })
     end
-    -- luna's translations (docs/specs/std-i18n.md): src/i18n/<lang>.lua
+    -- luna's translations (internals/specs/std-i18n.md): src/i18n/<lang>.lua
     -- is luna.i18n.<lang>.
     for _, file in ipairs(os.files(path.join(root, "src/i18n/*.lua"))) do
       table.insert(modules, {
@@ -389,7 +389,7 @@ else
   add_links("luna_backend", "libstdc++.a", "unwind")
 end
 
--- LuaLS, luna's companion for lint, fmt, lsp and doc (docs/specs/luals.md):
+-- LuaLS, luna's companion for lint, fmt, lsp and doc (internals/specs/luals.md):
 -- compiled by the luna just built, for the host, from deps/luals-<version>/
 -- (scripts/xmake/luals.lua). Another target: `xmake luals <arch>`.
 if not in_gen0 then
@@ -419,7 +419,7 @@ set_menu({
   options = { { nil, "arch", "v", "x86_64", "Architecture (x86_64, aarch64, riscv64, ...)." } },
 })
 
--- LuaLS for another target (docs/specs/luals.md): build/luals/<triple>/,
+-- LuaLS for another target (internals/specs/luals.md): build/luals/<triple>/,
 -- compiled by ./luna with that target's bundle (`xmake bundle <arch>` first).
 task("luals")
 set_category("plugin")

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Project mode of `luna build` and `luna run`, with an empty environment
-# (docs/specs/build-project.md).
+# (internals/specs/build-project.md).
 # Usage: xmake smoke   (or sh tests/project/build.sh). LUNA=<path> tests another binary.
 set -u
 root="$(cd "$(dirname "$0")/../.." && pwd)"

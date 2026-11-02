@@ -1,4 +1,4 @@
--- @std.path (docs/specs/std-path.md). Tables from Go's path/filepath tests,
+-- @std.path (internals/specs/std-path.md). Tables from Go's path/filepath tests,
 -- adapted where Luna differs on purpose (marked "Luna:").
 local path = require("@std.path")
 local test = require("@std.test")

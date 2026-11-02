@@ -1,4 +1,4 @@
--- `luna doc <name>` (docs/specs/luna-doc.md): one name in the terminal, the
+-- `luna doc <name>` (internals/specs/luna-doc.md): one name in the terminal, the
 -- project's first, then @std's; Markdown on a pipe, as here.
 local env = require("@std.env")
 local process = require("@std.process")

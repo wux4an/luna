@@ -1,4 +1,4 @@
--- @std.crypto (docs/specs/std-crypto.md): published test vectors for every
+-- @std.crypto (internals/specs/std-crypto.md): published test vectors for every
 -- primitive, round trips, tampering, and misuse that must raise.
 local crypto = require("@std.crypto")
 local test = require("@std.test")

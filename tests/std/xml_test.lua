@@ -1,4 +1,4 @@
--- @std.xml (docs/specs/std-xml.md): trees, namespaces, whitespace,
+-- @std.xml (internals/specs/std-xml.md): trees, namespaces, whitespace,
 -- streaming, queries, writing, hostile documents, and James Clark's XML
 -- tests from the W3C suite (fetched into build/testdata/ through
 -- scripts/deps.lock; tests run from the repository root).

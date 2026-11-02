@@ -1,4 +1,4 @@
--- luna fmt's driver (docs/specs/luna-fmt.md): one LuaLS formats every file
+-- luna fmt's driver (internals/specs/luna-fmt.md): one LuaLS formats every file
 -- with luna's script (src/luals/format.lua), from a copy of what luna read
 -- (so a file saved meanwhile is noticed, and any name works), and each
 -- result is checked here before anyone writes it: it must be the same

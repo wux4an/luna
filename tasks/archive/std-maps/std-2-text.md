@@ -1,6 +1,6 @@
 # Spec: `@std` round 2 — text and formats (capability map)
 
-Status: **done**; module specs in `docs/specs/std-<name>.md`, plan in
+Status: **done**; module specs in `internals/specs/std-<name>.md`, plan in
 [`plan.md`](../std-round-2/plan.md). Index: [`std-maps.md`](../../std-maps.md).
 
 ## Objective

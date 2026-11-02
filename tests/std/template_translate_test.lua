@@ -1,6 +1,6 @@
 -- binaries.sh: skip (it requires @std.template's internal translator, which only @std code may in a binary)
 -- @std.template's translator (src/std/template/internal/translate.lua): the
--- chunk as pieces covering the source, for luna lsp (docs/specs/luna-lsp.md),
+-- chunk as pieces covering the source, for luna lsp (internals/specs/luna-lsp.md),
 -- whose plugin turns them into LuaLS's edits of the template.
 local template = require("@std.template")
 local translate = require("@std.template.internal.translate")

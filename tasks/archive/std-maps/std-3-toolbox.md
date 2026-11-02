@@ -1,6 +1,6 @@
 # Spec: `@std` round 3 — toolbox (capability map)
 
-Status: **done**; module specs in `docs/specs/std-<name>.md`, plan in
+Status: **done**; module specs in `internals/specs/std-<name>.md`, plan in
 [`plan.md`](../std-round-3/plan.md). Approved with the user on
 2026-10-05 (decisions 4–9). Index: [`std-maps.md`](../../std-maps.md).
 

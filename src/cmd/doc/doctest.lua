@@ -1,4 +1,4 @@
--- luna doc's doctests (docs/specs/luna-doc.md, Doctests): the ```lua blocks
+-- luna doc's doctests (internals/specs/luna-doc.md, Doctests): the ```lua blocks
 -- of the docs of a project (its public items, its modules, its guides and
 -- the files `---@example` names) as @std.test programs, one per source
 -- file. A program has the lines of its file: a block's code sits on the

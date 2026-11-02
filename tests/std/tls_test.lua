@@ -1,4 +1,4 @@
--- @std.tls (docs/specs/std-tls.md): handshakes, verification, reading and
+-- @std.tls (internals/specs/std-tls.md): handshakes, verification, reading and
 -- writing over loopback, with the certificates of tests/std/tls_data/
 -- (made by its make.sh with OpenSSL). Both ends are this module: a server
 -- in a task and a client in the main code, or one of them in a program

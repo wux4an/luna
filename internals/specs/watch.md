@@ -46,7 +46,7 @@ Build order: fs-watch → load-trace → run-watch → test-watch.
    file luna gives it (an internal environment variable), so a server
    that never exits still reports what it loads.
 4. Ctrl-C ends the watcher and the program (the program runs in a process
-   group with signal forwarding, docs/specs/std-process.md).
+   group with signal forwarding, internals/specs/std-process.md).
 5. The program keeps the terminal's stdin (interactive programs work);
    the watcher reads nothing from it.
 

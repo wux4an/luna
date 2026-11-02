@@ -1,4 +1,4 @@
--- @std.password: store passwords correctly (docs/specs/std-password.md).
+-- @std.password: store passwords correctly (internals/specs/std-password.md).
 -- New hashes are Argon2id PHC strings with OWASP's parameters; bcrypt
 -- hashes ($2a$, $2b$, $2y$) verify, to migrate old databases. A Lua module
 -- over @std.crypto (Argon2id) and its native core (bcrypt, base64).

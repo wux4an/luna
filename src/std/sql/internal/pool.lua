@@ -1,4 +1,4 @@
--- @std.sql's pool (docs/specs/std-sql.md, "Transactions and the pool"):
+-- @std.sql's pool (internals/specs/std-sql.md, "Transactions and the pool"):
 -- the writer's turn of a database with one writer, shared by every
 -- `db` of one file in a Lua state, reentrant for the task that holds it,
 -- waited for through @std.async when the program loaded it; and the

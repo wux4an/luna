@@ -48,7 +48,7 @@ check "several files: they add up" 1 \
 
 check "no tests: exit code 0" 0 "no tests found" -- "$f/pass/lib"
 
-# --- robust runs (docs/specs/test-robust.md) ---------------------------------------
+# --- robust runs (internals/specs/test-robust.md) ---------------------------------------
 got="$(env -i "$luna" test "$f/pass" "$f/fail.lua" "$f/crash_toplevel.lua" 2>&1)"
 summary="$(echo "$got" | sed -n '/^failures:$/,$p')"
 if echo "$summary" | grep -q "^  $f/fail.lua › fails$" && echo "$summary" | grep -q "^      fail.lua:4: expected 2, got 1$" &&
@@ -88,7 +88,7 @@ check "-j must be a whole number (a usage error)" 2 "-j: \"x\" is not an integer
 proj="$(mktemp -d)"
 (cd "$proj" && env -i "$luna" init app >/dev/null 2>&1)
 got="$(cd "$proj/app/src" && env -i "$luna" test 2>&1)"
-# The template's example is a doctest too (docs/specs/luna-doc.md).
+# The template's example is a doctest too (internals/specs/luna-doc.md).
 echo "$got" | grep -q "^../tests/greet_test.lua (" && echo "$got" | grep -qF "2 test(s) in 2 file(s): 2 passed, 0 failed" \
     && pass "project mode: [test] paths from any subdirectory" || fail "project mode: [test] paths from any subdirectory" "$got"
 printf '\n[test]\ntimeout = 1\n' >> "$proj/app/Luna.toml"
@@ -101,7 +101,7 @@ check "missing path: error" 1 "does not exist: $f/nothing" -- "$f/nothing"
 check "unknown flag: a usage error that points to the help" 2 "Run 'luna test --help' for usage." -- --nope
 check "--help" 0 "Usage: luna test" -- --help
 
-# --- round 3 additions (docs/specs/std-test-plus.md, std-bench.md) ------------------
+# --- round 3 additions (internals/specs/std-test-plus.md, std-bench.md) ------------------
 p="$f/plus"
 check "hooks, spies, mocks, fake time; skipped and todo counted apart" 0 \
     "7 test(s) in 1 file(s): 7 passed, 0 failed, 1 skipped, 1 todo" -- "$p/hooks.lua"

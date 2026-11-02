@@ -1,4 +1,4 @@
--- @std.sql's compiler (docs/specs/std-sql.md, "Queries", "Relations"): a
+-- @std.sql's compiler (internals/specs/std-sql.md, "Queries", "Relations"): a
 -- query to SQL text and its values, in a dialect. Values are always
 -- bound, in the order their placeholders appear; names come from
 -- declarations and are quoted by the dialect. Internal.

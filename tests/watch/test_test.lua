@@ -1,4 +1,4 @@
--- luna test --watch (docs/specs/test-watch.md).
+-- luna test --watch (internals/specs/test-watch.md).
 local test = require("@std.test")
 local drive = require("drive")
 

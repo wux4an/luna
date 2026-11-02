@@ -1,4 +1,4 @@
--- @std.log: structured logging (docs/specs/std-log.md). Levels, fields that
+-- @std.log: structured logging (internals/specs/std-log.md). Levels, fields that
 -- stay fields, text for people (colored on a terminal) and JSON Lines for
 -- machines, named loggers with a level per name, configured in code and
 -- from LUNA_LOG / LUNA_LOG_FORMAT. A log call never raises.

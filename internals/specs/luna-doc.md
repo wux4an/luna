@@ -112,7 +112,7 @@ The text is CommonMark (`@std.markdown`).
 - **Examples from files.** `---@example examples/greet.lua` shows that
   file as one of the item's examples, and it is a doctest like the
   others (Kotlin's `@sample`, Go's examples in test files).
-- **luna's error convention** (docs/specs/std-conventions.md). A function
+- **luna's error convention** (internals/specs/std-conventions.md). A function
   that returns `T?, string?, string?` (named `err`/`message` and `code`)
   gets an **Errors** section by itself: "returns nil, a message and a
   code". It lists the codes its `code` return describes in backticks
@@ -148,7 +148,7 @@ module's metatable `__call` is documented as calling the module.
 
 ### Templates (`.lt`)
 
-Templates (docs/specs/std-template.md) are documented as **views**. Each
+Templates (internals/specs/std-template.md) are documented as **views**. Each
 view shows:
 - its description: the comment at the start of its first block;
 - its inputs (`---@param`, typed and linked);

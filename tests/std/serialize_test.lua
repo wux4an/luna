@@ -1,4 +1,4 @@
--- @std.serialize (docs/specs/std-serialize.md).
+-- @std.serialize (internals/specs/std-serialize.md).
 local int64 = require("@std.int64")
 local serialize = require("@std.serialize")
 local test = require("@std.test")

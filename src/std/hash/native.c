@@ -31,7 +31,7 @@
 #define XXH_INLINE_ALL
 #include "deps/xxhash/xxhash.h"
 
-/* The core of @std.hash (docs/specs/std-hash.md, @std.hash.native):
+/* The core of @std.hash (internals/specs/std-hash.md, @std.hash.native):
  * non-cryptographic hashes and checksums, one-shot and streaming. 32-bit
  * results are numbers, 64-bit ones unsigned int64 (std/int64.h); with
  * {hex = true}, lowercase hex of 8 or 16 digits. */

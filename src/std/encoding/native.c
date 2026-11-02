@@ -26,7 +26,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* The core of @std.encoding (docs/specs/std-encoding.md,
+/* The core of @std.encoding (internals/specs/std-encoding.md,
  * @std.encoding.native): table-driven encoders and strict decoders. A
  * decoder returns nil, "<func>: <what> at position <n>", "invalid" for the
  * first bad byte of its input; wrong argument types and unknown options

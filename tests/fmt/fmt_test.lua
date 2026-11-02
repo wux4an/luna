@@ -1,4 +1,4 @@
--- `luna fmt` (docs/specs/luna-fmt.md): the project in luna's style, [fmt]
+-- `luna fmt` (internals/specs/luna-fmt.md): the project in luna's style, [fmt]
 -- over it, --check, stdin, files it leaves alone, links and modes.
 local fs = require("@std.fs")
 local process = require("@std.process")

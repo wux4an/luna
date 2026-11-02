@@ -1,8 +1,8 @@
 # Plan: projects — `Luna.toml`, `luna init`, project builds, robust `luna test`
 
-Specs: [`project.md`](../../../docs/specs/project.md) (map),
-[`std-toml.md`](../../../docs/specs/std-toml.md), [`luna-init.md`](../../../docs/specs/luna-init.md),
-[`build-project.md`](../../../docs/specs/build-project.md), [`test-robust.md`](../../../docs/specs/test-robust.md).
+Specs: [`project.md`](../../../internals/specs/project.md) (map),
+[`std-toml.md`](../../../internals/specs/std-toml.md), [`luna-init.md`](../../../internals/specs/luna-init.md),
+[`build-project.md`](../../../internals/specs/build-project.md), [`test-robust.md`](../../../internals/specs/test-robust.md).
 Tasks: [`tasks/todo.md`](todo.md). Previous plans: `tasks/archive/`.
 
 ## Architecture decisions

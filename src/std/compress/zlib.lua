@@ -1,4 +1,4 @@
--- @std.compress.zlib: zlib (RFC 1950) over zlib (docs/specs/std-compress.md).
+-- @std.compress.zlib: zlib (RFC 1950) over zlib (internals/specs/std-compress.md).
 local compress = require("@std.compress")
 local core = require("@std.compress.native.zlib")
 

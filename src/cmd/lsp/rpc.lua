@@ -1,4 +1,4 @@
--- JSON-RPC's framing for luna lsp (docs/specs/luna-lsp.md): each message is
+-- JSON-RPC's framing for luna lsp (internals/specs/luna-lsp.md): each message is
 -- a header block (`Content-Length: N`, others ignored) and N bytes of
 -- JSON. The reader takes the stream in pieces of any size; a body is
 -- gathered as a list of pieces and joined once, never grown a piece at a

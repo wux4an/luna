@@ -1,4 +1,4 @@
--- @std.uuid (docs/specs/std-uuid.md): v4 and v7 per RFC 9562, parsing,
+-- @std.uuid (internals/specs/std-uuid.md): v4 and v7 per RFC 9562, parsing,
 -- ULIDs, ordering and uniqueness.
 local test = require("@std.test")
 local uuid = require("@std.uuid")

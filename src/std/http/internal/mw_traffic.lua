@@ -1,4 +1,4 @@
--- @std.http's traffic middlewares (docs/specs/std-http.md, "Middleware"):
+-- @std.http's traffic middlewares (internals/specs/std-http.md, "Middleware"):
 -- limiter, idempotency, cache, etag. Their stores are in memory and
 -- bounded. Internal: the API is @std.http.middleware.
 

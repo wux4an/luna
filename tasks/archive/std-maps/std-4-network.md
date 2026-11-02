@@ -1,7 +1,7 @@
 # Spec: `@std` round 4 — async, network and data (capability map)
 
 Status: **done** (2026-10-19): every module of the map, each with its
-spec in `docs/specs/` and its plan in `tasks/archive/`; the HTTP and SQL
+spec in `internals/specs/` and its plan in `tasks/archive/`; the HTTP and SQL
 design sessions (2026-10-07) and their decisions are below. Index: [`std-maps.md`](../../std-maps.md).
 
 ## Objective
@@ -15,16 +15,16 @@ SQL knowledge, compression and archives.
 
 | id | Responsibility | Depends on | Kind | State |
 |---|---|---|---|---|
-| `std-async` | Tasks over an implicit epoll loop (no `async.run`: the main code pumps it while it waits), groups, scopes, timeouts, channels, `select`, sync primitives, threads; `time.sleep`, `process`, `fs.watch`, `tty` and signals wait through it | std-process, std-fs, std-time, std-signal | M | ✅ docs/specs/std-async.md |
+| `std-async` | Tasks over an implicit epoll loop (no `async.run`: the main code pumps it while it waits), groups, scopes, timeouts, channels, `select`, sync primitives, threads; `time.sleep`, `process`, `fs.watch`, `tty` and signals wait through it | std-process, std-fs, std-time, std-signal | M | ✅ internals/specs/std-async.md |
 | `std-signal` (async) | Signals delivered through the event loop (`async.signal`), the SIGQUIT dump | std-async | N | ✅ in std-async |
-| `std-net` | TCP, Unix streams and datagrams, UDP and multicast, DNS (the system's resolver on core threads), IP/CIDR, interfaces | std-async | N | ✅ docs/specs/std-net.md |
-| `std-tls` | TLS 1.2/1.3 over a `net` connection: client and server, SNI, ALPN, mTLS, CA store, pinning | std-net, std-crypto | L over crypto's core | ✅ docs/specs/std-tls.md |
-| `std-url` | Parse/build URLs, query strings, percent-encoding, relative resolution (WHATWG) | std-utf8 | L | ✅ docs/specs/std-url.md |
-| `std-compress` | gzip/deflate (zlib), brotli, zstd; streaming | std-bytes | N | ✅ docs/specs/std-compress.md |
-| `std-http` | Client (`@std.http.client`) and server (`@std.http.server`), a module per side: HTTP/1.1 and 2, WebSocket, SSE, middleware, ACME (decisions below) | std-tls, std-url, std-compress, std-json, std-mime, std-schema, std-template | M | ✅ docs/specs/std-http.md |
-| `std-archive` | tar and zip read/write, safe extraction | std-compress, std-fs | L | ✅ docs/specs/std-archive.md |
-| `std-sqlite` | The SQLite driver: open, prepared statements, rows as tables, transactions, int64 rowids, JSON and FTS5, backup, an untrusted mode | std-int64 | M (SQLite) | ✅ docs/specs/std-sqlite.md |
-| `std-sql` | The ORM over a driver contract: schema, chained queries, relations, transactions, migrations, CLI command (decisions below) | std-sqlite, std-schema, std-embed, std-cli, std-log | L | ✅ docs/specs/std-sql.md |
+| `std-net` | TCP, Unix streams and datagrams, UDP and multicast, DNS (the system's resolver on core threads), IP/CIDR, interfaces | std-async | N | ✅ internals/specs/std-net.md |
+| `std-tls` | TLS 1.2/1.3 over a `net` connection: client and server, SNI, ALPN, mTLS, CA store, pinning | std-net, std-crypto | L over crypto's core | ✅ internals/specs/std-tls.md |
+| `std-url` | Parse/build URLs, query strings, percent-encoding, relative resolution (WHATWG) | std-utf8 | L | ✅ internals/specs/std-url.md |
+| `std-compress` | gzip/deflate (zlib), brotli, zstd; streaming | std-bytes | N | ✅ internals/specs/std-compress.md |
+| `std-http` | Client (`@std.http.client`) and server (`@std.http.server`), a module per side: HTTP/1.1 and 2, WebSocket, SSE, middleware, ACME (decisions below) | std-tls, std-url, std-compress, std-json, std-mime, std-schema, std-template | M | ✅ internals/specs/std-http.md |
+| `std-archive` | tar and zip read/write, safe extraction | std-compress, std-fs | L | ✅ internals/specs/std-archive.md |
+| `std-sqlite` | The SQLite driver: open, prepared statements, rows as tables, transactions, int64 rowids, JSON and FTS5, backup, an untrusted mode | std-int64 | M (SQLite) | ✅ internals/specs/std-sqlite.md |
+| `std-sql` | The ORM over a driver contract: schema, chained queries, relations, transactions, migrations, CLI command (decisions below) | std-sqlite, std-schema, std-embed, std-cli, std-log | L | ✅ internals/specs/std-sql.md |
 
 Build order: async ✅ → net ✅ → url ✅ → tls ✅ → compress ✅ → http ✅ → archive ✅;
 sqlite ✅ → sql ✅ is independent of the network branch and can go at any
@@ -47,13 +47,13 @@ point. WebSocket is part of `std-http` (no module of its own).
 
 5. The loop is implicit and every module waits through `async` only when
    the program loaded it (never requiring it): a program without tasks
-   links nothing more (docs/specs/std-async.md, decision 21).
+   links nothing more (internals/specs/std-async.md, decision 21).
 6. Threads are in (`async.thread`, `async.threads`): the old assumption
    "one OS thread, `thread` not selected" no longer holds
-   (docs/specs/std-async.md, decisions 22–27).
+   (internals/specs/std-async.md, decisions 22–27).
 7. `net`'s API is one table per protocol (`net.tcp`, `net.unix`,
    `net.udp`), host and port apart; DNS is the system's resolver on core
-   threads, not a resolver of our own (docs/specs/std-net.md).
+   threads, not a resolver of our own (internals/specs/std-net.md).
 8. TLS is **not** in `net`: it is `@std.tls` (decision 9).
 
 ### From the HTTP session
@@ -63,17 +63,17 @@ point. WebSocket is part of `std-http` (no module of its own).
    links both modules); `@std.tls` is Lua over that core, like
    `@std.password`. `luna build` drops what a program does not use, so a
    program that only hashes does not pay for TLS. TF-PSA-Crypto is built
-   with `MBEDTLS_THREADING_C` already (docs/specs/std-async.md,
+   with `MBEDTLS_THREADING_C` already (internals/specs/std-async.md,
    decision 27).
 10. **Namespaces**: `http.status.*`, `http.error.*`; no
     `get`/`post` shortcuts: every request is `fetch(url, {method = …})`.
     The single namespace (`http.app`, `http.fetch`…) became a module per
-    side, as `@std.compress` has one per format (docs/specs/std-http.md,
+    side, as `@std.compress` has one per format (internals/specs/std-http.md,
     decision 16).
 11. **The whole first version at once**: every protocol, server and
     client feature the session listed, with its configuration, HTTP/2
     included (this replaces "HTTP/1.1 now, HTTP/2 when needed"). HTTP/3
-    is out (docs/specs/std-http.md, decision 3: QUIC's TLS hooks do not
+    is out (internals/specs/std-http.md, decision 3: QUIC's TLS hooks do not
     exist in Mbed TLS).
 12. **Libraries**: llhttp (HTTP/1.x, Node's parser), nghttp2 (HTTP/2),
     zlib, brotli and zstd (this replaces
@@ -119,7 +119,7 @@ point. WebSocket is part of `std-http` (no module of its own).
 
 - Iterators that wait (`ws:messages()`, `res:lines()`, `conn:rows()` over
   a remote driver) cannot be a `for` inside a task in Lua 5.1
-  (docs/specs/std-async.md, decision 10): every one has a read function
+  (internals/specs/std-async.md, decision 10): every one has a read function
   next to it.
 - `std-http`'s `c:ip()` builds on `net.cidr` for the trusted proxies, and
   its sockets on `net.tcp`/`net.unix` (`app:listen("unix:/run/x.sock")`).

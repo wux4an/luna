@@ -1,4 +1,4 @@
--- @std.ini: INI files (docs/specs/std-ini.md). `decode` gives a plain
+-- @std.ini: INI files (internals/specs/std-ini.md). `decode` gives a plain
 -- table; `parse` gives a document that keeps every line, so a program that
 -- edits a file changes only the lines it touches. Values are strings: INI
 -- has no types.

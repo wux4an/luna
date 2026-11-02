@@ -1,4 +1,4 @@
--- @std.sql's values (docs/specs/std-sql.md, "Tables", "Behavior notes"):
+-- @std.sql's values (internals/specs/std-sql.md, "Tables", "Behavior notes"):
 -- Lua values to what a column stores, and back. Writes and conditions
 -- check a value against its column; reads never fail on stored data (a
 -- value that does not fit passes as it is). Internal.

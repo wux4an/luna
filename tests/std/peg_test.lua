@@ -1,4 +1,4 @@
--- @std.peg (docs/specs/std-peg.md): LPeg's own test suite (test.lua from
+-- @std.peg (internals/specs/std-peg.md): LPeg's own test suite (test.lua from
 -- the release, fetched into build/testdata/ through scripts/deps.lock and
 -- run from the repository root with `require "lpeg"` and `require "re"`
 -- answered by @std.peg), and grammars written with the API.

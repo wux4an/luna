@@ -125,5 +125,5 @@ nothing in a binary).
 7. `luna_runtime_main` passes the first argument as `arg[0]`; the
    pipeline reads `{arg[0], ...}`.
 8. Two small public additions came with it: `child:read(n, timeout)`
-   (docs/specs/std-process.md) for the tests' driver, and
-   `file:is_terminal()` (docs/specs/std-fs.md) to dim the separators.
+   (internals/specs/std-process.md) for the tests' driver, and
+   `file:is_terminal()` (internals/specs/std-fs.md) to dim the separators.

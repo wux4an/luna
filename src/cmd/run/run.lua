@@ -1,4 +1,4 @@
--- `luna run` (docs/specs/run-watch.md, project.md): the command. `luna run
+-- `luna run` (internals/specs/run-watch.md, project.md): the command. `luna run
 -- <file> [args]` never gets here: main.c runs the script directly, without
 -- loading the command line. This handles the rest: the flags, the
 -- project's entry (`luna run`, `luna run -- args`) and --watch.

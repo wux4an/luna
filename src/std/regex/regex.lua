@@ -1,4 +1,4 @@
--- @std.regex: Perl-compatible regular expressions (docs/specs/std-regex.md)
+-- @std.regex: Perl-compatible regular expressions (internals/specs/std-regex.md)
 -- over PCRE2's 8-bit library with its JIT (the core, @std.regex.native).
 -- Patterns and subjects are UTF-8; positions are 1-based bytes, as Lua's.
 local core = require("@std.regex.native")

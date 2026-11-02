@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tests of `luna init`, with an empty environment (docs/specs/luna-init.md).
+# Tests of `luna init`, with an empty environment (internals/specs/luna-init.md).
 # Usage: xmake smoke   (or sh tests/project/init.sh). LUNA=<path> tests another binary.
 set -u
 root="$(cd "$(dirname "$0")/../.." && pwd)"

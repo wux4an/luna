@@ -4,7 +4,7 @@
 # the I/O path's ceiling). Each server runs in a container limited to one
 # CPU and 256 MB and answers the same hello world; wrk loads it from
 # other CPUs, the servers taking turns each round (a manual check,
-# docs/specs/std-http.md and docs/specs/v1-performance.md). From the
+# internals/specs/std-http.md and internals/specs/v1-performance.md). From the
 # repository root:
 #   sh tests/std/http_data/bench/bench.sh [rounds=3] [seconds=10] [connections=50]
 # SERVERS picks some ("luna raw go hono-bun hono-node", all by default).

@@ -1,5 +1,5 @@
 -- luna.cmd.lib.luals: finding LuaLS next to luna and running it with
--- luna's settings (docs/specs/luals.md). Needs `xmake` to have installed it.
+-- luna's settings (internals/specs/luals.md). Needs `xmake` to have installed it.
 local fs = require("@std.fs")
 local test = require("@std.test")
 local luals = require("luna.cmd.lib.luals")

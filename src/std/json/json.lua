@@ -1,4 +1,4 @@
--- @std.json: JSON (docs/specs/std-json.md, std-json-plus.md). The native
+-- @std.json: JSON (internals/specs/std-json.md, std-json-plus.md). The native
 -- core (src/std/json/native.c, @std.json.native) has luna's decoder (exact
 -- integers, JSONC, positions) and cJSON's encoder; JSON Lines are here.
 local core = require("@std.json.native")
@@ -76,7 +76,7 @@ end
 ---@param opts? {comments?: boolean, int64?: boolean}
 ---@return any? value
 ---@return string? err
----@return string? code a stable error code (docs/specs/std-conventions.md)
+---@return string? code a stable error code (internals/specs/std-conventions.md)
 function json.decode(text, opts)
   if type(text) ~= "string" then
     error(("bad argument #1 to 'decode' (string expected, got %s)"):format(type(text)), 2)

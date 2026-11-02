@@ -1,4 +1,4 @@
--- @std.regex (docs/specs/std-regex.md): the API, and PCRE2's own Perl-
+-- @std.regex (internals/specs/std-regex.md): the API, and PCRE2's own Perl-
 -- compatible test file (build/testdata/pcre2/testoutput1, fetched through
 -- scripts/deps.lock; run from the repository root) with and without the JIT.
 local fs = require("@std.fs")

@@ -1,7 +1,7 @@
 # Roadmap
 
 The order of the big pieces of work, as the user set it. Each piece
-follows the usual path: a spec in `docs/specs/`, a plan and a task list
+follows the usual path: a spec in `internals/specs/`, a plan and a task list
 in `tasks/`, then TDD.
 
 ## Milestones
@@ -10,7 +10,7 @@ in `tasks/`, then TDD.
 |---|---|
 | **Now** (pre-alpha) | The toolchain and every command, one after another (below) |
 | **Beta** | A rough but working version of everything: every command of the product spec, the rest of `@std` (rounds 5 and 6, tasks/std-maps.md) |
-| **V1 pre-release** | Performance and polish (docs/specs/v1-performance.md: Lua 5.4 first) |
+| **V1 pre-release** | Performance and polish (internals/specs/v1-performance.md: Lua 5.4 first) |
 
 "Pre-release 2", the old name of the milestone after this one, is now
 **beta**.
@@ -20,13 +20,13 @@ in `tasks/`, then TDD.
 1. ✅ `@std` rounds 1–4 (tasks/std-maps.md; maps and plans in `archive/`).
 2. ✅ Internationalization: `@std.i18n`, @std.cli and luna's command line
    in the user's language, translations no wider than their English
-   (docs/specs/std-i18n.md).
+   (internals/specs/std-i18n.md).
 3. The language tools, on LuaLS compiled by luna (tools-map.md), in this order:
-   1. ✅ `luna lint`, error codes and `luna --explain` (docs/specs/luna-lint.md, tasks/archive/lint/;
-      `luna --explain` drawn on the terminal: docs/specs/explain-render.md)
-   2. ✅ `luna fmt` (docs/specs/luna-fmt.md, tasks/archive/fmt/)
-   3. ✅ `luna lsp` (docs/specs/luna-lsp.md, tasks/archive/lsp/; editors: docs/editors.md)
-   4. ✅ `luna doc` (docs/specs/luna-doc.md, tasks/archive/doc/)
+   1. ✅ `luna lint`, error codes and `luna --explain` (internals/specs/luna-lint.md, tasks/archive/lint/;
+      `luna --explain` drawn on the terminal: internals/specs/explain-render.md)
+   2. ✅ `luna fmt` (internals/specs/luna-fmt.md, tasks/archive/fmt/)
+   3. ✅ `luna lsp` (internals/specs/luna-lsp.md, tasks/archive/lsp/; editors: internals/editors.md)
+   4. ✅ `luna doc` (internals/specs/luna-doc.md, tasks/archive/doc/)
 4. The project tools, in this order:
    1. `luna task` (`[tasks.<name>]` in `Luna.toml`: `script`, `desc`, `depends`)
    2. `luna tidy`

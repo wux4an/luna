@@ -1,4 +1,4 @@
--- A running program's errors with their codes (docs/specs/luna-lint.md):
+-- A running program's errors with their codes (internals/specs/luna-lint.md):
 -- one program per code of E01 (syntax) and E02 (runtime), run with
 -- `luna run`; luna prints `error[<code>]` and the source line.
 local fs = require("@std.fs")

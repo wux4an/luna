@@ -99,7 +99,7 @@ static void scan(lua_State *L, const Proto *p, int requires, int dynamic) {
         scan(L, p->p[j], requires, dynamic);
 }
 
-/* --- @std.embed declarations (docs/specs/std-embed.md) ---------------------
+/* --- @std.embed declarations (internals/specs/std-embed.md) ---------------------
  * The value of a literal require("@std.embed") is followed from register to
  * register (MOVE), into nested closures (upvalues) and until it is
  * overwritten. On it, `.files(...)` / `.file(...)` with only LOADK string

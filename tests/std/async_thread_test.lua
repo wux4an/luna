@@ -1,4 +1,4 @@
--- async.thread and async.threads (docs/specs/std-async.md): functions that
+-- async.thread and async.threads (internals/specs/std-async.md): functions that
 -- run on a thread of their own, in a Lua state of their own, with their
 -- arguments and results copied.
 local async = require("@std.async")

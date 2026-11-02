@@ -1,5 +1,5 @@
 -- The registry of every error, warning and lint luna reports
--- (docs/specs/luna-lint.md): one entry per code in
+-- (internals/specs/luna-lint.md): one entry per code in
 -- src/cmd/diagnostics/codes/<range>.lua. A code never changes meaning and
 -- is never reused. E: an error (luna stops), W: a warning luna gives on its
 -- own, L: a lint (its level comes from its group and the configuration).

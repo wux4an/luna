@@ -1,4 +1,4 @@
--- luna lsp (docs/specs/luna-lsp.md), driven by an LSP client of our own
+-- luna lsp (internals/specs/luna-lsp.md), driven by an LSP client of our own
 -- (lib/client.lua) with a deadline on every wait.
 local fs = require("@std.fs")
 local test = require("@std.test")

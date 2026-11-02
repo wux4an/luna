@@ -1,4 +1,4 @@
--- luna doc's export (docs/specs/luna-doc.md), run inside LuaLS's `--doc` as
+-- luna doc's export (internals/specs/luna-doc.md), run inside LuaLS's `--doc` as
 -- its `Lua.docScriptPath`: it replaces LuaLS's export, which lists classes
 -- and globals, with what luna documents, each module's value (what its file
 -- returns). Only what needs LuaLS's types is found here: values, inferred

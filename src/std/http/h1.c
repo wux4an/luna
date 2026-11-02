@@ -23,7 +23,7 @@
 #include <string.h>
 
 /* @std.http.native.h1: HTTP/1.x on the wire over llhttp
- * (docs/specs/std-http.md, "HTTP/1.x on the wire").
+ * (internals/specs/std-http.md, "HTTP/1.x on the wire").
  *
  * A parser is fed what a connection read, a piece at a time:
  *

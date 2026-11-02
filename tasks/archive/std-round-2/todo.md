@@ -6,7 +6,7 @@ green and a commit. Tasks that touch what is linked into luna also need
 the three targets.
 
 - [x] **T1: specs and plan**
-  - Files: `docs/specs/std-{text,semver,mime,shlex,ini,fmt,csv,dotenv,html,template,yaml,xml,markdown,json-plus,toml-encode}.md`, `tasks/`. (S)
+  - Files: `internals/specs/std-{text,semver,mime,shlex,ini,fmt,csv,dotenv,html,template,yaml,xml,markdown,json-plus,toml-encode}.md`, `tasks/`. (S)
 
 - [x] **T2: `@std.text`**
   - Acceptance: every function of the spec; width-aware and Unicode-aware; unified diff.
@@ -114,7 +114,7 @@ the three targets.
 
 - [x] **T21: documentation**
   - Acceptance: AGENTS.md, README's `@std` table and status; specs marked implemented with their decisions; plan archived.
-  - Files: `AGENTS.md`, `README.md`, `docs/specs/`, `tasks/`. (S)
+  - Files: `AGENTS.md`, `README.md`, `internals/specs/`, `tasks/`. (S)
 
 ### Final checkpoint
 - [x] Every spec's success criteria met

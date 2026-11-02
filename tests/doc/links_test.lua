@@ -1,4 +1,4 @@
--- Other sites' names (docs/specs/luna-doc.md): a site's inventory
+-- Other sites' names (internals/specs/luna-doc.md): a site's inventory
 -- (_luna/links.js) and `[doc] links`, which links names whose first part
 -- is a key to that site: checked against its inventory for a file:// URL,
 -- to its root otherwise.

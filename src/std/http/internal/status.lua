@@ -1,4 +1,4 @@
--- @std.http's status codes (docs/specs/std-http.md): IANA's HTTP Status
+-- @std.http's status codes (internals/specs/std-http.md): IANA's HTTP Status
 -- Code Registry (https://www.iana.org/assignments/http-status-codes, as
 -- updated 2025-09-15), one name per code, its reason phrase in snake case.
 -- Left out: the "(Unused)" codes (306, 418) and temporary registrations

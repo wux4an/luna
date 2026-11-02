@@ -1,4 +1,4 @@
--- @std.tablex (docs/specs/std-tablex.md).
+-- @std.tablex (internals/specs/std-tablex.md).
 local tablex = require("@std.tablex")
 local test = require("@std.test")
 

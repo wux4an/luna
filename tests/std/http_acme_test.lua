@@ -1,4 +1,4 @@
--- @std.http.acme (docs/specs/std-http.md, "ACME") against a small ACME CA
+-- @std.http.acme (internals/specs/std-http.md, "ACME") against a small ACME CA
 -- written here with @std.http itself: it checks every JWS (ES256, nonces,
 -- URLs, the account's key), validates HTTP-01 by fetching the token and
 -- TLS-ALPN-01 by a handshake that must choose acme-tls/1, and issues

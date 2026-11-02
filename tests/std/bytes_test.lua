@@ -1,4 +1,4 @@
--- @std.bytes (docs/specs/std-bytes.md). The pack/unpack cases are Lua 5.3's
+-- @std.bytes (internals/specs/std-bytes.md). The pack/unpack cases are Lua 5.3's
 -- test suite (tpack.lua) adapted to Lua 5.1: integers of 7 bytes or more
 -- are int64, and unsigned ones keep their kind.
 local bytes = require("@std.bytes")

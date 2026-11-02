@@ -1,4 +1,4 @@
--- A Lua error message -> its code (docs/specs/luna-lint.md): Lua 5.1's
+-- A Lua error message -> its code (internals/specs/luna-lint.md): Lua 5.1's
 -- messages are fixed (llex.c, lparser.c, ldebug.c, ldo.c, lauxlib.c,
 -- lstrlib.c, liolib.c) and luna's own are known; a message no rule knows
 -- is E0199 (while loading) or E0299 (while running), its text kept.

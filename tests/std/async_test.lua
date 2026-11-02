@@ -1,4 +1,4 @@
--- @std.async (docs/specs/std-async.md): tasks, sleeps, groups, cancellation,
+-- @std.async (internals/specs/std-async.md): tasks, sleeps, groups, cancellation,
 -- timeouts, scopes, waits through pcall and user coroutines, errors never
 -- lost, and what happens at the end of the program (child programs).
 local async = require("@std.async")
@@ -457,7 +457,7 @@ test.describe("waits through pcall and coroutines", function()
       end)
     end
     -- Called by hand: Lua 5.1 calls a generic for's iterator through a
-    -- C boundary, so it cannot wait (docs/specs/std-async.md).
+    -- C boundary, so it cannot wait (internals/specs/std-async.md).
     local function sum(gen)
       local total = 0
       local n = gen()

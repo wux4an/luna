@@ -1,4 +1,4 @@
--- `luna doc --serve` (docs/specs/luna-doc.md): the site built in memory and
+-- `luna doc --serve` (internals/specs/luna-doc.md): the site built in memory and
 -- served on localhost with @std.http; fs.watch rebuilds it when a watched
 -- file changes, and the pages that changed reload by server-sent events
 -- at the same scroll position. A build that fails keeps the last site and

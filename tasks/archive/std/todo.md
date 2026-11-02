@@ -5,8 +5,8 @@ Plan: [`tasks/plan.md`](plan.md). Each task: failing test first,
 runtime also need `xmake bootstrap`.
 
 - [x] **T1: specs and plan**
-  - Acceptance: `docs/specs/{std,luna-test,std-json}.md`, `tasks/plan.md`, `tasks/todo.md`.
-  - Files: `docs/specs/`, `tasks/`. (S)
+  - Acceptance: `internals/specs/{std,luna-test,std-json}.md`, `tasks/plan.md`, `tasks/todo.md`.
+  - Files: `internals/specs/`, `tasks/`. (S)
 
 - [x] **T2: std-core in `luna run`**
   - Acceptance: `@std.cc` in `src/std/cc/`; Lua `@std` modules embedded and preloaded; `require("std.cc") == require("@std.cc")`.
@@ -48,7 +48,7 @@ runtime also need `xmake bootstrap`.
 
 - [x] **T9: documentation**
   - Acceptance: AGENTS.md (status, layout, `@std` architecture, CLI, gotchas); implementation decisions in the specs; specs marked implemented.
-  - Files: `AGENTS.md`, `docs/specs/`. (S)
+  - Files: `AGENTS.md`, `internals/specs/`. (S)
 
 ### Final checkpoint
 - [x] Success criteria of the three specs

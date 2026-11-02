@@ -1,4 +1,4 @@
--- @std.bench: benchmarks (docs/specs/std-bench.md). Each one warms up,
+-- @std.bench: benchmarks (internals/specs/std-bench.md). Each one warms up,
 -- picks an iteration count so a sample takes ~10 ms, collects samples for
 -- `time` seconds and reports the mean per operation, its relative standard
 -- deviation and operations per second. `luna test --bench` runs the

@@ -1,4 +1,4 @@
--- luna doc's inherited docs and re-exports (docs/specs/luna-doc.md): a
+-- luna doc's inherited docs and re-exports (internals/specs/luna-doc.md): a
 -- member without docs shows its parent's, marked; a value a module takes
 -- from another is listed under Re-exports, linked to where it is
 -- documented, and has no card of its own.

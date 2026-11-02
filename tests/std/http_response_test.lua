@@ -1,4 +1,4 @@
--- @std.http.server's responses (docs/specs/std-http.md, "Responses"):
+-- @std.http.server's responses (internals/specs/std-http.md, "Responses"):
 -- files with types, ranges, validators and 304s; downloads; streams;
 -- views; redirects; cookies; headers; early hints; dropping.
 local async = require("@std.async")

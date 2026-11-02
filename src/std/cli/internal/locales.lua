@@ -1,4 +1,4 @@
--- @std.cli's own text in other languages (docs/specs/std-i18n.md): source
+-- @std.cli's own text in other languages (internals/specs/std-i18n.md): source
 -- text (English, in cli.lua) -> translation, about as wide as the English
 -- (tests/std/cli_test.lua runs @std.i18n.check over them).
 

@@ -1,4 +1,4 @@
--- @std.encoding (docs/specs/std-encoding.md): published test vectors,
+-- @std.encoding (internals/specs/std-encoding.md): published test vectors,
 -- malformed input with its position, and random round trips.
 local encoding = require("@std.encoding")
 local int64 = require("@std.int64")

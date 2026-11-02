@@ -8,7 +8,7 @@ local internal = require("luna.internal")
 
 local runtime = {}
 
--- C flags per mode (docs/specs/luna-build.md, "Optimization modes").
+-- C flags per mode (internals/specs/luna-build.md, "Optimization modes").
 runtime.CFLAGS = {
   speed = { "-O2", "-ffunction-sections", "-fdata-sections" },
   size = { "-Os", "-ffunction-sections", "-fdata-sections" },
@@ -116,7 +116,7 @@ local function cached_object(target, mode, options, spec)
     local object = work .. "/" .. (source:gsub("/", "_"):gsub("%.c$", ".o"))
     local job = { "cc", "--target=" .. target.triple }
     -- Reproducible debug information: no build directory and no
-    -- install location in it (docs/specs/build-project.md).
+    -- install location in it (internals/specs/build-project.md).
     job[#job + 1] = "-fdebug-compilation-dir=."
     job[#job + 1] = "-ffile-prefix-map=" .. internal.prefix() .. "=luna"
     for _, dir in ipairs(spec.includes) do job[#job + 1] = "-I" .. dir end
@@ -242,7 +242,7 @@ local function inside(path)
   return true
 end
 
--- Parses a module's build.conf (docs/specs/std-conventions.md, "Build
+-- Parses a module's build.conf (internals/specs/std-conventions.md, "Build
 -- manifest"): `define NAME[=VALUE]`, `include DIR`, `source FILE`, `#`
 -- comments. scripts/xmake/std_build.lua reads it the same way for xmake.
 -- -> {defines, includes, sources} | nil, "build.conf:<line>: <message>"

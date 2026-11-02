@@ -1,4 +1,4 @@
--- @std.sqlite: SQLite, a synchronous driver (docs/specs/std-sqlite.md):
+-- @std.sqlite: SQLite, a synchronous driver (internals/specs/std-sqlite.md):
 -- connections with safe defaults, values bound and never pasted, rows as
 -- tables, transactions that cannot be left half done or open. A Lua API
 -- over a native core (@std.sqlite.native) around SQLite's amalgamation;

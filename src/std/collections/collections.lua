@@ -1,4 +1,4 @@
--- @std.collections: data structures (docs/specs/std-collections.md). Every
+-- @std.collections: data structures (internals/specs/std-collections.md). Every
 -- one iterates in a defined order (insertion order, or front to back), so
 -- output is deterministic. Ordered structures keep a doubly linked list in
 -- tables: removal is O(1), nothing is shifted.

@@ -1,4 +1,4 @@
--- `luna fmt` (docs/specs/luna-fmt.md): the project's Lua (or the paths
+-- `luna fmt` (internals/specs/luna-fmt.md): the project's Lua (or the paths
 -- given) rewritten in luna's style, Luna.toml's [fmt] over the default;
 -- `--check` rewrites nothing and lists what would change; `-` formats
 -- stdin to stdout. A file that does not parse, or whose result would not
@@ -171,4 +171,4 @@ return cli.command("fmt [paths]...", t("Format Lua code in luna's style (Luna.to
   :example("luna fmt", t("the whole project"))
   :example("luna fmt --check", t("for CI: exit 1 when a file is not formatted"))
   :epilog(t("The style is the default of luna (2 spaces, 120 columns, double quotes) with Luna.toml's [fmt] "
-    .. "over it: any option of the formatter, by name. See docs/specs/luna-fmt.md."))
+    .. "over it: any option of the formatter, by name. See internals/specs/luna-fmt.md."))

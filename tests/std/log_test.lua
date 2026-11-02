@@ -1,4 +1,4 @@
--- @std.log (docs/specs/std-log.md): exact records with a fixed clock, written
+-- @std.log (internals/specs/std-log.md): exact records with a fixed clock, written
 -- to a temporary file; the environment variables through child programs.
 local env = require("@std.env")
 local fs = require("@std.fs")

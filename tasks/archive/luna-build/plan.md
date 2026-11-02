@@ -1,6 +1,6 @@
 # Plan: `luna build`
 
-Spec: [`docs/specs/luna-build.md`](../../../docs/specs/luna-build.md). Tasks:
+Spec: [`internals/specs/luna-build.md`](../../../internals/specs/luna-build.md). Tasks:
 [`tasks/todo.md`](todo.md).
 
 ## Summary

@@ -1,4 +1,4 @@
--- How luna prints a diagnostic (docs/specs/luna-lint.md): rustc's layout
+-- How luna prints a diagnostic (internals/specs/luna-lint.md): rustc's layout
 -- (a header with the level and the code, the location, the source line
 -- with carets under the span, `help:` and `note:` lines), a one-line
 -- short form and a JSON line. A diagnostic:

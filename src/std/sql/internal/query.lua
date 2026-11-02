@@ -1,4 +1,4 @@
--- @std.sql's queries (docs/specs/std-sql.md, "Queries"): immutable values
+-- @std.sql's queries (internals/specs/std-sql.md, "Queries"): immutable values
 -- built from a table, checked as they are built (unknown columns,
 -- operators and values raise, with suggestions), compiled only when a
 -- database runs them. Internal.
@@ -83,7 +83,7 @@ M.check_column = check_column
 -- Queries --------------------------------------------------------------------------------
 
 ---A query: a value built from a table; `db` runs it. `Row` is the row
----class a program declared for the table (docs/specs/std-sql.md, "Row
+---class a program declared for the table (internals/specs/std-sql.md, "Row
 ---types"); `__row` exists only for LuaLS.
 ---@class std.sql.Query<Row>: { __row: Row }
 ---@field table std.sql.Table

@@ -1,4 +1,4 @@
--- luna lint's work (docs/specs/luna-lint.md): LuaLS checks the paths with
+-- luna lint's work (internals/specs/luna-lint.md): LuaLS checks the paths with
 -- luna's settings (only the lints that are not "allow" run), and each of
 -- its diagnostics becomes luna's: a code from the registry, a level from
 -- luna.cmd.lint.levels.

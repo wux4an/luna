@@ -1,6 +1,6 @@
 # Plan: @std.net
 
-Spec: [docs/specs/std-net.md](../../../docs/specs/std-net.md). Round 4 map:
+Spec: [internals/specs/std-net.md](../../../internals/specs/std-net.md). Round 4 map:
 [tasks/std-4-network.md](../std-maps/std-4-network.md).
 
 A mixed module: `src/std/net/native.c` (sockets, poll, DNS threads,

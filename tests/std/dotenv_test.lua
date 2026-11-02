@@ -1,4 +1,4 @@
--- @std.dotenv (docs/specs/std-dotenv.md): .env files with quotes, escapes,
+-- @std.dotenv (internals/specs/std-dotenv.md): .env files with quotes, escapes,
 -- comments and ${VAR} expansion, and loading into the environment.
 local dotenv = require("@std.dotenv")
 local env = require("@std.env")

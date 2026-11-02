@@ -1,4 +1,4 @@
--- @std.http's route and operation middlewares (docs/specs/std-http.md,
+-- @std.http's route and operation middlewares (internals/specs/std-http.md,
 -- "Middleware"): rewrite, redirect, trailing_slash, method_override,
 -- healthcheck, metrics, paginate, body_dump, proxy. Internal: the API is
 -- @std.http.middleware.

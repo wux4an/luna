@@ -1,4 +1,4 @@
--- @std.iter (docs/specs/std-iter.md).
+-- @std.iter (internals/specs/std-iter.md).
 local iter = require("@std.iter")
 local test = require("@std.test")
 

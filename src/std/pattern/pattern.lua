@@ -1,4 +1,4 @@
--- @std.pattern: glob patterns on strings (docs/specs/std-pattern.md),
+-- @std.pattern: glob patterns on strings (internals/specs/std-pattern.md),
 -- with the matcher that fs.glob and @std.embed use (src/std/glob.h,
 -- through the core @std.pattern.native).
 local core = require("@std.pattern.native")

@@ -1,4 +1,4 @@
--- The linter as a middleware (docs/specs/luna-lint.md): luna build stops on
+-- The linter as a middleware (internals/specs/luna-lint.md): luna build stops on
 -- error-level lints and counts the warnings; a failing luna run or luna
 -- test adds what the linter finds on the failing line; LUNA_LINT=off,
 -- --no-lint and [lint] enabled = false turn it off.

@@ -11,7 +11,7 @@ project's files in luna's style, `luna fmt --check` tells CI which files
 are not. The style is strict by default (the same code always comes out
 the same way), and a project may change any part of it in `Luna.toml`.
 The formatter is EmmyLuaCodeStyle (`code_format`), already inside the
-LuaLS luna compiles (docs/specs/luals.md): nothing from the host.
+LuaLS luna compiles (internals/specs/luals.md): nothing from the host.
 
 ## Commands
 

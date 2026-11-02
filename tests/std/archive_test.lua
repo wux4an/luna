@@ -1,4 +1,4 @@
--- @std.archive (docs/specs/std-archive.md): tar and zip read against what
+-- @std.archive (internals/specs/std-archive.md): tar and zip read against what
 -- the real tools wrote (tests/std/archive_data/, made by its make.sh,
 -- manifest.json listing each archive as Python reads it), written and read
 -- back, and extraction that hostile archives cannot escape.

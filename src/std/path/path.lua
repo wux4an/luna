@@ -1,4 +1,4 @@
--- @std.path: paths as strings, without touching the disk (docs/specs/
+-- @std.path: paths as strings, without touching the disk (internals/specs/
 -- std-path.md). Go's path/filepath semantics (clean, join, rel) with
 -- Node's rules for dot files and trailing slashes. `/` is the separator.
 

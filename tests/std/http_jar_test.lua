@@ -1,4 +1,4 @@
--- @std.http.jar (docs/specs/std-http.md, decision 18): RFC 6265's rules, the
+-- @std.http.jar (internals/specs/std-http.md, decision 18): RFC 6265's rules, the
 -- Public Suffix List, prefixes, persistence, and a client keeping a session.
 local fs = require("@std.fs")
 local client = require("@std.http.client")

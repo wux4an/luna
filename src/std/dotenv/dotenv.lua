@@ -1,4 +1,4 @@
--- @std.dotenv: `.env` files (docs/specs/std-dotenv.md), with the rules of
+-- @std.dotenv: `.env` files (internals/specs/std-dotenv.md), with the rules of
 -- docker compose and the dotenv packages: `export`, comments, single
 -- quotes (literal), double quotes (escapes, several lines) and `${VAR}`
 -- expansion from the file, then the environment.

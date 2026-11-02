@@ -103,6 +103,6 @@ as `luna run`.
    every byte up to 32 as whitespace, so `"[\1]"` used to decode. JSON only
    allows space, `\t`, `\n` and `\r`, and never an unescaped control
    character, so any other byte below 0x20 is an error at its position.
-9. Errors carry the code `"invalid"` (docs/specs/std-conventions.md). A
+9. Errors carry the code `"invalid"` (internals/specs/std-conventions.md). A
    byte that is not printable is shown in hex (`unexpected byte 0x80`;
    Lua 5.1's `lua_pushfstring` has no `%x`, which used to print `0x%x`).

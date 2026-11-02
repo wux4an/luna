@@ -1,5 +1,5 @@
 -- luna.cmd.diagnostics.render: rustc's layout for every diagnostic luna
--- prints (docs/specs/luna-lint.md), and its short and JSON forms.
+-- prints (internals/specs/luna-lint.md), and its short and JSON forms.
 local fs = require("@std.fs")
 local json = require("@std.json")
 local test = require("@std.test")

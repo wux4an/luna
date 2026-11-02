@@ -1,4 +1,4 @@
--- @std.http's authentication middlewares (docs/specs/std-http.md,
+-- @std.http's authentication middlewares (internals/specs/std-http.md,
 -- "Middleware"): basic_auth, key_auth, jwt (and jwt_sign), session and its
 -- stores, flash. Secrets are compared in constant time. Internal: the API
 -- is @std.http.middleware.

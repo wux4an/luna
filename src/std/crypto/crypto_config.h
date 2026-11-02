@@ -18,7 +18,7 @@
 #ifndef PSA_CRYPTO_CONFIG_H
 #define PSA_CRYPTO_CONFIG_H
 
-/* TF-PSA-Crypto's configuration for @std.crypto (docs/specs/std-crypto.md).
+/* TF-PSA-Crypto's configuration for @std.crypto (internals/specs/std-crypto.md).
  * scripts/deps.lock copies this file over the library's
  * psa/crypto_config.h. Only what @std.crypto uses is enabled, so binaries
  * that use the module carry nothing else; every option not listed here is
@@ -123,6 +123,6 @@
 #define MBEDTLS_HAVE_TIME_DATE
 
 /* Thread-safe: async.thread may use @std.crypto from several threads
- * (docs/specs/std-async.md, decision 27). */
+ * (internals/specs/std-async.md, decision 27). */
 #define MBEDTLS_THREADING_C
 #define MBEDTLS_THREADING_PTHREAD

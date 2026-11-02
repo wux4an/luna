@@ -1,4 +1,4 @@
--- `luna run --watch [--clear] [file] [-- args...]` (docs/specs/run-watch.md).
+-- `luna run --watch [--clear] [file] [-- args...]` (internals/specs/run-watch.md).
 -- Runs the program as `luna run` in its own process group, watches the files
 -- it loads (its load trace) and restarts it when one changes. Called by the
 -- run command (luna.cmd.run) with its options.

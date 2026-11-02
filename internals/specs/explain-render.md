@@ -4,7 +4,7 @@ Status: **implemented** (2026-10-19). Plan: [`tasks/explain-render/`](../../task
 
 ## Objective
 
-The explanations of the registry (docs/specs/luna-lint.md) are Markdown.
+The explanations of the registry (internals/specs/luna-lint.md) are Markdown.
 On a terminal, `luna --explain <code>` shows them as a document, in the
 spirit of charm's glow, instead of the Markdown source:
 

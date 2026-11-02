@@ -1,4 +1,4 @@
--- luna doc --coverage (docs/specs/luna-doc.md): per module, the public
+-- luna doc --coverage (internals/specs/luna-doc.md): per module, the public
 -- items with docs and the functions with an example.
 local env = require("@std.env")
 local process = require("@std.process")
