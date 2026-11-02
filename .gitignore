@@ -49,6 +49,6 @@ package-lock.json
 !/tests/build/
 !/src/cmd/doc/
 !/tests/doc/
-!/tasks/doc/
+!/tasks/archive/doc/
 # Generated from CLDR by scripts/xmake/cldr.lua.
 /src/std/i18n/internal/plural.lua

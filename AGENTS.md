@@ -48,7 +48,8 @@ in [`tasks/roadmap.md`](tasks/roadmap.md).
 | `luna lint` (LuaLS + luna's lints, Clippy's groups, `[lint]`, `--fix`, cache) and the middleware (`luna build` refuses error-level lints; failing `run`/`test` explained) | ✅ done |
 | `luna fmt` (EmmyLuaCodeStyle inside LuaLS, one process, to a fixed point; `[fmt]` for any option; `--check`, `-`; `.editorconfig`; sorted requires) | ✅ done |
 | `luna lsp` (LuaLS behind luna: lint's codes and levels live, fmt's formatting, `--fix` as quick fixes, `Luna.toml` followed; `@std.template` files; docs/editors.md) | ✅ done |
-| `luna doc`, `add`, `tidy`, `task`; templates | ❌ spec below (doc on LuaLS: tasks/tools-map.md) |
+| `luna doc` (a static site on LuaLS's model: search, guides, sources, Markdown and `llms.txt`; the terminal; doctests in `luna test`, `--check`, `--fix`; the `doc` lints, `--annotate`; Topics, re-exports, inventories; `--serve`, `--coverage`) | ✅ done |
+| `luna add`, `tidy`, `task`; templates | ❌ spec below |
 | `@std` round 4 base: `async` (tasks, groups, scopes, channels, select, threads; waits through pcall/coroutines; `time.sleep`, `process`, `fs.watch`, `tty`, signals wait through it) | ✅ done |
 | `@std` round 4: `net` (TCP, Unix streams and datagrams, UDP and multicast, DNS on core threads, IP/CIDR, interfaces), `url` (WHATWG URL Standard), `tls` (Mbed TLS 4.1 in crypto's core), `compress` (zlib, brotli, zstd) | ✅ done |
 | `@std` round 4: `http` (`.server`, `.client`, `.middleware`, `.acme`, `.jar`; HTTP/1.1 over llhttp, HTTP/2 over nghttp2, WebSocket, SSE, workers, ACME) | ✅ done |
@@ -107,6 +108,8 @@ src/cmd/                the command line, and nothing about it elsewhere (docs/s
   lint/                 luna lint: levels, engine (LuaLS -> luna's codes), fix, middleware
   explain/              `luna --explain <code|name>` (a flag of luna, not a command)
   fmt/                  luna fmt: style (the default, [fmt], .editorconfig), format (drives LuaLS), requires
+  doc/                  luna doc: model (LuaLS's raw model, src/luals/doc.lua), comments, markdown, terminal, export,
+                        html + site (site/: views, css, js), doctest + check, lints, uses, links, coverage, serve
   lsp/                  luna lsp: rpc (framing), proxy (the messages luna changes), workspace (Luna.toml,
                         settings), documents (open texts), format, templates (.lt); lsp.lua runs both ways
                         every src/cmd/**.lua is embedded as luna.cmd.<path> (<dir>/<dir>.lua -> luna.cmd.<dir>)
@@ -121,7 +124,7 @@ src/std/int64.h         @std.int64's C API (push, test, format), header-only, fo
 src/std/glob.h          the glob matcher of @std.pattern, fs.glob and @std.embed, header-only
 src/luals/              luna's files for LuaLS, installed in its luna/: plugin.lua (`std.x` requires,
                         luna's lints, templates through OnSetText), lint.lua (what they share),
-                        diagnostics/<name>.lua, format.lua (luna fmt)
+                        diagnostics/<name>.lua, format.lua (luna fmt), doc.lua (luna doc's export script)
 src/std/<name>/         one @std module: <name>.lua (code, or ---@meta stub if native),
                         native.c (luaopen_std_<name>, or luaopen_std_<name>_native for the
                         core of a mixed module), deps/<lib>/ (fetched: scripts/deps.lock),
@@ -159,6 +162,7 @@ tests/lint/             error codes of luna run (errors_test), luna lint (lint_t
                         fix/<code>.lua and its .fixed.lua (luna lint --fix)
 tests/fmt/              luna fmt (fmt_test), and the repository in luna's style (repo_test)
 tests/lsp/              luna lsp, driven by an LSP client of its own (lib/client.lua, deadlines on every read)
+tests/doc/              luna doc: model, terminal, export, site, search, doctests (fixtures/doctests), lints, --serve
 tests/project/          run.sh: unit/config_test.lua, init.sh (luna init), build.sh (project build/run)
 deps/                   Lua 5.1.5 and argparse, fetched (scripts/deps.lock) — do not modify
 docs/compiler.md        compiler architecture, decisions and rationale
@@ -370,7 +374,7 @@ the old code.
 | `luna run [--watch [--clear]] [file] [-- args]` | Run a script, or the project entry; `--watch` restarts it when a file it loaded changes (done) |
 | `luna build [file] [-t os/arch]… [-O speed\|size\|debug] [-o out] [-q]` | Standalone static binaries, file or project mode (done for Linux; default `-O speed`) |
 | `luna test [paths…] [--filter p] [-j N] [--timeout S] [--watch [--clear]] [--update-snapshots] [--bench]` | Discover and run `@std.test` files, one process per file; `--watch` re-runs the affected ones; `--bench` runs the benchmarks (done) |
-| `luna doc [file] [--html] [--serve] [--out]` | Docs from LuaLS annotations (`---@class`, `---@param`…) |
+| `luna doc [name] [-o dir] [--format md\|json] [--check\|--fix] [--annotate] [--coverage] [--serve [--port N]] [--private]` | Docs from LuaLS annotations: the project's site, one name in the terminal, `@std`'s reference; examples are doctests (done) |
 | `luna fmt [paths…] [--check]`, `luna fmt -` | Format Lua in luna's style, `[fmt]` over it (done) |
 | `luna lint [paths…] [-W/-A/-D x]… [--format pretty\|short\|json] [--list] [--fix]` | Lint Lua sources: LuaLS's checks and luna's own, Clippy's groups (done) |
 | `luna --explain <code\|name>` | What a code means, an example and its fix (done) |
@@ -977,3 +981,28 @@ build report are done (docs/specs/build-project.md).
 - `luna fmt` refuses a file Lua 5.1 does not compile (E0901), even when
   EmmyLuaCodeStyle formats it: it drops what follows an unclosed string.
   Lua for xmake (5.4) that luna fmt checks is written for 5.1 too.
+- `luna doc`'s model comes from LuaLS's `--doc` with luna's export script
+  (`src/luals/doc.lua`, `Lua.docScriptPath`), cached by content like the
+  lints; comments are read from the files by luna (`luna.cmd.doc.comments`).
+  A module's class named like it (`---@class std.fs`) is its table, not a
+  type; items are unique by path.
+- A file's doctests are one @std.test program with the file's lines
+  (`luna.cmd.doc.doctest`): code on its own lines, the test on the
+  fences, so errors carry the comment's `file:line`. luna test runs it
+  with `--doc` under the file's chunkname, in an empty temporary
+  directory (an example never writes into the project). `# ` lines run
+  but are not shown; `print(x) -->` compares what print writes; an
+  ellipsis (…) after `-->` is not checked.
+- Every example of @std is a passing doctest (`luna doc @std --check`,
+  tests/doc): a new one that needs a context gets `# ` lines that make
+  it, and one that needs the network, a terminal, a host program, a
+  project's files or a server is ```` ```lua no-run ````.
+- The doc lints are two kinds: luna's LuaLS diagnostics (L8050+, run
+  whatever their level, dropped by luna at `allow`) and the model's
+  (L80xx, `model = true` in the registry: never passed to LuaLS as a
+  status). A fix may add lines above a line (`fix_insert`), in lint
+  --fix, `--annotate` and the editor alike.
+- The site's assets (`src/cmd/doc/site/`, fonts from deps.lock) are
+  mirrored by xmake into `lib/luna/doc/`; the search index and the
+  inventory are JavaScript loaded by `<script>`, so a site works from
+  `file://`. The Lua colours are Lite XL's default theme.
