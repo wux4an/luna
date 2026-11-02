@@ -41,6 +41,7 @@ return {
   ["Fields"] = "Campi",
   ["Format Lua code in luna's style (Luna.toml's [fmt])"] =
   "Formatta il codice Lua nello stile di luna ([fmt] di Luna.toml)",
+  ["Found in the code"] = "Nel codice",
   ["Functions"] = "Funzioni",
   ["Generate the index of a static library"] = "Genera l'indice di una libreria statica",
   ["Guides"] = "Guide",
@@ -54,6 +55,7 @@ return {
   "LuaLS non è installato in {path} (compila luna con xmake)",
   ["LuaLS's report cannot be read: {message}"] = "report di LuaLS illeggibile: {message}",
   ["Markdown, one file per module, in [doc] output"] = "Markdown, un file per modulo, in [doc] output",
+  ["Mentioned in:"] = "Citato in:",
   ["Menu"] = "Menu",
   ["Metamethods"] = "Metametodi",
   ["Methods"] = "Metodi",
