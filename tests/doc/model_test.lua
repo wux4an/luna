@@ -65,3 +65,19 @@ test("@std's sources: module names as luna gives them, internal parts and deps l
   local _, fs_module = model.find(m, "@std.fs")
   test.eq(fs_module.file, "fs/fs.lua")
 end)
+
+test("a fun(...) type is a function: its parameters, optional ones and its returns", function()
+  local f = model.fun_type("fun(data: string, opts?: { level: integer }):string")
+  test.eq(f.args, { { name = "data", type = "string" }, { name = "opts", type = "{ level: integer }?" } })
+  test.eq(f.returns, { { type = "string" } })
+  test.eq(f.label, "function (data: string, opts?: { level: integer })\n  -> string")
+  test.eq(model.fun_type("fun()").args, {})
+  test.eq(model.fun_type("fun(...: any): a, b").returns, { { type = "a" }, { type = "b" } })
+  test.eq(model.fun_type("string"), nil)
+  -- In @std, brotli's functions are functions.
+  local m = assert(model.std())
+  local _, compress = model.find(m, "@std.compress.brotli.compress")
+  test.eq(compress.kind, "function")
+  test.ok(compress.signature.label:find("function @std.compress.brotli.compress(data: string", 1, true),
+    compress.signature.label)
+end)

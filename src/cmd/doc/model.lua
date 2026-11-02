@@ -176,6 +176,70 @@ local function span(block, first)
   return { first, first + #block - 1 }
 end
 
+-- The parts of `text` split at its top-level commas (brackets, braces,
+-- parentheses and angle brackets nest).
+local function top_level(text)
+  local parts, depth, start = {}, 0, 1
+  for i = 1, #text do
+    local c = text:sub(i, i)
+    if c == "(" or c == "{" or c == "[" or c == "<" then
+      depth = depth + 1
+    elseif c == ")" or c == "}" or c == "]" or c == ">" then
+      depth = depth - 1
+    elseif c == "," and depth == 0 then
+      parts[#parts + 1] = text:sub(start, i - 1)
+      start = i + 1
+    end
+  end
+  parts[#parts + 1] = text:sub(start)
+  for i, part in ipairs(parts) do parts[i] = part:gsub("^%s+", ""):gsub("%s+$", "") end
+  if #parts == 1 and parts[1] == "" then return {} end
+  return parts
+end
+
+---A function type (`fun(data: string, opts?: {level: integer}): string`)
+---as the raw model's function (`{args, returns, label}`), or nil when
+---`text` is no such type.
+---@param text string?
+---@return table?
+function model.fun_type(text)
+  if type(text) ~= "string" or not text:match("^fun%(") then return nil end
+  local depth, close = 0, nil
+  for i = 4, #text do
+    local c = text:sub(i, i)
+    if c == "(" or c == "{" or c == "[" or c == "<" then depth = depth + 1 end
+    if c == ")" or c == "}" or c == "]" or c == ">" then depth = depth - 1 end
+    if depth == 0 then
+      close = i
+      break
+    end
+  end
+  if not close then return nil end
+  local args, returns = {}, {}
+  for _, part in ipairs(top_level(text:sub(5, close - 1))) do
+    local name, optional, kind = part:match("^([%a_][%w_]*)(%??)%s*:%s*(.+)$")
+    if not name then name, optional, kind = part:match("^(%.%.%.)(%??)%s*:?%s*(.*)$") end
+    if name then
+      args[#args + 1] = { name = name, type = (kind ~= "" and kind or "any") .. (optional == "?" and "?" or ""),
+        shown = name .. optional .. ": " .. (kind ~= "" and kind or "any") }
+    end
+  end
+  local rest = text:sub(close + 1):match("^%s*:%s*(.+)$")
+  for _, part in ipairs(rest and top_level(rest) or {}) do returns[#returns + 1] = { type = part } end
+  local shown = {}
+  for i, a in ipairs(args) do
+    shown[i] = a.shown
+    a.shown = nil
+  end
+  local out = {}
+  for i, r in ipairs(returns) do out[i] = r.type end
+  return {
+    args = args,
+    returns = returns,
+    label = "function (" .. table.concat(shown, ", ") .. ")" .. (#out > 0 and "\n  -> " .. table.concat(out, ", ") or ""),
+  }
+end
+
 -- An item of a module or a type, from a raw field.
 local function item_of(field, owner, sep, root, lines_of, own_class)
   local file = field.file
@@ -199,7 +263,17 @@ local function item_of(field, owner, sep, root, lines_of, own_class)
   local doc = comments.parse(block)
   -- A `---@field`'s docs are the rest of its line.
   if field.kind == "doc.field" then doc = comments.parse({ field.doc or "" }) end
-  local kind = field.func and (field.kind == "setmethod" and "method" or "function")
+  -- A value or field typed `fun(...)` is a function (one whose first
+  -- parameter is `self`, a method).
+  local func = field.func
+  if not func then
+    func = model.fun_type(field.type)
+    if func and func.args[1] and func.args[1].name == "self" then
+      field = setmetatable({ kind = "setmethod" }, { __index = field })
+      func.label = func.label:gsub("%(self: [^,)]*,? ?", "(", 1)
+    end
+  end
+  local kind = func and (field.kind == "setmethod" and "method" or "function")
     or (field.kind == "doc.field" and "field" or "value")
   local path = owner .. (kind == "method" and ":" or sep) .. tostring(field.name)
   local item = {
@@ -208,8 +282,8 @@ local function item_of(field, owner, sep, root, lines_of, own_class)
     kind = kind,
     file = relative(root, file),
     line = field.line,
-    type = not field.func and field.type or nil,
-    signature = signature(field.func, doc, path, kind),
+    type = not func and field.type or nil,
+    signature = signature(func, doc, path, kind),
     private = is_private(field.name, field.visible, doc) or nil,
     deprecated = field.deprecated or nil,
     doc_lines = field.kind ~= "doc.field" and span(block, first) or nil,
