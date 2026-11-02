@@ -69,6 +69,8 @@ local function meta_line(kind, thing)
   if thing.since then parts[#parts + 1] = t("since {version}", { version = thing.since }) end
   if thing.file then parts[#parts + 1] = thing.file .. (thing.line and ":" .. thing.line or "") end
   if thing.doc_from then parts[#parts + 1] = t("docs from {type}", { type = thing.doc_from }) end
+  if thing.version then parts[#parts + 1] = t("Lua {versions}", { versions = thing.version }) end
+  if thing.generics then parts[#parts + 1] = "<" .. table.concat(thing.generics, ", ") .. ">" end
   return "*" .. table.concat(parts, " · ") .. "*"
 end
 
@@ -137,13 +139,22 @@ end
 ---@param item table
 ---@param link? fun(path: string): string?
 ---@param level? integer
+---@param root? string the project's root, for its `---@example` files
 ---@return string
-function md.item(item, link, level)
+function md.item(item, link, level, root)
   local h = ("#"):rep(level or 1)
   local out = { h .. " " .. code(item.path), meta_line(kind_name(item.kind), item) }
   if item.signature then out[#out + 1] = signature_block(item.signature) end
+  if item.signature and item.signature.overloads then
+    out[#out + 1] = "```lua\n" .. table.concat(item.signature.overloads, "\n") .. "\n```"
+  end
   if item.type then out[#out + 1] = code(item.type) end
   if item.doc ~= "" then out[#out + 1] = with_links(item.doc, item.links, link) end
+  -- Its ---@example files, as they are.
+  for _, file in ipairs(item.examples or {}) do
+    local text = root and require("@std.fs").read(root .. "/" .. file)
+    if text then out[#out + 1] = code(file) .. "\n\n```lua\n" .. text:gsub("\n$", "") .. "\n```" end
+  end
   if item.signature then signature_sections(item.signature, out, h .. "#") end
   notes(item, out, link)
   return table.concat(out, "\n\n") .. "\n"
@@ -237,6 +248,21 @@ function md.type(ty, link)
   end
   if ty.alias then out[#out + 1] = "```lua\n" .. ty.alias .. "\n```" end
   if ty.doc ~= "" then out[#out + 1] = with_links(ty.doc, ty.links, link) end
+  if ty.values then
+    local list = {}
+    for i, v in ipairs(ty.values) do
+      list[i] = "- " .. code(v.name and (v.name .. (v.value and " = " .. v.value or "")) or v.value or "")
+        .. (v.doc and " — " .. v.doc or "")
+    end
+    out[#out + 1] = "## " .. t("Values")
+    out[#out + 1] = table.concat(list, "\n")
+  end
+  if ty.operators then
+    local list = {}
+    for i, operator in ipairs(ty.operators) do list[i] = "- " .. code(operator) end
+    out[#out + 1] = "## " .. t("Operators")
+    out[#out + 1] = table.concat(list, "\n")
+  end
   local fields = {}
   for _, f in ipairs(ty.fields) do
     if not f.private then

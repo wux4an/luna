@@ -945,7 +945,7 @@ end
 ---whole of it, DNS included. `nil, message, code` (`refused`, `timeout`,
 ---`not_found`, `unreachable`, `invalid`…).
 ---
----```lua
+---```lua no-run
 ---local conn = assert(net.tcp.connect("example.com", 80, {timeout = 5}))
 ---```
 ---@param host string
@@ -1000,7 +1000,7 @@ end
 ---has IPv6) and `port` (0: any; `server:address()` says which). Options:
 ---`backlog` (128), `reuse_port`, `v6_only`.
 ---
----```lua
+---```lua no-run
 ---local server = assert(net.tcp.listen("*", 8080))
 ---local conn = assert(server:accept())
 ---```
@@ -1062,7 +1062,7 @@ end
 ---supervisor's `process.spawn({files = …})`, or systemd's LISTEN_FDS, which
 ---start at 3). The server owns it from then on.
 ---
----```lua
+---```lua no-run
 ---local server = assert(net.tcp.from_fd(3))
 ---```
 ---@param fd integer
@@ -1310,7 +1310,7 @@ end
 ---abstract namespace. `nil, message, code` (`not_found`, `refused`,
 ---`busy`: the server's backlog is full).
 ---
----```lua
+---```lua no-run
 ---local conn = assert(net.unix.connect("/run/app.sock"))
 ---```
 ---@param path string
@@ -1342,7 +1342,7 @@ end
 ---namespace, no file). A stale socket file is replaced unless
 ---`opts.replace` is false.
 ---
----```lua
+---```lua no-run
 ---local server = assert(net.unix.listen("/tmp/app.sock", {mode = "660"}))
 ---```
 ---@param path string
@@ -1376,7 +1376,7 @@ end
 ---A Unix datagram socket bound to `path` (or `"@name"`), or unnamed when
 ---`path` is nil (it can send, but nobody can answer it).
 ---
----```lua
+---```lua no-run
 ---local log = assert(net.unix.bind("/tmp/log.sock"))
 ---local message, from = log:receive_from()
 ---```
@@ -1508,7 +1508,7 @@ end
 ---only its datagrams arrive). `opts.family` picks the address family of a
 ---name.
 ---
----```lua
+---```lua no-run
 ---local sock = assert(net.udp.connect("127.0.0.1", 9000))
 ---sock:send("ping")
 ---```

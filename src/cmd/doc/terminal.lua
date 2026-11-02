@@ -11,10 +11,10 @@ local terminal = {}
 
 -- The Markdown of what `entry` names in `m`.
 local function markdown_of(m, entry)
-  local kind, thing = model.find(m, entry.path)
+  local kind, thing = model.find(m, entry.path, entry.kind)
   if kind == "module" then return md.module(thing, m) end
   if kind == "type" then return md.type(thing) end
-  if kind == "item" then return md.item(thing) end
+  if kind == "item" then return md.item(thing, nil, nil, m.root) end
   return nil
 end
 

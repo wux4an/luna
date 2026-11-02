@@ -134,6 +134,9 @@ local function apply_doc(item, doc)
   item.keywords = #doc.keywords > 0 and doc.keywords or nil
   item.see = #doc.see > 0 and doc.see or nil
   item.examples = #doc.examples > 0 and doc.examples or nil
+  item.version = doc.version
+  item.generics = doc.generics and #doc.generics > 0 and doc.generics or nil
+  item.operators = doc.operators and #doc.operators > 0 and doc.operators or nil
   if doc.deprecated then item.deprecated = doc.deprecated end
 end
 
@@ -237,13 +240,21 @@ local function sort_items(list)
   end
   for i = #list, 1, -1 do list[i] = nil end
   for i, item in ipairs(keep) do list[i] = item end
-  table.sort(list, function(a, b) return tostring(a.name) < tostring(b.name) end)
+  -- (By path: a nested table's items follow it, `M.x` and `M:x` never tie.)
+  table.sort(list, function(a, b) return tostring(a.path or a.name) < tostring(b.path or b.name) end)
 end
 
 -- A type of a module (a class, an alias, an enum).
 local function type_of(raw, module_name, file, root, lines_of)
   local lines = lines_of(file)
   local block, first = comments.block(lines, raw.line or 1)
+  -- The annotation's own line and the `---` lines after it (a class's
+  -- `---@operator`s, an alias's `---|` lines) are its comment too.
+  local n = raw.line or 1
+  while lines[n] and lines[n]:match("^%s*%-%-%-") do
+    block[#block + 1] = comments.text(lines[n]) or ""
+    n = n + 1
+  end
   local doc = comments.parse(block)
   local t = {
     name = raw.name,
@@ -259,6 +270,19 @@ local function type_of(raw, module_name, file, root, lines_of)
     metamethods = {},
   }
   apply_doc(t, doc)
+  -- An alias's or an enum's values, each with its docs (the `# …` of an
+  -- alias's line, the comment above an enum's field).
+  if raw.values and #raw.values > 0 then
+    t.values = {}
+    for i, v in ipairs(raw.values) do
+      local text = v.doc
+      if not text and v.line and raw.kind == "enum" then
+        local above = comments.block(lines, v.line)
+        text = #above > 0 and comments.parse(above).prose or nil
+      end
+      t.values[i] = { name = v.name, value = v.value, doc = text and text ~= "" and text or nil }
+    end
+  end
   for _, field in ipairs(raw.members or {}) do
     if field.name ~= nil then
       local item = item_of(field, raw.name, ".", root, lines_of, raw.name)
@@ -372,18 +396,21 @@ function model.from_raw(raw, opts)
       if class then
         mod.kind, mod.class = "class", class
       else
-        for _, field in ipairs(rawmod.fields or {}) do
-          if field.name ~= nil then
-            local item = item_of(field, mod.name, ".", root, lines_of, nil)
-            if is_metamethod(field.name) then
-              mod.metamethods[#mod.metamethods + 1] = item
-            elseif item.kind == "function" or item.kind == "method" then
-              mod.functions[#mod.functions + 1] = item
-            else
-              mod.values[#mod.values + 1] = item
-            end
+        -- A table's own fields are the module's items under its path
+        -- (`m.sub.run`).
+        local function add_field(field, owner)
+          if field.name == nil then return end
+          local item = item_of(field, owner, ".", root, lines_of, nil)
+          if is_metamethod(field.name) then
+            mod.metamethods[#mod.metamethods + 1] = item
+          elseif item.kind == "function" or item.kind == "method" then
+            mod.functions[#mod.functions + 1] = item
+          else
+            mod.values[#mod.values + 1] = item
           end
+          for _, child in ipairs(field.fields or {}) do add_field(child, item.path) end
         end
+        for _, field in ipairs(rawmod.fields or {}) do add_field(field, mod.name) end
       end
       sort_items(mod.functions)
       sort_items(mod.values)
@@ -503,6 +530,9 @@ function model.index(m)
     end
   end
   for _, t in ipairs(m.types) do
+    -- An enum named as the field it is (`---@enum M.color` on
+    -- `M.color = {…}`): the type says more.
+    if names[t.name] and names[t.name].kind == "value" then names[t.name] = nil end
     add_std(t.name, { kind = "type", path = t.name })
     for _, list in ipairs({ t.fields, t.methods, t.metamethods }) do
       for _, item in ipairs(list) do
@@ -530,12 +560,19 @@ function model.lookup(m, name, module)
 end
 
 ---What `path` (an entry's, model.lookup's) names in `m`: its kind
----("module", "type", "item") and the module, type or item itself.
+---("module", "type", "item") and the module, type or item itself; with
+---`kind` "type", a type before an item of the same path.
 ---@param m table
 ---@param path string
+---@param kind? string
 ---@return string? kind
 ---@return table? thing
-function model.find(m, path)
+function model.find(m, path, kind)
+  if kind == "type" then
+    for _, ty in ipairs(m.types) do
+      if ty.name == path then return "type", ty end
+    end
+  end
   for _, mod in ipairs(m.modules) do
     if mod.name == path then return "module", mod end
     for _, list in ipairs({ mod.functions, mod.values, mod.metamethods }) do

@@ -745,9 +745,15 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
     docs (nested tables, one-line methods); a class declared twice is
     one type; re-exports are names; `---@example` files and
     `---@overload`s show on the site; every heading id of an item is
-    prefixed with its path; guides never share a page. Not done yet:
-    `---@enum` and `---@alias` values, `---@operator`, `---@version` and
-    `---@generic` parameters are not shown; the Markdown and the
-    terminal show neither `---@example` files nor overloads; nested
-    tables' own items are not documented; luna's L805x lints see only
-    modules that return a local table.
+    prefixed with its path; guides never share a page. Then (the same
+    day) what it had left: an alias's values (`---| v # doc`) and an
+    enum's (its table's fields, as written, with the comment above
+    each) are listed; a class's `---@operator`s too; `---@version` and
+    `---@generic` are badges; the Markdown and the terminal show
+    overloads and `---@example` files as the site does; a nested
+    table's items are the module's (`m.sub.run`, three levels down),
+    and items sort by path; an enum named as its field is found before
+    it; luna's L805x lints see modules that return a table literal or
+    `setmetatable(M, …)` and the fields of a local's table literal.
+    Nested tables made @std's `net.tcp`, `net.unix` and `net.udp`
+    examples doctests: they are `no-run` (they open sockets).

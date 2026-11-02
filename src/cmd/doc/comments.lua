@@ -97,18 +97,30 @@ local VISIBILITY = { private = true, package = true, protected = true }
 ---What a block says: `prose` (Markdown, the lines that are no
 ---annotation), `params` (by name: type, doc, optional), `returns` (type,
 ---name, doc), `since`, `keywords`, `see`, `deprecated` (its text, or
----true), `examples` (files), `overloads`, `async`, `nodiscard` and
----`visibility`.
+---true), `examples` (files), `overloads`, `operators` (a class's
+---`---@operator add(T): T`), `version` (Lua versions), `generics` (`T`,
+---`K: string`), `async`, `nodiscard` and `visibility`.
 ---@param block string[]
 ---@return table
 function comments.parse(block)
-  local doc = { params = {}, returns = {}, keywords = {}, see = {}, examples = {}, overloads = {} }
+  local doc = {
+    params = {},
+    returns = {},
+    keywords = {},
+    see = {},
+    examples = {},
+    overloads = {},
+    operators = {},
+    generics = {},
+  }
   local prose = {}
   for _, line in ipairs(block) do
     -- Lines of comments.block, or a comment's own lines.
     if line:match("^%s*%-%-") then line = text_of(line) or line end
     local tag, rest = line:match("^@(%w+)%s*(.-)%s*$")
-    if not tag then
+    if not tag and line:match("^|") then
+      -- An alias's `---| value # doc` line: one of its values, no prose.
+    elseif not tag then
       prose[#prose + 1] = line
     elseif tag == "param" then
       local name, optional, after = rest:match("^([%w_%.]+)(%??)%s+(.*)$")
@@ -136,6 +148,12 @@ function comments.parse(block)
       doc.deprecated = rest ~= "" and rest or true
     elseif tag == "overload" then
       doc.overloads[#doc.overloads + 1] = rest
+    elseif tag == "operator" then
+      doc.operators[#doc.operators + 1] = rest
+    elseif tag == "version" then
+      doc.version = rest
+    elseif tag == "generic" then
+      for name in rest:gmatch("[^,]+") do doc.generics[#doc.generics + 1] = (name:gsub("^%s+", ""):gsub("%s+$", "")) end
     elseif tag == "async" then
       doc.async = true
     elseif tag == "nodiscard" then

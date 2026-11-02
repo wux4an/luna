@@ -248,6 +248,10 @@ return {
   types = {
     {
       doc = "",
+      doc_lines = {
+        3,
+        4,
+      },
       fields = {
         {
           doc = "the person's name",
@@ -271,6 +275,10 @@ return {
     },
     {
       doc = "",
+      doc_lines = {
+        7,
+        8,
+      },
       fields = {
         {
           doc = "",
@@ -299,6 +307,39 @@ return {
       line = 7,
       metamethods = {},
       methods = {
+        {
+          doc = "Makes a user.",
+          doc_lines = {
+            12,
+            15,
+          },
+          file = "src/user.lua",
+          kind = "function",
+          line = 16,
+          name = "new",
+          path = "User.new",
+          signature = {
+            label = "function User.new(name: string, age: integer)\n  -> User",
+            params = {
+              {
+                name = "name",
+                optional = false,
+                type = "string",
+              },
+              {
+                name = "age",
+                optional = false,
+                type = "integer",
+              },
+            },
+            returns = {
+              {
+                type = "User",
+              },
+            },
+          },
+          summary = "Makes a user.",
+        },
         {
           doc = "How the user is greeted.",
           doc_lines = {
@@ -343,39 +384,6 @@ return {
             },
           },
           summary = "",
-        },
-        {
-          doc = "Makes a user.",
-          doc_lines = {
-            12,
-            15,
-          },
-          file = "src/user.lua",
-          kind = "function",
-          line = 16,
-          name = "new",
-          path = "User.new",
-          signature = {
-            label = "function User.new(name: string, age: integer)\n  -> User",
-            params = {
-              {
-                name = "name",
-                optional = false,
-                type = "string",
-              },
-              {
-                name = "age",
-                optional = false,
-                type = "integer",
-              },
-            },
-            returns = {
-              {
-                type = "User",
-              },
-            },
-          },
-          summary = "Makes a user.",
         },
       },
       module = "user",
