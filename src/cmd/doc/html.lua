@@ -33,6 +33,54 @@ function html.lua(code)
   return table.concat(out)
 end
 
+---A signature (`function m.f(x: string) -> name: integer`) as highlighted
+---HTML: Lua's tokens, and its parameters' and returns' types as `tk-type`.
+---@param label string
+---@return string
+function html.signature(label)
+  -- Lua's tokens, with plain text cut into words and the rest.
+  local tokens = {}
+  for _, token in ipairs(highlight.tokens(label)) do
+    if token[1] == "normal" or token[1] == "symbol" then
+      for word, rest in token[2]:gmatch("([%w_%.]*)([^%w_%.]*)") do
+        if word ~= "" then tokens[#tokens + 1] = { "word", word } end
+        if rest ~= "" then tokens[#tokens + 1] = { "normal", rest } end
+      end
+    else
+      tokens[#tokens + 1] = { token[1], token[2] }
+    end
+  end
+  -- A name is a type after `:` (to the next `,`, `(`, `)` or line) and
+  -- after `->`, unless a `:` follows it (a named return).
+  local in_type, pending = false, nil
+  for i, token in ipairs(tokens) do
+    local kind, text = token[1], token[2]
+    if kind == "normal" or kind == "operator" then
+      if text:find("[,()\n]") then in_type, pending = false, nil end
+      if text:find(":", 1, true) then
+        if pending then pending[1] = "normal" end
+        in_type, pending = true, nil
+      end
+      if text:find("->", 1, true) or (text:find("^>") and (tokens[i - 1] or {})[2] == "-") then
+        in_type, pending = true, nil
+      end
+    elseif kind == "word" then
+      if in_type then
+        token[1] = "type"
+        pending = token
+      else
+        token[1] = "normal"
+      end
+    end
+  end
+  local out = {}
+  for _, token in ipairs(tokens) do
+    local text = escape(token[2])
+    out[#out + 1] = token[1] == "normal" and text or ('<span class="tk-' .. token[1] .. '">' .. text .. "</span>")
+  end
+  return table.concat(out)
+end
+
 ---Lua code as highlighted HTML, one string per line (a token over
 ---several lines, a long string or comment, is closed and reopened at
 ---each line break).
