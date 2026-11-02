@@ -110,3 +110,31 @@ test("a busy port: the next one, and its own URL; a first build that fails: its 
     if not ok then error(err, 0) end
   end)
 end)
+
+test("only localhost is served: another Host gets 421", function()
+  with_copy(function(dir)
+    local port = 20000 + (env.pid() + 13) % 20000
+    local child = assert(process.spawn({ LUNA, "doc", "--serve", "--port", tostring(port) }, {
+      cwd = dir,
+      clear_env = true,
+      env = { LUNA_CACHE_DIR = os.getenv("LUNA_CACHE_DIR") },
+      stdout = "pipe",
+      stderr = "capture",
+      group = true,
+    }))
+    local ok, err = pcall(function()
+      local line = child:lines(120)()
+      local served = assert(tonumber(line and line:match("localhost:(%d+)/")), tostring(line))
+      local res = assert(client.fetch("http://127.0.0.1:" .. served .. "/greet.html",
+        { timeout = 30, headers = { Host = "evil.example.com" } }))
+      test.eq(res.status, 421)
+      test.eq(assert(client.fetch("http://127.0.0.1:" .. served .. "/greet.html", { timeout = 30 })).status, 200)
+    end)
+    child:kill("TERM")
+    if not child:wait(20) then
+      process.kill(-child.pid, "KILL")
+      child:wait()
+    end
+    if not ok then error(err, 0) end
+  end)
+end)

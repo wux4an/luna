@@ -119,7 +119,7 @@ local function guides_of(dir)
           file = rel,
           title = title,
           order = type(meta.order) == "number" and meta.order or math.huge,
-          page = "guide." .. rel:gsub("%.md$", ""):gsub("/", ".") .. ".html",
+          page = "guide." .. rel:gsub("%.md$", ""):gsub("/", "."):gsub("[^%w%._-]", "_") .. ".html",
           body = body,
         }
       end
@@ -127,8 +127,19 @@ local function guides_of(dir)
   end
   table.sort(list, function(a, b)
     if a.order ~= b.order then return a.order < b.order end
-    return a.title < b.title
+    if a.title ~= b.title then return a.title < b.title end
+    return a.file < b.file
   end)
+  -- docs/a/b.md and docs/a.b.md would share a page: the second gets -2.
+  local taken = {}
+  for _, g in ipairs(list) do
+    local page, n = g.page, 1
+    while taken[page] do
+      n = n + 1
+      page = g.page:gsub("%.html$", "-" .. n .. ".html")
+    end
+    taken[page], g.page = true, page
+  end
   return list
 end
 
@@ -185,7 +196,8 @@ site.search_rules = {
 -- The words of a text, as the search's word index keys them.
 local function words_of(text, out)
   out = out or {}
-  for word in text:lower():gmatch("[%w_]+") do
+  -- (Letters past ASCII are word letters too: "función".)
+  for word in text:lower():gmatch("[%w_\128-\255]+") do
     if #word >= 2 then out[word] = true end
   end
   return out
@@ -349,6 +361,21 @@ function site.build(m, opts)
   local mentions = uses.mentions(m, guides)
   local call_files = {}
 
+  -- An item's docs and what they show besides their prose: its
+  -- overloads, and its ---@example files.
+  local function item_markdown(item)
+    local parts = { item.doc or "" }
+    local overloads = item.signature and item.signature.overloads
+    if overloads then
+      parts[#parts + 1] = "```lua\n" .. table.concat(overloads, "\n") .. "\n```"
+    end
+    for _, file in ipairs(item.examples or {}) do
+      local text = opts.root and fs.read(opts.root .. "/" .. file)
+      if text then parts[#parts + 1] = "`" .. file .. "`\n\n```lua\n" .. text:gsub("\n$", "") .. "\n```" end
+    end
+    return table.concat(parts, "\n\n")
+  end
+
   local function card(item, scope)
     local resolve = resolver(scope)
     local badges = {}
@@ -395,7 +422,7 @@ function site.build(m, opts)
         type = item.type,
         deprecated = type(item.deprecated) == "string" and raw(html.inline(item.deprecated, { resolve = resolve }))
           or (item.deprecated and raw("") or nil),
-        doc = raw(html.render(item.doc, { resolve = resolve, heading = 3 })),
+        doc = raw(html.render(item_markdown(item), { resolve = resolve, heading = 3, id_prefix = item.path .. "-" })),
         params = item.signature and item.signature.params or {},
         returns = item.signature and item.signature.returns or {},
         errors = errors and raw(html.inline(errors)) or nil,

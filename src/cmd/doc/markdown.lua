@@ -17,6 +17,13 @@ end
 local function with_links(text, links, link)
   if not text or text == "" then return "" end
   text = require("luna.cmd.doc.doctest").hide(text)
+  -- `[text](name)`: a name of the docs gets its link, as on the site.
+  text = text:gsub("(%[[^%]]+%])%(([^)%s]+)%)", function(label, target)
+    if target:match("^%a[%w+.-]*:") or target:match("^[#./]") then return nil end
+    local path = links and links[target]
+    local href = path and link and link(path)
+    return href and label .. "(" .. href .. ")" or nil
+  end)
   return (text:gsub("%[`([^`%]]+)`%]", function(name)
     local target = links and links[name]
     local href = target and link and link(target)

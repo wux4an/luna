@@ -8,4 +8,7 @@ local M = {}
 --- ```
 function M.f() end
 
+--- [ref]: https://www.lua.org/ (a link definition)
+function M.g() end
+
 return M

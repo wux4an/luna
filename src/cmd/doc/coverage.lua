@@ -34,7 +34,9 @@ function coverage.compute(m)
       for _, ty in ipairs(m.types) do
         if ty.module == mod.name then
           count(ty, false)
-          for _, item in ipairs(ty.methods) do count(item, true) end
+          for _, item in ipairs(ty.methods) do
+            if not item.from then count(item, true) end
+          end
           for _, item in ipairs(ty.fields) do
             if not item.from then count(item, false) end
           end

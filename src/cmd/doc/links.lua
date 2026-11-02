@@ -29,7 +29,13 @@ end
 function links.parse(text)
   local body = text and text:match("^window%.lunaLinks = (%b{});%s*$")
   local ok, value = pcall(require("@std.json").decode, body or "")
-  return ok and type(value) == "table" and value or nil
+  if not ok or type(value) ~= "table" then return nil end
+  -- Only names with a page that is text: anything else is left out.
+  local names = {}
+  for name, page in pairs(value) do
+    if type(name) == "string" and type(page) == "string" then names[name] = page end
+  end
+  return names
 end
 
 ---A resolver of `[doc] links` (`{key = url}`): for a name whose first
@@ -57,7 +63,8 @@ function links.resolver(config)
       if url then return url, true end
       return nil, false
     end
-    local base = url:gsub("/?$", "/")
+    -- (In Lua 5.1 "/?$" matches twice: the slashes go, then one comes back.)
+    local base = url:gsub("/*$", "") .. "/"
     local names = inventory(key)
     if not names then return base, true end
     local page = names[rest] or names[name]

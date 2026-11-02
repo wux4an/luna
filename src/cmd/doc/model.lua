@@ -178,6 +178,17 @@ local function item_of(field, owner, sep, root, lines_of, own_class)
   local file = field.file
   local lines = lines_of(file)
   local block, first = comments.block(lines, field.line or 1)
+  -- The comment above a line that does not define this name is another
+  -- thing's: `function M.sub.run()` for `sub`, a one-line method that
+  -- sets `self.n` for `n`.
+  local text = lines[field.line or 1] or ""
+  local name = tostring(field.name):gsub("%p", "%%%0")
+  local defines = text:find("%f[%w_]" .. name .. "%s*=") or text:find("function%s+[%w_.:]*%f[%w_]" .. name .. "%s*%(")
+    or text:find("%[%s*[\"']" .. name .. "[\"']%s*%]%s*=")
+  if not field.func and text:match("^%s*local%s+function") or not field.func and text:match("^%s*function") then
+    defines = nil
+  end
+  if not defines and field.kind ~= "doc.field" then block, first = {}, field.line or 1 end
   if #block == 0 and field.func and field.func.line and field.func.line ~= field.line then
     -- `M.twice = helper`: the comment of `local function helper`.
     block, first = comments.block(lines, field.func.line)
@@ -288,6 +299,7 @@ function model.from_raw(raw, opts)
   -- `root` is for luna's own use (reading the files); --format json leaves
   -- it out, as an absolute path would break the same bytes everywhere.
   local out = { model = model.VERSION, modules = {}, types = {}, root = root }
+  local seen_types = {}
   for _, rawmod in ipairs(raw.modules) do
     local file = relative(root, rawmod.file)
     local name = opts.module_name and opts.module_name(file) or model.module_name(file, opts.dirs)
@@ -304,14 +316,18 @@ function model.from_raw(raw, opts)
         metamethods = {},
         types = {},
       }
-      local leading, leading_first = comments.leading(lines)
+      local leading, leading_first, leading_last = comments.leading(lines)
       local mod_doc = comments.parse(leading or {})
-      mod.doc_lines = leading and span(leading, leading_first)
+      mod.doc_lines = leading and { leading_first, leading_last }
       local class
       for _, rt in ipairs(rawmod.types or {}) do
         local t = type_of(rt, mod.name, rawmod.file, root, lines_of)
-        out.types[#out.types + 1] = t
-        mod.types[#mod.types + 1] = t.name
+        -- A class declared in two files is one type, the first one's.
+        if not seen_types[t.name] then
+          seen_types[t.name] = true
+          out.types[#out.types + 1] = t
+          mod.types[#mod.types + 1] = t.name
+        end
         if rt.kind == "class" and rt.name == rawmod.type then class = rt.name end
       end
       if rawmod.call then
@@ -477,6 +493,13 @@ function model.index(m)
     add_std(mod.name, { kind = "module", path = mod.name })
     for _, list in ipairs({ mod.functions, mod.values, mod.metamethods }) do
       for _, item in ipairs(list) do add_std(item.path, { kind = item.kind, path = item.path }) end
+    end
+  end
+  -- A re-export is a name of what it takes (`re.make2` is `util.make`).
+  for _, mod in ipairs(m.modules) do
+    for _, item in ipairs(mod.reexports or {}) do
+      local target = names[item.reexport] or names[mod.name .. "." .. item.reexport]
+      if target then add_std(item.path, target) end
     end
   end
   for _, t in ipairs(m.types) do

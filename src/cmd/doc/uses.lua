@@ -58,7 +58,9 @@ function uses.calls(m, root, dirs)
     if mod.kind ~= "program" and short then
       for _, item in ipairs(mod.functions) do
         local how = item.kind == "method" and (":" .. tostring(item.name)) or (short .. "." .. tostring(item.name))
-        wanted[#wanted + 1] = { path = item.path, module = mod.name, pattern = "%f[%w_.:]" .. escape(how) .. "%s*[(\"'{]" }
+        -- (A method is called on any value: `acct:deposit(`.)
+        local before = item.kind == "method" and "" or "%f[%w_.:]"
+        wanted[#wanted + 1] = { path = item.path, module = mod.name, pattern = before .. escape(how) .. "%s*[(\"'{]" }
       end
     end
   end

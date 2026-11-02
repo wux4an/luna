@@ -12,6 +12,39 @@ local doctest = {}
 
 local KINDS = { ["no-run"] = true, ignore = true, ["should-raise"] = true }
 
+-- The lines of `texts` (Lua, one per item) that start inside a long
+-- string or comment (`[[` on an earlier line).
+local function inside_long(texts)
+  local inside, line = {}, 1
+  for _, token in ipairs(require("luna.cmd.lib.highlight").tokens(table.concat(texts, "\n"))) do
+    local _, breaks = token[2]:gsub("\n", "")
+    if (token[1] == "string" or token[1] == "comment") and breaks > 0 then
+      for k = line + 1, line + breaks do inside[k] = true end
+    end
+    line = line + breaks
+  end
+  return inside
+end
+
+---Which lines of a Lua block are hidden (`# `, or a lone `#`, as
+---rustdoc's): a flag per line. A line inside a long string (Markdown or
+---TOML in `[[…]]`) is its text, never hidden.
+---@param texts string[]
+---@return boolean[]
+function doctest.hidden(texts)
+  local flags, code = {}, {}
+  for i, text in ipairs(texts) do
+    local inside = false
+    if i > 1 then
+      code[i] = ""
+      inside = inside_long(code)[i] == true
+    end
+    flags[i] = not inside and (text == "#" or text:match("^# ") ~= nil)
+    code[i] = flags[i] and text:gsub("^# ?", "") or text
+  end
+  return flags
+end
+
 ---The ```lua blocks of `texts` (a comment's lines without their `---`, or
 ---a Markdown file's lines), the first of them at line `first` of its
 ---file: `{kind, open, close, lines = {{text, line, hidden}…}}`, `kind`
@@ -27,14 +60,17 @@ function doctest.blocks(texts, first)
     if open then
       if text:match("^%s*```+%s*$") then
         open.close = line
+        -- `# ` (or a lone `#`) hides a line that still runs (rustdoc's).
+        local texts = {}
+        for k, l in ipairs(open.lines) do texts[k] = l.text end
+        for k, hidden in ipairs(doctest.hidden(texts)) do
+          if hidden then open.lines[k].text, open.lines[k].hidden = open.lines[k].text:gsub("^# ?", ""), true end
+        end
         if open.lang == "lua" then out[#out + 1] = open end
         open = nil
       else
         if text:sub(1, #open.indent) == open.indent then text = text:sub(#open.indent + 1) end
-        -- `# ` (or a lone `#`) hides a line that still runs (rustdoc's).
-        local hidden = text == "#" or text:match("^# ") ~= nil
-        if hidden then text = text:gsub("^# ?", "") end
-        open.lines[#open.lines + 1] = { text = text, line = line, hidden = hidden or nil }
+        open.lines[#open.lines + 1] = { text = text, line = line }
       end
     else
       local indent, lang, info = text:match("^(%s*)```+%s*([%w_+-]*)%s*(.-)%s*$")
@@ -65,9 +101,11 @@ end
 ---@param code string
 ---@return string
 function doctest.hide_lines(code)
-  local out = {}
-  for line in (code .. "\n"):gmatch("([^\n]*)\n") do
-    if not (line == "#" or line:match("^# ")) then out[#out + 1] = line end
+  local lines, out = {}, {}
+  for line in (code .. "\n"):gmatch("([^\n]*)\n") do lines[#lines + 1] = line end
+  local hidden = doctest.hidden(lines)
+  for i, line in ipairs(lines) do
+    if not hidden[i] then out[#out + 1] = line end
   end
   return (table.concat(out, "\n"):gsub("\n$", "")) .. (code:sub(-1) == "\n" and "\n" or "")
 end
@@ -77,20 +115,31 @@ end
 ---@param text string
 ---@return string
 function doctest.hide(text)
-  local out, lua = {}, nil
-  for line in (text .. "\n"):gmatch("([^\n]*)\n") do
-    local keep = true
-    if lua == nil then
-      local lang = line:match("^%s*```+%s*([%w_+-]*)")
-      if lang then lua = lang == "lua" end
-    elseif line:match("^%s*```+%s*$") then
-      lua = nil
-    elseif lua then
-      local body = line:gsub("^%s*", "")
-      keep = not (body == "#" or body:match("^# "))
+  local out, block, lua = {}, nil, false
+  local function flush()
+    local bodies = {}
+    for i, l in ipairs(block) do bodies[i] = l:gsub("^%s*", "") end
+    local hidden = lua and doctest.hidden(bodies) or {}
+    for i, l in ipairs(block) do
+      if not hidden[i] then out[#out + 1] = l end
     end
-    if keep then out[#out + 1] = line end
   end
+  for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+    if not block then
+      out[#out + 1] = line
+      local lang = line:match("^%s*```+%s*([%w_+-]*)")
+      if lang then block, lua = {}, lang == "lua" end
+    elseif line:match("^%s*```+%s*$") then
+      flush()
+      out[#out + 1] = line
+      block = nil
+    else
+      block[#block + 1] = line
+    end
+  end
+  if block then flush() end
+  -- (gmatch saw one more empty line than `text` has.)
+  if out[#out] == "" and text:sub(-1) ~= "\n" then out[#out] = nil end
   return table.concat(out, "\n")
 end
 
@@ -135,22 +184,6 @@ local function quote(s)
   return '"' .. text .. '"'
 end
 
--- The lines of a block that start inside a long string or comment
--- (`[[` on an earlier line): their `-->` is text, never a check.
-local function inside_long(block)
-  local code = {}
-  for i, l in ipairs(block.lines) do code[i] = l.text end
-  local inside, line = {}, 1
-  for _, token in ipairs(require("luna.cmd.lib.highlight").tokens(table.concat(code, "\n"))) do
-    local _, breaks = token[2]:gsub("\n", "")
-    if (token[1] == "string" or token[1] == "comment") and breaks > 0 then
-      for k = line + 1, line + breaks do inside[k] = true end
-    end
-    line = line + breaks
-  end
-  return inside
-end
-
 -- The block's code lines as the program's, each `-->` turned into a check
 -- (`__doc.check(pos, function() return expr end, "expected")`): an
 -- expression, `local x = expr`, or an expression that starts on an
@@ -159,7 +192,9 @@ local function translate(block, file)
   local out = {}
   for i, l in ipairs(block.lines) do out[i] = l.text end
   if block.kind == "should-raise" then return out end
-  local done, inside = {}, inside_long(block)
+  local texts = {}
+  for i, l in ipairs(block.lines) do texts[i] = l.text end
+  local done, inside = {}, inside_long(texts)
   for i, l in ipairs(block.lines) do
     local code, expected = doctest.arrow(l.text)
     if inside[i] then code = nil end
@@ -167,6 +202,8 @@ local function translate(block, file)
       local pos = quote(file .. ":" .. l.line)
       local want = quote(expected)
       local prefix, rhs = code:match("^(%s*local%s+[%a_][%w_,%s]*=%s*)(.+)$")
+      -- (`t.x = f()` and `t[1] = f()` too.)
+      if not prefix then prefix, rhs = code:match("^(%s*[%a_][%w_%.]*%b[]%s*=%s*)([^=].*)$") end
       if not prefix then prefix, rhs = code:match("^(%s*[%a_][%w_%.]*%s*=%s*)([^=].*)$") end
       local printed = code:match("^%s*print(%b())%s*$")
       if printed and compiles("return " .. printed) then
@@ -356,7 +393,9 @@ end
 function doctest.likely(root, guides)
   local function scan(dir, pattern)
     for entry in fs.walk(dir, { hidden = false }) do
-      if entry.type == "dir" and (entry.name == "dist" or entry.name == "build") then entry:skip() end
+      if entry.type == "dir" and (entry.name == "dist" or entry.name == "build" or entry.name == "deps") then
+        entry:skip()
+      end
       if entry.type == "file" and entry.name:match(pattern) then
         local text = fs.read(entry.path) or ""
         if text:find("```lua", 1, true) or text:find("@example", 1, true) then return true end
