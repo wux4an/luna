@@ -304,7 +304,10 @@ function site.build(m, opts)
     if page then return site.file_of(page) .. (page == path and "" or "#" .. path) end
     return nil
   end
-  -- A name in the docs of `scope`: the project's, then @std's.
+  -- Other sites' names ([doc] links).
+  local other_sites = require("luna.cmd.doc.links").resolver(opts.links)
+  -- A name in the docs of `scope`: the project's, then @std's, then
+  -- other sites'.
   local function resolver(scope)
     return function(name)
       local entry = model.lookup(m, name, scope)
@@ -314,7 +317,7 @@ function site.build(m, opts)
         local mod = std.path:match("^(@std%.[%w_]+)") or std.path
         return (opts.std_url:gsub("/$", "")) .. "/" .. site.file_of(mod) .. "#" .. std.path
       end
-      return nil
+      return (other_sites(name))
     end
   end
   local function source_of(thing)
@@ -772,6 +775,19 @@ function site.build(m, opts)
       files["_luna/" .. path] =
         text
     end
+  end
+
+  -- The inventory: every public name and its page, for other sites'
+  -- [doc] links (luna.cmd.doc.links).
+  do
+    if not m.names then model.index(m) end
+    local names = {}
+    for name, entry in pairs(m.names) do
+      local _, thing = model.find(m, entry.path)
+      local target = href(entry.path)
+      if target and not (thing and thing.private) then names[name] = target end
+    end
+    files["_luna/links.js"] = require("luna.cmd.doc.links").inventory_js(names)
   end
 
   -- The search page (its results come from the script).
