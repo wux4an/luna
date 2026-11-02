@@ -6,6 +6,8 @@ return {
   ["(an empty git repository)"] = "(un repositori git buit)",
   [", {n} skipped"] = ", {n} omesos",
   [", {n} todo"] = ", {n} pend.",
+  ["--check and --fix need a project (a Luna.toml here or above)"] =
+  "--check i --fix necessiten un projecte (un Luna.toml aquí o a sobre)",
   ["--clear needs --watch"] = "--clear requereix --watch",
   ["-o needs a single target ({n} given): with several, each binary is <name>-<os>-<arch>"] =
   "-o vol un sol objectiu ({n} donats): amb diversos, cada binari és <name>-<os>-<arch>",
@@ -125,6 +127,8 @@ return {
   ["exited with code {code}"] = "ha sortit amb codi {code}",
   ["exited with {how}"] = "ha sortit amb {how}",
   ["exited without reporting ({how})"] = "ha sortit sense informar ({how})",
+  ["expected an error ({text}), but there was none"] = "s'esperava un error ({text}), no n'hi ha hagut",
+  ["expected an error with {text}, got {got}"] = "s'esperava un error amb {text}, ha arribat {got}",
   ["explain an error, warning or lint code (E0101, L2050)"] = "explica un codi d'error, avís o lint (E0101, L2050)",
   ["failures:"] = "errors:",
   ["field"] = "camp",
@@ -153,6 +157,7 @@ return {
   ["link failed (see the error above)"] = "ha fallat l'enllaç (vegeu l'error)",
   ["linking {what} failed (see the error above)"] = "ha fallat l'enllaç de {what} (vegeu l'error)",
   ["list every lint: code, name, group, default level"] = "llista cada lint: codi, nom, grup, nivell",
+  ["luna doc: {count} example value(s) rewritten"] = "luna doc: {count} valor(s) d'exemple reescrits",
   ["luna doc: {count} file(s) in {dir}"] = "luna doc: {count} fitxer(s) a {dir}",
   ["luna doc: {count} page(s) in {dir}"] = "luna doc: {count} pàgina(es) a {dir}",
   ["luna fmt would change this file from this line on"] = "luna fmt canviaria aquest fitxer des d'aquesta línia",
@@ -232,6 +237,11 @@ return {
   "només les proves amb nom complet (\"grup > prova\") que segueix el patró Lua",
   ["run the benchmarks (*_bench.lua, bench_*.lua; @std.bench) instead of the tests, one file at a time"] =
   "executa els benchmarks (*_bench.lua, bench_*.lua; @std.bench) en lloc de les proves, un fitxer cada cop",
+  ["run the examples and write the values the code gives after their -->"] =
+  "executa els exemples i escriu després del --> els valors que dona el codi",
+  ["run the examples of the docs (doctests); write nothing"] =
+  "executa els exemples de la documentació (doctests); no escriu res",
+  ["run the examples of the docs, as luna test does"] = "executa els exemples de la documentació, com luna test",
   ["runtime sources missing in {path}"] = "falten les fonts del runtime a {path}",
   ["searched in:"] = "cercat a:",
   ["show each step and each compiler command"] = "mostra cada pas i cada ordre del compilador",
@@ -252,6 +262,7 @@ return {
   ["the directory name {name} is not a valid package name ([a-z][a-z0-9_-]*, at most 64 characters): use --name <name>"] =
   "el nom del directori {name} no és un nom de paquet vàlid ([a-z][a-z0-9_-]*, màxim 64 caràcters): feu servir --name <name>",
   ["the document changed while it was formatted"] = "el document ha canviat mentre es formatava",
+  ["the example should have raised an error, and it did not"] = "l'exemple havia de llançar un error i no ho ha fet",
   ["the file is read-only"] = "el fitxer és només lectura",
   ["the names of @std too"] = "i els noms de @std",
   ["the output would overwrite the input ({path}); choose another one with -o"] =

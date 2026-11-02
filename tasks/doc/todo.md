@@ -9,7 +9,7 @@
 - [x] **D6: the site** (home, guides, index, types, views, source, navigation, [doc], i18n, reproducible, file://)
 - [x] **D7: search** (JS index, names, text, signatures, aliases, ?q=)
 - [ ] Checkpoint B: the user browses the site
-- [ ] **D8: doctests** (programs, -->, kinds, luna test, --check, --fix, @example)
+- [x] **D8: doctests** (programs, -->, kinds, luna test, --check, --fix, @example)
 - [ ] **D9: doc lints and --annotate** (L80xx, group doc, editor, fixes)
 - [ ] **D10: extras** (Topics, inheritance, re-exports, found in code, mentioned in, inventories, llms.txt, --coverage)
 - [ ] **D11: --serve and --open**

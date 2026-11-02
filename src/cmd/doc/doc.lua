@@ -119,6 +119,72 @@ local function site_options(project, title, out_dir, std, is_std)
   return opts
 end
 
+-- The `-->` of `line` (a comment's line, or a guide's) given `value`,
+-- with the spacing around the arrow kept; nil when it has none.
+local function fixed_line(line, value)
+  local doctest = require("luna.cmd.doc.doctest")
+  local prefix = line:match("^%s*%-%-%-?%s?") or ""
+  local rest = line:sub(#prefix + 1)
+  local hidden = rest:match("^# ") or ""
+  rest = rest:sub(#hidden + 1)
+  local code = doctest.arrow(rest)
+  if not code then return nil end
+  local at = rest:find("-->", #code + 1, true)
+  local space = rest:match("^%s*", at + 3)
+  return prefix .. hidden .. rest:sub(1, at + 2) .. space .. value
+end
+
+-- --check and --fix: the project's doctests, through `luna test`
+-- (--doc-only). --fix then writes each value the code gave over the one
+-- its `-->` expected.
+local function run_doctests(project, fix)
+  local fs = require("@std.fs")
+  local process = require("@std.process")
+  local internal = require("luna.internal")
+  local record = fix and assert(fs.temp_file({ prefix = "luna-doc-fix-" }))
+  local result = assert(process.run({ internal.self_exe(), "test", "--doc-only" }, {
+    cwd = project.root, stdout = "inherit", stderr = "inherit", env = record and { LUNA_DOC_FIX = record } or nil,
+  }))
+  if not fix then
+    if result.code ~= 0 then os.exit(1) end
+    return
+  end
+  local changes = {}
+  for pos, value in ((fs.read(record) or "") .. ""):gmatch("([^\t\n]+)\t([^\n]*)\n") do
+    local file, line = pos:match("^(.*):(%d+)$")
+    if file then
+      changes[file] = changes[file] or {}
+      changes[file][tonumber(line)] = value
+    end
+  end
+  fs.remove(record)
+  local count = 0
+  local names = {}
+  for file in pairs(changes) do names[#names + 1] = file end
+  table.sort(names)
+  for _, file in ipairs(names) do
+    local path = project.root .. "/" .. file
+    local text = fs.read(path)
+    if text then
+      local lines, n = {}, 0
+      for line in (text .. (text:sub(-1) == "\n" and "" or "\n")):gmatch("([^\n]*)\n") do
+        n = n + 1
+        local value = changes[file][n]
+        local new = value and fixed_line(line, value)
+        if new and new ~= line then count = count + 1 end
+        lines[n] = new or line
+      end
+      local out = table.concat(lines, "\n") .. (text:sub(-1) == "\n" and "\n" or "")
+      if out ~= text then
+        local ok, err = fs.write(path, out, { atomic = true })
+        if not ok then ui.fail("doc", err, "E0001") end
+      end
+    end
+  end
+  io.stdout:write(t("luna doc: {count} example value(s) rewritten", { count = count }), "\n")
+  io.stdout:flush()
+end
+
 local function doc(options)
   local project
   local root = config.find(".")
@@ -126,6 +192,10 @@ local function doc(options)
     local err, code
     project, err, code = config.load(root)
     if not project then ui.fail("doc", err, code) end
+  end
+  if options.check or options.fix then
+    if not project then ui.fail("doc", t("--check and --fix need a project (a Luna.toml here or above)"), "E0712") end
+    return run_doctests(project, options.fix)
   end
   local private = options.private or (project and project.doc.private) or false
   local model = require("luna.cmd.doc.model")
@@ -165,11 +235,16 @@ return cli.command("doc [name]", t("Document the project from its annotated Lua 
     private = cli.flag("--private", t("also what is private (_name, ---@private, ---@package)")),
     format = cli.choice("--format", t("md (one file per module and type) or json (the model)"), { "md", "json" }),
     output = cli.string("-o, --output", t("where --format writes (a directory; - is stdout)"), { placeholder = "dir" }),
+    check = cli.flag("--check", t("run the examples of the docs (doctests); write nothing")),
+    fix = cli.flag("--fix", t("run the examples and write the values the code gives after their -->")),
   }, function(ctx)
-    doc({ name = ctx.args.name, private = ctx.flags.private, format = ctx.flags.format, output = ctx.flags.output })
+    local f = ctx.flags
+    doc({ name = ctx.args.name, private = f.private, format = f.format, output = f.output, check = f.check, fix = f.fix })
   end):arg("name", t("a module, function, type or method: greet, greet.hello, User:greeting, fs.read"))
   :example("luna doc", t("the project's site, in [doc] output (dist/doc)"))
   :example("luna doc greet.hello", t("one function, in the terminal"))
   :example("luna doc fs.read", t("the names of @std too"))
   :example("luna doc --format md", t("Markdown, one file per module, in [doc] output"))
+  :example("luna doc --check", t("run the examples of the docs, as luna test does"))
+  :exclusive("check", "fix")
   :epilog(t("Names are the project's first, then @std's. See docs/specs/luna-doc.md."))

@@ -6,6 +6,8 @@ return {
   ["(an empty git repository)"] = "(un dépôt git vide)",
   [", {n} skipped"] = ", {n} ignorés",
   [", {n} todo"] = ", {n} à f.",
+  ["--check and --fix need a project (a Luna.toml here or above)"] =
+  "--check et --fix demandent un projet (un Luna.toml ici ou au-dessus)",
   ["--clear needs --watch"] = "--clear exige --watch",
   ["-o needs a single target ({n} given): with several, each binary is <name>-<os>-<arch>"] =
   "-o veut une seule cible ({n} données) : avec plusieurs, chaque binaire est <name>-<os>-<arch>",
@@ -125,6 +127,8 @@ return {
   ["exited with code {code}"] = "terminé avec le code {code}",
   ["exited with {how}"] = "terminé avec {how}",
   ["exited without reporting ({how})"] = "terminé sans rapport ({how})",
+  ["expected an error ({text}), but there was none"] = "une erreur ({text}) était attendue, aucune",
+  ["expected an error with {text}, got {got}"] = "erreur attendue avec {text}, reçu {got}",
   ["explain an error, warning or lint code (E0101, L2050)"] = "explique un code d'erreur, d'avis, de lint (E0101, L2050)",
   ["failures:"] = "échecs :",
   ["field"] = "champ",
@@ -154,6 +158,7 @@ return {
   ["link failed (see the error above)"] = "échec du lien (voir l'erreur plus haut)",
   ["linking {what} failed (see the error above)"] = "échec du lien de {what} (voir l'erreur plus haut)",
   ["list every lint: code, name, group, default level"] = "liste chaque lint : code, nom, groupe, niveau",
+  ["luna doc: {count} example value(s) rewritten"] = "luna doc : {count} valeur(s) d'exemple réécrite(s)",
   ["luna doc: {count} file(s) in {dir}"] = "luna doc : {count} fichier(s) dans {dir}",
   ["luna doc: {count} page(s) in {dir}"] = "luna doc : {count} page(s) dans {dir}",
   ["luna fmt would change this file from this line on"] = "luna fmt changerait ce fichier à partir de cette ligne",
@@ -235,6 +240,10 @@ return {
   "seulement les tests dont le nom complet (\"groupe > test\") suit le motif Lua",
   ["run the benchmarks (*_bench.lua, bench_*.lua; @std.bench) instead of the tests, one file at a time"] =
   "lance les benchmarks (*_bench.lua, bench_*.lua ; @std.bench) au lieu des tests, un fichier à la fois",
+  ["run the examples and write the values the code gives after their -->"] =
+  "exécute les exemples et écrit après leur --> les valeurs du code",
+  ["run the examples of the docs (doctests); write nothing"] = "exécute les exemples de la doc (doctests) ; n'écrit rien",
+  ["run the examples of the docs, as luna test does"] = "exécute les exemples de la doc, comme luna test",
   ["runtime sources missing in {path}"] = "sources du runtime absentes dans {path}",
   ["searched in:"] = "cherché dans :",
   ["show each step and each compiler command"] = "montre chaque étape et chaque commande",
@@ -255,6 +264,7 @@ return {
   ["the directory name {name} is not a valid package name ([a-z][a-z0-9_-]*, at most 64 characters): use --name <name>"] =
   "le nom du dossier {name} n'est pas un nom de paquet valide ([a-z][a-z0-9_-]*, 64 caractères au plus) : utilisez --name <name>",
   ["the document changed while it was formatted"] = "le document a changé pendant le formatage",
+  ["the example should have raised an error, and it did not"] = "l'exemple devait lever une erreur, et non",
   ["the file is read-only"] = "fichier en lecture seule",
   ["the names of @std too"] = "les noms de @std aussi",
   ["the output would overwrite the input ({path}); choose another one with -o"] =

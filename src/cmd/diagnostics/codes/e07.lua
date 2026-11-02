@@ -196,4 +196,24 @@ Ask for the name as `require` gives it, or as it is written in the code:
 ```
 ]===],
   },
+  {
+    code = "E0712",
+    name = "doc-needs-project",
+    summary = "luna doc --check or --fix outside a project",
+    explain = [===[
+The doctests run in a project, as `luna test` runs its tests: the
+examples `require` the project's modules. There is no `Luna.toml` in
+this directory or above it.
+
+```lua
+-- cd /tmp && luna doc --check
+```
+
+Run it in the project, or create one with `luna init`:
+
+```lua
+-- cd greeter && luna doc --check
+```
+]===],
+  },
 }

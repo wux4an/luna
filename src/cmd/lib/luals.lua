@@ -30,10 +30,17 @@ end
 
 -- A fresh directory for one run under luna's cache (unique, never another
 -- run's), and the meta directory of this LuaLS version (LuaLS writes its
--- standard library's definitions there once).
-local function workspace(home)
-  local cache, err = require("luna.cmd.build.runtime").cache_dir()
-  if not cache then return nil, err end
+-- standard library's definitions there once). Without a cache (no HOME),
+-- `temporary` lets a temporary directory hold both, gone with the run
+-- (luna doc's model, which luna test needs for the doctests).
+local function workspace(home, temporary)
+  local cache, cache_err = require("luna.cmd.build.runtime").cache_dir()
+  if not cache and not temporary then return nil, cache_err end
+  if not cache then
+    local run, err = fs.temp_dir({ prefix = "luna-luals-" })
+    if not run then return nil, err end
+    return run, run .. "/meta"
+  end
   local base = cache .. "/luals"
   local meta = base .. "/meta-" .. version_of(home)
   local ok, mkdir_err = fs.mkdir(meta, { parents = true })
@@ -398,7 +405,7 @@ function luals.doc(dir, opts)
   opts = opts or {}
   local home, err = luals.home()
   if not home then return nil, err end
-  local run, meta = workspace(home)
+  local run, meta = workspace(home, true)
   if not run then return nil, meta end
   run = fs.realpath(run) or run
   dir = fs.realpath(dir) or dir

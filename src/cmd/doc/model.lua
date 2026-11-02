@@ -137,14 +137,21 @@ local function apply_doc(item, doc)
   if doc.deprecated then item.deprecated = doc.deprecated end
 end
 
+-- The lines a comment block spans in its file (`{first, last}`), for the
+-- doctests; nil without a block.
+local function span(block, first)
+  if not block or #block == 0 then return nil end
+  return { first, first + #block - 1 }
+end
+
 -- An item of a module or a type, from a raw field.
 local function item_of(field, owner, sep, root, lines_of, own_class)
   local file = field.file
   local lines = lines_of(file)
-  local block = comments.block(lines, field.line or 1)
+  local block, first = comments.block(lines, field.line or 1)
   if #block == 0 and field.func and field.func.line and field.func.line ~= field.line then
     -- `M.twice = helper`: the comment of `local function helper`.
-    block = comments.block(lines, field.func.line)
+    block, first = comments.block(lines, field.func.line)
   end
   local doc = comments.parse(block)
   -- A `---@field`'s docs are the rest of its line.
@@ -162,6 +169,7 @@ local function item_of(field, owner, sep, root, lines_of, own_class)
     signature = signature(field.func, doc, path, kind),
     private = is_private(field.name, field.visible, doc) or nil,
     deprecated = field.deprecated or nil,
+    doc_lines = field.kind ~= "doc.field" and span(block, first) or nil,
   }
   apply_doc(item, doc)
   if field.owner and own_class and field.owner ~= own_class then item.from = field.owner end
@@ -194,7 +202,8 @@ end
 -- A type of a module (a class, an alias, an enum).
 local function type_of(raw, module_name, file, root, lines_of)
   local lines = lines_of(file)
-  local doc = comments.parse(comments.block(lines, raw.line or 1))
+  local block, first = comments.block(lines, raw.line or 1)
+  local doc = comments.parse(block)
   local t = {
     name = raw.name,
     kind = raw.kind,
@@ -203,6 +212,7 @@ local function type_of(raw, module_name, file, root, lines_of)
     line = raw.line,
     parents = raw.parents and #raw.parents > 0 and raw.parents or nil,
     alias = raw.type,
+    doc_lines = span(block, first),
     fields = {},
     methods = {},
     metamethods = {},
@@ -264,8 +274,9 @@ function model.from_raw(raw, opts)
         metamethods = {},
         types = {},
       }
-      local leading = comments.leading(lines)
+      local leading, leading_first = comments.leading(lines)
       local mod_doc = comments.parse(leading or {})
+      mod.doc_lines = leading and span(leading, leading_first)
       local class
       for _, rt in ipairs(rawmod.types or {}) do
         local t = type_of(rt, mod.name, rawmod.file, root, lines_of)
@@ -276,9 +287,9 @@ function model.from_raw(raw, opts)
       if rawmod.call then
         -- A module that is a function (or callable): its comment is the
         -- function's.
-        local block = comments.block(lines, rawmod.call.line or rawmod.line or 1)
+        local block, first = comments.block(lines, rawmod.call.line or rawmod.line or 1)
         local doc = comments.parse(block)
-        if #block > 0 and not leading then mod_doc = doc end
+        if #block > 0 and not leading then mod_doc, mod.doc_lines = doc, span(block, first) end
         mod.call = signature(rawmod.call, doc, name or file, rawmod.kind == "table" and "call" or "function")
       end
       apply_doc(mod, mod_doc)

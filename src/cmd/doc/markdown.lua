@@ -16,6 +16,7 @@ end
 -- A doc text with its `` [`name`] `` links made links (or plain code).
 local function with_links(text, links, link)
   if not text or text == "" then return "" end
+  text = require("luna.cmd.doc.doctest").hide(text)
   return (text:gsub("%[`([^`%]]+)`%]", function(name)
     local target = links and links[name]
     local href = target and link and link(target)
