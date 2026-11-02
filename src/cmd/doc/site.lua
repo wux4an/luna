@@ -440,16 +440,40 @@ function site.build(m, opts)
   -- The sidebar: the guides, the programs and the modules (a module's
   -- types are in its page's Types).
   local function nav(current)
+    -- The guides: those at the top under "Guides", each directory a
+    -- group of its own titled by its index.md, in its order (two levels).
     local guide_links, modules, programs = {}, {}, {}
+    local sections, names = {}, {}
     for _, g in ipairs(guides) do
-      guide_links[#guide_links + 1] = { href = g.page, text = g.title, current = g.page == current }
+      local link = { href = g.page, text = g.title, current = g.page == current }
+      local section = g.file:match("^([^/]+)/")
+      if section then
+        if not sections[section] then
+          sections[section] = { title = section, order = math.huge, links = {} }
+          names[#names + 1] = section
+        end
+        local s = sections[section]
+        if g.file == section .. "/index.md" then
+          s.title, s.order = g.title, g.order
+          table.insert(s.links, 1, link)
+        else
+          s.links[#s.links + 1] = link
+        end
+      else
+        guide_links[#guide_links + 1] = link
+      end
     end
+    table.sort(names, function(a, b)
+      if sections[a].order ~= sections[b].order then return sections[a].order < sections[b].order end
+      return a < b
+    end)
     for _, mod in ipairs(m.modules) do
       local list = mod.kind == "program" and programs or modules
       list[#list + 1] = { href = site.file_of(mod.name), text = mod.name, mono = true, current = mod.name == current }
     end
     local groups = {}
     if #guide_links > 0 then groups[#groups + 1] = { title = L.guides, links = guide_links } end
+    for _, name in ipairs(names) do groups[#groups + 1] = { title = sections[name].title, links = sections[name].links } end
     if #programs > 0 then groups[#groups + 1] = { title = L.programs, links = programs } end
     if #modules > 0 then groups[#groups + 1] = { title = L.modules, links = modules } end
     return groups

@@ -18,13 +18,13 @@ local QUIET = { style = true, pedantic = true, doc = true }
 ---quiet groups allowed. nil and a message (and a code) when LuaLS cannot
 ---run.
 ---@param m table
----@param opts {root: string, levels: table<string, string>, project?: table, language?: string, private?: boolean}
+---@param opts {root: string, levels: table<string, string>, project?: table, language?: string, private?: boolean, guides?: string}
 ---@return table[]? diagnostics
 ---@return string? message
 ---@return string? code
 function norun.check(m, opts)
   local cases = doctest.collect(m,
-    { root = opts.root, private = opts.private, kinds = { ["no-run"] = true }, cases = true })
+    { root = opts.root, private = opts.private, guides = opts.guides, kinds = { ["no-run"] = true }, cases = true })
   if #cases == 0 then return {} end
   local dir = assert(fs.realpath(assert(fs.temp_dir({ prefix = "luna-norun-" }))))
   -- Line 1 holds the implicit local; the block's line k is line k + 1.
