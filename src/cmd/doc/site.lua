@@ -23,7 +23,13 @@ end
 ---@param name string
 ---@return string
 function site.file_of(name)
-  return (name:gsub("^@", ""):gsub("[^%w%._-]", "_")) .. ".html"
+  local base = name:gsub("^@", ""):gsub("[^%w%._-]", "_")
+  -- A module named like a page of the site's own (`src/search.lua`) gets
+  -- a page of its own name, `search.module.html`.
+  if base == "index" or base == "all" or base == "search" or base:match("^guide%.") or base:match("^llms") then
+    base = base .. ".module"
+  end
+  return base .. ".html"
 end
 
 -- The interface's texts, in the site's language.
@@ -352,8 +358,9 @@ function site.build(m, opts)
     if item.see then
       local list = {}
       for i, s in ipairs(item.see) do
-        local url = s:match("^%a+://")
+        local url = s:match("^%a+://") and html.safe_href(s)
         local target = not url and resolve(s)
+        if target and not html.safe_href(target) then target = nil end
         list[i] = url and ('<a href="' .. html.escape(s) .. '">' .. html.escape(s) .. "</a>")
           or (target and ('<a class="mono" href="' .. html.escape(target) .. '">' .. html.escape(s) .. "</a>"))
           or ("<code>" .. html.escape(s) .. "</code>")

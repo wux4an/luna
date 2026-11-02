@@ -73,11 +73,15 @@ local function test(options)
   local function add_doctests(m, root, guides, private)
     local found = require("luna.cmd.doc.doctest").collect(m, { root = root, guides = guides, private = private })
     if #found > 0 and not doc_dir then doc_dir = assert(fs.temp_dir({ prefix = "luna-doctest-" })) end
+    -- A file luna test already runs as a test (an @example that is a test
+    -- file) stays a test.
+    local tests = {}
+    for _, f in ipairs(files) do tests[fs.absolute(f) or f] = true end
     for i, entry in ipairs(found) do
       local program = doc_dir .. "/" .. i .. ".lua"
       assert(fs.write(program, entry.program))
       local file = from_cwd(root .. "/" .. entry.file)
-      if not doc_programs[file] then
+      if not doc_programs[file] and not tests[fs.absolute(file) or file] then
         files[#files + 1] = file
         doc_programs[file], doc_names[file] = program, entry.file
       end

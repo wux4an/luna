@@ -379,6 +379,7 @@ return {
   ["{path} is already inside the project at {project}"] = "{path} ya está dentro del proyecto en {project}",
   ["{path} is not a file or a directory"] = "{path} no es un archivo ni un directorio",
   ["{path} is not luna's and says another style for: {keys}"] = "{path} no es de luna y pide otro estilo para: {keys}",
+  ["{path} leads out of the site's directory"] = "{path} sale del directorio del sitio",
   ["{path} removed"] = "{path} borrado",
   ["{path}: does not parse: left as it is"] = "{path}: no se puede leer: queda como está",
   ["{path}: formatted, it would not compile or would do something else: left as it is"] =

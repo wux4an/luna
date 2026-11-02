@@ -145,11 +145,20 @@ function html.lua_lines(code)
   return lines
 end
 
--- Whether a link's destination is safe to write.
-local function safe_href(href)
-  local scheme = href:match("^%s*([%a][%w+.-]*):")
-  return not scheme or ({ http = true, https = true, mailto = true })[scheme:lower()] == true
+---Whether a link's destination is safe to write: a path, an anchor, or
+---an http, https, mailto or file URL. Browsers drop spaces and control
+---characters from a URL (`java\tscript:` is `javascript:`), so the
+---scheme is read without them.
+---@param href string
+---@return boolean
+function html.safe_href(href)
+  local bare = href:gsub("[%z\1-\32\127]", "")
+  local scheme = bare:match("^([%a][%w+.-]*):")
+  if not scheme and bare:match("^[^/?#]*:") then return false end
+  return not scheme or ({ http = true, https = true, mailto = true, file = true })[scheme:lower()] == true
 end
+
+local safe_href = html.safe_href
 
 ---A heading's anchor: its text in lower case, words joined with `-`.
 ---@param text string
@@ -178,7 +187,7 @@ local function inlines(node, ctx, out)
       out[#out + 1] = escape(child.text:sub(1, -2))
       local href = ctx.resolve and ctx.resolve(nxt.text)
       local code = "<code>" .. escape(nxt.text) .. "</code>"
-      out[#out + 1] = href and ('<a href="' .. escape(href) .. '">' .. code .. "</a>") or code
+      out[#out + 1] = href and safe_href(href) and ('<a href="' .. escape(href) .. '">' .. code .. "</a>") or code
       -- The rest of the text after `]` goes on as text.
       node[i + 2] = { type = "text", text = after.text:sub(2) }
       i = i + 2

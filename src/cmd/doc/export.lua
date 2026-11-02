@@ -59,7 +59,10 @@ end
 
 -- A module's or a type's file name.
 local function file_of(name)
-  return (name:gsub("[^%w%._@-]", "_")) .. ".md"
+  local base = name:gsub("[^%w%._@-]", "_")
+  -- `index.md` is the overview's: a module named index gets `index.module.md`.
+  if base == "index" then base = "index.module" end
+  return base .. ".md"
 end
 
 ---The model as Markdown files: `{[name] = text}`, `index.md` (the

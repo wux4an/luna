@@ -81,6 +81,16 @@ function check.printed(pos, fn, expected)
       return
     end
   end
+  -- What print wrote is the value --fix writes (text, never quoted).
+  local path = os.getenv("LUNA_DOC_FIX")
+  if path then
+    local f = io.open(path, "a")
+    if f then
+      f:write(pos, "\t", got, "\n")
+      f:close()
+    end
+    return
+  end
   error(("%s: %s"):format(pos, t("printed {got}, expected {expected}", { got = got, expected = expected })), 0)
 end
 
@@ -144,7 +154,9 @@ function check.check(pos, fn, expected)
   end
   if not same then
     record(pos, want.n <= 1 and { n = 1, got[1] } or pack(unpack(got, 1, want.n)))
-    error(pos .. ": " .. message_of(err), 0)
+    -- luna doc --fix: every value of the block is recorded, so one run
+    -- fixes them all.
+    if not os.getenv("LUNA_DOC_FIX") then error(pos .. ": " .. message_of(err), 0) end
   end
   return unpack(got, 1, got.n)
 end

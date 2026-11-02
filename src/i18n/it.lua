@@ -377,6 +377,7 @@ return {
   ["{path} is not a file or a directory"] = "{path} non è un file né una directory",
   ["{path} is not luna's and says another style for: {keys}"] =
   "{path} non è di luna e indica un altro stile per: {keys}",
+  ["{path} leads out of the site's directory"] = "{path} esce dalla cartella del sito",
   ["{path} removed"] = "{path} rimosso",
   ["{path}: does not parse: left as it is"] = "{path}: non si legge: lasciato com'è",
   ["{path}: formatted, it would not compile or would do something else: left as it is"] =

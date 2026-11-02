@@ -66,10 +66,24 @@ local function write_site(m, dir, opts)
   for path in pairs(built.copies) do paths[#paths + 1] = path end
   table.sort(paths)
   local manifest = dir .. "/_luna/manifest.txt"
+  local made, mkdir_err = fs.mkdir(dir, { parents = true })
+  if not made and not fs.is_dir(dir) then ui.fail("doc", mkdir_err, "E0001") end
   local now = {}
   for _, path in ipairs(paths) do now[path] = true end
+  -- Only what is really inside `dir`: a path through a link out of it
+  -- (dist/doc/x -> /elsewhere) is neither removed nor written.
+  local real_dir = fs.realpath(dir)
+  local function inside(path)
+    if path:find("..", 1, true) or path:sub(1, 1) == "/" then return false end
+    local parent = (dir .. "/" .. path):match("^(.*)/[^/]*$")
+    while parent and not fs.exists(parent) do parent = parent:match("^(.*)/[^/]*$") end
+    local real = parent and fs.realpath(parent)
+    local info = fs.lstat(dir .. "/" .. path)
+    if info and info.type == "link" then return false end
+    return real ~= nil and real_dir ~= nil and (real == real_dir or real:sub(1, #real_dir + 1) == real_dir .. "/")
+  end
   for old in ((fs.read(manifest) or "") .. "\n"):gmatch("([^\n]*)\n") do
-    if old ~= "" and not now[old] and not old:find("..", 1, true) then fs.remove(dir .. "/" .. old) end
+    if old ~= "" and not now[old] and inside(old) then fs.remove(dir .. "/" .. old) end
   end
   for _, path in ipairs(paths) do
     local text = built.files[path]
@@ -79,6 +93,7 @@ local function write_site(m, dir, opts)
       if not text then ui.fail("doc", err, "E0001") end
     end
     local target = dir .. "/" .. path
+    if not inside(path) then ui.fail("doc", t("{path} leads out of the site's directory", { path = target }), "E0001") end
     if fs.read(target) ~= text then
       local ok, err = fs.write(target, text, { parents = true, atomic = true })
       if not ok then ui.fail("doc", err, "E0001") end

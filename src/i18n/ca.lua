@@ -375,6 +375,7 @@ return {
   ["{path} is not a file or a directory"] = "{path} no és un fitxer ni un directori",
   ["{path} is not luna's and says another style for: {keys}"] =
   "{path} no és de luna i demana un altre estil per a: {keys}",
+  ["{path} leads out of the site's directory"] = "{path} surt del directori del lloc",
   ["{path} removed"] = "{path} esborrat",
   ["{path}: does not parse: left as it is"] = "{path}: no es pot llegir: queda tal com és",
   ["{path}: formatted, it would not compile or would do something else: left as it is"] =
