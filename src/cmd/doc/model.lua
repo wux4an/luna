@@ -137,6 +137,35 @@ local function apply_doc(item, doc)
   if doc.deprecated then item.deprecated = doc.deprecated end
 end
 
+---A module's docs without their `# Topics` section, and its groups
+---(`{title, names}`: each `##` heading and the `` [`name`] `` of its
+---list), or nil when it has none (docs/specs/luna-doc.md, Topics).
+---@param doc string
+---@return string doc
+---@return {title: string, names: string[]}[]? topics
+function model.topics(doc)
+  local kept, topics, inside, fenced = {}, nil, false, false
+  for line in ((doc or "") .. "\n"):gmatch("([^\n]*)\n") do
+    if line:match("^%s*```") then fenced = not fenced end
+    local level, title = line:match("^(#+)%s+(.-)%s*$")
+    if fenced then level = nil end
+    if level == "#" then inside = title == "Topics" end
+    if level == "#" and inside then
+      topics = topics or {}
+    elseif inside then
+      if level == "##" then
+        topics[#topics + 1] = { title = title, names = {} }
+      elseif topics[#topics] then
+        local name = line:match("^%s*[-*]%s+%[`([^`%]]+)`%]")
+        if name then table.insert(topics[#topics].names, name) end
+      end
+    else
+      kept[#kept + 1] = line
+    end
+  end
+  return (table.concat(kept, "\n"):gsub("%s+$", "")), topics
+end
+
 -- The lines a comment block spans in its file (`{first, last}`), for the
 -- doctests; nil without a block.
 local function span(block, first)
@@ -293,6 +322,7 @@ function model.from_raw(raw, opts)
         mod.call = signature(rawmod.call, doc, name or file, rawmod.kind == "table" and "call" or "function")
       end
       apply_doc(mod, mod_doc)
+      mod.doc, mod.topics = model.topics(mod.doc)
       -- A class named as its module (`---@class greet`, @std's
       -- `---@class std.fs`) is the module's table, not a type.
       local short = name and name:match("^@std%.(.+)$")

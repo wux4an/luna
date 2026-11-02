@@ -55,6 +55,7 @@ local function labels(t)
     methods = t("Methods"),
     fields = t("Fields"),
     metamethods = t("Metamethods"),
+    other = t("Other"),
     module = t("module"),
     class = t("class"),
     alias = t("alias"),
@@ -443,9 +444,38 @@ function site.build(m, opts)
         end
       end
     end
-    group("functions", L.functions, mod.functions)
-    group("values", L.values, mod.values)
-    group("metamethods", L.metamethods, mod.metamethods)
+    if mod.topics then
+      -- The author's groups, in their order; what they leave out, in
+      -- "Other" (docs/specs/luna-doc.md, Topics).
+      local named, by_path = {}, {}
+      for _, list in ipairs({ mod.functions, mod.values, mod.metamethods }) do
+        for _, item in ipairs(list) do by_path[item.path] = item end
+      end
+      for i, topic in ipairs(mod.topics) do
+        local items = {}
+        for _, name in ipairs(topic.names) do
+          local entry = model.lookup(m, name, mod.name)
+          local item = entry and by_path[entry.path]
+          if item and not named[item] then
+            named[item] = true
+            items[#items + 1] = item
+          end
+        end
+        group("topic-" .. i, topic.title, items)
+      end
+      local other = {}
+      for _, list in ipairs({ mod.functions, mod.values, mod.metamethods }) do
+        for _, item in ipairs(list) do
+          if not named[item] then other[#other + 1] = item end
+        end
+      end
+      table.sort(other, function(a, b) return a.path < b.path end)
+      group("other", L.other, other)
+    else
+      group("functions", L.functions, mod.functions)
+      group("values", L.values, mod.values)
+      group("metamethods", L.metamethods, mod.metamethods)
+    end
     local type_rows = {}
     for _, name in ipairs(mod.types) do
       for _, ty in ipairs(m.types) do

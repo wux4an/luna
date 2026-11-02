@@ -61,6 +61,7 @@ return {
   "Els noms són primer del projecte, després de @std. Vegeu docs/specs/luna-doc.md.",
   ["Nothing matches the search."] = "Res no coincideix amb la cerca.",
   ["Nothing to document here yet."] = "Encara no hi ha res a documentar.",
+  ["Other"] = "Altres",
   ["Parameter"] = "Paràmetre",
   ["Parameters"] = "Paràmetres",
   ["Programs"] = "Programes",
@@ -94,6 +95,8 @@ return {
   ["Without an input file, builds the project (the nearest Luna.toml upwards): entry, output directory, optimization and targets come from its [build] section, and the options override them."] =
   "Sense fitxer d'entrada, compila el projecte (el Luna.toml més proper cap amunt): entrada, directori de sortida, optimització i objectius surten de la secció [build], i les opcions els substitueixen.",
   ["`{name}` ({group}): `luna --explain {code}`"] = "`{name}` ({group}): `luna --explain {code}`",
+  ["`{name}` is in the Topics of {module}, which has no such item"] =
+  "`{name}` és als Topics de {module}, que no té aquest element",
   ["`{name}` is private: the docs of a public item link to it, and it has no page"] =
   "`{name}` és privat: la documentació d'un element públic l'enllaça, i no té pàgina",
   ["`{name}` names nothing that the docs of the project or of @std know"] =
