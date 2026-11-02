@@ -484,6 +484,16 @@ function model.std(opts)
   local luals = require("luna.cmd.lib.luals")
   local home, err = luals.home()
   if not home then return nil, err, "E0002" end
+  -- In luna's own tree, @std's sources (what is edited, no rebuild
+  -- between); else the copy installed as LuaLS's library.
+  local source = model.std_source()
+  if source then
+    local raw, doc_err = luals.doc(source, {
+      paths = { "?.lua" }, std_source = source, ignore = { "deps", ".*" }, timeout = opts and opts.timeout,
+    })
+    if not raw then return nil, doc_err, "E0002" end
+    return model.from_raw(raw, { root = source, dirs = {}, module_name = model.std_source_name })
+  end
   local dir = home .. "/luna/library"
   local raw, doc_err = luals.doc(dir, { paths = { "?.lua" }, library = false, timeout = opts and opts.timeout })
   if not raw then return nil, doc_err, "E0002" end
@@ -496,6 +506,30 @@ function model.std(opts)
       return "@std." .. rest:gsub("/", ".")
     end,
   })
+end
+
+---luna's own @std sources (`src/std` next to this luna, as in its
+---repository), or nil for an installed luna.
+---@return string?
+function model.std_source()
+  local dir = fs.realpath(require("luna.internal").prefix() .. "/src/std")
+  if dir and fs.is_file(dir .. "/std.c") then return dir end
+  return nil
+end
+
+---A module's name from a file of @std's sources: `fs/fs.lua` is
+---`@std.fs`, `http/server.lua` `@std.http.server`; internal parts and
+---fetched dependencies are none.
+---@param file string relative to src/std
+---@return string?
+function model.std_source_name(file)
+  local first, rest = file:match("^([%w_]+)/(.+)%.lua$")
+  if not first or ("/" .. rest .. "/"):find("/internal/", 1, true) or ("/" .. rest):find("/deps/", 1, true)
+    or rest:match("_env$") then
+    return nil
+  end
+  if rest == first then return "@std." .. first end
+  return "@std." .. first .. "." .. rest:gsub("/", ".")
 end
 
 ---Fills `m.names`: every documented name (modules, their items, types

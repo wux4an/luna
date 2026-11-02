@@ -993,6 +993,9 @@ build report are done (docs/specs/build-project.md).
   directory (an example never writes into the project). `# ` lines run
   but are not shown; `print(x) -->` compares what print writes; an
   ellipsis (…) after `-->` is not checked.
+- In luna's tree @std's model comes from `src/std` (`model.std_source`),
+  so `luna doc` inside `src/std` (or `luna doc @std`, `--serve`) shows the
+  docs being edited without a rebuild; the site goes to `build/doc/std`.
 - Every example of @std is a passing doctest (`luna doc @std --check`,
   tests/doc): a new one that needs a context gets `# ` lines that make
   it, and one that needs the network, a terminal, a host program, a

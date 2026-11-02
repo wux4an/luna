@@ -157,3 +157,12 @@ test("a stale file behind a link out of the site is neither removed nor written 
     test.eq(kept, "keep")
   end)
 end)
+
+test("inside luna's src/std, luna doc is @std's reference, written outside the sources", function()
+  with_site(function(dir)
+    local r = doc("src/std", "-o", dir)
+    test.eq(r.code, 0, r.stderr)
+    test.ok(fs.is_file(dir .. "/std/std.fs.html"), "@std's pages")
+    test.ok(fs.is_file(dir .. "/std/source/fs/fs.lua.html"), "its sources' pages")
+  end)
+end)

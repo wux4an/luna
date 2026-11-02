@@ -322,7 +322,17 @@ local function serve_site(options, root)
   local model = require("luna.cmd.doc.model")
   local std, std_err, std_code = model.std()
   if not std then ui.fail("doc", std_err, std_code) end
+  local is_std = options.name == "@std"
   local function build()
+    if is_std then
+      -- @std's own reference, rebuilt from its sources (or its library).
+      local m, err, code = model.std()
+      if not m then return nil, err, code end
+      local broken, broken_code = uncompiled(m)
+      if broken then return nil, broken, broken_code end
+      m.private = options.private or false
+      return require("luna.cmd.doc.site").build(m, site_options(nil, "@std", "", m, true))
+    end
     local project, err, code
     if root then
       project, err, code = config.load(root)
@@ -342,7 +352,9 @@ local function serve_site(options, root)
   local function add(path, recursive)
     if fs.exists(path) then watch[#watch + 1] = { path = path, recursive = recursive } end
   end
-  if root then
+  if is_std then
+    add(model.std_source() or std.root, true)
+  elseif root then
     local project = config.load(root)
     add(root .. "/Luna.toml")
     add(root .. "/README.md")
@@ -366,6 +378,19 @@ end
 local function doc(options)
   local project
   local root = config.find(".")
+  -- Inside luna's own @std sources (src/std), `luna doc` is @std's: its
+  -- site goes to luna's build/doc/std, never into the sources.
+  do
+    local fs = require("@std.fs")
+    local source = require("luna.cmd.doc.model").std_source()
+    local cwd = fs.realpath(".")
+    if not root and source and cwd and (cwd == source or cwd:sub(1, #source + 1) == source .. "/") then
+      options.name = options.name or "@std"
+      if options.name == "@std" and not options.output and not options.format then
+        options.output = require("luna.internal").prefix() .. "/build/doc"
+      end
+    end
+  end
   -- --serve loads the project on every build: a broken Luna.toml is an
   -- error shown in the page, not the end of the server.
   if options.serve then return serve_site(options, root) end
