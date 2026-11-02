@@ -225,7 +225,8 @@ function html.node(node, ctx, out)
     end
   elseif t == "heading" then
     local level = math.min(node.level + (ctx.heading or 0), 6)
-    out[#out + 1] = ("<h%d id=\"%s\">"):format(level, escape(slug(table.concat(plain(node, {})))))
+    out[#out + 1] = ("<h%d id=\"%s\">"):format(level,
+      escape((ctx.id_prefix or "") .. slug(table.concat(plain(node, {})))))
     inlines(node, ctx, out)
     out[#out + 1] = ("</h%d>\n"):format(level)
   elseif t == "list" then
@@ -308,6 +309,7 @@ end
 ---@class luna.doc.html_options
 ---@field resolve? fun(name: string): string? the link of a name of the docs (nil: it stays code)
 ---@field heading? integer levels to shift headings by
+---@field id_prefix? string put before every heading's id (an item's path: two items' `# Errors` differ)
 
 ---Markdown as HTML (see luna.doc.html_options).
 ---@param source string

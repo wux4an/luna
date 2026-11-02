@@ -173,6 +173,7 @@ return {
   ["link failed (see the error above)"] = "ha fallat l'enllaç (vegeu l'error)",
   ["linking {what} failed (see the error above)"] = "ha fallat l'enllaç de {what} (vegeu l'error)",
   ["list every lint: code, name, group, default level"] = "llista cada lint: codi, nom, grup, nivell",
+  ["luna doc serves localhost only"] = "luna doc només serveix localhost",
   ["luna doc: serving the site at http://localhost:{port}/ (Ctrl-C stops it)"] =
   "luna doc: servint el lloc a http://localhost:{port}/ (Ctrl-C l'atura)",
   ["luna doc: {count} annotation(s) written in {files} file(s); {left} left (no type LuaLS infers)"] =

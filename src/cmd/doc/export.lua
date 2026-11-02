@@ -10,6 +10,9 @@ local export = {}
 -- Keys whose values are lists, `[]` when empty.
 local LISTS = {
   modules = true,
+  reexports = true,
+  topics = true,
+  names = true,
   types = true,
   functions = true,
   values = true,

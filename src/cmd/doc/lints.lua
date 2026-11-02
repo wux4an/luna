@@ -62,6 +62,15 @@ function lints.check(m, opts)
   if not m.names then model.index(m) end
   model.resolve_links(m)
   local other_sites = require("luna.cmd.doc.links").resolver(opts.links)
+  -- Re-exports (`re.read = fs.read`) name what they take.
+  local reexported, owner_of = {}, {}
+  for _, mod in ipairs(m.modules) do
+    owner_of[mod] = mod.name
+    for _, list in ipairs({ mod.functions, mod.values, mod.metamethods }) do
+      for _, item in ipairs(list) do owner_of[item] = mod.name end
+    end
+    for _, item in ipairs(mod.reexports or {}) do reexported[item.path] = item.reexport end
+  end
   local lines_cache = {}
   local function lines_of(file)
     if not lines_cache[file] then
@@ -73,14 +82,16 @@ function lints.check(m, opts)
   end
   local function add(thing, name, lint, message)
     local level = opts.levels[lint]
-    if level == "allow" or not thing.file or not thing.doc_lines then return end
+    -- (A ---@field's docs are on its own line.)
+    local span = thing.doc_lines or (thing.line and { thing.line, thing.line })
+    if level == "allow" or not thing.file or not span then return end
     local entry = codes.get(lint)
     local lines = lines_of(thing.file)
     local text = "[`" .. name .. "`]"
-    local line, column = position(lines, thing.doc_lines[1], thing.doc_lines[2], text)
+    local line, column = position(lines, span[1], span[2], text)
     if column == 1 and not (lines[line] or ""):find(text, 1, true) then
       text = "](" .. name .. ")"
-      line, column = position(lines, thing.doc_lines[1], thing.doc_lines[2], text)
+      line, column = position(lines, span[1], span[2], text)
     end
     out[#out + 1] = {
       file = opts.root .. "/" .. thing.file,
@@ -101,7 +112,8 @@ function lints.check(m, opts)
       local explicit = (thing.doc or ""):find("[`" .. name .. "`](", 1, true)
       if name:sub(1, 1) ~= "#" and not explicit then
         local other, is_other = other_sites(name)
-        if path == false and not lints.std_has(name) and not (is_other and other) then
+        local target = reexported[name] or reexported[(owner_of[thing] or "") .. "." .. name]
+        if path == false and not lints.std_has(target or name) and not (is_other and other) then
           add(thing, name, "broken-doc-link",
             t("`{name}` names nothing that the docs of the project or of @std know", { name = name }))
         elseif path and not thing.private then
@@ -163,8 +175,10 @@ function lints.likely(root)
       entry:skip()
     end
     if entry.type == "file" and entry.name:match("%.lua$") then
-      local text = fs.read(entry.path) or ""
-      if text:find("[`", 1, true) or text:find("](", 1, true) then return true end
+      -- Only comments: `t[i](x)` in code is no link.
+      for line in ((fs.read(entry.path) or "") .. "\n"):gmatch("([^\n]*)\n") do
+        if line:match("^%s*%-%-") and (line:find("[`", 1, true) or line:find("](", 1, true)) then return true end
+      end
     end
   end
   return false

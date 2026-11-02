@@ -146,3 +146,29 @@ test("program: a keyword module has no local, a newline in a name keeps the line
     local lines = lines_of(doctest.program("a.lua", { { name = "n", block = blocks[1] } }))
     test.eq(lines[3], "x --> 1")
   end)
+
+test("hidden lines: a # line inside a long string is text, and t[1] = f() --> v is a check", function()
+  test.eq(doctest.hidden({ "# local x = 1", "local s = [[", "# Title", "]]" }), { true, false, false, false })
+  test.eq(doctest.hide("```lua\nlocal md = [[\n# Title\n]]\n# hidden()\n```"), "```lua\nlocal md = [[\n# Title\n]]\n```")
+  local blocks = doctest.blocks({ "```lua", "t[1] = f() --> 5", "```" }, 1)
+  local lines = lines_of(doctest.program("a.lua", { { name = "n", block = blocks[1] } }))
+  test.eq(lines[2], 't[1] = __doc.check("a.lua:2", function() return f() end, "5")')
+end)
+
+test("links: one slash after a base URL, and an inventory's names are text only", function()
+  local links = require("luna.cmd.doc.links")
+  test.eq({ links.resolver({ pl = "https://x.org/Penlight/" })("pl.List") }, { "https://x.org/Penlight/", true })
+  test.eq(links.parse('window.lunaLinks = {"a":"a.html","b":{}};\n'), { a = "a.html" })
+end)
+
+test("coverage: a method a class inherits is its parent's, counted once", function()
+  local coverage = require("luna.cmd.doc.coverage")
+  local rows = coverage.compute({
+    modules = { { name = "a", kind = "table", doc = "A.", functions = {}, values = {} } },
+    types = {
+      { name = "Base", module = "a", doc = "B.", methods = { { path = "Base:d", doc = "D." } }, fields = {} },
+      { name = "Child", module = "a", doc = "C.", methods = { { path = "Child:d", doc = "D.", from = "Base" } }, fields = {} },
+    },
+  })
+  test.eq(rows[1].functions, 1)
+end)

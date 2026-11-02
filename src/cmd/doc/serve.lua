@@ -102,21 +102,51 @@ function serve.run(opts)
     return { changed = {}, all = state.err ~= before_err }
   end
   -- Tells the pages: every waiting stream gets this rebuild's news.
+  -- Each rebuild's news is kept by its number, so a stream still sending
+  -- one rebuild's news when the next ends misses none of them.
+  state.history, state.version = {}, 0
   local function announce(news)
     if #news.changed == 0 and not news.all then return end
     local event = state.event
-    state.data, state.event = json.encode({ changed = json.array(news.changed), all = news.all }), async.event()
+    state.version = state.version + 1
+    state.history[state.version] = news
+    state.history[state.version - 50] = nil
+    state.event = async.event()
     event:set()
+  end
+  -- What changed since rebuild `seen` (every page when that is too old).
+  local function since(seen)
+    local changed, set, all = {}, {}, false
+    for v = seen + 1, state.version do
+      local news = state.history[v]
+      if not news or news.all then all = true end
+      for _, page in ipairs(news and news.changed or {}) do
+        if not set[page] then set[page], changed[#changed + 1] = true, page end
+      end
+    end
+    table.sort(changed)
+    return json.encode({ changed = json.array(changed), all = all })
   end
 
   build()
   local app = server.app({ name = "luna doc" })
+  -- Only pages asked for as localhost: a page of another site that
+  -- rebinds its name to 127.0.0.1 gets nothing (the sources are served).
+  app:use(function(c, nxt)
+    local host = (c:header("Host") or ""):lower():gsub(":%d+$", "")
+    if host ~= "localhost" and host ~= "127.0.0.1" and host ~= "[::1]" then
+      return c:status(421):text(t("luna doc serves localhost only"))
+    end
+    return nxt()
+  end)
   app:get("/_luna/events", function(c)
     return c:sse(function(send)
+      local seen = state.version
       while true do
-        local event = state.event
-        event:wait()
-        if not send({ event = "reload", data = state.data }) then return end
+        if state.version == seen then state.event:wait() end
+        local now = state.version
+        if not send({ event = "reload", data = since(seen) }) then return end
+        seen = now
       end
     end, { ping = 15 })
   end)

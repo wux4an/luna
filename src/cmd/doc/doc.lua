@@ -74,7 +74,10 @@ local function write_site(m, dir, opts)
   -- (dist/doc/x -> /elsewhere) is neither removed nor written.
   local real_dir = fs.realpath(dir)
   local function inside(path)
-    if path:find("..", 1, true) or path:sub(1, 1) == "/" then return false end
+    if path:sub(1, 1) == "/" then return false end
+    for part in path:gmatch("[^/]+") do
+      if part == ".." then return false end
+    end
     local parent = (dir .. "/" .. path):match("^(.*)/[^/]*$")
     while parent and not fs.exists(parent) do parent = parent:match("^(.*)/[^/]*$") end
     local real = parent and fs.realpath(parent)
@@ -145,11 +148,14 @@ local function fixed_line(line, value)
   local rest = line:sub(#prefix + 1)
   local hidden = rest:match("^# ") or ""
   rest = rest:sub(#hidden + 1)
+  -- (A CRLF file keeps its line ends.)
+  local cr = rest:match("\r$") or ""
+  rest = rest:sub(1, #rest - #cr)
   local code = doctest.arrow(rest)
   if not code then return nil end
   local at = rest:find("-->", #code + 1, true)
   local space = rest:match("^%s*", at + 3)
-  return prefix .. hidden .. rest:sub(1, at + 2) .. space .. value
+  return prefix .. hidden .. rest:sub(1, at + 2) .. space .. value .. cr
 end
 
 -- The levels of the project's lints ([lint.levels]).
@@ -263,6 +269,25 @@ local function annotate(project, path)
   io.stdout:flush()
 end
 
+-- The first module of `m` that does not compile, as an error and its
+-- code (E01xx), or nil. LuaLS documents what it can read of such a file,
+-- so the build says it.
+local function uncompiled(m)
+  local fs = require("@std.fs")
+  local internal = require("luna.internal")
+  for _, mod in ipairs(m.modules) do
+    local text = fs.read(m.root .. "/" .. mod.file)
+    local ok, why = true, nil
+    if text then ok, why = internal.compile(text, "@" .. mod.file) end
+    if not ok then
+      local c = require("luna.cmd.diagnostics.classify").error(why, true)
+      if c then return ("%s:%d: %s"):format(c.file or mod.file, c.line or 1, c.text), c.code end
+      return why, "E0199"
+    end
+  end
+  return nil
+end
+
 -- --serve: the site rebuilt in memory on every change, and served
 -- (luna.cmd.doc.serve).
 local function serve_site(options, root)
@@ -279,19 +304,8 @@ local function serve_site(options, root)
     local m
     m, err, code = model.build({ project = project, dir = ".", language = t.language })
     if not m then return nil, err, code end
-    -- A module that does not compile is the build's error (LuaLS would
-    -- document what it could read of it).
-    local internal = require("luna.internal")
-    for _, mod in ipairs(m.modules) do
-      local text = fs.read(m.root .. "/" .. mod.file)
-      local ok, why = true, nil
-      if text then ok, why = internal.compile(text, "@" .. mod.file) end
-      if not ok then
-        local c = require("luna.cmd.diagnostics.classify").error(why, true)
-        if c then return nil, ("%s:%d: %s"):format(c.file or mod.file, c.line or 1, c.text), c.code end
-        return nil, why, "E0199"
-      end
-    end
+    local broken, broken_code = uncompiled(m)
+    if broken then return nil, broken, broken_code end
     m.private = options.private or (project and project.doc.private) or false
     local title = (project and project.package.name) or "."
     local out = (project and project.root .. "/" .. project.doc.output) or "dist/doc"
@@ -387,11 +401,16 @@ local function doc(options)
     local m = is_std and std or models[1]
     local title = is_std and "@std" or (project and project.package.name) or "."
     m.private = private
-    if not is_std then report_lints(m, project) end
+    local errors = not is_std and report_lints(m, project) or 0
     local pages = write_site(m, dir, site_options(not is_std and project or nil, title, out, std, is_std))
     io.stdout:write(t("luna doc: {count} page(s) in {dir}", {
       count = pages, dir = shown(dir) }), "\n")
     io.stdout:flush()
+    -- The site is written either way; a denied lint or a module that does
+    -- not compile is still a failure (exit code 1).
+    local broken, broken_code = uncompiled(m)
+    if broken then ui.fail("doc", broken, broken_code) end
+    if errors > 0 then os.exit(1) end
     return
   end
   local ok, err, code = terminal.show(name, { models = models, out = io.stdout })

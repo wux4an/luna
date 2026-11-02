@@ -175,6 +175,7 @@ return {
   ["link failed (see the error above)"] = "falló el enlazado (ver el error arriba)",
   ["linking {what} failed (see the error above)"] = "falló el enlazado de {what} (ver el error arriba)",
   ["list every lint: code, name, group, default level"] = "lista cada lint: código, nombre, grupo, nivel",
+  ["luna doc serves localhost only"] = "luna doc solo sirve a localhost",
   ["luna doc: serving the site at http://localhost:{port}/ (Ctrl-C stops it)"] =
   "luna doc: sirviendo el sitio en http://localhost:{port}/ (Ctrl-C lo detiene)",
   ["luna doc: {count} annotation(s) written in {files} file(s); {left} left (no type LuaLS infers)"] =

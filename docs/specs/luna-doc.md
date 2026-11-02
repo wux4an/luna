@@ -735,3 +735,19 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
     `@example` test files, `--fix` in one run, `--serve`'s port line
     and first failed build, and the generator's keyword locals,
     shebangs, newlines in names and `-->` inside long strings.
+32. After a cross-model review (2026-11-02), fixed: `luna doc` exits 1
+    on a denied lint or a module that does not compile (the site is
+    still written); `--serve` answers only `localhost` (DNS rebinding)
+    and keeps each rebuild's news; summaries stop at a code block, a
+    list or a heading; a module's comment goes past `---@diagnostic`,
+    `---@meta` and `---@module`; `# ` lines inside a long string are
+    text; a comment above a line that does not define a name is not its
+    docs (nested tables, one-line methods); a class declared twice is
+    one type; re-exports are names; `---@example` files and
+    `---@overload`s show on the site; every heading id of an item is
+    prefixed with its path; guides never share a page. Not done yet:
+    `---@enum` and `---@alias` values, `---@operator`, `---@version` and
+    `---@generic` parameters are not shown; the Markdown and the
+    terminal show neither `---@example` files nor overloads; nested
+    tables' own items are not documented; luna's L805x lints see only
+    modules that return a local table.

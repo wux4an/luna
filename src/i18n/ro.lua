@@ -175,6 +175,7 @@ return {
   ["link failed (see the error above)"] = "legarea a eșuat (vezi eroarea de sus)",
   ["linking {what} failed (see the error above)"] = "legarea {what} a eșuat (vezi eroarea de sus)",
   ["list every lint: code, name, group, default level"] = "listează fiecare lint: cod, nume, grup, nivel",
+  ["luna doc serves localhost only"] = "luna doc servește doar localhost",
   ["luna doc: serving the site at http://localhost:{port}/ (Ctrl-C stops it)"] =
   "luna doc: site servit la http://localhost:{port}/ (Ctrl-C îl oprește)",
   ["luna doc: {count} annotation(s) written in {files} file(s); {left} left (no type LuaLS infers)"] =

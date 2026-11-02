@@ -43,6 +43,7 @@ end
 ---@param lines string[]
 ---@return string[]?
 ---@return integer? first
+---@return integer? last
 function comments.leading(lines)
   local i = (lines[1] or ""):match("^#") and 2 or 1
   local first = i
@@ -50,12 +51,15 @@ function comments.leading(lines)
   while lines[i] and lines[i]:match("^%s*%-%-") do
     local text = text_of(lines[i])
     if not text then break end
-    if text:match("^@") then return nil end
-    out[#out + 1] = text
+    -- `---@diagnostic`, `---@meta` and `---@module` say nothing of a
+    -- definition: the module's comment goes on past them.
+    local tag = text:match("^@(%w+)")
+    if tag and tag ~= "diagnostic" and tag ~= "meta" and tag ~= "module" then return nil end
+    if not tag then out[#out + 1] = text end
     i = i + 1
   end
   if #out == 0 then return nil end
-  return out, first
+  return out, first, i - 1
 end
 
 -- The type at the start of `s` (balanced brackets, unions, a function's
@@ -151,14 +155,23 @@ end
 ---@return string
 function comments.summary(text)
   local paragraph = (text or ""):match("^(.-)\n%s*\n") or text or ""
-  if paragraph:match("^%s*```") then return "" end
-  paragraph = paragraph:gsub("%s*\n%s*", " "):gsub("^%s+", ""):gsub("%s+$", "")
+  -- The paragraph ends where a code block, a list or a heading starts.
+  local kept = {}
+  for line in (paragraph .. "\n"):gmatch("([^\n]*)\n") do
+    if line:match("^%s*```") or line:match("^%s*[-*+]%s") or line:match("^%s*%d+[.)]%s") or line:match("^%s*#") then
+      break
+    end
+    kept[#kept + 1] = line
+  end
+  paragraph = table.concat(kept, "\n"):gsub("%s*\n%s*", " "):gsub("^%s+", ""):gsub("%s+$", "")
   local at = 1
   while true do
     local stop = paragraph:find(".", at, true)
     if not stop then return paragraph end
+    -- A sentence ends at a full stop before a space and anything that is
+    -- not lower case (`e.g. this` goes on; `Fast. 5x faster` stops).
     local after = paragraph:sub(stop + 1, stop + 2)
-    if after == "" or after:match("^%s%u") then return paragraph:sub(1, stop) end
+    if after == "" or (after:match("^%s") and not after:match("^%s%l")) then return paragraph:sub(1, stop) end
     at = stop + 1
   end
 end

@@ -11,7 +11,8 @@ return function(uri, callback)
     local text = line.text
     if text:match("^%s*```") then
       fenced = not fenced
-    elseif not fenced and not text:match("^@") then
+    elseif not fenced and not text:match("^@") and not text:match("^%s*%[[^%]]+%]:%s") then
+      -- (`[ref]: https://…` is a link definition: CommonMark's.)
       -- Inline code is code: its URLs are left alone.
       local masked = text:gsub("`[^`]*`", function(code) return ("\0"):rep(#code) end)
       local at = 1
