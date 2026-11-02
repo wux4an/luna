@@ -1,4 +1,4 @@
--- @std.iter: lazy iterators (docs/specs/std-iter.md). An iterator wraps a
+-- @std.iter: lazy iterators (internals/specs/std-iter.md). An iterator wraps a
 -- step function that returns the next values (nil first: the end); it is
 -- callable, so it works in `for` loops. Steps are closures passing values
 -- through varargs and tail calls: no table per element.

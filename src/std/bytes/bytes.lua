@@ -1,4 +1,4 @@
--- @std.bytes: binary data (docs/specs/std-bytes.md). Lua 5.3's
+-- @std.bytes: binary data (internals/specs/std-bytes.md). Lua 5.3's
 -- `string.pack` formats, a buffer to build data and a reader to parse it,
 -- and the byte helpers strings lack. A mixed module: pack/unpack, the
 -- buffer and xor are in the native core (src/std/bytes/native.c,

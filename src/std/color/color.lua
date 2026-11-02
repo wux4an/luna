@@ -1,4 +1,4 @@
--- @std.color: colors for terminal programs (docs/specs/std-color.md).
+-- @std.color: colors for terminal programs (internals/specs/std-color.md).
 -- Color values and their math (RGB, HSL, hex, mixing, contrast), the
 -- terminal palette and downsampling, styles made once and used as
 -- functions, themes, colors that adapt to a light or dark background, and

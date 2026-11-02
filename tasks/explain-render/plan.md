@@ -1,6 +1,6 @@
 # Plan: `luna --explain` drawn on the terminal
 
-Spec: [`docs/specs/explain-render.md`](../../docs/specs/explain-render.md).
+Spec: [`internals/specs/explain-render.md`](../../internals/specs/explain-render.md).
 Side mission between lint's T8 and its checkpoint (the user, 2026-10-19).
 
 1. `luna.cmd.lib.highlight`: Lite XL's tokenizer and Lua rules, adapted.

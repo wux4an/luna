@@ -1,4 +1,4 @@
--- luna doc --serve (docs/specs/luna-doc.md): the site from memory on
+-- luna doc --serve (internals/specs/luna-doc.md): the site from memory on
 -- localhost, a reload event naming the pages a change touched, a build
 -- error at the top of every page until it is fixed, and an end on TERM.
 -- Every read has a deadline.

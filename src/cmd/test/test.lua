@@ -1,4 +1,4 @@
--- `luna test` (docs/specs/luna-test.md, docs/specs/test-robust.md): the
+-- `luna test` (internals/specs/luna-test.md, internals/specs/test-robust.md): the
 -- command and its pipeline.
 --   options (+ Luna.toml) -> files -> child processes (-j at a time, each
 --   with a timeout) -> per-file blocks in discovery order -> summary
@@ -322,7 +322,7 @@ local function test(options)
     return
   end
 
-  -- --- --watch (docs/specs/test-watch.md) ----------------------------------------------
+  -- --- --watch (internals/specs/test-watch.md) ----------------------------------------------
 
   local tty = fs.stderr:is_terminal()
   local function separator(text)

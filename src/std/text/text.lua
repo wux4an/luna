@@ -1,5 +1,5 @@
 -- @std.text: everyday string work, correct for UTF-8 and terminal columns
--- (docs/specs/std-text.md). A Lua module over @std.utf8 (width, case
+-- (internals/specs/std-text.md). A Lua module over @std.utf8 (width, case
 -- mapping, NFD).
 local utf8 = require("@std.utf8")
 

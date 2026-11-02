@@ -1,4 +1,4 @@
--- luna doc's lints (docs/specs/luna-doc.md, the doc group): the model's
+-- luna doc's lints (internals/specs/luna-doc.md, the doc group): the model's
 -- (broken-doc-link, private-doc-link) in luna doc and luna lint, the
 -- levels of doctest-failed, and `luna doc --annotate` writing the types
 -- LuaLS infers. The lints of luna's plugin have their fixtures in

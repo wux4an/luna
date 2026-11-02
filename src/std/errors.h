@@ -18,7 +18,7 @@
 #ifndef LUNA_STD_ERRORS_H
 #define LUNA_STD_ERRORS_H
 
-/* The error convention of every @std module (docs/specs/std-conventions.md):
+/* The error convention of every @std module (internals/specs/std-conventions.md):
  * an expected failure returns nil, "<func>: <message>", <code>.
  *
  * Header-only on purpose: every native module that includes it gets its own

@@ -22,7 +22,7 @@ local LUA_STDLIB = {
 
 -- @std modules that only exist inside luna. The ones that can go into a
 -- binary: those written in Lua, embedded in luna (luna.internal.embedded),
--- and the native ones installed in lib/luna/std/<name>/ (docs/specs/std.md).
+-- and the native ones installed in lib/luna/std/<name>/ (internals/specs/std.md).
 local STD_LUNA_ONLY = { cc = true }
 
 -- Is there a native @std module (or the core of a mixed one) installed in
@@ -52,9 +52,9 @@ end
 --     embeds = {{chunkname, file, dir, line, kind, patterns}, ...},  -- @std.embed declarations
 --     root = <absolute path>,  -- project root, or the entry's directory
 --     warnings = {"file:line: ...", ...}}
--- Chunknames are relative to root, like in `luna run` (docs/specs/project.md);
+-- Chunknames are relative to root, like in `luna run` (internals/specs/project.md);
 -- diagnostics name files as they were given.
---    | nil, error, code (docs/specs/luna-lint.md: E01xx for a syntax error,
+--    | nil, error, code (internals/specs/luna-lint.md: E01xx for a syntax error,
 --      E03xx for modules, E0505 for an @std.embed declaration)
 function resolve.program(entry)
   local source = fs.read(entry)
@@ -126,7 +126,7 @@ function resolve.program(entry)
   -- @std.<x>.native is the core of a mixed module, and @std.<x>.native.<part>
   -- a part of it with an entry of its own (linked only when required);
   -- @std.<x>.internal.<part> is a Lua file of a module that is not API:
-  -- only @std code may require them (docs/specs/std-conventions.md).
+  -- only @std code may require them (internals/specs/std-conventions.md).
   local function add_std(std, name, where, from_std)
     local owner = std:match("^([%w_]+)%.internal%.[%w_]+$")
     if owner and not from_std then

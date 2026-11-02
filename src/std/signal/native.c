@@ -24,7 +24,7 @@
 #include <signal.h>
 #include <string.h>
 
-/* The signals @std.signal handles (docs/specs/std-signal.md). */
+/* The signals @std.signal handles (internals/specs/std-signal.md). */
 static const struct {
     int number;
     const char *name;

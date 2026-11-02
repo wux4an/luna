@@ -1,4 +1,4 @@
--- @std.uuid: unique identifiers (docs/specs/std-uuid.md). UUID v4 and v7
+-- @std.uuid: unique identifiers (internals/specs/std-uuid.md). UUID v4 and v7
 -- (RFC 9562), parsing and validation, and ULIDs. Random bits come from the
 -- system's CSPRNG (@std.random), time from @std.time.
 local random = require("@std.random")

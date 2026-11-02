@@ -33,7 +33,7 @@
 #include "mbedtls/psa_util.h"
 #include "psa/crypto.h"
 
-/* The core of @std.crypto (docs/specs/std-crypto.md, @std.crypto.native).
+/* The core of @std.crypto (internals/specs/std-crypto.md, @std.crypto.native).
  * TF-PSA-Crypto (the PSA API of Mbed TLS 4.x) does the SHA family, HMAC,
  * HKDF, PBKDF2, ChaCha20-Poly1305, AES-GCM, ECDSA, RSA and key files;
  * Monocypher does BLAKE2b, XChaCha20-Poly1305, Ed25519 and X25519. Functions return raw bytes;

@@ -1,6 +1,6 @@
 ---@meta
 -- @std.embed: files declared in code and baked into binaries by `luna build`
--- (src/std/embed/native.c, docs/specs/std-embed.md). Under `luna run` the
+-- (src/std/embed/native.c, internals/specs/std-embed.md). Under `luna run` the
 -- same calls read the files from disk.
 --
 -- Declarations must use literal strings in the call itself, so that
@@ -53,7 +53,7 @@ function embed.file(path) end
 ---@param path string
 ---@return string? contents
 ---@return string? err
----@return string? code a stable error code (docs/specs/std-conventions.md)
+---@return string? code a stable error code (internals/specs/std-conventions.md)
 function fs:read(path) end
 
 --- Whether `path` is an embedded file or a directory that contains one.
@@ -74,7 +74,7 @@ function fs:exists(path) end
 ---@param path string
 ---@return integer? size
 ---@return string? err
----@return string? code a stable error code (docs/specs/std-conventions.md)
+---@return string? code a stable error code (internals/specs/std-conventions.md)
 function fs:size(path) end
 
 --- Entries of a directory (`""` or nil for the root), sorted by name.
@@ -88,7 +88,7 @@ function fs:size(path) end
 ---@param dir? string
 ---@return std.embed.entry[]? entries
 ---@return string? err
----@return string? code a stable error code (docs/specs/std-conventions.md)
+---@return string? code a stable error code (internals/specs/std-conventions.md)
 function fs:list(dir) end
 
 --- Every embedded file path, sorted.

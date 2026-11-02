@@ -1,4 +1,4 @@
--- `luna doc <name>` (docs/specs/luna-doc.md): one module, function, value,
+-- `luna doc <name>` (internals/specs/luna-doc.md): one module, function, value,
 -- type or method in the terminal, as `go doc` answers. The name is looked
 -- up in the project's model, then in @std's; the answer is luna doc's
 -- Markdown (luna.cmd.doc.markdown), drawn as `luna --explain` draws its

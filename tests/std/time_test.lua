@@ -1,4 +1,4 @@
--- @std.time (docs/specs/std-time.md). Duration cases from Go's time package.
+-- @std.time (internals/specs/std-time.md). Duration cases from Go's time package.
 local env = require("@std.env")
 local test = require("@std.test")
 local time = require("@std.time")

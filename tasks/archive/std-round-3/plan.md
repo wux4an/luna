@@ -1,15 +1,15 @@
 # Plan: `@std` round 3 — toolbox
 
 Map: [`std-3-toolbox.md`](../std-maps/std-3-toolbox.md). Specs:
-[`std-tablex`](../../../docs/specs/std-tablex.md), [`std-iter`](../../../docs/specs/std-iter.md),
-[`std-class`](../../../docs/specs/std-class.md), [`std-math`](../../../docs/specs/std-math.md),
-[`std-pattern`](../../../docs/specs/std-pattern.md), [`std-collections`](../../../docs/specs/std-collections.md),
-[`std-schema`](../../../docs/specs/std-schema.md), [`std-serialize`](../../../docs/specs/std-serialize.md),
-[`std-datetime`](../../../docs/specs/std-datetime.md), [`std-peg`](../../../docs/specs/std-peg.md),
-[`std-regex`](../../../docs/specs/std-regex.md), [`std-signal`](../../../docs/specs/std-signal.md),
-[`std-tty`](../../../docs/specs/std-tty.md), [`std-log`](../../../docs/specs/std-log.md),
-[`std-cli`](../../../docs/specs/std-cli.md), [`std-test-plus`](../../../docs/specs/std-test-plus.md),
-[`std-bench`](../../../docs/specs/std-bench.md). Tasks: [`todo.md`](todo.md).
+[`std-tablex`](../../../internals/specs/std-tablex.md), [`std-iter`](../../../internals/specs/std-iter.md),
+[`std-class`](../../../internals/specs/std-class.md), [`std-math`](../../../internals/specs/std-math.md),
+[`std-pattern`](../../../internals/specs/std-pattern.md), [`std-collections`](../../../internals/specs/std-collections.md),
+[`std-schema`](../../../internals/specs/std-schema.md), [`std-serialize`](../../../internals/specs/std-serialize.md),
+[`std-datetime`](../../../internals/specs/std-datetime.md), [`std-peg`](../../../internals/specs/std-peg.md),
+[`std-regex`](../../../internals/specs/std-regex.md), [`std-signal`](../../../internals/specs/std-signal.md),
+[`std-tty`](../../../internals/specs/std-tty.md), [`std-log`](../../../internals/specs/std-log.md),
+[`std-cli`](../../../internals/specs/std-cli.md), [`std-test-plus`](../../../internals/specs/std-test-plus.md),
+[`std-bench`](../../../internals/specs/std-bench.md). Tasks: [`todo.md`](todo.md).
 
 ## Architecture decisions
 

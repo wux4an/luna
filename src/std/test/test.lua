@@ -1,4 +1,4 @@
--- @std.test: tests in Lua (docs/specs/luna-test.md). Each test runs when
+-- @std.test: tests in Lua (internals/specs/luna-test.md). Each test runs when
 -- it is called and its result is written right away; `luna test` adds the
 -- summary and the exit code.
 

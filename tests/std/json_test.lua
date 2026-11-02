@@ -1,4 +1,4 @@
--- @std.json (docs/specs/std-json.md, std-json-plus.md), with
+-- @std.json (internals/specs/std-json.md, std-json-plus.md), with
 -- JSONTestSuite's parsing cases (fetched into build/testdata/ through
 -- scripts/deps.lock; tests run from the repository root).
 local fs = require("@std.fs")

@@ -1,5 +1,5 @@
 -- @std.template: text and HTML templates in embedded Lua with `<% %>` tags
--- (docs/specs/std-template.md). A template compiles to a Lua chunk with
+-- (internals/specs/std-template.md). A template compiles to a Lua chunk with
 -- one line per template line, run in an environment of its data, the
 -- template helpers and the safe parts of the standard library.
 local fs = require("@std.fs")
@@ -251,7 +251,7 @@ end
 ---@param opts? std.template.options
 ---@return (fun(data?: table): string)? render
 ---@return string? err
----@return string? code a stable error code (docs/specs/std-conventions.md)
+---@return string? code a stable error code (internals/specs/std-conventions.md)
 function template.compile(source, opts)
   check_string(source, 1, "compile")
   local family = family_of(opts, "compile")
@@ -274,7 +274,7 @@ end
 ---@param opts? std.template.options
 ---@return (fun(data?: table): string)? render
 ---@return string? err
----@return string? code a stable error code (docs/specs/std-conventions.md)
+---@return string? code a stable error code (internals/specs/std-conventions.md)
 function template.compile_file(file, opts)
   check_string(file, 1, "compile_file")
   local family = family_of(opts, "compile_file")
@@ -302,7 +302,7 @@ local NO_OPTIONS = {}
 ---@param opts? std.template.options
 ---@return string? output
 ---@return string? err
----@return string? code a stable error code (docs/specs/std-conventions.md)
+---@return string? code a stable error code (internals/specs/std-conventions.md)
 function template.render(source, data, opts)
   check_string(source, 1, "render")
   local by_source = cache[opts or NO_OPTIONS]
@@ -331,7 +331,7 @@ end
 ---@param opts? std.template.options only `name` is used
 ---@return string? code
 ---@return string? err
----@return string? code a stable error code (docs/specs/std-conventions.md)
+---@return string? code a stable error code (internals/specs/std-conventions.md)
 function template.to_lua(source, opts)
   check_string(source, 1, "to_lua")
   family_of(opts, "to_lua")

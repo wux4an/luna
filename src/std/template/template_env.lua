@@ -1,5 +1,5 @@
 ---@meta
--- The template functions (docs/specs/std-template.md) as LuaLS sees them:
+-- The template functions (internals/specs/std-template.md) as LuaLS sees them:
 -- a template that declares its inputs gets them as typed locals of this
 -- class on its first line (`local _t = _t0 --[[@as std.template.env ]]`),
 -- so they are known inside its `<% %>` blocks and nowhere else. Never

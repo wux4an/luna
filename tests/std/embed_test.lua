@@ -1,4 +1,4 @@
--- @std.embed (docs/specs/std-embed.md). Patterns are relative to this file's
+-- @std.embed (internals/specs/std-embed.md). Patterns are relative to this file's
 -- directory; under `luna test` the files are read from disk.
 local embed = require("@std.embed")
 local test = require("@std.test")

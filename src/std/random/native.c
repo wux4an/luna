@@ -26,7 +26,7 @@
 #include <string.h>
 #include <sys/random.h>
 
-/* The core of @std.random (docs/specs/std-random.md, @std.random.native):
+/* The core of @std.random (internals/specs/std-random.md, @std.random.native):
  * generators and the system's CSPRNG. A generator is xoshiro256** (Blackman
  * and Vigna) seeded through SplitMix64, so a seed gives the same sequence on
  * every target; the secure generator reads getrandom(2) on every draw (no

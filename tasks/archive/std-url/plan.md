@@ -1,6 +1,6 @@
 # Plan: @std.url
 
-Spec: [docs/specs/std-url.md](../../../docs/specs/std-url.md).
+Spec: [internals/specs/std-url.md](../../../internals/specs/std-url.md).
 
 1. **Test data** — pin servo's rust-url (it carries WPT's
    `urltestdata.json` and punycode tests) in scripts/deps.lock.

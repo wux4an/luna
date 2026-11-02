@@ -1,4 +1,4 @@
--- The runtime's yield pass-through (docs/specs/std-async.md): waits (yields
+-- The runtime's yield pass-through (internals/specs/std-async.md): waits (yields
 -- marked with registry["luna.yield"].mark) cross pcall, xpcall and user
 -- coroutines, up to the coroutine around or, in the main thread, to the
 -- registered pump. A fake pump stands in for @std.async here.

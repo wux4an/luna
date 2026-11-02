@@ -1,4 +1,4 @@
--- @std.math (docs/specs/std-math.md). Expected statistics are NumPy's and
+-- @std.math (internals/specs/std-math.md). Expected statistics are NumPy's and
 -- Python's statistics module's documented results.
 local math2 = require("@std.math")
 local test = require("@std.test")

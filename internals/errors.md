@@ -1,6 +1,6 @@
 # luna's error, warning and lint codes
 
-Generated from `src/cmd/diagnostics/codes/` (`luna run scripts/errors_md.lua > docs/errors.md`);
+Generated from `src/cmd/diagnostics/codes/` (`luna run scripts/errors_md.lua > internals/errors.md`);
 `luna --explain <code|name>` prints the same text. **E** is an error (luna stops), **W** a
 warning luna gives on its own, **L** a lint of `luna lint` (its level comes from its group,
 `Luna.toml`'s `[lint.levels]` and `-A`/`-W`/`-D`). A code never changes meaning.
@@ -2421,7 +2421,7 @@ local p = {x = 1, y = 2}
 *the `nil, message, code` of an @std function is dropped* · group `suspicious`, `warn` by default
 
 @std functions that can fail return `nil, message, code`
-(docs/specs/std-conventions.md) instead of raising. Called as a
+(internals/specs/std-conventions.md) instead of raising. Called as a
 statement, the failure goes unnoticed. Wrap it in `assert`, or check it.
 
 ```lua

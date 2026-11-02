@@ -1,4 +1,4 @@
--- @std.http's context (docs/specs/std-http.md, "The context"): a new
+-- @std.http's context (internals/specs/std-http.md, "The context"): a new
 -- table per request, with what the request carries and the builders of
 -- the response, which is a value a handler returns. Internal: the server
 -- makes contexts (@std.http.server).

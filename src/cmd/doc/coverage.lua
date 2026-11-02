@@ -1,4 +1,4 @@
--- `luna doc --coverage` (docs/specs/luna-doc.md): per module, how many of
+-- `luna doc --coverage` (internals/specs/luna-doc.md): per module, how many of
 -- its public items have docs and how many of its functions have an
 -- example (a ```lua block or `---@example`), as cargo doc's
 -- --show-coverage.

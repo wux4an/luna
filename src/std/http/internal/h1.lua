@@ -1,4 +1,4 @@
--- @std.http's HTTP/1.x on the wire (docs/specs/std-http.md, "HTTP/1.x on
+-- @std.http's HTTP/1.x on the wire (internals/specs/std-http.md, "HTTP/1.x on
 -- the wire"): a reader of messages over a connection (anything with
 -- `read(n, opts)`: a @std.net or @std.tls connection, or a memory pipe),
 -- driving the native parser (src/std/http/h1.c), and the writing of heads

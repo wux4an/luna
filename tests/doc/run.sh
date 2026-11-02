@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tests of `luna doc` (docs/specs/luna-doc.md): tests/doc/*_test.lua with
+# Tests of `luna doc` (internals/specs/luna-doc.md): tests/doc/*_test.lua with
 # `luna test`, an empty environment and a cache of its own; fixtures in
 # tests/doc/fixtures/, snapshots in tests/doc/__snapshots__/.
 # Usage: xmake smoke doc   (or sh tests/doc/run.sh). LUNA=<path> tests another binary.

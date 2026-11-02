@@ -5,7 +5,7 @@ smoke` green and a commit. Tasks that touch what is linked into luna or the
 runtime also need `xmake bootstrap`.
 
 - [x] **T1: specs and plan**
-  - Files: `docs/specs/std-{system,conventions,path,fs,env,time,process}.md`, `tasks/`. (S)
+  - Files: `internals/specs/std-{system,conventions,path,fs,env,time,process}.md`, `tasks/`. (S)
 
 - [x] **T2: error convention**
   - Acceptance: `src/std/errors.h` (`luna_std_fail_errno`, `luna_std_fail`, `luna_std_errno_code`) with the spec's code table; `json.decode`, `toml.decode` and `embed` return codes.
@@ -83,7 +83,7 @@ runtime also need `xmake bootstrap`.
 
 - [x] **T15: documentation**
   - Acceptance: AGENTS.md (status, std layout with mixed modules, conventions, gotchas), README's `@std` table; specs marked implemented with their decisions; plan archived.
-  - Files: `AGENTS.md`, `README.md`, `docs/specs/`, `tasks/`. (S)
+  - Files: `AGENTS.md`, `README.md`, `internals/specs/`, `tasks/`. (S)
 
 ### Final checkpoint
 - [x] Every spec's success criteria met

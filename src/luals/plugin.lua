@@ -1,4 +1,4 @@
--- luna's plugin for LuaLS (docs/specs/luals.md), installed as
+-- luna's plugin for LuaLS (internals/specs/luals.md), installed as
 -- lib/luna/tools/luals/luna/plugin.lua and run inside LuaLS, not luna.
 -- `require("std.x")` is `require("@std.x")`, as luna's runtime aliases it;
 -- both resolve here, from the library next to this file
@@ -53,7 +53,7 @@ function ResolveRequire(_, name)
   return file and { furi.encode(file) } or nil
 end
 
--- @std.template's files (`.lt`, docs/specs/luna-lsp.md): LuaLS reads them
+-- @std.template's files (`.lt`, internals/specs/luna-lsp.md): LuaLS reads them
 -- as the chunk the template compiles to, given as edits of the template
 -- (its pieces that are not the template's own code), so LuaLS maps every
 -- position back to the template. The translator is @std.template's own,
@@ -123,7 +123,7 @@ if log then
   function client.setConfig(changes) return set_config(changes, true) end
 end
 
--- luna's own lints (docs/specs/luna-lint.md): each a module of
+-- luna's own lints (internals/specs/luna-lint.md): each a module of
 -- diagnostics/ next to this file, with a default severity and file status
 -- and a name `---@diagnostic` comments know. Their level is luna's:
 -- luna lint keeps or drops what they report.

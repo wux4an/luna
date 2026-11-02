@@ -1,9 +1,9 @@
--- @std.fs: files and directories (docs/specs/std-fs.md). A mixed module:
+-- @std.fs: files and directories (internals/specs/std-fs.md). A mixed module:
 -- this file is the API and its annotations; the system calls are in the
 -- native core (src/std/fs/native.c, @std.fs.native).
 --
 -- Functions that can fail return `nil, message, code`
--- (docs/specs/std-conventions.md); wrong arguments raise.
+-- (internals/specs/std-conventions.md); wrong arguments raise.
 local core = require("@std.fs.native")
 local path = require("@std.path")
 
@@ -65,7 +65,7 @@ end
 ---@param path string
 ---@return string? contents
 ---@return string? err
----@return string? code a stable error code (docs/specs/std-conventions.md)
+---@return string? code a stable error code (internals/specs/std-conventions.md)
 function fs.read(path)
   check_string(1, "read", path)
   return core.read(path, "fs.read")
@@ -90,7 +90,7 @@ local APPEND_OPTIONS = { parents = true, mode = true }
 ---@param opts? {parents?: boolean, mode?: string|integer, atomic?: boolean}
 ---@return true? ok
 ---@return string? err
----@return string? code a stable error code (docs/specs/std-conventions.md)
+---@return string? code a stable error code (internals/specs/std-conventions.md)
 function fs.write(path, data, opts)
   check_string(1, "write", path)
   check_string(2, "write", data)
@@ -109,7 +109,7 @@ end
 ---@param opts? {parents?: boolean, mode?: string|integer}
 ---@return true? ok
 ---@return string? err
----@return string? code a stable error code (docs/specs/std-conventions.md)
+---@return string? code a stable error code (internals/specs/std-conventions.md)
 function fs.append(path, data, opts)
   check_string(1, "append", path)
   check_string(2, "append", data)
@@ -141,7 +141,7 @@ end
 ---@param p string
 ---@return std.fs.stat? info
 ---@return string? err
----@return string? code a stable error code (docs/specs/std-conventions.md)
+---@return string? code a stable error code (internals/specs/std-conventions.md)
 function fs.stat(p)
   check_string(1, "stat", p)
   return core.stat(p, true, "fs.stat")

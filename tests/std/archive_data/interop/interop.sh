@@ -1,6 +1,6 @@
 #!/bin/sh
 # The real tools read what @std.archive writes (a manual check of the final
-# checkpoint, docs/specs/std-archive.md): GNU tar, bsdtar, Info-ZIP unzip
+# checkpoint, internals/specs/std-archive.md): GNU tar, bsdtar, Info-ZIP unzip
 # and Python's zipfile list each archive and extract it, and what they
 # extract must be the tree make.lua archived. From the repository root:
 #   docker run --rm -v "$PWD:/repo:ro" alpine:3.24 sh /repo/tests/std/archive_data/interop/interop.sh

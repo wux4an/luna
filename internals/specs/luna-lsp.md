@@ -13,7 +13,7 @@ and nothing is written into the project: Lua 5.1, `@std`, module paths,
 lint levels and style all come from luna and `Luna.toml`, as for the
 other commands.
 
-The server is LuaLS (docs/specs/luals.md), the same one `luna lint` and
+The server is LuaLS (internals/specs/luals.md), the same one `luna lint` and
 `luna fmt` use. luna sits between the editor and LuaLS. It configures
 LuaLS, turns LuaLS's diagnostics into luna's, and answers formatting
 itself. Everything else (completion, hover, go to definition,
@@ -48,7 +48,7 @@ luna lsp --stdio    # the same: the flag editors' clients add
 
 - The workspace is the editor's (`rootUri` or the first workspace
   folder). Its project is found as every command finds it: the nearest
-  `Luna.toml` at or above the folder (docs/specs/project.md). Without
+  `Luna.toml` at or above the folder (internals/specs/project.md). Without
   one, the folder is a project-less directory, as for `luna lint`.
 - LuaLS gets the settings `luna lint` gives it (`luals.settings`):
   - Lua 5.1, `@std` as the library and luna's plugin;
@@ -113,7 +113,7 @@ luna lsp --stdio    # the same: the flag editors' clients add
 - Range and on-type formatting are not offered: luna fmt formats whole
   files. luna removes them from LuaLS's capabilities.
 
-### Templates (`.lt`, docs/specs/std-template.md)
+### Templates (`.lt`, internals/specs/std-template.md)
 
 - `*.lt` files are Lua to LuaLS (`files.associations`). luna's plugin
   replaces each template's text, as LuaLS sees it, with the Lua chunk
@@ -168,7 +168,7 @@ luna lsp --stdio    # the same: the flag editors' clients add
 
 ### Editors
 
-A section per editor in `docs/editors.md`, linked from the README's
+A section per editor in `internals/editors.md`, linked from the README's
 tour. No extension is published.
 - **Neovim** (0.11+): `vim.lsp.config("luna", {cmd = {"luna", "lsp"}, filetypes = {"lua", "luatemplate"}, root_markers = {"Luna.toml", ".git"}})`,
   and `.lt` as the file type `luatemplate`.
@@ -363,7 +363,7 @@ None. The user's answers of 2026-10-30 are below.
     2026-10-31): `.lt` uses ERB's and EJS's syntax, so tree-sitter's
     `embedded-template` grammar (in Helix, nvim-treesitter and Zed)
     parses it, with HTML injected around the tags and Lua inside. This
-    is editor configuration only, in docs/editors.md. LSP semantic
+    is editor configuration only, in internals/editors.md. LSP semantic
     tokens would be the server's way, but Helix 25.01 has none, and
     LuaLS's tokens for a template's chunk would paint the HTML as Lua:
     tokens for the code alone are left for later.

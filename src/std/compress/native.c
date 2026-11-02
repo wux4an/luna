@@ -19,7 +19,7 @@
 
 #include "lauxlib.h"
 
-/* The core of @std.compress (docs/specs/std-compress.md): its parts do the
+/* The core of @std.compress (internals/specs/std-compress.md): its parts do the
  * work, one per library (zlib.c, zstd.c, brotli.c: @std.compress.native.
  * <library>), so a binary carries only the libraries its formats require.
  * The core itself holds nothing; it is the module's native entry. */

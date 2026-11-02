@@ -46,7 +46,7 @@
 #include <time.h>
 #include <unistd.h>
 
-/* The native core of @std.net (docs/specs/std-net.md): sockets, waits,
+/* The native core of @std.net (internals/specs/std-net.md): sockets, waits,
  * DNS threads and address conversions. The API is net.lua. */
 
 /* pton(text) -> 4 or 16 bytes | nil: inet_pton, IPv4 first. */

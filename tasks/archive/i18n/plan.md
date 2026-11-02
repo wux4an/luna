@@ -1,6 +1,6 @@
 # Plan: `@std.i18n`, @std.cli and luna in other languages
 
-Spec: [`docs/specs/std-i18n.md`](../../docs/specs/std-i18n.md) (ids
+Spec: [`internals/specs/std-i18n.md`](../../internals/specs/std-i18n.md) (ids
 `std-i18n`, `cli-i18n`, `luna-i18n`).
 
 ## Approach

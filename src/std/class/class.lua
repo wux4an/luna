@@ -1,4 +1,4 @@
--- @std.class: classes (docs/specs/std-class.md).
+-- @std.class: classes (internals/specs/std-class.md).
 --
 -- A class is a proxy (an empty table): every assignment to it goes
 -- through __newindex, so a metamethod or property defined at any time

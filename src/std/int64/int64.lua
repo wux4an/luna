@@ -1,6 +1,6 @@
 ---@meta
 -- @std.int64: exact 64-bit integers, signed and unsigned
--- (src/std/int64/native.c, docs/specs/std-int64.md). Lua 5.1 numbers are
+-- (src/std/int64/native.c, internals/specs/std-int64.md). Lua 5.1 numbers are
 -- doubles, exact only to 2^53; int64 values are exact over the whole range.
 --
 -- Values are interned: equal values of a kind are the same object, so `==`

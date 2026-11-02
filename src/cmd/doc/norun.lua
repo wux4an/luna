@@ -1,5 +1,5 @@
 -- The ```lua no-run blocks of the docs, checked but never run
--- (docs/specs/luna-doc.md, Doctests; rustdoc's `no_run`): each block is a
+-- (internals/specs/luna-doc.md, Doctests; rustdoc's `no_run`): each block is a
 -- file of its own, with its hidden lines and its implicit module local,
 -- that luna lint's engine checks; each diagnostic is given back at the
 -- line and column of the comment it comes from. Style, pedantic and doc

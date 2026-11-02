@@ -1,4 +1,4 @@
--- @std.collections (docs/specs/std-collections.md).
+-- @std.collections (internals/specs/std-collections.md).
 local collections = require("@std.collections")
 local test = require("@std.test")
 

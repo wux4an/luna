@@ -25,7 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* What the parts of @std.compress's core share (docs/specs/std-compress.md):
+/* What the parts of @std.compress's core share (internals/specs/std-compress.md):
  * one stream contract for every library. Each part (zlib.c, zstd.c,
  * brotli.c) is an entry of its own (@std.compress.native.<library>), so a
  * binary carries only the libraries its formats need; this header is

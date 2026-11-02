@@ -1,5 +1,5 @@
 -- luna.internal.embed_match: the pattern matcher shared by luna build and
--- @std.embed (docs/specs/std-embed.md).
+-- @std.embed (internals/specs/std-embed.md).
 local test = require("@std.test")
 local internal = require("luna.internal")
 

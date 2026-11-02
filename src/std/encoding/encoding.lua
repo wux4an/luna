@@ -1,4 +1,4 @@
--- @std.encoding: binary-to-text encodings (docs/specs/std-encoding.md).
+-- @std.encoding: binary-to-text encodings (internals/specs/std-encoding.md).
 -- A mixed module: the encoders and decoders are in the native core
 -- (src/std/encoding/native.c, @std.encoding.native); this file is the
 -- annotated API.

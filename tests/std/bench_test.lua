@@ -1,4 +1,4 @@
--- @std.bench (docs/specs/std-bench.md): statistics on a fake clock, where
+-- @std.bench (internals/specs/std-bench.md): statistics on a fake clock, where
 -- each operation of a benchmark takes an exact, known time.
 local bench = require("@std.bench")
 local test = require("@std.test")

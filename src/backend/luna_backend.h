@@ -17,7 +17,7 @@
 #ifndef LUNA_BACKEND_H
 #define LUNA_BACKEND_H
 
-/* C API of Luna's backend (see docs/compiler.md, "Backend C API").
+/* C API of Luna's backend (see internals/compiler.md, "Backend C API").
  *
  * The only boundary between the frontend (C/Lua) and Clang/LLVM/LLD (C++).
  * Everything is argv-style arguments: any Clang or LLD flag works without

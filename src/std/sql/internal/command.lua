@@ -1,4 +1,4 @@
--- @std.sql's command (docs/specs/std-sql.md, "The CLI command"): an
+-- @std.sql's command (internals/specs/std-sql.md, "The CLI command"): an
 -- @std.cli group (`db`) of status, up, down, new and diff over the
 -- program's database and its migrations; `new` and `diff` write into
 -- `dir` relative to the current directory. Internal.

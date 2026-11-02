@@ -204,7 +204,7 @@ system, cycles; linear time (100 000 items take about ten times what
 12. `to_lua` returns the same code `compile` loads (one piece per tag,
     separated by spaces, none at the end of a line), so what LuaLS sees
     is what runs. The translator (`internal/translate.lua`) gives it as
-    pieces of the source too, for `luna lsp` (docs/specs/luna-lsp.md):
+    pieces of the source too, for `luna lsp` (internals/specs/luna-lsp.md):
     the code inside tags keeps its own text, so every position maps
     back. It is plain string handling for Lua 5.1 and LuaLS's 5.5, with
     its own quoting (5.1's and 5.4's `%q` differ on control characters).

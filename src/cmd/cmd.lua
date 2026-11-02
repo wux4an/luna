@@ -1,4 +1,4 @@
--- luna's command line (docs/specs/luna-cli.md): an @std.cli app made of the
+-- luna's command line (internals/specs/luna-cli.md): an @std.cli app made of the
 -- commands in src/cmd/<command>/. main.c runs it for everything but the
 -- backend's tools and `luna run <file>`.
 local cli = require("@std.cli")

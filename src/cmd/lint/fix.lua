@@ -1,4 +1,4 @@
--- luna lint --fix (docs/specs/luna-lint.md): the fixes lints mark safe,
+-- luna lint --fix (internals/specs/luna-lint.md): the fixes lints mark safe,
 -- applied to the files. luna's lints give theirs (`fix`: the text that
 -- replaces the diagnostic's range, `fix_text`: the text they saw there);
 -- for LuaLS's, luna writes the ones it can prove safe here

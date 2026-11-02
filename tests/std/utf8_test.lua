@@ -1,4 +1,4 @@
--- @std.utf8 (docs/specs/std-utf8.md): Lua 5.3's utf8 tests (utf8.lua)
+-- @std.utf8 (internals/specs/std-utf8.md): Lua 5.3's utf8 tests (utf8.lua)
 -- adapted to Lua 5.1, Markus Kuhn's UTF-8 stress test, and the additions.
 local test = require("@std.test")
 local utf8 = require("@std.utf8")

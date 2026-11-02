@@ -1,6 +1,6 @@
 # Plan: `luna doc`
 
-Spec: [`docs/specs/luna-doc.md`](../../docs/specs/luna-doc.md). Tasks: [`todo.md`](todo.md).
+Spec: [`internals/specs/luna-doc.md`](../../internals/specs/luna-doc.md). Tasks: [`todo.md`](todo.md).
 The design: the mockup canvas (claude.ai artifact "luna doc mockup":
 module page, type page, search, terminal, phone).
 
@@ -166,7 +166,7 @@ user reviews.
 
 ### D13. Docs, review
 
-- Updates to the spec, AGENTS.md, the README, docs/editors.md (doc
+- Updates to the spec, AGENTS.md, the README, internals/editors.md (doc
   lints in the editor), tools-map and roadmap.
 - The adversarial review in a fresh context, then the cross-model offer.
   The plan is archived.

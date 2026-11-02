@@ -89,7 +89,7 @@ test("a syntax error returns nil and file:line", function()
   assert(err:find("^src/bad.lua:2:"), err)
 end)
 
--- @std.embed declarations (docs/specs/std-embed.md).
+-- @std.embed declarations (internals/specs/std-embed.md).
 local function decls(source)
   local result = assert(internal.compile(source, "@main.lua"))
   local out = {}

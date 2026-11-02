@@ -1,5 +1,5 @@
 -- @std.time: clocks, sleeping, durations, and calendar dates as text
--- (docs/specs/std-time.md). A mixed module: this file is the API; clocks
+-- (internals/specs/std-time.md). A mixed module: this file is the API; clocks
 -- and the calendar are in the native core (src/std/time/native.c,
 -- @std.time.native).
 --

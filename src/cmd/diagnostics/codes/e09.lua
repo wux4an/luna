@@ -1,4 +1,4 @@
--- E09xx: luna fmt (docs/specs/luna-fmt.md); W09xx its warnings.
+-- E09xx: luna fmt (internals/specs/luna-fmt.md); W09xx its warnings.
 return {
   {
     code = "E0901",

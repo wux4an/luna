@@ -1,4 +1,4 @@
--- luna doc's HTML of doc comments (docs/specs/luna-doc.md): Markdown parsed
+-- luna doc's HTML of doc comments (internals/specs/luna-doc.md): Markdown parsed
 -- by @std.markdown (md4c), written by luna. `` [`name`] `` and
 -- `[text](name)` links are resolved by the caller; Lua blocks are
 -- highlighted with luna's tokenizer (luna.cmd.lib.highlight), at build

@@ -55,7 +55,7 @@ Mixed module over **PCRE2 10.49** (BSD), fetched through
 (`config.h`, `pcre2.h` from `pcre2.h.generic`, the default character
 tables) is the repository's, installed by the lock's `overlay` and
 `files` renames, as for expat; its defines and source list are the
-module's `build.conf` (docs/specs/std-conventions.md, "Build manifest"). Only binaries that require `@std.regex`
+module's `build.conf` (internals/specs/std-conventions.md, "Build manifest"). Only binaries that require `@std.regex`
 link PCRE2 (and its JIT).
 
 ## Testing strategy

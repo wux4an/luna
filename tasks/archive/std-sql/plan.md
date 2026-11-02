@@ -1,6 +1,6 @@
 # Plan: @std.sql
 
-Spec: [docs/specs/std-sql.md](../../../docs/specs/std-sql.md).
+Spec: [internals/specs/std-sql.md](../../../internals/specs/std-sql.md).
 
 Dependency order: the driver contract and the SQLite driver first (every
 other part speaks through it); tables and their DDL before queries;

@@ -1,4 +1,4 @@
--- @std.markdown (docs/specs/std-markdown.md): the syntax tree, the HTML
+-- @std.markdown (internals/specs/std-markdown.md): the syntax tree, the HTML
 -- renderer, safe defaults, heading ids, front matter, and every example
 -- of the CommonMark specification and of md4c's extension files
 -- (fetched into build/testdata/ through scripts/deps.lock; tests run from

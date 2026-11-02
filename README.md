@@ -350,7 +350,7 @@ The linter also runs where it costs nothing to a working program:
 anyway), and a failing `luna run` or `luna test` adds what the linter
 finds on the failing line. Levels go in `Luna.toml`'s `[lint]`;
 `LUNA_LINT=off` turns it off. Every code is listed in
-[`docs/errors.md`](docs/errors.md).
+[`internals/errors.md`](internals/errors.md).
 
 ### Formatting
 
@@ -383,7 +383,7 @@ fixes as quick fixes, and knows `@std` and the project's modules. Inside
 template's own lines and columns. Nothing is configured in the editor
 but the command, and nothing is written into the project; a change of
 `Luna.toml` applies at once. Helix, Neovim and VS Code:
-[`docs/editors.md`](docs/editors.md).
+[`internals/editors.md`](internals/editors.md).
 
 ### Documentation
 
@@ -484,7 +484,7 @@ expect breaking changes.
 | 🚧 Next | `luna task`, `tidy` and `add` |
 | 🗺️ Planned | the rest of `@std` (a GUI; the beta), Windows, macOS and WebAssembly targets |
 
-Feature specs live in [`docs/specs/`](docs/specs/).
+Feature specs live in [`internals/specs/`](internals/specs/).
 
 ## Building from source
 
@@ -523,7 +523,7 @@ luna (one static executable)
   Alpine packages, so Clang works out paths and link lines itself.
 
 The details, with the decisions behind them, are in
-[`docs/compiler.md`](docs/compiler.md).
+[`internals/compiler.md`](internals/compiler.md).
 
 ## FAQ
 

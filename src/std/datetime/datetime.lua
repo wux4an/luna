@@ -1,4 +1,4 @@
--- @std.datetime: calendar dates and times (docs/specs/std-datetime.md).
+-- @std.datetime: calendar dates and times (internals/specs/std-datetime.md).
 --
 -- Three kinds of values: dates, local (floating) date-times and date-times
 -- in a zone. Calendar math uses Howard Hinnant's algorithms (proleptic

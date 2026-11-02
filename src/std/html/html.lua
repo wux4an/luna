@@ -1,4 +1,4 @@
--- @std.html: HTML as browsers see it (docs/specs/std-html.md). Escaping,
+-- @std.html: HTML as browsers see it (internals/specs/std-html.md). Escaping,
 -- character references, and HTML5 parsing (lexbor, in the native core
 -- src/std/html/native.c, @std.html.native) into a document whose nodes
 -- are found with CSS selectors, changed and serialized.

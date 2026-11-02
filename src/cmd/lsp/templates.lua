@@ -1,4 +1,4 @@
--- luna lsp and @std.template's files (`.lt`, docs/specs/luna-lsp.md): what
+-- luna lsp and @std.template's files (`.lt`, internals/specs/luna-lsp.md): what
 -- luna knows of a template that LuaLS does not, from the same translator
 -- LuaLS's plugin uses: where its code is (requests, diagnostics and edits
 -- outside it are dropped), whether it declares its inputs, and the error

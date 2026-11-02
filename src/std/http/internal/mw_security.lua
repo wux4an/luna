@@ -1,4 +1,4 @@
--- @std.http's security middlewares (docs/specs/std-http.md, "Middleware"):
+-- @std.http's security middlewares (internals/specs/std-http.md, "Middleware"):
 -- helmet, cors, csrf, host_authorization, encrypt_cookie. Every default is
 -- the safe one. Internal: the API is @std.http.middleware.
 

@@ -1,4 +1,4 @@
--- `luna lint` (docs/specs/luna-lint.md): LuaLS's checks and luna's own
+-- `luna lint` (internals/specs/luna-lint.md): LuaLS's checks and luna's own
 -- lints over the project (or the paths given), each with its code and its
 -- level (Clippy's groups, Luna.toml's [lint], -A/-W/-D), printed in rustc's
 -- layout, as one line each (--format short) or JSON lines. Exit code 1 when

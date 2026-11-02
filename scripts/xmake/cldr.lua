@@ -1,4 +1,4 @@
--- @std.i18n's plural rules (docs/specs/std-i18n.md), generated from CLDR's
+-- @std.i18n's plural rules (internals/specs/std-i18n.md), generated from CLDR's
 -- plurals.xml (fetched through scripts/deps.lock) into one Lua module,
 -- src/std/i18n/internal/plural.lua (gitignored): a function per group of
 -- locales that share rules, taking the operands of TR35 (n i v w f t e)

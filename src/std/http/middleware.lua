@@ -1,4 +1,4 @@
--- @std.http.middleware: the middlewares (docs/specs/std-http.md,
+-- @std.http.middleware: the middlewares (internals/specs/std-http.md,
 -- "Middleware"), each `function(c, next)`, by group in
 -- src/std/http/internal/mw_<group>.lua.
 

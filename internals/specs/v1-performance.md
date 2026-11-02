@@ -1,7 +1,7 @@
 # Spec: performance for the V1 pre-release (`@std.async`, `@std.net`, `@std.http`)
 
 Status: **approved direction** (2026-10-13), for the V1 pre-release; the
-working `@std.http` (docs/specs/std-http.md) stays as it is until then.
+working `@std.http` (internals/specs/std-http.md) stays as it is until then.
 The user approved moving luna to **Lua 5.4** (decision 3) as the
 pre-release's first phase; decision 9 and the TechEmpower question are
 still open.

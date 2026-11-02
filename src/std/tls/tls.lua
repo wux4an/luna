@@ -1,4 +1,4 @@
--- @std.tls: TLS 1.2 and 1.3 clients and servers (docs/specs/std-tls.md).
+-- @std.tls: TLS 1.2 and 1.3 clients and servers (internals/specs/std-tls.md).
 -- A Lua module over the TLS part of @std.crypto's core (Mbed TLS over the
 -- same TF-PSA-Crypto, @std.crypto.native.tls) and @std.net: a TLS
 -- connection is a net connection over a TLS transport, so it reads, writes

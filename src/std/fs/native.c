@@ -36,8 +36,8 @@
 #include <time.h>
 #include <unistd.h>
 
-/* The native core of @std.fs (docs/specs/std-fs.md): system calls that
- * return the error convention (docs/specs/std-conventions.md). The public
+/* The native core of @std.fs (internals/specs/std-fs.md): system calls that
+ * return the error convention (internals/specs/std-conventions.md). The public
  * API, its options and their checks are in fs.lua. Every function takes
  * the public name (`func`, "fs.write") to prefix its messages. */
 
@@ -737,7 +737,7 @@ static int core_sort(lua_State *L) {
 /* --- Open files --------------------------------------------------------------------- */
 
 /* A file object wraps a C `FILE *`: the same buffered streams `print` and
- * `io` use, so their output keeps program order (docs/specs/std-fs.md). */
+ * `io` use, so their output keeps program order (internals/specs/std-fs.md). */
 #define FILE_TYPE "std.fs.file"
 
 enum { LAST_NONE, LAST_READ, LAST_WRITE };

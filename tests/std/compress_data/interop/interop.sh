@@ -1,6 +1,6 @@
 #!/bin/sh
 # The real tools read what @std.compress makes (a manual check of the final
-# checkpoint, docs/specs/std-compress.md): from the repository root,
+# checkpoint, internals/specs/std-compress.md): from the repository root,
 #   docker run --rm -v "$PWD:/repo:ro" alpine:3.24 sh /repo/tests/std/compress_data/interop/interop.sh
 # luna is static, so the repository's ./luna runs in the container as is.
 set -u

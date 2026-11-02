@@ -1,4 +1,4 @@
--- luna doc's doctests through luna (docs/specs/luna-doc.md, Doctests):
+-- luna doc's doctests through luna (internals/specs/luna-doc.md, Doctests):
 -- `luna test` runs a project's examples (its items, its guides, its
 -- `---@example` files) as tests, failures name the comment's line;
 -- `luna doc --check` runs only them, and `--fix` rewrites what they expect.

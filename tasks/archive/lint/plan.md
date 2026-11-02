@@ -1,6 +1,6 @@
 # Plan: luna's error codes and `luna lint`
 
-Spec: [`docs/specs/luna-lint.md`](../../docs/specs/luna-lint.md) (ids
+Spec: [`internals/specs/luna-lint.md`](../../internals/specs/luna-lint.md) (ids
 `luna-diagnostics`, `luna-lint`).
 
 ## Approach
@@ -52,7 +52,7 @@ src/luals/core/diagnostics/     luna's lints, one LuaLS diagnostic module each
    `luna run`/`luna test` is explained; `LUNA_LINT=off`, `--no-lint`,
    `[lint] enabled` (T9).
 5. Dogfooding: `luna lint` on this repository, its errors fixed (T10).
-6. `docs/errors.md` generated, docs (T11).
+6. `internals/errors.md` generated, docs (T11).
 
 ## Risks
 

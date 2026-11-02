@@ -1,5 +1,5 @@
 -- @std.serialize: Lua values as Lua source and back, safely
--- (docs/specs/std-serialize.md). `load` reads only the literal subset that
+-- (internals/specs/std-serialize.md). `load` reads only the literal subset that
 -- `dump` writes (tables, strings, numbers, booleans, nil, 1/0 forms,
 -- int64 forms, comments): it never calls load/loadstring, so a file
 -- cannot run code.

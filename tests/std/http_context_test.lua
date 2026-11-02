@@ -1,4 +1,4 @@
--- @std.http.server's context, the request side (docs/specs/std-http.md,
+-- @std.http.server's context, the request side (internals/specs/std-http.md,
 -- "The context"): the URL, the client's address under trust rules,
 -- parameters, query, headers, cookies, negotiation, bodies, binding,
 -- forms and uploads.

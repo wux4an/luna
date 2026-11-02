@@ -26,7 +26,7 @@
 #include <lexbor/html/html.h>
 #include <lexbor/selectors/selectors.h>
 
-/* The core of @std.html (docs/specs/std-html.md, @std.html.native): an
+/* The core of @std.html (internals/specs/std-html.md, @std.html.native): an
  * HTML5 document in lexbor, and node userdata over its nodes.
  *
  * Lifetimes: a document userdata owns the lexbor document (and the CSS

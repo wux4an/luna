@@ -1,5 +1,5 @@
 -- @std.hash: fast non-cryptographic hashes and checksums
--- (docs/specs/std-hash.md); cryptographic ones are in @std.crypto. A mixed
+-- (internals/specs/std-hash.md); cryptographic ones are in @std.crypto. A mixed
 -- module: the algorithms are in the native core (src/std/hash/native.c,
 -- @std.hash.native, xxHash from scripts/deps.lock).
 --

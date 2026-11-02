@@ -24,7 +24,7 @@
 #include <stdarg.h>
 #include <stdint.h>
 
-/* @std.int64 (docs/specs/std-int64.md): interned userdata holding 64 bits
+/* @std.int64 (internals/specs/std-int64.md): interned userdata holding 64 bits
  * and a kind (signed or unsigned). The userdata layout, the intern cache and
  * the push/test functions are shared with other modules through
  * std/int64.h; this file adds the metatable, the operators and the

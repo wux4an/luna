@@ -1,4 +1,4 @@
--- @std.html (docs/specs/std-html.md): escaping, references, HTML5 parsing,
+-- @std.html (internals/specs/std-html.md): escaping, references, HTML5 parsing,
 -- selectors, changes, node lifetimes, and html5lib's tree-construction
 -- tests (fetched into build/testdata/ through scripts/deps.lock; tests run
 -- from the repository root).

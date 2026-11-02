@@ -1,14 +1,14 @@
 # Plan: `@std` round 2 — text and formats
 
 Map: [`std-2-text.md`](../std-maps/std-2-text.md). Specs:
-[`std-text`](../../../docs/specs/std-text.md), [`std-semver`](../../../docs/specs/std-semver.md),
-[`std-mime`](../../../docs/specs/std-mime.md), [`std-shlex`](../../../docs/specs/std-shlex.md),
-[`std-ini`](../../../docs/specs/std-ini.md), [`std-fmt`](../../../docs/specs/std-fmt.md),
-[`std-csv`](../../../docs/specs/std-csv.md), [`std-dotenv`](../../../docs/specs/std-dotenv.md),
-[`std-html`](../../../docs/specs/std-html.md), [`std-template`](../../../docs/specs/std-template.md),
-[`std-yaml`](../../../docs/specs/std-yaml.md), [`std-xml`](../../../docs/specs/std-xml.md),
-[`std-markdown`](../../../docs/specs/std-markdown.md), [`std-json-plus`](../../../docs/specs/std-json-plus.md),
-[`std-toml-encode`](../../../docs/specs/std-toml-encode.md). Tasks: [`todo.md`](todo.md).
+[`std-text`](../../../internals/specs/std-text.md), [`std-semver`](../../../internals/specs/std-semver.md),
+[`std-mime`](../../../internals/specs/std-mime.md), [`std-shlex`](../../../internals/specs/std-shlex.md),
+[`std-ini`](../../../internals/specs/std-ini.md), [`std-fmt`](../../../internals/specs/std-fmt.md),
+[`std-csv`](../../../internals/specs/std-csv.md), [`std-dotenv`](../../../internals/specs/std-dotenv.md),
+[`std-html`](../../../internals/specs/std-html.md), [`std-template`](../../../internals/specs/std-template.md),
+[`std-yaml`](../../../internals/specs/std-yaml.md), [`std-xml`](../../../internals/specs/std-xml.md),
+[`std-markdown`](../../../internals/specs/std-markdown.md), [`std-json-plus`](../../../internals/specs/std-json-plus.md),
+[`std-toml-encode`](../../../internals/specs/std-toml-encode.md). Tasks: [`todo.md`](todo.md).
 
 ## Architecture decisions
 

@@ -1,4 +1,4 @@
--- @std.sql (docs/specs/std-sql.md): tables declared in Lua, chained
+-- @std.sql (internals/specs/std-sql.md): tables declared in Lua, chained
 -- queries, relations, writes, the pool with one writer, migrations,
 -- sync and diff, over the SQLite driver included (and a fake driver
 -- for the contract).

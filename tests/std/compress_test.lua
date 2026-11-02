@@ -1,4 +1,4 @@
--- @std.compress (docs/specs/std-compress.md): every format in one call and
+-- @std.compress (internals/specs/std-compress.md): every format in one call and
 -- in pieces, the real tools' files (tests/std/compress_data/, made by its
 -- make.sh), errors, the limit on what decompression produces.
 local compress = require("@std.compress")

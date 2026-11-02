@@ -1,4 +1,4 @@
--- @std.http.client: HTTP requests (docs/specs/std-http.md, "Client").
+-- @std.http.client: HTTP requests (internals/specs/std-http.md, "Client").
 -- `client.fetch` for any request with the default client, `client.new` for
 -- a configured one. HTTP/1.1 over @std.net and @std.tls, through the parts
 -- in src/std/http/internal/ (the wire: h1.lua over the native core).
@@ -30,7 +30,7 @@ local bad = options.bad
 -- Content encodings ----------------------------------------------------------------
 
 -- gzip always; brotli and zstd when the program loaded their modules
--- (docs/specs/std-http.md, decision 17): a client does not carry brotli's
+-- (internals/specs/std-http.md, decision 17): a client does not carry brotli's
 -- 850 KB unless the program asked for it.
 local function decoders()
   local list = { gzip = gzip, ["x-gzip"] = gzip, deflate = zlib }

@@ -1,4 +1,4 @@
--- @std.embed at build time (docs/specs/std-embed.md): from the declarations
+-- @std.embed at build time (internals/specs/std-embed.md): from the declarations
 -- found by resolve to the files that go into the binary.
 local fs = require("@std.fs")
 local t = require("luna.cmd.lib.i18n")

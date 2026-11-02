@@ -1,4 +1,4 @@
--- luna fmt's style (docs/specs/luna-fmt.md): the default (the prototype's,
+-- luna fmt's style (internals/specs/luna-fmt.md): the default (the prototype's,
 -- strict as gofmt), the options a project may change in Luna.toml's [fmt]
 -- (any of them, by EmmyLuaCodeStyle's names), the options as the
 -- formatter takes them and as .editorconfig writes them.

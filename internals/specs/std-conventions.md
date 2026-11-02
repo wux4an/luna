@@ -222,7 +222,7 @@ with the module in `lib/luna/std/<name>/`.
    to the binary's natives (`"fs.native"`, compiled from
    `lib/luna/std/fs/`) only when `@std` code requires it.
 7. Writing this convention down found two bugs in `@std.json`
-   (docs/specs/std-json.md, decisions 8 and 9).
+   (internals/specs/std-json.md, decisions 8 and 9).
 8. There is no `conventions_test.lua`: every module's own tests check the
    code of each failure (`fs_test.lua` covers the errno table), which
    keeps each check next to the function it is about.

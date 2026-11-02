@@ -1,5 +1,5 @@
 -- @std.semver: Semantic Versioning 2.0.0 with node-semver's range grammar
--- (docs/specs/std-semver.md). Ranges are compiled, as in node-semver, to
+-- (internals/specs/std-semver.md). Ranges are compiled, as in node-semver, to
 -- sets of primitive comparators (`>=1.2.0 <2.0.0-0`): a version matches a
 -- range when every comparator of one set matches.
 

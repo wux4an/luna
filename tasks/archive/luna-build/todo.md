@@ -57,9 +57,9 @@ green and a commit.
   - Files: `src/build/{main,runtime,codegen}.lua`, `tests/build/build.sh`. (S)
 
 - [x] **T9: Documentation**
-  - Acceptance: `AGENTS.md` (status, layout, internal `luna.*`), spec marked as implemented, `docs/compiler.md` if anything in the backend changed.
+  - Acceptance: `AGENTS.md` (status, layout, internal `luna.*`), spec marked as implemented, `internals/compiler.md` if anything in the backend changed.
   - Verify: review.
-  - Files: `AGENTS.md`, `docs/specs/luna-build.md`, `docs/compiler.md`. (S)
+  - Files: `AGENTS.md`, `internals/specs/luna-build.md`, `internals/compiler.md`. (S)
 
 ### Final checkpoint
 - [x] Every success criterion of the spec met

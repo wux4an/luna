@@ -1,4 +1,4 @@
--- luna in other languages (docs/specs/std-i18n.md): the catalogs of
+-- luna in other languages (internals/specs/std-i18n.md): the catalogs of
 -- src/i18n/ cover every text of src/cmd/ and fit, and luna picks its
 -- language from LUNA_LANG, else the system's locale.
 local env = require("@std.env")

@@ -1,4 +1,4 @@
--- `luna lsp` (docs/specs/luna-lsp.md): a language server on stdin and
+-- `luna lsp` (internals/specs/luna-lsp.md): a language server on stdin and
 -- stdout. LuaLS does the work with luna's settings; luna sits between it
 -- and the editor, one task per direction, and changes the few messages
 -- that make it luna's.
@@ -198,4 +198,4 @@ return cli.command("lsp", t("Serve editors: LuaLS with luna's lints and style"),
     serve()
   end):example("luna lsp", t("started by the editor, which talks to it over stdin and stdout"))
   :epilog(t("Diagnostics are luna lint's (codes, levels, Luna.toml's [lint]) and formatting is luna fmt's. "
-    .. "See docs/editors.md for each editor's configuration."))
+    .. "See internals/editors.md for each editor's configuration."))

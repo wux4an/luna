@@ -1,4 +1,4 @@
--- @std.password (docs/specs/std-password.md): Argon2id PHC strings and
+-- @std.password (internals/specs/std-password.md): Argon2id PHC strings and
 -- bcrypt verification, interoperable with the reference implementations.
 local crypto = require("@std.crypto")
 local password = require("@std.password")

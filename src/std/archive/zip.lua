@@ -1,7 +1,7 @@
 -- @std.archive.zip: zip archives (PKWARE's APPNOTE 6.3.10): store and
 -- deflate, zip64, data descriptors, Unix modes, Info-ZIP's extended
 -- timestamp; read from a path or a string with random access
--- (docs/specs/std-archive.md).
+-- (internals/specs/std-archive.md).
 local extract = require("@std.archive.internal.extract")
 local output = require("@std.archive.internal.output")
 local source = require("@std.archive.internal.source")
@@ -1078,7 +1078,7 @@ end
 -- Extraction -------------------------------------------------------------------------
 
 ---Extracts the archive at `path` into `dir` (created if missing), safely
----(docs/specs/std-archive.md): a report `{entries, bytes, skipped}`, or
+---(internals/specs/std-archive.md): a report `{entries, bytes, skipped}`, or
 ---nil, message, code (`"unsafe"` for an entry it refuses).
 ---
 ---```lua no-run

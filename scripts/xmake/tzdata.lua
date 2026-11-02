@@ -1,4 +1,4 @@
--- The time zones of @std.datetime (docs/specs/std-datetime.md), compiled
+-- The time zones of @std.datetime (internals/specs/std-datetime.md), compiled
 -- from IANA's tzdata (fetched through scripts/deps.lock) by IANA's own
 -- zic, which luna's gen 0 compiler builds from tzcode (nothing from the
 -- host). The result is one C header, src/std/datetime/deps/tzdata/tzdata.h

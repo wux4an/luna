@@ -1,6 +1,6 @@
 # Spec: `@std` round 1 — what Lua 5.1 lacks, bytes and crypto (capability map)
 
-Status: **done**; module specs in `docs/specs/std-<name>.md`, plan in
+Status: **done**; module specs in `internals/specs/std-<name>.md`, plan in
 [`plan.md`](../std-round-1/plan.md). Index: [`std-maps.md`](../../std-maps.md).
 
 ## Objective
@@ -40,7 +40,7 @@ crypto → password.
      4.x: SHA family, HMAC, HKDF, PBKDF2, AES-GCM, ChaCha20-Poly1305, ECDSA,
      RSA, PEM/DER (Mbed TLS 4.1 LTS adds TLS in round 4). Mbed TLS 3.6 was
      the first choice; 3.6 LTS ends in March 2027 and 4.1 LTS in March
-     2029 (decided in T11, docs/specs/std-crypto.md);
+     2029 (decided in T11, internals/specs/std-crypto.md);
    - **Monocypher** (CC0/BSD-2): Ed25519, X25519, BLAKE2b,
      XChaCha20-Poly1305 and Argon2id — the PSA builtins have neither
      Ed25519 nor BLAKE2b (decided while writing the specs);

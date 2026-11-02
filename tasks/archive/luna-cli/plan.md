@@ -1,6 +1,6 @@
 # Plan: luna's CLI on @std.cli, in src/cmd/
 
-Spec: [docs/specs/luna-cli.md](../../../docs/specs/luna-cli.md).
+Spec: [internals/specs/luna-cli.md](../../../internals/specs/luna-cli.md).
 
 1. **@std.cli themes** — colored help and errors (default theme: the Go
    prototype's look), `section` titles as written, `epilog`,

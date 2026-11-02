@@ -1,4 +1,4 @@
--- @std.random: random numbers (docs/specs/std-random.md). Seedable,
+-- @std.random: random numbers (internals/specs/std-random.md). Seedable,
 -- reproducible generators (xoshiro256** seeded through SplitMix64: the same
 -- seed gives the same sequence on every target) and the system's CSPRNG,
 -- with the everyday helpers. A mixed module: the generators are in the

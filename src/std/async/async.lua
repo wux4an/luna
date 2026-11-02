@@ -1,4 +1,4 @@
--- @std.async: tasks, waits and cancellation (docs/specs/std-async.md).
+-- @std.async: tasks, waits and cancellation (internals/specs/std-async.md).
 -- Tasks are coroutines; a function that waits has the same signature in a
 -- task and out of one: in a task it yields to the scheduler, in the main
 -- code it runs the event loop until its own wait is over. Every task

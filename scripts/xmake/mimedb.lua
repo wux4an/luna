@@ -1,4 +1,4 @@
--- The media type table of @std.mime (docs/specs/std-mime.md), generated
+-- The media type table of @std.mime (internals/specs/std-mime.md), generated
 -- from mime-db's db.json (fetched through scripts/deps.lock) into one C
 -- header (src/std/mime/deps/mimedb/mimedb.h, gitignored):
 --   - the types that have extensions, a charset or a compressible flag,

@@ -1,4 +1,4 @@
--- @std.signal: Unix signals handled from Lua (docs/specs/std-signal.md).
+-- @std.signal: Unix signals handled from Lua (internals/specs/std-signal.md).
 -- The C core only records a signal; its Lua handler runs at the next safe
 -- point of the main thread (a debug hook, as lua.c does for SIGINT), so a
 -- handler may do anything Lua code may.

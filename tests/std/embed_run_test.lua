@@ -1,6 +1,6 @@
 -- binaries.sh: skip (invalid declarations are build errors in a binary)
 -- @std.embed under `luna run`: declarations that `luna build` rejects are
--- errors raised at runtime (docs/specs/std-embed.md).
+-- errors raised at runtime (internals/specs/std-embed.md).
 local embed = require("@std.embed")
 local test = require("@std.test")
 

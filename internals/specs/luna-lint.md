@@ -39,7 +39,7 @@ stack traceback:
 
 ## The engine
 
-LuaLS (docs/specs/luals.md) does the analysis: its 70 diagnostics with
+LuaLS (internals/specs/luals.md) does the analysis: its 70 diagnostics with
 types, plus **luna's own lints**, written as LuaLS diagnostic modules
 of our own (`src/luals/diagnostics/<name>.lua`) and registered by a
 driver script that runs inside LuaLS (`proto.diagnostic.register`,
@@ -51,7 +51,7 @@ types dominates), `src/cmd/` about 5 s; results are cached by content.
 
 ## Codes
 
-Every code, with its explanation: [`docs/errors.md`](../errors.md)
+Every code, with its explanation: [`internals/errors.md`](../errors.md)
 (generated from the registry, checked by the tests).
 
 | Range | What |
@@ -72,7 +72,7 @@ Every code, with its explanation: [`docs/errors.md`](../errors.md)
 | `L5xxx` | Lints: perf (warn): luna's own only |
 | `L6xxx` | Lints: pedantic (allow) |
 | `L7xxx` | Lints: annotations (`---@`, warn) |
-| `L8xxx` | Lints: doc (luna doc's, docs/specs/luna-doc.md; each its own level) |
+| `L8xxx` | Lints: doc (luna doc's, internals/specs/luna-doc.md; each its own level) |
 
 - The initial says the kind: **E** an error (luna stops), **W** a
   warning luna gives on its own (it goes on), **L** a lint (its level
@@ -86,7 +86,7 @@ Every code, with its explanation: [`docs/errors.md`](../errors.md)
   name, group, level, a one-line summary and the explanation (what it
   means, why, an example that triggers it and the fixed version). It
   feeds `luna --explain`, `luna lint --list` and the generated index
-  `docs/errors.md`. The explanations are English (decision 5).
+  `internals/errors.md`. The explanations are English (decision 5).
 - Tests: every code has its explanation and a fixture that produces it
   (`tests/lint/codes/<code>.lua` with its expected output); no message
   luna prints about a program lacks a code.
@@ -183,7 +183,7 @@ L3005 = "allow"
 ## Success criteria
 
 1. Every error luna prints about a program has a code and an
-   explanation; `docs/errors.md` lists all of them.
+   explanation; `internals/errors.md` lists all of them.
 2. The diagnostics above exist with fixtures; `luna --explain` answers
    each code and name.
 3. A failing `luna run` shows the error at once and its lint `help:`

@@ -27,7 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* The core of @std.bytes (docs/specs/std-bytes.md, @std.bytes.native):
+/* The core of @std.bytes (internals/specs/std-bytes.md, @std.bytes.native):
  * pack/unpack, the buffer and the byte helpers written in C. The reader
  * and the plain-text helpers are in bytes.lua.
  *

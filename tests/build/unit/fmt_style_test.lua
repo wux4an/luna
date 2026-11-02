@@ -1,4 +1,4 @@
--- luna fmt's style (luna.cmd.fmt.style, docs/specs/luna-fmt.md): the
+-- luna fmt's style (luna.cmd.fmt.style, internals/specs/luna-fmt.md): the
 -- default, [fmt] over it, and the .editorconfig luna writes.
 local test = require("@std.test")
 local style = require("luna.cmd.fmt.style")

@@ -1,4 +1,4 @@
--- @std.compress: what its formats share (docs/specs/std-compress.md). Each
+-- @std.compress: what its formats share (internals/specs/std-compress.md). Each
 -- format is a module of its own, @std.compress.gzip, .zlib, .deflate,
 -- .brotli and .zstd (src/std/compress/<format>.lua), over a part of the
 -- native core per library (src/std/compress/{zlib,zstd,brotli}.c), so a

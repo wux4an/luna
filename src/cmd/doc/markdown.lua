@@ -1,4 +1,4 @@
--- luna doc's Markdown (docs/specs/luna-doc.md): a module, an item or a type
+-- luna doc's Markdown (internals/specs/luna-doc.md): a module, an item or a type
 -- of the model as Markdown, which the terminal draws (luna doc <name>) and
 -- --format md writes. `link(path)` turns a resolved name into a link
 -- target, or nil to leave it as code.

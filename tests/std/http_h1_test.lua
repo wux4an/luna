@@ -1,5 +1,5 @@
 -- binaries.sh: skip (internal parts of @std.http; their binaries test them through the API)
--- @std.http's HTTP/1.x on the wire (docs/specs/std-http.md): heads, bodies,
+-- @std.http's HTTP/1.x on the wire (internals/specs/std-http.md): heads, bodies,
 -- pipelining, limits, and a corpus of request smuggling and malformed
 -- messages, each refused.
 local async = require("@std.async")

@@ -54,7 +54,7 @@ static int load_script(lua_State *L, void *script) {
     return status;
 }
 
-/* The error reporter of `luna run` (docs/specs/luna-lint.md): in a Lua
+/* The error reporter of `luna run` (internals/specs/luna-lint.md): in a Lua
  * state of its own (the program's may be broken: out of memory, a stack
  * overflow), luna.cmd.diagnostics.report prints the error with its code
  * and source line. Any failure of its own leaves the plain message. */

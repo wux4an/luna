@@ -1,4 +1,4 @@
--- @std.http's shared values (docs/specs/std-http.md): status codes, errors,
+-- @std.http's shared values (internals/specs/std-http.md): status codes, errors,
 -- headers, cookies, dates, negotiation, forms and multipart.
 local http = require("@std.http")
 local test = require("@std.test")

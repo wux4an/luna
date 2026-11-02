@@ -1,4 +1,4 @@
--- @std.http's headers values (docs/specs/std-http.md, "Headers values"):
+-- @std.http's headers values (internals/specs/std-http.md, "Headers values"):
 -- case-insensitive, in the order given, repeated values kept apart.
 -- Internal: the API is http.headers (@std.http).
 

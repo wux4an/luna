@@ -1,4 +1,4 @@
--- @std.url (docs/specs/std-url.md): the web-platform-tests' URL cases
+-- @std.url (internals/specs/std-url.md): the web-platform-tests' URL cases
 -- (build/testdata/url, pinned in scripts/deps.lock), punycode, and the API.
 local fs = require("@std.fs")
 local json = require("@std.json")
@@ -8,7 +8,7 @@ local url = require("@std.url")
 local DATA = "build/testdata/url/"
 
 -- Cases that need the whole UTS #46 (IDNA) mapping, not included
--- (docs/specs/std-url.md): their inputs, and why.
+-- (internals/specs/std-url.md): their inputs, and why.
 local IDNA = {}
 for _, input in ipairs({
   -- Mathematical bold letters, mapped to ASCII by NFKC (not in @std.utf8).

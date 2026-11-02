@@ -1,4 +1,4 @@
--- @std.i18n: programs in the user's language (docs/specs/std-i18n.md).
+-- @std.i18n: programs in the user's language (internals/specs/std-i18n.md).
 -- Plural categories come from CLDR's rules for every language, generated
 -- at build time into internal/plural.lua (scripts/xmake/cldr.lua).
 

@@ -1,4 +1,4 @@
--- @std.cli: command-line programs (docs/specs/std-cli.md). Commands are
+-- @std.cli: command-line programs (internals/specs/std-cli.md). Commands are
 -- values (cli.command, cli.group) put together into an app; flags are
 -- declared with typed constructors (cli.int, cli.strings…), so LuaLS knows
 -- the type of every `ctx.flags` field without annotations. Values come in
@@ -27,7 +27,7 @@ local cli = {}
 
 -- Language -------------------------------------------------------------------
 
--- @std.cli's own text in the user's language (docs/specs/std-i18n.md):
+-- @std.cli's own text in the user's language (internals/specs/std-i18n.md):
 -- English here, translations in internal/locales.lua. While an app runs,
 -- its text follows the app's translator (cli.app's `i18n`) or else the
 -- locale of the app's environment; outside a run, the process's. The

@@ -1,4 +1,4 @@
--- @std.process (docs/specs/std-process.md). The child programs are luna
+-- @std.process (internals/specs/std-process.md). The child programs are luna
 -- itself running small scripts (`luna run`), so nothing comes from the
 -- host: under `luna test` luna is env.executable(); a built binary gets it
 -- in $LUNA (tests/std/binaries.sh).

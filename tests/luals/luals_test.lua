@@ -1,4 +1,4 @@
--- LuaLS compiled by luna (docs/specs/luals.md): installed next to luna in
+-- LuaLS compiled by luna (internals/specs/luals.md): installed next to luna in
 -- lib/luna/tools/luals/, it runs with an empty environment, checks, and
 -- runs luna's own scripts with its formatter.
 -- binaries.sh: skip (drives the installed LuaLS, not a module)

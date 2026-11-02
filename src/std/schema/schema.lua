@@ -1,5 +1,5 @@
 -- @std.schema: validation of data against a declared shape
--- (docs/specs/std-schema.md). Errors carry the path of the value
+-- (internals/specs/std-schema.md). Errors carry the path of the value
 -- (`server.port`, `tags[2]`, `["a b"]`); every error is collected, in a
 -- deterministic order, and the message is the first one.
 

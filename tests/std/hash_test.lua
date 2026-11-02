@@ -1,4 +1,4 @@
--- @std.hash (docs/specs/std-hash.md): published check values, xxHash's
+-- @std.hash (internals/specs/std-hash.md): published check values, xxHash's
 -- sanity vectors, seeds, hex output, streaming.
 local hash = require("@std.hash")
 local int64 = require("@std.int64")

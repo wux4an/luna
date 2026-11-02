@@ -1,4 +1,4 @@
--- luna doc's site (docs/specs/luna-doc.md): what `luna doc` writes. Every
+-- luna doc's site (internals/specs/luna-doc.md): what `luna doc` writes. Every
 -- link resolves inside the site (pages, anchors, assets), nothing is
 -- absolute, two builds are the same bytes, and [doc] is honoured.
 local env = require("@std.env")

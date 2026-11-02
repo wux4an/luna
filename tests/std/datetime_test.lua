@@ -1,4 +1,4 @@
--- @std.datetime (docs/specs/std-datetime.md): the calendar, arithmetic,
+-- @std.datetime (internals/specs/std-datetime.md): the calendar, arithmetic,
 -- zones and DST rules, ISO weeks, parsing and formatting.
 local datetime = require("@std.datetime")
 local test = require("@std.test")

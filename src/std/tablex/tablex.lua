@@ -1,4 +1,4 @@
--- @std.tablex: table helpers (docs/specs/std-tablex.md). Functions return
+-- @std.tablex: table helpers (internals/specs/std-tablex.md). Functions return
 -- new tables and never change their arguments (except `set`); a "list" is
 -- a table with keys exactly 1..n.
 

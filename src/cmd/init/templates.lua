@@ -1,4 +1,4 @@
--- The files of a new project (docs/specs/luna-init.md). `name` is already
+-- The files of a new project (internals/specs/luna-init.md). `name` is already
 -- validated ([a-z][a-z0-9_-]*), so it is safe inside TOML and Lua strings.
 local templates = {}
 
@@ -22,7 +22,7 @@ version = "0.1.0"
 # timeout = 60                # seconds per file; 0 = none
 # jobs = 0                    # files in parallel; 0 = the number of cores
 #
-# [fmt]                       # luna fmt: any option of its style (docs/specs/luna-fmt.md)
+# [fmt]                       # luna fmt: any option of its style (internals/specs/luna-fmt.md)
 # indent_size = 2
 # max_line_length = 120
 ]]):format(name) },

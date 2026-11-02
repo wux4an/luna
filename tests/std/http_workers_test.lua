@@ -1,4 +1,4 @@
--- @std.http.server's workers (docs/specs/std-http.md, "Workers and
+-- @std.http.server's workers (internals/specs/std-http.md, "Workers and
 -- reloads"): a program with `workers = 2` run as a child; its workers share
 -- the supervisor's socket, a dead one is started again, a reload swaps
 -- them, TERM stops everything.

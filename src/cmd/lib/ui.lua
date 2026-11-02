@@ -1,4 +1,4 @@
--- What luna's commands print about themselves (docs/specs/luna-lint.md):
+-- What luna's commands print about themselves (internals/specs/luna-lint.md):
 -- an error with its code in rustc's layout (`error[E0301]: …`, the place
 -- and its source line when the message starts with "file:line: ", and
 -- `luna --explain`), exit code 1; a warning the same way, going on. An
@@ -66,7 +66,7 @@ function ui.fail(command, message, code)
   os.exit(1)
 end
 
--- @std.cli's usage errors -> their codes (docs/specs/luna-lint.md).
+-- @std.cli's usage errors -> their codes (internals/specs/luna-lint.md).
 local USAGE_CODES = {
   unknown_flag = "E0701",
   unknown_command = "E0702",

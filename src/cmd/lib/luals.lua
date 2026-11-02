@@ -1,4 +1,4 @@
--- LuaLS, luna's companion (docs/specs/luals.md): found next to luna in
+-- LuaLS, luna's companion (internals/specs/luals.md): found next to luna in
 -- lib/luna/tools/luals/ (never on the host's PATH) and run with luna's
 -- settings: Lua 5.1, @std as a library, luna's plugin. Its logs and
 -- generated meta live in luna's cache, never in the project or the install.
@@ -398,7 +398,7 @@ local function doc_script_path(dir, script)
   return "/" .. ("../"):rep(depth) .. script:gsub("^/", "")
 end
 
----luna doc's raw model of `dir` (docs/specs/luna-doc.md): LuaLS's `--doc`
+---luna doc's raw model of `dir` (internals/specs/luna-doc.md): LuaLS's `--doc`
 ---with luna's settings (`opts`, as `luals.settings`) and luna's export
 ---script (luna/doc.lua), which writes each module's value, types and
 ---lines. nil and a message when LuaLS cannot run or its output cannot be

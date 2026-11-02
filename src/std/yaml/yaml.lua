@@ -1,5 +1,5 @@
 -- @std.yaml: YAML for the files people write by hand
--- (docs/specs/std-yaml.md). libyaml's event parser (the native core
+-- (internals/specs/std-yaml.md). libyaml's event parser (the native core
 -- src/std/yaml/native.c, @std.yaml.native) with YAML 1.2's Core Schema,
 -- anchors that share tables, merge keys and several documents.
 local encoding = require("@std.encoding")
@@ -89,7 +89,7 @@ end
 ---@param opts? std.yaml.decode_options
 ---@return any value `yaml.null` for an empty or null document
 ---@return string? err
----@return string? code a stable error code (docs/specs/std-conventions.md)
+---@return string? code a stable error code (internals/specs/std-conventions.md)
 function yaml.decode(text, opts)
   check_string(text, 1, "decode")
   opts = check_opts(opts, "decode")
@@ -107,7 +107,7 @@ end
 ---@param opts? std.yaml.decode_options
 ---@return any[]? documents
 ---@return string? err
----@return string? code a stable error code (docs/specs/std-conventions.md)
+---@return string? code a stable error code (internals/specs/std-conventions.md)
 function yaml.decode_all(text, opts)
   check_string(text, 1, "decode_all")
   opts = check_opts(opts, "decode_all")

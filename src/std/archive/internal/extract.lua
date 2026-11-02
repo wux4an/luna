@@ -1,4 +1,4 @@
--- @std.archive's extraction (docs/specs/std-archive.md, "Extraction is
+-- @std.archive's extraction (internals/specs/std-archive.md, "Extraction is
 -- fail-closed"): the entries of a reader (tar's or zip's) written under a
 -- destination they cannot leave. Names are normalized before `strip`;
 -- files go through a temporary created exclusively and renamed over their

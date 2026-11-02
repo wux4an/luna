@@ -45,7 +45,7 @@ Every task: a failing check first, the suites it touches green
     the bootstrap reached the fixed point, and its quick run found that
     the luals suite looked for LuaLS beside $LUNA instead of luna's
     prefix (fixed with a commit of its own).
-- [x] **T7: docs** (AGENTS.md, docs/compiler.md, README.md, the spec; plan archived)
+- [x] **T7: docs** (AGENTS.md, internals/compiler.md, README.md, the spec; plan archived)
   - Acceptance: the companion rule, the layout, the commands, the
     gotchas found; spec status "implemented"; `tasks/luals/` to
     `tasks/archive/luals/`.

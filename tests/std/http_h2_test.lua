@@ -1,4 +1,4 @@
--- HTTP/2 (docs/specs/std-http.md, "HTTP/2"): one app answered alike over
+-- HTTP/2 (internals/specs/std-http.md, "HTTP/2"): one app answered alike over
 -- HTTP/1.1, h2 (TLS, ALPN), h2c (prior knowledge) and app:test; many
 -- requests on one connection; bodies both ways; streams; errors.
 local async = require("@std.async")

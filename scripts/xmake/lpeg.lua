@@ -1,4 +1,4 @@
--- @std.peg's copy of LPeg's re.lua (docs/specs/std-peg.md) as C bytes, so
+-- @std.peg's copy of LPeg's re.lua (internals/specs/std-peg.md) as C bytes, so
 -- a binary never reads it from disk: src/std/peg/deps/lpeg_re/re_lua.h
 -- (gitignored), rewritten only when its content changes.
 

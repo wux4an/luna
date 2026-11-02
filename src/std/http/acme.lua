@@ -1,6 +1,6 @@
 -- @std.http.acme: certificates from an ACME CA (RFC 8555; Let's Encrypt
 -- by default) for @std.http.server's `listen`, obtained and renewed while
--- the server runs (docs/specs/std-http.md, "ACME").
+-- the server runs (internals/specs/std-http.md, "ACME").
 
 local async = require("@std.async")
 local crypto = require("@std.crypto")

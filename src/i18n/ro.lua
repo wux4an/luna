@@ -1,4 +1,4 @@
--- luna in Romanian: English (src/cmd/) -> translation (docs/specs/std-i18n.md);
+-- luna in Romanian: English (src/cmd/) -> translation (internals/specs/std-i18n.md);
 -- i18n.check keeps each one within its English's width + 25 %.
 
 return {
@@ -28,8 +28,8 @@ return {
   ["Create and modify static libraries"] = "Creează și modifică biblioteci statice",
   ["Deprecated"] = "Învechit",
   ["Description"] = "Descriere",
-  ["Diagnostics are luna lint's (codes, levels, Luna.toml's [lint]) and formatting is luna fmt's. See docs/editors.md for each editor's configuration."] =
-  "Diagnosticele sunt cele ale luna lint (coduri, niveluri, [lint] din Luna.toml), iar formatarea e cea a luna fmt. Vezi docs/editors.md pentru fiecare editor.",
+  ["Diagnostics are luna lint's (codes, levels, Luna.toml's [lint]) and formatting is luna fmt's. See internals/editors.md for each editor's configuration."] =
+  "Diagnosticele sunt cele ale luna lint (coduri, niveluri, [lint] din Luna.toml), iar formatarea e cea a luna fmt. Vezi internals/editors.md pentru fiecare editor.",
   ["Display the structure of an ELF file"] = "Afișează structura unui fișier ELF",
   ["Document the project from its annotated Lua (or show one name)"] =
   "Documentează proiectul din Lua adnotat (sau arată un nume)",
@@ -61,8 +61,8 @@ return {
   ["Metamethods"] = "Metametode",
   ["Methods"] = "Metode",
   ["Modules"] = "Module",
-  ["Names are the project's first, then @std's. See docs/specs/luna-doc.md."] =
-  "Numele sunt întâi ale proiectului, apoi din @std. Vezi docs/specs/luna-doc.md.",
+  ["Names are the project's first, then @std's. See internals/specs/luna-doc.md."] =
+  "Numele sunt întâi ale proiectului, apoi din @std. Vezi internals/specs/luna-doc.md.",
   ["Nothing matches the search."] = "Nimic nu se potrivește.",
   ["Nothing to document here yet."] = "Încă nimic de documentat aici.",
   ["Operators"] = "Operatori",
@@ -93,8 +93,8 @@ return {
   "Uneltele integrate răspund și la propriul nume: cu un link `cc -> luna`, `cc hello.c` e același lucru cu `luna cc hello.c`.",
   ["The search needs JavaScript; the index lists every name."] =
   "Căutarea cere JavaScript; indexul listează toate numele.",
-  ["The style is the default of luna (2 spaces, 120 columns, double quotes) with Luna.toml's [fmt] over it: any option of the formatter, by name. See docs/specs/luna-fmt.md."] =
-  "Stilul e cel al luna (2 spații, 120 coloane, ghilimele duble) cu [fmt] din Luna.toml deasupra: orice opțiune a formatorului, după nume. Vezi docs/specs/luna-fmt.md.",
+  ["The style is the default of luna (2 spaces, 120 columns, double quotes) with Luna.toml's [fmt] over it: any option of the formatter, by name. See internals/specs/luna-fmt.md."] =
+  "Stilul e cel al luna (2 spații, 120 coloane, ghilimele duble) cu [fmt] din Luna.toml deasupra: orice opțiune a formatorului, după nume. Vezi internals/specs/luna-fmt.md.",
   ["Type"] = "Tip",
   ["Types"] = "Tipuri",
   ["Values"] = "Valori",

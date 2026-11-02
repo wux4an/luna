@@ -1,4 +1,4 @@
--- What luna's lints share (docs/specs/luna-lint.md): their names, their
+-- What luna's lints share (internals/specs/luna-lint.md): their names, their
 -- messages in LuaLS's languages, and the questions they ask of the code
 -- (is this a module of @std, is this definition @std's). Loaded inside
 -- LuaLS by luna's plugin, as `luna.lint`.

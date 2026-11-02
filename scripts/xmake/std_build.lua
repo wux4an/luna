@@ -2,7 +2,7 @@
 -- every .c of the module and of its deps/<lib>/ (not under included/),
 -- each deps/<lib>/ (and its included/) an include path; an optional
 -- build.conf adds defines and include paths and can list the sources
--- (docs/specs/std-conventions.md, "Build manifest"). Parsed as
+-- (internals/specs/std-conventions.md, "Build manifest"). Parsed as
 -- src/cmd/build/runtime.lua's std_build_conf parses it for `luna build`.
 
 local function inside(file)

@@ -1,4 +1,4 @@
--- `luna lint` (docs/specs/luna-lint.md): LuaLS's checks with luna's codes
+-- `luna lint` (internals/specs/luna-lint.md): LuaLS's checks with luna's codes
 -- and levels, Luna.toml's [lint], the flags, the output formats.
 local fs = require("@std.fs")
 local json = require("@std.json")

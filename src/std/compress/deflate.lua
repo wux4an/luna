@@ -1,5 +1,5 @@
 -- @std.compress.deflate: raw deflate (RFC 1951) over zlib
--- (docs/specs/std-compress.md).
+-- (internals/specs/std-compress.md).
 local compress = require("@std.compress")
 local core = require("@std.compress.native.zlib")
 

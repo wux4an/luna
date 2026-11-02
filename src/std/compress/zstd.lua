@@ -1,4 +1,4 @@
--- @std.compress.zstd: Zstandard (RFC 8878) (docs/specs/std-compress.md).
+-- @std.compress.zstd: Zstandard (RFC 8878) (internals/specs/std-compress.md).
 local compress = require("@std.compress")
 local core = require("@std.compress.native.zstd")
 

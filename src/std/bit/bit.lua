@@ -1,6 +1,6 @@
 ---@meta
 -- @std.bit: bitwise operations on 32-bit values, LuaJIT's `bit` API
--- (src/std/bit/native.c, docs/specs/std-bit.md). Arguments are taken modulo
+-- (src/std/bit/native.c, internals/specs/std-bit.md). Arguments are taken modulo
 -- 2^32 (non-integers rounded to the nearest, ties to even); results are
 -- signed 32-bit numbers. 64-bit operations are methods of `@std.int64`.
 

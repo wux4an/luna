@@ -1,4 +1,4 @@
--- luna doc after a cross-model review (docs/specs/luna-doc.md): each case
+-- luna doc after a cross-model review (internals/specs/luna-doc.md): each case
 -- is one that went wrong, on a project of its own.
 local env = require("@std.env")
 local fs = require("@std.fs")

@@ -1,4 +1,4 @@
--- The Unicode tables of @std.utf8 (docs/specs/std-utf8.md), generated from
+-- The Unicode tables of @std.utf8 (internals/specs/std-utf8.md), generated from
 -- the Unicode Character Database fetched through scripts/deps.lock into one
 -- C header (src/std/utf8/deps/unicode/tables.h, gitignored):
 --   - two two-level lookups by code point: properties (width, canonical

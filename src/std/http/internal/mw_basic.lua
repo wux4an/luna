@@ -1,4 +1,4 @@
--- @std.http's basic middlewares (docs/specs/std-http.md, "Middleware"):
+-- @std.http's basic middlewares (internals/specs/std-http.md, "Middleware"):
 -- logger, recover, request_id, response_time, timeout, body_limit, skip.
 -- Internal: the API is @std.http.middleware.
 

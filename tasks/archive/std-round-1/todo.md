@@ -6,7 +6,7 @@ green and a commit. Tasks that touch what is linked into luna also need
 the three targets.
 
 - [x] **T1: specs and plan**
-  - Files: `docs/specs/std-{bit,int64,bytes,encoding,hash,utf8,random,uuid,crypto,password}.md`, `tasks/`. (S)
+  - Files: `internals/specs/std-{bit,int64,bytes,encoding,hash,utf8,random,uuid,crypto,password}.md`, `tasks/`. (S)
 
 - [x] **T2: `@std.bit`**
   - Acceptance: LuaJIT's `bit` API and semantics.
@@ -81,7 +81,7 @@ the three targets.
 
 - [x] **T15: documentation**
   - Acceptance: AGENTS.md, README's `@std` table and status; specs marked implemented with their decisions; plan archived.
-  - Files: `AGENTS.md`, `README.md`, `docs/specs/`, `tasks/`. (S)
+  - Files: `AGENTS.md`, `README.md`, `internals/specs/`, `tasks/`. (S)
 
 ### Final checkpoint
 - [x] Every spec's success criteria met

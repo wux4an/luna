@@ -1,4 +1,4 @@
--- @std.http's router (docs/specs/std-http.md, "Server: applications and
+-- @std.http's router (internals/specs/std-http.md, "Server: applications and
 -- routes"): a tree of path segments per domain. At each node a static
 -- segment is tried before parameters (in the order they were added) and
 -- parameters before wildcards, backtracking when a branch fails, so

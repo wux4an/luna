@@ -1,5 +1,5 @@
 -- @std.markdown: Markdown (CommonMark 0.31 and GitHub's extensions) to a
--- syntax tree and to HTML, and front matter (docs/specs/std-markdown.md).
+-- syntax tree and to HTML, and front matter (internals/specs/std-markdown.md).
 -- md4c parses into the tree (the native core src/std/markdown/native.c,
 -- @std.markdown.native); the HTML renderer is this file, so a changed
 -- tree renders exactly as a parsed one.

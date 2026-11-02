@@ -1,4 +1,4 @@
--- Server-sent events (docs/specs/std-http.md, "WebSocket and server-sent
+-- Server-sent events (internals/specs/std-http.md, "WebSocket and server-sent
 -- events"): c:sse on the server, res:event() on the client, and the
 -- format's corners (multi-line data, ids, retry, comments, pings).
 local async = require("@std.async")

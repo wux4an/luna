@@ -1,4 +1,4 @@
--- luna fmt's formatter (docs/specs/luna-fmt.md), run inside LuaLS by
+-- luna fmt's formatter (internals/specs/luna-fmt.md), run inside LuaLS by
 -- luna.cmd.fmt.format: EmmyLuaCodeStyle (`code_format`) with luna's style.
 --
 -- Its one argument is a request file: `key=value` lines (the style), an

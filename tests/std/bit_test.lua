@@ -1,4 +1,4 @@
--- @std.bit (docs/specs/std-bit.md): LuaJIT's bit module, same results.
+-- @std.bit (internals/specs/std-bit.md): LuaJIT's bit module, same results.
 local bit = require("@std.bit")
 local test = require("@std.test")
 

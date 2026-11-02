@@ -1,4 +1,4 @@
--- @std.fmt: formatting for humans (docs/specs/std-fmt.md). A
+-- @std.fmt: formatting for humans (internals/specs/std-fmt.md). A
 -- `string.format` that takes any value and counts terminal columns, a
 -- readable dump of any value (`inspect`), and the small formatters of
 -- everyday output.

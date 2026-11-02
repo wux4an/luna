@@ -1,4 +1,4 @@
--- luna's own Lua stays in luna fmt's style (docs/specs/luna-fmt.md,
+-- luna's own Lua stays in luna fmt's style (internals/specs/luna-fmt.md,
 -- decision 5): every tracked Lua file of src/, scripts/ and tests/ and
 -- xmake.lua, but the fixtures (their shape is what they test) and the
 -- fetched sources (deps/). The repository root has no Luna.toml: the

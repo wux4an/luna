@@ -1,6 +1,6 @@
 # Plan: @std.compress
 
-Spec: [docs/specs/std-compress.md](../../../docs/specs/std-compress.md).
+Spec: [internals/specs/std-compress.md](../../../internals/specs/std-compress.md).
 
 Dependency order: the libraries come in and build in every mode (luna,
 the bootstrap, `luna build`) before code uses them, with the question of

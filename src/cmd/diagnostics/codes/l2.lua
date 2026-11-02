@@ -366,7 +366,7 @@ local p = {x = 1, y = 2}
     summary = "the `nil, message, code` of an @std function is dropped",
     explain = [===[
 @std functions that can fail return `nil, message, code`
-(docs/specs/std-conventions.md) instead of raising. Called as a
+(internals/specs/std-conventions.md) instead of raising. Called as a
 statement, the failure goes unnoticed. Wrap it in `assert`, or check it.
 
 ```lua

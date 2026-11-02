@@ -19,7 +19,7 @@
 #define LUNA_STD_GLOB_H
 
 /* The glob matcher of @std.pattern, fs.glob and @std.embed
- * (docs/specs/std-pattern.md): one set of rules everywhere.
+ * (internals/specs/std-pattern.md): one set of rules everywhere.
  *
  *   *        any characters except '/'
  *   ?        one character (one UTF-8 sequence) except '/'

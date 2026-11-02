@@ -1,5 +1,5 @@
 -- L2050 unchecked-result: a call of an @std function that returns
--- `nil, message, code` on failure (docs/specs/std-conventions.md), as a
+-- `nil, message, code` on failure (internals/specs/std-conventions.md), as a
 -- statement: the failure goes unnoticed.
 local files = require("files")
 local lint = require("luna.lint")

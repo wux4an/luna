@@ -96,7 +96,7 @@ int main(int argc, const char **argv) {
         return result;
 
     /* `luna run <file> [args]` runs the script without loading the command
-     * line (docs/specs/luna-cli.md): luna starts as fast as a script can.
+     * line (internals/specs/luna-cli.md): luna starts as fast as a script can.
      * Its flags come before the file, so a first argument that is not a
      * flag is the file. */
     if (argc >= 3 && strcmp(argv[1], "run") == 0 && argv[2][0] != '-')

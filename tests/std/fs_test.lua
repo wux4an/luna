@@ -1,4 +1,4 @@
--- @std.fs (docs/specs/std-fs.md). Runs with `luna test` and as a built
+-- @std.fs (internals/specs/std-fs.md). Runs with `luna test` and as a built
 -- binary (tests/std/binaries.sh), so it only uses @std and the Lua stdlib.
 local fs = require("@std.fs")
 local test = require("@std.test")

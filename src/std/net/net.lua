@@ -1,5 +1,5 @@
 -- @std.net: TCP, Unix and UDP sockets, DNS, IP addresses and networks
--- (docs/specs/std-net.md). A mixed module: this file is the API; sockets,
+-- (internals/specs/std-net.md). A mixed module: this file is the API; sockets,
 -- waits, DNS threads and address conversions are in the native core
 -- (src/std/net/native.c, @std.net.native). Calls that wait go through
 -- @std.async when the program loaded it, and block otherwise.

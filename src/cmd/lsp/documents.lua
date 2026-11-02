@@ -1,4 +1,4 @@
--- The documents the editor has open (docs/specs/luna-lsp.md), their text
+-- The documents the editor has open (internals/specs/luna-lsp.md), their text
 -- kept from didOpen and didChange (whole or by ranges), for luna's own
 -- work on them: formatting, codestyle-check. Positions are in the code
 -- units the server and the editor agreed on: UTF-16 (LSP's default),

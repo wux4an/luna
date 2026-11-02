@@ -20,7 +20,7 @@
 
 #include <stddef.h>
 
-/* Files matched by @std.embed patterns (docs/specs/std-embed.md), shared by
+/* Files matched by @std.embed patterns (internals/specs/std-embed.md), shared by
  * `luna build` (luna.internal.embed_match) and the module in `luna run`, so
  * both resolve a declaration the same way. */
 struct luna_embed_list {

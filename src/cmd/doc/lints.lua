@@ -1,4 +1,4 @@
--- luna doc's lints from its model (docs/specs/luna-doc.md, the doc group):
+-- luna doc's lints from its model (internals/specs/luna-doc.md, the doc group):
 -- broken-doc-link (a `` [`name`] `` that names nothing of the project or
 -- of @std) and private-doc-link (a public item's link to a private one).
 -- They run in luna doc and luna lint; the others of the group are LuaLS

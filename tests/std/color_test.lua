@@ -1,4 +1,4 @@
--- @std.color (docs/specs/std-color.md), and tty.background: from
+-- @std.color (internals/specs/std-color.md), and tty.background: from
 -- COLORFGBG, and asked to a pseudo-terminal (tests/std/tty_data/pty_helper.c)
 -- that writes the terminal's answer as input.
 local color = require("@std.color")

@@ -1,5 +1,5 @@
 #!/bin/sh
-# @std.sql's row types under lua-language-server (docs/specs/std-sql.md,
+# @std.sql's row types under lua-language-server (internals/specs/std-sql.md,
 # "Row types"): by hand, LuaLS being a host tool. row_types.lua's lines
 # marked `expect: <code>` must get that diagnostic, and no other line any.
 set -eu

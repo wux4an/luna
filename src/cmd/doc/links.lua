@@ -1,4 +1,4 @@
--- Other sites' names (docs/specs/luna-doc.md, intersphinx's way): every
+-- Other sites' names (internals/specs/luna-doc.md, intersphinx's way): every
 -- luna doc site writes `_luna/links.js`, its inventory (each public name
 -- and its page), and `[doc] links = { key = "url" }` links the names
 -- whose first part is `key` (`` [`penlight.List`] ``) to that site. luna

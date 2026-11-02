@@ -1,4 +1,4 @@
--- @std.peg: parsing expression grammars (docs/specs/std-peg.md): LPeg 1.1
+-- @std.peg: parsing expression grammars (internals/specs/std-peg.md): LPeg 1.1
 -- (the core @std.peg.native, LPeg's C unchanged) with its API as it is,
 -- and LPeg's `re` module as `peg.re`.
 local core = require("@std.peg.native")

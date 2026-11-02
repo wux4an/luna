@@ -1,4 +1,4 @@
--- @std.archive's reading parts (docs/specs/std-archive.md): buffered input
+-- @std.archive's reading parts (internals/specs/std-archive.md): buffered input
 -- over a string or a stream, decompression one bounded step at a time,
 -- and numbers parsed by hand from the digits the formats define (never
 -- tonumber, which takes "nan", "0x10" or " -1"). Internal.

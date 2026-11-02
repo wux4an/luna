@@ -1,5 +1,5 @@
 -- luna.cmd.diagnostics.codes: the registry of every error, warning and
--- lint luna reports (docs/specs/luna-lint.md), and `luna explain`.
+-- lint luna reports (internals/specs/luna-lint.md), and `luna explain`.
 local env = require("@std.env")
 local process = require("@std.process")
 local test = require("@std.test")
@@ -144,9 +144,9 @@ test("luna --explain on a terminal: Markdown drawn with colors; piped: the Markd
   fs.remove(dir, { recursive = true })
 end)
 
-test("docs/errors.md is the registry's (luna run scripts/errors_md.lua > docs/errors.md)", function()
+test("internals/errors.md is the registry's (luna run scripts/errors_md.lua > internals/errors.md)", function()
   local fs = require("@std.fs")
-  test.eq(fs.read("docs/errors.md"), require("luna.cmd.diagnostics.index")(), "regenerate docs/errors.md")
+  test.eq(fs.read("internals/errors.md"), require("luna.cmd.diagnostics.index")(), "regenerate internals/errors.md")
 end)
 
 test("every lint luna passes to LuaLS is one of its diagnostics (one it lacks would drop every status)", function()

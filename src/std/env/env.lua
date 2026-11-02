@@ -1,10 +1,10 @@
 -- @std.env: environment variables, the current directory, the platform,
--- the user's directories and the process identity (docs/specs/std-env.md).
+-- the user's directories and the process identity (internals/specs/std-env.md).
 -- A mixed module: this file is the API; the system calls are in the native
 -- core (src/std/env/native.c, @std.env.native).
 --
 -- Functions that can fail return `nil, message, code`
--- (docs/specs/std-conventions.md); wrong arguments raise.
+-- (internals/specs/std-conventions.md); wrong arguments raise.
 local core = require("@std.env.native")
 
 ---@class std.env

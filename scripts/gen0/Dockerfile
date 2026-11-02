@@ -1,4 +1,4 @@
-# Generation 0 of the Luna compiler (see docs/compiler.md).
+# Generation 0 of the Luna compiler (see internals/compiler.md).
 #
 # Alpine publishes static LLVM/Clang built against musl + libstdc++, which is
 # exactly what the host needs. LLD only ships as a .so, so it is built

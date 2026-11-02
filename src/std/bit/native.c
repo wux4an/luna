@@ -21,7 +21,7 @@
 
 #include <stdint.h>
 
-/* @std.bit (docs/specs/std-bit.md): LuaJIT's bit module, with its
+/* @std.bit (internals/specs/std-bit.md): LuaJIT's bit module, with its
  * semantics: arguments are taken modulo 2^32 (non-integers rounded to the
  * nearest, ties to even) and results are signed 32-bit numbers. */
 
@@ -33,7 +33,7 @@ static uint32_t to_bits(lua_State *L, int index) {
         double d;
         uint64_t u;
     } v;
-    /* Numbers only: numeric strings are rejected (docs/specs/std-bit.md). */
+    /* Numbers only: numeric strings are rejected (internals/specs/std-bit.md). */
     if (lua_type(L, index) != LUA_TNUMBER)
         luaL_typerror(L, index, "number");
     v.d = lua_tonumber(L, index) + 6755399441055744.0;

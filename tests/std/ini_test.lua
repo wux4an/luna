@@ -1,4 +1,4 @@
--- @std.ini (docs/specs/std-ini.md): decoding, encoding, and documents that
+-- @std.ini (internals/specs/std-ini.md): decoding, encoding, and documents that
 -- keep comments and order when a program edits a file.
 local ini = require("@std.ini")
 local test = require("@std.test")

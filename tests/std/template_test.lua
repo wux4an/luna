@@ -1,4 +1,4 @@
--- @std.template (docs/specs/std-template.md): tags, escaping, whitespace
+-- @std.template (internals/specs/std-template.md): tags, escaping, whitespace
 -- control, the environment, lines 1:1, includes and layouts (files, a
 -- loader, @std.embed), cycles and speed. Run from the repository root.
 local embed = require("@std.embed")

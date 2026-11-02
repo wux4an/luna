@@ -1,4 +1,4 @@
--- luna doc's comments (docs/specs/luna-doc.md): the `---` block above a
+-- luna doc's comments (internals/specs/luna-doc.md): the `---` block above a
 -- definition, the comment at the top of a file, and what they say: their
 -- prose (Markdown) and their annotations, those LuaLS reads and luna's
 -- own (`@since`, `@keyword`, `@example`). Types come from LuaLS; here a

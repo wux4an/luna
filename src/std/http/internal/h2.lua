@@ -1,4 +1,4 @@
--- @std.http's HTTP/2 (docs/specs/std-http.md, "HTTP/2"): the server's
+-- @std.http's HTTP/2 (internals/specs/std-http.md, "HTTP/2"): the server's
 -- connections (one task per stream, the same dispatch as HTTP/1) and the
 -- client's (streams multiplexed on one connection), over the native
 -- session (src/std/http/h2.c). Internal.

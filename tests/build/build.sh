@@ -52,7 +52,7 @@ got="$(env -i "$out/parity" $(seq 1 1000) 2>&1 | cut -f1-2)"
 env -i "$out/parity" exit >/dev/null 2>&1; code=$?
 [ "$code" -eq 7 ] && pass "parity: os.exit(7)" || fail "parity: os.exit(7)" "code $code"
 
-# luna run prints the error with its code (docs/specs/luna-lint.md), a binary
+# luna run prints the error with its code (internals/specs/luna-lint.md), a binary
 # plainly; the traceback is the same.
 run_err="$(env -i "$luna" run tests/build/fixtures/parity/parity.lua error 2>&1 >/dev/null)"
 bin_err="$(env -i "$out/parity" error 2>&1 >/dev/null)"

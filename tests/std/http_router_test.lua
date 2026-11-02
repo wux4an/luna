@@ -1,5 +1,5 @@
 -- binaries.sh: skip (an internal part of @std.http; the server's tests run it as a binary)
--- @std.http's router (docs/specs/std-http.md, "Server: applications and
+-- @std.http's router (internals/specs/std-http.md, "Server: applications and
 -- routes"): every path form, constraints, precedence, 404/405, names and
 -- URLs, domains.
 local router = require("@std.http.internal.router")

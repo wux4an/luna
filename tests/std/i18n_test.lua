@@ -1,4 +1,4 @@
--- @std.i18n (docs/specs/std-i18n.md). The plural rules are checked against
+-- @std.i18n (internals/specs/std-i18n.md). The plural rules are checked against
 -- CLDR's own samples: build/cldr/plurals.xml, fetched through
 -- scripts/deps.lock (tests run from the repository's root).
 local i18n = require("@std.i18n")

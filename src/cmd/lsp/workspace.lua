@@ -1,4 +1,4 @@
--- luna lsp's workspace (docs/specs/luna-lsp.md): the editor's folder, the
+-- luna lsp's workspace (internals/specs/luna-lsp.md): the editor's folder, the
 -- project it is in (the nearest Luna.toml, as every command finds it), the
 -- lints' levels and the settings LuaLS gets, which are luna lint's.
 local fs = require("@std.fs")

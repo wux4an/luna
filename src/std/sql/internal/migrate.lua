@@ -1,4 +1,4 @@
--- @std.sql's migrations (docs/specs/std-sql.md, "Migrations"): files
+-- @std.sql's migrations (internals/specs/std-sql.md, "Migrations"): files
 -- NNNN_name.lua inside the program (an @std.embed file system, any object
 -- with list and read, or a plain table), applied in number order, each in
 -- its own transaction that takes the database's write lock and re-reads

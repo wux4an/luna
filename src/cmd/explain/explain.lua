@@ -1,4 +1,4 @@
--- `luna --explain <code|name>` (docs/specs/luna-lint.md): what an error,
+-- `luna --explain <code|name>` (internals/specs/luna-lint.md): what an error,
 -- warning or lint means, why, an example and its fix, from the registry
 -- (luna.cmd.diagnostics.codes), as `rustc --explain` does. A flag of the
 -- app (src/cmd/cmd.lua): alone (`luna --explain E0103`) it is handled

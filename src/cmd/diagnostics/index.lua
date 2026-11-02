@@ -1,6 +1,6 @@
--- docs/errors.md: every code of the registry (luna.cmd.diagnostics.codes)
+-- internals/errors.md: every code of the registry (luna.cmd.diagnostics.codes)
 -- with its explanation, as `luna --explain` gives it, by range. Generated:
--- `luna run scripts/errors_md.lua > docs/errors.md`; tests/build/unit/
+-- `luna run scripts/errors_md.lua > internals/errors.md`; tests/build/unit/
 -- codes_test.lua checks the file is current.
 local codes = require("luna.cmd.diagnostics.codes")
 
@@ -38,13 +38,13 @@ local function anchor(text)
   return (text:lower():gsub("[^%w%- ]", ""):gsub(" ", "-"))
 end
 
----The Markdown of docs/errors.md.
+---The Markdown of internals/errors.md.
 ---@return string
 return function()
   local out = {
     "# luna's error, warning and lint codes",
     "",
-    "Generated from `src/cmd/diagnostics/codes/` (`luna run scripts/errors_md.lua > docs/errors.md`);",
+    "Generated from `src/cmd/diagnostics/codes/` (`luna run scripts/errors_md.lua > internals/errors.md`);",
     "`luna --explain <code|name>` prints the same text. **E** is an error (luna stops), **W** a",
     "warning luna gives on its own, **L** a lint of `luna lint` (its level comes from its group,",
     "`Luna.toml`'s `[lint.levels]` and `-A`/`-W`/`-D`). A code never changes meaning.",

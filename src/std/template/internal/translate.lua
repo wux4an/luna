@@ -1,7 +1,7 @@
--- @std.template's translator (docs/specs/std-template.md): a template's
+-- @std.template's translator (internals/specs/std-template.md): a template's
 -- source to the Lua chunk it compiles to, line k of the template being
 -- line k of the chunk. Shared by the module and by luna lsp's plugin for
--- LuaLS (docs/specs/luna-lsp.md), which runs it in LuaLS's Lua 5.5: plain
+-- LuaLS (internals/specs/luna-lsp.md), which runs it in LuaLS's Lua 5.5: plain
 -- string handling that works the same on 5.1 and 5.5.
 --
 -- The chunk comes as pieces `{start, finish, text}` covering the source

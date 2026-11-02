@@ -1,4 +1,4 @@
--- @std.http.client (docs/specs/std-http.md): requests, bodies, responses,
+-- @std.http.client (internals/specs/std-http.md): requests, bodies, responses,
 -- timeouts and errors, against a small server written by hand
 -- (http_data/raw_server.lua) on loopback, over HTTP and HTTPS.
 local async = require("@std.async")

@@ -1,4 +1,4 @@
--- L8xxx: doc (luna doc's lints, docs/specs/luna-doc.md). L80xx come from
+-- L8xxx: doc (luna doc's lints, internals/specs/luna-doc.md). L80xx come from
 -- luna doc's model and its doctests (`model = true`: luna runs them, LuaLS
 -- never sees them); L8050+ are luna's LuaLS diagnostics
 -- (src/luals/diagnostics/), so luna lint and the editor have them too.

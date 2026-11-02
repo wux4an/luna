@@ -1,4 +1,4 @@
--- @std.archive's writing parts (docs/specs/std-archive.md): where an
+-- @std.archive's writing parts (internals/specs/std-archive.md): where an
 -- archive goes (a path, written to a temporary and renamed at the end; a
 -- stream; memory), an optional compressor on the way, and the names a
 -- writer accepts. Internal.

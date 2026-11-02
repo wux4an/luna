@@ -32,7 +32,7 @@
 #include <sys/eventfd.h>
 #include <unistd.h>
 
-/* async.thread's core (docs/specs/std-async.md): a function runs on a
+/* async.thread's core (internals/specs/std-async.md): a function runs on a
  * pthread in a Lua state of its own, made by luna's runtime as the
  * program's state is (registry["luna.new_state"]). Values cross between
  * the states by copy, done by the thread that owns both states at that

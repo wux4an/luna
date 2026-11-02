@@ -5,7 +5,7 @@ smoke` green and a commit. Tasks that touch what is linked into luna or the
 runtime also need `xmake bootstrap`.
 
 - [x] **T1: spec and plan**
-  - Files: `docs/specs/std-embed.md`, `tasks/`. (S)
+  - Files: `internals/specs/std-embed.md`, `tasks/`. (S)
 
 - [x] **T2: pattern matcher**
   - Acceptance: `src/std/embed/match.c` implements the spec's rules (Go `path.Match` per component, directories recursive, hidden skipped inside directories, explicit hidden included, no match = error, invalid patterns rejected, sorted output); exposed as `luna.internal.embed_match(dir, patterns)`; every `.c` of a module directory is compiled and mirrored.
@@ -32,7 +32,7 @@ runtime also need `xmake bootstrap`.
 
 - [x] **T6: documentation**
   - Acceptance: AGENTS.md (status, `@std.embed`, CLI/build notes); spec decisions and status; `std.md` map gains `std-embed`; plan archived.
-  - Files: `AGENTS.md`, `docs/specs/`, `tasks/`. (S)
+  - Files: `AGENTS.md`, `internals/specs/`, `tasks/`. (S)
 
 ### Final checkpoint
 - [x] Spec success criteria met

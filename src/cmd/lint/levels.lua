@@ -1,4 +1,4 @@
--- The level of every lint (docs/specs/luna-lint.md): its group's default
+-- The level of every lint (internals/specs/luna-lint.md): its group's default
 -- (Clippy's), then `[lint.levels]` of Luna.toml, then the command line's
 -- -A, -W and -D (`-D warnings` last: every warning becomes an error). In
 -- each layer a lint named by its code or name beats its group.

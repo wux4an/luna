@@ -31,7 +31,7 @@
 #include <strings.h>
 #include <time.h>
 
-/* The core of @std.sqlite (docs/specs/std-sqlite.md): SQLite's
+/* The core of @std.sqlite (internals/specs/std-sqlite.md): SQLite's
  * amalgamation (deps/sqlite/) behind connections and statements. Values
  * are bound and pushed here, by the spec's table; rows are built here;
  * sqlite.lua holds the API, the options, the cache and transactions.

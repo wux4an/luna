@@ -1,4 +1,4 @@
--- @std.tls's certificates (docs/specs/std-tls.md, "Certificates"): CSRs,
+-- @std.tls's certificates (internals/specs/std-tls.md, "Certificates"): CSRs,
 -- self-signed and CA-signed certificates written by the crypto core, served
 -- and verified by this module; certificates chosen by ALPN (ACME's
 -- acme-tls/1) and replaced while a server runs.

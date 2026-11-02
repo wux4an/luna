@@ -1,4 +1,4 @@
--- @std.xml: XML documents (docs/specs/std-xml.md). expat parses (the
+-- @std.xml: XML documents (internals/specs/std-xml.md). expat parses (the
 -- native core src/std/xml/native.c, @std.xml.native, which never loads
 -- external entities and limits entity expansion); this module builds
 -- trees, runs streaming handlers, answers path queries and writes XML.
@@ -117,7 +117,7 @@ end
 ---@param opts? std.xml.decode_options
 ---@return std.xml.element? root
 ---@return string? err
----@return string? code a stable error code (docs/specs/std-conventions.md)
+---@return string? code a stable error code (internals/specs/std-conventions.md)
 function xml.decode(text, opts)
   check_string(text, 1, "decode")
   opts = check_opts(opts, 2, "decode")
@@ -156,7 +156,7 @@ Parser.__index = Parser
 ---@param chunk string
 ---@return true? ok
 ---@return string? err
----@return string? code a stable error code (docs/specs/std-conventions.md)
+---@return string? code a stable error code (internals/specs/std-conventions.md)
 function Parser:feed(chunk)
   check_string(chunk, 1, "feed")
   return self:_run(chunk, false)
@@ -165,7 +165,7 @@ end
 --- Ends the document: checks that it is complete.
 ---@return true? ok
 ---@return string? err
----@return string? code a stable error code (docs/specs/std-conventions.md)
+---@return string? code a stable error code (internals/specs/std-conventions.md)
 function Parser:close()
   return self:_run("", true)
 end

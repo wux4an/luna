@@ -1,5 +1,5 @@
 -- Projects: the Luna.toml schema, its validation and the discovery of the
--- project root (docs/specs/project.md). Shared by build, run, test and init.
+-- project root (internals/specs/project.md). Shared by build, run, test and init.
 local fs = require("@std.fs")
 local schema = require("@std.schema")
 local toml = require("@std.toml")
@@ -57,7 +57,7 @@ local function whole(minimum, problem, default)
   end, nil, { default = default })
 end
 
--- Luna.toml (docs/specs/project.md): strict tables, every key known.
+-- Luna.toml (internals/specs/project.md): strict tables, every key known.
 local function section(fields, order, opts)
   opts = opts or {}
   opts.strict, opts.plain, opts.order = true, true, order
@@ -111,7 +111,7 @@ local SCHEMA = schema.table({
       timeout = whole(0, t("must be a whole number of seconds, 0 or more"), 60),
       jobs = whole(0, t("must be a whole number, 0 or more"), 0),
     }, { "paths", "timeout", "jobs" }, { default = {} }),
-    -- luna lint (docs/specs/luna-lint.md): levels by code, name or group.
+    -- luna lint (internals/specs/luna-lint.md): levels by code, name or group.
     lint = section({
       enabled = schema.boolean({ default = true }),
       exclude = schema.custom(function(value)
@@ -138,12 +138,12 @@ local SCHEMA = schema.table({
         return true, value
       end, nil, { default = {} }),
     }, { "enabled", "exclude", "globals", "levels" }, { default = {} }),
-    -- luna fmt (docs/specs/luna-fmt.md): any option of its style, by name.
+    -- luna fmt (internals/specs/luna-fmt.md): any option of its style, by name.
     fmt = schema.custom(function(value)
       if type(value) == "table" and getmetatable(value) == toml.array then return false, t("must be a table") end
       return require("luna.cmd.fmt.style").check(value)
     end, nil, { default = {} }),
-    -- luna doc (docs/specs/luna-doc.md): the site and where it links.
+    -- luna doc (internals/specs/luna-doc.md): the site and where it links.
     doc = section({
       output = path_field("dist/doc"),
       title = schema.optional(schema.string()),
@@ -189,7 +189,7 @@ local SCHEMA = schema.table({
   },
   { strict = true, order = { "package", "build", "test", "lint", "fmt", "doc" }, messages = { unknown = t("unknown table") } })
 
--- The code of a schema problem (docs/specs/luna-lint.md), by the message
+-- The code of a schema problem (internals/specs/luna-lint.md), by the message
 -- luna gave it; anything else is a value of the wrong kind.
 local function code_of(err)
   for message, code in pairs({

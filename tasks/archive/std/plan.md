@@ -1,8 +1,8 @@
 # Plan: `@std` in luna and in binaries, `@std.test`, `luna test`, `@std.json`
 
-Specs: [`docs/specs/std.md`](../../../docs/specs/std.md) (map + std-core),
-[`docs/specs/luna-test.md`](../../../docs/specs/luna-test.md),
-[`docs/specs/std-json.md`](../../../docs/specs/std-json.md).
+Specs: [`internals/specs/std.md`](../../../internals/specs/std.md) (map + std-core),
+[`internals/specs/luna-test.md`](../../../internals/specs/luna-test.md),
+[`internals/specs/std-json.md`](../../../internals/specs/std-json.md).
 Tasks: [`tasks/todo.md`](todo.md). Previous plans: `tasks/archive/`.
 
 ## Architecture decisions

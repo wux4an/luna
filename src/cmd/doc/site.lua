@@ -1,4 +1,4 @@
--- luna doc's site (docs/specs/luna-doc.md): the model as a directory of
+-- luna doc's site (internals/specs/luna-doc.md): the model as a directory of
 -- static pages, from @std.template views (src/cmd/doc/site/*.lt, installed
 -- in lib/luna/doc/) with the docs' Markdown rendered by luna.cmd.doc.html:
 -- the home page (the README), guides (docs/*.md), a page per module and
@@ -174,7 +174,7 @@ local function base_type(kind)
   return inner:sub(2, -2) .. optional
 end
 
----The search's ranking (docs/specs/luna-doc.md, Search): what each kind
+---The search's ranking (internals/specs/luna-doc.md, Search): what each kind
 ---of match scores. The script reads it from the index, and the tests read
 ---it here: it is written once.
 site.search_rules = {
@@ -521,7 +521,7 @@ function site.build(m, opts)
     end
     if mod.topics then
       -- The author's groups, in their order; what they leave out, in
-      -- "Other" (docs/specs/luna-doc.md, Topics).
+      -- "Other" (internals/specs/luna-doc.md, Topics).
       local named, by_path = {}, {}
       for _, list in ipairs({ mod.functions, mod.values, mod.metamethods }) do
         for _, item in ipairs(list) do by_path[item.path] = item end

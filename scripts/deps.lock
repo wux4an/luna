@@ -89,7 +89,7 @@ dest    = "build/cldr"
 files   = ["LICENSE", "common/supplemental/plurals.xml => plurals.xml"]
 
 # LuaLS (lua-language-server), luna's companion for lint, fmt, lsp and doc
-# (docs/specs/luals.md): the release's archive with every submodule. Its
+# (internals/specs/luals.md): the release's archive with every submodule. Its
 # C/C++ (Lua 5.5, bee.lua, lpeglabel, EmmyLuaCodeStyle) is compiled by luna
 # (scripts/xmake/luals.lua); its Lua (script/, meta/ without 3rd/, every
 # locale/) is installed beside the binary in lib/luna/tools/luals/.
@@ -498,7 +498,7 @@ root    = "sqlite-amalgamation-3540000"
 dest    = "src/std/sqlite/deps/sqlite"
 files   = ["sqlite3.c", "sqlite3.h"]
 
-# luna doc's fonts (docs/specs/luna-doc.md): IBM Plex Sans and JetBrains
+# luna doc's fonts (internals/specs/luna-doc.md): IBM Plex Sans and JetBrains
 # Mono, fontsource's woff2 subsets for Latin and Latin Extended (luna's
 # languages), shipped inside every site with their licence; xmake copies
 # them to lib/luna/doc/fonts/.

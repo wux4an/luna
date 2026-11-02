@@ -1,4 +1,4 @@
--- @std.net (docs/specs/std-net.md): addresses and networks, DNS, TCP, Unix
+-- @std.net (internals/specs/std-net.md): addresses and networks, DNS, TCP, Unix
 -- and UDP sockets, interfaces. Only loopback: no test needs the internet
 -- or a DNS server.
 local net = require("@std.net")

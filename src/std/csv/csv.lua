@@ -1,5 +1,5 @@
 -- @std.csv: CSV per RFC 4180 and the common dialects
--- (docs/specs/std-csv.md). One parser serves `decode` and the streaming
+-- (internals/specs/std-csv.md). One parser serves `decode` and the streaming
 -- `rows`: it reads blocks and parses whole records, keeping an incomplete
 -- record for the next block, so big files use constant memory.
 

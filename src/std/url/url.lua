@@ -1,5 +1,5 @@
 -- @std.url: URLs as the WHATWG URL Standard parses them
--- (docs/specs/std-url.md): parse, resolve, build, query strings and
+-- (internals/specs/std-url.md): parse, resolve, build, query strings and
 -- percent-encoding, in plain Lua.
 
 ---@class std.url
@@ -443,7 +443,7 @@ end
 -- (full-width forms to ASCII, ignored code points dropped, disallowed ones
 -- refused, the ideographic dots), lowercase, NFC, and punycode for
 -- non-ASCII labels; the rest of the mapping is not included
--- (docs/specs/std-url.md). nil on failure.
+-- (internals/specs/std-url.md). nil on failure.
 local DOTS = { [0x3002] = ".", [0xFF0E] = ".", [0xFF61] = "." }
 
 local function ignored(n)

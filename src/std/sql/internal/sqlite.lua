@@ -1,4 +1,4 @@
--- @std.sql's SQLite driver (docs/specs/std-sql.md, "The driver
+-- @std.sql's SQLite driver (internals/specs/std-sql.md, "The driver
 -- contract"): @std.sqlite behind the contract every driver implements,
 -- the reference for other databases. Internal.
 
@@ -54,7 +54,7 @@ local function named_checks(ddl)
   return out
 end
 
--- The database as @std.sql compares it with a schema (docs/specs/std-sql.md,
+-- The database as @std.sql compares it with a schema (internals/specs/std-sql.md,
 -- "Appendix: introspection's description"): its tables (not sqlite_*,
 -- virtual or shadow ones), then its views and triggers in creation order.
 local function introspect(conn)

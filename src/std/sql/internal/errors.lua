@@ -1,4 +1,4 @@
--- @std.sql's explained errors (docs/specs/std-sql.md, "Errors that
+-- @std.sql's explained errors (internals/specs/std-sql.md, "Errors that
 -- explain"): a driver's constraint failure turned into a message that
 -- names tables, columns and constraints, never values; the values go
 -- apart (hidden columns left out). Best effort: what the driver reports,

@@ -1,11 +1,11 @@
 # Plan: `@std` round 1 — bit, int64, bytes, encoding, hash, utf8, random, uuid, crypto, password
 
-Map: [`std-1-data.md`](../std-maps/std-1-data.md). Specs: [`std-bit`](../../../docs/specs/std-bit.md),
-[`std-int64`](../../../docs/specs/std-int64.md), [`std-bytes`](../../../docs/specs/std-bytes.md),
-[`std-encoding`](../../../docs/specs/std-encoding.md), [`std-hash`](../../../docs/specs/std-hash.md),
-[`std-utf8`](../../../docs/specs/std-utf8.md), [`std-random`](../../../docs/specs/std-random.md),
-[`std-uuid`](../../../docs/specs/std-uuid.md), [`std-crypto`](../../../docs/specs/std-crypto.md),
-[`std-password`](../../../docs/specs/std-password.md). Tasks: [`todo.md`](todo.md).
+Map: [`std-1-data.md`](../std-maps/std-1-data.md). Specs: [`std-bit`](../../../internals/specs/std-bit.md),
+[`std-int64`](../../../internals/specs/std-int64.md), [`std-bytes`](../../../internals/specs/std-bytes.md),
+[`std-encoding`](../../../internals/specs/std-encoding.md), [`std-hash`](../../../internals/specs/std-hash.md),
+[`std-utf8`](../../../internals/specs/std-utf8.md), [`std-random`](../../../internals/specs/std-random.md),
+[`std-uuid`](../../../internals/specs/std-uuid.md), [`std-crypto`](../../../internals/specs/std-crypto.md),
+[`std-password`](../../../internals/specs/std-password.md). Tasks: [`todo.md`](todo.md).
 
 ## Architecture decisions
 

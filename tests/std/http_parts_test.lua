@@ -1,5 +1,5 @@
 -- binaries.sh: skip (internal parts of @std.http; their binaries test them through the API)
--- @std.http's internal parts (docs/specs/std-http.md): cookies, dates,
+-- @std.http's internal parts (internals/specs/std-http.md): cookies, dates,
 -- negotiation, forms and multipart, tested directly.
 local cookies = require("@std.http.internal.cookies")
 local dates = require("@std.http.internal.dates")

@@ -1,4 +1,4 @@
--- @std.semver (docs/specs/std-semver.md): SemVer 2.0.0 and node-semver's
+-- @std.semver (internals/specs/std-semver.md): SemVer 2.0.0 and node-semver's
 -- ranges (cases adapted from node-semver: semver_cases.lua).
 local semver = require("@std.semver")
 local test = require("@std.test")

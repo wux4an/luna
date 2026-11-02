@@ -1,4 +1,4 @@
--- @std.schema (docs/specs/std-schema.md).
+-- @std.schema (internals/specs/std-schema.md).
 local int64 = require("@std.int64")
 local schema = require("@std.schema")
 local test = require("@std.test")

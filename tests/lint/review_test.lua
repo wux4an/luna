@@ -1,5 +1,5 @@
 -- The adversarial review of luna lint (2026-10-20): each case it found,
--- kept as a regression test (docs/specs/luna-lint.md).
+-- kept as a regression test (internals/specs/luna-lint.md).
 local fs = require("@std.fs")
 local process = require("@std.process")
 local test = require("@std.test")

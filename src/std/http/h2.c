@@ -23,7 +23,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* @std.http.native.h2: HTTP/2 over nghttp2 (docs/specs/std-http.md,
+/* @std.http.native.h2: HTTP/2 over nghttp2 (internals/specs/std-http.md,
  * "HTTP/2"), in steps like h1.c: a session is fed what the connection
  * read and answers events; what it has to send is taken with pending().
  * Nothing here touches a socket or waits.

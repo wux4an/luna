@@ -1,4 +1,4 @@
--- @std.i18n.check: catalogs against their source (docs/specs/std-i18n.md).
+-- @std.i18n.check: catalogs against their source (internals/specs/std-i18n.md).
 -- A module of its own so that a program which only translates does not
 -- carry its lexer, @std.fs and @std.utf8 into its binary; a test
 -- requires it.
