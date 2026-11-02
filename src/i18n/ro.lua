@@ -373,6 +373,7 @@ return {
   ["{path} is already inside the project at {project}"] = "{path} e deja în proiectul din {project}",
   ["{path} is not a file or a directory"] = "{path} nu e nici fișier, nici director",
   ["{path} is not luna's and says another style for: {keys}"] = "{path} nu e al luna și cere alt stil pentru: {keys}",
+  ["{path} leads out of the site's directory"] = "{path} iese din directorul site-ului",
   ["{path} removed"] = "{path} șters",
   ["{path}: does not parse: left as it is"] = "{path}: nu se citește: lăsat așa",
   ["{path}: formatted, it would not compile or would do something else: left as it is"] =

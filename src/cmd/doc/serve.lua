@@ -116,6 +116,13 @@ function serve.run(opts)
     if path == "" or path:sub(-1) == "/" then path = path .. "index.html" end
     local text = state.files[path]
     if not text and state.copies[path] then text = fs.read(state.copies[path]) end
+    if not text and state.err and (path:match("%.html$") or not path:find(".", 1, true)) then
+      -- No site yet (the first build failed): the error, on a page that
+      -- reloads when a build works.
+      c:set_header("Content-Type", "text/html; charset=utf-8")
+      c:set_header("Cache-Control", "no-store")
+      return c:status(503):send(serve.page("<!doctype html>\n<html><body>\n</body></html>\n", state.err))
+    end
     if not text then return c:status(404):text(t("the site has no page at {path}", { path = path })) end
     local kind = mime.type(path) or "application/octet-stream"
     if kind == "text/html" then text = serve.page(text, state.err) end
@@ -138,14 +145,13 @@ function serve.run(opts)
     end
   end)
 
+  -- Said once, with the port that was bound.
+  app:on("listen", function(info)
+    local port = info and info.addresses and info.addresses[1] and info.addresses[1].port
+    opts.out:write(t("luna doc: serving the site at http://localhost:{port}/ (Ctrl-C stops it)", { port = port }), "\n")
+    opts.out:flush()
+  end)
   for port = opts.port, opts.port + 20 do
-    local listening = false
-    app:on("listen", function()
-      if listening then return end
-      listening = true
-      opts.out:write(t("luna doc: serving the site at http://localhost:{port}/ (Ctrl-C stops it)", { port = port }), "\n")
-      opts.out:flush()
-    end)
     local ok, err, code = app:listen("127.0.0.1:" .. port, { banner = false, shutdown_timeout = 1 })
     if ok then return true end
     if code ~= "address_in_use" then return nil, err, code end
