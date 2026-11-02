@@ -35,8 +35,9 @@
   --bg: #f6f6f5; --fg: #1a1a1a; --muted: #5c5c5c; --border: #d4d4d4;
   --panel: #ececec; --panel-hover: #e2e2e1; --card: #ffffff; --code-bg: #f0f0ef; --inline-code: #e8e8e7;
   --accent: #0b6f65; --accent-hover: #064e47; --sig: #4a4a4a;
-  --tk-keyword: #1a1a1a; --tk-string: #0b6f65; --tk-comment: #666666; --tk-number: #8a5300;
-  --tk-literal: #8a5300; --tk-function: #3d3d9e; --tk-type: #3d3d9e; --tk-operator: #3a3a3a;
+  /* Lite XL's default theme's syntax colours, darkened to read on white */
+  --tk-keyword: #a8327f; --tk-keyword2: #c42d47; --tk-string: #876200; --tk-comment: #6a6e73;
+  --tk-number: #b05000; --tk-literal: #b05000; --tk-function: #0a6e99; --tk-type: #0b6f65; --tk-operator: #0a6e99;
   --warn-fg: #8a5300; --warn-border: #d9b98a;
   color-scheme: light;
 }
@@ -44,8 +45,9 @@
   --bg: #1a1a1a; --fg: #d6d6d6; --muted: #9a9a9a; --border: #333333;
   --panel: #141414; --panel-hover: #242424; --card: #202020; --code-bg: #222222; --inline-code: #2a2a2a;
   --accent: #4ec9b0; --accent-hover: #9be3d5; --sig: #b0b0b0;
-  --tk-keyword: #e6e6e6; --tk-string: #7fd8c7; --tk-comment: #8d8d8d; --tk-number: #ffd28a;
-  --tk-literal: #ffd28a; --tk-function: #a9b4ff; --tk-type: #a9b4ff; --tk-operator: #c4c4c4;
+  /* Lite XL's default theme (data/colors/default.lua); comments lighter for contrast */
+  --tk-keyword: #e58ac9; --tk-keyword2: #f77483; --tk-string: #f7c95c; --tk-comment: #85898e;
+  --tk-number: #ffa94d; --tk-literal: #ffa94d; --tk-function: #93ddfa; --tk-type: #4ec9b0; --tk-operator: #93ddfa;
   --warn-fg: #ffd28a; --warn-border: #6b5530;
   color-scheme: dark;
 }
@@ -54,8 +56,8 @@
     --bg: #1a1a1a; --fg: #d6d6d6; --muted: #9a9a9a; --border: #333333;
     --panel: #141414; --panel-hover: #242424; --card: #202020; --code-bg: #222222; --inline-code: #2a2a2a;
     --accent: #4ec9b0; --accent-hover: #9be3d5; --sig: #b0b0b0;
-    --tk-keyword: #e6e6e6; --tk-string: #7fd8c7; --tk-comment: #8d8d8d; --tk-number: #ffd28a;
-    --tk-literal: #ffd28a; --tk-function: #a9b4ff; --tk-type: #a9b4ff; --tk-operator: #c4c4c4;
+    --tk-keyword: #e58ac9; --tk-keyword2: #f77483; --tk-string: #f7c95c; --tk-comment: #85898e;
+    --tk-number: #ffa94d; --tk-literal: #ffa94d; --tk-function: #93ddfa; --tk-type: #4ec9b0; --tk-operator: #93ddfa;
     --warn-fg: #ffd28a; --warn-border: #6b5530;
     color-scheme: dark;
   }
@@ -158,8 +160,10 @@ table.params td.type { font-family: var(--mono); color: var(--tk-type); }
 pre.code { margin: 0 0 14px; padding: 14px 16px; background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px;
   font-size: 14px; line-height: 1.6; overflow-x: auto; }
 pre code { font-size: inherit; background: none; padding: 0; }
-.tk-keyword { color: var(--tk-keyword); font-weight: 700; }
-.tk-keyword2, .tk-literal { color: var(--tk-literal); }
+.tk-keyword { color: var(--tk-keyword); font-weight: 600; }
+.tk-keyword2 { color: var(--tk-keyword2); }
+.tk-literal { color: var(--tk-literal); }
+.tk-type { color: var(--tk-type); }
 .tk-string { color: var(--tk-string); }
 .tk-comment { color: var(--tk-comment); font-style: italic; }
 .tk-number { color: var(--tk-number); }

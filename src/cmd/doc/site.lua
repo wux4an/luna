@@ -380,7 +380,7 @@ function site.build(m, opts)
         path = item.path,
         badges = badges,
         source = source_of(item),
-        signature = item.signature and raw(html.lua(item.signature.label)) or nil,
+        signature = item.signature and raw(html.signature(item.signature.label)) or nil,
         type = item.type,
         deprecated = type(item.deprecated) == "string" and raw(html.inline(item.deprecated, { resolve = resolve }))
           or (item.deprecated and raw("") or nil),
