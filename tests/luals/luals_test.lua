@@ -47,11 +47,14 @@ test("--check reports a planted type error", function()
   test.eq(codes, { "param-type-mismatch:5" })
 end)
 
--- --check with luna's settings (luna.cmd.lib.luals: the same as `luna lint`).
+-- --check with luna's settings (luna.cmd.lib.luals: the same as `luna lint`),
+-- what luna's default levels keep (luna's own lints run whatever their
+-- level, and luna lint drops the ones at allow, as the doc group's).
 local function check(dir, paths)
   local codes = {}
+  local levels = require("luna.cmd.lint.levels").resolve()
   for _, d in ipairs(assert(require("luna.cmd.lib.luals").check(dir, { paths = paths }))) do
-    codes[#codes + 1] = d.code .. ":" .. d.line
+    if levels[d.code] ~= "allow" then codes[#codes + 1] = d.code .. ":" .. d.line end
   end
   table.sort(codes)
   return codes
