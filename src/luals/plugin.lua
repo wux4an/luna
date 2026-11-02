@@ -137,6 +137,7 @@ local LINTS = {
   "unchecked-result", "non-literal-require", "pcall-of-call", "self-assignment", "format-extra-arguments",
   "std-alias", "redundant-nil", "flippable-negation", "bool-comparison",
   "concat-in-loop", "table-insert-append",
+  "missing-doc", "missing-param-type", "missing-return-doc", "bare-url", "unknown-doc-section", "missing-example",
 }
 
 package.preload["luna.lint"] = function() return dofile(here .. "/lint.lua") end

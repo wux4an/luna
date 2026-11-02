@@ -94,6 +94,10 @@ return {
   ["Without an input file, builds the project (the nearest Luna.toml upwards): entry, output directory, optimization and targets come from its [build] section, and the options override them."] =
   "Fără fișier de intrare, compilează proiectul (cel mai apropiat Luna.toml în sus): intrarea, directorul de ieșire, optimizarea și țintele vin din secțiunea [build], iar opțiunile le înlocuiesc.",
   ["`{name}` ({group}): `luna --explain {code}`"] = "`{name}` ({group}): `luna --explain {code}`",
+  ["`{name}` is private: the docs of a public item link to it, and it has no page"] =
+  "`{name}` e privat: documentația unui element public îl leagă, și nu are pagină",
+  ["`{name}` names nothing that the docs of the project or of @std know"] =
+  "`{name}` nu numește nimic cunoscut de documentația proiectului sau @std",
   ["a message has a bad Content-Length: {value}"] = "un mesaj are un Content-Length greșit: {value}",
   ["a message has no Content-Length header"] = "un mesaj nu are antetul Content-Length",
   ["a message's header is too long"] = "antetul unui mesaj e prea lung",
@@ -159,6 +163,8 @@ return {
   ["link failed (see the error above)"] = "legarea a eșuat (vezi eroarea de sus)",
   ["linking {what} failed (see the error above)"] = "legarea {what} a eșuat (vezi eroarea de sus)",
   ["list every lint: code, name, group, default level"] = "listează fiecare lint: cod, nume, grup, nivel",
+  ["luna doc: {count} annotation(s) written in {files} file(s); {left} left (no type LuaLS infers)"] =
+  "luna doc: {count} adnotare(ări) scrisă(e) în {files} fișier(e); rămân {left} (fără tip dedus de LuaLS)",
   ["luna doc: {count} example value(s) rewritten"] = "luna doc: {count} valoare(i) de exemplu rescrise",
   ["luna doc: {count} file(s) in {dir}"] = "luna doc: {count} fișier(e) în {dir}",
   ["luna doc: {count} page(s) in {dir}"] = "luna doc: {count} pagină(i) în {dir}",
@@ -305,6 +311,9 @@ return {
   ["where luna build keeps the compiled runtime and @std objects"] = "unde luna build ține runtime-ul și obiectele @std",
   ["where the compiled runtime and @std objects are kept"] = "unde se păstrează runtime-ul compilat și obiectele @std",
   ["with --watch, clear the screen before each run"] = "cu --watch, curăță ecranul înainte de fiecare rulare",
+  ["write the ---@param and ---@return types LuaLS infers (name: a path)"] =
+  "scrie tipurile ---@param și ---@return deduse de LuaLS (name: o cale)",
+  ["write the types LuaLS infers into src/"] = "scrie în src/ tipurile deduse de LuaLS",
   ["{count} lint error(s) in the program: fix them, or build with --no-lint"] =
   "{count} erori lint în program: corectează-le, sau --no-lint",
   ["{count} lint warning(s) in the program: `luna lint` shows them"] =

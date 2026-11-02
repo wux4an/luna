@@ -22,6 +22,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [Lints: perf (warn)](#l5-lints-perf-warn): 2
 - [Lints: pedantic (allow)](#l6-lints-pedantic-allow): 10
 - [Lints: annotations (warn)](#l7-lints-annotations-warn): 11
+- [Lints: doc (`luna doc`; per lint)](#l8-lints-doc-luna-doc-per-lint): 10
 - [Warnings: modules](#w03-warnings-modules): 1
 - [Warnings: `luna build`](#w04-warnings-luna-build): 1
 - [Warnings: `luna fmt`](#w09-warnings-luna-fmt): 2
@@ -3084,6 +3085,211 @@ The cast names a variable not in scope.
 
 ```lua
 ---@operator add(Vec): Vec
+```
+
+## L8 Lints: doc (`luna doc`; per lint)
+
+### L8001 broken-doc-link
+
+*an intra-doc link names nothing the docs know* · group `doc`, `warn` by default
+
+`` [`name`] `` in a doc comment links to that item. It is looked up from
+the item's module, then in the project, then in @std; this one names
+nothing there, so the page shows it as code without a link.
+
+```lua
+--- Greets in [`greet.helo`]'s language.
+function greet.hi(name) end
+```
+
+Name the item as `require` and the code name it:
+
+```lua
+--- Greets in [`greet.hello`]'s language.
+function greet.hi(name) end
+```
+
+### L8002 doctest-failed
+
+*an example of the docs raises or its --> does not hold* · group `doc`, `deny` by default
+
+Every ```` ```lua ```` block of the docs runs as a test (`luna test`,
+`luna doc --check`). This one raised, or a value after `-->` is not what
+the code gives.
+
+```lua
+--- ```lua
+--- greet.hello("Ada") --> "Hi, Ada!"
+--- ```
+function greet.hello(name) return "Hello, " .. name .. "!" end
+```
+
+Correct the example (`luna doc --fix` writes the values the code gives),
+or the code:
+
+```lua
+--- ```lua
+--- greet.hello("Ada") --> "Hello, Ada!"
+--- ```
+function greet.hello(name) return "Hello, " .. name .. "!" end
+```
+
+At `allow`, the doctests do not run.
+
+### L8003 private-doc-link
+
+*the docs of a public item link to a private one* · group `doc`, `warn` by default
+
+A private item has no page on the site (unless `--private`), so a public
+item's link to it leads nowhere a reader can follow.
+
+```lua
+--- Parses with [`parser._scan`].
+function parser.parse(text) end
+```
+
+Link to something public, or say it in words:
+
+```lua
+--- Parses the text, token by token.
+function parser.parse(text) end
+```
+
+### L8004 topics-unknown-item
+
+*a module's Topics list an item it does not have* · group `doc`, `warn` by default
+
+Under `# Topics`, each `##` group lists items of the module with
+`` [`name`] ``; this name is not one of the module's items.
+
+```lua
+-- # Topics
+-- ## Reading
+-- - [`reed`]
+```
+
+List the item by its name:
+
+```lua
+-- # Topics
+-- ## Reading
+-- - [`read`]
+```
+
+### L8050 missing-doc
+
+*a public item of a module without docs* · group `doc`, `allow` by default
+
+A function or value that a module returns, with no comment: its page
+has a name and nothing else.
+
+```lua
+local greet = {}
+function greet.hello(name) return "Hello, " .. name end
+return greet
+```
+
+Say what it does, in a `---` comment above it:
+
+```lua
+local greet = {}
+--- Greets someone by name.
+function greet.hello(name) return "Hello, " .. name end
+return greet
+```
+
+### L8051 missing-param-type
+
+*a public function's parameter without a ---@param type* · group `doc`, `allow` by default
+
+The docs, the editor and the type checks know a parameter's type from
+its `---@param`. `luna doc --annotate` (and `luna lint --fix`) writes the
+type LuaLS infers, when it infers one.
+
+```lua
+function greet.hello(name, times) end
+```
+
+```lua
+---@param name string
+---@param times integer
+function greet.hello(name, times) end
+```
+
+### L8052 missing-return-doc
+
+*a public function that returns values without ---@return* · group `doc`, `allow` by default
+
+A function that returns something says what, with `---@return`.
+`luna doc --annotate` (and `luna lint --fix`) writes the type LuaLS
+infers, when it infers one.
+
+```lua
+function greet.hello(name) return "Hello, " .. name end
+```
+
+```lua
+---@return string
+function greet.hello(name) return "Hello, " .. name end
+```
+
+### L8053 bare-url
+
+*a URL in the docs that is not a link* · group `doc`, `allow` by default
+
+CommonMark makes a link of `<https://…>` or `[text](https://…)`; a bare
+URL stays text on the site.
+
+```lua
+--- See https://www.lua.org/manual/5.1/ for the details.
+function m.f() end
+```
+
+```lua
+--- See <https://www.lua.org/manual/5.1/> for the details.
+function m.f() end
+```
+
+### L8054 unknown-doc-section
+
+*a heading in an item's docs that is not one of the sections* · group `doc`, `allow` by default
+
+An item's docs have the sections `# Examples`, `# Errors`, `# Raises`
+and `# Notes`; another heading is probably one of them misspelt.
+
+```lua
+--- Reads a file.
+---
+--- # Example
+function m.read(path) end
+```
+
+```lua
+--- Reads a file.
+---
+--- # Examples
+function m.read(path) end
+```
+
+### L8055 missing-example
+
+*a public function whose docs have no example* · group `doc`, `allow` by default
+
+An example shows how a function is called, and it is checked: every
+```` ```lua ```` block runs as a doctest.
+
+```lua
+--- Greets someone by name.
+function greet.hello(name) end
+```
+
+```lua
+--- Greets someone by name.
+---
+--- ```lua
+--- greet.hello("Ada") --> "Hello, Ada!"
+--- ```
+function greet.hello(name) end
 ```
 
 ## W03 Warnings: modules

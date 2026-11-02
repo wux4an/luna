@@ -81,7 +81,8 @@ end)
 -- lines marked `--! <code>` (the others are cases it must leave alone).
 test("luna's own lints: each fires where marked, and only there", function()
   local dir = assert(fs.absolute("tests/lint/codes"))
-  local r = assert(process.run({ LUNA, "lint", "--format", "json", "." }, { cwd = dir, timeout = 120 }))
+  -- (`-W doc`: luna doc's lints are allow by default.)
+  local r = assert(process.run({ LUNA, "lint", "-W", "doc", "--format", "json", "." }, { cwd = dir, timeout = 120 }))
   local found = {}
   for line in r.stdout:gmatch("[^\n]+") do
     local d = json.decode(line)
@@ -106,7 +107,7 @@ test("luna's own lints: each fires where marked, and only there", function()
       test.eq(found[entry.code] or {}, marked, entry.code)
     end
   end
-  test.eq(count, 16)
+  test.eq(count, 22)
 end)
 
 test("a ---@diagnostic comment silences luna's lints by name, without unknown-diag-code", function()

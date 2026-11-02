@@ -26,6 +26,7 @@ local RANGES = {
   L5 = "Lints: perf (warn)",
   L6 = "Lints: pedantic (allow)",
   L7 = "Lints: annotations (warn)",
+  L8 = "Lints: doc (`luna doc`; per lint)",
 }
 
 local function range_of(code)

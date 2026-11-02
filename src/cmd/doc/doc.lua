@@ -134,21 +134,55 @@ local function fixed_line(line, value)
   return prefix .. hidden .. rest:sub(1, at + 2) .. space .. value
 end
 
+-- The levels of the project's lints ([lint.levels]).
+local function lint_levels(project)
+  return require("luna.cmd.lint.levels").resolve(project and project.lint.levels)
+end
+
+-- luna doc's lints of the model (luna.cmd.doc.lints), printed on stderr
+-- as luna lint prints them: how many are errors.
+local function report_lints(m, project)
+  if not project then return 0 end
+  local engine = require("luna.cmd.lint.engine")
+  local render = require("luna.cmd.diagnostics.render")
+  local from_cwd = require("luna.cmd.lib.paths").from_cwd
+  local depth = require("@std.tty").colors(io.stderr)
+  local errors = 0
+  for _, d in ipairs(require("luna.cmd.doc.lints").check(m, { root = project.root, levels = lint_levels(project) })) do
+    local item = engine.item(d)
+    if item.level == "error" then errors = errors + 1 end
+    io.stderr:write(render.pretty(item, { display = from_cwd(d.file), depth = depth }), "\n")
+  end
+  io.stderr:flush()
+  return errors
+end
+
 -- --check and --fix: the project's doctests, through `luna test`
 -- (--doc-only). --fix then writes each value the code gave over the one
 -- its `-->` expected.
 local function run_doctests(project, fix)
   local fs = require("@std.fs")
-  local process = require("@std.process")
-  local internal = require("luna.internal")
-  local record = fix and assert(fs.temp_file({ prefix = "luna-doc-fix-" }))
-  local result = assert(process.run({ internal.self_exe(), "test", "--doc-only" }, {
-    cwd = project.root, stdout = "inherit", stderr = "inherit", env = record and { LUNA_DOC_FIX = record } or nil,
-  }))
+  local doctest_level = lint_levels(project)["doctest-failed"]
   if not fix then
-    if result.code ~= 0 then os.exit(1) end
+    -- The lints of the model first, then the doctests (unless allowed).
+    local errors = report_lints(project_model(project, false), project)
+    if doctest_level == "allow" then
+      if errors > 0 then os.exit(1) end
+      return
+    end
+    local process = require("@std.process")
+    local result = assert(process.run({ require("luna.internal").self_exe(), "test", "--doc-only" }, {
+      cwd = project.root, stdout = "inherit", stderr = "inherit",
+    }))
+    if errors > 0 or (result.code ~= 0 and doctest_level == "deny") then os.exit(1) end
     return
   end
+  local process = require("@std.process")
+  local internal = require("luna.internal")
+  local record = assert(fs.temp_file({ prefix = "luna-doc-fix-" }))
+  assert(process.run({ internal.self_exe(), "test", "--doc-only" }, {
+    cwd = project.root, stdout = "inherit", stderr = "inherit", env = { LUNA_DOC_FIX = record },
+  }))
   local changes = {}
   for pos, value in ((fs.read(record) or "") .. ""):gmatch("([^\t\n]+)\t([^\n]*)\n") do
     local file, line = pos:match("^(.*):(%d+)$")
@@ -185,6 +219,29 @@ local function run_doctests(project, fix)
   io.stdout:flush()
 end
 
+-- --annotate: the ---@param and ---@return lines LuaLS infers for the
+-- public functions of `path` (the project's, or `.`), written by the
+-- fixes of missing-param-type and missing-return-doc.
+local function annotate(project, path)
+  local levels = {}
+  for name in pairs(lint_levels(project)) do levels[name] = "allow" end
+  levels["missing-param-type"], levels["missing-return-doc"] = "warn", "warn"
+  local engine = require("luna.cmd.lint.engine")
+  local diagnostics, err, code = engine.run({
+    paths = { path or (project and project.root) or "." }, project = project, language = t.language, levels = levels,
+  })
+  if not diagnostics then ui.fail("doc", err, code) end
+  local fixable, left = {}, 0
+  for _, d in ipairs(diagnostics) do
+    if d.fix_insert then fixable[#fixable + 1] = d else left = left + 1 end
+  end
+  local count, files = require("luna.cmd.lint.fix").run(fixable)
+  if not count then ui.fail("doc", files, "E0001") end
+  io.stdout:write(t("luna doc: {count} annotation(s) written in {files} file(s); {left} left (no type LuaLS infers)",
+    { count = count, files = files, left = left }), "\n")
+  io.stdout:flush()
+end
+
 local function doc(options)
   local project
   local root = config.find(".")
@@ -193,6 +250,7 @@ local function doc(options)
     project, err, code = config.load(root)
     if not project then ui.fail("doc", err, code) end
   end
+  if options.annotate then return annotate(project, options.name) end
   if options.check or options.fix then
     if not project then ui.fail("doc", t("--check and --fix need a project (a Luna.toml here or above)"), "E0712") end
     return run_doctests(project, options.fix)
@@ -220,6 +278,7 @@ local function doc(options)
     local m = is_std and std or models[1]
     local title = is_std and "@std" or (project and project.package.name) or "."
     m.private = private
+    if not is_std then report_lints(m, project) end
     local pages = write_site(m, dir, site_options(not is_std and project or nil, title, out, std, is_std))
     io.stdout:write(t("luna doc: {count} page(s) in {dir}", {
       count = pages, dir = shown(dir) }), "\n")
@@ -237,14 +296,26 @@ return cli.command("doc [name]", t("Document the project from its annotated Lua 
     output = cli.string("-o, --output", t("where --format writes (a directory; - is stdout)"), { placeholder = "dir" }),
     check = cli.flag("--check", t("run the examples of the docs (doctests); write nothing")),
     fix = cli.flag("--fix", t("run the examples and write the values the code gives after their -->")),
+    annotate = cli.flag("--annotate", t("write the ---@param and ---@return types LuaLS infers (name: a path)")),
   }, function(ctx)
     local f = ctx.flags
-    doc({ name = ctx.args.name, private = f.private, format = f.format, output = f.output, check = f.check, fix = f.fix })
+    doc({
+      name = ctx.args.name,
+      private = f.private,
+      format = f.format,
+      output = f.output,
+      check = f.check,
+      fix = f.fix,
+      annotate = f.annotate,
+    })
   end):arg("name", t("a module, function, type or method: greet, greet.hello, User:greeting, fs.read"))
   :example("luna doc", t("the project's site, in [doc] output (dist/doc)"))
   :example("luna doc greet.hello", t("one function, in the terminal"))
   :example("luna doc fs.read", t("the names of @std too"))
   :example("luna doc --format md", t("Markdown, one file per module, in [doc] output"))
   :example("luna doc --check", t("run the examples of the docs, as luna test does"))
+  :example("luna doc --annotate src", t("write the types LuaLS infers into src/"))
   :exclusive("check", "fix")
+  :exclusive("annotate", "check")
+  :exclusive("annotate", "fix")
   :epilog(t("Names are the project's first, then @std's. See docs/specs/luna-doc.md."))

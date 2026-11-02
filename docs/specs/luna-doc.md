@@ -659,3 +659,25 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
     `math.pi` are allowed. `--fix` rewrites only the checked values
     that differ, as `serialize.dump` writes them, and leaves a
     `--> error:` or a `-->` whose code raises as it is.
+24. The doc lints live where their facts are (D9, 2026-11-02). The ones
+    a file's code and comments answer are luna's LuaLS diagnostics
+    (L8050+: missing-doc, missing-param-type, missing-return-doc,
+    bare-url, unknown-doc-section, missing-example), so `luna lint`, its
+    `--fix` and the editor have them; their fixes need LuaLS's
+    inference anyway. The ones that need every module and @std
+    (broken-doc-link, private-doc-link, topics-unknown-item) come from
+    the model (`luna.cmd.doc.lints`, L80xx with `model = true`). They
+    run in `luna doc`, its `--check` and `luna lint` (after a quick look
+    for links), not in the editor. That answers open question 2:
+    doctest-failed never runs in the editor. @std's names are checked
+    against its stubs' text, not its whole model.
+25. A fix may add lines above a line (`fix_insert`, `fix_line`,
+    `fix_order`; the plugin's `data.insert`), applied when that line is
+    still the one the lint saw: luna lint --fix, `--annotate` and the
+    editor's quick fix. `luna doc --annotate [path]` takes one path, the
+    command's argument. LuaLS infers few parameter types without
+    annotations (a default `x = x or 1` stays `any`), so most fixes are
+    returns; the rest keep warning, as the spec says.
+26. `doctest-failed` at `allow` turns the doctests off (`luna test` and
+    `--check` run none); at `warn` they run and `--check` does not fail
+    on them.
