@@ -26,7 +26,7 @@ stripped) runs `--check` on luna's `src/` natively and under qemu.
 | `luna-lint` | LuaLS's checks and luna's own lints in Clippy's groups, `luna lint`, `--fix`; global like a middleware (build refuses error-level lints; a failing run or test is explained), off with `LUNA_LINT=off` or `--no-lint` | luals, luna-diagnostics, project | [`luna-lint.md`](../docs/specs/luna-lint.md) |
 | `luna-fmt` | EmmyLuaCodeStyle (LuaLS's formatter) with one style, `--check` | luals | [`luna-fmt.md`](../docs/specs/luna-fmt.md) |
 | `luna-lsp` ✅ | LuaLS as the server over stdio, configured by luna, with lint's diagnostics and fmt's style; `@std.template` files | luals, lint, fmt | [`luna-lsp.md`](../docs/specs/luna-lsp.md) |
-| `luna-doc` | LuaLS's `--doc` export rendered to the terminal, Markdown, HTML, `--serve` | luals | to write |
+| `luna-doc` ✅ | LuaLS's `--doc` export, with luna's script, rendered to the terminal, Markdown, HTML, `--serve`; doctests, the `doc` lints | luals, lint, test | [`luna-doc.md`](../docs/specs/luna-doc.md) |
 
 Build order (the user's): luals → diagnostics → lint → fmt → lsp → doc.
 

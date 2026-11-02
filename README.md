@@ -385,6 +385,38 @@ but the command, and nothing is written into the project; a change of
 `Luna.toml` applies at once. Helix, Neovim and VS Code:
 [`docs/editors.md`](docs/editors.md).
 
+### Documentation
+
+`luna doc` turns the project's annotated Lua (LuaLS's `---@param`,
+`---@return`, `---@class`… and the prose above them) into a static site
+in `dist/doc/`: a page per module and type, guides from `docs/`, the
+sources, an index and a search by name, text or signature
+(`string -> integer`) that works opened from the disk. Every page has
+its Markdown beside it, and `llms.txt` indexes them. `luna doc <name>`
+answers in the terminal (`luna doc greet.hello`, `luna doc fs.read`),
+`--serve` rebuilds and reloads the pages as you write, and
+`--format md|json` writes Markdown or the model.
+
+The examples in the docs are tests: `luna test` runs every
+```` ```lua ```` block, checks each `-->`, and a failure points at the
+comment's line:
+
+```lua
+--- Greets someone by name.
+---
+--- ```lua
+--- greet.hello("Ada") --> "Hello, Ada!"
+--- ```
+---@param name string
+---@return string
+function greet.hello(name) return "Hello, " .. name .. "!" end
+```
+
+`luna doc --fix` writes the values the code gives, `--annotate` the
+types LuaLS infers, and the `doc` lints (broken links, missing docs or
+examples) run in `luna lint` and the editor. `luna doc @std` is the
+reference of the standard library, whose 416 examples all pass.
+
 ### Watch mode
 
 `luna run --watch` restarts the program when a file **it loaded** changes:
@@ -448,8 +480,8 @@ expect breaking changes.
 
 | | |
 |---|---|
-| ✅ Done | `luna run` and `luna test` (with `--watch`, snapshots, `--bench`), `luna build` (projects, several targets, reproducible), `luna init`, `luna lint` (LuaLS with luna's lints, `--fix`, error codes, `luna --explain`), `luna fmt`, `luna lsp` (templates too), `luna cc`/`c++` and LLVM tools, luna and `@std.cli` in Spanish, Portuguese, French, Italian, Romanian and Catalan (`LUNA_LANG`), 58 `@std` modules (system, data, crypto, text and formats, the toolbox: `regex`, `peg`, `datetime`, `tty`, `cli`, `log`…, `async`, `net`, `url`, `tls`, `compress`, `http`, `archive`, `sqlite`, `sql` and `i18n`), Linux amd64/arm64/rv64, self-hosting |
-| 🚧 Next | `luna doc` on LuaLS (already compiled by luna for every Linux target); then `luna task`, `tidy` and `add` |
+| ✅ Done | `luna run` and `luna test` (with `--watch`, snapshots, `--bench`), `luna build` (projects, several targets, reproducible), `luna init`, `luna lint` (LuaLS with luna's lints, `--fix`, error codes, `luna --explain`), `luna fmt`, `luna lsp` (templates too), `luna doc` (a static site, the terminal, doctests, `--serve`), `luna cc`/`c++` and LLVM tools, luna and `@std.cli` in Spanish, Portuguese, French, Italian, Romanian and Catalan (`LUNA_LANG`), 58 `@std` modules (system, data, crypto, text and formats, the toolbox: `regex`, `peg`, `datetime`, `tty`, `cli`, `log`…, `async`, `net`, `url`, `tls`, `compress`, `http`, `archive`, `sqlite`, `sql` and `i18n`), Linux amd64/arm64/rv64, self-hosting |
+| 🚧 Next | `luna task`, `tidy` and `add` |
 | 🗺️ Planned | the rest of `@std` (a GUI; the beta), Windows, macOS and WebAssembly targets |
 
 Feature specs live in [`docs/specs/`](docs/specs/).

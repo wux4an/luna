@@ -1,6 +1,6 @@
 # Spec: `luna doc`
 
-Status: **approved** (2026-10-31); plan in [`tasks/doc/`](../../tasks/doc/). Map: [`tasks/tools-map.md`](../../tasks/tools-map.md)
+Status: **implemented** (2026-11-02); plan in [`tasks/archive/doc/`](../../tasks/archive/doc/). Map: [`tasks/tools-map.md`](../../tasks/tools-map.md)
 (id `luna-doc`). The prototype's (`../luna`, `internal/doc/`) look is the
 starting point of the site's design.
 
