@@ -72,6 +72,8 @@ end
 --- `\r\n`, `\r`); a final empty line is not yielded.
 ---
 --- ```lua
+--- # local content, paragraph = "one\ntwo\n", ("word "):rep(40)
+--- # local old, new = "a = 1\n", "a = 2\n"
 --- for line in text.lines(content) do print(line) end
 --- ```
 ---@param s string
@@ -233,6 +235,8 @@ end
 --- than a line.
 ---
 --- ```lua
+--- # local content, paragraph = "one\ntwo\n", ("word "):rep(40)
+--- # local old, new = "a = 1\n", "a = 2\n"
 --- print(text.wrap(paragraph, 72))
 --- ```
 ---@param s string
@@ -566,6 +570,8 @@ end
 --- (`"a"`, `"b"`), `opts.context` the lines around changes (3).
 ---
 --- ```lua
+--- # local content, paragraph = "one\ntwo\n", ("word "):rep(40)
+--- # local old, new = "a = 1\n", "a = 2\n"
 --- io.write(text.diff(old, new, {from = "config.old", to = "config"}))
 --- ```
 ---@param a string

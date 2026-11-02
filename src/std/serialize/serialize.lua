@@ -347,6 +347,8 @@ end
 --- `"invalid"`.
 ---
 --- ```lua
+--- # local fs = require("@std.fs")
+--- # assert(fs.write("cache.lua", serialize.dump({n = 1})))
 --- local value = assert(serialize.load(fs.read("cache.lua")))
 --- ```
 ---@param text string

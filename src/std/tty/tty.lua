@@ -48,7 +48,7 @@ end
 
 ---Columns and rows of the terminal.
 ---
----```lua
+---```lua no-run
 ---local cols, rows = assert(tty.size())
 ---```
 ---@param stream? std.tty.stream
@@ -93,7 +93,7 @@ local DEPTHS = { ["0"] = 0, ["1"] = 16, ["2"] = 256, ["3"] = 16777216 }
 ---table to read the variables from instead of the environment.
 ---
 ---```lua
----if tty.colors() >= 256 then … end
+---if tty.colors() >= 256 then print("256 colours or more") end
 ---```
 ---@param stream? std.tty.stream
 ---@param env? table<string, string>
@@ -436,7 +436,7 @@ end
 ---the wait, in seconds. Use it inside `tty.raw` (otherwise the terminal
 ---delivers whole lines).
 ---
----```lua
+---```lua no-run
 ---local key, _, code = tty.read_key({timeout = 1})
 ---if code == "timeout" then … end
 ---```
@@ -555,7 +555,7 @@ function tty.screen.clear_line() write("\27[2K\r") end
 ---Runs `fn` on the alternate screen (as full-screen programs do) and
 ---comes back to the normal one, with its content, even if `fn` raises.
 ---
----```lua
+---```lua no-run
 ---tty.screen.alternate(function() draw(); tty.read_key() end)
 ---```
 ---@param fn fun(): ...

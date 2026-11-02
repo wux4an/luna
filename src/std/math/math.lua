@@ -47,6 +47,7 @@ local MODES = { half_away = true, half_even = true, floor = true, ceil = true, t
 --- binary value, as Python does (1.005 is 1.00499…).
 ---
 --- ```lua
+--- # local math2 = require("@std.math")
 --- math2.round(1.2345, 2)          --> 1.23
 --- math2.round(2.5, 0, "half_even") --> 2
 --- ```
@@ -200,6 +201,7 @@ end
 --- large ones are not lost. An empty list sums to 0.
 ---
 --- ```lua
+--- # local math2 = require("@std.math")
 --- math2.sum({1e16, 1, -1e16})   --> 1   (a plain loop gives 0)
 --- ```
 ---@param list number[]
@@ -289,6 +291,7 @@ end
 --- closest ranks: NumPy's default ("type 7" in R).
 ---
 --- ```lua
+--- # local math2 = require("@std.math")
 --- math2.percentile({1, 2, 3, 4}, 25)   --> 1.75
 --- ```
 ---@param list number[]

@@ -26,7 +26,7 @@ local fs = {}
 --- system. A pattern without matches is an error (at build time in
 --- `luna build`, when called under `luna run`).
 ---
---- ```lua
+--- ```lua no-run
 --- local site = embed.files("static", "templates/*.html")
 --- local page = assert(site:read("templates/index.html"))
 --- ```
@@ -37,7 +37,7 @@ function embed.files(pattern, ...) end
 
 --- Declares one file and returns its contents.
 ---
---- ```lua
+--- ```lua no-run
 --- local schema = embed.file("schema.sql")
 --- ```
 ---@param path string a pattern that matches exactly one file
@@ -46,7 +46,7 @@ function embed.file(path) end
 
 --- Contents of an embedded file.
 ---
---- ```lua
+--- ```lua no-run
 --- local html, err = site:read("templates/index.html")
 --- ```
 ---@param path string
@@ -57,7 +57,7 @@ function fs:read(path) end
 
 --- Whether `path` is an embedded file or a directory that contains one.
 ---
---- ```lua
+--- ```lua no-run
 --- if site:exists("static/img") then ... end
 --- ```
 ---@param path string
@@ -66,7 +66,7 @@ function fs:exists(path) end
 
 --- Size of an embedded file in bytes.
 ---
---- ```lua
+--- ```lua no-run
 --- print(site:size("static/logo.png"))
 --- ```
 ---@param path string
@@ -77,7 +77,7 @@ function fs:size(path) end
 
 --- Entries of a directory (`""` or nil for the root), sorted by name.
 ---
---- ```lua
+--- ```lua no-run
 --- for _, entry in ipairs(assert(site:list("static"))) do
 ---     print(entry.name, entry.is_dir, entry.size)
 --- end
@@ -90,7 +90,7 @@ function fs:list(dir) end
 
 --- Every embedded file path, sorted.
 ---
---- ```lua
+--- ```lua no-run
 --- for _, path in ipairs(site:paths()) do print(path) end
 --- ```
 ---@return string[]

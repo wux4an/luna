@@ -31,6 +31,8 @@ function bytes.pack(fmt, ...) return core.pack(fmt, ...) end
 --- raises (use `bytes.reader` for data from outside).
 ---
 --- ```lua
+--- # local data = "\1\0\0\0\4luna"
+--- # local r = bytes.reader(data)
 --- local magic, name, next_pos = bytes.unpack("<I4 s1", data)
 --- ```
 ---@param fmt string
@@ -161,6 +163,8 @@ function bytes.buffer(initial) return core.buffer(initial) end
 --- not move then.
 ---
 --- ```lua
+--- # local data = "\1\0\0\0\4luna"
+--- # local r = bytes.reader(data)
 --- local length = assert(r:read_u32("big"))
 --- ```
 ---@class std.bytes.reader
@@ -204,6 +208,8 @@ end
 --- `n` bytes, or `nil, message, "invalid"` when fewer are left.
 ---
 --- ```lua
+--- # local data = "\1\0\0\0\4luna"
+--- # local r = bytes.reader(data)
 --- local magic = assert(r:read(4))
 --- ```
 ---@param n integer
@@ -235,6 +241,8 @@ end
 --- "invalid"` when the data is short or malformed. A bad format raises.
 ---
 --- ```lua
+--- # local data = "\1\0\0\0\4luna"
+--- # local r = bytes.reader(data)
 --- local id, name = r:unpack("<I4 s1")
 --- ```
 ---@param fmt string
@@ -273,6 +281,8 @@ function reader:remaining() return #self.s - self.offset end
 --- (data from outside is expected to be malformed sometimes).
 ---
 --- ```lua
+--- # local data = "\1\0\0\0\4luna"
+--- # local r = bytes.reader(data)
 --- local r = bytes.reader(data)
 --- local version = assert(r:read_u8())
 --- local name = assert(r:unpack("s1"))

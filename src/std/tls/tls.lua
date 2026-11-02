@@ -294,7 +294,7 @@ end
 ---A server configuration for `tls.wrap` (the options of `tls.listen`):
 ---certificates and keys are read and checked once.
 ---
----```lua
+---```lua no-run
 ---local config = assert(tls.server_config({cert = "cert.pem", key = "key.pem"}))
 ---local secure = assert(tls.wrap(raw_conn, config))
 ---```
@@ -453,7 +453,7 @@ end
 ---can reset the connection before the server has read everything (a TLS
 ---1.3 server's session ticket that arrives after the close).
 ---
----```lua
+---```lua no-run
 ---conn:write(request)
 ---conn:shutdown("write")
 ---local rest = conn:read_all()
@@ -571,7 +571,7 @@ end
 ---methods. Bytes `conn` received and nobody read are refused (they came
 ---before the handshake).
 ---
----```lua
+---```lua no-run
 ---local raw = assert(net.tcp.connect("mail.example.com", 587))
 ---local secure = assert(tls.wrap(raw, {hostname = "mail.example.com"}))
 ---```
@@ -755,7 +755,7 @@ end
 ---`"timeout"`, `"reset"`…): call `accept` again; `"closed"` only once the
 ---server is closed.
 ---
----```lua
+---```lua no-run
 ---while true do
 ---    local conn, err, code = server:accept()
 ---    if conn then handle(conn) elseif code == "closed" then break end
@@ -810,7 +810,7 @@ function Server:fd() return self.net:fd() end
 ---the connections already made keep theirs. Renewed certificates go in
 ---this way, without a restart.
 ---
----```lua
+---```lua no-run
 ---assert(server:configure({cert = "new.pem", key = "new.key"}))
 ---```
 ---@param opts table|std.tls.server_config
@@ -836,7 +836,7 @@ end
 ---and `key` serve the clients that ask for no name or another one). Each
 ---handshake has `timeout` seconds (10 by default).
 ---
----```lua
+---```lua no-run
 ---local server = assert(tls.listen("*", 8443, {cert = "cert.pem", key = "key.pem"}))
 ---local conn = assert(server:accept())
 ---conn:write("hello\n")
@@ -867,7 +867,7 @@ end
 ---process inherited: `net.tcp.from_fd`), with the options of
 ---`tls.listen` but `backlog`, `reuse_port` and `v6_only`.
 ---
----```lua
+---```lua no-run
 ---local server = assert(tls.server(assert(net.tcp.from_fd(3)), {cert = "cert.pem", key = "key.pem"}))
 ---```
 ---@param listener std.net.server
@@ -927,7 +927,7 @@ local CSR = set("key", "names", "subject")
 ---
 ---```lua
 ---local crypto = require("@std.crypto")
----local key = crypto.ecdsa.keypair("p256")
+---local key = crypto.ecdsa.keypair("P-256")
 ---local csr = assert(tls.csr({key = key, names = {"example.com", "www.example.com"}}))
 ---```
 ---@param opts {key: string|table, names: string[], subject?: string}
@@ -946,6 +946,8 @@ end
 ---checked: `{names = {...}, subject = "CN=..."}`.
 ---
 ---```lua
+---# local key = require("@std.crypto").ecdsa.keypair()
+---# local csr = assert(tls.csr({key = key, names = {"example.com"}}))
 ---local info = assert(tls.csr_info(csr))
 ---print(info.names[1])
 ---```
@@ -964,7 +966,7 @@ end
 ---authority key identifier's raw bytes, if any) and `acme_identifier`
 ---(ACME's TLS-ALPN-01 digest, if any).
 ---
----```lua
+---```lua no-run
 ---local info = assert(tls.certificate_info(assert(fs.read("cert.pem"))))
 ---print(info.not_after, info.sans[1])
 ---```
@@ -996,9 +998,9 @@ local function utc(seconds) return os.date("!%Y%m%d%H%M%S", math.floor(seconds))
 ---SHA-256 of a key authorization) makes ACME's TLS-ALPN-01 certificate
 ---(RFC 8737). Keys are ECDSA or RSA.
 ---
----```lua
+---```lua no-run
 ---local crypto = require("@std.crypto")
----local key = crypto.ecdsa.keypair("p256")
+---local key = crypto.ecdsa.keypair("P-256")
 ---local cert = assert(tls.certificate({key = key, names = {"localhost", "127.0.0.1"}, days = 30}))
 ---local server = assert(tls.listen("127.0.0.1", 8443, {cert = cert, key = key:pem()}))
 ---```

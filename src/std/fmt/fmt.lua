@@ -246,6 +246,7 @@ end
 --- `fmt.format(spec, ...)` written to stdout.
 ---
 --- ```lua
+--- # local name, count = "apples", 3
 --- fmt.printf("%-10s %5d\n", name, count)
 --- ```
 ---@param spec string

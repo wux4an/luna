@@ -69,7 +69,7 @@ end
 ---A reader of the archive at `path` (tar, compressed or not, or zip: from
 ---its content), or `nil, message, code`.
 ---
----```lua
+---```lua no-run
 ---local r = assert(archive.open("pkg.zip"))
 ---for entry in r:entries() do print(entry.name) end
 ---r:close()
@@ -80,7 +80,7 @@ archive.open = opener("open")
 ---Extracts the archive at `path` into `dir` (created if missing), safely:
 ---a report, or `nil, message, code` (`"unsafe"` for an entry it refuses).
 ---
----```lua
+---```lua no-run
 ---local report = assert(archive.extract("release.tar.gz", "out", {strip = 1}))
 ---print(report.entries, report.bytes)
 ---```
@@ -89,7 +89,7 @@ archive.extract = opener("extract")
 
 ---What the archive at `path` holds, as plain tables.
 ---
----```lua
+---```lua no-run
 ---for _, e in ipairs(assert(archive.list("pkg.zip"))) do print(e.name, e.size) end
 ---```
 ---@type fun(path: string, opts?: {max?: integer|false, entries?: integer|false}): std.archive.entry[]?, string?, string?
@@ -136,7 +136,7 @@ end
 ---compression level. Writers have `add`, `add_file`, `add_dir`,
 ---`add_symlink`, `finish` and `close`.
 ---
----```lua
+---```lua no-run
 ---local w = assert(archive.writer("out.tar.gz"))
 ---w:add("hello.txt", "Hello\n")
 ---assert(w:finish())
@@ -160,7 +160,7 @@ local CREATE = { format = true, level = true, base = true, mtime = true, follow 
 ---says what goes in (a directory left out takes its contents along). The
 ---output is written to a temporary and renamed: a failure leaves nothing.
 ---
----```lua
+---```lua no-run
 ---assert(archive.create("dist.zip", {"build"}, {base = "build", mtime = 0}))
 ---```
 ---@param out string

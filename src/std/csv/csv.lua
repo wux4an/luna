@@ -168,6 +168,7 @@ end
 --- with line and column.
 ---
 --- ```lua
+--- # local text = "name,age\nAna,30\n"
 --- local people = assert(csv.decode(text, {header = true}))
 --- print(people[1].name)
 --- ```
@@ -195,7 +196,7 @@ end
 --- yielded as a `false, message, "invalid"` item (a `nil` would end the
 --- loop), then the iteration ends.
 ---
---- ```lua
+--- ```lua no-run
 --- for row, err in csv.rows(assert(fs.open("big.csv")), {header = true}) do
 ---     if err then error(err) end
 ---     print(row.name)
@@ -315,7 +316,7 @@ end
 --- A writer of rows to an open file (or any object with `write`): `:write(row)`
 --- per row; with `opts.header` (a list), the header row comes first.
 ---
---- ```lua
+--- ```lua no-run
 --- local w = csv.writer(assert(fs.open("out.csv", "w")), {header = {"id", "name"}})
 --- w:write({id = 1, name = "ann"})
 --- ```

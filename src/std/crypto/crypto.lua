@@ -55,6 +55,15 @@ local HASH_OPTIONS = { raw = true, size = true }
 --- `blake2b` (`opts.size`: 1–64 bytes, default 64).
 ---
 --- ```lua
+--- # local crypto = require("@std.crypto")
+--- # local data, secret, body, received = "some data", "k3y", "hello", ""
+--- # local expected_token, given_token = "t0ken", "t0ken"
+--- # local shared_secret, password, passphrase, salt = ("s"):rep(32), "hunter2", "correct horse", "saltsalt"
+--- # local chunks = coroutine.wrap(function() coroutine.yield("lu") coroutine.yield("na") end)
+--- # local their_public = crypto.x25519.keypair().public
+--- # local key = crypto.ecdsa.keypair()
+--- # local sig = key:sign(body)
+--- # local function reject() end
 --- crypto.hash("sha256", "luna")
 --- crypto.hash("blake2b", data, {size = 32, raw = true})
 --- ```
@@ -92,6 +101,15 @@ crypto.sha256 = crypto.sha256 -- made with the others above; written again for i
 --- can be called again after more updates.
 ---
 --- ```lua
+--- # local crypto = require("@std.crypto")
+--- # local data, secret, body, received = "some data", "k3y", "hello", ""
+--- # local expected_token, given_token = "t0ken", "t0ken"
+--- # local shared_secret, password, passphrase, salt = ("s"):rep(32), "hunter2", "correct horse", "saltsalt"
+--- # local chunks = coroutine.wrap(function() coroutine.yield("lu") coroutine.yield("na") end)
+--- # local their_public = crypto.x25519.keypair().public
+--- # local key = crypto.ecdsa.keypair()
+--- # local sig = key:sign(body)
+--- # local function reject() end
 --- local h = crypto.hasher("sha256")
 --- for chunk in chunks do h:update(chunk) end
 --- print(h:digest())
@@ -128,6 +146,15 @@ end
 --- raw bytes with `opts.raw`. Compare MACs with `crypto.equal`.
 ---
 --- ```lua
+--- # local crypto = require("@std.crypto")
+--- # local data, secret, body, received = "some data", "k3y", "hello", ""
+--- # local expected_token, given_token = "t0ken", "t0ken"
+--- # local shared_secret, password, passphrase, salt = ("s"):rep(32), "hunter2", "correct horse", "saltsalt"
+--- # local chunks = coroutine.wrap(function() coroutine.yield("lu") coroutine.yield("na") end)
+--- # local their_public = crypto.x25519.keypair().public
+--- # local key = crypto.ecdsa.keypair()
+--- # local sig = key:sign(body)
+--- # local function reject() end
 --- local mac = crypto.hmac("sha256", secret, body)
 --- if not crypto.equal(mac, received) then reject() end
 --- ```
@@ -149,6 +176,15 @@ end
 --- they differ (for MACs, tokens and hashes).
 ---
 --- ```lua
+--- # local crypto = require("@std.crypto")
+--- # local data, secret, body, received = "some data", "k3y", "hello", ""
+--- # local expected_token, given_token = "t0ken", "t0ken"
+--- # local shared_secret, password, passphrase, salt = ("s"):rep(32), "hunter2", "correct horse", "saltsalt"
+--- # local chunks = coroutine.wrap(function() coroutine.yield("lu") coroutine.yield("na") end)
+--- # local their_public = crypto.x25519.keypair().public
+--- # local key = crypto.ecdsa.keypair()
+--- # local sig = key:sign(body)
+--- # local function reject() end
 --- crypto.equal(expected_token, given_token)
 --- ```
 ---@param a string
@@ -172,6 +208,15 @@ end
 --- Returns raw bytes.
 ---
 --- ```lua
+--- # local crypto = require("@std.crypto")
+--- # local data, secret, body, received = "some data", "k3y", "hello", ""
+--- # local expected_token, given_token = "t0ken", "t0ken"
+--- # local shared_secret, password, passphrase, salt = ("s"):rep(32), "hunter2", "correct horse", "saltsalt"
+--- # local chunks = coroutine.wrap(function() coroutine.yield("lu") coroutine.yield("na") end)
+--- # local their_public = crypto.x25519.keypair().public
+--- # local key = crypto.ecdsa.keypair()
+--- # local sig = key:sign(body)
+--- # local function reject() end
 --- local key = crypto.hkdf("sha256", shared_secret, {info = "luna v1 encryption", length = 32})
 --- ```
 ---@param alg std.crypto.hash
@@ -196,6 +241,15 @@ end
 --- `@std.password`. Returns raw bytes.
 ---
 --- ```lua
+--- # local crypto = require("@std.crypto")
+--- # local data, secret, body, received = "some data", "k3y", "hello", ""
+--- # local expected_token, given_token = "t0ken", "t0ken"
+--- # local shared_secret, password, passphrase, salt = ("s"):rep(32), "hunter2", "correct horse", "saltsalt"
+--- # local chunks = coroutine.wrap(function() coroutine.yield("lu") coroutine.yield("na") end)
+--- # local their_public = crypto.x25519.keypair().public
+--- # local key = crypto.ecdsa.keypair()
+--- # local sig = key:sign(body)
+--- # local function reject() end
 --- local key = crypto.pbkdf2("sha256", password, salt, 600000, 32)
 --- ```
 ---@param alg std.crypto.hash
@@ -337,6 +391,15 @@ end
 --- `@std.password`, which picks the parameters and the format.
 ---
 --- ```lua
+--- # local crypto = require("@std.crypto")
+--- # local data, secret, body, received = "some data", "k3y", "hello", ""
+--- # local expected_token, given_token = "t0ken", "t0ken"
+--- # local shared_secret, password, passphrase, salt = ("s"):rep(32), "hunter2", "correct horse", "saltsalt"
+--- # local chunks = coroutine.wrap(function() coroutine.yield("lu") coroutine.yield("na") end)
+--- # local their_public = crypto.x25519.keypair().public
+--- # local key = crypto.ecdsa.keypair()
+--- # local sig = key:sign(body)
+--- # local function reject() end
 --- local key = crypto.argon2id(passphrase, salt, {memory = 65536, iterations = 3})
 --- ```
 ---@param password string
@@ -420,6 +483,15 @@ end
 --- shared secret to `crypto.hkdf`, never use it as a key directly.
 ---
 --- ```lua
+--- # local crypto = require("@std.crypto")
+--- # local data, secret, body, received = "some data", "k3y", "hello", ""
+--- # local expected_token, given_token = "t0ken", "t0ken"
+--- # local shared_secret, password, passphrase, salt = ("s"):rep(32), "hunter2", "correct horse", "saltsalt"
+--- # local chunks = coroutine.wrap(function() coroutine.yield("lu") coroutine.yield("na") end)
+--- # local their_public = crypto.x25519.keypair().public
+--- # local key = crypto.ecdsa.keypair()
+--- # local sig = key:sign(body)
+--- # local function reject() end
 --- local mine = crypto.x25519.keypair()
 --- local secret = assert(crypto.x25519.shared(mine.secret, their_public))
 --- local key = crypto.hkdf("sha256", secret, {info = "app v1", length = 32})
@@ -504,6 +576,15 @@ end
 --- WebCrypto), signed deterministically (RFC 6979).
 ---
 --- ```lua
+--- # local crypto = require("@std.crypto")
+--- # local data, secret, body, received = "some data", "k3y", "hello", ""
+--- # local expected_token, given_token = "t0ken", "t0ken"
+--- # local shared_secret, password, passphrase, salt = ("s"):rep(32), "hunter2", "correct horse", "saltsalt"
+--- # local chunks = coroutine.wrap(function() coroutine.yield("lu") coroutine.yield("na") end)
+--- # local their_public = crypto.x25519.keypair().public
+--- # local key = crypto.ecdsa.keypair()
+--- # local sig = key:sign(body)
+--- # local function reject() end
 --- local sig = key:sign(body)
 --- ```
 ---@param data string
@@ -520,6 +601,15 @@ end
 --- malformed signature is `false`.
 ---
 --- ```lua
+--- # local crypto = require("@std.crypto")
+--- # local data, secret, body, received = "some data", "k3y", "hello", ""
+--- # local expected_token, given_token = "t0ken", "t0ken"
+--- # local shared_secret, password, passphrase, salt = ("s"):rep(32), "hunter2", "correct horse", "saltsalt"
+--- # local chunks = coroutine.wrap(function() coroutine.yield("lu") coroutine.yield("na") end)
+--- # local their_public = crypto.x25519.keypair().public
+--- # local key = crypto.ecdsa.keypair()
+--- # local sig = key:sign(body)
+--- # local function reject() end
 --- if not key:verify(body, sig) then reject() end
 --- ```
 ---@param data string
@@ -551,7 +641,7 @@ end
 --- (PKCS#1 for RSA, SEC1 for EC, PKCS#8 for Ed25519), the public one
 --- (SubjectPublicKeyInfo) with `opts.public` or for public keys.
 ---
---- ```lua
+--- ```lua no-run
 --- fs.write("key.pem", key:pem(), {mode = "600"})
 --- fs.write("key.pub.pem", key:pem({public = true}))
 --- ```
@@ -700,7 +790,7 @@ end
 --- (SubjectPublicKeyInfo), and encrypted PKCS#8 with `password`. Anything
 --- else, or a wrong or missing password, returns `nil, message, "invalid"`.
 ---
---- ```lua
+--- ```lua no-run
 --- local key = assert(crypto.load_key(assert(fs.read("key.pem")), password))
 --- ```
 ---@param data string

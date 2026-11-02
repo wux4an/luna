@@ -120,6 +120,8 @@ end
 --- with the line.
 ---
 --- ```lua
+--- # local fs = require("@std.fs")
+--- # local text = "[server]\nport = 8080\n"
 --- local config = assert(ini.decode(text))
 --- print(config.server.port)  --> "8080"
 --- ```
@@ -223,6 +225,8 @@ Document.__index = Document
 --- Same options as `decode`.
 ---
 --- ```lua
+--- # local fs = require("@std.fs")
+--- # local text = "[server]\nport = 8080\n"
 --- local doc = assert(ini.parse(text))
 --- doc:set("server", "port", "9090")
 --- assert(fs.write("app.ini", doc:tostring()))

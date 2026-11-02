@@ -36,7 +36,7 @@ local TEXT = {}
 ---Status codes by name (IANA's registry: `http.status.not_found` is 404),
 ---and what to ask of a code.
 ---
----```lua
+---```lua no-run
 ---return c:status(http.status.created):json(user)
 ---```
 ---@class std.http.status
@@ -138,7 +138,7 @@ end
 ---`http.error.<name>(message?, details?, opts?)` (`opts.headers`,
 ---`opts.cause`, `opts.retry_after` for 429 and 503, `opts.allow` for 405).
 ---
----```lua
+---```lua no-run
 ---app:get("/users/:id<int>", function(c)
 ---    local user = users[c:param_int("id")]
 ---    if not user then return http.error.not_found("no such user") end

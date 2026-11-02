@@ -412,6 +412,16 @@ end
 ---which it then stops itself.
 ---
 ---```lua
+---# local url, url_a, url_b, ids, files = "u", "a", "b", {1, 2}, {"x"}
+---# local http = {fetch = function(u) return u end}
+---# local function fetch(u) return u end
+---# local function fetch_user(id) return {id = id} end
+---# local function compress(file) return file end
+---# local jobs, quit = async.channel(4), async.channel(1)
+---# jobs:send("job"); jobs:close()
+---# local function handle() end
+---# local function connect() end
+---# local function read_modify_write() end
 ---local task = async.spawn(function(url) return http.fetch(url) end, url)
 ---local res = task:wait()
 ---```
@@ -649,7 +659,7 @@ end
 ---(`"timeout"`, or the poller's refusal, like `"permission"` for a regular
 ---file). For modules that do I/O (@std.process, @std.net).
 ---
----```lua
+---```lua no-run
 ---local fd, mode = async.ready({sock, "r", pipe, "w"}, 5)
 ---```
 ---@param list (integer|string)[]
@@ -759,6 +769,16 @@ end
 ---in the tasks it started, is cancelled).
 ---
 ---```lua
+---# local url, url_a, url_b, ids, files = "u", "a", "b", {1, 2}, {"x"}
+---# local http = {fetch = function(u) return u end}
+---# local function fetch(u) return u end
+---# local function fetch_user(id) return {id = id} end
+---# local function compress(file) return file end
+---# local jobs, quit = async.channel(4), async.channel(1)
+---# jobs:send("job"); jobs:close()
+---# local function handle() end
+---# local function connect() end
+---# local function read_modify_write() end
 ---local user, err, code = async.timeout(5, fetch_user, 1)
 ---```
 ---@param seconds number
@@ -879,6 +899,16 @@ end
 ---started.
 ---
 ---```lua
+---# local url, url_a, url_b, ids, files = "u", "a", "b", {1, 2}, {"x"}
+---# local http = {fetch = function(u) return u end}
+---# local function fetch(u) return u end
+---# local function fetch_user(id) return {id = id} end
+---# local function compress(file) return file end
+---# local jobs, quit = async.channel(4), async.channel(1)
+---# jobs:send("job"); jobs:close()
+---# local function handle() end
+---# local function connect() end
+---# local function read_modify_write() end
 ---local users = async.group(function(g)
 ---    for _, id in ipairs(ids) do g:spawn(fetch_user, id) end
 ---end)
@@ -911,6 +941,16 @@ end
 ---order; the first error cancels the others and is raised.
 ---
 ---```lua
+---# local url, url_a, url_b, ids, files = "u", "a", "b", {1, 2}, {"x"}
+---# local http = {fetch = function(u) return u end}
+---# local function fetch(u) return u end
+---# local function fetch_user(id) return {id = id} end
+---# local function compress(file) return file end
+---# local jobs, quit = async.channel(4), async.channel(1)
+---# jobs:send("job"); jobs:close()
+---# local function handle() end
+---# local function connect() end
+---# local function read_modify_write() end
 ---local a, b = async.all(function() return fetch(url_a) end, function() return fetch(url_b) end)
 ---```
 ---@param ... function
@@ -1131,6 +1171,16 @@ end
 ---a `for` works).
 ---
 ---```lua
+---# local url, url_a, url_b, ids, files = "u", "a", "b", {1, 2}, {"x"}
+---# local http = {fetch = function(u) return u end}
+---# local function fetch(u) return u end
+---# local function fetch_user(id) return {id = id} end
+---# local function compress(file) return file end
+---# local jobs, quit = async.channel(4), async.channel(1)
+---# jobs:send("job"); jobs:close()
+---# local function handle() end
+---# local function connect() end
+---# local function read_modify_write() end
 ---local next_job = jobs:items()
 ---local job = next_job()
 ---while job do handle(job) job = next_job() end
@@ -1149,6 +1199,16 @@ end
 ---order.
 ---
 ---```lua
+---# local url, url_a, url_b, ids, files = "u", "a", "b", {1, 2}, {"x"}
+---# local http = {fetch = function(u) return u end}
+---# local function fetch(u) return u end
+---# local function fetch_user(id) return {id = id} end
+---# local function compress(file) return file end
+---# local jobs, quit = async.channel(4), async.channel(1)
+---# jobs:send("job"); jobs:close()
+---# local function handle() end
+---# local function connect() end
+---# local function read_modify_write() end
 ---local which, value = async.select({{jobs, "receive"}, {quit, "receive"}, {timeout = 1}})
 ---```
 ---@param cases table[]
@@ -1220,6 +1280,16 @@ Semaphore.__index = Semaphore
 ---A semaphore of `n` places: at most `n` tasks hold one at a time.
 ---
 ---```lua
+---# local url, url_a, url_b, ids, files = "u", "a", "b", {1, 2}, {"x"}
+---# local http = {fetch = function(u) return u end}
+---# local function fetch(u) return u end
+---# local function fetch_user(id) return {id = id} end
+---# local function compress(file) return file end
+---# local jobs, quit = async.channel(4), async.channel(1)
+---# jobs:send("job"); jobs:close()
+---# local function handle() end
+---# local function connect() end
+---# local function read_modify_write() end
 ---local sem = async.semaphore(5)
 ---sem:with(function() connect() end)   -- at most 5 at once
 ---```
@@ -1327,6 +1397,16 @@ Mutex.__index = Mutex
 ---interleave, so code that does not wait needs none). Not reentrant.
 ---
 ---```lua
+---# local url, url_a, url_b, ids, files = "u", "a", "b", {1, 2}, {"x"}
+---# local http = {fetch = function(u) return u end}
+---# local function fetch(u) return u end
+---# local function fetch_user(id) return {id = id} end
+---# local function compress(file) return file end
+---# local jobs, quit = async.channel(4), async.channel(1)
+---# jobs:send("job"); jobs:close()
+---# local function handle() end
+---# local function connect() end
+---# local function read_modify_write() end
 ---local mutex = async.mutex()
 ---mutex:with(function() read_modify_write() end)
 ---```
@@ -1468,6 +1548,16 @@ Pool.__index = Pool
 ---most `size` threads running at once (the others wait for a place).
 ---
 ---```lua
+---# local url, url_a, url_b, ids, files = "u", "a", "b", {1, 2}, {"x"}
+---# local http = {fetch = function(u) return u end}
+---# local function fetch(u) return u end
+---# local function fetch_user(id) return {id = id} end
+---# local function compress(file) return file end
+---# local jobs, quit = async.channel(4), async.channel(1)
+---# jobs:send("job"); jobs:close()
+---# local function handle() end
+---# local function connect() end
+---# local function read_modify_write() end
 ---local pool = async.threads({size = 4})
 ---local tasks = {}
 ---for i, file in ipairs(files) do tasks[i] = pool:run(compress, file) end

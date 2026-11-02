@@ -73,6 +73,7 @@ end
 ---Sets a disposition returned by `on`, `ignore` or `default`.
 ---
 ---```lua
+---# local function cleanup() end
 ---local previous = signal.on("INT", cleanup)
 ---signal.restore("INT", previous)
 ---```
@@ -94,7 +95,7 @@ end
 ---Sends a signal to this process. A handled one runs before the next
 ---statement.
 ---
----```lua
+---```lua no-run
 ---signal.raise("USR1")
 ---```
 ---@param name std.signal.name
@@ -116,7 +117,7 @@ end
 ---The names `@std.signal` handles.
 ---
 ---```lua
----print(table.concat(signal.names(), " ")) --> INT TERM HUP ...
+---print(table.concat(signal.names(), " ")) --> INT TERM HUP …
 ---```
 ---@return string[]
 function signal.names()

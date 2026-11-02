@@ -711,6 +711,7 @@ end
 ---This style with more (or other) attributes.
 ---
 ---```lua
+---# local heading = color.style({fg = "cyan", bold = true})
 ---local warning = heading:with({fg = "yellow"})
 ---```
 ---@param spec std.color.Spec

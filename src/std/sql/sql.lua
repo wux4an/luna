@@ -135,7 +135,7 @@ local DIALECT_DEFAULTS = {
 ---`single_writer`, `transactional_ddl`, `max_variables`, `introspect`,
 ---`rebuild`, `explain`). Raises when something required is missing.
 ---
----```lua
+---```lua no-run
 ---sql.use(sql.driver({name = "postgres", open = open, dialect = dialect}))
 ---```
 ---@param def table
@@ -160,7 +160,7 @@ end
 
 ---Adds a driver: `sql.open` then opens URLs of its scheme.
 ---
----```lua
+---```lua no-run
 ---sql.use(require("luna-postgres"))
 ---```
 ---@param driver table a value of `sql.driver`
@@ -311,6 +311,14 @@ end
 ---only reads raises (use `sql_read`).
 ---
 ---```lua
+---# local sql = require("@std.sql")
+---# local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+---#   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+---# local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+---# local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+---# local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+---# assert(db:sync())
+---# assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
 ---assert(db:sql("UPDATE users SET role = ? WHERE id = ?", {"writer", 1}))
 ---```
 ---@param text string
@@ -335,6 +343,14 @@ end
 ---them, or nil, message, code, detail. A statement that writes raises.
 ---
 ---```lua
+---# local sql = require("@std.sql")
+---# local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+---#   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+---# local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+---# local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+---# local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+---# assert(db:sync())
+---# assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
 ---local rows = assert(db:sql_read("SELECT name FROM users WHERE age > ?", {18}))
 ---```
 ---@param text string
@@ -554,6 +570,14 @@ end
 ---detail.
 ---
 ---```lua
+---# local sql = require("@std.sql")
+---# local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+---#   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+---# local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+---# local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+---# local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+---# assert(db:sync())
+---# assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
 ---local writers = assert(db:all(users:where{role = "writer"}:order"-created_at"))
 ---```
 ---@generic Row
@@ -582,6 +606,14 @@ end
 ---there is none, or nil, message, code, detail.
 ---
 ---```lua
+---# local sql = require("@std.sql")
+---# local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+---#   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+---# local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+---# local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+---# local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+---# assert(db:sync())
+---# assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
 ---local ana = db:first(users:where{email = "ana@x.org"})
 ---```
 ---@generic Row
@@ -611,6 +643,14 @@ end
 ---nil, or nil, message, code, detail.
 ---
 ---```lua
+---# local sql = require("@std.sql")
+---# local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+---#   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+---# local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+---# local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+---# local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+---# assert(db:sync())
+---# assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
 ---local u = db:find(users, 1)
 ---```
 ---@generic Row
@@ -633,6 +673,14 @@ end
 ---`opts.page`), or nil, message, code, detail.
 ---
 ---```lua
+---# local sql = require("@std.sql")
+---# local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+---#   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+---# local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+---# local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+---# local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+---# assert(db:sync())
+---# assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
 ---print(db:count(posts:where{published = true}))
 ---```
 ---@param q std.sql.Query|std.sql.Table
@@ -801,6 +849,14 @@ end
 ---detail, values (`"invalid"`/`"validate"`, `"constraint"`/its kind).
 ---
 ---```lua
+---# local sql = require("@std.sql")
+---# local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+---#   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+---# local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+---# local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+---# local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+---# assert(db:sync())
+---# assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
 ---local user = assert(db:insert(users, {email = "ana@x.org", name = "Ana"}))
 ---```
 ---@generic Row
@@ -851,6 +907,14 @@ end
 ---rows changed, or nil, message, code, detail, values.
 ---
 ---```lua
+---# local sql = require("@std.sql")
+---# local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+---#   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+---# local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+---# local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+---# local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+---# assert(db:sync())
+---# assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
 ---db:update(accounts:where{id = 2}, {["balance +"] = 100})
 ---```
 ---@param q std.sql.Query
@@ -917,6 +981,14 @@ end
 ---Deletes the rows of a query: how many, or nil, message, code, detail.
 ---
 ---```lua
+---# local sql = require("@std.sql")
+---# local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+---#   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+---# local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+---# local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+---# local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+---# assert(db:sync())
+---# assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
 ---db:delete(posts:where{published = false})
 ---```
 ---@param q std.sql.Query
@@ -948,6 +1020,14 @@ end
 ---or nil, message, code, detail, values.
 ---
 ---```lua
+---# local sql = require("@std.sql")
+---# local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+---#   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+---# local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+---# local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+---# local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+---# assert(db:sync())
+---# assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
 ---db:upsert(users, {email = "ana@x.org", name = "Ana"}, {on = "email"})
 ---```
 ---@generic Row
@@ -1072,6 +1152,14 @@ local TX = { read = true }
 ---writer's turn. Inside, the same task's calls on `db` raise.
 ---
 ---```lua
+---# local sql = require("@std.sql")
+---# local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+---#   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+---# local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+---# local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+---# local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+---# assert(db:sync())
+---# assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
 ---local ok, err = db:transaction(function(tx)
 ---    local from = assert(tx:find(accounts, 1))
 ---    if from.balance < 100 then tx:rollback("not enough money") end
@@ -1222,7 +1310,7 @@ end
 ---migrations), `allow_gaps`, `lock_timeout` (seconds, 60). true, or nil,
 ---message, code, detail (refusals and failures name the file).
 ---
----```lua
+---```lua no-run
 ---local migrations = require("@std.embed").files("migrations/*.lua")
 ---assert(db:migrate(migrations, {dir = "migrations"}))
 ---```
@@ -1359,6 +1447,14 @@ end
 ---code, detail on a failure (nothing changed).
 ---
 ---```lua
+---# local sql = require("@std.sql")
+---# local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+---#   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+---# local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+---# local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+---# local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+---# assert(db:sync())
+---# assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
 ---local report = assert(db:sync())
 ---for _, item in ipairs(report.pending) do print("pending: " .. item) end
 ---```
@@ -1380,6 +1476,12 @@ end
 ---(tables to drop). nil, message, code when it already matches.
 ---
 ---```lua
+---# local sql, fs = require("@std.sql"), require("@std.fs")
+---# local file = assert(fs.temp_dir()) .. "/app.db"
+---# local old = assert(sql.open("sqlite:" .. file, {schema = {sql.table("users", {id = sql.id()})}}))
+---# assert(old:sync()); old:close()
+---# local users = sql.table("users", {id = sql.id(), role = sql.text{default = "reader"}})
+---# local db = assert(sql.open("sqlite:" .. file, {schema = {users}}))
 ---local text = assert(db:diff("add_role"))
 ---```
 ---@param name string
@@ -1402,6 +1504,14 @@ end
 ---TABLE, then its indexes. `t` must be in the schema.
 ---
 ---```lua
+---# local sql = require("@std.sql")
+---# local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+---#   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+---# local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+---# local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+---# local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+---# assert(db:sync())
+---# assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
 ---for _, statement in ipairs(db:ddl(users)) do print(statement) end
 ---```
 ---@param t std.sql.Table
@@ -1432,7 +1542,7 @@ end
 ---`migrations` (as `db:migrate` takes them), `dir` ("migrations"), `name`
 ---("db"), `env` (for function migrations).
 ---
----```lua
+---```lua no-run
 ---local app = cli.app("notes", "Keep notes")
 ---app:add(sql.command{open = function() return sql.open("sqlite:notes.db", {schema = schema}) end,
 ---                    migrations = require("@std.embed").files("migrations/*.lua"), dir = "migrations"})

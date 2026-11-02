@@ -155,6 +155,12 @@ end
 --- (metamethods included); returns the class.
 ---
 --- ```lua
+--- # local Animal = class("Animal")
+--- # function Animal:init(name) self.name = name end
+--- # local Dog = class("Dog", Animal)
+--- # local rex = Dog("Rex")
+--- # local Serializable = {serialize = function(self) return self.name end}
+--- # local Rect = class("Rect")
 --- Dog:include(Serializable)
 --- ```
 ---@param ... table
@@ -177,6 +183,12 @@ end
 --- class.
 ---
 --- ```lua
+--- # local Animal = class("Animal")
+--- # function Animal:init(name) self.name = name end
+--- # local Dog = class("Dog", Animal)
+--- # local rex = Dog("Rex")
+--- # local Serializable = {serialize = function(self) return self.name end}
+--- # local Rect = class("Rect")
 --- Rect:property("area", function(self) return self.w * self.h end)
 --- ```
 ---@param name string
@@ -214,6 +226,12 @@ end
 --- Whether `obj` is an instance of `cls` or of a subclass.
 ---
 --- ```lua
+--- # local Animal = class("Animal")
+--- # function Animal:init(name) self.name = name end
+--- # local Dog = class("Dog", Animal)
+--- # local rex = Dog("Rex")
+--- # local Serializable = {serialize = function(self) return self.name end}
+--- # local Rect = class("Rect")
 --- class.is_instance(rex, Animal)   --> true
 --- ```
 ---@param obj any

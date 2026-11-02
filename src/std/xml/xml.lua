@@ -63,6 +63,11 @@ end
 --- The child elements, all or those with a tag.
 ---
 --- ```lua
+--- # local text = "<feed><entry/><entry/></feed>"
+--- # local channel = xml.decode("<channel><item>a</item><item>b</item></channel>")
+--- # local doc = xml.decode('<p><a href="x">x</a></p>')
+--- # local item = xml.decode('<item><title>T</title><link href="u"/></item>')
+--- # local file = {chunks = function() return coroutine.wrap(function() coroutine.yield("<rss><item/></rss>") end) end}
 --- for _, item in ipairs(channel:children("item")) do print(item:text()) end
 --- ```
 ---@param tag? string
@@ -100,6 +105,11 @@ end
 --- External entities are never loaded, and entity expansion is limited.
 ---
 --- ```lua
+--- # local text = "<feed><entry/><entry/></feed>"
+--- # local channel = xml.decode("<channel><item>a</item><item>b</item></channel>")
+--- # local doc = xml.decode('<p><a href="x">x</a></p>')
+--- # local item = xml.decode('<item><title>T</title><link href="u"/></item>')
+--- # local file = {chunks = function() return coroutine.wrap(function() coroutine.yield("<rss><item/></rss>") end) end}
 --- local feed = assert(xml.decode(text))
 --- print(feed.tag, #feed:children("entry"))
 --- ```
@@ -182,6 +192,11 @@ end
 --- of text, not by the document. Options: `namespaces`.
 ---
 --- ```lua
+--- # local text = "<feed><entry/><entry/></feed>"
+--- # local channel = xml.decode("<channel><item>a</item><item>b</item></channel>")
+--- # local doc = xml.decode('<p><a href="x">x</a></p>')
+--- # local item = xml.decode('<item><title>T</title><link href="u"/></item>')
+--- # local file = {chunks = function() return coroutine.wrap(function() coroutine.yield("<rss><item/></rss>") end) end}
 --- local count = 0
 --- local parser = xml.parser({start = function(tag) if tag == "item" then count = count + 1 end end})
 --- for chunk in file:chunks() do assert(parser:feed(chunk)) end
@@ -383,6 +398,11 @@ end
 --- its descendants. An invalid path raises.
 ---
 --- ```lua
+--- # local text = "<feed><entry/><entry/></feed>"
+--- # local channel = xml.decode("<channel><item>a</item><item>b</item></channel>")
+--- # local doc = xml.decode('<p><a href="x">x</a></p>')
+--- # local item = xml.decode('<item><title>T</title><link href="u"/></item>')
+--- # local file = {chunks = function() return coroutine.wrap(function() coroutine.yield("<rss><item/></rss>") end) end}
 --- for _, link in ipairs(xml.find_all(doc, "//a[@href]/@href")) do print(link) end
 --- ```
 ---@param node std.xml.element
@@ -397,6 +417,11 @@ end
 --- The first match of a path (see `find_all`), or `nil`.
 ---
 --- ```lua
+--- # local text = "<feed><entry/><entry/></feed>"
+--- # local channel = xml.decode("<channel><item>a</item><item>b</item></channel>")
+--- # local doc = xml.decode('<p><a href="x">x</a></p>')
+--- # local item = xml.decode('<item><title>T</title><link href="u"/></item>')
+--- # local file = {chunks = function() return coroutine.wrap(function() coroutine.yield("<rss><item/></rss>") end) end}
 --- print(xml.find(item, "title"):text(), xml.find(item, "link/@href"))
 --- ```
 ---@param node std.xml.element

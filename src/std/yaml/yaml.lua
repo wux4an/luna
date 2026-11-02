@@ -100,6 +100,7 @@ end
 --- list.
 ---
 --- ```lua
+--- # local text = "kind: A\n---\nkind: B\n"
 --- for _, manifest in ipairs(assert(yaml.decode_all(text))) do print(manifest.kind) end
 --- ```
 ---@param text string

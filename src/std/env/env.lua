@@ -80,7 +80,7 @@ end
 --- default, the environment. No other shell syntax.
 ---
 --- ```lua
---- env.expand("$HOME/.config/${APP:-luna}")  --> "/home/me/.config/luna"
+--- env.expand("$HOME/.config/${APP:-luna}")  --> "/home/me/.config/luna" (… with HOME=/home/me)
 --- ```
 ---@param text string
 ---@param lookup? table<string, string>|fun(name: string): string?
@@ -155,7 +155,7 @@ end
 
 --- Changes the current directory of this process.
 ---
---- ```lua
+--- ```lua no-run
 --- assert(env.chdir("build"))
 --- ```
 ---@param dir string

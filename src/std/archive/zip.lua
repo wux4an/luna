@@ -613,6 +613,11 @@ end
 ---A reader of a zip archive's bytes, or `nil, message, code`.
 ---
 ---```lua
+---# local zip = require("@std.archive.zip")
+---# local mem = zip.writer()
+---# mem:add("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\n")
+---# local data = assert(mem:finish())
+---# local csv = "a,b\n1,2\n"
 ---local r = assert(zip.reader(data))
 ---print(assert(assert(r:find("META-INF/MANIFEST.MF")):read_all()))
 ---```
@@ -630,7 +635,7 @@ end
 
 ---A reader of the zip archive at `path`, or `nil, message, code`.
 ---
----```lua
+---```lua no-run
 ---local r = assert(zip.open("pkg.zip"))
 ---for entry in r:entries() do print(entry.name, entry.size) end
 ---r:close()
@@ -868,6 +873,11 @@ local ADD = { mode = true, mtime = true, size = true }
 ---(`"644"`), `mtime` (now). true, or nil, message, code.
 ---
 ---```lua
+---# local zip = require("@std.archive.zip")
+---# local mem = zip.writer()
+---# mem:add("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\n")
+---# local data = assert(mem:finish())
+---# local csv = "a,b\n1,2\n"
 ---local z = zip.writer()
 ---z:add("report.csv", csv)
 ---local bytes = assert(z:finish())
@@ -1042,7 +1052,7 @@ end
 ---returns the bytes). Options: `level` (deflate's, 0–9). nil, message,
 ---code when a path's temporary cannot be made.
 ---
----```lua
+---```lua no-run
 ---local w = assert(zip.writer("dist.zip"))
 ---assert(w:add_file("app", "build/app"))
 ---assert(w:finish())
@@ -1071,7 +1081,7 @@ end
 ---(docs/specs/std-archive.md): a report `{entries, bytes, skipped}`, or
 ---nil, message, code (`"unsafe"` for an entry it refuses).
 ---
----```lua
+---```lua no-run
 ---local report = assert(zip.extract("pkg.zip", "out", {strip = 1}))
 ---```
 ---@param path string
@@ -1095,7 +1105,7 @@ end
 ---What the archive at `path` holds: its entries as plain tables, or nil,
 ---message, code.
 ---
----```lua
+---```lua no-run
 ---for _, e in ipairs(assert(zip.list("pkg.zip"))) do print(e.name, e.size) end
 ---```
 ---@param path string

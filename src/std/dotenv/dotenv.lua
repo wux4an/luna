@@ -167,7 +167,7 @@ end
 --- `opts.override`. Returns the file's variables. A missing file is
 --- `nil, message, "not_found"`.
 ---
---- ```lua
+--- ```lua no-run
 --- assert(dotenv.load())
 --- assert(dotenv.load(".env.local", {override = true}))
 --- ```

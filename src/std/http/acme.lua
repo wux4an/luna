@@ -221,7 +221,7 @@ end
 ---challenge is answered on `http_port` (80) by a server of its own while
 ---it runs. With `cache`, the account is kept there (and the result).
 ---
----```lua
+---```lua no-run
 ---local cert, key = assert(acme.obtain({domains = {"example.com"}, email = "ops@example.com",
 ---                                       challenge = "http-01", cache = "certs/"}))
 ---```
@@ -279,7 +279,7 @@ Manager.__index = Manager
 ---only. `log(level, message)` receives what happens ("info", "error";
 ---errors go to stderr by default).
 ---
----```lua
+---```lua no-run
 ---local acme = require("@std.http.acme")
 ---assert(app:listen(":443", {tls = acme.tls({domains = {"example.com", "www.example.com"},
 ---                                           email = "ops@example.com", cache = "/var/lib/app/certs"})}))

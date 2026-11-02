@@ -27,6 +27,8 @@ local methods = core.methods
 --- `true` with probability `p` (default 0.5).
 ---
 --- ```lua
+--- # local rng = random.new(42)
+--- # local players = {"ana", "bo", "cy", "di"}
 --- if rng:bool(0.1) then print("rare") end
 --- ```
 ---@param p? number
@@ -43,6 +45,8 @@ end
 --- standard deviation 1.
 ---
 --- ```lua
+--- # local rng = random.new(42)
+--- # local players = {"ana", "bo", "cy", "di"}
 --- local height = rng:normal(170, 10)
 --- ```
 ---@param mean? number
@@ -57,6 +61,8 @@ end
 --- A random element of `list`, or `nil` when it is empty.
 ---
 --- ```lua
+--- # local rng = random.new(42)
+--- # local players = {"ana", "bo", "cy", "di"}
 --- rng:choice({"red", "green", "blue"})
 --- ```
 ---@generic T
@@ -71,6 +77,8 @@ end
 --- Shuffles `list` in place (Fisher–Yates) and returns it.
 ---
 --- ```lua
+--- # local rng = random.new(42)
+--- # local players = {"ana", "bo", "cy", "di"}
 --- local deck = rng:shuffle({1, 2, 3, 4})
 --- ```
 ---@generic T
@@ -88,6 +96,8 @@ end
 --- not changed).
 ---
 --- ```lua
+--- # local rng = random.new(42)
+--- # local players = {"ana", "bo", "cy", "di"}
 --- local winners = rng:sample(players, 3)
 --- ```
 ---@generic T
@@ -128,8 +138,10 @@ end
 --- negative and must not all be zero.
 ---
 --- ```lua
+--- # local rng = random.new(42)
+--- # local players = {"ana", "bo", "cy", "di"}
 --- rng:weighted({common = 9, rare = 1})  --> "common" 90% of the time
---- rng:weighted({1, 0, 2})               --> 1 or 3
+--- rng:weighted({1, 0, 2})               --> 1 or 3 (never 2)
 --- ```
 ---@param items table<any, number>
 ---@return any

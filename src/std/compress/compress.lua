@@ -287,6 +287,7 @@ end
 ---(brotli has no magic number).
 ---
 ---```lua
+---# local body = require("@std.compress.gzip").compress("hello")
 ---if compress.detect(body) == "gzip" then
 ---    body = assert(require("@std.compress.gzip").decompress(body))
 ---end

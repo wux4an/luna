@@ -592,7 +592,7 @@ local UNITS = {
 --- `hours`, `minutes`, `seconds`, `nanoseconds` add elapsed time.
 ---
 --- ```lua
---- datetime.date(2026, 1, 31):add({months = 1})   --> 2026-02-28
+--- print(datetime.date(2026, 1, 31):add({months = 1}))   --> 2026-02-28
 --- ```
 ---@param amount {years?: integer, months?: integer, weeks?: integer, days?: integer, hours?: number, minutes?: number, seconds?: number, nanoseconds?: integer}
 ---@return std.datetime.value
@@ -796,6 +796,7 @@ end
 --- time stays).
 ---
 --- ```lua
+--- # local meeting = datetime.datetime({year = 2026, month = 3, day = 8, hour = 9}, "America/New_York")
 --- meeting:to_zone("Europe/Madrid")
 --- ```
 ---@param zone string|std.datetime.zone
@@ -826,6 +827,7 @@ local function title(s) return s:sub(1, 1):upper() .. s:sub(2) end
 --- %G %z %:z %Z %s %F %T %%`.
 ---
 --- ```lua
+--- # local meeting = datetime.datetime({year = 2026, month = 3, day = 8, hour = 9}, "America/New_York")
 --- meeting:format("%Y-%m-%d %H:%M %Z")
 --- ```
 ---@param layout? string

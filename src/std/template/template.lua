@@ -265,7 +265,7 @@ end
 --- Reads a template file with `@std.fs` and compiles it; its path is its
 --- name, and `include`/`layout` names are relative to it.
 ---
---- ```lua
+--- ```lua no-run
 --- local page = assert(template.compile_file("views/page.lt"))
 --- print(page({title = "Menu", items = items}))
 --- ```

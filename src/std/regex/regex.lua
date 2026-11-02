@@ -370,7 +370,7 @@ end
 ---A pattern that matches `s` literally.
 ---
 ---```lua
----print(regex.escape("1+1=2")) --> 1\+1=2
+---print(regex.escape("1+1=2")) --> 1\+1\=2
 ---```
 ---@param s string
 ---@return string

@@ -281,7 +281,7 @@ end
 ---last one the stream set), nil at its end, or `nil, message, code`.
 ---An event larger than `opts.max` bytes (1 MiB) is `"too_long"`.
 ---
----```lua
+---```lua no-run
 ---local res = assert(client.fetch(url, {stream = true}))
 ---local event = res:event()
 ---while event do print(event.event, event.data) event = res:event() end
@@ -1364,7 +1364,7 @@ local default
 ---`max` (message bytes, 1 MiB), `timeout` (the handshake, 30 s), `tls`,
 ---`proxy`, `ping` (seconds; off by default).
 ---
----```lua
+---```lua no-run
 ---local ws = assert(client.websocket("wss://example.com/chat", {protocols = {"chat.v1"}}))
 ---ws:send("hi")
 ---print(ws:receive({timeout = 5}))
