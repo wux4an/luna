@@ -61,6 +61,7 @@ local function meta_line(kind, thing)
   local parts = { kind }
   if thing.since then parts[#parts + 1] = t("since {version}", { version = thing.since }) end
   if thing.file then parts[#parts + 1] = thing.file .. (thing.line and ":" .. thing.line or "") end
+  if thing.doc_from then parts[#parts + 1] = t("docs from {type}", { type = thing.doc_from }) end
   return "*" .. table.concat(parts, " · ") .. "*"
 end
 
@@ -202,6 +203,14 @@ function md.module(mod, m, link)
     for _, ty in ipairs(m.types) do
       if ty.name == name then types[#types + 1] = { path = ty.name, summary = ty.summary } end
     end
+  end
+  local reexports = {}
+  for _, item in ipairs(mod.reexports or {}) do
+    if not item.private then reexports[#reexports + 1] = "- " .. code(item.path) .. " = " .. code(item.reexport) end
+  end
+  if #reexports > 0 then
+    out[#out + 1] = "## " .. t("Re-exports")
+    out[#out + 1] = table.concat(reexports, "\n")
   end
   listing(t("Types"), types, out, link)
   if not mod.topics then listing(t("Values"), mod.values, out, link) end
