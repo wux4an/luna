@@ -165,6 +165,13 @@ inspect_value = function(v, o, level, path)
   return paint("<" .. kind .. ">", "special", o)
 end
 
+--- The options of [`inspect`].
+---@class std.fmt.inspect_options
+---@field depth? integer how many levels to show; default `8`
+---@field indent? string|false the indentation; `false` writes one line; default two spaces
+---@field color? boolean adds ANSI colors; default `false`
+---@field max_items? integer limits the items of each table
+
 --- Returns a readable dump of `value`: strings quoted, and tables with their keys sorted.
 ---
 --- The list part of a table comes first. A table goes on one line when it fits in 72
@@ -205,7 +212,7 @@ end
 --- fmt.inspect(1, {color = true}) --> "\27[33m1\27[0m"
 --- ```
 ---@param value any the value to show
----@param opts? {depth?: integer, indent?: string|false, color?: boolean, max_items?: integer} `depth` (8) is how many levels to show; `indent` (two spaces) is the indentation, or `false` for one line; `color` (false) adds ANSI colors; `max_items` limits the items of each table
+---@param opts? std.fmt.inspect_options
 ---@return string text the dump
 function fmt.inspect(value, opts)
   opts = opts or {}
@@ -355,6 +362,11 @@ local function trim_zeros(text)
   return text
 end
 
+--- The options of [`bytes`].
+---@class std.fmt.bytes_options
+---@field si? boolean uses powers of 1000; default `false`
+---@field decimals? integer how many decimals are written; default `1`
+
 --- Returns the size `n` in bytes as text for people, such as `1.5 MiB`.
 ---
 --- Sizes are powers of 1024, with the IEC units `KiB`, `MiB` and so on. With `si`, they are
@@ -378,7 +390,7 @@ end
 ---
 --- Raises if `n` is not a number.
 ---@param n number the size in bytes
----@param opts? {si?: boolean, decimals?: integer} `si` (false) uses powers of 1000; `decimals` (1) is how many decimals are written
+---@param opts? std.fmt.bytes_options
 ---@return string text the size with its unit
 function fmt.bytes(n, opts)
   if type(n) ~= "number" then error("bad argument #1 to 'bytes' (number expected)", 2) end
@@ -394,6 +406,12 @@ function fmt.bytes(n, opts)
   if unit == 1 then return ("%s%d B"):format(sign, value) end
   return sign .. trim_zeros(("%." .. (opts.decimals or 1) .. "f"):format(value)) .. " " .. units[unit]
 end
+
+--- The options of [`number`].
+---@class std.fmt.number_options
+---@field separator? string groups the digits; default `","`
+---@field decimal? string comes before the decimals; default `"."`
+---@field decimals? integer how many decimals are written; the default format when nil
 
 --- Returns `n` as text with thousands separators, such as `1,234,567`.
 ---
@@ -419,7 +437,7 @@ end
 ---
 --- Raises if `n` is neither a number nor an int64 value.
 ---@param n number|std.int64.value the number to format
----@param opts? {separator?: string, decimal?: string, decimals?: integer} `separator` (",") groups the digits; `decimal` (".") comes before the decimals; `decimals` is how many decimals are written
+---@param opts? std.fmt.number_options
 ---@return string text the number with its separators
 function fmt.number(n, opts)
   opts = opts or {}
@@ -495,6 +513,12 @@ local BORDERS = {
   rounded = { top = { "╭", "─", "┬", "╮" }, rule = { "├", "─", "┼", "┤" }, bottom = { "╰", "─", "┴", "╯" }, side = "│" },
 }
 
+--- The options of [`table`].
+---@class std.fmt.table_options
+---@field header? boolean puts a rule under the first row; default `false`
+---@field align? ("left"|"right"|"center")[] sets each column to `left`, `right` or `center`
+---@field border? "none"|"ascii"|"rounded" draws a border; default `"none"`
+
 --- Returns rows of text, with each column aligned by terminal width.
 ---
 --- Each cell goes through `tostring`, and a `nil` cell is empty. The columns are separated
@@ -529,7 +553,7 @@ local BORDERS = {
 ---
 --- Raises if `rows` is not a table.
 ---@param rows any[][] the rows; each row is a list of cells
----@param opts? {header?: boolean, align?: ("left"|"right"|"center")[], border?: "none"|"ascii"|"rounded"} `header` (false) puts a rule under the first row; `align` sets each column to `left`, `right` or `center`; `border` (`none`) draws a border
+---@param opts? std.fmt.table_options
 ---@return string text the table, with a line break after each row
 function fmt.table(rows, opts)
   if type(rows) ~= "table" then error("bad argument #1 to 'table' (table expected)", 2) end

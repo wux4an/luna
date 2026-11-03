@@ -415,6 +415,11 @@ end
 
 -- --- copy, equal, merge --------------------------------------------------------
 
+--- The options of [`copy`].
+---@class std.tablex.copy_options
+---@field deep? boolean copies nested tables too; default `false`
+---@field metatables? boolean gives the copy the same metatable; default `false`
+
 --- Returns a copy of `t`: shallow, or deep with `opts.deep`.
 ---
 --- With `deep`, a table shared inside `t` is copied once, so the copy keeps
@@ -445,7 +450,7 @@ end
 --- tablex.copy(1)
 --- ```
 ---@param t table the table to copy
----@param opts? {deep?: boolean, metatables?: boolean} `deep`: copies nested tables too; `metatables`: gives the copy the same metatable; both default to `false`
+---@param opts? std.tablex.copy_options
 ---@return table copy the copy
 function tablex.copy(t, opts)
   check_table(t, 1, "copy")
@@ -860,6 +865,10 @@ function tablex.count_by(list, key)
   return out
 end
 
+--- The options of [`sort_by`].
+---@class std.tablex.sort_by_options
+---@field reverse? boolean sorts from the largest key down; default `false`
+
 --- Returns a list sorted by `key`: a field name or a function. The sort is
 --- stable: items with equal keys keep their order.
 ---
@@ -883,7 +892,7 @@ end
 --- ```
 ---@param list any[] the items to sort
 ---@param key string|fun(item: any): any the field name, or the function, that gives the key of an item
----@param opts? {reverse?: boolean} `reverse`: sorts from the largest key down; default `false`
+---@param opts? std.tablex.sort_by_options
 ---@return any[] sorted a list with the same items
 function tablex.sort_by(list, key, opts)
   check_table(list, 1, "sort_by")

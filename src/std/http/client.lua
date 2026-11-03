@@ -400,6 +400,10 @@ local function next_line(self, max)
   end
 end
 
+---The options of [`Response:event`].
+---@class std.http.client.event_options
+---@field max? integer the most bytes in one event; default 1048576 (1 MiB)
+
 --- Returns the next server-sent event of a streamed `text/event-stream` response.
 ---
 --- The event is `{event, data, id, retry}`: `event` is `"message"` unless the
@@ -422,7 +426,7 @@ end
 ---
 --- Returns `nil, message, code` when an event cannot be read, such as
 --- `too_long` for an event larger than `opts.max`.
----@param opts? {max?: integer} the most bytes in one event, 1 MiB by default
+---@param opts? std.http.client.event_options the most bytes in one event, 1 MiB by default
 ---@return {event: string, data: string, id: string?, retry: integer?}? event the next event, or `nil` at the end
 ---@return string? message why it failed
 ---@return string? code a stable code, see Errors
@@ -1393,6 +1397,26 @@ local function fetch(self, u, opts, level)
   return logged(res)
 end
 
+---The options of one request, [`Client:fetch`] and [`fetch`].
+---@class std.http.client.request_options
+---@field method? string the HTTP method; default `"GET"`
+---@field headers? table the headers of this request, added to the client's; default nil: none
+---@field query? table the query fields added to the URL; default nil: none
+---@field body? string|function|table the body: text, a function that returns pieces, or a reader with `read`; default nil: no body
+---@field json? any a value encoded as JSON, with the content type `application/json`; default nil: none
+---@field form? table fields encoded as `application/x-www-form-urlencoded`; default nil: none
+---@field multipart? table the parts of a `multipart/form-data` body; default nil: none
+---@field timeout? number seconds for the whole request; default: the client's, 30
+---@field connect_timeout? number seconds to connect; default: the client's, 10
+---@field stream? boolean returns the response before its body is read; default false
+---@field max_response_bytes? integer|string the largest response body; default: the client's, 67108864 (64 MiB)
+---@field decompress? boolean decodes compressed response bodies; default: the client's, true
+---@field tls? table the options of [`@std.tls`]'s client for this request; default nil: the client's
+---@field redirects? integer the redirects followed, 0 for none; default: the client's, 10
+---@field retry? {max?: integer, on?: (integer|string)[], backoff?: "exponential"|"constant", max_delay?: number, methods?: string[]} the retries of this request: `max` retries (default 0), `on` status codes and error codes such as `timeout` (default 502, 503, 504, `timeout`, `refused`), `backoff` (default `"exponential"`), `max_delay` seconds between tries (default 30), and `methods` (default: the idempotent methods, or requests with an `idempotency-key`); default nil: no retries
+---@field cookies? table a jar for this request, in place of the client's; default: the client's jar
+---@field proxy? string|false the proxy of this request, as in [`new`]; default: the client's, `"env"`
+
 --- Sends a request with this client's settings, and returns its response.
 ---
 --- A 4xx or 5xx status is a response, not an error. The request uses the
@@ -1422,7 +1446,7 @@ end
 --- - `invalid`: the URL or an option is not valid.
 --- - `closed`: the connection closed before the response was complete.
 ---@param u string a URL, relative to `base_url` when the client has one
----@param opts? {method?: string, headers?: table, query?: table, body?: string|function|table, json?: any, form?: table, multipart?: table, timeout?: number, connect_timeout?: number, stream?: boolean, max_response_bytes?: integer|string, decompress?: boolean, tls?: table} the request: its method, body and headers, and the settings to change for it
+---@param opts? std.http.client.request_options the request: its method, body and headers, and the settings to change for it
 ---@return std.http.response? res the response
 ---@return string? message why it failed
 ---@return string? code a stable code, see Errors
@@ -1450,6 +1474,25 @@ function Client:close()
   end
 end
 
+---The options of [`new`].
+---@class std.http.client.new_options
+---@field base_url? string the URL that relative URLs are added to; default nil: none
+---@field headers? table the headers of every request; default nil: none
+---@field query? table the query fields of every request; default nil: none
+---@field timeout? number seconds for the whole request; default 30
+---@field connect_timeout? number seconds to connect; default 10
+---@field max_response_bytes? integer|string the largest response body; default 67108864 (64 MiB)
+---@field decompress? boolean decodes compressed response bodies; default true
+---@field tls? table the options of [`@std.tls`]'s client for every request; default nil: none
+---@field unix? string the path of a Unix socket that every request goes to; default nil: TCP
+---@field redirects? integer the redirects followed in one request, 0 for none; default 10
+---@field retry? {max?: integer, on?: (integer|string)[], backoff?: "exponential"|"constant", max_delay?: number, methods?: string[]} the retries of a failed request: `max` retries (default 0), `on` status codes and error codes such as `timeout` (default 502, 503, 504, `timeout`, `refused`), `backoff` (default `"exponential"`), `max_delay` seconds between tries (default 30), and `methods` (default: the idempotent methods, or requests with an `idempotency-key`); default nil: no retries
+---@field pool? {per_host?: integer, idle?: number} the connection pool: `per_host` open connections per origin (default 16), and `idle` seconds an idle connection stays (default 90)
+---@field cookies? table a jar from [`@std.http.jar`] that keeps the cookies; default nil: no cookies are kept
+---@field proxy? string|false `"env"` for the environment's proxy, `false` for none, or an `http`, `socks5` or `socks5h` URL; default `"env"`
+---@field log? table a logger with an `info` function, such as `@std.log`'s, that gets one line per request; default nil: no logging
+---@field http2? boolean|"h2c" `true` offers HTTP/2 over TLS, `false` allows HTTP/1.1 only, `"h2c"` also uses HTTP/2 over cleartext; default true
+
 --- Returns a client with settings for every request.
 ---
 --- The defaults are: `timeout` 30 seconds for the whole request,
@@ -1468,7 +1511,7 @@ end
 --- # local github = client.new({base_url = "https://api.github.com"})
 --- local repo = assert(github:fetch("/repos/lua/lua")):json()
 --- ```
----@param opts? {base_url?: string, headers?: table, query?: table, timeout?: number, connect_timeout?: number, max_response_bytes?: integer|string, decompress?: boolean, tls?: table, unix?: string} the settings: `base_url` is added to relative URLs
+---@param opts? std.http.client.new_options the settings: `base_url` is added to relative URLs
 ---@return std.http.client client the new client
 function M.new(opts)
   opts = options.check(opts, NEW, "client.new")
@@ -1552,6 +1595,18 @@ end
 
 local default
 
+---The options of [`websocket`].
+---@class std.http.client.websocket_options
+---@field protocols? string[] the subprotocols offered, in order; default nil: none
+---@field headers? table the extra headers of the handshake; default nil: none
+---@field origin? string the `Origin` header of the handshake; default nil: none
+---@field compress? boolean offers permessage-deflate; default nil: not offered
+---@field max? integer|string the largest message; default 1048576 (1 MiB)
+---@field timeout? number seconds for the handshake; default 30
+---@field tls? table the options of [`@std.tls`]'s client; default nil: none
+---@field proxy? string|false `"env"` for the environment's proxy, `false` for none, or an `http`, `socks5` or `socks5h` URL; default `"env"`
+---@field ping? number seconds between pings; default nil: no pings
+
 --- Opens a WebSocket connection to a URL, and returns the connection.
 ---
 --- The URL is `ws://`, `wss://`, or `http(s)://`. The connection has the
@@ -1575,7 +1630,7 @@ local default
 --- Returns `nil, message, code` when the handshake fails, with the codes of
 --- [`fetch`].
 ---@param u string the URL of the WebSocket
----@param opts? {protocols?: string[], headers?: table, origin?: string, compress?: boolean, max?: integer|string, timeout?: number, tls?: table, proxy?: string|false, ping?: number} the handshake's options
+---@param opts? std.http.client.websocket_options the handshake's options
 ---@return std.http.websocket? ws the connection
 ---@return string? message why it failed
 ---@return string? code a stable code, see Errors
@@ -1688,7 +1743,7 @@ end
 ---
 --- Returns `nil, message, code` with the codes of `Client:fetch`.
 ---@param u string the URL to request
----@param opts? {method?: string, headers?: table, query?: table, body?: string|function|table, json?: any, form?: table, multipart?: table, timeout?: number, connect_timeout?: number, stream?: boolean, max_response_bytes?: integer|string, decompress?: boolean, tls?: table} the request: its method, body and headers, and the settings to change for it
+---@param opts? std.http.client.request_options the request: its method, body and headers, and the settings to change for it
 ---@return std.http.response? res the response
 ---@return string? message why it failed
 ---@return string? code a stable code, see Errors

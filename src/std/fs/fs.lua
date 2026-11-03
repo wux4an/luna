@@ -167,13 +167,13 @@ end
 local WRITE_OPTIONS = { parents = true, mode = true, atomic = true }
 local APPEND_OPTIONS = { parents = true, mode = true }
 
+---The options of [`write`].
+---@class std.fs.write_options
+---@field parents? boolean creates the missing directories of `path` (default `false`)
+---@field mode? string|integer the permissions of a file that is created, such as `"600"` (default: 666 minus the umask)
+---@field atomic? boolean writes a temporary file and renames it over `path` (default `false`)
+
 --- Writes `data` to a file, creating the file or replacing its contents.
----
---- Options:
----
---- - `parents` (default `false`) creates the missing directories of `path`.
---- - `mode` (default: 666 minus the umask) sets the permissions of a file that is created.
---- - `atomic` (default `false`) writes a temporary file and renames it over `path`.
 ---
 --- With `atomic`, readers see the old file or its replacement, never a mix. An existing
 --- file keeps its mode.
@@ -210,7 +210,7 @@ local APPEND_OPTIONS = { parents = true, mode = true }
 --- - Blocks the program until the data is written.
 ---@param path string the file to write
 ---@param data string the bytes to write
----@param opts? {parents?: boolean, mode?: string|integer, atomic?: boolean} the options listed in the description
+---@param opts? std.fs.write_options
 ---@return true? ok always `true` on success
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -221,6 +221,11 @@ function fs.write(path, data, opts)
   local mode = parse_mode("fs.write", opts.mode)
   return core.write(path, data, false, mode, opts.atomic, opts.parents, "fs.write")
 end
+
+---The options of [`append`].
+---@class std.fs.append_options
+---@field parents? boolean creates the missing directories of the path (default `false`)
+---@field mode? string|integer the permissions of a file that is created, such as `"600"` (default: 666 minus the umask)
 
 --- Appends `data` to a file, creating the file when it is missing.
 ---
@@ -249,7 +254,7 @@ end
 --- ```
 ---@param path string the file to append to
 ---@param data string the bytes to append
----@param opts? {parents?: boolean, mode?: string|integer} `parents` (default `false`) creates missing directories; `mode` sets a created file's permissions
+---@param opts? std.fs.append_options
 ---@return true? ok always `true` on success
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -442,12 +447,12 @@ end
 
 local MKDIR_OPTIONS = { parents = true, mode = true }
 
+---The options of [`mkdir`].
+---@class std.fs.mkdir_options
+---@field parents? boolean creates the missing ancestors too, and accepts a directory that exists, as `mkdir -p` does (default `false`)
+---@field mode? string|integer the permissions of each directory that is created, such as `"700"` (default: 777 minus the umask)
+
 --- Creates a directory.
----
---- Options:
----
---- - `parents` (default `false`) creates the missing ancestors too, and accepts a directory that exists, as `mkdir -p` does.
---- - `mode` (default: 777 minus the umask) sets the permissions of every directory that is created.
 ---
 --- # Examples
 ---
@@ -472,7 +477,7 @@ local MKDIR_OPTIONS = { parents = true, mode = true }
 --- - `not_dir`: a parent of `p` is a file.
 --- - `permission`: a parent of `p` cannot be written.
 ---@param p string the directory to create
----@param opts? {parents?: boolean, mode?: string|integer} the options listed in the description
+---@param opts? std.fs.mkdir_options
 ---@return true? ok always `true` on success
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -516,10 +521,13 @@ end
 
 local REMOVE_OPTIONS = { recursive = true }
 
+---The options of [`remove`].
+---@class std.fs.remove_options
+---@field recursive? boolean removes a whole tree, and accepts a path that does not exist, as `rm -rf` does (default `false`)
+
 --- Removes a file, a link (never its target) or an empty directory.
 ---
---- Option `recursive` (default `false`) removes a whole tree, and accepts a
---- path that does not exist, as `rm -rf` does. It refuses `/`, `.` and `..`.
+--- With `recursive`, it refuses `/`, `.` and `..`.
 ---
 --- # Examples
 ---
@@ -546,7 +554,7 @@ local REMOVE_OPTIONS = { recursive = true }
 --- - `invalid`: `p` is empty, or `recursive` is set and `p` is `/`, `.` or `..`.
 --- - `permission`: the directory of `p` cannot be written.
 ---@param p string the path to remove
----@param opts? {recursive?: boolean} `recursive` (default `false`) removes a whole tree
+---@param opts? std.fs.remove_options
 ---@return true? ok always `true` on success
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -665,13 +673,13 @@ end
 
 local COPY_OPTIONS = { recursive = true, overwrite = true, preserve = true }
 
+---The options of [`copy`].
+---@class std.fs.copy_options
+---@field recursive? boolean copies a directory tree, its links copied as links (default `false`)
+---@field overwrite? boolean allows `to` to exist; a directory that exists is merged into (default `false`)
+---@field preserve? boolean keeps the modes and modification times of the source (default `false`)
+
 --- Copies a file, or a directory tree with `recursive`.
----
---- Options:
----
---- - `recursive` (default `false`) copies a directory and everything in it. Links inside the tree are copied as links.
---- - `overwrite` (default `false`) allows `to` to exist. A directory that exists is merged into.
---- - `preserve` (default `false`) keeps the modes and modification times of the source.
 ---
 --- # Examples
 ---
@@ -701,7 +709,7 @@ local COPY_OPTIONS = { recursive = true, overwrite = true, preserve = true }
 --- - `permission`: `to` cannot be written.
 ---@param from string the file or directory to copy
 ---@param to string where the copy goes
----@param opts? {recursive?: boolean, overwrite?: boolean, preserve?: boolean} the options listed in the description
+---@param opts? std.fs.copy_options
 ---@return true? ok always `true` on success
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -858,9 +866,11 @@ end
 
 local TOUCH_OPTIONS = { mtime = true }
 
+---The options of [`touch`].
+---@class std.fs.touch_options
+---@field mtime? number the modification time, in seconds since the epoch (default: the current time)
+
 --- Creates an empty file when `p` is missing, and sets its access and modification times.
----
---- Option `mtime` (default: the current time) gives the time in seconds since the epoch.
 ---
 --- # Examples
 ---
@@ -877,7 +887,7 @@ local TOUCH_OPTIONS = { mtime = true }
 --- - `not_found`: the directory of `p` does not exist.
 --- - `permission`: `p` cannot be written.
 ---@param p string the file to create or touch
----@param opts? {mtime?: number} the options listed in the description
+---@param opts? std.fs.touch_options
 ---@return true? ok always `true` on success
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -967,11 +977,16 @@ local function temp(func, opts, is_dir)
   return core.temp(dir, opts.prefix or "", opts.suffix or "", is_dir, func)
 end
 
+---The options of [`temp_file`] and [`temp_dir`].
+---@class std.fs.temp_file_options
+---@field dir? string the directory of the file or directory (default: `$TMPDIR`, or `/tmp`)
+---@field prefix? string the text before the random part of the name (default: empty)
+---@field suffix? string the text after the random part of the name (default: empty)
+
 --- Creates an empty file for temporary use, and returns its path.
 ---
---- The file has mode `600`. The path is `<dir><prefix><random><suffix>`. Options
---- `dir` (default `$TMPDIR`, or `/tmp`), `prefix` and `suffix` (both empty by default)
---- set its parts. Removing the file is up to the caller.
+--- The file has mode `600`. The path is `<dir><prefix><random><suffix>`. Removing the file
+--- is up to the caller.
 ---
 --- # Examples
 ---
@@ -987,7 +1002,7 @@ end
 ---
 --- - `not_found`: `dir` does not exist.
 --- - `permission`: `dir` cannot be written.
----@param opts? {dir?: string, prefix?: string, suffix?: string} the options listed in the description
+---@param opts? std.fs.temp_file_options
 ---@return string? path the path of the file created
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -997,8 +1012,8 @@ end
 
 --- Creates an empty directory for temporary use, and returns its path.
 ---
---- The directory has mode `700`. Its path is built as for [`temp_file`]: the
---- options `dir`, `prefix` and `suffix` set its parts. Removing it is up to the caller.
+--- The directory has mode `700`. Its path is built as for [`temp_file`]. Removing it is up to
+--- the caller.
 ---
 --- # Examples
 ---
@@ -1014,7 +1029,7 @@ end
 ---
 --- - `not_found`: `dir` does not exist.
 --- - `permission`: `dir` cannot be written.
----@param opts? {dir?: string, prefix?: string, suffix?: string} the options listed in the description
+---@param opts? std.fs.temp_file_options
 ---@return string? path the path of the directory created
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -1072,16 +1087,16 @@ end
 
 local WALK_OPTIONS = { hidden = true, max_depth = true, follow = true }
 
+---The options of [`walk`].
+---@class std.fs.walk_options
+---@field hidden? boolean `false` skips the names that start with `.` (default `true`)
+---@field max_depth? integer the deepest level walked; `1` lists only `dir` (default: no limit)
+---@field follow? boolean descends into the directories that links point to; a cycle is an entry with the code `loop` (default `false`)
+
 --- Returns an iterator over the entries under `dir`, depth first.
 ---
 --- `dir` itself is not an entry. The entries of each directory are sorted by name.
 --- A directory that cannot be read is an entry with `err` and `code`, and the walk goes on.
----
---- Options:
----
---- - `hidden` (default `true`): `false` skips the names that start with `.`.
---- - `max_depth` (default: no limit): `1` lists only the entries of `dir`.
---- - `follow` (default `false`): descends into the directories that links point to. A cycle is an entry with the code `loop`.
 ---
 --- # Examples
 ---
@@ -1112,7 +1127,7 @@ local WALK_OPTIONS = { hidden = true, max_depth = true, follow = true }
 ---
 --- - Sorts names bytewise, so the order does not depend on the file system.
 ---@param dir string the directory to walk
----@param opts? {hidden?: boolean, max_depth?: integer, follow?: boolean} the options listed in the description
+---@param opts? std.fs.walk_options
 ---@return fun(): std.fs.entry? entries the iterator; it returns `nil` at the end
 function fs.walk(dir, opts)
   check_string(1, "walk", dir)
@@ -1299,14 +1314,16 @@ local function glob_one(pattern, opts)
   return results
 end
 
+---The options of [`glob`].
+---@class std.fs.glob_options
+---@field hidden? boolean matches the names that start with `.` without a `.` in the pattern (default `false`)
+---@field ignore_errors? boolean skips a directory that cannot be read, instead of failing (default `false`)
+
 --- Returns the paths that match `pattern`, sorted bytewise.
 ---
 --- Components are glob patterns: `*`, `?`, `[...]`, `{a,b}` and `\` escapes.
 --- `**` as a whole component matches zero or more directories, and as the last
 --- component it matches everything below. No match gives an empty list.
----
---- Names that start with `.` need a `.` in the pattern, unless `hidden` is set.
---- A directory that cannot be read is an error, unless `ignore_errors` is set.
 ---
 --- # Examples
 ---
@@ -1338,7 +1355,7 @@ end
 --- code --> "invalid"
 --- ```
 ---@param pattern string the glob pattern
----@param opts? {hidden?: boolean, ignore_errors?: boolean} the options listed in the description
+---@param opts? std.fs.glob_options
 ---@return string[]? paths the matching paths, sorted bytewise
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -1554,6 +1571,10 @@ local function check_watcher(self, method)
   end
 end
 
+---The options of [`add`].
+---@class std.fs.add_options
+---@field recursive? boolean watches every directory below `p` (default: the watcher's own)
+
 --- Watches one more path: a file that may not exist yet, or a directory.
 ---
 --- A file that does not exist yet needs its directory to exist. With `recursive`,
@@ -1576,7 +1597,7 @@ end
 --- - `not_dir`: the directory of `p` is a file.
 --- - `permission`: `p` cannot be read.
 ---@param p string the path to watch
----@param opts? {recursive?: boolean} `recursive` (default: the watcher's own) watches every directory below `p`
+---@param opts? std.fs.add_options
 ---@return true? ok always `true` on success
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -1747,18 +1768,18 @@ end
 
 local WATCH_OPTIONS = { recursive = true, debounce = true, poll = true }
 
+---The options of [`watch`].
+---@class std.fs.watch_options
+---@field recursive? boolean watches the whole tree of each directory (default `false`)
+---@field debounce? number the quiet time in seconds that ends a batch (default `0.05`)
+---@field poll? boolean|number polls instead of the system's notifications: `true` polls every 0.25 seconds, a number sets the interval in seconds (default `false`)
+
 --- Watches files and directories for changes, and returns a watcher.
 ---
 --- `paths` is a path, an array of paths, or nil to add paths later with
 --- `watcher:add`. Each batch has one event per path, from its state before and
 --- after the batch: `create`, `modify` or `remove`. An atomic save, which renames
 --- a temporary file over the original, is a `modify`.
----
---- Options:
----
---- - `recursive` (default `false`) watches the whole tree of each directory.
---- - `debounce` (default `0.05`) is the quiet time in seconds that ends a batch.
---- - `poll` (default `false`) polls instead of using the system's notifications. `true` polls every 0.25 seconds; a number sets the interval.
 ---
 --- The system's notifications (inotify) are used when the system has them, and
 --- polling otherwise.
@@ -1784,7 +1805,7 @@ local WATCH_OPTIONS = { recursive = true, debounce = true, poll = true }
 --- Returns `nil, message, code` when a path cannot be watched, with the codes
 --- [`add`] returns.
 ---@param paths? string|string[] a path or an array of paths to watch; nil watches nothing yet
----@param opts? {recursive?: boolean, debounce?: number, poll?: boolean|number} the options listed in the description
+---@param opts? std.fs.watch_options
 ---@return std.fs.watcher? watcher the watcher
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -2079,9 +2100,6 @@ local OPEN_OPTIONS = { mode = true, parents = true }
 --- - `"rw"` reads and writes a file that exists, and keeps its contents.
 --- - `"x"` writes a file that does not exist yet; fails with `exists` otherwise.
 ---
---- Options: `mode` sets the permissions of a file that is created, and `parents`
---- (default `false`) creates the missing directories of `p`.
----
 --- # Examples
 ---
 --- ```lua
@@ -2126,7 +2144,7 @@ local OPEN_OPTIONS = { mode = true, parents = true }
 --- ```
 ---@param p string the file to open
 ---@param how? "r"|"w"|"a"|"rw"|"x" what the file is opened for; `"r"` by default
----@param opts? {mode?: string|integer, parents?: boolean} the options listed in the description
+---@param opts? std.fs.append_options
 ---@return std.fs.file? file the file object
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)

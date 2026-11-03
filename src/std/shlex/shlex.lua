@@ -36,6 +36,10 @@ end
 local DOUBLE_ESCAPES = { ['"'] = true, ["\\"] = true, ["$"] = true, ["`"] = true }
 local BLANK = { [" "] = true, ["\t"] = true, ["\n"] = true }
 
+--- The options of [`split`].
+---@class std.shlex.split_options
+---@field comments? boolean makes a `#` that starts a word a comment, up to the end of the line; default `false`
+
 --- Returns the words of the command line `s`, split with POSIX shell quoting.
 ---
 --- Single quotes keep their text literally. In double quotes, a backslash escapes `"`, `\`,
@@ -67,7 +71,7 @@ local BLANK = { [" "] = true, ["\t"] = true, ["\n"] = true }
 ---
 --- Raises if `s` is not a string.
 ---@param s string the command line
----@param opts? {comments?: boolean} `comments` (false) makes a `#` that starts a word a comment, up to the end of the line
+---@param opts? std.shlex.split_options
 ---@return string[]? words the words, in order
 ---@return string? message why it failed, with the position
 ---@return string? code `invalid` when the command line is not valid

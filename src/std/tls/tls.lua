@@ -333,6 +333,19 @@ local function server_config(opts, func)
   return (setmetatable({ core = config, timeout = timeout }, ServerConfig))
 end
 
+---The options of [`server_config`].
+---@class std.tls.server_config_options
+---@field cert? string the certificate chain, as a path or PEM text; default nil: none
+---@field key? string the private key of `cert`, as a path or PEM text; default nil: none
+---@field password? string the password of the key or keys; default nil: none
+---@field certs? table<string, {cert: string, key: string, password?: string}> certificates by host name, exact or `*.` wildcards, for SNI; default nil: none
+---@field alpn_certs? table<string, table<string, {cert: string, key: string, password?: string}>> certificates by protocol, then by host name, served only to clients that choose the protocol; default nil: none
+---@field client_auth? {ca: string|string[], required?: boolean} the CA roots that client certificates chain to; `required` (default true) makes a certificate mandatory; default nil: no client certificates
+---@field alpn? string[] protocols to offer, in order; default nil: none
+---@field versions? {min?: "1.2"|"1.3", max?: "1.2"|"1.3"} the lowest and highest TLS version; default min "1.2", max "1.3"
+---@field tickets? boolean whether session tickets are sent; default nil: on, or off with `client_auth`
+---@field timeout? number seconds each handshake may take; default 10
+
 --- Returns a server configuration, made once for [`wrap`] to share.
 ---
 --- The certificates and keys are read and checked here, once, so each
@@ -360,7 +373,7 @@ end
 --- local config, message, code = tls.server_config({cert = "missing.pem", key = "missing.key"})
 --- code --> "not_found"
 --- ```
----@param opts {cert?: string, key?: string, password?: string, certs?: table<string, {cert: string, key: string, password?: string}>, alpn_certs?: table<string, table<string, {cert: string, key: string, password?: string}>>, client_auth?: {ca: string|string[], required?: boolean}, alpn?: string[], versions?: {min?: "1.2"|"1.3", max?: "1.2"|"1.3"}, tickets?: boolean, timeout?: number} the options of `listen`: `cert` and `key` are paths or PEM text
+---@param opts std.tls.server_config_options the certificates, keys and protocols of the server
 ---@return std.tls.server_config|nil config the configuration, for [`wrap`]
 ---@return string? message why it failed
 ---@return string? code `not_found` or `invalid`, see Errors
@@ -697,6 +710,20 @@ local function secure(sock, kind, config, opts, deadline, func)
   return conn --[[@as std.tls.conn]]
 end
 
+---The options of [`wrap`] for a client.
+---@class std.tls.wrap_options
+---@field hostname string the name to verify against the certificate
+---@field ca? string|string[] CA certificates to trust, as paths or PEM text; default nil: the system's roots
+---@field cert? string the client certificate, as a path or PEM text, for a server that asks for one; default nil: none
+---@field key? string the private key of `cert`, as a path or PEM text; default nil: none
+---@field password? string the password of `key`; default nil: none
+---@field pin? string|string[] `"sha256/"` pins of the server's public key, base64 of its SHA-256; default nil: no pin
+---@field alpn? string[] protocols to offer, in order; default nil: none
+---@field versions? {min?: "1.2"|"1.3", max?: "1.2"|"1.3"} the lowest and highest TLS version; default min "1.2", max "1.3"
+---@field session? string a session from [`Conn:session`] to resume; default nil: a full handshake
+---@field timeout? number seconds the handshake may take; default nil: no limit
+---@field insecure? boolean skips the certificate and name checks; default false
+
 --- Secures a connection that exists, such as one after STARTTLS or a proxy's
 --- CONNECT, and runs its handshake.
 ---
@@ -719,7 +746,7 @@ end
 --- Returns `nil, message, code`: `"certificate"` (expired, untrusted, or a name
 --- mismatch), `"tls"`, `"timeout"`, or the codes of [`@std.net`].
 ---@param conn std.net.conn a connection that is open and has read nothing yet
----@param opts {hostname: string, ca?: string|string[], cert?: string, key?: string, password?: string, pin?: string|string[], alpn?: string[], versions?: {min?: "1.2"|"1.3", max?: "1.2"|"1.3"}, session?: string, timeout?: number, insecure?: boolean}|std.tls.server_config the options of `connect`, with `hostname` required; or a server configuration
+---@param opts std.tls.wrap_options|std.tls.server_config the options of the client, with `hostname` required; or a server configuration
 ---@return std.tls.conn|nil conn the secured connection
 ---@return string? message why it failed
 ---@return string? code `certificate`, `tls`, `timeout` or a net code, see Errors
@@ -748,6 +775,20 @@ function tls.wrap(conn, opts)
   if not sock then return nil, kind, code end
   return secure(sock, kind, config, opts, deadline, "wrap")
 end
+
+---The options of [`connect`].
+---@class std.tls.connect_options
+---@field hostname? string the name to verify; default nil: the `host` given to [`connect`]
+---@field ca? string|string[] CA certificates to trust, as paths or PEM text; default nil: the system's roots
+---@field cert? string the client certificate, as a path or PEM text, for a server that asks for one; default nil: none
+---@field key? string the private key of `cert`, as a path or PEM text; default nil: none
+---@field password? string the password of `key`; default nil: none
+---@field pin? string|string[] `"sha256/"` pins of the server's public key, base64 of its SHA-256; default nil: no pin
+---@field alpn? string[] protocols to offer, in order; default nil: none
+---@field versions? {min?: "1.2"|"1.3", max?: "1.2"|"1.3"} the lowest and highest TLS version; default min "1.2", max "1.3"
+---@field session? string a session from [`Conn:session`] to resume; default nil: a full handshake
+---@field timeout? number seconds for the connection and the handshake together; default nil: no limit
+---@field insecure? boolean skips the certificate and name checks; default false
 
 --- Connects to a host and runs the TLS handshake, verifying the certificate.
 ---
@@ -779,7 +820,7 @@ end
 --- ```
 ---@param host string the host name or address to connect to
 ---@param port integer the port number
----@param opts? {hostname?: string, ca?: string|string[], cert?: string, key?: string, password?: string, pin?: string|string[], alpn?: string[], versions?: {min?: "1.2"|"1.3", max?: "1.2"|"1.3"}, session?: string, timeout?: number, insecure?: boolean} the options; `hostname` is the name to verify, `insecure` skips every check
+---@param opts? std.tls.connect_options the options; `hostname` is the name to verify, `insecure` skips every check
 ---@return std.tls.conn|nil conn the connection, its handshake done
 ---@return string? message why it failed
 ---@return string? code a stable code, see Errors
@@ -914,6 +955,10 @@ local function accept_async(self, async, opts)
   return taken(self, item)
 end
 
+---The options of [`accept`].
+---@class std.tls.accept_options
+---@field timeout? number seconds to wait for a client; default nil: no limit
+
 --- Waits for the next client whose TLS handshake is done, and returns it.
 ---
 --- With [`@std.async`] loaded, handshakes run at once (64 at most), so a
@@ -936,7 +981,7 @@ end
 --- Returns `nil, message, code` when one client's handshake fails: `"certificate"`,
 --- `"tls"`, `"timeout"` or `"reset"`. The server goes on, so call `accept` again.
 --- `"closed"` means the server is closed, and it is the reason to stop.
----@param opts? {timeout?: number} the seconds to wait for a client; no limit when nil
+---@param opts? std.tls.accept_options the seconds to wait for a client; no limit when nil
 ---@return std.tls.conn|nil conn the client's connection, its handshake done
 ---@return string? message why it failed
 ---@return string? code a stable code, see Errors
@@ -1039,6 +1084,22 @@ function Server:configure(opts)
   return true
 end
 
+---The options of [`listen`].
+---@class std.tls.listen_options
+---@field cert? string the certificate chain, as a path or PEM text; default nil: none
+---@field key? string the private key of `cert`, as a path or PEM text; default nil: none
+---@field password? string the password of the key or keys; default nil: none
+---@field certs? table<string, {cert: string, key: string, password?: string}> certificates by host name, exact or `*.` wildcards, for SNI; default nil: none
+---@field client_auth? {ca: string|string[], required?: boolean} the CA roots that client certificates chain to; `required` (default true) makes a certificate mandatory; default nil: no client certificates
+---@field alpn? string[] protocols to offer, in order; default nil: none
+---@field versions? {min?: "1.2"|"1.3", max?: "1.2"|"1.3"} the lowest and highest TLS version; default min "1.2", max "1.3"
+---@field tickets? boolean whether session tickets are sent; default nil: on, or off with `client_auth`
+---@field timeout? number seconds each handshake may take; default 10
+---@field backlog? integer pending connections allowed; default nil: 128
+---@field reuse_port? boolean lets several sockets bind the port; default nil: false
+---@field v6_only? boolean accepts IPv6 clients only, on an IPv6 address; default nil: false
+---@field alpn_certs? table<string, table<string, {cert: string, key: string, password?: string}>> certificates by protocol, then by host name, served only to clients that choose the protocol; default nil: none
+
 --- Listens on a host and a port as a TLS server.
 ---
 --- The server needs a certificate: `cert` and `key`, or `certs` by host name.
@@ -1062,7 +1123,7 @@ end
 --- [`@std.net`].
 ---@param host string the address to listen on, or `*` for every address
 ---@param port integer the port number
----@param opts {cert?: string, key?: string, password?: string, certs?: table<string, {cert: string, key: string, password?: string}>, client_auth?: {ca: string|string[], required?: boolean}, alpn?: string[], versions?: {min?: "1.2"|"1.3", max?: "1.2"|"1.3"}, tickets?: boolean, timeout?: number, backlog?: integer, reuse_port?: boolean, v6_only?: boolean} the options; `timeout` bounds each handshake, 10 seconds by default
+---@param opts std.tls.listen_options the certificates, the protocols and the network options
 ---@return std.tls.server|nil server the listening server
 ---@return string? message why it failed
 ---@return string? code a stable code, see Errors
@@ -1150,6 +1211,12 @@ end
 
 local CSR = set("key", "names", "subject")
 
+---The options of [`csr`].
+---@class std.tls.csr_options
+---@field key string|table the private key: PEM text, a path, or a `@std.crypto` key
+---@field names string[] the host names and addresses, 1 to 100
+---@field subject? string the distinguished name, such as `CN=example.com,O=Example`; default `CN=` and the first name
+
 --- Returns a certificate signing request (PEM) for host names, signed by a key.
 ---
 --- The request asks for `names` (host names and addresses), in the form that
@@ -1175,7 +1242,7 @@ local CSR = set("key", "names", "subject")
 --- # Raises
 ---
 --- Raises if `names` is not a list of 1 to 100 host names or addresses.
----@param opts {key: string|table, names: string[], subject?: string} the key (PEM text, a path or a `@std.crypto` key), the names, and an optional subject such as `CN=example.com,O=Example`
+---@param opts std.tls.csr_options the key (PEM text, a path or a `@std.crypto` key), the names, and an optional subject such as `CN=example.com,O=Example`
 ---@return string|nil pem the request, in PEM
 ---@return string? message why it failed
 ---@return string? code a stable code, see Errors
@@ -1256,6 +1323,19 @@ local CERTIFICATE = set("key", "csr", "names", "subject", "issuer", "days", "not
 
 local function utc(seconds) return os.date("!%Y%m%d%H%M%S", math.floor(seconds)) end
 
+---The options of [`certificate`].
+---@class std.tls.certificate_options
+---@field key? string|table the private key of the certificate, self-signed by it: PEM text, a path, or a `@std.crypto` key; one of `key` and `csr` is required
+---@field csr? string a request, in PEM or DER, whose key is signed; needs `issuer`
+---@field names? string[] host names and addresses for the certificate; default nil: none
+---@field subject? string the distinguished name; default `CN=` and the first name, or `CN=luna`
+---@field issuer? {cert: string, key: string|table} the CA that signs the certificate, as PEM text, paths or `@std.crypto` keys; default nil: self-signed
+---@field days? number days the certificate stays valid; default 90
+---@field not_before? number Unix time the validity starts; default nil: one hour ago
+---@field not_after? number Unix time the validity ends; default nil: `not_before` plus `days`
+---@field ca? boolean makes a CA certificate; default false
+---@field acme_identifier? string the 32 bytes of a SHA-256, for ACME's TLS-ALPN-01 certificate (RFC 8737); default nil: none
+
 --- Returns a certificate in PEM, self-signed by a key or signed by a CA.
 ---
 --- The certificate is valid from `not_before` (an hour ago by default) for
@@ -1288,7 +1368,7 @@ local function utc(seconds) return os.date("!%Y%m%d%H%M%S", math.floor(seconds))
 ---
 --- - `not_found`: `key` is neither PEM text nor a file that exists.
 --- - `invalid`: `key` is PEM text, or a file, that is not a private key.
----@param opts {key?: string|table, csr?: string, names?: string[], subject?: string, issuer?: {cert: string, key: string|table}, days?: number, not_before?: number, not_after?: number, ca?: boolean, acme_identifier?: string} the key (PEM text, a path or a `@std.crypto` key), or a request (`csr`) whose key is signed; `names` are host names and addresses
+---@param opts std.tls.certificate_options the key (PEM text, a path or a `@std.crypto` key), or a request (`csr`) whose key is signed; `names` are host names and addresses
 ---@return string|nil pem the certificate, in PEM
 ---@return string? message why it failed
 ---@return string? code `not_found` or `invalid`, see Errors

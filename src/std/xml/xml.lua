@@ -305,6 +305,10 @@ function Parser:_run(chunk, final)
   return true
 end
 
+--- The options of [`parser`].
+---@class std.xml.parser_options
+---@field namespaces? boolean names as `"{uri}local"`; default `false`
+
 --- Makes a streaming parser that calls `handlers` as it reads a document.
 ---
 --- The handlers are `start(tag, attrs)`, `finish(tag)`, `text(s)` (runs of
@@ -330,7 +334,7 @@ end
 --- xml.parser("handlers")
 --- ```
 ---@param handlers std.xml.handlers the functions to call
----@param opts? {namespaces?: boolean} names as `"{uri}local"`, as in [`decode`]
+---@param opts? std.xml.parser_options names as `"{uri}local"`, as in [`decode`]
 ---@return std.xml.parser parser the parser
 function xml.parser(handlers, opts)
   if type(handlers) ~= "table" then
@@ -636,12 +640,16 @@ local function attributes(element)
   return table.concat(out)
 end
 
+--- The options of [`encode`].
+---@class std.xml.encode_options
+---@field pretty? boolean puts each element that holds only elements on its own lines; default `false`
+---@field indent? string the indentation of one level; default two spaces
+---@field declaration? boolean starts the text with an XML declaration; default `false`
+
 --- Writes an element as XML text. Attributes are sorted and escaped, and an
 --- element with no children is written `<tag/>`.
 ---
---- `opts.pretty` puts each element that holds only elements on its own lines,
---- indented by `opts.indent` (two spaces by default). Text is never changed.
---- `opts.declaration` starts the text with an XML declaration.
+--- Text is never changed.
 ---
 --- # Examples
 ---
@@ -672,7 +680,7 @@ end
 --- xml.encode({ tag = "1bad" })
 --- ```
 ---@param element std.xml.element|{tag: string, attrs?: table} the element to write
----@param opts? {pretty?: boolean, indent?: string, declaration?: boolean} how to write it
+---@param opts? std.xml.encode_options how to write it
 ---@return string text the XML text
 function xml.encode(element, opts)
   if not is_element(element) then

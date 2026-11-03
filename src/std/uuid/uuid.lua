@@ -309,6 +309,10 @@ end
 
 local ulid_ms, ulid_bits = -1, nil
 
+---The options of [`ulid`].
+---@class std.uuid.ulid_options
+---@field time? number the Unix time in seconds that the first 10 characters hold; default nil: the current time
+
 --- Returns a ULID: 26 Crockford base32 characters, which sort by time.
 ---
 --- The first 10 characters hold the Unix time in milliseconds, and the rest are random.
@@ -328,7 +332,7 @@ local ulid_ms, ulid_bits = -1, nil
 --- # Raises
 ---
 --- Raises if `opts.time` is not a number, or is negative.
----@param opts? {time?: number} the time in seconds; the current time when nil
+---@param opts? std.uuid.ulid_options the time in seconds; the current time when nil
 ---@return string ulid the 26 characters
 function uuid.ulid(opts)
   local ms, bits

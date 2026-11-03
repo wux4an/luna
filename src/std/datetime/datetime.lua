@@ -117,6 +117,14 @@ local MONTHS = { "january", "february", "march", "april", "may", "june", "july",
 ---@field package posix table? its POSIX TZ rule, after the last transition
 local Zone = {}
 Zone.__index = Zone
+
+--- Returns the zone's name, such as `Europe/Madrid`.
+---
+--- # Examples
+---
+--- ```lua
+--- tostring(datetime.zone("Europe/Madrid")) --> "Europe/Madrid"
+--- ```
 Zone.__tostring = function(z) return z.name end
 
 -- POSIX TZ strings (the footer of TZif data, or TZ): "EST5EDT,M3.2.0,M11.1.0".
@@ -665,7 +673,23 @@ function Time:format()
   return ("%02d:%02d:%02d%s"):format(self.hour, self.minute, self.second, fraction(self.nanosecond))
 end
 
+--- Returns the time as text, as [`format`] writes it.
+---
+--- # Examples
+---
+--- ```lua
+--- tostring(datetime.time(9, 30, 5, 250000000)) --> "09:30:05.250"
+--- ```
 Time.__tostring = Time.format
+
+--- Returns `true` if two times are the same time of day, to the nanosecond.
+---
+--- # Examples
+---
+--- ```lua
+--- datetime.time(9, 30) == datetime.time(9, 30) --> true
+--- datetime.time(9, 30) == datetime.time(9, 31) --> false
+--- ```
 Time.__eq = function(a, b)
   return a.hour == b.hour and a.minute == b.minute and a.second == b.second and a.nanosecond == b.nanosecond
 end
@@ -741,6 +765,14 @@ local function instant(v)
   return v.utc, v.ns
 end
 
+--- Returns `true` if two dates or times are of the same kind and name the same moment.
+---
+--- # Examples
+---
+--- ```lua
+--- datetime.date(2026, 3, 8) == datetime.date(2026, 3, 8) --> true
+--- datetime.date(2026, 3, 8) == datetime.date(2026, 3, 9) --> false
+--- ```
 Value.__eq = function(a, b)
   if a.kind ~= b.kind then return false end
   local sa, na = instant(a)
@@ -748,6 +780,17 @@ Value.__eq = function(a, b)
   return sa == sb and na == nb
 end
 
+--- Returns `true` if `a` is earlier than `b`.
+---
+--- # Raises
+---
+--- Raises if `a` and `b` are not of the same kind, such as a date and a time.
+---
+--- # Examples
+---
+--- ```lua
+--- datetime.date(2026, 3, 7) < datetime.date(2026, 3, 8) --> true
+--- ```
 Value.__lt = function(a, b)
   same_kind(a, b, "comparison")
   local sa, na = instant(a)
@@ -755,6 +798,17 @@ Value.__lt = function(a, b)
   return sa < sb or (sa == sb and na < nb)
 end
 
+--- Returns `true` if `a` is not later than `b`.
+---
+--- # Raises
+---
+--- Raises if `a` and `b` are not of the same kind, as `<` does.
+---
+--- # Examples
+---
+--- ```lua
+--- datetime.date(2026, 3, 8) <= datetime.date(2026, 3, 8) --> true
+--- ```
 Value.__le = function(a, b) return not Value.__lt(b, a) end
 
 -- A new value of `v`'s kind at local seconds `secs` (and `ns`).
@@ -1150,6 +1204,13 @@ function Value:format(layout)
   end))
 end
 
+--- Returns the value as text: [`format`] with no layout.
+---
+--- # Examples
+---
+--- ```lua
+--- tostring(datetime.date(2026, 3, 8)) --> "2026-03-08"
+--- ```
 Value.__tostring = function(v) return v:format() end
 
 -- --- parsing ------------------------------------------------------------------
@@ -1278,6 +1339,12 @@ local function build(f, opts)
   return value
 end
 
+--- The options of [`parse`].
+---@class std.datetime.parse_options
+---@field zone? string|std.datetime.zone the zone of a text without an offset, and the zone it converts to; the local zone when nil
+---@field layout? string the directives to read the text with; ISO 8601 or RFC 3339 when nil
+---@field fold? integer `2` picks the second occurrence of a repeated time; `1` by default
+
 --- Returns the date or the time that `text` names.
 ---
 --- Without `layout`, the text is ISO 8601 or RFC 3339: `2026-03-08`,
@@ -1305,7 +1372,7 @@ end
 --- code --> "invalid"
 --- ```
 ---@param text string the text to parse
----@param opts? {zone?: string|std.datetime.zone, layout?: string, fold?: integer} the options listed in the description
+---@param opts? std.datetime.parse_options
 ---@return (std.datetime.value|std.datetime.time)? value the date, the date and time, or the time of day
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)

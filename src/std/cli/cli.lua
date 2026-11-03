@@ -2470,10 +2470,15 @@ end
 ---@field stdout string what the program wrote to stdout
 ---@field stderr string what the program wrote to stderr
 
+---The options of [`test`].
+---@class std.cli.test_options
+---@field env? table<string, string|false> variables read before the real environment; `false` unsets one
+---@field width? integer the width of the help; default `80`
+---@field colors? integer the color depth to paint for; default `0`, no colors
+
 ---Runs the program in a test: what it writes is captured, and nothing is interactive.
 ---
----`opts.env` is read before the real environment (`false` unsets a variable), `width` is the help's width,
----and `colors` is the color depth to paint for (0 by default).
+---`opts.env` is read before the real environment (`false` unsets a variable).
 ---
 ---# Examples
 ---
@@ -2495,7 +2500,7 @@ end
 ---app:test({"where"}, {env = {NOTES_DIR = "notes"}}).stdout --> "notes\n"
 ---```
 ---@param argv string[] the arguments after the program's name
----@param opts? {env?: table<string, string|false>, width?: integer, colors?: integer}
+---@param opts? std.cli.test_options
 ---@return std.cli.TestResult result
 function App:test(argv, opts)
   opts = opts or {}
@@ -3680,10 +3685,10 @@ function Progress:done()
 end
 
 ---The options of [`table`]: the same as `fmt.table` takes.
----@class std.cli.TableOptions
+---@class std.cli.TableOptions: std.fmt.table_options
 ---@field header? boolean the first row is a header, underlined (default `false`)
----@field align? string[] the alignment of each column: `"left"`, `"right"` or `"center"`
----@field border? string the border style of the table, as `fmt.table` names it
+---@field align? ("left"|"right"|"center")[] the alignment of each column: `"left"`, `"right"` or `"center"`
+---@field border? "none"|"ascii"|"rounded" the border style of the table, as `fmt.table` names it
 
 ---Returns `rows` as an aligned table: `fmt.table` with the same options.
 ---

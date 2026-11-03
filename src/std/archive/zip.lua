@@ -725,6 +725,10 @@ function Entry:read(n)
   return nil
 end
 
+---The options of [`read_all`].
+---@class std.archive.zip.read_all_options
+---@field max? integer|false the most bytes to read; `false` for no limit (default 64 MiB)
+
 --- Returns the whole data of the entry, at most `opts.max` bytes.
 ---
 --- The default limit is 64 MiB. An entry bigger than the limit is `too_long`
@@ -747,7 +751,7 @@ end
 --- # Raises
 ---
 --- Raises if `opts` is not a table with a valid `max`.
----@param opts? {max?: integer|false} the most bytes to read; 64 MiB by default
+---@param opts? std.archive.zip.read_all_options
 ---@return string? data the whole data
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -767,6 +771,11 @@ function Entry:read_all(opts)
     out[#out + 1] = piece
   end
 end
+
+---The options of [`reader`], [`open`] and [`list`].
+---@class std.archive.zip.open_options
+---@field max? integer|false the most bytes it reads; `false` for no limit (default 1 GiB)
+---@field entries? integer|false the most headers it reads; `false` for no limit (default 100 000)
 
 --- Returns a reader of zip `data`: the bytes of an archive, in a string.
 ---
@@ -806,7 +815,7 @@ end
 --- - A reader reads at most 1 GiB of data and 100 000 entries, unless `opts.max` or
 ---   `opts.entries` says otherwise (`false` for no limit).
 ---@param data string the archive's bytes
----@param opts? {max?: integer|false, entries?: integer|false} the limits of data and entries; `false` for none
+---@param opts? std.archive.zip.open_options
 ---@return std.archive.zip.reader|nil reader the reader, or nil when `data` is not a zip archive
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -842,7 +851,7 @@ end
 ---
 --- Raises if `path` is not a string.
 ---@param path string the archive's path
----@param opts? {max?: integer|false, entries?: integer|false} as in [`reader`]
+---@param opts? std.archive.zip.open_options
 ---@return std.archive.zip.reader|nil reader the reader, or nil when the file cannot be read
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -1080,6 +1089,12 @@ end
 
 local ADD = { mode = true, mtime = true, size = true }
 
+---The options of [`add`].
+---@class std.archive.zip.add_options
+---@field mode? string|integer the permissions, such as `"644"` (default `"644"`)
+---@field mtime? number the modification time, in seconds since the epoch (default: now)
+---@field size? integer the bytes a stream gives, when it is known
+
 --- Adds an entry named `name` with `data`: a string, or a stream.
 ---
 --- A string is deflated, or stored when deflate does not make it smaller. A stream
@@ -1120,7 +1135,7 @@ local ADD = { mode = true, mtime = true, size = true }
 --- unknown or wrong.
 ---@param name string the path inside the archive, relative and with `/`
 ---@param data string|{read: fun(self: any, n: integer): string?, string?, string?} the data, or a stream
----@param opts? {mode?: string|integer, mtime?: number, size?: integer} `size` is the stream's size, when it is known
+---@param opts? std.archive.zip.add_options
 ---@return true|nil done true when the entry is added
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -1147,6 +1162,11 @@ end
 
 local META = { mode = true, mtime = true }
 
+---The options of [`add_dir`].
+---@class std.archive.zip.add_dir_options
+---@field mode? string|integer the permissions (default `"755"`)
+---@field mtime? number the modification time, in seconds since the epoch (default: now)
+
 --- Adds a directory. Its name gets a `/`.
 ---
 --- The options are `mode` (`"755"` by default) and `mtime` (now by default).
@@ -1169,7 +1189,7 @@ local META = { mode = true, mtime = true }
 --- Raises if the writer is finished, if `name` is not a valid name or was added
 --- before, or if an option is unknown or wrong.
 ---@param name string the directory's path inside the archive
----@param opts? {mode?: string|integer, mtime?: number} `mode` (default `"755"`); `mtime` (default now)
+---@param opts? std.archive.zip.add_dir_options
 ---@return true|nil done true when the entry is added
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -1181,6 +1201,11 @@ function Writer:add_dir(name, opts)
   return add_string(self, name, "", 0x4000 + mode_of(opts.mode, 493, "writer:add_dir"),
     mtime_of(opts.mtime, "writer:add_dir"), true)
 end
+
+---The options of [`add_symlink`].
+---@class std.archive.zip.add_symlink_options
+---@field mode? string|integer the permissions (default `"777"`)
+---@field mtime? number the modification time, in seconds since the epoch (default: now)
 
 --- Adds a symbolic link named `name` that points to `target`.
 ---
@@ -1209,7 +1234,7 @@ end
 --- option is unknown or wrong.
 ---@param name string the link's path inside the archive
 ---@param target string the path the link points to, stored as it is written
----@param opts? {mode?: string|integer, mtime?: number} `mode` (default `"777"`); `mtime` (default now)
+---@param opts? std.archive.zip.add_symlink_options
 ---@return true|nil done true when the entry is added
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -1226,6 +1251,12 @@ function Writer:add_symlink(name, target, opts)
 end
 
 local ADD_FILE = { mode = true, mtime = true, follow = true }
+
+---The options of [`add_file`].
+---@class std.archive.zip.add_file_options
+---@field mode? string|integer the permissions (default: the file's own)
+---@field mtime? number the modification time, in seconds since the epoch (default: the file's own)
+---@field follow? boolean stores what a link points to, instead of the link (default `false`)
 
 --- Adds what is at `path` on disk as `name`: a file, a directory or a link.
 ---
@@ -1256,7 +1287,7 @@ local ADD_FILE = { mode = true, mtime = true, follow = true }
 --- before, if `path` is not a string, or if an option is unknown or wrong.
 ---@param name string the name inside the archive
 ---@param path string the path on disk
----@param opts? {mode?: string|integer, mtime?: number, follow?: boolean} `mode` and `mtime` default to the file's own; `follow` stores what a link points to (default `false`)
+---@param opts? std.archive.zip.add_file_options
 ---@return true|nil done true when the entry is added
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -1381,6 +1412,10 @@ function Writer:close()
   if getmetatable(self) == Writer and not self.out.done then self.out:abort() end
 end
 
+---The options of [`writer`].
+---@class std.archive.zip.writer_options
+---@field level? integer the deflate level, from 0 to 9 (default: 6)
+
 --- Returns a writer of a new zip archive: to a path, to a stream, or to memory.
 ---
 --- A path is written to a temporary file, which `finish` renames. A stream gets the
@@ -1414,7 +1449,7 @@ end
 --- Raises if `target` is not a path, a stream or nothing, if `opts` has an unknown
 --- option, or if `level` is not a deflate level from 0 to 9.
 ---@param target? string|{write: fun(self: any, data: string): any} the path, a stream, or nothing for memory
----@param opts? {level?: integer} the deflate level, from 0 to 9
+---@param opts? std.archive.zip.writer_options
 ---@return std.archive.zip.writer|nil writer the writer, or nil when it cannot start
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -1501,7 +1536,7 @@ end
 ---
 --- Raises if `path` is not a string.
 ---@param path string the archive's path
----@param opts? {max?: integer|false, entries?: integer|false} `max` (default 1 GiB) and `entries` (default 100 000); `false` for no limit
+---@param opts? std.archive.zip.open_options
 ---@return std.archive.entry[]|nil entries the entries, as plain tables
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)

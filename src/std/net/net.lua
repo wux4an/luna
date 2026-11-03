@@ -105,14 +105,57 @@ local function format_v6(raw)
   return head .. "::" .. tail
 end
 
+
+--- The address as text.
+---
+--- IPv4 addresses are dotted, IPv6 addresses follow RFC 5952.
+---
+--- # Examples
+---
+--- ```lua
+--- local ip = assert(net.ip("10.0.0.1"))
+--- tostring(ip) --> "10.0.0.1"
+--- ```
 IP.__tostring = function(self)
   return self.version == 4 and format_v4(self.raw) or format_v6(self.raw)
 end
+
+--- Returns `true` when two addresses are the same bytes.
+---
+--- # Examples
+---
+--- ```lua
+--- local a = assert(net.ip("10.0.0.1"))
+--- local b = assert(net.ip("10.0.0.1"))
+--- a == b --> true
+--- ```
 IP.__eq = function(a, b) return a.raw == b.raw end
+
+--- Returns `true` when `a` sorts before `b`.
+---
+--- An IPv4 address sorts before an IPv6 address; addresses of one family compare byte by byte.
+---
+--- # Examples
+---
+--- ```lua
+--- local low = assert(net.ip("10.0.0.1"))
+--- local high = assert(net.ip("10.0.0.2"))
+--- low < high --> true
+--- ```
 IP.__lt = function(a, b)
   if #a.raw ~= #b.raw then return #a.raw < #b.raw end
   return a.raw < b.raw
 end
+
+--- Returns `true` when `a` sorts before `b` or is the same address as `b`.
+---
+--- # Examples
+---
+--- ```lua
+--- local a = assert(net.ip("10.0.0.1"))
+--- local b = assert(net.ip("10.0.0.1"))
+--- a <= b --> true
+--- ```
 IP.__le = function(a, b) return not IP.__lt(b, a) end
 
 --- Returns the address that a text holds, IPv4 or IPv6.
@@ -299,6 +342,14 @@ end
 local CIDR = {}
 CIDR.__index = CIDR
 
+--- The network in CIDR notation.
+---
+--- # Examples
+---
+--- ```lua
+--- local lan = assert(net.cidr("192.168.7.9/16"))
+--- tostring(lan) --> "192.168.0.0/16"
+--- ```
 CIDR.__tostring = function(self)
   return ("%s/%d"):format(tostring(self.network), self.prefix)
 end
@@ -457,6 +508,11 @@ local function run_lookup(lookup, timeout, func)
   return lookup:result()
 end
 
+---The options of [`resolve`].
+---@class std.net.resolve_options
+---@field family? "ipv4"|"ipv6" the family to keep; default nil: both families
+---@field timeout? number seconds to wait for the lookup; default nil: no limit
+
 --- Returns the addresses of a name, as text, or `nil`.
 ---
 --- A literal address is returned as it is. For a name, the system's resolver
@@ -489,7 +545,7 @@ end
 --- local kind = code --> "not_found"
 --- ```
 ---@param host string a name or a literal address
----@param opts? {family?: "ipv4"|"ipv6", timeout?: number} the family to keep, and the seconds to wait
+---@param opts? std.net.resolve_options the family to keep, and the seconds to wait
 ---@return string[]|nil addresses the addresses, as text
 ---@return string? message why it failed
 ---@return string? code a stable code, see Errors
@@ -528,6 +584,10 @@ function net.resolve(host, opts)
   return addresses
 end
 
+---The options of the calls that wait, such as [`read`].
+---@class std.net.timeout_options
+---@field timeout? number seconds to wait; default nil: no limit
+
 --- Returns the name of an address (reverse DNS), or `nil`.
 ---
 --- The system's resolver answers, so the name of `127.0.0.1` depends on
@@ -544,7 +604,7 @@ end
 --- Returns `nil, message, code` when the address has no name, with a code as
 --- [`resolve`] gives them.
 ---@param ip std.net.ip|string the address, as an `ip` or its text
----@param opts? {timeout?: number} the seconds to wait
+---@param opts? std.net.timeout_options the seconds to wait
 ---@return string|nil name the name of the address
 ---@return string? message why it failed
 ---@return string? code a stable code, see Errors
@@ -799,7 +859,7 @@ end
 --- Returns `nil, message, code` when the read fails, for example with `timeout`
 --- when `opts.timeout` runs out.
 ---@param n? integer the most bytes to return; 65536 when nil
----@param opts? {timeout?: number} the seconds to wait; no limit when nil
+---@param opts? std.net.timeout_options the seconds to wait; no limit when nil
 ---@return string|nil data the bytes read, or `nil` at the end
 ---@return string? message why it failed
 ---@return string? code a stable code, see Errors
@@ -834,7 +894,7 @@ end
 ---
 --- - `closed`: the peer ended before `n` bytes arrived.
 ---@param n integer the number of bytes
----@param opts? {timeout?: number} the seconds to wait; no limit when nil
+---@param opts? std.net.timeout_options the seconds to wait; no limit when nil
 ---@return string|nil data exactly `n` bytes
 ---@return string? message why it failed
 ---@return string? code `closed`, see Errors
@@ -848,6 +908,11 @@ function Conn:read_exact(n, opts)
   end
   return take(self, n)
 end
+
+---The options of [`read_line`] and [`lines`].
+---@class std.net.read_line_options
+---@field timeout? number seconds to wait for each line; default nil: no limit
+---@field max? integer the longest line in bytes; default 65536 (64 KiB)
 
 --- Returns the next line, without its `"\n"` or `"\r\n"`.
 ---
@@ -872,7 +937,7 @@ end
 --- Returns `nil, message, code`:
 ---
 --- - `too_long`: the line is longer than `opts.max`.
----@param opts? {timeout?: number, max?: integer} the seconds to wait, and the longest line in bytes
+---@param opts? std.net.read_line_options the seconds to wait, and the longest line in bytes
 ---@return string|nil line the line, or `nil` at the end of the data
 ---@return string? message why it failed
 ---@return string? code `too_long`, see Errors
@@ -905,6 +970,11 @@ function Conn:read_line(opts)
   end
 end
 
+---The options of [`read_all`].
+---@class std.net.read_all_options
+---@field timeout? number seconds to wait; default nil: no limit
+---@field max? integer the most bytes to keep; default 67108864 (64 MiB)
+
 --- Returns everything until the peer closes the connection.
 ---
 --- # Examples
@@ -924,7 +994,7 @@ end
 --- Returns `nil, message, code`:
 ---
 --- - `too_long`: the data is longer than `opts.max`, which is 64 MiB by default.
----@param opts? {timeout?: number, max?: integer} the seconds to wait, and the most bytes to keep
+---@param opts? std.net.read_all_options the seconds to wait, and the most bytes to keep
 ---@return string|nil data everything the peer sent
 ---@return string? message why it failed
 ---@return string? code `too_long`, see Errors
@@ -965,7 +1035,7 @@ end
 --- for line in peer:lines() do lines[#lines + 1] = line end
 --- table.concat(lines, ",") --> "a,b"
 --- ```
----@param opts? {timeout?: number, max?: integer} the seconds to wait for each line, and the longest line in bytes
+---@param opts? std.net.read_line_options the seconds to wait for each line, and the longest line in bytes
 ---@return fun(): string? next a function that returns the next line, or `nil` at the end
 function Conn:lines(opts)
   return function()
@@ -1018,7 +1088,7 @@ end
 --- - `reset`: the peer closed the connection.
 --- - `timeout`: `opts.timeout` ran out before all of `data` was sent.
 ---@param data string the bytes to send
----@param opts? {timeout?: number} the seconds to wait; no limit when nil
+---@param opts? std.net.timeout_options the seconds to wait; no limit when nil
 ---@return true|nil sent `true` when all of `data` was sent
 ---@return string? message why it failed
 ---@return string? code `closed`, `reset` or `timeout`, see Errors
@@ -1126,6 +1196,12 @@ function Conn:remote_address() return address_of(self, "remote") end
 
 local CONN_OPTIONS = { nodelay = true, keepalive = true, linger = true }
 
+---The socket options that [`set`] changes.
+---@class std.net.set_options
+---@field nodelay? boolean turns off Nagle's algorithm; default nil: unchanged
+---@field keepalive? number|false seconds an idle connection waits before a probe, or `false` to turn probes off; default nil: unchanged
+---@field linger? number|false seconds a close waits for unsent data, or `false`; default nil: unchanged
+
 --- Sets socket options: `nodelay`, `keepalive` and `linger`.
 ---
 --- `nodelay` (a boolean) turns off Nagle's algorithm, so small writes leave at
@@ -1141,7 +1217,7 @@ local CONN_OPTIONS = { nodelay = true, keepalive = true, linger = true }
 --- # local client = assert(net.tcp.connect("127.0.0.1", port))
 --- client:set({nodelay = true}) --> true
 --- ```
----@param opts {nodelay?: boolean, keepalive?: number|false, linger?: number|false} the options to set
+---@param opts std.net.set_options the options to set
 ---@return true|nil done `true` when the options are set
 ---@return string? message why it failed
 ---@return string? code a stable code, see [`write`]
@@ -1242,7 +1318,7 @@ Server.__index = Server
 --- - `closed`: the server is closed. A task that waits here gets it when
 ---   [`close`] runs.
 --- - `timeout`: `opts.timeout` ran out before a client came.
----@param opts? {timeout?: number} the seconds to wait; no limit when nil
+---@param opts? std.net.timeout_options the seconds to wait; no limit when nil
 ---@return std.net.conn|nil conn the connection to the client
 ---@return string? message why it failed
 ---@return string? code `closed` or `timeout`, see Errors
@@ -1394,6 +1470,12 @@ local function happy_eyeballs(order, port, deadline, attempts)
   end
 end
 
+---The options of [`tcp.connect`].
+---@class std.net.tcp.connect_options
+---@field timeout? number seconds to wait for the whole call, DNS included; default nil: no limit
+---@field nodelay? boolean turns off Nagle's algorithm; default nil: unchanged
+---@field keepalive? number|false seconds an idle connection waits before a probe, from 1 to 86400, or `false`; default nil: unchanged
+
 --- Connects to a host and a port, and returns the connection.
 ---
 --- A name's addresses are tried as RFC 8305 says (happy eyeballs). `opts.timeout`
@@ -1430,7 +1512,7 @@ end
 --- ```
 ---@param host string a name or an address
 ---@param port integer the port number
----@param opts? {timeout?: number, nodelay?: boolean, keepalive?: number|false} the seconds to wait, and the socket options to set
+---@param opts? std.net.tcp.connect_options the seconds to wait, and the socket options to set
 ---@return std.net.conn|nil conn the connection
 ---@return string? message why it failed
 ---@return string? code a stable code, see Errors
@@ -1476,12 +1558,17 @@ function net.tcp.connect(host, port, opts)
   return conn
 end
 
+---The options of [`tcp.listen`].
+---@class std.net.tcp.listen_options
+---@field backlog? integer pending connections allowed; default nil: 128
+---@field reuse_port? boolean lets several sockets bind the port; default nil: false
+---@field v6_only? boolean accepts IPv6 clients only, on an IPv6 address; default nil: false
+
 --- Listens on a host and a port, and returns the server.
 ---
 --- `"*"` as the host listens on every interface, on both families when the
 --- system has IPv6. Port 0 asks the system for any free port, and
---- [`server:address`] says which one it chose. The options are `backlog` (128
---- by default), `reuse_port` and `v6_only`.
+--- [`server:address`] says which one it chose.
 ---
 --- # Examples
 ---
@@ -1511,7 +1598,7 @@ end
 --- ```
 ---@param host string the address to listen on, or `*` for every interface
 ---@param port integer the port number, or 0 for any free port
----@param opts? {backlog?: integer, reuse_port?: boolean, v6_only?: boolean} the pending connections allowed (128 by default), and the socket options
+---@param opts? std.net.tcp.listen_options the pending connections allowed (128 by default), and the socket options
 ---@return std.net.server|nil server the listening server
 ---@return string? message why it failed
 ---@return string? code a stable code, see Errors
@@ -1687,7 +1774,7 @@ end
 ---@param data string the bytes of the datagram
 ---@param host string the peer's host or address, or its Unix path
 ---@param port? integer the peer's port, for UDP
----@param opts? {timeout?: number} the seconds to wait; no limit when nil
+---@param opts? std.net.timeout_options the seconds to wait; no limit when nil
 ---@return true|nil sent `true` when the datagram is sent
 ---@return string? message why it failed
 ---@return string? code a stable code, see Errors
@@ -1718,7 +1805,7 @@ end
 --- Returns `nil, message, code` when the datagram cannot be sent, such as
 --- `closed` after the socket is closed.
 ---@param data string the bytes of the datagram
----@param opts? {timeout?: number} the seconds to wait; no limit when nil
+---@param opts? std.net.timeout_options the seconds to wait; no limit when nil
 ---@return true|nil sent `true` when the datagram is sent
 ---@return string? message why it failed
 ---@return string? code a stable code, see Errors
@@ -1748,6 +1835,11 @@ local function receive_datagram(self, opts, func)
   end
 end
 
+---The options of [`receive_from`] and [`receive`].
+---@class std.net.receive_options
+---@field timeout? number seconds to wait; default nil: no limit
+---@field max? integer the most bytes of a datagram to keep, a longer one is cut; default 65536 (64 KiB)
+
 --- Waits for one datagram, and returns its data and its sender.
 ---
 --- A UDP socket returns the data, the sender's host and the sender's port. A
@@ -1766,7 +1858,7 @@ end
 --- data --> "ping"
 --- host --> "127.0.0.1"
 --- ```
----@param opts? {timeout?: number, max?: integer} the seconds to wait, and the most bytes to keep
+---@param opts? std.net.receive_options the seconds to wait, and the most bytes to keep
 ---@return string|nil data the datagram
 ---@return string|integer|nil from the sender's host, or its path on a Unix socket
 ---@return string|integer|nil port_or_truncated the sender's port on UDP, or `"truncated"` on a cut Unix datagram
@@ -1796,7 +1888,7 @@ end
 ---
 --- Returns `nil, message, code` when no datagram can be received, such as
 --- `closed` after the socket is closed, or `timeout`.
----@param opts? {timeout?: number, max?: integer} the seconds to wait, and the most bytes to keep
+---@param opts? std.net.receive_options the seconds to wait, and the most bytes to keep
 ---@return string|nil data the datagram
 ---@return string? message_or_truncated `"truncated"` when the datagram was cut
 ---@return string? code a stable code, see Errors
@@ -1968,7 +2060,7 @@ end
 --- - `refused`: the server does not accept connections.
 --- - `busy`: the server's backlog is full.
 ---@param path string the socket's file name, or `"@name"`
----@param opts? {timeout?: number} the seconds to wait; no limit when nil
+---@param opts? std.net.timeout_options the seconds to wait; no limit when nil
 ---@return std.net.conn|nil conn the connection
 ---@return string? message why it failed
 ---@return string? code a stable code, see Errors
@@ -1991,6 +2083,12 @@ function net.unix.connect(path, opts)
   return conn
 end
 
+---The options of [`unix.listen`].
+---@class std.net.unix.listen_options
+---@field backlog? integer pending connections allowed; default nil: 128
+---@field mode? string the file's permissions in octal, such as `"660"`; default nil: the umask decides
+---@field replace? boolean replaces a stale socket file; default nil: true
+
 --- Listens on a Unix stream socket, and returns the server.
 ---
 --- A path is a file: the file is created with the mode `opts.mode`, and
@@ -2011,7 +2109,7 @@ end
 --- Returns `nil, message, code` when the socket cannot be made, for example
 --- when a socket file is in the way and `opts.replace` is `false`.
 ---@param path string the socket's file name, or `"@name"`
----@param opts? {backlog?: integer, mode?: string, replace?: boolean} the pending connections allowed, the file's mode such as `"660"`, and whether a stale file is replaced
+---@param opts? std.net.unix.listen_options the pending connections allowed, the file's mode such as `"660"`, and whether a stale file is replaced
 ---@return std.net.server|nil server the listening server
 ---@return string? message why it failed
 ---@return string? code a stable code, see Errors
@@ -2038,6 +2136,11 @@ function net.unix.listen(path, opts)
   return server
 end
 
+---The options of [`unix.bind`].
+---@class std.net.unix.bind_options
+---@field mode? string the file's permissions in octal, such as `"660"`; default nil: the umask decides
+---@field replace? boolean replaces a stale socket file; default nil: true
+
 --- Returns a Unix datagram socket, bound to a path or unnamed.
 ---
 --- A socket with no path can send, but nobody can answer it. The path rules
@@ -2058,7 +2161,7 @@ end
 ---
 --- Returns `nil, message, code` when the socket cannot be bound.
 ---@param path? string the socket's file name, or `"@name"`; unnamed when nil
----@param opts? {mode?: string, replace?: boolean} the file's mode such as `"660"`, and whether a stale file is replaced
+---@param opts? std.net.unix.bind_options the file's mode such as `"660"`, and whether a stale file is replaced
 ---@return std.net.datagram|nil socket the datagram socket
 ---@return string? message why it failed
 ---@return string? code a stable code, see Errors

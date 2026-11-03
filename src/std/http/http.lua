@@ -197,6 +197,16 @@ http.status = status
 local Error = {}
 Error.__index = Error
 
+--- The error as text: the status, the reason, and the message.
+---
+--- The message follows the status after a colon, unless it is the reason itself.
+---
+--- # Examples
+---
+--- ```lua
+--- tostring(http.error.not_found("no such user")) --> "404 Not Found: no such user"
+--- tostring(http.error.not_found()) --> "404 Not Found"
+--- ```
 function Error:__tostring()
   local text = TEXT[self.status]
   local head = text and ("%d %s"):format(self.status, text) or tostring(self.status)

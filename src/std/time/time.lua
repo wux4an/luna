@@ -375,6 +375,11 @@ end
 ---@field isdst boolean whether daylight saving time applies; only the local zone has it
 ---@field offset integer the seconds that the zone is east of UTC
 
+--- The options of [`date`], [`from_date`], [`format`] and [`parse`].
+---@class std.time.zone_options
+---@field utc? boolean UTC instead of the local zone; not with `offset`; default `false`
+---@field offset? string|integer a fixed offset from UTC, such as `"+05:30"`, `"Z"` or seconds east; not with `utc`; the local zone when nil
+
 --- Returns the calendar fields of a time: `os.date("*t")`'s fields, plus `usec` and `offset`.
 ---
 --- The default zone is the local one. See [`std.time.date`] for the fields.
@@ -404,7 +409,7 @@ end
 ---
 --- - `invalid`: `t` is out of the range that the calendar supports.
 ---@param t number the time, in seconds since the epoch
----@param opts? {utc?: boolean, offset?: string|integer} the zone: `utc` for UTC, or `offset` for a fixed offset such as `"+05:30"`
+---@param opts? std.time.zone_options the zone
 ---@return std.time.date? date the calendar fields
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -450,7 +455,7 @@ local DATE_FIELDS = { "year", "month", "day", "hour", "min", "sec", "usec" }
 --- code --> "invalid"
 --- ```
 ---@param fields {year: integer, month: integer, day: integer, hour?: integer, min?: integer, sec?: integer, usec?: integer} the calendar fields, as [`std.time.date`] names them
----@param opts? {utc?: boolean, offset?: string|integer} the zone, as in [`date`]
+---@param opts? std.time.zone_options the zone, as in [`date`]
 ---@return number? t the time, in seconds since the epoch
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -566,7 +571,7 @@ local FORMAT = {
 --- ```
 ---@param t number the time, in seconds since the epoch
 ---@param layout? string the strftime layout; RFC 3339 by default
----@param opts? {utc?: boolean, offset?: string|integer} the zone, as in [`date`]
+---@param opts? std.time.zone_options the zone, as in [`date`]
 ---@return string? text the time as text
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -877,7 +882,7 @@ end
 --- ```
 ---@param text string the text to parse
 ---@param layout? string the strftime layout; RFC 3339 by default
----@param opts? {utc?: boolean, offset?: string|integer} the zone of text without an offset, as in [`date`]
+---@param opts? std.time.zone_options the zone of text without an offset, as in [`date`]
 ---@return number? t the time, in seconds since the epoch
 ---@return string? message why it failed; names the position that failed
 ---@return string? code a stable code (see Errors)

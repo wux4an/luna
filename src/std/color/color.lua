@@ -287,7 +287,23 @@ local function is_color(value)
   return getmetatable(value) == Color
 end
 
+---Returns the color as text: `#rrggbb`, as [`hex`] gives it.
+---
+---# Examples
+---
+---```lua
+---tostring(color.rgb(255, 135, 0)) --> "#ff8700"
+---```
 Color.__tostring = function(self) return self:hex() end
+
+---Returns `true` if two colors have the same red, green and blue.
+---
+---# Examples
+---
+---```lua
+---color.parse("#fa0") == color.rgb(255, 170, 0) --> true
+---color.rgb(0, 0, 0) == color.rgb(0, 0, 1) --> false
+---```
 Color.__eq = function(a, b) return a:hex() == b:hex() end
 
 ---Returns a color from its red, green and blue, from 0 to 255.
@@ -899,6 +915,17 @@ end
 ---@overload fun(text: string|number): string
 local Style = {}
 Style.__index = Style
+
+---Paints `text` for the color depth of stdout.
+---
+---A pipe or a file has no colors, so the text comes back unchanged there.
+---
+---# Examples
+---
+---```lua
+---local failure = color.style({fg = "red"})
+---failure("failed") --> "failed"
+---```
 Style.__call = function(self, text)
   return paint(tostring(text), self.spec, default_depth(), "color.style", 2)
 end

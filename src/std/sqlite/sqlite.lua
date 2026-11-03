@@ -135,6 +135,25 @@ end
 local Rows = {}
 Rows.__index = Rows
 
+--- Returns the next row of the loop, or nil after the last one.
+---
+--- A row is a table with the columns by name. The statement is released when the rows end.
+---
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- assert(db:exec("CREATE TABLE t (x); INSERT INTO t VALUES (1), (2)"))
+--- local rows = assert(db:rows("SELECT x FROM t ORDER BY x"))
+--- rows().x --> 1
+--- rows().x --> 2
+--- rows() --> nil
+--- db:close()
+--- ```
+---
+--- # Notes
+---
+--- - A failing step raises its message, after the statement is released.
 function Rows:__call()
   if not self.st then return nil end
   if self.check then self.check() end
@@ -552,6 +571,10 @@ function Connection:rows(sql, ...)
   return new_rows({ st = st, release = release, check = function() check_owner(self, "rows", 3) end })
 end
 
+---The options of [`prepare`].
+---@class std.sqlite.prepare_options
+---@field array? boolean the rows are arrays in column order, instead of records (default `false`)
+
 --- Prepares a statement that the caller owns, to run many times with other values.
 ---
 --- With `array = true`, each row is a list of values in column order, with `n` set.
@@ -591,7 +614,7 @@ end
 ---
 --- Raises if `sql` is not a string, if `opts` is not a table, or if it has an unknown key.
 ---@param sql string
----@param opts? {array?: boolean} `array` (default `false`): rows as arrays in column order
+---@param opts? std.sqlite.prepare_options
 ---@return std.sqlite.statement|nil statement the statement, or nil when it cannot be prepared
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -726,6 +749,10 @@ local MODES = { deferred = "DEFERRED", immediate = "IMMEDIATE", exclusive = "EXC
 
 local function quiet(conn, sql) conn:exec(sql, "sqlite.transaction") end
 
+---The options of [`transaction`].
+---@class std.sqlite.transaction_options
+---@field mode? "immediate"|"deferred"|"exclusive" the lock that `BEGIN` takes (default `"immediate"`)
+
 --- Runs `fn` inside a transaction: `BEGIN`, then `fn(tx)`, then `COMMIT`.
 ---
 --- `opts.mode` is `"immediate"` by default: the writer takes its lock first, so a
@@ -773,7 +800,7 @@ local function quiet(conn, sql) conn:exec(sql, "sqlite.transaction") end
 --- one of the three, if `fn` ends the transaction by hand (`COMMIT` or `ROLLBACK` in
 --- `exec`), or if another task holds the transaction of this connection.
 ---@param fn fun(tx: std.sqlite.tx): any
----@param opts? {mode?: "immediate"|"deferred"|"exclusive"} the lock taken by `BEGIN`; `"immediate"` by default
+---@param opts? std.sqlite.transaction_options
 ---@return any result the values of `fn`, or `true` when it returns none
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -877,14 +904,17 @@ end
 
 local FUNC = { args = true, deterministic = true, innocuous = true }
 
+---The options of [`func`].
+---@class std.sqlite.func_options
+---@field args? integer the argument count, from -1 (any count) to 127 (default `-1`)
+---@field deterministic? boolean the same arguments always give the same result (default `false`)
+---@field innocuous? boolean allows the function in views, triggers, CHECK constraints, indexes and generated columns (default `false`)
+
 --- Adds a scalar SQL function written in Lua, for one name and one argument count.
 ---
 --- SQL calls it as `name(...)`, and the function's return is the SQL value. An error
---- that `fn` raises is the error of the statement that called it. `opts.args` is the
---- argument count (-1 for any count, the default). `opts.deterministic` says that the
---- same arguments always give the same result. `opts.innocuous` allows the function in
---- views, triggers, CHECK constraints, indexes and generated columns; without it the
---- function works only in the program's own SQL.
+--- that `fn` raises is the error of the statement that called it. Without `innocuous`,
+--- the function works only in the program's own SQL.
 ---
 --- # Examples
 ---
@@ -901,7 +931,7 @@ local FUNC = { args = true, deterministic = true, innocuous = true }
 --- an unknown key or a value out of range (`args` from -1 to 127).
 ---@param name string the name that SQL calls
 ---@param fn function the Lua function; its return is the SQL value
----@param opts? {args?: integer, deterministic?: boolean, innocuous?: boolean} `args` (default -1, any count); `deterministic` and `innocuous` default to `false`
+---@param opts? std.sqlite.func_options
 ---@return true|nil done true when the function is added
 ---@return string? message why it failed; SQLite refused the function
 ---@return string? code a stable code, as [`run`] gives them
@@ -1382,15 +1412,23 @@ local OPEN = {
 }
 local BOOLEANS = { "readonly", "create", "wal", "foreign_keys", "untrusted" }
 
+---The options of [`open`].
+---@class std.sqlite.open_options
+---@field readonly? boolean opens the file read-only (default `false`)
+---@field create? boolean makes a missing file (default `true`)
+---@field wal? boolean uses WAL journaling for a file (default `true`)
+---@field foreign_keys? boolean enforces foreign keys (default `true`)
+---@field busy_timeout? number seconds to wait for a lock (default `5`)
+---@field synchronous? "normal"|"full" the sync mode (default: `"normal"` with WAL, else `"full"`)
+---@field cache? integer the statements kept in the cache (default `64`)
+---@field timeout? number seconds a statement may run (default: none, or `5` when `untrusted`)
+---@field untrusted? boolean the SQL or the file comes from elsewhere (default `false`)
+
 --- Opens the database at `path`: a file, relative to the current directory, or `":memory:"`.
 ---
 --- The defaults are safe: a file uses WAL journaling, foreign keys are on, a lock is waited
 --- for 5 seconds (`busy_timeout`), the library's defensive mode is on, and `trusted_schema`
---- is off. Options: `readonly` (`false`), `create` (`true`: a missing file is made), `wal`
---- (`true`), `foreign_keys` (`true`), `busy_timeout` (5 seconds), `synchronous` (`"normal"`
---- with WAL, else `"full"`), `cache` (64 statements kept), `timeout` (seconds that a statement
---- may run; 5 when `untrusted`), and `untrusted` (`false`: the SQL or the file comes from
---- elsewhere).
+--- is off.
 ---
 --- # Examples
 ---
@@ -1432,7 +1470,7 @@ local BOOLEANS = { "readonly", "create", "wal", "foreign_keys", "untrusted" }
 --- - A file is opened with WAL unless `wal` is `false`, `readonly` is set, or the path is
 ---   `":memory:"`.
 ---@param path string the file's path, or `":memory:"`
----@param opts? {readonly?: boolean, create?: boolean, wal?: boolean, foreign_keys?: boolean, busy_timeout?: number, synchronous?: "normal"|"full", cache?: integer, timeout?: number, untrusted?: boolean}
+---@param opts? std.sqlite.open_options
 ---@return std.sqlite.connection|nil connection the connection
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)

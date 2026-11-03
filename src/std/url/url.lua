@@ -1060,7 +1060,26 @@ end
 ---@field package record table
 local URL = {}
 URL.__index = URL
+
+--- The href of the URL: the whole address as text.
+---
+--- # Examples
+---
+--- ```lua
+--- local u = assert(url.parse("https://example.com/a/b?x=1"))
+--- tostring(u) --> "https://example.com/a/b?x=1"
+--- ```
 URL.__tostring = function(self) return self.href end
+
+--- Returns `true` when two URLs have the same href.
+---
+--- # Examples
+---
+--- ```lua
+--- local a = assert(url.parse("HTTPS://Example.COM/a"))
+--- local b = assert(url.parse("https://example.com/a"))
+--- a == b --> true
+--- ```
 URL.__eq = function(a, b) return a.href == b.href end
 
 local function new_url(record)

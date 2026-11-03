@@ -338,9 +338,11 @@ function value:tohex(width) end
 ---@return string? code `invalid` when a number cannot hold the value exactly
 function value:tonumber() end
 
+--- The options of [`tobytes`].
+---@class std.int64.tobytes_options
+---@field endian? "little"|"big" the byte order; default `"little"`
+
 --- Returns the 8 bytes of `self`, in the order that `opts.endian` gives.
----
---- `opts.endian` is `"little"` (the default) or `"big"`.
 ---
 --- # Examples
 ---
@@ -352,7 +354,7 @@ function value:tonumber() end
 --- # Raises
 ---
 --- Raises if `opts.endian` is neither `"little"` nor `"big"`.
----@param opts? {endian?: "little"|"big"} the byte order; little when nil
+---@param opts? std.int64.tobytes_options
 ---@return string bytes the 8 bytes
 function value:tobytes(opts) end
 
@@ -509,6 +511,11 @@ function int64.unsigned(v) end
 ---@return boolean is_int64 whether `v` is an int64 value
 function int64.is(v) end
 
+--- The options of [`from_bytes`].
+---@class std.int64.from_bytes_options
+---@field endian? "little"|"big" the byte order; default `"little"`
+---@field unsigned? boolean whether the value is unsigned; default `false`
+
 --- Creates a value from the 8 bytes of `s`, or returns `nil, message, code`.
 ---
 --- `opts.endian` is `"little"` (the default) or `"big"`. `opts.unsigned` makes an
@@ -528,7 +535,7 @@ function int64.is(v) end
 ---
 --- - `invalid`: `s` is not exactly 8 bytes long.
 ---@param s string the 8 bytes
----@param opts? {endian?: "little"|"big", unsigned?: boolean} the byte order (little when nil) and whether the value is unsigned
+---@param opts? std.int64.from_bytes_options
 ---@return std.int64.value? value the value made from the bytes
 ---@return string? message why it failed
 ---@return string? code `invalid` when `s` is not 8 bytes long

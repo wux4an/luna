@@ -113,6 +113,11 @@ local function opener(func)
   end
 end
 
+---The options of [`open`] and [`list`].
+---@class std.archive.open_options
+---@field max? integer|false the most bytes it reads; `false` for no limit (default 1 GiB)
+---@field entries? integer|false the most headers it reads; `false` for no limit (default 100 000)
+
 --- Returns a reader of the archive at `path`: a tar or a zip, from its content.
 ---
 --- The format comes from the bytes of the file, not from its name. The reader
@@ -148,7 +153,7 @@ end
 ---
 --- Raises if `path` is not a string.
 ---
----@type fun(path: string, opts?: {max?: integer|false, entries?: integer|false}): (std.archive.tar.reader|std.archive.zip.reader|nil), string?, string?
+---@type fun(path: string, opts?: std.archive.open_options): (std.archive.tar.reader|std.archive.zip.reader|nil), string?, string?
 archive.open = opener("open")
 
 --- Extracts the archive at `path` into `dir`, safely, and returns a report.
@@ -223,7 +228,7 @@ archive.extract = opener("extract")
 ---
 --- Raises if `path` is not a string.
 ---
----@type fun(path: string, opts?: {max?: integer|false, entries?: integer|false}): std.archive.entry[]?, string?, string?
+---@type fun(path: string, opts?: std.archive.open_options): std.archive.entry[]?, string?, string?
 archive.list = opener("list")
 
 local FORMATS = {
@@ -260,6 +265,11 @@ local function new_writer(target, opts)
   if f[1] == zip then return zip.writer(target, { level = opts.level }) end
   return tar.writer(target, { compression = f[2], level = opts.level })
 end
+
+---The options of [`writer`].
+---@class std.archive.writer_options
+---@field format? "tar"|"tar.gz"|"tar.zst"|"zip" the format, instead of the path's extension (default: from the extension)
+---@field level? integer the compression level (default: the format's own)
 
 --- Returns a writer of a new archive: to a path, to a stream, or to memory.
 ---
@@ -304,7 +314,7 @@ end
 --- - A stream receives the bytes as they are written. The caller closes it.
 ---
 ---@param target? string|{write: fun(self: any, data: string): any} the path, the stream, or nothing for memory
----@param opts? {format?: "tar"|"tar.gz"|"tar.zst"|"zip", level?: integer} `format` overrides the extension; `level` is the compression level
+---@param opts? std.archive.writer_options
 ---@return std.archive.tar.writer|std.archive.zip.writer|nil writer the writer, or nil when it cannot start
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -313,6 +323,15 @@ function archive.writer(target, opts)
 end
 
 local CREATE = { format = true, level = true, base = true, mtime = true, follow = true, filter = true }
+
+---The options of [`create`].
+---@class std.archive.create_options
+---@field format? string the format, instead of the extension of `out` (default: from the extension)
+---@field level? integer the compression level (default: the format's own)
+---@field base? string the directory the names are relative to (default `"."`, the current directory)
+---@field mtime? number one time for every entry (default: each file's own time)
+---@field follow? boolean store what links point to, instead of the links (default `false`)
+---@field filter? fun(name: string): boolean `true` for a name to add; a directory left out keeps its contents
 
 --- Writes the archive at `out` with the files and directories in `paths`.
 ---
@@ -354,7 +373,7 @@ local CREATE = { format = true, level = true, base = true, mtime = true, follow 
 ---
 ---@param out string the archive to write; its format comes from the extension or `opts.format`
 ---@param paths string[] the files and directories to add
----@param opts? {format?: string, level?: integer, base?: string, mtime?: number, follow?: boolean, filter?: fun(name: string): boolean} `base` (default `"."`), `mtime` (one time for every entry), `follow` (store what links point to, default `false`), `filter`
+---@param opts? std.archive.create_options
 ---@return true|nil done true when the archive is written
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)

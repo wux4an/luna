@@ -243,6 +243,11 @@ local NEW_OPTIONS = { locale = true, source = true }
 ---@field plural fun(one: string, other: string, n: number|string, values?: table): string the form of a plural
 ---@overload fun(text: string, values?: table): string
 
+--- The options of [`new`].
+---@class std.i18n.new_options
+---@field locale? string|string[] the user's tag or tags; `i18n.locale()` by default
+---@field source? string the language of the source texts; default `"en"`
+
 --- Makes a translator for the user's language. `catalogs` maps a language tag
 --- (`"es"`, `"pt-BR"`) to a table from source text to its translation: a string,
 --- or for plurals a table of CLDR categories. A catalog may bring its own plural
@@ -280,7 +285,7 @@ local NEW_OPTIONS = { locale = true, source = true }
 --- i18n.new({ ["not a tag"] = {} })
 --- ```
 ---@param catalogs table<string, table> the catalogs, by language tag
----@param opts? {locale?: string|string[], source?: string} `locale`: the user's tag or tags, `i18n.locale()` by default; `source`: the language of the source texts, `"en"` by default
+---@param opts? std.i18n.new_options
 ---@return std.i18n.translator translator the translator
 function i18n.new(catalogs, opts)
   if type(catalogs) ~= "table" then
