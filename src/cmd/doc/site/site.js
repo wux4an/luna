@@ -45,6 +45,24 @@
         menu.setAttribute("aria-expanded", open ? "true" : "false");
       });
     }
+    // The navigation keeps its scroll from page to page (this tab only);
+    // without one kept, the current page's link is brought into view.
+    if (side) {
+      var kept = null;
+      try { kept = sessionStorage.getItem("luna-doc-side"); } catch (e) { /* storage off */ }
+      if (kept !== null) {
+        side.scrollTop = parseInt(kept, 10) || 0;
+      } else {
+        var here = side.querySelector('[aria-current="page"]');
+        // (By hand: scrollIntoView would also scroll the page.)
+        if (here) side.scrollTop = here.getBoundingClientRect().top - side.getBoundingClientRect().top - side.clientHeight / 2;
+      }
+      var keep = function () {
+        try { sessionStorage.setItem("luna-doc-side", String(side.scrollTop)); } catch (e) { /* storage off */ }
+      };
+      window.addEventListener("pagehide", keep);
+      side.addEventListener("click", keep);
+    }
     Array.prototype.forEach.call(document.querySelectorAll("[data-copy]"), function (el) {
       el.addEventListener("click", function () {
         var text = el.getAttribute("data-copy");

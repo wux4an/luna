@@ -305,6 +305,16 @@ function site.build(m, opts)
   local L = labels(t)
   local v = views(opts.dir)
   local guides = guides_of(opts.guides)
+  -- In @std's docs a type's name is shown as its module's (`@std.fs.file`
+  -- for the class `std.fs.file`); its anchors and pages keep the name.
+  local is_std = false
+  for _, mod in ipairs(m.modules) do
+    if mod.name:match("^@std%.") then is_std = true end
+  end
+  local function shown(name)
+    if is_std and type(name) == "string" then return (name:gsub("^std%.", "@std.")) end
+    return name
+  end
   local owner = {}
   for _, mod in ipairs(m.modules) do
     owner[mod.name] = mod.name
@@ -418,10 +428,10 @@ function site.build(m, opts)
     return v.item({
       item = {
         id = item.path,
-        path = item.path,
+        path = shown(item.path),
         badges = badges,
         source = source_of(item),
-        signature = item.signature and raw(html.signature(item.signature.label)) or nil,
+        signature = item.signature and raw(html.signature(shown(item.signature.label))) or nil,
         type = item.type,
         deprecated = type(item.deprecated) == "string" and raw(html.inline(item.deprecated, { resolve = resolve }))
           or (item.deprecated and raw("") or nil),
@@ -485,7 +495,7 @@ function site.build(m, opts)
       if visible(item) then
         out[#out + 1] = {
           href = link_of and link_of(item) or "#" .. item.path,
-          text = item.path,
+          text = shown(item.path),
           summary = raw(html.inline(item.summary or "", { resolve = resolver(scope) })),
           deprecated = item.deprecated and true or nil,
         }
@@ -545,7 +555,7 @@ function site.build(m, opts)
       for _, item in ipairs(items) do
         if visible(item) then
           cards[#cards + 1] = raw(card(item, mod.name))
-          toc[#toc + 1] = { href = "#" .. item.path, text = item.path, mono = true }
+          toc[#toc + 1] = { href = "#" .. item.path, text = shown(item.path), mono = true }
         end
       end
     end
@@ -604,7 +614,7 @@ function site.build(m, opts)
         if ty.name == name then
           type_rows[#type_rows + 1] = {
             href = site.file_of(ty.name),
-            text = ty.name,
+            text = shown(ty.name),
             summary = raw(html.inline(ty.summary or "", { resolve = resolver(mod.name) })),
           }
         end
@@ -648,7 +658,7 @@ function site.build(m, opts)
       for _, item in ipairs(with_cards and items or {}) do
         if visible(item) then
           cards[#cards + 1] = raw(card(item, ty.name))
-          toc[#toc + 1] = { href = "#" .. item.path, text = item.path, mono = true }
+          toc[#toc + 1] = { href = "#" .. item.path, text = shown(item.path), mono = true }
         end
       end
     end
@@ -689,8 +699,8 @@ function site.build(m, opts)
     local body = v.page({
       page = {
         crumbs = { { href = "index.html", text = opts.title }, { href = site.file_of(ty.module), text = ty.module },
-          { href = "", text = ty.name } },
-        name = ty.name,
+          { href = "", text = shown(ty.name) } },
+        name = shown(ty.name),
         kind = L[ty.kind] or ty.kind,
         actions = actions_of(source, ty.name),
         lede = lede and raw(lede) or nil,
@@ -700,7 +710,7 @@ function site.build(m, opts)
         cards = cards,
       },
     })
-    files[site.file_of(ty.name)] = page(ty.name, ty.name, ty.module, body, toc)
+    files[site.file_of(ty.name)] = page(shown(ty.name), ty.name, ty.module, body, toc)
   end
 
   -- A table of rows, as page.lt writes its groups.
@@ -781,16 +791,16 @@ function site.build(m, opts)
       for _, list in ipairs({ mod.functions, mod.values }) do
         for _, item in ipairs(list) do
           if visible(item) then
-            add({ path = item.path, summary = item.summary, link = href(item.path), deprecated = item.deprecated })
+            add({ path = shown(item.path), summary = item.summary, link = href(item.path), deprecated = item.deprecated })
           end
         end
       end
     end
     for _, ty in ipairs(m.types) do
-      add({ path = ty.name, summary = ty.summary, link = site.file_of(ty.name) })
+      add({ path = shown(ty.name), summary = ty.summary, link = site.file_of(ty.name) })
       for _, item in ipairs(ty.methods) do
         if visible(item) then
-          add({ path = item.path, summary = item.summary, link = href(item.path), deprecated = item.deprecated })
+          add({ path = shown(item.path), summary = item.summary, link = href(item.path), deprecated = item.deprecated })
         end
       end
     end
@@ -836,7 +846,7 @@ function site.build(m, opts)
       if not visible(item) then return end
       local ins, outs = sig_types(item.signature)
       entries[#entries + 1] = {
-        n = item.path,
+        n = shown(item.path),
         k = kind,
         h = href(item.path),
         s = plain_text(item.summary),
@@ -861,12 +871,12 @@ function site.build(m, opts)
       for _, item in ipairs(mod.values) do add_item(item, "value") end
     end
     for _, ty in ipairs(m.types) do
-      entries[#entries + 1] = { n = ty.name, k = ty.kind, h = site.file_of(ty.name), s = plain_text(ty.summary) }
+      entries[#entries + 1] = { n = shown(ty.name), k = ty.kind, h = site.file_of(ty.name), s = plain_text(ty.summary) }
       for _, item in ipairs(ty.methods) do add_item(item, item.kind) end
       for _, item in ipairs(ty.fields) do
         if visible(item) then
           entries[#entries + 1] = {
-            n = item.path,
+            n = shown(item.path),
             k = "field",
             h = site.file_of(ty.name) .. "#fields",
             s = plain_text(item.summary),

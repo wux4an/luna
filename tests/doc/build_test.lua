@@ -100,13 +100,15 @@ test("every relative link resolves inside the site; nothing is absolute", functi
   end)
 end)
 
-test("@std's reference: a page per module, its links resolved", function()
+test("@std's reference: a page per module, its links resolved, types under @std", function()
   with_site(function(dir)
     local r = doc(PROJECT, "@std", "-o", dir)
     test.eq(r.code, 0, r.stderr)
     local files = tree(dir .. "/std")
     test.ok(files["std.fs.html"] and files["std.fs.html"]:find('id="@std.fs.read"', 1, true))
     test.ok(files["std.fs.file.html"])
+    -- A type is shown under its module's name, its anchors kept.
+    test.ok(files["std.fs.file.html"]:find("<h1>@std.fs.file", 1, true), "the type's title")
     check_links(files)
   end)
 end)
