@@ -1,11 +1,51 @@
--- @std.time: clocks, sleeping, durations, and calendar dates as text
--- (internals/specs/std-time.md). A mixed module: this file is the API; clocks
--- and the calendar are in the native core (src/std/time/native.c,
--- @std.time.native).
+-- Reads clocks, sleeps, measures durations, and formats and parses dates and
+-- times as text. It adds what `os.time` and `os.date` lack: sub-second precision,
+-- a monotonic clock, durations and RFC 3339.
 --
--- A time is a number of seconds since the Unix epoch (UTC) with a
--- fraction, like os.time() plus sub-second precision. A duration is a
--- number of seconds.
+-- A time is a number of seconds since the Unix epoch (UTC), with a fraction. A
+-- duration is a number of seconds too: `250 * time.millisecond` is `0.25`. Text
+-- is the same on every target and in English, whatever the locale. Times before
+-- 1970 are negative numbers. Leap seconds are not represented.
+--
+-- # Examples
+--
+-- ```lua
+-- local time = require("@std.time")
+-- local t = assert(time.parse("2026-09-30T19:03:05Z"))
+-- t --> 1790794985
+-- time.format(t, "%d %b %Y %H:%M", {utc = true}) --> "30 Sep 2026 19:03"
+-- time.format_duration(time.minute + 1.5) --> "1m1.5s"
+-- ```
+--
+-- # Topics
+--
+-- ## Clocks
+-- - [`now`]
+-- - [`monotonic`]
+-- - [`sleep`]
+--
+-- ## Durations
+-- - [`nanosecond`]
+-- - [`microsecond`]
+-- - [`millisecond`]
+-- - [`second`]
+-- - [`minute`]
+-- - [`hour`]
+-- - [`day`]
+-- - [`format_duration`]
+-- - [`parse_duration`]
+--
+-- ## Calendar
+-- - [`date`]
+-- - [`from_date`]
+-- - [`std.time.date`]
+--
+-- ## Text
+-- - [`format`]
+-- - [`parse`]
+
+-- (Developer note: the native core is src/std/time/native.c (@std.time.native);
+-- the spec is internals/specs/std-time.md.)
 local core = require("@std.time.native")
 
 ---@class std.time
@@ -17,49 +57,69 @@ local function check(n, func, value, expected)
   end
 end
 
---- Durations, in seconds: `time.sleep(250 * time.millisecond)`.
+--- One nanosecond, in seconds.
 time.nanosecond = 1e-9
+--- One microsecond, in seconds.
 time.microsecond = 1e-6
+--- One millisecond, in seconds: `250 * time.millisecond` is a quarter second.
 time.millisecond = 1e-3
+--- One second: `1`.
 time.second = 1
+--- One minute, in seconds: `60`.
 time.minute = 60
+--- One hour, in seconds: `3600`.
 time.hour = 3600
---- 86400 seconds; no calendar logic (daylight saving changes are ignored).
+--- One day, in seconds: `86400`. There is no calendar logic: daylight saving changes are ignored.
 time.day = 86400
 
---- The current time: seconds since the epoch, with a fraction.
+--- Returns the current time: seconds since the epoch, with a fraction.
+---
+--- # Examples
 ---
 --- ```lua
---- print(time.now())  --> 1790000000.123456 (… now)
+--- type(time.now()) --> "number"
 --- ```
----@return number
+---@return number now the current time, in seconds since the epoch
 function time.now()
   return core.now()
 end
 
---- Seconds from an arbitrary point; never goes backwards. For measuring.
+--- Returns the seconds from an arbitrary point. It never goes backwards, so use it to measure.
+---
+--- # Examples
 ---
 --- ```lua
---- # local env = require("@std.env")
---- # local function work() end
---- # local t = 1790794985
 --- local start = time.monotonic()
---- work()
---- print(time.format_duration(time.monotonic() - start))  --> 1.2s (… what work took)
+--- time.sleep(0.01)
+--- time.monotonic() >= start --> true
 --- ```
----@return number
+---@return number seconds the seconds from an arbitrary point
 function time.monotonic()
   return core.monotonic()
 end
 
---- Sleeps at least `seconds` (interrupted sleeps resume). 0 returns at once.
---- With @std.async loaded it is `async.sleep`: other tasks run meanwhile.
+--- Sleeps for at least `seconds`. An interrupted sleep resumes; `0` returns at once.
+---
+--- # Examples
 ---
 --- ```lua
---- time.sleep(0.5)
+--- time.sleep(0) --> true
+--- time.sleep(0.01) --> true
 --- ```
----@param seconds number
----@return true
+---
+--- # Notes
+---
+--- - With [`@std.async`] loaded, the sleep lets other tasks run. Without it, the program sleeps.
+---
+--- # Raises
+---
+--- Raises if `seconds` is negative, or is not a number.
+---
+--- ```lua should-raise
+--- time.sleep(-1)
+--- ```
+---@param seconds number the time to sleep, in seconds
+---@return true ok always `true`, after the sleep
 function time.sleep(seconds)
   check(1, "sleep", seconds, "number")
   if seconds < 0 or seconds ~= seconds then
@@ -86,15 +146,33 @@ local function fraction(value, digits)
   return whole, "." .. (("%0" .. digits .. "d"):format(rest):gsub("0+$", ""))
 end
 
---- A duration as text, in Go's style: `"1h2m3.5s"`, `"250ms"`, `"1.5µs"`,
---- `"0s"`, with `-` when negative. Exact to the nanosecond.
+--- Returns a duration as text, from hours down to nanoseconds, such as `"1h2m3.5s"`.
+---
+--- Durations shorter than a second use `ms`, `µs` or `ns`. A negative duration
+--- starts with `-`. The text is exact to the nanosecond.
+---
+--- # Examples
 ---
 --- ```lua
---- time.format_duration(3723.5)  --> "1h2m3.5s"
---- time.format_duration(0.25)    --> "250ms"
+--- time.format_duration(3723.5) --> "1h2m3.5s"
+--- time.format_duration(0.25) --> "250ms"
 --- ```
----@param seconds number
----@return string
+---
+--- A negative duration keeps its sign:
+---
+--- ```lua
+--- time.format_duration(-1.5) --> "-1.5s"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `seconds` is not a number, or is infinite or NaN.
+---
+--- ```lua should-raise
+--- time.format_duration(math.huge)
+--- ```
+---@param seconds number the duration, in seconds
+---@return string text the duration, such as `"1h2m3.5s"`
 function time.format_duration(seconds)
   check(1, "format_duration", seconds, "number")
   if seconds ~= seconds or seconds == math.huge or seconds == -math.huge then
@@ -138,20 +216,33 @@ local UNITS = {
   h = 3600,
 }
 
---- Seconds from Go's duration syntax: numbers with a unit (`ns`, `us`/`µs`,
---- `ms`, `s`, `m`, `h`), fractions allowed, combined and signed:
---- `"1h30m"`, `"1.5s"`, `"-2m"`. `"0"` needs no unit.
+--- Returns the seconds of a duration written with units, such as `"1h30m"`.
+---
+--- The units are `ns`, `us` (or `µs`), `ms`, `s`, `m` and `h`. A number may have a
+--- fraction, units may be combined, and a sign is allowed. `"0"` needs no unit.
+---
+--- # Examples
 ---
 --- ```lua
---- # local env = require("@std.env")
---- # local function work() end
---- # local t = 1790794985
---- local timeout = assert(time.parse_duration(env.get("TIMEOUT", "30s")))
+--- time.parse_duration("1h30m") --> 5400
+--- time.parse_duration("1.5s") --> 1.5
+--- time.parse_duration("-2m") --> -120
 --- ```
----@param text string
----@return number? seconds
----@return string? err
----@return string? code `invalid`
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: the text is not a duration, or it has a unit that is not known.
+---
+--- ```lua
+--- local seconds, message, code = time.parse_duration("10d")
+--- code --> "invalid"
+--- ```
+---@param text string the duration, such as `"1h30m"`
+---@return number? seconds the duration, in seconds
+---@return string? message why it is not a duration
+---@return string? code a stable code (see Errors)
 function time.parse_duration(text)
   check(1, "parse_duration", text, "string")
   local function invalid(why)
@@ -262,32 +353,61 @@ end
 
 -- --- Calendar ---------------------------------------------------------------------
 
----@class std.time.date
----@field year integer
----@field month integer 1-12
----@field day integer 1-31
----@field hour integer 0-23
----@field min integer 0-59
----@field sec integer 0-59
----@field usec integer microseconds, 0-999999
----@field wday integer 1 = Sunday, as os.date("*t")
----@field yday integer 1-366
----@field isdst boolean daylight saving time (local zone only)
----@field offset integer seconds east of UTC
-
---- The calendar fields of `t`: `os.date("*t")`'s fields plus `usec` and
---- `offset`. Options: `utc = true`, or `offset = "+05:30"` (or seconds)
---- for a fixed offset; the default is the local zone.
+--- The calendar fields of a time, as [`date`] returns them.
+---
+--- # Examples
 ---
 --- ```lua
---- local d = time.date(time.now(), {utc = true})
---- print(d.year, d.month, d.day)
+--- local d = time.date(1790794985, {utc = true})
+--- d.year --> 2026
+--- d.wday --> 4
 --- ```
----@param t number
----@param opts? {utc?: boolean, offset?: string|integer}
----@return std.time.date? date
----@return string? err
----@return string? code
+---@class std.time.date
+---@field year integer the year, such as `2026`
+---@field month integer the month, from 1 to 12
+---@field day integer the day of the month, from 1 to 31
+---@field hour integer the hour, from 0 to 23
+---@field min integer the minute, from 0 to 59
+---@field sec integer the second, from 0 to 59
+---@field usec integer the microseconds, from 0 to 999999
+---@field wday integer the day of the week, from 1 (Sunday) to 7 (Saturday), as `os.date("*t")` counts it
+---@field yday integer the day of the year, from 1 to 366
+---@field isdst boolean whether daylight saving time applies; only the local zone has it
+---@field offset integer the seconds that the zone is east of UTC
+
+--- Returns the calendar fields of a time: `os.date("*t")`'s fields, plus `usec` and `offset`.
+---
+--- The default zone is the local one. See [`std.time.date`] for the fields.
+---
+--- # Examples
+---
+--- ```lua
+--- local d = time.date(1790794985, {utc = true})
+--- d.year --> 2026
+--- d.month --> 9
+--- d.day --> 30
+--- d.yday --> 273
+--- ```
+---
+--- A fixed offset shows the same moment in another zone:
+---
+--- ```lua
+--- local d = time.date(1790794985, {offset = "+05:30"})
+--- d.day --> 1
+--- d.hour --> 0
+--- d.min --> 33
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: `t` is out of the range that the calendar supports.
+---@param t number the time, in seconds since the epoch
+---@param opts? {utc?: boolean, offset?: string|integer} the zone: `utc` for UTC, or `offset` for a fixed offset such as `"+05:30"`
+---@return std.time.date? date the calendar fields
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function time.date(t, opts)
   check(1, "date", t, "number")
   local zone, offset = zone_of("time.date", opts)
@@ -300,18 +420,40 @@ end
 
 local DATE_FIELDS = { "year", "month", "day", "hour", "min", "sec", "usec" }
 
---- The time of calendar fields (`year`, `month` and `day` required; the
---- rest default to 0). Out-of-range values normalize, like `mktime`
---- (`month = 13` is January of the next year). Same options as `date`.
+--- Returns the time of calendar fields: the inverse of [`date`].
+---
+--- `year`, `month` and `day` are required. `hour`, `min`, `sec` and `usec` default
+--- to 0. Out-of-range values are normalized, as `mktime` does: a month of 13 is
+--- January of the next year.
+---
+--- # Examples
 ---
 --- ```lua
---- local t = time.from_date({year = 2026, month = 9, day = 30, hour = 14}, {utc = true})
+--- time.from_date({year = 2026, month = 9, day = 30, hour = 19, min = 3, sec = 5}, {utc = true}) --> 1790794985
 --- ```
----@param fields {year: integer, month: integer, day: integer, hour?: integer, min?: integer, sec?: integer, usec?: integer}
----@param opts? {utc?: boolean, offset?: string|integer}
----@return number? t
----@return string? err
----@return string? code `invalid` for a missing or non-integer field
+---
+--- Out-of-range values are normalized:
+---
+--- ```lua
+--- local t = time.from_date({year = 2026, month = 13, day = 1}, {utc = true})
+--- time.date(t, {utc = true}).year --> 2027
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: a required field is missing, a field is not a whole number, or the time is out of the range that the calendar supports.
+---
+--- ```lua
+--- local t, message, code = time.from_date({year = 2026, month = 9}, {utc = true})
+--- code --> "invalid"
+--- ```
+---@param fields {year: integer, month: integer, day: integer, hour?: integer, min?: integer, sec?: integer, usec?: integer} the calendar fields, as [`std.time.date`] names them
+---@param opts? {utc?: boolean, offset?: string|integer} the zone, as in [`date`]
+---@return number? t the time, in seconds since the epoch
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function time.from_date(fields, opts)
   check(1, "from_date", fields, "table")
   local zone, offset = zone_of("time.from_date", opts)
@@ -389,25 +531,45 @@ local FORMAT = {
   ["%"] = function() return "%" end,
 }
 
---- `t` as text. Without a layout, RFC 3339 with the offset (`Z` in UTC)
---- and the fraction only when not zero. A layout uses strftime directives,
---- the same on every target and in English whatever the locale:
---- `%Y %m %d %H %M %S %y %e %j %a %A %b %B %p %I %u %w %Z %z %:z %s %F %T
---- %%` and `%f` (microseconds), `%3f`, `%6f`. Same options as `date`.
+--- Returns a time as text.
+---
+--- Without a layout, the text is RFC 3339: the offset (`Z` in UTC) and the fraction
+--- when it is not zero. A layout uses strftime directives: `%Y %m %d %H %M %S %y %e
+--- %j %a %A %b %B %p %I %u %w %Z %z %:z %s %F %T %%`, and `%f` (microseconds), `%3f`
+--- and `%6f`. The names are English, whatever the locale.
+---
+--- # Examples
 ---
 --- ```lua
---- # local env = require("@std.env")
---- # local function work() end
---- # local t = 1790794985
---- time.format(t)                          --> "2026-09-30T14:03:05-05:00" (… in the local zone)
---- time.format(t, "%d %b %Y", {utc = true}) --> "30 Sep 2026"
+--- time.format(1790794985, nil, {utc = true}) --> "2026-09-30T19:03:05Z"
+--- time.format(1790794985, "%d %b %Y", {utc = true}) --> "30 Sep 2026"
 --- ```
----@param t number
----@param layout? string
----@param opts? {utc?: boolean, offset?: string|integer}
----@return string? text
----@return string? err
----@return string? code
+---
+--- The weekday and the day of the year come from the date:
+---
+--- ```lua
+--- time.format(1790794985, "%A %j", {utc = true}) --> "Wednesday 273"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: `t` is out of the range that the calendar supports.
+---
+--- # Raises
+---
+--- Raises if the layout has a directive that is not known.
+---
+--- ```lua should-raise
+--- time.format(0, "%Q", {utc = true})
+--- ```
+---@param t number the time, in seconds since the epoch
+---@param layout? string the strftime layout; RFC 3339 by default
+---@param opts? {utc?: boolean, offset?: string|integer} the zone, as in [`date`]
+---@return string? text the time as text
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function time.format(t, layout, opts)
   check(1, "format", t, "number")
   if layout ~= nil then
@@ -674,23 +836,51 @@ local function parse_layout(r, text, layout)
   return v
 end
 
---- Parses a time. Without a layout it accepts RFC 3339 and its common
---- relatives (a `T`, `t` or space before the time; seconds and their
---- fraction optional; `Z` or `+hh:mm`; a date alone is midnight): the forms
---- `@std.toml` produces. A layout uses `format`'s directives (not `%u %w`),
---- matched exactly. Text without an offset is in the zone of `opts` (the
---- local one by default).
+--- Returns the time that `text` names.
+---
+--- Without a layout, it accepts RFC 3339 and its common forms: a `T`, `t` or a space
+--- between the date and the time; seconds and their fraction are optional; `Z` or
+--- `+hh:mm` is the offset; a date alone is midnight. A layout takes the directives
+--- of [`format`], except `%u` and `%w`, and the text must match it exactly. Text
+--- without an offset is in the zone of `opts`, the local one by default.
+---
+--- # Examples
 ---
 --- ```lua
---- local t = assert(time.parse("2026-09-30T14:03:05Z"))
---- local d = assert(time.parse("30/09/2026", "%d/%m/%Y", {utc = true}))
+--- time.parse("2026-09-30T19:03:05Z") --> 1790794985
+--- time.parse("2026-09-30T19:03:05.5Z") --> 1790794985.5
 --- ```
----@param text string
----@param layout? string
----@param opts? {utc?: boolean, offset?: string|integer}
----@return number? t
----@return string? err names the position that failed
----@return string? code `invalid`
+---
+--- With a layout:
+---
+--- ```lua
+--- time.parse("30/09/2026", "%d/%m/%Y", {utc = true}) --> 1790726400
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: the text does not match the form or the layout, or a field is out of range. The message names the position that failed.
+---
+--- ```lua
+--- local t, message, code = time.parse("2026-13-01T00:00:00Z")
+--- code --> "invalid"
+--- ```
+---
+--- # Raises
+---
+--- Raises if the layout has a directive that is not known, or `%u` or `%w`.
+---
+--- ```lua should-raise
+--- time.parse("2026", "%Q")
+--- ```
+---@param text string the text to parse
+---@param layout? string the strftime layout; RFC 3339 by default
+---@param opts? {utc?: boolean, offset?: string|integer} the zone of text without an offset, as in [`date`]
+---@return number? t the time, in seconds since the epoch
+---@return string? message why it failed; names the position that failed
+---@return string? code a stable code (see Errors)
 function time.parse(text, layout, opts)
   check(1, "parse", text, "string")
   if layout ~= nil then

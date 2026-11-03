@@ -1,103 +1,223 @@
 ---@meta
--- @std.embed: files declared in code and baked into binaries by `luna build`
--- (src/std/embed/native.c, internals/specs/std-embed.md). Under `luna run` the
--- same calls read the files from disk.
+-- Declares the files a program needs and reads them. `luna build` bakes the
+-- declared files into the binary; `luna run` reads them from disk, with the
+-- same code either way.
 --
--- Declarations must use literal strings in the call itself, so that
--- `luna build` can find them; patterns are relative to the directory of the
--- file that declares them. Each path component is a shell pattern (`*`,
--- `?`, `[...]`); a leading `.` must be matched explicitly. A directory
--- embeds its whole tree, without hidden entries.
+-- A declaration is a call with literal strings, so that `luna build` can find
+-- it. Its patterns are relative to the file that makes the call, with `/` as
+-- the separator. A directory embeds its whole tree, without its hidden
+-- entries. A binary never reads the disk: a declaration the build did not
+-- see fails when the program runs.
+--
+-- # Examples
+--
+-- ```lua no-run
+-- local site = embed.files("static", "templates/*.html")
+-- local page = assert(site:read("templates/index.html"))
+-- local schema = embed.file("schema.sql")
+-- ```
+--
+-- # Topics
+--
+-- ## Declaring files
+-- - [`files`]
+-- - [`file`]
+--
+-- ## Reading contents
+-- - [`fs:read`]
+-- - [`fs:size`]
+--
+-- ## Looking up paths
+-- - [`fs:exists`]
+-- - [`fs:list`]
+-- - [`fs:paths`]
+
+-- Developer notes: a native module (native.c, and match.c for the matcher
+-- it shares with the build; internals/specs/std-embed.md).
 
 ---@class std.embed
 local embed = {}
 
+--- An entry that [`fs:list`] returns, for a file or a directory.
+---
+--- ```lua no-run
+--- # local site ---@type std.embed.fs
+--- local entry = site:list("static")[1]
+--- print(entry.name, entry.is_dir)
+--- ```
 ---@class std.embed.entry
----@field name string
----@field path string
----@field is_dir boolean
----@field size? integer only for files
+---@field name string the name, without its directory
+---@field path string the path, relative to the declaring file
+---@field is_dir boolean whether the entry is a directory
+---@field size? integer the size in bytes; nil for a directory
 
---- A read-only file system with the files embedded by `embed.files`.
+--- A read-only file system of the files that [`files`] declares.
+---
+--- ```lua no-run
+--- local site = embed.files("static", "templates/*.html")
+--- print(#site:paths())
+--- ```
+---
+--- # Notes
+---
+--- - Read-only: nothing writes, watches or reloads the embedded files.
 ---@class std.embed.fs
 local fs = {}
 
---- Declares the files matched by the patterns and returns them as a file
---- system. A pattern without matches is an error (at build time in
---- `luna build`, when called under `luna run`).
+--- Declares files by patterns and returns them as a read-only file system.
+---
+--- Each pattern names a file, a directory or a glob of them, relative to the
+--- file that makes the call. A directory embeds its whole tree, without its
+--- hidden entries; a pattern that names a hidden file embeds it.
+---
+--- # Examples
 ---
 --- ```lua no-run
 --- local site = embed.files("static", "templates/*.html")
 --- local page = assert(site:read("templates/index.html"))
 --- ```
----@param pattern string
----@param ... string more patterns
+---
+--- # Raises
+---
+--- Raises if no pattern is given, if a pattern is not a string or is invalid,
+--- or if a pattern matches no file.
+---
+--- # Notes
+---
+--- - The arguments are literal strings in the call: `luna build` reports any
+---   other argument with its `file:line`.
+--- - A binary reads only the files it embeds: a call the build did not see
+---   fails when the program runs.
+---@param pattern string a file, a directory or a glob, relative to the calling file
+---@param ... string more patterns, the same way
 ---@return std.embed.fs
 function embed.files(pattern, ...) end
 
---- Declares one file and returns its contents.
+--- Declares one file and returns its contents as a string.
+---
+--- `path` is a pattern that must match exactly one file, relative to the file
+--- that makes the call.
+---
+--- # Examples
 ---
 --- ```lua no-run
 --- local schema = embed.file("schema.sql")
 --- ```
+---
+--- # Raises
+---
+--- Raises if `path` is not a string, matches no file or matches more than one.
 ---@param path string a pattern that matches exactly one file
----@return string
+---@return string contents the file's bytes
 function embed.file(path) end
 
---- Contents of an embedded file.
+--- Reads the contents of an embedded file.
+---
+--- `path` is a path that [`fs:paths`] lists, relative to the declaring file.
+---
+--- # Examples
 ---
 --- ```lua no-run
---- # local site ---@type any
---- local html, err = site:read("templates/index.html")
+--- # local site ---@type std.embed.fs
+--- local html, message, code = site:read("templates/index.html")
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: no embedded file has `path`.
+--- - `is_dir`: `path` is a directory.
+--- - `invalid`: `path` is not clean and relative, such as `../x` or `/abs`.
+---
+--- ```lua no-run
+--- # local site ---@type std.embed.fs
+--- local text, message, code = site:read("templates/missing.html")
+--- local not_found = code --> "not_found"
 --- ```
 ---@param path string
----@return string? contents
----@return string? err
----@return string? code a stable error code (internals/specs/std-conventions.md)
+---@return string? contents the file's bytes
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function fs:read(path) end
 
---- Whether `path` is an embedded file or a directory that contains one.
+--- Returns `true` if `path` is an embedded file or a directory that holds one.
 ---
---- ```lua ignore
---- if site:exists("static/img") then ... end
+--- A directory exists when an embedded file lies below it. A hidden entry
+--- exists only when a pattern names it.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local site ---@type std.embed.fs
+--- if site:exists("static/img") then
+---   print("the images are embedded")
+--- end
 --- ```
 ---@param path string
 ---@return boolean
 function fs:exists(path) end
 
---- Size of an embedded file in bytes.
+--- Returns the size of an embedded file, in bytes.
+---
+--- # Examples
 ---
 --- ```lua no-run
---- # local site ---@type any
---- print(site:size("static/logo.png"))
+--- # local site ---@type std.embed.fs
+--- local bytes = assert(site:size("static/logo.png"))
+--- print(bytes)
 --- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: no embedded file has `path`.
+--- - `is_dir`: `path` is a directory.
+--- - `invalid`: `path` is not clean and relative.
 ---@param path string
----@return integer? size
----@return string? err
----@return string? code a stable error code (internals/specs/std-conventions.md)
+---@return integer? size the size in bytes
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function fs:size(path) end
 
---- Entries of a directory (`""` or nil for the root), sorted by name.
+--- Lists the entries of a directory, sorted by name.
+---
+--- `dir` is the root when it is nil or `""`.
+---
+--- # Examples
 ---
 --- ```lua no-run
---- # local site ---@type any
+--- # local site ---@type std.embed.fs
 --- for _, entry in ipairs(assert(site:list("static"))) do
----     print(entry.name, entry.is_dir, entry.size)
+---   print(entry.name, entry.is_dir)
 --- end
 --- ```
----@param dir? string
----@return std.embed.entry[]? entries
----@return string? err
----@return string? code a stable error code (internals/specs/std-conventions.md)
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: no embedded directory has `dir`.
+--- - `not_dir`: `dir` is an embedded file.
+--- - `invalid`: `dir` is not clean and relative.
+---@param dir? string the directory; the root when nil or `""`
+---@return std.embed.entry[]? entries the entries, sorted by name
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function fs:list(dir) end
 
---- Every embedded file path, sorted.
+--- Lists every embedded file path, sorted.
+---
+--- # Examples
 ---
 --- ```lua no-run
---- # local site ---@type any
---- for _, path in ipairs(site:paths()) do print(path) end
+--- # local site ---@type std.embed.fs
+--- for _, path in ipairs(site:paths()) do
+---   print(path)
+--- end
 --- ```
----@return string[]
+---@return string[] paths every embedded file path, sorted
 function fs:paths() end
 
 return embed

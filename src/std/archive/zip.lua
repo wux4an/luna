@@ -1,7 +1,38 @@
--- @std.archive.zip: zip archives (PKWARE's APPNOTE 6.3.10): store and
--- deflate, zip64, data descriptors, Unix modes, Info-ZIP's extended
--- timestamp; read from a path or a string with random access
--- (internals/specs/std-archive.md).
+-- Reads and writes zip archives: stored and deflated entries, zip64, data
+-- descriptors, Unix modes and Info-ZIP's extended timestamp. A zip is read at
+-- random, from a path or from a string, so its entries can be read in any order.
+--
+-- [`reader`] and [`open`] read an archive; [`writer`] writes one. [`extract`] and
+-- [`list`] handle a whole archive at once. Errors are returned as
+-- `nil, message, code`: a damaged archive is `invalid`, and an entry this module
+-- does not read (encrypted, for example) is `unsupported`.
+--
+-- # Examples
+--
+-- ```lua
+-- local z = assert(zip.writer())
+-- assert(z:add("hello.txt", "Hello\n"))
+-- local r = assert(zip.reader(assert(z:finish())))
+-- local entry = assert(r:find("hello.txt"))
+-- entry:read_all() --> "Hello\n"
+-- ```
+--
+-- # Topics
+--
+-- ## Reading
+-- - [`reader`]
+-- - [`open`]
+--
+-- ## Writing
+-- - [`writer`]
+--
+-- ## Whole archives
+-- - [`extract`]
+-- - [`list`]
+
+-- Developer notes: a Lua module over @std.compress.deflate, @std.hash (CRC-32),
+-- @std.fs and the internal parts of @std.archive (internals/specs/std-archive.md).
+
 local extract = require("@std.archive.internal.extract")
 local output = require("@std.archive.internal.output")
 local source = require("@std.archive.internal.source")
@@ -100,7 +131,21 @@ end
 
 -- Reading ----------------------------------------------------------------------------
 
----A zip reader: entries from the central directory, readable in any order.
+--- A reader of zip entries, from [`reader`] or [`open`]. Its entries can be read in any order.
+---
+--- # Examples
+---
+--- ```lua
+--- local z = assert(zip.writer())
+--- assert(z:add("a.txt", "a"))
+--- local r = assert(zip.reader(assert(z:finish())))
+--- r:find("a.txt").size --> 1
+--- ```
+---
+--- # Notes
+---
+--- - The directory is read when the reader is made, so [`next`] and [`entries`] do
+---   not fail.
 ---@class std.archive.zip.reader
 ---@field package access table
 ---@field package list std.archive.entry[]
@@ -413,15 +458,40 @@ local function new_reader(access, opts, func)
   return self
 end
 
----The next entry in the directory's order, or `nil` at the end.
----@return std.archive.entry|nil
+--- Returns the next entry in the order of the directory, or `nil` at the end.
+---
+--- # Examples
+---
+--- ```lua
+--- local z = assert(zip.writer())
+--- assert(z:add("a.txt", "a"))
+--- assert(z:add("b.txt", "bb"))
+--- local r = assert(zip.reader(assert(z:finish())))
+--- r:next().name --> "a.txt"
+--- r:next().size --> 2
+--- r:next() --> nil
+--- ```
+---@return std.archive.entry|nil entry the next entry, or nil at the end
 function Reader:next()
   self.at = self.at + 1
   return self.list[self.at]
 end
 
----The entries, one per loop.
----@return fun(): std.archive.entry?
+--- Returns an iterator over the entries, in the order of the directory.
+---
+--- # Examples
+---
+--- ```lua
+--- local z = assert(zip.writer())
+--- assert(z:add("a.txt", "a"))
+--- assert(z:add("b.txt", "bb"))
+--- local names = {}
+--- for entry in assert(zip.reader(assert(z:finish()))):entries() do
+---   names[#names + 1] = entry.name
+--- end
+--- names --> {"a.txt", "b.txt"}
+--- ```
+---@return fun(): std.archive.entry? iterator the next entry, or nil at the end
 function Reader:entries()
   local i = 0
   return function()
@@ -430,11 +500,40 @@ function Reader:entries()
   end
 end
 
----The entry named `name` (as stored), or `nil, message, "not_found"`.
----@param name string
----@return std.archive.entry|nil
----@return string? message
----@return string? code
+--- Returns the entry named `name`, as it is stored, or `nil, message, code`.
+---
+--- An entry found this way can be read at any time, in any order.
+---
+--- # Examples
+---
+--- ```lua
+--- local z = assert(zip.writer())
+--- assert(z:add("docs/a.txt", "a"))
+--- local r = assert(zip.reader(assert(z:finish())))
+--- r:find("docs/a.txt").size --> 1
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: no entry has that name.
+---
+--- ```lua
+--- local z = assert(zip.writer())
+--- assert(z:add("a.txt", "a"))
+--- local r = assert(zip.reader(assert(z:finish())))
+--- local entry, message, code = r:find("nope.txt")
+--- code --> "not_found"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `name` is not a string.
+---@param name string the name as it is stored in the archive
+---@return std.archive.entry|nil entry the entry
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function Reader:find(name)
   if type(name) ~= "string" then bad("reader:find", "name: a string expected") end
   local e = self.by_name[name]
@@ -442,7 +541,21 @@ function Reader:find(name)
   return e
 end
 
----Closes the file the reader opened (`zip.open`).
+--- Closes the file that [`open`] opened. A reader of [`reader`] has no file, so this
+--- does nothing for it.
+---
+--- Closing a reader twice does nothing.
+---
+--- # Examples
+---
+--- ```lua
+--- local z = assert(zip.writer("close.zip"))
+--- assert(z:add("x.txt", "x"))
+--- assert(z:finish())
+--- local r = assert(zip.open("close.zip"))
+--- r:find("x.txt").size --> 1
+--- r:close()
+--- ```
 function Reader:close()
   if self.file then
     self.file:close()
@@ -491,12 +604,37 @@ local function finish_check(self, state)
   return true
 end
 
----Up to `n` bytes of the entry's data, `nil` at its end, or `nil, message,
----code`. The size and CRC-32 are checked at the end.
----@param n integer
----@return string?
----@return string? message
----@return string? code
+--- Returns up to `n` bytes of the entry's data, or `nil` at its end.
+---
+--- The size and the CRC-32 of the data are checked at the end: a mismatch is
+--- `invalid`.
+---
+--- # Examples
+---
+--- ```lua
+--- local z = assert(zip.writer())
+--- assert(z:add("a.txt", "Hello\n"))
+--- local entry = assert(assert(zip.reader(assert(z:finish()))):find("a.txt"))
+--- entry:read(3) --> "Hel"
+--- entry:read(100) --> "lo\n"
+--- entry:read(1) --> nil
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: the data does not match its size or its CRC-32, or it ends early.
+--- - `unsupported`: the entry is encrypted, or it uses a compression method this
+---   module does not read.
+---
+--- # Raises
+---
+--- Raises if `n` is not a positive integer.
+---@param n integer the most bytes to return
+---@return string? data the data, or nil at the end of the entry
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function Entry:read(n)
   if type(n) ~= "number" or n < 1 or n % 1 ~= 0 then error("archive.zip: entry:read: a positive size expected", 2) end
   local state = rawget(self, "_read")
@@ -587,12 +725,32 @@ function Entry:read(n)
   return nil
 end
 
----The entry's whole data, at most `opts.max` bytes (64 MiB; `false`: no
----limit), or `nil, message, code`.
----@param opts? {max?: integer|false}
----@return string?
----@return string? message
----@return string? code
+--- Returns the whole data of the entry, at most `opts.max` bytes.
+---
+--- The default limit is 64 MiB. An entry bigger than the limit is `too_long`
+--- before any of its data is read. `max = false` removes the limit.
+---
+--- # Examples
+---
+--- ```lua
+--- local z = assert(zip.writer())
+--- assert(z:add("a.txt", "Hello\n"))
+--- local entry = assert(assert(zip.reader(assert(z:finish()))):find("a.txt"))
+--- entry:read_all() --> "Hello\n"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`: `too_long` for an entry bigger than the limit, and
+--- the codes of `read` for damaged data.
+---
+--- # Raises
+---
+--- Raises if `opts` is not a table with a valid `max`.
+---@param opts? {max?: integer|false} the most bytes to read; 64 MiB by default
+---@return string? data the whole data
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function Entry:read_all(opts)
   opts = options(opts, { max = true }, "entry:read_all")
   local max = limit_of(opts, "max", READ_ALL, "entry:read_all")
@@ -610,22 +768,48 @@ function Entry:read_all(opts)
   end
 end
 
----A reader of a zip archive's bytes, or `nil, message, code`.
+--- Returns a reader of zip `data`: the bytes of an archive, in a string.
 ---
----```lua
----# local zip = require("@std.archive.zip")
----# local mem = zip.writer()
----# mem:add("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\n")
----# local data = assert(mem:finish())
----# local csv = "a,b\n1,2\n"
----local r = assert(zip.reader(data))
----print(assert(assert(r:find("META-INF/MANIFEST.MF")):read_all()))
----```
----@param data string
----@param opts? {max?: integer|false, entries?: integer|false}
----@return std.archive.zip.reader|nil
----@return string? message
----@return string? code
+--- A zip is read at random, so the whole archive must be in memory: a stream is
+--- not accepted. The reader reads the directory now, and an entry's data when it
+--- is asked for. [`open`] reads a file the same way.
+---
+--- # Examples
+---
+--- ```lua
+--- local z = assert(zip.writer())
+--- assert(z:add("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\n"))
+--- local r = assert(zip.reader(assert(z:finish())))
+--- local entry = assert(r:find("META-INF/MANIFEST.MF"))
+--- entry:read_all() --> "Manifest-Version: 1.0\n"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when `data` is not a zip archive:
+---
+--- - `invalid`: the end record is missing or wrong, or the directory does not hold
+---   together.
+--- - `unsupported`: the archive uses a feature this module does not read.
+---
+--- ```lua
+--- local r, message, code = zip.reader("text, not a zip archive")
+--- code --> "invalid"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `data` is not a string.
+---
+--- # Notes
+---
+--- - A reader reads at most 1 GiB of data and 100 000 entries, unless `opts.max` or
+---   `opts.entries` says otherwise (`false` for no limit).
+---@param data string the archive's bytes
+---@param opts? {max?: integer|false, entries?: integer|false} the limits of data and entries; `false` for none
+---@return std.archive.zip.reader|nil reader the reader, or nil when `data` is not a zip archive
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function zip.reader(data, opts)
   if type(data) ~= "string" then
     error(("bad argument #1 to 'archive.zip.reader' (string expected, got %s)"):format(type(data)), 2)
@@ -633,18 +817,35 @@ function zip.reader(data, opts)
   return new_reader(string_access(data), opts, "reader")
 end
 
----A reader of the zip archive at `path`, or `nil, message, code`.
+--- Returns a reader of the zip archive at `path`, or `nil, message, code`.
 ---
----```lua no-run
----local r = assert(zip.open("pkg.zip"))
----for entry in r:entries() do print(entry.name, entry.size) end
----r:close()
----```
----@param path string
----@param opts? {max?: integer|false, entries?: integer|false}
----@return std.archive.zip.reader|nil
----@return string? message
----@return string? code
+--- The file is read at random and stays open until the reader's `close`. Its
+--- directory is read now.
+---
+--- # Examples
+---
+--- ```lua
+--- local z = assert(zip.writer("pkg.zip"))
+--- assert(z:add("README.md", "# pkg\n"))
+--- assert(z:finish())
+--- local r = assert(zip.open("pkg.zip"))
+--- r:find("README.md").size --> 6
+--- r:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`: `not_found` for a missing file, `permission` for one
+--- that cannot be read, and the codes of [`reader`] for a file that is not a zip archive.
+---
+--- # Raises
+---
+--- Raises if `path` is not a string.
+---@param path string the archive's path
+---@param opts? {max?: integer|false, entries?: integer|false} as in [`reader`]
+---@return std.archive.zip.reader|nil reader the reader, or nil when the file cannot be read
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function zip.open(path, opts)
   if type(path) ~= "string" then
     error(("bad argument #1 to 'archive.zip.open' (string expected, got %s)"):format(type(path)), 2)
@@ -705,7 +906,19 @@ local function timestamp_extra(mtime)
   return bytes(0x5455, 2) .. bytes(5, 2) .. "\1" .. bytes(mtime, 4)
 end
 
----A zip writer: entries one after the other, then `finish`.
+--- A writer of zip entries, from [`writer`]: one `add` call for each entry.
+---
+--- # Examples
+---
+--- ```lua
+--- local z = assert(zip.writer())
+--- assert(z:add("hello.txt", "Hello\n"))
+--- local bytes = assert(z:finish())
+--- ```
+---
+--- # Notes
+---
+--- - An entry name can be added once: a second `add` of the name raises.
 ---@class std.archive.zip.writer
 ---@field package out std.archive.output
 ---@field package written integer
@@ -867,27 +1080,50 @@ end
 
 local ADD = { mode = true, mtime = true, size = true }
 
----Adds a file named `name` holding `data`: a string (deflated, or stored
----when deflate does not shrink it), or any object with `read(n)` (deflated
----a piece at a time; `opts.size`, if given, is checked). Options: `mode`
----(`"644"`), `mtime` (now). true, or nil, message, code.
+--- Adds an entry named `name` with `data`: a string, or a stream.
 ---
----```lua
----# local zip = require("@std.archive.zip")
----# local mem = zip.writer()
----# mem:add("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\n")
----# local data = assert(mem:finish())
----# local csv = "a,b\n1,2\n"
----local z = zip.writer()
----z:add("report.csv", csv)
----local bytes = assert(z:finish())
----```
----@param name string
----@param data string|{read: fun(self: any, n: integer): string?, string?, string?}
----@param opts? {mode?: string|integer, mtime?: number, size?: integer}
----@return true|nil
----@return string? message
----@return string? code
+--- A string is deflated, or stored when deflate does not make it smaller. A stream
+--- is deflated a piece at a time, so any size works. With `opts.size`, the size is
+--- known before the data, which is then written without a data descriptor. The
+--- options are `mode` (`"644"` by default) and `mtime` (now by default).
+---
+--- # Examples
+---
+--- ```lua
+--- local z = assert(zip.writer())
+--- assert(z:add("hello.txt", "Hello\n", { mode = "644", mtime = 0 }))
+--- ```
+---
+--- A stream, with its size:
+---
+--- ```lua
+--- local sent = false
+--- local stream = { read = function(_, n)
+---   if sent then return nil end
+---   sent = true
+---   return "Hi"
+--- end }
+--- local z = assert(zip.writer())
+--- assert(z:add("hi.txt", stream, { size = 2 }))
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the output fails, for example `no_space`, or
+--- when a stream gives other than `size` bytes (`invalid`). After an error the
+--- writer is abandoned.
+---
+--- # Raises
+---
+--- Raises if the writer is finished, if `name` is not a valid name, if the name was
+--- added before, if `data` is neither a string nor a stream, or if an option is
+--- unknown or wrong.
+---@param name string the path inside the archive, relative and with `/`
+---@param data string|{read: fun(self: any, n: integer): string?, string?, string?} the data, or a stream
+---@param opts? {mode?: string|integer, mtime?: number, size?: integer} `size` is the stream's size, when it is known
+---@return true|nil done true when the entry is added
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function Writer:add(name, data, opts)
   check_open(self, "add")
   name = output.check_name(name, "archive.zip: writer:add", 2)
@@ -911,13 +1147,32 @@ end
 
 local META = { mode = true, mtime = true }
 
----Adds a directory (its name gets a "/"). Options: `mode` (`"755"`),
----`mtime` (now).
----@param name string
----@param opts? {mode?: string|integer, mtime?: number}
----@return true|nil
----@return string? message
----@return string? code
+--- Adds a directory. Its name gets a `/`.
+---
+--- The options are `mode` (`"755"` by default) and `mtime` (now by default).
+---
+--- # Examples
+---
+--- ```lua
+--- local z = assert(zip.writer())
+--- assert(z:add_dir("docs"))
+--- local entry = assert(assert(zip.reader(assert(z:finish()))):find("docs/"))
+--- entry.kind --> "dir"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the output fails, for example `no_space`.
+---
+--- # Raises
+---
+--- Raises if the writer is finished, if `name` is not a valid name or was added
+--- before, or if an option is unknown or wrong.
+---@param name string the directory's path inside the archive
+---@param opts? {mode?: string|integer, mtime?: number} `mode` (default `"755"`); `mtime` (default now)
+---@return true|nil done true when the entry is added
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function Writer:add_dir(name, opts)
   check_open(self, "add_dir")
   name = output.check_name(name, "archive.zip: writer:add_dir", 2) .. "/"
@@ -927,13 +1182,37 @@ function Writer:add_dir(name, opts)
     mtime_of(opts.mtime, "writer:add_dir"), true)
 end
 
----Adds a symbolic link to `target` (stored as its data, as Info-ZIP does).
----@param name string
----@param target string
----@param opts? {mode?: string|integer, mtime?: number}
----@return true|nil
----@return string? message
----@return string? code
+--- Adds a symbolic link named `name` that points to `target`.
+---
+--- The target is stored as data, as Info-ZIP does, so it is at most 4096 bytes. It
+--- is not checked against the disk. The options are `mode` (`"777"` by default) and
+--- `mtime` (now by default).
+---
+--- # Examples
+---
+--- ```lua
+--- local z = assert(zip.writer())
+--- assert(z:add_symlink("latest", "releases/1.2"))
+--- local entry = assert(assert(zip.reader(assert(z:finish()))):find("latest"))
+--- entry.kind --> "symlink"
+--- entry.link --> "releases/1.2"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the output fails, for example `no_space`.
+---
+--- # Raises
+---
+--- Raises if the writer is finished, if `name` is not a valid name or was added
+--- before, if `target` is empty, has a NUL or is longer than 4096 bytes, or if an
+--- option is unknown or wrong.
+---@param name string the link's path inside the archive
+---@param target string the path the link points to, stored as it is written
+---@param opts? {mode?: string|integer, mtime?: number} `mode` (default `"777"`); `mtime` (default now)
+---@return true|nil done true when the entry is added
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function Writer:add_symlink(name, target, opts)
   check_open(self, "add_symlink")
   name = output.check_name(name, "archive.zip: writer:add_symlink", 2)
@@ -948,15 +1227,39 @@ end
 
 local ADD_FILE = { mode = true, mtime = true, follow = true }
 
----Adds what is at `path` on disk as `name`: a file (its data, mode and
----time), a directory (the entry only), or a symlink (as a link, or with
----`opts.follow` what it points to). Other kinds are `"invalid"`.
----@param name string
----@param path string
----@param opts? {mode?: string|integer, mtime?: number, follow?: boolean}
----@return true|nil
----@return string? message
----@return string? code
+--- Adds what is at `path` on disk as `name`: a file, a directory or a link.
+---
+--- A file keeps its data, mode and time. A directory is added as an entry only.
+--- A link is added as a link, or, with `follow`, as the file or directory it
+--- points to. Other kinds, such as devices, FIFOs and sockets, are `invalid`.
+---
+--- # Examples
+---
+--- ```lua
+--- # local fs = require("@std.fs")
+--- assert(fs.write("README.md", "# docs\n"))
+--- local z = assert(zip.writer())
+--- assert(z:add_file("docs/README.md", "README.md", { mtime = 0 }))
+--- local entry = assert(assert(zip.reader(assert(z:finish()))):find("docs/README.md"))
+--- entry.size --> 7
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`: `not_found` when `path` does not exist, `invalid`
+--- for a device, FIFO or socket, and the codes of the file system for a file that
+--- cannot be read.
+---
+--- # Raises
+---
+--- Raises if the writer is finished, if `name` is not a valid name or was added
+--- before, if `path` is not a string, or if an option is unknown or wrong.
+---@param name string the name inside the archive
+---@param path string the path on disk
+---@param opts? {mode?: string|integer, mtime?: number, follow?: boolean} `mode` and `mtime` default to the file's own; `follow` stores what a link points to (default `false`)
+---@return true|nil done true when the entry is added
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function Writer:add_file(name, path, opts)
   check_open(self, "add_file")
   output.check_name(name, "archive.zip: writer:add_file", 2)
@@ -994,11 +1297,30 @@ function Writer:add_file(name, path, opts)
   return ok, message, code
 end
 
----Writes the central directory and ends the archive: true for a path or a
----stream, the bytes for memory; or nil, message, code.
----@return true|string|nil
----@return string? message
----@return string? code
+--- Writes the central directory and ends the archive. Returns its bytes for memory,
+--- or `true` for a path or a stream.
+---
+--- A path's temporary file is renamed to the path now.
+---
+--- # Examples
+---
+--- ```lua
+--- local z = assert(zip.writer())
+--- assert(z:add("hello.txt", "Hello\n"))
+--- local bytes = assert(z:finish())
+--- bytes:sub(1, 2) --> "PK"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the output fails, for example `no_space`.
+---
+--- # Raises
+---
+--- Raises if the writer is finished already.
+---@return true|string|nil result `true` for a path or a stream, the bytes for memory
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function Writer:finish()
   check_open(self, "finish")
   local start = self.written
@@ -1042,26 +1364,60 @@ function Writer:finish()
   return self.out:finish()
 end
 
----Abandons the writer: a path's temporary is removed, nothing is written.
+--- Abandons the writer: a path's temporary file is removed, and nothing is written.
+---
+--- Closing a finished writer does nothing.
+---
+--- # Examples
+---
+--- ```lua
+--- # local fs = require("@std.fs")
+--- local z = assert(zip.writer("abandoned.zip"))
+--- assert(z:add("x.txt", "x"))
+--- z:close()
+--- fs.stat("abandoned.zip") --> nil
+--- ```
 function Writer:close()
   if getmetatable(self) == Writer and not self.out.done then self.out:abort() end
 end
 
----A writer to `target`: a path (written to a temporary and renamed by
----`finish`), any object with `write(data)`, or nothing (memory: `finish`
----returns the bytes). Options: `level` (deflate's, 0–9). nil, message,
----code when a path's temporary cannot be made.
+--- Returns a writer of a new zip archive: to a path, to a stream, or to memory.
 ---
----```lua no-run
----local w = assert(zip.writer("dist.zip"))
----assert(w:add_file("app", "build/app"))
----assert(w:finish())
----```
----@param target? string|{write: fun(self: any, data: string): any}
----@param opts? {level?: integer}
----@return std.archive.zip.writer|nil
----@return string? message
----@return string? code
+--- A path is written to a temporary file, which `finish` renames. A stream gets the
+--- bytes as they are written, and the caller closes it. For memory, `finish` returns
+--- the bytes. The option `level` is the deflate level, from 0 to 9.
+---
+--- # Examples
+---
+--- ```lua
+--- local w = assert(zip.writer("dist.zip"))
+--- assert(w:add("app.lua", "print(1)\n"))
+--- assert(w:finish())
+--- ```
+---
+--- In memory:
+---
+--- ```lua
+--- local z = assert(zip.writer())
+--- assert(z:add("report.csv", "a,b\n1,2\n"))
+--- local bytes = assert(z:finish())
+--- bytes:sub(1, 2) --> "PK"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the temporary file of a path cannot be made:
+--- `not_found` for a missing directory, `permission` for one that cannot be written.
+---
+--- # Raises
+---
+--- Raises if `target` is not a path, a stream or nothing, if `opts` has an unknown
+--- option, or if `level` is not a deflate level from 0 to 9.
+---@param target? string|{write: fun(self: any, data: string): any} the path, a stream, or nothing for memory
+---@param opts? {level?: integer} the deflate level, from 0 to 9
+---@return std.archive.zip.writer|nil writer the writer, or nil when it cannot start
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function zip.writer(target, opts)
   if type(target) == "table" and not output.is_stream(target) and opts == nil then target, opts = nil, target end
   if target ~= nil and type(target) ~= "string" and not output.is_stream(target) then
@@ -1077,19 +1433,37 @@ end
 
 -- Extraction -------------------------------------------------------------------------
 
----Extracts the archive at `path` into `dir` (created if missing), safely
----(internals/specs/std-archive.md): a report `{entries, bytes, skipped}`, or
----nil, message, code (`"unsafe"` for an entry it refuses).
+--- Extracts the zip archive at `path` into `dir`, safely, and returns a report.
 ---
----```lua no-run
----local report = assert(zip.extract("pkg.zip", "out", {strip = 1}))
----```
----@param path string
----@param dir string
+--- The rules and the options are those of [`@std.archive`]'s `extract`: `dir` is
+--- created when it is missing, an entry that would leave it is refused with
+--- `unsafe`, and nothing is written through a link.
+---
+--- # Examples
+---
+--- ```lua
+--- local w = assert(zip.writer("release.zip"))
+--- assert(w:add("release/notes.txt", "Hello\n"))
+--- assert(w:finish())
+--- local report = assert(zip.extract("release.zip", "zip-out", { strip = 1 }))
+--- report.entries --> 1
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`: `unsafe`, `exists`, `too_long`, `invalid`,
+--- `truncated` or `unsupported`, as [`@std.archive`]'s `extract` does; and
+--- `not_found` when `path` does not exist.
+---
+--- # Raises
+---
+--- Raises if `path` or `dir` is not a string, or if `opts` has an unknown or wrong option.
+---@param path string the archive's path
+---@param dir string the destination; created when it is missing
 ---@param opts? std.archive.extract_options
----@return std.archive.report|nil
----@return string? message
----@return string? code
+---@return std.archive.report|nil report what was extracted
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function zip.extract(path, dir, opts)
   if type(path) ~= "string" then error("bad argument #1 to 'archive.zip.extract' (string expected)", 2) end
   if type(dir) ~= "string" then error("bad argument #2 to 'archive.zip.extract' (string expected)", 2) end
@@ -1102,17 +1476,35 @@ function zip.extract(path, dir, opts)
   return report, message, code
 end
 
----What the archive at `path` holds: its entries as plain tables, or nil,
----message, code.
+--- Returns the entries of the zip archive at `path` as plain tables.
 ---
----```lua no-run
----for _, e in ipairs(assert(zip.list("pkg.zip"))) do print(e.name, e.size) end
----```
----@param path string
----@param opts? {max?: integer|false, entries?: integer|false}
----@return std.archive.entry[]|nil
----@return string? message
----@return string? code
+--- Each table has the fields of `std.archive.entry`: `name`, `kind`, `size`,
+--- `mode`, `mtime`, and `link` for a link.
+---
+--- # Examples
+---
+--- ```lua
+--- local z = assert(zip.writer("list.zip"))
+--- assert(z:add("a.txt", "a"))
+--- assert(z:finish())
+--- local entries = assert(zip.list("list.zip"))
+--- entries[1].name --> "a.txt"
+--- entries[1].size --> 1
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`: `not_found` for a missing file, and the codes of
+--- [`open`] for a file that is not a readable zip archive.
+---
+--- # Raises
+---
+--- Raises if `path` is not a string.
+---@param path string the archive's path
+---@param opts? {max?: integer|false, entries?: integer|false} `max` (default 1 GiB) and `entries` (default 100 000); `false` for no limit
+---@return std.archive.entry[]|nil entries the entries, as plain tables
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function zip.list(path, opts)
   local r, message, code = zip.open(path, opts)
   if not r then return nil, message, code end

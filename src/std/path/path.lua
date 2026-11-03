@@ -1,11 +1,53 @@
--- @std.path: paths as strings, without touching the disk (internals/specs/
--- std-path.md). Go's path/filepath semantics (clean, join, rel) with
--- Node's rules for dot files and trailing slashes. `/` is the separator.
+-- Joins, splits and cleans paths as strings, without touching the disk.
+--
+-- A path is a string, and `/` is its only separator. No function reads a
+-- file or the working directory. To ask the disk, for example for the
+-- absolute path of a file, use [`@std.fs`].
+--
+-- Wrong argument types raise. [`relative`] is the only function that can
+-- fail: it returns `nil, message, code`.
+--
+-- # Examples
+--
+-- ```lua
+-- local path = require("@std.path")
+-- local config = path.join("app", "config", "../settings.toml")
+-- config --> "app/settings.toml"
+-- path.dirname(config) --> "app"
+-- path.with_ext(config, ".json") --> "app/settings.json"
+-- ```
+--
+-- # Topics
+--
+-- ## Building paths
+-- - [`join`]
+-- - [`normalize`]
+--
+-- ## Taking paths apart
+-- - [`split`]
+-- - [`dirname`]
+-- - [`basename`]
+-- - [`parts`]
+--
+-- ## Extensions
+-- - [`ext`]
+-- - [`stem`]
+-- - [`with_ext`]
+--
+-- ## Comparing paths
+-- - [`is_absolute`]
+-- - [`relative`]
+-- - [`starts_with`]
+--
+-- ## The separator
+-- - [`separator`]
+
+-- (Developer note: the spec is internals/specs/std-path.md.)
 
 ---@class std.path
 local path = {}
 
---- The path separator: `"/"`.
+--- The separator between the components of a path: `"/"`.
 path.separator = "/"
 
 local function check(n, func, value)
@@ -41,29 +83,48 @@ local function assemble(parts, absolute)
   return joined == "" and "." or joined
 end
 
---- Cleans a path lexically: collapses `//`, drops `.`, resolves `x/..`,
---- drops `..` right after the root and the trailing `/`. `""` is `"."`.
+--- Cleans a path by its text, without touching the disk.
+---
+--- Drops `.` components and repeated `/`, resolves `x/..` pairs and removes
+--- the trailing `/`. An empty result is `"."`. A `..` right after the root
+--- is dropped; a relative `..` that cannot be resolved stays.
+---
+--- # Examples
 ---
 --- ```lua
---- path.normalize("./a//b/../c/")  --> "a/c"
---- path.normalize("/../x")         --> "/x"
+--- path.normalize("./a//b/../c/") --> "a/c"
 --- ```
----@param p string
----@return string
+---
+--- With a `..` right after the root:
+---
+--- ```lua
+--- path.normalize("/../x") --> "/x"
+--- ```
+---@param p string the path to clean
+---@return string normalized the cleaned path
 function path.normalize(p)
   check(1, "normalize", p)
   return assemble(components(p))
 end
 
---- Joins the parts with `/` and normalizes the result. Empty parts are
---- ignored; an absolute part does not reset the result.
+--- Joins the parts with `/` and normalizes the result.
+---
+--- Empty parts are ignored, and `join()` is `"."`. An absolute part does
+--- not reset the result: `join("a", "/b")` is `"a/b"`.
+---
+--- # Examples
 ---
 --- ```lua
---- path.join("src", "lib", "../util.lua")  --> "src/util.lua"
---- path.join()                             --> "."
+--- path.join("src", "lib", "../util.lua") --> "src/util.lua"
 --- ```
----@param ... string
----@return string
+---
+--- With no parts:
+---
+--- ```lua
+--- path.join() --> "."
+--- ```
+---@param ... string the parts to join, in order
+---@return string joined the normalized result
 function path.join(...)
   local parts = {}
   for i = 1, select("#", ...) do
@@ -79,29 +140,48 @@ function path.join(...)
   return path.normalize(table.concat(parts, "/"))
 end
 
---- Splits after the last `/`: `dir .. base == p`.
+--- Splits a path after its last `/`.
+---
+--- Joining `dir` and `base` gives `p` back. Without a `/`, `dir` is `""`.
+---
+--- # Examples
 ---
 --- ```lua
---- path.split("a/b")   --> "a/", "b"
---- path.split("b")     --> "", "b"
+--- path.split("a/b") --> "a/", "b"
 --- ```
----@param p string
----@return string dir
----@return string base
+---
+--- Without a `/`, the directory is empty:
+---
+--- ```lua
+--- path.split("b") --> "", "b"
+--- ```
+---@param p string the path to split
+---@return string dir everything up to and including the last `/`
+---@return string base what follows the last `/`
 function path.split(p)
   check(1, "split", p)
   local dir = p:match("^(.*/)") or ""
   return dir, p:sub(#dir + 1)
 end
 
---- The normalized components; the first is `"/"` for an absolute path.
+--- Lists the normalized components of a path, first to last.
+---
+--- An absolute path starts with `"/"`. A path with no components, such as
+--- `"."`, gives an empty array.
+---
+--- # Examples
 ---
 --- ```lua
---- path.parts("/a/b")  --> {"/", "a", "b"}
---- path.parts(".")     --> {}
+--- path.parts("/a/b") --> {"/", "a", "b"}
 --- ```
----@param p string
----@return string[]
+---
+--- With no components:
+---
+--- ```lua
+--- path.parts(".") --> {}
+--- ```
+---@param p string the path to take apart
+---@return string[] parts the components; `"/"` first when absolute
 function path.parts(p)
   check(1, "parts", p)
   local parts, absolute = components(p)
@@ -120,15 +200,24 @@ local function trim(p)
   return trimmed
 end
 
---- The normalized directory of `p`: `"."` for a bare name, `"/"` for the
---- root. Trailing slashes are ignored.
+--- Returns the directory of a path, normalized.
+---
+--- `"."` for a bare name, and `"/"` for the root. Trailing slashes are
+--- ignored.
+---
+--- # Examples
 ---
 --- ```lua
---- path.dirname("/srv/app/main.lua")  --> "/srv/app"
---- path.dirname("a/b/")               --> "a"
+--- path.dirname("/srv/app/main.lua") --> "/srv/app"
 --- ```
----@param p string
----@return string
+---
+--- Trailing slashes are ignored:
+---
+--- ```lua
+--- path.dirname("a/b/") --> "a"
+--- ```
+---@param p string the path
+---@return string dir the normalized directory
 function path.dirname(p)
   check(1, "dirname", p)
   local trimmed = trim(p)
@@ -145,15 +234,23 @@ function path.dirname(p)
   return path.normalize(dir)
 end
 
---- The last component: `"/"` for the root, `"."` for `""`. Trailing
---- slashes are ignored.
+--- Returns the last component of a path.
+---
+--- `"/"` for the root, and `"."` for `""`. Trailing slashes are ignored.
+---
+--- # Examples
 ---
 --- ```lua
---- path.basename("/srv/app/main.lua")  --> "main.lua"
---- path.basename("x/")                 --> "x"
+--- path.basename("/srv/app/main.lua") --> "main.lua"
 --- ```
----@param p string
----@return string
+---
+--- Trailing slashes are ignored:
+---
+--- ```lua
+--- path.basename("x/") --> "x"
+--- ```
+---@param p string the path
+---@return string base the last component
 function path.basename(p)
   check(1, "basename", p)
   if p == "" then
@@ -178,43 +275,64 @@ local function ext_of(base)
   return base:sub(dot)
 end
 
---- The extension of the basename, from its last dot, or `""`. A leading
---- dot is not an extension.
+--- Returns the extension of a path, or `""`.
+---
+--- The extension is what follows the last dot of the basename. A leading
+--- dot is not an extension: `".bashrc"` has none. A dot at the end, as in
+--- `"a."`, gives `"."`.
+---
+--- # Examples
 ---
 --- ```lua
---- path.ext("archive.tar.gz")  --> ".gz"
---- path.ext(".bashrc")         --> ""
+--- path.ext("archive.tar.gz") --> ".gz"
 --- ```
----@param p string
----@return string
+---
+--- A leading dot is not an extension:
+---
+--- ```lua
+--- path.ext(".bashrc") --> ""
+--- ```
+---@param p string the path
+---@return string ext the extension with its dot, or `""`
 function path.ext(p)
   check(1, "ext", p)
   return ext_of(path.basename(p))
 end
 
---- The basename without its extension.
+--- Returns the basename of a path without its extension.
+---
+--- # Examples
 ---
 --- ```lua
---- path.stem("archive.tar.gz")  --> "archive.tar"
+--- path.stem("archive.tar.gz") --> "archive.tar"
 --- ```
----@param p string
----@return string
+---@param p string the path
+---@return string stem the basename without its extension
 function path.stem(p)
   check(1, "stem", p)
   local base = path.basename(p)
   return base:sub(1, #base - #ext_of(base))
 end
 
---- `p`, normalized, with its extension replaced by `ext` (with or without
---- the dot; `""` removes it).
+--- Returns `p`, normalized, with its extension replaced by `ext`.
+---
+--- A path with no extension gets one. `""` removes the extension.
+---
+--- # Examples
 ---
 --- ```lua
---- path.with_ext("a/b.tar.gz", ".zip")  --> "a/b.tar.zip"
---- path.with_ext("main.lua", "")        --> "main"
+--- path.with_ext("a/b.tar.gz", ".zip") --> "a/b.tar.zip"
 --- ```
----@param p string
----@param ext string
----@return string
+---
+--- The dot is optional, and `""` removes the extension:
+---
+--- ```lua
+--- path.with_ext("a/b", "lua") --> "a/b.lua"
+--- path.with_ext("main.lua", "") --> "main"
+--- ```
+---@param p string the path
+---@param ext string the extension to set, with or without its dot
+---@return string path the normalized path with the extension replaced
 function path.with_ext(p, ext)
   check(1, "with_ext", p)
   check(2, "with_ext", ext)
@@ -225,30 +343,54 @@ function path.with_ext(p, ext)
   return clean:sub(1, #clean - #ext_of(path.basename(clean))) .. ext
 end
 
---- Whether `p` starts with `/`.
+--- Returns `true` if a path starts with `/`.
+---
+--- # Examples
 ---
 --- ```lua
---- path.is_absolute("/etc")  --> true
+--- path.is_absolute("/etc") --> true
 --- ```
----@param p string
----@return boolean
+---
+--- A path without a leading `/` is relative:
+---
+--- ```lua
+--- path.is_absolute("./a") --> false
+--- ```
+---@param p string the path
+---@return boolean absolute whether the path starts with `/`
 function path.is_absolute(p)
   check(1, "is_absolute", p)
   return p:sub(1, 1) == "/"
 end
 
---- The path that leads from `base` to `target`, lexically. Both must be
---- absolute or both relative; otherwise, or when `base` has a `..` that
---- cannot be followed, `nil, message, "invalid"`.
+--- Returns the path that leads from `base` to `target`, both normalized.
+---
+--- Both paths must be absolute, or both relative. Fails when `base` has a
+--- `..` that `target` does not share: the directory it names is unknown.
+---
+--- # Examples
 ---
 --- ```lua
---- path.relative("/srv/app", "/srv/lib/x")  --> "../lib/x"
+--- path.relative("/srv/app", "/srv/lib/x") --> "../lib/x"
 --- ```
----@param base string
----@param target string
----@return string? relative
----@return string? err
----@return string? code
+---
+--- Paths that cannot be related fail:
+---
+--- ```lua
+--- local relative, message, code = path.relative("..", "a")
+--- code --> "invalid"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: one path is absolute and the other is not, or `base` has a `..` that `target` does not share.
+---@param base string the directory the path starts from
+---@param target string the path to reach
+---@return string? relative the path from `base` to `target`
+---@return string? message why the two paths cannot be related
+---@return string? code a stable code (see Errors)
 function path.relative(base, target)
   check(1, "relative", base)
   check(2, "relative", target)
@@ -277,16 +419,25 @@ function path.relative(base, target)
   return assemble(out, false)
 end
 
---- Whether `prefix` is `p` or one of its ancestors, by whole components
---- (both normalized).
+--- Returns `true` if `prefix` is `p` or one of its ancestors.
+---
+--- The comparison is by whole components: `"/srv2"` does not start with
+--- `"/srv"`.
+---
+--- # Examples
 ---
 --- ```lua
---- path.starts_with("/srv/app", "/srv")  --> true
---- path.starts_with("/srv2", "/srv")     --> false
+--- path.starts_with("/srv/app", "/srv") --> true
 --- ```
----@param p string
----@param prefix string
----@return boolean
+---
+--- Only whole components match:
+---
+--- ```lua
+--- path.starts_with("/srv2", "/srv") --> false
+--- ```
+---@param p string the path to test
+---@param prefix string the path that may be `p` or an ancestor of it
+---@return boolean starts whether `p` starts with `prefix`
 function path.starts_with(p, prefix)
   check(1, "starts_with", p)
   check(2, "starts_with", prefix)

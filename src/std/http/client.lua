@@ -1,7 +1,32 @@
--- @std.http.client: HTTP requests (internals/specs/std-http.md, "Client").
--- `client.fetch` for any request with the default client, `client.new` for
--- a configured one. HTTP/1.1 over @std.net and @std.tls, through the parts
--- in src/std/http/internal/ (the wire: h1.lua over the native core).
+-- Sends HTTP requests: one call with the default client, or a client with
+-- settings for many requests.
+--
+-- [`fetch`] sends a request with the default client, and [`new`] makes a
+-- configured client. A response body is read at once, or as a stream. Errors
+-- return `nil, message, code`, and a 4xx or 5xx status is a response, not an
+-- error.
+--
+-- # Examples
+--
+-- ```lua no-run
+-- local client = require("@std.http.client")
+-- local res, err, code = client.fetch("https://api.github.com/repos/lua/lua")
+-- if not res then print(err, code) return end
+-- print(res.status, res:json().stargazers_count)
+-- ```
+--
+-- # Topics
+--
+-- ## One request
+-- - [`fetch`]
+--
+-- ## Clients and sockets
+-- - [`new`]
+-- - [`websocket`]
+
+-- HTTP/1.1 over @std.net and @std.tls, through the parts in
+-- src/std/http/internal/ (the wire: h1.lua over the native core). The
+-- specification is internals/specs/std-http.md ("Client").
 
 local gzip = require("@std.compress.gzip")
 local zlib = require("@std.compress.zlib")
@@ -17,6 +42,14 @@ local time = require("@std.time")
 local tls = require("@std.tls")
 local url = require("@std.url")
 
+--- The table of the client module: its functions, and the clients they make.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local client = require("@std.http.client")
+--- local api = client.new({base_url = "https://api.example.com", timeout = 10})
+--- ```
 ---@class std.http.client_module
 local M = {}
 
@@ -50,15 +83,27 @@ end
 
 -- Responses -------------------------------------------------------------------------
 
----A response.
+--- A response: the status and the headers, and the body, read at once or streamed.
+---
+--- A response comes from [`fetch`]. A 4xx or 5xx status is a response too, so
+--- check `ok` or `status`, not only for `nil`.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local client = require("@std.http.client")
+--- local res = assert(client.fetch("https://example.com/"))
+--- local status = res.status --> 200
+--- local text = res:text() --> ...
+--- ```
 ---@class std.http.response
----@field status integer
----@field ok boolean 2xx
----@field headers std.http.headers
+---@field status integer the status code, such as 200
+---@field ok boolean whether the status is 2xx
+---@field headers std.http.headers the response headers
 ---@field url string the URL that answered (after redirects)
----@field redirected boolean
----@field version string "1.1"
----@field reason string
+---@field redirected boolean whether the response came after a redirect
+---@field version string the HTTP version, such as `"1.1"`
+---@field reason string the reason phrase, such as `OK`
 ---@field package _reader std.http.h1_reader
 ---@field package _received integer
 ---@field package _max integer?
@@ -140,10 +185,26 @@ function Response:_load()
   return self._body
 end
 
----The body, as received (decoded from its Content-Encoding).
----@return string? body
----@return string? message
----@return string? code
+--- Returns the body, as received and decoded from its `Content-Encoding`.
+---
+--- The body is read in full the first time, and kept after that. A streamed
+--- response has no body to read at once: use [`read`] or [`lines`] for it.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local client = require("@std.http.client")
+--- local res = assert(client.fetch("https://example.com/"))
+--- local html = assert(res:body())
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the body cannot be read, for example
+--- `too_long` past the client's `max_response_bytes`.
+---@return string? body the body, as bytes
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function Response:body()
   return self:_load()
 end
@@ -156,10 +217,23 @@ local function latin1(s)
   end))
 end
 
----The body as text in UTF-8 (a Latin-1 charset converted).
----@return string?
----@return string?
----@return string?
+--- Returns the body as UTF-8 text: a Latin-1 charset is converted.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local client = require("@std.http.client")
+--- local res = assert(client.fetch("https://example.com/"))
+--- local text = assert(res:text())
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the body cannot be read, as [`body`]
+--- reports it.
+---@return string? text the body as UTF-8 text
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function Response:text()
   local body, message, code = self:_load()
   if not body then return nil, message, code end
@@ -169,10 +243,23 @@ function Response:text()
   return body
 end
 
----The body decoded as JSON.
----@return any
----@return string?
----@return string?
+--- Returns the body decoded as JSON.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local client = require("@std.http.client")
+--- local res = assert(client.fetch("https://api.github.com/repos/lua/lua"))
+--- local stars = assert(res:json()).stargazers_count
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the body cannot be read, or when it is not
+--- JSON.
+---@return any value the decoded value
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function Response:json()
   local body, message, code = self:_load()
   if not body then return nil, message, code end
@@ -186,11 +273,26 @@ local function check_open(self, func)
   if self._body then error(("http.response:%s: the body was read whole"):format(func), 3) end
 end
 
----Up to `n` bytes of a streamed body (what has arrived), or nil at its end.
----@param n integer
----@return string?
----@return string?
----@return string?
+--- Returns up to `n` bytes of a streamed body: what has arrived, waiting for at
+--- least one byte.
+---
+--- It returns `nil` at the end of the body.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local client = require("@std.http.client")
+--- local res = assert(client.fetch("https://example.com/big", {stream = true}))
+--- local piece = res:read(4096)
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the body cannot be read.
+---@param n integer the most bytes to return
+---@return string? piece the bytes, or `nil` at the end of the body
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function Response:read(n)
   check_open(self, "read")
   if type(n) ~= "number" or n < 1 then bad("response:read", "a positive size expected") end
@@ -204,8 +306,19 @@ function Response:read(n)
   return buffer:sub(1, n)
 end
 
----The pieces of a streamed body, as they arrive (raises on an error).
----@return fun(): string?
+--- Returns an iterator over the pieces of a streamed body, as they arrive.
+---
+--- The iterator raises on an error, and it ends at the end of the body. In a
+--- task, call it by hand: Lua 5.1 cannot wait inside a `for` iterator.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local client = require("@std.http.client")
+--- local res = assert(client.fetch("https://example.com/big", {stream = true}))
+--- for piece in res:chunks() do io.write(piece) end
+--- ```
+---@return fun(): string? next a function that returns the next piece, or `nil` at the end
 function Response:chunks()
   check_open(self, "chunks")
   return function()
@@ -220,9 +333,20 @@ function Response:chunks()
   end
 end
 
----The lines of a streamed body, without "\n" or "\r\n" (raises on an
----error).
----@return fun(): string?
+--- Returns an iterator over the lines of a streamed body, without their `"\n"`
+--- or `"\r\n"`.
+---
+--- The iterator raises on an error. In a task, call it by hand: Lua 5.1 cannot
+--- wait inside a `for` iterator.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local client = require("@std.http.client")
+--- local res = assert(client.fetch("https://example.com/log", {stream = true}))
+--- for line in res:lines() do print(line) end
+--- ```
+---@return fun(): string? next a function that returns the next line, or `nil` at the end
 function Response:lines()
   check_open(self, "lines")
   local pending, ended = {}, false
@@ -276,21 +400,32 @@ local function next_line(self, max)
   end
 end
 
----The next server-sent event of a streamed text/event-stream response:
----`{event, data, id, retry}` (`event` "message" unless named; `id` the
----last one the stream set), nil at its end, or `nil, message, code`.
----An event larger than `opts.max` bytes (1 MiB) is `"too_long"`.
+--- Returns the next server-sent event of a streamed `text/event-stream` response.
 ---
----```lua no-run
----# local url ---@type any
----local res = assert(client.fetch(url, {stream = true}))
----local event = res:event()
----while event do print(event.event, event.data) event = res:event() end
----```
----@param opts? {max?: integer}
----@return {event: string, data: string, id: string?, retry: integer?}?
----@return string?
----@return string?
+--- The event is `{event, data, id, retry}`: `event` is `"message"` unless the
+--- stream names it, and `id` is the last one the stream set. It returns `nil`
+--- at the end of the stream.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local client = require("@std.http.client")
+--- local res = assert(client.fetch("https://example.com/events", {stream = true}))
+--- local event = res:event()
+--- while event do
+---   print(event.event, event.data)
+---   event = res:event()
+--- end
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when an event cannot be read, such as
+--- `too_long` for an event larger than `opts.max`.
+---@param opts? {max?: integer} the most bytes in one event, 1 MiB by default
+---@return {event: string, data: string, id: string?, retry: integer?}? event the next event, or `nil` at the end
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function Response:event(opts)
   check_open(self, "event")
   local max = opts and opts.max or 1024 * 1024
@@ -329,7 +464,15 @@ function Response:event(opts)
   end
 end
 
----Ends a streamed response before its end (the connection is not reused).
+--- Ends a streamed response before its end. The connection is not reused.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local client = require("@std.http.client")
+--- local res = assert(client.fetch("https://example.com/events", {stream = true}))
+--- res:close()
+--- ```
 function Response:close()
   if self._closed then return end
   self._closed = true
@@ -338,7 +481,16 @@ end
 
 -- Requests --------------------------------------------------------------------------
 
----A client.
+--- A client with settings for every request: a base URL, headers, timeouts,
+--- redirects, retries, cookies and a proxy.
+---
+--- # Examples
+---
+--- ```lua
+--- local client = require("@std.http.client")
+--- local api = client.new({base_url = "https://api.example.com", timeout = 10})
+--- api:close()
+--- ```
 ---@class std.http.client
 ---@field package base_url string?
 ---@field package headers std.http.headers?
@@ -1241,19 +1393,52 @@ local function fetch(self, u, opts, level)
   return logged(res)
 end
 
----Sends a request with this client's settings: a response, or `nil,
----message, code` (`not_found`, `refused`, `timeout`, `reset`,
----`certificate`, `tls`, `too_long`, `invalid`, `closed`).
+--- Sends a request with this client's settings, and returns its response.
+---
+--- A 4xx or 5xx status is a response, not an error. The request uses the
+--- client's `base_url`, `headers`, `query`, timeouts and cookie jar, and the
+--- options here add to them or replace them.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local client = require("@std.http.client")
+--- local api = client.new({base_url = "https://api.example.com"})
+--- local res, err, code = api:fetch("/v1/items", {query = {page = 2}})
+--- if res then print(res.status) end
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: the host name has no address.
+--- - `refused`: nothing listens on the port.
+--- - `timeout`: a timeout ran out.
+--- - `reset`: the server closed the connection.
+--- - `certificate`: the certificate is expired, untrusted, or names another host.
+--- - `tls`: the TLS handshake failed for another reason.
+--- - `too_long`: the response is larger than `max_response_bytes`.
+--- - `invalid`: the URL or an option is not valid.
+--- - `closed`: the connection closed before the response was complete.
 ---@param u string a URL, relative to `base_url` when the client has one
----@param opts? {method?: string, headers?: table, query?: table, body?: string|function|table, json?: any, form?: table, multipart?: table, timeout?: number, connect_timeout?: number, stream?: boolean, max_response_bytes?: integer|string, decompress?: boolean, tls?: table}
----@return std.http.response?
----@return string?
----@return string?
+---@param opts? {method?: string, headers?: table, query?: table, body?: string|function|table, json?: any, form?: table, multipart?: table, timeout?: number, connect_timeout?: number, stream?: boolean, max_response_bytes?: integer|string, decompress?: boolean, tls?: table} the request: its method, body and headers, and the settings to change for it
+---@return std.http.response? res the response
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function Client:fetch(u, opts)
   return fetch(self, u, opts, 2)
 end
 
----Closes the client's idle connections.
+--- Closes the client's idle connections.
+---
+--- # Examples
+---
+--- ```lua
+--- local client = require("@std.http.client")
+--- local api = client.new({base_url = "https://api.example.com"})
+--- api:close()
+--- ```
 function Client:close()
   for key, list in pairs(self.idle) do
     for _, entry in ipairs(list) do entry.conn:close() end
@@ -1265,17 +1450,26 @@ function Client:close()
   end
 end
 
----A client with settings for every request: `base_url`, `headers`,
----`query`, `timeout` (30 s: the whole request), `connect_timeout` (10 s),
----`max_response_bytes` (64 MiB), `decompress` (true), `tls` (@std.tls's
----client options), `unix` (a socket path every request goes to).
+--- Returns a client with settings for every request.
 ---
----```lua
----local github = client.new({base_url = "https://api.github.com", headers = {Accept = "application/vnd.github+json"}})
----local repo = assert(github:fetch("/repos/lua/lua")):json()
----```
----@param opts? {base_url?: string, headers?: table, query?: table, timeout?: number, connect_timeout?: number, max_response_bytes?: integer|string, decompress?: boolean, tls?: table, unix?: string}
----@return std.http.client
+--- The defaults are: `timeout` 30 seconds for the whole request,
+--- `connect_timeout` 10 seconds, `max_response_bytes` 64 MiB, and `decompress`
+--- on. `tls` takes the options of [`@std.tls`]'s client, and `unix` is a socket
+--- path that every request goes to.
+---
+--- # Examples
+---
+--- ```lua
+--- local github = client.new({base_url = "https://api.github.com", headers = {Accept = "application/vnd.github+json"}})
+--- github:close()
+--- ```
+---
+--- ```lua no-run
+--- # local github = client.new({base_url = "https://api.github.com"})
+--- local repo = assert(github:fetch("/repos/lua/lua")):json()
+--- ```
+---@param opts? {base_url?: string, headers?: table, query?: table, timeout?: number, connect_timeout?: number, max_response_bytes?: integer|string, decompress?: boolean, tls?: table, unix?: string} the settings: `base_url` is added to relative URLs
+---@return std.http.client client the new client
 function M.new(opts)
   opts = options.check(opts, NEW, "client.new")
   local self = setmetatable({
@@ -1358,24 +1552,33 @@ end
 
 local default
 
----A WebSocket connection to `u` (`ws://`, `wss://`, or `http(s)://`):
----the connection (`ws:send`, `ws:receive`, `ws:ping`, `ws:close`,
----`ws.protocol`), or `nil, message, code`. `opts.protocols` (offered, in
----order), `headers`, `origin`, `compress` (offer permessage-deflate),
----`max` (message bytes, 1 MiB), `timeout` (the handshake, 30 s), `tls`,
----`proxy`, `ping` (seconds; off by default).
+--- Opens a WebSocket connection to a URL, and returns the connection.
 ---
----```lua no-run
----local ws = assert(client.websocket("wss://example.com/chat", {protocols = {"chat.v1"}}))
----ws:send("hi")
----print(ws:receive({timeout = 5}))
----ws:close()
----```
----@param u string
----@param opts? {protocols?: string[], headers?: table, origin?: string, compress?: boolean, max?: integer|string, timeout?: number, tls?: table, proxy?: string|false, ping?: number}
----@return std.http.websocket?
----@return string?
----@return string?
+--- The URL is `ws://`, `wss://`, or `http(s)://`. The connection has the
+--- methods `send`, `receive`, `ping` and `close`, and the field `protocol`.
+--- The options are `protocols` (offered in order), `headers`, `origin`,
+--- `compress` (offers permessage-deflate), `max` (1 MiB for a message),
+--- `timeout` (for the handshake, 30 seconds), `tls`, `proxy` and `ping` (in
+--- seconds; off by default).
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local ws = assert(client.websocket("wss://example.com/chat", {protocols = {"chat.v1"}}))
+--- ws:send("hi")
+--- print(ws:receive({timeout = 5}))
+--- ws:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the handshake fails, with the codes of
+--- [`fetch`].
+---@param u string the URL of the WebSocket
+---@param opts? {protocols?: string[], headers?: table, origin?: string, compress?: boolean, max?: integer|string, timeout?: number, tls?: table, proxy?: string|false, ping?: number} the handshake's options
+---@return std.http.websocket? ws the connection
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function M.websocket(u, opts)
   local func = "client.websocket"
   opts = options.check(opts, {
@@ -1468,19 +1671,27 @@ function M.websocket(u, opts)
   return ws.new(conn, reader:rest(), "client", { max = max, deflate = agreed, protocol = protocol, ping = opts.ping })
 end
 
----Sends a request with the default client: a response, or `nil, message,
----code`. A 4xx or 5xx is a response (`res.ok` is false), not an error.
+--- Sends a request with the default client, and returns its response.
 ---
----```lua
----local res, err, code = client.fetch("https://api.github.com/repos/lua/lua")
----if not res then print(err, code) return end
----print(res.status, res:json().stargazers_count)
----```
----@param u string
----@param opts? {method?: string, headers?: table, query?: table, body?: string|function|table, json?: any, form?: table, multipart?: table, timeout?: number, connect_timeout?: number, stream?: boolean, max_response_bytes?: integer|string, decompress?: boolean, tls?: table}
----@return std.http.response?
----@return string?
----@return string?
+--- A 4xx or 5xx is a response (`res.ok` is false), not an error. The options
+--- are those of [`client:fetch`].
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local res, err, code = client.fetch("https://api.github.com/repos/lua/lua")
+--- if not res then print(err, code) return end
+--- print(res.status, res:json().stargazers_count)
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` with the codes of `Client:fetch`.
+---@param u string the URL to request
+---@param opts? {method?: string, headers?: table, query?: table, body?: string|function|table, json?: any, form?: table, multipart?: table, timeout?: number, connect_timeout?: number, stream?: boolean, max_response_bytes?: integer|string, decompress?: boolean, tls?: table} the request: its method, body and headers, and the settings to change for it
+---@return std.http.response? res the response
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function M.fetch(u, opts)
   default = default or M.new()
   return fetch(default, u, opts, 2)

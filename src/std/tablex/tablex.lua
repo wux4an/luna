@@ -1,6 +1,69 @@
--- @std.tablex: table helpers (internals/specs/std-tablex.md). Functions return
--- new tables and never change their arguments (except `set`); a "list" is
--- a table with keys exactly 1..n.
+-- Helpers for tables: keys and values, functional operations over lists and
+-- maps, deep copies and equality, merging, slicing, grouping and a stable
+-- sort.
+--
+-- A list is a table whose keys are exactly 1 to n; any other table is a map.
+-- Functions return tables of their own and never change their arguments, except
+-- [`set`]. An argument of the wrong type raises.
+--
+-- # Examples
+--
+-- ```lua
+-- local people = {
+--   { name = "Ana", age = 30, city = "Lima" },
+--   { name = "Bo", age = 25, city = "Quito" },
+-- }
+-- tablex.map(tablex.sort_by(people, "age"), function(p) return p.name end) --> {"Bo", "Ana"}
+-- ```
+--
+-- # Topics
+--
+-- ## Keys and values
+-- - [`keys`]
+-- - [`values`]
+-- - [`items`]
+-- - [`size`]
+-- - [`is_empty`]
+-- - [`is_list`]
+--
+-- ## Functional operations
+-- - [`map`]
+-- - [`filter`]
+-- - [`reduce`]
+-- - [`find`]
+-- - [`any`]
+-- - [`all`]
+-- - [`count`]
+--
+-- ## Copying and comparing
+-- - [`copy`]
+-- - [`equal`]
+-- - [`merge`]
+-- - [`deep_merge`]
+--
+-- ## Lists
+-- - [`slice`]
+-- - [`reverse`]
+-- - [`flatten`]
+-- - [`unique`]
+-- - [`zip`]
+-- - [`chunk`]
+-- - [`partition`]
+--
+-- ## Grouping and sorting
+-- - [`group_by`]
+-- - [`index_by`]
+-- - [`count_by`]
+-- - [`sort_by`]
+--
+-- ## Maps and paths
+-- - [`invert`]
+-- - [`pick`]
+-- - [`omit`]
+-- - [`get`]
+-- - [`set`]
+
+-- (Developer notes: a Lua module with no native core; internals/specs/std-tablex.md.)
 
 ---@class std.tablex
 local tablex = {}
@@ -45,14 +108,25 @@ local function key_less(a, b)
   return tostring(a) < tostring(b)
 end
 
---- The keys of a table, sorted: numbers, then strings, then booleans,
---- then others.
+--- Returns the keys of `t`, sorted: numbers, then strings, then booleans,
+--- then the other keys.
+---
+--- # Examples
 ---
 --- ```lua
---- tablex.keys({b = 1, a = 2})   --> {"a", "b"}
+--- tablex.keys({ b = 1, a = 2 }) --> {"a", "b"}
+--- tablex.keys({ "x", "y", extra = true }) --> {1, 2, "extra"}
 --- ```
----@param t table
----@return any[]
+---
+--- # Raises
+---
+--- Raises if `t` is not a table.
+---
+--- ```lua should-raise
+--- tablex.keys("ab")
+--- ```
+---@param t table the table to read
+---@return any[] keys the keys, in order
 function tablex.keys(t)
   check_table(t, 1, "keys")
   local keys = {}
@@ -61,9 +135,15 @@ function tablex.keys(t)
   return keys
 end
 
---- The values, in the order of `keys`.
----@param t table
----@return any[]
+--- Returns the values of `t`, in the order of [`keys`].
+---
+--- # Examples
+---
+--- ```lua
+--- tablex.values({ b = 1, a = 2 }) --> {2, 1}
+--- ```
+---@param t table the table to read
+---@return any[] values the values, in the order of the keys
 function tablex.values(t)
   check_table(t, 1, "values")
   local out = {}
@@ -71,9 +151,15 @@ function tablex.values(t)
   return out
 end
 
---- `{key, value}` pairs, in the order of `keys`.
----@param t table
----@return {[1]: any, [2]: any}[]
+--- Returns the `{key, value}` pairs of `t`, in the order of [`keys`].
+---
+--- # Examples
+---
+--- ```lua
+--- tablex.items({ b = 1, a = 2 }) --> {{"a", 2}, {"b", 1}}
+--- ```
+---@param t table the table to read
+---@return {[1]: any, [2]: any}[] items the pairs, in the order of the keys
 function tablex.items(t)
   check_table(t, 1, "items")
   local out = {}
@@ -81,9 +167,15 @@ function tablex.items(t)
   return out
 end
 
---- The number of keys.
----@param t table
----@return integer
+--- Returns the number of keys in `t`.
+---
+--- # Examples
+---
+--- ```lua
+--- tablex.size({ 1, 2, x = 3 }) --> 3
+--- ```
+---@param t table the table to count
+---@return integer count the number of keys
 function tablex.size(t)
   check_table(t, 1, "size")
   local n = 0
@@ -91,16 +183,31 @@ function tablex.size(t)
   return n
 end
 
---- Whether the table has no keys.
----@param t table
+--- Returns `true` if `t` has no keys.
+---
+--- # Examples
+---
+--- ```lua
+--- tablex.is_empty({}) --> true
+--- tablex.is_empty({ false }) --> false
+--- ```
+---@param t table the table to test
 ---@return boolean
 function tablex.is_empty(t)
   check_table(t, 1, "is_empty")
   return next(t) == nil
 end
 
---- Whether the keys are exactly 1..n (an empty table is a list).
----@param t table
+--- Returns `true` if the keys of `t` are exactly 1 to n. An empty table is a list.
+---
+--- # Examples
+---
+--- ```lua
+--- tablex.is_list({ "a", "b" }) --> true
+--- tablex.is_list({ a = 1 }) --> false
+--- tablex.is_list({}) --> true
+--- ```
+---@param t table the table to test
 ---@return boolean
 function tablex.is_list(t)
   check_table(t, 1, "is_list")
@@ -117,15 +224,26 @@ end
 
 -- --- functional -----------------------------------------------------------------
 
---- Applies `fn(value, key)`: a list gives a list, a map a map with the
---- same keys.
+--- Applies `fn(value, key)` to each entry. A list gives a list, and a map gives
+--- a map with the same keys.
+---
+--- # Examples
 ---
 --- ```lua
---- tablex.map({1, 2, 3}, function(x) return x * 2 end)   --> {2, 4, 6}
+--- tablex.map({ 1, 2, 3 }, function(x) return x * 2 end) --> {2, 4, 6}
+--- tablex.map({ a = 1 }, function(v, k) return k .. v end) --> {a = "a1"}
 --- ```
----@param t table
----@param fn fun(value: any, key: any): any
----@return table
+---
+--- # Raises
+---
+--- Raises if `fn` is not a function.
+---
+--- ```lua should-raise
+--- tablex.map({ 1 }, 1)
+--- ```
+---@param t table the table to map
+---@param fn fun(value: any, key: any): any the function applied to each entry
+---@return table mapped the table with the results
 function tablex.map(t, fn)
   check_table(t, 1, "map")
   check_function(fn, 2, "map")
@@ -138,11 +256,18 @@ function tablex.map(t, fn)
   return out
 end
 
---- The entries where `fn(value, key)` is true: a list gives a list (in
---- order), a map a map.
----@param t table
----@param fn fun(value: any, key: any): any
----@return table
+--- Keeps the entries where `fn(value, key)` is true. A list gives a list, in
+--- order, and a map gives a map.
+---
+--- # Examples
+---
+--- ```lua
+--- tablex.filter({ 1, 2, 3, 4 }, function(x) return x % 2 == 0 end) --> {2, 4}
+--- tablex.filter({ a = 1, b = 2 }, function(v) return v > 1 end) --> {b = 2}
+--- ```
+---@param t table the table to filter
+---@param fn fun(value: any, key: any): any the test of each entry
+---@return table kept the entries that pass the test
 function tablex.filter(t, fn)
   check_table(t, 1, "filter")
   check_function(fn, 2, "filter")
@@ -170,16 +295,27 @@ local function ordered(t)
   return tablex.keys(t)
 end
 
---- Folds the values (in key order) with `fn(acc, value, key)`. Without
---- `init`, the first value starts; an empty table then raises.
+--- Folds the values, in key order, with `fn(acc, value, key)`. Without `init`,
+--- the first value starts the fold, and an empty table raises.
+---
+--- # Examples
 ---
 --- ```lua
---- tablex.reduce({1, 2, 3}, function(acc, x) return acc + x end, 0)   --> 6
+--- tablex.reduce({ 1, 2, 3 }, function(acc, x) return acc + x end, 0) --> 6
+--- tablex.reduce({ 1, 2, 3 }, function(acc, x) return acc * x end) --> 6
 --- ```
----@param t table
----@param fn fun(acc: any, value: any, key: any): any
----@param init? any
----@return any
+---
+--- # Raises
+---
+--- Raises if `t` is empty and `init` is not given.
+---
+--- ```lua should-raise
+--- tablex.reduce({}, function(acc, x) return acc + x end)
+--- ```
+---@param t table the table to fold
+---@param fn fun(acc: any, value: any, key: any): any the function that combines the accumulator and an entry
+---@param init? any the starting value; the first value of `t` when omitted
+---@return any acc the folded value
 function tablex.reduce(t, fn, init)
   check_table(t, 1, "reduce")
   check_function(fn, 2, "reduce")
@@ -193,12 +329,20 @@ function tablex.reduce(t, fn, init)
   return acc
 end
 
---- The first value (in key order) where `fn(value, key)` is true, and its
---- key.
----@param t table
----@param fn fun(value: any, key: any): any
----@return any value
----@return any key
+--- Returns the first value, in key order, where `fn(value, key)` is true, and
+--- its key. Returns `nil` when no entry passes.
+---
+--- # Examples
+---
+--- ```lua
+--- local value, key = tablex.find({ 5, 8, 9 }, function(x) return x % 2 == 0 end)
+--- value --> 8
+--- key --> 2
+--- ```
+---@param t table the table to search
+---@param fn fun(value: any, key: any): any the test of each entry
+---@return any value the value found
+---@return any key the key of the value
 function tablex.find(t, fn)
   check_table(t, 1, "find")
   check_function(fn, 2, "find")
@@ -208,9 +352,16 @@ function tablex.find(t, fn)
   return nil
 end
 
---- Whether `fn(value, key)` is true for some entry.
----@param t table
----@param fn fun(value: any, key: any): any
+--- Returns `true` if `fn(value, key)` is true for some entry.
+---
+--- # Examples
+---
+--- ```lua
+--- tablex.any({ 1, 2 }, function(x) return x > 1 end) --> true
+--- tablex.any({}, function() return true end) --> false
+--- ```
+---@param t table the table to test
+---@param fn fun(value: any, key: any): any the test of each entry
 ---@return boolean
 function tablex.any(t, fn)
   check_table(t, 1, "any")
@@ -221,9 +372,17 @@ function tablex.any(t, fn)
   return false
 end
 
---- Whether `fn(value, key)` is true for every entry.
----@param t table
----@param fn fun(value: any, key: any): any
+--- Returns `true` if `fn(value, key)` is true for every entry. An empty table
+--- gives `true`.
+---
+--- # Examples
+---
+--- ```lua
+--- tablex.all({ 2, 4 }, function(x) return x % 2 == 0 end) --> true
+--- tablex.all({}, function() return false end) --> true
+--- ```
+---@param t table the table to test
+---@param fn fun(value: any, key: any): any the test of each entry
 ---@return boolean
 function tablex.all(t, fn)
   check_table(t, 1, "all")
@@ -234,10 +393,16 @@ function tablex.all(t, fn)
   return true
 end
 
---- The number of entries where `fn(value, key)` is true.
----@param t table
----@param fn fun(value: any, key: any): any
----@return integer
+--- Returns how many entries `fn(value, key)` is true for.
+---
+--- # Examples
+---
+--- ```lua
+--- tablex.count({ 1, 2, 3, 4 }, function(x) return x > 2 end) --> 2
+--- ```
+---@param t table the table to count in
+---@param fn fun(value: any, key: any): any the test of each entry
+---@return integer count the entries that pass the test
 function tablex.count(t, fn)
   check_table(t, 1, "count")
   check_function(fn, 2, "count")
@@ -250,19 +415,38 @@ end
 
 -- --- copy, equal, merge --------------------------------------------------------
 
---- A copy: shallow, or `opts.deep` (shared tables and cycles are kept as
---- in the original); `opts.metatables` copies metatables too (shared,
---- not copied).
+--- Returns a copy of `t`: shallow, or deep with `opts.deep`.
+---
+--- With `deep`, a table shared inside `t` is copied once, so the copy keeps
+--- the sharing and any cycle. With `metatables`, the copy gets the same
+--- metatable, which is shared, not copied.
+---
+--- # Examples
 ---
 --- ```lua
---- # local config = {server = {tls = {cert = "cert.pem"}}}
---- # local people = {{name = "Ana", age = 30, city = "Lima"}, {name = "Bo", age = 25, city = "Quito"}}
---- # local defaults, overrides = {a = {b = 1, c = 2}}, {a = {c = 3}}
---- local copy = tablex.copy(config, {deep = true})
+--- local config = { server = { port = 8080 } }
+--- local copy = tablex.copy(config, { deep = true })
+--- copy.server.port = 9090
+--- config.server.port --> 8080
 --- ```
----@param t table
----@param opts? {deep?: boolean, metatables?: boolean}
----@return table
+---
+--- Without `deep`, the nested tables are shared:
+---
+--- ```lua
+--- local config = { server = { port = 8080 } }
+--- tablex.copy(config).server == config.server --> true
+--- ```
+---
+--- # Raises
+---
+--- Raises if `t` is not a table.
+---
+--- ```lua should-raise
+--- tablex.copy(1)
+--- ```
+---@param t table the table to copy
+---@param opts? {deep?: boolean, metatables?: boolean} `deep`: copies nested tables too; `metatables`: gives the copy the same metatable; both default to `false`
+---@return table copy the copy
 function tablex.copy(t, opts)
   check_table(t, 1, "copy")
   local deep = opts and opts.deep
@@ -283,14 +467,20 @@ function tablex.copy(t, opts)
   return copy(t)
 end
 
---- Deep equality: the same keys with equal values, cycles handled,
---- metatables ignored, NaN equal to NaN.
+--- Returns `true` if `a` and `b` are deeply equal: the same keys with equal
+--- values.
+---
+--- Cycles are handled, metatables are ignored, and `NaN` equals `NaN`.
+---
+--- # Examples
 ---
 --- ```lua
---- tablex.equal({a = {1}}, {a = {1}})   --> true
+--- tablex.equal({ a = { 1 } }, { a = { 1 } }) --> true
+--- tablex.equal({ 1 }, { 1, 2 }) --> false
+--- tablex.equal(0 / 0, 0 / 0) --> true
 --- ```
----@param a any
----@param b any
+---@param a any the first value
+---@param b any the second value
 ---@return boolean
 function tablex.equal(a, b)
   local seen = {}
@@ -313,7 +503,7 @@ function tablex.equal(a, b)
   return equal(a, b)
 end
 
--- Merges the tables of `...` into a new one; `deep` merges nested maps.
+-- Merges the tables of `...` into one table; `deep` merges nested maps.
 local function merge(func, deep, ...)
   local function merge_into(dst, src)
     for k, v in pairs(src) do
@@ -338,45 +528,75 @@ local function merge(func, deep, ...)
   return out
 end
 
---- A new table with the entries of every argument, later ones winning
---- (nested tables are copied, not shared).
+--- Returns a table with the entries of every argument. Later tables win.
+---
+--- Nested tables are copied, not shared.
+---
+--- # Examples
 ---
 --- ```lua
---- tablex.merge({a = 1}, {b = 2})   --> {a = 1, b = 2}
+--- tablex.merge({ a = 1 }, { b = 2 }) --> {a = 1, b = 2}
+--- tablex.merge({ a = 1 }, { a = 2 }).a --> 2
 --- ```
----@param ... table
----@return table
+---
+--- # Raises
+---
+--- Raises if an argument is not a table.
+---
+--- ```lua should-raise
+--- tablex.merge({}, 1)
+--- ```
+---@param ... table the tables to merge, the later ones winning
+---@return table merged the table with the entries of all of them
 function tablex.merge(...)
   return merge("merge", false, ...)
 end
 
---- Like `merge`, but nested maps are merged too (lists and other values
---- are replaced).
+--- Returns a table like [`merge`], but nested maps are merged too. Lists
+--- and other values are replaced.
+---
+--- # Examples
 ---
 --- ```lua
---- # local config = {server = {tls = {cert = "cert.pem"}}}
---- # local people = {{name = "Ana", age = 30, city = "Lima"}, {name = "Bo", age = 25, city = "Quito"}}
---- # local defaults, overrides = {a = {b = 1, c = 2}}, {a = {c = 3}}
---- tablex.deep_merge(defaults, overrides)
+--- local defaults = { server = { host = "localhost", port = 8080 } }
+--- local merged = tablex.deep_merge(defaults, { server = { port = 9090 } })
+--- merged.server --> {host = "localhost", port = 9090}
 --- ```
----@param ... table
----@return table
+---
+--- A list is replaced, not merged:
+---
+--- ```lua
+--- tablex.deep_merge({ tags = { "a", "b" } }, { tags = { "c" } }).tags --> {"c"}
+--- ```
+---
+--- # Raises
+---
+--- Raises if an argument is not a table.
+---
+--- ```lua should-raise
+--- tablex.deep_merge({}, "x")
+--- ```
+---@param ... table the tables to merge, the later ones winning
+---@return table merged the table with the entries of all of them
 function tablex.deep_merge(...)
   return merge("deep_merge", true, ...)
 end
 
 -- --- lists ------------------------------------------------------------------
 
---- Items `i` to `j` (default the end); negative indexes count from the
---- end.
+--- Returns the items from `i` to `j`. `j` defaults to the end. Negative
+--- indexes count from the end.
+---
+--- # Examples
 ---
 --- ```lua
---- tablex.slice({1, 2, 3, 4}, 2, -2)   --> {2, 3}
+--- tablex.slice({ 1, 2, 3, 4 }, 2, -2) --> {2, 3}
+--- tablex.slice({ 1, 2, 3 }, 2) --> {2, 3}
 --- ```
----@param list any[]
----@param i integer
----@param j? integer
----@return any[]
+---@param list any[] the list to slice
+---@param i integer the first index
+---@param j? integer the last index; the end of the list when omitted
+---@return any[] items the items from `i` to `j`
 function tablex.slice(list, i, j)
   check_table(list, 1, "slice")
   local n = #list
@@ -391,9 +611,15 @@ function tablex.slice(list, i, j)
   return out
 end
 
---- The items in reverse order.
----@param list any[]
----@return any[]
+--- Returns the items in reverse order.
+---
+--- # Examples
+---
+--- ```lua
+--- tablex.reverse({ 1, 2, 3 }) --> {3, 2, 1}
+--- ```
+---@param list any[] the list to reverse
+---@return any[] items the items, last first
 function tablex.reverse(list)
   check_table(list, 1, "reverse")
   local out, n = {}, #list
@@ -401,14 +627,17 @@ function tablex.reverse(list)
   return out
 end
 
---- Nested lists made flat, all levels or `depth` of them.
+--- Returns the nested lists of `list` made flat: all levels, or `depth` levels.
+---
+--- # Examples
 ---
 --- ```lua
---- tablex.flatten({1, {2, {3}}})   --> {1, 2, 3}
+--- tablex.flatten({ 1, { 2, { 3 } } }) --> {1, 2, 3}
+--- tablex.flatten({ 1, { 2, { 3 } } }, 1) --> {1, 2, {3}}
 --- ```
----@param list any[]
----@param depth? integer
----@return any[]
+---@param list any[] the list to flatten
+---@param depth? integer how many levels to flatten; all of them when omitted
+---@return any[] items the flat list
 function tablex.flatten(list, depth)
   check_table(list, 1, "flatten")
   local out = {}
@@ -426,11 +655,27 @@ function tablex.flatten(list, depth)
   return out
 end
 
---- The items without repeats (by value, or by `key`: a field name or a
---- function), first occurrence kept.
----@param list any[]
----@param key? string|fun(item: any): any
----@return any[]
+--- Returns the items without repeats, keeping the first occurrence.
+---
+--- Items are compared by value, or by `key`: a field name or a function.
+---
+--- # Examples
+---
+--- ```lua
+--- tablex.unique({ 1, 2, 1, 3 }) --> {1, 2, 3}
+--- #tablex.unique({ { id = 1 }, { id = 1 }, { id = 2 } }, "id") --> 2
+--- ```
+---
+--- # Raises
+---
+--- Raises if `key` is neither a field name nor a function.
+---
+--- ```lua should-raise
+--- tablex.unique({ 1 }, true)
+--- ```
+---@param list any[] the list to read
+---@param key? string|fun(item: any): any the field name, or the function, that gives the key of an item
+---@return any[] items the items without repeats
 function tablex.unique(list, key)
   check_table(list, 1, "unique")
   local get = key_of(key, 2, "unique")
@@ -446,13 +691,25 @@ function tablex.unique(list, key)
   return out
 end
 
---- Lists of the items at each position, as long as the shortest list.
+--- Returns rows that pair the items at each position, as long as the shortest
+--- list.
+---
+--- # Examples
 ---
 --- ```lua
---- tablex.zip({1, 2}, {"a", "b"})   --> {{1, "a"}, {2, "b"}}
+--- tablex.zip({ 1, 2 }, { "a", "b" }) --> {{1, "a"}, {2, "b"}}
+--- tablex.zip({ 1, 2, 3 }, { "a" }) --> {{1, "a"}}
 --- ```
----@param ... any[]
----@return any[][]
+---
+--- # Raises
+---
+--- Raises if an argument is not a table.
+---
+--- ```lua should-raise
+--- tablex.zip({ 1 }, 2)
+--- ```
+---@param ... any[] the lists to pair
+---@return any[][] rows one row per position
 function tablex.zip(...)
   local lists = { ... }
   local n = math.huge
@@ -470,10 +727,24 @@ function tablex.zip(...)
   return out
 end
 
---- The items in lists of `n` (the last may be shorter).
----@param list any[]
----@param n integer
----@return any[][]
+--- Returns the items in lists of `n` items each. The last list may be shorter.
+---
+--- # Examples
+---
+--- ```lua
+--- tablex.chunk({ 1, 2, 3 }, 2) --> {{1, 2}, {3}}
+--- ```
+---
+--- # Raises
+---
+--- Raises if `n` is not a positive integer.
+---
+--- ```lua should-raise
+--- tablex.chunk({ 1 }, 0)
+--- ```
+---@param list any[] the list to split
+---@param n integer the number of items in each list
+---@return any[][] chunks the lists, in order
 function tablex.chunk(list, n)
   check_table(list, 1, "chunk")
   if type(n) ~= "number" or n < 1 or n ~= math.floor(n) then
@@ -484,11 +755,19 @@ function tablex.chunk(list, n)
   return out
 end
 
---- Two lists: the items where `fn(item)` is true, and the others.
----@param list any[]
----@param fn fun(item: any, index: integer): any
----@return any[] yes
----@return any[] no
+--- Returns two lists: the items where `fn(item, index)` is true, and the others.
+---
+--- # Examples
+---
+--- ```lua
+--- local big, small = tablex.partition({ 1, 2, 3 }, function(x) return x > 1 end)
+--- big --> {2, 3}
+--- small --> {1}
+--- ```
+---@param list any[] the list to split
+---@param fn fun(item: any, index: integer): any the test of each item
+---@return any[] yes the items where the test is true
+---@return any[] no the other items
 function tablex.partition(list, fn)
   check_table(list, 1, "partition")
   check_function(fn, 2, "partition")
@@ -500,18 +779,30 @@ function tablex.partition(list, fn)
   return yes, no
 end
 
---- The items grouped by `key` (a field name or a function), each group in
---- order.
+--- Groups the items by `key`: a field name or a function. Each group keeps the
+--- order of the items.
+---
+--- # Examples
 ---
 --- ```lua
---- # local config = {server = {tls = {cert = "cert.pem"}}}
---- # local people = {{name = "Ana", age = 30, city = "Lima"}, {name = "Bo", age = 25, city = "Quito"}}
---- # local defaults, overrides = {a = {b = 1, c = 2}}, {a = {c = 3}}
---- tablex.group_by(people, "city")   --> {Lima = {…}, Quito = {…}}
+--- local people = {
+---  { name = "Ana", city = "Lima" },
+---  { name = "Bo", city = "Quito" },
+---  { name = "Cy", city = "Lima" },
+--- }
+--- #tablex.group_by(people, "city").Lima --> 2
 --- ```
----@param list any[]
----@param key string|fun(item: any): any
----@return table<any, any[]>
+---
+--- # Raises
+---
+--- Raises if `key` is neither a field name nor a function.
+---
+--- ```lua should-raise
+--- tablex.group_by({}, true)
+--- ```
+---@param list any[] the items to group
+---@param key string|fun(item: any): any the field name, or the function, that gives the key of an item
+---@return table<any, any[]> groups the groups, by key
 function tablex.group_by(list, key)
   check_table(list, 1, "group_by")
   local get = key_of(key, 2, "group_by")
@@ -528,10 +819,17 @@ function tablex.group_by(list, key)
   return out
 end
 
---- The items by `key`; for repeated keys the last wins.
----@param list any[]
----@param key string|fun(item: any): any
----@return table<any, any>
+--- Returns the items by `key`. For a key that repeats, the last item wins.
+---
+--- # Examples
+---
+--- ```lua
+--- local people = { { name = "Ana", city = "Lima" }, { name = "Bo", city = "Quito" } }
+--- tablex.index_by(people, "name").Bo.city --> "Quito"
+--- ```
+---@param list any[] the items to index
+---@param key string|fun(item: any): any the field name, or the function, that gives the key of an item
+---@return table<any, any> index the items, by key
 function tablex.index_by(list, key)
   check_table(list, 1, "index_by")
   local get = key_of(key, 2, "index_by")
@@ -540,10 +838,17 @@ function tablex.index_by(list, key)
   return out
 end
 
---- How many items have each `key`.
----@param list any[]
----@param key string|fun(item: any): any
----@return table<any, integer>
+--- Returns how many items have each `key`.
+---
+--- # Examples
+---
+--- ```lua
+--- local people = { { city = "Lima" }, { city = "Quito" }, { city = "Lima" } }
+--- tablex.count_by(people, "city").Lima --> 2
+--- ```
+---@param list any[] the items to count
+---@param key string|fun(item: any): any the field name, or the function, that gives the key of an item
+---@return table<any, integer> counts the number of items for each key
 function tablex.count_by(list, key)
   check_table(list, 1, "count_by")
   local get = key_of(key, 2, "count_by")
@@ -555,20 +860,31 @@ function tablex.count_by(list, key)
   return out
 end
 
---- A new list sorted by `key` (a field name or a function), stable: items
---- with equal keys keep their order. `opts.reverse` sorts descending
---- (still stable).
+--- Returns a list sorted by `key`: a field name or a function. The sort is
+--- stable: items with equal keys keep their order.
+---
+--- With `reverse`, the list is sorted from the largest key down, and the order
+--- of equal keys is still kept.
+---
+--- # Examples
 ---
 --- ```lua
---- # local config = {server = {tls = {cert = "cert.pem"}}}
---- # local people = {{name = "Ana", age = 30, city = "Lima"}, {name = "Bo", age = 25, city = "Quito"}}
---- # local defaults, overrides = {a = {b = 1, c = 2}}, {a = {c = 3}}
---- tablex.sort_by(people, "age")
+--- local people = { { name = "Ana", age = 30 }, { name = "Bo", age = 25 } }
+--- tablex.sort_by(people, "age")[1].name --> "Bo"
+--- tablex.sort_by(people, "age", { reverse = true })[1].name --> "Ana"
 --- ```
----@param list any[]
----@param key string|fun(item: any): any
----@param opts? {reverse?: boolean}
----@return any[]
+---
+--- # Raises
+---
+--- Raises if `key` is neither a field name nor a function.
+---
+--- ```lua should-raise
+--- tablex.sort_by({}, {})
+--- ```
+---@param list any[] the items to sort
+---@param key string|fun(item: any): any the field name, or the function, that gives the key of an item
+---@param opts? {reverse?: boolean} `reverse`: sorts from the largest key down; default `false`
+---@return any[] sorted a list with the same items
 function tablex.sort_by(list, key, opts)
   check_table(list, 1, "sort_by")
   local get = key_of(key, 2, "sort_by")
@@ -611,9 +927,15 @@ end
 
 -- --- maps and paths -------------------------------------------------------------
 
---- Values become keys and keys values.
----@param t table
----@return table
+--- Returns a table with the values of `t` as keys and its keys as values.
+---
+--- # Examples
+---
+--- ```lua
+--- tablex.invert({ a = "x", b = "y" }) --> {x = "a", y = "b"}
+--- ```
+---@param t table the table to invert
+---@return table inverted the table with keys and values swapped
 function tablex.invert(t)
   check_table(t, 1, "invert")
   local out = {}
@@ -621,10 +943,25 @@ function tablex.invert(t)
   return out
 end
 
---- Only the given keys (those present).
----@param t table
----@param keys any[]
----@return table
+--- Returns a table with the entries of `t` whose keys are in `keys`. Keys that
+--- `t` lacks are not added.
+---
+--- # Examples
+---
+--- ```lua
+--- tablex.pick({ a = 1, b = 2, c = 3 }, { "a", "c", "z" }) --> {a = 1, c = 3}
+--- ```
+---
+--- # Raises
+---
+--- Raises if `keys` is not a table.
+---
+--- ```lua should-raise
+--- tablex.pick({}, "a")
+--- ```
+---@param t table the table to read
+---@param keys any[] the keys to keep
+---@return table picked the table with the entries picked
 function tablex.pick(t, keys)
   check_table(t, 1, "pick")
   check_table(keys, 2, "pick")
@@ -633,10 +970,24 @@ function tablex.pick(t, keys)
   return out
 end
 
---- Every key but the given ones.
----@param t table
----@param keys any[]
----@return table
+--- Returns a table with every entry of `t` except those whose keys are in `keys`.
+---
+--- # Examples
+---
+--- ```lua
+--- tablex.omit({ a = 1, b = 2, c = 3 }, { "b" }) --> {a = 1, c = 3}
+--- ```
+---
+--- # Raises
+---
+--- Raises if `keys` is not a table.
+---
+--- ```lua should-raise
+--- tablex.omit({}, "a")
+--- ```
+---@param t table the table to read
+---@param keys any[] the keys to leave out
+---@return table kept the table with the other entries
 function tablex.omit(t, keys)
   check_table(t, 1, "omit")
   check_table(keys, 2, "omit")
@@ -659,18 +1010,30 @@ local function split_path(path, n, func)
   return keys
 end
 
---- The value at a path (`"a.b.c"`, numbers as indexes, or a list of
---- keys), or `nil` when a step is missing.
+--- Returns the value at `path`, or `nil` when a step of the path is missing.
+---
+--- A path is a string such as `"a.b.c"`, where a number is an index, or a list
+--- of keys.
+---
+--- # Examples
 ---
 --- ```lua
---- # local config = {server = {tls = {cert = "cert.pem"}}}
---- # local people = {{name = "Ana", age = 30, city = "Lima"}, {name = "Bo", age = 25, city = "Quito"}}
---- # local defaults, overrides = {a = {b = 1, c = 2}}, {a = {c = 3}}
---- tablex.get(config, "server.tls.cert")
+--- tablex.get({ server = { port = 8080 } }, "server.port") --> 8080
+--- tablex.get({ "x", "y" }, "2") --> "y"
+--- tablex.get({ tags = { "x" } }, { "tags", 1 }) --> "x"
+--- tablex.get({}, "a.b") --> nil
 --- ```
----@param t table
----@param path string|any[]
----@return any
+---
+--- # Raises
+---
+--- Raises if `path` is neither a string nor a list of keys.
+---
+--- ```lua should-raise
+--- tablex.get({}, 1)
+--- ```
+---@param t table the table to read
+---@param path string|any[] the path, such as `"server.port"`, or a list of keys
+---@return any value the value at the path, or `nil`
 function tablex.get(t, path)
   check_table(t, 1, "get")
   local node = t
@@ -681,12 +1044,29 @@ function tablex.get(t, path)
   return node
 end
 
---- Sets the value at a path, creating missing tables; raises when a step
---- is not a table. Changes `t` and returns it.
----@param t table
----@param path string|any[]
----@param value any
----@return table
+--- Sets the value at `path`, creating the missing tables. Returns `t`, changed.
+---
+--- It raises when a step of the path is a value that is not a table.
+---
+--- # Examples
+---
+--- ```lua
+--- local config = {}
+--- tablex.set(config, "server.port", 8080)
+--- config.server.port --> 8080
+--- ```
+---
+--- # Raises
+---
+--- Raises if a step of `path` is a value that is not a table.
+---
+--- ```lua should-raise
+--- tablex.set({ server = 80 }, "server.port", 8080)
+--- ```
+---@param t table the table to change
+---@param path string|any[] the path, such as `"server.port"`, or a list of keys
+---@param value any the value to set
+---@return table t the same table, changed
 function tablex.set(t, path, value)
   check_table(t, 1, "set")
   local keys = split_path(path, 2, "set")

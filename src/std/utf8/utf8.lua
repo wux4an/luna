@@ -1,225 +1,451 @@
--- @std.utf8: text as characters (internals/specs/std-utf8.md). Lua 5.3's
--- `utf8` library in Lua 5.1, plus validation, slicing, sanitizing, display
--- width, case mapping and normalization, with Unicode tables generated from
--- the UCD pinned in scripts/deps.lock. A mixed module: the work is in the
--- native core (src/std/utf8/native.c, @std.utf8.native); this file is the
--- annotated API.
+-- Works with UTF-8 text by character, not by byte.
 --
--- Decoding is strict (RFC 3629): overlongs, surrogates and values above
--- U+10FFFF are invalid everywhere. Text arguments must be strings.
+-- The functions of Lua 5.3's `utf8` library are here, with the same results.
+-- Decoding is strict (RFC 3629): overlong sequences, surrogates and code points
+-- above U+10FFFF are invalid everywhere. Functions that need valid text return
+-- `nil, message, "invalid"` for invalid text. Functions that take text raise when
+-- given anything but a string. The other functions cover slicing, display width,
+-- case mapping, case folding and normalization. Their tables follow the Unicode
+-- version that [`unicode`] names.
+--
+-- # Examples
+--
+-- ```lua
+-- local utf8 = require("@std.utf8")
+-- utf8.len("año") --> 3
+-- utf8.sub("añoñ", 2, 3) --> "ño"
+-- utf8.width("日本") --> 4
+-- utf8.upper("straße") --> "STRASSE"
+-- ```
+--
+-- # Topics
+--
+-- ## Decoding
+-- - [`charpattern`]
+-- - [`char`]
+-- - [`codes`]
+-- - [`codepoint`]
+-- - [`len`]
+-- - [`offset`]
+-- - [`valid`]
+--
+-- ## Slicing
+-- - [`sub`]
+-- - [`reverse`]
+-- - [`sanitize`]
+--
+-- ## Display width
+-- - [`width`]
+-- - [`truncate`]
+--
+-- ## Case
+-- - [`upper`]
+-- - [`lower`]
+-- - [`fold`]
+--
+-- ## Normalization
+-- - [`nfc`]
+-- - [`nfd`]
+--
+-- ## Version
+-- - [`unicode`]
+
+-- Developer notes: a mixed module. The work is in the native core (native.c,
+-- @std.utf8.native), and the tables are generated from the UCD. The spec is
+-- internals/specs/std-utf8.md.
 local core = require("@std.utf8.native")
 
 ---@class std.utf8
 local utf8 = {}
 
---- A pattern that matches exactly one UTF-8 character (for `string.gmatch`).
+--- A pattern that matches exactly one UTF-8 character, for `string.gmatch`.
+---
+--- Lua 5.1 patterns end at a literal zero byte, so the pattern uses `%z` for it.
+---
+--- # Examples
 ---
 --- ```lua
---- for c in ("año"):gmatch(utf8.charpattern) do print(c) end
+--- local chars = {}
+--- for c in ("año"):gmatch(utf8.charpattern) do chars[#chars + 1] = c end
+--- #chars --> 3
 --- ```
 utf8.charpattern = core.charpattern
 
---- The characters of the code points, concatenated.
+--- Returns the characters of the code points `...`, concatenated.
+---
+--- A code point is from 0 to 0x10FFFF. Surrogates are not rejected, as in Lua 5.3.
+---
+--- # Examples
 ---
 --- ```lua
---- utf8.char(97, 241, 111)  --> "año"
+--- utf8.char(97, 241, 111) --> "año"
 --- ```
----@param ... integer
----@return string
+---
+--- # Raises
+---
+--- Raises if a code point is negative or above 0x10FFFF.
+---@param ... integer the code points, in order
+---@return string text the characters
 function utf8.char(...) return core.char(...) end
 
---- An iterator over `position, codepoint` of each character; raises on
---- invalid UTF-8.
+--- Returns an iterator over the characters of `s`: each step gives the position of a
+--- character and its code point.
+---
+--- The iterator raises when it reaches invalid UTF-8.
+---
+--- # Examples
 ---
 --- ```lua
---- for p, c in utf8.codes("año") do print(p, c) end  --> 1 97, 2 241, 4 111
+--- local found = {}
+--- for p, c in utf8.codes("año") do found[#found + 1] = p .. ":" .. c end
+--- table.concat(found, " ") --> "1:97 2:241 4:111"
 --- ```
----@param s string
----@return fun(s: string, i: integer): integer, integer
----@return string
----@return integer
+---
+--- # Raises
+---
+--- Raises if `s` is not a string, or when the iteration reaches invalid UTF-8.
+---@param s string the text to iterate
+---@return fun(s: string, i: integer): integer, integer iterator the step function
+---@return string s the text
+---@return integer start the position the iteration starts from, 0
 function utf8.codes(s) return core.codes(s) end
 
---- The code points of the characters that start between bytes `i`
---- (default 1) and `j` (default `i`); raises on invalid UTF-8.
+--- Returns the code points of the characters that start between bytes `i` and `j`.
+---
+--- `i` is 1 when nil, and `j` is `i` when nil.
+---
+--- # Examples
 ---
 --- ```lua
---- utf8.codepoint("año", 1, -1)  --> 97, 241, 111
+--- { utf8.codepoint("año", 1, -1) } --> {97, 241, 111}
 --- ```
----@param s string
----@param i? integer
----@param j? integer
----@return integer ...
+---
+--- # Raises
+---
+--- Raises if the characters are invalid UTF-8, or if `i` or `j` is out of the string.
+---@param s string the text
+---@param i? integer the first byte; 1 when nil
+---@param j? integer the last byte; `i` when nil
+---@return integer ... the code points
 function utf8.codepoint(s, i, j) return core.codepoint(s, i, j) end
 
---- The number of characters that start between bytes `i` and `j`, or
---- `nil` and the position of the first invalid byte.
+--- Returns the number of characters that start between bytes `i` and `j`.
+---
+--- Invalid UTF-8 returns `nil` and the position of its first invalid byte.
+---
+--- # Examples
 ---
 --- ```lua
---- utf8.len("año")      --> 3
---- utf8.len("a\255")    --> nil, 2
+--- utf8.len("año") --> 3
 --- ```
----@param s string
----@param i? integer
----@param j? integer
----@return integer? count
----@return integer? position
+---
+--- With invalid bytes:
+---
+--- ```lua
+--- local count, position = utf8.len("a\255")
+--- count --> nil
+--- position --> 2
+--- ```
+---@param s string the text
+---@param i? integer the first byte; 1 when nil
+---@param j? integer the last byte; the end of the string when nil
+---@return integer? count the number of characters
+---@return integer? position the first invalid byte, when the text is invalid
 function utf8.len(s, i, j) return core.len(s, i, j) end
 
---- The byte position where the `n`-th character counted from byte `i`
---- starts (`n = 0`: the character that contains `i`), or `nil`.
+--- Returns the byte position where the `n`-th character counted from byte `i` starts.
+---
+--- `n` is 0 for the character that contains byte `i`, and a negative `n` counts back from
+--- `i`. `i` is 1 when nil and `n` is not negative; it is `#s + 1` when nil and `n` is
+--- negative. Returns `nil` when the character does not exist.
+---
+--- # Examples
 ---
 --- ```lua
---- utf8.offset("año", 3)  --> 4
+--- utf8.offset("año", 3) --> 4
+--- utf8.offset("año", -1) --> 4
 --- ```
----@param s string
----@param n integer
----@param i? integer
----@return integer?
+---
+--- # Raises
+---
+--- Raises if `i` is out of the string, or if it points into the middle of a character.
+---@param s string the text
+---@param n integer the character to find, counted from `i`: 0 is the one that contains `i`
+---@param i? integer the byte to count from
+---@return integer? position the first byte of the character, or nil when it does not exist
 function utf8.offset(s, n, i) return core.offset(s, n, i) end
 
---- `true`, or `false` and the byte position of the first invalid sequence.
+--- Returns `true` if `s` is valid UTF-8.
+---
+--- Otherwise returns `false` and the position of the first invalid byte.
+---
+--- # Examples
 ---
 --- ```lua
---- utf8.valid("año")     --> true
---- utf8.valid("ab\255")  --> false, 3
+--- utf8.valid("año") --> true
+--- local ok, position = utf8.valid("ab\255")
+--- ok --> false
+--- position --> 3
 --- ```
----@param s string
----@return boolean
----@return integer? position
+---@param s string the text to check
+---@return boolean valid whether `s` is valid UTF-8
+---@return integer? position the first invalid byte, when `s` is not valid
 function utf8.valid(s) return core.valid(s) end
 
---- Like `string.sub`, by characters (negative indexes count from the end).
---- Invalid UTF-8 returns `nil, message, "invalid"`.
+--- Returns the characters from `i` to `j`, like `string.sub` does, but counted in characters.
+---
+--- A negative position counts from the end. `j` is the end of the text when nil.
+---
+--- # Examples
 ---
 --- ```lua
---- utf8.sub("añoñ", 2, 3)  --> "ño"
---- utf8.sub("añoñ", -2)    --> "oñ"
+--- utf8.sub("añoñ", 2, 3) --> "ño"
+--- utf8.sub("añoñ", -2) --> "oñ"
 --- ```
----@param s string
----@param i integer
----@param j? integer
----@return string? text
----@return string? message
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: `s` is not valid UTF-8. The message gives the position of the first bad byte.
+---
+--- # Raises
+---
+--- Raises if `s` is not a string.
+---@param s string the text
+---@param i integer the first character; a negative position counts from the end
+---@param j? integer the last character; the end of the text when nil
+---@return string? text the characters
+---@return string? message why it failed
+---@return string? code `invalid` when `s` is not valid UTF-8
 function utf8.sub(s, i, j) return core.sub(s, i, j) end
 
---- The characters in reverse order. Invalid UTF-8 returns
---- `nil, message, "invalid"`.
+--- Returns the characters of `s` in reverse order.
+---
+--- # Examples
 ---
 --- ```lua
---- utf8.reverse("año")  --> "oña"
+--- utf8.reverse("año") --> "oña"
 --- ```
----@param s string
----@return string? text
----@return string? message
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: `s` is not valid UTF-8. The message gives the position of the first bad byte.
+---
+--- # Raises
+---
+--- Raises if `s` is not a string.
+---@param s string the text
+---@return string? text the characters in reverse order
+---@return string? message why it failed
+---@return string? code `invalid` when `s` is not valid UTF-8
 function utf8.reverse(s) return core.reverse(s) end
 
---- `s` with every invalid sequence (each maximal invalid subpart, as Unicode
---- recommends) replaced by `replacement` (default U+FFFD, "�").
+--- Returns `s` with each invalid part replaced by `replacement`.
+---
+--- Each maximal invalid subpart becomes one replacement, as Unicode recommends. The
+--- replacement is U+FFFD when nil.
+---
+--- # Examples
 ---
 --- ```lua
---- utf8.sanitize("a\255b")       --> "a�b"
---- utf8.sanitize("a\255b", "?")  --> "a?b"
+--- utf8.sanitize("a\255b") --> "a\239\191\189b"
+--- utf8.sanitize("a\255b", "?") --> "a?b"
 --- ```
----@param s string
----@param replacement? string
----@return string
+---
+--- # Raises
+---
+--- Raises if `s` is not a string, or `replacement` is neither a string nor nil.
+---@param s string the text
+---@param replacement? string the text for each invalid part; U+FFFD when nil
+---@return string text the valid text
 function utf8.sanitize(s, replacement) return core.sanitize(s, replacement) end
 
---- The version of the Unicode Character Database behind `width`, the case
---- functions and normalization, e.g. `"17.0.0"`.
+--- The Unicode version of the tables behind [`width`], the case functions and
+--- normalization.
+---
+--- # Examples
+---
+--- ```lua
+--- utf8.unicode --> "17.0.0"
+--- ```
 utf8.unicode = core.unicode
 
---- Terminal columns: 2 for East Asian Wide and Fullwidth characters (CJK,
---- emoji), 0 for combining marks, format and control characters, 1 for the
---- rest. Invalid UTF-8 returns `nil, message, "invalid"`.
+--- Returns the number of terminal columns that `s` takes.
+---
+--- A wide East Asian character or an emoji takes 2 columns. A combining mark, a
+--- zero-width character and a control character take none. Any other character takes 1.
+---
+--- # Examples
 ---
 --- ```lua
---- utf8.width("日本")       --> 4
---- utf8.width("e\204\129")  --> 1 (e + combining acute)
+--- utf8.width("日本") --> 4
+--- -- An "e" and its combining accent take one column.
+--- utf8.width("e\204\129") --> 1
 --- ```
----@param s string
----@return integer? columns
----@return string? message
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: `s` is not valid UTF-8. The message gives the position of the first bad byte.
+---
+--- # Raises
+---
+--- Raises if `s` is not a string.
+---@param s string the text
+---@return integer? columns the number of terminal columns
+---@return string? message why it failed
+---@return string? code `invalid` when `s` is not valid UTF-8
 function utf8.width(s) return core.width(s) end
 
---- `s` cut to at most `columns` columns, never in the middle of a
---- character, with `tail` (e.g. `"…"`) appended and counted when it is
---- cut. Invalid UTF-8 returns `nil, message, "invalid"`.
+--- Returns `s` cut to at most `columns` columns, never inside a character.
+---
+--- `tail` is added when the text is cut, and its width counts toward `columns`.
+---
+--- # Examples
 ---
 --- ```lua
---- utf8.truncate("hello world", 8, "…")  --> "hello w…"
---- utf8.truncate("日本語", 5, "…")        --> "日本…"
+--- utf8.truncate("hello world", 8, "…") --> "hello w…"
+--- utf8.truncate("日本語", 5, "…") --> "日本…"
 --- ```
----@param s string
----@param columns integer
----@param tail? string
----@return string? text
----@return string? message
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: `s` is not valid UTF-8. The message gives the position of the first bad byte.
+---
+--- # Raises
+---
+--- Raises if `s` is not a string, or if `columns` is negative.
+---@param s string the text
+---@param columns integer the most columns the result takes
+---@param tail? string the text added when `s` is cut; empty when nil
+---@return string? text the cut text
+---@return string? message why it failed
+---@return string? code `invalid` when `s` is not valid UTF-8
 function utf8.truncate(s, columns, tail) return core.truncate(s, columns, tail) end
 
---- Full Unicode uppercase (`ß` → `SS`), without locale rules. Invalid UTF-8
---- returns `nil, message, "invalid"`.
+--- Returns `s` in full uppercase, without locale rules.
+---
+--- `ß` becomes `SS`, so the text can grow.
+---
+--- # Examples
 ---
 --- ```lua
---- utf8.upper("straße")  --> "STRASSE"
+--- utf8.upper("straße") --> "STRASSE"
 --- ```
----@param s string
----@return string? text
----@return string? message
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: `s` is not valid UTF-8. The message gives the position of the first bad byte.
+---
+--- # Raises
+---
+--- Raises if `s` is not a string.
+---@param s string the text
+---@return string? text the uppercase text
+---@return string? message why it failed
+---@return string? code `invalid` when `s` is not valid UTF-8
 function utf8.upper(s) return core.upper(s) end
 
---- Full Unicode lowercase, without locale rules (no final sigma). Invalid
---- UTF-8 returns `nil, message, "invalid"`.
+--- Returns `s` in full lowercase, without locale rules and without the final sigma rule.
+---
+--- # Examples
 ---
 --- ```lua
---- utf8.lower("ÀÉÎ")  --> "àéî"
+--- utf8.lower("ÀÉÎ") --> "àéî"
 --- ```
----@param s string
----@return string? text
----@return string? message
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: `s` is not valid UTF-8. The message gives the position of the first bad byte.
+---
+--- # Raises
+---
+--- Raises if `s` is not a string.
+---@param s string the text
+---@return string? text the lowercase text
+---@return string? message why it failed
+---@return string? code `invalid` when `s` is not valid UTF-8
 function utf8.lower(s) return core.lower(s) end
 
---- Full case folding, for caseless comparison: equal folds mean equal
---- ignoring case. Invalid UTF-8 returns `nil, message, "invalid"`.
+--- Returns the full case folding of `s`, for comparing text without regard to case.
+---
+--- Folding is not lowercasing: two texts with equal folds are equal ignoring case.
+---
+--- # Examples
 ---
 --- ```lua
---- utf8.fold("Straße") == utf8.fold("STRASSE")  --> true
+--- utf8.fold("Straße") == utf8.fold("STRASSE") --> true
 --- ```
----@param s string
----@return string? text
----@return string? message
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: `s` is not valid UTF-8. The message gives the position of the first bad byte.
+---
+--- # Raises
+---
+--- Raises if `s` is not a string.
+---@param s string the text
+---@return string? text the folded text
+---@return string? message why it failed
+---@return string? code `invalid` when `s` is not valid UTF-8
 function utf8.fold(s) return core.fold(s) end
 
---- Canonical composition (NFC), the usual form for storage and comparison.
---- Invalid UTF-8 returns `nil, message, "invalid"`.
+--- Returns `s` in canonical composition (NFC), the usual form to store and compare text.
+---
+--- # Examples
 ---
 --- ```lua
---- utf8.nfc("e\204\129") == "é"  --> true
+--- utf8.nfc("e\204\129") == "\195\169" --> true
 --- ```
----@param s string
----@return string? text
----@return string? message
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: `s` is not valid UTF-8. The message gives the position of the first bad byte.
+---
+--- # Raises
+---
+--- Raises if `s` is not a string.
+---@param s string the text
+---@return string? text the composed text
+---@return string? message why it failed
+---@return string? code `invalid` when `s` is not valid UTF-8
 function utf8.nfc(s) return core.nfc(s) end
 
---- Canonical decomposition (NFD). Invalid UTF-8 returns
---- `nil, message, "invalid"`.
+--- Returns `s` in canonical decomposition (NFD).
+---
+--- # Examples
 ---
 --- ```lua
---- utf8.nfd("é") == "e\204\129"  --> true
+--- utf8.nfd("\195\169") == "e\204\129" --> true
 --- ```
----@param s string
----@return string? text
----@return string? message
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: `s` is not valid UTF-8. The message gives the position of the first bad byte.
+---
+--- # Raises
+---
+--- Raises if `s` is not a string.
+---@param s string the text
+---@return string? text the decomposed text
+---@return string? message why it failed
+---@return string? code `invalid` when `s` is not valid UTF-8
 function utf8.nfd(s) return core.nfd(s) end
 
 return utf8

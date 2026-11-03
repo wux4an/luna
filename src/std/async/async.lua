@@ -1,9 +1,85 @@
--- @std.async: tasks, waits and cancellation (internals/specs/std-async.md).
--- Tasks are coroutines; a function that waits has the same signature in a
--- task and out of one: in a task it yields to the scheduler, in the main
--- code it runs the event loop until its own wait is over. Every task
--- belongs to a group or to the program, cancellation and timeouts are
--- scopes, and no failure is lost.
+-- Runs tasks that wait for timers, sockets, channels and signals while others run.
+--
+-- A task is a coroutine that the scheduler runs when it is ready. A function
+-- that waits, such as [`sleep`] or [`std.async.Channel:receive`], has the same
+-- signature in a task and outside one: in a task it lets the others run, and in
+-- the main code it runs the loop until its own wait ends. The main code is a
+-- task too, so there is no loop to start.
+--
+-- Every task belongs to a [`group`] or to the program. Cancellation and time
+-- limits are scopes: a cancelled task gets a cancellation error at its next
+-- wait. An error that nobody waits for is reported on stderr, so none is lost.
+--
+-- # Examples
+--
+-- ```lua
+-- local async = require("@std.async")
+-- local a, b = async.all(
+--   function() async.sleep(0.01) return "first" end,
+--   function() return "second" end)
+-- a --> "first"
+-- b --> "second"
+-- local result, message, code = async.timeout(0.01, function() async.sleep(1) end)
+-- code --> "timeout"
+-- ```
+--
+-- # Topics
+--
+-- ## Starting and waiting for tasks
+-- - [`spawn`]
+-- - [`std.async.Task`]
+-- - [`std.async.SpawnOptions`]
+-- - [`group`]
+-- - [`std.async.Group`]
+-- - [`all`]
+-- - [`race`]
+-- - [`settle`]
+--
+-- ## Time and cancellation
+-- - [`sleep`]
+-- - [`now`]
+-- - [`timeout`]
+-- - [`deadline`]
+-- - [`scope`]
+-- - [`std.async.Scope`]
+-- - [`shield`]
+-- - [`is_cancelled`]
+-- - [`std.async.cancelled`]
+--
+-- ## Passing values and coordinating
+-- - [`channel`]
+-- - [`std.async.Channel`]
+-- - [`select`]
+-- - [`semaphore`]
+-- - [`std.async.Semaphore`]
+-- - [`event`]
+-- - [`std.async.Event`]
+-- - [`mutex`]
+-- - [`std.async.Mutex`]
+--
+-- ## Threads
+-- - [`thread`]
+-- - [`threads`]
+-- - [`std.async.Pool`]
+-- - [`std.async.PoolOptions`]
+--
+-- ## Waiting for the outside
+-- - [`ready`]
+-- - [`readable`]
+-- - [`writable`]
+-- - [`signal`]
+--
+-- ## Inspecting and ending
+-- - [`tasks`]
+-- - [`dump`]
+-- - [`on_exit`]
+-- - [`std.async.ExitPolicy`]
+
+-- Developer notes: the scheduler is this file. Its native core
+-- (src/std/async/native.c, @std.async.native) has the epoll poller, the clock
+-- and the eventfd that signals wake the loop with; threads are in thread.c. The
+-- runtime installs the pass-through pcall and coroutines. The spec is
+-- internals/specs/std-async.md.
 local core = require("@std.async.native")
 
 local yield_state = debug.getregistry()["luna.yield"]
@@ -30,10 +106,11 @@ end
 
 -- What a cancelled task gets at its wait: an error value with code
 -- "cancelled" (and the scope that cancelled it, for timeouts).
+---The error of a cancelled task or scope: `code` is `"cancelled"`, and `reason` says why.
 ---@class std.async.cancelled
----@field code "cancelled"
----@field reason string
----@field scope std.async.Scope?
+---@field code "cancelled" always `"cancelled"`
+---@field reason string why it was cancelled
+---@field scope std.async.Scope? the scope that cancelled it; nil for [`Task:cancel`]
 local Cancelled = {}
 Cancelled.__index = Cancelled
 Cancelled.__tostring = function(self) return "cancelled: " .. tostring(self.reason) end
@@ -42,9 +119,20 @@ local function cancelled_error(reason, scope)
   return setmetatable({ code = "cancelled", reason = reason or "cancelled", scope = scope }, Cancelled)
 end
 
----Whether an error is a cancellation (do not swallow it: let it reach the
----task's top or its scope).
----@param err any
+---Returns `true` if `err` is a cancellation.
+---
+---Code that catches errors raises a cancellation again, so that its task can end.
+---
+---# Examples
+---
+---```lua
+---local task = async.spawn(function() async.sleep(1) end)
+---task:cancel("stop")
+---local ok, err = pcall(task.wait, task)
+---async.is_cancelled(err) --> true
+---async.is_cancelled("boom") --> false
+---```
+---@param err any the error to check
 ---@return boolean
 ---@return_cast err std.async.cancelled
 function async.is_cancelled(err)
@@ -65,9 +153,12 @@ local live = {} -- task -> true, the tasks not done
 local live_count = 0
 local next_id = 0
 
+---A task: a coroutine that the scheduler runs.
+---
+---[`spawn`], [`group`] and [`thread`] start tasks.
 ---@class std.async.Task
----@field name string
----@field status "ready"|"waiting"|"running"|"done"
+---@field name string the name: `opts.name`, or `task` and a number
+---@field status "ready"|"waiting"|"running"|"done" what the scheduler knows of the task
 ---@field package waiters table[]
 ---@field package results table?
 ---@field package error any
@@ -403,31 +494,39 @@ local function new_task(fn, args, opts)
   return task
 end
 
----Starts a task: `fn(...)` runs concurrently with the code that started
----it; `opts.name` names it (messages and `async.tasks()`). It belongs to
----the program: its error, if nobody waits for it, is reported on stderr.
----It belongs to the scopes of the code that started it (a timeout or a
----cancellation around that code reaches it too), unless `opts.detached`:
----for work a module keeps going for later calls (a server's handshakes),
----which it then stops itself.
+---The options of [`spawn`], when a table comes before the function.
+---@class std.async.SpawnOptions
+---@field name? string the name of the task, in messages and in [`tasks`] (default `task` and a number)
+---@field detached? boolean whether the task starts outside the scopes of its caller (default `false`)
+
+---Starts `fn` as a task, and returns the task before it runs.
+---
+---`fn` gets the arguments after it. A table before `fn` holds the options: `name` names the task, and
+---`detached` starts it outside the scopes of the caller, for work that outlives the call (a server's
+---handshakes, which the module stops itself). The task belongs to the caller's scopes, so a [`timeout`]
+---or a scope's `cancel` around the caller reaches it. An error that nobody waits for is reported on stderr.
+---
+---# Examples
 ---
 ---```lua
----# local url, url_a, url_b, ids, files = "u", "a", "b", {1, 2}, {"x"}
----# local http = {fetch = function(u) return u end}
----# local function fetch(u) return u end
----# local function fetch_user(id) return {id = id} end
----# local function compress(file) return file end
----# local jobs, quit = async.channel(4), async.channel(1)
----# jobs:send("job"); jobs:close()
----# local function handle() end
----# local function connect() end
----# local function read_modify_write() end
----local task = async.spawn(function(url) return http.fetch(url) end, url)
----local res = task:wait()
+---local task = async.spawn(function(a, b) return a + b end, 2, 3)
+---task:wait() --> 5
 ---```
----@param fn function|{name?: string, detached?: boolean}
----@param ... any
----@return std.async.Task
+---
+---With a name, the task is listed by [`tasks`] until it ends:
+---
+---```lua
+---local task = async.spawn({name = "adder"}, function() return 2 + 3 end)
+---async.tasks()[1].name --> "adder"
+---task:wait() --> 5
+---```
+---
+---# Raises
+---
+---Raises if `fn` is not a function.
+---@param fn function|std.async.SpawnOptions the function, or the options then the function
+---@param ... any the arguments of `fn`
+---@return std.async.Task task
 function async.spawn(fn, ...)
   local opts = {}
   if type(fn) == "table" then
@@ -441,8 +540,30 @@ function async.spawn(fn, ...)
   return new_task(fn, pack(...), opts)
 end
 
----Waits for the task and returns what it returned; its error is raised.
----@return any ...
+---Waits for the task to end, and returns what it returned.
+---
+---If the task failed, its error is raised here.
+---
+---# Examples
+---
+---```lua
+---local task = async.spawn(function() return "result" end)
+---task:wait() --> "result"
+---```
+---
+---A task's error is raised by its `wait`:
+---
+---```lua
+---local task = async.spawn(function() error("failed", 0) end)
+---local ok, err = pcall(task.wait, task)
+---ok --> false
+---err --> "failed"
+---```
+---
+---# Notes
+---
+---- Waits in a task by yielding; the other tasks run meanwhile.
+---@return any ... what the task returned
 function Task:wait()
   if self.status ~= "done" then
     suspend(function(wait) return enqueue(self.waiters, wait) end, "task " .. self.name)
@@ -453,14 +574,35 @@ function Task:wait()
   return unpack(self.results, 1, self.results.n)
 end
 
----Cancels the task: it gets a "cancelled" error at its current (or next)
----wait.
----@param reason? string
+---Cancels the task: it gets a cancellation error at its current wait, or at its next one.
+---
+---A task that has not started gets it at its first wait. A task in a [`shield`] gets it when the shield
+---ends.
+---
+---# Examples
+---
+---```lua
+---local task = async.spawn(function() async.sleep(1) end)
+---task:cancel("stop")
+---local ok, err = pcall(task.wait, task)
+---ok --> false
+---async.is_cancelled(err) --> true
+---```
+---@param reason? string why it is cancelled, for the error
 function Task:cancel(reason)
   cancel_task(self, cancelled_error(reason))
 end
 
----Whether the task has ended.
+---Returns `true` if the task has ended.
+---
+---# Examples
+---
+---```lua
+---local task = async.spawn(function() return 1 end)
+---task:done() --> false
+---task:wait()
+---task:done() --> true
+---```
 ---@return boolean
 function Task:done()
   return self.status == "done"
@@ -577,13 +719,27 @@ yield_state.pump = function(wait) return pump(wait) end
 
 -- Sleeping and descriptors ----------------------------------------------------------------
 
----Waits `seconds` (other tasks run meanwhile). `async.sleep(0)` lets the
----others run once.
+---Waits `seconds`; the other tasks run meanwhile.
+---
+---`async.sleep(0)` lets the others run once. When this module is loaded, [`@std.time`]'s `sleep` waits
+---through the scheduler too.
+---
+---# Examples
 ---
 ---```lua
----async.sleep(0.5)
+---local started = async.now()
+---async.sleep(0.01)
+---async.now() - started >= 0.01 --> true
 ---```
----@param seconds number
+---
+---# Raises
+---
+---Raises if `seconds` is not a number from 0 up.
+---
+---# Notes
+---
+---- A cancellation ends the wait with its error.
+---@param seconds number the time to wait; 0 lets the others run once
 function async.sleep(seconds)
   check_seconds(seconds, 1, "sleep", 2)
   suspend(function(wait) return add_timer(now() + seconds, wait) end, ("sleep %gs"):format(seconds))
@@ -654,45 +810,85 @@ local function wait_fds(list, timeout, func)
   end, what)
 end
 
----Waits until one of the descriptors is ready: `list` is `{fd, "r" | "w",
----...}`. Returns the descriptor and its mode, or `nil, message, code`
----(`"timeout"`, or the poller's refusal, like `"permission"` for a regular
----file). For modules that do I/O (@std.process, @std.net).
+---Waits until one of the descriptors is ready, and returns it with its mode.
+---
+---`list` holds pairs: a descriptor, then `"r"` to wait until it can be read or `"w"` until it can be
+---written. Each descriptor can be awaited by one task at a time. Modules that do I/O use it, such as
+---[`@std.process`] and [`@std.net`].
+---
+---# Examples
 ---
 ---```lua no-run
----# local sock ---@type any
----# local pipe ---@type any
+---# local sock ---@type integer
+---# local pipe ---@type integer
 ---local fd, mode = async.ready({sock, "r", pipe, "w"}, 5)
 ---```
----@param list (integer|string)[]
----@param timeout? number seconds
----@return integer|nil fd
----@return string mode_or_message
----@return string? code
+---
+---# Errors
+---
+---Returns `nil, message, code`:
+---
+---- `timeout`: no descriptor was ready in `timeout` seconds.
+---- `permission`: a descriptor cannot be watched, such as a regular file.
+---@param list (integer|string)[] pairs of a descriptor and `"r"` or `"w"`
+---@param timeout? number seconds to wait; waits without a limit when nil
+---@return integer|nil fd the ready descriptor
+---@return string mode_or_message `"r"` or `"w"`, or the message of an error
+---@return string? code `"timeout"` or the poller's refusal
 function async.ready(list, timeout)
   return wait_fds(list, timeout, "ready")
 end
 
----Waits until the descriptor can be read (or is closed): `true`, or `nil,
----message, code` (`"timeout"`, or the poller's refusal).
----@param fd integer
----@param timeout? number seconds
----@return true|nil ready
----@return string? message
----@return string? code
+---Waits until the descriptor can be read, or is closed: returns `true`.
+---
+---A descriptor of a socket or a pipe. Each descriptor can be awaited by one task at a time.
+---
+---# Examples
+---
+---```lua no-run
+---# local fd ---@type integer
+---assert(async.readable(fd, 5))
+---```
+---
+---# Errors
+---
+---Returns `nil, message, code`:
+---
+---- `timeout`: the descriptor was not readable in `timeout` seconds.
+---- `permission`: the descriptor cannot be watched, such as a regular file.
+---@param fd integer the descriptor
+---@param timeout? number seconds to wait; waits without a limit when nil
+---@return true|nil ready `true` when the descriptor can be read
+---@return string? message why it is not
+---@return string? code `"timeout"` or the poller's refusal
 function async.readable(fd, timeout)
   local ready, message, code = wait_fds({ fd, "r" }, timeout, "readable")
   if ready == nil then return nil, message, code end
   return true
 end
 
----Waits until the descriptor can be written: `true`, or `nil, message,
----code`.
----@param fd integer
----@param timeout? number
----@return true|nil ready
----@return string? message
----@return string? code
+---Waits until the descriptor can be written: returns `true`.
+---
+---A descriptor of a socket or a pipe. Each descriptor can be awaited by one task at a time.
+---
+---# Examples
+---
+---```lua no-run
+---# local fd ---@type integer
+---assert(async.writable(fd, 5))
+---```
+---
+---# Errors
+---
+---Returns `nil, message, code`:
+---
+---- `timeout`: the descriptor was not writable in `timeout` seconds.
+---- `permission`: the descriptor cannot be watched, such as a regular file.
+---@param fd integer the descriptor
+---@param timeout? number seconds to wait; waits without a limit when nil
+---@return true|nil ready `true` when the descriptor can be written
+---@return string? message why it is not
+---@return string? code `"timeout"` or the poller's refusal
 function async.writable(fd, timeout)
   local ready, message, code = wait_fds({ fd, "w" }, timeout, "writable")
   if ready == nil then return nil, message, code end
@@ -701,8 +897,11 @@ end
 
 -- Scopes, timeouts, shields ------------------------------------------------------
 
+---A scope: cancelling it cancels the work that runs in it. See [`scope`].
 ---@class std.async.Scope
 ---@field package members table<table, true>
+---@field cancelled boolean whether [`cancel`] has been called
+---@field error std.async.cancelled? the cancellation that the scope's work gets
 local Scope = {}
 Scope.__index = Scope
 
@@ -710,8 +909,19 @@ local function new_scope()
   return setmetatable({ members = {}, cancelled = false }, Scope)
 end
 
----Cancels everything running in the scope (and the tasks started in it).
----@param reason? string
+---Cancels the work that runs in the scope, and the tasks started in it.
+---
+---Each of them gets a cancellation error at its current or next wait. A second call does nothing.
+---
+---# Examples
+---
+---```lua
+---local scope = async.scope()
+---scope:cancel("stop")
+---scope:cancel("again") -- does nothing
+---scope.cancelled --> true
+---```
+---@param reason? string why, for the error message
 function Scope:cancel(reason)
   if self.cancelled then return end
   self.cancelled = true
@@ -740,17 +950,25 @@ local function run_in_scope(scope, fn, ...)
   return r
 end
 
----Runs `fn` in the scope; a cancellation of the scope ends it with `nil,
----message, "cancelled"`. Other errors are raised.
+---Runs `fn(...)` in the scope; returns its results.
+---
+---Other errors are raised.
+---
+---# Examples
 ---
 ---```lua
 ---local scope = async.scope()
----async.spawn(function() scope:run(long_job) end)
----scope:cancel("stop")
+---scope:run(function(a, b) return a + b end, 2, 3) --> 5
 ---```
+---
+---# Errors
+---
+---Returns `nil, message, code` when the scope is cancelled while `fn` runs:
+---
+---- `cancelled`: the scope was cancelled.
 ---@param fn function
----@param ... any
----@return any ...
+---@param ... any the arguments of `fn`
+---@return any ... what `fn` returns
 function Scope:run(fn, ...)
   local r = run_in_scope(self, fn, ...)
   if r[1] then return unpack(r, 2, r.n) end
@@ -760,33 +978,57 @@ function Scope:run(fn, ...)
   error(r[2], 0)
 end
 
----A scope to cancel from elsewhere.
----@return std.async.Scope
+---Returns a scope: work run in it is cancelled when the scope is cancelled.
+---
+---A scope lets a task other than the one that runs the work stop it, as [`timeout`] does for its own call.
+---
+---# Examples
+---
+---```lua
+---local scope = async.scope()
+---local task = async.spawn(function() return scope:run(async.sleep, 1) end)
+---scope:cancel("stop")
+---local result, message, code = task:wait()
+---code --> "cancelled"
+---```
+---@return std.async.Scope scope
 function async.scope()
   return new_scope()
 end
 
----Runs `fn(...)` with a time limit: its results, or `nil, message,
----"timeout"` when `seconds` pass first (everything inside, at any depth and
----in the tasks it started, is cancelled).
+---Runs `fn(...)` for at most `seconds`.
+---
+---It returns the results of `fn`, or `nil, message, "timeout"` when the time passes first.
+---
+---When the time is up, everything in `fn` is cancelled: at any depth, and in the tasks it started. An
+---error of `fn` is raised.
+---
+---# Examples
 ---
 ---```lua
----# local url, url_a, url_b, ids, files = "u", "a", "b", {1, 2}, {"x"}
----# local http = {fetch = function(u) return u end}
----# local function fetch(u) return u end
----# local function fetch_user(id) return {id = id} end
----# local function compress(file) return file end
----# local jobs, quit = async.channel(4), async.channel(1)
----# jobs:send("job"); jobs:close()
----# local function handle() end
----# local function connect() end
----# local function read_modify_write() end
----local user, err, code = async.timeout(5, fetch_user, 1)
+---async.timeout(1, function(a, b) return a + b end, 2, 3) --> 5
 ---```
----@param seconds number
+---
+---When the time passes, the call returns the error convention:
+---
+---```lua
+---local result, message, code = async.timeout(0.01, function() async.sleep(1) end)
+---code --> "timeout"
+---```
+---
+---# Errors
+---
+---Returns `nil, message, code`:
+---
+---- `timeout`: `seconds` passed before `fn` returned.
+---
+---# Raises
+---
+---Raises if `seconds` is not a number from 0 up.
+---@param seconds number the time allowed, in seconds
 ---@param fn function
----@param ... any
----@return any ...
+---@param ... any the arguments of `fn`
+---@return any ... what `fn` returns
 function async.timeout(seconds, fn, ...)
   check_seconds(seconds, 1, "timeout", 2)
   local scope = new_scope()
@@ -800,11 +1042,36 @@ function async.timeout(seconds, fn, ...)
   error(r[2], 0)
 end
 
----Like `timeout`, with an absolute deadline (on `async.now()`'s clock).
----@param at number
+---Like [`timeout`], with the time to stop at instead of a number of seconds.
+---
+---`at` is on the clock of [`now`]. A time that has passed stops `fn` at once.
+---
+---# Examples
+---
+---```lua
+---async.deadline(async.now() + 1, function() return "in time" end) --> "in time"
+---```
+---
+---A time that has passed gives the timeout error:
+---
+---```lua
+---local result, message, code = async.deadline(async.now() - 1, function() async.sleep(0) end)
+---code --> "timeout"
+---```
+---
+---# Errors
+---
+---Returns `nil, message, code`:
+---
+---- `timeout`: `at` passed before `fn` returned.
+---
+---# Raises
+---
+---Raises if `at` is not a number.
+---@param at number the time to stop at, on the clock of [`now`]
 ---@param fn function
----@param ... any
----@return any ...
+---@param ... any the arguments of `fn`
+---@return any ... what `fn` returns
 function async.deadline(at, fn, ...)
   if type(at) ~= "number" or at ~= at then
     error(("bad argument #1 to 'deadline' (a time expected, got %s)"):format(tostring(at)), 2)
@@ -812,12 +1079,26 @@ function async.deadline(at, fn, ...)
   return async.timeout(math.max(at - now(), 0), fn, ...)
 end
 
----Runs `fn(...)` protected from cancellation (clean-up that must finish);
----a cancellation that arrives meanwhile is delivered at the next wait
----after it.
+---Runs `fn(...)` where a cancellation waits until it returns.
+---
+---A cancellation that arrives meanwhile is delivered at the first wait after `fn` returns. Use it for
+---clean-up that must finish, such as closing a connection. An error of `fn` is raised afterwards.
+---
+---# Examples
+---
+---```lua
+---local done = {}
+---local task = async.spawn(function()
+---  async.shield(function() async.sleep(0.01) done[1] = "cleaned" end)
+---  async.sleep(1) -- the cancellation arrives here
+---end)
+---task:cancel("stop")
+---pcall(task.wait, task)
+---done[1] --> "cleaned"
+---```
 ---@param fn function
----@param ... any
----@return any ...
+---@param ... any the arguments of `fn`
+---@return any ... what `fn` returns
 function async.shield(fn, ...)
   local task = current
   task.shield = task.shield + 1
@@ -827,27 +1108,53 @@ function async.shield(fn, ...)
   return unpack(r, 2, r.n)
 end
 
----The monotonic clock, in seconds.
----@return number
+---Returns the monotonic clock in seconds; a difference of two readings is a duration.
+---
+---# Examples
+---
+---```lua
+---local started = async.now()
+---async.now() >= started --> true
+---```
+---@return number seconds
 function async.now()
   return now()
 end
 
 -- Groups ------------------------------------------------------------------------
 
+---A group of tasks that all end before the call of [`group`] returns.
 ---@class std.async.Group
 ---@field package slot_waiters table[]
 ---@field package waiter table?
 ---@field package tasks std.async.Task[]
 ---@field package scope std.async.Scope
 ---@field package ended boolean?
+---@field max? integer the most tasks that run at once, set by [`limit`]
+---@field running integer the tasks that have not ended
+---@field error any the first error of a task, which [`group`] raises
 local Group = {}
 Group.__index = Group
 
----Starts a task in the group.
+---Starts `fn(...)` as a task of the group, and returns the task.
+---
+---With a limit ([`limit`]) and no free place, it waits for one.
+---
+---# Examples
+---
+---```lua
+---local results = async.group(function(g)
+---  g:spawn(function() return "one" end)
+---end)
+---results[1] --> "one"
+---```
+---
+---# Raises
+---
+---Raises if `fn` is not a function, or if the group has ended.
 ---@param fn function
----@param ... any
----@return std.async.Task
+---@param ... any the arguments of `fn`
+---@return std.async.Task task
 function Group:spawn(fn, ...)
   if type(fn) ~= "function" then
     error(("bad argument #1 to 'spawn' (function expected, got %s)"):format(type(fn)), 2)
@@ -864,12 +1171,31 @@ function Group:spawn(fn, ...)
   return task
 end
 
----At most `n` tasks of the group run at once (`spawn` waits for a place).
----@param n integer
+---Allows at most `n` tasks of the group to run at once.
+---
+---# Examples
+---
+---```lua
+---local running, most = 0, 0
+---async.group(function(g)
+---  g:limit(2)
+---  for _ = 1, 4 do
+---    g:spawn(function()
+---      running = running + 1
+---      most = math.max(most, running)
+---      async.sleep(0) -- the others run meanwhile
+---      running = running - 1
+---    end)
+---  end
+---end)
+---most --> 2
+---```
+---@param n integer the most tasks at once; at least 1
 function Group:limit(n)
   self.max = n
 end
 
+---@package
 function Group:child_done(task)
   self.running = self.running - 1
   if task.error ~= nil and not (async.is_cancelled(task.error) and task.error.scope == self.scope) then
@@ -895,28 +1221,38 @@ local function wait_group(group)
   end
 end
 
----Runs `fn(g)`, where `g:spawn(...)` starts tasks, and waits for all of
----them. If one fails, the others are cancelled and the error is raised
----once they end. Returns each task's first result, in the order they were
----started.
+---Runs `fn(g)`, where `g:spawn(...)` starts tasks, and waits for all of them.
+---
+---If one task fails, the others are cancelled, and its error is raised once they have ended. The
+---results are the first result of each task, in the order that they were started.
+---
+---# Examples
 ---
 ---```lua
----# local url, url_a, url_b, ids, files = "u", "a", "b", {1, 2}, {"x"}
----# local http = {fetch = function(u) return u end}
----# local function fetch(u) return u end
----# local function fetch_user(id) return {id = id} end
----# local function compress(file) return file end
----# local jobs, quit = async.channel(4), async.channel(1)
----# jobs:send("job"); jobs:close()
----# local function handle() end
----# local function connect() end
----# local function read_modify_write() end
----local users = async.group(function(g)
----    for _, id in ipairs(ids) do g:spawn(fetch_user, id) end
+---local results = async.group(function(g)
+---  g:spawn(function() async.sleep(0.01) return "a" end)
+---  g:spawn(function() return "b" end)
 ---end)
+---results[1] --> "a"
+---results[2] --> "b"
 ---```
+---
+---A failing task raises its error once the others are cancelled:
+---
+---```lua
+---local ok, err = pcall(async.group, function(g)
+---  g:spawn(function() error("disk full", 0) end)
+---  g:spawn(function() async.sleep(1) end)
+---end)
+---ok --> false
+---err --> "disk full"
+---```
+---
+---# Notes
+---
+---- A cancellation of the caller cancels the tasks, and the call waits for them to end.
 ---@param fn fun(g: std.async.Group)
----@return any[] results
+---@return any[] results the first result of each task
 function async.group(fn)
   local group = setmetatable({ tasks = {}, running = 0, slot_waiters = {}, scope = new_scope() }, Group)
   local r = run_in_scope(group.scope, fn, group)
@@ -939,24 +1275,19 @@ function async.group(fn)
   return results
 end
 
----Runs the functions concurrently and returns their first results, in
----order; the first error cancels the others and is raised.
+---Runs the functions concurrently, and returns the first result of each, in order.
+---
+---The first error cancels the others and is raised.
+---
+---# Examples
 ---
 ---```lua
----# local url, url_a, url_b, ids, files = "u", "a", "b", {1, 2}, {"x"}
----# local http = {fetch = function(u) return u end}
----# local function fetch(u) return u end
----# local function fetch_user(id) return {id = id} end
----# local function compress(file) return file end
----# local jobs, quit = async.channel(4), async.channel(1)
----# jobs:send("job"); jobs:close()
----# local function handle() end
----# local function connect() end
----# local function read_modify_write() end
----local a, b = async.all(function() return fetch(url_a) end, function() return fetch(url_b) end)
+---local a, b = async.all(function() async.sleep(0.01) return 1 end, function() return 2 end)
+---a --> 1
+---b --> 2
 ---```
----@param ... function
----@return any ...
+---@param ... function the functions to run
+---@return any ... the first result of each function, in order
 function async.all(...)
   local fns = pack(...)
   local results = async.group(function(g)
@@ -965,10 +1296,21 @@ function async.all(...)
   return unpack(results, 1, fns.n)
 end
 
----Runs the functions concurrently; the first to end wins: its results (or
----its error) and the others are cancelled.
----@param ... function
----@return any ...
+---Runs the functions concurrently, and returns the result of the first one to end.
+---
+---The others are cancelled. An error of the first one to end is raised.
+---
+---# Examples
+---
+---```lua
+---async.race(function() async.sleep(1) return "slow" end, function() return "fast" end) --> "fast"
+---```
+---
+---# Raises
+---
+---Raises if no function is given.
+---@param ... function the functions to race
+---@return any ... the results of the first one to end
 function async.race(...)
   local fns = pack(...)
   if fns.n == 0 then error("bad argument #1 to 'race' (a function expected, got no value)", 2) end
@@ -990,10 +1332,20 @@ function async.race(...)
   return unpack(winner, 2, winner.n)
 end
 
----Runs the functions concurrently and waits for all: one outcome per
----function, `{ok = true, value = …}` or `{ok = false, error = …}`.
----@param ... function
----@return {ok: boolean, value: any, error: any}[]
+---Runs the functions concurrently, and returns the outcome of each once all have ended.
+---
+---An outcome is `{ok = true, value = …}` or `{ok = false, error = …}`. No error is raised.
+---
+---# Examples
+---
+---```lua
+---local outcomes = async.settle(function() return 1 end, function() error("boom", 0) end)
+---outcomes[1].value --> 1
+---outcomes[2].ok --> false
+---outcomes[2].error --> "boom"
+---```
+---@param ... function the functions to run
+---@return {ok: boolean, value: any, error: any}[] outcomes one per function, in order
 function async.settle(...)
   local fns = pack(...)
   local outcomes = {}
@@ -1012,9 +1364,10 @@ end
 
 local CLOSED = "async: the channel is closed"
 
+---A channel between tasks: the values sent are received in order. See [`channel`].
 ---@class std.async.Channel
----@field capacity integer
----@field closed boolean
+---@field capacity integer the most values the buffer holds; 0 for none
+---@field closed boolean whether [`close`] has been called
 ---@field package buffer table
 ---@field package head integer
 ---@field package tail integer
@@ -1023,21 +1376,37 @@ local CLOSED = "async: the channel is closed"
 local Channel = {}
 Channel.__index = Channel
 
----A channel: tasks send values and others receive them, in order. With a
----capacity, sends go on until the buffer is full; without one (0), a send
----waits for its receiver. Values cannot be nil.
+---Returns a channel, which tasks use to pass values to each other.
+---
+---With a capacity, sends go on until the buffer is full, then wait. Without one (0), a send waits for its
+---receiver. Values cannot be `nil`.
+---
+---# Examples
 ---
 ---```lua
----local jobs = async.channel(10)
----async.spawn(function()
----    for i = 1, 3 do jobs:send(i) end
----    jobs:close()
----end)
----local job = jobs:receive()
----while job do print(job) job = jobs:receive() end
+---local jobs = async.channel(3)
+---jobs:send("a") --> true
+---jobs:send("b") --> true
+---jobs:receive() --> "a"
+---jobs:close()
+---jobs:receive() --> "b"
+---local job, message, code = jobs:receive()
+---code --> "closed"
 ---```
----@param capacity? integer 0 by default
----@return std.async.Channel
+---
+---Without a capacity, a send waits for its receiver:
+---
+---```lua
+---local ch = async.channel()
+---async.spawn(function() ch:send("hello") end)
+---ch:receive() --> "hello"
+---```
+---
+---# Raises
+---
+---Raises if `capacity` is not a whole number from 0 up.
+---@param capacity? integer the buffer's size; 0 when nil
+---@return std.async.Channel channel
 function async.channel(capacity)
   capacity = capacity or 0
   if type(capacity) ~= "number" or capacity < 0 or capacity % 1 ~= 0 then
@@ -1110,12 +1479,32 @@ local function check_value(value, func)
   end
 end
 
----Sends a value, waiting for room (or for a receiver): `true`, or `nil,
----message, "closed"` (also when the channel is closed while waiting).
+---Sends a value, waiting for room or for a receiver; returns `true`.
+---
+---A send that waits ends with `nil, message, "closed"` if the channel closes first.
+---
+---# Examples
+---
+---```lua
+---local ch = async.channel(1)
+---ch:send("first") --> true
+---ch:close()
+---ch:send("late") --> nil
+---```
+---
+---# Errors
+---
+---Returns `nil, message, code`:
+---
+---- `closed`: the channel is closed.
+---
+---# Raises
+---
+---Raises if `value` is nil.
 ---@param value any not nil
----@return true|nil sent
----@return string? message
----@return string? code
+---@return true|nil sent `true` when the value was sent
+---@return string? message why it was not sent
+---@return string? code `"closed"`
 function Channel:send(value)
   check_value(value, "send")
   local ok, message, code = offer(self, value)
@@ -1123,39 +1512,101 @@ function Channel:send(value)
   return suspend(function(wait) return enqueue(self.senders, wait, { value = value }) end, "send on a channel")
 end
 
----Receives a value, waiting for one: the value, or `nil, message,
----"closed"` once the channel is closed and empty.
+---Receives a value, waiting for one; returns the value.
+---
+---# Examples
+---
+---```lua
+---local ch = async.channel()
+---async.spawn(function() ch:send("hello") end)
+---ch:receive() --> "hello"
+---```
+---
+---# Errors
+---
+---Returns `nil, message, code`:
+---
+---- `closed`: the channel is closed and empty.
+---
+---# Notes
+---
+---- Waits for a value; the other tasks run meanwhile.
 ---@return any value
 ---@return string? message
----@return string? code
+---@return string? code `"closed"`
 function Channel:receive()
   local value, message, code = take(self)
   if code ~= "empty" then return value, message, code end
   return suspend(function(wait) return enqueue(self.receivers, wait) end, "receive on a channel")
 end
 
----Sends without waiting: `true`, or `nil, message, "full" | "closed"`.
+---Sends a value if there is room or a receiver, without waiting.
+---
+---# Examples
+---
+---```lua
+---local ch = async.channel(1)
+---ch:try_send("a") --> true
+---local sent, message, code = ch:try_send("b")
+---code --> "full"
+---```
+---
+---# Errors
+---
+---Returns `nil, message, code`:
+---
+---- `full`: the buffer is full, and no task waits to receive.
+---- `closed`: the channel is closed.
+---
+---# Raises
+---
+---Raises if `value` is nil.
 ---@param value any not nil
----@return true|nil sent
----@return string? message
----@return string? code
+---@return true|nil sent `true` when the value was sent
+---@return string? message why it was not sent
+---@return string? code `"full"` or `"closed"`
 function Channel:try_send(value)
   check_value(value, "try_send")
   return offer(self, value)
 end
 
----Receives without waiting: the value, or `nil, message, "empty" |
----"closed"`.
+---Receives a value if one is ready, without waiting.
+---
+---# Examples
+---
+---```lua
+---local ch = async.channel(1)
+---local value, message, code = ch:try_receive()
+---code --> "empty"
+---```
+---
+---# Errors
+---
+---Returns `nil, message, code`:
+---
+---- `empty`: no value is ready.
+---- `closed`: the channel is closed and empty.
 ---@return any value
 ---@return string? message
----@return string? code
+---@return string? code `"empty"` or `"closed"`
 function Channel:try_receive()
   return take(self)
 end
 
----Closes the channel: no more sends; receivers get what is buffered, then
----`nil, message, "closed"`. Tasks waiting to send get `nil, message,
----"closed"`. Closing twice does nothing.
+---Closes the channel: nothing more can be sent, and buffered values can still be received.
+---
+---Receivers get what is buffered, then `nil, message, "closed"`. Tasks waiting to send get the same.
+---Closing twice does nothing.
+---
+---# Examples
+---
+---```lua
+---local ch = async.channel(1)
+---ch:send("last") --> true
+---ch:close()
+---ch:receive() --> "last"
+---ch:receive() --> nil
+---```
 function Channel:close()
   if self.closed then return end
   self.closed = true
@@ -1168,54 +1619,57 @@ function Channel:close()
   end
 end
 
----An iterator over the values until the channel is closed. In a task, call
----it by hand: Lua 5.1 cannot wait inside a `for` iterator (in the main code
----a `for` works).
+---Returns an iterator over the values, until the channel is closed.
+---
+---In a task, call the iterator by hand: Lua 5.1 cannot wait inside a `for` iterator. In the main code, a
+---`for` loop works.
+---
+---# Examples
 ---
 ---```lua
----# local url, url_a, url_b, ids, files = "u", "a", "b", {1, 2}, {"x"}
----# local http = {fetch = function(u) return u end}
----# local function fetch(u) return u end
----# local function fetch_user(id) return {id = id} end
----# local function compress(file) return file end
----# local jobs, quit = async.channel(4), async.channel(1)
----# jobs:send("job"); jobs:close()
----# local function handle() end
----# local function connect() end
----# local function read_modify_write() end
----local next_job = jobs:items()
----local job = next_job()
----while job do handle(job) job = next_job() end
+---local jobs = async.channel(2)
+---jobs:send("a")
+---jobs:send("b")
+---jobs:close()
+---local seen = {}
+---for job in jobs:items() do seen[#seen + 1] = job end
+---seen --> {"a", "b"}
 ---```
----@return fun(): any
+---@return fun(): any next the next value, or nil when the channel is closed
 function Channel:items()
   return function()
     return (self:receive())
   end
 end
 
----Waits for the first case that is ready and returns its index and result:
----`{ch, "receive"}` gives the value (or `nil, message, "closed"`),
----`{ch, "send", value}` gives `true` (or `nil, message, "closed"`) and
----`{timeout = seconds}` gives nothing. Cases ready at once are taken in
----order.
+---Waits for the first case that is ready, and returns its index and its result.
+---
+---A case is `{ch, "receive"}`, `{ch, "send", value}` or `{timeout = seconds}`. Cases that are ready at
+---once are taken in order. A timeout returns only its index.
+---
+---# Examples
 ---
 ---```lua
----# local url, url_a, url_b, ids, files = "u", "a", "b", {1, 2}, {"x"}
----# local http = {fetch = function(u) return u end}
----# local function fetch(u) return u end
----# local function fetch_user(id) return {id = id} end
----# local function compress(file) return file end
----# local jobs, quit = async.channel(4), async.channel(1)
----# jobs:send("job"); jobs:close()
----# local function handle() end
----# local function connect() end
----# local function read_modify_write() end
----local which, value = async.select({{jobs, "receive"}, {quit, "receive"}, {timeout = 1}})
+---local a, b = async.channel(1), async.channel(1)
+---b:send("from b")
+---local index, value = async.select({{a, "receive"}, {b, "receive"}})
+---index --> 2
+---value --> "from b"
 ---```
----@param cases table[]
----@return integer index
----@return any ...
+---
+---A timeout is a case too:
+---
+---```lua
+---local ch = async.channel()
+---async.select({{ch, "receive"}, {timeout = 0.01}}) --> 2
+---```
+---
+---# Raises
+---
+---Raises if a case is not one of those forms.
+---@param cases table[] the cases, in order of preference
+---@return integer index the case that was ready (the timeout's index for a timeout)
+---@return any ... the case's result: the value, or `true` for a send
 function async.select(cases)
   if type(cases) ~= "table" then
     error(("bad argument #1 to 'select' (a table of cases expected, got %s)"):format(type(cases)), 2)
@@ -1272,6 +1726,7 @@ local function with(lock, fn, ...)
   return unpack(r, 2, r.n)
 end
 
+---A semaphore: a number of places that tasks take and give back.
 ---@class std.async.Semaphore
 ---@field package available integer
 ---@field package size integer
@@ -1279,24 +1734,23 @@ end
 local Semaphore = {}
 Semaphore.__index = Semaphore
 
----A semaphore of `n` places: at most `n` tasks hold one at a time.
+---Returns a semaphore of `n` places: at most `n` tasks hold one at a time.
+---
+---# Examples
 ---
 ---```lua
----# local url, url_a, url_b, ids, files = "u", "a", "b", {1, 2}, {"x"}
----# local http = {fetch = function(u) return u end}
----# local function fetch(u) return u end
----# local function fetch_user(id) return {id = id} end
----# local function compress(file) return file end
----# local jobs, quit = async.channel(4), async.channel(1)
----# jobs:send("job"); jobs:close()
----# local function handle() end
----# local function connect() end
----# local function read_modify_write() end
----local sem = async.semaphore(5)
----sem:with(function() connect() end)   -- at most 5 at once
+---local sem = async.semaphore(2)
+---sem:try_acquire() --> true
+---sem:try_acquire() --> true
+---sem:try_acquire() --> false
+---sem:release()
 ---```
----@param n integer
----@return std.async.Semaphore
+---
+---# Raises
+---
+---Raises if `n` is not a whole number from 1 up.
+---@param n integer the places; at least 1
+---@return std.async.Semaphore semaphore
 function async.semaphore(n)
   if type(n) ~= "number" or n < 1 or n % 1 ~= 0 then
     error(("bad argument #1 to 'semaphore' (a positive integer expected, got %s)"):format(tostring(n)), 2)
@@ -1304,7 +1758,16 @@ function async.semaphore(n)
   return setmetatable({ available = n, size = n, waiters = {} }, Semaphore)
 end
 
----Takes a place, waiting for one.
+---Takes a place, waiting for one if none is free.
+---
+---# Examples
+---
+---```lua
+---local sem = async.semaphore(1)
+---sem:acquire()
+---sem:try_acquire() --> false
+---sem:release()
+---```
 function Semaphore:acquire()
   if self.available > 0 then
     self.available = self.available - 1
@@ -1313,8 +1776,16 @@ function Semaphore:acquire()
   suspend(function(wait) return enqueue(self.waiters, wait) end, "a semaphore")
 end
 
----Takes a place if one is free: whether it did.
----@return boolean
+---Takes a place if one is free; returns `true` if it did.
+---
+---# Examples
+---
+---```lua
+---local sem = async.semaphore(1)
+---sem:try_acquire() --> true
+---sem:try_acquire() --> false
+---```
+---@return boolean taken
 function Semaphore:try_acquire()
   if self.available > 0 then
     self.available = self.available - 1
@@ -1323,7 +1794,20 @@ function Semaphore:try_acquire()
   return false
 end
 
----Gives a place back (to the first task waiting, if any).
+---Gives a place back, to the first task that waits for one.
+---
+---# Examples
+---
+---```lua
+---local sem = async.semaphore(1)
+---sem:acquire()
+---sem:release()
+---sem:try_acquire() --> true
+---```
+---
+---# Raises
+---
+---Raises if more places are given back than were taken.
 function Semaphore:release()
   local entry = dequeue(self.waiters)
   if entry then
@@ -1335,33 +1819,54 @@ function Semaphore:release()
   end
 end
 
----Runs `fn(...)` holding a place, released even when it fails.
+---Runs `fn(...)` holding a place, and gives the place back even when `fn` raises.
+---
+---# Examples
+---
+---```lua
+---local sem = async.semaphore(1)
+---sem:with(function() return "work" end) --> "work"
+---sem:try_acquire() --> true
+---```
 ---@param fn function
----@param ... any
----@return any ...
+---@param ... any the arguments of `fn`
+---@return any ... what `fn` returns
 function Semaphore:with(fn, ...)
   return with(self, fn, ...)
 end
 
+---An event that tasks wait for, until it is set.
 ---@class std.async.Event
 ---@field package flag boolean
 ---@field package waiters table[]
 local Event = {}
 Event.__index = Event
 
----An event: tasks wait for it until it is set; then every one goes on.
+---Returns an event, which tasks wait for until it is set.
+---
+---# Examples
 ---
 ---```lua
 ---local ready = async.event()
----async.spawn(function() ready:wait() print("go") end)
+---local task = async.spawn(function() ready:wait() return "go" end)
 ---ready:set()
+---task:wait() --> "go"
 ---```
----@return std.async.Event
+---@return std.async.Event event
 function async.event()
   return setmetatable({ flag = false, waiters = {} }, Event)
 end
 
----Sets the event: the tasks waiting go on, and later waits return at once.
+---Sets the event: the tasks waiting for it go on, and later waits return at once.
+---
+---# Examples
+---
+---```lua
+---local event = async.event()
+---event:set()
+---event:is_set() --> true
+---event:wait() -- returns at once
+---```
 function Event:set()
   if self.flag then return end
   self.flag = true
@@ -1373,51 +1878,88 @@ function Event:set()
 end
 
 ---Clears the event: later waits wait again.
+---
+---# Examples
+---
+---```lua
+---local event = async.event()
+---event:set()
+---event:clear()
+---event:is_set() --> false
+---```
 function Event:clear()
   self.flag = false
 end
 
----Whether the event is set.
+---Returns `true` if the event is set.
+---
+---# Examples
+---
+---```lua
+---local event = async.event()
+---event:is_set() --> false
+---event:set()
+---event:is_set() --> true
+---```
 ---@return boolean
 function Event:is_set()
   return self.flag
 end
 
 ---Waits until the event is set.
+---
+---# Examples
+---
+---```lua
+---local event = async.event()
+---async.spawn(function() async.sleep(0.01) event:set() end)
+---event:wait()
+---event:is_set() --> true
+---```
 function Event:wait()
   if self.flag then return end
   suspend(function(wait) return enqueue(self.waiters, wait) end, "an event")
 end
 
+---A mutex for a section that waits inside: one task at a time holds it.
 ---@class std.async.Mutex
 ---@field package owner table?
 ---@field package waiters table[]
+---@field acquire function the same as [`lock`]
+---@field release function the same as [`unlock`]
 local Mutex = {}
 Mutex.__index = Mutex
 
----A mutex, for a section that waits inside (between two waits tasks never
----interleave, so code that does not wait needs none). Not reentrant.
+---Returns a mutex, for a section that waits in the middle of its code.
+---
+---Between two waits, tasks never interleave, so code that does not wait needs no mutex. A mutex is not
+---reentrant: a task that holds it and takes it again raises an error.
+---
+---# Examples
 ---
 ---```lua
----# local url, url_a, url_b, ids, files = "u", "a", "b", {1, 2}, {"x"}
----# local http = {fetch = function(u) return u end}
----# local function fetch(u) return u end
----# local function fetch_user(id) return {id = id} end
----# local function compress(file) return file end
----# local jobs, quit = async.channel(4), async.channel(1)
----# jobs:send("job"); jobs:close()
----# local function handle() end
----# local function connect() end
----# local function read_modify_write() end
 ---local mutex = async.mutex()
----mutex:with(function() read_modify_write() end)
+---mutex:with(function() return "done" end) --> "done"
 ---```
----@return std.async.Mutex
+---@return std.async.Mutex mutex
 function async.mutex()
   return setmetatable({ waiters = {} }, Mutex)
 end
 
----Takes the mutex, waiting for it. Taking it twice in one task is an error.
+---Takes the mutex, waiting for it when another task holds it.
+---
+---# Examples
+---
+---```lua
+---local mutex = async.mutex()
+---mutex:lock()
+---mutex:try_lock() --> false
+---mutex:unlock()
+---```
+---
+---# Raises
+---
+---Raises if this task already holds the mutex.
 function Mutex:lock()
   if self.owner == current then
     error("async: this task already holds the mutex", 2)
@@ -1429,15 +1971,36 @@ function Mutex:lock()
   suspend(function(wait) return enqueue(self.waiters, wait) end, "a mutex")
 end
 
----Takes the mutex if it is free: whether it did.
----@return boolean
+---Takes the mutex if it is free; returns `true` if it did.
+---
+---# Examples
+---
+---```lua
+---local mutex = async.mutex()
+---mutex:try_lock() --> true
+---mutex:unlock()
+---```
+---@return boolean taken
 function Mutex:try_lock()
   if self.owner ~= nil then return false end
   self.owner = current
   return true
 end
 
----Gives the mutex back (to the first task waiting, if any).
+---Gives the mutex back, to the first task that waits for it.
+---
+---# Examples
+---
+---```lua
+---local mutex = async.mutex()
+---mutex:lock()
+---mutex:unlock()
+---mutex:try_lock() --> true
+---```
+---
+---# Raises
+---
+---Raises if this task does not hold the mutex.
 function Mutex:unlock()
   if self.owner ~= current then
     error("async: the mutex is not held by this task", 2)
@@ -1449,10 +2012,17 @@ end
 
 Mutex.acquire, Mutex.release = Mutex.lock, Mutex.unlock
 
----Runs `fn(...)` holding the mutex, released even when it fails.
+---Runs `fn(...)` holding the mutex, and gives it back even when `fn` raises.
+---
+---# Examples
+---
+---```lua
+---local mutex = async.mutex()
+---mutex:with(function() return "done" end) --> "done"
+---```
 ---@param fn function
----@param ... any
----@return any ...
+---@param ... any the arguments of `fn`
+---@return any ... what `fn` returns
 function Mutex:with(fn, ...)
   return with(self, fn, ...)
 end
@@ -1494,25 +2064,6 @@ local function await_thread(handle)
   return unpack(r, 2, r.n)
 end
 
----Runs `fn(...)` on a thread of its own, in a Lua state of its own (for
----work that keeps the CPU busy): returns its task (`wait`, `cancel`…), or
----`nil, message, code` if the thread could not start. Arguments and
----results are copied: nil, booleans, numbers, strings and tables of those
----(shared tables and cycles kept, metatables dropped). `fn` cannot use the
----locals around it: it requires the modules it needs. Cancelling stops its
----Lua code at the next instruction. `opts.name` names the task.
----
----```lua
----local digest = async.thread(function(path)
----    local hash = require("@std.hash")
----    return hash.sha256(assert(require("@std.fs").read(path)))
----end, "big.iso"):wait()
----```
----@param fn function
----@param ... any
----@return std.async.Task|nil task
----@return string? message
----@return string? code
 -- core.thread_start, with its argument errors raised at the caller (level).
 local function thread_start(level, fn, ...)
   local ok, handle, message, code = pcall(core.thread_start, string.dump(fn), ...)
@@ -1527,6 +2078,50 @@ local function start_thread(opts, fn, ...)
   return new_task(await_thread, pack(handle), { name = opts.name or "thread" })
 end
 
+---Runs `fn(...)` on a thread of its own, and returns its task.
+---
+---Use it for work that keeps the CPU busy. Arguments and results are copied: nil, booleans, numbers,
+---strings and tables of those (shared tables and cycles kept, metatables dropped). `fn` cannot use the
+---locals around it: it requires the modules it needs. Cancelling the task stops the thread's Lua code at
+---its next instruction. A table before `fn` holds the options: `name` names the task.
+---
+---# Examples
+---
+---```lua
+---local total = async.thread(function(n)
+---  local sum = 0
+---  for i = 1, n do sum = sum + i end
+---  return sum
+---end, 100):wait()
+---total --> 5050
+---```
+---
+---A local of the code around `fn` is an error, since the function travels as bytecode:
+---
+---```lua
+---local factor = 2
+---local ok, err = pcall(async.thread, function(n) return n * factor end, 1)
+---ok --> false
+---err:find("factor", 1, true) ~= nil --> true
+---```
+---
+---# Errors
+---
+---Returns `nil, message, code` when the thread cannot start:
+---
+---- `memory`: the thread's Lua state could not be made.
+---- `limit`: the process has no descriptor left for the thread.
+---- `io`: the system could not start a thread.
+---
+---# Raises
+---
+---Raises if `fn` is not a Lua function, if it uses a local of the code around it, or if an argument
+---cannot be copied.
+---@param fn function|std.async.SpawnOptions the function, or the options then the function
+---@param ... any the arguments, copied to the thread
+---@return std.async.Task|nil task
+---@return string? message why the thread did not start
+---@return string? code why it did not start
 function async.thread(fn, ...)
   -- Not tail calls: argument errors point at async.thread's caller.
   local task, message, code
@@ -1538,6 +2133,7 @@ function async.thread(fn, ...)
   return task, message, code
 end
 
+---A pool of threads: at most `size` of its threads run at once. See [`threads`].
 ---@class std.async.Pool
 ---@field package size integer
 ---@field package slots std.async.Semaphore
@@ -1546,26 +2142,24 @@ end
 local Pool = {}
 Pool.__index = Pool
 
----A pool of threads: `pool:run(fn, ...)` is `async.thread(fn, ...)` with at
----most `size` threads running at once (the others wait for a place).
+---The options of [`threads`].
+---@class std.async.PoolOptions
+---@field size integer the most threads that run at once; at least 1
+
+---Returns a pool of threads: at most `opts.size` of its tasks run at once.
+---
+---# Examples
 ---
 ---```lua
----# local url, url_a, url_b, ids, files = "u", "a", "b", {1, 2}, {"x"}
----# local http = {fetch = function(u) return u end}
----# local function fetch(u) return u end
----# local function fetch_user(id) return {id = id} end
----# local function compress(file) return file end
----# local jobs, quit = async.channel(4), async.channel(1)
----# jobs:send("job"); jobs:close()
----# local function handle() end
----# local function connect() end
----# local function read_modify_write() end
----local pool = async.threads({size = 4})
----local tasks = {}
----for i, file in ipairs(files) do tasks[i] = pool:run(compress, file) end
+---local pool = async.threads({size = 2})
+---pool:peak() --> 0
 ---```
----@param opts {size: integer}
----@return std.async.Pool
+---
+---# Raises
+---
+---Raises if `size` is not a whole number from 1 up.
+---@param opts std.async.PoolOptions
+---@return std.async.Pool pool
 function async.threads(opts)
   local size = type(opts) == "table" and opts.size
   if type(size) ~= "number" or size < 1 or size % 1 ~= 0 then
@@ -1590,11 +2184,21 @@ local function uncopyable(value, seen)
   return kind
 end
 
----Runs `fn(...)` on one of the pool's threads when there is a place: its
----task.
----@param fn function
----@param ... any
----@return std.async.Task
+---Runs `fn(...)` on one of the pool's threads, when one is free, and returns its task.
+---
+---The arguments are copied as in [`thread`]. The task waits for a free thread first.
+---
+---# Examples
+---
+---```lua
+---local pool = async.threads({size = 2})
+---local task = pool:run(function(n) return n * 2 end, 21)
+---task:wait() --> 42
+---pool:peak() --> 1
+---```
+---@param fn function the function to run on the thread
+---@param ... any the arguments, copied to the thread
+---@return std.async.Task task
 function Pool:run(fn, ...)
   check_thread_function(fn, "threads", 2)
   local args = pack(...)
@@ -1620,16 +2224,31 @@ function Pool:run(fn, ...)
   end, ...)
 end
 
----The most threads that ran at once.
----@return integer
+---Returns the most threads that have run at once.
+---
+---# Examples
+---
+---```lua
+---local pool = async.threads({size = 3})
+---pool:peak() --> 0
+---```
+---@return integer most
 function Pool:peak()
   return self.most
 end
 
 -- Looking at the tasks ------------------------------------------------------------
 
----The tasks not done: `{name, status, waiting_for}`.
----@return {name: string, status: string, waiting_for: string?}[]
+---Returns the tasks that have not ended, with their names, statuses and waits.
+---
+---# Examples
+---
+---```lua
+---local task = async.spawn({name = "adder"}, function() return 2 + 3 end)
+---async.tasks()[1].name --> "adder"
+---task:wait()
+---```
+---@return {name: string, status: string, waiting_for: string?}[] tasks
 function async.tasks()
   local list = {}
   for task in pairs(live) do
@@ -1645,16 +2264,26 @@ function async.tasks()
   return list
 end
 
----Waits for a signal (`"TERM"`, `"INT"`, `"USR1"`…, with or without
----"SIG") and returns its name. Every task waiting for it wakes; one that
----arrives with nobody waiting is kept for the next wait. From the first
----wait on, the signal no longer has its default action (it no longer ends
----the program).
+---Waits for a signal, and returns its name.
+---
+---Every task that waits for the signal wakes. A signal that arrives while no task waits is kept for the
+---next wait. From the first wait on, the signal no longer ends the program.
+---
+---# Examples
 ---
 ---```lua
----async.spawn(function() async.signal("TERM") server:close() end)
+---local signal = require("@std.signal")
+---local task = async.spawn(function() return async.signal("USR1") end)
+---async.sleep(0) -- the task starts waiting
+---signal.raise("USR1")
+---task:wait() --> "USR1"
+---# signal.default("USR1")
 ---```
----@param name string
+---
+---# Raises
+---
+---Raises if `name` is not a string, or if it is called in an `async.thread`.
+---@param name string the signal's name, such as `"TERM"`, with or without `SIG`
 ---@return string name
 function async.signal(name)
   if type(name) ~= "string" then
@@ -1687,8 +2316,18 @@ function async.signal(name)
   end, "signal " .. name)
 end
 
----Every task with what it waits for and its traceback (also on SIGQUIT).
----@return string
+---Returns each task with what it waits for, and its traceback.
+---
+---SIGQUIT (Ctrl-\) prints this on stderr, and the program goes on.
+---
+---# Examples
+---
+---```lua
+---local task = async.spawn({name = "adder"}, function() async.sleep(0.01) end)
+---async.dump():find('task "adder"', 1, true) ~= nil --> true
+---task:wait()
+---```
+---@return string dump
 function async.dump()
   local lines = {}
   for task in pairs(live) do
@@ -1719,15 +2358,28 @@ function async._main()
   return main_task
 end
 
----What happens to the tasks still alive when the main code ends:
----`{action = "cancel" | "wait" | "kill", grace = seconds, warn = boolean}`,
----or a function that receives them (`async.tasks()`) and returns the
----action.
+---The policy of [`on_exit`]: what happens to the tasks still alive at the end.
+---@class std.async.ExitPolicy
+---@field action? "cancel"|"wait"|"kill" what happens to the tasks (default `"cancel"`)
+---@field grace? number seconds that cancelled tasks have to end (default `5`)
+---@field warn? boolean whether to warn on stderr about the tasks (default `true`)
+
+---Sets what happens to the tasks that are still alive when the main code ends.
+---
+---The action is `"cancel"` by default: the tasks are cancelled, have `grace` seconds to end, and a
+---warning names them. `"wait"` makes the program wait for them, and `"kill"` ends them at once. A
+---function gets the tasks and returns the action.
+---
+---# Examples
 ---
 ---```lua
----async.on_exit({action = "wait"})
+---async.on_exit({action = "wait", warn = false})
 ---```
----@param policy table|fun(tasks: table[]): string
+---
+---# Raises
+---
+---Raises if `policy` is not a table or a function, or if its action is not one of the three.
+---@param policy std.async.ExitPolicy|fun(tasks: table[]): string the policy, or a function that chooses
 function async.on_exit(policy)
   if type(policy) == "function" then
     exit_policy = { fn = policy, grace = 5, warn = true }

@@ -1,11 +1,319 @@
--- @std.peg: parsing expression grammars (internals/specs/std-peg.md): LPeg 1.1
--- (the core @std.peg.native, LPeg's C unchanged) with its API as it is,
--- and LPeg's `re` module as `peg.re`.
+-- Parses text with parsing expression grammars: LPeg 1.1's API, unchanged, and the
+-- `re` syntax, which writes a pattern as text.
+--
+-- A pattern is made with the functions of this module, combined with operators, and
+-- matched with [`match`]. A pattern that captures values returns them. Every function
+-- here is LPeg's, so the LPeg manual describes them in full.
+--
+-- # Examples
+--
+-- ```lua
+-- local peg = require("@std.peg")
+-- local C, Ct, R = peg.C, peg.Ct, peg.R
+-- local number = C(R("09") ^ 1) / tonumber
+-- local list = Ct(number * ("," * number) ^ 0)
+-- list:match("1,2,3")[3] --> 3
+-- ```
+--
+-- # Topics
+--
+-- ## Matching
+-- - [`match`]
+-- - [`type`]
+-- - [`version`]
+--
+-- ## Patterns
+-- - [`P`]
+-- - [`R`]
+-- - [`S`]
+-- - [`V`]
+-- - [`B`]
+-- - [`utfR`]
+--
+-- ## Captures
+-- - [`C`]
+-- - [`Carg`]
+-- - [`Cb`]
+-- - [`Cc`]
+-- - [`Cf`]
+-- - [`Cg`]
+-- - [`Cmt`]
+-- - [`Cp`]
+-- - [`Cs`]
+-- - [`Ct`]
+--
+-- ## Settings and debugging
+-- - [`locale`]
+-- - [`setmaxstack`]
+-- - [`ptree`]
+-- - [`pcode`]
+--
+-- ## The `re` syntax
+-- - [`re`]
+
+-- Developer notes: the core is LPeg's own C, behind @std.peg.native. `re.lua` runs in its
+-- own environment, where `require("lpeg")` is the core. The spec is
+-- internals/specs/std-peg.md.
 local core = require("@std.peg.native")
 
+--- A pattern: what the functions of this module make, and what [`match`] matches with.
+---
+--- Patterns combine with operators. `p1 + p2` matches `p1`, or `p2` when `p1` fails.
+--- `p1 * p2` matches `p1` and then `p2`. `p^n` repeats `p` at least `n` times when `n` is
+--- positive, and at most `-n` times when `n` is negative. `-p` succeeds, consuming nothing,
+--- when `p` does not match. `#p` succeeds, consuming nothing, when `p` matches.
+---
+--- # Examples
+---
+--- ```lua
+--- local word = peg.R("az") ^ 1
+--- peg.match(word * -peg.P("!"), "abc!") --> nil
+--- ```
+---@class std.peg.pattern
+
 ---@class std.peg
+--- The version of LPeg.
+---
+--- # Examples
+---
+--- ```lua
+--- peg.version --> "LPeg 1.1.0"
+--- ```
 ---@field version string
----@field re {compile: function, match: function, find: function, gsub: function, updatelocale: function}
+--- LPeg's `re` module: patterns written as text. `{}` makes a capture, `'...'` a literal
+--- string, and `name <- rule` a rule of a grammar.
+---
+--- `compile(text, defs?)` makes a pattern from the text. `match(subject, text, init?)` matches
+--- it and returns the captures. `find(subject, text, init?)` returns where the first match
+--- starts and ends. `gsub(subject, text, replacement)` replaces the matches. `updatelocale()`
+--- makes the character classes, such as `%a`, follow the current locale.
+---
+--- # Examples
+---
+--- ```lua
+--- local first, second = peg.re.match("hello world", "{%a+} ' ' {%a+}")
+--- first --> "hello"
+--- second --> "world"
+--- local start, finish = peg.re.find("abc123", "%d+")
+--- start --> 4
+--- finish --> 6
+--- peg.re.gsub("hello world", "'o'", "0") --> "hell0 w0rld"
+--- local date = peg.re.compile("{:y: %d^4 :} '-' {:m: %d^2 :}")
+--- peg.match(date, "2026-11") --> 8
+--- ```
+---@field re {compile: function, match: function, find: function, gsub: function, updatelocale: function} LPeg's `re` module, which reads patterns written as text.
+--- Returns a pattern for `p`: a string, a number of characters, a boolean, or a grammar.
+---
+--- A string matches itself. A number `n` matches any `n` characters. `true` matches the empty
+--- string, and `false` never matches. A table is a grammar, and its first entry is the initial
+--- rule.
+---
+--- # Examples
+---
+--- ```lua
+--- peg.match(peg.P("ab"), "abc") --> 3
+--- peg.match(peg.P(3), "abcd") --> 4
+--- ```
+---@field P fun(p: string|integer|boolean|table|std.peg.pattern): std.peg.pattern
+--- Returns a pattern that matches one character in one of the ranges given. `"az"` is the
+--- letters from `a` to `z`, and several ranges may be given.
+---
+--- # Examples
+---
+--- ```lua
+--- peg.match(peg.R("09") ^ 1, "123x") --> 4
+--- ```
+---@field R fun(...: string): std.peg.pattern
+--- Returns a pattern that matches one character of `set`, which lists the characters.
+---
+--- # Examples
+---
+--- ```lua
+--- peg.match(peg.S("+-"), "-5") --> 2
+--- ```
+---@field S fun(set: string): std.peg.pattern
+--- Returns a pattern that refers to the rule `v` of the enclosing grammar, by name or by index.
+---
+--- It is an error outside a grammar.
+---
+--- # Examples
+---
+--- ```lua
+--- local parens = peg.P({"S", S = peg.P("(") * peg.V("S") ^ 0 * peg.P(")")})
+--- peg.match(parens, "(()())") --> 7
+--- ```
+---@field V fun(v: string|integer): std.peg.pattern
+--- Returns a pattern that captures the text matched by `patt`, followed by the captures of
+--- `patt`.
+---
+--- # Examples
+---
+--- ```lua
+--- local capture = peg.match(peg.C(peg.R("09") ^ 1), "42!")
+--- capture --> "42"
+--- ```
+---@field C fun(patt: std.peg.pattern): std.peg.pattern
+--- Returns a pattern that matches the empty string and captures the values given.
+---
+--- # Examples
+---
+--- ```lua
+--- local a, b = peg.match(peg.Cc(1, 2), "")
+--- a --> 1
+--- b --> 2
+--- ```
+---@field Cc fun(...: any): std.peg.pattern
+--- Returns a pattern that captures the captures of `patt` in a table: positional captures in
+--- order, and named captures by name.
+---
+--- # Examples
+---
+--- ```lua
+--- local t = peg.match(peg.Ct(peg.C(peg.R("az")) ^ 0), "ab")
+--- t[2] --> "b"
+--- #t --> 2
+--- ```
+---@field Ct fun(patt: std.peg.pattern): std.peg.pattern
+--- Returns a pattern that captures the text of `patt` with its substitutions: each capture
+--- that is a replacement takes the place of the text it matched.
+---
+--- # Examples
+---
+--- ```lua
+--- peg.match(peg.Cs((peg.P("a") / "b" + peg.P(1)) ^ 0), "aca") --> "bcb"
+--- ```
+---@field Cs fun(patt: std.peg.pattern): std.peg.pattern
+--- Returns a pattern that matches the empty string and captures the current position.
+---
+--- # Examples
+---
+--- ```lua
+--- peg.match(peg.Cp(), "abc") --> 1
+--- ```
+---@field Cp fun(): std.peg.pattern
+--- Returns a pattern that captures the values of `patt` as a group, named `name` when it is
+--- given. A named group is read by [`Cb`], or as a field by [`Ct`].
+---
+--- # Examples
+---
+--- ```lua
+--- local t = peg.match(peg.Ct(peg.Cg(peg.C(peg.R("az")), "name")), "x")
+--- t.name --> "x"
+--- ```
+---@field Cg fun(patt: std.peg.pattern, name?: any): std.peg.pattern
+--- Returns a pattern that captures again the value of the group `name`, which an earlier
+--- [`Cg`] captured.
+---
+--- # Examples
+---
+--- ```lua
+--- local repeated = peg.Cg(peg.C(peg.R("az")), "x") * peg.Cb("x")
+--- local first = peg.match(repeated, "aa")
+--- first --> "a"
+--- ```
+---@field Cb fun(name: any): std.peg.pattern
+--- Returns a pattern that matches `patt`, then calls `fn` with the subject, the position after
+--- the match and the captures. `fn` decides the match: a `false` or `nil` result fails it.
+---
+--- # Examples
+---
+--- ```lua
+--- local small = peg.Cmt(peg.R("09") ^ 1, function(s, i, d) return tonumber(d) < 10 end)
+--- peg.match(small, "5") --> 2
+--- ```
+---@field Cmt fun(patt: std.peg.pattern, fn: fun(subject: string, position: integer, ...: any): any): std.peg.pattern
+--- Returns a pattern that folds the captures of `patt` with `fn`. The first capture is the
+--- starting value, and `fn` combines it with each capture after it.
+---
+--- # Examples
+---
+--- ```lua
+--- local digits = peg.Cf(peg.Cc(0) * (peg.C(peg.R("09")) / tonumber) ^ 1, function(acc, d)
+---   return acc * 10 + d
+--- end)
+--- peg.match(digits, "123") --> 123
+--- ```
+---@field Cf fun(patt: std.peg.pattern, fn: fun(acc: any, value: any, ...: any): any): std.peg.pattern
+--- Returns a pattern that captures the `n`-th extra argument given to [`match`], and consumes
+--- nothing.
+---
+--- # Examples
+---
+--- ```lua
+--- peg.match(peg.Carg(1), "", 1, "v") --> "v"
+--- ```
+---@field Carg fun(n: integer): std.peg.pattern
+--- Returns a pattern that matches `patt` backward: it succeeds when `patt` matches the text just
+--- before the current position, and consumes nothing. `patt` must have a fixed length.
+---
+--- # Examples
+---
+--- ```lua
+--- peg.match(peg.P("a") * peg.B(peg.P("a")), "a") --> 2
+--- ```
+---@field B fun(patt: std.peg.pattern): std.peg.pattern
+--- Returns a pattern that matches one UTF-8 character whose code point is from `from` to `to`.
+---
+--- # Examples
+---
+--- ```lua
+--- peg.match(peg.utfR(0x80, 0x7FF) ^ 1, "\195\169") --> 3
+--- ```
+---@field utfR fun(from: integer, to: integer): std.peg.pattern
+--- Returns a table of patterns for the character classes of the current locale, such as `digit`,
+--- `alpha` and `space`. With the table `t`, it fills `t` with them instead.
+---
+--- # Examples
+---
+--- ```lua
+--- peg.match(peg.locale().digit ^ 1, "12a") --> 3
+--- ```
+---@field locale fun(t?: table): table
+--- Returns the captures of `patt` in `subject`, from `init` (1 by default). With no captures,
+--- it returns the position after the match, and `nil` when there is no match.
+---
+--- # Examples
+---
+--- ```lua
+--- peg.match(peg.P("a"), "a") --> 2
+--- peg.match(peg.P("b"), "a") --> nil
+--- ```
+---@field match fun(patt: std.peg.pattern|string|integer|boolean|table, subject: string, init?: integer, ...: any): any
+--- Returns `"pattern"` when `v` is a pattern, and `nil` otherwise.
+---
+--- # Examples
+---
+--- ```lua
+--- peg.type(peg.P("a")) --> "pattern"
+--- peg.type("a") --> nil
+--- ```
+---@field type fun(v: any): "pattern"?
+--- Sets the largest size of the backtrack stack, which bounds how far a match may backtrack.
+---
+--- # Examples
+---
+--- ```lua
+--- peg.setmaxstack(400)
+--- ```
+---@field setmaxstack fun(max: integer)
+--- Prints the tree of `patt`, for debugging. This build has no debug mode, so it raises.
+---
+--- # Examples
+---
+--- ```lua
+--- local ok = pcall(peg.ptree, peg.P("a"))
+--- ok --> false
+--- ```
+---@field ptree fun(patt: std.peg.pattern, ...: any)
+--- Prints the compiled code of `patt`, for debugging. This build has no debug mode, so it raises.
+---
+--- # Examples
+---
+--- ```lua
+--- local ok = pcall(peg.pcode, peg.P("a"))
+--- ok --> false
+--- ```
+---@field pcode fun(patt: std.peg.pattern, ...: any)
 local peg = core
 
 -- re.lua runs in its own environment: its `require("lpeg")` is this core
@@ -27,6 +335,8 @@ setmetatable(sandbox, {
   end,
 })
 setfenv(chunk, sandbox)
+--- LPeg's `re` module, which reads patterns written as text. Its functions are described at
+--- the field `re` above.
 peg.re = chunk()
 
 return peg

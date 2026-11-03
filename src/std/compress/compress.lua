@@ -1,9 +1,34 @@
--- @std.compress: what its formats share (internals/specs/std-compress.md). Each
--- format is a module of its own, @std.compress.gzip, .zlib, .deflate,
--- .brotli and .zstd (src/std/compress/<format>.lua), over a part of the
--- native core per library (src/std/compress/{zlib,zstd,brotli}.c), so a
--- program carries only the libraries of the formats it requires. This
--- module is their common Lua (streams, options, the limit) and `detect`.
+-- Compresses and decompresses strings as gzip, zlib, deflate, brotli or zstd,
+-- in one call or a piece at a time with streams.
+--
+-- Each format is a module of its own: [`@std.compress.gzip`],
+-- [`@std.compress.zlib`], [`@std.compress.deflate`], [`@std.compress.brotli`]
+-- and [`@std.compress.zstd`]. Decompression produces at most 64 MiB unless
+-- `max` says otherwise, so a small input cannot exhaust memory. A damaged or
+-- truncated input returns `nil, message, code`.
+--
+-- # Examples
+--
+-- ```lua
+-- local gzip = require("@std.compress.gzip")
+-- local packed = gzip.compress("hello")
+-- gzip.decompress(packed) --> "hello"
+-- ```
+--
+-- # Topics
+--
+-- ## Telling formats apart
+-- - [`detect`]
+--
+-- ## Formats and streams
+-- - [`format`]
+-- - [`stream`]
+
+-- The formats' common Lua: streams, options and the limit, and `detect`.
+-- Each format's functions are made by `_format`. The parts of the native core
+-- are one per library (src/std/compress/{zlib,zstd,brotli}.c), so a program
+-- carries only the libraries of the formats it requires
+-- (internals/specs/std-compress.md).
 
 ---@class std.compress
 local compress = {}
@@ -59,6 +84,19 @@ end
 -- Streams ---------------------------------------------------------------------------
 
 ---A stream that compresses or decompresses a piece at a time.
+---
+--- Feed it pieces with [`stream:write`], then end it with [`stream:finish`]:
+--- the output of the calls, in order, is the whole result. A stream belongs
+--- to the Lua state that made it, and it never waits.
+---
+--- # Examples
+---
+--- ```lua
+--- local gzip = require("@std.compress.gzip")
+--- local enc = gzip.compressor()
+--- local packed = assert(enc:write("hello ")) .. assert(enc:write("world")) .. assert(enc:finish())
+--- gzip.decompress(packed) --> "hello world"
+--- ```
 ---@class std.compress.stream
 ---@field package core any the core part's stream (at_end, close, run)
 ---@field package name string
@@ -120,37 +158,110 @@ local function run(self, data, op, func)
   return table.concat(out)
 end
 
----Compresses or decompresses `data`: what it could produce so far (maybe
----`""`), or `nil, message, code` (`"invalid"`, `"too_long"`).
----@param data string
----@return string|nil out
----@return string? message
----@return string? code
+--- Feeds `data` to the stream and returns the output it has so far.
+---
+--- The output can be `""`: a compressor keeps data until it has enough to emit.
+---
+--- # Examples
+---
+--- ```lua
+--- # local gzip = require("@std.compress.gzip")
+--- local enc = gzip.compressor()
+--- local out = assert(enc:write("hello")) .. assert(enc:finish())
+--- gzip.decompress(out) --> "hello"
+--- ```
+---
+--- With a limit, a decompressor fails when its output passes it:
+---
+--- ```lua
+--- # local gzip = require("@std.compress.gzip")
+--- local small = gzip.decompressor({max = 4})
+--- local _, _, code = small:write(gzip.compress("hello world"))
+--- code --> "too_long"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: the data is damaged, or it comes after the end of the stream.
+--- - `too_long`: the output of a decompressor passes its `max`.
+---
+--- # Raises
+---
+--- Raises if the stream is finished.
+---@param data string the data to feed, a piece at a time
+---@return string|nil out the output so far, maybe `""`
+---@return string? message why it failed
+---@return string? code `invalid` or `too_long`, see Errors
 function Stream:write(data)
   check_data(data, "write")
   if self.finished then error(("compress.%s: the stream is finished"):format(self.name), 2) end
   return run(self, data, "process", "write")
 end
 
----A compressor's: everything given so far, decodable at once (for data
----that streams: a response, events).
----@return string|nil out
----@return string? message
----@return string? code
+--- Emits everything given so far, decodable at once.
+---
+--- Use it for data that streams, such as a response, or events that a reader
+--- must see before the stream ends. A decompressor returns `""`.
+---
+--- # Examples
+---
+--- ```lua
+--- # local gzip = require("@std.compress.gzip")
+--- local enc = gzip.compressor()
+--- local dec = gzip.decompressor()
+--- local out = assert(enc:write("hello")) .. assert(enc:flush())
+--- assert(dec:write(out)) --> "hello"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` if the stream has failed, with the failure
+--- that [`stream:write`] reports.
+---
+--- # Raises
+---
+--- Raises if the stream is finished.
+---@return string|nil out everything so far, decodable at once
+---@return string? message why it failed
+---@return string? code `invalid` or `too_long`, see Errors
 function Stream:flush()
   if self.finished then error(("compress.%s: the stream is finished"):format(self.name), 2) end
   if self.decompressing then return "" end
   return run(self, "", "flush", "flush")
 end
 
----Ends the stream: a compressor's last bytes; a decompressor's check that
----the stream ended (`"truncated"` if it did not).
----@return string|nil out
----@return string? message
----@return string? code
+--- Ends the stream: returns a compressor's last bytes, or checks that a
+--- decompressor's data ended with its stream.
+---
+--- # Examples
+---
+--- ```lua
+--- # local gzip = require("@std.compress.gzip")
+--- local dec = gzip.decompressor()
+--- assert(dec:write(gzip.compress("hello"):sub(1, 10)))
+--- local _, _, code = dec:finish()
+--- code --> "truncated"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `truncated`: a decompressor's data ends before its stream does.
+--- - `invalid` or `too_long`: the data failed before, as [`stream:write`] reports.
+---
+--- # Raises
+---
+--- Raises if the stream is finished.
+---@return string|nil out the last bytes, or `""` for a decompressor
+---@return string? message why it failed
+---@return string? code `truncated`, `invalid` or `too_long`, see Errors
 function Stream:finish()
   if self.finished then error(("compress.%s: the stream is finished"):format(self.name), 2) end
   local out, message, code = run(self, "", "finish", "finish")
+  ---@private
   self.finished = true
   if not out then return nil, message, code end
   if self.decompressing and not self.core:at_end() then
@@ -188,23 +299,94 @@ end
 
 -- Formats -------------------------------------------------------------------------
 
----One format: one-shot functions and streams, called with a dot
----(`gzip.compress(data)`).
+--- One compression format: one-shot functions and streams, called with a dot.
 ---
----`compress(data, opts?)`: `data` compressed (`opts.level`).
----`decompress(data, opts?)`: at most `opts.max` bytes (64 MiB; `false`: no
----limit), or `nil, message, code` (`"invalid"`, `"truncated"`, `"too_long"`).
----`compressor(opts?)`, `decompressor(opts?)`: streams, a piece at a time.
----`version()`: the version of the format's library (`"1.3.2"`).
+--- Each format module, such as [`@std.compress.gzip`], has these functions.
+--- Options are a table, and each option has a default:
+---
+--- - `compress(data, opts?)` compresses `data`; `opts.level` sets the speed against size.
+--- - `decompress(data, opts?)` decompresses `data`; `opts.max` limits its output.
+--- - `compressor(opts?)` and `decompressor(opts?)` make streams, a piece at a time.
+--- - `version()` returns the version of the format's library.
+---
+--- # Examples
+---
+--- ```lua
+--- local gzip = require("@std.compress.gzip")
+--- gzip.decompress(gzip.compress("hello")) --> "hello"
+--- ```
+---
+--- # Notes
+---
+--- - Decompression stops at 64 MiB unless `max` says otherwise; `false` means no limit.
 ---@class std.compress.format
+--- Compresses `data`, at `opts.level`: the format's default level when it is nil.
+---
+--- # Examples
+---
+--- ```lua
+--- # local format = require("@std.compress.gzip")
+--- format.decompress(format.compress("hello")) --> "hello"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `data` is not a string, or `opts.level` is not an integer in the
+--- format's range.
 ---@field compress fun(data: string, opts?: {level?: integer}): string
+--- Decompresses `data`, at most `opts.max` bytes: 64 MiB by default, and `false` means no limit.
+---
+--- # Examples
+---
+--- ```lua
+--- # local format = require("@std.compress.gzip")
+--- local text, message, code = format.decompress(format.compress(string.rep("a", 100)), {max = 10})
+--- code --> "too_long"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: the data is damaged.
+--- - `truncated`: the data ends before its stream does.
+--- - `too_long`: the output is longer than `opts.max`.
 ---@field decompress fun(data: string, opts?: {max?: integer|false}): out: string|nil, message: string?, code: string?
+--- Returns a stream that compresses a piece at a time.
+---
+--- # Examples
+---
+--- ```lua
+--- # local format = require("@std.compress.gzip")
+--- local enc = format.compressor()
+--- local packed = assert(enc:write("hello ")) .. assert(enc:write("world")) .. assert(enc:finish())
+--- format.decompress(packed) --> "hello world"
+--- ```
 ---@field compressor fun(opts?: {level?: integer}): std.compress.stream
+--- Returns a stream that decompresses a piece at a time, with the limit `opts.max`.
+---
+--- # Examples
+---
+--- ```lua
+--- # local format = require("@std.compress.gzip")
+--- local dec = format.decompressor()
+--- assert(dec:write(format.compress("hello"))) --> "hello"
+--- ```
 ---@field decompressor fun(opts?: {max?: integer|false}): std.compress.stream
+--- Returns the version of the format's library, as text.
+---
+--- # Examples
+---
+--- ```lua
+--- # local format = require("@std.compress.gzip")
+--- type(format.version()) --> "string"
+--- ```
 ---@field version fun(): string
 
--- The functions behind a format's table, each given the format's state
--- first (compress._format binds it).
+--- The state behind a format's functions: each one takes it first.
+---
+--- Internal. A format module, such as [`@std.compress.gzip`], has these
+--- functions with the state bound: use the module instead.
 ---@class std.compress.format_state
 ---@field package name string
 ---@field package open fun(compressing: boolean, level: integer?): any
@@ -215,7 +397,8 @@ Format.__index = Format
 local COMPRESS = { level = true }
 local DECOMPRESS = { max = true }
 
----Compresses `data` (`opts.level`).
+--- Compresses `data` (`opts.level`), as the format module's function does.
+---@package
 ---@param data string
 ---@param opts? {level?: integer}
 ---@return string
@@ -227,9 +410,8 @@ function Format:compress(data, opts)
   return out
 end
 
----Decompresses `data`: at most `opts.max` bytes (64 MiB; `false`: no
----limit), or `nil, message, code` (`"invalid"`, `"truncated"`,
----`"too_long"`).
+--- Decompresses `data`, at most `opts.max` bytes, as the format module's function does.
+---@package
 ---@param data string
 ---@param opts? {max?: integer|false}
 ---@return string|nil out
@@ -247,33 +429,35 @@ function Format:decompress(data, opts)
   return out
 end
 
----A stream that compresses a piece at a time.
+--- A stream that compresses a piece at a time.
+---@package
 ---@param opts? {level?: integer}
 ---@return std.compress.stream
 function Format:compressor(opts)
   return new_stream(self, false, level_of(self.name, options(opts, COMPRESS, "compressor"), "compressor"))
 end
 
----A stream that decompresses a piece at a time, at most `opts.max` bytes
----in all (64 MiB; `false`: no limit).
+--- A stream that decompresses a piece at a time, with the limit `opts.max`.
+---@package
 ---@param opts? {max?: integer|false}
 ---@return std.compress.stream
 function Format:decompressor(opts)
   return new_stream(self, true, nil, max_of(options(opts, DECOMPRESS, "decompressor"), "decompressor"))
 end
 
----The version of the format's library (`"1.3.2"`).
+--- The version of the format's library, such as `1.3.2`.
+---@package
 ---@return string
 function Format:version()
   return self.library_version()
 end
 
--- For the format modules only (@std.compress.gzip…; not part of the API):
--- a format's table, its functions called with a dot (gzip.compress(data)).
--- `open(compressing, level)` makes a stream of the core's part; `version`
--- gives the library's version.
----@package
----@return std.compress.format
+-- For the format modules only (std.compress.gzip and the others; not part of the
+-- API): a format's table, its functions called with a dot (gzip.compress(data)).
+-- `open(compressing, level)` makes a stream of the core's part; `version` gives
+-- the library's version. The underscore keeps it out of the docs; a
+-- `---@package` would forbid the format modules, which are other files.
+---@return std.compress.format format the table of the format's functions
 function compress._format(name, open, version)
   local t = { name = name, open = open, library_version = version }
   local api = {}
@@ -283,17 +467,22 @@ function compress._format(name, open, version)
   return api
 end
 
----Which format `data` starts with: `"gzip"`, `"zlib"`, `"zstd"`, or `nil`
----(brotli has no magic number).
+--- Returns the format that `data` starts with, or `nil`.
 ---
----```lua
----# local body = require("@std.compress.gzip").compress("hello")
----if compress.detect(body) == "gzip" then
----    body = assert(require("@std.compress.gzip").decompress(body))
----end
----```
----@param data string
----@return "gzip"|"zlib"|"zstd"|nil
+--- The format is `"gzip"`, `"zlib"` or `"zstd"`, read from the first bytes of
+--- the data. Brotli and raw deflate have no magic number, so they give `nil`.
+---
+--- # Examples
+---
+--- ```lua
+--- local gzip = require("@std.compress.gzip")
+--- local zlib = require("@std.compress.zlib")
+--- compress.detect(gzip.compress("hello")) --> "gzip"
+--- compress.detect(zlib.compress("hello")) --> "zlib"
+--- compress.detect("hello") --> nil
+--- ```
+---@param data string the data to look at: only its first bytes count
+---@return "gzip"|"zlib"|"zstd"|nil format the format, or `nil` when none matches
 function compress.detect(data)
   check_data(data, "detect")
   local a, b, c, d = data:byte(1, 4)

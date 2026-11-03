@@ -1,10 +1,49 @@
--- @std.datetime: calendar dates and times (internals/specs/std-datetime.md).
+-- Calendar dates and times, computed the same way on every machine.
 --
--- Three kinds of values: dates, local (floating) date-times and date-times
--- in a zone. Calendar math uses Howard Hinnant's algorithms (proleptic
--- Gregorian); zones come from IANA's tzdata, embedded at build time (the
--- core @std.datetime.native reads its TZif data), with the POSIX rule at
--- the end of each zone for times after its last transition.
+-- A value is a date (no time), a local date-time (no zone) or a date-time in a
+-- zone. Zones come from IANA's tzdata, which is embedded in the program, so the
+-- system's zone files are used only to name the local zone. Arithmetic understands
+-- months and daylight saving time. [`from_timestamp`] and `timestamp` convert to and
+-- from the seconds of [`@std.time`].
+--
+-- Years run from 1 to 9999, in the proleptic Gregorian calendar. Nanoseconds are exact.
+--
+-- # Examples
+--
+-- ```lua
+-- local datetime = require("@std.datetime")
+-- local meeting = datetime.datetime({year = 2026, month = 3, day = 8, hour = 9}, "America/New_York")
+-- meeting:format("%Y-%m-%d %H:%M %Z") --> "2026-03-08 09:00 EDT"
+-- meeting:to_zone("Europe/Madrid"):format() --> "2026-03-08T14:00:00+01:00"
+-- datetime.date(2026, 1, 31):add({months = 1}):format() --> "2026-02-28"
+-- ```
+--
+-- # Topics
+--
+-- ## Making values
+-- - [`date`]
+-- - [`time`]
+-- - [`datetime`]
+-- - [`from_timestamp`]
+-- - [`now`]
+-- - [`today`]
+-- - [`parse`]
+--
+-- ## Zones
+-- - [`zone`]
+-- - [`zones`]
+-- - [`tzdata_version`]
+--
+-- ## Checking values
+-- - [`is`]
+--
+-- ## Types
+-- - [`std.datetime.value`]
+-- - [`std.datetime.time`]
+-- - [`std.datetime.zone`]
+
+-- (Developer note: the calendar is Lua, from Howard Hinnant's algorithms; the core
+-- @std.datetime.native reads the TZif data. The spec is internals/specs/std-datetime.md.)
 local core = require("@std.datetime.native")
 local env = require("@std.env")
 local time = require("@std.time")
@@ -62,8 +101,16 @@ local MONTHS = { "january", "february", "march", "april", "may", "june", "july",
 
 -- --- zones ----------------------------------------------------------------------------
 
+--- A time zone: its name and its offsets over time.
+---
+--- # Examples
+---
+--- ```lua
+--- local madrid = datetime.zone("Europe/Madrid")
+--- tostring(madrid) --> "Europe/Madrid"
+--- ```
 ---@class std.datetime.zone
----@field name string
+---@field name string the zone's name, such as `"Europe/Madrid"`
 ---@field package fixed integer? a fixed offset, seconds east of UTC
 ---@field package abbr string? the fixed offset's abbreviation
 ---@field package data table? the zone's TZif transitions (times, types, infos)
@@ -198,6 +245,22 @@ local function posix_at(p, t)
 end
 
 -- Offset (seconds east of UTC), abbreviation and DST flag at UTC time t.
+--- Returns the offset, abbreviation and daylight saving flag at a UTC time.
+---
+--- The offset is in seconds east of UTC.
+---
+--- # Examples
+---
+--- ```lua
+--- local offset, abbr, dst = datetime.zone("Europe/Madrid"):at(1790794985)
+--- offset --> 7200
+--- abbr --> "CEST"
+--- dst --> true
+--- ```
+---@param t number the UTC time, in seconds since the epoch
+---@return integer offset seconds east of UTC
+---@return string abbr the abbreviation, such as `"CEST"`
+---@return boolean dst whether daylight saving time applies
 function Zone:at(t)
   if self.fixed then return self.fixed, self.abbr, false end
   if self.posix and not self.data then return posix_at(self.posix, t) end
@@ -220,6 +283,20 @@ end
 
 -- The UTC time of a local (wall) time: in a gap, moved forward by the gap;
 -- in an overlap, the first occurrence (fold 1) or the second (fold 2).
+--- Returns the UTC seconds of a wall-clock time in the zone.
+---
+--- `local_secs` counts the wall-clock time as if it were UTC. A time in a gap moves
+--- forward by the gap. A time that occurs twice gives its first occurrence, or its
+--- second with `fold = 2`.
+---
+--- # Examples
+---
+--- ```lua
+--- datetime.zone("America/New_York"):utc_of(1790776985) --> 1790791385
+--- ```
+---@param local_secs number the wall-clock time, counted as seconds since the epoch
+---@param fold? integer `2` for the second occurrence of a time that occurs twice; `1` by default
+---@return number utc the UTC time, in seconds since the epoch
 function Zone:utc_of(local_secs, fold)
   if self.fixed then return local_secs - self.fixed end
   local before = self:at(local_secs - 86400)
@@ -294,17 +371,33 @@ local function local_zone()
   return name and named_zone(name) or UTC
 end
 
---- A zone: `"UTC"`, `"local"` (from `TZ` or the system's setting), an
---- IANA name (`"America/Panama"`) or a fixed offset (`"+05:30"`). An
---- unknown name returns `nil`, a message and `"not_found"`.
+--- Returns a zone: `"UTC"`, `"local"`, an IANA name, or a fixed offset.
+---
+--- `"local"` is the zone of `TZ`, or else of the system. A fixed offset is written
+--- as `"+05:30"`. An unknown name gives `nil`, a message and `not_found`.
+---
+--- # Examples
 ---
 --- ```lua
 --- local madrid = assert(datetime.zone("Europe/Madrid"))
+--- madrid.name --> "Europe/Madrid"
+--- datetime.zone("+05:30").name --> "+05:30"
 --- ```
----@param name string|std.datetime.zone
----@return std.datetime.zone? zone
----@return string? err
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: the name is not an IANA zone, or a known zone name.
+---
+--- ```lua
+--- local zone, message, code = datetime.zone("Mars/Base")
+--- code --> "not_found"
+--- ```
+---@param name string|std.datetime.zone the zone's name, or a zone that is returned as it is
+---@return std.datetime.zone? zone the zone
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function datetime.zone(name)
   if getmetatable(name) == Zone then return name --[[@as std.datetime.zone]] end
   if type(name) ~= "string" then
@@ -319,13 +412,23 @@ function datetime.zone(name)
   return z
 end
 
---- Every zone name of the embedded tzdata, sorted.
----@return string[]
+--- Returns every zone name of the embedded tzdata, sorted.
+---
+--- # Examples
+---
+--- ```lua
+--- local found = false
+--- for _, name in ipairs(datetime.zones()) do
+---   if name == "Europe/Madrid" then found = true end
+--- end
+--- found --> true
+--- ```
+---@return string[] names the zone names, sorted
 function datetime.zones()
   return core.names()
 end
 
---- The version of the embedded tzdata (`"2026e"`).
+--- The version of the embedded tzdata, such as `"2026e"`.
 datetime.tzdata_version = core.tzdata_version
 
 local function zone_arg(z, n, func)
@@ -338,18 +441,28 @@ end
 -- --- values ---------------------------------------------------------------------
 
 --- A date, a local date-time or a date-time in a zone.
+---
+--- The fields are computed when read. `kind` tells which of the three the value is.
+---
+--- # Examples
+---
+--- ```lua
+--- local meeting = datetime.datetime({year = 2026, month = 3, day = 8, hour = 9}, "America/New_York")
+--- meeting.hour --> 9
+--- meeting:format() --> "2026-03-08T09:00:00-04:00"
+--- ```
 ---@class std.datetime.value
----@field kind "date"|"local"|"zoned"
----@field year integer
----@field month integer
----@field day integer
----@field hour integer
----@field minute integer
----@field second integer
----@field nanosecond integer
----@field offset? integer seconds east of UTC (zoned)
----@field zone? std.datetime.zone (zoned)
----@field abbr? string the zone's abbreviation then (zoned)
+---@field kind "date"|"local"|"zoned" which kind of value this is
+---@field year integer the year, from 1 to 9999
+---@field month integer the month, from 1 to 12
+---@field day integer the day of the month
+---@field hour integer the hour, from 0 to 23
+---@field minute integer the minute, from 0 to 59
+---@field second integer the second, from 0 to 59
+---@field nanosecond integer the nanosecond of the second, from 0 to 999999999
+---@field offset? integer seconds east of UTC; zoned values only
+---@field zone? std.datetime.zone the zone; zoned values only
+---@field abbr? string the zone's abbreviation at that time; zoned values only
 ---@field package days integer days since the epoch (date)
 ---@field package secs integer local seconds since the epoch (local)
 ---@field package utc integer UTC seconds since the epoch (zoned)
@@ -416,15 +529,26 @@ local function check_date(y, m, d, func)
   check_int(d, 1, days_in_month(y, m), "day", func)
 end
 
---- A calendar date.
+--- Returns a calendar date, which has no time.
+---
+--- # Examples
 ---
 --- ```lua
 --- local d = datetime.date(2026, 1, 31)
+--- d:format() --> "2026-01-31"
 --- ```
----@param year integer
----@param month integer
----@param day integer
----@return std.datetime.value
+---
+--- # Raises
+---
+--- Raises if the day does not exist in the month.
+---
+--- ```lua should-raise
+--- datetime.date(2026, 2, 30)
+--- ```
+---@param year integer the year, from 1 to 9999
+---@param month integer the month, from 1 to 12
+---@param day integer the day of the month
+---@return std.datetime.value date the date
 function datetime.date(year, month, day)
   check_date(year, month, day, "datetime.date")
   return make("date", { days = days_from_civil(year, month, day) })
@@ -436,17 +560,37 @@ local function from_local(secs, ns, zone, fold)
   return make("local", { secs = secs, ns = ns })
 end
 
---- A date and time: in a zone (a name, an offset or a zone), or local
---- (floating) without one. `fields`: `year`, `month`, `day` (required),
---- `hour`, `minute`, `second`, `nanosecond`, and `fold = 2` for the second
---- occurrence of an ambiguous local time.
+--- Returns a date and time: in a zone, when `zone` is given, or else local (floating).
+---
+--- `fields` has `year`, `month` and `day`, which are required, and the optional `hour`,
+--- `minute`, `second`, `nanosecond` and `fold`. `fold = 2` picks the second occurrence
+--- of a local time that occurs twice in the zone.
+---
+--- # Examples
 ---
 --- ```lua
 --- local meeting = datetime.datetime({year = 2026, month = 3, day = 8, hour = 9}, "America/New_York")
+--- meeting:format() --> "2026-03-08T09:00:00-04:00"
 --- ```
----@param fields {year: integer, month: integer, day: integer, hour?: integer, minute?: integer, second?: integer, nanosecond?: integer, fold?: integer}
----@param zone? string|std.datetime.zone
----@return std.datetime.value
+---
+--- A time in a gap moves forward by the gap, and `fold` picks the second of two
+--- equal times:
+---
+--- ```lua
+--- datetime.datetime({year = 2026, month = 3, day = 8, hour = 2, minute = 30}, "America/New_York"):format() --> "2026-03-08T03:30:00-04:00"
+--- datetime.datetime({year = 2026, month = 11, day = 1, hour = 1, minute = 30, fold = 2}, "America/New_York"):format() --> "2026-11-01T01:30:00-05:00"
+--- ```
+---
+--- # Raises
+---
+--- Raises if a field is out of range, or `zone` is not a zone.
+---
+--- ```lua should-raise
+--- datetime.datetime({year = 2026, month = 13, day = 1}, "UTC")
+--- ```
+---@param fields {year: integer, month: integer, day: integer, hour?: integer, minute?: integer, second?: integer, nanosecond?: integer, fold?: integer} the fields listed in the description
+---@param zone? string|std.datetime.zone the zone; without one, the value is local
+---@return std.datetime.value value the date and time
 function datetime.datetime(fields, zone)
   if type(fields) ~= "table" then error("bad argument #1 to 'datetime' (table expected)", 2) end
   local f = "datetime.datetime"
@@ -460,12 +604,19 @@ function datetime.datetime(fields, zone)
   return from_local(secs, ns, zone_arg(zone, 2, f), fields.fold)
 end
 
---- A time of day (with `format`, `tostring` and its fields).
----@param hour integer
----@param minute integer
----@param second? integer
----@param nanosecond? integer
----@return std.datetime.time
+--- Returns a time of day, with no date.
+---
+--- # Examples
+---
+--- ```lua
+--- datetime.time(9, 30):format() --> "09:30:00"
+--- datetime.time(9, 30, 5, 250000000):format() --> "09:30:05.250"
+--- ```
+---@param hour integer the hour, from 0 to 23
+---@param minute integer the minute, from 0 to 59
+---@param second? integer the second, from 0 to 59; 0 by default
+---@param nanosecond? integer the nanosecond, from 0 to 999999999; 0 by default
+---@return std.datetime.time time the time of day
 function datetime.time(hour, minute, second, nanosecond)
   local f = "datetime.time"
   check_int(hour, 0, 23, "hour", f)
@@ -476,11 +627,20 @@ function datetime.time(hour, minute, second, nanosecond)
     datetime._Time)
 end
 
+--- A time of day: an hour, a minute, a second and a nanosecond.
+---
+--- # Examples
+---
+--- ```lua
+--- local t = datetime.time(9, 30, 5, 250000000)
+--- t.hour --> 9
+--- t:format() --> "09:30:05.250"
+--- ```
 ---@class std.datetime.time
----@field hour integer
----@field minute integer
----@field second integer
----@field nanosecond integer
+---@field hour integer the hour, from 0 to 23
+---@field minute integer the minute, from 0 to 59
+---@field second integer the second, from 0 to 59
+---@field nanosecond integer the nanosecond of the second, from 0 to 999999999
 local Time = {}
 Time.__index = Time
 datetime._Time = Time
@@ -493,6 +653,14 @@ local function fraction(ns)
   return "." .. text
 end
 
+--- Returns the time as text: `hh:mm:ss`, with a fraction of a second when it is not zero.
+---
+--- # Examples
+---
+--- ```lua
+--- datetime.time(9, 30):format() --> "09:30:00"
+--- tostring(datetime.time(9, 30, 5, 250000000)) --> "09:30:05.250"
+--- ```
 function Time:format()
   return ("%02d:%02d:%02d%s"):format(self.hour, self.minute, self.second, fraction(self.nanosecond))
 end
@@ -502,15 +670,19 @@ Time.__eq = function(a, b)
   return a.hour == b.hour and a.minute == b.minute and a.second == b.second and a.nanosecond == b.nanosecond
 end
 
---- The time `t` (seconds since the epoch, as `time.now()` gives) in a zone
---- (default UTC).
+--- Returns the date and time of `t` seconds since the epoch, in a zone.
+---
+--- The zone is UTC by default. `t` may have a fraction, which is kept to the nanosecond.
+---
+--- # Examples
 ---
 --- ```lua
---- datetime.from_timestamp(0)   --> 1970-01-01T00:00:00Z
+--- datetime.from_timestamp(0):format() --> "1970-01-01T00:00:00Z"
+--- datetime.from_timestamp(1790794985, "America/New_York"):format() --> "2026-09-30T15:03:05-04:00"
 --- ```
----@param t number
----@param zone? string|std.datetime.zone
----@return std.datetime.value
+---@param t number the time, in seconds since the epoch
+---@param zone? string|std.datetime.zone the zone; UTC by default
+---@return std.datetime.value value the date and time in the zone
 function datetime.from_timestamp(t, zone)
   if type(t) ~= "number" or t ~= t or t == math.huge or t == -math.huge then
     error("bad argument #1 to 'from_timestamp' (finite number expected)", 2)
@@ -521,16 +693,32 @@ function datetime.from_timestamp(t, zone)
   return make("zoned", { utc = secs, ns = ns, zone = zone_arg(zone, 2, "datetime.from_timestamp") or UTC })
 end
 
---- Now, in a zone (default `"local"`).
----@param zone? string|std.datetime.zone
----@return std.datetime.value
+--- Returns the current date and time, in a zone.
+---
+--- The zone is `"local"` by default. See [`zone`].
+---
+--- # Examples
+---
+--- ```lua
+--- datetime.now("UTC").kind --> "zoned"
+--- ```
+---@param zone? string|std.datetime.zone the zone; `"local"` by default
+---@return std.datetime.value value the current date and time
 function datetime.now(zone)
   return datetime.from_timestamp(time.now(), zone_arg(zone or "local", 1, "datetime.now"))
 end
 
---- Today's date in a zone (default `"local"`).
----@param zone? string|std.datetime.zone
----@return std.datetime.value
+--- Returns today's date, in a zone.
+---
+--- The zone is `"local"` by default. See [`zone`].
+---
+--- # Examples
+---
+--- ```lua
+--- datetime.today("UTC").kind --> "date"
+--- ```
+---@param zone? string|std.datetime.zone the zone; `"local"` by default
+---@return std.datetime.value value today's date
 function datetime.today(zone)
   local now = datetime.now(zone)
   return make("date", { days = fields_of(now).days })
@@ -587,15 +775,20 @@ local UNITS = {
   nanoseconds = true,
 }
 
---- Adds an amount: `years` and `months` move on the calendar (the day is
---- clamped to the month's last), `weeks` and `days` keep the wall time,
---- `hours`, `minutes`, `seconds`, `nanoseconds` add elapsed time.
+--- Returns the value moved by an amount.
+---
+--- `years` and `months` move on the calendar, and clamp the day to the last day of the
+--- month. `weeks` and `days` keep the wall time. `hours`, `minutes`, `seconds` and
+--- `nanoseconds` add elapsed time.
+---
+--- # Examples
 ---
 --- ```lua
---- print(datetime.date(2026, 1, 31):add({months = 1}))   --> 2026-02-28
+--- datetime.date(2026, 1, 31):add({months = 1}):format() --> "2026-02-28"
+--- datetime.from_timestamp(0, "UTC"):add({hours = 25}):format() --> "1970-01-02T01:00:00Z"
 --- ```
----@param amount {years?: integer, months?: integer, weeks?: integer, days?: integer, hours?: number, minutes?: number, seconds?: number, nanoseconds?: integer}
----@return std.datetime.value
+---@param amount {years?: integer, months?: integer, weeks?: integer, days?: integer, hours?: number, minutes?: number, seconds?: number, nanoseconds?: integer} the amounts to add
+---@return std.datetime.value value the moved value
 function Value:add(amount)
   if type(amount) ~= "table" then error("bad argument #1 to 'add' (table expected)", 2) end
   for k, n in pairs(amount) do
@@ -633,9 +826,15 @@ function Value:add(amount)
   return v
 end
 
---- `add` with every amount negated.
----@param amount table
----@return std.datetime.value
+--- Returns the value moved back by an amount: [`add`] with every amount negated.
+---
+--- # Examples
+---
+--- ```lua
+--- datetime.date(2026, 3, 1):sub({days = 1}):format() --> "2026-02-28"
+--- ```
+---@param amount table the amounts to subtract, as in [`add`]
+---@return std.datetime.value value the moved value
 function Value:sub(amount)
   if type(amount) ~= "table" then error("bad argument #1 to 'sub' (table expected)", 2) end
   local negated = {}
@@ -645,16 +844,20 @@ end
 
 local SECONDS = { hours = 3600, minutes = 60, seconds = 1 }
 
---- The difference `self - other` in a unit: `years`, `months`, `weeks` and
---- `days` count whole calendar units (wall time), `hours`, `minutes` and
---- `seconds` elapsed time (with fractions). Both must be the same kind.
+--- Returns the difference `self - other` in a unit.
+---
+--- `years`, `months`, `weeks` and `days` count whole calendar units of wall time, and
+--- `hours`, `minutes` and `seconds` count elapsed time, with fractions. Both values
+--- must be of the same kind.
+---
+--- # Examples
 ---
 --- ```lua
---- datetime.date(2026, 3, 1):diff(datetime.date(2026, 1, 31), "days")   --> 29
+--- datetime.date(2026, 3, 1):diff(datetime.date(2026, 1, 31), "days") --> 29
 --- ```
----@param other std.datetime.value
----@param unit "years"|"months"|"weeks"|"days"|"hours"|"minutes"|"seconds"
----@return number
+---@param other std.datetime.value the value to subtract
+---@param unit "years"|"months"|"weeks"|"days"|"hours"|"minutes"|"seconds" the unit of the result
+---@return number amount the difference, in `unit`
 function Value:diff(other, unit)
   same_kind(self, other, "diff")
   local function trunc(x) return x < 0 and -floor(-x) or floor(x) end
@@ -683,10 +886,18 @@ end
 
 local STARTS = { year = true, month = true, week = true, day = true, hour = true, minute = true, second = true }
 
---- The first instant of the year, month, week (Monday), day, hour, minute
---- or second that contains the value.
----@param unit "year"|"month"|"week"|"day"|"hour"|"minute"|"second"
----@return std.datetime.value
+--- Returns the first instant of the unit that holds the value. The units are `year`, `month`,
+--- `week`, `day`, `hour`, `minute` and `second`.
+---
+--- A week starts on Monday.
+---
+--- # Examples
+---
+--- ```lua
+--- datetime.datetime({year = 2026, month = 9, day = 30, hour = 19, minute = 3}, "UTC"):start_of("month"):format() --> "2026-09-01T00:00:00Z"
+--- ```
+---@param unit "year"|"month"|"week"|"day"|"hour"|"minute"|"second" the unit that holds the value
+---@return std.datetime.value value the first instant of the unit
 function Value:start_of(unit)
   if not STARTS[unit] then error(("datetime: unknown unit %q"):format(tostring(unit)), 2) end
   local f = fields_of(self)
@@ -721,10 +932,18 @@ local NEXT = {
   second = { seconds = 1 },
 }
 
---- The last instant (nanosecond) of the unit that contains the value; for
---- a date, the last day.
----@param unit "year"|"month"|"week"|"day"|"hour"|"minute"|"second"
----@return std.datetime.value
+--- Returns the last instant of the unit that holds the value. The units are the same as for
+--- [`start_of`].
+---
+--- For a date, it is the last day of that unit.
+---
+--- # Examples
+---
+--- ```lua
+--- datetime.date(2026, 2, 10):end_of("month"):format() --> "2026-02-28"
+--- ```
+---@param unit "year"|"month"|"week"|"day"|"hour"|"minute"|"second" the unit that holds the value
+---@return std.datetime.value value the last instant of the unit
 function Value:end_of(unit)
   if not STARTS[unit] then error(("datetime: unknown unit %q"):format(tostring(unit)), 2) end
   local next_start = self:start_of(unit):add(NEXT[unit])
@@ -732,29 +951,46 @@ function Value:end_of(unit)
   return next_start:add({ nanoseconds = -1 })
 end
 
---- The day of the week: its name (`"monday"`) and ISO number (1–7).
----@return string name
----@return integer number
+--- Returns the day of the week as a name and as its ISO number.
+---
+--- The name is lowercase English, and the number runs from 1 (Monday) to 7 (Sunday).
+---
+--- # Examples
+---
+--- ```lua
+--- datetime.date(2026, 1, 31):weekday() --> "saturday", 6
+--- ```
+---@return string name the day of the week, such as `"saturday"`
+---@return integer number the ISO number of the day, from 1 to 7
 function Value:weekday()
   local n = iso_weekday(fields_of(self).days)
   return WEEKDAYS[n], n
 end
 
---- The day of the year (1–366).
----@return integer
+--- Returns the day of the year, from 1 to 366.
+---
+--- # Examples
+---
+--- ```lua
+--- datetime.date(2026, 9, 30):day_of_year() --> 273
+--- ```
+---@return integer day the day of the year
 function Value:day_of_year()
   local f = fields_of(self)
   return f.days - days_from_civil(f.year, 1, 1) + 1
 end
 
---- The ISO 8601 week: its year (which may differ from the calendar year
---- near January 1) and number (1–53).
+--- Returns the ISO 8601 week of the value: its year and its number.
+---
+--- The year may differ from the calendar year near January 1.
+---
+--- # Examples
 ---
 --- ```lua
---- datetime.date(2010, 1, 3):iso_week()   --> 2009, 53
+--- datetime.date(2010, 1, 3):iso_week() --> 2009, 53
 --- ```
----@return integer year
----@return integer week
+---@return integer year the year of the week
+---@return integer week the week number, from 1 to 53
 function Value:iso_week()
   local f = fields_of(self)
   local thursday = f.days - (iso_weekday(f.days) - 1) + 3 -- the week's Thursday decides its year
@@ -762,29 +998,55 @@ function Value:iso_week()
   return y, idiv(thursday - days_from_civil(y, 1, 1), 7) + 1
 end
 
---- The number of days in the value's month.
----@return integer
+--- Returns the number of days in the month of the value.
+---
+--- # Examples
+---
+--- ```lua
+--- datetime.date(2028, 2, 1):days_in_month() --> 29
+--- ```
+---@return integer days the number of days in the month
 function Value:days_in_month()
   local f = fields_of(self)
   return days_in_month(f.year, f.month)
 end
 
---- Whether the value's year is a leap year.
----@return boolean
+--- Returns `true` if the year of the value is a leap year.
+---
+--- # Examples
+---
+--- ```lua
+--- datetime.date(2028, 2, 1):is_leap_year() --> true
+--- ```
+---@return boolean leap whether the year has a February 29
 function Value:is_leap_year()
   return is_leap(fields_of(self).year)
 end
 
---- The date part (a date value).
----@return std.datetime.value
+--- Returns the date part of the value, as a date.
+---
+--- # Examples
+---
+--- ```lua
+--- datetime.from_timestamp(1790794985, "UTC"):date():format() --> "2026-09-30"
+--- ```
+---@return std.datetime.value date the date part
 function Value:date()
   return make("date", { days = fields_of(self).days })
 end
 
---- A date at a time of day: local, or in a zone.
----@param t std.datetime.time
----@param zone? string|std.datetime.zone
----@return std.datetime.value
+--- Returns a date at a time of day: local, or in a zone.
+---
+--- A value that is not a date raises.
+---
+--- # Examples
+---
+--- ```lua
+--- datetime.date(2026, 3, 8):at(datetime.time(9, 0), "America/New_York"):format() --> "2026-03-08T09:00:00-04:00"
+--- ```
+---@param t std.datetime.time the time of day
+---@param zone? string|std.datetime.zone the zone; the result is local without one
+---@return std.datetime.value value the date and time
 function Value:at(t, zone)
   if self.kind ~= "date" then error("datetime: at() is for dates", 2) end
   if getmetatable(t) ~= Time then error("bad argument #1 to 'at' (a datetime.time expected)", 2) end
@@ -792,15 +1054,18 @@ function Value:at(t, zone)
   return from_local(secs, t.nanosecond, zone_arg(zone, 2, "at"))
 end
 
---- The same instant in another zone; a local value gets the zone (its wall
---- time stays).
+--- Returns the same instant in another zone.
+---
+--- A local value takes the zone, and keeps its wall time. A date has no time to convert and raises.
+---
+--- # Examples
 ---
 --- ```lua
---- # local meeting = datetime.datetime({year = 2026, month = 3, day = 8, hour = 9}, "America/New_York")
---- meeting:to_zone("Europe/Madrid")
+--- local meeting = datetime.datetime({year = 2026, month = 3, day = 8, hour = 9}, "America/New_York")
+--- meeting:to_zone("Europe/Madrid"):format() --> "2026-03-08T14:00:00+01:00"
 --- ```
----@param zone string|std.datetime.zone
----@return std.datetime.value
+---@param zone string|std.datetime.zone the zone to convert to
+---@return std.datetime.value value the same instant in `zone`
 function Value:to_zone(zone)
   local z = zone_arg(zone, 1, "to_zone")
   if not z then error("bad argument #1 to 'to_zone' (zone expected)", 2) end
@@ -809,8 +1074,16 @@ function Value:to_zone(zone)
   error("datetime: a date has no time to convert", 2)
 end
 
---- Seconds since the epoch (with fractions) of a zoned value.
----@return number
+--- Returns the seconds since the epoch of a zoned value, with its fraction.
+---
+--- A date or a local value has no instant, and raises: give it a zone first.
+---
+--- # Examples
+---
+--- ```lua
+--- datetime.from_timestamp(1790794985.5, "UTC"):timestamp() --> 1790794985.5
+--- ```
+---@return number seconds the seconds since the epoch
 function Value:timestamp()
   if self.kind ~= "zoned" then error(("datetime: a %s value has no timestamp: give it a zone"):format(self.kind), 2) end
   return self.utc + self.ns / 1e9
@@ -821,17 +1094,20 @@ for i, m in ipairs(MONTHS) do MONTH_ABBR[i] = m:sub(1, 1):upper() .. m:sub(2, 3)
 for i, d in ipairs(WEEKDAYS) do DAY_ABBR[i] = d:sub(1, 1):upper() .. d:sub(2, 3) end
 local function title(s) return s:sub(1, 1):upper() .. s:sub(2) end
 
---- The value as text: ISO 8601 by default (`2026-03-08`,
---- `2026-03-08T09:00:00`, `2026-03-08T09:00:00-04:00`, `…Z` in UTC), or a
---- layout with `%Y %y %m %d %e %H %I %M %S %p %f %j %a %A %b %B %u %w %V
---- %G %z %:z %Z %s %F %T %%`.
+--- Returns the value as text: ISO 8601 by default, or as a layout says.
+---
+--- The default is `2026-03-08`, `2026-03-08T09:00:00`, `2026-03-08T09:00:00-04:00`, or
+--- `...Z` in UTC. A layout takes the strftime directives `%Y %y %m %d %e %H %I %M %S
+--- %p %f %j %a %A %b %B %u %w %V %G %z %:z %Z %s %F %T %%`. The names are English.
+---
+--- # Examples
 ---
 --- ```lua
---- # local meeting = datetime.datetime({year = 2026, month = 3, day = 8, hour = 9}, "America/New_York")
---- meeting:format("%Y-%m-%d %H:%M %Z")
+--- local meeting = datetime.datetime({year = 2026, month = 3, day = 8, hour = 9}, "America/New_York")
+--- meeting:format("%Y-%m-%d %H:%M %Z") --> "2026-03-08 09:00 EDT"
 --- ```
----@param layout? string
----@return string
+---@param layout? string the layout; ISO 8601 by default
+---@return string text the value as text
 function Value:format(layout)
   local f = fields_of(self)
   if layout == nil then
@@ -1002,22 +1278,37 @@ local function build(f, opts)
   return value
 end
 
---- Parses ISO 8601 / RFC 3339 forms — `2026-03-08`, `2026-03-08T09:00`,
---- `2026-03-08 09:00:00.5`, `…Z`, `…-05:00`, `09:00:00` — or a `layout`
---- with `format`'s directives. Without an offset in the text the value is
---- local, or in `opts.zone`; with one, it is in that offset (converted to
---- `opts.zone` when given). Invalid text returns `nil`, a message and
---- `"invalid"`.
+--- Returns the date or the time that `text` names.
+---
+--- Without `layout`, the text is ISO 8601 or RFC 3339: `2026-03-08`,
+--- `2026-03-08T09:00`, `2026-03-08 09:00:00.5`, `...Z` or `...-05:00`, or a time
+--- alone such as `09:00:00`. With `layout`, it takes the directives of
+--- `value:format`. Without an offset in the text, the value is
+--- local, or in `opts.zone`. With one, the value keeps that offset, and is converted
+--- to `opts.zone` when it is given.
+---
+--- # Examples
 ---
 --- ```lua
---- datetime.parse("2026-03-08 09:00", {zone = "America/New_York"})
---- datetime.parse("08/03/2026", {layout = "%d/%m/%Y"})
+--- datetime.parse("2026-03-08 09:00", {zone = "America/New_York"}):format() --> "2026-03-08T09:00:00-04:00"
+--- datetime.parse("08/03/2026", {layout = "%d/%m/%Y"}):format() --> "2026-03-08"
 --- ```
----@param text string
----@param opts? {zone?: string|std.datetime.zone, layout?: string, fold?: integer}
----@return (std.datetime.value|std.datetime.time)? value
----@return string? err
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: the text is not a date or a time in the form, or it names a day or a time that does not exist.
+---
+--- ```lua
+--- local value, message, code = datetime.parse("2026-02-30")
+--- code --> "invalid"
+--- ```
+---@param text string the text to parse
+---@param opts? {zone?: string|std.datetime.zone, layout?: string, fold?: integer} the options listed in the description
+---@return (std.datetime.value|std.datetime.time)? value the date, the date and time, or the time of day
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function datetime.parse(text, opts)
   if type(text) ~= "string" then error("bad argument #1 to 'parse' (string expected)", 2) end
   if opts ~= nil and type(opts) ~= "table" then error("bad argument #2 to 'parse' (table expected)", 2) end
@@ -1065,9 +1356,16 @@ function datetime.parse(text, opts)
   return value
 end
 
---- Whether `x` is a value of this module (date, local or zoned).
----@param x any
----@return boolean
+--- Returns `true` if `x` is a value of this module. A value is a date, a local date-time or a date-time in a zone.
+---
+--- # Examples
+---
+--- ```lua
+--- datetime.is(datetime.date(2026, 1, 31)) --> true
+--- datetime.is(1) --> false
+--- ```
+---@param x any the value to check
+---@return boolean is whether `x` is a value of this module
 function datetime.is(x)
   return getmetatable(x) == Value
 end

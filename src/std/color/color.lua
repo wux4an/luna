@@ -1,9 +1,48 @@
--- @std.color: colors for terminal programs (internals/specs/std-color.md).
--- Color values and their math (RGB, HSL, hex, mixing, contrast), the
--- terminal palette and downsampling, styles made once and used as
--- functions, themes, colors that adapt to a light or dark background, and
--- gradients. Pure Lua: @std.tty is loaded only when a style needs the
--- terminal's color depth or background (tty paints through this module).
+-- Makes and mixes colors, and paints text with them for terminal programs.
+--
+-- A color is red, green and blue, or hue, saturation and lightness; [`parse`]
+-- reads most ways of writing one. A style paints for a depth: 0 (no colors: the
+-- text as it is), 16, 256 or 16777216. Without a depth, the depth is the one of
+-- stdout, as [`@std.tty`]'s `colors` gives it. Terminal color names such as
+-- `"red"` are palette colors: they follow the user's terminal theme. CSS names
+-- are fixed RGB values.
+--
+-- # Examples
+--
+-- ```lua
+-- local color = require("@std.color")
+-- local heading = color.style({fg = "cyan", bold = true})
+-- heading:render("Usage:", 16) --> "\27[1;36mUsage:\27[0m"
+-- heading:render("Usage:", 0) --> "Usage:"
+-- color.parse("#ff8700"):mix("#0000ff", 0.5):hex() --> "#804480"
+-- color.contrast("#ffffff", "#767676") >= 4.5 --> true
+-- ```
+--
+-- # Topics
+--
+-- ## Values
+-- - [`rgb`]
+-- - [`hsl`]
+-- - [`parse`]
+-- - [`contrast`]
+-- - [`std.color.Color`]
+--
+-- ## Painting
+-- - [`paint`]
+-- - [`style`]
+-- - [`gradient`]
+-- - [`std.color.Style`]
+-- - [`std.color.Spec`]
+--
+-- ## Themes and adaptive colors
+-- - [`theme`]
+-- - [`adaptive`]
+-- - [`std.color.Adaptive`]
+-- - [`std.color.Choices`]
+
+-- Developer notes: pure Lua. @std.tty is loaded only when a style needs the
+-- terminal's depth or background, because tty paints through this module. The
+-- spec is internals/specs/std-color.md.
 
 ---@class std.color
 local color = {}
@@ -224,12 +263,11 @@ local CSS = {
 
 -- Values ------------------------------------------------------------------------
 
----A color: red, green and blue from 0 to 255 (fractions kept, rounded when
----written).
+---A color: red, green and blue from 0 to 255 (fractions kept, rounded when written).
 ---@class std.color.Color
----@field r number
----@field g number
----@field b number
+---@field r number the red, from 0 to 255
+---@field g number the green, from 0 to 255
+---@field b number the blue, from 0 to 255
 local Color = {}
 Color.__index = Color
 
@@ -252,15 +290,29 @@ end
 Color.__tostring = function(self) return self:hex() end
 Color.__eq = function(a, b) return a:hex() == b:hex() end
 
----A color from its red, green and blue (0–255).
+---Returns a color from its red, green and blue, from 0 to 255.
+---
+---Values outside 0 to 255 are clamped to the nearest end.
+---
+---# Examples
 ---
 ---```lua
----local orange = color.rgb(255, 135, 0)
+---color.rgb(255, 135, 0):hex() --> "#ff8700"
 ---```
----@param r number
----@param g number
----@param b number
----@return std.color.Color
+---
+---Values out of range are clamped:
+---
+---```lua
+---color.rgb(300, -5, 0):hex() --> "#ff0000"
+---```
+---
+---# Raises
+---
+---Raises if a component is not a number.
+---@param r number the red, from 0 to 255
+---@param g number the green, from 0 to 255
+---@param b number the blue, from 0 to 255
+---@return std.color.Color color
 function color.rgb(r, g, b)
   for i, v in ipairs({ r, g, b }) do
     if type(v) ~= "number" or v ~= v then
@@ -279,15 +331,23 @@ local function hue_to_rgb(p, q, t)
   return p
 end
 
----A color from its hue (degrees), saturation and lightness (0–1).
+---Returns a color from its hue, saturation and lightness.
+---
+---The hue is in degrees and wraps around: 360 is 0. Saturation and lightness are from 0 to 1, clamped.
+---
+---# Examples
 ---
 ---```lua
----local teal = color.hsl(180, 1, 0.25)
+---color.hsl(180, 1, 0.5):hex() --> "#00ffff"
 ---```
----@param h number
----@param s number
----@param l number
----@return std.color.Color
+---
+---# Raises
+---
+---Raises if a component is not a number.
+---@param h number the hue, in degrees
+---@param s number the saturation, from 0 to 1
+---@param l number the lightness, from 0 to 1
+---@return std.color.Color color
 function color.hsl(h, s, l)
   for i, v in ipairs({ h, s, l }) do
     if type(v) ~= "number" or v ~= v then
@@ -308,17 +368,32 @@ local function invalid(value)
     or tostring(value)), "invalid"
 end
 
----A color from `#rgb`, `#rrggbb`, `rgb(r, g, b)`, `hsl(h, s%, l%)`, a
----terminal index (0–255), a terminal color name (`"red"`,
----`"bright_blue"`: xterm's colors) or a CSS name (`"orange"`); a color is
----returned as it is.
+---Returns the color that `value` names, or `nil`, a message and `"invalid"`.
+---
+---A string may be `#rgb`, `#rrggbb`, `rgb(r, g, b)` or `hsl(h, s%, l%)`, a terminal color name (`"red"`,
+---`"bright_blue"`), or a CSS color name (`"orange"`). A number from 0 to 255 is a terminal palette index.
+---A color comes back as it is.
+---
+---# Examples
 ---
 ---```lua
----local c = assert(color.parse("hsl(32, 100%, 50%)"))
+---color.parse("#fa0"):hex() --> "#ffaa00"
+---color.parse(208):hex() --> "#ff8700"
+---```
+---
+---# Errors
+---
+---Returns `nil, message, code`:
+---
+---- `invalid`: the value is not a color.
+---
+---```lua
+---local c, message, code = color.parse("nope")
+---code --> "invalid"
 ---```
 ---@param value string|integer|std.color.Color
 ---@return std.color.Color? color
----@return string? message
+---@return string? message why the value is not a color
 ---@return string? code `"invalid"`
 function color.parse(value)
   if is_color(value) then
@@ -376,24 +451,45 @@ local function coerce(value, func, n)
   return c
 end
 
----`#rrggbb`.
----@return string
+---Returns the color as `#rrggbb`.
+---
+---# Examples
+---
+---```lua
+---color.parse("#fa0"):hex() --> "#ffaa00"
+---```
+---@return string hex
 function Color:hex()
   return ("#%02x%02x%02x"):format(math.floor(self.r + 0.5), math.floor(self.g + 0.5), math.floor(self.b + 0.5))
 end
 
----Red, green and blue, rounded (0–255).
----@return integer r
----@return integer g
----@return integer b
+---Returns the red, green and blue, rounded to whole numbers from 0 to 255.
+---
+---# Examples
+---
+---```lua
+---local r, g, b = color.parse("#ff8700"):rgb()
+---g --> 135
+---```
+---@return integer r the red
+---@return integer g the green
+---@return integer b the blue
 function Color:rgb()
   return math.floor(self.r + 0.5), math.floor(self.g + 0.5), math.floor(self.b + 0.5)
 end
 
----Hue (degrees, 0–360), saturation and lightness (0–1).
----@return number h
----@return number s
----@return number l
+---Returns the hue, saturation and lightness of the color.
+---
+---# Examples
+---
+---```lua
+---local h, s = color.parse("#008080"):hsl()
+---h --> 180
+---s --> 1
+---```
+---@return number h the hue, in degrees from 0 to 360
+---@return number s the saturation, from 0 to 1
+---@return number l the lightness, from 0 to 1
 function Color:hsl()
   local r, g, b = self.r / 255, self.g / 255, self.b / 255
   local high, low = math.max(r, g, b), math.min(r, g, b)
@@ -419,48 +515,92 @@ local function with_hsl(self, dh, ds, dl)
   return color.hsl(h + dh, s + ds, l + dl)
 end
 
----Lighter by `amount` of lightness (0–1, as Sass's `lighten`).
----@param amount number
+---Returns a lighter color, by `amount` of lightness.
+---
+---# Examples
+---
+---```lua
+---color.parse("#000000"):lighten(0.2):hex() --> "#333333"
+---```
+---@param amount number the lightness to add, from 0 to 1
 ---@return std.color.Color
 function Color:lighten(amount) return with_hsl(self, 0, 0, amount) end
 
----Darker by `amount` of lightness.
----@param amount number
+---Returns a darker color, by `amount` of lightness.
+---
+---# Examples
+---
+---```lua
+---color.parse("#ffffff"):darken(0.2):hex() --> "#cccccc"
+---```
+---@param amount number the lightness to take away, from 0 to 1
 ---@return std.color.Color
 function Color:darken(amount) return with_hsl(self, 0, 0, -amount) end
 
----More saturated by `amount` (0–1).
----@param amount number
+---Returns a more saturated color, by `amount`.
+---
+---# Examples
+---
+---```lua
+---color.parse("#bf4040"):saturate(0.5):hex() --> "#ff0000"
+---```
+---@param amount number the saturation to add, from 0 to 1
 ---@return std.color.Color
 function Color:saturate(amount) return with_hsl(self, 0, amount, 0) end
 
----Less saturated by `amount` (0–1).
----@param amount number
+---Returns a less saturated color, by `amount`.
+---
+---# Examples
+---
+---```lua
+---color.parse("#ff0000"):desaturate(1):hex() --> "#808080"
+---```
+---@param amount number the saturation to take away, from 0 to 1
 ---@return std.color.Color
 function Color:desaturate(amount) return with_hsl(self, 0, -amount, 0) end
 
----The hue turned by `degrees`.
----@param degrees number
+---Returns the color with its hue turned by `degrees`.
+---
+---# Examples
+---
+---```lua
+---color.parse("#ff0000"):rotate(180):hex() --> "#00ffff"
+---```
+---@param degrees number the turn, in degrees; negative turns the other way
 ---@return std.color.Color
 function Color:rotate(degrees) return with_hsl(self, degrees, 0, 0) end
 
----Without saturation.
+---Returns the gray with the same lightness as the color.
+---
+---# Examples
+---
+---```lua
+---color.parse("#ff0000"):grayscale():hex() --> "#808080"
+---```
 ---@return std.color.Color
 function Color:grayscale() return with_hsl(self, 0, -1, 0) end
 
----The opposite color.
+---Returns the opposite color: each channel becomes 255 minus its value.
+---
+---# Examples
+---
+---```lua
+---color.parse("#ff8700"):invert():hex() --> "#0078ff"
+---```
 ---@return std.color.Color
 function Color:invert()
   return new(255 - self.r, 255 - self.g, 255 - self.b)
 end
 
----A mix with `other`: `t` = 0 is this color, 1 the other (default 0.5).
+---Returns a mix of this color and `other`: `t` 0 is this color, 1 is `other`.
+---
+---# Examples
 ---
 ---```lua
----print(color.parse("red"):mix("blue"):hex())
+---color.parse("#ff0000"):mix("#0000ff"):hex() --> "#800080"
 ---```
----@param other string|integer|std.color.Color
----@param t? number
+---@param other string|integer|std.color.Color the other color
+---@param t? number the place between the two colors, from 0 to 1; 0.5 when nil
 ---@return std.color.Color
 function Color:mix(other, t)
   other = coerce(other, "mix", 1)
@@ -468,8 +608,14 @@ function Color:mix(other, t)
   return new(self.r + (other.r - self.r) * t, self.g + (other.g - self.g) * t, self.b + (other.b - self.b) * t)
 end
 
----Relative luminance (WCAG 2), 0 (black) to 1 (white).
----@return number
+---Returns the relative luminance of the color: 0 for black, 1 for white (WCAG 2).
+---
+---# Examples
+---
+---```lua
+---color.parse("#ffffff"):luminance() --> 1
+---```
+---@return number luminance
 function Color:luminance()
   local function channel(v)
     v = v / 255
@@ -478,33 +624,59 @@ function Color:luminance()
   return 0.2126 * channel(self.r) + 0.7152 * channel(self.g) + 0.0722 * channel(self.b)
 end
 
----Whether text on it reads better in white than in black.
+---Returns `true` if white text reads better on the color than black text.
+---
+---# Examples
+---
+---```lua
+---color.parse("#333333"):is_dark() --> true
+---color.parse("#eeeeee"):is_dark() --> false
+---```
 ---@return boolean
 function Color:is_dark()
   return self:luminance() < 0.179
 end
 
----The nearest index of the 256-color palette.
----@return integer
+---Returns the index of the nearest color in the 256-color palette.
+---
+---# Examples
+---
+---```lua
+---color.parse("#ff8700"):ansi256() --> 208
+---```
+---@return integer index
 function Color:ansi256()
   return nearest256(self.r, self.g, self.b)
 end
 
----The nearest of the 16 terminal colors (xterm's values).
----@return integer
+---Returns the index of the nearest of the 16 terminal colors, as xterm draws them.
+---
+---# Examples
+---
+---```lua
+---color.parse("#ff0000"):ansi16() --> 9
+---```
+---@return integer index
 function Color:ansi16()
   return nearest16(self.r, self.g, self.b)
 end
 
----The WCAG contrast ratio of two colors, 1 to 21 (4.5 is enough for
----text).
+---Returns the WCAG contrast ratio of two colors, from 1 to 21.
+---
+---Text is readable with a ratio of 4.5 or more. The order of the two colors does not matter.
+---
+---# Examples
 ---
 ---```lua
----print(color.contrast("#ffffff", "#767676")) --> 4.54…
+---color.contrast("#000000", "#ffffff") --> 21
 ---```
----@param a string|integer|std.color.Color
----@param b string|integer|std.color.Color
----@return number
+---
+---```lua
+---color.contrast("#ffffff", "#767676") >= 4.5 --> true
+---```
+---@param a string|integer|std.color.Color the first color
+---@param b string|integer|std.color.Color the second color
+---@return number ratio
 function color.contrast(a, b)
   local la, lb = coerce(a, "contrast", 1):luminance(), coerce(b, "contrast", 2):luminance()
   if la < lb then la, lb = lb, la end
@@ -515,19 +687,41 @@ end
 
 ---A color for a light and one for a dark terminal background.
 ---@class std.color.Adaptive
----@field light string|integer|std.color.Color
----@field dark string|integer|std.color.Color
+---@field light string|integer|std.color.Color the color on a light background
+---@field dark string|integer|std.color.Color the color on a dark background, and on an unknown one
 local Adaptive = {}
 Adaptive.__index = Adaptive
 
----A color chosen by the terminal's background (`tty.background()`;
----`dark` when it is not known).
+---The two colors of [`adaptive`]: one for a light background and one for a dark one.
+---@class std.color.Choices
+---@field light string|integer|std.color.Color the color on a light background
+---@field dark string|integer|std.color.Color the color on a dark background, and on an unknown one
+
+---Returns a color that the terminal's background picks: the light one or the dark one.
+---
+---The background is [`@std.tty`]'s `background()`, which is `dark` when it is not known. A style takes the
+---adaptive color as `fg` or `bg`, and paints the one that the background picks.
+---
+---# Examples
 ---
 ---```lua
 ---local accent = color.adaptive({light = "#005f87", dark = "#5fd7ff"})
+---accent:pick("light") --> "#005f87"
 ---```
----@param choices {light: string|integer|std.color.Color, dark: string|integer|std.color.Color}
----@return std.color.Adaptive
+---
+---A style with the adaptive color follows the terminal's background:
+---
+---```lua no-run
+---# local accent = color.adaptive({light = "#005f87", dark = "#5fd7ff"})
+---local link = color.style({fg = accent, underline = true})
+---print(link("docs"))
+---```
+---
+---# Raises
+---
+---Raises if `choices` is not a table with `light` and `dark`.
+---@param choices std.color.Choices
+---@return std.color.Adaptive adaptive
 function color.adaptive(choices)
   if type(choices) ~= "table" or choices.light == nil or choices.dark == nil then
     error("bad argument #1 to 'adaptive' (a table with light and dark expected)", 2)
@@ -535,9 +729,17 @@ function color.adaptive(choices)
   return setmetatable({ light = choices.light, dark = choices.dark }, Adaptive)
 end
 
----The color for a background ("light" or "dark").
----@param background? "light"|"dark"
----@return string|integer|std.color.Color
+---Returns the color for a background: the light one for `"light"`, else the dark one.
+---
+---# Examples
+---
+---```lua
+---local accent = color.adaptive({light = "#005f87", dark = "#5fd7ff"})
+---accent:pick("light") --> "#005f87"
+---accent:pick(nil) --> "#5fd7ff"
+---```
+---@param background? "light"|"dark" the background; nil counts as dark
+---@return string|integer|std.color.Color color
 function Adaptive:pick(background)
   return background == "light" and self.light or self.dark
 end
@@ -637,28 +839,44 @@ local function paint(text, spec, depth, func, level)
   return open .. text:gsub("\27%[0m", "\27[0m" .. open) .. "\27[0m"
 end
 
+---The style of [`paint`] and [`style`]: colors and attributes, all of them optional.
 ---@class std.color.Spec
----@field fg? string|integer|std.color.Color|std.color.Adaptive
----@field bg? string|integer|std.color.Color|std.color.Adaptive
----@field bold? boolean
----@field dim? boolean
----@field italic? boolean
----@field underline? boolean
----@field inverse? boolean
----@field strike? boolean
----@field depth? integer for tty.style: the depth to paint for
+---@field fg? string|integer|std.color.Color|std.color.Adaptive the text color: a terminal color name, a 0–255 index, a `"#rrggbb"` string, any form of [`parse`], or an adaptive color
+---@field bg? string|integer|std.color.Color|std.color.Adaptive the background color, in the same forms as `fg`
+---@field bold? boolean bold text (default `false`)
+---@field dim? boolean dim text (default `false`)
+---@field italic? boolean italic text (default `false`)
+---@field underline? boolean underlined text (default `false`)
+---@field inverse? boolean text with its foreground and background swapped (default `false`)
+---@field strike? boolean struck-through text (default `false`)
+---@field depth? integer the depth [`paint`] uses when it gets none: 0, 16, 256 or 16777216
 
----`text` in a style, for a depth (0, 16, 256 or 16777216; default
----`tty.colors()` of stdout). At depth 0 the text comes back as it is.
----Styles can be nested.
+---Returns `text` in a style, painted for a depth.
+---
+---`spec` takes the fields of [`std.color.Spec`]. The depth is `depth`, else `spec.depth`, else the depth of
+---stdout. At depth 0 the text comes back as it is. Styles nest: a style starts again after an inner one.
+---
+---# Examples
 ---
 ---```lua
----print(color.paint("error", {fg = "red", bold = true}))
+---color.paint("x", {fg = "red", bold = true}, 16) --> "\27[1;31mx\27[0m"
 ---```
+---
+---The same color at 256 colors, and in truecolor:
+---
+---```lua
+---color.paint("x", {fg = "#ff8700"}, 256) --> "\27[38;5;208mx\27[0m"
+---color.paint("x", {fg = "#ff8700"}, 16777216) --> "\27[38;2;255;135;0mx\27[0m"
+---```
+---
+---# Raises
+---
+---Raises if `text` is not a string, if `spec` is not a table or has a key that is not a field, or if a
+---color is not valid.
 ---@param text string
 ---@param spec std.color.Spec
----@param depth? integer
----@return string
+---@param depth? integer 0, 16, 256 or 16777216; the depth of `spec`, or of stdout, when nil
+---@return string painted
 function color.paint(text, spec, depth)
   if type(text) ~= "string" then
     error(("bad argument #1 to 'paint' (string expected, got %s)"):format(type(text)), 2)
@@ -675,9 +893,9 @@ end
 
 -- Styles -------------------------------------------------------------------------------
 
----A style: call it with text to paint the text (for stdout's depth).
+---A style: call it with text to paint the text for the depth of stdout.
 ---@class std.color.Style
----@field spec std.color.Spec
+---@field spec std.color.Spec the spec the style paints with
 ---@overload fun(text: string|number): string
 local Style = {}
 Style.__index = Style
@@ -685,14 +903,30 @@ Style.__call = function(self, text)
   return paint(tostring(text), self.spec, default_depth(), "color.style", 2)
 end
 
----A style made once and used as a function.
+---Returns a style: called with text, it paints the text for the depth of stdout.
+---
+---The colors are checked here, so a wrong one raises when the style is made. The style keeps a copy of
+---`spec`: changing the table later changes nothing.
+---
+---# Examples
 ---
 ---```lua
 ---local heading = color.style({fg = "cyan", bold = true})
----print(heading("Usage:") .. " notes <command>")
+---heading:render("Usage:", 16) --> "\27[1;36mUsage:\27[0m"
 ---```
+---
+---Called, a style paints for the depth of stdout:
+---
+---```lua no-run
+---# local heading = color.style({fg = "cyan", bold = true})
+---print(heading("Usage:") .. " luna <command>")
+---```
+---
+---# Raises
+---
+---Raises if a color is not valid, or if `spec` has a key that is not a field.
 ---@param spec std.color.Spec
----@return std.color.Style
+---@return std.color.Style style
 function color.style(spec)
   check_spec(spec, "color.style", 3)
   local copy = {}
@@ -708,14 +942,17 @@ function color.style(spec)
   return setmetatable({ spec = copy }, Style --[[@as table]])
 end
 
----This style with more (or other) attributes.
+---Returns this style with more or other attributes, as a copy. This style does not change.
+---
+---# Examples
 ---
 ---```lua
 ---# local heading = color.style({fg = "cyan", bold = true})
 ---local warning = heading:with({fg = "yellow"})
+---warning:render("x", 16) --> "\27[1;33mx\27[0m"
 ---```
----@param spec std.color.Spec
----@return std.color.Style
+---@param spec std.color.Spec the attributes to add or to replace
+---@return std.color.Style style
 function Style:with(spec)
   check_spec(spec, "Style:with", 3)
   local merged = {}
@@ -724,30 +961,64 @@ function Style:with(spec)
   return color.style(merged)
 end
 
----`text` in this style for a depth.
----@param text string
----@param depth integer
----@return string
+---Returns `text` painted in this style for a depth.
+---
+---# Examples
+---
+---```lua
+---# local heading = color.style({fg = "cyan", bold = true})
+---heading:render("x", 16) --> "\27[1;36mx\27[0m"
+---heading:render("x", 0) --> "x"
+---```
+---@param text string the text
+---@param depth integer 0, 16, 256 or 16777216
+---@return string painted
 function Style:render(text, depth)
   return paint(tostring(text), self.spec, depth, "Style:render", 2)
 end
 
----The escape that opens this style at a depth ("" when it has nothing);
----close it with `"\27[0m"`.
----@param depth? integer
----@return string
+---Returns the escape that opens this style for a depth.
+---
+---It is `""` when the style has nothing to open.
+---
+---The escape closes with `"\27[0m"`.
+---
+---# Examples
+---
+---```lua
+---# local heading = color.style({fg = "cyan", bold = true})
+---heading:sgr(16) --> "\27[1;36m"
+---```
+---@param depth? integer 0, 16, 256 or 16777216; the depth of stdout when nil
+---@return string open
 function Style:sgr(depth)
   return depth == 0 and "" or sgr(self.spec, depth or default_depth(), "Style:sgr", 2)
 end
 
----Styles by name, from specs or styles.
+---Returns a table with a style for each name.
+---
+---A value that is a spec becomes a style. A value that is already a style is kept as it is. The theme is a
+---plain table, so a program can replace one of its styles.
+---
+---# Examples
 ---
 ---```lua
----local theme = color.theme({heading = {fg = "cyan", bold = true}, muted = {fg = 245, italic = true}})
----print(theme.heading("Commands:"))
+---local theme = color.theme({heading = {fg = "green", bold = true}})
+---theme.heading:render("Commands:", 16) --> "\27[1;32mCommands:\27[0m"
 ---```
+---
+---A style that is already made is kept:
+---
+---```lua
+---local muted = color.style({fg = 245, italic = true})
+---color.theme({muted = muted}).muted == muted --> true
+---```
+---
+---# Raises
+---
+---Raises if `styles` is not a table, or if a spec is not valid.
 ---@param styles table<string, std.color.Spec|std.color.Style>
----@return table<string, std.color.Style>
+---@return table<string, std.color.Style> theme
 function color.theme(styles)
   if type(styles) ~= "table" then
     error(("bad argument #1 to 'theme' (table expected, got %s)"):format(type(styles)), 2)
@@ -761,16 +1032,30 @@ end
 
 -- Gradients --------------------------------------------------------------------------------
 
----`text` with its characters colored along `colors` (at least two),
----evenly; for a depth (default stdout's).
+---Returns `text` with its characters colored along `colors`, evenly.
+---
+---The first color starts the text and the last one ends it. Spaces are not colored. At depth 0 the text
+---comes back as it is.
+---
+---# Examples
 ---
 ---```lua
----print(color.gradient("Luna", {"#7f5af0", "#2cb67d"}))
+---color.gradient("ab", {"#ff0000", "#0000ff"}, 16777216) --> "\27[38;2;255;0;0ma\27[38;2;0;0;255mb\27[0m"
 ---```
+---
+---At depth 0 the text is unchanged:
+---
+---```lua
+---color.gradient("ab", {"red", "blue"}, 0) --> "ab"
+---```
+---
+---# Raises
+---
+---Raises if `text` is not a string, or if `colors` has fewer than two colors.
 ---@param text string
----@param colors (string|integer|std.color.Color)[]
----@param depth? integer
----@return string
+---@param colors (string|integer|std.color.Color)[] at least two colors, from the first to the last
+---@param depth? integer 0, 16, 256 or 16777216; the depth of stdout when nil
+---@return string gradient
 function color.gradient(text, colors, depth)
   if type(text) ~= "string" then
     error(("bad argument #1 to 'gradient' (string expected, got %s)"):format(type(text)), 2)

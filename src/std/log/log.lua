@@ -1,7 +1,43 @@
--- @std.log: structured logging (internals/specs/std-log.md). Levels, fields that
--- stay fields, text for people (colored on a terminal) and JSON Lines for
--- machines, named loggers with a level per name, configured in code and
--- from LUNA_LOG / LUNA_LOG_FORMAT. A log call never raises.
+-- Writes log records: levels, named loggers, fields that stay fields, text
+-- for people (colored on a terminal) or JSON Lines for machines.
+--
+-- A record is one line. `log.info("started", { port = 8080 })` writes
+-- `INFO  started port=8080` through the default logger. A named logger
+-- ([`named`]) adds its name. [`configure`] sets the level, the format, the
+-- output and a level per name. The environment wins over the program:
+-- `LUNA_LOG=debug,db=warn` sets the levels and `LUNA_LOG_FORMAT=json` the
+-- format, whatever the program configures. A log call never raises.
+--
+-- # Examples
+--
+-- ```lua
+-- # local lines = {}
+-- # local output = { write = function(_, text) lines[#lines + 1] = text end, flush = function() end }
+-- # log.configure({ level = "info", format = "text", color = false, time = false, modules = {}, output = output })
+-- local db = log.named("db", { pool = "main" })
+-- db.debug("query", { sql = "select 1", ms = 12 }) -- below the level: nothing
+-- db.warn("slow query", { ms = 900 })
+-- lines[1] --> "WARN  db: slow query pool=main ms=900\n"
+-- ```
+--
+-- # Topics
+--
+-- ## Writing records
+-- - [`trace`]
+-- - [`debug`]
+-- - [`info`]
+-- - [`warn`]
+-- - [`error`]
+-- - [`named`]
+-- - [`with`]
+--
+-- ## Configuring
+-- - [`configure`]
+-- - [`enabled`]
+
+-- (Developer notes: a Lua module over @std.fmt, @std.json, @std.time and
+-- @std.tty; internals/specs/std-log.md.)
+
 local fmt = require("@std.fmt")
 local fs = require("@std.fs")
 local json = require("@std.json")
@@ -16,9 +52,21 @@ local LABELS = { "TRACE", "DEBUG", "INFO ", "WARN ", "ERROR" }
 local NAMES = { "trace", "debug", "info", "warn", "error" }
 local COLORS = { { fg = "gray" }, { fg = "blue" }, { fg = "green" }, { fg = "yellow" }, { fg = "red", bold = true } }
 
+--- The options of [`configure`]: where records go and how they look.
+---
+--- # Examples
+---
+--- ```lua
+--- # local lines = {}
+--- # local output = { write = function(_, text) lines[#lines + 1] = text end, flush = function() end }
+--- local options = { level = "warn", format = "json", time = false, output = output }
+--- log.configure(options)
+--- log.warn("disk low", { free = 5 })
+--- lines[1] --> '{"level":"warn","msg":"disk low","free":5}\n'
+--- ```
 ---@class std.log.options
 ---@field level? "trace"|"debug"|"info"|"warn"|"error"|"off" the lowest level written (default "info")
----@field format? "text"|"json"
+---@field format? "text"|"json" the text for people, or JSON Lines for machines; `"text"` by default
 ---@field output? std.fs.file where records go (default fs.stderr)
 ---@field color? "auto"|boolean colors in text (auto: @std.tty's policy for the output)
 ---@field modules? table<string, string> a level per logger name ("db", or "db.pool" under it)
@@ -66,14 +114,42 @@ local function level_number(level, func)
   return number
 end
 
----Configures every logger. Options not given keep their value.
----`LUNA_LOG` and `LUNA_LOG_FORMAT` win over `level`, `modules` and
----`format`.
+--- Sets how records are written: level, format, output, colors and time.
 ---
----```lua
----log.configure({level = "debug", format = "json", modules = {db = "warn"}})
----```
----@param opts std.log.options
+--- Options not given keep their value. `LUNA_LOG` and `LUNA_LOG_FORMAT` win
+--- over `level`, `modules` and `format`. A `modules` table replaces the one
+--- set before.
+---
+--- # Examples
+---
+--- ```lua
+--- # local lines = {}
+--- # local output = { write = function(_, text) lines[#lines + 1] = text end, flush = function() end }
+--- log.configure({ level = "warn", format = "json", time = false, output = output })
+--- log.warn("disk low", { free = 5 })
+--- lines[1] --> '{"level":"warn","msg":"disk low","free":5}\n'
+--- ```
+---
+--- With a level for one logger name, and the names under it:
+---
+--- ```lua
+--- # local lines = {}
+--- # local output = { write = function(_, text) lines[#lines + 1] = text end, flush = function() end }
+--- # log.configure({ level = "warn", format = "text", color = false, time = false, modules = {}, output = output })
+--- log.configure({ modules = { db = "debug" } })
+--- log.named("db").debug("query")
+--- lines[1] --> "DEBUG db: query\n"
+--- ```
+---
+--- # Raises
+---
+--- Raises for an option that is not in [`std.log.options`], or for a `level`,
+--- `format`, `color` or `time` value that is not allowed.
+---
+--- ```lua should-raise
+--- log.configure({ speed = 1 })
+--- ```
+---@param opts std.log.options the options to set
 function log.configure(opts)
   if type(opts) ~= "table" then
     error(("bad argument #1 to 'configure' (table expected, got %s)"):format(type(opts)), 2)
@@ -124,15 +200,34 @@ local function threshold(name)
   return env_level or config.level
 end
 
----Whether a record of `level` from the logger `name` would be written:
----to skip computing expensive fields.
+--- Returns `true` if a record at `level` from the logger `name` would be written.
 ---
----```lua
----# local function expensive() return {} end
----if log.enabled("debug") then log.debug("state", {dump = expensive()}) end
----```
----@param level "trace"|"debug"|"info"|"warn"|"error"
----@param name? string
+--- Use it to skip costly fields: the record is not built when this is `false`.
+---
+--- # Examples
+---
+--- ```lua
+--- # local lines = {}
+--- # local output = { write = function(_, text) lines[#lines + 1] = text end, flush = function() end }
+--- # log.configure({ level = "info", format = "text", color = false, time = false, modules = {}, output = output })
+--- log.enabled("debug") --> false
+--- log.enabled("warn") --> true
+--- ```
+---
+--- ```lua
+--- # local function expensive() return {} end
+--- if log.enabled("debug") then log.debug("state", {dump = expensive()}) end
+--- ```
+---
+--- # Raises
+---
+--- Raises if `level` is not a level name.
+---
+--- ```lua should-raise
+--- log.enabled("loud")
+--- ```
+---@param level "trace"|"debug"|"info"|"warn"|"error" the level to test
+---@param name? string the logger's name; its level applies, or the default one
 ---@return boolean
 function log.enabled(level, name)
   return level_number(level, "log.enabled") >= threshold(name)
@@ -271,14 +366,77 @@ local function write_record(level, name, msg, base, fields)
   end)
 end
 
+--- A logger: writes records at each level, with a name and fields.
+---
+--- # Examples
+---
+--- ```lua
+--- local db = log.named("db", { pool = "main" })
+--- db.name --> "db"
+--- ```
 ---@class std.log.logger
----@field name string?
----@field fields table
----@field trace fun(msg: string, fields?: table)
----@field debug fun(msg: string, fields?: table)
----@field info fun(msg: string, fields?: table)
----@field warn fun(msg: string, fields?: table)
----@field error fun(msg: string, fields?: table)
+---@field name string? the name, or `nil` for a logger without one
+---@field fields table the fields of every record
+--- Writes a trace record: the lowest level, for detail that is rarely needed.
+---
+--- # Examples
+---
+--- ```lua
+--- # local lines = {}
+--- # local output = { write = function(_, text) lines[#lines + 1] = text end, flush = function() end }
+--- # log.configure({ level = "trace", format = "text", color = false, time = false, modules = {}, output = output })
+--- log.named("app").trace("entering", { fn = "load" })
+--- lines[1] --> "TRACE app: entering fn=load\n"
+--- ```
+---@field trace fun(msg: string, fields?: table) writes a trace record
+--- Writes a debug record, for what helps while a program is being fixed.
+---
+--- # Examples
+---
+--- ```lua
+--- # local lines = {}
+--- # local output = { write = function(_, text) lines[#lines + 1] = text end, flush = function() end }
+--- # log.configure({ level = "debug", format = "text", color = false, time = false, modules = {}, output = output })
+--- log.named("app").debug("cache miss", { key = "user:7" })
+--- lines[1] --> "DEBUG app: cache miss key=user:7\n"
+--- ```
+---@field debug fun(msg: string, fields?: table) writes a debug record
+--- Writes an info record, for what the person who runs the program should see.
+---
+--- # Examples
+---
+--- ```lua
+--- # local lines = {}
+--- # local output = { write = function(_, text) lines[#lines + 1] = text end, flush = function() end }
+--- # log.configure({ level = "info", format = "text", color = false, time = false, modules = {}, output = output })
+--- log.named("app").info("started", { port = 8080 })
+--- lines[1] --> "INFO  app: started port=8080\n"
+--- ```
+---@field info fun(msg: string, fields?: table) writes an info record
+--- Writes a warning record, for a problem that the program survives.
+---
+--- # Examples
+---
+--- ```lua
+--- # local lines = {}
+--- # local output = { write = function(_, text) lines[#lines + 1] = text end, flush = function() end }
+--- # log.configure({ level = "info", format = "text", color = false, time = false, modules = {}, output = output })
+--- log.named("app").warn("disk low", { free = 5 })
+--- lines[1] --> "WARN  app: disk low free=5\n"
+--- ```
+---@field warn fun(msg: string, fields?: table) writes a warning record
+--- Writes an error record, for a failure that the program reports.
+---
+--- # Examples
+---
+--- ```lua
+--- # local lines = {}
+--- # local output = { write = function(_, text) lines[#lines + 1] = text end, flush = function() end }
+--- # log.configure({ level = "info", format = "text", color = false, time = false, modules = {}, output = output })
+--- log.named("app").error("disk full", { free = 0 })
+--- lines[1] --> "ERROR app: disk full free=0\n"
+--- ```
+---@field error fun(msg: string, fields?: table) writes an error record
 local Logger = {}
 Logger.__index = Logger
 
@@ -304,13 +462,24 @@ local function copy_fields(fields, func)
   return copy
 end
 
----A logger with more fields on every record.
+--- A logger with more fields on every record. A field given again replaces
+--- the logger's.
 ---
----```lua
----local request = log.named("http"):with({id = id})
----request.info("done", {status = 200})
----```
----@param fields table
+--- # Examples
+---
+--- ```lua
+--- local request = log.named("http"):with({ id = 7 })
+--- request.info("done", { status = 200 })
+--- ```
+---
+--- # Raises
+---
+--- Raises if `fields` is not a table.
+---
+--- ```lua should-raise
+--- log.named("http"):with("id")
+--- ```
+---@param fields table the fields of every record of this logger
 ---@return std.log.logger
 function Logger:with(fields)
   local merged = copy_fields(self.fields, "with")
@@ -318,15 +487,25 @@ function Logger:with(fields)
   return new_logger(self.name, merged)
 end
 
----A logger with a name (shown before the message; its level can be set
----in `modules`) and fields on every record.
+--- A logger with a name (shown before the message; its level can be set
+--- in `modules`) and fields on every record.
 ---
----```lua
----local db = log.named("db", {pool = "main"})
----db.debug("query", {sql = sql, ms = 12})
----```
----@param name string
----@param fields? table
+--- # Examples
+---
+--- ```lua
+--- local db = log.named("db", { pool = "main" })
+--- db.debug("query", { sql = "select 1", ms = 12 })
+--- ```
+---
+--- # Raises
+---
+--- Raises if `name` is not a string.
+---
+--- ```lua should-raise
+--- log.named(1)
+--- ```
+---@param name string the name shown before the message
+---@param fields? table the fields of every record
 ---@return std.log.logger
 function log.named(name, fields)
   if type(name) ~= "string" then
@@ -337,33 +516,93 @@ end
 
 local default = new_logger(nil, {})
 
----A record at a level, through the default logger (no name).
+--- Writes a trace record through the default logger.
 ---
----```lua
----log.info("server started", {port = 8080})
----```
----@param msg string
----@param fields? table
+--- # Examples
+---
+--- ```lua
+--- # local lines = {}
+--- # local output = { write = function(_, text) lines[#lines + 1] = text end, flush = function() end }
+--- # log.configure({ level = "trace", format = "text", color = false, time = false, modules = {}, output = output })
+--- log.trace("entering", { fn = "load" })
+--- lines[1] --> "TRACE entering fn=load\n"
+--- ```
+---@param msg string the message; a constant text
+---@param fields? table the fields of the record
 function log.trace(msg, fields) default.trace(msg, fields) end
 
----@param msg string
----@param fields? table
+--- Writes a debug record through the default logger.
+---
+--- # Examples
+---
+--- ```lua
+--- # local lines = {}
+--- # local output = { write = function(_, text) lines[#lines + 1] = text end, flush = function() end }
+--- # log.configure({ level = "debug", format = "text", color = false, time = false, modules = {}, output = output })
+--- log.debug("cache miss", { key = "user:7" })
+--- lines[1] --> "DEBUG cache miss key=user:7\n"
+--- ```
+---@param msg string the message; a constant text
+---@param fields? table the fields of the record
 function log.debug(msg, fields) default.debug(msg, fields) end
 
----@param msg string
----@param fields? table
+--- Writes an info record through the default logger.
+---
+--- # Examples
+---
+--- ```lua
+--- # local lines = {}
+--- # local output = { write = function(_, text) lines[#lines + 1] = text end, flush = function() end }
+--- # log.configure({ level = "info", format = "text", color = false, time = false, modules = {}, output = output })
+--- log.info("server started", { port = 8080 })
+--- lines[1] --> "INFO  server started port=8080\n"
+--- ```
+---@param msg string the message; a constant text
+---@param fields? table the fields of the record
 function log.info(msg, fields) default.info(msg, fields) end
 
----@param msg string
----@param fields? table
+--- Writes a warning record through the default logger.
+---
+--- # Examples
+---
+--- ```lua
+--- # local lines = {}
+--- # local output = { write = function(_, text) lines[#lines + 1] = text end, flush = function() end }
+--- # log.configure({ level = "info", format = "text", color = false, time = false, modules = {}, output = output })
+--- log.warn("disk low", { free = 5 })
+--- lines[1] --> "WARN  disk low free=5\n"
+--- ```
+---@param msg string the message; a constant text
+---@param fields? table the fields of the record
 function log.warn(msg, fields) default.warn(msg, fields) end
 
----@param msg string
----@param fields? table
+--- Writes an error record through the default logger.
+---
+--- # Examples
+---
+--- ```lua
+--- # local lines = {}
+--- # local output = { write = function(_, text) lines[#lines + 1] = text end, flush = function() end }
+--- # log.configure({ level = "info", format = "text", color = false, time = false, modules = {}, output = output })
+--- log.error("disk full", { free = 0 })
+--- lines[1] --> "ERROR disk full free=0\n"
+--- ```
+---@param msg string the message; a constant text
+---@param fields? table the fields of the record
 function log.error(msg, fields) default.error(msg, fields) end
 
----A logger with fields and no name.
----@param fields table
+--- Makes a logger without a name, with `fields` on every record.
+---
+--- # Examples
+---
+--- ```lua
+--- # local lines = {}
+--- # local output = { write = function(_, text) lines[#lines + 1] = text end, flush = function() end }
+--- # log.configure({ level = "info", format = "text", color = false, time = false, modules = {}, output = output })
+--- log.with({ request = 7 }).info("done")
+--- lines[1] --> "INFO  done request=7\n"
+--- ```
+---@param fields table the fields of every record of the logger
 ---@return std.log.logger
 function log.with(fields)
   return default:with(fields)

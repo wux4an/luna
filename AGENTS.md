@@ -47,7 +47,7 @@ in [`tasks/roadmap.md`](tasks/roadmap.md).
 | Error codes for everything luna prints (E/W/L, rustc's layout, `internals/errors.md`), `luna --explain`; `luna --explain` drawn on the terminal | ✅ done |
 | `luna lint` (LuaLS + luna's lints, Clippy's groups, `[lint]`, `--fix`, cache) and the middleware (`luna build` refuses error-level lints; failing `run`/`test` explained) | ✅ done |
 | `luna fmt` (EmmyLuaCodeStyle inside LuaLS, one process, to a fixed point; `[fmt]` for any option; `--check`, `-`; `.editorconfig`; sorted requires) | ✅ done |
-| `luna lsp` (LuaLS behind luna: lint's codes and levels live, fmt's formatting, `--fix` as quick fixes, `Luna.toml` followed; `@std.template` files; internals/editors.md) | ✅ done |
+| `luna lsp` (LuaLS behind luna: lint's codes and levels live, fmt's formatting, `--fix` as quick fixes, `Luna.toml` followed; `@std.template` files; docs/start/editors.md) | ✅ done |
 | `luna doc` (a static site on LuaLS's model: search, guides, sources, Markdown and `llms.txt`; the terminal; doctests in `luna test`, `--check`, `--fix`; the `doc` lints, `--annotate`; Topics, re-exports, inventories; `--serve`, `--coverage`) | ✅ done |
 | `luna add`, `tidy`, `task`; templates | ❌ spec below |
 | `@std` round 4 base: `async` (tasks, groups, scopes, channels, select, threads; waits through pcall/coroutines; `time.sleep`, `process`, `fs.watch`, `tty`, signals wait through it) | ✅ done |

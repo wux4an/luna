@@ -1,6 +1,40 @@
--- @std.uuid: unique identifiers (internals/specs/std-uuid.md). UUID v4 and v7
--- (RFC 9562), parsing and validation, and ULIDs. Random bits come from the
--- system's CSPRNG (@std.random), time from @std.time.
+-- Creates, parses and checks unique identifiers: UUIDs and ULIDs.
+--
+-- A UUID is 16 bytes, written as 36 characters such as
+-- `3f8e2a9c-1b2d-4c3e-8f40-123456789abc`. A version 4 UUID is random. A version 7
+-- UUID starts with the Unix time in milliseconds, so version 7 UUIDs sort by creation
+-- time. A ULID has 26 Crockford base32 characters and the same time-first layout.
+-- Random bits come from [`@std.random`], and time from [`@std.time`].
+--
+-- # Examples
+--
+-- ```lua
+-- local uuid = require("@std.uuid")
+-- local id = uuid.v4()
+-- uuid.valid(id) --> true
+-- uuid.parse(id:upper()).version --> 4
+-- uuid.format(("\0"):rep(16)) --> "00000000-0000-0000-0000-000000000000"
+-- ```
+--
+-- # Topics
+--
+-- ## Making identifiers
+-- - [`v4`]
+-- - [`v7`]
+-- - [`ulid`]
+--
+-- ## Reading identifiers
+-- - [`parse`]
+-- - [`parse_ulid`]
+-- - [`valid`]
+-- - [`format`]
+--
+-- ## Constants
+-- - [`nil_uuid`]
+-- - [`max_uuid`]
+
+-- Developer notes: a Lua module over @std.random and @std.time, with no native code.
+-- The spec is internals/specs/std-uuid.md.
 local random = require("@std.random")
 local time = require("@std.time")
 
@@ -58,13 +92,20 @@ local function format16(b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, 
     .. HEX[b9] .. HEX[b10] .. "-" .. HEX[b11] .. HEX[b12] .. HEX[b13] .. HEX[b14] .. HEX[b15] .. HEX[b16]
 end
 
---- 16 bytes as a canonical UUID string (lowercase, with dashes).
+--- Returns the canonical UUID text of 16 bytes: lower case, with dashes.
+---
+--- # Examples
 ---
 --- ```lua
---- uuid.format(("\0"):rep(16))  --> "00000000-0000-0000-0000-000000000000"
+--- uuid.format(("\0"):rep(16)) --> "00000000-0000-0000-0000-000000000000"
+--- uuid.format(("\255"):rep(16)) == uuid.max_uuid --> true
 --- ```
----@param bytes string
----@return string
+---
+--- # Raises
+---
+--- Raises if `bytes` is not a string of 16 bytes.
+---@param bytes string the 16 bytes of the UUID
+---@return string text the UUID, such as `00000000-0000-0000-0000-000000000000`
 function uuid.format(bytes)
   check_string(bytes, 1, "format")
   if #bytes ~= 16 then
@@ -73,12 +114,17 @@ function uuid.format(bytes)
   return format16(bytes:byte(1, 16))
 end
 
---- A random UUID (version 4), from the system's CSPRNG.
+--- Returns a random UUID of version 4, from the random bits of the system.
+---
+--- The version is 4, and the variant bits are `10`, as RFC 9562 defines them.
+---
+--- # Examples
 ---
 --- ```lua
---- uuid.v4()  --> "3f8e2a9c-1b2d-4c3e-8f40-123456789abc" (… random)
+--- uuid.v4():sub(15, 15) --> "4"
+--- uuid.valid(uuid.v4()) --> true
 --- ```
----@return string
+---@return string id a random UUID
 function uuid.v4()
   local b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15, b16 = random.bytes(16):byte(1, 16)
   -- version 4 in the high nibble of byte 7, RFC 9562 variant (10) in byte 9
@@ -89,15 +135,20 @@ end
 -- rand_b: 62 bits) as a big-endian array whose first byte holds 2 bits.
 local v7_ms, v7_bits = -1, nil
 
---- A time-ordered UUID (version 7): Unix milliseconds, then random bits.
---- Strictly increasing within the process: a call in the same millisecond
---- (or after the clock went back) adds one to the previous random bits
---- (RFC 9562 §6.2, monotonic random).
+--- Returns a UUID of version 7: the Unix time in milliseconds, then random bits.
+---
+--- Within the process, each UUID is greater than the one before it. When two calls share
+--- a millisecond, the random bits are incremented, as RFC 9562 section 6.2 describes. So
+--- the text of version 7 UUIDs sorts by creation time.
+---
+--- # Examples
 ---
 --- ```lua
---- local id = uuid.v7()  -- sorts by creation time
+--- uuid.v7():sub(15, 15) --> "7"
+--- local first, second = uuid.v7(), uuid.v7()
+--- first < second --> true
 --- ```
----@return string
+---@return string id a UUID of version 7
 function uuid.v7()
   local ms = milliseconds(time.now())
   if ms > v7_ms then
@@ -127,17 +178,38 @@ end
 local VARIANTS = { "ncs", "ncs", "ncs", "ncs", "ncs", "ncs", "ncs", "ncs", "rfc", "rfc", "rfc", "rfc", "microsoft",
   "microsoft", "future", "future" }
 
---- The fields of a UUID: `{version, variant, bytes, time}` (`time` in
---- seconds for version 7). Accepts upper case, braces and `urn:uuid:`;
---- anything else returns `nil, message, "invalid"`.
+--- Returns the fields of a UUID: its version, variant, bytes and time.
+---
+--- The text may be in upper case, in braces, or with the `urn:uuid:` prefix. `time` is
+--- the Unix time in seconds, and it is set only for version 7 UUIDs.
+---
+--- # Examples
 ---
 --- ```lua
---- uuid.parse("017F22E2-79B0-7CC3-98C4-DC0C0C07398F").time  --> 1645557742
+--- uuid.parse("017F22E2-79B0-7CC3-98C4-DC0C0C07398F").time --> 1645557742
+--- uuid.parse("{3F8E2A9C-1B2D-4C3E-8F40-123456789ABC}").variant --> "rfc"
 --- ```
----@param s string
----@return {version: integer, variant: "ncs"|"rfc"|"microsoft"|"future", bytes: string, time: number?}?
----@return string? message
----@return string? code
+---
+--- With text that is not a UUID:
+---
+--- ```lua
+--- local fields, message, code = uuid.parse("not-a-uuid")
+--- code --> "invalid"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: `s` is not a UUID in one of the accepted forms.
+---
+--- # Raises
+---
+--- Raises if `s` is not a string.
+---@param s string the text of the UUID
+---@return {version: integer, variant: "ncs"|"rfc"|"microsoft"|"future", bytes: string, time: number?}? fields the version (a number), the variant, the 16 bytes and the time in seconds (version 7 only)
+---@return string? message why it failed
+---@return string? code `invalid` when `s` is not a UUID
 function uuid.parse(s)
   check_string(s, 1, "parse")
   local text = s
@@ -162,21 +234,40 @@ function uuid.parse(s)
   return result
 end
 
---- Whether `s` is a UUID that `uuid.parse` accepts.
+--- Returns `true` if `s` is a UUID that [`parse`] accepts.
+---
+--- # Examples
 ---
 --- ```lua
---- uuid.valid("not-a-uuid")  --> false
+--- uuid.valid("not-a-uuid") --> false
+--- uuid.valid(uuid.nil_uuid) --> true
 --- ```
----@param s string
----@return boolean
+---
+--- # Raises
+---
+--- Raises if `s` is not a string.
+---@param s string the text to check
+---@return boolean valid whether `s` is a UUID
 function uuid.valid(s)
   check_string(s, 1, "valid")
   return uuid.parse(s) ~= nil
 end
 
---- The all-zeros UUID.
+--- The UUID of all bits zero.
+---
+--- # Examples
+---
+--- ```lua
+--- uuid.nil_uuid --> "00000000-0000-0000-0000-000000000000"
+--- ```
 uuid.nil_uuid = "00000000-0000-0000-0000-000000000000"
---- The all-ones UUID.
+--- The UUID of all bits one.
+---
+--- # Examples
+---
+--- ```lua
+--- uuid.max_uuid:upper() --> "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF"
+--- ```
 uuid.max_uuid = "ffffffff-ffff-ffff-ffff-ffffffffffff"
 
 local CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
@@ -218,17 +309,27 @@ end
 
 local ulid_ms, ulid_bits = -1, nil
 
---- A ULID: 48 bits of Unix milliseconds and 80 random bits in 26 Crockford
---- base32 characters; sorts by time. Strictly increasing within the process
---- (the random part is incremented within a millisecond). `opts.time`
---- (seconds) makes one for a given time, outside that sequence.
+--- Returns a ULID: 26 Crockford base32 characters, which sort by time.
+---
+--- The first 10 characters hold the Unix time in milliseconds, and the rest are random.
+--- Within the process, each ULID is greater than the one before it: when two calls share
+--- a millisecond, the random part is incremented.
+---
+--- `opts.time` gives the ULID of a time in seconds. Such a ULID is not part of the sequence
+--- of the process.
+---
+--- # Examples
 ---
 --- ```lua
---- uuid.ulid()                         --> "01J9Z3…" (26 characters)
---- uuid.ulid({time = 1469918176.385})  --> "01ARYZ6S41…"
+--- #uuid.ulid() --> 26
+--- uuid.ulid({time = 1469918176.385}):sub(1, 10) --> "01ARYZ6S41"
 --- ```
----@param opts? {time?: number}
----@return string
+---
+--- # Raises
+---
+--- Raises if `opts.time` is not a number, or is negative.
+---@param opts? {time?: number} the time in seconds; the current time when nil
+---@return string ulid the 26 characters
 function uuid.ulid(opts)
   local ms, bits
   if opts ~= nil and opts.time ~= nil then
@@ -248,17 +349,37 @@ function uuid.ulid(opts)
   return encode_ulid(ms, forty(bits, 1), forty(bits, 6))
 end
 
---- The fields of a ULID: `{time, bytes}` (`time` in seconds). Decoding is
---- case-insensitive and reads `I`/`L` as 1 and `O` as 0, as Crockford's
---- base32; anything else returns `nil, message, "invalid"`.
+--- Returns the fields of a ULID: its time in seconds and its 16 bytes.
+---
+--- Decoding ignores case. As in Crockford's base32, `I` and `L` read as 1, and `O` reads as 0.
+---
+--- # Examples
 ---
 --- ```lua
---- uuid.parse_ulid("01ARZ3NDEKTSV4RRFFQ69G5FAV").time  --> 1469922850.259
+--- uuid.parse_ulid("01ARZ3NDEKTSV4RRFFQ69G5FAV").time --> 1469922850.259
 --- ```
----@param s string
----@return {time: number, bytes: string}?
----@return string? message
----@return string? code
+---
+--- With text that is not a ULID:
+---
+--- ```lua
+--- local fields, message, code = uuid.parse_ulid("short")
+--- code --> "invalid"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: `s` is not 26 Crockford base32 characters, or its first character is above `7`,
+---   which would overflow the 48-bit time.
+---
+--- # Raises
+---
+--- Raises if `s` is not a string.
+---@param s string the 26 characters of the ULID
+---@return {time: number, bytes: string}? fields the time in seconds and the 16 bytes
+---@return string? message why it failed
+---@return string? code `invalid` when `s` is not a ULID
 function uuid.parse_ulid(s)
   check_string(s, 1, "parse_ulid")
   if #s ~= 26 or not DECODE[s:sub(1, 1)] or DECODE[s:sub(1, 1)] > 7 then

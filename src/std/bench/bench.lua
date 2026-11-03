@@ -1,13 +1,48 @@
--- @std.bench: benchmarks (internals/specs/std-bench.md). Each one warms up,
--- picks an iteration count so a sample takes ~10 ms, collects samples for
--- `time` seconds and reports the mean per operation, its relative standard
--- deviation and operations per second. `luna test --bench` runs the
--- *_bench.lua and bench_*.lua files.
+-- Measures how fast code runs: a warmup, then samples whose mean time per
+-- operation, deviation and operations per second are reported.
+--
+-- A benchmark is a call of this module with a name and a function. Files
+-- named `*_bench.lua` or `bench_*.lua` run with `luna test --bench`, one file
+-- at a time, and print one line per benchmark. A group compares its
+-- benchmarks with each other. A program can measure without printing, with
+-- [`bench.run`]. A difference smaller than the reported deviation is noise.
+--
+-- # Examples
+--
+-- ```lua
+-- # local json = require("@std.json")
+-- # local value = { name = "Ada", tags = { "math", "code" } }
+-- bench.group("encode", function()
+--   bench("compact", function() json.encode(value) end, { time = 0.05 })
+--   bench("pretty", function() json.encode(value, { pretty = true }) end, { time = 0.05 })
+-- end)
+-- ```
 
+-- (Developer notes: the `luna test --bench` side is src/cmd/test/; the spec is
+-- internals/specs/std-bench.md. `bench._configure` is set by that command.)
+
+--- Benchmarks a function under a name: calling the module is [`bench.add`].
+---
+--- # Examples
+---
+--- ```lua
+--- # local json = require("@std.json")
+--- # local doc = json.encode({ 1, 2, 3 })
+--- bench("decode", function() json.decode(doc) end, { time = 0.05 })
+--- ```
 ---@class std.bench
----@overload fun(name: string, fn: fun(n?: integer), opts?: std.bench.options)
+---@overload fun(name: string, fn: fun(n?: integer), opts?: std.bench.options): std.bench.result?
 local bench = setmetatable({}, { __call = function(self, name, fn, opts) return self.add(name, fn, opts) end })
 
+--- The options of a benchmark: how long it measures and how it runs.
+---
+--- # Examples
+---
+--- ```lua
+--- local options = { time = 0.05, min_iterations = 10 }
+--- local r = bench.run(function() end, options)
+--- r.iterations >= 10 --> true
+--- ```
 ---@class std.bench.options
 ---@field time? number seconds of samples per benchmark (default 1)
 ---@field warmup? number seconds of warmup (default 0.2)
@@ -15,13 +50,22 @@ local bench = setmetatable({}, { __call = function(self, name, fn, opts) return 
 ---@field loop? boolean `fn(n)` runs the `n` iterations itself (to keep setup out of the loop)
 ---@field clock? fun(): number seconds, increasing (time.monotonic; for tests)
 
+--- The statistics of one benchmark, as [`bench.run`] returns them.
+---
+--- # Examples
+---
+--- ```lua
+--- local r = bench.run(function() end, { time = 0.05 })
+--- r.mean >= 0 --> true
+--- r.samples >= 5 --> true
+--- ```
 ---@class std.bench.result
----@field name string
+---@field name? string the name given by [`bench.add`]; `nil` from [`bench.run`]
 ---@field mean number seconds per operation
 ---@field rsd number relative standard deviation of the samples, in percent
 ---@field ops number operations per second
----@field iterations integer per sample
----@field samples integer
+---@field iterations integer operations per sample
+---@field samples integer the number of samples taken (at least 5)
 
 local OPTION_KEYS = { time = true, warmup = true, min_iterations = true, loop = true, clock = true }
 local SAMPLE = 0.01 -- seconds a sample aims at
@@ -50,16 +94,41 @@ local function timed(fn, n, loop, clock)
   return clock() - start
 end
 
----Measures `fn` and returns its statistics (without printing).
+--- Measures `fn` and returns its statistics, without printing.
 ---
----```lua
----# local json = require("@std.json")
----# local parts, doc, value = {"a", "b"}, "[1, 2]", {1, 2}
----local r = bench.run(function() table.concat(parts) end)
----print(r.mean, r.rsd, r.ops)
----```
----@param fn fun(n?: integer)
----@param opts? std.bench.options
+--- Runs a warmup, then samples the operation until `time` seconds are spent,
+--- with at least 5 samples. Calls `collectgarbage("collect")` first.
+---
+--- # Examples
+---
+--- ```lua
+--- # local parts = {"a", "b"}
+--- local r = bench.run(function() table.concat(parts) end, { time = 0.05 })
+--- r.samples >= 5 --> true
+--- r.ops > 0 --> true
+--- ```
+---
+--- With at least 1000 operations per sample:
+---
+--- ```lua
+--- # local parts = {"a", "b"}
+--- local r = bench.run(function() table.concat(parts) end, { time = 0.05, min_iterations = 1000 })
+--- r.iterations >= 1000 --> true
+--- ```
+---
+--- # Raises
+---
+--- Raises if `fn` is not a function, or `opts` has a key that is not an option.
+---
+--- ```lua should-raise
+--- bench.run(function() end, { speed = 1 })
+--- ```
+---
+--- # Notes
+---
+--- - Does not yield: other tasks do not run while it measures.
+---@param fn fun(n?: integer) the operation; with `opts.loop`, it runs `n` iterations itself
+---@param opts? std.bench.options how to measure
 ---@return std.bench.result
 function bench.run(fn, opts)
   if type(fn) ~= "function" then
@@ -162,21 +231,50 @@ local out = io.stdout
 local filter -- set by `luna test --bench --filter`
 bench._count = 0 -- benchmarks run, for `luna test --bench`
 
----Benchmarks a function and prints its line (in a group, the group
----prints them together at its end, compared). `fn` is called once per
----iteration, or once per sample with the iteration count if `opts.loop`.
----Returns the statistics.
+--- Benchmarks a function under `name` and prints its line; returns its statistics.
 ---
----```lua
----# local json = require("@std.json")
----# local parts, doc, value = {"a", "b"}, "[1, 2]", {1, 2}
----bench("decode", function() json.decode(doc) end)
----bench("concat", function(n) local t = {} for i = 1, n do t[i] = "x" end table.concat(t) end, {loop = true})
----```
----@param name string
----@param fn fun(n?: integer)
----@param opts? std.bench.options
----@return std.bench.result?
+--- `fn` runs once per iteration. With `opts.loop`, it runs the `n` iterations
+--- itself, so setup stays out of the loop. Inside [`bench.group`], the line
+--- is printed when the group ends. Returns `nil` when `luna test --filter`
+--- leaves the benchmark out.
+---
+--- # Examples
+---
+--- ```lua
+--- # local json = require("@std.json")
+--- # local doc = json.encode({ 1, 2, 3 })
+--- bench.add("decode", function() json.decode(doc) end, { time = 0.05 })
+--- ```
+---
+--- With `loop`, the function runs the iterations itself:
+---
+--- ```lua
+--- bench.add("concat", function(n)
+---  local parts = {}
+---  for i = 1, n do parts[i] = "x" end
+---  table.concat(parts)
+--- end, { time = 0.05, loop = true })
+--- ```
+---
+--- The statistics come back too:
+---
+--- ```lua
+--- local r = bench.add("noop", function() end, { time = 0.05 })
+--- r.name --> "noop"
+--- r.samples >= 5 --> true
+--- ```
+---
+--- # Raises
+---
+--- Raises if `name` is not a string, or `opts` has a key that is not an option.
+---
+--- ```lua should-raise
+--- bench.add(1, function() end)
+--- ```
+---@param name string the name shown in the line
+---@param fn fun(n?: integer) the operation; with `opts.loop`, it runs `n` iterations itself
+---@param opts? std.bench.options how to measure
+---@return std.bench.result? result the statistics; `nil` when a filter leaves it out
 function bench.add(name, fn, opts)
   if type(name) ~= "string" then
     error(("bad argument #1 to 'bench' (string expected, got %s)"):format(type(name)), 2)
@@ -200,22 +298,47 @@ function bench.add(name, fn, opts)
   return result
 end
 
----Benchmarks compared with each other: their lines are printed together
----when `fn` returns, the fastest marked and the others relative to it.
----`opts` apply to each benchmark of the group.
+--- Benchmarks compared with each other: their lines are printed together
+--- when `fn` returns, the fastest marked and the others relative to it.
 ---
----```lua
----# local json = require("@std.json")
----# local parts, doc, value = {"a", "b"}, "[1, 2]", {1, 2}
----bench.group("encode", function()
----    bench("compact", function() json.encode(value) end)
----    bench("pretty", function() json.encode(value, {pretty = true}) end)
----end)
----```
----@param name string
----@param fn fun()
----@param opts? std.bench.options
----@return std.bench.result[]
+--- Groups cannot nest. `opts` apply to every benchmark of the group; an option
+--- of a benchmark overrides it.
+---
+--- # Examples
+---
+--- ```lua
+--- # local json = require("@std.json")
+--- # local value = { name = "Ada" }
+--- bench.group("encode", function()
+---  bench("compact", function() json.encode(value) end, { time = 0.05 })
+---  bench("pretty", function() json.encode(value, { pretty = true }) end, { time = 0.05 })
+--- end)
+--- ```
+---
+--- With options for every benchmark of the group:
+---
+--- ```lua
+--- # local json = require("@std.json")
+--- # local value = { name = "Ada" }
+--- local results = bench.group("encode", function()
+---  bench("compact", function() json.encode(value) end)
+--- end, { time = 0.05 })
+--- #results --> 1
+--- ```
+---
+--- # Raises
+---
+--- Raises if a group is made inside another group.
+---
+--- ```lua should-raise
+--- bench.group("outer", function()
+---  bench.group("inner", function() end, { time = 0.05 })
+--- end, { time = 0.05 })
+--- ```
+---@param name string the name of the group, shown above its lines
+---@param fn fun() adds the group's benchmarks with [`bench`]
+---@param opts? std.bench.options options for every benchmark of the group
+---@return std.bench.result[] results the results of the group's benchmarks, in order
 function bench.group(name, fn, opts)
   if group then
     error("bench.group: groups cannot be nested", 2)

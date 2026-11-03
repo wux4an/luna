@@ -1,6 +1,54 @@
--- @std.test: tests in Lua (internals/specs/luna-test.md). Each test runs when
--- it is called and its result is written right away; `luna test` adds the
--- summary and the exit code.
+-- Tests in Lua: assertions, groups, hooks, spies and mocks, a fake clock and
+-- snapshots. A test runs when it is declared, and its result is written at
+-- once. `luna test` runs the files and adds the summary and the exit code.
+--
+-- # Examples
+--
+-- ```lua
+-- test.eq({ 1, 2 }, { 1, 2 })
+-- test.raises(function() error("boom") end, "boom")
+-- ```
+--
+-- A test file declares its tests with `test(name, fn)`:
+--
+-- ```lua no-run
+-- test("sums", function()
+--   test.eq(1 + 1, 2)
+-- end)
+-- ```
+--
+-- # Topics
+--
+-- ## Assertions
+-- - [`eq`]
+-- - [`neq`]
+-- - [`ok`]
+-- - [`fail`]
+-- - [`raises`]
+--
+-- ## Tests and groups
+-- - [`run`]
+-- - [`describe`]
+-- - [`each`]
+-- - [`only`]
+-- - [`skip`]
+-- - [`todo`]
+--
+-- ## Hooks
+-- - [`before_all`]
+-- - [`after_all`]
+-- - [`before_each`]
+-- - [`after_each`]
+--
+-- ## Doubles, time and snapshots
+-- - [`spy`]
+-- - [`mock`]
+-- - [`fake_time`]
+-- - [`snapshot`]
+
+-- (Developer notes: `luna test` (src/cmd/test/) runs each file in a child
+-- process and reads test._state; test._report and test._finish are its hooks.
+-- internals/specs/luna-test.md.)
 
 ---@class std.test
 ---@overload fun(name: string, fn: fun())
@@ -11,17 +59,29 @@ local test = setmetatable({}, {
 -- State used by `luna test` (src/cmd/test/): counters, filter, whether the
 -- file uses test.only (found before it runs), snapshot updates and the
 -- file's path. Internal and unstable: not part of the API.
+--- The state `luna test` reads and writes. It is internal: not part of the API.
 test._state = {
+  --- How many tests passed.
   passed = 0,
+  --- How many tests failed.
   failed = 0,
+  --- How many tests were skipped, by `test.skip` or left out by `test.only`.
   skipped = 0,
+  --- How many tests are todo: declared with `test.todo`.
   todo = 0,
+  --- The `--filter` pattern, or `nil` to run every test.
   filter = nil,
+  --- The failures, as `{name, message}` pairs.
   failures = {},
+  --- Whether `luna test` found a `test.only` in the file before it ran.
   only = false,
+  --- Whether the file calls `test.only`.
   only_used = false,
+  --- How many tests `test.only` left out.
   not_run = 0,
+  --- Whether `--update-snapshots` was given.
   update_snapshots = false,
+  --- The path of the file that runs.
   file = nil,
 }
 
@@ -116,15 +176,23 @@ local function with_message(message, detail)
   return message and (message .. ": " .. detail) or detail
 end
 
---- Fails if `got` and `expected` are not equal. Tables are compared in
---- depth and the error points at where they differ.
+--- Fails if `got` and `expected` are not equal. Tables are compared in depth,
+--- and the failure names the first place where they differ.
+---
+--- # Examples
 ---
 --- ```lua
---- test.eq({a = {1, 2}}, {a = {1, 3}})  --> error: at .a[2]: expected 3, got 2
+--- test.eq({ a = { 1, 2 } }, { a = { 1, 2 } })
 --- ```
----@param got any
----@param expected any
----@param message? string prepended to the detail
+---
+--- A difference fails, with its path:
+---
+--- ```lua
+--- test.eq({ a = { 1, 2 } }, { a = { 1, 3 } }) --> error: at .a[2]: expected 3, got 2
+--- ```
+---@param got any the value under test
+---@param expected any the value it must equal
+---@param message? string the text put before the detail of a failure
 function test.eq(got, expected, message)
   local where, a, b = diff(got, expected, "", {})
   if where then
@@ -136,17 +204,16 @@ function test.eq(got, expected, message)
   end
 end
 
---- Fails if `got` and `other` are equal (in depth, like `eq`).
+--- Fails if `got` and `other` are equal, in depth, as [`eq`] compares them.
+---
+--- # Examples
 ---
 --- ```lua
---- # local json = require("@std.json")
---- # local function file_exists() return true end
---- # local ready = true
---- test.neq(json.encode({}), "[]")
+--- test.neq({ 1 }, { 2 })
 --- ```
----@param got any
----@param other any
----@param message? string
+---@param got any the value under test
+---@param other any the value it must differ from
+---@param message? string the text put before the detail of a failure
 function test.neq(got, other, message)
   if diff(got, other, "", {}) == nil then
     raise(with_message(message, ("did not expect %s"):format(show(other))), 2)
@@ -155,45 +222,43 @@ end
 
 --- Fails if `value` is `nil` or `false`.
 ---
+--- # Examples
+---
 --- ```lua
---- # local json = require("@std.json")
---- # local function file_exists() return true end
---- # local ready = true
---- test.ok(file_exists("out.txt"), "out.txt is missing")
+--- test.ok(#"abc" == 3, "the length")
 --- ```
----@param value any
----@param message? string
+---@param value any the value that must be true
+---@param message? string the text put before the detail of a failure
 function test.ok(value, message)
   if not value then
     raise(with_message(message, ("expected a truthy value, got %s"):format(show(value))), 2)
   end
 end
 
---- Always fails.
+--- Always fails, with `message`.
 ---
---- ```lua
---- # local json = require("@std.json")
---- # local function file_exists() return true end
---- # local ready = true
---- if not ready then test.fail("it never got ready") end
+--- # Examples
+---
+--- ```lua should-raise
+--- test.fail("the server did not start")
 --- ```
----@param message? string
+---@param message? string the failure's message; `test.fail` when omitted
 function test.fail(message)
   raise(message or "test.fail", 2)
 end
 
---- Fails if `fn` does not raise an error, or if the message does not
---- contain `text` (literal search). Returns the error message.
+--- Fails if `fn` does not raise, or if its error does not contain `text`. The
+--- search for `text` is literal, not a pattern. Returns the error message.
+---
+--- # Examples
 ---
 --- ```lua
---- # local json = require("@std.json")
---- # local function file_exists() return true end
---- # local ready = true
---- local message = test.raises(function() json.encode(math.huge) end, "unrepresentable")
+--- local message = test.raises(function() error("disk full") end, "disk")
+--- message:find("disk full") ~= nil --> true
 --- ```
----@param fn fun()
----@param text? string
----@return string message
+---@param fn fun() the function that must raise
+---@param text? string the text the error must contain
+---@return string message the error message
 function test.raises(fn, text)
   local ok, err = pcall(fn)
   if ok then
@@ -302,13 +367,16 @@ local function run_test(full, fn)
   report(full, message == nil, message)
 end
 
---- Runs a test. It can also be called as `test(name, fn)`.
+--- Runs a test now and writes its result at once. `test(name, fn)` does the
+--- same. A test whose name does not match `luna test --filter` is not run.
+---
+--- # Examples
 ---
 --- ```lua no-run
---- test("sum", function() test.eq(1 + 1, 2) end)
+--- test.run("sum", function() test.eq(1 + 1, 2) end)
 --- ```
----@param name string
----@param fn fun()
+---@param name string the test's name; the names of its groups come before it
+---@param fn fun() the test
 function test.run(name, fn)
   local full = full_name(name)
   if not selected(full) then
@@ -322,15 +390,17 @@ function test.run(name, fn)
   run_test(full, fn)
 end
 
---- Runs only this test, and the other `only` ones, of the file: `luna
---- test` finds `only` before the file runs and skips every other test
---- (the file's report says how many). Remove it before committing.
+--- Runs only this test and the other `only` tests of the file. `luna test` finds
+--- every `only` before the file runs, and skips the other tests. The file's
+--- report says how many were not run. Remove it before committing.
 ---
---- ```lua ignore
---- test.only("the one being debugged", function() … end)
+--- # Examples
+---
+--- ```lua no-run
+--- test.only("the one being debugged", function() test.ok(true) end)
 --- ```
----@param name string
----@param fn fun()
+---@param name string the test's name
+---@param fn fun() the test
 function test.only(name, fn)
   test._state.only_used = true
   local full = full_name(name)
@@ -350,23 +420,27 @@ local function mark(name, kind)
   out:flush()
 end
 
---- A test that is not run (reported as skipped; it does not fail).
+--- Reports a test as skipped, without running it. A skipped test does not fail.
 ---
---- ```lua ignore
---- test.skip("slow migration", function() … end)
+--- # Examples
+---
+--- ```lua no-run
+--- test.skip("slow migration", function() test.ok(true) end)
 --- ```
----@param name string
----@param fn? fun()
+---@param name string the test's name
+---@param fn? fun() the test, which is not run
 function test.skip(name, fn)
   mark(name, "skipped")
 end
 
---- A test still to write (reported as todo; it does not fail).
+--- Reports a test that is still to be written, as todo. It does not fail.
+---
+--- # Examples
 ---
 --- ```lua no-run
 --- test.todo("handles conflicts")
 --- ```
----@param name string
+---@param name string the test's name
 function test.todo(name)
   mark(name, "todo")
 end
@@ -382,27 +456,53 @@ local function add_hook(kind, fn)
   list[#list + 1] = fn
 end
 
---- Runs `fn` once before the first test of this describe (or file).
----@param fn fun()
+--- Runs `fn` once, before the first test of this describe, or of the file.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local open_database ---@type any
+--- # local db ---@type any
+--- test.before_all(function() db = open_database() end)
+--- ```
+---@param fn fun() the setup
 function test.before_all(fn) add_hook("before_all", fn) end
 
---- Runs `fn` once after the describe (or the file) ends, if one of its
---- tests ran.
----@param fn fun()
+--- Runs `fn` once, after this describe, or the file, ends, if one of its tests
+--- ran.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local db ---@type any
+--- test.after_all(function() db:close() end)
+--- ```
+---@param fn fun() the teardown
 function test.after_all(fn) add_hook("after_all", fn) end
 
---- Runs `fn` before each test of this describe (or file), outer ones first.
+--- Runs `fn` before each test of this describe, or of the file. The hooks of the
+--- outer scopes run first.
+---
+--- # Examples
 ---
 --- ```lua no-run
 --- # local open_temp ---@type any
+--- # local db ---@type any
 --- test.before_each(function() db = open_temp() end)
 --- ```
----@param fn fun()
+---@param fn fun() the setup of each test
 function test.before_each(fn) add_hook("before_each", fn) end
 
---- Runs `fn` after each test of this describe (or file), even when it
---- fails; inner ones first.
----@param fn fun()
+--- Runs `fn` after each test of this describe, or of the file, even when the test
+--- failed. The hooks of the inner scopes run first.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local db ---@type any
+--- test.after_each(function() db:rollback() end)
+--- ```
+---@param fn fun() the teardown of each test
 function test.after_each(fn) add_hook("after_each", fn) end
 
 -- Ends a scope: its after_all hooks (when it started) and its cleanups.
@@ -418,17 +518,19 @@ local function close_scope(scope, name)
   end
 end
 
---- Groups tests; it can be nested. Names become "group > test". An
---- error outside a test counts as a failed test of the group.
+--- Groups tests. Groups can be nested: a test in a group is named `group > test`.
+--- An error outside a test counts as a failed test of the group.
+---
+--- # Examples
 ---
 --- ```lua no-run
---- # local json ---@type any
+--- # local json = require("@std.json")
 --- test.describe("json", function()
----     test("empty", function() test.eq(json.encode({}), "{}") end)
+---   test("empty", function() test.eq(json.encode({}), "{}") end)
 --- end)
 --- ```
----@param name string
----@param fn fun()
+---@param name string the group's name
+---@param fn fun() the tests and hooks of the group
 function test.describe(name, fn)
   groups[#groups + 1] = name
   scopes[#scopes + 1] = new_scope()
@@ -443,16 +545,18 @@ function test.describe(name, fn)
   close_scope(table.remove(scopes), full)
 end
 
---- One test per case, named `case.name` or "case N".
+--- Runs `fn` once for each case, as a test named `case.name`, or `case N`.
+---
+--- # Examples
 ---
 --- ```lua no-run
---- test.each({{name = "zero", n = 0}, {n = 1}}, function(case)
----     test.ok(case.n >= 0)
+--- test.each({ { name = "zero", n = 0 }, { n = 1 } }, function(case)
+---   test.ok(case.n >= 0)
 --- end)
 --- ```
 ---@generic T: table
----@param cases T[]
----@param fn fun(case: T)
+---@param cases T[] the cases, one table each
+---@param fn fun(case: T) the test of one case
 function test.each(cases, fn)
   for index, case in ipairs(cases) do
     test.run(case.name or ("case " .. index), function() fn(case) end)
@@ -465,21 +569,32 @@ local function on_cleanup(fn)
   list[#list + 1] = fn
 end
 
+--- A spy made by [`spy`]: it records its calls, and it is called like a function.
+---
+--- # Examples
+---
+--- ```lua
+--- local log = test.spy()
+--- log("a", "b")
+--- log.args[1].n --> 2
+--- ```
 ---@class std.test.spy
 ---@field calls integer how many times it was called
----@field args table[] the arguments of each call (with `n`)
+---@field args table[] the arguments of each call, with `n`
 
---- A function that records its calls (`calls`, `args`) and calls `fn`
---- (if given) with the same arguments.
+--- Makes a spy: a function that records each call in `calls` and `args`, and
+--- calls `fn` (when it is given) with the same arguments.
 ---
---- ```lua no-run
---- # local retry ---@type any
+--- # Examples
+---
+--- ```lua
 --- local send = test.spy(function() return nil, "down" end)
---- retry(send)
---- test.eq(send.calls, 3)
+--- send("hello")
+--- send.calls --> 1
+--- send.args[1][1] --> "hello"
 --- ```
----@param fn? function
----@return std.test.spy
+---@param fn? function the function the spy calls; the spy returns nothing when it is omitted
+---@return std.test.spy spy the spy
 function test.spy(fn)
   if fn ~= nil and type(fn) ~= "function" then
     error(("bad argument #1 to 'spy' (function expected, got %s)"):format(type(fn)), 2)
@@ -495,17 +610,20 @@ function test.spy(fn)
   })
 end
 
---- Replaces `t[key]` with `value` until the test (or the describe) ends.
---- Returns the original value.
+--- Replaces `t[key]` with `value` until the test, or the describe, ends. Returns
+--- the original value.
 ---
---- ```lua no-run
---- # local net ---@type any
---- test.mock(net, "send", test.spy())
+--- # Examples
+---
+--- ```lua
+--- local net = { send = function() return "sent" end }
+--- test.mock(net, "send", test.spy(function() return "fake" end))
+--- net.send() --> "fake"
 --- ```
----@param t table
----@param key any
----@param value any
----@return any original
+---@param t table the table to change
+---@param key any the key to replace
+---@param value any the value to put in its place
+---@return any original the value that was there
 function test.mock(t, key, value)
   if type(t) ~= "table" then
     error(("bad argument #1 to 'mock' (table expected, got %s)"):format(type(t)), 2)
@@ -516,39 +634,65 @@ function test.mock(t, key, value)
   return original
 end
 
+--- The fake clock made by [`fake_time`]: its two times, in seconds.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local clock = test.fake_time(100)
+--- assert(clock.now == 100)
+--- clock:advance(5)
+--- assert(clock.now == 105)
+--- ```
 ---@class std.test.clock
 ---@field now number the fake time.now()
 ---@field monotonic number the fake time.monotonic()
 local Clock = {}
 Clock.__index = Clock
 
---- Moves both clocks forward.
----@param seconds number
+--- Moves both clocks forward by `seconds`.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local clock ---@type std.test.clock
+--- clock:advance(60)
+--- ```
+---@param seconds number how far both clocks move
 function Clock:advance(seconds)
   self.now = self.now + seconds
   self.monotonic = self.monotonic + seconds
 end
 
---- Sets the wall clock (time.now); the monotonic one does not move.
----@param t number
+--- Sets the wall clock (`time.now`). The monotonic clock does not move.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local clock ---@type std.test.clock
+--- clock:set(1000)
+--- ```
+---@param t number the wall time, in seconds
 function Clock:set(t)
   self.now = t
 end
 
---- Replaces @std.time's `now`, `monotonic` and `sleep` until the test (or
---- the describe) ends: the clock starts at `start` (default: the real
---- time) and only moves with `sleep`, `advance` and `set`. Code that copied
---- `time.now` into a local before keeps the real one.
+--- Replaces the `now`, `monotonic` and `sleep` of @std.time until the test, or the
+--- describe, ends. The clock starts at `start` (the real time by default), and it
+--- moves only with `sleep`, `advance` and `set`. Code that copied `time.now` into a
+--- local before keeps the real one.
+---
+--- # Examples
 ---
 --- ```lua no-run
 --- # local cache ---@type any
---- local clock = test.fake_time()
---- cache:set("k", 1, {ttl = 60})
+--- local clock = test.fake_time(0)
+--- cache:set("k", 1, { ttl = 60 })
 --- clock:advance(61)
 --- test.eq(cache:get("k"), nil)
 --- ```
----@param start? number
----@return std.test.clock
+---@param start? number the starting time, in seconds; the real time when omitted
+---@return std.test.clock clock the fake clock
 function test.fake_time(start)
   local time = require("@std.time")
   local clock = setmetatable({ now = start or time.now(), monotonic = time.monotonic() }, Clock)
@@ -618,18 +762,20 @@ local function save_snapshots(path, source_file, data)
   assert(fs.write(path, table.concat(lines, "\n") .. "\n", { parents = true }))
 end
 
---- Compares `value` with its stored snapshot (`__snapshots__/<file>.snap`
---- next to the test file), written the first time; `luna test
---- --update-snapshots` rewrites the ones that differ. The text is
---- `@std.serialize`'s pretty dump: deterministic and readable. Several
---- snapshots in a test are numbered, or named with `name`.
+--- Compares `value` with its stored snapshot, in `__snapshots__/` next to the
+--- test file. The first run stores it, and `luna test --update-snapshots`
+--- rewrites the snapshots that differ. The text is the pretty dump of
+--- @std.serialize: deterministic and readable. A test with several snapshots
+--- numbers them, or names them with `name`.
+---
+--- # Examples
 ---
 --- ```lua no-run
---- # local render_report ---@type any
+--- # local render_report, db ---@type any
 --- test("report", function() test.snapshot(render_report(db)) end)
 --- ```
----@param value any
----@param name? string
+---@param value any the value to compare
+---@param name? string the snapshot's name, when a test has several
 function test.snapshot(value, name)
   if not current_test then
     error("test.snapshot: only inside a test", 2)

@@ -10,6 +10,7 @@
   </p>
   <p>
     <a href="#quick-start">Quick start</a> ·
+    <a href="docs/index.md">Docs</a> ·
     <a href="#a-quick-tour">Tour</a> ·
     <a href="#status">Status</a> ·
     <a href="#building-from-source">Build from source</a> ·
@@ -108,6 +109,13 @@ luna build script.lua -o script
 luna completion bash > ~/.local/share/bash-completion/completions/luna
 luna completion fish > ~/.config/fish/completions/luna.fish
 ```
+
+The documentation is in [`docs/`](docs/index.md): a start in five steps
+([`docs/start/`](docs/start/index.md)), a tour of Lua, three projects to
+build, how-to guides, the standard library by area, a cookbook and the
+reference. `luna doc @std --serve` shows it as a site, with the API of
+every `@std` module next to it. Developer documentation (specs, the
+compiler's design, the error codes) is in [`internals/`](internals/).
 
 ## A quick tour
 
@@ -383,7 +391,7 @@ fixes as quick fixes, and knows `@std` and the project's modules. Inside
 template's own lines and columns. Nothing is configured in the editor
 but the command, and nothing is written into the project; a change of
 `Luna.toml` applies at once. Helix, Neovim and VS Code:
-[`internals/editors.md`](internals/editors.md).
+[`docs/start/editors.md`](docs/start/editors.md).
 
 ### Documentation
 
@@ -480,7 +488,7 @@ expect breaking changes.
 
 | | |
 |---|---|
-| ✅ Done | `luna run` and `luna test` (with `--watch`, snapshots, `--bench`), `luna build` (projects, several targets, reproducible), `luna init`, `luna lint` (LuaLS with luna's lints, `--fix`, error codes, `luna --explain`), `luna fmt`, `luna lsp` (templates too), `luna doc` (a static site, the terminal, doctests, `--serve`), `luna cc`/`c++` and LLVM tools, luna and `@std.cli` in Spanish, Portuguese, French, Italian, Romanian and Catalan (`LUNA_LANG`), 58 `@std` modules (system, data, crypto, text and formats, the toolbox: `regex`, `peg`, `datetime`, `tty`, `cli`, `log`…, `async`, `net`, `url`, `tls`, `compress`, `http`, `archive`, `sqlite`, `sql` and `i18n`), Linux amd64/arm64/rv64, self-hosting |
+| ✅ Done | `luna run` and `luna test` (with `--watch`, snapshots, `--bench`), `luna build` (projects, several targets, reproducible), `luna init`, `luna lint` (LuaLS with luna's lints, `--fix`, error codes, `luna --explain`), `luna fmt`, `luna lsp` (templates too), `luna doc` (a static site, the terminal, doctests, `--serve`), `luna cc`/`c++` and LLVM tools, luna and `@std.cli` in Spanish, Portuguese, French, Italian, Romanian and Catalan (`LUNA_LANG`), 60 `@std` modules (system, data, crypto, text and formats, the toolbox: `regex`, `peg`, `datetime`, `tty`, `cli`, `log`…, `async`, `net`, `url`, `tls`, `compress`, `http`, `archive`, `sqlite`, `sql` and `i18n`), Linux amd64/arm64/rv64, self-hosting |
 | 🚧 Next | `luna task`, `tidy` and `add` |
 | 🗺️ Planned | the rest of `@std` (a GUI; the beta), Windows, macOS and WebAssembly targets |
 

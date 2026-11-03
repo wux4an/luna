@@ -1,7 +1,31 @@
--- @std.html: HTML as browsers see it (internals/specs/std-html.md). Escaping,
--- character references, and HTML5 parsing (lexbor, in the native core
--- src/std/html/native.c, @std.html.native) into a document whose nodes
--- are found with CSS selectors, changed and serialized.
+-- Reads, queries and changes HTML the way a browser reads it.
+--
+-- [`parse`] turns a page into a document. Its nodes are found with CSS
+-- selectors ([`Node:select`], [`Node:select_one`]), read, changed and written
+-- back as HTML. Parsing never fails: as in a browser, a page without `html`,
+-- `head` or `body` gets them, and misnested tags are fixed.
+--
+-- # Examples
+--
+-- ```lua
+-- local page = html.parse("<ul><li>a</li><li>b</li></ul>")
+-- #page:select("li") --> 2
+-- page:select_one("li"):text() --> "a"
+-- ```
+--
+-- # Topics
+--
+-- ## Escaping
+-- - [`escape`]
+-- - [`unescape`]
+--
+-- ## Parsing
+-- - [`parse`]
+-- - [`fragment`]
+
+-- (Developer notes: HTML5 parsing and the selectors are lexbor, in the native
+-- core src/std/html/native.c (@std.html.native); internals/specs/std-html.md.)
+
 local core = require("@std.html.native")
 
 ---@class std.html
@@ -15,141 +39,294 @@ end
 
 local ESCAPE = { ["&"] = "&amp;", ["<"] = "&lt;", [">"] = "&gt;", ['"'] = "&quot;", ["'"] = "&#39;" }
 
---- `s` with `&`, `<`, `>`, `"` and `'` escaped: safe as text and inside
---- quoted attribute values.
+--- Returns `s` with `&`, `<`, `>`, `"` and `'` escaped. The result is safe as text,
+--- and inside a quoted attribute value.
+---
+--- # Examples
 ---
 --- ```lua
---- html.escape([[<a href="x">Tom & Jerry</a>]])
---- --> "&lt;a href=&quot;x&quot;&gt;Tom &amp; Jerry&lt;/a&gt;"
+--- html.escape([[<a href="x">Tom & Jerry</a>]]) --> "&lt;a href=&quot;x&quot;&gt;Tom &amp; Jerry&lt;/a&gt;"
 --- ```
----@param s string
----@return string
+---
+--- # Raises
+---
+--- Raises if `s` is not a string.
+---
+--- ```lua should-raise
+--- html.escape(1)
+--- ```
+---@param s string the text to escape
+---@return string escaped the escaped text
 function html.escape(s)
   check_string(s, 1, "escape")
   return (s:gsub("[&<>\"']", ESCAPE))
 end
 
---- `s` with every named and numeric character reference decoded by
---- HTML5's rules for text (as a browser reads them in an element's text).
+--- Returns `s` with every named and numeric character reference decoded, by the
+--- rules HTML5 uses for the text of an element.
+---
+--- # Examples
 ---
 --- ```lua
---- html.unescape("caf&eacute; &#x1F319; &amp;")  --> "café 🌙 &"
+--- html.unescape("caf&eacute; &#x1F319; &amp;") --> "café 🌙 &"
 --- ```
----@param s string
----@return string
+---
+--- # Raises
+---
+--- Raises if `s` is not a string.
+---
+--- ```lua should-raise
+--- html.unescape(nil)
+--- ```
+---@param s string the text with references
+---@return string text the decoded text
 function html.unescape(s)
   check_string(s, 1, "unescape")
   return core.unescape(s)
 end
 
+--- A node of a parsed document: an element, a run of text, a comment, a doctype
+--- or the document itself. Find nodes with [`Node:select`] and [`Node:select_one`].
+---
+--- # Examples
+---
+--- ```lua
+--- local node = html.parse("<p class='x'>a</p>"):select_one("p")
+--- node.tag --> "p"
+--- node.type --> "element"
+--- node:attr("class") --> "x"
+--- ```
 ---@class std.html.node
----@field type "document"|"element"|"text"|"comment"|"doctype"|"fragment"|string
----@field tag? string lowercase tag name of an element
----@field namespace? "html"|"svg"|"math" an element's namespace
+---@field type "document"|"element"|"text"|"comment"|"doctype"|"fragment"|string what the node is: `"element"`, `"text"` and so on
+---@field tag? string the lowercase name of an element
+---@field namespace? "html"|"svg"|"math" the namespace of an element
 local Node = {}
 
 local methods = core.node_metatable.methods
 
---- An attribute's value, or `nil`.
----@param name string
----@return string?
+--- Returns the value of the attribute `name`, or `nil` when it is missing.
+---
+--- # Examples
+---
+--- ```lua
+--- html.parse("<a href='/x'>x</a>"):select_one("a"):attr("href") --> "/x"
+--- html.parse("<a href='/x'>x</a>"):select_one("a"):attr("id") --> nil
+--- ```
+---
+--- # Raises
+---
+--- Raises if `name` is not a string.
+---
+--- ```lua should-raise
+--- html.parse("<a>x</a>"):select_one("a"):attr(1)
+--- ```
+---@param name string the attribute's name
+---@return string? value the value, or `nil`
 function Node:attr(name)
   check_string(name, 1, "attr")
   return methods.attr(self, name)
 end
 
---- Every attribute as `{name = value}`.
----@return table<string, string>
+--- Returns every attribute of the node as `{name = value}`.
+---
+--- # Examples
+---
+--- ```lua
+--- html.parse("<a id='x' href='/y'>t</a>"):select_one("a"):attrs().href --> "/y"
+--- ```
+---@return table<string, string> attributes the attributes, by name
 function Node:attrs() return methods.attrs(self) end
 
---- The text content: all descendant text.
----@return string
+--- Returns the text of the node and of all its descendants.
+---
+--- # Examples
+---
+--- ```lua
+--- html.parse("<p>a <b>b</b></p>"):select_one("p"):text() --> "a b"
+--- ```
+---@return string text the text, in document order
 function Node:text() return methods.text(self) end
 
---- The node serialized as HTML (a document: its whole content).
----@return string
+--- Returns the node serialized as HTML. For the document, that is all of it.
+---
+--- # Examples
+---
+--- ```lua
+--- html.parse("<p>a</p>"):select_one("p"):html() --> "<p>a</p>"
+--- ```
+---@return string html the node as HTML
 function Node:html() return methods.html(self, false) end
 
---- The node's content serialized as HTML.
----@return string
+--- Returns the content of the node serialized as HTML, without the node's own tags.
+---
+--- # Examples
+---
+--- ```lua
+--- html.parse("<p>a<b>b</b></p>"):select_one("p"):inner_html() --> "a<b>b</b>"
+--- ```
+---@return string html the content as HTML
 function Node:inner_html() return methods.html(self, true) end
 
---- The child nodes (elements, text, comments…), in order.
----@return std.html.node[]
+--- Returns the child nodes (elements, text, comments and others), in order.
+---
+--- # Examples
+---
+--- ```lua
+--- #html.parse("<p>a</p>"):select_one("p"):children() --> 1
+--- ```
+---@return std.html.node[] children the child nodes
 function Node:children() return methods.children(self) end
 
---- The parent node, or `nil`.
----@return std.html.node?
+--- Returns the parent node, or `nil` for the document.
+---
+--- # Examples
+---
+--- ```lua
+--- html.parse("<p>a</p>"):select_one("p"):parent().tag --> "body"
+--- ```
+---@return std.html.node? parent the parent node
 function Node:parent() return methods.parent(self) end
 
---- The next sibling node, or `nil`.
----@return std.html.node?
+--- Returns the next sibling node, or `nil` when there is none.
+---
+--- # Examples
+---
+--- ```lua
+--- html.parse("<p>a</p><p>b</p>"):select_one("p"):next().tag --> "p"
+--- ```
+---@return std.html.node? sibling the next sibling
 function Node:next() return methods.next(self) end
 
---- The previous sibling node, or `nil`.
----@return std.html.node?
+--- Returns the previous sibling node, or `nil` when there is none.
+---
+--- # Examples
+---
+--- ```lua
+--- html.parse("<p>a</p><p>b</p>"):select("p")[2]:previous().tag --> "p"
+--- ```
+---@return std.html.node? sibling the previous sibling
 function Node:previous() return methods.previous(self) end
 
---- A doctype's `{name, public_id, system_id}`, or `nil` for other nodes.
----@return {name: string, public_id: string, system_id: string}?
+--- Returns the `{name, public_id, system_id}` of a doctype, or `nil` for other nodes.
+---
+--- # Examples
+---
+--- ```lua
+--- html.parse("<!DOCTYPE html><p>x</p>"):children()[1]:doctype().name --> "html"
+--- ```
+---@return {name: string, public_id: string, system_id: string}? doctype the doctype's parts
 function Node:doctype()
   local name, public_id, system_id = methods.doctype(self)
   if name == nil then return nil end
   return { name = name, public_id = public_id, system_id = system_id }
 end
 
---- The descendants matching a CSS selector, in document order, without
---- duplicates. An invalid selector raises.
+--- Returns the descendants that match a CSS selector, in document order and
+--- without duplicates.
+---
+--- # Examples
 ---
 --- ```lua
---- # local page = "<html><head><title>Luna</title></head><body><article><a href='/x'>x</a></article><ul></ul></body></html>"
---- # local doc = html.parse(page)
---- for _, a in ipairs(doc:select("article a[href]")) do print(a:attr("href")) end
+--- local doc = html.parse("<article><a href='/x'>x</a></article><ul></ul>")
+--- local links = doc:select("article a[href]")
+--- #links --> 1
+--- links[1]:attr("href") --> "/x"
 --- ```
----@param css string
----@return std.html.node[]
+---
+--- # Raises
+---
+--- Raises if `css` is not a valid selector.
+---
+--- ```lua should-raise
+--- html.parse("<p>x</p>"):select("p[")
+--- ```
+---@param css string the CSS selector, such as `"article a[href]"`
+---@return std.html.node[] matches the matching nodes
 function Node:select(css)
   check_string(css, 1, "select")
   return methods.select(self, css, false)
 end
 
---- The first descendant matching a CSS selector, or `nil`.
----@param css string
----@return std.html.node?
+--- Returns the first descendant that matches a CSS selector, or `nil`.
+---
+--- # Examples
+---
+--- ```lua
+--- html.parse("<title>Luna</title>"):select_one("title"):text() --> "Luna"
+--- html.parse("<p>x</p>"):select_one("table") --> nil
+--- ```
+---
+--- # Raises
+---
+--- Raises if `css` is not a valid selector.
+---
+--- ```lua should-raise
+--- html.parse("<p>x</p>"):select_one("p[")
+--- ```
+---@param css string the CSS selector
+---@return std.html.node? match the first matching node
 function Node:select_one(css)
   check_string(css, 1, "select_one")
   return methods.select(self, css, true)[1]
 end
 
---- Sets an attribute; returns the node.
----@param name string
----@param value any
----@return std.html.node
+--- Sets an attribute. `value` is converted with `tostring`. Returns the node.
+---
+--- # Examples
+---
+--- ```lua
+--- local link = html.parse("<a href='/x'>x</a>"):select_one("a")
+--- link:set_attr("id", 7):html() --> '<a href="/x" id="7">x</a>'
+--- ```
+---@param name string the attribute's name
+---@param value any the value
+---@return std.html.node node the same node
 function Node:set_attr(name, value)
   check_string(name, 1, "set_attr")
   return methods.set_attr(self, name, tostring(value))
 end
 
---- Removes an attribute; returns the node.
----@param name string
----@return std.html.node
+--- Removes an attribute. Returns the node.
+---
+--- # Examples
+---
+--- ```lua
+--- local link = html.parse("<a href='/x' id='7'>x</a>"):select_one("a")
+--- link:remove_attr("href"):html() --> '<a id="7">x</a>'
+--- ```
+---@param name string the attribute's name
+---@return std.html.node node the same node
 function Node:remove_attr(name)
   check_string(name, 1, "remove_attr")
   return methods.remove_attr(self, name)
 end
 
---- Replaces the content with text (escaped when serialized); returns the
+--- Replaces the content with `text`, escaped when it is serialized. Returns the
 --- node. The old children are detached, not destroyed.
----@param text string
----@return std.html.node
+---
+--- # Examples
+---
+--- ```lua
+--- local p = html.parse("<p>a</p>"):select_one("p")
+--- p:set_text("<b>x</b>"):inner_html() --> "&lt;b&gt;x&lt;/b&gt;"
+--- ```
+---@param text string the text
+---@return std.html.node node the same node
 function Node:set_text(text)
   check_string(text, 1, "set_text")
   return methods.set_text(self, text)
 end
 
---- Replaces the content with parsed HTML; returns the node.
----@param s string
----@return std.html.node
+--- Replaces the content with the HTML `s`, parsed. Returns the node.
+---
+--- # Examples
+---
+--- ```lua
+--- local p = html.parse("<p>a</p>"):select_one("p")
+--- p:set_inner_html("<b>x</b>"):inner_html() --> "<b>x</b>"
+--- ```
+---@param s string the content, as HTML
+---@return std.html.node node the same node
 function Node:set_inner_html(s)
   check_string(s, 1, "set_inner_html")
   return methods.set_inner_html(self, s)
@@ -164,28 +341,119 @@ local function inserter(where)
   end
 end
 
---- Inserts HTML text or a node (of the same document; it moves) as the
---- last child (`append`), the first child (`prepend`), before or after the
---- node, or in its place (`replace`); returns the node.
+--- Inserts HTML text, or a node of the same document (which moves), as the last
+--- child of the node. Returns the node.
+---
+--- # Examples
 ---
 --- ```lua
---- # local page = "<html><head><title>Luna</title></head><body><article><a href='/x'>x</a></article><ul></ul></body></html>"
---- # local doc = html.parse(page)
---- doc:select_one("ul"):append("<li>new</li>")
+--- local list = html.parse("<ul></ul>"):select_one("ul")
+--- list:append("<li>b</li>"):inner_html() --> "<li>b</li>"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `x` is neither a string nor a node.
+---
+--- ```lua should-raise
+--- html.parse("<ul></ul>"):select_one("ul"):append(1)
 --- ```
 ---@type fun(self: std.html.node, x: string|std.html.node): std.html.node
 Node.append = inserter("append")
+
+--- Inserts HTML text, or a node of the same document (which moves), as the first
+--- child of the node. Returns the node.
+---
+--- # Examples
+---
+--- ```lua
+--- local list = html.parse("<ul><li>b</li></ul>"):select_one("ul")
+--- list:prepend("<li>a</li>"):inner_html() --> "<li>a</li><li>b</li>"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `x` is neither a string nor a node.
+---
+--- ```lua should-raise
+--- html.parse("<ul></ul>"):select_one("ul"):prepend(1)
+--- ```
 ---@type fun(self: std.html.node, x: string|std.html.node): std.html.node
 Node.prepend = inserter("prepend")
+
+--- Inserts HTML text, or a node of the same document (which moves), directly before
+--- the node. Returns the node.
+---
+--- # Examples
+---
+--- ```lua
+--- local p = html.parse("<p>b</p>"):select_one("p")
+--- p:before("<i>a</i>")
+--- p:parent():inner_html() --> "<i>a</i><p>b</p>"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `x` is neither a string nor a node.
+---
+--- ```lua should-raise
+--- html.parse("<p>b</p>"):select_one("p"):before(1)
+--- ```
 ---@type fun(self: std.html.node, x: string|std.html.node): std.html.node
 Node.before = inserter("before")
+
+--- Inserts HTML text, or a node of the same document (which moves), directly after
+--- the node. Returns the node.
+---
+--- # Examples
+---
+--- ```lua
+--- local p = html.parse("<p>a</p>"):select_one("p")
+--- p:after("<i>b</i>")
+--- p:parent():inner_html() --> "<p>a</p><i>b</i>"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `x` is neither a string nor a node.
+---
+--- ```lua should-raise
+--- html.parse("<p>a</p>"):select_one("p"):after(1)
+--- ```
 ---@type fun(self: std.html.node, x: string|std.html.node): std.html.node
 Node.after = inserter("after")
+
+--- Replaces the node with HTML text, or with a node of the same document (which
+--- moves). Returns the node, which is then detached.
+---
+--- # Examples
+---
+--- ```lua
+--- local doc = html.parse("<p>a</p>")
+--- doc:select_one("p"):replace("<b>x</b>")
+--- doc:select_one("body"):inner_html() --> "<b>x</b>"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `x` is neither a string nor a node.
+---
+--- ```lua should-raise
+--- html.parse("<p>a</p>"):select_one("p"):replace(1)
+--- ```
 ---@type fun(self: std.html.node, x: string|std.html.node): std.html.node
 Node.replace = inserter("replace")
 
---- Detaches the node from its parent (it can be inserted again); returns it.
----@return std.html.node
+--- Detaches the node from its parent, so it can be inserted again. Returns the node.
+---
+--- # Examples
+---
+--- ```lua
+--- local doc = html.parse("<title>Luna</title>")
+--- doc:select_one("title"):remove().tag --> "title"
+--- doc:select_one("title") --> nil
+--- ```
+---@return std.html.node node the detached node
 function Node:remove() return methods.remove(self) end
 
 local PROPERTIES = { type = 1, tag = 2, namespace = 3 }
@@ -198,31 +466,52 @@ mt.__index = function(self, key)
 end
 mt.__tostring = function(self) return methods.html(self, false) end
 
---- The document of `text`: parsing never fails, as in a browser (implied
---- `<html>`, `<head>` and `<body>`, misnested tags fixed). Input is UTF-8.
+--- Parses `text` into a document, as a browser does. Parsing never fails: the
+--- document gets the `html`, `head` and `body` elements it lacks, and misnested
+--- tags are fixed. The text must be UTF-8.
+---
+--- # Examples
 ---
 --- ```lua
---- # local page = "<html><head><title>Luna</title></head><body><article><a href='/x'>x</a></article><ul></ul></body></html>"
---- # local doc = html.parse(page)
---- local doc = html.parse(page)
---- print(doc:select_one("title"):text())
+--- local doc = html.parse("<title>Luna</title><p>a</p>")
+--- doc:select_one("title"):text() --> "Luna"
 --- ```
----@param text string
----@return std.html.node
+---
+--- # Raises
+---
+--- Raises if `text` is not a string.
+---
+--- ```lua should-raise
+--- html.parse(nil)
+--- ```
+---@param text string the HTML page, as UTF-8
+---@return std.html.node document the document
 function html.parse(text)
   check_string(text, 1, "parse")
   return core.parse(text)
 end
 
---- The nodes of a fragment parsed as the content of a `context` element
---- (default `"body"`), detached and ready to insert.
+--- Parses `text` as the content of a `context` element, and returns its nodes,
+--- detached and ready to insert.
+---
+--- # Examples
 ---
 --- ```lua
 --- local rows = html.fragment("<tr><td>1</td></tr>", "tbody")
+--- #rows --> 1
+--- rows[1].tag --> "tr"
 --- ```
----@param text string
----@param context? string
----@return std.html.node[]
+---
+--- # Raises
+---
+--- Raises if `text`, or `context` when it is given, is not a string.
+---
+--- ```lua should-raise
+--- html.fragment(1)
+--- ```
+---@param text string the HTML fragment
+---@param context? string the element the fragment is the content of; `body` when omitted
+---@return std.html.node[] nodes the top-level nodes of the fragment
 function html.fragment(text, context)
   check_string(text, 1, "fragment")
   if context ~= nil then check_string(context, 2, "fragment") end

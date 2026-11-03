@@ -1,6 +1,31 @@
--- @std.http.acme: certificates from an ACME CA (RFC 8555; Let's Encrypt
--- by default) for @std.http.server's `listen`, obtained and renewed while
--- the server runs (internals/specs/std-http.md, "ACME").
+-- Certificates from an ACME certificate authority (RFC 8555, Let's Encrypt by
+-- default), for a server's TLS: obtained and renewed while the server runs.
+--
+-- [`tls`] gives the `tls` option of [`@std.http.server`]'s `listen`, which keeps
+-- the certificate current. [`obtain`] gets one certificate for a script or a
+-- test.
+--
+-- # Examples
+--
+-- ```lua no-run
+-- local acme = require("@std.http.acme")
+-- local cert, key = assert(acme.obtain({domains = {"example.com"}, email = "ops@example.com", cache = "certs/"}))
+-- ```
+--
+-- # Topics
+--
+-- ## For a server
+-- - [`tls`]
+--
+-- ## One certificate
+-- - [`obtain`]
+--
+-- ## Directories
+-- - [`LETS_ENCRYPT`]
+-- - [`LETS_ENCRYPT_STAGING`]
+
+-- The protocol is @std.http.internal.acme; the specification is
+-- internals/specs/std-http.md ("ACME").
 
 local async = require("@std.async")
 local crypto = require("@std.crypto")
@@ -13,7 +38,10 @@ local tls = require("@std.tls")
 ---@class std.http.acme
 local acme = {}
 
+--- The URL of the ACME API of Let's Encrypt's production directory.
 acme.LETS_ENCRYPT = "https://acme-v02.api.letsencrypt.org/directory"
+--- The URL of the ACME API of Let's Encrypt's staging directory: for tests, with
+--- certificates that browsers do not trust.
 acme.LETS_ENCRYPT_STAGING = "https://acme-staging-v02.api.letsencrypt.org/directory"
 
 local function bad(func, message, level)
@@ -292,12 +320,22 @@ function acme.tls(opts)
   return setmetatable({ cfg = cfg, _acme = true, challenges = {}, tokens = {}, ready = async.event() }, Manager)
 end
 
----Waits until a certificate from the CA is in use (`timeout` seconds at
----most): true, or nil, message, "timeout".
----@param timeout? number
----@return true|nil
----@return string?
----@return string?
+--- Waits until a certificate from the CA is in use.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local tls_config ---@type std.http.acme_tls
+--- assert(tls_config:wait(60))
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when no certificate arrives in time.
+---@param timeout? number the seconds to wait; waits without a limit when nil
+---@return true|nil done `true` when the CA's certificate is in use
+---@return string? message why it failed
+---@return string? code `timeout`, see Errors
 function Manager:wait(timeout)
   if timeout then
     local ok, _, code = async.timeout(timeout, function() self.ready:wait() end)
@@ -404,9 +442,30 @@ local function manage(self)
   if self.http_app then self.http_app:shutdown(1) end
 end
 
--- Called by the server (serve.secure): the first configuration, and the
--- task that keeps it current. `configure(opts)` makes a configuration
--- from @std.tls server options.
+--- Attaches the manager to the server that is starting: the first configuration,
+--- and the task that keeps it current.
+---
+--- The server calls it from `listen`, once for each `tls` option. The workers
+--- must be 1, because the CA's challenges reach one process.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local tls_config ---@type std.http.acme_tls
+--- # local settings ---@type table
+--- # local configure ---@type fun(opts: table): table
+--- local done = tls_config:attach(settings, configure) --> true
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`: `invalid` when the workers are not 1, or when
+--- the manager already serves a server.
+---@param settings table the server's settings, with its `workers`
+---@param configure fun(opts: table): table makes a configuration from @std.tls's server options
+---@return true|nil done `true` when the manager is attached
+---@return string|integer|nil message why it failed
+---@return std.async.Task|string|nil code `invalid`, see Errors
 function Manager:attach(settings, configure)
   local cfg = self.cfg
   if settings.workers ~= 1 then
@@ -432,6 +491,7 @@ function Manager:attach(settings, configure)
     if not app then return nil, port, failure end
     self.http_app, self.http_port = app, tonumber(port)
   end
+  ---@private
   self.task = async.spawn({ detached = true, name = "acme" }, function()
     local ran, err = pcall(manage, self)
     if not ran and not async.is_cancelled(err) then cfg.log("error", tostring(err)) end
@@ -439,8 +499,17 @@ function Manager:attach(settings, configure)
   return true
 end
 
----The port the HTTP-01 server listens on (after `listen` started), or nil.
----@return integer?
+--- Returns the port of the HTTP-01 challenge server, once `listen` has started it.
+---
+--- It is `nil` before that, and for the TLS-ALPN-01 challenge.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local tls_config ---@type std.http.acme_tls
+--- local port = tls_config:http01_port() --> 80
+--- ```
+---@return integer? port the port of the challenge server, or `nil`
 function Manager:http01_port() return self.http_port end
 
 return acme

@@ -1,8 +1,62 @@
--- @std.sql: a database layer that needs no SQL knowledge and hides
--- nothing (internals/specs/std-sql.md): tables declared in Lua, chained
--- queries that touch the database only when given to `db`, relations
--- without N+1, a pool with one writer at a time, migrations inside the
--- program. Any database through a driver contract; SQLite is included.
+-- Declares tables in Lua and queries them without writing SQL: chained queries
+-- that touch the database only when a database runs them, relations loaded
+-- without one query per row, one writer at a time, and migrations inside the
+-- program. Any database works through a driver; SQLite is included.
+--
+-- [`table`] declares a table and its columns, and [`open`] opens a database with
+-- that schema. The methods of the database run the queries: [`all`], [`first`],
+-- [`insert`], [`update`], [`delete`] and [`transaction`]. A failure is returned as
+-- `nil, message, code, detail`; a wrong declaration or argument raises.
+--
+-- # Examples
+--
+-- ```lua
+-- local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}})
+-- local db = assert(sql.open("sqlite::memory:", {schema = {users}}))
+-- assert(db:sync())
+-- local ana = assert(db:insert(users, {email = "ana@x.org"}))
+-- ana.email --> "ana@x.org"
+-- db:close()
+-- ```
+--
+-- # Topics
+--
+-- ## Declaring tables
+-- - [`table`]
+-- - [`id`]
+-- - [`integer`]
+-- - [`number`]
+-- - [`text`]
+-- - [`boolean`]
+-- - [`time`]
+-- - [`json`]
+-- - [`blob`]
+-- - [`uuid`]
+-- - [`enum`]
+-- - [`ref`]
+--
+-- ## Defaults and markers
+-- - [`now`]
+-- - [`uuid_v7`]
+-- - [`null`]
+-- - [`json_null`]
+-- - [`json_object`]
+-- - [`json_array`]
+--
+-- ## Queries and input
+-- - [`raw`]
+-- - [`like_escape`]
+-- - [`pick`]
+--
+-- ## Opening and drivers
+-- - [`open`]
+-- - [`driver`]
+-- - [`use`]
+-- - [`command`]
+
+-- Developer notes: a Lua layer over internal/ (schema, query, compile, pool, migrate,
+-- diff) and the SQLite driver (internals/specs/std-sql.md).
+
 local compile = require("@std.sql.internal.compile")
 local diff = require("@std.sql.internal.diff")
 local errors = require("@std.sql.internal.errors")
@@ -28,87 +82,133 @@ local sql = {}
 
 -- Tables ------------------------------------------------------------------------------
 
----A table: its columns (a map name -> column), options (`indexes`,
----`primary`, `checks`, `strict`, `nulls`, `renamed_from`,
----`before_insert`, `before_update`) and, through `has_many`, `belongs_to`
----and `has_one`, relations. Raises for a bad declaration.
+--- Declares a table: its columns, by name, and its options. Returns the table, which
+--- queries and writes take.
 ---
----```lua
----local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}})
----```
+--- The options are `indexes`, `primary`, `checks`, `strict`, `nulls`, `renamed_from`,
+--- `before_insert` and `before_update`. Relations come from `has_many`, `belongs_to`
+--- and `has_one`.
+---
+--- # Examples
+---
+--- ```lua
+--- local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}})
+--- users.name --> "users"
+--- ```
+---
+--- # Raises
+---
+--- Raises if the declaration is wrong: a column that is not a column, or an unknown option.
 ---@type fun(name: string, columns: table<string, any>, opts?: table): std.sql.Table
 sql.table = schema.table
 
----`INTEGER PRIMARY KEY` (`{autoincrement = true}`: ids never reused).
+--- An `INTEGER PRIMARY KEY` column. With `{autoincrement = true}`, ids are never reused.
 ---@type fun(opts?: table): integer
 sql.id = schema.id
----An integer column (an @std.int64 past 2^53).
+--- An integer column. Values past 2^53 come back as an `int64` (from [`@std.int64`]).
 ---@type fun(opts?: table): integer
 sql.integer = schema.integer
----A REAL column.
+--- A REAL column.
 ---@type fun(opts?: table): number
 sql.number = schema.number
----A TEXT column.
+--- A TEXT column.
 ---@type fun(opts?: table): string
 sql.text = schema.text
----A boolean, stored as 0/1.
+--- A boolean column, stored as 0 or 1.
 ---@type fun(opts?: table): boolean
 sql.boolean = schema.boolean
----A time: ISO 8601 UTC text of fixed width (`2026-10-13T14:00:00.000Z`).
+--- A time column: ISO 8601 UTC text of a fixed width, such as `2026-10-13T14:00:00.000Z`.
 ---@type fun(opts?: table): string
 sql.time = schema.time
----A JSON value, stored as text.
+--- A JSON column, stored as text. Its value is any Lua value that JSON can hold.
 ---@type fun(opts?: table): any
 sql.json = schema.json
----A BLOB.
+--- A BLOB column: bytes, stored as they are.
 ---@type fun(opts?: table): string
 sql.blob = schema.blob
----A UUID, stored as text.
+--- A UUID column, stored as text.
 ---@type fun(opts?: table): string
 sql.uuid = schema.uuid
----One of `values` (strings).
+--- A TEXT column that holds one of `values`, a list of strings.
 ---@type fun(values: string[], opts?: table): string
 sql.enum = schema.enum
----A reference to another table's key: the table, or its name (resolved by
----`sql.open`; for self and mutual references).
+--- A reference to another table's key: the table itself, or its name, which [`open`]
+--- resolves. Names serve for a table that refers to itself, or for two that refer to
+--- each other.
 ---@type fun(target: std.sql.Table|string, opts?: table): any
 sql.ref = schema.ref
 
----A default: the time of the write.
+--- A default: the time of the write.
 ---@type table
 sql.now = schema.now
----A default: a new UUID v7.
+--- A default: a new UUID, version 7.
 ---@type table
 sql.uuid_v7 = schema.uuid_v7
----NULL, in conditions and writes (a Lua table cannot hold nil).
+--- NULL, in conditions and in writes. A Lua table cannot hold `nil`, so this value stands for it.
 ---@type table
 sql.null = schema.null
----JSON's null in a json column (SQL NULL is `sql.null`).
+--- JSON's `null` in a JSON column. SQL NULL is [`null`].
 ---@type table
 sql.json_null = schema.json_null
 
----Raw SQL in a select list (`users:select("role", sql.raw("count(*) AS n"))`).
+--- Raw SQL, written into a select list as it is: `users:select("role", sql.raw("count(*) AS n"))`.
 ---@type fun(text: string)
 sql.raw = query.raw
 
----Escapes LIKE's wildcards in `s` (`%`, `_`, `\`), for `like` patterns.
+--- Escapes the wildcards of LIKE in `s`: `%`, `_` and `\`. Use it for the parts of a
+--- `like` pattern that come from the user.
 ---@type fun(s: string): string
 sql.like_escape = query.like_escape
 
----Keeps the keys of `input` that `allowed` lists: a new table, or nil,
----message, "invalid" when it holds another (keys, operators and orders
----are code: input passes through here first).
+--- Keeps the keys of `input` that `allowed` lists, in a new table. Keys, operators and
+--- orders are code, so input passes through here before a query uses it.
 ---
----```lua
----local cond = assert(sql.pick(req.query, {"role", "age >="}))
----```
----@type fun(input: table, allowed: string[]): string? code
+--- # Examples
+---
+--- ```lua
+--- local cond = assert(sql.pick({role = "writer", admin = true}, {"role"}))
+--- cond.role --> "writer"
+--- cond.admin --> nil
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when `input` holds a key that `allowed` does not list:
+---
+--- - `invalid`: a key is not allowed. The message names the keys.
+---
+--- ```lua
+--- local cond, message, code = sql.pick({admin = true}, {"role"})
+--- code --> "invalid"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `input` is not a table, or if `allowed` is not a list.
+---@type fun(input: table, allowed: string[]): table?, string?, string?
 sql.pick = query.pick
 
----An empty JSON object, as a default (`{}` in Lua would be ambiguous).
+--- An empty JSON object, for a default. A Lua `{}` would be ambiguous: it is an empty
+--- array as well.
+---
+--- # Examples
+---
+--- ```lua
+--- local settings = sql.json{default = sql.json_object()}
+--- type(sql.json_object()) --> "table"
+--- ```
+---@return table object the empty JSON object
 function sql.json_object() return schema.JSON_OBJECT end
 
----An empty JSON array, as a default.
+--- An empty JSON array, for a default.
+---
+--- # Examples
+---
+--- ```lua
+--- local tags = sql.json{default = sql.json_array()}
+--- type(sql.json_array()) --> "table"
+--- ```
+---@return table array the empty JSON array
 function sql.json_array() return schema.JSON_ARRAY end
 
 local function bad(func, message, level)
@@ -128,20 +228,28 @@ local DIALECT_DEFAULTS = {
   strict_suffix = "",
 }
 
----A driver for `sql.use`: `name` (the URL scheme), `open(rest, opts)`
----giving a connection (`run`, `all`, `exec`, `readonly`, `transaction`,
----`ok`, `close`), and `dialect` (`quote`, `placeholder`, `types`, and
----optionally `returning`, `upsert`, `limit`, `convert`, `like_case`,
----`single_writer`, `transactional_ddl`, `max_variables`, `introspect`,
----`rebuild`, `explain`). Raises when something required is missing.
+--- Makes a driver for [`use`]: the URL scheme it serves, how to open a connection, and
+--- its dialect (how SQL is written for it).
 ---
----```lua no-run
----# local open ---@type any
----# local dialect ---@type any
----sql.use(sql.driver({name = "postgres", open = open, dialect = dialect}))
----```
----@param def table
----@return table driver
+--- `def.name` is the URL scheme. `def.open(rest, opts)` gives a connection with the
+--- methods `run`, `all`, `exec`, `readonly`, `transaction`, `ok` and `close`. `def.dialect`
+--- has `quote`, `placeholder` and `types`, and may have `returning`, `upsert`, `limit`,
+--- `convert`, `like_case`, `single_writer`, `transactional_ddl`, `max_variables`,
+--- `introspect`, `rebuild` and `explain`. SQLite's driver is built in.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local open ---@type any
+--- # local dialect ---@type any
+--- sql.use(sql.driver({name = "postgres", open = open, dialect = dialect}))
+--- ```
+---
+--- # Raises
+---
+--- Raises if a required part of `def` is missing.
+---@param def table the driver's name, `open` and `dialect`
+---@return table driver the driver, for [`use`]
 function sql.driver(def)
   if type(def) ~= "table" then bad("driver", "a table expected") end
   if type(def.name) ~= "string" or not def.name:match("^[%a][%w+.-]*$") then
@@ -160,12 +268,18 @@ function sql.driver(def)
   return { name = def.name, open = def.open, dialect = dialect, _driver = true }
 end
 
----Adds a driver: `sql.open` then opens URLs of its scheme.
+--- Adds a driver, so that [`open`] opens the URLs of its scheme.
 ---
----```lua no-run
----sql.use(require("luna-postgres"))
----```
----@param driver table a value of `sql.driver`
+--- # Examples
+---
+--- ```lua no-run
+--- sql.use(require("luna-postgres"))
+--- ```
+---
+--- # Raises
+---
+--- Raises if `driver` is not a value of [`driver`].
+---@param driver table a value of [`driver`]
 function sql.use(driver)
   if type(driver) ~= "table" or not driver._driver then bad("use", "a driver (sql.driver) expected") end
   drivers[driver.name] = driver
@@ -175,7 +289,22 @@ sql.use(sql.driver(sqlite_driver))
 
 -- Databases ---------------------------------------------------------------------------
 
----A database opened by `sql.open`.
+--- A database opened by [`open`]: its methods run queries, writes, transactions and
+--- migrations.
+---
+--- # Examples
+---
+--- ```lua
+--- local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}})
+--- local db = assert(sql.open("sqlite::memory:", {schema = {users}}))
+--- assert(db:sync())
+--- db:count(users) --> 0
+--- db:close()
+--- ```
+---
+--- # Notes
+---
+--- - Writes take the writer's turn: one at a time for each database.
 ---@class std.sql.db
 ---@field package driver table
 ---@field package writer table
@@ -186,6 +315,7 @@ sql.use(sql.driver(sqlite_driver))
 ---@field package turn table the writer's turn (internal/pool.lua)
 ---@field package in_tx table<thread, true>
 ---@field package protect table
+---@field package closed boolean? true once `close` has run
 local Db = {}
 Db.__index = Db
 
@@ -308,27 +438,58 @@ local function changes_connection(text)
   return false
 end
 
----Runs SQL that writes, with its values (one table: an array, or named):
----`{changes, last_id}`, or nil, message, code, detail. A statement that
----only reads raises (use `sql_read`).
+--- Runs SQL that writes, with its values: `{changes, last_id}`.
 ---
----```lua
----# local sql = require("@std.sql")
----# local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
----#   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
----# local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
----# local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
----# local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
----# assert(db:sync())
----# assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
----assert(db:sql("UPDATE users SET role = ? WHERE id = ?", {"writer", 1}))
----```
----@param text string
----@param values? table
----@return {changes: number, last_id: any}|nil
----@return string? message
----@return string? code
----@return string? detail
+--- The values are one table: an array for `?` placeholders, or a table of named values.
+--- A statement that only reads raises: use [`sql_read`] for it.
+---
+--- # Examples
+---
+--- ```lua
+--- # local sql = require("@std.sql")
+--- # local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+--- #   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+--- # local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+--- # local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+--- # local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+--- # assert(db:sync())
+--- # assert(db:insert(users, {email = "ana@x.org", name = "Ana", age = 31, role = "writer"}))
+--- # assert(db:insert(users, {email = "bo@x.org", name = "Bo", age = 17}))
+--- db:sql("UPDATE users SET role = ? WHERE id = ?", {"editor", 1}).changes --> 1
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail`:
+---
+--- - `invalid`: the statement is wrong, such as a table or column that does not exist.
+--- - `constraint`: a unique, primary key, foreign key or NOT NULL constraint failed.
+---
+--- ```lua
+--- # local sql = require("@std.sql")
+--- # local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+--- #   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+--- # local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+--- # local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+--- # local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+--- # assert(db:sync())
+--- # assert(db:insert(users, {email = "ana@x.org", name = "Ana", age = 31, role = "writer"}))
+--- # assert(db:insert(users, {email = "bo@x.org", name = "Bo", age = 17}))
+--- local r, message, code = db:sql("UPDATE users SET email = ? WHERE id = ?", {"bo@x.org", 1})
+--- code --> "constraint"
+--- db:close()
+--- ```
+---
+--- # Raises
+---
+--- Raises if `text` is not a string, if `values` is not a table, or if the statement only reads.
+---@param text string the statement, with `?` placeholders or `:name` names
+---@param values? table the values: an array, or a table of named values
+---@return {changes: number, last_id: any}|nil result `changes` and `last_id` of the statement
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+---@return string? detail SQLite's reason for the code
 function Db:sql(text, values)
   check(self, "sql")
   if type(text) ~= "string" then bad("sql", "SQL text expected") end
@@ -341,26 +502,55 @@ function Db:sql(text, values)
   end)
 end
 
----Runs SQL that only reads, with its values: the rows as the driver gives
----them, or nil, message, code, detail. A statement that writes raises.
+--- Runs SQL that only reads, with its values: the rows, as the driver gives them.
 ---
----```lua
----# local sql = require("@std.sql")
----# local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
----#   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
----# local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
----# local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
----# local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
----# assert(db:sync())
----# assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
----local rows = assert(db:sql_read("SELECT name FROM users WHERE age > ?", {18}))
----```
----@param text string
----@param values? table
----@return table[]|nil
----@return string? message
----@return string? code
----@return string? detail
+--- # Examples
+---
+--- ```lua
+--- # local sql = require("@std.sql")
+--- # local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+--- #   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+--- # local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+--- # local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+--- # local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+--- # assert(db:sync())
+--- # assert(db:insert(users, {email = "ana@x.org", name = "Ana", age = 31, role = "writer"}))
+--- # assert(db:insert(users, {email = "bo@x.org", name = "Bo", age = 17}))
+--- local rows = assert(db:sql_read("SELECT name FROM users WHERE age > ?", {18}))
+--- rows[1].name --> "Ana"
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail` when the statement fails:
+---
+--- - `invalid`: the statement is wrong, such as a table that does not exist.
+---
+--- ```lua
+--- # local sql = require("@std.sql")
+--- # local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+--- #   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+--- # local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+--- # local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+--- # local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+--- # assert(db:sync())
+--- # assert(db:insert(users, {email = "ana@x.org", name = "Ana", age = 31, role = "writer"}))
+--- # assert(db:insert(users, {email = "bo@x.org", name = "Bo", age = 17}))
+--- local rows, message, code = db:sql_read("SELECT * FROM nowhere")
+--- code --> "invalid"
+--- db:close()
+--- ```
+---
+--- # Raises
+---
+--- Raises if `text` is not a string, or if the statement writes.
+---@param text string the statement, which only reads
+---@param values? table the values: an array, or a table of named values
+---@return table[]|nil rows the rows, as the driver gives them
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+---@return string? detail SQLite's reason for the code
 function Db:sql_read(text, values)
   check(self, "sql_read")
   if type(text) ~= "string" then bad("sql_read", "SQL text expected") end
@@ -568,26 +758,42 @@ load_relations = function(self, conn, q, rows)
   return true
 end
 
----The rows of a query (or every row of a table), or nil, message, code,
----detail.
+--- Returns the rows of a query, or every row of a table.
 ---
----```lua
----# local sql = require("@std.sql")
----# local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
----#   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
----# local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
----# local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
----# local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
----# assert(db:sync())
----# assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
----local writers = assert(db:all(users:where{role = "writer"}:order"-created_at"))
----```
+--- The rows are in the order of the query. A query without an order gives its rows in
+--- the order the driver finds them.
+---
+--- # Examples
+---
+--- ```lua
+--- # local sql = require("@std.sql")
+--- # local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+--- #   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+--- # local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+--- # local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+--- # local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+--- # assert(db:sync())
+--- # assert(db:insert(users, {email = "ana@x.org", name = "Ana", age = 31, role = "writer"}))
+--- # assert(db:insert(users, {email = "bo@x.org", name = "Bo", age = 17}))
+--- local writers = assert(db:all(users:where{role = "writer"}))
+--- #writers --> 1
+--- writers[1].name --> "Ana"
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail` when the query fails, as [`sql_read`] does.
+---
+--- # Raises
+---
+--- Raises if `q` is not a query or a table of this database.
 ---@generic Row
 ---@param q {__row: Row} a query or a table
----@return Row[]|nil
----@return string? message
----@return string? code
----@return string? detail
+---@return Row[]|nil rows every row, in order
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+---@return string? detail SQLite's reason for the code
 function Db:all(q)
   check(self, "all")
   q = as_query(q, "all")
@@ -604,26 +810,40 @@ function Db:all(q)
   end)
 end
 
----The first row (by primary key when the query has no order), nil when
----there is none, or nil, message, code, detail.
+--- Returns the first row of a query, or `nil` when there is none.
 ---
----```lua
----# local sql = require("@std.sql")
----# local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
----#   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
----# local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
----# local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
----# local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
----# assert(db:sync())
----# assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
----local ana = db:first(users:where{email = "ana@x.org"})
----```
+--- Without an order, the first row is the one with the smallest primary key.
+---
+--- # Examples
+---
+--- ```lua
+--- # local sql = require("@std.sql")
+--- # local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+--- #   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+--- # local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+--- # local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+--- # local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+--- # assert(db:sync())
+--- # assert(db:insert(users, {email = "ana@x.org", name = "Ana", age = 31, role = "writer"}))
+--- # assert(db:insert(users, {email = "bo@x.org", name = "Bo", age = 17}))
+--- db:first(users:where{email = "ana@x.org"}).name --> "Ana"
+--- db:first(users:where{email = "nobody@x.org"}) --> nil
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail` when the query fails, as [`sql_read`] does.
+---
+--- # Raises
+---
+--- Raises if `q` is not a query or a table of this database.
 ---@generic Row
 ---@param q {__row: Row} a query or a table
----@return Row|nil
----@return string? message
----@return string? code
----@return string? detail
+---@return Row|nil row the first row, or nil when there is none
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+---@return string? detail SQLite's reason for the code
 function Db:first(q)
   check(self, "first")
   q = as_query(q, "first")
@@ -641,27 +861,39 @@ function Db:first(q)
   end)
 end
 
----The row of `t` (a table or a query of it) whose primary key is `key`,
----nil, or nil, message, code, detail.
+--- Returns the row of a table, or of a query over it, whose primary key is `key`.
 ---
----```lua
----# local sql = require("@std.sql")
----# local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
----#   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
----# local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
----# local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
----# local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
----# assert(db:sync())
----# assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
----local u = db:find(users, 1)
----```
+--- # Examples
+---
+--- ```lua
+--- # local sql = require("@std.sql")
+--- # local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+--- #   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+--- # local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+--- # local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+--- # local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+--- # assert(db:sync())
+--- # assert(db:insert(users, {email = "ana@x.org", name = "Ana", age = 31, role = "writer"}))
+--- # assert(db:insert(users, {email = "bo@x.org", name = "Bo", age = 17}))
+--- db:find(users, 1).email --> "ana@x.org"
+--- db:find(users, 99) --> nil
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail` when the query fails, as [`sql_read`] does.
+---
+--- # Raises
+---
+--- Raises if `t` is not a table or query of this database.
 ---@generic Row
 ---@param t {__row: Row} a table or a query
----@param key any
----@return Row|nil
----@return string? message
----@return string? code
----@return string? detail
+---@param key any the primary key's value
+---@return Row|nil row the row, or nil when there is none
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+---@return string? detail SQLite's reason for the code
 function Db:find(t, key)
   check(self, "find")
   local q = as_query(t, "find")
@@ -671,26 +903,40 @@ function Db:find(t, key)
   return self:first(q:where({ [primary[1]] = key }))
 end
 
----How many rows a query has (without its limit and offset, unless
----`opts.page`), or nil, message, code, detail.
+--- Returns how many rows a query has.
 ---
----```lua
----# local sql = require("@std.sql")
----# local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
----#   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
----# local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
----# local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
----# local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
----# assert(db:sync())
----# assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
----print(db:count(posts:where{published = true}))
----```
----@param q std.sql.Query|std.sql.Table
----@param opts? {page?: boolean}
----@return integer|nil
----@return string? message
----@return string? code
----@return string? detail
+--- A query's `limit` and `offset` are not counted, unless `opts.page` is set: then the
+--- count is of the rows of the page.
+---
+--- # Examples
+---
+--- ```lua
+--- # local sql = require("@std.sql")
+--- # local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+--- #   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+--- # local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+--- # local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+--- # local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+--- # assert(db:sync())
+--- # assert(db:insert(users, {email = "ana@x.org", name = "Ana", age = 31, role = "writer"}))
+--- # assert(db:insert(users, {email = "bo@x.org", name = "Bo", age = 17}))
+--- db:count(users:where{role = "reader"}) --> 1
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail` when the query fails, as [`sql_read`] does.
+---
+--- # Raises
+---
+--- Raises if `q` is not a query or a table of this database.
+---@param q std.sql.Query|std.sql.Table a query, or a table
+---@param opts? {page?: boolean} with `page`, the `limit` and `offset` of the query are counted
+---@return integer|nil count how many rows
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+---@return string? detail SQLite's reason for the code
 function Db:count(q, opts)
   check(self, "count")
   q = as_query(q, "count")
@@ -703,12 +949,37 @@ function Db:count(q, opts)
   end)
 end
 
----Whether a query has a row, or nil, message, code, detail.
----@param q std.sql.Query|std.sql.Table
----@return boolean|nil
----@return string? message
----@return string? code
----@return string? detail
+--- Returns whether a query has a row.
+---
+--- # Examples
+---
+--- ```lua
+--- # local sql = require("@std.sql")
+--- # local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+--- #   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+--- # local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+--- # local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+--- # local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+--- # assert(db:sync())
+--- # assert(db:insert(users, {email = "ana@x.org", name = "Ana", age = 31, role = "writer"}))
+--- # assert(db:insert(users, {email = "bo@x.org", name = "Bo", age = 17}))
+--- db:exists(users:where{email = "ana@x.org"}) --> true
+--- db:exists(users:where{email = "nobody@x.org"}) --> false
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail` when the query fails, as [`sql_read`] does.
+---
+--- # Raises
+---
+--- Raises if `q` is not a query or a table of this database.
+---@param q std.sql.Query|std.sql.Table a query, or a table
+---@return boolean|nil found true when a row matches
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+---@return string? detail SQLite's reason for the code
 function Db:exists(q)
   check(self, "exists")
   q = as_query(q, "exists")
@@ -717,12 +988,38 @@ function Db:exists(q)
   return row ~= nil
 end
 
----The database's plan for a query, as text.
----@param q std.sql.Query|std.sql.Table
----@return string|nil
----@return string? message
----@return string? code
----@return string? detail
+--- Returns the database's plan for a query, as text.
+---
+--- The plan depends on the database: use it to see whether a query uses an index.
+---
+--- # Examples
+---
+--- ```lua
+--- # local sql = require("@std.sql")
+--- # local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+--- #   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+--- # local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+--- # local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+--- # local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+--- # assert(db:sync())
+--- # assert(db:insert(users, {email = "ana@x.org", name = "Ana", age = 31, role = "writer"}))
+--- # assert(db:insert(users, {email = "bo@x.org", name = "Bo", age = 17}))
+--- type(db:explain(users:where{role = "writer"})) --> "string"
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail` when the query cannot be planned, as [`sql_read`] does.
+---
+--- # Raises
+---
+--- Raises if `q` is not a query or a table of this database.
+---@param q std.sql.Query|std.sql.Table a query, or a table
+---@return string|nil plan the plan
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+---@return string? detail SQLite's reason for the code
 function Db:explain(q)
   check(self, "explain")
   q = as_query(q, "explain")
@@ -846,29 +1143,65 @@ local function insert_one(self, conn, t, row)
   return values.from_db(t, rows[1])
 end
 
----Inserts a row (or a list of rows, in one transaction): the row as
----stored (hidden columns left out), or a list; or nil, message, code,
----detail, values (`"invalid"`/`"validate"`, `"constraint"`/its kind).
+--- Inserts a row, or a list of rows in one transaction. Returns the row as it was stored,
+--- without its hidden columns, or the list of stored rows.
 ---
----```lua
----# local sql = require("@std.sql")
----# local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
----#   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
----# local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
----# local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
----# local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
----# assert(db:sync())
----# assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
----local user = assert(db:insert(users, {email = "ana@x.org", name = "Ana"}))
----```
+--- Defaults fill the columns that the row does not give.
+---
+--- # Examples
+---
+--- ```lua
+--- # local sql = require("@std.sql")
+--- # local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+--- #   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+--- # local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+--- # local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+--- # local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+--- # assert(db:sync())
+--- # assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
+--- # assert(db:insert(users, {email = "ana@x.org", name = "Ana", age = 31, role = "writer"}))
+--- # assert(db:insert(users, {email = "bo@x.org", name = "Bo", age = 17}))
+--- local cy = assert(db:insert(users, {email = "cy@x.org", name = "Cy"}))
+--- cy.role --> "reader"
+--- #assert(db:insert(users, {{email = "di@x.org"}, {email = "ed@x.org"}})) --> 2
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail, values`:
+---
+--- - `constraint`: a unique or NOT NULL constraint failed. The detail tells which, and
+---   `values` holds the row.
+--- - `validate`: a value does not fit its column, such as text for an integer column.
+---
+--- ```lua
+--- # local sql = require("@std.sql")
+--- # local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+--- #   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+--- # local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+--- # local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+--- # local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+--- # assert(db:sync())
+--- # assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
+--- # assert(db:insert(users, {email = "ana@x.org", name = "Ana", age = 31, role = "writer"}))
+--- # assert(db:insert(users, {email = "bo@x.org", name = "Bo", age = 17}))
+--- local row, message, code = db:insert(users, {email = "ana@x.org"})
+--- code --> "constraint"
+--- db:close()
+--- ```
+---
+--- # Raises
+---
+--- Raises if `t` is not a table of this database, or if `row` is not a table.
 ---@generic Row
----@param t std.sql.Table|{__row: Row}
----@param row table
----@return Row|Row[]|nil
----@return string? message
----@return string? code
----@return string? detail
----@return table? values
+---@param t std.sql.Table|{__row: Row} the table to insert into
+---@param row table the row, or a list of rows
+---@return Row|Row[]|nil stored the row as stored, or the list of stored rows
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+---@return string? detail the kind of the constraint, for `constraint`
+---@return table? values the row that failed
 function Db:insert(t, row)
   check(self, "insert")
   check_table(self, t, "insert")
@@ -904,28 +1237,45 @@ local function require_where(self, q, func)
   end
 end
 
----Changes the rows of a query: `changes` maps columns to values
----(`sql.null` for NULL) or `["col +"]`/`["col -"]` to an amount. How many
----rows changed, or nil, message, code, detail, values.
+--- Changes the rows of a query. Returns how many rows changed.
 ---
----```lua
----# local sql = require("@std.sql")
----# local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
----#   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
----# local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
----# local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
----# local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
----# assert(db:sync())
----# assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
----db:update(accounts:where{id = 2}, {["balance +"] = 100})
----```
----@param q std.sql.Query
----@param changes table
----@return integer|nil
----@return string? message
----@return string? code
----@return string? detail
----@return table? values
+--- `changes` maps columns to values: `sql.null` sets NULL, and `["col +"]` or `["col -"]`
+--- adds or subtracts an amount.
+---
+--- # Examples
+---
+--- ```lua
+--- # local sql = require("@std.sql")
+--- # local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+--- #   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+--- # local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+--- # local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+--- # local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+--- # assert(db:sync())
+--- # assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
+--- # assert(db:insert(users, {email = "ana@x.org", name = "Ana", age = 31, role = "writer"}))
+--- # assert(db:insert(users, {email = "bo@x.org", name = "Bo", age = 17}))
+--- db:update(accounts:where{id = 2}, {["balance +"] = 100}) --> 1
+--- db:find(accounts, 2).balance --> 100
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail, values`:
+---
+--- - `constraint`: a constraint failed, and `values` holds the change.
+---
+--- # Raises
+---
+--- Raises if `q` is not a query of this database, or if `changes` is not a table.
+---@param q std.sql.Query the rows to change
+---@param changes table the new values, by column; `"col +"` and `"col -"` add and subtract
+---@return integer|nil changed how many rows changed
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+---@return string? detail the kind of the constraint, for `constraint`
+---@return table? values the change that failed
 function Db:update(q, changes)
   check(self, "update")
   q = as_query(q, "update")
@@ -980,24 +1330,39 @@ function Db:update(q, changes)
   end)
 end
 
----Deletes the rows of a query: how many, or nil, message, code, detail.
+--- Deletes the rows of a query. Returns how many rows were deleted.
 ---
----```lua
----# local sql = require("@std.sql")
----# local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
----#   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
----# local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
----# local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
----# local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
----# assert(db:sync())
----# assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
----db:delete(posts:where{published = false})
----```
----@param q std.sql.Query
----@return integer|nil
----@return string? message
----@return string? code
----@return string? detail
+--- # Examples
+---
+--- ```lua
+--- # local sql = require("@std.sql")
+--- # local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+--- #   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+--- # local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+--- # local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+--- # local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+--- # assert(db:sync())
+--- # assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
+--- # assert(db:insert(users, {email = "ana@x.org", name = "Ana", age = 31, role = "writer"}))
+--- # assert(db:insert(users, {email = "bo@x.org", name = "Bo", age = 17}))
+--- assert(db:insert(posts, {title = "Draft"}))
+--- db:delete(posts:where{published = false}) --> 1
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail` when the delete fails, such as `constraint` for a row
+--- that another row refers to.
+---
+--- # Raises
+---
+--- Raises if `q` is not a query of this database.
+---@param q std.sql.Query the rows to delete
+---@return integer|nil deleted how many rows were deleted
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+---@return string? detail the kind of the constraint, for `constraint`
 function Db:delete(q)
   check(self, "delete")
   q = as_query(q, "delete")
@@ -1017,30 +1382,48 @@ function Db:delete(q)
   end)
 end
 
----Inserts `row`, or on a conflict on `opts.on` (a unique column or list)
----updates `opts.update` (by default the given columns but `on`): the row,
----or nil, message, code, detail, values.
+--- Inserts `row`, or, when a unique column in `opts.on` already has the value, updates the
+--- row that has it. Returns the row as stored.
 ---
----```lua
----# local sql = require("@std.sql")
----# local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
----#   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
----# local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
----# local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
----# local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
----# assert(db:sync())
----# assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
----db:upsert(users, {email = "ana@x.org", name = "Ana"}, {on = "email"})
----```
+--- `opts.on` is a unique column, or a list of them. `opts.update` lists the columns to update
+--- on a conflict; by default they are the columns of `row`, but `on`.
+---
+--- # Examples
+---
+--- ```lua
+--- # local sql = require("@std.sql")
+--- # local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+--- #   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+--- # local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+--- # local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+--- # local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+--- # assert(db:sync())
+--- # assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
+--- # assert(db:insert(users, {email = "ana@x.org", name = "Ana", age = 31, role = "writer"}))
+--- # assert(db:insert(users, {email = "bo@x.org", name = "Bo", age = 17}))
+--- local ana = assert(db:upsert(users, {email = "ana@x.org", name = "Ana B."}, {on = "email"}))
+--- ana.name --> "Ana B."
+--- db:count(users) --> 2
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail, values`, as [`insert`] does.
+---
+--- # Raises
+---
+--- Raises if `t` is not a table of this database, if `row` is not a table, or if `opts`
+--- does not name a `on` column.
 ---@generic Row
----@param t std.sql.Table|{__row: Row}
----@param row table
----@param opts {on: string|string[], update?: string[]}
----@return Row|nil
----@return string? message
----@return string? code
----@return string? detail
----@return table? values
+---@param t std.sql.Table|{__row: Row} the table to write
+---@param row table the row to insert, or to update on a conflict
+---@param opts {on: string|string[], update?: string[]} `on` names the unique column or columns; `update` the columns to update
+---@return Row|nil stored the row as stored
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+---@return string? detail the kind of the constraint, for `constraint`
+---@return table? values the row that failed
 function Db:upsert(t, row, opts)
   check(self, "upsert")
   check_table(self, t, "upsert")
@@ -1144,37 +1527,73 @@ Db._new_tx = function(base, conn, state) return new_tx(base, conn, state) end
 
 local TX = { read = true }
 
----Runs `fn(tx)` in a transaction: committed when fn returns (its values,
----or true); rolled back when it raises (the error goes on), when a call on
----`tx` fails (inside, tx's calls raise; the failure is returned:
----`nil, message, code, detail, values`, also when fn caught it), or on
----`tx:rollback(message)` (nil, message: nothing after it runs). Nested
----calls are savepoints. `opts.read`: a read-only snapshot on a reading
----connection, no writer's turn. A write transaction waits for the
----writer's turn. Inside, the same task's calls on `db` raise.
+--- Runs `fn(tx)` in a transaction. Returns what `fn` returns, or `true` when it returns nothing.
 ---
----```lua
----# local sql = require("@std.sql")
----# local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
----#   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
----# local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
----# local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
----# local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
----# assert(db:sync())
----# assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
----local ok, err = db:transaction(function(tx)
----    local from = assert(tx:find(accounts, 1))
----    if from.balance < 100 then tx:rollback("not enough money") end
----    tx:update(accounts:where{id = 1}, {balance = from.balance - 100})
----end)
----```
----@param fn fun(tx: std.sql.db): any
----@param opts? {read?: boolean}
----@return any
----@return string? message
----@return string? code
----@return string? detail
----@return table? values
+--- The transaction commits when `fn` returns. It rolls back when `fn` raises (the error goes on),
+--- when a call on `tx` fails, or when `tx:rollback(message)` is called; the failure is then
+--- returned as `nil, message, code, detail, values`. A transaction inside another one is a
+--- savepoint. `opts.read` gives a read-only snapshot on a reading connection, without the
+--- writer's turn. A write transaction waits for the writer's turn.
+---
+--- # Examples
+---
+--- ```lua
+--- # local sql = require("@std.sql")
+--- # local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+--- #   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+--- # local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+--- # local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+--- # local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+--- # assert(db:sync())
+--- # assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
+--- # assert(db:insert(users, {email = "ana@x.org", name = "Ana", age = 31, role = "writer"}))
+--- # assert(db:insert(users, {email = "bo@x.org", name = "Bo", age = 17}))
+--- assert(db:transaction(function(tx)
+---   local from = assert(tx:find(accounts, 1))
+---   tx:update(accounts:where{id = 1}, {balance = from.balance - 100})
+---   tx:update(accounts:where{id = 2}, {["balance +"] = 100})
+--- end))
+--- db:find(accounts, 2).balance --> 100
+--- db:close()
+--- ```
+---
+--- Rolled back by `tx:rollback`:
+---
+--- ```lua
+--- # local sql = require("@std.sql")
+--- # local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
+--- #   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
+--- # local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
+--- # local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
+--- # local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
+--- # assert(db:sync())
+--- # assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
+--- # assert(db:insert(users, {email = "ana@x.org", name = "Ana", age = 31, role = "writer"}))
+--- # assert(db:insert(users, {email = "bo@x.org", name = "Bo", age = 17}))
+--- local ok, message = db:transaction(function(tx)
+---   local from = assert(tx:find(accounts, 1))
+---   if from.balance < 1000 then tx:rollback("not enough money") end
+--- end)
+--- message --> "not enough money"
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail, values` after the rollback: the failure of a call on
+--- `tx` (`constraint`, `invalid`), or of `tx:rollback`, which gives its message.
+---
+--- # Raises
+---
+--- Raises if `fn` is not a function, if `opts` has an unknown key, or if this task's calls on
+--- `db` run inside the transaction.
+---@param fn fun(tx: std.sql.db): any the work, with the transaction's connection `tx`
+---@param opts? {read?: boolean} `read` (default `false`): a read-only snapshot, without the writer's turn
+---@return any result what `fn` returns, or `true` when it returns nothing
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+---@return string? detail the kind of the constraint, for `constraint`
+---@return table? values the values of the failure
 function Db:transaction(fn, opts)
   check(self, "transaction")
   if type(fn) ~= "function" then bad("transaction", "a function expected") end
@@ -1304,24 +1723,46 @@ local function run_migration(self, file, m, direction, timeout)
   return true
 end
 
----Applies the pending migrations of `migrations` (an @std.embed file
----system, an object with `list` and `read`, or a table `{["0001_x.lua"] =
----text}`) in number order, each in its own transaction. Options: `dir`
----(where they are), `to` (a migration name: down to it if applied, up to
----it if pending), `down` (undo the last n), `env` (helpers for function
----migrations), `allow_gaps`, `lock_timeout` (seconds, 60). true, or nil,
----message, code, detail (refusals and failures name the file).
+--- Applies the pending migrations, in the order of their numbers, each in its own transaction.
 ---
----```lua no-run
----local migrations = require("@std.embed").files("migrations/*.lua")
----assert(db:migrate(migrations, {dir = "migrations"}))
----```
----@param migrations any
----@param opts? table
----@return true|nil
----@return string? message
----@return string? code
----@return string? detail
+--- `migrations` is an @std.embed file system, an object with `list` and `read`, or a table
+--- that maps each file name to its text. A migration file returns `up` and `down`, which are
+--- SQL text, and `down` undoes `up`. `opts.to` is a migration's name: the database goes down
+--- to it when it is applied, and up to it when it is pending. `opts.down` undoes the last `n`
+--- migrations.
+---
+--- # Examples
+---
+--- ```lua
+--- local sql = require("@std.sql")
+--- local db = assert(sql.open("sqlite::memory:"))
+--- assert(db:migrate({["0001_init.lua"] = 'return { up = [[CREATE TABLE t (x)]], down = [[DROP TABLE t]] }'}))
+--- db:sql_read("SELECT count(*) AS n FROM t")[1].n --> 0
+--- db:close()
+--- ```
+---
+--- Migrations kept in a directory of the program, embedded in the binary:
+---
+--- ```lua no-run
+--- # local db ---@type std.sql.db
+--- local migrations = require("@std.embed").files("migrations/*.lua")
+--- assert(db:migrate(migrations, {dir = "migrations"}))
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail`. The message names the migration file that failed,
+--- and the migrations after it are not applied.
+---
+--- # Raises
+---
+--- Raises if `opts` has an unknown key, or if the migrations are not a file system or a table.
+---@param migrations any the migration files: an @std.embed file system, or a table of name and text
+---@param opts? table `dir` (where the files are), `to`, `down`, `env` (helpers for function migrations), `allow_gaps`, `lock_timeout` (seconds, default 60)
+---@return true|nil done true when every pending migration is applied
+---@return string? message why it failed, and the file
+---@return string? code a stable code (see Errors)
+---@return string? detail SQLite's reason for the code
 function Db:migrate(migrations, opts)
   check(self, "migrate")
   if rawget(self, "_base") then error("sql: migrate: not inside a transaction", 2) end
@@ -1381,11 +1822,29 @@ function Db:migrate(migrations, opts)
   end, self.writer)
 end
 
----The migrations' report: one entry per migration (`name`, `applied`,
----`at`, `problem`), sorted by name; never fails on what it finds.
----@param migrations any
----@param opts? {dir?: string}
----@return table[]
+--- Returns the migrations' report: one entry per migration, sorted by name. Never fails on
+--- what it finds.
+---
+--- Each entry has `name`, `applied` (whether it is applied), `at` (when it was applied) and
+--- `problem` (what is wrong with it, or nil).
+---
+--- # Examples
+---
+--- ```lua
+--- local sql = require("@std.sql")
+--- local db = assert(sql.open("sqlite::memory:"))
+--- local report = db:migrations({["0001_init.lua"] = 'return { up = [[SELECT 1]], down = [[SELECT 1]] }'})
+--- report[1].name --> "0001_init"
+--- report[1].applied --> false
+--- db:close()
+--- ```
+---
+--- # Raises
+---
+--- Raises if `migrations` is not a file system or a table.
+---@param migrations any the migration files, as [`migrate`] takes them
+---@param opts? {dir?: string} where the files are, for a name that is a relative path
+---@return table[] report one entry per migration, sorted by name
 function Db:migrations(migrations, opts)
   check(self, "migrations")
   opts = opts or {}
@@ -1440,31 +1899,40 @@ local function schema_change(self, keep, fn)
   end, self.writer)
 end
 
----Makes the database the schema: tables, columns and indexes it lacks
----are added, `renamed_from` renames, and what loses data (a dropped
----column, a type change, NULL to NOT NULL without `fill`, the tables in
----`drop`) waits for `destructive = true`. Rebuilds follow SQLite's 12
----steps; it all runs in one transaction. The report names what was
----applied, what is pending and what is (or would be) lost; nil, message,
----code, detail on a failure (nothing changed).
+--- Makes the database match the schema: tables, columns and indexes that it lacks are added.
 ---
----```lua
----# local sql = require("@std.sql")
----# local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
----#   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
----# local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
----# local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
----# local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
----# assert(db:sync())
----# assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
----local report = assert(db:sync())
----for _, item in ipairs(report.pending) do print("pending: " .. item) end
----```
----@param opts? {destructive?: boolean, drop?: string[]}
----@return {applied: string[], pending: string[], lost: string[]}|nil
----@return string? message
----@return string? code
----@return string? detail
+--- A `renamed_from` renames a column or a table. A change that loses data waits for
+--- `destructive = true`: a dropped column, a changed type, NULL made NOT NULL without a
+--- `fill`, and the tables listed in `drop`. A rebuild follows SQLite's 12 steps, and all of it
+--- runs in one transaction.
+---
+--- The report has `applied`, `pending` (what waits for `destructive`) and `lost` (what would be
+--- lost). On a failure nothing changes.
+---
+--- # Examples
+---
+--- ```lua
+--- local sql = require("@std.sql")
+--- local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}})
+--- local db = assert(sql.open("sqlite::memory:", {schema = {users}}))
+--- local report = assert(db:sync())
+--- #report.applied > 0 --> true
+--- #report.lost --> 0
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail` on a failure, with nothing changed.
+---
+--- # Raises
+---
+--- Raises if `opts` has an unknown key.
+---@param opts? {destructive?: boolean, drop?: string[]} `destructive` (default `false`) allows the changes that lose data; `drop` names the tables to drop
+---@return {applied: string[], pending: string[], lost: string[]}|nil report what was applied, what is pending, and what is lost
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+---@return string? detail SQLite's reason for the code
 function Db:sync(opts)
   check(self, "sync")
   if rawget(self, "_base") then error("sql: sync: not inside a transaction", 2) end
@@ -1472,26 +1940,36 @@ function Db:sync(opts)
   return schema_change(self, true, function(tx) return diff.sync(tx, self.tables, self.driver.dialect, opts) end)
 end
 
----The text of a migration file whose `up` makes the database the schema
----and whose `down` undoes it, steps that lose data marked
----`-- DESTRUCTIVE: …`; the database does not change. Options: `drop`
----(tables to drop). nil, message, code when it already matches.
+--- Returns the text of a migration file that makes the database match the schema, and that
+--- undoes it. The database does not change.
 ---
----```lua
----# local sql, fs = require("@std.sql"), require("@std.fs")
----# local file = assert(fs.temp_dir()) .. "/app.db"
----# local old = assert(sql.open("sqlite:" .. file, {schema = {sql.table("users", {id = sql.id()})}}))
----# assert(old:sync()); old:close()
----# local users = sql.table("users", {id = sql.id(), role = sql.text{default = "reader"}})
----# local db = assert(sql.open("sqlite:" .. file, {schema = {users}}))
----local text = assert(db:diff("add_role"))
----```
----@param name string
----@param opts? {drop?: string[]}
----@return string|nil
----@return string? message
----@return string? code
----@return string? detail
+--- The text is a Lua file that returns `up` and `down`. A step that loses data is marked with a
+--- `-- DESTRUCTIVE` comment. `opts.drop` names the tables to drop.
+---
+--- # Examples
+---
+--- ```lua
+--- local sql = require("@std.sql")
+--- local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}})
+--- local db = assert(sql.open("sqlite::memory:", {schema = {users}}))
+--- type(assert(db:diff("initial"))) --> "string"
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail` when the database already matches the schema: there is
+--- nothing to write.
+---
+--- # Raises
+---
+--- Raises if `name` is not a string, or if `opts` has an unknown key.
+---@param name string the migration's name, such as `"add_role"`
+---@param opts? {drop?: string[]} the tables to drop
+---@return string|nil text the migration file's text
+---@return string? message why there is no text
+---@return string? code a stable code (see Errors)
+---@return string? detail SQLite's reason for the code
 function Db:diff(name, opts)
   check(self, "diff")
   if rawget(self, "_base") then error("sql: diff: not inside a transaction", 2) end
@@ -1502,22 +1980,24 @@ function Db:diff(name, opts)
   end)
 end
 
----The statements this database's dialect runs to create `t`: CREATE
----TABLE, then its indexes. `t` must be in the schema.
+--- Returns the statements that this database's dialect runs to create `t`: `CREATE TABLE`,
+--- then its indexes. `t` must be in the schema.
 ---
----```lua
----# local sql = require("@std.sql")
----# local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}, name = sql.text{null = true},
----#   age = sql.integer{null = true}, role = sql.text{default = "reader"}, created_at = sql.time{default = sql.now}})
----# local posts = sql.table("posts", {id = sql.id(), title = sql.text{default = ""}, published = sql.boolean{default = false}})
----# local accounts = sql.table("accounts", {id = sql.id(), balance = sql.number{default = 0}})
----# local db = assert(sql.open("sqlite::memory:", {schema = {users, posts, accounts}}))
----# assert(db:sync())
----# assert(db:insert(accounts, {balance = 500})); assert(db:insert(accounts, {balance = 0}))
----for _, statement in ipairs(db:ddl(users)) do print(statement) end
----```
----@param t std.sql.Table
----@return string[]
+--- # Examples
+---
+--- ```lua
+--- local sql = require("@std.sql")
+--- local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}})
+--- local db = assert(sql.open("sqlite::memory:", {schema = {users}}))
+--- db:ddl(users)[1]:sub(1, 12) --> "CREATE TABLE"
+--- db:close()
+--- ```
+---
+--- # Raises
+---
+--- Raises if `t` is not a table of this database's schema.
+---@param t std.sql.Table a table of the schema
+---@return string[] statements the statements, in order
 function Db:ddl(t)
   check(self, "ddl")
   if getmetatable(t) ~= schema.Table or self.tables[t.name] ~= t then
@@ -1526,7 +2006,16 @@ function Db:ddl(t)
   return schema.ddl(t, self.driver.dialect)
 end
 
----Closes every connection.
+--- Closes every connection of the database. Closing it twice does nothing.
+---
+--- # Examples
+---
+--- ```lua
+--- local sql = require("@std.sql")
+--- local db = assert(sql.open("sqlite::memory:"))
+--- db:close()
+--- db:close()
+--- ```
 function Db:close()
   if getmetatable(self) ~= Db then error("sql: close: not a database", 2) end
   if self.closed then return end
@@ -1537,22 +2026,29 @@ end
 
 -- The command ---------------------------------------------------------------------------
 
----An @std.cli group (`db`) of commands over the program's database and
----migrations: `status`, `up`, `down [n] [--yes]`, `new <name>` and
----`diff <name>` (these two write into `dir`, relative to the current
----directory). Options: `open` (a function returning the database),
----`migrations` (as `db:migrate` takes them), `dir` ("migrations"), `name`
----("db"), `env` (for function migrations).
+--- Returns an @std.cli group of commands over the program's database and its migrations:
+--- `status`, `up`, `down [n] [--yes]`, `new <name>` and `diff <name>`. The last two write files
+--- into `dir`, relative to the current directory.
 ---
----```lua no-run
----# local cli ---@type any
----# local schema ---@type any
----local app = cli.app("notes", "Keep notes")
----app:add(sql.command{open = function() return sql.open("sqlite:notes.db", {schema = schema}) end,
----                    migrations = require("@std.embed").files("migrations/*.lua"), dir = "migrations"})
----```
----@param opts {open: (fun(): (std.sql.db|nil)), migrations: any, dir?: string, name?: string, env?: table}
----@return std.cli.Group
+--- Options: `open` gives the database, `migrations` takes them as [`migrate`] does, `dir` is
+--- where the migration files are (`"migrations"` by default), `name` is the group's name (`"db"`)
+--- and `env` gives the helpers that function migrations use.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local cli = require("@std.cli")
+--- # local schema = {}
+--- local app = cli.app("notes", "Keep notes")
+--- app:add(sql.command{open = function() return sql.open("sqlite:notes.db", {schema = schema}) end,
+---   migrations = require("@std.embed").files("migrations/*.lua"), dir = "migrations"})
+--- ```
+---
+--- # Raises
+---
+--- Raises if `opts` has no `open` function, or no `migrations`.
+---@param opts {open: (fun(): (std.sql.db|nil)), migrations: any, dir?: string, name?: string, env?: table} the options
+---@return std.cli.Group group the commands, for [`@std.cli`]
 function sql.command(opts)
   return require("@std.sql.internal.command").command(opts, 2)
 end
@@ -1634,21 +2130,39 @@ end
 
 local OPEN = { schema = true, plain = true, protect = true, log = true, pool = true, driver = true }
 
----Opens a database by URL (`"sqlite:app.db"`, `"sqlite::memory:"`, or a
----scheme added with `sql.use`). Options: `schema` (the tables), `plain`,
----`protect`, `log`, `pool` (reading connections), `driver` (the driver's
----own options). nil, message, code, detail on a failure (`"invalid"` for
----an unknown scheme).
+--- Opens a database by URL: `"sqlite:app.db"`, `"sqlite::memory:"`, or the scheme of a driver
+--- added by [`use`]. Returns the database.
 ---
----```lua
----local db = assert(sql.open("sqlite:app.db", {schema = {users, posts}}))
----```
----@param url string
----@param opts? table
----@return std.sql.db|nil
----@return string? message
----@return string? code
----@return string? detail
+--- Options: `schema` (the tables, as a list), `plain`, `protect`, `log`, `pool` (the number of
+--- reading connections) and `driver` (the driver's own options).
+---
+--- # Examples
+---
+--- ```lua
+--- local users = sql.table("users", {id = sql.id(), email = sql.text{unique = true}})
+--- local db = assert(sql.open("sqlite::memory:", {schema = {users}}))
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail` when the database cannot be opened, and `invalid` for
+--- a URL whose scheme no driver serves.
+---
+--- ```lua
+--- local db, message, code = sql.open("nowhere:app.db")
+--- code --> "invalid"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `url` is not a string, or if `opts` has an unknown key.
+---@param url string the database's URL
+---@param opts? table the options: `schema`, `plain`, `protect`, `log`, `pool`, `driver`
+---@return std.sql.db|nil db the database
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+---@return string? detail SQLite's reason for the code
 function sql.open(url, opts)
   if type(url) ~= "string" then bad("open", "url: a string expected") end
   local scheme, rest = url:match("^([%a][%w+.-]*):(.*)$")

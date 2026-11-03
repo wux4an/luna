@@ -1,7 +1,21 @@
--- @std.i18n.check: catalogs against their source (internals/specs/std-i18n.md).
--- A module of its own so that a program which only translates does not
--- carry its lexer, @std.fs and @std.utf8 into its binary; a test
--- requires it.
+-- Checks translations against their source: a catalog must have an entry for
+-- each source text, and a translation must keep the placeholders and fit the
+-- space of its source (the same number of lines, and no line much wider).
+--
+-- Call the module with the catalogs, which map a language tag to a table from
+-- source text to its translation. The result is a list of problems, empty when
+-- all is well. Run the check in a test, so that a translation that does not fit
+-- fails the build.
+--
+-- # Examples
+--
+-- ```lua
+-- check({ es = { ["{n} file"] = { one = "{n} archivo", other = "{n} archivos" } } }, { width = false }) --> {}
+-- ```
+
+-- (Developer notes: a module of its own, so that a program which only translates
+-- does not carry the lexer, @std.fs and @std.utf8. internals/specs/std-i18n.md.)
+
 local check_module = {}
 
 local CATEGORIES = { zero = true, one = true, two = true, few = true, many = true, other = true }

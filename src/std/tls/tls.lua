@@ -1,8 +1,43 @@
--- @std.tls: TLS 1.2 and 1.3 clients and servers (internals/specs/std-tls.md).
--- A Lua module over the TLS part of @std.crypto's core (Mbed TLS over the
--- same TF-PSA-Crypto, @std.crypto.native.tls) and @std.net: a TLS
--- connection is a net connection over a TLS transport, so it reads, writes
--- and waits exactly as a TCP one.
+-- TLS 1.2 and 1.3 clients and servers, with the safety of a browser by default.
+--
+-- Certificates and names are always verified against the system's roots,
+-- unless a call sets `insecure = true`. A TLS connection reads and writes as a
+-- [`@std.net`] connection does, and waits through [`@std.async`] when it is
+-- loaded. [`connect`] is the client, [`listen`] makes a server, and [`wrap`]
+-- secures a connection that exists, such as one after STARTTLS.
+--
+-- # Examples
+--
+-- ```lua no-run
+-- local conn = assert(tls.connect("example.com", 443, {alpn = {"http/1.1"}, timeout = 10}))
+-- assert(conn:write("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n"))
+-- print(conn:read_line())
+-- conn:close()
+-- ```
+--
+-- # Topics
+--
+-- ## Clients
+-- - [`connect`]
+-- - [`wrap`]
+--
+-- ## Servers
+-- - [`listen`]
+-- - [`server`]
+-- - [`server_config`]
+--
+-- ## Certificates
+-- - [`certificate`]
+-- - [`certificate_info`]
+-- - [`csr`]
+-- - [`csr_info`]
+
+-- The TLS part of @std.crypto's core (Mbed TLS over the same TF-PSA-Crypto,
+-- @std.crypto.native.tls) does the handshake; a TLS connection is a net
+-- connection over a TLS transport (internals/specs/std-tls.md).
+-- The internals of @std.net (net._internal) are package-only there: this module
+-- is their other user, so LuaLS's invisible-field warning is silenced for the file.
+---@diagnostic disable: invisible
 local crypto_core = require("@std.crypto.native")
 local core = require("@std.crypto.native.tls")
 local fs = require("@std.fs")
@@ -185,8 +220,15 @@ local function client_config(opts, func)
   return config
 end
 
----A server configuration, made once and shared by every connection it
----accepts (`tls.wrap(conn, config)`).
+--- A server configuration, made once and shared by every connection it accepts.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local raw ---@type std.net.conn
+--- local config = assert(tls.server_config({cert = "cert.pem", key = "key.pem"}))
+--- local secure = assert(tls.wrap(raw, config))
+--- ```
 ---@class std.tls.server_config
 ---@field package core userdata
 ---@field package timeout number?
@@ -291,18 +333,37 @@ local function server_config(opts, func)
   return (setmetatable({ core = config, timeout = timeout }, ServerConfig))
 end
 
----A server configuration for `tls.wrap` (the options of `tls.listen`):
----certificates and keys are read and checked once.
+--- Returns a server configuration, made once for [`wrap`] to share.
 ---
----```lua no-run
----# local raw_conn ---@type any
----local config = assert(tls.server_config({cert = "cert.pem", key = "key.pem"}))
----local secure = assert(tls.wrap(raw_conn, config))
----```
----@param opts {cert?: string, key?: string, password?: string, certs?: table<string, {cert: string, key: string, password?: string}>, alpn_certs?: table<string, table<string, {cert: string, key: string, password?: string}>>, client_auth?: {ca: string|string[], required?: boolean}, alpn?: string[], versions?: {min?: "1.2"|"1.3", max?: "1.2"|"1.3"}, tickets?: boolean, timeout?: number}
----@return std.tls.server_config|nil config
----@return string? message
----@return string? code
+--- The certificates and keys are read and checked here, once, so each
+--- connection that is wrapped later reads no file. The options are those of
+--- [`listen`] without the address.
+---
+--- # Examples
+---
+--- ```lua
+--- # local crypto = require("@std.crypto")
+--- # local key = crypto.ecdsa.keypair("P-256")
+--- # local cert = assert(tls.certificate({key = key, names = {"localhost"}}))
+--- local config = assert(tls.server_config({cert = cert, key = key:pem()}))
+--- type(config) --> "table"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: a certificate or a key is neither PEM text nor a file that exists.
+--- - `invalid`: the key does not match the certificate.
+---
+--- ```lua
+--- local config, message, code = tls.server_config({cert = "missing.pem", key = "missing.key"})
+--- code --> "not_found"
+--- ```
+---@param opts {cert?: string, key?: string, password?: string, certs?: table<string, {cert: string, key: string, password?: string}>, alpn_certs?: table<string, table<string, {cert: string, key: string, password?: string}>>, client_auth?: {ca: string|string[], required?: boolean}, alpn?: string[], versions?: {min?: "1.2"|"1.3", max?: "1.2"|"1.3"}, tickets?: boolean, timeout?: number} the options of `listen`: `cert` and `key` are paths or PEM text
+---@return std.tls.server_config|nil config the configuration, for [`wrap`]
+---@return string? message why it failed
+---@return string? code `not_found` or `invalid`, see Errors
 function tls.server_config(opts)
   return server_config(check_options(opts, SERVER, "server_config"), "server_config")
 end
@@ -350,8 +411,16 @@ function Transport:close()
   self.sock:close()
 end
 
----A TLS connection: every method of a `@std.net` connection (reads,
----writes, timeouts, addresses), and what the handshake agreed.
+--- A TLS connection: every method of a [`@std.net`] connection (reads,
+--- writes, timeouts, addresses), and what the handshake agreed.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local conn = assert(tls.connect("example.com", 443))
+--- conn:version() --> "TLSv1.3"
+--- conn:close()
+--- ```
 ---@class std.tls.conn: std.net.conn
 ---@field package tls_hostname string?
 ---@field package tls_trust string?
@@ -382,34 +451,73 @@ local function info(self)
   return c and c:info() or {}
 end
 
----The protocol ALPN agreed on, or `nil`.
----@return string?
+--- Returns the protocol that ALPN agreed on, or `nil`.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local conn = assert(tls.connect("example.com", 443, {alpn = {"h2", "http/1.1"}}))
+--- conn:alpn() --> "h2"
+--- ```
+---@return string? protocol the agreed protocol, or `nil` when none was agreed
 function Conn:alpn() return info(self).alpn end
 
----`"TLSv1.2"` or `"TLSv1.3"`.
----@return string
+--- Returns the TLS version that the handshake agreed on.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local conn = assert(tls.connect("example.com", 443))
+--- conn:version() --> "TLSv1.3"
+--- ```
+---@return string version `"TLSv1.2"` or `"TLSv1.3"`
 function Conn:version() return info(self).version end
 
----The cipher suite, as Mbed TLS names it (`"TLS1-3-AES-128-GCM-SHA256"`).
----@return string
+--- Returns the cipher suite, as Mbed TLS names it.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local conn = assert(tls.connect("example.com", 443))
+--- conn:cipher() --> "TLS1-3-AES-128-GCM-SHA256"
+--- ```
+---@return string cipher the cipher suite, such as `TLS1-3-AES-128-GCM-SHA256`
 function Conn:cipher() return info(self).cipher end
 
----A client's: the name it verified; a server's: the name the client asked
----for (SNI), or `nil`.
----@return string?
+--- Returns the name the connection is for, or `nil`.
+---
+--- A client gets the name it verified. A server gets the name the client asked
+--- for in SNI, or `nil` when the client asked for none.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local server ---@type std.tls.server
+--- local conn = assert(server:accept())
+--- conn:hostname() --> "example.com"
+--- ```
+---@return string? hostname the verified name, or the name the client asked for
 function Conn:hostname()
   if self.tls_hostname then return self.tls_hostname end
   return info(self).hostname
 end
 
----The peer's certificate: `subject`, `issuer`, `sans` (DNS names and
----addresses), `not_before`, `not_after` (ISO 8601, UTC), `sha256` (hex, of
----the DER), `pin` (for the `pin` option), `der` and `verified`; `nil` if
----the peer sent none, after a TLS 1.3 resumption (the session keeps no
----certificate), and on a server for a client certificate that failed
----verification (`client_auth = {required = false}`): a certificate a
----server returns is always one its `ca` vouches for.
----@return {subject: string, issuer: string, sans: string[], not_before: string, not_after: string, sha256: string, pin: string, der: string, verified: boolean}?
+--- Returns the peer's certificate, or `nil` when there is none to show.
+---
+--- The table holds `subject`, `issuer`, `sans` (DNS names and addresses),
+--- `not_before` and `not_after` (ISO 8601, UTC), `sha256` (hex, of the DER),
+--- `pin` (for the `pin` option), `der` and `verified`. It is `nil` when the
+--- peer sent no certificate, after a TLS 1.3 resumption (the session keeps
+--- none), and on a server for a client certificate that failed verification.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local conn = assert(tls.connect("example.com", 443))
+--- local cert = assert(conn:peer_certificate())
+--- local verified = cert.verified --> true
+--- ```
+---@return {subject: string, issuer: string, sans: string[], not_before: string, not_after: string, sha256: string, pin: string, der: string, verified: boolean}? cert the peer's certificate
 function Conn:peer_certificate()
   local c = core_of(self)
   local cert = c and c:peer_certificate()
@@ -420,13 +528,23 @@ function Conn:peer_certificate()
   return cert
 end
 
----A client's: the session to resume next time (`{session = s}`), or `nil`
----before the server sent one and on an `insecure` connection. It holds the
----session's secrets: whoever has it can read and forge that session's
----traffic, so keep it like a password and never take one from elsewhere.
----It resumes only for the same host with the same `ca`, client
----certificate and pins.
----@return string?
+--- Returns the session that a client resumes next time, or `nil`.
+---
+--- It is `nil` until the server sends a session, and on an `insecure`
+--- connection. The string holds the session's secrets: whoever has it can read
+--- and forge that session's traffic, so keep it like a password. A session
+--- resumes only for the same host, with the same `ca`, client certificate and
+--- pins.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local conn = assert(tls.connect("example.com", 443))
+--- local saved = conn:session()
+--- conn:close()
+--- local again = assert(tls.connect("example.com", 443, {session = saved}))
+--- ```
+---@return string? session the session to pass as `{session = session}`
 function Conn:session()
   local c = core_of(self)
   if not c or not self.tls_hostname or not self.tls_trust then return nil end
@@ -448,30 +566,42 @@ local function notify(self, deadline, func)
   end
 end
 
----Half-closes: `"write"` and `"both"` send close_notify first (the peer
----reads the end), then shut the socket down. A client that writes and
----leaves ends this way, then reads to the end and closes: closing at once
----can reset the connection before the server has read everything (a TLS
----1.3 server's session ticket that arrives after the close).
+--- Half-closes the connection: `"write"` and `"both"` send close_notify first.
 ---
----```lua no-run
----# local conn ---@type any
----# local request ---@type any
----conn:write(request)
----conn:shutdown("write")
----local rest = conn:read_all()
----conn:close()
----```
----@param how "read"|"write"|"both"
----@return true|nil done
----@return string? message
----@return string? code
+--- The peer then reads the end of the data, and the socket shuts down. A
+--- client that writes and leaves should call this, then read to the end and
+--- close: closing at once can reset the connection before the server has read
+--- everything.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local request ---@type string
+--- local conn = assert(tls.connect("example.com", 443))
+--- assert(conn:write(request))
+--- assert(conn:shutdown("write"))
+--- local rest = conn:read_all()
+--- conn:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `closed`: the connection is already closed.
+--- - Any other code: the close_notify or the socket's shutdown failed, with the
+---   code [`@std.net`] gives for it.
+---@param how "read"|"write"|"both" the half to close
+---@return true|nil done `true` when the shutdown is done
+---@return string? message why it failed
+---@return string? code a stable code, see [`@std.net`]
 function Conn:shutdown(how)
   if not core_of(self) then return nil, "tls.shutdown: the socket is closed", "closed" end
   if how == "write" or how == "both" then
     -- After the writes under way (Conn:write's turn): records sent after
     -- close_notify would be dropped by the peer.
     local async = package.loaded["@std.async"]
+    ---@private
     if async and not self.write_lock then self.write_lock = async.mutex() end
     local lock = async and self.write_lock
     if lock then lock:lock() end
@@ -567,23 +697,32 @@ local function secure(sock, kind, config, opts, deadline, func)
   return conn --[[@as std.tls.conn]]
 end
 
----Secures a connection that exists (after STARTTLS, a proxy's CONNECT…):
----a client with options (`hostname` is required), a server with a
----configuration from `tls.server_config`. The handshake is done when it
----returns; `conn` is then this connection's, and closed for its own
----methods. Bytes `conn` received and nobody read are refused (they came
----before the handshake).
+--- Secures a connection that exists, such as one after STARTTLS or a proxy's
+--- CONNECT, and runs its handshake.
 ---
----```lua no-run
----# local net ---@type any
----local raw = assert(net.tcp.connect("mail.example.com", 587))
----local secure = assert(tls.wrap(raw, {hostname = "mail.example.com"}))
----```
----@param conn std.net.conn
----@param opts {hostname: string, ca?: string|string[], cert?: string, key?: string, password?: string, pin?: string|string[], alpn?: string[], versions?: {min?: "1.2"|"1.3", max?: "1.2"|"1.3"}, session?: string, timeout?: number, insecure?: boolean}|std.tls.server_config
----@return std.tls.conn|nil conn
----@return string? message
----@return string? code
+--- A client passes options, and `hostname` is required. A server passes a
+--- configuration from [`server_config`]. The handshake is done when this
+--- returns. The connection `conn` is then closed for its own methods, and the
+--- returned connection takes its place. Bytes that `conn` received and nobody
+--- read are refused, because they came before the handshake.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local net = require("@std.net")
+--- local raw = assert(net.tcp.connect("mail.example.com", 587))
+--- local secure = assert(tls.wrap(raw, {hostname = "mail.example.com"}))
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`: `"certificate"` (expired, untrusted, or a name
+--- mismatch), `"tls"`, `"timeout"`, or the codes of [`@std.net`].
+---@param conn std.net.conn a connection that is open and has read nothing yet
+---@param opts {hostname: string, ca?: string|string[], cert?: string, key?: string, password?: string, pin?: string|string[], alpn?: string[], versions?: {min?: "1.2"|"1.3", max?: "1.2"|"1.3"}, session?: string, timeout?: number, insecure?: boolean}|std.tls.server_config the options of `connect`, with `hostname` required; or a server configuration
+---@return std.tls.conn|nil conn the secured connection
+---@return string? message why it failed
+---@return string? code `certificate`, `tls`, `timeout` or a net code, see Errors
 function tls.wrap(conn, opts)
   local server = getmetatable(opts) == ServerConfig
   local deadline, config, message, code
@@ -610,24 +749,40 @@ function tls.wrap(conn, opts)
   return secure(sock, kind, config, opts, deadline, "wrap")
 end
 
----Connects to `host` on `port` and runs the handshake: the certificate is
----verified against the system's roots and `host` (or `opts.hostname`).
----`opts.timeout` bounds all of it. Fails with `nil, message, code`:
----`"certificate"` (expired, untrusted, name mismatch…), `"tls"`,
----`"timeout"`, or the network's codes (`refused`, `not_found`…).
+--- Connects to a host and runs the TLS handshake, verifying the certificate.
 ---
----```lua
----local conn = assert(tls.connect("example.com", 443, {alpn = {"http/1.1"}}))
----conn:write("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
----print(conn:read_line())
----conn:close()
----```
----@param host string
----@param port integer
----@param opts? {hostname?: string, ca?: string|string[], cert?: string, key?: string, password?: string, pin?: string|string[], alpn?: string[], versions?: {min?: "1.2"|"1.3", max?: "1.2"|"1.3"}, session?: string, timeout?: number, insecure?: boolean}
----@return std.tls.conn|nil conn
----@return string? message
----@return string? code
+--- The certificate is verified against the system's roots and against `host`,
+--- or against `opts.hostname` when it is given. `opts.timeout` bounds the
+--- connection and the handshake together.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local conn = assert(tls.connect("example.com", 443, {alpn = {"http/1.1"}}))
+--- assert(conn:write("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n"))
+--- print(conn:read_line())
+--- conn:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `certificate`: the certificate is expired, untrusted, or names another host.
+--- - `tls`: the handshake failed for another reason.
+--- - `timeout`: `opts.timeout` ran out.
+--- - Any code of [`@std.net`], such as `refused` or `not_found`.
+---
+--- ```lua no-run
+--- local conn, message, code = tls.connect("127.0.0.1", 1, {timeout = 1})
+--- local kind = code --> "refused"
+--- ```
+---@param host string the host name or address to connect to
+---@param port integer the port number
+---@param opts? {hostname?: string, ca?: string|string[], cert?: string, key?: string, password?: string, pin?: string|string[], alpn?: string[], versions?: {min?: "1.2"|"1.3", max?: "1.2"|"1.3"}, session?: string, timeout?: number, insecure?: boolean} the options; `hostname` is the name to verify, `insecure` skips every check
+---@return std.tls.conn|nil conn the connection, its handshake done
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function tls.connect(host, port, opts)
   if type(host) ~= "string" then bad("connect", "host: a string expected, got " .. type(host), 1) end
   opts = check_options(opts, CLIENT, "connect")
@@ -646,7 +801,16 @@ function tls.connect(host, port, opts)
   return secure(sock, kind, config, options, deadline, "connect")
 end
 
----A TLS server: `accept` gives connections whose handshake is done.
+--- A TLS server: `accept` gives connections whose handshake is done.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local server = assert(tls.listen("*", 8443, {cert = "cert.pem", key = "key.pem"}))
+--- local conn = assert(server:accept())
+--- conn:close()
+--- server:close()
+--- ```
 ---@class std.tls.server
 ---@field package net std.net.server
 ---@field package config std.tls.server_config
@@ -750,27 +914,32 @@ local function accept_async(self, async, opts)
   return taken(self, item)
 end
 
----The next client whose handshake is done (`opts.timeout` bounds the
----wait). With @std.async, handshakes run at once (64 at most), so a client
----that stays silent holds one of them, not the server; without it they go
----one at a time (to serve many clients, use @std.async). Each handshake has
----the server's `timeout` (10 seconds by default). A client whose
----handshake fails is `nil, message, code` (`"certificate"`, `"tls"`,
----`"timeout"`, `"reset"`…): call `accept` again; `"closed"` only once the
----server is closed.
+--- Waits for the next client whose TLS handshake is done, and returns it.
 ---
----```lua no-run
----# local server ---@type any
----# local handle ---@type any
----while true do
----    local conn, err, code = server:accept()
----    if conn then handle(conn) elseif code == "closed" then break end
----end
----```
----@param opts? {timeout?: number}
----@return std.tls.conn|nil conn
----@return string? message
----@return string? code
+--- With [`@std.async`] loaded, handshakes run at once (64 at most), so a
+--- client that stays silent holds one of them, not the server. Without it,
+--- handshakes go one at a time, so use [`@std.async`] to serve many clients.
+--- Each handshake has the server's `timeout`, 10 seconds by default.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local server ---@type std.tls.server
+--- while true do
+---   local conn, message, code = server:accept()
+---   if conn then conn:close() elseif code == "closed" then break end
+--- end
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when one client's handshake fails: `"certificate"`,
+--- `"tls"`, `"timeout"` or `"reset"`. The server goes on, so call `accept` again.
+--- `"closed"` means the server is closed, and it is the reason to stop.
+---@param opts? {timeout?: number} the seconds to wait for a client; no limit when nil
+---@return std.tls.conn|nil conn the client's connection, its handshake done
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function Server:accept(opts)
   if opts ~= nil and type(opts) ~= "table" then bad("accept", "options: a table expected", 1) end
   opts = opts or {}
@@ -784,13 +953,30 @@ function Server:accept(opts)
   return handshake_client(self, raw)
 end
 
----The address bound: host and port (or nil and a message).
----@return string|nil host
----@return integer|string? port
+--- Returns the address that the server is bound to.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local server ---@type std.tls.server
+--- local host, port = server:address()
+--- local bound = port --> 8443
+--- ```
+---@return string|nil host the host the server listens on, or `nil` when the address cannot be read
+---@return integer|string? port the port number, or a message when `host` is `nil`
 function Server:address() return self.net:address() end
 
----Stops listening; a task waiting in `accept` gets `"closed"`, the
----handshakes under way stop and the clients they had finished close.
+--- Stops the server: it stops listening, and the handshakes under way stop.
+---
+--- A task that waits in `server:accept` gets `"closed"`. The clients whose
+--- handshakes had finished are closed.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local server ---@type std.tls.server
+--- server:close()
+--- ```
 function Server:close()
   if self.closed then return end
   self.closed = true
@@ -806,24 +992,40 @@ function Server:close()
   if self.results then self.results:close() end -- wakes the callers waiting in accept
 end
 
----The descriptor.
----@return integer
+--- Returns the descriptor of the listening socket.
+---
+--- It is the number [`@std.net`] uses for the listener, for example to wait
+--- for it. Close the server with `server:close()`, not with this descriptor.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local server ---@type std.tls.server
+--- local kind = type(server:fd()) --> "number"
+--- ```
+---@return integer fd the descriptor
 function Server:fd() return self.net:fd() end
 
----Replaces the server's certificates and settings (the options of
----`tls.listen` but `backlog`, `reuse_port` and `v6_only`, or a
----`tls.server_config`): the handshakes that start afterwards use them,
----the connections already made keep theirs. Renewed certificates go in
----this way, without a restart.
+--- Replaces the server's certificates and settings, without a restart.
 ---
----```lua no-run
----# local server ---@type any
----assert(server:configure({cert = "new.pem", key = "new.key"}))
----```
----@param opts table|std.tls.server_config
----@return true|nil ok
----@return string? message
----@return string? code
+--- The handshakes that start afterwards use the new ones. The connections that
+--- were already made keep theirs, so renewed certificates can go in this way.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local server ---@type std.tls.server
+--- assert(server:configure({cert = "new.pem", key = "new.key"} --[[@as table]]))
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` for a certificate or a key that is not found or
+--- not valid, as [`server_config`] gives them. The settings stay as they were.
+---@param opts table|std.tls.server_config the options of [`listen`] without the network ones, or a configuration from [`server_config`]
+---@return true|nil ok `true` when the new settings are in use
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function Server:configure(opts)
   if getmetatable(opts) == ServerConfig then
     self.config = opts
@@ -837,24 +1039,33 @@ function Server:configure(opts)
   return true
 end
 
----Listens on `host` and `port` (as `net.tcp.listen`, with its `backlog`,
----`reuse_port` and `v6_only`) with a certificate: `cert` and `key`, or
----`certs` by host name (exact names and `*.` wildcards, for SNI; `cert`
----and `key` serve the clients that ask for no name or another one). Each
----handshake has `timeout` seconds (10 by default).
+--- Listens on a host and a port as a TLS server.
 ---
----```lua no-run
----local server = assert(tls.listen("*", 8443, {cert = "cert.pem", key = "key.pem"}))
----local conn = assert(server:accept())
----conn:write("hello\n")
----conn:close()
----```
----@param host string
----@param port integer
----@param opts {cert?: string, key?: string, password?: string, certs?: table<string, {cert: string, key: string, password?: string}>, client_auth?: {ca: string|string[], required?: boolean}, alpn?: string[], versions?: {min?: "1.2"|"1.3", max?: "1.2"|"1.3"}, tickets?: boolean, timeout?: number, backlog?: integer, reuse_port?: boolean, v6_only?: boolean}
----@return std.tls.server|nil server
----@return string? message
----@return string? code
+--- The server needs a certificate: `cert` and `key`, or `certs` by host name.
+--- Host names are exact, or `*.` wildcards, for SNI. `cert` and `key` serve
+--- the clients that ask for no name, or for another one. The network options
+--- (`backlog`, `reuse_port`, `v6_only`) are those of [`@std.net`].
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local server = assert(tls.listen("*", 8443, {cert = "cert.pem", key = "key.pem"}))
+--- local conn = assert(server:accept())
+--- assert(conn:write("hello\n"))
+--- conn:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`: a certificate or a key that is not found or
+--- not valid (as [`server_config`] gives them), or a network code, see
+--- [`@std.net`].
+---@param host string the address to listen on, or `*` for every address
+---@param port integer the port number
+---@param opts {cert?: string, key?: string, password?: string, certs?: table<string, {cert: string, key: string, password?: string}>, client_auth?: {ca: string|string[], required?: boolean}, alpn?: string[], versions?: {min?: "1.2"|"1.3", max?: "1.2"|"1.3"}, tickets?: boolean, timeout?: number, backlog?: integer, reuse_port?: boolean, v6_only?: boolean} the options; `timeout` bounds each handshake, 10 seconds by default
+---@return std.tls.server|nil server the listening server
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function tls.listen(host, port, opts)
   if type(opts) ~= "table" then bad("listen", "options: a table with cert and key expected", 1) end
   local tls_opts, net_opts = {}, {}
@@ -870,19 +1081,29 @@ function tls.listen(host, port, opts)
   return (setmetatable({ net = server, config = config }, Server))
 end
 
----A TLS server over a @std.net server that is already listening (one a
----process inherited: `net.tcp.from_fd`), with the options of
----`tls.listen` but `backlog`, `reuse_port` and `v6_only`.
+--- Returns a TLS server over a net server that is already listening.
 ---
----```lua no-run
----# local net ---@type any
----local server = assert(tls.server(assert(net.tcp.from_fd(3)), {cert = "cert.pem", key = "key.pem"}))
----```
----@param listener std.net.server
----@param opts table
----@return std.tls.server|nil server
----@return string? message
----@return string? code
+--- The listener can be one that the process inherited, such as a socket
+--- passed by a supervisor. The options are those of [`listen`] except
+--- `backlog`, `reuse_port` and `v6_only`, which the listener already has.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local net = require("@std.net")
+--- local listener = assert(net.tcp.from_fd(3))
+--- local server = assert(tls.server(listener, {cert = "cert.pem", key = "key.pem"}))
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` for a certificate or a key that is not found or
+--- not valid, as [`server_config`] gives them.
+---@param listener std.net.server a server that is listening already
+---@param opts table the options of [`listen`], without the network ones
+---@return std.tls.server|nil server the server over the listener
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function tls.server(listener, opts)
   if type(listener) ~= "table" or type(listener.accept) ~= "function" then
     bad("server", "a @std.net server expected", 2)
@@ -929,19 +1150,35 @@ end
 
 local CSR = set("key", "names", "subject")
 
----A certificate signing request (PEM) for `names` (host names and
----addresses), signed by `key` (PEM text, a path or a @std.crypto key),
----as ACME and other CAs take them.
+--- Returns a certificate signing request (PEM) for host names, signed by a key.
 ---
----```lua
----local crypto = require("@std.crypto")
----local key = crypto.ecdsa.keypair("P-256")
----local csr = assert(tls.csr({key = key, names = {"example.com", "www.example.com"}}))
----```
----@param opts {key: string|table, names: string[], subject?: string}
----@return string|nil pem
----@return string? message
----@return string? code
+--- The request asks for `names` (host names and addresses), in the form that
+--- ACME and other certificate authorities take. Its subject is `CN=` and the
+--- first name, unless `subject` is given.
+---
+--- # Examples
+---
+--- ```lua
+--- local crypto = require("@std.crypto")
+--- local key = crypto.ecdsa.keypair("P-256")
+--- local csr = assert(tls.csr({key = key, names = {"example.com", "www.example.com"}}))
+--- tls.csr_info(csr).names[2] --> "www.example.com"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: `key` is neither PEM text nor a file that exists.
+--- - `invalid`: `key` is PEM text, or a file, that is not a private key.
+---
+--- # Raises
+---
+--- Raises if `names` is not a list of 1 to 100 host names or addresses.
+---@param opts {key: string|table, names: string[], subject?: string} the key (PEM text, a path or a `@std.crypto` key), the names, and an optional subject such as `CN=example.com,O=Example`
+---@return string|nil pem the request, in PEM
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function tls.csr(opts)
   check_options(opts, CSR, "csr")
   local names = check_names(opts.names, "csr", true)
@@ -950,39 +1187,59 @@ function tls.csr(opts)
   return core.csr({ key = key, names = names, subject = check_subject(opts.subject, names, "csr") })
 end
 
----What a certificate signing request asks for, once its signature is
----checked: `{names = {...}, subject = "CN=..."}`.
+--- Returns the names and the subject that a certificate signing request asks for.
 ---
----```lua
----# local key = require("@std.crypto").ecdsa.keypair()
----# local csr = assert(tls.csr({key = key, names = {"example.com"}}))
----local info = assert(tls.csr_info(csr))
----print(info.names[1])
----```
----@param pem string
----@return {names: string[], subject: string?}|nil info
----@return string? message
----@return string? code
+--- The request's signature is checked first. The subject is in the form
+--- `CN=example.com`.
+---
+--- # Examples
+---
+--- ```lua
+--- # local key = require("@std.crypto").ecdsa.keypair("P-256")
+--- # local csr = assert(tls.csr({key = key, names = {"example.com"}}))
+--- local info = assert(tls.csr_info(csr))
+--- info.names[1] --> "example.com"
+--- info.subject --> "CN=example.com"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`: `invalid` when `pem` is not a certificate
+--- signing request, or its signature does not check.
+---@param pem string the request, in PEM
+---@return {names: string[], subject: string?}|nil info the names and the subject
+---@return string? message why it failed
+---@return string? code `invalid`, see Errors
 function tls.csr_info(pem)
   if type(pem) ~= "string" then bad("csr_info", "a PEM or DER request expected", 1) end
   return core.csr_info(pem)
 end
 
----A certificate's fields (the first of PEM text, or DER): those of
----`conn:peer_certificate()` (`subject`, `issuer`, `sans`, `not_before`,
----`not_after`, `sha256`, `pin`, `der`) and `serial` (hex), `aki` (the
----authority key identifier's raw bytes, if any) and `acme_identifier`
----(ACME's TLS-ALPN-01 digest, if any).
+--- Returns the fields of a certificate, read from PEM text or from DER.
 ---
----```lua no-run
----# local fs ---@type any
----local info = assert(tls.certificate_info(assert(fs.read("cert.pem"))))
----print(info.not_after, info.sans[1])
----```
----@param pem string
----@return {subject: string, issuer: string, sans: string[], not_before: string, not_after: string, sha256: string, pin: string, der: string, serial: string, aki: string?, acme_identifier: string?}|nil info
----@return string? message
----@return string? code
+--- The fields are those of `conn:peer_certificate()`: `subject`, `issuer`,
+--- `sans`, `not_before`, `not_after`, `sha256`, `pin` and `der`. There are also
+--- `serial` (hex), `aki` (the authority key identifier, when it has one) and
+--- `acme_identifier` (the digest of ACME's TLS-ALPN-01 challenge, when it has one).
+---
+--- # Examples
+---
+--- ```lua
+--- # local crypto = require("@std.crypto")
+--- # local key = crypto.ecdsa.keypair("P-256")
+--- # local pem = assert(tls.certificate({key = key, names = {"example.com"}, days = 30}))
+--- local info = assert(tls.certificate_info(pem))
+--- info.sans[1] --> "example.com"
+--- info.subject --> "CN=example.com"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`: `invalid` when the input is not a certificate.
+---@param pem string the certificate, as PEM text or DER
+---@return {subject: string, issuer: string, sans: string[], not_before: string, not_after: string, sha256: string, pin: string, der: string, serial: string, aki: string?, acme_identifier: string?}|nil info the fields of the certificate
+---@return string? message why it failed
+---@return string? code `invalid`, see Errors
 function tls.certificate_info(pem)
   if type(pem) ~= "string" then bad("certificate_info", "a PEM or DER certificate expected", 1) end
   local info, message, code = core.certificate_info(pem)
@@ -999,24 +1256,42 @@ local CERTIFICATE = set("key", "csr", "names", "subject", "issuer", "days", "not
 
 local function utc(seconds) return os.date("!%Y%m%d%H%M%S", math.floor(seconds)) end
 
----A certificate (PEM): self-signed by `key`, or signed by `issuer`
----(`{cert, key}`, a CA) for `key`'s public part or a request's (`csr`).
----It is valid from `not_before` (default: an hour ago) for `days` (90)
----or until `not_after` (Unix times), for `names` (host names and
----addresses); `ca = true` makes a CA; `acme_identifier` (the 32 bytes of
----SHA-256 of a key authorization) makes ACME's TLS-ALPN-01 certificate
----(RFC 8737). Keys are ECDSA or RSA.
+--- Returns a certificate in PEM, self-signed by a key or signed by a CA.
 ---
----```lua no-run
----local crypto = require("@std.crypto")
----local key = crypto.ecdsa.keypair("P-256")
----local cert = assert(tls.certificate({key = key, names = {"localhost", "127.0.0.1"}, days = 30}))
----local server = assert(tls.listen("127.0.0.1", 8443, {cert = cert, key = key:pem()}))
----```
----@param opts {key?: string|table, csr?: string, names?: string[], subject?: string, issuer?: {cert: string, key: string|table}, days?: number, not_before?: number, not_after?: number, ca?: boolean, acme_identifier?: string}
----@return string|nil pem
----@return string? message
----@return string? code
+--- The certificate is valid from `not_before` (an hour ago by default) for
+--- `days` (90 by default), or until `not_after`, as Unix times. It is
+--- self-signed by `key`, unless `issuer` (a CA's `{cert, key}`) signs it. Keys
+--- are ECDSA or RSA. `ca = true` makes a CA certificate, and `acme_identifier`
+--- makes ACME's TLS-ALPN-01 certificate (RFC 8737).
+---
+--- # Examples
+---
+--- ```lua
+--- # local crypto = require("@std.crypto")
+--- # local key = crypto.ecdsa.keypair("P-256")
+--- local cert = assert(tls.certificate({key = key, names = {"localhost", "127.0.0.1"}, days = 30}))
+--- tls.certificate_info(cert).subject --> "CN=localhost"
+--- ```
+---
+--- With a server that uses it:
+---
+--- ```lua no-run
+--- # local crypto = require("@std.crypto")
+--- # local key = crypto.ecdsa.keypair("P-256")
+--- # local cert = assert(tls.certificate({key = key, names = {"localhost"}}))
+--- local server = assert(tls.listen("127.0.0.1", 8443, {cert = cert, key = key:pem()}))
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: `key` is neither PEM text nor a file that exists.
+--- - `invalid`: `key` is PEM text, or a file, that is not a private key.
+---@param opts {key?: string|table, csr?: string, names?: string[], subject?: string, issuer?: {cert: string, key: string|table}, days?: number, not_before?: number, not_after?: number, ca?: boolean, acme_identifier?: string} the key (PEM text, a path or a `@std.crypto` key), or a request (`csr`) whose key is signed; `names` are host names and addresses
+---@return string|nil pem the certificate, in PEM
+---@return string? message why it failed
+---@return string? code `not_found` or `invalid`, see Errors
 function tls.certificate(opts)
   local func = "certificate"
   check_options(opts, CERTIFICATE, func)

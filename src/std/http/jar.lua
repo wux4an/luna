@@ -1,8 +1,23 @@
--- @std.http.jar: cookie jars for the client and app:test (internals/specs/
--- std-http.md, decision 18): RFC 6265's storage model, a cookie's Domain
--- refused for a public suffix (the Public Suffix List, through
--- @std.http.internal.psl), Secure cookies only over HTTPS, the __Host- and
--- __Secure- prefixes enforced, and limits on what a server may store.
+-- Cookie jars for a client: the cookies that responses set, and the Cookie
+-- header of the next request.
+--
+-- A jar follows RFC 6265: a cookie's domain is refused for a public suffix,
+-- `Secure` cookies go only over HTTPS, the `__Host-` and `__Secure-` prefixes
+-- are enforced, and a server may store only a limited number of cookies. A
+-- jar in memory is lost with the program; a jar with `file` keeps persistent
+-- cookies.
+--
+-- # Examples
+--
+-- ```lua
+-- local jar = require("@std.http.jar")
+-- local j = jar.new()
+-- j:set("https://example.com/login", "session=abc; Path=/") --> true
+-- j:header("https://example.com/account") --> "session=abc"
+-- ```
+--
+-- Developer note: the rules are in internals/specs/std-http.md (decision 18),
+-- and the storage is @std.http.internal.psl's Public Suffix List.
 
 local fs = require("@std.fs")
 local cookies = require("@std.http.internal.cookies")
@@ -12,13 +27,29 @@ local json = require("@std.json")
 local net = require("@std.net")
 local url = require("@std.url")
 
+--- The table of the cookie-jar module: [`new`] makes a jar, and [`is`] checks one.
+---
+--- # Examples
+---
+--- ```lua
+--- local jar = require("@std.http.jar")
+--- jar.is(jar.new()) --> true
+--- ```
 ---@class std.http.jar_module
 local M = {}
 
 -- What one server may store: RFC 6265 §6.1's minimums, as browsers do.
 local MAX_PER_DOMAIN, MAX_TOTAL, MAX_SIZE = 50, 3000, 4096
 
----A cookie jar.
+--- A cookie jar: the cookies that responses set, in memory or in a file.
+---
+--- # Examples
+---
+--- ```lua
+--- local j = jar.new()
+--- j:set_all("https://example.com/", {"a=1; Path=/", "b=2; Path=/"}) --> 2
+--- j:header("https://example.com/") --> "a=1; b=2"
+--- ```
 ---@class std.http.jar
 ---@field package list table[] the cookies, oldest first
 ---@field package file string?
@@ -69,16 +100,21 @@ local function check_url(u, func)
   return parsed
 end
 
----Stores what a Set-Cookie header of a response from `u` asks, when the
----rules allow it: true, or false when the cookie was refused.
+--- Stores the cookie that a `Set-Cookie` header of a response from `u` asks for.
 ---
----```lua
----# local j = jar.new()
----j:set("https://example.com/login", "session=abc; Path=/; Secure; HttpOnly")
----```
----@param u string
----@param header string
----@return boolean
+--- The cookie is kept when the rules allow it, and refused otherwise: a
+--- `Secure` cookie from an `http` address is refused, for example.
+---
+--- # Examples
+---
+--- ```lua
+--- local j = jar.new()
+--- j:set("https://example.com/login", "session=abc; Path=/; Secure; HttpOnly") --> true
+--- j:set("http://example.com/", "a=1; Secure") --> false
+--- ```
+---@param u string the address of the response
+---@param header string the `Set-Cookie` header's value
+---@return boolean kept `true` when the cookie was kept, `false` when it was refused
 function Jar:set(u, header)
   local parsed = check_url(u, "set")
   local c = type(header) == "string" and cookies.parse_set(header)
@@ -170,11 +206,19 @@ function Jar:set(u, header)
   return true
 end
 
----Stores every Set-Cookie value of one response (the file is written
----once): how many were kept.
----@param u string
----@param headers string[]
----@return integer
+--- Stores every `Set-Cookie` value of one response, and returns how many were kept.
+---
+--- The jar's file, if it has one, is written once for all of them.
+---
+--- # Examples
+---
+--- ```lua
+--- local j = jar.new()
+--- j:set_all("https://example.com/", {"a=1; Path=/", "b=2; Path=/"}) --> 2
+--- ```
+---@param u string the address of the response
+---@param headers string[] the `Set-Cookie` values of the response
+---@return integer kept how many cookies were kept
 function Jar:set_all(u, headers)
   local file, kept = self.file, 0
   self.file = nil
@@ -186,10 +230,20 @@ function Jar:set_all(u, headers)
   return kept
 end
 
----The cookies to send to `u`: their list (`{name, value, domain, path,
----expires, secure, http_only}`), longer paths first.
----@param u string
----@return table[]
+--- Returns the cookies to send to `u`, with the longer paths first.
+---
+--- Each cookie is a table with `name`, `value`, `domain`, `path`, `expires`,
+--- `secure` and `http_only`.
+---
+--- # Examples
+---
+--- ```lua
+--- local j = jar.new()
+--- j:set("https://example.com/", "session=abc; Path=/") --> true
+--- j:cookies("https://example.com/")[1].name --> "session"
+--- ```
+---@param u string the address of the request
+---@return table[] cookies the cookies that apply to `u`
 function Jar:cookies(u)
   local parsed = check_url(u, "cookies")
   local host, now = parsed.hostname:lower(), os.time()
@@ -211,9 +265,18 @@ function Jar:cookies(u)
   return found
 end
 
----The Cookie header for `u`, or nil when no cookie applies.
----@param u string
----@return string?
+--- Returns the `Cookie` header for `u`, or `nil` when no cookie applies.
+---
+--- # Examples
+---
+--- ```lua
+--- local j = jar.new()
+--- j:header("https://example.com/") --> nil
+--- j:set("https://example.com/", "session=abc; Path=/") --> true
+--- j:header("https://example.com/") --> "session=abc"
+--- ```
+---@param u string the address of the request
+---@return string? header the value of the `Cookie` header
 function Jar:header(u)
   local list = self:cookies(u)
   if #list == 0 then return nil end
@@ -222,22 +285,40 @@ function Jar:header(u)
   return table.concat(parts, "; ")
 end
 
----Forgets every cookie (and the file's, if the jar has one).
+--- Forgets every cookie, and the jar's file too when it has one.
+---
+--- # Examples
+---
+--- ```lua
+--- local j = jar.new()
+--- j:set("https://example.com/", "session=abc; Path=/") --> true
+--- j:clear()
+--- j:header("https://example.com/") --> nil
+--- ```
 function Jar:clear()
   self.list = {}
   save(self)
 end
 
----A cookie jar, in memory, or kept in `opts.file` (persistent cookies
----only; JSON, written atomically with mode 0600).
+--- Returns a cookie jar: in memory, or kept in a file.
 ---
----```lua
----# local client = require("@std.http.client")
----local j = jar.new({file = "cookies.json"})
----local api = client.new({cookies = j})
----```
----@param opts? {file?: string}
----@return std.http.jar
+--- With `opts.file`, the persistent cookies are kept in that file as JSON,
+--- written atomically with mode 0600. Session cookies are kept in memory only.
+---
+--- # Examples
+---
+--- ```lua
+--- local j = jar.new()
+--- j:header("https://example.com/") --> nil
+--- ```
+---
+--- ```lua no-run
+--- # local client = require("@std.http.client")
+--- local j = jar.new({file = "cookies.json"})
+--- local api = client.new({cookies = j})
+--- ```
+---@param opts? {file?: string} the file for the persistent cookies; the jar is in memory when nil
+---@return std.http.jar jar the new jar
 function M.new(opts)
   opts = options.check(opts, { file = true }, "jar.new")
   local self = setmetatable({ list = {} }, Jar)
@@ -262,9 +343,16 @@ function M.new(opts)
   return self
 end
 
----Whether `value` is a cookie jar.
----@param value any
----@return boolean
+--- Returns `true` if `value` is a cookie jar.
+---
+--- # Examples
+---
+--- ```lua
+--- jar.is(jar.new()) --> true
+--- jar.is({}) --> false
+--- ```
+---@param value any the value to check
+---@return boolean is_jar whether `value` is a cookie jar
 function M.is(value)
   return getmetatable(value) == Jar
 end

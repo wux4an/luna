@@ -1,7 +1,40 @@
--- @std.fmt: formatting for humans (internals/specs/std-fmt.md). A
--- `string.format` that takes any value and counts terminal columns, a
--- readable dump of any value (`inspect`), and the small formatters of
--- everyday output.
+-- Formats values for people: a `string.format` that takes any value, a readable dump
+-- of any value, and small formatters for sizes, numbers, ordinals, plurals and tables.
+--
+-- Widths count terminal columns, so Japanese and accented text line up. The formatters
+-- return text and never print, except [`printf`].
+--
+-- # Examples
+--
+-- ```lua
+-- local fmt = require("@std.fmt")
+-- fmt.format("%s has %d items: %v", "cart", 3, {"a", "b"}) --> 'cart has 3 items: {"a", "b"}'
+-- fmt.bytes(1536000) --> "1.5 MiB"
+-- fmt.number(1234567.891, {decimals = 2}) --> "1,234,567.89"
+-- fmt.ordinal(22) --> "22nd"
+-- fmt.plural(3, "file") --> "3 files"
+-- ```
+--
+-- # Topics
+--
+-- ## Formatting
+-- - [`format`]
+-- - [`printf`]
+--
+-- ## Inspecting
+-- - [`inspect`]
+--
+-- ## Sizes and numbers
+-- - [`bytes`]
+-- - [`number`]
+-- - [`ordinal`]
+-- - [`plural`]
+--
+-- ## Tables
+-- - [`table`]
+
+-- Developer notes: a Lua module over @std.int64 (int64 values) and @std.utf8 (widths).
+-- The spec is internals/specs/std-fmt.md.
 local int64 = require("@std.int64")
 local utf8 = require("@std.utf8")
 
@@ -132,18 +165,48 @@ inspect_value = function(v, o, level, path)
   return paint("<" .. kind .. ">", "special", o)
 end
 
---- A readable dump of any value: strings quoted, tables with sorted keys
---- (the list part first), one line when it fits, `<cycle>` for a table
---- already being printed, `{…}` past `opts.depth` (8). Options: `indent`
---- (`"  "`; `false` for one line), `color` (ANSI colors), `max_items` (per
---- table). Never errors and never loops.
+--- Returns a readable dump of `value`: strings quoted, and tables with their keys sorted.
+---
+--- The list part of a table comes first. A table goes on one line when it fits in 72
+--- columns, its indentation counted, and otherwise has one entry per line. A table that is
+--- already being printed is shown as `<cycle>`, and a table nested deeper than `depth` is
+--- shown as `{…}`. It never raises: a `__tostring` that raises is shown as
+--- `<error in __tostring>`.
+---
+--- # Examples
 ---
 --- ```lua
---- print(fmt.inspect({name = "luna", tags = {"lua"}}))  --> {name = "luna", tags = {"lua"}}
+--- fmt.inspect({name = "luna", tags = {"lua"}}) --> '{name = "luna", tags = {"lua"}}'
 --- ```
----@param value any
----@param opts? {depth?: integer, indent?: string|false, color?: boolean, max_items?: integer}
----@return string
+---
+--- With a list, and a key after it:
+---
+--- ```lua
+--- fmt.inspect({1, "two", nil, 4}) --> '{1, "two", [4] = 4}'
+--- ```
+---
+--- A table that contains itself:
+---
+--- ```lua
+--- local t = {}
+--- t.self = t
+--- fmt.inspect(t) --> "{self = <cycle>}"
+--- ```
+---
+--- With a limit on the items of each table:
+---
+--- ```lua
+--- fmt.inspect({1, 2, 3, 4}, {max_items = 2}) --> "{1, 2, …}"
+--- ```
+---
+--- With colors, a number is yellow:
+---
+--- ```lua
+--- fmt.inspect(1, {color = true}) --> "\27[33m1\27[0m"
+--- ```
+---@param value any the value to show
+---@param opts? {depth?: integer, indent?: string|false, color?: boolean, max_items?: integer} `depth` (8) is how many levels to show; `indent` (two spaces) is the indentation, or `false` for one line; `color` (false) adds ANSI colors; `max_items` limits the items of each table
+---@return string text the dump
 function fmt.inspect(value, opts)
   opts = opts or {}
   local o = { depth = opts.depth or 8, color = opts.color, max_items = opts.max_items }
@@ -184,17 +247,41 @@ local function format_int64(v, flags, columns, conversion)
   return pad(text, flags, columns)
 end
 
---- `string.format`, plus: `%s` takes any value (`tostring`), `%v` any value
---- as `fmt.inspect` on one line, `%q` any value as a Lua literal, `%d`,
---- `%x`, `%X` and `%o` take int64; widths and `%s` precision count
---- terminal columns. Errors as `string.format`'s.
+--- Returns `spec` formatted with the values after it, as `string.format` does, and more.
+---
+--- `%s` takes any value, through `tostring`. `%v` takes any value as [`inspect`] writes it on
+--- one line, and `%q` takes any value as a Lua literal. `%d`, `%i`, `%x`, `%X` and `%o` take
+--- int64 values too. Widths and the precision of `%s` count terminal columns. The other
+--- conversions are those of `string.format`.
+---
+--- # Examples
 ---
 --- ```lua
---- fmt.format("%-8s|%v", "日本", {1, 2})  --> "日本    |{1, 2}"
+--- fmt.format("%-8s|%v", "日本", {1, 2}) --> "日本    |{1, 2}"
+--- fmt.format("%.3s", "日本語") --> "日"
+--- fmt.format("%5d|%-5d|", 42, 42) --> "   42|42   |"
 --- ```
----@param spec string
----@param ... any
----@return string
+---
+--- With an int64 value, in hexadecimal:
+---
+--- ```lua
+--- # local int64 = require("@std.int64")
+--- fmt.format("%x", int64(255)) --> "ff"
+--- ```
+---
+--- A value as a Lua literal:
+---
+--- ```lua
+--- fmt.format("%q", "tab") --> '"tab"'
+--- ```
+---
+--- # Raises
+---
+--- Raises if `spec` is not a string, if a conversion has no value, or if a conversion is not
+--- valid.
+---@param spec string the format, with conversions such as `%s` and `%5.2f`
+---@param ... any the values, in the order of the conversions
+---@return string text the formatted text
 function fmt.format(spec, ...)
   check_string(spec, 1, "format")
   local args, count = { ... }, select("#", ...)
@@ -243,14 +330,20 @@ function fmt.format(spec, ...)
   return table.concat(out)
 end
 
---- `fmt.format(spec, ...)` written to stdout.
+--- Writes `fmt.format(spec, ...)` to standard output.
+---
+--- # Examples
 ---
 --- ```lua
 --- # local name, count = "apples", 3
 --- fmt.printf("%-10s %5d\n", name, count)
 --- ```
----@param spec string
----@param ... any
+---
+--- # Raises
+---
+--- Raises as [`format`] does.
+---@param spec string the format, as in [`format`]
+---@param ... any the values, in the order of the conversions
 function fmt.printf(spec, ...)
   io.stdout:write(fmt.format(spec, ...))
 end
@@ -262,15 +355,31 @@ local function trim_zeros(text)
   return text
 end
 
---- A size in bytes for humans: `"1.5 MiB"` (IEC, 1024); `opts.si` for
---- `"1.5 MB"` (1000); `opts.decimals` (1), trailing zeros dropped.
+--- Returns the size `n` in bytes as text for people, such as `1.5 MiB`.
+---
+--- Sizes are powers of 1024, with the IEC units `KiB`, `MiB` and so on. With `si`, they are
+--- powers of 1000, with `kB`, `MB` and so on. Trailing zeros of the decimals are dropped.
+---
+--- # Examples
 ---
 --- ```lua
---- fmt.bytes(1536000)  --> "1.5 MiB"
+--- fmt.bytes(1536000) --> "1.5 MiB"
+--- fmt.bytes(512) --> "512 B"
+--- fmt.bytes(-2048) --> "-2 KiB"
 --- ```
----@param n number
----@param opts? {si?: boolean, decimals?: integer}
----@return string
+---
+--- With powers of 1000:
+---
+--- ```lua
+--- fmt.bytes(1000, {si = true}) --> "1 kB"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `n` is not a number.
+---@param n number the size in bytes
+---@param opts? {si?: boolean, decimals?: integer} `si` (false) uses powers of 1000; `decimals` (1) is how many decimals are written
+---@return string text the size with its unit
 function fmt.bytes(n, opts)
   if type(n) ~= "number" then error("bad argument #1 to 'bytes' (number expected)", 2) end
   opts = opts or {}
@@ -286,15 +395,32 @@ function fmt.bytes(n, opts)
   return sign .. trim_zeros(("%." .. (opts.decimals or 1) .. "f"):format(value)) .. " " .. units[unit]
 end
 
---- A number with thousands separators: `opts.separator` (`","`),
---- `opts.decimal` (`"."`), `opts.decimals` (as needed). int64 values too.
+--- Returns `n` as text with thousands separators, such as `1,234,567`.
+---
+--- An integer is grouped as it is. Without `decimals`, a number keeps the decimals it has.
+--- An int64 value is grouped too.
+---
+--- # Examples
 ---
 --- ```lua
---- fmt.number(1234567.891, {decimals = 2})  --> "1,234,567.89"
+--- fmt.number(1234567) --> "1,234,567"
+--- fmt.number(1234567.891, {decimals = 2}) --> "1,234,567.89"
+--- fmt.number(1234.5, {separator = ".", decimal = ","}) --> "1.234,5"
 --- ```
----@param n number|std.int64.value
----@param opts? {separator?: string, decimal?: string, decimals?: integer}
----@return string
+---
+--- An int64 value:
+---
+--- ```lua
+--- # local int64 = require("@std.int64")
+--- fmt.number(int64("9007199254740993")) --> "9,007,199,254,740,993"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `n` is neither a number nor an int64 value.
+---@param n number|std.int64.value the number to format
+---@param opts? {separator?: string, decimal?: string, decimals?: integer} `separator` (",") groups the digits; `decimal` (".") comes before the decimals; `decimals` is how many decimals are written
+---@return string text the number with its separators
 function fmt.number(n, opts)
   opts = opts or {}
   local text
@@ -312,13 +438,23 @@ function fmt.number(n, opts)
   return sign .. whole .. (fraction ~= "" and (opts.decimal or ".") .. fraction or "")
 end
 
---- An English ordinal: `"1st"`, `"2nd"`, `"3rd"`, `"11th"`, `"22nd"`.
+--- Returns the English ordinal of `n`, such as `1st`, `22nd` or `11th`.
+---
+--- The teens, 11, 12 and 13, take `th` whatever their last digit is.
+---
+--- # Examples
 ---
 --- ```lua
---- fmt.ordinal(23)  --> "23rd"
+--- fmt.ordinal(23) --> "23rd"
+--- fmt.ordinal(11) --> "11th"
+--- fmt.ordinal(101) --> "101st"
 --- ```
----@param n integer
----@return string
+---
+--- # Raises
+---
+--- Raises if `n` is not an integer.
+---@param n integer the integer to write as an ordinal
+---@return string text the ordinal
 function fmt.ordinal(n)
   if type(n) ~= "number" or n ~= math.floor(n) then error("bad argument #1 to 'ordinal' (integer expected)", 2) end
   local last_two, last = math.abs(n) % 100, math.abs(n) % 10
@@ -329,17 +465,26 @@ function fmt.ordinal(n)
   return ("%d%s"):format(n, suffix)
 end
 
---- `n` and the word in singular or plural (English): `plural` defaults to
---- `singular .. "s"`.
+--- Returns `n` and a word after it, in the singular or the plural, for English.
+---
+--- The word is `singular` when `n` is 1. Otherwise it is `plural`, which is `singular` with an
+--- `s` at its end unless another word is given.
+---
+--- # Examples
 ---
 --- ```lua
---- fmt.plural(3, "file")                  --> "3 files"
---- fmt.plural(1, "child", "children")     --> "1 child"
+--- fmt.plural(3, "file") --> "3 files"
+--- fmt.plural(1, "child", "children") --> "1 child"
+--- fmt.plural(2, "box", "boxes") --> "2 boxes"
 --- ```
----@param n number
----@param singular string
----@param plural? string
----@return string
+---
+--- # Raises
+---
+--- Raises if `singular` is not a string.
+---@param n number the count
+---@param singular string the word for one
+---@param plural? string the word for any other count; `singular` with an `s` when nil
+---@return string text the count and the word
 function fmt.plural(n, singular, plural)
   check_string(singular, 2, "plural")
   return number_text(n) .. " " .. (n == 1 and singular or (plural or singular .. "s"))
@@ -350,17 +495,42 @@ local BORDERS = {
   rounded = { top = { "╭", "─", "┬", "╮" }, rule = { "├", "─", "┼", "┤" }, bottom = { "╰", "─", "┴", "╯" }, side = "│" },
 }
 
---- Rows as text with columns aligned by terminal width. `opts.header`
---- (the first row is a header, followed by a rule), `opts.align` (per
---- column: `"left"`, `"right"`, `"center"`), `opts.border` (`"none"`,
---- `"ascii"`, `"rounded"`). Cells go through `tostring`; `nil` is empty.
+--- Returns rows of text, with each column aligned by terminal width.
+---
+--- Each cell goes through `tostring`, and a `nil` cell is empty. The columns are separated
+--- by two spaces, and each line loses its trailing spaces. A border is drawn for `"ascii"`
+--- and `"rounded"`.
+---
+--- # Examples
 ---
 --- ```lua
---- io.write(fmt.table({{"name", "size"}, {"a.txt", "1 KiB"}}, {header = true}))
+--- fmt.table({{"a", "b"}, {"c", "d"}}) --> "a  b\nc  d\n"
 --- ```
----@param rows any[][]
----@param opts? {header?: boolean, align?: ("left"|"right"|"center")[], border?: "none"|"ascii"|"rounded"}
----@return string
+---
+--- With a header, which the rule under it underlines with dashes:
+---
+--- ```lua
+--- fmt.table({{"name", "size"}, {"a.txt", "1 KiB"}}, {header = true}) --> "name   size\n-----  -----\na.txt  1 KiB\n"
+--- ```
+---
+--- With an ASCII border:
+---
+--- ```lua
+--- fmt.table({{"a", "b"}, {"c", "d"}}, {border = "ascii"}) --> "+---+---+\n| a | b |\n| c | d |\n+---+---+\n"
+--- ```
+---
+--- With the second column aligned to the right:
+---
+--- ```lua
+--- fmt.table({{"x", "count"}, {"a", "7"}, {"bb", "120"}}, {header = true, align = {"left", "right"}}) --> "x   count\n--  -----\na       7\nbb    120\n"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `rows` is not a table.
+---@param rows any[][] the rows; each row is a list of cells
+---@param opts? {header?: boolean, align?: ("left"|"right"|"center")[], border?: "none"|"ascii"|"rounded"} `header` (false) puts a rule under the first row; `align` sets each column to `left`, `right` or `center`; `border` (`none`) draws a border
+---@return string text the table, with a line break after each row
 function fmt.table(rows, opts)
   if type(rows) ~= "table" then error("bad argument #1 to 'table' (table expected)", 2) end
   opts = opts or {}

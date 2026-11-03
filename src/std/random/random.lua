@@ -1,38 +1,122 @@
--- @std.random: random numbers (internals/specs/std-random.md). Seedable,
--- reproducible generators (xoshiro256** seeded through SplitMix64: the same
--- seed gives the same sequence on every target) and the system's CSPRNG,
--- with the everyday helpers. A mixed module: the generators are in the
--- native core (src/std/random/native.c, @std.random.native); the helpers
--- here are methods of every generator. `math.random` is left untouched.
+-- Random numbers: generators that repeat their sequence from a seed, the system's
+-- CSPRNG for secrets, and helpers such as [`choice`] and [`shuffle`].
+--
+-- [`new`] makes a generator that gives the same numbers for the same seed, on every
+-- target, which suits simulations and tests. [`secure`] and [`bytes`] read the
+-- system's CSPRNG, for tokens and keys: use them when an attacker must not guess the
+-- numbers. The module functions use a default generator that the system seeds once.
+-- `math.random` is not changed.
+--
+-- # Examples
+--
+-- ```lua
+-- local random = require("@std.random")
+-- random.new(42):int(1, 6) --> 1
+-- random.new(42):float() --> 0.08386297105988216
+-- local token = random.bytes(32)
+-- #token --> 32
+-- ```
+--
+-- # Topics
+--
+-- ## Generators
+-- - [`new`]
+-- - [`secure`]
+--
+-- ## Numbers
+-- - [`float`]
+-- - [`int`]
+-- - [`normal`]
+-- - [`bool`]
+--
+-- ## Choosing
+-- - [`choice`]
+-- - [`weighted`]
+-- - [`shuffle`]
+-- - [`sample`]
+--
+-- ## Bytes and secrets
+-- - [`bytes`]
+-- - [`secure_int`]
+
+-- Developer notes: a mixed module. The generators, their state and getrandom are in the
+-- native core (native.c, @std.random.native). The helpers are Lua methods of every
+-- generator. The spec is internals/specs/std-random.md.
 require("@std.int64") -- int returns int64 for int64 bounds: link it in binaries
 local core = require("@std.random.native")
 
---- A generator: `random.new(seed?)` or `random.secure`. Native methods:
---- `float()` (uniform in [0, 1), 53 bits), `int(a, b)` (uniform in [a, b]
---- without modulo bias; int64 bounds give an int64 of their kind),
---- `bytes(n)` and `seed(seed?)` (not on `random.secure`); the helpers
---- below are written in Lua on top of them.
+--- A random number generator, made by [`new`] or [`secure`].
+---
+--- The methods `float`, `int`, `bytes` and `seed` are native, and the helpers below are
+--- written in Lua on top of them. `seed` is not available on `secure`.
+---
+--- # Examples
 ---
 --- ```lua
 --- local rng = random.new(42)
---- rng:int(1, 6)
+--- rng:int(1, 6) --> 1
+--- rng:choice({"red", "green", "blue"}) --> "red"
 --- ```
 ---@class std.random.generator
+--- Returns a uniform number in [0, 1), from 53 random bits.
+---
+--- # Examples
+---
+--- ```lua
+--- random.new(42):float() --> 0.08386297105988216
+--- ```
 ---@field float fun(self: std.random.generator): number
+--- Returns a uniform integer in [a, b], without modulo bias. Int64 bounds give an int64 value.
+---
+--- # Examples
+---
+--- ```lua
+--- random.new(42):int(1, 6) --> 1
+--- ```
 ---@field int fun(self: std.random.generator, a: integer|std.int64.value, b: integer|std.int64.value): integer|std.int64.value
+--- Returns `n` random bytes from the generator's sequence.
+---
+--- # Examples
+---
+--- ```lua
+--- #random.new(42):bytes(16) --> 16
+--- ```
+---
+--- # Raises
+---
+--- Raises if `n` is not a non-negative integer.
 ---@field bytes fun(self: std.random.generator, n: integer): string
+--- Restarts the sequence from `seed`, or from the system when `seed` is nil, and returns the
+--- generator. It is not available on `random.secure`.
+---
+--- # Examples
+---
+--- ```lua
+--- random.new(1):seed(42):float() --> 0.08386297105988216
+--- ```
+---
+--- # Raises
+---
+--- Raises if `seed` is not a valid seed (see `random.new`), or when called on `random.secure`.
 ---@field seed fun(self: std.random.generator, seed?: integer|std.int64.value|string): std.random.generator
 local methods = core.methods
 
---- `true` with probability `p` (default 0.5).
+--- Returns `true` with probability `p`.
+---
+--- `p` is from 0 to 1; it is 0.5 when nil.
+---
+--- # Examples
 ---
 --- ```lua
---- # local rng = random.new(42)
---- # local players = {"ana", "bo", "cy", "di"}
---- if rng:bool(0.1) then print("rare") end
+--- random.new(42):bool(0.1) --> true
+--- random.new(42):bool(0.05) --> false
 --- ```
----@param p? number
----@return boolean
+---
+--- # Raises
+---
+--- Raises if `p` is not a number from 0 to 1.
+---@param p? number the probability of `true`; 0.5 when nil
+---@return boolean result whether the draw is `true`
 function methods:bool(p)
   if p == nil then p = 0.5 end
   if type(p) ~= "number" or not (p >= 0 and p <= 1) then
@@ -41,49 +125,51 @@ function methods:bool(p)
   return self:float() < p
 end
 
---- A number from a normal distribution (Box–Muller), default mean 0 and
---- standard deviation 1.
+--- Returns a number from a normal distribution, by the Box-Muller method.
+---
+--- The mean is 0 and the standard deviation is 1 when they are nil.
+---
+--- # Examples
 ---
 --- ```lua
---- # local rng = random.new(42)
---- # local players = {"ana", "bo", "cy", "di"}
---- local height = rng:normal(170, 10)
+--- type(random.new(42):normal(170, 10)) --> "number"
 --- ```
----@param mean? number
----@param stdev? number
----@return number
+---@param mean? number the mean; 0 when nil
+---@param stdev? number the standard deviation; 1 when nil
+---@return number value a number from the distribution
 function methods:normal(mean, stdev)
   local u1 = 1 - self:float() -- (0, 1]: log(0) is impossible
   local u2 = self:float()
   return (mean or 0) + (stdev or 1) * math.sqrt(-2 * math.log(u1)) * math.cos(2 * math.pi * u2)
 end
 
---- A random element of `list`, or `nil` when it is empty.
+--- Returns a random element of `list`, or `nil` when `list` is empty.
+---
+--- # Examples
 ---
 --- ```lua
---- # local rng = random.new(42)
---- # local players = {"ana", "bo", "cy", "di"}
---- rng:choice({"red", "green", "blue"})
+--- random.new(42):choice({"red", "green", "blue"}) --> "red"
+--- random.new(42):choice({}) --> nil
 --- ```
 ---@generic T
----@param list T[]
----@return T?
+---@param list T[] the elements to choose from
+---@return T? item the chosen element, or nil when `list` is empty
 function methods:choice(list)
   local n = #list
   if n == 0 then return nil end
   return list[self:int(1, n)]
 end
 
---- Shuffles `list` in place (Fisher–Yates) and returns it.
+--- Shuffles `list` in place with the Fisher-Yates method, and returns it.
+---
+--- # Examples
 ---
 --- ```lua
---- # local rng = random.new(42)
---- # local players = {"ana", "bo", "cy", "di"}
---- local deck = rng:shuffle({1, 2, 3, 4})
+--- random.new(42):shuffle({1, 2, 3, 4}) --> {4, 2, 1, 3}
 --- ```
 ---@generic T
----@param list T[]
----@return T[]
+---@param list T[] the list to shuffle; it is changed
+---@return T[] list the same list, shuffled
 function methods:shuffle(list)
   for i = #list, 2, -1 do
     local j = self:int(1, i)
@@ -92,18 +178,23 @@ function methods:shuffle(list)
   return list
 end
 
---- `k` distinct elements of `list`, in random order (a new list; `list` is
---- not changed).
+--- Returns `k` distinct elements of `list`, in random order, as a new list.
+---
+--- `list` is not changed.
+---
+--- # Examples
 ---
 --- ```lua
---- # local rng = random.new(42)
---- # local players = {"ana", "bo", "cy", "di"}
---- local winners = rng:sample(players, 3)
+--- random.new(42):sample({"ana", "bo", "cy", "di"}, 3) --> {"cy", "bo", "di"}
 --- ```
+---
+--- # Raises
+---
+--- Raises if `k` is not an integer from 0 to the length of `list`.
 ---@generic T
----@param list T[]
----@param k integer
----@return T[]
+---@param list T[] the elements to choose from
+---@param k integer how many elements to take
+---@return T[] elements the `k` elements, in random order
 function methods:sample(list, k)
   local n = #list
   if type(k) ~= "number" or k < 0 or k > n or k ~= math.floor(k) then
@@ -133,18 +224,24 @@ local function sorted_keys(items)
   return keys
 end
 
---- A key of `items` (`{key = weight}`), or an index of a list of weights,
---- picked with probability proportional to its weight. Weights must not be
---- negative and must not all be zero.
+--- Returns a key of `items`, picked with a probability proportional to its weight.
+---
+--- `items` is a table of `{key = weight}`, or a list of weights, in which case the
+--- key is the index. A key with weight 0 is never picked.
+---
+--- # Examples
 ---
 --- ```lua
---- # local rng = random.new(42)
---- # local players = {"ana", "bo", "cy", "di"}
---- rng:weighted({common = 9, rare = 1})  --> "common" 90% of the time
---- rng:weighted({1, 0, 2})               --> 1 or 3 (never 2)
+--- random.new(42):weighted({common = 9, rare = 1}) --> "common"
+--- random.new(42):weighted({1, 0, 2}) --> 1
+--- random.new(42):weighted({0, 0, 1}) --> 3
 --- ```
----@param items table<any, number>
----@return any
+---
+--- # Raises
+---
+--- Raises if a weight is negative or not a number, or if all the weights are zero.
+---@param items table<any, number> the weights, by key, or a list of weights
+---@return any key the key picked, or the index of the weight picked
 function methods:weighted(items)
   local keys, total = sorted_keys(items), 0
   for _, k in ipairs(keys) do
@@ -166,93 +263,175 @@ function methods:weighted(items)
   end
 end
 
+--- The module's table: its functions make and use generators.
 ---@class std.random
 local random = {}
 
---- A new reproducible generator: `seed` is a number, an int64 or a string
---- (hashed); without one it is seeded from the system.
+--- Returns a new generator. It repeats its sequence when `seed` is given.
+---
+--- A seed of the same value gives the same numbers on every target and in every version.
+---
+--- # Examples
 ---
 --- ```lua
 --- local rng = random.new(42)
---- rng:float()  --> 0.08386297105988216, on every target
+--- rng:float() --> 0.08386297105988216
 --- ```
----@param seed? integer|std.int64.value|string
----@return std.random.generator
+---
+--- # Raises
+---
+--- Raises if `seed` is a number that is not an integer within ±2^53, or a value of another
+--- type.
+---@param seed? integer|std.int64.value|string the seed; a string is hashed. Random when nil
+---@return std.random.generator generator the new generator
 function random.new(seed) return core.new(seed) end
 
---- A generator backed by the system's CSPRNG (getrandom): for tokens,
---- keys and anything an attacker must not guess. Same methods; no `seed`.
+--- A generator backed by the system's CSPRNG, for tokens, keys and anything an attacker
+--- must not guess.
+---
+--- It has the same methods as [`new`]'s generators, except `seed`.
+---
+--- # Examples
 ---
 --- ```lua
 --- local pin = random.secure:int(0, 9999)
+--- pin >= 0 and pin <= 9999 --> true
 --- ```
 ---@type std.random.generator
 random.secure = core.secure()
 
 local default = core.new()
 
---- On the module's generator, seeded once from the system:
---- `random.float()`, `int(a, b)`, `bool(p?)`, `normal(mean?, stdev?)`,
---- `choice(list)`, `weighted(items)`, `shuffle(list)`, `sample(list, k)`.
+--- Returns a uniform number in [0, 1) from the module's generator.
+---
+--- The module's generator is seeded once from the system.
+---
+--- # Examples
 ---
 --- ```lua
---- random.int(1, 6)
---- random.choice({"heads", "tails"})
+--- local x = random.float()
+--- x >= 0 and x < 1 --> true
 --- ```
----@return number
+---@return number value a uniform number in [0, 1)
 function random.float() return default:float() end
 
----@param a integer|std.int64.value
----@param b integer|std.int64.value
----@return integer|std.int64.value
+--- Returns a uniform integer in [a, b] from the module's generator, without modulo bias.
+---
+--- # Examples
+---
+--- ```lua
+--- local roll = random.int(1, 6)
+--- roll >= 1 and roll <= 6 --> true
+--- ```
+---@param a integer|std.int64.value the lowest value, included
+---@param b integer|std.int64.value the highest value, included
+---@return integer|std.int64.value value a uniform integer in [a, b]
 function random.int(a, b) return default:int(a, b) end
 
----@param p? number
----@return boolean
+--- Returns `true` with probability `p`, from the module's generator.
+---
+--- # Examples
+---
+--- ```lua
+--- type(random.bool()) --> "boolean"
+--- ```
+---@param p? number the probability of `true`; 0.5 when nil
+---@return boolean result whether the draw is `true`
 function random.bool(p) return default:bool(p) end
 
----@param mean? number
----@param stdev? number
----@return number
+--- Returns a number from a normal distribution, from the module's generator.
+---
+--- # Examples
+---
+--- ```lua
+--- type(random.normal(170, 10)) --> "number"
+--- ```
+---@param mean? number the mean; 0 when nil
+---@param stdev? number the standard deviation; 1 when nil
+---@return number value a number from the distribution
 function random.normal(mean, stdev) return default:normal(mean, stdev) end
 
+--- Returns a random element of `list`, from the module's generator, or `nil` when `list` is
+--- empty.
+---
+--- # Examples
+---
+--- ```lua
+--- random.choice({"heads", "tails"}) ~= nil --> true
+--- random.choice({}) --> nil
+--- ```
 ---@generic T
----@param list T[]
----@return T?
+---@param list T[] the elements to choose from
+---@return T? item the chosen element, or nil when `list` is empty
 function random.choice(list) return default:choice(list) end
 
----@param items table<any, number>
----@return any
+--- Returns a key of `items` picked by weight, from the module's generator.
+---
+--- # Examples
+---
+--- ```lua
+--- random.weighted({only = 1}) --> "only"
+--- ```
+---@param items table<any, number> the weights, by key, or a list of weights
+---@return any key the key picked, or the index of the weight picked
 function random.weighted(items) return default:weighted(items) end
 
+--- Shuffles `list` in place, from the module's generator, and returns it.
+---
+--- # Examples
+---
+--- ```lua
+--- #random.shuffle({1, 2, 3}) --> 3
+--- ```
 ---@generic T
----@param list T[]
----@return T[]
+---@param list T[] the list to shuffle; it is changed
+---@return T[] list the same list, shuffled
 function random.shuffle(list) return default:shuffle(list) end
 
+--- Returns `k` distinct elements of `list`, in random order, from the module's generator.
+---
+--- # Examples
+---
+--- ```lua
+--- #random.sample({1, 2, 3}, 2) --> 2
+--- ```
+---
+--- # Raises
+---
+--- Raises if `k` is not an integer from 0 to the length of `list`.
 ---@generic T
----@param list T[]
----@param k integer
----@return T[]
+---@param list T[] the elements to choose from
+---@param k integer how many elements to take
+---@return T[] elements the `k` elements, in random order
 function random.sample(list, k) return default:sample(list, k) end
 
---- `n` bytes from the system's CSPRNG.
+--- Returns `n` random bytes from the system's CSPRNG.
+---
+--- # Examples
 ---
 --- ```lua
 --- local token = random.bytes(32)
+--- #token --> 32
 --- ```
----@param n integer
----@return string
+---
+--- # Raises
+---
+--- Raises if `n` is not a non-negative integer.
+---@param n integer the number of bytes
+---@return string bytes the random bytes
 function random.bytes(n) return random.secure:bytes(n) end
 
---- A uniform integer in [a, b] from the system's CSPRNG.
+--- Returns a uniform integer in [a, b] from the system's CSPRNG.
+---
+--- # Examples
 ---
 --- ```lua
 --- local code = random.secure_int(100000, 999999)
+--- code >= 100000 and code <= 999999 --> true
 --- ```
----@param a integer|std.int64.value
----@param b integer|std.int64.value
----@return integer|std.int64.value
+---@param a integer|std.int64.value the lowest value, included
+---@param b integer|std.int64.value the highest value, included
+---@return integer|std.int64.value value a uniform integer in [a, b]
 function random.secure_int(a, b) return random.secure:int(a, b) end
 
 return random

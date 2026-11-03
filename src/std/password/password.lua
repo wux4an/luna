@@ -1,7 +1,34 @@
--- @std.password: store passwords correctly (internals/specs/std-password.md).
--- New hashes are Argon2id PHC strings with OWASP's parameters; bcrypt
--- hashes ($2a$, $2b$, $2y$) verify, to migrate old databases. A Lua module
--- over @std.crypto (Argon2id) and its native core (bcrypt, base64).
+-- Stores passwords correctly, with Argon2id, and checks old bcrypt hashes too.
+-- It also tells when a stored hash should be upgraded.
+--
+-- A hash is a PHC string that starts with `$argon2id$`, and it holds its own random
+-- salt. bcrypt hashes from an old database still verify, so the database can be
+-- migrated; the hashes that `hash` makes are always Argon2id. Wrong arguments and unknown options raise.
+-- A malformed stored hash returns `nil, message, code`.
+--
+-- # Examples
+--
+-- ```lua
+-- local password = require("@std.password")
+-- local stored = password.hash("correct horse")
+-- password.verify("correct horse", stored) --> true
+-- password.verify("wrong", stored) --> false
+-- password.needs_rehash(stored) --> false
+-- ```
+--
+-- # Topics
+--
+-- ## Storing a password
+-- - [`hash`]
+--
+-- ## Checking a password
+-- - [`verify`]
+--
+-- ## Upgrading stored hashes
+-- - [`needs_rehash`]
+
+-- (Developer note: a Lua module over @std.crypto (Argon2id is crypto.argon2id) and the
+-- native core @std.crypto.native (bcrypt, base64). The spec is internals/specs/std-password.md.)
 local crypto = require("@std.crypto")
 local core = require("@std.crypto.native")
 
@@ -82,18 +109,36 @@ local function parse(stored, func)
   return { kind = "argon2id", memory = m, iterations = t, parallelism = p, salt = salt, hash = hash }
 end
 
---- An Argon2id hash of `pw` as a PHC string, with a random 16-byte salt and
---- a 32-byte hash. `opts.memory` (KiB, default 19456), `opts.iterations`
---- (2) and `opts.parallelism` (1) follow OWASP's minimum; weaker than 8 MiB
---- or one pass raises.
+--- Returns an Argon2id hash of `pw`, as a PHC string.
+---
+--- The hash holds a random 16-byte salt and a 32-byte digest. The defaults follow the
+--- OWASP minimum: 19 MiB of memory, 2 iterations and 1 lane. `memory` is at least 8192
+--- KiB, `iterations` at least 1, and `parallelism` from 1 to 255. Lower values raise.
+---
+--- # Examples
 ---
 --- ```lua
 --- local stored = password.hash("correct horse")
---- -- "$argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>"
+--- stored:match("^%$argon2id%$v=19%$m=19456,t=2,p=1%$") ~= nil --> true
 --- ```
----@param pw string
----@param opts? {memory?: integer, iterations?: integer, parallelism?: integer}
----@return string
+---
+--- With other costs:
+---
+--- ```lua
+--- local stored = password.hash("correct horse", {memory = 65536, iterations = 3})
+--- stored:match("m=(%d+),t=(%d+),p=(%d+)") --> "65536", "3", "1"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `pw` is not a string, an option is unknown or not an integer, or a cost is below its minimum.
+---
+--- ```lua should-raise
+--- password.hash("correct horse", {memory = 1024})
+--- ```
+---@param pw string the password
+---@param opts? {memory?: integer, iterations?: integer, parallelism?: integer} `memory` (KiB, default 19456), `iterations` (default 2) and `parallelism` (default 1)
+---@return string stored the hash, as a PHC string
 function password.hash(pw, opts)
   check_string(pw, 1, "hash")
   local p = parameters(opts, "hash")
@@ -108,24 +153,41 @@ function password.hash(pw, opts)
     encode(hash))
 end
 
---- Whether `pw` matches `stored`: an Argon2id PHC string or a bcrypt hash
---- (`$2a$`, `$2b$`, `$2y$`; as bcrypt, only the first 72 bytes count).
---- The comparison takes constant time. A malformed or unsupported hash
---- returns `nil, message, "invalid"`.
+--- Returns `true` if `pw` matches `stored`, and `false` if it does not.
+---
+--- `stored` is an Argon2id PHC string (version 19), or a bcrypt hash that starts with
+--- `$2a$`, `$2b$` or `$2y$`. As bcrypt itself does, a bcrypt check uses only the first 72
+--- bytes of the password. The comparison takes the same time wherever the hashes differ.
+---
+--- # Examples
 ---
 --- ```lua
---- # local input = "hunter2"
---- # local stored = password.hash(input)
---- # local user = {password_hash = stored}
---- # local function login() end
---- # local function save() end
---- if password.verify(input, user.password_hash) then login(user) end
+--- local stored = password.hash("correct horse")
+--- password.verify("correct horse", stored) --> true
+--- password.verify("wrong", stored) --> false
 --- ```
----@param pw string
----@param stored string
----@return boolean? ok
----@return string? message
----@return string? code
+---
+--- A bcrypt hash from an old database verifies as well:
+---
+--- ```lua
+--- password.verify("U*U", "$2a$05$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyOeW") --> true
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: `stored` is not a supported hash, or its parameters are out of range.
+---
+--- ```lua
+--- local ok, message, code = password.verify("x", "not a hash")
+--- code --> "invalid"
+--- ```
+---@param pw string the password to check
+---@param stored string the stored hash
+---@return boolean? ok whether `pw` matches `stored`
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function password.verify(pw, stored)
   check_string(pw, 1, "verify")
   check_string(stored, 2, "verify")
@@ -145,26 +207,39 @@ function password.verify(pw, stored)
   return crypto.equal(hash, h.hash)
 end
 
---- Whether `stored` should be replaced by a new `password.hash` (after a
---- successful verify): it is bcrypt, or its parameters are weaker than
---- `opts` (or the defaults), or its salt or hash are shorter than this
---- module makes them. A malformed hash returns `nil, message, "invalid"`.
+--- Returns `true` if `stored` should be hashed again.
+---
+--- It is a bcrypt hash, or its parameters are weaker than `opts`, or its salt or digest is
+--- shorter than this module makes them.
+---
+--- Call it after a successful [`verify`]. When it returns `true`, hash the password
+--- again with [`hash`] and store the result. `opts` defaults to the costs of [`hash`],
+--- and bad options raise, as in [`hash`].
+---
+--- # Examples
 ---
 --- ```lua
---- # local input = "hunter2"
---- # local stored = password.hash(input)
---- # local user = {password_hash = stored}
---- # local function login() end
---- # local function save() end
---- if password.verify(input, stored) and password.needs_rehash(stored) then
----     save(password.hash(input))
---- end
+--- local stored = password.hash("correct horse")
+--- password.needs_rehash(stored) --> false
+--- password.needs_rehash(stored, {iterations = 3}) --> true
 --- ```
----@param stored string
----@param opts? {memory?: integer, iterations?: integer, parallelism?: integer}
----@return boolean? rehash
----@return string? message
----@return string? code
+---
+--- A bcrypt hash always needs a rehash:
+---
+--- ```lua
+--- password.needs_rehash("$2a$05$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyOeW") --> true
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: `stored` is not a supported hash, or its parameters are out of range.
+---@param stored string the stored hash
+---@param opts? {memory?: integer, iterations?: integer, parallelism?: integer} the costs to compare with; the defaults of [`hash`] by default
+---@return boolean? rehash whether `stored` should be replaced
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function password.needs_rehash(stored, opts)
   check_string(stored, 1, "needs_rehash")
   local p = parameters(opts, "needs_rehash")

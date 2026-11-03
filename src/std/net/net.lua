@@ -1,8 +1,39 @@
--- @std.net: TCP, Unix and UDP sockets, DNS, IP addresses and networks
--- (internals/specs/std-net.md). A mixed module: this file is the API; sockets,
--- waits, DNS threads and address conversions are in the native core
--- (src/std/net/native.c, @std.net.native). Calls that wait go through
--- @std.async when the program loaded it, and block otherwise.
+-- Opens TCP, Unix and UDP sockets, and resolves names and addresses.
+--
+-- Every function that can fail returns `nil, message, code`. A call that waits,
+-- such as a read or an accept, lets other tasks run when [`@std.async`] is
+-- loaded, and blocks otherwise. Sockets are in [`tcp`], [`unix`] and [`udp`];
+-- [`ip`] and [`cidr`] hold addresses and networks.
+--
+-- # Examples
+--
+-- ```lua no-run
+-- local server = assert(net.tcp.listen("*", 8080))
+-- local conn = assert(server:accept())
+-- assert(conn:write("hello\n"))
+-- conn:close()
+-- ```
+--
+-- # Topics
+--
+-- ## Sockets
+-- - [`tcp`]
+-- - [`unix`]
+-- - [`udp`]
+--
+-- ## Names
+-- - [`resolve`]
+-- - [`reverse`]
+-- - [`hostname`]
+--
+-- ## Addresses
+-- - [`ip`]
+-- - [`cidr`]
+-- - [`interfaces`]
+
+-- A mixed module: this file is the API; sockets, waits, DNS threads and address
+-- conversions are in the native core (src/std/net/native.c, @std.net.native).
+-- The specification is internals/specs/std-net.md.
 local core = require("@std.net.native")
 
 ---@class std.net
@@ -14,8 +45,20 @@ end
 
 -- Addresses ---------------------------------------------------------------------
 
+--- An IP address, IPv4 or IPv6, as a value. Make one with [`ip`].
+---
+--- Addresses compare with `==` and `<`, and `tostring` writes them in the
+--- canonical form of RFC 5952.
+---
+--- # Examples
+---
+--- ```lua
+--- local ip = assert(net.ip("2001:DB8:0::1"))
+--- tostring(ip) --> "2001:db8::1"
+--- ip.version --> 6
+--- ```
 ---@class std.net.ip
----@field version 4|6
+---@field version 4|6 the address family: `4` or `6`
 ---@field package raw string 4 or 16 bytes
 local IP = {}
 IP.__index = IP
@@ -72,19 +115,34 @@ IP.__lt = function(a, b)
 end
 IP.__le = function(a, b) return not IP.__lt(b, a) end
 
----An IP address from its text: IPv4 (`"10.0.0.1"`), IPv6 (`"2001:db8::1"`)
----or IPv4-mapped IPv6 (`"::ffff:10.0.0.1"`); `nil, message, "invalid"`
----otherwise. Addresses compare with `==` and `<` and print canonically
----(RFC 5952).
+--- Returns the address that a text holds, IPv4 or IPv6.
 ---
----```lua
----local ip = assert(net.ip("2001:DB8:0::1"))
----print(ip, ip.version, ip:is_private())   -- 2001:db8::1   6   false
----```
----@param text string
----@return std.net.ip|nil ip
----@return string? message
----@return string? code
+--- The text is `"10.0.0.1"`, `"2001:db8::1"`, or an IPv4-mapped IPv6 address such
+--- as `"::ffff:10.0.0.1"`.
+---
+--- # Examples
+---
+--- ```lua
+--- local ip = assert(net.ip("2001:DB8:0::1"))
+--- tostring(ip) --> "2001:db8::1"
+--- ip.version --> 6
+--- ip:is_private() --> false
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: the text is not an IP address.
+---
+--- ```lua
+--- local ip, message, code = net.ip("not an address")
+--- code --> "invalid"
+--- ```
+---@param text string the address, in text
+---@return std.net.ip|nil ip the address
+---@return string? message why it failed
+---@return string? code `invalid`, see Errors
 function net.ip(text)
   if type(text) ~= "string" then arg_error(1, "ip", "string", text) end
   local raw = core.pton(text)
@@ -94,8 +152,18 @@ function net.ip(text)
   return new_ip(raw)
 end
 
----The address's bytes: 4 (IPv4) or 16 (IPv6), in network order.
----@return string
+--- Returns the address as its raw bytes, in network order.
+---
+--- There are 4 bytes for IPv4 and 16 for IPv6.
+---
+--- # Examples
+---
+--- ```lua
+--- local ip = assert(net.ip("10.0.0.1"))
+--- #ip:bytes() --> 4
+--- ip:bytes():byte(1) --> 10
+--- ```
+---@return string bytes the 4 or 16 bytes of the address
 function IP:bytes()
   return self.raw
 end
@@ -145,29 +213,69 @@ local function in_ranges(ip, name)
   return false
 end
 
----Whether the address is a loopback one (`127.0.0.0/8`, `::1`).
----@return boolean
+--- Returns `true` if the address is a loopback one: `127.0.0.0/8` or `::1`.
+---
+--- # Examples
+---
+--- ```lua
+--- net.ip("127.0.0.1"):is_loopback() --> true
+--- ```
+---@return boolean loopback whether the address is a loopback one
 function IP:is_loopback() return in_ranges(self, "loopback") end
 
----Whether the address is private (`10/8`, `172.16/12`, `192.168/16`, `fc00::/7`).
----@return boolean
+--- Returns `true` if the address is private: `10/8`, `172.16/12`, `192.168/16` or `fc00::/7`.
+---
+--- # Examples
+---
+--- ```lua
+--- net.ip("192.168.1.1"):is_private() --> true
+--- net.ip("8.8.8.8"):is_private() --> false
+--- ```
+---@return boolean private whether the address is a private one
 function IP:is_private() return in_ranges(self, "private") end
 
----Whether the address is link-local (`169.254/16`, `fe80::/10`).
----@return boolean
+--- Returns `true` if the address is link-local: `169.254/16` or `fe80::/10`.
+---
+--- # Examples
+---
+--- ```lua
+--- net.ip("169.254.10.1"):is_link_local() --> true
+--- ```
+---@return boolean link_local whether the address is a link-local one
 function IP:is_link_local() return in_ranges(self, "link_local") end
 
----Whether the address is a multicast one (`224/4`, `ff00::/8`).
----@return boolean
+--- Returns `true` if the address is a multicast one: `224/4` or `ff00::/8`.
+---
+--- # Examples
+---
+--- ```lua
+--- net.ip("224.0.0.1"):is_multicast() --> true
+--- ```
+---@return boolean multicast whether the address is a multicast one
 function IP:is_multicast() return in_ranges(self, "multicast") end
 
----Whether the address is the unspecified one (`0.0.0.0`, `::`).
----@return boolean
+--- Returns `true` if the address is the unspecified one: `0.0.0.0` or `::`.
+---
+--- # Examples
+---
+--- ```lua
+--- net.ip("0.0.0.0"):is_unspecified() --> true
+--- ```
+---@return boolean unspecified whether the address is the unspecified one
 function IP:is_unspecified() return in_ranges(self, "unspecified") end
 
----Whether the address is reachable on the internet: none of the classes
----above, nor reserved, shared or documentation ranges.
----@return boolean
+--- Returns `true` if the address is reachable on the internet.
+---
+--- An address is not global when it is in one of the classes of the other
+--- `is_*` methods, or in a reserved, shared or documentation range.
+---
+--- # Examples
+---
+--- ```lua
+--- net.ip("8.8.8.8"):is_global() --> true
+--- net.ip("192.168.1.1"):is_global() --> false
+--- ```
+---@return boolean global whether the address is reachable on the internet
 function IP:is_global()
   for _, name in ipairs({ "loopback", "private", "link_local", "multicast", "unspecified", "reserved" }) do
     if in_ranges(self, name) then return false end
@@ -175,10 +283,19 @@ function IP:is_global()
   return true
 end
 
+--- A network of addresses, IPv4 or IPv6, in CIDR notation. Make one with [`cidr`].
+---
+--- # Examples
+---
+--- ```lua
+--- local lan = assert(net.cidr("192.168.7.9/16"))
+--- tostring(lan.network) --> "192.168.0.0"
+--- lan:contains("192.168.4.2") --> true
+--- ```
 ---@class std.net.cidr
----@field network std.net.ip the first address
----@field prefix integer
----@field version 4|6
+---@field network std.net.ip the first address of the network
+---@field prefix integer the prefix length, in bits
+---@field version 4|6 the address family: `4` or `6`
 local CIDR = {}
 CIDR.__index = CIDR
 
@@ -201,18 +318,32 @@ local function with_host_bits(raw, prefix, bit)
   return string.char(unpack(bytes))
 end
 
----A network from its text (`"192.168.0.0/16"`, `"2001:db8::/32"`); host
----bits are cleared (`"192.168.7.9/16"` is `192.168.0.0/16`). `nil, message,
----"invalid"` for anything else.
+--- Returns the network that a text holds, in CIDR notation, or `nil`.
 ---
----```lua
----local lan = assert(net.cidr("192.168.0.0/16"))
----print(lan:contains("192.168.4.2"))   -- true
----```
----@param text string
----@return std.net.cidr|nil network
----@return string? message
----@return string? code
+--- The host bits are cleared: `"192.168.7.9/16"` is the network `192.168.0.0/16`.
+---
+--- # Examples
+---
+--- ```lua
+--- local lan = assert(net.cidr("192.168.0.0/16"))
+--- lan:contains("192.168.4.2") --> true
+--- lan:contains("10.0.0.1") --> false
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: the text is not a network, such as `"192.168.0.0/33"`.
+---
+--- ```lua
+--- local lan, message, code = net.cidr("192.168.0.0/33")
+--- code --> "invalid"
+--- ```
+---@param text string the network, such as `192.168.0.0/16` or `2001:db8::/32`
+---@return std.net.cidr|nil network the network
+---@return string? message why it failed
+---@return string? code `invalid`, see Errors
 function net.cidr(text)
   if type(text) ~= "string" then arg_error(1, "cidr", "string", text) end
   local address, bits = text:match("^([^/]+)/(%d+)$")
@@ -226,10 +357,19 @@ function net.cidr(text)
   return cidr
 end
 
----Whether the network holds the address (an `ip` or its text); an address
----of the other version never is.
----@param ip std.net.ip|string
----@return boolean
+--- Returns `true` if the network holds an address.
+---
+--- An address of the other version is never in the network.
+---
+--- # Examples
+---
+--- ```lua
+--- local lan = assert(net.cidr("192.168.0.0/16"))
+--- lan:contains("192.168.4.2") --> true
+--- lan:contains(net.ip("2001:db8::1")) --> false
+--- ```
+---@param ip std.net.ip|string the address, as an `ip` or its text
+---@return boolean contained whether the network holds the address
 function CIDR:contains(ip)
   if type(ip) == "string" then
     local parsed = net.ip(ip)
@@ -240,8 +380,19 @@ function CIDR:contains(ip)
   return #ip.raw == #self.network.raw and in_prefix(ip.raw, self.network.raw, self.prefix)
 end
 
----The IPv4 network's broadcast address (its last one).
----@return std.net.ip
+--- Returns the broadcast address of an IPv4 network: its last address.
+---
+--- # Examples
+---
+--- ```lua
+--- local lan = assert(net.cidr("192.168.7.9/16"))
+--- tostring(lan:broadcast()) --> "192.168.255.255"
+--- ```
+---
+--- # Raises
+---
+--- Raises for an IPv6 network, which has no broadcast address.
+---@return std.net.ip broadcast the last address of the network
 function CIDR:broadcast()
   if self.version ~= 4 then error("net.cidr: IPv6 networks have no broadcast address", 2) end
   return new_ip(with_host_bits(self.network.raw, self.prefix, 1))
@@ -306,19 +457,42 @@ local function run_lookup(lookup, timeout, func)
   return lookup:result()
 end
 
----The addresses of a name, as text (IPv6 first, as the system orders
----them), or `nil, message, code` (`not_found`, `unreachable`, `timeout`,
----`invalid`). The system's resolver answers (`/etc/hosts`,
----`/etc/resolv.conf`); a literal address is returned as it is.
+--- Returns the addresses of a name, as text, or `nil`.
 ---
----```lua
----for _, address in ipairs(assert(net.resolve("example.com"))) do print(address) end
----```
----@param host string
----@param opts? {family?: "ipv4"|"ipv6", timeout?: number}
----@return string[]|nil addresses
----@return string? message
----@return string? code
+--- A literal address is returned as it is. For a name, the system's resolver
+--- answers from `/etc/hosts` and `/etc/resolv.conf`. IPv6 addresses come first,
+--- in the order the system gives.
+---
+--- # Examples
+---
+--- ```lua
+--- net.resolve("127.0.0.1")[1] --> "127.0.0.1"
+--- ```
+---
+--- With a name, which asks the system's resolver:
+---
+--- ```lua no-run
+--- for _, address in ipairs(assert(net.resolve("example.com"))) do print(address) end
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: the name has no address.
+--- - `unreachable`: the resolver cannot be reached.
+--- - `timeout`: `opts.timeout` ran out.
+--- - `invalid`: the host is neither a name nor an address.
+---
+--- ```lua no-run
+--- local addresses, message, code = net.resolve("no-such-host.invalid")
+--- local kind = code --> "not_found"
+--- ```
+---@param host string a name or a literal address
+---@param opts? {family?: "ipv4"|"ipv6", timeout?: number} the family to keep, and the seconds to wait
+---@return string[]|nil addresses the addresses, as text
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function net.resolve(host, opts)
   if type(host) ~= "string" then arg_error(1, "resolve", "string", host) end
   opts = opts or {}
@@ -354,16 +528,26 @@ function net.resolve(host, opts)
   return addresses
 end
 
----The name of an address (reverse DNS), or `nil, message, code`.
+--- Returns the name of an address (reverse DNS), or `nil`.
 ---
----```lua
----print(net.reverse("127.0.0.1"))   -- localhost
----```
----@param ip std.net.ip|string
----@param opts? {timeout?: number}
----@return string|nil name
----@return string? message
----@return string? code
+--- The system's resolver answers, so the name of `127.0.0.1` depends on
+--- `/etc/hosts`.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- assert(net.reverse("127.0.0.1")) --> "localhost"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the address has no name, with a code as
+--- [`resolve`] gives them.
+---@param ip std.net.ip|string the address, as an `ip` or its text
+---@param opts? {timeout?: number} the seconds to wait
+---@return string|nil name the name of the address
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function net.reverse(ip, opts)
   opts = opts or {}
   local timeout = check_timeout(opts, "reverse")
@@ -383,8 +567,14 @@ function net.reverse(ip, opts)
   return name, message, code
 end
 
----This machine's name.
----@return string
+--- Returns the name of this machine.
+---
+--- # Examples
+---
+--- ```lua
+--- type(net.hostname()) --> "string"
+--- ```
+---@return string name the host name of this machine
 function net.hostname()
   return assert(core.hostname())
 end
@@ -458,8 +648,25 @@ local function address_of(self, which)
   return host_text(raw), port
 end
 
----A connection (TCP or a Unix stream): buffered reads, writes that send
----everything, and every wait bounded by `opts.timeout` (seconds).
+--- A connection over TCP or a Unix stream: buffered reads, writes that send
+--- everything, and waits that a `timeout` bounds.
+---
+--- The reads take what has arrived, so a method returns as soon as it has
+--- something. A `timeout` is in seconds, and it bounds the whole call.
+---
+--- # Examples
+---
+--- ```lua
+--- # local server = assert(net.tcp.listen("127.0.0.1", 0))
+--- # local _, port = server:address()
+--- # local client = assert(net.tcp.connect("127.0.0.1", port))
+--- client:write("ping\n")
+--- local peer = assert(server:accept())
+--- peer:read_line() --> "ping"
+--- client:close()
+--- peer:close()
+--- server:close()
+--- ```
 ---@class std.net.conn
 ---@field package sock any the core's socket
 ---@field package kind "tcp"|"unix"
@@ -571,13 +778,31 @@ local function check_max(opts, func, default)
   return max
 end
 
----Up to `n` bytes (65536 by default): what has arrived, waiting for at
----least one; `nil` at the end, or `nil, message, code`.
----@param n? integer
----@param opts? {timeout?: number}
----@return string|nil data
----@return string? message
----@return string? code
+--- Returns up to `n` bytes: what has arrived, waiting for at least one byte.
+---
+--- It returns `nil` at the end of the data. Without `n`, it reads up to 65536
+--- bytes.
+---
+--- # Examples
+---
+--- ```lua
+--- # local server = assert(net.tcp.listen("127.0.0.1", 0))
+--- # local _, port = server:address()
+--- # local client = assert(net.tcp.connect("127.0.0.1", port))
+--- # local peer = assert(server:accept())
+--- client:write("hello")
+--- peer:read(5) --> "hello"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the read fails, for example with `timeout`
+--- when `opts.timeout` runs out.
+---@param n? integer the most bytes to return; 65536 when nil
+---@param opts? {timeout?: number} the seconds to wait; no limit when nil
+---@return string|nil data the bytes read, or `nil` at the end
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function Conn:read(n, opts)
   n = n or READ_SIZE
   check_size(n, 1, "read", 1)
@@ -590,12 +815,29 @@ function Conn:read(n, opts)
   return take(self, math.min(n, available(self)))
 end
 
----Exactly `n` bytes; `nil, message, "closed"` if the peer ends first.
----@param n integer
----@param opts? {timeout?: number}
----@return string|nil data
----@return string? message
----@return string? code
+--- Returns exactly `n` bytes, waiting for them.
+---
+--- # Examples
+---
+--- ```lua
+--- # local server = assert(net.tcp.listen("127.0.0.1", 0))
+--- # local _, port = server:address()
+--- # local client = assert(net.tcp.connect("127.0.0.1", port))
+--- # local peer = assert(server:accept())
+--- client:write("hello world")
+--- peer:read_exact(5) --> "hello"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `closed`: the peer ended before `n` bytes arrived.
+---@param n integer the number of bytes
+---@param opts? {timeout?: number} the seconds to wait; no limit when nil
+---@return string|nil data exactly `n` bytes
+---@return string? message why it failed
+---@return string? code `closed`, see Errors
 function Conn:read_exact(n, opts)
   check_size(n, 1, "read_exact", 0)
   local deadline = deadline_of(opts or {}, "read_exact")
@@ -607,13 +849,33 @@ function Conn:read_exact(n, opts)
   return take(self, n)
 end
 
----The next line without `"\n"` or `"\r\n"` (the last one may lack it);
----`nil` at the end; `"too_long"` past `opts.max` bytes (64 KiB): the
----connection is then in the middle of a line, close it.
----@param opts? {timeout?: number, max?: integer}
----@return string|nil line
----@return string? message
----@return string? code
+--- Returns the next line, without its `"\n"` or `"\r\n"`.
+---
+--- The last line may lack its end. The result is `nil` at the end of the data.
+--- A line longer than `opts.max` bytes (64 KiB by default) is refused with
+--- `too_long`, and then the connection is in the middle of a line: close it.
+---
+--- # Examples
+---
+--- ```lua
+--- # local server = assert(net.tcp.listen("127.0.0.1", 0))
+--- # local _, port = server:address()
+--- # local client = assert(net.tcp.connect("127.0.0.1", port))
+--- # local peer = assert(server:accept())
+--- client:write("one\r\ntwo\n")
+--- peer:read_line() --> "one"
+--- peer:read_line() --> "two"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `too_long`: the line is longer than `opts.max`.
+---@param opts? {timeout?: number, max?: integer} the seconds to wait, and the longest line in bytes
+---@return string|nil line the line, or `nil` at the end of the data
+---@return string? message why it failed
+---@return string? code `too_long`, see Errors
 function Conn:read_line(opts)
   opts = opts or {}
   local max = check_max(opts, "read_line", LINE_MAX)
@@ -643,12 +905,29 @@ function Conn:read_line(opts)
   end
 end
 
----Everything until the peer closes; `"too_long"` past `opts.max` bytes
----(64 MiB).
----@param opts? {timeout?: number, max?: integer}
----@return string|nil data
----@return string? message
----@return string? code
+--- Returns everything until the peer closes the connection.
+---
+--- # Examples
+---
+--- ```lua
+--- # local server = assert(net.tcp.listen("127.0.0.1", 0))
+--- # local _, port = server:address()
+--- # local client = assert(net.tcp.connect("127.0.0.1", port))
+--- # local peer = assert(server:accept())
+--- client:write("tail")
+--- client:close()
+--- peer:read_all() --> "tail"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `too_long`: the data is longer than `opts.max`, which is 64 MiB by default.
+---@param opts? {timeout?: number, max?: integer} the seconds to wait, and the most bytes to keep
+---@return string|nil data everything the peer sent
+---@return string? message why it failed
+---@return string? code `too_long`, see Errors
 function Conn:read_all(opts)
   opts = opts or {}
   local max = check_max(opts, "read_all", ALL_MAX)
@@ -668,15 +947,26 @@ function Conn:read_all(opts)
   end
 end
 
----An iterator of lines (as `read_line`), raising on errors. In a task call
----it by hand: Lua 5.1 cannot wait inside a `for` iterator.
+--- Returns an iterator over the lines, as [`read_line`] reads them.
 ---
----```lua no-run
----# local conn ---@type any
----for line in conn:lines() do print(line) end
----```
----@param opts? {timeout?: number, max?: integer}
----@return fun(): string?
+--- The iterator raises on an error, instead of returning it. In a task, call
+--- it by hand: Lua 5.1 cannot wait inside a `for` iterator.
+---
+--- # Examples
+---
+--- ```lua
+--- # local server = assert(net.tcp.listen("127.0.0.1", 0))
+--- # local _, port = server:address()
+--- # local client = assert(net.tcp.connect("127.0.0.1", port))
+--- # local peer = assert(server:accept())
+--- client:write("a\nb\n")
+--- client:close()
+--- local lines = {}
+--- for line in peer:lines() do lines[#lines + 1] = line end
+--- table.concat(lines, ",") --> "a,b"
+--- ```
+---@param opts? {timeout?: number, max?: integer} the seconds to wait for each line, and the longest line in bytes
+---@return fun(): string? next a function that returns the next line, or `nil` at the end
 function Conn:lines(opts)
   return function()
     local line, message = self:read_line(opts)
@@ -704,14 +994,34 @@ local function write(self, data, deadline)
   return true
 end
 
----Sends all of `data`: `true`, or `nil, message, code` (`closed`, `reset`,
----`timeout`…). Never raises SIGPIPE. Writes of several tasks go one after
----the other.
----@param data string
----@param opts? {timeout?: number}
----@return true|nil sent
----@return string? message
----@return string? code
+--- Sends all of `data`, waiting until the socket takes it.
+---
+--- Writes of several tasks go one after the other, never mixed. A broken
+--- connection never raises SIGPIPE.
+---
+--- # Examples
+---
+--- ```lua
+--- # local server = assert(net.tcp.listen("127.0.0.1", 0))
+--- # local _, port = server:address()
+--- # local client = assert(net.tcp.connect("127.0.0.1", port))
+--- # local peer = assert(server:accept())
+--- client:write("hello\n") --> true
+--- peer:read_line() --> "hello"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `closed`: the connection is closed.
+--- - `reset`: the peer closed the connection.
+--- - `timeout`: `opts.timeout` ran out before all of `data` was sent.
+---@param data string the bytes to send
+---@param opts? {timeout?: number} the seconds to wait; no limit when nil
+---@return true|nil sent `true` when all of `data` was sent
+---@return string? message why it failed
+---@return string? code `closed`, `reset` or `timeout`, see Errors
 function Conn:write(data, opts)
   if type(data) ~= "string" then arg_error(1, "write", "string", data) end
   local deadline = deadline_of(opts or {}, "write")
@@ -719,6 +1029,7 @@ function Conn:write(data, opts)
   -- wait for the turn counts in the timeout.
   local async = package.loaded["@std.async"]
   if not async then return write(self, data, deadline) end
+  ---@private
   self.write_lock = self.write_lock or async.mutex()
   local lock = self.write_lock
   if deadline then
@@ -734,42 +1045,106 @@ function Conn:write(data, opts)
   return r[2], r[3], r[4]
 end
 
----Half-closes the connection: `"write"` (the peer reads the end),
----`"read"` or `"both"`.
----@param how "read"|"write"|"both"
----@return true|nil done
----@return string? message
----@return string? code
+--- Shuts down one or both directions of the connection.
+---
+--- `"write"` ends what this end sends, so the peer reads to the end of the
+--- data. `"read"` stops this end from reading, and `"both"` does both. The
+--- connection stays open until [`close`].
+---
+--- # Examples
+---
+--- ```lua
+--- # local server = assert(net.tcp.listen("127.0.0.1", 0))
+--- # local _, port = server:address()
+--- # local client = assert(net.tcp.connect("127.0.0.1", port))
+--- # local peer = assert(server:accept())
+--- client:write("request")
+--- client:shutdown("write") --> true
+--- peer:read_all() --> "request"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the socket cannot be shut down.
+---@param how "read"|"write"|"both" the direction to shut down
+---@return true|nil done `true` when the shutdown is done
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function Conn:shutdown(how)
   local ok, message, code = self.sock:shutdown(how)
   if not ok then return failed("shutdown", message, code, self.api) end
   return true
 end
 
----Closes the connection (again: nothing); a task waiting on it gets
----`"closed"`.
+--- Closes the connection. Closing it again does nothing.
+---
+--- A task that waits on the connection gets `closed`.
+---
+--- # Examples
+---
+--- ```lua
+--- # local server = assert(net.tcp.listen("127.0.0.1", 0))
+--- # local _, port = server:address()
+--- # local client = assert(net.tcp.connect("127.0.0.1", port))
+--- client:close()
+--- client:close() -- again: nothing
+--- ```
 function Conn:close()
   close_socket(self)
 end
 
----This end's address: host and port (a Unix connection: its path).
----@return string|nil host
----@return integer|string? port
+--- Returns this end's address: the host and the port, or the path of a Unix
+--- connection.
+---
+--- # Examples
+---
+--- ```lua
+--- # local server = assert(net.tcp.listen("127.0.0.1", 0))
+--- # local _, port = server:address()
+--- # local client = assert(net.tcp.connect("127.0.0.1", port))
+--- client:local_address() --> "127.0.0.1"
+--- ```
+---@return string|nil host the host, or `nil` when the address cannot be read
+---@return integer|string? port the port, or the path of a Unix connection; a message when `host` is `nil`
 function Conn:local_address() return address_of(self, "local") end
 
----The peer's address: host and port (a Unix connection: its path).
----@return string|nil host
----@return integer|string? port
+--- Returns the peer's address: the host and the port, or the path of a Unix
+--- connection.
+---
+--- # Examples
+---
+--- ```lua
+--- # local server = assert(net.tcp.listen("127.0.0.1", 0))
+--- # local _, port = server:address()
+--- # local client = assert(net.tcp.connect("127.0.0.1", port))
+--- # local peer = assert(server:accept())
+--- peer:remote_address() --> "127.0.0.1"
+--- ```
+---@return string|nil host the peer's host, or `nil` when the address cannot be read
+---@return integer|string? port the peer's port, or the path of a Unix connection; a message when `host` is `nil`
 function Conn:remote_address() return address_of(self, "remote") end
 
 local CONN_OPTIONS = { nodelay = true, keepalive = true, linger = true }
 
----Sets options: `nodelay` (boolean), `keepalive` (seconds or `false`),
----`linger` (seconds or `false`).
----@param opts {nodelay?: boolean, keepalive?: number|false, linger?: number|false}
----@return true|nil done
----@return string? message
----@return string? code
+--- Sets socket options: `nodelay`, `keepalive` and `linger`.
+---
+--- `nodelay` (a boolean) turns off Nagle's algorithm, so small writes leave at
+--- once. `keepalive` (seconds, or `false` to turn it off) probes an idle
+--- connection. `linger` (seconds, or `false`) sets how a close waits for unsent
+--- data.
+---
+--- # Examples
+---
+--- ```lua
+--- # local server = assert(net.tcp.listen("127.0.0.1", 0))
+--- # local _, port = server:address()
+--- # local client = assert(net.tcp.connect("127.0.0.1", port))
+--- client:set({nodelay = true}) --> true
+--- ```
+---@param opts {nodelay?: boolean, keepalive?: number|false, linger?: number|false} the options to set
+---@return true|nil done `true` when the options are set
+---@return string? message why it failed
+---@return string? code a stable code, see [`write`]
 function Conn:set(opts)
   if type(opts) ~= "table" then arg_error(1, "set", "table", opts) end
   for name, value in pairs(opts) do
@@ -780,27 +1155,44 @@ function Conn:set(opts)
   return true
 end
 
----The descriptor, for modules that wrap a connection (@std.tls).
----@return integer
+--- Returns the descriptor of the socket.
+---
+--- It is for modules that wrap a connection, such as [`@std.tls`]. Other code
+--- closes the connection with `conn:close()`, not with this descriptor.
+---
+--- # Examples
+---
+--- ```lua
+--- # local server = assert(net.tcp.listen("127.0.0.1", 0))
+--- # local _, port = server:address()
+--- # local client = assert(net.tcp.connect("127.0.0.1", port))
+--- type(client:fd()) --> "number"
+--- ```
+---@return integer fd the descriptor
 function Conn:fd() return self.sock:fd() end
 
 -- For @std.tls only (not part of the API): its connections are net
--- connections over a transport, so the two cannot read differently.
----@package
+-- connections over a transport, so the two cannot read differently. The name
+-- starts with an underscore, which keeps the table out of the docs.
 net._internal = {
   -- A connection over `transport` (see new_conn), its messages from `api`.
+  ---@package
   conn = function(transport, kind, api) return new_conn(transport, kind, api) end,
   -- The methods of every connection, to extend.
+  ---@package
   Conn = Conn,
   -- Waits until `conn`'s descriptor is ready for `mode` ("r" | "w"), up to
   -- `deadline` (of now()): true, or nil, message, code ("closed" if the
   -- connection is closed meanwhile, "timeout").
+  ---@package
   wait = function(conn, mode, deadline, func) return socket_wait(conn, mode, deadline, func) end,
+  ---@package
   now = core.now,
   -- Takes the socket of `conn` away to wrap it: the connection is then
   -- closed for its own methods. Refused while a task waits on it, and
   -- while bytes it received are unread: they came before the wrapping
   -- (a peer must not slip them in ahead of the handshake).
+  ---@package
   take = function(conn, func)
     if getmetatable(conn) ~= Conn then return nil, func .. ": a connection of @std.net expected", "invalid" end
     if conn.closed then return closed_error(func:match("%.(.*)$"), func:match("^(.-)%.")) end
@@ -811,7 +1203,17 @@ net._internal = {
   end,
 }
 
----A server: `accept` gives the next connection.
+--- A listening server: [`accept`] gives the next connection.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local server = assert(net.tcp.listen("127.0.0.1", 8080))
+--- local conn = assert(server:accept())
+--- assert(conn:write("hello\n"))
+--- conn:close()
+--- server:close()
+--- ```
 ---@class std.net.server
 ---@field package sock any the core's socket
 ---@field package kind "tcp"|"unix"
@@ -821,12 +1223,29 @@ net._internal = {
 local Server = {}
 Server.__index = Server
 
----The next connection, waiting for it; `nil, message, code`
----(`"closed"` once the server is closed).
----@param opts? {timeout?: number}
----@return std.net.conn|nil conn
----@return string? message
----@return string? code
+--- Waits for the next connection, and returns it.
+---
+--- # Examples
+---
+--- ```lua
+--- # local server = assert(net.tcp.listen("127.0.0.1", 0))
+--- # local _, port = server:address()
+--- # local client = assert(net.tcp.connect("127.0.0.1", port))
+--- local conn = assert(server:accept())
+--- conn:remote_address() --> "127.0.0.1"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `closed`: the server is closed. A task that waits here gets it when
+---   [`close`] runs.
+--- - `timeout`: `opts.timeout` ran out before a client came.
+---@param opts? {timeout?: number} the seconds to wait; no limit when nil
+---@return std.net.conn|nil conn the connection to the client
+---@return string? message why it failed
+---@return string? code `closed` or `timeout`, see Errors
 function Server:accept(opts)
   local deadline = deadline_of(opts or {}, "accept")
   while true do
@@ -845,24 +1264,58 @@ function Server:accept(opts)
   end
 end
 
----The address bound: host and port (port 0 asked for any), or the path.
----@return string|nil host
----@return integer|string? port
+--- Returns the address that the server is bound to: the host and the port, or
+--- the path of a Unix server.
+---
+--- The port is the one that was asked for, or the one the system chose when 0
+--- was asked.
+---
+--- # Examples
+---
+--- ```lua
+--- local server = assert(net.tcp.listen("127.0.0.1", 0))
+--- local host, port = server:address()
+--- host --> "127.0.0.1"
+--- server:close()
+--- ```
+---@return string|nil host the host, or `nil` when the address cannot be read
+---@return integer|string? port the port, or the path of a Unix server; a message when `host` is `nil`
 function Server:address() return address_of(self, "local") end
 
----Stops listening (again: nothing); a task waiting in `accept` gets
----`"closed"`.
+--- Stops listening. Closing it again does nothing.
+---
+--- A task that waits in `server:accept` gets `closed`.
+---
+--- # Examples
+---
+--- ```lua
+--- local server = assert(net.tcp.listen("127.0.0.1", 0))
+--- server:close()
+--- server:accept() --> nil
+--- ```
 function Server:close()
   close_socket(self)
   remove_socket_file(self)
 end
 
----The descriptor.
----@return integer
+--- Returns the descriptor of the listening socket.
+---
+--- It is for modules that wrap a server, such as [`@std.tls`]. Other code
+--- stops the server with `server:close()`, not with this descriptor.
+---
+--- # Examples
+---
+--- ```lua
+--- local server = assert(net.tcp.listen("127.0.0.1", 0))
+--- type(server:fd()) --> "number"
+--- server:close()
+--- ```
+---@return integer fd the descriptor
 function Server:fd() return self.sock:fd() end
 
 -- TCP ---------------------------------------------------------------------------
 
+--- The TCP functions: clients, servers, and servers that a process inherited.
 net.tcp = {}
 
 local function check_port(port, n, func, lowest)
@@ -941,20 +1394,46 @@ local function happy_eyeballs(order, port, deadline, attempts)
   end
 end
 
----Connects to `host` (a name or an address) on `port`. A name's addresses
----are tried as RFC 8305 says (happy eyeballs); `opts.timeout` bounds the
----whole of it, DNS included. `nil, message, code` (`refused`, `timeout`,
----`not_found`, `unreachable`, `invalid`…).
+--- Connects to a host and a port, and returns the connection.
 ---
----```lua no-run
----local conn = assert(net.tcp.connect("example.com", 80, {timeout = 5}))
----```
----@param host string
----@param port integer
----@param opts? {timeout?: number, nodelay?: boolean, keepalive?: number|false}
----@return std.net.conn|nil conn
----@return string? message
----@return string? code
+--- A name's addresses are tried as RFC 8305 says (happy eyeballs). `opts.timeout`
+--- bounds the whole call, DNS included.
+---
+--- # Examples
+---
+--- ```lua
+--- # local server = assert(net.tcp.listen("127.0.0.1", 0))
+--- # local _, port = server:address()
+--- local conn = assert(net.tcp.connect("127.0.0.1", port, {timeout = 5}))
+--- conn:remote_address() --> "127.0.0.1"
+--- ```
+---
+--- With a name, the system's resolver finds the address:
+---
+--- ```lua no-run
+--- local conn = assert(net.tcp.connect("example.com", 80, {timeout = 5}))
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `refused`: nothing listens on the port.
+--- - `timeout`: `opts.timeout` ran out.
+--- - `not_found`: the name has no address.
+--- - `unreachable`: there is no route to the host.
+--- - `invalid`: the host is neither a name nor an address.
+---
+--- ```lua
+--- local conn, message, code = net.tcp.connect("127.0.0.1", 1)
+--- code --> "refused"
+--- ```
+---@param host string a name or an address
+---@param port integer the port number
+---@param opts? {timeout?: number, nodelay?: boolean, keepalive?: number|false} the seconds to wait, and the socket options to set
+---@return std.net.conn|nil conn the connection
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function net.tcp.connect(host, port, opts)
   if type(host) ~= "string" then arg_error(1, "connect", "string", host) end
   check_port(port, 2, "connect", 1)
@@ -997,20 +1476,45 @@ function net.tcp.connect(host, port, opts)
   return conn
 end
 
----Listens on `host` (`"*"`: every interface, both families when the system
----has IPv6) and `port` (0: any; `server:address()` says which). Options:
----`backlog` (128), `reuse_port`, `v6_only`.
+--- Listens on a host and a port, and returns the server.
 ---
----```lua no-run
----local server = assert(net.tcp.listen("*", 8080))
----local conn = assert(server:accept())
----```
----@param host string
----@param port integer
----@param opts? {backlog?: integer, reuse_port?: boolean, v6_only?: boolean}
----@return std.net.server|nil server
----@return string? message
----@return string? code
+--- `"*"` as the host listens on every interface, on both families when the
+--- system has IPv6. Port 0 asks the system for any free port, and
+--- [`server:address`] says which one it chose. The options are `backlog` (128
+--- by default), `reuse_port` and `v6_only`.
+---
+--- # Examples
+---
+--- ```lua
+--- local server = assert(net.tcp.listen("127.0.0.1", 0))
+--- local _, port = server:address()
+--- port > 0 --> true
+--- server:close()
+--- ```
+---
+--- ```lua no-run
+--- local server = assert(net.tcp.listen("*", 8080))
+--- local conn = assert(server:accept())
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `address_in_use`: the port is taken by another socket.
+---
+--- ```lua
+--- # local first = assert(net.tcp.listen("127.0.0.1", 0))
+--- # local _, port = first:address()
+--- local second, message, code = net.tcp.listen("127.0.0.1", port)
+--- code --> "address_in_use"
+--- ```
+---@param host string the address to listen on, or `*` for every interface
+---@param port integer the port number, or 0 for any free port
+---@param opts? {backlog?: integer, reuse_port?: boolean, v6_only?: boolean} the pending connections allowed (128 by default), and the socket options
+---@return std.net.server|nil server the listening server
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function net.tcp.listen(host, port, opts)
   if type(host) ~= "string" then arg_error(1, "listen", "string", host) end
   check_port(port, 2, "listen", 0)
@@ -1059,17 +1563,27 @@ local function from_fd(kind, fd, func)
   return (setmetatable({ sock = sock, kind = kind }, Server))
 end
 
----A TCP server over a listening socket this process inherited (from a
----supervisor's `process.spawn({files = …})`, or systemd's LISTEN_FDS, which
----start at 3). The server owns it from then on.
+--- Returns a TCP server over a listening socket that this process inherited.
 ---
----```lua no-run
----local server = assert(net.tcp.from_fd(3))
----```
----@param fd integer
----@return std.net.server?
----@return string?
----@return string?
+--- The socket comes from a supervisor, such as a `process.spawn` with `files`,
+--- or from systemd's `LISTEN_FDS`, which start at 3. The server owns the
+--- socket from then on.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local server = assert(net.tcp.from_fd(3))
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: the descriptor is not a listening socket.
+---@param fd integer the descriptor of the listening socket
+---@return std.net.server? server the server over the socket
+---@return string? message why it failed
+---@return string? code `invalid`, see Errors
 function net.tcp.from_fd(fd)
   return from_fd("tcp", fd, "tcp.from_fd")
 end
@@ -1078,7 +1592,19 @@ end
 
 local DATAGRAM_MAX = 64 * 1024
 
----A datagram socket (UDP or Unix): one message per send, one per receive.
+--- A datagram socket over UDP or a Unix socket: one message per send, one per receive.
+---
+--- # Examples
+---
+--- ```lua
+--- local receiver = assert(net.udp.bind("127.0.0.1", 0))
+--- local _, port = receiver:address()
+--- local sender = assert(net.udp.connect("127.0.0.1", port))
+--- sender:send("ping") --> true
+--- local data, host = receiver:receive_from()
+--- data --> "ping"
+--- host --> "127.0.0.1"
+--- ```
 ---@class std.net.datagram
 ---@field package sock any the core's socket
 ---@field package kind "udp"|"unix"
@@ -1139,15 +1665,32 @@ local function send_datagram(self, data, func, deadline, a, b)
   end
 end
 
----Sends one datagram to a peer: `(data, path)` on a Unix socket, `(data,
----host, port)` on UDP. `true`, or `nil, message, code`.
----@param data string
----@param host string a host, an address or a Unix path
----@param port? integer
----@param opts? {timeout?: number}
----@return true|nil sent
----@return string? message
----@return string? code
+--- Sends one datagram to a peer, and returns `true`.
+---
+--- On a Unix socket the peer is a path, and `port` is not used. On UDP the peer
+--- is a host and a port.
+---
+--- # Examples
+---
+--- ```lua
+--- local receiver = assert(net.udp.bind("127.0.0.1", 0))
+--- local _, port = receiver:address()
+--- local sender = assert(net.udp.bind("127.0.0.1", 0))
+--- sender:send_to("hi", "127.0.0.1", port) --> true
+--- receiver:receive_from() --> "hi"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the datagram cannot be sent, such as
+--- `closed` after the socket is closed.
+---@param data string the bytes of the datagram
+---@param host string the peer's host or address, or its Unix path
+---@param port? integer the peer's port, for UDP
+---@param opts? {timeout?: number} the seconds to wait; no limit when nil
+---@return true|nil sent `true` when the datagram is sent
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function Datagram:send_to(data, host, port, opts)
   if type(data) ~= "string" then arg_error(1, "send_to", "string", data) end
   if self.kind == "unix" then port, opts = nil, port end
@@ -1157,12 +1700,28 @@ function Datagram:send_to(data, host, port, opts)
   return send_datagram(self, data, "send_to", deadline, a, b)
 end
 
----Sends one datagram to the peer given to `connect`.
----@param data string
----@param opts? {timeout?: number}
----@return true|nil sent
----@return string? message
----@return string? code
+--- Sends one datagram to the peer that `net.udp.connect` gave, and returns
+--- `true`.
+---
+--- # Examples
+---
+--- ```lua
+--- local receiver = assert(net.udp.bind("127.0.0.1", 0))
+--- local _, port = receiver:address()
+--- local sender = assert(net.udp.connect("127.0.0.1", port))
+--- sender:send("ping") --> true
+--- receiver:receive_from() --> "ping"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the datagram cannot be sent, such as
+--- `closed` after the socket is closed.
+---@param data string the bytes of the datagram
+---@param opts? {timeout?: number} the seconds to wait; no limit when nil
+---@return true|nil sent `true` when the datagram is sent
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function Datagram:send(data, opts)
   if type(data) ~= "string" then arg_error(1, "send", "string", data) end
   return send_datagram(self, data, "send", deadline_of(opts or {}, "send"))
@@ -1189,14 +1748,29 @@ local function receive_datagram(self, opts, func)
   end
 end
 
----Receives one datagram: `data, path` on a Unix socket (`""` from an
----unnamed one), `data, host, port` on UDP, with `"truncated"` after them
----when it was longer than `opts.max` bytes (64 KiB) and was cut.
----@param opts? {timeout?: number, max?: integer}
----@return string|nil data
----@return string|integer|nil from
----@return string|integer|nil port_or_truncated
----@return string? truncated
+--- Waits for one datagram, and returns its data and its sender.
+---
+--- A UDP socket returns the data, the sender's host and the sender's port. A
+--- Unix socket returns the data and the sender's path, which is `""` for an
+--- unnamed sender. A datagram longer than `opts.max` (64 KiB by default) is cut,
+--- and `"truncated"` follows the other results.
+---
+--- # Examples
+---
+--- ```lua
+--- local receiver = assert(net.udp.bind("127.0.0.1", 0))
+--- local _, port = receiver:address()
+--- local sender = assert(net.udp.bind("127.0.0.1", 0))
+--- sender:send_to("ping", "127.0.0.1", port)
+--- local data, host, from_port = receiver:receive_from()
+--- data --> "ping"
+--- host --> "127.0.0.1"
+--- ```
+---@param opts? {timeout?: number, max?: integer} the seconds to wait, and the most bytes to keep
+---@return string|nil data the datagram
+---@return string|integer|nil from the sender's host, or its path on a Unix socket
+---@return string|integer|nil port_or_truncated the sender's port on UDP, or `"truncated"` on a cut Unix datagram
+---@return string? truncated `"truncated"` when the datagram was cut
 function Datagram:receive_from(opts)
   local data, raw, port, truncated = receive_datagram(self, opts, "receive_from")
   if data == nil then return nil, raw, port end
@@ -1204,43 +1778,104 @@ function Datagram:receive_from(opts)
   return data, host_text(raw), port, truncated
 end
 
----Receives one datagram from the peer given to `connect`: the data (and
----`"truncated"` when it was cut).
----@param opts? {timeout?: number, max?: integer}
----@return string|nil data
----@return string? message_or_truncated
----@return string? code
+--- Waits for one datagram from the peer that `net.udp.connect` gave, and
+--- returns its data.
+---
+--- `"truncated"` follows the data when the datagram was longer than `opts.max`
+--- (64 KiB by default) and was cut.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local sock = assert(net.udp.connect("127.0.0.1", 9000))
+--- assert(sock:send("ping"))
+--- local reply = assert(sock:receive())
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when no datagram can be received, such as
+--- `closed` after the socket is closed, or `timeout`.
+---@param opts? {timeout?: number, max?: integer} the seconds to wait, and the most bytes to keep
+---@return string|nil data the datagram
+---@return string? message_or_truncated `"truncated"` when the datagram was cut
+---@return string? code a stable code, see Errors
 function Datagram:receive(opts)
   local data, raw, port, truncated = receive_datagram(self, opts, "receive")
   if data == nil then return nil, raw, port end
   return data, truncated
 end
 
----This end's address: a path, or host and port.
----@return string|nil host
----@return integer|string? port
+--- Returns this end's address: the host and the port, or the path of a Unix
+--- socket.
+---
+--- # Examples
+---
+--- ```lua
+--- local sock = assert(net.udp.bind("127.0.0.1", 0))
+--- local host = sock:address()
+--- host --> "127.0.0.1"
+--- sock:close()
+--- ```
+---@return string|nil host the host, or `nil` when the address cannot be read
+---@return integer|string? port the port, or the path of a Unix socket; a message when `host` is `nil`
 function Datagram:address() return address_of(self, "local") end
 
----Closes the socket (and removes its Unix socket file).
+--- Closes the socket, and removes its Unix socket file. Closing it again does
+--- nothing.
+---
+--- # Examples
+---
+--- ```lua
+--- local sock = assert(net.udp.bind("127.0.0.1", 0))
+--- sock:close()
+--- sock:send_to("x", "127.0.0.1", 9) --> nil
+--- ```
 function Datagram:close()
   close_socket(self)
   remove_socket_file(self)
 end
 
----The descriptor.
----@return integer
+--- Returns the descriptor of the socket.
+---
+--- It is for modules that wrap a socket. Other code closes it with
+--- `sock:close()`, not with this descriptor.
+---
+--- # Examples
+---
+--- ```lua
+--- local sock = assert(net.udp.bind("127.0.0.1", 0))
+--- type(sock:fd()) --> "number"
+--- sock:close()
+--- ```
+---@return integer fd the descriptor
 function Datagram:fd() return self.sock:fd() end
 
 -- Unix --------------------------------------------------------------------------
 
+--- The Unix socket functions: streams, servers and datagrams over a path.
 net.unix = {}
 
----A Unix stream server over an inherited listening socket (its file is
----left alone when it closes: the process that bound it owns it).
----@param fd integer
----@return std.net.server?
----@return string?
----@return string?
+--- Returns a Unix stream server over a listening socket that this process
+--- inherited.
+---
+--- Closing the server leaves the socket's file alone: the process that bound
+--- the socket owns the file.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local server = assert(net.unix.from_fd(3))
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the descriptor is not a listening Unix
+--- socket.
+---@param fd integer the descriptor of the listening socket
+---@return std.net.server? server the server over the socket
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function net.unix.from_fd(fd)
   return from_fd("unix", fd, "unix.from_fd")
 end
@@ -1307,18 +1942,36 @@ local function bind_unix(sock, path, kind, opts)
   return file, identity
 end
 
----Connects to a Unix stream socket: a path, or `"@name"` in Linux's
----abstract namespace. `nil, message, code` (`not_found`, `refused`,
----`busy`: the server's backlog is full).
+--- Connects to a Unix stream socket, and returns the connection.
 ---
----```lua no-run
----local conn = assert(net.unix.connect("/run/app.sock"))
----```
----@param path string
----@param opts? {timeout?: number}
----@return std.net.conn|nil conn
----@return string? message
----@return string? code
+--- The path is a file name, or `"@name"` for a name in Linux's abstract
+--- namespace.
+---
+--- # Examples
+---
+--- ```lua
+--- local server = assert(net.unix.listen("app.sock"))
+--- local client = assert(net.unix.connect("app.sock"))
+--- client:write("hi\n") --> true
+--- local peer = assert(server:accept())
+--- peer:read_line() --> "hi"
+--- client:close()
+--- peer:close()
+--- server:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: no socket is at the path.
+--- - `refused`: the server does not accept connections.
+--- - `busy`: the server's backlog is full.
+---@param path string the socket's file name, or `"@name"`
+---@param opts? {timeout?: number} the seconds to wait; no limit when nil
+---@return std.net.conn|nil conn the connection
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function net.unix.connect(path, opts)
   check_path(path, 1, "connect")
   local deadline = deadline_of(opts or {}, "connect")
@@ -1338,19 +1991,30 @@ function net.unix.connect(path, opts)
   return conn
 end
 
----Listens on a Unix stream socket: a path (the file is created, gets
----`opts.mode`, and goes with `close`) or `"@name"` (the abstract
----namespace, no file). A stale socket file is replaced unless
----`opts.replace` is false.
+--- Listens on a Unix stream socket, and returns the server.
 ---
----```lua no-run
----local server = assert(net.unix.listen("/tmp/app.sock", {mode = "660"}))
----```
----@param path string
----@param opts? {backlog?: integer, mode?: string, replace?: boolean}
----@return std.net.server|nil server
----@return string? message
----@return string? code
+--- A path is a file: the file is created with the mode `opts.mode`, and
+--- [`close`] removes it. A path of `"@name"` is a name in Linux's abstract
+--- namespace, with no file. A stale socket file is replaced, unless
+--- `opts.replace` is `false`.
+---
+--- # Examples
+---
+--- ```lua
+--- local server = assert(net.unix.listen("app.sock", {mode = "660"}))
+--- server:address() --> "app.sock"
+--- server:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the socket cannot be made, for example
+--- when a socket file is in the way and `opts.replace` is `false`.
+---@param path string the socket's file name, or `"@name"`
+---@param opts? {backlog?: integer, mode?: string, replace?: boolean} the pending connections allowed, the file's mode such as `"660"`, and whether a stale file is replaced
+---@return std.net.server|nil server the listening server
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function net.unix.listen(path, opts)
   check_path(path, 1, "listen")
   opts = opts or {}
@@ -1374,18 +2038,30 @@ function net.unix.listen(path, opts)
   return server
 end
 
----A Unix datagram socket bound to `path` (or `"@name"`), or unnamed when
----`path` is nil (it can send, but nobody can answer it).
+--- Returns a Unix datagram socket, bound to a path or unnamed.
 ---
----```lua no-run
----local log = assert(net.unix.bind("/tmp/log.sock"))
----local message, from = log:receive_from()
----```
----@param path? string
----@param opts? {mode?: string, replace?: boolean}
----@return std.net.datagram|nil socket
----@return string? message
----@return string? code
+--- A socket with no path can send, but nobody can answer it. The path rules
+--- are those of [`unix.listen`].
+---
+--- # Examples
+---
+--- ```lua
+--- local log = assert(net.unix.bind("log.sock"))
+--- local sender = assert(net.unix.bind())
+--- sender:send_to("line", "log.sock") --> true
+--- log:receive_from() --> "line"
+--- log:close()
+--- sender:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the socket cannot be bound.
+---@param path? string the socket's file name, or `"@name"`; unnamed when nil
+---@param opts? {mode?: string, replace?: boolean} the file's mode such as `"660"`, and whether a stale file is replaced
+---@return std.net.datagram|nil socket the datagram socket
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function net.unix.bind(path, opts)
   if path ~= nil then check_path(path, 1, "bind") end
   opts = opts or {}
@@ -1405,23 +2081,48 @@ function net.unix.bind(path, opts)
   return datagram
 end
 
----Joins a multicast group on an interface (a name like `"eth0"`, or the
----system's choice): datagrams sent to it arrive on this socket.
----@param group string
----@param interface? string
----@return true|nil done
----@return string? message
----@return string? code
+--- Joins a multicast group, and returns `true`.
+---
+--- Datagrams sent to the group then arrive on this socket. The interface is a
+--- name such as `"eth0"`, or the system's choice when it is nil.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local sock = assert(net.udp.bind("*", 5353, {reuse_port = true}))
+--- assert(sock:join("224.0.0.251")) --> true
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the group cannot be joined.
+---@param group string the multicast address
+---@param interface? string the interface's name, or nil for the system's choice
+---@return true|nil done `true` when the group is joined
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function Datagram:join(group, interface)
   return self:membership(group, interface, true, "join")
 end
 
----Leaves a multicast group.
----@param group string
----@param interface? string
----@return true|nil done
----@return string? message
----@return string? code
+--- Leaves a multicast group that [`join`] joined, and returns `true`.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local sock = assert(net.udp.bind("*", 5353, {reuse_port = true}))
+--- assert(sock:join("224.0.0.251"))
+--- assert(sock:leave("224.0.0.251")) --> true
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the group cannot be left.
+---@param group string the multicast address
+---@param interface? string the interface's name, or nil for the system's choice
+---@return true|nil done `true` when the group is left
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function Datagram:leave(group, interface)
   return self:membership(group, interface, false, "leave")
 end
@@ -1439,6 +2140,7 @@ end
 
 -- UDP ---------------------------------------------------------------------------
 
+--- The UDP functions: sockets that are bound, and sockets with a default peer.
 net.udp = {}
 
 local UDP_OPTIONS = {
@@ -1461,20 +2163,37 @@ local function set_udp_options(sock, opts, func)
   return true
 end
 
----A UDP socket bound to `host` (`"*"`: every interface, both families when
----the system has IPv6) and `port` (0: any). Options: `reuse_port`,
----`broadcast`, `multicast_ttl`, `multicast_loop`, `multicast_interface`.
+--- Returns a UDP socket bound to a host and a port.
 ---
----```lua no-run
----local sock = assert(net.udp.bind("*", 5353, {reuse_port = true}))
----local data, host, port = sock:receive_from()
----```
----@param host string
----@param port integer
----@param opts? table
----@return std.net.datagram|nil socket
----@return string? message
----@return string? code
+--- `"*"` as the host binds every interface, on both families when the system
+--- has IPv6. Port 0 asks the system for any free port. The options are
+--- `reuse_port`, `broadcast`, `multicast_ttl`, `multicast_loop` and
+--- `multicast_interface`.
+---
+--- # Examples
+---
+--- ```lua
+--- local sock = assert(net.udp.bind("127.0.0.1", 0))
+--- local host = sock:address()
+--- host --> "127.0.0.1"
+--- sock:close()
+--- ```
+---
+--- ```lua no-run
+--- local sock = assert(net.udp.bind("*", 5353, {reuse_port = true}))
+--- local data, host, port = sock:receive_from()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the socket cannot be bound, such as
+--- `address_in_use` when the port is taken.
+---@param host string the address to bind, or `*` for every interface
+---@param port integer the port number, or 0 for any free port
+---@param opts? table the socket options: `reuse_port` and `broadcast` (booleans), `multicast_ttl` (0 to 255 hops), `multicast_loop` (a boolean) and `multicast_interface` (an interface name)
+---@return std.net.datagram|nil socket the bound socket
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function net.udp.bind(host, port, opts)
   if type(host) ~= "string" then arg_error(1, "bind", "string", host) end
   check_port(port, 2, "bind", 0)
@@ -1505,20 +2224,33 @@ function net.udp.bind(host, port, opts)
   return nil, ("net.udp.bind: %s port %d: %s"):format(host, port, message), code
 end
 
----A UDP socket with a default peer: `send` and `receive` talk to it (and
----only its datagrams arrive). `opts.family` picks the address family of a
----name.
+--- Returns a UDP socket with a default peer.
 ---
----```lua no-run
----local sock = assert(net.udp.connect("127.0.0.1", 9000))
----sock:send("ping")
----```
----@param host string
----@param port integer
----@param opts? table
----@return std.net.datagram|nil socket
----@return string? message
----@return string? code
+--- `send` and `receive` talk to the peer, and only its datagrams arrive. The
+--- option `family` (`"ipv4"` or `"ipv6"`) picks the address family of a name.
+---
+--- # Examples
+---
+--- ```lua
+--- local receiver = assert(net.udp.bind("127.0.0.1", 0))
+--- local _, port = receiver:address()
+--- local sock = assert(net.udp.connect("127.0.0.1", port))
+--- sock:send("ping") --> true
+--- receiver:receive_from() --> "ping"
+--- sock:close()
+--- receiver:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the socket cannot be made, such as
+--- `not_found` for a name that has no address.
+---@param host string the peer's host or address
+---@param port integer the peer's port
+---@param opts? table the option `family`, for a name: `"ipv4"` or `"ipv6"`
+---@return std.net.datagram|nil socket the socket, with its peer set
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function net.udp.connect(host, port, opts)
   if type(host) ~= "string" then arg_error(1, "connect", "string", host) end
   check_port(port, 2, "connect", 1)
@@ -1543,16 +2275,31 @@ end
 
 -- Interfaces --------------------------------------------------------------------
 
----This machine's network interfaces: `{name, up, loopback, addresses}`,
----each address as a network in CIDR notation (`"192.168.1.10/24"`: the
----address and its prefix).
+--- Returns this machine's network interfaces, with their addresses.
 ---
----```lua
----for _, iface in ipairs(net.interfaces()) do print(iface.name, iface.addresses[1]) end
----```
----@return {name: string, up: boolean, loopback: boolean, addresses: string[]}[]|nil interfaces
----@return string? message
----@return string? code
+--- Each address is a network in CIDR notation: `"192.168.1.10/24"` is the
+--- address with its prefix length.
+---
+--- # Examples
+---
+--- ```lua
+--- local loopback = false
+--- for _, iface in ipairs(assert(net.interfaces())) do
+---   if iface.loopback then loopback = true end
+--- end
+--- loopback --> true
+--- ```
+---
+--- ```lua no-run
+--- for _, iface in ipairs(assert(net.interfaces())) do print(iface.name, iface.addresses[1]) end
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the interfaces cannot be read.
+---@return {name: string, up: boolean, loopback: boolean, addresses: string[]}[]|nil interfaces each interface: its name, whether it is up and a loopback, and its addresses
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function net.interfaces()
   local list, message, code = core.interfaces()
   if not list then return nil, ("net.interfaces: %s"):format(message), code end

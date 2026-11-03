@@ -1,8 +1,25 @@
--- @std.ini: INI files (internals/specs/std-ini.md). `decode` gives a plain
--- table; `parse` gives a document that keeps every line, so a program that
--- edits a file changes only the lines it touches. Values are strings: INI
--- has no types.
+-- Reads and writes INI files: `key = value` lines under `[section]` headers.
+-- [`decode`] reads text into a table, [`encode`] writes a table as text, and
+-- [`parse`] reads text into a document that keeps every line. Values are
+-- always strings, because INI has no types.
+--
+-- A document changes only the lines that a program edits. The comments,
+-- spacing and order of a file that a person also edits stay as they are.
+-- Malformed text is an error: the functions return `nil, message, "invalid"`,
+-- and the message names the line.
+--
+-- # Examples
+--
+-- ```lua
+-- # local fs = require("@std.fs")
+-- # assert(fs.write("app.ini", "[server]\nport = 8080 ; the default\n"))
+-- local doc = assert(ini.parse(assert(fs.read("app.ini"))))
+-- doc:set("server", "port", "9090")
+-- doc:get("server", "port") --> "9090"
+-- assert(fs.write("app.ini", doc:tostring()))
+-- ```
 
+-- Developer notes: a Lua module (internals/specs/std-ini.md).
 ---@class std.ini
 local ini = {}
 
@@ -113,23 +130,55 @@ local function scan(text, o)
   return lines
 end
 
---- `text` as `{[section] = {[key] = value}}`; keys before any section go
---- under `opts.root` (`""`). Options: `comments` (`{";", "#"}`),
---- `separators` (`{"=", ":"}`), `duplicates` (`"last"`, `"first"`,
---- `"error"`, `"list"`). Malformed lines return `nil, message, "invalid"`
---- with the line.
+--- Reads INI text into a table of `{[section] = {[key] = value}}`.
+---
+--- Keys before any section go under `opts.root` (`""` by default). A value in
+--- quotes is read without the quotes. An inline comment starts after a space:
+--- `key = a;b` keeps `a;b`, while `key = a ; note` is `a`.
+---
+--- Options, each with its default: `root` (`""`), `comments` (`";"` and `"#"`),
+--- `separators` (`"="` and `":"`) and `duplicates` (`"last"`, or `"first"`,
+--- `"error"` and `"list"`). With `"list"`, a repeated key holds a list of values.
+---
+--- # Examples
 ---
 --- ```lua
---- # local fs = require("@std.fs")
---- # local text = "[server]\nport = 8080\n"
---- local config = assert(ini.decode(text))
---- print(config.server.port)  --> "8080"
+--- local config = assert(ini.decode("[server]\nport = 8080\n"))
+--- config.server.port --> "8080"
 --- ```
+---
+--- With `duplicates = "list"`, the values of a repeated key form a list:
+---
+--- ```lua
+--- local config = assert(ini.decode("hook = a\nhook = b\n", { duplicates = "list" }))
+--- config[""].hook --> {"a", "b"}
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: a line is malformed, or a key repeats with `duplicates = "error"`.
+---   The message names the line.
+---
+--- ```lua
+--- local config, message, code = ini.decode("[server\nport = 8080\n")
+--- code --> "invalid"
+--- message --> "ini.decode: line 1: expected ']'"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `text` is not a string.
+---
+--- # Notes
+---
+--- - Values are strings: `"no"` and `"8080"` stay strings, so a program converts them.
 ---@param text string
----@param opts? {root?: string, comments?: string[], separators?: string[], duplicates?: "last"|"first"|"error"|"list"}
----@return table<string, table<string, string|string[]>>? data
----@return string? message
----@return string? code
+---@param opts? {root?: string, comments?: string[], separators?: string[], duplicates?: "last"|"first"|"error"|"list"} the options; each default is in the text above
+---@return table<string, table<string, string|string[]>>? data the sections, with their keys and values
+---@return string? message why it failed, with the line number
+---@return string? code `invalid`
 function ini.decode(text, opts)
   check_string(text, 1, "decode")
   local o = options(opts)
@@ -178,16 +227,34 @@ local function sorted_keys(t)
   return keys
 end
 
---- INI text from `{[section] = {[key] = value}}`: the root section
---- (`opts.root`, `""`) first, then sections and keys sorted. Values are
---- written with `tostring`; a list writes the key once per value.
+--- Writes a table of `{[section] = {[key] = value}}` as INI text.
+---
+--- The root section (`opts.root`, `""` by default) comes first, then the other
+--- sections, and the keys of each section are sorted by name. Values are
+--- written with `tostring`, and a list writes its key once per value. A value
+--- is quoted only when it needs quotes.
+---
+--- # Examples
 ---
 --- ```lua
---- ini.encode({server = {port = 8080}})  --> "[server]\nport = 8080\n"
+--- ini.encode({ server = { port = 8080 } }) --> "[server]\nport = 8080\n"
 --- ```
----@param t table
----@param opts? {root?: string}
----@return string
+---
+--- # Raises
+---
+--- Raises if `t` is not a table, or if a value needs quotes and holds both
+--- kinds of quote.
+---
+--- ```lua should-raise
+--- ini.encode({ s = { v = [[ both ' and " ]] } })
+--- ```
+---
+--- # Notes
+---
+--- - Nothing is escaped, so a value with both kinds of quote cannot be written.
+---@param t table the sections, each a table of keys and values
+---@param opts? {root?: string} the name of the root section (default `""`)
+---@return string text the INI text; empty when `t` has no keys
 function ini.encode(t, opts)
   if type(t) ~= "table" then error("bad argument #1 to 'encode' (table expected)", 2) end
   local o = options(opts)
@@ -212,6 +279,17 @@ function ini.encode(t, opts)
   return #out > 0 and table.concat(out, "\n") .. "\n" or ""
 end
 
+--- A document of INI text that keeps every line, from [`parse`].
+---
+--- ```lua
+--- local doc = assert(ini.parse("[server]\nport = 8080\n"))
+--- doc:keys("server") --> {"port"}
+--- ```
+---
+--- # Notes
+---
+--- - Its methods edit the lines in memory: [`tostring`] gives the text, and
+---   nothing is written to a file.
 ---@class std.ini.document
 ---@field private lines table[]
 ---@field private o table
@@ -220,22 +298,43 @@ end
 local Document = {}
 Document.__index = Document
 
---- A document that keeps the file's lines: `get`, `set`, `remove`,
---- `sections`, `keys` and `tostring`, which changes only the edited lines.
---- Same options as `decode`.
+--- Reads INI text into a document that keeps every line of it.
+---
+--- The document edits with [`set`], [`remove`] and the readers, and
+--- [`tostring`] gives the text back. Only the edited lines change, so a
+--- comment, a blank line or the spacing of an untouched line stays the same.
+--- It takes the options of [`decode`], except `duplicates`: every line stays.
+---
+--- # Examples
 ---
 --- ```lua
 --- # local fs = require("@std.fs")
---- # local text = "[server]\nport = 8080\n"
---- local doc = assert(ini.parse(text))
+--- # assert(fs.write("app.ini", "[server]\nport = 8080 ; the default\n"))
+--- local doc = assert(ini.parse(assert(fs.read("app.ini"))))
 --- doc:set("server", "port", "9090")
 --- assert(fs.write("app.ini", doc:tostring()))
 --- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: a line is malformed. The message names the line.
+---
+--- ```lua
+--- local doc, message, code = ini.parse("just words\n")
+--- code --> "invalid"
+--- message --> "ini.parse: line 1: expected key = value"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `text` is not a string.
 ---@param text string
----@param opts? {root?: string, comments?: string[], separators?: string[]}
----@return std.ini.document? document
----@return string? message
----@return string? code
+---@param opts? {root?: string, comments?: string[], separators?: string[]} the options of [`decode`] without `duplicates`
+---@return std.ini.document? document the document, or nil when the text is invalid
+---@return string? message why it failed, with the line number
+---@return string? code `invalid`
 function ini.parse(text, opts)
   check_string(text, 1, "parse")
   local o = options(opts)
@@ -245,11 +344,21 @@ function ini.parse(text, opts)
     final_newline = text:sub(-1) == "\n" }, Document))
 end
 
---- The value of `key` in `section` (`""`, or the document's root, for
---- keys before any section), or `nil`.
----@param section string
+--- Returns the value of `key` in `section`, or `nil` when there is none.
+---
+--- `section` is `""` (or the `root` option) for the keys before any section.
+--- A repeated key gives its last value.
+---
+--- # Examples
+---
+--- ```lua
+--- local doc = assert(ini.parse("[server]\nport = 8080\n"))
+--- doc:get("server", "port") --> "8080"
+--- doc:get("server", "host") --> nil
+--- ```
+---@param section string the section name; `""` for the keys before any section
 ---@param key string
----@return string?
+---@return string? value the value as text, or nil when there is none
 function Document:get(section, key)
   local value
   for _, line in ipairs(self.lines) do
@@ -258,13 +367,27 @@ function Document:get(section, key)
   return value
 end
 
---- Sets `key` in `section`: an existing key keeps its line, spacing and
---- inline comment; a new key goes after the last key of its section; a new
---- section goes at the end.
+--- Sets `key` in `section` and returns the document.
+---
+--- An existing key keeps its line, its spacing and its inline comment. A new
+--- key goes after the last key of its section, and a new section goes at the
+--- end of the document.
+---
+--- # Examples
+---
+--- ```lua
+--- local doc = assert(ini.parse("[server]\nport = 8080 ; the default\n"))
+--- doc:set("server", "port", 9090)
+--- doc:tostring() --> "[server]\nport = 9090 ; the default\n"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `value` needs quotes and holds both kinds of quote.
 ---@param section string
 ---@param key string
----@param value any
----@return std.ini.document self
+---@param value any the value, written with `tostring`
+---@return std.ini.document self the same document
 function Document:set(section, key, value)
   local formatted = format_value(value, self.o)
   local last_key, header
@@ -309,11 +432,22 @@ function Document:set(section, key, value)
   return self
 end
 
---- Removes `key` from `section` (every occurrence), or the whole section
---- with its lines when `key` is `nil`.
+--- Removes `key` from `section` and returns the document.
+---
+--- Every line of the key goes. With no `key`, the whole section goes, with its
+--- lines; the root section cannot be removed that way. A removed section leaves
+--- no doubled blank lines.
+---
+--- # Examples
+---
+--- ```lua
+--- local doc = assert(ini.parse("[server]\nport = 8080\nhost = example.com\n"))
+--- doc:remove("server", "host")
+--- doc:tostring() --> "[server]\nport = 8080\n"
+--- ```
 ---@param section string
----@param key? string
----@return std.ini.document self
+---@param key? string the key to remove; the whole section when nil
+---@return std.ini.document self the same document
 function Document:remove(section, key)
   local kept = {}
   for _, line in ipairs(self.lines) do
@@ -338,8 +472,17 @@ function Document:remove(section, key)
   return self
 end
 
---- The section names, in the order of the document.
----@return string[]
+--- Returns the names of the `[section]` headers, in the order of the document.
+---
+--- The keys before any section are not a section, so they are not listed.
+---
+--- # Examples
+---
+--- ```lua
+--- local doc = assert(ini.parse("[server]\nport = 8080\n[cache]\nsize = 1\n"))
+--- doc:sections() --> {"server", "cache"}
+--- ```
+---@return string[] names the section names, in order
 function Document:sections()
   local out, seen = {}, {}
   for _, line in ipairs(self.lines) do
@@ -351,9 +494,18 @@ function Document:sections()
   return out
 end
 
---- The keys of `section`, in the order of the document.
----@param section string
----@return string[]
+--- Returns the keys of `section`, in the order of the document.
+---
+--- A key that appears twice is listed once.
+---
+--- # Examples
+---
+--- ```lua
+--- local doc = assert(ini.parse("[server]\nport = 8080\nhost = example.com\n"))
+--- doc:keys("server") --> {"port", "host"}
+--- ```
+---@param section string the section name; `""` for the keys before any section
+---@return string[] keys the key names, in order
 function Document:keys(section)
   local out, seen = {}, {}
   for _, line in ipairs(self.lines) do
@@ -365,8 +517,18 @@ function Document:keys(section)
   return out
 end
 
---- The document as text, with its original line endings.
----@return string
+--- Returns the document as text, with the line endings of the original.
+---
+--- A document that was read with CRLF line endings writes CRLF.
+---
+--- # Examples
+---
+--- ```lua
+--- local doc = assert(ini.parse("[server]\r\nport = 8080\r\n"))
+--- doc:set("server", "port", 9090)
+--- doc:tostring() --> "[server]\r\nport = 9090\r\n"
+--- ```
+---@return string text the document's lines, joined and ended as the original
 function Document:tostring()
   local out = {}
   for i, line in ipairs(self.lines) do out[i] = line.raw end

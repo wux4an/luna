@@ -168,7 +168,7 @@ luna lsp --stdio    # the same: the flag editors' clients add
 
 ### Editors
 
-A section per editor in `internals/editors.md`, linked from the README's
+A section per editor in `docs/start/editors.md`, linked from the README's
 tour. No extension is published.
 - **Neovim** (0.11+): `vim.lsp.config("luna", {cmd = {"luna", "lsp"}, filetypes = {"lua", "luatemplate"}, root_markers = {"Luna.toml", ".git"}})`,
   and `.lt` as the file type `luatemplate`.
@@ -363,7 +363,7 @@ None. The user's answers of 2026-10-30 are below.
     2026-10-31): `.lt` uses ERB's and EJS's syntax, so tree-sitter's
     `embedded-template` grammar (in Helix, nvim-treesitter and Zed)
     parses it, with HTML injected around the tags and Lua inside. This
-    is editor configuration only, in internals/editors.md. LSP semantic
+    is editor configuration only, in docs/start/editors.md. LSP semantic
     tokens would be the server's way, but Helix 25.01 has none, and
     LuaLS's tokens for a template's chunk would paint the HTML as Lua:
     tokens for the code alone are left for later.

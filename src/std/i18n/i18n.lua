@@ -1,6 +1,30 @@
--- @std.i18n: programs in the user's language (internals/specs/std-i18n.md).
--- Plural categories come from CLDR's rules for every language, generated
--- at build time into internal/plural.lua (scripts/xmake/cldr.lua).
+-- Programs in the user's language: catalogs of translations, the locale read
+-- from the environment, placeholders, and plural forms for every language.
+--
+-- [`new`] makes a translator `t` from catalogs. `t(text, values)` translates a
+-- text, and `{name}` placeholders are filled from `values`. A translation that
+-- is missing shows the source text, so a program never breaks on one.
+-- `@std.i18n.check` reports the catalogs that miss entries or do not fit their
+-- source.
+--
+-- # Examples
+--
+-- ```lua
+-- local t = i18n.new({ es = { ["Hello, {name}!"] = "¡Hola, {name}!" } }, { locale = "es" })
+-- t("Hello, {name}!", { name = "Ana" }) --> "¡Hola, Ana!"
+-- ```
+--
+-- # Topics
+--
+-- ## Translating
+-- - [`new`]
+--
+-- ## Plurals and locales
+-- - [`plural`]
+-- - [`locale`]
+
+-- (Developer notes: the plural rules are generated into internal/plural.lua by
+-- scripts/xmake/cldr.lua, from CLDR's plurals.xml. internals/specs/std-i18n.md.)
 
 local plural_data = require("@std.i18n.internal.plural")
 
@@ -88,21 +112,30 @@ local function operands(value)
   return n, i, #frac, #trimmed, tonumber(frac) or 0, tonumber(trimmed) or 0, e
 end
 
----The CLDR plural category (`"zero"`, `"one"`, `"two"`, `"few"`, `"many"`
----or `"other"`) of `n` in a language. `n` is a number or a decimal string:
----a string keeps its visible fraction digits, which some rules read
----(English says "1 file" but "1.0 files"). A tag CLDR does not know falls
----back to its language, then to `"other"`.
+--- Returns the CLDR plural category of `n` in a language: `"zero"`, `"one"`,
+--- `"two"`, `"few"`, `"many"` or `"other"`. A decimal string keeps its visible
+--- fraction digits, which some rules read: English says "1 file" but "1.0 files".
+--- A tag that CLDR does not know falls back to its language, then to `"other"`.
 ---
----```lua
----i18n.plural("en", 1)       --> "one"
----i18n.plural("en", "1.0")   --> "other"
----i18n.plural("ru", 22)      --> "few"
----i18n.plural("pt-PT", 0)    --> "other"
----```
----@param tag string a locale tag: "es", "pt-BR", "es_PA.UTF-8"
----@param n number|string
----@return string category
+--- # Examples
+---
+--- ```lua
+--- i18n.plural("en", 1) --> "one"
+--- i18n.plural("en", "1.0") --> "other"
+--- i18n.plural("ru", 22) --> "few"
+--- i18n.plural("pt-PT", 0) --> "other"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `tag` is not a string, or `n` is not a number or a decimal string.
+---
+--- ```lua should-raise
+--- i18n.plural("en", {})
+--- ```
+---@param tag string a locale tag, such as `"es"`, `"pt-BR"` or `"es_PA.UTF-8"`
+---@param n number|string the count; a decimal string keeps its fraction digits
+---@return string category the plural category
 function i18n.plural(tag, n)
   if type(tag) ~= "string" then
     error(("bad argument #1 to 'i18n.plural' (string expected, got %s)"):format(type(tag)), 2)
@@ -129,18 +162,18 @@ local function forms(tag)
   return list
 end
 
----The user's locales, best first, from the first of `LC_ALL`,
----`LC_MESSAGES` and `LANG` that is set and not empty (POSIX's order): a
----tag and its language. `C`, `POSIX` and anything that is no tag give an
----empty list. `getenv` reads the variables instead of `os.getenv` (a
----program's own environment, a test's).
+--- Returns the user's locales, best first: a tag and then its language. They come
+--- from the first of `LC_ALL`, `LC_MESSAGES` and `LANG` that is set and not empty.
+--- `C`, `POSIX` and a value that is not a language tag give an empty list.
 ---
----```lua
------ LANG=es_PA.UTF-8
----i18n.locale()   --> {"es-PA", "es"} (… with that LANG)
----```
----@param getenv? fun(name: string): string?
----@return string[]
+--- # Examples
+---
+--- ```lua
+--- i18n.locale(function(name) if name == "LANG" then return "es_PA.UTF-8" end end) --> {"es-PA", "es"}
+--- i18n.locale(function(name) if name == "LANG" then return "C" end end) --> {}
+--- ```
+---@param getenv? fun(name: string): string? the variables to read; `os.getenv` when omitted
+---@return string[] locales the locales, best first
 function i18n.locale(getenv)
   getenv = getenv or os.getenv
   local value
@@ -185,34 +218,70 @@ end
 
 local NEW_OPTIONS = { locale = true, source = true }
 
----A translator: `t(text, values?)` translates, `t.plural(...)` picks a
----plural form.
+--- A translator for the user's language, made by [`new`]: calling it translates
+--- a text, and `plural` picks the form of a plural.
+---
+--- # Examples
+---
+--- ```lua
+--- local t = i18n.new({}, { locale = "en" })
+--- t("Hi {name}", { name = "Ana" }) --> "Hi Ana"
+--- ```
 ---@class std.i18n.translator
----@field locale string the user's tag that chose the language (or the source's)
----@field language string the catalog's tag, or the source's
----@field plural fun(one: string, other: string, n: number|string, values?: table): string
+---@field locale string the user's tag that chose the language, or the source's
+---@field language string the language of the catalog used, or the source's
+--- Picks the form of a plural: `one` for one item, `other` otherwise, by the rule
+--- of the language for `n`. `{n}` is `n` unless `values` gives it.
+---
+--- # Examples
+---
+--- ```lua
+--- local t = i18n.new({}, { locale = "en" })
+--- t.plural("{n} file", "{n} files", 1) --> "1 file"
+--- t.plural("{n} file", "{n} files", 3) --> "3 files"
+--- ```
+---@field plural fun(one: string, other: string, n: number|string, values?: table): string the form of a plural
 ---@overload fun(text: string, values?: table): string
 
----A translator for the user's language. `catalogs` maps a language tag
----(`"es"`, `"pt-BR"`) to a table from source text to its translation (a
----string, or for plurals a table of CLDR categories); a catalog may bring
----its own plural rule as `plural = function(n) return category end`.
----The catalog is the first that matches the user's locales, tag by tag
----(`es-PA`, then `es`); a locale in the source language, or none, keeps
----the source text. A missing entry or value never raises: the source
----text, or the placeholder as written, is shown (`i18n.check` is where
----they fail).
+--- Makes a translator for the user's language. `catalogs` maps a language tag
+--- (`"es"`, `"pt-BR"`) to a table from source text to its translation: a string,
+--- or for plurals a table of CLDR categories. A catalog may bring its own plural
+--- rule as `plural = function(n) return category end`.
 ---
----```lua
----local t = i18n.new({es = {["Hello, {name}!"] = "¡Hola, {name}!",
----    ["{n} file"] = {one = "{n} archivo", other = "{n} archivos"}}})
----print(t("Hello, {name}!", {name = "Ana"}))      -- ¡Hola, Ana!   (LANG=es_ES.UTF-8)
----print(t.plural("{n} file", "{n} files", 3))      -- 3 archivos
----print(t.locale, t.language)                      -- es-ES   es
----```
----@param catalogs table<string, table>
----@param opts? {locale?: string|string[], source?: string} `locale` (default `i18n.locale()`), `source` (the code's language, default "en")
----@return std.i18n.translator
+--- The catalog is the first that matches the user's locales, tag by tag (`es-PA`,
+--- then `es`). A locale in the source language, or none, keeps the source text.
+--- A missing entry or value never raises: the source text, or the placeholder as
+--- written, is shown.
+---
+--- # Examples
+---
+--- ```lua
+--- local catalogs = { es = { ["Hello, {name}!"] = "¡Hola, {name}!",
+---   ["{n} file"] = { one = "{n} archivo", other = "{n} archivos" } } }
+--- local t = i18n.new(catalogs, { locale = "es-ES" })
+--- t("Hello, {name}!", { name = "Ana" }) --> "¡Hola, Ana!"
+--- t.plural("{n} file", "{n} files", 3) --> "3 archivos"
+--- t.locale --> "es-ES"
+--- t.language --> "es"
+--- ```
+---
+--- Without a catalog for the locale, the source text is shown:
+---
+--- ```lua
+--- i18n.new({}, { locale = "fr" })("Bye") --> "Bye"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `catalogs` is not a table, a key is not a language tag, or `opts`
+--- has an option that is not known.
+---
+--- ```lua should-raise
+--- i18n.new({ ["not a tag"] = {} })
+--- ```
+---@param catalogs table<string, table> the catalogs, by language tag
+---@param opts? {locale?: string|string[], source?: string} `locale`: the user's tag or tags, `i18n.locale()` by default; `source`: the language of the source texts, `"en"` by default
+---@return std.i18n.translator translator the translator
 function i18n.new(catalogs, opts)
   if type(catalogs) ~= "table" then
     error(("bad argument #1 to 'i18n.new' (table expected, got %s)"):format(type(catalogs)), 2)

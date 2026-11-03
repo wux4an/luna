@@ -1,9 +1,76 @@
--- @std.fs: files and directories (internals/specs/std-fs.md). A mixed module:
--- this file is the API and its annotations; the system calls are in the
--- native core (src/std/fs/native.c, @std.fs.native).
+-- Reads, writes, lists and watches files and directories. It replaces Lua's
+-- `io` library, which keeps working, and every failure comes with a code.
 --
--- Functions that can fail return `nil, message, code`
--- (internals/specs/std-conventions.md); wrong arguments raise.
+-- A function that can fail returns `nil, message, code`. Wrong arguments and
+-- unknown options raise. Paths are strings: [`@std.path`] builds and takes
+-- them apart. With [`@std.async`] loaded, [`watch`] and the `wait` of a
+-- watcher let other tasks run while they wait.
+--
+-- # Examples
+--
+-- ```lua
+-- local fs = require("@std.fs")
+-- assert(fs.write("notes.txt", "buy milk\n"))
+-- assert(fs.append("notes.txt", "call Ada\n"))
+-- local lines = {}
+-- for line in assert(fs.lines("notes.txt")) do lines[#lines + 1] = line end
+-- lines --> {"buy milk", "call Ada"}
+-- assert(fs.stat("notes.txt")).size --> 18
+-- ```
+--
+-- # Topics
+--
+-- ## Reading and writing
+-- - [`read`]
+-- - [`write`]
+-- - [`append`]
+-- - [`open`]
+-- - [`lines`]
+-- - [`std.fs.file`]
+--
+-- ## Metadata
+-- - [`stat`]
+-- - [`lstat`]
+-- - [`exists`]
+-- - [`is_file`]
+-- - [`is_dir`]
+-- - [`std.fs.stat`]
+--
+-- ## Directories
+-- - [`list`]
+-- - [`mkdir`]
+-- - [`walk`]
+-- - [`glob`]
+-- - [`remove`]
+-- - [`std.fs.entry`]
+--
+-- ## Moving, copying and links
+-- - [`rename`]
+-- - [`copy`]
+-- - [`symlink`]
+-- - [`readlink`]
+-- - [`link`]
+-- - [`chmod`]
+-- - [`touch`]
+--
+-- ## Paths on disk
+-- - [`absolute`]
+-- - [`realpath`]
+-- - [`temp_file`]
+-- - [`temp_dir`]
+--
+-- ## Watching
+-- - [`watch`]
+-- - [`std.fs.watcher`]
+-- - [`std.fs.event`]
+--
+-- ## Standard streams
+-- - [`stdin`]
+-- - [`stdout`]
+-- - [`stderr`]
+
+-- (Developer note: the native core is src/std/fs/native.c (@std.fs.native);
+-- the specs are internals/specs/std-fs.md and std-fs-watch.md.)
 local core = require("@std.fs.native")
 local path = require("@std.path")
 
@@ -56,16 +123,42 @@ local function parse_mode(func, mode)
   return value
 end
 
---- Reads a whole file.
+--- Reads a whole file and returns its contents as bytes.
+---
+--- Binary data comes back unchanged, `\0` bytes included. To read a large
+--- file in parts, use [`open`] or [`lines`].
+---
+--- # Examples
 ---
 --- ```lua
---- local text, err, code = fs.read("config.toml")
---- if code == "not_found" then text = "" end
+--- # assert(fs.write("config.toml", 'port = 8080\n'))
+--- fs.read("config.toml") --> 'port = 8080\n'
 --- ```
----@param path string
----@return string? contents
----@return string? err
----@return string? code a stable error code (internals/specs/std-conventions.md)
+---
+--- A file that does not exist fails with `not_found`:
+---
+--- ```lua
+--- local text, message, code = fs.read("missing.txt")
+--- code --> "not_found"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: `path` does not exist.
+--- - `permission`: `path` exists but cannot be read.
+--- - `is_dir`: `path` is a directory.
+---
+--- Other system errors come with their own codes.
+---
+--- # Notes
+---
+--- - Blocks the program until the file is read.
+---@param path string the file to read
+---@return string? contents the whole file, as bytes
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function fs.read(path)
   check_string(1, "read", path)
   return core.read(path, "fs.read")
@@ -74,23 +167,53 @@ end
 local WRITE_OPTIONS = { parents = true, mode = true, atomic = true }
 local APPEND_OPTIONS = { parents = true, mode = true }
 
---- Writes `data` to a file, creating it or truncating it.
+--- Writes `data` to a file, creating the file or replacing its contents.
 ---
---- Options: `parents` creates missing directories; `mode` (`"600"`) sets
---- the permissions of a new file (an existing one keeps its mode);
---- `atomic` writes a temporary file, flushes it to disk and renames it over
---- `path`, so readers never see a partial file.
+--- Options:
+---
+--- - `parents` (default `false`) creates the missing directories of `path`.
+--- - `mode` (default: 666 minus the umask) sets the permissions of a file that is created.
+--- - `atomic` (default `false`) writes a temporary file and renames it over `path`.
+---
+--- With `atomic`, readers see the old file or its replacement, never a mix. An existing
+--- file keeps its mode.
+---
+--- # Examples
 ---
 --- ```lua
---- # local text = "report\n"
---- assert(fs.write("out/report.txt", text, {parents = true, atomic = true}))
+--- assert(fs.write("out/report.txt", "42 lines\n", {parents = true, atomic = true}))
+--- fs.read("out/report.txt") --> "42 lines\n"
 --- ```
----@param path string
----@param data string
----@param opts? {parents?: boolean, mode?: string|integer, atomic?: boolean}
----@return true? ok
----@return string? err
----@return string? code a stable error code (internals/specs/std-conventions.md)
+---
+--- With `mode`, the permissions are exact, whatever the umask:
+---
+--- ```lua
+--- assert(fs.write("key.pem", "not-a-real-key\n", {mode = "600"}))
+--- fs.stat("key.pem").mode --> "600"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: a directory of `path` does not exist, and `parents` is not set.
+--- - `permission`: `path` cannot be written.
+--- - `is_dir`: `path` is a directory.
+---
+--- ```lua
+--- local ok, message, code = fs.write("missing/report.txt", "x")
+--- code --> "not_found"
+--- ```
+---
+--- # Notes
+---
+--- - Blocks the program until the data is written.
+---@param path string the file to write
+---@param data string the bytes to write
+---@param opts? {parents?: boolean, mode?: string|integer, atomic?: boolean} the options listed in the description
+---@return true? ok always `true` on success
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function fs.write(path, data, opts)
   check_string(1, "write", path)
   check_string(2, "write", data)
@@ -99,17 +222,37 @@ function fs.write(path, data, opts)
   return core.write(path, data, false, mode, opts.atomic, opts.parents, "fs.write")
 end
 
---- Appends `data` to a file, creating it if missing.
+--- Appends `data` to a file, creating the file when it is missing.
+---
+--- Takes the options `parents` and `mode`, as [`write`] does. It has no
+--- `atomic` option: an append never replaces the whole file.
+---
+--- # Examples
 ---
 --- ```lua
 --- assert(fs.append("app.log", "started\n"))
+--- assert(fs.append("app.log", "stopped\n"))
+--- fs.read("app.log") --> "started\nstopped\n"
 --- ```
----@param path string
----@param data string
----@param opts? {parents?: boolean, mode?: string|integer}
----@return true? ok
----@return string? err
----@return string? code a stable error code (internals/specs/std-conventions.md)
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: a directory of `path` does not exist, and `parents` is not set.
+--- - `permission`: `path` cannot be written.
+--- - `is_dir`: `path` is a directory.
+---
+--- ```lua
+--- local ok, message, code = fs.append("missing/app.log", "x")
+--- code --> "not_found"
+--- ```
+---@param path string the file to append to
+---@param data string the bytes to append
+---@param opts? {parents?: boolean, mode?: string|integer} `parents` (default `false`) creates missing directories; `mode` sets a created file's permissions
+---@return true? ok always `true` on success
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function fs.append(path, data, opts)
   check_string(1, "append", path)
   check_string(2, "append", data)
@@ -118,85 +261,180 @@ function fs.append(path, data, opts)
   return core.write(path, data, true, mode, false, opts.parents, "fs.append")
 end
 
----@class std.fs.stat
----@field type "file"|"dir"|"link"|"fifo"|"socket"|"char"|"block"
----@field size integer bytes
----@field mode string permission bits in octal: "644", or "4755" with setuid/setgid/sticky
----@field mtime number modification time, seconds since the epoch
----@field atime number access time
----@field ctime number status change time
----@field uid integer
----@field gid integer
----@field inode integer
----@field device integer
----@field links integer
-
---- Metadata of a file, following symbolic links.
+--- The metadata of a path, as [`stat`] and [`lstat`] return it.
+---
+--- Times are seconds since the epoch, with their fractions. Integer fields
+--- are exact up to 2^53.
+---
+--- # Examples
 ---
 --- ```lua
---- # assert(fs.write("main.lua", "print(1)\n"))
---- local info = assert(fs.stat("main.lua"))
---- print(info.type, info.size, info.mode)  --> file  812  644 (…)
+--- # assert(fs.write("info.txt", "hello\n", {mode = "644"}))
+--- local info = assert(fs.stat("info.txt"))
+--- info.type --> "file"
+--- info.size --> 6
+--- info.mode --> "644"
 --- ```
----@param p string
----@return std.fs.stat? info
----@return string? err
----@return string? code a stable error code (internals/specs/std-conventions.md)
+---@class std.fs.stat
+---@field type "file"|"dir"|"link"|"fifo"|"socket"|"char"|"block" the kind of file
+---@field size integer the size in bytes
+---@field mode string the permission bits in octal, such as `"644"`; four digits with setuid, setgid or sticky
+---@field mtime number the modification time, in seconds since the epoch
+---@field atime number the last access time, in seconds since the epoch
+---@field ctime number the last change of the status, in seconds since the epoch
+---@field uid integer the owner's user id
+---@field gid integer the group's id
+---@field inode integer the inode number
+---@field device integer the number of the device that holds the file
+---@field links integer the number of hard links
+
+--- Returns the metadata of a path, following symbolic links.
+---
+--- Use [`lstat`] to describe a link itself. The result is a [`std.fs.stat`].
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(fs.write("main.lua", "print(1)\n", {mode = "644"}))
+--- local info = assert(fs.stat("main.lua"))
+--- info.type --> "file"
+--- info.size --> 9
+--- ```
+---
+--- A path that does not exist fails with `not_found`:
+---
+--- ```lua
+--- local info, message, code = fs.stat("missing.lua")
+--- code --> "not_found"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: `p` does not exist, or it is a broken link.
+--- - `permission`: a directory on the way to `p` cannot be searched.
+---@param p string the path to describe
+---@return std.fs.stat? info the metadata of `p`
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function fs.stat(p)
   check_string(1, "stat", p)
   return core.stat(p, true, "fs.stat")
 end
 
---- Like `fs.stat`, but a symbolic link describes itself (`type = "link"`).
----@param p string
----@return std.fs.stat? info
----@return string? err
----@return string? code
+--- Returns the metadata of a path, without following a final symbolic link.
+---
+--- A link describes itself, with the type `"link"`.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(fs.write("target.lua", "", {mode = "644"}))
+--- # assert(fs.symlink("target.lua", "entry"))
+--- fs.lstat("entry").type --> "link"
+--- fs.stat("entry").type --> "file"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: `p` does not exist.
+--- - `permission`: a directory on the way to `p` cannot be searched.
+---@param p string the path to describe
+---@return std.fs.stat? info the metadata of the link itself
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function fs.lstat(p)
   check_string(1, "lstat", p)
   return core.stat(p, false, "fs.lstat")
 end
 
---- Whether `p` exists (following links: a broken link does not). Never fails.
+--- Returns `true` if `p` exists. A link exists only when its target does.
+---
+--- Never fails: a path that cannot be checked counts as missing.
+---
+--- # Examples
 ---
 --- ```lua
---- if not fs.exists("config.toml") then print("using the defaults") end
+--- fs.exists("settings.toml") --> false
 --- ```
----@param p string
----@return boolean
+---
+--- A file that exists:
+---
+--- ```lua
+--- # assert(fs.write("settings.toml", ""))
+--- fs.exists("settings.toml") --> true
+--- ```
+---@param p string the path to check
+---@return boolean exists whether `p` exists
 function fs.exists(p)
   check_string(1, "exists", p)
   return core.stat(p, true, "fs.exists") ~= nil
 end
 
---- Whether `p` is a regular file (following links). Never fails.
----@param p string
----@return boolean
+--- Returns `true` if `p` is a regular file, following symbolic links.
+---
+--- Never fails: a path that cannot be checked is not a file.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(fs.write("readme.md", "# Notes\n"))
+--- fs.is_file("readme.md") --> true
+--- fs.is_file("docs") --> false
+--- ```
+---@param p string the path to check
+---@return boolean file whether `p` is a regular file
 function fs.is_file(p)
   check_string(1, "is_file", p)
   local info = core.stat(p, true, "fs.is_file")
   return info ~= nil and info.type == "file"
 end
 
---- Whether `p` is a directory (following links). Never fails.
----@param p string
----@return boolean
+--- Returns `true` if `p` is a directory, following symbolic links.
+---
+--- Never fails: a path that cannot be checked is not a directory.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(fs.mkdir("docs"))
+--- fs.is_dir("docs") --> true
+--- fs.is_dir("readme.md") --> false
+--- ```
+---@param p string the path to check
+---@return boolean dir whether `p` is a directory
 function fs.is_dir(p)
   check_string(1, "is_dir", p)
   local info = core.stat(p, true, "fs.is_dir")
   return info ~= nil and info.type == "dir"
 end
 
---- The names in a directory, sorted bytewise, without `.` and `..`.
+--- Returns the names in a directory, sorted bytewise.
+---
+--- The names exclude `.` and `..`. The order is the same whatever the locale.
+---
+--- # Examples
 ---
 --- ```lua
---- # assert(fs.write("src/a.lua", "", {parents = true}))
---- for _, name in ipairs(assert(fs.list("src"))) do print(name) end
+--- # assert(fs.write("lib/b.lua", "", {parents = true}))
+--- # assert(fs.write("lib/a.lua", ""))
+--- fs.list("lib") --> {"a.lua", "b.lua"}
 --- ```
----@param dir string
----@return string[]? names
----@return string? err
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: `dir` does not exist.
+--- - `not_dir`: `dir` is a file.
+--- - `permission`: `dir` cannot be read.
+---@param dir string the directory to list
+---@return string[]? names the names in `dir`, sorted bytewise
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function fs.list(dir)
   check_string(1, "list", dir)
   return core.list(dir, "fs.list")
@@ -204,18 +442,40 @@ end
 
 local MKDIR_OPTIONS = { parents = true, mode = true }
 
---- Creates a directory. `parents` creates the missing ancestors and
---- accepts an existing directory (like `mkdir -p`); `mode` is applied
---- exactly to the directories created (default 777 minus the umask).
+--- Creates a directory.
+---
+--- Options:
+---
+--- - `parents` (default `false`) creates the missing ancestors too, and accepts a directory that exists, as `mkdir -p` does.
+--- - `mode` (default: 777 minus the umask) sets the permissions of every directory that is created.
+---
+--- # Examples
 ---
 --- ```lua
 --- assert(fs.mkdir("build/cache", {parents = true}))
+--- fs.is_dir("build/cache") --> true
 --- ```
----@param p string
----@param opts? {parents?: boolean, mode?: string|integer}
----@return true? ok
----@return string? err
----@return string? code
+---
+--- Without `parents`, a directory that exists fails with `exists`:
+---
+--- ```lua
+--- local ok, message, code = fs.mkdir("build/cache")
+--- code --> "exists"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `exists`: `p` exists, and `parents` is not set.
+--- - `not_found`: a parent of `p` does not exist, and `parents` is not set.
+--- - `not_dir`: a parent of `p` is a file.
+--- - `permission`: a parent of `p` cannot be written.
+---@param p string the directory to create
+---@param opts? {parents?: boolean, mode?: string|integer} the options listed in the description
+---@return true? ok always `true` on success
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function fs.mkdir(p, opts)
   check_string(1, "mkdir", p)
   opts = check_options(2, "fs.mkdir", opts, MKDIR_OPTIONS)
@@ -257,17 +517,39 @@ end
 local REMOVE_OPTIONS = { recursive = true }
 
 --- Removes a file, a link (never its target) or an empty directory.
---- `recursive` removes a whole tree and accepts a missing path (like
---- `rm -rf`); it refuses `/`, `.` and `..`.
+---
+--- Option `recursive` (default `false`) removes a whole tree, and accepts a
+--- path that does not exist, as `rm -rf` does. It refuses `/`, `.` and `..`.
+---
+--- # Examples
 ---
 --- ```lua
---- assert(fs.remove("dist", {recursive = true}))
+--- # assert(fs.write("tmp-build/app.js", "", {parents = true}))
+--- assert(fs.remove("tmp-build", {recursive = true}))
+--- fs.exists("tmp-build") --> false
 --- ```
----@param p string
----@param opts? {recursive?: boolean}
----@return true? ok
----@return string? err
----@return string? code
+---
+--- A directory with entries is not empty:
+---
+--- ```lua
+--- # assert(fs.write("pkg/lock", "", {parents = true}))
+--- local ok, message, code = fs.remove("pkg")
+--- code --> "not_empty"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: `p` does not exist, and `recursive` is not set.
+--- - `not_empty`: `p` is a directory with entries, and `recursive` is not set.
+--- - `invalid`: `p` is empty, or `recursive` is set and `p` is `/`, `.` or `..`.
+--- - `permission`: the directory of `p` cannot be written.
+---@param p string the path to remove
+---@param opts? {recursive?: boolean} `recursive` (default `false`) removes a whole tree
+---@return true? ok always `true` on success
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function fs.remove(p, opts)
   check_string(1, "remove", p)
   opts = check_options(2, "fs.remove", opts, REMOVE_OPTIONS)
@@ -284,18 +566,37 @@ function fs.remove(p, opts)
   return remove_tree(p)
 end
 
---- Renames (moves) `from` to `to`, replacing an existing file. Atomic
---- within a file system; across file systems the code is `cross_device`.
+--- Renames `from` to `to`, replacing an existing file at `to`.
+---
+--- Atomic within one file system. Across file systems it fails with
+--- `cross_device`: copy the file, then remove the original.
+---
+--- # Examples
 ---
 --- ```lua
 --- # assert(fs.write("report.tmp", "r"))
 --- assert(fs.rename("report.tmp", "report.txt"))
+--- fs.read("report.txt") --> "r"
+--- fs.exists("report.tmp") --> false
 --- ```
----@param from string
----@param to string
----@return true? ok
----@return string? err
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: `from` does not exist.
+--- - `cross_device`: `from` and `to` are on different file systems.
+--- - `permission`: a directory involved cannot be changed.
+---
+--- ```lua
+--- local ok, message, code = fs.rename("missing.tmp", "report.txt")
+--- code --> "not_found"
+--- ```
+---@param from string the path to rename
+---@param to string where the file goes
+---@return true? ok always `true` on success
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function fs.rename(from, to)
   check_string(1, "rename", from)
   check_string(2, "rename", to)
@@ -364,21 +665,46 @@ end
 
 local COPY_OPTIONS = { recursive = true, overwrite = true, preserve = true }
 
---- Copies a file, or a directory tree with `recursive` (links inside the
---- tree are copied as links). `to` must not exist unless `overwrite`.
---- `preserve` keeps modes and modification times.
+--- Copies a file, or a directory tree with `recursive`.
+---
+--- Options:
+---
+--- - `recursive` (default `false`) copies a directory and everything in it. Links inside the tree are copied as links.
+--- - `overwrite` (default `false`) allows `to` to exist. A directory that exists is merged into.
+--- - `preserve` (default `false`) keeps the modes and modification times of the source.
+---
+--- # Examples
 ---
 --- ```lua
 --- # assert(fs.write("assets/logo.svg", "<svg/>", {parents = true}))
---- # assert(fs.mkdir("dist"))
---- assert(fs.copy("assets", "dist/assets", {recursive = true}))
+--- # assert(fs.mkdir("public"))
+--- assert(fs.copy("assets", "public/assets", {recursive = true}))
+--- fs.read("public/assets/logo.svg") --> "<svg/>"
 --- ```
----@param from string
----@param to string
----@param opts? {recursive?: boolean, overwrite?: boolean, preserve?: boolean}
----@return true? ok
----@return string? err
----@return string? code
+---
+--- A directory is copied only with `recursive`:
+---
+--- ```lua
+--- # assert(fs.mkdir("empty-assets"))
+--- local ok, message, code = fs.copy("empty-assets", "elsewhere")
+--- code --> "is_dir"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: `from` does not exist, or the directory of `to` does not.
+--- - `exists`: `to` exists, and `overwrite` is not set.
+--- - `is_dir`: `from` is a directory, and `recursive` is not set.
+--- - `invalid`: a directory is copied into itself, or the tree holds a pipe or a device.
+--- - `permission`: `to` cannot be written.
+---@param from string the file or directory to copy
+---@param to string where the copy goes
+---@param opts? {recursive?: boolean, overwrite?: boolean, preserve?: boolean} the options listed in the description
+---@return true? ok always `true` on success
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function fs.copy(from, to, opts)
   check_string(1, "copy", from)
   check_string(2, "copy", to)
@@ -402,55 +728,126 @@ function fs.copy(from, to, opts)
   return copy_tree(from, to, opts)
 end
 
---- Creates a symbolic link `link` that points to `target` (stored as given).
+--- Creates a symbolic link `link` that stores `target` as given.
+---
+--- `target` is not checked: it may not exist.
+---
+--- # Examples
 ---
 --- ```lua
---- assert(fs.symlink("app-1.2.0", "app"))
+--- assert(fs.symlink("releases/1.2.0", "current"))
+--- fs.readlink("current") --> "releases/1.2.0"
 --- ```
----@param target string
----@param link string
----@return true? ok
----@return string? err
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `exists`: `link` exists.
+--- - `not_found`: the directory of `link` does not exist.
+--- - `permission`: the directory of `link` cannot be written.
+---
+--- ```lua
+--- local ok, message, code = fs.symlink("releases/2.0.0", "current")
+--- code --> "exists"
+--- ```
+---@param target string the path the link stores
+---@param link string the link to create
+---@return true? ok always `true` on success
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function fs.symlink(target, link)
   check_string(1, "symlink", target)
   check_string(2, "symlink", link)
   return core.symlink(target, link, "fs.symlink")
 end
 
---- The target a symbolic link stores (`invalid` if `link` is not one).
----@param link string
----@return string? target
----@return string? err
----@return string? code
+--- Returns the target that a symbolic link stores.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(fs.symlink("releases/2.0.0", "latest"))
+--- fs.readlink("latest") --> "releases/2.0.0"
+--- ```
+---
+--- A file is not a link:
+---
+--- ```lua
+--- # assert(fs.write("license.txt", "MIT\n"))
+--- local target, message, code = fs.readlink("license.txt")
+--- code --> "invalid"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: `link` is not a symbolic link.
+--- - `not_found`: `link` does not exist.
+---@param link string the symbolic link to read
+---@return string? target the path the link stores
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function fs.readlink(link)
   check_string(1, "readlink", link)
   return core.readlink(link, "fs.readlink")
 end
 
 --- Creates a hard link `new` to the file `existing`.
----@param existing string
----@param new string
----@return true? ok
----@return string? err
----@return string? code
+---
+--- Both names then refer to the same file: a change through one shows in the other.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(fs.write("license.txt", "MIT\n"))
+--- assert(fs.link("license.txt", "LICENSE"))
+--- fs.read("LICENSE") --> "MIT\n"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: `existing` does not exist.
+--- - `exists`: `new` exists.
+--- - `cross_device`: the two names are on different file systems.
+--- - `permission`: `existing` is a directory, or the link cannot be made.
+---@param existing string the file to link to
+---@param new string the name of the link
+---@return true? ok always `true` on success
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function fs.link(existing, new)
   check_string(1, "link", existing)
   check_string(2, "link", new)
   return core.link(existing, new, "fs.link")
 end
 
---- Sets the permissions of `p`: an octal string (`"755"`) or an integer.
+--- Sets the permissions of `p`.
+---
+--- `mode` is an octal string such as `"755"`, or the raw integer.
+---
+--- # Examples
 ---
 --- ```lua
 --- # assert(fs.write("deploy.sh", "echo\n"))
 --- assert(fs.chmod("deploy.sh", "755"))
+--- fs.stat("deploy.sh").mode --> "755"
 --- ```
----@param p string
----@param mode string|integer
----@return true? ok
----@return string? err
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: `p` does not exist.
+--- - `permission`: the caller does not own `p`.
+---@param p string the path to change
+---@param mode string|integer the permissions, such as `"755"`
+---@return true? ok always `true` on success
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function fs.chmod(p, mode)
   check_string(1, "chmod", p)
   if mode == nil then
@@ -461,17 +858,29 @@ end
 
 local TOUCH_OPTIONS = { mtime = true }
 
---- Creates an empty file if missing, and sets its access and modification
---- times to `opts.mtime` (seconds since the epoch; default now).
+--- Creates an empty file when `p` is missing, and sets its access and modification times.
+---
+--- Option `mtime` (default: the current time) gives the time in seconds since the epoch.
+---
+--- # Examples
 ---
 --- ```lua
---- assert(fs.touch("build/.stamp"))
+--- # assert(fs.mkdir("stamps"))
+--- assert(fs.touch("stamps/build.stamp", {mtime = 1790000000}))
+--- fs.stat("stamps/build.stamp").mtime --> 1790000000
 --- ```
----@param p string
----@param opts? {mtime?: number}
----@return true? ok
----@return string? err
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: the directory of `p` does not exist.
+--- - `permission`: `p` cannot be written.
+---@param p string the file to create or touch
+---@param opts? {mtime?: number} the options listed in the description
+---@return true? ok always `true` on success
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function fs.touch(p, opts)
   check_string(1, "touch", p)
   opts = check_options(2, "fs.touch", opts, TOUCH_OPTIONS)
@@ -481,16 +890,26 @@ function fs.touch(p, opts)
   return core.touch(p, opts.mtime, "fs.touch")
 end
 
---- `p` joined to the current directory and normalized; links are not
---- resolved and nothing needs to exist.
+--- Returns `p` joined to the current directory, and normalized.
+---
+--- Links are not resolved, and `p` does not need to exist. An absolute `p`
+--- is only normalized.
+---
+--- # Examples
 ---
 --- ```lua
---- fs.absolute("src/../main.lua")  --> "/home/me/app/main.lua" (… in /home/me/app)
+--- fs.absolute("/srv/app/../main.lua") --> "/srv/main.lua"
+--- fs.absolute("notes.txt"):sub(-10) --> "/notes.txt"
 --- ```
----@param p string
----@return string? absolute
----@return string? err only if the current directory cannot be read
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code` only when the current directory cannot be read,
+--- for example after it was removed.
+---@param p string the path to make absolute
+---@return string? absolute the absolute path
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function fs.absolute(p)
   check_string(1, "absolute", p)
   if path.is_absolute(p) then
@@ -503,11 +922,30 @@ function fs.absolute(p)
   return path.join(cwd, p)
 end
 
---- The canonical absolute path: links resolved; `p` must exist.
----@param p string
----@return string? real
----@return string? err
----@return string? code
+--- Returns the canonical absolute path of `p`, with every link resolved.
+---
+--- `p` must exist.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(fs.mkdir("real"))
+--- # assert(fs.symlink("real", "link"))
+--- fs.realpath("link"):match("[^/]+$") --> "real"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: `p` does not exist.
+--- - `not_dir`: a directory on the way to `p` is a file.
+--- - `loop`: the links of `p` loop.
+--- - `permission`: a directory on the way to `p` cannot be searched.
+---@param p string the existing path to resolve
+---@return string? real the canonical absolute path
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function fs.realpath(p)
   check_string(1, "realpath", p)
   return core.realpath(p, "fs.realpath")
@@ -529,43 +967,80 @@ local function temp(func, opts, is_dir)
   return core.temp(dir, opts.prefix or "", opts.suffix or "", is_dir, func)
 end
 
---- Creates a new empty file with mode 600 and returns its path:
---- `<dir>/<prefix><random><suffix>`, `dir` defaulting to `$TMPDIR` or
---- `/tmp`. Removing it is up to the caller.
+--- Creates an empty file for temporary use, and returns its path.
+---
+--- The file has mode `600`. The path is `<dir><prefix><random><suffix>`. Options
+--- `dir` (default `$TMPDIR`, or `/tmp`), `prefix` and `suffix` (both empty by default)
+--- set its parts. Removing the file is up to the caller.
+---
+--- # Examples
 ---
 --- ```lua
---- local file = assert(fs.temp_file({suffix = ".json"}))
+--- local file = assert(fs.temp_file({dir = ".", suffix = ".json"}))
+--- file:match("%.json$") --> ".json"
+--- fs.stat(file).mode --> "600"
 --- ```
----@param opts? {dir?: string, prefix?: string, suffix?: string}
----@return string? path
----@return string? err
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: `dir` does not exist.
+--- - `permission`: `dir` cannot be written.
+---@param opts? {dir?: string, prefix?: string, suffix?: string} the options listed in the description
+---@return string? path the path of the file created
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function fs.temp_file(opts)
   return temp("fs.temp_file", opts, false)
 end
 
---- Creates a new directory with mode 700 and returns its path (same
---- options as `fs.temp_file`).
+--- Creates an empty directory for temporary use, and returns its path.
+---
+--- The directory has mode `700`. Its path is built as for [`temp_file`]: the
+--- options `dir`, `prefix` and `suffix` set its parts. Removing it is up to the caller.
+---
+--- # Examples
 ---
 --- ```lua
---- local dir = assert(fs.temp_dir({prefix = "build-"}))
+--- local dir = assert(fs.temp_dir({dir = ".", prefix = "build-"}))
+--- dir:match("^%./build%-") --> "./build-"
+--- fs.stat(dir).mode --> "700"
 --- ```
----@param opts? {dir?: string, prefix?: string, suffix?: string}
----@return string? path
----@return string? err
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: `dir` does not exist.
+--- - `permission`: `dir` cannot be written.
+---@param opts? {dir?: string, prefix?: string, suffix?: string} the options listed in the description
+---@return string? path the path of the directory created
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function fs.temp_dir(opts)
   return temp("fs.temp_dir", opts, true)
 end
 
----@class std.fs.entry An entry of `fs.walk`.
----@field name string
+--- One entry of [`walk`]: a file, a directory or a link under the walked directory.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(fs.write("tree/leaf.txt", "", {parents = true}))
+--- local entry = fs.walk("tree")()
+--- entry.name --> "leaf.txt"
+--- entry.path --> "tree/leaf.txt"
+--- entry.depth --> 1
+--- ```
+---@class std.fs.entry
+---@field name string the entry's name, without its directory
 ---@field path string the walked directory joined with the entry's relative path
----@field type "file"|"dir"|"link"|"fifo"|"socket"|"char"|"block"
----@field size integer
----@field depth integer 1 for the entries of the walked directory
----@field err string? set when the entry could not be read or descended into
----@field code string? the code of `err`
+---@field type "file"|"dir"|"link"|"fifo"|"socket"|"char"|"block" the kind of the entry; the target's kind with `follow`
+---@field size integer the size in bytes
+---@field depth integer the level under the walked directory: 1 for its own entries
+---@field err string? the message, when the entry could not be read or descended into
+---@field code string? the code of `err`, such as `not_found` or `loop`
 local Entry = {}
 Entry.__index = Entry
 
@@ -575,30 +1050,70 @@ Entry.__index = Entry
 local pending = setmetatable({}, { __mode = "k" })
 local skipped = setmetatable({}, { __mode = "k" })
 
---- Called on a directory entry before the next iteration: the walk does
---- not descend into it.
+--- Stops the walk from descending into this directory.
+---
+--- Call it on a directory entry before asking for the next one.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(fs.write("bundle/cache/a.bin", "", {parents = true}))
+--- # assert(fs.write("bundle/main.lua", ""))
+--- local seen = {}
+--- for entry in fs.walk("bundle") do
+---   if entry.name == "cache" then entry:skip() end
+---   seen[#seen + 1] = entry.path
+--- end
+--- seen --> {"bundle/cache", "bundle/main.lua"}
+--- ```
 function Entry:skip()
   skipped[self] = true
 end
 
 local WALK_OPTIONS = { hidden = true, max_depth = true, follow = true }
 
---- Walks the tree under `dir` (not `dir` itself), depth first, each
---- directory's entries sorted by name. Options: `hidden = false` skips
---- names starting with `.`; `max_depth` (1 = only `dir`'s entries);
---- `follow` descends into linked directories (a cycle is reported with
---- code `loop`). A directory that cannot be read is yielded with `err` and
---- `code`, and the walk goes on.
+--- Returns an iterator over the entries under `dir`, depth first.
+---
+--- `dir` itself is not an entry. The entries of each directory are sorted by name.
+--- A directory that cannot be read is an entry with `err` and `code`, and the walk goes on.
+---
+--- Options:
+---
+--- - `hidden` (default `true`): `false` skips the names that start with `.`.
+--- - `max_depth` (default: no limit): `1` lists only the entries of `dir`.
+--- - `follow` (default `false`): descends into the directories that links point to. A cycle is an entry with the code `loop`.
+---
+--- # Examples
 ---
 --- ```lua
---- for entry in fs.walk("src") do
----     if entry.name == ".git" then entry:skip() end
----     if entry.type == "file" then print(entry.path, entry.size) end
---- end
+--- # assert(fs.write("project/cache/a.bin", "", {parents = true}))
+--- # assert(fs.write("project/main.lua", ""))
+--- local paths = {}
+--- for entry in fs.walk("project") do paths[#paths + 1] = entry.path end
+--- paths --> {"project/cache", "project/cache/a.bin", "project/main.lua"}
 --- ```
----@param dir string
----@param opts? {hidden?: boolean, max_depth?: integer, follow?: boolean}
----@return fun(): std.fs.entry?
+---
+--- With `max_depth`, the walk stops below the first level:
+---
+--- ```lua
+--- local first = {}
+--- for entry in fs.walk("project", {max_depth = 1}) do first[#first + 1] = entry.path end
+--- first --> {"project/cache", "project/main.lua"}
+--- ```
+---
+--- A directory that does not exist is an entry with its error:
+---
+--- ```lua
+--- local entry = fs.walk("missing")()
+--- entry.code --> "not_found"
+--- ```
+---
+--- # Notes
+---
+--- - Sorts names bytewise, so the order does not depend on the file system.
+---@param dir string the directory to walk
+---@param opts? {hidden?: boolean, max_depth?: integer, follow?: boolean} the options listed in the description
+---@return fun(): std.fs.entry? entries the iterator; it returns `nil` at the end
 function fs.walk(dir, opts)
   check_string(1, "walk", dir)
   opts = check_options(2, "fs.walk", opts, WALK_OPTIONS)
@@ -784,22 +1299,49 @@ local function glob_one(pattern, opts)
   return results
 end
 
---- The paths matching `pattern`, sorted bytewise: `*`, `?`, `[...]`,
---- `**` (zero or more directories as a whole component, everything below
---- when last), `{a,b}` alternatives and `\` escapes, the rules of
---- `@std.pattern` and `@std.embed` (one matcher, src/std/glob.h). Names
---- starting with `.` match only a component that starts with `.`, unless
---- `hidden`. No match is an empty list. A directory that cannot be read
---- is an error, or skipped with `ignore_errors`.
+--- Returns the paths that match `pattern`, sorted bytewise.
+---
+--- Components are glob patterns: `*`, `?`, `[...]`, `{a,b}` and `\` escapes.
+--- `**` as a whole component matches zero or more directories, and as the last
+--- component it matches everything below. No match gives an empty list.
+---
+--- Names that start with `.` need a `.` in the pattern, unless `hidden` is set.
+--- A directory that cannot be read is an error, unless `ignore_errors` is set.
+---
+--- # Examples
 ---
 --- ```lua
---- for _, file in ipairs(assert(fs.glob("src/**/*.{c,h}"))) do print(file) end
+--- # assert(fs.write("site/index.html", "", {parents = true}))
+--- # assert(fs.write("site/app.js", ""))
+--- # assert(fs.write("site/lib/util.js", "", {parents = true}))
+--- # assert(fs.write("site/.cache", ""))
+--- fs.glob("site/*.js") --> {"site/app.js"}
+--- fs.glob("site/**/*.js") --> {"site/app.js", "site/lib/util.js"}
 --- ```
----@param pattern string
----@param opts? {hidden?: boolean, ignore_errors?: boolean}
----@return string[]? paths
----@return string? err
----@return string? code
+---
+--- Names that start with `.` are left out unless the pattern names them:
+---
+--- ```lua
+--- fs.glob("site/*") --> {"site/app.js", "site/index.html", "site/lib"}
+--- fs.glob("site/*.{html,js}") --> {"site/app.js", "site/index.html"}
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: `pattern` is empty, is malformed, or expands to too many alternatives.
+--- - `permission`: a directory of the pattern cannot be read, and `ignore_errors` is not set.
+---
+--- ```lua
+--- local paths, message, code = fs.glob("site/[")
+--- code --> "invalid"
+--- ```
+---@param pattern string the glob pattern
+---@param opts? {hidden?: boolean, ignore_errors?: boolean} the options listed in the description
+---@return string[]? paths the matching paths, sorted bytewise
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function fs.glob(pattern, opts)
   check_string(1, "glob", pattern)
   opts = check_options(2, "fs.glob", opts, GLOB_OPTIONS)
@@ -830,12 +1372,32 @@ end
 
 -- --- Watching -------------------------------------------------------------------------
 
+--- A change of one path in a batch of [`watch`] events.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local watcher ---@type std.fs.watcher
+--- for _, event in ipairs(assert(watcher:wait())) do
+---   if event.kind == "remove" then print("gone:", event.path) end
+--- end
+--- ```
 ---@class std.fs.event
----@field path string the watched path, or it joined with the entry's relative path
----@field kind "create"|"modify"|"remove"
+---@field path string the watched path, or that path joined with the entry's relative path
+---@field kind "create"|"modify"|"remove" what happened over the batch: appeared, changed or disappeared
 
+--- A watch on files and directories, as [`watch`] returns it.
+---
+--- A watcher reports changes in batches, through `wait`, or one event at a time, through `events`.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local watcher ---@type std.fs.watcher
+--- for _, event in ipairs(assert(watcher:wait())) do print(event.kind, event.path) end
+--- ```
 ---@class std.fs.watcher
----@field backend "inotify"|"poll"
+---@field backend "inotify"|"poll" `inotify` when the system's notifications are used, `poll` when polling is used
 ---@field package _recursive boolean
 ---@field package _debounce number seconds
 ---@field package _interval number seconds between polls
@@ -992,12 +1554,32 @@ local function check_watcher(self, method)
   end
 end
 
---- Watches one more path (a file, which may not exist yet, or a directory).
----@param p string
----@param opts? {recursive?: boolean}
----@return true? ok
----@return string? err
----@return string? code
+--- Watches one more path: a file that may not exist yet, or a directory.
+---
+--- A file that does not exist yet needs its directory to exist. With `recursive`,
+--- every directory below a watched directory is watched too.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(fs.mkdir("outbox"))
+--- local watcher = assert(fs.watch("outbox"))
+--- assert(watcher:add("outbox/report.txt"))
+--- watcher:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: the directory of `p` does not exist.
+--- - `not_dir`: the directory of `p` is a file.
+--- - `permission`: `p` cannot be read.
+---@param p string the path to watch
+---@param opts? {recursive?: boolean} `recursive` (default: the watcher's own) watches every directory below `p`
+---@return true? ok always `true` on success
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function Watcher:add(p, opts)
   check_watcher(self, "add")
   check_string(1, "add", p)
@@ -1022,9 +1604,18 @@ function Watcher:add(p, opts)
   return true
 end
 
---- Stops watching a path (one that is not watched is fine).
----@param p string
----@return true
+--- Stops watching a path. A path that is not watched is fine.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(fs.mkdir("drop"))
+--- local watcher = assert(fs.watch("drop"))
+--- watcher:remove("drop") --> true
+--- watcher:close()
+--- ```
+---@param p string the path to stop watching
+---@return true ok always `true`
 function Watcher:remove(p)
   check_watcher(self, "remove")
   check_string(1, "remove", p)
@@ -1033,17 +1624,23 @@ function Watcher:remove(p)
   return true
 end
 
---- Waits for the next batch of changes: one event per path, sorted. With
---- `timeout` (seconds), `{}` if nothing changed by then.
+--- Waits for the next batch of changes, and returns its events.
+---
+--- The events hold one entry per changed path, sorted by path. Waits as long as
+--- it takes when `timeout` is nil. Returns `{}` when `timeout` passes first.
+---
+--- # Examples
 ---
 --- ```lua no-run
---- # local watcher ---@type any
---- for _, event in ipairs(assert(watcher:wait())) do print(event.kind, event.path) end
+--- # local watcher ---@type std.fs.watcher
+--- for _, event in ipairs(assert(watcher:wait(5))) do print(event.kind, event.path) end
 --- ```
----@param timeout? number
----@return std.fs.event[]? events
----@return string? err
----@return string? code
+---
+--- # Notes
+---
+--- - With [`@std.async`] loaded, the wait lets other tasks run. Without it, the program blocks.
+---@param timeout? number seconds to wait; waits as long as it takes when nil
+---@return std.fs.event[]? events one event per changed path, sorted by path
 function Watcher:wait(timeout)
   check_watcher(self, "wait")
   if timeout ~= nil and (type(timeout) ~= "number" or timeout < 0) then
@@ -1102,8 +1699,17 @@ function Watcher:wait(timeout)
   end
 end
 
---- An iterator over events, one at a time, waiting for each.
----@return fun(): std.fs.event
+--- Returns an iterator over the events, one at a time, waiting for each batch.
+---
+--- The iterator runs until the watcher is closed. Calling it after [`close`] raises.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local watcher ---@type std.fs.watcher
+--- for event in watcher:events() do print(event.kind, event.path) end
+--- ```
+---@return fun(): std.fs.event iterator the next event, waiting for it
 function Watcher:events()
   check_watcher(self, "events")
   local queue, at = {}, 1
@@ -1116,8 +1722,17 @@ function Watcher:events()
   end
 end
 
---- Stops watching; closing twice is fine.
----@return true
+--- Stops watching and releases the system's watch. Closing twice is fine.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(fs.mkdir("shelf"))
+--- local watcher = assert(fs.watch("shelf"))
+--- watcher:close() --> true
+--- watcher:close() --> true
+--- ```
+---@return true ok always `true`
 function Watcher:close()
   if not self._closed then
     self._closed = true
@@ -1132,22 +1747,47 @@ end
 
 local WATCH_OPTIONS = { recursive = true, debounce = true, poll = true }
 
---- Watches files and directories for changes. `paths` is a string or an
---- array (or nothing: add them later). Options: `recursive` (directories'
---- whole trees), `debounce` (seconds a batch waits for quiet, 0.05), `poll`
---- (`true` or an interval in seconds: poll instead of the system's
---- notifications). Each batch has one event per path, `create`, `modify` or
---- `remove`, from its state before and after: an atomic save is a `modify`.
+--- Watches files and directories for changes, and returns a watcher.
+---
+--- `paths` is a path, an array of paths, or nil to add paths later with
+--- `watcher:add`. Each batch has one event per path, from its state before and
+--- after the batch: `create`, `modify` or `remove`. An atomic save, which renames
+--- a temporary file over the original, is a `modify`.
+---
+--- Options:
+---
+--- - `recursive` (default `false`) watches the whole tree of each directory.
+--- - `debounce` (default `0.05`) is the quiet time in seconds that ends a batch.
+--- - `poll` (default `false`) polls instead of using the system's notifications. `true` polls every 0.25 seconds; a number sets the interval.
+---
+--- The system's notifications (inotify) are used when the system has them, and
+--- polling otherwise.
+---
+--- # Examples
 ---
 --- ```lua no-run
 --- local watcher = assert(fs.watch({"src", "Luna.toml"}, {recursive = true}))
 --- for event in watcher:events() do print(event.kind, event.path) end
 --- ```
----@param paths? string|string[]
----@param opts? {recursive?: boolean, debounce?: number, poll?: boolean|number}
----@return std.fs.watcher? watcher
----@return string? err
----@return string? code
+---
+--- The watcher names the backend it uses:
+---
+--- ```lua
+--- # assert(fs.mkdir("inbox"))
+--- local watcher = assert(fs.watch("inbox"))
+--- watcher.backend == "inotify" or watcher.backend == "poll" --> true
+--- watcher:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when a path cannot be watched, with the codes
+--- [`add`] returns.
+---@param paths? string|string[] a path or an array of paths to watch; nil watches nothing yet
+---@param opts? {recursive?: boolean, debounce?: number, poll?: boolean|number} the options listed in the description
+---@return std.fs.watcher? watcher the watcher
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function fs.watch(paths, opts)
   opts = check_options(2, "fs.watch", opts, WATCH_OPTIONS)
   if type(paths) == "string" then
@@ -1194,40 +1834,302 @@ function fs.watch(paths, opts)
   return watcher
 end
 
----@class std.fs.file An open file (`fs.open`) or a standard stream.
----@field path string the path it was opened with, or "<stdin>", "<stdout>", "<stderr>"
----@field read fun(self: std.fs.file, n: integer): string?, string?, string? up to n bytes; nil at the end
----@field read_line fun(self: std.fs.file): string?, string?, string? the next line without "\n"; nil at the end
----@field read_all fun(self: std.fs.file): string?, string?, string? the rest ("" at the end)
----@field lines fun(self: std.fs.file): fun(): string? the remaining lines (raises on a read error)
----@field write fun(self: std.fs.file, ...: string|number): true?, string?, string?
----@field seek fun(self: std.fs.file, offset?: integer, whence?: "set"|"current"|"end"): integer?, string?, string?
----@field flush fun(self: std.fs.file): true?, string?, string?
----@field sync fun(self: std.fs.file): true?, string?, string? once the data is on disk
----@field stat fun(self: std.fs.file): std.fs.stat?, string?, string?
----@field close fun(self: std.fs.file): true?, string?, string? closing twice is fine
----@field is_terminal fun(self: std.fs.file): boolean whether it is a terminal (fs.stdout:is_terminal())
----@field fd fun(self: std.fs.file): integer its descriptor (for @std.tty and system calls)
+--- An open file, from [`open`], or one of the standard streams.
+---
+--- A file object is read and written through its methods, such as `read_line`,
+--- `write` and `close`. Reading a file opened for writing, or writing one opened
+--- for reading, raises.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(fs.write("minutes.txt", "one\ntwo\n"))
+--- local file = assert(fs.open("minutes.txt"))
+--- file:read_line() --> "one"
+--- file:read_all() --> "two\n"
+--- file:close()
+--- ```
+---@class std.fs.file
+---@field path string the path it was opened with; `<stdin>`, `<stdout>` or `<stderr>` for the streams
+--- Reads up to `n` bytes, and returns them as a string.
+---
+--- It returns fewer bytes when fewer are left, and `nil` with no message at the end of the file. The
+--- read blocks until the data is there.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(fs.write("handle-read.txt", "abcdef"))
+--- local file = assert(fs.open("handle-read.txt"))
+--- file:read(3) --> "abc"
+--- file:read(10) --> "def"
+--- file:read(1) --> nil
+--- file:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the system fails the read: `code` tells why.
+---
+--- # Raises
+---
+--- Raises if `n` is not greater than 0, or the file is not open for reading.
+---@field read fun(self: std.fs.file, n: integer): string?, string?, string? up to `n` bytes
+--- Returns the next line, without its `\n`, or `nil` at the end of the file.
+---
+--- A `\r` before the `\n` stays in the line. A last line without `\n` is returned too.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(fs.write("handle-lines.txt", "one\r\ntwo\nthree"))
+--- local file = assert(fs.open("handle-lines.txt"))
+--- file:read_line() --> "one\r"
+--- file:read_line() --> "two"
+--- file:read_line() --> "three"
+--- file:read_line() --> nil
+--- file:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the system fails the read: `code` tells why.
+---@field read_line fun(self: std.fs.file): string?, string?, string? the next line
+--- Returns the rest of the file as a string, which is `""` at the end of the file.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(fs.write("handle-all.txt", "one\ntwo\n"))
+--- local file = assert(fs.open("handle-all.txt"))
+--- file:read_line() --> "one"
+--- file:read_all() --> "two\n"
+--- file:read_all() --> ""
+--- file:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the system fails the read: `code` tells why.
+---@field read_all fun(self: std.fs.file): string?, string?, string? the rest of the file
+--- Returns an iterator over the remaining lines, without their `\n`.
+---
+--- The iterator raises on a read error. The file stays open: close it when you are done.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(fs.write("handle-iter.txt", "a\nb\nc\n"))
+--- local file = assert(fs.open("handle-iter.txt"))
+--- local rest = {}
+--- for line in file:lines() do rest[#rest + 1] = line end
+--- rest --> {"a", "b", "c"}
+--- file:close()
+--- ```
+---@field lines fun(self: std.fs.file): fun(): string? the remaining lines
+--- Writes strings and numbers to the file, and returns `true`.
+---
+--- Numbers are written as `io.write` writes them. The data may not reach the system until [`flush`]
+--- or [`close`] is called.
+---
+--- # Examples
+---
+--- ```lua
+--- local file = assert(fs.open("handle-write.txt", "w"))
+--- file:write("total: ", 42, "\n") --> true
+--- file:close()
+--- fs.read("handle-write.txt") --> "total: 42\n"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the system refuses the data, for example when the disk is full.
+---
+--- # Raises
+---
+--- Raises for a value that is neither a string nor a number, or when the file is not open for writing.
+---@field write fun(self: std.fs.file, ...: string|number): true?, string?, string? writes strings and numbers
+--- Moves the position of the file, and returns the new position.
+---
+--- `whence` is `"set"` (the default, from the start), `"current"` or `"end"`. `offset` counts bytes from
+--- it, and defaults to 0.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(fs.write("handle-seek.txt", "abcdef"))
+--- local file = assert(fs.open("handle-seek.txt"))
+--- file:seek(2, "set") --> 2
+--- file:read(2) --> "cd"
+--- file:seek(0, "end") --> 6
+--- file:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the system cannot move the position, for example on a pipe.
+---@field seek fun(self: std.fs.file, offset?: integer, whence?: "set"|"current"|"end"): integer?, string?, string? moves the position
+--- Writes the data that the program holds to the system, and returns `true`.
+---
+--- Other programs see the data after a flush. A flush does not wait for the data to reach the disk:
+--- [`sync`] does.
+---
+--- # Examples
+---
+--- ```lua
+--- local file = assert(fs.open("handle-flush.txt", "w"))
+--- file:write("draft") --> true
+--- file:flush() --> true
+--- fs.read("handle-flush.txt") --> "draft"
+--- file:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the system refuses the data.
+---@field flush fun(self: std.fs.file): true?, string?, string? writes the data to the system
+--- Writes the data to the disk, and returns `true` once it is there.
+---
+--- It flushes the file, then calls `fsync`.
+---
+--- # Examples
+---
+--- ```lua
+--- local file = assert(fs.open("handle-sync.txt", "w"))
+--- file:write("saved") --> true
+--- file:sync() --> true
+--- file:close()
+--- fs.read("handle-sync.txt") --> "saved"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the system cannot store the data, for example when the disk is full.
+---@field sync fun(self: std.fs.file): true?, string?, string? writes the data to the disk
+--- Returns the metadata of the open file, as `fs.stat` returns it for a path.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(fs.write("handle-stat.txt", "abcdef"))
+--- local file = assert(fs.open("handle-stat.txt"))
+--- file:stat().size --> 6
+--- file:stat().type --> "file"
+--- file:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the system cannot describe the file.
+---@field stat fun(self: std.fs.file): std.fs.stat?, string?, string? the metadata of the file
+--- Closes the file, and returns `true`.
+---
+--- Closing a closed file is fine. Every other method raises on a closed file.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(fs.write("handle-close.txt", "done"))
+--- local file = assert(fs.open("handle-close.txt"))
+--- file:close() --> true
+--- file:close() --> true
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: the file is a standard stream, which cannot be closed.
+---@field close fun(self: std.fs.file): true?, string?, string? closes the file
+--- Returns `true` if the file is a terminal.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(fs.write("handle-tty.txt", ""))
+--- local file = assert(fs.open("handle-tty.txt"))
+--- file:is_terminal() --> false
+--- file:close()
+--- ```
+---@field is_terminal fun(self: std.fs.file): boolean whether the file is a terminal
+--- Returns the number that the system gives the open file.
+---
+--- Pass it to [`@std.tty`] or to other system calls.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(fs.write("handle-fd.txt", ""))
+--- local file = assert(fs.open("handle-fd.txt"))
+--- type(file:fd()) --> "number"
+--- file:close()
+--- ```
+---@field fd fun(self: std.fs.file): integer the number the system gives the file
 
 local HOW = { r = true, w = true, a = true, rw = true, x = true }
 local OPEN_OPTIONS = { mode = true, parents = true }
 
---- Opens a file. `how`: `"r"` read (default), `"w"` write (create or
---- truncate), `"a"` append (create if missing), `"rw"` read and write an
---- existing file, `"x"` write a new file only (`exists` otherwise).
---- Options: `mode` for a created file (exact), `parents`.
+--- Opens a file and returns a file object for it.
+---
+--- `how` says what the file is opened for:
+---
+--- - `"r"` (default) reads a file that exists.
+--- - `"w"` writes; creates the file, or truncates it when it exists.
+--- - `"a"` appends; creates the file when it is missing.
+--- - `"rw"` reads and writes a file that exists, and keeps its contents.
+--- - `"x"` writes a file that does not exist yet; fails with `exists` otherwise.
+---
+--- Options: `mode` sets the permissions of a file that is created, and `parents`
+--- (default `false`) creates the missing directories of `p`.
+---
+--- # Examples
 ---
 --- ```lua
---- local log = assert(fs.open("app.log", "a"))
---- log:write("started at ", os.time(), "\n")
+--- local log = assert(fs.open("journal.log", "a"))
+--- log:write("started at ", 2026, "\n")
 --- log:close()
+--- fs.read("journal.log") --> "started at 2026\n"
 --- ```
----@param p string
----@param how? "r"|"w"|"a"|"rw"|"x"
----@param opts? {mode?: string|integer, parents?: boolean}
----@return std.fs.file? file
----@return string? err
----@return string? code
+---
+--- With `read_line`, a file is read line by line:
+---
+--- ```lua
+--- # assert(fs.write("data.csv", "a,b\n1,2\n"))
+--- local file = assert(fs.open("data.csv"))
+--- file:read_line() --> "a,b"
+--- file:read_line() --> "1,2"
+--- file:read_line() --> nil
+--- file:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: `p` does not exist, for `"r"` and `"rw"`; or a directory of `p` does not exist, and `parents` is not set.
+--- - `exists`: `how` is `"x"` and `p` exists.
+--- - `is_dir`: `p` is a directory.
+--- - `not_dir`: a directory on the way to `p` is a file.
+--- - `permission`: `p` cannot be opened as asked.
+---
+--- ```lua
+--- local file, message, code = fs.open("missing.txt")
+--- code --> "not_found"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `how` is not `"r"`, `"w"`, `"a"`, `"rw"` or `"x"`.
+---
+--- ```lua should-raise
+--- fs.open("data.csv", "z")
+--- ```
+---@param p string the file to open
+---@param how? "r"|"w"|"a"|"rw"|"x" what the file is opened for; `"r"` by default
+---@param opts? {mode?: string|integer, parents?: boolean} the options listed in the description
+---@return std.fs.file? file the file object
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function fs.open(p, how, opts)
   check_string(1, "open", p)
   how = how or "r"
@@ -1239,17 +2141,31 @@ function fs.open(p, how, opts)
   return core.open(p, how, mode, opts.parents, "fs.open")
 end
 
---- An iterator over the lines of a file (without "\n"; a last line
---- without one is included). The file closes at the end.
+--- Returns an iterator over the lines of a file, without their `\n`.
+---
+--- A last line without `\n` is included. The file is closed when the iterator
+--- returns `nil`, at the end.
+---
+--- # Examples
 ---
 --- ```lua
---- # assert(fs.write("data.csv", "a,b\n"))
---- for line in assert(fs.lines("data.csv")) do print(line) end
+--- # assert(fs.write("data.csv", "a,b\n1,2\n"))
+--- local rows = {}
+--- for line in assert(fs.lines("data.csv")) do rows[#rows + 1] = line end
+--- rows --> {"a,b", "1,2"}
 --- ```
----@param p string
----@return (fun(): string?)? lines
----@return string? err
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code`, as [`open`] does for reading:
+---
+--- - `not_found`: `p` does not exist.
+--- - `is_dir`: `p` is a directory.
+--- - `permission`: `p` cannot be read.
+---@param p string the file to read
+---@return (fun(): string?)? lines the iterator, which returns `nil` at the end
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function fs.lines(p)
   check_string(1, "lines", p)
   local file, err, code = core.open(p, "r", nil, false, "fs.lines")
@@ -1266,11 +2182,13 @@ function fs.lines(p)
   end
 end
 
---- The standard streams, sharing C's buffers with `print` and `io`.
+--- The standard input. Read it with the read methods of [`std.fs.file`].
 ---@type std.fs.file
 fs.stdin = core.stream(0)
+--- The standard output. It writes through the same stream as `print` and `io.write`, so their output keeps the program's order.
 ---@type std.fs.file
 fs.stdout = core.stream(1)
+--- The standard error. It is not buffered, so its text appears at once.
 ---@type std.fs.file
 fs.stderr = core.stream(2)
 
