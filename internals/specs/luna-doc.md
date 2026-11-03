@@ -774,3 +774,17 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
     default, in luna's `build/doc/std`, never in the sources), with
     `--serve`, `--check`, `--coverage` and the rest. An installed luna
     keeps the library. `luna doc @std --serve` serves @std too.
+34. Writing @std's docs (2026-11-03) needed five changes. First, a
+    `---@field`'s docs are its line's text followed by the `---` prose
+    right above it (after the class's previous annotations). That prose
+    is shown, counted and run like a function's docs, so a native
+    object's method, declared only as a field, gets examples. Its type
+    keeps none of that prose. Second, a guide's link to another Markdown
+    file of the guides (`next.md`, `../a/b.md#part`) is that guide's page
+    in the site and in the `.md` copies, so links work on GitHub and on
+    the site. Third, `-- @std.fs: …` is prose: a tag is `@word` followed
+    by a space or the end. Fourth, a fence closes only with one at least
+    as long (CommonMark), so a ```` block can show ``` lines. Fifth,
+    `missing-doc` reads the prose above a table's `---@class` (LuaLS
+    gives it to the class), and @std's internal parts export nothing to
+    the doc lints.

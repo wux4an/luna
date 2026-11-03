@@ -703,6 +703,33 @@ function site.build(m, opts)
       :gsub('^<div class="crumbs"></div>\n<div class="title">.-</div>\n<div class="doc"></div>\n', "")
   end
 
+  -- A link of guide `from` (a path in the guides' directory) to another
+  -- of their .md files, `a.md` or `../b/c.md#part`: that guide's page
+  -- (`ext` its extension, .html or .md); nil for any other link.
+  local guide_page = {}
+  for _, g in ipairs(guides) do guide_page[g.file] = g.page end
+  guide_page["index.md"] = "index.html"
+  local function md_link(from, ext)
+    return function(href)
+      local file, anchor = href:match("^([^#?]*%.md)(#?.*)$")
+      if not file or file:match("^/") then return nil end
+      local parts = {}
+      for part in (from:match("^(.*)/") or ""):gmatch("[^/]+") do parts[#parts + 1] = part end
+      for part in file:gmatch("[^/]+") do
+        if part == ".." then
+          if #parts == 0 then return nil end
+          parts[#parts] = nil
+        elseif part ~= "." then
+          parts[#parts + 1] = part
+        end
+      end
+      local page = guide_page[table.concat(parts, "/")]
+      if not page then return nil end
+      if ext == ".md" then page = page:gsub("%.html$", ".md") end
+      return page .. anchor
+    end
+  end
+
   -- The home page: the README (or the guides' index.md), then the modules.
   do
     local intro = opts.readme and fs.read(opts.readme)
@@ -719,14 +746,17 @@ function site.build(m, opts)
     end
     if #programs > 0 then groups[#groups + 1] = { id = "programs", title = L.programs, rows = programs } end
     if #modules > 0 then groups[#groups + 1] = { id = "modules", title = L.modules, rows = modules } end
-    local body = '<div class="doc">' .. html.render(intro_body, { resolve = resolver(nil) }) .. "</div>\n"
+    local body = '<div class="doc">'
+      .. html.render(intro_body, { resolve = resolver(nil), link = not opts.readme and md_link("index.md") or nil })
+      .. "</div>\n"
       .. groups_html(groups)
     files["index.html"] = page(opts.title, "index.html", nil, body)
   end
 
   -- The guides.
   for _, g in ipairs(guides) do
-    local body = '<div class="doc">' .. html.render(g.body, { resolve = resolver(nil) }) .. "</div>\n"
+    local body = '<div class="doc">' ..
+      html.render(g.body, { resolve = resolver(nil), link = md_link(g.file) }) .. "</div>\n"
     files[g.page] = page(g.title, g.page, nil, body)
   end
 
@@ -889,7 +919,10 @@ function site.build(m, opts)
     local guide_lines, module_lines, type_lines = {}, {}, {}
     for _, g in ipairs(guides) do
       local name = (g.page:gsub("%.html$", ".md"))
-      local body = require("luna.cmd.doc.doctest").hide(g.body)
+      local link = md_link(g.file, ".md")
+      local body = require("luna.cmd.doc.doctest").hide(g.body):gsub("(%]%()([^)%s]+)%)", function(open, href)
+        return open .. (link(href) or href) .. ")"
+      end)
       files[name] = body
       full[#full + 1] = body
       guide_lines[#guide_lines + 1] = ("- [%s](%s)"):format(g.title, name)
