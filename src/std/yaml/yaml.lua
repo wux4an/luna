@@ -1,7 +1,22 @@
--- @std.yaml: YAML for the files people write by hand
--- (internals/specs/std-yaml.md). libyaml's event parser (the native core
--- src/std/yaml/native.c, @std.yaml.native) with YAML 1.2's Core Schema,
--- anchors that share tables, merge keys and several documents.
+-- Reads and writes YAML: the configuration files and manifests that people
+-- write by hand.
+--
+-- [`decode`] reads a document, and [`encode`] writes one back in block style.
+-- Types follow YAML 1.2's Core Schema, so `yes`, `no`, `on` and `off` are
+-- strings. An anchor is the same table wherever it is used, and `<<` merge
+-- keys are applied. A `null` keeps its place as [`null`].
+--
+-- # Examples
+--
+-- ```lua
+-- local config = assert(yaml.decode("name: luna\nports: [80, 443]\n"))
+-- config.ports[2] --> 443
+-- yaml.encode({ tags = { "lua", "c" } }) --> "tags:\n- lua\n- c\n"
+-- ```
+
+-- (Developer notes: the native core is src/std/yaml/native.c (@std.yaml.native):
+-- libyaml's event parser and the writer. internals/specs/std-yaml.md.)
+
 local encoding = require("@std.encoding")
 local core = require("@std.yaml.native")
 require("@std.int64") -- integers beyond 2^53 are int64 values
@@ -9,15 +24,25 @@ require("@std.int64") -- integers beyond 2^53 are int64 values
 ---@class std.yaml
 local yaml = {}
 
---- Sentinel for YAML's `null` (`null`, `~` or an empty value): decoding
---- returns it, so a `null` keeps its key or its place in a list (a `nil`
---- would erase it).
+--- The type of [`null`]: a sentinel userdata, compared with `==`.
+---
+--- # Examples
 ---
 --- ```lua
---- local v = yaml.decode("a: ~")
---- assert(v.a == yaml.null)
+--- type(yaml.null) --> "userdata"
 --- ```
 ---@class std.yaml.null
+
+--- The sentinel for YAML's `null` (`null`, `~` or an empty value). [`decode`]
+--- returns it, so a `null` keeps its key or its place in a list. A `nil` would
+--- erase them.
+---
+--- # Examples
+---
+--- ```lua
+--- yaml.decode("a: ~").a == yaml.null --> true
+--- ```
+---@type std.yaml.null
 yaml.null = newproxy(true) --[[@as std.yaml.null]]
 getmetatable(yaml.null).__tostring = function() return "yaml.null" end
 
@@ -25,14 +50,24 @@ getmetatable(yaml.null).__tostring = function() return "yaml.null" end
 -- marks tables with it, so an empty list stays a list.
 local ARRAY = {}
 
---- Marks a table (or a new one, without an argument) as a YAML sequence,
---- so an empty one is written `[]`. Decoded sequences are marked already.
+--- Marks a table as a YAML sequence, so an empty one is written `[]`. Without an
+--- argument, makes an empty sequence. Decoded sequences are marked already.
+---
+--- # Examples
 ---
 --- ```lua
---- yaml.array()   -- an empty list
+--- yaml.encode(yaml.array()) --> "[]\n"
 --- ```
----@param t? table
----@return table
+---
+--- # Raises
+---
+--- Raises if `t` already has a metatable.
+---
+--- ```lua should-raise
+--- yaml.array(setmetatable({}, {}))
+--- ```
+---@param t? table the table to mark; an empty table when omitted
+---@return table sequence the marked table
 function yaml.array(t)
   if t == nil then t = {} end
   if type(t) ~= "table" then
@@ -75,39 +110,93 @@ local function tag_handler(opts)
   end
 end
 
---- Decodes the first document of a YAML text. Types follow YAML 1.2's
---- Core Schema (`yes`, `no`, `on` and `off` are strings); sequences come
---- back marked with `yaml.array`; an alias is the same table as its
---- anchor; `<<` merges are applied. On invalid text it returns `nil`, a
---- message with line and column, and `"invalid"`.
+--- Decodes the first document of a YAML text.
+---
+--- Sequences come back marked with [`array`]. An alias is the same table as its
+--- anchor, and `<<` merges are applied. `opts.tags` converts the other tags.
+---
+--- # Examples
 ---
 --- ```lua
 --- local config = assert(yaml.decode("name: luna\nports: [80, 443]\n"))
---- print(config.name, config.ports[2])   --> luna 443
+--- config.name --> "luna"
+--- config.ports[2] --> 443
+--- yaml.decode("on") --> "on"
 --- ```
----@param text string
----@param opts? std.yaml.decode_options
----@return any value `yaml.null` for an empty or null document
----@return string? err
----@return string? code a stable error code (internals/specs/std-conventions.md)
+---
+--- With a converter for a tag:
+---
+--- ```lua
+--- local point = yaml.decode("p: !point 1,2", { tags = { ["!point"] = function(text)
+---  return { x = tonumber(text:match("^(%d+)")) }
+--- end } })
+--- point.p.x --> 1
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+---- `invalid`: the text is not valid YAML, or it has a tag that no converter
+---  knows. The message names the line and the column.
+---
+--- ```lua
+--- local value, message, code = yaml.decode("a: [")
+--- code --> "invalid"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `text` is not a string, or `opts` is not a table.
+---
+--- ```lua should-raise
+--- yaml.decode(nil)
+--- ```
+---@param text string the YAML text
+---@param opts? std.yaml.decode_options how to decode
+---@return any value the decoded value; `yaml.null` for an empty or null document
+---@return string? err why the text is not valid YAML, with its line and column
+---@return string? code a stable code (see Errors)
 function yaml.decode(text, opts)
   check_string(text, 1, "decode")
   opts = check_opts(opts, "decode")
   return core.decode(text, false, yaml.null, ARRAY, tag_handler(opts))
 end
 
---- Decodes every document of a YAML stream (separated by `---`), as a
---- list.
+--- Decodes every document of a YAML stream, separated by `---`, as a list.
+---
+--- # Examples
 ---
 --- ```lua
---- # local text = "kind: A\n---\nkind: B\n"
---- for _, manifest in ipairs(assert(yaml.decode_all(text))) do print(manifest.kind) end
+--- local manifests = assert(yaml.decode_all("kind: A\n---\nkind: B\n"))
+--- #manifests --> 2
+--- manifests[2].kind --> "B"
 --- ```
----@param text string
----@param opts? std.yaml.decode_options
----@return any[]? documents
----@return string? err
----@return string? code a stable error code (internals/specs/std-conventions.md)
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+---- `invalid`: a document is not valid YAML. The message names the line and the
+---  column.
+---
+--- ```lua
+--- local documents, message, code = yaml.decode_all("a: [")
+--- code --> "invalid"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `text` is not a string, or `opts` is not a table.
+---
+--- ```lua should-raise
+--- yaml.decode_all(nil)
+--- ```
+---@param text string the YAML stream
+---@param opts? std.yaml.decode_options how to decode
+---@return any[]? documents the documents, in order
+---@return string? err why a document is not valid YAML
+---@return string? code a stable code (see Errors)
 function yaml.decode_all(text, opts)
   check_string(text, 1, "decode_all")
   opts = check_opts(opts, "decode_all")
@@ -127,35 +216,60 @@ local function indent_of(opts, func)
   return indent
 end
 
---- Writes a value as block-style YAML: keys sorted (null, numbers,
---- strings, booleans), strings quoted only when they would read back as
---- something else, text with line breaks as `|` blocks, bytes that are
---- not UTF-8 as `!!binary`. Sequences are tables marked with
---- `yaml.array` or with keys 1..n; an empty unmarked table is `{}`.
---- Cycles, functions, threads and other userdata raise.
+--- Writes a value as block-style YAML.
+---
+--- Keys are sorted: null, then numbers, strings and booleans. A string is quoted
+--- only when it would read back as another type. Text with line breaks is
+--- written as `|` blocks, and bytes that are not UTF-8 as `!!binary`. A table is a
+--- sequence if it is marked with [`array`] or its keys are 1 to n; an empty
+--- table that is not marked is `{}`.
+---
+--- # Examples
 ---
 --- ```lua
---- print(yaml.encode({name = "luna", tags = {"lua", "c"}}))
---- --> name: luna
---- --> tags:
---- --> - lua
---- --> - c
+--- yaml.encode({ name = "luna", tags = { "lua", "c" } }) --> "name: luna\ntags:\n- lua\n- c\n"
 --- ```
----@param value any
----@param opts? std.yaml.encode_options
----@return string
+---
+--- With `indent`, nested mappings are indented by that many spaces:
+---
+--- ```lua
+--- yaml.encode({ a = { b = { 1 } } }, { indent = 4 }) --> "a:\n    b:\n    - 1\n"
+--- ```
+---
+--- # Raises
+---
+--- Raises for a cycle, a function, a thread or another userdata, and for an
+--- `indent` that is not an integer from 2 to 9.
+---
+--- ```lua should-raise
+--- yaml.encode({ f = print })
+--- ```
+---@param value any the value to write
+---@param opts? std.yaml.encode_options how to write
+---@return string text the YAML text
 function yaml.encode(value, opts)
   return core.encode(value, false, indent_of(opts, "encode"), yaml.null, ARRAY)
 end
 
---- Writes several documents, each after `---`.
+--- Writes several documents, each after a `---` line.
+---
+--- # Examples
 ---
 --- ```lua
---- io.write(yaml.encode_all({{kind = "Service"}, {kind = "Deployment"}}))
+--- local text = yaml.encode_all({ { kind = "Service" }, { kind = "Deployment" } })
+--- text --> "---\nkind: Service\n---\nkind: Deployment\n"
 --- ```
----@param documents any[]
----@param opts? std.yaml.encode_options
----@return string
+---
+--- # Raises
+---
+--- Raises if `documents` is not a table.
+---
+--- ```lua should-raise
+--- yaml.encode_all("x")
+--- ```
+---@param documents any[] the documents, in order
+---@param opts? std.yaml.encode_options how to write
+---@return string text the YAML text
 function yaml.encode_all(documents, opts)
   if type(documents) ~= "table" then
     error(("bad argument #1 to 'encode_all' (table expected, got %s)"):format(type(documents)), 2)
@@ -163,10 +277,25 @@ function yaml.encode_all(documents, opts)
   return core.encode(documents, true, indent_of(opts, "encode_all"), yaml.null, ARRAY)
 end
 
+--- The options of [`encode`] and [`encode_all`].
+---
+--- # Examples
+---
+--- ```lua
+--- yaml.encode({ a = 1 }, { indent = 4 }) --> "a: 1\n"
+--- ```
 ---@class std.yaml.encode_options
----@field indent? integer spaces per level, 2 to 9 (default 2)
+---@field indent? integer spaces per level, from 2 to 9; 2 by default
 
+--- The options of [`decode`] and [`decode_all`].
+---
+--- # Examples
+---
+--- ```lua
+--- local point = yaml.decode("p: !point 1,2", { tags = { ["!point"] = function(text) return text end } })
+--- point.p --> "1,2"
+--- ```
 ---@class std.yaml.decode_options
----@field tags? table<string, fun(value: any): any> converters for other tags, by tag (`"!point"`, `"!!set"`)
+---@field tags? table<string, fun(value: any): any> converters for other tags, by tag (`"!point"`, `"!!set"`); a tag without one is an error
 
 return yaml

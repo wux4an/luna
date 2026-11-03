@@ -198,4 +198,4 @@ return cli.command("lsp", t("Serve editors: LuaLS with luna's lints and style"),
     serve()
   end):example("luna lsp", t("started by the editor, which talks to it over stdin and stdout"))
   :epilog(t("Diagnostics are luna lint's (codes, levels, Luna.toml's [lint]) and formatting is luna fmt's. "
-    .. "See internals/editors.md for each editor's configuration."))
+    .. "See docs/start/editors.md for each editor's configuration."))

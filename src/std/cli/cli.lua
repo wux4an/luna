@@ -1,11 +1,91 @@
--- @std.cli: command-line programs (internals/specs/std-cli.md). Commands are
--- values (cli.command, cli.group) put together into an app; flags are
--- declared with typed constructors (cli.int, cli.strings…), so LuaLS knows
--- the type of every `ctx.flags` field without annotations. Values come in
--- layers: the command line, the environment, config files, defaults, and
--- prompts. Help, errors with suggestions, shell completions and docs come
--- from the same tree. Help goes to stdout; errors, prompts and progress to
--- stderr.
+-- Builds command-line programs, with typed flags, commands, help, completions
+-- and prompts.
+--
+-- A program is an app ([`app`]) with commands. A command has a usage line
+-- (`"add <text>"`), its flags and a function that gets a context. Values come
+-- from the command line, then the environment, the config files, the defaults
+-- and, on a terminal, prompts. [`App:run`] returns the exit code and never
+-- exits; [`App:test`] runs the program with its output captured.
+--
+-- # Examples
+--
+-- ```lua
+-- local cli = require("@std.cli")
+-- local app = cli.app("notes", "Keep notes in plain files.")
+-- app:command("add <text>", "Add a note", {
+--   tag = cli.strings("-t, --tag", "a tag"),
+-- }, function(ctx)
+--   ctx:print("added %q with %s", ctx.args.text, table.concat(ctx.flags.tag, ", "))
+-- end):arg("text", "the note")
+-- app:test({"add", "buy milk", "-t", "home", "-t", "shop"}).stdout --> 'added "buy milk" with home, shop\n'
+-- app:test({"add"}).code --> 2
+-- ```
+--
+-- # Topics
+--
+-- ## Programs
+-- - [`app`]
+-- - [`run`]
+-- - [`command`]
+-- - [`group`]
+-- - [`std.cli.AppOptions`]
+--
+-- ## Flags
+-- - [`flag`]
+-- - [`count`]
+-- - [`string`]
+-- - [`int`]
+-- - [`number`]
+-- - [`path`]
+-- - [`file`]
+-- - [`dir`]
+-- - [`duration`]
+-- - [`choice`]
+-- - [`strings`]
+-- - [`ints`]
+-- - [`paths`]
+-- - [`value`]
+-- - [`std.cli.FlagOptions`]
+-- - [`std.cli.NumberOptions`]
+--
+-- ## Commands and the context
+-- - [`std.cli.App`]
+-- - [`std.cli.Group`]
+-- - [`std.cli.Command`]
+-- - [`std.cli.Node`]
+-- - [`std.cli.Context`]
+-- - [`std.cli.AnyContext`]
+-- - [`std.cli.UsageReport`]
+-- - [`std.cli.TestResult`]
+--
+-- ## Parsing without commands
+-- - [`parse`]
+-- - [`tokens`]
+-- - [`std.cli.ParseError`]
+-- - [`std.cli.Token`]
+--
+-- ## Prompts, spinners and output
+-- - [`prompt`]
+-- - [`prompt.input`]
+-- - [`prompt.number`]
+-- - [`prompt.list`]
+-- - [`prompt.secret`]
+-- - [`prompt.confirm`]
+-- - [`prompt.toggle`]
+-- - [`prompt.select`]
+-- - [`prompt.multiselect`]
+-- - [`spinner`]
+-- - [`progress`]
+-- - [`table`]
+-- - [`std.cli.prompt`]
+-- - [`std.cli.spinner`]
+-- - [`std.cli.progress`]
+-- - [`std.cli.TableOptions`]
+
+-- Developer notes: pure Lua over @std.tty, @std.text, @std.fmt, @std.time,
+-- @std.fs, @std.env, @std.toml and @std.json. The parser, the help and the
+-- completions walk one tree of nodes (groups and commands) in this file. The
+-- spec is internals/specs/std-cli.md; the translations are in internal/locales.lua.
 local color = require("@std.color")
 local env = require("@std.env")
 local fmt = require("@std.fmt")
@@ -224,21 +304,34 @@ end
 
 -- Flags and arguments ------------------------------------------------------------
 
+---The options that every flag constructor takes; all of them are optional.
 ---@class std.cli.FlagOptions
 ---@field default? any the value when the flag is not given anywhere
 ---@field env? string an environment variable read when the flag is not given
----@field required? boolean the command needs it (from any source)
+---@field required? boolean the command needs it, from any source
 ---@field prompt? boolean|string ask for it on a terminal when it has no value (the question, or the help)
 ---@field secret? boolean a secret: not echoed when asked, its default not shown
 ---@field hidden? boolean left out of the help and completions
 ---@field inherit? boolean `false`: a flag of this node only, not of the commands under it (default true)
 ---@field deprecated? string accepted, with this warning
 ---@field placeholder? string the value's name in the help (`--out <file>`)
+---Candidates for the flag's value in shell completion.
+---
+---A function of the word typed so far, which returns them:
+---
+---```lua
+---local app = cli.app("notes", "Keep notes.")
+---app:command("open", "Open a note", {
+---  name = cli.string("-n, --name", "the note", {complete = function(prefix) return {"milk", "bread"} end}),
+---}, function(ctx) ctx:print("%s", ctx.flags.name) end)
+---app:test({"__complete", "open", "--name", ""}).stdout --> "bread\nmilk\n:none\n"
+---```
 ---@field complete? fun(prefix: string): string[] candidates for shell completion
 
+---The options of a number flag: the [`std.cli.FlagOptions`] and a range.
 ---@class std.cli.NumberOptions: std.cli.FlagOptions
----@field min? number
----@field max? number
+---@field min? number the smallest value allowed
+---@field max? number the largest value allowed
 
 local FLAG_OPTIONS = {
   default = true,
@@ -304,101 +397,167 @@ end
 -- `ctx.flags.<name>`'s type from the table of flags.
 ---@diagnostic disable: return-type-mismatch
 
----A boolean flag: `--force` is true, `--no-force` false (default false).
+---A boolean flag: `--force` is true, `--no-force` is false (default false).
 ---
----```lua ignore
----force = cli.flag("-f, --force", "overwrite files"),
+---# Examples
+---
+---```lua
+---local flags = {force = cli.flag("-f, --force", "overwrite files")}
+---cli.parse({"-f"}, flags).flags.force --> true
+---cli.parse({}, flags).flags.force --> false
 ---```
----@param names string "-f, --force"
----@param help string
+---
+---With a default of true, `--no-force` turns the flag off:
+---
+---```lua
+---local flags = {color = cli.flag("--color", "color the output", {default = true})}
+---cli.parse({"--no-color"}, flags).flags.color --> false
+---cli.parse({}, flags).flags.color --> true
+---```
+---@param names string the short name, the long one, or both: `"-f, --force"`
+---@param help string what the flag does, for the help
 ---@param opts? std.cli.FlagOptions
 ---@return boolean
 function cli.flag(names, help, opts) return new_flag("boolean", "flag", names, help, opts) end
 
 ---A counted flag: `-vvv` is 3 (default 0).
 ---
----```lua ignore
----verbose = cli.count("-v, --verbose", "more output (-vv: even more)"),
+---# Examples
+---
+---```lua
+---local flags = {verbose = cli.count("-v, --verbose", "more output")}
+---cli.parse({"-vvv"}, flags).flags.verbose --> 3
 ---```
----@param names string
----@param help string
+---@param names string the short name, the long one, or both
+---@param help string what the flag does, for the help
 ---@param opts? std.cli.FlagOptions
 ---@return integer
 function cli.count(names, help, opts) return new_flag("count", "count", names, help, opts) end
 
----A text flag.
+---A text flag (default none).
 ---
----```lua ignore
----name = cli.string("-n, --name", "who to greet", {default = "world"}),
+---# Examples
+---
+---```lua
+---local flags = {name = cli.string("-n, --name", "who to greet", {default = "world"})}
+---cli.parse({"--name", "ada"}, flags).flags.name --> "ada"
+---cli.parse({}, flags).flags.name --> "world"
 ---```
----@param names string
----@param help string
+---@param names string the short name, the long one, or both
+---@param help string what the flag does, for the help
 ---@param opts? std.cli.FlagOptions
 ---@return string
 function cli.string(names, help, opts) return new_flag("string", "string", names, help, opts) end
 
----An integer flag (`min`, `max`).
+---An integer flag, with the bounds `min` and `max` (see [`std.cli.NumberOptions`]).
 ---
----```lua ignore
----port = cli.int("-p, --port", "port to listen on", {default = 8080, min = 1, max = 65535}),
+---# Examples
+---
+---```lua
+---local flags = {port = cli.int("-p, --port", "port to listen on", {default = 8080, min = 1, max = 65535})}
+---cli.parse({"-p", "9000"}, flags).flags.port --> 9000
+---local r, err = cli.parse({"--port", "0"}, flags)
+---r --> nil
+---err.kind --> "invalid"
 ---```
----@param names string
----@param help string
+---@param names string the short name, the long one, or both
+---@param help string what the flag does, for the help
 ---@param opts? std.cli.NumberOptions
 ---@return integer
 function cli.int(names, help, opts) return new_flag("int", "int", names, help, opts) end
 
----A number flag (`min`, `max`).
----@param names string
----@param help string
+---A number flag, with the bounds `min` and `max` (see [`std.cli.NumberOptions`]).
+---
+---# Examples
+---
+---```lua
+---local flags = {ratio = cli.number("--ratio", "the ratio", {default = 0.5})}
+---cli.parse({"--ratio", "0.25"}, flags).flags.ratio --> 0.25
+---cli.parse({}, flags).flags.ratio --> 0.5
+---```
+---@param names string the short name, the long one, or both
+---@param help string what the flag does, for the help
 ---@param opts? std.cli.NumberOptions
 ---@return number
 function cli.number(names, help, opts) return new_flag("number", "number", names, help, opts) end
 
----A path (`~` expanded).
+---A path, with a leading `~` expanded to the home directory.
 ---
----```lua ignore
----out = cli.path("-o, --out", "where to write", {default = "out.txt"}),
+---# Examples
+---
+---```lua
+---local flags = {out = cli.path("-o, --out", "where to write", {default = "out.txt"})}
+---cli.parse({"-o", "notes/a.txt"}, flags).flags.out --> "notes/a.txt"
+---cli.parse({}, flags).flags.out --> "out.txt"
 ---```
----@param names string
----@param help string
+---@param names string the short name, the long one, or both
+---@param help string what the flag does, for the help
 ---@param opts? std.cli.FlagOptions
 ---@return string
 function cli.path(names, help, opts) return new_flag("path", "path", names, help, opts) end
 
 ---A path to a file that must exist.
----@param names string
----@param help string
+---
+---# Examples
+---
+---```lua
+---local fs = require("@std.fs")
+---assert(fs.write("notes.txt", "buy milk\n"))
+---local flags = {input = cli.file("--input", "the notes")}
+---cli.parse({"--input", "notes.txt"}, flags).flags.input --> "notes.txt"
+---local r, err = cli.parse({"--input", "missing.txt"}, flags)
+---err.kind --> "invalid"
+---```
+---@param names string the short name, the long one, or both
+---@param help string what the flag does, for the help
 ---@param opts? std.cli.FlagOptions
 ---@return string
 function cli.file(names, help, opts) return new_flag("file", "file", names, help, opts) end
 
 ---A path to a directory that must exist.
----@param names string
----@param help string
+---
+---# Examples
+---
+---```lua
+---local fs = require("@std.fs")
+---assert(fs.mkdir("notes"))
+---local flags = {dir = cli.dir("--dir", "where notes live")}
+---cli.parse({"--dir", "notes"}, flags).flags.dir --> "notes"
+---```
+---@param names string the short name, the long one, or both
+---@param help string what the flag does, for the help
 ---@param opts? std.cli.FlagOptions
 ---@return string
 function cli.dir(names, help, opts) return new_flag("dir", "dir", names, help, opts) end
 
----A duration in seconds, written `90`, `1m30s`, `2.5h`.
+---A duration in seconds, written `90`, `1m30s` or `2.5h`.
 ---
----```lua ignore
----timeout = cli.duration("--timeout", "give up after", {default = 30}),
+---# Examples
+---
+---```lua
+---local flags = {timeout = cli.duration("--timeout", "give up after", {default = 30})}
+---cli.parse({"--timeout", "1m30s"}, flags).flags.timeout --> 90
+---cli.parse({}, flags).flags.timeout --> 30
 ---```
----@param names string
----@param help string
+---@param names string the short name, the long one, or both
+---@param help string what the flag does, for the help
 ---@param opts? std.cli.FlagOptions
----@return number
+---@return number seconds
 function cli.duration(names, help, opts) return new_flag("duration", "duration", names, help, opts) end
 
----One of `values` (listed in the help and suggested on a typo).
+---One of `values`: the help lists them, and any other value is a usage error.
 ---
----```lua ignore
----format = cli.choice("--format", "output format", {"text", "json"}, {default = "text"}),
+---# Examples
+---
+---```lua
+---local flags = {format = cli.choice("--format", "output format", {"text", "json"}, {default = "text"})}
+---cli.parse({"--format", "json"}, flags).flags.format --> "json"
+---local r, err = cli.parse({"--format", "yaml"}, flags)
+---err.kind --> "invalid"
 ---```
----@param names string
----@param help string
----@param values string[]
+---@param names string the short name, the long one, or both
+---@param help string what the flag does, for the help
+---@param values string[] the values allowed, in the order the help lists them
 ---@param opts? std.cli.FlagOptions
 ---@return string
 function cli.choice(names, help, values, opts)
@@ -408,41 +567,68 @@ function cli.choice(names, help, values, opts)
   return new_flag("choice", "choice", names, help, opts, { values = values })
 end
 
----A flag that can be given several times: a list of strings (default
----empty). From the environment, comma-separated.
+---A flag that can be given several times: a list of strings (default empty). From the environment, the
+---values are comma-separated.
 ---
----```lua ignore
----tag = cli.strings("-t, --tag", "a tag"),   -- -t a -t b → {"a", "b"}
+---# Examples
+---
+---```lua
+---local flags = {tag = cli.strings("-t, --tag", "a tag")}
+---cli.parse({"-t", "a", "-t", "b"}, flags).flags.tag --> {"a", "b"}
+---cli.parse({}, flags).flags.tag --> {}
 ---```
----@param names string
----@param help string
+---@param names string the short name, the long one, or both
+---@param help string what the flag does, for the help
 ---@param opts? std.cli.FlagOptions
 ---@return string[]
 function cli.strings(names, help, opts) return new_flag("string", "strings", names, help, opts, { list = true }) end
 
----A list of integers.
----@param names string
----@param help string
+---A flag that can be given several times, for integers.
+---
+---# Examples
+---
+---```lua
+---local flags = {n = cli.ints("-n", "a number")}
+---cli.parse({"-n", "1", "-n", "2"}, flags).flags.n --> {1, 2}
+---```
+---@param names string the short name, the long one, or both
+---@param help string what the flag does, for the help
 ---@param opts? std.cli.NumberOptions
 ---@return integer[]
 function cli.ints(names, help, opts) return new_flag("int", "ints", names, help, opts, { list = true }) end
 
----A list of paths.
----@param names string
----@param help string
+---A flag that can be given several times, for paths (`~` expanded).
+---
+---# Examples
+---
+---```lua
+---local flags = {src = cli.paths("--src", "a source")}
+---cli.parse({"--src", "a.txt", "--src", "b.txt"}, flags).flags.src --> {"a.txt", "b.txt"}
+---```
+---@param names string the short name, the long one, or both
+---@param help string what the flag does, for the help
 ---@param opts? std.cli.FlagOptions
 ---@return string[]
 function cli.paths(names, help, opts) return new_flag("path", "paths", names, help, opts, { list = true }) end
 
----A flag of your own type: `parse` turns the text into the value (or
----returns `nil, reason`), and the flag has the type it returns.
+---A flag of your own type: `parse` turns the text into the value.
 ---
----```lua ignore
----version = cli.value("--version", "a semantic version", semver.parse),
+---`parse` returns `nil, reason` for a wrong text, and the flag has the type that `parse` returns.
+---
+---# Examples
+---
+---```lua
+---local flags = {level = cli.value("--level", "a level", function(text)
+---  if text == "low" or text == "high" then return text end
+---  return nil, "low or high expected"
+---end)}
+---cli.parse({"--level", "high"}, flags).flags.level --> "high"
+---local r, err = cli.parse({"--level", "mid"}, flags)
+---err.kind --> "invalid"
 ---```
 ---@generic T
----@param names string
----@param help string
+---@param names string the short name, the long one, or both
+---@param help string what the flag does, for the help
 ---@param parse fun(text: string): T?, string?
 ---@param opts? std.cli.FlagOptions
 ---@return T
@@ -520,11 +706,12 @@ local DEFAULT_THEME = {
 
 -- Commands and groups -------------------------------------------------------------
 
+---What a command's function receives: its flags, its arguments and its methods.
 ---@class std.cli.Context
 ---@field args table<string, any> the arguments by name (`<file>...` is a list)
 ---@field rest string[] the arguments of a passthrough command, as given
 ---@field command string[] the command's path (`{"remote", "add"}`)
----@field app std.cli.App
+---@field app std.cli.App the program that runs the command
 ---@field package sources table<string, string>
 ---@field package node std.cli.Node
 ---@field package io table
@@ -535,6 +722,7 @@ Context.__index = Context
 ---@alias std.cli.AnyContext std.cli.Context|{flags: table<string, any>}
 
 -- A command or a group. Fields are internal: use the methods.
+---A command or a group in the tree, with its hooks and checks.
 ---@class std.cli.Node
 ---@field package name string
 ---@field package description string
@@ -560,14 +748,18 @@ Context.__index = Context
 local Node = {}
 Node.__index = Node
 
+---A command: a usage line, its flags and its function. See [`command`].
 ---@class std.cli.Command: std.cli.Node
+---@field package is_passthrough boolean?
 local Command = setmetatable({}, { __index = Node })
 Command.__index = Command
 
+---A group of commands, such as `notes remote`. See [`group`].
 ---@class std.cli.Group: std.cli.Node
 local Group = setmetatable({}, { __index = Node })
 Group.__index = Group
 
+---The program that [`app`] makes: a group of commands and flags.
 ---@class std.cli.App: std.cli.Group
 ---@field package version string?
 ---@field package completion_enabled boolean
@@ -622,18 +814,21 @@ local function new_command(func, usage, description, flags, run)
   return command
 end
 
----A command, to add to an app or a group (`app:add(command)`): a usage
----line (`"add <text> [more]..."`, `<name:int>` for a type, `<kind:a|b>`
----for choices), a description, its flags and its function. LuaLS knows the
----type of each `ctx.flags` field from the flags.
+---Returns a command: a usage line, a description, its flags and its function.
+---
+---A usage line names the arguments: `"add <text> [more]..."`, `<name:int>` for a type, and `<kind:a|b>` for choices. LuaLS knows the type of each `ctx.flags` field from the flags.
+---
+---# Examples
 ---
 ---```lua
------ commands/add.lua
----return cli.command("add <text>", "Add a note", {
----    tag = cli.strings("-t, --tag", "a tag"),
+---local add = cli.command("add <text>", "Add a note", {
+---  tag = cli.strings("-t, --tag", "a tag"),
 ---}, function(ctx)
----    ctx:print("added %q (%d tags)", ctx.args.text, #ctx.flags.tag)
+---  ctx:print("%q tagged %s", ctx.args.text, table.concat(ctx.flags.tag, ", "))
 ---end)
+---local app = cli.app("notes", "Keep notes.")
+---app:add(add)
+---app:test({"add", "milk", "-t", "home"}).stdout --> '"milk" tagged home\n'
 ---```
 ---@generic F
 ---@param usage string
@@ -646,16 +841,24 @@ function cli.command(usage, description, flags, run)
   return new_command("command", usage, description, flags, run)
 end
 
----A group of commands (`notes remote add`, `notes remote remove`), to add
----to an app or another group.
+---Returns a group of commands, to add to an app or to another group.
 ---
----```lua ignore
+---# Examples
+---
+---```lua
 ---local remote = cli.group("remote", "Manage remotes")
----remote:command("add <name> <url>", "Add a remote", function(ctx) … end)
+---remote:command("add <name>", "Add a remote", function(ctx) ctx:print("added %s", ctx.args.name) end)
+---local app = cli.app("notes", "Keep notes.")
+---app:add(remote)
+---app:test({"remote", "add", "origin"}).stdout --> "added origin\n"
 ---```
----@param name string
----@param description string
----@return std.cli.Group
+---
+---# Raises
+---
+---Raises if `name` is not a command name.
+---@param name string the name, as the command line writes it
+---@param description string what the group is for
+---@return std.cli.Group group
 function cli.group(name, description)
   if type(name) ~= "string" or not name:match("^[%w][%w_.+-]*$") then
     error("bad argument #1 to 'group' (a command name expected)", 2)
@@ -665,13 +868,20 @@ function cli.group(name, description)
   return group
 end
 
----Adds commands and groups made elsewhere (`cli.command`, `cli.group`,
----or another file that returns one).
+---Adds commands and groups that were made elsewhere.
 ---
----```lua no-run
----# local app ---@type any
----app:add(require("commands.add"), require("commands.remote"))
+---# Examples
+---
+---```lua
+---local app = cli.app("notes", "Keep notes.")
+---app:add(cli.command("list", "List notes", function(ctx) ctx:print("list") end))
+---app:test({"list"}).stdout --> "list\n"
 ---```
+---
+---# Raises
+---
+---Raises if an argument is not a command or a group, if it already has a parent, or if the group already
+---has a command with its name.
 ---@param ... std.cli.Command|std.cli.Group
 ---@return std.cli.Group self
 function Group:add(...)
@@ -694,12 +904,14 @@ function Group:add(...)
   return self
 end
 
----Adds a command to this group (see `cli.command`) and returns it.
+---Adds a command to this group (see [`command`]) and returns it.
 ---
----```lua ignore
----app:command("list", "List notes", {
----    limit = cli.int("--limit", "how many", {default = 20}),
----}, function(ctx) … end):alias("ls")
+---# Examples
+---
+---```lua
+---local app = cli.app("notes", "Keep notes.")
+---app:command("list", "List notes", function(ctx) ctx:print("list") end):alias("ls")
+---app:test({"ls"}).stdout --> "list\n"
 ---```
 ---@generic F
 ---@param usage string
@@ -714,38 +926,41 @@ function Group:command(usage, description, flags, run)
   return command
 end
 
----Adds a group of commands to this group and returns it.
+---Adds a group of commands to this group, and returns that group.
+---
+---# Examples
 ---
 ---```lua
----# local fs = require("@std.fs")
----# local app = cli.app("notes", "Keep notes")
----# local chunks = coroutine.wrap(function() coroutine.yield("a") end)
----# local files = {"a", "b"}
----# local function copy() end
+---local app = cli.app("notes", "Keep notes.")
 ---local remote = app:group("remote", "Manage remotes")
+---remote:command("list", "List remotes", function(ctx) ctx:print("origin") end)
+---app:test({"remote", "list"}).stdout --> "origin\n"
 ---```
 ---@param name string
 ---@param description string
----@return std.cli.Group
+---@return std.cli.Group group
 function Group:group(name, description)
   local group = cli.group(name, description)
   self:add(group)
   return group
 end
 
----Flags that this group and every command under it accept (`notes -v add`
----and `notes add -v`).
+---Flags that this group and every command under it accept.
+---
+---`notes -v add` and `notes add -v` both work.
+---
+---# Examples
 ---
 ---```lua
----# local fs = require("@std.fs")
----# local app = cli.app("notes", "Keep notes")
----# local chunks = coroutine.wrap(function() coroutine.yield("a") end)
----# local files = {"a", "b"}
----# local function copy() end
----app:flags {
----    verbose = cli.count("-v, --verbose", "more output"),
----}
+---local app = cli.app("notes", "Keep notes.")
+---app:flags {verbose = cli.count("-v, --verbose", "more output")}
+---app:command("list", "List notes", function(ctx) ctx:print("%d", ctx.flags.verbose) end)
+---app:test({"list", "-vv"}).stdout --> "2\n"
 ---```
+---
+---# Raises
+---
+---Raises if a flag key is declared twice in the group.
 ---@param flags table<string, any>
 ---@return std.cli.Group self
 function Group:flags(flags)
@@ -756,7 +971,15 @@ function Group:flags(flags)
   return self
 end
 
----Other names for this command or group.
+---Other names for this command or group: each one runs it too.
+---
+---# Examples
+---
+---```lua
+---local app = cli.app("notes", "Keep notes.")
+---app:command("list", "List notes", function(ctx) ctx:print("list") end):alias("ls")
+---app:test({"ls"}).stdout --> "list\n"
+---```
 ---@param ... string
 ---@generic T: std.cli.Node
 ---@param self T
@@ -767,7 +990,15 @@ function Node:alias(...)
   return self
 end
 
----Leaves it out of the help and completions (it still runs).
+---Leaves it out of the help and of the completions; it still runs.
+---
+---# Examples
+---
+---```lua
+---local app = cli.app("notes", "Keep notes.")
+---app:command("debug", "Debug", function(ctx) ctx:print("debugging") end):hidden()
+---app:test({"debug"}).stdout --> "debugging\n"
+---```
 ---@generic T: std.cli.Node
 ---@param self T
 ---@return T
@@ -777,9 +1008,18 @@ function Node:hidden()
   return self
 end
 
----Marks it as deprecated: it runs, with this warning on stderr, and is
----left out of the help.
----@param message string
+---Marks it as deprecated: it runs, and its warning goes to stderr.
+---
+---It is also left out of the help.
+---
+---# Examples
+---
+---```lua
+---local app = cli.app("notes", "Keep notes.")
+---app:command("ls", "List notes", function(ctx) ctx:print("list") end):deprecated("use list")
+---app:test({"ls"}).stderr:find("use list", 1, true) ~= nil --> true
+---```
+---@param message string the warning, shown after the command's name
 ---@generic T: std.cli.Node
 ---@param self T
 ---@return T
@@ -791,11 +1031,15 @@ end
 
 ---An example for the help: a command line and what it does.
 ---
----```lua ignore
----:example("notes add 'buy milk' -t home", "a note with a tag")
+---# Examples
+---
+---```lua
+---local app = cli.app("notes", "Keep notes.")
+---app:command("add <text>", "Add a note", function(ctx) end):example("notes add 'buy milk'", "a note")
+---app:help({"add"}):find("buy milk", 1, true) ~= nil --> true
 ---```
----@param line string
----@param description? string
+---@param line string the command line, as the user types it
+---@param description? string what it does
 ---@generic T: std.cli.Node
 ---@param self T
 ---@return T
@@ -805,9 +1049,18 @@ function Node:example(line, description)
   return self
 end
 
----The help section it is listed in, its heading as written ("Remote
----commands", "Drop-in tools"); default "Commands".
----@param title string
+---Lists the command under a help section with this heading.
+---
+---The heading is written as it is; the default is "Commands".
+---
+---# Examples
+---
+---```lua
+---local app = cli.app("notes", "Keep notes.")
+---app:command("sync", "Sync notes", function(ctx) end):section("Remote commands")
+---app:help():find("Remote commands", 1, true) ~= nil --> true
+---```
+---@param title string the heading, exactly as the help shows it
 ---@generic T: std.cli.Node
 ---@param self T
 ---@return T
@@ -817,19 +1070,18 @@ function Node:section(title)
   return self
 end
 
----A paragraph at the end of the help (notes, links).
+---A paragraph at the end of the help, for notes or links.
+---
+---# Examples
 ---
 ---```lua
----# local fs = require("@std.fs")
----# local app = cli.app("notes", "Keep notes")
----# local chunks = coroutine.wrap(function() coroutine.yield("a") end)
----# local files = {"a", "b"}
----# local function copy() end
----app:epilog("Report bugs at https://example.org/issues.")
+---local app = cli.app("notes", "Keep notes.")
+---app:epilog("Report bugs at example.org.")
+---app:help():find("example.org", 1, true) ~= nil --> true
 ---```
 ---@generic T: std.cli.Node
 ---@param self T
----@param text string
+---@param text string the paragraph
 ---@return T
 function Node:epilog(text)
   local node = self --[[@as std.cli.Node]]
@@ -837,22 +1089,21 @@ function Node:epilog(text)
   return self
 end
 
----An environment variable the command (or the program) reads, for the
----help's "Environment variables" section. (A flag's `env` is shown with
----the flag.)
+---An environment variable that the command, or the program, reads.
+---
+---The help lists it in its environment section. A flag's own `env` is shown with the flag.
+---
+---# Examples
 ---
 ---```lua
----# local fs = require("@std.fs")
----# local app = cli.app("notes", "Keep notes")
----# local chunks = coroutine.wrap(function() coroutine.yield("a") end)
----# local files = {"a", "b"}
----# local function copy() end
----app:env("NOTES_EDITOR", "the editor for `notes edit` (default: $EDITOR)")
+---local app = cli.app("notes", "Keep notes.")
+---app:env("NOTES_EDITOR", "the editor for `notes edit`")
+---app:help():find("NOTES_EDITOR", 1, true) ~= nil --> true
 ---```
 ---@generic T: std.cli.Node
 ---@param self T
----@param name string
----@param help string
+---@param name string the variable's name
+---@param help string what the variable does
 ---@return T
 function Node:env(name, help)
   local node = self --[[@as std.cli.Node]]
@@ -863,8 +1114,16 @@ function Node:env(name, help)
   return self
 end
 
----Runs `fn(ctx)` before the command (for a group: before every command
----under it, outer groups first).
+---Runs `fn(ctx)` before the command. On a group, it runs before every command under it, outer groups first.
+---
+---# Examples
+---
+---```lua
+---local app = cli.app("notes", "Keep notes.")
+---app:command("list", "List notes", function(ctx) ctx:print("list") end)
+---  :before(function(ctx) ctx:print("before") end)
+---app:test({"list"}).stdout --> "before\nlist\n"
+---```
 ---@param fn fun(ctx: std.cli.AnyContext)
 ---@generic T: std.cli.Node
 ---@param self T
@@ -875,8 +1134,16 @@ function Node:before(fn)
   return self
 end
 
----Runs `fn(ctx, code)` after the command, even when it failed (inner
----first).
+---Runs `fn(ctx, code)` after the command, also when the command failed. Inner commands run their hooks first.
+---
+---# Examples
+---
+---```lua
+---local app = cli.app("notes", "Keep notes.")
+---app:command("list", "List notes", function(ctx) ctx:print("list") end)
+---  :after(function(ctx, code) ctx:print("after %d", code) end)
+---app:test({"list"}).stdout --> "list\nafter 0\n"
+---```
 ---@param fn fun(ctx: std.cli.AnyContext, code: integer)
 ---@generic T: std.cli.Node
 ---@param self T
@@ -887,8 +1154,19 @@ function Node:after(fn)
   return self
 end
 
----At most one of these flags (by their keys in the flags table).
----@param ... string
+---At most one of these flags can be given: the keys of the flags table.
+---
+---# Examples
+---
+---```lua
+---local app = cli.app("notes", "Keep notes.")
+---app:command("export", "Export notes", {
+---  json = cli.flag("--json", "as JSON"),
+---  text = cli.flag("--text", "as text"),
+---}, function(ctx) ctx:print("exported") end):exclusive("json", "text")
+---app:test({"export", "--json", "--text"}).code --> 2
+---```
+---@param ... string the keys of the flags
 ---@generic T: std.cli.Node
 ---@param self T
 ---@return T
@@ -898,8 +1176,19 @@ function Node:exclusive(...)
   return self
 end
 
----All or none of these flags.
----@param ... string
+---All of these flags are given, or none of them.
+---
+---# Examples
+---
+---```lua
+---local app = cli.app("notes", "Keep notes.")
+---app:command("sync", "Sync notes", {
+---  user = cli.string("--user", "the user"),
+---  token = cli.string("--token", "the token"),
+---}, function(ctx) ctx:print("synced") end):together("user", "token")
+---app:test({"sync", "--user", "ada"}).code --> 2
+---```
+---@param ... string the keys of the flags
 ---@generic T: std.cli.Node
 ---@param self T
 ---@return T
@@ -909,8 +1198,19 @@ function Node:together(...)
   return self
 end
 
----At least one of these flags (with `exclusive`: exactly one).
----@param ... string
+---At least one of these flags is given; with `exclusive`, exactly one.
+---
+---# Examples
+---
+---```lua
+---local app = cli.app("notes", "Keep notes.")
+---app:command("export", "Export notes", {
+---  json = cli.flag("--json", "as JSON"),
+---  text = cli.flag("--text", "as text"),
+---}, function(ctx) ctx:print("exported") end):one_required("json", "text")
+---app:test({"export"}).code --> 2
+---```
+---@param ... string the keys of the flags
 ---@generic T: std.cli.Node
 ---@param self T
 ---@return T
@@ -920,11 +1220,23 @@ function Node:one_required(...)
   return self
 end
 
----A check of the values together: `fn(ctx)` returns true, or `nil,
----message` (a usage error).
+---A check of the values together, run after the flags are read.
 ---
----```lua ignore
----:check(function(ctx) return ctx.flags.from <= ctx.flags.to, "--from is after --to" end)
+---`fn(ctx)` returns `true`, or `nil` and a message for a usage error.
+---
+---# Examples
+---
+---```lua
+---local app = cli.app("notes", "Keep notes.")
+---app:command("range", "Show a range", {
+---  from = cli.int("--from", "the first", {default = 0}),
+---  to = cli.int("--to", "the last", {default = 9}),
+---}, function(ctx) ctx:print("ok") end):check(function(ctx)
+---  if ctx.flags.from <= ctx.flags.to then return true end
+---  return nil, "--from is after --to"
+---end)
+---app:test({"range", "--from", "1", "--to", "5"}).stdout --> "ok\n"
+---app:test({"range", "--from", "5", "--to", "1"}).code --> 2
 ---```
 ---@param fn fun(ctx: std.cli.AnyContext): boolean?, string?
 ---@generic T: std.cli.Node
@@ -938,11 +1250,19 @@ end
 
 ---The help of an argument of the usage line.
 ---
----```lua ignore
----:arg("text", "the note")
+---# Examples
+---
+---```lua
+---local app = cli.app("notes", "Keep notes.")
+---app:command("add <text>", "Add a note", function(ctx) ctx:print("%s", ctx.args.text) end):arg("text", "the note")
+---app:help({"add"}):find("the note", 1, true) ~= nil --> true
 ---```
----@param name string
----@param help string
+---
+---# Raises
+---
+---Raises if the command has no argument with that name.
+---@param name string the argument's name, as the usage line writes it
+---@param help string what the argument is
 ---@return std.cli.Command self
 function Command:arg(name, help)
   for _, spec in ipairs(self.args) do
@@ -954,9 +1274,23 @@ function Command:arg(name, help)
   error(("Command:arg: %s has no argument %s"):format(self.name, tostring(name)), 2)
 end
 
----Values for an argument's completion: a list or `fn(prefix)`.
----@param name string
----@param complete string[]|fun(prefix: string): string[]
+---The candidates for an argument's shell completion.
+---
+---A list, or a function of the word typed so far.
+---
+---# Examples
+---
+---```lua
+---local app = cli.app("notes", "Keep notes.")
+---app:command("open <name>", "Open a note", function(ctx) end):complete("name", {"milk", "bread"})
+---app:test({"__complete", "open", ""}).stdout --> "bread\nmilk\n:none\n"
+---```
+---
+---# Raises
+---
+---Raises if the command has no argument with that name.
+---@param name string the argument's name, as the usage line writes it
+---@param complete string[]|fun(prefix: string): string[] the candidates, or the function that gives them
 ---@return std.cli.Command self
 function Command:complete(name, complete)
   for _, spec in ipairs(self.args) do
@@ -968,8 +1302,16 @@ function Command:complete(name, complete)
   error(("Command:complete: %s has no argument %s"):format(self.name, tostring(name)), 2)
 end
 
----Everything after the command's name goes to `ctx.rest` as given, not
----parsed (for commands that hand their arguments to another program).
+---Everything after the command's name goes to `ctx.rest` as it was given, not parsed. Use it for a command
+---that hands its arguments to another program.
+---
+---# Examples
+---
+---```lua
+---local app = cli.app("notes", "Keep notes.")
+---app:command("exec", "Run a tool", function(ctx) ctx:print("%s", table.concat(ctx.rest, " ")) end):passthrough()
+---app:test({"exec", "-a", "b", "--c"}).stdout --> "-a b --c\n"
+---```
 ---@return std.cli.Command self
 function Command:passthrough()
   self.is_passthrough = true
@@ -985,26 +1327,54 @@ end
 ---@field usage string "Run '<command> --help' for usage.", in the run's language
 ---@field help? string the group's help (a missing command)
 
+---The options of [`app`]; all of them are optional.
 ---@class std.cli.AppOptions
----@field version? string `--version` prints "<name> <version>"
+---@field version? string `--version` prints `<name> <version>`
 ---@field config? string|string[] config files read in order (TOML or JSON by extension); adds `--config <file>`
 ---@field completion? boolean the `completion` command (default true)
 ---@field theme? table<string, std.color.Spec>|false styles over the default theme's, by role (`usage`, `heading`, `options`, `examples`, `command`, `flag`, `description`, `env`, `error`); false: no colors
 ---@field report? fun(err: std.cli.UsageReport, io: table): boolean prints a usage error itself (true) instead of @std.cli's "<command>: <message>"
----@field i18n? std.i18n.translator the app's translator (@std.i18n): @std.cli's own text (usage, errors, help headings) follows its language; without one, the environment's locale (`LANG`…)
+---@field i18n? std.i18n.translator the app's translator (@std.i18n): @std.cli's own text follows its language; without one, the environment's locale
 
----A command-line program: a group of commands with a name, a version and
----the program's flags.
+---Returns a program: a group of commands and the program's flags.
 ---
----```lua ignore
+---`version` answers `--version`, `config` reads the files of values (a command's values are a table named
+---after the command: `[serve]`), `completion = false` drops the `completion` command, and `theme = false`
+---turns the colors off.
+---
+---# Examples
+---
+---```lua
 ---local app = cli.app("notes", "Keep notes in plain files.", {version = "1.2.0"})
----app:command("list", "List notes", function(ctx) … end)
----os.exit(app:run())
+---app:test({"--version"}).stdout --> "notes 1.2.0\n"
+---```
+---
+---A `report` function writes a usage error itself:
+---
+---```lua
+---local app = cli.app("notes", "Keep notes.", {report = function(err, io)
+---  io.stdout:write("bad: ", err.kind, "\n")
+---  return true
+---end})
+---app:command("list", "List notes", function(ctx) end)
+---app:test({"--nope"}).stdout --> "bad: unknown_flag\n"
+---```
+---
+---Values from a config file, read by the command named `serve`:
+---
+---```lua
+---local fs = require("@std.fs")
+---assert(fs.write("notes.toml", "[serve]\nport = 9000\n"))
+---local app = cli.app("notes", "Keep notes.", {config = "notes.toml"})
+---app:command("serve", "Serve", {
+---  port = cli.int("--port", "the port", {default = 8080}),
+---}, function(ctx) ctx:print("%d", ctx.flags.port) end)
+---app:test({"serve"}).stdout --> "9000\n"
 ---```
 ---@param name string
 ---@param description string
 ---@param opts? std.cli.AppOptions
----@return std.cli.App
+---@return std.cli.App app
 function cli.app(name, description, opts)
   opts = opts or {}
   if type(opts) ~= "table" then error("bad argument #3 to 'app' (table expected)", 2) end
@@ -1741,39 +2111,55 @@ local function real_io()
   }
 end
 
----Writes a line to stdout: `fmt` with `string.format`'s arguments (or
----as it is without them).
+---Writes a line to stdout: `fmt` formatted with the arguments, as `string.format` does.
 ---
----```lua no-run
----# local ctx ---@type any
----# local text ---@type any
----# local tags ---@type any
----ctx:print("added %q (%d tags)", text, #tags)
+---Without arguments, `fmt` is written as it is.
+---
+---# Examples
+---
+---```lua
+---local app = cli.app("notes", "Keep notes.")
+---app:command("add <text>", "Add a note", function(ctx)
+---  ctx:print("added %q (%d chars)", ctx.args.text, #ctx.args.text)
+---end)
+---app:test({"add", "milk"}).stdout --> 'added "milk" (4 chars)\n'
 ---```
 ---@param fmt string
----@param ... any
+---@param ... any the values of the conversions in `fmt`
 function Context:print(fmt, ...)
   local line = select("#", ...) > 0 and fmt:format(...) or tostring(fmt)
   self.io.stdout:write(line, "\n")
 end
 
----Writes to stdout as it is (no newline).
----@param ... string|number
+---Writes to stdout as it is, without a newline.
+---
+---# Examples
+---
+---```lua
+---local app = cli.app("notes", "Keep notes.")
+---app:command("count", "Count notes", function(ctx) ctx:write("3") end)
+---app:test({"count"}).stdout --> "3"
+---```
+---@param ... string|number the text to write
 function Context:write(...)
   self.io.stdout:write(...)
 end
 
----Ends the command as failed (exit code 1) with this message on stderr,
----after the command's name: `notes add: no such note: 3`.
+---Ends the command as failed, with exit code 1.
 ---
----```lua no-run
----# local note ---@type any
----# local ctx ---@type any
----# local id ---@type any
----if not note then ctx:error("no such note: %s", id) end
+---The message goes to stderr after the command's name.
+---
+---# Examples
+---
+---```lua
+---local app = cli.app("notes", "Keep notes.")
+---app:command("boom", "Fail", function(ctx) ctx:error("no such note: %s", "3") end)
+---local r = app:test({"boom"})
+---r.code --> 1
+---r.stderr --> "notes boom: no such note: 3\n"
 ---```
----@param fmt string
----@param ... any
+---@param fmt string the message, formatted like `Context:print`'s
+---@param ... any the values of the conversions in `fmt`
 function Context:error(fmt, ...)
   local message = select("#", ...) > 0 and fmt:format(...) or tostring(fmt)
   error(setmetatable({ message = message }, Failure), 0)
@@ -1796,19 +2182,21 @@ local function raise_usage(node, kind, fmt, ...)
   usage_error(node, kind, message)
 end
 
----Ends the command with a usage error (exit code 2), written as the ones
----the parser gives: for commands that read some arguments themselves
----(`passthrough`). A first argument `{kind = "unknown_flag"}` names its
----kind for the app's `report` (default "invalid").
+---Ends the command with a usage error (exit code 2), written as the parser writes its own. For commands
+---that read some arguments themselves (see `Command:passthrough`).
 ---
----```lua no-run
----# local ctx ---@type any
----# local flag ---@type any
----ctx:usage_error("unknown flag %s", flag)
----ctx:usage_error({kind = "unknown_flag"}, "unknown flag %s", flag)
+---A first argument `{kind = "unknown_flag"}` names the kind for the app's `report`; without one, the kind
+---is "invalid".
+---
+---# Examples
+---
+---```lua
+---local app = cli.app("notes", "Keep notes.")
+---app:command("run", "Run", function(ctx) ctx:usage_error("%s is not a flag", "--x") end)
+---app:test({"run"}).code --> 2
 ---```
----@param fmt string|{kind: string}
----@param ... any
+---@param fmt string|{kind: string} the message, or the kind of the error and then the message
+---@param ... any the values of the conversions in the message
 function Context:usage_error(fmt, ...)
   if type(fmt) == "table" then
     if not USAGE_KINDS[fmt.kind] then
@@ -1820,21 +2208,53 @@ function Context:usage_error(fmt, ...)
 end
 
 ---Ends the command with this exit code.
----@param code integer
+---
+---# Examples
+---
+---```lua
+---local app = cli.app("notes", "Keep notes.")
+---app:command("stop", "Stop", function(ctx) ctx:write("bye") ctx:exit(3) end)
+---local r = app:test({"stop"})
+---r.code --> 3
+---r.stdout --> "bye"
+---```
+---@param code integer the exit code
 function Context:exit(code)
   error(setmetatable({ code = code }, Exit), 0)
 end
 
----Where a flag's value came from: "flag", "env", "config", "default",
----"prompt", or nil (none).
+---Returns where a flag's value came from.
+---
+---The source is `"flag"`, `"env"`, `"config"`, `"default"` or `"prompt"`, or nil when there is no value.
+---
+---# Examples
+---
+---```lua
+---local app = cli.app("notes", "Keep notes.")
+---app:command("serve", "Serve", {
+---  port = cli.int("--port", "the port", {default = 8080}),
+---}, function(ctx) ctx:print("%s", ctx:source("port")) end)
+---app:test({"serve"}).stdout --> "default\n"
+---app:test({"serve", "--port", "9000"}).stdout --> "flag\n"
+---```
 ---@param key string the flag's key in its flags table
----@return "flag"|"env"|"config"|"default"|"prompt"|nil
+---@return "flag"|"env"|"config"|"default"|"prompt"|nil source
 function Context:source(key)
   return self.sources[key]
 end
 
----The help of this command.
----@return string
+---Returns the help of this command.
+---
+---# Examples
+---
+---```lua
+---local app = cli.app("notes", "Keep notes.")
+---app:command("show", "Show a note", function(ctx)
+---  ctx:print("%s", ctx:help():find("Show a note", 1, true) and "has the description" or "no")
+---end)
+---app:test({"show"}).stdout --> "has the description\n"
+---```
+---@return string help
 function Context:help()
   return help_text(self.node, self.io.width(), self.io.depth("stdout"))
 end
@@ -2027,39 +2447,56 @@ local function execute(app, argv, io)
   return in_language(app, io.getenv, run_app, app, argv, io)
 end
 
----Runs the program on its arguments (default: the script's `arg`) and
----returns the exit code, without exiting: 0, what the command returned (a
----number; `false` is 1), 1 for an error, 2 for a usage error.
+---Runs the program on its arguments, and returns the exit code without exiting.
+---
+---The code is 0 for success, what the command returned (a number; `false` is 1), 1 for an error, 2 for a
+---usage error, and 130 when a prompt is cancelled with Ctrl-C. The default arguments are the script's `arg`.
+---
+---# Examples
 ---
 ---```lua no-run
----# local app ---@type any
+---local app = cli.app("notes", "Keep notes.")
 ---os.exit(app:run())
 ---```
----@param argv? string[]
----@return integer
+---@param argv? string[] the arguments after the program's name; the script's `arg` when nil
+---@return integer code
 function App:run(argv)
   return execute(self, argv or arg or {}, real_io())
 end
 
+---What [`App:test`] returns: the exit code and the output.
 ---@class std.cli.TestResult
----@field code integer
----@field stdout string
----@field stderr string
+---@field code integer the exit code, as [`App:run`] gives it
+---@field stdout string what the program wrote to stdout
+---@field stderr string what the program wrote to stderr
 
----Runs the program in a test: what it writes is captured, `opts.env`
----comes before the real environment (`false` unsets), nothing is
----interactive.
+---Runs the program in a test: what it writes is captured, and nothing is interactive.
 ---
----```lua no-run
----# local app ---@type any
----# local dir ---@type any
----# local test ---@type any
----local r = app:test({"add", "milk", "-t", "home"}, {env = {NOTES_DIR = dir}})
----test.eq(r.stdout, 'added "milk" (1 tags)\n')
+---`opts.env` is read before the real environment (`false` unsets a variable), `width` is the help's width,
+---and `colors` is the color depth to paint for (0 by default).
+---
+---# Examples
+---
+---```lua
+---local app = cli.app("notes", "Keep notes.")
+---app:command("add <text>", "Add a note", function(ctx) ctx:print("added %q", ctx.args.text) end)
+---local r = app:test({"add", "milk"})
+---r.code --> 0
+---r.stdout --> 'added "milk"\n'
 ---```
----@param argv string[]
----@param opts? {env?: table<string, string|false>, width?: integer, colors?: integer} `colors`: the depth to paint for (default 0)
----@return std.cli.TestResult
+---
+---The environment of the test:
+---
+---```lua
+---local app = cli.app("notes", "Keep notes.")
+---app:command("where", "Show the directory", {
+---  dir = cli.path("--dir", "the notes directory", {env = "NOTES_DIR"}),
+---}, function(ctx) ctx:print("%s", ctx.flags.dir) end)
+---app:test({"where"}, {env = {NOTES_DIR = "notes"}}).stdout --> "notes\n"
+---```
+---@param argv string[] the arguments after the program's name
+---@param opts? {env?: table<string, string|false>, width?: integer, colors?: integer}
+---@return std.cli.TestResult result
 function App:test(argv, opts)
   opts = opts or {}
   local out, err = {}, {}
@@ -2089,10 +2526,22 @@ function App:test(argv, opts)
   return { code = code, stdout = table.concat(out), stderr = table.concat(err) }
 end
 
----The help of the program, or of a command (`{"remote", "add"}`).
----@param path? string[]
----@param width? integer
----@return string
+---Returns the help of the program, or of the command at `path`.
+---
+---# Examples
+---
+---```lua
+---local app = cli.app("notes", "Keep notes.")
+---app:command("add <text>", "Add a note", function(ctx) end)
+---app:help({"add"}):find("Add a note", 1, true) ~= nil --> true
+---```
+---
+---# Raises
+---
+---Raises if a name in `path` is not a command.
+---@param path? string[] the commands to go down, such as `{"remote", "add"}`
+---@param width? integer the width to wrap at; 80 when nil
+---@return string help
 function App:help(path, width)
   local node = self
   for _, name in ipairs(path or {}) do
@@ -2101,22 +2550,30 @@ function App:help(path, width)
   return in_language(self, no_env, help_text, node, width or 80)
 end
 
----A program of one command: a usage line, a description, flags and the
----function; runs it on `arg` and returns the exit code.
+---Runs a program of one command on `arg`, and returns its exit code.
+---
+---The program is the command: its usage line, its description, its flags and its function. It runs
+---without a name of its own, and it does not exit.
+---
+---# Examples
 ---
 ---```lua no-run
 ---os.exit(cli.run("greet <name>", "Say hello", {
----    loud = cli.flag("--loud", "shout"),
+---  loud = cli.flag("--loud", "shout"),
 ---}, function(ctx)
----    ctx:print(ctx.flags.loud and "HELLO %s!" or "Hello %s", ctx.args.name)
+---  ctx:print(ctx.flags.loud and "HELLO %s!" or "Hello %s", ctx.args.name)
 ---end))
 ---```
+---
+---# Raises
+---
+---Raises if the usage line or the function is not valid.
 ---@generic F
 ---@param usage string
 ---@param description string
 ---@param flags F
 ---@param run fun(ctx: std.cli.Context|{flags: F}): integer|boolean|nil
----@return integer
+---@return integer code
 ---@overload fun(usage: string, description: string, run: fun(ctx: std.cli.AnyContext): integer|boolean|nil): integer
 function cli.run(usage, description, flags, run)
   local command = new_command("run", usage, description, flags, run)
@@ -2276,10 +2733,23 @@ function cli._completion_script(app, shell)
   return (script:gsub("%%NAME%%", app.name):gsub("%%FN%%", fn))
 end
 
----The shell completion script of the program (also `<app> completion
----<shell>`).
+---Returns the completion script of a shell, which calls the program for the candidates.
+---
+---The script runs `<program> __complete` with the words typed so far, so it follows the program's commands
+---and flags.
+---
+---# Examples
+---
+---```lua
+---local app = cli.app("notes", "Keep notes.")
+---app:completion("bash"):find("__complete", 1, true) ~= nil --> true
+---```
+---
+---# Raises
+---
+---Raises if `shell` is not `bash`, `zsh` or `fish`.
 ---@param shell "bash"|"zsh"|"fish"
----@return string
+---@return string script
 function App:completion(shell)
   return cli._completion_script(self, shell) or error(("App:completion: unknown shell %s"):format(tostring(shell)), 2)
 end
@@ -2345,20 +2815,21 @@ local function docs_text(self, format)
   return nil
 end
 
----The program's documentation: `"markdown"` (one section per command,
----with its help) or `"man"` (a man page, section 1).
+---Returns the documentation of the program, in Markdown or as a man page.
+---
+---# Examples
 ---
 ---```lua
----# local fs = require("@std.fs")
----# local app = cli.app("notes", "Keep notes")
----# local chunks = coroutine.wrap(function() coroutine.yield("a") end)
----# local files = {"a", "b"}
----# local function copy() end
----fs.write("docs/notes.md", app:docs("markdown"))
----fs.write("man/notes.1", app:docs("man"))
+---local app = cli.app("notes", "Keep notes.")
+---app:command("add <text>", "Add a note", function(ctx) end)
+---app:docs("markdown"):find("add", 1, true) ~= nil --> true
 ---```
+---
+---# Raises
+---
+---Raises if `format` is not `markdown` or `man`.
 ---@param format "markdown"|"man"
----@return string
+---@return string docs
 function App:docs(format)
   if format ~= "markdown" and format ~= "man" then
     error(("App:docs: unknown format %s (markdown, man)"):format(tostring(format)), 2)
@@ -2368,22 +2839,29 @@ end
 
 -- Low level --------------------------------------------------------------------------------
 
+---A token of the command line, as [`tokens`] splits it.
 ---@class std.cli.Token
----@field kind "long"|"short"|"positional"|"separator"
+---@field kind "long"|"short"|"positional"|"separator" what the token is: `--name` or `--name=value`, `-abc`, a positional word, or `--`
 ---@field name? string a long flag's name (`--name` or `--name=value`)
 ---@field value? string a long flag's value after `=`
 ---@field letters? string the letters of `-abc`
 ---@field text string the argument as given
 ---@field index integer its position in argv
 
----The arguments as tokens, without knowing any flag: `--name[=value]`,
----`-abc`, positionals and `--` (after which everything is positional).
+---Returns an iterator over the tokens of `argv`, without knowing any flag.
+---
+---A token is `--name` or `--name=value`, `-abc`, a positional word, or `--`, after which every word is
+---positional.
+---
+---# Examples
 ---
 ---```lua
----for tok in cli.tokens(arg) do print(tok.kind, tok.text) end
+---local kinds = {}
+---for tok in cli.tokens({"-abc", "--x=1", "file", "--"}) do kinds[#kinds + 1] = tok.kind end
+---table.concat(kinds, " ") --> "short long positional separator"
 ---```
 ---@param argv string[]
----@return fun(): std.cli.Token?
+---@return fun(): std.cli.Token? next the next token, or nil at the end
 function cli.tokens(argv)
   local i, only_args = 0, false
   return function()
@@ -2404,20 +2882,32 @@ function cli.tokens(argv)
   end
 end
 
+---The error of [`parse`]: what went wrong, and the flag or command that was probably meant.
 ---@class std.cli.ParseError
----@field kind "unknown_flag"|"missing_value"|"invalid"|"missing_argument"|"unexpected_argument"|"missing_flag"|"conflict"
----@field message string
----@field suggestion? string
+---@field kind "unknown_flag"|"missing_value"|"invalid"|"missing_argument"|"unexpected_argument"|"missing_flag"|"conflict" what went wrong
+---@field message string the message, in the language of the process
+---@field suggestion? string the flag that was probably meant, when one is close
 
----Parses arguments without commands, help or exits: a typed getopt.
----`usage` lists the arguments as in a command's usage line (`"<input>
----[more]..."`). Flags come only from the command line and their
----defaults.
+---Parses arguments without commands or help, and returns the flags and the arguments.
 ---
----```lua no-run
----local r, err = cli.parse(arg, {jobs = cli.int("-j, --jobs", "", {default = 0})}, "<input>")
----if not r then io.stderr:write(err.message, "\n") os.exit(2) end
----print(r.flags.jobs, r.args.input)
+---`usage` is a command's usage line without its name, such as `"<input> [more]..."`. The flags come only
+---from the command line and their defaults: the environment and the config files are not read. Errors
+---never exit.
+---
+---# Examples
+---
+---```lua
+---local r = cli.parse({"-j", "4", "notes.txt"}, {jobs = cli.int("-j, --jobs", "workers", {default = 1})}, "<input>")
+---r.flags.jobs --> 4
+---r.args.input --> "notes.txt"
+---```
+---
+---A wrong flag gives an error with a suggestion:
+---
+---```lua
+---local r, err = cli.parse({"--jobz", "4"}, {jobs = cli.int("-j, --jobs", "workers")})
+---r --> nil
+---err.suggestion --> "--jobs"
 ---```
 ---@generic F
 ---@param argv string[]
@@ -2464,11 +2954,11 @@ end
 
 -- Prompts ----------------------------------------------------------------------------------
 
----Questions to the person at the terminal, on stderr. On a terminal they
----are interactive (arrows, hidden secrets); without one they read lines
----from stdin, so they work in pipes and tests. Ctrl-C (or Escape) on a
----terminal gives `nil, message, "cancelled"`; the end of the input `nil,
----message, "closed"`.
+---Asks the person at the terminal questions, on stderr. On a terminal they are interactive: arrows, and
+---secrets that are not echoed. Without one they read lines from stdin, so they work in pipes and tests.
+---
+---Ctrl-C (or Escape) on a terminal gives `nil, message, "cancelled"`, and the end of the input gives
+---`nil, message, "closed"`.
 ---@class std.cli.prompt
 cli.prompt = {}
 
@@ -2515,34 +3005,67 @@ local function ask(func, question, hint, opts, convert_answer)
   end
 end
 
----A line of text; `opts.default` for an empty answer, `opts.check` (a
----function returning `true` or `nil, message`, or a `@std.schema`) asks
----again until it passes.
+---The options of [`prompt.input`].
+---@class std.cli.InputOptions
+---@field default? string the answer when the person gives an empty one
+---@field check? function|table a function that returns `true` or `nil, message`, or a schema of @std.schema
+
+---Asks for a line of text.
 ---
----```lua
----local name = cli.prompt.input("Name", {default = "luna"})
+---An empty answer is `opts.default`. An answer that fails `opts.check` is asked again on a terminal.
+---
+---# Examples
+---
+---```lua no-run
+---local name = assert(cli.prompt.input("Name", {default = "luna"}))
 ---```
+---
+---# Errors
+---
+---Returns `nil, message, code`:
+---
+---- `closed`: the end of the input.
+---- `invalid`: the answer fails `check`, and there is no terminal to ask again.
 ---@param question string
----@param opts? {default?: string, check?: function|table}
+---@param opts? std.cli.InputOptions
 ---@return string|nil answer
 ---@return string? message
----@return string? code `"closed"`, `"invalid"`
+---@return string? code `"closed"` or `"invalid"`
 function cli.prompt.input(question, opts)
   opts = opts or {}
   return ask("cli.prompt.input", question, opts.default and (" [" .. opts.default .. "]"), opts,
     function(line) return line end)
 end
 
----A number (`opts.integer`, `opts.min`, `opts.max`).
+---The options of [`prompt.number`].
+---@class std.cli.NumberPromptOptions
+---@field default? number the answer when the person gives an empty one
+---@field integer? boolean whether the answer must be a whole number
+---@field min? number the smallest answer allowed
+---@field max? number the largest answer allowed
+---@field check? function|table a function that returns `true` or `nil, message`, or a schema of @std.schema
+
+---Asks for a number.
 ---
----```lua
----local port = cli.prompt.number("Port", {integer = true, min = 1, default = 8080})
+---The answer is kept within `opts.min` and `opts.max`, and it is a whole number when `opts.integer` is set.
+---
+---# Examples
+---
+---```lua no-run
+---local port = assert(cli.prompt.number("Port", {integer = true, min = 1, default = 8080}))
 ---```
+---
+---# Errors
+---
+---Returns `nil, message, code`:
+---
+---- `closed`: the end of the input.
+---- `invalid`: the answer is not a valid number, and there is no terminal to ask again.
 ---@param question string
----@param opts? {default?: number, integer?: boolean, min?: number, max?: number, check?: function|table}
+---@param opts? std.cli.NumberPromptOptions
 ---@return number|nil answer
 ---@return string? message
----@return string? code
+---@return string? code `"closed"` or `"invalid"`
 function cli.prompt.number(question, opts)
   opts = opts or {}
   return ask("cli.prompt.number", question, opts.default and (" [" .. opts.default .. "]"), opts, function(line)
@@ -2555,16 +3078,30 @@ function cli.prompt.number(question, opts)
   end)
 end
 
----A list, written separated by commas (`a, b, c`).
+---The options of [`prompt.list`].
+---@class std.cli.ListOptions
+---@field default? string[] the answer when the person gives an empty one
+---@field check? function|table a function that returns `true` or `nil, message`, or a schema of @std.schema
+
+---Asks for a list, written separated by commas (`a, b, c`).
 ---
----```lua
----local tags = cli.prompt.list("Tags")
+---# Examples
+---
+---```lua no-run
+---local tags = assert(cli.prompt.list("Tags"))
 ---```
+---
+---# Errors
+---
+---Returns `nil, message, code`:
+---
+---- `closed`: the end of the input.
+---- `invalid`: the answer fails `check`, and there is no terminal to ask again.
 ---@param question string
----@param opts? {default?: string[], check?: function|table}
+---@param opts? std.cli.ListOptions
 ---@return string[]|nil answer
 ---@return string? message
----@return string? code
+---@return string? code `"closed"` or `"invalid"`
 function cli.prompt.list(question, opts)
   opts = opts or {}
   local hint = opts.default and (" [" .. table.concat(opts.default, ", ") .. "]") or t(" (separated by commas)")
@@ -2600,17 +3137,30 @@ local function read_secret(func)
   return results[1], results[2], results[3]
 end
 
----A secret: not shown while typed on a terminal. `opts.confirm` asks
----twice and compares.
+---The options of [`prompt.secret`].
+---@class std.cli.SecretOptions
+---@field confirm? boolean ask twice, and fail when the two answers differ (default `false`)
+
+---Asks for a secret: on a terminal it is not shown while it is typed.
+---
+---# Examples
 ---
 ---```lua no-run
----local token = assert(cli.prompt.secret("Token"))
+---local token = assert(cli.prompt.secret("Token", {confirm = true}))
 ---```
+---
+---# Errors
+---
+---Returns `nil, message, code`:
+---
+---- `closed`: the end of the input.
+---- `cancelled`: Ctrl-C or Escape on a terminal.
+---- `invalid`: the two answers differ, with `confirm`, and there is no terminal to ask again.
 ---@param question string
----@param opts? {confirm?: boolean}
+---@param opts? std.cli.SecretOptions
 ---@return string|nil secret
 ---@return string? message
----@return string? code `"closed"`, `"cancelled"`, `"invalid"` (the two did not match)
+---@return string? code `"closed"`, `"cancelled"` or `"invalid"`
 function cli.prompt.secret(question, opts)
   opts = opts or {}
   local function once(q)
@@ -2640,16 +3190,25 @@ local function answer_key(text)
   return (decomposed:gsub("\204[\128-\191]", ""):gsub("\205[\128-\175]", ""))
 end
 
----A yes/no question; an empty answer is `default` (if given).
+---Asks a yes or no question. An empty answer is `default`, when one is given.
 ---
----```lua ignore
----if cli.prompt.confirm("Delete it?", false) then … end
+---# Examples
+---
+---```lua no-run
+---if assert(cli.prompt.confirm("Delete it?", false)) then print("deleted") end
 ---```
+---
+---# Errors
+---
+---Returns `nil, message, code`:
+---
+---- `closed`: the end of the input.
+---- `invalid`: the answer is neither yes nor no, and there is no terminal to ask again.
 ---@param question string
----@param default? boolean
+---@param default? boolean the answer for an empty one
 ---@return boolean|nil answer
 ---@return string? message
----@return string? code
+---@return string? code `"closed"` or `"invalid"`
 function cli.prompt.confirm(question, default)
   local hint = default == true and t("[Y/n]") or default == false and t("[y/N]") or t("[y/n]")
   local yes, no = { y = true, yes = true }, { n = true, no = true }
@@ -2667,17 +3226,22 @@ function cli.prompt.confirm(question, default)
   end
 end
 
----A switch between two values: on a terminal, arrows or space move it and
----enter accepts; without one, like `confirm`.
+---Asks a yes or no question with a switch.
 ---
----```lua
----local cache = cli.prompt.toggle("Enable the cache", true)
+---# Examples
+---
+---```lua no-run
+---local cache = assert(cli.prompt.toggle("Enable the cache", true))
 ---```
+---
+---# Errors
+---
+---Returns `nil, message, code`: `closed`, `cancelled` or `invalid`, as [`prompt.confirm`] and [`prompt.secret`] give them.
 ---@param question string
----@param default? boolean
+---@param default? boolean the answer when the switch is left alone
 ---@return boolean|nil answer
 ---@return string? message
----@return string? code
+---@return string? code `"closed"`, `"cancelled"` or `"invalid"`
 function cli.prompt.toggle(question, default)
   if not interactive() then return cli.prompt.confirm(question, default) end
   local value = default == true
@@ -2764,18 +3328,28 @@ local function numbered(question, choices)
   for i, choice in ipairs(choices) do prompt_write(("  %d) %s\n"):format(i, tostring(choice))) end
 end
 
----One of `choices`: arrows and enter on a terminal, a number otherwise.
----Returns its index and value.
+---Asks to choose one of `choices`. On a terminal, arrows and enter; otherwise a number. Returns the index
+---and the value.
 ---
----```lua
----local i, color = cli.prompt.select("Color", {"red", "green", "blue"})
+---# Examples
+---
+---```lua no-run
+---local index, color = cli.prompt.select("Color", {"red", "green", "blue"})
 ---```
+---
+---# Errors
+---
+---Returns `nil, message, code`:
+---
+---- `closed`: the end of the input.
+---- `cancelled`: Ctrl-C or Escape on a terminal.
+---- `invalid`: the answer is not one of the choices, and there is no terminal to ask again.
 ---@generic T
 ---@param question string
----@param choices T[]
+---@param choices T[] at least one choice
 ---@return integer|nil index
----@return T|string value (or the message of an error)
----@return string? code `"closed"`, `"cancelled"`, `"invalid"`
+---@return T|string value the chosen value, or the message of an error
+---@return string? code `"closed"`, `"cancelled"` or `"invalid"`
 function cli.prompt.select(question, choices)
   check_choices(choices, "select")
   if interactive() then return choose(question, choices, false, "cli.prompt.select") end
@@ -2790,19 +3364,28 @@ function cli.prompt.select(question, choices)
   return n, choices[n]
 end
 
----Any number of `choices`: arrows, space and enter on a terminal, numbers
----separated by spaces or commas otherwise. Returns the indexes and the
----values.
+---Asks to choose any number of `choices`. On a terminal, arrows, space and enter; otherwise numbers,
+---separated by spaces or commas. Returns the indexes and the values.
 ---
----```lua
----local _, toppings = cli.prompt.multiselect("Toppings", {"cheese", "olives"})
+---# Examples
+---
+---```lua no-run
+---local indexes, toppings = cli.prompt.multiselect("Toppings", {"cheese", "olives"})
 ---```
+---
+---# Errors
+---
+---Returns `nil, message, code`:
+---
+---- `closed`: the end of the input.
+---- `cancelled`: Ctrl-C or Escape on a terminal.
+---- `invalid`: a number is not one of the choices, and there is no terminal to ask again.
 ---@generic T
 ---@param question string
----@param choices T[]
+---@param choices T[] at least one choice
 ---@return integer[]|nil indexes
----@return T[]|string|nil values (or the message of an error)
----@return string? code
+---@return T[]|string|nil values the chosen values, or the message of an error
+---@return string? code `"closed"`, `"cancelled"` or `"invalid"`
 function cli.prompt.multiselect(question, choices)
   check_choices(choices, "multiselect")
   if interactive() then return choose(question, choices, true, "cli.prompt.multiselect") end
@@ -2830,6 +3413,7 @@ end
 
 local FRAMES = { "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" }
 
+---A spinner on stderr, from [`spinner`].
 ---@class std.cli.spinner
 ---@field package text string
 ---@field package frame integer
@@ -2838,35 +3422,49 @@ local FRAMES = { "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", 
 local Spinner = {}
 Spinner.__index = Spinner
 
----A spinner on stderr with `text`. It moves when the program calls
----`update` or `tick` (there is no timer); `done` and `fail` end it with a
----mark. Without a terminal it prints one line when it ends.
+---Starts a spinner on stderr, with `label` next to it.
 ---
----```lua
----# local fs = require("@std.fs")
----# local app = cli.app("notes", "Keep notes")
----# local chunks = coroutine.wrap(function() coroutine.yield("a") end)
----# local files = {"a", "b"}
----# local function copy() end
----local s = cli.spinner("downloading")
----for chunk in chunks do s:tick() end
----s:done("downloaded")
+---It moves when the program calls `update` or `tick`: there is no timer. `done` and `fail` end it
+---with a mark. Without a terminal, it prints one line when it ends.
+---
+---# Examples
+---
+---```lua no-run
+---local spinner = cli.spinner("downloading")
+---spinner:tick()
+---spinner:done("downloaded")
 ---```
 ---@param label string
----@return std.cli.spinner
+---@return std.cli.spinner spinner
 function cli.spinner(label)
   local spinner = setmetatable({ text = label, frame = 0, last = 0, live = tty.is_terminal(io.stderr) }, Spinner)
   spinner:tick()
   return spinner
 end
 
+---Draws the spinner's current frame, on a terminal only.
+---
+---# Examples
+---
+---```lua no-run
+---local spinner = cli.spinner("working")
+---spinner:draw()
+---```
 function Spinner:draw()
   if self.live then
     prompt_write("\27[2K\r", tty.style(FRAMES[self.frame % #FRAMES + 1], { fg = "cyan" }), " ", self.text)
   end
 end
 
----Advances the spinner (at most every 80 ms).
+---Advances the spinner to its next frame (at most every 80 ms).
+---
+---# Examples
+---
+---```lua no-run
+---local spinner = cli.spinner("working")
+---for _ = 1, 3 do spinner:tick() end
+---spinner:done()
+---```
 function Spinner:tick()
   local now = time.monotonic()
   if now - self.last >= 0.08 then
@@ -2875,8 +3473,16 @@ function Spinner:tick()
   end
 end
 
----Changes the text.
----@param label string
+---Changes the label, and redraws the spinner on a terminal.
+---
+---# Examples
+---
+---```lua no-run
+---local spinner = cli.spinner("downloading")
+---spinner:update("downloading 2 files")
+---spinner:done()
+---```
+---@param label string the label to show
 function Spinner:update(label)
   self.text = label
   self.last = 0
@@ -2892,14 +3498,29 @@ local function finish(self, mark, label)
   end
 end
 
----Ends with a success mark.
----@param label? string
+---Ends the spinner with a check mark and a label.
+---
+---# Examples
+---
+---```lua no-run
+---local spinner = cli.spinner("downloading")
+---spinner:done("downloaded")
+---```
+---@param label? string the label to end with; the current label when nil
 function Spinner:done(label) finish(self, tty.style("✓", { fg = "green" }), label) end
 
----Ends with a failure mark.
----@param label? string
+---Ends the spinner with a cross and a label.
+---
+---# Examples
+---
+---```lua no-run
+---local spinner = cli.spinner("downloading")
+---spinner:fail("download failed")
+---```
+---@param label? string the label to end with; the current label when nil
 function Spinner:fail(label) finish(self, tty.style("✗", { fg = "red" }), label) end
 
+---A progress bar on stderr, from [`progress`].
 ---@class std.cli.progress
 ---@field package total number
 ---@field package count number
@@ -2911,24 +3532,35 @@ function Spinner:fail(label) finish(self, tty.style("✗", { fg = "red" }), labe
 local Progress = {}
 Progress.__index = Progress
 
----A progress bar on stderr for `total` units: `update(n)` sets the
----count, `add(n)` adds to it, `done()` ends it. Shows the percentage, the
----count, the rate and the time left. Without a terminal it prints one line
----when done.
+---The options of [`progress`].
+---@class std.cli.ProgressOptions
+---@field label? string the text before the bar
+---@field width? integer the bar's width in columns (default 30)
+
+---Starts a progress bar on stderr for `total` units. `update` sets the count, `add` adds to it, and
+---`done` ends the bar. It shows the percentage, the count, the rate and the time left. Without a
+---terminal, it prints one line when it is done.
+---
+---# Examples
 ---
 ---```lua
----# local fs = require("@std.fs")
----# local app = cli.app("notes", "Keep notes")
----# local chunks = coroutine.wrap(function() coroutine.yield("a") end)
+---local bar = cli.progress(10, {label = "copy", width = 10})
+---bar:update(5)
+---bar:line():find("50%", 1, true) ~= nil --> true
+---```
+---
+---Each file of a list, copied under the bar:
+---
+---```lua no-run
 ---# local files = {"a", "b"}
----# local function copy() end
+---# local function copy(file) end
 ---local bar = cli.progress(#files, {label = "copying"})
----for _, f in ipairs(files) do copy(f); bar:add(1) end
+---for _, file in ipairs(files) do copy(file) bar:add(1) end
 ---bar:done()
 ---```
----@param total number
----@param opts? {label?: string, width?: integer}
----@return std.cli.progress
+---@param total number the units of work
+---@param opts? std.cli.ProgressOptions
+---@return std.cli.progress progress
 function cli.progress(total, opts)
   if type(total) ~= "number" or total < 0 then
     error("bad argument #1 to 'progress' (a non-negative number expected)", 2)
@@ -2948,6 +3580,19 @@ function cli.progress(total, opts)
 end
 
 -- "label [=======>      ]  45% 12/26 3.1/s 5s left"
+---Returns the bar as one line of text.
+---
+---It shows its label, the bar, the percentage, the count, the rate and the time left, or the time it took when final.
+---
+---# Examples
+---
+---```lua
+---local bar = cli.progress(4, {label = "copy", width = 8})
+---bar:update(1)
+---bar:line():find("25%", 1, true) ~= nil --> true
+---```
+---@param final? boolean whether the bar is done: it then shows the time it took
+---@return string line
 function Progress:line(final)
   local fraction = self.total > 0 and math.min(self.count / self.total, 1) or 1
   local filled = math.floor(fraction * self.width + 0.5)
@@ -2969,6 +3614,15 @@ function Progress:line(final)
   return table.concat(parts, " ")
 end
 
+---Draws the bar on a terminal, at most every 50 ms unless `force` is set.
+---
+---# Examples
+---
+---```lua no-run
+---local bar = cli.progress(10)
+---bar:draw(true)
+---```
+---@param force? boolean draw now, whatever the time since the last draw
 function Progress:draw(force)
   if not self.live then return end
   local now = time.monotonic()
@@ -2978,20 +3632,45 @@ function Progress:draw(force)
   end
 end
 
----Sets the count.
----@param count number
+---Sets the count, and redraws the bar on a terminal.
+---
+---# Examples
+---
+---```lua
+---local bar = cli.progress(10, {width = 10})
+---bar:update(3)
+---bar:line():find("30%", 1, true) ~= nil --> true
+---```
+---@param count number the count to show
 function Progress:update(count)
   self.count = count
   self:draw(false)
 end
 
----Adds to the count.
----@param n? number default 1
+---Adds to the count, and redraws the bar on a terminal.
+---
+---# Examples
+---
+---```lua
+---local bar = cli.progress(10, {width = 10})
+---bar:update(3)
+---bar:add(2)
+---bar:line():find("50%", 1, true) ~= nil --> true
+---```
+---@param n? number the amount to add; 1 when nil
 function Progress:add(n)
   self:update(self.count + (n or 1))
 end
 
----Ends the bar.
+---Ends the bar: a terminal gets its final line, and any other stream gets one line.
+---
+---# Examples
+---
+---```lua no-run
+---local bar = cli.progress(2)
+---bar:add(2)
+---bar:done()
+---```
 function Progress:done()
   if self.live then
     prompt_write("\27[2K\r", self:line(true), "\n")
@@ -3000,14 +3679,22 @@ function Progress:done()
   end
 end
 
----Rows as an aligned table (`fmt.table`; same options).
+---The options of [`table`]: the same as `fmt.table` takes.
+---@class std.cli.TableOptions
+---@field header? boolean the first row is a header, underlined (default `false`)
+---@field align? string[] the alignment of each column: `"left"`, `"right"` or `"center"`
+---@field border? string the border style of the table, as `fmt.table` names it
+
+---Returns `rows` as an aligned table: `fmt.table` with the same options.
+---
+---# Examples
 ---
 ---```lua
----io.write(cli.table({{"name", "size"}, {"a.txt", "1 KiB"}}, {header = true}))
+---cli.table({{"name", "size"}, {"a.txt", "1 KiB"}}, {header = true}) --> "name   size\n-----  -----\na.txt  1 KiB\n"
 ---```
----@param rows any[][]
----@param opts? {header?: boolean, align?: string[], border?: string}
----@return string
+---@param rows any[][] the rows, each a list of cells
+---@param opts? std.cli.TableOptions
+---@return string text the table, one line per row, with a newline at the end
 function cli.table(rows, opts)
   return fmt.table(rows, opts)
 end

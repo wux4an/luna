@@ -1,24 +1,49 @@
--- @std.toml: TOML 1.1 (internals/specs/std-toml.md, std-toml-encode.md).
--- tomlc17 decodes (the native core src/std/toml/native.c,
--- @std.toml.native); writing, dates and the array mark are here.
+-- Reads and writes TOML 1.1 documents.
+--
+-- [`decode`] turns a document into a Lua table. Integers become numbers, or
+-- `@std.int64` values beyond ±2^53; dates and times stay strings, as RFC 3339
+-- writes them. [`encode`] writes a table back as TOML, with its keys sorted.
+-- An empty array and an empty table differ: decoded arrays carry the
+-- [`toml.array`] metatable, and [`toml.array`] marks a table as an array.
+--
+-- # Examples
+--
+-- ```lua
+-- local config = assert(toml.decode('[package]\nname = "hello"\n'))
+-- config.package.name --> "hello"
+-- toml.encode({ port = 8080 }) --> "port = 8080\n"
+-- ```
+
+-- (Developer notes: decoding is the native core in src/std/toml/native.c
+-- (@std.toml.native, tomlc17); encoding, dates and the array mark are Lua.
+-- internals/specs/std-toml.md and std-toml-encode.md.)
+
 local int64 = require("@std.int64")
 local core = require("@std.toml.native")
 
 ---@class std.toml
 local toml = {}
 
---- Metatable of every decoded array, so an empty array (`[]`) can be told
---- apart from an empty table (`{}`). It is also a function that marks a
---- table (or a new one) as an array for `encode`.
+--- The metatable of decoded arrays. Calling it marks a table as an array for
+--- [`toml.encode`]; calling it without a table makes an empty array.
+---
+--- # Examples
 ---
 --- ```lua
---- local v = toml.decode("a = []")
---- assert(getmetatable(v.a) == toml.array)
---- toml.encode({tags = toml.array()})   --> 'tags = []\n'
+--- toml.encode({ tags = toml.array() }) --> 'tags = []\n'
 --- ```
 ---@class std.toml.array_marker
 ---@overload fun(t?: table): table
 
+--- The metatable of every decoded array, so an empty array (`[]`) can be told
+--- apart from an empty table (`{}`).
+---
+--- # Examples
+---
+--- ```lua
+--- local v = toml.decode("a = []")
+--- getmetatable(v.a) == toml.array --> true
+--- ```
 ---@type std.toml.array_marker
 toml.array = core.array
 setmetatable(toml.array, {
@@ -33,21 +58,49 @@ setmetatable(toml.array, {
   end,
 })
 
---- Decodes a TOML document. Tables and inline tables become tables, arrays
---- become tables marked with `toml.array`, integers become numbers (beyond
---- ±2^53, `@std.int64` values), floats numbers, and dates and times
---- RFC 3339 strings. Invalid documents return `nil`, a message with the
---- line and the code `"invalid"`.
+--- Decodes a TOML document into a Lua table.
+---
+--- Tables and inline tables become tables, and arrays become tables marked
+--- with [`toml.array`]. Dates and times stay RFC 3339 strings. An invalid
+--- document returns `nil`, a message with its line, and the code `invalid`.
+---
+--- # Examples
 ---
 --- ```lua
 --- local config, err = toml.decode('[package]\nname = "hello"\n')
---- if not config then error(err) end  -- toml.decode: line 2: ...
---- print(config.package.name)
+--- if not config then error(err) end
+--- config.package.name --> "hello"
 --- ```
----@param text string
----@return table? value
----@return string? err
----@return string? code a stable error code (internals/specs/std-conventions.md)
+---
+--- Dates stay strings, as written:
+---
+--- ```lua
+--- toml.decode("released = 2026-10-04").released --> "2026-10-04"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: the document is not valid TOML; the message starts with
+---   `toml.decode: line N:`.
+---
+--- ```lua
+--- local value, message, code = toml.decode("a = ")
+--- code --> "invalid"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `text` is not a string.
+---
+--- ```lua should-raise
+--- toml.decode(nil)
+--- ```
+---@param text string the TOML document
+---@return table? value the decoded document
+---@return string? err why the document is invalid, with its line
+---@return string? code a stable code (see Errors)
 function toml.decode(text)
   if type(text) ~= "string" then
     error(("bad argument #1 to 'decode' (string expected, got %s)"):format(type(text)), 2)
@@ -72,19 +125,38 @@ local function valid_time(h, mi, s)
   return tonumber(h) <= 23 and tonumber(mi) <= 59 and tonumber(s) <= 60
 end
 
---- A date or time for `encode`: an offset date-time
---- (`1979-05-27T07:32:00Z`, `…+02:00`), a local date-time, a local date
---- (`1979-05-27`) or a local time (`07:32:00`, with optional fractions);
---- `T` may be a space. Invalid text returns `nil`, a message and
---- `"invalid"`.
+--- Makes a date or time for [`toml.encode`] from its RFC 3339 text: an offset
+--- date-time, a local date-time, a local date or a local time. The `T` may be
+--- a space.
+---
+--- # Examples
 ---
 --- ```lua
---- toml.encode({released = toml.date("2026-10-04")})   --> 'released = 2026-10-04\n'
+--- toml.encode({ released = toml.date("2026-10-04") }) --> 'released = 2026-10-04\n'
 --- ```
----@param text string
----@return std.toml.date? date
----@return string? err
----@return string? code a stable error code (internals/specs/std-conventions.md)
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: `text` is not a valid date or time.
+---
+--- ```lua
+--- local date, message, code = toml.date("2026-13-01")
+--- code --> "invalid"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `text` is not a string.
+---
+--- ```lua should-raise
+--- toml.date(20261001)
+--- ```
+---@param text string the date or time, as RFC 3339 writes it
+---@return std.toml.date? date the date or time, or `nil`
+---@return string? err why `text` is not a date or time
+---@return string? code a stable code (see Errors)
 function toml.date(text)
   if type(text) ~= "string" then
     error(("bad argument #1 to 'date' (string expected, got %s)"):format(type(text)), 2)
@@ -109,8 +181,18 @@ function toml.date(text)
   return (setmetatable({ text = text }, Date)) --[[@as std.toml.date]]
 end
 
+--- A date or time made by [`toml.date`]. [`toml.encode`] writes its text as
+--- it is.
+---
+--- # Examples
+---
+--- ```lua
+--- local when = toml.date("1979-05-27T07:32:00Z")
+--- tostring(when) --> "1979-05-27T07:32:00Z"
+--- when.text --> "1979-05-27T07:32:00Z"
+--- ```
 ---@class std.toml.date
----@field text string
+---@field text string the date or time, as written
 
 -- --- encode -----------------------------------------------------------------
 
@@ -291,22 +373,35 @@ function value_text(v, path, seen)
   fail(path, "a " .. kind .. " (TOML cannot hold it)")
 end
 
---- Writes a table as TOML: keys sorted, plain values first, then tables as
---- `[a.b]` sections and lists of tables as `[[a]]`; bare keys when
---- possible; strings with line breaks as `"""` strings; integers exact
---- (int64 too); dates from `toml.date`. An empty table is a table unless
---- marked with `toml.array`. Raises, naming the key, for values TOML
---- cannot hold: functions, cycles, mixed or holed lists, non-string keys.
---- `opts.indent` indents nested sections.
+--- Writes a table as TOML text.
+---
+--- Keys are sorted. Plain values come first, then tables as `[a.b]`
+--- sections, then lists of tables as `[[a]]`. Keys are bare when they can be;
+--- an empty table is a table unless it is marked with [`toml.array`].
+---
+--- # Examples
 ---
 --- ```lua
---- print(toml.encode({package = {name = "app", version = "0.1.0"}}))
---- --> [package]
---- --> name = "app"
---- --> version = "0.1.0"
+--- toml.encode({ package = { name = "app", version = "0.1.0" } })
+--- --> '[package]\nname = "app"\nversion = "0.1.0"\n'
 --- ```
----@param t table
----@param opts? {indent?: string}
+---
+--- With `indent`, nested sections are indented:
+---
+--- ```lua
+--- toml.encode({ a = { b = { c = 1 } } }, { indent = "  " }) --> "[a]\n\n  [a.b]\n  c = 1\n"
+--- ```
+---
+--- # Raises
+---
+--- Raises, naming the key, for a value TOML cannot hold: a function, a cycle,
+--- a mixed or holed list, or a key that is not a string.
+---
+--- ```lua should-raise
+--- toml.encode({ f = print })
+--- ```
+---@param t table the table to write
+---@param opts? {indent?: string} `indent`: written before each nested section's keys; default `""`
 ---@return string
 function toml.encode(t, opts)
   if type(t) ~= "table" or getmetatable(t) == Date then

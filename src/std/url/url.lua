@@ -1,6 +1,41 @@
--- @std.url: URLs as the WHATWG URL Standard parses them
--- (internals/specs/std-url.md): parse, resolve, build, query strings and
--- percent-encoding, in plain Lua.
+-- Parses, resolves and builds URLs as browsers do (the WHATWG URL Standard),
+-- and works with query strings and percent-encoding.
+--
+-- A URL is a value: [`parse`] returns one with its parts, and [`build`] makes
+-- one from parts. A failure returns `nil, message, code`. Every parser follows
+-- the standard, so a URL means the same thing in a browser, a server and a
+-- client.
+--
+-- # Examples
+--
+-- ```lua
+-- local u = assert(url.parse("https://example.com/a/b?x=1"))
+-- u.hostname --> "example.com"
+-- u.query --> "x=1"
+-- ```
+--
+-- # Topics
+--
+-- ## Parsing and building
+-- - [`parse`]
+-- - [`resolve`]
+-- - [`build`]
+--
+-- ## Percent-encoding
+-- - [`encode`]
+-- - [`decode`]
+--
+-- ## Query strings
+-- - [`query.pairs`]
+-- - [`query.parse`]
+-- - [`query.encode`]
+--
+-- ## Hosts
+-- - [`punycode_encode`]
+-- - [`punycode_decode`]
+
+-- Pure Lua: the standard's state machine, the percent-encode sets and the
+-- IPv4, IPv6 and punycode parts (internals/specs/std-url.md).
 
 ---@class std.url
 local url = {}
@@ -349,9 +384,20 @@ local function char_digit(b)
   return nil
 end
 
----Punycode of a label's code points (without "xn--"), or nil.
----@param label string UTF-8
----@return string|nil
+--- Returns the punycode of a label, without `xn--`, or `nil`.
+---
+--- `nil` when `label` is not valid UTF-8. Add `xn--` to use the result as a
+--- DNS label.
+---
+--- # Examples
+---
+--- ```lua
+--- url.punycode_encode("bücher") --> "bcher-kva"
+--- url.punycode_encode("münchen") --> "mnchen-3ya"
+--- url.punycode_encode("\255") --> nil
+--- ```
+---@param label string a label in UTF-8
+---@return string|nil punycode the label in punycode, without `xn--`
 function url.punycode_encode(label)
   if sanitize(label) ~= label then return nil end -- not UTF-8
   local points = {}
@@ -394,9 +440,18 @@ function url.punycode_encode(label)
   return concat(out)
 end
 
----The label a punycode string (without "xn--") encodes, or nil.
----@param text string
----@return string|nil
+--- Returns the label that a punycode string encodes, or `nil`.
+---
+--- The string has no `xn--`, as [`punycode_encode`] returns it.
+---
+--- # Examples
+---
+--- ```lua
+--- url.punycode_decode("bcher-kva") --> "bücher"
+--- url.punycode_decode("!") --> nil
+--- ```
+---@param text string punycode, without `xn--`
+---@return string|nil label the label in UTF-8
 function url.punycode_decode(text)
   local output = {}
   local basic_end = 0
@@ -976,19 +1031,32 @@ end
 
 -- The API ---------------------------------------------------------------------------------
 
----A parsed URL: its parts, and `tostring(u)` is its href.
+--- A parsed URL: its parts, and `tostring(u)` is its href.
+---
+--- A URL cannot be changed: [`parse`] with a base, or [`build`], makes a new
+--- one. Each part is percent-encoded where the standard encodes it.
+---
+--- # Examples
+---
+--- ```lua
+--- local u = assert(url.parse("HTTPS://ana:pw@Example.COM:443/a/./b/../c?x=1#top"))
+--- u.href --> "https://ana:pw@example.com/a/c?x=1#top"
+--- u.port --> nil
+--- u.origin --> "https://example.com"
+--- tostring(u) == u.href --> true
+--- ```
 ---@class std.url.URL
----@field href string
----@field scheme string without ":"
----@field username string
----@field password string
----@field hostname string|nil
+---@field href string the whole URL, serialized as the standard does
+---@field scheme string the scheme in lowercase, without ":"
+---@field username string the user name, percent-encoded; `""` when absent
+---@field password string the password, percent-encoded; `""` when absent
+---@field hostname string|nil the host without the port; `[::1]` for IPv6
 ---@field host string|nil hostname and ":port"
 ---@field port integer|nil nil when absent or the scheme's default
----@field path string
+---@field path string the path, percent-encoded; `/` when a URL with a host has none
 ---@field query string|nil without "?"; nil without one
 ---@field fragment string|nil without "#"; nil without one
----@field origin string
+---@field origin string scheme, host and port; `null` when there is no origin, as for `mailto:`
 ---@field package record table
 local URL = {}
 URL.__index = URL
@@ -1024,18 +1092,44 @@ local function record_of(base, func)
   return record
 end
 
----Parses a URL as the WHATWG URL Standard does, relative to `base` when
----given (a URL or a string). `nil, message, "invalid"` when it is not one.
+--- Parses a URL as the WHATWG URL Standard does, relative to `base` when given.
 ---
----```lua
----local u = assert(url.parse("https://example.com/a/b?x=1"))
----print(u.hostname, u.path, u.query)   -- example.com   /a/b   x=1
----```
----@param input string
----@param base? std.url.URL|string
----@return std.url.URL|nil url
----@return string? message
----@return string? code
+--- A relative `input` needs a `base`. The result has the parts of the URL as
+--- fields: see [`URL`].
+---
+--- # Examples
+---
+--- ```lua
+--- local u = assert(url.parse("https://example.com/a/b?x=1"))
+--- u.hostname --> "example.com"
+--- u.path --> "/a/b"
+--- ```
+---
+--- With a base, a relative reference resolves against it:
+---
+--- ```lua
+--- url.parse("../d?y", "https://example.com/a/b/c").href --> "https://example.com/a/d?y"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: `input` is not a URL, or `base` is a string that is not one.
+---
+--- ```lua
+--- local u, message, code = url.parse("http://[::1")
+--- code --> "invalid"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `input` is not a string, or `base` is neither a URL nor a string.
+---@param input string the URL text, absolute or relative to `base`
+---@param base? std.url.URL|string a base URL to resolve a relative `input` against
+---@return std.url.URL|nil url the parsed URL
+---@return string? message why it failed
+---@return string? code `invalid`, see Errors
 function url.parse(input, base)
   if type(input) ~= "string" then
     error(("bad argument #1 to 'parse' (string expected, got %s)"):format(type(input)), 2)
@@ -1049,17 +1143,36 @@ function url.parse(input, base)
   return new_url(record)
 end
 
----Resolves `relative` against `base`: the resulting href, or `nil,
----message, "invalid"`.
+--- Resolves `relative` against `base`, and returns the resulting href.
 ---
----```lua
----url.resolve("https://example.com/a/b", "../x")   --> "https://example.com/x"
----```
----@param base std.url.URL|string
----@param relative string
----@return string|nil href
----@return string? message
----@return string? code
+--- It is [`parse`] with a base, keeping only the href.
+---
+--- # Examples
+---
+--- ```lua
+--- url.resolve("https://example.com/a/b", "../x") --> "https://example.com/x"
+--- url.resolve("https://example.com/a/b", "//cdn.example/app.js") --> "https://cdn.example/app.js"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: `relative` does not resolve to a URL.
+---
+--- ```lua
+--- local href, message, code = url.resolve("https://example.com", "http://[::1")
+--- code --> "invalid"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `base` is neither a URL nor a string, or `relative` is not a string.
+---@param base std.url.URL|string the base URL
+---@param relative string the reference to resolve
+---@return string|nil href the resolved URL, serialized
+---@return string? message why it failed
+---@return string? code `invalid`, see Errors
 function url.resolve(base, relative)
   if type(relative) ~= "string" then
     error(("bad argument #2 to 'resolve' (string expected, got %s)"):format(type(relative)), 2)
@@ -1072,14 +1185,20 @@ function url.resolve(base, relative)
   return u.href
 end
 
----Percent-encodes `s` as a URL component (all but letters, digits and
----`-._~*` and a few more the standard leaves alone).
+--- Percent-encodes `s` for one component of a URL.
 ---
----```lua
----url.encode("a b/c")   --> "a%20b%2Fc"
----```
----@param s string
----@return string
+--- Letters, digits and the characters the standard leaves alone stay. Every
+--- other byte, `/` included, becomes `%XX`. Use it for a query value or a path
+--- segment, not for a whole URL.
+---
+--- # Examples
+---
+--- ```lua
+--- url.encode("a b/c") --> "a%20b%2Fc"
+--- url.encode("ünï") --> "%C3%BCn%C3%AF"
+--- ```
+---@param s string the text to encode, as bytes
+---@return string encoded the encoded text
 function url.encode(s)
   if type(s) ~= "string" then error("bad argument #1 to 'encode' (string expected)", 2) end
   return (s:gsub(".", function(b)
@@ -1088,9 +1207,20 @@ function url.encode(s)
   end))
 end
 
----Decodes `%XX` escapes (others are kept as they are).
----@param s string
----@return string
+--- Decodes the `%XX` escapes of `s`.
+---
+--- Other bytes stay as they are, and so does an escape that is not two hex
+--- digits. A `+` stays a `+`: [`query.parse`] reads it as a space.
+---
+--- # Examples
+---
+--- ```lua
+--- url.decode("a%20b") --> "a b"
+--- url.decode("a+b") --> "a+b"
+--- url.decode("%zz") --> "%zz"
+--- ```
+---@param s string the text with escapes
+---@return string decoded the text with its escapes decoded
 function url.decode(s)
   if type(s) ~= "string" then error("bad argument #1 to 'decode' (string expected)", 2) end
   return percent_decode(s)
@@ -1098,6 +1228,10 @@ end
 
 -- Query strings (application/x-www-form-urlencoded) -----------------------------------
 
+--- The functions for query strings (`application/x-www-form-urlencoded`).
+---
+--- A query string is the part after `?`, with `name=value` pairs joined by
+--- `&`, as a form sends it: `+` is a space and `%XX` is a byte.
 url.query = {}
 
 local function form_decode(s)
@@ -1112,13 +1246,18 @@ local function form_encode(s)
   end))
 end
 
----Every pair of a query string, in order: `{{name, value}, ...}`.
+--- Returns every pair of a query string, in order, as `{name, value}` lists.
 ---
----```lua
----url.query.pairs("a=1&b=&a=3")   --> {{"a", "1"}, {"b", ""}, {"a", "3"}}
----```
+--- A name without `=` has the value `""`. A leading `?` is skipped.
+---
+--- # Examples
+---
+--- ```lua
+--- url.query.pairs("a=1&b=&a=3") --> {{"a", "1"}, {"b", ""}, {"a", "3"}}
+--- url.query.pairs("?a=1") --> {{"a", "1"}}
+--- ```
 ---@param s string a query, with or without its "?"
----@return string[][]
+---@return string[][] pairs every `{name, value}` pair, in order
 function url.query.pairs(s)
   if type(s) ~= "string" then error("bad argument #1 to 'pairs' (string expected)", 2) end
   s = s:gsub("^%?", "")
@@ -1133,14 +1272,18 @@ function url.query.pairs(s)
   return list
 end
 
----A query string as a table: a string for a name seen once, a list for a
----repeated one.
+--- Returns a query string as a table, with one entry per name.
 ---
----```lua
----url.query.parse("a=1&b=2&a=3")   --> {a = {"1", "3"}, b = "2"}
----```
----@param s string
----@return table<string, string|string[]>
+--- A name seen once gives a string. A name seen more than once gives a list
+--- of its values, in order.
+---
+--- # Examples
+---
+--- ```lua
+--- url.query.parse("a=1&b=2&a=3") --> {a = {"1", "3"}, b = "2"}
+--- ```
+---@param s string a query, with or without its "?"
+---@return table<string, string|string[]> values the values by name
 function url.query.parse(s)
   local result = {}
   for _, pair in ipairs(url.query.pairs(s)) do
@@ -1157,15 +1300,25 @@ function url.query.parse(s)
   return result
 end
 
----Builds a query string from a table (names sorted; a list repeats the
----name) or a list of `{name, value}` pairs (kept in order). Values may be
----strings, numbers or booleans.
+--- Builds a query string from a table of names, or from a list of pairs.
 ---
----```lua
----url.query.encode({q = "a b", tag = {"x", "y"}})   --> "q=a+b&tag=x&tag=y"
----```
----@param t table
----@return string
+--- The names of a table come out sorted; a list of values repeats its name.
+--- A list of `{name, value}` pairs is kept in order. Values are strings,
+--- numbers or booleans.
+---
+--- # Examples
+---
+--- ```lua
+--- url.query.encode({q = "a b", tag = {"x", "y"}}) --> "q=a+b&tag=x&tag=y"
+--- url.query.encode({{"q", "a b"}, {"n", 3}}) --> "q=a+b&n=3"
+--- ```
+---
+--- # Raises
+---
+--- Raises if a value is not a string, number or boolean, or if the table
+--- mixes pairs and names.
+---@param t table names and values, or a list of `{name, value}` pairs
+---@return string query the query string, without "?"
 function url.query.encode(t)
   if type(t) ~= "table" then error("bad argument #1 to 'encode' (table expected)", 2) end
   local function text(value)
@@ -1210,21 +1363,46 @@ local function build_error(why)
   return nil, "url.build: " .. why, "invalid"
 end
 
----Builds a URL from its parts and parses it, so what it returns is what
----`url.parse` gives back. `path` and `fragment` are literal text (every
----`%` is encoded); `query` is a table (`url.query.encode`) or a query as
----it goes in a URL. A part never changes another: a hostname must be a
----host by itself, and a path never becomes one. `nil, message, "invalid"`
----when the parts do not make a URL; a bad port raises.
+--- Builds a URL from its parts, and returns its href.
 ---
----```lua
----url.build({scheme = "https", hostname = "example.com", path = "/a b", query = {q = "lua"}})
-------> "https://example.com/a%20b?q=lua"
----```
----@param parts {scheme: string, username?: string, password?: string, hostname?: string, port?: integer, path?: string, query?: string|table, fragment?: string}
----@return string|nil href
----@return string? message
----@return string? code
+--- The href is what [`parse`] gives back for the same parts. `path` and
+--- `fragment` are literal text: every `%` in them is encoded. `query` is a
+--- table for [`query.encode`], or a query string as it goes in a URL. A part
+--- never changes another: a hostname must be a host by itself.
+---
+--- # Examples
+---
+--- ```lua
+--- local parts = {scheme = "https", hostname = "example.com", path = "/a b", query = {q = "lua"}}
+--- url.build(parts) --> "https://example.com/a%20b?q=lua"
+--- ```
+---
+--- With a port and a fragment:
+---
+--- ```lua
+--- local parts = {scheme = "https", hostname = "example.com", port = 8443, path = "x", fragment = "top"}
+--- url.build(parts) --> "https://example.com:8443/x#top"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: the parts do not make a URL, such as a special scheme with no hostname.
+---
+--- ```lua
+--- local href, message, code = url.build({scheme = "https"})
+--- code --> "invalid"
+--- ```
+---
+--- # Raises
+---
+--- Raises if there is no `scheme`, if `port` is not from 0 to 65535, or if a
+--- `username` or a `password` has no `hostname`.
+---@param parts {scheme: string, username?: string, password?: string, hostname?: string, port?: integer, path?: string, query?: string|table, fragment?: string} the parts: `scheme` is required, the others are optional
+---@return string|nil href the URL built, or `nil` when the parts do not make one
+---@return string? message why it failed
+---@return string? code `invalid`, see Errors
 function url.build(parts)
   if type(parts) ~= "table" or type(parts.scheme) ~= "string" then
     error("bad argument #1 to 'build' (a table with a scheme expected)", 2)

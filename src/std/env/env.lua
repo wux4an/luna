@@ -1,10 +1,58 @@
--- @std.env: environment variables, the current directory, the platform,
--- the user's directories and the process identity (internals/specs/std-env.md).
--- A mixed module: this file is the API; the system calls are in the native
--- core (src/std/env/native.c, @std.env.native).
+-- Reads and changes environment variables, directories, the platform and the process.
+-- It covers the user's directories and the identity of the process.
 --
--- Functions that can fail return `nil, message, code`
--- (internals/specs/std-conventions.md); wrong arguments raise.
+-- Absence is not an error: [`get`] returns the default when a variable is not
+-- set. Functions that can fail return `nil, message, code`; wrong arguments
+-- raise. Changes made with [`set`] and [`unset`] are seen by `os.getenv` and by
+-- the programs that [`@std.process`] starts.
+--
+-- # Examples
+--
+-- ```lua
+-- local env = require("@std.env")
+-- local port = tonumber(env.get("APP_PORT", "8080"))
+-- port --> 8080
+-- env.expand("$HOME/.config/${APP:-luna}", {HOME = "/home/ada"}) --> "/home/ada/.config/luna"
+-- ```
+--
+-- # Topics
+--
+-- ## Variables
+-- - [`get`]
+-- - [`set`]
+-- - [`unset`]
+-- - [`all`]
+-- - [`expand`]
+--
+-- ## Directories
+-- - [`cwd`]
+-- - [`chdir`]
+-- - [`temp_dir`]
+-- - [`config_dir`]
+-- - [`cache_dir`]
+-- - [`data_dir`]
+-- - [`state_dir`]
+--
+-- ## The user
+-- - [`home`]
+-- - [`user`]
+--
+-- ## The platform
+-- - [`std.env.os`]
+-- - [`std.env.arch`]
+-- - [`std.env.target`]
+-- - [`hostname`]
+-- - [`cpus`]
+--
+-- ## The process
+-- - [`pid`]
+-- - [`ppid`]
+-- - [`uid`]
+-- - [`gid`]
+-- - [`executable`]
+
+-- (Developer note: the native core is src/std/env/native.c (@std.env.native);
+-- the spec is internals/specs/std-env.md.)
 local core = require("@std.env.native")
 
 ---@class std.env
@@ -16,23 +64,33 @@ local function check(n, func, value, expected)
   end
 end
 
---- The operating system the code runs on: `"linux"`.
+--- The operating system that the code runs on: `"linux"`.
 env.os = core.os
---- The architecture, with `luna build --target`'s names: `"amd64"`,
---- `"arm64"` or `"rv64"`. In a binary, the one it was built for.
+--- The architecture, as `luna build --target` names it, such as `"amd64"`.
+--- The names are `"amd64"`, `"arm64"` and `"rv64"`. In a binary, it is the target the binary was built for.
 env.arch = core.arch
---- `env.os .. "/" .. env.arch`, e.g. `"linux/arm64"`.
+--- The target, `env.os .. "/" .. env.arch`, such as `"linux/arm64"`.
 env.target = core.os .. "/" .. core.arch
 
---- The value of a variable, or `default` (or `nil`) when it is unset. An
---- empty value is a value.
+--- Returns the value of a variable, or `default` when the variable is not set.
+---
+--- An empty value is a value: it is returned as it is.
+---
+--- # Examples
 ---
 --- ```lua
---- local port = tonumber(env.get("PORT", "8080"))
+--- tonumber(env.get("APP_PORT", "8080")) --> 8080
 --- ```
----@param name string
----@param default? string
----@return string?
+---
+--- With the variable set:
+---
+--- ```lua
+--- # assert(env.set("APP_PORT", "9000"))
+--- env.get("APP_PORT") --> "9000"
+--- ```
+---@param name string the variable's name
+---@param default? string returned when the variable is not set; `nil` by default
+---@return string? value the value of the variable
 function env.get(name, default)
   check(1, "get", name)
   local value = os.getenv(name)
@@ -42,49 +100,102 @@ function env.get(name, default)
   return value
 end
 
---- Sets a variable for this process and the programs it starts.
+--- Sets a variable for this process and for the programs it starts.
+---
+--- The name must not be empty, and must not hold `=` or a NUL byte.
+---
+--- # Examples
 ---
 --- ```lua
 --- assert(env.set("APP_MODE", "production"))
+--- env.get("APP_MODE") --> "production"
 --- ```
----@param name string
----@param value string
----@return true? ok
----@return string? err
----@return string? code `invalid` for an empty name or one with `=`, or a NUL byte
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: `name` is empty, or holds `=` or a NUL byte; or `value` holds a NUL byte.
+---
+--- ```lua
+--- local ok, message, code = env.set("BAD=NAME", "x")
+--- code --> "invalid"
+--- ```
+---@param name string the variable's name
+---@param value string the value to set
+---@return true? ok always `true` on success
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function env.set(name, value)
   check(1, "set", name)
   check(2, "set", value)
   return core.set(name, value)
 end
 
---- Removes a variable (removing a missing one is fine).
----@param name string
----@return true? ok
----@return string? err
----@return string? code
+--- Removes a variable. Removing a variable that is not set is fine.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(env.set("APP_TOKEN", "not-a-real-token"))
+--- assert(env.unset("APP_TOKEN"))
+--- env.get("APP_TOKEN") --> nil
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: `name` is empty, or holds `=` or a NUL byte.
+---@param name string the variable's name
+---@return true? ok always `true` on success
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function env.unset(name)
   check(1, "unset", name)
   return core.unset(name)
 end
 
---- A copy of the whole environment, `{name = value}`.
----@return table<string, string>
+--- Returns a copy of the whole environment, as a table of names to values.
+---
+--- Changes to the copy do not change the environment.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(env.set("APP_REGION", "eu-west"))
+--- local copy = env.all()
+--- copy.APP_REGION = nil
+--- env.get("APP_REGION") --> "eu-west"
+--- ```
+---@return table<string, string> vars the variables and their values
 function env.all()
   return core.all()
 end
 
---- `text` with `$NAME` and `${NAME}` replaced by their values (`""` when
---- unset), `${NAME:-default}` by `default` when unset or empty, and `$$`
---- by `$`. Values come from `lookup` (a table or a function) or, by
---- default, the environment. No other shell syntax.
+--- Replaces the variables in `text`, and returns the result.
+---
+--- `$NAME` and `${NAME}` become the value of `NAME`, or `""` when it is not set.
+--- `${NAME:-default}` becomes `default` when `NAME` is not set or is empty. `$$`
+--- becomes `$`. Anything else is kept as written: there is no other shell syntax.
+---
+--- The values come from `lookup`, a table or a function that takes a name, or
+--- from the environment when `lookup` is nil.
+---
+--- # Examples
 ---
 --- ```lua
---- env.expand("$HOME/.config/${APP:-luna}")  --> "/home/me/.config/luna" (… with HOME=/home/me)
+--- env.expand("$HOST:${PORT:-8080}", {HOST = "example.com"}) --> "example.com:8080"
 --- ```
----@param text string
----@param lookup? table<string, string>|fun(name: string): string?
----@return string
+---
+--- A `$$` is a dollar sign, and an unknown name is empty:
+---
+--- ```lua
+--- env.expand("cost: $$5 for [$MISSING]", {}) --> "cost: $5 for []"
+--- ```
+---@param text string the text to expand
+---@param lookup? table<string, string>|fun(name: string): string? where the values come from; the environment by default
+---@return string expanded the text with its variables replaced
 function env.expand(text, lookup)
   check(1, "expand", text)
   local source
@@ -145,39 +256,94 @@ function env.expand(text, lookup)
   return table.concat(out)
 end
 
---- The current directory, absolute.
----@return string? dir
----@return string? err
----@return string? code
+--- Returns the current directory, as an absolute path.
+---
+--- # Examples
+---
+--- ```lua
+--- env.cwd():sub(1, 1) --> "/"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` only when the directory cannot be read, for
+--- example after it was removed.
+---@return string? dir the current directory
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function env.cwd()
   return core.cwd()
 end
 
 --- Changes the current directory of this process.
 ---
---- ```lua no-run
---- assert(env.chdir("build"))
+--- Relative paths that come after it start from that directory.
+---
+--- # Examples
+---
+--- ```lua
+--- local here = env.cwd()
+--- assert(env.chdir("/"))
+--- env.cwd() --> "/"
+--- assert(env.chdir(here))
 --- ```
----@param dir string
----@return true? ok
----@return string? err
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: `dir` does not exist.
+--- - `not_dir`: `dir` is a file.
+--- - `permission`: `dir` cannot be entered.
+---
+--- ```lua
+--- local ok, message, code = env.chdir("missing-dir")
+--- code --> "not_found"
+--- ```
+---@param dir string the directory to change to
+---@return true? ok always `true` on success
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function env.chdir(dir)
   check(1, "chdir", dir)
   return core.chdir(dir)
 end
 
---- The host name.
----@return string? name
----@return string? err
----@return string? code
+--- Returns the name of the host.
+---
+--- # Examples
+---
+--- ```lua
+--- type(env.hostname()) --> "string"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the system does not give the name. The
+--- code tells why.
+---@return string? name the host name
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function env.hostname()
   return core.hostname()
 end
 
---- The user's home directory: `$HOME`, else the user database.
----@return string? dir
----@return string? err
+--- Returns the home directory: `$HOME`, or else the home of the user in the user database.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(env.set("HOME", "/home/ada"))
+--- env.home() --> "/home/ada"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: `$HOME` is not set, and the user database has no home for the user.
+---@return string? dir the home directory
+---@return string? message why it failed
 ---@return string? code `not_found` if neither knows it
 function env.home()
   local home = os.getenv("HOME")
@@ -187,10 +353,23 @@ function env.home()
   return core.passwd("dir", "env.home")
 end
 
---- The user name: `$USER`, else the user database.
----@return string? name
----@return string? err
----@return string? code
+--- Returns the name of the user: `$USER`, or else the name in the user database.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(env.set("USER", "ada"))
+--- env.user() --> "ada"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: `$USER` is not set, and the user database has no name for the user.
+---@return string? name the user's name
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function env.user()
   local user = os.getenv("USER")
   if user and user ~= "" then
@@ -199,8 +378,19 @@ function env.user()
   return core.passwd("name", "env.user")
 end
 
---- The directory for temporary files: `$TMPDIR`, or `/tmp`.
----@return string
+--- Returns the directory for temporary files: `$TMPDIR`, or `/tmp`.
+---
+--- An empty `$TMPDIR` is ignored. Nothing is created.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(env.set("TMPDIR", "/var/tmp/ada"))
+--- env.temp_dir() --> "/var/tmp/ada"
+--- # assert(env.unset("TMPDIR"))
+--- env.temp_dir() --> "/tmp"
+--- ```
+---@return string dir the directory for temporary files
 function env.temp_dir()
   local dir = os.getenv("TMPDIR")
   if dir and dir ~= "" then
@@ -223,78 +413,197 @@ local function xdg(variable, default, func)
   return (home == "/" and "" or home) .. "/" .. default
 end
 
---- `$XDG_CONFIG_HOME`, or `~/.config`. Only computed: nothing is created.
----@return string? dir
----@return string? err
----@return string? code
+--- Returns the directory for configuration files: `$XDG_CONFIG_HOME`, or `~/.config`.
+---
+--- A `$XDG_CONFIG_HOME` that is not an absolute path is ignored, as the XDG
+--- specification says. Only the path is computed: nothing is created.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(env.set("HOME", "/home/ada"))
+--- # assert(env.unset("XDG_CONFIG_HOME"))
+--- env.config_dir() --> "/home/ada/.config"
+--- # assert(env.set("XDG_CONFIG_HOME", "/srv/config"))
+--- env.config_dir() --> "/srv/config"
+--- # assert(env.unset("XDG_CONFIG_HOME"))
+--- ```
+---
+--- A relative value is ignored:
+---
+--- ```lua
+--- # assert(env.set("HOME", "/home/ada"))
+--- assert(env.set("XDG_CONFIG_HOME", "relative/config"))
+--- env.config_dir() --> "/home/ada/.config"
+--- assert(env.unset("XDG_CONFIG_HOME"))
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: the home directory is needed and cannot be found (see [`home`]).
+---@return string? dir the configuration directory
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function env.config_dir()
   return xdg("XDG_CONFIG_HOME", ".config", "env.config_dir")
 end
 
---- `$XDG_CACHE_HOME`, or `~/.cache`.
----@return string? dir
----@return string? err
----@return string? code
+--- Returns the directory for cached files: `$XDG_CACHE_HOME`, or `~/.cache`.
+---
+--- A `$XDG_CACHE_HOME` that is not an absolute path is ignored. Only the path is
+--- computed: nothing is created.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(env.set("HOME", "/home/ada"))
+--- # assert(env.unset("XDG_CACHE_HOME"))
+--- env.cache_dir() --> "/home/ada/.cache"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: the home directory is needed and cannot be found (see [`home`]).
+---@return string? dir the cache directory
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function env.cache_dir()
   return xdg("XDG_CACHE_HOME", ".cache", "env.cache_dir")
 end
 
---- `$XDG_DATA_HOME`, or `~/.local/share`.
----@return string? dir
----@return string? err
----@return string? code
+--- Returns the directory for application data: `$XDG_DATA_HOME`, or `~/.local/share`.
+---
+--- A `$XDG_DATA_HOME` that is not an absolute path is ignored. Only the path is
+--- computed: nothing is created.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(env.set("HOME", "/home/ada"))
+--- # assert(env.unset("XDG_DATA_HOME"))
+--- env.data_dir() --> "/home/ada/.local/share"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: the home directory is needed and cannot be found (see [`home`]).
+---@return string? dir the data directory
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function env.data_dir()
   return xdg("XDG_DATA_HOME", ".local/share", "env.data_dir")
 end
 
---- `$XDG_STATE_HOME`, or `~/.local/state`.
----@return string? dir
----@return string? err
----@return string? code
+--- Returns the directory for state: `$XDG_STATE_HOME`, or `~/.local/state`.
+---
+--- A `$XDG_STATE_HOME` that is not an absolute path is ignored. Only the path is
+--- computed: nothing is created.
+---
+--- # Examples
+---
+--- ```lua
+--- # assert(env.set("HOME", "/home/ada"))
+--- # assert(env.unset("XDG_STATE_HOME"))
+--- env.state_dir() --> "/home/ada/.local/state"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: the home directory is needed and cannot be found (see [`home`]).
+---@return string? dir the state directory
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function env.state_dir()
   return xdg("XDG_STATE_HOME", ".local/state", "env.state_dir")
 end
 
---- The process id.
----@return integer
+--- Returns the process id of this process.
+---
+--- # Examples
+---
+--- ```lua
+--- env.pid() > 0 --> true
+--- ```
+---@return integer pid the process id
 function env.pid()
   return core.pid()
 end
 
---- The parent's process id.
----@return integer
+--- Returns the process id of the parent of this process.
+---
+--- # Examples
+---
+--- ```lua
+--- env.ppid() > 0 --> true
+--- ```
+---@return integer ppid the parent's process id
 function env.ppid()
   return core.ppid()
 end
 
---- The real user id.
----@return integer
+--- Returns the real user id of this process.
+---
+--- # Examples
+---
+--- ```lua
+--- env.uid() >= 0 --> true
+--- ```
+---@return integer uid the real user id
 function env.uid()
   return core.uid()
 end
 
---- The real group id.
----@return integer
+--- Returns the real group id of this process.
+---
+--- # Examples
+---
+--- ```lua
+--- env.gid() >= 0 --> true
+--- ```
+---@return integer gid the real group id
 function env.gid()
   return core.gid()
 end
 
---- How many processors this process may run on (its CPU affinity, which
---- a container or `taskset` limits), at least 1.
+--- Returns how many processors this process may run on, at least 1.
+---
+--- The count comes from the CPU affinity of the process, which a container or
+--- `taskset` can limit. Use it to size a pool of workers.
+---
+--- # Examples
 ---
 --- ```lua
---- local workers = env.cpus()
+--- env.cpus() >= 1 --> true
 --- ```
----@return integer
+---@return integer count the processors this process may use
 function env.cpus()
   return core.cpus()
 end
 
---- The absolute path of the running executable: `luna` under `luna run`,
---- the program itself in a binary.
----@return string? path
----@return string? err
----@return string? code
+--- Returns the absolute path of the running program.
+---
+--- Under `luna run` it is the path of `luna`. In a binary, it is the program itself.
+---
+--- # Examples
+---
+--- ```lua
+--- env.executable():match("[^/]+$") --> "luna"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the system does not give the path.
+---@return string? path the absolute path of the program
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function env.executable()
   return core.executable()
 end

@@ -1,7 +1,23 @@
--- @std.dotenv: `.env` files (internals/specs/std-dotenv.md), with the rules of
--- docker compose and the dotenv packages: `export`, comments, single
--- quotes (literal), double quotes (escapes, several lines) and `${VAR}`
--- expansion from the file, then the environment.
+-- Reads `.env` files: `NAME=value` lines, with the quoting and `${NAME}`
+-- expansion of docker compose and the dotenv packages. [`dotenv.parse`]
+-- reads text into a table; [`dotenv.load`] also sets the variables in the
+-- environment.
+--
+-- Single quotes are literal. Double quotes take escapes and expand, over
+-- several lines too. A malformed line is an error: the function returns
+-- `nil, message, "invalid"`, and the message names the line.
+--
+-- # Examples
+--
+-- ```lua
+-- # local fs = require("@std.fs")
+-- # assert(fs.write(".env", 'PORT=8080\nURL="http://localhost:${PORT}"\n'))
+-- local vars = assert(dotenv.load())
+-- vars.URL --> "http://localhost:8080"
+-- ```
+
+-- Developer notes: a Lua module over @std.env and @std.fs
+-- (internals/specs/std-dotenv.md).
 local env = require("@std.env")
 local fs = require("@std.fs")
 
@@ -54,19 +70,48 @@ local function expand(s, lookup)
   return table.concat(out)
 end
 
---- The variables of `.env` text as `{[name] = value}`. Expansion looks up
---- earlier variables of the text, then `opts.env` (a table) or the
---- process environment. Malformed lines return `nil, message, "invalid"`
---- with the line.
+--- Parses `.env` text into a table of variables.
+---
+--- Expansion reads the variables before it in the text, then `opts.env`
+--- when it is given, or else the process environment. A later line of the
+--- same name wins. To read a file, use [`dotenv.load`].
+---
+--- # Examples
 ---
 --- ```lua
---- local vars = assert(dotenv.parse('PORT=8080\nURL="http://localhost:${PORT}"'))
+--- local vars = assert(dotenv.parse('PORT=8080\nURL="http://localhost:${PORT}"\n'))
+--- vars.URL --> "http://localhost:8080"
 --- ```
----@param text string
----@param opts? {env?: table<string, string>}
----@return table<string, string>? vars
----@return string? message
----@return string? code
+---
+--- With `opts.env`, expansion reads that table and not the environment:
+---
+--- ```lua
+--- local vars = assert(dotenv.parse("HOME_DIR=${HOME}", { env = { HOME = "/home/ada" } }))
+--- vars.HOME_DIR --> "/home/ada"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: a line is not `NAME=value`, a quote is not closed or an
+---   expansion is malformed. The message names the line.
+---
+--- ```lua
+--- local vars, message, code = dotenv.parse("A=1\njust text\n")
+--- code --> "invalid"
+--- message --> "dotenv.parse: line 2: expected NAME=value"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `text` is not a string.
+---
+---@param text string the `.env` text; `\r\n` line ends read as `\n`
+---@param opts? {env?: table<string, string>} the table `${NAME}` expands from (default: the process environment)
+---@return table<string, string>? vars the variables by name
+---@return string? message why it failed, with the line number
+---@return string? code `invalid`
 function dotenv.parse(text, opts)
   check_string(text, 1, "parse")
   local outside = opts and opts.env
@@ -162,20 +207,55 @@ function dotenv.parse(text, opts)
   return vars
 end
 
---- Parses the file at `path` (default `".env"`) and sets its variables in
---- the environment; variables already set keep their value unless
---- `opts.override`. Returns the file's variables. A missing file is
---- `nil, message, "not_found"`.
+--- Reads a `.env` file and sets its variables in the environment.
 ---
---- ```lua no-run
---- assert(dotenv.load())
---- assert(dotenv.load(".env.local", {override = true}))
+--- Parses the file with [`dotenv.parse`] and calls `env.set` for each
+--- variable that is not set yet. With `opts.override`, every variable of
+--- the file is set. The returned table holds all the variables of the file,
+--- also those that were already set.
+---
+--- # Examples
+---
+--- ```lua
+--- # local fs = require("@std.fs")
+--- # assert(fs.write(".env", "APP_MODE=production\n"))
+--- local vars = assert(dotenv.load())
+--- vars.APP_MODE --> "production"
 --- ```
----@param path? string
----@param opts? {override?: boolean}
----@return table<string, string>? vars
----@return string? message
----@return string? code
+---
+--- With `opts.override`, the file's values replace the ones already set:
+---
+--- ```lua
+--- # local fs = require("@std.fs")
+--- # local env = require("@std.env")
+--- # assert(fs.write("staging.env", "APP_MODE=staging\n"))
+--- assert(dotenv.load("staging.env", { override = true }))
+--- env.get("APP_MODE") --> "staging"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: the file does not exist.
+--- - `invalid`: a line is malformed, as in [`parse`]. The message names the line.
+--- - `permission`: the file exists but cannot be read. Other codes of [`fs.read`]
+---   come as they are.
+---
+--- ```lua
+--- local vars, message, code = dotenv.load("missing.env")
+--- code --> "not_found"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `path` is not a string.
+---
+---@param path? string the file to read; `.env` in the working directory when `nil`
+---@param opts? {override?: boolean} replace the variables that are already set (default: `false`)
+---@return table<string, string>? vars the variables of the file, by name
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function dotenv.load(path, opts)
   path = path or ".env"
   check_string(path, 1, "load")

@@ -28,8 +28,8 @@ return {
   ["Create and modify static libraries"] = "Crée et modifie des bibliothèques statiques",
   ["Deprecated"] = "Obsolète",
   ["Description"] = "Description",
-  ["Diagnostics are luna lint's (codes, levels, Luna.toml's [lint]) and formatting is luna fmt's. See internals/editors.md for each editor's configuration."] =
-  "Les diagnostics sont ceux de luna lint (codes, niveaux, [lint] de Luna.toml) et le formatage celui de luna fmt. Voir internals/editors.md pour chaque éditeur.",
+  ["Diagnostics are luna lint's (codes, levels, Luna.toml's [lint]) and formatting is luna fmt's. See docs/start/editors.md for each editor's configuration."] =
+  "Les diagnostics sont ceux de luna lint (codes, niveaux, [lint] de Luna.toml) et le formatage celui de luna fmt. Voir docs/start/editors.md pour chaque éditeur.",
   ["Display the structure of an ELF file"] = "Affiche la structure d'un fichier ELF",
   ["Document the project from its annotated Lua (or show one name)"] =
   "Documente le projet depuis son Lua annoté (ou montre un nom)",

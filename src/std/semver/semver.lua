@@ -1,17 +1,74 @@
--- @std.semver: Semantic Versioning 2.0.0 with node-semver's range grammar
--- (internals/specs/std-semver.md). Ranges are compiled, as in node-semver, to
--- sets of primitive comparators (`>=1.2.0 <2.0.0-0`): a version matches a
--- range when every comparator of one set matches.
+-- Parses, compares and matches versions with Semantic Versioning 2.0.0 and
+-- npm's range language.
+--
+-- A version is a string such as "1.4.0-beta.2+build.7", or a version that
+-- [`parse`] returns. Every function that takes a version takes either. A
+-- malformed version or range is not a raised error: the function returns
+-- `nil, message, code` with the code `invalid`. A wrong argument type raises.
+--
+-- Ranges follow npm (node-semver): comparators, `||`, `x` ranges, `~`, `^` and
+-- hyphen ranges. A prerelease matches only through a comparator of the same
+-- `major.minor.patch` that has a prerelease, unless `include_prerelease` is set.
+--
+-- # Examples
+--
+-- ```lua
+-- local v = assert(semver.parse("1.4.0-beta.2+build.7"))
+-- v.major --> 1
+-- semver.compare("1.0.0-alpha", "1.0.0") --> -1
+-- semver.satisfies("1.4.2", "^1.2.0") --> true
+-- semver.max_satisfying({"1.2.0", "1.9.3", "2.0.0"}, "~1.2 || ^1.9") --> "1.9.3"
+-- semver.increment("1.4.2", "minor") --> "1.5.0"
+-- ```
+--
+-- # Topics
+--
+-- ## Parsing and comparing
+-- - [`parse`]
+-- - [`valid`]
+-- - [`compare`]
+-- - [`sort`]
+--
+-- ## Ranges
+-- - [`range`]
+-- - [`satisfies`]
+-- - [`max_satisfying`]
+-- - [`min_satisfying`]
+--
+-- ## Changing versions
+-- - [`increment`]
 
+-- (Developer notes: a Lua module, no native core. Ranges compile to sets of
+-- primitive comparators as node-semver does; internals/specs/std-semver.md.)
+
+--- A namespace of versions and ranges: the functions of this module.
+---
+--- # Examples
+---
+--- ```lua
+--- semver.compare("2.0.0", "1.9.9") --> 1
+--- ```
 ---@class std.semver
 local semver = {}
 
+--- A parsed version: its numbers, prerelease and build identifiers.
+---
+--- Compare two versions with `==`, `<` and `<=`: they follow SemVer's
+--- precedence, and build metadata does not count.
+---
+--- # Examples
+---
+--- ```lua
+--- local v = semver.parse("2.0.0-rc.1")
+--- v.prerelease[1] --> "rc"
+--- v < semver.parse("2.0.0") --> true
+--- ```
 ---@class std.semver.version
----@field major integer
----@field minor integer
----@field patch integer
----@field prerelease (string|integer)[] numeric identifiers are numbers
----@field build string[]
+---@field major integer the major number
+---@field minor integer the minor number
+---@field patch integer the patch number
+---@field prerelease (string|integer)[] the prerelease identifiers; numeric ones are numbers
+---@field build string[] the build identifiers, as strings
 local Version = {}
 Version.__index = Version
 
@@ -84,18 +141,43 @@ local function parse_strict(s)
   return make(major, minor, patch, pre, build)
 end
 
---- A version from `s`, or `nil, message, "invalid"`. `opts.loose` accepts
---- spaces and a leading `v` or `=`.
+--- Parses `s` as a semantic version.
+---
+--- With `opts.loose`, spaces around the version and a leading `v` or `=` are
+--- accepted. A strict version has no `v` prefix.
+---
+--- # Examples
 ---
 --- ```lua
 --- local v = assert(semver.parse("1.4.0-beta.2+build.7"))
---- print(v.major, v.prerelease[1])  --> 1 beta
+--- v.major --> 1
+--- v.prerelease[1] --> "beta"
+--- v.build[1] --> "build"
+--- tostring(v) --> "1.4.0-beta.2+build.7"
 --- ```
----@param s string
----@param opts? {loose?: boolean}
----@return std.semver.version? version
----@return string? message
----@return string? code
+---
+--- With `loose`, a `v` prefix is accepted:
+---
+--- ```lua
+--- semver.parse("v1.2.3", { loose = true }).patch --> 3
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+---- `invalid`: `s` is not a semantic version.
+---
+--- ```lua
+--- local v, message, code = semver.parse("1.2")
+--- code --> "invalid"
+--- message --> 'semver.parse: not a semantic version: "1.2"'
+--- ```
+---@param s string the version text
+---@param opts? {loose?: boolean} `loose`: accepts spaces and a leading `v` or `=`; default `false`
+---@return std.semver.version? version the parsed version, or `nil`
+---@return string? message why `s` is not a version
+---@return string? code a stable code (see Errors)
 function semver.parse(s, opts)
   check_string(s, 1, "parse")
   local text = s
@@ -107,8 +189,24 @@ function semver.parse(s, opts)
   return v
 end
 
---- Whether `s` is a strict semantic version.
----@param s string
+--- Returns `true` if `s` is a strict semantic version.
+---
+--- # Examples
+---
+--- ```lua
+--- semver.valid("1.2.3") --> true
+--- semver.valid("v1.2.3") --> false
+--- semver.valid("1.2") --> false
+--- ```
+---
+--- # Raises
+---
+--- Raises if `s` is not a string.
+---
+--- ```lua should-raise
+--- semver.valid(123)
+--- ```
+---@param s string the version text
 ---@return boolean
 function semver.valid(s)
   check_string(s, 1, "valid")
@@ -146,6 +244,14 @@ local function compare(a, b)
   return 0
 end
 
+--- The version as text, such as `1.4.0-beta.2+build.7`.
+---
+--- # Examples
+---
+--- ```lua
+--- tostring(semver.parse("1.4.0-beta.2+build.7")) --> "1.4.0-beta.2+build.7"
+--- ```
+---@return string
 function Version:__tostring()
   local s = ("%d.%d.%d"):format(self.major, self.minor, self.patch)
   if #self.prerelease > 0 then
@@ -157,21 +263,54 @@ function Version:__tostring()
   return s
 end
 
-function Version.__eq(a, b) return compare(a, b) == 0 end
-
-function Version.__lt(a, b) return compare(a, b) < 0 end
-
-function Version.__le(a, b) return compare(a, b) <= 0 end
-
---- -1, 0 or 1 as `a` has lower, equal or higher precedence than `b`
---- (build metadata is ignored). Raises for a malformed version.
+--- Whether two versions have the same precedence (build metadata is ignored).
+---
+--- # Examples
 ---
 --- ```lua
---- semver.compare("1.0.0-alpha", "1.0.0")  --> -1
+--- semver.parse("1.0.0+a") == semver.parse("1.0.0+b") --> true
 --- ```
----@param a string|std.semver.version
----@param b string|std.semver.version
----@return integer
+function Version.__eq(a, b) return compare(a, b) == 0 end
+
+--- Whether the first version has lower precedence than the second.
+---
+--- # Examples
+---
+--- ```lua
+--- semver.parse("1.0.0-rc.1") < semver.parse("1.0.0") --> true
+--- ```
+function Version.__lt(a, b) return compare(a, b) < 0 end
+
+--- Whether the first version has lower or equal precedence than the second.
+---
+--- # Examples
+---
+--- ```lua
+--- semver.parse("1.0.0") <= semver.parse("1.0.0+b") --> true
+--- ```
+function Version.__le(a, b) return compare(a, b) <= 0 end
+
+--- Compares two versions by precedence: -1, 0 or 1.
+---
+--- Build metadata is ignored: `1.0.0+a` and `1.0.0+b` compare equal.
+---
+--- # Examples
+---
+--- ```lua
+--- semver.compare("1.0.0-alpha", "1.0.0") --> -1
+--- semver.compare("1.0.0+a", "1.0.0+b") --> 0
+--- ```
+---
+--- # Raises
+---
+--- Raises if a version is malformed.
+---
+--- ```lua should-raise
+--- semver.compare("1.2", "1.0.0")
+--- ```
+---@param a string|std.semver.version the first version
+---@param b string|std.semver.version the second version
+---@return integer order -1, 0 or 1 as `a` is lower, equal or higher than `b`
 function semver.compare(a, b)
   local va, vb = coerce(a, 1, "compare"), coerce(b, 2, "compare")
   if not va or not vb then
@@ -180,11 +319,28 @@ function semver.compare(a, b)
   return compare(va, vb)
 end
 
---- A sorted copy of `list` (versions or strings), ascending unless
---- `opts.descending`; malformed versions raise.
----@param list (string|std.semver.version)[]
----@param opts? {descending?: boolean}
----@return (string|std.semver.version)[]
+--- Returns a sorted copy of `list`, lowest version first.
+---
+--- `list` itself does not change. With `opts.descending`, the highest version
+--- comes first.
+---
+--- # Examples
+---
+--- ```lua
+--- semver.sort({"1.10.0", "1.2.0", "1.2.0-rc.1"}) --> {"1.2.0-rc.1", "1.2.0", "1.10.0"}
+--- semver.sort({"1.10.0", "1.2.0"}, { descending = true })[1] --> "1.10.0"
+--- ```
+---
+--- # Raises
+---
+--- Raises if a version of `list` is malformed.
+---
+--- ```lua should-raise
+--- semver.sort({"1.0.0", "x"})
+--- ```
+---@param list (string|std.semver.version)[] the versions to sort
+---@param opts? {descending?: boolean} `descending`: highest first; default `false`
+---@return (string|std.semver.version)[] sorted the same versions, in a list of their own
 function semver.sort(list, opts)
   local copy = {}
   for i, v in ipairs(list) do copy[i] = v end
@@ -224,21 +380,53 @@ local function bump_pre(v, identifier)
   end
 end
 
---- The next version: `part` is `"major"`, `"minor"`, `"patch"`,
---- `"premajor"`, `"preminor"`, `"prepatch"`, `"prerelease"` (with an
---- optional prerelease `identifier`) or `"release"` (drops the
---- prerelease). A malformed version returns `nil, message, "invalid"`.
+--- Returns the next version of `v`, bumped at `part`.
+---
+--- `part` is `"major"`, `"minor"`, `"patch"`, `"premajor"`, `"preminor"`,
+--- `"prepatch"` or `"prerelease"`; the last three take an optional prerelease
+--- `identifier`. `"release"` drops the prerelease.
+---
+--- # Examples
 ---
 --- ```lua
---- semver.increment("1.4.2", "minor")              --> "1.5.0"
---- semver.increment("1.4.2", "prerelease", "rc")   --> "1.4.3-rc.0"
+--- semver.increment("1.4.2", "minor") --> "1.5.0"
+--- semver.increment("1.4.2", "prerelease", "rc") --> "1.4.3-rc.0"
+--- semver.increment("1.4.3-rc.0", "release") --> "1.4.3"
 --- ```
----@param v string|std.semver.version
----@param part string
----@param identifier? string
----@return string? version
----@return string? message
----@return string? code
+---
+--- An identifier keeps its number when the prerelease already has it:
+---
+--- ```lua
+--- semver.increment("1.2.0-beta.1", "prerelease", "beta") --> "1.2.0-beta.2"
+--- semver.increment("1.2.0-alpha.3", "prerelease", "beta") --> "1.2.0-beta.0"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+---- `invalid`: `v` is not a version, or `"release"` is used on a version without a
+---  prerelease.
+---
+--- ```lua
+--- local version, message, code = semver.increment("1.4", "minor")
+--- code --> "invalid"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `part` is not one of the parts above, or `identifier` is not a valid
+--- prerelease identifier.
+---
+--- ```lua should-raise
+--- semver.increment("1.4.2", "huge")
+--- ```
+---@param v string|std.semver.version the version to bump
+---@param part string the part to bump
+---@param identifier? string the prerelease identifier, such as `"rc"`
+---@return string? version the bumped version
+---@return string? message why `v` cannot be bumped
+---@return string? code a stable code (see Errors)
 function semver.increment(v, part, identifier)
   local base = coerce(v, 1, "increment")
   if not base then return invalid("increment", "not a semantic version", tostring(v)) end
@@ -279,6 +467,14 @@ end
 
 -- --- ranges -------------------------------------------------------------------
 
+--- A parsed range, made by [`range`]: test versions with its `test` method.
+---
+--- # Examples
+---
+--- ```lua
+--- local r = semver.range(">=1.0.0 <2.0.0")
+--- r:test("1.5.0") --> true
+--- ```
 ---@class std.semver.range
 ---@field private sets table[]
 ---@field private include_pre boolean
@@ -326,7 +522,7 @@ local function text_of(M, m, p, pre)
   return ("%d.%d.%d%s"):format(M, m, p, pre and ("-" .. pre) or "")
 end
 
--- Desugars one comparator token (e.g. "^1.2", ">=1.x", "~1") into
+-- Desugars one comparator token (for example "^1.2", ">=1.x", "~1") into
 -- primitive comparators appended to `out`; false when malformed.
 local function desugar(token, out, include_pre)
   local op, rest = token:match("^([<>=~^]*)(.*)$")
@@ -448,19 +644,49 @@ local function parse_set(text, include_pre)
   return out
 end
 
---- A parsed range (node-semver's grammar: comparators, `||`, `x`
---- ranges, `~`, `^`, hyphen ranges), or `nil, message, "invalid"`.
---- `opts.include_prerelease` lets prereleases match any comparator.
+--- Parses a range such as `^1.2.0 || ~2.0` into a range that versions are tested against.
+---
+--- The range follows npm's grammar: comparators, `||`, `x` ranges, `~`, `^`
+--- and hyphen ranges. Use [`Range:test`] or [`satisfies`] to match versions.
+---
+--- # Examples
 ---
 --- ```lua
 --- local r = assert(semver.range("^1.2.0 || ~2.0"))
---- r:test("1.9.0")  --> true
+--- r:test("1.9.0") --> true
+--- r:test("2.0.5") --> true
+--- r:test("3.0.0") --> false
 --- ```
----@param s string
----@param opts? {include_prerelease?: boolean}
----@return std.semver.range? range
----@return string? message
----@return string? code
+---
+--- With `include_prerelease`, a prerelease matches any comparator:
+---
+--- ```lua
+--- semver.range(">=1.0.0", { include_prerelease = true }):test("1.1.0-rc.1") --> true
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+---- `invalid`: `s` is not a range.
+---
+--- ```lua
+--- local r, message, code = semver.range("1.x.2")
+--- code --> "invalid"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `s` is not a string.
+---
+--- ```lua should-raise
+--- semver.range({})
+--- ```
+---@param s string the range text
+---@param opts? {include_prerelease?: boolean} `include_prerelease`: lets prereleases match any comparator; default `false`
+---@return std.semver.range? range the parsed range, or `nil`
+---@return string? message why `s` is not a range
+---@return string? code a stable code (see Errors)
 function semver.range(s, opts)
   check_string(s, 1, "range")
   local include_pre = opts and opts.include_prerelease or false
@@ -502,9 +728,17 @@ local function test_set(set, version, include_pre)
   return true
 end
 
---- Whether the version `v` is in the range (`false` for a malformed
---- version).
----@param v string|std.semver.version
+--- Returns `true` if the version `v` is in the range; `false` for a malformed version.
+---
+--- # Examples
+---
+--- ```lua
+--- local r = semver.range("~1.2")
+--- r:test("1.2.9") --> true
+--- r:test("1.3.0") --> false
+--- r:test("not a version") --> false
+--- ```
+---@param v string|std.semver.version the version to test
 ---@return boolean
 function Range:test(v)
   local version = getmetatable(v) == Version and v or (type(v) == "string" and parse_strict(v))
@@ -515,6 +749,14 @@ function Range:test(v)
   return false
 end
 
+--- The range's source text, such as `^1.2.0 || ~2.0`.
+---
+--- # Examples
+---
+--- ```lua
+--- tostring(semver.range("^1.2.0")) --> "^1.2.0"
+--- ```
+---@return string
 function Range:__tostring() return self.text end
 
 ---@return std.semver.range? range
@@ -526,18 +768,34 @@ local function to_range(range, opts, func)
   return semver.range(range, opts)
 end
 
---- Whether `v` is in `range`: `false` for a malformed version,
---- `nil, message, "invalid"` for a malformed range.
+--- Returns `true` if the version `v` is in `range`; `false` for a malformed version.
+---
+--- A malformed range is not an error: the function returns `nil, message, code`.
+---
+--- # Examples
 ---
 --- ```lua
---- semver.satisfies("1.4.2", "^1.2.0")  --> true
+--- semver.satisfies("1.4.2", "^1.2.0") --> true
+--- semver.satisfies("2.0.0", "^1.2.0") --> false
+--- semver.satisfies("not a version", "^1.2.0") --> false
 --- ```
----@param v string|std.semver.version
----@param range string|std.semver.range
----@param opts? {include_prerelease?: boolean}
----@return boolean? ok
----@return string? message
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+---- `invalid`: `range` is not a range.
+---
+--- ```lua
+--- local ok, message, code = semver.satisfies("1.0.0", "1.x.2")
+--- code --> "invalid"
+--- ```
+---@param v string|std.semver.version the version to test
+---@param range string|std.semver.range the range; a parsed one avoids parsing it again
+---@param opts? {include_prerelease?: boolean} `include_prerelease`: lets prereleases match any comparator; default `false`
+---@return boolean? ok whether `v` is in `range`
+---@return string? message why `range` is not a range
+---@return string? code a stable code (see Errors)
 function semver.satisfies(v, range, opts)
   local r, message, code = to_range(range, opts, "satisfies")
   if not r then return nil, message, code end
@@ -557,24 +815,64 @@ local function pick(list, range, opts, func, better)
   return best
 end
 
---- The highest version of `list` in `range`, or `nil`.
+--- Returns the highest version of `list` that is in `range`, or `nil`.
+---
+--- Entries that are not versions are skipped.
+---
+--- # Examples
 ---
 --- ```lua
---- semver.max_satisfying({"1.2.0", "1.9.3", "2.0.0"}, "^1")  --> "1.9.3"
+--- semver.max_satisfying({"1.2.0", "1.9.3", "2.0.0"}, "^1") --> "1.9.3"
+--- semver.max_satisfying({"1.2.0"}, "^2") --> nil
 --- ```
----@param list (string|std.semver.version)[]
----@param range string|std.semver.range
----@param opts? {include_prerelease?: boolean}
----@return (string|std.semver.version)?
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+---- `invalid`: `range` is not a range.
+---
+--- ```lua
+--- local best, message, code = semver.max_satisfying({"1.2.0"}, "1.x.2")
+--- code --> "invalid"
+--- ```
+---@param list (string|std.semver.version)[] the versions to choose from
+---@param range string|std.semver.range the range
+---@param opts? {include_prerelease?: boolean} `include_prerelease`: lets prereleases match any comparator; default `false`
+---@return (string|std.semver.version)? best the highest matching entry, as given
+---@return string? message why `range` is not a range
+---@return string? code a stable code (see Errors)
 function semver.max_satisfying(list, range, opts)
   return pick(list, range, opts, "max_satisfying", function(c) return c > 0 end)
 end
 
---- The lowest version of `list` in `range`, or `nil`.
----@param list (string|std.semver.version)[]
----@param range string|std.semver.range
----@param opts? {include_prerelease?: boolean}
----@return (string|std.semver.version)?
+--- Returns the lowest version of `list` that is in `range`, or `nil`.
+---
+--- Entries that are not versions are skipped.
+---
+--- # Examples
+---
+--- ```lua
+--- semver.min_satisfying({"1.2.0", "1.9.3", "2.0.0"}, "^1") --> "1.2.0"
+--- semver.min_satisfying({"1.2.0"}, "^2") --> nil
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+---- `invalid`: `range` is not a range.
+---
+--- ```lua
+--- local best, message, code = semver.min_satisfying({"1.2.0"}, "1.x.2")
+--- code --> "invalid"
+--- ```
+---@param list (string|std.semver.version)[] the versions to choose from
+---@param range string|std.semver.range the range
+---@param opts? {include_prerelease?: boolean} `include_prerelease`: lets prereleases match any comparator; default `false`
+---@return (string|std.semver.version)? best the lowest matching entry, as given
+---@return string? message why `range` is not a range
+---@return string? code a stable code (see Errors)
 function semver.min_satisfying(list, range, opts)
   return pick(list, range, opts, "min_satisfying", function(c) return c < 0 end)
 end

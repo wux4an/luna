@@ -1,131 +1,398 @@
--- @std.encoding: binary-to-text encodings (internals/specs/std-encoding.md).
--- A mixed module: the encoders and decoders are in the native core
--- (src/std/encoding/native.c, @std.encoding.native); this file is the
--- annotated API.
+-- Encodes and decodes binary data as text.
 --
--- Each family has `encode(data, opts?)` and `decode(text, opts?)`. Decoders
--- are strict: malformed input returns `nil, message, "invalid"` with the
--- position of the first bad byte. Wrong argument types and unknown options
--- raise.
+-- The families are hexadecimal, base64, base32, base58, ascii85, varints,
+-- quoted-printable and percent-encoding. Each family has `encode(data, opts?)` and
+-- `decode(text, opts?)`, and its options are described on its own page. Decoders are
+-- strict: malformed input returns `nil, message, "invalid"` with the position of the
+-- first bad byte, and no byte is skipped silently. Arguments must be strings. A wrong
+-- argument type or an unknown option raises.
+--
+-- # Examples
+--
+-- ```lua
+-- local encoding = require("@std.encoding")
+-- encoding.base64.encode("luna") --> "bHVuYQ=="
+-- encoding.hex.decode("6c756e61") --> "luna"
+-- encoding.percent.encode("a b&c") --> "a%20b%26c"
+-- ```
+--
+-- # Topics
+--
+-- ## Binary to text
+-- - [`hex`]
+-- - [`base64`]
+-- - [`base32`]
+-- - [`base58`]
+-- - [`ascii85`]
+--
+-- ## Web and mail
+-- - [`percent`]
+-- - [`quoted_printable`]
+--
+-- ## Integers
+-- - [`varint`]
+
+-- Developer notes: a mixed module. The encoders and decoders are in the native core
+-- (native.c, @std.encoding.native). The require of @std.int64 makes `luna build` link
+-- it, because varint returns int64 values beyond 2^53. The spec is
+-- internals/specs/std-encoding.md.
 require("@std.int64") -- varint returns int64 beyond 2^53: link it in binaries
 local core = require("@std.encoding.native")
 
+--- The functions of a family that has no options of its own, such as [`base58`].
 ---@class std.encoding.family
+--- Returns the encoded text of `data`.
+---
+--- # Examples
+---
+--- ```lua
+--- encoding.base58.encode("\0\1") --> "12"
+--- ```
 ---@field encode fun(data: string, opts?: table): string
+--- Returns the bytes of `text`, or `nil, message, code`.
+---
+--- # Examples
+---
+--- ```lua
+--- encoding.base58.decode("12") --> "\0\1"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: `text` has a character outside the alphabet.
 ---@field decode fun(text: string, opts?: table): string?, string?, string?
 
+--- The functions of [`hex`]: `encode` writes hex digits, and `decode` reads them.
 ---@class std.encoding.hex
+--- Returns the hex digits of `data`, in lower case unless `upper` is set.
+---
+--- # Examples
+---
+--- ```lua
+--- encoding.hex.encode("luna") --> "6c756e61"
+--- encoding.hex.encode("luna", {upper = true}) --> "6C756E61"
+--- ```
 ---@field encode fun(data: string, opts?: {upper?: boolean}): string
+--- Returns the bytes of the hex digits in `text`, or `nil, message, code`. Both cases are
+--- accepted.
+---
+--- # Examples
+---
+--- ```lua
+--- encoding.hex.decode("6C756E61") --> "luna"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: `text` has an odd length, or a character that is not a hex digit.
 ---@field decode fun(text: string): string?, string?, string?
 
+--- The functions of [`base64`]: `encode` writes base64 text, and `decode` reads it.
 ---@class std.encoding.base64
+--- Returns the base64 text of `data`. `url` selects the URL-safe alphabet, `wrap` breaks the
+--- lines, and `padding = false` leaves out the `=` signs.
+---
+--- # Examples
+---
+--- ```lua
+--- encoding.base64.encode("luna") --> "bHVuYQ=="
+--- encoding.base64.encode("luna", {url = true, padding = false}) --> "bHVuYQ"
+--- ```
 ---@field encode fun(data: string, opts?: {url?: boolean, padding?: boolean, wrap?: integer, newline?: string}): string
+--- Returns the bytes of the base64 text in `text`, or `nil, message, code`. The padding is
+--- optional, and line breaks are skipped only with `wrap` or `mime`.
+---
+--- # Examples
+---
+--- ```lua
+--- encoding.base64.decode("bHVuYQ==") --> "luna"
+--- encoding.base64.decode("bHVuYQ") --> "luna"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: `text` has a character outside the alphabet, a wrong padding, or non-zero trailing bits.
 ---@field decode fun(text: string, opts?: {url?: boolean, wrap?: integer|boolean, mime?: boolean}): string?, string?, string?
 
+--- The functions of [`base32`]: `encode` writes base32 text, and `decode` reads it.
 ---@class std.encoding.base32
+--- Returns the base32 text of `data`. `hex` selects the base32hex alphabet, and
+--- `padding = false` leaves out the `=` signs.
+---
+--- # Examples
+---
+--- ```lua
+--- encoding.base32.encode("foo") --> "MZXW6==="
+--- encoding.base32.encode("foo", {hex = true}) --> "CPNMU==="
+--- ```
 ---@field encode fun(data: string, opts?: {hex?: boolean, padding?: boolean}): string
+--- Returns the bytes of the base32 text in `text`, or `nil, message, code`. Case does not
+--- matter.
+---
+--- # Examples
+---
+--- ```lua
+--- encoding.base32.decode("mzxw6===") --> "foo"
+--- ```
 ---@field decode fun(text: string, opts?: {hex?: boolean}): string?, string?, string?
 
+--- The functions of [`ascii85`]: `encode` writes Ascii85 text, and `decode` reads it.
 ---@class std.encoding.ascii85
+--- Returns the Ascii85 text of `data`. `z` stands for four zero bytes, and `delimiters = true`
+--- adds `<~` and `~>`.
+---
+--- # Examples
+---
+--- ```lua
+--- encoding.ascii85.encode("hello world") --> "BOu!rD]j7BEbo7"
+--- encoding.ascii85.encode("\0\0\0\0") --> "z"
+--- ```
 ---@field encode fun(data: string, opts?: {delimiters?: boolean}): string
+--- Returns the bytes of the Ascii85 text in `text`, or `nil, message, code`. Whitespace is
+--- ignored; with `delimiters`, the text must have `<~` and `~>`.
+---
+--- # Examples
+---
+--- ```lua
+--- encoding.ascii85.decode("<~z~>", {delimiters = true}) --> "\0\0\0\0"
+--- ```
 ---@field decode fun(text: string, opts?: {delimiters?: boolean}): string?, string?, string?
 
+--- The functions of [`varint`]: `encode` writes a varint, and `decode` reads one.
 ---@class std.encoding.varint
+--- Returns the varint bytes of `n`. A negative `n` needs `zigzag = true`, which maps signed
+--- values to unsigned ones so that small negative numbers stay short.
+---
+--- # Examples
+---
+--- ```lua
+--- encoding.varint.encode(300) --> "\172\2"
+--- encoding.varint.encode(-1, {zigzag = true}) --> "\1"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `n` is neither an integer within ±2^53 nor an int64 value, or if it is negative
+--- without `zigzag`.
 ---@field encode fun(n: integer|std.int64.value, opts?: {zigzag?: boolean}): string
+--- Returns the value that starts at `pos` and the position after it, or `nil, message, code`.
+--- Values beyond 2^53 come back as int64 values.
+---
+--- # Examples
+---
+--- ```lua
+--- local value, next_pos = encoding.varint.decode("\172\2")
+--- value --> 300
+--- next_pos --> 3
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: the varint is truncated, or it is longer than 64 bits.
 ---@field decode fun(s: string, pos?: integer|{zigzag?: boolean}, opts?: {zigzag?: boolean}): (integer|std.int64.value)?, (integer|string)?, string?
 
+--- The functions of [`quoted_printable`]: `encode` writes quoted-printable text, and
+--- `decode` reads it.
 ---@class std.encoding.quoted_printable
+--- Returns the quoted-printable text of `data`, with soft line breaks at 76 columns. Line
+--- breaks stay as they are, unless `binary` is true, which encodes CR and LF too.
+---
+--- # Examples
+---
+--- ```lua
+--- encoding.quoted_printable.encode("caf\195\169") --> "caf=C3=A9"
+--- ```
 ---@field encode fun(data: string, opts?: {binary?: boolean}): string
+--- Returns the bytes of the quoted-printable text in `text`, or `nil, message, code`. The
+--- whitespace at the end of each line is removed.
+---
+--- # Examples
+---
+--- ```lua
+--- encoding.quoted_printable.decode("caf=C3=A9") --> "caf\195\169"
+--- ```
 ---@field decode fun(text: string): string?, string?, string?
 
+--- The functions of [`percent`]: `encode` escapes bytes as `%XX`, and `decode` reads them.
 ---@class std.encoding.percent
+--- Returns `data` with its bytes escaped as `%XX`, except letters, digits, `-._~` and the bytes
+--- in `safe`. With `form`, a space is written as `+`.
+---
+--- # Examples
+---
+--- ```lua
+--- encoding.percent.encode("a b&c") --> "a%20b%26c"
+--- encoding.percent.encode("/a b", {safe = "/"}) --> "/a%20b"
+--- ```
 ---@field encode fun(data: string, opts?: {safe?: string, form?: boolean}): string
+--- Returns the bytes of the escaped text in `text`, or `nil, message, code`. With `form`, a `+`
+--- is a space.
+---
+--- # Examples
+---
+--- ```lua
+--- encoding.percent.decode("a+b", {form = true}) --> "a b"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: `text` has a `%` that is not followed by two hex digits.
 ---@field decode fun(text: string, opts?: {form?: boolean}): string?, string?, string?
 
 ---@class std.encoding
 local encoding = {}
 
---- Hexadecimal (base16). `encode` options: `upper`. `decode` accepts both
---- cases.
+--- Hexadecimal (base16): two hex digits for each byte.
+---
+--- `encode` writes lower-case digits, or upper-case ones with `upper = true`. `decode`
+--- accepts both cases. An odd length, or a character that is not a hex digit, returns
+--- `nil, message, "invalid"` with the position of the bad character.
+---
+--- # Examples
 ---
 --- ```lua
---- encoding.hex.encode("luna")        --> "6c756e61"
---- encoding.hex.decode("6C756E61")    --> "luna"
+--- encoding.hex.encode("luna") --> "6c756e61"
+--- encoding.hex.encode("luna", {upper = true}) --> "6C756E61"
+--- encoding.hex.decode("6C756E61") --> "luna"
+--- ```
+---
+--- With a character that is not a hex digit:
+---
+--- ```lua
+--- local value, message, code = encoding.hex.decode("00g0")
+--- code --> "invalid"
 --- ```
 ---@type std.encoding.hex
 encoding.hex = core.hex
 
---- Base64 (RFC 4648). Options: `url` (URL-safe alphabet), `padding`
---- (encode; default true), `wrap` (encode: line length, e.g. 76 for MIME or
---- 64 for PEM; decode: skip line breaks), `newline` (encode; default "\n"),
---- `mime` (decode: skip line breaks). `decode` accepts input with or without
---- padding and rejects wrong padding and non-zero trailing bits.
+--- Base64 (RFC 4648).
+---
+--- `encode` pads the text with `=` unless `padding = false`. `url = true` uses the URL-safe
+--- alphabet, with `-` and `_`. `wrap` breaks the lines after that many characters, with
+--- `newline` between them (`"\n"` by default). `decode` accepts text with or without
+--- padding, and rejects wrong padding and non-zero trailing bits. It skips line breaks
+--- only when `wrap` or `mime` is set.
+---
+--- # Examples
 ---
 --- ```lua
---- encoding.base64.encode("luna")                                --> "bHVuYQ=="
---- encoding.base64.encode("luna", {url = true, padding = false})  --> "bHVuYQ"
+--- encoding.base64.encode("luna") --> "bHVuYQ=="
+--- encoding.base64.encode("luna", {url = true, padding = false}) --> "bHVuYQ"
+--- encoding.base64.decode("bHVuYQ") --> "luna"
+--- ```
+---
+--- With lines of 76 characters, the text has one line break after the first 76:
+---
+--- ```lua
+--- #encoding.base64.encode(("x"):rep(100), {wrap = 76}) --> 137
 --- ```
 ---@type std.encoding.base64
 encoding.base64 = core.base64
 
---- Base32 (RFC 4648). Options: `hex` (the base32hex alphabet), `padding`
---- (encode; default true). `decode` is case-insensitive.
+--- Base32 (RFC 4648).
+---
+--- `hex = true` uses the base32hex alphabet. `padding = false` leaves out the `=` signs
+--- on encode. `decode` ignores case.
+---
+--- # Examples
 ---
 --- ```lua
---- encoding.base32.encode("foo")  --> "MZXW6==="
+--- encoding.base32.encode("foo") --> "MZXW6==="
+--- encoding.base32.encode("foo", {hex = true}) --> "CPNMU==="
+--- encoding.base32.decode("mzxw6===") --> "foo"
 --- ```
 ---@type std.encoding.base32
 encoding.base32 = core.base32
 
---- Base58 with Bitcoin's alphabet; leading zero bytes are `1`s.
+--- Base58, with Bitcoin's alphabet.
+---
+--- Each leading zero byte is written as a `1`.
+---
+--- # Examples
 ---
 --- ```lua
---- encoding.base58.encode("\0\1")  --> "12"
+--- encoding.base58.encode("\0\1") --> "12"
 --- ```
 ---@type std.encoding.family
 encoding.base58 = core.base58
 
---- Ascii85, Adobe's variant: `z` for four zero bytes; `delimiters = true`
---- writes (encode) or requires (decode) `<~ ~>`. `decode` ignores
---- whitespace.
+--- Ascii85, Adobe's variant.
+---
+--- `z` stands for four zero bytes. `delimiters = true` adds `<~` and `~>` on encode, and
+--- requires them on decode. `decode` ignores whitespace.
+---
+--- # Examples
 ---
 --- ```lua
---- encoding.ascii85.encode("hello world")  --> "BOu!rD]j7BEbo7"
+--- encoding.ascii85.encode("hello world") --> "BOu!rD]j7BEbo7"
+--- encoding.ascii85.encode("\0\0\0\0") --> "z"
+--- encoding.ascii85.decode("<~z~>", {delimiters = true}) --> "\0\0\0\0"
 --- ```
 ---@type std.encoding.ascii85
 encoding.ascii85 = core.ascii85
 
---- Varints: unsigned LEB128, as in protobuf. `encode(n, opts?)` takes an
---- integer number within ±2^53 or an int64; `decode(s, pos?, opts?)`
---- returns the value and the next position (values beyond 2^53 are int64).
---- `zigzag = true` encodes signed values.
+--- Varints: unsigned LEB128, as in protobuf.
+---
+--- `encode` takes an integer number within ±2^53, or an int64 value. A negative number
+--- needs `zigzag = true`, which maps signed values to unsigned ones so that small negative
+--- numbers stay short. `decode` returns the value and the position after it. Values beyond
+--- 2^53 come back as int64 values. A truncated varint, or one longer than 64 bits, is
+--- `invalid`.
+---
+--- # Examples
 ---
 --- ```lua
---- encoding.varint.encode(300)                       --> "\172\2"
---- encoding.varint.decode("\172\2")                  --> 300, 3
---- encoding.varint.encode(-1, {zigzag = true})       --> "\1"
+--- local value, next_pos = encoding.varint.decode("\172\2")
+--- value --> 300
+--- next_pos --> 3
+--- ```
+---
+--- With `zigzag`, -1 is the single byte 1:
+---
+--- ```lua
+--- encoding.varint.encode(-1, {zigzag = true}) --> "\1"
 --- ```
 ---@type std.encoding.varint
 encoding.varint = core.varint
 
---- Quoted-printable (RFC 2045): lines of at most 76 columns with soft
---- breaks (`=\r\n`); line breaks are kept unless `binary = true`, which
---- encodes CR and LF too. `decode` removes trailing whitespace of lines.
+--- Quoted-printable (RFC 2045), the text form of mail bodies.
+---
+--- Lines are broken with soft breaks (`=` at the end of a line) at 76 columns. Line breaks
+--- stay as they are, unless `binary = true`, which encodes CR and LF too. `decode` removes
+--- the whitespace at the end of each line.
+---
+--- # Examples
 ---
 --- ```lua
---- encoding.quoted_printable.encode("café")  --> "caf=C3=A9"
+--- encoding.quoted_printable.encode("caf\195\169") --> "caf=C3=A9"
+--- encoding.quoted_printable.decode("caf=C3=A9") --> "caf\195\169"
 --- ```
 ---@type std.encoding.quoted_printable
 encoding.quoted_printable = core.quoted_printable
 
---- Percent-encoding (RFC 3986): unreserved characters and those in `safe`
---- are kept. `form = true` is `application/x-www-form-urlencoded` (`+` for
---- space). `decode` rejects truncated or invalid `%` escapes.
+--- Percent-encoding (RFC 3986), for URLs.
+---
+--- Letters, digits and `-._~` stay as they are, and so do the bytes in `safe`. The other
+--- bytes become `%XX`. `form = true` gives the `application/x-www-form-urlencoded` form,
+--- where a space is `+`: there `*` stays and `~` is escaped. `decode` rejects a `%` that
+--- is not followed by two hex digits.
+---
+--- # Examples
 ---
 --- ```lua
---- encoding.percent.encode("a b&c")                      --> "a%20b%26c"
---- encoding.percent.encode("/a b", {safe = "/"})         --> "/a%20b"
---- encoding.percent.decode("a+b", {form = true})         --> "a b"
+--- encoding.percent.encode("a b&c") --> "a%20b%26c"
+--- encoding.percent.encode("/a b", {safe = "/"}) --> "/a%20b"
+--- encoding.percent.decode("a+b", {form = true}) --> "a b"
 --- ```
 ---@type std.encoding.percent
 encoding.percent = core.percent

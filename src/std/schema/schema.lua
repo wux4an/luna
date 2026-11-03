@@ -1,15 +1,78 @@
--- @std.schema: validation of data against a declared shape
--- (internals/specs/std-schema.md). Errors carry the path of the value
--- (`server.port`, `tags[2]`, `["a b"]`); every error is collected, in a
--- deterministic order, and the message is the first one.
+-- Validates data against a declared shape: configuration files, JSON bodies
+-- and command-line flags.
+--
+-- Build a schema with the constructors of this module, such as [`table`],
+-- [`string`] and [`integer`], then check a value with [`Schema:validate`].
+-- Validation never changes its input: the copy it returns has the defaults
+-- filled in. Every problem is reported at once, in a fixed order, and each one
+-- names its path, such as `server.port` or `tags[2]`.
+--
+-- # Examples
+--
+-- ```lua
+-- local Config = schema.table({
+--   name = schema.string({ min = 1 }),
+--   port = schema.integer({ min = 1, max = 65535, default = 8080 }),
+-- }, { strict = true })
+-- local config = assert(Config:validate({ name = "app" }))
+-- config.port --> 8080
+-- local _, err = Config:validate({ name = "", port = 0 })
+-- err --> "name: must be at least 1 characters"
+-- ```
+--
+-- # Topics
+--
+-- ## Scalars
+-- - [`string`]
+-- - [`number`]
+-- - [`integer`]
+-- - [`boolean`]
+-- - [`literal`]
+-- - [`one_of`]
+-- - [`any`]
+--
+-- ## Collections
+-- - [`table`]
+-- - [`list`]
+-- - [`map`]
+--
+-- ## Combinators
+-- - [`optional`]
+-- - [`nullable`]
+-- - [`union`]
+-- - [`custom`]
+
+-- (Developer notes: a Lua module with no native core. Schemas are plain tables
+-- with a metatable; internals/specs/std-schema.md.)
 
 ---@class std.schema
 local schema = {}
 
+--- A schema: what the constructors of this module return. It checks values with
+--- [`Schema:validate`] and [`Schema:check`].
+---
+--- # Examples
+---
+--- ```lua
+--- local port = schema.integer({ min = 1, max = 65535 })
+--- port:validate(8080) --> 8080
+--- port.kind --> "integer"
+--- ```
 ---@class std.schema.Schema
----@field kind string
----@field opts table
----@field run fun(s: std.schema.Schema, value: any, path: string, errors: table): any
+---@field kind string the constructor's name, such as `"integer"`
+---@field opts table the options the schema was made with
+--- The check of one value at `path`: it adds each problem to `errors` and returns
+--- the value to keep. [`Schema:validate`] calls it.
+---
+--- # Examples
+---
+--- ```lua
+--- local s = schema.string({ min = 2 })
+--- local errors = {}
+--- s.run(s, "a", "name", errors)
+--- errors[1].message --> "must be at least 2 characters"
+--- ```
+---@field run fun(s: std.schema.Schema, value: any, path: string, errors: table): any the check of one value
 local Schema = {}
 Schema.__index = Schema
 
@@ -79,15 +142,33 @@ local function length(str)
   return n
 end
 
---- A string. Options: `min`, `max` (length in characters), `pattern` (a
---- Lua pattern), `match` (a function `value → true | false, message`),
---- `default`, `messages`.
+--- Returns a schema for a string, with optional limits on its length and its
+--- content.
+---
+--- The length counts characters, so `"ñ"` has length 1.
+---
+--- # Examples
 ---
 --- ```lua
---- schema.string({min = 1, pattern = "^[a-z]+$"})
+--- schema.string({ min = 2, max = 4 }):validate("abc") --> "abc"
 --- ```
----@param opts? table
----@return std.schema.Schema
+---
+--- With a pattern:
+---
+--- ```lua
+--- local _, err = schema.string({ pattern = "^%l+$" }):validate("ABC")
+--- err --> "must match ^%l+$"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `opts` is not a table.
+---
+--- ```lua should-raise
+--- schema.string(1)
+--- ```
+---@param opts? table `min` and `max`: the limits on length, in characters; `pattern`: a Lua pattern the string matches; `match`: a function that returns `true`, or `false` and a message; `default`: the value when the key is missing; `messages`: texts by rule
+---@return std.schema.Schema schema the schema of a string
 function schema.string(opts)
   return new("string", check_opts(opts, "string"), function(s, v, path, errors)
     local o = s.opts
@@ -139,24 +220,43 @@ local function numeric(kind, opts)
   end)
 end
 
---- A number (not NaN). Options: `min`, `max`, `default`, `messages`.
----@param opts? table
----@return std.schema.Schema
-function schema.number(opts) return numeric("number", opts) end
-
---- A whole number (or an `@std.int64` value). Options: `min`, `max`,
---- `default`, `messages`.
+--- Returns a schema for a number other than NaN.
+---
+--- # Examples
 ---
 --- ```lua
---- schema.integer({min = 1, max = 65535})   -- "must be an integer from 1 to 65535"
+--- schema.number({ max = 1 }):validate(0.5) --> 0.5
+--- local _, err = schema.number():validate(0 / 0)
+--- err --> "must be a number"
 --- ```
----@param opts? table
----@return std.schema.Schema
+---@param opts? table `min` and `max`: the inclusive limits; `default`: the value when the key is missing; `messages`: texts by rule
+---@return std.schema.Schema schema the schema of a number
+function schema.number(opts) return numeric("number", opts) end
+
+--- Returns a schema for a whole number, or for an `@std.int64` value.
+---
+--- # Examples
+---
+--- ```lua
+--- schema.integer({ min = 1, max = 65535 }):validate(8080) --> 8080
+--- local _, err = schema.integer({ min = 1, max = 65535 }):validate(0)
+--- err --> "must be an integer from 1 to 65535"
+--- ```
+---@param opts? table `min` and `max`: the inclusive limits; `default`: the value when the key is missing; `messages`: texts by rule
+---@return std.schema.Schema schema the schema of an integer
 function schema.integer(opts) return numeric("integer", opts) end
 
---- `true` or `false`.
----@param opts? table
----@return std.schema.Schema
+--- Returns a schema for `true` or `false`.
+---
+--- # Examples
+---
+--- ```lua
+--- schema.boolean():validate(false) --> false
+--- local _, err = schema.boolean():validate("yes")
+--- err --> "must be true or false"
+--- ```
+---@param opts? table `default`: the value when the key is missing; `messages`: texts by rule
+---@return std.schema.Schema schema the schema of a boolean
 function schema.boolean(opts)
   return new("boolean", check_opts(opts, "boolean"), function(s, v, path, errors)
     if type(v) ~= "boolean" then return fail(errors, path, message(s, "type", "must be true or false")) end
@@ -168,10 +268,18 @@ local function show(v)
   return type(v) == "string" and ("%q"):format(v) or tostring(v)
 end
 
---- Exactly `value`.
----@param value any
----@param opts? table
----@return std.schema.Schema
+--- Returns a schema that accepts exactly `value`.
+---
+--- # Examples
+---
+--- ```lua
+--- schema.literal("v1"):validate("v1") --> "v1"
+--- local _, err = schema.literal("v1"):validate("v2")
+--- err --> 'must be "v1"'
+--- ```
+---@param value any the only value the schema accepts
+---@param opts? table `default`: the value when the key is missing; `messages`: texts by rule
+---@return std.schema.Schema schema the schema of that value
 function schema.literal(value, opts)
   return new("literal", check_opts(opts, "literal"), function(s, v, path, errors)
     if v ~= value then return fail(errors, path, message(s, "type", "must be " .. show(value))) end
@@ -179,14 +287,26 @@ function schema.literal(value, opts)
   end)
 end
 
---- One of the values of a list.
+--- Returns a schema that accepts one of the values of a list.
+---
+--- # Examples
 ---
 --- ```lua
---- schema.one_of({"dev", "prod"})   -- 'must be one of "dev", "prod"'
+--- schema.one_of({ "dev", "prod" }):validate("prod") --> "prod"
+--- local _, err = schema.one_of({ "dev", "prod" }):validate("test")
+--- err --> 'must be one of "dev", "prod"'
 --- ```
----@param values any[]
----@param opts? table
----@return std.schema.Schema
+---
+--- # Raises
+---
+--- Raises if `values` is not a list, or is empty.
+---
+--- ```lua should-raise
+--- schema.one_of({})
+--- ```
+---@param values any[] the accepted values, in the order the message lists them
+---@param opts? table `default`: the value when the key is missing; `messages`: texts by rule
+---@return std.schema.Schema schema the schema of those values
 function schema.one_of(values, opts)
   if type(values) ~= "table" or #values == 0 then error("bad argument #1 to 'schema.one_of' (a list expected)", 2) end
   local allowed, shown = {}, {}
@@ -202,9 +322,17 @@ function schema.one_of(values, opts)
   end)
 end
 
---- Any value (not nil).
----@param opts? table
----@return std.schema.Schema
+--- Returns a schema that accepts any value other than `nil`.
+---
+--- # Examples
+---
+--- ```lua
+--- schema.any():validate({ 1 }) --> {1}
+--- local _, err = schema.any():validate(nil)
+--- err --> "required"
+--- ```
+---@param opts? table `default`: the value when the key is missing; `messages`: texts by rule
+---@return std.schema.Schema schema the schema of any value
 function schema.any(opts)
   return new("any", check_opts(opts, "any"), function(_, v) return v end)
 end
@@ -227,18 +355,40 @@ local function key_less(a, b)
   return tostring(a) < tostring(b)
 end
 
---- A table with known fields (`{name = schema, ...}`). Options: `strict`
---- (other keys are errors), `rest` (a schema for other keys), `order`
---- (the order fields are checked and reported in; default sorted),
---- `plain` (the table must have no metatable: decoded arrays carry one),
---- `default`, `messages` (`type`, `unknown`, and each field's own).
+--- Returns a schema for a table with known fields, given as `{name = schema}`.
+---
+--- Unknown keys are kept, unless `strict` makes them errors. The fields are
+--- checked in `order`, sorted by name by default, and the errors come in that
+--- order too.
+---
+--- # Examples
 ---
 --- ```lua
---- schema.table({host = schema.string(), port = schema.integer()}, {strict = true})
+--- local point = schema.table({ x = schema.number(), y = schema.number() }, { strict = true })
+--- point:validate({ x = 1, y = 2 }) --> {x = 1, y = 2}
+--- local _, err = point:validate({ x = 1, z = 3 })
+--- err --> "z: unknown key"
 --- ```
----@param fields table<string, std.schema.Schema>
----@param opts? table
----@return std.schema.Schema
+---
+--- With `rest`, every other key must match one schema:
+---
+--- ```lua
+--- local counts = schema.table({}, { rest = schema.integer() })
+--- local _, err = counts:validate({ a = 1, b = "two" })
+--- err --> "b: must be an integer"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `fields` is not a table, a field is not a schema, or `order` does
+--- not list every field.
+---
+--- ```lua should-raise
+--- schema.table({ a = 1 })
+--- ```
+---@param fields table<string, std.schema.Schema> the schema of each field
+---@param opts? table `strict`: other keys are errors; `rest`: the schema of other keys; `order`: the order the fields are checked in; `plain`: the table must have no metatable; `default`: the value when the key is missing; `messages`: texts by rule
+---@return std.schema.Schema schema the schema of the table
 function schema.table(fields, opts)
   if type(fields) ~= "table" then error("bad argument #1 to 'schema.table' (table expected)", 2) end
   for k, f in pairs(fields) do
@@ -290,15 +440,29 @@ function schema.table(fields, opts)
   return t
 end
 
---- A list whose items match `item`. Options: `min`, `max` (items),
---- `default`, `messages`.
+--- Returns a schema for a list whose items match `item`.
+---
+--- A list has the keys 1 to n. The errors of an item carry its index, such as
+--- `tags[2]`.
+---
+--- # Examples
 ---
 --- ```lua
---- schema.list(schema.string(), {max = 10})
+--- schema.list(schema.string(), { max = 2 }):validate({ "a" }) --> {"a"}
+--- local _, err = schema.list(schema.string(), { max = 2 }):validate({ "a", "b", "c" })
+--- err --> "must have at most 2 items"
 --- ```
----@param item std.schema.Schema
----@param opts? table
----@return std.schema.Schema
+---
+--- # Raises
+---
+--- Raises if `item` is not a schema.
+---
+--- ```lua should-raise
+--- schema.list("string")
+--- ```
+---@param item std.schema.Schema the schema of each item
+---@param opts? table `min` and `max`: the number of items; `default`: the value when the key is missing; `messages`: texts by rule
+---@return std.schema.Schema schema the schema of the list
 function schema.list(item, opts)
   if not is_schema(item) then error("bad argument #1 to 'schema.list' (a schema expected)", 2) end
   local list
@@ -321,11 +485,29 @@ function schema.list(item, opts)
   return list
 end
 
---- A table whose keys match `key` and values match `value`.
----@param key std.schema.Schema
----@param value std.schema.Schema
----@param opts? table
----@return std.schema.Schema
+--- Returns a schema for a table whose keys match `key` and whose values match
+--- `value`.
+---
+--- # Examples
+---
+--- ```lua
+--- local ages = schema.map(schema.string({ pattern = "^%l+$" }), schema.integer())
+--- ages:validate({ ada = 36 }) --> {ada = 36}
+--- local _, err = ages:validate({ Ada = 36 })
+--- err --> "Ada: must match ^%l+$"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `key` or `value` is not a schema.
+---
+--- ```lua should-raise
+--- schema.map("string", schema.integer())
+--- ```
+---@param key std.schema.Schema the schema of each key
+---@param value std.schema.Schema the schema of each value
+---@param opts? table `default`: the value when the key is missing; `messages`: texts by rule
+---@return std.schema.Schema schema the schema of the map
 function schema.map(key, value, opts)
   if not is_schema(key) or not is_schema(value) then error("bad arguments to 'schema.map' (schemas expected)", 2) end
   return new("map", check_opts(opts, "map"), function(s, v, path, errors)
@@ -346,9 +528,24 @@ end
 
 -- --- combinators --------------------------------------------------------------
 
---- `s`, or nothing (a missing value is accepted).
----@param s std.schema.Schema
----@return std.schema.Schema
+--- Returns `s`, but a missing value is accepted: its key is left out.
+---
+--- # Examples
+---
+--- ```lua
+--- local settings = schema.table({ tls = schema.optional(schema.boolean()) })
+--- settings:validate({}) --> {}
+--- ```
+---
+--- # Raises
+---
+--- Raises if `s` is not a schema.
+---
+--- ```lua should-raise
+--- schema.optional(true)
+--- ```
+---@param s std.schema.Schema the schema of the value when it is present
+---@return std.schema.Schema schema the schema that accepts a missing value too
 function schema.optional(s)
   if not is_schema(s) then error("bad argument #1 to 'schema.optional' (a schema expected)", 2) end
   local o = new("optional", { default = s.opts.default },
@@ -357,10 +554,26 @@ function schema.optional(s)
   return o
 end
 
---- `s`, or the `null` value (e.g. `json.null`).
----@param s std.schema.Schema
----@param null any
----@return std.schema.Schema
+--- Returns `s`, but the `null` value is accepted as it is.
+---
+--- # Examples
+---
+--- ```lua
+--- local null = setmetatable({}, {})
+--- local age = schema.nullable(schema.integer(), null)
+--- age:validate(null) == null --> true
+--- ```
+---
+--- # Raises
+---
+--- Raises if `s` is not a schema.
+---
+--- ```lua should-raise
+--- schema.nullable(1, nil)
+--- ```
+---@param s std.schema.Schema the schema of the other values
+---@param null any the value that stands for null, such as `json.null`
+---@return std.schema.Schema schema the schema that accepts `null` too
 function schema.nullable(s, null)
   if not is_schema(s) then error("bad argument #1 to 'schema.nullable' (a schema expected)", 2) end
   local n = new("nullable", s.opts, function(_, v, path, errors)
@@ -371,9 +584,26 @@ function schema.nullable(s, null)
   return n
 end
 
---- The first alternative that validates.
----@param ... std.schema.Schema
----@return std.schema.Schema
+--- Returns a schema that accepts a value of the first alternative that accepts it.
+---
+--- # Examples
+---
+--- ```lua
+--- local id = schema.union(schema.integer(), schema.string())
+--- id:validate("A-7") --> "A-7"
+--- local _, err = id:validate(true)
+--- err --> "does not match any alternative"
+--- ```
+---
+--- # Raises
+---
+--- Raises if an alternative is not a schema.
+---
+--- ```lua should-raise
+--- schema.union(schema.integer(), 1)
+--- ```
+---@param ... std.schema.Schema the alternatives, tried in order
+---@return std.schema.Schema schema the schema of any alternative
 function schema.union(...)
   local alternatives = { ... }
   for i, a in ipairs(alternatives) do
@@ -389,16 +619,36 @@ function schema.union(...)
   end)
 end
 
---- A check by a function: `fn(value)` returns `true` (optionally with a
---- new value to keep) or `false, message`.
+--- Returns a schema that checks the value with `fn`.
+---
+--- `fn(value)` returns `true`, optionally with a value to keep, or `false`
+--- and a message.
+---
+--- # Examples
 ---
 --- ```lua
---- schema.custom(function(v) return v % 2 == 0, "must be even" end)
+--- local even = schema.custom(function(v) return v % 2 == 0, "must be even" end)
+--- local _, err = even:validate(3)
+--- err --> "must be even"
 --- ```
----@param fn fun(value: any): boolean, any
----@param message_text? string the error when `fn` gives none
----@param opts? table
----@return std.schema.Schema
+---
+--- A check can also change the value:
+---
+--- ```lua
+--- schema.custom(function(v) return true, v:upper() end):validate("a") --> "A"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `fn` is not a function.
+---
+--- ```lua should-raise
+--- schema.custom(true)
+--- ```
+---@param fn fun(value: any): boolean, any the check: `true` (and a value to keep), or `false` and a message
+---@param message_text? string the error when `fn` gives no message
+---@param opts? table `default`: the value when the key is missing; `messages`: texts by rule
+---@return std.schema.Schema schema the schema of the check
 function schema.custom(fn, message_text, opts)
   if type(fn) ~= "function" then error("bad argument #1 to 'schema.custom' (function expected)", 2) end
   return new("custom", check_opts(opts, "custom"), function(_, v, path, errors)
@@ -415,19 +665,36 @@ local function format(e)
   return e.path == "" and e.message or e.path .. ": " .. e.message
 end
 
---- Validates `value`: a copy with defaults filled, or `nil`, the first
---- error's message, `"invalid"` and every error as `{path, message}`.
+--- Validates `value` and returns a copy of it with the defaults filled in.
 ---
---- ```lua no-run
---- # local Config ---@type any
---- # local decoded ---@type any
---- local config, err = Config:validate(decoded)
+--- The input is not changed. Every error is collected, and the message is the
+--- first one.
+---
+--- # Examples
+---
+--- ```lua
+--- local port = schema.table({ port = schema.integer({ min = 1, default = 8080 }) })
+--- port:validate({}) --> {port = 8080}
 --- ```
----@param value any
----@return any? value
----@return string? err
----@return string? code
----@return {path: string, message: string}[]? errors
+---
+--- # Errors
+---
+--- Returns `nil, message, code, errors`:
+---
+---- `invalid`: `value` does not match the schema. `errors` lists every problem
+---  as `{path, message, text}`, and `message` is the first one, with its path.
+---
+--- ```lua
+--- local _, err, code, errors = schema.table({ port = schema.integer({ min = 1 }) }):validate({ port = 0 })
+--- code --> "invalid"
+--- err --> "port: must be an integer of at least 1"
+--- errors[1].path --> "port"
+--- ```
+---@param value any the value to check
+---@return any? value the copy, with the defaults filled in
+---@return string? err the first error, with its path
+---@return string? code a stable code (see Errors)
+---@return {path: string, message: string}[]? errors every error, in order
 function Schema:validate(value)
   local errors = {}
   local result = validate(self, value, "", errors)
@@ -438,9 +705,26 @@ function Schema:validate(value)
   return result
 end
 
---- Validates `value`, raising the first error.
----@param value any
----@return any value
+--- Validates `value` and returns the copy, or raises the first error.
+---
+--- Use it where a bad value is a bug, such as code that reads its own
+--- configuration.
+---
+--- # Examples
+---
+--- ```lua
+--- schema.string():check("ok") --> "ok"
+--- ```
+---
+--- # Raises
+---
+--- Raises the first error of `value`, with its path.
+---
+--- ```lua should-raise
+--- schema.string():check(1)
+--- ```
+---@param value any the value to check
+---@return any value the copy, with the defaults filled in
 function Schema:check(value)
   local result, err = self:validate(value)
   if err then error(err, 2) end

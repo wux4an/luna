@@ -1,9 +1,36 @@
--- @std.http.server: applications (internals/specs/std-http.md, "Server").
--- `server.app` makes one: routes and handlers `function(c)`, middlewares
--- `function(c, next)`, errors as values handled in one place, and
--- `listen`, with Go's rigidity (timeouts and limits on by default, a
--- graceful shutdown on INT and TERM). Built on the parts in
--- src/std/http/internal/ (router, context, serve).
+-- Web applications: routes with handlers, middlewares, errors and a server to
+-- listen with. Timeouts and limits are on by default, and the server shuts
+-- down gracefully on INT and TERM.
+--
+-- [`app`] makes an application. A handler is a function `function(c)` that
+-- returns a response; a middleware is a function `function(c, next)` (see
+-- [`@std.http.middleware`]). An error is a value that the application
+-- handles in one place. [`App:listen`] serves the application over the
+-- network, and [`App:test`] runs a request through it without one.
+--
+-- # Examples
+--
+-- ```lua
+-- local server = require("@std.http.server")
+-- local app = server.app()
+-- app:get("/hello/:name", function(c) return c:text("hello " .. c:param("name")) end)
+-- app:test({method = "GET", path = "/hello/ana"}).body_text --> "hello ana"
+-- ```
+--
+-- # Topics
+--
+-- ## Making an application
+-- - [`app`]
+-- - [`hosts`]
+-- - [`serve`]
+--
+-- ## Running it
+-- - [`App:listen`]
+-- - [`App:shutdown`]
+-- - [`App:test`]
+
+-- Developer note: the parts are in src/std/http/internal/ (router, context,
+-- serve), and the specification is internals/specs/std-http.md ("Server").
 
 local async = require("@std.async")
 local http = require("@std.http")
@@ -14,6 +41,17 @@ local router = require("@std.http.internal.router")
 local serve = require("@std.http.internal.serve")
 local url = require("@std.url")
 
+--- The table of the server module: [`app`] makes an application, and [`hosts`]
+--- and [`serve`] serve several host names.
+---
+--- # Examples
+---
+--- ```lua
+--- local server = require("@std.http.server")
+--- local app = server.app()
+--- app:get("/", function(c) return c:text("ok") end)
+--- app:test({method = "GET", path = "/"}).body_text --> "ok"
+--- ```
 ---@class std.http.server_module
 local M = {}
 
@@ -245,7 +283,16 @@ end
 
 -- Applications ------------------------------------------------------------------------
 
----An application.
+--- A web application: its routes, middlewares and error handling, and the
+--- `state` that its requests share.
+---
+--- # Examples
+---
+--- ```lua
+--- local server = require("@std.http.server")
+--- local app = server.app()
+--- app:test({method = "GET", path = "/missing"}).status --> 404
+--- ```
 ---@class std.http.app
 ---@field state table shared by every request of this application
 ---@field package router std.http.router
@@ -266,9 +313,17 @@ App.__index = App
 local Route = {}
 Route.__index = Route
 
----Names the route (for `app:url_for` and `c:redirect():route`).
----@param name string
----@return std.http.route
+--- Names the route, so that [`App:url_for`] can build its path from the name.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/users/:id", function(c) return c:text("user") end):name("user")
+--- app:url_for("user", {id = 7}) --> "/users/7"
+--- ```
+---@param name string the name, unique in the application
+---@return std.http.route route the same route, for chaining
 function Route:name(name)
   if type(name) ~= "string" or name == "" then bad("name", "a name expected") end
   self.route.name = name
@@ -313,40 +368,126 @@ local function method_adder(method)
   end
 end
 
----Adds a GET route (it answers HEAD too): `app:get(path, [middlewares…,] handler)`.
+--- Adds a route for `GET`, which answers `HEAD` too.
 ---
----```lua
----# local app, users = server.app(), {}
----# local test, http = require("@std.test"), require("@std.http")
----# app:post("/users", function(c) return c:status(http.status.created):json({}) end)
----app:get("/users/:id<int>", function(c) return c:json(users[c:param_int("id")]) end)
----```
+--- The arguments are the path, then any middlewares, then the handler. A path
+--- can hold parameters such as `:id`, and `<int>` after one accepts whole
+--- numbers only.
+---
+--- # Examples
+---
+--- ```lua
+--- local server = require("@std.http.server")
+--- local app = server.app()
+--- app:get("/users/:id<int>", function(c) return c:text("user " .. c:param_int("id")) end)
+--- app:test({method = "GET", path = "/users/7"}).body_text --> "user 7"
+--- ```
 ---@type fun(self: std.http.app, path: string, ...: function): std.http.route
 App.get = method_adder("GET")
+--- Adds a route for `POST`.
+---
+--- # Examples
+---
+--- ```lua
+--- local server = require("@std.http.server")
+--- local app = server.app()
+--- app:post("/users", function(c) return c:status(201):json({id = 1}) end)
+--- app:test({method = "POST", path = "/users"}).status --> 201
+--- ```
 ---@type fun(self: std.http.app, path: string, ...: function): std.http.route
 App.post = method_adder("POST")
+--- Adds a route for `PUT`.
+---
+--- # Examples
+---
+--- ```lua
+--- local server = require("@std.http.server")
+--- local app = server.app()
+--- app:put("/users/:id<int>", function(c) return c:text("updated") end)
+--- app:test({method = "PUT", path = "/users/1"}).body_text --> "updated"
+--- ```
 ---@type fun(self: std.http.app, path: string, ...: function): std.http.route
 App.put = method_adder("PUT")
+--- Adds a route for `PATCH`.
+---
+--- # Examples
+---
+--- ```lua
+--- local server = require("@std.http.server")
+--- local app = server.app()
+--- app:patch("/users/:id<int>", function(c) return c:text("patched") end)
+--- app:test({method = "PATCH", path = "/users/1"}).body_text --> "patched"
+--- ```
 ---@type fun(self: std.http.app, path: string, ...: function): std.http.route
 App.patch = method_adder("PATCH")
+--- Adds a route for `DELETE`.
+---
+--- # Examples
+---
+--- ```lua
+--- local server = require("@std.http.server")
+--- local app = server.app()
+--- app:delete("/users/:id<int>", function(c) return c:status(204):text("") end)
+--- app:test({method = "DELETE", path = "/users/1"}).status --> 204
+--- ```
 ---@type fun(self: std.http.app, path: string, ...: function): std.http.route
 App.delete = method_adder("DELETE")
+--- Adds a route for `HEAD` only: a `GET` route answers `HEAD` too.
+---
+--- # Examples
+---
+--- ```lua
+--- local server = require("@std.http.server")
+--- local app = server.app()
+--- app:head("/ping", function(c) return c:status(200):text("") end)
+--- app:test({method = "HEAD", path = "/ping"}).status --> 200
+--- ```
 ---@type fun(self: std.http.app, path: string, ...: function): std.http.route
 App.head = method_adder("HEAD")
+--- Adds a route for `OPTIONS`, such as a CORS preflight.
+---
+--- # Examples
+---
+--- ```lua
+--- local server = require("@std.http.server")
+--- local app = server.app()
+--- app:options("/users", function(c) return c:status(204):text("") end)
+--- app:test({method = "OPTIONS", path = "/users"}).status --> 204
+--- ```
 ---@type fun(self: std.http.app, path: string, ...: function): std.http.route
 App.options = method_adder("OPTIONS")
 
----A route for every method.
----@param path string
----@return std.http.route
+--- Adds a route for every method.
+---
+--- # Examples
+---
+--- ```lua
+--- local app = require("@std.http.server").app()
+--- app:all("/ping", function(c) return c:text("pong") end)
+--- app:test({method = "DELETE", path = "/ping"}).body_text --> "pong"
+--- ```
+---@param path string the path, such as `/ping`
+---@return std.http.route route the route, for [`Route:name`]
 function App:all(path, ...)
   return add(self, { "ALL" }, path, check_handlers("all", ...), "all")
 end
 
----A route for some methods: `app:add({"GET", "POST"}, path, handler)`.
----@param methods string[]
----@param path string
----@return std.http.route
+--- Adds a route for some methods.
+---
+--- # Examples
+---
+--- ```lua
+--- local app = require("@std.http.server").app()
+--- app:add({"GET", "POST"}, "/items", function(c) return c:text("items") end)
+--- app:test({method = "POST", path = "/items"}).body_text --> "items"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `methods` is not a list of upper-case method names.
+---@param methods string[] the methods, such as `{"GET", "POST"}`
+---@param path string the path
+---@return std.http.route route the route, for [`Route:name`]
 function App:add(methods, path, ...)
   if type(methods) ~= "table" or #methods == 0 then bad("add", "a list of methods expected") end
   for _, m in ipairs(methods) do
@@ -358,8 +499,19 @@ function App:add(methods, path, ...)
   return add(self, methods, path, check_handlers("add", ...), "add")
 end
 
----Routes on one path, chained: `app:route("/events"):get(list):post(create)`.
----@param path string
+--- Returns a route on one path, to add methods to by chaining.
+---
+--- # Examples
+---
+--- ```lua
+--- local app = require("@std.http.server").app()
+--- local http = require("@std.http")
+--- app:route("/events")
+---   :get(function(c) return c:text("list") end)
+---   :post(function(c) return c:status(http.status.created):json({}) end)
+--- app:test({method = "POST", path = "/events"}).status --> 201
+--- ```
+---@param path string the path that the chained methods share
 function App:route(path)
   local app = self
   local chainer = {}
@@ -377,8 +529,21 @@ function App:route(path)
   return chainer
 end
 
----Adds a middleware `function(c, next)` for every request, or for those
----under `prefix`: `app:use(mw)`, `app:use("/api", mw)`.
+--- Adds a middleware for every request, or for the requests under a prefix.
+---
+--- A middleware is a function `function(c, next)`. Without a prefix it runs for
+--- every request. With one, such as `/api`, it runs for the paths under it.
+---
+--- # Examples
+---
+--- ```lua
+--- local app = require("@std.http.server").app()
+--- app:use("/api", function(c, next) return c:status(403):text("closed") end)
+--- app:test({method = "GET", path = "/api/items"}).status --> 403
+--- ```
+---@param prefix? string a path prefix that starts with `/`; every request when nil
+---@param ... function the middlewares, in order
+---@return std.http.app app the application, for chaining
 function App:use(prefix, ...)
   local fns = { ... }
   if type(prefix) == "function" then
@@ -407,7 +572,20 @@ function App:use(prefix, ...)
   return self
 end
 
----Adds a middleware that runs before the router (it may rewrite the path).
+--- Adds a middleware that runs before the router, for every request.
+---
+--- It runs even for a request that no route matches, and it may answer the
+--- request itself.
+---
+--- # Examples
+---
+--- ```lua
+--- local app = require("@std.http.server").app()
+--- app:pre(function(c, next) return c:status(503):text("down") end)
+--- app:test({method = "GET", path = "/anything"}).status --> 503
+--- ```
+---@param ... function the middlewares, in order
+---@return std.http.app app the application, for chaining
 function App:pre(...)
   for _, fn in ipairs({ ... }) do
     if type(fn) ~= "function" then bad("pre", "middlewares are functions(c, next)") end
@@ -416,17 +594,39 @@ function App:pre(...)
   return self
 end
 
----The handler of requests no route matches (404 by default).
----@param fn fun(c: std.http.context): std.http.response_value
+--- Sets the handler of the requests that no route matches. The default answers 404.
+---
+--- # Examples
+---
+--- ```lua
+--- local app = require("@std.http.server").app()
+--- app:not_found(function(c) return c:status(404):text("no such page") end)
+--- app:test({method = "GET", path = "/nowhere"}).body_text --> "no such page"
+--- ```
+---@param fn fun(c: std.http.context): std.http.response_value the handler
+---@return std.http.app app the application, for chaining
 function App:not_found(fn)
   if type(fn) ~= "function" then bad("not_found", "a handler expected") end
   self.not_found_handler = fn
   return self
 end
 
----The function that turns errors into responses: `fn(c, err)`, `err` an
----HTTP error (a bug becomes a 500 error, its cause logged).
----@param fn fun(c: std.http.context, err: std.http.error_value): std.http.response_value
+--- Sets the function that turns errors into responses.
+---
+--- It is called as `fn(c, err)`, where `err` is an HTTP error. A bug in a
+--- handler becomes a 500 error, and its cause is logged.
+---
+--- # Examples
+---
+--- ```lua
+--- local app = require("@std.http.server").app()
+--- local http = require("@std.http")
+--- app:on_error(function(c, err) return c:status(err.status):text(err.message) end)
+--- app:get("/fail", function(c) return http.error.bad_request("no good") end)
+--- app:test({method = "GET", path = "/fail"}).body_text --> "no good"
+--- ```
+---@param fn fun(c: std.http.context, err: std.http.error_value): std.http.response_value the function that answers an error
+---@return std.http.app app the application, for chaining
 function App:on_error(fn)
   if type(fn) ~= "function" then bad("on_error", "a function expected") end
   self.error_handler = fn
@@ -435,8 +635,22 @@ end
 
 local EVENTS = { route = true, listen = true, shutdown = true, pre_shutdown = true, worker = true, mount = true }
 
----Runs `fn` on an event: "route" (each route added), "listen", "pre_shutdown",
----"shutdown", "worker", "mount".
+--- Runs `fn` when an event happens: `"route"` when a route is added, `"listen"`,
+--- `"pre_shutdown"`, `"shutdown"`, `"worker"` and `"mount"`.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local app = require("@std.http.server").app()
+--- app:on("shutdown", function() print("bye") end)
+--- ```
+---
+--- # Raises
+---
+--- Raises if `event` is not one of the names above.
+---@param event "route"|"listen"|"pre_shutdown"|"shutdown"|"worker"|"mount" the event to hook
+---@param fn function the function to run
+---@return std.http.app app the application, for chaining
 function App:on(event, fn)
   if not EVENTS[event] then bad("on", ("unknown event %q"):format(tostring(event))) end
   if type(fn) ~= "function" then bad("on", "a function expected") end
@@ -446,7 +660,24 @@ function App:on(event, fn)
   return self
 end
 
----Adds a route constraint: `fn(value, arg)` is true when it holds.
+--- Adds a route constraint, which a path parameter uses as in `:n<even>`.
+---
+--- The function `fn(value, arg)` is true when the parameter's value holds the
+--- constraint. `arg` is the argument given in the path, if any. A path whose
+--- value fails the constraint matches no route.
+---
+--- # Examples
+---
+--- ```lua
+--- local app = require("@std.http.server").app()
+--- app:constraint("even", function(value) return tonumber(value) % 2 == 0 end)
+--- app:get("/n/:v<even>", function(c) return c:text("even") end)
+--- app:test({method = "GET", path = "/n/4"}).body_text --> "even"
+--- app:test({method = "GET", path = "/n/3"}).status --> 404
+--- ```
+---@param name string the constraint's name: a letter or an underscore, then word characters
+---@param fn fun(value: string, arg?: string): boolean whether the value holds the constraint
+---@return std.http.app app the application, for chaining
 function App:constraint(name, fn)
   if type(name) ~= "string" or not name:match("^[%a_][%w_]*$") then bad("constraint", "a name expected") end
   if type(fn) ~= "function" then bad("constraint", "a function expected") end
@@ -454,24 +685,55 @@ function App:constraint(name, fn)
   return self
 end
 
----The path of the route named `name`.
----@param name string
----@param params? table
----@param opts? {query?: table}
----@return string
+--- Returns the path of the route with a name, with its parameters filled in.
+---
+--- # Examples
+---
+--- ```lua
+--- local app = require("@std.http.server").app()
+--- app:get("/users/:id", function(c) return c:text("user") end):name("user")
+--- app:url_for("user", {id = 7}) --> "/users/7"
+--- app:url_for("user", {id = 7}, {query = {tab = "posts"}}) --> "/users/7?tab=posts"
+--- ```
+---@param name string the name of the route, from [`Route:name`]
+---@param params? table the path parameters, by name
+---@param opts? {query?: table} the query string to add to the path
+---@return string path the path, with its query
 function App:url_for(name, params, opts)
   return self.router:url_for(name, params, opts)
 end
 
----Every route: `{method, path, name}`, in the order added.
----@return {method: string, path: string, name: string?}[]
+--- Returns every route as `{method, path, name}`, in the order they were added.
+---
+--- # Examples
+---
+--- ```lua
+--- local app = require("@std.http.server").app()
+--- app:get("/a", function(c) return c:text("a") end)
+--- app:post("/b", function(c) return c:text("b") end)
+--- #app:routes() --> 2
+--- app:routes()[2].path --> "/b"
+--- ```
+---@return {method: string, path: string, name: string?}[] routes the routes
 function App:routes()
   local list = {}
   for _, r in ipairs(self.router:routes()) do list[#list + 1] = { method = r.method, path = r.path, name = r.name } end
   return list
 end
 
----Removes the routes on `path` (of `method`, or every one).
+--- Removes the routes on a path: those of one method, or every one of them.
+---
+--- # Examples
+---
+--- ```lua
+--- local app = require("@std.http.server").app()
+--- app:get("/a", function(c) return c:text("a") end)
+--- app:remove_route("/a", "GET")
+--- app:test({method = "GET", path = "/a"}).status --> 404
+--- ```
+---@param path string the path of the routes
+---@param method? string the method to remove, such as `"GET"`; every method when nil
+---@return std.http.app app the application, for chaining
 function App:remove_route(path, method)
   self.router:remove(path, method)
   return self
@@ -510,8 +772,21 @@ local function group_of(app, prefix, before, domain)
   return g
 end
 
----A router under `prefix`, whose routes run its middlewares first:
----`local api = app:group("/api", mw.cors())`, then `api:get(...)`.
+--- Returns a router under a prefix, whose routes run the given middlewares first.
+---
+--- The routes that are added to the router are the application's routes, with
+--- the prefix in their paths.
+---
+--- # Examples
+---
+--- ```lua
+--- local app = require("@std.http.server").app()
+--- local api = app:group("/api", function(c, next) return next() end)
+--- api:get("/items", function(c) return c:text("items") end)
+--- app:test({method = "GET", path = "/api/items"}).body_text --> "items"
+--- ```
+---@param prefix string the path prefix, such as `/api`
+---@param ... function the middlewares, which run before each route of the group
 function App:group(prefix, ...)
   if type(prefix) ~= "string" or prefix:sub(1, 1) ~= "/" then bad("group", "a path prefix expected") end
   prefix = prefix:gsub("/$", "")
@@ -523,15 +798,21 @@ function App:group(prefix, ...)
   return group_of(self, prefix, before)
 end
 
----Serves `other` (an app) under `prefix`: its routes with their paths
----inside it, its middlewares and its errors.
+--- Serves another application under a prefix: its routes, with their paths
+--- inside the prefix, its middlewares and its errors.
 ---
----```lua no-run
----# local app ---@type any
----app:mount("/admin", require("admin"))
----```
----@param prefix string
----@param other std.http.app
+--- # Examples
+---
+--- ```lua
+--- local server = require("@std.http.server")
+--- local admin = server.app()
+--- admin:get("/stats", function(c) return c:text("stats") end)
+--- local app = server.app()
+--- app:mount("/admin", admin)
+--- app:test({method = "GET", path = "/admin/stats"}).body_text --> "stats"
+--- ```
+---@param prefix string the path prefix, such as `/admin`
+---@param other std.http.app the application to serve under the prefix
 function App:mount(prefix, other)
   if type(prefix) ~= "string" or prefix:sub(1, 1) ~= "/" then bad("mount", "a path prefix expected") end
   if getmetatable(other) ~= App or other == self then bad("mount", "another application expected") end
@@ -542,27 +823,32 @@ function App:mount(prefix, other)
   return self
 end
 
----A WebSocket endpoint: `handler(ws)` runs once the handshake is done
----(after the route's middlewares). `opts.protocols` (subprotocols, in the
----server's order), `origins` (a list, "*" or a function; by default only
----this server's own origin, against cross-site WebSocket hijacking),
----`compress` (permessage-deflate), `max` (message bytes; listen's
----`limits.websocket_message_bytes`), `ping` (seconds, 30: a peer silent
----for two pings is gone).
+--- Adds a WebSocket endpoint: `handler(ws)` runs once the handshake is done,
+--- after the route's middlewares.
 ---
----```lua
----# local app, users = server.app(), {}
----# local test, http = require("@std.test"), require("@std.http")
----# app:post("/users", function(c) return c:status(http.status.created):json({}) end)
----app:websocket("/chat", function(ws)
----    local message = ws:receive()
----    while message do ws:send("echo: " .. message) message = ws:receive() end
----end)
----```
----@param path string
----@param handler fun(ws: std.http.websocket)
----@param opts? {protocols?: string[], origins?: string[]|"*"|function, compress?: boolean, max?: integer|string, ping?: number|false}
----@return std.http.route
+--- The options are `protocols` (the subprotocols, in the server's order),
+--- `origins` (a list, `"*"`, or a function; by default only this server's own
+--- origin, against cross-site WebSocket hijacking), `compress`
+--- (permessage-deflate), `max` (the bytes of a message, as listen's
+--- `limits.websocket_message_bytes`) and `ping` (seconds, 30 by default: a peer
+--- silent for two pings is gone).
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local app = require("@std.http.server").app()
+--- app:websocket("/chat", function(ws)
+---   local message = ws:receive()
+---   while message do
+---     ws:send("echo: " .. message)
+---     message = ws:receive()
+---   end
+--- end)
+--- ```
+---@param path string the path of the endpoint
+---@param handler fun(ws: std.http.websocket) the function that talks over the connection
+---@param opts? {protocols?: string[], origins?: string[]|"*"|function, compress?: boolean, max?: integer|string, ping?: number|false} the handshake's options
+---@return std.http.route route the route, for [`Route:name`]
 function App:websocket(path, handler, opts)
   if type(handler) ~= "function" then bad("websocket", "a handler expected") end
   opts = options.check(opts, { protocols = true, origins = true, compress = true, max = true, ping = true }, "websocket")
@@ -595,8 +881,19 @@ function App:websocket(path, handler, opts)
   end }, "websocket")
 end
 
----Routes for hosts like `pattern` (`":tenant.example.com"`): a router
----whose routes match only those hosts; `c:domain_param(name)` reads them.
+--- Returns a router for the hosts that match a pattern, such as
+--- `":tenant.example.com"`: its routes match only those hosts.
+---
+--- A handler reads the part that the pattern names with `c:domain_param(name)`.
+---
+--- # Examples
+---
+--- ```lua
+--- local app = require("@std.http.server").app()
+--- app:domain(":tenant.example.com"):get("/", function(c) return c:text(c:domain_param("tenant")) end)
+--- app:test({method = "GET", path = "/", headers = {Host = "ana.example.com"}}).body_text --> "ana"
+--- ```
+---@param pattern string the host pattern, whose `:name` parts are read by `domain_param`
 function App:domain(pattern)
   local ok, domain = pcall(self.router.domain, self.router, pattern)
   if not ok then bad("domain", (tostring(domain):gsub("^[^:]*:%d+: ", ""))) end
@@ -726,21 +1023,29 @@ local function banner(app, listeners, settings)
   io.stdout:write(table.concat(lines, "\n") .. "\n")
 end
 
----Serves the application until it is shut down (INT, TERM, or
----`app:shutdown()`): true, or `nil, message, code` when it cannot listen.
----`addr`: `":8080"`, `"127.0.0.1:8080"`, `"[::1]:8080"`, `8080`,
----`"unix:/run/app.sock"`, or a list of them. Loads @std.async; can run in
----a task.
+--- Serves the application over the network, until it is shut down.
 ---
----```lua no-run
----# local app ---@type any
----assert(app:listen(":8080", {timeouts = {idle = 30}}))
----```
----@param addr string|integer|(string|integer)[]
----@param opts? table
----@return true?
----@return string?
----@return string?
+--- It returns when the program receives INT or TERM, or when [`App:shutdown`]
+--- is called. The address is `":8080"`, `"127.0.0.1:8080"`, `"[::1]:8080"`,
+--- `8080`, `"unix:/run/app.sock"`, or a list of them. Loads [`@std.async`], and
+--- can run in a task.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local app = require("@std.http.server").app()
+--- assert(app:listen(":8080", {timeouts = {idle = 30}}))
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the application cannot listen, such as
+--- when the port is taken.
+---@param addr string|integer|(string|integer)[] the address, or a list of addresses
+---@param opts? table the server's settings: timeouts, limits, TLS and the rest
+---@return true? done `true` when the application has stopped
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function App:listen(addr, opts)
   if self.serving then error("http: the application is already listening", 2) end
   local list = type(addr) == "table" and addr or { addr }
@@ -780,6 +1085,7 @@ function App:listen(addr, opts)
   if not listeners then return nil, ("http.listen: %s"):format(message), code end
   if settings.workers ~= 1 and not worker_id then
     -- The supervisor: it serves nothing itself.
+    ---@private
     self.serving = settings
     settings.listeners = listeners
     local info = { addresses = {}, tls = settings.tls ~= nil, workers = settings.workers }
@@ -791,6 +1097,7 @@ function App:listen(addr, opts)
       banner(self, listeners, settings)
       run_hooks(self, "listen", info)
     end)
+    ---@private
     self.serving = nil
     run_hooks(self, "shutdown")
     return ok
@@ -798,6 +1105,7 @@ function App:listen(addr, opts)
   listeners, message, code = serve.secure(listeners, settings)
   if not listeners then return nil, ("http.listen: %s"):format(message), code end
   if worker_id then run_hooks(self, "worker", { id = worker_id }) end
+  ---@private
   self.serving = settings
   settings.listeners = listeners
   settings.done = async.event()
@@ -826,10 +1134,18 @@ function App:listen(addr, opts)
   return true
 end
 
----Stops serving: no new connections, the running requests finish (for
----`timeout` seconds at most; `listen`'s `shutdown_timeout` by default), idle
----connections close; then `listen` returns.
----@param timeout? number
+--- Stops serving: no new connections are taken, and [`App:listen`] returns.
+---
+--- The running requests finish, for `timeout` seconds at most (`listen`'s
+--- `shutdown_timeout` by default). The idle connections close.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local app ---@type std.http.app
+--- app:shutdown(5)
+--- ```
+---@param timeout? number the seconds the running requests may take to finish
 function App:shutdown(timeout)
   local settings = self.serving
   if settings and settings.stop_workers then
@@ -851,6 +1167,7 @@ function App:shutdown(timeout)
   for _, name in ipairs({ "INT", "TERM" }) do
     if settings[name] and not settings[name]:done() then settings[name]:cancel() end
   end
+  ---@private
   self.serving = nil
   run_hooks(self, "shutdown")
   settings.done:set()
@@ -870,15 +1187,27 @@ local APP = {
   stream_request_body = true,
 }
 
----An application.
+--- Returns a new application.
 ---
----```lua no-run
----local app = server.app()
----app:get("/", function(c) return c:text("hello, luna") end)
----assert(app:listen(":8080"))
----```
----@param opts? {name?: string, server_header?: boolean, strict_routing?: boolean, case_sensitive?: boolean, methods?: string[], body_limit?: integer|string, secret?: string, views?: string|table, layout?: string, helpers?: table, stream_request_body?: boolean}
----@return std.http.app
+--- The options set its behavior: its name, its routing (`strict_routing`,
+--- `case_sensitive`), the allowed `methods`, the `body_limit` (4 MiB by
+--- default), the `secret` and the rest.
+---
+--- # Examples
+---
+--- ```lua
+--- local server = require("@std.http.server")
+--- local app = server.app()
+--- app:get("/", function(c) return c:text("hello, luna") end)
+--- app:test({method = "GET", path = "/"}).body_text --> "hello, luna"
+--- ```
+---
+--- ```lua no-run
+--- local app = require("@std.http.server").app()
+--- assert(app:listen(":8080"))
+--- ```
+---@param opts? {name?: string, server_header?: boolean, strict_routing?: boolean, case_sensitive?: boolean, methods?: string[], body_limit?: integer|string, secret?: string, views?: string|table, layout?: string, helpers?: table, stream_request_body?: boolean} the application's options, such as `body_limit`
+---@return std.http.app app the new application
 function M.app(opts)
   opts = options.check(opts, APP, "server.app")
   local app = setmetatable({
@@ -898,11 +1227,24 @@ function M.app(opts)
   return app
 end
 
----An application that answers each request with the app of its host:
----exact names, `"*.example.com"` (any subdomain), `"*"` (the rest; without
----it, 421). Listen with it, or test it.
----@param hosts table<string, std.http.app>
----@return std.http.app
+--- Returns an application that answers each request with the application of its host.
+---
+--- The keys of `hosts` are exact names, `"*.example.com"` (any subdomain), or
+--- `"*"` for the rest. Without `"*"`, a request for another host gets 421, the
+--- misdirected request code. Listen with the application, or test it.
+---
+--- # Examples
+---
+--- ```lua
+--- local server = require("@std.http.server")
+--- local api, site = server.app(), server.app()
+--- api:get("/", function(c) return c:text("api") end)
+--- site:get("/", function(c) return c:text("site") end)
+--- local both = server.hosts({["api.example.com"] = api, ["*"] = site})
+--- both:test({method = "GET", path = "/", headers = {Host = "api.example.com"}}).body_text --> "api"
+--- ```
+---@param hosts table<string, std.http.app> the application of each host name
+---@return std.http.app app the application that serves the hosts
 function M.hosts(hosts)
   if type(hosts) ~= "table" then bad("hosts", "a table of host = app expected") end
   local dispatcher = M.app()
@@ -923,19 +1265,28 @@ function M.hosts(hosts)
   return dispatcher
 end
 
----Serves virtual hosts (`server.hosts(hosts)`) on `addr` until shut down.
+--- Serves virtual hosts on an address, until the application is shut down.
 ---
----```lua no-run
----# local api ---@type any
----# local site ---@type any
----server.serve(":8080", {["api.example.com"] = api, ["*"] = site})
----```
----@param addr string|integer|(string|integer)[]
----@param hosts table<string, std.http.app>
----@param opts? table listen's options
----@return true?
----@return string?
----@return string?
+--- It is [`hosts`] with [`App:listen`] in one call, and it returns like `listen`.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local api ---@type std.http.app
+--- # local site ---@type std.http.app
+--- assert(server.serve(":8080", {["api.example.com"] = api, ["*"] = site}))
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the address cannot be listened on, as
+--- [`App:listen`] reports it.
+---@param addr string|integer|(string|integer)[] the address, or a list of addresses
+---@param hosts table<string, std.http.app> the application of each host name
+---@param opts? table the options of `listen`
+---@return true? done `true` when the server has stopped
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
 function M.serve(addr, hosts, opts)
   return M.hosts(hosts):listen(addr, opts)
 end
@@ -943,20 +1294,62 @@ end
 -- app:test --------------------------------------------------------------------------
 
 ---A response of `app:test`.
+--- The response of [`App:test`]: the status, the headers and the body.
+---
+--- # Examples
+---
+--- ```lua
+--- local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:text("ok") end)
+--- local res = app:test({method = "GET", path = "/"})
+--- res.status --> 200
+--- res.body_text --> "ok"
+--- ```
 ---@class std.http.test_response
----@field status integer
----@field headers std.http.headers
----@field body_text string
+---@field status integer the status code
+---@field headers std.http.headers the response headers
+---@field body_text string the body, as text
 local TestResponse = {}
 TestResponse.__index = TestResponse
 
----The body. @return string
+--- Returns the body, as bytes.
+---
+--- # Examples
+---
+--- ```lua
+--- local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:text("ok") end)
+--- app:test({method = "GET", path = "/"}):body() --> "ok"
+--- ```
+---@return string body the body
 function TestResponse:body() return self.body_text end
 
----The body as text. @return string
+--- Returns the body as text.
+---
+--- # Examples
+---
+--- ```lua
+--- local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:text("ok") end)
+--- app:test({method = "GET", path = "/"}):text() --> "ok"
+--- ```
+---@return string text the body, as text
 function TestResponse:text() return self.body_text end
 
----The body decoded as JSON (raises if it is not). @return any
+--- Returns the body decoded as JSON.
+---
+--- # Examples
+---
+--- ```lua
+--- local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:json({ok = true}) end)
+--- app:test({method = "GET", path = "/"}):json().ok --> true
+--- ```
+---
+--- # Raises
+---
+--- Raises if the body is not JSON.
+---@return any value the decoded body
 function TestResponse:json()
   local value, message = require("@std.json").decode(self.body_text)
   if message then error("http: the response is not JSON: " .. message, 2) end

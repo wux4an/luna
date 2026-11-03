@@ -1,6 +1,39 @@
--- @std.archive.tar: tar archives, POSIX ustar and pax, GNU's long names
--- and base-256 numbers read; plain, gzip or zstd; over a path, a string or
--- any stream (internals/specs/std-archive.md).
+-- Reads and writes tar archives: POSIX ustar and pax, with GNU's long names
+-- read. An archive is plain, gzip or zstd compressed, and it comes from a path,
+-- a string or any stream.
+--
+-- [`reader`] and [`open`] give the entries one after the other; [`writer`]
+-- writes them. [`extract`] and [`list`] handle a whole archive at once. Errors
+-- are returned as `nil, message, code`: a damaged archive is `invalid` or
+-- `truncated`, and a feature this module does not read is `unsupported`.
+--
+-- # Examples
+--
+-- ```lua
+-- local mem = assert(tar.writer())
+-- assert(mem:add("hello.txt", "Hello\n"))
+-- local r = assert(tar.reader(assert(mem:finish())))
+-- local entry = assert(r:next())
+-- entry.name --> "hello.txt"
+-- entry:read_all() --> "Hello\n"
+-- ```
+--
+-- # Topics
+--
+-- ## Reading
+-- - [`reader`]
+-- - [`open`]
+--
+-- ## Writing
+-- - [`writer`]
+--
+-- ## Whole archives
+-- - [`extract`]
+-- - [`list`]
+
+-- Developer notes: a Lua module over @std.compress (gzip, zstd), @std.fs and
+-- the internal parts of @std.archive (internals/specs/std-archive.md).
+
 local extract = require("@std.archive.internal.extract")
 local output = require("@std.archive.internal.output")
 local source = require("@std.archive.internal.source")
@@ -48,22 +81,51 @@ local function mode_string(mode) return ("%03o"):format(mode % 4096) end
 
 -- Reading ----------------------------------------------------------------------------
 
----An entry of an archive.
+--- An entry of an archive: a file, a directory, a link, or another kind.
+---
+--- # Examples
+---
+--- ```lua
+--- local mem = assert(tar.writer())
+--- assert(mem:add("hello.txt", "Hello\n"))
+--- local entry = assert(tar.reader(assert(mem:finish())):next())
+--- entry.name --> "hello.txt"
+--- entry.kind --> "file"
+--- entry.size --> 6
+--- ```
+---
+--- # Notes
+---
+--- - Read its data with `read` or `read_all` before the reader moves on.
 ---@class std.archive.entry
----@field name string the path inside the archive (a directory's ends with "/")
----@field kind "file"|"dir"|"symlink"|"hardlink"|"other"
----@field size integer the data's size (0 but for files)
----@field mode string the permission bits, as @std.fs ("644")
----@field mtime integer seconds since the epoch (UTC)
----@field link string? a link's target
----@field err string? set on the item `entries()` yields for a failure
----@field code string? its code
+---@field name string the path inside the archive; a directory's ends with `/`
+---@field kind "file"|"dir"|"symlink"|"hardlink"|"other" what the entry is
+---@field size integer the size of its data in bytes (0 but for a file)
+---@field mode string the permission bits, such as `"644"`
+---@field mtime integer the time in seconds since the epoch (UTC)
+---@field link string? the target of a link
+---@field err string? the message of a failure: set on the item that `entries` yields for it
+---@field code string? the stable code of a failure
 ---@field package _state table
 ---@field package _reader std.archive.tar.reader
 local Entry = {}
 Entry.__index = Entry
 
----A tar reader: entries one after the other.
+--- A reader of tar entries, one after the other, from [`reader`] or [`open`].
+---
+--- # Examples
+---
+--- ```lua
+--- local mem = assert(tar.writer())
+--- assert(mem:add("a.txt", "a"))
+--- local r = assert(tar.reader(assert(mem:finish())))
+--- r:next().name --> "a.txt"
+--- r:close()
+--- ```
+---
+--- # Notes
+---
+--- - [`next`] moves past the data that was not read.
 ---@class std.archive.tar.reader
 ---@field package src std.archive.source
 ---@field package file std.fs.file?
@@ -204,18 +266,43 @@ local function checksum_ok(block)
   return stored == unsigned or stored == signed
 end
 
----The next entry, `nil` at the end of the archive, or `nil, message,
----code`. What was left of the previous entry's data is skipped.
+--- Returns the next entry, or `nil` at the end of the archive.
 ---
----```lua no-run
----# local r ---@type any
----while true do
----    local entry = assert(r:next())    -- (nil at the end: assert would raise; check first)
----end
----```
----@return std.archive.entry|nil entry
----@return string? message
----@return string? code
+--- Read the data of an entry, with `read` or `read_all`, before the next call:
+--- the reader moves past what is not read. A directory's name ends with `/`,
+--- and a link has its target in `link`.
+---
+--- # Examples
+---
+--- ```lua
+--- local mem = assert(tar.writer())
+--- assert(mem:add("a.txt", "a"))
+--- assert(mem:add("b.txt", "bb"))
+--- local r = assert(tar.reader(assert(mem:finish())))
+--- r:next().name --> "a.txt"
+--- r:next().size --> 2
+--- r:next() --> nil
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the archive is damaged:
+---
+--- - `invalid`: a header has a wrong checksum, a size is negative, an entry has
+---   no name, or extended headers have no entry after them.
+--- - `truncated`: the data ends before the end of the archive, or inside an entry.
+--- - `too_long`: an entry or a header is past `max`, or there are more headers
+---   than `entries`.
+--- - `unsupported`: a sparse file, a multi-volume entry, or bzip2 or xz compression.
+---
+--- ```lua
+--- local r = assert(tar.reader(("x"):rep(600)))
+--- local entry, message, code = r:next()
+--- code --> "invalid"
+--- ```
+---@return std.archive.entry|nil entry the next entry, or nil at the end
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function Reader:next()
   if self.failure then return nil, self.failure[1], self.failure[2] end
   if self.finished then return nil end
@@ -318,22 +405,29 @@ function Reader:next()
   end
 end
 
----The entries, one per loop (outside a task; in a task call `next`). A
----failure is yielded as an entry carrying `err` and `code`, then the loop
----ends.
+--- Returns an iterator over the entries; a failure is its last item.
 ---
----```lua
----# local tar = require("@std.archive.tar")
----# local mem = assert(tar.writer())
----# mem:add("hello.txt", "Hello\n")
----# local res = assert(mem:finish())
----# local r = assert(tar.reader(res))
----for entry in r:entries() do
----    if entry.err then error(entry.err) end
----    print(entry.name, entry.size)
----end
----```
----@return fun(): std.archive.entry?
+--- Each call of the iterator gives an entry. A failure is given as an entry
+--- with `err` and `code` set, and then the iteration ends.
+---
+--- # Examples
+---
+--- ```lua
+--- local mem = assert(tar.writer())
+--- assert(mem:add("a.txt", "a"))
+--- assert(mem:add("b.txt", "bb"))
+--- local names = {}
+--- for entry in assert(tar.reader(assert(mem:finish()))):entries() do
+---   names[#names + 1] = entry.name
+--- end
+--- names --> {"a.txt", "b.txt"}
+--- ```
+---
+--- # Notes
+---
+--- - In a task that reads a stream, use [`next`]: a `for` loop cannot wait
+---   inside a task.
+---@return fun(): std.archive.entry? iterator the next entry, or nil at the end
 function Reader:entries()
   local done = false
   return function()
@@ -346,8 +440,21 @@ function Reader:entries()
   end
 end
 
----Closes the file the reader opened (`tar.open`); a stream given to
----`tar.reader` is the caller's to close.
+--- Closes the file that [`open`] opened. A reader of [`reader`] has no file of
+--- its own, so this does nothing for it.
+---
+--- Closing a reader twice does nothing.
+---
+--- # Examples
+---
+--- ```lua
+--- local w = assert(tar.writer("close.tar"))
+--- assert(w:add("x.txt", "x"))
+--- assert(w:finish())
+--- local r = assert(tar.open("close.tar"))
+--- r:next().name --> "x.txt"
+--- r:close()
+--- ```
 function Reader:close()
   if self.file then
     self.file:close()
@@ -362,12 +469,34 @@ local function check_entry(self, func)
   return state
 end
 
----Up to `n` bytes of the entry's data, `nil` at its end, or `nil, message,
----code`.
----@param n integer
----@return string?
----@return string? message
----@return string? code
+--- Returns up to `n` bytes of the entry's data, or `nil` at its end.
+---
+--- Only the current entry can be read. Once the reader has moved on, a read of
+--- the entry raises.
+---
+--- # Examples
+---
+--- ```lua
+--- local mem = assert(tar.writer())
+--- assert(mem:add("a.txt", "Hello\n"))
+--- local entry = assert(tar.reader(assert(mem:finish())):next())
+--- entry:read(3) --> "Hel"
+--- entry:read(100) --> "lo\n"
+--- entry:read(1) --> nil
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the archive is damaged, with the codes of
+--- [`next`]. Data that ends early is `truncated`.
+---
+--- # Raises
+---
+--- Raises if `n` is not a positive integer, or if the reader moved past this entry.
+---@param n integer the most bytes to return
+---@return string? data the data, or nil at the end of the entry
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function Entry:read(n)
   local state = check_entry(self, "read")
   if type(n) ~= "number" or n < 1 or n % 1 ~= 0 then error("archive.tar: entry:read: a positive size expected", 2) end
@@ -383,12 +512,33 @@ function Entry:read(n)
   return piece
 end
 
----The entry's whole data, at most `opts.max` bytes (64 MiB; `false`: no
----limit), or `nil, message, code`.
----@param opts? {max?: integer|false}
----@return string?
----@return string? message
----@return string? code
+--- Returns the whole data of the entry, at most `opts.max` bytes.
+---
+--- The default limit is 64 MiB. An entry bigger than the limit is `too_long`
+--- before any of its data is read. `max = false` removes the limit.
+---
+--- # Examples
+---
+--- ```lua
+--- local mem = assert(tar.writer())
+--- assert(mem:add("a.txt", "Hello\n"))
+--- local entry = assert(tar.reader(assert(mem:finish())):next())
+--- entry:read_all() --> "Hello\n"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`: `too_long` for an entry bigger than the limit,
+--- and the codes of [`next`] for damaged data.
+---
+--- # Raises
+---
+--- Raises if the reader moved past this entry, or if `opts` is not a table with
+--- a valid `max`.
+---@param opts? {max?: integer|false} the most bytes to read; 64 MiB by default
+---@return string? data the whole data
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function Entry:read_all(opts)
   check_entry(self, "read_all")
   opts = options(opts, { max = true }, "entry:read_all")
@@ -455,26 +605,34 @@ local function new_reader(src, file, opts, func)
   return self
 end
 
----A reader of `data`: an archive's bytes, or any object with `read(n)`
----(a file, a connection, an HTTP body). Compression (gzip, zstd) is
----detected from the first bytes unless `opts.compression` says.
+--- Returns a reader of tar `data`: an archive's bytes, or a stream.
 ---
----```lua
----# local tar = require("@std.archive.tar")
----# local mem = assert(tar.writer())
----# mem:add("hello.txt", "Hello\n")
----# local res = assert(mem:finish())
----# local r = assert(tar.reader(res))
----local r = assert(tar.reader(res))   -- a streamed HTTP response
----while true do
----    local entry, err = r:next()
----    if not entry then assert(not err, err) break end
----    print(entry.name)
----end
----```
----@param data string|{read: fun(self: any, n: integer): string?, string?, string?}
----@param opts? {compression?: "gzip"|"zstd"|"none", max?: integer|false, entries?: integer|false}
----@return std.archive.tar.reader
+--- A stream is any object whose `read(n)` gives the next text, and `nil` at the
+--- end. It is read as it comes, and the caller closes it. Gzip and zstd
+--- compression are found from the first bytes, unless `opts.compression` says
+--- `"none"`, `"gzip"` or `"zstd"`.
+---
+--- # Examples
+---
+--- ```lua
+--- local mem = assert(tar.writer(nil, { compression = "gzip" }))
+--- assert(mem:add("hello.txt", "Hello\n"))
+--- local r = tar.reader(assert(mem:finish()))
+--- r:next().name --> "hello.txt"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `data` is neither a string nor an object with `read`.
+---
+--- # Notes
+---
+--- - This call does not fail on a damaged archive: [`next`] gives the error.
+--- - A reader reads at most 1 GiB of data and 100 000 headers, unless `opts.max`
+---   or `opts.entries` says otherwise.
+---@param data string|{read: fun(self: any, n: integer): string?, string?, string?} the archive's bytes, or a stream
+---@param opts? {compression?: "gzip"|"zstd"|"none", max?: integer|false, entries?: integer|false} `compression` (found from the bytes by default); `max` and `entries` are limits, `false` for none
+---@return std.archive.tar.reader reader the reader
 function tar.reader(data, opts)
   local src
   if type(data) == "string" then
@@ -487,18 +645,36 @@ function tar.reader(data, opts)
   return new_reader(src, nil, opts, "reader")
 end
 
----A reader of the archive at `path`, or `nil, message, code`.
+--- Returns a reader of the tar archive at `path`, or `nil, message, code`.
 ---
----```lua no-run
----local r = assert(tar.open("release.tar.gz"))
----for entry in r:entries() do print(entry.name) end
----r:close()
----```
----@param path string
----@param opts? {compression?: "gzip"|"zstd"|"none", max?: integer|false, entries?: integer|false}
----@return std.archive.tar.reader|nil
----@return string? message
----@return string? code
+--- The file is opened now. The reader's `close` closes it. Compression and
+--- limits are those of [`reader`].
+---
+--- # Examples
+---
+--- ```lua
+--- local w = assert(tar.writer("notes.tar"))
+--- assert(w:add("notes.txt", "Hello\n"))
+--- assert(w:finish())
+--- local r = assert(tar.open("notes.tar"))
+--- r:next().name --> "notes.txt"
+--- r:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the file cannot be opened: `not_found` for a
+--- missing file, and `permission` for one that cannot be read, as [`@std.fs`]
+--- gives them.
+---
+--- # Raises
+---
+--- Raises if `path` is not a string.
+---@param path string the archive's path
+---@param opts? {compression?: "gzip"|"zstd"|"none", max?: integer|false, entries?: integer|false} as in [`reader`]
+---@return std.archive.tar.reader|nil reader the reader, or nil when the file cannot be opened
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function tar.open(path, opts)
   if type(path) ~= "string" then
     error(("bad argument #1 to 'archive.tar.open' (string expected, got %s)"):format(type(path)), 2)
@@ -561,7 +737,15 @@ end
 
 local function padding(size) return ("\0"):rep((BLOCK - size % BLOCK) % BLOCK) end
 
----A tar writer: entries one after the other, then `finish`.
+--- A writer of tar entries, from [`writer`]: one `add` call for each entry.
+---
+--- # Examples
+---
+--- ```lua
+--- local mem = assert(tar.writer())
+--- assert(mem:add("hello.txt", "Hello\n"))
+--- local bytes = assert(mem:finish())
+--- ```
 ---@class std.archive.tar.writer
 ---@field package out std.archive.output
 ---@field package written integer
@@ -658,23 +842,48 @@ end
 
 local ADD = { mode = true, mtime = true, size = true }
 
----Adds a file named `name` holding `data`: a string, or any object with
----`read(n)` giving exactly `opts.size` bytes (a tar header comes before
----its data). Options: `mode` (`"644"`), `mtime` (now). true, or nil,
----message, code.
+--- Adds a file named `name` with `data`: a string, or a stream of `opts.size` bytes.
 ---
----```lua no-run
----# local w ---@type any
----# local fs ---@type any
----w:add("hello.txt", "Hello\n", {mode = "644", mtime = 0})
----w:add("big.iso", assert(fs.open("big.iso")), {size = 734003200})
----```
----@param name string
----@param data string|{read: fun(self: any, n: integer): string?, string?, string?}
----@param opts? {mode?: string|integer, mtime?: number, size?: integer}
----@return true|nil
----@return string? message
----@return string? code
+--- A tar header comes before the data, so a stream needs its `size`. The
+--- options are `mode` (`"644"` by default) and `mtime` (now by default).
+---
+--- # Examples
+---
+--- ```lua
+--- local mem = assert(tar.writer())
+--- assert(mem:add("hello.txt", "Hello\n", { mode = "644", mtime = 0 }))
+--- ```
+---
+--- A stream, with its size:
+---
+--- ```lua
+--- local sent = false
+--- local stream = { read = function(_, n)
+---   if sent then return nil end
+---   sent = true
+---   return "Hi"
+--- end }
+--- local mem = assert(tar.writer())
+--- assert(mem:add("hi.txt", stream, { size = 2 }))
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the output fails, for example `no_space`, or
+--- when a stream gives other than `size` bytes (`invalid`). After an error the
+--- writer is abandoned.
+---
+--- # Raises
+---
+--- Raises if the writer is finished, if `name` is not a valid name (absolute, a
+--- `..` component, or a NUL), if `data` is neither a string nor a stream, if a
+--- stream has no `size`, or if an option is unknown or wrong.
+---@param name string the path inside the archive, relative and with `/`
+---@param data string|{read: fun(self: any, n: integer): string?, string?, string?} the data, or a stream
+---@param opts? {mode?: string|integer, mtime?: number, size?: integer} `size` is required for a stream
+---@return true|nil done true when the entry is added
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function Writer:add(name, data, opts)
   check_open(self, "add")
   name = output.check_name(name, "archive.tar: writer:add", 2)
@@ -701,13 +910,33 @@ end
 
 local META = { mode = true, mtime = true }
 
----Adds a directory (its name gets a "/"). Options: `mode` (`"755"`),
----`mtime` (now).
----@param name string
----@param opts? {mode?: string|integer, mtime?: number}
----@return true|nil
----@return string? message
----@return string? code
+--- Adds a directory. Its name gets a `/`.
+---
+--- The options are `mode` (`"755"` by default) and `mtime` (now by default).
+---
+--- # Examples
+---
+--- ```lua
+--- local mem = assert(tar.writer())
+--- assert(mem:add_dir("docs"))
+--- local entry = assert(tar.reader(assert(mem:finish())):next())
+--- entry.name --> "docs/"
+--- entry.kind --> "dir"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the output fails, for example `no_space`.
+---
+--- # Raises
+---
+--- Raises if the writer is finished, if `name` is not a valid name, or if an option
+--- is unknown or wrong.
+---@param name string the directory's path inside the archive
+---@param opts? {mode?: string|integer, mtime?: number} `mode` (default `"755"`); `mtime` (default now)
+---@return true|nil done true when the entry is added
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function Writer:add_dir(name, opts)
   check_open(self, "add_dir")
   name = output.check_name(name, "archive.tar: writer:add_dir", 2)
@@ -716,13 +945,35 @@ function Writer:add_dir(name, opts)
     mtime_of(opts.mtime, "writer:add_dir"), "")
 end
 
----Adds a symbolic link to `target`. Options: `mtime` (now).
----@param name string
----@param target string
----@param opts? {mode?: string|integer, mtime?: number}
----@return true|nil
----@return string? message
----@return string? code
+--- Adds a symbolic link named `name` that points to `target`.
+---
+--- The target is stored as it is written: it is not checked against the disk.
+--- The options are `mode` (`"777"` by default) and `mtime` (now by default).
+---
+--- # Examples
+---
+--- ```lua
+--- local mem = assert(tar.writer())
+--- assert(mem:add_symlink("latest", "releases/1.2"))
+--- local entry = assert(tar.reader(assert(mem:finish())):next())
+--- entry.kind --> "symlink"
+--- entry.link --> "releases/1.2"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the output fails, for example `no_space`.
+---
+--- # Raises
+---
+--- Raises if the writer is finished, if `name` is not a valid name, if `target` is
+--- empty or has a NUL, or if an option is unknown or wrong.
+---@param name string the link's path inside the archive
+---@param target string the path the link points to, stored as it is written
+---@param opts? {mode?: string|integer, mtime?: number} `mode` (default `"777"`); `mtime` (default now)
+---@return true|nil done true when the entry is added
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function Writer:add_symlink(name, target, opts)
   check_open(self, "add_symlink")
   name = output.check_name(name, "archive.tar: writer:add_symlink", 2)
@@ -736,20 +987,40 @@ end
 
 local ADD_FILE = { mode = true, mtime = true, follow = true }
 
----Adds what is at `path` on disk as `name`: a file (its data, mode and
----time), a directory (the entry only), or a symlink (as a link, or with
----`opts.follow` what it points to). Other kinds are `"invalid"`.
+--- Adds what is at `path` on disk as `name`: a file, a directory or a link.
 ---
----```lua no-run
----# local w ---@type any
----assert(w:add_file("docs/README.md", "README.md"))
----```
----@param name string
----@param path string
----@param opts? {mode?: string|integer, mtime?: number, follow?: boolean}
----@return true|nil
----@return string? message
----@return string? code
+--- A file keeps its data, mode and time. A directory is added as an entry only.
+--- A link is added as a link, or, with `follow`, as the file or directory it
+--- points to. Other kinds, such as devices, FIFOs and sockets, are `invalid`.
+---
+--- # Examples
+---
+--- ```lua
+--- # local fs = require("@std.fs")
+--- assert(fs.write("README.md", "# docs\n"))
+--- local mem = assert(tar.writer())
+--- assert(mem:add_file("docs/README.md", "README.md", { mtime = 0 }))
+--- local entry = assert(tar.reader(assert(mem:finish())):next())
+--- entry.name --> "docs/README.md"
+--- entry.size --> 7
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`: `not_found` when `path` does not exist, `invalid`
+--- for a device, FIFO or socket, and the codes of the file system for a file that
+--- cannot be read.
+---
+--- # Raises
+---
+--- Raises if the writer is finished, if `name` is not a valid name, if `path` is
+--- not a string, or if an option is unknown or wrong.
+---@param name string the name inside the archive
+---@param path string the path on disk
+---@param opts? {mode?: string|integer, mtime?: number, follow?: boolean} `mode` and `mtime` default to the file's own; `follow` stores what a link points to (default `false`)
+---@return true|nil done true when the entry is added
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function Writer:add_file(name, path, opts)
   check_open(self, "add_file")
   output.check_name(name, "archive.tar: writer:add_file", 2)
@@ -778,11 +1049,30 @@ function Writer:add_file(name, path, opts)
   return ok, message, code
 end
 
----Ends the archive (two zero blocks, padded to 10240 bytes): true for a
----path or a stream, the bytes for memory; or nil, message, code.
----@return true|string|nil
----@return string? message
----@return string? code
+--- Ends the archive, and returns its bytes for memory, or `true` for a path or a stream.
+---
+--- The end is two zero blocks, padded to 10240 bytes as POSIX asks. A path's
+--- temporary file is renamed to the path now.
+---
+--- # Examples
+---
+--- ```lua
+--- local mem = assert(tar.writer())
+--- assert(mem:add("hello.txt", "Hello\n"))
+--- local bytes = assert(mem:finish())
+--- #bytes % 10240 --> 0
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the output fails, for example `no_space`.
+---
+--- # Raises
+---
+--- Raises if the writer is finished already.
+---@return true|string|nil result `true` for a path or a stream, the bytes for memory
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function Writer:finish()
   check_open(self, "finish")
   local ending = ("\0"):rep(2 * BLOCK)
@@ -792,7 +1082,19 @@ function Writer:finish()
   return self.out:finish()
 end
 
----Abandons the writer: a path's temporary is removed, nothing is written.
+--- Abandons the writer: a path's temporary file is removed, and nothing is written.
+---
+--- Closing a finished writer does nothing.
+---
+--- # Examples
+---
+--- ```lua
+--- # local fs = require("@std.fs")
+--- local w = assert(tar.writer("abandoned.tar"))
+--- assert(w:add("x.txt", "x"))
+--- w:close()
+--- fs.stat("abandoned.tar") --> nil
+--- ```
 function Writer:close()
   if getmetatable(self) == Writer and not self.out.done then self.out:abort() end
 end
@@ -806,23 +1108,45 @@ local function compression_of(target)
   return "none"
 end
 
----A writer to `target`: a path (written to a temporary and renamed by
----`finish`; compression from its extension: .tar.gz/.tgz, .tar.zst/.tzst),
----any object with `write(data)`, or nothing (memory: `finish` returns the
----bytes). Options: `compression` (`"gzip"`, `"zstd"`, `"none"`), `level`.
----nil, message, code when a path's temporary cannot be made.
+--- Returns a writer of a new tar archive: to a path, to a stream, or to memory.
 ---
----```lua no-run
----# local html ---@type any
----local w = assert(tar.writer("site.tar.gz"))
----w:add("index.html", html)
----assert(w:finish())
----```
----@param target? string|{write: fun(self: any, data: string): any}
----@param opts? {compression?: "gzip"|"zstd"|"none", level?: integer}
----@return std.archive.tar.writer|nil
----@return string? message
----@return string? code
+--- A path is written to a temporary file, which `finish` renames. The
+--- compression comes from the extension (`.tar.gz`, `.tgz`, `.tar.zst`, `.tzst`)
+--- unless `opts.compression` says `"none"`, `"gzip"` or `"zstd"`. A stream gets
+--- the bytes as they are written, and the caller closes it. For memory, `finish`
+--- returns the bytes.
+---
+--- # Examples
+---
+--- ```lua
+--- local w = assert(tar.writer("site.tar.gz"))
+--- assert(w:add("index.html", "<h1>Hi</h1>\n"))
+--- assert(w:finish())
+--- ```
+---
+--- In memory, without compression:
+---
+--- ```lua
+--- local mem = assert(tar.writer())
+--- assert(mem:add("hello.txt", "Hello\n"))
+--- local bytes = assert(mem:finish())
+--- bytes:sub(258, 262) --> "ustar"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the temporary file of a path cannot be made:
+--- `not_found` for a missing directory, `permission` for one that cannot be written.
+---
+--- # Raises
+---
+--- Raises if `target` is not a path, a stream or nothing, if `opts` has an unknown
+--- option, or if `compression` is not known.
+---@param target? string|{write: fun(self: any, data: string): any} the path, a stream, or nothing for memory
+---@param opts? {compression?: "gzip"|"zstd"|"none", level?: integer} `compression` (found from the extension by default); `level` is the compression level
+---@return std.archive.tar.writer|nil writer the writer, or nil when it cannot start
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function tar.writer(target, opts)
   if type(target) == "table" and not output.is_stream(target) and opts == nil then target, opts = nil, target end
   if target ~= nil and type(target) ~= "string" and not output.is_stream(target) then
@@ -842,19 +1166,37 @@ end
 
 -- Extraction -------------------------------------------------------------------------
 
----Extracts the archive at `path` into `dir` (created if missing), safely
----(internals/specs/std-archive.md): a report `{entries, bytes, skipped}`, or
----nil, message, code (`"unsafe"` for an entry it refuses).
+--- Extracts the tar archive at `path` into `dir`, safely, and returns a report.
 ---
----```lua no-run
----local report = assert(tar.extract("release.tar.gz", "out", {strip = 1}))
----```
----@param path string
----@param dir string
+--- The rules and the options are those of [`@std.archive`]'s `extract`: `dir` is
+--- created when it is missing, an entry that would leave it is refused with
+--- `unsafe`, and nothing is written through a link.
+---
+--- # Examples
+---
+--- ```lua
+--- local w = assert(tar.writer("release.tar"))
+--- assert(w:add("release/notes.txt", "Hello\n"))
+--- assert(w:finish())
+--- local report = assert(tar.extract("release.tar", "tar-out", { strip = 1 }))
+--- report.entries --> 1
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`: `unsafe`, `exists`, `too_long`, `invalid`,
+--- `truncated` or `unsupported`, as [`@std.archive`]'s `extract` does; and
+--- `not_found` when `path` does not exist.
+---
+--- # Raises
+---
+--- Raises if `path` or `dir` is not a string, or if `opts` has an unknown or wrong option.
+---@param path string the archive's path
+---@param dir string the destination; created when it is missing
 ---@param opts? std.archive.extract_options
----@return std.archive.report|nil
----@return string? message
----@return string? code
+---@return std.archive.report|nil report what was extracted
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function tar.extract(path, dir, opts)
   if type(path) ~= "string" then error("bad argument #1 to 'archive.tar.extract' (string expected)", 2) end
   if type(dir) ~= "string" then error("bad argument #2 to 'archive.tar.extract' (string expected)", 2) end
@@ -867,17 +1209,36 @@ function tar.extract(path, dir, opts)
   return report, message, code
 end
 
----What the archive at `path` holds: its entries as plain tables, or nil,
----message, code.
+--- Returns the entries of the tar archive at `path` as plain tables.
 ---
----```lua no-run
----for _, e in ipairs(assert(tar.list("release.tar.gz"))) do print(e.name, e.size) end
----```
----@param path string
----@param opts? {max?: integer|false, entries?: integer|false}
----@return std.archive.entry[]|nil
----@return string? message
----@return string? code
+--- Each table has the fields of `std.archive.entry`: `name`, `kind`, `size`,
+--- `mode`, `mtime`, and `link` for a link.
+---
+--- # Examples
+---
+--- ```lua
+--- local w = assert(tar.writer("list.tar"))
+--- assert(w:add("a.txt", "a"))
+--- assert(w:finish())
+--- local entries = assert(tar.list("list.tar"))
+--- entries[1].name --> "a.txt"
+--- entries[1].size --> 1
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`: `not_found` for a missing file, and the codes of
+--- a damaged archive that [`next`] gives (`invalid`, `truncated`, `too_long`,
+--- `unsupported`).
+---
+--- # Raises
+---
+--- Raises if `path` is not a string.
+---@param path string the archive's path
+---@param opts? {max?: integer|false, entries?: integer|false} `max` (default 1 GiB) and `entries` (default 100 000); `false` for no limit
+---@return std.archive.entry[]|nil entries the entries, as plain tables
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function tar.list(path, opts)
   local r, message, code = tar.open(path, opts)
   if not r then return nil, message, code end

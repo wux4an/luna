@@ -1,0 +1,326 @@
+---
+title: The luna command
+order: 10
+---
+
+# The luna command
+
+This page lists every command and flag of `luna`. Each block is the text that `luna <command> --help` prints, copied from a real run with an empty environment (`env -i`), so the text is in English.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `run` | Runs a Lua script, or the project's entry. |
+| `build` | Compiles a program, or the project, into static executables. |
+| `test` | Runs the tests written with [`@std.test`]. |
+| `init` | Creates a project with `Luna.toml`, `src/` and `tests/`. |
+| `lint` | Checks Lua code for bugs and style. |
+| `fmt` | Formats Lua code in luna's style. |
+| `lsp` | Serves an editor with LuaLS, luna's lints and luna's style. |
+| `doc` | Builds the documentation site of a project, or shows one name. |
+| `version` | Shows the version. `-V` and `--version` do the same. |
+| `completion` | Prints a completion script for `bash`, `zsh` or `fish`. |
+| `help` | Shows the help of a command: `luna help run` prints the same text as `luna run --help`. |
+
+The drop-in tools `cc`, `c++`, `ar`, `ranlib`, `objcopy`, `strip`, `nm` and `readelf` are commands too. They take the arguments of the LLVM tools they replace. See [Compile C with luna cc](../guides/native.md).
+
+`luna --explain <code>` explains one error, warning or lint code. See [Error and lint codes](codes.md).
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | The command succeeded. |
+| `1` | A user error: a file is missing, `Luna.toml` is wrong, a build or a test failed, the linter found an error, or `luna fmt --check` found a file that would change. |
+| `2` | A usage error: an unknown command or flag. Luna prints the help hint. |
+
+`luna run` also ends with the exit code of the script. A script that calls `os.exit(3)` ends with `3`. A script that raises an error it does not catch ends with `1`.
+
+A usage error prints its code and a hint:
+
+```text
+error[E0701]: luna run: unknown flag --bogus
+   = help: Run 'luna run --help' for usage.
+   = note: `luna --explain E0701`
+```
+
+## `luna run`
+
+```text
+Run a Lua script, or the project's entry
+
+Usage: luna run [options] [file] [args...]
+
+Arguments:
+  file  the script (default: the project's entry)
+  args  the script's arguments (in `arg` and `...`)
+
+Options:
+  --clear     with --watch, clear the screen before each run
+  --no-lint   when the program fails, do not ask the linter about the error
+  --watch     restart it when a file it loaded (or Luna.toml) changes
+  -h, --help  show this help
+
+Examples:
+  # a script and its arguments
+  luna run app.lua --port 8080
+  # the project's entry, restarted on changes
+  luna run --watch
+```
+
+## `luna build`
+
+```text
+Compile a Lua program, or the project, into static executables
+
+Usage: luna build [options] [input]
+
+Arguments:
+  input  the program's entry (default: the project's)
+
+Options:
+  --no-lint                          do not lint the program before compiling it
+  -O, --optimize <speed|size|debug>  what to optimize for (default: speed)
+  -o, --output <path>                output binary (default: dist/<name> in a
+                                     project, the input without .lua in the
+                                     current directory otherwise); one target
+                                     only
+  -q, --quiet                        no build report
+  -t, --target <target>...           os/arch (linux/amd64, linux/arm64,
+                                     linux/rv64), arch or triple; can be
+                                     repeated; default: the host
+  -v, --verbose                      show each step and each compiler command
+  -h, --help                         show this help
+
+Environment variables:
+  LUNA_CACHE_DIR  where the compiled runtime and @std objects are kept
+  XDG_CACHE_HOME  the cache's base without LUNA_CACHE_DIR (default: ~/.cache)
+
+Examples:
+  # a small binary of app.lua
+  luna build app.lua -O size
+  # the project, for two targets
+  luna build -t linux/arm64 -t linux/rv64
+
+Without an input file, builds the project (the nearest Luna.toml upwards):
+entry, output directory, optimization and targets come from its [build] section,
+and the options override them.
+```
+
+## `luna test`
+
+```text
+Run the tests (@std.test)
+
+Usage: luna test [options] [paths...]
+
+Arguments:
+  paths  test files and directories (default: the project's [test] paths, or .)
+
+Options:
+  --bench             run the benchmarks (*_bench.lua, bench_*.lua; @std.bench)
+                      instead of the tests, one file at a time
+  --clear             with --watch, clear the screen before each run
+  --filter <pattern>  run only the tests whose full name ("group > test")
+                      matches the Lua pattern
+  -j, --jobs <int>    files in parallel (default: [test] jobs, or the cores)
+  --no-lint           do not ask the linter about the failures
+  --timeout <s>       kill a file after this many seconds, 0 = never (default:
+                      [test] timeout, or 60)
+  --update-snapshots  rewrite the snapshots (test.snapshot) that differ
+  --watch             keep running: after the first run, re-run the test files
+                      that load a changed file (and new test files)
+  -h, --help          show this help
+
+Examples:
+  # only some tests
+  luna test --filter 'json > decode'
+  # 8 files at a time, 10 s each
+  luna test -j 8 --timeout 10
+
+In a directory it looks for test_*.lua and *_test.lua, recursively and without
+entering hidden directories; a file given explicitly runs even if it does not
+match. Each file runs in its own process, as with `luna run`.
+```
+
+## `luna init`
+
+```text
+Create a project (Luna.toml, src/, tests/)
+
+Usage: luna init [options] [dir]
+
+Arguments:
+  dir  where (default: the current directory; created if missing)
+
+Options:
+  --name <value>  package name (default: the directory's name)
+  --no-git        do not create a git repository
+  -h, --help      show this help
+
+Examples:
+  # a project in ./hello
+  luna init hello
+
+Existing files are never overwritten.
+```
+
+## `luna lint`
+
+```text
+Check Lua code for bugs and style (like Clippy)
+
+Usage: luna lint [options] [paths...]
+
+Arguments:
+  paths  files and directories (default: the project, or .)
+
+Options:
+  -A, --allow <lint>...         allow (silence) a lint, a code or a group
+  -D, --deny <lint>...          make a lint, a code or a group an error (-D
+                                warnings: every warning)
+  --fix                         apply the fixes lints mark safe, then report
+                                what is left
+  --format <pretty|short|json>  pretty (default), short (one line each) or json
+                                (one object each)
+  --list                        list every lint: code, name, group, default
+                                level
+  -W, --warn <lint>...          warn for a lint, a code or a group
+  -h, --help                    show this help
+
+Examples:
+  # the whole project
+  luna lint
+  # src/, every warning an error (for CI)
+  luna lint -D warnings src
+  # fix what can be fixed safely
+  luna lint --fix
+
+Silence one place with a comment: ---@diagnostic disable-next-line: <name>.
+Levels for the project go in Luna.toml's [lint.levels].
+```
+
+## `luna fmt`
+
+```text
+Format Lua code in luna's style (Luna.toml's [fmt])
+
+Usage: luna fmt [options] [paths...]
+
+Arguments:
+  paths  files and directories (default: the project, or .); - formats stdin to
+         stdout
+
+Options:
+  --check     rewrite nothing: list the files that would change, exit 1 if any
+  -h, --help  show this help
+
+Examples:
+  # the whole project
+  luna fmt
+  # for CI: exit 1 when a file is not formatted
+  luna fmt --check
+
+The style is the default of luna (2 spaces, 120 columns, double quotes) with
+Luna.toml's [fmt] over it: any option of the formatter, by name. See
+internals/specs/luna-fmt.md.
+```
+
+## `luna lsp`
+
+```text
+Serve editors: LuaLS with luna's lints and style
+
+Usage: luna lsp [options]
+
+Options:
+  --stdio     talk over stdin and stdout (the default; editors' clients add it)
+  -h, --help  show this help
+
+Examples:
+  # started by the editor, which talks to it over stdin and stdout
+  luna lsp
+
+Diagnostics are luna lint's (codes, levels, Luna.toml's [lint]) and formatting
+is luna fmt's. See docs/start/editors.md for each editor's configuration.
+```
+
+## `luna doc`
+
+```text
+Document the project from its annotated Lua (or show one name)
+
+Usage: luna doc [options] [name]
+
+Arguments:
+  name  a module, function, type or method: greet, greet.hello, User:greeting,
+        fs.read
+
+Options:
+  --annotate          write the ---@param and ---@return types LuaLS infers
+                      (name: a path)
+  --check             run the examples of the docs (doctests); write nothing
+  --coverage          how much of the public API has docs and examples, per
+                      module
+  --fix               run the examples and write the values the code gives after
+                      their -->
+  --format <md|json>  md (one file per module and type) or json (the model)
+  -o, --output <dir>  where --format writes (a directory; - is stdout)
+  --port <int>        with --serve, the first port tried (default 4242)
+  --private           also what is private (_name, ---@private, ---@package)
+  --serve             serve the site on localhost, rebuilt and reloaded on every
+                      change
+  -h, --help          show this help
+
+Examples:
+  # the project's site, in [doc] output (dist/doc)
+  luna doc
+  # one function, in the terminal
+  luna doc greet.hello
+  # the names of @std too
+  luna doc fs.read
+  # Markdown, one file per module, in [doc] output
+  luna doc --format md
+  # run the examples of the docs, as luna test does
+  luna doc --check
+  # write the types LuaLS infers into src/
+  luna doc --annotate src
+  # the share of documented items, per module
+  luna doc --coverage
+  # write the docs with the site open in a browser: it reloads on save
+  luna doc --serve
+
+Names are the project's first, then @std's. See internals/specs/luna-doc.md.
+```
+
+## `luna version`
+
+```text
+Show the version (also -V, --version)
+
+Usage: luna version [options]
+
+Options:
+  -h, --help  show this help
+```
+
+## `luna completion`
+
+```text
+Usage: luna completion <bash|zsh|fish>
+
+Prints a script that completes the commands and flags
+of luna in that shell:
+
+  luna completion bash > ~/.local/share/bash-completion/completions/luna
+```
+
+## Shell completion
+
+Print the completion script of your shell and save it where the shell reads completions. Each shell has its own path. For example, bash reads `~/.local/share/bash-completion/completions/luna`. Run `luna completion bash` (or `zsh` or `fish`) to see the script.
+
+## See also
+
+- [Environment variables](environment.md): what luna reads from the environment.
+- [Luna.toml](toml.md): the defaults of the flags that a project sets.

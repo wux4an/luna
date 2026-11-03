@@ -1,13 +1,43 @@
--- @std.class: classes (internals/specs/std-class.md).
+-- Makes classes with single inheritance, mixins and computed properties.
 --
--- A class is a proxy (an empty table): every assignment to it goes
--- through __newindex, so a metamethod or property defined at any time
+-- Make a class with `class(name, parent?)` and define its methods with
+-- `function Dog:speak() ... end`. Calling a class makes an instance and runs
+-- its `init`. A subclass's `init` replaces its parent's: it runs the
+-- parent's only when it calls `Dog.super.init(self, ...)`. Instances are
+-- plain tables, so `pairs` lists their fields.
+--
+-- For LuaLS, declare a root class as `---@class Animal: std.class.Class`,
+-- a subclass as `---@class Dog: Animal`, and type its instances with an
+-- `---@overload fun(name: string): Dog` above the class.
+--
+-- # Examples
+--
+-- ```lua
+-- local Animal = class("Animal")
+-- function Animal:init(name) self.name = name end
+-- function Animal:speak() return "..." end
+--
+-- local Dog = class("Dog", Animal)
+-- function Dog:init(name, breed)
+--   Dog.super.init(self, name)
+--   self.breed = breed
+-- end
+-- function Dog:speak() return "woof" end
+--
+-- local rex = Dog("Rex", "lab")
+-- rex:speak() --> "woof"
+-- class.is_instance(rex, Animal) --> true
+-- ```
+
+-- (Developer notes: a class is a proxy (an empty table): every assignment to
+-- it goes through __newindex, so a metamethod or property defined at any time
 -- reaches the subclasses. Behind it:
 --   methods[cls]  its fields, chained to the parent's (instances look
 --                 methods up there: a table, no function call);
 --   meta[cls]     the instances' metatable: __index = methods[cls], and
 --                 the metamethods, copied from the parent because Lua
 --                 looks them up with rawget.
+-- internals/specs/std-class.md.)
 
 local METAMETHODS = {
   __tostring = true,
@@ -32,6 +62,17 @@ local methods = setmetatable({}, weak) -- cls -> fields
 local meta = setmetatable({}, weak) -- cls -> instances' metatable
 local class_of = setmetatable({}, weak) -- instances' metatable -> cls
 
+--- A class made by [`@std.class`]: calling it makes an instance.
+---
+--- Its `name` and `super` are read-only: assigning either one raises.
+---
+--- # Examples
+---
+--- ```lua
+--- local Dog = class("Dog")
+--- Dog.name --> "Dog"
+--- Dog.super --> nil
+--- ```
 ---@class std.class.Class
 ---@field name string the class's name
 ---@field super any the parent class (`nil` for a root class)
@@ -106,20 +147,52 @@ local proxy_meta = {
 }
 
 --- Makes a class named `name`, optionally inheriting from `parent`.
---- Calling the class (or `Class:new(...)`) makes an instance and runs its
---- `init(...)`. For LuaLS, a root class declares
---- `---@class Animal: std.class.Class` and an `---@overload` gives
---- instances their type.
+---
+--- Calling the class makes an instance and runs its `init` with the
+--- arguments. Metamethods of the class apply to its instances and its
+--- subclasses, also when they are defined later.
+---
+--- # Examples
 ---
 --- ```lua
---- ---@class Dog: Animal
---- ---@overload fun(name: string): Dog
+--- local Animal = class("Animal")
+--- function Animal:init(name) self.name = name end
+--- function Animal:speak() return "..." end
+---
 --- local Dog = class("Dog", Animal)
---- function Dog:init(name) Dog.super.init(self, name) end
+--- function Dog:speak() return "woof" end
+---
+--- Dog("Rex").name --> "Rex"
+--- Dog("Rex"):speak() --> "woof"
 --- ```
----@param name string
----@param parent? std.class.Class
----@return std.class.Class
+---
+--- With an `init` of its own that runs the parent's:
+---
+--- ```lua
+--- # local Animal = class("Animal")
+--- # function Animal:init(name) self.name = name end
+--- local Dog = class("Dog", Animal)
+--- function Dog:init(name, breed)
+---   Dog.super.init(self, name)
+---   self.breed = breed
+--- end
+--- Dog("Rex", "lab").breed --> "lab"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `name` is not a string or `parent` is not a class.
+---
+--- ```lua should-raise
+--- class(1)
+--- ```
+---
+--- # Notes
+---
+--- - Lua 5.1 runs no `__gc` for tables: a class does not promise finalizers.
+---@param name string the class's name, as `tostring` of the class shows it
+---@param parent? std.class.Class the parent class; `nil` makes a root class
+---@return std.class.Class cls the class made here
 local function class(name, parent)
   if type(name) ~= "string" then
     error(("bad argument #1 to 'class' (string expected, got %s)"):format(type(name)), 2)
@@ -145,26 +218,47 @@ local function class(name, parent)
   return cls
 end
 
---- Makes an instance (the same as calling the class).
----@return any
-function Class:new(...)
-  return construct(self, ...)
-end
-
---- Copies the fields of each mixin that the class does not define itself
---- (metamethods included); returns the class.
+--- Makes an instance, as calling the class does.
+---
+--- # Examples
 ---
 --- ```lua
 --- # local Animal = class("Animal")
 --- # function Animal:init(name) self.name = name end
 --- # local Dog = class("Dog", Animal)
---- # local rex = Dog("Rex")
---- # local Serializable = {serialize = function(self) return self.name end}
---- # local Rect = class("Rect")
---- Dog:include(Serializable)
+--- Dog:new("Rex").name --> "Rex"
 --- ```
----@param ... table
----@return std.class.Class
+---@param ... any the arguments that `init` receives
+---@return any instance the instance, with the class's metatable
+function Class:new(...)
+  return construct(self, ...)
+end
+
+--- Copies the fields of each mixin that the class does not define itself.
+---
+--- Metamethods are copied too. A field the class only inherits is replaced
+--- by the mixin's; of two mixins with the same field, the first one wins.
+---
+--- # Examples
+---
+--- ```lua
+--- # local Animal = class("Animal")
+--- # function Animal:init(name) self.name = name end
+--- # local Dog = class("Dog", Animal)
+--- local Serializable = {serialize = function(self) return self.name end}
+--- Dog:include(Serializable)
+--- Dog("Rex"):serialize() --> "Rex"
+--- ```
+---
+--- # Raises
+---
+--- Raises if a mixin is not a table.
+---
+--- ```lua should-raise
+--- class("Cat"):include(1)
+--- ```
+---@param ... table the mixins, in the order they are copied
+---@return std.class.Class class the same class, so calls can chain
 function Class:include(...)
   for i = 1, select("#", ...) do
     local mixin = select(i, ...)
@@ -178,23 +272,46 @@ function Class:include(...)
   return self
 end
 
---- A computed field: reading `obj[name]` calls `get(obj)`; writing calls
---- `set(obj, value)`, or raises when there is no setter. Returns the
---- class.
+--- Adds a computed field: reading it calls `get`, writing it calls `set`.
+---
+--- A property without `set` is read-only. It reaches the instances and the
+--- subclasses at any time, also when instances already exist.
+---
+--- # Examples
 ---
 --- ```lua
---- # local Animal = class("Animal")
---- # function Animal:init(name) self.name = name end
---- # local Dog = class("Dog", Animal)
---- # local rex = Dog("Rex")
---- # local Serializable = {serialize = function(self) return self.name end}
 --- # local Rect = class("Rect")
+--- # function Rect:init(w, h) self.w, self.h = w, h end
 --- Rect:property("area", function(self) return self.w * self.h end)
+--- Rect(2, 3).area --> 6
 --- ```
----@param name string
----@param get fun(obj: any): any
----@param set? fun(obj: any, value: any)
----@return std.class.Class
+---
+--- With a setter:
+---
+--- ```lua
+--- # local Rect = class("Rect")
+--- # function Rect:init(w, h) self.w, self.h = w, h end
+--- # Rect:property("area", function(self) return self.w * self.h end)
+--- Rect:property("width", function(self) return self.w end, function(self, value) self.w = value end)
+--- local r = Rect(2, 3)
+--- r.width = 10
+--- r.area --> 30
+--- ```
+---
+--- # Raises
+---
+--- Raises if `name` is not a string, or `get` or `set` is not a function.
+--- Writing a property without a setter raises too.
+---
+--- ```lua should-raise
+--- # local Rect = class("Rect")
+--- # Rect:property("area", function(self) return 6 end)
+--- Rect().area = 1
+--- ```
+---@param name string the property's name
+---@param get fun(obj: any): any returns the value of the property for `obj`
+---@param set? fun(obj: any, value: any) stores `value` for `obj`; without it the property is read-only
+---@return std.class.Class class the same class, so calls can chain
 function Class:property(name, get, set)
   if type(name) ~= "string" then error("bad argument #1 to 'property' (string expected)", 2) end
   if type(get) ~= "function" then error("bad argument #2 to 'property' (function expected)", 2) end
@@ -208,34 +325,48 @@ end
 
 local M = setmetatable({}, { __call = function(_, ...) return class(...) end })
 
---- Whether `x` is a class made by `@std.class`.
----@param x any
+--- Returns `true` if `x` is a class made by this module.
+---
+--- # Examples
+---
+--- ```lua
+--- class.is_class(class("Dog")) --> true
+--- class.is_class({}) --> false
+--- ```
+---@param x any the value to test
 ---@return boolean
 function M.is_class(x)
   return info[x] ~= nil
 end
 
---- The class of an instance, or `nil`.
----@param obj any
+--- Returns the class of an instance, or `nil` for any other value.
+---
+--- # Examples
+---
+--- ```lua
+--- # local Dog = class("Dog")
+--- class.of(Dog()) == Dog --> true
+--- class.of({}) --> nil
+--- ```
+---@param obj any the value to ask about
 ---@return std.class.Class?
 function M.of(obj)
   local mt = getmetatable(obj)
   return mt and class_of[mt] or nil
 end
 
---- Whether `obj` is an instance of `cls` or of a subclass.
+--- Returns `true` if `obj` is an instance of `cls` or of one of its subclasses.
+---
+--- # Examples
 ---
 --- ```lua
 --- # local Animal = class("Animal")
---- # function Animal:init(name) self.name = name end
 --- # local Dog = class("Dog", Animal)
---- # local rex = Dog("Rex")
---- # local Serializable = {serialize = function(self) return self.name end}
---- # local Rect = class("Rect")
---- class.is_instance(rex, Animal)   --> true
+--- class.is_instance(Dog(), Animal) --> true
+--- class.is_instance(Animal(), Dog) --> false
 --- ```
----@param obj any
----@param cls std.class.Class
+---@param obj any the value to test
+---@param cls std.class.Class the class, or a parent of the instance's class
 ---@return boolean
 function M.is_instance(obj, cls)
   local c = M.of(obj)

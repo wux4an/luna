@@ -1,9 +1,36 @@
--- @std.xml: XML documents (internals/specs/std-xml.md). expat parses (the
--- native core src/std/xml/native.c, @std.xml.native, which never loads
--- external entities and limits entity expansion); this module builds
--- trees, runs streaming handlers, answers path queries and writes XML.
--- Every walk uses an explicit stack, so deep documents cannot overflow
--- Lua's call stack.
+-- Reads, queries and writes XML documents.
+--
+-- [`decode`] parses a whole document into elements. [`parser`] reads a document
+-- in pieces and calls handlers as it goes, for documents too large to hold.
+-- [`find_all`] and [`find`] select elements and values with a small XPath, and
+-- [`encode`] writes elements back as XML. External entities are never loaded.
+--
+-- # Examples
+--
+-- ```lua
+-- local feed = assert(xml.decode('<feed><entry id="1"/><entry id="2"/></feed>'))
+-- #feed:children("entry") --> 2
+-- xml.find_all(feed, "entry/@id") --> {"1", "2"}
+-- ```
+--
+-- # Topics
+--
+-- ## Reading whole documents
+-- - [`decode`]
+-- - [`find_all`]
+-- - [`find`]
+--
+-- ## Reading in pieces
+-- - [`parser`]
+--
+-- ## Writing
+-- - [`escape`]
+-- - [`encode`]
+
+-- (Developer notes: expat parses (the native core src/std/xml/native.c,
+-- @std.xml.native); the walks use explicit stacks, so deep documents cannot
+-- overflow Lua's call stack. internals/specs/std-xml.md.)
+
 local core = require("@std.xml.native")
 
 ---@class std.xml
@@ -25,21 +52,33 @@ end
 
 -- --- elements ---------------------------------------------------------------
 
---- An element: `tag`, `attrs` and its children (elements, strings, and
---- `{comment = "…"}` when comments are kept) in the array part.
+--- An element: its `tag`, its `attrs` and its children. The children are in the
+--- array part: other elements, runs of text, and `{comment = "…"}` tables when
+--- comments are kept.
+---
+--- # Examples
+---
+--- ```lua
+--- local e = xml.decode('<a x="1">t</a>')
+--- e.tag --> "a"
+--- e.attrs.x --> "1"
+--- e[1] --> "t"
+--- ```
 ---@class std.xml.element
----@field tag string
----@field attrs table<string, string>
----@field [integer] std.xml.element|string|{comment: string}
+---@field tag string the element's name; with `namespaces`, `"{uri}local"`
+---@field attrs table<string, string> the attributes, by name
+---@field [integer] std.xml.element|string|{comment: string} the children, in order
 local Element = {}
 Element.__index = Element
 
---- All the text inside the element, in document order.
+--- Returns all the text inside the element, in document order.
+---
+--- # Examples
 ---
 --- ```lua
---- xml.decode("<p>Hi <b>there</b></p>"):text()  --> "Hi there"
+--- xml.decode("<p>Hi <b>there</b></p>"):text() --> "Hi there"
 --- ```
----@return string
+---@return string text the text of the element and of its descendants
 function Element:text()
   local out, stack = {}, { { self, 1 } }
   while #stack > 0 do
@@ -60,18 +99,16 @@ function Element:text()
   return table.concat(out)
 end
 
---- The child elements, all or those with a tag.
+--- Returns the child elements, or only those named `tag`.
+---
+--- # Examples
 ---
 --- ```lua
---- # local text = "<feed><entry/><entry/></feed>"
---- # local channel = xml.decode("<channel><item>a</item><item>b</item></channel>")
---- # local doc = xml.decode('<p><a href="x">x</a></p>')
---- # local item = xml.decode('<item><title>T</title><link href="u"/></item>')
---- # local file = {chunks = function() return coroutine.wrap(function() coroutine.yield("<rss><item/></rss>") end) end}
---- for _, item in ipairs(channel:children("item")) do print(item:text()) end
+--- local channel = xml.decode("<channel><item>a</item><item>b</item><x/></channel>")
+--- #channel:children("item") --> 2
 --- ```
----@param tag? string
----@return std.xml.element[]
+---@param tag? string the name the children must have; all of them when omitted
+---@return std.xml.element[] children the child elements, in order
 function Element:children(tag)
   local out = {}
   for _, child in ipairs(self) do
@@ -97,27 +134,53 @@ local function dispatch(events, handle)
   end
 end
 
---- Parses a document into its root element. Text that is only whitespace
---- is dropped unless `opts.whitespace`; comments are kept with
---- `opts.comments`; with `opts.namespaces`, names are `"{uri}local"` and
---- `xmlns` attributes are consumed. On a document that is not well formed
---- it returns `nil`, a message with line and column, and `"invalid"`.
---- External entities are never loaded, and entity expansion is limited.
+--- Parses a document and returns its root element.
+---
+--- Text that is only whitespace is dropped, unless `opts.whitespace` keeps it.
+--- `opts.comments` keeps the comments. With `opts.namespaces`, a name is
+--- `"{uri}local"` and the `xmlns` attributes are consumed. External entities are
+--- never loaded, and entity expansion is limited.
+---
+--- # Examples
 ---
 --- ```lua
---- # local text = "<feed><entry/><entry/></feed>"
---- # local channel = xml.decode("<channel><item>a</item><item>b</item></channel>")
---- # local doc = xml.decode('<p><a href="x">x</a></p>')
---- # local item = xml.decode('<item><title>T</title><link href="u"/></item>')
---- # local file = {chunks = function() return coroutine.wrap(function() coroutine.yield("<rss><item/></rss>") end) end}
---- local feed = assert(xml.decode(text))
---- print(feed.tag, #feed:children("entry"))
+--- local feed = assert(xml.decode("<feed><entry/><entry/></feed>"))
+--- feed.tag --> "feed"
+--- #feed:children("entry") --> 2
 --- ```
----@param text string
----@param opts? std.xml.decode_options
----@return std.xml.element? root
----@return string? err
----@return string? code a stable error code (internals/specs/std-conventions.md)
+---
+--- Comments and whitespace are kept with their options:
+---
+--- ```lua
+--- xml.decode("<a><!-- hi --></a>", { comments = true })[1].comment --> " hi "
+--- #xml.decode("<a> </a>", { whitespace = true }) --> 1
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+---- `invalid`: the document is not well formed. The message names the line and
+---  the column.
+---
+--- ```lua
+--- local root, message, code = xml.decode("<a><b></a>")
+--- code --> "invalid"
+--- message --> "xml.decode: line 1, column 9: mismatched tag"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `text` is not a string.
+---
+--- ```lua should-raise
+--- xml.decode(nil)
+--- ```
+---@param text string the XML document
+---@param opts? std.xml.decode_options how to read it
+---@return std.xml.element? root the root element
+---@return string? err why the document is not well formed, with its line and column
+---@return string? code a stable error code (see Errors)
 function xml.decode(text, opts)
   check_string(text, 1, "decode")
   opts = check_opts(opts, 2, "decode")
@@ -144,6 +207,19 @@ function xml.decode(text, opts)
   return root
 end
 
+--- A streaming parser, made by [`parser`]. Feed it pieces of a document, then
+--- close it.
+---
+--- # Examples
+---
+--- ```lua
+--- local count = 0
+--- local parser = xml.parser({ start = function(tag) if tag == "item" then count = count + 1 end end })
+--- parser:feed("<rss><it")
+--- parser:feed("em/><item/></rss>")
+--- parser:close()
+--- count --> 2
+--- ```
 ---@class std.xml.parser
 ---@field private core any
 ---@field private handlers table
@@ -151,21 +227,65 @@ end
 local Parser = {}
 Parser.__index = Parser
 
---- Parses the next piece of the document (any size, cut anywhere) and
+--- Parses the next piece of the document, of any size and cut anywhere, and
 --- calls the handlers for what it completes.
----@param chunk string
----@return true? ok
----@return string? err
----@return string? code a stable error code (internals/specs/std-conventions.md)
+---
+--- # Examples
+---
+--- ```lua
+--- local parser = xml.parser({})
+--- parser:feed("<a>") --> true
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+---- `invalid`: the document is not well formed up to this piece. Later pieces
+---  return the same error.
+---
+--- ```lua
+--- local ok, message, code = xml.parser({}):feed("<a></b>")
+--- code --> "invalid"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `chunk` is not a string.
+---
+--- ```lua should-raise
+--- xml.parser({}):feed(1)
+--- ```
+---@param chunk string the next piece of the document
+---@return true? ok true when the piece was read
+---@return string? err why the document is not well formed
+---@return string? code a stable error code (see Errors)
 function Parser:feed(chunk)
   check_string(chunk, 1, "feed")
   return self:_run(chunk, false)
 end
 
---- Ends the document: checks that it is complete.
----@return true? ok
----@return string? err
----@return string? code a stable error code (internals/specs/std-conventions.md)
+--- Ends the document and checks that it is complete.
+---
+--- # Examples
+---
+--- ```lua
+--- local parser = xml.parser({})
+--- parser:feed("<a/>")
+--- parser:close() --> true
+--- ```
+---
+--- An unfinished document is an error:
+---
+--- ```lua
+--- local parser = xml.parser({})
+--- parser:feed("<a>")
+--- local ok, message, code = parser:close()
+--- code --> "invalid"
+--- ```
+---@return true? ok true when the document is complete
+---@return string? err why the document is incomplete
+---@return string? code a stable error code (see Errors)
 function Parser:close()
   return self:_run("", true)
 end
@@ -185,26 +305,33 @@ function Parser:_run(chunk, final)
   return true
 end
 
---- A streaming parser: `feed` it pieces of a document and `close` it; it
---- calls `handlers.start(tag, attrs)`, `finish(tag)`, `text(s)` (runs of
+--- Makes a streaming parser that calls `handlers` as it reads a document.
+---
+--- The handlers are `start(tag, attrs)`, `finish(tag)`, `text(s)` (runs of
 --- character data, merged), `comment(s)`, `pi(target, data)` and
---- `doctype(name)` as it goes. Memory stays bounded by the largest piece
---- of text, not by the document. Options: `namespaces`.
+--- `doctype(name)`. The memory it needs is set by the largest run of text, not
+--- by the size of the document.
+---
+--- # Examples
 ---
 --- ```lua
---- # local text = "<feed><entry/><entry/></feed>"
---- # local channel = xml.decode("<channel><item>a</item><item>b</item></channel>")
---- # local doc = xml.decode('<p><a href="x">x</a></p>')
---- # local item = xml.decode('<item><title>T</title><link href="u"/></item>')
---- # local file = {chunks = function() return coroutine.wrap(function() coroutine.yield("<rss><item/></rss>") end) end}
---- local count = 0
---- local parser = xml.parser({start = function(tag) if tag == "item" then count = count + 1 end end})
---- for chunk in file:chunks() do assert(parser:feed(chunk)) end
---- assert(parser:close())
+--- local words = {}
+--- local parser = xml.parser({ text = function(s) words[#words + 1] = s end })
+--- parser:feed("<p>Hello <b>there</b></p>")
+--- parser:close()
+--- words --> {"Hello ", "there"}
 --- ```
----@param handlers std.xml.handlers
----@param opts? {namespaces?: boolean}
----@return std.xml.parser
+---
+--- # Raises
+---
+--- Raises if `handlers` is not a table.
+---
+--- ```lua should-raise
+--- xml.parser("handlers")
+--- ```
+---@param handlers std.xml.handlers the functions to call
+---@param opts? {namespaces?: boolean} names as `"{uri}local"`, as in [`decode`]
+---@return std.xml.parser parser the parser
 function xml.parser(handlers, opts)
   if type(handlers) ~= "table" then
     error(("bad argument #1 to 'parser' (table expected, got %s)"):format(type(handlers)), 2)
@@ -389,44 +516,68 @@ local function check_node(node, func)
   end
 end
 
---- Every match of a path below an element: a small XPath. Steps are
---- separated by `/` (children) or `//` (descendants); a step is a tag,
---- `*`, `.` or `..`, with predicates `[@attr]`, `[@attr='v']` or `[n]`
---- (1-based, among the step's matches for each context); a path may end
---- with `@attr` (attribute values) or `text()` (each element's own
---- text). A leading `/` matches the element itself; `//` searches it and
---- its descendants. An invalid path raises.
+--- Returns every match of `path` below `node`, using a small XPath.
+---
+--- Steps are separated by `/` (children) or `//` (descendants). A step is a tag,
+--- `*`, `.` or `..`, with predicates `[@attr]`, `[@attr='v']` or `[n]`: `n` is
+--- 1-based, among the matches of the step for each context. A path may end with
+--- `@attr` (the attribute values) or `text()` (the text of each element). A
+--- leading `/` matches `node` itself, and `//` searches it and its descendants.
+---
+--- # Examples
 ---
 --- ```lua
---- # local text = "<feed><entry/><entry/></feed>"
---- # local channel = xml.decode("<channel><item>a</item><item>b</item></channel>")
---- # local doc = xml.decode('<p><a href="x">x</a></p>')
---- # local item = xml.decode('<item><title>T</title><link href="u"/></item>')
---- # local file = {chunks = function() return coroutine.wrap(function() coroutine.yield("<rss><item/></rss>") end) end}
---- for _, link in ipairs(xml.find_all(doc, "//a[@href]/@href")) do print(link) end
+--- local doc = xml.decode('<p><a href="x">x</a></p>')
+--- xml.find_all(doc, "//a[@href]/@href") --> {"x"}
+--- xml.find_all(doc, "//a/text()") --> {"x"}
 --- ```
----@param node std.xml.element
----@param path string
----@return (std.xml.element|string)[]
+---
+--- The predicate `[2]` keeps the second match of each step:
+---
+--- ```lua
+--- local feed = xml.decode('<feed><entry id="1"/><entry id="2"/></feed>')
+--- xml.find_all(feed, "entry[2]/@id") --> {"2"}
+--- ```
+---
+--- # Raises
+---
+--- Raises if `node` is not an element, `path` is not a string, or `path` is not
+--- valid: for example, it ends with `/`.
+---
+--- ```lua should-raise
+--- xml.find_all(xml.decode("<a/>"), "a/")
+--- ```
+---@param node std.xml.element the element to search below
+---@param path string the path, such as `"//a[@href]/@href"`
+---@return (std.xml.element|string)[] matches the elements, or the values of `@attr` and `text()`
 function xml.find_all(node, path)
   check_node(node, "find_all")
   check_string(path, 2, "find_all")
   return evaluate(node, path)
 end
 
---- The first match of a path (see `find_all`), or `nil`.
+--- Returns the first match of `path` (see [`find_all`]), or `nil` when there is
+--- none.
+---
+--- # Examples
 ---
 --- ```lua
---- # local text = "<feed><entry/><entry/></feed>"
---- # local channel = xml.decode("<channel><item>a</item><item>b</item></channel>")
---- # local doc = xml.decode('<p><a href="x">x</a></p>')
---- # local item = xml.decode('<item><title>T</title><link href="u"/></item>')
---- # local file = {chunks = function() return coroutine.wrap(function() coroutine.yield("<rss><item/></rss>") end) end}
---- print(xml.find(item, "title"):text(), xml.find(item, "link/@href"))
+--- local item = xml.decode('<item><title>T</title><link href="u"/></item>')
+--- xml.find(item, "title"):text() --> "T"
+--- xml.find(item, "link/@href") --> "u"
+--- xml.find(item, "missing") --> nil
 --- ```
----@param node std.xml.element
----@param path string
----@return std.xml.element|string|nil
+---
+--- # Raises
+---
+--- Raises if `node` is not an element, or `path` is not valid.
+---
+--- ```lua should-raise
+--- xml.find(xml.decode("<a/>"), "a/")
+--- ```
+---@param node std.xml.element the element to search below
+---@param path string the path, such as `"title"` or `"link/@href"`
+---@return std.xml.element|string|nil match the first match
 function xml.find(node, path)
   check_node(node, "find")
   check_string(path, 2, "find")
@@ -437,14 +588,24 @@ end
 
 local ESCAPE = { ["&"] = "&amp;", ["<"] = "&lt;", [">"] = "&gt;", ['"'] = "&quot;", ["'"] = "&apos;" }
 
---- `s` with `&`, `<`, `>`, `"` and `'` escaped: safe as text and inside
---- attribute values.
+--- Returns `s` with `&`, `<`, `>`, `"` and `'` escaped. The result is safe as
+--- text, and inside an attribute value.
+---
+--- # Examples
 ---
 --- ```lua
---- xml.escape([[a < b & "c"]])  --> "a &lt; b &amp; &quot;c&quot;"
+--- xml.escape([[a < b & "c"]]) --> "a &lt; b &amp; &quot;c&quot;"
 --- ```
----@param s string
----@return string
+---
+--- # Raises
+---
+--- Raises if `s` is not a string.
+---
+--- ```lua should-raise
+--- xml.escape(1)
+--- ```
+---@param s string the text to escape
+---@return string escaped the escaped text
 function xml.escape(s)
   check_string(s, 1, "escape")
   return (s:gsub("[&<>\"']", ESCAPE))
@@ -475,19 +636,44 @@ local function attributes(element)
   return table.concat(out)
 end
 
---- Writes an element (a table with `tag`, optional `attrs` and children)
---- as XML: attributes sorted and escaped, text escaped, empty elements as
---- `<tag/>`. `opts.pretty` indents elements that hold only elements (text
---- is never changed); `opts.declaration` starts with
---- `<?xml version="1.0" encoding="UTF-8"?>`. Invalid names, cycles and
---- comments with `--` raise.
+--- Writes an element as XML text. Attributes are sorted and escaped, and an
+--- element with no children is written `<tag/>`.
+---
+--- `opts.pretty` puts each element that holds only elements on its own lines,
+--- indented by `opts.indent` (two spaces by default). Text is never changed.
+--- `opts.declaration` starts the text with an XML declaration.
+---
+--- # Examples
 ---
 --- ```lua
---- xml.encode({tag = "svg", attrs = {width = "10"}, {tag = "rect", attrs = {x = "1"}}}, {pretty = true})
+--- xml.encode({ tag = "a", attrs = { x = "1" }, "t" }) --> '<a x="1">t</a>'
 --- ```
----@param element std.xml.element|{tag: string, attrs?: table}
----@param opts? {pretty?: boolean, indent?: string, declaration?: boolean}
----@return string
+---
+--- With `pretty`:
+---
+--- ```lua
+--- xml.encode({ tag = "svg", attrs = { width = "10" }, { tag = "rect", attrs = { x = "1" } } }, { pretty = true })
+---  --> '<svg width="10">\n  <rect x="1"/>\n</svg>\n'
+--- ```
+---
+--- With the declaration:
+---
+--- ```lua
+--- xml.encode({ tag = "a" }, { declaration = true }) --> '<?xml version="1.0" encoding="UTF-8"?><a/>'
+--- ```
+---
+--- # Raises
+---
+--- Raises for a name that is not valid XML, a cycle, a comment that contains `--`
+--- or ends with `-`, a child that is not text, an element or a comment, or an
+--- argument that is not an element.
+---
+--- ```lua should-raise
+--- xml.encode({ tag = "1bad" })
+--- ```
+---@param element std.xml.element|{tag: string, attrs?: table} the element to write
+---@param opts? {pretty?: boolean, indent?: string, declaration?: boolean} how to write it
+---@return string text the XML text
 function xml.encode(element, opts)
   if not is_element(element) then
     error(("bad argument #1 to 'encode' (element expected, got %s)"):format(type(element)), 2)
@@ -556,17 +742,102 @@ function xml.encode(element, opts)
   return table.concat(out)
 end
 
+--- The options of [`decode`].
+---
+--- # Examples
+---
+--- ```lua
+--- #xml.decode("<a> </a>", { whitespace = true }) --> 1
+--- ```
 ---@class std.xml.decode_options
----@field whitespace? boolean keep text that is only whitespace
----@field comments? boolean keep comments as `{comment = "…"}`
----@field namespaces? boolean names as `"{uri}local"`
+---@field whitespace? boolean keep text that is only whitespace; default `false`
+---@field comments? boolean keep comments as `{comment = "…"}`; default `false`
+---@field namespaces? boolean names as `"{uri}local"`; default `false`
 
+--- The functions that [`parser`] calls as it reads a document. Each one is
+--- optional.
+---
+--- # Examples
+---
+--- ```lua
+--- local texts = {}
+--- local parser = xml.parser({ text = function(s) texts[#texts + 1] = s end })
+--- parser:feed("<a>x</a>")
+--- parser:close()
+--- texts --> {"x"}
+--- ```
 ---@class std.xml.handlers
----@field start? fun(tag: string, attrs: table<string, string>)
----@field finish? fun(tag: string)
----@field text? fun(s: string)
----@field comment? fun(s: string)
----@field pi? fun(target: string, data: string)
----@field doctype? fun(name: string)
+--- Called for each start tag, with its name and its attributes.
+---
+--- # Examples
+---
+--- ```lua
+--- local ids = {}
+--- local parser = xml.parser({ start = function(_, attrs) if attrs.id then ids[#ids + 1] = attrs.id end end })
+--- parser:feed('<feed><entry id="1"/><entry id="2"/></feed>')
+--- parser:close()
+--- ids --> {"1", "2"}
+--- ```
+---@field start? fun(tag: string, attrs: table<string, string>) called for each start tag, with its name and attributes
+--- Called for each end tag, with its name. The tags of an element come out in the order they close.
+---
+--- # Examples
+---
+--- ```lua
+--- local closed = {}
+--- local parser = xml.parser({ finish = function(tag) closed[#closed + 1] = tag end })
+--- parser:feed("<a><b/></a>")
+--- parser:close()
+--- closed --> {"b", "a"}
+--- ```
+---@field finish? fun(tag: string) called for each end tag, with its name
+--- Called for each run of character data. Text that a tag splits comes as separate runs.
+---
+--- # Examples
+---
+--- ```lua
+--- local runs = {}
+--- local parser = xml.parser({ text = function(s) runs[#runs + 1] = s end })
+--- parser:feed("<p>Hello <b>there</b></p>")
+--- parser:close()
+--- runs --> {"Hello ", "there"}
+--- ```
+---@field text? fun(s: string) called for each run of character data
+--- Called for each comment, with the text between `<!--` and `-->`.
+---
+--- # Examples
+---
+--- ```lua
+--- local notes = {}
+--- local parser = xml.parser({ comment = function(s) notes[#notes + 1] = s end })
+--- parser:feed("<a><!-- note --></a>")
+--- parser:close()
+--- notes --> {" note "}
+--- ```
+---@field comment? fun(s: string) called for each comment
+--- Called for each processing instruction, with its target and its data.
+---
+--- # Examples
+---
+--- ```lua
+--- local found = {}
+--- local parser = xml.parser({ pi = function(target, data) found[#found + 1] = target .. " " .. data end })
+--- parser:feed('<?xml-stylesheet href="s.css"?><a/>')
+--- parser:close()
+--- found --> {'xml-stylesheet href="s.css"'}
+--- ```
+---@field pi? fun(target: string, data: string) called for each processing instruction
+--- Called for the document type declaration, with the name of its root element.
+---
+--- # Examples
+---
+--- ```lua
+--- local names = {}
+--- local parser = xml.parser({ doctype = function(name) names[#names + 1] = name end })
+--- parser:feed("<!DOCTYPE note><note/>")
+--- parser:close()
+--- names --> {"note"}
+--- ```
+---@field doctype? fun(name: string) called for the document type declaration
 
 return xml

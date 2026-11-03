@@ -1,8 +1,22 @@
--- @std.csv: CSV per RFC 4180 and the common dialects
--- (internals/specs/std-csv.md). One parser serves `decode` and the streaming
--- `rows`: it reads blocks and parses whole records, keeping an incomplete
--- record for the next block, so big files use constant memory.
+-- Reads and writes CSV, as RFC 4180 defines it and as spreadsheets send it.
+-- [`decode`] reads a whole text, [`rows`] reads a file row by row in blocks of
+-- 64 KiB, and [`encode`] and [`writer`] write rows. Values are strings, because
+-- CSV has no types.
+--
+-- Malformed text is an error: the functions return `nil, message, "invalid"`,
+-- and the message gives the line and the column.
+--
+-- # Examples
+--
+-- ```lua
+-- local people = assert(csv.decode("name,age\nAna,30\n", { header = true }))
+-- people[1].name --> "Ana"
+-- local text = csv.encode({ { "name", "note" }, { "Ana", "likes, commas" } })
+-- text --> 'name,note\r\nAna,"likes, commas"\r\n'
+-- ```
 
+-- Developer notes: a Lua module with one parser for `decode` and `rows`, which
+-- keeps an incomplete record for the next block (internals/specs/std-csv.md).
 ---@class std.csv
 local csv = {}
 
@@ -160,23 +174,55 @@ local function recorder(o)
   end
 end
 
---- The rows of CSV text (lists of strings), or records with
---- `opts.header` (`true`: the first row names the fields; a list: the
---- names). Options: `delimiter` (`","`), `quote` (`'"'`), `strict` (rows
---- must have the header's field count). A UTF-8 BOM is skipped; empty
---- lines are skipped. Malformed input returns `nil, message, "invalid"`
---- with line and column.
+--- Reads CSV text into rows (lists of strings), or into records with `header`.
+---
+--- With `header = true`, the first row names the fields. A list names them
+--- instead, for data with no header row. A record keeps an extra field under
+--- its position (`record[3]`), and a missing field is `nil`. A UTF-8 byte order
+--- mark is skipped, and empty lines are skipped.
+---
+--- # Examples
 ---
 --- ```lua
---- # local text = "name,age\nAna,30\n"
---- local people = assert(csv.decode(text, {header = true}))
---- print(people[1].name)
+--- local rows = assert(csv.decode('name,age\n"Doe, J.",42\n'))
+--- rows[2][1] --> "Doe, J."
 --- ```
+---
+--- With `header = true`, each row is a record:
+---
+--- ```lua
+--- local people = assert(csv.decode("name,age\nann,7\n", { header = true }))
+--- people[1].age --> "7"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: the text is malformed, or with `strict` a row has another
+---   field count than the header. The message gives the line and the column.
+---
+--- ```lua
+--- local rows, message, code = csv.decode('a,"b\n')
+--- code --> "invalid"
+--- message --> 'csv.decode: line 1, column 3: unterminated quoted field'
+--- ```
+---
+--- # Raises
+---
+--- Raises if `text` is not a string, or if `opts` is not a table, or if
+--- `delimiter` or `quote` is not a single byte other than a line break, or if
+--- they are equal.
+---
+--- # Notes
+---
+--- - Values are strings: CSV has no types, so `"42"` stays a string.
+--- - A line ends with `\r\n`, `\n` or `\r` outside quotes.
 ---@param text string
----@param opts? {delimiter?: string, quote?: string, header?: boolean|string[], strict?: boolean}
----@return table[]? rows
----@return string? message
----@return string? code
+---@param opts? {delimiter?: string, quote?: string, header?: boolean|string[], strict?: boolean} `delimiter` (default `","`), `quote` (default `'"'`), `header` (`true` or a list of names), `strict` (a field count must match the header)
+---@return table[]? rows the rows, or the records with `header`
+---@return string? message why it failed, with the line and the column
+---@return string? code `invalid`
 function csv.decode(text, opts)
   check_string(text, 1, "decode")
   local o = options(opts, "decode")
@@ -191,21 +237,56 @@ function csv.decode(text, opts)
   return out
 end
 
---- An iterator over the rows (or records) of a string, an open file or any
---- object with `read(n)`; same options as `decode`. A malformed record is
---- yielded as a `false, message, "invalid"` item (a `nil` would end the
---- loop), then the iteration ends.
+--- Returns an iterator over the rows (or records) of CSV text that is read in
+--- blocks.
+---
+--- `source` is a string, or an object whose `read(n)` gives the next text and
+--- `nil` at the end, such as a file from [`@std.fs`]. The options are those of
+--- [`decode`]. A malformed record ends the rows: see Errors.
+---
+--- # Examples
+---
+--- ```lua
+--- local got = {}
+--- for row in csv.rows("a,b\n1,2\n") do got[#got + 1] = row end
+--- got --> {{"a", "b"}, {"1", "2"}}
+--- ```
+---
+--- A file, one record at a time, with a header row:
 ---
 --- ```lua no-run
---- # local fs ---@type any
---- for row, err in csv.rows(assert(fs.open("big.csv")), {header = true}) do
----     if err then error(err) end
----     print(row.name)
+--- # local fs = require("@std.fs")
+--- for row, err in csv.rows(assert(fs.open("big.csv")), { header = true }) do
+---   if not row then error(err) end
+---   print(row.name)
 --- end
 --- ```
----@param source string|{read: fun(self: any, n: integer): string?}
----@param opts? {delimiter?: string, quote?: string, header?: boolean|string[], strict?: boolean}
----@return fun(): table|false|nil, string?, string?
+---
+--- # Errors
+---
+--- Every row before a malformed record is yielded first. The malformed record
+--- is yielded as `false, message, code`, and the iteration ends after it:
+---
+--- - `invalid`: the record is malformed, or with `strict` it has another field
+---   count than the header. The message gives the line and the column.
+---
+--- ```lua
+--- local row, message, code = csv.rows('a,"b\n')()
+--- row --> false
+--- code --> "invalid"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `source` is neither a string nor an object with `read`.
+---
+--- # Notes
+---
+--- - Reads `source` in blocks of 64 KiB, so a big file takes constant memory.
+--- - It does not close `source`: the caller closes a file it opened.
+---@param source string|{read: fun(self: any, n: integer): string?} the text, or an object with `read(n)`
+---@param opts? {delimiter?: string, quote?: string, header?: boolean|string[], strict?: boolean} as in [`decode`]
+---@return fun(): table|false|nil, string?, string? iterator the next row or record; `false, message, code` for a malformed one
 function csv.rows(source, opts)
   local o = options(opts, "rows")
   if type(source) ~= "string" and not (type(source) == "table" or type(source) == "userdata") then
@@ -290,17 +371,41 @@ local function as_list(row, o)
   return list
 end
 
---- CSV text from rows (lists), or from records with `opts.header` (a list
---- of field names, written as the first row). Fields are quoted only when
---- needed. Options: `delimiter`, `quote`, `crlf` (default true, as RFC
---- 4180), `bom`.
+--- Writes rows as CSV text, with `\r\n` line ends as RFC 4180 asks.
+---
+--- A row is a list of values, or a record when `header` is a list of field
+--- names: the record's values are written in that order. A field is quoted
+--- only when it needs quotes: when it holds the delimiter, the quote, a line
+--- break, or a space at either end. Values are written with `tostring`, and
+--- `nil` is an empty field.
+---
+--- # Examples
 ---
 --- ```lua
---- csv.encode({{"a", "b,c"}})  --> 'a,"b,c"\r\n'
+--- csv.encode({ { "a", "b,c" }, { "1", 'say "hi"' } }) --> 'a,"b,c"\r\n1,"say ""hi"""\r\n'
 --- ```
----@param rows table[]
----@param opts? {delimiter?: string, quote?: string, header?: string[], crlf?: boolean, bom?: boolean}
----@return string
+---
+--- With `header`, the records are written under the field names:
+---
+--- ```lua
+--- csv.encode({ { name = "ann", age = 7 } }, { header = { "name", "age" } }) --> "name,age\r\nann,7\r\n"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `rows` is not a table, or if `delimiter` or `quote` is not a single
+--- byte other than a line break, or if they are equal.
+---
+--- ```lua should-raise
+--- csv.encode({ { "a" } }, { delimiter = "\n" })
+--- ```
+---
+--- # Notes
+---
+--- - A row with one empty field is written as `""`, so that it is not an empty line.
+---@param rows table[] the rows: lists of values, or records with `header`
+---@param opts? {delimiter?: string, quote?: string, header?: string[], crlf?: boolean, bom?: boolean} `delimiter` (default `","`), `quote` (default `'"'`), `header` (field names), `crlf` (`\r\n` line ends unless false), `bom` (a byte order mark first when true)
+---@return string text the CSV text; empty for no rows
 function csv.encode(rows, opts)
   if type(rows) ~= "table" then error("bad argument #1 to 'encode' (table expected)", 2) end
   local o = options(opts, "encode")
@@ -311,20 +416,53 @@ function csv.encode(rows, opts)
   return table.concat(out)
 end
 
----@class std.csv.writer
----@field write fun(self: std.csv.writer, row: table): true?, string?, string?
-
---- A writer of rows to an open file (or any object with `write`): `:write(row)`
---- per row; with `opts.header` (a list), the header row comes first.
+--- A writer of CSV rows, from [`writer`]: `write(row)` adds one row to its file.
 ---
---- ```lua no-run
---- # local fs ---@type any
---- local w = csv.writer(assert(fs.open("out.csv", "w")), {header = {"id", "name"}})
---- w:write({id = 1, name = "ann"})
+--- # Examples
+---
+--- ```lua
+--- local parts = {}
+--- local sink = { write = function(_, s) parts[#parts + 1] = s return true end }
+--- local w = csv.writer(sink)
+--- w:write({ "a", "b,c" })
+--- table.concat(parts) --> 'a,"b,c"\r\n'
 --- ```
----@param file {write: fun(self: any, s: string): any}
----@param opts? {delimiter?: string, quote?: string, header?: string[], crlf?: boolean, bom?: boolean}
----@return std.csv.writer
+---@class std.csv.writer
+--- Writes one row to the file: a list of values, or a record when the writer has a `header`.
+---
+--- # Examples
+---
+--- ```lua
+--- local parts = {}
+--- local w = csv.writer({ write = function(_, s) parts[#parts + 1] = s return true end })
+--- w:write({ "a", "b,c" })
+--- table.concat(parts) --> 'a,"b,c"\r\n'
+--- ```
+---@field write fun(self: std.csv.writer, row: table): true?, string?, string? returns what the file's `write` returns
+
+--- Returns a writer that adds rows to an open file, one `write` call per row.
+---
+--- With `header` (a list of field names), the header row is written before the
+--- first row. A `bom` is written first.
+---
+--- # Examples
+---
+--- ```lua
+--- # local fs = require("@std.fs")
+--- local out = assert(fs.open("out.csv", "w"))
+--- local w = csv.writer(out, { header = { "id", "name" } })
+--- assert(w:write({ id = 1, name = "ann" }))
+--- out:close()
+--- local text = assert(fs.read("out.csv"))
+--- text --> "id,name\r\n1,ann\r\n"
+--- ```
+---
+--- # Notes
+---
+--- - The writer does not close `file`: the caller closes a file it opened.
+---@param file {write: fun(self: any, s: string): any} an open file, or any object with `write`
+---@param opts? {delimiter?: string, quote?: string, header?: string[], crlf?: boolean, bom?: boolean} as in [`encode`]
+---@return std.csv.writer writer the writer, whose `write(row)` takes a list or a record
 function csv.writer(file, opts)
   local o = options(opts, "writer")
   local first = true

@@ -1,8 +1,37 @@
--- @std.markdown: Markdown (CommonMark 0.31 and GitHub's extensions) to a
--- syntax tree and to HTML, and front matter (internals/specs/std-markdown.md).
--- md4c parses into the tree (the native core src/std/markdown/native.c,
--- @std.markdown.native); the HTML renderer is this file, so a changed
--- tree renders exactly as a parsed one.
+-- Reads Markdown: parses it into a syntax tree, renders the tree as HTML, and
+-- reads the front matter of a page.
+--
+-- CommonMark 0.31 with GitHub's extensions: tables, strikethrough, task lists
+-- and autolinks. [`to_html`] is the shortest way from Markdown to HTML. A tree
+-- from [`parse`] can be changed before [`render`] writes it. Parsing never
+-- fails, because Markdown has no syntax errors. Raw HTML is escaped unless the
+-- `html` option lets it through.
+--
+-- # Examples
+--
+-- ```lua
+-- markdown.to_html("Hello *world*") --> "<p>Hello <em>world</em></p>\n"
+-- local meta = markdown.frontmatter("---\ntitle: Hi\n---\nBody\n")
+-- meta.title --> "Hi"
+-- ```
+--
+-- # Topics
+--
+-- ## HTML
+-- - [`to_html`]
+--
+-- ## Trees
+-- - [`parse`]
+-- - [`render`]
+--
+-- ## Front matter
+-- - [`frontmatter`]
+
+-- (Developer notes: md4c parses into the tree (the native core
+-- src/std/markdown/native.c, @std.markdown.native); the HTML renderer is this
+-- file, so a changed tree renders exactly as a parsed one.
+-- internals/specs/std-markdown.md.)
+
 local core = require("@std.markdown.native")
 local text = require("@std.text")
 local toml = require("@std.toml")
@@ -25,28 +54,57 @@ local function options(opts, n, func)
   return opts
 end
 
---- A node of the syntax tree: `type` and, for containers, children in the
---- array part. Types: document, paragraph, heading (`level`), blockquote,
---- list (`ordered`, `tight`, `start`, `bullet`, `delimiter`), item
---- (`task`, `checked`), code_block (`text`, `info`, `lang`, `fenced`),
---- html_block (`text`), thematic_break, table (`columns`), table_head,
---- table_body, table_row, table_cell (`header`, `align`), text (`text`),
---- softbreak, hardbreak, html (`text`), emphasis, strong, strikethrough,
---- code (`text`), link (`href`, `title`, `autolink`), image (`src`, `title`).
+--- A node of the syntax tree: its `type`, the fields that type has, and, for a
+--- container, its children in the array part. The types are: document,
+--- paragraph, heading (`level`), blockquote, list (`ordered`, `tight`, `start`,
+--- `bullet`, `delimiter`), item (`task`, `checked`), code_block (`text`, `info`,
+--- `lang`, `fenced`), html_block (`text`), thematic_break, table (`columns`),
+--- table_head, table_body, table_row, table_cell (`header`, `align`), text
+--- (`text`), softbreak, hardbreak, html (`text`), emphasis, strong,
+--- strikethrough, code (`text`), link (`href`, `title`, `autolink`) and image
+--- (`src`, `title`).
+---
+--- # Examples
+---
+--- ```lua
+--- local tree = markdown.parse("# A")
+--- tree[1].type --> "heading"
+--- tree[1].level --> 1
+--- ```
 ---@class std.markdown.node
----@field type string
----@field [integer] std.markdown.node
+---@field type string the node's type, such as `"paragraph"`
+---@field [integer] std.markdown.node the children, in order
 
---- The syntax tree of a Markdown text. Parsing never fails: Markdown has
---- no syntax errors.
+--- Parses Markdown into a syntax tree, which [`render`] turns into HTML.
+---
+--- Parsing never fails. `opts.gfm` is true by default and turns on GitHub's
+--- extensions. `opts.html` keeps raw HTML in the tree, and `opts.hard_breaks`
+--- makes every line break a hard break.
+---
+--- # Examples
 ---
 --- ```lua
 --- local tree = markdown.parse("Some *text*")
---- print(tree[1][2].type)   --> emphasis
+--- tree[1].type --> "paragraph"
+--- tree[1][2].type --> "emphasis"
 --- ```
----@param source string
----@param opts? std.markdown.options
----@return std.markdown.node
+---
+--- Without the GitHub extensions, a strikethrough is plain text:
+---
+--- ```lua
+--- markdown.parse("~~a~~", { gfm = false })[1][1].type --> "text"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `source` is not a string.
+---
+--- ```lua should-raise
+--- markdown.parse(1)
+--- ```
+---@param source string the Markdown text
+---@param opts? std.markdown.options how to parse it
+---@return std.markdown.node tree the document node
 function markdown.parse(source, opts)
   check_string(source, 1, "parse")
   opts = options(opts, 2, "parse")
@@ -116,21 +174,32 @@ local function heading_text(node)
   return table.concat(plain_text(node, {}))
 end
 
---- Renders a syntax tree (from `parse`, changed or built by hand) as HTML,
---- the way md4c's own renderer writes it. Options: `html` (write raw
---- HTML; when false it is escaped and `javascript:`, `vbscript:`,
---- `file:` and `data:` link destinations are dropped), `heading_ids`
---- (`id` attributes from the headings' text, unique in the document).
+--- Renders a syntax tree as HTML, the way md4c writes it. The tree can come from
+--- [`parse`], be changed, or be built by hand.
+---
+--- `opts.html` writes raw HTML as it is. When it is false, raw HTML is escaped,
+--- and links to `javascript:`, `vbscript:`, `file:` and `data:` destinations are
+--- dropped. `opts.heading_ids` gives each heading an `id` made from its text,
+--- unique in the document.
+---
+--- # Examples
 ---
 --- ```lua
---- # local text, post = "Hello", "---\ntitle: Hi\n---\nBody\n"
---- local tree = markdown.parse(text)
---- table.insert(tree, 1, {type = "heading", level = 1, {type = "text", text = "Notes"}})
---- print(markdown.render(tree))
+--- local tree = markdown.parse("Hello")
+--- table.insert(tree, 1, { type = "heading", level = 1, { type = "text", text = "Notes" } })
+--- markdown.render(tree) --> "<h1>Notes</h1>\n<p>Hello</p>\n"
 --- ```
----@param tree std.markdown.node
----@param opts? std.markdown.options
----@return string
+---
+--- # Raises
+---
+--- Raises if `tree` is not a node, or a node has a type that is not known.
+---
+--- ```lua should-raise
+--- markdown.render({ type = "bogus" })
+--- ```
+---@param tree std.markdown.node the syntax tree to render
+---@param opts? std.markdown.options how to render it
+---@return string html the HTML text
 function markdown.render(tree, opts)
   if type(tree) ~= "table" or type(tree.type) ~= "string" then
     error(("bad argument #1 to 'render' (node expected, got %s)"):format(type(tree)), 2)
@@ -284,36 +353,82 @@ function markdown.render(tree, opts)
   return table.concat(out)
 end
 
---- Markdown to HTML: `render(parse(source, opts), opts)`. Options: `gfm`
---- (tables, strikethrough, task lists, autolinks; default true), `html`
---- (raw HTML passes through; default false: it is escaped and dangerous
---- link destinations are dropped), `heading_ids`, `hard_breaks`.
+--- Renders Markdown as HTML: [`render`] of [`parse`], with the same options.
+---
+--- # Examples
 ---
 --- ```lua
---- print(markdown.to_html("# Hi\n\n| a | b |\n|---|---|\n| 1 | 2 |\n"))
+--- markdown.to_html("Hello *world*") --> "<p>Hello <em>world</em></p>\n"
 --- ```
----@param source string
----@param opts? std.markdown.options
----@return string
+---
+--- Raw HTML is escaped unless `html` is set:
+---
+--- ```lua
+--- markdown.to_html("<b>raw</b>") --> "<p>&lt;b&gt;raw&lt;/b&gt;</p>\n"
+--- markdown.to_html("<b>raw</b>", { html = true }) --> "<p><b>raw</b></p>\n"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `source` is not a string.
+---
+--- ```lua should-raise
+--- markdown.to_html(1)
+--- ```
+---@param source string the Markdown text
+---@param opts? std.markdown.options how to parse and render it
+---@return string html the HTML text
 function markdown.to_html(source, opts)
   check_string(source, 1, "to_html")
   return markdown.render(markdown.parse(source, opts), opts)
 end
 
---- The front matter of a text: YAML between `---` lines or TOML between
---- `+++` lines at its very start. Returns the decoded table, the body and
---- the format (`"yaml"` or `"toml"`); without front matter, `nil` and the
---- whole text; when it does not decode, `nil`, a message and `"invalid"`.
+--- Reads the front matter of a text: YAML between `---` lines, or TOML between
+--- `+++` lines, at its very start. Returns the decoded table, the body after the
+--- front matter, and the format, `"yaml"` or `"toml"`.
+---
+--- Without front matter, returns `nil` and the whole text. Front matter that
+--- does not decode returns `nil`, a message and the code `invalid`.
+---
+--- # Examples
 ---
 --- ```lua
---- # local text, post = "Hello", "---\ntitle: Hi\n---\nBody\n"
---- local meta, body = markdown.frontmatter(post)
---- if meta then print(meta.title) end
+--- local meta, body, format = markdown.frontmatter("---\ntitle: Hi\n---\nBody\n")
+--- meta.title --> "Hi"
+--- body --> "Body\n"
+--- format --> "yaml"
 --- ```
----@param source string
----@return table? meta
----@return string body_or_err
----@return string? format_or_code `"yaml"`/`"toml"`, or `"invalid"`
+---
+--- Text without front matter comes back as it is:
+---
+--- ```lua
+--- local meta, text = markdown.frontmatter("Hello")
+--- meta --> nil
+--- text --> "Hello"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: the front matter does not decode. The message names the cause.
+---
+--- ```lua
+--- local meta, message, code = markdown.frontmatter("---\nkey: [\n---\nx")
+--- code --> "invalid"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `source` is not a string.
+---
+--- ```lua should-raise
+--- markdown.frontmatter(1)
+--- ```
+---@param source string the Markdown text
+---@return table? meta the decoded front matter
+---@return string body_or_err the text after the front matter; the whole text without it; or the error message
+---@return string? format_or_code `"yaml"` or `"toml"`, or the code `"invalid"`
 function markdown.frontmatter(source)
   check_string(source, 1, "frontmatter")
   local start = source:sub(1, 3) == "\239\187\191" and 4 or 1 -- a BOM
@@ -347,10 +462,17 @@ function markdown.frontmatter(source)
   return nil, source
 end
 
+--- The options of [`parse`], [`render`] and [`to_html`].
+---
+--- # Examples
+---
+--- ```lua
+--- markdown.to_html("~~a~~", { gfm = false }) --> "<p>~~a~~</p>\n"
+--- ```
 ---@class std.markdown.options
----@field gfm? boolean GitHub's extensions (default true)
----@field html? boolean raw HTML passes through; dangerous links are kept (default false)
----@field heading_ids? boolean `id` attributes on headings
+---@field gfm? boolean GitHub's extensions: tables, strikethrough, task lists, autolinks (default true)
+---@field html? boolean raw HTML passes through; links to dangerous destinations are kept (default false)
+---@field heading_ids? boolean `id` attributes on headings, made from their text
 ---@field hard_breaks? boolean every line break is a `<br>`
 
 return markdown

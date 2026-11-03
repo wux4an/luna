@@ -1,9 +1,39 @@
--- @std.sqlite: SQLite, a synchronous driver (internals/specs/std-sqlite.md):
--- connections with safe defaults, values bound and never pasted, rows as
--- tables, transactions that cannot be left half done or open. A Lua API
--- over a native core (@std.sqlite.native) around SQLite's amalgamation;
--- the core binds values and builds rows, this file holds the options,
--- the statement cache and the rules.
+-- Opens SQLite databases with safe defaults. Values are bound, never pasted
+-- into SQL; rows come back as tables; a transaction cannot be left half done
+-- or open. A call runs to its end before it returns: with [`@std.async`] loaded,
+-- the other tasks of the program wait meanwhile.
+--
+-- [`open`] opens a file, or `":memory:"`, and gives a connection. Its methods run
+-- SQL with values bound by `?` or by `:name`, and `transaction` groups writes.
+-- A failure is returned as `nil, message, code, detail`: `code` is the kind of
+-- failure, such as `invalid` or `constraint`, and `detail` is SQLite's reason,
+-- such as `sql` or `primary_key`.
+--
+-- # Examples
+--
+-- ```lua
+-- local db = assert(sqlite.open(":memory:"))
+-- assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)"))
+-- assert(db:run("INSERT INTO users (name) VALUES (?)", "Ana"))
+-- db:value("SELECT count(*) FROM users") --> 1
+-- db:close()
+-- ```
+--
+-- # Topics
+--
+-- ## Opening
+-- - [`open`]
+--
+-- ## Values
+-- - [`null`]
+-- - [`blob`]
+--
+-- ## About SQLite
+-- - [`version`]
+
+-- Developer notes: a Lua API over the native core @std.sqlite.native; this file
+-- holds the options, the statement cache and the rules (internals/specs/std-sqlite.md).
+
 local fs = require("@std.fs")
 local path_of = require("@std.path")
 local core = require("@std.sqlite.native")
@@ -12,7 +42,17 @@ require("@std.int64") -- integers past 2^53 come back as int64 (and luna build l
 ---@class std.sqlite
 local sqlite = {}
 
----An explicit NULL among named values (a missing key raises).
+--- The value that binds as SQL NULL in named values. A missing key raises instead.
+---
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT)"))
+--- assert(db:run("INSERT INTO users (name, email) VALUES (:name, :email)", { name = "Bo", email = sqlite.null }))
+--- db:value("SELECT email IS NULL FROM users") --> 1
+--- db:close()
+--- ```
 sqlite.null = core.null
 
 local function bad(func, message, level)
@@ -69,8 +109,23 @@ local function all(st, func)
   return rows
 end
 
----A loop over rows: call it in a `for`; `close()` releases its statement
----when a loop ends early (as its collection does).
+--- A loop over the rows of a query, from [`rows`]: call it in a `for`.
+---
+--- `close` releases the loop's statement when a loop ends early, as its collection does.
+---
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- assert(db:exec("CREATE TABLE t (x); INSERT INTO t VALUES (1), (2), (3)"))
+--- local seen = {}
+--- for row in assert(db:rows("SELECT x FROM t ORDER BY x")) do
+---   seen[#seen + 1] = row.x
+---   if #seen == 2 then break end
+--- end
+--- seen --> {1, 2}
+--- db:close()
+--- ```
 ---@class std.sqlite.rows
 ---@field package st any? the core's statement
 ---@field package release fun()?
@@ -96,7 +151,18 @@ function Rows:__call()
   return row
 end
 
----Releases the loop's statement (reset, and back to the cache).
+--- Releases the loop's statement: it is reset and goes back to the cache.
+---
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- assert(db:exec("CREATE TABLE t (x); INSERT INTO t VALUES (1), (2)"))
+--- local rows = assert(db:rows("SELECT x FROM t"))
+--- for row in rows do break end
+--- rows:close()
+--- db:close()
+--- ```
 function Rows:close()
   local st = self.st
   if st then
@@ -118,7 +184,22 @@ end
 
 -- Connections ------------------------------------------------------------------------
 
----A connection to a database.
+--- A connection to one database file, or to memory, from [`open`].
+---
+--- The methods run SQL with values, and [`transaction`] groups writes.
+---
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- db:value("SELECT 1 + 1") --> 2
+--- db:close()
+--- ```
+---
+--- # Notes
+---
+--- - While a transaction is open, a call from another task raises. A connection is
+---   for one task at a time; [`@std.sql`] keeps a pool of connections for tasks.
 ---@class std.sqlite.connection
 ---@field package conn any the core's connection
 ---@field package cache_size integer
@@ -223,140 +304,241 @@ local function with_statement(self, sql, func, fn, ...)
   return unpack(results, 1, table.maxn(results))
 end
 
----Runs a script: statements separated by `;`, without values (rows are
----discarded). Not atomic: on a failure it returns the message with the
----failing statement's number, and a transaction the script opened is
----rolled back.
+--- Runs a script of statements separated by `;`, without values, and returns `true`.
 ---
----```lua
----# local sqlite = require("@std.sqlite")
----# local db = assert(sqlite.open(":memory:"))
----# assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT);"
----#   .. "CREATE TABLE accounts (id INTEGER PRIMARY KEY, balance REAL); CREATE TABLE posts (title TEXT);"
----#   .. "CREATE TABLE files (data BLOB); INSERT INTO users (name, email) VALUES ('Ana', 'ana@x.org');"
----#   .. "INSERT INTO accounts (balance) VALUES (500), (0); INSERT INTO posts VALUES ('Hello World');"))
----# local bytes = "\0\1\2"
----assert(db:exec("CREATE TABLE t (x); CREATE INDEX t_x ON t (x);"))
----```
----@param script string
----@return true|nil
----@return string? message
----@return string? code
----@return string? detail
+--- The script is not atomic: the statements before a failing one stay done, and
+--- a transaction that the script opened is rolled back. The message names the
+--- failing statement by its number. Rows of the statements are discarded.
+---
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- db:exec("CREATE TABLE t (x); CREATE INDEX t_x ON t (x)") --> true
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail`:
+---
+--- - `invalid`: a statement is wrong, such as a table that exists already. The detail is `sql`.
+--- - `busy`: another connection holds the lock past `busy_timeout`.
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- assert(db:exec("CREATE TABLE users (id INTEGER)"))
+--- local ok, message, code = db:exec("CREATE TABLE users (id INTEGER)")
+--- message --> "sqlite.exec: statement 1: table users already exists"
+--- code --> "invalid"
+--- db:close()
+--- ```
+---
+--- # Raises
+---
+--- Raises if `script` is not a string, or if the connection is closed.
+---
+--- # Notes
+---
+--- - A script takes no values: use [`run`] for a statement with `?`.
+---@param script string the statements, separated by `;`
+---@return true|nil done true when every statement ran
+---@return string? message why it failed, with the number of the statement
+---@return string? code a stable code (see Errors)
+---@return string? detail SQLite's reason for the code
 function Connection:exec(script)
   check(self, "exec")
   check_sql(script, "exec")
   return self.conn:exec(script, "sqlite.exec")
 end
 
----Runs one statement with its values (`...`, or one table of named
----values): `{changes =, last_id =}`, or nil, message, code, detail.
+--- Runs one statement with its values, and returns `{changes, last_id}`.
 ---
----```lua
----# local sqlite = require("@std.sqlite")
----# local db = assert(sqlite.open(":memory:"))
----# assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT);"
----#   .. "CREATE TABLE accounts (id INTEGER PRIMARY KEY, balance REAL); CREATE TABLE posts (title TEXT);"
----#   .. "CREATE TABLE files (data BLOB); INSERT INTO users (name, email) VALUES ('Ana', 'ana@x.org');"
----#   .. "INSERT INTO accounts (balance) VALUES (500), (0); INSERT INTO posts VALUES ('Hello World');"))
----# local bytes = "\0\1\2"
----local r = assert(db:run("INSERT INTO users (name) VALUES (?)", "Ana"))
----print(r.last_id)
----```
----@param sql string
----@return {changes: number, last_id: number|userdata}|nil
----@return string? message
----@return string? code
----@return string? detail
+--- The values are the arguments after `sql`, in order, or one table of named values
+--- for `:name` placeholders. `changes` is the number of rows the statement changed,
+--- and `last_id` is the rowid of the last row it inserted.
+---
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)"))
+--- local r = assert(db:run("INSERT INTO users (name) VALUES (?)", "Ana"))
+--- r.changes --> 1
+--- r.last_id --> 1
+--- db:close()
+--- ```
+---
+--- With named values:
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)"))
+--- assert(db:run("INSERT INTO users (name) VALUES (:name)", { name = "Bo" }))
+--- db:value("SELECT name FROM users") --> "Bo"
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail`:
+---
+--- - `constraint`: a unique, primary key, foreign key or NOT NULL constraint failed.
+---   The detail tells which, such as `primary_key`.
+--- - `invalid`: the statement is wrong, such as a table that does not exist. The detail is `sql`.
+--- - `busy`: another connection holds the lock past `busy_timeout`.
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)"))
+--- assert(db:run("INSERT INTO users (id, name) VALUES (1, 'Ana')"))
+--- local r, message, code, detail = db:run("INSERT INTO users (id, name) VALUES (1, 'Dup')")
+--- code --> "constraint"
+--- detail --> "primary_key"
+--- db:close()
+--- ```
+---
+--- # Raises
+---
+--- Raises if `sql` is not a string, or if a value cannot be bound: a table, a function
+--- or NaN (use [`blob`] for bytes that are not text).
+---@param sql string the statement, with `?` or `:name` placeholders
+---@param ... any the values, in order; or one table of named values
+---@return {changes: number, last_id: number|userdata}|nil result `changes` and `last_id`
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+---@return string? detail SQLite's reason for the code
 function Connection:run(sql, ...)
   local conn = self.conn
   return with_statement(self, sql, "run", function(st) return run(conn, st, "sqlite.run") end, ...)
 end
 
----The first row (a table keyed by column name), nil when there is none,
----or nil, message, code, detail.
+--- Returns the first row, as a table keyed by column name, or `nil` when there is none.
 ---
----```lua
----# local sqlite = require("@std.sqlite")
----# local db = assert(sqlite.open(":memory:"))
----# assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT);"
----#   .. "CREATE TABLE accounts (id INTEGER PRIMARY KEY, balance REAL); CREATE TABLE posts (title TEXT);"
----#   .. "CREATE TABLE files (data BLOB); INSERT INTO users (name, email) VALUES ('Ana', 'ana@x.org');"
----#   .. "INSERT INTO accounts (balance) VALUES (500), (0); INSERT INTO posts VALUES ('Hello World');"))
----# local bytes = "\0\1\2"
----local user = db:one("SELECT * FROM users WHERE id = ?", 1)
----```
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)"))
+--- assert(db:run("INSERT INTO users (name) VALUES (?)", "Ana"))
+--- db:one("SELECT * FROM users WHERE id = ?", 1).name --> "Ana"
+--- db:one("SELECT * FROM users WHERE id = ?", 9) --> nil
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail` when the statement fails, as [`run`] does
+--- (`invalid` for a wrong statement, `busy`, `timeout`).
+---
+--- # Raises
+---
+--- Raises if `sql` is not a string, or if a value cannot be bound.
 ---@param sql string
----@return table|nil
----@return string? message
----@return string? code
----@return string? detail
+---@param ... any the values, in order; or one table of named values
+---@return table|nil row the first row, or nil when there is none
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+---@return string? detail SQLite's reason for the code
 function Connection:one(sql, ...)
   return with_statement(self, sql, "one", function(st) return one(st, "row", "sqlite.one") end, ...)
 end
 
----Every row, or nil, message, code, detail.
+--- Returns every row, as a list of tables keyed by column name.
 ---
----```lua
----# local sqlite = require("@std.sqlite")
----# local db = assert(sqlite.open(":memory:"))
----# assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT);"
----#   .. "CREATE TABLE accounts (id INTEGER PRIMARY KEY, balance REAL); CREATE TABLE posts (title TEXT);"
----#   .. "CREATE TABLE files (data BLOB); INSERT INTO users (name, email) VALUES ('Ana', 'ana@x.org');"
----#   .. "INSERT INTO accounts (balance) VALUES (500), (0); INSERT INTO posts VALUES ('Hello World');"))
----# local bytes = "\0\1\2"
----for _, u in ipairs(assert(db:all("SELECT name FROM users"))) do print(u.name) end
----```
+--- An empty result is an empty list. For a big result, read the rows with [`rows`],
+--- which holds one row at a time.
+---
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)"))
+--- assert(db:exec("INSERT INTO users (name) VALUES ('Ana'), ('Bo')"))
+--- db:all("SELECT name FROM users ORDER BY id")[2].name --> "Bo"
+--- #db:all("SELECT name FROM users WHERE id > 9") --> 0
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail` when the statement fails, as [`run`] does.
+---
+--- # Raises
+---
+--- Raises if `sql` is not a string, or if a value cannot be bound.
 ---@param sql string
----@return table[]|nil
----@return string? message
----@return string? code
----@return string? detail
+---@param ... any the values, in order; or one table of named values
+---@return table[]|nil rows every row, in order
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+---@return string? detail SQLite's reason for the code
 function Connection:all(sql, ...)
   return with_statement(self, sql, "all", function(st) return all(st, "sqlite.all") end, ...)
 end
 
----The first column of the first row: nil when there is no row (or the
----value is NULL), or nil, message, code, detail.
+--- Returns the first column of the first row, or `nil` when there is no row or the value is `NULL`.
 ---
----```lua
----# local sqlite = require("@std.sqlite")
----# local db = assert(sqlite.open(":memory:"))
----# assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT);"
----#   .. "CREATE TABLE accounts (id INTEGER PRIMARY KEY, balance REAL); CREATE TABLE posts (title TEXT);"
----#   .. "CREATE TABLE files (data BLOB); INSERT INTO users (name, email) VALUES ('Ana', 'ana@x.org');"
----#   .. "INSERT INTO accounts (balance) VALUES (500), (0); INSERT INTO posts VALUES ('Hello World');"))
----# local bytes = "\0\1\2"
----local n = assert(db:value("SELECT count(*) AS n FROM users"))
----```
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)"))
+--- assert(db:exec("INSERT INTO users (name) VALUES ('Ana'), ('Bo')"))
+--- db:value("SELECT count(*) FROM users") --> 2
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail` when the statement fails, as [`run`] does.
+---
+--- # Raises
+---
+--- Raises if `sql` is not a string, or if a value cannot be bound.
 ---@param sql string
----@return any
----@return string? message
----@return string? code
----@return string? detail
+---@param ... any the values, in order; or one table of named values
+---@return any value the first column of the first row
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+---@return string? detail SQLite's reason for the code
 function Connection:value(sql, ...)
   return with_statement(self, sql, "value", function(st) return one(st, "value", "sqlite.value") end, ...)
 end
 
----A loop over the rows (errors in the middle raise); nil, message, code,
----detail when the statement cannot be prepared. A loop left with `break`
----holds its statement until `close()` or its collection:
+--- Returns a loop over the rows of a statement, one row at a time.
 ---
----```lua
----# local sqlite = require("@std.sqlite")
----# local db = assert(sqlite.open(":memory:"))
----# assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT);"
----#   .. "CREATE TABLE accounts (id INTEGER PRIMARY KEY, balance REAL); CREATE TABLE posts (title TEXT);"
----#   .. "CREATE TABLE files (data BLOB); INSERT INTO users (name, email) VALUES ('Ana', 'ana@x.org');"
----#   .. "INSERT INTO accounts (balance) VALUES (500), (0); INSERT INTO posts VALUES ('Hello World');"))
----# local bytes = "\0\1\2"
----for row in assert(db:rows("SELECT * FROM users")) do print(row.name) end
----```
+--- An error in the middle of the rows raises. A loop left with `break` holds its
+--- statement until [`close`] is called on the loop, or until the loop is collected.
+---
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)"))
+--- assert(db:exec("INSERT INTO users (name) VALUES ('Ana'), ('Bo')"))
+--- local names = {}
+--- for row in assert(db:rows("SELECT name FROM users ORDER BY id")) do
+---   names[#names + 1] = row.name
+--- end
+--- names --> {"Ana", "Bo"}
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail` when the statement cannot be prepared, as
+--- [`run`] does. A failure after the first row raises instead.
+---
+--- # Raises
+---
+--- Raises if `sql` is not a string, if a value cannot be bound, or if a row cannot be read.
 ---@param sql string
----@return std.sqlite.rows|nil
----@return string? message
----@return string? code
----@return string? detail
+---@param ... any the values, in order; or one table of named values
+---@return std.sqlite.rows|nil rows the loop over the rows
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+---@return string? detail SQLite's reason for the code
 function Connection:rows(sql, ...)
   check(self, "rows")
   check_sql(sql, "rows")
@@ -370,27 +552,50 @@ function Connection:rows(sql, ...)
   return new_rows({ st = st, release = release, check = function() check_owner(self, "rows", 3) end })
 end
 
----A statement the caller owns, run many times with other values. Options:
----`array = true` gives rows as arrays in column order (`n` set).
+--- Prepares a statement that the caller owns, to run many times with other values.
 ---
----```lua
----# local sqlite = require("@std.sqlite")
----# local db = assert(sqlite.open(":memory:"))
----# assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT);"
----#   .. "CREATE TABLE accounts (id INTEGER PRIMARY KEY, balance REAL); CREATE TABLE posts (title TEXT);"
----#   .. "CREATE TABLE files (data BLOB); INSERT INTO users (name, email) VALUES ('Ana', 'ana@x.org');"
----#   .. "INSERT INTO accounts (balance) VALUES (500), (0); INSERT INTO posts VALUES ('Hello World');"))
----# local bytes = "\0\1\2"
----local st = assert(db:prepare("SELECT * FROM users WHERE email = ?"))
----local ana = st:one("ana@x.org")
----st:close()
----```
+--- With `array = true`, each row is a list of values in column order, with `n` set.
+--- Otherwise each row is a table keyed by column name. Close the statement with its
+--- `close` method when it is no longer needed.
+---
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)"))
+--- assert(db:exec("INSERT INTO users (name) VALUES ('Ana')"))
+--- local st = assert(db:prepare("SELECT name FROM users WHERE id = ?"))
+--- st:one(1).name --> "Ana"
+--- st:close()
+--- db:close()
+--- ```
+---
+--- With arrays:
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)"))
+--- assert(db:exec("INSERT INTO users (name) VALUES ('Ana')"))
+--- local st = assert(db:prepare("SELECT id, name FROM users", { array = true }))
+--- st:one()[2] --> "Ana"
+--- st:close()
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail` when the statement cannot be prepared, such as
+--- `invalid` for a table that does not exist.
+---
+--- # Raises
+---
+--- Raises if `sql` is not a string, if `opts` is not a table, or if it has an unknown key.
 ---@param sql string
----@param opts? {array?: boolean}
----@return std.sqlite.statement|nil
----@return string? message
----@return string? code
----@return string? detail
+---@param opts? {array?: boolean} `array` (default `false`): rows as arrays in column order
+---@return std.sqlite.statement|nil statement the statement, or nil when it cannot be prepared
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+---@return string? detail SQLite's reason for the code
 function Connection:prepare(sql, opts)
   check(self, "prepare")
   check_sql(sql, "prepare")
@@ -441,9 +646,20 @@ local function guarded(db, method, target, ...)
   return unpack(results, 1, table.maxn(results))
 end
 
----The connection as `transaction` gives it to its function: the same
----calls, raising on a failure (an error cannot be ignored and committed),
----also through statements it prepares, loops and nested transactions.
+--- The connection that the function of [`transaction`] receives: its statements raise on
+--- a failure, so an error cannot be ignored and committed.
+---
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)"))
+--- assert(db:transaction(function(tx)
+---   tx:run("INSERT INTO users (name) VALUES (?)", "Cy")
+--- end))
+--- db:value("SELECT count(*) FROM users") --> 1
+--- db:close()
+--- ```
 ---@class std.sqlite.tx
 local Tx = {}
 
@@ -510,34 +726,58 @@ local MODES = { deferred = "DEFERRED", immediate = "IMMEDIATE", exclusive = "EXC
 
 local function quiet(conn, sql) conn:exec(sql, "sqlite.transaction") end
 
----Runs `fn(tx)` in a transaction: committed when `fn` returns (its values,
----or true); rolled back when it raises (the error goes on), returns `nil,
----err` (returned), or when a call on `tx` failed (`nil, message, code,
----detail` returned: inside, `tx`'s calls raise, and a failure caught with
----pcall still prevents the commit). Nested calls are savepoints whose
----failure raises out of the inner call. `opts.mode`: "immediate"
----(default), "deferred", "exclusive". While it runs, other tasks' calls on
----this connection raise.
+--- Runs `fn` inside a transaction: `BEGIN`, then `fn(tx)`, then `COMMIT`.
 ---
----```lua
----# local sqlite = require("@std.sqlite")
----# local db = assert(sqlite.open(":memory:"))
----# assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT);"
----#   .. "CREATE TABLE accounts (id INTEGER PRIMARY KEY, balance REAL); CREATE TABLE posts (title TEXT);"
----#   .. "CREATE TABLE files (data BLOB); INSERT INTO users (name, email) VALUES ('Ana', 'ana@x.org');"
----#   .. "INSERT INTO accounts (balance) VALUES (500), (0); INSERT INTO posts VALUES ('Hello World');"))
----# local bytes = "\0\1\2"
----assert(db:transaction(function(tx)
----    tx:run("UPDATE accounts SET balance = balance - 100 WHERE id = ?", 1)
----    tx:run("UPDATE accounts SET balance = balance + 100 WHERE id = ?", 2)
----end))
----```
+--- `opts.mode` is `"immediate"` by default: the writer takes its lock first, so a
+--- `busy` error cannot strike in the middle; `"deferred"` and `"exclusive"` are the others.
+--- If `fn` raises, or returns `nil` and a message, the transaction is rolled back and
+--- that failure is returned. Otherwise it commits, and `fn`'s values are returned, or
+--- `true`. A transaction inside another one is a savepoint.
+---
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)"))
+--- assert(db:transaction(function(tx)
+---   tx:run("INSERT INTO users (name) VALUES (?)", "Cy")
+---   tx:run("INSERT INTO users (name) VALUES (?)", "Di")
+--- end))
+--- db:value("SELECT count(*) FROM users") --> 2
+--- db:close()
+--- ```
+---
+--- A failure rolls back what `fn` did before it:
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)"))
+--- local ok, message, code = db:transaction(function(tx)
+---   tx:run("INSERT INTO users (name) VALUES (?)", "Cy")
+---   tx:run("INSERT INTO nowhere VALUES (1)")
+--- end)
+--- code --> "invalid"
+--- db:value("SELECT count(*) FROM users") --> 0
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail` after the rollback: the failure of a call in
+--- `fn` (`invalid`, `constraint`, `busy`), or a `COMMIT` that fails, such as a deferred
+--- foreign key. The connection is never left inside a transaction.
+---
+--- # Raises
+---
+--- Raises if `fn` is not a function, if `opts` has an unknown key or a mode that is not
+--- one of the three, if `fn` ends the transaction by hand (`COMMIT` or `ROLLBACK` in
+--- `exec`), or if another task holds the transaction of this connection.
 ---@param fn fun(tx: std.sqlite.tx): any
----@param opts? {mode?: "immediate"|"deferred"|"exclusive"}
----@return any
----@return string? message
----@return string? code
----@return string? detail
+---@param opts? {mode?: "immediate"|"deferred"|"exclusive"} the lock taken by `BEGIN`; `"immediate"` by default
+---@return any result the values of `fn`, or `true` when it returns none
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+---@return string? detail SQLite's reason for the code
 function Connection:transaction(fn, opts)
   check(self, "transaction")
   if type(fn) ~= "function" then bad("transaction", "a function expected") end
@@ -637,29 +877,34 @@ end
 
 local FUNC = { args = true, deterministic = true, innocuous = true }
 
----Adds a scalar SQL function written in Lua, per name and argument count.
----Options: `args` (how many, -1 any: the default), `deterministic`,
----`innocuous` (usable in views, triggers, CHECK, indexes and generated
----columns; otherwise only in the program's own SQL). An error raised
----inside is the statement's.
+--- Adds a scalar SQL function written in Lua, for one name and one argument count.
 ---
----```lua
----# local sqlite = require("@std.sqlite")
----# local db = assert(sqlite.open(":memory:"))
----# assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT);"
----#   .. "CREATE TABLE accounts (id INTEGER PRIMARY KEY, balance REAL); CREATE TABLE posts (title TEXT);"
----#   .. "CREATE TABLE files (data BLOB); INSERT INTO users (name, email) VALUES ('Ana', 'ana@x.org');"
----#   .. "INSERT INTO accounts (balance) VALUES (500), (0); INSERT INTO posts VALUES ('Hello World');"))
----# local bytes = "\0\1\2"
----db:func("slug", function(s) return (s:lower():gsub("%W+", "-")) end, {deterministic = true})
----print(db:value("SELECT slug(title) AS s FROM posts"))
----```
----@param name string
----@param fn function
----@param opts? {args?: integer, deterministic?: boolean, innocuous?: boolean}
----@return true|nil
----@return string? message
----@return string? code
+--- SQL calls it as `name(...)`, and the function's return is the SQL value. An error
+--- that `fn` raises is the error of the statement that called it. `opts.args` is the
+--- argument count (-1 for any count, the default). `opts.deterministic` says that the
+--- same arguments always give the same result. `opts.innocuous` allows the function in
+--- views, triggers, CHECK constraints, indexes and generated columns; without it the
+--- function works only in the program's own SQL.
+---
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- db:func("slug", function(s) return (s:lower():gsub("%W+", "-")) end, { deterministic = true })
+--- db:value("SELECT slug('Hello World, Lua')") --> "hello-world-lua"
+--- db:close()
+--- ```
+---
+--- # Raises
+---
+--- Raises if `name` is not a non-empty string, if `fn` is not a function, or if `opts` has
+--- an unknown key or a value out of range (`args` from -1 to 127).
+---@param name string the name that SQL calls
+---@param fn function the Lua function; its return is the SQL value
+---@param opts? {args?: integer, deterministic?: boolean, innocuous?: boolean} `args` (default -1, any count); `deterministic` and `innocuous` default to `false`
+---@return true|nil done true when the function is added
+---@return string? message why it failed; SQLite refused the function
+---@return string? code a stable code, as [`run`] gives them
 function Connection:func(name, fn, opts)
   check(self, "func")
   if type(name) ~= "string" or name == "" then bad("func", "name: a non-empty string expected") end
@@ -677,18 +922,38 @@ function Connection:func(name, fn, opts)
   return self.conn:func(name, fn, args, opts.deterministic, opts.innocuous)
 end
 
----Writes a consistent copy of the database to `path` (`VACUUM INTO` a
----temporary next to it, synced, then renamed): a failed backup leaves
----nothing. `"exists"` when `path`'s -wal, -shm or -journal files exist
----(they would be replayed over the copy); raises inside a transaction.
+--- Writes a consistent copy of the database to `path`.
 ---
----```lua no-run
----assert(db:backup("backups/app.db"))
----```
----@param path string
----@return true|nil
----@return string? message
----@return string? code
+--- The copy is made by `VACUUM INTO` a temporary file next to `path`. That file is
+--- synced and then renamed over `path`, so a failed backup leaves nothing, and the copy
+--- is a snapshot even while other connections write. The backup refuses to run when a
+--- `-wal`, `-shm` or `-journal` file of `path` exists, since SQLite would replay it over
+--- the copy.
+---
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open("app.db"))
+--- assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)"))
+--- assert(db:backup("app-copy.db"))
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `exists`: a `-wal`, `-shm` or `-journal` file of `path` exists.
+---
+--- The codes of the file system, such as `permission`, come as they are.
+---
+--- # Raises
+---
+--- Raises if `path` is not a non-empty string, or if the connection is inside a transaction.
+---@param path string the copy's path
+---@return true|nil done true when the copy is written
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function Connection:backup(path)
   check(self, "backup")
   if type(path) ~= "string" or path == "" then bad("backup", "path: a non-empty string expected") end
@@ -730,32 +995,48 @@ function Connection:backup(path)
   return true
 end
 
----Stops the statement running on this connection (it fails with
----`"timeout"`): for a signal handler or another thread's watchdog.
+--- Stops the statement that runs on this connection, which then fails with `timeout`.
+---
+--- Call it from a signal handler, or from another thread that watches the time.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local db ---@type std.sqlite.connection
+--- db:interrupt()
+--- ```
 function Connection:interrupt()
   check(self, "interrupt")
   self.conn:interrupt()
 end
 
----Whether `sql` (one statement) only reads, or nil, message, code,
----detail when it cannot be prepared. For drivers and tools: it prepares
----the statement without running it.
+--- Returns whether `sql` only reads: `true` for a `SELECT`, `false` for a write.
 ---
----```lua
----# local sqlite = require("@std.sqlite")
----# local db = assert(sqlite.open(":memory:"))
----# assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT);"
----#   .. "CREATE TABLE accounts (id INTEGER PRIMARY KEY, balance REAL); CREATE TABLE posts (title TEXT);"
----#   .. "CREATE TABLE files (data BLOB); INSERT INTO users (name, email) VALUES ('Ana', 'ana@x.org');"
----#   .. "INSERT INTO accounts (balance) VALUES (500), (0); INSERT INTO posts VALUES ('Hello World');"))
----# local bytes = "\0\1\2"
----assert(db:readonly("SELECT 1"))   --> true
----```
+--- The statement is prepared, not run, so any SQL can be asked about.
+---
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)"))
+--- db:readonly("SELECT * FROM users") --> true
+--- db:readonly("DELETE FROM users") --> false
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail` when `sql` cannot be prepared, such as `invalid`
+--- for a table that does not exist.
+---
+--- # Raises
+---
+--- Raises if `sql` is not a string.
 ---@param sql string
----@return boolean|nil
----@return string? message
----@return string? code
----@return string? detail
+---@return boolean|nil readonly true when the statement only reads
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+---@return string? detail SQLite's reason for the code
 function Connection:readonly(sql)
   check(self, "readonly")
   check_sql(sql, "readonly")
@@ -777,29 +1058,47 @@ local LIMITS = {
   trigger_depth = true,
 }
 
----One of the connection's limits: "variables" (bound values in a
----statement), "length", "sql_length", "columns", "expression_depth",
----"compound_select", "attached", "trigger_depth".
+--- Returns one of the connection's limits, by name.
 ---
----```lua
----# local sqlite = require("@std.sqlite")
----# local db = assert(sqlite.open(":memory:"))
----# assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT);"
----#   .. "CREATE TABLE accounts (id INTEGER PRIMARY KEY, balance REAL); CREATE TABLE posts (title TEXT);"
----#   .. "CREATE TABLE files (data BLOB); INSERT INTO users (name, email) VALUES ('Ana', 'ana@x.org');"
----#   .. "INSERT INTO accounts (balance) VALUES (500), (0); INSERT INTO posts VALUES ('Hello World');"))
----# local bytes = "\0\1\2"
----print(db:limit("variables"))   --> 32766
----```
----@param name string
----@return integer
+--- The names are `"variables"` (the values bound in one statement), `"length"`,
+--- `"sql_length"`, `"columns"`, `"expression_depth"`, `"compound_select"`, `"attached"`
+--- and `"trigger_depth"`.
+---
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- db:limit("variables") --> 32766
+--- db:close()
+--- ```
+---
+--- # Raises
+---
+--- Raises if `name` is not one of the limits.
+---@param name string the limit's name
+---@return integer limit the value of the limit
 function Connection:limit(name)
   check(self, "limit")
   if not LIMITS[name] then bad("limit", ("unknown limit '%s'"):format(tostring(name))) end
   return self.conn:limit(name)
 end
 
----Closes the connection: every statement finalized; twice is fine.
+--- Closes the connection: every statement is finalized and the file is closed.
+---
+--- Closing a closed connection does nothing. The statements of a closed connection raise
+--- when they are used.
+---
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- db:close()
+--- db:close()
+--- ```
+---
+--- # Raises
+---
+--- Raises if the connection is inside a transaction.
 function Connection:close()
   if getmetatable(self) ~= Connection then error("sqlite: close: not a connection", 2) end
   if self.tx_owner then error("sqlite: close: inside a transaction", 2) end
@@ -809,7 +1108,23 @@ end
 
 -- Prepared statements ----------------------------------------------------------------
 
----A statement prepared by `db:prepare`.
+--- A statement prepared by [`prepare`]: it runs the same SQL many times, with other values.
+---
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)"))
+--- local add = assert(db:prepare("INSERT INTO users (name) VALUES (?)"))
+--- add:run("Ana").changes --> 1
+--- add:run("Bo").changes --> 1
+--- add:close()
+--- db:close()
+--- ```
+---
+--- # Notes
+---
+--- - After its connection is closed, or after its own `close`, a statement raises when used.
 ---@class std.sqlite.statement
 ---@field package st any the core's statement
 ---@field package owner std.sqlite.connection
@@ -827,35 +1142,162 @@ local function bound(self, func, ...)
   return self.st
 end
 
----As `db:run`, with this statement.
+--- Runs the statement with its values, as [`run`] does, and returns `{changes, last_id}`.
+---
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)"))
+--- local add = assert(db:prepare("INSERT INTO users (name) VALUES (?)"))
+--- add:run("Ana").last_id --> 1
+--- add:close()
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail`, with the codes of [`run`].
+---
+--- # Raises
+---
+--- Raises if the statement or its connection is closed, or if a value cannot be bound.
+---@param ... any the values, in order; or one table of named values
+---@return {changes: number, last_id: number|userdata}|nil result `changes` and `last_id`
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+---@return string? detail SQLite's reason for the code
 function Statement:run(...)
   local st, message, code, detail = bound(self, "run", ...)
   if not st then return nil, message, code, detail end
   return run(self.owner.conn, st, "sqlite.run")
 end
 
----As `db:one`, with this statement.
+--- Returns the first row of the statement, as [`one`] does.
+---
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)"))
+--- assert(db:exec("INSERT INTO users (name) VALUES ('Ana')"))
+--- local find = assert(db:prepare("SELECT name FROM users WHERE id = ?"))
+--- find:one(1).name --> "Ana"
+--- find:close()
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail` when the statement fails, with the codes of [`run`].
+---
+--- # Raises
+---
+--- Raises if the statement or its connection is closed, or if a value cannot be bound.
+---@param ... any the values, in order; or one table of named values
+---@return table|nil row the first row, or nil when there is none
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+---@return string? detail SQLite's reason for the code
 function Statement:one(...)
   local st, message, code, detail = bound(self, "one", ...)
   if not st then return nil, message, code, detail end
   return one(st, "row", "sqlite.one")
 end
 
----As `db:all`, with this statement.
+--- Returns every row of the statement, as [`all`] does.
+---
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)"))
+--- assert(db:exec("INSERT INTO users (name) VALUES ('Ana'), ('Bo')"))
+--- local every = assert(db:prepare("SELECT name FROM users WHERE id >= ?"))
+--- every:all(2)[1].name --> "Bo"
+--- every:close()
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail` when the statement fails, with the codes of [`run`].
+---
+--- # Raises
+---
+--- Raises if the statement or its connection is closed, or if a value cannot be bound.
+---@param ... any the values, in order; or one table of named values
+---@return table[]|nil rows every row, in order
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+---@return string? detail SQLite's reason for the code
 function Statement:all(...)
   local st, message, code, detail = bound(self, "all", ...)
   if not st then return nil, message, code, detail end
   return all(st, "sqlite.all")
 end
 
----As `db:value`, with this statement.
+--- Returns the first column of the first row, as [`value`] does.
+---
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)"))
+--- assert(db:exec("INSERT INTO users (name) VALUES ('Ana'), ('Bo')"))
+--- local count = assert(db:prepare("SELECT count(*) FROM users WHERE id > ?"))
+--- count:value(1) --> 1
+--- count:close()
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail` when the statement fails, with the codes of [`run`].
+---
+--- # Raises
+---
+--- Raises if the statement or its connection is closed, or if a value cannot be bound.
+---@param ... any the values, in order; or one table of named values
+---@return any value the first column of the first row
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+---@return string? detail SQLite's reason for the code
 function Statement:value(...)
   local st, message, code, detail = bound(self, "value", ...)
   if not st then return nil, message, code, detail end
   return one(st, "value", "sqlite.value")
 end
 
----As `db:rows`, with this statement (held until the loop ends or `close`).
+--- Returns a loop over the rows of the statement, as [`rows`] does. The statement is held
+--- until the loop ends or its `close` is called.
+---
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)"))
+--- assert(db:exec("INSERT INTO users (name) VALUES ('Ana'), ('Bo')"))
+--- local every = assert(db:prepare("SELECT name FROM users ORDER BY id"))
+--- local names = {}
+--- for row in assert(every:rows()) do names[#names + 1] = row.name end
+--- names --> {"Ana", "Bo"}
+--- every:close()
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail` when the statement cannot be run, with the codes of [`run`].
+---
+--- # Raises
+---
+--- Raises if the statement or its connection is closed, or if a value cannot be bound.
+---@param ... any the values, in order; or one table of named values
+---@return std.sqlite.rows|nil rows the loop over the rows
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+---@return string? detail SQLite's reason for the code
 function Statement:rows(...)
   local st, message, code, detail = bound(self, "rows", ...)
   if not st then return nil, message, code, detail end
@@ -863,21 +1305,64 @@ function Statement:rows(...)
   return new_rows({ st = st, check = function() check_owner(owner, "rows", 3) end })
 end
 
----Whether the statement only reads.
----@return boolean
+--- Returns whether the statement only reads.
+---
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)"))
+--- local every = assert(db:prepare("SELECT * FROM users"))
+--- every:readonly() --> true
+--- every:close()
+--- db:close()
+--- ```
+---
+--- # Raises
+---
+--- Raises if the statement or its connection is closed.
+---@return boolean readonly true when the statement only reads
 function Statement:readonly()
   if not self.st:open() then error("sqlite: readonly: the statement is closed (or its connection)", 2) end
   return self.st:readonly()
 end
 
----Each column's `name` and declared `type` (absent for an expression).
----@return {name: string, type: string?}[]
+--- Returns each column's `name` and its declared `type`, in order. An expression column
+--- has no `type`.
+---
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)"))
+--- local every = assert(db:prepare("SELECT id, name FROM users"))
+--- every:columns()[2].name --> "name"
+--- every:columns()[2].type --> "TEXT"
+--- every:close()
+--- db:close()
+--- ```
+---
+--- # Raises
+---
+--- Raises if the statement or its connection is closed.
+---@return {name: string, type: string?}[] columns the columns, in order
 function Statement:columns()
   if not self.st:open() then error("sqlite: columns: the statement is closed (or its connection)", 2) end
   return self.st:columns()
 end
 
----Finalizes the statement; twice is fine.
+--- Finalizes the statement. Closing it twice does nothing.
+---
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY)"))
+--- local every = assert(db:prepare("SELECT * FROM users"))
+--- every:close()
+--- every:close()
+--- db:close()
+--- ```
 function Statement:close()
   self.st:finalize()
 end
@@ -897,24 +1382,61 @@ local OPEN = {
 }
 local BOOLEANS = { "readonly", "create", "wal", "foreign_keys", "untrusted" }
 
----Opens the database at `path` (a file, relative to the current
----directory, or `":memory:"`), with safe defaults: WAL, foreign keys, a
----busy timeout of 5 s, defensive mode, `trusted_schema` off. Options:
----`readonly`, `create` (true), `wal` (true), `foreign_keys` (true),
----`busy_timeout` (seconds, 5), `synchronous` ("normal" with WAL, or
----"full"), `cache` (64 statements), `timeout` (seconds a statement may
----run), `untrusted` (SQL or the file comes from elsewhere). nil, message,
----code, detail on a failure.
+--- Opens the database at `path`: a file, relative to the current directory, or `":memory:"`.
 ---
----```lua
----local db = assert(sqlite.open("app.db"))
----```
----@param path string
+--- The defaults are safe: a file uses WAL journaling, foreign keys are on, a lock is waited
+--- for 5 seconds (`busy_timeout`), the library's defensive mode is on, and `trusted_schema`
+--- is off. Options: `readonly` (`false`), `create` (`true`: a missing file is made), `wal`
+--- (`true`), `foreign_keys` (`true`), `busy_timeout` (5 seconds), `synchronous` (`"normal"`
+--- with WAL, else `"full"`), `cache` (64 statements kept), `timeout` (seconds that a statement
+--- may run; 5 when `untrusted`), and `untrusted` (`false`: the SQL or the file comes from
+--- elsewhere).
+---
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- db:value("SELECT 1 + 1") --> 2
+--- db:close()
+--- ```
+---
+--- With a file, and a shorter lock wait:
+---
+--- ```lua
+--- local db = assert(sqlite.open("app.db", { busy_timeout = 2 }))
+--- db:value("PRAGMA journal_mode") --> "wal"
+--- db:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code, detail`:
+---
+--- - `not_found`: the directory of `path` does not exist, or `readonly` is set and the file
+---   does not exist.
+--- - `io`: the file system cannot use WAL, or another input and output failure happened.
+--- - `invalid`: `untrusted` is set and the file fails `PRAGMA quick_check`. The detail is `corrupt`.
+---
+--- ```lua
+--- local db, message, code = sqlite.open("missing_dir/app.db")
+--- code --> "not_found"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `path` is not a non-empty string, if `opts` is not a table, if it has an
+--- unknown key, or if a value has the wrong type or range.
+---
+--- # Notes
+---
+--- - A file is opened with WAL unless `wal` is `false`, `readonly` is set, or the path is
+---   `":memory:"`.
+---@param path string the file's path, or `":memory:"`
 ---@param opts? {readonly?: boolean, create?: boolean, wal?: boolean, foreign_keys?: boolean, busy_timeout?: number, synchronous?: "normal"|"full", cache?: integer, timeout?: number, untrusted?: boolean}
----@return std.sqlite.connection|nil
----@return string? message
----@return string? code
----@return string? detail
+---@return std.sqlite.connection|nil connection the connection
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+---@return string? detail SQLite's reason for the code
 function sqlite.open(path, opts)
   if type(path) ~= "string" or path == "" then bad("open", "path: a non-empty string expected") end
   if opts ~= nil and type(opts) ~= "table" then bad("open", "options: a table expected") end
@@ -989,32 +1511,35 @@ function sqlite.open(path, opts)
   return self
 end
 
----A value bound as BLOB, whatever its bytes (a plain string that is not
----valid UTF-8 is a BLOB already).
+--- Returns a value that binds as a BLOB, whatever its bytes are.
 ---
----```lua
----# local sqlite = require("@std.sqlite")
----# local db = assert(sqlite.open(":memory:"))
----# assert(db:exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT);"
----#   .. "CREATE TABLE accounts (id INTEGER PRIMARY KEY, balance REAL); CREATE TABLE posts (title TEXT);"
----#   .. "CREATE TABLE files (data BLOB); INSERT INTO users (name, email) VALUES ('Ana', 'ana@x.org');"
----#   .. "INSERT INTO accounts (balance) VALUES (500), (0); INSERT INTO posts VALUES ('Hello World');"))
----# local bytes = "\0\1\2"
----db:run("INSERT INTO files (data) VALUES (?)", sqlite.blob(bytes))
----```
----@param bytes string
----@return userdata
+--- A plain string that is not valid UTF-8 already binds as a BLOB. This makes any string
+--- one, so the bytes are stored as they are.
+---
+--- # Examples
+---
+--- ```lua
+--- local db = assert(sqlite.open(":memory:"))
+--- assert(db:exec("CREATE TABLE files (data BLOB)"))
+--- assert(db:run("INSERT INTO files (data) VALUES (?)", sqlite.blob("\0\1\2")))
+--- db:value("SELECT length(data) FROM files") --> 3
+--- db:close()
+--- ```
+---@param bytes string the bytes, whatever they are
+---@return userdata blob the value to bind
 function sqlite.blob(bytes)
   if type(bytes) ~= "string" then bad("blob", "a string expected") end
   return core.blob(bytes)
 end
 
----SQLite's version (`"3.54.0"`).
+--- Returns the version of the SQLite library, such as `"3.54.0"`.
 ---
----```lua
----print(sqlite.version())
----```
----@return string
+--- # Examples
+---
+--- ```lua
+--- sqlite.version() --> "3.54.0"
+--- ```
+---@return string version the version, as `major.minor.patch`
 function sqlite.version()
   return core.version()
 end

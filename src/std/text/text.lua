@@ -1,6 +1,55 @@
--- @std.text: everyday string work, correct for UTF-8 and terminal columns
--- (internals/specs/std-text.md). A Lua module over @std.utf8 (width, case
--- mapping, NFD).
+-- Everyday string work, correct for UTF-8 text and terminal columns.
+--
+-- The functions split, trim, pad, wrap and compare text by character, not by byte, so
+-- accented letters and Japanese text work. Widths count terminal columns, as [`width`]
+-- of [`@std.utf8`] does: a wide character takes two columns. A function that needs valid
+-- UTF-8 returns `nil, message, "invalid"` for invalid text. A function raises when an
+-- argument is not a string.
+--
+-- # Examples
+--
+-- ```lua
+-- local text = require("@std.text")
+-- text.trim("  hi  ") --> "hi"
+-- text.snake("HTTPServerError") --> "http_server_error"
+-- text.pad_left("日本", 6) --> "  日本"
+-- ```
+--
+-- # Topics
+--
+-- ## Splitting and lines
+-- - [`split`]
+-- - [`lines`]
+-- - [`replace`]
+-- - [`escape_pattern`]
+--
+-- ## Trimming and layout
+-- - [`trim`]
+-- - [`ltrim`]
+-- - [`rtrim`]
+-- - [`pad_left`]
+-- - [`pad_right`]
+-- - [`pad_center`]
+-- - [`wrap`]
+-- - [`dedent`]
+-- - [`indent`]
+--
+-- ## Case styles and slugs
+-- - [`snake`]
+-- - [`kebab`]
+-- - [`camel`]
+-- - [`pascal`]
+-- - [`constant`]
+-- - [`title`]
+-- - [`slug`]
+--
+-- ## Comparing
+-- - [`levenshtein`]
+-- - [`similarity`]
+-- - [`diff`]
+
+-- Developer notes: a Lua module over @std.utf8 (width, case mapping and NFD). The spec is
+-- internals/specs/std-text.md.
 local utf8 = require("@std.utf8")
 
 ---@class std.text
@@ -26,19 +75,36 @@ end
 
 -- --- splitting and lines ------------------------------------------------------
 
---- Splits `s` at every plain `sep` (no patterns); an empty `sep` splits
---- into characters. `opts.trim` trims each part, `opts.skip_empty` drops
---- empty parts, `opts.max` limits the parts (the last keeps the rest).
+--- Returns the parts of `s` split at every plain `sep`.
+---
+--- `sep` is not a pattern. An empty `sep` splits `s` into characters. The options are
+--- `trim`, which trims each part, `skip_empty`, which drops the empty parts, and `max`,
+--- which limits the number of parts: the last part keeps the rest of the text.
+---
+--- # Examples
 ---
 --- ```lua
---- text.split("a, b,,c", ",", {trim = true, skip_empty = true})  --> {"a", "b", "c"}
+--- text.split("a, b,,c", ",") --> {"a", " b", "", "c"}
+--- text.split("a, b,,c", ",", {trim = true, skip_empty = true}) --> {"a", "b", "c"}
+--- text.split("a,b,c", ",", {max = 2}) --> {"a", "b,c"}
+--- text.split("日本", "") --> {"日", "本"}
 --- ```
----@param s string
----@param sep string
----@param opts? {trim?: boolean, skip_empty?: boolean, max?: integer}
----@return string[]? parts
----@return string? message
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when `sep` is empty and `s` is not valid UTF-8:
+---
+--- - `invalid`: `s` has invalid UTF-8.
+---
+--- # Raises
+---
+--- Raises if `s` or `sep` is not a string.
+---@param s string the text to split
+---@param sep string the separator; an empty one splits into characters
+---@param opts? {trim?: boolean, skip_empty?: boolean, max?: integer} `trim` trims each part, `skip_empty` drops empty parts, `max` limits the parts
+---@return string[]? parts the parts, in order
+---@return string? message why it failed
+---@return string? code `invalid` when `s` has invalid UTF-8
 function text.split(s, sep, opts)
   check_string(s, 1, "split")
   check_string(sep, 2, "split")
@@ -68,16 +134,23 @@ function text.split(s, sep, opts)
   return parts
 end
 
---- An iterator over the lines of `s` without their terminators (`\n`,
---- `\r\n`, `\r`); a final empty line is not yielded.
+--- Returns an iterator over the lines of `s`, without their line breaks.
+---
+--- A line ends at `\n`, `\r\n` or `\r`. A final empty line is not returned.
+---
+--- # Examples
 ---
 --- ```lua
---- # local content, paragraph = "one\ntwo\n", ("word "):rep(40)
---- # local old, new = "a = 1\n", "a = 2\n"
---- for line in text.lines(content) do print(line) end
+--- local found = {}
+--- for line in text.lines("one\r\ntwo\n") do found[#found + 1] = line end
+--- found --> {"one", "two"}
 --- ```
----@param s string
----@return fun(): string?
+---
+--- # Raises
+---
+--- Raises if `s` is not a string.
+---@param s string the text
+---@return fun(): string? line the next line, or nil at the end
 function text.lines(s)
   check_string(s, 1, "lines")
   local position = 1
@@ -98,18 +171,34 @@ function text.lines(s)
   end
 end
 
---- Replaces the first `n` (default all) plain occurrences of `old`;
---- returns the text and the number of replacements.
+--- Returns `s` with its first `n` plain occurrences of `old` replaced by `new`, and the
+--- number of replacements.
+---
+--- All the occurrences are replaced when `n` is nil.
+---
+--- # Examples
 ---
 --- ```lua
---- text.replace("a.b.c", ".", "-")  --> "a-b-c", 2
+--- local result, count = text.replace("a.b.c", ".", "-")
+--- result --> "a-b-c"
+--- count --> 2
 --- ```
----@param s string
----@param old string
----@param new string
----@param n? integer
----@return string
----@return integer
+---
+--- With a limit:
+---
+--- ```lua
+--- text.replace("a.b.c", ".", "-", 1) --> "a-b.c", 1
+--- ```
+---
+--- # Raises
+---
+--- Raises if `s`, `old` or `new` is not a string, or if `old` is empty.
+---@param s string the text to change
+---@param old string the plain text to replace; it must not be empty
+---@param new string the replacement
+---@param n? integer the most replacements; all when nil
+---@return string result the text with the replacements
+---@return integer count the number of replacements
 function text.replace(s, old, new, n)
   check_string(s, 1, "replace")
   check_string(old, 2, "replace")
@@ -128,13 +217,21 @@ function text.replace(s, old, new, n)
   return table.concat(out), count
 end
 
---- `s` with the magic characters of Lua patterns escaped.
+--- Returns `s` with the magic characters of Lua patterns escaped, so that it matches itself.
+---
+--- # Examples
 ---
 --- ```lua
---- ("1+1"):find(text.escape_pattern("+"))  --> 2
+--- local start = ("1+1"):find(text.escape_pattern("+"))
+--- start --> 2
+--- text.escape_pattern("50%") --> "50%%"
 --- ```
----@param s string
----@return string
+---
+--- # Raises
+---
+--- Raises if `s` is not a string.
+---@param s string the text to escape
+---@return string escaped the text, safe to use in a pattern
 function text.escape_pattern(s)
   check_string(s, 1, "escape_pattern")
   return (s:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"))
@@ -167,19 +264,64 @@ local function trimmer(func, left, right)
   end
 end
 
---- `s` without Unicode whitespace (or the characters of `chars`) at both
---- ends; `ltrim` and `rtrim` trim one end. Invalid UTF-8 returns
---- `nil, message, "invalid"`.
+--- Returns `s` without the whitespace at both ends.
+---
+--- The whitespace is Unicode's White_Space. When `chars` is given, the characters of
+--- `chars` are removed instead.
+---
+--- # Examples
 ---
 --- ```lua
---- text.trim("  hi\n")       --> "hi"
---- text.trim("xxhixx", "x")  --> "hi"
+--- text.trim("  hi\n") --> "hi"
+--- text.trim("xxhixx", "x") --> "hi"
 --- ```
----@type fun(s: string, chars?: string): string?, string?, string?
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when `s` is not valid UTF-8:
+---
+--- - `invalid`: `s` has invalid UTF-8.
+---
+--- # Raises
+---
+--- Raises if `s` or `chars` is not a string.
+---@type fun(s: string, chars?: string): string?, string?, string? trimmed text, or nil, message, code
 text.trim = trimmer("trim", true, true)
----@type fun(s: string, chars?: string): string?, string?, string?
+
+--- Returns `s` without the whitespace at its start.
+---
+--- # Examples
+---
+--- ```lua
+--- text.ltrim("  hi  ") --> "hi  "
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when `s` is not valid UTF-8, with `code` set to `invalid`.
+---
+--- # Raises
+---
+--- Raises if `s` or `chars` is not a string.
+---@type fun(s: string, chars?: string): string?, string?, string? trimmed text, or nil, message, code
 text.ltrim = trimmer("ltrim", true, false)
----@type fun(s: string, chars?: string): string?, string?, string?
+
+--- Returns `s` without the whitespace at its end.
+---
+--- # Examples
+---
+--- ```lua
+--- text.rtrim("  hi  ") --> "  hi"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when `s` is not valid UTF-8, with `code` set to `invalid`.
+---
+--- # Raises
+---
+--- Raises if `s` or `chars` is not a string.
+---@type fun(s: string, chars?: string): string?, string?, string? trimmed text, or nil, message, code
 text.rtrim = trimmer("rtrim", false, true)
 
 local function padder(func, side)
@@ -199,18 +341,67 @@ local function padder(func, side)
   end
 end
 
---- `s` padded to `width` terminal columns with `char` (default space):
---- `pad_left` aligns right, `pad_right` aligns left, `pad_center` centers
---- (an odd extra column goes right).
+--- Returns `s` padded on the left to `width` terminal columns.
+---
+--- `char` is the padding, a space by default. It must be one column wide. A text that is
+--- already wide enough is not cut.
+---
+--- # Examples
 ---
 --- ```lua
---- text.pad_left("日本", 6)  --> "  日本"
+--- text.pad_left("日本", 6) --> "  日本"
+--- text.pad_left("7", 3, "0") --> "007"
 --- ```
----@type fun(s: string, width: integer, char?: string): string?, string?, string?
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when `s` is not valid UTF-8, with `code` set to `invalid`.
+---
+--- # Raises
+---
+--- Raises if `s` or `char` is not a string, or if `char` is not one column wide.
+---@type fun(s: string, width: integer, char?: string): string?, string?, string? padded text, or nil, message, code
 text.pad_left = padder("pad_left", "left")
----@type fun(s: string, width: integer, char?: string): string?, string?, string?
+
+--- Returns `s` padded on the right to `width` terminal columns.
+---
+--- `char` is the padding, a space by default. It must be one column wide.
+---
+--- # Examples
+---
+--- ```lua
+--- text.pad_right("ab", 4, ".") --> "ab.."
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when `s` is not valid UTF-8, with `code` set to `invalid`.
+---
+--- # Raises
+---
+--- Raises if `s` or `char` is not a string, or if `char` is not one column wide.
+---@type fun(s: string, width: integer, char?: string): string?, string?, string? padded text, or nil, message, code
 text.pad_right = padder("pad_right", "right")
----@type fun(s: string, width: integer, char?: string): string?, string?, string?
+
+--- Returns `s` padded on both sides to `width` terminal columns, so that it is centered.
+---
+--- `char` is the padding, a space by default. An odd column that is left over goes on the
+--- right.
+---
+--- # Examples
+---
+--- ```lua
+--- text.pad_center("ab", 5, "*") --> "*ab**"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when `s` is not valid UTF-8, with `code` set to `invalid`.
+---
+--- # Raises
+---
+--- Raises if `s` or `char` is not a string, or if `char` is not one column wide.
+---@type fun(s: string, width: integer, char?: string): string?, string?, string? padded text, or nil, message, code
 text.pad_center = padder("pad_center", "center")
 
 -- Cuts a word wider than `width` into pieces of at most `width` columns.
@@ -229,22 +420,37 @@ local function cut(word, width)
   return pieces
 end
 
---- `s` word-wrapped to `width` terminal columns, keeping its line breaks.
---- `opts.indent` prefixes the first line, `opts.hanging` the others (both
---- count in the width); `opts.break_words` (default true) cuts words wider
---- than a line.
+--- Returns `s` word-wrapped to `width` terminal columns, with its line breaks kept.
+---
+--- `indent` starts the first line of each paragraph, and `hanging` starts the others.
+--- Both count toward the width. A word wider than a line is cut, unless `break_words` is
+--- false.
+---
+--- # Examples
 ---
 --- ```lua
---- # local content, paragraph = "one\ntwo\n", ("word "):rep(40)
---- # local old, new = "a = 1\n", "a = 2\n"
---- print(text.wrap(paragraph, 72))
+--- text.wrap("the quick brown fox", 10) --> "the quick\nbrown fox"
 --- ```
----@param s string
----@param width integer
----@param opts? {indent?: string, hanging?: string, break_words?: boolean}
----@return string? wrapped
----@return string? message
----@return string? code
+---
+--- With an indent for the first line, and another for the rest:
+---
+--- ```lua
+--- text.wrap("the quick brown fox", 10, {indent = "> ", hanging = "  "}) --> "> the\n  quick\n  brown\n  fox"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when `s` is not valid UTF-8, with `code` set to `invalid`.
+---
+--- # Raises
+---
+--- Raises if `s` is not a string, or if `width` is not a number of at least 1.
+---@param s string the text to wrap
+---@param width integer the most columns per line, at least 1
+---@param opts? {indent?: string, hanging?: string, break_words?: boolean} `indent` starts the first line, `hanging` the others, `break_words` (true by default) cuts long words
+---@return string? wrapped the wrapped text
+---@return string? message why it failed
+---@return string? code `invalid` when `s` is not valid UTF-8
 function text.wrap(s, width, opts)
   check_string(s, 1, "wrap")
   if type(width) ~= "number" or width < 1 then error("text.wrap: width must be a positive number", 2) end
@@ -293,14 +499,21 @@ function text.wrap(s, width, opts)
   return table.concat(out, "\n")
 end
 
---- `s` without the leading whitespace common to its non-blank lines
---- (blank lines become empty).
+--- Returns `s` without the indentation that all its non-blank lines share.
+---
+--- Blank lines become empty.
+---
+--- # Examples
 ---
 --- ```lua
---- text.dedent("    a\n      b\n")  --> "a\n  b\n"
+--- text.dedent("    a\n      b\n") --> "a\n  b\n"
 --- ```
----@param s string
----@return string
+---
+--- # Raises
+---
+--- Raises if `s` is not a string.
+---@param s string the text, indented
+---@return string dedented the text without the common indentation
 function text.dedent(s)
   check_string(s, 1, "dedent")
   local common
@@ -324,14 +537,20 @@ function text.dedent(s)
   return table.concat(lines, "\n")
 end
 
---- `prefix` added to every non-blank line of `s`.
+--- Returns `s` with `prefix` added to the start of each non-blank line.
+---
+--- # Examples
 ---
 --- ```lua
---- text.indent("a\nb", "> ")  --> "> a\n> b"
+--- text.indent("a\nb", "> ") --> "> a\n> b"
 --- ```
----@param s string
----@param prefix string
----@return string
+---
+--- # Raises
+---
+--- Raises if `s` or `prefix` is not a string.
+---@param s string the text to indent
+---@param prefix string the text added before each non-blank line
+---@return string indented the indented text
 function text.indent(s, prefix)
   check_string(s, 1, "indent")
   check_string(prefix, 2, "indent")
@@ -392,40 +611,150 @@ local function styler(func, transform, separator)
   end
 end
 
---- Case styles: `snake` (`"http_server"`), `kebab` (`"http-server"`),
---- `camel` (`"httpServer"`), `pascal` (`"HttpServer"`), `constant`
---- (`"HTTP_SERVER"`), `title` (`"Http Server"`). Words are split at
---- spaces, punctuation and case changes (`"HTTPServer"` → `HTTP`,
---- `Server`); digits stay with their word. Unicode-aware.
+--- Returns `s` in snake case, such as `http_server_error`.
+---
+--- Words are split at spaces, at punctuation and at case changes: `HTTPServer` gives `HTTP`
+--- and `Server`. Digits stay with their word. The case mapping is Unicode-aware.
+---
+--- # Examples
 ---
 --- ```lua
---- text.snake("HTTPServerError")  --> "http_server_error"
+--- text.snake("HTTPServerError") --> "http_server_error"
 --- ```
----@type fun(s: string): string?, string?, string?
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when `s` is not valid UTF-8, with `code` set to `invalid`.
+---
+--- # Raises
+---
+--- Raises if `s` is not a string.
+---@type fun(s: string): string?, string?, string? the converted text, or nil, message, code
 text.snake = styler("snake", function(w) return utf8.lower(w) end, "_")
----@type fun(s: string): string?, string?, string?
+
+--- Returns `s` in kebab case, such as `http-server-error`.
+---
+--- Words are split as [`snake`] splits them.
+---
+--- # Examples
+---
+--- ```lua
+--- text.kebab("HTTPServerError") --> "http-server-error"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when `s` is not valid UTF-8, with `code` set to `invalid`.
+---
+--- # Raises
+---
+--- Raises if `s` is not a string.
+---@type fun(s: string): string?, string?, string? the converted text, or nil, message, code
 text.kebab = styler("kebab", function(w) return utf8.lower(w) end, "-")
----@type fun(s: string): string?, string?, string?
+
+--- Returns `s` in camel case, such as `httpServer`.
+---
+--- Words are split as [`snake`] splits them.
+---
+--- # Examples
+---
+--- ```lua
+--- text.camel("http_server") --> "httpServer"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when `s` is not valid UTF-8, with `code` set to `invalid`.
+---
+--- # Raises
+---
+--- Raises if `s` is not a string.
+---@type fun(s: string): string?, string?, string? the converted text, or nil, message, code
 text.camel = styler("camel", function(w, i) return i == 1 and utf8.lower(w) or capitalize(w) end, "")
----@type fun(s: string): string?, string?, string?
+
+--- Returns `s` in Pascal case, such as `HttpServer`.
+---
+--- Words are split as [`snake`] splits them.
+---
+--- # Examples
+---
+--- ```lua
+--- text.pascal("http_server") --> "HttpServer"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when `s` is not valid UTF-8, with `code` set to `invalid`.
+---
+--- # Raises
+---
+--- Raises if `s` is not a string.
+---@type fun(s: string): string?, string?, string? the converted text, or nil, message, code
 text.pascal = styler("pascal", capitalize, "")
----@type fun(s: string): string?, string?, string?
+
+--- Returns `s` in constant case, such as `HTTP_SERVER`.
+---
+--- Words are split as [`snake`] splits them.
+---
+--- # Examples
+---
+--- ```lua
+--- text.constant("http server") --> "HTTP_SERVER"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when `s` is not valid UTF-8, with `code` set to `invalid`.
+---
+--- # Raises
+---
+--- Raises if `s` is not a string.
+---@type fun(s: string): string?, string?, string? the converted text, or nil, message, code
 text.constant = styler("constant", function(w) return utf8.upper(w) end, "_")
----@type fun(s: string): string?, string?, string?
+
+--- Returns `s` in title case, such as `Http Server`.
+---
+--- Words are split as [`snake`] splits them.
+---
+--- # Examples
+---
+--- ```lua
+--- text.title("http_server") --> "Http Server"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when `s` is not valid UTF-8, with `code` set to `invalid`.
+---
+--- # Raises
+---
+--- Raises if `s` is not a string.
+---@type fun(s: string): string?, string?, string? the converted text, or nil, message, code
 text.title = styler("title", capitalize, " ")
 
---- A URL slug: lowercase ASCII letters and digits joined by
---- `opts.separator` (`"-"`); accents are removed (NFD), other characters
---- dropped.
+--- Returns a URL slug of `s`: lowercase ASCII letters and digits, joined by a separator.
+---
+--- Accents are removed, and the other characters are dropped. The separator is `-` unless
+--- `opts.separator` gives another.
+---
+--- # Examples
 ---
 --- ```lua
---- text.slug("Ñandú: año 2026!")  --> "nandu-ano-2026"
+--- text.slug("Ñandú: año 2026!") --> "nandu-ano-2026"
 --- ```
----@param s string
----@param opts? {separator?: string}
----@return string? slug
----@return string? message
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when `s` is not valid UTF-8, with `code` set to `invalid`.
+---
+--- # Raises
+---
+--- Raises if `s` is not a string.
+---@param s string the text to make a slug of
+---@param opts? {separator?: string} `separator` joins the words; `-` when nil
+---@return string? slug the slug
+---@return string? message why it failed
+---@return string? code `invalid` when `s` is not valid UTF-8
 function text.slug(s, opts)
   check_string(s, 1, "slug")
   if not utf8.valid(s) then return invalid("slug", s) end
@@ -445,16 +774,30 @@ end
 
 -- --- comparison -----------------------------------------------------------------
 
---- The edit distance between `a` and `b`, in characters.
+--- Returns the edit distance between `a` and `b`, in characters.
+---
+--- The distance counts the insertions, deletions and substitutions that turn `a` into `b`,
+--- each of them costing 1.
+---
+--- # Examples
 ---
 --- ```lua
---- text.levenshtein("kitten", "sitting")  --> 3
+--- text.levenshtein("kitten", "sitting") --> 3
 --- ```
----@param a string
----@param b string
----@return integer? distance
----@return string? message
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when `a` or `b` is not valid UTF-8, with `code` set to
+--- `invalid`.
+---
+--- # Raises
+---
+--- Raises if `a` or `b` is not a string.
+---@param a string the first text
+---@param b string the second text
+---@return integer? distance the edit distance
+---@return string? message why it failed
+---@return string? code `invalid` when `a` or `b` is not valid UTF-8
 function text.levenshtein(a, b)
   check_string(a, 1, "levenshtein")
   check_string(b, 2, "levenshtein")
@@ -474,16 +817,34 @@ function text.levenshtein(a, b)
   return previous[#y]
 end
 
---- `1 - distance / max(length)`, in [0, 1] (1 for two empty strings).
+--- Returns how similar `a` and `b` are, from 0 (nothing in common) to 1 (equal).
+---
+--- It is `1 - distance / length`, where `distance` is the edit distance from [`levenshtein`]
+--- and `length` is the length of the longer text. Two empty texts are equal.
+---
+--- # Examples
 ---
 --- ```lua
---- text.similarity("color", "colour")  --> 0.833…
+--- text.similarity("kitten", "kitten") --> 1
+--- text.similarity("", "") --> 1
+--- text.similarity("abc", "xyz") --> 0
+--- local score = text.similarity("color", "colour")
+--- score > 0.8 --> true
 --- ```
----@param a string
----@param b string
----@return number? similarity
----@return string? message
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when `a` or `b` is not valid UTF-8, with `code` set to
+--- `invalid`.
+---
+--- # Raises
+---
+--- Raises if `a` or `b` is not a string.
+---@param a string the first text
+---@param b string the second text
+---@return number? similarity a number from 0 to 1
+---@return string? message why it failed
+---@return string? code `invalid` when `a` or `b` is not valid UTF-8
 function text.similarity(a, b)
   local distance, message, code = text.levenshtein(a, b)
   if not distance then return nil, message, code end
@@ -565,19 +926,27 @@ local function range(start, count)
   return ("%d,%d"):format(start, count)
 end
 
---- The unified diff of the lines of `a` and `b` (as `diff -u`), or `""`
---- when they are equal. `opts.from` and `opts.to` name the headers
---- (`"a"`, `"b"`), `opts.context` the lines around changes (3).
+--- Returns the unified diff of the lines of `a` and `b`, as `diff -u` writes it.
+---
+--- The result is `""` when the texts are equal. `from` and `to` name the headers, `a` and
+--- `b` by default. `context` is the number of unchanged lines shown around each change, 3
+--- by default.
+---
+--- # Examples
 ---
 --- ```lua
---- # local content, paragraph = "one\ntwo\n", ("word "):rep(40)
---- # local old, new = "a = 1\n", "a = 2\n"
---- io.write(text.diff(old, new, {from = "config.old", to = "config"}))
+--- text.diff("a = 1\n", "a = 2\n", {from = "config.old", to = "config"})
+--- --> "--- config.old\n+++ config\n@@ -1 +1 @@\n-a = 1\n+a = 2\n"
+--- text.diff("same\n", "same\n") --> ""
 --- ```
----@param a string
----@param b string
----@param opts? {from?: string, to?: string, context?: integer}
----@return string
+---
+--- # Raises
+---
+--- Raises if `a` or `b` is not a string.
+---@param a string the old text
+---@param b string the new text
+---@param opts? {from?: string, to?: string, context?: integer} `from` and `to` name the headers, `context` is the lines around each change (3 when nil)
+---@return string diff the unified diff, or "" when the texts are equal
 function text.diff(a, b, opts)
   check_string(a, 1, "diff")
   check_string(b, 2, "diff")

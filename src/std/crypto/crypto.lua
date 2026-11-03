@@ -1,17 +1,74 @@
--- @std.crypto: modern cryptography that is hard to misuse
--- (internals/specs/std-crypto.md). A mixed module: the primitives are in the
--- native core (src/std/crypto/native.c, @std.crypto.native) on
--- TF-PSA-Crypto (Mbed TLS 4.x's PSA API) and Monocypher, fetched through
--- scripts/deps.lock; this file is the API.
+-- Hashes, message codes, key derivation, encryption, signatures and key exchange.
+-- The defaults are safe. Weak choices are not offered: MD5 and SHA-1 are for legacy
+-- checksums only.
 --
--- Data errors (a failed authentication, a bad key file) return
--- `nil, message, "invalid"`; wrong arguments, unknown algorithms and
--- options raise. Secrets are Lua strings: they cannot be wiped from memory.
+-- Failures that come from data, such as a failed authentication or a bad key file,
+-- return `nil, message, code`. Wrong arguments, unknown algorithms and unknown
+-- options raise. Secrets are Lua strings, so they cannot be wiped from memory.
+--
+-- # Examples
+--
+-- ```lua
+-- local crypto = require("@std.crypto")
+-- crypto.sha256("luna") --> "970ec274ca867815174ebe4eff19282000f9495a6c7254e94991d1fb4dc3df30"
+-- local key = crypto.random(32)
+-- local sealed = crypto.xchacha20_poly1305.seal(key, "secret")
+-- crypto.xchacha20_poly1305.open(key, sealed) --> "secret"
+-- ```
+--
+-- # Topics
+--
+-- ## Hashes and MACs
+-- - [`hash`]
+-- - [`sha256`]
+-- - [`hasher`]
+-- - [`hmac`]
+-- - [`equal`]
+--
+-- ## Key derivation
+-- - [`hkdf`]
+-- - [`pbkdf2`]
+-- - [`argon2id`]
+--
+-- ## Authenticated encryption
+-- - [`xchacha20_poly1305`]
+-- - [`chacha20_poly1305`]
+-- - [`aes_gcm`]
+--
+-- ## Signatures and key exchange
+-- - [`ed25519`]
+-- - [`x25519`]
+-- - [`ecdsa`]
+-- - [`rsa`]
+-- - [`load_key`]
+--
+-- ## Randomness
+-- - [`random`]
+--
+-- ## Types
+-- - [`std.crypto.hash`]
+-- - [`std.crypto.hasher`]
+-- - [`std.crypto.aead`]
+-- - [`std.crypto.key`]
+
+-- (Developer note: the primitives are in the native core (src/std/crypto/native.c,
+-- @std.crypto.native), on TF-PSA-Crypto and Monocypher. The spec is
+-- internals/specs/std-crypto.md.)
 local core = require("@std.crypto.native")
 
 ---@class std.crypto
 local crypto = {}
 
+--- The algorithms that the hash and key functions accept.
+---
+--- `md5` and `sha1` are for legacy checksums only: `hmac` refuses `md5`, and no key
+--- derivation takes either of them.
+---
+--- # Examples
+---
+--- ```lua
+--- #crypto.hash("sha3_256", "luna") --> 64
+--- ```
 ---@alias std.crypto.hash "md5"|"sha1"|"sha224"|"sha256"|"sha384"|"sha512"|"sha3_224"|"sha3_256"|"sha3_384"|"sha3_512"|"blake2b"
 
 local function fail_arg(n, func, message)
@@ -49,28 +106,33 @@ end
 
 local HASH_OPTIONS = { raw = true, size = true }
 
---- The digest of `data`: lowercase hex, or raw bytes with `opts.raw`.
---- `alg` is `md5`, `sha1` (legacy checksums only), `sha224`, `sha256`,
---- `sha384`, `sha512`, `sha3_224`, `sha3_256`, `sha3_384`, `sha3_512` or
---- `blake2b` (`opts.size`: 1–64 bytes, default 64).
+--- Returns the digest of `data`, as lowercase hex or as raw bytes.
+---
+--- `blake2b` takes the `size` option: a digest of 1 to 64 bytes, 64 by default.
+---
+--- # Examples
 ---
 --- ```lua
---- # local crypto = require("@std.crypto")
---- # local data, secret, body, received = "some data", "k3y", "hello", ""
---- # local expected_token, given_token = "t0ken", "t0ken"
---- # local shared_secret, password, passphrase, salt = ("s"):rep(32), "hunter2", "correct horse", "saltsalt"
---- # local chunks = coroutine.wrap(function() coroutine.yield("lu") coroutine.yield("na") end)
---- # local their_public = crypto.x25519.keypair().public
---- # local key = crypto.ecdsa.keypair()
---- # local sig = key:sign(body)
---- # local function reject() end
---- crypto.hash("sha256", "luna")
---- crypto.hash("blake2b", data, {size = 32, raw = true})
+--- crypto.hash("sha256", "") --> "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 --- ```
----@param alg std.crypto.hash
----@param data string
----@param opts? {raw?: boolean, size?: integer}
----@return string
+---
+--- With `raw`, the digest is bytes:
+---
+--- ```lua
+--- #crypto.hash("blake2b", "data", {size = 32, raw = true}) --> 32
+--- ```
+---
+--- # Raises
+---
+--- Raises if `size` is given for an algorithm other than `blake2b`, or is not from 1 to 64.
+---
+--- ```lua should-raise
+--- crypto.hash("sha256", "data", {size = 32})
+--- ```
+---@param alg std.crypto.hash the algorithm
+---@param data string the data to hash
+---@param opts? {raw?: boolean, size?: integer} `raw` (default `false`) returns bytes instead of hex; `size` sets the digest size of `blake2b`
+---@return string digest the digest, as hex or bytes
 function crypto.hash(alg, data, opts)
   opts = check_opts(opts, 3, "hash", HASH_OPTIONS)
   check_string(data, 2, "hash")
@@ -83,40 +145,70 @@ for _, alg in ipairs({ "md5", "sha1", "sha224", "sha256", "sha384", "sha512", "s
   crypto[alg] = function(data, opts) return crypto.hash(alg, data, opts) end
 end
 
---- Shortcuts: `crypto.md5(data, opts?)` … `crypto.blake2b(data, opts?)`,
---- the same as `crypto.hash(alg, data, opts?)`.
+--- Returns the SHA-256 digest of `data`, as [`hash`] computes it.
+---
+--- The shortcuts `md5`, `sha1`, `sha224`, `sha384`, `sha512`, `sha3_224`,
+--- `sha3_256`, `sha3_384`, `sha3_512` and `blake2b` take the same arguments, each
+--- for its own algorithm.
+---
+--- # Examples
 ---
 --- ```lua
---- crypto.sha256("luna")  --> "a7…" (64 hex digits)
+--- crypto.sha256("luna") --> "970ec274ca867815174ebe4eff19282000f9495a6c7254e94991d1fb4dc3df30"
 --- ```
 ---@type fun(data: string, opts?: {raw?: boolean}): string
 ---@diagnostic disable-next-line: self-assignment
 crypto.sha256 = crypto.sha256 -- made with the others above; written again for its annotation
 
----@class std.crypto.hasher
----@field update fun(self: std.crypto.hasher, data: string): std.crypto.hasher
----@field digest fun(self: std.crypto.hasher, opts?: {raw?: boolean}): string
-
---- A streaming hash: `update(data)` (chainable) and `digest(opts?)`, which
---- can be called again after more updates.
+--- A hash that takes its data in pieces: from [`hasher`].
+---
+--- # Examples
 ---
 --- ```lua
---- # local crypto = require("@std.crypto")
---- # local data, secret, body, received = "some data", "k3y", "hello", ""
---- # local expected_token, given_token = "t0ken", "t0ken"
---- # local shared_secret, password, passphrase, salt = ("s"):rep(32), "hunter2", "correct horse", "saltsalt"
---- # local chunks = coroutine.wrap(function() coroutine.yield("lu") coroutine.yield("na") end)
---- # local their_public = crypto.x25519.keypair().public
---- # local key = crypto.ecdsa.keypair()
---- # local sig = key:sign(body)
---- # local function reject() end
 --- local h = crypto.hasher("sha256")
---- for chunk in chunks do h:update(chunk) end
---- print(h:digest())
+--- h:update("luna"):digest() --> "970ec274ca867815174ebe4eff19282000f9495a6c7254e94991d1fb4dc3df30"
 --- ```
----@param alg std.crypto.hash
----@param opts? {size?: integer}
----@return std.crypto.hasher
+---@class std.crypto.hasher
+--- Adds `data` to the hash, and returns the hash, so calls can be chained.
+---
+--- # Examples
+---
+--- ```lua
+--- local h = crypto.hasher("sha256")
+--- h:update("lu"):update("na")
+--- h:digest() --> "970ec274ca867815174ebe4eff19282000f9495a6c7254e94991d1fb4dc3df30"
+--- ```
+---@field update fun(self: std.crypto.hasher, data: string): std.crypto.hasher adds `data`, and returns the hash
+--- Returns the digest of all the data added so far, as hex, or as bytes with `raw`.
+---
+--- The hash stays open: more data can be added after a digest.
+---
+--- # Examples
+---
+--- ```lua
+--- local h = crypto.hasher("sha256")
+--- h:update("luna")
+--- h:digest() --> "970ec274ca867815174ebe4eff19282000f9495a6c7254e94991d1fb4dc3df30"
+--- h:update("!")
+--- #h:digest({raw = true}) --> 32
+--- ```
+---@field digest fun(self: std.crypto.hasher, opts?: {raw?: boolean}): string the digest of the data so far
+
+--- Returns a streaming hash, which takes its data in pieces. `update(data)` adds data, and
+--- `digest(opts?)` returns the digest of all the data added so far.
+---
+--- `digest` may be called again after more `update` calls. Its `raw` option works as in [`hash`].
+---
+--- # Examples
+---
+--- ```lua
+--- local h = crypto.hasher("sha256")
+--- h:update("lu"):update("na")
+--- h:digest() --> "970ec274ca867815174ebe4eff19282000f9495a6c7254e94991d1fb4dc3df30"
+--- ```
+---@param alg std.crypto.hash the algorithm
+---@param opts? {size?: integer} `size` sets the digest size of `blake2b`, as in [`hash`]
+---@return std.crypto.hasher hasher the streaming hash
 function crypto.hasher(alg, opts)
   opts = check_opts(opts, 2, "hasher", { size = true })
   local h = core.hasher(alg, digest_size(alg, opts, "hasher"))
@@ -141,28 +233,35 @@ local function check_keyed(alg, func)
   if alg == "md5" then error(("crypto.%s: md5 is a legacy checksum, not for keys or MACs"):format(func), 3) end
 end
 
---- HMAC of `data` with `key` (SHA-1, SHA-2 or SHA-3); `blake2b` uses
---- BLAKE2b's keyed mode (a key of at most 64 bytes, `opts.size`). Hex, or
---- raw bytes with `opts.raw`. Compare MACs with `crypto.equal`.
+--- Returns the message authentication code of `data` under `key`.
+---
+--- `alg` is SHA-1, SHA-2 or SHA-3. `blake2b` uses its keyed mode, with a key of at
+--- most 64 bytes. Compare a received code with [`equal`], never with `==`.
+---
+--- # Examples
 ---
 --- ```lua
---- # local crypto = require("@std.crypto")
---- # local data, secret, body, received = "some data", "k3y", "hello", ""
---- # local expected_token, given_token = "t0ken", "t0ken"
---- # local shared_secret, password, passphrase, salt = ("s"):rep(32), "hunter2", "correct horse", "saltsalt"
---- # local chunks = coroutine.wrap(function() coroutine.yield("lu") coroutine.yield("na") end)
---- # local their_public = crypto.x25519.keypair().public
---- # local key = crypto.ecdsa.keypair()
---- # local sig = key:sign(body)
---- # local function reject() end
---- local mac = crypto.hmac("sha256", secret, body)
---- if not crypto.equal(mac, received) then reject() end
+--- crypto.hmac("sha256", "k3y", "hello") --> "876e76604d6817debfcac7bda97f616a5641178941207e9d557beac9e44bc25a"
 --- ```
----@param alg std.crypto.hash
----@param key string
----@param data string
----@param opts? {raw?: boolean, size?: integer}
----@return string
+---
+--- With `raw`, the code is bytes:
+---
+--- ```lua
+--- #crypto.hmac("sha256", "k3y", "hello", {raw = true}) --> 32
+--- ```
+---
+--- # Raises
+---
+--- Raises if `alg` is `md5`, which is a legacy checksum only.
+---
+--- ```lua should-raise
+--- crypto.hmac("md5", "k3y", "hello")
+--- ```
+---@param alg std.crypto.hash the algorithm
+---@param key string the secret key
+---@param data string the data to authenticate
+---@param opts? {raw?: boolean, size?: integer} `raw` (default `false`) returns bytes; `size` sets the size of a `blake2b` code
+---@return string mac the code, as hex or bytes
 function crypto.hmac(alg, key, data, opts)
   opts = check_opts(opts, 4, "hmac", HASH_OPTIONS)
   check_string(key, 2, "hmac")
@@ -172,24 +271,20 @@ function crypto.hmac(alg, key, data, opts)
   return opts.raw and mac or tohex(mac)
 end
 
---- Whether two strings are equal, in time that does not depend on where
---- they differ (for MACs, tokens and hashes).
+--- Returns `true` if two strings are equal, in constant time.
+---
+--- Use it to compare MACs, tokens and digests. A plain `==` stops at the first
+--- difference, which can leak where it is.
+---
+--- # Examples
 ---
 --- ```lua
---- # local crypto = require("@std.crypto")
---- # local data, secret, body, received = "some data", "k3y", "hello", ""
---- # local expected_token, given_token = "t0ken", "t0ken"
---- # local shared_secret, password, passphrase, salt = ("s"):rep(32), "hunter2", "correct horse", "saltsalt"
---- # local chunks = coroutine.wrap(function() coroutine.yield("lu") coroutine.yield("na") end)
---- # local their_public = crypto.x25519.keypair().public
---- # local key = crypto.ecdsa.keypair()
---- # local sig = key:sign(body)
---- # local function reject() end
---- crypto.equal(expected_token, given_token)
+--- crypto.equal("t0ken", "t0ken") --> true
+--- crypto.equal("t0ken", "t0kon") --> false
 --- ```
----@param a string
----@param b string
----@return boolean
+---@param a string the first string
+---@param b string the second string
+---@return boolean equal whether the strings are equal
 function crypto.equal(a, b)
   check_string(a, 1, "equal")
   check_string(b, 2, "equal")
@@ -203,26 +298,21 @@ local function check_kdf_hash(alg, func)
   return core.hash_size(alg)
 end
 
---- HKDF (RFC 5869): `length` bytes (default: the hash size, at most 255
---- times it) of key material from `ikm`, with optional `salt` and `info`.
---- Returns raw bytes.
+--- Derives key material from `ikm` with HKDF (RFC 5869). The result is raw bytes.
+---
+--- `length` is the number of bytes, 255 times the hash size at most, and defaults
+--- to the hash size. `info` names what the key is for. `blake2b` and `md5` are not
+--- accepted.
+---
+--- # Examples
 ---
 --- ```lua
---- # local crypto = require("@std.crypto")
---- # local data, secret, body, received = "some data", "k3y", "hello", ""
---- # local expected_token, given_token = "t0ken", "t0ken"
---- # local shared_secret, password, passphrase, salt = ("s"):rep(32), "hunter2", "correct horse", "saltsalt"
---- # local chunks = coroutine.wrap(function() coroutine.yield("lu") coroutine.yield("na") end)
---- # local their_public = crypto.x25519.keypair().public
---- # local key = crypto.ecdsa.keypair()
---- # local sig = key:sign(body)
---- # local function reject() end
---- local key = crypto.hkdf("sha256", shared_secret, {info = "luna v1 encryption", length = 32})
+--- #crypto.hkdf("sha256", ("s"):rep(32), {info = "luna v1", length = 32}) --> 32
 --- ```
----@param alg std.crypto.hash
----@param ikm string
----@param opts? {salt?: string, info?: string, length?: integer}
----@return string
+---@param alg std.crypto.hash the hash, which HMAC is built on
+---@param ikm string the input key material, such as a shared secret
+---@param opts? {salt?: string, info?: string, length?: integer} `salt` and `info` (both empty by default); `length` (default: the hash size) is the number of bytes
+---@return string key the key material, as bytes
 function crypto.hkdf(alg, ikm, opts)
   opts = check_opts(opts, 3, "hkdf", { salt = true, info = true, length = true })
   check_string(ikm, 2, "hkdf")
@@ -236,28 +326,30 @@ function crypto.hkdf(alg, ikm, opts)
   return core.hkdf(alg, ikm, opts.salt or "", opts.info or "", length)
 end
 
---- PBKDF2-HMAC: `length` bytes from `password` and `salt`. For
---- interoperability with existing formats; to store passwords use
---- `@std.password`. Returns raw bytes.
+--- Derives `length` bytes from a password with PBKDF2-HMAC. The result is raw bytes.
+---
+--- Use it for interoperability with existing formats. To store passwords, use
+--- [`@std.password`], which picks the cost and the format.
+---
+--- # Examples
 ---
 --- ```lua
---- # local crypto = require("@std.crypto")
---- # local data, secret, body, received = "some data", "k3y", "hello", ""
---- # local expected_token, given_token = "t0ken", "t0ken"
---- # local shared_secret, password, passphrase, salt = ("s"):rep(32), "hunter2", "correct horse", "saltsalt"
---- # local chunks = coroutine.wrap(function() coroutine.yield("lu") coroutine.yield("na") end)
---- # local their_public = crypto.x25519.keypair().public
---- # local key = crypto.ecdsa.keypair()
---- # local sig = key:sign(body)
---- # local function reject() end
---- local key = crypto.pbkdf2("sha256", password, salt, 600000, 32)
+--- #crypto.pbkdf2("sha256", "password", "salt", 600000, 32) --> 32
 --- ```
----@param alg std.crypto.hash
----@param password string
----@param salt string
----@param iterations integer
----@param length integer
----@return string
+---
+--- # Raises
+---
+--- Raises if `iterations` or `length` is not a positive whole number.
+---
+--- ```lua should-raise
+--- crypto.pbkdf2("sha256", "password", "salt", 0, 32)
+--- ```
+---@param alg std.crypto.hash the hash, which HMAC is built on
+---@param password string the password
+---@param salt string a random salt, stored with the key
+---@param iterations integer the number of iterations; more is slower, and harder to attack
+---@param length integer the number of bytes to derive
+---@return string key the key material, as bytes
 function crypto.pbkdf2(alg, password, salt, iterations, length)
   check_string(password, 2, "pbkdf2")
   check_string(salt, 3, "pbkdf2")
@@ -271,11 +363,90 @@ function crypto.pbkdf2(alg, password, salt, iterations, length)
   return core.pbkdf2(alg, password, salt, iterations, length)
 end
 
+--- A scheme of authenticated encryption, such as [`xchacha20_poly1305`].
+---
+--- `seal` returns `nonce .. ciphertext .. tag`, with a random nonce unless `opts.nonce`
+--- gives one. `open` returns the plaintext, or `nil, message, "invalid"` when anything
+--- was changed. `encrypt` and `decrypt` take the nonce from the caller.
+---
+--- # Examples
+---
+--- ```lua
+--- local key = crypto.random(32)
+--- local sealed = crypto.xchacha20_poly1305.seal(key, "secret", {aad = "v1"})
+--- crypto.xchacha20_poly1305.open(key, sealed, {aad = "v1"}) --> "secret"
+--- ```
 ---@class std.crypto.aead
----@field seal fun(key: string, plaintext: string, opts?: {nonce?: string, aad?: string}): string
----@field open fun(key: string, sealed: string, opts?: {aad?: string}): string?, string?, string?
----@field encrypt fun(key: string, nonce: string, plaintext: string, aad?: string): string
----@field decrypt fun(key: string, nonce: string, ciphertext_and_tag: string, aad?: string): string?, string?, string?
+--- Seals `plaintext`, and returns `nonce .. ciphertext .. tag`.
+---
+--- The nonce is random, unless `opts.nonce` gives one. `opts.aad` is data that is authenticated but not
+--- encrypted: `open` needs the same `aad`.
+---
+--- # Examples
+---
+--- ```lua
+--- local key = crypto.random(32)
+--- local sealed = crypto.xchacha20_poly1305.seal(key, "secret", {aad = "v1"})
+--- #sealed --> 46
+--- crypto.xchacha20_poly1305.open(key, sealed, {aad = "v1"}) --> "secret"
+--- ```
+---@field seal fun(key: string, plaintext: string, opts?: {nonce?: string, aad?: string}): string seals `plaintext`
+--- Opens `sealed`, and returns the plaintext.
+---
+--- The result is `nil`, a message and `"invalid"` when anything was changed: the key, the data, the nonce
+--- or `aad`.
+---
+--- # Examples
+---
+--- ```lua
+--- local key = crypto.random(32)
+--- local sealed = crypto.xchacha20_poly1305.seal(key, "secret")
+--- local tampered = sealed:sub(1, -2) .. (sealed:sub(-1) == "a" and "b" or "a")
+--- local plain, message, code = crypto.xchacha20_poly1305.open(key, tampered)
+--- code --> "invalid"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: the data was changed, or the key, nonce or `aad` is not the one that sealed it.
+---@field open fun(key: string, sealed: string, opts?: {aad?: string}): string?, string?, string? the plaintext, or `nil` when changed
+--- Encrypts `plaintext` with a nonce that the caller chooses, and returns the ciphertext and tag.
+---
+--- The nonce must have the size of the scheme: 24 bytes for XChaCha20-Poly1305. Never use the same nonce
+--- twice with the same key. `aad` is authenticated but not encrypted.
+---
+--- # Examples
+---
+--- ```lua
+--- local key = crypto.random(32)
+--- local nonce = crypto.random(24)
+--- local ciphertext = crypto.xchacha20_poly1305.encrypt(key, nonce, "secret")
+--- #ciphertext --> 22
+--- crypto.xchacha20_poly1305.decrypt(key, nonce, ciphertext) --> "secret"
+--- ```
+---@field encrypt fun(key: string, nonce: string, plaintext: string, aad?: string): string the ciphertext and tag
+--- Decrypts `ciphertext_and_tag` made by `encrypt` with the same nonce, and returns the plaintext.
+---
+--- The result is `nil`, a message and `"invalid"` when authentication fails.
+---
+--- # Examples
+---
+--- ```lua
+--- local key = crypto.random(32)
+--- local nonce = crypto.random(24)
+--- local ciphertext = crypto.xchacha20_poly1305.encrypt(key, nonce, "secret")
+--- local plain, message, code = crypto.xchacha20_poly1305.decrypt(key, crypto.random(24), ciphertext)
+--- code --> "invalid"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: authentication failed: the key, the nonce, the data or `aad` is wrong.
+---@field decrypt fun(key: string, nonce: string, ciphertext_and_tag: string, aad?: string): string?, string?, string? the plaintext, or `nil` when authentication fails
 
 local TAG = 16
 
@@ -346,33 +517,39 @@ local function aead(kind, key_sizes, nonce_size)
   return scheme
 end
 
---- XChaCha20-Poly1305: 32-byte keys and 24-byte nonces, so random nonces
---- are safe. **The recommended default.** Every scheme has:
+--- XChaCha20-Poly1305: authenticated encryption with 32-byte keys and 24-byte nonces.
 ---
---- - `seal(key, plaintext, opts?)` → `nonce .. ciphertext .. tag`, with a
----   fresh random nonce (or `opts.nonce`) and `opts.aad` (data that is
----   authenticated but not encrypted);
---- - `open(key, sealed, opts?)` → the plaintext, or `nil, message,
----   "invalid"` if anything was changed (key, data, nonce, `aad`);
---- - `encrypt(key, nonce, plaintext, aad?)` / `decrypt(key, nonce,
----   ciphertext_and_tag, aad?)` for protocols that manage nonces.
+--- Its nonces are long enough to pick at random, so it is the recommended default.
+--- Every scheme of this kind has the methods of [`std.crypto.aead`].
+---
+--- # Examples
 ---
 --- ```lua
 --- local key = crypto.random(32)
 --- local sealed = crypto.xchacha20_poly1305.seal(key, "secret")
---- local plain = assert(crypto.xchacha20_poly1305.open(key, sealed))
+--- crypto.xchacha20_poly1305.open(key, sealed) --> "secret"
+--- ```
+---
+--- Changed data does not open:
+---
+--- ```lua
+--- # local key = crypto.random(32)
+--- # local sealed = crypto.xchacha20_poly1305.seal(key, "secret")
+--- local tampered = sealed:sub(1, -2) .. (sealed:sub(-1) == "a" and "b" or "a")
+--- local plain, message, code = crypto.xchacha20_poly1305.open(key, tampered)
+--- code --> "invalid"
 --- ```
 ---@type std.crypto.aead
 crypto.xchacha20_poly1305 = aead("xchacha20_poly1305", { [32] = true, text = "32" }, 24)
 
---- ChaCha20-Poly1305 (RFC 8439): 32-byte keys, 12-byte nonces (never reuse
---- one with the same key; `seal` picks random ones). Same functions as
---- `crypto.xchacha20_poly1305`.
+--- ChaCha20-Poly1305 (RFC 8439), an authenticated cipher: 32-byte keys, 12-byte nonces.
+--- Never use one nonce twice with the same key: `seal` picks random nonces, and
+--- [`xchacha20_poly1305`] is the choice when there are many messages.
 ---@type std.crypto.aead
 crypto.chacha20_poly1305 = aead("chacha20_poly1305", { [32] = true, text = "32" }, 12)
 
---- AES-GCM: 16, 24 or 32-byte keys, 12-byte nonces (never reuse one with
---- the same key). Same functions as `crypto.xchacha20_poly1305`.
+--- AES-GCM: authenticated encryption with 16-, 24- or 32-byte keys and 12-byte nonces.
+--- Never use one nonce twice with the same key.
 ---@type std.crypto.aead
 crypto.aes_gcm = aead("aes_gcm", { [16] = true, [24] = true, [32] = true, text = "16, 24 or 32" }, 12)
 
@@ -383,29 +560,22 @@ local function check_integer(value, low, high, func, what)
   return value
 end
 
---- Argon2id (RFC 9106), the memory-hard KDF: `opts.length` bytes (default
---- 32) from `password` and `salt` (at least 8 bytes). The cost is explicit:
---- `opts.memory` (KiB) and `opts.iterations` are required,
---- `opts.parallelism` defaults to 1; `opts.key` (a secret) and `opts.ad`
---- (associated data) are optional. To store passwords, use
---- `@std.password`, which picks the parameters and the format.
+--- Derives `length` bytes from a password with Argon2id (RFC 9106). The result is raw bytes.
+---
+--- The cost is explicit: `memory` (in KiB, at least 8 per lane) and `iterations` are
+--- required, and `parallelism` (default 1) is the number of lanes. `salt` has at least
+--- 8 bytes. `key` and `ad` are optional secrets and associated data. To store
+--- passwords, use [`@std.password`], which picks the parameters and the format.
+---
+--- # Examples
 ---
 --- ```lua
---- # local crypto = require("@std.crypto")
---- # local data, secret, body, received = "some data", "k3y", "hello", ""
---- # local expected_token, given_token = "t0ken", "t0ken"
---- # local shared_secret, password, passphrase, salt = ("s"):rep(32), "hunter2", "correct horse", "saltsalt"
---- # local chunks = coroutine.wrap(function() coroutine.yield("lu") coroutine.yield("na") end)
---- # local their_public = crypto.x25519.keypair().public
---- # local key = crypto.ecdsa.keypair()
---- # local sig = key:sign(body)
---- # local function reject() end
---- local key = crypto.argon2id(passphrase, salt, {memory = 65536, iterations = 3})
+--- #crypto.argon2id("correct horse", "saltsalt", {memory = 65536, iterations = 3}) --> 32
 --- ```
----@param password string
----@param salt string
----@param opts {memory: integer, iterations: integer, parallelism?: integer, length?: integer, key?: string, ad?: string}
----@return string
+---@param password string the password
+---@param salt string the salt, at least 8 bytes
+---@param opts {memory: integer, iterations: integer, parallelism?: integer, length?: integer, key?: string, ad?: string} the cost and the options listed in the description
+---@return string key the key material, as bytes
 function crypto.argon2id(password, salt, opts)
   check_string(password, 1, "argon2id")
   check_string(salt, 2, "argon2id")
@@ -436,20 +606,33 @@ local function check_size(value, size, n, func, what)
   end
 end
 
---- Ed25519 signatures (RFC 8032) on raw keys: `keypair(seed?)` →
---- `{public, secret}` (32 and 64 bytes; `seed`: 32 bytes for a
---- deterministic pair), `sign(secret, message)` → 64 bytes,
---- `verify(public, message, signature)` → boolean.
+--- Ed25519 signatures (RFC 8032) on raw keys.
+---
+--- A key pair is a table with `public` (32 bytes) and `secret` (64 bytes). A signature is
+--- 64 bytes.
+---
+--- # Examples
 ---
 --- ```lua
 --- local pair = crypto.ed25519.keypair()
 --- local sig = crypto.ed25519.sign(pair.secret, "message")
---- crypto.ed25519.verify(pair.public, "message", sig)  --> true
+--- crypto.ed25519.verify(pair.public, "message", sig) --> true
 --- ```
 crypto.ed25519 = {}
 
----@param seed? string
----@return {public: string, secret: string}
+--- Returns a key pair, `{public = ..., secret = ...}`, of 32 and 64 raw bytes.
+---
+--- With `seed` (32 bytes), the pair is the same every time. Without it, the pair is random.
+---
+--- # Examples
+---
+--- ```lua
+--- local pair = crypto.ed25519.keypair(("s"):rep(32))
+--- #pair.public --> 32
+--- #pair.secret --> 64
+--- ```
+---@param seed? string 32 bytes that make the pair the same every time
+---@return {public: string, secret: string} pair the public key, 32 bytes, and the secret key, 64 bytes
 function crypto.ed25519.keypair(seed)
   if seed == nil then seed = core.random(32) end
   check_size(seed, 32, 1, "ed25519.keypair", "the seed")
@@ -457,19 +640,39 @@ function crypto.ed25519.keypair(seed)
   return { public = public, secret = secret }
 end
 
----@param secret string
----@param message string
----@return string
+--- Returns the 64-byte signature of `message` by a secret key.
+---
+--- The signature is the same for the same key and message.
+---
+--- # Examples
+---
+--- ```lua
+--- local pair = crypto.ed25519.keypair()
+--- #crypto.ed25519.sign(pair.secret, "message") --> 64
+--- ```
+---@param secret string the secret key, 64 bytes
+---@param message string the message to sign
+---@return string signature the signature, 64 bytes
 function crypto.ed25519.sign(secret, message)
   check_size(secret, 64, 1, "ed25519.sign", "the secret key")
   check_string(message, 2, "sign")
   return core.ed25519_sign(secret, message)
 end
 
----@param public string
----@param message string
----@param signature string
----@return boolean
+--- Returns `true` if `signature` is the signature of `message` by the public key.
+---
+--- # Examples
+---
+--- ```lua
+--- local pair = crypto.ed25519.keypair()
+--- local sig = crypto.ed25519.sign(pair.secret, "message")
+--- crypto.ed25519.verify(pair.public, "message", sig) --> true
+--- crypto.ed25519.verify(pair.public, "other", sig) --> false
+--- ```
+---@param public string the public key, 32 bytes
+---@param message string the message
+---@param signature string the signature to check
+---@return boolean valid whether the signature is valid
 function crypto.ed25519.verify(public, message, signature)
   check_size(public, 32, 1, "ed25519.verify", "the public key")
   check_string(message, 2, "verify")
@@ -477,40 +680,60 @@ function crypto.ed25519.verify(public, message, signature)
   return core.ed25519_verify(public, message, signature)
 end
 
---- X25519 key exchange (RFC 7748): `keypair(secret?)` → `{public, secret}`
---- (32 bytes each), `shared(secret, peer_public)` → 32 bytes, or `nil,
---- message, "invalid"` when the peer's key is a low-order point. Feed the
---- shared secret to `crypto.hkdf`, never use it as a key directly.
+--- X25519 key exchange (RFC 7748).
+---
+--- Each party makes a key pair, and computes the same shared secret from its own secret
+--- key and the other party's public key. Feed the shared secret to [`hkdf`]; never use
+--- it as a key directly.
+---
+--- # Examples
 ---
 --- ```lua
---- # local crypto = require("@std.crypto")
---- # local data, secret, body, received = "some data", "k3y", "hello", ""
---- # local expected_token, given_token = "t0ken", "t0ken"
---- # local shared_secret, password, passphrase, salt = ("s"):rep(32), "hunter2", "correct horse", "saltsalt"
---- # local chunks = coroutine.wrap(function() coroutine.yield("lu") coroutine.yield("na") end)
---- # local their_public = crypto.x25519.keypair().public
---- # local key = crypto.ecdsa.keypair()
---- # local sig = key:sign(body)
---- # local function reject() end
---- local mine = crypto.x25519.keypair()
---- local secret = assert(crypto.x25519.shared(mine.secret, their_public))
---- local key = crypto.hkdf("sha256", secret, {info = "app v1", length = 32})
+--- local alice, bob = crypto.x25519.keypair(), crypto.x25519.keypair()
+--- crypto.x25519.shared(alice.secret, bob.public) == crypto.x25519.shared(bob.secret, alice.public) --> true
 --- ```
 crypto.x25519 = {}
 
----@param secret? string
----@return {public: string, secret: string}
+--- Returns a key pair, `{public = ..., secret = ...}`, of 32 raw bytes each.
+---
+--- With `secret`, the pair is the one for that secret key. Without it, the secret key is random.
+---
+--- # Examples
+---
+--- ```lua
+--- local pair = crypto.x25519.keypair()
+--- #pair.public --> 32
+--- ```
+---@param secret? string the secret key, 32 bytes; random by default
+---@return {public: string, secret: string} pair the public key and the secret key, 32 bytes each
 function crypto.x25519.keypair(secret)
   if secret == nil then secret = core.random(32) end
   check_size(secret, 32, 1, "x25519.keypair", "the secret key")
   return { public = core.x25519_public(secret), secret = secret }
 end
 
----@param secret string
----@param peer_public string
----@return string? shared
----@return string? message
----@return string? code
+--- Returns the 32-byte shared secret of our secret key and the other party's public key.
+---
+--- A public key of low order gives an all-zero secret, so it fails.
+---
+--- # Examples
+---
+--- ```lua
+--- local alice, bob = crypto.x25519.keypair(), crypto.x25519.keypair()
+--- local secret = assert(crypto.x25519.shared(alice.secret, bob.public))
+--- #secret --> 32
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: `peer_public` is a point of low order.
+---@param secret string our secret key, 32 bytes
+---@param peer_public string the other party's public key, 32 bytes
+---@return string? shared the shared secret, 32 bytes
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function crypto.x25519.shared(secret, peer_public)
   check_size(secret, 32, 1, "x25519.shared", "the secret key")
   check_size(peer_public, 32, 2, "x25519.shared", "the public key")
@@ -534,11 +757,23 @@ local SIGN_HASHES = {
   sha3_512 = true,
 }
 
+--- A key: a private or a public key of RSA, ECDSA or Ed25519.
+---
+--- Keys come from [`load_key`], and from the key makers [`ecdsa`] and [`rsa`].
+---
+--- # Examples
+---
+--- ```lua
+--- local key = crypto.ecdsa.keypair()
+--- key.type --> "ecdsa"
+--- key.private --> true
+--- key:public().private --> false
+--- ```
 ---@class std.crypto.key
----@field type "rsa"|"ecdsa"|"ed25519"
----@field curve? string `"P-256"`, `"P-384"` or `"P-521"` for ECDSA keys
----@field bits integer
----@field ["private"] boolean Whether it has the private half
+---@field type "rsa"|"ecdsa"|"ed25519" the kind of key
+---@field curve? string `"P-256"`, `"P-384"` or `"P-521"` for ECDSA keys; absent for the other kinds
+---@field bits integer the size of the key in bits; 256 for Ed25519
+---@field ["private"] boolean whether the key has its private half
 ---@field package _key any the core's key
 local Key = {}
 Key.__index = Key
@@ -570,26 +805,30 @@ local function signing(key, opts, func)
   return hash, "ecdsa", format == "der"
 end
 
---- Signs `data` (private keys). `opts.hash`: `sha256` (default) or another
---- SHA-2/SHA-3; RSA: `opts.padding` `"pss"` (default) or `"pkcs1"`; ECDSA:
---- `opts.format` `"der"` (default, as OpenSSL) or `"raw"` (r‖s, as JOSE and
---- WebCrypto), signed deterministically (RFC 6979).
+--- Returns the signature of `data` by the private key.
+---
+--- The hash is SHA-256 unless `hash` says otherwise. RSA uses PSS padding unless
+--- `padding` is `"pkcs1"`. ECDSA returns a DER signature unless `format` is `"raw"`, which
+--- gives `r` and `s` joined; ECDSA signatures are deterministic (RFC 6979).
+---
+--- # Examples
 ---
 --- ```lua
---- # local crypto = require("@std.crypto")
---- # local data, secret, body, received = "some data", "k3y", "hello", ""
---- # local expected_token, given_token = "t0ken", "t0ken"
---- # local shared_secret, password, passphrase, salt = ("s"):rep(32), "hunter2", "correct horse", "saltsalt"
---- # local chunks = coroutine.wrap(function() coroutine.yield("lu") coroutine.yield("na") end)
---- # local their_public = crypto.x25519.keypair().public
---- # local key = crypto.ecdsa.keypair()
---- # local sig = key:sign(body)
---- # local function reject() end
---- local sig = key:sign(body)
+--- local key = crypto.ecdsa.keypair()
+--- local sig = key:sign("hello")
+--- key:verify("hello", sig) --> true
 --- ```
----@param data string
----@param opts? {hash?: string, padding?: "pss"|"pkcs1", format?: "der"|"raw"}
----@return string
+---
+--- # Raises
+---
+--- Raises for a public key, which has no private half to sign with.
+---
+--- ```lua should-raise
+--- crypto.ecdsa.keypair():public():sign("hello")
+--- ```
+---@param data string the data to sign
+---@param opts? {hash?: string, padding?: "pss"|"pkcs1", format?: "der"|"raw"} the options listed in the description
+---@return string signature the signature
 function Key:sign(data, opts)
   check_string(data, 1, "sign")
   local hash, scheme, der = signing(self, opts, "sign")
@@ -597,25 +836,22 @@ function Key:sign(data, opts)
   return self._key:sign(hash, scheme, data, der)
 end
 
---- Whether `signature` is valid for `data` (same options as `sign`). A
---- malformed signature is `false`.
+--- Returns `true` if `signature` is valid for `data` under the public half of the key.
+---
+--- A malformed signature gives `false`, not an error. The options are those of [`sign`].
+---
+--- # Examples
 ---
 --- ```lua
---- # local crypto = require("@std.crypto")
---- # local data, secret, body, received = "some data", "k3y", "hello", ""
---- # local expected_token, given_token = "t0ken", "t0ken"
---- # local shared_secret, password, passphrase, salt = ("s"):rep(32), "hunter2", "correct horse", "saltsalt"
---- # local chunks = coroutine.wrap(function() coroutine.yield("lu") coroutine.yield("na") end)
---- # local their_public = crypto.x25519.keypair().public
---- # local key = crypto.ecdsa.keypair()
---- # local sig = key:sign(body)
---- # local function reject() end
---- if not key:verify(body, sig) then reject() end
+--- local key = crypto.ecdsa.keypair()
+--- local sig = key:sign("hello")
+--- key:verify("hello", sig) --> true
+--- key:verify("hello!", sig) --> false
 --- ```
----@param data string
----@param signature string
----@param opts? {hash?: string, padding?: "pss"|"pkcs1", format?: "der"|"raw"}
----@return boolean
+---@param data string the data that was signed
+---@param signature string the signature to check
+---@param opts? {hash?: string, padding?: "pss"|"pkcs1", format?: "der"|"raw"} the options of [`sign`]
+---@return boolean valid whether the signature is valid
 function Key:verify(data, signature, opts)
   check_string(data, 1, "verify")
   check_string(signature, 2, "verify")
@@ -623,8 +859,14 @@ function Key:verify(data, signature, opts)
   return self._key:verify(hash, scheme, data, signature, der)
 end
 
---- The public half of the key (itself for a public key).
----@return std.crypto.key
+--- Returns the public half of the key: the key itself, for a public key.
+---
+--- # Examples
+---
+--- ```lua
+--- crypto.ecdsa.keypair():public().private --> false
+--- ```
+---@return std.crypto.key public the public key
 function Key:public()
   return wrap(self._key:public())
 end
@@ -637,44 +879,89 @@ local function export(key, opts, pem, func)
   return pem, public
 end
 
---- The key as PEM text: the private key by default for private keys
---- (PKCS#1 for RSA, SEC1 for EC, PKCS#8 for Ed25519), the public one
---- (SubjectPublicKeyInfo) with `opts.public` or for public keys.
+--- Returns the key as PEM text.
+---
+--- A private key gives its private half by default, and a public key gives its public
+--- half. `public = true` gives the public half of a private key. The formats are PKCS#1
+--- for RSA, SEC1 for ECDSA and PKCS#8 for Ed25519; a public key is SubjectPublicKeyInfo.
+---
+--- # Examples
+---
+--- ```lua
+--- local key = crypto.ecdsa.keypair()
+--- key:pem():match("^%-+BEGIN ([%u ]+)%-+") --> "EC PRIVATE KEY"
+--- key:pem({public = true}):match("^%-+BEGIN ([%u ]+)%-+") --> "PUBLIC KEY"
+--- ```
+---
+--- To write a key file, with permissions only its owner can read:
 ---
 --- ```lua no-run
---- # local fs ---@type any
---- # local key ---@type any
---- fs.write("key.pem", key:pem(), {mode = "600"})
---- fs.write("key.pub.pem", key:pem({public = true}))
+--- # local fs = require("@std.fs")
+--- # local key ---@type std.crypto.key
+--- assert(fs.write("key.pem", key:pem(), {mode = "600"}))
+--- assert(fs.write("key.pub.pem", key:pem({public = true})))
 --- ```
----@param opts? {public?: boolean}
----@return string
+---@param opts? {public?: boolean} `public` (default: `false` for a private key) gives the public half
+---@return string pem the key as PEM text
 function Key:pem(opts)
   return self._key:export(export(self, opts, true, "pem"))
 end
 
---- The key as DER bytes, like `pem`.
----@param opts? {public?: boolean}
----@return string
+--- Returns the key as DER bytes, in the same formats as [`pem`].
+---
+--- # Examples
+---
+--- ```lua
+--- local key = crypto.ecdsa.keypair()
+--- #key:der() > 0 --> true
+--- ```
+---@param opts? {public?: boolean} `public` (default: `false` for a private key) gives the public half
+---@return string der the key as DER bytes
 function Key:der(opts)
   return self._key:export(export(self, opts, false, "der"))
 end
 
---- RSA-OAEP (SHA-256) encryption of a short `data` with the public key.
----@param data string
----@return string
+--- Returns `data` encrypted with the public half of an RSA key (RSA-OAEP with SHA-256).
+---
+--- Only RSA keys encrypt, and `data` must be short: about 190 bytes for a 2048-bit key.
+---
+--- # Examples
+---
+--- ```lua
+--- local key = crypto.rsa.keypair()
+--- local secret = key:encrypt("short secret")
+--- key:decrypt(secret) --> "short secret"
+--- ```
+---@param data string the data to encrypt, short
+---@return string ciphertext the encrypted data
 function Key:encrypt(data)
   check_string(data, 1, "encrypt")
   if self.type ~= "rsa" then error("crypto key:encrypt: only RSA keys encrypt", 2) end
   return self._key:encrypt(data)
 end
 
---- RSA-OAEP (SHA-256) decryption with the private key; `nil, message,
---- "invalid"` for a wrong key or tampered data.
----@param data string
----@return string? plaintext
----@return string? message
----@return string? code
+--- Returns the plaintext of RSA-OAEP (SHA-256) data, decrypted with the private key.
+---
+--- Only RSA keys decrypt. A wrong key or tampered data fails with `invalid`.
+---
+--- # Examples
+---
+--- ```lua
+--- local key = crypto.rsa.keypair()
+--- local secret = key:encrypt("short secret")
+--- local plain, message, code = key:decrypt((secret:sub(1, 1) == "x" and "y" or "x") .. secret:sub(2))
+--- code --> "invalid"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: the data is not what the key encrypted.
+---@param data string the encrypted data
+---@return string? plaintext the decrypted data
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function Key:decrypt(data)
   check_string(data, 1, "decrypt")
   if self.type ~= "rsa" then error("crypto key:decrypt: only RSA keys decrypt", 2) end
@@ -749,36 +1036,79 @@ local function load_ed25519(data)
   end
 end
 
---- ECDSA keys: `crypto.ecdsa.keypair(curve?)` makes a key object on
---- `"P-256"` (default), `"P-384"` or `"P-521"`.
+--- ECDSA keys, as [`std.crypto.key`] objects.
+---
+--- `keypair` makes a random key on a NIST curve, and [`load_key`] reads one from PEM or
+--- DER. Signatures use SHA-256 by default.
+---
+--- # Examples
 ---
 --- ```lua
 --- local key = crypto.ecdsa.keypair()
 --- local sig = key:sign("message")
---- key:public():verify("message", sig)  --> true
+--- key:public():verify("message", sig) --> true
 --- ```
 crypto.ecdsa = {}
 
 local CURVES = { ["P-256"] = 256, ["P-384"] = 384, ["P-521"] = 521 }
 
----@param curve? "P-256"|"P-384"|"P-521"
----@return std.crypto.key
+--- Returns a random ECDSA key on a curve: `"P-256"` (the default), `"P-384"` or `"P-521"`.
+---
+--- # Examples
+---
+--- ```lua
+--- local key = crypto.ecdsa.keypair("P-384")
+--- key.curve --> "P-384"
+--- key.bits --> 384
+--- ```
+---
+--- # Raises
+---
+--- Raises for any other curve name.
+---
+--- ```lua should-raise
+--- crypto.ecdsa.keypair("P-192")
+--- ```
+---@param curve? "P-256"|"P-384"|"P-521" the curve; `"P-256"` by default
+---@return std.crypto.key key the private key
 function crypto.ecdsa.keypair(curve)
   local bits = CURVES[curve or "P-256"]
   if not bits then error("crypto.ecdsa.keypair: curve must be \"P-256\", \"P-384\" or \"P-521\"", 2) end
   return wrap(core.key_generate("ecdsa", bits))
 end
 
---- RSA keys: `crypto.rsa.keypair(bits?)` makes a key object of `bits`
---- (2048 by default, from 2048 to 8192).
+--- RSA keys, as [`std.crypto.key`] objects.
+---
+--- RSA signs with PSS padding by default, and encrypts with OAEP (SHA-256). `keypair`
+--- makes a random key, and [`load_key`] reads one from PEM or DER.
+---
+--- # Examples
 ---
 --- ```lua
---- local key = crypto.rsa.keypair(3072)
+--- local key = crypto.rsa.keypair()
+--- key.bits --> 2048
 --- ```
 crypto.rsa = {}
 
----@param bits? integer
----@return std.crypto.key
+--- Returns a random RSA key of `bits` bits: 2048 by default, from 2048 to 8192 in steps of 8.
+---
+--- Making a key takes time, and larger keys take longer.
+---
+--- # Examples
+---
+--- ```lua
+--- crypto.rsa.keypair().bits --> 2048
+--- ```
+---
+--- # Raises
+---
+--- Raises if `bits` is not a multiple of 8 from 2048 to 8192.
+---
+--- ```lua should-raise
+--- crypto.rsa.keypair(1024)
+--- ```
+---@param bits? integer the size of the modulus in bits; 2048 by default
+---@return std.crypto.key key the private key
 function crypto.rsa.keypair(bits)
   bits = bits or 2048
   if type(bits) ~= "number" or bits < 2048 or bits > 8192 or bits % 8 ~= 0 then
@@ -787,21 +1117,36 @@ function crypto.rsa.keypair(bits)
   return wrap(core.key_generate("rsa", bits))
 end
 
---- A key object from PEM or DER: RSA (PKCS#1, PKCS#8), EC P-256, P-384 and
---- P-521 (SEC1, PKCS#8), Ed25519 (PKCS#8), their public keys
---- (SubjectPublicKeyInfo), and encrypted PKCS#8 with `password`. Anything
---- else, or a wrong or missing password, returns `nil, message, "invalid"`.
+--- Returns the key that PEM or DER data holds.
 ---
---- ```lua no-run
---- # local fs ---@type any
---- # local password ---@type any
---- local key = assert(crypto.load_key(assert(fs.read("key.pem")), password))
+--- It is RSA, ECDSA (P-256, P-384 or P-521) or Ed25519, private or public.
+---
+--- An encrypted PKCS#8 key needs its `password`. Data that is no key fails, and so does
+--- a wrong or missing password.
+---
+--- # Examples
+---
+--- ```lua
+--- local key = crypto.ecdsa.keypair()
+--- local copy = assert(crypto.load_key(key:pem()))
+--- copy:verify("message", key:sign("message")) --> true
 --- ```
----@param data string
----@param password? string
----@return std.crypto.key? key
----@return string? message
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: the data is not a key, or the password is wrong or missing.
+---
+--- ```lua
+--- local key, message, code = crypto.load_key("not a key")
+--- code --> "invalid"
+--- ```
+---@param data string the key, as PEM or DER
+---@param password? string the password of an encrypted key
+---@return std.crypto.key? key the key
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function crypto.load_key(data, password)
   check_string(data, 1, "load_key")
   if password ~= nil then check_string(password, 2, "load_key") end
@@ -812,13 +1157,17 @@ function crypto.load_key(data, password)
   return (wrap(k))
 end
 
---- `n` bytes from the system's CSPRNG (the same as `random.bytes`).
+--- Returns `n` random bytes from the system's CSPRNG.
+---
+--- It is the source of [`@std.random`]'s `bytes`.
+---
+--- # Examples
 ---
 --- ```lua
---- local key = crypto.random(32)
+--- #crypto.random(16) --> 16
 --- ```
----@param n integer
----@return string
+---@param n integer the number of bytes
+---@return string bytes the random bytes
 function crypto.random(n) return core.random(n) end
 
 return crypto

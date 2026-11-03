@@ -1,7 +1,39 @@
--- @std.archive: tar and zip together (internals/specs/std-archive.md). The
--- format of an archive to read comes from its content, of one to write
--- from its extension; each format is a module of its own,
--- @std.archive.tar and @std.archive.zip, for programs that need only one.
+-- Reads, writes, lists and extracts tar and zip archives through one API.
+-- [`open`] and [`list`] find the format from the content of an archive,
+-- [`writer`] from the extension of its path, and [`create`] writes a tree of
+-- files. Each format is also a module of its own, [`@std.archive.tar`] and
+-- [`@std.archive.zip`], for a program that needs only one of them.
+--
+-- Extraction is safe: an entry whose name or link would leave the destination
+-- is refused, and nothing is written through a link. Errors are returned as
+-- `nil, message, code`.
+--
+-- # Examples
+--
+-- ```lua
+-- local w = assert(archive.writer("tour.tar.gz"))
+-- assert(w:add("release/notes.txt", "Hello\n"))
+-- assert(w:finish())
+-- local report = assert(archive.extract("tour.tar.gz", "tour-out", { strip = 1 }))
+-- report.entries --> 1
+-- ```
+--
+-- # Topics
+--
+-- ## Reading
+-- - [`open`]
+-- - [`list`]
+--
+-- ## Writing
+-- - [`writer`]
+-- - [`create`]
+--
+-- ## Extracting
+-- - [`extract`]
+
+-- Developer notes: a Lua module over @std.archive.tar, @std.archive.zip, @std.fs
+-- and @std.path (internals/specs/std-archive.md).
+
 local tar = require("@std.archive.tar")
 local zip = require("@std.archive.zip")
 local fs = require("@std.fs")
@@ -10,19 +42,34 @@ local path = require("@std.path")
 ---@class std.archive
 local archive = {}
 
+--- Options of the extraction functions: what is extracted, and how.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- archive.extract("pkg.zip", "out", { strip = 1, skip_unsafe = true })
+--- ```
 ---@class std.archive.extract_options
----@field strip? integer leading components removed from each normalized name
----@field filter? fun(entry: std.archive.entry): boolean what is extracted
----@field overwrite? boolean replace files that existed before the run (never through a link)
----@field links? "inside"|"any"|false links must stay inside (default), may point anywhere, or are skipped
----@field skip_unsafe? boolean skip refused entries (listed in the report) instead of stopping
----@field max? integer|false bytes it may read and write (1 GiB)
----@field entries? integer|false headers it may read (100 000)
+---@field strip? integer leading components removed from each normalized name (default `0`)
+---@field filter? fun(entry: std.archive.entry): boolean `true` for an entry to extract; it sees the normalized name
+---@field overwrite? boolean replace files that existed before the run, never through a link (default `false`)
+---@field links? "inside"|"any"|false links must stay inside the destination (default), may point anywhere, or are skipped
+---@field skip_unsafe? boolean skip a refused entry and list it in the report, instead of stopping (default `false`)
+---@field max? integer|false bytes it may read and write; `false` for no limit (default 1 GiB)
+---@field entries? integer|false headers it may read; `false` for no limit (default 100 000)
 
+--- What [`extract`] returns: the counts, and the entries it left out.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local report = assert(archive.extract("pkg.zip", "out"))
+--- print(report.entries, report.bytes, #report.skipped)
+--- ```
 ---@class std.archive.report
----@field entries integer entries extracted
----@field bytes integer bytes written
----@field skipped {name: string, reason: string}[] entries left out (devices, links with links = false, refused ones with skip_unsafe)
+---@field entries integer the number of entries extracted
+---@field bytes integer the number of bytes written
+---@field skipped {name: string, reason: string}[] entries left out: devices, links with `links = false`, refused ones with `skip_unsafe`
 
 -- The format of the archive at `p`: "tar" or "zip", or nil, message, code.
 local function detect(p)
@@ -66,32 +113,116 @@ local function opener(func)
   end
 end
 
----A reader of the archive at `path` (tar, compressed or not, or zip: from
----its content), or `nil, message, code`.
+--- Returns a reader of the archive at `path`: a tar or a zip, from its content.
 ---
----```lua no-run
----local r = assert(archive.open("pkg.zip"))
----for entry in r:entries() do print(entry.name) end
----r:close()
----```
+--- The format comes from the bytes of the file, not from its name. The reader
+--- reads at most 1 GiB of data and 100 000 headers, unless `opts.max` or
+--- `opts.entries` says otherwise (`false` for no limit). Close the reader with
+--- `close` to close its file.
+---
+--- # Examples
+---
+--- ```lua
+--- local w = assert(archive.writer("pkg.zip"))
+--- assert(w:add("README.md", "# pkg\n"))
+--- assert(w:finish())
+--- local r = assert(archive.open("pkg.zip"))
+--- r:next().name --> "README.md"
+--- r:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: there is no file at `path`.
+--- - `invalid`: the file is neither a tar nor a zip archive.
+--- - `unsupported`: the file is compressed with bzip2 or xz.
+---
+--- ```lua
+--- local r, message, code = archive.open("missing.zip")
+--- code --> "not_found"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `path` is not a string.
+---
 ---@type fun(path: string, opts?: {max?: integer|false, entries?: integer|false}): (std.archive.tar.reader|std.archive.zip.reader|nil), string?, string?
 archive.open = opener("open")
 
----Extracts the archive at `path` into `dir` (created if missing), safely:
----a report, or `nil, message, code` (`"unsafe"` for an entry it refuses).
+--- Extracts the archive at `path` into `dir`, safely, and returns a report.
 ---
----```lua no-run
----local report = assert(archive.extract("release.tar.gz", "out", {strip = 1}))
----print(report.entries, report.bytes)
----```
+--- `dir` is created when it is missing. An entry whose name, or whose link,
+--- would leave `dir` is refused: extraction stops with `unsafe`, unless
+--- `opts.skip_unsafe` lists the entry in the report instead. The options are
+--- described by `std.archive.extract_options`.
+---
+--- # Examples
+---
+--- ```lua
+--- # local fs = require("@std.fs")
+--- local w = assert(archive.writer("release.tar.gz"))
+--- assert(w:add("release/notes.txt", "Hello\n"))
+--- assert(w:finish())
+--- local report = assert(archive.extract("release.tar.gz", "release-out", { strip = 1 }))
+--- report.entries --> 1
+--- local text = assert(fs.read("release-out/notes.txt"))
+--- text --> "Hello\n"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `unsafe`: an entry would leave `dir`, or it is a link out of it. The message
+---   names the entry.
+--- - `exists`: a file of the archive is already on disk, and `overwrite` is not set.
+--- - `too_long`: the archive is past `max` bytes or `entries` headers.
+--- - `invalid`, `truncated` or `unsupported`: the archive is damaged, or it uses a
+---   feature this module does not read (see [`open`]).
+---
+--- Errors of the file system, such as `permission`, come as they are.
+---
+--- # Raises
+---
+--- Raises if `path` or `dir` is not a string, or if `opts` has an unknown option
+--- or a wrong value.
+---
+--- # Notes
+---
+--- - Extraction is not a transaction: what was extracted before an error stays.
+--- - Modes keep the permission bits, without setuid, setgid, sticky or group and
+---   other write. Ownership is never set.
+---
 ---@type fun(path: string, dir: string, opts?: std.archive.extract_options): std.archive.report?, string?, string?
 archive.extract = opener("extract")
 
----What the archive at `path` holds, as plain tables.
+--- Returns the entries of the archive at `path` as plain tables.
 ---
----```lua no-run
----for _, e in ipairs(assert(archive.list("pkg.zip"))) do print(e.name, e.size) end
----```
+--- Each table has the fields of `std.archive.entry`: `name`, `kind`, `size`,
+--- `mode`, `mtime` and `link`, which is set for a link only.
+---
+--- # Examples
+---
+--- ```lua
+--- local w = assert(archive.writer("pkg.tar"))
+--- assert(w:add("README.md", "# pkg\n"))
+--- assert(w:finish())
+--- local entries = assert(archive.list("pkg.tar"))
+--- entries[1].name --> "README.md"
+--- entries[1].size --> 6
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`, as [`open`] does, with the codes of a damaged
+--- archive: `invalid`, `truncated`, `too_long` and `unsupported`.
+---
+--- # Raises
+---
+--- Raises if `path` is not a string.
+---
 ---@type fun(path: string, opts?: {max?: integer|false, entries?: integer|false}): std.archive.entry[]?, string?, string?
 archive.list = opener("list")
 
@@ -130,45 +261,103 @@ local function new_writer(target, opts)
   return tar.writer(target, { compression = f[2], level = opts.level })
 end
 
----A writer to `target` (a path, any object with `write(data)`, or nothing
----for memory), its format from the path's extension or `opts.format`
----(`"tar"`, `"tar.gz"`, `"tar.zst"`, `"zip"`); `opts.level` the
----compression level. Writers have `add`, `add_file`, `add_dir`,
----`add_symlink`, `finish` and `close`.
+--- Returns a writer of a new archive: to a path, to a stream, or to memory.
 ---
----```lua no-run
----local w = assert(archive.writer("out.tar.gz"))
----w:add("hello.txt", "Hello\n")
----assert(w:finish())
----```
----@param target? string|{write: fun(self: any, data: string): any}
----@param opts? {format?: "tar"|"tar.gz"|"tar.zst"|"zip", level?: integer}
----@return std.archive.tar.writer|std.archive.zip.writer|nil
----@return string? message
----@return string? code
+--- The format comes from the extension of a path (`.tar`, `.tar.gz` or `.tgz`,
+--- `.tar.zst` or `.tzst`, `.zip`), or from `opts.format`. A path is written to a
+--- temporary file that `finish` renames, so a writer that is closed or that
+--- fails leaves nothing. With no target, `finish` returns the bytes. The writer
+--- has the methods `add`, `add_file`, `add_dir`, `add_symlink`, `finish` and
+--- `close`.
+---
+--- # Examples
+---
+--- ```lua
+--- local w = assert(archive.writer("hello.tar.gz"))
+--- assert(w:add("hello.txt", "Hello\n"))
+--- assert(w:finish())
+--- ```
+---
+--- In memory, with the format given:
+---
+--- ```lua
+--- local w = assert(archive.writer({ format = "zip" }))
+--- assert(w:add("hello.txt", "Hello\n"))
+--- local bytes = assert(w:finish())
+--- bytes:sub(1, 2) --> "PK"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the temporary file of a path cannot be made:
+--- `not_found` for a missing directory, `permission` for one that cannot be
+--- written.
+---
+--- # Raises
+---
+--- Raises if `target` is neither a path, a stream nor nothing, if the format
+--- cannot be found from the path (`pkg.rar`), if `format` is not known, or if
+--- `opts` has an unknown option.
+---
+--- # Notes
+---
+--- - A stream receives the bytes as they are written. The caller closes it.
+---
+---@param target? string|{write: fun(self: any, data: string): any} the path, the stream, or nothing for memory
+---@param opts? {format?: "tar"|"tar.gz"|"tar.zst"|"zip", level?: integer} `format` overrides the extension; `level` is the compression level
+---@return std.archive.tar.writer|std.archive.zip.writer|nil writer the writer, or nil when it cannot start
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function archive.writer(target, opts)
   return new_writer(target, opts)
 end
 
 local CREATE = { format = true, level = true, base = true, mtime = true, follow = true, filter = true }
 
----Writes an archive at `path` (its format from the extension or
----`opts.format`) holding `paths` (files, links and directories, walked in
----name order). Names are the paths relative to `opts.base` (the current
----directory); `opts.mtime` gives every entry one time (reproducible
----archives); `opts.follow` stores what links point to; `opts.filter(name)`
----says what goes in (a directory left out takes its contents along). The
----output is written to a temporary and renamed: a failure leaves nothing.
+--- Writes the archive at `out` with the files and directories in `paths`.
 ---
----```lua no-run
----assert(archive.create("dist.zip", {"build"}, {base = "build", mtime = 0}))
----```
----@param out string
----@param paths string[]
----@param opts? {format?: string, level?: integer, base?: string, mtime?: number, follow?: boolean, filter?: fun(name: string): boolean}
----@return true|nil
----@return string? message
----@return string? code
+--- The names are the paths relative to `opts.base`, the current directory by
+--- default. A directory adds its whole tree, walked in byte order of the names,
+--- so the same tree gives the same archive. With `opts.mtime`, every entry gets
+--- that time. `opts.filter(name)` says what goes in: a directory it leaves out
+--- takes its contents along. The archive is written to a temporary file and
+--- renamed, so a failure leaves no partial archive.
+---
+--- # Examples
+---
+--- ```lua
+--- # local fs = require("@std.fs")
+--- assert(fs.write("proj/src/main.lua", "print(1)\n", { parents = true }))
+--- assert(archive.create("proj.zip", { "proj" }, { base = ".", mtime = 0 }))
+--- local names = {}
+--- for _, entry in ipairs(assert(archive.list("proj.zip"))) do names[#names + 1] = entry.name end
+--- names --> {"proj/", "proj/src/", "proj/src/main.lua"}
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: a path in `paths` does not exist.
+--- - `invalid`: a file changed size while it was read.
+---
+--- Errors of the file system, such as `permission` or `no_space`, come as they are.
+---
+--- # Raises
+---
+--- Raises if `out` is not a string, if `paths` is not a list of strings, if an
+--- option is unknown or wrong, or if a path is outside `base`.
+---
+--- # Notes
+---
+--- - The output is never written into the archive, however its path is spelled.
+---
+---@param out string the archive to write; its format comes from the extension or `opts.format`
+---@param paths string[] the files and directories to add
+---@param opts? {format?: string, level?: integer, base?: string, mtime?: number, follow?: boolean, filter?: fun(name: string): boolean} `base` (default `"."`), `mtime` (one time for every entry), `follow` (store what links point to, default `false`), `filter`
+---@return true|nil done true when the archive is written
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function archive.create(out, paths, opts)
   if type(out) ~= "string" then error("bad argument #1 to 'archive.create' (string expected)", 2) end
   if type(paths) ~= "table" then error("bad argument #2 to 'archive.create' (a list of paths expected)", 2) end

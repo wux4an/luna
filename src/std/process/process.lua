@@ -1,10 +1,44 @@
--- @std.process: run other programs (internals/specs/std-process.md). A mixed
--- module: this file is the API; spawning, pipes, waiting and signals are in
--- the native core (src/std/process/native.c, @std.process.native).
+-- Runs other programs, with their arguments as a list and never through a
+-- shell. Output is captured without deadlocks, and a timeout stops the program
+-- and everything it started.
 --
--- A command is an array of strings, {program, args...}: no shell is ever
--- involved. Functions that can fail return `nil, message, code`
--- (internals/specs/std-conventions.md); wrong arguments raise.
+-- A command is an array of strings: `{program, arg1, arg2, ...}`. A program with
+-- a `/` is a path; any other name is searched in `PATH`. Functions that can fail
+-- return `nil, message, code`. A program that exits with a non-zero status is not
+-- a failure of [`run`]: its result says how it went. [`output`] treats it as one.
+-- Wrong arguments and unknown options raise.
+--
+-- # Examples
+--
+-- ```lua no-run
+-- local process = require("@std.process")
+-- local branch = assert(process.output({"git", "branch", "--show-current"}))
+-- local r = assert(process.run({"make", "-j4"}, {cwd = "build", timeout = 600}))
+-- if not r.ok then io.stderr:write(r.stderr) end
+-- ```
+--
+-- # Topics
+--
+-- ## Running programs
+-- - [`run`]
+-- - [`output`]
+-- - [`spawn`]
+-- - [`exec`]
+--
+-- ## Programs and processes
+-- - [`which`]
+-- - [`kill`]
+--
+-- ## Results and children
+-- - [`std.process.result`]
+-- - [`std.process.child`]
+--
+-- ## Options
+-- - [`std.process.options`]
+-- - [`std.process.spawn_options`]
+
+-- (Developer note: the native core is src/std/process/native.c (@std.process.native);
+-- the spec is internals/specs/std-process.md.)
 local env = require("@std.env")
 local core = require("@std.process.native")
 
@@ -186,38 +220,61 @@ local function stdin_mode(opts)
   return "capture", stdin -- a pipe fed with the string
 end
 
+--- How a program ended, as [`run`] and `child:wait()` return it.
+---
+--- A stream that was not captured is `""`.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local r = assert(process.run({"ls", "missing"}))
+--- local ok = r.ok --> false
+--- local code = r.code --> 2
+--- ```
 ---@class std.process.result
----@field ok boolean exited with status 0
----@field code integer? the exit status, nil when killed by a signal
----@field signal string? "KILL", "TERM"... when killed by a signal
----@field timed_out boolean stopped by `timeout`
----@field stdout string captured output ("" when not captured)
----@field stderr string
----@field duration number seconds
----@field pid integer
+---@field ok boolean whether the program exited with status `0`
+---@field code integer? the exit status, or nil when a signal killed the program
+---@field signal string? the name of the signal that killed the program, such as `"KILL"`
+---@field timed_out boolean whether `timeout` stopped the program
+---@field stdout string the output the program wrote to stdout
+---@field stderr string the output the program wrote to stderr
+---@field duration number the time the program ran, in seconds
+---@field pid integer the process id of the program
 
+--- Options of [`run`] and [`output`]: how the program runs, and what happens to its streams.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local r = assert(process.run({"make"}, {cwd = "build", stdin = "inherit", timeout = 600, grace = 2}))
+--- ```
 ---@class std.process.options
----@field cwd? string directory to run in
----@field env? table<string, string|false> merged over the current environment; false removes
----@field clear_env? boolean start from an empty environment (plus `env`)
----@field stdin? string a string to feed, "inherit" or "null" (default)
----@field stdout? "capture"|"inherit"|"null"
----@field stderr? "capture"|"inherit"|"null"|"stdout"
----@field timeout? number seconds; the program and everything it started are stopped
----@field grace? number seconds between TERM and KILL (default 1)
+---@field cwd? string the directory to run in; the current directory by default
+---@field env? table<string, string|false> variables merged over the current environment; `false` removes one
+---@field clear_env? boolean whether to start from an empty environment, plus `env`; `false` by default
+---@field stdin? string a string to feed, `"inherit"` to share Luna's input, or `"null"` (the default)
+---@field stdout? "capture"|"inherit"|"null" `"capture"` (default) keeps it; `"inherit"` shares Luna's; `"null"` drops it
+---@field stderr? "capture"|"inherit"|"null"|"stdout" as `stdout`; `"stdout"` merges the output into stdout
+---@field timeout? number seconds before the program and everything it started are stopped; none by default
+---@field grace? number seconds between `TERM` and `KILL` when stopping; `1` by default
 
+--- Options of [`spawn`]: how the program runs and what happens to its streams.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local child = assert(process.spawn({"sort"}, {stdin = "pipe", stdout = "pipe", group = true}))
+--- ```
 ---@class std.process.spawn_options
----@field cwd? string directory to run in
----@field env? table<string, string|false> merged over the current environment; false removes
----@field clear_env? boolean start from an empty environment (plus `env`)
----@field stdin? string a string to feed, "inherit", "null" (default) or "pipe" (child:write)
----@field stdout? "capture"|"inherit"|"null"|"pipe"
----@field stderr? "capture"|"inherit"|"null"|"stdout"|"pipe"
----@field timeout? number seconds; the program and everything it started are stopped
----@field grace? number seconds between TERM and KILL (default 1)
----@field detach? boolean
----@field group? boolean
----@field files? integer[]
+---@field cwd? string the directory to run in; the current directory by default
+---@field env? table<string, string|false> variables merged over the current environment; `false` removes one
+---@field clear_env? boolean whether to start from an empty environment, plus `env`; `false` by default
+---@field stdin? string `"inherit"`, `"null"` (default), or `"pipe"` for `child:write()`
+---@field stdout? "capture"|"inherit"|"null"|"pipe" as in [`std.process.options`]; `"pipe"` connects `child:read()` and `child:lines()`
+---@field stderr? "capture"|"inherit"|"null"|"stdout"|"pipe" as `stdout`; `"stdout"` merges the output into stdout
+---@field detach? boolean `true` keeps a collected child running; `false` by default
+---@field group? boolean `true` gives the program a process group; `false` by default
+---@field files? integer[] descriptors passed to the program as 3, 4, and so on, at most 64
 
 -- With @std.async loaded (never required here: a program without tasks
 -- links nothing more), a child's waits go through the event loop. The core
@@ -313,19 +370,35 @@ local function run(func, cmd, opts)
   return unpack(r, 2, r.n)
 end
 
---- Runs a program to its end and returns how it went, whatever its exit
---- status; `nil, message, code` only if it could not run (`not_found`,
---- `permission`, `invalid`). Output is captured, stdin is empty, by default.
+--- Runs a program to its end, and returns how it went, whatever its exit status.
+---
+--- Output is captured, and stdin is empty, unless the options say otherwise. A
+--- program with a `timeout` runs in a process group of its own, so the timeout
+--- stops everything it started.
+---
+--- # Examples
 ---
 --- ```lua no-run
 --- local r = assert(process.run({"make", "-j4"}, {cwd = "build", timeout = 600}))
 --- if not r.ok then io.stderr:write(r.stderr) end
 --- ```
----@param cmd string[]
----@param opts? std.process.options
----@return std.process.result? result
----@return string? err
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code` only when the program could not run:
+---
+--- - `not_found`: the program is not in `PATH`, and its name has no `/`.
+--- - `permission`: the program's file cannot be run.
+--- - `invalid`: the command is empty, or an argument holds a NUL byte.
+---
+--- # Notes
+---
+--- - Feeds stdin and reads stdout and stderr together, so large data in either direction does not deadlock.
+---@param cmd string[] the program and its arguments; no shell is involved
+---@param opts? std.process.options the options; every field is optional
+---@return std.process.result? result how the program ended
+---@return string? message why it could not run
+---@return string? code a stable code (see Errors)
 function process.run(cmd, opts)
   opts = check_options("run", opts)
   return run("run", cmd, opts)
@@ -343,17 +416,33 @@ local function stderr_head(text)
   return #lines > 0 and ":\n" .. table.concat(lines, "\n") or ""
 end
 
---- The output of a program that exits with 0. Any other end is an error:
---- `exit` (the message ends with the first lines of stderr) or `timeout`.
+--- Returns the output of a program that exits with 0.
+---
+--- Any other end is an error: `exit`, with the first lines of stderr in the
+--- message, or `timeout`.
+---
+--- # Examples
 ---
 --- ```lua no-run
 --- local branch = assert(process.output({"git", "branch", "--show-current"}))
 --- ```
----@param cmd string[]
----@param opts? std.process.options without stdout (it is the result)
----@return string? stdout
----@return string? err
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `exit`: the program ended with a non-zero status, or a signal.
+--- - `timeout`: the program ran longer than `timeout`, and it was stopped.
+--- - `not_found`, `permission`, `invalid`: as [`run`] returns them.
+---
+--- # Raises
+---
+--- Raises if `opts` has `stdout`: the output is the result.
+---@param cmd string[] the program and its arguments
+---@param opts? std.process.options the options of [`run`], except `stdout`
+---@return string? stdout the output the program wrote to stdout
+---@return string? message why it failed; ends with the first lines of stderr
+---@return string? code a stable code (see Errors)
 function process.output(cmd, opts)
   opts = check_options("output", opts)
   local r, err, code = run("output", cmd, opts)
@@ -372,15 +461,13 @@ function process.output(cmd, opts)
   return r.stdout
 end
 
---- Starts a program and returns at once with a handle to wait on, kill
---- or talk to: `stdin = "pipe"` and `stdout = "pipe"` connect them to
---- `child:write` and `child:read`/`child:lines`; captured streams fill the
---- result of `child:wait`. Unless `detach`, a handle that is collected (or
---- still running when Luna exits) stops its program. `group` runs it in
---- its own process group: `kill` then reaches everything it started, and
---- Ctrl-C is still forwarded to it. `files` passes descriptors: the child
---- has the first as 3, the next as 4… (a listening socket for workers, as
---- systemd's LISTEN_FDS).
+--- Starts a program and returns at once, with a child to wait for, kill or talk to.
+---
+--- With `stdin = "pipe"`, `child:write()` and `child:read()` talk to the program: `stdout = "pipe"`
+--- connects its output. Captured streams fill the result of `child:wait()`. A child
+--- that is collected, or still running when Luna exits, is stopped unless `detach` is set.
+---
+--- # Examples
 ---
 --- ```lua no-run
 --- local child = assert(process.spawn({"sort"}, {stdin = "pipe", stdout = "pipe"}))
@@ -389,11 +476,21 @@ end
 --- for line in child:lines() do print(line) end
 --- assert(child:wait())
 --- ```
----@param cmd string[]
----@param opts? std.process.spawn_options
----@return std.process.child? child
----@return string? err
----@return string? code
+---
+--- # Errors
+---
+--- Returns `nil, message, code`, with the codes [`run`] returns: `not_found`,
+--- `permission` and `invalid`.
+---
+--- # Raises
+---
+--- Raises if `group` and `detach` are both set, or if `stdin` is a string other
+--- than `"inherit"`, `"null"` or `"pipe"`.
+---@param cmd string[] the program and its arguments
+---@param opts? std.process.spawn_options the options; every field is optional
+---@return std.process.child? child the running program
+---@return string? message why it could not start
+---@return string? code a stable code (see Errors)
 function process.spawn(cmd, opts)
   opts = check_options("spawn", opts, true)
   local mode = opts.stdin == "pipe" and "pipe" or stdin_mode(opts)
@@ -411,27 +508,142 @@ function process.spawn(cmd, opts)
   })
 end
 
----@class std.process.child A running program (`process.spawn`).
----@field pid integer
----@field write fun(self: std.process.child, data: string): true?, string?, string? to stdin = "pipe"; blocks until written
----@field close_stdin fun(self: std.process.child): true the program sees the end of its input
----@field read fun(self: std.process.child, n?: integer, timeout?: number): string?, string?, string? from stdout = "pipe": up to n bytes, waiting at most timeout seconds (then nil, message, "timeout"); nil at the end
----@field lines fun(self: std.process.child): fun(): string? the lines of stdout = "pipe" (raises on a read error)
----@field wait fun(self: std.process.child, timeout?: number): std.process.result?, string?, string? at most `timeout` seconds (0: only asks), then nil, message, `timeout` if still running
----@field kill fun(self: std.process.child, signal?: string|integer): true?, string?, string? "TERM" by default
----@field running fun(self: std.process.child): boolean
+--- A program that [`spawn`] started, and that Luna still tracks.
+---
+--- Its methods talk to the program: `write` and `close_stdin` feed stdin, `read`
+--- and `lines` read stdout, and `wait` and `kill` end it.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local child ---@type std.process.child
+--- child:write("hello\n")
+--- child:close_stdin()
+--- local result = assert(child:wait())
+--- ```
+---@class std.process.child
+---@field pid integer the process id of the program
+--- Writes `data` to the program's stdin, and returns `true`.
+---
+--- The program must have been started with `stdin = "pipe"`. The call blocks until the data is written.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local child ---@type std.process.child
+--- assert(child:write("hello\n"))
+--- child:close_stdin()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the write fails, for example when the program no longer reads its
+--- input: `code` tells why.
+---@field write fun(self: std.process.child, data: string): true?, string?, string? writes to stdin
+--- Closes the program's stdin, so the program sees the end of its input.
+---
+--- The program must have been started with `stdin = "pipe"`.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local child ---@type std.process.child
+--- child:close_stdin()
+--- ```
+---@field close_stdin fun(self: std.process.child): true closes stdin
+--- Reads up to `n` bytes of the program's stdout, waiting at most `timeout` seconds.
+---
+--- The program must have been started with `stdout = "pipe"`. The result is `nil` at the end of the
+--- output.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local child ---@type std.process.child
+--- local chunk, message, code = child:read(1024, 5)
+--- if code == "timeout" then child:kill() end
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `timeout`: the program wrote nothing within `timeout` seconds.
+---@field read fun(self: std.process.child, n?: integer, timeout?: number): string?, string?, string? reads from stdout
+--- Returns an iterator over the lines of the program's stdout, without their line endings.
+---
+--- The program must have been started with `stdout = "pipe"`. The iterator raises on a read error.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local child ---@type std.process.child
+--- for line in child:lines() do print(line) end
+--- ```
+---@field lines fun(self: std.process.child): fun(): string? the lines of stdout
+--- Waits for the program to end, and returns its result.
+---
+--- With `timeout`, it waits at most that many seconds; `0` only asks. When the program is still running
+--- then, it returns `nil`, a message and `"timeout"`, and the program keeps running.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local child ---@type std.process.child
+--- local result = assert(child:wait(10))
+--- local ok = result.ok --> true
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `timeout`: the program is still running after `timeout` seconds.
+---@field wait fun(self: std.process.child, timeout?: number): std.process.result?, string?, string? the result
+--- Sends `signal` to the program, and returns `true`.
+---
+--- The default signal is `"TERM"`. A name such as `"KILL"`, or a number, may be given.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local child ---@type std.process.child
+--- assert(child:kill("KILL"))
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the signal cannot be sent: `code` tells why.
+---@field kill fun(self: std.process.child, signal?: string|integer): true?, string?, string? sends `signal`
+--- Returns `true` if the program is still running.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- # local child ---@type std.process.child
+--- local still = child:running()
+--- ```
+---@field running fun(self: std.process.child): boolean whether the program is still running
 
---- Replaces the current program (`execve`); returns only on failure.
+--- Replaces the current program with `cmd`, and returns only if that fails.
+---
 --- Pending output is flushed first.
 ---
---- ```lua
---- process.exec({"vim", file})
+--- # Examples
+---
+--- ```lua no-run
+--- assert(process.exec({"vim", "notes.txt"}))
 --- ```
----@param cmd string[]
----@param opts? {cwd?: string, env?: table<string, string|false>, clear_env?: boolean}
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the program cannot start, with the codes
+--- [`run`] returns: `not_found`, `permission` and `invalid`.
+---@param cmd string[] the program and its arguments
+---@param opts? {cwd?: string, env?: table<string, string|false>, clear_env?: boolean} `cwd`, `env` and `clear_env`, as in [`std.process.options`]
 ---@return nil
----@return string? err
----@return string? code
+---@return string? message why the program could not start
+---@return string? code a stable code (see Errors)
 function process.exec(cmd, opts)
   opts = check_options("exec", opts)
   local ok, invalid = check_command("exec", cmd)
@@ -446,15 +658,26 @@ function process.exec(cmd, opts)
   return core.exec(program, cmd, envp, opts.cwd, "process.exec")
 end
 
---- The path `PATH` resolves `name` to (a name with a `/` is returned as is).
+--- Returns the path that `PATH` resolves `name` to.
 ---
---- ```lua no-run
---- if not process.which("git") then error("git is required") end
+--- A `name` with a `/` is returned as it is. Only regular files that can be run are found.
+---
+--- # Examples
+---
+--- ```lua
+--- process.which("/bin/sh") --> "/bin/sh"
+--- process.which("no-such-program") --> nil
 --- ```
----@param name string
----@return string? path
----@return string? err
----@return string? code `not_found`
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: `name` is not found in `PATH`.
+---@param name string the program's name, or its path
+---@return string? path the absolute path of the program
+---@return string? message why it was not found
+---@return string? code `not_found` when `name` is not in `PATH`
 function process.which(name)
   if type(name) ~= "string" then
     arg_error(1, "which", "string", name)
@@ -462,13 +685,26 @@ function process.which(name)
   return resolve("which", name, os.getenv("PATH"))
 end
 
---- Sends a signal (a name such as `"TERM"`, the default, or a number) to
---- a process. Signal 0 only checks that the process exists.
----@param pid integer
----@param signal? string|integer
----@return true? ok
----@return string? err
----@return string? code `not_found` when there is no such process
+--- Sends a signal to a process. Signal `0` only checks that the process exists.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local child = assert(process.spawn({"sleep", "60"}))
+--- assert(process.kill(child.pid, "TERM"))
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: no process has `pid`.
+--- - `permission`: the caller may not signal the process.
+---@param pid integer the process id
+---@param signal? string|integer the signal, as a name such as `"TERM"` or as a number; `"TERM"` by default
+---@return true? ok always `true` on success
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
 function process.kill(pid, signal)
   if type(pid) ~= "number" then
     arg_error(1, "kill", "number", pid)

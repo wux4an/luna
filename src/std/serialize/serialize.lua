@@ -1,8 +1,22 @@
--- @std.serialize: Lua values as Lua source and back, safely
--- (internals/specs/std-serialize.md). `load` reads only the literal subset that
--- `dump` writes (tables, strings, numbers, booleans, nil, 1/0 forms,
--- int64 forms, comments): it never calls load/loadstring, so a file
--- cannot run code.
+-- Saves Lua values as Lua source and reads them back, without running code.
+-- [`dump`] writes a value as `return …`; [`load`] reads that text, or the same
+-- literal subset written by hand. It never calls `load`, so no code runs and
+-- a file cannot do harm.
+--
+-- Keys keep their types: an integer key stays an integer, and an int64 keeps
+-- every digit. The same value gives the same text every time, so the text can
+-- be diffed and stored. Functions, threads, other userdata and cycles raise.
+--
+-- # Examples
+--
+-- ```lua
+-- local text = serialize.dump({ name = "luna", [1] = true, nested = { 1, 2 } })
+-- local value = assert(serialize.load(text))
+-- value.nested[2] --> 2
+-- ```
+
+-- Developer notes: a Lua module over @std.int64; its reader is a recursive
+-- descent parser (internals/specs/std-serialize.md).
 local int64 = require("@std.int64")
 
 ---@class std.serialize
@@ -95,17 +109,41 @@ local function scalar(v, path)
   error(("serialize.dump: cannot write a %s at %s"):format(kind, path), 0)
 end
 
---- Lua source for `value` (`return …`), with keys in a deterministic
---- order (the list part, then numbers, strings and booleans);
---- `opts.pretty` writes one entry per line. Cycles, functions, threads
---- and other userdata raise.
+--- Returns `value` as Lua source that [`load`] reads back.
+---
+--- The keys come in a fixed order: the list part first, then the other
+--- numbers, the strings and the booleans, each sorted. A table that appears
+--- twice is written twice.
+---
+--- # Examples
 ---
 --- ```lua
---- serialize.dump({name = "luna", 1, 2})   --> 'return {1, 2, name = "luna"}'
+--- local text = serialize.dump({ name = "luna", [1] = true, nested = { 1, 2 } })
+--- text --> 'return {true, name = "luna", nested = {1, 2}}'
 --- ```
+---
+--- With `pretty`, each entry gets its own line, indented by two spaces:
+---
+--- ```lua
+--- local text = serialize.dump({ a = { 1, 2 }, b = {} }, { pretty = true })
+--- text --> "return {\n  a = {\n    1,\n    2,\n  },\n  b = {},\n}"
+--- ```
+---
+--- # Raises
+---
+--- Raises if `value` holds a cycle, a function, a thread or a userdata other
+--- than int64, or if it nests deeper than 1000 levels.
+---
+--- ```lua should-raise
+--- serialize.dump({ f = print })
+--- ```
+---
+--- # Notes
+---
+--- - A `nil` ends the list part: `serialize.dump({ 1, nil, 3 })` gives `{1, [3] = 3}`.
 ---@param value any
----@param opts? {pretty?: boolean, indent?: string}
----@return string
+---@param opts? {pretty?: boolean, indent?: string} `pretty` writes one entry per line (default `false`); `indent` is the text of one level (default two spaces)
+---@return string source the Lua source, starting with `return`
 function serialize.dump(value, opts)
   local pretty = opts and opts.pretty
   local indent = opts and opts.indent or "  "
@@ -340,21 +378,58 @@ function Reader:table(depth)
   end
 end
 
---- Reads a value written by `dump` (or the same literal subset of Lua by
---- hand, with comments): tables, strings, numbers, booleans, nil, `1/0`,
---- `-1/0`, `0/0`, `int64("…")` and `int64.unsigned("…")`. No code runs.
---- Invalid text returns `nil`, a message with line and column, and
---- `"invalid"`.
+--- Reads a value that [`dump`] wrote, or the same literal subset written by hand.
+---
+--- The text holds tables, strings, numbers, booleans, `nil`, `1/0`, `-1/0`,
+--- `0/0`, `int64("…")` and `int64.unsigned("…")`. Comments, both quote kinds,
+--- long strings, `;` separators, trailing commas and an optional `return` are
+--- accepted. Calls, operators and names are not.
+---
+--- # Examples
 ---
 --- ```lua
 --- # local fs = require("@std.fs")
---- # assert(fs.write("cache.lua", serialize.dump({n = 1})))
---- local value = assert(serialize.load(fs.read("cache.lua")))
+--- # assert(fs.write("cache.lua", serialize.dump({ n = 1 })))
+--- local value = assert(serialize.load(assert(fs.read("cache.lua"))))
+--- value.n --> 1
 --- ```
+---
+--- A value written by hand, with a comment and a trailing comma:
+---
+--- ```lua
+--- local value = assert(serialize.load([[
+--- -- settings written by hand
+--- return { port = 8080, hosts = { "a", "b", }; debug = false }
+--- ]]))
+--- value.port --> 8080
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: the text is not in the literal subset. The message gives the
+---   line and the column.
+---
+--- ```lua
+--- local value, message, code = serialize.load("return {\n  a = ?\n}")
+--- code --> "invalid"
+--- message --> 'serialize.load: line 2, column 7: unexpected "?"'
+--- ```
+---
+--- # Raises
+---
+--- Raises if `text` is not a string.
+---
+--- # Notes
+---
+--- - `nil` is a value too: `serialize.load("return nil")` returns `nil` with no
+---   message, so check the message to tell a `nil` value from an error.
+--- - Nesting is limited to 1000 levels; deeper text is `invalid`.
 ---@param text string
----@return any value
----@return string? err
----@return string? code
+---@return any value the value, or `nil` when the text is invalid
+---@return string? message why it failed, with the line and the column
+---@return string? code `invalid`
 function serialize.load(text)
   if type(text) ~= "string" then
     error(("bad argument #1 to 'load' (string expected, got %s)"):format(type(text)), 2)

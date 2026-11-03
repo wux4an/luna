@@ -1,7 +1,27 @@
--- @std.shlex: split command lines into words and quote words, the way a
--- POSIX shell reads them, without running a shell
--- (internals/specs/std-shlex.md). No expansion of any kind: `$VAR`, globs and
--- `~` stay literal.
+-- Splits command lines into words, and quotes words, as a POSIX shell reads them, without
+-- running a shell.
+--
+-- Nothing is expanded: `$VAR`, globs, `~` and command substitutions stay as they are
+-- written. [`split`] reads the quotes and backslashes of a command line, and [`join`]
+-- writes words so that a shell reads them back unchanged.
+--
+-- # Examples
+--
+-- ```lua
+-- local shlex = require("@std.shlex")
+-- shlex.split([[cc -o "my app" main.c]]) --> {"cc", "-o", "my app", "main.c"}
+-- shlex.join({"echo", "a b", "$HOME"}) --> [[echo 'a b' '$HOME']]
+-- ```
+--
+-- # Topics
+--
+-- ## Splitting and quoting
+-- - [`split`]
+-- - [`quote`]
+-- - [`join`]
+
+-- Developer notes: a Lua module with a small state machine. The spec is
+-- internals/specs/std-shlex.md.
 
 ---@class std.shlex
 local shlex = {}
@@ -16,21 +36,41 @@ end
 local DOUBLE_ESCAPES = { ['"'] = true, ["\\"] = true, ["$"] = true, ["`"] = true }
 local BLANK = { [" "] = true, ["\t"] = true, ["\n"] = true }
 
---- The words of a command line, split with POSIX shell quoting: single
---- quotes are literal, double quotes keep `\"`, `\\`, `` \` ``, `\$` and
---- `\<newline>` escapes, and a backslash outside quotes escapes the next
---- character. `opts.comments` drops `#` comments (a `#` that starts a
---- word, to the end of the line). An unterminated quote or a trailing
---- backslash is `nil, message, "invalid"` with the position.
+--- Returns the words of the command line `s`, split with POSIX shell quoting.
+---
+--- Single quotes keep their text literally. In double quotes, a backslash escapes `"`, `\`,
+--- `$`, a backtick and a newline. Outside quotes, a backslash escapes the next character, and
+--- a backslash before a newline joins the two lines. With `comments`, a `#` that starts a word
+--- is a comment up to the end of the line.
+---
+--- # Examples
 ---
 --- ```lua
---- shlex.split([[cc -o "my app" main.c]])  --> {"cc", "-o", "my app", "main.c"}
+--- shlex.split([[cc -o "my app" main.c 'a b' c\ d]]) --> {"cc", "-o", "my app", "main.c", "a b", "c d"}
+--- shlex.split("echo # note\nls", {comments = true}) --> {"echo", "ls"}
 --- ```
----@param s string
----@param opts? {comments?: boolean}
----@return string[]? words
----@return string? message
----@return string? code
+---
+--- A quote that is not closed:
+---
+--- ```lua
+--- local words, message, code = shlex.split("echo 'open")
+--- code --> "invalid"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `invalid`: a quote is not closed, or the text ends with a backslash. The message gives the position.
+---
+--- # Raises
+---
+--- Raises if `s` is not a string.
+---@param s string the command line
+---@param opts? {comments?: boolean} `comments` (false) makes a `#` that starts a word a comment, up to the end of the line
+---@return string[]? words the words, in order
+---@return string? message why it failed, with the position
+---@return string? code `invalid` when the command line is not valid
 function shlex.split(s, opts)
   check_string(s, 1, "split")
   local comments = opts and opts.comments
@@ -96,28 +136,46 @@ function shlex.split(s, opts)
   return words
 end
 
---- The word unchanged when it has only safe characters (letters, digits,
---- `@%+=:,./_-`), else single-quoted so a shell reads it back unchanged.
+--- Returns `word` unchanged when it has only safe characters, or else in single quotes.
+---
+--- The safe characters are letters, digits and `@%+=:,./_-`. An empty word becomes `''`, and a
+--- single quote inside the word is written as `'"'"'`, so a shell reads the word back unchanged.
+---
+--- # Examples
 ---
 --- ```lua
---- shlex.quote("it's")  --> [['it'"'"'s']]
+--- shlex.quote("it's") --> [['it'"'"'s']]
+--- shlex.quote("plain.txt") --> "plain.txt"
+--- shlex.quote("") --> "''"
 --- ```
----@param word string
----@return string
+---
+--- # Raises
+---
+--- Raises if `word` is not a string.
+---@param word string the word to quote
+---@return string quoted the word, quoted if needed
 function shlex.quote(word)
   check_string(word, 1, "quote")
   if word ~= "" and not word:find("[^%w@%%+=:,./_%-]") then return word end
   return "'" .. word:gsub("'", [['"'"']]) .. "'"
 end
 
---- The words quoted and joined by spaces: `shlex.split(shlex.join(words))`
---- gives `words` back.
+--- Returns the words quoted as by [`quote`] and joined by spaces.
+---
+--- `shlex.split(shlex.join(words))` gives `words` back, for any list of strings.
+---
+--- # Examples
 ---
 --- ```lua
---- shlex.join({"echo", "a b", "$HOME"})  --> [[echo 'a b' '$HOME']]
+--- shlex.join({"echo", "a b", "$HOME"}) --> [[echo 'a b' '$HOME']]
+--- shlex.split(shlex.join({"a b", "c"})) --> {"a b", "c"}
 --- ```
----@param words string[]
----@return string
+---
+--- # Raises
+---
+--- Raises if `words` is not a table, or if an item is not a string.
+---@param words string[] the words to join
+---@return string line the words, quoted and joined by spaces
 function shlex.join(words)
   if type(words) ~= "table" then error("bad argument #1 to 'join' (table expected)", 2) end
   local out = {}
