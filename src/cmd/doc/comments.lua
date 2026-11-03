@@ -27,7 +27,7 @@ comments.text = text_of
 function comments.block(lines, line)
   local out = {}
   local i = line - 1
-  while i >= 1 and lines[i]:match("^%s*%-%-%-") do
+  while i >= 1 and lines[i] and lines[i]:match("^%s*%-%-%-") do
     local text = text_of(lines[i])
     if not text then break end
     table.insert(out, 1, text)
@@ -53,7 +53,8 @@ function comments.leading(lines)
     if not text then break end
     -- `---@diagnostic`, `---@meta` and `---@module` say nothing of a
     -- definition: the module's comment goes on past them.
-    local tag = text:match("^@(%w+)")
+    -- Only `---@x` is an annotation: `-- @std.fs: …` is prose.
+    local tag = lines[i]:match("^%s*%-%-%-@(%w+)")
     if tag and tag ~= "diagnostic" and tag ~= "meta" and tag ~= "module" then return nil end
     if not tag then out[#out + 1] = text end
     i = i + 1
@@ -117,7 +118,9 @@ function comments.parse(block)
   for _, line in ipairs(block) do
     -- Lines of comments.block, or a comment's own lines.
     if line:match("^%s*%-%-") then line = text_of(line) or line end
-    local tag, rest = line:match("^@(%w+)%s*(.-)%s*$")
+    -- A tag is a word and a space (or the end): `@std.fs: …` is prose.
+    local tag, rest = line:match("^@(%w+)%s+(.-)%s*$")
+    if not tag then tag, rest = line:match("^@(%w+)%s*$"), "" end
     if not tag and line:match("^|") then
       -- An alias's `---| value # doc` line: one of its values, no prose.
     elseif not tag then

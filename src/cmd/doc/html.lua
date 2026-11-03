@@ -292,6 +292,8 @@ function html.node(node, ctx, out)
     out[#out + 1] = "<code>" .. escape(node.text) .. "</code>"
   elseif t == "link" then
     local href = node.href or ""
+    -- A path to another Markdown file of the docs is its page.
+    if ctx.link and not href:match("^%a[%w+.-]*:") then href = ctx.link(href) or href end
     -- A destination that is no URL nor path is a name of the docs.
     if not href:match("^%a[%w+.-]*:") and not href:match("^[#./]") and ctx.resolve then
       href = ctx.resolve(href) or href
@@ -316,6 +318,7 @@ end
 
 ---@class luna.doc.html_options
 ---@field resolve? fun(name: string): string? the link of a name of the docs (nil: it stays code)
+---@field link? fun(href: string): string? the page of a link's destination (nil: it stays as written)
 ---@field heading? integer levels to shift headings by
 ---@field id_prefix? string put before every heading's id (an item's path: two items' `# Errors` differ)
 

@@ -5,7 +5,7 @@ local lint = require("luna.lint")
 
 return function(uri, callback)
   local state = files.getState(uri)
-  if not state or not state.ast or not state.ast.docs then return end
+  if not state or not state.ast or not state.ast.docs or lint.undocumented(state) then return end
   local fenced = false
   for _, line in ipairs(lint.doc_lines(state.ast.docs)) do
     local text = line.text
@@ -17,7 +17,7 @@ return function(uri, callback)
       local masked = text:gsub("`[^`]*`", function(code) return ("\0"):rep(#code) end)
       local at = 1
       while true do
-        local first, last = masked:find("https?://[^%s<>%)%]\0]+", at)
+        local first, last = masked:find("https?://[^%s<>\"%)%]\0]+", at)
         if not first then break end
         local before = first > 1 and masked:sub(first - 1, first - 1) or ""
         local url = text:sub(first, last):gsub("[.,;:]+$", "")

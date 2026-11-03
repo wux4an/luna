@@ -264,8 +264,35 @@ local function item_of(field, owner, sep, root, lines_of, own_class)
     block, first = comments.block(lines, field.func.line)
   end
   local doc = comments.parse(block)
-  -- A `---@field`'s docs are the rest of its line.
-  if field.kind == "doc.field" then doc = comments.parse({ field.doc or "" }) end
+  -- A `---@field`'s docs are the rest of its line, then the prose lines
+  -- right above it (after the class's other annotations): a native
+  -- object's method gets its examples there.
+  local field_lines
+  if field.kind == "doc.field" then
+    local prose = {}
+    local i = (field.line or 1) - 1
+    while i >= 1 do
+      local t = comments.text(lines[i] or "")
+      if not t or t:match("^@") or not (lines[i]):match("^%s*%-%-%-") then break end
+      table.insert(prose, 1, t)
+      i = i - 1
+    end
+    while prose[1] == "" do
+      table.remove(prose, 1)
+      i = i + 1
+    end
+    local inline = field.doc or ""
+    if #prose > 0 then
+      field_lines = span(prose, i + 1)
+      if inline ~= "" then
+        table.insert(prose, 1, "")
+        table.insert(prose, 1, inline)
+      end
+      doc = comments.parse(prose)
+    else
+      doc = comments.parse({ inline })
+    end
+  end
   -- A value or field typed `fun(...)` is a function (one whose first
   -- parameter is `self`, a method).
   local func = field.func
@@ -289,7 +316,7 @@ local function item_of(field, owner, sep, root, lines_of, own_class)
     signature = signature(func, doc, path, kind),
     private = is_private(field.name, field.visible, doc) or nil,
     deprecated = field.deprecated or nil,
-    doc_lines = field.kind ~= "doc.field" and span(block, first) or nil,
+    doc_lines = field.kind ~= "doc.field" and span(block, first) or field_lines,
     reexport = field.reexport,
   }
   apply_doc(item, doc)
@@ -327,12 +354,23 @@ local function type_of(raw, module_name, file, root, lines_of)
   local block, first = comments.block(lines, raw.line or 1)
   -- The annotation's own line and the `---` lines after it (a class's
   -- `---@operator`s, an alias's `---|` lines) are its comment too.
-  local n = raw.line or 1
+  -- Prose after a `---@field` is the next field's (item_of): it is left
+  -- out, and the type's lines end before it.
+  local n, after_field, last = raw.line or 1, false, nil
   while lines[n] and lines[n]:match("^%s*%-%-%-") do
-    block[#block + 1] = comments.text(lines[n]) or ""
+    local text = comments.text(lines[n]) or ""
+    if text:match("^@field") then after_field = true end
+    if after_field and not text:match("^@") then
+      last = last or #block
+    else
+      block[#block + 1] = text
+    end
     n = n + 1
   end
   local doc = comments.parse(block)
+  if last then
+    for i = #block, last + 1, -1 do block[i] = nil end
+  end
   local t = {
     name = raw.name,
     kind = raw.kind,

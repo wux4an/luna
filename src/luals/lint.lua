@@ -156,6 +156,26 @@ local MESSAGES = {
   },
 }
 
+---Whether a file is none of @std's docs, as luna doc reads them: an
+---internal part, a third-party file under `deps/`, a template's stub
+---(`*_env.lua`). The doc lints say nothing of it.
+---@param state table
+---@return boolean
+function lint.undocumented(state)
+  local path = state.uri and furi_path(state.uri) or ""
+  for _, dir in ipairs({ package.loaded["luna.std_source"] or false, LIBRARY }) do
+    if dir then
+      local prefix = dir:gsub("/*$", "/")
+      local rest = "/" .. path:sub(#prefix + 1)
+      if path:sub(1, #prefix) == prefix
+        and (rest:find("/internal/", 1, true) or rest:find("/deps/", 1, true) or rest:match("_env%.lua$")) then
+        return true
+      end
+    end
+  end
+  return false
+end
+
 ---The items a file exports (luna doc's public items): the fields of the
 ---local table its main chunk returns (`function M.f`, `function M:f`,
 ---`M.x = v`), each `{source, name, key, value, docs, func}`, private ones
@@ -165,6 +185,7 @@ local MESSAGES = {
 ---@return table[]
 function lint.exports(state)
   local returned, out, tables = {}, {}, {}
+  if lint.undocumented(state) then return out end
   -- What the main chunk returns: a local (also through setmetatable(M,
   -- ...)), or a table literal; a local's own table literal is exported too.
   for _, ret in ipairs(state.ast.returns or {}) do
@@ -246,6 +267,26 @@ function lint.doc_lines(docs)
     end
   end
   return out
+end
+
+---Whether the `---` block right above `node`'s line has a line of prose,
+---as luna doc reads it: LuaLS gives the prose above a `---@class` to the
+---class, not to the table under it.
+---@param uri string
+---@param node table
+---@return boolean
+function lint.prose_above(uri, node)
+  local text = files.getText(uri)
+  if not text then return false end
+  local lines = {}
+  for line in (text .. "\n"):gmatch("([^\n]*)\n") do lines[#lines + 1] = line end
+  local row = guide.rowColOf(node.start)
+  for i = row, 1, -1 do
+    local rest = lines[i]:match("^%s*%-%-%-(.*)$")
+    if not rest then return false end
+    if rest:match("%S") and not rest:match("^%s*@") and not rest:match("^%s*|") then return true end
+  end
+  return false
 end
 
 ---Whether an item's comment has an example: a ```lua block or an

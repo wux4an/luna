@@ -58,7 +58,10 @@ function doctest.blocks(texts, first)
   for i, text in ipairs(texts) do
     local line = first + i - 1
     if open then
-      if text:match("^%s*```+%s*$") then
+      -- A fence closes with one at least as long (CommonMark): a ```` block
+      -- may show ``` lines.
+      local fence = text:match("^%s*(```+)%s*$")
+      if fence and #fence >= open.fence then
         open.close = line
         -- `# ` (or a lone `#`) hides a line that still runs (rustdoc's).
         local texts = {}
@@ -73,13 +76,13 @@ function doctest.blocks(texts, first)
         open.lines[#open.lines + 1] = { text = text, line = line }
       end
     else
-      local indent, lang, info = text:match("^(%s*)```+%s*([%w_+-]*)%s*(.-)%s*$")
+      local indent, fence, lang, info = text:match("^(%s*)(```+)%s*([%w_+-]*)%s*(.-)%s*$")
       if indent then
         local kind = "run"
         for word in info:gmatch("[^%s,]+") do
           if KINDS[word] then kind = word end
         end
-        open = { lang = lang, kind = kind, open = line, lines = {}, indent = indent }
+        open = { lang = lang, kind = kind, open = line, lines = {}, indent = indent, fence = #fence }
       end
     end
   end
@@ -115,7 +118,7 @@ end
 ---@param text string
 ---@return string
 function doctest.hide(text)
-  local out, block, lua = {}, nil, false
+  local out, block, lua, fence = {}, nil, false, 0
   local function flush()
     local bodies = {}
     for i, l in ipairs(block) do bodies[i] = l:gsub("^%s*", "") end
@@ -127,9 +130,9 @@ function doctest.hide(text)
   for line in (text .. "\n"):gmatch("([^\n]*)\n") do
     if not block then
       out[#out + 1] = line
-      local lang = line:match("^%s*```+%s*([%w_+-]*)")
-      if lang then block, lua = {}, lang == "lua" end
-    elseif line:match("^%s*```+%s*$") then
+      local open, lang = line:match("^%s*(```+)%s*([%w_+-]*)")
+      if lang then block, lua, fence = {}, lang == "lua", #open end
+    elseif #(line:match("^%s*(```+)%s*$") or "") >= fence then
       flush()
       out[#out + 1] = line
       block = nil

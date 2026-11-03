@@ -11,7 +11,7 @@ return function(uri, callback)
     for _, line in ipairs(lint.doc_lines(export.docs)) do
       if line.text:match("%S") then prose = true end
     end
-    if not prose then
+    if not prose and not lint.prose_above(uri, export.source) then
       callback({ start = export.key.start, finish = export.key.finish, message = lint.message("missing-doc", export.name) })
     end
   end
