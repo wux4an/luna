@@ -319,12 +319,12 @@ end
 
 local safe_href = html.safe_href
 
----A name as HTML that breaks only after `.`, `:`, `_` or `/`
----(`std.archive.extract_options` never as `extract_option|s`).
+---A name as HTML that breaks only after `.`, `:` or `/`, never inside a
+---word (`std.archive.extract_options` never as `extract_` and `options`).
 ---@param text string
 ---@return string
 function html.breakable(text)
-  return (escape(text):gsub("([%.:_/])", "%1<wbr>"))
+  return (escape(text):gsub("([%.:/])", "%1<wbr>"))
 end
 
 ---A heading's anchor: its text in lower case, words joined with `-`.
@@ -366,6 +366,95 @@ local function inlines(node, ctx, out)
       i = i + 1
     end
   end
+end
+
+---TOML as highlighted HTML (Luna.toml and the like): tables' names,
+---keys, strings (basic, literal, multi-line), numbers and dates,
+---booleans and comments; everything escaped.
+---@param code string
+---@return string
+function html.toml(code)
+  local out, n, i, line_start = {}, #code, 1, true
+  local function put(class, text)
+    if text == "" then return end
+    local e = escape(text)
+    out[#out + 1] = class and ('<span class="tk-' .. class .. '">' .. e .. "</span>") or e
+  end
+  -- The end of a string that opens at `i` with `q` (one quote or three).
+  local function string_end(q)
+    local j = i + #q
+    while j <= n do
+      local ch = code:sub(j, j)
+      if q:sub(1, 1) == '"' and ch == "\\" then
+        j = j + 2
+      elseif code:sub(j, j + #q - 1) == q then
+        return j + #q - 1
+      elseif #q == 1 and ch == "\n" then
+        return j - 1
+      else
+        j = j + 1
+      end
+    end
+    return n
+  end
+  while i <= n do
+    local c = code:sub(i, i)
+    if c == "\n" then
+      put(nil, c)
+      i, line_start = i + 1, true
+    elseif c:match("%s") then
+      put(nil, c)
+      i = i + 1
+    elseif c == "#" then
+      local e = code:find("\n", i, true) or n + 1
+      put("comment", code:sub(i, e - 1))
+      i = e
+    elseif c == "[" and line_start then
+      -- `[table]` or `[[array of tables]]`: its name is a type.
+      local open = code:match("^%[%[?", i)
+      local name, close = code:match("^([^%]\n]*)(%]%]?)", i + #open)
+      if name and close then
+        put("operator", open)
+        put("type", name)
+        put("operator", close)
+        i = i + #open + #name + #close
+      else
+        put("operator", c)
+        i = i + 1
+      end
+      line_start = false
+    elseif c == '"' or c == "'" then
+      local q = code:sub(i, i + 2) == c:rep(3) and c:rep(3) or c
+      local e = string_end(q)
+      -- A quoted key is followed by `=` or a dot.
+      local key = #q == 1 and code:match("^%s*[=.]", e + 1)
+      put(key and "function" or "string", code:sub(i, e))
+      i, line_start = e + 1, false
+    elseif c:match("[%w_+-]") then
+      local word = code:match("^[%w_+.:-]+", i)
+      local key = code:match("^[%w_-]+", i)
+      if key and code:match("^%s*[=.]", i + #key) and not word:match("^%d%d%d%d%-%d") then
+        put("function", key)
+        i = i + #key
+      elseif word == "true" or word == "false" then
+        put("literal", word)
+        i = i + #word
+      elseif word:match("^[+-]?%d") or word:match("^[+-]?inf$") or word:match("^[+-]?nan$") then
+        -- Numbers, and dates and times (`1979-05-27 07:32:00Z`).
+        local time = code:match("^ %d%d:[%d:.]+[%w:+-]*", i + #word)
+        put("number", word .. (word:match("^%d%d%d%d%-%d%d%-%d%d$") and time or ""))
+        i = i + #word + (word:match("^%d%d%d%d%-%d%d%-%d%d$") and time and #time or 0)
+      else
+        put(nil, word)
+        i = i + #word
+      end
+      line_start = false
+    else
+      put(c:match("[=,%[%]{}.]") and "operator" or nil, c)
+      i, line_start = i + 1, false
+    end
+  end
+  return table.concat(out)
 end
 
 -- The languages highlighted as shell.
@@ -437,6 +526,7 @@ function html.node(node, ctx, out)
       or lang == "" and html.lua(node.text)
       or SHELL[lang] and html.shell(node.text, true)
       or lang == "console" and html.console(node.text)
+      or lang == "toml" and html.toml(node.text)
       or escape(node.text)
     local class = "code" .. (lang ~= "" and " " .. escape(lang) or " lua")
     out[#out + 1] = '<pre class="' .. class .. '"><code>' .. body .. "</code></pre>\n"
