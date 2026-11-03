@@ -300,6 +300,10 @@ function Jar:clear()
   save(self)
 end
 
+---The options of [`new`].
+---@class std.http.jar.new_options
+---@field file? string the file that keeps the persistent cookies; default nil: the jar is only in memory
+
 --- Returns a cookie jar: in memory, or kept in a file.
 ---
 --- With `opts.file`, the persistent cookies are kept in that file as JSON,
@@ -317,7 +321,7 @@ end
 --- local j = jar.new({file = "cookies.json"})
 --- local api = client.new({cookies = j})
 --- ```
----@param opts? {file?: string} the file for the persistent cookies; the jar is in memory when nil
+---@param opts? std.http.jar.new_options the file for the persistent cookies; the jar is in memory when nil
 ---@return std.http.jar jar the new jar
 function M.new(opts)
   opts = options.check(opts, { file = true }, "jar.new")

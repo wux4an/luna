@@ -108,7 +108,19 @@ function Matcher:match(s)
   return false
 end
 
+--- Returns the matcher as text: `pattern` and its glob.
+---
+--- # Examples
+---
+--- ```lua
+--- tostring(pattern.compile("*.md")) --> "pattern *.md"
+--- ```
 Matcher.__tostring = function(self) return "pattern " .. self.glob end
+
+--- The options of [`compile`], [`match`] and [`filter`].
+---@class std.pattern.compile_options
+---@field hidden? boolean lets wildcards match a leading dot; default `false`
+---@field case? boolean `false` makes ASCII letters match in either case; default `true`
 
 --- Compiles `glob` into a matcher, or returns `nil, message, code` when it is not valid.
 ---
@@ -140,7 +152,7 @@ Matcher.__tostring = function(self) return "pattern " .. self.glob end
 ---
 --- Raises if `glob` is not a string, or if `opts` is not a table.
 ---@param glob string the glob
----@param opts? {hidden?: boolean, case?: boolean} `hidden` (false) lets wildcards match a leading dot; `case` (true) set to false makes ASCII letters match in either case
+---@param opts? std.pattern.compile_options
 ---@return std.pattern.matcher? matcher the compiled glob
 ---@return string? err why it failed
 ---@return string? code `invalid` when the glob is not valid
@@ -191,7 +203,7 @@ end
 --- Raises if `glob` is not a valid glob, or if `s` is not a string.
 ---@param glob string the glob
 ---@param s string the text to check
----@param opts? {hidden?: boolean, case?: boolean} `hidden` (false) lets wildcards match a leading dot; `case` (true) set to false makes ASCII letters match in either case
+---@param opts? std.pattern.compile_options
 ---@return boolean matched whether `s` matches `glob`
 function pattern.match(glob, s, opts)
   local matcher = cached_matcher(glob, opts, "match")
@@ -212,7 +224,7 @@ end
 --- Raises if `list` is not a table, or if `glob` is not a valid glob.
 ---@param list string[] the strings to check
 ---@param glob string the glob
----@param opts? {hidden?: boolean, case?: boolean} `hidden` (false) lets wildcards match a leading dot; `case` (true) set to false makes ASCII letters match in either case
+---@param opts? std.pattern.compile_options
 ---@return string[] matches the strings that match, in order
 function pattern.filter(list, glob, opts)
   if type(list) ~= "table" then error("bad argument #1 to 'filter' (table expected)", 2) end

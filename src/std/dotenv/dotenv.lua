@@ -70,6 +70,10 @@ local function expand(s, lookup)
   return table.concat(out)
 end
 
+--- The options of [`parse`].
+---@class std.dotenv.parse_options
+---@field env? table<string, string> the table `${NAME}` expands from; default: the process environment
+
 --- Parses `.env` text into a table of variables.
 ---
 --- Expansion reads the variables before it in the text, then `opts.env`
@@ -108,7 +112,7 @@ end
 --- Raises if `text` is not a string.
 ---
 ---@param text string the `.env` text; `\r\n` line ends read as `\n`
----@param opts? {env?: table<string, string>} the table `${NAME}` expands from (default: the process environment)
+---@param opts? std.dotenv.parse_options
 ---@return table<string, string>? vars the variables by name
 ---@return string? message why it failed, with the line number
 ---@return string? code `invalid`
@@ -207,6 +211,10 @@ function dotenv.parse(text, opts)
   return vars
 end
 
+--- The options of [`load`].
+---@class std.dotenv.load_options
+---@field override? boolean replaces the variables that are already set; default `false`
+
 --- Reads a `.env` file and sets its variables in the environment.
 ---
 --- Parses the file with [`dotenv.parse`] and calls `env.set` for each
@@ -252,7 +260,7 @@ end
 --- Raises if `path` is not a string.
 ---
 ---@param path? string the file to read; `.env` in the working directory when `nil`
----@param opts? {override?: boolean} replace the variables that are already set (default: `false`)
+---@param opts? std.dotenv.load_options
 ---@return table<string, string>? vars the variables of the file, by name
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)

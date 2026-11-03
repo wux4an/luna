@@ -903,6 +903,10 @@ function Db:find(t, key)
   return self:first(q:where({ [primary[1]] = key }))
 end
 
+---The options of [`count`].
+---@class std.sql.count_options
+---@field page? boolean counts the rows of the page that `limit` and `offset` give (default `false`: they are not counted)
+
 --- Returns how many rows a query has.
 ---
 --- A query's `limit` and `offset` are not counted, unless `opts.page` is set: then the
@@ -932,7 +936,7 @@ end
 ---
 --- Raises if `q` is not a query or a table of this database.
 ---@param q std.sql.Query|std.sql.Table a query, or a table
----@param opts? {page?: boolean} with `page`, the `limit` and `offset` of the query are counted
+---@param opts? std.sql.count_options
 ---@return integer|nil count how many rows
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -1382,11 +1386,13 @@ function Db:delete(q)
   end)
 end
 
+---The options of [`upsert`].
+---@class std.sql.upsert_options
+---@field on string|string[] the unique column or columns that name a conflict; required
+---@field update? string[] the columns to update on a conflict (default: the columns of `row`, except `on`)
+
 --- Inserts `row`, or, when a unique column in `opts.on` already has the value, updates the
 --- row that has it. Returns the row as stored.
----
---- `opts.on` is a unique column, or a list of them. `opts.update` lists the columns to update
---- on a conflict; by default they are the columns of `row`, but `on`.
 ---
 --- # Examples
 ---
@@ -1418,7 +1424,7 @@ end
 ---@generic Row
 ---@param t std.sql.Table|{__row: Row} the table to write
 ---@param row table the row to insert, or to update on a conflict
----@param opts {on: string|string[], update?: string[]} `on` names the unique column or columns; `update` the columns to update
+---@param opts std.sql.upsert_options
 ---@return Row|nil stored the row as stored
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -1527,6 +1533,10 @@ Db._new_tx = function(base, conn, state) return new_tx(base, conn, state) end
 
 local TX = { read = true }
 
+---The options of [`transaction`].
+---@class std.sql.transaction_options
+---@field read? boolean a read-only snapshot, without the writer's turn (default `false`)
+
 --- Runs `fn(tx)` in a transaction. Returns what `fn` returns, or `true` when it returns nothing.
 ---
 --- The transaction commits when `fn` returns. It rolls back when `fn` raises (the error goes on),
@@ -1588,7 +1598,7 @@ local TX = { read = true }
 --- Raises if `fn` is not a function, if `opts` has an unknown key, or if this task's calls on
 --- `db` run inside the transaction.
 ---@param fn fun(tx: std.sql.db): any the work, with the transaction's connection `tx`
----@param opts? {read?: boolean} `read` (default `false`): a read-only snapshot, without the writer's turn
+---@param opts? std.sql.transaction_options
 ---@return any result what `fn` returns, or `true` when it returns nothing
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -1723,13 +1733,20 @@ local function run_migration(self, file, m, direction, timeout)
   return true
 end
 
+---The options of [`migrate`].
+---@class std.sql.migrate_options
+---@field dir? string where the migration files are, when `migrations` gives relative names (default: none)
+---@field to? string the migration the database goes to: down to it when it is applied, up to it when it is pending (default: none)
+---@field down? integer undoes the last `n` migrations, instead of applying the pending ones (default: none)
+---@field env? table the helpers that function migrations use (default: none)
+---@field allow_gaps? boolean applies a migration numbered below the applied ones (default `false`)
+---@field lock_timeout? number seconds to wait for the lock of each migration (default `60`)
+
 --- Applies the pending migrations, in the order of their numbers, each in its own transaction.
 ---
 --- `migrations` is an @std.embed file system, an object with `list` and `read`, or a table
 --- that maps each file name to its text. A migration file returns `up` and `down`, which are
---- SQL text, and `down` undoes `up`. `opts.to` is a migration's name: the database goes down
---- to it when it is applied, and up to it when it is pending. `opts.down` undoes the last `n`
---- migrations.
+--- SQL text, and `down` undoes `up`.
 ---
 --- # Examples
 ---
@@ -1758,7 +1775,7 @@ end
 ---
 --- Raises if `opts` has an unknown key, or if the migrations are not a file system or a table.
 ---@param migrations any the migration files: an @std.embed file system, or a table of name and text
----@param opts? table `dir` (where the files are), `to`, `down`, `env` (helpers for function migrations), `allow_gaps`, `lock_timeout` (seconds, default 60)
+---@param opts? std.sql.migrate_options
 ---@return true|nil done true when every pending migration is applied
 ---@return string? message why it failed, and the file
 ---@return string? code a stable code (see Errors)
@@ -1822,6 +1839,10 @@ function Db:migrate(migrations, opts)
   end, self.writer)
 end
 
+---The options of [`migrations`].
+---@class std.sql.migrations_options
+---@field dir? string where the files are, for a name that is a relative path (default: none)
+
 --- Returns the migrations' report: one entry per migration, sorted by name. Never fails on
 --- what it finds.
 ---
@@ -1843,7 +1864,7 @@ end
 ---
 --- Raises if `migrations` is not a file system or a table.
 ---@param migrations any the migration files, as [`migrate`] takes them
----@param opts? {dir?: string} where the files are, for a name that is a relative path
+---@param opts? std.sql.migrations_options
 ---@return table[] report one entry per migration, sorted by name
 function Db:migrations(migrations, opts)
   check(self, "migrations")
@@ -1899,6 +1920,11 @@ local function schema_change(self, keep, fn)
   end, self.writer)
 end
 
+---The options of [`sync`].
+---@class std.sql.sync_options
+---@field destructive? boolean allows the changes that lose data (default `false`)
+---@field drop? string[] the tables to drop (default: none)
+
 --- Makes the database match the schema: tables, columns and indexes that it lacks are added.
 ---
 --- A `renamed_from` renames a column or a table. A change that loses data waits for
@@ -1928,7 +1954,7 @@ end
 --- # Raises
 ---
 --- Raises if `opts` has an unknown key.
----@param opts? {destructive?: boolean, drop?: string[]} `destructive` (default `false`) allows the changes that lose data; `drop` names the tables to drop
+---@param opts? std.sql.sync_options
 ---@return {applied: string[], pending: string[], lost: string[]}|nil report what was applied, what is pending, and what is lost
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -1939,6 +1965,10 @@ function Db:sync(opts)
   opts = sync_opts(self, "sync", opts)
   return schema_change(self, true, function(tx) return diff.sync(tx, self.tables, self.driver.dialect, opts) end)
 end
+
+---The options of [`diff`].
+---@class std.sql.diff_options
+---@field drop? string[] the tables to drop (default: none)
 
 --- Returns the text of a migration file that makes the database match the schema, and that
 --- undoes it. The database does not change.
@@ -1965,7 +1995,7 @@ end
 ---
 --- Raises if `name` is not a string, or if `opts` has an unknown key.
 ---@param name string the migration's name, such as `"add_role"`
----@param opts? {drop?: string[]} the tables to drop
+---@param opts? std.sql.diff_options
 ---@return string|nil text the migration file's text
 ---@return string? message why there is no text
 ---@return string? code a stable code (see Errors)
@@ -2026,13 +2056,17 @@ end
 
 -- The command ---------------------------------------------------------------------------
 
+---The options of [`command`].
+---@class std.sql.command_options
+---@field open (fun(): (std.sql.db|nil)) opens the database; required
+---@field migrations any the migration files, as [`migrate`] takes them; required
+---@field dir? string where the migration files are (default `"migrations"`)
+---@field name? string the name of the group of commands (default `"db"`)
+---@field env? table the helpers that function migrations use (default: none)
+
 --- Returns an @std.cli group of commands over the program's database and its migrations:
 --- `status`, `up`, `down [n] [--yes]`, `new <name>` and `diff <name>`. The last two write files
 --- into `dir`, relative to the current directory.
----
---- Options: `open` gives the database, `migrations` takes them as [`migrate`] does, `dir` is
---- where the migration files are (`"migrations"` by default), `name` is the group's name (`"db"`)
---- and `env` gives the helpers that function migrations use.
 ---
 --- # Examples
 ---
@@ -2047,7 +2081,7 @@ end
 --- # Raises
 ---
 --- Raises if `opts` has no `open` function, or no `migrations`.
----@param opts {open: (fun(): (std.sql.db|nil)), migrations: any, dir?: string, name?: string, env?: table} the options
+---@param opts std.sql.command_options
 ---@return std.cli.Group group the commands, for [`@std.cli`]
 function sql.command(opts)
   return require("@std.sql.internal.command").command(opts, 2)
@@ -2130,11 +2164,24 @@ end
 
 local OPEN = { schema = true, plain = true, protect = true, log = true, pool = true, driver = true }
 
+---The protections of [`open`].
+---@class std.sql.protect_options
+---@field require_where? boolean `update` and `delete` need a `where` unless `every` is set (default `true`)
+---@field foreign_keys? boolean the database enforces foreign keys (default `true`)
+---@field explain? boolean constraint errors name the tables, columns and constraints, never the values (default `true`)
+---@field hidden? boolean hidden columns are left out of the rows of a query (default `true`)
+
+---The options of [`open`].
+---@class std.sql.open_options
+---@field schema? std.sql.Table[] the tables, as a list (default: none)
+---@field plain? boolean turns off every protection of `protect` before it applies (default `false`)
+---@field protect? std.sql.protect_options the protections (default: all on)
+---@field log? boolean logs each statement through @std.log (default `false`)
+---@field pool? integer the number of reading connections, `0` for none (default `4`)
+---@field driver? table the driver's own options (default: none)
+
 --- Opens a database by URL: `"sqlite:app.db"`, `"sqlite::memory:"`, or the scheme of a driver
 --- added by [`use`]. Returns the database.
----
---- Options: `schema` (the tables, as a list), `plain`, `protect`, `log`, `pool` (the number of
---- reading connections) and `driver` (the driver's own options).
 ---
 --- # Examples
 ---
@@ -2158,7 +2205,7 @@ local OPEN = { schema = true, plain = true, protect = true, log = true, pool = t
 ---
 --- Raises if `url` is not a string, or if `opts` has an unknown key.
 ---@param url string the database's URL
----@param opts? table the options: `schema`, `plain`, `protect`, `log`, `pool`, `driver`
+---@param opts? std.sql.open_options
 ---@return std.sql.db|nil db the database
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)

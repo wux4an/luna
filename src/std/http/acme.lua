@@ -244,6 +244,18 @@ local function challenge_server(cfg, tokens)
   return app, port, task
 end
 
+---The options of [`obtain`].
+---@class std.http.acme.obtain_options
+---@field domains string[] the names of the certificate, from 1 to 100; wildcards are refused
+---@field email? string|string[] the contact addresses of the account; default nil: none
+---@field cache? string the directory of the account and the result, which are private files; default nil: none
+---@field directory? string the ACME directory, an `https` URL; default Let's Encrypt
+---@field staging? boolean uses Let's Encrypt's staging CA when `directory` is nil; default false
+---@field challenge? "http-01" the challenge that proves the names; default `"http-01"`
+---@field http_port? integer the port of the HTTP-01 server; default 80
+---@field ca? string|string[] the CA certificates that trust the directory, as paths or PEM text; default nil: the system's roots
+---@field timeout? number seconds to wait for the CA; default 300
+
 ---A certificate for `domains`, obtained now (a script's or a test's way;
 ---a server uses `acme.tls`): the chain and the key, PEM. The HTTP-01
 ---challenge is answered on `http_port` (80) by a server of its own while
@@ -253,7 +265,7 @@ end
 ---local cert, key = assert(acme.obtain({domains = {"example.com"}, email = "ops@example.com",
 ---                                       challenge = "http-01", cache = "certs/"}))
 ---```
----@param opts {domains: string[], email?: string|string[], cache?: string, directory?: string, staging?: boolean, challenge?: "http-01", http_port?: integer, ca?: string|string[], timeout?: number}
+---@param opts std.http.acme.obtain_options
 ---@return string|nil cert
 ---@return string? key_or_message
 ---@return string? code
@@ -295,6 +307,19 @@ end
 local Manager = {}
 Manager.__index = Manager
 
+---The options of [`tls`].
+---@class std.http.acme.tls_options
+---@field domains string[] the names of the certificate, from 1 to 100; wildcards are refused
+---@field email? string|string[] the contact addresses of the account; default nil: none
+---@field cache? string the directory of the account and the certificates, which are private files; default nil: none
+---@field directory? string the ACME directory, an `https` URL; default Let's Encrypt
+---@field staging? boolean uses Let's Encrypt's staging CA when `directory` is nil; default false
+---@field challenge? "tls-alpn-01"|"http-01" the challenge that proves the names; default `"tls-alpn-01"`
+---@field http_port? integer the port of the HTTP-01 server, which also sends plain HTTP to HTTPS; default 80
+---@field ca? string|string[] the CA certificates that trust the directory, as paths or PEM text; default nil: the system's roots
+---@field timeout? number seconds to wait for the CA; default 300
+---@field log? fun(level: string, message: string) receives what happens, at the levels `"info"` and `"error"`; default nil: errors go to stderr
+
 ---Certificates for `listen`'s `tls`, from an ACME CA (Let's Encrypt;
 ---`staging = true` for its staging CA, `directory` for another): the
 ---server starts at once (with the cached certificate, or a temporary
@@ -313,7 +338,7 @@ Manager.__index = Manager
 ---assert(app:listen(":443", {tls = acme.tls({domains = {"example.com", "www.example.com"},
 ---                                           email = "ops@example.com", cache = "/var/lib/app/certs"})}))
 ---```
----@param opts {domains: string[], email?: string|string[], cache?: string, directory?: string, staging?: boolean, challenge?: "tls-alpn-01"|"http-01", http_port?: integer, ca?: string|string[], timeout?: number, log?: fun(level: string, message: string)}
+---@param opts std.http.acme.tls_options
 ---@return std.http.acme_tls
 function acme.tls(opts)
   local cfg = check(opts, "tls")

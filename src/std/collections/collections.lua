@@ -889,6 +889,10 @@ local LRUCache = class("LRUCache")
 --- The LRU cache class: `collections.LRUCache(capacity)` makes an empty cache.
 collections.LRUCache = LRUCache
 
+--- The options of [`LRUCache`].
+---@class std.collections.lru_cache_options
+---@field on_evict? fun(key: any, value: any) called with the key and value of each evicted entry
+
 --- Makes an empty cache of at most `capacity` entries. Call the class instead.
 ---
 --- `opts.on_evict(key, value)` is called for each entry that is evicted.
@@ -910,7 +914,7 @@ collections.LRUCache = LRUCache
 --- collections.LRUCache(0)
 --- ```
 ---@param capacity integer the most entries the cache keeps
----@param opts? {on_evict?: fun(key: any, value: any)} `on_evict`: called with the key and value of each evicted entry
+---@param opts? std.collections.lru_cache_options
 function LRUCache:init(capacity, opts)
   if type(capacity) ~= "number" or capacity < 1 or capacity ~= math.floor(capacity) then
     error("bad argument #1 to 'LRUCache' (positive integer expected)", 3)

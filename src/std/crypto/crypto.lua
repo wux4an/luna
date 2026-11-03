@@ -106,6 +106,11 @@ end
 
 local HASH_OPTIONS = { raw = true, size = true }
 
+---The options of [`hash`] and [`hmac`].
+---@class std.crypto.hash_options
+---@field raw? boolean returns bytes instead of hex; default false
+---@field size? integer the digest size of `blake2b`, from 1 to 64; default 64
+
 --- Returns the digest of `data`, as lowercase hex or as raw bytes.
 ---
 --- `blake2b` takes the `size` option: a digest of 1 to 64 bytes, 64 by default.
@@ -131,7 +136,7 @@ local HASH_OPTIONS = { raw = true, size = true }
 --- ```
 ---@param alg std.crypto.hash the algorithm
 ---@param data string the data to hash
----@param opts? {raw?: boolean, size?: integer} `raw` (default `false`) returns bytes instead of hex; `size` sets the digest size of `blake2b`
+---@param opts? std.crypto.hash_options `raw` (default `false`) returns bytes instead of hex; `size` sets the digest size of `blake2b`
 ---@return string digest the digest, as hex or bytes
 function crypto.hash(alg, data, opts)
   opts = check_opts(opts, 3, "hash", HASH_OPTIONS)
@@ -194,6 +199,10 @@ crypto.sha256 = crypto.sha256 -- made with the others above; written again for i
 --- ```
 ---@field digest fun(self: std.crypto.hasher, opts?: {raw?: boolean}): string the digest of the data so far
 
+---The options of [`hasher`].
+---@class std.crypto.hasher_options
+---@field size? integer the digest size of `blake2b`, from 1 to 64; default 64
+
 --- Returns a streaming hash, which takes its data in pieces. `update(data)` adds data, and
 --- `digest(opts?)` returns the digest of all the data added so far.
 ---
@@ -207,7 +216,7 @@ crypto.sha256 = crypto.sha256 -- made with the others above; written again for i
 --- h:digest() --> "970ec274ca867815174ebe4eff19282000f9495a6c7254e94991d1fb4dc3df30"
 --- ```
 ---@param alg std.crypto.hash the algorithm
----@param opts? {size?: integer} `size` sets the digest size of `blake2b`, as in [`hash`]
+---@param opts? std.crypto.hasher_options `size` sets the digest size of `blake2b`, as in [`hash`]
 ---@return std.crypto.hasher hasher the streaming hash
 function crypto.hasher(alg, opts)
   opts = check_opts(opts, 2, "hasher", { size = true })
@@ -260,7 +269,7 @@ end
 ---@param alg std.crypto.hash the algorithm
 ---@param key string the secret key
 ---@param data string the data to authenticate
----@param opts? {raw?: boolean, size?: integer} `raw` (default `false`) returns bytes; `size` sets the size of a `blake2b` code
+---@param opts? std.crypto.hash_options `raw` (default `false`) returns bytes; `size` sets the size of a `blake2b` code
 ---@return string mac the code, as hex or bytes
 function crypto.hmac(alg, key, data, opts)
   opts = check_opts(opts, 4, "hmac", HASH_OPTIONS)
@@ -298,6 +307,12 @@ local function check_kdf_hash(alg, func)
   return core.hash_size(alg)
 end
 
+---The options of [`hkdf`].
+---@class std.crypto.hkdf_options
+---@field salt? string a public salt; default `""`
+---@field info? string the context that names what the key is for; default `""`
+---@field length? integer the bytes of key material, from 1 to 255 times the hash size; default the hash size
+
 --- Derives key material from `ikm` with HKDF (RFC 5869). The result is raw bytes.
 ---
 --- `length` is the number of bytes, 255 times the hash size at most, and defaults
@@ -311,7 +326,7 @@ end
 --- ```
 ---@param alg std.crypto.hash the hash, which HMAC is built on
 ---@param ikm string the input key material, such as a shared secret
----@param opts? {salt?: string, info?: string, length?: integer} `salt` and `info` (both empty by default); `length` (default: the hash size) is the number of bytes
+---@param opts? std.crypto.hkdf_options `salt` and `info` (both empty by default); `length` (default: the hash size) is the number of bytes
 ---@return string key the key material, as bytes
 function crypto.hkdf(alg, ikm, opts)
   opts = check_opts(opts, 3, "hkdf", { salt = true, info = true, length = true })
@@ -560,6 +575,15 @@ local function check_integer(value, low, high, func, what)
   return value
 end
 
+---The options of [`argon2id`].
+---@class std.crypto.argon2id_options
+---@field memory integer the memory cost in KiB, at least 8 per lane, at most 4194304
+---@field iterations integer the passes over the memory, from 1 to 1000
+---@field parallelism? integer the lanes of work, from 1 to 255; default 1
+---@field length? integer the bytes to return, from 4 to 1024; default 32
+---@field key? string a secret mixed into the hash, such as a pepper; default `""`
+---@field ad? string associated data that binds the result to a context; default `""`
+
 --- Derives `length` bytes from a password with Argon2id (RFC 9106). The result is raw bytes.
 ---
 --- The cost is explicit: `memory` (in KiB, at least 8 per lane) and `iterations` are
@@ -574,7 +598,7 @@ end
 --- ```
 ---@param password string the password
 ---@param salt string the salt, at least 8 bytes
----@param opts {memory: integer, iterations: integer, parallelism?: integer, length?: integer, key?: string, ad?: string} the cost and the options listed in the description
+---@param opts std.crypto.argon2id_options the memory, iterations and lanes of the cost, and the options
 ---@return string key the key material, as bytes
 function crypto.argon2id(password, salt, opts)
   check_string(password, 1, "argon2id")
@@ -805,6 +829,12 @@ local function signing(key, opts, func)
   return hash, "ecdsa", format == "der"
 end
 
+---The options of [`sign`] and [`verify`].
+---@class std.crypto.sign_options
+---@field hash? string the hash: `sha224`, `sha256`, `sha384`, `sha512`, `sha3_224`, `sha3_256`, `sha3_384` or `sha3_512`; default `"sha256"`
+---@field padding? "pss"|"pkcs1" the padding of an RSA signature, for RSA keys only; default `"pss"`
+---@field format? "der"|"raw" the format of an ECDSA signature, for ECDSA keys only; default `"der"`
+
 --- Returns the signature of `data` by the private key.
 ---
 --- The hash is SHA-256 unless `hash` says otherwise. RSA uses PSS padding unless
@@ -827,7 +857,7 @@ end
 --- crypto.ecdsa.keypair():public():sign("hello")
 --- ```
 ---@param data string the data to sign
----@param opts? {hash?: string, padding?: "pss"|"pkcs1", format?: "der"|"raw"} the options listed in the description
+---@param opts? std.crypto.sign_options the hash, and the padding or format of the signature
 ---@return string signature the signature
 function Key:sign(data, opts)
   check_string(data, 1, "sign")
@@ -850,7 +880,7 @@ end
 --- ```
 ---@param data string the data that was signed
 ---@param signature string the signature to check
----@param opts? {hash?: string, padding?: "pss"|"pkcs1", format?: "der"|"raw"} the options of [`sign`]
+---@param opts? std.crypto.sign_options the options of [`sign`]
 ---@return boolean valid whether the signature is valid
 function Key:verify(data, signature, opts)
   check_string(data, 1, "verify")
@@ -879,6 +909,10 @@ local function export(key, opts, pem, func)
   return pem, public
 end
 
+---The options of [`pem`] and [`der`].
+---@class std.crypto.pem_options
+---@field ["public"]? boolean gives the public half of a private key; default `false` for a private key
+
 --- Returns the key as PEM text.
 ---
 --- A private key gives its private half by default, and a public key gives its public
@@ -901,7 +935,7 @@ end
 --- assert(fs.write("key.pem", key:pem(), {mode = "600"}))
 --- assert(fs.write("key.pub.pem", key:pem({public = true})))
 --- ```
----@param opts? {public?: boolean} `public` (default: `false` for a private key) gives the public half
+---@param opts? std.crypto.pem_options `public` (default: `false` for a private key) gives the public half
 ---@return string pem the key as PEM text
 function Key:pem(opts)
   return self._key:export(export(self, opts, true, "pem"))
@@ -915,7 +949,7 @@ end
 --- local key = crypto.ecdsa.keypair()
 --- #key:der() > 0 --> true
 --- ```
----@param opts? {public?: boolean} `public` (default: `false` for a private key) gives the public half
+---@param opts? std.crypto.pem_options `public` (default: `false` for a private key) gives the public half
 ---@return string der the key as DER bytes
 function Key:der(opts)
   return self._key:export(export(self, opts, false, "der"))

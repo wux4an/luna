@@ -141,6 +141,10 @@ local function parse_strict(s)
   return make(major, minor, patch, pre, build)
 end
 
+--- The options of [`parse`].
+---@class std.semver.parse_options
+---@field loose? boolean accepts spaces and a leading `v` or `=`; default `false`
+
 --- Parses `s` as a semantic version.
 ---
 --- With `opts.loose`, spaces around the version and a leading `v` or `=` are
@@ -174,7 +178,7 @@ end
 --- message --> 'semver.parse: not a semantic version: "1.2"'
 --- ```
 ---@param s string the version text
----@param opts? {loose?: boolean} `loose`: accepts spaces and a leading `v` or `=`; default `false`
+---@param opts? std.semver.parse_options
 ---@return std.semver.version? version the parsed version, or `nil`
 ---@return string? message why `s` is not a version
 ---@return string? code a stable code (see Errors)
@@ -319,6 +323,10 @@ function semver.compare(a, b)
   return compare(va, vb)
 end
 
+--- The options of [`sort`].
+---@class std.semver.sort_options
+---@field descending? boolean highest first; default `false`
+
 --- Returns a sorted copy of `list`, lowest version first.
 ---
 --- `list` itself does not change. With `opts.descending`, the highest version
@@ -339,7 +347,7 @@ end
 --- semver.sort({"1.0.0", "x"})
 --- ```
 ---@param list (string|std.semver.version)[] the versions to sort
----@param opts? {descending?: boolean} `descending`: highest first; default `false`
+---@param opts? std.semver.sort_options
 ---@return (string|std.semver.version)[] sorted the same versions, in a list of their own
 function semver.sort(list, opts)
   local copy = {}
@@ -644,6 +652,10 @@ local function parse_set(text, include_pre)
   return out
 end
 
+--- The options of [`range`], [`satisfies`], [`max_satisfying`] and [`min_satisfying`].
+---@class std.semver.range_options
+---@field include_prerelease? boolean lets prereleases match any comparator; default `false`
+
 --- Parses a range such as `^1.2.0 || ~2.0` into a range that versions are tested against.
 ---
 --- The range follows npm's grammar: comparators, `||`, `x` ranges, `~`, `^`
@@ -683,7 +695,7 @@ end
 --- semver.range({})
 --- ```
 ---@param s string the range text
----@param opts? {include_prerelease?: boolean} `include_prerelease`: lets prereleases match any comparator; default `false`
+---@param opts? std.semver.range_options
 ---@return std.semver.range? range the parsed range, or `nil`
 ---@return string? message why `s` is not a range
 ---@return string? code a stable code (see Errors)
@@ -792,7 +804,7 @@ end
 --- ```
 ---@param v string|std.semver.version the version to test
 ---@param range string|std.semver.range the range; a parsed one avoids parsing it again
----@param opts? {include_prerelease?: boolean} `include_prerelease`: lets prereleases match any comparator; default `false`
+---@param opts? std.semver.range_options
 ---@return boolean? ok whether `v` is in `range`
 ---@return string? message why `range` is not a range
 ---@return string? code a stable code (see Errors)
@@ -838,7 +850,7 @@ end
 --- ```
 ---@param list (string|std.semver.version)[] the versions to choose from
 ---@param range string|std.semver.range the range
----@param opts? {include_prerelease?: boolean} `include_prerelease`: lets prereleases match any comparator; default `false`
+---@param opts? std.semver.range_options
 ---@return (string|std.semver.version)? best the highest matching entry, as given
 ---@return string? message why `range` is not a range
 ---@return string? code a stable code (see Errors)
@@ -869,7 +881,7 @@ end
 --- ```
 ---@param list (string|std.semver.version)[] the versions to choose from
 ---@param range string|std.semver.range the range
----@param opts? {include_prerelease?: boolean} `include_prerelease`: lets prereleases match any comparator; default `false`
+---@param opts? std.semver.range_options
 ---@return (string|std.semver.version)? best the lowest matching entry, as given
 ---@return string? message why `range` is not a range
 ---@return string? code a stable code (see Errors)

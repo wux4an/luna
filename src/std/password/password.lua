@@ -109,6 +109,12 @@ local function parse(stored, func)
   return { kind = "argon2id", memory = m, iterations = t, parallelism = p, salt = salt, hash = hash }
 end
 
+---The costs of [`hash`].
+---@class std.password.hash_options
+---@field memory? integer the memory cost in KiB; default 19456
+---@field iterations? integer the passes over the memory; default 2
+---@field parallelism? integer the lanes of work; default 1
+
 --- Returns an Argon2id hash of `pw`, as a PHC string.
 ---
 --- The hash holds a random 16-byte salt and a 32-byte digest. The defaults follow the
@@ -137,7 +143,7 @@ end
 --- password.hash("correct horse", {memory = 1024})
 --- ```
 ---@param pw string the password
----@param opts? {memory?: integer, iterations?: integer, parallelism?: integer} `memory` (KiB, default 19456), `iterations` (default 2) and `parallelism` (default 1)
+---@param opts? std.password.hash_options the memory, iterations and lanes of the cost
 ---@return string stored the hash, as a PHC string
 function password.hash(pw, opts)
   check_string(pw, 1, "hash")
@@ -236,7 +242,7 @@ end
 ---
 --- - `invalid`: `stored` is not a supported hash, or its parameters are out of range.
 ---@param stored string the stored hash
----@param opts? {memory?: integer, iterations?: integer, parallelism?: integer} the costs to compare with; the defaults of [`hash`] by default
+---@param opts? std.password.hash_options the costs to compare with; the defaults of [`hash`] by default
 ---@return boolean? rehash whether `stored` should be replaced
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)

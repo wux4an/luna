@@ -109,6 +109,11 @@ local function scalar(v, path)
   error(("serialize.dump: cannot write a %s at %s"):format(kind, path), 0)
 end
 
+--- The options of [`dump`].
+---@class std.serialize.dump_options
+---@field pretty? boolean writes one entry per line; default `false`
+---@field indent? string the text of one level; default two spaces
+
 --- Returns `value` as Lua source that [`load`] reads back.
 ---
 --- The keys come in a fixed order: the list part first, then the other
@@ -142,7 +147,7 @@ end
 ---
 --- - A `nil` ends the list part: `serialize.dump({ 1, nil, 3 })` gives `{1, [3] = 3}`.
 ---@param value any
----@param opts? {pretty?: boolean, indent?: string} `pretty` writes one entry per line (default `false`); `indent` is the text of one level (default two spaces)
+---@param opts? std.serialize.dump_options
 ---@return string source the Lua source, starting with `return`
 function serialize.dump(value, opts)
   local pretty = opts and opts.pretty

@@ -75,6 +75,12 @@ end
 
 -- --- splitting and lines ------------------------------------------------------
 
+--- The options of [`split`].
+---@class std.text.split_options
+---@field trim? boolean trims each part; default `false`
+---@field skip_empty? boolean drops empty parts; default `false`
+---@field max? integer limits the number of parts; no limit when nil
+
 --- Returns the parts of `s` split at every plain `sep`.
 ---
 --- `sep` is not a pattern. An empty `sep` splits `s` into characters. The options are
@@ -101,7 +107,7 @@ end
 --- Raises if `s` or `sep` is not a string.
 ---@param s string the text to split
 ---@param sep string the separator; an empty one splits into characters
----@param opts? {trim?: boolean, skip_empty?: boolean, max?: integer} `trim` trims each part, `skip_empty` drops empty parts, `max` limits the parts
+---@param opts? std.text.split_options
 ---@return string[]? parts the parts, in order
 ---@return string? message why it failed
 ---@return string? code `invalid` when `s` has invalid UTF-8
@@ -420,6 +426,12 @@ local function cut(word, width)
   return pieces
 end
 
+--- The options of [`wrap`].
+---@class std.text.wrap_options
+---@field indent? string starts the first line; default `""`
+---@field hanging? string starts the other lines; default `""`
+---@field break_words? boolean cuts words that are wider than the line; default `true`
+
 --- Returns `s` word-wrapped to `width` terminal columns, with its line breaks kept.
 ---
 --- `indent` starts the first line of each paragraph, and `hanging` starts the others.
@@ -447,7 +459,7 @@ end
 --- Raises if `s` is not a string, or if `width` is not a number of at least 1.
 ---@param s string the text to wrap
 ---@param width integer the most columns per line, at least 1
----@param opts? {indent?: string, hanging?: string, break_words?: boolean} `indent` starts the first line, `hanging` the others, `break_words` (true by default) cuts long words
+---@param opts? std.text.wrap_options
 ---@return string? wrapped the wrapped text
 ---@return string? message why it failed
 ---@return string? code `invalid` when `s` is not valid UTF-8
@@ -732,10 +744,13 @@ text.constant = styler("constant", function(w) return utf8.upper(w) end, "_")
 ---@type fun(s: string): string?, string?, string? the converted text, or nil, message, code
 text.title = styler("title", capitalize, " ")
 
+--- The options of [`slug`].
+---@class std.text.slug_options
+---@field separator? string joins the words; default `"-"`
+
 --- Returns a URL slug of `s`: lowercase ASCII letters and digits, joined by a separator.
 ---
---- Accents are removed, and the other characters are dropped. The separator is `-` unless
---- `opts.separator` gives another.
+--- Accents are removed, and the other characters are dropped.
 ---
 --- # Examples
 ---
@@ -751,7 +766,7 @@ text.title = styler("title", capitalize, " ")
 ---
 --- Raises if `s` is not a string.
 ---@param s string the text to make a slug of
----@param opts? {separator?: string} `separator` joins the words; `-` when nil
+---@param opts? std.text.slug_options
 ---@return string? slug the slug
 ---@return string? message why it failed
 ---@return string? code `invalid` when `s` is not valid UTF-8
@@ -926,6 +941,12 @@ local function range(start, count)
   return ("%d,%d"):format(start, count)
 end
 
+--- The options of [`diff`].
+---@class std.text.diff_options
+---@field from? string the header of the first text; default `"a"`
+---@field to? string the header of the second text; default `"b"`
+---@field context? integer the lines around each change; default `3`
+
 --- Returns the unified diff of the lines of `a` and `b`, as `diff -u` writes it.
 ---
 --- The result is `""` when the texts are equal. `from` and `to` name the headers, `a` and
@@ -945,7 +966,7 @@ end
 --- Raises if `a` or `b` is not a string.
 ---@param a string the old text
 ---@param b string the new text
----@param opts? {from?: string, to?: string, context?: integer} `from` and `to` name the headers, `context` is the lines around each change (3 when nil)
+---@param opts? std.text.diff_options
 ---@return string diff the unified diff, or "" when the texts are equal
 function text.diff(a, b, opts)
   check_string(a, 1, "diff")

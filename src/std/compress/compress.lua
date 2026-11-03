@@ -333,7 +333,7 @@ end
 ---
 --- Raises if `data` is not a string, or `opts.level` is not an integer in the
 --- format's range.
----@field compress fun(data: string, opts?: {level?: integer}): string
+---@field compress fun(data: string, opts?: std.compress.compress_options): string
 --- Decompresses `data`, at most `opts.max` bytes: 64 MiB by default, and `false` means no limit.
 ---
 --- # Examples
@@ -351,7 +351,7 @@ end
 --- - `invalid`: the data is damaged.
 --- - `truncated`: the data ends before its stream does.
 --- - `too_long`: the output is longer than `opts.max`.
----@field decompress fun(data: string, opts?: {max?: integer|false}): out: string|nil, message: string?, code: string?
+---@field decompress fun(data: string, opts?: std.compress.decompress_options): out: string|nil, message: string?, code: string?
 --- Returns a stream that compresses a piece at a time.
 ---
 --- # Examples
@@ -362,7 +362,7 @@ end
 --- local packed = assert(enc:write("hello ")) .. assert(enc:write("world")) .. assert(enc:finish())
 --- format.decompress(packed) --> "hello world"
 --- ```
----@field compressor fun(opts?: {level?: integer}): std.compress.stream
+---@field compressor fun(opts?: std.compress.compress_options): std.compress.stream
 --- Returns a stream that decompresses a piece at a time, with the limit `opts.max`.
 ---
 --- # Examples
@@ -372,7 +372,7 @@ end
 --- local dec = format.decompressor()
 --- assert(dec:write(format.compress("hello"))) --> "hello"
 --- ```
----@field decompressor fun(opts?: {max?: integer|false}): std.compress.stream
+---@field decompressor fun(opts?: std.compress.decompress_options): std.compress.stream
 --- Returns the version of the format's library, as text.
 ---
 --- # Examples
@@ -397,10 +397,14 @@ Format.__index = Format
 local COMPRESS = { level = true }
 local DECOMPRESS = { max = true }
 
+---The options of [`compress`] and [`compressor`].
+---@class std.compress.compress_options
+---@field level? integer the compression level: 0 to 9 (brotli 0 to 11, zstd 1 to 22) (default: 6, or 3 for zstd)
+
 --- Compresses `data` (`opts.level`), as the format module's function does.
 ---@package
 ---@param data string
----@param opts? {level?: integer}
+---@param opts? std.compress.compress_options
 ---@return string
 function Format:compress(data, opts)
   check_data(data, "compress")
@@ -410,10 +414,14 @@ function Format:compress(data, opts)
   return out
 end
 
+---The options of [`decompress`] and [`decompressor`].
+---@class std.compress.decompress_options
+---@field max? integer|false the most bytes it produces; `false` for no limit (default 64 MiB)
+
 --- Decompresses `data`, at most `opts.max` bytes, as the format module's function does.
 ---@package
 ---@param data string
----@param opts? {max?: integer|false}
+---@param opts? std.compress.decompress_options
 ---@return string|nil out
 ---@return string? message
 ---@return string? code
@@ -431,7 +439,7 @@ end
 
 --- A stream that compresses a piece at a time.
 ---@package
----@param opts? {level?: integer}
+---@param opts? std.compress.compress_options
 ---@return std.compress.stream
 function Format:compressor(opts)
   return new_stream(self, false, level_of(self.name, options(opts, COMPRESS, "compressor"), "compressor"))
@@ -439,7 +447,7 @@ end
 
 --- A stream that decompresses a piece at a time, with the limit `opts.max`.
 ---@package
----@param opts? {max?: integer|false}
+---@param opts? std.compress.decompress_options
 ---@return std.compress.stream
 function Format:decompressor(opts)
   return new_stream(self, true, nil, max_of(options(opts, DECOMPRESS, "decompressor"), "decompressor"))

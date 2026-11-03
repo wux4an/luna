@@ -512,6 +512,10 @@ function Entry:read(n)
   return piece
 end
 
+---The options of [`read_all`].
+---@class std.archive.tar.read_all_options
+---@field max? integer|false the most bytes to read; `false` for no limit (default 64 MiB)
+
 --- Returns the whole data of the entry, at most `opts.max` bytes.
 ---
 --- The default limit is 64 MiB. An entry bigger than the limit is `too_long`
@@ -535,7 +539,7 @@ end
 ---
 --- Raises if the reader moved past this entry, or if `opts` is not a table with
 --- a valid `max`.
----@param opts? {max?: integer|false} the most bytes to read; 64 MiB by default
+---@param opts? std.archive.tar.read_all_options
 ---@return string? data the whole data
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -605,6 +609,12 @@ local function new_reader(src, file, opts, func)
   return self
 end
 
+---The options of [`reader`].
+---@class std.archive.tar.reader_options
+---@field compression? "gzip"|"zstd"|"none" the compression, instead of the one the first bytes give (default: found from the bytes)
+---@field max? integer|false the most bytes it reads; `false` for no limit (default 1 GiB)
+---@field entries? integer|false the most headers it reads; `false` for no limit (default 100 000)
+
 --- Returns a reader of tar `data`: an archive's bytes, or a stream.
 ---
 --- A stream is any object whose `read(n)` gives the next text, and `nil` at the
@@ -631,7 +641,7 @@ end
 --- - A reader reads at most 1 GiB of data and 100 000 headers, unless `opts.max`
 ---   or `opts.entries` says otherwise.
 ---@param data string|{read: fun(self: any, n: integer): string?, string?, string?} the archive's bytes, or a stream
----@param opts? {compression?: "gzip"|"zstd"|"none", max?: integer|false, entries?: integer|false} `compression` (found from the bytes by default); `max` and `entries` are limits, `false` for none
+---@param opts? std.archive.tar.reader_options
 ---@return std.archive.tar.reader reader the reader
 function tar.reader(data, opts)
   local src
@@ -671,7 +681,7 @@ end
 ---
 --- Raises if `path` is not a string.
 ---@param path string the archive's path
----@param opts? {compression?: "gzip"|"zstd"|"none", max?: integer|false, entries?: integer|false} as in [`reader`]
+---@param opts? std.archive.tar.reader_options|std.archive.tar.open_options
 ---@return std.archive.tar.reader|nil reader the reader, or nil when the file cannot be opened
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -842,6 +852,12 @@ end
 
 local ADD = { mode = true, mtime = true, size = true }
 
+---The options of [`add`].
+---@class std.archive.tar.add_options
+---@field mode? string|integer the permissions, such as `"644"` (default `"644"`)
+---@field mtime? number the modification time, in seconds since the epoch (default: now)
+---@field size? integer the bytes a stream gives; required for a stream
+
 --- Adds a file named `name` with `data`: a string, or a stream of `opts.size` bytes.
 ---
 --- A tar header comes before the data, so a stream needs its `size`. The
@@ -880,7 +896,7 @@ local ADD = { mode = true, mtime = true, size = true }
 --- stream has no `size`, or if an option is unknown or wrong.
 ---@param name string the path inside the archive, relative and with `/`
 ---@param data string|{read: fun(self: any, n: integer): string?, string?, string?} the data, or a stream
----@param opts? {mode?: string|integer, mtime?: number, size?: integer} `size` is required for a stream
+---@param opts? std.archive.tar.add_options
 ---@return true|nil done true when the entry is added
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -910,6 +926,11 @@ end
 
 local META = { mode = true, mtime = true }
 
+---The options of [`add_dir`].
+---@class std.archive.tar.add_dir_options
+---@field mode? string|integer the permissions (default `"755"`)
+---@field mtime? number the modification time, in seconds since the epoch (default: now)
+
 --- Adds a directory. Its name gets a `/`.
 ---
 --- The options are `mode` (`"755"` by default) and `mtime` (now by default).
@@ -933,7 +954,7 @@ local META = { mode = true, mtime = true }
 --- Raises if the writer is finished, if `name` is not a valid name, or if an option
 --- is unknown or wrong.
 ---@param name string the directory's path inside the archive
----@param opts? {mode?: string|integer, mtime?: number} `mode` (default `"755"`); `mtime` (default now)
+---@param opts? std.archive.tar.add_dir_options
 ---@return true|nil done true when the entry is added
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -944,6 +965,11 @@ function Writer:add_dir(name, opts)
   return write_header(self, name .. "/", "5", 0, mode_of(opts.mode, 493, "writer:add_dir"),
     mtime_of(opts.mtime, "writer:add_dir"), "")
 end
+
+---The options of [`add_symlink`].
+---@class std.archive.tar.add_symlink_options
+---@field mode? string|integer the permissions (default `"777"`)
+---@field mtime? number the modification time, in seconds since the epoch (default: now)
 
 --- Adds a symbolic link named `name` that points to `target`.
 ---
@@ -970,7 +996,7 @@ end
 --- empty or has a NUL, or if an option is unknown or wrong.
 ---@param name string the link's path inside the archive
 ---@param target string the path the link points to, stored as it is written
----@param opts? {mode?: string|integer, mtime?: number} `mode` (default `"777"`); `mtime` (default now)
+---@param opts? std.archive.tar.add_symlink_options
 ---@return true|nil done true when the entry is added
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -986,6 +1012,12 @@ function Writer:add_symlink(name, target, opts)
 end
 
 local ADD_FILE = { mode = true, mtime = true, follow = true }
+
+---The options of [`add_file`].
+---@class std.archive.tar.add_file_options
+---@field mode? string|integer the permissions (default: the file's own)
+---@field mtime? number the modification time, in seconds since the epoch (default: the file's own)
+---@field follow? boolean stores what a link points to, instead of the link (default `false`)
 
 --- Adds what is at `path` on disk as `name`: a file, a directory or a link.
 ---
@@ -1017,7 +1049,7 @@ local ADD_FILE = { mode = true, mtime = true, follow = true }
 --- not a string, or if an option is unknown or wrong.
 ---@param name string the name inside the archive
 ---@param path string the path on disk
----@param opts? {mode?: string|integer, mtime?: number, follow?: boolean} `mode` and `mtime` default to the file's own; `follow` stores what a link points to (default `false`)
+---@param opts? std.archive.tar.add_file_options
 ---@return true|nil done true when the entry is added
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -1108,6 +1140,11 @@ local function compression_of(target)
   return "none"
 end
 
+---The options of [`writer`].
+---@class std.archive.tar.writer_options
+---@field compression? "gzip"|"zstd"|"none" the compression (default: from the extension of the path; `"none"` for a stream or memory)
+---@field level? integer the compression level (default: the format's own)
+
 --- Returns a writer of a new tar archive: to a path, to a stream, or to memory.
 ---
 --- A path is written to a temporary file, which `finish` renames. The
@@ -1143,7 +1180,7 @@ end
 --- Raises if `target` is not a path, a stream or nothing, if `opts` has an unknown
 --- option, or if `compression` is not known.
 ---@param target? string|{write: fun(self: any, data: string): any} the path, a stream, or nothing for memory
----@param opts? {compression?: "gzip"|"zstd"|"none", level?: integer} `compression` (found from the extension by default); `level` is the compression level
+---@param opts? std.archive.tar.writer_options
 ---@return std.archive.tar.writer|nil writer the writer, or nil when it cannot start
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)
@@ -1209,6 +1246,11 @@ function tar.extract(path, dir, opts)
   return report, message, code
 end
 
+---The options of [`list`].
+---@class std.archive.tar.open_options
+---@field max? integer|false the most bytes it reads; `false` for no limit (default 1 GiB)
+---@field entries? integer|false the most headers it reads; `false` for no limit (default 100 000)
+
 --- Returns the entries of the tar archive at `path` as plain tables.
 ---
 --- Each table has the fields of `std.archive.entry`: `name`, `kind`, `size`,
@@ -1235,7 +1277,7 @@ end
 ---
 --- Raises if `path` is not a string.
 ---@param path string the archive's path
----@param opts? {max?: integer|false, entries?: integer|false} `max` (default 1 GiB) and `entries` (default 100 000); `false` for no limit
+---@param opts? std.archive.tar.open_options
 ---@return std.archive.entry[]|nil entries the entries, as plain tables
 ---@return string? message why it failed
 ---@return string? code a stable code (see Errors)

@@ -625,6 +625,12 @@ end
 --- ```
 ---@field running fun(self: std.process.child): boolean whether the program is still running
 
+--- The options of [`exec`]: the directory and the environment, as in [`std.process.options`].
+---@class std.process.exec_options
+---@field cwd? string the directory to run in; the current directory by default
+---@field env? table<string, string|false> variables merged over the current environment; `false` removes one
+---@field clear_env? boolean whether to start from an empty environment, plus `env`; `false` by default
+
 --- Replaces the current program with `cmd`, and returns only if that fails.
 ---
 --- Pending output is flushed first.
@@ -640,7 +646,7 @@ end
 --- Returns `nil, message, code` when the program cannot start, with the codes
 --- [`run`] returns: `not_found`, `permission` and `invalid`.
 ---@param cmd string[] the program and its arguments
----@param opts? {cwd?: string, env?: table<string, string|false>, clear_env?: boolean} `cwd`, `env` and `clear_env`, as in [`std.process.options`]
+---@param opts? std.process.exec_options
 ---@return nil
 ---@return string? message why the program could not start
 ---@return string? code a stable code (see Errors)

@@ -685,6 +685,10 @@ function App:constraint(name, fn)
   return self
 end
 
+---The options of [`url_for`].
+---@class std.http.server.url_for_options
+---@field query? table the query fields added to the path; default nil: none
+
 --- Returns the path of the route with a name, with its parameters filled in.
 ---
 --- # Examples
@@ -697,7 +701,7 @@ end
 --- ```
 ---@param name string the name of the route, from [`Route:name`]
 ---@param params? table the path parameters, by name
----@param opts? {query?: table} the query string to add to the path
+---@param opts? std.http.server.url_for_options the query string to add to the path
 ---@return string path the path, with its query
 function App:url_for(name, params, opts)
   return self.router:url_for(name, params, opts)
@@ -823,6 +827,14 @@ function App:mount(prefix, other)
   return self
 end
 
+---The options of [`websocket`].
+---@class std.http.server.websocket_options
+---@field protocols? string[] the subprotocols, in the server's order; default nil: none
+---@field origins? string[]|"*"|function the origins allowed: a list, `"*"`, or a function that tells; default nil: this server's own origin
+---@field compress? boolean accepts permessage-deflate when the client offers it; default nil: off
+---@field max? integer|string the bytes of one message; default: the app's `limits.websocket_message_bytes`, 1 MiB
+---@field ping? number|false seconds between pings; a peer silent for two pings is gone; `false` turns pings off; default 30
+
 --- Adds a WebSocket endpoint: `handler(ws)` runs once the handshake is done,
 --- after the route's middlewares.
 ---
@@ -847,7 +859,7 @@ end
 --- ```
 ---@param path string the path of the endpoint
 ---@param handler fun(ws: std.http.websocket) the function that talks over the connection
----@param opts? {protocols?: string[], origins?: string[]|"*"|function, compress?: boolean, max?: integer|string, ping?: number|false} the handshake's options
+---@param opts? std.http.server.websocket_options the handshake's options
 ---@return std.http.route route the route, for [`Route:name`]
 function App:websocket(path, handler, opts)
   if type(handler) ~= "function" then bad("websocket", "a handler expected") end
@@ -1187,6 +1199,20 @@ local APP = {
   stream_request_body = true,
 }
 
+---The options of [`app`].
+---@class std.http.server.app_options
+---@field name? string the name in the message that [`listen`] prints; default nil: "http"
+---@field server_header? boolean accepted, not read by the application yet; default nil
+---@field strict_routing? boolean makes a trailing slash matter: `/users` and `/users/` differ; default nil: false
+---@field case_sensitive? boolean makes paths match their letter case; default nil: false
+---@field methods? string[] accepted, not read by the application yet; default nil
+---@field body_limit? integer|string the most bytes of a request body; default 4194304 (4 MiB)
+---@field secret? string accepted, not read by the application yet; default nil
+---@field views? string|table the directory of the views, or an object with a `read(name)` method; default "views"
+---@field layout? string the layout view that wraps each rendered view; default nil: none
+---@field helpers? table functions and values that the views can use; default nil: none
+---@field stream_request_body? boolean accepted, not read by the application yet; default nil
+
 --- Returns a new application.
 ---
 --- The options set its behavior: its name, its routing (`strict_routing`,
@@ -1206,7 +1232,7 @@ local APP = {
 --- local app = require("@std.http.server").app()
 --- assert(app:listen(":8080"))
 --- ```
----@param opts? {name?: string, server_header?: boolean, strict_routing?: boolean, case_sensitive?: boolean, methods?: string[], body_limit?: integer|string, secret?: string, views?: string|table, layout?: string, helpers?: table, stream_request_body?: boolean} the application's options, such as `body_limit`
+---@param opts? std.http.server.app_options the application's options, such as `body_limit`
 ---@return std.http.app app the new application
 function M.app(opts)
   opts = options.check(opts, APP, "server.app")
@@ -1358,6 +1384,11 @@ end
 
 local TEST = { method = true, path = true, query = true, headers = true, body = true, json = true, form = true }
 
+---The options of [`test`].
+---@class std.http.server.test_options
+---@field cookies? table a jar (@std.http.jar) kept across calls; default nil: none
+---@field listen? table the settings of [`App:listen`] that the request uses, such as `limits` and `timeouts`; default nil: the defaults of [`App:listen`]
+
 ---Runs a request through the application without a network: the same
 ---parser, middlewares and writer as a connection. `request`: `method`
 ---("GET"), `path`, `query`, `headers`, and one of `body`, `json`, `form`.
@@ -1371,7 +1402,7 @@ local TEST = { method = true, path = true, query = true, headers = true, body = 
 ---test.eq(res.status, http.status.created)
 ---```
 ---@param request table
----@param opts? {cookies?: table, listen?: table}
+---@param opts? std.http.server.test_options
 ---@return std.http.test_response
 function App:test(request, opts)
   options.check(request, TEST, "test")

@@ -113,6 +113,17 @@ end
 ---@field scope std.async.Scope? the scope that cancelled it; nil for [`Task:cancel`]
 local Cancelled = {}
 Cancelled.__index = Cancelled
+
+---Converts a cancellation to text: `cancelled:` and its reason.
+---
+---# Examples
+---
+---```lua
+---local task = async.spawn(function() async.sleep(1) end)
+---task:cancel("stop")
+---local ok, err = pcall(task.wait, task)
+---tostring(err) --> "cancelled: stop"
+---```
 Cancelled.__tostring = function(self) return "cancelled: " .. tostring(self.reason) end
 
 local function cancelled_error(reason, scope)

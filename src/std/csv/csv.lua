@@ -174,6 +174,13 @@ local function recorder(o)
   end
 end
 
+---The options of [`decode`].
+---@class std.csv.decode_options
+---@field delimiter? string the byte between two fields (default `","`)
+---@field quote? string the byte that quotes a field (default `'"'`)
+---@field header? boolean|string[] the names of the fields: `true` takes them from the first row, a list gives them (default: the rows are lists)
+---@field strict? boolean a row with another field count than the header is `invalid` (default `false`)
+
 --- Reads CSV text into rows (lists of strings), or into records with `header`.
 ---
 --- With `header = true`, the first row names the fields. A list names them
@@ -219,7 +226,7 @@ end
 --- - Values are strings: CSV has no types, so `"42"` stays a string.
 --- - A line ends with `\r\n`, `\n` or `\r` outside quotes.
 ---@param text string
----@param opts? {delimiter?: string, quote?: string, header?: boolean|string[], strict?: boolean} `delimiter` (default `","`), `quote` (default `'"'`), `header` (`true` or a list of names), `strict` (a field count must match the header)
+---@param opts? std.csv.decode_options
 ---@return table[]? rows the rows, or the records with `header`
 ---@return string? message why it failed, with the line and the column
 ---@return string? code `invalid`
@@ -285,7 +292,7 @@ end
 --- - Reads `source` in blocks of 64 KiB, so a big file takes constant memory.
 --- - It does not close `source`: the caller closes a file it opened.
 ---@param source string|{read: fun(self: any, n: integer): string?} the text, or an object with `read(n)`
----@param opts? {delimiter?: string, quote?: string, header?: boolean|string[], strict?: boolean} as in [`decode`]
+---@param opts? std.csv.decode_options
 ---@return fun(): table|false|nil, string?, string? iterator the next row or record; `false, message, code` for a malformed one
 function csv.rows(source, opts)
   local o = options(opts, "rows")
@@ -371,6 +378,14 @@ local function as_list(row, o)
   return list
 end
 
+---The options of [`encode`].
+---@class std.csv.encode_options
+---@field delimiter? string the byte between two fields (default `","`)
+---@field quote? string the byte that quotes a field (default `'"'`)
+---@field header? string[] the field names, written as a first row (default: none)
+---@field crlf? boolean `\r\n` line ends, unless `false` (default `true`)
+---@field bom? boolean a byte order mark first, when `true` (default `false`)
+
 --- Writes rows as CSV text, with `\r\n` line ends as RFC 4180 asks.
 ---
 --- A row is a list of values, or a record when `header` is a list of field
@@ -404,7 +419,7 @@ end
 ---
 --- - A row with one empty field is written as `""`, so that it is not an empty line.
 ---@param rows table[] the rows: lists of values, or records with `header`
----@param opts? {delimiter?: string, quote?: string, header?: string[], crlf?: boolean, bom?: boolean} `delimiter` (default `","`), `quote` (default `'"'`), `header` (field names), `crlf` (`\r\n` line ends unless false), `bom` (a byte order mark first when true)
+---@param opts? std.csv.encode_options
 ---@return string text the CSV text; empty for no rows
 function csv.encode(rows, opts)
   if type(rows) ~= "table" then error("bad argument #1 to 'encode' (table expected)", 2) end
@@ -461,7 +476,7 @@ end
 ---
 --- - The writer does not close `file`: the caller closes a file it opened.
 ---@param file {write: fun(self: any, s: string): any} an open file, or any object with `write`
----@param opts? {delimiter?: string, quote?: string, header?: string[], crlf?: boolean, bom?: boolean} as in [`encode`]
+---@param opts? std.csv.encode_options
 ---@return std.csv.writer writer the writer, whose `write(row)` takes a list or a record
 function csv.writer(file, opts)
   local o = options(opts, "writer")

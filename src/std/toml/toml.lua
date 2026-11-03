@@ -373,6 +373,10 @@ function value_text(v, path, seen)
   fail(path, "a " .. kind .. " (TOML cannot hold it)")
 end
 
+--- The options of [`encode`].
+---@class std.toml.encode_options
+---@field indent? string written before each nested section's keys; default `""`
+
 --- Writes a table as TOML text.
 ---
 --- Keys are sorted. Plain values come first, then tables as `[a.b]`
@@ -401,7 +405,7 @@ end
 --- toml.encode({ f = print })
 --- ```
 ---@param t table the table to write
----@param opts? {indent?: string} `indent`: written before each nested section's keys; default `""`
+---@param opts? std.toml.encode_options
 ---@return string
 function toml.encode(t, opts)
   if type(t) ~= "table" or getmetatable(t) == Date then

@@ -130,15 +130,18 @@ local function scan(text, o)
   return lines
 end
 
+--- The options of [`decode`].
+---@class std.ini.decode_options
+---@field root? string the name of the section for the keys before any section; default `""`
+---@field comments? string[] the characters that start an inline comment; default `";"` and `"#"`
+---@field separators? string[] the characters that separate a key from its value; default `"="` and `":"`
+---@field duplicates? "last"|"first"|"error"|"list" what a repeated key keeps; `"list"` keeps every value in a list; default `"last"`
+
 --- Reads INI text into a table of `{[section] = {[key] = value}}`.
 ---
 --- Keys before any section go under `opts.root` (`""` by default). A value in
 --- quotes is read without the quotes. An inline comment starts after a space:
 --- `key = a;b` keeps `a;b`, while `key = a ; note` is `a`.
----
---- Options, each with its default: `root` (`""`), `comments` (`";"` and `"#"`),
---- `separators` (`"="` and `":"`) and `duplicates` (`"last"`, or `"first"`,
---- `"error"` and `"list"`). With `"list"`, a repeated key holds a list of values.
 ---
 --- # Examples
 ---
@@ -175,7 +178,7 @@ end
 ---
 --- - Values are strings: `"no"` and `"8080"` stay strings, so a program converts them.
 ---@param text string
----@param opts? {root?: string, comments?: string[], separators?: string[], duplicates?: "last"|"first"|"error"|"list"} the options; each default is in the text above
+---@param opts? std.ini.decode_options
 ---@return table<string, table<string, string|string[]>>? data the sections, with their keys and values
 ---@return string? message why it failed, with the line number
 ---@return string? code `invalid`
@@ -227,6 +230,10 @@ local function sorted_keys(t)
   return keys
 end
 
+--- The options of [`encode`].
+---@class std.ini.encode_options
+---@field root? string the name of the section for the keys before any section; default `""`
+
 --- Writes a table of `{[section] = {[key] = value}}` as INI text.
 ---
 --- The root section (`opts.root`, `""` by default) comes first, then the other
@@ -253,7 +260,7 @@ end
 ---
 --- - Nothing is escaped, so a value with both kinds of quote cannot be written.
 ---@param t table the sections, each a table of keys and values
----@param opts? {root?: string} the name of the root section (default `""`)
+---@param opts? std.ini.encode_options
 ---@return string text the INI text; empty when `t` has no keys
 function ini.encode(t, opts)
   if type(t) ~= "table" then error("bad argument #1 to 'encode' (table expected)", 2) end
@@ -298,6 +305,12 @@ end
 local Document = {}
 Document.__index = Document
 
+--- The options of [`parse`]: those of [`decode`] without `duplicates`.
+---@class std.ini.parse_options
+---@field root? string the name of the section for the keys before any section; default `""`
+---@field comments? string[] the characters that start an inline comment; default `";"` and `"#"`
+---@field separators? string[] the characters that separate a key from its value; default `"="` and `":"`
+
 --- Reads INI text into a document that keeps every line of it.
 ---
 --- The document edits with [`set`], [`remove`] and the readers, and
@@ -331,7 +344,7 @@ Document.__index = Document
 ---
 --- Raises if `text` is not a string.
 ---@param text string
----@param opts? {root?: string, comments?: string[], separators?: string[]} the options of [`decode`] without `duplicates`
+---@param opts? std.ini.parse_options the options of [`decode`] without `duplicates`
 ---@return std.ini.document? document the document, or nil when the text is invalid
 ---@return string? message why it failed, with the line number
 ---@return string? code `invalid`
@@ -538,6 +551,14 @@ function Document:tostring()
   return text
 end
 
+--- Returns the document's text, the same as its `tostring` method.
+---
+--- # Examples
+---
+--- ```lua
+--- local doc = assert(ini.parse("[server]\nport = 8080\n"))
+--- tostring(doc) --> "[server]\nport = 8080\n"
+--- ```
 Document.__tostring = Document.tostring
 
 return ini

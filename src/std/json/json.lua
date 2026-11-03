@@ -61,6 +61,10 @@ function json.array(t)
   return core.array(t)
 end
 
+--- The options of [`encode`].
+---@class std.json.encode_options
+---@field pretty? boolean indents the output with tabs; default `false`
+
 --- Encodes a Lua value as JSON text.
 ---
 --- A table is an array if it is marked with [`array`] or if its keys are exactly
@@ -84,7 +88,7 @@ end
 --- json.encode({ f = print })
 --- ```
 ---@param value any the value to encode
----@param opts? {pretty?: boolean} `pretty`: indented with tabs; default `false`
+---@param opts? std.json.encode_options
 ---@return string text the JSON text
 function json.encode(value, opts)
   return core.encode(value, opts)
@@ -97,6 +101,11 @@ local function check_opts(opts, n, func)
   end
   return opts
 end
+
+--- The options of [`decode`] and [`lines`].
+---@class std.json.decode_options
+---@field comments? boolean accepts JSONC comments and trailing commas; default `false`
+---@field int64? boolean exact integers beyond 2^53 as `@std.int64` values; `false` rounds them to numbers; default `true`
 
 --- Decodes a JSON text into Lua values.
 ---
@@ -135,7 +144,7 @@ end
 --- json.decode(nil)
 --- ```
 ---@param text string the JSON text
----@param opts? {comments?: boolean, int64?: boolean} `comments`: accepts JSONC comments and trailing commas; `int64`: exact integers beyond 2^53 (`false` rounds them); default `false` and `true`
+---@param opts? std.json.decode_options
 ---@return any? value the decoded value
 ---@return string? err why the text is not valid JSON, with its line and column
 ---@return string? code a stable code (see Errors)
@@ -211,7 +220,7 @@ end
 --- json.lines(42)
 --- ```
 ---@param source string|(fun(): string?)|std.fs.file|{read: fun(self, format: string): string?} the text, the lines or the file to read
----@param opts? {comments?: boolean, int64?: boolean} the options of [`decode`]
+---@param opts? std.json.decode_options the options of [`decode`]
 ---@return fun(): any, string?, string? iterator the next value, or `false`, a message and a code
 function json.lines(source, opts)
   local next_line = line_reader(source)
