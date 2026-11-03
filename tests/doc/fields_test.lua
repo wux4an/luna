@@ -83,3 +83,16 @@ test("missing-doc: the prose above a table's ---@class is its docs", function()
     test.ok(r.stdout:find("m.bare", 1, true), r.stdout)
   end)
 end)
+
+test("missing-doc wants the metamethods a user relies on, not the implementation ones (D36)", function()
+  with_project({
+    ["src/m.lua"] = "local m = {}\n\nm.__index = m\nm.__gc = function() end\nm.__eq = function() return true end\n"
+      .. "---Shown.\nm.__tostring = function() return '' end\n\nreturn m\n",
+  }, function(dir)
+    local r = luna(dir, "lint", "-W", "doc", "--format", "short", "src/m.lua")
+    test.ok(r.stdout:find("`m.__eq` is public and has no docs", 1, true), r.stdout)
+    test.ok(not r.stdout:find("`m.__tostring` is public and has no docs", 1, true), r.stdout)
+    test.ok(not r.stdout:find("`m.__index` is public and has no docs", 1, true), r.stdout)
+    test.ok(not r.stdout:find("`m.__gc` is public and has no docs", 1, true), r.stdout)
+  end)
+end)

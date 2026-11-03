@@ -56,10 +56,12 @@ end
 ---names a host defines; `ignore`: directories left out (gitignore
 ---patterns); `statuses`: a diagnostic's name -> "Any!" (checked) or
 ---"None!" (not); `std_source`: luna's own src/std, when it is what is
----checked; `templates`: `.lt` files are Lua (luna lsp), their chunk given
----by luna's plugin.
+---checked, and `std_library` that only a part of it is (a module, a file):
+---the rest of its sources are LuaLS's library, so the types the part uses
+---from other modules are known and none of them is checked; `templates`:
+---`.lt` files are Lua (luna lsp), their chunk given by luna's plugin.
 ---@param home string
----@param opts? {paths?: string[], globals?: string[], ignore?: string[], statuses?: table<string, string>, std_source?: string, templates?: boolean, library?: boolean}
+---@param opts? {paths?: string[], globals?: string[], ignore?: string[], statuses?: table<string, string>, std_source?: string, std_library?: boolean, templates?: boolean, library?: boolean}
 ---@return table
 function luals.settings(home, opts)
   opts = opts or {}
@@ -81,6 +83,10 @@ function luals.settings(home, opts)
     -- luna's own @std checked: its sources are the modules, no library.
     settings["workspace.library"] = nil
     settings["runtime.pluginArgs"] = { "--std-source=" .. opts.std_source }
+    -- A part of it: the rest are library files (LuaLS reads them, never
+    -- reports them), and the part's own files are the workspace's, so no
+    -- module is defined twice.
+    if opts.std_library then settings["workspace.library"] = { opts.std_source } end
   end
   if opts.globals and #opts.globals > 0 then settings["diagnostics.globals"] = opts.globals end
   if opts.ignore and #opts.ignore > 0 then settings["workspace.ignoreDir"] = opts.ignore end
@@ -310,15 +316,29 @@ function luals.check(path, opts)
   -- One file: LuaLS checks every file of its workspace, so the workspace
   -- is a copy of what the file reads, not its whole directory (the
   -- repository's root, say).
-  local files = only and file_closure(only, dir, settings["runtime.path"])
+  -- (A part of @std is checked where it is: its files are in the library
+  -- too, and a copy would define every type twice.)
+  local files = only and not opts.std_library and file_closure(only, dir, settings["runtime.path"])
   local copied = files ~= nil
   files = files or directory_files(dir, settings["workspace.ignoreDir"])
+  -- What the check reads: the library's files too (the rest of @std).
+  local read = files
+  if opts.std_library and files then
+    read = { unpack(files) }
+    local library = directory_files(opts.std_source, settings["workspace.ignoreDir"])
+    local have = {}
+    for _, file in ipairs(read) do have[file] = true end
+    for _, file in ipairs(library or {}) do
+      if not have[file] then read[#read + 1] = file end
+    end
+    if not library then read = nil end
+  end
   local outside = false
   for _, p in ipairs(settings["runtime.path"]) do
     if p:find("..", 1, true) then outside = true end
   end
   local cache = require("luna.cmd.build.runtime").cache_dir()
-  local key = opts.cache ~= false and cache and files and not outside and cache_key(home, dir, files, settings, locale)
+  local key = opts.cache ~= false and cache and read and not outside and cache_key(home, dir, read, settings, locale)
   local cached = key and cache .. "/luals/lint-" .. key .. ".json"
   local decoded = cached and fs.is_file(cached) and json.decode(fs.read(cached) or "")
   -- `closure`: the diagnostics of every file the check read (the file's

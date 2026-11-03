@@ -81,3 +81,36 @@ test("a fun(...) type is a function: its parameters, optional ones and its retur
   test.ok(compress.signature.label:find("function @std.compress.brotli.compress(data: string", 1, true),
     compress.signature.label)
 end)
+
+test("the members of a private table are private (D35)", function()
+  local fs = require("@std.fs")
+  local dir = assert(fs.realpath(assert(fs.temp_dir())))
+  assert(fs.write(dir .. "/Luna.toml", '[package]\nname = "p"\nversion = "0.1.0"\n'))
+  assert(fs.write(
+    dir .. "/src/m.lua",
+    table.concat({
+      "local m = {}",
+      "m._internal = { x = 1, deep = { y = 2 } }",
+      "---@private",
+      "m.hidden = { z = 3 }",
+      "m.open = { w = 4 }",
+      "return m",
+      "",
+    }, "\n"),
+    { parents = true }
+  ))
+  local ok, err = pcall(function()
+    local m = assert(model.build({ project = assert(config.load(dir)) }))
+    local _, mod = model.find(m, "m")
+    local private = {}
+    for _, list in ipairs({ mod.functions, mod.values }) do
+      for _, item in ipairs(list) do private[item.path] = item.private or false end
+    end
+    test.eq(private["m._internal.x"], true)
+    test.eq(private["m._internal.deep.y"], true)
+    test.eq(private["m.hidden.z"], true)
+    test.eq(private["m.open.w"], false)
+  end)
+  fs.remove(dir, { recursive = true })
+  if not ok then error(err, 0) end
+end)

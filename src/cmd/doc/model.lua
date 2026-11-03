@@ -86,6 +86,18 @@ local function is_metamethod(name)
   return type(name) == "string" and name:match("^__%l") ~= nil
 end
 
+-- The metamethods a user relies on (operators and behaviours): they are
+-- counted by `--coverage` and wanted by `missing-doc`. The others
+-- (`__index`, `__newindex`, `__gc`, `__mode`, `__metatable`…) are
+-- implementation (src/luals/lint.lua keeps the same list).
+model.USED_METAMETHODS = {}
+for name in
+([[__eq __lt __le __tostring __call __len __concat __unm __add __sub __mul __div __mod __pow __idiv __band __bor
+  __bxor __shl __shr __bnot __pairs]]):gmatch("%S+")
+do
+  model.USED_METAMETHODS[name] = true
+end
+
 -- LuaLS's label without its "(method) " prefix.
 local function clean_label(label)
   return label and (label:gsub("^%(method%) ", ""))
@@ -318,6 +330,9 @@ local function item_of(field, owner, sep, root, lines_of, own_class)
     deprecated = field.deprecated or nil,
     doc_lines = field.kind ~= "doc.field" and span(block, first) or field_lines,
     reexport = field.reexport,
+    -- Declared by a `---@field` (not a definition): a function there
+    -- that takes no `self` is a callback an options table holds.
+    field = field.kind == "doc.field" or nil,
   }
   apply_doc(item, doc)
   if field.owner and own_class and field.owner ~= own_class then item.from = field.owner end
@@ -513,9 +528,12 @@ function model.from_raw(raw, opts)
       else
         -- A table's own fields are the module's items under its path
         -- (`m.sub.run`).
-        local function add_field(field, owner)
+        local function add_field(field, owner, parent_private)
           if field.name == nil then return end
           local item = item_of(field, owner, ".", root, lines_of, nil)
+          -- Private when any part of its path is: the members of a
+          -- private table are private too.
+          if parent_private then item.private = true end
           if is_metamethod(field.name) then
             mod.metamethods[#mod.metamethods + 1] = item
           elseif item.kind == "function" or item.kind == "method" then
@@ -523,7 +541,7 @@ function model.from_raw(raw, opts)
           else
             mod.values[#mod.values + 1] = item
           end
-          for _, child in ipairs(field.fields or {}) do add_field(child, item.path) end
+          for _, child in ipairs(field.fields or {}) do add_field(child, item.path, item.private) end
         end
         for _, field in ipairs(rawmod.fields or {}) do add_field(field, mod.name) end
       end

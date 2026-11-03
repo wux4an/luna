@@ -255,6 +255,7 @@ return {
       fields = {
         {
           doc = "the person's name",
+          field = true,
           file = "src/user.lua",
           kind = "field",
           line = 4,
@@ -282,6 +283,7 @@ return {
       fields = {
         {
           doc = "",
+          field = true,
           file = "src/user.lua",
           kind = "field",
           line = 8,
@@ -292,6 +294,7 @@ return {
         },
         {
           doc = "the person's name",
+          field = true,
           file = "src/user.lua",
           from = "Person",
           kind = "field",
