@@ -43,3 +43,22 @@ test("every #anchor of a page is an id of that page, every page link is a page",
     end
   end
 end)
+
+test("a guide's contents: its h2 and h3 headings with unique ids; fewer than two headings, no list", function()
+  local root = assert(config.find("tests/doc/fixtures/project"))
+  local m = assert(model.build({ project = assert(config.load(root)) }))
+  local guides = assert(require("@std.fs").realpath("tests/doc/fixtures/guides/docs"))
+  local p = site.build(m, { title = "greeter", version = "0.1.0", dir = DIR, guides = guides }).files
+  local shell = p["guide.shell.html"]
+  test.ok(shell:find('<aside class="toc"', 1, true), "the guide has a contents list")
+  test.ok(shell:find('<h2 id="setup">Setup</h2>', 1, true), "the first Setup")
+  test.ok(shell:find('<h2 id="setup-2">Setup</h2>', 1, true), "a second Setup gets its own id")
+  test.ok(shell:find('<h3 id="run">Run</h3>', 1, true), "h3")
+  local list = shell:match('<aside class="toc".-</aside>')
+  test.ok(list:find('<a href="#setup">Setup</a>', 1, true) and list:find('<a href="#setup-2">Setup</a>', 1, true)
+    and list:find('<a href="#run">Run</a>', 1, true), "the list links them")
+  test.ok(not list:find("fourth", 1, true), "a fourth-level heading is not listed")
+  test.ok(not p["guide.short.html"]:find('<aside class="toc"', 1, true), "one heading: no list")
+  test.ok(p["guide.shell.html"]:find('<pre class="code sh"><code><span class="tk-keyword">export</span>', 1, true),
+    "a guide's sh block is highlighted")
+end)

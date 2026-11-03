@@ -73,6 +73,165 @@ function html.lua(code)
   return table.concat(out)
 end
 
+-- Shell (sh, bash, zsh): a small highlighter of its own, the same token
+-- classes as Lua's. Commands, keywords and flags are told by their place;
+-- inside double quotes only a variable is highlighted.
+local SHELL_KEYWORDS = {
+  ["if"] = true,
+  ["then"] = true,
+  ["else"] = true,
+  ["elif"] = true,
+  ["fi"] = true,
+  ["for"] = true,
+  ["do"] = true,
+  ["done"] = true,
+  ["while"] = true,
+  ["until"] = true,
+  ["case"] = true,
+  ["esac"] = true,
+  ["function"] = true,
+  ["in"] = true,
+  ["export"] = true,
+  ["local"] = true,
+  ["return"] = true,
+}
+-- The keywords after which a command comes.
+local SHELL_STARTS = {
+  ["if"] = true,
+  ["then"] = true,
+  ["else"] = true,
+  ["elif"] = true,
+  ["do"] = true,
+  ["while"] = true,
+  ["until"] = true,
+}
+-- The operators after which a command comes.
+local SHELL_CHAINS = { ["|"] = true, ["||"] = true, ["&&"] = true, [";"] = true, ["&"] = true }
+
+-- `$name`, `$1`, `${...}` at `i` of `s`: the index of its last character.
+local function shell_variable_end(s, i)
+  if s:sub(i, i) ~= "$" then return nil end
+  if s:sub(i + 1, i + 1) == "{" then
+    local close = s:find("}", i + 2, true)
+    return close
+  end
+  local name = s:match("^[%a_][%w_]*", i + 1) or s:match("^%d", i + 1)
+  return name and i + #name or nil
+end
+
+---Shell code as highlighted HTML (the tokens `tk-keyword`, `tk-string`,
+---`tk-comment`, `tk-function` for a command, `tk-literal` for a flag,
+---`tk-operator`, `tk-variable`). Everything is escaped.
+---@param code string
+---@param command? boolean the code starts where a command does (default true)
+---@return string
+function html.shell(code, command)
+  local out, n, i = {}, #code, 1
+  if command == nil then command = true end
+  local function put(class, text)
+    if text == "" then return end
+    local s = escape(text)
+    out[#out + 1] = class and ('<span class="tk-' .. class .. '">' .. s .. "</span>") or s
+  end
+  -- A double-quoted string from `i`: its variables are highlighted, the rest is string.
+  local function double(i)
+    local start, j = i, i + 1
+    while j <= n do
+      local ch = code:sub(j, j)
+      local var = ch == "$" and shell_variable_end(code, j)
+      if ch == "\\" then
+        j = j + 2
+      elseif ch == '"' then
+        put("string", code:sub(start, j))
+        return j + 1
+      elseif var then
+        put("string", code:sub(start, j - 1))
+        put("variable", code:sub(j, var))
+        start, j = var + 1, var + 1
+      else
+        j = j + 1
+      end
+    end
+    put("string", code:sub(start, n))
+    return n + 1
+  end
+  while i <= n do
+    local c = code:sub(i, i)
+    local var = c == "$" and shell_variable_end(code, i)
+    if c:match("%s") then
+      put(nil, c)
+      -- A line ends a command, unless a backslash continues it.
+      if c == "\n" and not code:sub(1, i - 1):find("\\[ \t]*$") then command = true end
+      i = i + 1
+    elseif c == "#" and (i == 1 or code:sub(i - 1, i - 1):match("[%s;|&(]")) then
+      local nl = code:find("\n", i, true)
+      put("comment", code:sub(i, (nl or n + 1) - 1))
+      i = nl or n + 1
+    elseif c == "'" then
+      local close = code:find("'", i + 1, true) or n
+      put("string", code:sub(i, close))
+      command, i = false, close + 1
+    elseif c == '"' then
+      command, i = false, double(i)
+    elseif var then
+      put("variable", code:sub(i, var))
+      command, i = false, var + 1
+    elseif c == "(" or c == ")" then
+      put(nil, c)
+      command, i = c == "(", i + 1
+    elseif code:match("^[|&;<>]", i) then
+      local op = code:match("^||", i) or code:match("^&&", i) or code:match("^>>", i) or code:match("^>&", i)
+        or c
+      put("operator", op)
+      command, i = SHELL_CHAINS[op] == true, i + #op
+    else
+      -- A word: up to a space, a quote, a `$` or an operator.
+      local stop = code:find("[%s'\"%$|&;<>()]", i + 1) or n + 1
+      local word = code:sub(i, stop - 1)
+      i = stop
+      if word:match("^[%a_][%w_]*=") then
+        put(nil, word)
+      elseif command and SHELL_KEYWORDS[word] then
+        put("keyword", word)
+        command = SHELL_STARTS[word] == true
+      elseif command then
+        put("function", word)
+        command = false
+      elseif word:match("^%-%-?%w") then
+        put("literal", word)
+        command = false
+      else
+        put(nil, word)
+        command = false
+      end
+    end
+  end
+  return table.concat(out)
+end
+
+---A console session as highlighted HTML: a line that starts with `$ ` is
+---a prompt and a command (`tk-prompt`, then `html.shell`), any other line
+---is output and stays plain.
+---@param code string
+---@return string
+function html.console(code)
+  local lines = {}
+  local pos = 1
+  while true do
+    local nl = code:find("\n", pos, true)
+    local line = code:sub(pos, (nl or #code + 1) - 1)
+    local command = line:match("^%$ (.*)$")
+    if command then
+      lines[#lines + 1] = '<span class="tk-prompt">$ </span>' .. html.shell(command, true)
+    else
+      lines[#lines + 1] = escape(line)
+    end
+    if not nl then break end
+    pos = nl + 1
+  end
+  return table.concat(lines, "\n")
+end
+
 ---A signature (`function m.f(x: string) -> name: integer`) as highlighted
 ---HTML: Lua's tokens, and its parameters' and returns' types as `tk-type`.
 ---@param label string
@@ -177,6 +336,9 @@ end
 
 local slug = html.slug
 
+-- The ids a page's contents has taken, by its table (see `toc`).
+local toc_ids = setmetatable({}, { __mode = "k" })
+
 local function plain(node, out)
   if node.text then out[#out + 1] = node.text end
   for _, child in ipairs(node) do plain(child, out) end
@@ -206,6 +368,9 @@ local function inlines(node, ctx, out)
   end
 end
 
+-- The languages highlighted as shell.
+local SHELL = { sh = true, bash = true, shell = true, zsh = true }
+
 local BLOCK_TAGS = {
   paragraph = "p",
   blockquote = "blockquote",
@@ -233,8 +398,21 @@ function html.node(node, ctx, out)
     end
   elseif t == "heading" then
     local level = math.min(node.level + (ctx.heading or 0), 6)
-    out[#out + 1] = ("<h%d id=\"%s\">"):format(level,
-      escape((ctx.id_prefix or "") .. slug(table.concat(plain(node, {})))))
+    local text = table.concat(plain(node, {}))
+    local id = (ctx.id_prefix or "") .. (slug(text) ~= "" and slug(text) or "section")
+    if ctx.toc then
+      -- A page's contents: its ids are unique (`intro`, `intro-2`), and
+      -- its h2 and h3 headings are listed.
+      local taken = toc_ids[ctx.toc] or {}
+      toc_ids[ctx.toc] = taken
+      local base, n = id, 1
+      while taken[id] do
+        n = n + 1; id = base .. "-" .. n
+      end
+      taken[id] = true
+      if node.level == 2 or node.level == 3 then ctx.toc[#ctx.toc + 1] = { href = "#" .. id, text = text } end
+    end
+    out[#out + 1] = ("<h%d id=\"%s\">"):format(level, escape(id))
     inlines(node, ctx, out)
     out[#out + 1] = ("</h%d>\n"):format(level)
   elseif t == "list" then
@@ -257,6 +435,8 @@ function html.node(node, ctx, out)
     -- (Hidden `# ` lines are a Lua block's only: a shell comment stays.)
     local body = lang == "lua" and html.lua(require("luna.cmd.doc.doctest").hide_lines(node.text))
       or lang == "" and html.lua(node.text)
+      or SHELL[lang] and html.shell(node.text, true)
+      or lang == "console" and html.console(node.text)
       or escape(node.text)
     local class = "code" .. (lang ~= "" and " " .. escape(lang) or " lua")
     out[#out + 1] = '<pre class="' .. class .. '"><code>' .. body .. "</code></pre>\n"
@@ -321,6 +501,7 @@ end
 ---@field link? fun(href: string): string? the page of a link's destination (nil: it stays as written)
 ---@field heading? integer levels to shift headings by
 ---@field id_prefix? string put before every heading's id (an item's path: two items' `# Errors` differ)
+---@field toc? {href: string, text: string}[] filled with the page's h2 and h3 headings (their ids are made unique)
 
 ---Markdown as HTML (see luna.doc.html_options).
 ---@param source string
