@@ -186,6 +186,9 @@ function engine.run(opts)
     local std_source = std and real and (real == std or real:sub(1, #std + 1) == std .. "/") and std or nil
     local check = engine.luals_options(opts, dir)
     check.std_source, check.closure, check.root, check.timeout = std_source, opts.closure, root, opts.timeout
+    -- A module or a file of @std: the rest of its sources are the library
+    -- (the tree itself is the workspace of its own check).
+    check.std_library = std_source ~= nil and real ~= std_source
     local diagnostics, err = luals.check(absolute, check)
     if not diagnostics then return nil, err, "E0002" end
     for _, d in ipairs(diagnostics) do

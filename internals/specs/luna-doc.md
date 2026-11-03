@@ -788,3 +788,27 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
     `missing-doc` reads the prose above a table's `---@class` (LuaLS
     gives it to the class), and @std's internal parts export nothing to
     the doc lints.
+35. A private table's members are private (2026-11-03). An item is
+    private when any part of its path is: a name that starts with `_`,
+    or a parent marked `---@private`/`---@package`. `net._internal.x`
+    is no public item: not on the site, not in `--coverage`, not wanted
+    by the doc lints (`lint.exports` never reaches into a table's
+    fields).
+36. `--coverage` counts the metamethods a user relies on (2026-11-03):
+    `__eq`, `__lt`, `__le`, `__tostring`, `__call`, `__len`, `__concat`,
+    `__unm`, `__pairs` and the arithmetic and bitwise ones, as items
+    (documented or not) and as functions (with or without an example).
+    The implementation ones (`__index`, `__newindex`, `__gc`, `__mode`,
+    `__metatable`) never count, whether or not they have docs; the site
+    still lists every metamethod. `missing-doc` (L8050) and the other
+    export lints want exactly that same set, so a metamethod that
+    coverage counts is one the lint asks for (the list is
+    `model.USED_METAMETHODS`, copied in `lint.exports` because it runs
+    inside LuaLS). It is not a model lint: it was never one.
+37. Options are documented as named classes (2026-11-03): an options
+    table is a `---@class <module>.<function>_options` with a `---@field`
+    per option and its default (internals/writing.md), never an inline
+    `{a?: T}` type. A field of a type named `…options` that is a function
+    taking no `self` is a callback the caller passes: `--coverage` counts
+    it as documented, not as a function that needs an example. A function
+    field of any other type (an encoder's `encode`) is a function.

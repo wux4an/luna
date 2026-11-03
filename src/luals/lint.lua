@@ -176,6 +176,35 @@ function lint.undocumented(state)
   return false
 end
 
+---The docs of a definition: its whole comment block. LuaLS binds the
+---annotations of one block to different nodes: `---@see`, `---@deprecated`,
+---`---@version`, `---@source` and `---@type` to the statement (`m.f = …`,
+---`function m.f`), `---@param`, `---@return` and the rest to its function, and
+---the prose to whichever comes first: a node's `bindDocs` alone loses the
+---rest of the block. Every doc knows its block (`bindGroup`): the docs of
+---the blocks `nodes` have docs of, in order (luna doc reads the whole
+---`---` block, `luna.cmd.doc.comments`).
+---@param ... table? the nodes the block can be bound to
+---@return table[]
+function lint.bound_docs(...)
+  local out, seen = {}, {}
+  local function add(doc)
+    if not seen[doc] then
+      seen[doc] = true
+      out[#out + 1] = doc
+    end
+  end
+  for i = 1, select("#", ...) do
+    local node = select(i, ...)
+    for _, doc in ipairs(node and node.bindDocs or {}) do
+      -- (A doc without a group, as LuaLS's own virtual ones, stands alone.)
+      for _, member in ipairs(doc.bindGroup or { doc }) do add(member) end
+    end
+  end
+  table.sort(out, function(a, b) return a.start < b.start end)
+  return out
+end
+
 ---The items a file exports (luna doc's public items): the fields of the
 ---local table its main chunk returns (`function M.f`, `function M:f`,
 ---`M.x = v`), each `{source, name, key, value, docs, func}`, private ones
@@ -203,8 +232,12 @@ function lint.exports(state)
     end
   end
   local private = { ["doc.private"] = true, ["doc.package"] = true, ["doc.protected"] = true }
+  -- Metamethods a user relies on are public (luna.cmd.doc.model's
+  -- USED_METAMETHODS, the same list); other `_names` are private.
+  local used = {}
+  for n in ("__eq __lt __le __tostring __call __len __concat __unm __add __sub __mul __div __mod __pow __idiv __band __bor __bxor __shl __shr __bnot __pairs"):gmatch("%S+") do used[n] = true end
   local function is_private(name, docs)
-    if type(name) ~= "string" or name:sub(1, 1) == "_" then return true end
+    if type(name) ~= "string" or (name:sub(1, 1) == "_" and not used[name]) then return true end
     for _, doc in ipairs(docs) do
       if private[doc.type] then return true end
     end
@@ -213,7 +246,7 @@ function lint.exports(state)
   for _, t in ipairs(tables) do
     for _, field in ipairs(t.node) do
       local name = field.type == "tablefield" and field.field and field.field[1]
-      local docs = field.bindDocs or (field.value and field.value.bindDocs) or {}
+      local docs = lint.bound_docs(field, field.value)
       if name and not is_private(name, docs) then
         local value = field.value
         out[#out + 1] = {
@@ -233,7 +266,7 @@ function lint.exports(state)
       if not (node and node.type == "getlocal" and returned[node.node]) then return end
       if guide.getParentFunction(source) ~= state.ast then return end
       local name = guide.getKeyName(source)
-      local docs = source.bindDocs or (source.value and source.value.bindDocs) or {}
+      local docs = lint.bound_docs(source, source.value)
       if is_private(name, docs) then return end
       local value = source.value
       out[#out + 1] = {

@@ -294,3 +294,33 @@ L3005 = "allow"
     codes_test checks that every name luna sends is LuaLS's. Visible
     effect: `allow` lints no longer run, and the `codestyle`,
     `spell-check` and `name-style-check` diagnostics run when asked.
+13. The doc lints read an item's whole `---` block, as luna doc does
+    (2026-11-03). LuaLS binds one block's annotations to different
+    nodes: `---@see`, `---@deprecated`, `---@version`, `---@source`,
+    `---@type` (and `---@class`, `---@private`…) to the statement
+    (`function m.f`, `m.f = …`, a table's field), while `---@param`,
+    `---@return`, `---@overload`, `---@async`, `---@nodiscard`,
+    `---@generic` and the prose (the first node that takes it) go to the
+    function. `lint.exports` read the statement's `bindDocs`, or, when it
+    had none, the function's: a block with a `---@see` or a
+    `---@deprecated` gave the statement only that tag, and L8050, L8051,
+    L8052 and L8055 fired on documented functions. Every doc knows its
+    block (`bindGroup`): `lint.bound_docs` returns the docs of the whole
+    blocks that either node has docs of, in order. A block with only tags
+    still has no prose (L8050). `---@diagnostic`, which LuaLS keeps in
+    the block, never split it. Tested in tests/lint/doc_block_test.lua
+    and the fixtures of L8050, L8051, L8052 and L8055.
+14. A module or a file of luna's own `src/std` is checked with the rest
+    of `src/std` as LuaLS's library (2026-11-03). The tree as a whole is
+    the workspace of its own check (decision 9) and is clean; a part of
+    it was the workspace alone (a file: a copy of it and what it
+    requires), so `std.int64.value`, `std.fs.file` or `std.class.Class`,
+    types of modules the part does not require, were undefined (L7001,
+    L1002 on what they type). Now `--std-source` stays and
+    `workspace.library` is `src/std`: LuaLS reads the other files and
+    reports none (`diagnostics.libraryFiles` is `Opened`), and a part is
+    checked where it is, never as a copy, so no module is defined twice
+    (the library's file and the workspace's are the same URI). The cache
+    key holds the content of the whole tree, as the tree's own check
+    does. The editor (`luna lsp`) is not changed: it has its own
+    workspace rules.

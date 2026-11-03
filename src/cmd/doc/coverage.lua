@@ -4,6 +4,8 @@
 -- --show-coverage.
 local coverage = {}
 
+local used = require("luna.cmd.doc.model").USED_METAMETHODS
+
 local function has_example(item)
   return (item.doc or ""):find("```lua", 1, true) ~= nil or item.examples ~= nil
 end
@@ -31,14 +33,24 @@ function coverage.compute(m)
       count(mod, false)
       for _, item in ipairs(mod.functions) do count(item, true) end
       for _, item in ipairs(mod.values) do count(item, false) end
+      for _, item in ipairs(mod.metamethods or {}) do
+        if used[item.name] then count(item, true) end
+      end
       for _, ty in ipairs(m.types) do
         if ty.module == mod.name then
           count(ty, false)
+          -- A callback of an options type (`---@field on_x fun(...)` of
+          -- `x_options`) is an option to document, not a function to
+          -- show in use.
+          local options = ty.name:lower():match("options$") ~= nil
           for _, item in ipairs(ty.methods) do
-            if not item.from then count(item, true) end
+            if not item.from then count(item, not (options and item.field and item.kind == "function")) end
           end
           for _, item in ipairs(ty.fields) do
             if not item.from then count(item, false) end
+          end
+          for _, item in ipairs(ty.metamethods or {}) do
+            if not item.from and used[item.name] then count(item, true) end
           end
         end
       end
