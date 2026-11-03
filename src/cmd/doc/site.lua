@@ -494,6 +494,12 @@ function site.build(m, opts)
     return out
   end
 
+  -- A page's contents from its headings (html.render's `toc`): none below two.
+  local function contents(toc)
+    if #toc >= 2 then return toc end
+    return nil
+  end
+
   local function page(title, current, module_name, body, toc, base)
     return v.layout({
       lang = opts.language or "en",
@@ -746,18 +752,24 @@ function site.build(m, opts)
     end
     if #programs > 0 then groups[#groups + 1] = { id = "programs", title = L.programs, rows = programs } end
     if #modules > 0 then groups[#groups + 1] = { id = "modules", title = L.modules, rows = modules } end
+    local toc = {}
     local body = '<div class="doc">'
-      .. html.render(intro_body, { resolve = resolver(nil), link = not opts.readme and md_link("index.md") or nil })
+      .. html.render(intro_body, {
+        resolve = resolver(nil),
+        link = not opts.readme and md_link("index.md") or nil,
+        toc = toc,
+      })
       .. "</div>\n"
       .. groups_html(groups)
-    files["index.html"] = page(opts.title, "index.html", nil, body)
+    files["index.html"] = page(opts.title, "index.html", nil, body, contents(toc))
   end
 
   -- The guides.
   for _, g in ipairs(guides) do
+    local toc = {}
     local body = '<div class="doc">' ..
-      html.render(g.body, { resolve = resolver(nil), link = md_link(g.file) }) .. "</div>\n"
-    files[g.page] = page(g.title, g.page, nil, body)
+      html.render(g.body, { resolve = resolver(nil), link = md_link(g.file), toc = toc }) .. "</div>\n"
+    files[g.page] = page(g.title, g.page, nil, body, contents(toc))
   end
 
   -- Every name, A to Z.
