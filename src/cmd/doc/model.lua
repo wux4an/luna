@@ -50,6 +50,112 @@ function model.module_name(file, dirs)
   return (file:sub(#prefix + 1, -5):gsub("/", "."))
 end
 
+-- What marks a table as a JSON array (LuaLS's report comes from JSON): the
+-- one metatable the model may hold, `A{…}` in its source.
+local array_meta = getmetatable(require("@std.json").array())
+
+-- A model as Lua source, data only: strings, numbers, booleans and tables
+-- that form a tree (a table met twice, a cycle or a function is no data:
+-- nil, and the model is not cached).
+local function dump(value)
+  local out, n, seen = {}, 0, {}
+  local function put(text)
+    n = n + 1
+    out[n] = text
+  end
+  local function write(v)
+    local kind = type(v)
+    if kind == "string" then
+      put(string.format("%q", v))
+    elseif kind == "number" then
+      if v ~= v or v == math.huge or v == -math.huge then error("number") end
+      put(string.format("%.17g", v))
+    elseif kind == "boolean" then
+      put(tostring(v))
+    elseif kind == "table" then
+      local meta = getmetatable(v)
+      if seen[v] or (meta and meta ~= array_meta) then error("shared") end
+      seen[v] = true
+      put(meta and "A{" or "{")
+      local count = #v
+      for i = 1, count do
+        write(v[i])
+        put(",")
+      end
+      for k, item in pairs(v) do
+        if not (type(k) == "number" and k >= 1 and k <= count and k % 1 == 0) then
+          put("[")
+          write(k)
+          put("]=")
+          write(item)
+          put(",")
+        end
+      end
+      put("}")
+    else
+      error(kind)
+    end
+  end
+  if not pcall(write, value) then return nil end
+  return "local A = ...\nreturn " .. table.concat(out)
+end
+
+-- A model read back from `text` (`dump`'s): with no environment, so it can
+-- only build values; nil for anything else.
+local function undump(text)
+  if text:byte(1) == 27 then return nil end
+  local chunk = loadstring(text, "=model")
+  if not chunk then return nil end
+  setfenv(chunk, {})
+  local ok, value = pcall(chunk, require("@std.json").array)
+  if ok and type(value) == "table" then return value end
+  return nil
+end
+
+---The model of the directory `dir` as LuaLS reports it
+---(`luals.doc(dir, luals_opts)`), built by `model.from_raw(raw, from_opts)`
+---and kept in luna's cache beside LuaLS's report. Its key holds the
+---report's own (luna, LuaLS, settings and every file's content), what
+---`from_opts` and `tag` say (the options of the model that are not
+---`luals_opts`, as a text) and the model's version. A missing,
+---corrupt or stale entry is rebuilt without a word, and a model that
+---is not data is simply not stored.
+---@param dir string
+---@param luals_opts table
+---@param from_opts table
+---@param tag string
+---@return table? model
+---@return string? message
+---@return string? code
+function model.cached(dir, luals_opts, from_opts, tag)
+  local luals = require("luna.cmd.lib.luals")
+  local key = luals.doc_key(dir, luals_opts)
+  local path, store
+  if key then
+    local parts = { key, tag, tostring(model.VERSION), from_opts.root, table.concat(from_opts.dirs or {}, "\1"),
+      from_opts.entry or "", table.concat(from_opts.exclude or {}, "\1") }
+    path, store = luals.model_file(require("luna.internal").sha256(table.concat(parts, "\0")))
+  end
+  local text = path and fs.read(path)
+  local hit = text and undump(text)
+  if hit and hit.model == model.VERSION and hit.root == from_opts.root and type(hit.modules) == "table"
+    and type(hit.types) == "table" then
+    model.index(hit)
+    return hit
+  end
+  local raw, err = luals.doc(dir, luals_opts)
+  if not raw then return nil, err, "E0002" end
+  local built = model.from_raw(raw, from_opts)
+  -- The index of names shares its entries between aliases: it is made
+  -- again on a hit (`model.index`), not stored.
+  local names = built.names
+  built.names = nil
+  local source = store and dump(built)
+  built.names = names
+  if source then store(source) end
+  return built
+end
+
 ---The model of a project (`project`, a loaded Luna.toml) or of a
 ---directory without one (`dir`): LuaLS with luna lint's settings, then
 ---model.from_raw. nil and a message (and a code) when LuaLS cannot run.
@@ -70,8 +176,6 @@ function model.build(opts)
   local options = require("luna.cmd.lint.engine").luals_options(
     { levels = {}, project = project, language = opts.language }, root)
   options.timeout = opts.timeout
-  local raw, err = require("luna.cmd.lib.luals").doc(root, options)
-  if not raw then return nil, err, "E0002" end
   -- `files` (absolute): only these files are documented, named as their
   -- module when `require` finds them, else by their path. The model is
   -- built whole first, so a link to another module still resolves.
@@ -85,13 +189,17 @@ function model.build(opts)
     if name or not wanted[root .. "/" .. file] then return name end
     return (file:gsub("%.lua$", ""):gsub("/", "."))
   end
-  local m = model.from_raw(raw, {
+  local names = {}
+  for file in pairs(wanted or {}) do names[#names + 1] = file end
+  table.sort(names)
+  local m, err, code = model.cached(root, options, {
     root = root,
     dirs = dirs,
     entry = entry,
     exclude = not wanted and project and project.doc.exclude or nil,
     module_name = wanted and module_name or nil,
-  })
+  }, "project\0" .. table.concat(names, "\1"))
+  if not m then return nil, err, code end
   if wanted then model.restrict(m, wanted) end
   return m
 end
@@ -666,16 +774,12 @@ function model.std(opts)
   -- between); else the copy installed as LuaLS's library.
   local source = model.std_source()
   if source then
-    local raw, doc_err = luals.doc(source, {
+    return model.cached(source, {
       paths = { "?.lua" }, std_source = source, ignore = { "deps", ".*" }, timeout = opts and opts.timeout,
-    })
-    if not raw then return nil, doc_err, "E0002" end
-    return model.from_raw(raw, { root = source, dirs = {}, module_name = model.std_source_name })
+    }, { root = source, dirs = {}, module_name = model.std_source_name }, "std-source")
   end
   local dir = home .. "/luna/library"
-  local raw, doc_err = luals.doc(dir, { paths = { "?.lua" }, library = false, timeout = opts and opts.timeout })
-  if not raw then return nil, doc_err, "E0002" end
-  return model.from_raw(raw, {
+  return model.cached(dir, { paths = { "?.lua" }, library = false, timeout = opts and opts.timeout }, {
     root = fs.realpath(dir) or dir,
     dirs = {},
     module_name = function(file)
@@ -683,7 +787,7 @@ function model.std(opts)
       if not rest or ("/" .. rest .. "/"):find("/internal/", 1, true) or rest:match("_env$") then return nil end
       return "@std." .. rest:gsub("/", ".")
     end,
-  })
+  }, "std-library")
 end
 
 ---luna's own @std sources (`src/std` next to this luna, as in its

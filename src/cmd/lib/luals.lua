@@ -219,7 +219,8 @@ local function prune(dir)
   local list = {}
   for _, name in ipairs(fs.list(dir) or {}) do
     local file = dir .. "/" .. name
-    local info = (name:match("^lint%-%x+%.json$") or name:match("^doc%-%x+%.json$")) and fs.stat(file)
+    local info = (name:match("^lint%-%x+%.json$") or name:match("^doc%-%x+%.json$") or name:match("^model%-%x+%.lua$"))
+      and fs.stat(file)
     if info then list[#list + 1] = { file = file, mtime = info.mtime } end
   end
   if #list <= CACHE_KEEP then return end
@@ -416,6 +417,43 @@ end
 local function doc_script_path(dir, script)
   local depth = select(2, dir:gsub("/[^/]+", ""))
   return "/" .. ("../"):rep(depth) .. script:gsub("^/", "")
+end
+
+---The cache key of `luals.doc(dir, opts)`'s report (what it depends on:
+---luna, LuaLS, the settings, the content of every file it reads), or nil
+---without a cache. Cheap: nothing is run or decoded. luna doc keys its
+---built model by it.
+---@param dir string an absolute directory
+---@param opts? table as `luals.doc`'s
+---@return string? key
+function luals.doc_key(dir, opts)
+  opts = opts or {}
+  if opts.cache == false then return nil end
+  local home = luals.home()
+  local cache = home and require("luna.cmd.build.runtime").cache_dir()
+  if not cache then return nil end
+  dir = fs.realpath(dir) or dir
+  local settings = luals.settings(home, opts)
+  settings["docScriptPath"] = doc_script_path(dir, home .. "/luna/doc.lua")
+  local files = directory_files(dir, settings["workspace.ignoreDir"])
+  return files and cache_key(home, dir, files, settings, opts.locale or "en-us", "luna-doc-1") or nil
+end
+
+---The file of a built model in luna's cache (named by a hash of what it
+---depends on), and a function that stores text there atomically and
+---prunes the cache; nil without a cache.
+---@param key string
+---@return string? path
+---@return fun(text: string)? store
+function luals.model_file(key)
+  local cache = require("luna.cmd.build.runtime").cache_dir()
+  if not cache then return nil end
+  local path = cache .. "/luals/model-" .. key .. ".lua"
+  return path, function(text)
+    local _ = fs.mkdir(cache .. "/luals", { parents = true })
+    _ = fs.write(path, text, { atomic = true })
+    prune(cache .. "/luals")
+  end
 end
 
 ---luna doc's raw model of `dir` (internals/specs/luna-doc.md): LuaLS's `--doc`

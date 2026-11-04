@@ -61,15 +61,15 @@ end)
 
 -- The lookup builds a model (a LuaLS run, or its cached report) only when it
 -- reaches it, and never twice: an unknown name costs what a known one does
--- (decision 44). Counted through luals.doc, which builds every model.
+-- (decision 44). Counted through model.cached, which every model goes through
+-- (built, or read back from the cache: decision 45).
 local function builds(name)
-  local luals = require("luna.cmd.lib.luals")
   local model = require("luna.cmd.doc.model")
   local terminal = require("luna.cmd.doc.terminal")
   local config = require("luna.cmd.lib.config")
   local count = 0
-  local original = luals.doc
-  luals.doc = function(...)
+  local original = model.cached
+  model.cached = function(...)
     count = count + 1
     return original(...)
   end
@@ -82,7 +82,7 @@ local function builds(name)
   })
   local out = assert(io.tmpfile())
   local ok, message, code = terminal.show(name, { sources = sources, out = out })
-  luals.doc = original
+  model.cached = original
   out:close()
   return count, #sources, ok, message, code
 end
