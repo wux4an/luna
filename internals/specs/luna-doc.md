@@ -815,7 +815,7 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
 38. A project sets its site's colours in Luna.toml (2026-11-03), not in
     CSS: `[doc.theme]` (the light theme) and `[doc.theme.dark]` take a
     colour (`#rgb`, `#rrggbb`, `#rrggbbaa`) per plain name: background,
-    text, muted, border, accent, accent_hover, sidebar, sidebar_hover,
+    text, muted, border, accent, accent_hover, link, link_hover, sidebar, sidebar_hover,
     card, code, inline_code, scrollbar, and the syntax's keyword, string,
     comment, number, function, type, operator, annotation
     (`luna.cmd.doc.theme`). Each becomes the site's CSS variables, applied

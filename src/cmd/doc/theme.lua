@@ -12,6 +12,8 @@ theme.NAMES = {
   { "border", "--border" },
   { "accent", "--accent", "--sig" },
   { "accent_hover", "--accent-hover" },
+  { "link", "--link" },
+  { "link_hover", "--link-hover" },
   { "sidebar", "--panel" },
   { "sidebar_hover", "--panel-hover" },
   { "card", "--card" },
