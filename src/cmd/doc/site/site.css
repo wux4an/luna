@@ -268,8 +268,9 @@ a code, a .mono { color: var(--link); }
   color: var(--link-hover); text-decoration-color: var(--link-hover); background: var(--border); }
 /* Inline code is never cut across two lines; on a phone a long one may
    wrap, each piece keeping its box */
-.doc p code, .doc li code, .lede code { white-space: nowrap; }
+/* (Inline code only: a block's <pre><code> inside a list keeps its lines) */
+.doc :is(p, li) > code, .doc :is(p, li) > a > code, .lede code { white-space: nowrap; }
 @media (max-width: 760px) {
-  .doc p code, .doc li code, .lede code { white-space: normal; -webkit-box-decoration-break: clone;
-    box-decoration-break: clone; }
+  .doc :is(p, li) > code, .doc :is(p, li) > a > code, .lede code { white-space: normal;
+    -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 }
