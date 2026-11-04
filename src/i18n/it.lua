@@ -49,6 +49,7 @@ return {
   ["In a directory it looks for test_*.lua and *_test.lua, recursively and without entering hidden directories; a file given explicitly runs even if it does not match. Each file runs in its own process, as with `luna run`."] =
   "In una directory cerca test_*.lua e *_test.lua, ricorsivamente e senza entrare nelle directory nascoste; un file dato esplicitamente viene eseguito anche se non corrisponde. Ogni file gira nel suo processo, come con `luna run`.",
   ["Index"] = "Indice",
+  ["Language"] = "Lingua",
   ["List the symbols of an object file"] = "Elenca i simboli di un file oggetto",
   ["Lua {versions}"] = "Lua {versions}",
   ["LuaLS did not finish in {seconds} s"] = "LuaLS non ha finito in {seconds} s",
@@ -96,6 +97,7 @@ return {
   "La ricerca richiede JavaScript; l'indice elenca tutti i nomi.",
   ["The style is the default of luna (2 spaces, 120 columns, double quotes) with Luna.toml's [fmt] over it: any option of the formatter, by name. See internals/specs/luna-fmt.md."] =
   "Lo stile è quello di luna (2 spazi, 120 colonne, virgolette doppie) con [fmt] di Luna.toml sopra: ogni opzione del formattatore, per nome. Vedi internals/specs/luna-fmt.md.",
+  ["This page is not translated yet."] = "Questa pagina non è ancora tradotta.",
   ["Type"] = "Tipo",
   ["Types"] = "Tipi",
   ["Values"] = "Valori",
@@ -349,6 +351,10 @@ return {
   "{count} errore/i di lint nel programma: correggili, o --no-lint",
   ["{count} lint warning(s) in the program: `luna lint` shows them"] =
   "{count} avviso/i di lint nel programma: `luna lint` li mostra",
+  ["{file}: a translation without its original ({original} does not exist)"] =
+  "{file}: una traduzione senza il suo originale ({original} non esiste)",
+  ["{file}: written in the site's language ({language}); the original is {original}"] =
+  "{file}: scritto nella lingua del sito ({language}); l'originale è {original}",
   ["{key}: must be a URL (https://…)"] = "{key}: deve essere un URL (https://…)",
   ["{key}: must be a whole number from 1 to 10000"] = "{key}: deve essere un intero da 1 a 10000",
   ["{key}: must be allow, warn or deny"] = "{key}: deve essere allow, warn o deny",

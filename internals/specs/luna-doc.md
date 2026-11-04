@@ -195,7 +195,8 @@ Pages:
 - **View:** a template, as above.
 - **Guide:** `docs/*.md`. Front matter (`title`, `order`) sets the
   order; nested directories become sections. Guides can link to the API
-  with `` [`name`] ``.
+  with `` [`name`] ``. `name.es.md` is the Spanish translation of
+  `name.md` (decision 39).
 - **Index:** every public item A–Z, and a page of every type.
 - **Found in the code:** each function lists up to five of its calls in
   the project's `examples/` and `tests/`, shortest first, each a few
@@ -282,7 +283,7 @@ css = "docs/extra.css"       # appended after luna's CSS
 guides = "docs"              # the guides' directory
 source = "https://example.com/repo/blob/main/{path}#L{line}"
 std_url = "https://…/std"    # where @std's names link
-language = "en"              # the site's interface: en, es, pt, fr, it, ro, ca
+language = "en"              # the site's interface and its guides' language: en, es, pt, fr, it, ro, ca (translations: decision 39)
 exclude = ["src/vendor"]     # modules left out
 private = false              # as --private
 links = { penlight = "https://lunarmodules.github.io/Penlight/" }   # other sites' names
@@ -823,3 +824,42 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
     before `css` so a stylesheet still wins. Unknown names are E0602,
     anything but a colour E0603; a value never reaches the page unless it
     is a hex colour.
+39. Translated guides are Markdown files next to the original
+    (2026-11-03), with nothing to configure. `<name>.<lang>.md` is the
+    translation of `<name>.md` when `<lang>` is one of luna's interface
+    languages (`en es pt fr it ro ca`, the list of `[doc] language`):
+    `docs/start/hello.es.md`, and the home `docs/index.es.md` (with a
+    README as the home, `README.es.md` beside it). Any other `x.y.md`
+    (`v1.2.md`) is an ordinary guide. A translation whose original is
+    missing, or that is in the site's own language (`[doc] language`:
+    the originals are written in it), is error E0714 naming the file;
+    `luna doc`, `--check`, `--serve` and `luna test` refuse it
+    (`luna.cmd.doc.guides`).
+    - The site is built once per language present: the default language
+      at the root, each other under `<lang>/` (`es/index.html`,
+      `es/guide.start.hello.html`, `es/std.fs.html`). Every page exists in
+      every language, with the same name, so the language switcher (a
+      `<details>` menu in the top bar, only when there is more than one
+      language; plain relative links, no storage) goes to the same page.
+      The shared assets (`_luna/site.css`, `site.js`, the fonts, the
+      project's logo, favicon and CSS) are written once, at the root;
+      each language has its own search index (`<lang>/_luna/search/`),
+      inventory, A-Z, `llms.txt`, `llms-full.txt`, `.md` copies and
+      source pages. `site.js` reads the language from `data-lang` on its
+      script tag.
+    - In a language, the interface is that language's (luna's catalogs),
+      a guide is its translation when there is one and the original
+      otherwise (with a note, "This page is not translated yet", and
+      `lang` of the original on its text), and the reference pages are
+      the same content: docs comments are not translated. Titles and
+      `order` come from each file's own front matter; a guide's page name
+      is always the original's, so page names and the `-2` that
+      separates two guides sharing one never depend on the language.
+    - `.md` links between guides resolve inside the same language
+      (`next.md`, also `next.es.md`). A relative `[doc] std_url` gets the
+      way up from `<lang>/`.
+    - Doctests: a translation is a guide with its own file, so
+      `luna test`, `luna doc --check` (no-run blocks through LuaLS too)
+      and `--doc-std` run its blocks as `doc: docs/x.es.md (block N)`; its
+      code may differ from the original's. `luna doc <name>` and
+      `--format md|json` are unchanged.

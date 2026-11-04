@@ -12,7 +12,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [`luna build`](#e04-luna-build): 12
 - [`@std.embed`](#e05-stdembed): 5
 - [Projects (`Luna.toml`, `luna init`)](#e06-projects-lunatoml-luna-init): 11
-- [The command line](#e07-the-command-line): 13
+- [The command line](#e07-the-command-line): 14
 - [`luna test`](#e08-luna-test): 4
 - [`luna fmt`](#e09-luna-fmt): 3
 - [Lints: correctness (deny)](#l1-lints-correctness-deny): 19
@@ -1646,6 +1646,29 @@ Stop what holds those ports, or start from another one:
 
 ```lua
 -- luna doc --serve --port 9000
+```
+
+### E0714 orphan-translation
+
+*a translated guide whose original does not exist*
+
+A guide `<name>.<lang>.md` (`docs/start/hello.es.md`) is the translation
+of `<name>.md`, where `<lang>` is one of luna's languages (`en`, `es`,
+`pt`, `fr`, `it`, `ro`, `ca`). Without the original there is nothing to
+translate, and the site would have no page for it. A translation into
+the site's own language (`[doc] language`) is an error too: the
+originals are written in that language.
+
+```lua
+-- docs/start/hello.es.md   (and no docs/start/hello.md)
+```
+
+Write the original first, then its translation next to it. A file such
+as `v1.2.md` is no translation: `2` is not a language.
+
+```lua
+-- docs/start/hello.md
+-- docs/start/hello.es.md
 ```
 
 ## E08 `luna test`

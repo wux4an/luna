@@ -10,10 +10,16 @@
   function store(value) {
     try { localStorage.setItem("luna-doc-theme", value); } catch (e) { /* private mode */ }
   }
-  // The site's root: this script is <root>/_luna/site.js.
+  // The site's root: this script is <root>/_luna/site.js. A translated site
+  // keeps its pages and its search index under <root>/<lang>/ (data-lang).
   var script = document.currentScript;
   var luna = script ? script.src.replace(/[^\/]*$/, "") : "_luna/";
   var siteRoot = luna.replace(/_luna\/$/, "");
+  var lang = script && script.getAttribute("data-lang");
+  if (lang) {
+    siteRoot += lang + "/";
+    luna = siteRoot + "_luna/";
+  }
   var theme = stored();
   if (theme === "light" || theme === "dark") root.setAttribute("data-theme", theme);
 

@@ -104,6 +104,17 @@ code, pre, kbd, .mono { font-family: var(--mono); }
 .icon-button { width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 6px; background: var(--card);
   color: var(--fg); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 .menu-button { display: none; }
+/* The language switcher: a menu of links, no script */
+.langs { position: relative; }
+.langs summary { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 10px; box-sizing: border-box;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--fg); font-size: 14px;
+  cursor: pointer; list-style: none; }
+.langs summary::-webkit-details-marker { display: none; }
+.langs ul { position: absolute; right: 0; top: 44px; z-index: 6; margin: 0; padding: 4px; list-style: none; min-width: 150px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 6px; }
+.langs li a { display: block; border-radius: 4px; }
+.langs li a:hover { background: var(--panel-hover); text-decoration: none; }
+.langs li a[aria-current="true"] { font-weight: 600; color: var(--link); }
 
 /* The layout: sidebar, content, table of contents */
 .layout { display: flex; flex-wrap: wrap; }
