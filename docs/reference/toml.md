@@ -159,6 +159,7 @@ Settings of `luna doc`: the site it builds and where its names link.
 | `logo` | path | none | An image in the top bar. It is also the icon unless `favicon` is set. |
 | `favicon` | path | none | The icon of the site. |
 | `accent` | `#rrggbb` | none | The accent color. Light and dark colors are derived from it. |
+| `theme` | table | none | The site's colors, by name: see [`[doc.theme]`](#doctheme). |
 | `css` | path | none | A stylesheet added after luna's own. |
 | `fonts` | `luna` or `system` | `luna` | The fonts of the site. |
 | `guides` | path | `docs` | The directory of the guide pages. |
@@ -171,6 +172,49 @@ Settings of `luna doc`: the site it builds and where its names link.
 | `examples` | array of paths | `["examples", "tests"]` | Where `luna doc` finds the calls of each function. |
 
 See [Document your code](../guides/document.md).
+
+### `[doc.theme]`
+
+The colors of the site. `[doc.theme]` sets the light theme and `[doc.theme.dark]` the dark one. Each value is a color as `#rgb`, `#rrggbb` or `#rrggbbaa`. A name that is left out keeps luna's color:
+
+```toml
+[doc.theme]
+accent = "#c2185b"
+background = "#fdf6e3"
+text = "#333333"
+
+[doc.theme.dark]
+accent = "#ff79c6"
+background = "#282a36"
+text = "#f8f8f2"
+keyword = "#bd93f9"
+string = "#f1fa8c"
+```
+
+| Name | What it colors |
+|---|---|
+| `background` | The page. |
+| `text` | The text. |
+| `muted` | Secondary text: the sidebar's pages, labels. |
+| `border` | Lines and the edges of boxes. |
+| `accent` | Links, the current page, the signatures. |
+| `accent_hover` | A link under the pointer. |
+| `sidebar` | The sidebar. |
+| `sidebar_hover` | A page of the sidebar under the pointer. |
+| `card` | The boxes of functions and tables. |
+| `code` | Code blocks. |
+| `inline_code` | Code inside a sentence. |
+| `scrollbar` | The scrollbars. |
+| `keyword` | Keywords in code (`local`, `function`, `if`). |
+| `string` | Strings in code. |
+| `comment` | Comments in code. |
+| `number` | Numbers, `true`, `false` and `nil` in code. |
+| `function` | Function names in code, commands in shell code, keys in TOML. |
+| `type` | Types in signatures and code. |
+| `operator` | Operators in code. |
+| `annotation` | `---@` tags in Lua comments. |
+
+The reader's switch between light and dark keeps working: it picks one of the two themes.
 
 ## Errors in Luna.toml
 

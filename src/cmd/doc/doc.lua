@@ -134,6 +134,7 @@ local function site_options(project, title, out_dir, std, is_std)
     favicon = doc.favicon,
     accent = doc.accent,
     css = doc.css,
+    theme = doc.theme,
     fonts = doc.fonts,
     examples = doc.examples,
     links = doc.links,

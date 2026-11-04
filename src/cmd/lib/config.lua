@@ -65,6 +65,28 @@ local function section(fields, order, opts)
   return schema.table(fields, opts)
 end
 
+-- `[doc.theme]` (internals/specs/luna-doc.md): a colour per name of
+-- luna.cmd.doc.theme, and the same in its `dark` table.
+local function theme_schema()
+  local names = require("luna.cmd.doc.theme").NAMES
+  local function colours(extra)
+    local fields, order = {}, {}
+    for _, entry in ipairs(names) do
+      fields[entry[1]] = schema.optional(schema.custom(function(value)
+        if require("luna.cmd.doc.theme").is_colour(value) then return true end
+        return false, t("must be a colour as #rrggbb")
+      end))
+      order[#order + 1] = entry[1]
+    end
+    if extra then
+      fields.dark = schema.optional(extra)
+      order[#order + 1] = "dark"
+    end
+    return section(fields, order)
+  end
+  return colours(colours())
+end
+
 local SCHEMA = schema.table({
     package = section({
       name = schema.custom(function(value)
@@ -145,47 +167,50 @@ local SCHEMA = schema.table({
     end, nil, { default = {} }),
     -- luna doc (internals/specs/luna-doc.md): the site and where it links.
     doc = section({
-      output = path_field("dist/doc"),
-      title = schema.optional(schema.string()),
-      logo = schema.optional(path_field()),
-      favicon = schema.optional(path_field()),
-      accent = schema.optional(schema.custom(function(value)
-        if type(value) == "string" and value:match("^#%x%x%x%x%x%x$") then return true end
-        return false, t("must be a colour as #rrggbb")
-      end)),
-      css = schema.optional(path_field()),
-      fonts = schema.one_of({ "luna", "system" },
-        { default = "luna", messages = { type = t("must be luna or system") } }),
-      guides = path_field("docs"),
-      source = schema.optional(schema.string()),
-      std_url = schema.optional(schema.string()),
-      language = schema.one_of({ "en", "es", "pt", "fr", "it", "ro", "ca" },
-        { default = "en", messages = { type = t("must be one of en, es, pt, fr, it, ro, ca") } }),
-      exclude = schema.custom(function(value)
-        local list = string_list(value)
-        if not list then return false, t("must be an array of strings") end
-        return true, list
-      end, nil, { default = toml.array({}) }),
-      private = schema.boolean({ default = false }),
-      links = schema.custom(function(value)
-        if type(value) ~= "table" or getmetatable(value) == toml.array then return false, t("must be a table") end
-        for name, url in pairs(value) do
-          if type(url) ~= "string" or not url:match("^%a[%w+.-]*://") then
-            return false, t("{key}: must be a URL (https://…)", { key = tostring(name) })
+        output = path_field("dist/doc"),
+        title = schema.optional(schema.string()),
+        logo = schema.optional(path_field()),
+        favicon = schema.optional(path_field()),
+        accent = schema.optional(schema.custom(function(value)
+          if type(value) == "string" and value:match("^#%x%x%x%x%x%x$") then return true end
+          return false, t("must be a colour as #rrggbb")
+        end)),
+        css = schema.optional(path_field()),
+        theme = schema.optional(theme_schema()),
+        fonts = schema.one_of({ "luna", "system" },
+          { default = "luna", messages = { type = t("must be luna or system") } }),
+        guides = path_field("docs"),
+        source = schema.optional(schema.string()),
+        std_url = schema.optional(schema.string()),
+        language = schema.one_of({ "en", "es", "pt", "fr", "it", "ro", "ca" },
+          { default = "en", messages = { type = t("must be one of en, es, pt, fr, it, ro, ca") } }),
+        exclude = schema.custom(function(value)
+          local list = string_list(value)
+          if not list then return false, t("must be an array of strings") end
+          return true, list
+        end, nil, { default = toml.array({}) }),
+        private = schema.boolean({ default = false }),
+        links = schema.custom(function(value)
+          if type(value) ~= "table" or getmetatable(value) == toml.array then return false, t("must be a table") end
+          for name, url in pairs(value) do
+            if type(url) ~= "string" or not url:match("^%a[%w+.-]*://") then
+              return false, t("{key}: must be a URL (https://…)", { key = tostring(name) })
+            end
           end
-        end
-        return true, value
-      end, nil, { default = {} }),
-      examples = schema.custom(function(value)
-        local list = string_list(value)
-        if not list then return false, t("must be an array of strings") end
-        for _, path in ipairs(list) do
-          if not clean_path(path) then return false, path .. ": " .. PATH_RULE end
-        end
-        return true, list
-      end, nil, { default = toml.array({ "examples", "tests" }) }),
-    }, { "output", "title", "logo", "favicon", "accent", "css", "fonts", "guides", "source", "std_url", "language",
-      "exclude", "private", "links", "examples" }, { default = {} }),
+          return true, value
+        end, nil, { default = {} }),
+        examples = schema.custom(function(value)
+          local list = string_list(value)
+          if not list then return false, t("must be an array of strings") end
+          for _, path in ipairs(list) do
+            if not clean_path(path) then return false, path .. ": " .. PATH_RULE end
+          end
+          return true, list
+        end, nil, { default = toml.array({ "examples", "tests" }) }),
+      },
+      { "output", "title", "logo", "favicon", "accent", "css", "theme", "fonts", "guides", "source", "std_url",
+        "language",
+        "exclude", "private", "links", "examples" }, { default = {} }),
   },
   { strict = true, order = { "package", "build", "test", "lint", "fmt", "doc" }, messages = { unknown = t("unknown table") } })
 

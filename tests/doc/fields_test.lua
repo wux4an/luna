@@ -113,3 +113,22 @@ test("TOML is highlighted: tables, keys, strings, numbers, dates, booleans, comm
   test.ok(out:find('<span class="tk-literal">true</span>', 1, true), out)
   test.ok(out:find('<span class="tk-number">1979-05-27 07:32:00Z</span>', 1, true), out)
 end)
+
+test("[doc.theme]: colours by name for the light and dark themes; unknown names and non-colours refused", function()
+  local theme = require("luna.cmd.doc.theme")
+  local base = { package = { name = "p", version = "0.1.0" } }
+  local function doc(t)
+    local value = { package = base.package, doc = { theme = t } }
+    return config.validate(value)
+  end
+  local ok = assert(doc({ accent = "#c2185b", dark = { background = "#282a36", keyword = "#bd93f9" } }))
+  local css = assert(theme.css(ok.doc.theme))
+  test.ok(css:find(':root[data-theme="light"] { --accent: #c2185b; --sig: #c2185b; }', 1, true), css)
+  test.ok(
+    css:find(':root[data-theme="dark"] { --bg: #282a36; --tk-keyword: #bd93f9; --tk-keyword2: #bd93f9; }', 1, true), css)
+  local _, err, code = doc({ accnt = "#fff" })
+  test.eq(code, "E0602", err)
+  _, err, code = doc({ dark = { accent = "red;} body{display:none" } })
+  test.eq(code, "E0603", err)
+  test.eq(theme.css({}), nil)
+end)

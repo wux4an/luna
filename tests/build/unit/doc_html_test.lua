@@ -28,7 +28,7 @@ test("Lua blocks are highlighted; other languages are escaped as they are", func
   test.ok(out:find('<span class="tk-keyword">local</span>', 1, true), out)
   test.ok(out:find('<span class="tk-string">&quot;a&quot;</span>', 1, true), out)
   test.ok(out:find('<span class="tk-comment">-- c</span>', 1, true), out)
-  test.eq(html.render("```sh\necho <b>\n```\n"), '<pre class="code sh"><code>echo &lt;b&gt;\n</code></pre>\n')
+  test.eq(html.render("```text\necho <b>\n```\n"), '<pre class="code text"><code>echo &lt;b&gt;\n</code></pre>\n')
 end)
 
 test("headings get anchors, shifted by a level", function()
@@ -97,7 +97,7 @@ test("an unlabeled block keeps its # lines; only a Lua block hides them", functi
   test.ok(not html.render("```lua\n# local x = 1\nx\n```\n"):find("local x", 1, true))
 end)
 
-test("a name breaks only after its separators", function()
-  test.eq(html.breakable("std.archive.extract_options"), "std.<wbr>archive.<wbr>extract_<wbr>options")
+test("a name breaks only after its separators, never at an underscore", function()
+  test.eq(html.breakable("std.archive.extract_options"), "std.<wbr>archive.<wbr>extract_options")
   test.eq(html.breakable("a<b"), "a&lt;b")
 end)
