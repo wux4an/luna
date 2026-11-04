@@ -35,7 +35,9 @@
 local async = require("@std.async")
 local http = require("@std.http")
 local context = require("@std.http.internal.context")
-local headers_first = require("@std.http.internal.headers").first
+local headers_module = require("@std.http.internal.headers")
+local headers_first = headers_module.first
+local headers_has = headers_module.has
 local options = require("@std.http.internal.options")
 local router = require("@std.http.internal.router")
 local serve = require("@std.http.internal.serve")
@@ -57,6 +59,38 @@ local M = {}
 
 local bad = options.bad
 local METHODS = { "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS" }
+
+-- The methods an application with no `methods` option accepts: the
+-- registry's, TRACE left out (decision 43).
+local STANDARD = {
+  GET = true,
+  HEAD = true,
+  POST = true,
+  PUT = true,
+  DELETE = true,
+  CONNECT = true,
+  OPTIONS = true,
+  PATCH = true,
+}
+
+-- Whether `app` takes `method`: its `methods` option, else the standard
+-- ones and any other that a route of the application (or of one mounted
+-- under it) was added for.
+local function accepts_method(app, method)
+  if app.accepts then return app.accepts[method] == true end
+  if STANDARD[method] or app.extra[method] then return true end
+  for _, m in ipairs(app.mounts) do
+    if accepts_method(m.app, method) then return true end
+  end
+  return false
+end
+
+-- The Server header of an application that was asked to send it.
+local function stamp(app, res)
+  local value = app.server_value
+  if value and not headers_has(res.headers, "server") then res.headers:set("Server", value) end
+  return res
+end
 
 -- Dispatch ----------------------------------------------------------------------------
 
@@ -222,7 +256,7 @@ local function dispatch(app, request, info)
     local path = context.normalize(request.target)
     if not path then
       local c = context.new(app, request, info)
-      return context.error_response(c, http.error.bad_request("a malformed path")), true
+      return stamp(app, context.error_response(c, http.error.bad_request("a malformed path"))), true
     end
     request.path = path
   end
@@ -241,11 +275,16 @@ local function dispatch(app, request, info)
     target = target or app.hosts.default
     if not target then
       local c = context.new(app, request, info)
-      return context.error_response(c, http.error.misdirected_request())
+      return stamp(app, context.error_response(c, http.error.misdirected_request()))
     end
     return dispatch(target, request, info)
   end
   local c = context.new(app, request, info)
+  if not accepts_method(app, request.method) then
+    -- Before any middleware: a method the application does not take is
+    -- not its business (RFC 9110 §15.6.2).
+    return stamp(app, context.error_response(c, http.error.not_implemented()))
+  end
   local res
   local root = app._root
   if not root then
@@ -271,7 +310,7 @@ local function dispatch(app, request, info)
     if res.cleanup then for _, fn in ipairs(res.cleanup) do pcall(fn) end end
     return nil
   end
-  return res, res.close
+  return stamp(app, res), res.close
 end
 
 local function run_hooks(app, event, ...)
@@ -303,6 +342,9 @@ end
 ---@field package error_handler function?
 ---@field package not_found_handler function?
 ---@field package opts table
+---@field package accepts table<string, boolean>? the `methods` option as a set
+---@field package extra table<string, boolean> the methods, beyond the standard ones, that routes were added for
+---@field package server_value string? what the `Server` header says, when it is sent
 local App = {}
 App.__index = App
 
@@ -354,6 +396,7 @@ local function add(self, methods, path, handlers, func, prefix, before, domain)
   list[#list] = function(c) return last(c) end
   local route
   for _, method in ipairs(methods) do
+    if method ~= "ALL" and not STANDARD[method] then self.extra[method] = true end
     local ok, result = pcall(self.router.add, self.router, method, full, list, domain)
     if not ok then error((tostring(result):gsub("^[^:]*:%d+: ", "")), 3) end
     route = result
@@ -1192,7 +1235,6 @@ local APP = {
   case_sensitive = true,
   methods = true,
   body_limit = true,
-  secret = true,
   views = true,
   layout = true,
   helpers = true,
@@ -1201,23 +1243,27 @@ local APP = {
 
 ---The options of [`app`].
 ---@class std.http.server.app_options
----@field name? string the name in the message that [`listen`] prints; default nil: "http"
----@field server_header? boolean accepted, not read by the application yet; default nil
+---@field name? string the name in the message that [`listen`] prints, and the value of the `Server` header when `server_header` is on; default nil: "http" in the message, "luna" in the header
+---@field server_header? boolean makes every answer of the application carry `Server: <name>`, unless a handler set its own; default nil: false, no `Server` header
 ---@field strict_routing? boolean makes a trailing slash matter: `/users` and `/users/` differ; default nil: false
 ---@field case_sensitive? boolean makes paths match their letter case; default nil: false
----@field methods? string[] accepted, not read by the application yet; default nil
+---@field methods? string[] the methods the application accepts, upper case; a request with another method gets 501 before any middleware runs; default nil: GET, HEAD, POST, PUT, PATCH, DELETE, CONNECT and OPTIONS, `TRACE` refused, and any other method that a route was added for with [`App:add`]
 ---@field body_limit? integer|string the most bytes of a request body; default 4194304 (4 MiB)
----@field secret? string accepted, not read by the application yet; default nil
 ---@field views? string|table the directory of the views, or an object with a `read(name)` method; default "views"
 ---@field layout? string the layout view that wraps each rendered view; default nil: none
 ---@field helpers? table functions and values that the views can use; default nil: none
----@field stream_request_body? boolean accepted, not read by the application yet; default nil
+---@field stream_request_body? boolean lets handlers read the body as it arrives with `c:body_reader()`, in pieces, instead of whole with `c:body()`; the body limit and the read timeouts still hold; default nil: false
 
 --- Returns a new application.
 ---
 --- The options set its behavior: its name, its routing (`strict_routing`,
---- `case_sensitive`), the allowed `methods`, the `body_limit` (4 MiB by
---- default), the `secret` and the rest.
+--- `case_sensitive`), the accepted `methods`, whether it sends a `Server`
+--- header (`server_header`), the `body_limit` (4 MiB by default),
+--- `stream_request_body` and the rest.
+---
+--- The keys that a middleware needs, such as the one of `mw.flash`,
+--- `mw.encrypt_cookie` or `mw.jwt`, are options of that middleware: the
+--- application keeps no secret of its own.
 ---
 --- # Examples
 ---
@@ -1228,14 +1274,55 @@ local APP = {
 --- app:test({method = "GET", path = "/"}).body_text --> "hello, luna"
 --- ```
 ---
+--- An application can name itself in a `Server` header (off by default), take
+--- only some methods (others get 501), and let its handlers stream the body of
+--- a request (see `c:body_reader()`):
+---
+--- ```lua
+--- local server = require("@std.http.server")
+--- local app = server.app({
+---   name = "notes",
+---   server_header = true,
+---   methods = {"GET", "HEAD", "OPTIONS", "POST"},
+---   stream_request_body = true,
+--- })
+--- app:get("/", function(c) return c:text("ok") end)
+--- app:test({method = "GET", path = "/"}).headers.server --> "notes"
+--- app:test({method = "DELETE", path = "/"}).status --> 501
+--- ```
+---
 --- ```lua no-run
 --- local app = require("@std.http.server").app()
 --- assert(app:listen(":8080"))
 --- ```
+---
+--- # Raises
+---
+--- Raises on an option it does not know (`secret` is not one), or one of the
+--- wrong kind.
 ---@param opts? std.http.server.app_options the application's options, such as `body_limit`
 ---@return std.http.app app the new application
 function M.app(opts)
   opts = options.check(opts, APP, "server.app")
+  for _, key in ipairs({ "server_header", "strict_routing", "case_sensitive", "stream_request_body" }) do
+    if opts[key] ~= nil and type(opts[key]) ~= "boolean" then bad("server.app", ("%s: a boolean expected"):format(key)) end
+  end
+  if opts.name ~= nil and (type(opts.name) ~= "string" or opts.name == "" or opts.name:find("[%z\1-\31\127]")) then
+    bad("server.app", "name: a text without control characters expected")
+  end
+  local accepts
+  if opts.methods ~= nil then
+    if type(opts.methods) ~= "table" or #opts.methods == 0 then
+      bad("server.app", "methods: a list of upper-case method names expected")
+    end
+    accepts = {}
+    for _, m in ipairs(opts.methods) do
+      if type(m) ~= "string" or not m:match("^%u+$") then
+        bad("server.app", ("methods: %q is not an upper-case method name"):format(tostring(m)))
+      end
+      accepts[m] = true
+    end
+  end
   local app = setmetatable({
     router = router.new({
       strict_routing = opts.strict_routing,
@@ -1247,6 +1334,9 @@ function M.app(opts)
     state = {},
     opts = opts,
     mounts = {},
+    accepts = accepts,
+    extra = {},
+    server_value = opts.server_header and (opts.name or "luna") or nil,
     body_limit = opts.body_limit and options.size(opts.body_limit, "body_limit", "server.app")
       or 4 * 1024 * 1024,
   }, App)

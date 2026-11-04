@@ -44,6 +44,47 @@ res.status --> 201
 res:json().name --> "Ana"
 ```
 
+## Read a large body as it arrives
+
+`c:body` reads the whole body before it returns, which is right for a form or a JSON document. An upload that you want to check, count or write to disk piece by piece needs `stream_request_body = true` in the application's options. Then `c:body_reader` gives you `read(n)`, which returns up to `n` bytes as they arrive and `nil` at the end:
+
+```lua
+local http = require("@std.http")
+local server = require("@std.http.server")
+local app = server.app({ stream_request_body = true })
+
+app:post("/upload", function(c)
+  local body = c:body_reader()
+  -- The first bytes decide. A refused upload is not read any further.
+  if body:read(4) ~= "PK\3\4" then return http.error.unsupported_media_type("a zip file expected") end
+  local size = 4
+  local piece = body:read()
+  while piece do
+    size = size + #piece
+    piece = body:read()
+  end
+  return c:text("received " .. size .. " bytes")
+end)
+
+app:test({ method = "POST", path = "/upload", body = "PK\3\4 and more" }):text() --> "received 13 bytes"
+app:test({ method = "POST", path = "/upload", body = "plain text" }).status --> 415
+```
+
+The limits still hold while the body streams. The server answers `413` when the body goes past the application's `body_limit` (4 MiB by default; raise `limits.body_bytes` in `listen` for bigger uploads), and `408` when the client stops sending. A body is read once: after `c:body_reader`, `c:body`, `c:form` and `c:bind` raise an error.
+
+## Choose the methods and the Server header
+
+An application takes the standard methods (not `TRACE`) and answers `501` to any other. Pass `methods` to take fewer: the list is the whole set, so it names `HEAD` and `OPTIONS` if you want them. The `Server` header is off by default; `server_header = true` sends the application's `name`:
+
+```lua
+local server = require("@std.http.server")
+local app = server.app({ name = "notes", server_header = true, methods = { "GET", "HEAD", "OPTIONS" } })
+app:get("/", function(c) return c:text("ok") end)
+
+app:test({ method = "GET", path = "/" }).headers.server --> "notes"
+app:test({ method = "DELETE", path = "/" }).status --> 501
+```
+
 ## Read query values
 
 `c:query` reads a value of the query string, and `c:query_int` reads it as a whole number. A default applies when the value is missing:
@@ -126,6 +167,7 @@ Open `http://127.0.0.1:8080/` in a browser, or run `curl` against it. Stop the p
 ## What can go wrong
 
 - A port that another program uses makes `listen` fail. Choose another port, or stop the program that uses it.
+- An application has no secret of its own. A middleware that needs a key, such as `mw.flash` or `mw.encrypt_cookie`, takes it as its own option.
 - A request body that is not JSON makes `c:json_body` raise an error. The server answers `400` with a message that says the body is not JSON. Check the body with [`@std.schema`] before you use it.
 
 ## See also

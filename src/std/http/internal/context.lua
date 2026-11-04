@@ -519,65 +519,99 @@ local function body_limit(self)
   return limit
 end
 
--- Gives each piece of the body to `take(piece)` as it arrives (within the
--- limits and one deadline), or raises an HTTP error; once per request.
-local function each_piece(self, take)
-  if self._body_read then error("http: the request's body was already read", 0) end
+-- The least rate a streamed body must arrive at (bytes per second), as
+-- serve.lua holds a client that reads a file: the wait for a body that the
+-- handler pulls piece by piece grows with what arrived.
+local MIN_RATE = 8192
+
+-- Starts reading the request's body (once per request) and returns `pull`,
+-- a function that gives its next piece, or nil at its end, within the
+-- limits, or raises an HTTP error (the same error again after a failure).
+-- Nothing is read until the first pull: the body is pulled from the
+-- connection (HTTP/1.1) or from the stream, whose window opens as the
+-- pieces are taken (HTTP/2), so a slow handler holds the sender back.
+--
+-- With `streaming` the wait for the peer has a budget of the read timeout
+-- plus the time a client at the least rate needs for what arrived, and only
+-- the waiting counts, not the handler's own work between pulls; else one
+-- deadline bounds the whole body (review: a fresh one per piece let a
+-- client trickle a byte at a time for weeks).
+local function body_puller(self, streaming)
+  if self._body_read then error("http: the request's body was already read or is streamed", 0) end
   self._body_read = true
   local request, reader = self.request, self._info.reader
   local limit = body_limit(self)
   local length = request.content_length
-  if length and length > limit then
-    error(http.error.content_too_large(("a body larger than %d bytes"):format(limit)), 0)
+  local function too_large()
+    return http.error.content_too_large(("a body larger than %d bytes"):format(limit))
   end
-  local size = 0
-  if reader and reader.in_body then
+  if length and length > limit then error(too_large(), 0) end
+  local active = reader and reader.in_body
+  local settings = self._info.settings
+  local read_timeout = settings and settings.timeouts.read or 30
+  local deadline = time.monotonic() + read_timeout
+  local decoder = self._decoder
+  local size, waited, ended = 0, 0, false
+  local failure = nil
+  local function fail(err)
+    failure = err
+    error(err, 0)
+  end
+  return function()
+    if failure then error(failure, 0) end
+    if ended or not active then return nil end
     if not self._continued and request.version == "1.1"
       and (request.headers.expect or ""):lower() == "100-continue" then
       self._continued = true
       local conn = self._info.conn
-      if conn then conn:write("HTTP/1.1 100 Continue\r\n\r\n", { timeout = self._info.settings.timeouts.write }) end
+      if conn then conn:write("HTTP/1.1 100 Continue\r\n\r\n", { timeout = settings.timeouts.write }) end
     end
-    -- One deadline for the whole body (review: a fresh one per piece let
-    -- a client trickle a byte at a time for weeks).
-    local deadline = time.monotonic() + (self._info.settings and self._info.settings.timeouts.read or 30)
-    local decoder = self._decoder
     while true do
-      local left = deadline - time.monotonic()
-      if left <= 0 then error(http.error.request_timeout(), 0) end
+      local left, started
+      if streaming then
+        left, started = read_timeout + size / MIN_RATE - waited, time.monotonic()
+      else
+        left = deadline - time.monotonic()
+      end
+      if left <= 0 then fail(http.error.request_timeout()) end
       local piece, message, code = reader:body(left)
+      if started then waited = waited + (time.monotonic() - started) end
       if not piece then
         if message then
-          if code == "timeout" then error(http.error.request_timeout(), 0) end
-          error(http.error.bad_request("the body could not be read: " .. tostring(message)), 0)
+          if code == "timeout" then fail(http.error.request_timeout()) end
+          fail(http.error.bad_request("the body could not be read: " .. tostring(message)))
         end
-        if decoder then
-          piece, message, code = decoder:finish()
-          decoder = nil
-          if not piece then
-            if code == "too_long" then
-              error(http.error.content_too_large(("a body larger than %d bytes"):format(limit)),
-                0)
-            end
-            error(http.error.bad_request("the body could not be decoded: " .. tostring(message)), 0)
-          end
-          if piece == "" then break end
-        else
-          break
+        ended = true
+        if not decoder then return nil end
+        piece, message, code = decoder:finish()
+        decoder = nil
+        if not piece then
+          if code == "too_long" then fail(too_large()) end
+          fail(http.error.bad_request("the body could not be decoded: " .. tostring(message)))
         end
+        if piece == "" then return nil end
       elseif decoder then
         piece, message, code = decoder:write(piece)
         if not piece then
-          if code == "too_long" then error(http.error.content_too_large(("a body larger than %d bytes"):format(limit)), 0) end
-          error(http.error.bad_request("the body could not be decoded: " .. tostring(message)), 0)
+          if code == "too_long" then fail(too_large()) end
+          fail(http.error.bad_request("the body could not be decoded: " .. tostring(message)))
         end
       end
       size = size + #piece
-      if size > limit then
-        error(http.error.content_too_large(("a body larger than %d bytes"):format(limit)), 0)
-      end
-      take(piece)
+      if size > limit then fail(too_large()) end
+      if piece ~= "" then return piece end
     end
+  end
+end
+
+-- Gives each piece of the body to `take(piece)` as it arrives (within the
+-- limits and one deadline), or raises an HTTP error; once per request.
+local function each_piece(self, take)
+  local pull = body_puller(self, false)
+  local piece = pull()
+  while piece do
+    take(piece)
+    piece = pull()
   end
 end
 
@@ -599,6 +633,146 @@ function Context:body()
     self._body_text = text
   end
   return text
+end
+
+---The body, piece by piece, read from the peer as the handler asks for it.
+---See `c:body_reader()`.
+---@class std.http.body_reader
+---@field package _pull fun(): string? the next piece, or nil at the end
+---@field package _rest string? what a `read` left of its last piece
+---@field package _from integer where that rest starts
+local BodyReader = {}
+BodyReader.__index = BodyReader
+
+---Returns up to `n` bytes of the body: what has arrived, waiting for at least
+---one byte. It returns `nil` at the end of the body.
+---
+---A body that is too large, late or malformed raises the HTTP error that
+---`c:body()` raises (413, 408, 400), so the application's `on_error` answers.
+---
+---# Examples
+---
+---```lua
+---local server = require("@std.http.server")
+---local app = server.app({stream_request_body = true})
+---app:post("/count", function(c)
+---  local body, n = c:body_reader(), 0
+---  local piece = body:read(4)
+---  while piece do
+---    n = n + #piece
+---    piece = body:read(4)
+---  end
+---  return c:text(tostring(n))
+---end)
+---app:test({method = "POST", path = "/count", body = "0123456789"}).body_text --> "10"
+---```
+---@param n? integer the most bytes to return; default 65536
+---@return string? piece the bytes, or `nil` at the end of the body
+function BodyReader:read(n)
+  n = n or 65536
+  if type(n) ~= "number" or n < 1 or n % 1 ~= 0 then
+    error("bad argument #1 to 'read' (a positive whole number expected)", 2)
+  end
+  local rest = self._rest
+  if not rest then
+    rest = self._pull()
+    if not rest then return nil end
+    self._from = 1
+  end
+  local from = self._from
+  if #rest - from < n then
+    self._rest = nil
+    return from == 1 and rest or rest:sub(from)
+  end
+  self._from = from + n
+  self._rest = rest
+  return rest:sub(from, from + n - 1)
+end
+
+---Returns an iterator over the pieces of the body, as they arrive.
+---
+---The iterator raises the HTTP error of `c:body()` when the body cannot be
+---read, and it ends at the end of the body. In a task, call it by hand: Lua 5.1
+---cannot wait inside a `for` iterator.
+---
+---# Examples
+---
+---```lua
+---local server = require("@std.http.server")
+---local app = server.app({stream_request_body = true})
+---app:post("/upper", function(c)
+---  local out = {}
+---  local chunks = c:body_reader():chunks()
+---  local piece = chunks()
+---  while piece do
+---    out[#out + 1] = piece:upper()
+---    piece = chunks()
+---  end
+---  return c:text(table.concat(out))
+---end)
+---app:test({method = "POST", path = "/upper", body = "streamed"}).body_text --> "STREAMED"
+---```
+---@return fun(): string? next a function that returns the next piece, or `nil` at the end
+function BodyReader:chunks()
+  return function()
+    local rest = self._rest
+    if rest then
+      self._rest = nil
+      return self._from == 1 and rest or rest:sub(self._from)
+    end
+    return self._pull()
+  end
+end
+
+---The request's body as a stream, for an application made with
+---`stream_request_body = true`.
+---
+---Nothing is read before the handler asks: `read` and `chunks` take the body
+---from the connection (or the HTTP/2 stream, whose window opens as the pieces
+---are taken) while it arrives, so a body of any size never needs to be in memory.
+---The limits hold as it streams: the body limit (413, also by `Content-Length`
+---before anything is read, and `mw.body_limit`'s lower one), and a peer that
+---sends below 8 KiB/s after the read timeout is a 408. `Expect: 100-continue` is
+---answered at the first read. Once the body is streamed, `c:body()`, `c:form()`
+---and `c:bind()` raise: a body is read once, whole or in pieces.
+---
+---# Examples
+---
+---```lua
+---local http = require("@std.http")
+---local server = require("@std.http.server")
+---local app = server.app({stream_request_body = true})
+---app:post("/upload", function(c)
+---  local body = c:body_reader()
+---  -- The first bytes decide; the rest of a refused upload is never read.
+---  if body:read(4) ~= "PK\3\4" then return http.error.unsupported_media_type("a zip file expected") end
+---  local size = 4
+---  local piece = body:read()
+---  while piece do
+---    size = size + #piece
+---    piece = body:read()
+---  end
+---  return c:text(tostring(size))
+---end)
+---app:test({method = "POST", path = "/upload", body = "PK\3\4 and more"}).body_text --> "13"
+---app:test({method = "POST", path = "/upload", body = "not a zip"}).status --> 415
+---```
+---
+---# Errors
+---
+---Raises if the application was not made with `stream_request_body = true`, or
+---if the body was already read whole.
+---@return std.http.body_reader reader the body, with `read(n)` and `chunks()`
+function Context:body_reader()
+  if not self.app.opts.stream_request_body then
+    error("http: c:body_reader needs server.app({stream_request_body = true})", 2)
+  end
+  local reader = self._body_reader
+  if not reader then
+    reader = setmetatable({ _pull = body_puller(self, true), _from = 1 }, BodyReader)
+    self._body_reader = reader
+  end
+  return reader
 end
 
 ---The body decoded as JSON (a 400 if it is not JSON).

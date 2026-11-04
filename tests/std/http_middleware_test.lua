@@ -441,6 +441,26 @@ test.describe("content", function()
     test.eq(app:test({ method = "POST", path = "/", body = "x", headers = unknown }).status, 415)
   end)
 
+  test("decompress with a streamed body: the pieces are decoded, within the body limit", function()
+    local app = server.app({ body_limit = "1KB", stream_request_body = true })
+    app:use(mw.decompress())
+    app:post("/", function(c)
+      local body, size = c:body_reader(), 0
+      local piece = body:read(100)
+      while piece do
+        size = size + #piece
+        piece = body:read(100)
+      end
+      return c:text(tostring(size))
+    end)
+    local headers = { ["Content-Encoding"] = "gzip" }
+    test.eq(app:test({ method = "POST", path = "/", body = gzip.compress(("a"):rep(500)), headers = headers }):body(),
+      "500")
+    test.eq(app:test({ method = "POST", path = "/", body = gzip.compress(("a"):rep(5000)), headers = headers }).status,
+      413)
+    test.eq(app:test({ method = "POST", path = "/", body = "not gzip", headers = headers }).status, 400)
+  end)
+
   test("static: files from a directory, an index, no way out of the root, dotfiles hidden", function()
     local root = assert(fs.temp_dir())
     assert(fs.mkdir(root .. "/public/docs", { parents = true }))

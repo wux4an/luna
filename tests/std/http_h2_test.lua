@@ -40,9 +40,19 @@ local BIG = ("0123456789abcdef"):rep(64 * 1024) -- 1 MiB
 assert(fs.write(DIR .. "/big.bin", BIG))
 
 local function the_app()
-  local app = server.app()
+  local app = server.app({ stream_request_body = true })
   app:get("/", function(c) return c:json({ protocol = c:protocol(), host = c:hostname() }) end)
   app:post("/echo", function(c) return c:text(c:body()) end)
+  app:post("/pieces", function(c)
+    local body, size, pieces, digest = c:body_reader(), 0, 0, {}
+    local piece = body:read(100000)
+    while piece do
+      size, pieces = size + #piece, pieces + 1
+      digest[#digest + 1] = piece:sub(1, 1)
+      piece = body:read(100000)
+    end
+    return c:json({ size = size, pieces = pieces, first = digest[1] })
+  end)
   app:get("/big", function(c) return c:send_file(DIR .. "/big.bin") end)
   app:get("/stream", function(c)
     return c:stream(function(write) for i = 1, 3 do write(("part %d;"):format(i)) end end)
@@ -103,6 +113,50 @@ test("the same answers over every protocol", function()
     test.eq({ res:body(), res.headers["content-length"] }, { "", tostring(#BIG) }, way.name)
     c:close()
   end
+end)
+
+test("a streamed request body arrives in pieces over every protocol, within the body limit", function()
+  for _, way in ipairs(ways()) do
+    local c, base = way.client, way.base
+    local res = assert(c:fetch(base .. "/pieces", { method = "POST", body = BIG }))
+    local got = assert(res:json())
+    test.eq({ got.size, got.first, got.pieces > 1 }, { #BIG, "0", true }, way.name)
+    test.eq(assert(c:fetch(base .. "/pieces", { method = "POST", body = "" })):json().size, 0, way.name)
+    -- a body from a source (no length: chunked on HTTP/1.1, DATA frames on HTTP/2)
+    local parts, i = { ("a"):rep(70000), ("b"):rep(70000) }, 0
+    res = assert(c:fetch(base .. "/pieces", {
+      method = "POST",
+      body = function()
+        i = i + 1
+        return parts[i]
+      end,
+    }))
+    test.eq(assert(res:json()).size, 140000, way.name)
+    c:close()
+  end
+  -- past the limit, the handler is answered with a 413 after it took what came before
+  local app = server.app({ body_limit = "200KB", stream_request_body = true })
+  local seen = 0
+  app:post("/", function(c)
+    local body = c:body_reader()
+    seen = 0
+    local piece = body:read()
+    while piece do
+      seen = seen + #piece
+      piece = body:read()
+    end
+    return c:text(tostring(seen))
+  end)
+  local secure = start(app, { http2 = "h2c" })
+  local c = client.new({ http2 = "h2c" })
+  local base = ("http://127.0.0.1:%d/"):format(secure)
+  test.eq(assert(c:fetch(base, { method = "POST", body = BIG:sub(1, 200 * 1024) })):body(), tostring(200 * 1024))
+  local res = assert(c:fetch(base, { method = "POST", body = BIG }))
+  test.eq(res.status, 413)
+  assert(seen <= 200 * 1024, "the handler never saw more than the limit")
+  -- the connection still serves other streams
+  test.eq(assert(c:fetch(base, { method = "POST", body = "ok" })):body(), "2")
+  c:close()
 end)
 
 test("many requests at once share one HTTP/2 connection", function()

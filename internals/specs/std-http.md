@@ -291,8 +291,9 @@ c:form_files("photos")                           -- every file of a field
 never a table of the application's own), returns the value or raises a
 422 whose details list every `{path, message}`; unknown fields are
 dropped, or are errors with `strict = true` in the schema. With
-`server.app({stream_request_body = true})` the body is not read before the
-handler: `c:body_reader()` gives `read(n)` and `chunks()`.
+`server.app({stream_request_body = true})` a handler can take the body in
+pieces as it arrives: `c:body_reader()` gives `read(n)` and `chunks()`
+(decision 43).
 
 **Responses** are values: a handler returns one.
 
@@ -324,8 +325,8 @@ return c:drop()                                         -- close without answeri
 A handler that returns nothing, and has not started a stream, is a bug:
 a 500, and the log says which route (decision 11).
 
-**Redirects with flash messages** (the app's `secret` keeps them in an
-encrypted cookie):
+**Redirects with flash messages** (`mw.flash`'s key keeps them in an
+encrypted cookie; the application has no secret of its own, decision 44):
 
 ```lua
 return c:redirect():route("user.show", {id = 7})
@@ -371,16 +372,15 @@ every default is the safe one (e.g. `cors` allows no origin until told).
 
 ```lua
 local app = server.app({
-    name = "notes",                   -- the banner; the Server header only with server_header = true
-    server_header = false,
+    name = "notes",                   -- the banner, and the Server header's value (default "luna") with server_header = true
+    server_header = false,            -- Server: <name> on the application's answers (decision 45)
     strict_routing = false, case_sensitive = false,
-    methods = nil,                    -- accepted methods (others: 501); nil = the standard ones, TRACE off
+    methods = nil,                    -- accepted methods (others: 501); nil = the standard ones, TRACE off (decision 46)
     body_limit = "4MB",               -- 413 past it
-    secret = nil,                     -- 32+ random bytes: flash, with_input, encrypt_cookie, session cookies
     views = "views",                  -- c:render: a directory, or an @std.embed file system
     layout = nil,                     -- the default layout of c:render
     helpers = {},                     -- names visible in every view
-    stream_request_body = false,
+    stream_request_body = false,     -- c:body_reader(): the body in pieces (decision 43)
 })
 
 app:on("route", function(route) end)          -- each route added (OpenAPI, docs)
@@ -532,7 +532,7 @@ several values). Names and values with CR, LF or NUL raise.
 ```lua
 server.app({
     name = nil, server_header = false, strict_routing = false, case_sensitive = false,
-    methods = nil, body_limit = "4MB", secret = nil, views = "views", layout = nil, helpers = {},
+    methods = nil, body_limit = "4MB", views = "views", layout = nil, helpers = {},
     stream_request_body = false,
 })
 
@@ -596,7 +596,7 @@ client.new({
 - Response headers are generated, never copied from input: CR, LF and
   NUL in a header name or value raise in the handler (response
   splitting).
-- `Date` on every response; `Server` only when asked.
+- `Date` on every response; `Server` only when asked (`server_header`, decision 45).
 
 ### HTTP/2
 
@@ -1180,6 +1180,73 @@ Proposed here:
       6 MB of memory. The goal of 10,000 is not reached: the rest is the
       interpreter (Lua 5.1, no JIT) running the parser's head, the
       context, the router and the response for each request.
+
+Application options that were accepted and not read (2026-11-03):
+
+43. `stream_request_body`, as built. The body was never read before the
+    handler (HTTP/1.1 pulls it from the connection and HTTP/2 from the
+    stream, whose window opens as pieces are taken), so the option does
+    not change when bytes are read: it lets a handler take them in
+    pieces. `c:body_reader()` (idempotent) returns `read(n)` (at most `n`
+    bytes, default 64 KiB, waiting for at least one; `nil` at the end) and
+    `chunks()` (an iterator of the arrival's pieces; called by hand inside
+    a task, as the client's); both share what a `read` left over. Without
+    the option it raises, like `c:flash` without `mw.flash`; after
+    `c:body()`, `c:form()` or `c:bind()` it raises too (a body is read once,
+    whole or in pieces), and those raise after it. One pull function
+    serves `c:body()` and the reader, so the limits are the same code:
+    `Content-Length` over the limit is a 413 when the reader is made,
+    what arrives past it (chunked, decompressed by `mw.decompress`) a
+    413 after the pieces before it were given, `mw.body_limit` lowers it,
+    errors are the HTTP errors `c:body()` raises (413, 408, 400) and a
+    failed reader raises the same error again. `Expect: 100-continue` is
+    answered at the first read. The wait for the peer is not one
+    deadline for the whole body (a long upload would never fit it): its
+    budget is the read timeout plus the time a peer sending 8 KiB/s needs
+    for what arrived, and only the time spent waiting counts, not the
+    handler's work between reads, so a trickling client is a 408 and a slow
+    handler is not. The listener's `limits.body_bytes` (4 MiB) still
+    bounds the total: bigger uploads raise it. `c:body()` keeps its
+    single deadline. `app:test` streams too (its request is one piece
+    from the in-memory connection). Over HTTP/2 a slow handler holds the
+    sender back through the flow-control window; the limit's 413 leaves the
+    connection and its other streams alone.
+44. `secret` is removed from the application's options (it was accepted
+    and never read). The keys already have owners: `mw.flash` (and so
+    `redirect():with`, `with_input`), `mw.encrypt_cookie`, `mw.jwt` and the
+    `session` stores take their own `secret` or `key`, with checks of
+    their length, and the middlewares are where @std.crypto comes in
+    (decisions 29 and 32): an application-wide secret would have to be
+    read by each of them, tie the app to the crypto module a plain server
+    does not carry, and share one key between uses (flash and encrypted
+    cookies seal with the same AEAD) that should not share it. The
+    sessions keep ids, not signed cookies, so they need no key at all.
+    One place per key; an option that would look like it encrypts and does
+    not is the worst case, so `server.app({secret = …})` now raises
+    "unknown option 'secret'".
+45. `server_header` and `name`: with `server_header = true` every answer of
+    the application carries `Server: <name>` (`"luna"` when the app has no
+    name), unless the handler or a middleware set a `Server` of its own;
+    without it, no `Server` header at all (the default).
+    It is the application's answer, so it also covers 404, 405, errors,
+    the 421 of virtual hosts and `app:test`, over HTTP/1.1 and HTTP/2; the
+    bare refusals that never reach the application (414, 431, a
+    malformed request) have none. `name` is validated (a text without
+    control characters: it goes into a header).
+46. `methods`: the request method is checked after the host is chosen and
+    before any middleware (including `pre`), so a refused method is nobody's
+    business but the server's: 501 Not Implemented (RFC 9110 §15.6.2),
+    answered like any HTTP error (JSON or text) and counted by no
+    logger. A list is the whole set (upper-case tokens, as `app:add`'s):
+    `{"GET", "POST"}` refuses HEAD and OPTIONS too, so a list names them if
+    wanted. `nil` is GET, HEAD, POST, PUT, PATCH, DELETE, CONNECT and
+    OPTIONS (the registry's, TRACE out: an echo of the request, which
+    leaks what proxies add to it) plus any method a route was added for
+    with `app:add` (also in groups and in apps mounted under it), so
+    WebDAV-style methods work without a list; `app:all` covers the
+    standard ones only. llhttp still answers 400 to a method that is no
+    token. The method of a mounted app is checked by the application
+    that was reached first (a host's, then the parent).
 
 ## Open questions
 
