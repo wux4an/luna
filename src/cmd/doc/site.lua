@@ -577,7 +577,8 @@ function site.build(m, opts)
 
   -- A page per module.
   for _, mod in ipairs(m.modules) do
-    local cards, toc, groups = {}, {}, {}
+    -- The contents follow the page: the groups' tables, then the cards.
+    local cards, toc, groups, card_toc = {}, {}, {}, {}
     local function group(id, title, items)
       local list = rows(items, mod.name)
       if #list == 0 then return end
@@ -586,7 +587,7 @@ function site.build(m, opts)
       for _, item in ipairs(items) do
         if visible(item) then
           cards[#cards + 1] = raw(card(item, mod.name))
-          toc[#toc + 1] = { href = "#" .. item.path, text = shown(item.path), mono = true }
+          card_toc[#card_toc + 1] = { href = "#" .. item.path, text = shown(item.path), mono = true }
         end
       end
     end
@@ -675,12 +676,14 @@ function site.build(m, opts)
         cards = cards,
       },
     })
+    for _, entry in ipairs(card_toc) do toc[#toc + 1] = entry end
     files[site.file_of(mod.name)] = page(mod.name, mod.name, mod.name, body, toc)
   end
 
   -- A page per type.
   for _, ty in ipairs(m.types) do
-    local cards, toc, groups = {}, {}, {}
+    -- The contents follow the page: the groups' tables, then the cards.
+    local cards, toc, groups, card_toc = {}, {}, {}, {}
     local function group(id, title, items, with_cards)
       local list = rows(items, ty.name, not with_cards and function() return "#" .. id end or nil)
       if #list == 0 then return end
@@ -689,7 +692,7 @@ function site.build(m, opts)
       for _, item in ipairs(with_cards and items or {}) do
         if visible(item) then
           cards[#cards + 1] = raw(card(item, ty.name))
-          toc[#toc + 1] = { href = "#" .. item.path, text = shown(item.path), mono = true }
+          card_toc[#card_toc + 1] = { href = "#" .. item.path, text = shown(item.path), mono = true }
         end
       end
     end
@@ -741,6 +744,7 @@ function site.build(m, opts)
         cards = cards,
       },
     })
+    for _, entry in ipairs(card_toc) do toc[#toc + 1] = entry end
     files[site.file_of(ty.name)] = page(shown(ty.name), ty.name, ty.module, body, toc)
   end
 

@@ -246,3 +246,5 @@ mark.hl { background: var(--warn-border); color: inherit; border-radius: 2px; }
   a { color: inherit; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
+/* A heading reached by its link stops below the sticky header */
+[id] { scroll-margin-top: 72px; }

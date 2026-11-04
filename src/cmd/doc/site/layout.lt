@@ -15,6 +15,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="luna doc">
+<script>
+// Served under any path (/docs, /docs/, //docs//): a directory's URL ends
+// with one slash, so the page's relative links resolve under it.
+(function (l) {
+  var p = l.pathname.replace(/\/{2,}/g, "/");
+  if (l.protocol !== "file:" && !/\/$/.test(p) && !/\.[^\/]*$/.test(p)) p += "/";
+  if (p !== l.pathname) l.replace(p + l.search + l.hash);
+})(location);
+</script>
 <title><%= title %></title>
 <link rel="stylesheet" href="<%= base %>_luna/site.css">
 <% if site.css then -%>
