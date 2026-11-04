@@ -261,3 +261,10 @@ a code, a .mono { color: var(--accent); }
   box-shadow: inset 0 0 0 1px var(--border); }
 .doc a:hover code, .lede a:hover code, td a:hover code, .card a:hover code {
   text-decoration-color: var(--accent); background: var(--border); }
+/* Inline code is never cut across two lines; on a phone a long one may
+   wrap, each piece keeping its box */
+.doc p code, .doc li code, .lede code { white-space: nowrap; }
+@media (max-width: 760px) {
+  .doc p code, .doc li code, .lede code { white-space: normal; -webkit-box-decoration-break: clone;
+    box-decoration-break: clone; }
+}
