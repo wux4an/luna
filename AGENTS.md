@@ -1009,3 +1009,17 @@ build report are done (internals/specs/build-project.md).
   mirrored by xmake into `lib/luna/doc/`; the search index and the
   inventory are JavaScript loaded by `<script>`, so a site works from
   `file://`. The Lua colours are Lite XL's default theme.
+  The interface is luna's eight greys (`#0d0d0d` to `#f3f3f3`) with one
+  colour for links; a project changes them in `[doc.theme]` and
+  `[doc.theme.dark]` of Luna.toml (`luna.cmd.doc.theme`), never in CSS.
+  Every link of a site is relative, so it works under any path (`/docs`).
+- @std's docs follow internals/writing.md. A native object's method,
+  declared only as `---@field name fun(self: …)`, gets its docs and
+  examples in the `---` prose right above that `---@field` line. An
+  options table is a `---@class <module>.<function>_options` with a
+  `---@field` per option and its default, never an inline `{a?: T}`;
+  its callbacks count as options, not as functions that need examples.
+  `luna doc @std --coverage` stays at 100 % docs and 100 % examples.
+- Guides link each other by relative `.md` paths (`../start/hello.md`):
+  luna doc turns them into the site's pages, and they work on GitHub.
+  User docs are `docs/`, developer docs `internals/`.
