@@ -254,3 +254,10 @@ mark.hl { background: var(--warn-border); color: inherit; border-radius: 2px; }
 .doc a:hover, .lede a:hover { text-decoration-color: var(--accent); }
 /* Headings in luna's brightest grey */
 h1, h2, h3, .doc h2, .doc h3 { color: var(--accent); }
+/* A link to a name of the docs: its code is the link's, underlined */
+a code, a .mono { color: var(--accent); }
+.doc a code, .lede a code, td a code, .card a code {
+  text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px;
+  box-shadow: inset 0 0 0 1px var(--border); }
+.doc a:hover code, .lede a:hover code, td a:hover code, .card a:hover code {
+  text-decoration-color: var(--accent); background: var(--border); }
