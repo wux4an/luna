@@ -53,4 +53,34 @@ function terminal.show(name, opts)
   }), "E0711"
 end
 
+---Writes everything the model `m` documents to `out` (`luna doc <file>…`):
+---each module with its items in full, then each type with its methods.
+---False when it documents nothing.
+---@param m table
+---@param opts {out: table}
+---@return boolean ok
+function terminal.show_files(m, opts)
+  local function visible(item) return not item.private or m.private end
+  local parts = {}
+  for _, mod in ipairs(m.modules) do
+    parts[#parts + 1] = md.module(mod, m)
+    for _, list in ipairs({ mod.functions, mod.values, mod.metamethods }) do
+      for _, item in ipairs(list) do
+        if visible(item) then parts[#parts + 1] = md.item(item, nil, 2, m.root) end
+      end
+    end
+  end
+  for _, ty in ipairs(m.types) do
+    parts[#parts + 1] = md.type(ty)
+    for _, list in ipairs({ ty.methods, ty.metamethods }) do
+      for _, item in ipairs(list) do
+        if visible(item) then parts[#parts + 1] = md.item(item, nil, 2, m.root) end
+      end
+    end
+  end
+  if #parts == 0 then return false end
+  write(opts.out, table.concat(parts, "\n"))
+  return true
+end
+
 return terminal

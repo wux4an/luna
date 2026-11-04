@@ -1034,3 +1034,30 @@ build report are done (internals/specs/build-project.md).
   page needs its path given to `page(path, …)`, which builds the switcher
   from it. A new message of the site goes in `labels` and in the six
   catalogs; a page that is not in every language breaks the switcher.
+- `luna fmt` and `luna lint` without paths work on the project only:
+  they need a `Luna.toml` here or above, and outside one they fail at
+  once with E0904 and E0612, before LuaLS starts (`luna lint --list` and
+  `luna fmt -` need none). The repo root has no `Luna.toml`, so a test
+  or script that runs them from the root, or from a temporary tree
+  without one, passes explicit paths (`.`, files). `luna lsp` is not
+  affected.
+- `luna doc`'s arguments: `@std` is @std's reference alone, `@luna`
+  luna's whole documentation (docs/'s guides and that reference; with
+  `-o` the sites go to `<out>/std` and `<out>/luna`), and @std's names
+  are written `@std.fs.read` everywhere (a bare `fs.read` is only a
+  convenience inside a project). A name, `luna doc` alone, `--serve`,
+  `--format`, `--coverage` and `--annotate` need a `Luna.toml`: E0715 at
+  once, before LuaLS (`--check`/`--fix` keep E0712). Files, `@std`,
+  `@luna` and `@std.<name>` work anywhere.
+- `luna doc a.lua b.lua` (an existing file or a name ending in `.lua`;
+  E0716 when missing, E0717 for files and a name together) is the whole
+  project's model cut to those files (`model.build{files}`,
+  `model.restrict`), so links to other modules still resolve; without a
+  project the workspace is the files' common directory, and LuaLS reads
+  all of it. Their `--check` is the hidden `luna test --doc-files`.
+  `luna doc @std --check` still runs `luna test --doc-std` (@std's and
+  docs/'s examples); only `@luna --check` checks the guides'
+  translations and no-run blocks.
+- i18n's width check ignores `{placeholders}` and reports one catalog
+  line per run; the build suite reads the catalogs embedded in luna, so
+  rebuild before running it again.

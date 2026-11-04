@@ -206,3 +206,11 @@ formatting.
    has no `root = true`; `codestyle-check` is luna fmt itself, not
    LuaLS's. A path of another project is formatted with the style of
    the project the command runs in (a known limit).
+8. Without paths, `luna fmt` works on the project and needs a
+   `Luna.toml` here or above (2026-11-04). Outside a project it fails
+   at once with E0904, before the formatter starts; there it works only
+   on what is named: files, directories (also what the shell's `*`
+   expands to) or `-` for stdin. Inside a project both forms work as
+   before. `luna lsp` is not affected (an editor opens any folder).
+   Before, no paths outside a project meant "the current directory",
+   which formatted whatever folder the command was run in.

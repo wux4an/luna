@@ -10,14 +10,15 @@ Documentation of Lua as good as rustdoc's: written next to the code,
 checked like code, and readable everywhere it is needed. `luna doc`
 turns a project's annotated Lua into:
 - a static site: linked types, search, guides, source;
-- an answer in the terminal (`luna doc fs.read`);
+- an answer in the terminal (`luna doc @std.fs.read`);
 - Markdown;
 - JSON.
 
 The examples in the comments are tests (`luna test` runs them), and
 documentation problems are lints with codes, which show in `luna lint`
-and in the editor. The same engine documents `@std` (`luna doc @std`),
-which becomes the reference of luna's own documentation site.
+and in the editor. The same engine documents `@std` (`luna doc @std`,
+its reference) and luna's own documentation (`luna doc @luna`: its guides
+and that reference).
 
 The prototype ran LuaLS's `--doc`, which lists classes and globals, and
 rendered that through Markdown into one page per class. Here the unit is
@@ -31,7 +32,9 @@ works from that one model.
 luna doc                        # the project's site, in dist/doc/ ([doc] output, -o)
 luna doc --serve [--port N]     # serve it, rebuild what changed on save, reload the page
 luna doc <name>                 # in the terminal: a module, a function, a type, a method
-luna doc @std [name]            # @std's reference: the site, or one name in the terminal
+luna doc @std                   # @std's reference alone: the modules and types, as a site
+luna doc @luna                  # luna's whole documentation: its guides and @std's reference
+luna doc <file>…                # those Lua files: in the terminal, or (-o, --serve) a site of only them
 luna doc --format md|json [-o dir|-]   # Markdown (one file per module) or the model as JSON
 luna doc --private              # also what is private (_name, ---@private, ---@package)
 luna doc --check                # lints and doctests only: nothing written (CI)
@@ -45,8 +48,11 @@ luna doc --annotate [paths]     # write the ---@param and ---@return lines LuaLS
   - `greet.hello` is a function or field;
   - `User:greeting` is a method;
   - `User` is a type;
-  - `@std.fs.read`, `fs.read` and `std.fs.read` are @std's (`fs.read`
-    when the project has no `fs`);
+  - `@std.fs.read` is @std's, and so is every name of @std written
+    with its prefix. `fs.read` and `std.fs.read` keep working in a
+    project (`fs.read` when it has no `fs`) as a convenience; luna's
+    docs, help and errors always show `@std.fs.read`, and only a
+    project's own names are written bare;
   - a name that is not found gives the nearest names
     (`did you mean greet.hello?`).
 
@@ -213,7 +219,7 @@ Pages:
   given as a local file or found in a dependency's directory. luna
   carries @std's inventory itself. As a result, a link to @std is
   checked offline (`broken-doc-link`), and it points to `[doc] std_url`
-  or to a local `luna doc @std` site.
+  or to a local `luna doc @std` (or `@luna`) site.
 
 **For readers that are programs.** Every page also exists as Markdown
 next to its HTML (`fs.html` and `fs.md`), with a "copy as Markdown"
@@ -526,12 +532,12 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
 ## Success criteria
 
 1. `luna doc @std` builds the reference of every @std module (60 of
-   them) with no `broken-doc-link`, in under 30 s, and every example of
+   them; `@luna` adds luna's guides) with no `broken-doc-link`, in under 30 s, and every example of
    @std passes as a doctest.
 2. On a project from `luna init`, `luna doc`'s site shows its modules,
    its README as the home page, and search finds `hello` by name and by
    `string -> string`.
-3. `luna doc fs.read` prints the signature, docs, errors and example of
+3. `luna doc @std.fs.read` prints the signature, docs, errors and example of
    `@std.fs`'s `read` in under 1 s, once the cache is warm.
 4. A doctest that fails makes `luna test` fail with the file and line of
    the comment.
@@ -541,7 +547,7 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
 
 1. Where @std's names point from a project's site by default. luna's
    published reference does not exist yet. Until it does, `std_url` is
-   empty: @std's names link to a local `luna doc @std` site when one is
+   empty: @std's names link to a local `luna doc @std` (or `@luna`) site when one is
    built next to it, else they are plain text with a title. Either way
    they are checked against the inventory luna carries. To confirm.
 2. Whether the editor (luna lsp) shows `doctest-failed`. Running every
@@ -598,7 +604,7 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
 2. Examples are doctests, run by `luna test` (the user).
 3. A module is what `require` returns (the user).
 4. @std is linked, and has a reference of its own, `luna doc @std` (the
-   user).
+   user); luna's whole documentation is `luna doc @luna` (decision 40).
 5. The design is the prototype's, refined (the user).
 6. The site has guides, source links, the index, and quality warnings
    as lints of a `doc` group (the user).
@@ -863,3 +869,62 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
       and `--doc-std` run its blocks as `doc: docs/x.es.md (block N)`; its
       code may differ from the original's. `luna doc <name>` and
       `--format md|json` are unchanged.
+40. What `luna doc` accepts (2026-11-04):
+    - **@std's names are written `@std.fs.read`** in every example,
+      help text and doc; `fs.read` and `std.fs.read` keep working in a
+      project as a convenience. Only a project's own names are bare
+      (`luna doc greet.hello`). The code's examples (E0711) follow.
+    - **`@luna` is luna's whole documentation**: its guides (docs/, in
+      luna's tree) and @std's reference, the site `luna doc @std` used
+      to build. **`luna doc @std` is @std's reference alone**: its home
+      lists the modules, with no guides. Both take `--serve`, `-o`
+      (the site goes to `<dir>/std` and `<dir>/luna`), `--check`,
+      `--coverage` and `--format`; a name is looked up the same way in
+      both (`luna doc @luna <name>` does not exist: `@std.fs.read`).
+      An installed luna has no docs/: `@luna` is then `@std`'s pages
+      under luna's title. `luna doc` inside luna's `src/std` stays
+      @std's reference. `luna doc @std --check` checks @std's blocks
+      through LuaLS and runs `luna test --doc-std`, which keeps running
+      both @std's examples and docs/'s; `@luna --check` also checks the
+      guides (translations, no-run blocks).
+    - A project's site finds @std's or @luna's reference built beside it
+      (`<out>/std`, else `<out>/luna`) for its `std_url`.
+41. Files as arguments (2026-11-04): `luna doc ./hello.lua`,
+    `luna doc a.lua b.lua`, in a project or not.
+    - An argument is a file when it is an existing **file**, or ends in
+      `.lua` (an existing directory is a name, so `luna doc http` still
+      asks for the module). A `.lua` that does not exist, or is not a
+      file, is E0716 and names it. Files and a name, or two names, are
+      E0717. `@`-names are never files. `--annotate` takes paths (files
+      and directories) as before.
+    - The model is the whole project's (the files' project is the first
+      file's nearest `Luna.toml`, and every file must be under it), or the
+      directory the files share when they are in none (`/` is refused:
+      LuaLS reads every Lua file under its workspace), then restricted
+      to the modules and types those files define (`model.build`'s
+      `files`, `model.restrict`). A file's module is named as `require`
+      finds it, else by its path (`tests.greet`); `[doc] exclude` does
+      not hide a file that was asked for. Links to other modules still
+      resolve for the lints; a site of the files has no page for the
+      rest, so those names are plain text.
+    - In the terminal: each module, then each of its items in full, each
+      type and its methods (`terminal.show_files`); a file that defines
+      no module is E0711. LuaLS reads only `.lua` files: an existing file
+      named otherwise gets that same error.
+    - `-o dir` or `--serve` make a site of only those files (no home
+      README, no guides; sources, search and the reference of @std as
+      for any site); `--format`, `--coverage` and `--annotate` work on
+      them; `--check` runs the doc lints, the no-run blocks and the
+      examples of those files (`luna test --doc-files <files>`, hidden,
+      like `--doc-only`), and `--fix` rewrites their `-->`.
+42. A name needs a project (2026-11-04). `luna doc <name>`, `luna doc`,
+    `--serve`, `--format`, `--coverage` and `--annotate` without paths
+    outside a project (no `Luna.toml` here or above) fail at once, before
+    LuaLS starts, with E0715 (`--check` and `--fix` keep E0712). What
+    works anywhere is luna's own or names its files: files (decision
+    41), `@std`, `@luna` and `@std.<name>` in the terminal; inside
+    luna's `src/std` every name is @std's. The check runs before
+    anything else is loaded: outside a project `luna doc greet.hello`
+    answers in about a tenth of a second.
+43. Error codes of 2026-11-04: E0715 `doc-name-needs-project`, E0716
+    `doc-missing-file`, E0717 `doc-bad-arguments`.

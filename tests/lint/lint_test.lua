@@ -12,6 +12,8 @@ local FIXTURES = assert(fs.absolute("tests/lint/fixtures"))
 local function lint(dir, args)
   local cmd = { LUNA, "lint" }
   for _, a in ipairs(args or {}) do cmd[#cmd + 1] = a end
+  -- Outside a project luna lint needs paths: the fixtures without a Luna.toml name ".".
+  if not fs.exists(FIXTURES .. "/" .. dir .. "/Luna.toml") then cmd[#cmd + 1] = "." end
   return assert(process.run(cmd, { cwd = FIXTURES .. "/" .. dir, timeout = 120 }))
 end
 
@@ -56,6 +58,31 @@ test("a project: [lint] levels, globals, exclude, modules from the entry's direc
   local r = lint("project", { "--format", "short" })
   test.eq({ r.code, r.stdout }, { 0, "src/main.lua:4:1: warning[L1001]: Undefined global `missing`.\n"
   .. "luna lint: 0 error(s), 1 warning(s) in 1 file(s)\n" })
+end)
+
+test("outside a project: without paths it fails at once (E0612); with paths it works", function()
+  local dir = assert(fs.realpath(assert(fs.temp_dir())))
+  assert(fs.write(dir .. "/a.lua", "print(1)\n"))
+  local function run(args)
+    local cmd = { LUNA, "lint" }
+    for _, a in ipairs(args) do cmd[#cmd + 1] = a end
+    return assert(process.run(cmd, {
+      cwd = dir,
+      env = { LUNA_CACHE_DIR = os.getenv("LUNA_CACHE_DIR") },
+      clear_env = true,
+      timeout = 120,
+    }))
+  end
+  local r = run({})
+  test.eq({ r.code, r.stdout }, { 1, "" })
+  test.ok(r.stderr:find("error[E0612]: no Luna.toml here or above", 1, true), r.stderr)
+  r = run({ "--list" })
+  test.eq(r.code, 0)
+  r = run({ "a.lua" })
+  test.eq({ r.code, r.stdout }, { 0, "luna lint: 0 error(s), 0 warning(s) in 0 file(s)\n" })
+  r = run({ "." })
+  test.eq(r.code, 0, r.stderr)
+  fs.remove(dir, { recursive = true })
 end)
 
 test("a clean program", function()

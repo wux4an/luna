@@ -62,6 +62,26 @@ exclude = ["src/odd.lua"]
 ]===],
   },
   {
+    code = "E0904",
+    name = "fmt-needs-project",
+    summary = "luna fmt without paths, outside a project",
+    explain = [===[
+`luna fmt` with no paths formats the project, which is found by its
+`Luna.toml` here or in a directory above. Outside a project it works
+only on what is named: files, directories or `-` for stdin.
+
+```lua
+-- luna fmt   (in a directory with no Luna.toml above it)
+```
+
+Name what to format, or create a project with `luna init`:
+
+```lua
+-- luna fmt src/ main.lua
+```
+]===],
+  },
+  {
     code = "W0901",
     name = "editorconfig-differs",
     summary = "an .editorconfig luna did not write says another style",

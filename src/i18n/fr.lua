@@ -15,6 +15,8 @@ return {
   ["8 files at a time, 10 s each"] = "8 fichiers à la fois, 10 s chacun",
   ["A Lua 5.1 runtime and toolchain in one static binary."] =
   "Un runtime Lua 5.1 et ses outils dans un seul binaire statique.",
+  ["A name is the project's, then @std's; it needs a project. Files, @std and @luna work anywhere. See internals/specs/luna-doc.md."] =
+  "Un nom est celui du projet, puis de @std ; il faut un projet. Fichiers, @std et @luna marchent partout. Voir internals/specs/luna-doc.md.",
   ["Ask for one: `luna doc <name>`."] = "Demandez-en un : `luna doc <nom>`.",
   ["C compiler (full Clang driver)"] = "Compilateur C (pilote Clang complet)",
   ["C++ compiler"] = "Compilateur C++",
@@ -62,8 +64,6 @@ return {
   ["Metamethods"] = "Métaméthodes",
   ["Methods"] = "Méthodes",
   ["Modules"] = "Modules",
-  ["Names are the project's first, then @std's. See internals/specs/luna-doc.md."] =
-  "Les noms sont d'abord ceux du projet, puis de @std. Voir internals/specs/luna-doc.md.",
   ["Nothing matches the search."] = "Rien ne correspond à la recherche.",
   ["Nothing to document here yet."] = "Rien à documenter ici pour l'instant.",
   ["Operators"] = "Opérateurs",
@@ -109,11 +109,15 @@ return {
   "`{name}` est privé : la doc d'un élément public y renvoie, et il n'a pas de page",
   ["`{name}` names nothing that the docs of the project or of @std know"] =
   "`{name}` ne nomme rien que la doc du projet ou de @std connaisse",
+  ["a file, in the terminal (in a project or not)"] =
+  "un fichier, dans le terminal (dans un projet ou non)",
   ["a message has a bad Content-Length: {value}"] = "un message a un Content-Length invalide : {value}",
   ["a message has no Content-Length header"] = "un message n'a pas d'en-tête Content-Length",
   ["a message's header is too long"] = "l'en-tête d'un message est trop long",
-  ["a module, function, type or method: greet, greet.hello, User:greeting, fs.read"] =
-  "un module, une fonction, un type ou une méthode : greet, greet.hello, User:greeting, fs.read",
+  ["a name (greet.hello, User:greeting, @std.fs.read), @std, @luna, or Lua files"] =
+  "un nom (greet.hello, User:greeting, @std.fs.read), @std, @luna ou des fichiers Lua",
+  ["a name of @std"] =
+  "un nom de @std",
   ["a project in ./hello"] = "un projet dans ./hello",
   ["a script and its arguments"] = "un script et ses arguments",
   ["a small binary of app.lua"] = "un petit binaire de app.lua",
@@ -150,9 +154,19 @@ return {
   ["explain an error, warning or lint code (E0101, L2050)"] = "explique un code d'erreur, d'avis, de lint (E0101, L2050)",
   ["failures:"] = "échecs :",
   ["field"] = "champ",
-  ["files and directories (default: the project, or .)"] = "fichiers et dossiers (défaut : le projet, ou .)",
-  ["files and directories (default: the project, or .); - formats stdin to stdout"] =
-  "fichiers et dossiers (défaut : le projet, ou .) ; - formate stdin vers stdout",
+  ["files and directories (default: the project)"] = "fichiers et dossiers (défaut : le projet)",
+  ["luna doc needs a project here (a Luna.toml here or above); files, @std and @luna work anywhere"] =
+  "luna doc a besoin d'un projet ici (un Luna.toml ici ou au-dessus) ; fichiers, @std et @luna marchent partout",
+  ["luna doc takes Lua files, or one name; not both, nor several names"] =
+  "luna doc prend des fichiers Lua, ou un nom ; pas les deux, ni plusieurs noms",
+  ["luna's own documentation: its guides and @std's reference"] =
+  "la documentation de luna : ses guides et la référence de @std",
+  ["no Luna.toml here or above: without paths, luna fmt works on a project\nname what to format (luna fmt src/ file.lua) or use - for stdin"] =
+  "pas de Luna.toml ici ni au-dessus : sans chemins, luna fmt travaille sur un projet\nindiquez quoi formater (luna fmt src/ fichier.lua) ou - pour stdin",
+  ["no Luna.toml here or above: without paths, luna lint works on a project\nname what to check (luna lint src/ file.lua)"] =
+  "pas de Luna.toml ici ni au-dessus : sans chemins, luna lint travaille sur un projet\nindiquez quoi vérifier (luna lint src/ fichier.lua)",
+  ["files and directories (default: the project); - formats stdin to stdout"] =
+  "fichiers et dossiers (défaut : le projet) ; - formate stdin vers stdout",
   ["files in parallel (default: [test] jobs, or the cores)"] =
   "fichiers en parallèle (défaut : jobs de [test], ou cœurs)",
   ["fix what can be fixed safely"] = "corrige ce qui est sûr",
@@ -295,7 +309,8 @@ return {
   ["the document changed while it was formatted"] = "le document a changé pendant le formatage",
   ["the example should have raised an error, and it did not"] = "l'exemple devait lever une erreur, et non",
   ["the file is read-only"] = "fichier en lecture seule",
-  ["the names of @std too"] = "les noms de @std aussi",
+  ["the files have no directory in common besides /"] =
+  "les fichiers n'ont en commun que le répertoire /",
   ["the output would overwrite the input ({path}); choose another one with -o"] =
   "la sortie écraserait l'entrée ({path}) ; choisissez-en une autre avec -o",
   ["the program's entry (default: the project's)"] = "l'entrée du programme (défaut : celle du projet)",
@@ -341,8 +356,8 @@ return {
   ["with --serve, the first port tried (default 4242)"] = "avec --serve, le premier port essayé (défaut 4242)",
   ["with --watch, clear the screen before each run"] = "avec --watch, efface l'écran avant chaque lancement",
   ["with examples"] = "avec exemples",
-  ["write the ---@param and ---@return types LuaLS infers (name: a path)"] =
-  "écrit les types ---@param et ---@return que LuaLS infère (name : un chemin)",
+  ["write the ---@param and ---@return types LuaLS infers (the paths: files or directories)"] =
+  "écrit les types ---@param et ---@return que LuaLS infère (les chemins : fichiers ou répertoires)",
   ["write the docs with the site open in a browser: it reloads on save"] =
   "écrivez la doc, le site ouvert dans un navigateur : rechargé à chaque sauvegarde",
   ["write the types LuaLS infers into src/"] = "écrit dans src/ les types que LuaLS infère",
@@ -385,6 +400,8 @@ return {
   ["{path} is not a file or a directory"] = "{path} n'est ni un fichier ni un répertoire",
   ["{path} is not luna's and says another style for: {keys}"] =
   "{path} n'est pas de luna et dit un autre style pour : {keys}",
+  ["{path} is not under {root}, the project of the first file"] =
+  "{path} n'est pas dans {root}, le projet du premier fichier",
   ["{path} leads out of the site's directory"] = "{path} sort du dossier du site",
   ["{path} removed"] = "{path} supprimé",
   ["{path}: does not parse: left as it is"] = "{path} : illisible : laissé tel quel",
@@ -392,7 +409,11 @@ return {
   "{path} : formaté, il ne compilerait pas ou ferait autre chose : laissé tel quel",
   ["{path}: formatting it again kept changing it: left as it is"] =
   "{path} : le reformater le changeait encore : laissé tel quel",
+  ["{path}: no such Lua file"] =
+  "{path} : fichier Lua absent",
   ["{path}: not a directory"] = "{path} : pas un dossier",
+  ["{path}: nothing to document (a module is what its file returns)"] =
+  "{path} : rien à documenter (un module est ce que son fichier renvoie)",
   ["{tool} is run by the backend, before the command line"] =
   "{tool} est lancé par le backend, avant la ligne de commande",
 }

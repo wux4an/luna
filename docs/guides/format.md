@@ -9,7 +9,9 @@ order: 50
 
 ## Format a project
 
-Run `luna fmt` in the project. It formats every Lua file of the project and reports how many it changed:
+Run `luna fmt` in the project (a directory with a `Luna.toml`, or inside one). Outside a project `luna fmt` without paths fails with error `E0904`: name what to format, such as `luna fmt src/ main.lua`, or use `luna fmt -` for stdin.
+
+In a project it formats every Lua file of the project and reports how many it changed:
 
 ```sh
 luna fmt

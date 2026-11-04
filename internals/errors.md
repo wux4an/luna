@@ -11,10 +11,10 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [Modules](#e03-modules): 6
 - [`luna build`](#e04-luna-build): 12
 - [`@std.embed`](#e05-stdembed): 5
-- [Projects (`Luna.toml`, `luna init`)](#e06-projects-lunatoml-luna-init): 11
-- [The command line](#e07-the-command-line): 14
+- [Projects (`Luna.toml`, `luna init`)](#e06-projects-lunatoml-luna-init): 12
+- [The command line](#e07-the-command-line): 17
 - [`luna test`](#e08-luna-test): 4
-- [`luna fmt`](#e09-luna-fmt): 3
+- [`luna fmt`](#e09-luna-fmt): 4
 - [Lints: correctness (deny)](#l1-lints-correctness-deny): 19
 - [Lints: suspicious (warn)](#l2-lints-suspicious-warn): 23
 - [Lints: style (warn)](#l3-lints-style-warn): 11
@@ -1436,6 +1436,24 @@ Check the path (tests usually live in `tests/`):
 -- luna test tests/
 ```
 
+### E0612 lint-needs-project
+
+*luna lint without paths, outside a project*
+
+`luna lint` with no paths checks the project, which is found by its
+`Luna.toml` here or in a directory above. Outside a project it works
+only on the files and directories named.
+
+```lua
+-- luna lint   (in a directory with no Luna.toml above it)
+```
+
+Name what to check, or create a project with `luna init`:
+
+```lua
+-- luna lint src/ main.lua
+```
+
 ## E07 The command line
 
 ### E0701 unknown-flag
@@ -1598,9 +1616,10 @@ message.
 *luna doc was asked for a name that nothing documents*
 
 `luna doc <name>` looks the name up in the project's modules, then in
-@std: a module (`greet`), a function or value of one (`greet.hello`), a
-type (`User`) or a method (`User:greeting`). Nothing has that name; the
-message names the nearest one when there is one.
+@std (which is always written `@std.fs.read`): a module (`greet`), a
+function or value of one (`greet.hello`), a type (`User`) or a method
+(`User:greeting`). Nothing has that name; the message names the nearest
+one when there is one.
 
 ```lua
 -- luna doc greet.helo
@@ -1669,6 +1688,71 @@ as `v1.2.md` is no translation: `2` is not a language.
 ```lua
 -- docs/start/hello.md
 -- docs/start/hello.es.md
+```
+
+### E0715 doc-name-needs-project
+
+*luna doc was asked for a project's docs where there is no project*
+
+A name (`greet.hello`), `luna doc` alone, `--serve`, `--format`,
+`--coverage` and `--annotate` document the project, and there is no
+`Luna.toml` in this directory or above it. luna stops at once, before it
+starts LuaLS.
+
+```lua
+-- cd /tmp && luna doc greet.hello
+```
+
+Run it in the project (or create one with `luna init`). Three things work
+anywhere because they are luna's own or name their files: Lua files
+(`luna doc ./hello.lua`), `@std` (and its names, `@std.fs.read`) and
+`@luna`.
+
+```lua
+-- cd greeter && luna doc greet.hello
+-- luna doc ./hello.lua
+-- luna doc @std.fs.read
+-- luna doc @luna --serve
+```
+
+### E0716 doc-missing-file
+
+*luna doc was given a Lua file that does not exist*
+
+An argument that ends in `.lua`, or that is an existing file, is a file
+to document. This one is no file: it does not exist, or it is a
+directory. The message names it.
+
+```lua
+-- luna doc ./helo.lua
+```
+
+Give the path as it is, from the current directory:
+
+```lua
+-- luna doc ./hello.lua
+```
+
+### E0717 doc-bad-arguments
+
+*luna doc was given arguments that cannot go together*
+
+`luna doc` takes Lua files (any number, in one project or none), or one
+name: `greet.hello`, `@std`, `@std.fs.read` or `@luna`. Files and a name
+together, or two names, say nothing luna can answer. Files must also
+belong to one project (the first file's) or, outside any, share a
+directory other than `/`.
+
+```lua
+-- luna doc greet.hello ./hello.lua
+-- luna doc greet.hello fs.read
+```
+
+Ask for one thing at a time:
+
+```lua
+-- luna doc greet.hello
+-- luna doc ./hello.lua ./bye.lua
 ```
 
 ## E08 `luna test`
@@ -1801,6 +1885,24 @@ keeps the file out.
 ```toml
 [fmt]
 exclude = ["src/odd.lua"]
+```
+
+### E0904 fmt-needs-project
+
+*luna fmt without paths, outside a project*
+
+`luna fmt` with no paths formats the project, which is found by its
+`Luna.toml` here or in a directory above. Outside a project it works
+only on what is named: files, directories or `-` for stdin.
+
+```lua
+-- luna fmt   (in a directory with no Luna.toml above it)
+```
+
+Name what to format, or create a project with `luna init`:
+
+```lua
+-- luna fmt src/ main.lua
 ```
 
 ## L1 Lints: correctness (deny)

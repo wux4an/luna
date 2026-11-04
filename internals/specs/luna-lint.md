@@ -324,3 +324,9 @@ L3005 = "allow"
     key holds the content of the whole tree, as the tree's own check
     does. The editor (`luna lsp`) is not changed: it has its own
     workspace rules.
+15. Without paths, `luna lint` checks the project and needs a
+    `Luna.toml` here or above (2026-11-04). Outside a project it fails
+    at once with E0612, before LuaLS starts (it would diagnose the whole
+    folder); there it checks only the paths named. `--list` needs no
+    project. Inside a project both forms work as before. `luna lsp` is
+    not affected.

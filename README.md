@@ -113,7 +113,7 @@ luna completion fish > ~/.config/fish/completions/luna.fish
 The documentation is in [`docs/`](docs/index.md): a start in five steps
 ([`docs/start/`](docs/start/index.md)), a tour of Lua, three projects to
 build, how-to guides, the standard library by area, a cookbook and the
-reference. `luna doc @std --serve` shows it as a site, with the API of
+reference. `luna doc @luna --serve` shows it as a site, with the API of
 every `@std` module next to it. Developer documentation (specs, the
 compiler's design, the error codes) is in [`internals/`](internals/).
 
@@ -369,7 +369,8 @@ LuaLS luna compiles; a project changes any option in `Luna.toml`, and
 luna writes `.editorconfig` so editors agree.
 
 ```sh
-luna fmt                 # rewrite the project
+luna fmt                 # rewrite the project (needs a Luna.toml)
+luna fmt src/ a.lua      # anywhere: only what is named
 luna fmt --check         # CI: list what would change, exit 1
 luna fmt - < a.lua       # stdin to stdout, for editors
 ```
@@ -401,9 +402,11 @@ in `dist/doc/`: a page per module and type, guides from `docs/`, the
 sources, an index and a search by name, text or signature
 (`string -> integer`) that works opened from the disk. Every page has
 its Markdown beside it, and `llms.txt` indexes them. `luna doc <name>`
-answers in the terminal (`luna doc greet.hello`, `luna doc fs.read`),
+answers in the terminal (`luna doc greet.hello`, `luna doc @std.fs.read`),
+`luna doc ./hello.lua` documents a file, in a project or not,
 `--serve` rebuilds and reloads the pages as you write, and
-`--format md|json` writes Markdown or the model.
+`--format md|json` writes Markdown or the model. A name needs a project;
+files, `@std` and `@luna` work anywhere.
 
 The examples in the docs are tests: `luna test` runs every
 ```` ```lua ```` block, checks each `-->`, and a failure points at the
@@ -423,7 +426,9 @@ function greet.hello(name) return "Hello, " .. name .. "!" end
 `luna doc --fix` writes the values the code gives, `--annotate` the
 types LuaLS infers, and the `doc` lints (broken links, missing docs or
 examples) run in `luna lint` and the editor. `luna doc @std` is the
-reference of the standard library, whose 416 examples all pass.
+reference of the standard library, whose 416 examples all pass, and
+`luna doc @luna` is luna's whole documentation: its guides and that
+reference.
 
 ### Watch mode
 

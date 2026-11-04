@@ -62,7 +62,14 @@ local function test(options)
     return files, #paths > 0 and paths or { "." }, project, project_file
   end
 
-  local files, test_paths, project, project_file = find_files()
+  -- --doc-files (luna doc <file> --check): the paths are Lua sources whose
+  -- doctests run, not test files.
+  local files, test_paths, project, project_file
+  if options.doc_files then
+    files, test_paths = {}, { "." }
+  else
+    files, test_paths, project, project_file = find_files()
+  end
   if options.doc_only then files = {} end
 
   -- The project's doctests (luna.cmd.doc.doctest): one program per source
@@ -103,6 +110,27 @@ local function test(options)
       if not ok then fail(why, why_code) end
       add_doctests({ modules = {}, types = {} }, prefix, prefix .. "/docs")
     end
+  elseif options.doc_files then
+    -- The model of the project (or the files' directory), only these files.
+    local model = require("luna.cmd.doc.model")
+    local absolute = {}
+    for i, path in ipairs(options.paths) do
+      absolute[i] = fs.realpath(path) or fail(t("{path}: no such Lua file", { path = path }), "E0716")
+    end
+    local root = config.find(absolute[1]:match("^(.*)/[^/]*$") or "/")
+    local loaded, err, code
+    if root then
+      loaded, err, code = config.load(root)
+      if not loaded then fail(err, code) end
+    end
+    local m
+    m, err, code = model.build({
+      project = loaded,
+      dir = loaded and root or absolute[1]:match("^(.*)/[^/]*$"),
+      files = absolute,
+    })
+    if not m then fail(err, code) end
+    add_doctests(m, m.root)
   elseif doctests_on and not options.bench and not options.watch and (#options.paths == 0 or options.doc_only) then
     local doctest = require("luna.cmd.doc.doctest")
     local guides = project.root .. "/" .. (project.doc.guides or "docs")
@@ -463,6 +491,8 @@ return cli.command("test [paths]...", t("Run the tests (@std.test)"), {
     -- luna doc --check: only the project's doctests.
     doc_only = cli.flag("--doc-only", "", { hidden = true }),
     doc_std = cli.flag("--doc-std", "", { hidden = true }),
+    -- luna doc <file> --check: the doctests of these Lua files.
+    doc_files = cli.flag("--doc-files", "", { hidden = true }),
     doc_name = cli.string("--doc-name", "", { hidden = true }),
   }, function(ctx)
     local flags = ctx.flags
@@ -480,6 +510,7 @@ return cli.command("test [paths]...", t("Run the tests (@std.test)"), {
       doc = flags.doc,
       doc_only = flags.doc_only,
       doc_std = flags.doc_std,
+      doc_files = flags.doc_files,
       doc_name = flags.doc_name,
       lint = not flags.no_lint,
     })

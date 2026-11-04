@@ -9,7 +9,7 @@ order: 40
 
 ## Run the linter
 
-Run `luna lint` in a project to check its files. Give it a path to check only that file or directory:
+Run `luna lint` in a project (a directory with a `Luna.toml`, or inside one) to check its files. Outside a project `luna lint` without paths fails with error `E0612`; name the files or directories to check. Give it a path to check only that file or directory:
 
 ```sh
 luna lint
