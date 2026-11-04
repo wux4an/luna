@@ -315,6 +315,17 @@ function site.build(m, opts)
     if is_std and type(name) == "string" then return (name:gsub("^std%.", "@std.")) end
     return name
   end
+  -- A type as HTML: its names of the docs linked (shown as `shown` gives
+  -- them), breaking only after their dots. Set once `resolver` exists.
+  local type_html, type_pages
+  -- Params or returns with their types as HTML.
+  local function typed(list)
+    local out = {}
+    for i, entry in ipairs(list or {}) do
+      out[i] = { name = entry.name, doc = entry.doc, optional = entry.optional, type = raw(type_html(entry.type or "")) }
+    end
+    return out
+  end
   local owner = {}
   for _, mod in ipairs(m.modules) do
     owner[mod.name] = mod.name
@@ -349,6 +360,26 @@ function site.build(m, opts)
       end
       return (other_sites(name))
     end
+  end
+  type_html = function(ty)
+    local resolve, out, at = resolver(nil), {}, 1
+    -- A name in a type is a type first (`std.archive.tar.reader` is a
+    -- class and a function).
+    if not type_pages then
+      type_pages = {}
+      for _, t in ipairs(m.types) do type_pages[t.name] = site.file_of(t.name) end
+    end
+    for first, name, last in ty:gmatch("()([%a_][%w_.]*)()") do
+      out[#out + 1] = html.escape(ty:sub(at, first - 1))
+      local target = type_pages[name] or (name:find(".", 1, true) and resolve(name))
+      local text = html.breakable(shown(name))
+      out[#out + 1] = target and html.safe_href(target) and
+        ('<a href="' .. html.escape(target) .. '">' .. text .. "</a>")
+        or text
+      at = last
+    end
+    out[#out + 1] = html.escape(ty:sub(at))
+    return table.concat(out)
   end
   -- `[doc] source` with a file and a line (a path may hold a `%`).
   local function source_url(file, line)
@@ -436,8 +467,8 @@ function site.build(m, opts)
         deprecated = type(item.deprecated) == "string" and raw(html.inline(item.deprecated, { resolve = resolve }))
           or (item.deprecated and raw("") or nil),
         doc = raw(html.render(item_markdown(item), { resolve = resolve, heading = 3, id_prefix = item.path .. "-" })),
-        params = item.signature and item.signature.params or {},
-        returns = item.signature and item.signature.returns or {},
+        params = typed(item.signature and item.signature.params),
+        returns = typed(item.signature and item.signature.returns),
         errors = errors and raw(html.inline(errors)) or nil,
         see = see and raw(see) or nil,
         found = found,

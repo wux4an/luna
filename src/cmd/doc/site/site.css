@@ -168,7 +168,8 @@ table.params th { padding: 6px 12px; text-align: left; font-size: 12px; font-wei
   text-transform: uppercase; letter-spacing: .04em; }
 table.params td { padding: 8px 12px; border-top: 1px solid var(--border); font-size: 14px; vertical-align: top; }
 table.params td.name { font-family: var(--mono); font-weight: 600; overflow-wrap: break-word; }
-table.params td.type { font-family: var(--mono); color: var(--tk-type); overflow-wrap: anywhere; }
+table.params td.type { font-family: var(--mono); color: var(--tk-type); overflow-wrap: break-word; }
+table.params td.type a { color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
 .notice { margin: 14px 0; padding: 10px 14px; border: 1px solid var(--warn-border); border-radius: 6px; color: var(--fg); }
 .see { margin: 18px 0 0; font-size: 14px; color: var(--muted); }
 

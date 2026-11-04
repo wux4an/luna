@@ -1,5 +1,5 @@
 <%
----@param item {id: string, path: string, badges: {text: string, class?: string}[], source?: {href: string, text: string}, signature?: string, type?: string, deprecated?: string, doc: string, params: {name: string, type: string, doc?: string}[], returns: {name?: string, type: string, doc?: string}[], errors?: string, see?: string, found?: {href: string, where: string, code: string}[], mentioned?: {href: string, text: string}[]}
+---@param item {id: string, path: string, badges: {text: string, class?: string}[], source?: {href: string, text: string}, signature?: string, type?: string, deprecated?: string, doc: string, params: {name: string, type: any, doc?: string}[], returns: {name?: string, type: any, doc?: string}[], errors?: string, see?: string, found?: {href: string, where: string, code: string}[], mentioned?: {href: string, text: string}[]}
 ---@param L table<string, string>
 -%>
 <section class="card" id="<%= item.id %>" aria-labelledby="<%= item.id %>-h">
@@ -23,7 +23,7 @@
   <table class="params">
     <tr><th scope="col"><%= L.parameter %></th><th scope="col"><%= L.type %></th><th scope="col"><span class="vh"><%= L.description %></span></th></tr>
 <% for _, p in ipairs(item.params) do -%>
-    <tr><td class="name"><%= p.name %></td><td class="type"><%= p.type %></td><td><%= p.doc or "" %></td></tr>
+    <tr><td class="name"><%= p.name %></td><td class="type"><%- p.type %></td><td><%= p.doc or "" %></td></tr>
 <% end -%>
   </table>
 <% end -%>
@@ -31,7 +31,7 @@
   <table class="params">
     <tr><th scope="col"><%= L.returns %></th><th scope="col"><%= L.type %></th><th scope="col"><span class="vh"><%= L.description %></span></th></tr>
 <% for _, r in ipairs(item.returns) do -%>
-    <tr><td class="name"><%= r.name or "" %></td><td class="type"><%= r.type %></td><td><%= r.doc or "" %></td></tr>
+    <tr><td class="name"><%= r.name or "" %></td><td class="type"><%- r.type %></td><td><%= r.doc or "" %></td></tr>
 <% end -%>
   </table>
 <% end -%>
