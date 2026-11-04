@@ -33,6 +33,28 @@ in `tasks/`, then TDD.
    3. `luna add` (`[dependencies]`, `Luna.lock`)
 5. Then, as before: the CLI framework (luna's CLI on `@std.cli`) and the
    documentation site.
+6. Ideas the user set down for later (each gets its spec first):
+   1. **The REPL**: the best REPL there is. Multi-line input that knows
+      when a statement is complete, Lite XL's colours as you type,
+      completion from luna doc's model (@std, the project, locals),
+      `:doc @std.fs.read` inline, history across sessions, results
+      printed as readable tables, `await` of @std.async at the prompt,
+      the project's modules loaded when started inside one. With it,
+      code without a file: `luna -e 'print(1 + 1)'` (Python's `-c`) and
+      `luna -` reading a program from stdin. Both run on
+      `@std.sandbox` (below).
+   2. **The module viewer**: how a program's pieces fit, from the same
+      `require` scan `luna build` does on bytecode. A tree in the
+      terminal (`luna graph`, with @std modules and their native
+      parts), cycles shown, what each module adds to a binary's size,
+      and the graph as DOT for other tools, but drawn by luna itself
+      too (a page of luna doc's site, an SVG), not left to Graphviz.
+   3. **Symbiosis** (tasks/symbiosis.md): luna beside engines that
+      embed their own Lua (LÖVE, Cuberite, Neovim), reached from a
+      plain `require("luna")` SDK in core Lua over named pipes:
+      `luna bridge init|serve|add|bundle`, `@std.bridge` for luna-side
+      code to call the engine, and `@std.sandbox` (Lua running Lua with
+      limits, shared with the REPL). After `luna task` and `luna add`.
 
 ## The prototype
 
