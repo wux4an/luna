@@ -236,4 +236,29 @@ Stop what holds those ports, or start from another one:
 ```
 ]===],
   },
+  {
+    code = "E0714",
+    name = "orphan-translation",
+    summary = "a translated guide whose original does not exist",
+    explain = [===[
+A guide `<name>.<lang>.md` (`docs/start/hello.es.md`) is the translation
+of `<name>.md`, where `<lang>` is one of luna's languages (`en`, `es`,
+`pt`, `fr`, `it`, `ro`, `ca`). Without the original there is nothing to
+translate, and the site would have no page for it. A translation into
+the site's own language (`[doc] language`) is an error too: the
+originals are written in that language.
+
+```lua
+-- docs/start/hello.es.md   (and no docs/start/hello.md)
+```
+
+Write the original first, then its translation next to it. A file such
+as `v1.2.md` is no translation: `2` is not a language.
+
+```lua
+-- docs/start/hello.md
+-- docs/start/hello.es.md
+```
+]===],
+  },
 }

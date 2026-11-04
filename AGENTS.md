@@ -1023,3 +1023,14 @@ build report are done (internals/specs/build-project.md).
 - Guides link each other by relative `.md` paths (`../start/hello.md`):
   luna doc turns them into the site's pages, and they work on GitHub.
   User docs are `docs/`, developer docs `internals/`.
+- `luna doc`'s translated guides (decision 39 of luna-doc.md) are
+  `name.<lang>.md` beside `name.md`, found by `luna.cmd.doc.guides` (the
+  one reading of a guides directory: the site, `luna test` and `--check`
+  share it). `site.build` builds the whole site once per language
+  (`build_language`) and prefixes the others' paths with `<lang>/`:
+  every page link is relative to the language's directory, every asset
+  (CSS, script, logo, fonts) is reached with `top` (`../` more in a
+  translation), and `site.js` finds its language in `data-lang`. A new
+  page needs its path given to `page(path, …)`, which builds the switcher
+  from it. A new message of the site goes in `labels` and in the six
+  catalogs; a page that is not in every language breaks the switcher.

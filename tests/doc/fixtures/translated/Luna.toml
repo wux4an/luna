@@ -1,0 +1,4 @@
+[package]
+name = "polyglot"
+version = "0.1.0"
+description = "A project whose guides are translated."

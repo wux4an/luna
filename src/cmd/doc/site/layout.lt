@@ -2,6 +2,9 @@
 ---@helper wbr fun(s: string): string
 ---@param lang string
 ---@param base string
+---@param top string
+---@param data_lang? string
+---@param switch? {label: string, name: string, items: {code: string, name: string, href: string, current?: boolean}[]}
 ---@param title string
 ---@param site {title: string, version?: string, logo?: string, favicon?: string, accent?: string, theme?: string, fonts_system?: boolean, css?: string}
 ---@param L table<string, string>
@@ -25,22 +28,22 @@
 })(location);
 </script>
 <title><%= title %></title>
-<link rel="stylesheet" href="<%= base %>_luna/site.css">
+<link rel="stylesheet" href="<%= top %>_luna/site.css">
 <% if site.theme then -%>
 <style>
 <%- site.theme %>
 </style>
 <% end -%>
 <% if site.css then -%>
-<link rel="stylesheet" href="<%= base %><%= site.css %>">
+<link rel="stylesheet" href="<%= top %><%= site.css %>">
 <% end -%>
 <% if site.accent then -%>
 <style>:root { --accent: <%= site.accent %>; --sig: <%= site.accent %>; }</style>
 <% end -%>
 <% if site.favicon then -%>
-<link rel="icon" href="<%= base %><%= site.favicon %>">
+<link rel="icon" href="<%= top %><%= site.favicon %>">
 <% end -%>
-<script src="<%= base %>_luna/site.js"></script>
+<script src="<%= top %>_luna/site.js"<% if data_lang then %> data-lang="<%= data_lang %>"<% end %>></script>
 </head>
 <body>
 <a class="skip" href="#content"><%= L.skip %></a>
@@ -48,7 +51,7 @@
   <button type="button" id="menu" class="icon-button menu-button" aria-controls="side" aria-expanded="false" aria-label="<%= L.menu %>">
     <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
   </button>
-  <a class="brand" href="<%= base %>index.html"><% if site.logo then %><img src="<%= base %><%= site.logo %>" alt=""><% end %><span><%= site.title %></span><% if site.version then %><span class="version"><%= site.version %></span><% end %></a>
+  <a class="brand" href="<%= base %>index.html"><% if site.logo then %><img src="<%= top %><%= site.logo %>" alt=""><% end %><span><%= site.title %></span><% if site.version then %><span class="version"><%= site.version %></span><% end %></a>
   <form class="search" role="search" action="<%= base %>search.html">
     <label for="q" class="vh"><%= L.search %></label>
     <input id="q" name="q" type="search" placeholder="<%= L.search_hint %>" autocomplete="off">
@@ -56,6 +59,16 @@
   </form>
   <nav aria-label="<%= L.site %>">
     <a href="<%= base %>all.html"><%= L.index %></a>
+<% if switch then -%>
+    <details class="langs">
+      <summary aria-label="<%= switch.label %>"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg> <%= switch.name %></summary>
+      <ul>
+<% for _, item in ipairs(switch.items) do -%>
+        <li><a href="<%= item.href %>" lang="<%= item.code %>" hreflang="<%= item.code %>"<% if item.current then %> aria-current="true"<% end %>><%= item.name %></a></li>
+<% end -%>
+      </ul>
+    </details>
+<% end -%>
     <button type="button" id="theme" class="icon-button" data-to-dark="<%= L.to_dark %>" data-to-light="<%= L.to_light %>" aria-label="<%= L.to_dark %>">
       <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg>
     </button>

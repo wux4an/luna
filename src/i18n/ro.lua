@@ -48,6 +48,7 @@ return {
   ["In a directory it looks for test_*.lua and *_test.lua, recursively and without entering hidden directories; a file given explicitly runs even if it does not match. Each file runs in its own process, as with `luna run`."] =
   "Într-un director caută test_*.lua și *_test.lua, recursiv și fără a intra în directoare ascunse; un fișier dat explicit rulează chiar dacă nu se potrivește. Fiecare fișier rulează în propriul proces, ca la `luna run`.",
   ["Index"] = "Index",
+  ["Language"] = "Limba",
   ["List the symbols of an object file"] = "Listează simbolurile unui fișier obiect",
   ["Lua {versions}"] = "Lua {versions}",
   ["LuaLS did not finish in {seconds} s"] = "LuaLS n-a terminat în {seconds} s",
@@ -95,6 +96,7 @@ return {
   "Căutarea cere JavaScript; indexul listează toate numele.",
   ["The style is the default of luna (2 spaces, 120 columns, double quotes) with Luna.toml's [fmt] over it: any option of the formatter, by name. See internals/specs/luna-fmt.md."] =
   "Stilul e cel al luna (2 spații, 120 coloane, ghilimele duble) cu [fmt] din Luna.toml deasupra: orice opțiune a formatorului, după nume. Vezi internals/specs/luna-fmt.md.",
+  ["This page is not translated yet."] = "Această pagină nu este încă tradusă.",
   ["Type"] = "Tip",
   ["Types"] = "Tipuri",
   ["Values"] = "Valori",
@@ -347,6 +349,10 @@ return {
   "{count} erori lint în program: corectează-le, sau --no-lint",
   ["{count} lint warning(s) in the program: `luna lint` shows them"] =
   "{count} avertismente lint în program: `luna lint` le arată",
+  ["{file}: a translation without its original ({original} does not exist)"] =
+  "{file}: o traducere fără originalul ei ({original} nu există)",
+  ["{file}: written in the site's language ({language}); the original is {original}"] =
+  "{file}: scris în limba site-ului ({language}); originalul este {original}",
   ["{key}: must be a URL (https://…)"] = "{key}: trebuie să fie URL (https://…)",
   ["{key}: must be a whole number from 1 to 10000"] = "{key}: trebuie un întreg de la 1 la 10000",
   ["{key}: must be allow, warn or deny"] = "{key}: trebuie allow, warn sau deny",

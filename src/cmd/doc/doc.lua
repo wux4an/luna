@@ -60,7 +60,8 @@ end
 -- removed (its list, _luna/manifest.txt), nothing else is touched.
 local function write_site(m, dir, opts)
   local fs = require("@std.fs")
-  local built = require("luna.cmd.doc.site").build(m, opts)
+  local built, build_err, build_code = require("luna.cmd.doc.site").build(m, opts)
+  if not built then ui.fail("doc", build_err, build_code) end
   local paths = {}
   for path in pairs(built.files) do paths[#paths + 1] = path end
   for path in pairs(built.copies) do paths[#paths + 1] = path end
@@ -220,12 +221,17 @@ end
 -- its `-->` expected.
 local function run_doctests(project, fix)
   local fs = require("@std.fs")
+  -- A translation without its original is no guide to check.
+  local ok, why, why_code = require("luna.cmd.doc.guides").check(project.root .. "/" .. project.doc.guides,
+    project.doc.language)
+  if not ok then ui.fail("doc", why, why_code) end
   local doctest_level = lint_levels(project)["doctest-failed"]
   if not fix then
     -- The lints of the model, the no-run blocks' checks, then the
     -- doctests (unless allowed).
     local m = project_model(project, false)
-    local errors = report_lints(m, project) + report_norun(m, project.root, project)
+    local errors = report_lints(m, project) +
+      report_norun(m, project.root, project, project.root .. "/" .. project.doc.guides)
     if doctest_level == "allow" then
       if errors > 0 then os.exit(1) end
       return
@@ -364,6 +370,7 @@ local function serve_site(options, root)
     local project = config.load(root)
     add(root .. "/Luna.toml")
     add(root .. "/README.md")
+    for _, lang in ipairs(require("luna.cmd.doc.guides").LANGUAGES) do add(root .. "/README." .. lang .. ".md") end
     if project then
       local entry_dir = (root .. "/" .. project.build.entry):match("^(.*)/[^/]*$")
       add(entry_dir, true)
@@ -418,6 +425,11 @@ local function doc(options)
   end
   if options.check and options.name == "@std" then
     local std = assert(require("luna.cmd.doc.model").std())
+    local luna_docs = require("luna.internal").prefix() .. "/docs"
+    if require("luna.cmd.doc.model").std_source() and require("@std.fs").is_dir(luna_docs) then
+      local ok, why, why_code = require("luna.cmd.doc.guides").check(luna_docs)
+      if not ok then ui.fail("doc", why, why_code) end
+    end
     local errors = report_norun(std, std.root, nil)
     -- luna's guides (docs/), in luna's tree.
     local prefix = require("luna.internal").prefix()

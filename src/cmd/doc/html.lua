@@ -327,11 +327,13 @@ function html.breakable(text)
   return (escape(text):gsub("([%.:/])", "%1<wbr>"))
 end
 
----A heading's anchor: its text in lower case, words joined with `-`.
+---A heading's anchor: its text in lower case, words joined with `-`;
+---letters outside ASCII are kept (`Introducción` -> `introducción`), as
+---GitHub keeps them.
 ---@param text string
 ---@return string
 function html.slug(text)
-  return (text:lower():gsub("[^%w%s_-]", ""):gsub("%s+", "-"))
+  return (text:lower():gsub("[^%w%s_%-\128-\255]", ""):gsub("%s+", "-"))
 end
 
 local slug = html.slug

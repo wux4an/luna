@@ -100,6 +100,36 @@ order: 30
 
 The directory `docs` is the default. Set `guides` in `[doc]` to use another directory. To link an item of the code, put its name in brackets and code font, as in ``[`greet.hello`]``.
 
+## Translate the guides
+
+Write a translation as a Markdown file next to the original. Add the language to the name, before `.md`: `docs/start/hello.md` in Spanish is `docs/start/hello.es.md`, and the home `docs/index.md` is `docs/index.es.md`. Nothing is configured.
+
+```text
+docs/
+  index.md
+  index.es.md
+  start/
+    hello.md
+    hello.es.md
+```
+
+The languages are the values that `language` takes in `[doc]`: `en`, `es`, `pt`, `fr`, `it`, `ro` and `ca`. A name such as `v1.2.md` is an ordinary guide, because `2` is not a language.
+
+`luna doc` builds the site once for each language it finds. The language of the guides (`language`, `en` by default) is at the root of the site. Each other language is in a directory of its own: `es/index.html`, `es/guide.start.hello.html`, `es/std.fs.html`. In each language:
+
+- The text of the site (Search, Parameters, Returns) is in that language.
+- A guide is its translation when there is one. Otherwise it is the original, with a note that says it is not translated yet.
+- The pages of modules and types are the same. Doc comments are not translated.
+- Each guide has the title and the `order` of its own front matter.
+- A link to another guide, such as `[next](next.md)`, goes to the page of the same language.
+- The search, the index and the Markdown copies are the ones of that language.
+
+When the site has more than one language, the top bar has a menu to change the language. Each entry is a link to the same page.
+
+A translation is a guide, and its code may differ from the original's. `luna test` and `luna doc --check` run its examples as tests of their own, and check its `no-run` blocks.
+
+A translation needs its original. If `docs/start/hello.md` does not exist, `docs/start/hello.es.md` is an error, `E0714`, that names the file. A translation into the language of the guides is an error too.
+
 ## Set the site's settings
 
 The `[doc]` table of `Luna.toml` sets the title, the logo, the accent color and the links to source files. See [Luna.toml](../reference/toml.md).
@@ -124,6 +154,7 @@ Build the site again to see them. Every name the theme takes is in [`[doc.theme]
 ## What can go wrong
 
 - A failing example stops `luna doc --check` with exit code `1`. Read the message: it names the line of the comment.
+- A translation without its original stops `luna doc`, `luna doc --check` and `luna test` with `E0714`. Write the original, or rename the file.
 - A private name, such as `_helper` or one marked `---@private`, is left out of the site. Use `--private` to include it.
 
 ## See also

@@ -48,6 +48,7 @@ return {
   ["In a directory it looks for test_*.lua and *_test.lua, recursively and without entering hidden directories; a file given explicitly runs even if it does not match. Each file runs in its own process, as with `luna run`."] =
   "Dans un dossier, il cherche test_*.lua et *_test.lua, récursivement, sans entrer dans les dossiers cachés ; un fichier donné explicitement tourne même s'il ne correspond pas. Chaque fichier a son processus, comme `luna run`.",
   ["Index"] = "Index",
+  ["Language"] = "Langue",
   ["List the symbols of an object file"] = "Liste les symboles d'un fichier objet",
   ["Lua {versions}"] = "Lua {versions}",
   ["LuaLS did not finish in {seconds} s"] = "LuaLS n'a pas fini en {seconds} s",
@@ -95,6 +96,7 @@ return {
   "La recherche a besoin de JavaScript ; l'index liste tous les noms.",
   ["The style is the default of luna (2 spaces, 120 columns, double quotes) with Luna.toml's [fmt] over it: any option of the formatter, by name. See internals/specs/luna-fmt.md."] =
   "Le style est celui de luna (2 espaces, 120 colonnes, guillemets doubles) avec [fmt] de Luna.toml par-dessus : toute option du formateur, par nom. Voir internals/specs/luna-fmt.md.",
+  ["This page is not translated yet."] = "Cette page n'est pas encore traduite.",
   ["Type"] = "Type",
   ["Types"] = "Types",
   ["Values"] = "Valeurs",
@@ -348,6 +350,10 @@ return {
   "{count} erreur(s) de lint : corrigez-les, ou utilisez --no-lint",
   ["{count} lint warning(s) in the program: `luna lint` shows them"] =
   "{count} avert. de lint dans le programme : `luna lint` les montre",
+  ["{file}: a translation without its original ({original} does not exist)"] =
+  "{file} : une traduction sans son original ({original} n'existe pas)",
+  ["{file}: written in the site's language ({language}); the original is {original}"] =
+  "{file} : écrit dans la langue du site ({language}) ; l'original est {original}",
   ["{key}: must be a URL (https://…)"] = "{key} : doit être une URL (https://…)",
   ["{key}: must be a whole number from 1 to 10000"] = "{key} : doit être un entier de 1 à 10000",
   ["{key}: must be allow, warn or deny"] = "{key} : doit être allow, warn ou deny",

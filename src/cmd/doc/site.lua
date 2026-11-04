@@ -7,6 +7,7 @@
 -- sources under source/; every link is relative, so the site works from
 -- any host or from the disk.
 local fs = require("@std.fs")
+local guide_files = require("luna.cmd.doc.guides")
 local html = require("luna.cmd.doc.html")
 local md = require("luna.cmd.doc.markdown")
 local model = require("luna.cmd.doc.model")
@@ -75,6 +76,8 @@ local function labels(t)
     guides = t("Guides"),
     everything = t("Every documented name"),
     search_page = t("Search"),
+    language = t("Language"),
+    untranslated = t("This page is not translated yet."),
     no_script = t("The search needs JavaScript; the index lists every name."),
     no_results = t("Nothing matches the search."),
     kinds = {
@@ -100,48 +103,6 @@ local function views(dir)
     out[name] = assert(template.compile_file(dir .. "/" .. name .. ".lt", { helpers = { wbr = html.breakable } }))
   end
   return out
-end
-
--- The guides of `dir` (*.md, any depth, index.md aside): `{file, title,
--- order, page, body}` sorted by order then title.
-local function guides_of(dir)
-  local list = {}
-  if not dir or not fs.is_dir(dir) then return list end
-  for entry in fs.walk(dir, { hidden = false }) do
-    if entry.type == "file" and entry.name:match("%.md$") then
-      local rel = entry.path:sub(#dir + 2)
-      if rel ~= "index.md" then
-        local text = fs.read(entry.path) or ""
-        local meta, body = require("@std.markdown").frontmatter(text)
-        meta = type(meta) == "table" and meta or {}
-        local title = type(meta.title) == "string" and meta.title or body:match("^#%s+([^\n]+)")
-          or (rel:gsub("%.md$", ""))
-        list[#list + 1] = {
-          file = rel,
-          title = title,
-          order = type(meta.order) == "number" and meta.order or math.huge,
-          page = "guide." .. rel:gsub("%.md$", ""):gsub("/", "."):gsub("[^%w%._-]", "_") .. ".html",
-          body = body,
-        }
-      end
-    end
-  end
-  table.sort(list, function(a, b)
-    if a.order ~= b.order then return a.order < b.order end
-    if a.title ~= b.title then return a.title < b.title end
-    return a.file < b.file
-  end)
-  -- docs/a/b.md and docs/a.b.md would share a page: the second gets -2.
-  local taken = {}
-  for _, g in ipairs(list) do
-    local page, n = g.page, 1
-    while taken[page] do
-      n = n + 1
-      page = g.page:gsub("%.html$", "-" .. n .. ".html")
-    end
-    taken[page], g.page = true, page
-  end
-  return list
 end
 
 -- Plain text of Markdown, or of a parsed node (for the search index): no
@@ -289,22 +250,17 @@ function site.search_files(entries, parents, texts)
   return files
 end
 
----The site of a model: `files` (`{[path] = text}`, every page) and
----`copies` (`{[path] = source file}`: the CSS, the script, the fonts, the
----project's logo, favicon and CSS). `opts`: `title`, `version`, `dir`
----(lib/luna/doc), `root` (the project's, for its files), `readme`,
----`guides` (a directory, absolute), `std` (@std's model, for links to
----it), `std_url`, `source` (a URL with `{path}` and `{line}`, else the
----site's source pages), `private`, `language`, and the look: `logo`,
----`favicon`, `accent`, `theme` ([doc.theme]), `css`, `fonts` ("luna" or "system").
----@param m table
----@param opts table
----@return {files: table<string, string>, copies: table<string, string>}
-function site.build(m, opts)
-  local t = base_t.at(opts.language or "en")
+-- The site of a model in one language (`ctx`: `lang`, `default`, `languages`,
+-- `scan` (luna.cmd.doc.guides), `calls`, `readmes`): `site.build` below
+-- builds it once per language. Its paths are relative to that language's
+-- directory, the root's or `<lang>/`; the assets are shared at the root.
+local function build_language(m, opts, ctx)
+  local lang, default = ctx.lang, ctx.default
+  local up = lang == default and "" or "../"
+  local t = base_t.at(lang)
   local L = labels(t)
   local v = views(opts.dir)
-  local guides = guides_of(opts.guides)
+  local guides = guide_files.list(ctx.scan, opts.guides, lang, default)
   -- In @std's docs a type's name is shown as its module's (`@std.fs.file`
   -- for the class `std.fs.file`); its anchors and pages keep the name.
   local is_std = false
@@ -345,6 +301,10 @@ function site.build(m, opts)
     if page then return site.file_of(page) .. (page == path and "" or "#" .. path) end
     return nil
   end
+  -- Where @std's names link: a relative `std_url` (a site next to this
+  -- one) is reached from `<lang>/` by going up.
+  local std_url = opts.std_url
+  if std_url and not std_url:match("^%a[%w+.-]*:") and not std_url:match("^/") then std_url = up .. std_url end
   -- Other sites' names ([doc] links).
   local other_sites = require("luna.cmd.doc.links").resolver(opts.links)
   -- A name in the docs of `scope`: the project's, then @std's, then
@@ -354,9 +314,9 @@ function site.build(m, opts)
       local entry = model.lookup(m, name, scope)
       if entry and href(entry.path) then return href(entry.path) end
       local std = opts.std and model.lookup(opts.std, name)
-      if std and opts.std_url then
+      if std and std_url then
         local mod = std.path:match("^(@std%.[%w_]+)") or std.path
-        return (opts.std_url:gsub("/$", "")) .. "/" .. site.file_of(mod) .. "#" .. std.path
+        return (std_url:gsub("/$", "")) .. "/" .. site.file_of(mod) .. "#" .. std.path
       end
       return (other_sites(name))
     end
@@ -399,7 +359,7 @@ function site.build(m, opts)
   -- Where the items are used: calls in the examples and tests, guides
   -- that link to them (luna.cmd.doc.uses).
   local uses = require("luna.cmd.doc.uses")
-  local calls = opts.root and uses.calls(m, opts.root, opts.examples or { "examples", "tests" }) or {}
+  local calls = ctx.calls
   local mentions = uses.mentions(m, guides)
   local call_files = {}
 
@@ -541,10 +501,30 @@ function site.build(m, opts)
     return nil
   end
 
-  local function page(title, current, module_name, body, toc, base)
+  -- A page of the site: `path` is its file inside the language's directory.
+  local function page(path, title, current, module_name, body, toc)
+    local base = ("../"):rep(select(2, path:gsub("/", "")))
+    local top = base .. up
+    -- The language switcher: the same page in each language.
+    local switch
+    if #ctx.languages > 1 then
+      local items = {}
+      for i, code in ipairs(ctx.languages) do
+        items[i] = {
+          code = code,
+          name = guide_files.NAMES[code],
+          href = top .. (code == default and "" or code .. "/") .. path,
+          current = code == lang or nil,
+        }
+      end
+      switch = { label = L.language, name = guide_files.NAMES[lang], items = items }
+    end
     return v.layout({
-      lang = opts.language or "en",
-      base = base or "",
+      lang = lang,
+      data_lang = lang ~= default and lang or nil,
+      base = base,
+      top = top,
+      switch = switch,
       title = title == opts.title and title or title .. " — " .. opts.title,
       site = {
         title = opts.title,
@@ -678,7 +658,7 @@ function site.build(m, opts)
       },
     })
     for _, entry in ipairs(card_toc) do toc[#toc + 1] = entry end
-    files[site.file_of(mod.name)] = page(mod.name, mod.name, mod.name, body, toc)
+    files[site.file_of(mod.name)] = page(site.file_of(mod.name), mod.name, mod.name, mod.name, body, toc)
   end
 
   -- A page per type.
@@ -746,7 +726,7 @@ function site.build(m, opts)
       },
     })
     for _, entry in ipairs(card_toc) do toc[#toc + 1] = entry end
-    files[site.file_of(ty.name)] = page(shown(ty.name), ty.name, ty.module, body, toc)
+    files[site.file_of(ty.name)] = page(site.file_of(ty.name), shown(ty.name), ty.name, ty.module, body, toc)
   end
 
   -- A table of rows, as page.lt writes its groups.
@@ -775,17 +755,35 @@ function site.build(m, opts)
           parts[#parts + 1] = part
         end
       end
-      local page = guide_page[table.concat(parts, "/")]
+      local target = table.concat(parts, "/")
+      -- (`next.es.md` is `next`'s page in this language, translated or not.)
+      local page = guide_page[target] or guide_page[(guide_files.split(target))]
       if not page then return nil end
       if ext == ".md" then page = page:gsub("%.html$", ".md") end
       return page .. anchor
     end
   end
 
+  -- A note on a page shown in its original language, for a reader of a
+  -- translation.
+  local function untranslated_note()
+    return '<p class="notice untranslated" lang="' .. lang .. '">' .. html.escape(L.untranslated) .. "</p>\n"
+  end
+
   -- The home page: the README (or the guides' index.md), then the modules.
+  -- In another language, the file's translation when there is one.
   do
-    local intro = opts.readme and fs.read(opts.readme)
-      or (opts.guides and fs.read(opts.guides .. "/index.md")) or ("# " .. opts.title .. "\n")
+    local text, original
+    local translated_readme = ctx.readmes[lang]
+    if opts.readme then
+      text = fs.read(translated_readme or opts.readme)
+      original = lang ~= default and not translated_readme
+    else
+      local translated = lang ~= default and ctx.scan.translations[lang] and ctx.scan.translations[lang]["index.md"]
+      text = opts.guides and fs.read(opts.guides .. "/" .. (translated or "index.md"))
+      original = lang ~= default and text ~= nil and not translated
+    end
+    local intro = text or ("# " .. opts.title .. "\n")
     local _, intro_body = require("@std.markdown").frontmatter(intro)
     local groups, programs, modules = {}, {}, {}
     for _, mod in ipairs(m.modules) do
@@ -799,7 +797,8 @@ function site.build(m, opts)
     if #programs > 0 then groups[#groups + 1] = { id = "programs", title = L.programs, rows = programs } end
     if #modules > 0 then groups[#groups + 1] = { id = "modules", title = L.modules, rows = modules } end
     local toc = {}
-    local body = '<div class="doc">'
+    local body = (original and untranslated_note() or "") ..
+      '<div class="doc"' .. (original and (' lang="' .. default .. '"') or "") .. ">"
       .. html.render(intro_body, {
         resolve = resolver(nil),
         link = not opts.readme and md_link("index.md") or nil,
@@ -807,15 +806,16 @@ function site.build(m, opts)
       })
       .. "</div>\n"
       .. groups_html(groups)
-    files["index.html"] = page(opts.title, "index.html", nil, body, contents(toc))
+    files["index.html"] = page("index.html", opts.title, "index.html", nil, body, contents(toc))
   end
 
   -- The guides.
   for _, g in ipairs(guides) do
     local toc = {}
-    local body = '<div class="doc">' ..
+    local body = (g.untranslated and untranslated_note() or "")
+      .. '<div class="doc"' .. (g.untranslated and (' lang="' .. default .. '"') or "") .. ">" ..
       html.render(g.body, { resolve = resolver(nil), link = md_link(g.file), toc = toc }) .. "</div>\n"
-    files[g.page] = page(g.title, g.page, nil, body, contents(toc))
+    files[g.page] = page(g.page, g.title, g.page, nil, body, contents(toc))
   end
 
   -- Every name, A to Z.
@@ -865,7 +865,7 @@ function site.build(m, opts)
     local body = '<div class="crumbs"><a href="index.html">' .. html.escape(opts.title) .. "</a> / "
       .. html.escape(L.index) .. '</div>\n<div class="title"><h1>' .. html.escape(L.everything) .. "</h1></div>\n"
       .. groups_html(letters)
-    files["all.html"] = page(L.index, "all.html", nil, body, toc)
+    files["all.html"] = page("all.html", L.index, "all.html", nil, body, toc)
   end
 
   -- The search index: every name, a function's types, the guides' text.
@@ -1019,7 +1019,7 @@ function site.build(m, opts)
   end
 
   -- The search page (its results come from the script).
-  files["search.html"] = page(L.search_page, "search.html", nil,
+  files["search.html"] = page("search.html", L.search_page, "search.html", nil,
     '<div class="title"><h1>' .. html.escape(L.search_page) .. "</h1></div>\n"
     .. '<div id="results" role="region" aria-live="polite"></div>\n'
     ..
@@ -1035,7 +1035,6 @@ function site.build(m, opts)
       local text = opts.root and fs.read(opts.root .. "/" .. file)
       if not text then return end
       local path = "source/" .. file .. ".html"
-      local base = ("../"):rep(select(2, path:gsub("/", "")))
       local out = { '<div class="title"><h1>' .. html.escape(file) .. '</h1></div>\n<pre class="code lua source"><code>' }
       local lines = html.lua_lines((text:gsub("\n$", "")))
       for i, line in ipairs(lines) do
@@ -1043,7 +1042,7 @@ function site.build(m, opts)
           .. line .. "</span>"
       end
       out[#out + 1] = "</code></pre>\n"
-      files[path] = page(file, path, nil, table.concat(out), nil, base)
+      files[path] = page(path, file, path, nil, table.concat(out), nil)
     end
     for _, mod in ipairs(m.modules) do add_source(mod.file) end
     for _, ty in ipairs(m.types) do add_source(ty.file) end
@@ -1070,6 +1069,54 @@ function site.build(m, opts)
   return { files = files, copies = copies }
 end
 
+---The site of a model: `files` (`{[path] = text}`, every page) and
+---`copies` (`{[path] = source file}`: the CSS, the script, the fonts, the
+---project's logo, favicon and CSS). `opts`: `title`, `version`, `dir`
+---(lib/luna/doc), `root` (the project's, for its files), `readme`,
+---`guides` (a directory, absolute), `std` (@std's model, for links to
+---it), `std_url`, `source` (a URL with `{path}` and `{line}`, else the
+---site's source pages), `private`, `language`, and the look: `logo`,
+---`favicon`, `accent`, `theme` ([doc.theme]), `css`, `fonts` ("luna" or "system").
+---
+---The site is built once per language its guides are translated into
+---(`name.es.md` beside `name.md`; internals/specs/luna-doc.md, decision 39): the
+---`language` (English by default) at the root, each other under `<lang>/`.
+---A translation without its original is no site: nil, a message and E0714.
+---@param m table
+---@param opts table
+---@return {files: table<string, string>, copies: table<string, string>}? site
+---@return string? message
+---@return string? code
+function site.build(m, opts)
+  local default = opts.language or "en"
+  local scan = guide_files.scan(opts.guides, default)
+  local message, code = guide_files.problem(scan, default, opts.guides)
+  if message then return nil, message, code end
+  -- The README's translations (README.es.md beside README.md) translate
+  -- the home page when the README is the home.
+  local readmes, extra = {}, {}
+  for _, lang in ipairs(guide_files.LANGUAGES) do
+    local file = opts.readme and lang ~= default and opts.readme:gsub("%.md$", "." .. lang .. ".md")
+    if file and fs.is_file(file) then
+      readmes[lang] = file
+      extra[#extra + 1] = lang
+    end
+  end
+  local languages = guide_files.languages(scan, default, extra)
+  local calls = opts.root and require("luna.cmd.doc.uses").calls(m, opts.root, opts.examples or { "examples", "tests" })
+    or {}
+  local built = { files = {}, copies = {} }
+  for _, lang in ipairs(languages) do
+    local one = build_language(m, opts, {
+      lang = lang, default = default, languages = languages, scan = scan, calls = calls, readmes = readmes,
+    })
+    local prefix = lang == default and "" or lang .. "/"
+    for path, text in pairs(one.files) do built.files[prefix .. path] = text end
+    if lang == default then built.copies = one.copies end
+  end
+  return built
+end
+
 ---The pages of modules and types only (`site.build`'s files).
 ---@param m table
 ---@param opts table
@@ -1077,7 +1124,7 @@ end
 function site.pages(m, opts)
   local out = {}
   for name, text in pairs(site.build(m, opts).files) do
-    if name:match("%.html$") and not name:match("^source/") and not name:match("^_luna/") and name ~= "index.html"
+    if name:match("%.html$") and not name:find("/", 1, true) and name ~= "index.html"
       and name ~= "all.html" and name ~= "search.html"
       and not name:match("^guide%.") then
       out[name] = text

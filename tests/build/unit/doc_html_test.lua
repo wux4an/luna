@@ -101,3 +101,8 @@ test("a name breaks only after its separators, never at an underscore", function
   test.eq(html.breakable("std.archive.extract_options"), "std.<wbr>archive.<wbr>extract_options")
   test.eq(html.breakable("a<b"), "a&lt;b")
 end)
+
+test("a heading's anchor keeps the letters outside ASCII", function()
+  test.eq(html.slug("Introducción rápida"), "introducción-rápida")
+  test.eq(html.slug("Set the [doc] table!"), "set-the-doc-table")
+end)

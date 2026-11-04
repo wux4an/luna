@@ -99,12 +99,16 @@ local function test(options)
     -- luna's guides (docs/), in luna's tree.
     local prefix = internal.prefix()
     if model.std_source() and fs.is_dir(prefix .. "/docs") then
+      local ok, why, why_code = require("luna.cmd.doc.guides").check(prefix .. "/docs")
+      if not ok then fail(why, why_code) end
       add_doctests({ modules = {}, types = {} }, prefix, prefix .. "/docs")
     end
   elseif doctests_on and not options.bench and not options.watch and (#options.paths == 0 or options.doc_only) then
     local doctest = require("luna.cmd.doc.doctest")
     local guides = project.root .. "/" .. (project.doc.guides or "docs")
     if doctest.likely(project.root, guides) then
+      local ok, why, why_code = require("luna.cmd.doc.guides").check(guides, project.doc.language)
+      if not ok then fail(why, why_code) end
       local m, err, code = require("luna.cmd.doc.model").build({ project = project })
       if not m then fail(err, code) end
       add_doctests(m, project.root, guides, project.doc.private)

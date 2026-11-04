@@ -48,6 +48,7 @@ return {
   ["In a directory it looks for test_*.lua and *_test.lua, recursively and without entering hidden directories; a file given explicitly runs even if it does not match. Each file runs in its own process, as with `luna run`."] =
   "Num diretório procura test_*.lua e *_test.lua, de forma recursiva e sem entrar em diretórios ocultos; um arquivo dado explicitamente roda mesmo sem casar. Cada arquivo roda no seu próprio processo, como com `luna run`.",
   ["Index"] = "Índice",
+  ["Language"] = "Idioma",
   ["List the symbols of an object file"] = "Lista os símbolos de um arquivo objeto",
   ["Lua {versions}"] = "Lua {versions}",
   ["LuaLS did not finish in {seconds} s"] = "LuaLS não terminou em {seconds} s",
@@ -95,6 +96,7 @@ return {
   "A busca precisa de JavaScript; o índice lista todos os nomes.",
   ["The style is the default of luna (2 spaces, 120 columns, double quotes) with Luna.toml's [fmt] over it: any option of the formatter, by name. See internals/specs/luna-fmt.md."] =
   "O estilo é o do luna (2 espaços, 120 colunas, aspas duplas) com [fmt] do Luna.toml por cima: qualquer opção do formatador, por nome. Ver internals/specs/luna-fmt.md.",
+  ["This page is not translated yet."] = "Esta página ainda não foi traduzida.",
   ["Type"] = "Tipo",
   ["Types"] = "Tipos",
   ["Values"] = "Valores",
@@ -347,6 +349,10 @@ return {
   "{count} erro(s) de lint no programa: corrija, ou use --no-lint",
   ["{count} lint warning(s) in the program: `luna lint` shows them"] =
   "{count} aviso(s) de lint no programa: `luna lint` os mostra",
+  ["{file}: a translation without its original ({original} does not exist)"] =
+  "{file}: uma tradução sem o seu original ({original} não existe)",
+  ["{file}: written in the site's language ({language}); the original is {original}"] =
+  "{file}: escrito no idioma do site ({language}); o original é {original}",
   ["{key}: must be a URL (https://…)"] = "{key}: deve ser uma URL (https://…)",
   ["{key}: must be a whole number from 1 to 10000"] = "{key}: deve ser um inteiro de 1 a 10000",
   ["{key}: must be allow, warn or deny"] = "{key}: deve ser allow, warn ou deny",

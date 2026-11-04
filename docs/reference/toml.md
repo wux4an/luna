@@ -165,7 +165,7 @@ Settings of `luna doc`: the site it builds and where its names link.
 | `guides` | path | `docs` | The directory of the guide pages. |
 | `source` | string | none | A URL with `{path}` and `{line}` for the "source" links. |
 | `std_url` | string | none | Where the names of @std link. |
-| `language` | `en`, `es`, `pt`, `fr`, `it`, `ro` or `ca` | `en` | The language of the site's interface. |
+| `language` | `en`, `es`, `pt`, `fr`, `it`, `ro` or `ca` | `en` | The language of the site's interface and of the guides. Translations of the guides (`name.es.md`) are built under `es/`: see [Translate the guides](../guides/document.md#translate-the-guides). |
 | `exclude` | array of strings | `[]` | Modules that the site leaves out. |
 | `private` | boolean | `false` | `true` documents private items too. |
 | `links` | table of URLs | `{}` | The sites of other projects, by name: `links = { penlight = "https://example.com/penlight/" }`. |

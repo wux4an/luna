@@ -48,6 +48,7 @@ return {
   ["In a directory it looks for test_*.lua and *_test.lua, recursively and without entering hidden directories; a file given explicitly runs even if it does not match. Each file runs in its own process, as with `luna run`."] =
   "En un directori cerca test_*.lua i *_test.lua, de manera recursiva i sense entrar als directoris ocults; un fitxer donat explícitament s'executa encara que no coincideixi. Cada fitxer s'executa en el seu procés, com amb `luna run`.",
   ["Index"] = "Índex",
+  ["Language"] = "Llengua",
   ["List the symbols of an object file"] = "Llista els símbols d'un fitxer objecte",
   ["Lua {versions}"] = "Lua {versions}",
   ["LuaLS did not finish in {seconds} s"] = "LuaLS no ha acabat en {seconds} s",
@@ -95,6 +96,7 @@ return {
   "La cerca necessita JavaScript; l'índex llista tots els noms.",
   ["The style is the default of luna (2 spaces, 120 columns, double quotes) with Luna.toml's [fmt] over it: any option of the formatter, by name. See internals/specs/luna-fmt.md."] =
   "L'estil és el de luna (2 espais, 120 columnes, cometes dobles) amb [fmt] de Luna.toml a sobre: qualsevol opció del formatador, pel nom. Vegeu internals/specs/luna-fmt.md.",
+  ["This page is not translated yet."] = "Aquesta pàgina encara no s'ha traduït.",
   ["Type"] = "Tipus",
   ["Types"] = "Tipus",
   ["Values"] = "Valors",
@@ -347,6 +349,10 @@ return {
   "{count} error(s) de lint al programa: corregeix-los, o --no-lint",
   ["{count} lint warning(s) in the program: `luna lint` shows them"] =
   "{count} avís(os) de lint al programa: `luna lint` els mostra",
+  ["{file}: a translation without its original ({original} does not exist)"] =
+  "{file}: una traducció sense el seu original ({original} no existeix)",
+  ["{file}: written in the site's language ({language}); the original is {original}"] =
+  "{file}: escrit en l'idioma del lloc ({language}); l'original és {original}",
   ["{key}: must be a URL (https://…)"] = "{key}: ha de ser una URL (https://…)",
   ["{key}: must be a whole number from 1 to 10000"] = "{key}: ha de ser un enter d'1 a 10000",
   ["{key}: must be allow, warn or deny"] = "{key}: ha de ser allow, warn o deny",
