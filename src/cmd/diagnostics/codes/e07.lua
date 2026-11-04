@@ -181,9 +181,10 @@ message.
     summary = "luna doc was asked for a name that nothing documents",
     explain = [===[
 `luna doc <name>` looks the name up in the project's modules, then in
-@std: a module (`greet`), a function or value of one (`greet.hello`), a
-type (`User`) or a method (`User:greeting`). Nothing has that name; the
-message names the nearest one when there is one.
+@std (which is always written `@std.fs.read`): a module (`greet`), a
+function or value of one (`greet.hello`), a type (`User`) or a method
+(`User:greeting`). Nothing has that name; the message names the nearest
+one when there is one.
 
 ```lua
 -- luna doc greet.helo
@@ -258,6 +259,77 @@ as `v1.2.md` is no translation: `2` is not a language.
 ```lua
 -- docs/start/hello.md
 -- docs/start/hello.es.md
+```
+]===],
+  },
+  {
+    code = "E0715",
+    name = "doc-name-needs-project",
+    summary = "luna doc was asked for a project's docs where there is no project",
+    explain = [===[
+A name (`greet.hello`), `luna doc` alone, `--serve`, `--format`,
+`--coverage` and `--annotate` document the project, and there is no
+`Luna.toml` in this directory or above it. luna stops at once, before it
+starts LuaLS.
+
+```lua
+-- cd /tmp && luna doc greet.hello
+```
+
+Run it in the project (or create one with `luna init`). Three things work
+anywhere because they are luna's own or name their files: Lua files
+(`luna doc ./hello.lua`), `@std` (and its names, `@std.fs.read`) and
+`@luna`.
+
+```lua
+-- cd greeter && luna doc greet.hello
+-- luna doc ./hello.lua
+-- luna doc @std.fs.read
+-- luna doc @luna --serve
+```
+]===],
+  },
+  {
+    code = "E0716",
+    name = "doc-missing-file",
+    summary = "luna doc was given a Lua file that does not exist",
+    explain = [===[
+An argument that ends in `.lua`, or that is an existing file, is a file
+to document. This one is no file: it does not exist, or it is a
+directory. The message names it.
+
+```lua
+-- luna doc ./helo.lua
+```
+
+Give the path as it is, from the current directory:
+
+```lua
+-- luna doc ./hello.lua
+```
+]===],
+  },
+  {
+    code = "E0717",
+    name = "doc-bad-arguments",
+    summary = "luna doc was given arguments that cannot go together",
+    explain = [===[
+`luna doc` takes Lua files (any number, in one project or none), or one
+name: `greet.hello`, `@std`, `@std.fs.read` or `@luna`. Files and a name
+together, or two names, say nothing luna can answer. Files must also
+belong to one project (the first file's) or, outside any, share a
+directory other than `/`.
+
+```lua
+-- luna doc greet.hello ./hello.lua
+-- luna doc greet.hello fs.read
+```
+
+Ask for one thing at a time:
+
+```lua
+-- luna doc greet.hello
+-- luna doc ./hello.lua ./bye.lua
 ```
 ]===],
   },

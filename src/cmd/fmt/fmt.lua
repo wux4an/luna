@@ -113,12 +113,16 @@ local function fmt(options)
     project, err, code = config.load(root)
     if not project then ui.fail("fmt", err, code) end
   end
+  if not root and #options.paths == 0 then
+    ui.fail("fmt", t("no Luna.toml here or above: without paths, luna fmt works on a project\n"
+      .. "name what to format (luna fmt src/ file.lua) or use - for stdin"), "E0904")
+  end
   local style = require("luna.cmd.fmt.style")
   local formatter, luna = style.resolve(project and project.fmt)
   if #options.paths == 1 and options.paths[1] == "-" then return stdin(formatter, luna, options.check) end
 
   if root then editorconfig(root, formatter, options.check) end
-  local paths = #options.paths > 0 and options.paths or { root and from_cwd(root) or "." }
+  local paths = #options.paths > 0 and options.paths or { from_cwd(root) }
   local files, collect_err = format.collect(paths, root, project and project.fmt.exclude)
   if not files then ui.fail("fmt", collect_err, "E0001") end
   local results, err = format.files(files, formatter)
@@ -167,7 +171,7 @@ return cli.command("fmt [paths]...", t("Format Lua code in luna's style (Luna.to
     check = cli.flag("--check", t("rewrite nothing: list the files that would change, exit 1 if any")),
   }, function(ctx)
     fmt({ paths = ctx.args.paths or {}, check = ctx.flags.check })
-  end):arg("paths", t("files and directories (default: the project, or .); - formats stdin to stdout"))
+  end):arg("paths", t("files and directories (default: the project); - formats stdin to stdout"))
   :example("luna fmt", t("the whole project"))
   :example("luna fmt --check", t("for CI: exit 1 when a file is not formatted"))
   :epilog(t("The style is the default of luna (2 spaces, 120 columns, double quotes) with Luna.toml's [fmt] "

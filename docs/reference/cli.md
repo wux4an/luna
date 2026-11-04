@@ -168,13 +168,15 @@ Existing files are never overwritten.
 
 ## `luna lint`
 
+Without paths it checks the project, so it needs a `Luna.toml` here or in a directory above; outside a project it fails with `E0612`. Name the paths to check anything else.
+
 ```text
 Check Lua code for bugs and style (like Clippy)
 
 Usage: luna lint [options] [paths...]
 
 Arguments:
-  paths  files and directories (default: the project, or .)
+  paths  files and directories (default: the project)
 
 Options:
   -A, --allow <lint>...         allow (silence) a lint, a code or a group
@@ -203,14 +205,15 @@ Levels for the project go in Luna.toml's [lint.levels].
 
 ## `luna fmt`
 
+Without paths it formats the project, so it needs a `Luna.toml` here or in a directory above; outside a project it fails with `E0904`. Name files or directories (`luna fmt src/ main.lua`, or what your shell expands) or give `-` for stdin to work anywhere.
+
 ```text
 Format Lua code in luna's style (Luna.toml's [fmt])
 
 Usage: luna fmt [options] [paths...]
 
 Arguments:
-  paths  files and directories (default: the project, or .); - formats stdin to
-         stdout
+  paths  files and directories (default: the project); - formats stdin to stdout
 
 Options:
   --check     rewrite nothing: list the files that would change, exit 1 if any
@@ -251,15 +254,15 @@ is luna fmt's. See docs/start/editors.md for each editor's configuration.
 ```text
 Document the project from its annotated Lua (or show one name)
 
-Usage: luna doc [options] [name]
+Usage: luna doc [options] [names...]
 
 Arguments:
-  name  a module, function, type or method: greet, greet.hello, User:greeting,
-        fs.read
+  names  a name (greet.hello, User:greeting, @std.fs.read), @std, @luna, or Lua
+         files
 
 Options:
-  --annotate          write the ---@param and ---@return types LuaLS infers
-                      (name: a path)
+  --annotate          write the ---@param and ---@return types LuaLS infers (the
+                      paths: files or directories)
   --check             run the examples of the docs (doctests); write nothing
   --coverage          how much of the public API has docs and examples, per
                       module
@@ -278,8 +281,12 @@ Examples:
   luna doc
   # one function, in the terminal
   luna doc greet.hello
-  # the names of @std too
-  luna doc fs.read
+  # a name of @std
+  luna doc @std.fs.read
+  # a file, in the terminal (in a project or not)
+  luna doc ./hello.lua
+  # luna's own documentation: its guides and @std's reference
+  luna doc @luna --serve
   # Markdown, one file per module, in [doc] output
   luna doc --format md
   # run the examples of the docs, as luna test does
@@ -291,7 +298,8 @@ Examples:
   # write the docs with the site open in a browser: it reloads on save
   luna doc --serve
 
-Names are the project's first, then @std's. See internals/specs/luna-doc.md.
+A name is the project's, then @std's; it needs a project. Files, @std and @luna
+work anywhere. See internals/specs/luna-doc.md.
 ```
 
 ## `luna version`

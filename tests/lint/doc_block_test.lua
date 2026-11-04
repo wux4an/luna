@@ -14,6 +14,7 @@ local function lint(files, args)
   for name, text in pairs(files) do assert(fs.write(dir .. "/" .. name, text, { parents = true })) end
   local cmd = { LUNA, "lint", "-W", "doc", "--format", "short" }
   for _, a in ipairs(args or {}) do cmd[#cmd + 1] = a end
+  if not files["Luna.toml"] and #(args or {}) == 0 then cmd[#cmd + 1] = "." end
   local r = assert(process.run(cmd, { cwd = dir, env = { LUNA_CACHE_DIR = CACHE }, clear_env = true, timeout = 300 }))
   fs.remove(dir, { recursive = true })
   return r.stdout

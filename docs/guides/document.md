@@ -38,6 +38,34 @@ Give `luna doc` a name to print its documentation in the terminal. For `greet.he
 luna doc greet.hello
 ```
 
+A name is looked up in the modules of the project, and then in `@std`. The names of `@std` are written with the prefix, as in code: `luna doc @std.fs.read`. A name needs a project, a `Luna.toml` in the directory or above it. Outside a project, `luna doc greet.hello` stops at once with the error `E0715`. The names of `@std` work anywhere.
+
+## Document files
+
+Give `luna doc` the path of one or more Lua files to document those files, in a project or not:
+
+```sh
+luna doc ./hello.lua
+luna doc a.lua b.lua
+```
+
+The terminal shows each module of the files with every item in full. An argument is a file when it is a file that exists, or when it ends in `.lua`. A `.lua` file that does not exist is the error `E0716`. Files and a name together are the error `E0717`.
+
+The other options work on the files too. `-o dir` and `--serve` make a site of only those files. `--check` runs their examples and checks their docs. `--coverage` and `--format` use only those files.
+
+```sh
+luna doc ./hello.lua -o site
+luna doc ./hello.lua --check
+```
+
+## Read the docs of luna and @std
+
+`luna doc @std` builds the reference of the standard library, a page for each module and type. `luna doc @luna` builds all of luna's documentation: its guides and the reference of `@std`. Both work anywhere, and both take `--serve`, `-o`, `--check`, `--coverage` and `--format`.
+
+```sh
+luna doc @luna --serve
+```
+
 ## Check the examples
 
 `luna doc --check` runs the examples of the docs, as `luna test` does. It writes nothing. A failing example is an error, with the code `L8002`:

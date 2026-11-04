@@ -222,4 +222,24 @@ Check the path (tests usually live in `tests/`):
 ```
 ]===],
   },
+  {
+    code = "E0612",
+    name = "lint-needs-project",
+    summary = "luna lint without paths, outside a project",
+    explain = [===[
+`luna lint` with no paths checks the project, which is found by its
+`Luna.toml` here or in a directory above. Outside a project it works
+only on the files and directories named.
+
+```lua
+-- luna lint   (in a directory with no Luna.toml above it)
+```
+
+Name what to check, or create a project with `luna init`:
+
+```lua
+-- luna lint src/ main.lua
+```
+]===],
+  },
 }

@@ -53,7 +53,8 @@ end
 ---The model of a project (`project`, a loaded Luna.toml) or of a
 ---directory without one (`dir`): LuaLS with luna lint's settings, then
 ---model.from_raw. nil and a message (and a code) when LuaLS cannot run.
----@param opts {project?: table, dir?: string, language?: string, timeout?: number}
+---`files` (absolute paths under the root) keep only those files' modules.
+---@param opts {project?: table, dir?: string, files?: string[], language?: string, timeout?: number}
 ---@return table? model
 ---@return string? message
 ---@return string? code
@@ -71,7 +72,51 @@ function model.build(opts)
   options.timeout = opts.timeout
   local raw, err = require("luna.cmd.lib.luals").doc(root, options)
   if not raw then return nil, err, "E0002" end
-  return model.from_raw(raw, { root = root, dirs = dirs, entry = entry, exclude = project and project.doc.exclude })
+  -- `files` (absolute): only these files are documented, named as their
+  -- module when `require` finds them, else by their path. The model is
+  -- built whole first, so a link to another module still resolves.
+  local wanted
+  for _, file in ipairs(opts.files or {}) do
+    wanted = wanted or {}
+    wanted[file] = true
+  end
+  local function module_name(file)
+    local name = model.module_name(file, dirs)
+    if name or not wanted[root .. "/" .. file] then return name end
+    return (file:gsub("%.lua$", ""):gsub("/", "."))
+  end
+  local m = model.from_raw(raw, {
+    root = root,
+    dirs = dirs,
+    entry = entry,
+    exclude = not wanted and project and project.doc.exclude or nil,
+    module_name = wanted and module_name or nil,
+  })
+  if wanted then model.restrict(m, wanted) end
+  return m
+end
+
+---Keeps of a model only what the `files` (absolute paths, a set) define:
+---their modules and the types they declare. The index of names stays the
+---whole model's, so links to the rest still resolve (`model.index` again
+---for a site that has no page for them).
+---@param m table
+---@param files table<string, boolean>
+function model.restrict(m, files)
+  local function keep(list, file_of)
+    for i = #list, 1, -1 do
+      if not files[m.root .. "/" .. file_of(list[i])] then table.remove(list, i) end
+    end
+  end
+  keep(m.modules, function(mod) return mod.file end)
+  keep(m.types, function(ty) return ty.file end)
+  local left = {}
+  for _, ty in ipairs(m.types) do left[ty.name] = true end
+  for _, mod in ipairs(m.modules) do
+    for i = #mod.types, 1, -1 do
+      if not left[mod.types[i]] then table.remove(mod.types, i) end
+    end
+  end
 end
 
 -- Whether a name is private: `_name` (not a metamethod), or marked.

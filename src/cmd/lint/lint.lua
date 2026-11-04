@@ -72,7 +72,11 @@ local function lint(options)
     project, err, code = config.load(root)
     if not project then ui.fail("lint", err, code) end
   end
-  local paths = #options.paths > 0 and options.paths or { root and from_cwd(root) or "." }
+  if not root and #options.paths == 0 then
+    ui.fail("lint", t("no Luna.toml here or above: without paths, luna lint works on a project\n"
+      .. "name what to check (luna lint src/ file.lua)"), "E0612")
+  end
+  local paths = #options.paths > 0 and options.paths or { from_cwd(root) }
   local engine = require("luna.cmd.lint.engine")
   local run = {
     paths = paths,
@@ -143,7 +147,7 @@ return cli.command("lint [paths]...", t("Check Lua code for bugs and style (like
       list = ctx.flags.list,
       fix = ctx.flags.fix,
     })
-  end):arg("paths", t("files and directories (default: the project, or .)"))
+  end):arg("paths", t("files and directories (default: the project)"))
   :example("luna lint", t("the whole project"))
   :example("luna lint -D warnings src", t("src/, every warning an error (for CI)"))
   :example("luna lint --fix", t("fix what can be fixed safely"))
