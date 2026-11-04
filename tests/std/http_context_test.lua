@@ -5,10 +5,12 @@
 local async = require("@std.async")
 local http = require("@std.http")
 local client = require("@std.http.client")
+local mw = require("@std.http.middleware")
 local server = require("@std.http.server")
 local net = require("@std.net")
 local schema = require("@std.schema")
 local test = require("@std.test")
+local time = require("@std.time")
 
 local running = {}
 test.after_each(function()
@@ -243,6 +245,188 @@ test.describe("bodies", function()
       headers = { ["Content-Type"] = "text/plain" },
     }))
     test.eq(res.status, 400)
+  end)
+end)
+
+-- A request body in the pieces a client chose, in chunked framing.
+local function chunked(...)
+  local out = {}
+  for _, piece in ipairs({ ... }) do out[#out + 1] = ("%x\r\n%s\r\n"):format(#piece, piece) end
+  out[#out + 1] = "0\r\n\r\n"
+  return table.concat(out)
+end
+
+local POST_CHUNKED = "POST / HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n"
+
+-- The pieces of a streamed body, as a handler reads them, and what it
+-- saw before an error.
+local function drain(c, size)
+  local body, pieces = c:body_reader(), {}
+  local piece = body:read(size)
+  while piece do
+    pieces[#pieces + 1] = piece
+    piece = body:read(size)
+  end
+  return pieces
+end
+
+test.describe("a streamed request body (stream_request_body)", function()
+  test("c:body_reader needs the option; a body is read once, whole or in pieces", function()
+    local plain = server.app()
+    plain:post("/", function(c)
+      local ok, err = pcall(c.body_reader, c)
+      return c:text(tostring(ok) .. ": " .. tostring(err))
+    end)
+    local res = plain:test({ method = "POST", path = "/", body = "x" })
+    test.eq(res.body_text:find("stream_request_body = true", 1, true) ~= nil, true, res.body_text)
+
+    local app = server.app({ stream_request_body = true })
+    app:post("/whole-then-stream", function(c)
+      local body = c:body()
+      local ok, err = pcall(c.body_reader, c)
+      return c:text(body .. ":" .. tostring(ok) .. ":" .. tostring(err):match("already read"))
+    end)
+    app:post("/stream-then-whole", function(c)
+      local reader = c:body_reader()
+      local again = c:body_reader()
+      local ok, err = pcall(c.body, c)
+      return c:text(tostring(reader == again) .. ":" .. tostring(ok) .. ":" .. tostring(err):match("already read"))
+    end)
+    test.eq(app:test({ method = "POST", path = "/whole-then-stream", body = "abc" }).body_text, "abc:false:already read")
+    test.eq(app:test({ method = "POST", path = "/stream-then-whole", body = "abc" }).body_text,
+      "true:false:already read")
+  end)
+
+  test("read(n) gives at most n bytes and chunks() what is left; nil at the end; no body is an empty stream", function()
+    local app = server.app({ stream_request_body = true })
+    app:post("/", function(c)
+      local body = c:body_reader()
+      local got = { body:read(3), body:read(2) }
+      local rest = body:chunks()
+      got[#got + 1] = rest()
+      got[#got + 1] = rest() == nil
+      got[#got + 1] = body:read() == nil
+      return c:json(got)
+    end)
+    app:get("/empty", function(c)
+      local body = c:body_reader()
+      return c:json({ empty = body:read() == nil and body:chunks()() == nil })
+    end)
+    app:post("/bad", function(c)
+      local ok, err = pcall(function() return c:body_reader():read(0) end)
+      return c:text(tostring(ok) .. (tostring(err):match("positive whole number") and "n must be positive" or err))
+    end)
+    test.eq(app:test({ method = "POST", path = "/", body = "abcdefgh" }):json(), { "abc", "de", "fgh", true, true })
+    test.eq(app:test({ path = "/empty" }):json(), { empty = true })
+    test.eq(app:test({ method = "POST", path = "/bad", body = "x" }).body_text, "falsen must be positive")
+  end)
+
+  test("a body arrives in pieces over a real connection, and the handler has them before the rest is sent", function()
+    local app = server.app({ stream_request_body = true })
+    local first = async.event()
+    local early
+    app:post("/", function(c)
+      local body = c:body_reader()
+      early = body:read()
+      first:set()
+      local size = #early
+      local piece = body:read()
+      while piece do
+        size = size + #piece
+        piece = body:read()
+      end
+      return c:text(("%s+%d"):format(early, size))
+    end)
+    local _, port = start(app)
+    local conn = assert(net.tcp.connect("127.0.0.1", port))
+    conn:write(POST_CHUNKED .. "\r\n" .. "5\r\nhello\r\n")
+    async.timeout(5, function() first:wait() end)
+    test.eq(early, "hello")
+    conn:write("6\r\n world\r\n0\r\n\r\n")
+    local out = conn:read_all({ timeout = 5 })
+    conn:close()
+    test.eq(out:match("\r\n\r\n(.*)$"), "hello+11")
+  end)
+
+  test("the body limit holds while it streams: by Content-Length, by chunks, and per route", function()
+    local app = server.app({ body_limit = 100, stream_request_body = true })
+    local seen
+    app:post("/", function(c)
+      local body = c:body_reader()
+      seen = 0
+      local piece = body:read(10)
+      while piece do
+        seen = seen + #piece
+        piece = body:read(10)
+      end
+      return c:text(tostring(seen))
+    end)
+    app:post("/slow-start", function(c)
+      -- Content-Length is checked before anything is read
+      local ok, err = pcall(c.body_reader, c)
+      return c:text(tostring(ok) .. tostring(http.error.is(err) and err.status))
+    end)
+    app:post("/small", mw.body_limit("10B"), function(c) return c:text(tostring(#table.concat(drain(c, 4)))) end)
+    local base, port = start(app)
+    local function post(path, body) return assert(client.fetch(base .. path, { method = "POST", body = body })) end
+    test.eq(post("/", ("x"):rep(100)):body(), "100")
+    test.eq(post("/", ("x"):rep(101)).status, 413)
+    test.eq(post("/slow-start", ("x"):rep(101)):body(), "false413")
+    test.eq({ post("/small", ("x"):rep(10)):body(), post("/small", ("x"):rep(11)).status }, { "10", 413 })
+    -- by what arrives (chunked: no Content-Length), after the handler took the first pieces
+    local conn = assert(net.tcp.connect("127.0.0.1", port))
+    conn:write(POST_CHUNKED .. "\r\n" .. chunked(("x"):rep(60), ("x"):rep(60)))
+    test.eq(conn:read_line({ timeout = 5 }), "HTTP/1.1 413 Content Too Large")
+    conn:close()
+    test.eq(seen, 60)
+    -- the same through app:test
+    test.eq(app:test({ method = "POST", path = "/", body = ("x"):rep(101) }).status, 413)
+    test.eq(app:test({ method = "POST", path = "/", body = ("x"):rep(100) }).body_text, "100")
+  end)
+
+  test("Expect: 100-continue is answered at the first read, not when the reader is made", function()
+    local app = server.app({ stream_request_body = true })
+    app:post("/", function(c) return c:text(table.concat(drain(c))) end)
+    app:post("/ignore", function(c)
+      c:body_reader()
+      return c:text("not read")
+    end)
+    local _, port = start(app)
+    local conn = assert(net.tcp.connect("127.0.0.1", port))
+    conn:write("POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 5\r\nExpect: 100-continue\r\n\r\n")
+    test.eq(conn:read_line({ timeout = 5 }), "HTTP/1.1 100 Continue")
+    test.eq(conn:read_line({ timeout = 5 }), "")
+    conn:write("hello")
+    test.eq(conn:read_line({ timeout = 5 }), "HTTP/1.1 200 OK")
+    conn:close()
+    conn = assert(net.tcp.connect("127.0.0.1", port))
+    conn:write("POST /ignore HTTP/1.1\r\nHost: x\r\nContent-Length: 5\r\nExpect: 100-continue\r\n\r\n")
+    test.eq(conn:read_line({ timeout = 5 }), "HTTP/1.1 200 OK")
+    conn:close()
+  end)
+
+  test("a body that stops arriving is a 408, while the handler's own work is not waiting", function()
+    local app = server.app({ stream_request_body = true })
+    app:post("/", function(c)
+      local body = c:body_reader()
+      local first = body:read(5)
+      async.sleep(0.6) -- longer than the read timeout: the peer is not to blame
+      return c:text(first .. table.concat(drain(c)))
+    end)
+    local _, port = start(app, { timeouts = { read = 0.3 } })
+    -- the whole body is already here when the handler wakes up
+    local conn = assert(net.tcp.connect("127.0.0.1", port))
+    conn:write(POST_CHUNKED .. "\r\n" .. chunked("hello", "world"))
+    local out = conn:read_all({ timeout = 5 })
+    conn:close()
+    test.eq({ out:match("^HTTP/1.1 (%d+)"), out:match("\r\n\r\n(.*)$") }, { "200", "helloworld" })
+    -- a client that sends a byte and goes quiet
+    conn = assert(net.tcp.connect("127.0.0.1", port))
+    local started = time.monotonic()
+    conn:write("POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 10\r\n\r\nhello")
+    test.eq(conn:read_line({ timeout = 5 }), "HTTP/1.1 408 Request Timeout")
+    assert(time.monotonic() - started < 3)
+    conn:close()
   end)
 end)
 
