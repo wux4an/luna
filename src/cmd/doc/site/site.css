@@ -106,14 +106,16 @@ code, pre, kbd, .mono { font-family: var(--mono); }
 .side { flex: 0 0 248px; align-self: flex-start; position: sticky; top: 56px; height: calc(100vh - 56px);
   overflow-y: auto; overscroll-behavior: contain; background: var(--panel); border-right: 1px solid var(--border);
   padding: 20px 0 40px; }
-.side h2 { margin: 18px 0 6px; padding: 0 14px; font-size: 12px; font-weight: 600; letter-spacing: .06em;
-  text-transform: uppercase; color: var(--muted); }
+.side h2 { margin: 22px 0 8px; padding: 0 14px; font-size: 13.5px; font-weight: 700; letter-spacing: .05em;
+  text-transform: uppercase; color: var(--fg); }
 .side h2:first-child { margin-top: 0; }
-.side ul { list-style: none; margin: 0; padding: 0; }
-.side a { display: block; padding: 3px 12px 3px 14px; border-left: 2px solid transparent; color: var(--fg); font-size: 14px;
-  overflow-wrap: break-word; }
-.side a:hover { background: var(--panel-hover); text-decoration: none; }
-.side a[aria-current="page"] { border-left-color: var(--accent); font-weight: 600; background: var(--panel-hover); }
+/* A section's pages hang from a line under its heading */
+.side ul { list-style: none; margin: 0 0 0 16px; padding: 0; border-left: 1px solid var(--border); }
+.side a { display: block; margin-left: -1px; padding: 4px 12px 4px 14px; border-left: 2px solid transparent;
+  color: var(--muted); font-size: 14px; overflow-wrap: break-word; }
+.side a:hover { color: var(--fg); background: var(--panel-hover); border-left-color: var(--border); text-decoration: none; }
+.side a[aria-current="page"] { border-left-color: var(--accent); color: var(--fg); font-weight: 600;
+  background: var(--panel-hover); }
 .side .mono, .side code { font-size: 13.5px; }
 main { flex: 999 1 560px; min-width: 0; display: flex; gap: 40px; justify-content: center; padding: 32px 40px 96px; }
 article { flex: 1; max-width: 840px; min-width: 0; }
