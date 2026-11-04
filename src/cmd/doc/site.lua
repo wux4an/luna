@@ -296,7 +296,7 @@ end
 ---`guides` (a directory, absolute), `std` (@std's model, for links to
 ---it), `std_url`, `source` (a URL with `{path}` and `{line}`, else the
 ---site's source pages), `private`, `language`, and the look: `logo`,
----`favicon`, `accent`, `css`, `fonts` ("luna" or "system").
+---`favicon`, `accent`, `theme` ([doc.theme]), `css`, `fonts` ("luna" or "system").
 ---@param m table
 ---@param opts table
 ---@return {files: table<string, string>, copies: table<string, string>}
@@ -552,6 +552,7 @@ function site.build(m, opts)
         logo = opts.logo,
         favicon = opts.favicon or opts.logo,
         accent = opts.accent,
+        theme = require("luna.cmd.doc.theme").css(opts.theme),
         fonts_system = opts.fonts == "system",
         css = opts.css,
       },

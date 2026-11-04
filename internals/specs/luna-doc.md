@@ -812,3 +812,14 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
     taking no `self` is a callback the caller passes: `--coverage` counts
     it as documented, not as a function that needs an example. A function
     field of any other type (an encoder's `encode`) is a function.
+38. A project sets its site's colours in Luna.toml (2026-11-03), not in
+    CSS: `[doc.theme]` (the light theme) and `[doc.theme.dark]` take a
+    colour (`#rgb`, `#rrggbb`, `#rrggbbaa`) per plain name: background,
+    text, muted, border, accent, accent_hover, sidebar, sidebar_hover,
+    card, code, inline_code, scrollbar, and the syntax's keyword, string,
+    comment, number, function, type, operator, annotation
+    (`luna.cmd.doc.theme`). Each becomes the site's CSS variables, applied
+    as luna's own themes are (the switch, else the system), written
+    before `css` so a stylesheet still wins. Unknown names are E0602,
+    anything but a colour E0603; a value never reaches the page unless it
+    is a hex colour.

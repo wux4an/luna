@@ -3,7 +3,7 @@
 ---@param lang string
 ---@param base string
 ---@param title string
----@param site {title: string, version?: string, logo?: string, favicon?: string, accent?: string, fonts_system?: boolean, css?: string}
+---@param site {title: string, version?: string, logo?: string, favicon?: string, accent?: string, theme?: string, fonts_system?: boolean, css?: string}
 ---@param L table<string, string>
 ---@param nav {title: string, links: {href: string, text: string, current?: boolean, mono?: boolean, deprecated?: boolean}[]}[]
 ---@param toc {href: string, text: string, mono?: boolean}[]
@@ -26,6 +26,11 @@
 </script>
 <title><%= title %></title>
 <link rel="stylesheet" href="<%= base %>_luna/site.css">
+<% if site.theme then -%>
+<style>
+<%- site.theme %>
+</style>
+<% end -%>
 <% if site.css then -%>
 <link rel="stylesheet" href="<%= base %><%= site.css %>">
 <% end -%>

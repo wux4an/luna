@@ -104,6 +104,23 @@ The directory `docs` is the default. Set `guides` in `[doc]` to use another dire
 
 The `[doc]` table of `Luna.toml` sets the title, the logo, the accent color and the links to source files. See [Luna.toml](../reference/toml.md).
 
+## Change the colors
+
+Set the colors of the site in `[doc.theme]`, and the colors of its dark theme in `[doc.theme.dark]`. Every name is optional:
+
+```toml
+[doc.theme]
+accent = "#c2185b"
+background = "#fdf6e3"
+
+[doc.theme.dark]
+accent = "#ff79c6"
+background = "#282a36"
+keyword = "#bd93f9"
+```
+
+Build the site again to see them. Every name the theme takes is in [`[doc.theme]`](../reference/toml.md#doctheme).
+
 ## What can go wrong
 
 - A failing example stops `luna doc --check` with exit code `1`. Read the message: it names the line of the comment.
