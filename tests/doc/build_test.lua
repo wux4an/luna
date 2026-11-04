@@ -109,6 +109,12 @@ test("@std's reference: a page per module, its links resolved, types under @std"
     test.ok(files["std.fs.file.html"])
     -- A type is shown under its module's name, its anchors kept.
     test.ok(files["std.fs.file.html"]:find("<h1>@std.fs.file", 1, true), "the type's title")
+    -- Every link is relative: the site works under any path (/docs).
+    for name, text in pairs(files) do
+      if name:match("%.html$") then
+        test.ok(not text:find(' href="/', 1, true) and not text:find(' src="/', 1, true), name)
+      end
+    end
     check_links(files)
   end)
 end)
