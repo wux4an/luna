@@ -928,3 +928,33 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
     answers in about a tenth of a second.
 43. Error codes of 2026-11-04: E0715 `doc-name-needs-project`, E0716
     `doc-missing-file`, E0717 `doc-bad-arguments`.
+44. A name builds only the models it needs (2026-11-04). Cause:
+    `luna doc <name>` built the project's model and @std's every time,
+    before looking at the name, so a name that did not exist (E0711)
+    cost the same as one that did, and both cost both. Measured in a
+    `luna init` project, `env -i`, three cores: a name, known or not,
+    took 1.2 s warm (the project's model 0.04 s, @std's 1.15 s: 0.24 s
+    reading its cached LuaLS report, 0.9 s in `model.from_raw`) and 20 s
+    cold (LuaLS on the project, 4.7 s, then on @std's 60 modules, 15 s).
+    The suggestion never ran LuaLS again: it read the models already
+    built. Fix (`terminal.sources`, `terminal.show`):
+    - `terminal.show` takes loaders, called in order, each once and only
+      if the earlier ones lack the name; the suggestion (`model.suggest`)
+      reads the models they returned and builds none.
+    - `@std.x` and `std.x` are looked up in @std's model alone (and in
+      luna's `src/std`, every name); a project's name (`greet.hello`,
+      `User:greeting`, `nothing`) in the project's alone; a bare name
+      whose first part is a module of @std (`fs.read`, from
+      `model.std_modules`, a directory listing) in the project's, then
+      @std's, as before. A name that is nothing's now suggests from the
+      project's names only.
+    - The cache is as it was (by content, in `luals.doc`).
+    - After: a project's name, known or not, 0.09 s warm and 4.9 s cold
+      (LuaLS's cold start on the project, inherent); `@std.x`, known or
+      not, 1.2 s warm (the model of @std is built, 0.9 s of it in
+      `model.from_raw`; caching the built model is the next step) and
+      15 s cold; `fs.read` and `fs.nope`, the project's and @std's. An
+      unknown name costs what a known one of its kind does.
+    - tests/doc/terminal_test.lua counts the models built through
+      `luals.doc`: one for a project's name or an `@std` name, known or
+      not, two for `fs.read`; E0711 and its suggestion are unchanged.

@@ -30,15 +30,41 @@ local function write(out, text)
   end
 end
 
----Writes the docs of `name` to `out`: true, or nil, a message and a code
----(E0711 when nothing has that name).
+---The models `luna doc <name>` looks `name` up in, as loaders in lookup
+---order (internals/specs/luna-doc.md, decision 44): @std's names (`@std.x`,
+---`std.x`) are looked up in @std's model alone, a project's in the
+---project's, and a bare name whose first part is a module of @std
+---(`fs.read`) in the project's, then @std's. A model is built only when the
+---lookup reaches it, so a name costs one model build (two for `fs.read`),
+---known or not.
 ---@param name string
----@param opts {models: table[], out: table}
+---@param opts {project: function, std: function, std_only?: boolean, std_modules: table<string, boolean>}
+---@return function[] sources
+function terminal.sources(name, opts)
+  local first = name:match("^[^.:]+")
+  local std_name = opts.std_only or first == "@std" or first == "std"
+  local list = {}
+  if not std_name then list[#list + 1] = opts.project end
+  if std_name or opts.std_modules[first] then list[#list + 1] = opts.std end
+  return list
+end
+
+---Writes the docs of `name` to `out`: true, or nil, a message and a code
+---(E0711 when nothing has that name). `sources` are functions that return
+---a model (or nil, a message and a code), called in order, each at most
+---once and only if the earlier ones lack the name; the suggestion comes
+---from the models they returned, never from a build of its own.
+---@param name string
+---@param opts {sources: function[], out: table}
 ---@return boolean? ok
 ---@return string? message
 ---@return string? code
 function terminal.show(name, opts)
-  for _, m in ipairs(opts.models) do
+  local loaded = {}
+  for _, source in ipairs(opts.sources) do
+    local m, err, code = source()
+    if not m then return nil, err, code end
+    loaded[#loaded + 1] = m
     local entry = model.lookup(m, name)
     local text = entry and markdown_of(m, entry)
     if text then
@@ -46,7 +72,7 @@ function terminal.show(name, opts)
       return true
     end
   end
-  local hint = model.suggest(opts.models, name)
+  local hint = model.suggest(loaded, name)
   return nil, t("nothing is documented as {name}{hint}", {
     name = name,
     hint = hint and t(" (did you mean {name}?)", { name = hint }) or "",
