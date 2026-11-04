@@ -36,6 +36,8 @@
   --bg: #f3f3f3; --fg: #181818; --muted: #404040; --border: #c4c4c4;
   --panel: #f3f3f3; --panel-hover: #c4c4c4; --card: #f3f3f3; --code-bg: #f3f3f3; --inline-code: #c4c4c4;
   --accent: #0d0d0d; --accent-hover: #404040; --sig: #272727;
+  /* Links: luna's one colour, a moonlit blue */
+  --link: #2f5fb3; --link-hover: #1d3f7a;
   /* Lite XL's default theme's syntax colours, darkened to read on white */
   --tk-keyword: #6b4fbb; --tk-doctag: #a8327f; --tk-keyword2: #c42d47; --tk-string: #876200; --tk-comment: #6a6e73;
   --tk-number: #b05000; --tk-literal: #b05000; --tk-function: #0a6e99; --tk-type: #0b6f65; --tk-operator: #0a6e99;
@@ -46,6 +48,7 @@
   --bg: #0d0d0d; --fg: #c4c4c4; --muted: #919191; --border: #272727;
   --panel: #0d0d0d; --panel-hover: #181818; --card: #181818; --code-bg: #181818; --inline-code: #272727;
   --accent: #f3f3f3; --accent-hover: #c4c4c4; --sig: #c4c4c4;
+  --link: #8ab4f8; --link-hover: #b8d2fb;
   /* Lite XL's default theme (data/colors/default.lua); comments lighter for contrast,
      keywords lavender (its pink only for ---@ tags) */
   --tk-keyword: #b4a7f5; --tk-doctag: #e58ac9; --tk-keyword2: #f77483; --tk-string: #f7c95c; --tk-comment: #85898e;
@@ -58,6 +61,7 @@
     --bg: #0d0d0d; --fg: #c4c4c4; --muted: #919191; --border: #272727;
     --panel: #0d0d0d; --panel-hover: #181818; --card: #181818; --code-bg: #181818; --inline-code: #272727;
     --accent: #f3f3f3; --accent-hover: #c4c4c4; --sig: #c4c4c4;
+    --link: #8ab4f8; --link-hover: #b8d2fb;
     --tk-keyword: #b4a7f5; --tk-doctag: #e58ac9; --tk-keyword2: #f77483; --tk-string: #f7c95c; --tk-comment: #85898e;
     --tk-number: #ffa94d; --tk-literal: #ffa94d; --tk-function: #93ddfa; --tk-type: #4ec9b0; --tk-operator: #93ddfa;
     --warn-fg: #ffd28a; --warn-border: #6b5530; --scroll: #404040;
@@ -75,8 +79,8 @@
 ::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 4px; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 16px; line-height: 1.65; }
-a { color: var(--accent); text-decoration: none; }
-a:hover { color: var(--accent-hover); text-decoration: underline; }
+a { color: var(--link); text-decoration: none; }
+a:hover { color: var(--link-hover); text-decoration: underline; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
 code, pre, kbd, .mono { font-family: var(--mono); }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -115,7 +119,7 @@ code, pre, kbd, .mono { font-family: var(--mono); }
 .side a { display: block; margin-left: -1px; padding: 4px 12px 4px 14px; border-left: 2px solid transparent;
   color: var(--muted); font-size: 14px; overflow-wrap: break-word; }
 .side a:hover { color: var(--fg); background: var(--panel-hover); border-left-color: var(--border); text-decoration: none; }
-.side a[aria-current="page"] { border-left-color: var(--accent); color: var(--fg); font-weight: 600;
+.side a[aria-current="page"] { border-left-color: var(--link); color: var(--link); font-weight: 600;
   background: var(--panel-hover); }
 .side .mono, .side code { font-size: 13.5px; }
 main { flex: 999 1 560px; min-width: 0; display: flex; gap: 40px; justify-content: center; padding: 32px 40px 96px; }
@@ -125,7 +129,7 @@ article { flex: 1; max-width: 840px; min-width: 0; }
   overscroll-behavior: contain; }
 .toc h2 { margin: 0 0 10px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .toc a { display: block; padding: 3px 0 3px 12px; border-left: 2px solid var(--border); color: var(--muted); font-size: 13px; }
-.toc a:hover { color: var(--fg); border-left-color: var(--accent); text-decoration: none; }
+.toc a:hover { color: var(--link); border-left-color: var(--link); text-decoration: none; }
 
 /* Page heads */
 .crumbs { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
@@ -215,7 +219,7 @@ details.found pre { margin: 4px 0 0; }
   font-size: 14px; }
 .result:hover, .result[aria-selected] { background: var(--panel-hover); text-decoration: none; }
 .result .kind { color: var(--muted); font-size: 12px; align-self: center; }
-.result .name { color: var(--accent); background: none; padding: 0; }
+.result .name { color: var(--link); background: none; padding: 0; }
 .result .summary { grid-column: 2; color: var(--muted); font-size: 13px; }
 .result.deprecated .name { text-decoration: line-through; color: var(--muted); }
 ol.results { list-style: none; padding: 0; margin: 0; }
@@ -249,18 +253,19 @@ mark.hl { background: var(--warn-border); color: inherit; border-radius: 2px; }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
 /* A heading reached by its link stops below the sticky header */
 [id] { scroll-margin-top: 72px; }
-/* Links in prose: the accent is a grey, so they are underlined too */
-.doc a, .lede a { text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px; }
-.doc a:hover, .lede a:hover { text-decoration-color: var(--accent); }
+/* Links in prose are underlined too */
+.doc a, .lede a { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--link) 45%, transparent);
+  text-underline-offset: 3px; }
+.doc a:hover, .lede a:hover { text-decoration-color: var(--link-hover); }
 /* Headings in luna's brightest grey */
 h1, h2, h3, .doc h2, .doc h3 { color: var(--accent); }
 /* A link to a name of the docs: its code is the link's, underlined */
-a code, a .mono { color: var(--accent); }
+a code, a .mono { color: var(--link); }
 .doc a code, .lede a code, td a code, .card a code {
-  text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px;
-  box-shadow: inset 0 0 0 1px var(--border); }
+  text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--link) 45%, transparent);
+  text-underline-offset: 3px; box-shadow: inset 0 0 0 1px var(--border); }
 .doc a:hover code, .lede a:hover code, td a:hover code, .card a:hover code {
-  text-decoration-color: var(--accent); background: var(--border); }
+  color: var(--link-hover); text-decoration-color: var(--link-hover); background: var(--border); }
 /* Inline code is never cut across two lines; on a phone a long one may
    wrap, each piece keeping its box */
 .doc p code, .doc li code, .lede code { white-space: nowrap; }

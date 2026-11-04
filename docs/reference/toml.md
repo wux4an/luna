@@ -197,8 +197,10 @@ string = "#f1fa8c"
 | `text` | The text. |
 | `muted` | Secondary text: the sidebar's pages, labels. |
 | `border` | Lines and the edges of boxes. |
-| `accent` | Links, the current page, the signatures. |
-| `accent_hover` | A link under the pointer. |
+| `accent` | Headings and the signatures. |
+| `accent_hover` | The accent under the pointer. |
+| `link` | Every link, and the current page of the sidebar. |
+| `link_hover` | A link under the pointer. |
 | `sidebar` | The sidebar. |
 | `sidebar_hover` | A page of the sidebar under the pointer. |
 | `card` | The boxes of functions and tables. |
