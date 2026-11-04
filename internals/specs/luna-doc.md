@@ -958,3 +958,41 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
     - tests/doc/terminal_test.lua counts the models built through
       `luals.doc`: one for a project's name or an `@std` name, known or
       not, two for `fs.read`; E0711 and its suggestion are unchanged.
+45. The built model is cached too (2026-11-04). Cause: with LuaLS's
+    report cached (decision 44), a warm `luna doc @std.fs.read` still
+    took 1.2 s: 0.24 s reading the report and 0.9 s in `model.from_raw`.
+    Fix (`model.cached`, `luals.doc_key`, `luals.model_file`):
+    - `model.build` and `model.std` ask `model.cached(dir, luals_opts,
+      from_opts, tag)`. Its key is the sha256 of `luals.doc_key` (the
+      report's own key: luna's executable size+mtime, which versions the
+      model code as the runtime cache does, LuaLS, the settings and
+      the content of every file read; computed without running or
+      decoding anything), `model.VERSION`, the root, `dirs`, `entry`,
+      `exclude`, and a tag (`project` with the files asked for,
+      `std-source` or `std-library`). The file is
+      `<cache>/luals/model-<key>.lua`, written to a temporary and
+      renamed, pruned with the reports.
+    - Data only, as Lua source loaded with `loadstring` under
+      `setfenv(chunk, {})` (bytecode refused): measured on @std's 2.2 MB
+      model, `@std.serialize` took 1.5 s to write and 1.2 s to read,
+      this 0.07 s to read (JSON 0.09 s, but it loses the empty-array
+      marks and `false`/`nil` distinctions the model relies on). The
+      dumper refuses what is not a tree of data (a shared table, a
+      function, a metatable other than JSON's array mark, written
+      `A{…}`) and then nothing is stored. `names` is not stored (its
+      entries are shared between aliases): `model.index` makes it
+      again on a hit.
+    - A missing, corrupt, foreign or stale file (wrong version or
+      root, not a model, code that errors) is a miss: the model is
+      built and the file rewritten, without a message.
+    - The cold path is unchanged (the dump costs about 0.1 s on top of
+      15 s); a project's model, the same function, 0.09 s warm as
+      before (it was already cheap).
+    - Measured (`env -i`, three cores): `@std.fs.read` warm 1.2 s ->
+      0.2-0.27 s; `@std.nope` warm 1.2 s -> 0.33 s; cold 15 s as
+      before; a project's name warm 0.09 s; `luna doc @std -o dir` warm
+      10.5 s -> the same (rendering the site dominates, not the model).
+    - tests/doc/model_cache_test.lua: a warm lookup does not call
+      `model.from_raw` (a counting seam), a changed source or option
+      misses, damaged files are ignored and rewritten, and the cache
+      file's code cannot reach globals.
