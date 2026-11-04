@@ -695,6 +695,26 @@ function model.std_source()
   return nil
 end
 
+---The names of @std's modules (`fs`, `http`), as a set, from the install's
+---library or luna's sources: a directory listing, no model is built.
+---@return table<string, boolean>
+function model.std_modules()
+  local set = {}
+  local source = model.std_source()
+  if source then
+    for _, name in ipairs(fs.list(source) or {}) do
+      if fs.is_file(source .. "/" .. name .. "/" .. name .. ".lua") then set[name] = true end
+    end
+    return set
+  end
+  local home = require("luna.cmd.lib.luals").home()
+  for _, file in ipairs(home and fs.list(home .. "/luna/library/@std") or {}) do
+    local name = file:match("^(.+)%.lua$")
+    if name and not name:match("_env$") then set[name] = true end
+  end
+  return set
+end
+
 ---A module's name from a file of @std's sources: `fs/fs.lua` is
 ---`@std.fs`, `http/server.lua` `@std.http.server`; internal parts and
 ---fetched dependencies are none.

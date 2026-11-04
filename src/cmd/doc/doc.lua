@@ -676,14 +676,17 @@ local function doc(options)
     if errors > 0 then os.exit(1) end
     return
   end
-  -- A name: the project's first, then @std's (@std's own names, and any
-  -- name inside luna's @std sources, are @std's alone).
-  local models = {}
-  if not own_name then models[#models + 1] = project_model(project, private) end
-  local std, std_err, std_code = model.std()
-  if not std then ui.fail("doc", std_err, std_code) end
-  models[#models + 1] = std
-  local ok, err, code = terminal.show(name, { models = models, out = io.stdout })
+  -- A name: see terminal.sources. Inside luna's @std sources (and for
+  -- `@std.x`) it is @std's alone; a model is built when the lookup reaches it.
+  local function project_source()
+    local m, err, code = model.build({ project = project, dir = ".", language = t.language })
+    if m then m.private = private end
+    return m, err, code
+  end
+  local sources = terminal.sources(name, {
+    project = project_source, std = model.std, std_only = own_name and true or false, std_modules = model.std_modules(),
+  })
+  local ok, err, code = terminal.show(name, { sources = sources, out = io.stdout })
   io.stdout:flush()
   if not ok then ui.fail("doc", err, code) end
 end
