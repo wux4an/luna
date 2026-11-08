@@ -108,6 +108,7 @@ src/cmd/                the command line, and nothing about it elsewhere (intern
   lint/                 luna lint: levels, engine (LuaLS -> luna's codes), fix, middleware
   explain/              `luna --explain <code|name>` (a flag of luna, not a command)
   tour/                 `luna --tour` (a flag too): serves lib/luna/docs/; build.lua makes that site (run by xmake)
+  llms/                 `luna --llms` (a flag too): the primer for AI agents (English text + the generated @std module list)
   fmt/                  luna fmt: style (the default, [fmt], .editorconfig), format (drives LuaLS), requires
   doc/                  luna doc: model (LuaLS's raw model, src/luals/doc.lua), comments, markdown, terminal, export,
                         html + site (site/: views, css, js), doctest + check, lints, uses, links, coverage, serve
@@ -380,6 +381,7 @@ the old code.
 | `luna fmt [paths…] [--check]`, `luna fmt -` | Format Lua in luna's style, `[fmt]` over it (done) |
 | `luna lint [paths…] [-W/-A/-D x]… [--format pretty\|short\|json] [--list] [--fix]` | Lint Lua sources: LuaLS's checks and luna's own, Clippy's groups (done) |
 | `luna --explain <code\|name>` | What a code means, an example and its fix (done) |
+| `luna --llms` | Prints a primer for AI agents on stdout: what luna is, projects, where and how to read the docs, `@std`'s conventions and its module list (done) |
 | `luna lsp` | Language server for editors: LuaLS with luna's lints, style and @std, templates too (done) |
 | `luna init [dir] [--name n] [--no-git]` | Create a project (done) |
 | `luna add <dep>`, `luna tidy` | Dependency management |
@@ -1076,3 +1078,12 @@ build report are done (internals/specs/build-project.md).
 - i18n's width check ignores `{placeholders}` and reports one catalog
   line per run; the build suite reads the catalogs embedded in luna, so
   rebuild before running it again.
+- `luna --llms` (`src/cmd/llms/llms.lua`) prints a primer for AI agents:
+  English only and outside `t()` on purpose (luna-cli.md, decision 7);
+  only its `--help` line is translated. The primer must stay true: when
+  you add, rename or remove a command, a flag, a `Luna.toml` table or a
+  convention it states (Lua 5.1 gotchas, the error convention,
+  `@std.test`'s API), edit its text. `tests/build/unit/llms_test.lua`
+  fails if it names a command, flag or `@std` module that does not exist
+  or leaves a module out. Its module list is generated from the module
+  sources' first comment (no LuaLS, ~0.1 s), never typed in.

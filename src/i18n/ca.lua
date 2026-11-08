@@ -269,6 +269,8 @@ return {
   ["pattern {pattern} matches {n} files"] = "patró {pattern}: {n} fitxers",
   ["pretty (default), short (one line each) or json (one object each)"] =
   "pretty (per defecte), short (una línia) o json (un objecte)",
+  ["print a primer for AI agents: how to use luna and read its docs"] =
+  "imprimeix una guia per a agents d'IA: com usar luna i llegir els docs",
   ["printed {got}, expected {expected}"] = "ha imprès {got}, s'esperava {expected}",
   ["private"] = "privat",
   ["program"] = "programa",

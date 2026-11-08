@@ -272,6 +272,8 @@ return {
   ["pattern {pattern} matches {n} files"] = "patrón {pattern}: {n} archivos",
   ["pretty (default), short (one line each) or json (one object each)"] =
   "pretty (por defecto), short (una línea) o json (un objeto)",
+  ["print a primer for AI agents: how to use luna and read its docs"] =
+  "imprime una guía para agentes de IA: cómo usar luna y leer sus docs",
   ["printed {got}, expected {expected}"] = "imprimió {got}, se esperaba {expected}",
   ["private"] = "privado",
   ["program"] = "programa",
