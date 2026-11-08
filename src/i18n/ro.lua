@@ -269,6 +269,8 @@ return {
   ["pattern {pattern} matches {n} files"] = "tiparul {pattern} găsește {n} fișiere",
   ["pretty (default), short (one line each) or json (one object each)"] =
   "pretty (implicit), short (o linie) sau json (un obiect)",
+  ["print a primer for AI agents: how to use luna and read its docs"] =
+  "afișează un ghid pentru agenți IA: cum folosești luna și îi citești doc",
   ["printed {got}, expected {expected}"] = "a afișat {got}, se aștepta {expected}",
   ["private"] = "privat",
   ["program"] = "program",

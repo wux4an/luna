@@ -428,7 +428,7 @@ types LuaLS infers, and the `doc` lints (broken links, missing docs or
 examples) run in `luna lint` and the editor. `luna doc @std` lists the
 standard library in the terminal (its 416 examples all pass), and
 `luna --tour` serves luna's whole documentation as a site: its guides
-and that reference.
+and that reference. `luna --llms` prints a primer for AI coding agents.
 
 ### Watch mode
 

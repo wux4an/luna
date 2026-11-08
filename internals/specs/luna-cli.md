@@ -93,3 +93,24 @@ cover themes, sections and epilogs.
    shared code is `lib/config.lua`, `lib/paths.lua` and `lib/ui.lua`.
 6. The help lists every environment variable luna reads (the cache's
    and the color policy's; `LUNA_TRACE` is internal) in its own section.
+7. **`luna --llms` prints a primer for AI agents** (`src/cmd/llms/llms.lua`,
+   a flag of luna beside `--explain` and `--tour`, handled before
+   @std.cli asks for a command): Markdown on stdout, no server, no file.
+   It is **English only and not passed through `t()`**: it is read by a
+   model, which reads English best, and a translated primer would be six
+   texts to keep true instead of one. Only its one-line entry in
+   `luna --help` is a normal message, with its six translations. The
+   i18n check reads the `t("…")` calls of `src/cmd/`, so the primer (plain
+   strings) is outside it without any exception. The list of `@std`
+   modules is generated when it is printed, never written in the text:
+   the module names come from `src/std` (in luna's tree) or the library
+   installed beside luna, the summaries from the first sentence of each
+   module's top comment with `luna.cmd.doc.comments`, the functions that
+   build `luna doc @std`'s model, so both agree line by line. It is not
+   `luna doc @std`'s model itself because that one needs LuaLS (about 11
+   s on a cold cache); the primer answers in about 0.1 s. The files of the
+   documentation (`lib/luna/docs/llms.txt`, `llms-full.txt`) are named
+   with their real path only when they are installed.
+   `tests/build/unit/llms_test.lua` keeps it true: every `luna <command>`
+   and every flag it names exists, every `@std.<x>` is a module, and
+   every module is listed.

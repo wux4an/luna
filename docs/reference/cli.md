@@ -25,7 +25,7 @@ This page lists every command and flag of `luna`. Each block is the text that `l
 
 The drop-in tools `cc`, `c++`, `ar`, `ranlib`, `objcopy`, `strip`, `nm` and `readelf` are commands too. They take the arguments of the LLVM tools they replace. See [Compile C with luna cc](../guides/native.md).
 
-`luna --explain <code>` explains one error, warning or lint code. See [Error and lint codes](codes.md). `luna --tour` serves luna's own documentation, its guides and the reference of `@std`, on `localhost`.
+`luna --explain <code>` explains one error, warning or lint code. See [Error and lint codes](codes.md). `luna --tour` serves luna's own documentation, its guides and the reference of `@std`, on `localhost`. `luna --llms` prints a primer for AI coding agents on stdout: how to use luna, where its documentation is and the list of `@std` modules.
 
 ## Exit codes
 

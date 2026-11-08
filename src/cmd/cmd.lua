@@ -23,6 +23,7 @@ app:flags({
     { placeholder = "code", inherit = false }),
   tour = cli.flag("--tour", t("serve luna's documentation on localhost: its guides and @std's reference"),
     { inherit = false }),
+  llms = cli.flag("--llms", t("print a primer for AI agents: how to use luna and read its docs"), { inherit = false }),
 })
 local run = app.run
 function app:run(argv)
@@ -32,6 +33,8 @@ function app:run(argv)
     require("luna.cmd.tour").run()
     return 0
   end
+  -- `luna --llms`: the primer for AI agents (luna.cmd.llms), on stdout.
+  if argv[1] == "--llms" and #argv == 1 then return require("luna.cmd.llms").run(io.stdout) end
   local key = argv[1] == "--explain" and argv[2] or (argv[1] or ""):match("^%-%-explain=(.+)$")
   if key and (#argv == (argv[1] == "--explain" and 2 or 1)) then
     return explain(key, io.stdout, io.stderr)
