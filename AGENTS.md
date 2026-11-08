@@ -48,7 +48,7 @@ in [`tasks/roadmap.md`](tasks/roadmap.md).
 | `luna lint` (LuaLS + luna's lints, Clippy's groups, `[lint]`, `--fix`, cache) and the middleware (`luna build` refuses error-level lints; failing `run`/`test` explained) | ✅ done |
 | `luna fmt` (EmmyLuaCodeStyle inside LuaLS, one process, to a fixed point; `[fmt]` for any option; `--check`, `-`; `.editorconfig`; sorted requires) | ✅ done |
 | `luna lsp` (LuaLS behind luna: lint's codes and levels live, fmt's formatting, `--fix` as quick fixes, `Luna.toml` followed; `@std.template` files; docs/start/editors.md) | ✅ done |
-| `luna doc` (a static site on LuaLS's model: search, guides, sources, Markdown and `llms.txt`; the terminal; doctests in `luna test`, `--check`, `--fix`; the `doc` lints, `--annotate`; Topics, re-exports, inventories; `--serve`, `--coverage`) | ✅ done |
+| `luna doc` (a static site on LuaLS's model: search, guides, sources, Markdown and `llms.txt`; the terminal; doctests in `luna test`, `--check`, `--fix`; the `doc` lints, `--annotate`; Topics, re-exports, inventories; `--serve`, `--coverage`; `luna --tour` serves luna's whole documentation, built by xmake into `lib/luna/docs/`) | ✅ done |
 | `luna add`, `tidy`, `task`; templates | ❌ spec below |
 | `@std` round 4 base: `async` (tasks, groups, scopes, channels, select, threads; waits through pcall/coroutines; `time.sleep`, `process`, `fs.watch`, `tty`, signals wait through it) | ✅ done |
 | `@std` round 4: `net` (TCP, Unix streams and datagrams, UDP and multicast, DNS on core threads, IP/CIDR, interfaces), `url` (WHATWG URL Standard), `tls` (Mbed TLS 4.1 in crypto's core), `compress` (zlib, brotli, zstd) | ✅ done |
@@ -107,6 +107,7 @@ src/cmd/                the command line, and nothing about it elsewhere (intern
                         short, json), classify + report (a program's errors), index (internals/errors.md)
   lint/                 luna lint: levels, engine (LuaLS -> luna's codes), fix, middleware
   explain/              `luna --explain <code|name>` (a flag of luna, not a command)
+  tour/                 `luna --tour` (a flag too): serves lib/luna/docs/; build.lua makes that site (run by xmake)
   fmt/                  luna fmt: style (the default, [fmt], .editorconfig), format (drives LuaLS), requires
   doc/                  luna doc: model (LuaLS's raw model, src/luals/doc.lua), comments, markdown, terminal, export,
                         html + site (site/: views, css, js), doctest + check, lints, uses, links, coverage, serve
@@ -174,7 +175,7 @@ tasks/                  implementation plans and task lists
 
 Generated, gitignored, all reproducible with `xmake`: `luna`, `deps/` and
 `src/std/*/deps/` (fetched from `scripts/deps.lock`), `lib/`
-(target/host bundles, Clang resource headers, `lib/luna/runtime/` and
+(target/host bundles, Clang resource headers, `lib/luna/docs/` (luna's documentation), `lib/luna/runtime/` and
 `lib/luna/std/` sources for `luna build`), `vendor/` (LLD + LLVM headers), `build/` (including
 `build/gen/embedded_lua.c`), `.downloads/` (source + `.apk` cache).
 
@@ -374,7 +375,8 @@ the old code.
 | `luna run [--watch [--clear]] [file] [-- args]` | Run a script, or the project entry; `--watch` restarts it when a file it loaded changes (done) |
 | `luna build [file] [-t os/arch]… [-O speed\|size\|debug] [-o out] [-q]` | Standalone static binaries, file or project mode (done for Linux; default `-O speed`) |
 | `luna test [paths…] [--filter p] [-j N] [--timeout S] [--watch [--clear]] [--update-snapshots] [--bench]` | Discover and run `@std.test` files, one process per file; `--watch` re-runs the affected ones; `--bench` runs the benchmarks (done) |
-| `luna doc [name] [-o dir] [--format md\|json] [--check\|--fix] [--annotate] [--coverage] [--serve [--port N]] [--private]` | Docs from LuaLS annotations: the project's site, one name in the terminal, `@std`'s reference; examples are doctests (done) |
+| `luna doc [name] [-o dir] [--format md\|json] [--check\|--fix] [--annotate] [--coverage] [--serve [--port N]] [--private]` | Docs from LuaLS annotations: the project's site, one name in the terminal, `@std`'s modules (terminal only); examples are doctests (done) |
+| `luna --tour` | Serves luna's own documentation (guides + `@std`'s reference) from `lib/luna/docs/` on localhost (done) |
 | `luna fmt [paths…] [--check]`, `luna fmt -` | Format Lua in luna's style, `[fmt]` over it (done) |
 | `luna lint [paths…] [-W/-A/-D x]… [--format pretty\|short\|json] [--list] [--fix]` | Lint Lua sources: LuaLS's checks and luna's own, Clippy's groups (done) |
 | `luna --explain <code\|name>` | What a code means, an example and its fix (done) |
@@ -994,8 +996,9 @@ build report are done (internals/specs/build-project.md).
   but are not shown; `print(x) -->` compares what print writes; an
   ellipsis (…) after `-->` is not checked.
 - In luna's tree @std's model comes from `src/std` (`model.std_source`),
-  so `luna doc` inside `src/std` (or `luna doc @std`, `--serve`) shows the
-  docs being edited without a rebuild; the site goes to `build/doc/std`.
+  so `luna doc` inside `src/std` (or `luna doc @std`) shows the docs being
+  edited without a rebuild, in the terminal. `luna doc @std` writes no
+  site; for the whole site see `luna --tour` (next to the arguments below).
 - Every example of @std is a passing doctest (`luna doc @std --check`,
   tests/doc): a new one that needs a context gets `# ` lines that make
   it, and one that needs the network, a terminal, a host program, a
@@ -1041,14 +1044,26 @@ build report are done (internals/specs/build-project.md).
   or script that runs them from the root, or from a temporary tree
   without one, passes explicit paths (`.`, files). `luna lsp` is not
   affected.
-- `luna doc`'s arguments: `@std` is @std's reference alone, `@luna`
-  luna's whole documentation (docs/'s guides and that reference; with
-  `-o` the sites go to `<out>/std` and `<out>/luna`), and @std's names
+- `luna doc`'s arguments: `@std` is the terminal's alone (its modules,
+  then `luna doc @std.fs.read`): `-o dir` and `--serve` with it are E0718
+  (pointing to `luna --tour`), `--format` goes to stdout, `--check`,
+  `--fix` and `--coverage` work; `@luna` does not exist. @std's names
   are written `@std.fs.read` everywhere (a bare `fs.read` is only a
   convenience inside a project). A name, `luna doc` alone, `--serve`,
   `--format`, `--coverage` and `--annotate` need a `Luna.toml`: E0715 at
-  once, before LuaLS (`--check`/`--fix` keep E0712). Files, `@std`,
-  `@luna` and `@std.<name>` work anywhere.
+  once, before LuaLS (`--check`/`--fix` keep E0712). Files, `@std` and
+  `@std.<name>` work anywhere. A project's site links @std's names only
+  through `[doc] std_url`; without it they are plain code.
+- `luna --tour` serves `<prefix>/lib/luna/docs/` as it is (localhost, port
+  4242 and up to 20 more; `serve.static`). That directory is made by
+  xmake's `tour` target (scripts/xmake/tour.lua runs
+  `luna run scripts/tour.lua lib/luna/docs` after LuaLS, written to a
+  temporary and renamed; the stamp `build/tour.stamp` holds the sha256 of
+  src/std/**.lua, docs/**, src/cmd/doc/**, src/cmd/tour/**, src/luals/doc.lua
+  and the fonts): editing any of them rebuilds the site on the next
+  `xmake` (about 30 s with the model cached), and a missing directory is
+  E0719. `luna run` has no `luna.cmd.native` (the app's): the build script
+  asks `luna version` for the version.
 - `luna doc a.lua b.lua` (an existing file or a name ending in `.lua`;
   E0716 when missing, E0717 for files and a name together) is the whole
   project's model cut to those files (`model.build{files}`,
@@ -1056,8 +1071,8 @@ build report are done (internals/specs/build-project.md).
   project the workspace is the files' common directory, and LuaLS reads
   all of it. Their `--check` is the hidden `luna test --doc-files`.
   `luna doc @std --check` still runs `luna test --doc-std` (@std's and
-  docs/'s examples); only `@luna --check` checks the guides'
-  translations and no-run blocks.
+  docs/'s examples); in luna's tree (a `docs/` next to the binary) it
+  also checks the guides' translations and no-run blocks.
 - i18n's width check ignores `{placeholders}` and reports one catalog
   line per run; the build suite reads the catalogs embedded in luna, so
   rebuild before running it again.

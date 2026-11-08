@@ -15,9 +15,11 @@ return {
   ["8 files at a time, 10 s each"] = "8 fitxers alhora, 10 s cadascun",
   ["A Lua 5.1 runtime and toolchain in one static binary."] =
   "Un runtime de Lua 5.1 i el seu toolchain en un sol binari estàtic.",
-  ["A name is the project's, then @std's; it needs a project. Files, @std and @luna work anywhere. See internals/specs/luna-doc.md."] =
-  "Un nom és del projecte, després de @std; cal un projecte. Fitxers, @std i @luna funcionen a qualsevol lloc. Vegeu internals/specs/luna-doc.md.",
+  ["A name is the project's, then @std's; it needs a project. Files and @std work anywhere. See internals/specs/luna-doc.md."] =
+  "Un nom és del projecte, després de @std; cal un projecte. Fitxers i @std funcionen a qualsevol lloc. Vegeu internals/specs/luna-doc.md.",
   ["Ask for one: `luna doc <name>`."] = "Demana'n un: `luna doc <nom>`.",
+  ["Ask for one: `luna doc @std.fs.read`. All of luna's documentation, as a site: `luna --tour`."] =
+  "Demana'n un: `luna doc @std.fs.read`. Tota la documentació de luna, com a lloc: `luna --tour`.",
   ["C compiler (full Clang driver)"] = "Compilador de C (driver de Clang)",
   ["C++ compiler"] = "Compilador C++",
   ["Check Lua code for bugs and style (like Clippy)"] = "Revisa el codi Lua: errors i estil (com Clippy)",
@@ -109,15 +111,13 @@ return {
   "`{name}` és privat: la documentació d'un element públic l'enllaça, i no té pàgina",
   ["`{name}` names nothing that the docs of the project or of @std know"] =
   "`{name}` no anomena res que conegui la documentació del projecte o de @std",
-  ["a file, in the terminal (in a project or not)"] =
-  "un fitxer, al terminal (en un projecte o no)",
+  ["a file, in the terminal (in a project or not)"] = "un fitxer, al terminal (en un projecte o no)",
   ["a message has a bad Content-Length: {value}"] = "un missatge té un Content-Length invàlid: {value}",
   ["a message has no Content-Length header"] = "un missatge no té capçalera Content-Length",
   ["a message's header is too long"] = "capçalera de missatge massa llarga",
-  ["a name (greet.hello, User:greeting, @std.fs.read), @std, @luna, or Lua files"] =
-  "un nom (greet.hello, User:greeting, @std.fs.read), @std, @luna o fitxers Lua",
-  ["a name of @std"] =
-  "un nom de @std",
+  ["a name (greet.hello, User:greeting, @std.fs.read), @std (its modules), or Lua files"] =
+  "un nom (greet.hello, User:greeting, @std.fs.read), @std (els seus mòduls) o fitxers Lua",
+  ["a name of @std"] = "un nom de @std",
   ["a project in ./hello"] = "un projecte a ./hello",
   ["a script and its arguments"] = "un script i els seus arguments",
   ["a small binary of app.lua"] = "un binari petit d'app.lua",
@@ -155,16 +155,6 @@ return {
   ["failures:"] = "errors:",
   ["field"] = "camp",
   ["files and directories (default: the project)"] = "fitxers i directoris (per defecte: el projecte)",
-  ["luna doc needs a project here (a Luna.toml here or above); files, @std and @luna work anywhere"] =
-  "luna doc necessita un projecte aquí (un Luna.toml aquí o per sobre); fitxers, @std i @luna funcionen a qualsevol lloc",
-  ["luna doc takes Lua files, or one name; not both, nor several names"] =
-  "luna doc accepta fitxers Lua, o un nom; no tots dos, ni diversos noms",
-  ["luna's own documentation: its guides and @std's reference"] =
-  "la documentació de luna: les seves guies i la referència de @std",
-  ["no Luna.toml here or above: without paths, luna fmt works on a project\nname what to format (luna fmt src/ file.lua) or use - for stdin"] =
-  "no hi ha Luna.toml aquí ni a dalt: sense camins, luna fmt treballa sobre un projecte\nindica què formatar (luna fmt src/ fitxer.lua) o usa - per a stdin",
-  ["no Luna.toml here or above: without paths, luna lint works on a project\nname what to check (luna lint src/ file.lua)"] =
-  "no hi ha Luna.toml aquí ni a dalt: sense camins, luna lint treballa sobre un projecte\nindica què revisar (luna lint src/ fitxer.lua)",
   ["files and directories (default: the project); - formats stdin to stdout"] =
   "fitxers i directoris (per defecte: el projecte); - formata stdin a stdout",
   ["files in parallel (default: [test] jobs, or the cores)"] = "fitxers en paral·lel (defecte: jobs de [test], o nuclis)",
@@ -191,7 +181,13 @@ return {
   ["link failed (see the error above)"] = "ha fallat l'enllaç (vegeu l'error)",
   ["linking {what} failed (see the error above)"] = "ha fallat l'enllaç de {what} (vegeu l'error)",
   ["list every lint: code, name, group, default level"] = "llista cada lint: codi, nom, grup, nivell",
+  ["luna doc @std answers in the terminal and writes no site; for luna's documentation as a site, run luna --tour"] =
+  "luna doc @std respon al terminal i no escriu cap lloc; per a la documentació de luna com a lloc, usa luna --tour",
+  ["luna doc needs a project here (a Luna.toml here or above); files and @std work anywhere"] =
+  "luna doc necessita un projecte aquí (un Luna.toml aquí o per sobre); fitxers i @std van a tot arreu",
   ["luna doc serves localhost only"] = "luna doc només serveix localhost",
+  ["luna doc takes Lua files, or one name; not both, nor several names"] =
+  "luna doc accepta fitxers Lua, o un nom; no tots dos, ni diversos noms",
   ["luna doc: serving the site at http://localhost:{port}/ (Ctrl-C stops it)"] =
   "luna doc: servint el lloc a http://localhost:{port}/ (Ctrl-C l'atura)",
   ["luna doc: {count} annotation(s) written in {files} file(s); {left} left (no type LuaLS infers)"] =
@@ -208,9 +204,13 @@ return {
   ["luna lsp: LuaLS stopped; restart the language server"] =
   "luna lsp: LuaLS s'ha aturat; reinicia el servidor de llenguatge",
   ["luna lsp: Luna.toml: {message} ({code})"] = "luna lsp: Luna.toml: {message} ({code})",
+  ["luna's documentation is not installed in {dir}; run xmake to build it"] =
+  "la documentació de luna no és instal·lada a {dir}; executa xmake per construir-la",
   ["luna's language: en, es, pt, fr, it, ro, ca (default: LANG)"] =
   "idioma de luna: en, es, pt, fr, it, ro, ca (defecte: LANG)",
   ["luna: apply the fix of {name} ({code})"] = "luna: aplicar la correcció de {name} ({code})",
+  ["luna: the tour of luna's documentation is at http://localhost:{port}/ (Ctrl-C stops it)"] =
+  "luna: el recorregut per la documentació de luna és a http://localhost:{port}/ (Ctrl-C l'atura)",
   ["make a lint, a code or a group an error (-D warnings: every warning)"] =
   "fa error d'un lint, codi o grup (-D warnings: tot avís)",
   ["md (one file per module and type) or json (the model)"] = "md (un fitxer per mòdul i tipus) o json (el model)",
@@ -232,6 +232,10 @@ return {
   ["must match [a-z][a-z0-9_-]* (at most 64 characters)"] = "ha de seguir [a-z][a-z0-9_-]* (màxim 64 caràcters)",
   ["native module not installed: @std.{name} (missing {path})"] = "mòdul natiu no instal·lat: @std.{name} (falta {path})",
   ["next steps:"] = "i després:",
+  ["no Luna.toml here or above: without paths, luna fmt works on a project\nname what to format (luna fmt src/ file.lua) or use - for stdin"] =
+  "no hi ha Luna.toml aquí ni a dalt: sense camins, luna fmt treballa sobre un projecte\nindica què formatar (luna fmt src/ fitxer.lua) o usa - per a stdin",
+  ["no Luna.toml here or above: without paths, luna lint works on a project\nname what to check (luna lint src/ file.lua)"] =
+  "no hi ha Luna.toml aquí ni a dalt: sense camins, luna lint treballa sobre un projecte\nindica què revisar (luna lint src/ fitxer.lua)",
   ["no benchmarks found"] = "cap benchmark",
   ["no build report"] = "sense informe",
   ["no free port from {port} to the 20 ports after it"] = "cap port lliure de {port} als 20 següents",
@@ -285,6 +289,8 @@ return {
   ["run the examples of the docs, as luna test does"] = "executa els exemples de la documentació, com luna test",
   ["runtime sources missing in {path}"] = "falten les fonts del runtime a {path}",
   ["searched in:"] = "cercat a:",
+  ["serve luna's documentation on localhost: its guides and @std's reference"] =
+  "serveix la documentació de luna a localhost: les seves guies i la referència de @std",
   ["serve the site on localhost, rebuilt and reloaded on every change"] =
   "serveix el lloc a localhost, refet i recarregat a cada canvi",
   ["show each step and each compiler command"] = "mostra cada pas i cada ordre del compilador",
@@ -307,8 +313,8 @@ return {
   ["the document changed while it was formatted"] = "el document ha canviat mentre es formatava",
   ["the example should have raised an error, and it did not"] = "l'exemple havia de llançar un error i no ho ha fet",
   ["the file is read-only"] = "el fitxer és només lectura",
-  ["the files have no directory in common besides /"] =
-  "els fitxers no tenen en comú més directori que /",
+  ["the files have no directory in common besides /"] = "els fitxers no tenen en comú més directori que /",
+  ["the modules of @std, in the terminal"] = "els mòduls de @std, al terminal",
   ["the output would overwrite the input ({path}); choose another one with -o"] =
   "la sortida sobreescriuria l'entrada ({path}); trieu-ne una altra amb -o",
   ["the program's entry (default: the project's)"] = "l'entrada del programa (per defecte: la del projecte)",
@@ -408,8 +414,7 @@ return {
   "{path}: formatat, no compilaria o faria una altra cosa: queda tal com és",
   ["{path}: formatting it again kept changing it: left as it is"] =
   "{path}: formatar-lo de nou el seguia canviant: queda tal com és",
-  ["{path}: no such Lua file"] =
-  "{path}: fitxer Lua no trobat",
+  ["{path}: no such Lua file"] = "{path}: fitxer Lua no trobat",
   ["{path}: not a directory"] = "{path}: no és un directori",
   ["{path}: nothing to document (a module is what its file returns)"] =
   "{path}: res a documentar (un mòdul és el que retorna el seu fitxer)",

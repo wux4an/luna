@@ -21,10 +21,17 @@ local explain = require("luna.cmd.explain")
 app:flags({
   explain = cli.string("--explain", t("explain an error, warning or lint code (E0101, L2050)"),
     { placeholder = "code", inherit = false }),
+  tour = cli.flag("--tour", t("serve luna's documentation on localhost: its guides and @std's reference"),
+    { inherit = false }),
 })
 local run = app.run
 function app:run(argv)
   argv = argv or {}
+  -- `luna --tour`: also handled before a command is asked for.
+  if argv[1] == "--tour" and #argv == 1 then
+    require("luna.cmd.tour").run()
+    return 0
+  end
   local key = argv[1] == "--explain" and argv[2] or (argv[1] or ""):match("^%-%-explain=(.+)$")
   if key and (#argv == (argv[1] == "--explain" and 2 or 1)) then
     return explain(key, io.stdout, io.stderr)

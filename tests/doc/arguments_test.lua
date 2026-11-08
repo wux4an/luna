@@ -1,6 +1,6 @@
 -- What `luna doc` accepts (internals/specs/luna-doc.md, decisions 40-43): @std's names written
--- @std.x, @std (the reference alone) and @luna (the guides and the
--- reference), Lua files as arguments, and a project that names need.
+-- @std.x, @std (its modules, in the terminal: no site), Lua files as
+-- arguments, and a project that names need.
 -- Empty environment; the places outside a project are temporary directories.
 local env = require("@std.env")
 local fs = require("@std.fs")
@@ -83,6 +83,7 @@ test("E0715 has an explanation", function()
   local r = assert(process.run({ LUNA, "--explain", "E0715" }, { clear_env = true }))
   test.eq(r.code, 0, r.stderr)
   test.ok(r.stdout:find("luna doc @std.fs.read", 1, true), r.stdout)
+  test.ok(not r.stdout:find("@luna", 1, true), r.stdout)
 end)
 
 test("@std's names are written @std.x and work anywhere; fs.read is a convenience of a project", function()
@@ -98,51 +99,77 @@ test("@std's names are written @std.x and work anywhere; fs.read is a convenienc
   test.ok(r.stdout:find("# `@std.fs.read`", 1, true), r.stdout)
 end)
 
-test("@std is the reference alone; @luna adds luna's guides", function()
+test("@std lists its modules in the terminal and writes nothing", function()
   with_dir({}, function(dir)
-    local std = luna(dir, "@std", "-o", dir .. "/out")
-    test.eq(std.code, 0, std.stderr)
-    local reference = tree(dir .. "/out/std")
-    test.ok(reference["std.fs.html"], "a page per module")
-    test.ok(reference["index.html"]:find("std.fs", 1, true), "the home lists the modules")
-    for name in pairs(reference) do
-      test.ok(not name:match("^guide%."), "no guide in @std's site: " .. name)
-    end
-    local whole = luna(dir, "@luna", "-o", dir .. "/out")
-    test.eq(whole.code, 0, whole.stderr)
-    local all = tree(dir .. "/out/luna")
-    test.ok(all["std.fs.html"], "@luna has the reference")
-    local guides = 0
-    for name in pairs(all) do
-      if name:match("^guide%.") then guides = guides + 1 end
-    end
-    test.ok(guides > 20, "and the guides of docs/: " .. guides)
-    test.ok(all["index.html"]:find("<title>luna", 1, true), "titled luna")
-    -- A project's site finds the reference built beside it: @std's, else @luna's.
-    assert(fs.write(dir .. "/p/Luna.toml", '[package]\nname = "p"\nversion = "0.1.0"\n', { parents = true }))
-    assert(fs.write(dir .. "/p/src/m.lua", "local m = {}\nreturn m\n", { parents = true }))
-    assert(fs.write(dir .. "/p/docs/names.md", "# Names\n\nSee [`fs.read`].\n", { parents = true }))
-    test.eq(luna(dir .. "/p", "-o", dir .. "/out").code, 0)
-    local page = assert(fs.read(dir .. "/out/guide.names.html"))
-    test.ok(page:find('href="std/std.fs.html#', 1, true), "beside @std's")
-    assert(fs.remove(dir .. "/out/std", { recursive = true }))
-    test.eq(luna(dir .. "/p", "-o", dir .. "/out").code, 0)
-    page = assert(fs.read(dir .. "/out/guide.names.html"))
-    test.ok(page:find('href="luna/std.fs.html#', 1, true), "beside @luna's")
+    local r = luna(dir, "@std")
+    test.eq(r.code, 0, r.stderr)
+    test.ok(r.stdout:find("# @std", 1, true), r.stdout)
+    test.ok(r.stdout:find("- `@std.fs` — ", 1, true), "a module with its summary: " .. r.stdout)
+    test.ok(r.stdout:find("luna --tour", 1, true), "it points to the tour")
+    test.eq(#assert(fs.list(dir)), 0, "nothing written anywhere")
   end)
 end)
 
-test("@std and @luna work with --format, --coverage", function()
+test("@std refuses -o and --serve (E0718, pointing to luna --tour) and writes nothing", function()
   with_dir({}, function(dir)
-    local r = luna(dir, "@std", "--format", "json", "-o", "-")
+    for _, argv in ipairs({ { "@std", "-o", dir .. "/out" }, { "@std", "--serve" }, { "@std", "--output", "out" },
+      { "@std", "--format", "md", "-o", dir .. "/md" } }) do
+      local r = luna(dir, unpack(argv))
+      local label = table.concat(argv, " ")
+      test.eq(r.code, 1, label)
+      test.ok(r.stderr:find("E0718", 1, true) and r.stderr:find("luna --tour", 1, true), label .. ": " .. r.stderr)
+    end
+    test.eq(#assert(fs.list(dir)), 0, "nothing written")
+    for _, code in ipairs({ "E0718", "E0719" }) do
+      local r = assert(process.run({ LUNA, "--explain", code }, { clear_env = true }))
+      test.eq(r.code, 0, code)
+      test.ok(r.stdout:find("luna --tour", 1, true), code)
+    end
+  end)
+end)
+
+test("@luna is no longer an argument: an ordinary name", function()
+  with_dir({}, function(dir)
+    local r = luna(dir, "@luna")
+    test.eq(r.code, 1)
+    test.ok(r.stderr:find("E0715", 1, true), r.stderr)
+  end)
+  local r = luna(PROJECT, "@luna")
+  test.eq(r.code, 1)
+  test.ok(r.stderr:find("E0711", 1, true), r.stderr)
+  test.ok(not fs.exists(PROJECT .. "/dist"), "no site written")
+end)
+
+test("a project's site: an @std name is plain code, a link with [doc] std_url", function()
+  with_dir({}, function(dir)
+    assert(fs.write(dir .. "/p/Luna.toml", '[package]\nname = "p"\nversion = "0.1.0"\n', { parents = true }))
+    assert(fs.write(dir .. "/p/src/m.lua", "local m = {}\nreturn m\n", { parents = true }))
+    assert(fs.write(dir .. "/p/docs/names.md", "# Names\n\nSee [`fs.read`].\n", { parents = true }))
+    -- Nothing beside the site is looked for: @std built next to it changes nothing.
+    assert(fs.write(dir .. "/out/std/index.html", "<html></html>", { parents = true }))
+    test.eq(luna(dir .. "/p", "-o", dir .. "/out").code, 0)
+    local page = assert(fs.read(dir .. "/out/guide.names.html"))
+    test.ok(page:find("fs.read", 1, true), "the name is shown")
+    test.ok(not page:find("std.fs.html", 1, true), "but not linked")
+    assert(fs.write(dir .. "/p/Luna.toml", '[package]\nname = "p"\nversion = "0.1.0"\n\n[doc]\n'
+      .. 'std_url = "https://luna.example/std"\n'))
+    test.eq(luna(dir .. "/p", "-o", dir .. "/out").code, 0)
+    page = assert(fs.read(dir .. "/out/guide.names.html"))
+    test.ok(page:find('href="https://luna.example/std/std.fs.html#', 1, true), "linked through std_url")
+  end)
+end)
+
+test("@std works with --format (to the standard output) and --coverage", function()
+  with_dir({}, function(dir)
+    local r = luna(dir, "@std", "--format", "json")
     test.eq(r.code, 0, r.stderr)
     test.ok(r.stdout:find('"@std.fs"', 1, true))
-    r = luna(dir, "@luna", "--format", "md", "-o", dir .. "/md")
+    r = luna(dir, "@std", "--format", "md", "-o", "-")
     test.eq(r.code, 0, r.stderr)
-    test.ok(fs.is_file(dir .. "/md/index.md"))
-    local std, whole = luna(dir, "@std", "--coverage"), luna(dir, "@luna", "--coverage")
+    test.ok(r.stdout:find("# @std", 1, true), r.stdout)
+    test.eq(#assert(fs.list(dir)), 0, "nothing written")
+    local std = luna(dir, "@std", "--coverage")
     test.eq(std.code, 0, std.stderr)
-    test.eq(std.stdout, whole.stdout)
     test.ok(std.stdout:find("100%", 1, true), std.stdout)
   end)
 end)

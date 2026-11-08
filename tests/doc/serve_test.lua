@@ -138,27 +138,3 @@ test("only localhost is served: another Host gets 421", function()
     if not ok then error(err, 0) end
   end)
 end)
-
-test("luna doc @std --serve: @std's reference, from its sources", function()
-  local port = 20000 + (env.pid() + 29) % 20000
-  local child = assert(process.spawn({ LUNA, "doc", "@std", "--serve", "--port", tostring(port) }, {
-    clear_env = true,
-    env = { LUNA_CACHE_DIR = os.getenv("LUNA_CACHE_DIR") },
-    stdout = "pipe",
-    stderr = "capture",
-    group = true,
-  }))
-  local ok, err = pcall(function()
-    local line = child:lines(300)()
-    local served = assert(tonumber(line and line:match("localhost:(%d+)/")), tostring(line))
-    local res = assert(client.fetch("http://127.0.0.1:" .. served .. "/std.fs.html", { timeout = 60 }))
-    test.eq(res.status, 200)
-    test.ok(res:text():find("fs.read", 1, true))
-  end)
-  child:kill("TERM")
-  if not child:wait(20) then
-    process.kill(-child.pid, "KILL")
-    child:wait()
-  end
-  if not ok then error(err, 0) end
-end)

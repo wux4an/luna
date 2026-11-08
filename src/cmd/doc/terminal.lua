@@ -109,4 +109,13 @@ function terminal.show_files(m, opts)
   return true
 end
 
+---Writes the modules of the model `m`, each with its summary, to `out`
+---(`luna doc @std`): drawn on a terminal, as it is on a pipe.
+---@param m table
+---@param opts {out: table, title: string}
+function terminal.show_index(m, opts)
+  write(opts.out, md.overview(m, opts.title, t("Ask for one: `luna doc @std.fs.read`. All of luna's documentation, "
+    .. "as a site: `luna --tour`.")))
+end
+
 return terminal

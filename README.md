@@ -113,7 +113,7 @@ luna completion fish > ~/.config/fish/completions/luna.fish
 The documentation is in [`docs/`](docs/index.md): a start in five steps
 ([`docs/start/`](docs/start/index.md)), a tour of Lua, three projects to
 build, how-to guides, the standard library by area, a cookbook and the
-reference. `luna doc @luna --serve` shows it as a site, with the API of
+reference. `luna --tour` shows it as a site, with the API of
 every `@std` module next to it. Developer documentation (specs, the
 compiler's design, the error codes) is in [`internals/`](internals/).
 
@@ -406,7 +406,7 @@ answers in the terminal (`luna doc greet.hello`, `luna doc @std.fs.read`),
 `luna doc ./hello.lua` documents a file, in a project or not,
 `--serve` rebuilds and reloads the pages as you write, and
 `--format md|json` writes Markdown or the model. A name needs a project;
-files, `@std` and `@luna` work anywhere.
+files and `@std` work anywhere.
 
 The examples in the docs are tests: `luna test` runs every
 ```` ```lua ```` block, checks each `-->`, and a failure points at the
@@ -425,10 +425,10 @@ function greet.hello(name) return "Hello, " .. name .. "!" end
 
 `luna doc --fix` writes the values the code gives, `--annotate` the
 types LuaLS infers, and the `doc` lints (broken links, missing docs or
-examples) run in `luna lint` and the editor. `luna doc @std` is the
-reference of the standard library, whose 416 examples all pass, and
-`luna doc @luna` is luna's whole documentation: its guides and that
-reference.
+examples) run in `luna lint` and the editor. `luna doc @std` lists the
+standard library in the terminal (its 416 examples all pass), and
+`luna --tour` serves luna's whole documentation as a site: its guides
+and that reference.
 
 ### Watch mode
 

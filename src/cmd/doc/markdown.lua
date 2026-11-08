@@ -283,8 +283,9 @@ end
 ---A model's modules (the programs first), each with its summary.
 ---@param m table
 ---@param title string
+---@param hint? string the closing line (default: how to ask for one name)
 ---@return string
-function md.overview(m, title)
+function md.overview(m, title, hint)
   local out = { "# " .. title }
   local programs, modules = {}, {}
   for _, mod in ipairs(m.modules) do
@@ -294,7 +295,7 @@ function md.overview(m, title)
   listing(t("Programs"), programs, out)
   listing(t("Modules"), modules, out)
   if #programs + #modules == 0 then out[#out + 1] = t("Nothing to document here yet.") end
-  out[#out + 1] = t("Ask for one: `luna doc <name>`.")
+  out[#out + 1] = hint or t("Ask for one: `luna doc <name>`.")
   return table.concat(out, "\n\n") .. "\n"
 end
 

@@ -15,9 +15,11 @@ return {
   ["8 files at a time, 10 s each"] = "8 fișiere odată, 10 s fiecare",
   ["A Lua 5.1 runtime and toolchain in one static binary."] =
   "Un runtime Lua 5.1 și toolchain-ul lui într-un singur binar static.",
-  ["A name is the project's, then @std's; it needs a project. Files, @std and @luna work anywhere. See internals/specs/luna-doc.md."] =
-  "Un nume este al proiectului, apoi din @std; cere un proiect. Fișierele, @std și @luna merg oriunde. Vezi internals/specs/luna-doc.md.",
+  ["A name is the project's, then @std's; it needs a project. Files and @std work anywhere. See internals/specs/luna-doc.md."] =
+  "Un nume este al proiectului, apoi din @std; cere un proiect. Fișierele și @std merg oriunde. Vezi internals/specs/luna-doc.md.",
   ["Ask for one: `luna doc <name>`."] = "Cere unul: `luna doc <nume>`.",
+  ["Ask for one: `luna doc @std.fs.read`. All of luna's documentation, as a site: `luna --tour`."] =
+  "Cere unul: `luna doc @std.fs.read`. Toată documentația luna, ca site: `luna --tour`.",
   ["C compiler (full Clang driver)"] = "Compilator C (driver Clang complet)",
   ["C++ compiler"] = "Compilator C++",
   ["Check Lua code for bugs and style (like Clippy)"] = "Verifică codul Lua: erori și stil (precum Clippy)",
@@ -109,15 +111,13 @@ return {
   "`{name}` e privat: documentația unui element public îl leagă, și nu are pagină",
   ["`{name}` names nothing that the docs of the project or of @std know"] =
   "`{name}` nu numește nimic cunoscut de documentația proiectului sau @std",
-  ["a file, in the terminal (in a project or not)"] =
-  "un fișier, în terminal (într-un proiect sau nu)",
+  ["a file, in the terminal (in a project or not)"] = "un fișier, în terminal (într-un proiect sau nu)",
   ["a message has a bad Content-Length: {value}"] = "un mesaj are un Content-Length greșit: {value}",
   ["a message has no Content-Length header"] = "un mesaj nu are antetul Content-Length",
   ["a message's header is too long"] = "antetul unui mesaj e prea lung",
-  ["a name (greet.hello, User:greeting, @std.fs.read), @std, @luna, or Lua files"] =
-  "un nume (greet.hello, User:greeting, @std.fs.read), @std, @luna sau fișiere Lua",
-  ["a name of @std"] =
-  "un nume din @std",
+  ["a name (greet.hello, User:greeting, @std.fs.read), @std (its modules), or Lua files"] =
+  "un nume (greet.hello, User:greeting, @std.fs.read), @std (modulele sale) sau fișiere Lua",
+  ["a name of @std"] = "un nume din @std",
   ["a project in ./hello"] = "un proiect în ./hello",
   ["a script and its arguments"] = "un script și argumentele lui",
   ["a small binary of app.lua"] = "un binar mic din app.lua",
@@ -156,16 +156,6 @@ return {
   ["failures:"] = "eșecuri:",
   ["field"] = "câmp",
   ["files and directories (default: the project)"] = "fișiere și directoare (implicit: proiectul)",
-  ["luna doc needs a project here (a Luna.toml here or above); files, @std and @luna work anywhere"] =
-  "luna doc are nevoie de un proiect aici (un Luna.toml aici sau deasupra); fișierele, @std și @luna merg oriunde",
-  ["luna doc takes Lua files, or one name; not both, nor several names"] =
-  "luna doc primește fișiere Lua sau un nume; nu ambele, nici mai multe nume",
-  ["luna's own documentation: its guides and @std's reference"] =
-  "documentația luna: ghidurile sale și referința @std",
-  ["no Luna.toml here or above: without paths, luna fmt works on a project\nname what to format (luna fmt src/ file.lua) or use - for stdin"] =
-  "niciun Luna.toml aici sau mai sus: fără căi, luna fmt lucrează pe un proiect\nspune ce să formateze (luna fmt src/ fisier.lua) sau folosește - pentru stdin",
-  ["no Luna.toml here or above: without paths, luna lint works on a project\nname what to check (luna lint src/ file.lua)"] =
-  "niciun Luna.toml aici sau mai sus: fără căi, luna lint lucrează pe un proiect\nspune ce să verifice (luna lint src/ fisier.lua)",
   ["files and directories (default: the project); - formats stdin to stdout"] =
   "fișiere și directoare (implicit: proiectul); - formatează stdin în stdout",
   ["files in parallel (default: [test] jobs, or the cores)"] =
@@ -193,7 +183,13 @@ return {
   ["link failed (see the error above)"] = "legarea a eșuat (vezi eroarea de sus)",
   ["linking {what} failed (see the error above)"] = "legarea {what} a eșuat (vezi eroarea de sus)",
   ["list every lint: code, name, group, default level"] = "listează fiecare lint: cod, nume, grup, nivel",
+  ["luna doc @std answers in the terminal and writes no site; for luna's documentation as a site, run luna --tour"] =
+  "luna doc @std răspunde în terminal și nu scrie niciun site; pentru documentația luna ca site, folosește luna --tour",
+  ["luna doc needs a project here (a Luna.toml here or above); files and @std work anywhere"] =
+  "luna doc are nevoie de un proiect aici (un Luna.toml aici sau deasupra); fișierele și @std merg oriunde",
   ["luna doc serves localhost only"] = "luna doc servește doar localhost",
+  ["luna doc takes Lua files, or one name; not both, nor several names"] =
+  "luna doc primește fișiere Lua sau un nume; nu ambele, nici mai multe nume",
   ["luna doc: serving the site at http://localhost:{port}/ (Ctrl-C stops it)"] =
   "luna doc: site servit la http://localhost:{port}/ (Ctrl-C îl oprește)",
   ["luna doc: {count} annotation(s) written in {files} file(s); {left} left (no type LuaLS infers)"] =
@@ -209,9 +205,13 @@ return {
   "luna lint: {errors} erori, {warnings} avertismente în {files} fișiere",
   ["luna lsp: LuaLS stopped; restart the language server"] = "luna lsp: LuaLS s-a oprit; repornește serverul de limbaj",
   ["luna lsp: Luna.toml: {message} ({code})"] = "luna lsp: Luna.toml: {message} ({code})",
+  ["luna's documentation is not installed in {dir}; run xmake to build it"] =
+  "documentația luna nu este instalată în {dir}; rulează xmake pentru a o construi",
   ["luna's language: en, es, pt, fr, it, ro, ca (default: LANG)"] =
   "limba lui luna: en, es, pt, fr, it, ro, ca (implicit: LANG)",
   ["luna: apply the fix of {name} ({code})"] = "luna: aplică fixul pentru {name} ({code})",
+  ["luna: the tour of luna's documentation is at http://localhost:{port}/ (Ctrl-C stops it)"] =
+  "luna: turul documentației luna este la http://localhost:{port}/ (Ctrl-C îl oprește)",
   ["make a lint, a code or a group an error (-D warnings: every warning)"] =
   "face eroare un lint, cod sau grup (-D warnings: toate avert.)",
   ["md (one file per module and type) or json (the model)"] = "md (un fișier pe modul și tip) sau json (modelul)",
@@ -233,6 +233,10 @@ return {
   ["must match [a-z][a-z0-9_-]* (at most 64 characters)"] = "trebuie să urmeze [a-z][a-z0-9_-]* (maxim 64 de caractere)",
   ["native module not installed: @std.{name} (missing {path})"] = "modul nativ neinstalat: @std.{name} (lipsește {path})",
   ["next steps:"] = "apoi:",
+  ["no Luna.toml here or above: without paths, luna fmt works on a project\nname what to format (luna fmt src/ file.lua) or use - for stdin"] =
+  "niciun Luna.toml aici sau mai sus: fără căi, luna fmt lucrează pe un proiect\nspune ce să formateze (luna fmt src/ fisier.lua) sau folosește - pentru stdin",
+  ["no Luna.toml here or above: without paths, luna lint works on a project\nname what to check (luna lint src/ file.lua)"] =
+  "niciun Luna.toml aici sau mai sus: fără căi, luna lint lucrează pe un proiect\nspune ce să verifice (luna lint src/ fisier.lua)",
   ["no benchmarks found"] = "niciun benchmark găsit",
   ["no build report"] = "fără raport",
   ["no free port from {port} to the 20 ports after it"] = "niciun port liber de la {port} la următoarele 20",
@@ -286,6 +290,8 @@ return {
   ["run the examples of the docs, as luna test does"] = "rulează exemplele documentației, ca luna test",
   ["runtime sources missing in {path}"] = "lipsesc sursele runtime-ului în {path}",
   ["searched in:"] = "căutat în:",
+  ["serve luna's documentation on localhost: its guides and @std's reference"] =
+  "servește documentația luna pe localhost: ghidurile ei și referința @std",
   ["serve the site on localhost, rebuilt and reloaded on every change"] =
   "servește site-ul pe localhost, refăcut și reîncărcat la fiecare schimbare",
   ["show each step and each compiler command"] = "arată fiecare pas și comandă de compilare",
@@ -308,8 +314,8 @@ return {
   ["the document changed while it was formatted"] = "documentul s-a schimbat în timpul formatării",
   ["the example should have raised an error, and it did not"] = "exemplul trebuia să arunce o eroare și nu a făcut-o",
   ["the file is read-only"] = "fișierul e doar citire",
-  ["the files have no directory in common besides /"] =
-  "fișierele nu au în comun decât directorul /",
+  ["the files have no directory in common besides /"] = "fișierele nu au în comun decât directorul /",
+  ["the modules of @std, in the terminal"] = "modulele @std, în terminal",
   ["the output would overwrite the input ({path}); choose another one with -o"] =
   "ieșirea ar suprascrie intrarea ({path}); alegeți alta cu -o",
   ["the program's entry (default: the project's)"] = "intrarea programului (implicit: a proiectului)",
@@ -397,16 +403,14 @@ return {
   ["{path} is already inside the project at {project}"] = "{path} e deja în proiectul din {project}",
   ["{path} is not a file or a directory"] = "{path} nu e nici fișier, nici director",
   ["{path} is not luna's and says another style for: {keys}"] = "{path} nu e al luna și cere alt stil pentru: {keys}",
-  ["{path} is not under {root}, the project of the first file"] =
-  "{path} nu e în {root}, proiectul primului fișier",
+  ["{path} is not under {root}, the project of the first file"] = "{path} nu e în {root}, proiectul primului fișier",
   ["{path} leads out of the site's directory"] = "{path} iese din directorul site-ului",
   ["{path} removed"] = "{path} șters",
   ["{path}: does not parse: left as it is"] = "{path}: nu se citește: lăsat așa",
   ["{path}: formatted, it would not compile or would do something else: left as it is"] =
   "{path}: formatat, nu s-ar compila sau ar face altceva: lăsat așa",
   ["{path}: formatting it again kept changing it: left as it is"] = "{path}: reformatarea îl tot schimba: lăsat așa",
-  ["{path}: no such Lua file"] =
-  "{path}: fișier Lua inexistent",
+  ["{path}: no such Lua file"] = "{path}: fișier Lua inexistent",
   ["{path}: not a directory"] = "{path}: nu e un director",
   ["{path}: nothing to document (a module is what its file returns)"] =
   "{path}: nimic de documentat (un modul este ce întoarce fișierul său)",
