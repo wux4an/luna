@@ -404,6 +404,19 @@ if not in_gen0 then
   end)
 end
 
+-- luna's documentation for `luna --tour` (internals/specs/luna-doc.md, decision 46):
+-- lib/luna/docs/, built by the luna just built once LuaLS is installed
+-- (scripts/xmake/tour.lua: a stamp of its inputs skips it when nothing changed).
+if not in_gen0 then
+  target("tour")
+  set_kind("phony")
+  add_deps("luals")
+  on_build(function(target)
+    import("tour", { rootdir = path.join(os.projectdir(), "scripts/xmake") })
+    tour.build(path.join(os.projectdir(), "luna"))
+  end)
+end
+
 -- NOTE: Tasks
 
 task("bundle")

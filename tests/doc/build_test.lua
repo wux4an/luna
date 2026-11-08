@@ -100,23 +100,37 @@ test("every relative link resolves inside the site; nothing is absolute", functi
   end)
 end)
 
-test("@std's reference: a page per module, its links resolved, types under @std", function()
-  with_site(function(dir)
-    local r = doc(PROJECT, "@std", "-o", dir)
-    test.eq(r.code, 0, r.stderr)
-    local files = tree(dir .. "/std")
-    test.ok(files["std.fs.html"] and files["std.fs.html"]:find('id="@std.fs.read"', 1, true))
-    test.ok(files["std.fs.file.html"])
-    -- A type is shown under its module's name, its anchors kept.
-    test.ok(files["std.fs.file.html"]:find("<h1>@std.fs.file", 1, true), "the type's title")
-    -- Every link is relative: the site works under any path (/docs).
-    for name, text in pairs(files) do
-      if name:match("%.html$") then
-        test.ok(not text:find(' href="/', 1, true) and not text:find(' src="/', 1, true), name)
-      end
+-- The directory `luna --tour` serves, next to the luna under test (found as
+-- luna finds its prefix: up to three levels).
+local function tour_dir()
+  local dir = LUNA:match("^(.*)/[^/]*$") or "."
+  for _ = 1, 4 do
+    if fs.is_dir(dir .. "/lib/luna/docs") then return dir .. "/lib/luna/docs" end
+    dir = dir .. "/.."
+  end
+  return nil
+end
+
+test("luna's documentation (lib/luna/docs): the guides and a page per @std module, links resolved", function()
+  local dir = assert(tour_dir(), "lib/luna/docs: run xmake")
+  local files = tree(dir)
+  test.ok(files["std.fs.html"] and files["std.fs.html"]:find('id="@std.fs.read"', 1, true))
+  test.ok(files["std.fs.file.html"])
+  -- A type is shown under its module's name, its anchors kept.
+  test.ok(files["std.fs.file.html"]:find("<h1>@std.fs.file", 1, true), "the type's title")
+  test.ok(files["index.html"]:find("<title>luna", 1, true), "titled luna")
+  local guides = 0
+  for name in pairs(files) do
+    if name:match("^guide%.") then guides = guides + 1 end
+  end
+  test.ok(guides > 20, "the guides of docs/: " .. guides)
+  -- Every link is relative: the site works under any path (/docs).
+  for name, text in pairs(files) do
+    if name:match("%.html$") then
+      test.ok(not text:find(' href="/', 1, true) and not text:find(' src="/', 1, true), name)
     end
-    check_links(files)
-  end)
+  end
+  check_links(files)
 end)
 
 test("two builds from two places are the same bytes; a file no longer made is removed", function()
@@ -166,12 +180,21 @@ test("a stale file behind a link out of the site is neither removed nor written 
   end)
 end)
 
-test("inside luna's src/std, luna doc is @std's reference, written outside the sources", function()
+test("inside luna's src/std, luna doc is @std's reference, in the terminal: no site is written", function()
   with_site(function(dir)
-    local r = doc("src/std", "-o", dir)
+    local r = assert(process.run({ LUNA, "doc" }, {
+      cwd = fs.realpath("src/std"),
+      clear_env = true,
+      env = { LUNA_CACHE_DIR = os.getenv("LUNA_CACHE_DIR") },
+      timeout = 300,
+    }))
     test.eq(r.code, 0, r.stderr)
-    test.ok(fs.is_file(dir .. "/std/std.fs.html"), "@std's pages")
-    test.ok(fs.is_file(dir .. "/std/source/fs/fs.lua.html"), "its sources' pages")
+    test.ok(r.stdout:find("`@std.fs`", 1, true), r.stdout)
+    test.eq(fs.exists("src/std/dist"), false)
+    r = doc("src/std", "-o", dir)
+    test.eq(r.code, 1)
+    test.ok(r.stderr:find("E0718", 1, true), r.stderr)
+    test.eq(#assert(fs.list(dir)), 0, "nothing written")
   end)
 end)
 

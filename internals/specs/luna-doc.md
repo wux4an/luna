@@ -16,9 +16,9 @@ turns a project's annotated Lua into:
 
 The examples in the comments are tests (`luna test` runs them), and
 documentation problems are lints with codes, which show in `luna lint`
-and in the editor. The same engine documents `@std` (`luna doc @std`,
-its reference) and luna's own documentation (`luna doc @luna`: its guides
-and that reference).
+and in the editor. The same engine documents `@std` (`luna doc @std` in the
+terminal) and builds luna's own documentation (its guides and @std's
+reference), which `luna --tour` serves.
 
 The prototype ran LuaLS's `--doc`, which lists classes and globals, and
 rendered that through Markdown into one page per class. Here the unit is
@@ -32,8 +32,8 @@ works from that one model.
 luna doc                        # the project's site, in dist/doc/ ([doc] output, -o)
 luna doc --serve [--port N]     # serve it, rebuild what changed on save, reload the page
 luna doc <name>                 # in the terminal: a module, a function, a type, a method
-luna doc @std                   # @std's reference alone: the modules and types, as a site
-luna doc @luna                  # luna's whole documentation: its guides and @std's reference
+luna doc @std                   # @std's modules, in the terminal (never a site: -o, --serve are E0718)
+luna --tour                     # luna's whole documentation (guides + @std's reference), served from lib/luna/docs/
 luna doc <file>…                # those Lua files: in the terminal, or (-o, --serve) a site of only them
 luna doc --format md|json [-o dir|-]   # Markdown (one file per module) or the model as JSON
 luna doc --private              # also what is private (_name, ---@private, ---@package)
@@ -219,7 +219,7 @@ Pages:
   given as a local file or found in a dependency's directory. luna
   carries @std's inventory itself. As a result, a link to @std is
   checked offline (`broken-doc-link`), and it points to `[doc] std_url`
-  or to a local `luna doc @std` (or `@luna`) site.
+  or nowhere (plain code) without it.
 
 **For readers that are programs.** Every page also exists as Markdown
 next to its HTML (`fs.html` and `fs.md`), with a "copy as Markdown"
@@ -531,9 +531,9 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
 
 ## Success criteria
 
-1. `luna doc @std` builds the reference of every @std module (60 of
-   them; `@luna` adds luna's guides) with no `broken-doc-link`, in under 30 s, and every example of
-   @std passes as a doctest.
+1. The reference of every @std module (60 of them, in `luna --tour`'s
+   site, with luna's guides) has no `broken-doc-link`, is built in under
+   30 s, and every example of @std passes as a doctest.
 2. On a project from `luna init`, `luna doc`'s site shows its modules,
    its README as the home page, and search finds `hello` by name and by
    `string -> string`.
@@ -547,9 +547,9 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
 
 1. Where @std's names point from a project's site by default. luna's
    published reference does not exist yet. Until it does, `std_url` is
-   empty: @std's names link to a local `luna doc @std` (or `@luna`) site when one is
-   built next to it, else they are plain text with a title. Either way
-   they are checked against the inventory luna carries. To confirm.
+   empty: @std's names are plain code with a title (decision 46: no site of
+   @std is looked for beside a project's). They are checked against the
+   inventory luna carries. To confirm.
 2. Whether the editor (luna lsp) shows `doctest-failed`. Running every
    example while typing is costly. Proposed: only on save, and only for
    the file saved.
@@ -604,7 +604,7 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
 2. Examples are doctests, run by `luna test` (the user).
 3. A module is what `require` returns (the user).
 4. @std is linked, and has a reference of its own, `luna doc @std` (the
-   user); luna's whole documentation is `luna doc @luna` (decision 40).
+   user); luna's whole documentation is `luna --tour` (decision 46).
 5. The design is the prototype's, refined (the user).
 6. The site has guides, source links, the index, and quality warnings
    as lints of a `doc` group (the user).
@@ -777,10 +777,9 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
 33. In luna's own tree (a `src/std` with `std.c` next to the binary),
     @std is documented from its sources, not the copy installed as
     LuaLS's library (2026-11-02): editing @std's docs needs no rebuild,
-    and `luna doc` run inside `src/std` is `luna doc @std` (the site, by
-    default, in luna's `build/doc/std`, never in the sources), with
-    `--serve`, `--check`, `--coverage` and the rest. An installed luna
-    keeps the library. `luna doc @std --serve` serves @std too.
+    and `luna doc` run inside `src/std` is `luna doc @std` (in the terminal;
+    decision 46 removed its site), with `--check`, `--coverage` and the
+    rest. An installed luna keeps the library.
 34. Writing @std's docs (2026-11-03) needed five changes. First, a
     `---@field`'s docs are its line's text followed by the `---` prose
     right above it (after the class's previous annotations). That prose
@@ -874,7 +873,8 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
       help text and doc; `fs.read` and `std.fs.read` keep working in a
       project as a convenience. Only a project's own names are bare
       (`luna doc greet.hello`). The code's examples (E0711) follow.
-    - **`@luna` is luna's whole documentation**: its guides (docs/, in
+    - (Superseded by decision 46: `@luna` and @std's sites are gone.)
+      **`@luna` is luna's whole documentation**: its guides (docs/, in
       luna's tree) and @std's reference, the site `luna doc @std` used
       to build. **`luna doc @std` is @std's reference alone**: its home
       lists the modules, with no guides. Both take `--serve`, `-o`
@@ -922,7 +922,7 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
     outside a project (no `Luna.toml` here or above) fail at once, before
     LuaLS starts, with E0715 (`--check` and `--fix` keep E0712). What
     works anywhere is luna's own or names its files: files (decision
-    41), `@std`, `@luna` and `@std.<name>` in the terminal; inside
+    41), `@std` and `@std.<name>` in the terminal; inside
     luna's `src/std` every name is @std's. The check runs before
     anything else is loaded: outside a project `luna doc greet.hello`
     answers in about a tenth of a second.
@@ -996,3 +996,44 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
       `model.from_raw` (a counting seam), a changed source or option
       misses, damaged files are ignored and rewritten, and the cache
       file's code cannot reach globals.
+46. `luna doc @std` is the terminal's; `luna --tour` is the site (the
+    user, 2026-11-07). Cause: two ways to read luna's documentation as a
+    site (`@std` and `@luna`, each with `-o` and `--serve`) rebuilt the
+    same thing on every run (10 s warm, 15-20 s cold), wrote into the
+    user's directories, and made the reference of @std depend on where it
+    was built. Now:
+    - **`luna doc @std` never writes to disk.** It prints @std's modules
+      with their summaries (`terminal.show_index`, `md.overview`);
+      `@std.fs.read` and the other names are as before. `-o dir` and
+      `--serve` with `@std` are E0718 (`doc-std-terminal-only`), which
+      points to `luna --tour`, before anything is built. `--format md|json`
+      with `@std` goes to the standard output (`-o -`); `--check`,
+      `--fix` and `--coverage` stay (developer tools, no site). Inside
+      luna's `src/std`, `luna doc` alone is `luna doc @std`.
+    - **`@luna` is removed**: it is an ordinary name now (E0715 outside a
+      project, E0711 inside). What `@luna --check` checked (the
+      translations of docs/'s guides, E0714, and their no-run blocks) is
+      checked by `luna doc @std --check` when luna's tree has a `docs/`.
+    - **`luna --tour`** (`luna.cmd.tour`, a flag of the app like
+      `--explain`; no `--port`, to keep the help one line) serves
+      `<prefix>/lib/luna/docs/` as it is with `serve.static`: localhost
+      only (the Host check of `--serve`, shared), port 4242 and up to 20
+      more, no rebuild, no watcher, no reload script, Ctrl-C stops it.
+      A path with `..`, a backslash, a NUL or a link out of the directory
+      finds nothing. A missing directory is E0719 (`tour-not-installed`):
+      run xmake.
+    - **xmake builds the directory** (target `tour`, after `luals`;
+      scripts/xmake/tour.lua): the fresh luna runs `scripts/tour.lua`,
+      which calls `luna.cmd.tour.build` (the model of @std from `src/std`,
+      docs/'s guides, title "luna", the site assets of `lib/luna/doc`).
+      It writes `lib/luna/docs.tmp-<pid>` and renames it over the old
+      one, so a failed build leaves no half of a site. A stamp,
+      `build/tour.stamp`, holds the sha256 of the inputs (src/std/**.lua,
+      docs/**, src/cmd/doc/**, src/cmd/tour/**, src/luals/doc.lua,
+      the fonts, the two scripts): with the stamp and the site in place
+      nothing runs. lib/ is not in the binary, so `xmake bootstrap`'s
+      fixed point is untouched.
+    - **A project's site no longer looks for @std beside it.** `[doc]
+      std_url` is the only way to link @std's names; without it they are
+      plain code (the site's resolver finds nothing and the inventory
+      still checks them).

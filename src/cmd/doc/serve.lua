@@ -66,6 +66,90 @@ function serve.changed(old, new)
   return out
 end
 
+---Only pages asked for as localhost: a page of another site that rebinds
+---its name to 127.0.0.1 gets nothing (the sources are served).
+---@param c table
+---@param nxt function
+function serve.localhost_only(c, nxt)
+  local host = (c:header("Host") or ""):lower():gsub(":%d+$", "")
+  if host ~= "localhost" and host ~= "127.0.0.1" and host ~= "[::1]" then
+    return c:status(421):text(t("luna doc serves localhost only"))
+  end
+  return nxt()
+end
+
+---Listens on 127.0.0.1, from `port` up to 20 more when it is taken;
+---`say(port)` is called once, with the port that was bound.
+---@param app table
+---@param port integer
+---@param say fun(port: integer)
+---@return true? ok
+---@return string? err
+---@return string? code
+function serve.listen(app, port, say)
+  app:on("listen", function(info)
+    say(info and info.addresses and info.addresses[1] and info.addresses[1].port)
+  end)
+  for p = port, port + 20 do
+    local ok, err, code = app:listen("127.0.0.1:" .. p, { banner = false, shutdown_timeout = 1 })
+    if ok then return true end
+    if code ~= "address_in_use" then return nil, err, code end
+  end
+  return nil, t("no free port from {port} to the 20 ports after it", { port = port }), "address_in_use"
+end
+
+---The Content-Type of a file served as it is.
+local function content_type(path)
+  local kind = require("@std.mime").type(path) or "application/octet-stream"
+  return kind:match("^text/") and kind .. "; charset=utf-8" or kind
+end
+
+---The file `url_path` names inside `dir` (a directory gives its
+---index.html), or nil: a `..`, a backslash or a NUL in the path, and a link
+---that leads out of `dir`, find nothing.
+---@param dir string a real path
+---@param url_path string
+---@return string? file
+function serve.resolve(dir, url_path)
+  if url_path:find("[%z\\]") then return nil end
+  for part in url_path:gmatch("[^/]+") do
+    if part == ".." then return nil end
+  end
+  if url_path == "" or url_path:sub(-1) == "/" then url_path = url_path .. "index.html" end
+  local real = fs.realpath(dir .. "/" .. url_path)
+  if not real or real:sub(1, #dir + 1) ~= dir .. "/" then return nil end
+  if fs.is_dir(real) then real = fs.realpath(real .. "/index.html") end
+  if not real or real:sub(1, #dir + 1) ~= dir .. "/" or not fs.is_file(real) then return nil end
+  return real
+end
+
+---`luna --tour`: the directory `opts.dir`, built before, served as it is
+---on localhost until the process is stopped (INT, TERM). `opts`: `dir`,
+---`port` (the first one tried), `out` (where it says its address).
+---@param opts {dir: string, port: integer, out: file*}
+---@return true? ok
+---@return string? err
+---@return string? code
+function serve.static(opts)
+  local server = require("@std.http.server")
+  local dir = fs.realpath(opts.dir) or opts.dir
+  local app = server.app({ name = "luna" })
+  app:use(serve.localhost_only)
+  app:get("/*", function(c)
+    local path = c:param("*") or ""
+    local file = serve.resolve(dir, path)
+    local text = file and fs.read(file)
+    if not text then return c:status(404):text(t("the site has no page at {path}", { path = path })) end
+    c:set_header("Content-Type", content_type(file))
+    return c:send(text)
+  end)
+  return serve.listen(app, opts.port, function(port)
+    opts.out:write(t("luna: the tour of luna's documentation is at http://localhost:{port}/ (Ctrl-C stops it)",
+      { port = port }), "\n")
+    opts.out:flush()
+  end)
+end
+
 ---Serves until the process is stopped (INT, TERM). `opts`: `build`
 ---(a function: `{files, copies}`, or nil and an error with its code),
 ---`watch` (`{path, recursive}`, what makes it rebuild), `port` (the first
@@ -130,15 +214,7 @@ function serve.run(opts)
 
   build()
   local app = server.app({ name = "luna doc" })
-  -- Only pages asked for as localhost: a page of another site that
-  -- rebinds its name to 127.0.0.1 gets nothing (the sources are served).
-  app:use(function(c, nxt)
-    local host = (c:header("Host") or ""):lower():gsub(":%d+$", "")
-    if host ~= "localhost" and host ~= "127.0.0.1" and host ~= "[::1]" then
-      return c:status(421):text(t("luna doc serves localhost only"))
-    end
-    return nxt()
-  end)
+  app:use(serve.localhost_only)
   app:get("/_luna/events", function(c)
     return c:sse(function(send)
       local seen = state.version
@@ -184,18 +260,10 @@ function serve.run(opts)
     end
   end)
 
-  -- Said once, with the port that was bound.
-  app:on("listen", function(info)
-    local port = info and info.addresses and info.addresses[1] and info.addresses[1].port
+  return serve.listen(app, opts.port, function(port)
     opts.out:write(t("luna doc: serving the site at http://localhost:{port}/ (Ctrl-C stops it)", { port = port }), "\n")
     opts.out:flush()
   end)
-  for port = opts.port, opts.port + 20 do
-    local ok, err, code = app:listen("127.0.0.1:" .. port, { banner = false, shutdown_timeout = 1 })
-    if ok then return true end
-    if code ~= "address_in_use" then return nil, err, code end
-  end
-  return nil, t("no free port from {port} to the 20 ports after it", { port = opts.port }), "address_in_use"
 end
 
 return serve

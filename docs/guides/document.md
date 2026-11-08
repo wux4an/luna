@@ -60,11 +60,17 @@ luna doc ./hello.lua --check
 
 ## Read the docs of luna and @std
 
-`luna doc @std` builds the reference of the standard library, a page for each module and type. `luna doc @luna` builds all of luna's documentation: its guides and the reference of `@std`. Both work anywhere, and both take `--serve`, `-o`, `--check`, `--coverage` and `--format`.
+`luna doc @std` lists the modules of the standard library in the terminal, each with its summary, and `luna doc @std.fs.read` shows one name. Both work anywhere. `@std` never writes a site: `-o` and `--serve` with it stop with the error `E0718`. `--format md|json`, `--check` and `--coverage` work with `@std`; `--format` writes to the standard output.
+
+To read all of luna's documentation, its guides and the reference of `@std`, as a site, run:
 
 ```sh
-luna doc @luna --serve
+luna --tour
 ```
+
+It serves the site that luna's build installed next to the binary on `localhost`, from port 4242 (or the next free one), until you press Ctrl-C.
+
+A project's site links the names of `@std` only when `[doc] std_url` says where its reference is; without it they are plain code.
 
 ## Check the examples
 

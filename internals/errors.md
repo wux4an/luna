@@ -12,7 +12,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [`luna build`](#e04-luna-build): 12
 - [`@std.embed`](#e05-stdembed): 5
 - [Projects (`Luna.toml`, `luna init`)](#e06-projects-lunatoml-luna-init): 12
-- [The command line](#e07-the-command-line): 17
+- [The command line](#e07-the-command-line): 19
 - [`luna test`](#e08-luna-test): 4
 - [`luna fmt`](#e09-luna-fmt): 4
 - [Lints: correctness (deny)](#l1-lints-correctness-deny): 19
@@ -1705,14 +1705,12 @@ starts LuaLS.
 
 Run it in the project (or create one with `luna init`). Three things work
 anywhere because they are luna's own or name their files: Lua files
-(`luna doc ./hello.lua`), `@std` (and its names, `@std.fs.read`) and
-`@luna`.
+(`luna doc ./hello.lua`), `@std` (and its names, `@std.fs.read`).
 
 ```lua
 -- cd greeter && luna doc greet.hello
 -- luna doc ./hello.lua
 -- luna doc @std.fs.read
--- luna doc @luna --serve
 ```
 
 ### E0716 doc-missing-file
@@ -1738,7 +1736,7 @@ Give the path as it is, from the current directory:
 *luna doc was given arguments that cannot go together*
 
 `luna doc` takes Lua files (any number, in one project or none), or one
-name: `greet.hello`, `@std`, `@std.fs.read` or `@luna`. Files and a name
+name: `greet.hello`, `@std` or `@std.fs.read`. Files and a name
 together, or two names, say nothing luna can answer. Files must also
 belong to one project (the first file's) or, outside any, share a
 directory other than `/`.
@@ -1753,6 +1751,50 @@ Ask for one thing at a time:
 ```lua
 -- luna doc greet.hello
 -- luna doc ./hello.lua ./bye.lua
+```
+
+### E0718 doc-std-terminal-only
+
+*luna doc @std was asked to write or serve a site*
+
+`luna doc @std` answers in the terminal and writes nothing: it lists
+the modules of the standard library, and `luna doc @std.fs.read` shows
+one name. `-o` (a directory) and `--serve` ask for a site of @std, which
+luna no longer builds on request. `--format md` and `--format json` still
+work with `@std`, and write to the standard output.
+
+```lua
+-- luna doc @std -o out
+-- luna doc @std --serve
+```
+
+Ask in the terminal, or read the whole documentation of luna, @std's
+reference included, in a browser:
+
+```lua
+-- luna doc @std
+-- luna doc @std.fs.read
+-- luna --tour
+```
+
+### E0719 tour-not-installed
+
+*luna --tour found no documentation installed next to luna*
+
+`luna --tour` serves the documentation that the build of luna writes in
+`lib/luna/docs/` (luna's guides and the reference of @std, as a site).
+That directory is missing, so this luna was built or copied without it.
+
+```lua
+-- luna --tour
+```
+
+In luna's repository, build it (`xmake` generates the documentation after
+LuaLS), or install a luna that ships `lib/luna/docs/`:
+
+```lua
+-- xmake
+-- luna --tour
 ```
 
 ## E08 `luna test`

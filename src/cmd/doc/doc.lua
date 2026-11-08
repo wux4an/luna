@@ -1,14 +1,17 @@
 -- `luna doc` (internals/specs/luna-doc.md): the documentation of a project, from
 -- its annotated Lua. `luna doc <name>` answers in the terminal (a module,
 -- a function, a type, a method; the project's, then @std's); `luna doc <file>…`
--- documents those files; `@std` is @std's reference and `@luna` luna's whole
--- documentation (its guides and @std's reference).
+-- documents those files; `@std` lists @std's modules in the terminal (it
+-- never writes a site: luna's whole documentation is `luna --tour`, built
+-- with luna).
 local cli = require("@std.cli")
 local config = require("luna.cmd.lib.config")
 local t = require("luna.cmd.lib.i18n")
 local ui = require("luna.cmd.lib.ui")
 
 -- The project's model (nil when the directory has no Lua to document).
+local write_site = require("luna.cmd.doc.write")
+
 local function project_model(project, private)
   local model = require("luna.cmd.doc.model")
   local m, err, code = model.build({ project = project, dir = ".", language = t.language })
@@ -57,80 +60,21 @@ local function write_format(m, options, project, title)
   io.stdout:flush()
 end
 
--- The site: every page and file of luna.cmd.doc.site, written into `dir`;
--- the files a previous build wrote there and this one does not are
--- removed (its list, _luna/manifest.txt), nothing else is touched.
-local function write_site(m, dir, opts)
-  local fs = require("@std.fs")
-  local built, build_err, build_code = require("luna.cmd.doc.site").build(m, opts)
-  if not built then ui.fail("doc", build_err, build_code) end
-  local paths = {}
-  for path in pairs(built.files) do paths[#paths + 1] = path end
-  for path in pairs(built.copies) do paths[#paths + 1] = path end
-  table.sort(paths)
-  local manifest = dir .. "/_luna/manifest.txt"
-  local made, mkdir_err = fs.mkdir(dir, { parents = true })
-  if not made and not fs.is_dir(dir) then ui.fail("doc", mkdir_err, "E0001") end
-  local now = {}
-  for _, path in ipairs(paths) do now[path] = true end
-  -- Only what is really inside `dir`: a path through a link out of it
-  -- (dist/doc/x -> /elsewhere) is neither removed nor written.
-  local real_dir = fs.realpath(dir)
-  local function inside(path)
-    if path:sub(1, 1) == "/" then return false end
-    for part in path:gmatch("[^/]+") do
-      if part == ".." then return false end
-    end
-    local parent = (dir .. "/" .. path):match("^(.*)/[^/]*$")
-    while parent and not fs.exists(parent) do parent = parent:match("^(.*)/[^/]*$") end
-    local real = parent and fs.realpath(parent)
-    local info = fs.lstat(dir .. "/" .. path)
-    if info and info.type == "link" then return false end
-    return real ~= nil and real_dir ~= nil and (real == real_dir or real:sub(1, #real_dir + 1) == real_dir .. "/")
-  end
-  for old in ((fs.read(manifest) or "") .. "\n"):gmatch("([^\n]*)\n") do
-    if old ~= "" and not now[old] and inside(old) then fs.remove(dir .. "/" .. old) end
-  end
-  for _, path in ipairs(paths) do
-    local text = built.files[path]
-    if not text then
-      local err
-      text, err = fs.read(built.copies[path])
-      if not text then ui.fail("doc", err, "E0001") end
-    end
-    local target = dir .. "/" .. path
-    if not inside(path) then ui.fail("doc", t("{path} leads out of the site's directory", { path = target }), "E0001") end
-    if fs.read(target) ~= text then
-      local ok, err = fs.write(target, text, { parents = true, atomic = true })
-      if not ok then ui.fail("doc", err, "E0001") end
-    end
-  end
-  local ok, err = fs.write(manifest, table.concat(paths, "\n") .. "\n", { parents = true, atomic = true })
-  if not ok then ui.fail("doc", err, "E0001") end
-  local pages = 0
-  for _ in pairs(built.files) do pages = pages + 1 end
-  return pages
-end
-
 -- The options of a site. `kind` is what it documents: nil (the project:
--- its README and guides), "files" (the given files, in a project or not:
--- no home, no guides), "std" (@std's reference) or "luna" (luna's whole
--- documentation: @std's reference and luna's guides, docs/ in luna's tree).
-local function site_options(m, project, title, out_dir, std, kind)
+-- its README and guides) or "files" (the given files, in a project or not:
+-- no home, no guides). @std's names link where `[doc] std_url` says; without
+-- it they are plain code.
+local function site_options(m, project, title, std, kind)
   local fs = require("@std.fs")
   local doc = project and project.doc or {}
   local root = project and project.root
-  local reference = kind == "std" or kind == "luna"
-  local luna_docs = kind == "luna" and require("luna.cmd.doc.model").std_source()
-    and require("luna.internal").prefix() .. "/docs"
-  if luna_docs and not fs.is_dir(luna_docs) then luna_docs = nil end
-  local opts = {
-    title = kind == "luna" and "luna" or kind == "std" and "@std" or doc.title or title,
-    version = reference and ("luna " .. require("luna.cmd.native").version) or (project and project.package.version),
+  return {
+    title = doc.title or title,
+    version = project and project.package.version,
     dir = require("luna.internal").prefix() .. "/lib/luna/doc",
     root = m.root,
     readme = not kind and root and fs.is_file(root .. "/README.md") and root .. "/README.md" or nil,
-    guides = luna_docs or (not kind and root and root .. "/" .. (doc.guides or "docs")) or nil,
+    guides = not kind and root and root .. "/" .. (doc.guides or "docs") or nil,
     std = std,
     std_url = doc.std_url,
     source = doc.source,
@@ -146,17 +90,6 @@ local function site_options(m, project, title, out_dir, std, kind)
     links = doc.links,
     description = not kind and project and project.package.description or nil,
   }
-  -- @std's reference built next to the site: its names link there (the
-  -- reference of @luna has the same pages).
-  if not reference and not opts.std_url then
-    for _, dir in ipairs({ "std", "luna" }) do
-      if fs.is_file(out_dir .. "/" .. dir .. "/index.html") then
-        opts.std_url = dir
-        break
-      end
-    end
-  end
-  return opts
 end
 
 -- The `-->` of `line` (a comment's line, or a guide's) given `value`,
@@ -423,17 +356,7 @@ local function serve_site(options, root, kind, target)
   local model = require("luna.cmd.doc.model")
   local std, std_err, std_code = model.std()
   if not std then ui.fail("doc", std_err, std_code) end
-  local reference = kind == "std" or kind == "luna"
   local function build()
-    if reference then
-      -- @std's own reference, rebuilt from its sources (or its library).
-      local m, err, code = model.std()
-      if not m then return nil, err, code end
-      local broken, broken_code = uncompiled(m)
-      if broken then return nil, broken, broken_code end
-      m.private = options.private or false
-      return require("luna.cmd.doc.site").build(m, site_options(m, nil, "@std", "", m, kind))
-    end
     local project, err, code
     if kind == "files" then
       project = target.project and config.load(target.project.root) or nil
@@ -453,19 +376,14 @@ local function serve_site(options, root, kind, target)
     m.private = options.private or (project and project.doc.private) or false
     local title = kind == "files" and files_title({ files = target.files, project = project, dir = target.dir })
       or (project and project.package.name) or "."
-    local out = (project and project.root .. "/" .. project.doc.output) or "dist/doc"
     if kind == "files" then reindex(m) end
-    return require("luna.cmd.doc.site").build(m, site_options(m, project, title, out, std, kind))
+    return require("luna.cmd.doc.site").build(m, site_options(m, project, title, std, kind))
   end
   local watch = {}
   local function add(path, recursive)
     if fs.exists(path) then watch[#watch + 1] = { path = path, recursive = recursive } end
   end
-  if reference then
-    add(model.std_source() or std.root, true)
-    -- luna's guides.
-    if kind == "luna" and model.std_source() then add(require("luna.internal").prefix() .. "/docs", true) end
-  elseif kind == "files" then
+  if kind == "files" then
     for _, file in ipairs(target.files) do add(file) end
     if target.project then add(target.project.root .. "/Luna.toml") end
   elseif root then
@@ -523,21 +441,27 @@ local function doc(options)
   end
   local name = names[1]
   -- Inside luna's own @std sources (src/std), `luna doc` is @std's
-  -- reference: its site goes to luna's build/doc/std, never into the sources.
+  -- reference, in the terminal.
   local std_tree = not root and in_std_tree()
   if std_tree and not name and #files == 0 then name = "@std" end
-  if std_tree and name == "@std" and not options.output and not options.format then
-    options.output = require("luna.internal").prefix() .. "/build/doc"
-  end
-  -- What is documented: "files", @std's reference ("std"), luna's whole
-  -- documentation ("luna"), or the project (nil; a name is looked up in it).
+  -- What is documented: "files", @std's reference ("std", in the terminal
+  -- only: it never writes a site), or the project (nil; a name is looked up
+  -- in it).
   local kind
   if #files > 0 and not options.annotate then
     kind = "files"
-  elseif name == "@std" or name == "@luna" then
-    kind = name:sub(2)
+  elseif name == "@std" then
+    kind = "std"
   end
-  -- Only the project needs a Luna.toml. Files, @std, @luna and @std's own
+  if kind == "std" then
+    -- (--format goes to the standard output: `-o -`.)
+    if options.serve or (options.output and not (options.format and options.output == "-")) then
+      ui.fail("doc", t("luna doc @std answers in the terminal and writes no site; for luna's documentation as a site, "
+        .. "run luna --tour"), "E0718")
+    end
+    if options.format then options.output = "-" end
+  end
+  -- Only the project needs a Luna.toml. Files, @std and @std's own
   -- names (in the terminal) are luna's own: they work anywhere. This is
   -- decided before LuaLS starts.
   local terminal_only = not (options.check or options.fix or options.serve or options.coverage or options.format
@@ -547,11 +471,11 @@ local function doc(options)
     if options.check or options.fix then
       ui.fail("doc", t("--check and --fix need a project (a Luna.toml here or above)"), "E0712")
     end
-    ui.fail("doc", t("luna doc needs a project here (a Luna.toml here or above); files, @std and @luna work anywhere"),
+    ui.fail("doc", t("luna doc needs a project here (a Luna.toml here or above); files and @std work anywhere"),
       "E0715")
   end
   local target = kind == "files" and files_target(files) or nil
-  local reference = kind == "std" or kind == "luna"
+  local reference = kind == "std"
   local model = require("luna.cmd.doc.model")
   -- --serve loads the project on every build: a broken Luna.toml is an
   -- error shown in the page, not the end of the server.
@@ -582,8 +506,8 @@ local function doc(options)
   if options.check and reference then
     local std = assert(model.std())
     local luna_docs = require("luna.internal").prefix() .. "/docs"
-    -- luna's guides (docs/), in luna's tree: @luna's.
-    local guides = kind == "luna" and model.std_source() and require("@std.fs").is_dir(luna_docs)
+    -- luna's guides (docs/), in luna's tree: the tour's.
+    local guides = model.std_source() and require("@std.fs").is_dir(luna_docs)
     if guides then
       local ok, why, why_code = require("luna.cmd.doc.guides").check(luna_docs)
       if not ok then ui.fail("doc", why, why_code) end
@@ -631,8 +555,7 @@ local function doc(options)
     else
       m = project_model(project, private)
     end
-    local title = kind == "luna" and "luna" or kind == "std" and "@std" or target and files_title(target)
-      or (project and project.package.name) or "."
+    local title = kind == "std" and "@std" or target and files_title(target) or (project and project.package.name) or "."
     return write_format(m, options, project or (target and target.project), title)
   end
   -- Files are shown in the terminal, unless they are asked for a site.
@@ -644,30 +567,33 @@ local function doc(options)
     io.stdout:flush()
     return
   end
+  -- @std alone: its modules, in the terminal.
+  if reference then
+    local std, std_err, std_code = model.std()
+    if not std then ui.fail("doc", std_err, std_code) end
+    std.private = private
+    terminal.show_index(std, { out = io.stdout, title = "@std" })
+    io.stdout:flush()
+    return
+  end
   if not name or kind then
-    local fs = require("@std.fs")
     local site_project = project or (target and target.project)
     local out = options.output or ((site_project and site_project.root .. "/" .. site_project.doc.output) or "dist/doc")
-    -- @std's reference and luna's documentation sit beside the project's site.
-    local dir = reference and out .. "/" .. kind or out
     local std, std_err, std_code = model.std()
     if not std then ui.fail("doc", std_err, std_code) end
     local m
-    if reference then
-      m = std
-    elseif target then
+    if target then
       m = files_model(target, private)
     else
       m = project_model(project, private)
     end
-    local title = kind == "luna" and "luna" or kind == "std" and "@std" or target and files_title(target)
-      or (project and project.package.name) or "."
+    local title = target and files_title(target) or (project and project.package.name) or "."
     m.private = private
-    local errors = not reference and report_lints(m, site_project) or 0
+    local errors = report_lints(m, site_project)
     if target then reindex(m) end
-    local pages = write_site(m, dir, site_options(m, site_project, title, out, std, kind))
+    local pages = write_site(m, out, site_options(m, site_project, title, std, kind))
     io.stdout:write(t("luna doc: {count} page(s) in {dir}", {
-      count = pages, dir = shown(dir) }), "\n")
+      count = pages, dir = shown(out) }), "\n")
     io.stdout:flush()
     -- The site is written either way; a denied lint or a module that does
     -- not compile is still a failure (exit code 1).
@@ -716,12 +642,12 @@ return cli.command("doc [names]...", t("Document the project from its annotated 
       serve = f.serve,
       port = f.port,
     })
-  end):arg("names", t("a name (greet.hello, User:greeting, @std.fs.read), @std, @luna, or Lua files"))
+  end):arg("names", t("a name (greet.hello, User:greeting, @std.fs.read), @std (its modules), or Lua files"))
   :example("luna doc", t("the project's site, in [doc] output (dist/doc)"))
   :example("luna doc greet.hello", t("one function, in the terminal"))
+  :example("luna doc @std", t("the modules of @std, in the terminal"))
   :example("luna doc @std.fs.read", t("a name of @std"))
   :example("luna doc ./hello.lua", t("a file, in the terminal (in a project or not)"))
-  :example("luna doc @luna --serve", t("luna's own documentation: its guides and @std's reference"))
   :example("luna doc --format md", t("Markdown, one file per module, in [doc] output"))
   :example("luna doc --check", t("run the examples of the docs, as luna test does"))
   :example("luna doc --annotate src", t("write the types LuaLS infers into src/"))
@@ -731,5 +657,5 @@ return cli.command("doc [names]...", t("Document the project from its annotated 
   :exclusive("check", "fix")
   :exclusive("annotate", "check")
   :exclusive("annotate", "fix")
-  :epilog(t("A name is the project's, then @std's; it needs a project. Files, @std and @luna work anywhere. "
+  :epilog(t("A name is the project's, then @std's; it needs a project. Files and @std work anywhere. "
     .. "See internals/specs/luna-doc.md."))

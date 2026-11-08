@@ -25,7 +25,7 @@ This page lists every command and flag of `luna`. Each block is the text that `l
 
 The drop-in tools `cc`, `c++`, `ar`, `ranlib`, `objcopy`, `strip`, `nm` and `readelf` are commands too. They take the arguments of the LLVM tools they replace. See [Compile C with luna cc](../guides/native.md).
 
-`luna --explain <code>` explains one error, warning or lint code. See [Error and lint codes](codes.md).
+`luna --explain <code>` explains one error, warning or lint code. See [Error and lint codes](codes.md). `luna --tour` serves luna's own documentation, its guides and the reference of `@std`, on `localhost`.
 
 ## Exit codes
 
@@ -257,8 +257,8 @@ Document the project from its annotated Lua (or show one name)
 Usage: luna doc [options] [names...]
 
 Arguments:
-  names  a name (greet.hello, User:greeting, @std.fs.read), @std, @luna, or Lua
-         files
+  names  a name (greet.hello, User:greeting, @std.fs.read), @std (its modules),
+         or Lua files
 
 Options:
   --annotate          write the ---@param and ---@return types LuaLS infers (the
@@ -281,12 +281,12 @@ Examples:
   luna doc
   # one function, in the terminal
   luna doc greet.hello
+  # the modules of @std, in the terminal
+  luna doc @std
   # a name of @std
   luna doc @std.fs.read
   # a file, in the terminal (in a project or not)
   luna doc ./hello.lua
-  # luna's own documentation: its guides and @std's reference
-  luna doc @luna --serve
   # Markdown, one file per module, in [doc] output
   luna doc --format md
   # run the examples of the docs, as luna test does
@@ -298,8 +298,8 @@ Examples:
   # write the docs with the site open in a browser: it reloads on save
   luna doc --serve
 
-A name is the project's, then @std's; it needs a project. Files, @std and @luna
-work anywhere. See internals/specs/luna-doc.md.
+A name is the project's, then @std's; it needs a project. Files and @std work
+anywhere. See internals/specs/luna-doc.md.
 ```
 
 ## `luna version`
