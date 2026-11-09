@@ -138,6 +138,7 @@ return {
   ["copy the link"] = "copiază linkul",
   ["created project {name} in the current directory"] = "proiectul {name} creat în directorul curent",
   ["created project {name} in {path}"] = "proiectul {name} creat în {path}",
+  ["dependency cycle: {path}"] = "ciclu de dependențe: {path}",
   ["do not ask the linter about the failures"] = "nu întreba linterul despre eșecuri",
   ["do not create a git repository"] = "nu crea un depozit git",
   ["do not lint the program before compiling it"] = "nu verifica programul înainte de compilare",
@@ -166,6 +167,7 @@ return {
   ["from {type}"] = "din {type}",
   ["function"] = "funcție",
   ["guide"] = "ghid",
+  ["has nothing to run: set script, luna or depends"] = "nu rulează nimic: setați script, luna sau depends",
   ["how much of the public API has docs and examples, per module"] =
   "cât din API-ul public are documentație și exemple, pe modul",
   ["invalid define '{define}'"] = "define invalid '{define}'",
@@ -220,16 +222,20 @@ return {
   ["module not found: {name}"] = "modul negăsit: {name}",
   ["must be MAJOR.MINOR.PATCH (e.g. 0.1.0)"] = "trebuie să fie MAJOR.MINOR.PATCH (ex. 0.1.0)",
   ["must be a colour as #rrggbb"] = "trebuie să fie o culoare #rrggbb",
+  ["must be a non-empty array of strings"] = "trebuie să fie o listă de texte nevidă",
   ["must be a relative path inside the project, without . or .. components"] =
   "trebuie să fie o cale relativă în proiect, fără componente . sau ..",
   ["must be a string"] = "trebuie să fie text",
   ["must be a table"] = "trebuie tabel",
+  ["must be a table of strings"] = "trebuie să fie un tabel de texte",
   ["must be a whole number of seconds, 0 or more"] = "trebuie un număr întreg de secunde, 0 sau mai mult",
   ["must be a whole number, 0 or more"] = "trebuie să fie un întreg, 0 sau mai mult",
   ["must be an array of strings"] = "trebuie să fie un array de texte",
   ["must be luna or system"] = "trebuie: luna sau system",
   ["must be one of en, es, pt, fr, it, ro, ca"] = "trebuie să fie en, es, pt, fr, it, ro sau ca",
   ["must be speed, size or debug"] = "trebuie speed, size sau debug",
+  ["must match [a-z0-9][a-z0-9_:-]* (at most 64 characters)"] =
+  "trebuie să respecte [a-z0-9][a-z0-9_:-]* (cel mult 64 de caractere)",
   ["must match [a-z][a-z0-9_-]* (at most 64 characters)"] = "trebuie să urmeze [a-z][a-z0-9_-]* (maxim 64 de caractere)",
   ["native module not installed: @std.{name} (missing {path})"] = "modul nativ neinstalat: @std.{name} (lipsește {path})",
   ["next steps:"] = "apoi:",
@@ -291,6 +297,7 @@ return {
   "rulează exemplele documentației (doctests); nu scrie nimic",
   ["run the examples of the docs, as luna test does"] = "rulează exemplele documentației, ca luna test",
   ["runtime sources missing in {path}"] = "lipsesc sursele runtime-ului în {path}",
+  ["script and luna cannot both be set"] = "script și luna nu pot fi puse împreună",
   ["searched in:"] = "căutat în:",
   ["serve luna's documentation on localhost: its guides and @std's reference"] =
   "servește documentația luna pe localhost: ghidurile ei și referința @std",
@@ -388,6 +395,7 @@ return {
   ["{key}: no such lint or group"] = "{key}: lint sau grup inexistent",
   ["{name} is an internal luna module"] = "{name} e un modul intern luna",
   ["{name} is internal to @std.{owner}"] = "{name} e intern în @std.{owner}",
+  ["{name} is not a task"] = "{name} nu e o sarcină",
   ["{name} only exists inside luna (luna run); it cannot go into a binary"] =
   "{name} există doar în luna (luna run); nu poate intra într-un binar",
   ["{n} benchmark(s) in {files} file(s), {failed} failed ({seconds} s)"] =

@@ -164,3 +164,12 @@ luna = ["test"]
 2. `luna init` writes a `check` task and its three parts (2026-11-09).
 3. Several names in one call, each task once across them (2026-11-09).
 4. Tasks run one at a time; no `parallel` (2026-11-09).
+5. The `[tasks]` table is validated by `luna.cmd.lib.config` outside the
+   `SCHEMA` (2026-11-09): task names are the user's keys and tasks refer
+   to each other, which a fixed-key `@std.schema` table cannot say. Errors
+   read `Luna.toml: tasks.<name>[.<key>]: <problem>`; a wrong kind of
+   value or an unknown key reuse E0603/E0602/E0606, the task-specific
+   problems have E1002 (cycle), E1003 (unknown `depends`), E1005
+   (`script` and `luna`), E1006 (nothing to run) and E1008 (name).
+   `luna` must be a non-empty array. The cycle is reported on the first
+   task (by name) that reaches it, with the whole path.

@@ -138,6 +138,7 @@ return {
   ["copy the link"] = "copiar o link",
   ["created project {name} in the current directory"] = "projeto {name} criado no diretório atual",
   ["created project {name} in {path}"] = "projeto {name} criado em {path}",
+  ["dependency cycle: {path}"] = "ciclo em depends: {path}",
   ["do not ask the linter about the failures"] = "não consultar o linter sobre as falhas",
   ["do not create a git repository"] = "não criar um repositório git",
   ["do not lint the program before compiling it"] = "não verificar o programa antes de compilar",
@@ -165,6 +166,7 @@ return {
   ["from {type}"] = "de {type}",
   ["function"] = "função",
   ["guide"] = "guia",
+  ["has nothing to run: set script, luna or depends"] = "não executa nada: defina script, luna ou depends",
   ["how much of the public API has docs and examples, per module"] =
   "quanto da API pública tem documentação e exemplos, por módulo",
   ["invalid define '{define}'"] = "define inválido '{define}'",
@@ -219,16 +221,19 @@ return {
   ["module not found: {name}"] = "módulo não encontrado: {name}",
   ["must be MAJOR.MINOR.PATCH (e.g. 0.1.0)"] = "deve ser MAJOR.MINOR.PATCH (ex.: 0.1.0)",
   ["must be a colour as #rrggbb"] = "deve ser uma cor #rrggbb",
+  ["must be a non-empty array of strings"] = "deve ser uma lista de textos não vazia",
   ["must be a relative path inside the project, without . or .. components"] =
   "deve ser um caminho relativo dentro do projeto, sem componentes . ou ..",
   ["must be a string"] = "deve ser um texto",
   ["must be a table"] = "deve ser uma tabela",
+  ["must be a table of strings"] = "deve ser uma tabela de textos",
   ["must be a whole number of seconds, 0 or more"] = "deve ser um número inteiro de segundos, 0 ou mais",
   ["must be a whole number, 0 or more"] = "deve ser um número inteiro, 0 ou mais",
   ["must be an array of strings"] = "deve ser um array de textos",
   ["must be luna or system"] = "deve ser luna ou system",
   ["must be one of en, es, pt, fr, it, ro, ca"] = "deve ser en, es, pt, fr, it, ro ou ca",
   ["must be speed, size or debug"] = "deve ser speed, size ou debug",
+  ["must match [a-z0-9][a-z0-9_:-]* (at most 64 characters)"] = "deve seguir [a-z0-9][a-z0-9_:-]* (até 64 caracteres)",
   ["must match [a-z][a-z0-9_-]* (at most 64 characters)"] = "deve casar com [a-z][a-z0-9_-]* (máximo 64 caracteres)",
   ["native module not installed: @std.{name} (missing {path})"] =
   "módulo nativo não instalado: @std.{name} (falta {path})",
@@ -291,6 +296,7 @@ return {
   "executa os exemplos da documentação (doctests); não escreve nada",
   ["run the examples of the docs, as luna test does"] = "executa os exemplos da documentação, como o luna test",
   ["runtime sources missing in {path}"] = "faltam as fontes do runtime em {path}",
+  ["script and luna cannot both be set"] = "script e luna não podem ir juntos",
   ["searched in:"] = "procurado em:",
   ["serve luna's documentation on localhost: its guides and @std's reference"] =
   "serve a documentação do luna em localhost: seus guias e a referência de @std",
@@ -388,6 +394,7 @@ return {
   ["{key}: no such lint or group"] = "{key}: lint ou grupo inexistente",
   ["{name} is an internal luna module"] = "{name} é um módulo interno do luna",
   ["{name} is internal to @std.{owner}"] = "{name} é interno de @std.{owner}",
+  ["{name} is not a task"] = "{name} não é uma tarefa",
   ["{name} only exists inside luna (luna run); it cannot go into a binary"] =
   "{name} só existe dentro do luna (luna run); não pode ir num binário",
   ["{n} benchmark(s) in {files} file(s), {failed} failed ({seconds} s)"] =
