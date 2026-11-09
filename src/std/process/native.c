@@ -206,6 +206,7 @@ typedef struct {
     int stdin_pipe;     /* opened with "pipe": for write, read and lines */
     int stdout_pipe;
     int group;          /* in its own process group (registered for forwarding) */
+    int foreground;     /* its group owns the terminal until it is reaped */
     int detached;
     int reaped;
     int status;
@@ -296,10 +297,26 @@ static void signal_child(Child *child, int sig) {
         kill(child->group ? -child->pid : child->pid, sig);
 }
 
+/* Gives the terminal (descriptor 0) to `pgid`, or back to it. The caller
+ * must not be in the terminal's foreground, so SIGTTOU is blocked for the
+ * call, as a shell does. */
+static void give_terminal(pid_t pgid) {
+    sigset_t block, old;
+    sigemptyset(&block);
+    sigaddset(&block, SIGTTOU);
+    pthread_sigmask(SIG_BLOCK, &block, &old);
+    tcsetpgrp(0, pgid);
+    pthread_sigmask(SIG_SETMASK, &old, NULL);
+}
+
 static void mark_reaped(Child *child, int status) {
     child->reaped = 1;
     child->status = status;
     close_fd(&child->pidfd);
+    if (child->foreground) {
+        child->foreground = 0;
+        give_terminal(getpgrp());
+    }
     if (child->group) {
         sigset_t old;
         block_forwarded(&old);
@@ -459,6 +476,8 @@ static void push_result(lua_State *L, Child *child) {
     } else if (WIFSIGNALED(child->status)) {
         push_signal_name(L, WTERMSIG(child->status));
         lua_setfield(L, -2, "signal");
+        lua_pushinteger(L, WTERMSIG(child->status));
+        lua_setfield(L, -2, "signal_number");
     }
     lua_pushboolean(L, child->timed_out);
     lua_setfield(L, -2, "timed_out");
@@ -817,7 +836,7 @@ static int stream_mode(lua_State *L, int index) {
 }
 
 /* spawn(path, argv, envp|nil, cwd|nil, stdin, stdout, stderr, group, detach, func,
- *       files|nil) -> child | nil, message, code; `files` are descriptors the
+ *       files|nil, foreground) -> child | nil, message, code; `files` are descriptors the
  * child gets as 3, 4… */
 static int core_spawn(lua_State *L) {
     const char *path = luaL_checkstring(L, 1);
@@ -826,6 +845,7 @@ static int core_spawn(lua_State *L) {
     int modes[3] = {stream_mode(L, 5), stream_mode(L, 6), stream_mode(L, 7)};
     int group = lua_toboolean(L, 8);
     int detached = lua_toboolean(L, 9);
+    int foreground = lua_toboolean(L, 12);
     const char *func = luaL_checkstring(L, 10);
     const char **argv = string_array(L, 2);
     const char **envp = lua_isnil(L, 3) ? NULL : string_array(L, 3);
@@ -928,6 +948,15 @@ static int core_spawn(lua_State *L) {
             child->group = group && !detached;
             if (child->group)
                 register_group(pid);
+            /* The terminal goes to the child's group only when Luna owns it
+             * (not in the background) and the child reads it. The group may
+             * have been stopped by SIGTTIN/SIGTTOU before it got it: CONT. */
+            if (foreground && child->group && modes[0] == STREAM_INHERIT && isatty(0) &&
+                tcgetpgrp(0) == getpgrp()) {
+                give_terminal(pid);
+                child->foreground = 1;
+                kill(-pid, SIGCONT);
+            }
 #ifdef SYS_pidfd_open
             child->pidfd = (int)syscall(SYS_pidfd_open, pid, 0); /* close-on-exec */
 #endif
