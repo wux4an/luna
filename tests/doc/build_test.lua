@@ -1,6 +1,8 @@
 -- luna doc's site (internals/specs/luna-doc.md): what `luna doc` writes. Every
 -- link resolves inside the site (pages, anchors, assets), nothing is
 -- absolute, two builds are the same bytes, and [doc] is honoured.
+local brotli = require("@std.compress.brotli")
+local gzip = require("@std.compress.gzip")
 local env = require("@std.env")
 local fs = require("@std.fs")
 local process = require("@std.process")
@@ -20,6 +22,22 @@ local function tree(dir)
   local out = {}
   for entry in fs.walk(dir) do
     if entry.type == "file" then out[entry.path:sub(#dir + 2)] = assert(fs.read(entry.path)) end
+  end
+  return out
+end
+
+-- The tour's tree as a reader sees it: a file stored as `<path>.br` or `.gz`
+-- under `<path>`, decompressed.
+local function stored_tree(dir)
+  local out = {}
+  for path, text in pairs(tree(dir)) do
+    if path:match("%.br$") then
+      out[path:gsub("%.br$", "")] = assert(brotli.decompress(text, { max = false }))
+    elseif path:match("%.gz$") then
+      out[path:gsub("%.gz$", "")] = assert(gzip.decompress(text, { max = false }))
+    else
+      out[path] = text
+    end
   end
   return out
 end
@@ -113,7 +131,7 @@ end
 
 test("luna's documentation (lib/luna/docs): the guides and a page per @std module, links resolved", function()
   local dir = assert(tour_dir(), "lib/luna/docs: run xmake")
-  local files = tree(dir)
+  local files = stored_tree(dir)
   test.ok(files["std.fs.html"] and files["std.fs.html"]:find('id="@std.fs.read"', 1, true))
   test.ok(files["std.fs.file.html"])
   -- A type is shown under its module's name, its anchors kept.
@@ -131,6 +149,38 @@ test("luna's documentation (lib/luna/docs): the guides and a page per @std modul
     end
   end
   check_links(files)
+  -- Stored compressed, except what `luna --llms` points agents at; the sources
+  -- are shared by every language.
+  test.ok(fs.is_file(dir .. "/std.fs.html.br"), "pages are stored compressed")
+  test.eq(fs.exists(dir .. "/std.fs.html"), false)
+  test.ok(fs.is_file(dir .. "/llms.txt") and fs.is_file(dir .. "/llms-full.txt"), "llms*.txt as they are")
+  test.ok(fs.is_file(dir .. "/std.fs.md") and fs.is_file(dir .. "/guide.start.hello.md"), "the root's Markdown as it is")
+  test.eq(fs.exists(dir .. "/es/source"), false)
+  test.eq(fs.exists(dir .. "/es/source/fs/fs.lua.html.br"), false)
+  test.ok(files["es/std.fs.html"]:find('href="../source/fs/fs.lua.html#L', 1, true), "es links to the root's sources")
+  test.ok(files["source/fs/fs.lua.html"]:find("<h1>", 1, true))
+end)
+
+test("the tour's plain build: no compressed file, links resolve, sources shared", function()
+  with_site(function(dir)
+    local r = assert(process.run({ LUNA, "run", "scripts/tour.lua", dir .. "/site", "--plain" }, {
+      clear_env = true, env = { LUNA_CACHE_DIR = os.getenv("LUNA_CACHE_DIR") }, timeout = 900,
+    }))
+    test.eq(r.code, 0, r.stderr)
+    local files = tree(dir .. "/site")
+    local count = 0
+    for name, text in pairs(files) do
+      count = count + 1
+      test.ok(not name:match("%.br$") and not name:match("%.gz$"), name)
+      test.ok(not name:match("^%a%a/source/"), name)
+    end
+    test.ok(count > 1000, "files: " .. count)
+    test.ok(files["std.fs.html"] and files["es/std.fs.html"] and files["source/fs/fs.lua.html"])
+    test.ok(files["es/std.fs.md"] == nil, "the reference's Markdown is the root's")
+    test.ok(files["es/std.fs.html"]:find('href="../std.fs.md"', 1, true), "es copies the root's Markdown")
+    test.ok(files["llms.txt"] and files["llms-full.txt"])
+    check_links(files)
+  end)
 end)
 
 test("two builds from two places are the same bytes; a file no longer made is removed", function()

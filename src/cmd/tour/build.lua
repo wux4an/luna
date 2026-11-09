@@ -8,8 +8,10 @@ local ui = require("luna.cmd.lib.ui")
 
 ---Builds the site into `dest` (replacing what is there).
 ---@param dest string
+---@param opts? {plain?: boolean, level?: integer} `plain`: every file as it is (a site for any static host)
 ---@return integer pages
-return function(dest)
+return function(dest, opts)
+  opts = opts or {}
   local model = require("luna.cmd.doc.model")
   local internal = require("luna.internal")
   local prefix = internal.prefix()
@@ -34,6 +36,15 @@ return function(dest)
     guides = guides,
     std = std,
     language = "en",
+    -- What is the same in every language is written once (decision 47).
+    share = true,
+    compress = not opts.plain and {
+      format = "br",
+      level = opts.level or 10,
+      -- The English Markdown and llms*.txt of the root stay readable on
+      -- disk: `luna --llms` points agents at them.
+      keep = function(path) return not path:find("/", 1, true) and (path:match("%.md$") or path:match("^llms.*%.txt$")) end,
+    } or nil,
   })
   -- The new site in place: the old one is moved aside first, and removed
   -- only when the new one is there.

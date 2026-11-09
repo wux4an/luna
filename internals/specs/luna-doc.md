@@ -1037,3 +1037,50 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
       std_url` is the only way to link @std's names; without it they are
       plain code (the site's resolver finds nothing and the inventory
       still checks them).
+
+47. The tour's site is shared across languages and stored compressed
+    (the user, 2026-11-09). Cause: with the guides in six more languages
+    `lib/luna/docs` grew from 29 MB to 208 MB in 7050 files, 12 MB of it
+    per language being the highlighted sources, identical in every one.
+    Only the tour build (`luna.cmd.tour.build`) uses what follows; a
+    project's `luna doc` site is unchanged.
+    - **`site.build` option `share`.** For a language other than the
+      default: no `source/` pages (their links are `../source/...`, the
+      root's), no `_luna/links.js` (nobody reads a translation's), and the
+      Markdown of the reference (modules and types, identical in every
+      language) only at the root (`copy as Markdown` and the language's
+      `llms.txt` point to `../std.x.md`). The root's source pages lose
+      their language switcher (a translation has none to go to); they stay
+      in English. Reference pages, guides, `all.html`, `search.html`, the
+      search index and `llms-full.txt` stay per language: their labels
+      and texts are translated. Every link is still relative.
+    - **`write` option `compress`** (`format` "br" or "gz", `level`,
+      `keep(path)`): every text file (html, md, txt, js, css, json, svg,
+      xml) is stored as `<path>.br` (or `.gz`) with no uncompressed copy,
+      unless that is not smaller. Deterministic: brotli has no header
+      data and gzip's has no time and no name, so two builds are the same
+      bytes. The manifest names the stored files.
+    - **Brotli at level 10.** Measured on the whole shared site (120 MB
+      in 4541 files, compressing everything, 3 cores): gzip -9 24.2 MB in
+      4 s; brotli 9 22.2 MB in 26 s; brotli 10 20.4 MB in 63 s; brotli 11
+      about 5 % smaller than 10 but 190 s, which doubles the build (the
+      tour step goes from 2.5 to 5 minutes). Brotli beats gzip by 16 % at
+      level 10 for one more minute; level 11 is `opts.level` of the
+      build, not the default.
+    - **The root's English Markdown and `llms*.txt` stay as they are**
+      (about 3 MB): `luna --llms` points agents at `llms.txt`,
+      `llms-full.txt` and the `.md` files they link, which an agent reads
+      with `cat` and `grep` and could not read compressed.
+    - **`serve.static` serves what is stored.** For `<path>` it looks for
+      the file, then `<path>.br`, then `<path>.gz`; a stored file is sent
+      as it is with `Content-Encoding` when the request's
+      `Accept-Encoding` takes that coding (`q=0` refuses it) and always
+      with `Vary: Accept-Encoding`; otherwise it is decompressed on the
+      fly with @std.compress and sent plain. The Content-Type is the name's
+      without the suffix. The refusals (Host, `..`, NUL, backslash, links
+      out of the directory, 404) are those of plain files. Nothing is read
+      at start: `luna --tour` starts as fast as before.
+    - **A plain mode** for a static host (GitHub Pages, `file://`):
+      `luna run scripts/tour.lua <dir> --plain` writes the same site
+      (sources shared, links relative) with every file as it is and no
+      `.br`/`.gz`. xmake builds the compressed form into `lib/luna/docs`.

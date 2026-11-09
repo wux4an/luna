@@ -257,6 +257,9 @@ end
 local function build_language(m, opts, ctx)
   local lang, default = ctx.lang, ctx.default
   local up = lang == default and "" or "../"
+  -- With `opts.share`, what is the same in every language (the sources, the
+  -- Markdown of the reference, the inventory) is written once, at the root.
+  local shared = opts.share and lang ~= default
   local t = base_t.at(lang)
   local L = labels(t)
   local v = views(opts.dir)
@@ -351,7 +354,7 @@ local function build_language(m, opts, ctx)
     if opts.source then
       return { href = source_url(thing.file, line), text = L.source }
     end
-    return { href = "source/" .. thing.file .. ".html#L" .. line, text = L.source }
+    return { href = (shared and up or "") .. "source/" .. thing.file .. ".html#L" .. line, text = L.source }
   end
   local function visible(item)
     return not item.private or opts.private
@@ -408,7 +411,7 @@ local function build_language(m, opts, ctx)
       found = found or {}
       call_files[call.file] = true
       local href = opts.source and source_url(call.file, call.line)
-        or ("source/" .. call.file .. ".html#L" .. call.line)
+        or ((shared and up or "") .. "source/" .. call.file .. ".html#L" .. call.line)
       found[#found + 1] = { href = href, where = call.file .. ":" .. call.line, code = raw(html.lua(call.code)) }
     end
     local mentioned
@@ -502,12 +505,12 @@ local function build_language(m, opts, ctx)
   end
 
   -- A page of the site: `path` is its file inside the language's directory.
-  local function page(path, title, current, module_name, body, toc)
+  local function page(path, title, current, module_name, body, toc, no_switch)
     local base = ("../"):rep(select(2, path:gsub("/", "")))
     local top = base .. up
     -- The language switcher: the same page in each language.
     local switch
-    if #ctx.languages > 1 then
+    if #ctx.languages > 1 and not no_switch then
       local items = {}
       for i, code in ipairs(ctx.languages) do
         items[i] = {
@@ -551,7 +554,7 @@ local function build_language(m, opts, ctx)
     return (site.file_of(name):gsub("%.html$", ".md"))
   end
   local function actions_of(source, name)
-    local list = { { href = md_of(name), text = L.copy_markdown, copy = true } }
+    local list = { { href = (shared and up or "") .. md_of(name), text = L.copy_markdown, copy = true } }
     if source then table.insert(list, 1, source) end
     return list
   end
@@ -988,19 +991,26 @@ local function build_language(m, opts, ctx)
     for _, mod in ipairs(m.modules) do
       local name = md_of(mod.name)
       full[#full + 1] = md_files[name]
-      module_lines[#module_lines + 1] = ("- [%s](%s)%s"):format(mod.name, name,
+      module_lines[#module_lines + 1] = ("- [%s](%s)%s"):format(mod.name, (shared and up or "") .. name,
         (mod.summary or "") ~= "" and ": " .. mod.summary or "")
     end
     for _, ty in ipairs(m.types) do
       local name = md_of(ty.name)
       full[#full + 1] = md_files[name]
-      type_lines[#type_lines + 1] = ("- [%s](%s)%s"):format(ty.name, name,
+      type_lines[#type_lines + 1] = ("- [%s](%s)%s"):format(ty.name, (shared and up or "") .. name,
         (ty.summary or "") ~= "" and ": " .. ty.summary or "")
     end
     section(L.guides, guide_lines)
     section(L.modules, module_lines)
     section(L.types, type_lines)
-    for name, text in pairs(md_files) do files[name] = text end
+    local reference = {}
+    if shared then
+      for _, mod in ipairs(m.modules) do reference[md_of(mod.name)] = true end
+      for _, ty in ipairs(m.types) do reference[md_of(ty.name)] = true end
+    end
+    for name, text in pairs(md_files) do
+      if not reference[name] then files[name] = text end
+    end
     files["llms.txt"] = table.concat(index, "\n")
     files["llms-full.txt"] = table.concat(full, "\n\n")
   end
@@ -1015,7 +1025,7 @@ local function build_language(m, opts, ctx)
       local target = href(entry.path)
       if target and not (thing and thing.private) then names[name] = target end
     end
-    files["_luna/links.js"] = require("luna.cmd.doc.links").inventory_js(names)
+    if not shared then files["_luna/links.js"] = require("luna.cmd.doc.links").inventory_js(names) end
   end
 
   -- The search page (its results come from the script).
@@ -1027,7 +1037,7 @@ local function build_language(m, opts, ctx)
     html.escape(L.no_script) .. ' <a href="all.html">' .. html.escape(L.index) .. "</a></p></noscript>\n")
 
   -- The sources, line by line, each line an anchor.
-  if not opts.source then
+  if not opts.source and not shared then
     local seen = {}
     local function add_source(file)
       if not file or seen[file] then return end
@@ -1042,7 +1052,7 @@ local function build_language(m, opts, ctx)
           .. line .. "</span>"
       end
       out[#out + 1] = "</code></pre>\n"
-      files[path] = page(path, file, path, nil, table.concat(out), nil)
+      files[path] = page(path, file, path, nil, table.concat(out), nil, opts.share)
     end
     for _, mod in ipairs(m.modules) do add_source(mod.file) end
     for _, ty in ipairs(m.types) do add_source(ty.file) end

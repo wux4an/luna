@@ -32,7 +32,8 @@ function build(luna)
   local dest = path.join(root, "lib/luna/docs")
   local stamp = path.join(root, "build/tour.stamp")
   local now = inputs_key(root)
-  if os.isfile(path.join(dest, "index.html")) and os.isfile(stamp) and io.readfile(stamp):trim() == now then
+  local built = os.isfile(path.join(dest, "index.html")) or os.isfile(path.join(dest, "index.html.br"))
+  if built and os.isfile(stamp) and io.readfile(stamp):trim() == now then
     return
   end
   print("luna: building luna's documentation (lib/luna/docs)")
