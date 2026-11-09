@@ -117,34 +117,8 @@ local function build(options)
     end
   end
 
-  local program
-  program, err, code = resolve.program(entry)
-  if not program then
-    fail(err, code)
-  end
-  for _, warning in ipairs(program.warnings) do
-    require("luna.cmd.lib.ui").warn(warning, "W0301")
-  end
-
-  -- The linter, before anything is compiled (internals/specs/luna-lint.md).
-  local middleware = require("luna.cmd.lint.middleware")
-  if options.lint ~= false and middleware.enabled(project) then
-    local depth = require("@std.tty").colors(io.stderr)
-    local errors = middleware.gate(entry, project or middleware.project(program.root), depth)
-    if errors > 0 then
-      fail(t("{count} lint error(s) in the program: fix them, or build with --no-lint", { count = errors }),
-        "E0412")
-    end
-  end
-
-  -- Files declared with @std.embed.
-  program.embed, err, code = embed.resolve(program)
-  if not program.embed then
-    fail(err, code)
-  end
-
-  -- main.c (data only, the same for every target: they share the bytecode
-  -- format) in a work directory of this process.
+  -- main.c (data only) in a work directory of this process; the program
+  -- (modules, embedded files) is made for each target, after its build script.
   local cache
   cache, err, code = runtime.cache_dir()
   if not cache then
@@ -155,49 +129,91 @@ local function build(options)
   if not ok then
     fail(mkdir_err, "E0001")
   end
-  local main_c = work .. "/main.c"
-  local written, write_err = fs.write(main_c, codegen.main_c(program))
-  if not written then
-    fail(write_err, "E0001")
-  end
   local function cleanup()
     fs.remove(work, { recursive = true })
   end
 
-  -- What the report says about the program (the same for every target).
-  local lua_modules, std_names = 0, {}
-  for _, module in ipairs(program.modules) do
-    if module.name:match("^@std%.") then
-      std_names[#std_names + 1] = module.name:sub(6)
-    else
-      lua_modules = lua_modules + 1
+  -- -> program, main.c, what the report says about the program
+  local first = true
+  local function prepare(target)
+    local generated = {}
+    for _, module in ipairs(target.script and target.script.modules or {}) do
+      generated[module.name] = module.file
     end
-  end
-  for _, name in ipairs(program.natives) do
-    -- The core of a mixed module (or a part of it) is already named by its Lua part.
-    if not name:find(".native", 1, true) then
-      std_names[#std_names + 1] = name
+    local program
+    program, err, code = resolve.program(entry, generated)
+    if not program then
+      cleanup()
+      fail(err, code)
     end
-  end
-  table.sort(std_names)
-  local details = { ("lua: %s + %s"):format(program.entry.chunkname:sub(2),
-    t.plural("{n} module", "{n} modules", lua_modules)) }
-  if #std_names > 0 then
-    details[#details + 1] = "@std: " .. table.concat(std_names, ", ")
-  end
-  if #program.embed.files > 0 then
-    local bytes = 0
-    for _, file in ipairs(program.embed.files) do
-      bytes = bytes + file.size
+    if first then
+      for _, warning in ipairs(program.warnings) do
+        require("luna.cmd.lib.ui").warn(warning, "W0301")
+      end
+      -- The linter, before anything is compiled (internals/specs/luna-lint.md).
+      local middleware = require("luna.cmd.lint.middleware")
+      if options.lint ~= false and middleware.enabled(project) then
+        local depth = require("@std.tty").colors(io.stderr)
+        local errors = middleware.gate(entry, project or middleware.project(program.root), depth)
+        if errors > 0 then
+          cleanup()
+          fail(t("{count} lint error(s) in the program: fix them, or build with --no-lint", { count = errors }),
+            "E0412")
+        end
+      end
+      first = false
     end
-    details[#details + 1] = t("embedded: {files}, {size}", {
-      files = t.plural("{n} file", "{n} files", #program.embed.files), size = size_text(bytes) })
+
+    -- Files declared with @std.embed.
+    program.embed, err, code = embed.resolve(program, target.script and target.script.files)
+    if not program.embed then
+      cleanup()
+      fail(err, code)
+    end
+    local main_c = ("%s/main-%s.c"):format(work, target.triple)
+    local written, write_err = fs.write(main_c, codegen.main_c(program))
+    if not written then
+      cleanup()
+      fail(write_err, "E0001")
+    end
+
+    -- What the report says about the program.
+    local lua_modules, std_names = 0, {}
+    for _, module in ipairs(program.modules) do
+      if module.name:match("^@std%.") then
+        std_names[#std_names + 1] = module.name:sub(6)
+      else
+        lua_modules = lua_modules + 1
+      end
+    end
+    for _, name in ipairs(program.natives) do
+      -- The core of a mixed module (or a part of it) is already named by its Lua part.
+      if not name:find(".native", 1, true) then
+        std_names[#std_names + 1] = name
+      end
+    end
+    table.sort(std_names)
+    local details = { ("lua: %s + %s"):format(program.entry.chunkname:sub(2),
+      t.plural("{n} module", "{n} modules", lua_modules)) }
+    if #std_names > 0 then
+      details[#details + 1] = "@std: " .. table.concat(std_names, ", ")
+    end
+    if #program.embed.files > 0 then
+      local bytes = 0
+      for _, file in ipairs(program.embed.files) do
+        bytes = bytes + file.size
+      end
+      details[#details + 1] = t("embedded: {files}, {size}", {
+        files = t.plural("{n} file", "{n} files", #program.embed.files), size = size_text(bytes) })
+    end
+    return program, main_c, details
   end
 
   -- One link per target; each output is written to a temporary next to it and
   -- published with rename: a failure never leaves a partial binary.
   for _, target in ipairs(chosen) do
     local started = time.monotonic()
+    local program, main_c, details = prepare(target)
     local objects = {}
     local object
     object, err, code = runtime.object(target, mode, { verbose = options.verbose })

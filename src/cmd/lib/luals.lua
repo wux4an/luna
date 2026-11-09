@@ -61,7 +61,9 @@ end
 ---from other modules are known and none of them is checked; `templates`:
 ---`.lt` files are Lua (luna lsp), their chunk given by luna's plugin.
 ---@param home string
----@param opts? {paths?: string[], globals?: string[], ignore?: string[], statuses?: table<string, string>, std_source?: string, std_library?: boolean, templates?: boolean, library?: boolean}
+---`generated`: the directory of the modules build.lua generated
+---(`<root>/.luna/build/modules`), a library of its own where `?.lua` finds them.
+---@param opts? {generated?: string, paths?: string[], globals?: string[], ignore?: string[], statuses?: table<string, string>, std_source?: string, std_library?: boolean, templates?: boolean, library?: boolean}
 ---@return table
 function luals.settings(home, opts)
   opts = opts or {}
@@ -87,6 +89,14 @@ function luals.settings(home, opts)
     -- reports them), and the part's own files are the workspace's, so no
     -- module is defined twice.
     if opts.std_library then settings["workspace.library"] = { opts.std_source } end
+  end
+  if opts.generated then
+    local library = settings["workspace.library"] or {}
+    library[#library + 1] = opts.generated
+    settings["workspace.library"] = library
+    local paths = { "?.lua" }
+    for _, path in ipairs(settings["runtime.path"]) do paths[#paths + 1] = path end
+    settings["runtime.path"] = paths
   end
   if opts.globals and #opts.globals > 0 then settings["diagnostics.globals"] = opts.globals end
   if opts.ignore and #opts.ignore > 0 then settings["workspace.ignoreDir"] = opts.ignore end
@@ -333,6 +343,11 @@ function luals.check(path, opts)
       if not have[file] then read[#read + 1] = file end
     end
     if not library then read = nil end
+  end
+  -- The generated modules are the library's: their content is an input too.
+  if opts.generated and read then
+    read = { unpack(read) }
+    for _, file in ipairs(directory_files(opts.generated, {}) or {}) do read[#read + 1] = file end
   end
   local outside = false
   for _, p in ipairs(settings["runtime.path"]) do

@@ -16,7 +16,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [`luna test`](#e08-luna-test): 4
 - [`luna fmt`](#e09-luna-fmt): 4
 - [E10](#e10-e10): 8
-- [E11](#e11-e11): 2
+- [E11](#e11-e11): 3
 - [Lints: correctness (deny)](#l1-lints-correctness-deny): 19
 - [Lints: suspicious (warn)](#l2-lints-suspicious-warn): 23
 - [Lints: style (warn)](#l3-lints-style-warn): 11
@@ -2148,6 +2148,26 @@ local fs = require("@std.fs")
 if not fs.is_dir("data") then
   error("create the data directory first: mkdir data")
 end
+```
+
+### E1104 build-module-clash
+
+*build.lua generates a module that a source file has the name of*
+
+`build.module(name, source)` adds a Lua module to the program. If the
+project's sources already have a file for that name (next to the entry,
+or in its `lib/`), `require` would find one of them first, and the
+other would never be used. luna refuses the build instead of choosing.
+
+```lua
+-- build.lua generates "version", and src/version.lua exists
+-- build.module("version", "return 1")
+```
+
+Rename the generated module, or remove the source file.
+
+```lua
+-- build.module("generated_version", "return 1")
 ```
 
 ### E1105 build-script-missing

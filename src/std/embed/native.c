@@ -88,12 +88,35 @@ static char *join(const char *dir, const char *path) {
     return full;
 }
 
+#define BUILD_PREFIX "@build/"
+
+/* The directory the patterns in arguments 1..n are relative to: what
+ * build.lua generated for patterns of "@build/" (the registry has its
+ * directory, set by luna.cmd.build.inject), else the caller's own. */
+static const char *pattern_dir(lua_State *L, const char *function, int n) {
+    int generated = 0;
+    for (int i = 1; i <= n; ++i)
+        if (strncmp(luaL_checkstring(L, i), BUILD_PREFIX, sizeof(BUILD_PREFIX) - 1) == 0)
+            ++generated;
+    if (generated == 0)
+        return caller_dir(L, function);
+    if (generated != n)
+        luaL_error(L, "embed.%s: patterns of @build/ and of the sources cannot be mixed in one call", function);
+    lua_getfield(L, LUA_REGISTRYINDEX, "luna.build_files");
+    if (!lua_isstring(L, -1))
+        luaL_error(L, "embed.%s: @build/ needs a build script that generates files (build.lua)", function);
+    return lua_tostring(L, -1);
+}
+
 /* Matches the patterns in arguments 1..n; raises on error. */
 static void match_args(lua_State *L, const char *function, const char *dir, int n,
                        struct luna_embed_list *list) {
     const char **patterns = (const char **)lua_newuserdata(L, sizeof(char *) * (size_t)n);
-    for (int i = 0; i < n; ++i)
+    for (int i = 0; i < n; ++i) {
         patterns[i] = luaL_checkstring(L, i + 1);
+        if (strncmp(patterns[i], BUILD_PREFIX, sizeof(BUILD_PREFIX) - 1) == 0)
+            patterns[i] += sizeof(BUILD_PREFIX) - 1;
+    }
     char err[512];
     if (luna_embed_match(dir, patterns, (size_t)n, list, err, sizeof(err)) != 0)
         luaL_error(L, "embed.%s: %s", function, err);
@@ -389,7 +412,7 @@ static int embed_files(lua_State *L) {
         }
         return 1;
     }
-    const char *dir = caller_dir(L, "files");
+    const char *dir = pattern_dir(L, "files", n);
     struct luna_embed_list list;
     match_args(L, "files", dir, n, &list);
     Fs *fs = new_fs(L);
@@ -422,7 +445,7 @@ static int embed_file(lua_State *L) {
         lua_pushlstring(L, (const char *)decl->files[0].data, decl->files[0].size);
         return 1;
     }
-    const char *dir = caller_dir(L, "file");
+    const char *dir = pattern_dir(L, "file", 1);
     struct luna_embed_list list;
     match_args(L, "file", dir, 1, &list);
     if (list.count != 1) {

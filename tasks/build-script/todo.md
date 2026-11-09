@@ -4,7 +4,7 @@
   - Verify: a by-hand LuaLS run (completion/hover in build.lua, nothing elsewhere); the finding is in the spec's decisions
 - [x] **S1: runner** — [build] script/allow, child luna, results, failure with build.lua:line, @std.build info fields, wired into build/run/test
   - Verify: unit tests (schema, results format) and tests/build/script/ end to end (empty environment); i18n_test, codes_test
-- [ ] **S2: modules and files** — build.module, build.file, @build/ chunknames and embed, run/test/binary alike, clash error, .luna/build/ for lint/doc/lsp
+- [x] **S2: modules and files** — build.module, build.file, @build/ chunknames and embed, run/test/binary alike, clash error, .luna/build/ for lint/doc/lsp
   - Verify: the same program prints the same in `luna run`, `luna test` and a built binary; lint of a file requiring a generated module is clean
 - [ ] **S3: reruns** — recorded inputs, build.input, reuse unless an input/luna/target/mode/[build] changed
   - Verify: unit tests per input kind; end to end: a second command does not rerun, each change does

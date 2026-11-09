@@ -43,7 +43,9 @@ function resolve.templates(entry)
   return { dir .. "/?.lua", dir .. "/lib/?.lua" }
 end
 
--- entry: path of the entry .lua.
+-- entry: path of the entry .lua; generated: the modules build.lua made
+-- ({name = file}, luna.cmd.build.script), found before the search path as
+-- `luna run` finds them (chunkname @build/<name>.lua).
 -- -> {entry = {path, chunkname, bytecode},
 --     modules = {{name, path, chunkname, bytecode}, ...},  -- DFS, in require order;
 --                                                          -- @std ones have no path
@@ -56,7 +58,8 @@ end
 -- diagnostics name files as they were given.
 --    | nil, error, code (internals/specs/luna-lint.md: E01xx for a syntax error,
 --      E03xx for modules, E0505 for an @std.embed declaration)
-function resolve.program(entry)
+function resolve.program(entry, generated)
+  generated = generated or {}
   local source = fs.read(entry)
   if not source then
     return nil, t("cannot read {path}", { path = entry }), "E0306"
@@ -188,6 +191,17 @@ function resolve.program(entry)
     end
 
     seen[name] = true
+    if generated[name] then
+      local file = generated[name]
+      local text, read_err = fs.read(file)
+      if not text then return nil, where .. read_err, "E0306" end
+      local module = { name = name, path = file, chunkname = require("luna.cmd.build.inject").chunkname(name) }
+      program.modules[#program.modules + 1] = module
+      local compiled, err, code = visit(file, module.chunkname, text)
+      if not compiled then return nil, err, code end
+      module.bytecode = compiled.bytecode
+      return true
+    end
     local relative = name:gsub("%.", "/")
     local tried = {}
     for _, template in ipairs(templates) do

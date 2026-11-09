@@ -114,7 +114,7 @@ end
 ---with the same.
 ---@param opts {levels: table<string, string>, project?: table, language?: string}
 ---@param dir string
----@return {paths: string[], globals?: string[], ignore: string[], statuses: table<string, string>, locale: string}
+---@return {generated?: string, paths: string[], globals?: string[], ignore: string[], statuses: table<string, string>, locale: string}
 function engine.luals_options(opts, dir)
   local statuses = {}
   for name, level in pairs(opts.levels) do
@@ -138,7 +138,10 @@ function engine.luals_options(opts, dir)
   for _, pattern in ipairs(lint.exclude or {}) do ignore[#ignore + 1] = pattern end
   local root = opts.project and opts.project.root
   local entry_dir = root and (root .. "/" .. opts.project.build.entry):match("^(.*)/[^/]*$")
+  -- What build.lua generated, as the last run left it (internals/specs/build-script.md).
+  local generated = root and root .. "/.luna/build/modules"
   return {
+    generated = generated and fs.is_dir(generated) and generated or nil,
     paths = module_paths(dir, entry_dir or dir),
     globals = lint.globals,
     ignore = ignore,
