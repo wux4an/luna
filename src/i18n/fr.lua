@@ -444,4 +444,7 @@ return {
   "{path} : rien à documenter (un module est ce que son fichier renvoie)",
   ["{tool} is run by the backend, before the command line"] =
   "{tool} est lancé par le backend, avant la ligne de commande",
+  "les arguments après -- exigent une tâche qui exécute quelque chose, pas un groupe",
+  ["must be one line without control characters"] = "doit tenir sur une ligne, sans caractères de contrôle",
+  ["names and values cannot contain a NUL character"] = "noms et valeurs ne peuvent contenir un caractère NUL",
 }

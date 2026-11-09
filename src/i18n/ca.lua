@@ -442,4 +442,7 @@ return {
   ["{path}: nothing to document (a module is what its file returns)"] =
   "{path}: res a documentar (un mòdul és el que retorna el seu fitxer)",
   ["{tool} is run by the backend, before the command line"] = "{tool} l'executa el backend, abans de la línia d'ordres",
+  "els arguments després de -- demanen una tasca que executi alguna cosa, no un grup",
+  ["must be one line without control characters"] = "ha de ser una sola línia sense caràcters de control",
+  ["names and values cannot contain a NUL character"] = "noms i valors no poden portar un caràcter NUL",
 }
