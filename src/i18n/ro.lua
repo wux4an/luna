@@ -492,4 +492,16 @@ return {
   ["{api} needs {kind} access{target} (E1102): pass {flag}, or add \"{entry}\" to allow in [build] of Luna.toml"] =
   "{api} cere acces {kind}{target} (E1102): dă {flag}, sau adaugă \"{entry}\" la allow în [build] din Luna.toml",
   [" to {target}"] = " la {target}",
+  ["archiving {what} failed (see the error above)"] = "arhivarea {what} a eșuat (vezi eroarea de mai sus)",
+  ["build.cc needs a table, as { sources = { \"c/a.c\" } }"] = "build.cc cere un tabel, ca { sources = { \"c/a.c\" } }",
+  ["build.cc: std is a name, as c11 or c++20"] = "build.cc: std este un nume, ca c11 sau c++20",
+  ["build.executable needs a table, as { name = \"tool\", objects = objects }"] =
+  "build.executable cere un tabel, ca { name = \"tool\", objects = objects }",
+  ["the module name {name} is used twice in build.lua"] = "numele de modul {name} apare de două ori în build.lua",
+  ["the native module {name} of build.lua cannot be loaded here (E1108): luna test cannot load it"] =
+  "modulul nativ {name} din build.lua nu se încarcă aici (E1108): luna test nu poate",
+  ["{call}: objects is a list of what build.cc or build.archive returned"] =
+  "{call}: objects e lista dată de build.cc sau build.archive",
+  ["{call}: the name is letters, digits, _ . + and -"] = "{call}: numele are litere, cifre, _ . + și -",
+  ["{call}: {field} is a list of strings"] = "{call}: {field} e o listă de texte",
 }

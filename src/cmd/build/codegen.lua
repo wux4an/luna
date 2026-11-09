@@ -48,17 +48,24 @@ function codegen.main_c(program)
   -- a mixed one ("fs.native") luaopen_std_fs_native (its object is linked
   -- separately, see luna.cmd.build.runtime.std_object).
   local natives = program.natives or {}
-  if #natives == 0 then
+  local own = program.build_natives or {}
+  if #natives + #own == 0 then
     parts[#parts + 1] = "static const struct luna_bundle_native natives[1] = {{0, 0}};"
   else
     local rows = {}
     for _, name in ipairs(natives) do
       rows[#rows + 1] = ("int luaopen_std_%s(lua_State *L);"):format((name:gsub("%.", "_")))
     end
+    for _, native in ipairs(own) do
+      rows[#rows + 1] = ("int luaopen_%s(lua_State *L);"):format((native.name:gsub("%.", "_")))
+    end
     rows[#rows + 1] = "static const struct luna_bundle_native natives[] = {"
     for _, name in ipairs(natives) do
       rows[#rows + 1] = ("    {%s, luaopen_std_%s},"):format(codegen.c_string("@std." .. name),
         (name:gsub("%.", "_")))
+    end
+    for _, native in ipairs(own) do
+      rows[#rows + 1] = ("    {%s, luaopen_%s},"):format(codegen.c_string(native.name), (native.name:gsub("%.", "_")))
     end
     rows[#rows + 1] = "};"
     parts[#parts + 1] = table.concat(rows, "\n")
@@ -98,7 +105,7 @@ function codegen.main_c(program)
   parts[#parts + 1] = ("int main(int argc, char **argv) {\n"
       .. "    return luna_runtime_bundle_main(argc, (const char **)argv, &entry, modules, %d, natives, %d, embeds, %d);\n"
       .. "}\n")
-    :format(#program.modules, #natives, #embed.decls)
+    :format(#program.modules, #natives + #own, #embed.decls)
   return table.concat(parts, "\n\n")
 end
 

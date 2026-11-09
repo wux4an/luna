@@ -62,7 +62,9 @@ local function new_host(request)
     file_paths = {},
     warnings = {},
     inputs = {},
+    natives = {},
   }
+  -- Names of modules and of native modules: one each.
   local modules = {}
   local host = {}
 
@@ -91,6 +93,7 @@ local function new_host(request)
     run.inputs[#run.inputs + 1] = { kind, key, digest or inputs.digest(kind, key, request.root, request.env) }
   end
 
+  host.names, host.natives = modules, run.natives
   host.grants = request.grants
   host.permissions = require("luna.cmd.build.permissions").new(request, where, host.record)
 
@@ -129,6 +132,8 @@ local function new_host(request)
     put(run.files .. "/" .. path, content)
     run.file_paths[#run.file_paths + 1] = path
   end
+
+  for name, fn in pairs(require("luna.cmd.build.compile").new(request, host)) do host[name] = fn end
 
   function host.warn(message)
     run.warnings[#run.warnings + 1] = ("%s: %s"):format(where(), tostring(message))
@@ -178,6 +183,7 @@ function child.run(request_path)
     local refusal = type(err) == "table" and type(err.code) == "string" and type(err.text) == "string"
     run.error = { message = refusal and err.text or tostring(err), code = refusal and err.code or "E1101" }
   end
+  host.cleanup()
   local saved, save_err = results.save(request.results, run)
   if not saved then
     io.stderr:write(save_err, "\n")

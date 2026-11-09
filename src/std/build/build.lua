@@ -31,6 +31,10 @@
 -- - [`jobs`]
 --
 -- ## What the script does
+-- - [`cc`]
+-- - [`archive`]
+-- - [`native`]
+-- - [`executable`]
 -- - [`env`]
 -- - [`input`]
 -- - [`warn`]
@@ -178,6 +182,114 @@ end
 ---@param content string the file's content
 function build.file(path, content)
   host.file(path, content)
+end
+
+---What `cc` compiles, and how.
+---@class std.build.cc_options
+---@field sources string[] the C and C++ files, relative to the project's root (`.cc`, `.cpp` and `.cxx` are C++)
+---@field defines? string[] macros, as `"FAST=1"` or `"DEBUG"`
+---@field includes? string[] include directories, relative to the project's root
+---@field flags? string[] more compiler flags
+---@field std? string the language standard, as `"c11"` or `"c++20"`
+---@field host? boolean compile for the machine that runs the build, not for the target (default `false`); for tools
+
+---What `executable` links.
+---@class std.build.executable_options
+---@field name string the file's name in [`out`]
+---@field objects string[] what `cc` and `archive` returned
+---@field libraries? string[] libraries of the target, as `"m"`
+---@field flags? string[] more linker flags
+---@field host? boolean link for the machine that runs the build (default `false`)
+
+--- Compiles C and C++ with luna's own compiler.
+---
+--- It builds for the program's target, or with `host = true` for the machine
+--- that runs the build (a tool the script runs). Objects are cached by what
+--- the compiler reads, so the same sources compile once; luna adds the flags
+--- that keep the result reproducible, and Lua's headers (`lua.h`) are found.
+--- What a source includes is an input of the script: a changed header
+--- runs it again.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local objects = build.cc({ sources = { "c/fast.c" }, defines = { "FAST=1" } })
+--- build.native("fast", objects)
+--- ```
+---
+--- # Raises
+---
+--- Raises if `spec` is not valid or if the compiler fails (the build stops
+--- with the compiler's messages).
+---@param spec std.build.cc_options
+---@return string[] objects the compiled objects, to give to `archive`, `native` or `executable`
+function build.cc(spec)
+  return host.cc(spec)
+end
+
+--- Makes a static archive of objects, in [`out`].
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local objects = build.cc({ sources = { "c/a.c", "c/b.c" } })
+--- local archive = build.archive("ab", objects)
+--- ```
+---
+--- # Raises
+---
+--- Raises if `name` is not a plain name, if `objects` holds something that
+--- `cc` or `archive` did not return, or if the archiver fails.
+---@param name string the archive is `lib<name>.a`
+---@param objects string[] what `cc` and `archive` returned
+---@return string path the archive
+function build.archive(name, objects)
+  return host.archive(name, objects)
+end
+
+--- Declares a native module made of objects.
+---
+--- The program requires it as `require(name)`, as it requires a native
+--- `@std` module: `luaopen_<name>` (dots become underscores) is its
+--- entry. It is linked only into a program that requires it.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- build.native("fast", build.cc({ sources = { "c/fast.c" } }))
+--- -- in the program: local fast = require("fast")
+--- ```
+---
+--- # Raises
+---
+--- Raises if `name` is not a module name or if `objects` holds something
+--- that `cc` or `archive` did not return. A name used twice in the script
+--- is an error (E1107).
+---@param name string the module's name
+---@param objects string[] what `cc` and `archive` returned
+function build.native(name, objects)
+  host.native(name, objects)
+end
+
+--- Links an executable, in [`out`].
+---
+--- It is a static program made with luna's linker: a tool for the script
+--- (`host = true`) or a C program of its own.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local objects = build.cc({ sources = { "c/tool.c" }, host = true })
+--- local tool = build.executable({ name = "tool", objects = objects, host = true })
+--- ```
+---
+--- # Raises
+---
+--- Raises if `spec` is not valid or if the linker fails.
+---@param spec std.build.executable_options
+---@return string path the executable
+function build.executable(spec)
+  return host.executable(spec)
 end
 
 --- Returns the value of an environment variable, or `nil` if it is not set.

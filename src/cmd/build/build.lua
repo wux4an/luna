@@ -33,13 +33,7 @@ local function without_dot_slash(file)
   return (file:gsub("^%./", ""))
 end
 
--- Link: C flags of the mode + the link ones. speed/size remove unused
--- sections and the symbols; debug keeps everything.
-local LDFLAGS = {
-  speed = { "-Wl,--gc-sections", "-s" },
-  size = { "-Wl,--gc-sections", "-s" },
-  debug = {},
-}
+local LDFLAGS = runtime.LDFLAGS
 
 local from_cwd = require("luna.cmd.lib.paths").from_cwd
 
@@ -52,7 +46,8 @@ local function size_text(bytes)
   return ("%.1f MB"):format(bytes / (1024 * 1024))
 end
 
--- options: {entry?, output?, optimize?, targets = {...}, quiet, verbose}
+-- options: {entry?, output?, optimize?, targets = {...}, quiet, verbose, scripts?}
+-- (scripts: the results of build.lua already run, by target triple)
 local function build(options)
   local err, code
 
@@ -113,8 +108,8 @@ local function build(options)
   -- anything is resolved or compiled. Project mode only.
   if project then
     for _, target in ipairs(chosen) do
-      target.script = require("luna.cmd.build.script").run(project,
-        { target = target, mode = mode, flags = options.permissions })
+      target.script = options.scripts and options.scripts[target.triple]
+        or require("luna.cmd.build.script").run(project, { target = target, mode = mode, flags = options.permissions })
     end
   end
 
@@ -142,7 +137,9 @@ local function build(options)
       generated[module.name] = module.file
     end
     local program
-    program, err, code = resolve.program(entry, generated)
+    local natives = {}
+    for _, native in ipairs(target.script and target.script.natives or {}) do natives[native.name] = native end
+    program, err, code = resolve.program(entry, generated, natives)
     if not program then
       cleanup()
       fail(err, code)
@@ -199,6 +196,11 @@ local function build(options)
     if #std_names > 0 then
       details[#details + 1] = "@std: " .. table.concat(std_names, ", ")
     end
+    if #program.build_natives > 0 then
+      local names = {}
+      for _, native in ipairs(program.build_natives) do names[#names + 1] = native.name end
+      details[#details + 1] = "native: " .. table.concat(names, ", ")
+    end
     if #program.embed.files > 0 then
       local bytes = 0
       for _, file in ipairs(program.embed.files) do
@@ -239,6 +241,13 @@ local function build(options)
       end
     end
 
+    -- build.lua's native modules, the ones the program requires.
+    local cxx = false
+    for _, native in ipairs(program.build_natives) do
+      for _, file in ipairs(native.objects) do objects[#objects + 1] = file end
+      cxx = cxx or native.cxx
+    end
+
     local output = target.output
     ok, mkdir_err = fs.mkdir(directory(output), { parents = true })
     if not ok then
@@ -246,7 +255,7 @@ local function build(options)
       fail(mkdir_err, "E0001")
     end
     local temporary = ("%s/.%s.luna-%d"):format(directory(output), basename(output), internal.pid())
-    local link = { "cc", "--target=" .. target.triple }
+    local link = { cxx and "c++" or "cc", "--target=" .. target.triple }
     for _, flag in ipairs(runtime.CFLAGS[mode]) do link[#link + 1] = flag end
     link[#link + 1] = "-I" .. runtime.source_dir()
     link[#link + 1] = "-std=gnu23" -- #embed; only main.c is compiled here
@@ -303,7 +312,7 @@ local flags = {
 -- build.lua's permissions (internals/specs/build-script.md).
 for name, flag in pairs(require("luna.cmd.build.permissions").flags()) do flags[name] = flag end
 
-return cli.command("build [input]", t("Compile a Lua program, or the project, into static executables"), flags,
+local command = cli.command("build [input]", t("Compile a Lua program, or the project, into static executables"), flags,
     function(ctx)
       if ctx.flags.script and ctx.flags.script ~= "" then
         return require("luna.cmd.build.child").run(ctx.flags.script)
@@ -325,3 +334,8 @@ return cli.command("build [input]", t("Compile a Lua program, or the project, in
   :env("XDG_CACHE_HOME", t("the cache's base without LUNA_CACHE_DIR (default: ~/.cache)"))
   :epilog(t("Without an input file, builds the project (the nearest Luna.toml upwards): entry, output "
     .. "directory, optimization and targets come from its [build] section, and the options override them."))
+
+-- The pipeline, for `luna run` of a project with native modules.
+command.pipeline = build
+
+return command

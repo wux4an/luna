@@ -91,6 +91,11 @@ return cli.command("run [file] [args]...", t("Run a Lua script, or the project's
       mode = "debug",
       flags = granted,
     })
+    -- Native modules of build.lua are linked into a program, not loaded: this
+    -- builds the project for the host and runs that (E1108's other side).
+    if generated and generated.natives and #generated.natives > 0 then
+      return require("luna.cmd.run.native")(project, generated, args, granted)
+    end
     local argv = { file or entry }
     for _, value in ipairs(args) do argv[#argv + 1] = value end
     return native.run_script(argv, { lint = lint, build = generated and generated.results })

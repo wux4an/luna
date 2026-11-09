@@ -134,6 +134,90 @@ script.
 ]===],
   },
   {
+    code = "E1106",
+    name = "build-c-failed",
+    summary = "a C or C++ step of build.lua failed",
+    explain = [===[
+`build.cc`, `build.archive` and `build.executable` run luna's own
+compiler, archiver and linker. When one of them fails, the build stops;
+the messages above are the compiler's own, and this error names the step.
+
+```lua
+-- build.lua
+local build = require("@std.build")
+build.cc({ sources = { "c/fast.c" } })   -- c/fast.c has a syntax error
+```
+
+Fix what the compiler says, then run the command again. A step that
+fails only for one target can be told apart with `build.target`:
+
+```lua
+-- build.lua
+local build = require("@std.build")
+if build.target.arch == "x86_64" then
+  build.cc({ sources = { "c/fast_x86.c" } })
+end
+```
+]===],
+  },
+  {
+    code = "E1107",
+    name = "build-name-twice",
+    summary = "build.lua uses a module name twice",
+    explain = [===[
+A native module declared with `build.native` is required by its name, as
+a Lua module is. Two native modules, or a native module and a generated
+Lua module, cannot have the same name: `require` could return only one.
+
+```lua
+-- build.lua
+local build = require("@std.build")
+build.native("fast", build.cc({ sources = { "c/a.c" } }))
+build.native("fast", build.cc({ sources = { "c/b.c" } }))   -- E1107
+```
+
+Give each one its own name:
+
+```lua
+-- build.lua
+local build = require("@std.build")
+build.native("fast_a", build.cc({ sources = { "c/a.c" } }))
+build.native("fast_b", build.cc({ sources = { "c/b.c" } }))
+```
+]===],
+  },
+  {
+    code = "E1108",
+    name = "build-native-not-loadable",
+    summary = "a native module of build.lua cannot be loaded here",
+    explain = [===[
+A native module made by `build.native` is linked into a program: luna is
+a static binary and loads no shared objects. `luna build` links it into
+the binary, and `luna run` of a project builds that program (for the
+host, in debug) and runs it. `luna test` runs each test file inside luna
+itself, so a test that requires a native module gets this error.
+
+```lua
+-- tests/fast_test.lua
+local test = require("@std.test")
+test("fast", function()
+  require("fast")   -- E1108 in luna test
+end)
+```
+
+Test the native module through a program: `luna run` it, or build the
+program and run it. Keep what a test needs to load in Lua:
+
+```lua
+-- tests/fast_test.lua
+local test = require("@std.test")
+test("the wrapper", function()
+  local fast = require("fast_wrapper")   -- Lua, made by build.module
+end)
+```
+]===],
+  },
+  {
     code = "W1101",
     name = "build-script-warning",
     summary = "build.lua reported a problem and went on",

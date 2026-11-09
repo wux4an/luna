@@ -16,7 +16,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [`luna test`](#e08-luna-test): 4
 - [`luna fmt`](#e09-luna-fmt): 4
 - [E10](#e10-e10): 8
-- [E11](#e11-e11): 5
+- [E11](#e11-e11): 8
 - [Lints: correctness (deny)](#l1-lints-correctness-deny): 19
 - [Lints: suspicious (warn)](#l2-lints-suspicious-warn): 23
 - [Lints: style (warn)](#l3-lints-style-warn): 11
@@ -2244,6 +2244,84 @@ script.
 -- Luna.toml
 -- [build]
 -- script = false
+```
+
+### E1106 build-c-failed
+
+*a C or C++ step of build.lua failed*
+
+`build.cc`, `build.archive` and `build.executable` run luna's own
+compiler, archiver and linker. When one of them fails, the build stops;
+the messages above are the compiler's own, and this error names the step.
+
+```lua
+-- build.lua
+local build = require("@std.build")
+build.cc({ sources = { "c/fast.c" } })   -- c/fast.c has a syntax error
+```
+
+Fix what the compiler says, then run the command again. A step that
+fails only for one target can be told apart with `build.target`:
+
+```lua
+-- build.lua
+local build = require("@std.build")
+if build.target.arch == "x86_64" then
+  build.cc({ sources = { "c/fast_x86.c" } })
+end
+```
+
+### E1107 build-name-twice
+
+*build.lua uses a module name twice*
+
+A native module declared with `build.native` is required by its name, as
+a Lua module is. Two native modules, or a native module and a generated
+Lua module, cannot have the same name: `require` could return only one.
+
+```lua
+-- build.lua
+local build = require("@std.build")
+build.native("fast", build.cc({ sources = { "c/a.c" } }))
+build.native("fast", build.cc({ sources = { "c/b.c" } }))   -- E1107
+```
+
+Give each one its own name:
+
+```lua
+-- build.lua
+local build = require("@std.build")
+build.native("fast_a", build.cc({ sources = { "c/a.c" } }))
+build.native("fast_b", build.cc({ sources = { "c/b.c" } }))
+```
+
+### E1108 build-native-not-loadable
+
+*a native module of build.lua cannot be loaded here*
+
+A native module made by `build.native` is linked into a program: luna is
+a static binary and loads no shared objects. `luna build` links it into
+the binary, and `luna run` of a project builds that program (for the
+host, in debug) and runs it. `luna test` runs each test file inside luna
+itself, so a test that requires a native module gets this error.
+
+```lua
+-- tests/fast_test.lua
+local test = require("@std.test")
+test("fast", function()
+  require("fast")   -- E1108 in luna test
+end)
+```
+
+Test the native module through a program: `luna run` it, or build the
+program and run it. Keep what a test needs to load in Lua:
+
+```lua
+-- tests/fast_test.lua
+local test = require("@std.test")
+test("the wrapper", function()
+  local fast = require("fast_wrapper")   -- Lua, made by build.module
+end)
 ```
 
 ## L1 Lints: correctness (deny)

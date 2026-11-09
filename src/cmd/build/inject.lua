@@ -5,6 +5,7 @@
 -- `luna build` puts the same into the binary (luna.cmd.build.resolve).
 local fs = require("@std.fs")
 local results = require("luna.cmd.build.results")
+local t = require("luna.cmd.lib.i18n")
 
 local inject = {}
 
@@ -29,6 +30,13 @@ function inject.install(path)
       local chunk, load_err = loadstring(source, inject.chunkname(module.name))
       if not chunk then error(load_err, 0) end
       return chunk(...)
+    end
+  end
+  -- A native module is linked into a binary: this process cannot load it.
+  for _, native in ipairs(run.natives or {}) do
+    package.preload[native.name] = package.preload[native.name] or function()
+      error(t("the native module {name} of build.lua cannot be loaded here (E1108): luna test cannot load it",
+        { name = native.name }), 0)
     end
   end
   debug.getregistry()["luna.build_files"] = run.files
