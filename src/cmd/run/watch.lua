@@ -23,14 +23,15 @@ return function(options)
 
   -- The entry, and the project's Luna.toml (always watched, with the entry:
   -- a syntax error at the first start is fixed by saving it).
-  local entry, project_file
+  local entry, project_file, project
   if rest[1] == nil or rest[1] == "--" then
     local root = config.find(".")
     if not root then
       fail(t("no script and no Luna.toml in this directory or above: "
         .. "pass a file (luna run --watch app.lua) or create a project (luna init)"), "E0607")
     end
-    local project, err, code = config.load(root)
+    local err, code
+    project, err, code = config.load(root)
     if not project then
       fail(err, code)
     end
@@ -66,8 +67,8 @@ return function(options)
 
   local watcher = assert(fs.watch())
   local watched, watched_count = {}, 0
-  local function watch_file(file)
-    if not watched[file] and watcher:add(file) then
+  local function watch_file(file, opts)
+    if not watched[file] and watcher:add(file, opts) then
       watched[file] = true
       watched_count = watched_count + 1
     end
@@ -77,9 +78,43 @@ return function(options)
     watch_file(project_file)
   end
 
+  -- build.lua and what its last run read (internals/specs/build-script.md):
+  -- `luna run` runs the script again when they changed, so the watcher
+  -- restarts it. Only for the project's entry: a file given never runs it.
+  local script = require("luna.cmd.build.script")
+  local run_started -- mtime of the emptied trace: when this run began, on the file system's clock
+  local results_file, results_mtime
+  if project then
+    local path = script.path(project)
+    if path then watch_file(path) end
+    results_file = script.results_file(project, internal.host_triple(), "debug")
+  end
+  -- Returns the first input modified after the run began, as read_trace
+  -- does for what the program loaded.
+  local function watch_inputs()
+    local info = results_file and fs.stat(results_file)
+    if not info or info.mtime == results_mtime then return end
+    results_mtime = info.mtime
+    local run = require("luna.cmd.build.results").load(results_file)
+    local late
+    for _, item in ipairs(run and script.watched(run, project.root) or {}) do
+      if not watched[item.path] then
+        watch_file(item.path, { recursive = item.recursive })
+        local stat = fs.stat(item.path)
+        if not late and stat and stat.type == "file" and run_started and stat.mtime > run_started then
+          late = item.path
+        end
+      end
+    end
+    return late
+  end
+  -- luna's own copy of what the script made is not a change of the project.
+  local function ignored(path)
+    return project and (path == project.root .. "/.luna" or path:sub(1, #project.root + 7) == project.root .. "/.luna/")
+  end
+
   local trace = assert(fs.temp_file({ prefix = "luna-watch-" }))
   local trace_read = 0
-  local run_started -- mtime of the emptied trace: when this run began, on the file system's clock
 
   -- Watches the files the program loaded since the last call. Returns the
   -- first one modified after the run began: it changed between being loaded
@@ -140,8 +175,12 @@ return function(options)
   start()
   local reported = false
   while true do
-    local events = assert(watcher:wait(0.1))
-    local late = read_trace()
+    local events = {}
+    for _, event in ipairs(assert(watcher:wait(0.1))) do
+      if not ignored(event.path) then events[#events + 1] = event end
+    end
+    local late_input = watch_inputs()
+    local late = read_trace() or late_input
     if not reported and not child:running() then
       local result = assert(child:wait())
       late = late or read_trace()

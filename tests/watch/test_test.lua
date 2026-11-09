@@ -85,3 +85,31 @@ test("Ctrl-C ends it", function()
     test.eq(session:interrupt().signal, "INT")
   end)
 end)
+
+test("build.lua and what it read run the tests again, with the new modules", function()
+  local fs = require("@std.fs")
+  local cache = assert(fs.temp_dir({ prefix = "luna-watch-cache-" }))
+  local project = {
+    ["Luna.toml"] = '[package]\nname = "w"\nversion = "0.1.0"\n',
+    ["build.lua"] = 'local build = require("@std.build")\nlocal fs = require("@std.fs")\n'
+      .. 'build.module("version", ("return %q"):format(fs.read("version.txt")))\n',
+    ["version.txt"] = "v1",
+    ["tests/v_test.lua"] = 'local test = require("@std.test")\n'
+      .. 'test("version is " .. require("version"), function() end)\n',
+  }
+  drive.project(project, function(dir, write)
+    local session = drive.start({ "test", "--watch" }, dir, { LUNA_CACHE_DIR = cache })
+    local ok, err = pcall(function()
+      session:expect("✓ version is v1")
+      session:expect("── watching ")
+      write("version.txt", "v2")
+      session:expect("✓ version is v2")
+      write("build.lua", project["build.lua"]:gsub("v1", "v1") .. 'build.module("other", "return 1")\n')
+      session:expect("build.lua changed")
+      session:expect("✓ version is v2")
+    end)
+    session:close()
+    if not ok then error(err, 0) end
+  end)
+  fs.remove(cache, { recursive = true })
+end)
