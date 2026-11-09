@@ -355,3 +355,25 @@ tests/build/script/        fixtures and end-to-end tests (empty environment)
     reason, and tests that do not require one run as always. Testing a
     native module is done through `luna run` or a built program, or through
     a Lua wrapper made by `build.module` (2026-11-09).
+19. Programs and files (S7). `build.run(program, args, opts)` runs `"luna"`
+    (this executable), a program this script built, or a host program
+    granted by `run:<name>` and found on the command's `PATH`; no shell, an
+    empty environment (and `PATH` for a host program), `cwd` the root (or a
+    directory of the project or `build.out`), `opts.inputs` are inputs of
+    the script. It returns `{ code, stdout, stderr }`, or `nil, message,
+    code` with `permission`, `not_found` or `exit` (the message has the error
+    output). `build.fetch({ url, sha256, extract })` takes `http`, `https`
+    (permission `net`) or `file` (inside the project free, else `read`)
+    URLs; the file is kept at `<cache>/fetch/<sha256>/data` and a second
+    call, with or without `net`, uses it after hashing it again; a wrong hash
+    is E1109 and nothing is kept; `extract` (true or `{ strip = n }`)
+    unpacks with `@std.archive` into `<cache>/fetch/<sha256>/x<strip>` and
+    returns that directory (the script reads the fetch cache). `build.install(path,
+    dest)` records a file the script built or wrote in `build.out`; `luna
+    build` copies it, mode kept, to `dist/` (the `[build] output`) under
+    `dest`, or to `-o`'s directory. `[build] entry = false` makes the
+    command run only the script: installs go to `[build] output` or the
+    directory given with `-o` (one directory per target when there are
+    several); the command reports `installed N files in <dir>`; `luna run`
+    and `luna watch` say E1110 (no entry) and the project's other tools
+    skip the entry's directory (2026-11-09).

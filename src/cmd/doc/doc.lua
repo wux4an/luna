@@ -392,8 +392,7 @@ local function serve_site(options, root, kind, target)
     add(root .. "/README.md")
     for _, lang in ipairs(require("luna.cmd.doc.guides").LANGUAGES) do add(root .. "/README." .. lang .. ".md") end
     if project then
-      local entry_dir = (root .. "/" .. project.build.entry):match("^(.*)/[^/]*$")
-      add(entry_dir, true)
+      if project.build.entry then add((root .. "/" .. project.build.entry):match("^(.*)/[^/]*$"), true) end
       add(root .. "/" .. (project.doc.guides or "docs"), true)
       for _, dir in ipairs(project.doc.examples or {}) do add(root .. "/" .. dir, true) end
     end

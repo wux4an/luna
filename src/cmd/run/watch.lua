@@ -34,6 +34,9 @@ return function(options)
     if not project then
       fail(err, code)
     end
+    if not project.build.entry then
+      fail(t("this project has no Lua entry ([build] entry = false)"), "E1110")
+    end
     entry = root .. "/" .. project.build.entry
     project_file = root .. "/" .. config.FILE
   else

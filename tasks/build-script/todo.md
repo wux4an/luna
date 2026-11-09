@@ -15,7 +15,7 @@
 - [x] Checkpoint A: the user tries it (stop here)
 - [x] **S6: cc, archive, native, executable** — luna's compiler, reproducible flags, host = true
   - Verify: a native module from C in run/test/binary; an executable that runs
-- [ ] **S7: run, fetch, install, entry = false** — built tools, luna, run:<name>; sha256 checked; install to dist/
+- [x] **S7: run, fetch, install, entry = false** — built tools, luna, run:<name>; sha256 checked; install to dist/
   - Verify: fetch with a good and a bad hash (file URL); a granted and a refused program
 - [ ] **S8: @std.build only in build.lua** — runtime refusal, luna build refusal, lint, the editor's part
   - Verify: requires from run/test/build/lint/lsp

@@ -117,7 +117,8 @@ function sandbox.new(request, host, build)
   -- build.out: the work directory of the run (modules and files are the
   -- driver's, made through build.module and build.file).
   local out = fs.realpath(request.out .. "/work") or request.out .. "/work"
-  local readable = { root, out, request.prefix and (fs.realpath(request.prefix) or request.prefix) or nil }
+  local readable = { root, out, request.prefix and (fs.realpath(request.prefix) or request.prefix) or nil,
+    request.cache and request.cache .. "/fetch" or nil }
 
   local function can_read(path)
     for _, dir in ipairs(readable) do

@@ -64,7 +64,11 @@ local function build(options)
     if not project then
       fail(err, code)
     end
-    entry = from_cwd(root .. "/" .. project.build.entry)
+    -- [build] entry = false: no Lua program, only the build script.
+    entry = project.build.entry and from_cwd(root .. "/" .. project.build.entry) or nil
+    if not entry and not require("luna.cmd.build.script").path(project) then
+      fail(t("this project has no Lua entry ([build] entry = false) and no build script"), "E1110")
+    end
   end
   local mode = options.optimize or (project and project.build.optimize) or "speed"
 
@@ -84,21 +88,24 @@ local function build(options)
       chosen[#chosen + 1] = target
     end
   end
-  if options.output and #chosen > 1 then
+  local no_entry = project and not entry
+  if options.output and #chosen > 1 and not no_entry then
     fail(t("-o needs a single target ({n} given): with several, each binary is <name>-<os>-<arch>", { n = #chosen }),
       "E0408")
   end
 
   -- One binary per target: <name> with one target, <name>-<os>-<arch> with more.
   local base
-  if project then
+  if no_entry then
+    base = ""
+  elseif project then
     base = from_cwd(project.root .. "/" .. project.build.output .. "/" .. project.package.name)
   else
     base = (basename(entry):gsub("%.lua$", ""))
   end
   for _, target in ipairs(chosen) do
     target.output = options.output or (#chosen == 1 and base or base .. "-" .. targets.label(target))
-    if without_dot_slash(target.output) == without_dot_slash(entry) then
+    if not no_entry and without_dot_slash(target.output) == without_dot_slash(entry) then
       fail(t("the output would overwrite the input ({path}); choose another one with -o", { path = target.output }),
         "E0407")
     end
@@ -111,6 +118,42 @@ local function build(options)
       target.script = options.scripts and options.scripts[target.triple]
         or require("luna.cmd.build.script").run(project, { target = target, mode = mode, flags = options.permissions })
     end
+  end
+
+  -- What the script installed goes to the output directory: `-o` (a directory
+  -- without an entry, else the directory of the binary) or [build] output;
+  -- with several targets, in a directory of each.
+  if project then
+    for _, target in ipairs(chosen) do
+      local installs = target.script and target.script.installs or {}
+      local base_dir
+      if no_entry then
+        base_dir = options.output or from_cwd(project.root .. "/" .. project.build.output)
+      else
+        base_dir = options.output and directory(options.output) or from_cwd(project.root .. "/" .. project.build.output)
+      end
+      if #chosen > 1 and no_entry then base_dir = base_dir .. "/" .. targets.label(target) end
+      for _, install in ipairs(installs) do
+        local destination = base_dir .. "/" .. install.dest
+        local made, make_err = fs.mkdir(directory(destination), { parents = true })
+        local temporary = ("%s.luna-%d"):format(destination, internal.pid())
+        if made then made, make_err = fs.copy(install.source, temporary, { overwrite = true, preserve = true }) end
+        if made then made, make_err = fs.rename(temporary, destination) end
+        if not made then
+          fs.remove(temporary)
+          fail(make_err, "E0001")
+        end
+      end
+      if no_entry and not options.quiet then
+        io.stdout:write(t("installed {files} in {dir} ({target}, {mode})", {
+          files = t.plural("{n} file", "{n} files", #installs),
+          dir = base_dir,
+          target = (targets.label(target):gsub("%-", "/", 1)),
+          mode = mode,
+        }), "\n")
+      end
+    end
+    if no_entry then return end
   end
 
   -- main.c (data only) in a work directory of this process; the program

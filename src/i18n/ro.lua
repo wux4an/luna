@@ -504,4 +504,22 @@ return {
   "{call}: objects e lista dată de build.cc sau build.archive",
   ["{call}: the name is letters, digits, _ . + and -"] = "{call}: numele are litere, cifre, _ . + și -",
   ["{call}: {field} is a list of strings"] = "{call}: {field} e o listă de texte",
+  ["build.fetch needs a table, as { url = \"https://…\", sha256 = \"<64 hex digits>\" }"] =
+  "build.fetch cere un tabel, ca { url = \"https://…\", sha256 = \"<64 cifre hex>\" }",
+  ["build.fetch takes an http, https or file URL"] = "build.fetch ia un URL http, https sau file",
+  ["build.fetch: extract is true, or { strip = n }"] = "build.fetch: extract e true, sau { strip = n }",
+  ["build.install takes a file the script built or wrote in build.out: {path}"] =
+  "build.install ia un fișier făcut sau scris de script în build.out: {path}",
+  ["build.run runs luna, a program this script built, or a program granted by run:<name>"] =
+  "build.run rulează luna, un program făcut de script, sau unul permis de run:<nume>",
+  ["build.run takes its options as a table"] = "build.run ia opțiunile într-un tabel",
+  ["build.run: cwd is a directory of the project or build.out"] =
+  "build.run: cwd e un director al proiectului sau din build.out",
+  ["installed {files} in {dir} ({target}, {mode})"] = "instalat {files} în {dir} ({target}, {mode})",
+  ["the file at {url} has the hash {got}, not {want} (E1109)"] =
+  "fișierul de la {url} are hash-ul {got}, nu {want} (E1109)",
+  ["this project has no Lua entry ([build] entry = false)"] = "proiectul nu are intrare Lua ([build] entry = false)",
+  ["this project has no Lua entry ([build] entry = false) and no build script"] =
+  "proiectul nu are intrare Lua ([build] entry = false) nici build script",
+  ["{program} is not on PATH"] = "{program} nu e în PATH",
 }
