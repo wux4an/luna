@@ -54,7 +54,7 @@ A project's `build.lua` (Cargo's `build.rs`) runs before `luna build`, `luna run
 (`build.run`), downloads sources checked by sha256 (`build.fetch`) and installs files (`build.install`). It runs
 in a sandbox and reruns only when what it read changed; network, any program to run (luna and the ones the
 script built too: they run with your rights), environment variables and reads outside the project are permissions (`--allow-net`, `--allow-run`, `--allow-env`, `--allow-read`, `-A`,
-`--no-prompt`, or `allow` in `[build]`). `luna test` cannot load a native module of `build.lua`. Guide:
+`--no-prompt`, or `allow` in `[build]`). `luna test` builds each test file that requires a native module of `build.lua` into a program (benchmarks and doctests cannot load one). Guide:
 `guide.guides.build-script.md`.
 
 The root of a project is the nearest directory with a `Luna.toml` at or above the entry's directory. Inside

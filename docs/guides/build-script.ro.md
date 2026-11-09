@@ -60,7 +60,7 @@ Fișierul C exportă `luaopen_fast`, iar programul apelează `require("fast")`. 
 
 Compilatorul citește și scrie doar ce poate scriptul. `flags` primește avertismente (`-W`), optimizare (`-O`), `-f`, `-m`, `-g`, `-D`, `-U` și `-std`; un flag care numește un fișier (`-o`, `-MF`, `-include`, `-I`, `@fișier`) este refuzat (`E1103`): folosește `includes`, `defines` și `std`. Un header pe care o sursă îl include din afara proiectului cere `read:<cale>` (`E1102`).
 
-luna este un binar static și nu încarcă obiecte partajate, deci un modul nativ este legat într-un program. `luna build` îl leagă. `luna run` compilează proiectul pentru această mașină în modul `debug` și rulează acel program. `luna test` rulează fiecare fișier de test în interiorul lui luna: un test care cere un modul nativ primește eroarea `E1108`. Testează Lua din jurul lui, sau rulează programul.
+luna este un binar static și nu încarcă obiecte partajate, deci un modul nativ este legat într-un program. `luna build` îl leagă. `luna run` compilează proiectul pentru această mașină în modul `debug` și rulează acel program. `luna test` face la fel pentru fiecare fișier de test care cere un modul nativ (direct sau printr-un modul din `src/`): compilează fișierul într-un program pentru această mașină în modul `debug` și îl rulează cu același raport, filtru, limită de timp și snapshot-uri. Fișierele care nu cer niciunul rulează în interiorul lui luna ca întotdeauna. Doar benchmark-urile (`--bench`) și doctest-urile nu pot încărca un modul nativ (`E1108`).
 
 ## Rulează unelte și descarcă surse
 

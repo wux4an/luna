@@ -121,11 +121,86 @@ build.module("report", ("return %q"):format(tostring(fs.is_file(archive)) .. tos
   test.eq(r.stdout, "truetrue\n")
 end)
 
-test("luna test: a project with a native module says why it cannot load it (E1108)", function()
-  local dir = project(files({
-    ["tests/a_test.lua"] = 'local test = require("@std.test")\ntest("n", function() require("fast") end)\n',
-  }))
+-- `luna test` of a project with native modules (internals/specs/build-script.md,
+-- decision 18): a test file that requires one runs as a host debug program.
+local NATIVE_TESTS = {
+  ["src/wrap.lua"] = 'return { value = function() return (require("fast").answer()) end }\n',
+  ["tests/fast_test.lua"] = [[
+local test = require("@std.test")
+test("native answer", function() test.eq(require("fast").answer(), 41) end)
+test("through src", function() test.eq(require("wrap").value(), 41) end)
+test("a failing one", function() test.eq(require("fast").answer(), 0) end)
+test.skip("skipped one", function() end)
+test("other name", function() end)
+]],
+  ["tests/plain_test.lua"] = 'local test = require("@std.test")\ntest("plain", function() test.eq(1, 1) end)\n',
+}
+
+test("luna test: a file that requires a native module runs, with the report, the chunkname and the order", function()
+  local dir = project(files(NATIVE_TESTS))
   local r = luna({ "test" }, dir)
+  local out = r.stdout .. r.stderr
+  test.eq(r.code, 1, out)
+  test.ok(not out:find("E1108", 1, true), out)
+  test.ok(out:find("✓ native answer", 1, true) and out:find("✓ through src", 1, true), out)
+  test.ok(out:find("✗ a failing one", 1, true), out)
+  test.ok(out:find("tests/fast_test.lua:4:", 1, true), out)
+  test.ok(out:find("✓ plain", 1, true), out)
+  test.ok(out:find("tests/fast_test.lua", 1, true) < out:find("tests/plain_test.lua", 1, true), out)
+  test.ok(out:find("5 test(s) in 2 file(s): 4 passed, 1 failed, 1 skipped", 1, true), out)
+  test.ok(out:find("failures:", 1, true) and out:find("fast_test.lua › a failing one", 1, true), out)
+end)
+
+test("luna test: --filter, -j 2 and a file that calls test.only", function()
+  local dir = project(files(NATIVE_TESTS))
+  local r = luna({ "test", "--filter", "native", "-j", "2" }, dir)
+  local out = r.stdout .. r.stderr
+  test.eq(r.code, 0, out)
+  test.ok(out:find("1 test(s) in 2 file(s): 1 passed, 0 failed", 1, true), out)
+  assert(fs.write(dir .. "/tests/only_test.lua", 'local test = require("@std.test")\n'
+    .. 'test.only("the one", function() test.eq(require("fast").answer(), 41) end)\n'
+    .. 'test("not run", function() error("ran") end)\n'))
+  r = luna({ "test", "tests/only_test.lua" }, dir)
+  out = r.stdout .. r.stderr
+  test.eq(r.code, 0, out)
+  test.ok(out:find("✓ the one", 1, true) and not out:find("✗", 1, true), out)
+end)
+
+test("luna test: a timeout kills the program, and a crash is reported", function()
+  local dir = project(files({
+    ["tests/slow_test.lua"] = 'local test = require("@std.test")\nrequire("fast")\ntest("loops", function() '
+      .. "while true do end end)\n",
+    ["tests/crash_test.lua"] = 'require("fast")\nos.exit(3)\n',
+  }))
+  local r = luna({ "test", "--timeout", "1" }, dir)
+  local out = r.stdout .. r.stderr
+  test.eq(r.code, 1, out)
+  test.ok(out:find("E0803", 1, true), out)
+  test.ok(out:find("E0804", 1, true), out)
+end)
+
+test("luna test: snapshots of a native test, and --update-snapshots", function()
+  local dir = project(files({
+    ["tests/snap_test.lua"] = 'local test = require("@std.test")\n'
+      .. 'test("snap", function() test.snapshot("answer " .. require("fast").answer()) end)\n',
+  }))
+  local r = luna({ "test", "--update-snapshots" }, dir)
+  test.eq(r.code, 0, r.stdout .. r.stderr)
+  r = luna({ "test" }, dir)
+  test.eq(r.code, 0, r.stdout .. r.stderr)
+  assert(fs.write(dir .. "/c/value.h", "#define VALUE 42\n"))
+  r = luna({ "test" }, dir)
+  test.eq(r.code, 1, r.stdout .. r.stderr)
+  test.ok((r.stdout .. r.stderr):find("differs", 1, true), r.stdout .. r.stderr)
+  r = luna({ "test", "--update-snapshots" }, dir)
+  test.eq(r.code, 0, r.stdout .. r.stderr)
+end)
+
+test("luna test: --bench and doctests keep E1108 for a native module", function()
+  local dir = project(files({
+    ["bench/x_bench.lua"] = 'local bench = require("@std.bench")\nbench("n", function() require("fast") end)\n',
+  }))
+  local r = luna({ "test", "--bench" }, dir)
   test.eq(r.code, 1)
   test.ok((r.stdout .. r.stderr):find("E1108", 1, true), r.stdout .. r.stderr)
 end)

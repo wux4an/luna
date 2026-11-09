@@ -507,8 +507,8 @@ return {
   ["build.executable needs a table, as { name = \"tool\", objects = objects }"] =
   "build.executable necesita una tabla, como { name = \"tool\", objects = objects }",
   ["the module name {name} is used twice in build.lua"] = "el nombre de módulo {name} se usa dos veces en build.lua",
-  ["the native module {name} of build.lua cannot be loaded here (E1108): luna test cannot load it"] =
-  "el módulo nativo {name} de build.lua no se carga aquí (E1108): luna test no puede",
+  ["the native module {name} of build.lua cannot be loaded here (E1108): benchmarks and doctests cannot load it"] =
+  "el módulo nativo {name} de build.lua no se carga aquí (E1108): los benchmarks y los doctests no lo cargan",
   ["{call}: objects is a list of what build.cc or build.archive returned"] =
   "{call}: objects es la lista que devolvió build.cc o build.archive",
   ["{call}: the name is letters, digits, _ . + and -"] = "{call}: el nombre son letras, dígitos, _ . + y -",

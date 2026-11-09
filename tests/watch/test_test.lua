@@ -113,3 +113,34 @@ test("build.lua and what it read run the tests again, with the new modules", fun
   end)
   fs.remove(cache, { recursive = true })
 end)
+
+test("a native module's C source runs the tests that require it again", function()
+  local fs = require("@std.fs")
+  local cache = assert(fs.temp_dir({ prefix = "luna-watch-cache-" }))
+  local function c_source(value)
+    return "#include <lua.h>\nint luaopen_fast(lua_State *L) { lua_pushinteger(L, " .. value .. "); return 1; }\n"
+  end
+  local project = {
+    ["Luna.toml"] = '[package]\nname = "w"\nversion = "0.1.0"\n',
+    ["build.lua"] = 'local build = require("@std.build")\n'
+      .. 'build.native("fast", build.cc({ sources = { "c/fast.c" } }))\n',
+    ["c/fast.c"] = c_source(1),
+    ["src/wrap.lua"] = 'return { value = require("fast") }\n',
+    ["tests/n_test.lua"] = 'local test = require("@std.test")\n'
+      .. 'test("native is " .. require("wrap").value, function() end)\n',
+  }
+  drive.project(project, function(dir, write)
+    local session = drive.start({ "test", "--watch" }, dir, { LUNA_CACHE_DIR = cache })
+    local ok, err = pcall(function()
+      session:expect("✓ native is 1")
+      session:expect("── watching ")
+      write("c/fast.c", c_source(2))
+      session:expect("✓ native is 2")
+      write("src/wrap.lua", 'return { value = require("fast") + 10 }\n')
+      session:expect("✓ native is 12")
+    end)
+    session:close()
+    if not ok then error(err, 0) end
+  end)
+  fs.remove(cache, { recursive = true })
+end)

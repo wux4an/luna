@@ -498,8 +498,8 @@ return {
   ["build.executable needs a table, as { name = \"tool\", objects = objects }"] =
   "build.executable cere un tabel, ca { name = \"tool\", objects = objects }",
   ["the module name {name} is used twice in build.lua"] = "numele de modul {name} apare de două ori în build.lua",
-  ["the native module {name} of build.lua cannot be loaded here (E1108): luna test cannot load it"] =
-  "modulul nativ {name} din build.lua nu se încarcă aici (E1108): luna test nu poate",
+  ["the native module {name} of build.lua cannot be loaded here (E1108): benchmarks and doctests cannot load it"] =
+  "modulul nativ {name} din build.lua nu se încarcă aici (E1108): benchmark-urile și doctest-urile nu îl încarcă",
   ["{call}: objects is a list of what build.cc or build.archive returned"] =
   "{call}: objects e lista dată de build.cc sau build.archive",
   ["{call}: the name is letters, digits, _ . + and -"] = "{call}: numele are litere, cifre, _ . + și -",

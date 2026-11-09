@@ -46,7 +46,10 @@ end
 -- entry: path of the entry .lua; generated: the modules build.lua made
 -- ({name = file}, luna.cmd.build.script), found before the search path as
 -- `luna run` finds them (chunkname @build/<name>.lua); natives: the native
--- modules it declared ({name = {name, objects, cxx}}), linked when required.
+-- modules it declared ({name = {name, objects, cxx}}), linked when required;
+-- opts (luna test's program, luna.cmd.test.native): `templates` replaces the
+-- search path, `modules` ({name = file}) are modules found there too, and
+-- `root` is the root of the chunknames (else the entry's).
 -- -> {entry = {path, chunkname, bytecode},
 --     modules = {{name, path, chunkname, bytecode}, ...},  -- DFS, in require order;
 --                                                          -- @std ones have no path
@@ -60,19 +63,20 @@ end
 -- diagnostics name files as they were given.
 --    | nil, error, code (internals/specs/luna-lint.md: E01xx for a syntax error,
 --      E03xx for modules, E0505 for an @std.embed declaration)
-function resolve.program(entry, generated, natives)
+function resolve.program(entry, generated, natives, opts)
   generated = generated or {}
   natives = natives or {}
+  opts = opts or {}
   local source = fs.read(entry)
   if not source then
     return nil, t("cannot read {path}", { path = entry }), "E0306"
   end
 
-  local templates = resolve.templates(entry)
+  local templates = opts.templates or resolve.templates(entry)
   local entry_path = assert(fs.realpath(entry))
   local entry_dir = entry_path:match("^(.*)/[^/]*$")
   entry_dir = entry_dir == "" and "/" or entry_dir
-  local root = internal.find_root(entry_dir) or entry_dir
+  local root = opts.root or internal.find_root(entry_dir) or entry_dir
   local program = { modules = {}, natives = {}, build_natives = {}, embeds = {}, warnings = {}, root = root }
 
   local function chunkname_of(file)
@@ -207,6 +211,17 @@ function resolve.program(entry, generated, natives)
       local text, read_err = fs.read(file)
       if not text then return nil, where .. read_err, "E0306" end
       local module = { name = name, path = file, chunkname = require("luna.cmd.build.inject").chunkname(name) }
+      program.modules[#program.modules + 1] = module
+      local compiled, err, code = visit(file, module.chunkname, text)
+      if not compiled then return nil, err, code end
+      module.bytecode = compiled.bytecode
+      return true
+    end
+    if opts.modules and opts.modules[name] then
+      local file = opts.modules[name]
+      local text, read_err = fs.read(file)
+      if not text then return nil, where .. read_err, "E0306" end
+      local module = { name = name, path = file, chunkname = chunkname_of(file) }
       program.modules[#program.modules + 1] = module
       local compiled, err, code = visit(file, module.chunkname, text)
       if not compiled then return nil, err, code end
