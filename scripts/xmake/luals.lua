@@ -211,6 +211,9 @@ function install(binary)
       local relative = path.unix(path.relative(file, dir))
       local target = relative == name .. ".lua" and ("@std/" .. name .. ".lua")
         or ("@std/" .. name .. "/" .. relative)
+      -- @std.build is only in build.lua: its annotations are under a name no
+      -- program writes, and luna's plugin gives them to the build script alone.
+      if name == "build" then target = "@luna/build.lua" end
       files["luna/library/" .. target] = file
     end
   end

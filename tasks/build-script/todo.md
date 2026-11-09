@@ -17,7 +17,7 @@
   - Verify: a native module from C in run/test/binary; an executable that runs
 - [x] **S7: run, fetch, install, entry = false** — built tools, luna, run:<name>; sha256 checked; install to dist/
   - Verify: fetch with a good and a bad hash (file URL); a granted and a refused program
-- [ ] **S8: @std.build only in build.lua** — runtime refusal, luna build refusal, lint, the editor's part
+- [x] **S8: @std.build only in build.lua** — runtime refusal, luna build refusal, lint, the editor's part
   - Verify: requires from run/test/build/lint/lsp
 - [ ] **S9: docs, reproducibility, review** — guide (+6), reference toml/cli (+6), --llms, AGENTS.md; tests/project/build.sh two copies; suites, bootstrap, review
   - Verify: luna doc @std --check; llms_test; tests/project/build.sh

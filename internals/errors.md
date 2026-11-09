@@ -16,7 +16,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [`luna test`](#e08-luna-test): 4
 - [`luna fmt`](#e09-luna-fmt): 4
 - [E10](#e10-e10): 8
-- [E11](#e11-e11): 10
+- [E11](#e11-e11): 11
 - [Lints: correctness (deny)](#l1-lints-correctness-deny): 19
 - [Lints: suspicious (warn)](#l2-lints-suspicious-warn): 23
 - [Lints: style (warn)](#l3-lints-style-warn): 11
@@ -2368,6 +2368,30 @@ Run the program it builds some other way, or give the project an entry:
 -- Luna.toml
 -- [build]
 -- entry = "src/main.lua"
+```
+
+### E1111 build-module-outside
+
+*@std.build is required outside build.lua*
+
+`@std.build` is the build script's: it exists only in `build.lua` (and in
+the modules that script requires, while the script runs). A program that
+requires it would fail as it loads it, so `luna build` refuses it, and
+`luna run` and `luna test` raise the same message.
+
+```lua
+-- src/main.lua
+local build = require("@std.build")   -- E1111 in luna build
+print(build.mode)
+```
+
+Do the work in `build.lua` and hand the result to the program as a
+module (`build.module`), or a file (`build.file`):
+
+```lua
+-- build.lua
+local build = require("@std.build")
+build.module("mode", ("return %q"):format(build.mode))
 ```
 
 ## L1 Lints: correctness (deny)

@@ -5,6 +5,12 @@
 -- (luna/library/@std/x.lua), whatever the project's module paths. Internal
 -- parts have no `std.` alias.
 --
+-- @std.build exists only in build.lua (internals/specs/build-script.md,
+-- decision 6): its annotations are library/@luna/build.lua, `@std.build`
+-- resolves to nothing everywhere, and in the build script alone
+-- (`--build-script=<path relative to the workspace>` in the arguments) the
+-- literal "@std.build" is read as "@luna.build".
+--
 -- Checking luna's own @std (`--std-source=<src/std>` in its arguments),
 -- the modules resolve to their sources (`@std.fs` -> fs/fs.lua,
 -- `@std.http.server` -> http/server.lua) and luna gives no library: LuaLS
@@ -15,9 +21,10 @@ local here = debug.getinfo(1, "S").source:sub(2):match("^(.*)/[^/]*$")
 local LIBRARY = here .. "/library"
 
 local _, _, args = ...
-local SOURCE
+local SOURCE, BUILD_SCRIPT
 for _, arg in ipairs(type(args) == "table" and args or {}) do
   SOURCE = type(arg) == "string" and arg:match("^%-%-std%-source=(.+)$") or SOURCE
+  BUILD_SCRIPT = type(arg) == "string" and arg:match("^%-%-build%-script=(.+)$") or BUILD_SCRIPT
 end
 -- For luna's lints (luna.lint), which ask where @std lives.
 package.loaded["luna.std_source"] = SOURCE or false
@@ -42,6 +49,11 @@ end
 
 ---@diagnostic disable-next-line: lowercase-global
 function ResolveRequire(_, name)
+  if name == "@luna.build" then
+    local file = LIBRARY .. "/@luna/build.lua"
+    return { furi.encode(file) }
+  end
+  if name == "@std.build" or name == "std.build" then return nil end
   local alias = name:match("^std%.(.+)$")
   -- `std.x`: names only, and never an internal part (those have no std.
   -- alias: only @std code may require them, as @std.x.internal.y).
@@ -73,6 +85,19 @@ end
 
 ---@diagnostic disable-next-line: lowercase-global
 function OnSetText(uri, text)
+  if BUILD_SCRIPT and not uri:match("%.lt$") then
+    local path = furi.decode(uri)
+    if path and path:sub(- #BUILD_SCRIPT - 1) == "/" .. BUILD_SCRIPT then
+      local edits, init = {}, 1
+      while true do
+        local first, last = text:find("[\"']@?std%.build[\"']", init)
+        if not first then break end
+        edits[#edits + 1] = { start = first + 1, finish = last - 1, text = "@luna.build" }
+        init = last + 1
+      end
+      return #edits > 0 and edits or nil
+    end
+  end
   if not uri:match("%.lt$") then return nil end
   local chunk = chunk_of(text, uri:match("[^/]*$"))
   if not chunk then return (text:gsub("[^\n]", "")) end
