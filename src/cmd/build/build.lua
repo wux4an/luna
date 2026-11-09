@@ -47,7 +47,8 @@ local function size_text(bytes)
 end
 
 -- options: {entry?, output?, optimize?, targets = {...}, quiet, verbose, scripts?}
--- (scripts: the results of build.lua already run, by target triple)
+-- (scripts: the results of build.lua already run, by target triple;
+-- resolve: options of resolve.program, for luna test's program)
 local function build(options)
   local err, code
 
@@ -113,10 +114,11 @@ local function build(options)
 
   -- build.lua (internals/specs/build-script.md): once for each target, before
   -- anything is resolved or compiled. Project mode only.
-  if project then
-    for _, target in ipairs(chosen) do
-      target.script = options.scripts and options.scripts[target.triple]
-        or require("luna.cmd.build.script").run(project, { target = target, mode = mode, flags = options.permissions })
+  for _, target in ipairs(chosen) do
+    target.script = options.scripts and options.scripts[target.triple]
+    if project and not target.script then
+      target.script = require("luna.cmd.build.script").run(project,
+        { target = target, mode = mode, flags = options.permissions })
     end
   end
 
@@ -182,7 +184,7 @@ local function build(options)
     local program
     local natives = {}
     for _, native in ipairs(target.script and target.script.natives or {}) do natives[native.name] = native end
-    program, err, code = resolve.program(entry, generated, natives)
+    program, err, code = resolve.program(entry, generated, natives, options.resolve)
     if not program then
       cleanup()
       fail(err, code)

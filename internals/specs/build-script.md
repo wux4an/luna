@@ -352,12 +352,9 @@ tests/build/script/        fixtures and end-to-end tests (empty environment)
     script made natives builds the project for the host in debug (the
     same pipeline, reusing the script's results; runtime and objects are
     cached, only the link is redone) into the script's cache directory and
-    runs that program with the arguments. `luna test` runs each file inside
-    luna, which is static and loads no shared object: a test that requires
-    a native module gets E1108 (`build-native-not-loadable`) with the
-    reason, and tests that do not require one run as always. Testing a
-    native module is done through `luna run` or a built program, or through
-    a Lua wrapper made by `build.module` (2026-11-09).
+    runs that program with the arguments. `luna test` does the same for
+    the files that need it (decision 25; it first gave E1108 for them)
+    (2026-11-09).
 19. Programs and files (S7). `build.run(program, args, opts)` runs `"luna"`
     (this executable, permission `run:luna`), a program this script built
     (permission `run:<its name>`) or a host program (permission
@@ -461,3 +458,33 @@ tests/build/script/        fixtures and end-to-end tests (empty environment)
     for each target, so a lint per target would say the same twice.
     The plugin rewrites `@std.build` only in the file that is the
     workspace's build script (the exact path), not in any `build.lua`.
+25. `luna test` with native modules (2026-11-09; replaces decision 18's
+    E1108 gap). luna loads no shared object, so a test file that requires a
+    native module of build.lua, directly or through a module it requires
+    (`resolve.program` says: its `build_natives` is not empty), is built
+    for the host in debug and that program runs it in place of the
+    `luna test --file` child: one process per file, so `-j`, `--timeout`,
+    the process group, Ctrl-C and the output order are the ones of every
+    file. The program's entry is `luna.cmd.test.driver` (@std only, as any
+    program: the same steps as `luna.cmd.test.child`) and the test file is
+    a module of it named `@test.file` (`resolve.program`'s `modules`), so
+    its chunkname is the root-relative one of `luna test`; the modules it
+    sees are the child's (its directory, `lib/`, the entry's directory).
+    What `--file` takes by flags the program takes by arguments (file,
+    report, whether the file uses `test.only`, `--update-snapshots`,
+    `--filter`), and it writes the same report: nothing in `@std.test` or in
+    the environment changed. The pipeline is `luna run`'s (`build.pipeline`
+    with the script's results; runtime and objects cached, only the link
+    is redone, about a second per file in debug; the program is a
+    temporary removed when the file ends). A file that needs no native
+    module, or that does not resolve (a syntax error, a missing module:
+    the child reports it as always), runs in luna itself. `--watch`: a
+    binary loads nothing from disk, so the trace of such a file is the
+    files it holds (the file and the modules it was built from), and the
+    C sources and headers are inputs of build.lua, which reruns everything
+    when they change. Benchmarks (`--bench`) and doctests still run inside
+    luna: a native module required there is E1108
+    (`build-native-not-loadable`, its text now says so). Not done on
+    purpose: one program for all the files (a file's failure or crash
+    would take the others' state with it), or building every file of a
+    project that has natives (most need none).

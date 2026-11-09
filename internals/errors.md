@@ -2307,29 +2307,32 @@ build.native("fast_b", build.cc({ sources = { "c/b.c" } }))
 
 ### E1108 build-native-not-loadable
 
-*a native module of build.lua cannot be loaded here*
+*a native module of build.lua cannot be loaded in a benchmark or a doctest*
 
 A native module made by `build.native` is linked into a program: luna is
 a static binary and loads no shared objects. `luna build` links it into
-the binary, and `luna run` of a project builds that program (for the
-host, in debug) and runs it. `luna test` runs each test file inside luna
-itself, so a test that requires a native module gets this error.
+the binary, `luna run` of a project builds that program (for the host,
+in debug) and runs it, and `luna test` does the same for each test file
+that requires one. Benchmarks (`luna test --bench`) and doctests run
+inside luna itself, so one of them that requires a native module gets
+this error.
 
 ```lua
--- tests/fast_test.lua
-local test = require("@std.test")
-test("fast", function()
-  require("fast")   -- E1108 in luna test
+-- bench/fast_bench.lua
+local bench = require("@std.bench")
+bench("fast", function()
+  require("fast")   -- E1108 in luna test --bench
 end)
 ```
 
-Test the native module through a program: `luna run` it, or build the
-program and run it. Keep what a test needs to load in Lua:
+Measure the native module through a program: `luna run` one, or build
+it and run it. A test file may require it (`luna test`), and what a
+benchmark or an example needs to load can be Lua:
 
 ```lua
--- tests/fast_test.lua
-local test = require("@std.test")
-test("the wrapper", function()
+-- bench/fast_bench.lua
+local bench = require("@std.bench")
+bench("the wrapper", function()
   local fast = require("fast_wrapper")   -- Lua, made by build.module
 end)
 ```

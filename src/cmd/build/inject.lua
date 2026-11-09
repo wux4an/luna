@@ -32,11 +32,14 @@ function inject.install(path)
       return chunk(...)
     end
   end
-  -- A native module is linked into a binary: this process cannot load it.
+  -- A native module is linked into a binary: this process cannot load it
+  -- (`luna test` builds a program for the files that need one, not for
+  -- benchmarks and doctests).
   for _, native in ipairs(run.natives or {}) do
     package.preload[native.name] = package.preload[native.name] or function()
-      error(t("the native module {name} of build.lua cannot be loaded here (E1108): luna test cannot load it",
-        { name = native.name }), 0)
+      error(
+        t("the native module {name} of build.lua cannot be loaded here (E1108): benchmarks and doctests cannot load it",
+          { name = native.name }), 0)
     end
   end
   debug.getregistry()["luna.build_files"] = run.files

@@ -226,6 +226,7 @@ local function test(options)
       local output = result.stdout
       local passed, failed, failures, skipped, todo = parse_report(fs.read(slot.report))
       fs.remove(slot.report)
+      if slot.program then fs.remove(slot.program) end
       if slot.trace then
         local loaded = {}
         for path in (fs.read(slot.trace) or ""):gmatch("[^\n]+") do
@@ -298,6 +299,21 @@ local function test(options)
       if trace then
         slot.trace = assert(fs.temp_file({ prefix = "luna-trace-" }))
         spawn_options.env = { LUNA_TRACE = slot.trace }
+      end
+      -- A file that requires a native module of build.lua runs as a program
+      -- of its own (luna.cmd.test.native); what it holds is its trace.
+      local program = generated and not options.bench and not doc_programs[list[index]]
+        and require("luna.cmd.test.native").build(list[index], generated)
+      if program then
+        local source = fs.read(list[index])
+        local only = source ~= nil and require("luna.cmd.test.scan").uses_only(source)
+        cmd = { program.path, list[index], slot.report, only and "1" or "0", options.update_snapshots and "1" or "0",
+          options.filter or "" }
+        slot.program = program.path
+        if slot.trace then
+          assert(fs.write(slot.trace, table.concat(program.files, "\n") .. "\n"))
+          spawn_options.env = nil
+        end
       end
       slot.child = assert(process.spawn(cmd, spawn_options))
       slot.deadline = timeout > 0 and time.monotonic() + timeout or nil

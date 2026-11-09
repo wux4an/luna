@@ -375,7 +375,9 @@ args → target → resolve (bytecode + requires) → cached runtime.o + native 
   `<cache>/build-cc/`, headers become inputs; `build.native` modules are linked only when the program
   requires them (`resolve.program` finds them, codegen registers `luaopen_<name>` in the natives table).
   luna loads no shared object: `luna run` of a project with natives builds a host program and runs it
-  (`luna.cmd.run.native`), `luna test` gives E1108 for a test that requires one.
+  (`luna.cmd.run.native`); `luna test` builds each test file that requires one into a host debug program
+  (`luna.cmd.test.native`, whose entry is `luna.cmd.test.driver` and the file a module `@test.file`) and runs that in
+  place of the `--file` child (its trace for `--watch` is the files it holds); benchmarks and doctests get E1108.
 - `@std.build` exists only in the script: a runtime error elsewhere, E1111 in `luna build`, L1050 in lint, and
   the editor gets its annotations (`library/@luna/build.lua`) for the build script alone through luna's
   plugin (`--build-script=<relative path>`, `OnSetText` rewrites the literal require).

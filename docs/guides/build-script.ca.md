@@ -60,7 +60,7 @@ El fitxer C exporta `luaopen_fast`, i el programa crida `require("fast")`. Un pr
 
 El compilador llegeix i escriu només el que l'script pot. `flags` accepta advertències (`-W`), optimització (`-O`), `-f`, `-m`, `-g`, `-D`, `-U` i `-std`; un flag que anomena un fitxer (`-o`, `-MF`, `-include`, `-I`, `@fitxer`) es refusa (`E1103`): fes servir `includes`, `defines` i `std`. Un header que una font inclou fora del projecte necessita `read:<camí>` (`E1102`).
 
-luna és un binari estàtic i no carrega objectes compartits, així que un mòdul natiu s'enllaça en un programa. `luna build` l'enllaça. `luna run` compila el projecte per a aquesta màquina en mode `debug` i executa aquest programa. `luna test` executa cada fitxer de prova dins de luna mateix: una prova que requereix un mòdul natiu rep l'error `E1108`. Prova el Lua que l'envolta, o executa el programa.
+luna és un binari estàtic i no carrega objectes compartits, així que un mòdul natiu s'enllaça en un programa. `luna build` l'enllaça. `luna run` compila el projecte per a aquesta màquina en mode `debug` i executa aquest programa. `luna test` fa el mateix amb cada fitxer de prova que requereix un mòdul natiu (directament o a través d'un mòdul de `src/`): compila aquest fitxer en un programa per a aquesta màquina en mode `debug` i l'executa amb el mateix informe, filtre, temps límit i snapshots. Els fitxers que no en requereixen cap s'executen dins de luna com sempre. Només els benchmarks (`--bench`) i els doctests no poden carregar un mòdul natiu (`E1108`).
 
 ## Executa eines i descarrega fonts
 

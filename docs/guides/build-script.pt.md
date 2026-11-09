@@ -60,7 +60,7 @@ O arquivo C exporta `luaopen_fast`, e o programa chama `require("fast")`. Um pro
 
 O compilador lê e escreve só o que o script pode. `flags` aceita avisos (`-W`), otimização (`-O`), `-f`, `-m`, `-g`, `-D`, `-U` e `-std`; uma flag que nomeia um arquivo (`-o`, `-MF`, `-include`, `-I`, `@arquivo`) é recusada (`E1103`): use `includes`, `defines` e `std`. Um header que uma fonte inclui fora do projeto precisa de `read:<caminho>` (`E1102`).
 
-O luna é um binário estático e não carrega objetos compartilhados, então um módulo nativo é linkado num programa. `luna build` o linka. `luna run` compila o projeto para esta máquina no modo `debug` e executa esse programa. `luna test` executa cada arquivo de teste dentro do próprio luna: um teste que requer um módulo nativo recebe o erro `E1108`. Teste o Lua ao redor dele, ou execute o programa.
+O luna é um binário estático e não carrega objetos compartilhados, então um módulo nativo é linkado num programa. `luna build` o linka. `luna run` compila o projeto para esta máquina no modo `debug` e executa esse programa. `luna test` faz o mesmo com cada arquivo de teste que requer um módulo nativo (diretamente ou por um módulo de `src/`): compila esse arquivo num programa para esta máquina no modo `debug` e o executa com o mesmo relatório, filtro, tempo limite e snapshots. Os arquivos que não requerem nenhum rodam dentro do luna como sempre. Só os benchmarks (`--bench`) e os doctests não podem carregar um módulo nativo (`E1108`).
 
 ## Execute ferramentas e baixe fontes
 
