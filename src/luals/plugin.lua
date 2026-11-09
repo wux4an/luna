@@ -86,8 +86,13 @@ end
 ---@diagnostic disable-next-line: lowercase-global
 function OnSetText(uri, text)
   if BUILD_SCRIPT and not uri:match("%.lt$") then
+    -- The workspace's script, exactly: another file with the same name
+    -- (tools/build.lua) is an ordinary file.
     local path = furi.decode(uri)
-    if path and path:sub(- #BUILD_SCRIPT - 1) == "/" .. BUILD_SCRIPT then
+    local found, workspace = pcall(require, "workspace")
+    local root_uri = found and workspace.getRootUri(uri)
+    local root = root_uri and furi.decode(root_uri)
+    if path and root and path == root:gsub("/$", "") .. "/" .. BUILD_SCRIPT then
       local edits, init = {}, 1
       while true do
         local first, last = text:find("[\"']@?std%.build[\"']", init)
