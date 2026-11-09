@@ -189,6 +189,37 @@ depends = ["gen", "fmt"]
       err = "tasks.a.depends: dependency cycle: a → b → c → a",
       code = "E1002",
     },
+    {
+      name = "a cycle that does not start at the first task by name",
+      toml = '[tasks.a]\nluna = ["fmt"]\n[tasks.b]\ndepends = ["c"]\n[tasks.c]\ndepends = ["d"]\n'
+        .. '[tasks.d]\ndepends = ["c"]\n',
+      err = "tasks.c.depends: dependency cycle: c → d → c",
+      code = "E1002",
+    },
+    {
+      name = "env with a NUL in a value",
+      toml = '[tasks.a]\nluna = ["fmt"]\nenv = { X = "a\\u0000b" }\n',
+      err = "tasks.a.env: names and values cannot contain a NUL character",
+      code = "E0603",
+    },
+    {
+      name = "env with a NUL in a name",
+      toml = '[tasks.a]\nluna = ["fmt"]\n[tasks.a.env]\n"A\\u0000B" = "x"\n',
+      err = "tasks.a.env: names and values cannot contain a NUL character",
+      code = "E0603",
+    },
+    {
+      name = "desc with a newline",
+      toml = '[tasks.a]\nluna = ["fmt"]\ndesc = "one\\ntwo"\n',
+      err = "tasks.a.desc: must be one line without control characters",
+      code = "E0603",
+    },
+    {
+      name = "desc with a terminal escape",
+      toml = '[tasks.a]\nluna = ["fmt"]\ndesc = "x\\u001b[31mred"\n',
+      err = "tasks.a.desc: must be one line without control characters",
+      code = "E0603",
+    },
     { name = "self cycle", toml = '[tasks.a]\ndepends = ["a"]\n', err = "dependency cycle: a → a", code = "E1002" },
   }, function(case)
     local result, err, code = validate(MINIMAL .. case.toml)

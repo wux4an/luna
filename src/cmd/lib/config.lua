@@ -288,6 +288,10 @@ local function check_task(raw)
     if raw[key] ~= nil then
       if type(raw[key]) ~= "string" then return nil, key, t("must be a string"), "E0603" end
       if key == "script" and not clean_path(raw[key]) then return nil, key, PATH_RULE, "E0606" end
+      -- One line of plain text: a listing prints it as it is, to a terminal.
+      if key == "desc" and raw[key]:find("[%c\127]") then
+        return nil, key, t("must be one line without control characters"), "E0603"
+      end
       task[key] = raw[key]
     end
   end
@@ -306,6 +310,9 @@ local function check_task(raw)
     for key, value in pairs(raw.env) do
       if type(key) ~= "string" or key == "" or key:find("=", 1, true) or type(value) ~= "string" then
         return nil, "env", t("must be a table of strings"), "E0603"
+      end
+      if key:find("\0", 1, true) or value:find("\0", 1, true) then
+        return nil, "env", t("names and values cannot contain a NUL character"), "E0603"
       end
       task.env[key] = value
     end
