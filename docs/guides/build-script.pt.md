@@ -58,11 +58,13 @@ build.native("fast", objects)
 
 O arquivo C exporta `luaopen_fast`, e o programa chama `require("fast")`. Um programa que não requer o módulo não o contém. Os objetos são guardados conforme o que o compilador lê, então uma segunda execução não compila nada.
 
+O compilador lê e escreve só o que o script pode. `flags` aceita avisos (`-W`), otimização (`-O`), `-f`, `-m`, `-g`, `-D`, `-U` e `-std`; uma flag que nomeia um arquivo (`-o`, `-MF`, `-include`, `-I`, `@arquivo`) é recusada (`E1103`): use `includes`, `defines` e `std`. Um header que uma fonte inclui fora do projeto precisa de `read:<caminho>` (`E1102`).
+
 O luna é um binário estático e não carrega objetos compartilhados, então um módulo nativo é linkado num programa. `luna build` o linka. `luna run` compila o projeto para esta máquina no modo `debug` e executa esse programa. `luna test` executa cada arquivo de teste dentro do próprio luna: um teste que requer um módulo nativo recebe o erro `E1108`. Teste o Lua ao redor dele, ou execute o programa.
 
 ## Execute ferramentas e baixe fontes
 
-`build.run` executa o próprio luna, um programa que o script compilou, ou um programa do host que você permite. Não usa shell. `build.executable` linka uma ferramenta, e `inputs` nomeia os arquivos que só a ferramenta lê:
+`build.run` executa o próprio luna, um programa que o script compilou, ou um programa do host. Cada um precisa da permissão `run`, abaixo. Não usa shell. `build.executable` linka uma ferramenta, e `inputs` nomeia os arquivos que só a ferramenta lê:
 
 ```lua ignore
 local build = require("@std.build")
@@ -93,7 +95,7 @@ O script roda num sandbox. Ele lê os arquivos do projeto e do luna, e escreve s
 | Permissão | Permite | Opção |
 |---|---|---|
 | `net` | `build.fetch` de uma URL `http` ou `https` | `--allow-net` |
-| `run:<nome>` | `build.run` desse programa do host | `--allow-run=<nome>` |
+| `run:<nome>` | `build.run` do luna (`run:luna`), de um programa que o script compilou (`run:<seu nome>`) ou de um programa do host | `--allow-run=<nome>` |
 | `env:<NOME>` | `build.env("NOME")` | `--allow-env=<NOME>` |
 | `read:<caminho>` | ler sob esse diretório | `--allow-read=<caminho>` |
 
@@ -106,7 +108,9 @@ allow = ["net", "run:docker"]
 
 Quando o script precisa de uma permissão que você não deu e o luna roda num terminal, o luna pergunta. `y` permite esse acesso para este comando, `n` o recusa, e `A` permite todos os acessos desse tipo para este comando. Nada é lembrado. Sem terminal, ou com `--no-prompt`, o acesso é recusado, e a mensagem nomeia a opção e a entrada de `allow` que o concedem (`E1102`).
 
-O sandbox é um sandbox da linguagem, não do sistema. Um programa do host que você permite roda com os seus direitos.
+O sandbox confina o próprio script Lua: ele lê os arquivos do projeto e do luna, e escrever fora de `build.out` é recusado (`E1103`). Um programa que você permite executar, o luna e os programas que o script compilou incluídos, roda com os seus direitos, fora do sandbox: com `run:luna` o script pode executar qualquer comando do luna, como `luna cc -o /qualquer/lugar`. Compilar com `build.cc` não precisa de permissão, e o compilador segue as regras do script.
+
+`allow` no `Luna.toml` de um projeto que você clona dá essas permissões sem perguntar. Leia `[build]` e `build.lua` antes de executar um projeto que não é seu.
 
 ## Compile sem programa Lua
 

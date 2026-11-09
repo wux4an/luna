@@ -365,7 +365,12 @@ args → target → resolve (bytecode + requires) → cached runtime.o + native 
 - The sandbox (`sandbox.lua`) is a whitelist environment, never a blacklist; refusals are E1103 (raised) or
   `nil, message, "permission"` (E1102) for what a permission grants (`net`, `run:<name>`, `env:<NAME>`,
   `read:<path>`; flags `--allow-*`, `-A`, `--no-prompt`; the y/n/A prompt only when stdin and stderr are
-  terminals). Nothing is remembered between commands.
+  terminals). Nothing is remembered between commands. The sandbox confines the Lua script itself: **running
+  any program** (`build.run` of `luna`, of a program the script built, or of a host one) needs `run:<name>`
+  and then runs with the user's rights, outside it; `build.cc`/`executable` need none but take only flags that
+  cannot read or write a file, and what the compiler reads (the `.d`) must pass the read rules.
+- The request file holds no environment: the command's variables reach the child as its own process
+  environment (`LUNA_BUILD_ENV_<NAME>`, taken at start), and `request.lua` is 0600 and removed after the run.
 - C (`compile.lua`): `luna cc`/`c++` as children, objects cached by the preprocessed text in
   `<cache>/build-cc/`, headers become inputs; `build.native` modules are linked only when the program
   requires them (`resolve.program` finds them, codegen registers `luaopen_<name>` in the natives table).
