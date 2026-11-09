@@ -15,7 +15,7 @@ L'script fa servir [`@std.build`], que només existeix a `build.lua`. Els exempl
 
 `luna build` executa l'script una vegada per cada target. `luna run` i `luna test` l'executen per a aquesta màquina, en mode `debug`.
 
-L'script s'executa de nou només quan ha canviat alguna cosa que va llegir: un fitxer llegit, els fitxers que inclou una font C, una variable d'entorn, un permís donat o refusat, el mateix `build.lua`, luna, el target, el mode o `[build]`. Si no, luna reutilitza els resultats. Un fitxer que només llegeix una eina, com un esquema, necessita `build.input("schema.sql")`.
+L'script s'executa de nou només quan ha canviat alguna cosa que va llegir: un fitxer llegit, els fitxers que inclou una font C, una variable d'entorn, un permís donat o refusat, el mateix `build.lua`, luna, el target, el mode, `SOURCE_DATE_EPOCH` o `[build]`. Si no, luna reutilitza els resultats. Un fitxer que només llegeix una eina, com un esquema, necessita `build.input("schema.sql")`.
 
 Per fer servir un altre fitxer, o cap, defineix `script` a `Luna.toml`:
 
@@ -58,9 +58,9 @@ build.native("fast", objects)
 
 El fitxer C exporta `luaopen_fast`, i el programa crida `require("fast")`. Un programa que no requereix el mòdul no el conté. Els objectes es guarden segons el que llegeix el compilador, així que una segona execució no compila res.
 
-El compilador llegeix i escriu només el que l'script pot. `flags` accepta advertències (`-W`), optimització (`-O`), `-f`, `-m`, `-g`, `-D`, `-U` i `-std`; un flag que anomena un fitxer (`-o`, `-MF`, `-include`, `-I`, `@fitxer`) es refusa (`E1103`): fes servir `includes`, `defines` i `std`. Un header que una font inclou fora del projecte necessita `read:<camí>` (`E1102`).
+El compilador segueix les regles de l'script. Escriu només a la memòria cau de luna, i un fitxer que llegeix (un header, un fitxer d'`#embed`, una font) fora del projecte necessita `read:<ruta>` (`E1102`). `flags` accepta només flags que no poden nomenar un fitxer: avisos (`-W<nom>`), optimització (`-O`), opcions de generació de codi de `-f` (`-fPIC`, `-fvisibility=hidden`, `-fno-strict-aliasing`…), `-m`, `-g`, `-D`, `-U` i `-std`. Qualsevol altre flag (`-o`, `-MF`, `-include`, `-I`, `@fitxer`, `-fproc-stat-report=…`) es rebutja (`E1103`): fes servir `includes`, `defines` i `std`. Una font pot preguntar amb `__has_include` si existeix un fitxer fora del projecte; no n'esbrina res més.
 
-luna és un binari estàtic i no carrega objectes compartits, així que un mòdul natiu s'enllaça en un programa. `luna build` l'enllaça. `luna run` compila el projecte per a aquesta màquina en mode `debug` i executa aquest programa. `luna test` fa el mateix amb cada fitxer de prova que requereix un mòdul natiu (directament o a través d'un mòdul de `src/`): compila aquest fitxer en un programa per a aquesta màquina en mode `debug` i l'executa amb el mateix informe, filtre, temps límit i snapshots. Els fitxers que no en requereixen cap s'executen dins de luna com sempre. Només els benchmarks (`--bench`) i els doctests no poden carregar un mòdul natiu (`E1108`).
+luna és un binari estàtic i no carrega objectes compartits, així que un mòdul natiu s'enllaça en un programa. `luna build` l'enllaça. `luna run` compila el projecte per a aquesta màquina en mode `debug` i executa aquest programa. `luna test` fa el mateix amb cada fitxer de prova que requereix un mòdul natiu (directament o a través d'un mòdul de `src/`): compila aquest fitxer en un programa per a aquesta màquina en mode `debug` i l'executa amb el mateix informe, filtre, temps límit i snapshots. Els fitxers que no en requereixen cap s'executen dins de luna com sempre. Només els benchmarks (`--bench`) i els doctests no poden carregar un mòdul natiu (`E1108`). Els `require` d'un fitxer de test es busquen quan es construeix el programa, com els busca `luna build`: un nom escrit com a cadena. Un `package.path` que el fitxer canvia, o un nom que calcula, no es segueix. Aquests programes s'enllacen d'un en un, fins i tot amb `-j`.
 
 ## Executa eines i descarrega fonts
 
@@ -75,7 +75,7 @@ local result = assert(build.run(gen, { "--table" }, { inputs = { "data.csv" } })
 build.module("table", "return " .. ("%q"):format(result.stdout))
 ```
 
-`build.fetch` descarrega un fitxer una vegada. Tu dones el SHA-256 del fitxer, i luna el comprova abans que res faci servir els bytes. Un fitxer amb un altre hash atura la compilació (`E1109`). El fitxer es guarda pel seu hash, així que una segona compilació no el descarrega una altra vegada:
+`build.fetch` descarrega un fitxer una vegada. Tu dones el SHA-256 del fitxer, i luna el comprova abans que res faci servir els bytes. Un fitxer amb un altre hash atura la compilació (`E1109`). El fitxer es guarda pel seu hash, així que una segona compilació no el descarrega una altra vegada. Un script llegeix només el que ha descarregat, no el que han descarregat altres projectes:
 
 ```lua ignore
 local build = require("@std.build")
@@ -90,7 +90,7 @@ build.native("lib", build.cc({ sources = { "c/glue.c" }, includes = { "c" } }))
 
 ## Dona permisos
 
-L'script corre en un sandbox. Llegeix els fitxers del projecte i de luna, i només escriu a `build.out`. Tota la resta és un permís, com a Deno:
+L'script corre en un sandbox. El seu codi llegeix els fitxers del projecte i de luna, i escriu només a `build.out`; luna escriu el que l'script demana (`build.module`, `build.file`, `build.install`) i la còpia de l'editor, mai a través d'un enllaç. Tota la resta és un permís, com a Deno:
 
 | Permís | Permet | Opció |
 |---|---|---|
@@ -129,15 +129,15 @@ local tool = build.executable({ name = "tool", objects = objects })
 build.install(tool, "bin/tool")
 ```
 
-`luna run` no té cap programa per executar en un projecte així (`E1110`).
+`luna run` no té cap programa per executar en un projecte així (`E1110`). `build.install` no escriu a través d'un enllaç: un `dist` que és un enllaç, o un directori de la destinació que ho és, es rebutja (`E1112`).
 
 ## Fes servir els mòduls generats a l'editor
 
-L'última execució també copia els mòduls i els fitxers a `.luna/build/` del projecte. `luna lint`, `luna doc` i `luna lsp` els llegeixen allà, així que `require("version")` té els seus tipus sense executar l'script. `luna init` afegeix `.luna/` a `.gitignore`. L'editor només ofereix `@std.build` a l'script de compilació.
+L'última execució també copia els mòduls i els fitxers a `.luna/build/` del projecte. `luna lint`, `luna doc` i `luna lsp` els llegeixen allà, així que `require("version")` té els seus tipus sense executar l'script. `luna init` afegeix `.luna/` a `.gitignore`. L'editor només ofereix `@std.build` a l'script de compilació. Amb diversos targets, guarda els mòduls de l'últim. No s'escriu a través d'un enllaç: si `.luna` és un enllaç, luna ho avisa (`W1102`) i ho deixa tal com està.
 
 ## Mantén la compilació reproduïble
 
-Les mateixes fonts donen el mateix binari, des de qualsevol directori. Els mòduls generats es diuen `@build/<nom>.lua`, i els objectes es compilen amb els prefix maps de luna. L'script no pot llegir el rellotge ni els números aleatoris: `os.time()` és `SOURCE_DATE_EPOCH`, o 0, i els números aleatoris són fixos.
+Les mateixes fonts donen el mateix binari, des de qualsevol directori. Els mòduls generats es diuen `@build/<nom>.lua`, i els objectes es compilen amb els prefix maps de luna. L'script no pot llegir el rellotge ni els nombres aleatoris: `os.time()` és `SOURCE_DATE_EPOCH`, o 0, i els nombres aleatoris són fixos. Les fonts C veuen el mateix: `__DATE__`, `__TIME__` i `__TIMESTAMP__` són aquesta data. `tostring` d'una taula o d'una funció mostra un número, no una adreça; l'ordre de `pairs` sobre claus que no són cadenes no és fix, així que no deixis que decideixi el que l'script genera.
 
 ## Què pot anar malament
 
