@@ -541,4 +541,10 @@ return {
   "build.install nu scrie printr-o legătură: {path} este una (sau nu este un director)",
   ["the module name {name} clashes with {other} in build.lua"] =
   "numele de modul {name} intră în conflict cu {other} în build.lua",
+  ["{call}: a source is a C or C++ file (.c, .cc, .cpp, .cxx), never assembly or a header: {path} (E1103)"] =
+  "{call}: o sursă este un fișier C sau C++ (.c, .cc, .cpp, .cxx), niciodată assembly sau un antet: {path} (E1103)",
+  ["{call}: the code of {path} has {directive}, which reads a file or makes other directives (E1103)"] =
+  "{call}: codul din {path} are {directive}, care citește un fișier sau creează alte directive (E1103)",
+  ["SOURCE_DATE_EPOCH is a whole number of seconds between 0 and {max}, not \"{value}\" (E1113)"] =
+  "SOURCE_DATE_EPOCH este un număr întreg de secunde între 0 și {max}, nu „{value}” (E1113)",
 }

@@ -101,7 +101,9 @@ function sandbox.new(request, host, build)
   local cwd = assert(fs.absolute("."))
   local realpath = fs.realpath
 
-  -- A path as the system names it: absolute, without . and ..
+  -- A path as a message names it: absolute, without . and .. (written out
+  -- by hand; where a link leads is not shown, and it is not used to open
+  -- anything: `canonical` is).
   local function absolute(path)
     local parts = {}
     for part in (path:sub(1, 1) == "/" and path or cwd .. "/" .. path):gmatch("[^/]+") do
@@ -118,29 +120,59 @@ function sandbox.new(request, host, build)
     end
   end
 
-  -- A path as the system names it, the links of its deepest existing part
-  -- resolved (so a link cannot lead out).
+  -- A path as the system names it, every link resolved. The system walks a
+  -- path from its start, and `link/..` is the parent of the link's TARGET,
+  -- not of the link: nothing may be taken out of the path (`x/..`) before
+  -- the links are followed. So the longest prefix of the path as written
+  -- that exists is resolved by the system (`realpath`), and what follows
+  -- it, which does not exist (no link can be in it), is joined
+  -- lexically: a `..` there pops the name before it.
   local function canonical(path)
-    local head, tail = absolute(path), {}
-    while head ~= "/" do
-      local real = realpath(head)
-      if real then
-        for i = #tail, 1, -1 do real = (real == "/" and "" or real) .. "/" .. tail[i] end
-        return real
-      end
-      tail[#tail + 1] = head:match("[^/]*$")
-      head = head:match("^(.*)/[^/]*$")
-      if head == "" then head = "/" end
+    local parts = {}
+    for part in (path:sub(1, 1) == "/" and path or cwd .. "/" .. path):gmatch("[^/]+") do
+      if part ~= "." then parts[#parts + 1] = part end
     end
-    for i = #tail, 1, -1 do head = (head == "/" and "" or head) .. "/" .. tail[i] end
-    return head
+    for count = #parts, 0, -1 do
+      local real = realpath("/" .. table.concat(parts, "/", 1, count))
+      if real then
+        local tail = {}
+        for index = count + 1, #parts do
+          if parts[index] ~= ".." then
+            tail[#tail + 1] = parts[index]
+          elseif #tail > 0 then
+            tail[#tail] = nil
+          else
+            real = real:match("^(.*)/[^/]*$")
+            if real == "" then real = "/" end
+          end
+        end
+        if #tail == 0 then return real end
+        return (real == "/" and "" or real) .. "/" .. table.concat(tail, "/")
+      end
+    end
+    return "/" .. table.concat(parts, "/")
+  end
+
+  -- What a path is called in an input of the script: as the script wrote it,
+  -- unless that has a `..` (the digest of `link/..` is read by the system,
+  -- and says the same as the file, but a name that does not hold links is
+  -- steadier).
+  local function key_of(path)
+    if ("/" .. path .. "/"):find("/%.%./") then return canonical(path) end
+    return absolute(path)
   end
 
   local root = realpath(request.root) or request.root
   -- build.out: the work directory of the run (modules and files are the
   -- driver's, made through build.module and build.file).
   local out = realpath(request.out .. "/work") or request.out .. "/work"
-  local readable = { root, out, request.prefix and (realpath(request.prefix) or request.prefix) or nil }
+  -- What the script reads without asking: the project, build.out, and the
+  -- files of luna's installation that a compiler reads (its headers and the
+  -- runtime's, never the rest of the prefix: it may be a checkout, or a home).
+  local readable = { root, out }
+  for _, dir in ipairs({ "/lib/luna", "/lib/clang" }) do
+    if request.prefix then readable[#readable + 1] = realpath(request.prefix .. dir) or request.prefix .. dir end
+  end
   -- The fetch cache is shared by every project: the script reads the entries
   -- it fetched (by hash), not the others' (host.fetched, tools.fetch).
   local fetched = canonical(request.cache .. "/fetch")
@@ -186,7 +218,7 @@ function sandbox.new(request, host, build)
       local real = canonical(path)
       local allowed, message = read_check(real, "fs." .. name .. "()", absolute(path))
       if not allowed then return nil, message, "permission" end
-      host.record(kind, absolute(path))
+      host.record(kind, key_of(path))
       return fs[name](path, ...)
     end
   end
@@ -227,13 +259,21 @@ function sandbox.new(request, host, build)
   local random = generator()
   local epoch = tonumber(request.env.SOURCE_DATE_EPOCH) or 0
 
+  -- `string` is the strings' method table: what the script adds to it
+  -- (`function string.shout(s) … end`) is a method of every string. The
+  -- names luna's own code calls on strings (`find`, `sub`, `gsub`…) stay
+  -- the real ones for strings: the script's table has its own copy of them,
+  -- which it may replace, and the methods are private to the process.
   local lib_string = copy(string)
   lib_string.dump = function() return not_available("string.dump") end
-  -- `("").dump` is the real string table's: strings get a private copy
-  -- (the script cannot reach it, so it cannot change what luna's code
-  -- calls on a string) with the same refusal.
   local methods = copy(string)
   methods.dump = lib_string.dump
+  setmetatable(lib_string, {
+    __index = methods,
+    __newindex = function(_, name, value)
+      if methods[name] == nil then methods[name] = value end
+    end,
+  })
   real_getmetatable("").__index = methods
 
   -- tostring and print of a table, function or file give a counter, not an
@@ -296,7 +336,7 @@ function sandbox.new(request, host, build)
   setmetatable(lib_os, {
     __index = function(_, name)
       if name == "getenv" then return not_available("os.getenv", t("use build.env(name)")) end
-      return not_available("os." .. tostring(name))
+      return not_available("os." .. permissions.show(name))
     end,
   })
 
@@ -310,7 +350,7 @@ function sandbox.new(request, host, build)
     else
       local allowed, message = read_check(real, "io.open()", absolute(path))
       if not allowed then return nil, message, 13 end
-      host.record("file", absolute(path))
+      host.record("file", key_of(path))
     end
     return real_io.open(path, mode)
   end
@@ -328,7 +368,7 @@ function sandbox.new(request, host, build)
       return real_io.lines(path)
     end,
   }
-  setmetatable(lib_io, { __index = function(_, name) return not_available("io." .. tostring(name)) end })
+  setmetatable(lib_io, { __index = function(_, name) return not_available("io." .. permissions.show(name)) end })
 
   -- Only text compiles: Lua 5.1's bytecode is not checked by the VM.
   local function compile(text, name, env)

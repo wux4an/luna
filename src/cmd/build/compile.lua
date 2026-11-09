@@ -7,6 +7,7 @@
 local fs = require("@std.fs")
 local process = require("@std.process")
 local runtime = require("luna.cmd.build.runtime")
+local specs = require("luna.cmd.build.spec")
 local t = require("luna.cmd.lib.i18n")
 local internal = require("luna.internal")
 
@@ -79,14 +80,16 @@ for _, word in ipairs({ "-g", "-gline-tables-only", "-gline-directives-only", "-
   G_WORDS[word] = true
 end
 
--- Make's rule for a source: "target: dep dep \" lines -> the deps. A space
--- in a name is `\ `, a `#` is `\#` and a `$` is `$$`.
+-- Make's rule for a source: "target: dep dep \" lines -> the deps. The target
+-- is the one luna gave with -MT (a word with no colon or space), so the
+-- first ": " ends it. A space in a name is `\ `, a `#` is `\#` and a `$` is `$$`.
+local TARGET = "luna-target"
 local function dependencies(text)
   text = text:gsub("\\\n", " ")
-  local colon = text:find(":", 1, true)
+  local start = text:find(TARGET .. ":", 1, true)
   local deps = {}
-  if not colon then return deps end
-  local current, i, rest = nil, 1, text:sub(colon + 1)
+  if start ~= 1 then return deps end
+  local current, i, rest = nil, 1, text:sub(#TARGET + 2)
   while i <= #rest do
     local char = rest:sub(i, i)
     if char:match("%s") then
@@ -144,6 +147,89 @@ local function is_cxx(source)
   return source:match("%.cc$") or source:match("%.cpp$") or source:match("%.cxx$") or source:match("%.C$")
 end
 
+-- A source is C or C++: an assembly source (or a header, or anything the
+-- driver would take for one) reads files with .include and .incbin.
+local function is_source(source)
+  return source:match("%.c$") ~= nil or is_cxx(source) ~= nil
+end
+
+-- Directives of the assembler that read a file, or make other directives (a
+-- macro or a repetition can spell `.incbin` from pieces). The assembler
+-- reads inline assembly after the compiler, and a file it includes is not in
+-- the dependency list (-MD), so a source is refused when its preprocessed
+-- text, the way C reads it, has one of them at the start of a statement. The
+-- text is looked at as text, not as tokens: every escape is decoded
+-- (`"\\056incbin"`, `"\\x2e"`), adjacent string literals are joined
+-- (`".inc" "bin"`) and the case is dropped, and whatever stands before the
+-- directive (a quote, a parenthesis, a line break, a colon, `;`, a blank, the
+-- end of a comment) makes it one; a different reading of the quotes cannot
+-- hide it. Not refused: `x.include` (a member), `.include = 1` (a field of
+-- an initializer). Refused though harmless: a string that holds `.include`
+-- after a blank.
+local ASM_DIRECTIVES = { ".incbin", ".include", ".macro", ".altmacro", ".rept", ".rep", ".irp", ".irpc" }
+local C_ESCAPES = {
+  n = "\n", t = "\t", r = "\r", a = "\a", b = "\b", f = "\f", v = "\v", e = "\27",
+}
+
+---The text of a C source with its escapes decoded and its adjacent string
+---literals joined: what the compiler passes on as inline assembly, and a
+---little more.
+---@param text string the preprocessed source
+---@return string
+local function decoded(text)
+  -- the line markers (# 12 "file.c" 1) the preprocessor puts between tokens
+  text = ("\n" .. text):gsub('\n# %d+ "[^"\n]*"[^\n]*', "")
+  text = text:gsub("\\\r?\n", "")
+  for _, junction in ipairs({ '"%s*"', '"%s*u8"', '"%s*[uUL]"' }) do text = text:gsub(junction, "") end
+  local out, i = {}, 1
+  while true do
+    local at = text:find("\\", i, true)
+    if not at then
+      out[#out + 1] = text:sub(i)
+      break
+    end
+    out[#out + 1] = text:sub(i, at - 1)
+    local char = text:sub(at + 1, at + 1)
+    local octal = text:match("^[0-7][0-7]?[0-7]?", at + 1)
+    local hex = char == "x" and text:match("^%x+", at + 2)
+    local count = (char == "u" and 4) or (char == "U" and 8) or nil
+    local code = count and text:match("^" .. ("%x"):rep(count), at + 2)
+    if octal then
+      out[#out + 1] = string.char(tonumber(octal, 8) % 256)
+      i = at + 1 + #octal
+    elseif hex then
+      out[#out + 1] = string.char(tonumber(hex:sub(-2), 16))
+      i = at + 2 + #hex
+    elseif code then
+      local point = tonumber(code, 16)
+      out[#out + 1] = point < 128 and string.char(point) or "?"
+      i = at + 2 + count
+    else
+      out[#out + 1] = C_ESCAPES[char] or char
+      i = at + 2
+    end
+  end
+  return table.concat(out)
+end
+
+---The directive of a preprocessed source that may read a file, if any.
+---@param text string
+---@return string? directive
+local function assembler_reads(text)
+  text = decoded(text):lower()
+  for _, name in ipairs(ASM_DIRECTIVES) do
+    local from = 1
+    while true do
+      local at = text:find(name, from, true)
+      if not at then break end
+      local before = at == 1 and "\n" or text:sub(at - 1, at - 1)
+      local after = text:match("^%s*(.)", at + #name)
+      if before:match("[%s;:/\"({]") and after ~= "=" then return name end
+      from = at + 1
+    end
+  end
+end
+
 ---The calls of `build.cc` and its companions for one run.
 ---@param request table the request of the run (luna.cmd.build.script)
 ---@param host {where: fun(): string, record: fun(kind: string, key: string), permissions: table, names: table, natives: table[]}
@@ -164,9 +250,8 @@ function compile.new(request, host)
   local function strings(call, spec, field, required)
     local list = spec[field]
     if list == nil and not required then return {} end
-    if type(list) ~= "table" then wrong(t("{call}: {field} is a list of strings", { call = call, field = field })) end
-    for _, item in ipairs(list) do
-      if type(item) ~= "string" then wrong(t("{call}: {field} is a list of strings", { call = call, field = field })) end
+    if type(list) ~= "table" or list == specs.INVALID then
+      wrong(t("{call}: {field} is a list of strings", { call = call, field = field }))
     end
     return list
   end
@@ -262,8 +347,11 @@ function compile.new(request, host)
   ---Compiles C and C++ sources for the target (or the host); returns the objects.
   ---@param spec table
   ---@return string[] objects
-  function api.cc(spec)
-    if type(spec) ~= "table" then wrong(t("build.cc needs a table, as { sources = { \"c/a.c\" } }")) end
+  function api.cc(input)
+    local spec = specs.take(input, {
+      sources = "list", includes = "list", defines = "list", flags = "list", std = "scalar", host = "scalar",
+    })
+    if not spec then wrong(t("build.cc needs a table, as { sources = { \"c/a.c\" } }")) end
     local sources = strings("build.cc", spec, "sources", true)
     if #sources == 0 then wrong(t("build.cc needs a table, as { sources = { \"c/a.c\" } }")) end
     local child = require("luna.cmd.build.child")
@@ -281,7 +369,7 @@ function compile.new(request, host)
     end
     for _, define in ipairs(strings("build.cc", spec, "defines")) do
       if not define:match("^[%a_][%w_]*$") and not define:match("^[%a_][%w_]*=") then
-        wrong(t("invalid define '{define}'", { define = define }))
+        wrong(t("invalid define '{define}'", { define = require("luna.cmd.build.permissions").show(define) }))
       end
       args[#args + 1] = "-D" .. define
     end
@@ -302,15 +390,25 @@ function compile.new(request, host)
     for i, source in ipairs(sources) do
       local ok, problem = child.valid_path(source)
       if not ok then wrong(problem) end
-      if not fs.is_file(request.root .. "/" .. source) then
-        wrong(t("no such source: {path}", { path = source }))
+      if not is_source(source) then
+        refused("E1103",
+          t("{call}: a source is a C or C++ file (.c, .cc, .cpp, .cxx), never assembly or a header: {path} (E1103)",
+            { call = "build.cc", path = require("luna.cmd.build.permissions").show(source) }))
       end
+      if not fs.is_file(request.root .. "/" .. source) then
+        wrong(t("no such source: {path}", { path = require("luna.cmd.build.permissions").show(source) }))
+      end
+      -- A source named -x.c is a file, not a flag (the driver passes `--` on
+      -- to nobody: cc1 would read it as a flag), so it is written ./-x.c.
+      local argument = source:sub(1, 1) == "-" and "./" .. source or source
       cxx[i] = is_cxx(source) and true or false
       local command = cxx[i] and "c++" or "cc"
       local job = { command }
       for _, word in ipairs(args) do job[#job + 1] = word end
       lists.pre[i] = { unpack(job) }
-      for _, word in ipairs({ "-E", "-MD", "-MF", ("%s/%d.d"):format(tmp, i), "-o", ("%s/%d.i"):format(tmp, i), source }) do
+      for _, word in ipairs({
+        "-E", "-MD", "-MF", ("%s/%d.d"):format(tmp, i), "-MT", TARGET, "-o", ("%s/%d.i"):format(tmp, i), argument,
+      }) do
         table.insert(lists.pre[i], word)
       end
       lists.final[i] = job
@@ -338,16 +436,29 @@ function compile.new(request, host)
           host.record("file", absolute)
         end
       end
+      local text = fs.read(("%s/%d.i"):format(tmp, i)) or ""
+      local directive = assembler_reads(text)
+      if directive then
+        refused("E1103",
+          t("{call}: the code of {path} has {directive}, which reads a file or makes other directives (E1103)",
+            { call = "build.cc", path = require("luna.cmd.build.permissions").show(source), directive = directive }))
+      end
       local key = internal.sha256(table.concat({
         "luna-cc-1", exe_id, triple, fs.read(bundle .. "/luna.cfg") or "", fs.read(bundle .. "/.packages") or "",
-        table.concat(lists.final[i], " "), fs.read(("%s/%d.i"):format(tmp, i)) or "",
+        table.concat(lists.final[i], " "), text,
       }, "\0")):sub(1, 32)
       keys[i] = key
       objects[i] = ("%s/%s.o"):format(cache, key)
       if not fs.exists(objects[i]) then
-        local job = lists.final[i]
-        for _, word in ipairs({ "-c", source, "-o", ("%s/%d.o"):format(tmp, i) }) do job[#job + 1] = word end
-        missing[#missing + 1] = { i = i, job = job }
+        local function with(words)
+          local job = { unpack(lists.final[i]) }
+          for _, word in ipairs(words) do job[#job + 1] = word end
+          return job
+        end
+        missing[#missing + 1] = {
+          i = i,
+          job = with({ "-c", "-o", ("%s/%d.o"):format(tmp, i), source:sub(1, 1) == "-" and "./" .. source or source }),
+        }
       end
     end
     local compiles = {}
@@ -366,19 +477,20 @@ function compile.new(request, host)
   end
 
   -- The objects of a call, which must be ones this script built.
-  local function built(call, objects)
-    if type(objects) ~= "table" then
+  local function built(call, input)
+    local objects = specs.list(input)
+    if not objects then
       wrong(t("{call}: objects is a list of what build.cc or build.archive returned",
         { call = call }))
     end
     local cxx = false
     for _, object in ipairs(objects) do
-      if type(object) ~= "string" or not made[object] then
+      if not made[object] then
         wrong(t("{call}: objects is a list of what build.cc or build.archive returned", { call = call }))
       end
       cxx = cxx or made[object].cxx
     end
-    return cxx
+    return cxx, objects
   end
 
   local function plain_name(call, name)
@@ -391,9 +503,9 @@ function compile.new(request, host)
   ---@param name string
   ---@param objects string[]
   ---@return string path
-  function api.archive(name, objects)
+  function api.archive(name, input)
     plain_name("build.archive", name)
-    local cxx = built("build.archive", objects)
+    local cxx, objects = built("build.archive", input)
     local out = ("%s/work/lib%s.a"):format(request.out, name)
     fs.remove(out)
     local job = { "ar", "rcsD", out }
@@ -408,10 +520,10 @@ function compile.new(request, host)
   ---Declares the native module `name` the program may require.
   ---@param name string
   ---@param objects string[]
-  function api.native(name, objects)
+  function api.native(name, input)
     local ok, problem = require("luna.cmd.build.child").valid_module(name)
     if not ok then wrong(problem) end
-    local cxx = built("build.native", objects)
+    local cxx, objects = built("build.native", input)
     -- luaopen_<name> is the same for `a.b` and `a_b`, and a Lua library of
     -- the runtime has its name: both would be one module.
     local symbol = name:gsub("%.", "_")
@@ -442,17 +554,19 @@ function compile.new(request, host)
   ---Links an executable in build.out.
   ---@param spec table
   ---@return string path
-  function api.executable(spec)
-    if type(spec) ~= "table" then wrong(t("build.executable needs a table, as { name = \"tool\", objects = objects }")) end
+  function api.executable(input)
+    local spec = specs.take(input,
+      { name = "scalar", objects = "list", libraries = "list", flags = "list", host = "scalar" })
+    if not spec then wrong(t("build.executable needs a table, as { name = \"tool\", objects = objects }")) end
     plain_name("build.executable", spec.name)
-    local cxx = built("build.executable", spec.objects)
+    local cxx, objects = built("build.executable", spec.objects)
     local triple = triple_of(spec)
     local out = ("%s/work/%s"):format(request.out, spec.name)
     fs.remove(out)
     local job = { cxx and "c++" or "cc" }
     for _, word in ipairs(object_flags(triple)) do job[#job + 1] = word end
     for _, word in ipairs(runtime.CFLAGS[request.mode]) do job[#job + 1] = word end
-    for _, object in ipairs(spec.objects) do job[#job + 1] = object end
+    for _, object in ipairs(objects) do job[#job + 1] = object end
     for _, library in ipairs(strings("build.executable", spec, "libraries")) do
       if not library:match("^[%w_.+-]+$") then
         refused("E1103", t("{call}: a library is a name, as m or pthread (E1103)", { call = "build.executable" }))

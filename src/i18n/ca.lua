@@ -542,4 +542,10 @@ return {
   ["build.install does not write through a link: {path} is one (or not a directory)"] =
   "build.install no escriu a través d'un enllaç: {path} ho és (o no és un directori)",
   ["the module name {name} clashes with {other} in build.lua"] = "el nom de mòdul {name} xoca amb {other} a build.lua",
+  ["{call}: a source is a C or C++ file (.c, .cc, .cpp, .cxx), never assembly or a header: {path} (E1103)"] =
+  "{call}: una font és un fitxer C o C++ (.c, .cc, .cpp, .cxx), mai assemblador ni una capçalera: {path} (E1103)",
+  ["{call}: the code of {path} has {directive}, which reads a file or makes other directives (E1103)"] =
+  "{call}: el codi de {path} té {directive}, que llegeix un fitxer o crea altres directives (E1103)",
+  ["SOURCE_DATE_EPOCH is a whole number of seconds between 0 and {max}, not \"{value}\" (E1113)"] =
+  "SOURCE_DATE_EPOCH és un nombre enter de segons entre 0 i {max}, no \"{value}\" (E1113)",
 }
