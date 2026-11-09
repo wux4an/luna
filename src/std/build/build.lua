@@ -31,6 +31,8 @@
 -- - [`jobs`]
 --
 -- ## What the script does
+-- - [`env`]
+-- - [`input`]
 -- - [`warn`]
 -- - [`fail`]
 
@@ -176,6 +178,45 @@ end
 ---@param content string the file's content
 function build.file(path, content)
   host.file(path, content)
+end
+
+--- Returns the value of an environment variable, or `nil` if it is not set.
+---
+--- The script starts with an empty environment: this reads the variables
+--- of the command that runs the build. The variable becomes an input of the
+--- script, so a change of its value runs the script again.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local flavor = build.env("FLAVOR") or "plain"
+--- build.module("flavor", ("return %q"):format(flavor))
+--- ```
+---@param name string the variable's name
+---@return string? value the value, or `nil` if the variable is not set
+function build.env(name)
+  return host.env(name)
+end
+
+--- Declares a file that only a tool reads, as an input of the script.
+---
+--- A change of what the script reads through `@std.fs` runs the script
+--- again on its own. A file that only a program reads, such as a schema a
+--- generator takes, needs this.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- build.input("schema.sql")
+--- ```
+---
+--- # Raises
+---
+--- Raises if `path` is not a string or is a directory. A file that does not
+--- exist is an input too: creating it runs the script again.
+---@param path string the file, relative to the project's root
+function build.input(path)
+  host.input(path)
 end
 
 --- Reports a problem and goes on.

@@ -5,6 +5,7 @@
 local env = require("@std.env")
 local fs = require("@std.fs")
 local process = require("@std.process")
+local inputs = require("luna.cmd.build.inputs")
 local results = require("luna.cmd.build.results")
 local runtime = require("luna.cmd.build.runtime")
 local t = require("luna.cmd.lib.i18n")
@@ -14,6 +15,9 @@ local internal = require("luna.internal")
 local script = {}
 
 script.DEFAULT = "build.lua"
+
+-- The format of results.lua: another one is rerun, never read.
+local RESULTS_VERSION = 1
 
 ---The project's build script: `[build] script`, or build.lua when it
 ---exists; nil when the project has none (`script = false`, or no file).
@@ -89,6 +93,34 @@ local function editor_copy(project, run)
   end
 end
 
+---Whether the results of an earlier run can be used again: it worked, for
+---this luna, target, mode and [build], every file it generated is there and
+---every input it read is what it was.
+---@param run table? the earlier results
+---@param context {luna: string, target: string, mode: string, config: string, root: string, env: table<string, string>}
+---@return boolean current
+---@return string? reason what changed
+function script.current(run, context)
+  if type(run) ~= "table" then return false, "no results" end
+  if run.version ~= RESULTS_VERSION then return false, "version" end
+  if not run.ok then return false, "failed" end
+  for _, key in ipairs({ "luna", "target", "mode", "config" }) do
+    if run[key] ~= context[key] then return false, key end
+  end
+  for _, module in ipairs(run.modules or {}) do
+    if not fs.is_file(module.file) then return false, module.file end
+  end
+  for _, path in ipairs(run.file_paths or {}) do
+    if not fs.is_file(run.files .. "/" .. path) then return false, path end
+  end
+  for _, input in ipairs(run.inputs or {}) do
+    if inputs.digest(input[1], input[2], context.root, context.env) ~= input[3] then
+      return false, input[1] .. ": " .. input[2]
+    end
+  end
+  return true
+end
+
 ---Runs the project's build script for a target and a mode, when it has one,
 ---and ends the command with its error when it fails.
 ---@param project table the loaded Luna.toml
@@ -106,7 +138,12 @@ function script.run(project, options)
   local ok, mkdir_err = fs.mkdir(dir .. "/out", { parents = true })
   if not ok then ui.fail("build", mkdir_err, "E0001") end
 
+  local exe = fs.stat(internal.self_exe())
   local request = {
+    version = RESULTS_VERSION,
+    -- What a rerun depends on besides the inputs the script read.
+    luna = exe and ("%d:%d"):format(exe.size, exe.mtime) or "?",
+    config = internal.sha256(results.encode({ build = project.build, package = project.package })),
     root = project.root,
     script = path:sub(#project.root + 2),
     out = dir .. "/out",
@@ -119,6 +156,21 @@ function script.run(project, options)
     env = env.all(),
     allow = project.build.allow,
   }
+  local current = script.current(results.load(request.results), {
+    luna = request.luna,
+    target = request.target.triple,
+    mode = request.mode,
+    config = request.config,
+    root = project.root,
+    env = request.env,
+  })
+  if current then
+    local run = results.load(request.results)
+    run.out, run.results = dir .. "/out", request.results
+    check_clashes(project, run)
+    editor_copy(project, run)
+    return run
+  end
   local saved, save_err = results.save(dir .. "/request.lua", request)
   if not saved then ui.fail("build", save_err, "E0001") end
   fs.remove(request.results)
