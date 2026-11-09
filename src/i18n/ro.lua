@@ -438,6 +438,8 @@ return {
   ["{path}: nothing to document (a module is what its file returns)"] =
   "{path}: nimic de documentat (un modul este ce întoarce fișierul său)",
   ["{tool} is run by the backend, before the command line"] = "{tool} e rulat de backend, înainte de linia de comandă",
+  ["task {name} is already running: {path}"] = "sarcina {name} rulează deja: {path}",
+  ["arguments after -- need a task that runs something, not a group"] =
   "argumentele de după -- cer o sarcină care rulează ceva, nu un grup",
   ["must be one line without control characters"] = "trebuie să fie o singură linie, fără caractere de control",
   ["names and values cannot contain a NUL character"] = "numele și valorile nu pot conține un caracter NUL",

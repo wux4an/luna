@@ -446,6 +446,8 @@ return {
   "{path}: nada que documentar (un módulo es lo que su archivo devuelve)",
   ["{tool} is run by the backend, before the command line"] =
   "{tool} lo ejecuta el backend, antes de la línea de comandos",
+  ["task {name} is already running: {path}"] = "la tarea {name} ya se está ejecutando: {path}",
+  ["arguments after -- need a task that runs something, not a group"] =
   "los argumentos tras -- necesitan una tarea que ejecute algo, no un grupo",
   ["must be one line without control characters"] = "debe ser una sola línea sin caracteres de control",
   ["names and values cannot contain a NUL character"] = "nombres y valores no pueden llevar un carácter NUL",

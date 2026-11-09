@@ -60,6 +60,12 @@ return cli.command("task [names]...", t("Run the project's tasks (the [tasks] of
         names[#names + 1] = word
       end
     end
+    -- A name given twice is one task.
+    local seen, unique = {}, {}
+    for _, name in ipairs(names) do
+      if not seen[name] then seen[name], unique[#unique + 1] = true, name end
+    end
+    names = unique
     if dashes and #names ~= 1 then
       ctx:usage_error({ kind = "conflict" }, t("arguments after -- need exactly one task name"))
     end
@@ -73,6 +79,17 @@ return cli.command("task [names]...", t("Run the project's tasks (the [tasks] of
     if dry_run then
       for _, name in ipairs(order) do io.stdout:write(name, "\n") end
       return 0
+    end
+    -- A task that starts `luna task` again must not come back to a running one.
+    local path = runner.recursion(order)
+    if path then
+      ui.fail("task",
+        t("task {name} is already running: {path}", { name = path[#path], path = table.concat(path, " → ") }),
+        "E1002")
+    end
+    local task = project.tasks[names[1]]
+    if #args > 0 and not task.script and not task.luna then
+      ctx:usage_error({ kind = "conflict" }, t("arguments after -- need a task that runs something, not a group"))
     end
     for _, name in ipairs(order) do
       -- The arguments are the named task's, never its depends'.
