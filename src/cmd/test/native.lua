@@ -25,20 +25,30 @@ local function driver_file()
 end
 
 -- The programs of this run live in a directory of their own in luna's
--- cache, named after the process: it is removed when the run ends, when the
--- build of one fails and, if the run was killed, by the next run (its process
--- is gone).
+-- cache, named after the process and a random number: it is removed when
+-- the run ends and when the build of one fails. If the run was killed, a
+-- later run removes what is old: a directory that has not been touched for a
+-- day (a run touches its own with each program it builds). A process id says
+-- nothing about another process namespace or a reused number, so no id is
+-- looked up.
+local STALE = 86400
 local directory, made = nil, 0
 local function programs()
-  if directory then return directory end
-  local base = assert(require("luna.cmd.build.runtime").cache_dir()) .. "/test"
-  assert(fs.mkdir(base, { parents = true }))
-  for _, name in ipairs(fs.list(base) or {}) do
-    local pid = name:match("^bin%-(%d+)$")
-    if pid and not fs.exists("/proc/" .. pid) then fs.remove(base .. "/" .. name, { recursive = true }) end
+  if not directory then
+    local base = assert(require("luna.cmd.build.runtime").cache_dir()) .. "/test"
+    assert(fs.mkdir(base, { parents = true }))
+    local now = require("@std.time").now()
+    for _, name in ipairs(fs.list(base) or {}) do
+      local info = name:match("^bin%-%d+") and fs.lstat(base .. "/" .. name)
+      if info and info.type == "dir" and now - info.mtime > STALE then
+        fs.remove(base .. "/" .. name, { recursive = true })
+      end
+    end
+    directory = ("%s/bin-%d-%s"):format(base, internal.pid(), require("@std.encoding").hex.encode(
+      require("@std.random").bytes(6)))
   end
-  directory = ("%s/bin-%d"):format(base, internal.pid())
   assert(fs.mkdir(directory, { parents = true }))
+  assert(fs.touch(directory))
   return directory
 end
 

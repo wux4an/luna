@@ -151,11 +151,18 @@ local function build(options)
             { path = from_cwd(link) }), "E1112")
         end
         local made, make_err = fs.mkdir(directory(destination), { parents = true })
-        local temporary = ("%s.luna-%d"):format(destination, internal.pid())
+        -- The copy is made in a file luna creates (a name nobody can guess,
+        -- made only if it is new, so a link there is never written through)
+        -- and takes the place of the destination, a link or not.
+        local temporary
+        if made then
+          temporary, make_err = fs.temp_file({ dir = directory(destination) .. "/", prefix = ".luna-install-" })
+          made = temporary ~= nil
+        end
         if made then made, make_err = fs.copy(install.source, temporary, { overwrite = true, preserve = true }) end
         if made then made, make_err = fs.rename(temporary, destination) end
         if not made then
-          fs.remove(temporary)
+          if temporary then fs.remove(temporary) end
           fail(make_err, "E0001")
         end
       end
