@@ -220,6 +220,24 @@ depends = ["gen", "fmt"]
       err = "tasks.a.desc: must be one line without control characters",
       code = "E0603",
     },
+    {
+      name = "desc with a C1 control (a CSI on some terminals)",
+      toml = '[tasks.a]\nluna = ["fmt"]\ndesc = "x\\u009b31mred"\n',
+      err = "tasks.a.desc: must be one line without control characters",
+      code = "E0603",
+    },
+    {
+      name = "desc with a bidi override",
+      toml = '[tasks.a]\nluna = ["fmt"]\ndesc = "build \\u202eskcab"\n',
+      err = "tasks.a.desc: must be one line without control characters",
+      code = "E0603",
+    },
+    {
+      name = "desc with a bidi isolate",
+      toml = '[tasks.a]\nluna = ["fmt"]\ndesc = "build \\u2066x"\n',
+      err = "tasks.a.desc: must be one line without control characters",
+      code = "E0603",
+    },
     { name = "self cycle", toml = '[tasks.a]\ndepends = ["a"]\n', err = "dependency cycle: a → a", code = "E1002" },
   }, function(case)
     local result, err, code = validate(MINIMAL .. case.toml)

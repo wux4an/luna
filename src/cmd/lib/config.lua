@@ -227,6 +227,13 @@ local function code_of(err)
   return "E0603"
 end
 
+-- Control characters (ASCII, C1: U+0080–U+009F) and the bidi overrides and isolates
+-- (U+202A–U+202E, U+2066–U+2069) that a terminal would act on or a reader be misled by.
+local function unsafe_text(text)
+  return text:find("[%c\127]") ~= nil or text:find("\194[\128-\159]") ~= nil
+    or text:find("\226\128[\170-\174]") ~= nil or text:find("\226\129[\166-\169]") ~= nil
+end
+
 -- `[tasks.<name>]` (internals/specs/luna-task.md): a name, then keys. Not in
 -- SCHEMA: the names are the user's, and a task refers to the others.
 local TASK_KEYS = { "desc", "script", "luna", "depends", "env" }
@@ -289,7 +296,8 @@ local function check_task(raw)
       if type(raw[key]) ~= "string" then return nil, key, t("must be a string"), "E0603" end
       if key == "script" and not clean_path(raw[key]) then return nil, key, PATH_RULE, "E0606" end
       -- One line of plain text: a listing prints it as it is, to a terminal.
-      if key == "desc" and raw[key]:find("[%c\127]") then
+      -- (also the C1 controls, U+0080–U+009F, and the bidi overrides and isolates, in UTF-8)
+      if key == "desc" and unsafe_text(raw[key]) then
         return nil, key, t("must be one line without control characters"), "E0603"
       end
       task[key] = raw[key]

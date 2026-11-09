@@ -241,6 +241,40 @@ test("a task that starts itself, or a circle through luna task, is refused with 
   test.ok(mutual.stderr:find("error[E1002]: task a is already running: a → b → a", 1, true), mutual.stderr)
 end)
 
+test("the path of a circle starts at the step that was asked for (a → b → a through depends)", function()
+  local dir = project({
+    ["Luna.toml"] = MINIMAL .. '[tasks.a]\nluna = ["task", "b"]\n[tasks.b]\ndepends = ["a"]\n'
+      .. '[tasks.c]\ndepends = ["b"]\n',
+  })
+  local direct, deeper = task({ "b" }, dir), task({ "c" }, dir)
+  fs.remove(dir, { recursive = true })
+  test.eq(direct.code, 1)
+  test.ok(direct.stderr:find("error[E1002]: task a is already running: a → b → a", 1, true), direct.stderr)
+  test.ok(deeper.stderr:find("error[E1002]: task a is already running: a → b → a", 1, true), deeper.stderr)
+end)
+
+test("a task of another project with the same name is not a circle", function()
+  local other = project({
+    ["Luna.toml"] = MINIMAL .. '[tasks.cross]\nscript = "ok.lua"\n',
+    ["ok.lua"] = 'print("other ran")',
+  })
+  local dir = project({
+    ["Luna.toml"] = MINIMAL .. '[tasks.cross]\nscript = "cross.lua"\n',
+    ["cross.lua"] = 'local r = assert(require("@std.process").run({require("@std.env").executable(), "task", "cross"},'
+      ..
+      " {cwd = " ..
+      ("%q"):format(other) .. ', env = {LUNA_LANG = "en", LUNA_TASK_STACK = os.getenv("LUNA_TASK_STACK")}}))\n'
+      .. "io.write(r.stdout, r.stderr) os.exit(r.code)",
+  })
+  local r = task({ "cross" }, dir)
+  fs.remove(dir, { recursive = true })
+  fs.remove(other, { recursive = true })
+  test.eq(r.code, 0, r.stderr)
+  test.ok(r.stderr:find("▸ cross", 1, true), r.stderr)
+  test.ok(not r.stdout:find("E1002", 1, true), r.stdout)
+  test.ok(r.stdout:find("other ran", 1, true), r.stdout)
+end)
+
 test("env cannot change LUNA_TASK or LUNA_TASK_STACK", function()
   local dir = project({
     ["Luna.toml"] = MINIMAL .. '[tasks.show]\nscript = "show.lua"\n'
@@ -249,7 +283,8 @@ test("env cannot change LUNA_TASK or LUNA_TASK_STACK", function()
   })
   local r = task({ "show" }, dir)
   fs.remove(dir, { recursive = true })
-  test.eq({ r.code, r.stdout }, { 0, "show\tshow\tz\n" })
+  test.eq(r.code, 0)
+  test.ok(r.stdout:find("^show\t.+\tshow\tz\n$"), r.stdout) -- the stack is the root and the name
 end)
 
 test("arguments after -- for a group are a usage error", function()
@@ -284,19 +319,25 @@ test.describe("on a pseudo-terminal", function()
   assert(process.run({ LUNA, "cc", "-O2", "-o", helper, "tests/std/tty_data/pty_helper.c" }))
   local root = project({
     ["Luna.toml"] = MINIMAL .. '[tasks.ask]\nscript = "ask.lua"\n[tasks.raw]\nscript = "raw.lua"\n'
-      .. '[tasks.wait]\nscript = "wait.lua"\n',
+      .. '[tasks.wait]\nscript = "wait.lua"\n[tasks.stop]\nscript = "stop.lua"\n[tasks.tick]\nscript = "tick.lua"\n',
     ["ask.lua"] = 'io.write("\\1"); io.stdout:flush()\nprint("got:" .. tostring(io.read("*l")))',
     ["raw.lua"] = 'local tty = require("@std.tty")\nprint(tty.raw(function()\n'
       .. '  io.write("\\1"); io.stdout:flush()\n  return tty.read_key({ timeout = 10 })\nend))',
     ["wait.lua"] = 'assert(require("@std.fs").write("pid", tostring(require("@std.env").pid())))\n'
       .. 'io.write("\\1"); io.stdout:flush()\nrequire("@std.time").sleep(30)',
+    ["stop.lua"] = 'io.write("\\1"); io.stdout:flush()\nprint("got:" .. tostring(io.read("*l")))',
+    ["tick.lua"] = 'assert(require("@std.fs").write("pid", tostring(require("@std.env").pid())))\n'
+      .. 'io.write("\\1"); io.stdout:flush()\nwhile true do\n  require("@std.time").sleep(0.1)\n'
+      .. '  io.write("\\2"); io.stdout:flush()\nend',
   })
 
   -- luna task <name> on a 100x30 pty; input is written once the task writes "\1".
   -- -> output (CRLF as LF), status, termios
-  local function on_pty(name, input)
+  local function on_pty(name, input, extra)
+    local env = { LUNA_LANG = "en", TERM = "xterm" }
+    for key, value in pairs(extra or {}) do env[key] = value end
     local result = assert(process.run({ helper, "100", "30", input, "0", LUNA, "task", name },
-      { cwd = root, timeout = 60, env = { LUNA_LANG = "en", TERM = "xterm" } }))
+      { cwd = root, timeout = extra and 25 or 60, env = env }))
     local output, status, termios = result.stdout:match("^(.*)\n%-%-\nstatus=(%S+)\ntermios=(%S+)\n$")
     assert(output, result.stdout)
     return (output:gsub("\r\n", "\n")), status, termios
@@ -320,6 +361,23 @@ test.describe("on a pseudo-terminal", function()
     test.ok(not output:find("E1007", 1, true), output)
     local pid = tonumber(fs.read(root .. "/pid"))
     test.ok(gone(pid), "the task is still alive")
+  end)
+
+  -- The helper plays a shell (PTY_JOB): the job is luna, in the foreground; ^Z stops the task's
+  -- group, and luna must take the terminal back and stop itself so the shell sees it.
+  test("Ctrl-Z stops the task; the shell sees luna stopped, gets the terminal, and fg resumes the task", function()
+    local output, status = on_pty("stop", "\26", { PTY_JOB = "1", PTY_AFTER = "hello\n" })
+    test.ok(output:find("[stopped]\n", 1, true), output)
+    test.eq(status, "exit:0", output)
+    test.ok(output:find("got:hello", 1, true), output)
+  end)
+
+  test("Ctrl-C after the task was resumed reaches the task and stops the run", function()
+    local output, status = on_pty("tick", "\26", { PTY_JOB = "1", PTY_AFTER = "\3", PTY_AFTER_TICK = "1" })
+    test.ok(output:find("[stopped]\n", 1, true), output)
+    test.eq(status, "signal:2", output)
+    test.ok(not output:find("E1007", 1, true), output)
+    test.ok(gone(tonumber(fs.read(root .. "/pid"))), "the task is still alive")
   end)
 
   test("tidy", function()

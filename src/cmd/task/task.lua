@@ -81,7 +81,7 @@ return cli.command("task [names]...", t("Run the project's tasks (the [tasks] of
       return 0
     end
     -- A task that starts `luna task` again must not come back to a running one.
-    local path = runner.recursion(order)
+    local path = runner.recursion(project, names, order)
     if path then
       ui.fail("task",
         t("task {name} is already running: {path}", { name = path[#path], path = table.concat(path, " → ") }),

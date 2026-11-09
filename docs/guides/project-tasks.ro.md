@@ -108,7 +108,7 @@ local env = require("@std.env")
 print(env.get("LUNA_TASK")) --> "gen"
 ```
 
-Sarcina vede și variabilele procesului care a pornit `luna task`. O sarcină nu poate rula un program al sistemului. Dacă o lucrare are nevoie de unul, pornește-l dintr-un `script` cu [`@std.process`]. Luna setează și `LUNA_TASK_STACK` cu numele sarcinilor care rulează, separate prin virgule, iar `env` nu o poate schimba, nici pe `LUNA_TASK`. O sarcină care pornește din nou `luna task` nu poate ajunge la o sarcină care rulează deja: luna o refuză cu `E1002` și arată drumul.
+Sarcina vede și variabilele procesului care a pornit `luna task`. O sarcină nu poate rula un program al sistemului. Dacă o lucrare are nevoie de unul, pornește-l dintr-un `script` cu [`@std.process`]. Luna setează și `LUNA_TASK_STACK` cu sarcinile care rulează, fiecare cu rădăcina proiectului său, iar `env` nu o poate schimba, nici pe `LUNA_TASK`. O sarcină care pornește din nou `luna task` nu poate ajunge la o sarcină a aceluiași proiect care rulează deja: luna o refuză cu `E1002` și arată drumul. Aceasta protejează de recursivitatea accidentală, prin luna și `Luna.toml`; un script care șterge variabila (cu `env` sau `clear_env` pentru programul pe care îl pornește) rămâne pe cont propriu.
 
 ## Citește un eșec
 
