@@ -145,6 +145,7 @@ function script.run(project, options)
     luna = exe and ("%d:%d"):format(exe.size, exe.mtime) or "?",
     config = internal.sha256(results.encode({ build = project.build, package = project.package })),
     root = project.root,
+    prefix = internal.prefix(),
     script = path:sub(#project.root + 2),
     out = dir .. "/out",
     results = dir .. "/results.lua",

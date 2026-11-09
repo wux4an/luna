@@ -89,11 +89,11 @@ test("a failure stops the command with the script's message and line (E1101)", f
   test.ok(r.stderr:find("--> build.lua:2", 1, true), r.stderr)
 end)
 
-test("a script that exits or is killed cannot take the command with it", function()
+test("a script cannot end the process (os.exit is not offered)", function()
   local dir = project({ ["build.lua"] = "os.exit(3)", ["src/main.lua"] = MAIN })
   local r = luna({ "run" }, dir)
   test.eq(r.code, 1)
-  test.ok(r.stderr:find("E1101", 1, true) and r.stderr:find("exit code 3", 1, true), r.stderr)
+  test.ok(r.stderr:find("E1103", 1, true) and r.stderr:find("os.exit", 1, true), r.stderr)
 end)
 
 test("build.warn goes on, with the script's line", function()

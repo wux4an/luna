@@ -469,4 +469,12 @@ return {
   "modulul {name} e generat de build.lua și există și ca sursă: {path}",
   ["an environment variable's name is a string"] = "numele unei variabile de mediu este un șir",
   ["an input is the path of a file"] = "o intrare este calea unui fișier",
+  ["{name} is not available in build.lua, which runs in a sandbox"] =
+  "{name} nu este disponibil în build.lua, care rulează într-un sandbox",
+  ["use build.env(name)"] = "cu build.env(nume)",
+  ["bytecode cannot be loaded in build.lua"] = "build.lua nu poate încărca bytecode",
+  ["reading {path} is not allowed: build.lua reads the project and luna's files (E1102)"] =
+  "citirea {path} nu e permisă: build.lua citește proiectul și fișierele luna (E1102)",
+  ["writing {path} is not allowed: build.lua writes only under build.out, {out} (E1103)"] =
+  "scrierea {path} nu e permisă: build.lua scrie doar în build.out, {out} (E1103)",
 }

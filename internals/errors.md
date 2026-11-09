@@ -16,7 +16,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [`luna test`](#e08-luna-test): 4
 - [`luna fmt`](#e09-luna-fmt): 4
 - [E10](#e10-e10): 8
-- [E11](#e11-e11): 3
+- [E11](#e11-e11): 5
 - [Lints: correctness (deny)](#l1-lints-correctness-deny): 19
 - [Lints: suspicious (warn)](#l2-lints-suspicious-warn): 23
 - [Lints: style (warn)](#l3-lints-style-warn): 11
@@ -2148,6 +2148,58 @@ local fs = require("@std.fs")
 if not fs.is_dir("data") then
   error("create the data directory first: mkdir data")
 end
+```
+
+### E1102 build-permission
+
+*build.lua needs a permission it does not have*
+
+`build.lua` runs in a sandbox: it reads the project's files and luna's,
+writes only under `build.out`, and has no network, no programs and no
+environment variables. Anything more is a permission, as in Deno. When the
+script reaches for something it was not given, the operation fails with
+this code, and the message says what to pass to grant it.
+
+```lua
+-- build.lua
+local fs = require("@std.fs")
+print(fs.read("/etc/hostname"))   -- nil, "reading /etc/hostname is not allowed…", "permission"
+```
+
+Give the permission for the command (`--allow-read=/etc`), or for the
+project in `Luna.toml`:
+
+```lua
+-- Luna.toml
+-- [build]
+-- allow = ["read:/etc"]
+```
+
+### E1103 build-sandbox
+
+*build.lua tried something its sandbox never allows*
+
+`build.lua` runs in a sandbox. Some things are not a permission to give:
+loading bytecode, `debug`, `package.loadlib`, `io.popen`, `os.execute`,
+`getfenv`, `setfenv`, `dofile`, `loadfile`, the clock and randomness
+(they are fixed, so the same inputs give the same outputs), the `@std`
+modules that reach the system (`process`, `net`, `env`, `time`…), luna's
+own modules, and writing anywhere but `build.out`. The script stops with
+this code and the name of what it reached for.
+
+```lua
+-- build.lua
+io.popen("date")
+```
+
+Use what the build offers instead: `build.env` for a variable,
+`build.run` for a program it may run, `build.file` and `build.module` for
+what the script generates.
+
+```lua
+-- build.lua
+local build = require("@std.build")
+build.file("stamp.txt", "built")
 ```
 
 ### E1104 build-module-clash

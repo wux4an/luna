@@ -1,43 +1,260 @@
--- The world a build script sees (internals/specs/build-script.md): its own
--- `require`, an `@std.fs` that records what the script reads, and the
--- environment its chunks run in. Used by luna.cmd.build.child.
+-- The world a build script sees (internals/specs/build-script.md): a
+-- whitelist environment (never a blacklist: what is not listed does not
+-- exist), its own `require`, an `@std.fs` and an `io` that stay inside the
+-- project and record what they read. Used by luna.cmd.build.child.
 local fs = require("@std.fs")
+local t = require("luna.cmd.lib.i18n")
 
 local sandbox = {}
+
+local real_require = require
+local real_io = io
 
 -- What the script's @std.fs has of the real one: the functions that read
 -- (each recorded as an input) and the ones that write.
 local READS = { read = "file", lines = "file", exists = "kind", is_file = "kind", is_dir = "kind", list = "list" }
 local WRITES = { "write", "mkdir", "remove" }
 
--- A file system for the script: `record(kind, key)` is told about every
--- read, with the absolute path (or the pattern).
-local function new_fs(record)
-  local wrapped = {}
-  for name, kind in pairs(READS) do
-    wrapped[name] = function(path, ...)
-      if type(path) == "string" then record(kind, fs.absolute(path)) end
-      return fs[name](path, ...)
-    end
+-- The @std modules that only compute: they touch no file, process,
+-- network or clock, and have no randomness. The script may require them
+-- and their submodules (never a core or an internal part).
+local PURE = {}
+for _, name in ipairs({
+  "tablex", "iter", "collections", "class", "schema", "math", "pattern", "regex", "text", "fmt", "semver", "shlex",
+  "json", "toml", "yaml", "xml", "html", "markdown", "bytes", "encoding", "hash", "int64", "bit", "utf8", "path",
+  "compress",
+}) do
+  PURE[name] = true
+end
+
+-- Globals that do not exist for the script, and say why when it reaches for one.
+local DENIED = {
+  "getfenv", "setfenv", "dofile", "loadfile", "module", "newproxy", "collectgarbage", "gcinfo", "debug", "package",
+  "arg",
+}
+
+local function copy(source, skip)
+  local result = {}
+  for key, value in pairs(source) do
+    if not (skip and skip[key]) then result[key] = value end
   end
-  wrapped.glob = function(pattern, ...)
-    if type(pattern) == "string" then record("glob", pattern) end
-    return fs.glob(pattern, ...)
+  return result
+end
+
+-- Park-Miller: the same numbers on every run, exact in doubles.
+local function generator()
+  local state = 123456789
+  local self = {}
+  function self.seed(n)
+    state = math.floor(tonumber(n) or 1) % 2147483647
+    if state == 0 then state = 1 end
   end
-  for _, name in ipairs(WRITES) do wrapped[name] = fs[name] end
-  return wrapped
+
+  function self.next()
+    state = (state * 16807) % 2147483647
+    return state / 2147483647
+  end
+
+  return self
+end
+
+local Refusal = {}
+Refusal.__tostring = function(self) return self.text end
+
+---Whether a path is inside a directory (or is it).
+---@param path string
+---@param dir string
+---@return boolean
+local function inside(path, dir)
+  return path == dir or path:sub(1, #dir + 1) == (dir == "/" and "/" or dir .. "/")
 end
 
 ---The world of one build script's run.
----@param request table the driver's request (root, script, env…)
----@param record fun(kind: string, key: string) told about every input read
+---@param request table the driver's request (root, script, out, env…)
+---@param host {record: fun(kind: string, key: string), where: fun(): string}
 ---@param build table the real @std.build, for the script's own chunk
 ---@return {environment: fun(is_script: boolean): table}
-function sandbox.new(request, record, build)
+function sandbox.new(request, host, build)
   local self = {}
   local script_dir = (request.root .. "/" .. request.script):match("^(.*)/[^/]*$")
-  local wrapped_fs = new_fs(record)
   local loaded = {}
+
+  -- A refusal: an error object that says where the script was.
+  local function refuse(text)
+    error(setmetatable({ code = "E1103", message = text, text = host.where() .. ": " .. text }, Refusal), 0)
+  end
+  local function not_available(name, hint)
+    refuse(t("{name} is not available in build.lua, which runs in a sandbox", { name = name }) ..
+      (hint and ": " .. hint or ""))
+  end
+
+  -- --- paths ---------------------------------------------------------------
+
+  -- A path as the system names it: absolute, without . and .., the links of
+  -- its deepest existing part resolved (so a link cannot lead out).
+  local function canonical(path)
+    local parts = {}
+    for part in assert(fs.absolute(path)):gmatch("[^/]+") do
+      if part == ".." then parts[#parts] = nil elseif part ~= "." then parts[#parts + 1] = part end
+    end
+    local head, tail = "/" .. table.concat(parts, "/"), {}
+    while head ~= "/" do
+      local real = fs.realpath(head)
+      if real then
+        for i = #tail, 1, -1 do real = (real == "/" and "" or real) .. "/" .. tail[i] end
+        return real
+      end
+      tail[#tail + 1] = head:match("[^/]*$")
+      head = head:match("^(.*)/[^/]*$")
+      if head == "" then head = "/" end
+    end
+    for i = #tail, 1, -1 do head = (head == "/" and "" or head) .. "/" .. tail[i] end
+    return head
+  end
+
+  local root = fs.realpath(request.root) or request.root
+  -- build.out: the work directory of the run (modules and files are the
+  -- driver's, made through build.module and build.file).
+  local out = fs.realpath(request.out .. "/work") or request.out .. "/work"
+  local readable = { root, out, request.prefix and (fs.realpath(request.prefix) or request.prefix) or nil }
+
+  local function can_read(path)
+    for _, dir in ipairs(readable) do
+      if inside(path, dir) then return true end
+    end
+    return false
+  end
+
+  -- Only strictly under build.out.
+  local function can_write(path)
+    return path ~= out and inside(path, out)
+  end
+
+  local function read_message(path)
+    return t("reading {path} is not allowed: build.lua reads the project and luna's files (E1102)", { path = path })
+  end
+
+  local function write_message(path)
+    return t("writing {path} is not allowed: build.lua writes only under build.out, {out} (E1103)",
+      { path = path, out = out })
+  end
+
+  -- --- @std.fs -------------------------------------------------------------
+
+  local wrapped_fs = {}
+  for name, kind in pairs(READS) do
+    wrapped_fs[name] = function(path, ...)
+      if type(path) ~= "string" then return fs[name](path, ...) end
+      local real = canonical(path)
+      if not can_read(real) then return nil, read_message(real), "permission" end
+      host.record(kind, assert(fs.absolute(path)))
+      return fs[name](path, ...)
+    end
+  end
+  wrapped_fs.glob = function(pattern, ...)
+    if type(pattern) ~= "string" then return fs.glob(pattern, ...) end
+    -- Where it starts looking: the pattern up to its first wildcard.
+    local base = {}
+    for part in pattern:gmatch("[^/]+") do
+      if part:find("[%*%?%[{\\]") then break end
+      base[#base + 1] = part
+    end
+    local start = (pattern:sub(1, 1) == "/" and "/" or "") .. table.concat(base, "/")
+    local real = canonical(start == "" and "." or start)
+    if not can_read(real) then return nil, read_message(real), "permission" end
+    host.record("glob", pattern)
+    local paths, message, code = fs.glob(pattern, ...)
+    if not paths then return nil, message, code end
+    -- What a link leads out to is not listed.
+    local kept = {}
+    for _, path in ipairs(paths) do
+      if can_read(canonical(path)) then kept[#kept + 1] = path end
+    end
+    return kept
+  end
+  for _, name in ipairs(WRITES) do
+    wrapped_fs[name] = function(path, ...)
+      if type(path) ~= "string" then return fs[name](path, ...) end
+      local real = canonical(path)
+      if not can_write(real) then return nil, write_message(real), "permission" end
+      return fs[name](path, ...)
+    end
+  end
+
+  -- --- the standard library ----------------------------------------------------
+
+  local random = generator()
+  local epoch = tonumber(request.env.SOURCE_DATE_EPOCH) or 0
+
+  local lib_string = copy(string)
+  lib_string.dump = function() return not_available("string.dump") end
+  local lib_table, lib_coroutine = copy(table), copy(coroutine)
+
+  local lib_math = copy(math)
+  function lib_math.randomseed(n) random.seed(n) end
+
+  function lib_math.random(m, n)
+    local r = random.next()
+    if m == nil then return r end
+    if n == nil then m, n = 1, m end
+    return m + math.floor(r * (n - m + 1))
+  end
+
+  local lib_os = {
+    time = function(tbl)
+      if tbl == nil then return epoch end
+      return os.time(tbl)
+    end,
+    date = function(format, time) return os.date(format, time or epoch) end,
+    clock = function() return 0 end,
+    difftime = os.difftime,
+  }
+  setmetatable(lib_os, {
+    __index = function(_, name)
+      if name == "getenv" then return not_available("os.getenv", t("use build.env(name)")) end
+      return not_available("os." .. tostring(name))
+    end,
+  })
+
+  local function open(path, mode)
+    if type(path) ~= "string" then return real_io.open(path, mode) end
+    mode = mode or "r"
+    local real = canonical(path)
+    if type(mode) == "string" and mode:find("[wa+]") then
+      if not can_write(real) then return nil, write_message(real), 13 end
+    else
+      if not can_read(real) then return nil, read_message(real), 13 end
+      host.record("file", assert(fs.absolute(path)))
+    end
+    return real_io.open(path, mode)
+  end
+
+  local lib_io = {
+    write = real_io.write,
+    stdout = real_io.stdout,
+    stderr = real_io.stderr,
+    type = real_io.type,
+    open = open,
+    lines = function(path)
+      local handle, message = open(path, "r")
+      if not handle then error(message, 2) end
+      handle:close()
+      return real_io.lines(path)
+    end,
+  }
+  setmetatable(lib_io, { __index = function(_, name) return not_available("io." .. tostring(name)) end })
+
+  -- Only text compiles: Lua 5.1's bytecode is not checked by the VM.
+  local function compile(text, name, env)
+    if type(text) == "string" and text:byte(1) == 27 then
+      refuse(t("bytecode cannot be loaded in build.lua"))
+    end
+    local chunk, err = loadstring(text, name)
+    if chunk then setfenv(chunk, env) end
+    return chunk, err
+  end
+
+  -- --- modules ---------------------------------------------------------------------
 
   -- The root-relative chunkname of a file of the project.
   local function chunkname(file)
@@ -50,10 +267,39 @@ function sandbox.new(request, record, build)
   ---@param is_script boolean whether it is build.lua itself
   ---@return table
   function self.environment(is_script)
-    local env = setmetatable({}, { __index = _G })
+    local env = {}
+    for _, name in ipairs({
+      "assert", "error", "ipairs", "next", "pairs", "pcall", "print", "rawequal", "rawget", "rawset", "select",
+      "setmetatable", "tonumber", "tostring", "type", "unpack", "xpcall", "_VERSION",
+    }) do
+      env[name] = _G[name]
+    end
     env._G = env
+    env.string, env.table, env.math, env.coroutine = lib_string, lib_table, lib_math, lib_coroutine
+    env.os, env.io = lib_os, lib_io
+    -- Strings and tables only: the metatable of a string is the copy of
+    -- `string`; a file's or another userdata's is luna's.
+    env.getmetatable = function(value)
+      if type(value) == "string" then return { __index = lib_string } end
+      if type(value) == "table" then return getmetatable(value) end
+      return nil
+    end
+    env.loadstring = function(text, name) return compile(text, name, env) end
+    env.load = function(source, name)
+      if type(source) ~= "function" then error("bad argument #1 to 'load' (function expected)", 2) end
+      local pieces = {}
+      while true do
+        local piece = source()
+        if piece == nil or piece == "" then break end
+        pieces[#pieces + 1] = piece
+        if #pieces == 1 and piece:byte(1) == 27 then break end
+      end
+      return compile(table.concat(pieces), name or "=(load)", env)
+    end
     env.require = make_require(is_script)
-    return env
+    local denied = {}
+    for _, name in ipairs(DENIED) do denied[name] = true end
+    return setmetatable(env, { __index = function(_, name) if denied[name] then not_available(name) end end })
   end
 
   function make_require(is_script)
@@ -66,7 +312,13 @@ function sandbox.new(request, record, build)
       elseif std == "fs" then
         return wrapped_fs
       elseif std then
-        return require("@std." .. std)
+        local first = std:match("^[^.]+")
+        if PURE[first] and not ("." .. std .. "."):find("%.native%.") and not ("." .. std .. "."):find("%.internal%.") then
+          return real_require("@std." .. std)
+        end
+        return not_available("@std." .. std)
+      elseif name:match("^luna%.") or name == "luna" then
+        return not_available(name)
       end
       if loaded[name] ~= nil then return loaded[name] end
       local relative = name:gsub("%.", "/")
@@ -74,11 +326,10 @@ function sandbox.new(request, record, build)
       for _, template in ipairs({ script_dir .. "/?.lua", script_dir .. "/lib/?.lua" }) do
         local file = template:gsub("%?", (relative:gsub("%%", "%%%%")))
         local text = fs.is_file(file) and fs.read(file)
-        record("file", file)
+        host.record("file", file)
         if text then
-          local chunk, err = loadstring(text, chunkname(file))
+          local chunk, err = compile(text, chunkname(file), self.environment(false))
           if not chunk then error(err, 0) end
-          setfenv(chunk, self.environment(false))
           loaded[name] = true
           local value = chunk(name)
           if value ~= nil then loaded[name] = value end

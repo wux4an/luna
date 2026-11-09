@@ -473,4 +473,12 @@ return {
   "el mòdul {name} el genera build.lua i també és un fitxer font: {path}",
   ["an environment variable's name is a string"] = "el nom d'una variable d'entorn és un text",
   ["an input is the path of a file"] = "una entrada és el camí d'un fitxer",
+  ["{name} is not available in build.lua, which runs in a sandbox"] =
+  "{name} no està disponible a build.lua, que corre en un sandbox",
+  ["use build.env(name)"] = "usa build.env(nom)",
+  ["bytecode cannot be loaded in build.lua"] = "build.lua no pot carregar bytecode",
+  ["reading {path} is not allowed: build.lua reads the project and luna's files (E1102)"] =
+  "no es permet llegir {path}: build.lua llegeix el projecte i els fitxers de luna (E1102)",
+  ["writing {path} is not allowed: build.lua writes only under build.out, {out} (E1103)"] =
+  "no es permet escriure {path}: build.lua només escriu a build.out, {out} (E1103)",
 }

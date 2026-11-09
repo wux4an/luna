@@ -30,6 +30,62 @@ end
 ]===],
   },
   {
+    code = "E1102",
+    name = "build-permission",
+    summary = "build.lua needs a permission it does not have",
+    explain = [===[
+`build.lua` runs in a sandbox: it reads the project's files and luna's,
+writes only under `build.out`, and has no network, no programs and no
+environment variables. Anything more is a permission, as in Deno. When the
+script reaches for something it was not given, the operation fails with
+this code, and the message says what to pass to grant it.
+
+```lua
+-- build.lua
+local fs = require("@std.fs")
+print(fs.read("/etc/hostname"))   -- nil, "reading /etc/hostname is not allowed…", "permission"
+```
+
+Give the permission for the command (`--allow-read=/etc`), or for the
+project in `Luna.toml`:
+
+```lua
+-- Luna.toml
+-- [build]
+-- allow = ["read:/etc"]
+```
+]===],
+  },
+  {
+    code = "E1103",
+    name = "build-sandbox",
+    summary = "build.lua tried something its sandbox never allows",
+    explain = [===[
+`build.lua` runs in a sandbox. Some things are not a permission to give:
+loading bytecode, `debug`, `package.loadlib`, `io.popen`, `os.execute`,
+`getfenv`, `setfenv`, `dofile`, `loadfile`, the clock and randomness
+(they are fixed, so the same inputs give the same outputs), the `@std`
+modules that reach the system (`process`, `net`, `env`, `time`…), luna's
+own modules, and writing anywhere but `build.out`. The script stops with
+this code and the name of what it reached for.
+
+```lua
+-- build.lua
+io.popen("date")
+```
+
+Use what the build offers instead: `build.env` for a variable,
+`build.run` for a program it may run, `build.file` and `build.module` for
+what the script generates.
+
+```lua
+-- build.lua
+local build = require("@std.build")
+build.file("stamp.txt", "built")
+```
+]===],
+  },
+  {
     code = "E1104",
     name = "build-module-clash",
     summary = "build.lua generates a module that a source file has the name of",
