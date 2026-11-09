@@ -3,6 +3,8 @@
 -- The tests run a copy of luna in a temporary prefix with a small site, so
 -- they do not depend on the installed documentation. Every read has a
 -- deadline.
+local brotli = require("@std.compress.brotli")
+local gzip = require("@std.compress.gzip")
 local env = require("@std.env")
 local fs = require("@std.fs")
 local client = require("@std.http.client")
@@ -120,4 +122,82 @@ end)
 test("--tour is listed in luna's help next to --explain", function()
   local r = assert(process.run({ LUNA, "--help" }, { clear_env = true }))
   test.ok(r.stdout:find("--explain", 1, true) and r.stdout:find("--tour", 1, true), r.stdout)
+end)
+
+local PAGE = "<!doctype html><title>luna</title><p>" .. ("compressed page. "):rep(200) .. "</p>"
+local STORED = {
+  ["index.html.br"] = brotli.compress(PAGE),
+  ["std.fs.html.gz"] = gzip.compress(PAGE),
+  ["_luna/site.css.br"] = brotli.compress("body { color: #111 }"),
+  ["notes.md"] = "# plain notes",
+  ["sub/index.html.br"] = brotli.compress("<p>sub</p>"),
+}
+
+test("--tour serves a site stored as .br/.gz: as it is when the client takes it, else decompressed", function()
+  with_prefix(STORED, function(prefix)
+    local child = tour(prefix)
+    local ok, err = pcall(function()
+      local line = child:lines(60)()
+      local port = assert(tonumber(line and line:match("localhost:(%d+)/")), tostring(line))
+      local base = "http://127.0.0.1:" .. port
+      local function get(path, accept)
+        local headers = accept and { ["Accept-Encoding"] = accept } or nil
+        return assert(client.fetch(base .. path, { timeout = 30, decompress = false, headers = headers }))
+      end
+      -- br accepted: the stored bytes.
+      local r = get("/", "gzip, br")
+      test.eq(r.status, 200)
+      test.eq(r.headers["content-encoding"], "br")
+      test.ok((r.headers["vary"] or ""):find("Accept-Encoding", 1, true), "Vary")
+      test.ok((r.headers["content-type"] or ""):find("text/html", 1, true), "the type of the name without .br")
+      test.eq(r:body(), STORED["index.html.br"])
+      -- Nothing sent: the plain page.
+      r = get("/")
+      test.eq(r.status, 200)
+      test.eq(r.headers["content-encoding"], nil)
+      test.ok((r.headers["vary"] or ""):find("Accept-Encoding", 1, true), "Vary also when decompressed")
+      test.eq(r:text(), PAGE)
+      -- q=0 refuses; gzip-only clients get the plain bytes from a .br file.
+      r = get("/index.html", "br;q=0, gzip")
+      test.eq(r.headers["content-encoding"], nil)
+      test.eq(r:text(), PAGE)
+      -- A .gz file: gzip as it is, plain for br-only.
+      r = get("/std.fs.html", "gzip")
+      test.eq(r.headers["content-encoding"], "gzip")
+      test.eq(r:body(), STORED["std.fs.html.gz"])
+      r = get("/std.fs.html", "br")
+      test.eq(r.headers["content-encoding"], nil)
+      test.eq(r:text(), PAGE)
+      -- The type comes from the name without the suffix.
+      r = get("/_luna/site.css", "br")
+      test.ok((r.headers["content-type"] or ""):find("text/css", 1, true))
+      test.eq(r.headers["content-encoding"], "br")
+      -- A file as it is has no Content-Encoding; a directory gives its index.
+      r = get("/notes.md", "br")
+      test.eq(r.status, 200)
+      test.eq(r.headers["content-encoding"], nil)
+      test.eq(r:text(), "# plain notes")
+      test.eq(get("/sub", "identity"):text(), "<p>sub</p>")
+      test.eq(get("/sub/").status, 200)
+      -- The protections hold for stored files too.
+      test.eq(get("/nope.html", "br").status, 404)
+      for _, path in ipairs({ "/../secret.txt", "/%2e%2e/secret.txt", "/a/../../secret.txt" }) do
+        local res = get(path, "br")
+        test.ok(res.status == 404 or res.status == 400, path .. ": " .. res.status)
+      end
+      test.eq(assert(client.fetch(base .. "/", { timeout = 30, headers = { Host = "evil.example.com" } })).status, 421)
+    end)
+    stop(child)
+    if not ok then error(err, 0) end
+  end)
+end)
+
+test("serve.accepts reads Accept-Encoding", function()
+  local serve = require("luna.cmd.doc.serve")
+  test.ok(serve.accepts("gzip, deflate, br", "br"))
+  test.ok(serve.accepts("br;q=0.5", "br"))
+  test.ok(not serve.accepts("br;q=0", "br"))
+  test.ok(not serve.accepts("gzip", "br"))
+  test.ok(not serve.accepts(nil, "gzip"))
+  test.ok(not serve.accepts("identity", "gzip"))
 end)

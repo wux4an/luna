@@ -1063,9 +1063,20 @@ build report are done (internals/specs/build-project.md).
   temporary and renamed; the stamp `build/tour.stamp` holds the sha256 of
   src/std/**.lua, docs/**, src/cmd/doc/**, src/cmd/tour/**, src/luals/doc.lua
   and the fonts): editing any of them rebuilds the site on the next
-  `xmake` (about 30 s with the model cached), and a missing directory is
+  `xmake` (a few minutes: brotli 11), and a missing directory is
   E0719. `luna run` has no `luna.cmd.native` (the app's): the build script
   asks `luna version` for the version.
+- The tour's site is stored compressed and shared (luna-doc.md, decision
+  47): every text file is `<path>.br`, except the root's `*.md` and
+  `llms*.txt` (`luna --llms` points agents at them: keep them plain);
+  translations have no `source/`, `_luna/links.js` or reference `.md`
+  (`site.build`'s `share`, tour build only: a project's site is
+  unchanged). `serve.static` sends the stored bytes with
+  `Content-Encoding` and `Vary` when `Accept-Encoding` takes them, else
+  decompresses on the fly; anything that reads `lib/luna/docs` as files
+  must decompress `.br` (tests/doc/build_test.lua's `stored_tree`). For
+  a static host (GitHub Pages, `file://`) build the same site plain:
+  `luna run scripts/tour.lua <dir> --plain` (no `.br`, same relative links).
 - `luna doc a.lua b.lua` (an existing file or a name ending in `.lua`;
   E0716 when missing, E0717 for files and a name together) is the whole
   project's model cut to those files (`model.build{files}`,

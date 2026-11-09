@@ -19,7 +19,7 @@ function tour.dir() return require("luna.internal").prefix() .. "/lib/luna/docs"
 function tour.run(port)
   local fs = require("@std.fs")
   local dir = tour.dir()
-  if not fs.is_file(dir .. "/index.html") then
+  if not (fs.is_file(dir .. "/index.html") or fs.is_file(dir .. "/index.html.br") or fs.is_file(dir .. "/index.html.gz")) then
     ui.fail("tour", t("luna's documentation is not installed in {dir}; run xmake to build it", { dir = dir }), "E0719")
   end
   local ok, err, code = require("luna.cmd.doc.serve").static({ dir = dir, port = port or 4242, out = io.stdout })

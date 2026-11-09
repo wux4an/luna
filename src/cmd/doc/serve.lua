@@ -123,9 +123,57 @@ function serve.resolve(dir, url_path)
   return real
 end
 
+---The file of `url_path` as stored in `dir`: the file itself, or its
+---`.br` or `.gz` (the tour's site is stored compressed). Returns the file
+---and its encoding (`"br"`, `"gzip"`), nil for a file as it is. The same
+---refusals as `serve.resolve`.
+---@param dir string a real path
+---@param url_path string
+---@return string? file
+---@return string? encoding
+function serve.resolve_stored(dir, url_path)
+  local function try(path)
+    local file = serve.resolve(dir, path)
+    if file then return file end
+    for suffix, encoding in pairs({ [".br"] = "br", [".gz"] = "gzip" }) do
+      -- (a directory named like the file is no file: resolve finds files only)
+      local packed = serve.resolve(dir, path .. suffix)
+      if packed and not fs.is_dir(packed) then return packed, encoding end
+    end
+  end
+  if url_path:find("[%z\\]") then return nil end
+  for part in url_path:gmatch("[^/]+") do
+    if part == ".." then return nil end
+  end
+  if url_path == "" or url_path:sub(-1) == "/" then url_path = url_path .. "index.html" end
+  local file, encoding = try(url_path)
+  if file then return file, encoding end
+  -- A directory without its slash: its index.
+  local real = fs.realpath(dir .. "/" .. url_path)
+  if real and real:sub(1, #dir + 1) == dir .. "/" and fs.is_dir(real) then return try(url_path .. "/index.html") end
+  return nil
+end
+
+---Whether an `Accept-Encoding` header takes `encoding` (`q=0` refuses it).
+---@param header? string
+---@param encoding string
+---@return boolean
+function serve.accepts(header, encoding)
+  for item in (header or ""):gmatch("[^,]+") do
+    local name, params = item:match("^%s*([%w%-%*]+)%s*(.-)%s*$")
+    if name and name:lower() == encoding then
+      local q = params:match(";%s*q%s*=%s*([%d%.]+)")
+      return q == nil or (tonumber(q) or 0) > 0
+    end
+  end
+  return false
+end
+
 ---`luna --tour`: the directory `opts.dir`, built before, served as it is
----on localhost until the process is stopped (INT, TERM). `opts`: `dir`,
----`port` (the first one tried), `out` (where it says its address).
+---on localhost until the process is stopped (INT, TERM). A file stored as
+---`<path>.br` or `<path>.gz` is sent as it is, with `Content-Encoding`, to
+---a client whose `Accept-Encoding` takes it, and decompressed for the others.
+---`opts`: `dir`, `port` (the first one tried), `out` (where it says its address).
 ---@param opts {dir: string, port: integer, out: file*}
 ---@return true? ok
 ---@return string? err
@@ -137,10 +185,21 @@ function serve.static(opts)
   app:use(serve.localhost_only)
   app:get("/*", function(c)
     local path = c:param("*") or ""
-    local file = serve.resolve(dir, path)
+    local file, encoding = serve.resolve_stored(dir, path)
     local text = file and fs.read(file)
     if not text then return c:status(404):text(t("the site has no page at {path}", { path = path })) end
-    c:set_header("Content-Type", content_type(file))
+    c:set_header("Content-Type", content_type(encoding and file:gsub("%.%w+$", "") or file))
+    if encoding then
+      c:set_header("Vary", "Accept-Encoding")
+      if serve.accepts(c:header("Accept-Encoding"), encoding) then
+        c:set_header("Content-Encoding", encoding)
+      else
+        local codec = require(encoding == "br" and "@std.compress.brotli" or "@std.compress.gzip")
+        local plain, err = codec.decompress(text, { max = false })
+        if not plain then return c:status(500):text(err or "decompress") end
+        text = plain
+      end
+    end
     return c:send(text)
   end)
   return serve.listen(app, opts.port, function(port)
