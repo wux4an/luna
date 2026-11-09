@@ -309,13 +309,46 @@ static void give_terminal(pid_t pgid) {
     pthread_sigmask(SIG_SETMASK, &old, NULL);
 }
 
+/* The terminal goes back to Luna's group, but only from the child's: a
+ * terminal that someone else holds (Luna in the background, a shell that took
+ * it) is not Luna's to take. */
+static void take_terminal_back(Child *child) {
+    if (tcgetpgrp(0) == child->pid)
+        give_terminal(getpgrp());
+}
+
+/* The foreground child stopped (^Z, SIGTTIN, SIGTTOU, SIGSTOP), as a shell's
+ * job control sees it: Luna takes the terminal back and stops itself, so the
+ * shell that started Luna sees its job stopped (SIGTSTP to Luna's own group
+ * with the default action, whatever the program set). When Luna is continued
+ * the terminal goes to the child's group again, if Luna has it, and the child
+ * continues. */
+static void handle_stop(Child *child) {
+    take_terminal_back(child);
+    struct sigaction dfl, old;
+    memset(&dfl, 0, sizeof dfl);
+    dfl.sa_handler = SIG_DFL;
+    sigemptyset(&dfl.sa_mask);
+    sigaction(SIGTSTP, &dfl, &old);
+    sigset_t tstp, mask;
+    sigemptyset(&tstp);
+    sigaddset(&tstp, SIGTSTP);
+    pthread_sigmask(SIG_UNBLOCK, &tstp, &mask);
+    kill(0, SIGTSTP); /* returns when the shell continues Luna */
+    pthread_sigmask(SIG_SETMASK, &mask, NULL);
+    sigaction(SIGTSTP, &old, NULL);
+    if (tcgetpgrp(0) == getpgrp())
+        give_terminal(child->pid);
+    kill(-child->pid, SIGCONT);
+}
+
 static void mark_reaped(Child *child, int status) {
     child->reaped = 1;
     child->status = status;
     close_fd(&child->pidfd);
     if (child->foreground) {
         child->foreground = 0;
-        give_terminal(getpgrp());
+        take_terminal_back(child);
     }
     if (child->group) {
         sigset_t old;
@@ -331,9 +364,19 @@ static int try_reap(Child *child, int block) {
         return 1;
     int status;
     pid_t done;
-    do {
-        done = waitpid(child->pid, &status, block ? 0 : WNOHANG);
-    } while (done < 0 && errno == EINTR);
+    /* Only a foreground child is waited for with WUNTRACED: it is the one that can
+     * be stopped by the terminal. The others behave as ever. */
+    int flags = (block ? 0 : WNOHANG) | (child->foreground ? WUNTRACED : 0);
+    for (;;) {
+        do {
+            done = waitpid(child->pid, &status, flags);
+        } while (done < 0 && errno == EINTR);
+        if (done != child->pid || !WIFSTOPPED(status))
+            break;
+        handle_stop(child);
+        if (!block)
+            return 0;
+    }
     if (done == child->pid) {
         mark_reaped(child, status);
         return 1;
@@ -450,7 +493,8 @@ static int drain(Child *child, const char *input, size_t input_size, Deadline *d
                 want->fds[want->n] = child->pidfd;
                 want->modes[want->n++] = 'r';
             }
-            want->ms = next_wait(d, child->pidfd >= 0 ? -1 : 5);
+            /* The pidfd does not tell of a stop: a foreground child is looked at often. */
+            want->ms = next_wait(d, child->pidfd >= 0 ? (child->foreground ? 50 : -1) : 5);
             return WOULD_BLOCK;
         }
         int ms = next_wait(d, 5);

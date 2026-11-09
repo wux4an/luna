@@ -5,6 +5,17 @@
  * (without 0x01), then "\n--\nstatus=exit:N|signal:N\ntermios=same|changed\n":
  * whether the terminal's settings after the command equal those before.
  *
+ * Job mode (environment PTY_JOB=1): the helper plays a shell. The command is
+ * a job in a process group of its own, in the terminal's foreground, and the
+ * helper waits for it with WUNTRACED. When the job stops (^Z reaching a
+ * descendant, and the job stopping itself in turn), it checks that the job's
+ * group has the terminal back, prints "[stopped]" (or "[stopped; terminal not
+ * returned]"), and continues the job with the terminal, as `fg` does. The job's
+ * status is the helper's own: it exits with the job's code, or dies of the
+ * job's signal. PTY_AFTER is written to the terminal after the stop: at once,
+ * or, with PTY_AFTER_TICK=1, when the job writes the byte 0x02 after it.
+ * The bytes 0x02 are not printed.
+ *
  * usage: pty_helper COLS ROWS INPUT SIGNAL command [args...] */
 #include <poll.h>
 #include <pty.h>
@@ -37,10 +48,47 @@ int main(int argc, char **argv) {
     }
     struct termios before, after;
     tcgetattr(slave, &before);
+    int job_mode = getenv("PTY_JOB") != NULL;
+    const char *later = getenv("PTY_AFTER");
+    int tick = getenv("PTY_AFTER_TICK") != NULL, after_sent = 0, stopped = 0;
     pid_t pid = fork();
     if (pid == 0) {
         setsid();
         ioctl(slave, TIOCSCTTY, 0);
+        if (job_mode) {
+            pid_t job = fork();
+            if (job == 0) {
+                setpgid(0, 0);
+                dup2(slave, 0);
+                dup2(slave, 1);
+                dup2(slave, 2);
+                close(master);
+                if (slave > 2)
+                    close(slave);
+                execv(argv[5], argv + 5);
+                _exit(127);
+            }
+            setpgid(job, job);
+            signal(SIGTTOU, SIG_IGN); /* a shell in the background still sets the terminal's group */
+            tcsetpgrp(slave, job);
+            int st;
+            for (;;) {
+                if (waitpid(job, &st, WUNTRACED) < 0)
+                    _exit(126);
+                if (!WIFSTOPPED(st))
+                    break;
+                char mark = tcgetpgrp(slave) == job ? '\4' : '\5';
+                write(slave, &mark, 1);
+                tcsetpgrp(slave, job);
+                kill(-job, SIGCONT);
+            }
+            if (WIFSIGNALED(st)) {
+                signal(WTERMSIG(st), SIG_DFL);
+                kill(getpid(), WTERMSIG(st));
+                _exit(128 + WTERMSIG(st));
+            }
+            _exit(WEXITSTATUS(st));
+        }
         dup2(slave, 0);
         dup2(slave, 1);
         dup2(slave, 2);
@@ -66,6 +114,18 @@ int main(int argc, char **argv) {
                         write(master, input, strlen(input));
                     if (sig)
                         kill(pid, sig);
+                } else if (job_mode && (buffer[i] == '\4' || buffer[i] == '\5')) {
+                    stopped = 1;
+                    printf(buffer[i] == '\4' ? "[stopped]\n" : "[stopped; terminal not returned]\n");
+                    if (later && !tick && !after_sent) {
+                        write(master, later, strlen(later));
+                        after_sent = 1;
+                    }
+                } else if (job_mode && buffer[i] == '\2') {
+                    if (stopped && later && tick && !after_sent) {
+                        write(master, later, strlen(later));
+                        after_sent = 1;
+                    }
                 } else {
                     putchar(buffer[i]);
                 }

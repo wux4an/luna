@@ -352,6 +352,10 @@ test.describe("spawn", function()
     test.raises(function() process.spawn(hello(), { group = true, foreground = 1 }) end, "foreground")
     local child = assert(process.spawn(hello(), { group = true, foreground = true, stdin = "inherit" }))
     test.eq(assert(child:wait(10)).code, 0)
+    -- the terminal is for a program that reads it: without stdin = "inherit" it is a mistake
+    test.raises(function() process.spawn(hello(), { group = true, foreground = true }) end, "foreground needs stdin")
+    test.raises(function() process.spawn(hello(), { group = true, foreground = true, stdin = "pipe" }) end,
+      "foreground needs stdin")
   end))
 
   test("pipe streams need spawn; the wrong direction raises", sandbox(function(script)
