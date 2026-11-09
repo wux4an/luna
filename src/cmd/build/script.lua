@@ -17,7 +17,7 @@ local script = {}
 script.DEFAULT = "build.lua"
 
 -- The format of results.lua: another one is rerun, never read.
-local RESULTS_VERSION = 1
+local RESULTS_VERSION = 2
 
 ---The project's build script: `[build] script`, or build.lua when it
 ---exists; nil when the project has none (`script = false`, or no file).
@@ -99,6 +99,14 @@ end
 -- modules and files in <root>/.luna/build/, as lint, doc and lsp expect.
 local function editor_copy(project, run)
   local base = project.root .. "/.luna/build"
+  -- Never through a link: `.luna` or `.luna/build` that leads elsewhere is
+  -- not emptied or written (the project may not be the user's own).
+  local link = require("luna.cmd.lib.paths").link_in(project.root, ".luna/build")
+  if link then
+    ui.warn(t("the editor's copy of what build.lua made is not written: {path} is a link or not a directory",
+      { path = require("luna.cmd.lib.paths").from_cwd(link) }), "W1102")
+    return
+  end
   fs.remove(base, { recursive = true })
   for _, module in ipairs(run.modules) do
     local source = fs.read(module.file)
@@ -211,7 +219,13 @@ function script.run(project, options)
   local cache, cache_err, cache_code = runtime.cache_dir()
   if not cache then ui.fail("build", cache_err, cache_code) end
   local dir = script.directory(cache, project, options.target.triple, options.mode)
-  local ok, mkdir_err = fs.mkdir(dir .. "/out", { parents = true })
+  -- A run writes into the one of two directories that the results at hand
+  -- are not in: a program that loads a generated module late still finds it
+  -- when another command runs the script again (two reruns in a row would
+  -- reach it).
+  local earlier = results.load(dir .. "/results.lua")
+  local out = dir .. ((earlier and earlier.out == dir .. "/out-a") and "/out-b" or "/out-a")
+  local ok, mkdir_err = fs.mkdir(out, { parents = true })
   if not ok then ui.fail("build", mkdir_err, "E0001") end
 
   local exe = fs.stat(internal.self_exe())
@@ -220,11 +234,16 @@ function script.run(project, options)
     version = RESULTS_VERSION,
     -- What a rerun depends on besides the inputs the script read.
     luna = exe and ("%d:%d"):format(exe.size, exe.mtime) or "?",
-    config = internal.sha256(results.encode({ build = project.build, package = project.package })),
+    -- (SOURCE_DATE_EPOCH: os.time() and __DATE__ are its value)
+    config = internal.sha256(results.encode({
+      build = project.build,
+      package = project.package,
+      epoch = host_env.SOURCE_DATE_EPOCH,
+    })),
     root = project.root,
     prefix = internal.prefix(),
     script = path:sub(#project.root + 2),
-    out = dir .. "/out",
+    out = out,
     cache = cache,
     results = dir .. "/results.lua",
     target = platform(options.target.triple),
@@ -248,7 +267,7 @@ function script.run(project, options)
   })
   if current then
     local run = results.load(request.results)
-    run.out, run.results = dir .. "/out", request.results
+    run.results = request.results
     check_clashes(project, run)
     editor_copy(project, run)
     return run
@@ -290,7 +309,6 @@ function script.run(project, options)
   if not run.ok then
     ui.fail("build", shown(run.error.message, project, path), run.error.code)
   end
-  run.out = dir .. "/out"
   run.results = request.results
   check_clashes(project, run)
   editor_copy(project, run)

@@ -138,8 +138,10 @@ test("a deleted generated file reruns it", function()
   local cache = helpers.CACHE .. "/script"
   for _, name in ipairs(assert(fs.list(cache))) do
     if name:find("-debug$") then
-      local file = cache .. "/" .. name .. "/out/modules/a.lua"
-      if fs.exists(file) then assert(fs.remove(file)) end
+      for _, slot in ipairs({ "out-a", "out-b" }) do
+        local file = ("%s/%s/%s/modules/a.lua"):format(cache, name, slot)
+        if fs.exists(file) then assert(fs.remove(file)) end
+      end
     end
   end
   test.ok(ran(dir))
