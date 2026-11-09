@@ -79,6 +79,7 @@ return {
   ["Returns nil, a message and a code."] = "Întoarce nil, un mesaj și un cod.",
   ["Returns nil, a message and a code: {codes}."] = "Întoarce nil, un mesaj și un cod: {codes}.",
   ["Run a Lua script, or the project's entry"] = "Rulează un script Lua, sau intrarea proiectului",
+  ["Run the project's tasks (the [tasks] of Luna.toml)"] = "Rulează sarcinile proiectului ([tasks] din Luna.toml)",
   ["Run the tests (@std.test)"] = "Rulează testele (@std.test)",
   ["Search"] = "Caută",
   ["Search names, text or signatures (string -> integer)"] = "Caută nume, text sau semnături (string -> integer)",
@@ -121,10 +122,13 @@ return {
   ["a project in ./hello"] = "un proiect în ./hello",
   ["a script and its arguments"] = "un script și argumentele lui",
   ["a small binary of app.lua"] = "un binar mic din app.lua",
+  ["a task, after its depends"] = "o sarcină, după depends",
+  ["a task, with arguments for it"] = "o sarcină, cu argumente pentru ea",
   ["alias"] = "alias",
   ["allow (silence) a lint, a code or a group"] = "permite (tace) un lint, cod sau grup",
   ["also what is private (_name, ---@private, ---@package)"] = "și ce e privat (_nume, ---@private, ---@package)",
   ["apply the fixes lints mark safe, then report what is left"] = "aplică corecturile sigure, apoi raportează restul",
+  ["arguments after -- need exactly one task name"] = "argumentele de după -- cer un singur nume de sarcină",
   ["built {output} ({target}, {mode}) {size} in {seconds} s"] =
   "compilat {output} ({target}, {mode}) {size} în {seconds} s",
   ["cannot read {path}"] = "nu citesc {path}",
@@ -243,6 +247,8 @@ return {
   "niciun Luna.toml aici sau mai sus: fără căi, luna fmt lucrează pe un proiect\nspune ce să formateze (luna fmt src/ fisier.lua) sau folosește - pentru stdin",
   ["no Luna.toml here or above: without paths, luna lint works on a project\nname what to check (luna lint src/ file.lua)"] =
   "niciun Luna.toml aici sau mai sus: fără căi, luna lint lucrează pe un proiect\nspune ce să verifice (luna lint src/ fisier.lua)",
+  ["no Luna.toml in this directory or above: run `luna task` inside a project (luna init creates one)"] =
+  "niciun Luna.toml aici sau deasupra: rulați `luna task` într-un proiect (luna init creează unul)",
   ["no benchmarks found"] = "niciun benchmark găsit",
   ["no build report"] = "fără raport",
   ["no free port from {port} to the 20 ports after it"] = "niciun port liber de la {port} la următoarele 20",
@@ -256,6 +262,7 @@ return {
   ["no such lint or group: {name}{hint}"] = "lint sau grup inexistent: {name}{hint}",
   ["no such source: {path}"] = "sursă absentă: {path}",
   ["no task named {name}"] = "nicio sarcină {name}",
+  ["no tasks: add a [tasks.<name>] table to Luna.toml"] = "nicio sarcină: adăugați un tabel [tasks.<nume>] în Luna.toml",
   ["no tests found"] = "niciun test găsit",
   ["non-static require: the module must be included with a literal require or it will fail at runtime"] =
   "require nestatic: modulul trebuie inclus cu un require literal, altfel va eșua la rulare",
@@ -278,6 +285,8 @@ return {
   "pretty (implicit), short (o linie) sau json (un obiect)",
   ["print a primer for AI agents: how to use luna and read its docs"] =
   "afișează un ghid pentru agenți IA: cum folosești luna și îi citești doc",
+  ["print the tasks in the order they would run, and run none"] =
+  "arată sarcinile în ordinea rulării, fără a rula vreuna",
   ["printed {got}, expected {expected}"] = "a afișat {got}, se aștepta {expected}",
   ["private"] = "privat",
   ["program"] = "program",
@@ -314,6 +323,8 @@ return {
   ["talk over stdin and stdout (the default; editors' clients add it)"] =
   "vorbește prin stdin și stdout (implicit; editoarele îl adaugă)",
   ["target not installed: {triple} (missing {path})"] = "țintă neinstalată: {triple} (lipsește {path})",
+  ["task {name} failed: {how}"] = "sarcina {name} eșuat: {how}",
+  ["task {name}: the script {path} does not exist"] = "sarcina {name}: scriptul {path} nu există",
   ["test files and directories (default: the project's [test] paths, or .)"] =
   "fișiere și directoare de test (implicit: paths din [test], sau .)",
   ["the background's color, when the terminal does not tell it"] = "culoarea fundalului, când terminalul nu o spune",
@@ -339,6 +350,7 @@ return {
   ["the site has no page at {path}"] = "site-ul nu are pagină la {path}",
   ["the system's language, unless LC_ALL or LC_MESSAGES are set"] =
   "limba sistemului, dacă nu există LC_ALL sau LC_MESSAGES",
+  ["the tasks to run (default: list them)"] = "sarcinile de rulat (implicit: le listează)",
   ["the terminal's kind: *-256color gives 256 colors, dumb none"] =
   "tipul terminalului: *-256color dă 256 de culori, dumb deloc",
   ["the value is {got}, and the example expects {expected}"] = "valoarea este {got}, iar exemplul așteaptă {expected}",

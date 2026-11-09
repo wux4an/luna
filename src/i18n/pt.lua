@@ -79,6 +79,7 @@ return {
   ["Returns nil, a message and a code."] = "Retorna nil, uma mensagem e um código.",
   ["Returns nil, a message and a code: {codes}."] = "Retorna nil, uma mensagem e um código: {codes}.",
   ["Run a Lua script, or the project's entry"] = "Executa um script Lua, ou a entrada do projeto",
+  ["Run the project's tasks (the [tasks] of Luna.toml)"] = "Executa as tarefas do projeto ([tasks] do Luna.toml)",
   ["Run the tests (@std.test)"] = "Roda os testes (@std.test)",
   ["Search"] = "Buscar",
   ["Search names, text or signatures (string -> integer)"] = "Busque nomes, texto ou assinaturas (string -> integer)",
@@ -121,11 +122,14 @@ return {
   ["a project in ./hello"] = "um projeto em ./hello",
   ["a script and its arguments"] = "um script e seus argumentos",
   ["a small binary of app.lua"] = "um binário pequeno de app.lua",
+  ["a task, after its depends"] = "uma tarefa, após seus depends",
+  ["a task, with arguments for it"] = "uma tarefa, com argumentos para ela",
   ["alias"] = "alias",
   ["allow (silence) a lint, a code or a group"] = "permite (cala) um lint, código ou grupo",
   ["also what is private (_name, ---@private, ---@package)"] = "também o privado (_nome, ---@private, ---@package)",
   ["apply the fixes lints mark safe, then report what is left"] =
   "aplica as correções seguras, depois informa o que resta",
+  ["arguments after -- need exactly one task name"] = "os argumentos após -- precisam de um só nome de tarefa",
   ["built {output} ({target}, {mode}) {size} in {seconds} s"] =
   "compilado {output} ({target}, {mode}) {size} em {seconds} s",
   ["cannot read {path}"] = "não lê {path}",
@@ -242,6 +246,8 @@ return {
   "não há Luna.toml aqui nem acima: sem caminhos, luna fmt trabalha sobre um projeto\nindique o que formatar (luna fmt src/ arquivo.lua) ou use - para stdin",
   ["no Luna.toml here or above: without paths, luna lint works on a project\nname what to check (luna lint src/ file.lua)"] =
   "não há Luna.toml aqui nem acima: sem caminhos, luna lint trabalha sobre um projeto\nindique o que verificar (luna lint src/ arquivo.lua)",
+  ["no Luna.toml in this directory or above: run `luna task` inside a project (luna init creates one)"] =
+  "não há Luna.toml aqui nem acima: execute `luna task` dentro de um projeto (luna init cria um)",
   ["no benchmarks found"] = "nenhum benchmark",
   ["no build report"] = "sem relatório",
   ["no free port from {port} to the 20 ports after it"] = "nenhuma porta livre de {port} às 20 seguintes",
@@ -255,6 +261,7 @@ return {
   ["no such lint or group: {name}{hint}"] = "lint ou grupo inexistente: {name}{hint}",
   ["no such source: {path}"] = "falta a fonte: {path}",
   ["no task named {name}"] = "não há tarefa {name}",
+  ["no tasks: add a [tasks.<name>] table to Luna.toml"] = "sem tarefas: adicione uma tabela [tasks.<nome>] ao Luna.toml",
   ["no tests found"] = "nenhum teste",
   ["non-static require: the module must be included with a literal require or it will fail at runtime"] =
   "require não estático: o módulo deve entrar com um require literal ou falhará ao rodar",
@@ -277,6 +284,8 @@ return {
   "pretty (padrão), short (uma linha) ou json (um objeto)",
   ["print a primer for AI agents: how to use luna and read its docs"] =
   "imprime um guia para agentes de IA: como usar o luna e ler a doc",
+  ["print the tasks in the order they would run, and run none"] =
+  "mostra as tarefas na ordem em que rodariam, sem executar nenhuma",
   ["printed {got}, expected {expected}"] = "imprimiu {got}, esperava-se {expected}",
   ["private"] = "privado",
   ["program"] = "programa",
@@ -313,6 +322,8 @@ return {
   ["talk over stdin and stdout (the default; editors' clients add it)"] =
   "falar por stdin e stdout (o padrão; os editores o adicionam)",
   ["target not installed: {triple} (missing {path})"] = "alvo não instalado: {triple} (falta {path})",
+  ["task {name} failed: {how}"] = "tarefa {name} falhou: {how}",
+  ["task {name}: the script {path} does not exist"] = "tarefa {name}: o script {path} não existe",
   ["test files and directories (default: the project's [test] paths, or .)"] =
   "arquivos e diretórios de teste (padrão: paths de [test], ou .)",
   ["the background's color, when the terminal does not tell it"] = "a cor do fundo, quando o terminal não a informa",
@@ -338,6 +349,7 @@ return {
   ["the site has no page at {path}"] = "o site não tem página em {path}",
   ["the system's language, unless LC_ALL or LC_MESSAGES are set"] =
   "o idioma do sistema, a menos que haja LC_ALL ou LC_MESSAGES",
+  ["the tasks to run (default: list them)"] = "as tarefas a executar (padrão: listá-las)",
   ["the terminal's kind: *-256color gives 256 colors, dumb none"] =
   "o tipo do terminal: *-256color dá 256 cores, dumb nenhuma",
   ["the value is {got}, and the example expects {expected}"] = "o valor é {got} e o exemplo espera {expected}",

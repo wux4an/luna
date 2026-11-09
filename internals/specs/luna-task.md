@@ -173,3 +173,22 @@ luna = ["test"]
    (`script` and `luna`), E1006 (nothing to run) and E1008 (name).
    `luna` must be a non-empty array. The cycle is reported on the first
    task (by name) that reaches it, with the whole path.
+6. Ctrl-C (2026-11-09): `@std.process` forwards INT, TERM, HUP and QUIT
+   to the task's process group and then lets luna die by the same signal
+   (its documented behaviour), so `luna task` ends *by the signal*: a
+   shell shows 130 for INT, and no failure message is printed. A task
+   that is *killed* by a signal while luna itself lives exits `128 + n`.
+7. A group (only `depends`) prints its `▸ name` header when its turn
+   comes, after its depends, and runs nothing. `--dry-run` lists every
+   task of the order, groups included, one name per line on stdout.
+8. A task's `script` is run as `luna run <script> <args…>` with the root
+   as cwd (the user's own invocation, the fast path of `luna run <file>`),
+   so the root, `package.path` and chunknames are exactly the user's;
+   a path starting with `-` is given as `./<path>`. The environment is
+   the caller's plus `env` and `LUNA_TASK`.
+9. Not in a project is E0607 (exit 1), shared with `luna run`; a usage
+   error is @std.cli's (exit 2): an unknown flag, arguments after `--`
+   with other than one name.
+10. A failed task is reported as E1007 (`task boom failed: exited with
+    code 7`) on stderr, and `luna task` exits with that code.
+

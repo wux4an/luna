@@ -15,7 +15,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [The command line](#e07-the-command-line): 19
 - [`luna test`](#e08-luna-test): 4
 - [`luna fmt`](#e09-luna-fmt): 4
-- [E10](#e10-e10): 6
+- [E10](#e10-e10): 8
 - [Lints: correctness (deny)](#l1-lints-correctness-deny): 19
 - [Lints: suspicious (warn)](#l2-lints-suspicious-warn): 23
 - [Lints: style (warn)](#l3-lints-style-warn): 11
@@ -2015,6 +2015,26 @@ Use the task's name:
 -- luna = ["test"]
 ```
 
+### E1004 task-script-missing
+
+*the script of a task does not exist*
+
+`script` names a Lua file of the project, relative to the root. It is
+looked for when the task is about to run, so an earlier task may create
+it; if it is not there then, the run stops.
+
+```lua
+-- [tasks.gen]
+-- script = "scripts/gen.lua"      -- but there is no scripts/gen.lua
+```
+
+Create the file, or fix the path:
+
+```lua
+-- [tasks.gen]
+-- script = "scripts/generate.lua"
+```
+
 ### E1005 task-script-and-luna
 
 *a task with both `script` and `luna`*
@@ -2053,6 +2073,27 @@ none of them it does nothing.
 -- [tasks.check]
 -- desc = "Everything"
 -- depends = ["fmt", "lint", "test"]
+```
+
+### E1007 task-failed
+
+*a task ended with a failure: the run stops there*
+
+A task failed when its program exited with a code other than 0 or was
+killed by a signal. The tasks after it do not run, and `luna task` exits
+with the same code (128 + n for signal n). Read the task's own output
+above this message.
+
+```lua
+-- [tasks.test]
+-- luna = ["test"]
+-- luna task test      -- a test fails: exit code 1
+```
+
+Fix what the task reports, and run it again.
+
+```lua
+-- luna task test
 ```
 
 ### E1008 task-name

@@ -38,7 +38,7 @@ describe() {
         test) echo "luna test (tests/test/)" ;;
         watch) echo "luna run --watch, luna test --watch (tests/watch/)" ;;
         build) echo "luna build: pipeline unit tests and integration (tests/build/)" ;;
-        project) echo "Luna.toml, luna init, project builds, reproducibility (tests/project/)" ;;
+        project) echo "Luna.toml, luna init, luna task, project builds, reproducibility (tests/project/)" ;;
         luals) echo "LuaLS as luna compiles and installs it (tests/luals/)" ;;
         lint) echo "error codes and luna lint (tests/lint/)" ;;
         fmt) echo "luna fmt (tests/fmt/)" ;;

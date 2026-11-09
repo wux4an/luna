@@ -4,7 +4,7 @@
   - Verify: config unit tests (every error, its code, the cycle path)
 - [x] **T2: plan** — order, each once, several names, unknown names with suggestions
   - Verify: tests/build/unit/task_plan_test.lua
-- [ ] **T3: runner + command** — children from the root, LUNA_TASK, env, headers, first failure's code, Ctrl-C, --dry-run, -- args, outside a project
+- [x] **T3: runner + command** — children from the root, LUNA_TASK, env, headers, first failure's code, Ctrl-C, --dry-run, -- args, outside a project
   - Verify: end-to-end tests on a fixture project (empty environment); i18n_test
 - [ ] Checkpoint A: the user tries luna task
 - [ ] **T4: luna init's check task**
