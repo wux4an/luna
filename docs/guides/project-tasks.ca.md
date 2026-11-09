@@ -44,7 +44,7 @@ luna task gen
 ▸ gen
 ```
 
-Luna imprimeix la capçalera `▸ gen` a stderr abans de cada tasca. La tasca fa servir l'entrada i la sortida del terminal. Un nom fa servir lletres minúscules i dígits, amb `_`, `:` i `-` després del primer caràcter, i com a màxim 64 caràcters: `db:seed` i `gen-docs` són noms vàlids.
+Luna imprimeix la capçalera `▸ gen` a stderr abans de cada tasca. La tasca fa servir l'entrada i la sortida del terminal. Un nom fa servir lletres minúscules i dígits, amb `_`, `:` i `-` després del primer caràcter, i com a màxim 64 caràcters: `db:seed` i `gen-docs` són noms vàlids. Un `desc` és una sola línia de text, sense caràcters de control.
 
 ## Executa abans altres tasques
 
@@ -86,7 +86,7 @@ Posa els arguments després de `--`. Van a l'única tasca que has nomenat, mai a
 luna task gen -- --fast
 ```
 
-Una tasca `script` els llegeix a `arg` i `...`. Una tasca `luna` els rep després dels seus propis arguments, així que `luna task test -- --filter fs` executa `luna test --filter fs`. Els arguments després de `--` necessiten exactament un nom. Amb cap nom o amb dos, luna imprimeix un error d'ús i acaba amb `2`.
+Una tasca `script` els llegeix a `arg` i `...`. Una tasca `luna` els rep després dels seus propis arguments, així que `luna task test -- --filter fs` executa `luna test --filter fs`. Els arguments després de `--` necessiten exactament un nom de tasca (un nom repetit compta una vegada), i aquesta tasca ha d'executar un `script` o `luna`, no només agrupar-ne d'altres. Si no, luna imprimeix un error d'ús i acaba amb `2`.
 
 ## Defineix l'entorn
 
@@ -108,7 +108,7 @@ local env = require("@std.env")
 print(env.get("LUNA_TASK")) --> "gen"
 ```
 
-La tasca també veu les variables del procés que ha iniciat `luna task`. Una tasca no pot executar un programa del sistema. Si un treball en necessita un, inicia'l des d'un `script` amb [`@std.process`].
+La tasca també veu les variables del procés que ha iniciat `luna task`. Una tasca no pot executar un programa del sistema. Si un treball en necessita un, inicia'l des d'un `script` amb [`@std.process`]. Luna també defineix `LUNA_TASK_STACK` amb els noms de les tasques en execució, separats per comes, i `env` no la pot canviar ni canviar `LUNA_TASK`. Una tasca que torna a iniciar `luna task` no pot arribar a una tasca que ja s'executa: luna la rebutja amb `E1002` i mostra el camí.
 
 ## Llegeix un error
 
@@ -130,8 +130,8 @@ Una tasca que mata un senyal acaba l'execució amb `128` més el número del sen
 
 | Codi | Problema |
 |---|---|
-| `E1001` | Un nom no és una tasca. El missatge suggereix els noms més propers. |
-| `E1002` | Les tasques depenen les unes de les altres en cercle. El missatge mostra el cercle sencer. |
+| `E1001` | Un nom no és una tasca. El missatge suggereix el nom més proper. |
+| `E1002` | Les tasques depenen les unes de les altres en cercle. El missatge mostra el cercle sencer. És també l'error d'una tasca que torna a iniciar `luna task` i arribaria a una tasca que ja s'executa. |
 | `E1003` | `depends` anomena una tasca que no existeix. |
 | `E1004` | El fitxer de `script` no existeix quan la tasca està a punt d'executar-se. |
 | `E1005` | Una tasca té `script` i `luna` alhora. |
@@ -143,7 +143,7 @@ Luna comprova tota la taula `[tasks]` quan carrega `Luna.toml`, per a qualsevol 
 
 ## Atura amb Ctrl-C
 
-Prem Ctrl-C per aturar una tasca. Luna envia el senyal a la tasca i a tot el que la tasca ha iniciat, i les tasques següents no s'executen. `luna task` acaba amb el mateix senyal, així que un shell mostra el codi de sortida `130` per a Ctrl-C.
+Prem Ctrl-C per aturar una tasca. Luna envia el senyal a la tasca i a tot el que la tasca ha iniciat, i les tasques següents no s'executen. `luna task` acaba amb el mateix senyal, així que un shell mostra el codi de sortida `130` per a Ctrl-C. Una tasca pot llegir el teclat o canviar el mode del terminal: luna li dona el terminal mentre s'executa.
 
 ## Comença d'un projecte nou
 

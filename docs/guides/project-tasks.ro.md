@@ -44,7 +44,7 @@ luna task gen
 ▸ gen
 ```
 
-Luna afișează antetul `▸ gen` pe stderr înaintea fiecărei sarcini. Sarcina folosește intrarea și ieșirea terminalului. Un nume folosește litere mici și cifre, cu `_`, `:` și `-` după primul caracter, și cel mult 64 de caractere: `db:seed` și `gen-docs` sunt nume valide.
+Luna afișează antetul `▸ gen` pe stderr înaintea fiecărei sarcini. Sarcina folosește intrarea și ieșirea terminalului. Un nume folosește litere mici și cifre, cu `_`, `:` și `-` după primul caracter, și cel mult 64 de caractere: `db:seed` și `gen-docs` sunt nume valide. Un `desc` este o singură linie de text, fără caractere de control.
 
 ## Rulează întâi alte sarcini
 
@@ -86,7 +86,7 @@ Pune argumentele după `--`. Ele merg la singura sarcină pe care ai numit-o, ni
 luna task gen -- --fast
 ```
 
-O sarcină `script` le citește în `arg` și `...`. O sarcină `luna` le primește după propriile argumente, deci `luna task test -- --filter fs` rulează `luna test --filter fs`. Argumentele de după `--` cer exact un nume. Fără niciun nume sau cu două, luna afișează o eroare de utilizare și iese cu `2`.
+O sarcină `script` le citește în `arg` și `...`. O sarcină `luna` le primește după propriile argumente, deci `luna task test -- --filter fs` rulează `luna test --filter fs`. Argumentele de după `--` cer exact un nume de sarcină (un nume repetat se numără o dată), iar sarcina aceea trebuie să ruleze un `script` sau `luna`, nu doar să grupeze altele. Altfel luna afișează o eroare de utilizare și iese cu `2`.
 
 ## Setează mediul
 
@@ -108,7 +108,7 @@ local env = require("@std.env")
 print(env.get("LUNA_TASK")) --> "gen"
 ```
 
-Sarcina vede și variabilele procesului care a pornit `luna task`. O sarcină nu poate rula un program al sistemului. Dacă o lucrare are nevoie de unul, pornește-l dintr-un `script` cu [`@std.process`].
+Sarcina vede și variabilele procesului care a pornit `luna task`. O sarcină nu poate rula un program al sistemului. Dacă o lucrare are nevoie de unul, pornește-l dintr-un `script` cu [`@std.process`]. Luna setează și `LUNA_TASK_STACK` cu numele sarcinilor care rulează, separate prin virgule, iar `env` nu o poate schimba, nici pe `LUNA_TASK`. O sarcină care pornește din nou `luna task` nu poate ajunge la o sarcină care rulează deja: luna o refuză cu `E1002` și arată drumul.
 
 ## Citește un eșec
 
@@ -130,8 +130,8 @@ O sarcină omorâtă de un semnal încheie rularea cu `128` plus numărul semnal
 
 | Cod | Problemă |
 |---|---|
-| `E1001` | Un nume nu este o sarcină. Mesajul sugerează cele mai apropiate nume. |
-| `E1002` | Sarcinile depind una de alta în cerc. Mesajul arată cercul întreg. |
+| `E1001` | Un nume nu este o sarcină. Mesajul sugerează cel mai apropiat nume. |
+| `E1002` | Sarcinile depind una de alta în cerc. Mesajul arată cercul întreg. Este și eroarea unei sarcini care pornește din nou `luna task` și ar ajunge la o sarcină care rulează deja. |
 | `E1003` | `depends` numește o sarcină care nu există. |
 | `E1004` | Fișierul din `script` nu există când sarcina urmează să ruleze. |
 | `E1005` | O sarcină are și `script`, și `luna`. |
@@ -143,7 +143,7 @@ Luna verifică tot tabelul `[tasks]` când încarcă `Luna.toml`, pentru orice c
 
 ## Oprește cu Ctrl-C
 
-Apasă Ctrl-C ca să oprești o sarcină. Luna trimite semnalul sarcinii și la tot ce a pornit ea, iar sarcinile următoare nu rulează. `luna task` se încheie cu același semnal, deci un shell arată codul de ieșire `130` pentru Ctrl-C.
+Apasă Ctrl-C ca să oprești o sarcină. Luna trimite semnalul sarcinii și la tot ce a pornit ea, iar sarcinile următoare nu rulează. `luna task` se încheie cu același semnal, deci un shell arată codul de ieșire `130` pentru Ctrl-C. O sarcină poate citi tastatura sau schimba modul terminalului: luna îi dă terminalul cât rulează.
 
 ## Pornește de la un proiect nou
 

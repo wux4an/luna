@@ -26,6 +26,11 @@ A task runs after the tasks in its `depends`, so a task cannot, through
 any chain of `depends`, wait for itself. The message gives the whole
 circle. It is found when `Luna.toml` is loaded, before anything runs.
 
+The same happens at run time when a task starts `luna task` again (a
+`luna = ["task", ...]` task, or a script that runs it) and the new run
+would reach a task that is already running: `luna task` refuses it, with
+the path of the tasks that are running, instead of starting forever.
+
 ```lua
 -- [tasks.a]
 -- depends = ["b"]

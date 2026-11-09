@@ -44,7 +44,7 @@ luna task gen
 ▸ gen
 ```
 
-Luna imprime el encabezado `▸ gen` en stderr antes de cada tarea. La tarea usa la entrada y la salida de la terminal. Un nombre usa letras minúsculas y dígitos, con `_`, `:` y `-` después del primer carácter, y como máximo 64 caracteres: `db:seed` y `gen-docs` son nombres válidos.
+Luna imprime el encabezado `▸ gen` en stderr antes de cada tarea. La tarea usa la entrada y la salida de la terminal. Un nombre usa letras minúsculas y dígitos, con `_`, `:` y `-` después del primer carácter, y como máximo 64 caracteres: `db:seed` y `gen-docs` son nombres válidos. Un `desc` es una sola línea de texto, sin caracteres de control.
 
 ## Ejecutar otras tareas antes
 
@@ -86,7 +86,7 @@ Pon los argumentos después de `--`. Van a la única tarea que nombraste, nunca 
 luna task gen -- --fast
 ```
 
-Una tarea `script` los lee en `arg` y `...`. Una tarea `luna` los recibe después de sus propios argumentos, así que `luna task test -- --filter fs` ejecuta `luna test --filter fs`. Los argumentos después de `--` necesitan exactamente un nombre. Con ninguno o con dos nombres, luna imprime un error de uso y termina con `2`.
+Una tarea `script` los lee en `arg` y `...`. Una tarea `luna` los recibe después de sus propios argumentos, así que `luna task test -- --filter fs` ejecuta `luna test --filter fs`. Los argumentos después de `--` necesitan exactamente un nombre de tarea (un nombre repetido cuenta una vez), y esa tarea debe ejecutar un `script` o `luna`, no solo agrupar otras. Si no, luna imprime un error de uso y termina con `2`.
 
 ## Definir el entorno
 
@@ -108,7 +108,7 @@ local env = require("@std.env")
 print(env.get("LUNA_TASK")) --> "gen"
 ```
 
-La tarea también ve las variables del proceso que inició `luna task`. Una tarea no puede ejecutar un programa del sistema. Si un trabajo necesita uno, inícialo desde un `script` con [`@std.process`].
+La tarea también ve las variables del proceso que inició `luna task`. Una tarea no puede ejecutar un programa del sistema. Si un trabajo necesita uno, inícialo desde un `script` con [`@std.process`]. Luna define también `LUNA_TASK_STACK` con los nombres de las tareas en ejecución, separados por comas, y `env` no puede cambiarla ni cambiar `LUNA_TASK`. Una tarea que inicia `luna task` de nuevo no puede llegar a una tarea que ya se ejecuta: luna la rechaza con `E1002` y muestra el camino.
 
 ## Leer un fallo
 
@@ -130,8 +130,8 @@ Una tarea que mata una señal termina la ejecución con `128` más el número de
 
 | Código | Problema |
 |---|---|
-| `E1001` | Un nombre no es una tarea. El mensaje sugiere los nombres más cercanos. |
-| `E1002` | Las tareas dependen unas de otras en círculo. El mensaje muestra el círculo completo. |
+| `E1001` | Un nombre no es una tarea. El mensaje sugiere el nombre más cercano. |
+| `E1002` | Las tareas dependen unas de otras en círculo. El mensaje muestra el círculo completo. Es también el error de una tarea que inicia `luna task` de nuevo y llegaría a una tarea que ya se ejecuta. |
 | `E1003` | `depends` nombra una tarea que no existe. |
 | `E1004` | El archivo de `script` no existe cuando la tarea está a punto de ejecutarse. |
 | `E1005` | Una tarea tiene `script` y `luna` a la vez. |
@@ -143,7 +143,7 @@ Luna comprueba toda la tabla `[tasks]` cuando carga `Luna.toml`, para cualquier 
 
 ## Detener con Ctrl-C
 
-Pulsa Ctrl-C para detener una tarea. Luna envía la señal a la tarea y a todo lo que la tarea inició, y las tareas siguientes no se ejecutan. `luna task` termina con la misma señal, así que una shell muestra el código de salida `130` para Ctrl-C.
+Pulsa Ctrl-C para detener una tarea. Luna envía la señal a la tarea y a todo lo que la tarea inició, y las tareas siguientes no se ejecutan. `luna task` termina con la misma señal, así que una shell muestra el código de salida `130` para Ctrl-C. Una tarea puede leer el teclado o cambiar el modo de la terminal: luna le da la terminal mientras se ejecuta.
 
 ## Empezar desde un proyecto nuevo
 

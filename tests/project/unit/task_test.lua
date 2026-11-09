@@ -27,6 +27,17 @@ local function project(files)
   return dir
 end
 
+-- Waits until the process `pid` is gone, for up to 5 s.
+local function gone(pid)
+  local deadline = time.monotonic() + 5
+  while process.kill(pid, 0) == true and time.monotonic() < deadline do
+    time.sleep(0.01)
+  end
+  return process.kill(pid, 0) ~= true
+end
+
+local MINIMAL = '[package]\nname = "x"\nversion = "0.1.0"\n'
+
 test("luna task lists the tasks, sorted, with their descriptions", function()
   local r = task({})
   test.eq(r.code, 0)
@@ -177,6 +188,7 @@ test("Ctrl-C reaches the running task and stops the run: luna ends by the signal
     time.sleep(0.05)
   end
   local started = fs.exists(marker)
+  local pid = started and tonumber(fs.read(marker)) or nil
   child:kill("INT")
   local result = child:wait(20)
   local output = result and child:read(4096, 1) or ""
@@ -187,4 +199,131 @@ test("Ctrl-C reaches the running task and stops the run: luna ends by the signal
   test.eq(result.signal, "INT", output)
   test.ok(not output:find("after ran", 1, true), output)
   test.ok(not output:find("▸ after", 1, true), output)
+  test.ok(not output:find("E1007", 1, true), output)
+  test.ok(gone(pid), "the running task is still alive")
+end)
+
+test("a luna task gets the arguments after --", function()
+  local dir = project({
+    ["Luna.toml"] = MINIMAL .. '[tasks.show]\nluna = ["run", "show.lua", "first"]\n',
+    ["show.lua"] = 'print(table.concat(arg, ","))',
+  })
+  local r = task({ "show", "--", "--second", "third" }, dir)
+  fs.remove(dir, { recursive = true })
+  test.eq(r.code, 0, r.stderr)
+  test.eq(r.stdout, "first,--second,third\n")
+end)
+
+test("a script path that starts with - or has spaces runs", function()
+  local dir = project({
+    ["Luna.toml"] = MINIMAL .. '[tasks.dash]\nscript = "-odd.lua"\n[tasks.space]\nscript = "my scripts/a b.lua"\n',
+    ["-odd.lua"] = 'print("dash", arg[1])',
+    ["my scripts/a b.lua"] = 'print("space", arg[1])',
+  })
+  local a, b = task({ "dash", "--", "x" }, dir), task({ "space", "--", "y" }, dir)
+  fs.remove(dir, { recursive = true })
+  test.eq({ a.code, a.stdout }, { 0, "dash\tx\n" })
+  test.eq({ b.code, b.stdout }, { 0, "space\ty\n" })
+end)
+
+test("a task that starts itself, or a circle through luna task, is refused with the path (E1002)", function()
+  local dir = project({
+    ["Luna.toml"] = MINIMAL .. '[tasks.self]\nluna = ["task", "self"]\n[tasks.a]\nluna = ["task", "b"]\n'
+      .. '[tasks.b]\nscript = "again.lua"\n',
+    ["again.lua"] = 'os.exit(assert(require("@std.process").run({require("@std.env").executable(), "task", "a"},'
+      .. ' {stdout = "inherit", stderr = "inherit"})).code)',
+  })
+  local self, mutual = task({ "self" }, dir), task({ "a" }, dir)
+  fs.remove(dir, { recursive = true })
+  test.eq(self.code, 1)
+  test.ok(self.stderr:find("error[E1002]: task self is already running: self → self", 1, true), self.stderr)
+  test.eq(mutual.code, 1)
+  test.ok(mutual.stderr:find("error[E1002]: task a is already running: a → b → a", 1, true), mutual.stderr)
+end)
+
+test("env cannot change LUNA_TASK or LUNA_TASK_STACK", function()
+  local dir = project({
+    ["Luna.toml"] = MINIMAL .. '[tasks.show]\nscript = "show.lua"\n'
+      .. 'env = { LUNA_TASK = "x", LUNA_TASK_STACK = "y", OTHER = "z" }\n',
+    ["show.lua"] = 'print(os.getenv("LUNA_TASK"), os.getenv("LUNA_TASK_STACK"), os.getenv("OTHER"))',
+  })
+  local r = task({ "show" }, dir)
+  fs.remove(dir, { recursive = true })
+  test.eq({ r.code, r.stdout }, { 0, "show\tshow\tz\n" })
+end)
+
+test("arguments after -- for a group are a usage error", function()
+  local r = task({ "check", "--", "x" })
+  test.eq(r.code, 2)
+  test.ok(r.stderr:find("arguments after -- need a task that runs something, not a group", 1, true), r.stderr)
+  test.ok(not r.stderr:find("▸", 1, true), r.stderr)
+end)
+
+test("a name given twice is one task, and takes the arguments after --", function()
+  local r = task({ "gen", "gen", "--", "x" })
+  test.eq(r.code, 0, r.stderr)
+  test.eq(r.stderr, "▸ gen\n")
+  test.ok(r.stdout:find("arg=x\n", 1, true), r.stdout)
+end)
+
+test("a task stopped by a signal exits 128 + its number, whichever it is", function()
+  local dir = project({
+    ["Luna.toml"] = MINIMAL .. '[tasks.sys]\nscript = "sys.lua"\n',
+    ["sys.lua"] = 'local env = require("@std.env")\nrequire("@std.process").kill(env.pid(), "SYS")\n'
+      .. 'require("@std.time").sleep(5)',
+  })
+  local r = task({ "sys" }, dir)
+  fs.remove(dir, { recursive = true })
+  test.eq(r.code, 128 + 31, r.stderr)
+  test.ok(r.stderr:find("task sys failed: killed by signal SYS", 1, true), r.stderr)
+end)
+
+test.describe("on a pseudo-terminal", function()
+  local dir = assert(fs.temp_dir({ prefix = "luna-task-pty-" }))
+  local helper = dir .. "/pty_helper"
+  assert(process.run({ LUNA, "cc", "-O2", "-o", helper, "tests/std/tty_data/pty_helper.c" }))
+  local root = project({
+    ["Luna.toml"] = MINIMAL .. '[tasks.ask]\nscript = "ask.lua"\n[tasks.raw]\nscript = "raw.lua"\n'
+      .. '[tasks.wait]\nscript = "wait.lua"\n',
+    ["ask.lua"] = 'io.write("\\1"); io.stdout:flush()\nprint("got:" .. tostring(io.read("*l")))',
+    ["raw.lua"] = 'local tty = require("@std.tty")\nprint(tty.raw(function()\n'
+      .. '  io.write("\\1"); io.stdout:flush()\n  return tty.read_key({ timeout = 10 })\nend))',
+    ["wait.lua"] = 'assert(require("@std.fs").write("pid", tostring(require("@std.env").pid())))\n'
+      .. 'io.write("\\1"); io.stdout:flush()\nrequire("@std.time").sleep(30)',
+  })
+
+  -- luna task <name> on a 100x30 pty; input is written once the task writes "\1".
+  -- -> output (CRLF as LF), status, termios
+  local function on_pty(name, input)
+    local result = assert(process.run({ helper, "100", "30", input, "0", LUNA, "task", name },
+      { cwd = root, timeout = 60, env = { LUNA_LANG = "en", TERM = "xterm" } }))
+    local output, status, termios = result.stdout:match("^(.*)\n%-%-\nstatus=(%S+)\ntermios=(%S+)\n$")
+    assert(output, result.stdout)
+    return (output:gsub("\r\n", "\n")), status, termios
+  end
+
+  test("a task that reads the terminal gets the line and ends well", function()
+    local output, status = on_pty("ask", "hello\n")
+    test.eq(status, "exit:0", output)
+    test.ok(output:find("got:hello", 1, true), output)
+  end)
+
+  test("a task may change the terminal's mode; it is restored", function()
+    local output, status, termios = on_pty("raw", "q")
+    test.eq({ status, termios }, { "exit:0", "same" }, output)
+    test.ok(output:find("q\n", 1, true), output)
+  end)
+
+  test("Ctrl-C on the terminal stops the task and luna ends by the signal, without a failure message", function()
+    local output, status = on_pty("wait", "\3")
+    test.eq(status, "signal:2", output)
+    test.ok(not output:find("E1007", 1, true), output)
+    local pid = tonumber(fs.read(root .. "/pid"))
+    test.ok(gone(pid), "the task is still alive")
+  end)
+
+  test("tidy", function()
+    fs.remove(dir, { recursive = true })
+    fs.remove(root, { recursive = true })
+  end)
 end)

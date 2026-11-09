@@ -443,6 +443,8 @@ return {
   ["{path}: nothing to document (a module is what its file returns)"] =
   "{path}: nulla da documentare (un modulo è ciò che il suo file restituisce)",
   ["{tool} is run by the backend, before the command line"] = "{tool} lo esegue il backend, prima della riga di comando",
+  ["task {name} is already running: {path}"] = "il task {name} è già in esecuzione: {path}",
+  ["arguments after -- need a task that runs something, not a group"] =
   "gli argomenti dopo -- richiedono un task che esegua qualcosa, non un gruppo",
   ["must be one line without control characters"] = "deve essere una sola riga senza caratteri di controllo",
   ["names and values cannot contain a NUL character"] = "nomi e valori non possono contenere un carattere NUL",

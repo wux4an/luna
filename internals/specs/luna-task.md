@@ -73,8 +73,8 @@ luna task <name>… --dry-run    print the order it would run, run nothing
 - Order: depth-first over `depends` in their written order, each task
   once (`check` → `gen fmt lint test check`). Several names run in the
   order given, sharing that "once" (`luna task gen check` runs `gen`
-  once). Arguments after `--` need exactly one name (a usage error
-  otherwise): they go to that task, never to its depends. Sequential: output never
+  once). Arguments after `--` need exactly one name, a name given twice
+  being one (a usage error otherwise): they go to that task, never to its depends. Sequential: output never
   interleaves and the order never depends on timing.
 - Each task prints a header line on stderr (`▸ gen`) and runs with the
   terminal's stdin, stdout and stderr; the first that fails stops the
@@ -85,7 +85,7 @@ luna task <name>… --dry-run    print the order it would run, run nothing
   state per task: one task's globals or `os.exit` never touch the next);
   `luna` tasks as a child `luna <args…>`. luna never runs a shell or
   any program of the host for a task.
-- An unknown name: an error with the closest names (`did you mean`).
+- An unknown name: an error with the closest name (`did you mean`).
 - `LUNA_TASK=<name>` is set for each task, so a script can tell how it
   was started.
 
@@ -171,8 +171,10 @@ luna = ["test"]
    value or an unknown key reuse E0603/E0602/E0606, the task-specific
    problems have E1002 (cycle), E1003 (unknown `depends`), E1005
    (`script` and `luna`), E1006 (nothing to run) and E1008 (name).
-   `luna` must be a non-empty array. The cycle is reported on the first
-   task (by name) that reaches it, with the whole path.
+   `luna` must be a non-empty array. Tasks are tried in name order; the
+   cycle is reported on the task where the walk found it closing, with
+   the whole path: with `b → c → d → c` (and `a` outside it) the report
+   is on `c` (`c → d → c`), not on `b`, which only leads into it.
 6. Ctrl-C (2026-11-09): `@std.process` forwards INT, TERM, HUP and QUIT
    to the task's process group and then lets luna die by the same signal
    (its documented behaviour), so `luna task` ends *by the signal*: a
@@ -188,7 +190,38 @@ luna = ["test"]
    the caller's plus `env` and `LUNA_TASK`.
 9. Not in a project is E0607 (exit 1), shared with `luna run`; a usage
    error is @std.cli's (exit 2): an unknown flag, arguments after `--`
-   with other than one name.
+   with other than one name, or with a name that only groups.
 10. A failed task is reported as E1007 (`task boom failed: exited with
     code 7`) on stderr, and `luna task` exits with that code.
 
+11. The terminal (2026-11-09): a task runs in a process group of its own
+    (Ctrl-C and timeouts reach what it started), and on a terminal only
+    the foreground group may read the keyboard or change its mode, so the
+    task's group is *given the terminal* for its run: `process.spawn`'s
+    new option `foreground = true` (with `group = true` and
+    `stdin = "inherit"`) does `tcsetpgrp` right after the spawn (SIGTTOU
+    blocked, as shells do; SIGCONT to the group in case it was stopped in
+    the race) and takes the terminal back when the child is reaped. It does
+    nothing without a terminal or when luna itself is in the background.
+    Rejected: no group on a tty (a Ctrl-C would kill `luna task` before its
+    child and timeouts/kill would not reach descendants). Tested on a real
+    pty (tests/project/unit/task_test.lua): a task reads a line, a task
+    uses raw mode, Ctrl-C.
+12. Ctrl-C with the terminal in the task's group (2026-11-09): the
+    terminal's Ctrl-C and Ctrl-\ now reach only the task's group, not
+    luna. When the child ends by INT or QUIT, `luna task` ends by the same
+    signal (as a shell does), with no E1007; a Ctrl-C sent to luna itself
+    is forwarded to the group as before (decision 6).
+13. Recursion (2026-11-09): each task runs with `LUNA_TASK_STACK=a,b`, the
+    running tasks outermost first. A `luna task` that would run a task on
+    that stack (named, or through `depends`) fails with E1002 and the
+    path (`task a is already running: a → b → a`) before running anything.
+    Only `--dry-run` skips the check, as it runs nothing.
+14. Exit status of a signal (2026-11-09): `128 + n` with `n` from the
+    process result's new `signal_number` field, not a table of names.
+15. `LUNA_TASK` and `LUNA_TASK_STACK` are luna's: set after `env` is
+    merged, so `env` cannot change them. `env` names and values with a NUL
+    character, and a `desc` with a newline or any control character, are
+    E0603 at `tasks.<n>.env` / `tasks.<n>.desc`.
+16. `plan.suggest` returns the one closest name (within two edits), and
+    the messages say so ("the closest name").

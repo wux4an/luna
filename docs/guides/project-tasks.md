@@ -44,7 +44,7 @@ luna task gen
 ▸ gen
 ```
 
-Luna prints the header `▸ gen` on stderr before each task. The task uses the terminal's input and output. A name uses lowercase letters and digits, with `_`, `:` and `-` after the first character, and at most 64 characters: `db:seed` and `gen-docs` are names.
+Luna prints the header `▸ gen` on stderr before each task. The task uses the terminal's input and output. A name uses lowercase letters and digits, with `_`, `:` and `-` after the first character, and at most 64 characters: `db:seed` and `gen-docs` are names. A `desc` is one line of text, without control characters.
 
 ## Run other tasks first
 
@@ -86,7 +86,7 @@ Put the arguments after `--`. They go to the one task you named, never to its `d
 luna task gen -- --fast
 ```
 
-A `script` task reads them in `arg` and `...`. A `luna` task gets them after its own arguments, so `luna task test -- --filter fs` runs `luna test --filter fs`. Arguments after `--` need exactly one name. With none or with two names, luna prints a usage error and exits with `2`.
+A `script` task reads them in `arg` and `...`. A `luna` task gets them after its own arguments, so `luna task test -- --filter fs` runs `luna test --filter fs`. Arguments after `--` need exactly one task name (a name given twice counts once), and that task must run a `script` or `luna`, not only group others. Otherwise luna prints a usage error and exits with `2`.
 
 ## Set the environment
 
@@ -108,7 +108,7 @@ local env = require("@std.env")
 print(env.get("LUNA_TASK")) --> "gen"
 ```
 
-The task also sees the variables of the process that started `luna task`. A task cannot run a program of the host. If a job needs one, start it from a `script` with [`@std.process`].
+The task also sees the variables of the process that started `luna task`. A task cannot run a program of the host. If a job needs one, start it from a `script` with [`@std.process`]. Luna also sets `LUNA_TASK_STACK` to the names of the tasks that are running, separated by commas, and `env` cannot change it or `LUNA_TASK`. A task that starts `luna task` again cannot reach a task that is already running: luna refuses it with `E1002` and shows the path.
 
 ## Read a failure
 
@@ -130,8 +130,8 @@ A task that a signal kills ends the run with `128` plus the signal's number. The
 
 | Code | Problem |
 |---|---|
-| `E1001` | A name is not a task. The message suggests the closest names. |
-| `E1002` | Tasks depend on each other in a circle. The message shows the whole circle. |
+| `E1001` | A name is not a task. The message suggests the closest name. |
+| `E1002` | Tasks depend on each other in a circle. The message shows the whole circle. It is also the error of a task that starts `luna task` again and would reach a task that is already running. |
 | `E1003` | `depends` names a task that does not exist. |
 | `E1004` | The file of `script` does not exist when the task is about to run. |
 | `E1005` | A task has both `script` and `luna`. |
@@ -143,7 +143,7 @@ Luna checks the whole `[tasks]` table when it loads `Luna.toml`, for every comma
 
 ## Stop with Ctrl-C
 
-Press Ctrl-C to stop a task. Luna sends the signal to the task and to everything the task started, and the next tasks do not run. `luna task` ends by the same signal, so a shell shows the exit code `130` for Ctrl-C.
+Press Ctrl-C to stop a task. Luna sends the signal to the task and to everything the task started, and the next tasks do not run. `luna task` ends by the same signal, so a shell shows the exit code `130` for Ctrl-C. A task can read the keyboard or change the terminal's mode: luna gives it the terminal while it runs.
 
 ## Start from a new project
 

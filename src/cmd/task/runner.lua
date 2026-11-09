@@ -3,6 +3,7 @@
 -- root, in a process group of its own so Ctrl-C reaches what the task
 -- started. Never a shell, never a host program.
 local color = require("@std.color")
+local env = require("@std.env")
 local fs = require("@std.fs")
 local process = require("@std.process")
 local tty = require("@std.tty")
@@ -12,33 +13,40 @@ local internal = require("luna.internal")
 
 local runner = {}
 
--- Linux's signal numbers: a task stopped by one exits with 128 + n.
-local SIGNALS = {
-  HUP = 1,
-  INT = 2,
-  QUIT = 3,
-  ILL = 4,
-  TRAP = 5,
-  ABRT = 6,
-  BUS = 7,
-  FPE = 8,
-  KILL = 9,
-  USR1 = 10,
-  SEGV = 11,
-  USR2 = 12,
-  PIPE = 13,
-  ALRM = 14,
-  TERM = 15,
-}
-
 local HEADER = color.style({ bold = true })
 
 ---The exit status of a finished child: its code, or 128 + n for a signal.
----@param result {code: integer?, signal: string?}
+---@param result {code: integer?, signal_number: integer?}
 ---@return integer
 function runner.exit_code(result)
   if result.code then return result.code end
-  return 128 + (SIGNALS[result.signal] or 0)
+  return 128 + (result.signal_number or 0)
+end
+
+---Names the running tasks, outermost first, as `LUNA_TASK_STACK` carries them.
+---@return string[]
+function runner.stack()
+  local names = {}
+  for name in (os.getenv("LUNA_TASK_STACK") or ""):gmatch("[^,]+") do names[#names + 1] = name end
+  return names
+end
+
+---The first of `order` that is already running (a `luna task` started by a
+---task), with the path to it: `a → b → a`; nil when none is.
+---@param order string[]
+---@return string[]?
+function runner.recursion(order)
+  local stack = runner.stack()
+  for _, name in ipairs(order) do
+    for i, running in ipairs(stack) do
+      if running == name then
+        local path = {}
+        for j = i, #stack do path[#path + 1] = stack[j] end
+        path[#path + 1] = name
+        return path
+      end
+    end
+  end
 end
 
 ---The command line of a task, as luna's own argv (without luna): what
@@ -76,19 +84,29 @@ function runner.run(project, name, args)
   if not task.script and not task.luna then return 0 end -- a group: its depends already ran
   local cmd = { internal.self_exe() }
   for _, word in ipairs(runner.argv(task, args)) do cmd[#cmd + 1] = word end
-  local env = { LUNA_TASK = name }
-  for key, value in pairs(task.env) do env[key] = value end
+  local vars = {}
+  for key, value in pairs(task.env) do vars[key] = value end
+  -- luna's own, whatever `env` says
+  local stack = runner.stack()
+  stack[#stack + 1] = name
+  vars.LUNA_TASK, vars.LUNA_TASK_STACK = name, table.concat(stack, ",")
+  -- The task's group owns the terminal while it runs (a task may read the
+  -- keyboard or change the terminal's mode).
   local child, err = process.spawn(cmd, {
     cwd = project.root,
-    env = env,
+    env = vars,
     stdin = "inherit",
     stdout = "inherit",
     stderr = "inherit",
     group = true,
+    foreground = true,
   })
   if not child then ui.fail("task", err, "E0002") end
   local result = assert(child:wait())
   process.kill(-child.pid, "KILL") -- anything the task left in its group goes too
+  -- The terminal's Ctrl-C and Ctrl-\ reach the task's group alone: like a
+  -- shell, luna ends by the signal that ended its child, and says nothing.
+  if result.signal == "INT" or result.signal == "QUIT" then process.kill(env.pid(), result.signal) end
   return runner.exit_code(result), result
 end
 

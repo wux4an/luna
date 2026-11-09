@@ -35,7 +35,7 @@ test("several names: in the order given, each task once across them", function()
   test.eq(assert(plan.order(CHECK, { "lint", "lint" })), { "lint" })
 end)
 
-test("an unknown name: E1001, with the closest names", function()
+test("an unknown name: E1001, with the closest name", function()
   local order, err, code = plan.order(CHECK, { "tset" })
   test.eq(order, nil)
   test.eq(code, "E1001")
