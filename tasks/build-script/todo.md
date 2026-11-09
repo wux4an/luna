@@ -8,7 +8,7 @@
   - Verify: the same program prints the same in `luna run`, `luna test` and a built binary; lint of a file requiring a generated module is clean
 - [x] **S3: reruns** — recorded inputs, build.input, reuse unless an input/luna/target/mode/[build] changed
   - Verify: unit tests per input kind; end to end: a second command does not rerun, each change does
-- [ ] **S4: sandbox** — whitelist state, checked io/fs/require, no loadlib/debug/bytecode/popen/execute, fixed clock and random
+- [x] **S4: sandbox** — whitelist state, checked io/fs/require, no loadlib/debug/bytecode/popen/execute, fixed clock and random
   - Verify: one escape test per refusal (each with its code); two runs give the same results
 - [ ] **S5: permissions** — allow, --allow-*, -A, --no-prompt, the Deno prompt, refusal without a terminal
   - Verify: flags and allow end to end; the prompt on a real pty (y, n, A, EOF); refusal in a pipe

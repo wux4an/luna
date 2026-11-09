@@ -82,6 +82,8 @@ local function new_host(request)
 
   -- What the script read, with its digest now (luna.cmd.build.inputs).
   local recorded = {}
+  host.where = where
+
   function host.record(kind, key)
     local id = kind .. "\0" .. key
     if recorded[id] then return end
@@ -99,7 +101,7 @@ local function new_host(request)
     if type(path) ~= "string" or path == "" then
       error(("%s: %s"):format(where(), t("an input is the path of a file")), 0)
     end
-    local absolute = fs.absolute(path)
+    local absolute = assert(fs.absolute(path))
     if fs.is_dir(absolute) then error(("%s: %s"):format(where(), t("an input is the path of a file")), 0) end
     host.record("file", absolute)
   end
@@ -148,12 +150,14 @@ function child.run(request_path)
   fs.remove(request.out .. "/modules", { recursive = true })
   fs.remove(request.out .. "/files", { recursive = true })
   assert(fs.mkdir(request.out .. "/work", { parents = true }))
+  -- The same text on every machine: local time is UTC.
+  require("@std.env").set("TZ", "UTC")
   local host, run = new_host(request)
   package.loaded["luna.build.host"] = host
   local build = require("@std.build")
   install_fields(build, request)
 
-  local world = require("luna.cmd.build.sandbox").new(request, host.record, build)
+  local world = require("luna.cmd.build.sandbox").new(request, host, build)
   local source, read_err = fs.read(request.root .. "/" .. request.script)
   host.record("file", request.root .. "/" .. request.script)
   local chunk, err
@@ -164,7 +168,11 @@ function child.run(request_path)
     ok, err = pcall(chunk)
   end
   run.ok = ok
-  if not ok then run.error = { message = tostring(err), code = "E1101" } end
+  if not ok then
+    -- A refusal of the sandbox is an object with its own code.
+    local refusal = type(err) == "table" and type(err.code) == "string" and type(err.text) == "string"
+    run.error = { message = refusal and err.text or tostring(err), code = refusal and err.code or "E1101" }
+  end
   local saved, save_err = results.save(request.results, run)
   if not saved then
     io.stderr:write(save_err, "\n")

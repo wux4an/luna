@@ -474,4 +474,12 @@ return {
   "il modulo {name} è generato da build.lua ed è anche un sorgente: {path}",
   ["an environment variable's name is a string"] = "il nome di una variabile d'ambiente è una stringa",
   ["an input is the path of a file"] = "un input è il percorso di un file",
+  ["{name} is not available in build.lua, which runs in a sandbox"] =
+  "{name} non è disponibile in build.lua, che gira in una sandbox",
+  ["use build.env(name)"] = "usa build.env(nome)",
+  ["bytecode cannot be loaded in build.lua"] = "build.lua non può caricare bytecode",
+  ["reading {path} is not allowed: build.lua reads the project and luna's files (E1102)"] =
+  "non è permesso leggere {path}: build.lua legge il progetto e i file di luna (E1102)",
+  ["writing {path} is not allowed: build.lua writes only under build.out, {out} (E1103)"] =
+  "non è permesso scrivere {path}: build.lua scrive solo in build.out, {out} (E1103)",
 }
