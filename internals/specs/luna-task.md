@@ -212,16 +212,25 @@ luna = ["test"]
     luna. When the child ends by INT or QUIT, `luna task` ends by the same
     signal (as a shell does), with no E1007; a Ctrl-C sent to luna itself
     is forwarded to the group as before (decision 6).
-13. Recursion (2026-11-09): each task runs with `LUNA_TASK_STACK=a,b`, the
-    running tasks outermost first. A `luna task` that would run a task on
-    that stack (named, or through `depends`) fails with E1002 and the
-    path (`task a is already running: a → b → a`) before running anything.
-    Only `--dry-run` skips the check, as it runs nothing.
+13. Recursion (2026-11-09, narrowed 2026-11-09): each task runs with
+    `LUNA_TASK_STACK`, the running tasks outermost first, one
+    `<project root><TAB><name>` per line, so a task of another project
+    with the same name is not a repeat. A `luna task` that would run a
+    task of the same project that is on the stack (named, or through
+    `depends`) fails with E1002 and the path before running anything: the
+    running tasks from the repeat, then the requested task and its
+    `depends` down to the repeat (`task a is already running: a → b → a`,
+    also when `b` depends on `a`). Only `--dry-run` skips the check, as it
+    runs nothing. It guards against recursion by accident, through luna
+    and Luna.toml: a script that clears the variable (`env`, `clear_env`)
+    is on its own.
 14. Exit status of a signal (2026-11-09): `128 + n` with `n` from the
     process result's new `signal_number` field, not a table of names.
 15. `LUNA_TASK` and `LUNA_TASK_STACK` are luna's: set after `env` is
     merged, so `env` cannot change them. `env` names and values with a NUL
-    character, and a `desc` with a newline or any control character, are
+    character, and a `desc` with a newline, any control character (also the
+    C1 ones, U+0080–U+009F) or a bidi override or isolate (U+202A–U+202E,
+    U+2066–U+2069), are
     E0603 at `tasks.<n>.env` / `tasks.<n>.desc`.
 16. `plan.suggest` returns the one closest name (within two edits), and
     the messages say so ("the closest name").

@@ -23,25 +23,61 @@ function runner.exit_code(result)
   return 128 + (result.signal_number or 0)
 end
 
----Names the running tasks, outermost first, as `LUNA_TASK_STACK` carries them.
----@return string[]
-function runner.stack()
-  local names = {}
-  for name in (os.getenv("LUNA_TASK_STACK") or ""):gmatch("[^,]+") do names[#names + 1] = name end
-  return names
+---The identity of a project in `LUNA_TASK_STACK`: its root, as the system names it.
+---@param project table
+---@return string
+local function identity(project)
+  return fs.realpath(project.root) or project.root
 end
 
----The first of `order` that is already running (a `luna task` started by a
----task), with the path to it: `a → b → a`; nil when none is.
----@param order string[]
+---The running tasks, outermost first, as `LUNA_TASK_STACK` carries them: one
+---`<root><TAB><name>` per line (task names have neither, so the last tab splits).
+---@return {root: string, name: string}[]
+function runner.stack()
+  local entries = {}
+  for line in (os.getenv("LUNA_TASK_STACK") or ""):gmatch("[^\n]+") do
+    local root, name = line:match("^(.*)\t([^\t]+)$")
+    if root then entries[#entries + 1] = { root = root, name = name } end
+  end
+  return entries
+end
+
+-- The depends from `from` down to `target`: { from, …, target }, or nil.
+local function chain(tasks, from, target, seen)
+  if from == target then return { from } end
+  if seen[from] then return nil end
+  seen[from] = true
+  for _, dep in ipairs(tasks[from].depends) do
+    local steps = chain(tasks, dep, target, seen)
+    if steps then
+      table.insert(steps, 1, from)
+      return steps
+    end
+  end
+end
+
+---The first of `order` that is already running in this project (a `luna task`
+---started by a task), with the path to it: the running tasks from there, then
+---the requested one and its depends down to the repeat (`a → b → a`); nil when
+---none is. A task of another project with the same name is not a repeat.
+---@param project table the loaded Luna.toml (with .root and .tasks)
+---@param names string[] the tasks that were asked for
+---@param order string[] what they would run
 ---@return string[]?
-function runner.recursion(order)
-  local stack = runner.stack()
+function runner.recursion(project, names, order)
+  local stack, here = runner.stack(), identity(project)
   for _, name in ipairs(order) do
-    for i, running in ipairs(stack) do
-      if running == name then
+    for i, entry in ipairs(stack) do
+      if entry.root == here and entry.name == name then
         local path = {}
-        for j = i, #stack do path[#path + 1] = stack[j] end
+        for j = i, #stack do path[#path + 1] = stack[j].name end
+        for _, asked in ipairs(names) do
+          local steps = chain(project.tasks, asked, name, {})
+          if steps then
+            for _, step in ipairs(steps) do path[#path + 1] = step end
+            return path
+          end
+        end
         path[#path + 1] = name
         return path
       end
@@ -87,9 +123,10 @@ function runner.run(project, name, args)
   local vars = {}
   for key, value in pairs(task.env) do vars[key] = value end
   -- luna's own, whatever `env` says
-  local stack = runner.stack()
-  stack[#stack + 1] = name
-  vars.LUNA_TASK, vars.LUNA_TASK_STACK = name, table.concat(stack, ",")
+  local lines = {}
+  for _, entry in ipairs(runner.stack()) do lines[#lines + 1] = entry.root .. "\t" .. entry.name end
+  lines[#lines + 1] = identity(project) .. "\t" .. name
+  vars.LUNA_TASK, vars.LUNA_TASK_STACK = name, table.concat(lines, "\n")
   -- The task's group owns the terminal while it runs (a task may read the
   -- keyboard or change the terminal's mode).
   local child, err = process.spawn(cmd, {
@@ -102,7 +139,13 @@ function runner.run(project, name, args)
     foreground = true,
   })
   if not child then ui.fail("task", err, "E0002") end
-  local result = assert(child:wait())
+  -- Whatever happens, the child is reaped, which gives the terminal back to luna.
+  local ok, result, why = pcall(child.wait, child)
+  if not ok or not result then
+    process.kill(-child.pid, "KILL")
+    pcall(child.wait, child)
+    error(ok and why or result, 0)
+  end
   process.kill(-child.pid, "KILL") -- anything the task left in its group goes too
   -- The terminal's Ctrl-C and Ctrl-\ reach the task's group alone: like a
   -- shell, luna ends by the signal that ended its child, and says nothing.

@@ -108,7 +108,7 @@ local env = require("@std.env")
 print(env.get("LUNA_TASK")) --> "gen"
 ```
 
-The task also sees the variables of the process that started `luna task`. A task cannot run a program of the host. If a job needs one, start it from a `script` with [`@std.process`]. Luna also sets `LUNA_TASK_STACK` to the names of the tasks that are running, separated by commas, and `env` cannot change it or `LUNA_TASK`. A task that starts `luna task` again cannot reach a task that is already running: luna refuses it with `E1002` and shows the path.
+The task also sees the variables of the process that started `luna task`. A task cannot run a program of the host. If a job needs one, start it from a `script` with [`@std.process`]. Luna also sets `LUNA_TASK_STACK` to the running tasks, each with the root of its project, and `env` cannot change it or `LUNA_TASK`. A task that starts `luna task` again cannot reach a task of the same project that is already running: luna refuses it with `E1002` and shows the path. This guards against recursion by accident, through luna and `Luna.toml`; a script that clears the variable (with `env` or `clear_env` for the program it starts) is on its own.
 
 ## Read a failure
 
