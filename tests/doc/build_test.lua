@@ -123,7 +123,8 @@ end)
 local function tour_dir()
   local dir = LUNA:match("^(.*)/[^/]*$") or "."
   for _ = 1, 4 do
-    if fs.is_dir(dir .. "/lib/luna/docs") then return dir .. "/lib/luna/docs" end
+    -- (Real: fs.walk's paths have no `..`, and tree cuts the prefix by length.)
+    if fs.is_dir(dir .. "/lib/luna/docs") then return fs.realpath(dir .. "/lib/luna/docs") end
     dir = dir .. "/.."
   end
   return nil
