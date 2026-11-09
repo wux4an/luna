@@ -17,6 +17,7 @@ tests/
 ├── watch/            luna run --watch, luna test --watch            → suite watch
 ├── build/            luna build                                     → suite build
 │   ├── unit/           the pipeline's modules, with @std.test
+│   ├── script/         build.lua end to end: the real binary, temporary projects (shared cache)
 │   ├── build.sh        integration: binaries, cache, @std, embed
 │   └── fixtures/
 ├── project/          Luna.toml, luna init, luna task, project builds           → suite project

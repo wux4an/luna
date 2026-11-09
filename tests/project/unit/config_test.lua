@@ -21,7 +21,7 @@ test.describe("validate", function()
   test("minimal: every default", function()
     test.eq(validate(MINIMAL), {
       package = { name = "hello", version = "0.1.0" },
-      build = { entry = "src/main.lua", output = "dist", optimize = "speed", targets = {} },
+      build = { entry = "src/main.lua", output = "dist", optimize = "speed", targets = {}, allow = {} },
       test = { paths = { "tests", "src" }, timeout = 60, jobs = 0 },
       lint = { enabled = true, exclude = {}, globals = {}, levels = {} },
       fmt = {},
@@ -271,8 +271,79 @@ jobs = 4
       output = "out/bin",
       optimize = "size",
       targets = { "linux/amd64", "arm64" },
+      allow = {},
     })
     test.eq(result.test, { paths = { "spec" }, timeout = 0, jobs = 4 })
+  end)
+
+  test("[build] script and allow (internals/specs/build-script.md)", function()
+    test.eq(validate(MINIMAL).build.script, nil)
+    test.eq(assert(validate(MINIMAL .. "[build]\nscript = false\n")).build.script, false)
+    local result = assert(validate(MINIMAL .. '[build]\nscript = "tools/build.lua"\n'
+      .. 'allow = ["net", "run:docker", "env:HOME", "read:/opt/sdk"]\n'))
+    test.eq(result.build.script, "tools/build.lua")
+    test.eq(result.build.allow, { "net", "run:docker", "env:HOME", "read:/opt/sdk" })
+  end)
+
+  test.each({
+    {
+      name = "script a number",
+      text = "[build]\nscript = 1\n",
+      err = "build.script: must be a string or false",
+      code = "E0603",
+    },
+    {
+      name = "script true",
+      text = "[build]\nscript = true\n",
+      err = "build.script: must be a string or false",
+      code = "E0603",
+    },
+    {
+      name = "script outside",
+      text = '[build]\nscript = "../b.lua"\n',
+      err = "build.script: must be a relative path",
+      code = "E0606",
+    },
+    {
+      name = "allow not an array",
+      text = '[build]\nallow = "net"\n',
+      err = "build.allow: must be an array of strings",
+      code = "E0603",
+    },
+    {
+      name = "allow unknown kind",
+      text = '[build]\nallow = ["write"]\n',
+      err = "build.allow: write: ",
+      code = "E0603",
+    },
+    {
+      name = "allow net with a value",
+      text = '[build]\nallow = ["net:x"]\n',
+      err = "build.allow: net:x: ",
+      code = "E0603",
+    },
+    {
+      name = "allow run without a name",
+      text = '[build]\nallow = ["run:"]\n',
+      err = "build.allow: run:: ",
+      code = "E0603",
+    },
+    {
+      name = "allow env with a bad name",
+      text = '[build]\nallow = ["env:A=B"]\n',
+      err = "build.allow: env:A=B: ",
+      code = "E0603",
+    },
+    {
+      name = "allow read not absolute",
+      text = '[build]\nallow = ["read:src"]\n',
+      err = "build.allow: read:src: ",
+      code = "E0603",
+    },
+  }, function(case)
+    local _, err, code = validate(MINIMAL .. case.text)
+    test.ok(err and err:find(case.err, 1, true), tostring(err))
+    test.eq(code, case.code)
   end)
 
   test("versions with pre-release and build metadata", function()

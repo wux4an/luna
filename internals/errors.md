@@ -16,6 +16,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [`luna test`](#e08-luna-test): 4
 - [`luna fmt`](#e09-luna-fmt): 4
 - [E10](#e10-e10): 8
+- [E11](#e11-e11): 2
 - [Lints: correctness (deny)](#l1-lints-correctness-deny): 19
 - [Lints: suspicious (warn)](#l2-lints-suspicious-warn): 23
 - [Lints: style (warn)](#l3-lints-style-warn): 11
@@ -27,6 +28,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [Warnings: modules](#w03-warnings-modules): 1
 - [Warnings: `luna build`](#w04-warnings-luna-build): 1
 - [Warnings: `luna fmt`](#w09-warnings-luna-fmt): 2
+- [W11](#w11-w11): 1
 
 ## E00 General (files, processes)
 
@@ -2119,6 +2121,59 @@ the first character, and at most 64 characters (`db:seed`, `gen-docs`).
 -- script = "scripts/docs.lua"
 ```
 
+## E11 
+
+### E1101 build-script-failed
+
+*build.lua stopped with an error*
+
+`luna build`, `luna run` and `luna test` run the project's `build.lua`
+before they build. The script ran, and it stopped: it raised an error,
+called `build.fail`, or its process ended before it finished (for
+example, it was killed). The message names the script's file and line.
+
+```lua
+-- build.lua
+local build = require("@std.build")
+error("the data directory is missing")
+```
+
+Fix what the message says, then run the command again. A script that
+needs a file checks for it, and says what to do:
+
+```lua
+-- build.lua
+local build = require("@std.build")
+local fs = require("@std.fs")
+if not fs.is_dir("data") then
+  error("create the data directory first: mkdir data")
+end
+```
+
+### E1105 build-script-missing
+
+*`[build] script` names a file that does not exist*
+
+`[build] script` of `Luna.toml` gives the build script's path, relative
+to the project's root. Without it, `build.lua` is used when it exists.
+A script that is named and missing is an error, not a project without
+a script.
+
+```lua
+-- Luna.toml
+-- [build]
+-- script = "tools/build.lua"   (there is no tools/build.lua)
+```
+
+Create the file, correct the path, or write `script = false` to run no
+script.
+
+```lua
+-- Luna.toml
+-- [build]
+-- script = false
+```
+
 ## L1 Lints: correctness (deny)
 
 ### L1000 parse-error
@@ -3726,3 +3781,20 @@ change. Run `luna fmt` again.
 ```lua
 -- luna fmt   (again, once the file is saved)
 ```
+
+## W11 
+
+### W1101 build-script-warning
+
+*build.lua reported a problem and went on*
+
+The script called `build.warn(message)`. The build goes on; the message
+shows where the script said it.
+
+```lua
+-- build.lua
+local build = require("@std.build")
+build.warn("the table is empty")
+```
+
+Fix what the message says, or remove the call if it is not a problem.

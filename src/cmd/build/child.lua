@@ -1,0 +1,134 @@
+-- The process that runs build.lua (internals/specs/build-script.md): luna
+-- started as `luna build --script <request>` by luna.cmd.build.script, with
+-- an empty environment. It runs the script, collects what the script asks
+-- of @std.build and leaves the results for the driver; whatever the script
+-- does, the driver's own process is not the one that does it.
+local fs = require("@std.fs")
+local results = require("luna.cmd.build.results")
+local t = require("luna.cmd.lib.i18n")
+
+local child = {}
+
+---A module name a script may generate: dotted identifiers, not luna's or @std's.
+---@param name any
+---@return boolean ok
+---@return string? problem
+function child.valid_module(name)
+  if type(name) ~= "string" or name == "" then return false, t("a module name is dotted identifiers, as tools.names") end
+  for part in (name .. "."):gmatch("([^.]*)%.") do
+    if not part:match("^[%a_][%w_]*$") then return false, t("a module name is dotted identifiers, as tools.names") end
+  end
+  local first = name:match("^[^.]+")
+  if first == "luna" or first == "std" then return false, t("the names luna and std are luna's") end
+  return true
+end
+
+---A file path a script may generate: relative, inside build.out's files.
+---@param path any
+---@return boolean ok
+---@return string? problem
+function child.valid_path(path)
+  if type(path) ~= "string" or path == "" or path:sub(1, 1) == "/" or path:find("%c") then
+    return false, t("a file path is relative, as data/table.txt")
+  end
+  for part in (path .. "/"):gmatch("([^/]*)/") do
+    if part == "" or part == "." or part == ".." then return false, t("a file path has no empty, . or .. part") end
+  end
+  return true
+end
+
+-- Writes `content` to `path` (directories made) and returns nil, or the error.
+local function put(path, content)
+  local dir = path:match("^(.*)/[^/]*$")
+  local ok, err = fs.mkdir(dir, { parents = true })
+  if ok then ok, err = fs.write(path, content) end
+  if not ok then error(err, 0) end
+end
+
+---The collector the script's calls reach through @std.build.
+---@param request table
+---@return table host
+---@return table run what goes into the results
+local function new_host(request)
+  local run = { modules = {}, files = request.out .. "/files", warnings = {} }
+  local modules = {}
+  local host = {}
+
+  -- Where the script called, as "build.lua:12": the first frame that is
+  -- not luna's own (this file, @std.build).
+  local function where()
+    local level = 2
+    while true do
+      local info = debug.getinfo(level, "Sl")
+      if not info then return request.script end
+      if info.source:sub(1, 1) == "@" and not info.source:find("^@std/") and not info.source:find("^@src/cmd/") then
+        return ("%s:%d"):format(info.short_src, info.currentline)
+      end
+      level = level + 1
+    end
+  end
+
+  function host.module(name, source)
+    local ok, problem = child.valid_module(name)
+    if not ok then error(("%s: %s"):format(where(), problem), 0) end
+    if type(source) ~= "string" then error(("%s: %s"):format(where(), t("the source of a module is a string")), 0) end
+    if modules[name] then error(("%s: %s"):format(where(), t("the module {name} is generated twice", { name = name })), 0) end
+    modules[name] = true
+    local file = ("%s/modules/%s.lua"):format(request.out, name)
+    put(file, source)
+    run.modules[#run.modules + 1] = { name = name, file = file }
+  end
+
+  function host.file(path, content)
+    local ok, problem = child.valid_path(path)
+    if not ok then error(("%s: %s"):format(where(), problem), 0) end
+    if type(content) ~= "string" then error(("%s: %s"):format(where(), t("the content of a file is a string")), 0) end
+    put(run.files .. "/" .. path, content)
+  end
+
+  function host.warn(message)
+    run.warnings[#run.warnings + 1] = ("%s: %s"):format(where(), tostring(message))
+  end
+
+  function host.fail(message)
+    error(("%s: %s"):format(where(), tostring(message)), 0)
+  end
+
+  return host, run
+end
+
+-- The fields of @std.build (what the script knows).
+local function install_fields(build, request)
+  build.target, build.host, build.mode = request.target, request.host, request.mode
+  build.root, build.out, build.package, build.jobs = request.root, request.out .. "/work", request.package, request.jobs
+end
+
+---Runs the build script of a request and writes its results.
+---@param request_path string
+---@return integer status 0 when the script finished
+function child.run(request_path)
+  local request = assert(results.load(request_path), "the request cannot be read")
+  fs.remove(request.out .. "/modules", { recursive = true })
+  fs.remove(request.out .. "/files", { recursive = true })
+  assert(fs.mkdir(request.out .. "/work", { parents = true }))
+  local host, run = new_host(request)
+  package.loaded["luna.build.host"] = host
+  local build = require("@std.build")
+  install_fields(build, request)
+
+  local source, read_err = fs.read(request.root .. "/" .. request.script)
+  local chunk, err
+  if source then chunk, err = loadstring(source, "@" .. request.script) else err = read_err end
+  local ok = chunk ~= nil
+  if chunk then ok, err = pcall(chunk) end
+  run.ok = ok
+  if not ok then run.error = { message = tostring(err), code = "E1101" } end
+  local saved, save_err = results.save(request.results, run)
+  if not saved then
+    io.stderr:write(save_err, "\n")
+    return 2
+  end
+  return ok and 0 or 1
+end
+
+return child

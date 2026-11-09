@@ -447,4 +447,22 @@ return {
   "els arguments després de -- demanen una tasca que executi, no un grup",
   ["must be one line without control characters"] = "ha de ser una sola línia sense caràcters de control",
   ["names and values cannot contain a NUL character"] = "noms i valors no poden portar un caràcter NUL",
+  ["a file path has no empty, . or .. part"] = "un camí no té parts buides, . ni ..",
+  ["a file path is relative, as data/table.txt"] = "un camí de fitxer és relatiu, com data/table.txt",
+  ["a module name is dotted identifiers, as tools.names"] =
+  "un nom de mòdul són identificadors amb punts, com tools.names",
+  ["env needs a variable name, as env:HOME"] = "env necessita un nom de variable, com env:HOME",
+  ["exit code {code}"] = "sortida {code}",
+  ["must be a string or false"] = "ha de ser un text o false",
+  ["net takes no value"] = "net no porta valor",
+  ["not a permission: use net, run:<name>, env:<NAME> or read:<path>"] =
+  "no és un permís: usa net, run:<nom>, env:<NOM> o read:<camí>",
+  ["read needs an absolute path, as read:/opt/sdk"] = "read necessita un camí absolut, com read:/opt/sdk",
+  ["run needs a program name, as run:docker"] = "run necessita un nom de programa, com run:docker",
+  ["the build script {path} does not exist"] = "l'script de build {path} no existeix",
+  ["the content of a file is a string"] = "el contingut d'un fitxer és un text",
+  ["the module {name} is generated twice"] = "el mòdul {name} es genera dues vegades",
+  ["the names luna and std are luna's"] = "els noms luna i std són de luna",
+  ["the source of a module is a string"] = "el codi d'un mòdul és un text",
+  ["{script} ended before it finished ({how})"] = "{script} ha acabat abans d'hora ({how})",
 }

@@ -72,6 +72,20 @@ local function test(options)
   end
   if options.doc_only then files = {} end
 
+  -- build.lua (internals/specs/build-script.md): before the tests, for the
+  -- host in debug; its modules reach each file's process.
+  local generated
+  if not options.doc_files and not options.doc_std then
+    local root = config.find(".")
+    local settings = root and config.load(root)
+    if settings then
+      generated = require("luna.cmd.build.script").run(settings, {
+        target = { triple = require("luna.internal").host_triple() },
+        mode = "debug",
+      })
+    end
+  end
+
   -- The project's doctests (luna.cmd.doc.doctest): one program per source
   -- file, run like a test file under the file's name. Only in project mode
   -- (or with --doc-only), not with --bench or --watch; --doc-std runs
@@ -264,6 +278,10 @@ local function test(options)
         cmd[#cmd + 1] = doc_programs[list[index]]
         cmd[#cmd + 1] = "--doc-name"
         cmd[#cmd + 1] = doc_names[list[index]]
+      end
+      if generated then
+        cmd[#cmd + 1] = "--build"
+        cmd[#cmd + 1] = generated.results
       end
       if options.filter then
         cmd[#cmd + 1] = "--filter"
@@ -488,6 +506,8 @@ return cli.command("test [paths]...", t("Run the tests (@std.test)"), {
     file = cli.string("--file", "", { hidden = true }),
     report = cli.string("--report", "", { hidden = true }),
     doc = cli.string("--doc", "", { hidden = true }),
+    -- The results of build.lua, for the file a child runs.
+    build = cli.string("--build", "", { hidden = true }),
     -- luna doc --check: only the project's doctests.
     doc_only = cli.flag("--doc-only", "", { hidden = true }),
     doc_std = cli.flag("--doc-std", "", { hidden = true }),
@@ -508,6 +528,7 @@ return cli.command("test [paths]...", t("Run the tests (@std.test)"), {
       file = flags.file,
       report = flags.report,
       doc = flags.doc,
+      build = flags.build,
       doc_only = flags.doc_only,
       doc_std = flags.doc_std,
       doc_files = flags.doc_files,

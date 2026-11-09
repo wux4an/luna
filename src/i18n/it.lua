@@ -448,4 +448,22 @@ return {
   "gli argomenti dopo -- richiedono un task che esegua qualcosa, non un gruppo",
   ["must be one line without control characters"] = "deve essere una sola riga senza caratteri di controllo",
   ["names and values cannot contain a NUL character"] = "nomi e valori non possono contenere un carattere NUL",
+  ["a file path has no empty, . or .. part"] = "un percorso non ha parti vuote, . o ..",
+  ["a file path is relative, as data/table.txt"] = "un percorso di file è relativo, come data/table.txt",
+  ["a module name is dotted identifiers, as tools.names"] =
+  "un nome di modulo: identificatori con punti, tools.names",
+  ["env needs a variable name, as env:HOME"] = "env richiede un nome di variabile, come env:HOME",
+  ["exit code {code}"] = "uscita {code}",
+  ["must be a string or false"] = "deve essere una stringa o false",
+  ["net takes no value"] = "net non ha valore",
+  ["not a permission: use net, run:<name>, env:<NAME> or read:<path>"] =
+  "non è un permesso: usa net, run:<nome>, env:<NOME> o read:<percorso>",
+  ["read needs an absolute path, as read:/opt/sdk"] = "read richiede un percorso assoluto, come read:/opt/sdk",
+  ["run needs a program name, as run:docker"] = "run vuole un nome di programma, come run:docker",
+  ["the build script {path} does not exist"] = "lo script di build {path} non esiste",
+  ["the content of a file is a string"] = "il contenuto di un file è una stringa",
+  ["the module {name} is generated twice"] = "il modulo {name} è generato due volte",
+  ["the names luna and std are luna's"] = "i nomi luna e std sono di luna",
+  ["the source of a module is a string"] = "il sorgente di un modulo è una stringa",
+  ["{script} ended before it finished ({how})"] = "{script} è finito prima del tempo ({how})",
 }
