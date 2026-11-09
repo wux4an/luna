@@ -1,0 +1,236 @@
+# Spec: `build.lua`
+
+Status: **approved** (2026-11-09), not implemented. Roadmap: after `luna task` (item 4).
+
+## Objective
+
+A project puts a `build.lua` at its root and `luna build` runs it first,
+as Cargo runs `build.rs`: it generates Lua modules and files, compiles C
+and C++ with luna's own compiler, downloads pinned sources, runs tools
+and says what to link. Then the normal build goes on with what it made.
+
+It must be able to build luna itself (what `xmake.lua` does today) once
+luna's repository becomes a luna project, while xmake keeps working.
+
+Safe by default: the script runs sandboxed, and anything more (network,
+a host program, an environment variable) is a permission, asked on the terminal as Deno does (`-A` gives them all) or given ahead in `Luna.toml`.
+
+## The model (Cargo's)
+
+- `<root>/build.lua` (or `[build] script = "path"`; `script = false`
+  turns it off). Only in project mode; `luna run <file>` and
+  `luna build <file>` never run it.
+- `luna build`, `luna run` and `luna test` run it before they build,
+  for the target and mode being built. `luna build` builds for its
+  `--target`s and `-O` (once per target); `run` and `test` execute on
+  this machine, so they always build for the host in `debug` mode (they
+  take no `--target`/`-O`). `lint`, `doc` and `lsp` never run it: they read what the last
+  run generated (below).
+- It is a plain script, run top to bottom in a child luna (its own Lua
+  state and process: an error or `os.exit` cannot reach the driver). A
+  failure stops the command with its message and `build.lua:line`.
+- **When it reruns:** luna records what the script read (every file
+  through `@std.fs`, every glob's listing, every environment variable,
+  every module it required, `build.lua` itself) and its results. The
+  next command reruns the script only when one of those, luna itself,
+  the target, the mode or `[build]` changed; otherwise it reuses the
+  results. No `rerun-if-changed` lines to forget; `build.input(path)`
+  declares what only a tool reads.
+- Expensive work inside it (`build.cc`, `build.fetch`) is cached by
+  content on its own, so a rerun is cheap.
+
+## `@std.build`
+
+Only inside `build.lua`:
+
+- `require("@std.build")` anywhere else raises
+  (``@std.build exists only in build.lua``), in `luna run`, `luna test`
+  and the script's own requires alike; `luna build` refuses a program
+  that requires it; `luna lint` reports it.
+- The editor never offers it elsewhere: `luna lsp` (and `lint`, `doc`)
+  give LuaLS `@std.build`'s annotations only for the project's build
+  script, so completion, hover and `require` suggestions show it there
+  and nowhere else. (How: kept out of the `@std` library LuaLS reads, and
+  resolved by luna's LuaLS plugin only for that file; checked by a spike
+  first.)
+
+### What the script knows
+
+| Field | Meaning |
+|---|---|
+| `build.target` | `{ os, arch, triple }` of the target being built (`luna build -t linux/arm64` gives `linux`, `arm64`): what the program is for |
+| `build.host` | `{ os, arch, triple }` of the machine running the build: what the script and its tools run on. The same as `build.target` unless cross-compiling; code that shapes the program uses `build.target` (Cargo's `cfg!(target_os)` trap) |
+| `build.mode` | `"speed"`, `"size"` or `"debug"` |
+| `build.root` | the project's root |
+| `build.out` | its output directory (per target and mode, in luna's cache); the only place it writes |
+| `build.package` | `[package]` of `Luna.toml` |
+| `build.jobs` | how many jobs it may run at once |
+| `build.env(name)` | an environment variable (permission `env:<NAME>`; recorded) |
+
+### What the script does
+
+| Call | Does |
+|---|---|
+| `build.module(name, source)` | a generated Lua module: `require(name)` finds it in `luna run`, `luna test` and the binary alike, chunkname `@build/<name>.lua` |
+| `build.file(path, content)` | a generated file in `build.out`; `@std.embed` reaches it as `@build/<path>` |
+| `build.cc(spec)` | compiles C/C++ with luna's compiler for `build.target` (or `host = true`): `{ sources, defines, includes, flags, std }` → objects, cached by content; reproducible flags added by luna |
+| `build.archive(name, objects)` | a static archive in `build.out` |
+| `build.native(name, objects)` | links them into the program as the native module `name` (`luaopen_<name>`), required like `@std`'s natives, only when the program requires it |
+| `build.executable(spec)` | links an executable: `{ name, objects, libraries, flags }` (luna's linker, static); for tools (`host = true`) and for C programs such as luna itself |
+| `build.run(program, args, opts)` | runs a program: one this script built, `luna` itself, or one granted by `run:<name>`; `opts.inputs` and `opts.cwd`; no shell |
+| `build.fetch(spec)` | downloads `{ url, sha256, extract }` once into luna's cache (permission `net`); the hash is checked before anything uses it |
+| `build.install(path, dest)` | copies a file it made to the command's output (`dist/` or `-o`) |
+| `build.input(path)` | declares a file only a tool reads, so a change reruns the script |
+| `build.warn(message)`, `build.fail(message)` | a warning, or an error that stops the build |
+
+Example:
+
+```lua
+local build = require("@std.build")
+
+build.module("version", ("return %q"):format(build.package.version))
+
+local objects = build.cc({ sources = { "c/fast.c" }, defines = { "FAST=1" } })
+build.native("fast", objects)
+
+if build.target.os == "linux" then
+  build.module("platform", 'return "linux"')
+end
+```
+
+### A project with no Lua entry
+
+A `build.lua` can be the whole build: `[build] entry = false` and
+`luna build` runs only the script, which installs what it made
+(`build.executable` + `build.install`). That is how luna's repository
+builds luna.
+
+## Generated files in the editor
+
+What the script generates lives in luna's cache, where the editor does
+not look. So the last run's modules and files are also copied to
+`<root>/.luna/build/` (gitignored; `luna init`'s `.gitignore` gets
+`.luna/`): `lint`, `doc` and `lsp` read them there, so
+`require("version")` of a generated module has its types and no
+"module not found" in the editor, without running the script.
+
+## The sandbox
+
+The script runs in a Lua state luna builds for it:
+
+- Reads only under the root, luna's prefix and the fetch cache; writes
+  only under `build.out`.
+- No network, no programs but luna and the ones it built, no environment
+  variables (the child starts with an empty environment).
+- No `package.loadlib`, no `debug`, no bytecode in `load`/`loadstring`
+  (Lua 5.1 bytecode escapes the VM), no `io.popen`, `os.execute`.
+- No clock or randomness: `os.time()` and the time functions return
+  `SOURCE_DATE_EPOCH` (or 0), random seeds are fixed, so the same inputs
+  give the same outputs.
+- **Permissions, as Deno's.** Each kind of access beyond the default is
+  a permission:
+
+  | Permission | Allows | Flag |
+  |---|---|---|
+  | `net` | `build.fetch` (only fetch: no sockets) | `--allow-net` |
+  | `run:<name>` | `build.run` of that host program, found on `PATH` | `--allow-run[=name,…]` |
+  | `env:<NAME>` | `build.env("NAME")` | `--allow-env[=NAME,…]` |
+  | `read:<abs path>` | reading under that directory | `--allow-read[=path,…]` |
+
+  - Given ahead in `Luna.toml` (`[build] allow = ["net", "run:docker"]`)
+    or by the flags of `luna build`, `luna run` and `luna test`;
+    `-A`/`--allow-all` gives every permission.
+  - Otherwise, when the script first needs one and luna runs on a
+    terminal, luna **asks**, as Deno does (on stderr, the script waiting):
+
+    ```
+    ┏ ⚠️  build.lua requests run access to "docker".
+    ┠─ Requested by `build.run()` at build.lua:12.
+    ┠─ Learn more at: luna --explain E1102
+    ┠─ Run again with --allow-run to bypass this prompt.
+    ┗ Allow? [y/n/A] (y = yes, allow; n = no, deny; A = allow all run permissions) >
+    ```
+
+    `y` allows that one access for this command, `n` denies it (the
+    script gets the refusal), `A` allows every access of that kind for
+    this command. Nothing is remembered: what should last goes in
+    `[build] allow`.
+  - Without a terminal (CI, a pipe), nothing is asked: an access not
+    granted is refused, with the flag and the `allow` entry that would
+    grant it (`--no-prompt` does the same on a terminal).
+  - A denied operation fails with its code and message, which the script
+    may catch (`nil, message, "permission"`, @std's convention).
+- It is a sandbox of the language, not of the system: a granted host
+  program runs with the user's rights. The spec says so in the guide.
+
+## Reproducibility
+
+Every binary stays reproducible: generated chunknames are `@build/…`,
+compiled objects get luna's prefix maps, nothing absolute or timed
+reaches them. tests/project/build.sh's two-copies check gets a project
+with a `build.lua`.
+
+## `Luna.toml`
+
+```toml
+[build]
+script = "build.lua"   # default; false: no build script
+allow = []             # permissions given ahead (net, run:<name>, env:<NAME>, read:<path>)
+entry = false          # (already exists: the entry) false: only the build script
+```
+
+## Errors (E11xx, free)
+
+build.lua failed (with its message and line); a sandbox refusal (with
+the grant); a fetch whose hash does not match; a generated module that
+clashes with a source module; a native module name used twice; a C
+compile or link failure (luna cc's diagnostics); `@std.build` outside
+`build.lua`.
+
+## Project structure
+
+```
+src/cmd/build/script.lua   runs build.lua: the child, its results, rerun check
+src/cmd/build/sandbox.lua  the state the script runs in (with checks in C where needed)
+src/std/build/build.lua    @std.build (its functions talk to the driver)
+tests/build/script/        fixtures and end-to-end tests (empty environment)
+```
+
+## Testing strategy
+
+- Unit: the rerun check (each kind of input), the results' format.
+- End to end: a generated module in `run`, `test` and a binary; a native
+  module from C; an executable; fetch with a good and a bad hash (a local
+  file URL, no network); a granted and a refused program; reruns only
+  when an input changes; `.luna/build/` for the editor.
+- Sandbox: each refusal (file outside, write outside, network, program,
+  env, loadlib, bytecode, debug); determinism (two runs, same results).
+- Reproducibility: two copies, same binary.
+
+## Boundaries
+
+- Always: sandbox on; content hashes; luna's own compiler only.
+- Ask first: a new permission kind; running it from `lint`/`doc`/`lsp`.
+- Never: a shell, writing the source tree, the host's compiler.
+
+## Later (not in this spec)
+
+- luna's repository as a luna project: `Luna.toml`, its `build.lua`
+  (generators, @std natives, LuaLS, the tour site, bundles: all through
+  `build.cc`, `build.fetch`, `build.run`), tasks for gen 0 in docker
+  (`run:docker`) and the bootstrap; xmake kept working beside it.
+- Dependencies' build scripts, with `luna add`.
+
+## Decisions
+
+1. Cargo's model, not Zig's graph (2026-11-09): one script run before
+   the build, rerun when what it read changes; named steps stay `[tasks]`.
+2. `.luna/build/` holds a copy of what the script generated, for the
+   editor (2026-11-09).
+3. `luna run` and `luna test` build for the host in `debug` (they run
+   the program here); `luna build` for its targets and mode (2026-11-09).
+4. Permissions and their prompt are Deno's (`--allow-*`, `-A`, the
+   `[y/n/A]` prompt, nothing remembered), plus `[build] allow` in
+   `Luna.toml` for what a project always needs (2026-11-09).
+5. `@std.build` exists only in the build script, at run time and in the
+   editor (2026-11-09).
