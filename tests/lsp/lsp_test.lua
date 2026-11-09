@@ -926,3 +926,19 @@ test("@std.build in build.lua: hover and completion; in any other file: nothing,
     test.eq(c:stop(), 0)
   end)
 end)
+
+test("a build.lua in a subdirectory is not the build script", function()
+  local files = {}
+  for name, text in pairs(BUILD_PROJECT) do files[name] = text end
+  files["tools/build.lua"] = 'local build = require("@std.build")\nprint(build.mode)\n'
+  with_server(files, function(c)
+    c:initialize()
+    local nested = c:open("tools/build.lua")
+    local list = c:diagnostics(nested, has("L1050"))
+    test.ok(find(list, "L1050"), require("@std.json").encode(list))
+    local script = c:open("build.lua")
+    list = c:diagnostics(script, function() return true end)
+    test.ok(not find(list, "L1050"), require("@std.json").encode(list))
+    test.eq(c:stop(), 0)
+  end)
+end)
