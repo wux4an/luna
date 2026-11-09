@@ -538,6 +538,16 @@ return {
   "{call}: el flag {flag} no se permite (E1103): podría leer o escribir un archivo",
   ["{call}: a library is a name, as m or pthread (E1103)"] =
   "{call}: una biblioteca es un nombre, como m o pthread (E1103)",
+  ["{call}: a path is a string with no NUL byte (E1103)"] =
+  "{call}: una ruta es una cadena sin bytes NUL (E1103)",
+  ["{call}: a mode is a string (E1103)"] =
+  "{call}: un modo es una cadena (E1103)",
+  ["a name has no control characters"] =
+  "un nombre no tiene caracteres de control",
+  ["the editor's copy of what build.lua made is not written: {path} is a link or not a directory"] =
+  "no se escribe la copia del editor de lo que hizo build.lua: {path} es un enlace o no un directorio",
+  ["build.install does not write through a link: {path} is one (or not a directory)"] =
+  "build.install no escribe a través de un enlace: {path} lo es (o no es un directorio)",
   ["the module name {name} clashes with {other} in build.lua"] =
   "el nombre de módulo {name} choca con {other} en build.lua",
 }

@@ -529,6 +529,16 @@ return {
   "{call}: flagul {flag} nu este permis (E1103): ar putea citi sau scrie un fișier",
   ["{call}: a library is a name, as m or pthread (E1103)"] =
   "{call}: o bibliotecă este un nume, ca m sau pthread (E1103)",
+  ["{call}: a path is a string with no NUL byte (E1103)"] =
+  "{call}: o cale este un șir fără octet NUL (E1103)",
+  ["{call}: a mode is a string (E1103)"] =
+  "{call}: un mod este un șir (E1103)",
+  ["a name has no control characters"] =
+  "un nume nu are caractere de control",
+  ["the editor's copy of what build.lua made is not written: {path} is a link or not a directory"] =
+  "copia editorului a ceea ce a făcut build.lua nu este scrisă: {path} este o legătură sau nu un director",
+  ["build.install does not write through a link: {path} is one (or not a directory)"] =
+  "build.install nu scrie printr-o legătură: {path} este una (sau nu este un director)",
   ["the module name {name} clashes with {other} in build.lua"] =
   "numele de modul {name} intră în conflict cu {other} în build.lua",
 }

@@ -53,6 +53,7 @@ end
 local function new_host(request)
   local run = {
     version = request.version,
+    out = request.out,
     luna = request.luna,
     target = request.target.triple,
     mode = request.mode,
@@ -95,11 +96,15 @@ local function new_host(request)
   end
 
   host.names, host.natives, host.installs = modules, run.natives, run.installs
+  -- The hashes of what the script fetched (tools.fetch): the fetch cache's
+  -- entries it may read.
+  host.fetched = {}
   host.grants = request.grants
   host.permissions = require("luna.cmd.build.permissions").new(request, where, host.record)
 
   function host.env(name)
     if type(name) ~= "string" then error(("%s: %s"):format(where(), t("an environment variable's name is a string")), 0) end
+    if name:find("%c") then error(("%s: %s"):format(where(), t("a name has no control characters")), 0) end
     local allowed, message = host.permissions.check("env", name, "build.env()")
     if not allowed then return nil, message, "permission" end
     host.record("env", name)
