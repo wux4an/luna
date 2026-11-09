@@ -15,7 +15,7 @@ The script uses [`@std.build`], which exists only in `build.lua`. The examples b
 
 `luna build` runs the script once for each target. `luna run` and `luna test` run it for this machine, in `debug` mode.
 
-The script runs again only when something it read has changed: a file it read, the files a C source includes, an environment variable, a permission it was given or refused, `build.lua` itself, luna, the target, the mode or `[build]`. Otherwise luna reuses the results. A file that only a tool reads, such as a schema, needs `build.input("schema.sql")`.
+The script runs again only when something it read has changed: a file it read, the files a C source includes, an environment variable, a permission it was given or refused, `build.lua` itself, luna, the target, the mode, `SOURCE_DATE_EPOCH` or `[build]`. Otherwise luna reuses the results. A file that only a tool reads, such as a schema, needs `build.input("schema.sql")`.
 
 To use another file, or none, set `script` in `Luna.toml`:
 
@@ -58,9 +58,9 @@ build.native("fast", objects)
 
 The C file exports `luaopen_fast`, and the program calls `require("fast")`. A program that does not require the module does not contain it. Objects are cached by what the compiler reads, so a second run compiles nothing.
 
-The compiler reads and writes only what the script may. `flags` takes warnings (`-W`), optimization (`-O`), `-f`, `-m`, `-g`, `-D`, `-U` and `-std`; a flag that names a file (`-o`, `-MF`, `-include`, `-I`, `@file`) is refused (`E1103`): use `includes`, `defines` and `std`. A header that a source includes outside the project needs `read:<path>` (`E1102`).
+The compiler follows the rules of the script. It writes only in luna's cache, and a file it reads (a header, an `#embed` file, a source) outside the project needs `read:<path>` (`E1102`). `flags` takes only flags that cannot name a file: warnings (`-W<name>`), optimization (`-O`), code-generation options of `-f` (`-fPIC`, `-fvisibility=hidden`, `-fno-strict-aliasing`…), `-m`, `-g`, `-D`, `-U` and `-std`. Any other flag (`-o`, `-MF`, `-include`, `-I`, `@file`, `-fproc-stat-report=…`) is refused (`E1103`): use `includes`, `defines` and `std`. A source can ask with `__has_include` whether a file outside the project exists; it learns nothing more.
 
-luna is a static binary and loads no shared objects, so a native module is linked into a program. `luna build` links it. `luna run` builds the project for this machine in `debug` mode, and runs that program. `luna test` does the same for each test file that requires a native module (directly or through a module of `src/`): it builds that file into a program for this machine in `debug` mode, and runs it with the same report, filter, timeout and snapshots. Files that require none run inside luna as always. Only benchmarks (`--bench`) and doctests cannot load a native module (`E1108`).
+luna is a static binary and loads no shared objects, so a native module is linked into a program. `luna build` links it. `luna run` builds the project for this machine in `debug` mode, and runs that program. `luna test` does the same for each test file that requires a native module (directly or through a module of `src/`): it builds that file into a program for this machine in `debug` mode, and runs it with the same report, filter, timeout and snapshots. Files that require none run inside luna as always. Only benchmarks (`--bench`) and doctests cannot load a native module (`E1108`). A test file's `require`s are found when the program is built, as `luna build` finds them: a name written as a string. A `package.path` the file changes, or a name it computes, is not followed. These programs are linked one at a time, even with `-j`.
 
 ## Run tools and download sources
 
@@ -75,7 +75,7 @@ local result = assert(build.run(gen, { "--table" }, { inputs = { "data.csv" } })
 build.module("table", "return " .. ("%q"):format(result.stdout))
 ```
 
-`build.fetch` downloads a file once. You give the SHA-256 of the file, and luna checks it before anything uses the bytes. A file with another hash stops the build (`E1109`). The file is kept by its hash, so a second build does not download it again:
+`build.fetch` downloads a file once. You give the SHA-256 of the file, and luna checks it before anything uses the bytes. A file with another hash stops the build (`E1109`). The file is kept by its hash, so a second build does not download it again. A script reads only what it fetched, not what other projects fetched:
 
 ```lua ignore
 local build = require("@std.build")
@@ -90,7 +90,7 @@ build.native("lib", build.cc({ sources = { "c/glue.c" }, includes = { "c" } }))
 
 ## Give permissions
 
-The script runs in a sandbox. It reads the project and luna's files, and it writes only in `build.out`. Anything more is a permission, as in Deno:
+The script runs in a sandbox. Its own code reads the project and luna's files, and writes only in `build.out`; luna writes what the script asks for (`build.module`, `build.file`, `build.install`) and the editor's copy, never through a link. Anything more is a permission, as in Deno:
 
 | Permission | Allows | Flag |
 |---|---|---|
@@ -129,15 +129,15 @@ local tool = build.executable({ name = "tool", objects = objects })
 build.install(tool, "bin/tool")
 ```
 
-`luna run` has no program to run in such a project (`E1110`).
+`luna run` has no program to run in such a project (`E1110`). `build.install` does not write through a link: a `dist` that is a link, or a directory of the destination that is one, is refused (`E1112`).
 
 ## Use the generated modules in the editor
 
-The last run also copies the modules and files to `.luna/build/` in the project. `luna lint`, `luna doc` and `luna lsp` read them there, so `require("version")` has its types without running the script. `luna init` adds `.luna/` to `.gitignore`. The editor offers `@std.build` only in the build script.
+The last run also copies the modules and files to `.luna/build/` in the project. `luna lint`, `luna doc` and `luna lsp` read them there, so `require("version")` has its types without running the script. `luna init` adds `.luna/` to `.gitignore`. The editor offers `@std.build` only in the build script. With several targets, it holds the last target's modules. It is not written through a link: if `.luna` is a link, luna says so (`W1102`) and leaves it alone.
 
 ## Keep the build reproducible
 
-The same sources give the same binary, from any directory. The generated modules are named `@build/<name>.lua`, and the objects are compiled with luna's prefix maps. The script cannot read the clock or the random numbers: `os.time()` is `SOURCE_DATE_EPOCH`, or 0, and the random numbers are fixed.
+The same sources give the same binary, from any directory. The generated modules are named `@build/<name>.lua`, and the objects are compiled with luna's prefix maps. The script cannot read the clock or the random numbers: `os.time()` is `SOURCE_DATE_EPOCH`, or 0, and the random numbers are fixed. C sources see the same: `__DATE__`, `__TIME__` and `__TIMESTAMP__` are that date. `tostring` of a table or a function shows a number, not an address; the order of `pairs` over keys that are not strings is not fixed, so do not let it decide what the script generates.
 
 ## What can go wrong
 

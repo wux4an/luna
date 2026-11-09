@@ -33,8 +33,8 @@ a host program, an environment variable) is a permission, asked on the terminal 
   through `@std.fs`, every glob's listing, every environment variable,
   every module it required, `build.lua` itself) and its results. The
   next command reruns the script only when one of those, luna itself,
-  the target, the mode or `[build]` changed; otherwise it reuses the
-  results. No `rerun-if-changed` lines to forget; `build.input(path)`
+  the target, the mode, `SOURCE_DATE_EPOCH` or `[build]` changed; otherwise
+  it reuses the results. No `rerun-if-changed` lines to forget; `build.input(path)`
   declares what only a tool reads.
 - Expensive work inside it (`build.cc`, `build.fetch`) is cached by
   content on its own, so a rerun is cheap.
@@ -118,15 +118,20 @@ not look. So the last run's modules and files are also copied to
 
 The script runs in a Lua state luna builds for it:
 
-- Reads only under the root, luna's prefix and the fetch cache; writes
-  only under `build.out`.
+- Reads only under the root, luna's prefix and the fetch cache entries it
+  fetched (by hash); its own code writes only under `build.out`. (luna
+  writes what the script asks for through `build.module`, `build.file` and
+  `build.install`, the fetch cache, and the editor's copy: never through a
+  link, decision 31.)
 - No network, no programs but luna and the ones it built, no environment
   variables (the child starts with an empty environment).
 - No `package.loadlib`, no `debug`, no bytecode in `load`/`loadstring`
   (Lua 5.1 bytecode escapes the VM), no `io.popen`, `os.execute`.
 - No clock or randomness: `os.time()` and the time functions return
-  `SOURCE_DATE_EPOCH` (or 0), random seeds are fixed, so the same inputs
-  give the same outputs.
+  `SOURCE_DATE_EPOCH` (or 0), random seeds are fixed, `__DATE__`,
+  `__TIME__` and `__TIMESTAMP__` of C are that date too, and `tostring`
+  shows no address, so the same inputs give the same outputs (the order of
+  `pairs` over keys that are not strings is the only thing not fixed).
 - **Permissions, as Deno's.** Each kind of access beyond the default is
   a permission:
 
@@ -414,7 +419,7 @@ tests/build/script/        fixtures and end-to-end tests (empty environment)
     permission, because luna's compiler is run by the script's process on
     its behalf, and it stays inside the rules (decision 23). `build.run`
     passes its arguments as given once the permission is granted.
-23. The compiler keeps the sandbox's rules. `flags` of `build.cc` and
+23. The compiler keeps the sandbox's rules (its `-f` rule is decision 28's). `flags` of `build.cc` and
     `build.executable` are an allowlist of flags that cannot read or write
     a file: `-W*` (not `-Wl,`, `-Wa,`, `-Wp,`), `-f*` (not the ones that name
     a file or load code: plugin, profile, coverage, crash, prefix maps,
@@ -488,3 +493,88 @@ tests/build/script/        fixtures and end-to-end tests (empty environment)
     purpose: one program for all the files (a file's failure or crash
     would take the others' state with it), or building every file of a
     project that has natives (most need none).
+
+### The second adversarial review (2026-11-10), decisions 26-33
+
+26. The script's pure @std modules are its own copies. `require` of one of
+    the modules of decision 9 loads its Lua part again in an environment
+    whose `require` gives the script's copies of the others (a native
+    module without Lua, `int64` and `bit`, is a copy of its table; the
+    native cores stay shared, a script cannot reach one). What a script
+    changes in `@std.path`, `@std.hash`… is its copies', never the tables
+    luna's own code calls: it first patched `@std.path.normalize` and the
+    sandbox, which called it, let a read and a write outside through, and
+    the same reached `@std.archive` and `@std.http.client` under
+    `build.fetch`. The sandbox's own checks also normalise paths
+    themselves (`absolute` in `luna.cmd.build.sandbox`, with the current
+    directory taken before the script runs). `("").dump` was the real
+    `string.dump` (the script's `string` was a copy, the strings' metatable
+    was not): strings now have a private copy of `string` whose `dump`
+    refuses, which the script cannot reach.
+27. A path that is not a string, or has a NUL byte (the C functions would
+    stop at it, the checks would not), raises E1103 in `io.open`,
+    `io.lines`, and every `@std.fs` function of the script; `io.open`'s
+    mode must be a string. (`io.open(12345, "w")` wrote `<root>/12345`.)
+28. `flags` of `build.cc` and `build.executable` are an allow-list, not a
+    list of what is forbidden (decision 23 had `-f*` except a list of
+    names, and `-fproc-stat-report=Luna.toml` appended to the project's
+    `Luna.toml`). `-f` takes the names of a fixed list with no value
+    (`-fPIC`, `-fno-strict-aliasing`, `-fwrapv`, `-fexceptions`,
+    `-ffunction-sections`, `-fstack-protector-strong`… and the `-fno-`
+    of each) and a few with a word or number (`-fvisibility=`,
+    `-fsanitize=`, `-ferror-limit=`…); any other `-f`, with or without a
+    value, is E1103. `-D`, `-U`, `-W`, `-m`, `-g`, `-O` and `-std` are
+    matched whole (`-W` takes a name and `=words`, never a comma;
+    `-m` never a name that is about a file or linking); a flag with
+    a space is refused. A compiler read outside the project (a header, an
+    `#embed` file) raises E1102 and does not return `nil, message,
+    "permission"` (decision 10): `build.cc` returns objects, and a nil
+    would be taken for a result. `__has_include("/etc/shadow")` tells a
+    source whether a file exists: accepted (it learns nothing of its
+    content, and the existence of a path is not worth a refusal that
+    breaks portable headers).
+29. `__DATE__`, `__TIME__` and `__TIMESTAMP__` in C sources are
+    `SOURCE_DATE_EPOCH`'s date (default: 1970-01-01 00:00:00), set with
+    `-D` and `-Wno-builtin-macro-redefined` before the script's flags:
+    the key of an object holds them, so the same sources give the same
+    objects (they changed per run and per second). `-Werror=date-time`
+    would have broken the headers that use them.
+30. `SOURCE_DATE_EPOCH` is part of `config`, the hash a rerun compares
+    with `[build]` and `[package]` (`os.time()` reads it and no input
+    recorded it). The script's `tostring` and `print` replace the address
+    of a table, function, thread or file with a counter (`table:
+    0x00000001`), in the order they are shown: the same text on every run;
+    a table with `__tostring` is shown as it says. The order of `pairs`
+    over table or function keys is not fixed, and the guide says so.
+31. Links. `.luna`, `.luna/build`, the output directory (`[build] output`,
+    always under the root) and every directory of a destination of
+    `build.install` must be real directories where they exist
+    (`luna.cmd.lib.paths.link_in`, `lstat` by component): a link there is
+    E1112 for `build.install` (nothing is written) and W1102 for the
+    editor's copy (not written, not emptied). A directory given with `-o`
+    is the user's: only what is below it is checked, and a link at the
+    destination itself is replaced, never written through. With several
+    targets `.luna/build` holds the last target's modules, as the last run
+    wrote it.
+32. What a message shows of the script is escaped. The prompt and the
+    refusals show a name or path with control characters, quotes and
+    backslashes as `\xNN`, `\"` and `\\` (`permissions.show`): an escape
+    sequence could draw a prompt of its own. `build.env` and `build.run`
+    refuse a name with a control character (they raise).
+33. Shared state. The fetch cache is shared by every project of the user:
+    a script reads the entries it fetched in this run (their hash, which
+    `build.fetch` returns the path of), not the others' or the listing.
+    A run writes into one of two directories of its project's cache
+    (`out-a`, `out-b`), the one the results at hand are not in, and the
+    results name it (`out`): a program that loads a generated module late
+    finds it when another command runs the script again. A third rerun in
+    a row reuses the first's directory, and two commands that rerun the
+    script at the same moment write the same one: not protected (last
+    writer wins). `luna test` keeps the programs of native test files in a
+    directory of its own (`<cache>/test/bin-<pid>`), removed when the run
+    ends or the build of one fails, and by the next run if it was killed;
+    those programs are linked one at a time (even with `-j`; the
+    parallel part of a `luna test` is the files' runs), and the requires of
+    such a file are the ones found when it is built (literal names, as
+    `luna build` finds them): a `package.path` it changes or a name it
+    computes is not followed, as in a binary.
