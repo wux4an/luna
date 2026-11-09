@@ -318,3 +318,11 @@ tests/build/script/        fixtures and end-to-end tests (empty environment)
     (E1104); a generated file is a relative path without `.` or `..`.
     `@std.embed` reaches the files with patterns that start with
     `@build/` (all of a call's patterns or none) (2026-11-09).
+16. A permission decision is an input (`perm`): every access the script
+    checks records `kind` or `kind:value` with what the child decided
+    (`allowed`, a prompt's answer included, or `denied`); the driver
+    recomputes it from `[build] allow` and the flags alone. So granting a
+    refused access reruns the script, and so does an access that a prompt
+    allowed (or a flag, since removed) that is no longer granted. A denied
+    access that stays denied is reused (a prompt's `n` is not asked again
+    until something else reruns the script) (2026-11-09).

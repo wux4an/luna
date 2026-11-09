@@ -143,6 +143,14 @@ function permissions.granted(grants, kind, value)
   return false
 end
 
+---The name of an access as an input of the script: `kind` or `kind:value`.
+---@param kind string
+---@param value? string
+---@return string
+function permissions.key(kind, value)
+  return value and (kind .. ":" .. value) or kind
+end
+
 ---The flag and the `[build] allow` entry that grant an access.
 ---@param kind string
 ---@param value? string
@@ -157,8 +165,9 @@ end
 ---rest is asked on a terminal, or refused. Nothing outlives the process.
 ---@param request {grants: table, script: string}
 ---@param where fun(): string where the script is, as `build.lua:12`
+---@param record? fun(kind: string, key: string, digest: string) records each decision as an input of the script
 ---@return {check: fun(kind: string, value: string?, api: string): boolean?, string?}
-function permissions.new(request, where)
+function permissions.new(request, where, record)
   local self = {}
   local everything, decided = {}, {}
   local interactive
@@ -191,7 +200,10 @@ function permissions.new(request, where)
   end
 
   function self.check(kind, value, api)
-    if permissions.granted(request.grants, kind, value) or everything[kind] then return true end
+    if permissions.granted(request.grants, kind, value) or everything[kind] then
+      if record then record("perm", permissions.key(kind, value), "allowed") end
+      return true
+    end
     local key = kind .. "\0" .. tostring(value)
     if decided[key] == nil then
       if interactive == nil then
@@ -200,6 +212,7 @@ function permissions.new(request, where)
       end
       decided[key] = interactive and ask(kind, value, api) or false
     end
+    if record then record("perm", permissions.key(kind, value), decided[key] and "allowed" or "denied") end
     if decided[key] then return true end
     local flag, entry = permissions.hint(kind, value)
     return nil,

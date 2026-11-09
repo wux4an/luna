@@ -111,3 +111,11 @@ test("current: a generated file that is gone", function()
   assert(fs.write(dir .. "/out/modules/m.lua", "", { parents = true }))
   test.eq(script.current(r, context(dir)), true)
 end)
+
+test("perm: whether the grants allow an access, as the script decided it", function()
+  local grants = { net = false, run = {}, env = { "A" }, read = {} }
+  test.eq(inputs.digest("perm", "env:A", "/", {}, grants), "allowed")
+  test.eq(inputs.digest("perm", "env:B", "/", {}, grants), "denied")
+  test.eq(inputs.digest("perm", "net", "/", {}, grants), "denied")
+  test.eq(inputs.digest("perm", "net", "/", {}, { all = true }), "allowed")
+end)

@@ -97,7 +97,7 @@ end
 ---this luna, target, mode and [build], every file it generated is there and
 ---every input it read is what it was.
 ---@param run table? the earlier results
----@param context {luna: string, target: string, mode: string, config: string, root: string, env: table<string, string>}
+---@param context {luna: string, target: string, mode: string, config: string, root: string, env: table<string, string>, grants?: table}
 ---@return boolean current
 ---@return string? reason what changed
 function script.current(run, context)
@@ -114,7 +114,7 @@ function script.current(run, context)
     if not fs.is_file(run.files .. "/" .. path) then return false, path end
   end
   for _, input in ipairs(run.inputs or {}) do
-    if inputs.digest(input[1], input[2], context.root, context.env) ~= input[3] then
+    if inputs.digest(input[1], input[2], context.root, context.env, context.grants) ~= input[3] then
       return false, input[1] .. ": " .. input[2]
     end
   end
@@ -164,6 +164,7 @@ function script.run(project, options)
     config = request.config,
     root = project.root,
     env = request.env,
+    grants = request.grants,
   })
   if current then
     local run = results.load(request.results)

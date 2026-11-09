@@ -99,6 +99,19 @@ test("the flags work on luna build and luna test too", function()
   test.eq(r.code, 0, r.stderr)
 end)
 
+test("a refusal is an input: granting it later reruns the script, and taking a grant away does too", function()
+  local dir = project({
+    ["build.lua"] =
+    'local build = require("@std.build")\nbuild.module("secret", "return " .. string.format("%q", tostring((build.env("SECRET")))))\n',
+    ["src/main.lua"] = 'print(require("secret"))\n',
+  })
+  local vars = { SECRET = "s3" }
+  test.eq(luna({ "run" }, dir, vars).stdout, "nil\n")
+  test.eq(luna({ "run", "--allow-env=SECRET" }, dir, vars).stdout, "s3\n")
+  test.eq(luna({ "run", "--allow-env=SECRET" }, dir, vars).stdout, "s3\n")
+  test.eq(luna({ "run" }, dir, vars).stdout, "nil\n")
+end)
+
 test("-A does not lift the sandbox", function()
   local r = script("io.popen('echo hi')", nil, { "-A" })
   test.eq(r.code, 1)
