@@ -523,4 +523,12 @@ return {
   "proiectul nu are intrare Lua ([build] entry = false) nici build script",
   ["{program} is not on PATH"] = "{program} nu e în PATH",
   ["@std.build exists only in build.lua"] = "@std.build există doar în build.lua",
+  ["The program runs with your rights, outside the sandbox."] =
+  "Programul rulează cu drepturile tale, în afara sandbox-ului.",
+  ["{call}: the flag {flag} is not allowed (E1103): it could read or write a file"] =
+  "{call}: flagul {flag} nu este permis (E1103): ar putea citi sau scrie un fișier",
+  ["{call}: a library is a name, as m or pthread (E1103)"] =
+  "{call}: o bibliotecă este un nume, ca m sau pthread (E1103)",
+  ["the module name {name} clashes with {other} in build.lua"] =
+  "numele de modul {name} intră în conflict cu {other} în build.lua",
 }

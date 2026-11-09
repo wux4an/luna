@@ -2160,6 +2160,12 @@ environment variables. Anything more is a permission, as in Deno. When the
 script reaches for something it was not given, the operation fails with
 this code, and the message says what to pass to grant it.
 
+Running any program is the `run` permission: `run:luna` for luna itself,
+`run:<name>` for a program the script built and for a host program. A
+program runs with your rights, outside the sandbox. A header, an `#embed`
+file or a source that the compiler reads outside the project needs
+`read:<path>` too.
+
 ```lua
 -- build.lua
 local fs = require("@std.fs")
@@ -2184,8 +2190,10 @@ loading bytecode, `debug`, `package.loadlib`, `io.popen`, `os.execute`,
 `getfenv`, `setfenv`, `dofile`, `loadfile`, the clock and randomness
 (they are fixed, so the same inputs give the same outputs), the `@std`
 modules that reach the system (`process`, `net`, `env`, `time`…), luna's
-own modules, and writing anywhere but `build.out`. The script stops with
-this code and the name of what it reached for.
+own modules, writing anywhere but `build.out`, and the compiler flags that
+could read or write a file (`-o`, `-MF`, `-I`, `-include`, `@file`,
+`-Xclang`, `-Wl,-Map=`…: use `includes`, `defines` and `std`). The script
+stops with this code and the name of what it reached for.
 
 ```lua
 -- build.lua
@@ -2278,6 +2286,8 @@ end
 A native module declared with `build.native` is required by its name, as
 a Lua module is. Two native modules, or a native module and a generated
 Lua module, cannot have the same name: `require` could return only one.
+Names that make the same `luaopen_` symbol (`a.b` and `a_b`) and the names
+of Lua's own libraries (`os`, `string`, `io`…) clash too.
 
 ```lua
 -- build.lua

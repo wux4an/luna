@@ -133,14 +133,19 @@ function sandbox.new(request, host, build)
   end
 
   -- Inside the project and luna's files, or granted (and asked for).
-  local function read_check(path, api)
+  -- `shown`: the path as the script wrote it, which is what a refusal says
+  -- (never where a link leads).
+  local function read_check(path, api, shown)
     if can_read(path) then return true end
-    return host.permissions.check("read", path, api)
+    return host.permissions.check("read", path, api, shown)
   end
+  host.canonical, host.read_check = canonical, read_check
 
-  local function write_message(path)
-    return t("writing {path} is not allowed: build.lua writes only under build.out, {out} (E1103)",
-      { path = path, out = out })
+  -- Writing outside build.out is never allowed: it raises (E1103), whatever
+  -- the function, and names the path as the script wrote it.
+  local function no_write(path)
+    refuse(t("writing {path} is not allowed: build.lua writes only under build.out, {out} (E1103)",
+      { path = assert(fs.absolute(path)), out = out }))
   end
 
   -- --- @std.fs -------------------------------------------------------------
@@ -150,7 +155,7 @@ function sandbox.new(request, host, build)
     wrapped_fs[name] = function(path, ...)
       if type(path) ~= "string" then return fs[name](path, ...) end
       local real = canonical(path)
-      local allowed, message = read_check(real, "fs." .. name .. "()")
+      local allowed, message = read_check(real, "fs." .. name .. "()", assert(fs.absolute(path)))
       if not allowed then return nil, message, "permission" end
       host.record(kind, assert(fs.absolute(path)))
       return fs[name](path, ...)
@@ -166,7 +171,7 @@ function sandbox.new(request, host, build)
     end
     local start = (pattern:sub(1, 1) == "/" and "/" or "") .. table.concat(base, "/")
     local real = canonical(start == "" and "." or start)
-    local allowed, message = read_check(real, "fs.glob()")
+    local allowed, message = read_check(real, "fs.glob()", assert(fs.absolute(start == "" and "." or start)))
     if not allowed then return nil, message, "permission" end
     host.record("glob", pattern)
     local paths, glob_message, code = fs.glob(pattern, ...)
@@ -183,8 +188,7 @@ function sandbox.new(request, host, build)
   for _, name in ipairs(WRITES) do
     wrapped_fs[name] = function(path, ...)
       if type(path) ~= "string" then return fs[name](path, ...) end
-      local real = canonical(path)
-      if not can_write(real) then return nil, write_message(real), "permission" end
+      if not can_write(canonical(path)) then no_write(path) end
       return fs[name](path, ...)
     end
   end
@@ -201,10 +205,22 @@ function sandbox.new(request, host, build)
   local lib_math = copy(math)
   function lib_math.randomseed(n) random.seed(n) end
 
-  function lib_math.random(m, n)
+  -- Lua 5.1's: an empty interval is an error.
+  local function whole(value, position)
+    local number = tonumber(value)
+    if not number then
+      error(("bad argument #%d to 'random' (number expected, got %s)"):format(position, type(value)), 3)
+    end
+    return math.floor(number)
+  end
+
+  function lib_math.random(...)
+    local given = select("#", ...)
     local r = random.next()
-    if m == nil then return r end
-    if n == nil then m, n = 1, m end
+    if given == 0 then return r end
+    local m, n = ...
+    if given == 1 then m, n = 1, whole(m, 1) else m, n = whole(m, 1), whole(n, 2) end
+    if m > n then error(("bad argument #%d to 'random' (interval is empty)"):format(given == 1 and 1 or 2), 2) end
     return m + math.floor(r * (n - m + 1))
   end
 
@@ -229,9 +245,9 @@ function sandbox.new(request, host, build)
     mode = mode or "r"
     local real = canonical(path)
     if type(mode) == "string" and mode:find("[wa+]") then
-      if not can_write(real) then return nil, write_message(real), 13 end
+      if not can_write(real) then no_write(path) end
     else
-      local allowed, message = read_check(real, "io.open()")
+      local allowed, message = read_check(real, "io.open()", assert(fs.absolute(path)))
       if not allowed then return nil, message, 13 end
       host.record("file", assert(fs.absolute(path)))
     end
@@ -334,7 +350,15 @@ function sandbox.new(request, host, build)
       local tried = {}
       for _, template in ipairs({ script_dir .. "/?.lua", script_dir .. "/lib/?.lua" }) do
         local file = template:gsub("%?", (relative:gsub("%%", "%%%%")))
-        local text = fs.is_file(file) and fs.read(file)
+        local text
+        if fs.is_file(file) then
+          -- A link to a module outside the project is a read outside it.
+          local allowed, message = read_check(canonical(file), "require()", file)
+          if not allowed then
+            error(setmetatable({ code = "E1102", message = message, text = host.where() .. ": " .. message }, Refusal), 0)
+          end
+          text = fs.read(file)
+        end
         host.record("file", file)
         if text then
           local chunk, err = compile(text, chunkname(file), self.environment(false))

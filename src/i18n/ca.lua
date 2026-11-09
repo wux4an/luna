@@ -527,4 +527,9 @@ return {
   "aquest projecte no té entrada Lua ([build] entry = false) ni build script",
   ["{program} is not on PATH"] = "{program} no és al PATH",
   ["@std.build exists only in build.lua"] = "@std.build només existeix a build.lua",
+  ["The program runs with your rights, outside the sandbox."] = "El programa corre amb els teus drets, fora del sandbox.",
+  ["{call}: the flag {flag} is not allowed (E1103): it could read or write a file"] =
+  "{call}: el flag {flag} no es permet (E1103): podria llegir o escriure un fitxer",
+  ["{call}: a library is a name, as m or pthread (E1103)"] = "{call}: una biblioteca és un nom, com m o pthread (E1103)",
+  ["the module name {name} clashes with {other} in build.lua"] = "el nom de mòdul {name} xoca amb {other} a build.lua",
 }

@@ -9,12 +9,14 @@ local luna, project = helpers.luna, helpers.project
 test.after_all(helpers.clean)
 
 -- Runs `code` as the script of a project, after a line that makes `build`.
-local function script(code, files, vars)
+local function script(code, files, args, vars)
   files = files or {}
   files["build.lua"] = 'local build = require("@std.build")\n' .. code
   files["src/main.lua"] = files["src/main.lua"] or "print(1)\n"
   local dir = project(files)
-  return luna({ "run" }, dir, vars), dir
+  local argv = { "run" }
+  for _, arg in ipairs(args or {}) do argv[#argv + 1] = arg end
+  return luna(argv, dir, vars), dir
 end
 
 -- The script is refused: the build stops with E1103 and a message that names `what`.
@@ -144,20 +146,23 @@ print(io.open("link"))
   end
 end)
 
-test("writes are only under build.out", function()
+test("writes are only under build.out: anywhere else raises E1103", function()
   local r, dir = script([[
 local fs = require("@std.fs")
 print(fs.write(build.out .. "/sub/x.txt", "ok", { parents = true }))
 print(fs.read(build.out .. "/sub/x.txt"))
 local f = assert(io.open(build.out .. "/y.txt", "w")); f:write("y"); f:close()
 print(io.open(build.out .. "/y.txt"):read("*a"))
-local a, m, code = fs.write("data.txt", "changed")
-print(a, code, m:find("E1103", 1, true) ~= nil)
-print(io.open("new.txt", "w"))
-print(fs.mkdir("newdir"))
-print(fs.remove("data.txt"))
-print(fs.write("/tmp/luna-sandbox-escape.txt", "x"))
-print(fs.write(build.out .. "/../escape.txt", "x"))
+local function refused(fn)
+  local ok, err = pcall(fn)
+  print(ok, tostring(err):find("E1103", 1, true) ~= nil)
+end
+refused(function() return fs.write("data.txt", "changed") end)
+refused(function() return io.open("new.txt", "w") end)
+refused(function() return fs.mkdir("newdir") end)
+refused(function() return fs.remove("data.txt") end)
+refused(function() return fs.write("/tmp/luna-sandbox-escape.txt", "x") end)
+refused(function() return fs.write(build.out .. "/../escape.txt", "x") end)
 ]], { ["data.txt"] = "keep" })
   test.eq(r.code, 0, r.stderr)
   local lines = {}
@@ -165,29 +170,28 @@ print(fs.write(build.out .. "/../escape.txt", "x"))
   test.eq(lines[1], "true")
   test.eq(lines[2], "ok")
   test.eq(lines[3], "y")
-  test.eq(lines[4], "nil\tpermission\ttrue")
-  for i = 5, 9 do test.ok(lines[i]:find("^nil\t"), lines[i]) end
+  for i = 4, 9 do test.eq(lines[i], "false\ttrue", lines[i]) end
   test.eq(fs.read(dir .. "/data.txt"), "keep")
   test.ok(not fs.exists(dir .. "/new.txt") and not fs.exists(dir .. "/newdir"))
   test.ok(not fs.exists("/tmp/luna-sandbox-escape.txt"))
 end)
 
 test("a link under build.out does not lead out of it", function()
-  local code = [[
-local fs = require("@std.fs")
-print(build.out)
-print(fs.write(build.out .. "/link/escape.txt", "x"))
-]]
-  local r, dir = script(code, { ["data.txt"] = "keep" })
-  test.eq(r.code, 0, r.stderr)
-  -- the script cannot make a link (no fs.symlink): make it by hand and run again
   local target = assert(fs.realpath(assert(fs.temp_dir({ prefix = "luna-link-target-" }))))
-  assert(fs.symlink(target, r.stdout:match("^([^\n]+)") .. "/link"))
-  assert(fs.write(dir .. "/build.lua", 'local build = require("@std.build")\n' .. code .. "\n"))
-  r = luna({ "run" }, dir)
+  -- The script cannot make a link: a program it built (run:mklink) does.
+  local r = script(([[
+local fs = require("@std.fs")
+local tool = build.executable({ name = "mklink", objects = build.cc({ sources = { "c/mklink.c" }, host = true }), host = true })
+assert(build.run(tool, { %q, build.out .. "/link" }))
+local ok, err = pcall(fs.write, build.out .. "/link/escape.txt", "x")
+print(ok, tostring(err):find("E1103", 1, true) ~= nil)
+]]):format(target), {
+    ["c/mklink.c"] = "#include <unistd.h>\nint main(int argc, char **argv) { return symlink(argv[1], argv[2]); }\n",
+  }, { "--allow-run=mklink" })
   test.eq(r.code, 0, r.stderr)
-  test.ok(r.stdout:find("\nnil\tpermission", 1, true) or r.stdout:find("\nnil\t", 1, true), r.stdout)
+  test.eq(r.stdout, "false\ttrue\n1\n")
   test.ok(not fs.exists(target .. "/escape.txt"))
+  fs.remove(target, { recursive = true })
 end)
 
 test("the clock and randomness are fixed", function()
@@ -202,6 +206,6 @@ print(math.random(1000))
   local second = script(code .. "\n")
   test.eq(second.stdout, first.stdout)
   test.ok(first.stdout:find("^0\t1970%-01%-01 00:00:00\t0\n"), first.stdout)
-  local epoch = script(code, nil, { SOURCE_DATE_EPOCH = "86400" })
+  local epoch = script(code, nil, nil, { SOURCE_DATE_EPOCH = "86400" })
   test.ok(epoch.stdout:find("^86400\t1970%-01%-02 00:00:00\t0\n"), epoch.stdout)
 end)

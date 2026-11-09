@@ -12,15 +12,88 @@ local internal = require("luna.internal")
 
 local compile = {}
 
--- Make's rule for a source: "target: dep dep \" lines -> the deps.
+-- The names of the Lua libraries luaL_openlibs makes: a native module with one
+-- of them would be silently ignored.
+local LUA_LIBRARIES = {}
+for _, name in ipairs({ "os", "string", "io", "table", "math", "package", "debug", "coroutine", "base", "_G" }) do
+  LUA_LIBRARIES[name] = true
+end
+
+-- Exact flags that are safe as they are.
+local EXACT = {}
+for _, flag in ipairs({
+  "-pthread", "-pipe", "-w", "-pedantic", "-pedantic-errors", "-ansi", "-nostdinc", "-nostdinc++", "-nostdlib",
+  "-nostartfiles", "-nodefaultlibs", "-static", "-s",
+}) do
+  EXACT[flag] = true
+end
+
+-- What a link may ask of the linker: nothing with a file in it.
+local SAFE_LINK = {}
+for _, flag in ipairs({
+  "-Wl,--gc-sections", "-Wl,--no-gc-sections", "-Wl,--as-needed", "-Wl,--no-as-needed", "-Wl,-s", "-Wl,--strip-all",
+  "-Wl,--strip-debug", "-Wl,-z,relro", "-Wl,-z,now", "-Wl,-z,noexecstack", "-Wl,--build-id=none", "-Wl,-O1",
+}) do
+  SAFE_LINK[flag] = true
+end
+
+-- -f flags that name a file or load code, as patterns of the part after `-f`.
+local FORBIDDEN_F = {
+  "plugin", "profile", "coverage", "crash", "prefix%-map", "record", "time%-trace", "module", "embed", "ignorelist",
+  "blacklist", "session", "pch", "dump", "stats", "driver", "load",
+}
+
+-- Make's rule for a source: "target: dep dep \" lines -> the deps. A space
+-- in a name is `\ `, a `#` is `\#` and a `$` is `$$`.
 local function dependencies(text)
   text = text:gsub("\\\n", " ")
   local colon = text:find(":", 1, true)
   local deps = {}
-  if colon then
-    for token in text:sub(colon + 1):gmatch("%S+") do deps[#deps + 1] = token end
+  if not colon then return deps end
+  local current, i, rest = nil, 1, text:sub(colon + 1)
+  while i <= #rest do
+    local char = rest:sub(i, i)
+    if char:match("%s") then
+      if current then deps[#deps + 1], current = current, nil end
+    elseif char == "\\" and rest:sub(i + 1, i + 1):match("[ #\\]") then
+      current = (current or "") .. rest:sub(i + 1, i + 1)
+      i = i + 1
+    elseif char == "$" and rest:sub(i + 1, i + 1) == "$" then
+      current = (current or "") .. "$"
+      i = i + 1
+    else
+      current = (current or "") .. char
+    end
+    i = i + 1
   end
+  if current then deps[#deps + 1] = current end
   return deps
+end
+
+---The flags a script may pass to the compiler or the linker: the ones that
+---cannot read or write a file (no -o, -M*, -I, -L, -include, @file,
+----Xclang, -Xlinker, --sysroot, -B, plugins, profiles, prefix maps).
+---The rest is `includes`, `defines`, `std` and `libraries`.
+---@param flag any
+---@param linking boolean whether it is for a link
+---@return boolean ok
+local function allowed_flag(flag, linking)
+  if type(flag) ~= "string" or flag:sub(1, 1) ~= "-" or flag:find("[%c@]") then return false end
+  if linking and flag:sub(1, 4) == "-Wl," then return SAFE_LINK[flag] == true end
+  if EXACT[flag] then return true end
+  if flag:match("^%-D[%a_][%w_]*") or flag:match("^%-U[%a_][%w_]*$") then return true end
+  if flag:match("^%-std=[%w+:]+$") or flag:match("^%-O[%w]*$") or flag:match("^%-g[%w_-]*$") then return true end
+  if flag:find("/", 1, true) or flag:find("..", 1, true) then return false end
+  if flag:match("^%-W[%a]") then return not flag:match("^%-W[lap],") and not flag:match("^%-W[lap]$") end
+  if flag:match("^%-m[%w_-]+") then return not flag:match("^%-mllvm") end
+  local name = flag:match("^%-f([%w_+-]+)=?[%w_,.+-]*$")
+  if name then
+    for _, bad in ipairs(FORBIDDEN_F) do
+      if name:find(bad) then return false end
+    end
+    return true
+  end
+  return false
 end
 
 local function is_cxx(source)
@@ -33,6 +106,7 @@ end
 ---@return table api cc, archive, native, executable, cleanup
 function compile.new(request, host)
   local api = {}
+  local symbols = {} -- luaopen_<symbol> -> the native module that has it
   local made = {} -- path -> { cxx = bool }: what this script built
   local tmp = ("%s/tmp/%d-script"):format(request.cache, internal.pid())
   local exe = fs.stat(internal.self_exe())
@@ -104,6 +178,20 @@ function compile.new(request, host)
     }
   end
 
+  -- A flag, or a read, that build.lua may not have: E1103 (a permission,
+  -- E1102, when it can be granted).
+  local function refused(code, message)
+    error({ code = code, message = message, text = host.where() .. ": " .. message }, 0)
+  end
+
+  local function check_flags(call, flags, linking)
+    for _, flag in ipairs(flags) do
+      if not allowed_flag(flag, linking) then
+        refused("E1103", t("{call}: the flag {flag} is not allowed (E1103): it could read or write a file", { call = call, flag = tostring(flag) }))
+      end
+    end
+  end
+
   local function failure(message)
     error({ code = "E1106", message = message, text = host.where() .. ": " .. message }, 0)
   end
@@ -139,7 +227,9 @@ function compile.new(request, host)
       end
       args[#args + 1] = "-std=" .. spec.std
     end
-    for _, flag in ipairs(strings("build.cc", spec, "flags")) do args[#args + 1] = flag end
+    local flags = strings("build.cc", spec, "flags")
+    check_flags("build.cc", flags, false)
+    for _, flag in ipairs(flags) do args[#args + 1] = flag end
     for _, flag in ipairs(runtime.CFLAGS[request.mode]) do args[#args + 1] = flag end
 
     assert(fs.mkdir(tmp, { parents = true }))
@@ -172,8 +262,14 @@ function compile.new(request, host)
     for i, source in ipairs(sources) do
       -- What the source includes is an input of the script.
       host.record("file", request.root .. "/" .. source)
-      for _, dep in ipairs(dependencies(fs.read(("%s/%d.d"):format(tmp, i)) or "")) do
+      -- Every file the compiler read, the source and a link's target
+      -- included, is one the script could read.
+      local deps = dependencies(fs.read(("%s/%d.d"):format(tmp, i)) or "")
+      deps[#deps + 1] = source
+      for _, dep in ipairs(deps) do
         local absolute = dep:sub(1, 1) == "/" and dep or request.root .. "/" .. dep
+        local allowed, message = host.read_check(host.canonical(absolute), "build.cc()", absolute)
+        if not allowed then refused("E1102", message) end
         if absolute:sub(1, #request.prefix + 1) ~= request.prefix .. "/" and fs.is_file(absolute) then
           host.record("file", absolute)
         end
@@ -252,6 +348,19 @@ function compile.new(request, host)
     local ok, problem = require("luna.cmd.build.child").valid_module(name)
     if not ok then wrong(problem) end
     local cxx = built("build.native", objects)
+    -- luaopen_<name> is the same for `a.b` and `a_b`, and a Lua library of
+    -- the runtime has its name: both would be one module.
+    local symbol = name:gsub("%.", "_")
+    local clash = LUA_LIBRARIES[name] and name or (symbols[symbol] ~= name and symbols[symbol])
+    if clash then
+      error({
+        code = "E1107",
+        message = "",
+        text = host.where() .. ": "
+          .. t("the module name {name} clashes with {other} in build.lua", { name = name, other = clash }),
+      }, 0)
+    end
+    symbols[symbol] = name
     if host.names[name] then
       error({
         code = "E1107",
@@ -280,8 +389,15 @@ function compile.new(request, host)
     for _, word in ipairs(object_flags(triple)) do job[#job + 1] = word end
     for _, word in ipairs(runtime.CFLAGS[request.mode]) do job[#job + 1] = word end
     for _, object in ipairs(spec.objects) do job[#job + 1] = object end
-    for _, library in ipairs(strings("build.executable", spec, "libraries")) do job[#job + 1] = "-l" .. library end
-    for _, flag in ipairs(strings("build.executable", spec, "flags")) do job[#job + 1] = flag end
+    for _, library in ipairs(strings("build.executable", spec, "libraries")) do
+      if not library:match("^[%w_.+-]+$") then
+        refused("E1103", t("{call}: a library is a name, as m or pthread (E1103)", { call = "build.executable" }))
+      end
+      job[#job + 1] = "-l" .. library
+    end
+    local flags = strings("build.executable", spec, "flags")
+    check_flags("build.executable", flags, true)
+    for _, flag in ipairs(flags) do job[#job + 1] = flag end
     for _, flag in ipairs(runtime.LDFLAGS[request.mode]) do job[#job + 1] = flag end
     job[#job + 1] = "-o"
     job[#job + 1] = out

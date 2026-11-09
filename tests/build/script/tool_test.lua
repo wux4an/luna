@@ -31,12 +31,12 @@ local result = assert(build.run("luna", { "run", "tools/gen.lua", build.out .. "
 build.module("report", ("return %q"):format(fs.read(build.out .. "/gen.txt")))
 ]], {
     ["tools/gen.lua"] = 'assert(io.open(arg[1], "w")):write("generated ", 1)\n',
-  })
+  }, { "--allow-run=luna" })
   test.eq(r.code, 0, r.stderr)
   test.eq(r.stdout, "generated 1\n")
   -- Another content of the tool runs the script again.
   assert(fs.write(dir .. "/tools/gen.lua", 'assert(io.open(arg[1], "w")):write("generated ", 2)\n'))
-  test.eq(luna({ "run" }, dir).stdout, "generated 2\n")
+  test.eq(luna({ "run", "--allow-run=luna" }, dir).stdout, "generated 2\n")
 end)
 
 test("build.run: a program the script built; a failure is nil, message, exit", function()
@@ -46,7 +46,7 @@ local bad = build.executable({ name = "bad", objects = build.cc({ sources = { "c
 local result = assert(build.run(tool, { "luna" }))
 local failed, message, code = build.run(bad, {})
 build.module("report", ("return %q"):format(result.stdout .. "|" .. tostring(failed) .. "|" .. code .. "|" .. message))
-]], { ["c/tool.c"] = TOOL_C, ["c/bad.c"] = FAIL_C })
+]], { ["c/tool.c"] = TOOL_C, ["c/bad.c"] = FAIL_C }, { "--allow-run=tool,bad" })
   test.eq(r.code, 0, r.stderr)
   test.ok(r.stdout:find("^tool says luna|nil|exit|"), r.stdout)
   test.ok(r.stdout:find("bad news", 1, true) and r.stdout:find("3", 1, true), r.stdout)
