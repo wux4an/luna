@@ -234,3 +234,18 @@ tests/build/script/        fixtures and end-to-end tests (empty environment)
    `Luna.toml` for what a project always needs (2026-11-09).
 5. `@std.build` exists only in the build script, at run time and in the
    editor (2026-11-09).
+6. The editor part is possible (spike, 2026-11-09, LuaLS 3.19.2). What does
+   not work: answering `ResolveRequire` per file (LuaLS caches a name's
+   answer for the whole workspace, so the first requirer decides), and
+   returning a file outside the library (LuaLS never loads it, so it has no
+   types). What works: the annotations live in the library under a name
+   no program writes (`luna/library/@luna/build.lua`, not in `@std/`);
+   `ResolveRequire` answers `@std.build` and `std.build` with nothing
+   everywhere (so any other file gets "no such module", L1050 included);
+   and `OnSetText`, for the build script's file only, rewrites the literal
+   `"@std.build"`/`"std.build"` to `"@luna.build"` as edits (positions
+   map back: errors, hover and completion are at the right place in
+   `build.lua`). The plugin knows the script from a plugin argument
+   (`--build-script=<path relative to the workspace>`, as `--std-source`):
+   `luna lint` checks a copy of the file in a temporary workspace, so an
+   absolute path would not match. Done in S8 (decision 6 is the design).
