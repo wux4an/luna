@@ -306,6 +306,10 @@ local function build(options)
     -- this process's work directory end up in the binary.
     link[#link + 1] = "-fdebug-compilation-dir=."
     link[#link + 1] = "-ffile-prefix-map=" .. work .. "=."
+    -- DWARF 5's line table holds an MD5 of main.c, whose #embed lines name the
+    -- files of build.lua (in luna's cache): DWARF 4 has none, so debug binaries
+    -- stay the same from any directory and cache.
+    if mode == "debug" then link[#link + 1] = "-gdwarf-4" end
     link[#link + 1] = main_c
     for _, file in ipairs(objects) do link[#link + 1] = file end
     link[#link + 1] = "-o"

@@ -24,6 +24,7 @@ Each guide answers one question. Find the goal you have, and read its guide. The
 - [Make a binary smaller](size.md): choose the optimization and keep the binary small.
 - [Ship files inside the binary](embed.md): embed the files that the program reads.
 - [Compile C with luna cc](native.md): build C programs with the compiler inside luna.
+- [Run code before the build](build-script.md): generate modules, compile C and download sources with `build.lua`.
 
 ## Programs
 

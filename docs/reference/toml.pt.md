@@ -20,6 +20,7 @@ entry = "src/main.lua"
 output = "dist"
 optimize = "speed"
 targets = ["linux/amd64"]
+allow = []
 
 [test]
 paths = ["tests", "src"]
@@ -43,10 +44,12 @@ Configurações do `luna build` no modo de projeto. As opções do `luna build` 
 
 | Chave | Tipo | Padrão | Significado |
 |---|---|---|---|
-| `entry` | caminho | `src/main.lua` | O script de entrada do programa. |
+| `entry` | caminho ou `false` | `src/main.lua` | O script de entrada do programa. `false` significa que não há programa: só o script de compilação roda. |
 | `output` | caminho | `dist` | O diretório dos binários. |
 | `optimize` | `speed`, `size` ou `debug` | `speed` | Para o que o binário é otimizado. Veja [Alvos e modos de otimização](targets.md). |
 | `targets` | array de textos | `[]` | Os alvos para os quais gerar, como `"linux/arm64"`. Uma lista vazia significa esta máquina. |
+| `script` | caminho ou `false` | `build.lua` | O script de compilação, que roda antes da compilação. `false` não roda nenhum. Veja [Execute código antes da compilação](../guides/build-script.md). |
+| `allow` | array de textos | `[]` | Permissões que o script tem sem perguntar: `net`, `run:<nome>`, `env:<NOME>` e `read:<caminho>`. |
 
 Um caminho é relativo ao projeto e não pode conter os componentes `.` ou `..`.
 

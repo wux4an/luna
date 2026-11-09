@@ -24,6 +24,7 @@ Cada guia respon a una pregunta. Troba l'objectiu que tens i llegeix la seva gui
 - [Fes un binari més petit](size.md): tria l'optimització i mantén el binari petit.
 - [Incorpora fitxers dins del binari](embed.md): incrusta els fitxers que llegeix el programa.
 - [Compila C amb luna cc](native.md): compila programes C amb el compilador dins de luna.
+- [Executa codi abans de la compilació](build-script.md): genera mòduls, compila C i descarrega fonts amb `build.lua`.
 
 ## Programes
 

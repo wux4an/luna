@@ -58,10 +58,17 @@ Arguments:
   args  the script's arguments (in `arg` and `...`)
 
 Options:
-  --clear     with --watch, clear the screen before each run
-  --no-lint   when the program fails, do not ask the linter about the error
-  --watch     restart it when a file it loaded (or Luna.toml) changes
-  -h, --help  show this help
+  -A, --allow-all     give build.lua every permission
+  --allow-env <a,b>   variables build.lua may read; bare: any
+  --allow-net         let build.lua download (build.fetch)
+  --allow-read <a,b>  paths build.lua may read; bare: any
+  --allow-run <a,b>   programs build.lua may run; bare: any
+  --clear             with --watch, clear the screen before each run
+  --no-lint           when the program fails, do not ask the linter about the
+                      error
+  --no-prompt         never ask for a permission: refuse it
+  --watch             restart it when a file it loaded (or Luna.toml) changes
+  -h, --help          show this help
 
 Examples:
   # a script and its arguments
@@ -81,7 +88,13 @@ Arguments:
   input  the program's entry (default: the project's)
 
 Options:
+  -A, --allow-all                    give build.lua every permission
+  --allow-env <a,b>                  variables build.lua may read; bare: any
+  --allow-net                        let build.lua download (build.fetch)
+  --allow-read <a,b>                 paths build.lua may read; bare: any
+  --allow-run <a,b>                  programs build.lua may run; bare: any
   --no-lint                          do not lint the program before compiling it
+  --no-prompt                        never ask for a permission: refuse it
   -O, --optimize <speed|size|debug>  what to optimize for (default: speed)
   -o, --output <path>                output binary (default: dist/<name> in a
                                      project, the input without .lua in the
@@ -109,6 +122,8 @@ entry, output directory, optimization and targets come from its [build] section,
 and the options override them.
 ```
 
+The options `--allow-net`, `--allow-run`, `--allow-env`, `--allow-read`, `-A` and `--no-prompt` give permissions to the project's build script, in `luna build`, `luna run` and `luna test`. See [Run code before the build](../guides/build-script.md).
+
 ## `luna test`
 
 ```text
@@ -120,6 +135,11 @@ Arguments:
   paths  test files and directories (default: the project's [test] paths, or .)
 
 Options:
+  -A, --allow-all     give build.lua every permission
+  --allow-env <a,b>   variables build.lua may read; bare: any
+  --allow-net         let build.lua download (build.fetch)
+  --allow-read <a,b>  paths build.lua may read; bare: any
+  --allow-run <a,b>   programs build.lua may run; bare: any
   --bench             run the benchmarks (*_bench.lua, bench_*.lua; @std.bench)
                       instead of the tests, one file at a time
   --clear             with --watch, clear the screen before each run
@@ -127,6 +147,7 @@ Options:
                       matches the Lua pattern
   -j, --jobs <int>    files in parallel (default: [test] jobs, or the cores)
   --no-lint           do not ask the linter about the failures
+  --no-prompt         never ask for a permission: refuse it
   --timeout <s>       kill a file after this many seconds, 0 = never (default:
                       [test] timeout, or 60)
   --update-snapshots  rewrite the snapshots (test.snapshot) that differ

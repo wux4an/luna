@@ -390,3 +390,13 @@ tests/build/script/        fixtures and end-to-end tests (empty environment)
     file and line). A require completion may offer `@luna.build` (the library
     lists it): no program can use it, it does not exist at run time
     (2026-11-09).
+21. Docs and reproducibility (S9). tests/project/build.sh builds a project
+    with a generated module, a generated file and a native module from C in
+    two copies, at different paths, from different directories and with
+    separate caches, in every mode. It found that a debug binary (`-g`)
+    differed: DWARF 5's line table holds an MD5 of `main.c`, whose `#embed`
+    lines name build.lua's files in luna's cache. main.c is now compiled with
+    `-gdwarf-4` in debug mode (no MD5); the binaries are equal. The guide is
+    docs/guides/build-script.md (and six translations); the reference has the
+    `[build]` keys and the permission flags; `luna --llms` and AGENTS.md
+    describe the script (2026-11-09).

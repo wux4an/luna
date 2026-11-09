@@ -29,8 +29,9 @@ in `tasks/`, then TDD.
    4. ✅ `luna doc` (internals/specs/luna-doc.md, tasks/archive/doc/)
 4. The project tools, in this order:
    1. ✅ `luna task` (`[tasks.<name>]` in `Luna.toml`: `script`, `luna`, `desc`, `depends`, `env`; internals/specs/luna-task.md, tasks/archive/task/)
-   2. `luna tidy`
-   3. `luna add` (`[dependencies]`, `Luna.lock`; maybe LuaRocks)
+   2. ✅ `build.lua` (a project's build script: `@std.build`, C with luna's compiler, a sandbox with Deno's permissions; internals/specs/build-script.md, tasks/build-script/). Later: luna's own repository as a luna project.
+   3. `luna tidy`
+   4. `luna add` (`[dependencies]`, `Luna.lock`; maybe LuaRocks)
 5. ✅ The CLI framework (luna's CLI is already on `@std.cli`) and the documentation site (`luna doc`, `luna --tour`): both done.
 6. Ideas the user set down for later (each gets its spec first):
    1. **The REPL**: the best REPL there is. Multi-line input that knows

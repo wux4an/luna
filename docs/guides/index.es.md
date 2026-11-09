@@ -24,6 +24,7 @@ Cada guía responde a una pregunta. Busca el objetivo que tienes y lee su guía.
 - [Hacer un binario más pequeño](size.md): elige la optimización y mantén el binario pequeño.
 - [Incluir archivos dentro del binario](embed.md): incrusta los archivos que lee el programa.
 - [Compilar C con luna cc](native.md): compila programas en C con el compilador incluido en luna.
+- [Ejecutar código antes de la compilación](build-script.md): genera módulos, compila C y descarga fuentes con `build.lua`.
 
 ## Programas
 

@@ -77,6 +77,10 @@ Hello, Luna!
 - **Built-in tooling.** Projects (`Luna.toml`), a parallel test runner with
   timeouts, a linter with Clippy's groups, and `luna cc` / `luna c++` as
   drop-in C and C++ compilers.
+- **A build script.** A project's `build.lua` runs before the build, like
+  Cargo's `build.rs`: it generates modules, compiles C with luna's own
+  compiler, downloads checked sources and runs tools, in a sandbox with
+  Deno-style permissions.
 - **Errors that explain themselves.** Every error has a code and rustc's
   layout; `luna --explain E0204` tells what it means and how to fix it.
 - **Self-hosting.** Luna compiles itself, and the second and third
@@ -154,6 +158,16 @@ depends = ["fmt", "lint", "test"]
 
 [tasks.fmt]
 luna = ["fmt", "--check"]
+```
+
+A `build.lua` at the root of a project runs first (`luna build`, `luna run`
+and `luna test`), and is the only place that can require `@std.build`:
+
+```lua
+local build = require("@std.build")
+
+build.module("version", ("return %q"):format(build.package.version))
+build.native("fast", build.cc({ sources = { "c/fast.c" } }))
 ```
 
 ### Standard library

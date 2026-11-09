@@ -24,6 +24,7 @@ Fiecare ghid răspunde la o singură întrebare. Găsește scopul pe care îl ai
 - [Fă un binar mai mic](size.md): alege optimizarea și păstrează binarul mic.
 - [Livrează fișiere în interiorul binarului](embed.md): include în binar fișierele pe care le citește programul.
 - [Compilează C cu luna cc](native.md): construiește programe C cu compilatorul din luna.
+- [Rulează cod înainte de compilare](build-script.md): generează module, compilează C și descarcă surse cu `build.lua`.
 
 ## Programe
 

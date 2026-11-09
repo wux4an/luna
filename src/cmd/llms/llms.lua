@@ -40,12 +40,22 @@ README.md  .gitignore  .editorconfig  .luarc.json
 ```
 
 `Luna.toml` has the tables `[package]` (required: `name`, `version`; optional `description`), `[build]`
-(`entry` = "src/main.lua", `output` = "dist", `optimize` = speed | size | debug, `targets` = ["linux/amd64"]),
+(`entry` = "src/main.lua" or false for no Lua program, `output` = "dist", `optimize` = speed | size | debug,
+`targets` = ["linux/amd64"], `script` = "build.lua" or false, `allow` = permissions of the build script),
 `[test]` (`paths` = ["tests", "src"], `timeout` = 60 seconds, `jobs` = 0 meaning one per core), `[tasks.<name>]`
 (`desc`, `script` = a Lua file, `luna` = luna's own arguments, `depends` = tasks to run first, `env`), `[lint]`
 (`enabled`, `exclude`, `globals`, `levels`), `[fmt]` (any option of the formatter, `exclude`,
 `sort_requires`) and `[doc]`. Unknown tables and keys are errors. Reference: `guide.reference.toml.md`
 among the guides (see below).
+
+A project's `build.lua` (Cargo's `build.rs`) runs before `luna build`, `luna run` and `luna test`: with
+`require("@std.build")`, which exists only there, it generates Lua modules and files (`build.module`,
+`build.file`), compiles C with luna's compiler (`build.cc`, `build.native`, `build.executable`), runs tools
+(`build.run`), downloads sources checked by sha256 (`build.fetch`) and installs files (`build.install`). It runs
+in a sandbox and reruns only when what it read changed; network, host programs, environment variables and
+reads outside the project are permissions (`--allow-net`, `--allow-run`, `--allow-env`, `--allow-read`, `-A`,
+`--no-prompt`, or `allow` in `[build]`). `luna test` cannot load a native module of `build.lua`. Guide:
+`guide.guides.build-script.md`.
 
 The root of a project is the nearest directory with a `Luna.toml` at or above the entry's directory. Inside
 a project `require("greet")` finds `src/greet.lua`: modules are found from the entry's directory and its
