@@ -50,7 +50,7 @@ A Luna project.
 - `luna task check` checks the format, lints and tests (see `[tasks]` in `Luna.toml`).
 - `luna build` builds a static binary: `dist/%s`.
 ]]):format(name, name) },
-    { ".gitignore", "dist/\n" },
+    { ".gitignore", "dist/\n.luna/\n" },
     -- luna fmt's style for editors (luna fmt rewrites it from [fmt]).
     { ".editorconfig", (function()
       local style = require("luna.cmd.fmt.style")

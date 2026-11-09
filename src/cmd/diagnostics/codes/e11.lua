@@ -30,6 +30,28 @@ end
 ]===],
   },
   {
+    code = "E1104",
+    name = "build-module-clash",
+    summary = "build.lua generates a module that a source file has the name of",
+    explain = [===[
+`build.module(name, source)` adds a Lua module to the program. If the
+project's sources already have a file for that name (next to the entry,
+or in its `lib/`), `require` would find one of them first, and the
+other would never be used. luna refuses the build instead of choosing.
+
+```lua
+-- build.lua generates "version", and src/version.lua exists
+-- build.module("version", "return 1")
+```
+
+Rename the generated module, or remove the source file.
+
+```lua
+-- build.module("generated_version", "return 1")
+```
+]===],
+  },
+  {
     code = "E1105",
     name = "build-script-missing",
     summary = "`[build] script` names a file that does not exist",
