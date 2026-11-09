@@ -19,7 +19,7 @@ tests/
 │   ├── unit/           the pipeline's modules, with @std.test
 │   ├── build.sh        integration: binaries, cache, @std, embed
 │   └── fixtures/
-├── project/          Luna.toml, luna init, project builds           → suite project
+├── project/          Luna.toml, luna init, luna task, project builds           → suite project
 │   ├── unit/  init.sh  build.sh (reproducibility)  fixtures/
 ├── lint/             error codes, luna --explain, luna lint            → suite lint
 ├── fmt/              luna fmt                                          → suite fmt

@@ -1,0 +1,34 @@
+[package]
+name = "tasks"
+version = "0.1.0"
+
+[tasks.gen]
+desc = "Print who runs, the chunkname and the arguments"
+script = "scripts/gen.lua"
+env = { GREETING = "hi" }
+
+[tasks.version]
+desc = "Luna itself"
+luna = ["version"]
+
+[tasks.check]
+desc = "A group"
+depends = ["gen", "version"]
+
+[tasks.boom]
+script = "scripts/boom.lua"
+
+[tasks.after]
+script = "scripts/after.lua"
+
+[tasks.all-boom]
+depends = ["boom", "after"]
+
+[tasks.slow]
+script = "scripts/slow.lua"
+
+[tasks.all-slow]
+depends = ["slow", "after"]
+
+[tasks.missing]
+script = "scripts/nope.lua"

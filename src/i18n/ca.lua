@@ -79,6 +79,7 @@ return {
   ["Returns nil, a message and a code."] = "Retorna nil, un missatge i un codi.",
   ["Returns nil, a message and a code: {codes}."] = "Retorna nil, un missatge i un codi: {codes}.",
   ["Run a Lua script, or the project's entry"] = "Executa un script Lua, o l'entrada del projecte",
+  ["Run the project's tasks (the [tasks] of Luna.toml)"] = "Executa les tasques del projecte ([tasks] de Luna.toml)",
   ["Run the tests (@std.test)"] = "Executa les proves (@std.test)",
   ["Search"] = "Cerca",
   ["Search names, text or signatures (string -> integer)"] = "Cerca noms, text o signatures (string -> integer)",
@@ -121,11 +122,14 @@ return {
   ["a project in ./hello"] = "un projecte a ./hello",
   ["a script and its arguments"] = "un script i els seus arguments",
   ["a small binary of app.lua"] = "un binari petit d'app.lua",
+  ["a task, after its depends"] = "tasca, després dels depends",
+  ["a task, with arguments for it"] = "una tasca, amb arguments per a ella",
   ["alias"] = "àlies",
   ["allow (silence) a lint, a code or a group"] = "permet (calla) un lint, un codi o un grup",
   ["also what is private (_name, ---@private, ---@package)"] = "també el que és privat (_nom, ---@private, ---@package)",
   ["apply the fixes lints mark safe, then report what is left"] =
   "aplica els arranjaments segurs, després informa del que queda",
+  ["arguments after -- need exactly one task name"] = "arguments després de -- demanen una sola tasca",
   ["built {output} ({target}, {mode}) {size} in {seconds} s"] =
   "compilat {output} ({target}, {mode}) {size} en {seconds} s",
   ["cannot read {path}"] = "no es llegeix {path}",
@@ -242,6 +246,8 @@ return {
   "no hi ha Luna.toml aquí ni a dalt: sense camins, luna fmt treballa sobre un projecte\nindica què formatar (luna fmt src/ fitxer.lua) o usa - per a stdin",
   ["no Luna.toml here or above: without paths, luna lint works on a project\nname what to check (luna lint src/ file.lua)"] =
   "no hi ha Luna.toml aquí ni a dalt: sense camins, luna lint treballa sobre un projecte\nindica què revisar (luna lint src/ fitxer.lua)",
+  ["no Luna.toml in this directory or above: run `luna task` inside a project (luna init creates one)"] =
+  "cap Luna.toml aquí ni a sobre: executa `luna task` dins d'un projecte (luna init en crea un)",
   ["no benchmarks found"] = "cap benchmark",
   ["no build report"] = "sense informe",
   ["no free port from {port} to the 20 ports after it"] = "cap port lliure de {port} als 20 següents",
@@ -255,6 +261,7 @@ return {
   ["no such lint or group: {name}{hint}"] = "no existeix el lint o grup: {name}{hint}",
   ["no such source: {path}"] = "font absent: {path}",
   ["no task named {name}"] = "tasca {name} inexistent",
+  ["no tasks: add a [tasks.<name>] table to Luna.toml"] = "cap tasca: afegeix una taula [tasks.<nom>] a Luna.toml",
   ["no tests found"] = "cap prova",
   ["non-static require: the module must be included with a literal require or it will fail at runtime"] =
   "require no estàtic: el mòdul s'ha d'incloure amb un require literal o fallarà en executar-se",
@@ -278,6 +285,8 @@ return {
   "pretty (per defecte), short (una línia) o json (un objecte)",
   ["print a primer for AI agents: how to use luna and read its docs"] =
   "imprimeix una guia per a agents d'IA: com usar luna i llegir els docs",
+  ["print the tasks in the order they would run, and run none"] =
+  "mostra les tasques en l'ordre en què s'executarien, sense executar-ne",
   ["printed {got}, expected {expected}"] = "ha imprès {got}, s'esperava {expected}",
   ["private"] = "privat",
   ["program"] = "programa",
@@ -313,6 +322,8 @@ return {
   ["talk over stdin and stdout (the default; editors' clients add it)"] =
   "parlar per stdin i stdout (per defecte; els editors l'afegeixen)",
   ["target not installed: {triple} (missing {path})"] = "objectiu no instal·lat: {triple} (falta {path})",
+  ["task {name} failed: {how}"] = "tasca {name} falla: {how}",
+  ["task {name}: the script {path} does not exist"] = "tasca {name}: l'script {path} no existeix",
   ["test files and directories (default: the project's [test] paths, or .)"] =
   "fitxers i directoris de prova (per defecte: paths de [test], o .)",
   ["the background's color, when the terminal does not tell it"] = "el color del fons, quan el terminal no el diu",
@@ -338,6 +349,7 @@ return {
   ["the site has no page at {path}"] = "el lloc no té cap pàgina a {path}",
   ["the system's language, unless LC_ALL or LC_MESSAGES are set"] =
   "l'idioma del sistema, llevat que hi hagi LC_ALL o LC_MESSAGES",
+  ["the tasks to run (default: list them)"] = "tasques a executar (per defecte: llistar)",
   ["the terminal's kind: *-256color gives 256 colors, dumb none"] =
   "el tipus de terminal: *-256color dona 256 colors, dumb cap",
   ["the value is {got}, and the example expects {expected}"] = "el valor és {got} i l'exemple espera {expected}",

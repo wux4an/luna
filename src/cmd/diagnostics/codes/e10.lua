@@ -72,6 +72,28 @@ Use the task's name:
 ]===],
   },
   {
+    code = "E1004",
+    name = "task-script-missing",
+    summary = "the script of a task does not exist",
+    explain = [===[
+`script` names a Lua file of the project, relative to the root. It is
+looked for when the task is about to run, so an earlier task may create
+it; if it is not there then, the run stops.
+
+```lua
+-- [tasks.gen]
+-- script = "scripts/gen.lua"      -- but there is no scripts/gen.lua
+```
+
+Create the file, or fix the path:
+
+```lua
+-- [tasks.gen]
+-- script = "scripts/generate.lua"
+```
+]===],
+  },
+  {
     code = "E1005",
     name = "task-script-and-luna",
     summary = "a task with both `script` and `luna`",
@@ -112,6 +134,29 @@ none of them it does nothing.
 -- [tasks.check]
 -- desc = "Everything"
 -- depends = ["fmt", "lint", "test"]
+```
+]===],
+  },
+  {
+    code = "E1007",
+    name = "task-failed",
+    summary = "a task ended with a failure: the run stops there",
+    explain = [===[
+A task failed when its program exited with a code other than 0 or was
+killed by a signal. The tasks after it do not run, and `luna task` exits
+with the same code (128 + n for signal n). Read the task's own output
+above this message.
+
+```lua
+-- [tasks.test]
+-- luna = ["test"]
+-- luna task test      -- a test fails: exit code 1
+```
+
+Fix what the task reports, and run it again.
+
+```lua
+-- luna task test
 ```
 ]===],
   },
