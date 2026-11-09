@@ -277,7 +277,7 @@ end
 ---@field stderr? "capture"|"inherit"|"null"|"stdout"|"pipe" as `stdout`; `"stdout"` merges the output into stdout
 ---@field detach? boolean `true` keeps a collected child running; `false` by default
 ---@field group? boolean `true` gives the program a process group; `false` by default
----@field foreground? boolean `true` gives the program's group the terminal while it runs (needs `group` and `stdin = "inherit"`), so it can read the keyboard and change the terminal's mode; `false` by default
+---@field foreground? boolean `true` gives the program's group the terminal while it runs (needs `group` and `stdin = "inherit"`, or `spawn` raises), so it can read the keyboard and change the terminal's mode; `false` by default
 ---@field files? integer[] descriptors passed to the program as 3, 4, and so on, at most 64
 
 -- With @std.async loaded (never required here: a program without tasks
@@ -493,10 +493,15 @@ end
 --- A program started with `group = true` is in a group of its own, so one that
 --- talks to the terminal (a prompt, a raw-mode program, an editor) needs
 --- `foreground = true` with `stdin = "inherit"`: its group owns the terminal
---- until it ends, and Luna takes it back. The terminal's Ctrl-C then reaches
---- only that group, not Luna: when the program dies of `INT`, Luna may end the
---- same way. Without a terminal, or when Luna itself is in the background,
---- `foreground` does nothing.
+--- until it ends, and Luna takes it back (only if the group still has it: Luna
+--- never takes the terminal from whoever holds it when Luna is in the
+--- background). The terminal's Ctrl-C then reaches only that group, not Luna:
+--- when the program dies of `INT`, Luna may end the same way. Ctrl-Z stops the
+--- program's group, not Luna: like a shell does, Luna then takes the terminal
+--- back and stops itself, so that the shell that started Luna sees the job
+--- stopped; when the shell continues Luna, it gives the terminal to the
+--- program again and continues it. Without a terminal, or when Luna itself is
+--- in the background, `foreground` does nothing.
 ---
 --- ```lua no-run
 --- local child = assert(process.spawn({"luna", "run", "ask.lua"}, {
@@ -507,7 +512,7 @@ end
 ---
 --- # Raises
 ---
---- Raises if `group` and `detach` are both set, if `foreground` is set without `group`, or if `stdin` is a
+--- Raises if `group` and `detach` are both set, if `foreground` is set without `group` or without `stdin = "inherit"`, or if `stdin` is a
 --- string other than `"inherit"`, `"null"` or `"pipe"`.
 ---@param cmd string[] the program and its arguments
 ---@param opts? std.process.spawn_options the options; every field is optional
@@ -525,6 +530,9 @@ function process.spawn(cmd, opts)
   end
   if opts.foreground and not opts.group then
     error("process.spawn: foreground needs group (the terminal is given to the program's group)", 2)
+  end
+  if opts.foreground and opts.stdin ~= "inherit" then
+    error("process.spawn: foreground needs stdin = \"inherit\" (the terminal is what the program reads)", 2)
   end
   return start("spawn", cmd, opts, {
     mode,
