@@ -431,7 +431,52 @@ local function test(options)
     end
   end
 
+  -- build.lua and what its last run read (internals/specs/build-script.md): a
+  -- change runs the script again and every test file after it.
+  local script = require("luna.cmd.build.script")
+  local script_paths, results_file, results_mtime = {}, nil, nil
+  local function watch_script()
+    local root = config.find(".")
+    local settings = root and config.load(root)
+    if not settings then return end
+    local path = script.path(settings)
+    if path then
+      script_paths[path] = true
+      watch_path(path)
+    end
+    results_file = results_file or script.results_file(settings, internal.host_triple(), "debug")
+    local info = results_file and fs.stat(results_file)
+    if info and info.mtime ~= results_mtime then
+      results_mtime = info.mtime
+      local made = require("luna.cmd.build.results").load(results_file)
+      for _, item in ipairs(made and script.watched(made, settings.root) or {}) do
+        script_paths[item.path] = true
+        watch_path(item.path, { recursive = item.recursive })
+      end
+    end
+  end
+
+  -- Runs build.lua again; a failure (it ends the process, as luna test's
+  -- first run does) is reported and the old results stay.
+  local function run_script()
+    local root = config.find(".")
+    local settings = root and config.load(root)
+    if not settings then return end
+    local exit = os.exit
+    os.exit = function(code) error({ exit = code }, 0) end
+    local ok, made = pcall(script.run, settings, {
+      target = { triple = internal.host_triple() }, mode = "debug", flags = options.permissions })
+    os.exit = exit
+    if ok then
+      generated = made
+    elseif type(made) ~= "table" then
+      error(made, 0)
+    end
+    watch_script()
+  end
+
   watch_test_paths()
+  watch_script()
   run(files)
   while true do
     -- A file can be watched twice (from a trace, absolute, and under a test
@@ -439,7 +484,8 @@ local function test(options)
     local events, unique = {}, {}
     for _, event in ipairs(assert(watcher:wait())) do
       local absolute = assert(fs.absolute(event.path))
-      if not unique[absolute] then
+      -- luna's copy of what build.lua made is not a change of the project.
+      if not unique[absolute] and not (absolute .. "/"):find("/%.luna/") then
         unique[absolute] = true
         events[#events + 1] = { path = absolute, kind = event.kind }
       end
@@ -451,8 +497,10 @@ local function test(options)
         to_run[#to_run + 1] = known[absolute]
       end
     end
+    local rebuilt = false
     for _, event in ipairs(events) do
       local absolute = event.path
+      if script_paths[absolute] then rebuilt = true end
       if absolute == project_file then
         everything = true
       elseif event.kind == "remove" and known[absolute] then
@@ -473,7 +521,8 @@ local function test(options)
         remove = t("{path} removed", { path = from_cwd(events[1].path) }),
       })[events[1].kind]
       or t.plural("{n} file changed", "{n} files changed", #events)
-    if everything then
+    if rebuilt or everything then run_script() end
+    if rebuilt or everything then
       files, test_paths, project, project_file = find_files()
       watch_test_paths()
       to_run = files

@@ -13,8 +13,9 @@ drive.LUNA = os.getenv("LUNA") or assert(env.executable())
 local Session = {}
 Session.__index = Session
 
--- args: luna's arguments ({"run", "--watch", "main.lua"}); dir: its cwd.
-function drive.start(args, dir)
+-- args: luna's arguments ({"run", "--watch", "main.lua"}); dir: its cwd;
+-- vars: more variables for it ({LUNA_CACHE_DIR = ...}).
+function drive.start(args, dir, vars)
   local cmd = { drive.LUNA }
   for _, a in ipairs(args) do
     cmd[#cmd + 1] = a
@@ -25,6 +26,7 @@ function drive.start(args, dir)
     stdout = "pipe",
     stderr = "stdout",
     detach = true,
+    env = vars,
   }))
   return setmetatable({ child = child, output = "", seen = 0, dir = dir }, Session)
 end

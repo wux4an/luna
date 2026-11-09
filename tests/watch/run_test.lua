@@ -133,3 +133,40 @@ test("--clear without --watch is an error", function()
     test.ok(r.stderr:find("--clear needs --watch", 1, true), r.stderr)
   end)
 end)
+
+-- build.lua (internals/specs/build-script.md) --------------------------------------------
+
+local BUILD = {
+  ["Luna.toml"] = '[package]\nname = "w"\nversion = "0.1.0"\n',
+  ["build.lua"] = 'local build = require("@std.build")\nlocal fs = require("@std.fs")\n'
+    .. 'build.module("version", ("return %q"):format(fs.read("version.txt")))\n',
+  ["version.txt"] = "v1",
+  ["data/keep.md"] = "not a match",
+  ["src/main.lua"] = 'print("main", require("version"))\n',
+}
+
+test("build.lua and what it read restart `luna run --watch`", function()
+  local cache = assert(fs.temp_dir({ prefix = "luna-watch-cache-" }))
+  drive.project(BUILD, function(dir, write)
+    local session = drive.start({ "run", "--watch" }, dir, { LUNA_CACHE_DIR = cache })
+    local ok, err = pcall(function()
+      session:expect("main\tv1")
+      write("version.txt", "v2")
+      session:expect("restarting: version.txt changed")
+      session:expect("main\tv2")
+      write("build.lua", BUILD["build.lua"] .. 'build.module("other", "return 1")\n')
+      session:expect("restarting: build.lua changed")
+      session:expect("main\tv2")
+      -- a pattern: a new file that matches it
+      write("build.lua", 'local build = require("@std.build")\nlocal fs = require("@std.fs")\n'
+        .. 'build.module("version", ("return %q"):format(#fs.glob("data/*.txt")))\n')
+      session:expect("main\t0")
+      session:expect("watching 5 files")
+      write("data/a.txt", "x")
+      session:expect("main\t1")
+    end)
+    session:close()
+    if not ok then error(err, 0) end
+  end)
+  fs.remove(cache, { recursive = true })
+end)
