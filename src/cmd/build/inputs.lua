@@ -7,6 +7,10 @@ local internal = require("luna.internal")
 
 local inputs = {}
 
+-- The prefix of the command's variables in the child's own environment
+-- (luna.cmd.build.script gives them, luna.cmd.build.child takes them).
+inputs.ENV_PREFIX = "LUNA_BUILD_ENV_"
+
 inputs.KINDS = { "file", "kind", "list", "glob", "env", "perm" }
 
 local function hash(text)

@@ -48,6 +48,22 @@ end
 -- colours; everything else stays out.
 local PASSED = { "LUNA_LANG", "LANG", "LC_ALL", "LC_MESSAGES", "NO_COLOR", "TERM", "COLORTERM" }
 
+-- The variables of the command that the child may need, which it keeps to
+-- itself (the script cannot see its own process's environment): the ones
+-- granted ahead, PATH to find a program granted to run, and all of them when
+-- everything is granted or a prompt may ask.
+local function visible_env(host_env, grants)
+  local tty = require("@std.tty")
+  local everything = grants.all or grants.env == true or grants.run == true
+    or (not grants.no_prompt and tty.is_terminal(io.stdin) and tty.is_terminal(io.stderr))
+  if everything then return host_env end
+  local names = { PATH = true }
+  for _, name in ipairs(grants.env) do names[name] = true end
+  local seen = {}
+  for name in pairs(names) do seen[name] = host_env[name] end
+  return seen
+end
+
 -- "build.lua:12: text" with the script's path as the user sees it.
 local function shown(message, project, path)
   local relative = path:sub(#project.root + 2)
@@ -98,6 +114,54 @@ local function editor_copy(project, run)
   end
 end
 
+---Where a project's script leaves what it made, for a target and a mode.
+---@param cache string luna's cache directory
+---@param project table the loaded Luna.toml
+---@param triple string
+---@param mode string
+---@return string dir
+function script.directory(cache, project, triple, mode)
+  return ("%s/script/%s-%s-%s"):format(cache, internal.sha256(project.root):sub(1, 16), triple, mode)
+end
+
+---The results file of the last run of a project's script, for `luna run
+-----watch` and `luna test --watch`: what to watch besides build.lua.
+---@param project table the loaded Luna.toml
+---@param triple string
+---@param mode string
+---@return string? path nil when luna has no cache directory
+function script.results_file(project, triple, mode)
+  local cache = runtime.cache_dir()
+  return cache and script.directory(cache, project, triple, mode) .. "/results.lua" or nil
+end
+
+---The paths a watcher follows for the inputs of a run: each file, listing
+---and kind of a path, and the directory a pattern starts in.
+---@param run table the results of the run
+---@param root string the project's root
+---@return {path: string, recursive: boolean}[] paths
+function script.watched(run, root)
+  local list = {}
+  for _, input in ipairs(run.inputs or {}) do
+    local kind, key = input[1], input[2]
+    if kind == "file" or kind == "kind" or kind == "list" then
+      list[#list + 1] = { path = key, recursive = false }
+    elseif kind == "glob" then
+      local base = {}
+      for part in key:gmatch("[^/]+") do
+        if part:find("[%*%?%[{\\]") then break end
+        base[#base + 1] = part
+      end
+      local start = (key:sub(1, 1) == "/" and "/" or root .. "/") .. table.concat(base, "/")
+      start = start:gsub("/$", "")
+      -- A directory that is not there yet: the one above it sees it made.
+      while start ~= "" and not fs.exists(start) do start = start:match("^(.*)/[^/]*$") or "" end
+      list[#list + 1] = { path = start == "" and "/" or start, recursive = key:find("**", 1, true) ~= nil }
+    end
+  end
+  return list
+end
+
 ---Whether the results of an earlier run can be used again: it worked, for
 ---this luna, target, mode and [build], every file it generated is there and
 ---every input it read is what it was.
@@ -123,6 +187,9 @@ function script.current(run, context)
       if not fs.is_file(object) then return false, object end
     end
   end
+  for _, install in ipairs(run.installs or {}) do
+    if not fs.is_file(install.source) then return false, install.source end
+  end
   for _, input in ipairs(run.inputs or {}) do
     if inputs.digest(input[1], input[2], context.root, context.env, context.grants) ~= input[3] then
       return false, input[1] .. ": " .. input[2]
@@ -143,12 +210,12 @@ function script.run(project, options)
 
   local cache, cache_err, cache_code = runtime.cache_dir()
   if not cache then ui.fail("build", cache_err, cache_code) end
-  local key = internal.sha256(project.root):sub(1, 16)
-  local dir = ("%s/script/%s-%s-%s"):format(cache, key, options.target.triple, options.mode)
+  local dir = script.directory(cache, project, options.target.triple, options.mode)
   local ok, mkdir_err = fs.mkdir(dir .. "/out", { parents = true })
   if not ok then ui.fail("build", mkdir_err, "E0001") end
 
   local exe = fs.stat(internal.self_exe())
+  local host_env = env.all()
   local request = {
     version = RESULTS_VERSION,
     -- What a rerun depends on besides the inputs the script read.
@@ -165,7 +232,9 @@ function script.run(project, options)
     mode = options.mode,
     package = project.package,
     jobs = env.cpus(),
-    env = env.all(),
+    -- The command's variables are not in the request (a file in the cache):
+    -- the child gets the ones it may need as its own environment.
+    env = { SOURCE_DATE_EPOCH = host_env.SOURCE_DATE_EPOCH },
     grants = require("luna.cmd.build.permissions").grants(project.build.allow, options.flags or {}),
   }
   local current = script.current(results.load(request.results), {
@@ -174,7 +243,7 @@ function script.run(project, options)
     mode = request.mode,
     config = request.config,
     root = project.root,
-    env = request.env,
+    env = host_env,
     grants = request.grants,
   })
   if current then
@@ -184,12 +253,13 @@ function script.run(project, options)
     editor_copy(project, run)
     return run
   end
-  local saved, save_err = results.save(dir .. "/request.lua", request)
+  local saved, save_err = results.save(dir .. "/request.lua", request, "600")
   if not saved then ui.fail("build", save_err, "E0001") end
   fs.remove(request.results)
 
   local vars = {}
   for _, name in ipairs(PASSED) do vars[name] = os.getenv(name) end
+  for name, value in pairs(visible_env(host_env, request.grants)) do vars[inputs.ENV_PREFIX .. name] = value end
   io.stdout:flush()
   io.stderr:flush()
   local child, spawn_err = process.spawn({ internal.self_exe(), "build", "--script", dir .. "/request.lua" }, {
@@ -200,8 +270,12 @@ function script.run(project, options)
     stdout = "inherit",
     stderr = "inherit",
   })
-  if not child then ui.fail("build", spawn_err, "E0002") end
+  if not child then
+    fs.remove(dir .. "/request.lua")
+    ui.fail("build", spawn_err, "E0002")
+  end
   local result, wait_err = child:wait()
+  fs.remove(dir .. "/request.lua")
   if not result then ui.fail("build", wait_err, "E0002") end
 
   local run = results.load(request.results)

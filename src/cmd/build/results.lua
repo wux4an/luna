@@ -65,11 +65,12 @@ end
 ---reader never sees half of it.
 ---@param path string
 ---@param value table
+---@param mode? string the file's permissions, as `"600"`
 ---@return boolean? ok
 ---@return string? err
-function results.save(path, value)
+function results.save(path, value, mode)
   local temporary = ("%s.%d.tmp"):format(path, internal.pid())
-  local ok, err = fs.write(temporary, results.encode(value))
+  local ok, err = fs.write(temporary, results.encode(value), { mode = mode })
   if not ok then return nil, err end
   ok, err = fs.rename(temporary, path)
   if not ok then

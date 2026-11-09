@@ -286,8 +286,15 @@ local function build(options)
 
     -- build.lua's native modules, the ones the program requires.
     local cxx = false
+    local linked = {}
     for _, native in ipairs(program.build_natives) do
-      for _, file in ipairs(native.objects) do objects[#objects + 1] = file end
+      -- An object shared by two native modules is linked once.
+      for _, file in ipairs(native.objects) do
+        if not linked[file] then
+          linked[file] = true
+          objects[#objects + 1] = file
+        end
+      end
       cxx = cxx or native.cxx
     end
 

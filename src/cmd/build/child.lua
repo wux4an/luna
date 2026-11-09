@@ -150,9 +150,18 @@ local function new_host(request)
 end
 
 -- The fields of @std.build (what the script knows).
+-- A copy of a table of plain values: what the script changes is its own.
+local function duplicate(value)
+  if type(value) ~= "table" then return value end
+  local copy = {}
+  for key, item in pairs(value) do copy[key] = duplicate(item) end
+  return copy
+end
+
 local function install_fields(build, request)
-  build.target, build.host, build.mode = request.target, request.host, request.mode
-  build.root, build.out, build.package, build.jobs = request.root, request.out .. "/work", request.package, request.jobs
+  build.target, build.host, build.mode = duplicate(request.target), duplicate(request.host), request.mode
+  build.root, build.out, build.package = request.root, request.out .. "/work", duplicate(request.package)
+  build.jobs = request.jobs
 end
 
 ---Runs the build script of a request and writes its results.
@@ -160,11 +169,26 @@ end
 ---@return integer status 0 when the script finished
 function child.run(request_path)
   local request = assert(results.load(request_path), "the request cannot be read")
+  -- Nothing of an earlier run stays (what it installed is found again by
+  -- the driver's check of the results).
   fs.remove(request.out .. "/modules", { recursive = true })
   fs.remove(request.out .. "/files", { recursive = true })
+  fs.remove(request.out .. "/work", { recursive = true })
   assert(fs.mkdir(request.out .. "/work", { parents = true }))
+  local environment = require("@std.env")
+  -- The command's variables that the driver gave this process: kept here,
+  -- out of its environment, and read only through build.env (granted).
+  local given = {}
+  for name, value in pairs(environment.all()) do
+    local plain = name:match("^" .. inputs.ENV_PREFIX .. "(.+)$")
+    if plain then
+      given[plain] = value
+      environment.unset(name)
+    end
+  end
+  setmetatable(request.env, { __index = given })
   -- The same text on every machine: local time is UTC.
-  require("@std.env").set("TZ", "UTC")
+  environment.set("TZ", "UTC")
   local host, run = new_host(request)
   package.loaded["luna.build.host"] = host
   local build = require("@std.build")

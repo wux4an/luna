@@ -58,10 +58,14 @@ function tools.new(request, host, compile)
     opts = opts or {}
     if type(opts) ~= "table" then wrong(t("build.run takes its options as a table")) end
     local exe, vars = nil, { LUNA_LANG = os.getenv("LUNA_LANG") }
-    if program == "luna" then
-      exe = internal.self_exe()
-    elseif compile.built(program) then
-      exe = program
+    -- Any program runs with the user's rights, outside the sandbox (a
+    -- luna that runs a script, a compiler that writes where it is told):
+    -- luna and the ones the script built are permissions like any other.
+    if program == "luna" or compile.built(program) then
+      local name = program == "luna" and "luna" or program:match("[^/]*$")
+      local allowed, message = host.permissions.check("run", name, "build.run()")
+      if not allowed then return nil, message, "permission" end
+      exe = program == "luna" and internal.self_exe() or program
     elseif not program:find("/", 1, true) then
       local allowed, message = host.permissions.check("run", program, "build.run()")
       if not allowed then return nil, message, "permission" end
@@ -134,6 +138,12 @@ function tools.new(request, host, compile)
       wrong(t("build.fetch needs a table, as { url = \"https://…\", sha256 = \"<64 hex digits>\" }"))
     end
     local want = spec.sha256:lower()
+    -- The file of a file URL is an input even when the cache has its bytes:
+    -- a change there is a change of what the script was given.
+    if spec.url:match("^file://") then
+      local path = spec.url:sub(8)
+      host.record("file", fs.realpath(path) or path)
+    end
     local dir = ("%s/fetch/%s"):format(request.cache, want)
     local data = dir .. "/data"
     local bytes = fs.is_file(data) and fs.read(data)

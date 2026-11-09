@@ -123,6 +123,10 @@ function permissions.grants(allow, flags)
       end
     end
   end
+  -- A path is checked once its links are resolved, so a grant is too.
+  if type(grants.read) == "table" then
+    for i, path in ipairs(grants.read) do grants.read[i] = fs.realpath(path) or path end
+  end
   return grants
 end
 
@@ -166,7 +170,7 @@ end
 ---@param request {grants: table, script: string}
 ---@param where fun(): string where the script is, as `build.lua:12`
 ---@param record? fun(kind: string, key: string, digest: string) records each decision as an input of the script
----@return {check: fun(kind: string, value: string?, api: string): boolean?, string?}
+---@return {check: fun(kind: string, value: string?, api: string, shown: string?): boolean?, string?}
 function permissions.new(request, where, record)
   local self = {}
   local everything, decided = {}, {}
@@ -179,6 +183,7 @@ function permissions.new(request, where, record)
       or t("{script} requests {kind} access.", { script = request.script, kind = kind })
     io.stderr:write("┏ ⚠️  ", about, "\n",
       "┠─ ", t("Requested by `{api}` at {where}.", { api = api, where = where() }), "\n",
+      kind == "run" and ("┠─ " .. t("The program runs with your rights, outside the sandbox.") .. "\n") or "",
       "┠─ ", t("Learn more at: luna --explain E1102"), "\n",
       "┠─ ", t("Run again with {flag} to bypass this prompt.", { flag = flag }), "\n")
     for _ = 1, 5 do
@@ -199,7 +204,9 @@ function permissions.new(request, where, record)
     return false
   end
 
-  function self.check(kind, value, api)
+  -- `shown`: what a message calls the value (a path as the script wrote it).
+  function self.check(kind, value, api, shown)
+    local named = shown or value
     if permissions.granted(request.grants, kind, value) or everything[kind] then
       if record then record("perm", permissions.key(kind, value), "allowed") end
       return true
@@ -210,16 +217,16 @@ function permissions.new(request, where, record)
         local tty = require("@std.tty")
         interactive = not request.grants.no_prompt and tty.is_terminal(io.stdin) and tty.is_terminal(io.stderr)
       end
-      decided[key] = interactive and ask(kind, value, api) or false
+      decided[key] = interactive and ask(kind, named, api) or false
     end
     if record then record("perm", permissions.key(kind, value), decided[key] and "allowed" or "denied") end
     if decided[key] then return true end
-    local flag, entry = permissions.hint(kind, value)
+    local flag, entry = permissions.hint(kind, named)
     return nil,
       t('{api} needs {kind} access{target} (E1102): pass {flag}, or add "{entry}" to allow in [build] of Luna.toml', {
         api = api,
         kind = kind,
-        target = value and t(" to {target}", { target = value }) or "",
+        target = value and t(" to {target}", { target = named }) or "",
         flag = flag,
         entry = entry,
       })
