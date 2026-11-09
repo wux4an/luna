@@ -21,6 +21,7 @@ end
 function child.run(options)
   local file = options.file
   arg = { [0] = file }
+  if options.build and options.build ~= "" then require("luna.cmd.build.inject").install(options.build) end
   local test = require("@std.test")
   test._state.filter = options.filter
   test._state.file = file

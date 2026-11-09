@@ -2,7 +2,7 @@
 
 - [x] **S0: spike** — can the LuaLS plugin offer `@std.build` to the build script only?
   - Verify: a by-hand LuaLS run (completion/hover in build.lua, nothing elsewhere); the finding is in the spec's decisions
-- [ ] **S1: runner** — [build] script/allow, child luna, results, failure with build.lua:line, @std.build info fields, wired into build/run/test
+- [x] **S1: runner** — [build] script/allow, child luna, results, failure with build.lua:line, @std.build info fields, wired into build/run/test
   - Verify: unit tests (schema, results format) and tests/build/script/ end to end (empty environment); i18n_test, codes_test
 - [ ] **S2: modules and files** — build.module, build.file, @build/ chunknames and embed, run/test/binary alike, clash error, .luna/build/ for lint/doc/lsp
   - Verify: the same program prints the same in `luna run`, `luna test` and a built binary; lint of a file requiring a generated module is clean

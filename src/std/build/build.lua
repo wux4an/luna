@@ -1,0 +1,209 @@
+-- Tells `luna build` what a project needs before it is built: the script
+-- `build.lua` at the root of a project (Cargo's `build.rs`) generates Lua
+-- modules and files, compiles C, and runs tools, then the normal build goes
+-- on with what it made.
+--
+-- The module exists only inside `build.lua`: anywhere else, requiring it
+-- raises an error. The script runs in a sandbox, with no network and no
+-- programs but luna and the ones it built, unless a permission allows it
+-- (`[build] allow` in `Luna.toml`, or `--allow-*` flags).
+--
+-- # Examples
+--
+-- ```lua no-run
+-- local build = require("@std.build")
+--
+-- build.module("version", ("return %q"):format(build.package.version))
+-- if build.target.os == "linux" then
+--   build.module("platform", 'return "linux"')
+-- end
+-- ```
+--
+-- # Topics
+--
+-- ## What the script knows
+-- - [`target`]
+-- - [`host`]
+-- - [`mode`]
+-- - [`root`]
+-- - [`out`]
+-- - [`package`]
+-- - [`jobs`]
+--
+-- ## What the script does
+-- - [`warn`]
+-- - [`fail`]
+
+-- (Developer note: the functions talk to the process that runs the script,
+-- luna.cmd.build.child; internals/specs/build-script.md.)
+local host = package.loaded["luna.build.host"]
+if not host then
+  error("@std.build exists only in build.lua", 2)
+end
+
+---@class std.build
+local build = {}
+
+---A machine's system and processor.
+---@class std.build.platform
+---@field os string the operating system, as `"linux"`
+---@field arch string the processor, as `"x86_64"` or `"aarch64"`
+---@field triple string the target triple, as `"x86_64-unknown-linux-musl"`
+
+--- The platform the program is built for.
+---
+--- This is what the program runs on: use it, not [`host`], to shape what
+--- the program contains. `luna build -t linux/arm64` gives `arch` as
+--- `"aarch64"`.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- if build.target.os == "linux" then
+---   build.module("platform", 'return "linux"')
+--- end
+--- ```
+---@type std.build.platform
+build.target = nil
+
+--- The platform that runs the build and the script.
+---
+--- The same as [`target`] unless the build cross-compiles.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- build.module("built_on", ("return %q"):format(build.host.triple))
+--- ```
+---@type std.build.platform
+build.host = nil
+
+--- What the build optimizes for: `"speed"`, `"size"` or `"debug"`.
+---
+--- `luna run` and `luna test` always build in `"debug"`.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- build.module("mode", ("return %q"):format(build.mode))
+--- ```
+---@type "speed"|"size"|"debug"
+build.mode = nil
+
+--- The project's root directory, as an absolute path.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- print(build.root)
+--- ```
+---@type string
+build.root = nil
+
+--- The directory the script writes to, as an absolute path.
+---
+--- It is made by luna, once for each target and mode, and it is the only
+--- place the script can write.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local fs = require("@std.fs")
+--- assert(fs.write(build.out .. "/notes.txt", "hello"))
+--- ```
+---@type string
+build.out = nil
+
+--- The `[package]` table of `Luna.toml`: `name`, `version` and `description`.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- build.module("version", ("return %q"):format(build.package.version))
+--- ```
+---@type {name: string, version: string, description: string?}
+build.package = nil
+
+--- How many jobs the script may run at once.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- print(build.jobs)
+--- ```
+---@type integer
+build.jobs = nil
+
+--- Adds a Lua module to the program, generated from `source`.
+---
+--- `require(name)` finds it in `luna run`, `luna test` and a built binary
+--- alike, with the chunk name `@build/<name>.lua`.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- build.module("version", ("return %q"):format(build.package.version))
+--- ```
+---
+--- # Raises
+---
+--- Raises if `name` is not dotted identifiers (such as `tools.names`) or
+--- starts with `luna` or `std`, if `source` is not a string, or if the
+--- script already generated a module with that name. A module that has the
+--- name of one in the project's sources is an error when the build goes on.
+---@param name string the module name
+---@param source string the Lua source of the module
+function build.module(name, source)
+  host.module(name, source)
+end
+
+--- Writes a file the program can embed.
+---
+--- `@std.embed` finds it as `@build/<path>`.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- build.file("banner.txt", "built by luna")
+--- -- in the program: embed.file("@build/banner.txt")
+--- ```
+---
+--- # Raises
+---
+--- Raises if `path` is not a relative path without `.` or `..` parts, or if
+--- `content` is not a string.
+---@param path string the file's path, relative
+---@param content string the file's content
+function build.file(path, content)
+  host.file(path, content)
+end
+
+--- Reports a problem and goes on.
+---
+--- The message is printed with the script's line, after the script ends.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- build.warn("the table is empty")
+--- ```
+---@param message string what is wrong
+function build.warn(message)
+  host.warn(message)
+end
+
+--- Stops the build with an error.
+---
+--- The message is printed with the script's line.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- build.fail("a library is missing")
+--- ```
+---@param message string what is wrong
+function build.fail(message)
+  host.fail(message)
+end
+
+return build

@@ -23,14 +23,33 @@
 #include "lauxlib.h"
 #include "lualib.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 /* @std and the internal `luna.*` modules (so the pipelines can be tested
  * with Lua scripts). */
+/* The results file of the build script that ran before (`luna run` in a
+ * project): its modules and files go into every state of the program,
+ * threads' too, since they are made with this same preload. */
+static char *build_results;
+
 static void preload(lua_State *L) {
     luna_std_preload(L);
     luna_compiler_preload(L);
+    if (build_results) {
+        int top = lua_gettop(L);
+        lua_getglobal(L, "require");
+        lua_pushliteral(L, "luna.cmd.build.inject");
+        if (lua_pcall(L, 1, 1, 0) == 0) {
+            lua_getfield(L, -1, "install");
+            lua_pushstring(L, build_results);
+            if (lua_pcall(L, 1, 0, 0) != 0)
+                fprintf(stderr, "luna: build.lua's results: %s\n", lua_tostring(L, -1));
+        } else
+            fprintf(stderr, "luna: build.lua's results: %s\n", lua_tostring(L, -1));
+        lua_settop(L, top);
+    }
 }
 
 /* Modules are looked up next to the script and in its lib/, just like
@@ -94,13 +113,20 @@ int luna_cmd_run_script(int argc, const char **argv) {
 
 /* run_script({script, arguments...}, opts?) -> exit status: the script in
  * a Lua state of its own (the command line's state stays out of its way).
- * opts.lint = false: a failure is not explained by the linter. */
+ * opts.lint = false: a failure is not explained by the linter;
+ * opts.build: the results file of the build script (luna.cmd.build.inject). */
 static int run_script(lua_State *L) {
     luaL_checktype(L, 1, LUA_TTABLE);
     report_lint = 1;
+    free(build_results);
+    build_results = NULL;
     if (lua_istable(L, 2)) {
         lua_getfield(L, 2, "lint");
         report_lint = !(lua_isboolean(L, -1) && !lua_toboolean(L, -1));
+        lua_pop(L, 1);
+        lua_getfield(L, 2, "build");
+        if (lua_isstring(L, -1))
+            build_results = strdup(lua_tostring(L, -1));
         lua_pop(L, 1);
     }
     int argc = (int)lua_objlen(L, 1);

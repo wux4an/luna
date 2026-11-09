@@ -120,7 +120,24 @@ local SCHEMA = schema.table({
         end
         return true, list
       end, nil, { default = toml.array({}) }),
-    }, { "entry", "output", "optimize", "targets" }, { default = {} }),
+      -- build.lua (internals/specs/build-script.md): absent means build.lua
+      -- when it exists; false, no script.
+      script = schema.optional(schema.custom(function(value)
+        if value == false then return true end
+        if type(value) ~= "string" then return false, t("must be a string or false") end
+        if not clean_path(value) then return false, PATH_RULE end
+        return true
+      end)),
+      allow = schema.custom(function(value)
+        local list = string_list(value)
+        if not list then return false, t("must be an array of strings") end
+        for _, text in ipairs(list) do
+          local permission, problem = require("luna.cmd.build.permissions").parse(text)
+          if not permission then return false, text .. ": " .. problem end
+        end
+        return true, list
+      end, nil, { default = toml.array({}) }),
+    }, { "entry", "output", "optimize", "targets", "script", "allow" }, { default = {} }),
     test = section({
       paths = schema.custom(function(value)
         local list = string_list(value)

@@ -443,4 +443,22 @@ return {
   "argumentele de după -- cer o sarcină care rulează ceva, nu un grup",
   ["must be one line without control characters"] = "o singură linie, fără caractere de control",
   ["names and values cannot contain a NUL character"] = "numele și valorile nu pot conține un caracter NUL",
+  ["a file path has no empty, . or .. part"] = "o cale nu are părți goale, . sau ..",
+  ["a file path is relative, as data/table.txt"] = "o cale de fișier este relativă, ca data/table.txt",
+  ["a module name is dotted identifiers, as tools.names"] =
+  "un nume de modul are identificatori cu puncte, ca tools.names",
+  ["env needs a variable name, as env:HOME"] = "env cere un nume de variabilă, ca env:HOME",
+  ["exit code {code}"] = "cod {code}",
+  ["must be a string or false"] = "trebuie să fie un șir sau false",
+  ["net takes no value"] = "net nu are valoare",
+  ["not a permission: use net, run:<name>, env:<NAME> or read:<path>"] =
+  "nu e o permisiune: folosește net, run:<nume>, env:<NUME> sau read:<cale>",
+  ["read needs an absolute path, as read:/opt/sdk"] = "read cere o cale absolută, ca read:/opt/sdk",
+  ["run needs a program name, as run:docker"] = "run cere un nume de program, ca run:docker",
+  ["the build script {path} does not exist"] = "scriptul de build {path} nu există",
+  ["the content of a file is a string"] = "conținutul unui fișier este un șir",
+  ["the module {name} is generated twice"] = "modulul {name} este generat de două ori",
+  ["the names luna and std are luna's"] = "numele luna și std sunt ale lui luna",
+  ["the source of a module is a string"] = "sursa unui modul este un șir",
+  ["{script} ended before it finished ({how})"] = "{script} s-a oprit înainte de final ({how})",
 }

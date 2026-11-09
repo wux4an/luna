@@ -19,7 +19,7 @@ local function project_entry()
   if not project then
     ui.fail("run", err, code)
   end
-  return root .. "/" .. project.build.entry
+  return root .. "/" .. project.build.entry, project
 end
 
 -- The flags come before the file, and what follows the file is the
@@ -66,9 +66,17 @@ return cli.command("run [file] [args]...", t("Run a Lua script, or the project's
       require("luna.cmd.run.watch")({ file = file, args = args, clear = clear, lint = lint })
       return 0
     end
-    local argv = { file or project_entry() }
+    -- The project's entry: build.lua first, for the host in debug
+    -- (internals/specs/build-script.md); a file given never runs it.
+    local entry, project
+    if not file then entry, project = project_entry() end
+    local generated = project and require("luna.cmd.build.script").run(project, {
+      target = { triple = require("luna.internal").host_triple() },
+      mode = "debug",
+    })
+    local argv = { file or entry }
     for _, value in ipairs(args) do argv[#argv + 1] = value end
-    return native.run_script(argv, { lint = lint })
+    return native.run_script(argv, { lint = lint, build = generated and generated.results })
   end):passthrough()
   :arg("file", t("the script (default: the project's entry)"))
   :arg("args", t("the script's arguments (in `arg` and `...`)"))

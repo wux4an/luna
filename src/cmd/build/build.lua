@@ -109,6 +109,14 @@ local function build(options)
     end
   end
 
+  -- build.lua (internals/specs/build-script.md): once for each target, before
+  -- anything is resolved or compiled. Project mode only.
+  if project then
+    for _, target in ipairs(chosen) do
+      target.script = require("luna.cmd.build.script").run(project, { target = target, mode = mode })
+    end
+  end
+
   local program
   program, err, code = resolve.program(entry)
   if not program then
@@ -272,7 +280,12 @@ return cli.command("build [input]", t("Compile a Lua program, or the project, in
     quiet = cli.flag("-q, --quiet", t("no build report")),
     verbose = cli.flag("-v, --verbose", t("show each step and each compiler command")),
     no_lint = cli.flag("--no-lint", t("do not lint the program before compiling it")),
+    -- The child that runs build.lua (luna.cmd.build.script): one request file.
+    script = cli.string("--script", "", { hidden = true }),
   }, function(ctx)
+    if ctx.flags.script and ctx.flags.script ~= "" then
+      return require("luna.cmd.build.child").run(ctx.flags.script)
+    end
     build({
       entry = ctx.args.input,
       output = ctx.flags.output,
