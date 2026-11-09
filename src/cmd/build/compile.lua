@@ -187,7 +187,9 @@ function compile.new(request, host)
   local function check_flags(call, flags, linking)
     for _, flag in ipairs(flags) do
       if not allowed_flag(flag, linking) then
-        refused("E1103", t("{call}: the flag {flag} is not allowed (E1103): it could read or write a file", { call = call, flag = tostring(flag) }))
+        refused("E1103",
+          t("{call}: the flag {flag} is not allowed (E1103): it could read or write a file",
+            { call = call, flag = tostring(flag) }))
       end
     end
   end
