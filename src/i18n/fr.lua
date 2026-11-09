@@ -256,6 +256,7 @@ return {
   ["no such directory: {path}"] = "dossier absent : {path}",
   ["no such lint or group: {name}{hint}"] = "lint ou groupe inconnu : {name}{hint}",
   ["no such source: {path}"] = "source absente : {path}",
+  ["no task named {name}"] = "aucune tâche {name}",
   ["no tests found"] = "aucun test trouvé",
   ["non-static require: the module must be included with a literal require or it will fail at runtime"] =
   "require non statique : le module doit être inclus par un require littéral, sinon il échouera",

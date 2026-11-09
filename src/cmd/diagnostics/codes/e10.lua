@@ -1,6 +1,23 @@
 -- E10xx: luna task (internals/specs/luna-task.md) and the [tasks] of Luna.toml.
 return {
   {
+    code = "E1001",
+    name = "unknown-task",
+    summary = "`luna task` was given a name that is not a task",
+    explain = [===[
+`luna task <name>` runs a `[tasks.<name>]` of the project's `Luna.toml`.
+The message suggests the closest names; `luna task` alone lists them.
+
+```lua
+-- luna task tset
+```
+
+```lua
+-- luna task test
+```
+]===],
+  },
+  {
     code = "E1002",
     name = "task-cycle",
     summary = "tasks that depend on each other in a circle",

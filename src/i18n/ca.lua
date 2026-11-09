@@ -254,6 +254,7 @@ return {
   ["no such directory: {path}"] = "directori absent: {path}",
   ["no such lint or group: {name}{hint}"] = "no existeix el lint o grup: {name}{hint}",
   ["no such source: {path}"] = "font absent: {path}",
+  ["no task named {name}"] = "tasca {name} inexistent",
   ["no tests found"] = "cap prova",
   ["non-static require: the module must be included with a literal require or it will fail at runtime"] =
   "require no estàtic: el mòdul s'ha d'incloure amb un require literal o fallarà en executar-se",

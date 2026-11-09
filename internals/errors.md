@@ -15,7 +15,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [The command line](#e07-the-command-line): 19
 - [`luna test`](#e08-luna-test): 4
 - [`luna fmt`](#e09-luna-fmt): 4
-- [E10](#e10-e10): 5
+- [E10](#e10-e10): 6
 - [Lints: correctness (deny)](#l1-lints-correctness-deny): 19
 - [Lints: suspicious (warn)](#l2-lints-suspicious-warn): 23
 - [Lints: style (warn)](#l3-lints-style-warn): 11
@@ -1949,6 +1949,21 @@ Name what to format, or create a project with `luna init`:
 ```
 
 ## E10 
+
+### E1001 unknown-task
+
+*`luna task` was given a name that is not a task*
+
+`luna task <name>` runs a `[tasks.<name>]` of the project's `Luna.toml`.
+The message suggests the closest names; `luna task` alone lists them.
+
+```lua
+-- luna task tset
+```
+
+```lua
+-- luna task test
+```
 
 ### E1002 task-cycle
 

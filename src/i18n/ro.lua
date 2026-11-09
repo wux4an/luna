@@ -255,6 +255,7 @@ return {
   ["no such directory: {path}"] = "director absent: {path}",
   ["no such lint or group: {name}{hint}"] = "lint sau grup inexistent: {name}{hint}",
   ["no such source: {path}"] = "sursă absentă: {path}",
+  ["no task named {name}"] = "nicio sarcină {name}",
   ["no tests found"] = "niciun test găsit",
   ["non-static require: the module must be included with a literal require or it will fail at runtime"] =
   "require nestatic: modulul trebuie inclus cu un require literal, altfel va eșua la rulare",
