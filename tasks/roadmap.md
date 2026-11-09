@@ -28,7 +28,7 @@ in `tasks/`, then TDD.
    3. ✅ `luna lsp` (internals/specs/luna-lsp.md, tasks/archive/lsp/; editors: internals/editors.md)
    4. ✅ `luna doc` (internals/specs/luna-doc.md, tasks/archive/doc/)
 4. The project tools, in this order:
-   1. ✅ `luna task` (`[tasks.<name>]` in `Luna.toml`: `script`, `luna`, `desc`, `depends`, `env`; internals/specs/luna-task.md, tasks/task/)
+   1. ✅ `luna task` (`[tasks.<name>]` in `Luna.toml`: `script`, `luna`, `desc`, `depends`, `env`; internals/specs/luna-task.md, tasks/archive/task/)
    2. `luna tidy`
    3. `luna add` (`[dependencies]`, `Luna.lock`)
 5. ✅ The CLI framework (luna's CLI is already on `@std.cli`) and the documentation site (`luna doc`, `luna --tour`): both done.
