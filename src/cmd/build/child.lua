@@ -63,6 +63,7 @@ local function new_host(request)
     warnings = {},
     inputs = {},
     natives = {},
+    installs = {},
   }
   -- Names of modules and of native modules: one each.
   local modules = {}
@@ -93,7 +94,7 @@ local function new_host(request)
     run.inputs[#run.inputs + 1] = { kind, key, digest or inputs.digest(kind, key, request.root, request.env) }
   end
 
-  host.names, host.natives = modules, run.natives
+  host.names, host.natives, host.installs = modules, run.natives, run.installs
   host.grants = request.grants
   host.permissions = require("luna.cmd.build.permissions").new(request, where, host.record)
 
@@ -133,7 +134,9 @@ local function new_host(request)
     run.file_paths[#run.file_paths + 1] = path
   end
 
-  for name, fn in pairs(require("luna.cmd.build.compile").new(request, host)) do host[name] = fn end
+  local compiled = require("luna.cmd.build.compile").new(request, host)
+  for name, fn in pairs(compiled) do host[name] = fn end
+  for name, fn in pairs(require("luna.cmd.build.tools").new(request, host, compiled)) do host[name] = fn end
 
   function host.warn(message)
     run.warnings[#run.warnings + 1] = ("%s: %s"):format(where(), tostring(message))

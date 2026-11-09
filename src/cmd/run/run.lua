@@ -19,6 +19,9 @@ local function project_entry()
   if not project then
     ui.fail("run", err, code)
   end
+  if not project.build.entry then
+    ui.fail("run", t("this project has no Lua entry ([build] entry = false)"), "E1110")
+  end
   return root .. "/" .. project.build.entry, project
 end
 

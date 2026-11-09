@@ -31,9 +31,10 @@ function config.valid_name(name)
   return type(name) == "string" and #name <= 64 and name:match("^[a-z][a-z0-9_-]*$") ~= nil
 end
 
-local function path_field(default)
+local function path_field(default, or_false)
   return schema.custom(function(value)
-    if type(value) ~= "string" then return false, t("must be a string") end
+    if value == false and or_false then return true end
+    if type(value) ~= "string" then return false, or_false and t("must be a string or false") or t("must be a string") end
     if not clean_path(value) then return false, PATH_RULE end
     return true
   end, nil, { default = default })
@@ -107,7 +108,8 @@ local SCHEMA = schema.table({
       description = schema.optional(schema.string()),
     }, { "name", "version", "description" }),
     build = section({
-      entry = path_field("src/main.lua"),
+      -- false: no Lua program, only build.lua (internals/specs/build-script.md)
+      entry = path_field("src/main.lua", true),
       output = path_field("dist"),
       optimize = schema.one_of({ "speed", "size", "debug" },
         { default = "speed", messages = { type = t("must be speed, size or debug") } }),

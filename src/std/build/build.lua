@@ -35,6 +35,9 @@
 -- - [`archive`]
 -- - [`native`]
 -- - [`executable`]
+-- - [`run`]
+-- - [`fetch`]
+-- - [`install`]
 -- - [`env`]
 -- - [`input`]
 -- - [`warn`]
@@ -290,6 +293,119 @@ end
 ---@return string path the executable
 function build.executable(spec)
   return host.executable(spec)
+end
+
+---What `run` returns when the program ended well.
+---@class std.build.run_result
+---@field code integer the exit status, `0`
+---@field stdout string what the program wrote to its standard output
+---@field stderr string what it wrote to its standard error
+
+---What `run` may be given besides the arguments.
+---@class std.build.run_options
+---@field inputs? string[] files only the program reads, relative to the project's root: a change runs the script again
+---@field cwd? string the program's directory, in the project or [`out`] (default: the project's root)
+
+--- Runs a program, with no shell.
+---
+--- The program is `"luna"` itself, one the script built (what `executable`
+--- returned), or a program of the host granted by `run:<name>` (the
+--- `--allow-run=<name>` flag, or `allow` in `Luna.toml`, or a prompt); it
+--- is found on the `PATH` of the command that runs the build. It starts
+--- with an empty environment, and its output is returned, not printed.
+--- Files it reads that the script does not are `opts.inputs`.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local tool = build.executable({ name = "gen", objects = build.cc({ sources = { "c/gen.c" }, host = true }), host = true })
+--- local result = assert(build.run(tool, { "--table" }, { inputs = { "data.csv" } }))
+--- build.module("table", "return " .. string.format("%q", result.stdout))
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `permission`: a host program that is not granted (E1102).
+--- - `not_found`: a granted program that is not on the `PATH`.
+--- - `exit`: the program ended with a status other than 0, or by a signal; the message has its error output.
+---
+--- # Raises
+---
+--- Raises if `program` is a path that is none of the above, or the arguments are not strings.
+---@param program string `"luna"`, what `executable` returned, or a program's name
+---@param args? string[] its arguments
+---@param opts? std.build.run_options
+---@return std.build.run_result? result
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
+function build.run(program, args, opts)
+  return host.run(program, args, opts)
+end
+
+---What `fetch` downloads, and checks.
+---@class std.build.fetch_options
+---@field url string an `http`, `https` or `file` URL
+---@field sha256 string the file's SHA-256, 64 hexadecimal digits; nothing is used before it matches
+---@field extract? boolean|{strip?: integer} unpack an archive (tar or zip, safely) and return its directory; `strip` drops leading components
+
+--- Downloads a file once, into luna's cache, and checks its hash.
+---
+--- The hash is checked before anything uses the bytes, and the file is kept
+--- under it: a second call, or a second project, does not download again.
+--- An `http` or `https` URL needs the `net` permission; a `file` URL
+--- outside the project needs `read` for its directory. A hash that does not
+--- match stops the build (E1109).
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local dir = assert(build.fetch({
+---   url = "https://example.org/lib-1.2.tar.gz",
+---   sha256 = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+---   extract = { strip = 1 },
+--- }))
+--- local objects = build.cc({ sources = { "c/glue.c" }, includes = { "c" } })
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`: `permission` when the access is not
+--- granted, or the code of the failed download.
+---
+--- # Raises
+---
+--- Raises if `spec` is not valid.
+---@param spec std.build.fetch_options
+---@return string? path the file, or the directory of its content with `extract`
+---@return string? message why it failed
+---@return string? code a stable code, see Errors
+function build.fetch(spec)
+  return host.fetch(spec)
+end
+
+--- Copies a file the script made to the command's output.
+---
+--- `luna build` puts it in `dist/` (or the directory of `-o`) under `dest`.
+--- It is how a project with no Lua entry (`[build] entry = false`)
+--- delivers what it built.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local tool = build.executable({ name = "tool", objects = build.cc({ sources = { "c/tool.c" } }) })
+--- build.install(tool, "bin/tool")
+--- ```
+---
+--- # Raises
+---
+--- Raises if `path` is not a file the script built or wrote in [`out`], or
+--- `dest` is not a relative path without `.` or `..` parts.
+---@param path string the file
+---@param dest string where it goes, relative to the output directory
+function build.install(path, dest)
+  host.install(path, dest)
 end
 
 --- Returns the value of an environment variable, or `nil` if it is not set.

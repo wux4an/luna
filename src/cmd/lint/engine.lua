@@ -137,7 +137,7 @@ function engine.luals_options(opts, dir)
   for _, d in ipairs(IGNORE) do ignore[#ignore + 1] = d end
   for _, pattern in ipairs(lint.exclude or {}) do ignore[#ignore + 1] = pattern end
   local root = opts.project and opts.project.root
-  local entry_dir = root and (root .. "/" .. opts.project.build.entry):match("^(.*)/[^/]*$")
+  local entry_dir = root and opts.project.build.entry and (root .. "/" .. opts.project.build.entry):match("^(.*)/[^/]*$")
   -- What build.lua generated, as the last run left it (internals/specs/build-script.md).
   local generated = root and root .. "/.luna/build/modules"
   return {

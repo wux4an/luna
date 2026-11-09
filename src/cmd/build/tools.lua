@@ -1,0 +1,188 @@
+-- What build.lua does with programs and files that are not C
+-- (internals/specs/build-script.md): `build.run`, `build.fetch` and
+-- `build.install`. The script's process does the work (it is luna), under the
+-- permissions of the request: a program the script built, luna itself, or a
+-- host program granted by `run:<name>`; a download needs `net`.
+local fs = require("@std.fs")
+local process = require("@std.process")
+local t = require("luna.cmd.lib.i18n")
+local internal = require("luna.internal")
+
+local tools = {}
+
+local function inside(path, dir)
+  return path == dir or path:sub(1, #dir + 1) == (dir == "/" and "/" or dir .. "/")
+end
+
+---@param request table the request of the run
+---@param host table the collector (child.lua) with `where`, `record`, `permissions`, `input`
+---@param compile table the C part (`built`)
+---@return table api run, fetch, install
+function tools.new(request, host, compile)
+  local api = {}
+  local work = request.out .. "/work"
+
+  local function wrong(text)
+    error(("%s: %s"):format(host.where(), text), 0)
+  end
+
+  local function coded(code, message)
+    error({ code = code, message = message, text = host.where() .. ": " .. message }, 0)
+  end
+
+  local function strings(call, list)
+    if list == nil then return {} end
+    if type(list) ~= "table" then wrong(t("{call}: {field} is a list of strings", { call = call, field = "args" })) end
+    for _, item in ipairs(list) do
+      if type(item) ~= "string" then wrong(t("{call}: {field} is a list of strings", { call = call, field = "args" })) end
+    end
+    return list
+  end
+
+  -- A program of the host's PATH (the request's copy of it).
+  local function on_path(name)
+    for dir in (request.env.PATH or ""):gmatch("[^:]+") do
+      if dir:sub(1, 1) == "/" and fs.is_file(dir .. "/" .. name) then return dir .. "/" .. name end
+    end
+  end
+
+  ---Runs a program; returns `{code, stdout, stderr}`, or `nil, message, code`.
+  ---@param program string
+  ---@param args? string[]
+  ---@param opts? {inputs?: string[], cwd?: string}
+  function api.run(program, args, opts)
+    if type(program) ~= "string" then
+      wrong(t("build.run runs luna, a program this script built, or a program granted by run:<name>"))
+    end
+    args = strings("build.run", args)
+    opts = opts or {}
+    if type(opts) ~= "table" then wrong(t("build.run takes its options as a table")) end
+    local exe, vars = nil, { LUNA_LANG = os.getenv("LUNA_LANG") }
+    if program == "luna" then
+      exe = internal.self_exe()
+    elseif compile.built(program) then
+      exe = program
+    elseif not program:find("/", 1, true) then
+      local allowed, message = host.permissions.check("run", program, "build.run()")
+      if not allowed then return nil, message, "permission" end
+      exe = on_path(program)
+      if not exe then return nil, t("{program} is not on PATH", { program = program }), "not_found" end
+      vars.PATH = request.env.PATH
+    else
+      wrong(t("build.run runs luna, a program this script built, or a program granted by run:<name>"))
+    end
+    for _, path in ipairs(strings("build.run", opts.inputs)) do host.input(path) end
+    local cwd = request.root
+    if opts.cwd ~= nil then
+      if type(opts.cwd) ~= "string" then wrong(t("build.run: cwd is a directory of the project or build.out")) end
+      cwd = opts.cwd:sub(1, 1) == "/" and (fs.realpath(opts.cwd) or opts.cwd) or request.root .. "/" .. opts.cwd
+      local real = fs.realpath(cwd) or cwd
+      if not (inside(real, fs.realpath(request.root) or request.root) or inside(real, fs.realpath(work) or work)) then
+        wrong(t("build.run: cwd is a directory of the project or build.out"))
+      end
+      cwd = real
+    end
+    local cmd = { exe }
+    for _, word in ipairs(args) do cmd[#cmd + 1] = word end
+    local result, err = process.run(cmd, { cwd = cwd, clear_env = true, env = vars, stdin = "null" })
+    if not result then return nil, err, "invalid" end
+    if not result.ok then
+      local how = result.code and t("exit code {code}", { code = result.code }) or t("signal {signal}", { signal = result.signal })
+      return nil, program .. ": " .. how .. (result.stderr ~= "" and ("\n" .. result.stderr) or ""), "exit"
+    end
+    return { code = result.code, stdout = result.stdout, stderr = result.stderr }
+  end
+
+  -- The bytes of a URL, or nil, message, code.
+  local function download(url)
+    local scheme = url:match("^(%a[%w+.-]*)://")
+    if scheme == "file" then
+      local path = url:sub(8)
+      local real = fs.realpath(path) or path
+      local readable = { fs.realpath(request.root) or request.root, fs.realpath(work) or work, request.prefix }
+      local free = false
+      for _, dir in ipairs(readable) do free = free or inside(real, dir) end
+      if not free then
+        local allowed, message = host.permissions.check("read", real, "build.fetch()")
+        if not allowed then return nil, message, "permission" end
+      end
+      local bytes, err, code = fs.read(real)
+      return bytes, err, code
+    elseif scheme == "http" or scheme == "https" then
+      local allowed, message = host.permissions.check("net", nil, "build.fetch()")
+      if not allowed then return nil, message, "permission" end
+      local res, err, code = require("@std.http.client").fetch(url)
+      if not res then return nil, err, code end
+      if not res.ok then return nil, ("%s: HTTP %d"):format(url, res.status), "http" end
+      return res:body()
+    end
+    wrong(t("build.fetch takes an http, https or file URL"))
+  end
+
+  local function replace_dir(from, to)
+    fs.remove(to, { recursive = true })
+    assert(fs.rename(from, to))
+  end
+
+  ---Downloads a file once into luna's cache, checked by its hash.
+  ---@param spec {url: string, sha256: string, extract?: boolean|table}
+  ---@return string? path
+  function api.fetch(spec)
+    if type(spec) ~= "table" or type(spec.url) ~= "string" or type(spec.sha256) ~= "string"
+      or not spec.sha256:match("^%x+$") or #spec.sha256 ~= 64 then
+      wrong(t("build.fetch needs a table, as { url = \"https://…\", sha256 = \"<64 hex digits>\" }"))
+    end
+    local want = spec.sha256:lower()
+    local dir = ("%s/fetch/%s"):format(request.cache, want)
+    local data = dir .. "/data"
+    local bytes = fs.is_file(data) and fs.read(data)
+    if bytes and internal.sha256(bytes) ~= want then
+      fs.remove(data)
+      bytes = nil
+    end
+    if not bytes then
+      local err, code
+      bytes, err, code = download(spec.url)
+      if not bytes then return nil, err, code end
+      local got = internal.sha256(bytes)
+      if got ~= want then
+        coded("E1109", t("the file at {url} has the hash {got}, not {want} (E1109)", { url = spec.url, got = got, want = want }))
+      end
+      assert(fs.mkdir(dir, { parents = true }))
+      local temporary = ("%s.%d.tmp"):format(data, internal.pid())
+      assert(fs.write(temporary, bytes))
+      assert(fs.rename(temporary, data))
+    end
+    if not spec.extract then return data end
+    local strip = type(spec.extract) == "table" and spec.extract.strip or 0
+    if type(strip) ~= "number" or strip < 0 or strip ~= math.floor(strip) then
+      wrong(t("build.fetch: extract is true, or { strip = n }"))
+    end
+    local into = ("%s/x%d"):format(dir, strip)
+    if not fs.is_dir(into) then
+      local temporary = ("%s.%d.tmp"):format(into, internal.pid())
+      fs.remove(temporary, { recursive = true })
+      local report, err, code = require("@std.archive").extract(data, temporary, { strip = strip })
+      if not report then return nil, err, code end
+      replace_dir(temporary, into)
+    end
+    return into
+  end
+
+  ---Copies a file the script made to the command's output.
+  ---@param path string
+  ---@param dest string
+  function api.install(path, dest)
+    local ok, problem = require("luna.cmd.build.child").valid_path(dest)
+    if not ok then wrong(problem) end
+    local real = type(path) == "string" and fs.realpath(path)
+    if not real or not (compile.built(path) or (inside(real, fs.realpath(work) or work) and fs.is_file(real))) then
+      wrong(t("build.install takes a file the script built or wrote in build.out: {path}", { path = tostring(path) }))
+    end
+    host.installs[#host.installs + 1] = { source = real, dest = dest }
+  end
+
+  return api
+end
+
+return tools

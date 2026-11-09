@@ -509,4 +509,21 @@ return {
   "{call}: objects és la llista que ha tornat build.cc o build.archive",
   ["{call}: the name is letters, digits, _ . + and -"] = "{call}: el nom són lletres, dígits, _ . + i -",
   ["{call}: {field} is a list of strings"] = "{call}: {field} és una llista de textos",
+  ["build.fetch needs a table, as { url = \"https://…\", sha256 = \"<64 hex digits>\" }"] =
+  "build.fetch necessita una taula, com { url = \"https://…\", sha256 = \"<64 dígits hex>\" }",
+  ["build.fetch takes an http, https or file URL"] = "build.fetch accepta una URL http, https o file",
+  ["build.fetch: extract is true, or { strip = n }"] = "build.fetch: extract és true, o { strip = n }",
+  ["build.install takes a file the script built or wrote in build.out: {path}"] =
+  "build.install pren un fitxer que l'script ha fet o escrit a build.out: {path}",
+  ["build.run runs luna, a program this script built, or a program granted by run:<name>"] =
+  "build.run executa luna, un programa de l'script, o un permès per run:<nom>",
+  ["build.run takes its options as a table"] = "build.run pren les opcions com una taula",
+  ["build.run: cwd is a directory of the project or build.out"] =
+  "build.run: cwd és un directori del projecte o de build.out",
+  ["installed {files} in {dir} ({target}, {mode})"] = "instal·lat {files} a {dir} ({target}, {mode})",
+  ["the file at {url} has the hash {got}, not {want} (E1109)"] = "el fitxer de {url} té el hash {got}, no {want} (E1109)",
+  ["this project has no Lua entry ([build] entry = false)"] = "aquest projecte no té entrada Lua ([build] entry = false)",
+  ["this project has no Lua entry ([build] entry = false) and no build script"] =
+  "aquest projecte no té entrada Lua ([build] entry = false) ni build script",
+  ["{program} is not on PATH"] = "{program} no és al PATH",
 }

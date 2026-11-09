@@ -53,7 +53,7 @@ function child.run(options)
     local settings
     if project then
       settings, err = require("luna.cmd.lib.config").load(project)
-      if settings then
+      if settings and settings.build.entry then
         local entry_dir = (project .. "/" .. settings.build.entry):match("^(.*)/[^/]*$")
         package.path = ("%s;%s/?.lua;%s/lib/?.lua"):format(package.path, entry_dir, entry_dir)
       end

@@ -513,4 +513,23 @@ return {
   "{call}: objects es la lista que devolvió build.cc o build.archive",
   ["{call}: the name is letters, digits, _ . + and -"] = "{call}: el nombre son letras, dígitos, _ . + y -",
   ["{call}: {field} is a list of strings"] = "{call}: {field} es una lista de textos",
+  ["build.fetch needs a table, as { url = \"https://…\", sha256 = \"<64 hex digits>\" }"] =
+  "build.fetch necesita una tabla, como { url = \"https://…\", sha256 = \"<64 dígitos hex>\" }",
+  ["build.fetch takes an http, https or file URL"] = "build.fetch acepta una URL http, https o file",
+  ["build.fetch: extract is true, or { strip = n }"] = "build.fetch: extract es true, o { strip = n }",
+  ["build.install takes a file the script built or wrote in build.out: {path}"] =
+  "build.install toma un archivo que el script hizo o escribió en build.out: {path}",
+  ["build.run runs luna, a program this script built, or a program granted by run:<name>"] =
+  "build.run ejecuta luna, un programa que el script hizo, o uno permitido por run:<nombre>",
+  ["build.run takes its options as a table"] = "build.run toma sus opciones como una tabla",
+  ["build.run: cwd is a directory of the project or build.out"] =
+  "build.run: cwd es un directorio del proyecto o de build.out",
+  ["installed {files} in {dir} ({target}, {mode})"] = "instalado {files} en {dir} ({target}, {mode})",
+  ["the file at {url} has the hash {got}, not {want} (E1109)"] =
+  "el archivo de {url} tiene el hash {got}, no {want} (E1109)",
+  ["this project has no Lua entry ([build] entry = false)"] =
+  "este proyecto no tiene entrada Lua ([build] entry = false)",
+  ["this project has no Lua entry ([build] entry = false) and no build script"] =
+  "este proyecto no tiene entrada Lua ([build] entry = false) ni build script",
+  ["{program} is not on PATH"] = "{program} no está en PATH",
 }

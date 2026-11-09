@@ -16,7 +16,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [`luna test`](#e08-luna-test): 4
 - [`luna fmt`](#e09-luna-fmt): 4
 - [E10](#e10-e10): 8
-- [E11](#e11-e11): 8
+- [E11](#e11-e11): 10
 - [Lints: correctness (deny)](#l1-lints-correctness-deny): 19
 - [Lints: suspicious (warn)](#l2-lints-suspicious-warn): 23
 - [Lints: style (warn)](#l3-lints-style-warn): 11
@@ -2322,6 +2322,52 @@ local test = require("@std.test")
 test("the wrapper", function()
   local fast = require("fast_wrapper")   -- Lua, made by build.module
 end)
+```
+
+### E1109 build-hash-mismatch
+
+*a file that build.fetch downloaded has another hash*
+
+`build.fetch` takes the SHA-256 of the file it downloads. The bytes it got
+do not have that hash, so nothing was kept or used: the build stops. The
+message has both hashes.
+
+```lua
+-- build.lua
+local build = require("@std.build")
+build.fetch({ url = "https://example.org/lib-1.2.tar.gz", sha256 = "0000000000000000000000000000000000000000000000000000000000000000" })
+```
+
+If you trust the new file, take the hash from the message (or from the
+project that publishes it) and put it in `sha256`. If you did not expect
+it, do not: the file changed behind the URL.
+
+```lua
+-- build.lua
+local build = require("@std.build")
+build.fetch({ url = "https://example.org/lib-1.2.tar.gz", sha256 = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08" })
+```
+
+### E1110 build-no-entry
+
+*the project has no Lua entry*
+
+`[build] entry = false` says the project has no Lua program: only its
+build script runs, and it installs what it made. `luna run` needs a
+program, so it stops. `luna build` with no entry also needs a build script.
+
+```lua
+-- Luna.toml
+-- [build]
+-- entry = false
+```
+
+Run the program it builds some other way, or give the project an entry:
+
+```lua
+-- Luna.toml
+-- [build]
+-- entry = "src/main.lua"
 ```
 
 ## L1 Lints: correctness (deny)

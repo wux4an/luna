@@ -61,6 +61,7 @@ end
 -- A generated module with the name of one the sources have would shadow it
 -- in `luna run` and clash in a binary: refused, whichever finds it.
 local function check_clashes(project, run)
+  if not project.build.entry then return end
   local entry = project.root .. "/" .. project.build.entry
   local names = {}
   for _, module in ipairs(run.modules) do names[#names + 1] = module.name end
