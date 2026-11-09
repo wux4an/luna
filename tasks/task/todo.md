@@ -2,7 +2,7 @@
 
 - [x] **T1: schema** — [tasks] keys, names, script xor luna, groups, depends exist, no cycles; E10xx codes
   - Verify: config unit tests (every error, its code, the cycle path)
-- [ ] **T2: plan** — order, each once, several names, unknown names with suggestions
+- [x] **T2: plan** — order, each once, several names, unknown names with suggestions
   - Verify: tests/build/unit/task_plan_test.lua
 - [ ] **T3: runner + command** — children from the root, LUNA_TASK, env, headers, first failure's code, Ctrl-C, --dry-run, -- args, outside a project
   - Verify: end-to-end tests on a fixture project (empty environment); i18n_test
