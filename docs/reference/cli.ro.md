@@ -15,6 +15,7 @@ Această pagină listează fiecare comandă și fiecare opțiune a lui `luna`. F
 | `build` | Compilează un program, sau proiectul, în executabile statice. |
 | `test` | Rulează testele scrise cu [`@std.test`]. |
 | `init` | Creează un proiect cu `Luna.toml`, `src/` și `tests/`. |
+| `task` | Rulează sarcinile din tabelul `[tasks]` al proiectului. |
 | `lint` | Verifică codul Lua pentru erori și stil. |
 | `fmt` | Formatează codul Lua în stilul luna. |
 | `lsp` | Servește un editor cu LuaLS, lint-urile luna și stilul luna. |
@@ -165,6 +166,29 @@ Examples:
 
 Existing files are never overwritten.
 ```
+
+## `luna task`
+
+```text
+Run the project's tasks (the [tasks] of Luna.toml)
+
+Usage: luna task [options] [names...]
+
+Arguments:
+  names  the tasks to run (default: list them)
+
+Options:
+  --dry-run   print the tasks in the order they would run, and run none
+  -h, --help  show this help
+
+Examples:
+  # a task, after its depends
+  luna task check
+  # a task, with arguments for it
+  luna task gen -- --verbose
+```
+
+Fără nume, `luna task` listează sarcinile. Cu nume, rulează fiecare sarcină după `depends` ale ei, o singură dată, din rădăcina proiectului. Prima sarcină care eșuează oprește rularea, iar `luna task` iese cu codul acelei sarcini, sau cu `128` plus numărul semnalului când a omorât-o un semnal. Argumentele de după `--` merg la singura sarcină numită. În afara unui proiect eșuează cu `E0607`. Vezi [Rulează sarcinile unui proiect](../guides/project-tasks.md).
 
 ## `luna lint`
 

@@ -16,6 +16,7 @@ Cada guia respon a una pregunta. Troba l'objectiu que tens i llegeix la seva gui
 - [Dona format al codi](format.md): manté el disseny del codi igual a tots els fitxers.
 - [Documenta el teu codi](document.md): escriu comentaris de documentació i construeix el lloc.
 - [Configura un projecte](config.md): defineix l'entrada, la sortida, els objectius i les proves a `Luna.toml`.
+- [Executa les tasques d'un projecte](project-tasks.md): posa nom als treballs a `Luna.toml` i executa'ls amb `luna task`.
 
 ## Compilació
 

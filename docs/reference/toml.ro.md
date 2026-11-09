@@ -5,7 +5,7 @@ order: 20
 
 # Luna.toml
 
-`Luna.toml` marchează un proiect. Luna îl citește din cel mai apropiat director care îl conține, întâi directorul curent și apoi fiecare director părinte. Fișierul are șase tabele: `[package]`, `[build]`, `[test]`, `[lint]`, `[fmt]` și `[doc]`. Fiecare tabel și fiecare cheie sunt opționale, în afară de `[package]`, cu `name` și `version`. Tabelele și cheile necunoscute sunt erori.
+`Luna.toml` marchează un proiect. Luna îl citește din cel mai apropiat director care îl conține, întâi directorul curent și apoi fiecare director părinte. Fișierul are șapte tabele: `[package]`, `[build]`, `[test]`, `[tasks]`, `[lint]`, `[fmt]` și `[doc]`. Fiecare tabel și fiecare cheie sunt opționale, în afară de `[package]`, cu `name` și `version`. Tabelele și cheile necunoscute sunt erori.
 
 Un fișier complet, cu valorile implicite scrise:
 
@@ -59,6 +59,33 @@ Setările lui `luna test`.
 | `paths` | tablou de căi | `["tests", "src"]` | Unde caută `luna test` fișierele de test. |
 | `timeout` | număr întreg de secunde | `60` | Limita de timp pentru fiecare fișier de test. `0` înseamnă fără limită. |
 | `jobs` | număr întreg | `0` | Fișierele de test care rulează în același timp. `0` înseamnă unul pe nucleu. |
+
+## `[tasks]`
+
+Lucrările proiectului, rulate de `luna task`. Fiecare sarcină este un tabel numit după cheia lui: `[tasks.gen]`. Vezi [Rulează sarcinile unui proiect](../guides/project-tasks.md).
+
+| Cheie | Tip | Implicit | Înseamnă |
+|---|---|---|---|
+| `desc` | șir | niciunul | O linie pe care `luna task` o arată în listă. |
+| `script` | cale | niciunul | Un fișier Lua, rulat ca `luna run <fișier>` din rădăcina proiectului. |
+| `luna` | tablou de șiruri | niciunul | Argumentele lui luna însuși: `["test", "--filter", "fs"]` rulează `luna test --filter fs`. Nu poate fi gol. |
+| `depends` | tablou de nume | niciunul | Sarcinile care rulează înaintea acesteia, în ordinea scrisă. |
+| `env` | tabel de șiruri | niciunul | Variabile adăugate la mediul sarcinii. |
+
+```toml
+[tasks.check]
+desc = "Tot ce trebuie rulat înainte de un commit"
+depends = ["fmt", "lint", "test"]
+
+[tasks.fmt]
+luna = ["fmt", "--check"]
+```
+
+- Un nume respectă `[a-z0-9][a-z0-9_:-]*` și are cel mult 64 de caractere.
+- O sarcină are cel mult una dintre cheile `script` și `luna`. O sarcină fără niciuna este un grup și are nevoie de `depends`.
+- Fiecare nume din `depends` este o sarcină, iar niciun lanț de `depends` nu se întoarce la propria sarcină.
+- Calea din `script` este relativă la proiect și urmează regulile căilor de mai sus. Fișierul poate lipsi când se încarcă `Luna.toml`: `luna task` îl verifică când sarcina urmează să ruleze.
+- Luna verifică `[tasks]` de fiecare dată când încarcă `Luna.toml`, pentru orice comandă.
 
 ## `[lint]`
 
@@ -230,6 +257,11 @@ Luna verifică tot fișierul înainte să ruleze o comandă. Fiecare problemă e
 | `E0604` | Numele pachetului nu se potrivește cu modelul. | `error[E0604]: Luna.toml: package.name: must match [a-z][a-z0-9_-]* (at most 64 characters)` |
 | `E0605` | Versiunea nu este `MAJOR.MINOR.PATCH`. | `error[E0605]: Luna.toml: package.version: must be MAJOR.MINOR.PATCH (e.g. 0.1.0)` |
 | `E0606` | O cale iese din proiect sau nu este curată. | `error[E0606]: Luna.toml: build.entry: must be a relative path inside the project, without . or .. components` |
+| `E1002` | Sarcinile depind una de alta în cerc. | `error[E1002]: Luna.toml: tasks.a.depends: dependency cycle: a → b → a` |
+| `E1003` | `depends` numește o sarcină care nu există. | `error[E1003]: Luna.toml: tasks.check.depends: tset is not a task` |
+| `E1005` | O sarcină are și `script`, și `luna`. | `error[E1005]: Luna.toml: tasks.r: script and luna cannot both be set` |
+| `E1006` | O sarcină nu are nimic de rulat și niciun `depends`. | `error[E1006]: Luna.toml: tasks.check: has nothing to run: set script, luna or depends` |
+| `E1008` | Numele unei sarcini nu respectă modelul. | `error[E1008]: Luna.toml: tasks.Gen Docs: must match [a-z0-9][a-z0-9_:-]* (at most 64 characters)` |
 
 Mesajele de mai sus sunt copiate din rulări ale lui luna. Un tabel `[package]` care lipsește dă `error[E0603]: Luna.toml: package: required table`.
 

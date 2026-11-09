@@ -28,11 +28,10 @@ in `tasks/`, then TDD.
    3. ✅ `luna lsp` (internals/specs/luna-lsp.md, tasks/archive/lsp/; editors: internals/editors.md)
    4. ✅ `luna doc` (internals/specs/luna-doc.md, tasks/archive/doc/)
 4. The project tools, in this order:
-   1. `luna task` (`[tasks.<name>]` in `Luna.toml`: `script`, `desc`, `depends`)
+   1. ✅ `luna task` (`[tasks.<name>]` in `Luna.toml`: `script`, `luna`, `desc`, `depends`, `env`; internals/specs/luna-task.md, tasks/task/)
    2. `luna tidy`
    3. `luna add` (`[dependencies]`, `Luna.lock`)
-5. Then, as before: the CLI framework (luna's CLI on `@std.cli`) and the
-   documentation site.
+5. ✅ The CLI framework (luna's CLI is already on `@std.cli`) and the documentation site (`luna doc`, `luna --tour`): both done.
 6. Ideas the user set down for later (each gets its spec first):
    1. **The REPL**: the best REPL there is. Multi-line input that knows
       when a statement is complete, Lite XL's colours as you type,

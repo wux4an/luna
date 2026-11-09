@@ -16,6 +16,7 @@ Chaque guide répond à une seule question. Trouvez le but que vous avez, puis l
 - [Formater le code](format.md) : garder la même mise en page dans tous les fichiers.
 - [Documenter votre code](document.md) : écrire les commentaires de documentation et construire le site.
 - [Configurer un projet](config.md) : régler l'entrée, la sortie, les cibles et les tests dans `Luna.toml`.
+- [Lancer les tâches d'un projet](project-tasks.md) : nommer les travaux dans `Luna.toml` et les lancer avec `luna task`.
 
 ## Compilation
 

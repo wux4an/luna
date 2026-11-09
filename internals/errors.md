@@ -1261,9 +1261,10 @@ Quote strings:
 *a table or a key Luna.toml does not have*
 
 `Luna.toml` is strict: `[package]` (`name`, `version`, `description`),
-`[build]` (`entry`, `output`, `optimize`, `targets`) and `[test]`
-(`paths`, `timeout`, `jobs`). Anything else is an error, so a typo never
-goes unnoticed.
+`[build]` (`entry`, `output`, `optimize`, `targets`), `[test]`
+(`paths`, `timeout`, `jobs`), `[lint]`, `[fmt]`, `[doc]` and the tasks
+under `[tasks]`, where each task has `desc`, `script`, `luna`, `depends`
+and `env`. Anything else is an error, so a typo never goes unnoticed.
 
 ```lua
 -- [build]

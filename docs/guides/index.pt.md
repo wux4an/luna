@@ -16,6 +16,7 @@ Cada guia responde a uma pergunta. Encontre o objetivo que você tem e leia o gu
 - [Formatar código](format.md): mantenha a disposição do código igual em todos os arquivos.
 - [Documentar o seu código](document.md): escreva comentários de documentação e gere o site.
 - [Configurar um projeto](config.md): defina a entrada, a saída, os alvos e os testes no `Luna.toml`.
+- [Executar as tarefas de um projeto](project-tasks.md): dê nome aos trabalhos no `Luna.toml` e execute-os com `luna task`.
 
 ## Compilação
 
