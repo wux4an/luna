@@ -42,6 +42,11 @@ got="$(cd "$out/app" && env -i "$luna" run src/main.lua Luna 2>&1)"
 if got="$(cd "$out/app" && env -i "$luna" test tests 2>&1)"; then
     pass "the new project's tests pass (tests require modules from src/)"
 else fail "the new project's tests pass (tests require modules from src/)" "$got"; fi
+if got="$(cd "$out/app" && env -i LUNA_CACHE_DIR="$cache" "$luna" task check 2>&1)" &&
+   echo "$got" | grep -q "▸ fmt" && echo "$got" | grep -q "▸ lint" && echo "$got" | grep -q "▸ test" &&
+   echo "$got" | grep -q "▸ check"; then
+    pass "the new project's check task passes (luna task check)"
+else fail "the new project's check task passes (luna task check)" "$got"; fi
 if log="$(cd "$out/app" && env -i LUNA_CACHE_DIR="$cache" "$luna" build src/main.lua -o dist/app 2>&1)" &&
    [ "$(env -i "$out/app/dist/app" 2>&1)" = "Hello, world!" ]; then
     pass "the new project builds"

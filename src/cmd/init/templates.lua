@@ -10,6 +10,20 @@ function templates.files(name)
 name = "%s"
 version = "0.1.0"
 
+# `luna task` runs these (internals/specs/luna-task.md): `luna task check` before a commit.
+[tasks.check]
+desc = "Format check, lint and tests: what to run before a commit"
+depends = ["fmt", "lint", "test"]
+
+[tasks.fmt]
+luna = ["fmt", "--check"]
+
+[tasks.lint]
+luna = ["lint"]
+
+[tasks.test]
+luna = ["test"]
+
 # Defaults; uncomment to change them.
 # [build]
 # entry = "src/main.lua"
@@ -33,6 +47,7 @@ A Luna project.
 
 - `luna run` runs `src/main.lua` (`luna run -- <args>` passes arguments).
 - `luna test` runs the tests in `tests/` and `src/`.
+- `luna task check` checks the format, lints and tests (see `[tasks]` in `Luna.toml`).
 - `luna build` builds a static binary: `dist/%s`.
 ]]):format(name, name) },
     { ".gitignore", "dist/\n" },
