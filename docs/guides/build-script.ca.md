@@ -58,7 +58,7 @@ build.native("fast", objects)
 
 El fitxer C exporta `luaopen_fast`, i el programa crida `require("fast")`. Un programa que no requereix el mòdul no el conté. Els objectes es guarden segons el que llegeix el compilador, així que una segona execució no compila res.
 
-El compilador segueix les regles de l'script. Escriu només a la memòria cau de luna, i un fitxer que llegeix (un header, un fitxer d'`#embed`, una font) fora del projecte necessita `read:<ruta>` (`E1102`). `flags` accepta només flags que no poden nomenar un fitxer: avisos (`-W<nom>`), optimització (`-O`), opcions de generació de codi de `-f` (`-fPIC`, `-fvisibility=hidden`, `-fno-strict-aliasing`…), `-m`, `-g`, `-D`, `-U` i `-std`. Qualsevol altre flag (`-o`, `-MF`, `-include`, `-I`, `@fitxer`, `-fproc-stat-report=…`) es rebutja (`E1103`): fes servir `includes`, `defines` i `std`. Una font pot preguntar amb `__has_include` si existeix un fitxer fora del projecte; no n'esbrina res més.
+El compilador segueix les regles de l'script. Escriu només a la memòria cau de luna, i un fitxer que llegeix (un header, un fitxer d'`#embed`, una font) fora del projecte necessita `read:<ruta>` (`E1102`). `flags` accepta només flags que no poden nomenar un fitxer: avisos (`-W<nom>`), optimització (`-O`), opcions de generació de codi de `-f` (`-fPIC`, `-fvisibility=hidden`, `-fno-strict-aliasing`…), `-m`, `-g`, `-D`, `-U` i `-std`. Qualsevol altre flag (`-o`, `-MF`, `-include`, `-I`, `@fitxer`, `-fproc-stat-report=…`) es rebutja (`E1103`): fes servir `includes`, `defines` i `std`. Una font pot preguntar amb `__has_include` si existeix un fitxer fora del projecte; no n'esbrina res més. Una font és C o C++ (`.c`, `.cc`, `.cpp`, `.cxx`): els fitxers d'ensamblador, i l'ensamblador en línia amb `.incbin`, `.include`, `.macro` o `.rept` (l'assemblador llegeix fitxers que la llista de dependències no mostra), es rebutgen (`E1103`).
 
 luna és un binari estàtic i no carrega objectes compartits, així que un mòdul natiu s'enllaça en un programa. `luna build` l'enllaça. `luna run` compila el projecte per a aquesta màquina en mode `debug` i executa aquest programa. `luna test` fa el mateix amb cada fitxer de prova que requereix un mòdul natiu (directament o a través d'un mòdul de `src/`): compila aquest fitxer en un programa per a aquesta màquina en mode `debug` i l'executa amb el mateix informe, filtre, temps límit i snapshots. Els fitxers que no en requereixen cap s'executen dins de luna com sempre. Només els benchmarks (`--bench`) i els doctests no poden carregar un mòdul natiu (`E1108`). Els `require` d'un fitxer de test es busquen quan es construeix el programa, com els busca `luna build`: un nom escrit com a cadena. Un `package.path` que el fitxer canvia, o un nom que calcula, no es segueix. Aquests programes s'enllacen d'un en un, fins i tot amb `-j`.
 
@@ -90,7 +90,7 @@ build.native("lib", build.cc({ sources = { "c/glue.c" }, includes = { "c" } }))
 
 ## Dona permisos
 
-L'script corre en un sandbox. El seu codi llegeix els fitxers del projecte i de luna, i escriu només a `build.out`; luna escriu el que l'script demana (`build.module`, `build.file`, `build.install`) i la còpia de l'editor, mai a través d'un enllaç. Tota la resta és un permís, com a Deno:
+L'script corre en un sandbox. El seu codi llegeix els fitxers del projecte i els de la instal·lació de luna que llegeix un compilador (els seus headers i els del runtime), i escriu només a `build.out`; luna escriu el que l'script demana (`build.module`, `build.file`, `build.install`) i la còpia de l'editor, mai a través d'un enllaç. Tota la resta és un permís, com a Deno:
 
 | Permís | Permet | Opció |
 |---|---|---|
@@ -108,7 +108,7 @@ allow = ["net", "run:docker"]
 
 Quan l'script necessita un permís que no has donat i luna corre en un terminal, luna pregunta. `y` permet aquest accés per a aquesta ordre, `n` el refusa, i `A` permet tots els accessos d'aquest tipus per a aquesta ordre. No es recorda res. Sense terminal, o amb `--no-prompt`, l'accés es refusa, i el missatge anomena l'opció i l'entrada d'`allow` que el donen (`E1102`).
 
-El sandbox confina el mateix script Lua: llegeix els fitxers del projecte i de luna, i escriure fora de `build.out` es refusa (`E1103`). Un programa que permets que s'executi, luna i els programes que l'script ha compilat inclosos, corre amb els teus drets, fora del sandbox: amb `run:luna` l'script pot executar qualsevol ordre de luna, com `luna cc -o /qualsevol/lloc`. Compilar amb `build.cc` no necessita permís, i el compilador segueix les regles de l'script.
+El sandbox confina el mateix script Lua: llegeix els fitxers del projecte i els de la instal·lació de luna que llegeix un compilador (els seus headers i els del runtime), i escriure fora de `build.out` es refusa (`E1103`). Un programa que permets que s'executi, luna i els programes que l'script ha compilat inclosos, corre amb els teus drets, fora del sandbox: amb `run:luna` l'script pot executar qualsevol ordre de luna, com `luna cc -o /qualsevol/lloc`. Compilar amb `build.cc` no necessita permís, i el compilador segueix les regles de l'script.
 
 `allow` al `Luna.toml` d'un projecte que clones dona aquests permisos sense preguntar. Llegeix `[build]` i `build.lua` abans d'executar un projecte que no és teu.
 
@@ -137,7 +137,7 @@ L'última execució també copia els mòduls i els fitxers a `.luna/build/` del 
 
 ## Mantén la compilació reproduïble
 
-Les mateixes fonts donen el mateix binari, des de qualsevol directori. Els mòduls generats es diuen `@build/<nom>.lua`, i els objectes es compilen amb els prefix maps de luna. L'script no pot llegir el rellotge ni els nombres aleatoris: `os.time()` és `SOURCE_DATE_EPOCH`, o 0, i els nombres aleatoris són fixos. Les fonts C veuen el mateix: `__DATE__`, `__TIME__` i `__TIMESTAMP__` són aquesta data. `tostring` d'una taula o d'una funció mostra un número, no una adreça; l'ordre de `pairs` sobre claus que no són cadenes no és fix, així que no deixis que decideixi el que l'script genera.
+Les mateixes fonts donen el mateix binari, des de qualsevol directori. Els mòduls generats es diuen `@build/<nom>.lua`, i els objectes es compilen amb els prefix maps de luna. L'script no pot llegir el rellotge ni els nombres aleatoris: `os.time()` és `SOURCE_DATE_EPOCH`, o 0, i els nombres aleatoris són fixos. Les fonts C veuen el mateix: `__DATE__`, `__TIME__` i `__TIMESTAMP__` són aquesta data. `tostring` d'una taula o d'una funció mostra un número, no una adreça; l'ordre de `pairs` sobre claus que no són cadenes no és fix, així que no deixis que decideixi el que l'script genera. `SOURCE_DATE_EPOCH` és un nombre enter de segons en xifres; qualsevol altra cosa és `E1113`.
 
 ## Què pot anar malament
 
