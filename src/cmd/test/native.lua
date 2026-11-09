@@ -24,7 +24,34 @@ local function driver_file()
   return path
 end
 
----Builds the program that runs a test file, if the file needs one.
+-- The programs of this run live in a directory of their own in luna's
+-- cache, named after the process: it is removed when the run ends, when the
+-- build of one fails and, if the run was killed, by the next run (its process
+-- is gone).
+local directory, made = nil, 0
+local function programs()
+  if directory then return directory end
+  local base = assert(require("luna.cmd.build.runtime").cache_dir()) .. "/test"
+  assert(fs.mkdir(base, { parents = true }))
+  for _, name in ipairs(fs.list(base) or {}) do
+    local pid = name:match("^bin%-(%d+)$")
+    if pid and not fs.exists("/proc/" .. pid) then fs.remove(base .. "/" .. name, { recursive = true }) end
+  end
+  directory = ("%s/bin-%d"):format(base, internal.pid())
+  assert(fs.mkdir(directory, { parents = true }))
+  return directory
+end
+
+---Removes the programs of this run.
+function native.cleanup()
+  if directory then fs.remove(directory, { recursive = true }) end
+  directory = nil
+end
+
+---Builds the program that runs a test file, if the file needs one. The
+---requires of the file are the ones found when it is built (literal
+---`require`s, as `luna build` finds them): a `package.path` it changes or a
+---name it computes is not followed.
 ---@param file string the test file, as luna test names it
 ---@param generated table the results of build.lua
 ---@return table? program `{path, files}`: the executable and the files it holds (for --watch)
@@ -54,9 +81,16 @@ function native.build(file, generated)
   local program = require("luna.cmd.build.resolve").program(driver, modules, natives, options)
   if not program or #program.build_natives == 0 then return nil end
 
-  local executable = assert(fs.temp_file({ prefix = "luna-test-bin-" }))
+  made = made + 1
+  local executable = ("%s/%d"):format(programs(), made)
   local triple = internal.host_triple()
-  require("luna.cmd.build").pipeline({
+  -- The pipeline ends the command with its error (os.exit): the programs go first.
+  local exit = os.exit
+  os.exit = function(...)
+    native.cleanup()
+    return exit(...)
+  end
+  local built, err = pcall(require("luna.cmd.build").pipeline, {
     entry = driver,
     output = executable,
     optimize = "debug",
@@ -66,6 +100,11 @@ function native.build(file, generated)
     scripts = { [triple] = generated },
     resolve = options,
   })
+  os.exit = exit
+  if not built then
+    native.cleanup()
+    error(err, 0)
+  end
   local files = { path }
   for _, module in ipairs(program.modules) do
     if module.path then files[#files + 1] = fs.absolute(module.path) or module.path end
