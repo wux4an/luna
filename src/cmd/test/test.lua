@@ -159,6 +159,8 @@ local function test(options)
   end
   local function remove_programs()
     if doc_dir then fs.remove(doc_dir, { recursive = true }) end
+    local native = package.loaded["luna.cmd.test.native"]
+    if native then native.cleanup() end
   end
   local jobs = options.jobs or (project and project.test.jobs) or 0
   if jobs == 0 then
