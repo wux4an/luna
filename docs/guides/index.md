@@ -16,6 +16,7 @@ Each guide answers one question. Find the goal you have, and read its guide. The
 - [Format code](format.md): keep the layout of the code the same in every file.
 - [Document your code](document.md): write doc comments and build the site.
 - [Configure a project](config.md): set the entry, the output, the targets and the tests in `Luna.toml`.
+- [Run the jobs of a project](project-tasks.md): name jobs in `Luna.toml` and run them with `luna task`.
 
 ## Building
 

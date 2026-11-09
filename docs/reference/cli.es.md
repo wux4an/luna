@@ -15,6 +15,7 @@ Esta página lista cada comando y cada opción de `luna`. Cada bloque es el text
 | `build` | Compila un programa, o el proyecto, en ejecutables estáticos. |
 | `test` | Ejecuta las pruebas escritas con [`@std.test`]. |
 | `init` | Crea un proyecto con `Luna.toml`, `src/` y `tests/`. |
+| `task` | Ejecuta las tareas de la tabla `[tasks]` del proyecto. |
 | `lint` | Revisa el código de Lua en busca de errores y de estilo. |
 | `fmt` | Formatea el código de Lua con el estilo de luna. |
 | `lsp` | Sirve a un editor con LuaLS, los lints de luna y el estilo de luna. |
@@ -165,6 +166,29 @@ Examples:
 
 Existing files are never overwritten.
 ```
+
+## `luna task`
+
+```text
+Run the project's tasks (the [tasks] of Luna.toml)
+
+Usage: luna task [options] [names...]
+
+Arguments:
+  names  the tasks to run (default: list them)
+
+Options:
+  --dry-run   print the tasks in the order they would run, and run none
+  -h, --help  show this help
+
+Examples:
+  # a task, after its depends
+  luna task check
+  # a task, with arguments for it
+  luna task gen -- --verbose
+```
+
+Sin nombres, `luna task` lista las tareas. Con nombres, ejecuta cada tarea después de sus `depends`, una sola vez, desde la raíz del proyecto. La primera tarea que falla detiene la ejecución, y `luna task` termina con el código de esa tarea, o con `128` más el número de la señal cuando una señal la mató. Los argumentos después de `--` van a la única tarea nombrada. Fuera de un proyecto falla con `E0607`. Consulta [Ejecutar las tareas de un proyecto](../guides/project-tasks.md).
 
 ## `luna lint`
 

@@ -5,7 +5,7 @@ order: 20
 
 # Luna.toml
 
-`Luna.toml` marks a project. Luna reads it from the nearest directory that holds one, the current directory first and then each parent. The file has six tables: `[package]`, `[build]`, `[test]`, `[lint]`, `[fmt]` and `[doc]`. Every table and every key is optional except `[package]`, its `name` and its `version`. Unknown tables and keys are errors.
+`Luna.toml` marks a project. Luna reads it from the nearest directory that holds one, the current directory first and then each parent. The file has seven tables: `[package]`, `[build]`, `[test]`, `[tasks]`, `[lint]`, `[fmt]` and `[doc]`. Every table and every key is optional except `[package]`, its `name` and its `version`. Unknown tables and keys are errors.
 
 A complete file with the defaults written out:
 
@@ -59,6 +59,33 @@ Settings of `luna test`.
 | `paths` | array of paths | `["tests", "src"]` | Where `luna test` looks for test files. |
 | `timeout` | whole number of seconds | `60` | The time limit of each test file. `0` means no limit. |
 | `jobs` | whole number | `0` | The test files that run at the same time. `0` means one per core. |
+
+## `[tasks]`
+
+The jobs of the project, run by `luna task`. Each task is a table named by its key: `[tasks.gen]`. See [Run the jobs of a project](../guides/project-tasks.md).
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `desc` | string | none | One line that `luna task` shows in its list. |
+| `script` | path | none | A Lua file, run as `luna run <file>` from the project's root. |
+| `luna` | array of strings | none | The arguments of luna itself: `["test", "--filter", "fs"]` runs `luna test --filter fs`. It cannot be empty. |
+| `depends` | array of names | none | The tasks that run before this one, in the order written. |
+| `env` | table of strings | none | Variables added to the task's environment. |
+
+```toml
+[tasks.check]
+desc = "Everything to run before a commit"
+depends = ["fmt", "lint", "test"]
+
+[tasks.fmt]
+luna = ["fmt", "--check"]
+```
+
+- A name matches `[a-z0-9][a-z0-9_:-]*` and has at most 64 characters.
+- A task has at most one of `script` and `luna`. A task with neither is a group and needs `depends`.
+- Every name in `depends` is a task, and no chain of `depends` leads back to its task.
+- A `script` path is relative to the project and follows the rules of the paths above. The file may be missing when `Luna.toml` loads: `luna task` checks it when the task is about to run.
+- Luna checks `[tasks]` every time it loads `Luna.toml`, whatever the command.
 
 ## `[lint]`
 
@@ -230,6 +257,11 @@ Luna checks the whole file before it runs a command. Each problem is one error w
 | `E0604` | The package name does not match the pattern. | `error[E0604]: Luna.toml: package.name: must match [a-z][a-z0-9_-]* (at most 64 characters)` |
 | `E0605` | The version is not `MAJOR.MINOR.PATCH`. | `error[E0605]: Luna.toml: package.version: must be MAJOR.MINOR.PATCH (e.g. 0.1.0)` |
 | `E0606` | A path leaves the project or is not clean. | `error[E0606]: Luna.toml: build.entry: must be a relative path inside the project, without . or .. components` |
+| `E1002` | Tasks depend on each other in a circle. | `error[E1002]: Luna.toml: tasks.a.depends: dependency cycle: a → b → a` |
+| `E1003` | `depends` names a task that does not exist. | `error[E1003]: Luna.toml: tasks.check.depends: tset is not a task` |
+| `E1005` | A task has both `script` and `luna`. | `error[E1005]: Luna.toml: tasks.r: script and luna cannot both be set` |
+| `E1006` | A task has nothing to run and no `depends`. | `error[E1006]: Luna.toml: tasks.check: has nothing to run: set script, luna or depends` |
+| `E1008` | A task name does not match the pattern. | `error[E1008]: Luna.toml: tasks.Gen Docs: must match [a-z0-9][a-z0-9_:-]* (at most 64 characters)` |
 
 The messages above are copied from runs of luna. A `[package]` table that is missing gives `error[E0603]: Luna.toml: package: required table`.
 

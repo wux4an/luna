@@ -144,6 +144,18 @@ jobs = 0                                  # 0 = one per core
 The configuration is strict: a typo is an error that names the key
 (`Luna.toml: build.targe: unknown key`), never a silent default.
 
+Jobs a project repeats are tasks: `luna task check` runs `fmt`, `lint` and
+`test` in order, with no shell and no Makefile (`luna init` writes it).
+
+```toml
+[tasks.check]
+desc = "What to run before a commit"
+depends = ["fmt", "lint", "test"]
+
+[tasks.fmt]
+luna = ["fmt", "--check"]
+```
+
 ### Standard library
 
 Standard modules are imported with `require("@std.<name>")`. `std.<name>` is
@@ -493,8 +505,8 @@ expect breaking changes.
 
 | | |
 |---|---|
-| ✅ Done | `luna run` and `luna test` (with `--watch`, snapshots, `--bench`), `luna build` (projects, several targets, reproducible), `luna init`, `luna lint` (LuaLS with luna's lints, `--fix`, error codes, `luna --explain`), `luna fmt`, `luna lsp` (templates too), `luna doc` (a static site, the terminal, doctests, `--serve`), `luna cc`/`c++` and LLVM tools, luna and `@std.cli` in Spanish, Portuguese, French, Italian, Romanian and Catalan (`LUNA_LANG`), 60 `@std` modules (system, data, crypto, text and formats, the toolbox: `regex`, `peg`, `datetime`, `tty`, `cli`, `log`…, `async`, `net`, `url`, `tls`, `compress`, `http`, `archive`, `sqlite`, `sql` and `i18n`), Linux amd64/arm64/rv64, self-hosting |
-| 🚧 Next | `luna task`, `tidy` and `add` |
+| ✅ Done | `luna run` and `luna test` (with `--watch`, snapshots, `--bench`), `luna build` (projects, several targets, reproducible), `luna init`, `luna task`, `luna lint` (LuaLS with luna's lints, `--fix`, error codes, `luna --explain`), `luna fmt`, `luna lsp` (templates too), `luna doc` (a static site, the terminal, doctests, `--serve`), `luna cc`/`c++` and LLVM tools, luna and `@std.cli` in Spanish, Portuguese, French, Italian, Romanian and Catalan (`LUNA_LANG`), 60 `@std` modules (system, data, crypto, text and formats, the toolbox: `regex`, `peg`, `datetime`, `tty`, `cli`, `log`…, `async`, `net`, `url`, `tls`, `compress`, `http`, `archive`, `sqlite`, `sql` and `i18n`), Linux amd64/arm64/rv64, self-hosting |
+| 🚧 Next | `tidy` and `add` |
 | 🗺️ Planned | the rest of `@std` (a GUI; the beta), Windows, macOS and WebAssembly targets |
 
 Feature specs live in [`internals/specs/`](internals/specs/).

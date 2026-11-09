@@ -5,7 +5,7 @@ order: 20
 
 # Luna.toml
 
-`Luna.toml` marca un proyecto. Luna lo lee del directorio más cercano que lo contenga, primero el directorio actual y después cada directorio superior. El archivo tiene seis tablas: `[package]`, `[build]`, `[test]`, `[lint]`, `[fmt]` y `[doc]`. Cada tabla y cada clave son opcionales, salvo `[package]`, su `name` y su `version`. Las tablas y las claves desconocidas son errores.
+`Luna.toml` marca un proyecto. Luna lo lee del directorio más cercano que lo contenga, primero el directorio actual y después cada directorio superior. El archivo tiene siete tablas: `[package]`, `[build]`, `[test]`, `[tasks]`, `[lint]`, `[fmt]` y `[doc]`. Cada tabla y cada clave son opcionales, salvo `[package]`, su `name` y su `version`. Las tablas y las claves desconocidas son errores.
 
 Un archivo completo con los valores por defecto escritos:
 
@@ -59,6 +59,33 @@ Configuración de `luna test`.
 | `paths` | array de rutas | `["tests", "src"]` | Dónde busca `luna test` los archivos de prueba. |
 | `timeout` | número entero de segundos | `60` | El límite de tiempo de cada archivo de prueba. `0` significa sin límite. |
 | `jobs` | número entero | `0` | Los archivos de prueba que se ejecutan a la vez. `0` significa uno por núcleo. |
+
+## `[tasks]`
+
+Los trabajos del proyecto, que ejecuta `luna task`. Cada tarea es una tabla con el nombre de su clave: `[tasks.gen]`. Consulta [Ejecutar las tareas de un proyecto](../guides/project-tasks.md).
+
+| Clave | Tipo | Por defecto | Significado |
+|---|---|---|---|
+| `desc` | cadena | ninguna | Una línea que `luna task` muestra en su lista. |
+| `script` | ruta | ninguna | Un archivo Lua, que se ejecuta como `luna run <archivo>` desde la raíz del proyecto. |
+| `luna` | array de cadenas | ninguna | Los argumentos del propio luna: `["test", "--filter", "fs"]` ejecuta `luna test --filter fs`. No puede estar vacío. |
+| `depends` | array de nombres | ninguna | Las tareas que se ejecutan antes de esta, en el orden escrito. |
+| `env` | tabla de cadenas | ninguna | Variables que se agregan al entorno de la tarea. |
+
+```toml
+[tasks.check]
+desc = "Todo lo que hay que ejecutar antes de un commit"
+depends = ["fmt", "lint", "test"]
+
+[tasks.fmt]
+luna = ["fmt", "--check"]
+```
+
+- Un nombre cumple `[a-z0-9][a-z0-9_:-]*` y tiene como máximo 64 caracteres.
+- Una tarea tiene como máximo una de las claves `script` y `luna`. Una tarea sin ninguna es un grupo y necesita `depends`.
+- Cada nombre de `depends` es una tarea, y ninguna cadena de `depends` vuelve a su propia tarea.
+- La ruta de `script` es relativa al proyecto y sigue las reglas de las rutas de arriba. El archivo puede faltar cuando se carga `Luna.toml`: `luna task` lo comprueba cuando la tarea está a punto de ejecutarse.
+- Luna comprueba `[tasks]` cada vez que carga `Luna.toml`, para cualquier comando.
 
 ## `[lint]`
 
@@ -230,6 +257,11 @@ Luna comprueba el archivo completo antes de ejecutar un comando. Cada problema e
 | `E0604` | El nombre del paquete no cumple el patrón. | `error[E0604]: Luna.toml: package.name: must match [a-z][a-z0-9_-]* (at most 64 characters)` |
 | `E0605` | La versión no es `MAJOR.MINOR.PATCH`. | `error[E0605]: Luna.toml: package.version: must be MAJOR.MINOR.PATCH (e.g. 0.1.0)` |
 | `E0606` | Una ruta sale del proyecto o no está limpia. | `error[E0606]: Luna.toml: build.entry: must be a relative path inside the project, without . or .. components` |
+| `E1002` | Las tareas dependen unas de otras en círculo. | `error[E1002]: Luna.toml: tasks.a.depends: dependency cycle: a → b → a` |
+| `E1003` | `depends` nombra una tarea que no existe. | `error[E1003]: Luna.toml: tasks.check.depends: tset is not a task` |
+| `E1005` | Una tarea tiene `script` y `luna` a la vez. | `error[E1005]: Luna.toml: tasks.r: script and luna cannot both be set` |
+| `E1006` | Una tarea no tiene nada que ejecutar ni `depends`. | `error[E1006]: Luna.toml: tasks.check: has nothing to run: set script, luna or depends` |
+| `E1008` | El nombre de una tarea no cumple el patrón. | `error[E1008]: Luna.toml: tasks.Gen Docs: must match [a-z0-9][a-z0-9_:-]* (at most 64 characters)` |
 
 Los mensajes de arriba se copiaron de ejecuciones de luna. Una tabla `[package]` que falta da `error[E0603]: Luna.toml: package: required table`.
 

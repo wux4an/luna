@@ -41,7 +41,8 @@ README.md  .gitignore  .editorconfig  .luarc.json
 
 `Luna.toml` has the tables `[package]` (required: `name`, `version`; optional `description`), `[build]`
 (`entry` = "src/main.lua", `output` = "dist", `optimize` = speed | size | debug, `targets` = ["linux/amd64"]),
-`[test]` (`paths` = ["tests", "src"], `timeout` = 60 seconds, `jobs` = 0 meaning one per core), `[lint]`
+`[test]` (`paths` = ["tests", "src"], `timeout` = 60 seconds, `jobs` = 0 meaning one per core), `[tasks.<name>]`
+(`desc`, `script` = a Lua file, `luna` = luna's own arguments, `depends` = tasks to run first, `env`), `[lint]`
 (`enabled`, `exclude`, `globals`, `levels`), `[fmt]` (any option of the formatter, `exclude`,
 `sort_requires`) and `[doc]`. Unknown tables and keys are errors. Reference: `guide.reference.toml.md`
 among the guides (see below).
@@ -57,6 +58,7 @@ a project `require("greet")` finds `src/greet.lua`: modules are found from the e
 | `luna build [file] [-t os/arch]... [-O speed\|size\|debug] [-o out] [-q]` | a static executable; with no file, the project's `[build]`. `-t` repeats (several targets give `<output>/<name>-<os>-<arch>`). Reproducible. Lints the program first and REFUSES error-level lints (`--no-lint` skips that) | only without a file |
 | `luna lint [paths] [-W/-A/-D x] [--fix] [--format pretty\|short\|json] [--list]` | LuaLS's checks plus luna's own, grouped like Clippy (correctness, suspicious, style, complexity, perf, pedantic, annotations, doc). `-D warnings` turns warnings into errors. Silence one place with `---@diagnostic disable-next-line: <name>` | without paths, yes |
 | `luna fmt [paths] [--check]`, `luna fmt -` | formats Lua in luna's style (2 spaces, 120 columns, double quotes; `[fmt]` overrides it). `-` filters stdin to stdout. `--check` exits 1 if a file would change | without paths, yes |
+| `luna task [names] [--dry-run] [-- args]` | runs the `[tasks]` of `Luna.toml` one at a time, each after its `depends` and once; without names it lists them. A task runs a Lua file (`script`) or luna itself (`luna = ["test"]`), never a shell. A new project has `luna task check` (fmt --check, lint, test) | yes |
 | `luna lsp` | language server on stdio for editors (LuaLS with luna's lints, style and `@std`); the editor starts it | no |
 | `luna doc ...` | documentation from the annotations, see the next section | for the project's own names |
 | `luna cc`, `luna c++`, `luna ar`, `luna ranlib`, `luna objcopy`, `luna strip`, `luna nm`, `luna readelf` | the C/C++ compiler and LLVM's tools, with their usual arguments | no |
@@ -163,6 +165,7 @@ luna doc @std.json                # look up what you need before writing code
 # edit src/*.lua; write the doc comment and an example with each public function
 luna run                          # or: luna run --watch
 luna test                         # tests/*_test.lua and the doctests; luna test --filter 'greet > name'
+luna task check                   # what a new project defines to run before a commit; luna task lists the tasks
 luna lint                         # fix what it reports; luna lint --fix applies the safe fixes
 luna fmt                          # luna's style; luna fmt --check in a script
 luna build -O size                # dist/hello, a static binary; add -t linux/arm64 to cross-build

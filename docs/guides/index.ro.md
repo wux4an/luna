@@ -16,6 +16,7 @@ Fiecare ghid răspunde la o singură întrebare. Găsește scopul pe care îl ai
 - [Formatează codul](format.md): păstrează același aspect al codului în fiecare fișier.
 - [Documentează codul](document.md): scrie comentarii de documentare și construiește site-ul.
 - [Configurează un proiect](config.md): setează intrarea, ieșirea, țintele și testele în `Luna.toml`.
+- [Rulează sarcinile unui proiect](project-tasks.md): dă nume lucrărilor în `Luna.toml` și rulează-le cu `luna task`.
 
 ## Construire
 

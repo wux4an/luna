@@ -5,7 +5,7 @@ order: 20
 
 # Luna.toml
 
-`Luna.toml` marca un projecte. Luna el llegeix del directori més proper que en tingui un, primer el directori actual i després cadascun dels seus pares. El fitxer té sis taules: `[package]`, `[build]`, `[test]`, `[lint]`, `[fmt]` i `[doc]`. Totes les taules i totes les claus són opcionals excepte `[package]`, el seu `name` i la seva `version`. Les taules i les claus desconegudes són errors.
+`Luna.toml` marca un projecte. Luna el llegeix del directori més proper que en tingui un, primer el directori actual i després cadascun dels seus pares. El fitxer té set taules: `[package]`, `[build]`, `[test]`, `[tasks]`, `[lint]`, `[fmt]` i `[doc]`. Totes les taules i totes les claus són opcionals excepte `[package]`, el seu `name` i la seva `version`. Les taules i les claus desconegudes són errors.
 
 Un fitxer complet amb els valors per defecte escrits:
 
@@ -59,6 +59,33 @@ Configuració de `luna test`.
 | `paths` | matriu de rutes | `["tests", "src"]` | On busca `luna test` els fitxers de proves. |
 | `timeout` | nombre enter de segons | `60` | El temps límit de cada fitxer de proves. `0` vol dir sense límit. |
 | `jobs` | nombre enter | `0` | Els fitxers de proves que s'executen alhora. `0` vol dir un per nucli. |
+
+## `[tasks]`
+
+Els treballs del projecte, que executa `luna task`. Cada tasca és una taula amb el nom de la seva clau: `[tasks.gen]`. Vegeu [Executa les tasques d'un projecte](../guides/project-tasks.md).
+
+| Clau | Tipus | Per defecte | Significat |
+|---|---|---|---|
+| `desc` | cadena | cap | Una línia que `luna task` mostra a la seva llista. |
+| `script` | ruta | cap | Un fitxer Lua, que s'executa com `luna run <fitxer>` des de l'arrel del projecte. |
+| `luna` | matriu de cadenes | cap | Els arguments del mateix luna: `["test", "--filter", "fs"]` executa `luna test --filter fs`. No pot ser buit. |
+| `depends` | matriu de noms | cap | Les tasques que s'executen abans d'aquesta, en l'ordre escrit. |
+| `env` | taula de cadenes | cap | Variables que s'afegeixen a l'entorn de la tasca. |
+
+```toml
+[tasks.check]
+desc = "Tot el que cal executar abans d'un commit"
+depends = ["fmt", "lint", "test"]
+
+[tasks.fmt]
+luna = ["fmt", "--check"]
+```
+
+- Un nom compleix `[a-z0-9][a-z0-9_:-]*` i té com a màxim 64 caràcters.
+- Una tasca té com a màxim una de les claus `script` i `luna`. Una tasca sense cap és un grup i necessita `depends`.
+- Cada nom de `depends` és una tasca, i cap cadena de `depends` torna a la seva pròpia tasca.
+- La ruta de `script` és relativa al projecte i segueix les regles de les rutes de dalt. El fitxer pot faltar quan es carrega `Luna.toml`: `luna task` el comprova quan la tasca està a punt d'executar-se.
+- Luna comprova `[tasks]` cada vegada que carrega `Luna.toml`, per a qualsevol ordre.
 
 ## `[lint]`
 
@@ -230,6 +257,11 @@ Luna revisa tot el fitxer abans d'executar una comanda. Cada problema és un err
 | `E0604` | El nom del paquet no coincideix amb el patró. | `error[E0604]: Luna.toml: package.name: must match [a-z][a-z0-9_-]* (at most 64 characters)` |
 | `E0605` | La versió no és `MAJOR.MINOR.PATCH`. | `error[E0605]: Luna.toml: package.version: must be MAJOR.MINOR.PATCH (e.g. 0.1.0)` |
 | `E0606` | Una ruta surt del projecte o no és neta. | `error[E0606]: Luna.toml: build.entry: must be a relative path inside the project, without . or .. components` |
+| `E1002` | Les tasques depenen les unes de les altres en cercle. | `error[E1002]: Luna.toml: tasks.a.depends: dependency cycle: a → b → a` |
+| `E1003` | `depends` anomena una tasca que no existeix. | `error[E1003]: Luna.toml: tasks.check.depends: tset is not a task` |
+| `E1005` | Una tasca té `script` i `luna` alhora. | `error[E1005]: Luna.toml: tasks.r: script and luna cannot both be set` |
+| `E1006` | Una tasca no té res a executar ni `depends`. | `error[E1006]: Luna.toml: tasks.check: has nothing to run: set script, luna or depends` |
+| `E1008` | El nom d'una tasca no compleix el patró. | `error[E1008]: Luna.toml: tasks.Gen Docs: must match [a-z0-9][a-z0-9_:-]* (at most 64 characters)` |
 
 Els missatges de dalt estan copiats de les execucions de luna. Una taula `[package]` que falta dona `error[E0603]: Luna.toml: package: required table`.
 

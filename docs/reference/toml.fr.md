@@ -5,7 +5,7 @@ order: 20
 
 # Luna.toml
 
-`Luna.toml` marque un projet. Luna le lit dans le dossier le plus proche qui en contient un, d'abord le dossier courant, puis chaque dossier parent. Le fichier a six tables : `[package]`, `[build]`, `[test]`, `[lint]`, `[fmt]` et `[doc]`. Chaque table et chaque clé sont facultatives, sauf `[package]`, son `name` et sa `version`. Les tables et les clés inconnues sont des erreurs.
+`Luna.toml` marque un projet. Luna le lit dans le dossier le plus proche qui en contient un, d'abord le dossier courant, puis chaque dossier parent. Le fichier a sept tables : `[package]`, `[build]`, `[test]`, `[tasks]`, `[lint]`, `[fmt]` et `[doc]`. Chaque table et chaque clé sont facultatives, sauf `[package]`, son `name` et sa `version`. Les tables et les clés inconnues sont des erreurs.
 
 Un fichier complet avec les valeurs par défaut écrites :
 
@@ -59,6 +59,33 @@ Réglages de `luna test`.
 | `paths` | tableau de chemins | `["tests", "src"]` | Où `luna test` cherche les fichiers de test. |
 | `timeout` | nombre entier de secondes | `60` | La limite de temps de chaque fichier de test. `0` signifie sans limite. |
 | `jobs` | nombre entier | `0` | Les fichiers de test qui tournent en même temps. `0` signifie un par cœur. |
+
+## `[tasks]`
+
+Les travaux du projet, lancés par `luna task`. Chaque tâche est une table nommée par sa clé : `[tasks.gen]`. Voir [Lancer les tâches d'un projet](../guides/project-tasks.md).
+
+| Clé | Type | Par défaut | Signification |
+|---|---|---|---|
+| `desc` | chaîne | aucun | Une ligne que `luna task` montre dans sa liste. |
+| `script` | chemin | aucun | Un fichier Lua, lancé comme `luna run <fichier>` depuis la racine du projet. |
+| `luna` | tableau de chaînes | aucun | Les arguments de luna lui-même : `["test", "--filter", "fs"]` lance `luna test --filter fs`. Il ne peut pas être vide. |
+| `depends` | tableau de noms | aucun | Les tâches qui s'exécutent avant celle-ci, dans l'ordre écrit. |
+| `env` | table de chaînes | aucun | Des variables ajoutées à l'environnement de la tâche. |
+
+```toml
+[tasks.check]
+desc = "Tout ce qu'il faut lancer avant un commit"
+depends = ["fmt", "lint", "test"]
+
+[tasks.fmt]
+luna = ["fmt", "--check"]
+```
+
+- Un nom respecte `[a-z0-9][a-z0-9_:-]*` et a au plus 64 caractères.
+- Une tâche a au plus une des clés `script` et `luna`. Une tâche sans aucune est un groupe et a besoin de `depends`.
+- Chaque nom de `depends` est une tâche, et aucune chaîne de `depends` ne revient à sa propre tâche.
+- Le chemin de `script` est relatif au projet et suit les règles des chemins ci-dessus. Le fichier peut manquer au chargement de `Luna.toml` : `luna task` le vérifie quand la tâche va s'exécuter.
+- Luna vérifie `[tasks]` à chaque chargement de `Luna.toml`, pour chaque commande.
 
 ## `[lint]`
 
@@ -230,6 +257,11 @@ Luna vérifie tout le fichier avant de lancer une commande. Chaque problème est
 | `E0604` | Le nom du paquet ne correspond pas au motif. | `error[E0604]: Luna.toml: package.name: must match [a-z][a-z0-9_-]* (at most 64 characters)` |
 | `E0605` | La version n'est pas `MAJOR.MINOR.PATCH`. | `error[E0605]: Luna.toml: package.version: must be MAJOR.MINOR.PATCH (e.g. 0.1.0)` |
 | `E0606` | Un chemin sort du projet ou n'est pas propre. | `error[E0606]: Luna.toml: build.entry: must be a relative path inside the project, without . or .. components` |
+| `E1002` | Des tâches dépendent les unes des autres en cercle. | `error[E1002]: Luna.toml: tasks.a.depends: dependency cycle: a → b → a` |
+| `E1003` | `depends` nomme une tâche qui n'existe pas. | `error[E1003]: Luna.toml: tasks.check.depends: tset is not a task` |
+| `E1005` | Une tâche a à la fois `script` et `luna`. | `error[E1005]: Luna.toml: tasks.r: script and luna cannot both be set` |
+| `E1006` | Une tâche n'a rien à lancer et pas de `depends`. | `error[E1006]: Luna.toml: tasks.check: has nothing to run: set script, luna or depends` |
+| `E1008` | Le nom d'une tâche ne respecte pas le motif. | `error[E1008]: Luna.toml: tasks.Gen Docs: must match [a-z0-9][a-z0-9_:-]* (at most 64 characters)` |
 
 Les messages ci-dessus sont copiés de vraies exécutions de luna. Une table `[package]` absente donne `error[E0603]: Luna.toml: package: required table`.
 

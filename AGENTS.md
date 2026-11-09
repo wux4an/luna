@@ -49,7 +49,8 @@ in [`tasks/roadmap.md`](tasks/roadmap.md).
 | `luna fmt` (EmmyLuaCodeStyle inside LuaLS, one process, to a fixed point; `[fmt]` for any option; `--check`, `-`; `.editorconfig`; sorted requires) | ✅ done |
 | `luna lsp` (LuaLS behind luna: lint's codes and levels live, fmt's formatting, `--fix` as quick fixes, `Luna.toml` followed; `@std.template` files; docs/start/editors.md) | ✅ done |
 | `luna doc` (a static site on LuaLS's model: search, guides, sources, Markdown and `llms.txt`; the terminal; doctests in `luna test`, `--check`, `--fix`; the `doc` lints, `--annotate`; Topics, re-exports, inventories; `--serve`, `--coverage`; `luna --tour` serves luna's whole documentation, built by xmake into `lib/luna/docs/`) | ✅ done |
-| `luna add`, `tidy`, `task`; templates | ❌ spec below |
+| `luna task` (`[tasks]` in `Luna.toml`: `script`, `luna`, `depends`, `env`; several names, `--dry-run`, `-- args`; `luna init` writes `check`) | ✅ done |
+| `luna add`, `tidy`; templates | ❌ spec below |
 | `@std` round 4 base: `async` (tasks, groups, scopes, channels, select, threads; waits through pcall/coroutines; `time.sleep`, `process`, `fs.watch`, `tty`, signals wait through it) | ✅ done |
 | `@std` round 4: `net` (TCP, Unix streams and datagrams, UDP and multicast, DNS on core threads, IP/CIDR, interfaces), `url` (WHATWG URL Standard), `tls` (Mbed TLS 4.1 in crypto's core), `compress` (zlib, brotli, zstd) | ✅ done |
 | `@std` round 4: `http` (`.server`, `.client`, `.middleware`, `.acme`, `.jar`; HTTP/1.1 over llhttp, HTTP/2 over nghttp2, WebSocket, SSE, workers, ACME) | ✅ done |
@@ -105,6 +106,7 @@ src/cmd/                the command line, and nothing about it elsewhere (intern
                         luals (LuaLS), markdown + highlight (Markdown drawn on a terminal)
   diagnostics/          the registry of codes (codes.lua, codes/<range>.lua), render (rustc's layout,
                         short, json), classify + report (a program's errors), index (internals/errors.md)
+  task/                 luna task: task (the cli.command), plan (order from depends), runner (a child per task)
   lint/                 luna lint: levels, engine (LuaLS -> luna's codes), fix, middleware
   explain/              `luna --explain <code|name>` (a flag of luna, not a command)
   tour/                 `luna --tour` (a flag too): serves lib/luna/docs/; build.lua makes that site (run by xmake)
@@ -385,7 +387,7 @@ the old code.
 | `luna lsp` | Language server for editors: LuaLS with luna's lints, style and @std, templates too (done) |
 | `luna init [dir] [--name n] [--no-git]` | Create a project (done) |
 | `luna add <dep>`, `luna tidy` | Dependency management |
-| `luna task [name]` | Run project tasks from `Luna.toml` |
+| `luna task [names…] [--dry-run] [-- args]` | Run the `[tasks]` of `Luna.toml`, each after its `depends`; no names lists them (done) |
 | `luna cc`, `luna c++` | C/C++ compiler (done) |
 | `luna ar`, `ranlib`, `objcopy`, `strip`, `nm`, `readelf` | LLVM's tools, same arguments (done); `luna --help` lists them apart, like `zig -h` |
 
@@ -492,8 +494,10 @@ build report are done (internals/specs/build-project.md).
   overwrites a file. `Luna.toml` has `[package]`
   (`name`, `version`, `description`), `[build]` and `[test]`, with a strict
   schema: unknown keys are errors.
-- Still to do: `[tasks.<name>]` (`script`, `desc`, `depends`) with
-  `luna task`; `[dependencies]` + `Luna.lock` with `luna add`/`tidy`;
+- Done (internals/specs/luna-task.md): `[tasks.<name>]` (`desc`, `script`,
+  `luna`, `depends`, `env`) with `luna task`; `luna init` writes the `check`
+  task (`fmt --check`, `lint`, `test`).
+- Still to do: `[dependencies]` + `Luna.lock` with `luna add`/`tidy`;
   project templates (`npx create-…` style), with the ecosystem.
 - Tests: `tests/test_<name>.lua` or `*_test.lua`, using `@std.test`
   (`test()`, `describe()`, `each()`, `eq()` (deep), `neq()`, `ok()`,
@@ -1039,6 +1043,16 @@ build report are done (internals/specs/build-project.md).
   page needs its path given to `page(path, …)`, which builds the switcher
   from it. A new message of the site goes in `labels` and in the six
   catalogs; a page that is not in every language breaks the switcher.
+- `luna task` (internals/specs/luna-task.md) runs each task as a child of
+  luna itself (`luna run <script> args` or `luna <args>`) with the root as
+  cwd and `LUNA_TASK` set; it never runs a shell or a host program. `[tasks]`
+  is validated by `luna.cmd.lib.config` outside the fixed `SCHEMA` (task names
+  are the user's keys), on every load of `Luna.toml` by any command: a bad
+  `depends` or a cycle breaks `luna build` too. A missing `script` file is
+  only `luna task`'s error (E1004: an earlier task may create it). Ctrl-C
+  reaches the task's process group through @std.process, which then lets luna
+  die by the same signal: `luna task` ends *by the signal* (shell: 130) with
+  no failure message; a task killed while luna lives exits `128 + n` (E1007).
 - `luna fmt` and `luna lint` without paths work on the project only:
   they need a `Luna.toml` here or above, and outside one they fail at
   once with E0904 and E0612, before LuaLS starts (`luna lint --list` and
