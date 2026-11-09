@@ -894,3 +894,35 @@ test("a template whose Lua does not compile: E0114 on its line", function()
     test.eq(c:stop(), 0)
   end)
 end)
+
+-- @std.build: only in the build script (internals/specs/build-script.md, decision 6).
+local BUILD_PROJECT = {
+  ["Luna.toml"] = '[package]\nname = "app"\nversion = "0.1.0"\n',
+  ["build.lua"] = 'local build = require("@std.build")\nprint(build.mode)\nbuild.mo\n',
+  ["src/main.lua"] = 'local build = require("@std.build")\nprint(build.mode)\n',
+}
+
+test("@std.build in build.lua: hover and completion; in any other file: nothing, and L1050", function()
+  with_server(BUILD_PROJECT, function(c)
+    c:initialize()
+    local script = c:open("build.lua")
+    local hover = c:ask("textDocument/hover", script, 1, 13)
+    local value = hover.result and hover.result.contents and hover.result.contents.value or ""
+    test.ok(value:find("What the build optimizes for", 1, true), value)
+    local completion = c:ask("textDocument/completion", script, 2, 8)
+    local items = completion.result and (completion.result.items or completion.result) or {}
+    local labels = {}
+    for _, item in ipairs(items) do labels[item.label:match("^[%w_]+")] = true end
+    test.ok(labels.module, require("@std.json").encode(completion))
+    local list = c:diagnostics(script, function() return true end)
+    test.ok(not find(list, "L1050"), require("@std.json").encode(list))
+    -- Another file: no types, and the lint says the module is not there.
+    local main = c:open("src/main.lua")
+    local other = c:ask("textDocument/hover", main, 1, 13)
+    local text = other.result and other.result.contents and other.result.contents.value or ""
+    test.ok(not text:find("What the build optimizes for", 1, true), text)
+    list = c:diagnostics(main, has("L1050"))
+    test.ok(find(list, "L1050"))
+    test.eq(c:stop(), 0)
+  end)
+end)

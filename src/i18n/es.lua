@@ -532,4 +532,5 @@ return {
   ["this project has no Lua entry ([build] entry = false) and no build script"] =
   "este proyecto no tiene entrada Lua ([build] entry = false) ni build script",
   ["{program} is not on PATH"] = "{program} no está en PATH",
+  ["@std.build exists only in build.lua"] = "@std.build solo existe en build.lua",
 }

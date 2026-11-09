@@ -63,7 +63,8 @@ end
 ---@param home string
 ---`generated`: the directory of the modules build.lua generated
 ---(`<root>/.luna/build/modules`), a library of its own where `?.lua` finds them.
----@param opts? {generated?: string, paths?: string[], globals?: string[], ignore?: string[], statuses?: table<string, string>, std_source?: string, std_library?: boolean, templates?: boolean, library?: boolean}
+---`build_script`: the project's build script, relative to the workspace.
+---@param opts? {build_script?: string, generated?: string, paths?: string[], globals?: string[], ignore?: string[], statuses?: table<string, string>, std_source?: string, std_library?: boolean, templates?: boolean, library?: boolean}
 ---@return table
 function luals.settings(home, opts)
   opts = opts or {}
@@ -89,6 +90,12 @@ function luals.settings(home, opts)
     -- reports them), and the part's own files are the workspace's, so no
     -- module is defined twice.
     if opts.std_library then settings["workspace.library"] = { opts.std_source } end
+  end
+  -- @std.build is the build script's alone (the plugin rewrites its requires).
+  if opts.build_script then
+    local given = settings["runtime.pluginArgs"] or {}
+    given[#given + 1] = "--build-script=" .. opts.build_script
+    settings["runtime.pluginArgs"] = given
   end
   if opts.generated then
     local library = settings["workspace.library"] or {}

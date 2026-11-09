@@ -134,6 +134,10 @@ function resolve.program(entry, generated, natives)
   -- @std.<x>.internal.<part> is a Lua file of a module that is not API:
   -- only @std code may require them (internals/specs/std-conventions.md).
   local function add_std(std, name, where, from_std)
+    -- @std.build exists only in build.lua, which no program is resolved from.
+    if std == "build" or std:match("^build%.") then
+      return nil, where .. t("@std.build exists only in build.lua"), "E1111"
+    end
     local owner = std:match("^([%w_]+)%.internal%.[%w_]+$")
     if owner and not from_std then
       return nil, where .. t("{name} is internal to @std.{owner}", { name = name, owner = owner }), "E0303"

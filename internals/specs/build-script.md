@@ -377,3 +377,16 @@ tests/build/script/        fixtures and end-to-end tests (empty environment)
     several); the command reports `installed N files in <dir>`; `luna run`
     and `luna watch` say E1110 (no entry) and the project's other tools
     skip the entry's directory (2026-11-09).
+20. `@std.build` only in the script (S8). Done as decision 6 designed:
+    xmake installs src/std/build/build.lua as `luna/library/@luna/build.lua`
+    (never under `@std/`); the plugin's `ResolveRequire` answers `@std.build`
+    and `std.build` with nothing and `@luna.build` with that file;
+    `OnSetText`, for the file `--build-script=<relative path>` names
+    (`engine.luals_options` gives the project's script, root-relative, and
+    `luals.settings` puts it in `runtime.pluginArgs`), rewrites the literal
+    `std.build`/`@std.build` to `@luna.build`. Anywhere else the require
+    is L1050 (missing-std-module), at run time `@std.build exists only in
+    build.lua`, and `luna build` refuses it with E1111 (`build-module-outside`,
+    file and line). A require completion may offer `@luna.build` (the library
+    lists it): no program can use it, it does not exist at run time
+    (2026-11-09).
