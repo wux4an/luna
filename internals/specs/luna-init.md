@@ -31,7 +31,7 @@ luna init [dir] [--name <name>] [--no-git]
 ## Files created
 
 ```
-Luna.toml          [package] name/version, a commented [build] section
+Luna.toml          [package] name/version, the `check` task and its parts, a commented [build] section
 README.md          name, how to run, build and test
 .gitignore         dist/
 .luarc.json        Lua 5.1 for LuaLS
