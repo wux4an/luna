@@ -58,11 +58,13 @@ build.native("fast", objects)
 
 Fișierul C exportă `luaopen_fast`, iar programul apelează `require("fast")`. Un program care nu cere modulul nu îl conține. Obiectele sunt păstrate în cache după ce citește compilatorul, deci a doua rulare nu compilează nimic.
 
+Compilatorul citește și scrie doar ce poate scriptul. `flags` primește avertismente (`-W`), optimizare (`-O`), `-f`, `-m`, `-g`, `-D`, `-U` și `-std`; un flag care numește un fișier (`-o`, `-MF`, `-include`, `-I`, `@fișier`) este refuzat (`E1103`): folosește `includes`, `defines` și `std`. Un header pe care o sursă îl include din afara proiectului cere `read:<cale>` (`E1102`).
+
 luna este un binar static și nu încarcă obiecte partajate, deci un modul nativ este legat într-un program. `luna build` îl leagă. `luna run` compilează proiectul pentru această mașină în modul `debug` și rulează acel program. `luna test` rulează fiecare fișier de test în interiorul lui luna: un test care cere un modul nativ primește eroarea `E1108`. Testează Lua din jurul lui, sau rulează programul.
 
 ## Rulează unelte și descarcă surse
 
-`build.run` rulează luna însuși, un program pe care scriptul l-a compilat, sau un program al gazdei pe care îl permiți. Nu folosește shell. `build.executable` leagă o unealtă, iar `inputs` numește fișierele pe care le citește doar unealta:
+`build.run` rulează luna însuși, un program pe care scriptul l-a compilat, sau un program al gazdei. Fiecare cere permisiunea `run`, mai jos. Nu folosește shell. `build.executable` leagă o unealtă, iar `inputs` numește fișierele pe care le citește doar unealta:
 
 ```lua ignore
 local build = require("@std.build")
@@ -93,7 +95,7 @@ Scriptul rulează într-un sandbox. Citește fișierele proiectului și ale lui 
 | Permisiune | Permite | Opțiune |
 |---|---|---|
 | `net` | `build.fetch` al unui URL `http` sau `https` | `--allow-net` |
-| `run:<nume>` | `build.run` al acelui program al gazdei | `--allow-run=<nume>` |
+| `run:<nume>` | `build.run` al lui luna (`run:luna`), al unui program compilat de script (`run:<numele lui>`) sau al unui program al gazdei | `--allow-run=<nume>` |
 | `env:<NUME>` | `build.env("NUME")` | `--allow-env=<NUME>` |
 | `read:<cale>` | citirea sub acel director | `--allow-read=<cale>` |
 
@@ -106,7 +108,9 @@ allow = ["net", "run:docker"]
 
 Când scriptul are nevoie de o permisiune pe care nu ai dat-o și luna rulează într-un terminal, luna întreabă. `y` permite acel acces pentru această comandă, `n` îl refuză, iar `A` permite toate accesele de acel fel pentru această comandă. Nimic nu se reține. Fără terminal, sau cu `--no-prompt`, accesul este refuzat, iar mesajul numește opțiunea și intrarea din `allow` care îl dau (`E1102`).
 
-Sandbox-ul este un sandbox al limbajului, nu al sistemului. Un program al gazdei pe care îl permiți rulează cu drepturile tale.
+Sandbox-ul închide scriptul Lua însuși: citește fișierele proiectului și ale lui luna, iar scrierea în afara `build.out` este refuzată (`E1103`). Un program pe care îl permiți să ruleze, luna și programele compilate de script incluse, rulează cu drepturile tale, în afara sandbox-ului: cu `run:luna` scriptul poate rula orice comandă luna, ca `luna cc -o /oriunde`. Compilarea cu `build.cc` nu cere permisiune, iar compilatorul urmează regulile scriptului.
+
+`allow` din `Luna.toml` al unui proiect clonat dă acele permisiuni fără să întrebe. Citește `[build]` și `build.lua` înainte să rulezi un proiect care nu e al tău.
 
 ## Compilează fără program Lua
 

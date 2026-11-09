@@ -133,7 +133,7 @@ The script runs in a Lua state luna builds for it:
   | Permission | Allows | Flag |
   |---|---|---|
   | `net` | `build.fetch` (only fetch: no sockets) | `--allow-net` |
-  | `run:<name>` | `build.run` of that host program, found on `PATH` | `--allow-run[=name,…]` |
+  | `run:<name>` | `build.run` of `luna` (`run:luna`), of a program the script built (`run:<its name>`) or of a host program found on `PATH` | `--allow-run[=name,…]` |
   | `env:<NAME>` | `build.env("NAME")` | `--allow-env[=NAME,…]` |
   | `read:<abs path>` | reading under that directory | `--allow-read[=path,…]` |
 
@@ -160,8 +160,11 @@ The script runs in a Lua state luna builds for it:
     grant it (`--no-prompt` does the same on a terminal).
   - A denied operation fails with its code and message, which the script
     may catch (`nil, message, "permission"`, @std's convention).
-- It is a sandbox of the language, not of the system: a granted host
-  program runs with the user's rights. The spec says so in the guide.
+- It is a sandbox of the language, not of the system: it confines the Lua
+  script itself. Any program granted `run` (luna and the programs the
+  script built included) runs with the user's rights, outside the
+  sandbox, and the prompt says so. The guide says so too, and that
+  `allow` in a cloned project's `Luna.toml` grants without asking.
 
 ## Reproducibility
 
@@ -356,8 +359,11 @@ tests/build/script/        fixtures and end-to-end tests (empty environment)
     native module is done through `luna run` or a built program, or through
     a Lua wrapper made by `build.module` (2026-11-09).
 19. Programs and files (S7). `build.run(program, args, opts)` runs `"luna"`
-    (this executable), a program this script built, or a host program
-    granted by `run:<name>` and found on the command's `PATH`; no shell, an
+    (this executable, permission `run:luna`), a program this script built
+    (permission `run:<its name>`) or a host program (permission
+    `run:<name>`, found on the command's `PATH`); each is Deno's `run`, with
+    the prompt, `--allow-run` and `[build] allow`, because any program runs
+    with the user's rights (decision 22); no shell, an
     empty environment (and `PATH` for a host program), `cwd` the root (or a
     directory of the project or `build.out`), `opts.inputs` are inputs of
     the script. It returns `{ code, stdout, stderr }`, or `nil, message,
@@ -400,3 +406,58 @@ tests/build/script/        fixtures and end-to-end tests (empty environment)
     docs/guides/build-script.md (and six translations); the reference has the
     `[build]` keys and the permission flags; `luna --llms` and AGENTS.md
     describe the script (2026-11-09).
+22. The sandbox's reach (adversarial review, 2026-11-09). The sandbox
+    confines the Lua script itself. Anything granted `run`, `luna` and the
+    programs the script built included, runs with the user's rights,
+    outside it (`luna run evil.lua`, `luna cc -o /anywhere`, a built
+    program are all native code): so running any program is the `run`
+    permission, as Deno's `--allow-run` is for any subprocess, and the
+    prompt says "The program runs with your rights, outside the sandbox."
+    Compiling (`build.cc`, `archive`, `native`, `executable`) needs no
+    permission, because luna's compiler is run by the script's process on
+    its behalf, and it stays inside the rules (decision 23). `build.run`
+    passes its arguments as given once the permission is granted.
+23. The compiler keeps the sandbox's rules. `flags` of `build.cc` and
+    `build.executable` are an allowlist of flags that cannot read or write
+    a file: `-W*` (not `-Wl,`, `-Wa,`, `-Wp,`), `-f*` (not the ones that name
+    a file or load code: plugin, profile, coverage, crash, prefix maps,
+    optimization records, time trace, modules, embed, session, pch…),
+    `-O*`, `-m*` (not `-mllvm`), `-g*`, `-std=`, `-D`, `-U` and a few words
+    (`-pthread`, `-static`…); at link time `-Wl,` takes only a short list
+    (`--gc-sections`, `--as-needed`, `-s`, `-z,relro|now|noexecstack`…).
+    Anything else, a stray word and any flag with a `/` included (`-o`,
+    `-M*`, `-I`, `-L`, `-include`, `@file`, `-Xclang`, `-Xlinker`,
+    `--sysroot`, `-B`), is E1103: paths come in through `includes`, `defines`,
+    `std` and `libraries` (a name, no path). After preprocessing, every file
+    the compiler read (the `.d` file, escapes parsed, and the source) must
+    pass the read rules, as `fs.read` does, with its links resolved: a
+    header, an `#embed` file or a source behind a link that leaves the
+    project is E1102 with the `read:` grant that allows it.
+24. The rest of the review (2026-11-09). The request file holds no
+    environment (it is 0600 and removed after the run): the command's
+    variables the child may need (those granted, `PATH`, all of them when
+    everything is granted or a prompt may ask) are given as its process
+    environment under `LUNA_BUILD_ENV_`, taken at start and unset, so the
+    script cannot read them without `build.env` and its permission;
+    `SOURCE_DATE_EPOCH` stays in the request. `require` of a project module
+    is a read like `fs.read` (a link out of the project is refused). A
+    write outside `build.out`, whatever the function, raises E1103 (it is
+    never allowed; a read that is not granted is a permission and returns
+    `nil, message, "permission"`). `build.target`, `host` and `package` are
+    copies. Refusals name a path as the script wrote it, never where a link
+    leads, and a grant (`--allow-read=`, `read:`) is resolved through links
+    as the path it is checked against. The work directory is emptied at the
+    start of each run. The results are reused only while the files the
+    script installed exist. Native modules: names whose `luaopen_` symbol
+    is the same (`a.b`, `a_b`) or that are a Lua library's (`os`, `string`…)
+    are E1107; an object shared by two natives is linked once.
+    `luna run --watch` and `luna test --watch` watch `build.lua` and the
+    file, listing and glob inputs of the last run, and run the script
+    again. A `file://` fetch records its source as an input; make's `\ `
+    escapes in the dependency file are parsed; `math.random(m, n)` with
+    `m > n` raises. luna lint, as luna build, lints the first target's
+    program against the last script's copy in `.luna/build/`: the lint
+    reads types, and what a target-specific module lacks, `resolve` reports
+    for each target, so a lint per target would say the same twice.
+    The plugin rewrites `@std.build` only in the file that is the
+    workspace's build script (the exact path), not in any `build.lua`.

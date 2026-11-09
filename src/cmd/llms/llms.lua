@@ -52,8 +52,8 @@ A project's `build.lua` (Cargo's `build.rs`) runs before `luna build`, `luna run
 `require("@std.build")`, which exists only there, it generates Lua modules and files (`build.module`,
 `build.file`), compiles C with luna's compiler (`build.cc`, `build.native`, `build.executable`), runs tools
 (`build.run`), downloads sources checked by sha256 (`build.fetch`) and installs files (`build.install`). It runs
-in a sandbox and reruns only when what it read changed; network, host programs, environment variables and
-reads outside the project are permissions (`--allow-net`, `--allow-run`, `--allow-env`, `--allow-read`, `-A`,
+in a sandbox and reruns only when what it read changed; network, any program to run (luna and the ones the
+script built too: they run with your rights), environment variables and reads outside the project are permissions (`--allow-net`, `--allow-run`, `--allow-env`, `--allow-read`, `-A`,
 `--no-prompt`, or `allow` in `[build]`). `luna test` cannot load a native module of `build.lua`. Guide:
 `guide.guides.build-script.md`.
 
