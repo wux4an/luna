@@ -124,7 +124,7 @@ end
 ---Runs the project's build script for a target and a mode, when it has one,
 ---and ends the command with its error when it fails.
 ---@param project table the loaded Luna.toml
----@param options {target: {triple: string}, mode: string}
+---@param options {target: {triple: string}, mode: string, flags?: table} `flags`: the permission flags of the command
 ---@return {results: string, out: string, modules: {name: string, file: string}[], files: string}? run nil without a script
 function script.run(project, options)
   local path, path_err, path_code = script.path(project)
@@ -155,7 +155,7 @@ function script.run(project, options)
     package = project.package,
     jobs = env.cpus(),
     env = env.all(),
-    allow = project.build.allow,
+    grants = require("luna.cmd.build.permissions").grants(project.build.allow, options.flags or {}),
   }
   local current = script.current(results.load(request.results), {
     luna = request.luna,

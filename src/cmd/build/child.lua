@@ -91,8 +91,13 @@ local function new_host(request)
     run.inputs[#run.inputs + 1] = { kind, key, inputs.digest(kind, key, request.root, request.env) }
   end
 
+  host.grants = request.grants
+  host.permissions = require("luna.cmd.build.permissions").new(request, where)
+
   function host.env(name)
     if type(name) ~= "string" then error(("%s: %s"):format(where(), t("an environment variable's name is a string")), 0) end
+    local allowed, message = host.permissions.check("env", name, "build.env()")
+    if not allowed then return nil, message, "permission" end
     host.record("env", name)
     return request.env[name]
   end

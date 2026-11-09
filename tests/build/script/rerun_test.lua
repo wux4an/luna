@@ -6,6 +6,8 @@ local helpers = require("helpers")
 
 local luna, project = helpers.luna, helpers.project
 
+test.after_all(helpers.clean)
+
 -- Runs the project's entry; the script prints "ran" when it runs.
 local function ran(dir, vars, args)
   local r = luna(args or { "run" }, dir, vars)
@@ -86,12 +88,13 @@ end)
 
 test("an environment variable: its value", function()
   local dir = case('print(build.env("MODE"))')
-  local r = luna({ "run" }, dir, { MODE = "a" })
+  local allow = { "run", "--allow-env" }
+  local r = luna(allow, dir, { MODE = "a" })
   test.eq(r.stdout, "ran\na\n1\n")
-  test.ok(not ran(dir, { MODE = "a" }))
-  test.ok(ran(dir, { MODE = "b" }))
-  test.ok(ran(dir, {})) -- unset
-  test.ok(not ran(dir, {}))
+  test.ok(not ran(dir, { MODE = "a" }, allow))
+  test.ok(ran(dir, { MODE = "b" }, allow))
+  test.ok(ran(dir, {}, allow)) -- unset
+  test.ok(not ran(dir, {}, allow))
 end)
 
 test("a module the script required", function()

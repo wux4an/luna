@@ -249,3 +249,72 @@ tests/build/script/        fixtures and end-to-end tests (empty environment)
    (`--build-script=<path relative to the workspace>`, as `--std-source`):
    `luna lint` checks a copy of the file in a temporary workspace, so an
    absolute path would not match. Done in S8 (decision 6 is the design).
+7. The script runs in a child luna started as the hidden `luna build
+   --script <request>` with an empty environment (only the language and
+   colour variables), the project's root as its directory and the
+   terminal's streams. The driver writes a request file (the grants, the
+   driver's environment, the target, the mode) and reads a results file,
+   both plain Lua tables read without an environment, in luna's cache:
+   `<cache>/script/<hash of the root>-<triple>-<mode>/`. `build.out` is
+   `out/work/` there; the generated modules and files are `out/modules/`
+   and `out/files/`, which the script cannot write (2026-11-09).
+8. The sandbox is a whitelist environment, never a blacklist: its own
+   `string`, `table`, `math`, `coroutine` (copies, so changing them changes
+   nothing outside) and `getmetatable` (a string's metatable is the copy),
+   `os` with only `time`, `date`, `clock` and `difftime`, `io` with only
+   `open`, `lines`, `write`, `stdout`, `stderr` and `type`, `loadstring` and
+   `load` that refuse bytecode and give the chunk the script's environment,
+   no `getfenv`, `setfenv`, `dofile`, `loadfile`, `module`, `newproxy`,
+   `collectgarbage`, `debug`, `package`, `arg`, `os.exit` (2026-11-09).
+9. Only the `@std` modules that compute can be required: tablex, iter,
+   collections, class, schema, math, pattern, regex, text, fmt, semver,
+   shlex, json, toml, yaml, xml, html, markdown, bytes, encoding, hash,
+   int64, bit, utf8, path and compress (and their submodules, never a core
+   or an internal part). Not the ones that read a file (ini, csv, dotenv,
+   serialize, template, archive), the system (process, env, net, time,
+   datetime, tty, signal, async) or randomness (random, uuid, crypto).
+   `@std.fs` is a script's own: `read`, `lines`, `exists`, `is_file`,
+   `is_dir`, `list`, `glob` (recorded), `write`, `mkdir`, `remove` (under
+   `build.out` only). Paths are resolved through links before they are
+   checked (2026-11-09).
+10. Two kinds of refusal. What is a permission (reading outside the
+    project and luna's files, `build.env`) returns `nil, message,
+    "permission"` and names the flag and the `allow` entry that grant it
+    (E1102). What is never allowed (E1103: `debug`, `package`, bytecode,
+    popen, execute, the system's `@std` modules, writing outside
+    `build.out`) raises an error object that prints as `build.lua:12: …`;
+    `pcall` catches it, otherwise the build stops with its code
+    (2026-11-09).
+11. Determinism: the child sets `TZ=UTC`; `os.time()` is `SOURCE_DATE_EPOCH`
+    of the command's environment or 0; `os.clock()` is 0; `math.random` is a
+    fixed generator (Park–Miller, seeded by `math.randomseed`)
+    (2026-11-09).
+12. A rerun's inputs are `file` (content hash; a missing file is an input
+    too), `kind` (what a path is: `exists`, `is_file`, `is_dir`), `list`
+    (names in a directory), `glob` (the paths a pattern matches) and `env`
+    (a variable's value). One module, `luna.cmd.build.inputs`, computes the
+    digest for both sides. The results are reused when they are of a script
+    that worked, for this luna (size and mtime), target, mode, `[build]` and
+    `[package]`, every generated file is still there and every input is the
+    same; a failed run is never reused. Warnings are shown by the run that
+    made them (2026-11-09).
+13. Permission flags: `--allow-net`, `-A`/`--allow-all`, `--no-prompt`, and
+    `--allow-run`, `--allow-env`, `--allow-read` that take a comma list with
+    `=` (`--allow-env=HOME,PATH`) and mean all of them when bare, as Deno's
+    (a pre-pass of the command line turns the bare ones into `=*`; `luna
+    run` reads its own flags). They are the same for `luna build`, `luna run`
+    and `luna test`, and add to `[build] allow`. The prompt is asked by the
+    child on stderr and read from stdin when both are terminals and
+    `--no-prompt` is not given: `y` allows that access (a kind and a value)
+    for the rest of the run, `n` denies it, `A` allows every access of that
+    kind; another answer is asked again (five times, then denied), end of
+    input denies. Nothing is kept for the next command. `net` and `run` are
+    in the flags and the prompt but have no operation yet (S7) (2026-11-09).
+14. `.luna/build/modules/<name>.lua` and `.luna/build/files/<path>` are the
+    editor's copy; `lint`, `lsp` and `doc` add the modules' directory to
+    LuaLS's library and `?.lua` to its module paths (2026-11-09).
+15. A generated module's name is dotted identifiers that do not start with
+    `luna` or `std`; it cannot have the name of a module of the sources
+    (E1104); a generated file is a relative path without `.` or `..`.
+    `@std.embed` reaches the files with patterns that start with
+    `@build/` (all of a call's patterns or none) (2026-11-09).

@@ -7,6 +7,8 @@ local helpers = require("helpers")
 
 local luna, project = helpers.luna, helpers.project
 
+test.after_all(helpers.clean)
+
 local BUILD = [[
 local build = require("@std.build")
 build.module("version", 'return { text = "1.2", chunk = debug.getinfo(1, "S").source }')

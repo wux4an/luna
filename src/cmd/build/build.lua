@@ -113,7 +113,8 @@ local function build(options)
   -- anything is resolved or compiled. Project mode only.
   if project then
     for _, target in ipairs(chosen) do
-      target.script = require("luna.cmd.build.script").run(project, { target = target, mode = mode })
+      target.script = require("luna.cmd.build.script").run(project,
+        { target = target, mode = mode, flags = options.permissions })
     end
   end
 
@@ -287,31 +288,37 @@ local function build(options)
   cleanup()
 end
 
-return cli.command("build [input]", t("Compile a Lua program, or the project, into static executables"), {
-    output = cli.path("-o, --output", t("output binary (default: dist/<name> in a project, the input without .lua "
-      .. "in the current directory otherwise); one target only")),
-    target = cli.strings("-t, --target", t("os/arch (linux/amd64, linux/arm64, linux/rv64), arch or triple; can be "
-      .. "repeated; default: the host"), { placeholder = "target" }),
-    optimize = cli.choice("-O, --optimize", t("what to optimize for (default: speed)"), { "speed", "size", "debug" }),
-    quiet = cli.flag("-q, --quiet", t("no build report")),
-    verbose = cli.flag("-v, --verbose", t("show each step and each compiler command")),
-    no_lint = cli.flag("--no-lint", t("do not lint the program before compiling it")),
-    -- The child that runs build.lua (luna.cmd.build.script): one request file.
-    script = cli.string("--script", "", { hidden = true }),
-  }, function(ctx)
-    if ctx.flags.script and ctx.flags.script ~= "" then
-      return require("luna.cmd.build.child").run(ctx.flags.script)
-    end
-    build({
-      entry = ctx.args.input,
-      output = ctx.flags.output,
-      targets = ctx.flags.target,
-      optimize = ctx.flags.optimize,
-      quiet = ctx.flags.quiet,
-      verbose = ctx.flags.verbose,
-      lint = not ctx.flags.no_lint,
-    })
-  end):arg("input", t("the program's entry (default: the project's)"))
+local flags = {
+  output = cli.path("-o, --output", t("output binary (default: dist/<name> in a project, the input without .lua "
+    .. "in the current directory otherwise); one target only")),
+  target = cli.strings("-t, --target", t("os/arch (linux/amd64, linux/arm64, linux/rv64), arch or triple; can be "
+    .. "repeated; default: the host"), { placeholder = "target" }),
+  optimize = cli.choice("-O, --optimize", t("what to optimize for (default: speed)"), { "speed", "size", "debug" }),
+  quiet = cli.flag("-q, --quiet", t("no build report")),
+  verbose = cli.flag("-v, --verbose", t("show each step and each compiler command")),
+  no_lint = cli.flag("--no-lint", t("do not lint the program before compiling it")),
+  -- The child that runs build.lua (luna.cmd.build.script): one request file.
+  script = cli.string("--script", "", { hidden = true }),
+}
+-- build.lua's permissions (internals/specs/build-script.md).
+for name, flag in pairs(require("luna.cmd.build.permissions").flags()) do flags[name] = flag end
+
+return cli.command("build [input]", t("Compile a Lua program, or the project, into static executables"), flags,
+    function(ctx)
+      if ctx.flags.script and ctx.flags.script ~= "" then
+        return require("luna.cmd.build.child").run(ctx.flags.script)
+      end
+      build({
+        entry = ctx.args.input,
+        output = ctx.flags.output,
+        targets = ctx.flags.target,
+        optimize = ctx.flags.optimize,
+        quiet = ctx.flags.quiet,
+        verbose = ctx.flags.verbose,
+        lint = not ctx.flags.no_lint,
+        permissions = ctx.flags,
+      })
+    end):arg("input", t("the program's entry (default: the project's)"))
   :example("luna build app.lua -O size", t("a small binary of app.lua"))
   :example("luna build -t linux/arm64 -t linux/rv64", t("the project, for two targets"))
   :env("LUNA_CACHE_DIR", t("where the compiled runtime and @std objects are kept"))

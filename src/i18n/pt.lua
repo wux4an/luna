@@ -474,8 +474,23 @@ return {
   "{name} não está disponível em build.lua, que roda em um sandbox",
   ["use build.env(name)"] = "use build.env(nome)",
   ["bytecode cannot be loaded in build.lua"] = "build.lua não pode carregar bytecode",
-  ["reading {path} is not allowed: build.lua reads the project and luna's files (E1102)"] =
-  "não é permitido ler {path}: build.lua lê o projeto e os arquivos do luna (E1102)",
   ["writing {path} is not allowed: build.lua writes only under build.out, {out} (E1103)"] =
   "não é permitido escrever {path}: build.lua só escreve em build.out, {out} (E1103)",
+  ["let build.lua download (build.fetch)"] = "deixa build.lua baixar (build.fetch)",
+  ["programs build.lua may run; bare: any"] = "programas permitidos; sem valor: todos",
+  ["variables build.lua may read; bare: any"] = "variáveis permitidas; sem valor: todas",
+  ["paths build.lua may read; bare: any"] = "caminhos permitidos; sem valor: todos",
+  ["give build.lua every permission"] = "dá a build.lua todas as permissões",
+  ["never ask for a permission: refuse it"] = "não pede permissões: recusa",
+  ["{script} requests {kind} access to \"{target}\"."] = "{script} pede acesso de {kind} a \"{target}\".",
+  ["{script} requests {kind} access."] = "{script} pede acesso de {kind}.",
+  ["Requested by `{api}` at {where}."] = "Pedido por `{api}` em {where}.",
+  ["Learn more at: luna --explain E1102"] = "Saiba mais: luna --explain E1102",
+  ["Run again with {flag} to bypass this prompt."] = "Rode de novo com {flag} para evitar esta pergunta.",
+  ["Allow? [y/n/A] (y = yes, allow; n = no, deny; A = allow all {kind} permissions) > "] =
+  "Permitir? [y/n/A] (y = sim; n = não, negar; A = permitir todas as permissões de {kind}) > ",
+  ["Unrecognized answer: type y, n or A."] = "Resposta inválida: digite y, n ou A.",
+  ["{api} needs {kind} access{target} (E1102): pass {flag}, or add \"{entry}\" to allow in [build] of Luna.toml"] =
+  "{api} precisa de acesso de {kind}{target} (E1102): passe {flag}, ou adicione \"{entry}\" a allow em [build] do Luna.toml",
+  [" to {target}"] = " a {target}",
 }

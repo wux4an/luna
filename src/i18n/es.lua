@@ -182,7 +182,7 @@ return {
   ["its Lua bytecode format ({bits} bits, {endian}-endian) differs from the host's; target not supported yet"] =
   "su formato de bytecode Lua ({bits} bits, {endian}-endian) difiere del host; target aún no soportado",
   ["keep running: after the first run, re-run the test files that load a changed file (and new test files)"] =
-  "seguir corriendo: tras la primera vez, repite los archivos de prueba que cargan un archivo cambiado (y los nuevos)",
+  "seguir: tras la primera vez, repite los archivos de prueba que cargan un archivo cambiado (y nuevos)",
   ["kill a file after this many seconds, 0 = never (default: [test] timeout, or 60)"] =
   "mata un archivo tras estos segundos, 0 = nunca (por defecto: timeout de [test], o 60)",
   ["killed by signal {signal}"] = "matado por señal {signal}",
@@ -294,7 +294,7 @@ return {
   ["program"] = "programa",
   ["required table"] = "tabla obligatoria",
   ["restart it when a file it loaded (or Luna.toml) changes"] =
-  "lo reinicia cuando cambia un archivo que cargó (o Luna.toml)",
+  "lo reinicia si cambia un archivo cargado (o Luna.toml)",
   ["restarting: {what}"] = "reiniciando: {what}",
   ["rewrite nothing: list the files that would change, exit 1 if any"] =
   "no reescribe nada: lista lo que cambiaría, sale con 1 si hay algo",
@@ -481,8 +481,23 @@ return {
   "{name} no está disponible en build.lua, que corre en un sandbox",
   ["use build.env(name)"] = "usa build.env(nombre)",
   ["bytecode cannot be loaded in build.lua"] = "build.lua no puede cargar bytecode",
-  ["reading {path} is not allowed: build.lua reads the project and luna's files (E1102)"] =
-  "no se permite leer {path}: build.lua lee el proyecto y los archivos de luna (E1102)",
   ["writing {path} is not allowed: build.lua writes only under build.out, {out} (E1103)"] =
   "no se permite escribir {path}: build.lua solo escribe en build.out, {out} (E1103)",
+  ["let build.lua download (build.fetch)"] = "deja que build.lua descargue (build.fetch)",
+  ["programs build.lua may run; bare: any"] = "programas permitidos; sin valor: todos",
+  ["variables build.lua may read; bare: any"] = "variables permitidas; sin valor: todas",
+  ["paths build.lua may read; bare: any"] = "rutas permitidas; sin valor: todas",
+  ["give build.lua every permission"] = "da a build.lua todos los permisos",
+  ["never ask for a permission: refuse it"] = "no pide permisos: los rechaza",
+  ["{script} requests {kind} access to \"{target}\"."] = "{script} pide acceso de {kind} a \"{target}\".",
+  ["{script} requests {kind} access."] = "{script} pide acceso de {kind}.",
+  ["Requested by `{api}` at {where}."] = "Pedido por `{api}` en {where}.",
+  ["Learn more at: luna --explain E1102"] = "Más información: luna --explain E1102",
+  ["Run again with {flag} to bypass this prompt."] = "Ejecuta de nuevo con {flag} para evitar esta pregunta.",
+  ["Allow? [y/n/A] (y = yes, allow; n = no, deny; A = allow all {kind} permissions) > "] =
+  "¿Permitir? [y/n/A] (y = sí; n = no, denegar; A = permitir todos los permisos de {kind}) > ",
+  ["Unrecognized answer: type y, n or A."] = "Respuesta no válida: escribe y, n o A.",
+  ["{api} needs {kind} access{target} (E1102): pass {flag}, or add \"{entry}\" to allow in [build] of Luna.toml"] =
+  "{api} necesita acceso de {kind}{target} (E1102): pasa {flag}, o añade \"{entry}\" a allow en [build] de Luna.toml",
+  [" to {target}"] = " a {target}",
 }

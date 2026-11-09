@@ -25,13 +25,19 @@ end
 -- The flags come before the file, and what follows the file is the
 -- program's (it may look like flags): the command takes its arguments as
 -- given and reads its own flags here.
-return cli.command("run [file] [args]...", t("Run a Lua script, or the project's entry"), {
-    watch = cli.flag("--watch", t("restart it when a file it loaded (or Luna.toml) changes")),
-    clear = cli.flag("--clear", t("with --watch, clear the screen before each run")),
-    no_lint = cli.flag("--no-lint", t("when the program fails, do not ask the linter about the error")),
-  }, function(ctx)
+local flags = {
+  watch = cli.flag("--watch", t("restart it when a file it loaded (or Luna.toml) changes")),
+  clear = cli.flag("--clear", t("with --watch, clear the screen before each run")),
+  no_lint = cli.flag("--no-lint", t("when the program fails, do not ask the linter about the error")),
+}
+-- build.lua's permissions (internals/specs/build-script.md): given before the file.
+local permissions = require("luna.cmd.build.permissions")
+for name, flag in pairs(permissions.flags()) do flags[name] = flag end
+
+return cli.command("run [file] [args]...", t("Run a Lua script, or the project's entry"), flags, function(ctx)
     local rest, i = ctx.rest, 1
     local watch, clear, lint = false, false, true
+    local granted, granted_words = {}, {}
     while rest[i] and rest[i]:sub(1, 1) == "-" and rest[i] ~= "-" do
       local flag = rest[i]
       if flag == "--" then
@@ -46,6 +52,15 @@ return cli.command("run [file] [args]...", t("Run a Lua script, or the project's
       elseif flag == "-h" or flag == "--help" then
         ctx:write(ctx:help())
         return 0
+      elseif permissions.parse_word(flag) then
+        local field, value = permissions.parse_word(flag)
+        if type(value) == "string" then
+          granted[field] = granted[field] or {}
+          table.insert(granted[field], value)
+        else
+          granted[field] = value
+        end
+        granted_words[#granted_words + 1] = flag
       else
         ctx:usage_error({ kind = "unknown_flag" }, t("unknown flag {flag}", { flag = flag }))
       end
@@ -63,7 +78,8 @@ return cli.command("run [file] [args]...", t("Run a Lua script, or the project's
     local args = {}
     for j = i, #rest do args[#args + 1] = rest[j] end
     if watch then
-      require("luna.cmd.run.watch")({ file = file, args = args, clear = clear, lint = lint })
+      require("luna.cmd.run.watch")({
+        file = file, args = args, clear = clear, lint = lint, permission_words = granted_words })
       return 0
     end
     -- The project's entry: build.lua first, for the host in debug
@@ -73,6 +89,7 @@ return cli.command("run [file] [args]...", t("Run a Lua script, or the project's
     local generated = project and require("luna.cmd.build.script").run(project, {
       target = { triple = require("luna.internal").host_triple() },
       mode = "debug",
+      flags = granted,
     })
     local argv = { file or entry }
     for _, value in ipairs(args) do argv[#argv + 1] = value end

@@ -82,6 +82,7 @@ local function test(options)
       generated = require("luna.cmd.build.script").run(settings, {
         target = { triple = require("luna.internal").host_triple() },
         mode = "debug",
+        flags = options.permissions,
       })
     end
   end
@@ -489,32 +490,36 @@ local function test(options)
   end
 end
 
-return cli.command("test [paths]...", t("Run the tests (@std.test)"), {
-    filter = cli.string("--filter", t("run only the tests whose full name (\"group > test\") matches the Lua pattern"),
-      { placeholder = "pattern" }),
-    jobs = cli.int("-j, --jobs", t("files in parallel (default: [test] jobs, or the cores)"), { min = 0 }),
-    timeout = cli.int("--timeout", t("kill a file after this many seconds, 0 = never (default: [test] timeout, "
-      .. "or 60)"), { min = 0, placeholder = "s" }),
-    watch = cli.flag("--watch", t("keep running: after the first run, re-run the test files that load a changed "
-      .. "file (and new test files)")),
-    clear = cli.flag("--clear", t("with --watch, clear the screen before each run")),
-    update_snapshots = cli.flag("--update-snapshots", t("rewrite the snapshots (test.snapshot) that differ")),
-    bench = cli.flag("--bench", t("run the benchmarks (*_bench.lua, bench_*.lua; @std.bench) instead of the "
-      .. "tests, one file at a time")),
-    -- A child process runs one file and leaves its counts in the report.
-    no_lint = cli.flag("--no-lint", t("do not ask the linter about the failures")),
-    file = cli.string("--file", "", { hidden = true }),
-    report = cli.string("--report", "", { hidden = true }),
-    doc = cli.string("--doc", "", { hidden = true }),
-    -- The results of build.lua, for the file a child runs.
-    build = cli.string("--build", "", { hidden = true }),
-    -- luna doc --check: only the project's doctests.
-    doc_only = cli.flag("--doc-only", "", { hidden = true }),
-    doc_std = cli.flag("--doc-std", "", { hidden = true }),
-    -- luna doc <file> --check: the doctests of these Lua files.
-    doc_files = cli.flag("--doc-files", "", { hidden = true }),
-    doc_name = cli.string("--doc-name", "", { hidden = true }),
-  }, function(ctx)
+local flags = {
+  filter = cli.string("--filter", t("run only the tests whose full name (\"group > test\") matches the Lua pattern"),
+    { placeholder = "pattern" }),
+  jobs = cli.int("-j, --jobs", t("files in parallel (default: [test] jobs, or the cores)"), { min = 0 }),
+  timeout = cli.int("--timeout", t("kill a file after this many seconds, 0 = never (default: [test] timeout, "
+    .. "or 60)"), { min = 0, placeholder = "s" }),
+  watch = cli.flag("--watch", t("keep running: after the first run, re-run the test files that load a changed "
+    .. "file (and new test files)")),
+  clear = cli.flag("--clear", t("with --watch, clear the screen before each run")),
+  update_snapshots = cli.flag("--update-snapshots", t("rewrite the snapshots (test.snapshot) that differ")),
+  bench = cli.flag("--bench", t("run the benchmarks (*_bench.lua, bench_*.lua; @std.bench) instead of the "
+    .. "tests, one file at a time")),
+  -- A child process runs one file and leaves its counts in the report.
+  no_lint = cli.flag("--no-lint", t("do not ask the linter about the failures")),
+  file = cli.string("--file", "", { hidden = true }),
+  report = cli.string("--report", "", { hidden = true }),
+  doc = cli.string("--doc", "", { hidden = true }),
+  -- The results of build.lua, for the file a child runs.
+  build = cli.string("--build", "", { hidden = true }),
+  -- luna doc --check: only the project's doctests.
+  doc_only = cli.flag("--doc-only", "", { hidden = true }),
+  doc_std = cli.flag("--doc-std", "", { hidden = true }),
+  -- luna doc <file> --check: the doctests of these Lua files.
+  doc_files = cli.flag("--doc-files", "", { hidden = true }),
+  doc_name = cli.string("--doc-name", "", { hidden = true }),
+}
+-- build.lua's permissions (internals/specs/build-script.md).
+for name, flag in pairs(require("luna.cmd.build.permissions").flags()) do flags[name] = flag end
+
+return cli.command("test [paths]...", t("Run the tests (@std.test)"), flags, function(ctx)
     local flags = ctx.flags
     return test({
       paths = ctx.args.paths,
@@ -534,6 +539,7 @@ return cli.command("test [paths]...", t("Run the tests (@std.test)"), {
       doc_files = flags.doc_files,
       doc_name = flags.doc_name,
       lint = not flags.no_lint,
+      permissions = flags,
     })
   end):arg("paths", t("test files and directories (default: the project's [test] paths, or .)"))
   :together("file", "report")
