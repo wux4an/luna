@@ -40,7 +40,7 @@ assert(tonumber("x"), "not a number") --> error: not a number
 
 ## Expected failures return a code
 
-Functions that can fail for a normal reason do not raise. They return `nil`, a message and a stable code. Lua calls this the error convention, and every [`@std`](../std/index.md) module follows it. The code tells your program what to do, and the message is for people:
+Functions that can fail for a normal reason do not raise. They return `nil`, a message and a stable code. luna calls this the error convention, and every [`@std`](../std/index.md) module follows it. The code tells your program what to do, and the message is for people:
 
 ```lua
 local fs = require("@std.fs")
