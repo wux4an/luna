@@ -37,11 +37,47 @@ for _, flag in ipairs({
   SAFE_LINK[flag] = true
 end
 
--- -f flags that name a file or load code, as patterns of the part after `-f`.
-local FORBIDDEN_F = {
-  "plugin", "profile", "coverage", "crash", "prefix%-map", "record", "time%-trace", "module", "embed", "ignorelist",
-  "blacklist", "session", "pch", "dump", "stats", "driver", "load",
+-- -f flags that take no value: code generation and language options, never
+-- a file. Anything else with -f is refused: a list of what may be is safe,
+-- a list of what may not be missed `-fproc-stat-report=<file>`. A
+-- `-fno-<name>` of any of them is allowed too.
+local F_PLAIN = {}
+for _, name in ipairs({
+  "pic", "PIC", "pie", "PIE", "function-sections", "data-sections", "strict-aliasing", "wrapv", "exceptions",
+  "cxx-exceptions", "rtti", "omit-frame-pointer", "builtin", "common", "stack-protector", "stack-protector-all",
+  "stack-protector-strong", "stack-clash-protection", "unwind-tables", "asynchronous-unwind-tables", "plt",
+  "semantic-interposition", "delete-null-pointer-checks", "strict-overflow", "math-errno", "signed-char",
+  "unsigned-char", "short-enums", "short-wchar", "ident", "color-diagnostics", "inline-functions", "inline",
+  "unroll-loops", "vectorize", "slp-vectorize", "trapv", "fast-math", "signed-zeros", "trapping-math",
+  "visibility-inlines-hidden", "freestanding", "ms-extensions", "gnu-keywords", "zero-initialized-in-bss",
+  "diagnostics-show-option", "cf-protection", "lto", "merge-all-constants", "keep-inline-dllexport",
+}) do
+  F_PLAIN[name] = true
+end
+
+-- -f flags with a value, and the form the value takes.
+local F_VALUED = {
+  visibility = "^%a+$",
+  ["cf-protection"] = "^%a+$",
+  ["trivial-auto-var-init"] = "^[%a-]+$",
+  sanitize = "^[%a,_-]+$",
+  ["no-sanitize"] = "^[%a,_-]+$",
+  ["max-errors"] = "^%d+$",
+  ["error-limit"] = "^%d+$",
+  ["template-depth"] = "^%d+$",
+  ["constexpr-depth"] = "^%d+$",
+  ["stack-protector-buffer-size"] = "^%d+$",
 }
+
+-- -m names that read a file or link code, whatever the form.
+local M_FORBIDDEN = { "file", "bitcode", "link", "llvm", "path", "dir", "list", "plugin" }
+
+-- -g flags: the level, the DWARF version, the debugger, a few words.
+local G_WORDS = {}
+for _, word in ipairs({ "-g", "-gline-tables-only", "-gline-directives-only", "-gz", "-gcolumn-info",
+  "-gno-column-info", "-gstrict-dwarf", "-gno-strict-dwarf" }) do
+  G_WORDS[word] = true
+end
 
 -- Make's rule for a source: "target: dep dep \" lines -> the deps. A space
 -- in a name is `\ `, a `#` is `\#` and a `$` is `$$`.
@@ -72,27 +108,35 @@ end
 
 ---The flags a script may pass to the compiler or the linker: the ones that
 ---cannot read or write a file (no -o, -M*, -I, -L, -include, @file,
-----Xclang, -Xlinker, --sysroot, -B, plugins, profiles, prefix maps).
----The rest is `includes`, `defines`, `std` and `libraries`.
+----Xclang, -Xlinker, --sysroot, -B, plugins, profiles, prefix maps), each
+---matched whole against a list or a pattern, never by what it does not
+---contain. The rest is `includes`, `defines`, `std` and `libraries`.
 ---@param flag any
 ---@param linking boolean whether it is for a link
 ---@return boolean ok
 local function allowed_flag(flag, linking)
-  if type(flag) ~= "string" or flag:sub(1, 1) ~= "-" or flag:find("[%c@]") then return false end
+  if type(flag) ~= "string" or flag:sub(1, 1) ~= "-" or flag:find("[%c@%s]") then return false end
   if linking and flag:sub(1, 4) == "-Wl," then return SAFE_LINK[flag] == true end
-  if EXACT[flag] then return true end
-  if flag:match("^%-D[%a_][%w_]*") or flag:match("^%-U[%a_][%w_]*$") then return true end
-  if flag:match("^%-std=[%w+:]+$") or flag:match("^%-O[%w]*$") or flag:match("^%-g[%w_-]*$") then return true end
+  if EXACT[flag] or G_WORDS[flag] then return true end
+  if flag:match("^%-D[%a_][%w_]*$") or flag:match("^%-D[%a_][%w_]*=.*$") or flag:match("^%-U[%a_][%w_]*$") then
+    return true
+  end
+  if flag:match("^%-std=[%w+:]+$") or flag:match("^%-O%w*$") then return true end
+  if flag:match("^%-g%d$") or flag:match("^%-gdwarf%-?%d$") or flag:match("^%-ggdb%d?$") then return true end
   if flag:find("/", 1, true) or flag:find("..", 1, true) then return false end
-  if flag:match("^%-W[%a]") then return not flag:match("^%-W[lap],") and not flag:match("^%-W[lap]$") end
-  if flag:match("^%-m[%w_-]+") then return not flag:match("^%-mllvm") end
-  local name = flag:match("^%-f([%w_+-]+)=?[%w_,.+-]*$")
-  if name then
-    for _, bad in ipairs(FORBIDDEN_F) do
-      if name:find(bad) then return false end
+  -- -W<warning>, -W<warning>=<words>: never -Wl, -Wa, -Wp, (a comma).
+  if flag:match("^%-W%a[%w_+-]*$") or flag:match("^%-W%a[%w_+-]*=[%w_,+-]+$") then return true end
+  local m = flag:match("^%-m(%a[%w_.+-]*)$") or flag:match("^%-m(%a[%w_+-]*)=[%w_.,+-]+$")
+  if m then
+    for _, bad in ipairs(M_FORBIDDEN) do
+      if m:find(bad, 1, true) then return false end
     end
     return true
   end
+  local name, value = flag:match("^%-f([%w_+-]+)=(.*)$")
+  if name then return F_VALUED[name] ~= nil and value:match(F_VALUED[name]) ~= nil end
+  name = flag:match("^%-f([%w_+-]+)$")
+  if name then return F_PLAIN[name] == true or (name:match("^no%-(.+)$") ~= nil and F_PLAIN[name:sub(4)] == true) end
   return false
 end
 
@@ -168,6 +212,23 @@ function compile.new(request, host)
     return triple, bundle
   end
 
+  -- __DATE__, __TIME__ and __TIMESTAMP__ are SOURCE_DATE_EPOCH's (or the
+  -- epoch's: 1970-01-01), never the clock: the same sources give the same
+  -- objects (internals/specs/build-script.md, decision 29).
+  local MONTHS = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
+  local DAYS = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" }
+  local function date_flags()
+    local when = os.date("!*t", math.floor(tonumber(request.env.SOURCE_DATE_EPOCH) or 0))
+    local date = ("%s %2d %d"):format(MONTHS[when.month], when.day, when.year)
+    local time = ("%02d:%02d:%02d"):format(when.hour, when.min, when.sec)
+    return {
+      "-Wno-builtin-macro-redefined",
+      ('-D__DATE__="%s"'):format(date),
+      ('-D__TIME__="%s"'):format(time),
+      ('-D__TIMESTAMP__="%s %s %s"'):format(DAYS[when.wday], date, time),
+    }
+  end
+
   local function object_flags(triple)
     return {
       "--target=" .. triple,
@@ -189,7 +250,7 @@ function compile.new(request, host)
       if not allowed_flag(flag, linking) then
         refused("E1103",
           t("{call}: the flag {flag} is not allowed (E1103): it could read or write a file",
-            { call = call, flag = tostring(flag) }))
+            { call = call, flag = require("luna.cmd.build.permissions").show(flag) }))
       end
     end
   end
@@ -209,6 +270,7 @@ function compile.new(request, host)
     local args = {}
     local triple, bundle = triple_of(spec)
     for _, flag in ipairs(object_flags(triple)) do args[#args + 1] = flag end
+    for _, flag in ipairs(date_flags()) do args[#args + 1] = flag end
     args[#args + 1] = "-I" .. request.prefix .. "/lib/luna/runtime"
     for _, dir in ipairs(strings("build.cc", spec, "includes")) do
       if dir ~= "." then
