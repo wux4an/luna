@@ -25,6 +25,7 @@ test.describe("validate", function()
       test = { paths = { "tests", "src" }, timeout = 60, jobs = 0 },
       lint = { enabled = true, exclude = {}, globals = {}, levels = {} },
       fmt = {},
+      tasks = {},
       doc = {
         output = "dist/doc",
         guides = "docs",
@@ -91,6 +92,115 @@ test.describe("validate", function()
     test.ok(err:find("unused-locals", 1, true), err)
     _, err = validate(MINIMAL .. '[lint.levels]\nstyle = "off"\n')
     test.ok(err:find("allow, warn or deny", 1, true), err)
+  end)
+
+  test("[tasks]: scripts, luna's own commands, groups, env; defaults filled in", function()
+    local result = assert(validate(MINIMAL .. [[
+[tasks.gen]
+desc = "Generate"
+script = "scripts/gen.lua"
+[tasks.fmt]
+luna = ["fmt", "--check"]
+[tasks."db:seed"]
+luna = ["run", "seed.lua"]
+env = { MODE = "dev" }
+[tasks.check]
+depends = ["gen", "fmt"]
+]]))
+    test.eq(result.tasks, {
+      gen = { desc = "Generate", script = "scripts/gen.lua", depends = {}, env = {} },
+      fmt = { luna = { "fmt", "--check" }, depends = {}, env = {} },
+      ["db:seed"] = { luna = { "run", "seed.lua" }, depends = {}, env = { MODE = "dev" } },
+      check = { depends = { "gen", "fmt" }, env = {} },
+    })
+  end)
+
+  test.each({
+    {
+      name = "unknown key",
+      toml = '[tasks.a]\nscript = "a.lua"\nrun = "x"\n',
+      err = "tasks.a.run: unknown key",
+      code = "E0602",
+    },
+    { name = "not a table", toml = "[tasks]\na = 1\n", err = "tasks.a: must be a table", code = "E0603" },
+    {
+      name = "script not a string",
+      toml = "[tasks.a]\nscript = 1\n",
+      err = "tasks.a.script: must be a string",
+      code = "E0603",
+    },
+    {
+      name = "script outside",
+      toml = '[tasks.a]\nscript = "../a.lua"\n',
+      err = "tasks.a.script: must be a relative path",
+      code = "E0606",
+    },
+    {
+      name = "luna empty",
+      toml = "[tasks.a]\nluna = []\n",
+      err = "tasks.a.luna: must be a non-empty array of strings",
+      code = "E0603",
+    },
+    {
+      name = "depends not strings",
+      toml = "[tasks.a]\ndepends = [1]\n",
+      err = "tasks.a.depends: must be an array of strings",
+      code = "E0603",
+    },
+    {
+      name = "env not strings",
+      toml = '[tasks.a]\nluna = ["fmt"]\nenv = { X = 1 }\n',
+      err = "tasks.a.env: must be a table of strings",
+      code = "E0603",
+    },
+    {
+      name = "script and luna",
+      toml = '[tasks.a]\nscript = "a.lua"\nluna = ["fmt"]\n',
+      err = "tasks.a: script and luna cannot both be set",
+      code = "E1005",
+    },
+    {
+      name = "empty group",
+      toml = '[tasks.a]\ndesc = "x"\n',
+      err = "tasks.a: has nothing to run: set script, luna or depends",
+      code = "E1006",
+    },
+    {
+      name = "bad name",
+      toml = '[tasks."Gen Docs"]\nluna = ["fmt"]\n',
+      err = "tasks.Gen Docs: must match [a-z0-9][a-z0-9_:-]* (at most 64 characters)",
+      code = "E1008",
+    },
+    {
+      name = "name too long",
+      toml = "[tasks." .. ("a"):rep(65) .. ']\nluna = ["fmt"]\n',
+      err = ": must match [a-z0-9][a-z0-9_:-]*",
+      code = "E1008",
+    },
+    {
+      name = "depends nothing",
+      toml = '[tasks.a]\ndepends = ["b"]\n',
+      err = "tasks.a.depends: b is not a task",
+      code = "E1003",
+    },
+    {
+      name = "cycle",
+      toml = '[tasks.a]\ndepends = ["b"]\n[tasks.b]\ndepends = ["c"]\n[tasks.c]\ndepends = ["a"]\n',
+      err = "tasks.a.depends: dependency cycle: a → b → c → a",
+      code = "E1002",
+    },
+    { name = "self cycle", toml = '[tasks.a]\ndepends = ["a"]\n', err = "dependency cycle: a → a", code = "E1002" },
+  }, function(case)
+    local result, err, code = validate(MINIMAL .. case.toml)
+    test.eq(result, nil, case.name)
+    test.ok(err:find(case.err, 1, true), err)
+    test.ok(err:find("^Luna.toml: "), err)
+    test.eq(code, case.code, case.name)
+  end)
+
+  test("[tasks]: a diamond is not a cycle", function()
+    test.ok(validate(MINIMAL .. '[tasks.a]\nluna = ["fmt"]\n[tasks.b]\ndepends = ["a"]\n'
+      .. '[tasks.c]\ndepends = ["a"]\n[tasks.d]\ndepends = ["b", "c"]\n'))
   end)
 
   test("every key set", function()

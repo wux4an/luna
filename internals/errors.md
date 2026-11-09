@@ -15,6 +15,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [The command line](#e07-the-command-line): 19
 - [`luna test`](#e08-luna-test): 4
 - [`luna fmt`](#e09-luna-fmt): 4
+- [E10](#e10-e10): 5
 - [Lints: correctness (deny)](#l1-lints-correctness-deny): 19
 - [Lints: suspicious (warn)](#l2-lints-suspicious-warn): 23
 - [Lints: style (warn)](#l3-lints-style-warn): 11
@@ -1945,6 +1946,115 @@ Name what to format, or create a project with `luna init`:
 
 ```lua
 -- luna fmt src/ main.lua
+```
+
+## E10 
+
+### E1002 task-cycle
+
+*tasks that depend on each other in a circle*
+
+A task runs after the tasks in its `depends`, so a task cannot, through
+any chain of `depends`, wait for itself. The message gives the whole
+circle. It is found when `Luna.toml` is loaded, before anything runs.
+
+```lua
+-- [tasks.a]
+-- depends = ["b"]
+-- [tasks.b]
+-- depends = ["a"]
+```
+
+Break the circle: move what they share to a task of its own.
+
+```lua
+-- [tasks.shared]
+-- luna = ["fmt"]
+-- [tasks.a]
+-- depends = ["shared"]
+-- [tasks.b]
+-- depends = ["shared"]
+```
+
+### E1003 task-unknown-depends
+
+*a task depends on a name that is not a task*
+
+Each name in `depends` must be a `[tasks.<name>]` of the same
+`Luna.toml`. A typo is found when the file is loaded, not when the task
+runs.
+
+```lua
+-- [tasks.check]
+-- depends = ["tset"]
+-- [tasks.test]
+-- luna = ["test"]
+```
+
+Use the task's name:
+
+```lua
+-- [tasks.check]
+-- depends = ["test"]
+-- [tasks.test]
+-- luna = ["test"]
+```
+
+### E1005 task-script-and-luna
+
+*a task with both `script` and `luna`*
+
+A task runs one thing: a Lua file (`script`) or luna itself (`luna`).
+To do both, make two tasks and a third one that depends on them.
+
+```lua
+-- [tasks.release]
+-- script = "scripts/notes.lua"
+-- luna = ["build"]
+```
+
+```lua
+-- [tasks.notes]
+-- script = "scripts/notes.lua"
+-- [tasks.build]
+-- luna = ["build"]
+-- [tasks.release]
+-- depends = ["notes", "build"]
+```
+
+### E1006 task-empty
+
+*a task with nothing to run and nothing to depend on*
+
+A task has a `script`, a `luna` command, or `depends` (a group). With
+none of them it does nothing.
+
+```lua
+-- [tasks.check]
+-- desc = "Everything"
+```
+
+```lua
+-- [tasks.check]
+-- desc = "Everything"
+-- depends = ["fmt", "lint", "test"]
+```
+
+### E1008 task-name
+
+*a task name luna does not accept*
+
+A task name is lowercase letters and digits, with `_`, `:` and `-` after
+the first character, and at most 64 characters (`db:seed`, `gen-docs`).
+
+```lua
+-- [tasks."Gen Docs"]
+-- script = "scripts/docs.lua"
+```
+
+```lua
+-- [tasks.gen-docs]
+-- script = "scripts/docs.lua"
 ```
 
 ## L1 Lints: correctness (deny)

@@ -1,6 +1,6 @@
 # Todo: `luna task`
 
-- [ ] **T1: schema** — [tasks] keys, names, script xor luna, groups, depends exist, no cycles; E10xx codes
+- [x] **T1: schema** — [tasks] keys, names, script xor luna, groups, depends exist, no cycles; E10xx codes
   - Verify: config unit tests (every error, its code, the cycle path)
 - [ ] **T2: plan** — order, each once, several names, unknown names with suggestions
   - Verify: tests/build/unit/task_plan_test.lua

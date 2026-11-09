@@ -227,11 +227,150 @@ local function code_of(err)
   return "E0603"
 end
 
+-- `[tasks.<name>]` (internals/specs/luna-task.md): a name, then keys. Not in
+-- SCHEMA: the names are the user's, and a task refers to the others.
+local TASK_KEYS = { "desc", "script", "luna", "depends", "env" }
+
+local function is_table(value)
+  return type(value) == "table" and getmetatable(value) ~= toml.array
+end
+
+---A cycle among the tasks' `depends`, as the names along it (the first
+---repeated at the end), or nil. Tasks are tried in name order.
+---@param tasks table<string, {depends: string[]}>
+---@return string[]?
+function config.find_cycle(tasks)
+  local names = {}
+  for name in pairs(tasks) do names[#names + 1] = name end
+  table.sort(names)
+  local state, stack = {}, {}
+  local function visit(name)
+    if state[name] == "done" then return nil end
+    if state[name] == "visiting" then
+      local path = {}
+      for i = #stack, 1, -1 do
+        table.insert(path, 1, stack[i])
+        if stack[i] == name then break end
+      end
+      path[#path + 1] = name
+      return path
+    end
+    state[name] = "visiting"
+    stack[#stack + 1] = name
+    for _, dep in ipairs(tasks[name].depends) do
+      if tasks[dep] then
+        local path = visit(dep)
+        if path then return path end
+      end
+    end
+    stack[#stack] = nil
+    state[name] = "done"
+  end
+  for _, name in ipairs(names) do
+    local path = visit(name)
+    if path then return path end
+  end
+end
+
+-- One task's table -> task | nil, key (or nil), problem, code
+local function check_task(raw)
+  if not is_table(raw) then return nil, nil, t("must be a table"), "E0603" end
+  local known = {}
+  for _, key in ipairs(TASK_KEYS) do known[key] = true end
+  local keys = {}
+  for key in pairs(raw) do keys[#keys + 1] = tostring(key) end
+  table.sort(keys)
+  for _, key in ipairs(keys) do
+    if not known[key] then return nil, key, t("unknown key"), "E0602" end
+  end
+  local task = { depends = {}, env = {} }
+  for _, key in ipairs({ "desc", "script" }) do
+    if raw[key] ~= nil then
+      if type(raw[key]) ~= "string" then return nil, key, t("must be a string"), "E0603" end
+      if key == "script" and not clean_path(raw[key]) then return nil, key, PATH_RULE, "E0606" end
+      task[key] = raw[key]
+    end
+  end
+  if raw.luna ~= nil then
+    local list = string_list(raw.luna)
+    if not list or #list == 0 then return nil, "luna", t("must be a non-empty array of strings"), "E0603" end
+    task.luna = list
+  end
+  if raw.depends ~= nil then
+    local list = string_list(raw.depends)
+    if not list then return nil, "depends", t("must be an array of strings"), "E0603" end
+    task.depends = list
+  end
+  if raw.env ~= nil then
+    if not is_table(raw.env) then return nil, "env", t("must be a table of strings"), "E0603" end
+    for key, value in pairs(raw.env) do
+      if type(key) ~= "string" or key == "" or key:find("=", 1, true) or type(value) ~= "string" then
+        return nil, "env", t("must be a table of strings"), "E0603"
+      end
+      task.env[key] = value
+    end
+  end
+  if task.script and task.luna then
+    return nil, nil, t("script and luna cannot both be set"), "E1005"
+  end
+  if not task.script and not task.luna and #task.depends == 0 then
+    return nil, nil, t("has nothing to run: set script, luna or depends"), "E1006"
+  end
+  return task
+end
+
+-- The [tasks] table -> {name = task} | nil, "tasks.<name>[.<key>]: problem", code
+local function check_tasks(raw)
+  if raw == nil then return {} end
+  if not is_table(raw) then return nil, "tasks: " .. t("must be a table"), "E0603" end
+  local names = {}
+  for name in pairs(raw) do names[#names + 1] = tostring(name) end
+  table.sort(names)
+  local tasks = {}
+  for _, name in ipairs(names) do
+    local where = "tasks." .. name
+    if #name > 64 or not name:match("^[a-z0-9][a-z0-9_:-]*$") then
+      return nil, where .. ": " .. t("must match [a-z0-9][a-z0-9_:-]* (at most 64 characters)"), "E1008"
+    end
+    local task, key, problem, code = check_task(raw[name])
+    if not task then
+      return nil, where .. (key and "." .. key or "") .. ": " .. problem, code
+    end
+    tasks[name] = task
+  end
+  for _, name in ipairs(names) do
+    for _, dep in ipairs(tasks[name].depends) do
+      if not tasks[dep] then
+        return nil, ("tasks.%s.depends: %s"):format(name, t("{name} is not a task", { name = dep })), "E1003"
+      end
+    end
+  end
+  local cycle = config.find_cycle(tasks)
+  if cycle then
+    return nil, ("tasks.%s.depends: %s"):format(cycle[1],
+      t("dependency cycle: {path}", { path = table.concat(cycle, " → ") })), "E1002"
+  end
+  return tasks
+end
+
 -- decoded: the table from toml.decode -> config | nil, "Luna.toml: <problem>", code
 function config.validate(decoded)
-  local result, err = SCHEMA:validate(decoded)
+  local rest, raw_tasks = decoded, nil
+  if type(decoded) == "table" and decoded.tasks ~= nil then
+    rest = {}
+    for key, value in pairs(decoded) do
+      if key ~= "tasks" then rest[key] = value end
+    end
+    raw_tasks = decoded.tasks
+  end
+  local result, err = SCHEMA:validate(rest)
   if not result then
     return nil, config.FILE .. ": " .. err, code_of(err)
+  end
+  local code
+  result.tasks, err, code = check_tasks(raw_tasks)
+  if not result.tasks then
+    return nil, config.FILE .. ": " .. err, code
   end
   return result
 end
