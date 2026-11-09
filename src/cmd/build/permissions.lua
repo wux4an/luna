@@ -5,6 +5,18 @@ local t = require("luna.cmd.lib.i18n")
 
 local permissions = {}
 
+---A value of a request as a message shows it: control characters (an
+---escape sequence could draw over the prompt), quotes and backslashes
+---written as `\xNN`, `\"` and `\\`.
+---@param value any
+---@return string
+function permissions.show(value)
+  return (tostring(value):gsub('[%c"\\]', function(char)
+    if char == '"' or char == "\\" then return "\\" .. char end
+    return ("\\x%02x"):format(char:byte())
+  end))
+end
+
 ---The kinds of permission, in the order the flags list them.
 permissions.KINDS = { "net", "run", "env", "read" }
 
@@ -206,7 +218,7 @@ function permissions.new(request, where, record)
 
   -- `shown`: what a message calls the value (a path as the script wrote it).
   function self.check(kind, value, api, shown)
-    local named = shown or value
+    local named = permissions.show(shown or value)
     if permissions.granted(request.grants, kind, value) or everything[kind] then
       if record then record("perm", permissions.key(kind, value), "allowed") end
       return true

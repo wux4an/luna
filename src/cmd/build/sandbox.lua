@@ -5,11 +5,14 @@
 local fs = require("@std.fs")
 local permissions = require("luna.cmd.build.permissions")
 local t = require("luna.cmd.lib.i18n")
+local internal = require("luna.internal")
 
 local sandbox = {}
 
 local real_require = require
 local real_io = io
+local real_tostring = tostring
+local real_getmetatable = getmetatable
 
 -- What the script's @std.fs has of the real one: the functions that read
 -- (each recorded as an input) and the ones that write.
@@ -91,16 +94,36 @@ function sandbox.new(request, host, build)
 
   -- --- paths ---------------------------------------------------------------
 
-  -- A path as the system names it: absolute, without . and .., the links of
-  -- its deepest existing part resolved (so a link cannot lead out).
-  local function canonical(path)
+  -- Everything the checks use is luna's own and made before the script runs:
+  -- the script gets copies of the pure @std modules (below), never the
+  -- tables luna's code (@std.fs, @std.archive, @std.http…) calls, and the
+  -- paths are normalised here, not by @std.path.
+  local cwd = assert(fs.absolute("."))
+  local realpath = fs.realpath
+
+  -- A path as the system names it: absolute, without . and ..
+  local function absolute(path)
     local parts = {}
-    for part in assert(fs.absolute(path)):gmatch("[^/]+") do
+    for part in (path:sub(1, 1) == "/" and path or cwd .. "/" .. path):gmatch("[^/]+") do
       if part == ".." then parts[#parts] = nil elseif part ~= "." then parts[#parts + 1] = part end
     end
-    local head, tail = "/" .. table.concat(parts, "/"), {}
+    return "/" .. table.concat(parts, "/")
+  end
+
+  -- A path the script gives: a string, and one the C functions read whole
+  -- (a NUL byte would end it there and not in the checks).
+  local function check_path(path, call)
+    if type(path) ~= "string" or path:find("%z") then
+      refuse(t("{call}: a path is a string with no NUL byte (E1103)", { call = call }))
+    end
+  end
+
+  -- A path as the system names it, the links of its deepest existing part
+  -- resolved (so a link cannot lead out).
+  local function canonical(path)
+    local head, tail = absolute(path), {}
     while head ~= "/" do
-      local real = fs.realpath(head)
+      local real = realpath(head)
       if real then
         for i = #tail, 1, -1 do real = (real == "/" and "" or real) .. "/" .. tail[i] end
         return real
@@ -113,16 +136,22 @@ function sandbox.new(request, host, build)
     return head
   end
 
-  local root = fs.realpath(request.root) or request.root
+  local root = realpath(request.root) or request.root
   -- build.out: the work directory of the run (modules and files are the
   -- driver's, made through build.module and build.file).
-  local out = fs.realpath(request.out .. "/work") or request.out .. "/work"
-  local readable = { root, out, request.prefix and (fs.realpath(request.prefix) or request.prefix) or nil,
-    request.cache and request.cache .. "/fetch" or nil }
+  local out = realpath(request.out .. "/work") or request.out .. "/work"
+  local readable = { root, out, request.prefix and (realpath(request.prefix) or request.prefix) or nil }
+  -- The fetch cache is shared by every project: the script reads the entries
+  -- it fetched (by hash), not the others' (host.fetched, tools.fetch).
+  local fetched = canonical(request.cache .. "/fetch")
 
   local function can_read(path)
     for _, dir in ipairs(readable) do
       if inside(path, dir) then return true end
+    end
+    if path:sub(1, #fetched + 1) == fetched .. "/" then
+      local hash = path:sub(#fetched + 2):match("^(%x+)")
+      return hash ~= nil and host.fetched[hash] == true and inside(path, fetched .. "/" .. hash)
     end
     return false
   end
@@ -145,7 +174,7 @@ function sandbox.new(request, host, build)
   -- the function, and names the path as the script wrote it.
   local function no_write(path)
     refuse(t("writing {path} is not allowed: build.lua writes only under build.out, {out} (E1103)",
-      { path = assert(fs.absolute(path)), out = out }))
+      { path = permissions.show(absolute(path)), out = out }))
   end
 
   -- --- @std.fs -------------------------------------------------------------
@@ -153,16 +182,16 @@ function sandbox.new(request, host, build)
   local wrapped_fs = {}
   for name, kind in pairs(READS) do
     wrapped_fs[name] = function(path, ...)
-      if type(path) ~= "string" then return fs[name](path, ...) end
+      check_path(path, "fs." .. name)
       local real = canonical(path)
-      local allowed, message = read_check(real, "fs." .. name .. "()", assert(fs.absolute(path)))
+      local allowed, message = read_check(real, "fs." .. name .. "()", absolute(path))
       if not allowed then return nil, message, "permission" end
-      host.record(kind, assert(fs.absolute(path)))
+      host.record(kind, absolute(path))
       return fs[name](path, ...)
     end
   end
   wrapped_fs.glob = function(pattern, ...)
-    if type(pattern) ~= "string" then return fs.glob(pattern, ...) end
+    check_path(pattern, "fs.glob")
     -- Where it starts looking: the pattern up to its first wildcard.
     local base = {}
     for part in pattern:gmatch("[^/]+") do
@@ -171,7 +200,7 @@ function sandbox.new(request, host, build)
     end
     local start = (pattern:sub(1, 1) == "/" and "/" or "") .. table.concat(base, "/")
     local real = canonical(start == "" and "." or start)
-    local allowed, message = read_check(real, "fs.glob()", assert(fs.absolute(start == "" and "." or start)))
+    local allowed, message = read_check(real, "fs.glob()", absolute(start == "" and "." or start))
     if not allowed then return nil, message, "permission" end
     host.record("glob", pattern)
     local paths, glob_message, code = fs.glob(pattern, ...)
@@ -187,7 +216,7 @@ function sandbox.new(request, host, build)
   end
   for _, name in ipairs(WRITES) do
     wrapped_fs[name] = function(path, ...)
-      if type(path) ~= "string" then return fs[name](path, ...) end
+      check_path(path, "fs." .. name)
       if not can_write(canonical(path)) then no_write(path) end
       return fs[name](path, ...)
     end
@@ -200,6 +229,37 @@ function sandbox.new(request, host, build)
 
   local lib_string = copy(string)
   lib_string.dump = function() return not_available("string.dump") end
+  -- `("").dump` is the real string table's: strings get a private copy
+  -- (the script cannot reach it, so it cannot change what luna's code
+  -- calls on a string) with the same refusal.
+  local methods = copy(string)
+  methods.dump = lib_string.dump
+  real_getmetatable("").__index = methods
+
+  -- tostring and print of a table, function or file give a counter, not an
+  -- address: the same text on every run.
+  local numbers, count = setmetatable({}, { __mode = "k" }), 0
+  local function show(value)
+    local text = real_tostring(value)
+    local kind = type(value)
+    local meta = kind == "table" and real_getmetatable(value)
+    local plain = kind == "table" and not (type(meta) == "table" and rawget(meta, "__tostring"))
+      or kind == "function" or kind == "thread"
+      or (kind == "userdata" and (text:find("^userdata: 0x") or text:find("^file %(0x")))
+    if plain then
+      if not numbers[value] then
+        count = count + 1
+        numbers[value] = count
+      end
+      text = text:gsub("0x%x+", ("0x%08x"):format(numbers[value]), 1)
+    end
+    return text
+  end
+  local function say(...)
+    local words = {}
+    for i = 1, select("#", ...) do words[i] = show((select(i, ...))) end
+    real_io.stdout:write(table.concat(words, "\t"), "\n")
+  end
   local lib_table, lib_coroutine = copy(table), copy(coroutine)
 
   local lib_math = copy(math)
@@ -241,15 +301,16 @@ function sandbox.new(request, host, build)
   })
 
   local function open(path, mode)
-    if type(path) ~= "string" then return real_io.open(path, mode) end
-    mode = mode or "r"
+    check_path(path, "io.open")
+    if mode == nil then mode = "r" end
+    if type(mode) ~= "string" then refuse(t("{call}: a mode is a string (E1103)", { call = "io.open" })) end
     local real = canonical(path)
-    if type(mode) == "string" and mode:find("[wa+]") then
+    if mode:find("[wa+]") then
       if not can_write(real) then no_write(path) end
     else
-      local allowed, message = read_check(real, "io.open()", assert(fs.absolute(path)))
+      local allowed, message = read_check(real, "io.open()", absolute(path))
       if not allowed then return nil, message, 13 end
-      host.record("file", assert(fs.absolute(path)))
+      host.record("file", absolute(path))
     end
     return real_io.open(path, mode)
   end
@@ -288,19 +349,58 @@ function sandbox.new(request, host, build)
 
   local make_require
 
+  -- The script's own copy of a pure @std module: its Lua part loaded again,
+  -- in an environment whose `require` gives the script's copies of the
+  -- others (the native cores stay shared: a script cannot reach one). What
+  -- the script changes in a module is its own, never what luna's code (the
+  -- sandbox's checks, @std.archive, @std.http.client) uses.
+  local copies = {}
+  local function pure_name(std)
+    local first = std:match("^[^.]+")
+    return PURE[first] and not ("." .. std .. "."):find("%.native%.") and not ("." .. std .. "."):find("%.internal%.")
+  end
+  local function copy_of(std)
+    local full = "@std." .. std
+    local found = copies[full]
+    if found == false then error("the module " .. full .. " requires itself", 0) end
+    if found ~= nil then return found end
+    copies[full] = false
+    local source, name = internal.embedded(full)
+    local value
+    if source then
+      local chunk = assert(loadstring(source, name))
+      setfenv(chunk, setmetatable({
+        require = function(module)
+          local inner = type(module) == "string" and module:match("^@?std%.(.+)$")
+          if inner and pure_name(inner) then return copy_of(inner) end
+          return real_require(module)
+        end,
+        tostring = show,
+        print = say,
+      }, { __index = _G }))
+      value = chunk(full)
+    else
+      -- A native module without Lua (int64, bit): a copy of its table.
+      value = copy(real_require(full))
+    end
+    copies[full] = value
+    return value
+  end
+
   ---The environment a chunk runs in: the script's own, or a module's.
   ---@param is_script boolean whether it is build.lua itself
   ---@return table
   function self.environment(is_script)
     local env = {}
     for _, name in ipairs({
-      "assert", "error", "ipairs", "next", "pairs", "pcall", "print", "rawequal", "rawget", "rawset", "select",
-      "setmetatable", "tonumber", "tostring", "type", "unpack", "xpcall", "_VERSION",
+      "assert", "error", "ipairs", "next", "pairs", "pcall", "rawequal", "rawget", "rawset", "select",
+      "setmetatable", "tonumber", "type", "unpack", "xpcall", "_VERSION",
     }) do
       env[name] = _G[name]
     end
     env._G = env
     env.string, env.table, env.math, env.coroutine = lib_string, lib_table, lib_math, lib_coroutine
+    env.tostring, env.print = show, say
     env.os, env.io = lib_os, lib_io
     -- Strings and tables only: the metatable of a string is the copy of
     -- `string`; a file's or another userdata's is luna's.
@@ -337,10 +437,7 @@ function sandbox.new(request, host, build)
       elseif std == "fs" then
         return wrapped_fs
       elseif std then
-        local first = std:match("^[^.]+")
-        if PURE[first] and not ("." .. std .. "."):find("%.native%.") and not ("." .. std .. "."):find("%.internal%.") then
-          return real_require("@std." .. std)
-        end
+        if pure_name(std) then return copy_of(std) end
         return not_available("@std." .. std)
       elseif name:match("^luna%.") or name == "luna" then
         return not_available(name)

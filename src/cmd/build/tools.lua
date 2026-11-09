@@ -54,6 +54,7 @@ function tools.new(request, host, compile)
     if type(program) ~= "string" then
       wrong(t("build.run runs luna, a program this script built, or a program granted by run:<name>"))
     end
+    if program:find("%c") then wrong(t("a name has no control characters")) end
     args = strings("build.run", args)
     opts = opts or {}
     if type(opts) ~= "table" then wrong(t("build.run takes its options as a table")) end
@@ -165,6 +166,7 @@ function tools.new(request, host, compile)
       assert(fs.write(temporary, bytes))
       assert(fs.rename(temporary, data))
     end
+    host.fetched[want] = true
     if not spec.extract then return data end
     local strip = type(spec.extract) == "table" and spec.extract.strip or 0
     if type(strip) ~= "number" or strip < 0 or strip ~= math.floor(strip) then
@@ -189,7 +191,8 @@ function tools.new(request, host, compile)
     if not ok then wrong(problem) end
     local real = type(path) == "string" and fs.realpath(path)
     if not real or not (compile.built(path) or (inside(real, fs.realpath(work) or work) and fs.is_file(real))) then
-      wrong(t("build.install takes a file the script built or wrote in build.out: {path}", { path = tostring(path) }))
+      wrong(t("build.install takes a file the script built or wrote in build.out: {path}",
+        { path = require("luna.cmd.build.permissions").show(path) }))
     end
     host.installs[#host.installs + 1] = { source = real, dest = dest }
   end
