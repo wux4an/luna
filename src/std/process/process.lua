@@ -97,6 +97,7 @@ local OPTIONS = {
     stderr = true,
     detach = true,
     group = true,
+    foreground = true,
     files = true,
   },
   exec = { cwd = true, env = true, clear_env = true },
@@ -146,6 +147,7 @@ local function check_options(func, opts, spawn)
       if type(fd) ~= "number" or fd % 1 ~= 0 or fd < 0 then bad("files", fd, "descriptors (integers)") end
     end
   end
+  if opts.foreground ~= nil and type(opts.foreground) ~= "boolean" then bad("foreground", opts.foreground, "a boolean") end
   if opts.env then
     for name, value in pairs(opts.env) do
       if type(name) ~= "string" or name == "" or name:find("[=%z]") then
@@ -202,7 +204,7 @@ local function start(func, cmd, opts, modes)
   end
   local child
   child, err, code = core.spawn(program, cmd, envp, opts.cwd, modes[1], modes[2], modes[3],
-    modes.group, opts.detach, "process." .. func, opts.files)
+    modes.group, opts.detach, "process." .. func, opts.files, modes.foreground)
   if not child then
     return nil, err, code
   end
@@ -235,6 +237,7 @@ end
 ---@field ok boolean whether the program exited with status `0`
 ---@field code integer? the exit status, or nil when a signal killed the program
 ---@field signal string? the name of the signal that killed the program, such as `"KILL"`
+---@field signal_number integer? the number of that signal (`9` for `"KILL"`), nil unless a signal killed the program
 ---@field timed_out boolean whether `timeout` stopped the program
 ---@field stdout string the output the program wrote to stdout
 ---@field stderr string the output the program wrote to stderr
@@ -274,6 +277,7 @@ end
 ---@field stderr? "capture"|"inherit"|"null"|"stdout"|"pipe" as `stdout`; `"stdout"` merges the output into stdout
 ---@field detach? boolean `true` keeps a collected child running; `false` by default
 ---@field group? boolean `true` gives the program a process group; `false` by default
+---@field foreground? boolean `true` gives the program's group the terminal while it runs (needs `group` and `stdin = "inherit"`), so it can read the keyboard and change the terminal's mode; `false` by default
 ---@field files? integer[] descriptors passed to the program as 3, 4, and so on, at most 64
 
 -- With @std.async loaded (never required here: a program without tasks
@@ -482,10 +486,29 @@ end
 --- Returns `nil, message, code`, with the codes [`run`] returns: `not_found`,
 --- `permission` and `invalid`.
 ---
+--- # Foreground
+---
+--- On a terminal, only the foreground process group may read the keyboard or
+--- change the terminal's mode: any other is stopped by `SIGTTIN` or `SIGTTOU`.
+--- A program started with `group = true` is in a group of its own, so one that
+--- talks to the terminal (a prompt, a raw-mode program, an editor) needs
+--- `foreground = true` with `stdin = "inherit"`: its group owns the terminal
+--- until it ends, and Luna takes it back. The terminal's Ctrl-C then reaches
+--- only that group, not Luna: when the program dies of `INT`, Luna may end the
+--- same way. Without a terminal, or when Luna itself is in the background,
+--- `foreground` does nothing.
+---
+--- ```lua no-run
+--- local child = assert(process.spawn({"luna", "run", "ask.lua"}, {
+---   stdin = "inherit", stdout = "inherit", stderr = "inherit", group = true, foreground = true,
+--- }))
+--- local result = assert(child:wait())
+--- ```
+---
 --- # Raises
 ---
---- Raises if `group` and `detach` are both set, or if `stdin` is a string other
---- than `"inherit"`, `"null"` or `"pipe"`.
+--- Raises if `group` and `detach` are both set, if `foreground` is set without `group`, or if `stdin` is a
+--- string other than `"inherit"`, `"null"` or `"pipe"`.
 ---@param cmd string[] the program and its arguments
 ---@param opts? std.process.spawn_options the options; every field is optional
 ---@return std.process.child? child the running program
@@ -500,11 +523,15 @@ function process.spawn(cmd, opts)
   if opts.group and opts.detach then
     error("process.spawn: group and detach cannot be used together (detach is a group of its own)", 2)
   end
+  if opts.foreground and not opts.group then
+    error("process.spawn: foreground needs group (the terminal is given to the program's group)", 2)
+  end
   return start("spawn", cmd, opts, {
     mode,
     opts.stdout or "capture",
     opts.stderr or "capture",
     group = opts.group == true,
+    foreground = opts.foreground == true,
   })
 end
 
