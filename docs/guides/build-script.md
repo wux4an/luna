@@ -58,7 +58,7 @@ build.native("fast", objects)
 
 The C file exports `luaopen_fast`, and the program calls `require("fast")`. A program that does not require the module does not contain it. Objects are cached by what the compiler reads, so a second run compiles nothing.
 
-The compiler follows the rules of the script. It writes only in luna's cache, and a file it reads (a header, an `#embed` file, a source) outside the project needs `read:<path>` (`E1102`). `flags` takes only flags that cannot name a file: warnings (`-W<name>`), optimization (`-O`), code-generation options of `-f` (`-fPIC`, `-fvisibility=hidden`, `-fno-strict-aliasing`…), `-m`, `-g`, `-D`, `-U` and `-std`. Any other flag (`-o`, `-MF`, `-include`, `-I`, `@file`, `-fproc-stat-report=…`) is refused (`E1103`): use `includes`, `defines` and `std`. A source can ask with `__has_include` whether a file outside the project exists; it learns nothing more.
+The compiler follows the rules of the script. It writes only in luna's cache, and a file it reads (a header, an `#embed` file, a source) outside the project needs `read:<path>` (`E1102`). `flags` takes only flags that cannot name a file: warnings (`-W<name>`), optimization (`-O`), code-generation options of `-f` (`-fPIC`, `-fvisibility=hidden`, `-fno-strict-aliasing`…), `-m`, `-g`, `-D`, `-U` and `-std`. Any other flag (`-o`, `-MF`, `-include`, `-I`, `@file`, `-fproc-stat-report=…`) is refused (`E1103`): use `includes`, `defines` and `std`. A source can ask with `__has_include` whether a file outside the project exists; it learns nothing more. A source is C or C++ (`.c`, `.cc`, `.cpp`, `.cxx`): assembly files, and inline assembly with `.incbin`, `.include`, `.macro` or `.rept` (the assembler reads files that the dependency list does not show), are refused (`E1103`).
 
 luna is a static binary and loads no shared objects, so a native module is linked into a program. `luna build` links it. `luna run` builds the project for this machine in `debug` mode, and runs that program. `luna test` does the same for each test file that requires a native module (directly or through a module of `src/`): it builds that file into a program for this machine in `debug` mode, and runs it with the same report, filter, timeout and snapshots. Files that require none run inside luna as always. Only benchmarks (`--bench`) and doctests cannot load a native module (`E1108`). A test file's `require`s are found when the program is built, as `luna build` finds them: a name written as a string. A `package.path` the file changes, or a name it computes, is not followed. These programs are linked one at a time, even with `-j`.
 
@@ -90,7 +90,7 @@ build.native("lib", build.cc({ sources = { "c/glue.c" }, includes = { "c" } }))
 
 ## Give permissions
 
-The script runs in a sandbox. Its own code reads the project and luna's files, and writes only in `build.out`; luna writes what the script asks for (`build.module`, `build.file`, `build.install`) and the editor's copy, never through a link. Anything more is a permission, as in Deno:
+The script runs in a sandbox. Its own code reads the project and the files of luna's installation that a compiler reads (its headers and the runtime's), and writes only in `build.out`; luna writes what the script asks for (`build.module`, `build.file`, `build.install`) and the editor's copy, never through a link. Anything more is a permission, as in Deno:
 
 | Permission | Allows | Flag |
 |---|---|---|
@@ -108,7 +108,7 @@ allow = ["net", "run:docker"]
 
 When the script needs a permission that you did not give and luna runs on a terminal, luna asks. `y` allows that access for this command, `n` refuses it, and `A` allows every access of that kind for this command. Nothing is remembered. Without a terminal, or with `--no-prompt`, the access is refused, and the message names the flag and the `allow` entry that give it (`E1102`).
 
-The sandbox confines the Lua script itself: it reads the project and luna's files, and writing outside `build.out` is refused (`E1103`). A program that you allow to run, luna and the programs the script built included, runs with your rights, outside the sandbox: with `run:luna` the script can run any luna command, such as `luna cc -o /anywhere`. Compiling with `build.cc` needs no permission, and the compiler follows the rules of the script.
+The sandbox confines the Lua script itself: it reads the project and the files of luna's installation that a compiler reads (its headers and the runtime's), and writing outside `build.out` is refused (`E1103`). A program that you allow to run, luna and the programs the script built included, runs with your rights, outside the sandbox: with `run:luna` the script can run any luna command, such as `luna cc -o /anywhere`. Compiling with `build.cc` needs no permission, and the compiler follows the rules of the script.
 
 `allow` in the `Luna.toml` of a project you clone gives its permissions without asking. Read `[build]` and `build.lua` before you run a project that is not yours.
 
@@ -137,7 +137,7 @@ The last run also copies the modules and files to `.luna/build/` in the project.
 
 ## Keep the build reproducible
 
-The same sources give the same binary, from any directory. The generated modules are named `@build/<name>.lua`, and the objects are compiled with luna's prefix maps. The script cannot read the clock or the random numbers: `os.time()` is `SOURCE_DATE_EPOCH`, or 0, and the random numbers are fixed. C sources see the same: `__DATE__`, `__TIME__` and `__TIMESTAMP__` are that date. `tostring` of a table or a function shows a number, not an address; the order of `pairs` over keys that are not strings is not fixed, so do not let it decide what the script generates.
+The same sources give the same binary, from any directory. The generated modules are named `@build/<name>.lua`, and the objects are compiled with luna's prefix maps. The script cannot read the clock or the random numbers: `os.time()` is `SOURCE_DATE_EPOCH`, or 0, and the random numbers are fixed. C sources see the same: `__DATE__`, `__TIME__` and `__TIMESTAMP__` are that date. `tostring` of a table or a function shows a number, not an address; the order of `pairs` over keys that are not strings is not fixed, so do not let it decide what the script generates. `SOURCE_DATE_EPOCH` is a whole number of seconds in digits; anything else is `E1113`.
 
 ## What can go wrong
 

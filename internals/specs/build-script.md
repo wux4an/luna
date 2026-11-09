@@ -118,8 +118,10 @@ not look. So the last run's modules and files are also copied to
 
 The script runs in a Lua state luna builds for it:
 
-- Reads only under the root, luna's prefix and the fetch cache entries it
-  fetched (by hash); its own code writes only under `build.out`. (luna
+- Reads only under the root, `build.out`, luna's `lib/luna` and `lib/clang`
+  (the headers and runtime a compiler reads: decision 35, not the rest of
+  the prefix) and the fetch cache entries it fetched (by hash); its own
+  code writes only under `build.out`. (luna
   writes what the script asks for through `build.module`, `build.file` and
   `build.install`, the fetch cache, and the editor's copy: never through a
   link, decision 31.)
@@ -434,7 +436,9 @@ tests/build/script/        fixtures and end-to-end tests (empty environment)
     the compiler read (the `.d` file, escapes parsed, and the source) must
     pass the read rules, as `fs.read` does, with its links resolved: a
     header, an `#embed` file or a source behind a link that leaves the
-    project is E1102 with the `read:` grant that allows it.
+    project is E1102 with the `read:` grant that allows it. The compiler's
+    assembler reads files too: decision 37 states what `build.cc` refuses
+    of assembly.
 24. The rest of the review (2026-11-09). The request file holds no
     environment (it is 0600 and removed after the run): the command's
     variables the child may need (those granted, `PATH`, all of them when
@@ -506,8 +510,8 @@ tests/build/script/        fixtures and end-to-end tests (empty environment)
     sandbox, which called it, let a read and a write outside through, and
     the same reached `@std.archive` and `@std.http.client` under
     `build.fetch`. The sandbox's own checks also normalise paths
-    themselves (`absolute` in `luna.cmd.build.sandbox`, with the current
-    directory taken before the script runs). `("").dump` was the real
+    themselves (`canonical` in `luna.cmd.build.sandbox`, decision 34, with
+    the current directory taken before the script runs). `("").dump` was the real
     `string.dump` (the script's `string` was a copy, the strings' metatable
     was not): strings now have a private copy of `string` whose `dump`
     refuses, which the script cannot reach.
@@ -571,10 +575,99 @@ tests/build/script/        fixtures and end-to-end tests (empty environment)
     a row reuses the first's directory, and two commands that rerun the
     script at the same moment write the same one: not protected (last
     writer wins). `luna test` keeps the programs of native test files in a
-    directory of its own (`<cache>/test/bin-<pid>`), removed when the run
-    ends or the build of one fails, and by the next run if it was killed;
+    directory of its own (`<cache>/test/bin-<pid>-<random>`), removed when
+    the run ends or the build of one fails, and by a later run once it has
+    been idle for a day (decision 44);
     those programs are linked one at a time (even with `-j`; the
     parallel part of a `luna test` is the files' runs), and the requires of
     such a file are the ones found when it is built (literal names, as
     `luna build` finds them): a `package.path` it changes or a name it
     computes is not followed, as in a binary.
+
+### The third adversarial pass (2026-11-11), decisions 34-44
+
+34. Paths are resolved the way the system resolves them, then checked.
+    `link/..` is the parent of the link's target, not of the link, so the
+    sandbox's `canonical` (`luna.cmd.build.sandbox`) takes nothing out of a
+    path before its links are followed: the longest prefix of the path as
+    written that exists is resolved by `realpath`, and what follows it (it
+    does not exist, so it holds no link) is joined lexically, a `..` there
+    popping the name before it. Every check uses it: reads, listings,
+    globs (the pattern's start, and each result), writes, `require`,
+    `build.input`, the `inputs` of `build.run`, a `file://` fetch, the
+    `cwd` of `build.run`, and the files the compiler read. (`link/../x`
+    read `<project>/x` for the check and `<target of link>/../x` for the
+    system, with any link of the project.) An input is recorded under the
+    resolved name when the path has a `..`.
+35. What the prefix lends. The files of luna's installation that a script
+    reads without asking are `<prefix>/lib/luna` and `<prefix>/lib/clang`
+    (the runtime's headers, the target bundles' and Clang's): not the whole
+    prefix, which in a checkout holds `.env` and the user's other files.
+36. A spec is read once. Every function of `@std.build` takes a plain copy
+    of its table and lists at the entrance (`luna.cmd.build.spec`) and uses
+    only the copy: a table with any metatable (`debug.getmetatable`, so
+    `__metatable` does not hide it) is refused, since it can answer
+    differently each time it is read (`spec.name` was `safe` when checked
+    and `../../victim` when used: `build.executable` wrote an ELF over a
+    file outside and removed it; `build.fetch` read its hash four times and
+    removed a `data` file elsewhere). The items are strings (never
+    `tostring`ed), `build.warn` and `build.fail` write a string or number
+    and the type of anything else, and an error object is not turned into
+    text (it would run the script's `__tostring`).
+37. The assembler reads files the compiler does not list. `.incbin` and
+    `.include` in inline assembly (a source's `__asm__`, or a `.s`/`.S`
+    source) are not in `-MD`, and the object kept the file. `build.cc`
+    takes only `.c`, `.cc`, `.cpp`, `.cxx` and `.C` (E1103), and refuses a
+    source whose preprocessed text has `.incbin`, `.include` or a
+    directive that can spell them (`.macro`, `.altmacro`, `.rept`, `.rep`,
+    `.irp`, `.irpc`) at the start of a statement. The text is searched as
+    text, not as tokens (a reading of the quotes that differs from the
+    compiler's would hide it): escapes are decoded (`"\056incbin"`,
+    `\x2e`, `\u002e`), adjacent literals are joined (`".inc" "bin"`, also
+    over line markers), the case is dropped, and the character before the
+    name may be a blank, a line break, `;`, `:`, `/`, a quote, `(` or `{`;
+    `x.include` and `.include = 1` (a member, an initializer) are not
+    refused. Known limit: a string that holds `.include` after a blank is
+    refused though harmless. Looking at `-S` output was not enough: for
+    file-scope assembly the compiler has already expanded `.incbin` there.
+    The decoding is of the preprocessed text, which is also what the
+    object's cache key holds, so a changed file read by `.incbin` can no
+    longer give a stale object (it cannot be read at all).
+38. `string` is the strings' method table. The script's `string` has the
+    library's functions; a name it adds (`function string.shout(s) … end`)
+    is a method of every string, as in Lua. The names luna's own code calls
+    on strings (`find`, `sub`, `gsub`…) are not replaced for strings: the
+    script may set `string.find`, and only `string.find(…)` changes (decision
+    26). `string.dump` and `("").dump` refuse.
+39. `SOURCE_DATE_EPOCH` is plain digits between 0 and 253402300799 (the end
+    of year 9999); unset or empty is none. Anything else (`nan`, `inf`,
+    `1e30`, `0x10`, `-1`, a fraction, spaces) is E1113 before the script
+    runs (it crashed `compile.lua` and gave odd dates). The number is
+    written without leading zeros in `config` and in the request.
+40. What a message shows of the script is escaped with UTF-8 in mind
+    (`permissions.show`, extends decision 32): the C1 controls
+    (U+0080-U+009F), U+061C, U+200E/F, U+202A-E and U+2066-9 are written
+    `\xNN` byte by byte, and so is any byte that is not valid UTF-8 (a
+    terminal in 8-bit mode obeys a lone 0x9B). A value that is not a
+    string is its type. Used for every script value in a message: paths,
+    sources, defines, programs.
+41. `build.install` copies to a file luna creates (`fs.temp_file` next to
+    the destination: a random name, made only if new), then renames it over
+    the destination: `<dest>.luna-<pid>` was a name a project could plant a
+    link at, and the copy wrote through it. A link at the destination
+    itself is replaced (rename), never written through.
+42. A source named `-x.c` is a file: it is written `./-x.c` for the compiler
+    (the driver does not pass `--` to cc1). The dependency file's target is
+    fixed with `-MT luna-target`, so a colon in the cache's path no longer
+    splits it (the rest of the path was read as a dependency and refused).
+43. `build.input` and the `inputs` of `build.run` are reads: they follow
+    decision 34's rules and raise E1102 when the path is not readable
+    (they hashed any file of the host).
+44. `luna test`'s programs: `<cache>/test/bin-<pid>-<random>`, touched by
+    each program built, removed at the end and, by any later run, when idle
+    for a day. A process id is no proof of life (another process namespace,
+    a reused number), so none is looked up. A program is removed when its
+    file has run, so `--watch` does not accumulate them; `luna test` makes
+    no `build.install` (its build is not in project mode), so nothing of
+    the script is copied next to the programs.
+

@@ -58,7 +58,7 @@ build.native("fast", objects)
 
 Fișierul C exportă `luaopen_fast`, iar programul apelează `require("fast")`. Un program care nu cere modulul nu îl conține. Obiectele sunt păstrate în cache după ce citește compilatorul, deci a doua rulare nu compilează nimic.
 
-Compilatorul urmează regulile scriptului. Scrie doar în cache-ul lui luna, iar un fișier pe care îl citește (un header, un fișier de `#embed`, o sursă) în afara proiectului cere `read:<cale>` (`E1102`). `flags` primește doar flaguri care nu pot numi un fișier: avertismente (`-W<nume>`), optimizare (`-O`), opțiuni de generare a codului din `-f` (`-fPIC`, `-fvisibility=hidden`, `-fno-strict-aliasing`…), `-m`, `-g`, `-D`, `-U` și `-std`. Orice alt flag (`-o`, `-MF`, `-include`, `-I`, `@fișier`, `-fproc-stat-report=…`) este refuzat (`E1103`): folosește `includes`, `defines` și `std`. O sursă poate întreba cu `__has_include` dacă există un fișier în afara proiectului; nu află nimic mai mult.
+Compilatorul urmează regulile scriptului. Scrie doar în cache-ul lui luna, iar un fișier pe care îl citește (un header, un fișier de `#embed`, o sursă) în afara proiectului cere `read:<cale>` (`E1102`). `flags` primește doar flaguri care nu pot numi un fișier: avertismente (`-W<nume>`), optimizare (`-O`), opțiuni de generare a codului din `-f` (`-fPIC`, `-fvisibility=hidden`, `-fno-strict-aliasing`…), `-m`, `-g`, `-D`, `-U` și `-std`. Orice alt flag (`-o`, `-MF`, `-include`, `-I`, `@fișier`, `-fproc-stat-report=…`) este refuzat (`E1103`): folosește `includes`, `defines` și `std`. O sursă poate întreba cu `__has_include` dacă există un fișier în afara proiectului; nu află nimic mai mult. O sursă este C sau C++ (`.c`, `.cc`, `.cpp`, `.cxx`): fișierele assembly, și assembly-ul inline cu `.incbin`, `.include`, `.macro` sau `.rept` (assembler-ul citește fișiere pe care lista de dependențe nu le arată), sunt refuzate (`E1103`).
 
 luna este un binar static și nu încarcă obiecte partajate, deci un modul nativ este legat într-un program. `luna build` îl leagă. `luna run` compilează proiectul pentru această mașină în modul `debug` și rulează acel program. `luna test` face la fel pentru fiecare fișier de test care cere un modul nativ (direct sau printr-un modul din `src/`): compilează fișierul într-un program pentru această mașină în modul `debug` și îl rulează cu același raport, filtru, limită de timp și snapshot-uri. Fișierele care nu cer niciunul rulează în interiorul lui luna ca întotdeauna. Doar benchmark-urile (`--bench`) și doctest-urile nu pot încărca un modul nativ (`E1108`). `require`-urile unui fișier de test se caută când se construiește programul, așa cum le caută `luna build`: un nume scris ca șir. Un `package.path` pe care îl schimbă fișierul, sau un nume pe care îl calculează, nu este urmat. Aceste programe se leagă unul câte unul, chiar și cu `-j`.
 
@@ -90,7 +90,7 @@ build.native("lib", build.cc({ sources = { "c/glue.c" }, includes = { "c" } }))
 
 ## Dă permisiuni
 
-Scriptul rulează într-un sandbox. Codul lui citește fișierele proiectului și ale lui luna, și scrie doar în `build.out`; luna scrie ce cere scriptul (`build.module`, `build.file`, `build.install`) și copia editorului, niciodată printr-o legătură. Orice altceva este o permisiune, ca în Deno:
+Scriptul rulează într-un sandbox. Codul lui citește fișierele proiectului și pe cele din instalarea lui luna pe care le citește un compilator (headerele lui și ale runtime-ului), și scrie doar în `build.out`; luna scrie ce cere scriptul (`build.module`, `build.file`, `build.install`) și copia editorului, niciodată printr-o legătură. Orice altceva este o permisiune, ca în Deno:
 
 | Permisiune | Permite | Opțiune |
 |---|---|---|
@@ -108,7 +108,7 @@ allow = ["net", "run:docker"]
 
 Când scriptul are nevoie de o permisiune pe care nu ai dat-o și luna rulează într-un terminal, luna întreabă. `y` permite acel acces pentru această comandă, `n` îl refuză, iar `A` permite toate accesele de acel fel pentru această comandă. Nimic nu se reține. Fără terminal, sau cu `--no-prompt`, accesul este refuzat, iar mesajul numește opțiunea și intrarea din `allow` care îl dau (`E1102`).
 
-Sandbox-ul închide scriptul Lua însuși: citește fișierele proiectului și ale lui luna, iar scrierea în afara `build.out` este refuzată (`E1103`). Un program pe care îl permiți să ruleze, luna și programele compilate de script incluse, rulează cu drepturile tale, în afara sandbox-ului: cu `run:luna` scriptul poate rula orice comandă luna, ca `luna cc -o /oriunde`. Compilarea cu `build.cc` nu cere permisiune, iar compilatorul urmează regulile scriptului.
+Sandbox-ul închide scriptul Lua însuși: citește fișierele proiectului și pe cele din instalarea lui luna pe care le citește un compilator (headerele lui și ale runtime-ului), iar scrierea în afara `build.out` este refuzată (`E1103`). Un program pe care îl permiți să ruleze, luna și programele compilate de script incluse, rulează cu drepturile tale, în afara sandbox-ului: cu `run:luna` scriptul poate rula orice comandă luna, ca `luna cc -o /oriunde`. Compilarea cu `build.cc` nu cere permisiune, iar compilatorul urmează regulile scriptului.
 
 `allow` din `Luna.toml` al unui proiect clonat dă acele permisiuni fără să întrebe. Citește `[build]` și `build.lua` înainte să rulezi un proiect care nu e al tău.
 
@@ -137,7 +137,7 @@ Ultima rulare copiază și modulele și fișierele în `.luna/build/` din proiec
 
 ## Păstrează compilarea reproductibilă
 
-Aceleași surse dau același binar, din orice director. Modulele generate se numesc `@build/<nume>.lua`, iar obiectele sunt compilate cu prefix map-urile lui luna. Scriptul nu poate citi ceasul sau numerele aleatoare: `os.time()` este `SOURCE_DATE_EPOCH`, sau 0, iar numerele aleatoare sunt fixe. Sursele C văd același lucru: `__DATE__`, `__TIME__` și `__TIMESTAMP__` sunt acea dată. `tostring` al unui tabel sau al unei funcții arată un număr, nu o adresă; ordinea `pairs` peste chei care nu sunt șiruri nu este fixă, deci nu o lăsa să decidă ce generează scriptul.
+Aceleași surse dau același binar, din orice director. Modulele generate se numesc `@build/<nume>.lua`, iar obiectele sunt compilate cu prefix map-urile lui luna. Scriptul nu poate citi ceasul sau numerele aleatoare: `os.time()` este `SOURCE_DATE_EPOCH`, sau 0, iar numerele aleatoare sunt fixe. Sursele C văd același lucru: `__DATE__`, `__TIME__` și `__TIMESTAMP__` sunt acea dată. `tostring` al unui tabel sau al unei funcții arată un număr, nu o adresă; ordinea `pairs` peste chei care nu sunt șiruri nu este fixă, deci nu o lăsa să decidă ce generează scriptul. `SOURCE_DATE_EPOCH` este un număr întreg de secunde în cifre; orice altceva este `E1113`.
 
 ## Ce poate merge prost
 
