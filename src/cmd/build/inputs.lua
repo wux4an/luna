@@ -7,7 +7,7 @@ local internal = require("luna.internal")
 
 local inputs = {}
 
-inputs.KINDS = { "file", "kind", "list", "glob", "env" }
+inputs.KINDS = { "file", "kind", "list", "glob", "env", "perm" }
 
 local function hash(text)
   return internal.sha256(text)
@@ -18,13 +18,19 @@ end
 ---  - `kind`: what a path is, `file`, `dir` or `-` (it does not exist);
 ---  - `list`: the names in a directory (`-`: it cannot be listed);
 ---  - `glob`: the paths a pattern matches, relative to `root`;
----  - `env`: an environment variable's value (`-`: unset).
+---  - `env`: an environment variable's value (`-`: unset);
+---  - `perm`: whether an access (`kind` or `kind:value`) is granted by
+---    `[build] allow` and the flags, `allowed` or `denied`. The child records
+---    what it decided, a prompt's answer included, so a refusal that is
+---    granted later, and an access a prompt allowed that is no longer granted,
+---    both rerun the script.
 ---@param kind string
 ---@param key string a path (absolute), a pattern or a variable name
 ---@param root string the project's root
 ---@param env? table<string, string> the variables, for `env`
+---@param grants? table the grants of the command, for `perm`
 ---@return string
-function inputs.digest(kind, key, root, env)
+function inputs.digest(kind, key, root, env, grants)
   if kind == "file" then
     local content = fs.is_file(key) and fs.read(key)
     return content and hash(content) or "-"
@@ -44,6 +50,10 @@ function inputs.digest(kind, key, root, env)
   elseif kind == "env" then
     local value = env and env[key]
     return value ~= nil and hash("v" .. value) or "-"
+  elseif kind == "perm" then
+    local access, value = key:match("^(%a+):(.*)$")
+    local granted = require("luna.cmd.build.permissions").granted(grants or {}, access or key, value)
+    return granted and "allowed" or "denied"
   end
   error("unknown kind of input: " .. tostring(kind), 2)
 end

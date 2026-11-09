@@ -84,15 +84,15 @@ local function new_host(request)
   local recorded = {}
   host.where = where
 
-  function host.record(kind, key)
+  function host.record(kind, key, digest)
     local id = kind .. "\0" .. key
     if recorded[id] then return end
     recorded[id] = true
-    run.inputs[#run.inputs + 1] = { kind, key, inputs.digest(kind, key, request.root, request.env) }
+    run.inputs[#run.inputs + 1] = { kind, key, digest or inputs.digest(kind, key, request.root, request.env) }
   end
 
   host.grants = request.grants
-  host.permissions = require("luna.cmd.build.permissions").new(request, where)
+  host.permissions = require("luna.cmd.build.permissions").new(request, where, host.record)
 
   function host.env(name)
     if type(name) ~= "string" then error(("%s: %s"):format(where(), t("an environment variable's name is a string")), 0) end
