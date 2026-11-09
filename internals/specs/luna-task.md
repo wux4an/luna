@@ -1,6 +1,6 @@
 # Spec: `luna task`
 
-Status: **approved** (2026-11-09), not implemented. Roadmap: item 4.1 of `tasks/roadmap.md`.
+Status: **implemented** (2026-11-09). Plan and tasks: `tasks/archive/task/`. Roadmap: item 4.1 of `tasks/roadmap.md`.
 
 ## Objective
 
