@@ -3,6 +3,7 @@
 -- exist), its own `require`, an `@std.fs` and an `io` that stay inside the
 -- project and record what they read. Used by luna.cmd.build.child.
 local fs = require("@std.fs")
+local permissions = require("luna.cmd.build.permissions")
 local t = require("luna.cmd.lib.i18n")
 
 local sandbox = {}
@@ -71,7 +72,7 @@ end
 
 ---The world of one build script's run.
 ---@param request table the driver's request (root, script, out, env…)
----@param host {record: fun(kind: string, key: string), where: fun(): string}
+---@param host {record: fun(kind: string, key: string), where: fun(): string, permissions: table, grants: table}
 ---@param build table the real @std.build, for the script's own chunk
 ---@return {environment: fun(is_script: boolean): table}
 function sandbox.new(request, host, build)
@@ -130,8 +131,10 @@ function sandbox.new(request, host, build)
     return path ~= out and inside(path, out)
   end
 
-  local function read_message(path)
-    return t("reading {path} is not allowed: build.lua reads the project and luna's files (E1102)", { path = path })
+  -- Inside the project and luna's files, or granted (and asked for).
+  local function read_check(path, api)
+    if can_read(path) then return true end
+    return host.permissions.check("read", path, api)
   end
 
   local function write_message(path)
@@ -146,7 +149,8 @@ function sandbox.new(request, host, build)
     wrapped_fs[name] = function(path, ...)
       if type(path) ~= "string" then return fs[name](path, ...) end
       local real = canonical(path)
-      if not can_read(real) then return nil, read_message(real), "permission" end
+      local allowed, message = read_check(real, "fs." .. name .. "()")
+      if not allowed then return nil, message, "permission" end
       host.record(kind, assert(fs.absolute(path)))
       return fs[name](path, ...)
     end
@@ -161,14 +165,17 @@ function sandbox.new(request, host, build)
     end
     local start = (pattern:sub(1, 1) == "/" and "/" or "") .. table.concat(base, "/")
     local real = canonical(start == "" and "." or start)
-    if not can_read(real) then return nil, read_message(real), "permission" end
+    local allowed, message = read_check(real, "fs.glob()")
+    if not allowed then return nil, message, "permission" end
     host.record("glob", pattern)
-    local paths, message, code = fs.glob(pattern, ...)
-    if not paths then return nil, message, code end
-    -- What a link leads out to is not listed.
+    local paths, glob_message, code = fs.glob(pattern, ...)
+    if not paths then return nil, glob_message, code end
+    -- What a link leads out to is not listed (unless it is granted).
     local kept = {}
     for _, path in ipairs(paths) do
-      if can_read(canonical(path)) then kept[#kept + 1] = path end
+      if permissions.granted(host.grants, "read", canonical(path)) or can_read(canonical(path)) then
+        kept[#kept + 1] = path
+      end
     end
     return kept
   end
@@ -223,7 +230,8 @@ function sandbox.new(request, host, build)
     if type(mode) == "string" and mode:find("[wa+]") then
       if not can_write(real) then return nil, write_message(real), 13 end
     else
-      if not can_read(real) then return nil, read_message(real), 13 end
+      local allowed, message = read_check(real, "io.open()")
+      if not allowed then return nil, message, 13 end
       host.record("file", assert(fs.absolute(path)))
     end
     return real_io.open(path, mode)

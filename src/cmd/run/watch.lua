@@ -44,6 +44,7 @@ return function(options)
 
   local cmd = { internal.self_exe(), "run" }
   if options.lint == false then cmd[#cmd + 1] = "--no-lint" end
+  for _, word in ipairs(options.permission_words or {}) do cmd[#cmd + 1] = word end
   for _, arg in ipairs(rest) do
     cmd[#cmd + 1] = arg
   end

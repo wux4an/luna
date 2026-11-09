@@ -479,8 +479,23 @@ return {
   "{name} n'est pas disponible dans build.lua, qui tourne en bac à sable",
   ["use build.env(name)"] = "utilisez build.env(nom)",
   ["bytecode cannot be loaded in build.lua"] = "build.lua ne peut pas charger de bytecode",
-  ["reading {path} is not allowed: build.lua reads the project and luna's files (E1102)"] =
-  "lire {path} n'est pas permis : build.lua lit le projet et les fichiers de luna (E1102)",
   ["writing {path} is not allowed: build.lua writes only under build.out, {out} (E1103)"] =
   "écrire {path} n'est pas permis : build.lua n'écrit que dans build.out, {out} (E1103)",
+  ["let build.lua download (build.fetch)"] = "laisse build.lua télécharger (build.fetch)",
+  ["programs build.lua may run; bare: any"] = "programmes permis ; sans valeur : tous",
+  ["variables build.lua may read; bare: any"] = "variables permises ; sans valeur : toutes",
+  ["paths build.lua may read; bare: any"] = "chemins permis ; sans valeur : tous",
+  ["give build.lua every permission"] = "accorde toutes les permissions",
+  ["never ask for a permission: refuse it"] = "ne demande aucune permission : refuse",
+  ["{script} requests {kind} access to \"{target}\"."] = "{script} demande l'accès {kind} à \"{target}\".",
+  ["{script} requests {kind} access."] = "{script} demande l'accès {kind}.",
+  ["Requested by `{api}` at {where}."] = "Demandé par `{api}` à {where}.",
+  ["Learn more at: luna --explain E1102"] = "En savoir plus : luna --explain E1102",
+  ["Run again with {flag} to bypass this prompt."] = "Relancez avec {flag} pour éviter cette question.",
+  ["Allow? [y/n/A] (y = yes, allow; n = no, deny; A = allow all {kind} permissions) > "] =
+  "Autoriser ? [y/n/A] (y = oui ; n = non, refuser ; A = autoriser toutes les permissions {kind}) > ",
+  ["Unrecognized answer: type y, n or A."] = "Réponse non reconnue : tapez y, n ou A.",
+  ["{api} needs {kind} access{target} (E1102): pass {flag}, or add \"{entry}\" to allow in [build] of Luna.toml"] =
+  "{api} demande l'accès {kind}{target} (E1102) : passez {flag}, ou ajoutez \"{entry}\" à allow dans [build] de Luna.toml",
+  [" to {target}"] = " à {target}",
 }

@@ -1,5 +1,6 @@
 -- The permissions of a build script (internals/specs/build-script.md,
 -- Deno's model): `net`, `run:<name>`, `env:<NAME>` and `read:<absolute path>`.
+local fs = require("@std.fs")
 local t = require("luna.cmd.lib.i18n")
 
 local permissions = {}
@@ -30,6 +31,188 @@ function permissions.parse(text)
     return { kind = "read", value = value }
   end
   return nil, t("not a permission: use net, run:<name>, env:<NAME> or read:<path>")
+end
+
+-- The kinds whose flag takes names (`--allow-run=docker,git`), and the flag that all of a kind is.
+local LISTED = { run = "allow_run", env = "allow_env", read = "allow_read" }
+
+---The flags of luna build, luna run and luna test that give permissions.
+---@return table flags cli flags, to be added to a command's
+function permissions.flags()
+  local cli = require("@std.cli")
+  return {
+    allow_net = cli.flag("--allow-net", t("let build.lua download (build.fetch)")),
+    allow_run = cli.string("--allow-run", t("programs build.lua may run; bare: any"),
+      { placeholder = "a,b" }),
+    allow_env = cli.string("--allow-env", t("variables build.lua may read; bare: any"),
+      { placeholder = "a,b" }),
+    allow_read = cli.string("--allow-read", t("paths build.lua may read; bare: any"),
+      { placeholder = "a,b" }),
+    allow_all = cli.flag("-A, --allow-all", t("give build.lua every permission")),
+    no_prompt = cli.flag("--no-prompt", t("never ask for a permission: refuse it")),
+  }
+end
+
+---`--allow-run`, `--allow-env` and `--allow-read` without a value mean all of
+---them, as in Deno: written as `--allow-x=*`, which the flags take. Only
+---the words from `first` up to `--` change.
+---@param argv string[]
+---@param first integer
+---@return string[]
+function permissions.expand(argv, first)
+  local result, dashes = {}, false
+  for i, word in ipairs(argv) do
+    if word == "--" then dashes = true end
+    local kind = word:match("^%-%-allow%-(%a+)$")
+    if i >= first and not dashes and kind and LISTED[kind] then word = word .. "=*" end
+    result[i] = word
+  end
+  return result
+end
+
+---The flag a word is, for a command that reads its own flags (`luna run`):
+---the field of the flags table and its value, or nil.
+---@param word string
+---@return string? field
+---@return any value
+function permissions.parse_word(word)
+  if word == "--allow-net" then return "allow_net", true end
+  if word == "-A" or word == "--allow-all" then return "allow_all", true end
+  if word == "--no-prompt" then return "no_prompt", true end
+  local kind, value = word:match("^%-%-allow%-(%a+)=(.*)$")
+  if not kind then kind = word:match("^%-%-allow%-(%a+)$") end
+  if kind and LISTED[kind] then return LISTED[kind], value or "*" end
+  return nil
+end
+
+-- "a,b" -> into plus {"a", "b"}; a "*" anywhere -> true
+local function names(values, into)
+  for _, text in ipairs(values) do
+    for name in text:gmatch("[^,]+") do
+      if name == "*" then return true end
+      into[#into + 1] = name
+    end
+  end
+  return into
+end
+
+---What `[build] allow` and the flags give together.
+---@param allow string[] the entries of `[build] allow`
+---@param flags table the flags (see `flags`; lists are lists of strings)
+---@return table grants `{all, net, run, env, read, no_prompt?}`; `run`, `env` and `read`: `true` or a list
+function permissions.grants(allow, flags)
+  local grants = { all = flags.allow_all == true, net = flags.allow_net == true, run = {}, env = {}, read = {} }
+  if flags.no_prompt then grants.no_prompt = true end
+  for _, text in ipairs(allow) do
+    local permission = permissions.parse(text)
+    if permission and permission.kind == "net" then
+      grants.net = true
+    elseif permission then
+      table.insert(grants[permission.kind], permission.value)
+    end
+  end
+  for kind, field in pairs(LISTED) do
+    local given = flags[field]
+    if type(given) == "string" then given = { given } end
+    if given and #given > 0 then
+      local list = names(given, grants[kind])
+      if list == true then
+        grants[kind] = true
+      elseif kind == "read" then
+        for i, path in ipairs(list) do list[i] = fs.absolute(path) or path end
+      end
+    end
+  end
+  return grants
+end
+
+---Whether the grants allow an access.
+---@param grants table
+---@param kind string net, run, env or read
+---@param value? string a program, a variable or an absolute path
+---@return boolean
+function permissions.granted(grants, kind, value)
+  if grants.all then return true end
+  if kind == "net" then return grants.net == true end
+  local list = grants[kind]
+  if list == true then return true end
+  for _, item in ipairs(list or {}) do
+    if item == value then return true end
+    if kind == "read" and value and value:sub(1, #item + 1) == (item == "/" and "/" or item .. "/") then return true end
+  end
+  return false
+end
+
+---The flag and the `[build] allow` entry that grant an access.
+---@param kind string
+---@param value? string
+---@return string flag
+---@return string entry
+function permissions.hint(kind, value)
+  if kind == "net" or not value then return "--allow-" .. kind, kind end
+  return ("--allow-%s=%s"):format(kind, value), ("%s:%s"):format(kind, value)
+end
+
+---The checker of one run, in the child: what is granted is allowed, the
+---rest is asked on a terminal, or refused. Nothing outlives the process.
+---@param request {grants: table, script: string}
+---@param where fun(): string where the script is, as `build.lua:12`
+---@return {check: fun(kind: string, value: string?, api: string): boolean?, string?}
+function permissions.new(request, where)
+  local self = {}
+  local everything, decided = {}, {}
+  local interactive
+
+  local function ask(kind, value, api)
+    local flag = permissions.hint(kind)
+    local about = value and t('{script} requests {kind} access to "{target}".',
+        { script = request.script, kind = kind, target = value })
+      or t("{script} requests {kind} access.", { script = request.script, kind = kind })
+    io.stderr:write("┏ ⚠️  ", about, "\n",
+      "┠─ ", t("Requested by `{api}` at {where}.", { api = api, where = where() }), "\n",
+      "┠─ ", t("Learn more at: luna --explain E1102"), "\n",
+      "┠─ ", t("Run again with {flag} to bypass this prompt.", { flag = flag }), "\n")
+    for _ = 1, 5 do
+      io.stderr:write("┗ ", t("Allow? [y/n/A] (y = yes, allow; n = no, deny; A = allow all {kind} permissions) > ",
+        { kind = kind }))
+      io.stderr:flush()
+      local line = io.stdin:read("*l")
+      if not line then return false end
+      line = line:gsub("^%s+", ""):gsub("%s+$", "")
+      if line == "y" or line == "Y" or line == "yes" then return true end
+      if line == "n" or line == "N" or line == "no" then return false end
+      if line == "A" then
+        everything[kind] = true
+        return true
+      end
+      io.stderr:write(t("Unrecognized answer: type y, n or A."), "\n")
+    end
+    return false
+  end
+
+  function self.check(kind, value, api)
+    if permissions.granted(request.grants, kind, value) or everything[kind] then return true end
+    local key = kind .. "\0" .. tostring(value)
+    if decided[key] == nil then
+      if interactive == nil then
+        local tty = require("@std.tty")
+        interactive = not request.grants.no_prompt and tty.is_terminal(io.stdin) and tty.is_terminal(io.stderr)
+      end
+      decided[key] = interactive and ask(kind, value, api) or false
+    end
+    if decided[key] then return true end
+    local flag, entry = permissions.hint(kind, value)
+    return nil,
+      t('{api} needs {kind} access{target} (E1102): pass {flag}, or add "{entry}" to allow in [build] of Luna.toml', {
+        api = api,
+        kind = kind,
+        target = value and t(" to {target}", { target = value }) or "",
+        flag = flag,
+        entry = entry,
+      })
+  end
+
+  return self
 end
 
 return permissions

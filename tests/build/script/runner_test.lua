@@ -6,6 +6,8 @@ local helpers = require("helpers")
 
 local luna, project = helpers.luna, helpers.project
 
+test.after_all(helpers.clean)
+
 local INFO = [[
 local build = require("@std.build")
 print(("target=%s host=%s mode=%s root=%s"):format(build.target.os .. "/" .. build.target.arch,

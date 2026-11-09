@@ -478,8 +478,23 @@ return {
   "{name} non è disponibile in build.lua, che gira in una sandbox",
   ["use build.env(name)"] = "usa build.env(nome)",
   ["bytecode cannot be loaded in build.lua"] = "build.lua non può caricare bytecode",
-  ["reading {path} is not allowed: build.lua reads the project and luna's files (E1102)"] =
-  "non è permesso leggere {path}: build.lua legge il progetto e i file di luna (E1102)",
   ["writing {path} is not allowed: build.lua writes only under build.out, {out} (E1103)"] =
   "non è permesso scrivere {path}: build.lua scrive solo in build.out, {out} (E1103)",
+  ["let build.lua download (build.fetch)"] = "lascia che build.lua scarichi (build.fetch)",
+  ["programs build.lua may run; bare: any"] = "programmi consentiti; senza valore: tutti",
+  ["variables build.lua may read; bare: any"] = "variabili consentite; senza valore: tutte",
+  ["paths build.lua may read; bare: any"] = "percorsi consentiti; senza valore: tutti",
+  ["give build.lua every permission"] = "dà a build.lua tutti i permessi",
+  ["never ask for a permission: refuse it"] = "non chiede permessi: rifiuta",
+  ["{script} requests {kind} access to \"{target}\"."] = "{script} chiede accesso {kind} a \"{target}\".",
+  ["{script} requests {kind} access."] = "{script} chiede accesso {kind}.",
+  ["Requested by `{api}` at {where}."] = "Richiesto da `{api}` in {where}.",
+  ["Learn more at: luna --explain E1102"] = "Per saperne di più: luna --explain E1102",
+  ["Run again with {flag} to bypass this prompt."] = "Riesegui con {flag} per evitare questa domanda.",
+  ["Allow? [y/n/A] (y = yes, allow; n = no, deny; A = allow all {kind} permissions) > "] =
+  "Consentire? [y/n/A] (y = sì; n = no, negare; A = consentire tutti i permessi {kind}) > ",
+  ["Unrecognized answer: type y, n or A."] = "Risposta non valida: scrivi y, n o A.",
+  ["{api} needs {kind} access{target} (E1102): pass {flag}, or add \"{entry}\" to allow in [build] of Luna.toml"] =
+  "{api} richiede accesso {kind}{target} (E1102): passa {flag}, o aggiungi \"{entry}\" ad allow in [build] di Luna.toml",
+  [" to {target}"] = " a {target}",
 }

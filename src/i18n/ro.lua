@@ -473,8 +473,23 @@ return {
   "{name} nu este disponibil în build.lua, care rulează într-un sandbox",
   ["use build.env(name)"] = "cu build.env(nume)",
   ["bytecode cannot be loaded in build.lua"] = "build.lua nu poate încărca bytecode",
-  ["reading {path} is not allowed: build.lua reads the project and luna's files (E1102)"] =
-  "citirea {path} nu e permisă: build.lua citește proiectul și fișierele luna (E1102)",
   ["writing {path} is not allowed: build.lua writes only under build.out, {out} (E1103)"] =
   "scrierea {path} nu e permisă: build.lua scrie doar în build.out, {out} (E1103)",
+  ["let build.lua download (build.fetch)"] = "lasă build.lua să descarce (build.fetch)",
+  ["programs build.lua may run; bare: any"] = "programe permise; fără valoare: toate",
+  ["variables build.lua may read; bare: any"] = "variabile permise; fără valoare: toate",
+  ["paths build.lua may read; bare: any"] = "căi permise; fără valoare: toate",
+  ["give build.lua every permission"] = "dă build.lua toate permisiunile",
+  ["never ask for a permission: refuse it"] = "nu cere permisiuni: le refuză",
+  ["{script} requests {kind} access to \"{target}\"."] = "{script} cere acces {kind} la \"{target}\".",
+  ["{script} requests {kind} access."] = "{script} cere acces {kind}.",
+  ["Requested by `{api}` at {where}."] = "Cerut de `{api}` la {where}.",
+  ["Learn more at: luna --explain E1102"] = "Mai multe: luna --explain E1102",
+  ["Run again with {flag} to bypass this prompt."] = "Rulează din nou cu {flag} ca să nu mai întrebe.",
+  ["Allow? [y/n/A] (y = yes, allow; n = no, deny; A = allow all {kind} permissions) > "] =
+  "Permiți? [y/n/A] (y = da; n = nu, refuză; A = permite toate permisiunile {kind}) > ",
+  ["Unrecognized answer: type y, n or A."] = "Răspuns necunoscut: scrie y, n sau A.",
+  ["{api} needs {kind} access{target} (E1102): pass {flag}, or add \"{entry}\" to allow in [build] of Luna.toml"] =
+  "{api} cere acces {kind}{target} (E1102): dă {flag}, sau adaugă \"{entry}\" la allow în [build] din Luna.toml",
+  [" to {target}"] = " la {target}",
 }

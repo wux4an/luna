@@ -40,6 +40,11 @@ function app:run(argv)
   if key and (#argv == (argv[1] == "--explain" and 2 or 1)) then
     return explain(key, io.stdout, io.stderr)
   end
+  -- build.lua's permission flags: a bare `--allow-run`, `--allow-env` or
+  -- `--allow-read` means all (luna.cmd.build.permissions).
+  if argv[1] == "build" or argv[1] == "test" then
+    argv = require("luna.cmd.build.permissions").expand(argv, 2)
+  end
   return run(self, argv)
 end
 

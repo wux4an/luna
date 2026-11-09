@@ -6,6 +6,8 @@ local helpers = require("helpers")
 
 local luna, project = helpers.luna, helpers.project
 
+test.after_all(helpers.clean)
+
 -- Runs `code` as the script of a project, after a line that makes `build`.
 local function script(code, files, vars)
   files = files or {}
