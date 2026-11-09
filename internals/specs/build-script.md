@@ -326,3 +326,32 @@ tests/build/script/        fixtures and end-to-end tests (empty environment)
     allowed (or a flag, since removed) that is no longer granted. A denied
     access that stays denied is reused (a prompt's `n` is not asked again
     until something else reruns the script) (2026-11-09).
+17. C from the script (S6). `build.cc` runs `luna cc` or `luna c++` (by the
+    source's extension) as child processes of the script's process, in the
+    root, for the target or, with `host = true`, the host; luna adds the
+    target's flags, the mode's, `-fdebug-compilation-dir=.`,
+    `-ffile-prefix-map` for luna's prefix and the root, and `-I` of Lua's
+    headers. Each source is first preprocessed (`-E -MD`): the cache key is
+    the preprocessed text plus the command, luna and the bundle
+    (`<cache>/build-cc/<key>.o`), and the source and every header the
+    dependency file names under the root are inputs of the script. Objects
+    are strings (paths) that only `archive`, `native` and `executable`
+    accept, and only the ones this script built. `archive` is `luna ar
+    rcsD`; `executable` links with luna's linker as `luna build` does,
+    `c++` when an object came from C++. A C step that fails is E1106
+    (`build-c-failed`), a native module name used twice (or the name of a
+    generated module) is E1107 (`build-name-twice`).
+18. A native module is a name and objects in the results. `luna build`
+    links the objects of the ones the program requires (found by
+    `resolve.program` as it finds a generated module, before the search
+    path) and registers `luaopen_<name>` in main.c's natives table, as
+    @std's; the others never reach the link. `luna run` of a project whose
+    script made natives builds the project for the host in debug (the
+    same pipeline, reusing the script's results; runtime and objects are
+    cached, only the link is redone) into the script's cache directory and
+    runs that program with the arguments. `luna test` runs each file inside
+    luna, which is static and loads no shared object: a test that requires
+    a native module gets E1108 (`build-native-not-loadable`) with the
+    reason, and tests that do not require one run as always. Testing a
+    native module is done through `luna run` or a built program, or through
+    a Lua wrapper made by `build.module` (2026-11-09).

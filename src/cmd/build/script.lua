@@ -62,7 +62,11 @@ end
 -- in `luna run` and clash in a binary: refused, whichever finds it.
 local function check_clashes(project, run)
   local entry = project.root .. "/" .. project.build.entry
-  for _, module in ipairs(run.modules) do
+  local names = {}
+  for _, module in ipairs(run.modules) do names[#names + 1] = module.name end
+  for _, native in ipairs(run.natives or {}) do names[#names + 1] = native.name end
+  for _, name in ipairs(names) do
+    local module = { name = name }
     local relative = module.name:gsub("%.", "/")
     for _, template in ipairs(require("luna.cmd.build.resolve").templates(entry)) do
       local file = template:gsub("%?", relative)
@@ -113,6 +117,11 @@ function script.current(run, context)
   for _, path in ipairs(run.file_paths or {}) do
     if not fs.is_file(run.files .. "/" .. path) then return false, path end
   end
+  for _, native in ipairs(run.natives or {}) do
+    for _, object in ipairs(native.objects) do
+      if not fs.is_file(object) then return false, object end
+    end
+  end
   for _, input in ipairs(run.inputs or {}) do
     if inputs.digest(input[1], input[2], context.root, context.env, context.grants) ~= input[3] then
       return false, input[1] .. ": " .. input[2]
@@ -148,6 +157,7 @@ function script.run(project, options)
     prefix = internal.prefix(),
     script = path:sub(#project.root + 2),
     out = dir .. "/out",
+    cache = cache,
     results = dir .. "/results.lua",
     target = platform(options.target.triple),
     host = platform(internal.host_triple()),

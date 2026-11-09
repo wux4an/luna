@@ -12,8 +12,8 @@
   - Verify: one escape test per refusal (each with its code); two runs give the same results
 - [x] **S5: permissions** — allow, --allow-*, -A, --no-prompt, the Deno prompt, refusal without a terminal
   - Verify: flags and allow end to end; the prompt on a real pty (y, n, A, EOF); refusal in a pipe
-- [ ] Checkpoint A: the user tries it (stop here)
-- [ ] **S6: cc, archive, native, executable** — luna's compiler, reproducible flags, host = true
+- [x] Checkpoint A: the user tries it (stop here)
+- [x] **S6: cc, archive, native, executable** — luna's compiler, reproducible flags, host = true
   - Verify: a native module from C in run/test/binary; an executable that runs
 - [ ] **S7: run, fetch, install, entry = false** — built tools, luna, run:<name>; sha256 checked; install to dist/
   - Verify: fetch with a good and a bad hash (file URL); a granted and a refused program

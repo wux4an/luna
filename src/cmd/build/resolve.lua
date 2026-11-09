@@ -45,12 +45,14 @@ end
 
 -- entry: path of the entry .lua; generated: the modules build.lua made
 -- ({name = file}, luna.cmd.build.script), found before the search path as
--- `luna run` finds them (chunkname @build/<name>.lua).
+-- `luna run` finds them (chunkname @build/<name>.lua); natives: the native
+-- modules it declared ({name = {name, objects, cxx}}), linked when required.
 -- -> {entry = {path, chunkname, bytecode},
 --     modules = {{name, path, chunkname, bytecode}, ...},  -- DFS, in require order;
 --                                                          -- @std ones have no path
 --     natives = {"json", "fs.native", "crypto.native.tls", ...},  -- native @std modules, cores of mixed
 --                                            -- ones used, in require order
+--     build_natives = {{name, objects, cxx}, ...},  -- build.lua's native modules the program requires
 --     embeds = {{chunkname, file, dir, line, kind, patterns}, ...},  -- @std.embed declarations
 --     root = <absolute path>,  -- project root, or the entry's directory
 --     warnings = {"file:line: ...", ...}}
@@ -58,8 +60,9 @@ end
 -- diagnostics name files as they were given.
 --    | nil, error, code (internals/specs/luna-lint.md: E01xx for a syntax error,
 --      E03xx for modules, E0505 for an @std.embed declaration)
-function resolve.program(entry, generated)
+function resolve.program(entry, generated, natives)
   generated = generated or {}
+  natives = natives or {}
   local source = fs.read(entry)
   if not source then
     return nil, t("cannot read {path}", { path = entry }), "E0306"
@@ -70,7 +73,7 @@ function resolve.program(entry, generated)
   local entry_dir = entry_path:match("^(.*)/[^/]*$")
   entry_dir = entry_dir == "" and "/" or entry_dir
   local root = internal.find_root(entry_dir) or entry_dir
-  local program = { modules = {}, natives = {}, embeds = {}, warnings = {}, root = root }
+  local program = { modules = {}, natives = {}, build_natives = {}, embeds = {}, warnings = {}, root = root }
 
   local function chunkname_of(file)
     local absolute = fs.realpath(file) or file
@@ -191,6 +194,10 @@ function resolve.program(entry, generated)
     end
 
     seen[name] = true
+    if natives[name] then
+      program.build_natives[#program.build_natives + 1] = natives[name]
+      return true
+    end
     if generated[name] then
       local file = generated[name]
       local text, read_err = fs.read(file)

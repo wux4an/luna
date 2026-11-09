@@ -498,4 +498,17 @@ return {
   ["{api} needs {kind} access{target} (E1102): pass {flag}, or add \"{entry}\" to allow in [build] of Luna.toml"] =
   "{api} demande l'accès {kind}{target} (E1102) : passez {flag}, ou ajoutez \"{entry}\" à allow dans [build] de Luna.toml",
   [" to {target}"] = " à {target}",
+  ["archiving {what} failed (see the error above)"] = "archivage de {what} échoué (voir l'erreur ci-dessus)",
+  ["build.cc needs a table, as { sources = { \"c/a.c\" } }"] =
+  "build.cc veut une table, comme { sources = { \"c/a.c\" } }",
+  ["build.cc: std is a name, as c11 or c++20"] = "build.cc : std est un nom, comme c11 ou c++20",
+  ["build.executable needs a table, as { name = \"tool\", objects = objects }"] =
+  "build.executable veut une table, comme { name = \"tool\", objects = objects }",
+  ["the module name {name} is used twice in build.lua"] = "le nom de module {name} est utilisé deux fois dans build.lua",
+  ["the native module {name} of build.lua cannot be loaded here (E1108): luna test cannot load it"] =
+  "le module natif {name} de build.lua ne se charge pas ici (E1108) : luna test ne peut pas",
+  ["{call}: objects is a list of what build.cc or build.archive returned"] =
+  "{call} : objects est la liste rendue par build.cc ou build.archive",
+  ["{call}: the name is letters, digits, _ . + and -"] = "{call} : le nom est fait de lettres, chiffres, _ . + et -",
+  ["{call}: {field} is a list of strings"] = "{call} : {field} est une liste de textes",
 }

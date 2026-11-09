@@ -15,6 +15,14 @@ runtime.CFLAGS = {
   debug = { "-O0", "-g" },
 }
 
+-- Link flags per mode: speed and size remove unused sections and the symbols;
+-- debug keeps everything.
+runtime.LDFLAGS = {
+  speed = { "-Wl,--gc-sections", "-s" },
+  size = { "-Wl,--gc-sections", "-s" },
+  debug = {},
+}
+
 -- Common flags: Lua's (like luna) and -w, because they are warnings in
 -- third-party code the user cannot fix.
 local COMMON = { "-DLUA_USE_POSIX", "-w" }
