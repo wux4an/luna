@@ -4,6 +4,7 @@
 -- of @std.build and leaves the results for the driver; whatever the script
 -- does, the driver's own process is not the one that does it.
 local fs = require("@std.fs")
+local inputs = require("luna.cmd.build.inputs")
 local results = require("luna.cmd.build.results")
 local t = require("luna.cmd.lib.i18n")
 
@@ -50,7 +51,18 @@ end
 ---@return table host
 ---@return table run what goes into the results
 local function new_host(request)
-  local run = { modules = {}, files = request.out .. "/files", warnings = {} }
+  local run = {
+    version = request.version,
+    luna = request.luna,
+    target = request.target.triple,
+    mode = request.mode,
+    config = request.config,
+    modules = {},
+    files = request.out .. "/files",
+    file_paths = {},
+    warnings = {},
+    inputs = {},
+  }
   local modules = {}
   local host = {}
 
@@ -66,6 +78,30 @@ local function new_host(request)
       end
       level = level + 1
     end
+  end
+
+  -- What the script read, with its digest now (luna.cmd.build.inputs).
+  local recorded = {}
+  function host.record(kind, key)
+    local id = kind .. "\0" .. key
+    if recorded[id] then return end
+    recorded[id] = true
+    run.inputs[#run.inputs + 1] = { kind, key, inputs.digest(kind, key, request.root, request.env) }
+  end
+
+  function host.env(name)
+    if type(name) ~= "string" then error(("%s: %s"):format(where(), t("an environment variable's name is a string")), 0) end
+    host.record("env", name)
+    return request.env[name]
+  end
+
+  function host.input(path)
+    if type(path) ~= "string" or path == "" then
+      error(("%s: %s"):format(where(), t("an input is the path of a file")), 0)
+    end
+    local absolute = fs.absolute(path)
+    if fs.is_dir(absolute) then error(("%s: %s"):format(where(), t("an input is the path of a file")), 0) end
+    host.record("file", absolute)
   end
 
   function host.module(name, source)
@@ -84,6 +120,7 @@ local function new_host(request)
     if not ok then error(("%s: %s"):format(where(), problem), 0) end
     if type(content) ~= "string" then error(("%s: %s"):format(where(), t("the content of a file is a string")), 0) end
     put(run.files .. "/" .. path, content)
+    run.file_paths[#run.file_paths + 1] = path
   end
 
   function host.warn(message)
@@ -116,11 +153,16 @@ function child.run(request_path)
   local build = require("@std.build")
   install_fields(build, request)
 
+  local world = require("luna.cmd.build.sandbox").new(request, host.record, build)
   local source, read_err = fs.read(request.root .. "/" .. request.script)
+  host.record("file", request.root .. "/" .. request.script)
   local chunk, err
   if source then chunk, err = loadstring(source, "@" .. request.script) else err = read_err end
   local ok = chunk ~= nil
-  if chunk then ok, err = pcall(chunk) end
+  if chunk then
+    setfenv(chunk, world.environment(true))
+    ok, err = pcall(chunk)
+  end
   run.ok = ok
   if not ok then run.error = { message = tostring(err), code = "E1101" } end
   local saved, save_err = results.save(request.results, run)

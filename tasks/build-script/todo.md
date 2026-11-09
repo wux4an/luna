@@ -6,7 +6,7 @@
   - Verify: unit tests (schema, results format) and tests/build/script/ end to end (empty environment); i18n_test, codes_test
 - [x] **S2: modules and files** — build.module, build.file, @build/ chunknames and embed, run/test/binary alike, clash error, .luna/build/ for lint/doc/lsp
   - Verify: the same program prints the same in `luna run`, `luna test` and a built binary; lint of a file requiring a generated module is clean
-- [ ] **S3: reruns** — recorded inputs, build.input, reuse unless an input/luna/target/mode/[build] changed
+- [x] **S3: reruns** — recorded inputs, build.input, reuse unless an input/luna/target/mode/[build] changed
   - Verify: unit tests per input kind; end to end: a second command does not rerun, each change does
 - [ ] **S4: sandbox** — whitelist state, checked io/fs/require, no loadlib/debug/bytecode/popen/execute, fixed clock and random
   - Verify: one escape test per refusal (each with its code); two runs give the same results
