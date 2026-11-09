@@ -134,9 +134,22 @@ local function build(options)
       else
         base_dir = options.output and directory(options.output) or from_cwd(project.root .. "/" .. project.build.output)
       end
-      if #chosen > 1 and no_entry then base_dir = base_dir .. "/" .. targets.label(target) end
+      local below = options.output and "" or project.build.output
+      if #chosen > 1 and no_entry then
+        base_dir = base_dir .. "/" .. targets.label(target)
+        below = below .. "/" .. targets.label(target)
+      end
       for _, install in ipairs(installs) do
         local destination = base_dir .. "/" .. install.dest
+        -- Never through a link: what a project commits as `dist` (or as a
+        -- directory in it) must not lead a build out of the project. A
+        -- directory the user gave with -o is theirs, and what is under it is not.
+        local link = require("luna.cmd.lib.paths").link_in(options.output and base_dir or project.root,
+          (options.output and "" or below .. "/") .. directory(install.dest))
+        if link then
+          fail(t("build.install does not write through a link: {path} is one (or not a directory)",
+            { path = from_cwd(link) }), "E1112")
+        end
         local made, make_err = fs.mkdir(directory(destination), { parents = true })
         local temporary = ("%s.luna-%d"):format(destination, internal.pid())
         if made then made, make_err = fs.copy(install.source, temporary, { overwrite = true, preserve = true }) end

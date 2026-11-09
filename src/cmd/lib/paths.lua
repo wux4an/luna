@@ -23,4 +23,24 @@ function paths.from_cwd(path)
   return up .. path:sub(base == "/" and 2 or #base + 2)
 end
 
+---The first directory on the way from `base` down `relative` that is not
+---a real directory: a link (to anywhere) or a file. What does not exist yet
+---is fine (the caller makes it), and so is `base` itself: a command that
+---writes under a path writes through none of the links of the path below.
+---@param base string a directory
+---@param relative string a path under it, `/`-separated
+---@return string? path the first component that is a link or not a directory
+function paths.link_in(base, relative)
+  local current = base
+  for part in relative:gmatch("[^/]+") do
+    if part ~= "." then
+      current = current .. "/" .. part
+      local info = fs.lstat(current)
+      if not info then return nil end
+      if info.type ~= "dir" then return current end
+    end
+  end
+  return nil
+end
+
 return paths

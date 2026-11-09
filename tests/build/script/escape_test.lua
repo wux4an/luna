@@ -267,7 +267,7 @@ build.install(tool, "bin/tool")
   test.eq(r.code, 0, r.stderr)
   local installed = {}
   for _, path in ipairs(cache_files(dir)) do
-    if path:match("/out/work/tool$") then installed[#installed + 1] = path end
+    if path:match("/out%-[ab]/work/tool$") then installed[#installed + 1] = path end
   end
   test.eq(#installed, 1)
   assert(fs.remove(installed[1]))

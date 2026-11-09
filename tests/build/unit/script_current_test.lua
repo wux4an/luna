@@ -62,7 +62,7 @@ end)
 
 local function results(dir)
   return {
-    version = 1,
+    version = 2,
     ok = true,
     luna = "100:5",
     target = "x86_64-unknown-linux-musl",
@@ -90,7 +90,7 @@ test("current: each change is a reason to rerun", function()
     { "mode", function(r) r.mode = "size" end },
     { "config", function(r) r.config = "xyz" end },
     { "failed", function(r) r.ok = false end },
-    { "version", function(r) r.version = 2 end },
+    { "version", function(r) r.version = 3 end },
     { "input", function(r) r.inputs[1][3] = "other" end },
   }
   for _, c in ipairs(cases) do

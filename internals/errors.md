@@ -16,7 +16,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [`luna test`](#e08-luna-test): 4
 - [`luna fmt`](#e09-luna-fmt): 4
 - [E10](#e10-e10): 8
-- [E11](#e11-e11): 11
+- [E11](#e11-e11): 12
 - [Lints: correctness (deny)](#l1-lints-correctness-deny): 19
 - [Lints: suspicious (warn)](#l2-lints-suspicious-warn): 23
 - [Lints: style (warn)](#l3-lints-style-warn): 11
@@ -28,7 +28,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [Warnings: modules](#w03-warnings-modules): 1
 - [Warnings: `luna build`](#w04-warnings-luna-build): 1
 - [Warnings: `luna fmt`](#w09-warnings-luna-fmt): 2
-- [W11](#w11-w11): 1
+- [W11](#w11-w11): 2
 
 ## E00 General (files, processes)
 
@@ -2407,6 +2407,33 @@ local build = require("@std.build")
 build.module("mode", ("return %q"):format(build.mode))
 ```
 
+### E1112 build-install-link
+
+*build.install would write through a link*
+
+`build.install(path, dest)` copies a file the script made into the
+project's output directory (`[build] output`, `dist` by default), under
+`dest`. If the output directory, or a directory of `dest` below it, is a
+link, the copy would land wherever the link leads, which may be outside
+the project: a repository can commit a link named `dist` that points at
+`$HOME`. luna refuses, and writes nothing. (A directory given with `-o` is
+the user's choice and may be a link; only what is under it is checked.)
+
+```lua
+-- dist is a link to ~/elsewhere (ln -s ~/elsewhere dist)
+local build = require("@std.build")
+build.install(build.out .. "/tool", "bin/tool")   -- E1112 in luna build
+```
+
+Remove the link and let luna make `dist` (`rm dist`), or choose a directory
+of the project that is a real one in `[build] output`:
+
+```lua
+-- Luna.toml
+-- [build]
+-- output = "out"
+```
+
 ## L1 Lints: correctness (deny)
 
 ### L1000 parse-error
@@ -4031,3 +4058,23 @@ build.warn("the table is empty")
 ```
 
 Fix what the message says, or remove the call if it is not a problem.
+
+### W1102 build-editor-copy-skipped
+
+*the editor's copy of what build.lua made was not written*
+
+luna keeps a copy of the modules and files `build.lua` made in
+`.luna/build/`, so the editor, `luna lint` and `luna doc` can read them.
+When `.luna`, or `.luna/build`, is a link (or a file), luna does not empty
+or write it: the link could lead anywhere, and a project you cloned may have
+committed it. The build itself is not affected.
+
+```lua
+-- .luna is a link to ~/elsewhere (ln -s ~/elsewhere .luna): the copy is
+-- not written, and `require("version")` in the editor has no types
+local build = require("@std.build")
+build.module("version", "return 1")
+```
+
+Remove the link (`rm .luna`) if you want the editor's copy; the next
+command writes it.

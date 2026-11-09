@@ -307,6 +307,35 @@ build.module("mode", ("return %q"):format(build.mode))
 ]===],
   },
   {
+    code = "E1112",
+    name = "build-install-link",
+    summary = "build.install would write through a link",
+    explain = [===[
+`build.install(path, dest)` copies a file the script made into the
+project's output directory (`[build] output`, `dist` by default), under
+`dest`. If the output directory, or a directory of `dest` below it, is a
+link, the copy would land wherever the link leads, which may be outside
+the project: a repository can commit a link named `dist` that points at
+`$HOME`. luna refuses, and writes nothing. (A directory given with `-o` is
+the user's choice and may be a link; only what is under it is checked.)
+
+```lua
+-- dist is a link to ~/elsewhere (ln -s ~/elsewhere dist)
+local build = require("@std.build")
+build.install(build.out .. "/tool", "bin/tool")   -- E1112 in luna build
+```
+
+Remove the link and let luna make `dist` (`rm dist`), or choose a directory
+of the project that is a real one in `[build] output`:
+
+```lua
+-- Luna.toml
+-- [build]
+-- output = "out"
+```
+]===],
+  },
+  {
     code = "W1101",
     name = "build-script-warning",
     summary = "build.lua reported a problem and went on",
@@ -321,6 +350,28 @@ build.warn("the table is empty")
 ```
 
 Fix what the message says, or remove the call if it is not a problem.
+]===],
+  },
+  {
+    code = "W1102",
+    name = "build-editor-copy-skipped",
+    summary = "the editor's copy of what build.lua made was not written",
+    explain = [===[
+luna keeps a copy of the modules and files `build.lua` made in
+`.luna/build/`, so the editor, `luna lint` and `luna doc` can read them.
+When `.luna`, or `.luna/build`, is a link (or a file), luna does not empty
+or write it: the link could lead anywhere, and a project you cloned may have
+committed it. The build itself is not affected.
+
+```lua
+-- .luna is a link to ~/elsewhere (ln -s ~/elsewhere .luna): the copy is
+-- not written, and `require("version")` in the editor has no types
+local build = require("@std.build")
+build.module("version", "return 1")
+```
+
+Remove the link (`rm .luna`) if you want the editor's copy; the next
+command writes it.
 ]===],
   },
 }
