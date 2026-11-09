@@ -546,4 +546,10 @@ return {
   "build.install non scrive attraverso un link: {path} lo è (o non è una directory)",
   ["the module name {name} clashes with {other} in build.lua"] =
   "il nome di modulo {name} è in conflitto con {other} in build.lua",
+  ["{call}: a source is a C or C++ file (.c, .cc, .cpp, .cxx), never assembly or a header: {path} (E1103)"] =
+  "{call}: un sorgente è un file C o C++ (.c, .cc, .cpp, .cxx), mai assembly né un header: {path} (E1103)",
+  ["{call}: the code of {path} has {directive}, which reads a file or makes other directives (E1103)"] =
+  "{call}: il codice di {path} ha {directive}, che legge un file o crea altre direttive (E1103)",
+  ["SOURCE_DATE_EPOCH is a whole number of seconds between 0 and {max}, not \"{value}\" (E1113)"] =
+  "SOURCE_DATE_EPOCH è un numero intero di secondi tra 0 e {max}, non \"{value}\" (E1113)",
 }

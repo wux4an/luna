@@ -5,6 +5,7 @@
 -- host program granted by `run:<name>`; a download needs `net`.
 local fs = require("@std.fs")
 local process = require("@std.process")
+local specs = require("luna.cmd.build.spec")
 local t = require("luna.cmd.lib.i18n")
 local internal = require("luna.internal")
 
@@ -30,13 +31,12 @@ function tools.new(request, host, compile)
     error({ code = code, message = message, text = host.where() .. ": " .. message }, 0)
   end
 
+  -- A copy of a list of strings (the script's own is read once, here).
   local function strings(call, list)
     if list == nil then return {} end
-    if type(list) ~= "table" then wrong(t("{call}: {field} is a list of strings", { call = call, field = "args" })) end
-    for _, item in ipairs(list) do
-      if type(item) ~= "string" then wrong(t("{call}: {field} is a list of strings", { call = call, field = "args" })) end
-    end
-    return list
+    local copy = specs.list(list)
+    if not copy then wrong(t("{call}: {field} is a list of strings", { call = call, field = "args" })) end
+    return copy
   end
 
   -- A program of the host's PATH (the request's copy of it).
@@ -49,15 +49,18 @@ function tools.new(request, host, compile)
   ---Runs a program; returns `{code, stdout, stderr}`, or `nil, message, code`.
   ---@param program string
   ---@param args? string[]
-  ---@param opts? {inputs?: string[], cwd?: string}
-  function api.run(program, args, opts)
+  ---@param options? {inputs?: string[], cwd?: string}
+  function api.run(program, args, options)
     if type(program) ~= "string" then
       wrong(t("build.run runs luna, a program this script built, or a program granted by run:<name>"))
     end
     if program:find("%c") then wrong(t("a name has no control characters")) end
     args = strings("build.run", args)
-    opts = opts or {}
-    if type(opts) ~= "table" then wrong(t("build.run takes its options as a table")) end
+    local opts = {}
+    if options ~= nil then
+      opts = specs.take(options, { inputs = "list", cwd = "scalar" })
+      if not opts then wrong(t("build.run takes its options as a table")) end
+    end
     local exe, vars = nil, { LUNA_LANG = os.getenv("LUNA_LANG") }
     -- Any program runs with the user's rights, outside the sandbox (a
     -- luna that runs a script, a compiler that writes where it is told):
@@ -71,18 +74,24 @@ function tools.new(request, host, compile)
       local allowed, message = host.permissions.check("run", program, "build.run()")
       if not allowed then return nil, message, "permission" end
       exe = on_path(program)
-      if not exe then return nil, t("{program} is not on PATH", { program = program }), "not_found" end
+      if not exe then
+        return nil,
+          t("{program} is not on PATH", { program = require("luna.cmd.build.permissions").show(program) }), "not_found"
+      end
       vars.PATH = request.env.PATH
     else
       wrong(t("build.run runs luna, a program this script built, or a program granted by run:<name>"))
     end
-    for _, path in ipairs(strings("build.run", opts.inputs)) do host.input(path) end
+    if opts.inputs == specs.INVALID then
+      wrong(t("{call}: {field} is a list of strings", { call = "build.run", field = "args" }))
+    end
+    for _, path in ipairs(opts.inputs or {}) do host.input(path) end
     local cwd = request.root
     if opts.cwd ~= nil then
       if type(opts.cwd) ~= "string" then wrong(t("build.run: cwd is a directory of the project or build.out")) end
-      cwd = opts.cwd:sub(1, 1) == "/" and (fs.realpath(opts.cwd) or opts.cwd) or request.root .. "/" .. opts.cwd
-      local real = fs.realpath(cwd) or cwd
-      if not (inside(real, fs.realpath(request.root) or request.root) or inside(real, fs.realpath(work) or work)) then
+      cwd = opts.cwd:sub(1, 1) == "/" and opts.cwd or request.root .. "/" .. opts.cwd
+      local real = host.canonical(cwd)
+      if not (inside(real, host.canonical(request.root)) or inside(real, host.canonical(work))) then
         wrong(t("build.run: cwd is a directory of the project or build.out"))
       end
       cwd = real
@@ -94,7 +103,9 @@ function tools.new(request, host, compile)
     if not result.ok then
       local how = result.code and t("exit code {code}", { code = result.code }) or
         t("signal {signal}", { signal = result.signal })
-      return nil, program .. ": " .. how .. (result.stderr ~= "" and ("\n" .. result.stderr) or ""), "exit"
+      return nil,
+        require("luna.cmd.build.permissions").show(program) ..
+        ": " .. how .. (result.stderr ~= "" and ("\n" .. result.stderr) or ""), "exit"
     end
     return { code = result.code, stdout = result.stdout, stderr = result.stderr }
   end
@@ -104,14 +115,9 @@ function tools.new(request, host, compile)
     local scheme = url:match("^(%a[%w+.-]*)://")
     if scheme == "file" then
       local path = url:sub(8)
-      local real = fs.realpath(path) or path
-      local readable = { fs.realpath(request.root) or request.root, fs.realpath(work) or work, request.prefix }
-      local free = false
-      for _, dir in ipairs(readable) do free = free or inside(real, dir) end
-      if not free then
-        local allowed, message = host.permissions.check("read", real, "build.fetch()")
-        if not allowed then return nil, message, "permission" end
-      end
+      local real = host.canonical(path)
+      local allowed, message = host.read_check(real, "build.fetch()", path)
+      if not allowed then return nil, message, "permission" end
       local bytes, err, code = fs.read(real)
       return bytes, err, code
     elseif scheme == "http" or scheme == "https" then
@@ -133,17 +139,23 @@ function tools.new(request, host, compile)
   ---Downloads a file once into luna's cache, checked by its hash.
   ---@param spec {url: string, sha256: string, extract?: boolean|table}
   ---@return string? path
-  function api.fetch(spec)
-    if type(spec) ~= "table" or type(spec.url) ~= "string" or type(spec.sha256) ~= "string"
+  function api.fetch(input)
+    local spec = specs.take(input, { url = "scalar", sha256 = "scalar", extract = "keep" })
+    if not spec or type(spec.url) ~= "string" or type(spec.sha256) ~= "string"
       or not spec.sha256:match("^%x+$") or #spec.sha256 ~= 64 then
       wrong(t("build.fetch needs a table, as { url = \"https://…\", sha256 = \"<64 hex digits>\" }"))
     end
+    if spec.extract == specs.INVALID then wrong(t("build.fetch: extract is true, or { strip = n }")) end
     local want = spec.sha256:lower()
     -- The file of a file URL is an input even when the cache has its bytes:
-    -- a change there is a change of what the script was given.
+    -- a change there is a change of what the script was given (and it is a
+    -- read, like any other).
     if spec.url:match("^file://") then
       local path = spec.url:sub(8)
-      host.record("file", fs.realpath(path) or path)
+      local real = host.canonical(path)
+      local allowed, message = host.read_check(real, "build.fetch()", path)
+      if not allowed then return nil, message, "permission" end
+      host.record("file", real)
     end
     local dir = ("%s/fetch/%s"):format(request.cache, want)
     local data = dir .. "/data"
@@ -190,7 +202,7 @@ function tools.new(request, host, compile)
     local ok, problem = require("luna.cmd.build.child").valid_path(dest)
     if not ok then wrong(problem) end
     local real = type(path) == "string" and fs.realpath(path)
-    if not real or not (compile.built(path) or (inside(real, fs.realpath(work) or work) and fs.is_file(real))) then
+    if not real or not (compile.built(path) or (inside(real, host.canonical(work)) and fs.is_file(real))) then
       wrong(t("build.install takes a file the script built or wrote in build.out: {path}",
         { path = require("luna.cmd.build.permissions").show(path) }))
     end

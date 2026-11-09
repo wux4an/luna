@@ -44,6 +44,25 @@ local function platform(triple)
   return { os = "linux", arch = triple:match("^[^-]+"), triple = triple }
 end
 
+-- The latest SOURCE_DATE_EPOCH: 9999-12-31T23:59:59Z, the last second `os.date`
+-- gives a four-digit year for.
+local MAX_EPOCH = 253402300799
+
+---The epoch of the command's SOURCE_DATE_EPOCH: nil when it is unset or
+---empty, else the whole number of seconds it holds as plain digits (no
+---sign, no fraction, no exponent, no `0x`), written without leading zeros.
+---@param value string?
+---@return string? epoch
+---@return string? problem
+local function epoch_of(value)
+  if value == nil or value == "" then return nil end
+  if not value:match("^%d+$") or #value > 12 or tonumber(value) > MAX_EPOCH then
+    return nil, t("SOURCE_DATE_EPOCH is a whole number of seconds between 0 and {max}, not \"{value}\" (E1113)",
+      { max = MAX_EPOCH, value = require("luna.cmd.build.permissions").show(value) })
+  end
+  return ("%d"):format(tonumber(value))
+end
+
 -- The variables that keep the child's messages in the user's language and
 -- colours; everything else stays out.
 local PASSED = { "LUNA_LANG", "LANG", "LC_ALL", "LC_MESSAGES", "NO_COLOR", "TERM", "COLORTERM" }
@@ -230,6 +249,8 @@ function script.run(project, options)
 
   local exe = fs.stat(internal.self_exe())
   local host_env = env.all()
+  local epoch, epoch_problem = epoch_of(host_env.SOURCE_DATE_EPOCH)
+  if epoch_problem then ui.fail("build", epoch_problem, "E1113") end
   local request = {
     version = RESULTS_VERSION,
     -- What a rerun depends on besides the inputs the script read.
@@ -238,7 +259,7 @@ function script.run(project, options)
     config = internal.sha256(results.encode({
       build = project.build,
       package = project.package,
-      epoch = host_env.SOURCE_DATE_EPOCH,
+      epoch = epoch,
     })),
     root = project.root,
     prefix = internal.prefix(),
@@ -253,7 +274,7 @@ function script.run(project, options)
     jobs = env.cpus(),
     -- The command's variables are not in the request (a file in the cache):
     -- the child gets the ones it may need as its own environment.
-    env = { SOURCE_DATE_EPOCH = host_env.SOURCE_DATE_EPOCH },
+    env = { SOURCE_DATE_EPOCH = epoch },
     grants = require("luna.cmd.build.permissions").grants(project.build.allow, options.flags or {}),
   }
   local current = script.current(results.load(request.results), {

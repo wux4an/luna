@@ -74,8 +74,13 @@ loading bytecode, `debug`, `package.loadlib`, `io.popen`, `os.execute`,
 modules that reach the system (`process`, `net`, `env`, `time`…), luna's
 own modules, writing anywhere but `build.out`, and the compiler flags that
 could read or write a file (`-o`, `-MF`, `-I`, `-include`, `@file`,
-`-Xclang`, `-Wl,-Map=`…: use `includes`, `defines` and `std`). The script
-stops with this code and the name of what it reached for.
+`-Xclang`, `-Wl,-Map=`…: use `includes`, `defines` and `std`). The sources
+of `build.cc` are C and C++ (`.c`, `.cc`, `.cpp`, `.cxx`): assembly
+(`.s`, `.S`) and headers are not, and neither is inline assembly that
+reads a file (`.incbin`, `.include`) or builds other directives from
+pieces (`.macro`, `.rept`, `.irp`): the assembler reads files that
+the compiler's dependency list does not show. The script stops with this
+code and the name of what it reached for.
 
 ```lua
 -- build.lua
@@ -332,6 +337,33 @@ of the project that is a real one in `[build] output`:
 -- Luna.toml
 -- [build]
 -- output = "out"
+```
+]===],
+  },
+  {
+    code = "E1113",
+    name = "build-source-date-epoch",
+    summary = "SOURCE_DATE_EPOCH is not a whole number of seconds",
+    explain = [===[
+`SOURCE_DATE_EPOCH` fixes the date a build sees: `os.time()` in `build.lua`
+and `__DATE__`, `__TIME__` and `__TIMESTAMP__` in the C it compiles. It
+must be a whole number of seconds since 1970, in plain digits, between 0
+and 253402300799 (the end of the year 9999): no sign, fraction, exponent,
+hexadecimal or spaces (`nan`, `1e9`, `0x10`, `-1`). An empty one is the
+same as none. A project with a build script fails with this code at the
+start, before the script runs.
+
+```lua
+-- SOURCE_DATE_EPOCH=1e9 luna build
+local build = require("@std.build")   -- E1113
+```
+
+Write the seconds in digits:
+
+```lua
+-- SOURCE_DATE_EPOCH=1000000000 luna build
+local build = require("@std.build")
+print(os.time())   -- 1000000000
 ```
 ]===],
   },

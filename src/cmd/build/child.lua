@@ -115,9 +115,14 @@ local function new_host(request)
     if type(path) ~= "string" or path == "" then
       error(("%s: %s"):format(where(), t("an input is the path of a file")), 0)
     end
-    local absolute = assert(fs.absolute(path))
-    if fs.is_dir(absolute) then error(("%s: %s"):format(where(), t("an input is the path of a file")), 0) end
-    host.record("file", absolute)
+    -- Hashing a file is reading it: the rules of any other read.
+    local real = host.canonical(path)
+    local allowed, message = host.read_check(real, "build.input()", path)
+    if not allowed then
+      error({ code = "E1102", message = message, text = where() .. ": " .. message }, 0)
+    end
+    if fs.is_dir(real) then error(("%s: %s"):format(where(), t("an input is the path of a file")), 0) end
+    host.record("file", real)
   end
 
   function host.module(name, source)
@@ -143,12 +148,19 @@ local function new_host(request)
   for name, fn in pairs(compiled) do host[name] = fn end
   for name, fn in pairs(require("luna.cmd.build.tools").new(request, host, compiled)) do host[name] = fn end
 
+  -- A message is text: a value of the script is never turned into one by
+  -- running its code (__tostring).
+  local function text_of(message)
+    if type(message) == "string" or type(message) == "number" then return message end
+    return "(" .. type(message) .. ")"
+  end
+
   function host.warn(message)
-    run.warnings[#run.warnings + 1] = ("%s: %s"):format(where(), tostring(message))
+    run.warnings[#run.warnings + 1] = ("%s: %s"):format(where(), text_of(message))
   end
 
   function host.fail(message)
-    error(("%s: %s"):format(where(), tostring(message)), 0)
+    error(("%s: %s"):format(where(), text_of(message)), 0)
   end
 
   return host, run
@@ -212,8 +224,15 @@ function child.run(request_path)
   run.ok = ok
   if not ok then
     -- A refusal of the sandbox is an object with its own code.
-    local refusal = type(err) == "table" and type(err.code) == "string" and type(err.text) == "string"
-    run.error = { message = refusal and err.text or tostring(err), code = refusal and err.code or "E1101" }
+    local refusal = type(err) == "table" and type(rawget(err, "code")) == "string"
+      and type(rawget(err, "text")) == "string"
+    local message = refusal and rawget(err, "text")
+    if not message then
+      -- (an error object is not turned into text: that would run its __tostring)
+      message = (type(err) == "string" or type(err) == "number") and err or
+        "(error object is a " .. type(err) .. " value)"
+    end
+    run.error = { message = message, code = refusal and rawget(err, "code") or "E1101" }
   end
   host.cleanup()
   local saved, save_err = results.save(request.results, run)

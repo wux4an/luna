@@ -5,16 +5,51 @@ local t = require("luna.cmd.lib.i18n")
 
 local permissions = {}
 
+-- Valid UTF-8 that a terminal obeys as it would a control: C1 controls
+-- (U+0080-U+009F), the marks that reorder text (U+061C, U+200E, U+200F,
+-- U+202A-U+202E, U+2066-U+2069).
+local function risky(sequence)
+  local a, b, c = sequence:byte(1, 3)
+  if a == 0xC2 then return b <= 0x9F end
+  if a == 0xD8 then return b == 0x9C end
+  if a == 0xE2 and b == 0x80 then return c == 0x8E or c == 0x8F or (c >= 0xAA and c <= 0xAE) end
+  return a == 0xE2 and b == 0x81 and c >= 0xA6 and c <= 0xA9
+end
+
+local function hex(bytes)
+  return (bytes:gsub(".", function(char) return ("\\x%02x"):format(char:byte()) end))
+end
+
 ---A value of a request as a message shows it: control characters (an
 ---escape sequence could draw over the prompt), quotes and backslashes
----written as `\xNN`, `\"` and `\\`.
+---written as `\xNN`, `\"` and `\\`; so are the C1 controls, the marks that
+---reorder text, and the bytes that are not UTF-8, as a terminal might obey
+---them. A value that is not text is its type (its `__tostring` is the
+---script's, and does not run here).
 ---@param value any
 ---@return string
 function permissions.show(value)
-  return (tostring(value):gsub('[%c"\\]', function(char)
+  if type(value) == "number" then value = tostring(value) end
+  if type(value) ~= "string" then return "(" .. type(value) .. ")" end
+  local text = value:gsub('[%c"\\]', function(char)
     if char == '"' or char == "\\" then return "\\" .. char end
     return ("\\x%02x"):format(char:byte())
-  end))
+  end)
+  local out, i, n = {}, 1, #text
+  while i <= n do
+    local byte = text:byte(i)
+    local length = byte < 0x80 and 1 or (byte >= 0xC2 and byte <= 0xDF) and 2 or (byte >= 0xE0 and byte <= 0xEF) and 3
+      or (byte >= 0xF0 and byte <= 0xF4) and 4 or 0
+    local sequence = length > 0 and text:sub(i, i + length - 1)
+    if sequence and #sequence == length and (length == 1 or sequence:sub(2):find("^[\128-\191]+$")) then
+      out[#out + 1] = (length > 1 and risky(sequence)) and hex(sequence) or sequence
+      i = i + length
+    else
+      out[#out + 1] = hex(text:sub(i, i))
+      i = i + 1
+    end
+  end
+  return table.concat(out)
 end
 
 ---The kinds of permission, in the order the flags list them.
