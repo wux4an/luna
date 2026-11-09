@@ -24,6 +24,7 @@ Chaque guide répond à une seule question. Trouvez le but que vous avez, puis l
 - [Réduire la taille d'un binaire](size.md) : choisir l'optimisation et garder le binaire petit.
 - [Embarquer des fichiers dans le binaire](embed.md) : inclure les fichiers que le programme lit.
 - [Compiler du C avec luna cc](native.md) : construire des programmes C avec le compilateur intégré à luna.
+- [Exécuter du code avant la compilation](build-script.md) : génère des modules, compile du C et télécharge des sources avec `build.lua`.
 
 ## Programmes
 

@@ -20,6 +20,7 @@ entry = "src/main.lua"
 output = "dist"
 optimize = "speed"
 targets = ["linux/amd64"]
+allow = []
 
 [test]
 paths = ["tests", "src"]
@@ -43,10 +44,12 @@ Settings of `luna build` in project mode. The flags of `luna build` override the
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `entry` | path | `src/main.lua` | The program's entry script. |
+| `entry` | path or `false` | `src/main.lua` | The program's entry script. `false` means there is no program: only the build script runs. |
 | `output` | path | `dist` | The directory of the binaries. |
 | `optimize` | `speed`, `size` or `debug` | `speed` | What the binary is optimized for. See [Targets and optimization modes](targets.md). |
 | `targets` | array of strings | `[]` | The targets to build for, such as `"linux/arm64"`. An empty list means this machine. |
+| `script` | path or `false` | `build.lua` | The build script, run before the build. `false` runs none. See [Run code before the build](../guides/build-script.md). |
+| `allow` | array of strings | `[]` | Permissions the script has without asking: `net`, `run:<name>`, `env:<NAME>` and `read:<path>`. |
 
 A path is relative to the project and cannot contain `.` or `..` components.
 

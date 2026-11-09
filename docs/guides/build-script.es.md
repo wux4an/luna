@@ -1,0 +1,148 @@
+---
+title: Ejecutar código antes de la compilación
+order: 120
+---
+
+# Ejecutar código antes de la compilación
+
+Un proyecto puede tener un `build.lua` en su raíz. `luna build` lo ejecuta antes de compilar el programa, como Cargo ejecuta `build.rs`. El script genera módulos y archivos Lua, compila C con el compilador de luna, descarga fuentes, ejecuta herramientas y dice qué enlazar. Después la compilación sigue con lo que el script hizo.
+
+El script usa [`@std.build`], que existe solo en `build.lua`. Los ejemplos de abajo se muestran como se escriben en ese archivo, así que sus bloques no se ejecutan en las pruebas.
+
+## Cuándo se ejecuta el script
+
+`luna build`, `luna run` y `luna test` ejecutan primero `build.lua`, en modo proyecto. `luna run app.lua` y `luna build app.lua` nunca lo ejecutan, y `luna lint`, `luna doc` y `luna lsp` leen lo que generó la última ejecución.
+
+`luna build` ejecuta el script una vez por cada target. `luna run` y `luna test` lo ejecutan para esta máquina, en modo `debug`.
+
+El script se ejecuta de nuevo solo cuando cambió algo que leyó: un archivo que leyó, los archivos que incluye una fuente C, una variable de entorno, un permiso que se le dio o se le negó, el propio `build.lua`, luna, el target, el modo o `[build]`. Si no, luna reutiliza los resultados. Un archivo que solo lee una herramienta, como un esquema, necesita `build.input("schema.sql")`.
+
+Para usar otro archivo, o ninguno, define `script` en `Luna.toml`:
+
+```toml
+[build]
+script = "tools/build.lua"
+```
+
+`script = false` no ejecuta ningún script.
+
+## Generar un módulo y un archivo
+
+`build.module` añade un módulo Lua al programa. `build.file` añade un archivo que [`embed.file`] lee como `@build/<ruta>`:
+
+```lua ignore
+local build = require("@std.build")
+
+build.module("version", ("return %q"):format(build.package.version))
+build.file("banner.txt", "built by luna\n")
+
+if build.target.os == "linux" then
+  build.module("platform", 'return "linux"')
+end
+```
+
+El programa llama a `require("version")` y a `embed.file("@build/banner.txt")`. Funcionan igual en `luna run`, `luna test` y un binario compilado. El módulo no puede tener el nombre de un módulo de tus fuentes: eso es el error `E1104`.
+
+`build.target` es para qué es el programa, y `build.host` es la máquina que ejecuta la compilación. Para dar forma al programa, usa `build.target`.
+
+## Compilar C en un módulo nativo
+
+`build.cc` compila C y C++ con el compilador de luna, para el target o, con `host = true`, para esta máquina. `build.native` enlaza los objetos en el programa como un módulo:
+
+```lua ignore
+local build = require("@std.build")
+
+local objects = build.cc({ sources = { "c/fast.c" }, defines = { "FAST=1" } })
+build.native("fast", objects)
+```
+
+El archivo C exporta `luaopen_fast`, y el programa llama a `require("fast")`. Un programa que no requiere el módulo no lo contiene. Los objetos se guardan según lo que lee el compilador, así que una segunda ejecución no compila nada.
+
+luna es un binario estático y no carga objetos compartidos, así que un módulo nativo se enlaza en un programa. `luna build` lo enlaza. `luna run` compila el proyecto para esta máquina en modo `debug` y ejecuta ese programa. `luna test` ejecuta cada archivo de prueba dentro de luna: una prueba que requiere un módulo nativo recibe el error `E1108`. Prueba el Lua que lo rodea, o ejecuta el programa.
+
+## Ejecutar herramientas y descargar fuentes
+
+`build.run` ejecuta luna, un programa que el script compiló, o un programa del host que tú permites. No usa shell. `build.executable` enlaza una herramienta, e `inputs` nombra los archivos que solo lee la herramienta:
+
+```lua ignore
+local build = require("@std.build")
+
+local objects = build.cc({ sources = { "tools/gen.c" }, host = true })
+local gen = build.executable({ name = "gen", objects = objects, host = true })
+local result = assert(build.run(gen, { "--table" }, { inputs = { "data.csv" } }))
+build.module("table", "return " .. ("%q"):format(result.stdout))
+```
+
+`build.fetch` descarga un archivo una vez. Tú das el SHA-256 del archivo, y luna lo comprueba antes de que algo use los bytes. Un archivo con otro hash detiene la compilación (`E1109`). El archivo se guarda por su hash, así que una segunda compilación no lo descarga otra vez:
+
+```lua ignore
+local build = require("@std.build")
+
+local dir = assert(build.fetch({
+  url = "https://example.org/lib-1.2.tar.gz",
+  sha256 = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+  extract = { strip = 1 },
+}))
+build.native("lib", build.cc({ sources = { "c/glue.c" }, includes = { "c" } }))
+```
+
+## Dar permisos
+
+El script corre en un sandbox. Lee los archivos del proyecto y de luna, y escribe solo en `build.out`. Todo lo demás es un permiso, como en Deno:
+
+| Permiso | Permite | Opción |
+|---|---|---|
+| `net` | `build.fetch` de una URL `http` o `https` | `--allow-net` |
+| `run:<nombre>` | `build.run` de ese programa del host | `--allow-run=<nombre>` |
+| `env:<NOMBRE>` | `build.env("NOMBRE")` | `--allow-env=<NOMBRE>` |
+| `read:<ruta>` | leer bajo ese directorio | `--allow-read=<ruta>` |
+
+Las opciones `--allow-run`, `--allow-env` y `--allow-read` toman una lista separada por comas, y permiten todo lo de su tipo si no llevan valor. `-A` permite todo. Pon en `Luna.toml` los permisos que un proyecto siempre necesita:
+
+```toml
+[build]
+allow = ["net", "run:docker"]
+```
+
+Cuando el script necesita un permiso que no diste y luna corre en una terminal, luna pregunta. `y` permite ese acceso para este comando, `n` lo rechaza, y `A` permite todos los accesos de ese tipo para este comando. No se recuerda nada. Sin terminal, o con `--no-prompt`, el acceso se rechaza, y el mensaje nombra la opción y la entrada de `allow` que lo dan (`E1102`).
+
+El sandbox es un sandbox del lenguaje, no del sistema. Un programa del host que permites corre con tus derechos.
+
+## Compilar sin programa Lua
+
+Un proyecto puede ser solo su script de compilación. Define `entry = false`, y `luna build` ejecuta el script e instala lo que hizo en `dist/`, o en el directorio de `-o`:
+
+```toml
+[build]
+entry = false
+```
+
+```lua ignore
+local build = require("@std.build")
+
+local objects = build.cc({ sources = { "c/tool.c" } })
+local tool = build.executable({ name = "tool", objects = objects })
+build.install(tool, "bin/tool")
+```
+
+`luna run` no tiene programa que ejecutar en un proyecto así (`E1110`).
+
+## Usar los módulos generados en el editor
+
+La última ejecución también copia los módulos y archivos a `.luna/build/` en el proyecto. `luna lint`, `luna doc` y `luna lsp` los leen allí, así que `require("version")` tiene sus tipos sin ejecutar el script. `luna init` añade `.luna/` a `.gitignore`. El editor ofrece `@std.build` solo en el script de compilación.
+
+## Mantener la compilación reproducible
+
+Las mismas fuentes dan el mismo binario, desde cualquier directorio. Los módulos generados se llaman `@build/<nombre>.lua`, y los objetos se compilan con los prefix maps de luna. El script no puede leer el reloj ni los números aleatorios: `os.time()` es `SOURCE_DATE_EPOCH`, o 0, y los números aleatorios son fijos.
+
+## Qué puede salir mal
+
+- El script se detuvo con un error: el mensaje tiene la línea de `build.lua` (`E1101`).
+- Falló un paso de C: primero van los mensajes del compilador (`E1106`).
+- Se requirió `@std.build` fuera del script de compilación (`E1111`).
+
+## Ver también
+
+- [Compilar C con luna cc](native.md): usa el compilador a mano.
+- [Incluir archivos dentro del binario](embed.md): lee los archivos que genera el script.
+- [Configurar un proyecto](config.md): la tabla `[build]`.

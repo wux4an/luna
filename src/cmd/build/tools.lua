@@ -87,7 +87,8 @@ function tools.new(request, host, compile)
     local result, err = process.run(cmd, { cwd = cwd, clear_env = true, env = vars, stdin = "null" })
     if not result then return nil, err, "invalid" end
     if not result.ok then
-      local how = result.code and t("exit code {code}", { code = result.code }) or t("signal {signal}", { signal = result.signal })
+      local how = result.code and t("exit code {code}", { code = result.code }) or
+        t("signal {signal}", { signal = result.signal })
       return nil, program .. ": " .. how .. (result.stderr ~= "" and ("\n" .. result.stderr) or ""), "exit"
     end
     return { code = result.code, stdout = result.stdout, stderr = result.stderr }
@@ -146,7 +147,8 @@ function tools.new(request, host, compile)
       if not bytes then return nil, err, code end
       local got = internal.sha256(bytes)
       if got ~= want then
-        coded("E1109", t("the file at {url} has the hash {got}, not {want} (E1109)", { url = spec.url, got = got, want = want }))
+        coded("E1109",
+          t("the file at {url} has the hash {got}, not {want} (E1109)", { url = spec.url, got = got, want = want }))
       end
       assert(fs.mkdir(dir, { parents = true }))
       local temporary = ("%s.%d.tmp"):format(data, internal.pid())

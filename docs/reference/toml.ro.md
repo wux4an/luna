@@ -20,6 +20,7 @@ entry = "src/main.lua"
 output = "dist"
 optimize = "speed"
 targets = ["linux/amd64"]
+allow = []
 
 [test]
 paths = ["tests", "src"]
@@ -43,10 +44,12 @@ Setările lui `luna build` în modul proiect. Opțiunile lui `luna build` le în
 
 | Cheie | Tip | Implicit | Înseamnă |
 |---|---|---|---|
-| `entry` | cale | `src/main.lua` | Scriptul de intrare al programului. |
+| `entry` | cale sau `false` | `src/main.lua` | Scriptul de intrare al programului. `false` înseamnă că nu există program: rulează doar scriptul de compilare. |
 | `output` | cale | `dist` | Directorul binarelor. |
 | `optimize` | `speed`, `size` sau `debug` | `speed` | Pentru ce este optimizat binarul. Vezi [Ținte și moduri de optimizare](targets.md). |
 | `targets` | tablou de șiruri | `[]` | Țintele pentru care se construiește, de exemplu `"linux/arm64"`. O listă goală înseamnă această mașină. |
+| `script` | cale sau `false` | `build.lua` | Scriptul de compilare, rulat înainte de compilare. `false` nu rulează niciunul. Vezi [Rulează cod înainte de compilare](../guides/build-script.md). |
+| `allow` | tablou de șiruri | `[]` | Permisiuni pe care scriptul le are fără să întrebe: `net`, `run:<nume>`, `env:<NUME>` și `read:<cale>`. |
 
 O cale este relativă la proiect și nu poate conține componentele `.` sau `..`.
 

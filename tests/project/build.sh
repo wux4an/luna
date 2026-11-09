@@ -82,6 +82,39 @@ for mode in speed size debug; do
         "$(cmp "$out/a-$mode" "$out/b-$mode" 2>&1 | head -1)"; fi
 done
 
+# The same with a build.lua (a generated module and a native module from C):
+# the script runs in each copy, with its own cache, and the binaries are equal.
+bapp="$out/bapp"
+mkdir -p "$bapp/src" "$bapp/c"
+printf '[package]\nname = "bapp"\nversion = "0.2.0"\n' > "$bapp/Luna.toml"
+cat > "$bapp/build.lua" <<'LUA'
+local build = require("@std.build")
+build.module("version", ("return %q"):format(build.package.version))
+build.file("banner.txt", "built by luna\n")
+build.native("fast", build.cc({ sources = { "c/fast.c" }, defines = { "ANSWER=42" } }))
+LUA
+cat > "$bapp/c/fast.c" <<'C'
+#include <lua.h>
+#include <lauxlib.h>
+static int answer(lua_State *L) { lua_pushinteger(L, ANSWER); return 1; }
+int luaopen_fast(lua_State *L) { lua_newtable(L); lua_pushcfunction(L, answer); lua_setfield(L, -2, "answer"); return 1; }
+C
+cat > "$bapp/src/main.lua" <<'LUA'
+local embed = require("@std.embed")
+print(require("version"), require("fast").answer(), (embed.file("@build/banner.txt"):gsub("\n", "")))
+LUA
+mkdir -p "$out/copy-c" "$out/copy-d/deeper/still"
+cp -R "$bapp" "$out/copy-c/bapp"
+cp -R "$bapp" "$out/copy-d/deeper/still/bapp"
+for mode in speed size debug; do
+    (cd "$out/copy-c/bapp" && env -i LUNA_CACHE_DIR="$out/cache-c" "$luna" build -q -O "$mode" -o "$out/c-$mode")
+    (cd "$out/copy-d/deeper/still/bapp/src" && env -i LUNA_CACHE_DIR="$out/cache-d" "$luna" build -q -O "$mode" -o "$out/d-$mode")
+    if cmp -s "$out/c-$mode" "$out/d-$mode" && [ "$("$out/c-$mode")" = "0.2.0	42	built by luna" ]; then
+        pass "reproducible with build.lua (module, file, native C): -O $mode, different paths and caches"
+    else fail "reproducible with build.lua (module, file, native C): -O $mode, different paths and caches" \
+        "$(cmp "$out/c-$mode" "$out/d-$mode" 2>&1 | head -1)"; fi
+done
+
 # --- errors -------------------------------------------------------------------------
 got="$(in_dir "$out" build 2>&1)"
 [ $? -ne 0 ] && echo "$got" | grep -q "no Luna.toml" && echo "$got" | grep -q "luna init" \

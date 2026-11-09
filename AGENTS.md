@@ -50,6 +50,7 @@ in [`tasks/roadmap.md`](tasks/roadmap.md).
 | `luna lsp` (LuaLS behind luna: lint's codes and levels live, fmt's formatting, `--fix` as quick fixes, `Luna.toml` followed; `@std.template` files; docs/start/editors.md) | ✅ done |
 | `luna doc` (a static site on LuaLS's model: search, guides, sources, Markdown and `llms.txt`; the terminal; doctests in `luna test`, `--check`, `--fix`; the `doc` lints, `--annotate`; Topics, re-exports, inventories; `--serve`, `--coverage`; `luna --tour` serves luna's whole documentation, built by xmake into `lib/luna/docs/`) | ✅ done |
 | `luna task` (`[tasks]` in `Luna.toml`: `script`, `luna`, `depends`, `env`; several names, `--dry-run`, `-- args`; `luna init` writes `check`) | ✅ done |
+| `build.lua` (Cargo's `build.rs`: `@std.build` generates modules and files, compiles C with luna's compiler, runs tools, downloads sources checked by sha256, installs; a sandbox with Deno's permissions; reruns only when what it read changed; before `luna build`, `run` and `test`; `[build] entry = false`) | ✅ done |
 | `luna add`, `tidy`; templates | ❌ spec below |
 | `@std` round 4 base: `async` (tasks, groups, scopes, channels, select, threads; waits through pcall/coroutines; `time.sleep`, `process`, `fs.watch`, `tty`, signals wait through it) | ✅ done |
 | `@std` round 4: `net` (TCP, Unix streams and datagrams, UDP and multicast, DNS on core threads, IP/CIDR, interfaces), `url` (WHATWG URL Standard), `tls` (Mbed TLS 4.1 in crypto's core), `compress` (zlib, brotli, zstd) | ✅ done |
@@ -99,8 +100,11 @@ src/cmd/                the command line, and nothing about it elsewhere (intern
   main.c                process entry: backend first, the `luna run <file>` fast path, then the app
   cmd.lua               the app (luna.cmd): an @std.cli app of the commands below, the drop-in tools
   <command>/<command>.lua  a command (run, build, test, init): its cli.command and what it does
-  <command>/*.lua       its pipeline (build: targets, resolve, embed, runtime, codegen, jobs;
-                        test: discover, scan, child; run: watch; init: templates)
+  <command>/*.lua       its pipeline (build: targets, resolve, embed, runtime, codegen, jobs; and build.lua's
+                        (internals/specs/build-script.md): script (the driver's side: rerun check, results), child
+                        (the process that runs it), sandbox, permissions, inputs, results, inject, compile
+                        (build.cc/archive/native/executable), tools (run/fetch/install);
+                        test: discover, scan, child; run: watch, native; init: templates)
   run/run.c             runs a script in a Lua state of its own (fast path, luna.cmd.native.run_script)
   lib/                  what commands share: config (Luna.toml), paths, ui (errors), i18n (luna's translator),
                         luals (LuaLS), markdown + highlight (Markdown drawn on a terminal)
@@ -129,6 +133,8 @@ src/std/glob.h          the glob matcher of @std.pattern, fs.glob and @std.embed
 src/luals/              luna's files for LuaLS, installed in its luna/: plugin.lua (`std.x` requires,
                         luna's lints, templates through OnSetText), lint.lua (what they share),
                         diagnostics/<name>.lua, format.lua (luna fmt), doc.lua (luna doc's export script)
+src/std/build/build.lua @std.build, only in build.lua (its functions call luna.cmd.build.child; for the editor it
+                        is installed as library/@luna/build.lua, given to the build script alone by the plugin)
 src/std/<name>/         one @std module: <name>.lua (code, or ---@meta stub if native),
                         native.c (luaopen_std_<name>, or luaopen_std_<name>_native for the
                         core of a mixed module), deps/<lib>/ (fetched: scripts/deps.lock),
@@ -345,6 +351,30 @@ args → target → resolve (bytecode + requires) → cached runtime.o + native 
   from any path or cwd: root-relative chunknames, `-fdebug-compilation-dir=.`
   and `-ffile-prefix-map` (luna prefix → `luna`, work dir → `.`). Nothing
   with a timestamp, PID or absolute path may reach a binary.
+
+### `build.lua` (see internals/specs/build-script.md)
+
+- Run by `luna build` (per target), `luna run` and `luna test` (host, debug) before they build, in project
+  mode only (`luna run <file>` and `luna build <file>` never run it); `lint`, `doc` and `lsp` read the last
+  run's modules from `<root>/.luna/build/` (gitignored). `[build] script`, `allow`, `entry = false`.
+- It runs in a **child luna** (`luna build --script <request>`, empty environment) that writes `results.lua` in
+  `<cache>/script/<root hash>-<triple>-<mode>/`; the driver (`luna.cmd.build.script`) reuses the results unless
+  an input changed: files read through `@std.fs`, listings, globs, env variables, C headers, tool inputs, and
+  **every permission decision** (a refusal granted later reruns it). Nothing in it may depend on the clock or
+  on randomness (fixed), and a failed run is never reused.
+- The sandbox (`sandbox.lua`) is a whitelist environment, never a blacklist; refusals are E1103 (raised) or
+  `nil, message, "permission"` (E1102) for what a permission grants (`net`, `run:<name>`, `env:<NAME>`,
+  `read:<path>`; flags `--allow-*`, `-A`, `--no-prompt`; the y/n/A prompt only when stdin and stderr are
+  terminals). Nothing is remembered between commands.
+- C (`compile.lua`): `luna cc`/`c++` as children, objects cached by the preprocessed text in
+  `<cache>/build-cc/`, headers become inputs; `build.native` modules are linked only when the program
+  requires them (`resolve.program` finds them, codegen registers `luaopen_<name>` in the natives table).
+  luna loads no shared object: `luna run` of a project with natives builds a host program and runs it
+  (`luna.cmd.run.native`), `luna test` gives E1108 for a test that requires one.
+- `@std.build` exists only in the script: a runtime error elsewhere, E1111 in `luna build`, L1050 in lint, and
+  the editor gets its annotations (`library/@luna/build.lua`) for the build script alone through luna's
+  plugin (`--build-script=<relative path>`, `OnSetText` rewrites the literal require).
+- Tests: tests/build/script/ (end to end, shared build cache, empty environment), tests/lsp for the editor.
 
 ### `luna test` (see internals/specs/luna-test.md, test-robust.md)
 
@@ -584,6 +614,11 @@ build report are done (internals/specs/build-project.md).
   call); a global or a module passed around is not followed, and the binary
   fails at runtime for that call. A native module with several C files
   (like `embed`) compiles every `.c` of its directory.
+- A new `build.*` function: add it in `src/std/build/build.lua` (annotated, with an example), do the work
+  in `src/cmd/build/{compile,tools,child}.lua` under the sandbox's rules, and record its inputs
+  (`host.record`) so a change reruns the script. Every message is `t("…")` with six translations.
+- Debug binaries are linked with `-gdwarf-4` for main.c: DWARF 5's line table has an MD5 of main.c, whose
+  `#embed` lines name files in luna's cache (build.lua's files), so it would differ between directories.
 - `luna test` from the repo root runs every `test_*.lua`/`*_test.lua` it
   finds: fixtures that fail on purpose must not match those patterns (pass
   them to `luna test` explicitly).

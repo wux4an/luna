@@ -11,8 +11,6 @@
 -- # Examples
 --
 -- ```lua no-run
--- local build = require("@std.build")
---
 -- build.module("version", ("return %q"):format(build.package.version))
 -- if build.target.os == "linux" then
 --   build.module("platform", 'return "linux"')

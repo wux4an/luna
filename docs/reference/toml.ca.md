@@ -20,6 +20,7 @@ entry = "src/main.lua"
 output = "dist"
 optimize = "speed"
 targets = ["linux/amd64"]
+allow = []
 
 [test]
 paths = ["tests", "src"]
@@ -43,10 +44,12 @@ Configuració de `luna build` en mode projecte. Les opcions de `luna build` la s
 
 | Clau | Tipus | Per defecte | Significat |
 |---|---|---|---|
-| `entry` | ruta | `src/main.lua` | El script d'entrada del programa. |
+| `entry` | ruta o `false` | `src/main.lua` | El script d'entrada del programa. `false` vol dir que no hi ha programa: només corre l'script de compilació. |
 | `output` | ruta | `dist` | El directori dels binaris. |
 | `optimize` | `speed`, `size` o `debug` | `speed` | Per a què s'optimitza el binari. Vegeu [Objectius i modes d'optimització](targets.md). |
 | `targets` | matriu de cadenes | `[]` | Els objectius per als quals compilar, com `"linux/arm64"`. Una llista buida vol dir aquesta màquina. |
+| `script` | ruta o `false` | `build.lua` | L'script de compilació, que corre abans de la compilació. `false` no en corre cap. Vegeu [Executa codi abans de la compilació](../guides/build-script.md). |
+| `allow` | matriu de cadenes | `[]` | Permisos que l'script té sense preguntar: `net`, `run:<nom>`, `env:<NOM>` i `read:<ruta>`. |
 
 Una ruta és relativa al projecte i no pot contenir components `.` ni `..`.
 
