@@ -81,6 +81,9 @@ local function cache_key(target, mode, spec, bundle)
     exe.size .. ":" .. exe.mtime,
     fs.read(bundle .. "/luna.cfg") or "", fs.read(bundle .. "/.packages") or "",
   }
+  parts[#parts + 1] = spec.salt or ""
+  for _, define in ipairs(spec.defines or {}) do parts[#parts + 1] = "-D" .. define end
+  for _, include in ipairs(spec.salted_includes or {}) do parts[#parts + 1] = "-I" .. include end
   for _, input in ipairs(spec.inputs) do
     parts[#parts + 1] = input.name
     parts[#parts + 1] = assert(fs.read(input.path))
@@ -171,6 +174,15 @@ local function cached_object(target, mode, options, spec)
     return nil, err, "E0001"
   end
   return final, false
+end
+
+---Compiles C sources into one cached relocatable object (the runtime's and @std's way): `spec` is
+---{name, label, root, sources, inputs, includes, defines, salt}; `salt` goes into the key.
+---@return string? path
+---@return boolean|string cached, or the message
+---@return string? code
+function runtime.compile_object(target, mode, options, spec)
+  return cached_object(target, mode, options, spec)
 end
 
 -- The C sources among a module's files (relative paths, at any depth),

@@ -65,13 +65,14 @@ end
 ---@param file string the test file, as luna test names it
 ---@param generated table the results of build.lua
 ---@return table? program `{path, files}`: the executable and the files it holds (for --watch)
-function native.build(file, generated)
-  if not generated.natives or #generated.natives == 0 then return nil end
+function native.build(file, generated, flags)
   local path = fs.realpath(file)
   if not path then return nil end
   local dir = path:match("^(.*)/[^/]*$")
   dir = dir == "" and "/" or dir
   local root = internal.find_root(dir) or dir
+  if not generated or not generated.natives or #generated.natives == 0 then return nil end
+  generated = generated or {}
   -- The modules a test sees (luna.cmd.test.child): next to the file, in its
   -- lib/, and next to the project's entry.
   local templates = { dir .. "/?.lua", dir .. "/lib/?.lua" }
@@ -81,9 +82,10 @@ function native.build(file, generated)
     templates[#templates + 1] = entry_dir .. "/?.lua"
     templates[#templates + 1] = entry_dir .. "/lib/?.lua"
   end
+  for _, template in ipairs(require("luna.cmd.deps.project").templates(root)) do templates[#templates + 1] = template end
   local modules, natives = {}, {}
   for _, module in ipairs(generated.modules or {}) do modules[module.name] = module.file end
-  for _, item in ipairs(generated.natives) do natives[item.name] = item end
+  for _, item in ipairs(generated.natives or {}) do natives[item.name] = item end
   local options = { templates = templates, modules = { ["@test.file"] = path }, root = root }
   local driver = driver_file()
   -- A file that does not resolve (a syntax error, a missing module) is
@@ -108,6 +110,7 @@ function native.build(file, generated)
     quiet = true,
     lint = false,
     scripts = { [triple] = generated },
+    permissions = flags,
     resolve = options,
   })
   os.exit = exit
