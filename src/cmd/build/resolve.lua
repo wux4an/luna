@@ -126,7 +126,8 @@ function resolve.program(entry, generated, natives, opts)
         patterns = embed.patterns,
       }
     end
-    for _, dynamic in ipairs(compiled.dynamic) do
+    -- A dependency's own code is never reported (internals/specs/dependencies.md).
+    for _, dynamic in ipairs(file:find("/.luna/deps/", 1, true) and {} or compiled.dynamic) do
       program.warnings[#program.warnings + 1] = ("%s:%d: "):format(file, dynamic.line)
         .. t("non-static require: the module must be included with a literal require or it will fail at runtime")
     end

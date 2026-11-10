@@ -114,7 +114,7 @@ end
 ---with the same.
 ---@param opts {levels: table<string, string>, project?: table, language?: string}
 ---@param dir string
----@return {build_script?: string, generated?: string, paths: string[], globals?: string[], ignore: string[], statuses: table<string, string>, locale: string}
+---@return {build_script?: string, generated?: string, libraries?: string[], paths: string[], globals?: string[], ignore: string[], statuses: table<string, string>, locale: string}
 function engine.luals_options(opts, dir)
   local statuses = {}
   for name, level in pairs(opts.levels) do
@@ -142,9 +142,22 @@ function engine.luals_options(opts, dir)
   local generated = root and root .. "/.luna/build/modules"
   -- The build script gets @std.build's types, and no other file does.
   local script = opts.project and require("luna.cmd.build.script").path(opts.project)
+  -- The locked dependencies' modules (internals/specs/dependencies.md): `.luna/deps/<package>`, made to
+  -- match Luna.lock without the network (nothing is fetched for a lint).
+  local libraries
+  if root and fs.is_file(root .. "/Luna.lock") then
+    local deps = require("luna.cmd.deps.project")
+    pcall(deps.ensure, root, { offline = true })
+    libraries = {}
+    for _, template in ipairs(deps.templates(root)) do
+      local dir = template:match("^(.*)/%?%.lua$")
+      if dir and fs.is_dir(dir) then libraries[#libraries + 1] = dir end
+    end
+  end
   return {
     build_script = script and script:sub(#root + 2) or nil,
     generated = generated and fs.is_dir(generated) and generated or nil,
+    libraries = libraries,
     paths = module_paths(dir, entry_dir or dir),
     globals = lint.globals,
     ignore = ignore,

@@ -64,7 +64,7 @@ end
 ---`generated`: the directory of the modules build.lua generated
 ---(`<root>/.luna/build/modules`), a library of its own where `?.lua` finds them.
 ---`build_script`: the project's build script, relative to the workspace.
----@param opts? {build_script?: string, generated?: string, paths?: string[], globals?: string[], ignore?: string[], statuses?: table<string, string>, std_source?: string, std_library?: boolean, templates?: boolean, library?: boolean}
+---@param opts? {build_script?: string, generated?: string, libraries?: string[], paths?: string[], globals?: string[], ignore?: string[], statuses?: table<string, string>, std_source?: string, std_library?: boolean, templates?: boolean, library?: boolean}
 ---@return table
 function luals.settings(home, opts)
   opts = opts or {}
@@ -103,6 +103,23 @@ function luals.settings(home, opts)
     settings["workspace.library"] = library
     local paths = { "?.lua" }
     for _, path in ipairs(settings["runtime.path"]) do paths[#paths + 1] = path end
+    settings["runtime.path"] = paths
+  end
+  -- The locked dependencies (`<root>/.luna/deps/<package>`): each a library, found by `?.lua`
+  -- and `?/init.lua`; LuaLS reads library files and never reports them.
+  if opts.libraries and #opts.libraries > 0 then
+    local library = settings["workspace.library"] or {}
+    for _, dir in ipairs(opts.libraries) do library[#library + 1] = dir end
+    settings["workspace.library"] = library
+    local paths = {}
+    local have = {}
+    for _, path in ipairs({ "?.lua", "?/init.lua" }) do
+      paths[#paths + 1] = path
+      have[path] = true
+    end
+    for _, path in ipairs(settings["runtime.path"]) do
+      if not have[path] then paths[#paths + 1] = path end
+    end
     settings["runtime.path"] = paths
   end
   if opts.globals and #opts.globals > 0 then settings["diagnostics.globals"] = opts.globals end
@@ -355,6 +372,13 @@ function luals.check(path, opts)
   if opts.generated and read then
     read = { unpack(read) }
     for _, file in ipairs(directory_files(opts.generated, {}) or {}) do read[#read + 1] = file end
+  end
+  -- The dependencies' files are inputs too.
+  if opts.libraries and read then
+    read = { unpack(read) }
+    for _, dir in ipairs(opts.libraries) do
+      for _, file in ipairs(directory_files(dir, {}) or {}) do read[#read + 1] = file end
+    end
   end
   local outside = false
   for _, p in ipairs(settings["runtime.path"]) do
