@@ -244,7 +244,14 @@ static int open_for_write(const char *path, int append, int mode) {
         fd = open(path, flags);
         if (fd >= 0 || errno != ENOENT)
             return fd;
-        /* Removed in between: try to create it again. */
+        /* ENOENT after EEXIST: a dangling link (creating through it is
+         * refused by O_EXCL and opening it finds nothing: retrying would
+         * never end), or a file removed in between (try to create it again). */
+        struct stat info;
+        if (lstat(path, &info) == 0 && S_ISLNK(info.st_mode)) {
+            errno = ELOOP;
+            return -1;
+        }
     }
 }
 
