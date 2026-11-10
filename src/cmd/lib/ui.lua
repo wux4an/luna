@@ -31,6 +31,8 @@ end
 
 local function report(level, message, code)
   local render = require("luna.cmd.diagnostics.render")
+  -- (a message may carry text of a dependency or of a program: no terminal control reaches the screen)
+  message = require("luna.cmd.build.permissions").text(message)
   local file, line, text = message:match("^([^\n:]+):(%d+): (.*)$")
   text = text or message
   line = tonumber(line)
@@ -61,6 +63,7 @@ function ui.fail(command, message, code)
   if code then
     report("error", message, code)
   else
+    message = require("luna.cmd.build.permissions").text(message)
     io.stderr:write(ERROR:render("luna " .. command .. ":", tty.colors(io.stderr)), " ", message, "\n")
   end
   os.exit(1)

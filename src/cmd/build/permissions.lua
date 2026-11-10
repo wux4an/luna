@@ -20,19 +20,11 @@ local function hex(bytes)
   return (bytes:gsub(".", function(char) return ("\\x%02x"):format(char:byte()) end))
 end
 
----A value of a request as a message shows it: control characters (an
----escape sequence could draw over the prompt), quotes and backslashes
----written as `\xNN`, `\"` and `\\`; so are the C1 controls, the marks that
----reorder text, and the bytes that are not UTF-8, as a terminal might obey
----them. A value that is not text is its type (its `__tostring` is the
----script's, and does not run here).
----@param value any
----@return string
-function permissions.show(value)
-  if type(value) == "number" then value = tostring(value) end
-  if type(value) ~= "string" then return "(" .. type(value) .. ")" end
-  local text = value:gsub('[%c"\\]', function(char)
-    if char == '"' or char == "\\" then return "\\" .. char end
+-- `text` as a terminal may show it: C0 controls (but for the ones `keep` names), DEL, C1 controls, the
+-- marks that reorder text and the bytes that are not UTF-8 written as `\xNN`.
+local function scrub(text, keep)
+  text = text:gsub("[%c\127]", function(char)
+    if keep and keep:find(char, 1, true) then return char end
     return ("\\x%02x"):format(char:byte())
   end)
   local out, i, n = {}, 1, #text
@@ -50,6 +42,41 @@ function permissions.show(value)
     end
   end
   return table.concat(out)
+end
+
+---Text that came from a dependency (a label, a command, a name) as one line of a message: control
+---characters, DEL, C1 controls, the marks that reorder text and bytes that are not UTF-8 are written as
+---`\xNN`, so a terminal never obeys them. Quotes are kept.
+---@param value any
+---@return string
+function permissions.line(value)
+  if type(value) == "number" then value = tostring(value) end
+  if type(value) ~= "string" then return "(" .. type(value) .. ")" end
+  return scrub(value)
+end
+
+---As `line`, for text of several lines (what a build printed): newlines and tabs stay.
+---@param value any
+---@return string
+function permissions.text(value)
+  if type(value) == "number" then value = tostring(value) end
+  if type(value) ~= "string" then return "(" .. type(value) .. ")" end
+  return scrub(value, "\n\t")
+end
+
+---A value of a request as a message shows it: control characters (an
+---escape sequence could draw over the prompt), quotes and backslashes
+---written as `\xNN`, `\"` and `\\`; so are the C1 controls, the marks that
+---reorder text, and the bytes that are not UTF-8, as a terminal might obey
+---them. A value that is not text is its type (its `__tostring` is the
+---script's, and does not run here).
+---@param value any
+---@return string
+function permissions.show(value)
+  if type(value) == "number" then value = tostring(value) end
+  if type(value) ~= "string" then return "(" .. type(value) .. ")" end
+  local text = value:gsub('["\\]', function(char) return "\\" .. char end)
+  return scrub(text)
 end
 
 ---The kinds of permission, in the order the flags list them.
@@ -223,21 +250,26 @@ function permissions.new(request, where, record)
   local everything, decided = {}, {}
   local interactive
 
+  local out = request.stderr or io.stderr
+  local input = request.stdin or io.stdin
+
   local function ask(kind, value, api)
     local flag = permissions.hint(kind)
-    local about = value and t('{script} requests {kind} access to "{target}".',
-        { script = request.label or request.script, kind = kind, target = value })
-      or t("{script} requests {kind} access.", { script = request.label or request.script, kind = kind })
-    io.stderr:write("┏ ⚠️  ", about, "\n",
-      "┠─ ", t("Requested by `{api}` at {where}.", { api = api, where = where() }), "\n",
+    local who = permissions.line(request.label or request.script)
+    local about = value and
+      t('{script} requests {kind} access to "{target}".', { script = who, kind = kind, target = value })
+      or t("{script} requests {kind} access.", { script = who, kind = kind })
+    out:write("┏ ⚠️  ", about, "\n",
+      "┠─ ", t("Requested by `{api}` at {where}.", { api = permissions.line(api), where = permissions.line(where()) }),
+      "\n",
       kind == "run" and ("┠─ " .. t("The program runs with your rights, outside the sandbox.") .. "\n") or "",
       "┠─ ", t("Learn more at: luna --explain E1102"), "\n",
       "┠─ ", t("Run again with {flag} to bypass this prompt.", { flag = flag }), "\n")
     for _ = 1, 5 do
-      io.stderr:write("┗ ", t("Allow? [y/n/A] (y = yes, allow; n = no, deny; A = allow all {kind} permissions) > ",
+      out:write("┗ ", t("Allow? [y/n/A] (y = yes, allow; n = no, deny; A = allow all {kind} permissions) > ",
         { kind = kind }))
-      io.stderr:flush()
-      local line = io.stdin:read("*l")
+      out:flush()
+      local line = input:read("*l")
       if not line then return false end
       line = line:gsub("^%s+", ""):gsub("%s+$", "")
       if line == "y" or line == "Y" or line == "yes" then return true end
@@ -246,7 +278,7 @@ function permissions.new(request, where, record)
         everything[kind] = true
         return true
       end
-      io.stderr:write(t("Unrecognized answer: type y, n or A."), "\n")
+      out:write(t("Unrecognized answer: type y, n or A."), "\n")
     end
     return false
   end
@@ -254,6 +286,7 @@ function permissions.new(request, where, record)
   -- `shown`: what a message calls the value (a path as the script wrote it).
   function self.check(kind, value, api, shown)
     local named = permissions.show(shown or value)
+    api = permissions.line(api)
     if permissions.granted(request.grants, kind, value) or everything[kind] then
       if record then record("perm", permissions.key(kind, value), "allowed") end
       return true
@@ -262,14 +295,15 @@ function permissions.new(request, where, record)
     if decided[key] == nil then
       if interactive == nil then
         local tty = require("@std.tty")
-        interactive = not request.grants.no_prompt and tty.is_terminal(io.stdin) and tty.is_terminal(io.stderr)
+        interactive = not request.grants.no_prompt
+          and (request.interactive or (tty.is_terminal(io.stdin) and tty.is_terminal(io.stderr)))
       end
       decided[key] = interactive and ask(kind, named, api) or false
     end
     if record then record("perm", permissions.key(kind, value), decided[key] and "allowed" or "denied") end
     if decided[key] then return true end
     local flag, entry = permissions.hint(kind, named)
-    local prefix = request.label and (request.label .. ": ") or ""
+    local prefix = request.label and (permissions.line(request.label) .. ": ") or ""
     local target = value and t(" to {target}", { target = named }) or ""
     -- A dependency's request is granted by flags and prompts alone: the root's [build] allow is not its.
     if request.dependency then
