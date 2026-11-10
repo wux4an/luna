@@ -124,3 +124,34 @@ print(pcall(build.module, "gen", "return 1"))
   test.eq(fs.read(out .. "/live.txt"), "keep", r.stdout .. r.stderr)
   test.ok(not fs.exists(out .. "/m.txt"), r.stdout .. r.stderr)
 end)
+
+-- 4: the binary's output directory is not a link -----------------------------------------------------------------------
+
+test("4: luna build refuses an output directory that is a link (E1112), and writes nothing", function()
+  local out = outside()
+  local dir = project({
+    ["Luna.toml"] = helpers.MINIMAL,
+    ["src/main.lua"] = "print(1)\n",
+  })
+  assert(fs.symlink(out, dir .. "/dist"))
+  local r = luna({ "build", "-q" }, dir)
+  test.ok(r.code ~= 0, r.stdout .. r.stderr)
+  test.ok(r.stderr:find("E1112", 1, true), r.stderr)
+  test.eq(#fs.list(out), 0, "written outside: " .. table.concat(fs.list(out), " "))
+end)
+
+test("4: a link below the output directory too; -o is the user's and may be a link", function()
+  local out = outside()
+  local dir = project({
+    ["Luna.toml"] = helpers.MINIMAL .. '[build]\noutput = "dist/bin"\n',
+    ["src/main.lua"] = "print(1)\n",
+  })
+  assert(fs.mkdir(dir .. "/dist"))
+  assert(fs.symlink(out, dir .. "/dist/bin"))
+  local r = luna({ "build", "-q" }, dir)
+  test.ok(r.stderr:find("E1112", 1, true), r.stdout .. r.stderr)
+  test.eq(#fs.list(out), 0)
+  r = luna({ "build", "-q", "-o", dir .. "/dist/bin/prog" }, dir)
+  test.eq(r.code, 0, r.stdout .. r.stderr)
+  test.ok(fs.exists(out .. "/prog"))
+end)

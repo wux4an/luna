@@ -314,14 +314,14 @@ build.module("mode", ("return %q"):format(build.mode))
   {
     code = "E1112",
     name = "build-install-link",
-    summary = "build.install would write through a link",
+    summary = "luna build would write through a link",
     explain = [===[
-`build.install(path, dest)` copies a file the script made into the
-project's output directory (`[build] output`, `dist` by default), under
-`dest`. If the output directory, or a directory of `dest` below it, is a
-link, the copy would land wherever the link leads, which may be outside
-the project: a repository can commit a link named `dist` that points at
-`$HOME`. luna refuses, and writes nothing. (A directory given with `-o` is
+`luna build` writes the binary, and `build.install(path, dest)` copies a
+file the script made (under `dest`), into the project's output directory
+(`[build] output`, `dist` by default). If the output directory, or a
+directory of `dest` below it, is a link, the write would land wherever the
+link leads, which may be outside the project: a repository can commit a
+link named `dist` that points at `$HOME`. luna refuses, and writes nothing. (A directory given with `-o` is
 the user's choice and may be a link; only what is under it is checked.)
 
 ```lua
