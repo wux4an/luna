@@ -40,7 +40,15 @@ end
 -- file names in tracebacks, in both modes.
 function resolve.templates(entry)
   local dir = directory(entry)
-  return { dir .. "/?.lua", dir .. "/lib/?.lua" }
+  local templates = { dir .. "/?.lua", dir .. "/lib/?.lua" }
+  -- The project's locked dependencies come after its own modules
+  -- (internals/specs/dependencies.md): `.luna/deps/path`, the same templates `luna run` has.
+  local absolute = fs.realpath(dir)
+  local root = absolute and internal.find_root(absolute)
+  if root then
+    for _, template in ipairs(require("luna.cmd.deps.project").templates(root)) do templates[#templates + 1] = template end
+  end
+  return templates
 end
 
 -- entry: path of the entry .lua; generated: the modules build.lua made

@@ -394,9 +394,53 @@ static int search_module(lua_State *L) {
     return 1;
 }
 
+/* The search templates of a project's locked dependencies
+ * (internals/specs/dependencies.md): `.luna/deps/path` holds one per line, relative to the
+ * root, written by luna add / tidy and by any fetch. Pushes them as
+ * ";<root>/<line>" pieces in one string ("" when there are none). */
+/* Defined by luna's frontend (src/core/compiler.c); a built program does not have it. */
+extern int luna_mirror_valid(const char *root) __attribute__((weak));
+
+static void push_dependency_templates(lua_State *L, const char *root) {
+    size_t n = strlen(root);
+    char *file = malloc(n + sizeof("/.luna/deps/path"));
+    if (!file) {
+        lua_pushliteral(L, "");
+        return;
+    }
+    memcpy(file, root, n);
+    strcpy(file + n, (n == 1 && root[0] == '/') ? ".luna/deps/path" : "/.luna/deps/path");
+    /* only a mirror that luna itself wrote for this Luna.lock is a source of modules (D34, D37): the
+     * stamp is checked here, so no caller (run, test children, doc tests, threads) can forget. A
+     * program without luna's frontend (a binary) has no such check and no templates. */
+    FILE *f = (luna_mirror_valid && luna_mirror_valid(root)) ? fopen(file, "rb") : NULL;
+    free(file);
+    luaL_Buffer buffer;
+    luaL_buffinit(L, &buffer);
+    if (f) {
+        char line[4096];
+        while (fgets(line, sizeof line, f)) {
+            size_t len = strlen(line);
+            while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r'))
+                line[--len] = '\0';
+            if (len == 0 || strchr(line, ';') || line[0] == '/' || luna_path_has_parent(line))
+                continue;
+            luaL_addchar(&buffer, ';');
+            luaL_addstring(&buffer, root);
+            if (!(n == 1 && root[0] == '/'))
+                luaL_addchar(&buffer, '/');
+            luaL_addstring(&buffer, line);
+        }
+        fclose(f);
+    }
+    luaL_pushresult(&buffer);
+}
+
 void luna_runtime_use_root(lua_State *L, const char *root, const char *dir) {
     lua_getglobal(L, "package");
     lua_pushfstring(L, "%s/?.lua;%s/lib/?.lua", dir, dir);
+    push_dependency_templates(L, root);
+    lua_concat(L, 2);
     lua_setfield(L, -2, "path");
     lua_pushliteral(L, "");
     lua_setfield(L, -2, "cpath");

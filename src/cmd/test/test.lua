@@ -78,6 +78,25 @@ local function test(options)
   if not options.doc_files and not options.doc_std then
     local root = config.find(".")
     local settings = root and config.load(root)
+    if root then
+      local ok, deps_err, deps_code = require("luna.cmd.deps.project").ensure(root,
+        { offline = options.offline })
+      if not ok then fail(deps_err, deps_code) end
+    end
+    -- a test file of another project (luna test ../other/tests/x_test.lua) loads that project's
+    -- dependencies: its mirror is made too (the children use only a mirror luna sealed, D37)
+    local internal = require("luna.internal")
+    local ensured = { [root and fs.realpath(root) or ""] = true }
+    for _, file in ipairs(files) do
+      local absolute = fs.realpath(file)
+      local file_root = absolute and internal.find_root((absolute:match("^(.*)/[^/]*$")) or "/")
+      if file_root and not ensured[file_root] then
+        ensured[file_root] = true
+        local ok, deps_err, deps_code = require("luna.cmd.deps.project").ensure(file_root,
+          { offline = options.offline })
+        if not ok then fail(deps_err, deps_code) end
+      end
+    end
     if settings then
       generated = require("luna.cmd.build.script").run(settings, {
         target = { triple = require("luna.internal").host_triple() },
@@ -304,8 +323,8 @@ local function test(options)
       end
       -- A file that requires a native module of build.lua runs as a program
       -- of its own (luna.cmd.test.native); what it holds is its trace.
-      local program = generated and not options.bench and not doc_programs[list[index]]
-        and require("luna.cmd.test.native").build(list[index], generated)
+      local program = not options.bench and not doc_programs[list[index]]
+        and require("luna.cmd.test.native").build(list[index], generated, options.permissions)
       if program then
         local source = fs.read(list[index])
         local only = source ~= nil and require("luna.cmd.test.scan").uses_only(source)
@@ -571,6 +590,7 @@ local flags = {
     .. "tests, one file at a time")),
   -- A child process runs one file and leaves its counts in the report.
   no_lint = cli.flag("--no-lint", t("do not ask the linter about the failures")),
+  offline = cli.flag("--offline", t("never use the network (an error for what must be fetched)")),
   file = cli.string("--file", "", { hidden = true }),
   report = cli.string("--report", "", { hidden = true }),
   doc = cli.string("--doc", "", { hidden = true }),
@@ -606,6 +626,7 @@ return cli.command("test [paths]...", t("Run the tests (@std.test)"), flags, fun
       doc_files = flags.doc_files,
       doc_name = flags.doc_name,
       lint = not flags.no_lint,
+      offline = flags.offline,
       permissions = flags,
     })
   end):arg("paths", t("test files and directories (default: the project's [test] paths, or .)"))

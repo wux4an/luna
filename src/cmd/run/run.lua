@@ -32,6 +32,7 @@ local flags = {
   watch = cli.flag("--watch", t("restart it when a file it loaded (or Luna.toml) changes")),
   clear = cli.flag("--clear", t("with --watch, clear the screen before each run")),
   no_lint = cli.flag("--no-lint", t("when the program fails, do not ask the linter about the error")),
+  offline = cli.flag("--offline", t("never use the network (an error for what must be fetched)")),
 }
 -- build.lua's permissions (internals/specs/build-script.md): given before the file.
 local permissions = require("luna.cmd.build.permissions")
@@ -39,7 +40,7 @@ for name, flag in pairs(permissions.flags()) do flags[name] = flag end
 
 return cli.command("run [file] [args]...", t("Run a Lua script, or the project's entry"), flags, function(ctx)
     local rest, i = ctx.rest, 1
-    local watch, clear, lint = false, false, true
+    local watch, clear, lint, offline = false, false, true, false
     local granted, granted_words = {}, {}
     while rest[i] and rest[i]:sub(1, 1) == "-" and rest[i] ~= "-" do
       local flag = rest[i]
@@ -52,6 +53,8 @@ return cli.command("run [file] [args]...", t("Run a Lua script, or the project's
         clear = true
       elseif flag == "--no-lint" then
         lint = false
+      elseif flag == "--offline" then
+        offline = true
       elseif flag == "-h" or flag == "--help" then
         ctx:write(ctx:help())
         return 0
@@ -89,6 +92,14 @@ return cli.command("run [file] [args]...", t("Run a Lua script, or the project's
     -- (internals/specs/build-script.md); a file given never runs it.
     local entry, project
     if not file then entry, project = project_entry() end
+    -- Locked dependencies (internals/specs/dependencies.md): .luna/deps/ made to match Luna.lock,
+    -- a missing tree fetched, before the program looks for a module.
+    local root = project and project.root or config.find((file:match("^(.*)/[^/]*$")) or ".")
+    if root then
+      local ok, deps_err, deps_code = require("luna.cmd.deps.project").ensure(root,
+        { offline = offline })
+      if not ok then ui.fail("run", deps_err, deps_code) end
+    end
     local generated = project and require("luna.cmd.build.script").run(project, {
       target = { triple = require("luna.internal").host_triple() },
       mode = "debug",
@@ -97,7 +108,12 @@ return cli.command("run [file] [args]...", t("Run a Lua script, or the project's
     -- Native modules of build.lua are linked into a program, not loaded: this
     -- builds the project for the host and runs that (E1108's other side).
     if generated and generated.natives and #generated.natives > 0 then
-      return require("luna.cmd.run.native")(project, generated, args, granted)
+      return require("luna.cmd.run.native")(project, generated, args, granted, {
+        entry = file,
+        root = root,
+        offline = offline,
+        permissions = granted,
+      })
     end
     local argv = { file or entry }
     for _, value in ipairs(args) do argv[#argv + 1] = value end

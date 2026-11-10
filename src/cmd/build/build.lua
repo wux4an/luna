@@ -73,6 +73,21 @@ local function build(options)
   end
   local mode = options.optimize or (project and project.build.optimize) or "speed"
 
+  -- Locked dependencies (internals/specs/dependencies.md): .luna/deps/ made to match Luna.lock, a
+  -- missing tree fetched, before anything is resolved.
+  do
+    local deps_root = project and project.root
+    if not deps_root and entry then
+      local absolute = fs.realpath(directory(entry))
+      deps_root = absolute and internal.find_root(absolute)
+    end
+    if deps_root then
+      local ok, deps_err, deps_code = require("luna.cmd.deps.project").ensure(deps_root,
+        { offline = options.offline })
+      if not ok then fail(deps_err, deps_code) end
+    end
+  end
+
   local specs = options.targets
   if #specs == 0 and project then
     specs = project.build.targets
@@ -339,8 +354,17 @@ local function build(options)
     local cxx = false
     local linked = {}
     for _, native in ipairs(program.build_natives) do
+      local objects_of = native.objects
+      if native.build then
+        local made, build_message, build_code = native.build(target, mode, { verbose = options.verbose })
+        if not made then
+          cleanup()
+          fail(build_message, build_code)
+        end
+        objects_of = made
+      end
       -- An object shared by two native modules is linked once.
-      for _, file in ipairs(native.objects) do
+      for _, file in ipairs(objects_of) do
         if not linked[file] then
           linked[file] = true
           objects[#objects + 1] = file
@@ -411,6 +435,7 @@ local flags = {
   quiet = cli.flag("-q, --quiet", t("no build report")),
   verbose = cli.flag("-v, --verbose", t("show each step and each compiler command")),
   no_lint = cli.flag("--no-lint", t("do not lint the program before compiling it")),
+  offline = cli.flag("--offline", t("never use the network (an error for what must be fetched)")),
   -- The child that runs build.lua (luna.cmd.build.script): one request file.
   script = cli.string("--script", "", { hidden = true }),
 }
@@ -430,6 +455,7 @@ local command = cli.command("build [input]", t("Compile a Lua program, or the pr
         quiet = ctx.flags.quiet,
         verbose = ctx.flags.verbose,
         lint = not ctx.flags.no_lint,
+        offline = ctx.flags.offline,
         permissions = ctx.flags,
       })
     end):arg("input", t("the program's entry (default: the project's)"))

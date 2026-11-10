@@ -87,6 +87,39 @@ static int load_app(lua_State *L, void *unused) {
     return luaL_loadbuffer(L, chunk, sizeof chunk - 1, "=luna");
 }
 
+/* Can the script run on the fast path? A project with a Luna.lock may have dependencies to fetch
+ * or C modules to build, which only the command line does (internals/specs/dependencies.md, D17):
+ * the fast path is for a project without a lock, and for one whose mirror `.luna/deps` is the one
+ * luna wrote for this lock (a stamp keyed with the machine's key, D34) and whose lock has no C
+ * modules. Anything else takes the command line, which makes the mirror. */
+static int project_fast(const char *script) {
+    char *path = realpath(script, NULL);
+    if (!path)
+        return 1;
+    char *slash = strrchr(path, '/');
+    if (slash == path)
+        slash[1] = '\0';
+    else if (slash)
+        *slash = '\0';
+    char *root = luna_runtime_find_root(path);
+    free(path);
+    if (!root)
+        return 1;
+    size_t n = strlen(root);
+    char *lock = malloc(n + sizeof("/Luna.lock"));
+    int fast = 1;
+    if (lock) {
+        strcpy(lock, root);
+        strcpy(lock + n, (n == 1 && root[0] == '/') ? "Luna.lock" : "/Luna.lock");
+        if (access(lock, F_OK) == 0) {
+            fast = luna_mirror_valid(root);
+        }
+        free(lock);
+    }
+    free(root);
+    return fast;
+}
+
 int main(int argc, const char **argv) {
     /* The compiler and the tools go first: their flags are LLVM's, not
      * luna's, and the internal jobs also invoke them (-cc1, ld.lld). */
@@ -99,7 +132,7 @@ int main(int argc, const char **argv) {
      * line (internals/specs/luna-cli.md): luna starts as fast as a script can.
      * Its flags come before the file, so a first argument that is not a
      * flag is the file. */
-    if (argc >= 3 && strcmp(argv[1], "run") == 0 && argv[2][0] != '-')
+    if (argc >= 3 && strcmp(argv[1], "run") == 0 && argv[2][0] != '-' && project_fast(argv[2]))
         return luna_cmd_run_script(argc - 2, argv + 2);
 
     return luna_runtime_main("luna", argc, argv, preload, load_app, NULL);
