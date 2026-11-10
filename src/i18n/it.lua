@@ -536,6 +536,8 @@ return {
   ["{call}: a library is a name, as m or pthread (E1103)"] = "{call}: una libreria è un nome, come m o pthread (E1103)",
   ["{call}: a path is a string with no NUL byte (E1103)"] =
   "{call}: un percorso è una stringa senza byte NUL (E1103)",
+  ["{call}: {path} is a link, and build.lua does not write through links (E1103)"] =
+  "{call}: {path} è un link, e build.lua non scrive attraverso i link (E1103)",
   ["{call}: a mode is a string (E1103)"] =
   "{call}: il modo è una stringa (E1103)",
   ["a name has no control characters"] =

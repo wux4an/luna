@@ -43,4 +43,24 @@ function paths.link_in(base, relative)
   return nil
 end
 
+---The first link on the way from `base` down `relative`, or nil. A component
+---that does not exist yet is not one, and neither is a file or a directory:
+---this is the check of a write that must not go through a link, whatever
+---it leads to.
+---@param base string a directory
+---@param relative string a path under it, `/`-separated
+---@return string? path the first component that is a link
+function paths.link_below(base, relative)
+  local current = base
+  for part in relative:gmatch("[^/]+") do
+    if part ~= "." then
+      current = current .. "/" .. part
+      local info = fs.lstat(current)
+      if not info then return nil end
+      if info.type == "link" then return current end
+    end
+  end
+  return nil
+end
+
 return paths

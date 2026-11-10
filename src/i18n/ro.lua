@@ -531,6 +531,8 @@ return {
   "{call}: o bibliotecă este un nume, ca m sau pthread (E1103)",
   ["{call}: a path is a string with no NUL byte (E1103)"] =
   "{call}: o cale este un șir fără octet NUL (E1103)",
+  ["{call}: {path} is a link, and build.lua does not write through links (E1103)"] =
+  "{call}: {path} este o legătură, iar build.lua nu scrie prin legături (E1103)",
   ["{call}: a mode is a string (E1103)"] =
   "{call}: un mod este un șir (E1103)",
   ["a name has no control characters"] =

@@ -4,6 +4,7 @@
 -- project and record what they read. Used by luna.cmd.build.child.
 local fs = require("@std.fs")
 local permissions = require("luna.cmd.build.permissions")
+local link_below = require("luna.cmd.lib.paths").link_below
 local t = require("luna.cmd.lib.i18n")
 local internal = require("luna.internal")
 
@@ -213,6 +214,18 @@ function sandbox.new(request, host, build)
       { path = permissions.show(absolute(path)), out = out }))
   end
 
+  -- A write never goes through a link: `real` is the path with every link
+  -- that exists resolved, so a link left in it is one that leads nowhere
+  -- (a dangling one, which opening for writing would create the target of),
+  -- and one in build.out, made by a program the script was allowed to run,
+  -- may be changed to lead out between this check and the write.
+  local function no_link(path, real, call)
+    if link_below(out, real:sub(#out + 2)) then
+      refuse(t("{call}: {path} is a link, and build.lua does not write through links (E1103)",
+        { call = call, path = permissions.show(absolute(path)) }))
+    end
+  end
+
   -- --- @std.fs -------------------------------------------------------------
 
   local wrapped_fs = {}
@@ -253,7 +266,10 @@ function sandbox.new(request, host, build)
   for _, name in ipairs(WRITES) do
     wrapped_fs[name] = function(path, ...)
       check_path(path, "fs." .. name)
-      if not can_write(canonical(path)) then no_write(path) end
+      local real = canonical(path)
+      if not can_write(real) then no_write(path) end
+      -- (remove takes a link away, it does not go through it)
+      if name ~= "remove" then no_link(path, real, "fs." .. name) end
       return fs[name](path, ...)
     end
   end
@@ -351,6 +367,7 @@ function sandbox.new(request, host, build)
     local real = canonical(path)
     if mode:find("[wa+]") then
       if not can_write(real) then no_write(path) end
+      no_link(path, real, "io.open")
     else
       local allowed, message = read_check(real, "io.open()", absolute(path))
       if not allowed then return nil, message, 13 end
