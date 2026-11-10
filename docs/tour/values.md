@@ -1,22 +1,15 @@
 ---
-title: Values and strings
+title: Values and types
 order: 10
 ---
 
-# Values and strings
+# Values and types
 
-Lua has eight types of value. You use six of them most often:
+By the end of this page you know the types of Lua 5.1, what counts as true, how numbers behave, and how strings work.
 
-| Type | Examples |
-|---|---|
-| `nil` | the value of a variable or field that has nothing in it |
-| `boolean` | `true`, `false` |
-| `number` | `42`, `3.5`, `1e6`, `0xff` |
-| `string` | `"text"`, `'text'`, `[[text]]` |
-| `table` | `{1, 2, 3}`, `{name = "Ada"}` |
-| `function` | `print`, `function(x) return x end` |
+## The eight types
 
-The `type` function tells you which type a value has:
+`type` returns the name of a value's type. A variable has no type: its value has one.
 
 ```lua
 type(nil) --> "nil"
@@ -25,80 +18,99 @@ type(42) --> "number"
 type("text") --> "string"
 type({}) --> "table"
 type(print) --> "function"
+type(coroutine.create(function() end)) --> "thread"
+type(io.stdout) --> "userdata"
+```
+
+A `thread` is a coroutine, and `userdata` is a value made by C code, such as an open file.
+
+## Nil and booleans
+
+`nil` is the value of something that is not there: an unset variable, a missing field or a missing argument. Only `nil` and `false` count as false. Every other value is true, including `0` and the empty string:
+
+```lua
+local config = {port = 8080}
+config.host --> nil
+(0 and "zero is true") --> "zero is true"
+(("") and "empty is true") --> "empty is true"
 ```
 
 ## Numbers
 
-Lua 5.1 has one number type. Every number is a 64-bit floating-point value, so integers are exact only up to 2^53. The [Lua 5.1 traps](gotchas.md) page explains what that means, and [`@std.int64`] gives exact integers.
+Lua 5.1 has one number type: a 64-bit floating-point number. There are no integers. Whole numbers are exact up to 2^53. Write numbers in decimal, with an exponent, or in hexadecimal:
 
 ```lua
-42 / 8 --> 5.25
-7 % 3 --> 1
-2 ^ 10 --> 1024
-1 / 3 .. "" --> "0.33333333333333"
+3 == 3.0 --> true
+2^53 + 1 == 2^53 --> true
+1e3 --> 1000
+0xff --> 255
+```
+
+Dividing by zero does not raise an error. It gives infinity, or `NaN` ("not a number") for `0/0`. `NaN` is the only value that is not equal to itself:
+
+```lua
+1 / 0 --> math.huge
+0 / 0 ~= 0 / 0 --> true
 ```
 
 ## Strings
 
-A string is a sequence of bytes. Strings do not change: each operation returns a different string. Join strings with `..`:
-
-```lua
-"Lua " .. "5.1" --> "Lua 5.1"
-"Lua " .. 5.1 --> "Lua 5.1"
-("lua"):upper() --> "LUA"
-("%s has %d items"):format("cart", 3) --> "cart has 3 items"
-```
-
-The `#` operator counts bytes, not characters. The letter `é` takes two bytes in UTF-8, so `#"héllo"` is 6. Use [`@std.utf8`] to count characters.
+A string is an immutable sequence of bytes. No operation changes a string: each one returns a different string. `#` counts bytes, not characters:
 
 ```lua
 #"Lua" --> 3
 #"héllo" --> 6
 ```
 
-A long string in double square brackets has no escapes. A backslash stays a backslash:
+The letter `é` takes two bytes in UTF-8. Use [`@std.utf8`](../std/text.md) to count characters.
+
+Write a string with single or double quotes. Escapes start with a backslash. `\65` is a decimal byte value; Lua 5.1 has no `\x41` and no `\u{...}`:
+
+```lua
+"tab:\tend" --> "tab:\tend"
+'it\'s' --> "it's"
+"\65\66\67" --> "ABC"
+```
+
+A string in long brackets has no escapes and can span lines. Lua drops a newline right after the opening bracket. Add `=` signs when the text contains `]]`:
 
 ```lua
 [[C:\temp]] --> "C:\\temp"
+[==[a]]b]==] --> "a]]b"
+local poem = [[
+first
+second]]
+poem --> "first\nsecond"
 ```
 
-To format numbers and text, use `string.format`, or the method `:format` on a string:
+## Joining and converting
+
+`..` joins strings. Lua converts a string to a number in arithmetic, and a number to a string in `..`. Comparisons never convert:
 
 ```lua
-string.format("%5.2f", 3.14159) --> " 3.14"
-("%03d"):format(7) --> "007"
-```
-
-## Conversions
-
-Lua converts a string to a number in arithmetic, and a number to a string in `..`. Other conversions are explicit:
-
-```lua
+"Lua " .. 5.1 --> "Lua 5.1"
 "10" + 5 --> 15
-10 .. "" --> "10"
-tostring(12.0) --> "12"
+10 .. 20 --> "1020"
+"10" == 10 --> false
+```
+
+`tostring` and `tonumber` convert on purpose. `tonumber` returns `nil` when the text is not a number. A second argument is the base, from 2 to 36:
+
+```lua
 tonumber("0x1F") --> 31
 tonumber("12abc") --> nil
+tonumber("ff", 16) --> 255
+tostring(12.5) --> "12.5"
 ```
 
-`tonumber` returns `nil` when the text is not a number.
+## How numbers print
 
-## True and false
-
-Only `nil` and `false` are false. Zero and the empty string are true. The `or` operator returns its first true value, so it gives a default:
+`tostring` uses 14 significant digits and writes whole numbers without a decimal point:
 
 ```lua
-(0 and "zero is true") --> "zero is true"
-(nil or "default") --> "default"
+tostring(10 / 2) --> "5"
+tostring(0.1 + 0.2) --> "0.3"
+tostring(1e15) --> "1e+15"
 ```
 
-## Comparisons
-
-`==` compares values of the same type. A string and a number are never equal, even when they look the same:
-
-```lua
-"10" == 10 --> false
-"abc" < "abd" --> true
-```
-
-Next: [Tables](tables.md).
+Next: [Variables, scope and operators](variables.md).

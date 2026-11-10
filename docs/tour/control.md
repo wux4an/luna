@@ -1,15 +1,15 @@
 ---
-title: Control flow and loops
-order: 40
+title: Control flow
+order: 50
 ---
 
-# Control flow and loops
+# Control flow
 
-Lua has `if`, `while`, `repeat` and `for`. Every block ends with `end`. The comparison "not equal" is written `~=`, not `!=`.
+By the end of this page you can branch and loop in every form Lua 5.1 has, write iterators, and leave a loop early. Every block ends with `end`, except `repeat`, which ends with `until`.
 
-## Conditions
+## Conditions and while
 
-`if` runs the first block whose condition is true. Use `elseif` for more cases and `else` for the rest:
+`if` runs the first block whose condition is true. `while` checks its condition before each pass:
 
 ```lua
 local function grade(score)
@@ -21,17 +21,8 @@ local function grade(score)
     return "C"
   end
 end
-
-grade(95) --> "A"
 grade(81) --> "B"
-grade(42) --> "C"
-```
 
-## While and repeat
-
-`while` checks its condition before each pass. `repeat` runs its body first and checks the condition after it. The local variables of a `repeat` body can be used in its `until` condition:
-
-```lua
 local n, steps = 27, 0
 while n ~= 1 do
   if n % 2 == 0 then n = n / 2 else n = 3 * n + 1 end
@@ -39,6 +30,10 @@ while n ~= 1 do
 end
 steps --> 111
 ```
+
+## Repeat until
+
+`repeat` runs its body first and ends when the `until` condition is true. The condition can use the locals of the body:
 
 ```lua
 local count = 0
@@ -51,48 +46,83 @@ count --> 3
 
 ## Numeric for
 
-A numeric `for` counts from the first value to the last. The step is optional and defaults to 1. The loop variable exists only inside the loop:
+`for i = first, last, step` evaluates its three expressions once. The step defaults to 1 and can be a fraction. The loop variable is a local copy: changing it does not change the count, and it does not exist after the loop. The loop does not run if `first` is already past `last`:
 
 ```lua
 local out = {}
-for i = 10, 1, -3 do out[#out + 1] = i end
-table.concat(out, " ") --> "10 7 4 1"
+for x = 0, 1, 0.25 do out[#out + 1] = x end
+table.concat(out, " ") --> "0 0.25 0.5 0.75 1"
+
+local seen = {}
+for i = 1, 3 do
+  seen[#seen + 1] = i
+  i = i * 10
+end
+table.concat(seen, " ") --> "1 2 3"
 ```
 
-## Leaving a loop early
+## Generic for
 
-`break` leaves the innermost loop:
+`for k, v in explist do` evaluates `explist` to three values: an iterator function, a state and a first control value. Each pass calls `iterator(state, control)`. The first result is the next control value, and the loop ends when it is `nil`. `pairs(t)` returns `next, t, nil`.
+
+An iterator that needs no memory of its own keeps everything in the state and the control value:
 
 ```lua
-local found
-for i = 1, 100 do
-  if i * i > 50 then
-    found = i
-    break
+local function evens(limit, last)
+  local n = last + 2
+  if n <= limit then return n end
+end
+
+local out = {}
+for n in evens, 10, 0 do out[#out + 1] = n end
+table.concat(out, " ") --> "2 4 6 8 10"
+```
+
+A closure can keep the position instead:
+
+```lua
+local function words(text)
+  local position = 1
+  return function()
+    local first, last = text:find("%a+", position)
+    if not first then return nil end
+    position = last + 1
+    return text:sub(first, last)
   end
 end
-found --> 8
+
+local out = {}
+for word in words("one two three") do out[#out + 1] = word end
+table.concat(out, ",") --> "one,two,three"
 ```
 
-Lua 5.1 has no `continue` and no `goto` statement. To skip the rest of a loop body, wrap the body in an `if`:
+## Break and return
+
+`break` leaves the innermost loop. In Lua 5.1, `break` and `return` must be the last statement of their block. To use one in the middle, wrap it in `do ... end`:
 
 ```lua
-local odd_sum = 0
-for i = 1, 6 do
-  if i % 2 == 1 then
-    odd_sum = odd_sum + i
-  end
+assert(loadstring("while true do break print(1) end")) --> error: 'end' expected near 'print'
+
+local function version()
+  do return "5.1" end
+  print("never reached")
 end
-odd_sum --> 9
+version() --> "5.1"
 ```
 
-## Choosing a value
+## Skipping an iteration
 
-`and` and `or` choose values as well as truth. The idiom `condition and a or b` gives `b` when `a` is false or `nil`. Use it only when `a` can never be false or `nil`:
+Lua 5.1 has no `continue` and no `goto`. Wrap the rest of the body in an `if`, or nest the body in `repeat ... until true`, where `break` works as `continue`:
 
 ```lua
-local n = 5
-(n > 3 and "big" or "small") --> "big"
+local kept = {}
+for _, name in ipairs({"ada", "", "alan", "grace"}) do
+  repeat
+    if name == "" then break end
+    kept[#kept + 1] = name
+  until true
+end
+table.concat(kept, ",") --> "ada,alan,grace"
 ```
 
-Next: [Errors](errors.md).
+Next: [Strings and patterns](strings.md).
