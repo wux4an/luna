@@ -560,4 +560,143 @@ return {
   "{call}: el código de {path} tiene {directive}, que lee un archivo o crea otras directivas (E1103)",
   ["SOURCE_DATE_EPOCH is a whole number of seconds between 0 and {max}, not \"{value}\" (E1113)"] =
   "SOURCE_DATE_EPOCH es un número entero de segundos entre 0 y {max}, no \"{value}\" (E1113)",
+  ["a dependency name cannot be empty"] = "el nombre no puede estar vacío",
+  ["a table needs exactly one of version and commit"] = "una tabla necesita exactamente una de version y commit",
+  ["commit must be 7 to 40 hexadecimal digits"] = "commit debe tener de 7 a 40 dígitos hexadecimales",
+  ["must be a version tag such as v1.2.0 (or a table with commit)"] =
+  "debe ser una etiqueta de versión como v1.2.0 (o una tabla con commit)",
+  ["{name}: a git name is <host>/<owner>/<repository>"] = "{name}: un nombre git es <host>/<dueño>/<repositorio>",
+  ["{name}: leave out the .git suffix"] = "{name}: quita el sufijo .git",
+  ["{name}: the path must be components of letters, digits, . _ ~ -"] =
+  "{name}: la ruta debe ser componentes de letras, dígitos, . _ ~ -",
+  ["{name}: write the name without a scheme (github.com/owner/repo)"] =
+  "{name}: escribe el nombre sin esquema (github.com/dueño/repo)",
+  ["no version of {name} satisfies every requirement:"] = "ninguna versión de {name} cumple todos los requisitos:",
+  ["{from} wants {requirement}"] = "{from} pide {requirement}",
+  ["none"] = "nada",
+  ["{name} has no version for {requirement} (available: {versions})"] =
+  "{name} no tiene versión para {requirement} (hay: {versions})",
+  ["the requirements of the dependencies keep changing each other's choice"] =
+  "los requisitos de las dependencias se cambian la elección unos a otros",
+  ["{package} gives the module {module}, a name of @std"] = "{package} da el módulo {module}, un nombre de @std",
+  ["the module {module} is given by {first} and by {second}"] = "el módulo {module} lo dan {first} y {second}",
+  ["[dependencies] in Luna.toml cannot be edited: {why}"] = "[dependencies] de Luna.toml no se puede editar: {why}",
+  ["a git package needs a commit"] = "un paquete git necesita un commit",
+  ["invalid name"] = "nombre inválido",
+  ["it is written inline or with dotted keys; write a [dependencies] table"] =
+  "está escrita en línea o con claves con puntos; escribe una tabla [dependencies]",
+  ["line {n} has text after the value"] = "la línea {n} tiene texto tras el valor",
+  ["line {n} is not a key and a value"] = "la línea {n} no es una clave y un valor",
+  ["line {n}: a value on one line was expected"] = "línea {n}: se esperaba un valor en una línea",
+  ["modules must be an array of strings"] = "modules debe ser un array de cadenas",
+  ["package must be an array of tables"] = "package debe ser un array de tablas",
+  ["requires must be an array of strings"] = "requires debe ser un array de cadenas",
+  ["the package appears twice"] = "el paquete aparece dos veces",
+  ["the table appears twice"] = "la tabla aparece dos veces",
+  ["tree must be h1: and a base64 sha256"] = "tree debe ser h1: y un sha256 en base64",
+  ["version must be a string"] = "version debe ser una cadena",
+  ["version {version} is not one luna knows (it knows {known})"] =
+  "la versión {version} no la conoce luna (conoce {known})",
+  ["{file}: {problem}"] = "{file}: {problem}",
+  ["{text}: expected <name> <requirement>"] = "{text}: se esperaba <nombre> <requisito>",
+  ["the tree in the cache {dir} hashes to {actual}, not {hash}"] =
+  "el árbol en la caché {dir} tiene hash {actual}, no {hash}",
+  ["{path}: a file name with a newline cannot be in a tree"] = "{path}: un nombre con salto de línea no cabe en un árbol",
+  ["{tree} is not in the cache"] = "{tree} no está en la caché",
+  ["{url} must be downloaded, and --offline (or LUNA_OFFLINE=1) forbids the network"] =
+  "{url} hay que descargarla y --offline (o LUNA_OFFLINE=1) prohíbe la red",
+  ["{url}: HTTP {status}"] = "{url}: HTTP {status}",
+  ["{url}: only https is allowed"] = "{url}: solo se permite https",
+  ["{url}: the archive cannot be extracted: {error}"] = "{url}: no se puede extraer el archivo: {error}",
+  ["{url}: too many redirects"] = "{url}: muchas redirecciones",
+  ["{url}: {error}"] = "{url}: {error}",
+  ["no commit {prefix}: only commits that a tag or a branch points at are found by a short hash; use the full 40 digits"] =
+  "no hay commit {prefix}: con un hash corto solo se hallan commits a los que apunta una etiqueta o rama; usa los 40 dígitos",
+  ["the commit {prefix} is ambiguous"] = "el commit {prefix} es ambiguo",
+  ["{host} is not a host luna can fetch archives from (GitHub, GitLab, Forgejo and Gitea, sourcehut)"] =
+  "{host} no es un host del que luna pueda bajar archivos (GitHub, GitLab, Forgejo y Gitea, sourcehut)",
+  ["{name} advertises no HEAD"] = "{name} no anuncia HEAD",
+  ["{name} has no commit {commit} ({url})"] = "{name} no tiene el commit {commit} ({url})",
+  ["{name} {version} ({tree}) is not in the cache, and --offline (or LUNA_OFFLINE=1) forbids the network"] =
+  "{name} {version} ({tree}) no está en la caché y --offline (o LUNA_OFFLINE=1) prohíbe la red",
+  ["{name} {version}: the files the host serves hash to {actual}, and Luna.lock pins {expected}"] =
+  "{name} {version}: los archivos que sirve el host tienen hash {actual} y Luna.lock fija {expected}",
+  ["{name}: no such repository ({url})"] = "{name}: no hay repositorio ({url})",
+  ["{url}: not a git repository (the answer is not git's smart HTTP protocol)"] =
+  "{url}: no es un repositorio git (la respuesta no es el protocolo HTTP inteligente de git)",
+  ["a git repository at a commit"] = "un repositorio git en un commit",
+  ["never use the network (an error for what must be fetched)"] = "no usa la red (error si algo debe bajarse)",
+  ["no Luna.toml in this directory or above: run `luna add` inside a project (luna init creates one)"] =
+  "no hay Luna.toml aquí ni encima: ejecuta `luna add` dentro de un proyecto (luna init crea uno)",
+  ["note:"] = "nota:",
+  ["nothing to change"] = "nada que cambiar",
+  ["the latest tag of a git repository"] = "la última etiqueta de un repositorio git",
+  ["{name} has no semver tags: pinned to the default branch at {commit}"] =
+  "{name} no tiene etiquetas semver: fijado a la rama por defecto en {commit}",
+  ["{name} is already a dependency (luna add {name}@latest upgrades it)"] =
+  "{name} ya es una dependencia (luna add {name}@latest la actualiza)",
+  ["{name} is named twice"] = "{name} aparece dos veces",
+  ["{name}: the tree gives other modules than Luna.lock lists ({actual} instead of {expected})"] =
+  "{name}: el árbol da otros módulos que los de Luna.lock ({actual} en vez de {expected})",
+  ["{name}@ needs a version, a commit or latest"] = "{name}@ necesita una versión, un commit o latest",
+  ["{package} already gives the module {module}"] = "{package} ya da el módulo {module}",
+  ["{spec} is neither a version tag nor a commit"] = "{spec} no es una etiqueta de versión ni un commit",
+  ["not empty or 0: no network, only the cache"] = "no vacío ni 0: sin red, solo la caché",
+  ["Luna.lock is not in luna's form"] = "Luna.lock no tiene la forma de luna",
+  ["Luna.lock lacks a dependency of Luna.toml: run luna tidy"] =
+  "a Luna.lock le falta una dependencia de Luna.toml: ejecuta luna tidy",
+  ["Make Luna.toml and Luna.lock true to the code"] = "Ajusta Luna.toml y Luna.lock al código",
+  ["add, remove and check what the code needs"] = "añade, quita y revisa lo que el código necesita",
+  ["and {n} more"] = "y {n} más",
+  ["change nothing: list what would change, and exit 1 if anything would"] =
+  "no cambia nada: lista lo que cambiaría y sale con 1 si algo cambiaría",
+  ["for CI: change nothing, fail if anything would change"] = "para CI: no cambia nada, falla si algo cambiaría",
+  ["luna tidy would change {n} thing(s)"] = "luna tidy cambiaría {n} cosa(s)",
+  ["no Luna.toml in this directory or above: run `luna tidy` inside a project (luna init creates one)"] =
+  "no hay Luna.toml aquí ni encima: ejecuta `luna tidy` dentro de un proyecto (luna init crea uno)",
+  ["nothing requires it"] = "nada lo requiere",
+  ["required at {place}"] = "requerido en {place}",
+  ["the module {module} is required but no dependency gives it"] =
+  "se requiere el módulo {module} pero ninguna dependencia lo da",
+  ["{api} needs {kind} access{target} (E1102): pass {flag}"] =
+  "{api} necesita acceso {kind}{target} (E1102): pasa {flag}",
+  ["the mirror of the dependencies is not written through a link: {path} is one (or not a directory)"] =
+  "el espejo de las dependencias no se escribe a través de un enlace: {path} lo es (o no es un directorio)",
+  ["another luna (process {pid}) is changing this project's dependencies; waited {seconds} s"] =
+  "otro luna (proceso {pid}) está cambiando las dependencias de este proyecto; esperé {seconds} s",
+  ["Luna.toml is not valid TOML"] = "Luna.toml no es TOML válido",
+  ["the result would not be valid TOML ({why})"] = "el resultado no sería TOML válido ({why})",
+  ["the result would not say what was meant (a [dependencies] inside a multi-line string?)"] =
+  "el resultado no diría lo que se quería (¿un [dependencies] dentro de un string multilínea?)",
+  ["must not contain control characters, quotes or backslashes"] =
+  "no puede tener caracteres de control, comillas ni barras invertidas",
+  ["{name}: the version, commit or requirement has a character that cannot be written to Luna.toml"] =
+  "{name}: la versión, el commit o el requisito tiene un carácter que no se puede escribir en Luna.toml",
+  ["the dependencies need more than {max} packages: luna stops resolving them"] =
+  "las dependencias necesitan más de {max} paquetes: luna deja de resolverlas",
+  ["{n} dependencies look unused, and none is removed: the code requires modules by a name luna cannot read:"] =
+  "{n} dependencias parecen sin uso, y no se quita ninguna: el código requiere módulos con un nombre que luna no puede leer:",
+  ["kept: {names}"] = "quedan {names}",
+  ["{package}'s build.lua generates the module {module}, {why}"] =
+  "el build.lua de {package} genera el módulo {module}, {why}",
+  ["the project's build.lua"] = "el build.lua del proyecto",
+  ["a name that {who} has"] = "un nombre que {who} tiene",
+  ["a name of @std, luna or Lua"] = "un nombre de @std, luna o Lua",
+  ["which is not under a name the package owns ({names})"] = "que no está bajo un nombre del paquete ({names})",
+  ["LUNA_DEPS_TEST_HOSTS: {entry} is not host=<local http base>"] =
+  "LUNA_DEPS_TEST_HOSTS: {entry} no es host=<base http local>",
+  ["{first} and {second} both generate the file {path}"] = "{first} y {second} generan el mismo archivo {path}",
+  ["cannot vouch for the mirror of the dependencies: {error}"] =
+  "no se puede avalar el espejo de las dependencias: {error}",
+  ["the cache is private to its user: {path} is a link, belongs to somebody else or can be written by everybody; fix its owner and mode, or set LUNA_CACHE_DIR to a directory of your own"] =
+  "la caché es privada de su usuario: {path} es un enlace, es de otra persona o cualquiera puede escribir en él; corrige su propietario y modo, o usa LUNA_CACHE_DIR con un directorio tuyo",
+  ["commit must be 40 hexadecimal digits"] = "commit debe ser de 40 dígitos hex",
+  ["line {n}: {name} is written twice"] = "línea {n}: {name} duplicado",
+  ["the dependencies: <host>/<path>, with @version, @commit or @latest"] =
+  "las dependencias: <host>/<ruta>, con @versión, @commit o @latest",
+  ["{name} is not <host>/<path>, the name of a git repository"] =
+  "{name} no es <host>/<ruta>, el nombre de un repositorio git",
+  ["a git repository, in the 1.x series"] = "un repositorio git, de la serie 1.x",
+  ["name its source: luna add <host>/<path>"] = "indica su fuente: luna add <host>/<ruta>",
+  ["Add dependencies: git repositories"] = "Añade dependencias: repositorios git",
 }

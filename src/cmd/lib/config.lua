@@ -108,7 +108,9 @@ local SCHEMA = schema.table({
         return true
       end),
       description = schema.optional(schema.string()),
-    }, { "name", "version", "description" }),
+      -- where a library's modules are (internals/specs/dependencies.md)
+      modules = path_field("src"),
+    }, { "name", "version", "description", "modules" }),
     build = section({
       -- false: no Lua program, only build.lua (internals/specs/build-script.md)
       entry = path_field("src/main.lua", true),
@@ -300,6 +302,39 @@ function config.find_cycle(tasks)
   end
 end
 
+-- `[dependencies]` (internals/specs/dependencies.md): a name -> a requirement. Not in
+-- SCHEMA: the names are the user's.
+-- -> {[name] = {name, requirement}} | nil, "dependencies.<name>: problem", code
+local function check_dependencies(raw)
+  if raw == nil then return {} end
+  if not is_table(raw) then return nil, "dependencies: " .. t("must be a table"), "E0603" end
+  local list = {}
+  for name in pairs(raw) do list[#list + 1] = tostring(name) end
+  table.sort(list)
+  local names = require("luna.cmd.deps.names")
+  local requirements = require("luna.cmd.deps.req")
+  local out = {}
+  for _, name in ipairs(list) do
+    local where = "dependencies." .. name
+    local parsed, problem, code = names.parse(name)
+    if not parsed then return nil, where .. ": " .. problem, code end
+    local value = raw[name]
+    if is_table(value) then
+      for key in pairs(value) do
+        if key ~= "version" and key ~= "commit" then
+          return nil,
+            where .. "." .. tostring(key) .. ": " .. t("unknown key"), "E0602"
+        end
+      end
+    end
+    local requirement
+    requirement, problem = requirements.parse(value)
+    if not requirement then return nil, where .. ": " .. problem, "E0603" end
+    out[parsed.name] = { name = parsed.name, requirement = requirement }
+  end
+  return out
+end
+
 -- One task's table -> task | nil, key (or nil), problem, code
 local function check_task(raw)
   if not is_table(raw) then return nil, nil, t("must be a table"), "E0603" end
@@ -391,13 +426,13 @@ end
 
 -- decoded: the table from toml.decode -> config | nil, "Luna.toml: <problem>", code
 function config.validate(decoded)
-  local rest, raw_tasks = decoded, nil
-  if type(decoded) == "table" and decoded.tasks ~= nil then
+  local rest, raw_tasks, raw_dependencies = decoded, nil, nil
+  if type(decoded) == "table" and (decoded.tasks ~= nil or decoded.dependencies ~= nil) then
     rest = {}
     for key, value in pairs(decoded) do
-      if key ~= "tasks" then rest[key] = value end
+      if key ~= "tasks" and key ~= "dependencies" then rest[key] = value end
     end
-    raw_tasks = decoded.tasks
+    raw_tasks, raw_dependencies = decoded.tasks, decoded.dependencies
   end
   local result, err = SCHEMA:validate(rest)
   if not result then
@@ -406,6 +441,10 @@ function config.validate(decoded)
   local code
   result.tasks, err, code = check_tasks(raw_tasks)
   if not result.tasks then
+    return nil, config.FILE .. ": " .. err, code
+  end
+  result.dependencies, err, code = check_dependencies(raw_dependencies)
+  if not result.dependencies then
     return nil, config.FILE .. ": " .. err, code
   end
   return result

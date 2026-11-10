@@ -552,4 +552,142 @@ return {
   "{call}: el codi de {path} té {directive}, que llegeix un fitxer o crea altres directives (E1103)",
   ["SOURCE_DATE_EPOCH is a whole number of seconds between 0 and {max}, not \"{value}\" (E1113)"] =
   "SOURCE_DATE_EPOCH és un nombre enter de segons entre 0 i {max}, no \"{value}\" (E1113)",
+  ["a dependency name cannot be empty"] = "un nom de dependència no pot estar buit",
+  ["a table needs exactly one of version and commit"] = "una taula necessita exactament una de version i commit",
+  ["commit must be 7 to 40 hexadecimal digits"] = "commit ha de tenir de 7 a 40 dígits hexadecimals",
+  ["must be a version tag such as v1.2.0 (or a table with commit)"] =
+  "ha de ser una etiqueta de versió com v1.2.0 (o una taula amb commit)",
+  ["{name}: a git name is <host>/<owner>/<repository>"] = "{name}: un nom git és <host>/<propietari>/<repositori>",
+  ["{name}: leave out the .git suffix"] = "{name}: treu el sufix .git",
+  ["{name}: the path must be components of letters, digits, . _ ~ -"] =
+  "{name}: la ruta ha de ser components de lletres, dígits, . _ ~ -",
+  ["{name}: write the name without a scheme (github.com/owner/repo)"] =
+  "{name}: escriu el nom sense esquema (github.com/propietari/repo)",
+  ["no version of {name} satisfies every requirement:"] = "cap versió de {name} compleix tots els requisits:",
+  ["{from} wants {requirement}"] = "{from} demana {requirement}",
+  ["none"] = "cap",
+  ["{name} has no version for {requirement} (available: {versions})"] =
+  "{name} no té versió per a {requirement} (hi ha: {versions})",
+  ["the requirements of the dependencies keep changing each other's choice"] =
+  "els requisits de les dependències es canvien l'elecció els uns als altres",
+  ["{package} gives the module {module}, a name of @std"] = "{package} dóna el mòdul {module}, un nom de @std",
+  ["the module {module} is given by {first} and by {second}"] = "el mòdul {module} el donen {first} i {second}",
+  ["[dependencies] in Luna.toml cannot be edited: {why}"] = "[dependencies] de Luna.toml no es pot editar: {why}",
+  ["a git package needs a commit"] = "un paquet git necessita un commit",
+  ["invalid name"] = "nom invàlid",
+  ["it is written inline or with dotted keys; write a [dependencies] table"] =
+  "està escrita en línia o amb claus amb punts; escriu una taula [dependencies]",
+  ["line {n} has text after the value"] = "la línia {n} té text després del valor",
+  ["line {n} is not a key and a value"] = "la línia {n} no és una clau i un valor",
+  ["line {n}: a value on one line was expected"] = "línia {n}: s'esperava un valor en una línia",
+  ["modules must be an array of strings"] = "modules ha de ser un array de cadenes",
+  ["package must be an array of tables"] = "package ha de ser un array de taules",
+  ["requires must be an array of strings"] = "requires ha de ser un array de cadenes",
+  ["the package appears twice"] = "el paquet apareix dues vegades",
+  ["the table appears twice"] = "la taula apareix dues vegades",
+  ["tree must be h1: and a base64 sha256"] = "tree ha de ser h1: i un sha256 en base64",
+  ["version must be a string"] = "version ha de ser una cadena",
+  ["version {version} is not one luna knows (it knows {known})"] = "luna no coneix la versió {version} (coneix {known})",
+  ["{file}: {problem}"] = "{file}: {problem}",
+  ["{text}: expected <name> <requirement>"] = "{text}: s'esperava <nom> <requisit>",
+  ["the tree in the cache {dir} hashes to {actual}, not {hash}"] =
+  "l'arbre a la memòria cau {dir} té hash {actual}, no {hash}",
+  ["{path}: a file name with a newline cannot be in a tree"] = "{path}: un nom amb salt de línia no pot ser en un arbre",
+  ["{tree} is not in the cache"] = "{tree} no és a la memòria cau",
+  ["{url} must be downloaded, and --offline (or LUNA_OFFLINE=1) forbids the network"] =
+  "{url} s'ha de baixar i --offline (o LUNA_OFFLINE=1) prohibeix la xarxa",
+  ["{url}: HTTP {status}"] = "{url}: HTTP {status}",
+  ["{url}: only https is allowed"] = "{url}: només es permet https",
+  ["{url}: the archive cannot be extracted: {error}"] = "{url}: no es pot extreure l'arxiu: {error}",
+  ["{url}: too many redirects"] = "{url}: massa redireccions",
+  ["{url}: {error}"] = "{url}: {error}",
+  ["no commit {prefix}: only commits that a tag or a branch points at are found by a short hash; use the full 40 digits"] =
+  "cap commit {prefix}: amb un hash curt només es troben els commits als quals apunta una etiqueta o branca; usa els 40 dígits",
+  ["the commit {prefix} is ambiguous"] = "el commit {prefix} és ambigu",
+  ["{host} is not a host luna can fetch archives from (GitHub, GitLab, Forgejo and Gitea, sourcehut)"] =
+  "{host} no és un amfitrió del qual luna pugui baixar arxius (GitHub, GitLab, Forgejo i Gitea, sourcehut)",
+  ["{name} advertises no HEAD"] = "{name} no anuncia HEAD",
+  ["{name} has no commit {commit} ({url})"] = "{name} no té el commit {commit} ({url})",
+  ["{name} {version} ({tree}) is not in the cache, and --offline (or LUNA_OFFLINE=1) forbids the network"] =
+  "{name} {version} ({tree}) no és a la memòria cau i --offline (o LUNA_OFFLINE=1) prohibeix la xarxa",
+  ["{name} {version}: the files the host serves hash to {actual}, and Luna.lock pins {expected}"] =
+  "{name} {version}: els fitxers que serveix l'amfitrió tenen hash {actual} i Luna.lock fixa {expected}",
+  ["{name}: no such repository ({url})"] = "{name}: sense repositori ({url})",
+  ["{url}: not a git repository (the answer is not git's smart HTTP protocol)"] =
+  "{url}: no és un repositori git (la resposta no és el protocol HTTP intel·ligent de git)",
+  ["a git repository at a commit"] = "un repositori git en un commit",
+  ["never use the network (an error for what must be fetched)"] = "no usa la xarxa (error si cal baixar alguna cosa)",
+  ["no Luna.toml in this directory or above: run `luna add` inside a project (luna init creates one)"] =
+  "cap Luna.toml aquí ni a sobre: executa `luna add` dins d'un projecte (luna init en crea un)",
+  ["note:"] = "nota:",
+  ["nothing to change"] = "res a canviar",
+  ["the latest tag of a git repository"] = "l'última etiqueta d'un repositori git",
+  ["{name} has no semver tags: pinned to the default branch at {commit}"] =
+  "{name} no té etiquetes semver: fixat a la branca per defecte en {commit}",
+  ["{name} is already a dependency (luna add {name}@latest upgrades it)"] =
+  "{name} ja és una dependència (luna add {name}@latest l'actualitza)",
+  ["{name} is named twice"] = "{name} es repeteix",
+  ["{name}: the tree gives other modules than Luna.lock lists ({actual} instead of {expected})"] =
+  "{name}: l'arbre dona altres mòduls que Luna.lock ({actual} en lloc de {expected})",
+  ["{name}@ needs a version, a commit or latest"] = "{name}@ necessita una versió, un commit o latest",
+  ["{package} already gives the module {module}"] = "{package} ja dona el mòdul {module}",
+  ["{spec} is neither a version tag nor a commit"] = "{spec} no és ni una etiqueta de versió ni un commit",
+  ["not empty or 0: no network, only the cache"] = "no buit ni 0: sense xarxa, només la caché",
+  ["Luna.lock is not in luna's form"] = "Luna.lock no té la forma de luna",
+  ["Luna.lock lacks a dependency of Luna.toml: run luna tidy"] =
+  "a Luna.lock li falta una dependència de Luna.toml: executa luna tidy",
+  ["Make Luna.toml and Luna.lock true to the code"] = "Ajusta Luna.toml i Luna.lock al codi",
+  ["add, remove and check what the code needs"] = "afegeix, treu i revisa el que el codi necessita",
+  ["and {n} more"] = "i {n} més",
+  ["change nothing: list what would change, and exit 1 if anything would"] =
+  "no canvia res: llista el que canviaria i surt amb 1 si alguna cosa canviaria",
+  ["for CI: change nothing, fail if anything would change"] = "per a CI: no canvia res, falla si alguna cosa canviaria",
+  ["luna tidy would change {n} thing(s)"] = "luna tidy canviaria {n} cosa/es",
+  ["no Luna.toml in this directory or above: run `luna tidy` inside a project (luna init creates one)"] =
+  "cap Luna.toml aquí ni a sobre: executa `luna tidy` dins d'un projecte (luna init en crea un)",
+  ["nothing requires it"] = "res no el requereix",
+  ["required at {place}"] = "requerit a {place}",
+  ["the module {module} is required but no dependency gives it"] =
+  "el mòdul {module} es requereix però cap dependència el dona",
+  ["{api} needs {kind} access{target} (E1102): pass {flag}"] =
+  "{api} necessita accés {kind}{target} (E1102): passa {flag}",
+  ["the mirror of the dependencies is not written through a link: {path} is one (or not a directory)"] =
+  "el mirall de les dependències no s'escriu a través d'un enllaç: {path} ho és (o no és un directori)",
+  ["another luna (process {pid}) is changing this project's dependencies; waited {seconds} s"] =
+  "un altre luna (procés {pid}) està canviant les dependències d'aquest projecte; he esperat {seconds} s",
+  ["Luna.toml is not valid TOML"] = "Luna.toml no és TOML vàlid",
+  ["the result would not be valid TOML ({why})"] = "el resultat no seria TOML vàlid ({why})",
+  ["the result would not say what was meant (a [dependencies] inside a multi-line string?)"] =
+  "el resultat no diria el que es volia (un [dependencies] dins d'una cadena multilínia?)",
+  ["must not contain control characters, quotes or backslashes"] =
+  "no pot tenir caràcters de control, cometes ni barres invertides",
+  ["{name}: the version, commit or requirement has a character that cannot be written to Luna.toml"] =
+  "{name}: la versió, el commit o el requisit té un caràcter que no es pot escriure a Luna.toml",
+  ["the dependencies need more than {max} packages: luna stops resolving them"] =
+  "les dependències necessiten més de {max} paquets: luna deixa de resoldre-les",
+  ["{n} dependencies look unused, and none is removed: the code requires modules by a name luna cannot read:"] =
+  "{n} dependències semblen sense ús i no se'n treu cap: el codi requereix mòduls amb un nom que luna no pot llegir:",
+  ["kept: {names}"] = "resten: {names}",
+  ["{package}'s build.lua generates the module {module}, {why}"] =
+  "el build.lua de {package} genera el mòdul {module}, {why}",
+  ["the project's build.lua"] = "el build.lua del projecte",
+  ["a name that {who} has"] = "un nom que {who} té",
+  ["a name of @std, luna or Lua"] = "un nom de @std, luna o Lua",
+  ["which is not under a name the package owns ({names})"] = "que no és sota un nom del paquet ({names})",
+  ["LUNA_DEPS_TEST_HOSTS: {entry} is not host=<local http base>"] =
+  "LUNA_DEPS_TEST_HOSTS: {entry} no és host=<base http local>",
+  ["{first} and {second} both generate the file {path}"] = "{first} i {second} generen el mateix fitxer {path}",
+  ["cannot vouch for the mirror of the dependencies: {error}"] =
+  "no es pot avalar el mirall de les dependències: {error}",
+  ["the cache is private to its user: {path} is a link, belongs to somebody else or can be written by everybody; fix its owner and mode, or set LUNA_CACHE_DIR to a directory of your own"] =
+  "la memòria cau és privada del seu usuari: {path} és un enllaç, és d'una altra persona o qualsevol hi pot escriure; corregeix-ne el propietari i el mode, o posa LUNA_CACHE_DIR en un directori teu",
+  ["commit must be 40 hexadecimal digits"] = "commit ha de ser de 40 dígits hex",
+  ["line {n}: {name} is written twice"] = "línia {n}: {name} duplicat",
+  ["the dependencies: <host>/<path>, with @version, @commit or @latest"] =
+  "les dependències: <host>/<ruta>, amb @versió, @commit o @latest",
+  ["{name} is not <host>/<path>, the name of a git repository"] =
+  "{name} no és <host>/<ruta>, el nom d'un repositori git",
+  ["a git repository, in the 1.x series"] = "un repositori git, de la sèrie 1.x",
+  ["name its source: luna add <host>/<path>"] = "indica'n la font: luna add <host>/<ruta>",
+  ["Add dependencies: git repositories"] = "Afegeix dependències: repositoris git",
 }

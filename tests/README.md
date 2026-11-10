@@ -24,6 +24,8 @@ tests/
 │   └── fixtures/
 ├── project/          Luna.toml, luna init, luna task, project builds           → suite project
 │   ├── unit/  init.sh  build.sh (reproducibility)  fixtures/
+├── deps/             luna add, Luna.lock, dependencies (git) in run/test/build → suite deps
+│   ├── unit/ (pure parts)  lib/ (the local servers playing github.com)  e2e.sh
 ├── lint/             error codes, luna --explain, luna lint            → suite lint
 ├── fmt/              luna fmt                                          → suite fmt
 ├── lsp/              luna lsp, through an LSP client (lib/client.lua)  → suite lsp

@@ -551,4 +551,143 @@ return {
   "{call}: codul din {path} are {directive}, care citește un fișier sau creează alte directive (E1103)",
   ["SOURCE_DATE_EPOCH is a whole number of seconds between 0 and {max}, not \"{value}\" (E1113)"] =
   "SOURCE_DATE_EPOCH este un număr întreg de secunde între 0 și {max}, nu „{value}” (E1113)",
+  ["a dependency name cannot be empty"] = "un nume de dependență nu poate fi gol",
+  ["a table needs exactly one of version and commit"] = "un tabel cere exact una dintre version și commit",
+  ["commit must be 7 to 40 hexadecimal digits"] = "commit are 7-40 de cifre hexazecimale",
+  ["must be a version tag such as v1.2.0 (or a table with commit)"] =
+  "trebuie să fie un tag de versiune precum v1.2.0 (sau un tabel cu commit)",
+  ["{name}: a git name is <host>/<owner>/<repository>"] = "{name}: un nume git este <gazdă>/<proprietar>/<depozit>",
+  ["{name}: leave out the .git suffix"] = "{name}: scoateți sufixul .git",
+  ["{name}: the path must be components of letters, digits, . _ ~ -"] =
+  "{name}: calea trebuie să fie componente de litere, cifre, . _ ~ -",
+  ["{name}: write the name without a scheme (github.com/owner/repo)"] =
+  "{name}: scrieți numele fără schemă (github.com/proprietar/depozit)",
+  ["no version of {name} satisfies every requirement:"] = "nicio versiune a {name} nu satisface toate cerințele:",
+  ["{from} wants {requirement}"] = "{from} cere {requirement}",
+  ["none"] = "nimic",
+  ["{name} has no version for {requirement} (available: {versions})"] =
+  "{name} nu are versiune pentru {requirement} (disponibile: {versions})",
+  ["the requirements of the dependencies keep changing each other's choice"] =
+  "cerințele dependențelor își schimbă mereu alegerea una alteia",
+  ["{package} gives the module {module}, a name of @std"] = "{package} oferă modulul {module}, un nume din @std",
+  ["the module {module} is given by {first} and by {second}"] = "modulul {module} este oferit de {first} și de {second}",
+  ["[dependencies] in Luna.toml cannot be edited: {why}"] = "[dependencies] din Luna.toml nu poate fi editat: {why}",
+  ["a git package needs a commit"] = "un pachet git cere un commit",
+  ["invalid name"] = "nume invalid",
+  ["it is written inline or with dotted keys; write a [dependencies] table"] =
+  "este scris inline sau cu chei cu puncte; scrieți un tabel [dependencies]",
+  ["line {n} has text after the value"] = "linia {n} are text după valoare",
+  ["line {n} is not a key and a value"] = "linia {n} nu este o cheie și o valoare",
+  ["line {n}: a value on one line was expected"] = "linia {n}: se aștepta o valoare pe un rând",
+  ["modules must be an array of strings"] = "modules trebuie să fie un array de șiruri",
+  ["package must be an array of tables"] = "package trebuie să fie un array de tabele",
+  ["requires must be an array of strings"] = "requires trebuie să fie un array de șiruri",
+  ["the package appears twice"] = "pachetul apare de două ori",
+  ["the table appears twice"] = "tabelul apare de două ori",
+  ["tree must be h1: and a base64 sha256"] = "tree: h1: și un sha256 în base64",
+  ["version must be a string"] = "version trebuie să fie un șir",
+  ["version {version} is not one luna knows (it knows {known})"] =
+  "luna nu cunoaște versiunea {version} (cunoaște {known})",
+  ["{file}: {problem}"] = "{file}: {problem}",
+  ["{text}: expected <name> <requirement>"] = "{text}: se aștepta <nume> <cerință>",
+  ["the tree in the cache {dir} hashes to {actual}, not {hash}"] =
+  "arborele din cache {dir} are hash {actual}, nu {hash}",
+  ["{path}: a file name with a newline cannot be in a tree"] = "{path}: un nume cu newline nu poate fi într-un arbore",
+  ["{tree} is not in the cache"] = "{tree} nu este în cache",
+  ["{url} must be downloaded, and --offline (or LUNA_OFFLINE=1) forbids the network"] =
+  "{url} trebuie descărcat, iar --offline (sau LUNA_OFFLINE=1) interzice rețeaua",
+  ["{url}: HTTP {status}"] = "{url}: HTTP {status}",
+  ["{url}: only https is allowed"] = "{url}: este permis doar https",
+  ["{url}: the archive cannot be extracted: {error}"] = "{url}: arhiva nu poate fi extrasă: {error}",
+  ["{url}: too many redirects"] = "{url}: multe redirecționări",
+  ["{url}: {error}"] = "{url}: {error}",
+  ["no commit {prefix}: only commits that a tag or a branch points at are found by a short hash; use the full 40 digits"] =
+  "niciun commit {prefix}: cu un hash scurt se găsesc doar commit-urile spre care arată un tag sau o ramură; folosiți toate cele 40 de cifre",
+  ["the commit {prefix} is ambiguous"] = "commit-ul {prefix} este ambiguu",
+  ["{host} is not a host luna can fetch archives from (GitHub, GitLab, Forgejo and Gitea, sourcehut)"] =
+  "{host} nu este o gazdă de la care luna poate descărca arhive (GitHub, GitLab, Forgejo și Gitea, sourcehut)",
+  ["{name} advertises no HEAD"] = "{name} nu anunță HEAD",
+  ["{name} has no commit {commit} ({url})"] = "{name} nu are commit-ul {commit} ({url})",
+  ["{name} {version} ({tree}) is not in the cache, and --offline (or LUNA_OFFLINE=1) forbids the network"] =
+  "{name} {version} ({tree}) nu este în cache, iar --offline (sau LUNA_OFFLINE=1) interzice rețeaua",
+  ["{name} {version}: the files the host serves hash to {actual}, and Luna.lock pins {expected}"] =
+  "{name} {version}: fișierele servite de gazdă au hash {actual}, iar Luna.lock fixează {expected}",
+  ["{name}: no such repository ({url})"] = "{name}: depozitul nu există ({url})",
+  ["{url}: not a git repository (the answer is not git's smart HTTP protocol)"] =
+  "{url}: nu este un depozit git (răspunsul nu este protocolul HTTP inteligent git)",
+  ["a git repository at a commit"] = "un depozit git la un commit",
+  ["never use the network (an error for what must be fetched)"] =
+  "nu folosește rețeaua (eroare dacă trebuie descărcat ceva)",
+  ["no Luna.toml in this directory or above: run `luna add` inside a project (luna init creates one)"] =
+  "niciun Luna.toml aici sau deasupra: rulați `luna add` într-un proiect (luna init creează unul)",
+  ["note:"] = "notă:",
+  ["nothing to change"] = "nimic de schimbat",
+  ["the latest tag of a git repository"] = "ultimul tag al unui depozit git",
+  ["{name} has no semver tags: pinned to the default branch at {commit}"] =
+  "{name} nu are tag-uri semver: fixat la ramura implicită la {commit}",
+  ["{name} is already a dependency (luna add {name}@latest upgrades it)"] =
+  "{name} este deja o dependență (luna add {name}@latest o actualizează)",
+  ["{name} is named twice"] = "{name} apare de două ori",
+  ["{name}: the tree gives other modules than Luna.lock lists ({actual} instead of {expected})"] =
+  "{name}: arborele oferă alte module decât Luna.lock ({actual} în loc de {expected})",
+  ["{name}@ needs a version, a commit or latest"] = "{name}@ cere o versiune, un commit sau latest",
+  ["{package} already gives the module {module}"] = "{package} oferă deja modulul {module}",
+  ["{spec} is neither a version tag nor a commit"] = "{spec} nu este nici tag de versiune, nici commit",
+  ["not empty or 0: no network, only the cache"] = "nevid și nu 0: fără rețea, doar cache",
+  ["Luna.lock is not in luna's form"] = "Luna.lock nu are forma lui luna",
+  ["Luna.lock lacks a dependency of Luna.toml: run luna tidy"] =
+  "lui Luna.lock îi lipsește o dependență din Luna.toml: rulați luna tidy",
+  ["Make Luna.toml and Luna.lock true to the code"] = "Aliniază Luna.toml și Luna.lock la cod",
+  ["add, remove and check what the code needs"] = "adaugă, elimină și verifică ce cere codul",
+  ["and {n} more"] = "și încă {n}",
+  ["change nothing: list what would change, and exit 1 if anything would"] =
+  "nu schimbă nimic: listează ce s-ar schimba, iese cu 1 dacă ceva s-ar schimba",
+  ["for CI: change nothing, fail if anything would change"] =
+  "pentru CI: nu schimbă nimic, eșuează dacă ceva s-ar schimba",
+  ["luna tidy would change {n} thing(s)"] = "luna tidy ar schimba {n} lucru(ri)",
+  ["no Luna.toml in this directory or above: run `luna tidy` inside a project (luna init creates one)"] =
+  "niciun Luna.toml aici sau deasupra: rulați `luna tidy` într-un proiect (luna init creează unul)",
+  ["nothing requires it"] = "nimic nu o cere",
+  ["required at {place}"] = "cerut în {place}",
+  ["the module {module} is required but no dependency gives it"] =
+  "modulul {module} este cerut dar nicio dependență nu îl oferă",
+  ["{api} needs {kind} access{target} (E1102): pass {flag}"] = "{api} cere acces {kind}{target} (E1102): dați {flag}",
+  ["the mirror of the dependencies is not written through a link: {path} is one (or not a directory)"] =
+  "oglinda dependențelor nu se scrie printr-un link: {path} este unul (sau nu este un director)",
+  ["another luna (process {pid}) is changing this project's dependencies; waited {seconds} s"] =
+  "alt luna (procesul {pid}) schimbă dependențele acestui proiect; am așteptat {seconds} s",
+  ["Luna.toml is not valid TOML"] = "Luna.toml nu e TOML valid",
+  ["the result would not be valid TOML ({why})"] = "rezultatul nu ar fi TOML valid ({why})",
+  ["the result would not say what was meant (a [dependencies] inside a multi-line string?)"] =
+  "rezultatul nu ar spune ce s-a vrut (un [dependencies] într-un șir pe mai multe linii?)",
+  ["must not contain control characters, quotes or backslashes"] =
+  "nu poate conține caractere de control, ghilimele sau backslash",
+  ["{name}: the version, commit or requirement has a character that cannot be written to Luna.toml"] =
+  "{name}: versiunea, commit-ul sau cerința are un caracter ce nu poate fi scris în Luna.toml",
+  ["the dependencies need more than {max} packages: luna stops resolving them"] =
+  "dependențele cer mai mult de {max} pachete: luna nu le mai rezolvă",
+  ["{n} dependencies look unused, and none is removed: the code requires modules by a name luna cannot read:"] =
+  "{n} dependențe par nefolosite și niciuna nu e ștearsă: codul cere module cu un nume pe care luna nu îl poate citi:",
+  ["kept: {names}"] = "rămân: {names}",
+  ["{package}'s build.lua generates the module {module}, {why}"] =
+  "build.lua din {package} generează modulul {module}, {why}",
+  ["the project's build.lua"] = "build.lua al proiectului",
+  ["a name that {who} has"] = "un nume din {who}",
+  ["a name of @std, luna or Lua"] = "un nume din @std, luna sau Lua",
+  ["which is not under a name the package owns ({names})"] = "care nu e sub un nume al pachetului ({names})",
+  ["LUNA_DEPS_TEST_HOSTS: {entry} is not host=<local http base>"] =
+  "LUNA_DEPS_TEST_HOSTS: {entry} nu este host=<bază http locală>",
+  ["{first} and {second} both generate the file {path}"] = "{first} și {second} generează același fișier {path}",
+  ["cannot vouch for the mirror of the dependencies: {error}"] = "nu se poate garanta oglinda dependențelor: {error}",
+  ["the cache is private to its user: {path} is a link, belongs to somebody else or can be written by everybody; fix its owner and mode, or set LUNA_CACHE_DIR to a directory of your own"] =
+  "cache-ul este privat utilizatorului său: {path} este o legătură, aparține altcuiva sau oricine poate scrie în el; corectați proprietarul și modul, sau setați LUNA_CACHE_DIR la un director al dumneavoastră",
+  ["commit must be 40 hexadecimal digits"] = "commit: 40 de cifre hex",
+  ["line {n}: {name} is written twice"] = "linia {n}: {name} e scris de două ori",
+  ["the dependencies: <host>/<path>, with @version, @commit or @latest"] =
+  "dependențele: <gazdă>/<cale>, cu @versiune, @commit sau @latest",
+  ["{name} is not <host>/<path>, the name of a git repository"] =
+  "{name} nu este <gazdă>/<cale>, numele unui depozit git",
+  ["a git repository, in the 1.x series"] = "un depozit git, din seria 1.x",
+  ["name its source: luna add <host>/<path>"] = "precizați sursa: luna add <gazdă>/<cale>",
+  ["Add dependencies: git repositories"] = "Adaugă dependențe: depozite git",
 }

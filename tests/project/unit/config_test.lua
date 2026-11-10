@@ -20,12 +20,13 @@ end
 test.describe("validate", function()
   test("minimal: every default", function()
     test.eq(validate(MINIMAL), {
-      package = { name = "hello", version = "0.1.0" },
+      package = { name = "hello", version = "0.1.0", modules = "src" },
       build = { entry = "src/main.lua", output = "dist", optimize = "speed", targets = {}, allow = {} },
       test = { paths = { "tests", "src" }, timeout = 60, jobs = 0 },
       lint = { enabled = true, exclude = {}, globals = {}, levels = {} },
       fmt = {},
       tasks = {},
+      dependencies = {},
       doc = {
         output = "dist/doc",
         guides = "docs",
@@ -441,7 +442,7 @@ test.describe("find and load", function()
     local root = fs.realpath(FIXTURES .. "/app")
     local result = assert(config.load(root))
     test.eq(result.root, root)
-    test.eq(result.package, { name = "app", version = "1.2.3" })
+    test.eq(result.package, { name = "app", version = "1.2.3", modules = "src" })
     test.eq(result.build.targets, { "linux/amd64" })
   end)
 

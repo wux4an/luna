@@ -4,7 +4,7 @@
 -- `xmake smoke` or `luna run tests/run.lua [options] [selection...]`.
 --
 -- Usage: luna task smoke -- [options] [selection...]
---   selection   a suite (compiler tools run test watch build project luals lint fmt lsp
+--   selection   a suite (compiler tools run test watch build project deps luals lint fmt lsp
 --               doc std cross), a suite with items (std:yaml,html  cross:yaml), or
 --               a profile: quick (every suite but cross; the default) or all
 --   --changed [ref]  the suites affected by the files changed since ref
@@ -94,6 +94,7 @@ local SCRIPTS = {
   watch = { "tests/watch/run.sh" },
   build = { "tests/build/run.sh", "tests/build/build.sh" },
   project = { "tests/project/run.sh" },
+  deps = { "tests/deps/run.sh" },
   luals = { "tests/luals/run.sh" },
   lint = { "tests/lint/run.sh" },
   fmt = { "tests/fmt/run.sh" },

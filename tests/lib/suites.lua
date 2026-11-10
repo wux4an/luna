@@ -4,10 +4,10 @@
 
 local suites = {}
 
-suites.ALL = { "compiler", "tools", "run", "test", "watch", "build", "project", "luals", "lint", "fmt", "lsp", "doc",
-  "std", "cross" }
-suites.QUICK = { "compiler", "tools", "run", "test", "watch", "build", "project", "luals", "lint", "fmt", "lsp", "doc",
-  "std" }
+suites.ALL = { "compiler", "tools", "run", "test", "watch", "build", "project", "deps", "luals", "lint", "fmt", "lsp",
+  "doc", "std", "cross" }
+suites.QUICK = { "compiler", "tools", "run", "test", "watch", "build", "project", "deps", "luals", "lint", "fmt", "lsp",
+  "doc", "std" }
 
 suites.DESCRIPTIONS = {
   compiler = "luna cc / c++: C, C++, assembly, multi-file, cross (tests/compiler/smoke.sh)",
@@ -17,6 +17,7 @@ suites.DESCRIPTIONS = {
   watch = "luna run --watch, luna test --watch (tests/watch/)",
   build = "luna build: pipeline unit tests and integration (tests/build/)",
   project = "Luna.toml, luna init, luna task, project builds, reproducibility (tests/project/)",
+  deps = "luna add, Luna.lock, dependencies in run, test and build (tests/deps/)",
   luals = "LuaLS as luna compiles and installs it (tests/luals/)",
   lint = "error codes and luna lint (tests/lint/)",
   fmt = "luna fmt (tests/fmt/)",
@@ -53,6 +54,7 @@ local RULES = {
   { { "tests/std/*" }, { "std" } },
   { { "src/runtime/*", "src/core/*", "src/cmd/build/*" }, { "run", "build", "project", "std" } },
   { { "src/cmd/lib/luals.lua" }, { "build", "luals", "lint", "lsp", "doc" } },
+  { { "src/cmd/deps/*", "src/cmd/add/*", "src/cmd/tidy/*", "tests/deps/*" }, { "deps", "build" } },
   { { "src/cmd/diagnostics/*", "src/cmd/explain/*", "src/cmd/lint/*" }, { "build", "lint", "lsp" } },
   { { "src/cmd/fmt/*" }, { "build", "fmt", "lsp" } },
   { { "src/cmd/lsp/*" }, { "build", "lsp" } },
