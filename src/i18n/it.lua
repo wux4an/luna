@@ -514,8 +514,8 @@ return {
   "build.fetch vuole una tabella, come { url = \"https://…\", sha256 = \"<64 cifre hex>\" }",
   ["build.fetch takes an http, https or file URL"] = "build.fetch accetta un URL http, https o file",
   ["build.fetch: extract is true, or { strip = n }"] = "build.fetch: extract è true, o { strip = n }",
-  ["build.install takes a file the script built or wrote in build.out: {path}"] =
-  "build.install prende un file che lo script ha fatto o scritto in build.out: {path}",
+  ["build.install takes a file of the project, or one the script built or wrote in build.out: {path}"] =
+  "build.install prende un file del progetto, o uno che lo script ha fatto o scritto in build.out: {path}",
   ["build.run runs luna, a program this script built, or a program granted by run:<name>"] =
   "build.run esegue luna, un programma dello script, o uno concesso da run:<nome>",
   ["build.run takes its options as a table"] = "build.run prende le opzioni come una tabella",

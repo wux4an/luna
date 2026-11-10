@@ -181,10 +181,10 @@ build.install(tool, "bin/tool")
   test.ok(not r.stdout:find("built", 1, true) or true)
 end)
 
-test("build.install takes only what the script made, to a relative path", function()
+test("build.install takes a file of the project or one the script made, to a relative path", function()
   local dir = project({
     ["Luna.toml"] = NOENTRY,
-    ["build.lua"] = 'local build = require("@std.build")\nbuild.install("c/tool.c", "x")\n',
+    ["build.lua"] = 'local build = require("@std.build")\nbuild.install("/etc/hostname", "x")\n',
     ["c/tool.c"] = TOOL_C,
   })
   local r = luna({ "build", "-q" }, dir)

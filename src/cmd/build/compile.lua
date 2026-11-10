@@ -224,7 +224,9 @@ local function assembler_reads(text)
       if not at then break end
       local before = at == 1 and "\n" or text:sub(at - 1, at - 1)
       local after = text:match("^%s*(.)", at + #name)
-      if before:match("[%s;:/\"({]") and after ~= "=" then return name end
+      -- (a name that goes on, `.replace` for `.rep`, is another word to the assembler)
+      local goes_on = text:sub(at + #name, at + #name):match("[%w_$.]") ~= nil
+      if before:match("[%s;:/\"({]") and after ~= "=" and not goes_on then return name end
       from = at + 1
     end
   end
@@ -239,9 +241,21 @@ function compile.new(request, host)
   local symbols = {} -- luaopen_<symbol> -> the native module that has it
   local made = {} -- path -> { cxx = bool }: what this script built
   local tmp = ("%s/tmp/%d-script"):format(request.cache, internal.pid())
-  local exe = fs.stat(internal.self_exe())
-  local exe_id = exe and ("%d:%d"):format(exe.size, exe.mtime) or "?"
   local run_env = { LUNA_LANG = os.getenv("LUNA_LANG") }
+
+  -- What an object depends on is the compiler's backend, not luna's file: a
+  -- luna rebuilt from the same backend (every change of its Lua or C
+  -- frontend, a bootstrap generation) compiles the same objects, so its
+  -- cache stays. The backend is named by Clang's version line.
+  local backend_id
+  local function backend()
+    if not backend_id then
+      local result = process.run({ internal.self_exe(), "cc", "--version" },
+        { clear_env = true, env = run_env, stdin = "null" })
+      backend_id = result and result.ok and result.stdout:match("^[^\n]*") or "?"
+    end
+    return backend_id
+  end
 
   local function wrong(text)
     error(("%s: %s"):format(host.where(), text), 0)
@@ -286,6 +300,36 @@ function compile.new(request, host)
       end
     end
     return failed
+  end
+
+  -- A source the script wrote in build.out (its work directory): the only
+  -- absolute path a source may be. -> the path, or nil
+  local function out_source(source)
+    local work = request.out .. "/work/"
+    if source:sub(1, #work) ~= work then return nil end
+    local ok = require("luna.cmd.build.child").valid_path(source:sub(#work + 1))
+    return ok and source or nil
+  end
+
+  -- The key of an object does not hold where luna is installed or where the
+  -- project is: the prefix maps make the objects the same (decision 17), so
+  -- the same sources compiled by another checkout's luna are a hit.
+  local function neutral(text)
+    local places = { { request.prefix, "<prefix>" }, { request.root, "<root>" } }
+    table.sort(places, function(a, b) return #a[1] > #b[1] end)
+    for _, place in ipairs(places) do
+      local from, out, at = 1, {}, 1
+      while true do
+        local found = text:find(place[1], from, true)
+        if not found then break end
+        out[#out + 1] = text:sub(at, found - 1) .. place[2]
+        at = found + #place[1]
+        from = at
+      end
+      out[#out + 1] = text:sub(at)
+      text = table.concat(out)
+    end
+    return text
   end
 
   local function triple_of(spec)
@@ -386,16 +430,19 @@ function compile.new(request, host)
 
     assert(fs.mkdir(tmp, { parents = true }))
     local lists = { pre = {}, final = {} }
+    local generated_at = {}
     local keys, objects, cxx = {}, {}, {}
     for i, source in ipairs(sources) do
-      local ok, problem = child.valid_path(source)
+      local generated = type(source) == "string" and out_source(source)
+      local ok, problem = true, nil
+      if not generated then ok, problem = child.valid_path(source) end
       if not ok then wrong(problem) end
       if not is_source(source) then
         refused("E1103",
           t("{call}: a source is a C or C++ file (.c, .cc, .cpp, .cxx), never assembly or a header: {path} (E1103)",
             { call = "build.cc", path = require("luna.cmd.build.permissions").show(source) }))
       end
-      if not fs.is_file(request.root .. "/" .. source) then
+      if not fs.is_file(generated and source or request.root .. "/" .. source) then
         wrong(t("no such source: {path}", { path = require("luna.cmd.build.permissions").show(source) }))
       end
       -- A source named -x.c is a file, not a flag (the driver passes `--` on
@@ -406,6 +453,9 @@ function compile.new(request, host)
       local job = { command }
       for _, word in ipairs(args) do job[#job + 1] = word end
       lists.pre[i] = { unpack(job) }
+      generated_at[i] = generated
+      -- (not in the key: the name of the work directory alternates)
+      if generated then lists.pre[i][#lists.pre[i] + 1] = "-ffile-prefix-map=" .. request.out .. "=build.out" end
       for _, word in ipairs({
         "-E", "-MD", "-MF", ("%s/%d.d"):format(tmp, i), "-MT", TARGET, "-o", ("%s/%d.i"):format(tmp, i), argument,
       }) do
@@ -422,8 +472,9 @@ function compile.new(request, host)
     local cache = request.cache .. "/build-cc"
     local missing = {}
     for i, source in ipairs(sources) do
-      -- What the source includes is an input of the script.
-      host.record("file", request.root .. "/" .. source)
+      -- What the source includes is an input of the script (a source the
+      -- script wrote itself is not: it follows from the inputs it read).
+      if not generated_at[i] then host.record("file", request.root .. "/" .. source) end
       -- Every file the compiler read, the source and a link's target
       -- included, is one the script could read.
       local deps = dependencies(fs.read(("%s/%d.d"):format(tmp, i)) or "")
@@ -432,26 +483,31 @@ function compile.new(request, host)
         local absolute = dep:sub(1, 1) == "/" and dep or request.root .. "/" .. dep
         local allowed, message = host.read_check(host.canonical(absolute), "build.cc()", absolute)
         if not allowed then refused("E1102", message) end
-        if absolute:sub(1, #request.prefix + 1) ~= request.prefix .. "/" and fs.is_file(absolute) then
+        if absolute:sub(1, #request.prefix + 1) ~= request.prefix .. "/" and fs.is_file(absolute)
+          and absolute:sub(1, #request.out + 1) ~= request.out .. "/" then
           host.record("file", absolute)
         end
       end
       local text = fs.read(("%s/%d.i"):format(tmp, i)) or ""
       local directive = assembler_reads(text)
+      -- The work directory alternates between two names (decision 33): the
+      -- key must not hold which.
+      if generated_at[i] then text = text:gsub(request.out:gsub("%p", "%%%0"), "build.out") end
       if directive then
         refused("E1103",
           t("{call}: the code of {path} has {directive}, which reads a file or makes other directives (E1103)",
             { call = "build.cc", path = require("luna.cmd.build.permissions").show(source), directive = directive }))
       end
       local key = internal.sha256(table.concat({
-        "luna-cc-1", exe_id, triple, fs.read(bundle .. "/luna.cfg") or "", fs.read(bundle .. "/.packages") or "",
-        table.concat(lists.final[i], " "), text,
+        "luna-cc-2", backend(), triple, fs.read(bundle .. "/luna.cfg") or "", fs.read(bundle .. "/.packages") or "",
+        neutral(table.concat(lists.final[i], " ")), neutral(text),
       }, "\0")):sub(1, 32)
       keys[i] = key
       objects[i] = ("%s/%s.o"):format(cache, key)
       if not fs.exists(objects[i]) then
         local function with(words)
           local job = { unpack(lists.final[i]) }
+          if generated_at[i] then job[#job + 1] = "-ffile-prefix-map=" .. request.out .. "=build.out" end
           for _, word in ipairs(words) do job[#job + 1] = word end
           return job
         end
@@ -556,7 +612,7 @@ function compile.new(request, host)
   ---@return string path
   function api.executable(input)
     local spec = specs.take(input,
-      { name = "scalar", objects = "list", libraries = "list", flags = "list", host = "scalar" })
+      { name = "scalar", objects = "list", libraries = "list", libdirs = "list", flags = "list", host = "scalar" })
     if not spec then wrong(t("build.executable needs a table, as { name = \"tool\", objects = objects }")) end
     plain_name("build.executable", spec.name)
     local cxx, objects = built("build.executable", spec.objects)
@@ -567,11 +623,37 @@ function compile.new(request, host)
     for _, word in ipairs(object_flags(triple)) do job[#job + 1] = word end
     for _, word in ipairs(runtime.CFLAGS[request.mode]) do job[#job + 1] = word end
     for _, object in ipairs(objects) do job[#job + 1] = object end
+    -- Directories of the project (or of luna's lib/luna) where `libraries` are
+    -- searched, for prebuilt archives (`-L`). Each library found there is read
+    -- by the linker, so it follows the rules of any read, links resolved.
+    local libdirs = {}
+    local child = require("luna.cmd.build.child")
+    for _, dir in ipairs(strings("build.executable", spec, "libdirs")) do
+      local ok, problem = child.valid_path(dir)
+      if not ok then wrong(problem) end
+      local absolute = request.root .. "/" .. dir
+      local allowed, message = host.read_check(host.canonical(absolute), "build.executable()", absolute)
+      if not allowed then refused("E1102", message) end
+      libdirs[#libdirs + 1] = absolute
+      job[#job + 1] = "-L" .. dir
+    end
     for _, library in ipairs(strings("build.executable", spec, "libraries")) do
       if not library:match("^[%w_.+-]+$") then
         refused("E1103", t("{call}: a library is a name, as m or pthread (E1103)", { call = "build.executable" }))
       end
-      job[#job + 1] = "-l" .. library
+      -- A name with an extension is the file's, as the linker's -l:name.
+      local whole = library:match("%.a$") or library:match("%.so$")
+      for _, dir in ipairs(libdirs) do
+        for _, candidate in ipairs({ dir .. "/" .. (whole and library or "lib" .. library .. ".a"),
+          dir .. "/lib" .. library .. ".so" }) do
+          local real = host.canonical(candidate)
+          if fs.exists(candidate) then
+            local allowed, message = host.read_check(real, "build.executable()", candidate)
+            if not allowed then refused("E1102", message) end
+          end
+        end
+      end
+      job[#job + 1] = (whole and "-l:" or "-l") .. library
     end
     local flags = strings("build.executable", spec, "flags")
     check_flags("build.executable", flags, true)

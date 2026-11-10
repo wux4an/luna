@@ -161,21 +161,39 @@ local function build(options)
           fail(t("build.install does not write through a link: {path} is one (or not a directory)",
             { path = from_cwd(link) }), "E1112")
         end
-        local made, make_err = fs.mkdir(directory(destination), { parents = true })
-        -- The copy is made in a file luna creates (a name nobody can guess,
-        -- made only if it is new, so a link there is never written through)
-        -- and takes the place of the destination, a link or not.
-        local temporary
-        if made then
-          temporary, make_err = fs.temp_file({ dir = directory(destination) .. "/", prefix = ".luna-install-" })
-          made = temporary ~= nil
+        if not require("luna.cmd.build.installs").same(install.source, destination) then
+          local made, make_err = fs.mkdir(directory(destination), { parents = true })
+          -- The copy is made in a file luna creates (a name nobody can guess,
+          -- made only if it is new, so a link there is never written through)
+          -- and takes the place of the destination, a link or not.
+          local temporary
+          if made then
+            temporary, make_err = fs.temp_file({ dir = directory(destination) .. "/", prefix = ".luna-install-" })
+            made = temporary ~= nil
+          end
+          if made then made, make_err = fs.copy(install.source, temporary, { overwrite = true, preserve = true }) end
+          if made then made, make_err = fs.rename(temporary, destination) end
+          if not made then
+            if temporary then fs.remove(temporary) end
+            fail(make_err, "E0001")
+          end
         end
-        if made then made, make_err = fs.copy(install.source, temporary, { overwrite = true, preserve = true }) end
-        if made then made, make_err = fs.rename(temporary, destination) end
-        if not made then
-          if temporary then fs.remove(temporary) end
-          fail(make_err, "E0001")
+      end
+      -- What an earlier run installed here and this one does not (only that:
+      -- luna removes what luna wrote), unless a link took its place.
+      if target.script and target.script.results then
+        local files = require("luna.cmd.build.installs")
+        local manifest = files.manifest_path(target.script.results, base_dir)
+        local now = {}
+        for _, install in ipairs(installs) do now[#now + 1] = install.dest end
+        for _, dest in ipairs(files.stale(files.load(manifest), now)) do
+          local gone = base_dir .. "/" .. dest
+          local info = fs.lstat(gone)
+          local link = require("luna.cmd.lib.paths").link_in(options.output and base_dir or project.root,
+            (options.output and "" or below .. "/") .. directory(dest))
+          if info and info.type == "file" and not link then fs.remove(gone) end
         end
+        files.save(manifest, now)
       end
       if no_entry and not options.quiet then
         io.stdout:write(t("installed {files} in {dir} ({target}, {mode})", {

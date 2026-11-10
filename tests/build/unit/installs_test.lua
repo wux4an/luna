@@ -1,0 +1,46 @@
+-- luna.cmd.build.installs: install a file only when it differs, remove only
+-- what an earlier run installed.
+local fs = require("@std.fs")
+local test = require("@std.test")
+local installs = require("luna.cmd.build.installs")
+
+local function temp() return assert(fs.temp_dir()) end
+
+test("same: content and mode must be equal, and a link is never the same", function()
+  local dir = temp()
+  assert(fs.write(dir .. "/a", "hello", { mode = "644" }))
+  assert(fs.write(dir .. "/b", "hello", { mode = "644" }))
+  assert(fs.write(dir .. "/c", "hellO", { mode = "644" }))
+  assert(fs.write(dir .. "/d", "hello", { mode = "755" }))
+  assert(fs.symlink(dir .. "/a", dir .. "/l"))
+  test.ok(installs.same(dir .. "/a", dir .. "/b"))
+  test.ok(not installs.same(dir .. "/a", dir .. "/c"))
+  test.ok(not installs.same(dir .. "/a", dir .. "/d"))
+  test.ok(not installs.same(dir .. "/a", dir .. "/l"))
+  test.ok(not installs.same(dir .. "/a", dir .. "/missing"))
+  fs.remove(dir, { recursive = true })
+end)
+
+test("same: a difference after the first chunk is seen", function()
+  local dir = temp()
+  local big = ("x"):rep(3 * 1024 * 1024)
+  assert(fs.write(dir .. "/a", big .. "1", { mode = "644" }))
+  assert(fs.write(dir .. "/b", big .. "2", { mode = "644" }))
+  test.ok(not installs.same(dir .. "/a", dir .. "/b"))
+  fs.remove(dir, { recursive = true })
+end)
+
+test("stale: only what was installed before and is not now", function()
+  test.eq(installs.stale({ "a", "b", "c" }, { "b", "d" }), { "a", "c" })
+  test.eq(installs.stale({}, { "x" }), {})
+end)
+
+test("the manifest round-trips, sorted", function()
+  local dir = temp()
+  local path = installs.manifest_path(dir .. "/sub/results.lua", "/out")
+  assert(fs.mkdir(dir .. "/sub"))
+  installs.save(path, { "b/x", "a" })
+  test.eq(installs.load(path), { "a", "b/x" })
+  test.eq(installs.load(dir .. "/nothing"), {})
+  fs.remove(dir, { recursive = true })
+end)

@@ -513,8 +513,8 @@ return {
   "build.fetch necessita una taula, com { url = \"https://…\", sha256 = \"<64 dígits hex>\" }",
   ["build.fetch takes an http, https or file URL"] = "build.fetch accepta una URL http, https o file",
   ["build.fetch: extract is true, or { strip = n }"] = "build.fetch: extract és true, o { strip = n }",
-  ["build.install takes a file the script built or wrote in build.out: {path}"] =
-  "build.install pren un fitxer que l'script ha fet o escrit a build.out: {path}",
+  ["build.install takes a file of the project, or one the script built or wrote in build.out: {path}"] =
+  "build.install pren un fitxer del projecte, o un que l'script ha fet o escrit a build.out: {path}",
   ["build.run runs luna, a program this script built, or a program granted by run:<name>"] =
   "build.run executa luna, un programa de l'script, o un permès per run:<nom>",
   ["build.run takes its options as a table"] = "build.run pren les opcions com una taula",

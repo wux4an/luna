@@ -702,3 +702,30 @@ tests/build/script/        fixtures and end-to-end tests (empty environment)
     `read_check` like any file of the project, so a script that is a link
     leading out of the root is E1102 (a granted `--allow-read` lets it
     through), and its text cannot reach an error message.
+
+### For luna's own repository (internals/specs/repo-build.md), decisions 50-54
+
+50. `build.install` also takes a file of the project: a read with the
+    sandbox's rules (links resolved, E1102 when it leaves the project) and
+    an input of the script; the destination stays relative and inside.
+    `luna build` writes an installed file only when its content or mode
+    differs, and removes the files an earlier run of the same project
+    installed in the same directory and this one does not: the list is luna's
+    own, in the cache (`luna.cmd.build.installs`), so a script cannot make luna
+    delete what luna did not install, and a link in the place of a stale
+    file is left alone.
+51. `build.cc` compiles a source the script wrote in `build.out` (the only
+    absolute path a source may be; it is a read like the others and is not an
+    input, since it follows from the inputs the script read). The two work
+    directories alternate (decision 33): the key holds `build.out` for either
+    and the compiler maps the real name to it.
+52. `build.executable` takes `libdirs`, directories of the project (relative,
+    read-checked) searched for `libraries`; a name with `.a` or `.so` is the
+    file's (`-l:name`). Each library found there follows the read rules, a
+    link out of the project included. The archives are not inputs (they can be
+    500 MB): `build.input` names a stamp.
+53. An object's key holds the compiler's backend (Clang's version line), not
+    luna's size and mtime, and not where luna or the project are: a luna
+    rebuilt from the same backend finds the objects of another.
+54. The assembler check (decision 37) does not take a name that goes on as
+    another word: `.replace = 1` in an initializer is not `.rep`.

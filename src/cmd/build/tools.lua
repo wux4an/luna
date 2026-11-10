@@ -195,18 +195,33 @@ function tools.new(request, host, compile)
     return into
   end
 
-  ---Copies a file the script made to the command's output.
+  ---Copies a file the script made, or a file of the project, to the command's output.
   ---@param path string
   ---@param dest string
   function api.install(path, dest)
     local ok, problem = require("luna.cmd.build.child").valid_path(dest)
     if not ok then wrong(problem) end
+    local shown = require("luna.cmd.build.permissions").show
     local real = type(path) == "string" and fs.realpath(path)
-    if not real or not (compile.built(path) or (inside(real, host.canonical(work)) and fs.is_file(real))) then
-      wrong(t("build.install takes a file the script built or wrote in build.out: {path}",
-        { path = require("luna.cmd.build.permissions").show(path) }))
+    if real and (compile.built(path) or (inside(real, host.canonical(work)) and fs.is_file(real))) then
+      host.installs[#host.installs + 1] = { source = real, dest = dest }
+      return
     end
-    host.installs[#host.installs + 1] = { source = real, dest = dest }
+    -- A file of the project: a read like any other (the sandbox's rules,
+    -- links resolved), and an input of the script.
+    if type(path) == "string" and require("luna.cmd.build.child").valid_path(path) then
+      local absolute = request.root .. "/" .. path
+      local canonical = host.canonical(absolute)
+      local allowed, message = host.read_check(canonical, "build.install()", absolute)
+      if not allowed then coded("E1102", message) end
+      if fs.is_file(canonical) then
+        host.record("file", canonical)
+        host.installs[#host.installs + 1] = { source = canonical, dest = dest }
+        return
+      end
+    end
+    wrong(t("build.install takes a file of the project, or one the script built or wrote in build.out: {path}",
+      { path = shown(path) }))
   end
 
   return api

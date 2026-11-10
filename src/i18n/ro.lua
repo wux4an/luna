@@ -508,8 +508,8 @@ return {
   "build.fetch cere un tabel, ca { url = \"https://…\", sha256 = \"<64 cifre hex>\" }",
   ["build.fetch takes an http, https or file URL"] = "build.fetch ia un URL http, https sau file",
   ["build.fetch: extract is true, or { strip = n }"] = "build.fetch: extract e true, sau { strip = n }",
-  ["build.install takes a file the script built or wrote in build.out: {path}"] =
-  "build.install ia un fișier făcut sau scris de script în build.out: {path}",
+  ["build.install takes a file of the project, or one the script built or wrote in build.out: {path}"] =
+  "build.install ia un fișier al proiectului sau unul făcut sau scris de script în build.out: {path}",
   ["build.run runs luna, a program this script built, or a program granted by run:<name>"] =
   "build.run rulează luna, un program făcut de script, sau unul permis de run:<nume>",
   ["build.run takes its options as a table"] = "build.run ia opțiunile într-un tabel",
