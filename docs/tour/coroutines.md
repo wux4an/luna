@@ -1,11 +1,15 @@
 ---
 title: Coroutines
-order: 80
+order: 100
 ---
 
 # Coroutines
 
-A coroutine is a function that can stop in the middle and continue later. It stops with `coroutine.yield`, and it passes values out. `coroutine.resume` continues it and passes values in. Coroutines run one at a time: nothing runs in parallel with them.
+By the end of this page you can pause and resume functions, pass values both ways, and write generators. A coroutine is a function that can stop in the middle and continue later. Coroutines run one at a time: nothing runs in parallel.
+
+## Resume and yield
+
+`coroutine.create(f)` makes a coroutine without running it. `coroutine.resume(co, ...)` starts or continues it. `coroutine.yield(...)` stops it and sends values to `resume`. The values of the next `resume` come back from `yield`, and the final return value is the last result of `resume`:
 
 ```lua
 local co = coroutine.create(function(a, b)
@@ -13,21 +17,30 @@ local co = coroutine.create(function(a, b)
   return "got " .. c
 end)
 
-local ok, sum = coroutine.resume(co, 1, 2)
-ok --> true
-sum --> 3
+coroutine.resume(co, 1, 2) --> true, 3
 coroutine.status(co) --> "suspended"
-
-local done, text = coroutine.resume(co, "x")
-text --> "got x"
+coroutine.resume(co, "x") --> true, "got x"
 coroutine.status(co) --> "dead"
 ```
 
-The first `resume` starts the function with `1` and `2`. The function yields `3`. The second `resume` sends `"x"` back as the result of `yield`, and the function returns.
+## Statuses
+
+`coroutine.status` returns `suspended` (created, or stopped at a `yield`), `running`, `normal` (it resumed another coroutine and waits) or `dead` (it returned or raised an error). `coroutine.running()` returns the current coroutine, or `nil` in the main program:
+
+```lua
+local outer
+outer = coroutine.create(function()
+  local inner = coroutine.create(function() return coroutine.status(outer) end)
+  local _, status_of_outer = coroutine.resume(inner)
+  return status_of_outer, coroutine.status(coroutine.running())
+end)
+coroutine.resume(outer) --> true, "normal", "running"
+coroutine.running() --> nil
+```
 
 ## Generators
 
-`coroutine.wrap` returns a function instead of a coroutine. Each call resumes the coroutine, and each `yield` becomes a result. When the function ends, the call returns nothing. That makes the wrapped function a good iterator for `for`:
+`coroutine.wrap(f)` returns a function instead of a coroutine. Each call resumes it, and each `yield` becomes a result. That makes a good iterator for `for`:
 
 ```lua
 local function range(n)
@@ -41,20 +54,40 @@ for i in range(4) do out[#out + 1] = i end
 table.concat(out, " ") --> "1 2 3 4"
 ```
 
-## Errors and dead coroutines
+## Errors in a coroutine
 
-An error inside a coroutine stops it, and `resume` returns `false` with the error. A dead coroutine cannot be resumed:
+An error stops the coroutine. `resume` returns `false` and the error, and the coroutine is dead. A function made by `wrap` raises the error again in the caller:
 
 ```lua
 local co = coroutine.create(function() error("failed", 0) end)
-local ok, err = coroutine.resume(co)
-ok --> false
-err --> "failed"
-select(2, coroutine.resume(co)) --> "cannot resume dead coroutine"
+coroutine.resume(co) --> false, "failed"
+coroutine.resume(co) --> false, "cannot resume dead coroutine"
+
+local gen = coroutine.wrap(function() error("failed", 0) end)
+gen() --> error: failed
 ```
+
+## Yielding through pcall
+
+In stock Lua 5.1, a yield cannot cross a `pcall`, an `xpcall` or a metamethod: it raises "attempt to yield across metamethod/C-call boundary". luna's runtime replaces `pcall`, `xpcall` and `coroutine.resume` so that a yield passes through `pcall` and `xpcall`:
+
+```lua no-run
+local co = coroutine.wrap(function()
+  local ok, value = pcall(function()
+    local answer = coroutine.yield("waiting")
+    return answer * 2
+  end)
+  return ok, value
+end)
+
+print(co()) --> waiting
+print(co(21)) --> true 42
+```
+
+A wait inside the iterator function of a generic `for`, or inside a metamethod, still fails, because Lua calls both through C. Call such an iterator by hand.
 
 ## Waiting without blocking
 
-A coroutine is the mechanism behind waiting in luna. [`@std.async`] runs tasks that wait for files, sockets and timers, and the other tasks run while one waits. You do not write the scheduler yourself. [Concurrency](../concepts/async.md) explains how tasks work, and where a wait cannot happen.
+Coroutines are the mechanism behind waiting in luna. [`@std.async`](../std/concurrency.md) runs tasks that wait for files, sockets and timers, and the other tasks run while one waits. [Concurrency](../concepts/async.md) explains how.
 
 Next: [Lua 5.1 traps](gotchas.md).
