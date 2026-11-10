@@ -212,7 +212,13 @@ test("a luna of the same backend finds the objects another one compiled", functi
   helpers.created[#helpers.created + 1] = home
   assert(fs.copy(helpers.LUNA, home .. "/luna", { preserve = false }))
   assert(fs.chmod(home .. "/luna", "755"))
-  assert(fs.symlink(assert(fs.realpath(helpers.LUNA)):match("^(.*)/[^/]*$") .. "/lib", home .. "/lib"))
+  -- (the prefix is the nearest lib/luna up to three levels above the executable)
+  local up = assert(fs.realpath(helpers.LUNA)):match("^(.*)/[^/]*$")
+  for _ = 1, 4 do
+    if fs.is_dir(up .. "/lib/luna") then break end
+    up = up:match("^(.*)/[^/]*$")
+  end
+  assert(fs.symlink(up .. "/lib", home .. "/lib"))
   local r = assert(process.run({ home .. "/luna", "build", "-q" },
     { cwd = dir, clear_env = true, env = { LUNA_LANG = "en", LUNA_CACHE_DIR = helpers.CACHE } }))
   test.eq(r.code, 0, r.stderr)
