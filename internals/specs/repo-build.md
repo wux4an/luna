@@ -1,6 +1,6 @@
 # Spec: luna's repository as a luna project
 
-Status: **draft** (2026-11-10), not implemented. Depends on `build.lua`
+Status: **approved** (2026-11-10), being implemented (Decisions 11-17 are the approval). Depends on `build.lua`
 (internals/specs/build-script.md, implemented) and `luna task`
 (internals/specs/luna-task.md, implemented). Roadmap: the "Later" item of
 build-script.md.
@@ -578,6 +578,40 @@ and without touching what xmake does.
 9. A root `Luna.toml` has `entry = false`, so `luna run` without a file
    says E1110 and `luna test` keeps finding every test file.
 10. No hyphens in task names: `smoke -- --changed`, `bundle -- aarch64`.
+
+11. In the repository `luna build` creates everything needed in `build/`,
+    `lib/` and `./luna`: the layout xmake makes (prefix discovery is
+    untouched).
+12. Bootstrap is byte-exact like GCC's three-stage compare, on the luna
+    path: `luna task bootstrap`, gen 2 == gen 3 byte for byte, is a hard
+    gate. Across the two paths (xmake and luna) the check is functional
+    parity (`luna task parity`: the same translation units, the same
+    installed `lib/luna` trees, the same quick tests); byte-equal across
+    paths is a goal, not a gate (answers open question 2).
+13. No prebuilt gen 0: `luna task gen0` (docker) stays the way to get the
+    first compiler and host bundle; xmake stays as the independent,
+    reproducible path and is updated only when needed (open question 1:
+    docker stays the only way).
+14. Third-party preprocessing on reruns is measured; it is optimised
+    (gap 2) only if a no-op `luna build` is slow (more than a few
+    seconds). A no-op build does not run the script at all.
+15. `luna test` skips directories that have their own `Luna.toml` (a
+    subproject is another project, Cargo's rule), in every project and not
+    only here (answers open question 4; recorded in luna-test.md).
+16. `sh` stays as the host dependency of the suites' scripts for now; the
+    driver `tests/run.sh` becomes Lua (`tests/run.lua`, same interface) so
+    that tasks can run it (answers open question 5).
+17. The developer commands are tasks of the root `Luna.toml` (`fmt`,
+    `lint`, `test`, `smoke`, `check`, `bootstrap`, `parity`, `gen0`,
+    `bundle`, `luals`, `tour`, `prepare`, ...) with this repository's paths
+    and excludes. No hyphens in task names, keys or flags.
+18. Gap 3 is solved without a new permission: `build.install` also takes a
+    file of the project (a read, with the sandbox's rules and an input of
+    the script), and the driver, which writes the installs, skips a file
+    whose content is equal and removes only files that an earlier run of
+    the same project installed in the same directory and this one does
+    not (a manifest in luna's cache): a script cannot make luna delete
+    what luna did not install.
 
 ## Open questions
 
