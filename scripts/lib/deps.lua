@@ -49,7 +49,8 @@ end
 
 ---Copies the dependency's files from the extracted tree to its destination.
 ---"from => to" renames one file; with a glob, `to` is a directory (relative to
----the destination, "." for itself) that receives every match flat.
+---the destination, "." for itself) that receives every match flat; with a single
+---file, "." is the destination itself: the file keeps its name (as xmake's os.cp).
 ---@param dep table
 ---@param tree string
 function deps.install(dep, tree)
@@ -81,7 +82,10 @@ function deps.install(dep, tree)
     elseif from then
       local source = tree .. "/" .. from
       assert(fs.is_file(source), ("%s: %s is not in the archive"):format(dep.name, from))
-      copy(source, dep.dest .. "/" .. to)
+      -- "." is the destination itself: the file keeps its name (xmake's os.cp
+      -- into a directory does the same; fs.copy needs the final file's name).
+      local target = to == "." and dep.dest .. "/" .. from:match("[^/]*$") or dep.dest .. "/" .. to
+      copy(source, target)
     else
       local matched = files(entry)
       assert(#matched > 0, ("%s: %s matches nothing in the archive"):format(dep.name, entry))
