@@ -41,6 +41,10 @@ local function difference(a, b, limit)
   return table.concat(out, "\n")
 end
 
+local parity = root .. "/build/parity"
+assert(fs.remove(parity, { recursive = true }))
+run.must({ run.luna(), "build", "-q", "-o", parity }, { env = { LUNA_CACHE_DIR = root .. "/build/parity-cache" } })
+
 -- 1. units ------------------------------------------------------------------------------------
 local function xmake_units()
   local commands = assert(json.decode(assert(fs.read("compile_commands.json"))))
@@ -77,8 +81,8 @@ local function xmake_units()
 end
 
 print("units")
-if fs.is_file("compile_commands.json") and fs.is_file("build/luna-units.txt") then
-  local theirs, ours = xmake_units(), lines_of(assert(fs.read("build/luna-units.txt")))
+if fs.is_file("compile_commands.json") and fs.is_file(parity .. "/build/luna-units.txt") then
+  local theirs, ours = xmake_units(), lines_of(assert(fs.read(parity .. "/build/luna-units.txt")))
   -- (the embedded table is compared apart, below)
   for line in pairs(ours) do
     if line:find("^<generated>") then ours[line] = nil end
@@ -98,9 +102,6 @@ report(fs.read("build/gen/embedded_lua.c") == ours, "embedded_lua.c is the one x
 
 -- 3. the installed trees ----------------------------------------------------------------------
 print("installed trees")
-local parity = root .. "/build/parity"
-assert(fs.remove(parity, { recursive = true }))
-run.must({ run.luna(), "build", "-q", "-o", parity }, { env = { LUNA_CACHE_DIR = root .. "/build/parity-cache" } })
 local function tree(base)
   local sums = {}
   if fs.is_dir(base) then
@@ -114,6 +115,8 @@ for _, name in ipairs({ "runtime", "std", "doc", "tools" }) do
   local ours_tree, theirs_tree = tree(parity .. "/lib/luna/" .. name), tree(root .. "/lib/luna/" .. name)
   -- (LuaLS's executable is compiled by each path with its own flags)
   ours_tree["luals/bin/lua-language-server"], theirs_tree["luals/bin/lua-language-server"] = nil, nil
+  -- (what LuaLS wrote when it ran in the tree xmake installed)
+  theirs_tree["luals/log/middleScript.lua"], theirs_tree["luals/log/service.log"] = nil, nil
   local differ = {}
   for path, sum in pairs(ours_tree) do
     if theirs_tree[path] ~= sum then differ[#differ + 1] = path end
