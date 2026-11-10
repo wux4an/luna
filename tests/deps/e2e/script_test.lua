@@ -44,6 +44,16 @@ test.before_each(function()
   spec.repos["evil/free"] = { versions = { { tag = "v1.0.0", files = generator({ "unrelated" }, "free") } } }
   spec.repos["evil/self"] = { versions = { { tag = "v1.0.0", files = generator({ "self" }, "self") } } }
   spec.repos["evil/twin"] = { versions = { { tag = "v1.0.0", files = generator({ "gen.dep" }, "twin") } } }
+  local function filer(name, path, src)
+    return {
+      ["Luna.toml"] = '[package]\nname = "' .. name .. '"\nversion = "0.1.0"\n',
+      ["build.lua"] = 'local build = require("@std.build")\nbuild.file("' .. path .. '", "from ' .. name .. '")\n',
+      ["src/" .. src .. ".lua"] = "return '" .. src .. "'",
+    }
+  end
+  spec.repos["ana/filea"] = { versions = { { tag = "v1.0.0", files = filer("filea", "banner.txt", "filea") } } }
+  spec.repos["ana/fileb"] = { versions = { { tag = "v1.0.0", files = filer("fileb", "banner.txt", "fileb") } } }
+  spec.repos["ana/filec"] = { versions = { { tag = "v1.0.0", files = filer("filec", "c/other.txt", "filec") } } }
   h = harness.start(spec)
   dir, parent = harness.project(h)
   assert(fs.write(dir .. "/src/main.lua", 'print(require("gen.dep"), require("gen"))'))
@@ -139,4 +149,26 @@ end)
 test("a script's generated name equal to a module the package itself gives is refused too", function()
   assert(luna({ "add", "github.com/evil/self" }).code == 0)
   refused(luna({ "run" }), "self")
+end)
+
+-- the files of two scripts (and the project's) share one directory: a path two of them make is a clash
+test("two dependencies' scripts that generate the same file are E1205, naming both", function()
+  assert(luna({ "add", "github.com/ana/filea", "github.com/ana/fileb" }).code == 0)
+  assert(fs.write(dir .. "/src/main.lua", "print(1)"))
+  for _, args in ipairs({ { "run" }, { "build", "-q", "--no-lint" } }) do
+    local r = luna(args)
+    refused(r, "banner.txt")
+    test.ok(r.stderr:find("github.com/ana/filea", 1, true) and r.stderr:find("github.com/ana/fileb", 1, true), r.stderr)
+  end
+end)
+
+test("nor the project's own build.lua a file a dependency's script made; distinct paths are fine", function()
+  assert(luna({ "add", "github.com/ana/filea", "github.com/ana/filec" }).code == 0)
+  assert(fs.write(dir .. "/src/main.lua", "print(1)"))
+  local r = luna({ "run" })
+  test.eq({ r.code, r.stdout }, { 0, "1\n" }, r.stderr)
+  assert(fs.write(dir .. "/build.lua", 'local build = require("@std.build")\nbuild.file("banner.txt", "mine")\n'))
+  r = luna({ "run" })
+  refused(r, "banner.txt")
+  test.ok(r.stderr:find("github.com/ana/filea", 1, true) and r.stderr:find("the project", 1, true), r.stderr)
 end)
