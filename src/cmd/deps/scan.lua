@@ -8,7 +8,7 @@ local internal = require("luna.internal")
 
 local scan = {}
 
-local STDLIB = {
+scan.STDLIB = {
   _G = true,
   coroutine = true,
   debug = true,
@@ -62,27 +62,47 @@ local function project_gives(name, config, directory)
 end
 
 ---The modules that neither the project, @std nor Lua give, by the files that require them.
+---Three results: the modules required with a literal name (`require("x")`); the optional ones
+---(`pcall(require, "x")`: the program does not need them, a dependency may still be kept for them); and
+---the places of the uses that name no module the scan can read (`require(name)`, `local r = require`,
+---`xpcall(require, …)`), as `file:line`.
 ---@param config table
 ---@return table<string, string[]> required module -> "file:line" places
+---@return table<string, string[]> optional module -> places
+---@return string[] dynamic places
 function scan.requires(config)
-  local found = {}
+  local found, optional, dynamic = {}, {}, {}
   for _, rel in ipairs(scan.files(config)) do
     local file = config.root .. "/" .. rel
     local text = fs.read(file)
     local compiled = text and internal.compile(text, "@" .. rel)
     if compiled then
       local directory = file:match("^(.*)/[^/]*$")
+      local function given(name)
+        return scan.STDLIB[name] or name:match("^@std%.") or name:match("^std%.") or name:match("^luna%.")
+          or project_gives(name, config, directory)
+      end
       for _, required in ipairs(compiled.requires) do
         local name = required.name
-        if not (STDLIB[name] or name:match("^@std%.") or name:match("^std%.") or name:match("^luna%.")
-            or project_gives(name, config, directory)) then
+        if not given(name) then
           found[name] = found[name] or {}
           table.insert(found[name], ("%s:%d"):format(rel, required.line))
         end
       end
+      for _, use in ipairs(compiled.dynamic or {}) do
+        local place = ("%s:%d"):format(rel, use.line)
+        if use.optional then
+          if not given(use.optional) then
+            optional[use.optional] = optional[use.optional] or {}
+            table.insert(optional[use.optional], place)
+          end
+        else
+          dynamic[#dynamic + 1] = place
+        end
+      end
     end
   end
-  return found
+  return found, optional, dynamic
 end
 
 return scan

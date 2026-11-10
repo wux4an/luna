@@ -32,10 +32,16 @@
 #include "lopcodes.h"
 #include "lstate.h"
 
+#include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <limits.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
+#include <sys/random.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 
@@ -60,6 +66,30 @@ static const char *literal_argument(const Proto *p, int pc) {
         return NULL;
     OpCode op = GET_OPCODE(call);
     if ((op != OP_CALL && op != OP_TAILCALL) || GETARG_A(call) != a || GETARG_B(call) != 2)
+        return NULL;
+    return string_constant(p, GETARG_Bx(load));
+}
+
+/* pcall(require, "<m>") compiles to
+ *   GETGLOBAL A-1 "pcall" ; GETGLOBAL A "require" ; LOADK A+1 "<m>" ; CALL A-1 3
+ * An optional require: not a module the program needs (it may be absent),
+ * but one that a dependency may be kept for. Returns the name, or NULL. */
+static const char *pcall_argument(const Proto *p, int pc) {
+    if (pc < 1 || pc + 2 >= p->sizecode)
+        return NULL;
+    int a = GETARG_A(p->code[pc]);
+    Instruction before = p->code[pc - 1];
+    Instruction load = p->code[pc + 1];
+    Instruction call = p->code[pc + 2];
+    if (GET_OPCODE(before) != OP_GETGLOBAL || GETARG_A(before) != a - 1)
+        return NULL;
+    const char *fn = string_constant(p, GETARG_Bx(before));
+    if (!fn || strcmp(fn, "pcall") != 0)
+        return NULL;
+    if (GET_OPCODE(load) != OP_LOADK || GETARG_A(load) != a + 1)
+        return NULL;
+    OpCode op = GET_OPCODE(call);
+    if ((op != OP_CALL && op != OP_TAILCALL) || GETARG_A(call) != a - 1 || GETARG_B(call) != 3)
         return NULL;
     return string_constant(p, GETARG_Bx(load));
 }
@@ -93,7 +123,19 @@ static void scan(lua_State *L, const Proto *p, int requires, int dynamic) {
             continue;
         int line = p->lineinfo ? p->lineinfo[pc] : 0;
         const char *name = literal_argument(p, pc);
-        append(L, name ? requires : dynamic, name, line);
+        if (!name) {
+            /* a dynamic use; pcall(require, "m") also names its module as `optional` */
+            const char *optional = pcall_argument(p, pc);
+            append(L, dynamic, NULL, line);
+            if (optional) {
+                lua_rawgeti(L, dynamic, (int)lua_objlen(L, dynamic));
+                lua_pushstring(L, optional);
+                lua_setfield(L, -2, "optional");
+                lua_pop(L, 1);
+            }
+            continue;
+        }
+        append(L, requires, name, line);
     }
     for (int j = 0; j < p->sizep; ++j)
         scan(L, p->p[j], requires, dynamic);
@@ -420,6 +462,557 @@ static int embedded(lua_State *L) {
     return 2;
 }
 
+
+/* --- The mirror of the locked dependencies (internals/specs/dependencies.md, D34) ----------------------
+ *
+ * `.luna/deps/stamp` vouches that the mirror is what luna wrote for this Luna.lock:
+ *
+ *   luna deps 3
+ *   lock <sha256 of Luna.lock's bytes>
+ *   d|f <size> <mtime> <ctime> <path>   every directory and file of each package, and `path`
+ *   mac <hex>                     HMAC-SHA256 over everything above, keyed with <cache>/deps.key
+ *
+ * The key is made by luna on the machine and never leaves it, so a `.luna/deps` that arrives with
+ * a repository (any stamp it carries) fails the MAC and is made again from the cache. A file or
+ * directory changed (or added or removed) after luna wrote it changes its size or times (the
+ * ctime cannot be set by a program), so verifying costs one lstat per entry and no hashing. */
+
+/* a time as nanoseconds: a change in the same second is seen too */
+#define NANOS(t) ((long long)(t).tv_sec * 1000000000LL + (long long)(t).tv_nsec)
+#define MIRROR_MAGIC "luna deps 3\n"
+#define MIRROR_MAX_FILE (16u * 1024 * 1024)
+
+struct mbuf {
+    char *data;
+    size_t size, cap;
+};
+
+static int mbuf_add(struct mbuf *b, const char *text, size_t n) {
+    if (b->size + n + 1 > b->cap) {
+        size_t cap = b->cap ? b->cap * 2 : 4096;
+        while (cap < b->size + n + 1)
+            cap *= 2;
+        char *data = realloc(b->data, cap);
+        if (!data)
+            return -1;
+        b->data = data;
+        b->cap = cap;
+    }
+    memcpy(b->data + b->size, text, n);
+    b->size += n;
+    b->data[b->size] = '\0';
+    return 0;
+}
+
+static char *read_whole(const char *path, size_t *size) {
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return NULL;
+    char *data = malloc(MIRROR_MAX_FILE + 1);
+    if (!data) {
+        fclose(f);
+        return NULL;
+    }
+    size_t n = fread(data, 1, MIRROR_MAX_FILE + 1, f);
+    int bad = ferror(f) || n > MIRROR_MAX_FILE;
+    fclose(f);
+    if (bad) {
+        free(data);
+        return NULL;
+    }
+    data[n] = '\0';
+    *size = n;
+    return data;
+}
+
+static void to_hex(const unsigned char *digest, size_t n, char *out) {
+    for (size_t i = 0; i < n; ++i) {
+        out[2 * i] = "0123456789abcdef"[digest[i] >> 4];
+        out[2 * i + 1] = "0123456789abcdef"[digest[i] & 15];
+    }
+    out[2 * n] = '\0';
+}
+
+static void hmac_sha256(const char *key, size_t key_size, const char *message, size_t size,
+                        unsigned char out[32]) {
+    unsigned char block[64] = {0}, inner[32];
+    if (key_size > 64) {
+        luna_sha256(key, key_size, block);
+    } else {
+        memcpy(block, key, key_size);
+    }
+    unsigned char *buffer = malloc(64 + (size > 32 ? size : 32));
+    if (!buffer) {
+        memset(out, 0, 32);
+        return;
+    }
+    for (int i = 0; i < 64; ++i)
+        buffer[i] = block[i] ^ 0x36;
+    memcpy(buffer + 64, message, size);
+    luna_sha256(buffer, 64 + size, inner);
+    for (int i = 0; i < 64; ++i)
+        buffer[i] = block[i] ^ 0x5c;
+    memcpy(buffer + 64, inner, 32);
+    luna_sha256(buffer, 96, out);
+    free(buffer);
+}
+
+/* The cache directory, as luna.cmd.build.runtime.cache_dir has it. */
+static char *cache_directory(void) {
+    const char *luna = getenv("LUNA_CACHE_DIR");
+    const char *xdg = getenv("XDG_CACHE_HOME");
+    const char *home = getenv("HOME");
+    const char *tail = "";
+    const char *base;
+    if (luna && *luna) {
+        base = luna;
+    } else if (xdg && *xdg) {
+        base = xdg;
+        tail = "/luna";
+    } else if (home && *home) {
+        base = home;
+        tail = "/.cache/luna";
+    } else {
+        return NULL;
+    }
+    size_t n = strlen(base) + strlen(tail) + 1;
+    char *path = malloc(n);
+    if (path)
+        snprintf(path, n, "%s%s", base, tail);
+    return path;
+}
+
+static void make_parents(char *path) {
+    for (char *p = path + 1; *p; ++p) {
+        if (*p == '/') {
+            *p = '\0';
+            mkdir(path, 0700);
+            *p = '/';
+        }
+    }
+    mkdir(path, 0700);
+}
+
+/* Set when the cache's key (or its directory) is not private to this user: nothing is trusted then
+ * (internals/specs/dependencies.md, D39). */
+static int key_refused;
+
+/* The cache directory is the trust root of the mirrors: a directory this user owns that others
+ * cannot write to. 1 when it is (or does not exist yet), 0 when it is somebody else's. */
+static int private_directory(const char *path) {
+    struct stat st;
+    if (stat(path, &st) != 0)
+        return errno == ENOENT;
+    return S_ISDIR(st.st_mode) && st.st_uid == geteuid() && (st.st_mode & 002) == 0;
+}
+
+/* Reads the 64 hex digits of the key file, which must be a regular file of this user that no one else
+ * can read or write, opened without following a link. 1 when it was read, 0 when it is missing or
+ * unusable (`key_refused` says which). */
+static int read_key_file(const char *path, char key[65]) {
+    int fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) {
+        if (errno != ENOENT)
+            key_refused = 1;
+        return 0;
+    }
+    struct stat st;
+    char text[80];
+    ssize_t n = -1;
+    if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_uid == geteuid() && (st.st_mode & 077) == 0)
+        n = read(fd, text, sizeof text);
+    else
+        key_refused = 1;
+    close(fd);
+    if (n < 64)
+        return 0;
+    for (int i = 0; i < 64; ++i)
+        if (!((text[i] >= '0' && text[i] <= '9') || (text[i] >= 'a' && text[i] <= 'f')))
+            return 0;
+    memcpy(key, text, 64);
+    key[64] = '\0';
+    return 1;
+}
+
+/* The machine's key for stamps: 64 hex digits in `<cache>/deps.key`, made when `create`. Returns its
+ * length (64) in `key`, or 0. A key that is not private to this user (a link, another owner, group or
+ * other bits), or in a cache directory somebody else owns or can write, is refused: `key_refused`. */
+static int mirror_key(char key[65], int create) {
+    key_refused = 0;
+    char *cache = cache_directory();
+    if (!cache)
+        return 0;
+    if (!private_directory(cache)) {
+        key_refused = 1;
+        free(cache);
+        return 0;
+    }
+    size_t n = strlen(cache) + sizeof("/deps.key") + 32;
+    char *path = malloc(n);
+    if (!path) {
+        free(cache);
+        return 0;
+    }
+    snprintf(path, n, "%s/deps.key", cache);
+    int result = 0;
+    for (int attempt = 0; attempt < 2 && !result; ++attempt) {
+        if (read_key_file(path, key)) {
+            result = 64;
+            break;
+        }
+        if (key_refused || !create || attempt)
+            break;
+        unsigned char random[32];
+        if (getrandom(random, sizeof random, 0) != (ssize_t)sizeof random)
+            break;
+        char hex[65];
+        to_hex(random, 32, hex);
+        make_parents(cache);
+        char *temporary = malloc(n + 16);
+        if (!temporary)
+            break;
+        snprintf(temporary, n + 16, "%s.%d", path, (int)getpid());
+        int fd = open(temporary, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+        if (fd >= 0) {
+            ssize_t written = write(fd, hex, 64);
+            close(fd);
+            if (written == 64)
+                link(temporary, path); /* another luna may have won: its key is read next */
+            unlink(temporary);
+        }
+        free(temporary);
+    }
+    free(path);
+    free(cache);
+    return result;
+}
+
+static char *join_path(const char *a, const char *b) {
+    size_t n = strlen(a) + strlen(b) + 2;
+    char *path = malloc(n);
+    if (path)
+        snprintf(path, n, "%s/%s", a, b);
+    return path;
+}
+
+static char *lock_hash(const char *root, char hex[65]) {
+    char *file = join_path(root, "Luna.lock");
+    if (!file)
+        return NULL;
+    size_t size;
+    char *text = read_whole(file, &size);
+    free(file);
+    if (!text)
+        return NULL;
+    unsigned char digest[32];
+    luna_sha256(text, size, digest);
+    free(text);
+    to_hex(digest, 32, hex);
+    return hex;
+}
+
+/* Appends the entries of a package directory (`relative` under `base`), sorted. */
+static int mirror_entries(const char *base, const char *relative, struct mbuf *out) {
+    /* a name with a newline cannot be one line of the stamp (and no module has one) */
+    if (strchr(relative, '\n'))
+        return -1;
+    char *full = join_path(base, relative);
+    if (!full)
+        return -1;
+    struct stat st;
+    if (lstat(full, &st) != 0 || !S_ISDIR(st.st_mode)) {
+        free(full);
+        return -1;
+    }
+    char line[64];
+    snprintf(line, sizeof line, "d 0 %lld %lld ", NANOS(st.st_mtim), NANOS(st.st_ctim));
+    if (mbuf_add(out, line, strlen(line)) || mbuf_add(out, relative, strlen(relative)) || mbuf_add(out, "\n", 1)) {
+        free(full);
+        return -1;
+    }
+    struct dirent **list;
+    int count = scandir(full, &list, NULL, alphasort);
+    free(full);
+    if (count < 0)
+        return -1;
+    int result = 0;
+    for (int i = 0; i < count && result == 0; ++i) {
+        const char *name = list[i]->d_name;
+        if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0)
+            continue;
+        if (strchr(name, '\n')) {
+            result = -1;
+            break;
+        }
+        char *child = join_path(relative, name);
+        char *child_full = child ? join_path(base, child) : NULL;
+        if (!child_full || lstat(child_full, &st) != 0) {
+            result = -1;
+        } else if (S_ISDIR(st.st_mode)) {
+            result = mirror_entries(base, child, out);
+        } else if (S_ISREG(st.st_mode)) {
+            snprintf(line, sizeof line, "f %lld %lld %lld ", (long long)st.st_size, NANOS(st.st_mtim),
+                     NANOS(st.st_ctim));
+            result = mbuf_add(out, line, strlen(line)) || mbuf_add(out, child, strlen(child)) || mbuf_add(out, "\n", 1);
+        } else {
+            result = -1; /* a link or a special file: not something luna wrote */
+        }
+        free(child);
+        free(child_full);
+    }
+    for (int i = 0; i < count; ++i)
+        free(list[i]);
+    free(list);
+    return result;
+}
+
+/* Writes `<root>/.luna/deps/stamp` for the mirror as it is now. 0 on success, else an errno. */
+int luna_mirror_seal(const char *root) {
+    char hash[65], key[65];
+    if (!lock_hash(root, hash))
+        return ENOENT;
+    if (!mirror_key(key, 1))
+        return key_refused ? EKEYREJECTED : EACCES;
+    char *base = join_path(root, ".luna/deps");
+    if (!base)
+        return ENOMEM;
+    struct mbuf out = {0};
+    char head[160];
+    snprintf(head, sizeof head, MIRROR_MAGIC "lock %s\n", hash);
+    int failed = mbuf_add(&out, head, strlen(head));
+    struct dirent **list = NULL;
+    int count = failed ? -1 : scandir(base, &list, NULL, alphasort);
+    if (count < 0)
+        failed = 1;
+    struct stat st;
+    for (int i = 0; i < count && !failed; ++i) {
+        const char *name = list[i]->d_name;
+        if (name[0] == '.')
+            continue; /* ., .., and the .new<pid> a crashed sync left */
+        if (strcmp(name, "stamp") == 0)
+            continue;
+        char *full = join_path(base, name);
+        if (!full || lstat(full, &st) != 0) {
+            failed = 1;
+        } else if (S_ISDIR(st.st_mode)) {
+            failed = mirror_entries(base, name, &out);
+        } else if (strcmp(name, "path") == 0 && S_ISREG(st.st_mode)) {
+            char line[64];
+            snprintf(line, sizeof line, "f %lld %lld %lld path\n", (long long)st.st_size, NANOS(st.st_mtim),
+                     NANOS(st.st_ctim));
+            failed = mbuf_add(&out, line, strlen(line));
+        } else {
+            failed = 1;
+        }
+        free(full);
+    }
+    for (int i = 0; i < count; ++i)
+        free(list[i]);
+    free(list);
+    int code = 0;
+    if (!failed) {
+        unsigned char mac[32];
+        hmac_sha256(key, 64, out.data, out.size, mac);
+        char hex[65];
+        to_hex(mac, 32, hex);
+        if (mbuf_add(&out, "mac ", 4) || mbuf_add(&out, hex, 64) || mbuf_add(&out, "\n", 1)) {
+            code = ENOMEM;
+        } else {
+            char *temporary = join_path(base, ".stamp.tmp");
+            char *final = join_path(base, "stamp");
+            int fd = temporary ? open(temporary, O_WRONLY | O_CREAT | O_TRUNC, 0644) : -1;
+            if (fd < 0 || !final) {
+                code = errno ? errno : ENOMEM;
+            } else {
+                if (write(fd, out.data, out.size) != (ssize_t)out.size)
+                    code = EIO;
+                if (close(fd) != 0 && !code)
+                    code = EIO;
+                if (!code && rename(temporary, final) != 0)
+                    code = errno;
+            }
+            if (code && temporary)
+                unlink(temporary);
+            free(temporary);
+            free(final);
+        }
+    } else {
+        code = EINVAL;
+    }
+    free(out.data);
+    free(base);
+    return code;
+}
+
+/* Does `<root>/.luna/deps` match Luna.lock, as luna wrote it? */
+int luna_mirror_valid(const char *root) {
+    char hash[65], key[65];
+    if (!lock_hash(root, hash) || !mirror_key(key, 0))
+        return 0;
+    char *base = join_path(root, ".luna/deps");
+    char *file = base ? join_path(base, "stamp") : NULL;
+    size_t size = 0;
+    char *text = file ? read_whole(file, &size) : NULL;
+    free(file);
+    int valid = 0;
+    if (!text) {
+        free(base);
+        return 0;
+    }
+    /* the MAC line is the last one */
+    char *mac_line = NULL;
+    for (char *p = text; (p = strstr(p, "\nmac ")); ++p)
+        mac_line = p + 1;
+    if (!mac_line || size < 4 || size - (size_t)(mac_line - text) != 4 + 64 + 1 || text[size - 1] != '\n')
+        goto done;
+    unsigned char mac[32];
+    char hex[65];
+    hmac_sha256(key, 64, text, (size_t)(mac_line - text), mac);
+    to_hex(mac, 32, hex);
+    unsigned char difference = 0;
+    for (int i = 0; i < 64; ++i)
+        difference |= (unsigned char)(hex[i] ^ mac_line[4 + i]);
+    if (difference)
+        goto done;
+    /* the header: this lock */
+    char expected[160];
+    snprintf(expected, sizeof expected, MIRROR_MAGIC "lock %s\n", hash);
+    size_t head = strlen(expected);
+    if (strncmp(text, expected, head) != 0)
+        goto done;
+    /* every entry is what luna wrote */
+    char *line = text + head;
+    while (line < mac_line) {
+        char *end = strchr(line, '\n');
+        char kind;
+        long long entry_size, mtime, ctime_value;
+        int consumed = 0;
+        if (!end || sscanf(line, "%c %lld %lld %lld %n", &kind, &entry_size, &mtime, &ctime_value, &consumed) != 4
+            || consumed == 0)
+            goto done;
+        if (consumed > end - line)
+            goto done;
+        *end = '\0';
+        const char *relative = line + consumed;
+        if (!*relative || relative[0] == '/' || luna_path_has_parent(relative))
+            goto done;
+        char *full = join_path(base, relative);
+        struct stat st;
+        int ok = full && lstat(full, &st) == 0 && NANOS(st.st_mtim) == mtime
+            && NANOS(st.st_ctim) == ctime_value
+            && ((kind == 'd' && S_ISDIR(st.st_mode)) || (kind == 'f' && S_ISREG(st.st_mode) && (long long)st.st_size == entry_size));
+        free(full);
+        if (!ok)
+            goto done;
+        line = end + 1;
+    }
+    valid = 1;
+done:
+    free(text);
+    free(base);
+    return valid;
+}
+
+/* internal.mirror_valid(root) -> valid */
+static int mirror_valid_lua(lua_State *L) {
+    lua_pushboolean(L, luna_mirror_valid(luaL_checkstring(L, 1)));
+    return 1;
+}
+
+/* internal.mirror_seal(root) -> true | nil, message */
+static int mirror_seal_lua(lua_State *L) {
+    int code = luna_mirror_seal(luaL_checkstring(L, 1));
+    if (code == 0) {
+        lua_pushboolean(L, 1);
+        return 1;
+    }
+    lua_pushnil(L);
+    lua_pushstring(L, strerror(code));
+    lua_pushstring(L, code == EKEYREJECTED ? "key" : "error");
+    return 3;
+}
+
+/* internal.mirror_key_refused() -> boolean: the last check found the cache's key or directory not
+ * private to this user. */
+static int mirror_key_refused_lua(lua_State *L) {
+    char key[65];
+    mirror_key(key, 0);
+    lua_pushboolean(L, key_refused);
+    return 1;
+}
+
+/* --- The guard's lock (internals/specs/dependencies.md, D36) ---------------------------------------
+ * `<root>/.luna/lock` is held with flock(2): the kernel drops it when the process ends, however it ends,
+ * so there is no stale lock to judge. The file is project-controlled, so it is never trusted: anything
+ * that is not a regular file is removed first (a directory is moved aside), it is opened without
+ * following a link and without blocking (a FIFO or a device never hangs it), and only 64 bytes of it
+ * are read. The file itself is never unlinked by a holder (a waiter would hold an unlinked inode). */
+
+/* internal.lock_try(path, pid) -> fd | nil, message | false, owner text
+ * false: held by another (the second result is what the lock file says, for the message). */
+static int lock_try_lua(lua_State *L) {
+    const char *path = luaL_checkstring(L, 1);
+    const char *pid = luaL_checkstring(L, 2);
+    struct stat link_info;
+    if (lstat(path, &link_info) == 0 && !S_ISREG(link_info.st_mode)) {
+        if (S_ISDIR(link_info.st_mode)) {
+            char moved[4096];
+            snprintf(moved, sizeof moved, "%s.dir%d", path, (int)getpid());
+            rename(path, moved);
+        } else {
+            unlink(path);
+        }
+    }
+    int fd = open(path, O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0600);
+    if (fd < 0) {
+        lua_pushnil(L);
+        lua_pushstring(L, strerror(errno));
+        return 2;
+    }
+    struct stat info;
+    if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode)) {
+        close(fd);
+        lua_pushnil(L);
+        lua_pushstring(L, "not a regular file");
+        return 2;
+    }
+    if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
+        int busy = errno == EWOULDBLOCK;
+        char text[65] = "";
+        ssize_t n = busy ? pread(fd, text, 64, 0) : -1;
+        int saved = errno;
+        close(fd);
+        if (!busy) {
+            lua_pushnil(L);
+            lua_pushstring(L, strerror(saved));
+            return 2;
+        }
+        lua_pushboolean(L, 0);
+        lua_pushlstring(L, text, n > 0 ? (size_t)n : 0);
+        return 2;
+    }
+    /* the file we hold must still be the one at the path (it may have been moved aside meanwhile) */
+    struct stat again;
+    if (lstat(path, &again) != 0 || again.st_ino != info.st_ino || again.st_dev != info.st_dev) {
+        close(fd);
+        lua_pushboolean(L, 0);
+        lua_pushliteral(L, "");
+        return 2;
+    }
+    if (ftruncate(fd, 0) == 0) {
+        ssize_t ignored = pwrite(fd, pid, strlen(pid), 0);
+        (void)ignored;
+    }
+    lua_pushinteger(L, fd);
+    return 1;
+}
+
+/* internal.lock_release(fd) */
+static int lock_release_lua(lua_State *L) {
+    close((int)luaL_checkinteger(L, 1));
+    return 0;
+}
+
 static int luaopen_luna_internal(lua_State *L) {
     static const luaL_Reg functions[] = {
         {"compile", compile},
@@ -428,6 +1021,11 @@ static int luaopen_luna_internal(lua_State *L) {
         {"embedded", embedded},
         {"find_root", find_root},
         {"loadfile", load_file},
+        {"lock_release", lock_release_lua},
+        {"lock_try", lock_try_lua},
+        {"mirror_key_refused", mirror_key_refused_lua},
+        {"mirror_seal", mirror_seal_lua},
+        {"mirror_valid", mirror_valid_lua},
         {"use_root", use_root},
         {"host_triple", host_triple},
         {"pid", pid},
