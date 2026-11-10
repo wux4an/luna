@@ -5,11 +5,11 @@ order: 40
 
 # Functions
 
-By the end of this page you can define functions in every form, return and receive several values, write functions with a variable number of arguments, and use closures and methods.
+By the end of this page you can define functions, return and receive several values, write variable arguments, and use closures and methods.
 
 ## Defining functions
 
-A function is a value, like a number or a string. Three forms define one:
+A function is a value. Three forms define one. `function name() end` is shorthand for `name = function() end`:
 
 ```lua
 local function square(x) return x * x end
@@ -22,19 +22,7 @@ cube(2) --> 8
 math2.double(21) --> 42
 ```
 
-`function name() end` is shorthand for `name = function() end`. It assigns to a global unless `name` is a local variable already, or a field such as `math2.double`.
-
-Because functions are values, you can store them in tables, pass them as arguments and return them:
-
-```lua
-local function apply(fn, value) return fn(value) end
-apply(string.upper, "lua") --> "LUA"
-apply(function(n) return n + 1 end, 41) --> 42
-```
-
-## Recursion needs local function
-
-In `local function f`, the name `f` is visible inside the body, so the function can call itself. With `local f = function`, the name does not exist yet in the body:
+Use `local function f` for recursion: the name `f` is visible inside the body. With `local f = function`, it is not.
 
 ```lua
 local function factorial(n)
@@ -46,7 +34,7 @@ factorial(5) --> 120
 
 ## Parameters
 
-Lua does not check the number of arguments. A missing parameter is `nil`. An extra argument is dropped:
+Lua does not check the number of arguments. A missing parameter is `nil`, and an extra argument is dropped:
 
 ```lua
 local function greet(name, greeting)
@@ -58,54 +46,29 @@ greet("Ada", "Hi", "ignored") --> "Hi, Ada"
 
 ## Several results
 
-A function can return any number of values. Take them with several variables:
-
-```lua
-local function minmax(a, b)
-  return math.min(a, b), math.max(a, b)
-end
-local low, high = minmax(7, 3)
-low --> 3
-high --> 7
-```
-
-## How many values you get
-
-A call that is the last expression in a list gives all its values. In any other place, a call gives exactly one value. Parentheses cut a call to one value:
+A function can return any number of values. A call gives all of them only when it is the last expression of a list. Anywhere else it gives one value, and parentheses cut it to one:
 
 ```lua
 local function three() return 1, 2, 3 end
 
+local low, mid = three()
+mid --> 2
 #{three()} --> 3
 #{three(), three()} --> 4
-#{three(), 10} --> 2
 #{(three())} --> 1
-select("#", three(), three()) --> 4
-(three()) --> 1
 ```
 
-A function with no `return` gives zero values. That is different from returning `nil`:
+A function with no `return` gives zero values, which is not the same as `nil`:
 
 ```lua
 local function nothing() end
-local function nil_value() return nil end
 select("#", nothing()) --> 0
-select("#", nil_value()) --> 1
+select("#", nil) --> 1
 ```
 
 ## Variable arguments
 
-`...` in a parameter list collects the extra arguments. Inside the function, `...` expands to all of them. `select("#", ...)` counts them, including `nil`s. `select(n, ...)` returns the arguments from position n on:
-
-```lua
-local function describe(...)
-  return select("#", ...), (select(2, ...))
-end
-describe("a", "b", "c") --> 3, "b"
-describe() --> 0, nil
-```
-
-`{...}` makes a list of the arguments. With `nil` in the middle the length of that list is not reliable, so keep the count in a field:
+`...` collects the extra arguments, and expands to all of them. `select("#", ...)` counts them, `nil` included. `select(n, ...)` returns the arguments from position n on. `{...}` makes a list, but its length is unreliable when an argument is `nil`, so keep the count:
 
 ```lua
 local function pack(...)
@@ -114,13 +77,14 @@ end
 local args = pack("ada", nil, 8080)
 args.n --> 3
 args[3] --> 8080
+select(2, "a", "b", "c") --> "b", "c"
 ```
 
-Lua 5.1 has no `table.pack`. In a function, `arg` is not the list of extra arguments (Lua 5.0 did that). Only `...` is. The global `arg` holds the command line of the script.
+Lua 5.1 has no `table.pack`. Inside a function, only `...` holds the extra arguments; the global `arg` holds the command line of the script.
 
 ## Closures
 
-A function keeps access to the local variables of the code that created it. Those variables are called upvalues. Each call of the maker creates its own variables:
+A function keeps access to the local variables of the code that created it (its upvalues). Each call of the maker creates its own variables, and each iteration of a loop creates a fresh loop variable:
 
 ```lua
 local function make_counter()
@@ -135,22 +99,15 @@ local next_id = make_counter()
 next_id() --> 1
 next_id() --> 2
 make_counter()() --> 1
-```
 
-A loop creates a fresh loop variable on every iteration, so closures made in a loop do not share it:
-
-```lua
 local fns = {}
-for i = 1, 3 do
-  fns[i] = function() return i end
-end
+for i = 1, 3 do fns[i] = function() return i end end
 fns[1]() --> 1
-fns[3]() --> 3
 ```
 
 ## Tail calls
 
-A call in the form `return f(args)` is a tail call. It reuses the current stack frame, so a function can call itself a million times without overflowing the stack. A call like `return 1 + f(args)` is not a tail call:
+A call in the form `return f(args)` reuses the stack frame, so recursion in tail position never overflows. `return 1 + f(args)` is not a tail call:
 
 ```lua
 local function sum(n, total)
@@ -162,7 +119,7 @@ sum(1000000, 0) --> 500000500000
 
 ## Methods and self
 
-A call `t:name(args)` is shorthand for `t.name(t, args)`, and `t` is evaluated once. A definition `function t:name()` adds the hidden first parameter `self`:
+`t:name(args)` is shorthand for `t.name(t, args)`. A definition `function t:name()` adds the hidden first parameter `self`. Using `.` where you meant `:` leaves `self` with the wrong value:
 
 ```lua
 local account = {balance = 10}
@@ -177,20 +134,16 @@ account.deposit(account, 5) --> 20
 account.deposit(5) --> error: attempt to index local 'self'
 ```
 
-Using `.` where you meant `:` is a common mistake: the table is not passed, and `self` gets the wrong value.
-
 ## Calls without parentheses
 
-If the only argument is a string literal or a table constructor, you can leave out the parentheses. The table form is the usual way to give named arguments:
+If the only argument is a string literal or a table constructor, the parentheses are optional. The table form is the usual way to give named arguments:
 
 ```lua
 local function connect(options)
   return options.host .. ":" .. options.port
 end
 connect{host = "example.com", port = 8080} --> "example.com:8080"
-
-local function shout(text) return text:upper() end
-shout"hello" --> "HELLO"
+string.upper"hello" --> "HELLO"
 ```
 
 Next: [Control flow](control.md).
