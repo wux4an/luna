@@ -403,7 +403,6 @@ function compile.new(request, host)
     local triple, bundle = triple_of(spec)
     for _, flag in ipairs(object_flags(triple)) do args[#args + 1] = flag end
     for _, flag in ipairs(date_flags()) do args[#args + 1] = flag end
-    args[#args + 1] = "-I" .. request.prefix .. "/lib/luna/runtime"
     for _, dir in ipairs(strings("build.cc", spec, "includes")) do
       if dir ~= "." then
         local ok, problem = child.valid_path(dir)
@@ -411,6 +410,9 @@ function compile.new(request, host)
       end
       args[#args + 1] = "-I" .. dir
     end
+    -- Lua's headers (5.1, luna's) come last: a source with Lua headers of its
+    -- own (LuaLS's 5.5) finds its own first.
+    args[#args + 1] = "-I" .. request.prefix .. "/lib/luna/runtime"
     for _, define in ipairs(strings("build.cc", spec, "defines")) do
       if not define:match("^[%a_][%w_]*$") and not define:match("^[%a_][%w_]*=") then
         wrong(t("invalid define '{define}'", { define = require("luna.cmd.build.permissions").show(define) }))

@@ -236,6 +236,10 @@ function script.run(project, options)
   if not path then return nil end
 
   local cache, cache_err, cache_code = runtime.cache_dir()
+  -- `luna run` and `luna test` (debug) with nowhere to keep the results, as in a
+  -- test with an empty environment: no script, and no error unless they need
+  -- the cache for something else (a build asks for it again and fails).
+  if not cache and options.mode == "debug" then return nil end
   if not cache then ui.fail("build", cache_err, cache_code) end
   local dir = script.directory(cache, project, options.target.triple, options.mode)
   -- A run writes into the one of two directories that the results at hand

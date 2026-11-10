@@ -232,3 +232,21 @@ test("`.replace = …` (a field) is not `.rep`; a real `.rep` is still refused",
   test.eq(r.code, 1)
   test.ok(r.stderr:find("E1103", 1, true) and r.stderr:find(".rep", 1, true), r.stderr)
 end)
+
+test("a source's own includes come before luna's Lua headers", function()
+  local dir = script('build.cc({ sources = { "c/main.c" }, includes = { "inc" } })\n', {
+    ["inc/lua.h"] = "#define LUA_OWN 1\n",
+    ["c/main.c"] = '#include "lua.h"\n#ifndef LUA_OWN\n#error luna\'s lua.h came first\n#endif\nint x;\n',
+  })
+  local r = build(dir)
+  test.eq(r.code, 0, r.stderr)
+end)
+
+test("luna test in a project with a build script and no cache directory still runs", function()
+  local dir = script("error('must not run')\n", {
+    ["Luna.toml"] = '[package]\nname = "x"\nversion = "0.1.0"\n',
+    ["a_test.lua"] = 'local test = require("@std.test")\ntest("ok", function() end)\n',
+  })
+  local r = assert(process.run({ helpers.LUNA, "test" }, { cwd = dir, clear_env = true, env = { LUNA_LANG = "en" } }))
+  test.eq(r.code, 0, r.stdout .. r.stderr)
+end)
