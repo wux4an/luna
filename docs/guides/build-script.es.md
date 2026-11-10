@@ -129,7 +129,7 @@ local tool = build.executable({ name = "tool", objects = objects })
 build.install(tool, "bin/tool")
 ```
 
-`luna run` no tiene programa que ejecutar en un proyecto así (`E1110`). `build.install` no escribe a través de un enlace: un `dist` que es un enlace, o un directorio del destino que lo es, se rechaza (`E1112`).
+`luna run` no tiene programa que ejecutar en un proyecto así (`E1110`). `build.install` y el propio binario no escriben a través de un enlace: un `dist` que es un enlace, o un directorio del destino que lo es, se rechaza (`E1112`).
 
 ## Usar los módulos generados en el editor
 

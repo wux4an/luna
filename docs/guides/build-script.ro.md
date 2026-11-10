@@ -129,7 +129,7 @@ local tool = build.executable({ name = "tool", objects = objects })
 build.install(tool, "bin/tool")
 ```
 
-`luna run` nu are ce program să ruleze într-un astfel de proiect (`E1110`). `build.install` nu scrie printr-o legătură: un `dist` care este o legătură, sau un director al destinației care este una, este refuzat (`E1112`).
+`luna run` nu are ce program să ruleze într-un astfel de proiect (`E1110`). `build.install` și binarul însuși nu scriu printr-o legătură: un `dist` care este o legătură, sau un director al destinației care este una, este refuzat (`E1112`).
 
 ## Folosește modulele generate în editor
 
