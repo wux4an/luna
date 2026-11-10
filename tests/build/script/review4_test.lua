@@ -78,3 +78,49 @@ print(type(require("@std.compress.gzip")))
   test.eq(r.code, 0, r.stdout .. r.stderr)
   test.eq(r.stdout, "a/b\t[1]\ttable\tfunction\ntable\n1\n")
 end)
+
+-- 2: a write does not go through a link at its end -------------------------------------------------------------------
+
+-- A tool that makes a link: luna running a script, as a granted program would.
+local LN =
+  'local fs = require("@std.fs")\nlocal target, link = ...\nassert(fs.mkdir(link:match("^(.*)/"), { parents = true }))\n'
+  .. "assert(fs.symlink(target, link))\n"
+
+test("2: io.open and fs.write refuse a dangling link and a live one at the end of the path", function()
+  local out = outside({ ["live.txt"] = "keep" })
+  local victim = out .. "/new-file.txt"
+  local r = script(([[
+local function make(target, link)
+  assert(build.run("luna", { "run", "tools/ln.lua", target, link }, { inputs = { "tools/ln.lua" } }))
+end
+make(%q, build.out .. "/dangling")
+make(%q, build.out .. "/live")
+for _, name in ipairs({ "dangling", "live" }) do
+  for _, mode in ipairs({ "w", "a", "r+" }) do
+    local ok, file = pcall(io.open, build.out .. "/" .. name, mode)
+    if ok and file then file:write("pwned") file:close() end
+    print(name, mode, ok and file ~= nil)
+  end
+  local ok, written = pcall(fs.write, build.out .. "/" .. name, "pwned")
+  print(name, "fs.write", ok and written == true)
+end
+]]):format(victim, out .. "/live.txt"), { ["tools/ln.lua"] = LN }, { "--allow-run=luna" })
+  test.eq(r.code, 0, r.stdout .. r.stderr)
+  test.ok(not fs.exists(victim), "created outside: " .. r.stdout)
+  test.eq(fs.read(out .. "/live.txt"), "keep", r.stdout)
+  for line in r.stdout:gmatch("[^\n]+") do
+    if line ~= "1" then test.ok(line:find("\tfalse$") or line:find("\tnil$"), line) end
+  end
+end)
+
+test("2: build.file and build.module do not write through a link made in their directory", function()
+  local out = outside({ ["live.txt"] = "keep" })
+  local r = script(([[
+assert(build.run("luna", { "run", "tools/ln.lua", %q, build.out .. "/../files/data.txt" }, { inputs = { "tools/ln.lua" } }))
+assert(build.run("luna", { "run", "tools/ln.lua", %q, build.out .. "/../modules/gen.lua" }, { inputs = { "tools/ln.lua" } }))
+print(pcall(build.file, "data.txt", "pwned"))
+print(pcall(build.module, "gen", "return 1"))
+]]):format(out .. "/live.txt", out .. "/m.txt"), { ["tools/ln.lua"] = LN }, { "--allow-run=luna" })
+  test.eq(fs.read(out .. "/live.txt"), "keep", r.stdout .. r.stderr)
+  test.ok(not fs.exists(out .. "/m.txt"), r.stdout .. r.stderr)
+end)

@@ -39,7 +39,13 @@ function child.valid_path(path)
 end
 
 -- Writes `content` to `path` (directories made) and returns nil, or the error.
-local function put(path, content)
+local function put(path, content, base, call, where)
+  -- Never through a link (a program the script ran may have left one here).
+  local link = require("luna.cmd.lib.paths").link_below(base, path:sub(#base + 2))
+  if link then
+    error(("%s: %s"):format(where(), t("{call}: {path} is a link, and build.lua does not write through links (E1103)",
+      { call = call, path = link })), 0)
+  end
   local dir = path:match("^(.*)/[^/]*$")
   local ok, err = fs.mkdir(dir, { parents = true })
   if ok then ok, err = fs.write(path, content) end
@@ -132,7 +138,7 @@ local function new_host(request)
     if modules[name] then error(("%s: %s"):format(where(), t("the module {name} is generated twice", { name = name })), 0) end
     modules[name] = true
     local file = ("%s/modules/%s.lua"):format(request.out, name)
-    put(file, source)
+    put(file, source, request.out, "build.module", where)
     run.modules[#run.modules + 1] = { name = name, file = file }
   end
 
@@ -140,7 +146,7 @@ local function new_host(request)
     local ok, problem = child.valid_path(path)
     if not ok then error(("%s: %s"):format(where(), problem), 0) end
     if type(content) ~= "string" then error(("%s: %s"):format(where(), t("the content of a file is a string")), 0) end
-    put(run.files .. "/" .. path, content)
+    put(run.files .. "/" .. path, content, request.out, "build.file", where)
     run.file_paths[#run.file_paths + 1] = path
   end
 
