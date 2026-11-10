@@ -75,6 +75,21 @@ struct luna_state_factory {
  * Luna.toml, or NULL. The result is malloc'd. */
 char *luna_runtime_find_root(const char *dir);
 
+/* Does a relative path hold a whole `..` component (`..`, `../x`, `x/../y`, `x/..`)? A name that only
+ * contains two dots (`a..b`) is an ordinary one. Used for the lines of `.luna/deps/path` and the
+ * entries of the mirror's stamp. */
+static inline int luna_path_has_parent(const char *path) {
+    for (const char *p = path; *p;) {
+        const char *end = p;
+        while (*end && *end != '/')
+            ++end;
+        if (end - p == 2 && p[0] == '.' && p[1] == '.')
+            return 1;
+        p = *end ? end + 1 : end;
+    }
+    return 0;
+}
+
 /* Modules are looked up in `dir`/?.lua and `dir`/lib/?.lua (absolute) and
  * loaded with chunknames relative to `root`; cpath is emptied and the root
  * is stored in the registry. */
