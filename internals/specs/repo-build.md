@@ -1,6 +1,9 @@
 # Spec: luna's repository as a luna project
 
-Status: **approved** (2026-11-10), being implemented (Decisions 11-17 are the approval). Depends on `build.lua`
+Status: **implemented** (2026-11-10; Decisions 11-18 are the approval, 19-23 what the work found).
+Measured on 3 cores: a full `luna build` (luna, mirrors and LuaLS) about 4.5 minutes; a rebuild after
+an edit of a `src/cmd` Lua file about 1 minute; a no-op `luna build` about 4 seconds (gap 2, a
+fast path for third-party objects, was not needed). Depends on `build.lua`
 (internals/specs/build-script.md, implemented) and `luna task`
 (internals/specs/luna-task.md, implemented). Roadmap: the "Later" item of
 build-script.md.
@@ -613,7 +616,32 @@ and without touching what xmake does.
     not (a manifest in luna's cache): a script cannot make luna delete
     what luna did not install.
 
-## Open questions
+19. The luna path's generators and parsers are plain Lua modules in
+    `scripts/lib/` (`gen/<table>.lua`, `deps.lua`, `embed_lua.lua`,
+    `std_conf.lua`, `luals_units.lua`) and the xmake scripts stay as they are:
+    xmake's Lua cannot load a plain module (no `loadfile`, and `import`
+    exports only global functions), and the second description is meant to be
+    independent. They are ports that must give the same bytes, and
+    `luna task parity` and `tests/build/unit/gen_test.lua` compare them with
+    the files xmake wrote (a drift shows at once). This replaces Principle
+    3's "xmake's scripts are thin callers", which would have made the two
+    paths one.
+20. `.tar.bz2` is unpacked in Lua (`scripts/lib/bzip2.lua`, CRC-checked, about
+    a minute for Mbed TLS's 68 MB): `@std.compress` has no bzip2 and two
+    archives of the lock need it. Nothing of the host unpacks anything.
+21. `[build] output = "."` is allowed (the project's own directory) so the
+    repository installs where xmake does; other paths stay relative and
+    inside.
+22. `build.lua` returns at once in `debug` mode: `luna run` and `luna test`
+    build in debug and have no use for a luna, so working in the repository
+    never starts the build.
+23. The compiler's identity in an object's key is Clang's version line
+    (`luna cc --version`), with the bundle's files and the preprocessed text;
+    where luna is installed and where the project is are made neutral in the
+    key. A change of `src/backend` without a new LLVM tag does not change the
+    key: clear luna's cache then.
+
+## Open questions (answered: 1 by decision 13, 2 by 12, 4 by 15, 5 by 16)
 
 1. A prebuilt gen 0 (host bundle) released with a pinned sha256 would
    remove docker for everyone but the maintainers. Worth the hosting and

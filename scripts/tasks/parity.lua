@@ -79,6 +79,10 @@ end
 print("units")
 if fs.is_file("compile_commands.json") and fs.is_file("build/luna-units.txt") then
   local theirs, ours = xmake_units(), lines_of(assert(fs.read("build/luna-units.txt")))
+  -- (the embedded table is compared apart, below)
+  for line in pairs(ours) do
+    if line:find("^<generated>") then ours[line] = nil end
+  end
   local only_xmake, only_luna = difference(theirs, ours), difference(ours, theirs)
   report(only_xmake == "" and only_luna == "", "the translation units are the same",
     ("only in xmake:\n%s\nonly in build.lua:\n%s"):format(only_xmake, only_luna))
@@ -108,6 +112,8 @@ local function tree(base)
 end
 for _, name in ipairs({ "runtime", "std", "doc", "tools" }) do
   local ours_tree, theirs_tree = tree(parity .. "/lib/luna/" .. name), tree(root .. "/lib/luna/" .. name)
+  -- (LuaLS's executable is compiled by each path with its own flags)
+  ours_tree["luals/bin/lua-language-server"], theirs_tree["luals/bin/lua-language-server"] = nil, nil
   local differ = {}
   for path, sum in pairs(ours_tree) do
     if theirs_tree[path] ~= sum then differ[#differ + 1] = path end
@@ -123,8 +129,10 @@ for _, name in ipairs({ "runtime", "std", "doc", "tools" }) do
       table.concat(differ, "\n", 1, math.min(#differ, 8)))
   end
 end
-local luna_path = root .. "/build/luna.parity"
-assert(fs.remove(luna_path))
+-- (named luna, one directory below build/: the prefix is found above it, and no lib/ is beside it)
+local luna_path = root .. "/build/luna-parity/luna"
+assert(fs.remove(root .. "/build/luna-parity", { recursive = true }))
+assert(fs.mkdir(root .. "/build/luna-parity"))
 assert(fs.rename(parity .. "/luna", luna_path))
 
 -- 4. behavior ---------------------------------------------------------------------------------

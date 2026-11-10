@@ -73,19 +73,32 @@ compiler is used for Luna itself. `just` is an optional front door
 
 | Command | Action |
 |---|---|
-| `xmake` | Build `./luna` (builds gen 0 in docker if missing) |
-| `xmake smoke [selection]` | The tests (`tests/run.sh`): every suite, or the suites/items/profile given (`std:yaml build`) |
-| `sh tests/run.sh [selection]` | The test driver: suites `compiler tools run test watch build project luals lint fmt std cross`, items (`std:yaml,html`), profiles (`quick`, the default; `all`), `--changed`, `-n`, `-v`; see tests/README.md |
+| `luna task prepare` | Fetch `scripts/deps.lock` into the tree and generate the tables (Unicode, CLDR, mime-db, PSL, LPeg, tzdata); stamps skip what is current |
+| `luna build` (in the repo) | Compile luna, the runtime/std/doc mirrors and LuaLS (`build.lua`) into `./luna`, `lib/` and `build/`, the layout xmake makes. Needs gen 0 (`luna task gen0`, or xmake) |
+| `luna task tour` / `all` | luna's documentation site (`lib/luna/docs`); `all` = prepare, compile, tour (what `xmake` builds) |
+| `luna task gen0` / `bundle -- <arch>` / `luals -- <arch>` | gen 0 in docker (then `build/gen0.stamp`); a target bundle in docker; LuaLS for another target |
+| `luna task smoke -- [selection]` | The tests (`tests/run.lua`, Lua): every suite, or the suites/items/profile given (`std:yaml build`); suites `compiler tools run test watch build project luals lint fmt lsp doc std cross`, profiles `quick` (the default) and `all`, `--changed`, `-n`, `-v`, `--list`; see tests/README.md |
+| `luna task fmt` / `lint` / `units` / `test` / `clean` | `luna fmt --check`, `luna lint src/std`, luna's unit tests, every test file, delete the tests' cache |
+| `luna task bootstrap` | Self-hosting on the luna path: gen 1 -> 2 -> 3 with `luna build`, **gen 2 == gen 3 byte for byte (a hard gate)**, then `quick` with gen 3 |
+| `luna task parity` | After `xmake`: the xmake path and the luna path agree (translation units, embedded table, installed trees, `quick` with both) |
+| `luna task check` | A checkpoint: fmt, lint, every suite, bootstrap |
+| `xmake` | Build `./luna` the independent way (builds gen 0 in docker if missing) |
+| `xmake smoke [selection]` | The same driver, `tests/run.lua` |
 | `just std <m>…`, `just test-changed`, `just check` | One module's tests and binaries; the suites the changes affect; every suite + bootstrap |
-| `luna test [paths]` | Run `@std.test` files (`test_*.lua`, `*_test.lua`); from the root it runs Luna's own unit tests |
-| `xmake bootstrap` | Rebuild luna with itself: gen 1 → 2 → 3, assert gen 2 == gen 3, then the `quick` tests with gen 3 |
+| `luna test [paths]` | Run `@std.test` files (`test_*.lua`, `*_test.lua`); from the root it runs Luna's own unit tests (a directory with its own `Luna.toml` is another project and is skipped) |
+| `xmake bootstrap` | Rebuild luna with itself the xmake way: gen 1 → 2 → 3, assert gen 2 == gen 3, then the `quick` tests with gen 3 |
 | `xmake bundle <arch>` | Install target bundle `<arch>-unknown-linux-musl` |
 | `xmake luals <arch>` | Compile LuaLS for another target into `build/luals/<triple>/` (the host's is built and installed by `xmake`) |
 | `LUNA_JOBS=N xmake` | Parallelism inside the container (default 2) |
 
+Two paths build luna and each is the check of the other (internals/specs/repo-build.md):
+**xmake** (docker + xmake, from nothing) and **luna** (`luna build` with an existing luna
+and gen 0). A change to the build is made in both (`xmake.lua`, `scripts/xmake/` and
+`build.lua`, `scripts/lib/`, `scripts/tasks/`) and `luna task parity` proves they agree.
+
 While working, test what the change touches (`just std <module>`,
 `just test-changed`); run every suite (`xmake smoke`) at checkpoints, and
-`xmake bootstrap` after touching the backend, the build or anything
+`luna task bootstrap` (or `xmake bootstrap`) after touching the backend, the build or anything
 linked into luna (`just check` does both).
 
 Tests run with an **empty environment** (`env -i`, no `PATH`) on purpose:
@@ -157,7 +170,11 @@ scripts/xmake/embed_lua.lua  generates the embedded Lua table (luna.cmd.*, Lua @
 scripts/add_header.sh   adds the project file header to C sources
 tests/compiler/         compiler smoke tests (C, C++, multi-file, asm, cross + qemu);
                         tools.sh: drop-in tools, compiler-rt runtimes, --help
-tests/run.sh            the test driver (suites, selection, times); tests/README.md maps the tree
+Luna.toml               the repository as a luna project: [build] (entry = false, output = "."), [test], [lint], [fmt] and the tasks
+build.lua               luna's own build (sandboxed @std.build): luna, the lib/luna mirrors and LuaLS
+scripts/lib/            what build.lua and the tasks share: embed_lua, std_conf, luals_units, deps, docker, stamp, bzip2, gen/<table>
+scripts/tasks/          the task scripts of Luna.toml (prepare, gen0, bundle, bootstrap, parity, check, tour, luals, clean)
+tests/run.lua           the test driver (suites, selection, times) and tests/lib/suites.lua (its pure part); tests/README.md maps the tree
 tests/run/              `luna run`, std.x alias, @std.test output, @std.cc
 tests/test/             `luna test` (run.sh + fixtures; failing ones don't match *_test.lua)
 tests/watch/            `luna run --watch` and `luna test --watch`, driven by lib/drive.lua (run.sh)
@@ -681,8 +698,10 @@ build report are done (internals/specs/build-project.md).
   luna, the first `luna build` per (target, mode) recompiles the runtime.
 - Test fixtures that are projects (`tests/project/fixtures/`) have their own
   `Luna.toml`: a command run inside them finds that root, not the repo's.
-  The repo root has no `Luna.toml` on purpose, so `luna test` there keeps
-  running every test file it finds.
+  The repo root has a `Luna.toml` now (internals/specs/repo-build.md), so a
+  test that needs "a directory without a project" uses a temporary directory
+  (resolve_test, lint_test, run.sh copy their fixtures there); `luna test` skips
+  directories that have their own `Luna.toml`, which the fixtures that are projects need.
 - `tests/project/build.sh` checks reproducibility by building two copies
   at different paths, from different cwds and with separate caches: any new
   input to a binary (a flag, a generated file) must keep them identical.
@@ -745,7 +764,7 @@ build report are done (internals/specs/build-project.md).
   (`LUNA_TEST_CACHE`): safe because its keys hold luna and every source.
   A test that checks the cache or reproducibility uses its own empty
   cache; ordinary builds in a test use the shared one. A new suite or
-  test directory goes into `tests/run.sh` (the suite and its
+  test directory goes into `tests/lib/suites.lua` and `tests/run.lua` (the suite and its
   `--changed` patterns) and tests/README.md.
 - `@std.signal` runs Lua handlers from a hook set on the **main thread**
   (Lua 5.1 hooks are per thread): a signal received inside a coroutine
@@ -1085,6 +1104,21 @@ build report are done (internals/specs/build-project.md).
   page needs its path given to `page(path, …)`, which builds the switcher
   from it. A new message of the site goes in `labels` and in the six
   catalogs; a page that is not in every language breaks the switcher.
+- The luna path (internals/specs/repo-build.md): `build.lua` never writes the
+  tree and fetches nothing (`luna task prepare` and `gen0` do); it returns at
+  once in `debug` mode, so `luna run`/`luna test` at the root do not build
+  luna. `build.cc` keys an object by the compiler's backend (Clang's version
+  line), the target's files and the preprocessed text with the prefix and
+  the root made neutral, not by luna's own file: a luna rebuilt from the
+  same backend keeps the cache. A source the script wrote in `build.out`
+  can be compiled; `build.executable` takes `libdirs` (project
+  directories, read-checked) and names like `libstdc++.a` (`-l:`);
+  `build.install` takes project files (a read, an input) and `luna build`
+  writes only what differs, removing what an earlier run of the same
+  project installed in the same directory and this one does not
+  (`luna.cmd.build.installs`). Bootstrap generations use their own
+  `LUNA_CACHE_DIR` (else gen 3 would be gen 2's objects) and keep only
+  their `luna` (a `lib/luna` beside it shadows the real one).
 - `luna task` (internals/specs/luna-task.md) runs each task as a child of
   luna itself (`luna run <script> args` or `luna <args>`) with the root as
   cwd and `LUNA_TASK` set; it never runs a shell or a host program. `[tasks]`
@@ -1098,10 +1132,11 @@ build report are done (internals/specs/build-project.md).
 - `luna fmt` and `luna lint` without paths work on the project only:
   they need a `Luna.toml` here or above, and outside one they fail at
   once with E0904 and E0612, before LuaLS starts (`luna lint --list` and
-  `luna fmt -` need none). The repo root has no `Luna.toml`, so a test
-  or script that runs them from the root, or from a temporary tree
-  without one, passes explicit paths (`.`, files). `luna lsp` is not
-  affected.
+  `luna fmt -` need none). A test that wants "no project" runs them in a
+  temporary tree without a `Luna.toml` (not in the repository, whose root
+  has one) and passes explicit paths (`.`, files). `luna lsp` is not
+  affected. In luna's own repository `luna lint src/std/...` keeps the
+  `@std` tree as the workspace (not the whole root).
 - `luna doc`'s arguments: `@std` is the terminal's alone (its modules,
   then `luna doc @std.fs.read`): `-o dir` and `--serve` with it are E0718
   (pointing to `luna --tour`), `--format` goes to stdout, `--check`,

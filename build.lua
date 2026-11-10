@@ -63,7 +63,7 @@ if build.target.triple == host then
     spec.defines[#spec.defines + 1] = "NDEBUG"
     spec.flags = spec.flags or {}
     spec.flags[#spec.flags + 1] = "-fvisibility=hidden"
-    for _, file in ipairs(files) do unit(file, spec) end
+    for _, file in ipairs(files) do unit(file:sub(1, 1) == "/" and "<generated>" or file, spec) end
     for _, object in ipairs(build.cc(spec)) do objects[#objects + 1] = object end
   end
 
