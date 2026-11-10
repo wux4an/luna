@@ -12,7 +12,7 @@ local app = cli.app("luna", t("A Lua 5.1 runtime and toolchain in one static bin
 })
 
 app:add(require("luna.cmd.run"), require("luna.cmd.build"), require("luna.cmd.test"), require("luna.cmd.init"),
-  require("luna.cmd.task"),
+  require("luna.cmd.task"), require("luna.cmd.add"),
   require("luna.cmd.lint"), require("luna.cmd.fmt"), require("luna.cmd.lsp"), require("luna.cmd.doc"))
 
 -- `luna --explain <code|name>` (luna.cmd.explain): luna's own flag, not a
@@ -82,6 +82,7 @@ app:env("LUNA_CACHE_DIR", t("where luna build keeps the compiled runtime and @st
   :env("COLUMNS", t("the width of the help when it is not a terminal"))
   :env("LUNA_LANG", t("luna's language: en, es, pt, fr, it, ro, ca (default: LANG)"))
   :env("LANG", t("the system's language, unless LC_ALL or LC_MESSAGES are set"))
+  :env("LUNA_OFFLINE", t("not empty or 0: no network, only the cache"))
 
 app:epilog(t("The drop-in tools also answer to their own name: with a symlink `cc -> luna`, `cc hello.c` is "
   .. "the same as `luna cc hello.c`."))
