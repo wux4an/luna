@@ -13,17 +13,17 @@ llvm-tag  llvmorg-22.1.3
 # gen 0 container: host toolchain and static LLVM/Clang.
 gen0   g++                    15.2.0-r5
 gen0   libstdc++-dev          15.2.0-r5
-gen0   musl-dev               1.2.6-r2
-gen0   zlib-static            1.3.2-r1
+gen0   musl-dev               1.2.6-r3
+gen0   zlib-static            1.4-r0
 gen0   zstd-static            1.5.7-r2
-gen0   llvm22-dev             22.1.3-r0
-gen0   llvm22-static          22.1.3-r0
-gen0   llvm22-gtest           22.1.3-r0
+gen0   llvm22-dev             22.1.3-r1
+gen0   llvm22-static          22.1.3-r1
+gen0   llvm22-gtest           22.1.3-r1
 gen0   clang22-dev            22.1.3-r2
 gen0   clang22-static         22.1.3-r2
 
 # Target bundles <arch>-unknown-linux-musl.
-target musl-dev               1.2.6-r2
+target musl-dev               1.2.6-r3
 target linux-headers          7.0.0-r1
 target fortify-headers        3.0.1-r2
 target libc++-dev             22.1.3-r0
