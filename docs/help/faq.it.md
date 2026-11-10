@@ -27,7 +27,7 @@ Luna compila binari Linux che usano la libreria C musl, per `linux/amd64`, `linu
 
 ## Quanto è grande un binario?
 
-Un programma che chiama `print` pesa 271,672 byte con la modalità predefinita `-O speed`, circa 265 KiB. Questa versione di luna lo ha misurato su `linux/amd64`. Con `-O size` pesa circa 230 KiB. Vedi [Rendi un binario più piccolo](../guides/size.md).
+Un programma che chiama `print` pesa 271,672 byte con la modalità di default `-O speed`, circa 265 KiB. Questa versione di luna lo ha misurato su `linux/amd64`. Con `-O size` pesa circa 230 KiB. Vedi [Rendi un binario più piccolo](../guides/size.md).
 
 ## Luna è stabile?
 

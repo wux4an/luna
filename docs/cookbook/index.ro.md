@@ -8,7 +8,7 @@ order: 70
 Fiecare rețetă rezolvă o problemă, în aproximativ zece până la treizeci de linii. Codul rulează așa cum este, iar rezultatul lui este arătat sub el.
 
 - [Citește un fișier JSON într-un tabel](readjson.md): decodează JSON și verifică rezultatul.
-- [Citește steaguri și argumente](args.md): analizează steagurile fără să afișezi ajutorul la un argument greșit.
+- [Citește opțiuni și argumente](args.md): analizează opțiunile fără să afișezi ajutorul la un argument greșit.
 - [Reîncearcă un apel cu întârziere crescătoare](retry.md): așteaptă mai mult după fiecare încercare eșuată.
 - [Citește ultimele linii ale unui fișier](tail.md): ține în memorie doar liniile de care ai nevoie.
 - [Servește un director de fișiere](static.md): răspunde cererilor pentru fișiere printr-un middleware.

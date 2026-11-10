@@ -38,7 +38,7 @@ Un proiect este un director cu un fișier `Luna.toml`. Luna găsește proiectul 
 
    | Fișier | Pentru ce este |
    |---|---|
-   | `Luna.toml` | Setările proiectului: numele, punctul de intrare, build-ul și testele. Valorile implicite sunt comentate. |
+   | `Luna.toml` | Setările proiectului: numele, punctul de intrare, secțiunea [compilare] și testele. Valorile implicite sunt comentate. |
    | `src/main.lua` | Punctul de intrare. `luna run` îl rulează, iar `luna build` îl transformă într-un binar. |
    | `src/greet.lua` | Un modul. `src/main.lua` îl încarcă cu `require("greet")`. |
    | `tests/greet_test.lua` | Un test. `luna test` îl rulează și raportează fiecare eșec. |
@@ -103,7 +103,7 @@ Un proiect este un director cu un fișier `Luna.toml`. Luna găsește proiectul 
 
    Eșecul numește fișierul și linia. Pune textul la loc, la `"Hello, Luna!"`, și testul trece din nou.
 
-4. Construiește un binar.
+4. Compilează un binar.
 
    ```sh
    luna build
@@ -124,7 +124,7 @@ Un proiect este un director cu un fișier `Luna.toml`. Luna găsește proiectul 
    Hello, Luna!
    ```
 
-5. Construiește același proiect pentru o mașină arm64.
+5. Compilează același proiect pentru o mașină arm64.
 
    ```sh
    luna build -t linux/arm64 -o dist/hello-arm64
@@ -135,7 +135,7 @@ Un proiect este un director cu un fișier `Luna.toml`. Luna găsește proiectul 
      lua: src/main.lua + 1 module
    ```
 
-   Primul build pentru o țintă durează câteva secunde. Luna compilează runtime-ul Lua pentru acea țintă o singură dată și îl păstrează într-un cache. Antetul ELF al fișierului numește procesorul:
+   Prima compilare pentru o țintă durează câteva secunde. Luna compilează runtime-ul Lua pentru acea țintă o singură dată și îl păstrează într-un cache. Antetul ELF al fișierului numește procesorul:
 
    ```sh
    luna readelf -h dist/hello-arm64 | grep Machine
@@ -145,6 +145,6 @@ Un proiect este un director cu un fișier `Luna.toml`. Luna găsește proiectul 
      Machine:                           AArch64
    ```
 
-   Acest binar rulează pe o mașină Linux arm64, nu pe cea x86_64 de aici. [Ținte](../concepts/targets.md) listează țintele pentru care construiește luna.
+   Acest binar rulează pe o mașină Linux arm64, nu pe cea x86_64 de aici. [Ținte](../concepts/targets.md) listează țintele pentru care compilează luna.
 
 Urmează: [Configurează editorul](editors.md).

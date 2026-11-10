@@ -1,9 +1,9 @@
 ---
-title: Lee banderas y argumentos
+title: Lee flags y argumentos
 order: 20
 ---
 
-# Lee banderas y argumentos
+# Lee flags y argumentos
 
 ```lua
 -- cli.parse checks the words against the flags and returns the values.

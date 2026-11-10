@@ -5,11 +5,11 @@ order: 190
 
 # Lancer d'autres programmes
 
-[`@std.process`] lance d'autres programmes et lit ce qu'ils affichent, ou les démarre et communique avec eux pendant qu'ils tournent. Donnez le programme et ses arguments sous forme de liste. Les exemples ci-dessous lancent `luna` lui-même, qui est toujours présent, afin de pouvoir s'exécuter dans les tests. Les autres programmes suivent le même modèle.
+[`@std.process`] lance d'autres programmes et lit ce qu'ils affichent, ou les démarre et communique avec eux pendant qu'ils tournent. Donnez le programme et ses arguments sous forme de liste. Les exemples ci-dessous lancent `luna` lui-même, qui est toujours présent, afin de pouvoir s'exécuter dans les tests. Les autres programmes suivent le même motif.
 
 ## Lancer un programme et lire sa sortie
 
-[`process.run`] exécute un programme jusqu'à sa fin et renvoie le résultat. Le résultat contient le code de sortie dans `code`, la sortie dans `stdout` et `stderr`, et le drapeau `ok`, qui vaut `true` pour le code `0` :
+[`process.run`] exécute un programme jusqu'à sa fin et renvoie le résultat. Le résultat contient le code de sortie dans `code`, la sortie dans `stdout` et `stderr`, et le champ `ok`, qui vaut `true` pour le code `0` :
 
 ```lua
 local process = require("@std.process")

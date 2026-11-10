@@ -11,7 +11,7 @@ Il design ha tre parti. Ognuna risponde a un problema che altri sistemi risolvon
 
 ## Le attese fanno girare gli altri task
 
-Una funzione che attende mantiene la sua firma ordinaria, dentro un task e fuori da un task. `time.sleep` è un esempio, e [`@std.process`] e [`@std.net`] attendono allo stesso modo. Quando il tuo codice principale attende, luna fa girare gli altri task finché l'attesa non finisce. Non scrivi un ciclo di eventi. Alcuni linguaggi segnano queste funzioni con una parola chiave come `async`. Lua non ha una parola chiave del genere, quindi luna lascia la funzione com'è.
+Una funzione che attende mantiene la sua firma ordinaria, dentro un task e fuori da un task. `time.sleep` è un esempio, e [`@std.process`] e [`@std.net`] attendono allo stesso modo. Quando il tuo codice principale attende, luna fa girare gli altri task finché l'attesa non finisce. Non scrivi un event loop. Alcuni linguaggi segnano queste funzioni con una parola chiave come `async`. Lua non ha una parola chiave del genere, quindi luna lascia la funzione com'è.
 
 ## I gruppi chiudono i loro task
 

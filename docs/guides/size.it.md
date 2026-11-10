@@ -15,7 +15,7 @@ Passa `-O size` a `luna build`. Ottimizza il codice C per la dimensione e rimuov
 luna build app.lua -O size
 ```
 
-Il valore predefinito, `-O speed`, crea un binario che gira più velocemente ed è un po' più grande. `-O debug` mantiene tutto, ed è il più grande. Vedi [Target e modalità di ottimizzazione](../reference/targets.md).
+Il valore di default, `-O speed`, crea un binario che gira più velocemente ed è un po' più grande. `-O debug` mantiene tutto, ed è il più grande. Vedi [Target e modalità di ottimizzazione](../reference/targets.md).
 
 ## Confrontare le dimensioni
 

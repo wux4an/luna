@@ -50,9 +50,9 @@ Con `match_limit` definido, [`@std.regex`] detiene una coincidencia que necesita
 
 [`@std.process`] ejecuta un programa a partir de una lista de argumentos. Nunca pasa los argumentos por una shell, así que un nombre de archivo con un espacio o un punto y coma no puede ejecutar otro comando. Su opción `timeout` detiene el programa y todos los programas que haya iniciado.
 
-## Mantener los archivos comprimidos dentro de su carpeta
+## Mantener los archivos comprimidos dentro de su directorio
 
-[`@std.archive`] se niega a extraer una entrada cuya ruta salga de la carpeta de destino, mediante `..` o mediante un enlace.
+[`@std.archive`] se niega a extraer una entrada cuya ruta salga del directorio de destino, mediante `..` o mediante un enlace.
 
 ## Por qué los valores por defecto protegen
 

@@ -27,7 +27,7 @@ Les mots qu'utilise luna, avec leur sens dans la documentation de luna.
 | project (projet) | Un dossier qui contient un fichier `Luna.toml`. |
 | root (racine) | Le dossier d'un projet : le dossier le plus proche qui contient `Luna.toml`. Les noms de modules sont relatifs à lui. |
 | script | Un fichier Lua que `luna run` exécute. |
-| static binary (binaire statique) | Un exécutable qui n'a besoin d'aucune bibliothèque partagée sur la machine où il tourne. Luna les construit avec la bibliothèque C musl. |
-| target (cible) | Le système d'exploitation et le processeur pour lesquels un binaire est construit, comme `linux/arm64`. Voir [Cibles et modes d'optimisation](../reference/targets.md). |
+| static binary (binaire statique) | Un exécutable qui n'a besoin d'aucune bibliothèque partagée sur la machine où il tourne. Luna les compile avec la bibliothèque C musl. |
+| target (cible) | Le système d'exploitation et le processeur pour lesquels un binaire est compilé, comme `linux/arm64`. Voir [Cibles et modes d'optimisation](../reference/targets.md). |
 | task (tâche) | Une unité de travail que [`@std.async`] exécute pendant que d'autres tâches attendent. |
 | triple (triplet) | Une cible écrite sous la forme `cpu-vendor-os-environment`, comme `aarch64-unknown-linux-musl`. |

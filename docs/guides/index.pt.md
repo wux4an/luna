@@ -23,14 +23,14 @@ Cada guia responde a uma pergunta. Encontre o objetivo que você tem e leia o gu
 - [Compilar para outra CPU](cross.md): gere um binário para outro alvo.
 - [Deixar o binário menor](size.md): escolha a otimização e mantenha o binário pequeno.
 - [Embutir arquivos no binário](embed.md): inclua os arquivos que o programa lê.
-- [Compilar C com o luna cc](native.md): construa programas em C com o compilador dentro do luna.
+- [Compilar C com o luna cc](native.md): compile programas em C com o compilador dentro do luna.
 - [Execute código antes da compilação](build-script.md): gere módulos, compile C e baixe fontes com `build.lua`.
 
 ## Programas
 
 - [Ler, escrever e vigiar arquivos](files.md): trabalhe com arquivos, diretórios e caminhos.
 - [Ler arquivos de configuração](settings.md): leia TOML, YAML, JSON, `.env` e variáveis de ambiente.
-- [Escrever um aplicativo de linha de comando](commands.md): interprete opções, argumentos e subcomandos.
+- [Escrever um aplicativo de linha de comando](commands.md): interprete flags, argumentos e subcomandos.
 - [Servir HTTP](server.md): rotas, middleware e respostas.
 - [Chamar uma API HTTP](client.md): envie requisições e leia as respostas.
 - [Usar um banco de dados](database.md): SQLite, transações e migrações.

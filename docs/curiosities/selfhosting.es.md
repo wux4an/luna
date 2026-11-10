@@ -26,7 +26,7 @@ El nombre *punto fijo* viene de las matemáticas. Un compilador está en un punt
 
 ## Por qué importa la comprobación
 
-Si el compilador tuviera un error que cambiara su propia salida, la generación 2 y la generación 3 serían distintas, y la comprobación lo detectaría. Cuando coinciden, la cadena demuestra dos cosas. Luna puede compilarse a sí mismo sin nada externo, y su salida depende solo de sus fuentes y banderas.
+Si el compilador tuviera un error que cambiara su propia salida, la generación 2 y la generación 3 serían distintas, y la comprobación lo detectaría. Cuando coinciden, la cadena demuestra dos cosas. Luna puede compilarse a sí mismo sin nada externo, y su salida depende solo de sus fuentes y flags.
 
 ## La alternativa
 

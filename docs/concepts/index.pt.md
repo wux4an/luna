@@ -16,4 +16,4 @@ Leia-as quando quiser saber o motivo por trás de um comportamento. Para aprende
 5. [Códigos de erro](errors.md) explica os códigos que o luna imprime.
 6. [Concorrência](async.md) explica as tarefas e onde uma espera não pode acontecer.
 7. [Padrões seguros](safety.md) lista os limites que já vêm ativos.
-8. [Alvos](targets.md) explica as plataformas para as quais o luna compila.
+8. [Alvos](targets.md) explica os alvos para os quais o luna compila.

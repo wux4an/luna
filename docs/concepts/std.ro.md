@@ -45,7 +45,7 @@ Fiecare funcție din `@std` are o intrare de referință cu un exemplu, iar fiec
 
 ## În binar intră doar ce folosești
 
-Un binar conține modulele standard pe care le cere programul său și niciunul în plus. Luna le listează în raportul de construire, după cum arată [O comandă de sarcini](../projects/todo.md). Un modul aduce cu el modulele de care depinde, deci raportul poate lista mai multe decât numește programul.
+Un binar conține modulele standard pe care le cere programul său și niciunul în plus. Luna le listează în raportul de compilare, după cum arată [O comandă de sarcini](../projects/todo.md). Un modul aduce cu el modulele de care depinde, deci raportul poate lista mai multe decât numește programul.
 
 Unele module sunt mixte: o API Lua peste un nucleu nativ scris în C. Vezi doar API-ul Lua. Nucleul C este legat în binar atunci când un modul îl cere și este compilat pentru fiecare țintă.
 

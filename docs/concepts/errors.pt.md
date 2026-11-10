@@ -50,7 +50,7 @@ O `luna build` recusa um programa que tenha um lint de nível erro. Ele informa 
 error[E0412]: 1 lint error(s) in the program: fix them, or build with --no-lint
 ```
 
-A opção `--no-lint` compila o programa mesmo assim. Use-a só quando souber que o lint não se aplica.
+A flag `--no-lint` compila o programa mesmo assim. Use-a só quando souber que o lint não se aplica.
 
 ## Por que códigos
 

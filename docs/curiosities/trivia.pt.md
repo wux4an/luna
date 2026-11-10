@@ -13,7 +13,7 @@ Estes fatos são pequenos, e cada um é verdadeiro para o luna hoje. Eles estão
 
 ## Nomes das ferramentas
 
-Um link simbólico chamado `cc`, `c++`, `ar`, `ranlib`, `objcopy`, `strip`, `nm` ou `readelf` faz o luna agir como essa ferramenta. O link basta. O luna encontra os seus próprios arquivos a partir da localização real dele, então o link pode ficar em qualquer pasta:
+Um link simbólico chamado `cc`, `c++`, `ar`, `ranlib`, `objcopy`, `strip`, `nm` ou `readelf` faz o luna agir como essa ferramenta. O link basta. O luna encontra os seus próprios arquivos a partir da localização real dele, então o link pode ficar em qualquer diretório:
 
 ```sh
 ln -s "$PWD/luna" ~/.local/bin/cc
@@ -26,7 +26,7 @@ Alpine clang version 22.1.3
 
 ## Autocompletar no shell
 
-`luna completion bash`, `luna completion zsh` e `luna completion fish` imprimem um script de autocompletar para cada shell. Grave-o no lugar onde o seu shell procura os autocompletares, e o shell completa os comandos e as opções do luna.
+`luna completion bash`, `luna completion zsh` e `luna completion fish` imprimem um script de autocompletar para cada shell. Grave-o no lugar onde o seu shell procura os autocompletares, e o shell completa os comandos e as flags do luna.
 
 ## Idiomas
 

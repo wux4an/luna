@@ -30,4 +30,4 @@ Trecerea yield-ului prin `pcall` elimină această întrebare. O funcție care a
 
 Limita care rămâne este cea a lui Lua însuși: un iterator apelat de o buclă `for` și o metametodă sunt apelate din C. O așteptare acolo nu poate trece, iar luna raportează eroarea în loc să blocheze.
 
-Vezi și: [Corutine](../tour/coroutines.md) pentru noțiunile de bază despre yield și [Concurența](../concepts/async.md) pentru sarcinile construite pe ele.
+Vezi și: [Corutine](../tour/coroutines.md) pentru noțiunile de bază despre yield și [Concurența](../concepts/async.md) pentru sarcinile făcute pe ele.

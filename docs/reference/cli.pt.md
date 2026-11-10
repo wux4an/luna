@@ -5,7 +5,7 @@ order: 10
 
 # O comando luna
 
-Esta página lista todos os comandos e opções do `luna`. Cada bloco é o texto que `luna <comando> --help` imprime, copiado de uma execução real com ambiente vazio (`env -i`), por isso o texto está em inglês.
+Esta página lista todos os comandos e flags do `luna`. Cada bloco é o texto que `luna <comando> --help` imprime, copiado de uma execução real com ambiente vazio (`env -i`), por isso o texto está em inglês.
 
 ## Comandos
 
@@ -34,7 +34,7 @@ As ferramentas de substituição `cc`, `c++`, `ar`, `ranlib`, `objcopy`, `strip`
 |---|---|
 | `0` | O comando teve sucesso. |
 | `1` | Um erro do usuário: um arquivo está faltando, o `Luna.toml` está errado, um build ou um teste falhou, o linter encontrou um erro, ou `luna fmt --check` encontrou um arquivo que mudaria. |
-| `2` | Um erro de uso: um comando ou uma opção desconhecidos. O luna imprime a dica de ajuda. |
+| `2` | Um erro de uso: um comando ou uma flag desconhecidos. O luna imprime a dica de ajuda. |
 
 `luna run` também termina com o código de saída do script. Um script que chama `os.exit(3)` termina com `3`. Um script que lança um erro que não captura termina com `1`.
 
@@ -122,7 +122,7 @@ entry, output directory, optimization and targets come from its [build] section,
 and the options override them.
 ```
 
-As opções `--allow-net`, `--allow-run`, `--allow-env`, `--allow-read`, `-A` e `--no-prompt` dão permissões ao script de compilação do projeto, em `luna build`, `luna run` e `luna test`. Veja [Execute código antes da compilação](../guides/build-script.md).
+As flags `--allow-net`, `--allow-run`, `--allow-env`, `--allow-read`, `-A` e `--no-prompt` dão permissões ao script de compilação do projeto, em `luna build`, `luna run` e `luna test`. Veja [Execute código antes da compilação](../guides/build-script.md).
 
 ## `luna test`
 
@@ -376,4 +376,4 @@ Imprima o script de autocompletar do seu shell e salve-o onde o shell lê os aut
 ## Veja também
 
 - [Variáveis de ambiente](environment.md): o que o luna lê do ambiente.
-- [Luna.toml](toml.md): os padrões das opções que um projeto define.
+- [Luna.toml](toml.md): os padrões das flags que um projeto define.

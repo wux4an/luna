@@ -67,9 +67,9 @@ Uneltele de care are nevoie un toolchain C sunt incluse în `luna`, cu aceleași
 ## Ce poate merge greșit
 
 - O eroare de compilare afișează mesajul compilatorului, iar comanda iese cu `1`. Citește prima eroare: cele următoare vin adesea din ea.
-- O țintă pe care luna nu o construiește încă este refuzată. Vezi [Ținte și moduri de optimizare](../reference/targets.md).
+- O țintă pe care luna nu o compilează încă este refuzată. Vezi [Ținte și moduri de optimizare](../reference/targets.md).
 
 ## Vezi și
 
-- [Construiește pentru alt CPU](cross.md): aceleași ținte pentru programe Lua.
+- [Compilează pentru alt CPU](cross.md): aceleași ținte pentru programe Lua.
 - [Comanda luna](../reference/cli.md): uneltele integrate și opțiunile lor.

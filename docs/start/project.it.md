@@ -38,7 +38,7 @@ Un progetto è una directory con un file `Luna.toml`. Luna trova il progetto da 
 
    | File | A cosa serve |
    |---|---|
-   | `Luna.toml` | Le impostazioni del progetto: il suo nome, il suo punto di ingresso, la build e i test. I valori predefiniti sono commentati. |
+   | `Luna.toml` | Le impostazioni del progetto: il suo nome, il suo punto di ingresso, la compilazione e i test. I valori di default sono commentati. |
    | `src/main.lua` | Il punto di ingresso. `luna run` lo esegue, e `luna build` ne fa un binario. |
    | `src/greet.lua` | Un modulo. `src/main.lua` lo carica con `require("greet")`. |
    | `tests/greet_test.lua` | Un test. `luna test` lo esegue e segnala ogni errore. |
@@ -135,7 +135,7 @@ Un progetto è una directory con un file `Luna.toml`. Luna trova il progetto da 
      lua: src/main.lua + 1 module
    ```
 
-   La prima build per un target richiede qualche secondo. Luna compila il runtime Lua per quel target una sola volta e lo conserva in una cache. L'intestazione ELF del file indica la CPU:
+   La prima compilazione per un target richiede qualche secondo. Luna compila il runtime Lua per quel target una sola volta e lo conserva in una cache. L'intestazione ELF del file indica la CPU:
 
    ```sh
    luna readelf -h dist/hello-arm64 | grep Machine

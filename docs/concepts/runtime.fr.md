@@ -1,9 +1,9 @@
 ---
-title: Exécuter et construire
+title: Exécuter et compiler
 order: 20
 ---
 
-# Exécuter et construire
+# Exécuter et compiler
 
 `luna run` et un binaire produit par `luna build` exécutent votre programme sur le même runtime Lua 5.1. Ce runtime est un seul fichier C, `src/runtime/runtime.c`, que les deux chemins utilisent. Il remplit `arg`, affiche une trace d'appels quand le programme échoue et définit le code de sortie, comme le fait le programme `lua` standard. Comme les deux chemins partagent ce code, un programme se comporte de la même façon dans les deux cas.
 

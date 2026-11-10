@@ -7,7 +7,7 @@ order: 20
 
 Fiecare secțiune începe cu textul pe care îl afișează luna, copiat dintr-o rulare reală. Apoi dă cauza și remedierea. Mesajele proprii ale lunii urmează `LUNA_LANG`, iar codurile rămân aceleași. Mesajele de mai jos sunt în engleză.
 
-## Comandă sau steag necunoscut
+## Comandă sau opțiune necunoscut
 
 ```text
 error[E0702]: luna: unknown command 'buld' (did you mean 'build'?)
@@ -17,7 +17,7 @@ error[E0702]: luna: unknown command 'buld' (did you mean 'build'?)
 
 Cauza: numele comenzii nu este unul pe care îl are luna. Când luna găsește unul apropiat, îl sugerează.
 
-Remedierea: citește comenzile cu `luna --help`, iar steagurile unei comenzi cu `luna <command> --help`. Codul de ieșire este `2`.
+Remedierea: citește comenzile cu `luna --help`, iar opțiunile unei comenzi cu `luna <command> --help`. Codul de ieșire este `2`.
 
 ## Un script nu este găsit
 
@@ -102,9 +102,9 @@ error[E0403]: windows/amd64: operating system not supported yet
    = note: `luna --explain E0403`
 ```
 
-Cauza: luna construiește doar binare Linux. Windows, macOS și WebAssembly sunt planificate.
+Cauza: luna compilează doar binare Linux. Windows, macOS și WebAssembly sunt planificate.
 
-Remedierea: construiește pentru una dintre țintele din [Ținte și moduri de optimizare](../reference/targets.md).
+Remedierea: compilează pentru una dintre țintele din [Ținte și moduri de optimizare](../reference/targets.md).
 
 ## Un fișier de ieșire pentru mai multe ținte
 
@@ -186,5 +186,5 @@ Un script care eșuează afișează eroarea cu codul ei, apoi un traceback. Trac
 
 ## Vezi și
 
-- [Comanda luna](../reference/cli.md): fiecare comandă și fiecare steag.
+- [Comanda luna](../reference/cli.md): fiecare comandă și fiecare opțiune.
 - [Coduri de eroare și de lint](../reference/codes.md): ce înseamnă fiecare cod.

@@ -78,7 +78,7 @@ value --> "34"
 
 ## Leggere CSV
 
-[`csv.decode`] restituisce le righe di un testo CSV come liste. Con `header = true`, la prima riga dà il nome ai campi, e ogni riga è una tabella con quei nomi:
+[`csv.decode`] restituisce le righe di un testo CSV come array. Con `header = true`, la prima riga dà il nome ai campi, e ogni riga è una tabella con quei nomi:
 
 ```lua
 local csv = require("@std.csv")
@@ -103,7 +103,7 @@ markdown.to_html("# Title\n\nSome *text*.\n") --> "<h1>Title</h1>\n<p>Some <em>t
 ## Cosa può andare storto
 
 - Un pattern Lua che ti aspetti funzioni come un'espressione regolare trova meno di quanto vuoi. Passa a [`@std.regex`].
-- [`regex.match`] genera un errore per un pattern non valido quando chiami la funzione del modulo. Compila il pattern con [`regex.compile`] per verificarlo prima, e leggi il messaggio.
+- [`regex.match`] solleva un errore per un pattern non valido quando chiami la funzione del modulo. Compila il pattern con [`regex.compile`] per verificarlo prima, e leggi il messaggio.
 - Un campo tra virgolette non chiuso dà `nil`, un messaggio e il codice `invalid`. Un apice dentro un campo tra virgolette si scrive due volte, come in `"say ""hi"""`.
 
 ## Vedi anche

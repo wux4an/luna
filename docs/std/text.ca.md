@@ -13,7 +13,7 @@ Aquests mòduls treballen amb els caràcters i els bytes d'una cadena. Un text �
 | [`@std.fmt`] | Formatar nombres, mides, taules i formes plurals per a persones. |
 | [`@std.utf8`] | Text UTF-8: caràcters, longituds, majúscules, normalització i amplada. |
 | [`@std.encoding`] | Base64, base32, base58, hexadecimal, percent i altres codificacions de bytes. |
-| [`@std.bytes`] | Dades binàries: construir, llegir, partir i empaquetar bytes. |
+| [`@std.bytes`] | Dades binàries: crear, llegir, partir i empaquetar bytes. |
 | [`@std.bit`] | Operacions de bits sobre enters. |
 | [`@std.int64`] | Enters de 64 bits, que un nombre de Lua no pot contenir exactament. |
 | [`@std.pattern`] | Patrons de noms de fitxer com `*.lua` i `**`. |

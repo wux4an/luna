@@ -5,7 +5,7 @@ order: 170
 
 # Usa una base de dades
 
-[`@std.sqlite`] obre una base de dades SQLite i executa SQL en ella. [`@std.sql`] afegeix taules declarades en Lua, consultes que construeixes a partir d'elles, i migracions. Els dos funcionen amb un fitxer o amb `":memory:"`, una base de dades que viu només mentre dura el programa. Cada crida que pot fallar retorna `nil`, un missatge i un codi.
+[`@std.sqlite`] obre una base de dades SQLite i executa SQL en ella. [`@std.sql`] afegeix taules declarades en Lua, consultes que crees a partir d'elles, i migracions. Els dos funcionen amb un fitxer o amb `":memory:"`, una base de dades que viu només mentre dura el programa. Cada crida que pot fallar retorna `nil`, un missatge i un codi.
 
 ## Executa SQL
 
@@ -67,7 +67,7 @@ db:close()
 
 ## Declara taules en Lua
 
-[`@std.sql`] construeix la taula a partir d'una descripció, així no has d'escriure-hi el SQL. [`sql.table`] rep el nom i les columnes. [`sql.open`] rep la URL de la base de dades i les taules en `schema`, i `db:sync` crea les taules que encara no existeixen:
+[`@std.sql`] crea la taula a partir d'una descripció, així no has d'escriure-hi el SQL. [`sql.table`] rep el nom i les columnes. [`sql.open`] rep la URL de la base de dades i les taules en `schema`, i `db:sync` crea les taules que encara no existeixen:
 
 ```lua
 local sql = require("@std.sql")

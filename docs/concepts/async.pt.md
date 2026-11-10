@@ -29,7 +29,7 @@ results[1] --> "slow"
 results[2] --> "fast"
 ```
 
-Quando uma tarefa falha, o grupo cancela as outras e levanta o erro. Uma tarefa irmã que espera cinco segundos não atrasa a falha. A mesma regra impede que uma tarefa sobreviva ao código que a iniciou.
+Quando uma tarefa falha, o grupo cancela as outras e gera o erro. Uma tarefa irmã que espera cinco segundos não atrasa a falha. A mesma regra impede que uma tarefa sobreviva ao código que a iniciou.
 
 [`async.timeout`] executa uma função com um limite de tempo. Ele retorna `nil`, uma mensagem e o código `timeout` quando o tempo se esgota:
 

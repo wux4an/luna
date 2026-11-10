@@ -1,9 +1,9 @@
 ---
-title: Serveix una carpeta de fitxers
+title: Serveix un directori de fitxers
 order: 50
 ---
 
-# Serveix una carpeta de fitxers
+# Serveix un directori de fitxers
 
 ```lua
 local fs = require("@std.fs")
@@ -25,4 +25,4 @@ print(app:test({ method = "GET", path = "/nope.html" }).status)
 404
 ```
 
-`mw.static` respon les peticions de fitxers d'una carpeta amb el seu contingut. `app:test` executa cada petició pel mateix codi que una connexió real, de manera que la recepta comprova les respostes sense obrir cap port.
+`mw.static` respon les peticions de fitxers d'un directori amb el seu contingut. `app:test` executa cada petició pel mateix codi que una connexió real, de manera que la recepta comprova les respostes sense obrir cap port.

@@ -58,7 +58,7 @@ build.native("fast", objects)
 
 Il file C esporta `luaopen_fast`, e il programma chiama `require("fast")`. Un programma che non richiede il modulo non lo contiene. Gli oggetti sono messi in cache in base a ciò che legge il compilatore, quindi una seconda esecuzione non compila nulla.
 
-Il compilatore segue le regole dello script. Scrive solo nella cache di luna, e un file che legge (un header, un file di `#embed`, una sorgente) fuori dal progetto richiede `read:<percorso>` (`E1102`). `flags` accetta solo flag che non possono nominare un file: avvisi (`-W<nome>`), ottimizzazione (`-O`), opzioni di generazione del codice di `-f` (`-fPIC`, `-fvisibility=hidden`, `-fno-strict-aliasing`…), `-m`, `-g`, `-D`, `-U` e `-std`. Ogni altro flag (`-o`, `-MF`, `-include`, `-I`, `@file`, `-fproc-stat-report=…`) è rifiutato (`E1103`): usa `includes`, `defines` e `std`. Una sorgente può chiedere con `__has_include` se un file fuori dal progetto esiste; non scopre altro. Una sorgente è C o C++ (`.c`, `.cc`, `.cpp`, `.cxx`): i file assembly, e l'assembly inline con `.incbin`, `.include`, `.macro` o `.rept` (l'assembler legge file che l'elenco delle dipendenze non mostra), sono rifiutati (`E1103`).
+Il compilatore segue le regole dello script. Scrive solo nella cache di luna, e un file che legge (un'intestazione, un file di `#embed`, una sorgente) fuori dal progetto richiede `read:<percorso>` (`E1102`). `flags` accetta solo flag che non possono nominare un file: avvisi (`-W<nome>`), ottimizzazione (`-O`), flag di generazione del codice di `-f` (`-fPIC`, `-fvisibility=hidden`, `-fno-strict-aliasing`…), `-m`, `-g`, `-D`, `-U` e `-std`. Ogni altro flag (`-o`, `-MF`, `-include`, `-I`, `@file`, `-fproc-stat-report=…`) è rifiutato (`E1103`): usa `includes`, `defines` e `std`. Una sorgente può chiedere con `__has_include` se un file fuori dal progetto esiste; non scopre altro. Una sorgente è C o C++ (`.c`, `.cc`, `.cpp`, `.cxx`): i file assembly, e l'assembly inline con `.incbin`, `.include`, `.macro` o `.rept` (l'assembler legge file che l'elenco delle dipendenze non mostra), sono rifiutati (`E1103`).
 
 luna è un binario statico e non carica oggetti condivisi, quindi un modulo nativo viene linkato in un programma. `luna build` lo linka. `luna run` compila il progetto per questa macchina in modalità `debug` ed esegue quel programma. `luna test` fa lo stesso per ogni file di test che richiede un modulo nativo (direttamente o tramite un modulo di `src/`): compila quel file in un programma per questa macchina in modalità `debug` e lo esegue con lo stesso rapporto, filtro, timeout e snapshot. I file che non ne richiedono nessuno girano dentro luna come sempre. Solo i benchmark (`--bench`) e i doctest non possono caricare un modulo nativo (`E1108`). I `require` di un file di test vengono cercati quando il programma è costruito, come li cerca `luna build`: un nome scritto come stringa. Un `package.path` che il file cambia, o un nome che calcola, non viene seguito. Questi programmi vengono collegati uno alla volta, anche con `-j`.
 
@@ -90,31 +90,31 @@ build.native("lib", build.cc({ sources = { "c/glue.c" }, includes = { "c" } }))
 
 ## Dai i permessi
 
-Lo script gira in un sandbox. Il suo codice legge i file del progetto e quelli dell'installazione di luna che un compilatore legge (i suoi header e quelli del runtime), e scrive solo in `build.out`; luna scrive ciò che lo script chiede (`build.module`, `build.file`, `build.install`) e la copia dell'editor, mai attraverso un link. Tutto il resto è un permesso, come in Deno:
+Lo script gira in un sandbox. Il suo codice legge i file del progetto e quelli dell'installazione di luna che un compilatore legge (le sue intestazioni e quelle del runtime), e scrive solo in `build.out`; luna scrive ciò che lo script chiede (`build.module`, `build.file`, `build.install`) e la copia dell'editor, mai attraverso un link. Tutto il resto è un permesso, come in Deno:
 
-| Permesso | Consente | Opzione |
+| Permesso | Consente | Flag |
 |---|---|---|
 | `net` | `build.fetch` di un URL `http` o `https` | `--allow-net` |
 | `run:<nome>` | `build.run` di luna (`run:luna`), di un programma che lo script ha compilato (`run:<suo nome>`) o di un programma dell'host | `--allow-run=<nome>` |
 | `env:<NOME>` | `build.env("NOME")` | `--allow-env=<NOME>` |
-| `read:<percorso>` | leggere sotto quella cartella | `--allow-read=<percorso>` |
+| `read:<percorso>` | leggere sotto quella directory | `--allow-read=<percorso>` |
 
-Le opzioni `--allow-run`, `--allow-env` e `--allow-read` prendono una lista separata da virgole, e consentono tutto il loro tipo quando non hanno valore. `-A` consente tutto. Metti in `Luna.toml` i permessi di cui un progetto ha sempre bisogno:
+I flag `--allow-run`, `--allow-env` e `--allow-read` prendono una lista separata da virgole, e consentono tutto il loro tipo quando non hanno valore. `-A` consente tutto. Metti in `Luna.toml` i permessi di cui un progetto ha sempre bisogno:
 
 ```toml
 [build]
 allow = ["net", "run:docker"]
 ```
 
-Quando lo script ha bisogno di un permesso che non hai dato e luna gira su un terminale, luna chiede. `y` consente quell'accesso per questo comando, `n` lo rifiuta, e `A` consente tutti gli accessi di quel tipo per questo comando. Nulla viene ricordato. Senza terminale, o con `--no-prompt`, l'accesso è rifiutato, e il messaggio nomina l'opzione e la voce di `allow` che lo concedono (`E1102`).
+Quando lo script ha bisogno di un permesso che non hai dato e luna gira su un terminale, luna chiede. `y` consente quell'accesso per questo comando, `n` lo rifiuta, e `A` consente tutti gli accessi di quel tipo per questo comando. Nulla viene ricordato. Senza terminale, o con `--no-prompt`, l'accesso è rifiutato, e il messaggio nomina il flag e la voce di `allow` che lo concedono (`E1102`).
 
-Il sandbox confina lo script Lua stesso: legge i file del progetto e quelli dell'installazione di luna che un compilatore legge (i suoi header e quelli del runtime), e scrivere fuori da `build.out` è rifiutato (`E1103`). Un programma che consenti di eseguire, luna e i programmi che lo script ha compilato inclusi, gira con i tuoi diritti, fuori dal sandbox: con `run:luna` lo script può eseguire qualsiasi comando di luna, come `luna cc -o /ovunque`. Compilare con `build.cc` non richiede permessi, e il compilatore segue le regole dello script.
+Il sandbox confina lo script Lua stesso: legge i file del progetto e quelli dell'installazione di luna che un compilatore legge (le sue intestazioni e quelle del runtime), e scrivere fuori da `build.out` è rifiutato (`E1103`). Un programma che consenti di eseguire, luna e i programmi che lo script ha compilato inclusi, gira con i tuoi diritti, fuori dal sandbox: con `run:luna` lo script può eseguire qualsiasi comando di luna, come `luna cc -o /ovunque`. Compilare con `build.cc` non richiede permessi, e il compilatore segue le regole dello script.
 
 `allow` nel `Luna.toml` di un progetto che cloni dà quei permessi senza chiedere. Leggi `[build]` e `build.lua` prima di eseguire un progetto che non è tuo.
 
 ## Compila senza programma Lua
 
-Un progetto può essere solo il suo script di compilazione. Imposta `entry = false`, e `luna build` esegue lo script e installa ciò che ha prodotto in `dist/`, o nella cartella di `-o`:
+Un progetto può essere solo il suo script di compilazione. Imposta `entry = false`, e `luna build` esegue lo script e installa ciò che ha prodotto in `dist/`, o nella directory di `-o`:
 
 ```toml
 [build]
@@ -137,7 +137,7 @@ L'ultima esecuzione copia anche i moduli e i file in `.luna/build/` nel progetto
 
 ## Mantieni la compilazione riproducibile
 
-Le stesse sorgenti danno lo stesso binario, da qualsiasi cartella. I moduli generati si chiamano `@build/<nome>.lua`, e gli oggetti sono compilati con i prefix map di luna. Lo script non può leggere l'orologio né i numeri casuali: `os.time()` è `SOURCE_DATE_EPOCH`, o 0, e i numeri casuali sono fissi. Le sorgenti C vedono lo stesso: `__DATE__`, `__TIME__` e `__TIMESTAMP__` sono quella data. `tostring` di una tabella o di una funzione mostra un numero, non un indirizzo; l'ordine di `pairs` su chiavi che non sono stringhe non è fisso, quindi non lasciare che decida ciò che lo script genera. `SOURCE_DATE_EPOCH` è un numero intero di secondi in cifre; qualsiasi altra cosa è `E1113`.
+Le stesse sorgenti danno lo stesso binario, da qualsiasi directory. I moduli generati si chiamano `@build/<nome>.lua`, e gli oggetti sono compilati con i prefix map di luna. Lo script non può leggere l'orologio né i numeri casuali: `os.time()` è `SOURCE_DATE_EPOCH`, o 0, e i numeri casuali sono fissi. Le sorgenti C vedono lo stesso: `__DATE__`, `__TIME__` e `__TIMESTAMP__` sono quella data. `tostring` di una tabella o di una funzione mostra un numero, non un indirizzo; l'ordine di `pairs` su chiavi che non sono stringhe non è fisso, quindi non lasciare che decida ciò che lo script genera. `SOURCE_DATE_EPOCH` è un numero intero di secondi in cifre; qualsiasi altra cosa è `E1113`.
 
 ## Cosa può andare storto
 

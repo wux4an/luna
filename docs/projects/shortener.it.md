@@ -25,7 +25,7 @@ La tabella dei link è una dichiarazione. [`@std.sql`] la crea nel database, e c
 -- src/links.lua
 local sql = require("@std.sql")
 
--- One row per short link. `code` is the part after the host: /abc123.
+-- Una riga per ogni link breve. `code` è la parte dopo l'host: /abc123.
 return sql.table("links", {
   id = sql.id(),
   code = sql.text{unique = true},
@@ -48,13 +48,13 @@ local server = require("@std.http.server")
 local random = require("@std.random")
 local links = require("links")
 
--- The characters of a code: no 0, 1 or l, which look like other characters.
+-- I caratteri di un codice: niente 0, 1 o l, che somigliano ad altri caratteri.
 local ALPHABET = {}
 for c in ("abcdefghijkmnopqrstuvwxyz23456789"):gmatch(".") do
   ALPHABET[#ALPHABET + 1] = c
 end
 
--- A code of six characters from the system's random generator.
+-- Un codice di sei caratteri dal generatore casuale del sistema.
 local function new_code()
   local chars = {}
   for i = 1, 6 do
@@ -65,7 +65,7 @@ end
 
 local M = {}
 
--- The application over the database `db` (an open @std.sql connection).
+-- L'applicazione sul database `db` (una connessione @std.sql aperta).
 function M.new(db)
   local app = server.app()
 
@@ -118,7 +118,7 @@ assert(db:sync())
 assert(app.new(db):listen(":8080"))
 ```
 
-`db:sync()` crea la tabella se manca, e la modifica quando cambia la dichiarazione. Il file `shortener.db` compare nella cartella dove parte il server.
+`db:sync()` crea la tabella se manca, e la modifica quando cambia la dichiarazione. Il file `shortener.db` compare nella directory dove parte il server.
 
 ## Testa senza rete
 

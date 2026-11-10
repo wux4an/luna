@@ -16,4 +16,4 @@ Llegeix-les quan vulguis saber el motiu d'un comportament. Per aprendre les ordr
 5. [Codis d'error](errors.md) explica els codis que imprimeix luna.
 6. [Concurrència](async.md) explica les tasques i on una espera no pot passar.
 7. [Valors segurs per defecte](safety.md) enumera els límits que hi ha activats per defecte.
-8. [Objectius](targets.md) explica les plataformes per a les quals luna compila.
+8. [Objectius](targets.md) explica els objectius per als quals luna compila.

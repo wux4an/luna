@@ -33,4 +33,4 @@ print(allow() and "yes" or "no")
 yes yes yes no no yes
 ```
 
-El cubo gana `rate` fichas cada segundo, hasta `burst`, así que las ráfagas cortas pasan y un flujo constante espera. El reloj es un parámetro, así que la receta da la misma salida cada vez; un programa real pasa [`time.monotonic`].
+El cubo gana `rate` tokens cada segundo, hasta `burst`, así que las ráfagas cortas pasan y un flujo constante espera. El reloj es un parámetro, así que la receta da la misma salida cada vez; un programa real pasa [`time.monotonic`].

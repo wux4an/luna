@@ -5,11 +5,11 @@ order: 140
 
 # Escriu una app de línia d'ordres
 
-[`@std.cli`] construeix un programa de línia d'ordres a partir d'una línia d'ús i d'uns quants indicadors. Escriu l'ajuda, comprova els arguments i informa d'un error d'ús amb el codi de sortida `2`. Aquesta guia comença amb una sola ordre, afegeix subordres i després llegeix els indicadors amb una funció.
+[`@std.cli`] crea un programa de línia d'ordres a partir d'una línia d'ús i d'uns quants flags. Escriu l'ajuda, comprova els arguments i informa d'un error d'ús amb el codi de sortida `2`. Aquesta guia comença amb una sola ordre, afegeix subordres i després llegeix els flags amb una funció.
 
 ## Escriu un programa amb una ordre
 
-[`cli.run`] executa un programa que fa una sola cosa. La seva línia d'ús anomena els arguments, i cada indicador és un valor que la funció llegeix de `ctx.flags`:
+[`cli.run`] executa un programa que fa una sola cosa. La seva línia d'ús anomena els arguments, i cada flag és un valor que la funció llegeix de `ctx.flags`:
 
 ```lua no-run
 local cli = require("@std.cli")
@@ -37,7 +37,7 @@ Options:
   -h, --help  show this help
 ```
 
-Passa els arguments i els indicadors després del nom del script:
+Passa els arguments i els flags després del nom del script:
 
 ```sh
 luna run greet.lua Ada --loud
@@ -91,7 +91,7 @@ Options:
   -V, --version  show the version
 ```
 
-Una ordre s'executa amb els seus arguments. L'indicador `-t` es pot repetir, i cada valor va a la llista `ctx.flags.tag`:
+Una ordre s'executa amb els seus arguments. El flag `-t` es pot repetir, i cada valor va a la llista `ctx.flags.tag`:
 
 ```sh
 luna run notes.lua add "buy milk" -t home -t shop
@@ -103,7 +103,7 @@ added "buy milk" with 2 tag(s)
 
 ## Llegeix els arguments sense un programa
 
-[`cli.parse`] llegeix una llista d'arguments i retorna els indicadors i els arguments. No imprimeix l'ajuda i no surt. Fes-lo servir quan un programa necessita tractar els errors pel seu compte. El resultat és `nil` i un error quan un argument és incorrecte:
+[`cli.parse`] llegeix una llista d'arguments i retorna els flags i els arguments. No imprimeix l'ajuda i no surt. Fes-lo servir quan un programa necessita tractar els errors pel seu compte. El resultat és `nil` i un error quan un argument és incorrecte:
 
 ```lua
 local cli = require("@std.cli")
@@ -116,9 +116,9 @@ result.flags.jobs --> 4
 result.args.input --> "input.txt"
 ```
 
-## Comprova els valors d'un indicador
+## Comprova els valors d'un flag
 
-Cada tipus d'indicador comprova el seu valor. [`cli.int`] rep `min` i `max`, i rebutja un valor fora d'aquests límits. [`cli.file`] i [`cli.dir`] comproven que el camí existeix. [`cli.choice`] enumera els valors permesos a l'ajuda, i en suggereix un si hi ha una errada de escriptura:
+Cada tipus de flag comprova el seu valor. [`cli.int`] rep `min` i `max`, i rebutja un valor fora d'aquests límits. [`cli.file`] i [`cli.dir`] comproven que el camí existeix. [`cli.choice`] enumera els valors permesos a l'ajuda, i en suggereix un si hi ha una errada de escriptura:
 
 ```lua no-run
 local cli = require("@std.cli")
@@ -136,7 +136,7 @@ greet: missing argument <name>
 Run 'greet --help' for usage.
 ```
 
-Un indicador que el programa no coneix dona el mateix codi de sortida:
+Un flag que el programa no coneix dona el mateix codi de sortida:
 
 ```text
 greet: unknown flag --quite
@@ -152,5 +152,5 @@ Run 'notes --help' for usage.
 
 ## Vegeu també
 
-- [`@std.cli`]: cada tipus d'indicador i les opcions de cada funció.
+- [`@std.cli`]: cada tipus de flag i les opcions de cada funció.
 - [Reinicia a cada desat](watch.md): com executar un programa mentre el canvies.

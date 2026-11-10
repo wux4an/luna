@@ -20,7 +20,7 @@ coroutine.resume(co, "resumed") --> true, true, "resumed"
 
 ## Perché esiste la sostituzione
 
-[`@std.async`] attende facendo uno yield. Il suo yield porta un contrassegno che lo scheduler riconosce. Molte librerie avvolgono una chiamata in `pcall` per catturare gli errori: un gestore web, un ciclo di ripetizione, un passo di pulizia. Se un `pcall` fermasse lo yield, ogni attesa dentro una funzione del genere fallirebbe. Un programma dovrebbe allora sapere, a ogni chiamata, se un `pcall` si trova tra essa e lo scheduler.
+[`@std.async`] attende facendo uno yield. Il suo yield porta un contrassegno che lo scheduler riconosce. Molte librerie avvolgono una chiamata in `pcall` per catturare gli errori: un handler web, un ciclo di ripetizione, un passo di pulizia. Se un `pcall` fermasse lo yield, ogni attesa dentro una funzione del genere fallirebbe. Un programma dovrebbe allora sapere, a ogni chiamata, se un `pcall` si trova tra essa e lo scheduler.
 
 Far passare lo yield attraverso `pcall` elimina questa domanda. Una funzione che attende può essere chiamata da qualsiasi punto, come descrive [Concorrenza](../concepts/async.md).
 

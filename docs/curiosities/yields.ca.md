@@ -20,7 +20,7 @@ coroutine.resume(co, "resumed") --> true, true, "resumed"
 
 ## Per què existeix la substitució
 
-[`@std.async`] espera cedint el control amb un yield. El seu yield porta una marca que el planificador reconeix. Moltes biblioteques envolten una crida amb `pcall` per capturar errors: un gestor web, un bucle de reintents, un pas de neteja. Si un `pcall` aturés el yield, cada espera dins d'aquestes funcions fallaria. Un programa hauria de saber, a cada crida, si hi ha algun `pcall` entre ella i el planificador.
+[`@std.async`] espera fent un yield. El seu yield porta una marca que el planificador reconeix. Moltes biblioteques envolten una crida amb `pcall` per capturar errors: un gestor web, un bucle de reintents, un pas de neteja. Si un `pcall` aturés el yield, cada espera dins d'aquestes funcions fallaria. Un programa hauria de saber, a cada crida, si hi ha algun `pcall` entre ella i el planificador.
 
 Fer passar el yield a través de `pcall` elimina aquesta pregunta. Una funció que espera es pot cridar des de qualsevol lloc, tal com descriu [Concurrència](../concepts/async.md).
 

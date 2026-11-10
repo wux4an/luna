@@ -10,7 +10,7 @@ La biblioteca estándar, `@std`, tiene 60 módulos. Cada uno se carga con `requi
 | Módulo | Para qué sirve |
 |---|---|
 | [`@std.archive`] | Lee, escribe y extrae archivos `tar` y `zip`, sin dejar que un archivo hostil salga de su directorio. |
-| [`@std.async`] | Tareas, grupos, canales, tiempos límite y cancelación, sobre un solo bucle de eventos. |
+| [`@std.async`] | Tareas, grupos, canales, límites de tiempo y cancelación, sobre un solo bucle de eventos. |
 | [`@std.bench`] | Benchmarks que informan el tiempo y la tasa de cada función. |
 | [`@std.bit`] | Operaciones de bits sobre enteros. |
 | [`@std.bytes`] | Datos binarios en cadenas: construye, lee y divide bytes. |
@@ -28,10 +28,10 @@ La biblioteca estándar, `@std`, tiene 60 módulos. Cada uno se carga con `requi
 | [`@std.encoding`] | Base64, base32, base58, hexadecimal, percent y otras codificaciones de bytes. |
 | [`@std.env`] | Variables de entorno, el directorio actual y los directorios habituales de un usuario. |
 | [`@std.fmt`] | Formatea números, tamaños, tablas y formas plurales para personas. |
-| [`@std.fs`] | Lee, escribe, lista y observa archivos y directorios. |
+| [`@std.fs`] | Lee, escribe, lista y vigila archivos y directorios. |
 | [`@std.hash`] | Hashes rápidos como CRC-32, xxHash y FNV, para tablas y sumas de verificación. |
 | [`@std.html`] | Analiza HTML como lo hace un navegador, y escapa texto para él. |
-| [`@std.http`] | Códigos de estado, errores y encabezados de HTTP. |
+| [`@std.http`] | Códigos de estado, errores y cabeceras de HTTP. |
 | [`@std.i18n`] | Mensajes traducidos, con las formas plurales de cada idioma. |
 | [`@std.ini`] | Archivos INI, con sus secciones y claves. |
 | [`@std.int64`] | Enteros de 64 bits, que un número de Lua no puede contener con exactitud. |
@@ -73,7 +73,7 @@ La biblioteca estándar, `@std`, tiene 60 módulos. Cada uno se carga con `requi
 ## ¿Qué módulo necesito?
 
 - Para leer o escribir un archivo de configuración: [`@std.toml`], [`@std.yaml`], [`@std.json`], [`@std.ini`] o [`@std.dotenv`]. Consulta [Leer archivos de configuración](../guides/settings.md).
-- Para trabajar con archivos y carpetas: [`@std.fs`] y [`@std.path`].
+- Para trabajar con archivos y directorios: [`@std.fs`] y [`@std.path`].
 - Para ejecutar otro programa: [`@std.process`].
 - Para crear un programa de línea de comandos: [`@std.cli`].
 - Para servir o llamar HTTP: [`@std.http.server`] y [`@std.http.client`].

@@ -5,7 +5,7 @@ order: 200
 
 # Analitza text
 
-Luna té quatre eines per trobar text, i cada una s'adapta a una feina diferent. Les funcions de cadena de Lua troben patrons simples. [`@std.pattern`] troba globs de noms de fitxer. [`@std.regex`] executa expressions regulars amb PCRE2. [`@std.peg`] construeix analitzadors a partir de regles. Per a dades en un format conegut, [`@std.csv`] i [`@std.markdown`] analitzen documents sencers. Aquesta guia mostra cada una amb un exemple curt.
+Luna té quatre eines per trobar text, i cada una s'adapta a una feina diferent. Les funcions de cadena de Lua troben patrons simples. [`@std.pattern`] troba globs de noms de fitxer. [`@std.regex`] executa expressions regulars amb PCRE2. [`@std.peg`] crea analitzadors a partir de regles. Per a dades en un format conegut, [`@std.csv`] i [`@std.markdown`] analitzen documents sencers. Aquesta guia mostra cada una amb un exemple curt.
 
 ## Troba patrons simples amb funcions de cadena
 
@@ -61,7 +61,7 @@ result --> "a1 b2 c3"
 count --> 3
 ```
 
-## Construeix un analitzador a partir de regles
+## Crea un analitzador a partir de regles
 
 [`@std.peg`] és LPeg, una biblioteca d'expressions d'anàlisi. Una regla és un valor, i les regles es combinen amb `*` (en seqüència), `+` (com a elecció) i `^` (com a repetició). `peg.C` captura el text que coincideix amb una regla:
 
@@ -103,7 +103,7 @@ markdown.to_html("# Title\n\nSome *text*.\n") --> "<h1>Title</h1>\n<p>Some <em>t
 ## Què pot sortir malament
 
 - Un patró de Lua que esperaves que funcionés com una expressió regular coincideix menys del que vols. Canvia a [`@std.regex`].
-- [`regex.match`] genera un error per a un patró no vàlid quan crides la funció del mòdul. Compila el patró amb [`regex.compile`] per comprovar-lo primer, i llegeix el missatge.
+- [`regex.match`] llança un error per a un patró no vàlid quan crides la funció del mòdul. Compila el patró amb [`regex.compile`] per comprovar-lo primer, i llegeix el missatge.
 - Un camp entre cometes que no es tanca dona `nil`, un missatge i el codi `invalid`. Una cometa dins d'un camp entre cometes s'escriu dues vegades, com a `"say ""hi"""`.
 
 ## Vegeu també

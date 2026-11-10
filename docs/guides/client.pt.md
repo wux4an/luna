@@ -56,7 +56,7 @@ print(res.url)
 
 ## Mantenha as configurações em um cliente
 
-`client.new` retorna um cliente com uma URL base, cabeçalhos e um tempo limite. Cada chamada recebe um caminho relativo à URL base. Feche o cliente quando não precisar mais dele:
+`client.new` retorna um cliente com uma URL base, cabeçalhos e um timeout. Cada chamada recebe um caminho relativo à URL base. Feche o cliente quando não precisar mais dele:
 
 ```lua no-run
 local client = require("@std.http.client")

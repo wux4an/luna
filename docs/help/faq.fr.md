@@ -19,11 +19,11 @@ Non. Luna contient Clang, LLVM et LLD. Il n'exécute jamais un outil de votre sy
 
 ## Puis-je télécharger une version ?
 
-Pas encore. Luna n'a pas de versions précompilées. Construisez-le à partir des sources avec xmake et Docker, comme le décrit le README du dépôt.
+Pas encore. Luna n'a pas de versions précompilées. Compilez-le à partir des sources avec xmake et Docker, comme le décrit le README du dépôt.
 
-## Pour quels systèmes luna peut-il construire ?
+## Pour quels systèmes luna peut-il compiler ?
 
-Luna construit des binaires Linux qui utilisent la bibliothèque C musl, pour `linux/amd64`, `linux/arm64` et `linux/rv64`. Windows, macOS et WebAssembly sont prévus, mais non disponibles. Voir [Cibles et modes d'optimisation](../reference/targets.md).
+Luna compile des binaires Linux qui utilisent la bibliothèque C musl, pour `linux/amd64`, `linux/arm64` et `linux/rv64`. Windows, macOS et WebAssembly sont prévus, mais non disponibles. Voir [Cibles et modes d'optimisation](../reference/targets.md).
 
 ## Quelle est la taille d'un binaire ?
 

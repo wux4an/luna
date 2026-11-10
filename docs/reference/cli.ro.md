@@ -19,7 +19,7 @@ Această pagină listează fiecare comandă și fiecare opțiune a lui `luna`. F
 | `lint` | Verifică codul Lua pentru erori și stil. |
 | `fmt` | Formatează codul Lua în stilul luna. |
 | `lsp` | Servește un editor cu LuaLS, lint-urile luna și stilul luna. |
-| `doc` | Construiește site-ul de documentație al unui proiect, sau arată un nume. |
+| `doc` | Compilează site-ul de documentație al unui proiect, sau arată un nume. |
 | `version` | Afișează versiunea. `-V` și `--version` fac același lucru. |
 | `completion` | Afișează un script de completare pentru `bash`, `zsh` sau `fish`. |
 | `help` | Afișează ajutorul unei comenzi: `luna help run` afișează același text ca `luna run --help`. |
@@ -33,7 +33,7 @@ Uneltele integrate `cc`, `c++`, `ar`, `ranlib`, `objcopy`, `strip`, `nm` și `re
 | Cod | Înseamnă |
 |---|---|
 | `0` | Comanda a reușit. |
-| `1` | O eroare a utilizatorului: lipsește un fișier, `Luna.toml` e greșit, un build sau un test a eșuat, linterul a găsit o eroare, sau `luna fmt --check` a găsit un fișier care s-ar schimba. |
+| `1` | O eroare a utilizatorului: lipsește un fișier, `Luna.toml` e greșit, o compilare sau un test a eșuat, linterul a găsit o eroare, sau `luna fmt --check` a găsit un fișier care s-ar schimba. |
 | `2` | O eroare de utilizare: o comandă sau o opțiune necunoscută. Luna afișează indicația de ajutor. |
 
 `luna run` se încheie și cu codul de ieșire al scriptului. Un script care apelează `os.exit(3)` se încheie cu `3`. Un script care ridică o eroare pe care nu o prinde se încheie cu `1`.

@@ -16,7 +16,7 @@ env -i ./hello
 Hello from C
 ```
 
-As versões são as com que o luna foi construído:
+As versões são as com que o luna foi compilado:
 
 ```sh
 luna cc --version
@@ -28,20 +28,20 @@ Alpine clang version 22.1.3
 LLD 22.1.3 (compatible with GNU linkers)
 ```
 
-A linha do Clang diz `Alpine` porque o compilador é construído a partir das fontes do LLVM do Alpine Linux. O luna fixa a versão exata em `scripts/alpine.lock`.
+A linha do Clang diz `Alpine` porque o compilador é compilado a partir das fontes do LLVM do Alpine Linux. O luna fixa a versão exata em `scripts/alpine.lock`.
 
 ## Como as peças rodam
 
-O driver do Clang trabalha em duas etapas. Ele transforma as suas opções em uma lista de tarefas, e executa cada tarefa. O luna mantém as duas etapas dentro de si:
+O driver do Clang trabalha em duas etapas. Ele transforma as suas flags em uma lista de tarefas, e executa cada tarefa. O luna mantém as duas etapas dentro de si:
 
-- **As tarefas de compilação** executam o luna de novo, com uma opção que o manda compilar um arquivo. Uma falha na compilação para só aquela tarefa, e cada tarefa começa com o estado global limpo, como faria um Clang separado.
+- **As tarefas de compilação** executam o luna de novo, com uma flag que o manda compilar um arquivo. Uma falha na compilação para só aquela tarefa, e cada tarefa começa com o estado global limpo, como faria um Clang separado.
 - **A tarefa de ligação** executa o LLD, que também está dentro do luna.
 
 O compilador nunca executa nenhum programa além de si mesmo. Essa é a regra que torna possível [um binário só](../concepts/binary.md): nada na sua máquina é chamado.
 
 ## Os padrões ficam em um arquivo
 
-Os padrões de cada alvo ficam em um arquivo de configuração do Clang, `luna.cfg`, dentro do pacote do alvo. O caminho dele aparece na saída de `luna cc --version`. Para `x86_64`, ele define o sysroot, que guarda a biblioteca C e os seus cabeçalhos. Ele seleciona o compiler-rt e o libunwind como bibliotecas de runtime, a libc++ como biblioteca C++, o LLD como linker e a ligação estática. Você pode ler o arquivo para ver exatamente o que uma compilação usa.
+Os padrões de cada alvo ficam em um arquivo de configuração do Clang, `luna.cfg`, dentro do bundle do alvo. O caminho dele aparece na saída de `luna cc --version`. Para `x86_64`, ele define o sysroot, que guarda a biblioteca C e os seus cabeçalhos. Ele seleciona o compiler-rt e o libunwind como bibliotecas de runtime, a libc++ como biblioteca C++, o LLD como linker e a ligação estática. Você pode ler o arquivo para ver exatamente o que uma compilação usa.
 
 ## As outras ferramentas
 

@@ -13,7 +13,7 @@ Questi fatti sono piccoli, e ciascuno è vero per luna oggi. Sono raccolti qui p
 
 ## Nomi degli strumenti
 
-Un collegamento simbolico chiamato `cc`, `c++`, `ar`, `ranlib`, `objcopy`, `strip`, `nm` o `readelf` fa agire luna come quello strumento. Il collegamento basta. Luna trova i propri file a partire dalla sua posizione reale, quindi il collegamento può stare in una cartella qualsiasi:
+Un collegamento simbolico chiamato `cc`, `c++`, `ar`, `ranlib`, `objcopy`, `strip`, `nm` o `readelf` fa agire luna come quello strumento. Il collegamento basta. Luna trova i propri file a partire dalla sua posizione reale, quindi il collegamento può stare in una directory qualsiasi:
 
 ```sh
 ln -s "$PWD/luna" ~/.local/bin/cc

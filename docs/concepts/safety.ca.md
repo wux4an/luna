@@ -50,9 +50,9 @@ Amb `match_limit` fixat, [`@std.regex`] atura una coincidència que necessita ma
 
 [`@std.process`] executa un programa a partir d'una llista d'arguments. Mai no passa els arguments per una shell, de manera que un nom de fitxer amb un espai o un punt i coma no pot executar una altra ordre. La seva opció `timeout` atura el programa i tots els programes que ha iniciat.
 
-## Mantén els arxius dins de la seva carpeta
+## Mantén els fitxers dins del seu directori
 
-[`@std.archive`] es nega a extreure una entrada el camí de la qual surt de la carpeta de destinació, amb `..` o amb un enllaç.
+[`@std.archive`] es nega a extreure una entrada el camí de la qual surt del directori de destinació, amb `..` o amb un enllaç.
 
 ## Per què els valors per defecte protegeixen
 

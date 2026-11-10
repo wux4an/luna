@@ -1,9 +1,9 @@
 ---
-title: Rulare și construire
+title: Rulare și compilare
 order: 20
 ---
 
-# Rulare și construire
+# Rulare și compilare
 
 `luna run` și un binar făcut cu `luna build` rulează programul tău pe același runtime Lua 5.1. Runtime-ul este un singur fișier C, `src/runtime/runtime.c`, pe care îl folosesc ambele căi. Acesta completează `arg`, afișează un traceback când programul eșuează și setează codul de ieșire, ca programul standard `lua`. Pentru că ambele căi îl folosesc, un program se comportă la fel în fiecare caz.
 
@@ -39,10 +39,10 @@ Un binar conține mașina virtuală, runtime-ul, bytecode-ul și doar modulele `
 | `-O size` | 235,192 | trimiți printr-o conexiune lentă |
 | `-O debug` | 1,174,992 | depanezi chiar binarul |
 
-Dimensiunile vin de la un proiect cu un `print` și un modul. Un program care folosește mai multe module `@std` este mai mare. Raportul de construire listează modulele incluse.
+Dimensiunile vin de la un proiect cu un `print` și un modul. Un program care folosește mai multe module `@std` este mai mare. Raportul de compilare listează modulele incluse.
 
 ## Compromisul
 
-Luna ar putea copia sursa în binar și să o parseze la pornire, cum fac multe unelte. În schimb o compilează, deci pornirea face mai puțină muncă, iar binarul nu depinde niciodată de existența unui fișier sursă. Costul este că pentru construire ai nevoie de luna. Binarul singur este suficient pentru a rula programul.
+Luna ar putea copia sursa în binar și să o parseze la pornire, cum fac multe unelte. În schimb o compilează, deci pornirea face mai puțină muncă, iar binarul nu depinde niciodată de existența unui fișier sursă. Costul este că pentru compilare ai nevoie de luna. Binarul singur este suficient pentru a rula programul.
 
-Vezi și: [Proiecte și rădăcini](roots.md) pentru modul în care sunt găsite modulele și [Ținte](targets.md) pentru platforme.
+Vezi și: [Proiecte și rădăcini](roots.md) pentru modul în care sunt găsite modulele și [Ținte](targets.md) pentru ținte.

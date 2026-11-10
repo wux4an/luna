@@ -15,7 +15,7 @@ Le parole che luna usa, con il loro significato nella documentazione di luna.
 | chunk | Un pezzo di codice Lua caricato ed eseguito come unità. |
 | codice | L'identificatore che luna stampa con ogni messaggio, come `E0299` o `L1002`. Vedi [Codici di errore e di lint](../reference/codes.md). |
 | doctest | Un esempio in un commento di documentazione o in una guida, che luna esegue come test. |
-| ingresso | Lo script che `luna run` avvia, o che `luna build` trasforma in un binario. |
+| punto di ingresso | Lo script che `luna run` avvia, o che `luna build` trasforma in un binario. |
 | convenzione degli errori | Il modo in cui una funzione di `@std` segnala un fallimento: restituisce `nil`, un messaggio e un codice. |
 | guida | Una pagina del sito di documentazione, scritta in Markdown nella directory `docs/`. |
 | elemento | Una funzione, un valore, un tipo o un metodo documentato da `luna doc`. |

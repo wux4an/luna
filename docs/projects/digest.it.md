@@ -70,8 +70,8 @@ template.render("<p><%= name %></p>", { name = "<b>Ana & Bo</b>" }) --> "<p>&lt;
 Salva lo script completo come `digest.lua`. Legge il file indicato nella riga di comando, conta le richieste e scrive i rapporti:
 
 ```lua no-run
--- Counts the requests of a web access log per hour and status, and writes
--- report.csv and report.html.
+-- Conta le richieste di un log di accesso web per ora e per stato, e scrive
+-- report.csv e report.html.
 local csv = require("@std.csv")
 local datetime = require("@std.datetime")
 local fs = require("@std.fs")

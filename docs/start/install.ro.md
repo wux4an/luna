@@ -5,14 +5,14 @@ order: 10
 
 # Instalează luna
 
-Până la final ai un executabil `luna`, iar `luna --version` afișează versiunea lui. Luna nu are încă o versiune lansată, așa că o construiești din sursă pe x86_64 Linux.
+Până la final ai un executabil `luna`, iar `luna --version` afișează versiunea lui. Luna nu are încă o versiune lansată, așa că o compilezi din sursă pe x86_64 Linux.
 
 Ai nevoie de două programe pe mașina ta:
 
-- **xmake**, unealta de build. Instaleaz-o de la [xmake.io](https://xmake.io).
-- **Docker**. Build-ul rulează un container Alpine Linux care construiește compilatorul luna.
+- **xmake**, unealta de compilare. Instaleaz-o de la [xmake.io](https://xmake.io).
+- **Docker**. Compilarea rulează un container Alpine Linux care compilează compilatorul luna.
 
-Nu ai nevoie de nimic altceva. Build-ul nu folosește un compilator din sistemul tău.
+Nu ai nevoie de nimic altceva. Compilarea nu folosește un compilator din sistemul tău.
 
 1. Clonează depozitul și intră în el.
 
@@ -21,13 +21,13 @@ Nu ai nevoie de nimic altceva. Build-ul nu folosește un compilator din sistemul
    cd luna
    ```
 
-2. Construiește luna.
+2. Compilează luna.
 
    ```sh
    xmake
    ```
 
-   Primul build durează mult, pentru că construiește LLVM și Clang în container. Build-urile următoare refolosesc acel lucru.
+   Prima compilare durează mult, pentru că compilează LLVM și Clang în container. Compilările următoare refolosesc acel lucru.
 
 3. Verifică versiunea.
 
@@ -57,14 +57,14 @@ Un link simbolic funcționează, pentru că luna găsește directorul programulu
 
 ## Ținte
 
-Build-ul implicit include bundle-ul doar pentru x86_64 Linux. Ca să construiești programe pentru o altă țintă Linux, construiește și bundle-ul ei:
+Compilarea implicit include bundle-ul doar pentru x86_64 Linux. Ca să compilezi programe pentru o altă țintă Linux, compilează și bundle-ul ei:
 
 ```sh
 xmake bundle aarch64   # programs for linux/arm64
 xmake bundle riscv64   # programs for linux/rv64
 ```
 
-Fiecare bundle conține biblioteca C, anteturile ei și bibliotecile runtime pentru o țintă. Ai nevoie de bundle înainte să construiești pentru ținta lui.
+Fiecare bundle conține biblioteca C, anteturile ei și bibliotecile runtime pentru o țintă. Ai nevoie de bundle înainte să compilezi pentru ținta lui.
 
 ## Rulează testele (opțional)
 

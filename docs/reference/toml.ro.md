@@ -47,9 +47,9 @@ Setările lui `luna build` în modul proiect. Opțiunile lui `luna build` le în
 | `entry` | cale sau `false` | `src/main.lua` | Scriptul de intrare al programului. `false` înseamnă că nu există program: rulează doar scriptul de compilare. |
 | `output` | cale | `dist` | Directorul binarelor. |
 | `optimize` | `speed`, `size` sau `debug` | `speed` | Pentru ce este optimizat binarul. Vezi [Ținte și moduri de optimizare](targets.md). |
-| `targets` | tablou de șiruri | `[]` | Țintele pentru care se construiește, de exemplu `"linux/arm64"`. O listă goală înseamnă această mașină. |
+| `targets` | listă de șiruri | `[]` | Țintele pentru care se compilează, de exemplu `"linux/arm64"`. O listă goală înseamnă această mașină. |
 | `script` | cale sau `false` | `build.lua` | Scriptul de compilare, rulat înainte de compilare. `false` nu rulează niciunul. Vezi [Rulează cod înainte de compilare](../guides/build-script.md). |
-| `allow` | tablou de șiruri | `[]` | Permisiuni pe care scriptul le are fără să întrebe: `net`, `run:<nume>`, `env:<NUME>` și `read:<cale>`. |
+| `allow` | listă de șiruri | `[]` | Permisiuni pe care scriptul le are fără să întrebe: `net`, `run:<nume>`, `env:<NUME>` și `read:<cale>`. |
 
 O cale este relativă la proiect și nu poate conține componentele `.` sau `..`.
 
@@ -59,7 +59,7 @@ Setările lui `luna test`.
 
 | Cheie | Tip | Implicit | Înseamnă |
 |---|---|---|---|
-| `paths` | tablou de căi | `["tests", "src"]` | Unde caută `luna test` fișierele de test. |
+| `paths` | listă de căi | `["tests", "src"]` | Unde caută `luna test` fișierele de test. |
 | `timeout` | număr întreg de secunde | `60` | Limita de timp pentru fiecare fișier de test. `0` înseamnă fără limită. |
 | `jobs` | număr întreg | `0` | Fișierele de test care rulează în același timp. `0` înseamnă unul pe nucleu. |
 
@@ -71,8 +71,8 @@ Lucrările proiectului, rulate de `luna task`. Fiecare sarcină este un tabel nu
 |---|---|---|---|
 | `desc` | șir | niciunul | O linie pe care `luna task` o arată în listă. |
 | `script` | cale | niciunul | Un fișier Lua, rulat ca `luna run <fișier>` din rădăcina proiectului. |
-| `luna` | tablou de șiruri | niciunul | Argumentele lui luna însuși: `["test", "--filter", "fs"]` rulează `luna test --filter fs`. Nu poate fi gol. |
-| `depends` | tablou de nume | niciunul | Sarcinile care rulează înaintea acesteia, în ordinea scrisă. |
+| `luna` | listă de șiruri | niciunul | Argumentele lui luna însuși: `["test", "--filter", "fs"]` rulează `luna test --filter fs`. Nu poate fi gol. |
+| `depends` | listă de nume | niciunul | Sarcinile care rulează înaintea acesteia, în ordinea scrisă. |
 | `env` | tabel de șiruri | niciunul | Variabile adăugate la mediul sarcinii. |
 
 ```toml
@@ -97,8 +97,8 @@ Setările lui `luna lint` și ale verificărilor pe care `luna build`, `luna run
 | Cheie | Tip | Implicit | Înseamnă |
 |---|---|---|---|
 | `enabled` | boolean | `true` | `false` oprește verificările pe care le fac `luna build`, `luna run` și `luna test`. `luna lint` rulează în continuare. |
-| `exclude` | tablou de șiruri | `[]` | Modele glob ale fișierelor pe care linterul le sare. |
-| `globals` | tablou de șiruri | `[]` | Nume globale care sunt definite, de exemplu `"love"`. |
+| `exclude` | listă de șiruri | `[]` | Tipare glob ale fișierelor pe care linterul le sare. |
+| `globals` | listă de șiruri | `[]` | Nume globale care sunt definite, de exemplu `"love"`. |
 | `levels` | tabel | `{}` | Nivelul fiecărui lint, după cod, după nume sau după grup. Vezi mai jos. |
 
 Nivelurile sunt `"allow"`, `"warn"` sau `"deny"`. Un grup este unul din `correctness`, `suspicious`, `style`, `complexity`, `perf`, `pedantic`, `annotations` și `doc`. Un cod sau un nume este un singur lint, de exemplu `L3005` sau `redundant-return`:
@@ -113,7 +113,7 @@ Linia de comandă schimbă aceste niveluri pentru o singură rulare: `-W`, `-A` 
 
 ## `[fmt]`
 
-Setările lui `luna fmt`. Fiecare cheie este o opțiune a formatorului, cu numele ei. Implicit este stilul lui luna: două spații, linii de 120 de coloane și ghilimele duble. `exclude` este un tablou de modele glob ale fișierelor pe care `luna fmt` le sare. `sort_requires` (`true` sau `false`, implicit `true`) sortează blocul de la început al liniilor `local x = require("module")` după modul.
+Setările lui `luna fmt`. Fiecare cheie este o opțiune a formatorului, cu numele ei. Implicit este stilul lui luna: două spații, linii de 120 de coloane și ghilimele duble. `exclude` este o listă de tipare glob ale fișierelor pe care `luna fmt` le sare. `sort_requires` (`true` sau `false`, implicit `true`) sortează blocul de la început al liniilor `local x = require("module")` după modul.
 
 | Opțiune | Valori | Implicit |
 |---|---|---|
@@ -180,7 +180,7 @@ Vezi [Formatează-ți codul](../guides/format.md) ca să afli cum se aplică op�
 
 ## `[doc]`
 
-Setările lui `luna doc`: site-ul pe care îl construiește și unde se leagă numele lui.
+Setările lui `luna doc`: site-ul pe care îl generează și unde se leagă numele lui.
 
 | Cheie | Tip | Implicit | Înseamnă |
 |---|---|---|---|
@@ -195,11 +195,11 @@ Setările lui `luna doc`: site-ul pe care îl construiește și unde se leagă n
 | `guides` | cale | `docs` | Directorul paginilor de ghid. |
 | `source` | șir | niciunul | Un URL cu `{path}` și `{line}` pentru legăturile „source”. |
 | `std_url` | șir | niciunul | Unde se leagă numele din @std. |
-| `language` | `en`, `es`, `pt`, `fr`, `it`, `ro` sau `ca` | `en` | Limba interfeței site-ului și a ghidurilor. Traducerile ghidurilor (`name.es.md`) se construiesc în `es/`: vezi [Traduce ghidurile](../guides/document.md#traduce-ghidurile). |
-| `exclude` | tablou de șiruri | `[]` | Modulele pe care site-ul le lasă afară. |
+| `language` | `en`, `es`, `pt`, `fr`, `it`, `ro` sau `ca` | `en` | Limba interfeței site-ului și a ghidurilor. Traducerile ghidurilor (`name.es.md`) se generează în `es/`: vezi [Traduce ghidurile](../guides/document.md#traduce-ghidurile). |
+| `exclude` | listă de șiruri | `[]` | Modulele pe care site-ul le lasă afară. |
 | `private` | boolean | `false` | `true` documentează și elementele private. |
 | `links` | tabel de URL-uri | `{}` | Site-urile altor proiecte, după nume: `links = { penlight = "https://example.com/penlight/" }`. |
-| `examples` | tablou de căi | `["examples", "tests"]` | Unde găsește `luna doc` apelurile fiecărei funcții. |
+| `examples` | listă de căi | `["examples", "tests"]` | Unde găsește `luna doc` apelurile fiecărei funcții. |
 
 Vezi [Documentează-ți codul](../guides/document.md).
 
@@ -257,14 +257,14 @@ Luna verifică tot fișierul înainte să ruleze o comandă. Fiecare problemă e
 | `E0601` | Fișierul nu este TOML valid. | `error[E0601]: missing right-bracket` |
 | `E0602` | Un tabel sau o cheie este necunoscut. | `error[E0602]: Luna.toml: build.foo: unknown key` |
 | `E0603` | O valoare are tipul greșit sau este în afara intervalului. | `error[E0603]: Luna.toml: build.optimize: must be speed, size or debug` |
-| `E0604` | Numele pachetului nu se potrivește cu modelul. | `error[E0604]: Luna.toml: package.name: must match [a-z][a-z0-9_-]* (at most 64 characters)` |
+| `E0604` | Numele pachetului nu se potrivește cu tiparul. | `error[E0604]: Luna.toml: package.name: must match [a-z][a-z0-9_-]* (at most 64 characters)` |
 | `E0605` | Versiunea nu este `MAJOR.MINOR.PATCH`. | `error[E0605]: Luna.toml: package.version: must be MAJOR.MINOR.PATCH (e.g. 0.1.0)` |
 | `E0606` | O cale iese din proiect sau nu este curată. | `error[E0606]: Luna.toml: build.entry: must be a relative path inside the project, without . or .. components` |
 | `E1002` | Sarcinile depind una de alta în cerc. | `error[E1002]: Luna.toml: tasks.a.depends: dependency cycle: a → b → a` |
 | `E1003` | `depends` numește o sarcină care nu există. | `error[E1003]: Luna.toml: tasks.check.depends: tset is not a task` |
 | `E1005` | O sarcină are și `script`, și `luna`. | `error[E1005]: Luna.toml: tasks.r: script and luna cannot both be set` |
 | `E1006` | O sarcină nu are nimic de rulat și niciun `depends`. | `error[E1006]: Luna.toml: tasks.check: has nothing to run: set script, luna or depends` |
-| `E1008` | Numele unei sarcini nu respectă modelul. | `error[E1008]: Luna.toml: tasks.Gen Docs: must match [a-z0-9][a-z0-9_:-]* (at most 64 characters)` |
+| `E1008` | Numele unei sarcini nu respectă tiparul. | `error[E1008]: Luna.toml: tasks.Gen Docs: must match [a-z0-9][a-z0-9_:-]* (at most 64 characters)` |
 
 Mesajele de mai sus sunt copiate din rulări ale lui luna. Un tabel `[package]` care lipsește dă `error[E0603]: Luna.toml: package: required table`.
 

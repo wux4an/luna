@@ -20,7 +20,7 @@ coroutine.resume(co, "resumed") --> true, true, "resumed"
 
 ## Por que a substituição existe
 
-[`@std.async`] espera fazendo yield. O seu yield carrega uma marca que o escalonador reconhece. Muitas bibliotecas envolvem uma chamada em `pcall` para capturar erros: um tratador web, um laço de repetição, uma etapa de limpeza. Se um `pcall` interrompesse o yield, cada espera dentro dessas funções falharia. Um programa precisaria então saber, em cada chamada, se algum `pcall` ficava entre ela e o escalonador.
+[`@std.async`] espera fazendo yield. O seu yield carrega uma marca que o escalonador reconhece. Muitas bibliotecas envolvem uma chamada em `pcall` para capturar erros: um manipulador web, um laço de repetição, uma etapa de limpeza. Se um `pcall` interrompesse o yield, cada espera dentro dessas funções falharia. Um programa precisaria então saber, em cada chamada, se algum `pcall` ficava entre ela e o escalonador.
 
 Deixar o yield atravessar `pcall` elimina essa pergunta. Uma função que espera pode ser chamada de qualquer lugar, como descreve [Concorrência](../concepts/async.md).
 

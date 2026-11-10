@@ -30,7 +30,7 @@ local json = require("@std.json")
 
 local store = {}
 
---- The todos in `path`: a list of tables with `text` and `done`. A missing file is an empty list.
+--- Les todos de `path` : une liste de tables avec `text` et `done`. Un fichier absent donne une liste vide.
 ---@param path string
 ---@return table? items
 ---@return string? err
@@ -45,7 +45,7 @@ function store.load(path)
   return items
 end
 
---- Writes the todos to `path`, replacing the file.
+--- Écrit les todos dans `path`, en remplaçant le fichier.
 ---@param path string
 ---@param items table
 ---@return true? ok
@@ -57,11 +57,11 @@ end
 return store
 ```
 
-`json.array()` marque une table vide comme un tableau JSON, donc le fichier contient `[]` et non `{}`. L'option `atomic` de `fs.write` écrit un fichier temporaire, puis le renomme par-dessus l'ancien. Un plantage ne laisse jamais un fichier à moitié écrit.
+`json.array()` marque une table vide comme un liste JSON, donc le fichier contient `[]` et non `{}`. L'option `atomic` de `fs.write` écrit un fichier temporaire, puis le renomme par-dessus l'ancien. Un plantage ne laisse jamais un fichier à moitié écrit.
 
 ## Écrire les commandes
 
-La commande va dans `src/main.lua`. [`@std.cli`] construit les commandes à partir d'une ligne d'usage, d'une description et d'une fonction. `<text>` est un argument obligatoire. `<number:int>` est un argument qui doit être un entier.
+La commande va dans `src/main.lua`. [`@std.cli`] crée les commandes à partir d'une ligne d'usage, d'une description et d'une fonction. `<text>` est un argument obligatoire. `<number:int>` est un argument qui doit être un entier.
 
 ```lua no-run
 -- src/main.lua
@@ -134,7 +134,7 @@ La deuxième commande quitte avec le code 1. Le fichier `todos.json` apparaît d
 
 ## Tester le stockage
 
-Le test dans `tests/store_test.lua` utilise un dossier temporaire pour chaque test, donc il ne touche jamais à votre `todos.json`. Ses crochets créent le dossier, puis le suppriment après.
+Le test dans `tests/store_test.lua` utilise un dossier temporaire pour chaque test, donc il ne touche jamais à votre `todos.json`. Ses hooks créent le dossier, puis le suppriment après.
 
 ```lua no-run
 -- tests/store_test.lua
@@ -182,7 +182,7 @@ tests/store_test.lua (0.13 s)
 2 test(s) in 1 file(s): 2 passed, 0 failed (0.1 s)
 ```
 
-## Construire le binaire
+## Compiler le binaire
 
 ```sh
 luna build

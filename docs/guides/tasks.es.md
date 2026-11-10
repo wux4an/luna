@@ -5,7 +5,7 @@ order: 180
 
 # Ejecutar cosas al mismo tiempo
 
-[`@std.async`] ejecuta funciones como tareas. Una tarea se ejecuta mientras el código que la inició espera, así que un programa puede esperar varias llamadas de red o temporizadores a la vez. La espera es explícita: una llamada como [`async.sleep`] o `task:wait` deja que las otras tareas se ejecuten. Esta guía inicia una tarea, ejecuta varias funciones juntas, pone un tiempo límite y pasa valores entre tareas.
+[`@std.async`] ejecuta funciones como tareas. Una tarea se ejecuta mientras el código que la inició espera, así que un programa puede esperar varias llamadas de red o temporizadores a la vez. La espera es explícita: una llamada como [`async.sleep`] o `task:wait` deja que las otras tareas se ejecuten. Esta guía inicia una tarea, ejecuta varias funciones juntas, pone un límite de tiempo y pasa valores entre tareas.
 
 ## Iniciar una tarea y esperarla
 
@@ -39,7 +39,7 @@ b --> "second"
 
 [`async.settle`] también espera a todas, pero nunca lanza un error. Da un resultado por cada función, así que el programa decide qué hacer con los fallos.
 
-## Poner un tiempo límite
+## Poner un límite de tiempo
 
 [`async.timeout`] ejecuta una función con un límite en segundos. Cuando el límite pasa primero, devuelve `nil`, un mensaje y el código `timeout`. Todo lo que la función inició se cancela:
 

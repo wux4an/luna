@@ -58,9 +58,9 @@ build.native("fast", objects)
 
 O arquivo C exporta `luaopen_fast`, e o programa chama `require("fast")`. Um programa que não requer o módulo não o contém. Os objetos são guardados conforme o que o compilador lê, então uma segunda execução não compila nada.
 
-O compilador segue as regras do script. Ele escreve só no cache do luna, e um arquivo que ele lê (um header, um arquivo de `#embed`, uma fonte) fora do projeto precisa de `read:<caminho>` (`E1102`). `flags` aceita só flags que não podem nomear um arquivo: avisos (`-W<nome>`), otimização (`-O`), opções de geração de código de `-f` (`-fPIC`, `-fvisibility=hidden`, `-fno-strict-aliasing`…), `-m`, `-g`, `-D`, `-U` e `-std`. Qualquer outro flag (`-o`, `-MF`, `-include`, `-I`, `@arquivo`, `-fproc-stat-report=…`) é recusado (`E1103`): use `includes`, `defines` e `std`. Uma fonte pode perguntar com `__has_include` se existe um arquivo fora do projeto; ela não descobre mais nada. Uma fonte é C ou C++ (`.c`, `.cc`, `.cpp`, `.cxx`): os arquivos de assembly, e o assembly inline com `.incbin`, `.include`, `.macro` ou `.rept` (o assembler lê arquivos que a lista de dependências não mostra), são recusados (`E1103`).
+O compilador segue as regras do script. Ele escreve só no cache do luna, e um arquivo que ele lê (um cabeçalho, um arquivo de `#embed`, uma fonte) fora do projeto precisa de `read:<caminho>` (`E1102`). `flags` aceita só flags que não podem nomear um arquivo: avisos (`-W<nome>`), otimização (`-O`), opções de geração de código de `-f` (`-fPIC`, `-fvisibility=hidden`, `-fno-strict-aliasing`…), `-m`, `-g`, `-D`, `-U` e `-std`. Qualquer outra flag (`-o`, `-MF`, `-include`, `-I`, `@arquivo`, `-fproc-stat-report=…`) é recusado (`E1103`): use `includes`, `defines` e `std`. Uma fonte pode perguntar com `__has_include` se existe um arquivo fora do projeto; ela não descobre mais nada. Uma fonte é C ou C++ (`.c`, `.cc`, `.cpp`, `.cxx`): os arquivos de assembly, e o assembly inline com `.incbin`, `.include`, `.macro` ou `.rept` (o assembler lê arquivos que a lista de dependências não mostra), são recusados (`E1103`).
 
-O luna é um binário estático e não carrega objetos compartilhados, então um módulo nativo é linkado num programa. `luna build` o linka. `luna run` compila o projeto para esta máquina no modo `debug` e executa esse programa. `luna test` faz o mesmo com cada arquivo de teste que requer um módulo nativo (diretamente ou por um módulo de `src/`): compila esse arquivo num programa para esta máquina no modo `debug` e o executa com o mesmo relatório, filtro, tempo limite e snapshots. Os arquivos que não requerem nenhum rodam dentro do luna como sempre. Só os benchmarks (`--bench`) e os doctests não podem carregar um módulo nativo (`E1108`). Os `require` de um arquivo de teste são procurados quando o programa é construído, como o `luna build` os procura: um nome escrito como string. Um `package.path` que o arquivo muda, ou um nome que ele calcula, não é seguido. Esses programas são ligados um de cada vez, mesmo com `-j`.
+O luna é um binário estático e não carrega objetos compartilhados, então um módulo nativo é linkado num programa. `luna build` o linka. `luna run` compila o projeto para esta máquina no modo `debug` e executa esse programa. `luna test` faz o mesmo com cada arquivo de teste que requer um módulo nativo (diretamente ou por um módulo de `src/`): compila esse arquivo num programa para esta máquina no modo `debug` e o executa com o mesmo relatório, filtro, timeout e snapshots. Os arquivos que não requerem nenhum rodam dentro do luna como sempre. Só os benchmarks (`--bench`) e os doctests não podem carregar um módulo nativo (`E1108`). Os `require` de um arquivo de teste são procurados quando o programa é construído, como o `luna build` os procura: um nome escrito como string. Um `package.path` que o arquivo muda, ou um nome que ele calcula, não é seguido. Esses programas são ligados um de cada vez, mesmo com `-j`.
 
 ## Execute ferramentas e baixe fontes
 
@@ -90,25 +90,25 @@ build.native("lib", build.cc({ sources = { "c/glue.c" }, includes = { "c" } }))
 
 ## Dê permissões
 
-O script roda num sandbox. O código dele lê os arquivos do projeto e os da instalação do luna que um compilador lê (seus headers e os do runtime), e escreve só em `build.out`; o luna escreve o que o script pede (`build.module`, `build.file`, `build.install`) e a cópia do editor, nunca através de um link. Todo o resto é uma permissão, como no Deno:
+O script roda num sandbox. O código dele lê os arquivos do projeto e os da instalação do luna que um compilador lê (seus cabeçalhos e os do runtime), e escreve só em `build.out`; o luna escreve o que o script pede (`build.module`, `build.file`, `build.install`) e a cópia do editor, nunca através de um link. Todo o resto é uma permissão, como no Deno:
 
-| Permissão | Permite | Opção |
+| Permissão | Permite | Flag |
 |---|---|---|
 | `net` | `build.fetch` de uma URL `http` ou `https` | `--allow-net` |
 | `run:<nome>` | `build.run` do luna (`run:luna`), de um programa que o script compilou (`run:<seu nome>`) ou de um programa do host | `--allow-run=<nome>` |
 | `env:<NOME>` | `build.env("NOME")` | `--allow-env=<NOME>` |
 | `read:<caminho>` | ler sob esse diretório | `--allow-read=<caminho>` |
 
-As opções `--allow-run`, `--allow-env` e `--allow-read` recebem uma lista separada por vírgulas, e permitem tudo do seu tipo quando não têm valor. `-A` permite tudo. Coloque em `Luna.toml` as permissões que um projeto sempre precisa:
+As flags `--allow-run`, `--allow-env` e `--allow-read` recebem uma lista separada por vírgulas, e permitem tudo do seu tipo quando não têm valor. `-A` permite tudo. Coloque em `Luna.toml` as permissões que um projeto sempre precisa:
 
 ```toml
 [build]
 allow = ["net", "run:docker"]
 ```
 
-Quando o script precisa de uma permissão que você não deu e o luna roda num terminal, o luna pergunta. `y` permite esse acesso para este comando, `n` o recusa, e `A` permite todos os acessos desse tipo para este comando. Nada é lembrado. Sem terminal, ou com `--no-prompt`, o acesso é recusado, e a mensagem nomeia a opção e a entrada de `allow` que o concedem (`E1102`).
+Quando o script precisa de uma permissão que você não deu e o luna roda num terminal, o luna pergunta. `y` permite esse acesso para este comando, `n` o recusa, e `A` permite todos os acessos desse tipo para este comando. Nada é lembrado. Sem terminal, ou com `--no-prompt`, o acesso é recusado, e a mensagem nomeia a flag e a entrada de `allow` que o concedem (`E1102`).
 
-O sandbox confina o próprio script Lua: ele lê os arquivos do projeto e os da instalação do luna que um compilador lê (seus headers e os do runtime), e escrever fora de `build.out` é recusado (`E1103`). Um programa que você permite executar, o luna e os programas que o script compilou incluídos, roda com os seus direitos, fora do sandbox: com `run:luna` o script pode executar qualquer comando do luna, como `luna cc -o /qualquer/lugar`. Compilar com `build.cc` não precisa de permissão, e o compilador segue as regras do script.
+O sandbox confina o próprio script Lua: ele lê os arquivos do projeto e os da instalação do luna que um compilador lê (seus cabeçalhos e os do runtime), e escrever fora de `build.out` é recusado (`E1103`). Um programa que você permite executar, o luna e os programas que o script compilou incluídos, roda com os seus direitos, fora do sandbox: com `run:luna` o script pode executar qualquer comando do luna, como `luna cc -o /qualquer/lugar`. Compilar com `build.cc` não precisa de permissão, e o compilador segue as regras do script.
 
 `allow` no `Luna.toml` de um projeto que você clona dá essas permissões sem perguntar. Leia `[build]` e `build.lua` antes de executar um projeto que não é seu.
 

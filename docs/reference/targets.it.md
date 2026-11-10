@@ -5,7 +5,7 @@ order: 40
 
 # Target e modalità di ottimizzazione
 
-Un target è il sistema operativo e la CPU su cui gira un binario. `luna build` compila per la macchina host per impostazione predefinita. Il flag `-t`, o `targets` in `[build]`, ne chiede altri. Il flag `-O` sceglie per che cosa ottimizzare il binario.
+Un target è il sistema operativo e la CPU su cui gira un binario. `luna build` compila per la macchina host di default. Il flag `-t`, o `targets` in `[build]`, ne chiede altri. Il flag `-O` sceglie per che cosa ottimizzare il binario.
 
 ## Target supportati
 
@@ -32,7 +32,7 @@ Luna scrive bytecode Lua 5.1, e la sua dimensione e l'ordine dei byte devono cor
 
 ## Modalità di ottimizzazione
 
-Il flag `-O`, o `optimize` in `[build]`, accetta uno di tre valori. Il predefinito è `speed`.
+Il flag `-O`, o `optimize` in `[build]`, accetta uno di tre valori. Il default è `speed`.
 
 | Modalità | Flag del compilatore C | Binario |
 |---|---|---|

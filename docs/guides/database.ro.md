@@ -5,7 +5,7 @@ order: 170
 
 # Folosește o bază de date
 
-[`@std.sqlite`] deschide o bază de date SQLite și rulează SQL pe ea. [`@std.sql`] adaugă tabele declarate în Lua, interogări pe care le construiești din ele și migrări. Ambele funcționează cu un fișier sau cu `":memory:"`, o bază de date care trăiește atât cât programul. Fiecare apel care poate eșua returnează `nil`, un mesaj și un cod.
+[`@std.sqlite`] deschide o bază de date SQLite și rulează SQL pe ea. [`@std.sql`] adaugă tabele declarate în Lua, interogări pe care le creezi din ele și migrări. Ambele funcționează cu un fișier sau cu `":memory:"`, o bază de date care trăiește atât cât programul. Fiecare apel care poate eșua returnează `nil`, un mesaj și un cod.
 
 ## Rulează SQL
 
@@ -67,7 +67,7 @@ db:close()
 
 ## Declară tabele în Lua
 
-[`@std.sql`] construiește tabelul dintr-o descriere, deci nu scrii SQL-ul pentru el. [`sql.table`] primește numele și coloanele. [`sql.open`] primește adresa bazei și tabelele în `schema`, iar `db:sync` creează tabelele care nu există încă:
+[`@std.sql`] creează tabelul dintr-o descriere, deci nu scrii SQL-ul pentru el. [`sql.table`] primește numele și coloanele. [`sql.open`] primește adresa bazei și tabelele în `schema`, iar `db:sync` creează tabelele care nu există încă:
 
 ```lua
 local sql = require("@std.sql")
@@ -125,5 +125,5 @@ db:close()
 
 ## Vezi și
 
-- [Rulează lucruri în același timp](tasks.md): partajarea unei baze de date între task-uri.
+- [Rulează lucruri în același timp](tasks.md): partajarea unei baze de date între sarcini.
 - [Servește HTTP](server.md): handler-e care citesc și scriu în baza de date.

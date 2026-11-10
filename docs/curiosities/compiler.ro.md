@@ -16,7 +16,7 @@ env -i ./hello
 Hello from C
 ```
 
-Versiunile sunt cele cu care a fost construită luna:
+Versiunile sunt cele cu care a fost compilată luna:
 
 ```sh
 luna cc --version
@@ -28,20 +28,20 @@ Alpine clang version 22.1.3
 LLD 22.1.3 (compatible with GNU linkers)
 ```
 
-Linia Clang spune `Alpine` pentru că acel compilator este construit din sursele LLVM ale Alpine Linux. Luna fixează versiunea exactă în `scripts/alpine.lock`.
+Linia Clang spune `Alpine` pentru că acel compilator este compilat din sursele LLVM ale Alpine Linux. Luna fixează versiunea exactă în `scripts/alpine.lock`.
 
 ## Cum rulează piesele
 
-Driverul Clang lucrează în doi pași. Transformă steagurile tale într-o listă de sarcini, apoi rulează fiecare sarcină. Luna păstrează ambii pași în interiorul ei:
+Driverul Clang lucrează în doi pași. Transformă opțiunile tale într-o listă de sarcini, apoi rulează fiecare sarcină. Luna păstrează ambii pași în interiorul ei:
 
-- **Sarcinile de compilare** rulează din nou luna, cu un steag care îi spune să compileze un singur fișier. O eroare la compilare oprește doar acea sarcină, iar fiecare sarcină pornește cu starea globală curată, ca un Clang separat.
+- **Sarcinile de compilare** rulează din nou luna, cu o opțiune care îi spune să compileze un singur fișier. O eroare la compilare oprește doar acea sarcină, iar fiecare sarcină pornește cu starea globală curată, ca un Clang separat.
 - **Sarcina de linkare** rulează LLD, care de asemenea se află în luna.
 
 Compilatorul nu rulează niciun program în afară de el însuși. Aceasta este regula care face posibil [un singur binar](../concepts/binary.md): nimic de pe mașina ta nu este apelat.
 
 ## Valorile implicite stau într-un fișier
 
-Valorile implicite pentru fiecare țintă sunt într-un fișier de configurare Clang, `luna.cfg`, în pachetul țintei. Calea lui apare în rezultatul lui `luna cc --version`. Pentru `x86_64`, setează sysroot-ul, care conține biblioteca C și anteturile ei. Alege compiler-rt și libunwind ca biblioteci de runtime, libc++ ca bibliotecă C++, LLD ca linker și linkarea statică. Poți citi fișierul ca să vezi exact ce folosește o construire.
+Valorile implicite pentru fiecare țintă sunt într-un fișier de configurare Clang, `luna.cfg`, în bundle-ul țintei. Calea lui apare în rezultatul lui `luna cc --version`. Pentru `x86_64`, setează sysroot-ul, care conține biblioteca C și anteturile ei. Alege compiler-rt și libunwind ca biblioteci de runtime, libc++ ca bibliotecă C++, LLD ca linker și linkarea statică. Poți citi fișierul ca să vezi exact ce folosește o compilare.
 
 ## Celelalte unelte
 

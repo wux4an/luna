@@ -10,7 +10,7 @@ Estos módulos trabajan con las rutas, los archivos, el entorno y los procesos d
 | Módulo | Para qué sirve |
 |---|---|
 | [`@std.path`] | Une, divide y limpia rutas como texto. No lee el disco. |
-| [`@std.fs`] | Lee, escribe, lista, copia y observa archivos y directorios. |
+| [`@std.fs`] | Lee, escribe, lista, copia y vigila archivos y directorios. |
 | [`@std.env`] | Lee y define variables de entorno, y encuentra los directorios de inicio, caché, configuración y temporales. |
 | [`@std.process`] | Ejecuta otros programas, lee su salida y se comunica con ellos mientras se ejecutan. |
 | [`@std.time`] | La hora actual, el reloj monótono, duraciones y pausas. |
@@ -21,6 +21,6 @@ Cada función que puede fallar devuelve `nil`, un mensaje y un código. [`fs.exi
 
 ## Ver también
 
-- [Lee, escribe y observa archivos](../guides/files.md): archivos en la práctica.
+- [Lee, escribe y vigila archivos](../guides/files.md): archivos en la práctica.
 - [Ejecuta otros programas](../guides/processes.md): procesos en la práctica.
 - [Reinicia en cada guardado](../guides/watch.md): el vigilante de `luna run --watch`.

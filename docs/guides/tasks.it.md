@@ -24,7 +24,7 @@ task:wait() --> 42
 
 ## Eseguire più funzioni insieme
 
-[`async.all`] esegue le sue funzioni nello stesso momento, e restituisce i loro risultati nell'ordine delle funzioni. Se una di loro genera un errore, le altre vengono annullate e l'errore viene generato:
+[`async.all`] esegue le sue funzioni nello stesso momento, e restituisce i loro risultati nell'ordine delle funzioni. Se una di loro solleva un errore, le altre vengono annullate e l'errore viene sollevato:
 
 ```lua
 local async = require("@std.async")
@@ -95,7 +95,7 @@ end)
 ## Cosa può andare storto
 
 - `cannot wait inside a for iterator` (`E0220`): un task attende dentro l'iteratore di un `for` generico. Lua 5.1 non può sospendersi lì. Chiama l'iteratore a mano, in un ciclo `while`.
-- Un task che genera un errore e che nessuno attende stampa il suo errore su stderr. Attendi i task che contano.
+- Un task che solleva un errore e che nessuno attende stampa il suo errore su stderr. Attendi i task che contano.
 - Un task che non finisce mai tiene in vita il programma. Dagli un [`async.timeout`] o un modo per fermarlo.
 
 ## Vedi anche

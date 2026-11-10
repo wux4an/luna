@@ -5,7 +5,7 @@ order: 30
 
 # Un résumé de journal
 
-À la fin, vous avez un script qui lit un journal d'accès web et écrit deux rapports. Le premier est un fichier CSV avec les requêtes par heure et par statut. Le second est un tableau HTML. Le script n'a besoin d'aucun projet : vous le lancez avec `luna run`, et vous pouvez le construire en un seul binaire.
+À la fin, vous avez un script qui lit un journal d'accès web et écrit deux rapports. Le premier est un fichier CSV avec les requêtes par heure et par statut. Le second est une table HTML. Le script n'a besoin d'aucun projet : vous le lancez avec `luna run`, et vous pouvez le compiler en un seul binaire.
 
 Le script utilise [`@std.regex`] pour lire chaque ligne, [`@std.datetime`] pour lire son heure, [`@std.csv`] pour le fichier CSV, [`@std.template`] pour le HTML et [`@std.fs`] pour les fichiers.
 
@@ -70,15 +70,15 @@ template.render("<p><%= name %></p>", { name = "<b>Ana & Bo</b>" }) --> "<p>&lt;
 Enregistrez le script complet sous `digest.lua`. Il lit le fichier nommé sur sa ligne de commande, compte les requêtes et écrit les rapports :
 
 ```lua no-run
--- Counts the requests of a web access log per hour and status, and writes
--- report.csv and report.html.
+-- Compte les requêtes d'un journal d'accès web par heure et par statut, et écrit
+-- report.csv et report.html.
 local csv = require("@std.csv")
 local datetime = require("@std.datetime")
 local fs = require("@std.fs")
 local regex = require("@std.regex")
 local template = require("@std.template")
 
--- Common Log Format: host, identity, user, [time], "method path protocol", status, size.
+-- Common Log Format : hôte, identité, utilisateur, [date], « méthode chemin protocole », statut, taille.
 local LINE = assert(regex.compile([=[^(\S+) \S+ \S+ \[([^\]]+)\] "(\S+) (\S+)[^"]*" (\d{3}) (\d+|-)$]=]))
 
 local path = assert(arg[1], "usage: luna run digest.lua <access.log>")
@@ -132,7 +132,7 @@ Le script fonctionne en quatre étapes :
 - Il lit chaque ligne, et compte comme ignorées les lignes qui ne correspondent pas.
 - Il regroupe les statuts par heure, dans une table de tables.
 - Il trie les heures et les statuts, pour que les rapports suivent toujours le même ordre.
-- Il écrit les lignes en CSV, et les lignes en tableau HTML.
+- Il écrit les lignes en CSV, et les lignes en table HTML.
 
 ## Lancer le script
 
@@ -179,9 +179,9 @@ cat report.html
 </table>
 ```
 
-## Construire un seul binaire
+## Compiler un seul binaire
 
-Pour lancer le script sur une machine sans luna, construisez-le. Le binaire n'a besoin d'aucun autre programme :
+Pour lancer le script sur une machine sans luna, compilez-le. Le binaire n'a besoin d'aucun autre programme :
 
 ```sh
 luna build digest.lua -o digest

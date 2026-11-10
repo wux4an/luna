@@ -5,7 +5,7 @@ order: 90
 
 # Bases de données
 
-Ces modules stockent des données dans une base de données. [`@std.sqlite`] exécute du SQL sur une base SQLite. [`@std.sql`] ajoute des tables déclarées en Lua, des requêtes construites à partir d'elles, et des migrations, sur n'importe quelle base disposant d'un pilote. SQLite est inclus.
+Ces modules stockent des données dans une base de données. [`@std.sqlite`] exécute du SQL sur une base SQLite. [`@std.sql`] ajoute des tables déclarées en Lua, des requêtes créées à partir d'elles, et des migrations, sur n'importe quelle base disposant d'un pilote. SQLite est inclus.
 
 | Module | À quoi il sert |
 |---|---|

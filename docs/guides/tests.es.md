@@ -118,7 +118,7 @@ tests/features_test.lua (0.12 s)
 1 test(s) in 1 file(s): 1 passed, 0 failed (0.1 s)
 ```
 
-## Ejecutar archivos en paralelo y poner un tiempo límite
+## Ejecutar archivos en paralelo y poner un límite de tiempo
 
 `-j` define cuántos archivos se ejecutan a la vez. `--timeout` define los segundos que puede durar un archivo. Un archivo que dura más se detiene, y falla:
 
@@ -153,7 +153,7 @@ Cada problema tiene un código. Ejecuta `luna --explain` con el código para ver
 |---|---|---|
 | `E0801` | Una prueba falló: una aserción no se cumplió, o la prueba lanzó un error. | Lee el valor esperado y el real en el mensaje. |
 | `E0802` | El proceso de un archivo terminó con un error o una señal. | Ejecuta el archivo solo con `luna test <file>` y lee el error. |
-| `E0803` | Un archivo superó su tiempo límite. | Sube `--timeout`, o haz la prueba lenta más rápida. |
+| `E0803` | Un archivo superó su límite de tiempo. | Sube `--timeout`, o haz la prueba lenta más rápida. |
 | `E0804` | Un archivo terminó antes de informar sus resultados, por ejemplo tras `os.exit`. | Quita la llamada a `os.exit` de la prueba. |
 
 Sin un archivo que coincida con el patrón, `luna test` imprime `no tests found` y sale con `0`. Consulta [Solución de problemas](../help/troubleshooting.md).

@@ -5,7 +5,7 @@ order: 10
 
 # Un comando todo
 
-Alla fine avrai un comando `todo`. Aggiunge, elenca e completa le voci, e le conserva in `todos.json` nella cartella dove lo esegui. Avrai anche un test per il codice di memorizzazione e un binario in `dist/`.
+Alla fine avrai un comando `todo`. Aggiunge, elenca e completa le voci, e le conserva in `todos.json` nella directory dove lo esegui. Avrai anche un test per il codice di memorizzazione e un binario in `dist/`.
 
 Il comando usa [`@std.cli`] per i suoi sottocomandi, [`@std.fs`] per leggere e scrivere il file, e [`@std.json`] per il formato del file.
 
@@ -30,7 +30,7 @@ local json = require("@std.json")
 
 local store = {}
 
---- The todos in `path`: a list of tables with `text` and `done`. A missing file is an empty list.
+--- I todo in `path`: un array di tabelle con `text` e `done`. Un file mancante è un array vuoto.
 ---@param path string
 ---@return table? items
 ---@return string? err
@@ -45,7 +45,7 @@ function store.load(path)
   return items
 end
 
---- Writes the todos to `path`, replacing the file.
+--- Scrive i todo in `path`, sostituendo il file.
 ---@param path string
 ---@param items table
 ---@return true? ok
@@ -130,11 +130,11 @@ done: buy milk
 todo done: there is no todo number 9
 ```
 
-Il secondo comando termina con il codice 1. Il file `todos.json` appare nella cartella dove esegui il comando.
+Il secondo comando termina con il codice 1. Il file `todos.json` appare nella directory dove esegui il comando.
 
 ## Verifica la memorizzazione
 
-Il test in `tests/store_test.lua` usa una cartella temporanea per ogni test, quindi non tocca mai il tuo `todos.json`. I suoi hook creano la cartella, e la rimuovono alla fine.
+Il test in `tests/store_test.lua` usa una directory temporanea per ogni test, quindi non tocca mai il tuo `todos.json`. I suoi hook creano la directory, e la rimuovono alla fine.
 
 ```lua no-run
 -- tests/store_test.lua
@@ -193,7 +193,7 @@ built dist/todo (linux/amd64, speed) 925 KB in 3.2 s
   lua: src/main.lua + 1 module · @std: cli, cli.internal.locales, color, env, fmt, fs, i18n, i18n.internal.plural, int64, json, path, signal, text, time, toml, tty, utf8
 ```
 
-La seconda riga elenca i moduli che il binario include. Dentro ci sono solo i moduli di `@std` di cui il programma ha bisogno. Esegui il binario da qualsiasi cartella che debba contenere `todos.json`:
+La seconda riga elenca i moduli che il binario include. Dentro ci sono solo i moduli di `@std` di cui il programma ha bisogno. Esegui il binario da qualsiasi directory che debba contenere `todos.json`:
 
 ```sh
 ./dist/todo add "ship the binary"

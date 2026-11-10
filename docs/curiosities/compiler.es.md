@@ -32,16 +32,16 @@ La línea de Clang dice `Alpine` porque el compilador se construye a partir de l
 
 ## Cómo funcionan las piezas
 
-El controlador de Clang trabaja en dos pasos. Convierte tus banderas en una lista de trabajos, y ejecuta cada trabajo. Luna mantiene los dos pasos dentro de sí mismo:
+El controlador de Clang trabaja en dos pasos. Convierte tus flags en una lista de trabajos, y ejecuta cada trabajo. Luna mantiene los dos pasos dentro de sí mismo:
 
-- **Los trabajos de compilación** ejecutan luna de nuevo, con una bandera que le indica compilar un solo archivo. Un fallo de compilación detiene solo ese trabajo, y cada trabajo empieza con un estado global limpio, como lo haría un Clang separado.
+- **Los trabajos de compilación** ejecutan luna de nuevo, con un flag que le indica compilar un solo archivo. Un fallo de compilación detiene solo ese trabajo, y cada trabajo empieza con un estado global limpio, como lo haría un Clang separado.
 - **El trabajo de enlazado** ejecuta LLD, que también está dentro de luna.
 
 El compilador nunca ejecuta ningún programa salvo a sí mismo. Esa es la regla que hace posible [un solo binario](../concepts/binary.md): nada de tu máquina se llama.
 
 ## Los valores por defecto están en un archivo
 
-Los valores por defecto de cada target están en un archivo de configuración de Clang, `luna.cfg`, dentro del paquete del target. Su ruta aparece en la salida de `luna cc --version`. Para `x86_64` define el sysroot, que contiene la biblioteca C y sus cabeceras. Selecciona compiler-rt y libunwind como bibliotecas de runtime, libc++ como biblioteca de C++, LLD como enlazador y el enlace estático. Puedes leer el archivo para ver exactamente qué usa una compilación.
+Los valores por defecto de cada target están en un archivo de configuración de Clang, `luna.cfg`, dentro del bundle del target. Su ruta aparece en la salida de `luna cc --version`. Para `x86_64` define el sysroot, que contiene la biblioteca C y sus cabeceras. Selecciona compiler-rt y libunwind como bibliotecas de runtime, libc++ como biblioteca de C++, LLD como enlazador y el enlace estático. Puedes leer el archivo para ver exactamente qué usa una compilación.
 
 ## Las otras herramientas
 

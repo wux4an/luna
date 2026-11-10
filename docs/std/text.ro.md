@@ -13,12 +13,12 @@ Aceste module lucrează cu caracterele și octeții unui șir. Un text este un �
 | [`@std.fmt`] | Formatează numere, dimensiuni, tabele și forme de plural pentru oameni. |
 | [`@std.utf8`] | Text UTF-8: caractere, lungimi, caja, normalizare și lățime. |
 | [`@std.encoding`] | Base64, base32, base58, hex, procente și alte codificări ale octeților. |
-| [`@std.bytes`] | Date binare: construiește, citește, împarte și împachetează octeți. |
+| [`@std.bytes`] | Date binare: creează, citește, împarte și împachetează octeți. |
 | [`@std.bit`] | Operații pe biți cu numere întregi. |
 | [`@std.int64`] | Numere întregi pe 64 de biți, pe care un număr Lua nu le poate ține exact. |
 | [`@std.pattern`] | Glob-uri de nume de fișiere, precum `*.lua` și `**`. |
 | [`@std.regex`] | Expresii regulate cu PCRE2 și JIT-ul lui. |
-| [`@std.peg`] | Parsere construite din reguli, cu LPeg. |
+| [`@std.peg`] | Parsere create din reguli, cu LPeg. |
 | [`@std.shlex`] | Împarte și unește linii de comandă așa cum le citește un shell. |
 | [`@std.template`] | Șabloane de text și HTML, cu ieșire scăpată. |
 | [`@std.url`] | URL-uri așa cum le analizează standardul WHATWG, cu șiruri de interogare. |

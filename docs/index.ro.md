@@ -16,7 +16,7 @@ app:get("/hello/:name", function(c) return c:json({hello = c:param("name")}) end
 assert(app:listen(":8080"))
 ```
 
-Construiește scriptul într-un singur fișier, apoi rulează acel fișier pe orice mașină x86_64 Linux:
+Compilează scriptul într-un singur fișier, apoi rulează acel fișier pe orice mașină x86_64 Linux:
 
 ```sh
 luna build hello.lua -o hello
@@ -33,7 +33,7 @@ curl localhost:8080/hello/Ada
 {"hello":"Ada"}
 ```
 
-Binarul conține mașina virtuală Lua și doar modulele standard pe care le folosește programul. Executabilul `luna` conține și un compilator C și C++, deci `luna cc` și `luna c++` construiesc și aceste programe.
+Binarul conține mașina virtuală Lua și doar modulele standard pe care le folosește programul. Executabilul `luna` conține și un compilator C și C++, deci `luna cc` și `luna c++` compilez și aceste programe.
 
 ## Patru moduri de a începe
 
@@ -44,9 +44,9 @@ Binarul conține mașina virtuală Lua și doar modulele standard pe care le fol
 
 ## Stare
 
-Luna este pre-alpha. Funcțiile marcate ca finalizate funcționează și au teste, dar te aștepți la schimbări incompatibile. Nu există încă versiuni lansate, deci [construiește luna din sursă](start/install.md).
+Luna este pre-alpha. Funcțiile marcate ca finalizate funcționează și au teste, dar te aștepți la schimbări incompatibile. Nu există încă versiuni lansate, deci [compilează luna din sursă](start/install.md).
 
-Luna rulează pe x86_64 Linux. Construiește programe pentru `linux/amd64`, `linux/arm64` și `linux/rv64`. Țintele Windows, macOS și WebAssembly sunt planificate.
+Luna rulează pe x86_64 Linux. Compilează programe pentru `linux/amd64`, `linux/arm64` și `linux/rv64`. Țintele Windows, macOS și WebAssembly sunt planificate.
 
 ## Pentru agenții AI
 

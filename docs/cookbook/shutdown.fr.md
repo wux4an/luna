@@ -25,4 +25,4 @@ print("stopped after " .. ticks .. " ticks")
 stopped after 3 ticks
 ```
 
-Le gestionnaire ne fait que mettre un drapeau, donc il ne fait rien qui puisse échouer à l'intérieur d'un signal. La boucle vérifie le drapeau à chaque tour, ce qui permet au programme de fermer ses fichiers avant de se terminer.
+Le gestionnaire ne fait que mettre une variable à vrai, donc il ne fait rien qui puisse échouer à l'intérieur d'un signal. La boucle vérifie cette variable à chaque tour, ce qui permet au programme de fermer ses fichiers avant de se terminer.

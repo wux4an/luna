@@ -5,7 +5,7 @@ order: 170
 
 # Utiliser une base de données
 
-[`@std.sqlite`] ouvre une base de données SQLite et exécute du SQL dessus. [`@std.sql`] ajoute des tables déclarées en Lua, des requêtes que vous construisez à partir d'elles, et des migrations. Les deux fonctionnent avec un fichier ou avec `":memory:"`, une base qui ne vit que le temps du programme. Chaque appel qui peut échouer renvoie `nil`, un message et un code.
+[`@std.sqlite`] ouvre une base de données SQLite et exécute du SQL dessus. [`@std.sql`] ajoute des tables déclarées en Lua, des requêtes que vous créez à partir d'elles, et des migrations. Les deux fonctionnent avec un fichier ou avec `":memory:"`, une base qui ne vit que le temps du programme. Chaque appel qui peut échouer renvoie `nil`, un message et un code.
 
 ## Exécuter du SQL
 
@@ -67,7 +67,7 @@ db:close()
 
 ## Déclarer des tables en Lua
 
-[`@std.sql`] construit la table à partir d'une description, pour que vous n'ayez pas à écrire le SQL. [`sql.table`] prend le nom et les colonnes. [`sql.open`] prend l'URL de la base et les tables dans `schema`, et `db:sync` crée les tables qui n'existent pas encore :
+[`@std.sql`] crée la table à partir d'une description, pour que vous n'ayez pas à écrire le SQL. [`sql.table`] prend le nom et les colonnes. [`sql.open`] prend l'URL de la base et les tables dans `schema`, et `db:sync` crée les tables qui n'existent pas encore :
 
 ```lua
 local sql = require("@std.sql")

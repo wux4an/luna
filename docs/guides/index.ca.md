@@ -14,7 +14,7 @@ Cada guia respon a una pregunta. Troba l'objectiu que tens i llegeix la seva gui
 - [Mesura el codi](bench.md): mesura quant triga una funció.
 - [Configura el linter](lint.md): troba problemes, canvia'n els nivells i corregeix-los.
 - [Dona format al codi](format.md): manté el disseny del codi igual a tots els fitxers.
-- [Documenta el teu codi](document.md): escriu comentaris de documentació i construeix el lloc.
+- [Documenta el teu codi](document.md): escriu comentaris de documentació i compila el lloc.
 - [Configura un projecte](config.md): defineix l'entrada, la sortida, els objectius i les proves a `Luna.toml`.
 - [Executa les tasques d'un projecte](project-tasks.md): posa nom als treballs a `Luna.toml` i executa'ls amb `luna task`.
 
@@ -34,7 +34,7 @@ Cada guia respon a una pregunta. Troba l'objectiu que tens i llegeix la seva gui
 - [Serveix HTTP](server.md): rutes, middleware i respostes.
 - [Crida una API HTTP](client.md): envia peticions i llegeix les respostes.
 - [Fes servir una base de dades](database.md): SQLite, transaccions i migracions.
-- [Executa coses al mateix temps](tasks.md): tasques, grups, canals i temps límit.
+- [Executa coses al mateix temps](tasks.md): tasques, grups, canals i límit de temps.
 - [Executa altres programes](processes.md): inicia processos i llegeix la seva sortida.
 - [Analitza text](parsing.md): patrons, expressions regulars, analitzadors i CSV.
 - [Treballa amb dates i zones horàries](dates.md): analitza, formata i converteix temps.

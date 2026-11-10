@@ -33,7 +33,7 @@ result.code --> 2
 
 [`process.output`] és la forma curta per a un programa que ha de tenir èxit. Retorna la sortida, o `nil` amb un missatge i un codi quan el programa falla.
 
-## Defineix el directori i un temps límit
+## Defineix el directori i un límit de temps
 
 Passa `cwd` per executar el programa en un altre directori. Passa `timeout` en segons, i el programa s'atura quan s'acaba el temps. El resultat té aleshores `timed_out` activat:
 

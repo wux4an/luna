@@ -5,7 +5,7 @@ order: 140
 
 # Scrie o aplicație de linie de comandă
 
-[`@std.cli`] construiește un program de linie de comandă dintr-o linie de utilizare și câteva opțiuni. Scrie ajutorul, verifică argumentele și raportează o eroare de utilizare cu codul de ieșire `2`. Acest ghid pornește cu o singură comandă, adaugă subcomenzi și apoi citește opțiunile cu o funcție.
+[`@std.cli`] creează un program de linie de comandă dintr-o linie de utilizare și câteva opțiuni. Scrie ajutorul, verifică argumentele și raportează o eroare de utilizare cu codul de ieșire `2`. Acest ghid pornește cu o singură comandă, adaugă subcomenzi și apoi citește opțiunile cu o funcție.
 
 ## Scrie un program cu o comandă
 

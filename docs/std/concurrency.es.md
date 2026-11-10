@@ -9,7 +9,7 @@ Estos módulos ejecutan trabajo al mismo tiempo. Luna tiene un solo bucle de eve
 
 | Módulo | Para qué sirve |
 |---|---|
-| [`@std.async`] | Tareas, grupos, canales, tiempos límite, semáforos y cancelación. |
+| [`@std.async`] | Tareas, grupos, canales, límites de tiempo, semáforos y cancelación. |
 | [`@std.signal`] | Manejadores de las señales que el sistema envía a un programa. |
 
 Una espera ocurre solo en una llamada que espera, como [`async.sleep`] o `task:wait`. Un bucle que no espera no deja que se ejecuten otras tareas.

@@ -1,9 +1,9 @@
 ---
-title: Ler opções e argumentos
+title: Ler flags e argumentos
 order: 20
 ---
 
-# Ler opções e argumentos
+# Ler flags e argumentos
 
 ```lua
 -- cli.parse checks the words against the flags and returns the values.

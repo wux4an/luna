@@ -5,7 +5,7 @@ order: 200
 
 # Analyser du texte
 
-Luna dispose de quatre outils pour trouver du texte, et chacun convient à un travail différent. Les fonctions de chaîne de Lua trouvent des motifs simples. [`@std.pattern`] trouve des motifs glob pour les noms de fichiers. [`@std.regex`] exécute des expressions régulières avec PCRE2. [`@std.peg`] construit des analyseurs à partir de règles. Pour des données dans un format connu, [`@std.csv`] et [`@std.markdown`] analysent des documents entiers. Ce guide montre chacun avec un court exemple.
+Luna dispose de quatre outils pour trouver du texte, et chacun convient à un travail différent. Les fonctions de chaîne de Lua trouvent des motifs simples. [`@std.pattern`] trouve des motifs glob pour les noms de fichiers. [`@std.regex`] exécute des expressions régulières avec PCRE2. [`@std.peg`] compile des analyseurs à partir de règles. Pour des données dans un format connu, [`@std.csv`] et [`@std.markdown`] analysent des documents entiers. Ce guide montre chacun avec un court exemple.
 
 ## Trouver des motifs simples avec les fonctions de chaîne
 
@@ -61,7 +61,7 @@ result --> "a1 b2 c3"
 count --> 3
 ```
 
-## Construire un analyseur à partir de règles
+## Compiler un analyseur à partir de règles
 
 [`@std.peg`] est LPeg, une bibliothèque d'expressions d'analyse. Une règle est une valeur, et les règles se combinent avec `*` (en séquence), `+` (en choix) et `^` (en répétition). `peg.C` capture le texte que la règle correspond :
 

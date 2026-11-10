@@ -25,4 +25,4 @@ print("stopped after " .. ticks .. " ticks")
 stopped after 3 ticks
 ```
 
-El gestor només fixa un indicador, de manera que no fa res que pugui fallar dins d'un senyal. El bucle comprova l'indicador en cada torn, cosa que permet al programa tancar els seus fitxers abans d'acabar.
+El gestor només fixa un flag, de manera que no fa res que pugui fallar dins d'un senyal. El bucle comprova el flag en cada torn, cosa que permet al programa tancar els seus fitxers abans d'acabar.

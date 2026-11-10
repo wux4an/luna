@@ -101,7 +101,7 @@ failures:
 4 test(s) in 1 file(s): 3 passed, 1 failed, 1 skipped, 1 todo (5.3 s)
 ```
 
-La prova que falla en aquesta sortida és `errors > raises on a number`. La seva funció no genera un error, així que [`test.raises`] falla. El linter afegeix la seva línia `help:` perquè la crida passa un número on la funció espera una cadena. El codi de sortida de l'execució és `1`.
+La prova que falla en aquesta sortida és `errors > raises on a number`. La seva funció no llança un error, així que [`test.raises`] falla. El linter afegeix la seva línia `help:` perquè la crida passa un número on la funció espera una cadena. El codi de sortida de l'execució és `1`.
 
 ## Executa les proves que coincideixen amb un nom
 
@@ -118,7 +118,7 @@ tests/features_test.lua (0.12 s)
 1 test(s) in 1 file(s): 1 passed, 0 failed (0.1 s)
 ```
 
-## Executa fitxers en paral·lel i fixa un temps límit
+## Executa fitxers en paral·lel i fixa un límit de temps
 
 `-j` fixa quants fitxers s'executen alhora. `--timeout` fixa el nombre de segons que pot durar un fitxer. Un fitxer que dura més s'atura, i falla:
 
@@ -128,9 +128,9 @@ luna test -j 4 --timeout 10
 
 Sense aquests paràmetres, luna fa servir la configuració `[test]` de `Luna.toml`. Els valors per defecte són un fitxer per nucli i 60 segons. Vegeu [Luna.toml](../reference/toml.md).
 
-## Compara un valor amb una instantània
+## Compara un valor amb un snapshot
 
-[`test.snapshot`] compara un valor amb el text que va guardar una execució anterior. La primera execució escriu la instantània al costat del fitxer de prova, a `__snapshots__`. Quan la sortida canvia a propòsit, executa `luna test --update-snapshots` per escriure el text canviat.
+[`test.snapshot`] compara un valor amb el text que va guardar una execució anterior. La primera execució escriu el snapshot al costat del fitxer de prova, a `__snapshots__`. Quan la sortida canvia a propòsit, executa `luna test --update-snapshots` per escriure el text canviat.
 
 ```lua no-run
 local test = require("@std.test")
@@ -151,14 +151,14 @@ Cada problema té un codi. Executa `luna --explain` amb el codi per veure el tex
 
 | Codi | Significat | Què fer |
 |---|---|---|
-| `E0801` | Una prova ha fallat: una afirmació no s'ha complert, o la prova ha generat un error. | Llegeix el valor esperat i l'actual al missatge. |
+| `E0801` | Una prova ha fallat: una afirmació no s'ha complert, o la prova ha llançat un error. | Llegeix el valor esperat i l'actual al missatge. |
 | `E0802` | El procés d'un fitxer ha acabat amb un error o un senyal. | Executa el fitxer sol amb `luna test <file>` i llegeix l'error. |
-| `E0803` | Un fitxer ha superat el seu temps límit. | Augmenta `--timeout`, o fes més ràpida la prova lenta. |
+| `E0803` | Un fitxer ha superat el seu límit de temps. | Augmenta `--timeout`, o fes més ràpida la prova lenta. |
 | `E0804` | Un fitxer ha acabat abans d'informar dels seus resultats, per exemple després de `os.exit`. | Elimina la crida a `os.exit` de la prova. |
 
 Sense cap fitxer que coincideixi amb el patró, `luna test` imprimeix `cap prova` i surt amb `0`. Vegeu [Resolució de problemes](../help/troubleshooting.md).
 
 ## Vegeu també
 
-- [Mesura el codi](bench.md): les proves de rendiment dels fitxers `*_bench.lua`.
+- [Mesura el codi](bench.md): els benchmarks dels fitxers `*_bench.lua`.
 - [`@std.test`]: cada funció del mòdul de proves.

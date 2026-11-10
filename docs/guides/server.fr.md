@@ -5,7 +5,7 @@ order: 150
 
 # Servir du HTTP
 
-[`@std.http.server`] construit une application web : des routes qui associent une méthode et un chemin, les gestionnaires qui y répondent, et des middlewares qui s'exécutent avant ou après chaque requête. Ce guide construit une petite application, la teste sans réseau, puis la sert.
+[`@std.http.server`] crée une application web : des routes qui associent une méthode et un chemin, les gestionnaires qui y répondent, et des middlewares qui s'exécutent avant ou après chaque requête. Ce guide crée une petite application, la teste sans réseau, puis la sert.
 
 ## Ajouter une route
 

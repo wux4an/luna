@@ -5,13 +5,13 @@ order: 30
 
 # Projectes i arrels
 
-Un projecte és un directori amb un fitxer `Luna.toml`. La seva arrel és el directori més proper amb aquest fitxer, cercant cap amunt des de la carpeta del punt d'entrada. Si no hi ha cap fitxer així per sobre del punt d'entrada, l'arrel és la mateixa carpeta del punt d'entrada.
+Un projecte és un directori amb un fitxer `Luna.toml`. La seva arrel és el directori més proper amb aquest fitxer, cercant cap amunt des del directori del punt d'entrada. Si no hi ha cap fitxer així per sobre del punt d'entrada, l'arrel és el mateix directori del punt d'entrada.
 
 L'arrel decideix tres coses: on busca luna els teus mòduls, quins ajustos s'apliquen i com apareixen els noms de fitxer en els missatges.
 
 ## Trobar l'arrel
 
-Luna troba l'arrel a partir del punt d'entrada, no de la carpeta de treball. Així, `luna run` dona el mateix resultat des de l'arrel del projecte i des de qualsevol carpeta que hi hagi dins. En un projecte creat amb `luna init`, el punt d'entrada és `src/main.lua`. Aquí hi ha un error a `src/greet.lua`, des de l'arrel:
+Luna troba l'arrel a partir del punt d'entrada, no del directori de treball. Així, `luna run` dona el mateix resultat des de l'arrel del projecte i des de qualsevol directori que hi hagi dins. En un projecte creat amb `luna init`, el punt d'entrada és `src/main.lua`. Aquí hi ha un error a `src/greet.lua`, des de l'arrel:
 
 ```sh
 luna run
@@ -35,18 +35,18 @@ Executa-ho des de `src` amb `cd src && luna run`, i el missatge esmenta el matei
 
 ## Trobar els mòduls
 
-`luna run` busca un mòdul en dos llocs: la carpeta del punt d'entrada i la seva carpeta `lib/`. Un nom amb un punt és un camí de carpetes, de manera que `require("util.text")` carrega `util/text.lua`. Els camins de cerca surten del punt d'entrada, no de la teva carpeta de treball.
+`luna run` busca un mòdul en dos llocs: el directori del punt d'entrada i el seu directori `lib/`. Un nom amb un punt és un camí de directoris, de manera que `require("util.text")` carrega `util/text.lua`. Els camins de cerca surten del punt d'entrada, no del teu directori de treball.
 
-`luna test` afegeix la carpeta del punt d'entrada al camí de cerca de cada fitxer de prova. Per això, una prova a `tests/` pot fer `require("greet")` i carregar `src/greet.lua`.
+`luna test` afegeix el directori del punt d'entrada al camí de cerca de cada fitxer de prova. Per això, una prova a `tests/` pot fer `require("greet")` i carregar `src/greet.lua`.
 
 ## Per què els noms de fitxer són relatius a l'arrel
 
 Un missatge esmenta un fitxer com `src/greet.lua`, relatiu a l'arrel, i no com un camí absolut. Dues coses en depenen:
 
-- El mateix text d'error apareix des de qualsevol carpeta. El teu editor, el terminal i una tasca d'integració contínua veuen el mateix missatge.
-- `luna build` escriu els noms de fitxer dins del binari. Com que els noms són relatius a l'arrel, dues còpies d'un mateix projecte en carpetes diferents donen els mateixos bytes. [Un sol binari](binary.md) explica per què això importa.
+- El mateix text d'error apareix des de qualsevol directori. El teu editor, el terminal i una tasca d'integració contínua veuen el mateix missatge.
+- `luna build` escriu els noms de fitxer dins del binari. Com que els noms són relatius a l'arrel, dues còpies d'un mateix projecte en directoris diferents donen els mateixos bytes. [Un sol binari](binary.md) explica per què això importa.
 
-L'alternativa és el camí complet que dona el sistema operatiu. És més exacte, però canvia segons la carpeta on viu el projecte.
+L'alternativa és el camí complet que dona el sistema operatiu. És més exacte, però canvia segons el directori on viu el projecte.
 
 ## Ajustos
 

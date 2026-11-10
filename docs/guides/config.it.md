@@ -5,9 +5,9 @@ order: 70
 
 # Configura un progetto
 
-Un progetto tiene le sue impostazioni in `Luna.toml`, nella sua radice. Luna legge il file per ogni comando del progetto. Questa guida mostra come impostare l'ingresso, l'uscita e i target, e dove sono descritte le altre impostazioni.
+Un progetto tiene le sue impostazioni in `Luna.toml`, nella sua radice. Luna legge il file per ogni comando del progetto. Questa guida mostra come impostare il punto di ingresso, l'uscita e i target, e dove sono descritte le altre impostazioni.
 
-## Imposta l'ingresso e l'uscita
+## Imposta il punto di ingresso e l'uscita
 
 `[build]` imposta il programma che usano `luna build` e `luna run`. `entry` è lo script, e `output` è la directory dei binari:
 
@@ -41,11 +41,11 @@ built dist/greeter-linux-arm64 (linux/arm64, speed) 270 KB in 0.2 s
   lua: src/main.lua + 1 module
 ```
 
-Le opzioni di `luna build` sostituiscono queste impostazioni. Per esempio, `luna build -t linux/rv64` compila per un solo target. Vedi [Compila per un'altra CPU](cross.md).
+I flag di `luna build` sostituiscono queste impostazioni. Per esempio, `luna build -t linux/rv64` compila per un solo target. Vedi [Compila per un'altra CPU](cross.md).
 
 ## Scegli l'ottimizzazione
 
-`optimize` accetta `speed` (il predefinito), `size` o `debug`:
+`optimize` accetta `speed` (il default), `size` o `debug`:
 
 ```toml
 [build]
@@ -77,5 +77,5 @@ Luna rifiuta un file con una chiave sconosciuta o un valore sbagliato prima che 
 
 ## Vedi anche
 
-- [Luna.toml](../reference/toml.md): ogni tabella e chiave, con il suo tipo e il suo predefinito.
-- [Il comando luna](../reference/cli.md): le opzioni che sostituiscono queste impostazioni.
+- [Luna.toml](../reference/toml.md): ogni tabella e chiave, con il suo tipo e il suo default.
+- [Il comando luna](../reference/cli.md): i flag che sostituiscono queste impostazioni.

@@ -5,7 +5,7 @@ order: 10
 
 # Una ordre per a tasques pendents
 
-Al final tindràs una ordre `todo`. Afegeix, llista i completa tasques, i les guarda a `todos.json` a la carpeta on l'executes. També tindràs una prova per al codi d'emmagatzematge i un binari a `dist/`.
+Al final tindràs una ordre `todo`. Afegeix, llista i completa tasques, i les guarda a `todos.json` al directori on l'executes. També tindràs una prova per al codi d'emmagatzematge i un binari a `dist/`.
 
 L'ordre fa servir [`@std.cli`] per als seus subordres, [`@std.fs`] per llegir i escriure el fitxer, i [`@std.json`] per al format del fitxer.
 
@@ -30,7 +30,7 @@ local json = require("@std.json")
 
 local store = {}
 
---- The todos in `path`: a list of tables with `text` and `done`. A missing file is an empty list.
+--- Les tasques de `path`: una llista de taules amb `text` i `done`. Un fitxer que falta és una llista buida.
 ---@param path string
 ---@return table? items
 ---@return string? err
@@ -45,7 +45,7 @@ function store.load(path)
   return items
 end
 
---- Writes the todos to `path`, replacing the file.
+--- Escriu les tasques a `path`, substituint el fitxer.
 ---@param path string
 ---@param items table
 ---@return true? ok
@@ -61,7 +61,7 @@ return store
 
 ## Escriu les ordres
 
-L'ordre va a `src/main.lua`. [`@std.cli`] construeix les ordres a partir d'una línia d'ús, una descripció i una funció. `<text>` és un argument obligatori. `<number:int>` és un argument que ha de ser un nombre enter.
+L'ordre va a `src/main.lua`. [`@std.cli`] crea les ordres a partir d'una línia d'ús, una descripció i una funció. `<text>` és un argument obligatori. `<number:int>` és un argument que ha de ser un nombre enter.
 
 ```lua no-run
 -- src/main.lua
@@ -130,11 +130,11 @@ done: buy milk
 todo done: there is no todo number 9
 ```
 
-La segona ordre surt amb el codi 1. El fitxer `todos.json` apareix a la carpeta on executes l'ordre.
+La segona ordre surt amb el codi 1. El fitxer `todos.json` apareix al directori on executes l'ordre.
 
 ## Prova l'emmagatzematge
 
-La prova de `tests/store_test.lua` fa servir una carpeta temporal per a cada prova, de manera que mai no toca el teu `todos.json`. Els seus ganxos creen la carpeta, i després l'eliminen.
+La prova de `tests/store_test.lua` fa servir un directori temporal per a cada prova, de manera que mai no toca el teu `todos.json`. Els seus hooks creen el directori, i després l'eliminen.
 
 ```lua no-run
 -- tests/store_test.lua
@@ -193,7 +193,7 @@ built dist/todo (linux/amd64, speed) 925 KB in 3.2 s
   lua: src/main.lua + 1 module · @std: cli, cli.internal.locales, color, env, fmt, fs, i18n, i18n.internal.plural, int64, json, path, signal, text, time, toml, tty, utf8
 ```
 
-La segona línia llista els mòduls que inclou el binari. Només hi són els mòduls de `@std` que requereix el programa. Executa el binari des de qualsevol carpeta que hagi de contenir `todos.json`:
+La segona línia llista els mòduls que inclou el binari. Només hi són els mòduls de `@std` que requereix el programa. Executa el binari des de qualsevol directori que hagi de contenir `todos.json`:
 
 ```sh
 ./dist/todo add "ship the binary"

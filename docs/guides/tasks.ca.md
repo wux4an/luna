@@ -5,7 +5,7 @@ order: 180
 
 # Executa coses al mateix temps
 
-[`@std.async`] executa funcions com a tasques. Una tasca s'executa mentre el codi que la va iniciar espera, així que un programa pot esperar diverses crides de xarxa o temporitzadors alhora. Esperar és explícit: una crida com [`async.sleep`] o `task:wait` deixa que les altres tasques s'executin. Aquesta guia inicia una tasca, executa diverses funcions juntes, fixa un temps límit i passa valors entre tasques.
+[`@std.async`] executa funcions com a tasques. Una tasca s'executa mentre el codi que la va iniciar espera, així que un programa pot esperar diverses crides de xarxa o temporitzadors alhora. Esperar és explícit: una crida com [`async.sleep`] o `task:wait` deixa que les altres tasques s'executin. Aquesta guia inicia una tasca, executa diverses funcions juntes, fixa un límit de temps i passa valors entre tasques.
 
 ## Inicia una tasca i espera-la
 
@@ -24,7 +24,7 @@ task:wait() --> 42
 
 ## Executa diverses funcions juntes
 
-[`async.all`] executa les seves funcions al mateix temps, i retorna els seus resultats en l'ordre de les funcions. Si una d'elles genera un error, les altres es cancel·len i l'error es genera:
+[`async.all`] executa les seves funcions al mateix temps, i retorna els seus resultats en l'ordre de les funcions. Si una d'elles llança un error, les altres es cancel·len i l'error es llança:
 
 ```lua
 local async = require("@std.async")
@@ -37,9 +37,9 @@ a --> "first"
 b --> "second"
 ```
 
-[`async.settle`] també espera totes, però mai no genera errors. Dona un resultat per a cada funció, així el programa pot decidir què fer amb els fracassos.
+[`async.settle`] també espera totes, però mai no llança errors. Dona un resultat per a cada funció, així el programa pot decidir què fer amb els fracassos.
 
-## Fixa un temps límit
+## Fixa un límit de temps
 
 [`async.timeout`] executa una funció amb un límit en segons. Quan el límit passa primer, retorna `nil`, un missatge i el codi `timeout`. Tot el que la funció ha iniciat es cancel·la:
 
@@ -95,7 +95,7 @@ end)
 ## Què pot sortir malament
 
 - `cannot wait inside a for iterator` (`E0220`): una tasca espera dins de l'iterador d'un `for` genèric. Lua 5.1 no pot pausar-hi. Crida l'iterador a mà, en un bucle `while`.
-- Una tasca que genera un error i que ningú espera imprimeix el seu error a stderr. Espera les tasques que importen.
+- Una tasca que llança un error i que ningú espera imprimeix el seu error a stderr. Espera les tasques que importen.
 - Una tasca que no acaba mai manté el programa en execució. Dona-li un [`async.timeout`] o una manera d'aturar-la.
 
 ## Vegeu també

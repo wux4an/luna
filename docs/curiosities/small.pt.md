@@ -41,7 +41,7 @@ O código é a máquina virtual do Lua e as funções em C que ela chama: format
 Quatro escolhas mantêm o binário pequeno:
 
 - **Ligação estática.** O binário contém a sua biblioteca C. Ele não precisa de carregador dinâmico nem de biblioteca compartilhada, então o arquivo ELF não tem entrada de interpretador. Você pode verificar com `luna readelf -l dist/hello`, que não lista nenhum cabeçalho `INTERP`.
-- **Bytecode.** O programa é compilado antes da construção, e o binário guarda apenas o bytecode, e não um analisador.
+- **Bytecode.** O programa é compilado antes da compilação, e o binário guarda apenas o bytecode, e não um analisador.
 - **Apenas os módulos padrão que o programa requer.** Um programa sem nenhum `require` de módulo padrão não recebe nenhum deles.
 - **Otimização de tamanho sob demanda.** `-O size` deixa o código menor, ao custo de alguma velocidade.
 

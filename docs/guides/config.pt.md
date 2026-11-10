@@ -41,7 +41,7 @@ built dist/greeter-linux-arm64 (linux/arm64, speed) 270 KB in 0.2 s
   lua: src/main.lua + 1 module
 ```
 
-As opções de `luna build` substituem estas configurações. Por exemplo, `luna build -t linux/rv64` compila para um só alvo. Veja [Compile para outra CPU](cross.md).
+As flags de `luna build` substituem estas configurações. Por exemplo, `luna build -t linux/rv64` compila para um só alvo. Veja [Compile para outra CPU](cross.md).
 
 ## Escolha a otimização
 
@@ -78,4 +78,4 @@ O luna rejeita um arquivo com uma chave desconhecida ou um valor errado antes de
 ## Veja também
 
 - [Luna.toml](../reference/toml.md): cada tabela e chave, com o seu tipo e o seu padrão.
-- [O comando luna](../reference/cli.md): as opções que substituem estas configurações.
+- [O comando luna](../reference/cli.md): as flags que substituem estas configurações.

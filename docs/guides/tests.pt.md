@@ -126,7 +126,7 @@ tests/features_test.lua (0.12 s)
 luna test -j 4 --timeout 10
 ```
 
-Sem essas opções, o luna usa as configurações `[test]` do `Luna.toml`. Os padrões são um arquivo por núcleo e 60 segundos. Veja [Luna.toml](../reference/toml.md).
+Sem essas flags, o luna usa as configurações `[test]` do `Luna.toml`. Os padrões são um arquivo por núcleo e 60 segundos. Veja [Luna.toml](../reference/toml.md).
 
 ## Comparar um valor com um snapshot
 

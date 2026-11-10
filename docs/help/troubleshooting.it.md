@@ -180,7 +180,7 @@ Causa: `luna fmt --check` confronta ogni file con il suo testo formattato. Indic
 
 Soluzione: esegui `luna fmt` senza `--check`, che scrive il testo formattato. Poi esegui di nuovo `luna fmt --check`.
 
-## Errore a tempo di esecuzione con un traceback
+## Errore a runtime con un traceback
 
 Uno script che fallisce stampa l'errore con il suo codice, poi un traceback. Il traceback elenca le righe in esecuzione, con l'ultima per prima. Vedi [Codici di errore e di lint](../reference/codes.md) per il codice.
 

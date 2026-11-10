@@ -44,13 +44,13 @@ Un niveau est `allow`, `warn` ou `deny`. `deny` fait du lint une erreur. Changez
 
 ## Les erreurs arrêtent une construction
 
-`luna build` refuse un programme qui a un lint de niveau erreur. Il nomme le lint et le code, et il ne construit rien :
+`luna build` refuse un programme qui a un lint de niveau erreur. Il nomme le lint et le code, et il ne compile rien :
 
 ```text
 error[E0412]: 1 lint error(s) in the program: fix them, or build with --no-lint
 ```
 
-L'option `--no-lint` construit quand même le programme. Ne l'utilisez que si vous savez que le lint ne s'applique pas.
+L'option `--no-lint` compile quand même le programme. Ne l'utilisez que si vous savez que le lint ne s'applique pas.
 
 ## Pourquoi des codes
 

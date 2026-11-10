@@ -5,11 +5,11 @@ order: 140
 
 # Scrivi un'app da riga di comando
 
-[`@std.cli`] costruisce un programma da riga di comando partendo da una riga di utilizzo e da alcune opzioni. Scrive l'aiuto, controlla gli argomenti e segnala un errore di utilizzo con codice di uscita `2`. Questa guida parte da un solo comando, aggiunge sottocomandi e poi legge le opzioni con una funzione.
+[`@std.cli`] costruisce un programma da riga di comando partendo da una riga di utilizzo e da alcuni flag. Scrive l'aiuto, controlla gli argomenti e segnala un errore di utilizzo con codice di uscita `2`. Questa guida parte da un solo comando, aggiunge sottocomandi e poi legge le opzioni con una funzione.
 
 ## Scrivi un programma con un solo comando
 
-[`cli.run`] esegue un programma che fa una cosa sola. La sua riga di utilizzo indica gli argomenti, e ogni opzione è un valore che la funzione legge da `ctx.flags`:
+[`cli.run`] esegue un programma che fa una cosa sola. La sua riga di utilizzo indica gli argomenti, e ogni flag è un valore che la funzione legge da `ctx.flags`:
 
 ```lua no-run
 local cli = require("@std.cli")
@@ -37,7 +37,7 @@ Options:
   -h, --help  show this help
 ```
 
-Passa gli argomenti e le opzioni dopo il nome dello script:
+Passa gli argomenti e i flag dopo il nome dello script:
 
 ```sh
 luna run greet.lua Ada --loud
@@ -91,7 +91,7 @@ Options:
   -V, --version  show the version
 ```
 
-Un comando viene eseguito con i suoi argomenti. L'opzione `-t` si può ripetere, e ogni valore finisce nella lista `ctx.flags.tag`:
+Un comando viene eseguito con i suoi argomenti. Il flag `-t` si può ripetere, e ogni valore finisce nella lista `ctx.flags.tag`:
 
 ```sh
 luna run notes.lua add "buy milk" -t home -t shop
@@ -103,7 +103,7 @@ added "buy milk" with 2 tag(s)
 
 ## Leggi gli argomenti senza un programma
 
-[`cli.parse`] legge una lista di argomenti e restituisce le opzioni e gli argomenti. Non stampa l'aiuto e non termina il programma. Usalo quando il programma deve gestire gli errori da sé. Il risultato è `nil` e un errore quando un argomento è sbagliato:
+[`cli.parse`] legge una lista di argomenti e restituisce i flag e gli argomenti. Non stampa l'aiuto e non termina il programma. Usalo quando il programma deve gestire gli errori da sé. Il risultato è `nil` e un errore quando un argomento è sbagliato:
 
 ```lua
 local cli = require("@std.cli")
@@ -136,7 +136,7 @@ greet: missing argument <name>
 Run 'greet --help' for usage.
 ```
 
-Un'opzione che il programma non conosce dà lo stesso codice di uscita:
+Un flag che il programma non conosce dà lo stesso codice di uscita:
 
 ```text
 greet: unknown flag --quite

@@ -14,16 +14,16 @@ Fiecare ghid răspunde la o singură întrebare. Găsește scopul pe care îl ai
 - [Măsoară codul](bench.md): măsoară cât durează o funcție.
 - [Configurează linterul](lint.md): găsește problemele, schimbă nivelurile lor și repară ce poate fi reparat.
 - [Formatează codul](format.md): păstrează același aspect al codului în fiecare fișier.
-- [Documentează codul](document.md): scrie comentarii de documentare și construiește site-ul.
+- [Documentează codul](document.md): scrie comentarii de documentare și generează site-ul.
 - [Configurează un proiect](config.md): setează intrarea, ieșirea, țintele și testele în `Luna.toml`.
 - [Rulează sarcinile unui proiect](project-tasks.md): dă nume lucrărilor în `Luna.toml` și rulează-le cu `luna task`.
 
-## Construire
+## Compilare
 
-- [Construiește pentru alt CPU](cross.md): fă un binar pentru o altă țintă.
+- [Compilează pentru alt CPU](cross.md): fă un binar pentru o altă țintă.
 - [Fă un binar mai mic](size.md): alege optimizarea și păstrează binarul mic.
 - [Livrează fișiere în interiorul binarului](embed.md): include în binar fișierele pe care le citește programul.
-- [Compilează C cu luna cc](native.md): construiește programe C cu compilatorul din luna.
+- [Compilează C cu luna cc](native.md): compilează programe C cu compilatorul din luna.
 - [Rulează cod înainte de compilare](build-script.md): generează module, compilează C și descarcă surse cu `build.lua`.
 
 ## Programe

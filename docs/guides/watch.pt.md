@@ -62,5 +62,5 @@ Adicione `--clear` do mesmo jeito: `luna test --watch --clear`.
 
 ## Veja também
 
-- [Organizar e filtrar testes](tests.md): as opções de `luna test`.
+- [Organizar e filtrar testes](tests.md): as flags de `luna test`.
 - [Ler, escrever e vigiar arquivos](files.md): vigiar um diretório a partir do seu próprio código.

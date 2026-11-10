@@ -5,7 +5,7 @@ order: 200
 
 # Analizează text
 
-Luna are patru unelte pentru potrivirea textului, și fiecare se potrivește altei sarcini. Funcțiile de șir din Lua potrivesc tipare simple. [`@std.pattern`] potrivește globuri de nume de fișiere. [`@std.regex`] rulează expresii regulate cu PCRE2. [`@std.peg`] construiește parsere din reguli. Pentru date într-un format cunoscut, [`@std.csv`] și [`@std.markdown`] analizează documente întregi. Acest ghid arată fiecare dintre ele cu un exemplu scurt.
+Luna are patru unelte pentru potrivirea textului, și fiecare se potrivește altei sarcini. Funcțiile de șir din Lua potrivesc tipare simple. [`@std.pattern`] potrivește globuri de nume de fișiere. [`@std.regex`] rulează expresii regulate cu PCRE2. [`@std.peg`] compilează parsere din reguli. Pentru date într-un format cunoscut, [`@std.csv`] și [`@std.markdown`] analizează documente întregi. Acest ghid arată fiecare dintre ele cu un exemplu scurt.
 
 ## Potrivește tipare simple cu funcții de șir
 
@@ -61,7 +61,7 @@ result --> "a1 b2 c3"
 count --> 3
 ```
 
-## Construiește un parser din reguli
+## Compilează un parser din reguli
 
 [`@std.peg`] este LPeg, o bibliotecă de expresii de parsare. O regulă este o valoare, iar regulile se combină cu `*` (în secvență), `+` (ca alegere) și `^` (ca repetiție). `peg.C` capturează textul pe care îl potrivește o regulă:
 

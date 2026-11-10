@@ -26,7 +26,7 @@ Numele *punct fix* vine din matematică. Un compilator este într-un punct fix c
 
 ## De ce contează verificarea
 
-Dacă compilatorul ar avea o eroare care schimbă propriul rezultat, generațiile 2 și 3 ar diferi, iar verificarea ar prinde-o. Când se potrivesc, lanțul arată două lucruri. Luna se poate construi singură fără nimic din afară, iar rezultatul ei depinde doar de surse și de steaguri.
+Dacă compilatorul ar avea o eroare care schimbă propriul rezultat, generațiile 2 și 3 ar diferi, iar verificarea ar prinde-o. Când se potrivesc, lanțul arată două lucruri. Luna se poate construi singură fără nimic din afară, iar rezultatul ei depinde doar de surse și de opțiuni.
 
 ## Alternativa
 

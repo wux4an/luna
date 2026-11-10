@@ -13,7 +13,7 @@ Aquests fets són petits, i cadascun és cert per a luna avui. Són aquí perqu�
 
 ## Noms de les eines
 
-Un enllaç simbòlic anomenat `cc`, `c++`, `ar`, `ranlib`, `objcopy`, `strip`, `nm` o `readelf` fa que luna actuï com aquella eina. L'enllaç n'hi ha prou. Luna troba els seus propis fitxers a partir de la seva ubicació real, de manera que l'enllaç pot viure en qualsevol carpeta:
+Un enllaç simbòlic anomenat `cc`, `c++`, `ar`, `ranlib`, `objcopy`, `strip`, `nm` o `readelf` fa que luna actuï com aquella eina. L'enllaç n'hi ha prou. Luna troba els seus propis fitxers a partir de la seva ubicació real, de manera que l'enllaç pot viure en qualsevol directori:
 
 ```sh
 ln -s "$PWD/luna" ~/.local/bin/cc

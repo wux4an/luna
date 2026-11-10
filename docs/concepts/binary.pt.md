@@ -24,12 +24,12 @@ A alternativa é o desenho usual, em que um driver de compilação chama o `cc`,
 
 ## O custo
 
-O executável é grande. Você o constrói uma vez, a partir do código-fonte, com o xmake e o Docker. Depois disso, ele não precisa de mais nada para rodar: mantenha-o junto com o diretório `lib/` e ele funciona. A primeira compilação de um programa para um alvo pode levar minutos, porque o luna compila cada módulo padrão que o programa usa para esse alvo. As compilações seguintes reaproveitam o cache.
+O executável é grande. Você o compila uma vez, a partir do código-fonte, com o xmake e o Docker. Depois disso, ele não precisa de mais nada para rodar: mantenha-o junto com o diretório `lib/` e ele funciona. A primeira compilação de um programa para um alvo pode levar minutos, porque o luna compila cada módulo padrão que o programa usa para esse alvo. As compilações seguintes reaproveitam o cache.
 
 ## As partes do binário
 
 - **A VM e os comandos.** O comando `luna` é um programa em Lua construído sobre `@std.cli`, então a ajuda e os erros seguem a biblioteca padrão.
-- **O compilador.** `luna cc` e `luna c++` aceitam as opções do Clang. `luna ar`, `ranlib`, `nm`, `objcopy`, `strip` e `readelf` são as ferramentas do LLVM, com os mesmos argumentos.
-- **Os dados.** Os pacotes de alvo, com a biblioteca C e os cabeçalhos de cada alvo, são arquivos ao lado do executável, em `lib/luna/`. O luna os encontra a partir da própria localização, então um link simbólico para `luna` também funciona.
+- **O compilador.** `luna cc` e `luna c++` aceitam as flags do Clang. `luna ar`, `ranlib`, `nm`, `objcopy`, `strip` e `readelf` são as ferramentas do LLVM, com os mesmos argumentos.
+- **Os dados.** Os bundles de alvo, com a biblioteca C e os cabeçalhos de cada alvo, são arquivos ao lado do executável, em `lib/luna/`. O luna os encontra a partir da própria localização, então um link simbólico para `luna` também funciona.
 
 Veja também: [Executar e compilar](runtime.md), sobre como o seu programa vira um binário, e [Um compilador de C por dentro](../curiosities/compiler.md), sobre o compilador.

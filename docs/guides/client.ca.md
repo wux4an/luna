@@ -56,7 +56,7 @@ print(res.url)
 
 ## Guarda la configuració en un client
 
-`client.new` retorna un client amb una URL base, capçaleres i un temps límit. Cada crida pren un camí relatiu a la URL base. Tanca el client quan ja no el necessitis:
+`client.new` retorna un client amb una URL base, capçaleres i un límit de temps. Cada crida pren un camí relatiu a la URL base. Tanca el client quan ja no el necessitis:
 
 ```lua no-run
 local client = require("@std.http.client")

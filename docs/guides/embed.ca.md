@@ -42,7 +42,7 @@ print(site:exists("static/missing.html"))
 luna build app.lua -o app
 ```
 
-Els arguments de `embed` han de ser cadenes literals. Un camí que es construeix en executar, com `embed.file(dir .. "/x.sql")`, no el troba `luna build`, i el binari falla quan s'executa la crida.
+Els arguments de `embed` han de ser cadenes literals. Un camí que es crea en executar, com `embed.file(dir .. "/x.sql")`, no el troba `luna build`, i el binari falla quan s'executa la crida.
 
 ## Què pot sortir malament
 

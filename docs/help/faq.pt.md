@@ -19,7 +19,7 @@ Não. O luna contém Clang, LLVM e LLD. Ele nunca executa uma ferramenta do seu 
 
 ## Posso baixar uma versão publicada?
 
-Ainda não. O luna não tem versões pré-compiladas. Construa-o a partir do código-fonte com o xmake e o Docker, como descreve o README do repositório.
+Ainda não. O luna não tem versões pré-compiladas. Compile-o a partir do código-fonte com o xmake e o Docker, como descreve o README do repositório.
 
 ## Para quais sistemas o luna pode gerar binários?
 
@@ -31,7 +31,7 @@ Um programa que chama `print` tem 271,672 bytes com o `-O speed` padrão, cerca 
 
 ## O luna é estável?
 
-Não. O luna está em pré-alpha. Comandos, opções e saídas podem mudar de uma versão para outra. Os recursos que o README marca como prontos funcionam e têm testes.
+Não. O luna está em pré-alpha. Comandos, flags e saídas podem mudar de uma versão para outra. Os recursos que o README marca como prontos funcionam e têm testes.
 
 ## O luna executa o meu código Lua 5.1?
 

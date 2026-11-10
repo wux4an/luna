@@ -5,7 +5,7 @@ order: 60
 
 # Documenta el codi
 
-`luna doc` construeix un lloc de documentació a partir dels comentaris del teu codi Lua. Un comentari sobre una funció documenta aquella funció, i cada exemple d'un comentari s'executa com una prova. Aquesta guia mostra com escriure els comentaris, com revisar els exemples i com publicar el lloc.
+`luna doc` compila un lloc de documentació a partir dels comentaris del teu codi Lua. Un comentari sobre una funció documenta aquella funció, i cada exemple d'un comentari s'executa com una prova. Aquesta guia mostra com escriure els comentaris, com revisar els exemples i com publicar el lloc.
 
 ## Escriu un comentari de documentació
 
@@ -14,7 +14,7 @@ Un comentari de documentació comença amb `---` i es posa just sobre la funció
 ```lua no-run
 local greet = {}
 
---- A greeting for `name`.
+--- Una salutació per a `name`.
 ---
 --- ```lua
 --- greet.hello("Luna")  --> "Hello, Luna!"
@@ -105,7 +105,7 @@ total   1/4  25%    1/1 100%
 
 Els lints de `doc` també revisen els comentaris. Per exemple, `broken-doc-link` informa d'un enllaç a un nom que no existeix. Vegeu [Codis d'error i de lint](../reference/codes.md).
 
-## Construeix el lloc
+## Compila el lloc
 
 Executa `luna doc` sense un nom. Escriu el lloc a `dist/doc`, que és el `output` de `[doc]`:
 
@@ -117,9 +117,9 @@ luna doc
 luna doc: 32 page(s) in dist/doc
 ```
 
-Obre `dist/doc/index.html` en un navegador. El lloc és una carpeta de fitxers estàtics. Copia la carpeta a qualsevol servidor web per publicar-la.
+Obre `dist/doc/index.html` en un navegador. El lloc és un directori de fitxers estàtics. Copia el directori a qualsevol servidor web per publicar-la.
 
-Per veure els canvis mentre edites, executa `luna doc --serve`. Serveix el lloc a `localhost`, el reconstrueix a cada canvi i recarrega el navegador.
+Per veure els canvis mentre edites, executa `luna doc --serve`. Serveix el lloc a `localhost`, el recompila a cada canvi i recarrega el navegador.
 
 ## Afegeix guies
 
@@ -149,7 +149,7 @@ docs/
 
 Els idiomes són els valors que accepta `language` a `[doc]`: `en`, `es`, `pt`, `fr`, `it`, `ro` i `ca`. Un nom com `v1.2.md` és una guia normal, perquè `2` no és un idioma.
 
-`luna doc` construeix el lloc una vegada per cada idioma que troba. L'idioma de les guies (`language`, `en` per defecte) és a l'arrel del lloc. Cada altre idioma és en un directori propi: `es/index.html`, `es/guide.start.hello.html`, `es/std.fs.html`. En cada idioma:
+`luna doc` compila el lloc una vegada per cada idioma que troba. L'idioma de les guies (`language`, `en` per defecte) és a l'arrel del lloc. Cada altre idioma és en un directori propi: `es/index.html`, `es/guide.start.hello.html`, `es/std.fs.html`. En cada idioma:
 
 - El text del lloc (Search, Parameters, Returns) és en aquell idioma.
 - Una guia és la seva traducció quan n'hi ha una. Si no, és l'original, amb una nota que diu que encara no està traduïda.
@@ -183,7 +183,7 @@ background = "#282a36"
 keyword = "#bd93f9"
 ```
 
-Construeix el lloc de nou per veure'ls. Cada nom que accepta el tema és a [`[doc.theme]`](../reference/toml.md#doctheme).
+Compila el lloc de nou per veure'ls. Cada nom que accepta el tema és a [`[doc.theme]`](../reference/toml.md#doctheme).
 
 ## Què pot sortir malament
 

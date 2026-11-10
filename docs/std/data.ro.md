@@ -5,7 +5,7 @@ order: 40
 
 # Tabele și iterare
 
-Aceste module lucrează cu valorile pe care le ține un program: tabele, secvențe, iteratori, numere și identificatori.
+Aceste module lucrează cu valorile pe care le ține un program: tabele, liste, iteratori, numere și identificatori.
 
 | Modul | Pentru ce este |
 |---|---|

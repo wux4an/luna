@@ -5,7 +5,7 @@ order: 80
 
 # Rulează sarcinile unui proiect
 
-Un proiect repetă unele lucrări: generarea unui fișier, verificarea tuturor lucrurilor înainte de un commit, construirea versiunii finale. Dă fiecărei lucrări un nume în `Luna.toml` și rulează-o cu `luna task <nume>`. Luna rulează sarcinile una câte una, fără shell, la fel pe orice sistem. Acest ghid arată cum declari sarcini, cum le legi între ele, cum le dai argumente și cum citești un eșec.
+Un proiect repetă unele lucrări: generarea unui fișier, verificarea tuturor lucrurilor înainte de un commit, compilarea versiunii finale. Dă fiecărei lucrări un nume în `Luna.toml` și rulează-o cu `luna task <nume>`. Luna rulează sarcinile una câte una, fără shell, la fel pe orice sistem. Acest ghid arată cum declari sarcini, cum le legi între ele, cum le dai argumente și cum citești un eșec.
 
 ## Declară o sarcină
 
@@ -137,7 +137,7 @@ O sarcină omorâtă de un semnal încheie rularea cu `128` plus numărul semnal
 | `E1005` | O sarcină are și `script`, și `luna`. |
 | `E1006` | O sarcină nu are nimic de rulat și niciun `depends`. |
 | `E1007` | O sarcină a eșuat. |
-| `E1008` | Un nume nu respectă modelul. |
+| `E1008` | Un nume nu respectă tiparul. |
 
 Luna verifică tot tabelul `[tasks]` când încarcă `Luna.toml`, pentru orice comandă. O greșeală de scriere în `depends` sau un cerc este o eroare înainte să ruleze vreo sarcină. O sarcină anterioară poate crea un fișier de `script`, deci un fișier lipsă este o eroare doar când sarcina lui urmează să ruleze.
 

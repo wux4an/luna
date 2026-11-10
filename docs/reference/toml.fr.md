@@ -47,9 +47,9 @@ Réglages de `luna build` en mode projet. Les options de `luna build` les rempla
 | `entry` | chemin ou `false` | `src/main.lua` | Le script d'entrée du programme. `false` signifie qu'il n'y a pas de programme : seul le script de compilation s'exécute. |
 | `output` | chemin | `dist` | Le dossier des binaires. |
 | `optimize` | `speed`, `size` ou `debug` | `speed` | Ce que le binaire optimise. Voir [Cibles et modes d'optimisation](targets.md). |
-| `targets` | tableau de chaînes | `[]` | Les cibles pour lesquelles compiler, comme `"linux/arm64"`. Une liste vide désigne cette machine. |
+| `targets` | liste de chaînes | `[]` | Les cibles pour lesquelles compiler, comme `"linux/arm64"`. Une liste vide désigne cette machine. |
 | `script` | chemin ou `false` | `build.lua` | Le script de compilation, exécuté avant la compilation. `false` n'en exécute aucun. Voir [Exécuter du code avant la compilation](../guides/build-script.md). |
-| `allow` | tableau de chaînes | `[]` | Permissions que le script a sans demander : `net`, `run:<nom>`, `env:<NOM>` et `read:<chemin>`. |
+| `allow` | liste de chaînes | `[]` | Permissions que le script a sans demander : `net`, `run:<nom>`, `env:<NOM>` et `read:<chemin>`. |
 
 Un chemin est relatif au projet et ne peut pas contenir de composants `.` ou `..`.
 
@@ -59,7 +59,7 @@ Réglages de `luna test`.
 
 | Clé | Type | Par défaut | Signification |
 |---|---|---|---|
-| `paths` | tableau de chemins | `["tests", "src"]` | Où `luna test` cherche les fichiers de test. |
+| `paths` | liste de chemins | `["tests", "src"]` | Où `luna test` cherche les fichiers de test. |
 | `timeout` | nombre entier de secondes | `60` | La limite de temps de chaque fichier de test. `0` signifie sans limite. |
 | `jobs` | nombre entier | `0` | Les fichiers de test qui tournent en même temps. `0` signifie un par cœur. |
 
@@ -71,8 +71,8 @@ Les travaux du projet, lancés par `luna task`. Chaque tâche est une table nomm
 |---|---|---|---|
 | `desc` | chaîne | aucun | Une ligne que `luna task` montre dans sa liste. |
 | `script` | chemin | aucun | Un fichier Lua, lancé comme `luna run <fichier>` depuis la racine du projet. |
-| `luna` | tableau de chaînes | aucun | Les arguments de luna lui-même : `["test", "--filter", "fs"]` lance `luna test --filter fs`. Il ne peut pas être vide. |
-| `depends` | tableau de noms | aucun | Les tâches qui s'exécutent avant celle-ci, dans l'ordre écrit. |
+| `luna` | liste de chaînes | aucun | Les arguments de luna lui-même : `["test", "--filter", "fs"]` lance `luna test --filter fs`. Il ne peut pas être vide. |
+| `depends` | liste de noms | aucun | Les tâches qui s'exécutent avant celle-ci, dans l'ordre écrit. |
 | `env` | table de chaînes | aucun | Des variables ajoutées à l'environnement de la tâche. |
 
 ```toml
@@ -97,8 +97,8 @@ Réglages de `luna lint`, et des contrôles que `luna build`, `luna run` et `lun
 | Clé | Type | Par défaut | Signification |
 |---|---|---|---|
 | `enabled` | booléen | `true` | `false` désactive les contrôles que `luna build`, `luna run` et `luna test` font. `luna lint` tourne toujours. |
-| `exclude` | tableau de chaînes | `[]` | Motifs glob des fichiers que le linter ignore. |
-| `globals` | tableau de chaînes | `[]` | Noms globaux définis, par exemple `"love"`. |
+| `exclude` | liste de chaînes | `[]` | Motifs glob des fichiers que le linter ignore. |
+| `globals` | liste de chaînes | `[]` | Noms globaux définis, par exemple `"love"`. |
 | `levels` | table | `{}` | Le niveau de chaque lint, par code, par nom ou par groupe. Voir ci-dessous. |
 
 Les niveaux sont `"allow"`, `"warn"` ou `"deny"`. Un groupe est l'un de `correctness`, `suspicious`, `style`, `complexity`, `perf`, `pedantic`, `annotations` et `doc`. Un code ou un nom désigne un seul lint, par exemple `L3005` ou `redundant-return` :
@@ -113,7 +113,7 @@ La ligne de commande change ces niveaux pour une seule exécution : `-W`, `-A` e
 
 ## `[fmt]`
 
-Réglages de `luna fmt`. Chaque clé est une option du formateur, avec son nom. La valeur par défaut est le style de luna : deux espaces, des lignes de 120 colonnes et des guillemets doubles. `exclude` est un tableau de motifs glob des fichiers que `luna fmt` ignore. `sort_requires` (`true` ou `false`, par défaut `true`) trie le bloc du début de `local x = require("module")` par module.
+Réglages de `luna fmt`. Chaque clé est une option du formateur, avec son nom. La valeur par défaut est le style de luna : deux espaces, des lignes de 120 colonnes et des guillemets doubles. `exclude` est une liste de motifs glob des fichiers que `luna fmt` ignore. `sort_requires` (`true` ou `false`, par défaut `true`) trie le bloc du début de `local x = require("module")` par module.
 
 | Option | Valeurs | Par défaut |
 |---|---|---|
@@ -180,7 +180,7 @@ Voir [Formater votre code](../guides/format.md) pour savoir comment les options 
 
 ## `[doc]`
 
-Réglages de `luna doc` : le site qu'il construit et l'endroit où ses noms renvoient.
+Réglages de `luna doc` : le site qu'il compile et l'endroit où ses noms renvoient.
 
 | Clé | Type | Par défaut | Signification |
 |---|---|---|---|
@@ -195,11 +195,11 @@ Réglages de `luna doc` : le site qu'il construit et l'endroit où ses noms renv
 | `guides` | chemin | `docs` | Le dossier des pages de guides. |
 | `source` | chaîne | aucun | Une URL avec `{path}` et `{line}` pour les liens « source ». |
 | `std_url` | chaîne | aucun | Où les noms de @std renvoient. |
-| `language` | `en`, `es`, `pt`, `fr`, `it`, `ro` ou `ca` | `en` | La langue de l'interface du site et des guides. Les traductions des guides (`name.es.md`) se construisent sous `es/` : voir [Traduire les guides](../guides/document.md#traduire-les-guides). |
-| `exclude` | tableau de chaînes | `[]` | Modules que le site laisse de côté. |
+| `language` | `en`, `es`, `pt`, `fr`, `it`, `ro` ou `ca` | `en` | La langue de l'interface du site et des guides. Les traductions des guides (`name.es.md`) se compilent sous `es/` : voir [Traduire les guides](../guides/document.md#traduire-les-guides). |
+| `exclude` | liste de chaînes | `[]` | Modules que le site laisse de côté. |
 | `private` | booléen | `false` | `true` documente aussi les éléments privés. |
 | `links` | table d'URL | `{}` | Les sites d'autres projets, par nom : `links = { penlight = "https://example.com/penlight/" }`. |
-| `examples` | tableau de chemins | `["examples", "tests"]` | Où `luna doc` trouve les appels de chaque fonction. |
+| `examples` | liste de chemins | `["examples", "tests"]` | Où `luna doc` trouve les appels de chaque fonction. |
 
 Voir [Documenter votre code](../guides/document.md).
 

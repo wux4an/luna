@@ -5,7 +5,7 @@ order: 80
 
 # Alvos
 
-Um alvo é a plataforma em que um binário roda. Você o indica com `-t`, na forma `os/arch`: `linux/amd64`, `linux/arm64` ou `linux/rv64`. O luna traduz cada nome para o triple que o seu compilador usa. `amd64` significa `x86_64`, `arm64` significa `aarch64` e `rv64` significa `riscv64`. Um nome sem o sistema operacional, como `-t arm64`, significa Linux.
+Um alvo é o sistema e a CPU em que um binário roda. Você o indica com `-t`, na forma `os/arch`: `linux/amd64`, `linux/arm64` ou `linux/rv64`. O luna traduz cada nome para o triple que o seu compilador usa. `amd64` significa `x86_64`, `arm64` significa `aarch64` e `rv64` significa `riscv64`. Um nome sem o sistema operacional, como `-t arm64`, significa Linux.
 
 | Alvo | Triple | CPU |
 |---|---|---|
@@ -19,15 +19,15 @@ Windows, macOS e WebAssembly estão planejados. Indicar um deles agora falha com
 
 Cada alvo Linux usa o musl, uma pequena biblioteca C, e cada binário é estático. Um binário leva a sua própria biblioteca C, então não precisa de `libc.so` nem de um carregador dinâmico na máquina onde roda. A alternativa, ligar à biblioteca C do sistema, funciona apenas em máquinas com uma versão compatível. O luna escolheu binários estáticos para que um binário compilado uma vez rode em qualquer máquina Linux da mesma CPU.
 
-## Um pacote por alvo
+## Um bundle por alvo
 
-Um alvo precisa do seu pacote: a biblioteca C, os cabeçalhos e as bibliotecas de runtime para aquela CPU. O pacote de `x86_64` vem com a compilação padrão. Para os outros, compile o pacote uma vez. [Instale o luna](../start/install.md) lista os comandos.
+Um alvo precisa do seu bundle: a biblioteca C, os cabeçalhos e as bibliotecas de runtime para aquela CPU. O bundle de `x86_64` vem com a compilação padrão. Para os outros, compile o bundle uma vez. [Instale o luna](../start/install.md) lista os comandos.
 
 O luna aceita apenas alvos de 64 bits com ordem de bytes little-endian. O bytecode do Lua 5.1 depende do tamanho dos seus números e da ordem dos bytes, então os três alvos Linux são os que combinam.
 
 ## Binários reprodutíveis
 
-O luna gera os mesmos bytes para as mesmas fontes. Os nomes de arquivo dentro de um binário são relativos à raiz do projeto, e nenhum carimbo de data ou caminho de compilação entra nele. Compile uma cópia de um projeto em outra pasta e compare os dois binários:
+O luna gera os mesmos bytes para as mesmas fontes. Os nomes de arquivo dentro de um binário são relativos à raiz do projeto, e nenhum carimbo de data ou caminho de compilação entra nele. Compile uma cópia de um projeto em outro diretório e compare os dois binários:
 
 ```sh
 cp -r hello ../hello-copy
@@ -62,4 +62,4 @@ Com `-o`, você pode indicar apenas um alvo, porque um arquivo não pode conter 
 
 O mesmo projeto pequeno gera tamanhos diferentes para cada alvo. Medido aqui com o modo padrão `-O speed`, o projeto de [Seu primeiro projeto](../start/project.md) gera 266 KB para `linux/amd64`, 270 KB para `linux/arm64` e 221 KB para `linux/rv64`. Os modos `-O` mudam o tamanho em todos os alvos, como mostra [Executar e compilar](runtime.md).
 
-Veja também: [Instale o luna](../start/install.md), para os pacotes de alvo, e a [referência de alvos](../reference/targets.md), para a tabela dos modos `-O`.
+Veja também: [Instale o luna](../start/install.md), para os bundles de alvo, e a [referência de alvos](../reference/targets.md), para a tabela dos modos `-O`.

@@ -5,7 +5,7 @@ order: 20
 
 # Un raccourcisseur de liens
 
-À la fin, vous avez un serveur web. Il transforme une longue adresse en un court code, redirige `/code` vers la longue adresse et compte les visites. Ses tests tournent sans réseau. Vous le construisez aussi pour un serveur arm64.
+À la fin, vous avez un serveur web. Il transforme une longue adresse en un court code, redirige `/code` vers la longue adresse et compte les visites. Ses tests tournent sans réseau. Vous le compilez aussi pour un serveur arm64.
 
 Le serveur utilise [`@std.http`] pour ses routes et ses réponses, [`@std.sql`] pour la base de données et [`@std.random`] pour les codes. Vous n'écrivez aucun SQL.
 
@@ -25,7 +25,7 @@ La table des liens est une déclaration. [`@std.sql`] la crée dans la base de d
 -- src/links.lua
 local sql = require("@std.sql")
 
--- One row per short link. `code` is the part after the host: /abc123.
+-- Une ligne par lien court. `code` est la partie après l'hôte : /abc123.
 return sql.table("links", {
   id = sql.id(),
   code = sql.text{unique = true},
@@ -48,13 +48,13 @@ local server = require("@std.http.server")
 local random = require("@std.random")
 local links = require("links")
 
--- The characters of a code: no 0, 1 or l, which look like other characters.
+-- Les caractères d'un code : ni 0, ni 1, ni l, qui ressemblent à d'autres caractères.
 local ALPHABET = {}
 for c in ("abcdefghijkmnopqrstuvwxyz23456789"):gmatch(".") do
   ALPHABET[#ALPHABET + 1] = c
 end
 
--- A code of six characters from the system's random generator.
+-- Un code de six caractères issu du générateur aléatoire du système.
 local function new_code()
   local chars = {}
   for i = 1, 6 do
@@ -65,7 +65,7 @@ end
 
 local M = {}
 
--- The application over the database `db` (an open @std.sql connection).
+-- L'application au-dessus de la base `db` (une connexion @std.sql ouverte).
 function M.new(db)
   local app = server.app()
 
@@ -181,7 +181,7 @@ tests/app_test.lua (0.08 s)
 
 ## Lancer le serveur
 
-Construisez le programme pour cette machine, puis démarrez-le :
+Compilez le programme pour cette machine, puis démarrez-le :
 
 ```sh
 luna build
@@ -224,9 +224,9 @@ curl -s localhost:8080/links/6hz925
 
 Le serveur n'a pas de connexion. Toute personne qui atteint le port 8080 peut créer des liens. Placez-le donc derrière un proxy ou un pare-feu avant de le publier.
 
-## Construire pour un serveur arm64
+## Compiler pour un serveur arm64
 
-Construisez le même programme pour `linux/arm64`, et donnez au binaire son propre nom :
+Compilez le même programme pour `linux/arm64`, et donnez au binaire son propre nom :
 
 ```sh
 luna build -t linux/arm64 -o dist/shortener-arm64

@@ -9,10 +9,10 @@ Alla fine avrai un eseguibile `luna` e `luna --version` stamperà la sua version
 
 Ti servono due programmi sulla tua macchina:
 
-- **xmake**, lo strumento di build. Installalo da [xmake.io](https://xmake.io).
-- **Docker**. La build esegue un container Alpine Linux che compila il compilatore di luna.
+- **xmake**, lo strumento di compilazione. Installalo da [xmake.io](https://xmake.io).
+- **Docker**. La compilazione esegue un container Alpine Linux che compila il compilatore di luna.
 
-Non serve altro. La build non usa un compilatore del tuo sistema.
+Non serve altro. La compilazione non usa un compilatore del tuo sistema.
 
 1. Clona il repository ed entra nella directory.
 
@@ -27,7 +27,7 @@ Non serve altro. La build non usa un compilatore del tuo sistema.
    xmake
    ```
 
-   La prima build richiede molto tempo, perché compila LLVM e Clang dentro il container. Le build successive riutilizzano quel lavoro.
+   La prima compilazione richiede molto tempo, perché compila LLVM e Clang dentro il container. Le compilazioni successive riutilizzano quel lavoro.
 
 3. Controlla la versione.
 
@@ -57,14 +57,14 @@ Un link simbolico funziona, perché luna trova la directory del programma che es
 
 ## Target
 
-La build predefinita include il bundle solo per Linux x86_64. Per compilare programmi per un altro target Linux, compila anche il suo bundle:
+La compilazione di default include il bundle solo per Linux x86_64. Per compilare programmi per un altro target Linux, compila anche il suo bundle:
 
 ```sh
 xmake bundle aarch64   # programs for linux/arm64
 xmake bundle riscv64   # programs for linux/rv64
 ```
 
-Ogni bundle contiene la libreria C, i suoi header e le librerie di runtime per un solo target. Ti serve il bundle prima di compilare per il suo target.
+Ogni bundle contiene la libreria C, le sue intestazioni e le librerie di runtime per un solo target. Ti serve il bundle prima di compilare per il suo target.
 
 ## Esegui i test (facoltativo)
 

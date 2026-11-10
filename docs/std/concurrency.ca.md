@@ -9,7 +9,7 @@ Aquests mòduls executen feines al mateix temps. Luna té un sol bucle d'esdeven
 
 | Mòdul | Per a què serveix |
 |---|---|
-| [`@std.async`] | Tasques, grups, canals, temps límit, semàfors i cancel·lació. |
+| [`@std.async`] | Tasques, grups, canals, límit de temps, semàfors i cancel·lació. |
 | [`@std.signal`] | Gestors dels senyals que el sistema envia a un programa. |
 
 Una espera només passa en una crida que espera, com [`async.sleep`] o `task:wait`. Un bucle que no espera no deixa executar altres tasques.

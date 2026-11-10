@@ -27,7 +27,7 @@ Cuvintele pe care le folosește luna, cu sensul lor în documentația lunii.
 | proiect | Un director cu un fișier `Luna.toml`. |
 | rădăcină | Directorul unui proiect: cel mai apropiat director cu `Luna.toml`. Numele modulelor sunt relative la el. |
 | script | Un fișier Lua pe care îl rulează `luna run`. |
-| binar static | Un executabil care nu are nevoie de o bibliotecă partajată pe mașina unde rulează. Luna le construiește cu biblioteca C musl. |
-| țintă | Sistemul de operare și procesorul pentru care este construit un binar, de exemplu `linux/arm64`. Vezi [Ținte și moduri de optimizare](../reference/targets.md). |
+| binar static | Un executabil care nu are nevoie de o bibliotecă partajată pe mașina unde rulează. Luna le compilează cu biblioteca C musl. |
+| țintă | Sistemul de operare și procesorul pentru care este compilat un binar, de exemplu `linux/arm64`. Vezi [Ținte și moduri de optimizare](../reference/targets.md). |
 | sarcină | O unitate de lucru pe care o rulează [`@std.async`] în timp ce alte sarcini așteaptă. |
 | triplu | O țintă scrisă ca `cpu-vendor-os-environment`, de exemplu `aarch64-unknown-linux-musl`. |

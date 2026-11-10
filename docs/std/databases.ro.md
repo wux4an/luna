@@ -5,7 +5,7 @@ order: 90
 
 # Baze de date
 
-Aceste module stochează date într-o bază de date. [`@std.sqlite`] rulează SQL pe o bază de date SQLite. [`@std.sql`] adaugă tabele declarate în Lua, interogări construite din ele și migrări, peste orice bază de date cu un driver. SQLite este inclus.
+Aceste module stochează date într-o bază de date. [`@std.sqlite`] rulează SQL pe o bază de date SQLite. [`@std.sql`] adaugă tabele declarate în Lua, interogări create din ele și migrări, peste orice bază de date cu un driver. SQLite este inclus.
 
 | Modul | Pentru ce este |
 |---|---|

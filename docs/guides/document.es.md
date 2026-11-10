@@ -14,7 +14,7 @@ Un comentario de documentación empieza con `---` y va justo encima de la funci�
 ```lua no-run
 local greet = {}
 
---- A greeting for `name`.
+--- Un saludo para `name`.
 ---
 --- ```lua
 --- greet.hello("Luna")  --> "Hello, Luna!"
@@ -117,7 +117,7 @@ luna doc
 luna doc: 32 page(s) in dist/doc
 ```
 
-Abre `dist/doc/index.html` en un navegador. El sitio es una carpeta de archivos estáticos. Copia la carpeta a cualquier servidor web para publicarla.
+Abre `dist/doc/index.html` en un navegador. El sitio es un directorio de archivos estáticos. Copia el directorio a cualquier servidor web para publicarla.
 
 Para ver los cambios mientras editas, ejecuta `luna doc --serve`. Sirve el sitio en `localhost`, lo reconstruye en cada cambio y recarga el navegador.
 

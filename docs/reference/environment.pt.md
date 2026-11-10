@@ -24,7 +24,7 @@ O cache guarda o runtime Lua compilado e os módulos de @std compilados que o `l
 | `LUNA_LANG` | todos os comandos | O idioma das mensagens e da ajuda: `en`, `es`, `pt`, `fr`, `it`, `ro` ou `ca`. |
 | `LC_ALL`, `LC_MESSAGES`, `LANG` | todos os comandos | O idioma quando `LUNA_LANG` não está definida. Decide a primeira que estiver definida e não vazia. |
 
-Por exemplo, `LUNA_LANG=es luna --help` imprime a ajuda em espanhol. O código não é traduzido: os nomes de comandos, opções e códigos de erro são os mesmos em todos os idiomas.
+Por exemplo, `LUNA_LANG=es luna --help` imprime a ajuda em espanhol. O código não é traduzido: os nomes de comandos, flags e códigos de erro são os mesmos em todos os idiomas.
 
 ## Verificações
 
@@ -68,5 +68,5 @@ O luna nunca roda um programa que encontra no `PATH`. `luna build`, `luna lint` 
 
 ## Veja também
 
-- [O comando luna](cli.md): as opções de cada comando.
+- [O comando luna](cli.md): as flags de cada comando.
 - [Luna.toml](toml.md): as configurações que um projeto guarda no seu próprio arquivo.

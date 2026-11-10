@@ -12,4 +12,4 @@ Această secțiune răspunde la întrebări, explică mesajele pe care le vezi, 
 - [Luna și alte unelte](compare.md): când să alegi luna și când este mai bună altă unealtă.
 - [Glosar](glossary.md): sensul cuvintelor pe care le folosește luna.
 
-Pentru steagurile fiecărei comenzi, vezi [Comanda luna](../reference/cli.md). Pentru codurile de eroare, vezi [Coduri de eroare și de lint](../reference/codes.md).
+Pentru opțiunile fiecărei comenzi, vezi [Comanda luna](../reference/cli.md). Pentru codurile de eroare, vezi [Coduri de eroare și de lint](../reference/codes.md).

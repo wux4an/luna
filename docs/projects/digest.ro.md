@@ -5,7 +5,7 @@ order: 30
 
 # Un rezumat al jurnalului
 
-Până la final vei avea un script care citește un jurnal de acces web și scrie două rapoarte. Unul este un fișier CSV cu cererile pe oră și pe stare. Celălalt este un tabel HTML. Scriptul nu are nevoie de un proiect: îl rulezi cu `luna run` și îl poți construi într-un singur binar.
+Până la final vei avea un script care citește un jurnal de acces web și scrie două rapoarte. Unul este un fișier CSV cu cererile pe oră și pe stare. Celălalt este un tabel HTML. Scriptul nu are nevoie de un proiect: îl rulezi cu `luna run` și îl poți compila într-un singur binar.
 
 Scriptul folosește [`@std.regex`] ca să citească fiecare linie, [`@std.datetime`] ca să-i citească ora, [`@std.csv`] pentru fișierul CSV, [`@std.template`] pentru HTML și [`@std.fs`] pentru fișiere.
 
@@ -70,15 +70,15 @@ template.render("<p><%= name %></p>", { name = "<b>Ana & Bo</b>" }) --> "<p>&lt;
 Salvează scriptul întreg ca `digest.lua`. Citește fișierul numit în linia de comandă, numără cererile și scrie rapoartele:
 
 ```lua no-run
--- Counts the requests of a web access log per hour and status, and writes
--- report.csv and report.html.
+-- Numără cererile din jurnalul de acces web pe oră și stare, și scrie
+-- report.csv și report.html.
 local csv = require("@std.csv")
 local datetime = require("@std.datetime")
 local fs = require("@std.fs")
 local regex = require("@std.regex")
 local template = require("@std.template")
 
--- Common Log Format: host, identity, user, [time], "method path protocol", status, size.
+-- Common Log Format: gazdă, identitate, utilizator, [timp], "method path protocol", stare, dimensiune.
 local LINE = assert(regex.compile([=[^(\S+) \S+ \S+ \[([^\]]+)\] "(\S+) (\S+)[^"]*" (\d{3}) (\d+|-)$]=]))
 
 local path = assert(arg[1], "usage: luna run digest.lua <access.log>")
@@ -179,9 +179,9 @@ cat report.html
 </table>
 ```
 
-## Construiește un singur binar
+## Compilează un singur binar
 
-Ca să rulezi scriptul pe o mașină fără luna, construiește-l. Binarul nu are nevoie de alt program:
+Ca să rulezi scriptul pe o mașină fără luna, compilează-l. Binarul nu are nevoie de alt program:
 
 ```sh
 luna build digest.lua -o digest

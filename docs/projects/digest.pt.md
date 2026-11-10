@@ -70,15 +70,15 @@ template.render("<p><%= name %></p>", { name = "<b>Ana & Bo</b>" }) --> "<p>&lt;
 Salve o script inteiro como `digest.lua`. Ele lê o arquivo indicado na linha de comando, conta as requisições e grava os relatórios:
 
 ```lua no-run
--- Counts the requests of a web access log per hour and status, and writes
--- report.csv and report.html.
+-- Conta as requisições de um log de acesso web por hora e status, e grava
+-- report.csv e report.html.
 local csv = require("@std.csv")
 local datetime = require("@std.datetime")
 local fs = require("@std.fs")
 local regex = require("@std.regex")
 local template = require("@std.template")
 
--- Common Log Format: host, identity, user, [time], "method path protocol", status, size.
+-- Common Log Format: host, identidade, usuário, [time], "method path protocol", status, tamanho.
 local LINE = assert(regex.compile([=[^(\S+) \S+ \S+ \[([^\]]+)\] "(\S+) (\S+)[^"]*" (\d{3}) (\d+|-)$]=]))
 
 local path = assert(arg[1], "usage: luna run digest.lua <access.log>")

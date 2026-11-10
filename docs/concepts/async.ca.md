@@ -62,7 +62,7 @@ end)
 results[1] --> "waited"
 ```
 
-Una espera no pot passar dins de l'iterador d'un bucle `for` genèric, ni dins d'un metamètode. Lua 5.1 crida aquestes funcions des de C, i una crida de C no pot cedir el control. Luna informa del problema amb un missatge clar:
+Una espera no pot passar dins de l'iterador d'un bucle `for` genèric, ni dins d'un metamètode. Lua 5.1 crida aquestes funcions des de C, i una crida de C no pot fer yield. Luna informa del problema amb un missatge clar:
 
 ```lua
 local async = require("@std.async")

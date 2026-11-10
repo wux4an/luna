@@ -5,7 +5,7 @@ order: 110
 
 # Compilar C con luna cc
 
-`luna cc` es un compilador de C completo, incluido en `luna`. No necesita ningún compilador en la máquina, y compila para los mismos destinos que `luna build`. `luna c++` compila C++ de la misma forma. Esta guía compila un programa pequeño en C y lo ejecuta.
+`luna cc` es un compilador de C completo, incluido en `luna`. No necesita ningún compilador en la máquina, y compila para los mismos targets que `luna build`. `luna c++` compila C++ de la misma forma. Esta guía compila un programa pequeño en C y lo ejecuta.
 
 ## Compilar un programa
 
@@ -67,9 +67,9 @@ Las herramientas que necesita un toolchain de C están incluidas en `luna`, con 
 ## Qué puede salir mal
 
 - Un error de compilación muestra el mensaje del compilador, y el comando termina con `1`. Lee el primer error: los siguientes suelen venir de él.
-- Un destino que luna todavía no compila se rechaza. Consulta [Destinos y modos de optimización](../reference/targets.md).
+- Un target que luna todavía no compila se rechaza. Consulta [Targets y modos de optimización](../reference/targets.md).
 
 ## Ver también
 
-- [Compilar para otra CPU](cross.md): los mismos destinos para programas en Lua.
+- [Compilar para otra CPU](cross.md): los mismos targets para programas en Lua.
 - [El comando luna](../reference/cli.md): las herramientas incluidas y sus opciones.

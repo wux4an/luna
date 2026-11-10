@@ -42,7 +42,7 @@ print(site:exists("static/missing.html"))
 luna build app.lua -o app
 ```
 
-Gli argomenti di `embed` devono essere stringhe letterali. Un percorso costruito a tempo di esecuzione, come `embed.file(dir .. "/x.sql")`, non viene trovato da `luna build`, e il binario fallisce quando la chiamata viene eseguita.
+Gli argomenti di `embed` devono essere stringhe letterali. Un percorso costruito a runtime, come `embed.file(dir .. "/x.sql")`, non viene trovato da `luna build`, e il binario fallisce quando la chiamata viene eseguita.
 
 ## Cosa può andare storto
 
@@ -53,4 +53,4 @@ Gli argomenti di `embed` devono essere stringhe letterali. Un percorso costruito
 ## Vedi anche
 
 - [Rendi un binario più piccolo](size.md): quanto aggiunge ogni file al binario.
-- [Leggi, scrivi e osserva i file](files.md): leggere i file a tempo di esecuzione, dal disco.
+- [Leggi, scrivi e osserva i file](files.md): leggere i file a runtime, dal disco.

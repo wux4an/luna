@@ -9,7 +9,7 @@ Estes módulos ajudam você a criar programas completos: as suas linhas de coman
 
 | Módulo | Para que serve |
 |---|---|
-| [`@std.cli`] | Programas de linha de comando com opções, comandos, ajuda e perguntas. |
+| [`@std.cli`] | Programas de linha de comando com flags, comandos, ajuda e perguntas. |
 | [`@std.log`] | Logs com níveis e campos, como texto ou JSON. |
 | [`@std.color`] | Cores e estilos para a saída do terminal. |
 | [`@std.tty`] | Terminais: o cursor, o tamanho da tela e as teclas que uma pessoa pressiona. |

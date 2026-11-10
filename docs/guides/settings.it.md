@@ -70,7 +70,7 @@ Le variabili che l'ambiente ha già mantengono i loro valori, a meno che non sia
 
 ## Leggere le variabili d'ambiente
 
-[`@std.env`] legge l'ambiente. [`env.get`] restituisce il valore, oppure un valore predefinito quando la variabile non è impostata:
+[`@std.env`] legge l'ambiente. [`env.get`] restituisce il valore, oppure un valore di default quando la variabile non è impostata:
 
 ```lua
 local env = require("@std.env")
@@ -82,7 +82,7 @@ env.get("APP_HOST", "127.0.0.1") --> "127.0.0.1"
 
 ## Controllare i valori con uno schema
 
-[`@std.schema`] controlla una tabella rispetto a una descrizione. Un campo che lo schema elenca deve avere il tipo giusto, e un campo opzionale può mancare. Il risultato è una copia della tabella con i valori predefiniti riempiti:
+[`@std.schema`] controlla una tabella rispetto a una descrizione. Un campo che lo schema elenca deve avere il tipo giusto, e un campo opzionale può mancare. Il risultato è una copia della tabella con i valori di default riempiti:
 
 ```lua
 local schema = require("@std.schema")
@@ -121,7 +121,7 @@ config --> nil
 code --> "invalid"
 ```
 
-- Una variabile d'ambiente non impostata dà `nil` da [`env.get`]. Passa un valore predefinito quando il programma ha bisogno di un valore.
+- Una variabile d'ambiente non impostata dà `nil` da [`env.get`]. Passa un valore di default quando il programma ha bisogno di un valore.
 - Un valore del tipo sbagliato fa fallire lo schema. Leggi il messaggio per trovare il campo.
 
 ## Vedi anche

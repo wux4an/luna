@@ -50,9 +50,9 @@ Com `match_limit` definido, [`@std.regex`] interrompe uma busca que exige trabal
 
 [`@std.process`] executa um programa a partir de uma lista de argumentos. Ele nunca passa os argumentos por um shell, então um nome de arquivo com espaço ou ponto e vírgula não consegue executar outro comando. A opção `timeout` interrompe o programa e todos os programas que ele iniciou.
 
-## Manter os arquivos compactados dentro da sua pasta
+## Manter os arquivos compactados dentro do seu diretório
 
-[`@std.archive`] recusa extrair uma entrada cujo caminho saia da pasta de destino, por meio de `..` ou de um link.
+[`@std.archive`] recusa extrair uma entrada cujo caminho saia do diretório de destino, por meio de `..` ou de um link.
 
 ## Por que os padrões protegem
 

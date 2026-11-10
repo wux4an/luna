@@ -33,4 +33,4 @@ print(allow() and "yes" or "no")
 yes yes yes no no yes
 ```
 
-El dipòsit guanya `rate` fitxes cada segon, fins a `burst`, de manera que les ràfegues curtes passen i un flux constant espera. El rellotge és un paràmetre, de manera que la recepta dona la mateixa sortida cada vegada; un programa real passa [`time.monotonic`].
+El dipòsit guanya `rate` tokens cada segon, fins a `burst`, de manera que les ràfegues curtes passen i un flux constant espera. El rellotge és un paràmetre, de manera que la recepta dona la mateixa sortida cada vegada; un programa real passa [`time.monotonic`].

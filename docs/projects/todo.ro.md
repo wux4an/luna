@@ -30,7 +30,7 @@ local json = require("@std.json")
 
 local store = {}
 
---- The todos in `path`: a list of tables with `text` and `done`. A missing file is an empty list.
+--- Todo-urile din `path`: o listă de tabele cu `text` și `done`. Un fișier lipsă este o listă goală.
 ---@param path string
 ---@return table? items
 ---@return string? err
@@ -45,7 +45,7 @@ function store.load(path)
   return items
 end
 
---- Writes the todos to `path`, replacing the file.
+--- Scrie todo-urile în `path`, înlocuind fișierul.
 ---@param path string
 ---@param items table
 ---@return true? ok
@@ -57,11 +57,11 @@ end
 return store
 ```
 
-`json.array()` marchează un tabel gol ca tablou JSON, deci fișierul conține `[]` și nu `{}`. Opțiunea `atomic` a lui `fs.write` scrie un fișier temporar și îl redenumește peste cel vechi. O oprire nu lasă niciodată jumătate de fișier.
+`json.array()` marchează un tabel gol ca listă JSON, deci fișierul conține `[]` și nu `{}`. Opțiunea `atomic` a lui `fs.write` scrie un fișier temporar și îl redenumește peste cel vechi. O oprire nu lasă niciodată jumătate de fișier.
 
 ## Scrie comenzile
 
-Comanda merge în `src/main.lua`. [`@std.cli`] construiește comenzile dintr-o linie de utilizare, o descriere și o funcție. `<text>` este un argument obligatoriu. `<number:int>` este un argument care trebuie să fie un număr întreg.
+Comanda merge în `src/main.lua`. [`@std.cli`] creează comenzile dintr-o linie de utilizare, o descriere și o funcție. `<text>` este un argument obligatoriu. `<number:int>` este un argument care trebuie să fie un număr întreg.
 
 ```lua no-run
 -- src/main.lua
@@ -182,7 +182,7 @@ tests/store_test.lua (0.13 s)
 2 test(s) in 1 file(s): 2 passed, 0 failed (0.1 s)
 ```
 
-## Construiește binarul
+## Compilează binarul
 
 ```sh
 luna build

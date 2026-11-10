@@ -39,7 +39,7 @@ Dă o cale ca să formatezi doar unele fișiere: `luna fmt src` formatează fiș
 
 ## Verifică formatul în CI
 
-`luna fmt --check` nu schimbă nimic. Listează fișierele care s-ar schimba și iese cu `1` când există unul. Folosește-l în CI ca să eșueze un build care are cod neformatat:
+`luna fmt --check` nu schimbă nimic. Listează fișierele care s-ar schimba și iese cu `1` când există unul. Folosește-l în CI ca să eșueze o compilare care are cod neformatat:
 
 ```sh
 luna fmt --check

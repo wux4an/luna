@@ -46,7 +46,7 @@ Os argumentos de `embed` precisam ser strings literais. Um caminho montado em te
 
 ## O que pode dar errado
 
-- Um padrão sem arquivo correspondente é um erro. `luna build` o informa, e sob `luna run` a chamada levanta um erro.
+- Um padrão sem arquivo correspondente é um erro. `luna build` o informa, e sob `luna run` a chamada gera um erro.
 - O lint `embed-unresolved` (`L1052`) aponta uma chamada que `luna build` não consegue resolver, como um caminho que não é literal. Um lint de correção interrompe a compilação até você corrigir a chamada.
 - Um arquivo que muda depois da compilação não está no binário. Compile de novo para embutir o texto alterado.
 

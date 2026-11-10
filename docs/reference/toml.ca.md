@@ -60,7 +60,7 @@ Configuració de `luna test`.
 | Clau | Tipus | Per defecte | Significat |
 |---|---|---|---|
 | `paths` | matriu de rutes | `["tests", "src"]` | On busca `luna test` els fitxers de proves. |
-| `timeout` | nombre enter de segons | `60` | El temps límit de cada fitxer de proves. `0` vol dir sense límit. |
+| `timeout` | nombre enter de segons | `60` | El límit de temps de cada fitxer de proves. `0` vol dir sense límit. |
 | `jobs` | nombre enter | `0` | Els fitxers de proves que s'executen alhora. `0` vol dir un per nucli. |
 
 ## `[tasks]`
@@ -180,7 +180,7 @@ Vegeu [Formatar el codi](../guides/format.md) per saber com s'apliquen les opcio
 
 ## `[doc]`
 
-Configuració de `luna doc`: el lloc que construeix i on enllacen els seus noms.
+Configuració de `luna doc`: el lloc que compila i on enllacen els seus noms.
 
 | Clau | Tipus | Per defecte | Significat |
 |---|---|---|---|
@@ -195,7 +195,7 @@ Configuració de `luna doc`: el lloc que construeix i on enllacen els seus noms.
 | `guides` | ruta | `docs` | El directori de les pàgines de guia. |
 | `source` | cadena | cap | Una URL amb `{path}` i `{line}` per als enllaços «source». |
 | `std_url` | cadena | cap | On enllacen els noms de @std. |
-| `language` | `en`, `es`, `pt`, `fr`, `it`, `ro` o `ca` | `en` | L'idioma de la interfície del lloc i de les guies. Les traduccions de les guies (`name.es.md`) es construeixen sota `es/`: vegeu [Traduir les guies](../guides/document.md#tradueix-les-guies). |
+| `language` | `en`, `es`, `pt`, `fr`, `it`, `ro` o `ca` | `en` | L'idioma de la interfície del lloc i de les guies. Les traduccions de les guies (`name.es.md`) es compilen sota `es/`: vegeu [Traduir les guies](../guides/document.md#tradueix-les-guies). |
 | `exclude` | matriu de cadenes | `[]` | Els mòduls que el lloc deixa fora. |
 | `private` | booleà | `false` | `true` documenta també els elements privats. |
 | `links` | taula de URL | `{}` | Els llocs d'altres projectes, per nom: `links = { penlight = "https://example.com/penlight/" }`. |

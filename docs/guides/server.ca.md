@@ -5,7 +5,7 @@ order: 150
 
 # Serveix HTTP
 
-[`@std.http.server`] construeix una aplicació web: rutes que coincideixen amb un mètode i un camí, els gestors que les responen, i middleware que s'executa abans o després de cada petició. Aquesta guia construeix una petita aplicació, la prova sense xarxa, i després la serveix.
+[`@std.http.server`] crea una aplicació web: rutes que coincideixen amb un mètode i un camí, els gestors que les responen, i middleware que s'executa abans o després de cada petició. Aquesta guia crea una petita aplicació, la prova sense xarxa, i després la serveix.
 
 ## Afegeix una ruta
 
@@ -139,7 +139,7 @@ app:test({ method = "GET", path = "/" }).status --> 200
 
 ## Respon als errors
 
-Un gestor que genera un error rep la resposta `500`, i el servidor continua funcionant. El servidor escriu el mètode, el camí i l'error a stderr. Una ruta que no existeix rep `404`:
+Un gestor que llança un error rep la resposta `500`, i el servidor continua funcionant. El servidor escriu el mètode, el camí i l'error a stderr. Una ruta que no existeix rep `404`:
 
 ```lua
 local server = require("@std.http.server")

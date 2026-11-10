@@ -56,9 +56,9 @@ ELF Header:
   Start of section headers:          171736 (bytes into file)
 ```
 
-## Fes servir les eines de la cadena de compilació
+## Fes servir les eines del toolchain
 
-Les eines que necessita una cadena de compilació de C estan integrades a `luna` amb els mateixos arguments que les seves equivalents de LLVM i binutils. Són `ar`, `ranlib`, `objcopy`, `strip`, `nm` i `readelf`. Per exemple, `luna ar rcs libhello.a hello.o` crea una biblioteca estàtica. Executa `luna --help` per veure-les totes.
+Les eines que necessita un toolchain de C estan integrades a `luna` amb els mateixos arguments que les seves equivalents de LLVM i binutils. Són `ar`, `ranlib`, `objcopy`, `strip`, `nm` i `readelf`. Per exemple, `luna ar rcs libhello.a hello.o` crea una biblioteca estàtica. Executa `luna --help` per veure-les totes.
 
 ## Executa el compilador des d'un script
 

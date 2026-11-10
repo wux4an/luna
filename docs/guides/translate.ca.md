@@ -5,7 +5,7 @@ order: 230
 
 # Tradueix un programa
 
-[`@std.i18n`] tradueix els missatges d'un programa. Un missatge s'escriu en anglès al codi, i un catàleg en dona la traducció per a cada idioma. El traductor tria l'idioma que li dona l'entorn, i fa servir la forma plural que necessita l'idioma. Aquesta guia construeix un traductor amb un catàleg en espanyol, i mostra què passa quan falta un text.
+[`@std.i18n`] tradueix els missatges d'un programa. Un missatge s'escriu en anglès al codi, i un catàleg en dona la traducció per a cada idioma. El traductor tria l'idioma que li dona l'entorn, i fa servir la forma plural que necessita l'idioma. Aquesta guia crea un traductor amb un catàleg en espanyol, i mostra què passa quan falta un text.
 
 ## Escriu un catàleg
 
@@ -82,7 +82,7 @@ t("Yes") --> "Oui"
 
 - Una traducció amb un marcador que el text anglès no té es mostra tal com està escrita. Fes servir els mateixos marcadors en tots els idiomes.
 - Una forma plural que el catàleg no té mostra el text original, amb el número omplert.
-- Un text construït en temps d'execució, com `"Hello, " .. name`, no el pot trobar [`i18n.check`]. Escriu el missatge sencer amb un marcador.
+- Un text creat en temps d'execució, com `"Hello, " .. name`, no el pot trobar [`i18n.check`]. Escriu el missatge sencer amb un marcador.
 
 ## Vegeu també
 

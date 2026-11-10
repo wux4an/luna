@@ -9,7 +9,7 @@ order: 20
 
 ## Dare un nome ai file di test
 
-Chiama un file di test `test_*.lua` o `*_test.lua`. In una directory, `luna test` trova questi file a qualsiasi profondità, tranne nelle directory nascoste. In un progetto, cerca in `tests` e `src` per impostazione predefinita. La chiave `[test] paths` di `Luna.toml` cambia questa lista.
+Chiama un file di test `test_*.lua` o `*_test.lua`. In una directory, `luna test` trova questi file a qualsiasi profondità, tranne nelle directory nascoste. In un progetto, cerca in `tests` e `src` di default. La chiave `[test] paths` di `Luna.toml` cambia questa lista.
 
 Un file che passi sulla riga di comando viene eseguito, qualunque sia il suo nome:
 
@@ -101,7 +101,7 @@ failures:
 4 test(s) in 1 file(s): 3 passed, 1 failed, 1 skipped, 1 todo (5.3 s)
 ```
 
-Il test che fallisce in questo output è `errors > raises on a number`. La sua funzione non genera un errore, quindi [`test.raises`] fallisce. Il linter aggiunge la sua riga `help:` perché la chiamata passa un numero a una funzione che vuole una stringa. Il codice di uscita dell'esecuzione è `1`.
+Il test che fallisce in questo output è `errors > raises on a number`. La sua funzione non solleva un errore, quindi [`test.raises`] fallisce. Il linter aggiunge la sua riga `help:` perché la chiamata passa un numero a una funzione che vuole una stringa. Il codice di uscita dell'esecuzione è `1`.
 
 ## Eseguire i test che corrispondono a un nome
 
@@ -126,7 +126,7 @@ tests/features_test.lua (0.12 s)
 luna test -j 4 --timeout 10
 ```
 
-Senza questi flag, luna usa le impostazioni `[test]` di `Luna.toml`. I valori predefiniti sono un file per core e 60 secondi. Vedi [Luna.toml](../reference/toml.md).
+Senza questi flag, luna usa le impostazioni `[test]` di `Luna.toml`. I valori di default sono un file per core e 60 secondi. Vedi [Luna.toml](../reference/toml.md).
 
 ## Confrontare un valore con uno snapshot
 
@@ -151,7 +151,7 @@ Ogni problema ha un codice. Esegui `luna --explain` con il codice per il testo c
 
 | Codice | Significato | Cosa fare |
 |---|---|---|
-| `E0801` | Un test è fallito: un'asserzione non è valida, oppure il test ha generato un errore. | Leggi il valore atteso e quello effettivo nel messaggio. |
+| `E0801` | Un test è fallito: un'asserzione non è valida, oppure il test ha sollevato un errore. | Leggi il valore atteso e quello effettivo nel messaggio. |
 | `E0802` | Il processo di un file è terminato con un errore o un segnale. | Esegui il file da solo con `luna test <file>` e leggi l'errore. |
 | `E0803` | Un file ha superato il suo limite di tempo. | Alza `--timeout`, oppure rendi più veloce il test lento. |
 | `E0804` | Un file è terminato prima di riportare i suoi risultati, per esempio dopo `os.exit`. | Rimuovi la chiamata a `os.exit` dal test. |

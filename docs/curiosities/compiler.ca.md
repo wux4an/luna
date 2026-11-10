@@ -41,7 +41,7 @@ El compilador mai no executa cap programa que no sigui ell mateix. Aquesta és l
 
 ## Els valors per defecte són en un fitxer
 
-Els valors per defecte de cada objectiu són en un fitxer de configuració de Clang, `luna.cfg`, dins del paquet de l'objectiu. El seu camí es mostra a la sortida de `luna cc --version`. Per a `x86_64` fixa el sysroot, que conté la biblioteca de C i les seves capçaleres. Selecciona compiler-rt i libunwind com a biblioteques de runtime, libc++ com a biblioteca de C++, LLD com a enllaçador i l'enllaç estàtic. Pots llegir el fitxer per veure exactament què fa servir una compilació.
+Els valors per defecte de cada objectiu són en un fitxer de configuració de Clang, `luna.cfg`, dins del bundle de l'objectiu. El seu camí es mostra a la sortida de `luna cc --version`. Per a `x86_64` fixa el sysroot, que conté la biblioteca de C i les seves capçaleres. Selecciona compiler-rt i libunwind com a biblioteques de runtime, libc++ com a biblioteca de C++, LLD com a enllaçador i l'enllaç estàtic. Pots llegir el fitxer per veure exactament què fa servir una compilació.
 
 ## Les altres eines
 

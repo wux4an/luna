@@ -9,7 +9,7 @@ order: 20
 
 Ciò che cambia è da dove arrivano i moduli e com'è fatto l'errore.
 
-- **`luna run`** trova i moduli su disco, nella cartella dello script e nella sua cartella `lib/`. Mostra anche i codici di errore di luna e la riga del sorgente, come mostra [Il tuo primo programma](../start/hello.md).
+- **`luna run`** trova i moduli su disco, nella directory dello script e nella sua directory `lib/`. Mostra anche i codici di errore di luna e la riga del sorgente, come mostra [Il tuo primo programma](../start/hello.md).
 - **Un binario** ha i moduli al suo interno. Non legge mai un modulo dal disco. Stampa il messaggio di Lua e il traceback, senza il riquadro del codice di luna. Un programma che fallisce in entrambi i modi mostra:
 
   ```text
@@ -35,7 +35,7 @@ Un binario contiene la VM, il runtime, il bytecode e solo i moduli `@std` che il
 
 | Modalità | Dimensione in byte | Usala quando |
 |---|---|---|
-| `-O speed` (predefinita) | 272,152 | vuoi il codice più veloce |
+| `-O speed` (default) | 272,152 | vuoi il codice più veloce |
 | `-O size` | 235,192 | distribuisci su una connessione lenta |
 | `-O debug` | 1,174,992 | fai il debug del binario stesso |
 
@@ -45,4 +45,4 @@ Le dimensioni vengono da un progetto con una `print` e un modulo. Un programma c
 
 Luna potrebbe copiare il sorgente nel binario e analizzarlo all'avvio, come fanno molti strumenti. Invece lo compila, così l'avvio fa meno lavoro e il binario non dipende dalla presenza di un file sorgente. Il costo è che la compilazione richiede luna. Per eseguire il programma basta il binario da solo.
 
-Vedi anche: [Progetti e radici](roots.md) per come vengono trovati i moduli, e [Target](targets.md) per le piattaforme.
+Vedi anche: [Progetti e radici](roots.md) per come vengono trovati i moduli, e [Target](targets.md) per i target.

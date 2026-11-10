@@ -14,7 +14,7 @@ Ces modules vous aident à créer des programmes complets : leurs lignes de comm
 | [`@std.color`] | Couleurs et styles pour la sortie du terminal. |
 | [`@std.tty`] | Terminaux : le curseur, la taille de l'écran et les touches qu'une personne appuie. |
 | [`@std.i18n`] | Messages traduits, avec les formes du pluriel de chaque langue. |
-| [`@std.test`] | Tests avec groupes, cas, instantanés, espions et temps factice. |
+| [`@std.test`] | Tests avec groupes, cas, snapshots, espions et temps factice. |
 | [`@std.bench`] | Benchmarks qui donnent le temps et le débit de chaque fonction. |
 | [`@std.embed`] | Fichiers que `luna build` place dans un binaire. |
 | [`@std.cc`] | Lancer les compilateurs C et C++ de luna depuis un script sous `luna run`. |

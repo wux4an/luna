@@ -19,9 +19,9 @@ Il numero ha quattro cifre. La prima cifra raggruppa i codici di un'area. Per es
 
 ## Livelli dei lint
 
-Un lint ha uno di tre livelli: `allow` (silenzioso), `warn` (un avviso) o `deny` (un errore, che fa terminare `luna lint` con `1`). Ogni gruppo ha un livello predefinito:
+Un lint ha uno di tre livelli: `allow` (silenzioso), `warn` (un avviso) o `deny` (un errore, che fa terminare `luna lint` con `1`). Ogni gruppo ha un livello di default:
 
-| Gruppo | Livello predefinito | Cosa trova |
+| Gruppo | Livello di default | Cosa trova |
 |---|---|---|
 | `correctness` | `deny` | Codice che fallisce o si comporta male durante l'esecuzione. |
 | `suspicious` | `warn` | Codice che probabilmente è sbagliato. |
@@ -67,7 +67,7 @@ statement, the failure goes unnoticed. Wrap it in `assert`, or check it.
 ...
 ```
 
-Per elencare ogni lint con il suo gruppo e il suo livello predefinito, esegui `luna lint --list`. L'elenco completo dei codici, con un esempio e una correzione per ciascuno, si trova in `internals/errors.md` nel repository.
+Per elencare ogni lint con il suo gruppo e il suo livello di default, esegui `luna lint --list`. L'elenco completo dei codici, con un esempio e una correzione per ciascuno, si trova in `internals/errors.md` nel repository.
 
 ## Vedi anche
 

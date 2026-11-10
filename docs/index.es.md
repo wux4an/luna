@@ -5,7 +5,7 @@ order: 0
 
 # luna
 
-Luna es un runtime y una cadena de herramientas de Lua 5.1 en un solo ejecutable estático. `luna run` ejecuta un script de Lua. `luna build` convierte ese mismo script en un binario independiente, sin runtime ni biblioteca compartida que instalar.
+Luna es un runtime y un toolchain de Lua 5.1 en un solo ejecutable estático. `luna run` ejecuta un script de Lua. `luna build` convierte ese mismo script en un binario independiente, sin runtime ni biblioteca compartida que instalar.
 
 ```lua no-run
 local server = require("@std.http.server")

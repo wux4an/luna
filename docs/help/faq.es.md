@@ -7,7 +7,7 @@ order: 10
 
 ## ¿Qué es luna?
 
-Luna es un runtime y una cadena de herramientas de Lua 5.1 en un solo ejecutable estático. `luna run` ejecuta un script de Lua. `luna build` convierte un programa en un binario estático que se ejecuta por sí solo, sin tener nada más instalado.
+Luna es un runtime y un toolchain de Lua 5.1 en un solo ejecutable estático. `luna run` ejecuta un script de Lua. `luna build` convierte un programa en un binario estático que se ejecuta por sí solo, sin tener nada más instalado.
 
 ## ¿Necesito instalar Lua primero?
 
@@ -31,7 +31,7 @@ Un programa que llama a `print` ocupa 271,672 bytes con el valor por defecto `-O
 
 ## ¿Es luna estable?
 
-No. Luna está en pre-alpha. Los comandos, las banderas y la salida pueden cambiar de una versión a otra. Las funciones que el README marca como terminadas funcionan y tienen pruebas.
+No. Luna está en pre-alpha. Los comandos, los flags y la salida pueden cambiar de una versión a otra. Las funciones que el README marca como terminadas funcionan y tienen pruebas.
 
 ## ¿Luna ejecuta mi código de Lua 5.1?
 

@@ -5,11 +5,11 @@ order: 40
 
 # Ținte și moduri de optimizare
 
-O țintă este sistemul de operare și procesorul pe care rulează un binar. `luna build` construiește implicit pentru gazdă. Opțiunea `-t`, sau `targets` din `[build]`, cere altele. Opțiunea `-O` alege pentru ce este optimizat binarul.
+O țintă este sistemul de operare și procesorul pe care rulează un binar. `luna build` compilează implicit pentru gazdă. Opțiunea `-t`, sau `targets` din `[build]`, cere altele. Opțiunea `-O` alege pentru ce este optimizat binarul.
 
 ## Ținte suportate
 
-Luna construiește executabile statice pentru Linux, cu biblioteca C musl. Trei procesoare funcționează astăzi:
+Luna compilează executabile statice pentru Linux, cu biblioteca C musl. Trei procesoare funcționează astăzi:
 
 | Tu scrii | Triplet | Procesor |
 |---|---|---|
@@ -21,7 +21,7 @@ Fiecare formă numește aceeași țintă. Prima formă, `os/arch`, este cea de f
 
 ## Ținte pe care luna le refuză
 
-Luna refuză o țintă pe care nu o construiește încă, cu un cod de eroare. Codurile sunt descrise în [Coduri de eroare și lint](codes.md).
+Luna refuză o țintă pe care nu o compilează încă, cu un cod de eroare. Codurile sunt descrise în [Coduri de eroare și lint](codes.md).
 
 | Tu scrii | Rezultat |
 |---|---|
@@ -48,5 +48,5 @@ Măsurat cu această versiune de luna pe `linux/amd64`, un program care apeleaz�
 
 ## Vezi și
 
-- [Construiește pentru un alt procesor](../guides/cross.md): construirea pentru `linux/arm64` pe altă mașină.
+- [Compilează pentru un alt procesor](../guides/cross.md): compilarea pentru `linux/arm64` pe altă mașină.
 - [Luna.toml](toml.md): tabelul `[build]`.

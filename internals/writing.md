@@ -295,6 +295,11 @@ taken, the cost. Short illustrative code (it still runs). No steps.
 A problem as the title ("Retry with backoff"), the code (10 to 30 lines,
 it runs), its output, two sentences of why. Nothing else.
 
+## Translations
+
+Every page in `docs/` has a translation beside it (`name.<lang>.md`, for es, pt, fr, it, ro and
+ca). They follow [`translating.md`](translating.md): its terms, and the rules on code and links.
+
 ## 8. Headings, lists, notes
 
 - Headings are sentence case, descriptive and unique on their page (they
