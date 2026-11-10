@@ -203,7 +203,7 @@ Some functions of later Lua versions do not exist in Lua 5.1, and some have othe
 |---|---|---|
 | `table.unpack` | `unpack` | `unpack` |
 | `table.pack` | none | `{n = select("#", ...), ...}` |
-| `utf8` library | none | [`@std.utf8`](../std/text.md) |
+| `utf8` module | none | [`@std.utf8`](../std/text.md) |
 | `math.type`, `math.tointeger` | none | [`@std.int64`](../std/text.md) |
 | `rawlen` | none | `#` |
 | `_ENV` | `setfenv`, `getfenv` | [Modules](modules.md) |
