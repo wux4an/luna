@@ -276,6 +276,13 @@ jobs = 4
     test.eq(result.test, { paths = { "spec" }, timeout = 0, jobs = 4 })
   end)
 
+  test("[build] output may be the project's own directory, and nothing that leaves it", function()
+    test.eq(validate(MINIMAL .. '[build]\noutput = "."\n').build.output, ".")
+    for _, bad in ipairs({ "./x", "x/.", "..", "/" }) do
+      test.ok(not validate(MINIMAL .. ("[build]\noutput = %q\n"):format(bad)), bad)
+    end
+  end)
+
   test("[build] script and allow (internals/specs/build-script.md)", function()
     test.eq(validate(MINIMAL).build.script, nil)
     test.eq(assert(validate(MINIMAL .. "[build]\nscript = false\n")).build.script, false)
