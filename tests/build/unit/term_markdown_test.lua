@@ -117,13 +117,19 @@ test("render: every line fits the width (but code and words longer than it)", fu
 end)
 
 test("highlight: time grows linearly with the code", function()
+  -- Best of several runs (a loaded machine only ever adds time), sizes 32 times apart: linear
+  -- work gives a ratio near 32, quadratic work near 1024. The limit (160) sits far from both.
   local function time(n)
-    local clock = os.clock()
-    highlight.tokens(("x, @ "):rep(n))
-    return os.clock() - clock
+    local source, best = ("x, @ "):rep(n), math.huge
+    for _ = 1, 5 do
+      local clock = os.clock()
+      highlight.tokens(source)
+      best = math.min(best, os.clock() - clock)
+    end
+    return best
   end
-  local small, large = time(10000), time(40000)
-  test.ok(large < small * 6 + 0.05, ("%.3f s, then %.3f s for 4 times as much"):format(small, large))
+  local small, large = time(1000), time(32000)
+  test.ok(large < math.max(small, 0.0005) * 160, ("%.4f s, then %.4f s for 32 times as much"):format(small, large))
 end)
 
 test("render: tabs become spaces, an autolink prints its URL once", function()

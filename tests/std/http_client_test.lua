@@ -178,7 +178,15 @@ test.describe("limits and timeouts", function()
     local _, port = server:address()
     server:close()
     test.eq(select(3, client.fetch(("http://127.0.0.1:%d/"):format(port))), "refused")
-    test.eq(select(3, client.fetch("http://no-such-host.invalid/")), "not_found")
+    -- No DNS in tests: the resolver answers "not_found" the way it does for a name nobody knows.
+    local resolve = net.resolve
+    net.resolve = function(host)
+      return nil, ("net.resolve: %s: Name does not resolve"):format(host), "not_found"
+    end
+    local ok, code = pcall(function() return select(3, client.fetch("http://no-such-host.invalid/")) end)
+    net.resolve = resolve
+    assert(ok, code)
+    test.eq(code, "not_found")
     local base = serve(function() return "NOT HTTP AT ALL\r\n\r\n" end)
     test.eq(select(3, client.fetch(base .. "/")), "invalid")
   end)
