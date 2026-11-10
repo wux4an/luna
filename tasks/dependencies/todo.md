@@ -1,0 +1,25 @@
+# Todo: dependencies
+
+- [x] **D1: names, versions, requirements** — names.lua, git carets, schema, E12xx codes
+  - Verify: unit tests; i18n_test, codes_test
+- [x] **D2: resolve** — one version per package, keep locked, highest, conflicts, module clashes
+  - Verify: unit tests (pure)
+- [x] **D3: lock and manifest** — Luna.lock read/write/check; rewrite of [dependencies] only
+  - Verify: round trip; text outside the table byte for byte; comments kept; E1206
+- [x] **D4: tree hash, fetch, cache** — h1:, HTTPS only, limits, extract, rename, offline
+  - Verify: Go dirhash vectors; a bad hash is E1203; offline is E1207
+- [x] **D5: git source** — smart HTTP refs, forge archives, a git package's modules
+  - Verify: against a local server playing github.com
+- [x] **D6: luna add** — @latest/@version/@commit, change list, suggestions
+  - Verify: end to end in an empty environment
+- [x] **D7: run/test/build find dependencies** — resolve, runtime search, fast path, fetch missing
+  - Verify: one program using git libraries in run, test and a built binary
+- [x] Checkpoint A: the user tries it (stop here)
+- [x] **D8: luna tidy** — scan, missing, unused, fetch/check, --check
+  - Verify: end to end (remove a require → tidy removes the dependency; --check before/after)
+- [x] **D9: LuaLS** — .luna/deps as a library for lint, lsp, doc
+  - Verify: lint of a file requiring a dependency is clean; an lsp hover
+- [x] **D10: dependencies' build.lua** — order, prompts in its name, no root allow
+  - Verify: end to end
+- [x] **D11: docs, reproducibility, review** — guide (+6), reference (+6), --llms, AGENTS.md; same bytes; review
+  - Verify: luna doc @std --check; llms_test; suites
