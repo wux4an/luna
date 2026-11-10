@@ -155,3 +155,22 @@ test("4: a link below the output directory too; -o is the user's and may be a li
   test.eq(r.code, 0, r.stdout .. r.stderr)
   test.ok(fs.exists(out .. "/prog"))
 end)
+
+-- 5: build.lua itself is read by the read rules --------------------------------------------------------------------------
+
+test("5: a build.lua that is a link out of the project is not read", function()
+  local out = outside({ ["evil.lua"] = "error('LEAK-FIRST-LINE')\n" })
+  local dir = project({ ["src/main.lua"] = "print(1)\n" })
+  assert(fs.symlink(out .. "/evil.lua", dir .. "/build.lua"))
+  local r = luna({ "run" }, dir)
+  test.ok(r.code ~= 0, r.stdout .. r.stderr)
+  test.ok(not (r.stdout .. r.stderr):find("LEAK-FIRST-LINE", 1, true), r.stdout .. r.stderr)
+end)
+
+test("5: a build.lua that is a link inside the project still runs", function()
+  local dir = project({ ["src/main.lua"] = "print(1)\n", ["tools/real.lua"] = 'print("ran")\n' })
+  assert(fs.symlink("tools/real.lua", dir .. "/build.lua"))
+  local r = luna({ "run" }, dir)
+  test.eq(r.code, 0, r.stdout .. r.stderr)
+  test.eq(r.stdout, "ran\n1\n")
+end)
