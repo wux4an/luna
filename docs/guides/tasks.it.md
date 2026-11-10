@@ -24,7 +24,7 @@ task:wait() --> 42
 
 ## Eseguire più funzioni insieme
 
-[`async.all`] esegue le sue funzioni nello stesso momento, e restituisce i loro risultati nell'ordine delle funzioni. Se una di loro solleva un errore, le altre vengono annullate e l'errore viene generato:
+[`async.all`] esegue le sue funzioni nello stesso momento, e restituisce i loro risultati nell'ordine delle funzioni. Se una di loro solleva un errore, le altre vengono annullate e l'errore viene sollevato:
 
 ```lua
 local async = require("@std.async")

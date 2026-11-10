@@ -25,7 +25,7 @@ A tabela de links é uma declaração. O [`@std.sql`] a cria no banco de dados e
 -- src/links.lua
 local sql = require("@std.sql")
 
--- One row per short link. `code` is the part after the host: /abc123.
+-- Uma linha por link curto. `code` é a parte depois do host: /abc123.
 return sql.table("links", {
   id = sql.id(),
   code = sql.text{unique = true},
@@ -48,13 +48,13 @@ local server = require("@std.http.server")
 local random = require("@std.random")
 local links = require("links")
 
--- The characters of a code: no 0, 1 or l, which look like other characters.
+-- Os caracteres de um código: sem 0, 1 nem l, que se parecem com outros caracteres.
 local ALPHABET = {}
 for c in ("abcdefghijkmnopqrstuvwxyz23456789"):gmatch(".") do
   ALPHABET[#ALPHABET + 1] = c
 end
 
--- A code of six characters from the system's random generator.
+-- Um código de seis caracteres, do gerador aleatório do sistema.
 local function new_code()
   local chars = {}
   for i = 1, 6 do
@@ -65,7 +65,7 @@ end
 
 local M = {}
 
--- The application over the database `db` (an open @std.sql connection).
+-- A aplicação sobre o banco de dados `db` (uma conexão aberta de @std.sql).
 function M.new(db)
   local app = server.app()
 

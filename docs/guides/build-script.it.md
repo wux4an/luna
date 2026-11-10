@@ -90,7 +90,7 @@ build.native("lib", build.cc({ sources = { "c/glue.c" }, includes = { "c" } }))
 
 ## Dai i permessi
 
-Lo script gira in un sandbox. Il suo codice legge i file del progetto e quelli dell'installazione di luna che un compilatore legge (le sue intestazioni e quelli del runtime), e scrive solo in `build.out`; luna scrive ciò che lo script chiede (`build.module`, `build.file`, `build.install`) e la copia dell'editor, mai attraverso un link. Tutto il resto è un permesso, come in Deno:
+Lo script gira in un sandbox. Il suo codice legge i file del progetto e quelli dell'installazione di luna che un compilatore legge (le sue intestazioni e quelle del runtime), e scrive solo in `build.out`; luna scrive ciò che lo script chiede (`build.module`, `build.file`, `build.install`) e la copia dell'editor, mai attraverso un link. Tutto il resto è un permesso, come in Deno:
 
 | Permesso | Consente | Flag |
 |---|---|---|
@@ -108,7 +108,7 @@ allow = ["net", "run:docker"]
 
 Quando lo script ha bisogno di un permesso che non hai dato e luna gira su un terminale, luna chiede. `y` consente quell'accesso per questo comando, `n` lo rifiuta, e `A` consente tutti gli accessi di quel tipo per questo comando. Nulla viene ricordato. Senza terminale, o con `--no-prompt`, l'accesso è rifiutato, e il messaggio nomina il flag e la voce di `allow` che lo concedono (`E1102`).
 
-Il sandbox confina lo script Lua stesso: legge i file del progetto e quelli dell'installazione di luna che un compilatore legge (le sue intestazioni e quelli del runtime), e scrivere fuori da `build.out` è rifiutato (`E1103`). Un programma che consenti di eseguire, luna e i programmi che lo script ha compilato inclusi, gira con i tuoi diritti, fuori dal sandbox: con `run:luna` lo script può eseguire qualsiasi comando di luna, come `luna cc -o /ovunque`. Compilare con `build.cc` non richiede permessi, e il compilatore segue le regole dello script.
+Il sandbox confina lo script Lua stesso: legge i file del progetto e quelli dell'installazione di luna che un compilatore legge (le sue intestazioni e quelle del runtime), e scrivere fuori da `build.out` è rifiutato (`E1103`). Un programma che consenti di eseguire, luna e i programmi che lo script ha compilato inclusi, gira con i tuoi diritti, fuori dal sandbox: con `run:luna` lo script può eseguire qualsiasi comando di luna, come `luna cc -o /ovunque`. Compilare con `build.cc` non richiede permessi, e il compilatore segue le regole dello script.
 
 `allow` nel `Luna.toml` di un progetto che cloni dà quei permessi senza chiedere. Leggi `[build]` e `build.lua` prima di eseguire un progetto che non è tuo.
 

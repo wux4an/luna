@@ -70,15 +70,15 @@ template.render("<p><%= name %></p>", { name = "<b>Ana & Bo</b>" }) --> "<p>&lt;
 Salvează scriptul întreg ca `digest.lua`. Citește fișierul numit în linia de comandă, numără cererile și scrie rapoartele:
 
 ```lua no-run
--- Counts the requests of a web access log per hour and status, and writes
--- report.csv and report.html.
+-- Numără cererile din jurnalul de acces web pe oră și stare, și scrie
+-- report.csv și report.html.
 local csv = require("@std.csv")
 local datetime = require("@std.datetime")
 local fs = require("@std.fs")
 local regex = require("@std.regex")
 local template = require("@std.template")
 
--- Common Log Format: host, identity, user, [time], "method path protocol", status, size.
+-- Common Log Format: gazdă, identitate, utilizator, [timp], "method path protocol", stare, dimensiune.
 local LINE = assert(regex.compile([=[^(\S+) \S+ \S+ \[([^\]]+)\] "(\S+) (\S+)[^"]*" (\d{3}) (\d+|-)$]=]))
 
 local path = assert(arg[1], "usage: luna run digest.lua <access.log>")

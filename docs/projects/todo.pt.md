@@ -30,7 +30,7 @@ local json = require("@std.json")
 
 local store = {}
 
---- The todos in `path`: a list of tables with `text` and `done`. A missing file is an empty list.
+--- Os todos em `path`: uma lista de tabelas com `text` e `done`. Um arquivo ausente é uma lista vazia.
 ---@param path string
 ---@return table? items
 ---@return string? err
@@ -45,7 +45,7 @@ function store.load(path)
   return items
 end
 
---- Writes the todos to `path`, replacing the file.
+--- Grava os todos em `path`, substituindo o arquivo.
 ---@param path string
 ---@param items table
 ---@return true? ok

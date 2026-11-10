@@ -14,7 +14,7 @@ Un comentariu de documentație începe cu `---` și stă chiar deasupra funcție
 ```lua no-run
 local greet = {}
 
---- A greeting for `name`.
+--- Un salut pentru `name`.
 ---
 --- ```lua
 --- greet.hello("Luna")  --> "Hello, Luna!"
@@ -105,7 +105,7 @@ total   1/4  25%    1/1 100%
 
 Lint-urile `doc` verifică și comentariile. De exemplu, `broken-doc-link` raportează un link către un nume care nu există. Vezi [Codurile de eroare și de lint](../reference/codes.md).
 
-## Compilează site-ul
+## Generează site-ul
 
 Rulează `luna doc` fără un nume. Scrie site-ul în `dist/doc`, care este `output` din `[doc]`:
 
@@ -183,7 +183,7 @@ background = "#282a36"
 keyword = "#bd93f9"
 ```
 
-Compilează din nou site-ul ca să le vezi. Fiecare nume pe care îl acceptă tema este în [`[doc.theme]`](../reference/toml.md#doctheme).
+Generează din nou site-ul ca să le vezi. Fiecare nume pe care îl acceptă tema este în [`[doc.theme]`](../reference/toml.md#doctheme).
 
 ## Ce poate merge prost
 

@@ -30,7 +30,7 @@ local json = require("@std.json")
 
 local store = {}
 
---- The todos in `path`: a list of tables with `text` and `done`. A missing file is an empty list.
+--- Todo-urile din `path`: o listă de tabele cu `text` și `done`. Un fișier lipsă este o listă goală.
 ---@param path string
 ---@return table? items
 ---@return string? err
@@ -45,7 +45,7 @@ function store.load(path)
   return items
 end
 
---- Writes the todos to `path`, replacing the file.
+--- Scrie todo-urile în `path`, înlocuind fișierul.
 ---@param path string
 ---@param items table
 ---@return true? ok

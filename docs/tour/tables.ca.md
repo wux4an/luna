@@ -5,7 +5,7 @@ order: 30
 
 # Taules
 
-Al final d'aquesta pàgina sabràs construir taules com a llistes i com a registres, recórrer-les i usar les funcions de `table`. La taula és l'única estructura de dades de Lua: les llistes, els registres, els conjunts i els mòduls són tots taules.
+Al final d'aquesta pàgina sabràs crear taules com a llistes i com a registres, recórrer-les i usar les funcions de `table`. La taula és l'única estructura de dades de Lua: les llistes, els registres, els conjunts i els mòduls són tots taules.
 
 ## Constructors
 

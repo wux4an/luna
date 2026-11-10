@@ -145,4 +145,4 @@ type(unpack) --> "function"
 #setmetatable({}, {__len = function() return 42 end}) --> 0
 ```
 
-Següent: [Projectes](../projects/index.md), on construiràs programes reals.
+Següent: [Projectes](../projects/index.md), on crearàs programes reals.

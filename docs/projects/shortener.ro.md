@@ -25,7 +25,7 @@ Tabelul de linkuri este o declarație. [`@std.sql`] îl creează în baza de dat
 -- src/links.lua
 local sql = require("@std.sql")
 
--- One row per short link. `code` is the part after the host: /abc123.
+-- Un rând pentru fiecare link scurt. `code` este partea de după gazdă: /abc123.
 return sql.table("links", {
   id = sql.id(),
   code = sql.text{unique = true},
@@ -48,13 +48,13 @@ local server = require("@std.http.server")
 local random = require("@std.random")
 local links = require("links")
 
--- The characters of a code: no 0, 1 or l, which look like other characters.
+-- Caracterele unui cod: fără 0, 1 sau l, care arată ca alte caractere.
 local ALPHABET = {}
 for c in ("abcdefghijkmnopqrstuvwxyz23456789"):gmatch(".") do
   ALPHABET[#ALPHABET + 1] = c
 end
 
--- A code of six characters from the system's random generator.
+-- Un cod de șase caractere, din generatorul de numere aleatoare al sistemului.
 local function new_code()
   local chars = {}
   for i = 1, 6 do
@@ -65,7 +65,7 @@ end
 
 local M = {}
 
--- The application over the database `db` (an open @std.sql connection).
+-- Aplicația peste baza de date `db` (o conexiune @std.sql deschisă).
 function M.new(db)
   local app = server.app()
 

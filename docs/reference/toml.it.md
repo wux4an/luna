@@ -113,7 +113,7 @@ La riga di comando cambia questi livelli per una sola esecuzione: `-W`, `-A` e `
 
 ## `[fmt]`
 
-Impostazioni di `luna fmt`. Ogni chiave è un'opzione del formattatore, con il suo nome. Il default è lo stile di luna: due spazi, righe di 120 colonne e virgolette doppie. `exclude` è un array di pattern glob dei file che `luna fmt` salta. `sort_requires` (`true` o `false`, predefinito `true`) ordina il blocco iniziale di righe `local x = require("module")` per modulo.
+Impostazioni di `luna fmt`. Ogni chiave è un'opzione del formattatore, con il suo nome. Il default è lo stile di luna: due spazi, righe di 120 colonne e virgolette doppie. `exclude` è un array di pattern glob dei file che `luna fmt` salta. `sort_requires` (`true` o `false`, default `true`) ordina il blocco iniziale di righe `local x = require("module")` per modulo.
 
 | Flag | Valori | Default |
 |---|---|---|

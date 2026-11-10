@@ -9,7 +9,7 @@ order: 150
 
 ## Adicionar uma rota
 
-Crie a aplicação com `server.app()`. Cada rota é um método, como `app:get`, um caminho e um manipulador. Um segmento do caminho que começa com `:` é um parâmetro, e o handler o lê com `c:param`:
+Crie a aplicação com `server.app()`. Cada rota é um método, como `app:get`, um caminho e um manipulador. Um segmento do caminho que começa com `:` é um parâmetro, e o manipulador o lê com `c:param`:
 
 ```lua
 local server = require("@std.http.server")
