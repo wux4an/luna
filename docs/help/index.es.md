@@ -12,4 +12,4 @@ Esta sección responde preguntas, explica los mensajes que ves, compara luna con
 - [luna y otras herramientas](compare.md): cuándo elegir luna, y cuándo es mejor otra herramienta.
 - [Glosario](glossary.md): el significado de las palabras que usa luna.
 
-Para las banderas de cada comando, consulta [El comando luna](../reference/cli.md). Para los códigos de error, consulta [Códigos de error y de lint](../reference/codes.md).
+Para los flags de cada comando, consulta [El comando luna](../reference/cli.md). Para los códigos de error, consulta [Códigos de error y de lint](../reference/codes.md).

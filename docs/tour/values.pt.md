@@ -1,22 +1,15 @@
 ---
-title: Valores e strings
+title: Valores e tipos
 order: 10
 ---
 
-# Valores e strings
+# Valores e tipos
 
-O Lua tem oito tipos de valor. Você usa seis deles com mais frequência:
+Ao final desta página você conhece os tipos do Lua 5.1, o que conta como verdadeiro, como os números se comportam e como funcionam as strings.
 
-| Tipo | Exemplos |
-|---|---|
-| `nil` | o valor de uma variável ou campo que não tem nada dentro |
-| `boolean` | `true`, `false` |
-| `number` | `42`, `3.5`, `1e6`, `0xff` |
-| `string` | `"text"`, `'text'`, `[[text]]` |
-| `table` | `{1, 2, 3}`, `{name = "Ada"}` |
-| `function` | `print`, `function(x) return x end` |
+## Os oito tipos
 
-A função `type` informa qual tipo um valor tem:
+`type` retorna o nome do tipo de um valor. Uma variável não tem tipo: quem tem tipo é o seu valor.
 
 ```lua
 type(nil) --> "nil"
@@ -25,80 +18,99 @@ type(42) --> "number"
 type("text") --> "string"
 type({}) --> "table"
 type(print) --> "function"
+type(coroutine.create(function() end)) --> "thread"
+type(io.stdout) --> "userdata"
+```
+
+Um `thread` é uma corrotina, e `userdata` é um valor criado por código C, como um arquivo aberto.
+
+## Nil e booleanos
+
+`nil` é o valor de algo que não está presente: uma variável sem valor, um campo ausente ou um argumento que não foi passado. Só `nil` e `false` são falsos. Todos os outros valores são verdadeiros, inclusive `0` e a string vazia:
+
+```lua
+local config = {port = 8080}
+config.host --> nil
+(0 and "zero is true") --> "zero is true"
+(("") and "empty is true") --> "empty is true"
 ```
 
 ## Números
 
-O Lua 5.1 tem um só tipo de número. Cada número é um valor de ponto flutuante de 64 bits, então inteiros são exatos apenas até 2^53. A página [Armadilhas do Lua 5.1](gotchas.md) explica o que isso significa, e [`@std.int64`] oferece inteiros exatos.
+O Lua 5.1 tem um único tipo de número: um número de ponto flutuante de 64 bits. Não existem inteiros. Números inteiros são exatos até 2^53. Escreva números em decimal, com expoente, ou em hexadecimal:
 
 ```lua
-42 / 8 --> 5.25
-7 % 3 --> 1
-2 ^ 10 --> 1024
-1 / 3 .. "" --> "0.33333333333333"
+3 == 3.0 --> true
+2^53 + 1 == 2^53 --> true
+1e3 --> 1000
+0xff --> 255
+```
+
+Dividir por zero não gera um erro. O resultado é infinito, ou `NaN` ("não é um número") no caso de `0/0`. `NaN` é o único valor que não é igual a si mesmo:
+
+```lua
+1 / 0 --> math.huge
+0 / 0 ~= 0 / 0 --> true
 ```
 
 ## Strings
 
-Uma string é uma sequência de bytes. Strings não mudam: cada operação retorna outra string. Junte strings com `..`:
-
-```lua
-"Lua " .. "5.1" --> "Lua 5.1"
-"Lua " .. 5.1 --> "Lua 5.1"
-("lua"):upper() --> "LUA"
-("%s has %d items"):format("cart", 3) --> "cart has 3 items"
-```
-
-O operador `#` conta bytes, não caracteres. A letra `é` ocupa dois bytes em UTF-8, então `#"héllo"` é 6. Use [`@std.utf8`] para contar caracteres.
+Uma string é uma sequência imutável de bytes. Nenhuma operação altera uma string: cada uma retorna outra string. `#` conta bytes, não caracteres:
 
 ```lua
 #"Lua" --> 3
 #"héllo" --> 6
 ```
 
-Uma string longa entre colchetes duplos não tem escapes. A barra invertida continua sendo barra invertida:
+A letra `é` ocupa dois bytes em UTF-8. Use [`@std.utf8`](../std/text.md) para contar caracteres.
+
+Escreva uma string entre aspas simples ou duplas. Os escapes começam com uma barra invertida. `\65` é um valor de byte em decimal; o Lua 5.1 não tem `\x41` nem `\u{...}`:
+
+```lua
+"tab:\tend" --> "tab:\tend"
+'it\'s' --> "it's"
+"\65\66\67" --> "ABC"
+```
+
+Uma string entre colchetes longos não tem escapes e pode ocupar várias linhas. O Lua descarta uma quebra de linha logo após o colchete de abertura. Acrescente sinais `=` quando o texto contiver `]]`:
 
 ```lua
 [[C:\temp]] --> "C:\\temp"
+[==[a]]b]==] --> "a]]b"
+local poem = [[
+first
+second]]
+poem --> "first\nsecond"
 ```
 
-Para formatar números e textos, use `string.format`, ou o método `:format` de uma string:
+## Juntar e converter
+
+`..` une strings. O Lua converte uma string em número numa operação aritmética, e um número em string no `..`. As comparações nunca convertem:
 
 ```lua
-string.format("%5.2f", 3.14159) --> " 3.14"
-("%03d"):format(7) --> "007"
-```
-
-## Conversões
-
-O Lua converte uma string em número em operações aritméticas, e um número em string em `..`. As outras conversões são explícitas:
-
-```lua
+"Lua " .. 5.1 --> "Lua 5.1"
 "10" + 5 --> 15
-10 .. "" --> "10"
-tostring(12.0) --> "12"
+10 .. 20 --> "1020"
+"10" == 10 --> false
+```
+
+`tostring` e `tonumber` convertem de propósito. `tonumber` retorna `nil` quando o texto não é um número. Um segundo argumento é a base, de 2 a 36:
+
+```lua
 tonumber("0x1F") --> 31
 tonumber("12abc") --> nil
+tonumber("ff", 16) --> 255
+tostring(12.5) --> "12.5"
 ```
 
-`tonumber` retorna `nil` quando o texto não é um número.
+## Como os números aparecem
 
-## Verdadeiro e falso
-
-Só `nil` e `false` são falsos. Zero e a string vazia são verdadeiros. O operador `or` retorna o seu primeiro valor verdadeiro, então ele dá um padrão:
+`tostring` usa 14 dígitos significativos e escreve números inteiros sem ponto decimal:
 
 ```lua
-(0 and "zero is true") --> "zero is true"
-(nil or "default") --> "default"
+tostring(10 / 2) --> "5"
+tostring(0.1 + 0.2) --> "0.3"
+tostring(1e15) --> "1e+15"
 ```
 
-## Comparações
-
-`==` compara valores do mesmo tipo. Uma string e um número nunca são iguais, mesmo quando parecem iguais:
-
-```lua
-"10" == 10 --> false
-"abc" < "abd" --> true
-```
-
-Próximo: [Tabelas](tables.md).
+Próximo: [Variáveis, escopo e operadores](variables.md).

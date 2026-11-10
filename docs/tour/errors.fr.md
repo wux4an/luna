@@ -1,46 +1,67 @@
 ---
 title: Erreurs
-order: 50
+order: 70
 ---
 
 # Erreurs
 
-`error` arrête le programme avec une valeur. Le plus souvent, la valeur est un message. `pcall` exécute une fonction et attrape une erreur, si bien que le programme continue :
+À la fin de cette page, vous savez lever et attraper des erreurs, leur attacher des données, et suivre la convention de luna pour les échecs prévus. Une erreur est un appel à `error`, et `pcall` joue le rôle de `try`.
+
+## Lever et attraper
+
+`error(value)` déroule la pile. La valeur peut être n'importe quelle valeur Lua. `pcall(f, ...)` renvoie `true` et les résultats de `f`, ou `false` et la valeur de l'erreur. Une erreur que personne n'attrape arrête le script : luna affiche le message et une trace d'appels (traceback), puis quitte avec un code de sortie non nul.
 
 ```lua
-local ok, err = pcall(error, "disk full", 0)
-ok --> false
-err --> "disk full"
+pcall(error, "disk full", 0) --> false, "disk full"
+pcall(function(a, b) return a + b end, 1, 2) --> true, 3
+pcall(error, {code = 404}) --> false, {code = 404}
 ```
 
-Le second argument de `error` indique où pointe le message. `0` n'ajoute aucune position, comme ci-dessus. `1`, la valeur par défaut, ajoute le fichier et la ligne où `error` a été appelé. `2` désigne l'appelant. La valeur peut être n'importe quelle valeur Lua, pas seulement une chaîne :
+## Où pointe le message
+
+Pour une chaîne, `error` ajoute la position d'un emplacement de la pile d'appels, choisi par le second argument. Le niveau `1` (par défaut) est la ligne qui a appelé `error`. Le niveau `2` est la ligne qui a appelé votre fonction, ce qui convient aux vérifications d'arguments. Le niveau `0` n'ajoute rien :
 
 ```lua
-local ok, e = pcall(error, {code = 404})
-ok --> false
-e.code --> 404
+local function check_port(port)
+  if type(port) ~= "number" then error("port must be a number", 2) end
+end
+
+local ok, err = pcall(function() check_port("80") end)
+err:match(":%d+: (.*)$") --> "port must be a number"
 ```
 
-`xpcall` prend à la place un gestionnaire. Le gestionnaire s'exécute au moment de l'erreur, et son résultat devient la valeur de l'erreur. En Lua 5.1, `xpcall` ne passe aucun argument supplémentaire à la fonction, donc enveloppez l'appel dans une fonction :
+## Assert
 
-```lua
-local ok, msg = xpcall(function() error("boom", 0) end, function(e) return "handled: " .. e end)
-ok --> false
-msg --> "handled: boom"
-```
-
-## Vérifier une valeur avec assert
-
-`assert(value, message)` renvoie `value` quand elle est vraie. Sinon, elle lève `message`. Utilisez-la quand un échec doit arrêter le programme :
+`assert(value, message)` renvoie tous ses arguments quand `value` est vrai. Sinon, il lève `message`, ou `"assertion failed!"` :
 
 ```lua
 assert(tonumber("42")) --> 42
 assert(tonumber("x"), "not a number") --> error: not a number
+assert(false) --> error: assertion failed!
 ```
 
-## Les échecs attendus renvoient un code
+## Gestionnaires et relance
 
-Les fonctions qui peuvent échouer pour une raison normale ne lèvent pas d'erreur. Elles renvoient `nil`, un message et un code stable. luna appelle cela la convention d'erreur, et chaque module [`@std`](../std/index.md) la suit. Le code indique à votre programme quoi faire, et le message s'adresse aux personnes :
+`xpcall(f, handler)` appelle `handler` à l'endroit de l'erreur, avant que la pile ne se déroule. Passez `debug.traceback` pour obtenir la pile. En Lua 5.1, `xpcall` ne transmet aucun argument à `f`, donc enveloppez l'appel. Pour ne traiter une erreur que dans certains cas, attrapez-la et relancez-la avec le niveau `0` :
+
+```lua
+local ok, trace = xpcall(function() error("config.toml is missing", 0) end, debug.traceback)
+trace:find("stack traceback:", 1, true) ~= nil --> true
+
+local function parse(text)
+  local ok, err = pcall(function()
+    if text == "" then error("empty input", 0) end
+    return text
+  end)
+  if not ok then error("parse failed: " .. err, 0) end
+  return err
+end
+parse("") --> error: parse failed: empty input
+```
+
+## Les échecs prévus renvoient un code
+
+Une fonction qui échoue pour une raison normale, comme un fichier absent, ne lève pas d'erreur. Elle renvoie `nil`, un message et un code stable. luna appelle cela la convention d'erreur, et chaque module de [`@std`](../std/index.md) la suit. Le code est destiné à votre programme, et le message aux personnes :
 
 ```lua
 local fs = require("@std.fs")
@@ -51,13 +72,13 @@ code --> "not_found"
 err:match("^[^:]+") --> "fs.read"
 ```
 
-Si vous ne voulez pas gérer ce cas, `assert` transforme l'échec en erreur :
+Pour arrêter le programme en cas d'échec, enveloppez l'appel dans `assert` ; il prend le message comme second argument :
 
 ```lua
 local fs = require("@std.fs")
 assert(fs.read("does-not-exist.txt")) --> error: fs.read: does-not-exist.txt
 ```
 
-Un mauvais argument, comme un nombre à la place d'un chemin, est un bogue dans votre code. La fonction lève alors une erreur. [La bibliothèque standard](../concepts/std.md) explique la convention en détail.
+Un mauvais argument, comme un nombre à la place d'un chemin, est un bogue dans votre code : la fonction lève donc une erreur. [La bibliothèque standard](../concepts/std.md) explique la convention en détail.
 
 Suite : [Modules et require](modules.md).

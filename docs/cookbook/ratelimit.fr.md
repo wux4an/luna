@@ -33,4 +33,4 @@ print(allow() and "yes" or "no")
 yes yes yes no no yes
 ```
 
-Le seau gagne `rate` jetons chaque seconde, jusqu'à `burst`. Ainsi, les courtes rafales passent, et un flux continu attend. L'horloge est un paramètre, donc la recette donne la même sortie à chaque fois ; un vrai programme passe [`time.monotonic`].
+Le seau gagne `rate` tokens chaque seconde, jusqu'à `burst`. Ainsi, les courtes rafales passent, et un flux continu attend. L'horloge est un paramètre, donc la recette donne la même sortie à chaque fois ; un vrai programme passe [`time.monotonic`].

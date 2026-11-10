@@ -25,4 +25,4 @@ print("stopped after " .. ticks .. " ticks")
 stopped after 3 ticks
 ```
 
-El manejador solo cambia una bandera, así que no hace nada que pueda fallar dentro de una señal. El bucle comprueba la bandera en cada vuelta, lo que permite al programa cerrar sus archivos antes de terminar.
+El manejador solo cambia un flag, así que no hace nada que pueda fallar dentro de una señal. El bucle comprueba el flag en cada vuelta, lo que permite al programa cerrar sus archivos antes de terminar.

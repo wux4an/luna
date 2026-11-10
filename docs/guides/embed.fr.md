@@ -34,15 +34,15 @@ print(site:read("static/index.html"))
 print(site:exists("static/missing.html"))
 ```
 
-## Construire un binaire avec les fichiers
+## Compiler un binaire avec les fichiers
 
-`luna build` trouve les appels de `embed.file` et `embed.files` dans le programme, et lit les fichiers à la compilation. Un binaire construit ainsi tourne partout, même après la suppression du dossier :
+`luna build` trouve les appels de `embed.file` et `embed.files` dans le programme, et lit les fichiers à la compilation. Un binaire compile ainsi tourne partout, même après la suppression du dossier :
 
 ```sh
 luna build app.lua -o app
 ```
 
-Les arguments de `embed` doivent être des chaînes littérales. Un chemin construit à l'exécution, comme `embed.file(dir .. "/x.sql")`, n'est pas trouvé par `luna build`, et le binaire échoue quand l'appel s'exécute.
+Les arguments de `embed` doivent être des chaînes littérales. Un chemin compile à l'exécution, comme `embed.file(dir .. "/x.sql")`, n'est pas trouvé par `luna build`, et le binaire échoue quand l'appel s'exécute.
 
 ## Ce qui peut mal tourner
 

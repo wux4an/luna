@@ -5,7 +5,7 @@ order: 0
 
 # luna
 
-Luna es un runtime y una cadena de herramientas de Lua 5.1 en un solo ejecutable estático. `luna run` ejecuta un script de Lua. `luna build` convierte ese mismo script en un binario independiente, sin runtime ni biblioteca compartida que instalar.
+Luna es un runtime y un toolchain de Lua 5.1 en un solo ejecutable estático. `luna run` ejecuta un script de Lua. `luna build` convierte ese mismo script en un binario independiente, sin runtime ni biblioteca compartida que instalar.
 
 ```lua no-run
 local server = require("@std.http.server")
@@ -38,7 +38,7 @@ El binario contiene la máquina virtual de Lua y solo los módulos estándar que
 ## Cuatro formas de empezar
 
 - **¿Primera vez con Lua?** Lee [Empieza aquí](start/index.md) y luego [Un recorrido por Lua](tour/index.md).
-- **¿Ya conoces Lua?** Lee [Conceptos](concepts/index.md) y luego [Construye un programa real](projects/index.md).
+- **¿Ya conoces Lua?** Lee [Conceptos](concepts/index.md) y luego [Compila un programa real](projects/index.md).
 - **¿Necesitas una respuesta ya?** Busca en las [guías prácticas](guides/index.md), el [libro de recetas](cookbook/index.md) o la [biblioteca estándar](std/index.md).
 - **¿Evalúas luna?** Lee [luna y otras herramientas](help/compare.md). Explica cuándo luna no es la herramienta adecuada.
 

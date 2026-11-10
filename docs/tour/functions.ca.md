@@ -1,44 +1,90 @@
 ---
 title: Funcions i clausures
-order: 30
+order: 40
 ---
 
 # Funcions i clausures
 
-Una funció és un valor. Podeu guardar-la en una variable, passar-la a una altra funció o retornar-la. Una crida de funció amb massa pocs arguments dona `nil` per als que falten. Els arguments sobrers s'ignoren.
+Al final d'aquesta pàgina sabràs definir funcions, retornar i rebre diversos valors, escriure arguments variables, i usar clausures i mètodes.
+
+## Definir funcions
+
+Una funció és un valor. Hi ha tres formes de definir-ne una. `function name() end` és una drecera per a `name = function() end`:
 
 ```lua
 local function square(x) return x * x end
+local cube = function(x) return x * x * x end
+local math2 = {}
+function math2.double(x) return x * 2 end
+
 square(4) --> 16
-square(4, "ignored") --> 16
+cube(2) --> 8
+math2.double(21) --> 42
+```
+
+Usa `local function f` per a la recursió: el nom `f` és visible dins del cos. Amb `local f = function`, no ho és.
+
+```lua
+local function factorial(n)
+  if n <= 1 then return 1 end
+  return n * factorial(n - 1)
+end
+factorial(5) --> 120
+```
+
+## Paràmetres
+
+Lua no comprova el nombre d'arguments. Un paràmetre que falta és `nil`, i un argument sobrant s'ignora:
+
+```lua
+local function greet(name, greeting)
+  return (greeting or "Hello") .. ", " .. name
+end
+greet("Ada") --> "Hello, Ada"
+greet("Ada", "Hi", "ignored") --> "Hi, Ada"
 ```
 
 ## Diversos resultats
 
-Una funció pot retornar més d'un valor. La persona que la crida els rep amb diverses variables, o els obté tots com a arguments d'una altra crida:
+Una funció pot retornar qualsevol nombre de valors. Una crida els dona tots només quan és l'última expressió d'una llista. En qualsevol altre lloc dona un sol valor, i els parèntesis el redueixen a un:
 
 ```lua
-local function minmax(a, b)
-  return math.min(a, b), math.max(a, b)
-end
-minmax(7, 3) --> 3, 7
+local function three() return 1, 2, 3 end
+
+local low, mid = three()
+mid --> 2
+#{three()} --> 3
+#{three(), three()} --> 4
+#{(three())} --> 1
+```
+
+Una funció sense `return` no dona cap valor, que no és el mateix que `nil`:
+
+```lua
+local function nothing() end
+select("#", nothing()) --> 0
+select("#", nil) --> 1
 ```
 
 ## Arguments variables
 
-`...` representa tots els arguments que ha passat qui crida. Compteu-los amb `select("#", ...)`. Lua 5.1 no té `table.pack`, així que els poseu en una taula amb `{...}` quan necessiteu una llista:
+`...` recull els arguments sobrants, i s'expandeix a tots. `select("#", ...)` els compta, `nil` inclòs. `select(n, ...)` retorna els arguments a partir de la posició n. `{...}` fa una llista, però la seva longitud no és fiable quan un argument és `nil`, així que guarda el recompte:
 
 ```lua
-local function count(...)
-  return select("#", ...)
+local function pack(...)
+  return {n = select("#", ...), ...}
 end
-count(1, nil, 3) --> 3
-count() --> 0
+local args = pack("ada", nil, 8080)
+args.n --> 3
+args[3] --> 8080
+select(2, "a", "b", "c") --> "b", "c"
 ```
+
+A Lua 5.1 no hi ha `table.pack`. Dins d'una funció, només `...` conté els arguments sobrants; la global `arg` conté la línia d'ordres de l'script.
 
 ## Clausures
 
-Una funció guarda les variables que usa, fins i tot després que el codi que la va crear hagi retornat. Cada crida del creador rep la seva pròpia còpia de la variable:
+Una funció conserva l'accés a les variables locals del codi que la va crear (els seus upvalues). Cada crida del constructor crea les seves pròpies variables, i cada iteració d'un bucle crea una variable de bucle nova:
 
 ```lua
 local function make_counter()
@@ -53,41 +99,30 @@ local next_id = make_counter()
 next_id() --> 1
 next_id() --> 2
 make_counter()() --> 1
+
+local fns = {}
+for i = 1, 3 do fns[i] = function() return i end end
+fns[1]() --> 1
 ```
 
-## Funcions com a arguments
+## Crides de cua
 
-Passeu una funció a una altra funció per triar què fa:
+Una crida de la forma `return f(args)` reutilitza el marc de la pila, així que la recursió en posició de cua no desborda la pila. `return 1 + f(args)` no és una crida de cua:
 
 ```lua
-local function map(list, fn)
-  local out = {}
-  for i, v in ipairs(list) do out[i] = fn(v) end
-  return out
+local function sum(n, total)
+  if n == 0 then return total end
+  return sum(n - 1, total + n)
 end
-
-local doubled = map({ 1, 2, 3 }, function(x) return x * 2 end)
-table.concat(doubled, " ") --> "2 4 6"
+sum(1000000, 0) --> 500000500000
 ```
 
-## Recursivitat
+## Mètodes i self
 
-Una funció local pot cridar-se a si mateixa. Declareu-la amb `local function`, perquè el nom sigui visible dins del seu propi cos:
-
-```lua
-local function factorial(n)
-  if n <= 1 then return 1 end
-  return n * factorial(n - 1)
-end
-factorial(5) --> 120
-```
-
-## Mètodes
-
-Un mètode és una funció d'una taula que rep la taula com a primer argument, anomenat `self`. La sintaxi amb dos punts ho fa per vosaltres:
+`t:name(args)` és una drecera per a `t.name(t, args)`. Una definició `function t:name()` afegeix el primer paràmetre ocult `self`. Si uses `.` quan volies `:`, `self` té un valor incorrecte:
 
 ```lua
-local account = { balance = 10 }
+local account = {balance = 10}
 
 function account:deposit(amount)
   self.balance = self.balance + amount
@@ -96,6 +131,19 @@ end
 
 account:deposit(5) --> 15
 account.deposit(account, 5) --> 20
+account.deposit(5) --> error: attempt to index local 'self'
+```
+
+## Crides sense parèntesis
+
+Si l'únic argument és un literal de cadena o un constructor de taula, els parèntesis són opcionals. La forma amb taula és la manera habitual de passar arguments amb nom:
+
+```lua
+local function connect(options)
+  return options.host .. ":" .. options.port
+end
+connect{host = "example.com", port = 8080} --> "example.com:8080"
+string.upper"hello" --> "HELLO"
 ```
 
 Següent: [Flux de control i bucles](control.md).

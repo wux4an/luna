@@ -1,15 +1,15 @@
 ---
 title: Armadilhas do Lua 5.1
-order: 90
+order: 110
 ---
 
 # Armadilhas do Lua 5.1
 
-Estas são as diferenças em relação a outras linguagens, e em relação a versões mais recentes do Lua, que mais custam tempo às pessoas. Cada uma tem um exemplo. A maioria vem do próprio Lua 5.1, não do luna.
+Ao final desta página você conhece as diferenças que mais custam tempo às pessoas: em relação a outras linguagens e em relação a versões posteriores do Lua. Cada armadilha tem a surpresa, um exemplo e a correção. A maioria vem do próprio Lua 5.1, não do luna.
 
-## As listas começam em 1
+## Listas começam em 1
 
-O primeiro elemento de uma lista fica no índice 1. O índice 0 é uma chave comum que não guarda nada:
+O índice 0 é uma chave comum que não guarda nada. Percorra com `for i = 1, #t` e acrescente com `t[#t + 1] = value`. `#` é indefinido para uma lista com buracos: veja [Tabelas](tables.md).
 
 ```lua
 local t = {"a"}
@@ -17,32 +17,65 @@ t[0] --> nil
 t[1] --> "a"
 ```
 
-## O tamanho de uma tabela com buracos
+## Zero e a string vazia são verdadeiros
 
-`#` conta uma lista. Depois que você define o último elemento como `nil`, o tamanho diminui:
+Só `nil` e `false` são falsos. Escreva a comparação que você quer: `if count == 0 then`.
 
 ```lua
-local t = {1, 2, 3}
-t[3] = nil
-#t --> 2
+local count = 0
+if count then count = "still true" end
+count --> "still true"
 ```
 
-O Lua não define o tamanho de uma tabela com um `nil` no meio. O resultado pode ser qualquer fronteira da tabela: uma posição que tem um valor e é seguida por `nil`. Mantenha as listas sem buracos, ou guarde a contagem em um campo seu.
+## Diferente é ~=
+
+```lua
+assert(loadstring("return 1 != 2")) --> error: near '!'
+1 ~= 2 --> true
+```
+
+## Ponto não é dois-pontos
+
+`s:upper()` passa `s` como primeiro argumento; `s.upper()` não passa nada.
+
+```lua
+local s = "lua"
+s:upper() --> "LUA"
+s.upper() --> error: bad argument #1 to 'upper'
+```
+
+## Um erro de digitação cria uma global
+
+Atribuir a um nome não declarado cria uma global, e ler um nome desses dá `nil`. Escreva `local` para toda variável. Para pegar o resto, dê a `_G` uma metatabela que gera um erro para um nome ausente (este bloco a remove no fim):
+
+```lua
+local total = 10
+tota1 = total + 1
+total --> 10
+
+local ok, err = pcall(function()
+  setmetatable(_G, {__index = function(_, name) error("undefined variable: " .. name, 2) end})
+  return missing_name
+end)
+setmetatable(_G, nil)
+err:match("undefined variable: missing_name") --> "undefined variable: missing_name"
+```
 
 ## Todo número é um double
 
-Todos os números são valores de ponto flutuante de 64 bits. Inteiros acima de 2^53 perdem os últimos dígitos, e `print` mostra 14 dígitos:
+Inteiros acima de 2^53 perdem dígitos, `tostring` mostra 14, e frações decimais não são exatas. Escreva um número inteiro por completo com `%.0f`, compare floats com uma tolerância e use [`@std.int64`](../std/text.md) para inteiros exatos:
 
 ```lua
 2^53 + 1 == 2^53 --> true
-tostring(2^53) --> "9.007199254741e+15"
+tostring(1e14) --> "1e+14"
+string.format("%.0f", 2^53) --> "9007199254740992"
+0.1 + 0.7 == 0.8 --> false
+math.abs((0.1 + 0.7) - 0.8) < 1e-9 --> true
 ```
 
-Quando você precisar de inteiros exatos, use [`@std.int64`].
+## Divisão inteira e operadores de bits não existem
 
-## Operadores de bits e divisão inteira não existem
-
-O Lua 5.1 não tem os operadores `&`, `|`, `~`, `<<` ou `>>`, nem `//`. Use as funções de [`@std.bit`] para bits, e `math.floor(a / b)` para divisão inteira. Este programa usa `&`:
+Não existem `//` nem `&`, `|`, `~`, `<<` ou `>>`, nem `goto` ou `continue` ([Controle de fluxo](control.md) tem as alternativas). Use `math.floor(a / b)` para divisão inteira e [`@std.bit`](../std/text.md) para bits. Este programa usa `&`:
 
 ```sh
 echo 'print(5 & 3)' > bits.lua
@@ -59,68 +92,57 @@ error[E0102]: ')' expected near '&'
    = note: `luna --explain E0102`
 ```
 
-## goto e continue
+```lua
+math.floor(-7 / 2) --> -4
+```
 
-O Lua 5.1 não tem o comando `goto` nem `continue`. `goto` é um nome comum, então `local goto = 1` é válido. Use um `if` em volta do resto do corpo do laço, como [Controle de fluxo e laços](control.md) mostra.
+## Comparar números e strings
 
-## Comparações entre números e strings
-
-`==` entre um número e uma string é sempre `false`. Os operadores de ordem `<` e `<=` lançam um erro para esse par:
+`==` entre um número e uma string é sempre `false`, e `<` gera um erro. Duas strings se comparam como texto. Converta com `tonumber` ou `tostring`.
 
 ```lua
 "10" == 10 --> false
 1 < "2" --> error: attempt to compare number with string
+"10" < "9" --> true
 ```
-
-Converta um dos lados antes, com `tonumber` ou `tostring`.
-
-## Padrões não são expressões regulares
-
-Os padrões de `string.find`, `match` e `gsub` têm classes como `%d` e `%a`. Eles não têm alternância, então `|` é um caractere comum:
-
-```lua
-string.find("dog", "cat|dog") --> nil
-("a1b22"):match("%d+") --> "1"
-```
-
-Para expressões regulares, use [`@std.regex`], que é PCRE2.
 
 ## string.rep não recebe separador
 
-O segundo argumento de `string.rep` é a quantidade. Um separador é ignorado sem aviso. Monte o texto unido com `table.concat`:
+Um terceiro argumento é ignorado sem aviso. Use `table.concat`:
 
 ```lua
 ("ab"):rep(3, "-") --> "ababab"
-table.concat({ "ab", "ab", "ab" }, "-") --> "ab-ab-ab"
+table.concat({"ab", "ab", "ab"}, "-") --> "ab-ab-ab"
 ```
 
-## Funções que não existem
+## Nomes de versões posteriores estão ausentes
 
-Algumas funções de versões mais recentes do Lua faltam aqui, e algumas têm outros nomes:
+Ler um nome ausente dá `nil`, e chamá-lo gera um erro.
 
-| Lua mais recente | No Lua 5.1 | Use em seu lugar |
+| Lua posterior | No Lua 5.1 | Use em vez disso |
 |---|---|---|
 | `table.unpack` | `unpack` | `unpack` |
-| `table.pack` | nenhuma | `{...}` com `select("#", ...)` |
-| biblioteca `utf8` | nenhuma | [`@std.utf8`] |
-| `coroutine.close` | nenhuma | nenhuma: uma corrotina termina quando a sua função retorna |
+| `table.pack` | nenhum | `{n = select("#", ...), ...}` |
+| módulo `utf8` | nenhum | [`@std.utf8`](../std/text.md) |
+| `math.type`, `math.tointeger` | nenhum | [`@std.int64`](../std/text.md) |
+| `rawlen` | nenhum | `#` |
+| `_ENV` | `setfenv`, `getfenv` | [Módulos](modules.md) |
+| `load(text)` | `loadstring(text)` | `loadstring` |
+| `\x41`, `\z`, `\u{41}` | `\65` | `string.char` |
 
-## O metamétodo de tamanho funciona só para userdata
+```lua
+table.unpack --> nil
+utf8 --> nil
+_ENV --> nil
+type(unpack) --> "function"
+```
 
-O Lua 5.1 ignora `__len` em uma tabela. O operador `#` ainda conta a parte de lista da tabela:
+## Alguns metamétodos não funcionam
+
+`__len` é ignorado em tabelas, e não existe `__pairs`. Veja [Metatabelas e objetos](objects.md).
 
 ```lua
 #setmetatable({}, {__len = function() return 42 end}) --> 0
 ```
 
-## A diretiva %d corta a parte fracionária
-
-`%d` formata um inteiro. A parte fracionária é cortada sem erro:
-
-```lua
-string.format("%d", 3.5) --> "3"
-```
-
-Use `%.2f` ou `%g` quando quiser a parte fracionária.
-
-Próximo: [Projetos](../projects/index.md), onde você cria programas reais.
+Próximo: [Projetos](../projects/index.md), onde você cria programas de verdade.

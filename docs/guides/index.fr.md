@@ -14,7 +14,7 @@ Chaque guide répond à une seule question. Trouvez le but que vous avez, puis l
 - [Mesurer le code](bench.md) : mesurer le temps que prend une fonction.
 - [Configurer le linter](lint.md) : trouver les problèmes, changer leurs niveaux et les corriger.
 - [Formater le code](format.md) : garder la même mise en page dans tous les fichiers.
-- [Documenter votre code](document.md) : écrire les commentaires de documentation et construire le site.
+- [Documenter votre code](document.md) : écrire les commentaires de documentation et compiler le site.
 - [Configurer un projet](config.md) : régler l'entrée, la sortie, les cibles et les tests dans `Luna.toml`.
 - [Lancer les tâches d'un projet](project-tasks.md) : nommer les travaux dans `Luna.toml` et les lancer avec `luna task`.
 
@@ -23,7 +23,7 @@ Chaque guide répond à une seule question. Trouvez le but que vous avez, puis l
 - [Compiler pour un autre processeur](cross.md) : produire un binaire pour une autre cible.
 - [Réduire la taille d'un binaire](size.md) : choisir l'optimisation et garder le binaire petit.
 - [Embarquer des fichiers dans le binaire](embed.md) : inclure les fichiers que le programme lit.
-- [Compiler du C avec luna cc](native.md) : construire des programmes C avec le compilateur intégré à luna.
+- [Compiler du C avec luna cc](native.md) : compiler des programmes C avec le compilateur intégré à luna.
 - [Exécuter du code avant la compilation](build-script.md) : génère des modules, compile du C et télécharge des sources avec `build.lua`.
 
 ## Programmes

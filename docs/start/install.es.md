@@ -64,7 +64,7 @@ xmake bundle aarch64   # programs for linux/arm64
 xmake bundle riscv64   # programs for linux/rv64
 ```
 
-Cada paquete contiene la biblioteca C, sus cabeceras y las bibliotecas de ejecución de un target. Necesitas el paquete antes de compilar para su target.
+Cada paquete contiene la biblioteca C, sus cabeceras y las bibliotecas de runtime de un target. Necesitas el paquete antes de compilar para su target.
 
 ## Ejecuta las pruebas (opcional)
 

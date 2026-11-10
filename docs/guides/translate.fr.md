@@ -5,7 +5,7 @@ order: 230
 
 # Traduire un programme
 
-[`@std.i18n`] traduit les messages d'un programme. Un message est écrit en anglais dans le code, et un catalogue donne sa traduction pour chaque langue. Le traducteur choisit la langue que l'environnement lui donne, et il utilise la forme du pluriel que la langue demande. Ce guide construit un traducteur avec un catalogue espagnol, et montre ce qui se passe quand un texte manque.
+[`@std.i18n`] traduit les messages d'un programme. Un message est écrit en anglais dans le code, et un catalogue donne sa traduction pour chaque langue. Le traducteur choisit la langue que l'environnement lui donne, et il utilise la forme du pluriel que la langue demande. Ce guide compile un traducteur avec un catalogue espagnol, et montre ce qui se passe quand un texte manque.
 
 ## Écrire un catalogue
 
@@ -82,7 +82,7 @@ t("Yes") --> "Oui"
 
 - Une traduction avec un emplacement que le texte anglais n'a pas s'affiche telle quelle. Utilisez les mêmes emplacements dans chaque langue.
 - Une forme de pluriel que le catalogue n'a pas affiche le texte source, avec le nombre rempli.
-- Un texte construit à l'exécution, comme `"Hello, " .. name`, ne peut pas être trouvé par [`i18n.check`]. Écrivez le message entier avec un emplacement.
+- Un texte compile à l'exécution, comme `"Hello, " .. name`, ne peut pas être trouvé par [`i18n.check`]. Écrivez le message entier avec un emplacement.
 
 ## Voir aussi
 

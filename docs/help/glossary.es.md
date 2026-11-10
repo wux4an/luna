@@ -14,7 +14,7 @@ Las palabras que usa luna, con su significado en la documentación de luna.
 | caché | El directorio donde `luna build` guarda el runtime compilado y los módulos de @std. Consulta [Variables de entorno](../reference/environment.md). |
 | fragmento | Un trozo de código de Lua que se carga y se ejecuta como una sola unidad. |
 | código | El identificador que luna imprime con cada mensaje, como `E0299` o `L1002`. Consulta [Códigos de error y de lint](../reference/codes.md). |
-| prueba de documentación | Un ejemplo en un comentario de documentación o en una guía, que luna ejecuta como prueba. |
+| doctest | Un ejemplo en un comentario de documentación o en una guía, que luna ejecuta como prueba. |
 | entrada | El script que inicia `luna run`, o que `luna build` convierte en un binario. |
 | convención de errores | La forma en que una función de `@std` informa de un fallo: devuelve `nil`, un mensaje y un código. |
 | guía | Una página del sitio de documentación, escrita en Markdown en el directorio `docs/`. |

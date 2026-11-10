@@ -69,7 +69,7 @@ Voir [Organiser et filtrer les tests](tests.md).
 
 ## Régler le linter, le formatage et la documentation
 
-`[lint]` règle les niveaux des lints. `[fmt]` règle le style de `luna fmt`. `[doc]` règle le site que construit `luna doc`. Chacun a son propre guide : [Configurer le linter](lint.md), [Formater le code](format.md) et [Documenter votre code](document.md).
+`[lint]` règle les niveaux des lints. `[fmt]` règle le style de `luna fmt`. `[doc]` règle le site que compile `luna doc`. Chacun a son propre guide : [Configurer le linter](lint.md), [Formater le code](format.md) et [Documenter votre code](document.md).
 
 ## Vérifier le fichier
 

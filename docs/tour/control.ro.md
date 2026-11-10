@@ -1,15 +1,15 @@
 ---
-title: Controlul fluxului și bucle
-order: 40
+title: Controlul fluxului
+order: 50
 ---
 
-# Controlul fluxului și bucle
+# Controlul fluxului
 
-Lua are `if`, `while`, `repeat` și `for`. Fiecare bloc se termină cu `end`. Comparația „diferit” se scrie `~=`, nu `!=`.
+Până la finalul paginii poți ramifica și repeta în toate formele pe care le are Lua 5.1, poți scrie iteratori și poți ieși dintr-o buclă mai devreme. Fiecare bloc se termină cu `end`, în afară de `repeat`, care se termină cu `until`.
 
-## Condiții
+## Condiții și while
 
-`if` rulează primul bloc a cărui condiție este adevărată. Folosește `elseif` pentru mai multe cazuri și `else` pentru restul:
+`if` rulează primul bloc a cărui condiție este adevărată. `while` verifică condiția înainte de fiecare trecere:
 
 ```lua
 local function grade(score)
@@ -21,17 +21,8 @@ local function grade(score)
     return "C"
   end
 end
-
-grade(95) --> "A"
 grade(81) --> "B"
-grade(42) --> "C"
-```
 
-## While și repeat
-
-`while` verifică condiția înainte de fiecare trecere. `repeat` rulează corpul întâi și verifică condiția după el. Variabilele locale din corpul lui `repeat` pot fi folosite în condiția lui `until`:
-
-```lua
 local n, steps = 27, 0
 while n ~= 1 do
   if n % 2 == 0 then n = n / 2 else n = 3 * n + 1 end
@@ -39,6 +30,10 @@ while n ~= 1 do
 end
 steps --> 111
 ```
+
+## Repetă până când
+
+`repeat` rulează întâi corpul și se oprește când condiția `until` este adevărată. Condiția poate folosi variabilele locale ale corpului:
 
 ```lua
 local count = 0
@@ -51,48 +46,83 @@ count --> 3
 
 ## For numeric
 
-Un `for` numeric numără de la prima valoare până la ultima. Pasul este opțional și implicit este 1. Variabila buclei există doar în interiorul buclei:
+`for i = first, last, step` evaluează cele trei expresii o singură dată. Pasul implicit este 1 și poate fi o fracție. Variabila de buclă este o copie locală: modificarea ei nu schimbă numărul de pași, iar ea nu există după buclă. Bucla nu rulează dacă `first` a trecut deja de `last`:
 
 ```lua
 local out = {}
-for i = 10, 1, -3 do out[#out + 1] = i end
-table.concat(out, " ") --> "10 7 4 1"
+for x = 0, 1, 0.25 do out[#out + 1] = x end
+table.concat(out, " ") --> "0 0.25 0.5 0.75 1"
+
+local seen = {}
+for i = 1, 3 do
+  seen[#seen + 1] = i
+  i = i * 10
+end
+table.concat(seen, " ") --> "1 2 3"
 ```
 
-## Ieșirea din buclă devreme
+## For generic
 
-`break` iese din bucla cea mai interioară:
+`for k, v in explist do` evaluează `explist` la trei valori: o funcție iterator, o stare și o primă valoare de control. Fiecare trecere apelează `iterator(state, control)`. Primul rezultat este următoarea valoare de control, iar bucla se termină când acesta este `nil`. `pairs(t)` returnează `next, t, nil`.
+
+Un iterator care nu are nevoie de memorie proprie păstrează totul în stare și în valoarea de control:
 
 ```lua
-local found
-for i = 1, 100 do
-  if i * i > 50 then
-    found = i
-    break
+local function evens(limit, last)
+  local n = last + 2
+  if n <= limit then return n end
+end
+
+local out = {}
+for n in evens, 10, 0 do out[#out + 1] = n end
+table.concat(out, " ") --> "2 4 6 8 10"
+```
+
+Un closure poate ține poziția în schimb:
+
+```lua
+local function words(text)
+  local position = 1
+  return function()
+    local first, last = text:find("%a+", position)
+    if not first then return nil end
+    position = last + 1
+    return text:sub(first, last)
   end
 end
-found --> 8
+
+local out = {}
+for word in words("one two three") do out[#out + 1] = word end
+table.concat(out, ",") --> "one,two,three"
 ```
 
-Lua 5.1 nu are `continue` și nu are instrucțiunea `goto`. Ca să sari peste restul corpului unei bucle, pune corpul într-un `if`:
+## Break și return
+
+`break` iese din cea mai interioară buclă. În Lua 5.1, `break` și `return` trebuie să fie ultima instrucțiune din blocul lor. Ca să folosești una în mijloc, pune-o într-un `do ... end`:
 
 ```lua
-local odd_sum = 0
-for i = 1, 6 do
-  if i % 2 == 1 then
-    odd_sum = odd_sum + i
-  end
+assert(loadstring("while true do break print(1) end")) --> error: 'end' expected near 'print'
+
+local function version()
+  do return "5.1" end
+  print("never reached")
 end
-odd_sum --> 9
+version() --> "5.1"
 ```
 
-## Alegerea unei valori
+## Sărirea unei iterații
 
-`and` și `or` aleg valori, nu doar adevărul. Expresia `condition and a or b` dă `b` când `a` este fals sau `nil`. Folosește-o doar când `a` nu poate fi niciodată fals sau `nil`:
+Lua 5.1 nu are `continue` și nu are `goto`. Pune restul corpului într-un `if`, sau cuibărește corpul în `repeat ... until true`, unde `break` funcționează ca `continue`:
 
 ```lua
-local n = 5
-(n > 3 and "big" or "small") --> "big"
+local kept = {}
+for _, name in ipairs({"ada", "", "alan", "grace"}) do
+  repeat
+    if name == "" then break end
+    kept[#kept + 1] = name
+  until true
+end
+table.concat(kept, ",") --> "ada,alan,grace"
 ```
 
-Urmează: [Erori](errors.md).
+Urmează: [Șiruri și tipare](strings.md).

@@ -61,7 +61,7 @@ return store
 
 ## Écrire les commandes
 
-La commande va dans `src/main.lua`. [`@std.cli`] construit les commandes à partir d'une ligne d'usage, d'une description et d'une fonction. `<text>` est un argument obligatoire. `<number:int>` est un argument qui doit être un entier.
+La commande va dans `src/main.lua`. [`@std.cli`] compile les commandes à partir d'une ligne d'usage, d'une description et d'une fonction. `<text>` est un argument obligatoire. `<number:int>` est un argument qui doit être un entier.
 
 ```lua no-run
 -- src/main.lua
@@ -182,7 +182,7 @@ tests/store_test.lua (0.13 s)
 2 test(s) in 1 file(s): 2 passed, 0 failed (0.1 s)
 ```
 
-## Construire le binaire
+## Compiler le binaire
 
 ```sh
 luna build

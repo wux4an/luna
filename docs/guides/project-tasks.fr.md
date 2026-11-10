@@ -5,7 +5,7 @@ order: 80
 
 # Lancer les tâches d'un projet
 
-Un projet répète certains travaux : générer un fichier, tout vérifier avant un commit, construire la version finale. Donnez un nom à chaque travail dans `Luna.toml` et lancez-le avec `luna task <nom>`. Luna lance les tâches une par une, sans shell, de la même façon sur tous les systèmes. Ce guide montre comment déclarer des tâches, les relier, leur passer des arguments et lire un échec.
+Un projet répète certains travaux : générer un fichier, tout vérifier avant un commit, compiler la version finale. Donnez un nom à chaque travail dans `Luna.toml` et lancez-le avec `luna task <nom>`. Luna lance les tâches une par une, sans shell, de la même façon sur tous les systèmes. Ce guide montre comment déclarer des tâches, les relier, leur passer des arguments et lire un échec.
 
 ## Déclarer une tâche
 

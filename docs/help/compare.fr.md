@@ -9,7 +9,7 @@ Cette page compare luna aux outils que l'on envisage le plus souvent pour le mê
 
 ## Lua standard et LuaRocks
 
-Le Lua 5.1 standard est un petit interpréteur. LuaRocks installe les bibliothèques que d'autres ont publiées. Luna exécute Lua 5.1.5, donc le code écrit pour Lua standard tourne dans `luna run`. Luna ajoute les modules standard de `@std` pour les fichiers, les réseaux, les bases de données, le texte et plus encore. Il construit aussi des binaires, et il inclut un linter, un formateur et un outil de documentation.
+Le Lua 5.1 standard est un petit interpréteur. LuaRocks installe les bibliothèques que d'autres ont publiées. Luna exécute Lua 5.1.5, donc le code écrit pour Lua standard tourne dans `luna run`. Luna ajoute les modules standard de `@std` pour les fichiers, les réseaux, les bases de données, le texte et plus encore. Il compile aussi des binaires, et il inclut un linter, un formateur et un outil de documentation.
 
 Choisissez luna quand vous voulez un seul exécutable qui fait tout cela, et un binaire comme résultat. Choisissez Lua standard avec LuaRocks quand vous avez besoin d'une bibliothèque qui n'existe que dans LuaRocks. Luna n'a pas encore de gestionnaire de paquets : `luna add` n'est pas implémenté.
 
@@ -29,17 +29,17 @@ Choisissez Deno ou Bun quand votre équipe écrit du JavaScript ou du TypeScript
 
 Go compile en binaires statiques. Il a des types statiques, une grande bibliothèque standard, et la concurrence intégrée au langage.
 
-Choisissez Go quand un programme a besoin de types statiques, ou quand vous voulez un écosystème mature et une équipe qui connaît déjà Go. Choisissez luna quand le code est en Lua, quand les utilisateurs ou les opérateurs doivent modifier les scripts sans reconstruire, ou quand votre équipe connaît Lua.
+Choisissez Go quand un programme a besoin de types statiques, ou quand vous voulez un écosystème mature et une équipe qui connaît déjà Go. Choisissez luna quand le code est en Lua, quand les utilisateurs ou les opérateurs doivent modifier les scripts sans recompiler, ou quand votre équipe connaît Lua.
 
 ## Quand ne pas utiliser luna
 
 Utilisez un autre outil quand l'une de ces conditions est vraie :
 
-- Vous avez besoin d'un binaire pour Windows, macOS ou WebAssembly. Luna ne les construit pas encore.
+- Vous avez besoin d'un binaire pour Windows, macOS ou WebAssembly. Luna ne les compile pas encore.
 - Vous avez besoin d'une version stable. Luna est en pré-alpha, et ses commandes et sa sortie peuvent changer.
 - Vous avez besoin d'une bibliothèque qui n'existe que dans LuaRocks ou seulement avec LuaJIT.
 
 ## Voir aussi
 
 - [Questions](faq.md) : réponses courtes sur ce que luna est et ce qu'il n'est pas.
-- [Cibles et modes d'optimisation](../reference/targets.md) : les cibles que luna construit aujourd'hui.
+- [Cibles et modes d'optimisation](../reference/targets.md) : les cibles que luna compile aujourd'hui.

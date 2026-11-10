@@ -5,7 +5,7 @@ order: 20
 
 # Un raccourcisseur de liens
 
-À la fin, vous avez un serveur web. Il transforme une longue adresse en un court code, redirige `/code` vers la longue adresse et compte les visites. Ses tests tournent sans réseau. Vous le construisez aussi pour un serveur arm64.
+À la fin, vous avez un serveur web. Il transforme une longue adresse en un court code, redirige `/code` vers la longue adresse et compte les visites. Ses tests tournent sans réseau. Vous le compilez aussi pour un serveur arm64.
 
 Le serveur utilise [`@std.http`] pour ses routes et ses réponses, [`@std.sql`] pour la base de données et [`@std.random`] pour les codes. Vous n'écrivez aucun SQL.
 
@@ -181,7 +181,7 @@ tests/app_test.lua (0.08 s)
 
 ## Lancer le serveur
 
-Construisez le programme pour cette machine, puis démarrez-le :
+Compilez le programme pour cette machine, puis démarrez-le :
 
 ```sh
 luna build
@@ -224,9 +224,9 @@ curl -s localhost:8080/links/6hz925
 
 Le serveur n'a pas de connexion. Toute personne qui atteint le port 8080 peut créer des liens. Placez-le donc derrière un proxy ou un pare-feu avant de le publier.
 
-## Construire pour un serveur arm64
+## Compiler pour un serveur arm64
 
-Construisez le même programme pour `linux/arm64`, et donnez au binaire son propre nom :
+Compilez le même programme pour `linux/arm64`, et donnez au binaire son propre nom :
 
 ```sh
 luna build -t linux/arm64 -o dist/shortener-arm64

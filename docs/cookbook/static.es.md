@@ -1,9 +1,9 @@
 ---
-title: Sirve una carpeta de archivos
+title: Sirve un directorio de archivos
 order: 50
 ---
 
-# Sirve una carpeta de archivos
+# Sirve un directorio de archivos
 
 ```lua
 local fs = require("@std.fs")
@@ -25,4 +25,4 @@ print(app:test({ method = "GET", path = "/nope.html" }).status)
 404
 ```
 
-`mw.static` responde a las peticiones de archivos de una carpeta con su contenido. `app:test` ejecuta cada petición por el mismo código que una conexión real, así que la receta comprueba las respuestas sin abrir un puerto.
+`mw.static` responde a las peticiones de archivos de un directorio con su contenido. `app:test` ejecuta cada petición por el mismo código que una conexión real, así que la receta comprueba las respuestas sin abrir un puerto.

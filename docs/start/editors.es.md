@@ -18,7 +18,7 @@ Al terminar, tu editor mostrará los diagnósticos de luna mientras escribes. La
 - **Plantillas** en archivos `.lt`, escritas con [`@std.template`]. El Lua dentro de las etiquetas `<% %>` funciona en las líneas y columnas de la propia plantilla. Las entradas tipadas (`---@param`) y los ayudantes (`---@helper`) también funcionan. Una etiqueta sin cerrar es un error de inmediato.
 - **Los cambios en `Luna.toml` se aplican de inmediato,** sin reiniciar el servidor.
 
-La raíz de un proyecto es la carpeta que contiene `Luna.toml`, o la carpeta que abre el editor.
+La raíz de un proyecto es el directorio que contiene `Luna.toml`, o el directorio que abre el editor.
 
 ## Helix
 

@@ -15,7 +15,7 @@ Cada guía responde a una pregunta. Busca el objetivo que tienes y lee su guía.
 - [Configurar el linter](lint.md): encuentra problemas, cambia sus niveles y corrígelos.
 - [Dar formato al código](format.md): mantén el mismo diseño del código en todos los archivos.
 - [Documentar tu código](document.md): escribe comentarios de documentación y genera el sitio.
-- [Configurar un proyecto](config.md): define la entrada, la salida, los destinos y las pruebas en `Luna.toml`.
+- [Configurar un proyecto](config.md): define la entrada, la salida, los targets y las pruebas en `Luna.toml`.
 - [Ejecutar las tareas de un proyecto](project-tasks.md): da nombre a los trabajos en `Luna.toml` y ejecútalos con `luna task`.
 
 ## Compilación
@@ -34,7 +34,7 @@ Cada guía responde a una pregunta. Busca el objetivo que tienes y lee su guía.
 - [Servir HTTP](server.md): rutas, middleware y respuestas.
 - [Llamar a una API HTTP](client.md): envía peticiones y lee las respuestas.
 - [Usar una base de datos](database.md): SQLite, transacciones y migraciones.
-- [Ejecutar cosas al mismo tiempo](tasks.md): tareas, grupos, canales y tiempos límite.
+- [Ejecutar cosas al mismo tiempo](tasks.md): tareas, grupos, canales y límites de tiempo.
 - [Ejecutar otros programas](processes.md): inicia procesos y lee lo que escriben.
 - [Analizar texto](parsing.md): patrones, expresiones regulares, analizadores y CSV.
 - [Trabajar con fechas y zonas horarias](dates.md): analiza, formatea y convierte horas.

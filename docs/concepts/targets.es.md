@@ -5,7 +5,7 @@ order: 80
 
 # Targets
 
-Un target es la plataforma en la que se ejecuta un binario. Lo indicas con `-t`, en la forma `os/arch`: `linux/amd64`, `linux/arm64` o `linux/rv64`. Luna traduce cada nombre al triple que usa su compilador. `amd64` significa `x86_64`, `arm64` significa `aarch64` y `rv64` significa `riscv64`. Un nombre sin sistema operativo, como `-t arm64`, significa Linux.
+Un target es la target en la que se ejecuta un binario. Lo indicas con `-t`, en la forma `os/arch`: `linux/amd64`, `linux/arm64` o `linux/rv64`. Luna traduce cada nombre al triple que usa su compilador. `amd64` significa `x86_64`, `arm64` significa `aarch64` y `rv64` significa `riscv64`. Un nombre sin sistema operativo, como `-t arm64`, significa Linux.
 
 | Target | Triple | CPU |
 |---|---|---|
@@ -27,7 +27,7 @@ Luna acepta solo targets de 64 bits con orden de bytes little-endian. El bytecod
 
 ## Binarios reproducibles
 
-Luna da los mismos bytes para las mismas fuentes. Los nombres de archivo dentro de un binario son relativos a la raíz del proyecto, y no entra en él ninguna marca de tiempo ni ruta de compilación. Compila una copia de un proyecto en otra carpeta y compara los dos binarios:
+Luna da los mismos bytes para las mismas fuentes. Los nombres de archivo dentro de un binario son relativos a la raíz del proyecto, y no entra en él ninguna marca de tiempo ni ruta de compilación. Compila una copia de un proyecto en otra directorio y compara los dos binarios:
 
 ```sh
 cp -r hello ../hello-copy

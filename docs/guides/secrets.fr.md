@@ -65,7 +65,7 @@ crypto.chacha20_poly1305.open(key, sealed) --> "the plans"
 
 Créez la clé une seule fois, et stockez-la dans un endroit secret. Ne réutilisez jamais un nonce avec la même clé : `seal` en produit un nouveau à chaque appel, donc vous n'avez pas à les gérer.
 
-## Créer des jetons aléatoires
+## Créer des tokens aléatoires
 
 [`random.secure`] est un générateur adossé à la source aléatoire du système. [`crypto.random`] renvoie des octets aléatoires bruts, et [`uuid.v4`] renvoie un identifiant aléatoire :
 
@@ -77,7 +77,7 @@ local uuid = require("@std.uuid")
 #uuid.v4() --> 36
 ```
 
-Utilisez ces valeurs pour les jetons, les clés et les identifiants de session. Utilisez [`@std.random`] pour les valeurs d'une simulation ou d'un test, où la même graine doit donner les mêmes nombres : [`random.new`] prend une graine.
+Utilisez ces valeurs pour les tokens, les clés et les identifiants de session. Utilisez [`@std.random`] pour les valeurs d'une simulation ou d'un test, où la même graine doit donner les mêmes nombres : [`random.new`] prend une graine.
 
 ## Garder les clés hors du code
 

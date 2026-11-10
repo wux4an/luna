@@ -7,7 +7,7 @@ order: 20
 
 Cada sección empieza con el texto que imprime luna, copiado de una ejecución real. Después da la causa y la solución. Los mensajes de luna siguen `LUNA_LANG`, y los códigos siguen siendo los mismos. Los mensajes de abajo están en inglés.
 
-## Comando o bandera desconocidos
+## Comando o flag desconocidos
 
 ```text
 error[E0702]: luna: unknown command 'buld' (did you mean 'build'?)
@@ -17,7 +17,7 @@ error[E0702]: luna: unknown command 'buld' (did you mean 'build'?)
 
 Causa: el nombre del comando no es uno que luna tenga. Cuando luna encuentra uno parecido, lo sugiere.
 
-Solución: lee los comandos con `luna --help`, y las banderas de un comando con `luna <command> --help`. El código de salida es `2`.
+Solución: lee los comandos con `luna --help`, y los flags de un comando con `luna <command> --help`. El código de salida es `2`.
 
 ## No se encuentra un script
 
@@ -186,5 +186,5 @@ Un script que falla imprime el error con su código, y después un traceback. El
 
 ## Consulta también
 
-- [El comando luna](../reference/cli.md): cada comando y bandera.
+- [El comando luna](../reference/cli.md): cada comando y flag.
 - [Códigos de error y de lint](../reference/codes.md): lo que significa cada código.

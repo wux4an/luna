@@ -9,7 +9,7 @@ order: 20
 
 Lo que cambia es de dónde vienen los módulos y cómo se ven los errores.
 
-- **`luna run`** encuentra los módulos en disco, en la carpeta del script y en su carpeta `lib/`. También muestra los códigos de error de luna y la línea de código, como muestra [Tu primer programa](../start/hello.md).
+- **`luna run`** encuentra los módulos en disco, en el directorio del script y en su directorio `lib/`. También muestra los códigos de error de luna y la línea de código, como muestra [Tu primer programa](../start/hello.md).
 - **Un binario** tiene sus módulos dentro. Nunca lee un módulo del disco. Imprime el mensaje de Lua y el traceback, sin el marco de código de luna. Un programa que falla de las dos maneras muestra:
 
   ```text
@@ -45,4 +45,4 @@ Los tamaños salen de un proyecto con un `print` y un módulo. Un programa que u
 
 Luna podría copiar el código fuente dentro del binario y analizarlo al arrancar, como hacen muchas herramientas. Pero luna lo compila, así que el arranque hace menos trabajo, y el binario nunca depende de que exista un archivo fuente. El costo es que compilar necesita luna. El binario por sí solo basta para ejecutar el programa.
 
-Consulta también: [Proyectos y raíces](roots.md) para saber cómo se encuentran los módulos, y [Targets](targets.md) para las plataformas.
+Consulta también: [Proyectos y raíces](roots.md) para saber cómo se encuentran los módulos, y [Targets](targets.md) para las targets.

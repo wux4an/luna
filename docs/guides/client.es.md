@@ -56,7 +56,7 @@ print(res.url)
 
 ## Guardar los ajustes en un cliente
 
-`client.new` devuelve un cliente con una URL base, cabeceras y un tiempo límite. Cada llamada toma una ruta relativa a la URL base. Cierra el cliente cuando ya no lo necesites:
+`client.new` devuelve un cliente con una URL base, cabeceras y un límite de tiempo. Cada llamada toma una ruta relativa a la URL base. Cierra el cliente cuando ya no lo necesites:
 
 ```lua no-run
 local client = require("@std.http.client")

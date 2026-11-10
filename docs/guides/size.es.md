@@ -15,7 +15,7 @@ Pasa `-O size` a `luna build`. Optimiza el código C para el tamaño y quita el 
 luna build app.lua -O size
 ```
 
-El valor por defecto, `-O speed`, genera un binario que corre más rápido y es un poco más grande. `-O debug` conserva todo, y es el más grande. Consulta [Destinos y modos de optimización](../reference/targets.md).
+El valor por defecto, `-O speed`, genera un binario que corre más rápido y es un poco más grande. `-O debug` conserva todo, y es el más grande. Consulta [Targets y modos de optimización](../reference/targets.md).
 
 ## Comparar los tamaños
 
@@ -45,5 +45,5 @@ Luna enlaza un módulo estándar solo cuando el programa lo requiere con un nomb
 
 ## Ver también
 
-- [Destinos y modos de optimización](../reference/targets.md): lo que cambia cada modo.
+- [Targets y modos de optimización](../reference/targets.md): lo que cambia cada modo.
 - [Incluir archivos dentro del binario](embed.md): los archivos que entran en un binario.

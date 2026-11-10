@@ -16,7 +16,7 @@ app:get("/hello/:name", function(c) return c:json({hello = c:param("name")}) end
 assert(app:listen(":8080"))
 ```
 
-Construisez le script en un seul fichier, puis lancez ce fichier sur n'importe quelle machine x86_64 Linux :
+Compilez le script en un seul fichier, puis lancez ce fichier sur n'importe quelle machine x86_64 Linux :
 
 ```sh
 luna build hello.lua -o hello
@@ -33,20 +33,20 @@ curl localhost:8080/hello/Ada
 {"hello":"Ada"}
 ```
 
-Le binaire contient la machine virtuelle Lua et seulement les modules standard qu'utilise le programme. L'exécutable `luna` contient aussi un compilateur C et C++, donc `luna cc` et `luna c++` construisent ces programmes également.
+Le binaire contient la machine virtuelle Lua et seulement les modules standard qu'utilise le programme. L'exécutable `luna` contient aussi un compilateur C et C++, donc `luna cc` et `luna c++` compilent ces programmes également.
 
 ## Quatre points d'entrée
 
 - **Vous découvrez Lua ?** Lisez [Commencer ici](start/index.md), puis [Un tour de Lua](tour/index.md).
-- **Vous connaissez Lua ?** Lisez [Concepts](concepts/index.md), puis [Construire un vrai programme](projects/index.md).
+- **Vous connaissez Lua ?** Lisez [Concepts](concepts/index.md), puis [Compiler un vrai programme](projects/index.md).
 - **Vous avez besoin d'une réponse maintenant ?** Consultez les [guides pratiques](guides/index.md), le [livre de recettes](cookbook/index.md) ou la [bibliothèque standard](std/index.md).
 - **Vous évaluez luna ?** Lisez [luna et les autres outils](help/compare.md). Il indique quand luna n'est pas le bon choix.
 
 ## Statut
 
-Luna est en pré-alpha. Les fonctions marquées comme faites fonctionnent et ont des tests, mais attendez-vous à des changements incompatibles. Il n'existe pas encore de version publiée : [construisez luna à partir des sources](start/install.md).
+Luna est en pré-alpha. Les fonctions marquées comme faites fonctionnent et ont des tests, mais attendez-vous à des changements incompatibles. Il n'existe pas encore de version publiée : [compilez luna à partir des sources](start/install.md).
 
-Luna fonctionne sur x86_64 Linux. Il construit des programmes pour `linux/amd64`, `linux/arm64` et `linux/rv64`. Les cibles Windows, macOS et WebAssembly sont prévues.
+Luna fonctionne sur x86_64 Linux. Il compile des programmes pour `linux/amd64`, `linux/arm64` et `linux/rv64`. Les cibles Windows, macOS et WebAssembly sont prévues.
 
 ## Pour les agents d'IA
 

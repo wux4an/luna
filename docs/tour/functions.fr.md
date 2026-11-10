@@ -1,44 +1,90 @@
 ---
-title: Fonctions et fermetures
-order: 30
+title: Fonctions
+order: 40
 ---
 
-# Fonctions et fermetures
+# Fonctions
 
-Une fonction est une valeur. Vous pouvez la ranger dans une variable, la passer à une autre fonction ou la renvoyer. Un appel avec trop peu d'arguments donne `nil` pour ceux qui manquent. Les arguments en trop sont ignorés.
+À la fin de cette page, vous savez définir des fonctions, renvoyer et recevoir plusieurs valeurs, écrire des arguments variables, et utiliser les fermetures et les méthodes.
+
+## Définir des fonctions
+
+Une fonction est une valeur. Trois formes en définissent une. `function name() end` est un raccourci pour `name = function() end` :
 
 ```lua
 local function square(x) return x * x end
+local cube = function(x) return x * x * x end
+local math2 = {}
+function math2.double(x) return x * 2 end
+
 square(4) --> 16
-square(4, "ignored") --> 16
+cube(2) --> 8
+math2.double(21) --> 42
+```
+
+Utilisez `local function f` pour la récursion : le nom `f` est visible dans le corps. Avec `local f = function`, il ne l'est pas.
+
+```lua
+local function factorial(n)
+  if n <= 1 then return 1 end
+  return n * factorial(n - 1)
+end
+factorial(5) --> 120
+```
+
+## Paramètres
+
+Lua ne vérifie pas le nombre d'arguments. Un paramètre manquant vaut `nil`, et un argument en trop est ignoré :
+
+```lua
+local function greet(name, greeting)
+  return (greeting or "Hello") .. ", " .. name
+end
+greet("Ada") --> "Hello, Ada"
+greet("Ada", "Hi", "ignored") --> "Hi, Ada"
 ```
 
 ## Plusieurs résultats
 
-Une fonction peut renvoyer plus d'une valeur. L'appelant les récupère avec plusieurs variables, ou les reçoit toutes comme arguments d'un autre appel :
+Une fonction peut renvoyer un nombre quelconque de valeurs. Un appel ne les donne toutes que lorsqu'il est la dernière expression d'une liste d'expressions. Partout ailleurs, il donne une seule valeur, et les parenthèses la réduisent à une :
 
 ```lua
-local function minmax(a, b)
-  return math.min(a, b), math.max(a, b)
-end
-minmax(7, 3) --> 3, 7
+local function three() return 1, 2, 3 end
+
+local low, mid = three()
+mid --> 2
+#{three()} --> 3
+#{three(), three()} --> 4
+#{(three())} --> 1
+```
+
+Une fonction sans `return` ne renvoie aucune valeur, ce qui n'est pas la même chose que `nil` :
+
+```lua
+local function nothing() end
+select("#", nothing()) --> 0
+select("#", nil) --> 1
 ```
 
 ## Arguments variables
 
-`...` représente chaque argument que l'appelant a passé. Comptez-les avec `select("#", ...)`. Lua 5.1 n'a pas de `table.pack` : mettez-les dans une table avec `{...}` quand vous avez besoin d'une liste :
+`...` rassemble les arguments supplémentaires et se développe en tous les arguments. `select("#", ...)` les compte, `nil` compris. `select(n, ...)` renvoie les arguments à partir de la position n. `{...}` fait une liste, mais sa longueur n'est pas fiable quand un argument vaut `nil` : gardez donc le compte :
 
 ```lua
-local function count(...)
-  return select("#", ...)
+local function pack(...)
+  return {n = select("#", ...), ...}
 end
-count(1, nil, 3) --> 3
-count() --> 0
+local args = pack("ada", nil, 8080)
+args.n --> 3
+args[3] --> 8080
+select(2, "a", "b", "c") --> "b", "c"
 ```
+
+Lua 5.1 n'a pas `table.pack`. Dans une fonction, seul `...` contient les arguments supplémentaires ; la globale `arg` contient la ligne de commande du script.
 
 ## Fermetures
 
-Une fonction garde les variables qu'elle utilise, même après que le code qui l'a créée a rendu la main. Chaque appel de la fonction créatrice reçoit sa propre copie de la variable :
+Une fonction garde l'accès aux variables locales du code qui l'a créée (ses upvalues). Chaque appel de la fonction qui la crée crée ses propres variables, et chaque itération d'une boucle crée une nouvelle variable de boucle :
 
 ```lua
 local function make_counter()
@@ -53,41 +99,30 @@ local next_id = make_counter()
 next_id() --> 1
 next_id() --> 2
 make_counter()() --> 1
+
+local fns = {}
+for i = 1, 3 do fns[i] = function() return i end end
+fns[1]() --> 1
 ```
 
-## Fonctions en argument
+## Appels terminaux
 
-Passez une fonction à une autre fonction pour choisir ce qu'elle fait :
+Un appel de la forme `return f(args)` réutilise le cadre de pile : une récursion en position terminale ne déborde donc jamais. `return 1 + f(args)` n'est pas un appel terminal :
 
 ```lua
-local function map(list, fn)
-  local out = {}
-  for i, v in ipairs(list) do out[i] = fn(v) end
-  return out
+local function sum(n, total)
+  if n == 0 then return total end
+  return sum(n - 1, total + n)
 end
-
-local doubled = map({ 1, 2, 3 }, function(x) return x * 2 end)
-table.concat(doubled, " ") --> "2 4 6"
+sum(1000000, 0) --> 500000500000
 ```
 
-## Récursivité
+## Méthodes et self
 
-Une fonction locale peut s'appeler elle-même. Déclarez-la avec `local function`, pour que le nom soit visible dans son propre corps :
-
-```lua
-local function factorial(n)
-  if n <= 1 then return 1 end
-  return n * factorial(n - 1)
-end
-factorial(5) --> 120
-```
-
-## Méthodes
-
-Une méthode est une fonction d'une table qui reçoit la table comme premier argument, nommé `self`. La syntaxe avec deux-points le fait pour vous :
+`t:name(args)` est un raccourci pour `t.name(t, args)`. Une définition `function t:name()` ajoute le premier paramètre caché `self`. Si vous écrivez `.` à la place de `:`, `self` reçoit la mauvaise valeur :
 
 ```lua
-local account = { balance = 10 }
+local account = {balance = 10}
 
 function account:deposit(amount)
   self.balance = self.balance + amount
@@ -96,6 +131,19 @@ end
 
 account:deposit(5) --> 15
 account.deposit(account, 5) --> 20
+account.deposit(5) --> error: attempt to index local 'self'
 ```
 
-Suite : [Structures de contrôle et boucles](control.md).
+## Appels sans parenthèses
+
+Si le seul argument est une chaîne littérale ou un constructeur de table, les parenthèses sont facultatives. La forme avec table est la façon habituelle de donner des arguments nommés :
+
+```lua
+local function connect(options)
+  return options.host .. ":" .. options.port
+end
+connect{host = "example.com", port = 8080} --> "example.com:8080"
+string.upper"hello" --> "HELLO"
+```
+
+Suite : [Structures de contrôle](control.md).

@@ -9,7 +9,7 @@ Los módulos web tienen un módulo para cada lado de HTTP. El servidor responde 
 
 | Módulo | Para qué sirve |
 |---|---|
-| [`@std.http`] | Códigos de estado, errores y encabezados de HTTP. |
+| [`@std.http`] | Códigos de estado, errores y cabeceras de HTTP. |
 | [`@std.http.server`] | Un servidor web: rutas, peticiones y respuestas, HTTP/1.1 y HTTP/2, WebSocket y eventos enviados por el servidor. |
 | [`@std.http.client`] | Un cliente HTTP con un pool de conexiones, HTTP/2, reintentos y proxies. |
 | [`@std.http.middleware`] | Middleware listo para usar: registros, CORS, sesiones, límites de tasa, compresión y archivos estáticos. |

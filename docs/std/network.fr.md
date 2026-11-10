@@ -19,5 +19,5 @@ Les sockets attendent par [`@std.async`] quand un programme l'utilise. Sans lui,
 
 ## Voir aussi
 
-- [Servir du HTTP](../guides/server.md) : le serveur web, construit sur ces modules.
+- [Servir du HTTP](../guides/server.md) : le serveur web, compile sur ces modules.
 - [Appeler une API HTTP](../guides/client.md) : le client web.

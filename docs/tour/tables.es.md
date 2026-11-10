@@ -1,100 +1,151 @@
 ---
 title: Tablas
-order: 20
+order: 30
 ---
 
 # Tablas
 
-Una tabla es la única estructura de datos de Lua. Funciona como lista, registro, diccionario u objeto. Escribes una tabla con llaves, y lees un campo con un punto o con corchetes:
+Al terminar esta página sabrás construir tablas como listas y registros, recorrerlas y usar las funciones de `table`. La tabla es la única estructura de datos de Lua: las listas, los registros, los conjuntos y los módulos son todos tablas.
+
+## Constructores
+
+Los elementos sin clave forman la parte de lista y reciben las claves 1, 2, 3. `name = value` asigna un campo de registro. `[expression] = value` asigna cualquier clave. Separa los elementos con `,` o `;`; se permite un separador después del último elemento:
+
+```lua
+local server = {
+  "alpha",
+  "beta",
+  host = "example.com",
+  ["max-conn"] = 100,
+  [8080] = "http-alt",
+}
+server[2] --> "beta"
+server.host --> "example.com"
+server["max-conn"] --> 100
+```
+
+## Leer, escribir y eliminar
+
+`t.name` es lo mismo que `t["name"]`. Una clave que no existe da `nil`, y asignar `nil` elimina la clave:
 
 ```lua
 local ages = {ada = 36, alan = 41}
-ages.ada --> 36
-ages["alan"] --> 41
-ages.grace --> nil
+ages.grace = 45
+ages.alan = nil
+ages.grace --> 45
+ages.alan --> nil
+ages.who --> nil
 ```
 
-Una clave que falta da `nil`. Escribir `nil` en una clave la elimina.
+## Claves
 
-## Listas
-
-Una lista es una tabla con las claves 1, 2, 3 y así sucesivamente. Lua cuenta desde 1. El operador `#` da la longitud de una lista:
+Una clave puede ser cualquier valor excepto `nil` y `NaN`, que lanzan un error. Los números son claves por su valor, así que `1` y `1.0` son la misma clave, pero `"1"` es otra:
 
 ```lua
-local primes = {2, 3, 5, 7}
-primes[1] --> 2
-primes[0] --> nil
-#primes --> 4
-```
-
-Usa `table.insert` para añadir un valor, y `table.remove` para quitarlo. Ambas funciones trabajan al final de la lista cuando no indicas una posición:
-
-```lua
-local queue = { "b", "c" }
-table.insert(queue, "d")
-table.insert(queue, 1, "a")
-table.concat(queue, ", ") --> "a, b, c, d"
-table.remove(queue) --> "d"
-table.remove(queue, 1) --> "a"
-table.concat(queue, ", ") --> "b, c"
-```
-
-Para ordenar una lista, pasa a `table.sort` una función que indique cuándo un valor va primero:
-
-```lua
-local scores = { 72, 95, 88 }
-table.sort(scores, function(a, b) return a > b end)
-table.concat(scores, " ") --> "95 88 72"
-```
-
-## Bucles sobre una tabla
-
-`ipairs` recorre las claves 1, 2, 3 en orden, y se detiene en el primer `nil`. `pairs` recorre todas las claves, en un orden no fijo. Ordena tú las claves cuando el orden importa:
-
-```lua
-local primes = {2, 3, 5, 7}
-local total = 0
-for _, n in ipairs(primes) do total = total + n end
-total --> 17
-
-local ages = {ada = 36, alan = 41}
-local keys = {}
-for key in pairs(ages) do keys[#keys + 1] = key end
-table.sort(keys)
-table.concat(keys, ", ") --> "ada, alan"
+local t = {}
+t[1] = "number"
+t["1"] = "string"
+t[1.0] --> "number"
+rawset(t, nil, 1) --> error: table index is nil
 ```
 
 ## Las tablas son referencias
 
-Asignar una tabla copia la referencia, no el contenido. Ambos nombres ven la misma tabla:
+La asignación y el paso de argumentos copian la referencia, no la tabla. Dos tablas son iguales solo cuando son la misma tabla:
 
 ```lua
 local a = {1, 2}
 local b = a
 b[1] = 99
 a[1] --> 99
-a == b --> true
 {1, 2} == {1, 2} --> false
 ```
 
-Dos tablas son iguales solo cuando son la misma tabla. Para copiar una tabla, escribe un bucle. [`@std.tablex`] tiene `copy`, y `copy(t, {deep = true})` copia también las tablas que contiene.
-
-## Tablas anidadas
-
-Una tabla puede contener otras tablas. Lee un campo anidado encadenando las claves:
+Para copiar una tabla, copia sus campos en un bucle. La copia es superficial: las tablas anidadas siguen compartidas. [`@std.tablex`](../std/data.md) tiene `copy` con una opción profunda.
 
 ```lua
-local people = {{name = "Ada", langs = {"Lua", "C"}}}
-people[1].langs[2] --> "C"
-#people[1].langs --> 2
+local function copy(t)
+  local out = {}
+  for k, v in pairs(t) do out[k] = v end
+  return out
+end
+
+local original = {name = "ada", langs = {"Lua"}}
+local clone = copy(original)
+clone.name = "grace"
+original.name --> "ada"
+clone.langs == original.langs --> true
 ```
 
-## Desempaquetar una lista
+## Listas y el operador de longitud
 
-En Lua 5.1 la función se llama `unpack`, no `table.unpack`. Devuelve los valores de una lista como varios resultados:
+Lua cuenta desde 1. `#` da la longitud de una lista:
 
 ```lua
-unpack({ "a", "b" }) --> "a", "b"
+local primes = {2, 3, 5, 7}
+primes[0] --> nil
+primes[#primes + 1] = 11
+#primes --> 5
 ```
 
-Siguiente: [Funciones y clausuras](functions.md).
+`#` solo está definido para una lista sin huecos (sin `nil` entre el primer y el último elemento). Con un hueco, puede devolver cualquier borde. Guarda el conteo en un campo propio, guarda `false` donde falte un valor o usa `table.maxn(t)`, que recorre toda la tabla:
+
+```lua
+local sparse = {}
+sparse[1] = "a"
+sparse[5] = "e"
+table.maxn(sparse) --> 5
+```
+
+## Recorrer con ipairs, pairs y next
+
+`ipairs` visita 1, 2, 3 en orden y se detiene en el primer `nil`. `pairs` visita cada clave sin un orden fijo, así que ordena las claves cuando el orden importe. Durante un bucle con `pairs` puedes cambiar o eliminar campos, pero añadir una clave no está definido:
+
+```lua
+local ages = {ada = 36, alan = 41, grace = 45}
+local names = {}
+for name in pairs(ages) do names[#names + 1] = name end
+table.sort(names)
+table.concat(names, ", ") --> "ada, alan, grace"
+```
+
+`next(t)` devuelve la primera clave y su valor, o `nil` para una tabla vacía:
+
+```lua
+next({}) == nil --> true
+next({ada = 36}) --> "ada", 36
+```
+
+## Insertar, quitar y unir
+
+`table.insert(t, v)` añade al final, y `table.insert(t, pos, v)` desplaza los elementos siguientes hacia arriba. `table.remove(t)` quita el último elemento, y `table.remove(t, pos)` desplaza los elementos siguientes hacia abajo. `table.concat(t, sep)` une cadenas y números:
+
+```lua
+local queue = {"b", "c"}
+table.insert(queue, "d")
+table.insert(queue, 1, "a")
+table.concat(queue, ", ") --> "a, b, c, d"
+table.remove(queue) --> "d"
+table.remove(queue, 1) --> "a"
+```
+
+## Ordenar
+
+`table.sort` ordena en su sitio con `<`, o con una función que indica cuándo `a` va antes que `b`. La ordenación no es estable, y la función debe dar un orden estricto (`<`, no `<=`):
+
+```lua
+local users = {{name = "grace", age = 45}, {name = "ada", age = 36}}
+table.sort(users, function(a, b) return a.age < b.age end)
+users[1].name --> "ada"
+```
+
+## Desempaquetar
+
+En Lua 5.1 la función es la global `unpack`, no `table.unpack`. Los argumentos opcionales dan la primera y la última posición:
+
+```lua
+unpack({"a", "b", "c"}) --> "a", "b", "c"
+unpack({"a", "b", "c"}, 2, 3) --> "b", "c"
+```
+
+Siguiente: [Funciones](functions.md).

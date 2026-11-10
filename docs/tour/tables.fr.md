@@ -1,100 +1,151 @@
 ---
 title: Tables
-order: 20
+order: 30
 ---
 
 # Tables
 
-Une table est la seule structure de données de Lua. Elle sert de liste, d'enregistrement, de dictionnaire ou d'objet. Vous écrivez une table avec des accolades, et vous lisez un champ avec un point ou avec des crochets :
+À la fin de cette page, vous savez construire des tables sous forme de listes et d'enregistrements, les parcourir et utiliser les fonctions de `table`. La table est la seule structure de données de Lua : listes, enregistrements, ensembles et modules sont tous des tables.
+
+## Constructeurs
+
+Les éléments sans clé forment la partie liste et reçoivent les clés 1, 2, 3. `name = value` affecte un champ d'enregistrement. `[expression] = value` affecte n'importe quelle clé. Séparez les éléments par `,` ou `;` ; un séparateur après le dernier élément est accepté :
+
+```lua
+local server = {
+  "alpha",
+  "beta",
+  host = "example.com",
+  ["max-conn"] = 100,
+  [8080] = "http-alt",
+}
+server[2] --> "beta"
+server.host --> "example.com"
+server["max-conn"] --> 100
+```
+
+## Lire, écrire et supprimer
+
+`t.name` équivaut à `t["name"]`. Une clé absente donne `nil`, et affecter `nil` supprime la clé :
 
 ```lua
 local ages = {ada = 36, alan = 41}
-ages.ada --> 36
-ages["alan"] --> 41
-ages.grace --> nil
+ages.grace = 45
+ages.alan = nil
+ages.grace --> 45
+ages.alan --> nil
+ages.who --> nil
 ```
 
-Une clé absente donne `nil`. Écrire `nil` dans une clé la supprime.
+## Clés
 
-## Listes
-
-Une liste est une table avec les clés 1, 2, 3, et ainsi de suite. Lua compte à partir de 1. L'opérateur `#` donne la longueur d'une liste :
+Une clé peut être n'importe quelle valeur, sauf `nil` et `NaN`, qui lèvent une erreur. Les nombres sont des clés par leur valeur : `1` et `1.0` désignent la même clé, mais `"1"` en désigne une autre :
 
 ```lua
-local primes = {2, 3, 5, 7}
-primes[1] --> 2
-primes[0] --> nil
-#primes --> 4
-```
-
-Utilisez `table.insert` pour ajouter une valeur, et `table.remove` pour en retirer une. Les deux agissent sur la fin de la liste quand vous ne donnez pas de position :
-
-```lua
-local queue = { "b", "c" }
-table.insert(queue, "d")
-table.insert(queue, 1, "a")
-table.concat(queue, ", ") --> "a, b, c, d"
-table.remove(queue) --> "d"
-table.remove(queue, 1) --> "a"
-table.concat(queue, ", ") --> "b, c"
-```
-
-Pour trier une liste, passez à `table.sort` une fonction qui dit quand une valeur passe avant une autre :
-
-```lua
-local scores = { 72, 95, 88 }
-table.sort(scores, function(a, b) return a > b end)
-table.concat(scores, " ") --> "95 88 72"
-```
-
-## Boucles sur une table
-
-`ipairs` parcourt les clés 1, 2, 3 dans l'ordre, et s'arrête au premier `nil`. `pairs` parcourt chaque clé, dans un ordre non fixé. Triez vous-même les clés quand l'ordre compte :
-
-```lua
-local primes = {2, 3, 5, 7}
-local total = 0
-for _, n in ipairs(primes) do total = total + n end
-total --> 17
-
-local ages = {ada = 36, alan = 41}
-local keys = {}
-for key in pairs(ages) do keys[#keys + 1] = key end
-table.sort(keys)
-table.concat(keys, ", ") --> "ada, alan"
+local t = {}
+t[1] = "number"
+t["1"] = "string"
+t[1.0] --> "number"
+rawset(t, nil, 1) --> error: table index is nil
 ```
 
 ## Les tables sont des références
 
-Affecter une table copie la référence, et non le contenu. Les deux noms voient la même table :
+L'affectation et le passage d'arguments copient la référence, pas la table. Deux tables ne sont égales que si ce sont la même table :
 
 ```lua
 local a = {1, 2}
 local b = a
 b[1] = 99
 a[1] --> 99
-a == b --> true
 {1, 2} == {1, 2} --> false
 ```
 
-Deux tables sont égales seulement lorsque ce sont la même table. Pour copier une table, écrivez une boucle. [`@std.tablex`] propose `copy`, et `copy(t, {deep = true})` copie aussi les tables qu'elle contient.
-
-## Tables imbriquées
-
-Une table peut contenir d'autres tables. Lisez un champ imbriqué en enchaînant les clés :
+Pour copier une table, copiez ses champs dans une boucle. La copie est superficielle : les tables imbriquées restent partagées. [`@std.tablex`](../std/data.md) propose `copy` avec une option de copie profonde.
 
 ```lua
-local people = {{name = "Ada", langs = {"Lua", "C"}}}
-people[1].langs[2] --> "C"
-#people[1].langs --> 2
+local function copy(t)
+  local out = {}
+  for k, v in pairs(t) do out[k] = v end
+  return out
+end
+
+local original = {name = "ada", langs = {"Lua"}}
+local clone = copy(original)
+clone.name = "grace"
+original.name --> "ada"
+clone.langs == original.langs --> true
 ```
 
-## Dépaqueter une liste
+## Listes et opérateur de longueur
 
-En Lua 5.1, la fonction s'appelle `unpack`, et non `table.unpack`. Elle renvoie les valeurs d'une liste comme plusieurs résultats :
+Lua compte à partir de 1. `#` donne la longueur d'une liste :
 
 ```lua
-unpack({ "a", "b" }) --> "a", "b"
+local primes = {2, 3, 5, 7}
+primes[0] --> nil
+primes[#primes + 1] = 11
+#primes --> 5
 ```
 
-Suite : [Fonctions et fermetures](functions.md).
+`#` n'est défini que pour une liste sans trous (aucun `nil` entre le premier et le dernier élément). Avec un trou, il peut renvoyer n'importe quelle bordure. Gardez le compte dans un champ à vous, stockez `false` là où une valeur manque, ou utilisez `table.maxn(t)`, qui parcourt toute la table :
+
+```lua
+local sparse = {}
+sparse[1] = "a"
+sparse[5] = "e"
+table.maxn(sparse) --> 5
+```
+
+## Parcourir avec ipairs, pairs et next
+
+`ipairs` parcourt 1, 2, 3 dans l'ordre et s'arrête au premier `nil`. `pairs` parcourt toutes les clés dans un ordre quelconque : triez les clés quand l'ordre compte. Pendant une boucle `pairs`, vous pouvez modifier ou supprimer des champs, mais ajouter une clé a un effet non défini :
+
+```lua
+local ages = {ada = 36, alan = 41, grace = 45}
+local names = {}
+for name in pairs(ages) do names[#names + 1] = name end
+table.sort(names)
+table.concat(names, ", ") --> "ada, alan, grace"
+```
+
+`next(t)` renvoie la première clé et sa valeur, ou `nil` pour une table vide :
+
+```lua
+next({}) == nil --> true
+next({ada = 36}) --> "ada", 36
+```
+
+## Insérer, supprimer, joindre
+
+`table.insert(t, v)` ajoute en fin de liste, et `table.insert(t, pos, v)` insère à la position `pos` en décalant d'un rang les éléments suivants. `table.remove(t)` supprime le dernier élément, et `table.remove(t, pos)` supprime l'élément en position `pos` en ramenant d'un rang les éléments suivants. `table.concat(t, sep)` joint des chaînes et des nombres :
+
+```lua
+local queue = {"b", "c"}
+table.insert(queue, "d")
+table.insert(queue, 1, "a")
+table.concat(queue, ", ") --> "a, b, c, d"
+table.remove(queue) --> "d"
+table.remove(queue, 1) --> "a"
+```
+
+## Tri
+
+`table.sort` trie sur place avec `<`, ou avec une fonction qui indique quand `a` passe avant `b`. Le tri n'est pas stable, et la fonction doit définir un ordre strict (`<`, pas `<=`) :
+
+```lua
+local users = {{name = "grace", age = 45}, {name = "ada", age = 36}}
+table.sort(users, function(a, b) return a.age < b.age end)
+users[1].name --> "ada"
+```
+
+## Dépaquetage
+
+En Lua 5.1, la fonction est la globale `unpack`, et non `table.unpack`. Les arguments facultatifs donnent la première et la dernière position :
+
+```lua
+unpack({"a", "b", "c"}) --> "a", "b", "c"
+unpack({"a", "b", "c"}, 2, 3) --> "b", "c"
+```
+
+Suite : [Fonctions](functions.md).

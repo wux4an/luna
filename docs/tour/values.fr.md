@@ -1,22 +1,15 @@
 ---
-title: Valeurs et chaînes
+title: Valeurs et types
 order: 10
 ---
 
-# Valeurs et chaînes
+# Valeurs et types
 
-Lua a huit types de valeurs. Vous en utilisez six le plus souvent :
+À la fin de cette page, vous connaissez les types de Lua 5.1, ce qui est vrai, le comportement des nombres et le fonctionnement des chaînes.
 
-| Type | Exemples |
-|---|---|
-| `nil` | la valeur d'une variable ou d'un champ qui ne contient rien |
-| `boolean` | `true`, `false` |
-| `number` | `42`, `3.5`, `1e6`, `0xff` |
-| `string` | `"text"`, `'text'`, `[[text]]` |
-| `table` | `{1, 2, 3}`, `{name = "Ada"}` |
-| `function` | `print`, `function(x) return x end` |
+## Les huit types
 
-La fonction `type` vous dit quel type a une valeur :
+`type` renvoie le nom du type d'une valeur. Une variable n'a pas de type : c'est sa valeur qui en a un.
 
 ```lua
 type(nil) --> "nil"
@@ -25,80 +18,99 @@ type(42) --> "number"
 type("text") --> "string"
 type({}) --> "table"
 type(print) --> "function"
+type(coroutine.create(function() end)) --> "thread"
+type(io.stdout) --> "userdata"
+```
+
+Un `thread` est une coroutine, et `userdata` est une valeur créée par du code C, comme un fichier ouvert.
+
+## Nil et booléens
+
+`nil` est la valeur de ce qui n'existe pas : une variable non définie, un champ absent ou un argument manquant. Seuls `nil` et `false` valent faux. Toute autre valeur est vraie, y compris `0` et la chaîne vide :
+
+```lua
+local config = {port = 8080}
+config.host --> nil
+(0 and "zero is true") --> "zero is true"
+(("") and "empty is true") --> "empty is true"
 ```
 
 ## Nombres
 
-Lua 5.1 n'a qu'un seul type de nombre. Chaque nombre est une valeur à virgule flottante de 64 bits, donc les entiers ne sont exacts que jusqu'à 2^53. La page [Pièges de Lua 5.1](gotchas.md) explique ce que cela implique, et [`@std.int64`] donne des entiers exacts.
+Lua 5.1 n'a qu'un seul type de nombre : un nombre à virgule flottante de 64 bits. Il n'y a pas d'entiers. Les nombres entiers sont exacts jusqu'à 2^53. Écrivez les nombres en décimal, avec un exposant, ou en hexadécimal :
 
 ```lua
-42 / 8 --> 5.25
-7 % 3 --> 1
-2 ^ 10 --> 1024
-1 / 3 .. "" --> "0.33333333333333"
+3 == 3.0 --> true
+2^53 + 1 == 2^53 --> true
+1e3 --> 1000
+0xff --> 255
+```
+
+Diviser par zéro ne lève pas d'erreur. Le résultat est l'infini, ou `NaN` (« not a number », soit « pas un nombre ») pour `0/0`. `NaN` est la seule valeur qui n'est pas égale à elle-même :
+
+```lua
+1 / 0 --> math.huge
+0 / 0 ~= 0 / 0 --> true
 ```
 
 ## Chaînes
 
-Une chaîne est une suite d'octets. Les chaînes ne changent pas : chaque opération renvoie une autre chaîne. Joignez des chaînes avec `..` :
-
-```lua
-"Lua " .. "5.1" --> "Lua 5.1"
-"Lua " .. 5.1 --> "Lua 5.1"
-("lua"):upper() --> "LUA"
-("%s has %d items"):format("cart", 3) --> "cart has 3 items"
-```
-
-L'opérateur `#` compte des octets, pas des caractères. La lettre `é` occupe deux octets en UTF-8, donc `#"héllo"` vaut 6. Utilisez [`@std.utf8`] pour compter les caractères.
+Une chaîne est une suite d'octets immuable. Aucune opération ne modifie une chaîne : chacune renvoie une autre chaîne. `#` compte des octets, pas des caractères :
 
 ```lua
 #"Lua" --> 3
 #"héllo" --> 6
 ```
 
-Une longue chaîne entre doubles crochets n'a pas d'échappements. Une barre oblique inverse reste une barre oblique inverse :
+La lettre `é` occupe deux octets en UTF-8. Utilisez [`@std.utf8`](../std/text.md) pour compter les caractères.
+
+Écrivez une chaîne entre guillemets simples ou doubles. Les échappements commencent par une barre oblique inverse. `\65` est une valeur d'octet en décimal ; Lua 5.1 n'a ni `\x41` ni `\u{...}` :
+
+```lua
+"tab:\tend" --> "tab:\tend"
+'it\'s' --> "it's"
+"\65\66\67" --> "ABC"
+```
+
+Une chaîne entre crochets longs n'a pas d'échappement et peut couvrir plusieurs lignes. Lua supprime le saut de ligne qui suit immédiatement le crochet ouvrant. Ajoutez des signes `=` quand le texte contient `]]` :
 
 ```lua
 [[C:\temp]] --> "C:\\temp"
+[==[a]]b]==] --> "a]]b"
+local poem = [[
+first
+second]]
+poem --> "first\nsecond"
 ```
 
-Pour formater des nombres et du texte, utilisez `string.format`, ou la méthode `:format` d'une chaîne :
+## Concaténation et conversions
+
+`..` concatène des chaînes. Lua convertit une chaîne en nombre dans les calculs, et un nombre en chaîne avec `..`. Les comparaisons ne convertissent jamais :
 
 ```lua
-string.format("%5.2f", 3.14159) --> " 3.14"
-("%03d"):format(7) --> "007"
-```
-
-## Conversions
-
-Lua convertit une chaîne en nombre dans les calculs, et un nombre en chaîne avec `..`. Les autres conversions sont explicites :
-
-```lua
+"Lua " .. 5.1 --> "Lua 5.1"
 "10" + 5 --> 15
-10 .. "" --> "10"
-tostring(12.0) --> "12"
+10 .. 20 --> "1020"
+"10" == 10 --> false
+```
+
+`tostring` et `tonumber` convertissent volontairement. `tonumber` renvoie `nil` quand le texte n'est pas un nombre. Un second argument donne la base, de 2 à 36 :
+
+```lua
 tonumber("0x1F") --> 31
 tonumber("12abc") --> nil
+tonumber("ff", 16) --> 255
+tostring(12.5) --> "12.5"
 ```
 
-`tonumber` renvoie `nil` quand le texte n'est pas un nombre.
+## Affichage des nombres
 
-## Vrai et faux
-
-Seuls `nil` et `false` sont faux. Zéro et la chaîne vide sont vrais. L'opérateur `or` renvoie sa première valeur vraie, ce qui permet de donner une valeur par défaut :
+`tostring` utilise 14 chiffres significatifs et écrit les nombres entiers sans point décimal :
 
 ```lua
-(0 and "zero is true") --> "zero is true"
-(nil or "default") --> "default"
+tostring(10 / 2) --> "5"
+tostring(0.1 + 0.2) --> "0.3"
+tostring(1e15) --> "1e+15"
 ```
 
-## Comparaisons
-
-`==` compare des valeurs du même type. Une chaîne et un nombre ne sont jamais égaux, même quand ils se ressemblent :
-
-```lua
-"10" == 10 --> false
-"abc" < "abd" --> true
-```
-
-Suite : [Tables](tables.md).
+Suite : [Variables, portée et opérateurs](variables.md).

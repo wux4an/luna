@@ -13,7 +13,7 @@ La bibliothèque standard, `@std`, compte 60 modules. Chaque module se charge av
 | [`@std.async`] | Tâches, groupes, canaux, délais et annulation, sur une seule boucle d'événements. |
 | [`@std.bench`] | Benchmarks qui donnent le temps et le débit de chaque fonction. |
 | [`@std.bit`] | Opérations sur les bits des entiers. |
-| [`@std.bytes`] | Données binaires dans des chaînes : construire, lire et découper des octets. |
+| [`@std.bytes`] | Données binaires dans des chaînes : compiler, lire et découper des octets. |
 | [`@std.cc`] | Lancer les compilateurs C et C++ de luna depuis un script sous `luna run`. |
 | [`@std.class`] | Classes avec héritage, et vérifications de la classe d'un objet. |
 | [`@std.cli`] | Programmes en ligne de commande avec options, commandes, aide et invites. |
@@ -27,7 +27,7 @@ La bibliothèque standard, `@std`, compte 60 modules. Chaque module se charge av
 | [`@std.embed`] | Fichiers que `luna build` place dans un binaire. |
 | [`@std.encoding`] | Base64, base32, base58, hexadécimal, pourcentage et autres encodages d'octets. |
 | [`@std.env`] | Variables d'environnement, dossier courant et dossiers habituels d'un utilisateur. |
-| [`@std.fmt`] | Formater pour les personnes les nombres, les tailles, les tableaux et les formes du pluriel. |
+| [`@std.fmt`] | Formater pour les personnes les nombres, les tailles, les listes et les formes du pluriel. |
 | [`@std.fs`] | Lire, écrire, lister et surveiller des fichiers et des dossiers. |
 | [`@std.hash`] | Hachages rapides comme CRC-32, xxHash et FNV, pour les tables et les sommes de contrôle. |
 | [`@std.html`] | Analyse du HTML comme le ferait un navigateur, et échappement du texte. |
@@ -45,7 +45,7 @@ La bibliothèque standard, `@std`, compte 60 modules. Chaque module se charge av
 | [`@std.password`] | Hachage de mots de passe avec Argon2id, et vérification de hachages bcrypt. |
 | [`@std.path`] | Joindre, découper et nettoyer des chemins comme du texte, sans toucher au disque. |
 | [`@std.pattern`] | Motifs glob de noms de fichiers comme `*.lua` et `**`. |
-| [`@std.peg`] | Analyseurs construits à partir de règles, avec LPeg. |
+| [`@std.peg`] | Analyseurs compilés à partir de règles, avec LPeg. |
 | [`@std.process`] | Lancer d'autres programmes, lire leur sortie et leur parler pendant qu'ils tournent. |
 | [`@std.random`] | Nombres aléatoires : un générateur initialisé pour les tests, et un générateur sûr pour les secrets. |
 | [`@std.regex`] | Expressions régulières avec PCRE2 et son JIT. |
@@ -58,7 +58,7 @@ La bibliothèque standard, `@std`, compte 60 modules. Chaque module se charge av
 | [`@std.sqlite`] | Une base SQLite, avec des valeurs par défaut sûres. |
 | [`@std.tablex`] | Outils pour les tables : copier, fusionner, filtrer, chercher et comparer. |
 | [`@std.template`] | Modèles de texte et de HTML, avec une sortie échappée. |
-| [`@std.test`] | Tests avec groupes, cas en tableau, instantanés, espions et temps factice. |
+| [`@std.test`] | Tests avec groupes, cas en tableau, snapshots, espions et temps factice. |
 | [`@std.text`] | Couper les espaces, découper, compléter, couper en lignes et changer la casse du texte. |
 | [`@std.time`] | L'heure actuelle, l'horloge monotone, les durées et l'attente. |
 | [`@std.tls`] | Connexions et serveurs TLS, avec certificats. |

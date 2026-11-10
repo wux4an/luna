@@ -21,7 +21,7 @@ Estos módulos leen y escriben los formatos que los programas intercambian y gua
 | [`@std.markdown`] | Markdown como árbol de sintaxis o como HTML, con front matter. |
 | [`@std.html`] | Analiza HTML como lo hace un navegador, y escapa texto para una página HTML. |
 
-Decodificar un texto que no es válido devuelve `nil`, un mensaje y un código. Codificar un valor que el formato no puede contener produce un error. Por ejemplo, [`json.encode`] rechaza `math.huge`, porque JSON no tiene infinito.
+Decodificar un texto que no es válido devuelve `nil`, un mensaje y un código. Codificar un valor que el formato no puede contener lanza un error. Por ejemplo, [`json.encode`] rechaza `math.huge`, porque JSON no tiene infinito.
 
 ## Ver también
 

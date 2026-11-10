@@ -102,9 +102,9 @@ error[E0403]: windows/amd64: operating system not supported yet
    = note: `luna --explain E0403`
 ```
 
-Cause : luna ne construit que des binaires Linux. Windows, macOS et WebAssembly sont prévus.
+Cause : luna ne compile que des binaires Linux. Windows, macOS et WebAssembly sont prévus.
 
-Solution : construisez pour l'une des cibles listées dans [Cibles et modes d'optimisation](../reference/targets.md).
+Solution : compilez pour l'une des cibles listées dans [Cibles et modes d'optimisation](../reference/targets.md).
 
 ## Un seul fichier de sortie pour plusieurs cibles
 

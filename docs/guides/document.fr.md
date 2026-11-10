@@ -5,7 +5,7 @@ order: 60
 
 # Documenter votre code
 
-`luna doc` construit un site de documentation à partir des commentaires de votre code Lua. Un commentaire au-dessus d'une fonction documente cette fonction, et chaque exemple d'un commentaire s'exécute comme un test. Ce guide montre comment écrire les commentaires, vérifier les exemples et publier le site.
+`luna doc` compile un site de documentation à partir des commentaires de votre code Lua. Un commentaire au-dessus d'une fonction documente cette fonction, et chaque exemple d'un commentaire s'exécute comme un test. Ce guide montre comment écrire les commentaires, vérifier les exemples et publier le site.
 
 ## Écrire un commentaire de documentation
 
@@ -105,7 +105,7 @@ total   1/4  25%    1/1 100%
 
 Les lints `doc` vérifient aussi les commentaires. Par exemple, `broken-doc-link` signale un lien vers un nom qui n'existe pas. Voir [Codes d'erreur et de lint](../reference/codes.md).
 
-## Construire le site
+## Compiler le site
 
 Lancez `luna doc` sans nom. Il écrit le site dans `dist/doc`, qui est l'`output` de `[doc]` :
 
@@ -119,7 +119,7 @@ luna doc: 32 page(s) in dist/doc
 
 Ouvrez `dist/doc/index.html` dans un navigateur. Le site est un dossier de fichiers statiques. Copiez ce dossier sur n'importe quel serveur web pour le publier.
 
-Pour voir les changements pendant que vous modifiez, lancez `luna doc --serve`. Il sert le site sur `localhost`, le reconstruit à chaque modification et recharge le navigateur.
+Pour voir les changements pendant que vous modifiez, lancez `luna doc --serve`. Il sert le site sur `localhost`, le recompile à chaque modification et recharge le navigateur.
 
 ## Ajouter des guides
 
@@ -149,7 +149,7 @@ docs/
 
 Les langues sont les valeurs que `language` prend dans `[doc]` : `en`, `es`, `pt`, `fr`, `it`, `ro` et `ca`. Un nom comme `v1.2.md` est un guide ordinaire, car `2` n'est pas une langue.
 
-`luna doc` construit le site une fois pour chaque langue qu'il trouve. La langue des guides (`language`, `en` par défaut) est à la racine du site. Chaque autre langue a son propre dossier : `es/index.html`, `es/guide.start.hello.html`, `es/std.fs.html`. Dans chaque langue :
+`luna doc` compile le site une fois pour chaque langue qu'il trouve. La langue des guides (`language`, `en` par défaut) est à la racine du site. Chaque autre langue a son propre dossier : `es/index.html`, `es/guide.start.hello.html`, `es/std.fs.html`. Dans chaque langue :
 
 - Le texte du site (Chercher, Paramètres, Renvoie) est dans cette langue.
 - Un guide est sa traduction quand elle existe. Sinon, c'est l'original, avec une note qui indique qu'il n'est pas encore traduit.

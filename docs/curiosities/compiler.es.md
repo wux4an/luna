@@ -32,9 +32,9 @@ La línea de Clang dice `Alpine` porque el compilador se construye a partir de l
 
 ## Cómo funcionan las piezas
 
-El controlador de Clang trabaja en dos pasos. Convierte tus banderas en una lista de trabajos, y ejecuta cada trabajo. Luna mantiene los dos pasos dentro de sí mismo:
+El controlador de Clang trabaja en dos pasos. Convierte tus flags en una lista de trabajos, y ejecuta cada trabajo. Luna mantiene los dos pasos dentro de sí mismo:
 
-- **Los trabajos de compilación** ejecutan luna de nuevo, con una bandera que le indica compilar un solo archivo. Un fallo de compilación detiene solo ese trabajo, y cada trabajo empieza con un estado global limpio, como lo haría un Clang separado.
+- **Los trabajos de compilación** ejecutan luna de nuevo, con un flag que le indica compilar un solo archivo. Un fallo de compilación detiene solo ese trabajo, y cada trabajo empieza con un estado global limpio, como lo haría un Clang separado.
 - **El trabajo de enlazado** ejecuta LLD, que también está dentro de luna.
 
 El compilador nunca ejecuta ningún programa salvo a sí mismo. Esa es la regla que hace posible [un solo binario](../concepts/binary.md): nada de tu máquina se llama.

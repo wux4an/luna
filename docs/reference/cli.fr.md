@@ -19,7 +19,7 @@ Cette page liste chaque commande et chaque option de `luna`. Chaque bloc est le 
 | `lint` | Vérifie le code Lua : bogues et style. |
 | `fmt` | Formate le code Lua au style de luna. |
 | `lsp` | Sert un éditeur avec LuaLS, les lints de luna et le style de luna. |
-| `doc` | Construit le site de documentation d'un projet, ou affiche un nom. |
+| `doc` | Compile le site de documentation d'un projet, ou affiche un nom. |
 | `version` | Affiche la version. `-V` et `--version` font la même chose. |
 | `completion` | Affiche un script de complétion pour `bash`, `zsh` ou `fish`. |
 | `help` | Affiche l'aide d'une commande : `luna help run` affiche le même texte que `luna run --help`. |

@@ -1,46 +1,67 @@
 ---
 title: Errores
-order: 50
+order: 70
 ---
 
 # Errores
 
-`error` detiene el programa con un valor. Lo más habitual es que el valor sea un mensaje. `pcall` ejecuta una función y captura un error, así que el programa continúa:
+Al terminar esta página podrás lanzar y capturar errores, adjuntarles datos y seguir la convención de luna para los fallos esperados. Un error es una llamada a `error`, y `pcall` es el `try`.
+
+## Lanzar y capturar
+
+`error(value)` desenrolla la pila. El valor puede ser cualquier valor de Lua. `pcall(f, ...)` devuelve `true` y los resultados de `f`, o `false` y el valor del error. Un error que nadie captura detiene el script: luna imprime el mensaje y un traceback, y termina con un código distinto de cero.
 
 ```lua
-local ok, err = pcall(error, "disk full", 0)
-ok --> false
-err --> "disk full"
+pcall(error, "disk full", 0) --> false, "disk full"
+pcall(function(a, b) return a + b end, 1, 2) --> true, 3
+pcall(error, {code = 404}) --> false, {code = 404}
 ```
 
-El segundo argumento de `error` indica a qué apunta el mensaje. `0` no añade posición, como arriba. `1`, el valor por defecto, añade el archivo y la línea donde se llamó a `error`. `2` nombra a quien llamó. El valor puede ser cualquier valor de Lua, no solo una cadena:
+## Dónde apunta el mensaje
+
+Para una cadena, `error` añade la posición de un lugar de la pila de llamadas, elegido por el segundo argumento. El nivel `1` (por defecto) es la línea que llamó a `error`. El nivel `2` es la línea que llamó a tu función, que es lo correcto para comprobar argumentos. El nivel `0` no añade nada:
 
 ```lua
-local ok, e = pcall(error, {code = 404})
-ok --> false
-e.code --> 404
+local function check_port(port)
+  if type(port) ~= "number" then error("port must be a number", 2) end
+end
+
+local ok, err = pcall(function() check_port("80") end)
+err:match(":%d+: (.*)$") --> "port must be a number"
 ```
 
-`xpcall` recibe un manejador en su lugar. El manejador se ejecuta cuando ocurre el error, y su resultado se convierte en el valor del error. En Lua 5.1, `xpcall` no pasa argumentos extra a la función, así que envuelve la llamada en una función:
+## `assert`
 
-```lua
-local ok, msg = xpcall(function() error("boom", 0) end, function(e) return "handled: " .. e end)
-ok --> false
-msg --> "handled: boom"
-```
-
-## Comprobar un valor con assert
-
-`assert(value, message)` devuelve `value` cuando es verdadero. Si no, lanza `message`. Úsalo cuando un fallo debe detener el programa:
+`assert(value, message)` devuelve todos sus argumentos cuando `value` es verdadero. Si no, lanza `message`, o `"assertion failed!"`:
 
 ```lua
 assert(tonumber("42")) --> 42
 assert(tonumber("x"), "not a number") --> error: not a number
+assert(false) --> error: assertion failed!
+```
+
+## Manejadores y volver a lanzar
+
+`xpcall(f, handler)` llama a `handler` en el lugar del error, antes de desenrollar la pila. Pasa `debug.traceback` para obtener la pila. En Lua 5.1, `xpcall` no pasa argumentos a `f`, así que envuelve la llamada. Para manejar un error solo en algunos casos, captúralo y vuélvelo a lanzar con nivel `0`:
+
+```lua
+local ok, trace = xpcall(function() error("config.toml is missing", 0) end, debug.traceback)
+trace:find("stack traceback:", 1, true) ~= nil --> true
+
+local function parse(text)
+  local ok, err = pcall(function()
+    if text == "" then error("empty input", 0) end
+    return text
+  end)
+  if not ok then error("parse failed: " .. err, 0) end
+  return err
+end
+parse("") --> error: parse failed: empty input
 ```
 
 ## Los fallos esperados devuelven un código
 
-Las funciones que pueden fallar por un motivo normal no lanzan un error. Devuelven `nil`, un mensaje y un código estable. luna lo llama la convención de error, y cada módulo de [`@std`](../std/index.md) la sigue. El código indica a tu programa qué hacer, y el mensaje es para las personas:
+Una función que falla por una razón normal, como un archivo que no existe, no lanza un error. Devuelve `nil`, un mensaje y un código estable. luna llama a esto la convención de errores, y cada módulo de [`@std`](../std/index.md) la sigue. El código es para tu programa, y el mensaje es para las personas:
 
 ```lua
 local fs = require("@std.fs")
@@ -51,13 +72,13 @@ code --> "not_found"
 err:match("^[^:]+") --> "fs.read"
 ```
 
-Cuando no quieres tratar el caso, `assert` convierte el fallo en un error:
+Para detenerte ante un fallo, envuelve la llamada en `assert`; recibe el mensaje como segundo argumento:
 
 ```lua
 local fs = require("@std.fs")
 assert(fs.read("does-not-exist.txt")) --> error: fs.read: does-not-exist.txt
 ```
 
-Un argumento incorrecto, como un número donde debería ir una ruta, es un error en tu código. La función lanza un error por ello. [La biblioteca estándar](../concepts/std.md) explica la convención completa.
+Un argumento incorrecto, como un número donde debería ir una ruta, es un fallo de tu código, así que la función lanza un error. [La biblioteca estándar](../concepts/std.md) explica la convención completa.
 
 Siguiente: [Módulos y require](modules.md).

@@ -5,7 +5,7 @@ order: 30
 
 # Un résumé de journal
 
-À la fin, vous avez un script qui lit un journal d'accès web et écrit deux rapports. Le premier est un fichier CSV avec les requêtes par heure et par statut. Le second est un tableau HTML. Le script n'a besoin d'aucun projet : vous le lancez avec `luna run`, et vous pouvez le construire en un seul binaire.
+À la fin, vous avez un script qui lit un journal d'accès web et écrit deux rapports. Le premier est un fichier CSV avec les requêtes par heure et par statut. Le second est un tableau HTML. Le script n'a besoin d'aucun projet : vous le lancez avec `luna run`, et vous pouvez le compiler en un seul binaire.
 
 Le script utilise [`@std.regex`] pour lire chaque ligne, [`@std.datetime`] pour lire son heure, [`@std.csv`] pour le fichier CSV, [`@std.template`] pour le HTML et [`@std.fs`] pour les fichiers.
 
@@ -179,9 +179,9 @@ cat report.html
 </table>
 ```
 
-## Construire un seul binaire
+## Compiler un seul binaire
 
-Pour lancer le script sur une machine sans luna, construisez-le. Le binaire n'a besoin d'aucun autre programme :
+Pour lancer le script sur une machine sans luna, compilez-le. Le binaire n'a besoin d'aucun autre programme :
 
 ```sh
 luna build digest.lua -o digest

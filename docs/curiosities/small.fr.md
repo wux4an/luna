@@ -5,11 +5,11 @@ order: 20
 
 # Pourquoi hello world est petit
 
-Un programme qui affiche une seule ligne devient un binaire d'environ 266 KB. Ce fichier tourne sur n'importe quelle machine x86_64 Linux, sans rien d'autre d'installé. Cette page montre où vont les octets. [Exécuter et construire](../concepts/runtime.md) explique la conception qui le rend possible.
+Un programme qui affiche une seule ligne devient un binaire d'environ 266 KB. Ce fichier tourne sur n'importe quelle machine x86_64 Linux, sans rien d'autre d'installé. Cette page montre où vont les octets. [Exécuter et compiler](../concepts/runtime.md) explique la conception qui le rend possible.
 
 ## Les tailles
 
-Le projet de [Votre premier projet](../start/project.md) se construit avec ces tailles :
+Le projet de [Votre premier projet](../start/project.md) se compile avec ces tailles :
 
 | Mode | Octets |
 |---|---|

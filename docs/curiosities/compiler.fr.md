@@ -16,7 +16,7 @@ env -i ./hello
 Hello from C
 ```
 
-Les versions sont celles avec lesquelles luna a été construit :
+Les versions sont celles avec lesquelles luna a été compilé :
 
 ```sh
 luna cc --version
@@ -28,7 +28,7 @@ Alpine clang version 22.1.3
 LLD 22.1.3 (compatible with GNU linkers)
 ```
 
-La ligne de Clang indique `Alpine` parce que le compilateur est construit à partir des sources LLVM d'Alpine Linux. Luna fixe la version exacte dans `scripts/alpine.lock`.
+La ligne de Clang indique `Alpine` parce que le compilateur est compilé à partir des sources LLVM d'Alpine Linux. Luna fixe la version exacte dans `scripts/alpine.lock`.
 
 ## Comment les pièces s'exécutent
 
@@ -62,4 +62,4 @@ luna: error: -fsanitize=address is not supported in static binaries: its runtime
 
 Le sanitizer de comportement indéfini, `-fsanitize=undefined`, fonctionne, de même que la couverture de code et les options de profilage.
 
-Voir aussi : [Auto-compilation](selfhosting.md), où le compilateur se construit lui-même.
+Voir aussi : [Auto-compilation](selfhosting.md), où le compilateur se compile lui-même.

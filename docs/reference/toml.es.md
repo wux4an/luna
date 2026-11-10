@@ -47,9 +47,9 @@ Configuración de `luna build` en modo proyecto. Las opciones de `luna build` la
 | `entry` | ruta o `false` | `src/main.lua` | El script de entrada del programa. `false` significa que no hay programa: solo corre el script de compilación. |
 | `output` | ruta | `dist` | El directorio de los binarios. |
 | `optimize` | `speed`, `size` o `debug` | `speed` | Para qué se optimiza el binario. Consulta [Targets y modos de optimización](targets.md). |
-| `targets` | array de cadenas | `[]` | Los targets para los que compilar, como `"linux/arm64"`. Una lista vacía significa esta máquina. |
+| `targets` | lista de cadenas | `[]` | Los targets para los que compilar, como `"linux/arm64"`. Una lista vacía significa esta máquina. |
 | `script` | ruta o `false` | `build.lua` | El script de compilación, que corre antes de la compilación. `false` no corre ninguno. Consulta [Ejecutar código antes de la compilación](../guides/build-script.md). |
-| `allow` | array de cadenas | `[]` | Permisos que el script tiene sin preguntar: `net`, `run:<nombre>`, `env:<NOMBRE>` y `read:<ruta>`. |
+| `allow` | lista de cadenas | `[]` | Permisos que el script tiene sin preguntar: `net`, `run:<nombre>`, `env:<NOMBRE>` y `read:<ruta>`. |
 
 Una ruta es relativa al proyecto y no puede contener componentes `.` ni `..`.
 
@@ -59,7 +59,7 @@ Configuración de `luna test`.
 
 | Clave | Tipo | Por defecto | Significado |
 |---|---|---|---|
-| `paths` | array de rutas | `["tests", "src"]` | Dónde busca `luna test` los archivos de prueba. |
+| `paths` | lista de rutas | `["tests", "src"]` | Dónde busca `luna test` los archivos de prueba. |
 | `timeout` | número entero de segundos | `60` | El límite de tiempo de cada archivo de prueba. `0` significa sin límite. |
 | `jobs` | número entero | `0` | Los archivos de prueba que se ejecutan a la vez. `0` significa uno por núcleo. |
 
@@ -71,8 +71,8 @@ Los trabajos del proyecto, que ejecuta `luna task`. Cada tarea es una tabla con 
 |---|---|---|---|
 | `desc` | cadena | ninguna | Una línea que `luna task` muestra en su lista. |
 | `script` | ruta | ninguna | Un archivo Lua, que se ejecuta como `luna run <archivo>` desde la raíz del proyecto. |
-| `luna` | array de cadenas | ninguna | Los argumentos del propio luna: `["test", "--filter", "fs"]` ejecuta `luna test --filter fs`. No puede estar vacío. |
-| `depends` | array de nombres | ninguna | Las tareas que se ejecutan antes de esta, en el orden escrito. |
+| `luna` | lista de cadenas | ninguna | Los argumentos del propio luna: `["test", "--filter", "fs"]` ejecuta `luna test --filter fs`. No puede estar vacío. |
+| `depends` | lista de nombres | ninguna | Las tareas que se ejecutan antes de esta, en el orden escrito. |
 | `env` | tabla de cadenas | ninguna | Variables que se agregan al entorno de la tarea. |
 
 ```toml
@@ -97,8 +97,8 @@ Configuración de `luna lint`, y de las comprobaciones que `luna build`, `luna r
 | Clave | Tipo | Por defecto | Significado |
 |---|---|---|---|
 | `enabled` | booleano | `true` | `false` desactiva las comprobaciones que hacen `luna build`, `luna run` y `luna test`. `luna lint` sigue funcionando. |
-| `exclude` | array de cadenas | `[]` | Patrones glob de los archivos que el linter omite. |
-| `globals` | array de cadenas | `[]` | Nombres globales que están definidos, por ejemplo `"love"`. |
+| `exclude` | lista de cadenas | `[]` | Patrones glob de los archivos que el linter omite. |
+| `globals` | lista de cadenas | `[]` | Nombres globales que están definidos, por ejemplo `"love"`. |
 | `levels` | tabla | `{}` | El nivel de cada lint, por código, por nombre o por grupo. Ver abajo. |
 
 Los niveles son `"allow"`, `"warn"` o `"deny"`. Un grupo es uno de `correctness`, `suspicious`, `style`, `complexity`, `perf`, `pedantic`, `annotations` y `doc`. Un código o un nombre es un solo lint, por ejemplo `L3005` o `redundant-return`:
@@ -113,7 +113,7 @@ La línea de comandos cambia estos niveles para una sola ejecución: `-W`, `-A` 
 
 ## `[fmt]`
 
-Configuración de `luna fmt`. Cada clave es una opción del formateador, con su nombre. Por defecto se usa el estilo de luna: dos espacios, líneas de 120 columnas y comillas dobles. `exclude` es un array de patrones glob de los archivos que `luna fmt` omite. `sort_requires` (`true` o `false`, por defecto `true`) ordena el bloque inicial de líneas `local x = require("module")` por módulo.
+Configuración de `luna fmt`. Cada clave es una opción del formateador, con su nombre. Por defecto se usa el estilo de luna: dos espacios, líneas de 120 columnas y comillas dobles. `exclude` es una lista de patrones glob de los archivos que `luna fmt` omite. `sort_requires` (`true` o `false`, por defecto `true`) ordena el bloque inicial de líneas `local x = require("module")` por módulo.
 
 | Opción | Valores | Por defecto |
 |---|---|---|
@@ -196,10 +196,10 @@ Configuración de `luna doc`: el sitio que genera y adónde enlazan sus nombres.
 | `source` | cadena | ninguna | Una URL con `{path}` y `{line}` para los enlaces de "source". |
 | `std_url` | cadena | ninguna | Dónde enlazan los nombres de @std. |
 | `language` | `en`, `es`, `pt`, `fr`, `it`, `ro` o `ca` | `en` | El idioma de la interfaz del sitio y de las guías. Las traducciones de las guías (`name.es.md`) se generan bajo `es/`: consulta [Traduce las guías](../guides/document.md#traducir-las-guías). |
-| `exclude` | array de cadenas | `[]` | Los módulos que el sitio omite. |
+| `exclude` | lista de cadenas | `[]` | Los módulos que el sitio omite. |
 | `private` | booleano | `false` | `true` documenta también los elementos privados. |
 | `links` | tabla de URL | `{}` | Los sitios de otros proyectos, por nombre: `links = { penlight = "https://example.com/penlight/" }`. |
-| `examples` | array de rutas | `["examples", "tests"]` | Dónde busca `luna doc` las llamadas de cada función. |
+| `examples` | lista de rutas | `["examples", "tests"]` | Dónde busca `luna doc` las llamadas de cada función. |
 
 Consulta [Documenta tu código](../guides/document.md).
 
