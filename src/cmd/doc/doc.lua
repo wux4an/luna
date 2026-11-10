@@ -414,7 +414,7 @@ local function is_file_argument(arg)
 end
 
 -- The directory of luna's own @std sources when the current directory is
--- inside it and in no project: there `luna doc` is @std's reference.
+-- inside it (in luna's own repository that is a project too): there `luna doc` is @std's reference.
 local function in_std_tree()
   local fs = require("@std.fs")
   local source = require("luna.cmd.doc.model").std_source()
@@ -441,7 +441,7 @@ local function doc(options)
   local name = names[1]
   -- Inside luna's own @std sources (src/std), `luna doc` is @std's
   -- reference, in the terminal.
-  local std_tree = not root and in_std_tree()
+  local std_tree = in_std_tree()
   if std_tree and not name and #files == 0 then name = "@std" end
   -- What is documented: "files", @std's reference ("std", in the terminal
   -- only: it never writes a site), or the project (nil; a name is looked up

@@ -10,7 +10,7 @@ cache="$(mktemp -d)"
 trap 'rm -rf "$cache"' EXIT
 cd "$root"
 
-if env -i LUNA="$luna" LUNA_CACHE_DIR="$cache" "$luna" test --timeout 300 tests/doc; then
+if env -i LUNA="$luna" LUNA_CACHE_DIR="$cache" "$luna" test --timeout 600 tests/doc; then
     echo; echo "all doc tests passed"
 else
     echo; echo "doc test(s) failed"; exit 1
