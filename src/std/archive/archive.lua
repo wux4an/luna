@@ -88,8 +88,8 @@ local function detect(p)
         local b = (i >= 149 and i <= 156) and 32 or head:byte(i)
         unsigned, signed = unsigned + b, signed + (b >= 128 and b - 256 or b)
       end
-      stored = tonumber(stored, 8)
-      if stored == unsigned or stored == signed then return "tar" end
+      local sum = tonumber(stored, 8)
+      if sum == unsigned or sum == signed then return "tar" end
     end
   end
   return "zip"
