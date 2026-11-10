@@ -134,3 +134,11 @@ end)
    `luna build` and the passing fixtures).
 8. Luna's own unit tests (`tests/build/unit/`) migrated to `@std.test`; their
    `assert`s stay (they fail with a traceback inside `test()`).
+
+## Nested projects
+
+Discovery enters the directories under a path it is asked to walk, except a
+directory that has its own `Luna.toml`: that is another project (a fixture, a
+vendored package), and its tests belong to it. A path given by name is entered
+whatever it holds, so `luna test tests/fixtures/app` or `luna test` run inside
+it still work (decision of internals/specs/repo-build.md, 15).

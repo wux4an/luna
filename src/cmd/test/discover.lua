@@ -22,6 +22,8 @@ local function join(dir, name)
   return (dir:gsub("/+$", "")) .. "/" .. name
 end
 
+-- A directory below the one asked for that has its own Luna.toml is another
+-- project (a fixture, a vendored package): its tests are its own.
 local function walk(dir, files, wanted)
   local names, err = fs.list(dir) -- sorted
   if not names then
@@ -32,9 +34,11 @@ local function walk(dir, files, wanted)
       local file = join(dir, name)
       local info = fs.stat(file)
       if info and info.type == "dir" then
-        local ok, walk_err = walk(file, files, wanted)
-        if not ok then
-          return nil, walk_err
+        if not fs.is_file(file .. "/Luna.toml") then
+          local ok, walk_err = walk(file, files, wanted)
+          if not ok then
+            return nil, walk_err
+          end
         end
       elseif info and info.type == "file" and wanted(name) then
         files[#files + 1] = file
