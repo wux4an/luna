@@ -218,8 +218,18 @@ function child.run(request_path)
   install_fields(build, request)
 
   local world = require("luna.cmd.build.sandbox").new(request, host, build)
-  local source, read_err = fs.read(request.root .. "/" .. request.script)
-  host.record("file", request.root .. "/" .. request.script)
+  -- The script is read like any other file of the project: a build.lua that
+  -- is a link leading out of it is a read outside (and its text could reach
+  -- an error message).
+  local script_path = request.root .. "/" .. request.script
+  local source, read_err
+  local allowed, refusal_text = host.read_check(host.canonical(script_path), "build.lua", script_path)
+  if allowed then
+    source, read_err = fs.read(script_path)
+    host.record("file", script_path)
+  else
+    read_err = { code = "E1102", text = refusal_text }
+  end
   local chunk, err
   if source then chunk, err = loadstring(source, "@" .. request.script) else err = read_err end
   local ok = chunk ~= nil
