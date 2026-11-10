@@ -41,7 +41,7 @@ El compilador nunca ejecuta ningún programa salvo a sí mismo. Esa es la regla 
 
 ## Los valores por defecto están en un archivo
 
-Los valores por defecto de cada target están en un archivo de configuración de Clang, `luna.cfg`, dentro del paquete del target. Su ruta aparece en la salida de `luna cc --version`. Para `x86_64` define el sysroot, que contiene la biblioteca C y sus cabeceras. Selecciona compiler-rt y libunwind como bibliotecas de runtime, libc++ como biblioteca de C++, LLD como enlazador y el enlace estático. Puedes leer el archivo para ver exactamente qué usa una compilación.
+Los valores por defecto de cada target están en un archivo de configuración de Clang, `luna.cfg`, dentro del bundle del target. Su ruta aparece en la salida de `luna cc --version`. Para `x86_64` define el sysroot, que contiene la biblioteca C y sus cabeceras. Selecciona compiler-rt y libunwind como bibliotecas de runtime, libc++ como biblioteca de C++, LLD como enlazador y el enlace estático. Puedes leer el archivo para ver exactamente qué usa una compilación.
 
 ## Las otras herramientas
 

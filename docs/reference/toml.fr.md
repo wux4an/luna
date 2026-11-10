@@ -113,7 +113,7 @@ La ligne de commande change ces niveaux pour une seule exécution : `-W`, `-A` e
 
 ## `[fmt]`
 
-Réglages de `luna fmt`. Chaque clé est une option du formateur, avec son nom. La valeur par défaut est le style de luna : deux espaces, des lignes de 120 colonnes et des guillemets doubles. `exclude` est un tableau de motifs glob des fichiers que `luna fmt` ignore. `sort_requires` (`true` ou `false`, par défaut `true`) trie le bloc du début de `local x = require("module")` par module.
+Réglages de `luna fmt`. Chaque clé est une option du formateur, avec son nom. La valeur par défaut est le style de luna : deux espaces, des lignes de 120 colonnes et des guillemets doubles. `exclude` est une liste de motifs glob des fichiers que `luna fmt` ignore. `sort_requires` (`true` ou `false`, par défaut `true`) trie le bloc du début de `local x = require("module")` par module.
 
 | Option | Valeurs | Par défaut |
 |---|---|---|

@@ -30,6 +30,6 @@ El ejecutable es grande. Lo compilas una vez, desde el código fuente, con xmake
 
 - **La máquina virtual y los comandos.** El comando `luna` es un programa de Lua construido sobre `@std.cli`, así que su ayuda y sus errores coinciden con los de la biblioteca estándar.
 - **El compilador.** `luna cc` y `luna c++` aceptan las opciones de Clang. `luna ar`, `ranlib`, `nm`, `objcopy`, `strip` y `readelf` son las herramientas de LLVM con los mismos argumentos.
-- **Los datos.** Los paquetes de target, con la biblioteca C y las cabeceras de cada target, son archivos junto al ejecutable, en `lib/luna/`. Luna los encuentra desde su propia ubicación, así que un enlace simbólico a `luna` también funciona.
+- **Los datos.** Los bundles de target, con la biblioteca C y las cabeceras de cada target, son archivos junto al ejecutable, en `lib/luna/`. Luna los encuentra desde su propia ubicación, así que un enlace simbólico a `luna` también funciona.
 
 Consulta también: [Ejecutar y compilar](runtime.md) para saber cómo tu programa se convierte en un binario, y [Un compilador de C dentro](../curiosities/compiler.md) para el compilador.

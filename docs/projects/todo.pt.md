@@ -5,7 +5,7 @@ order: 10
 
 # Um comando de tarefas
 
-Ao final, você terá um comando `todo`. Ele adiciona, lista e conclui itens, e guarda-os em `todos.json` na pasta onde você executa o comando. Você também terá um teste para o código de armazenamento e um binário em `dist/`.
+Ao final, você terá um comando `todo`. Ele adiciona, lista e conclui itens, e guarda-os em `todos.json` no diretório onde você executa o comando. Você também terá um teste para o código de armazenamento e um binário em `dist/`.
 
 O comando usa [`@std.cli`] para os seus subcomandos, [`@std.fs`] para ler e gravar o arquivo, e [`@std.json`] para o formato do arquivo.
 
@@ -57,7 +57,7 @@ end
 return store
 ```
 
-`json.array()` marca uma tabela vazia como um array JSON, então o arquivo guarda `[]` e não `{}`. A opção `atomic` de `fs.write` grava um arquivo temporário e o renomeia sobre o antigo. Uma falha nunca deixa um arquivo pela metade.
+`json.array()` marca uma tabela vazia como uma lista JSON, então o arquivo guarda `[]` e não `{}`. A opção `atomic` de `fs.write` grava um arquivo temporário e o renomeia sobre o antigo. Uma falha nunca deixa um arquivo pela metade.
 
 ## Escrever os comandos
 
@@ -130,11 +130,11 @@ done: buy milk
 todo done: there is no todo number 9
 ```
 
-O segundo comando sai com o código 1. O arquivo `todos.json` aparece na pasta onde você executa o comando.
+O segundo comando sai com o código 1. O arquivo `todos.json` aparece no diretório onde você executa o comando.
 
 ## Testar o armazenamento
 
-O teste em `tests/store_test.lua` usa uma pasta temporária para cada teste, então nunca toca no seu `todos.json`. Os seus ganchos criam a pasta e a removem depois.
+O teste em `tests/store_test.lua` usa um diretório temporário para cada teste, então nunca toca no seu `todos.json`. Os seus ganchos criam o diretório e o removem depois.
 
 ```lua no-run
 -- tests/store_test.lua
@@ -193,7 +193,7 @@ built dist/todo (linux/amd64, speed) 925 KB in 3.2 s
   lua: src/main.lua + 1 module · @std: cli, cli.internal.locales, color, env, fmt, fs, i18n, i18n.internal.plural, int64, json, path, signal, text, time, toml, tty, utf8
 ```
 
-A segunda linha lista os módulos que o binário inclui. Só os módulos de `@std` que o programa requer entram nele. Execute o binário a partir de qualquer pasta que deva conter o `todos.json`:
+A segunda linha lista os módulos que o binário inclui. Só os módulos de `@std` que o programa requer entram nele. Execute o binário a partir de qualquer diretório que deva conter o `todos.json`:
 
 ```sh
 ./dist/todo add "ship the binary"

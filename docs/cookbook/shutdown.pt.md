@@ -25,4 +25,4 @@ print("stopped after " .. ticks .. " ticks")
 stopped after 3 ticks
 ```
 
-O tratador apenas define uma flag, então não faz nada que possa falhar dentro de um sinal. O laço verifica a flag a cada volta, o que permite ao programa fechar os seus arquivos antes de terminar.
+O manipulador apenas define uma flag, então não faz nada que possa falhar dentro de um sinal. O laço verifica a flag a cada volta, o que permite ao programa fechar os seus arquivos antes de terminar.

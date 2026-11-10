@@ -16,7 +16,7 @@ A biblioteca padrão, `@std`, tem 60 módulos. Cada um é carregado com `require
 | [`@std.bytes`] | Dados binários em strings: montar, ler e dividir bytes. |
 | [`@std.cc`] | Roda os compiladores C e C++ do luna a partir de um script, com `luna run`. |
 | [`@std.class`] | Classes com herança, e verificações da classe de um objeto. |
-| [`@std.cli`] | Programas de linha de comando com opções, comandos, ajuda e perguntas. |
+| [`@std.cli`] | Programas de linha de comando com flags, comandos, ajuda e perguntas. |
 | [`@std.collections`] | Mapas ordenados, conjuntos, filas, heaps, contadores e um cache LRU. |
 | [`@std.color`] | Cores e estilos para a saída do terminal, com paletas e gradientes. |
 | [`@std.compress`] | Compressão gzip, zlib, deflate, brotli e zstd. |
@@ -73,7 +73,7 @@ A biblioteca padrão, `@std`, tem 60 módulos. Cada um é carregado com `require
 ## Qual módulo você precisa?
 
 - Para ler ou escrever um arquivo de configuração: [`@std.toml`], [`@std.yaml`], [`@std.json`], [`@std.ini`] ou [`@std.dotenv`]. Veja [Leia arquivos de configuração](../guides/settings.md).
-- Para trabalhar com arquivos e pastas: [`@std.fs`] e [`@std.path`].
+- Para trabalhar com arquivos e diretórios: [`@std.fs`] e [`@std.path`].
 - Para rodar outro programa: [`@std.process`].
 - Para criar um programa de linha de comando: [`@std.cli`].
 - Para servir ou chamar HTTP: [`@std.http.server`] e [`@std.http.client`].
@@ -87,4 +87,4 @@ A biblioteca padrão, `@std`, tem 60 módulos. Cada um é carregado com `require
 ## Veja também
 
 - [Guias práticos](../guides/index.md): tarefas que usam vários módulos juntos.
-- [Referência](../reference/index.md): as opções, as configurações e os códigos do luna.
+- [Referência](../reference/index.md): as flags, as configurações e os códigos do luna.

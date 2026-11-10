@@ -20,7 +20,7 @@ Cada guía responde a una pregunta. Busca el objetivo que tienes y lee su guía.
 
 ## Compilación
 
-- [Compilar para otra CPU](cross.md): genera un binario para otro destino.
+- [Compilar para otra CPU](cross.md): genera un binario para otro target.
 - [Hacer un binario más pequeño](size.md): elige la optimización y mantén el binario pequeño.
 - [Incluir archivos dentro del binario](embed.md): incrusta los archivos que lee el programa.
 - [Compilar C con luna cc](native.md): compila programas en C con el compilador incluido en luna.

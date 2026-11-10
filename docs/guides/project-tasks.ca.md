@@ -5,7 +5,7 @@ order: 80
 
 # Executa les tasques d'un projecte
 
-Un projecte repeteix alguns treballs: generar un fitxer, comprovar-ho tot abans d'un commit, construir la versió final. Posa un nom a cada treball a `Luna.toml` i executa'l amb `luna task <nom>`. Luna executa les tasques una a una, sense shell, de la mateixa manera a tots els sistemes. Aquesta guia mostra com declarar tasques, unir-les, passar-los arguments i llegir un error.
+Un projecte repeteix alguns treballs: generar un fitxer, comprovar-ho tot abans d'un commit, compilar la versió final. Posa un nom a cada treball a `Luna.toml` i executa'l amb `luna task <nom>`. Luna executa les tasques una a una, sense shell, de la mateixa manera a tots els sistemes. Aquesta guia mostra com declarar tasques, unir-les, passar-los arguments i llegir un error.
 
 ## Declara una tasca
 

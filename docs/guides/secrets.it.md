@@ -92,7 +92,7 @@ local key = assert(env.get("APP_SECRET"), "APP_SECRET is not set")
 
 - [`password.verify`] restituisce `nil`, un messaggio e un codice quando il testo salvato non è un hash che luna riconosce. Trattalo come un fallimento, e non accettare la password.
 - `crypto.chacha20_poly1305.open` restituisce `nil` quando i dati sono stati modificati o la chiave è sbagliata. Non usare i dati che non ha decifrato.
-- Una chiave di lunghezza sbagliata genera un errore. Controlla la lunghezza di una chiave dove la crei.
+- Una chiave di lunghezza sbagliata solleva un errore. Controlla la lunghezza di una chiave dove la crei.
 
 ## Vedi anche
 

@@ -57,14 +57,14 @@ Un enllaç simbòlic funciona, perquè luna troba el directori del programa que 
 
 ## Objectius
 
-La compilació per defecte inclou només el paquet per a x86_64 Linux. Per compilar programes per a un altre objectiu de Linux, compileu-ne també el paquet:
+La compilació per defecte inclou només el bundle per a x86_64 Linux. Per compilar programes per a un altre objectiu de Linux, compila'n també el bundle:
 
 ```sh
 xmake bundle aarch64   # programs for linux/arm64
 xmake bundle riscv64   # programs for linux/rv64
 ```
 
-Cada paquet conté la biblioteca C, les seves capçaleres i les biblioteques d'execució per a un objectiu. Necessiteu el paquet abans de compilar per al seu objectiu.
+Cada bundle conté la biblioteca C, les seves capçaleres i les biblioteques d'execució per a un objectiu. Necessites el bundle abans de compilar per al seu objectiu.
 
 ## Executar les proves (opcional)
 

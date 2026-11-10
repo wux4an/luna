@@ -5,7 +5,7 @@ order: 40
 
 # Taules i iteració
 
-Aquests mòduls treballen amb els valors que guarda un programa: taules, seqüències, iteradors, nombres i identificadors.
+Aquests mòduls treballen amb els valors que guarda un programa: taules, llistes, iteradors, nombres i identificadors.
 
 | Mòdul | Per a què serveix |
 |---|---|

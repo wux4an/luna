@@ -5,7 +5,7 @@ order: 10
 
 # Un comando de tareas pendientes
 
-Al final tendrás un comando `todo`. Añade, lista y completa elementos, y los guarda en `todos.json` en el directorio desde la que lo ejecutas. También tendrás una prueba para el código de almacenamiento y un binario en `dist/`.
+Al final tendrás un comando `todo`. Añade, lista y completa elementos, y los guarda en `todos.json` en el directorio desde el que lo ejecutas. También tendrás una prueba para el código de almacenamiento y un binario en `dist/`.
 
 El comando usa [`@std.cli`] para sus subcomandos, [`@std.fs`] para leer y escribir el archivo, y [`@std.json`] para el formato del archivo.
 
@@ -30,7 +30,7 @@ local json = require("@std.json")
 
 local store = {}
 
---- The todos in `path`: a list of tables with `text` and `done`. A missing file is an empty list.
+--- Las tareas de `path`: una lista de tablas con `text` y `done`. Un archivo que falta es una lista vacía.
 ---@param path string
 ---@return table? items
 ---@return string? err
@@ -45,7 +45,7 @@ function store.load(path)
   return items
 end
 
---- Writes the todos to `path`, replacing the file.
+--- Escribe las tareas en `path`, reemplazando el archivo.
 ---@param path string
 ---@param items table
 ---@return true? ok
@@ -130,7 +130,7 @@ done: buy milk
 todo done: there is no todo number 9
 ```
 
-El segundo comando sale con el código 1. El archivo `todos.json` aparece en el directorio desde la que ejecutas el comando.
+El segundo comando sale con el código 1. El archivo `todos.json` aparece en el directorio desde el que ejecutas el comando.
 
 ## Prueba el almacenamiento
 

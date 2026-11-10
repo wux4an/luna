@@ -45,7 +45,7 @@ db:close()
 
 ## Agrupe alterações em uma transação
 
-`db:transaction` executa uma função em uma transação. As alterações são mantidas quando a função retorna. Elas são desfeitas quando ela levanta um erro, então ou todos os passos acontecem, ou nenhum acontece:
+`db:transaction` executa uma função em uma transação. As alterações são mantidas quando a função retorna. Elas são desfeitas quando ela gera um erro, então ou todos os passos acontecem, ou nenhum acontece:
 
 ```lua
 local sqlite = require("@std.sqlite")
@@ -121,9 +121,9 @@ db:close()
 
 - `nil`, uma mensagem e um código: leia o código. `busy` significa que outra conexão ocupa o banco. Espere, ou aumente `busy_timeout` em [`sqlite.open`].
 - Um comando com falha dentro de `db:transaction` desfaz a transação inteira. A função não pode ignorar o erro.
-- Um `where` com uma coluna com erro de digitação levanta um erro que nomeia a coluna e sugere o nome certo.
+- Um `where` com uma coluna com erro de digitação gera um erro que nomeia a coluna e sugere o nome certo.
 
 ## Veja também
 
 - [Execute tarefas ao mesmo tempo](tasks.md): compartilhar um banco entre tarefas.
-- [Sirva HTTP](server.md): handlers que leem e escrevem no banco.
+- [Sirva HTTP](server.md): manipuladores que leem e escrevem no banco.

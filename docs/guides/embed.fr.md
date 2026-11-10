@@ -42,7 +42,7 @@ print(site:exists("static/missing.html"))
 luna build app.lua -o app
 ```
 
-Les arguments de `embed` doivent être des chaînes littérales. Un chemin compile à l'exécution, comme `embed.file(dir .. "/x.sql")`, n'est pas trouvé par `luna build`, et le binaire échoue quand l'appel s'exécute.
+Les arguments de `embed` doivent être des chaînes littérales. Un chemin formé à l'exécution, comme `embed.file(dir .. "/x.sql")`, n'est pas trouvé par `luna build`, et le binaire échoue quand l'appel s'exécute.
 
 ## Ce qui peut mal tourner
 

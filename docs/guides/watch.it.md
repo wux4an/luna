@@ -27,9 +27,9 @@ tock
 
 Se lo script fallisce, luna stampa l'errore e continua a osservare. Salva la correzione, e luna esegue di nuovo lo script.
 
-## Eseguire l'ingresso del progetto
+## Eseguire il punto di ingresso del progetto
 
-In un progetto, ometti il file. Luna esegue l'ingresso di `[build] entry`, che per impostazione predefinita è `src/main.lua`:
+In un progetto, ometti il file. Luna esegue il punto di ingresso di `[build] entry`, che di default è `src/main.lua`:
 
 ```sh
 luna run --watch
@@ -62,5 +62,5 @@ Aggiungi `--clear` allo stesso modo: `luna test --watch --clear`.
 
 ## Vedi anche
 
-- [Organizzare e filtrare i test](tests.md): le opzioni di `luna test`.
+- [Organizzare e filtrare i test](tests.md): i flag di `luna test`.
 - [Leggere, scrivere e osservare file](files.md): osservare una directory dal tuo codice.

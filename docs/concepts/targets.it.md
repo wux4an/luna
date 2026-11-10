@@ -5,7 +5,7 @@ order: 80
 
 # Target
 
-Un target è la piattaforma su cui gira un binario. Lo indichi con `-t`, nella forma `os/arch`: `linux/amd64`, `linux/arm64` o `linux/rv64`. Luna traduce ogni nome nella tripla che usa il suo compilatore. `amd64` significa `x86_64`, `arm64` significa `aarch64` e `rv64` significa `riscv64`. Un nome senza il sistema operativo, come `-t arm64`, significa Linux.
+Un target è il sistema su cui gira un binario. Lo indichi con `-t`, nella forma `os/arch`: `linux/amd64`, `linux/arm64` o `linux/rv64`. Luna traduce ogni nome nella tripla che usa il suo compilatore. `amd64` significa `x86_64`, `arm64` significa `aarch64` e `rv64` significa `riscv64`. Un nome senza il sistema operativo, come `-t arm64`, significa Linux.
 
 | Target | Tripla | CPU |
 |---|---|---|
@@ -13,7 +13,7 @@ Un target è la piattaforma su cui gira un binario. Lo indichi con `-t`, nella f
 | `linux/arm64` | `aarch64-linux-musl` | ARM a 64 bit |
 | `linux/rv64` | `riscv64-linux-musl` | RISC-V a 64 bit |
 
-Windows, macOS e WebAssembly sono previsti. Indicarne uno oggi produce un errore. Per macOS, l'errore è `E0403: macos/arm64: operating system not supported yet`.
+Windows, macOS e WebAssembly sono previsti. Indicarne uno oggi solleva un errore. Per macOS, l'errore è `E0403: macos/arm64: operating system not supported yet`.
 
 ## Binari Linux statici
 
@@ -21,13 +21,13 @@ Ogni target Linux usa musl, una piccola libreria C, e ogni binario è statico. U
 
 ## Un bundle per target
 
-Un target ha bisogno del suo bundle: la libreria C, i suoi header e le librerie di runtime per quella CPU. Il bundle per `x86_64` arriva con la compilazione predefinita. Per gli altri, compila il bundle una volta sola. [Installa luna](../start/install.md) elenca i comandi.
+Un target ha bisogno del suo bundle: la libreria C, le sue intestazioni e le librerie di runtime per quella CPU. Il bundle per `x86_64` arriva con la compilazione di default. Per gli altri, compila il bundle una volta sola. [Installa luna](../start/install.md) elenca i comandi.
 
 Luna accetta solo target a 64 bit con ordinamento little-endian. Il bytecode di Lua 5.1 dipende dalla dimensione dei numeri e dall'ordine dei byte, quindi i tre target Linux sono quelli compatibili.
 
 ## Binari riproducibili
 
-Luna dà gli stessi byte per gli stessi sorgenti. I nomi dei file dentro un binario sono relativi alla radice del progetto, e nessun timestamp o percorso di compilazione vi entra. Compila una copia di un progetto in un'altra cartella, e confronta i due binari:
+Luna dà gli stessi byte per gli stessi sorgenti. I nomi dei file dentro un binario sono relativi alla radice del progetto, e nessun timestamp o percorso di compilazione vi entra. Compila una copia di un progetto in un'altra directory, e confronta i due binari:
 
 ```sh
 cp -r hello ../hello-copy
@@ -60,6 +60,6 @@ Con `-o`, puoi indicare un solo target, perché un file non può contenere più 
 
 ## Le dimensioni cambiano con la CPU
 
-Lo stesso piccolo progetto compila in dimensioni diverse per ogni target. Misurato qui con la modalità predefinita `-O speed`, il progetto di [Il tuo primo progetto](../start/project.md) dà 266 KB per `linux/amd64`, 270 KB per `linux/arm64` e 221 KB per `linux/rv64`. Le modalità `-O` cambiano la dimensione su ogni target, come mostra [Esecuzione e compilazione](runtime.md).
+Lo stesso piccolo progetto compila in dimensioni diverse per ogni target. Misurato qui con la modalità di default `-O speed`, il progetto di [Il tuo primo progetto](../start/project.md) dà 266 KB per `linux/amd64`, 270 KB per `linux/arm64` e 221 KB per `linux/rv64`. Le modalità `-O` cambiano la dimensione su ogni target, come mostra [Esecuzione e compilazione](runtime.md).
 
 Vedi anche: [Installa luna](../start/install.md) per i bundle dei target, e il [riferimento dei target](../reference/targets.md) per la tabella delle modalità `-O`.

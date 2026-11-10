@@ -114,7 +114,7 @@ end
 print(f(1))
 ```
 
-Il [riferimento di Luna.toml](../reference/toml.md) elenca ogni opzione, i suoi valori e il suo predefinito.
+Il [riferimento di Luna.toml](../reference/toml.md) elenca ogni opzione, i suoi valori e il suo default.
 
 ## Leggi il .editorconfig
 
@@ -151,4 +151,4 @@ Correggi prima l'errore di sintassi. Vedi [Risoluzione dei problemi](../help/tro
 ## Vedi anche
 
 - [Luna.toml](../reference/toml.md): ogni opzione di `[fmt]`.
-- [Configura il linter](lint.md): il lint `codestyle-check` esegue questo formattatore su ogni file. È disattivato per impostazione predefinita; imposta il suo livello in `[lint.levels]` per attivarlo.
+- [Configura il linter](lint.md): il lint `codestyle-check` esegue questo formattatore su ogni file. È disattivato di default; imposta il suo livello in `[lint.levels]` per attivarlo.

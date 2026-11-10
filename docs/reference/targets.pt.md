@@ -5,7 +5,7 @@ order: 40
 
 # Alvos e modos de otimização
 
-Um alvo é o sistema operacional e a CPU em que um binário roda. O `luna build` gera para o host por padrão. A opção `-t`, ou `targets` em `[build]`, pede outros. A opção `-O` escolhe para o que o binário é otimizado.
+Um alvo é o sistema operacional e a CPU em que um binário roda. O `luna build` gera para o host por padrão. A flag `-t`, ou `targets` em `[build]`, pede outros. A flag `-O` escolhe para o que o binário é otimizado.
 
 ## Alvos suportados
 
@@ -32,9 +32,9 @@ O luna escreve bytecode do Lua 5.1, e o seu tamanho e a sua ordem de bytes devem
 
 ## Modos de otimização
 
-A opção `-O`, ou `optimize` em `[build]`, aceita um de três valores. O padrão é `speed`.
+A flag `-O`, ou `optimize` em `[build]`, aceita um de três valores. O padrão é `speed`.
 
-| Modo | Opções do compilador C | Binário |
+| Modo | Flags do compilador C | Binário |
 |---|---|---|
 | `speed` | `-O2`, `-ffunction-sections -fdata-sections` | O mais rápido. O código não usado é removido e os símbolos são retirados. |
 | `size` | `-Os`, `-ffunction-sections -fdata-sections` | O menor. O código não usado é removido e os símbolos são retirados. |

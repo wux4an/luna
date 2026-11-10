@@ -118,7 +118,7 @@ assert(db:sync())
 assert(app.new(db):listen(":8080"))
 ```
 
-`db:sync()` cria a tabela se ela não existir, e a altera quando a declaração muda. O arquivo `shortener.db` aparece na pasta onde o servidor inicia.
+`db:sync()` cria a tabela se ela não existir, e a altera quando a declaração muda. O arquivo `shortener.db` aparece no diretório onde o servidor inicia.
 
 ## Testar sem rede
 

@@ -101,7 +101,7 @@ unused-local = "allow"
 L3005 = "deny"
 ```
 
-As opções da linha de comando têm precedência sobre o `Luna.toml`. Os grupos e os níveis padrão estão em [Códigos de erro e de lint](../reference/codes.md).
+As flags da linha de comando têm precedência sobre o `Luna.toml`. Os grupos e os níveis padrão estão em [Códigos de erro e de lint](../reference/codes.md).
 
 ## Silenciar uma linha
 

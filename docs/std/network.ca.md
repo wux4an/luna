@@ -19,5 +19,5 @@ Els sockets esperen a través de [`@std.async`] quan un programa l'usa. Sense el
 
 ## Vegeu també
 
-- [Servir HTTP](../guides/server.md): el servidor web, que es construeix sobre aquests mòduls.
+- [Servir HTTP](../guides/server.md): el servidor web, que es basa en aquests mòduls.
 - [Cridar una API HTTP](../guides/client.md): el client web.

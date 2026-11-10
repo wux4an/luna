@@ -9,7 +9,7 @@ Aquesta pàgina compara luna amb les eines que la gent sol considerar per al mat
 
 ## Lua pur i LuaRocks
 
-Lua 5.1 pur és un intèrpret petit. LuaRocks instal·la biblioteques que d'altres han publicat. Luna executa Lua 5.1.5, de manera que el codi escrit per a Lua pur s'executa amb `luna run`. Luna afegeix els mòduls estàndard de `@std` per a fitxers, xarxes, bases de dades, text i més. També construeix binaris, i inclou un linter, un formatador i una eina de documentació.
+Lua 5.1 pur és un intèrpret petit. LuaRocks instal·la biblioteques que d'altres han publicat. Luna executa Lua 5.1.5, de manera que el codi escrit per a Lua pur s'executa amb `luna run`. Luna afegeix els mòduls estàndard de `@std` per a fitxers, xarxes, bases de dades, text i més. També compila binaris, i inclou un linter, un formatador i una eina de documentació.
 
 Tria luna quan vulguis un únic executable que faci tot això, i com a resultat un binari. Tria Lua pur amb LuaRocks quan necessitis una biblioteca que només és a LuaRocks. Luna encara no té un gestor de paquets: `luna add` no està implementat.
 

@@ -10,7 +10,7 @@ Questi moduli eseguono lavori nello stesso momento. Luna ha un solo event loop. 
 | Modulo | A cosa serve |
 |---|---|
 | [`@std.async`] | Task, gruppi, canali, timeout, semafori e cancellazione. |
-| [`@std.signal`] | Gestori dei segnali che il sistema invia a un programma. |
+| [`@std.signal`] | Handler dei segnali che il sistema invia a un programma. |
 
 Un'attesa avviene solo in una chiamata che attende, come [`async.sleep`] o `task:wait`. Un ciclo che non attende non lascia girare gli altri task.
 

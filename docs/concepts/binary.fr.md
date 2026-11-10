@@ -7,7 +7,7 @@ order: 10
 
 Luna est un seul exécutable. Il contient la machine virtuelle Lua 5.1, la bibliothèque standard, la ligne de commande et un compilateur C et C++ complet. Le compilateur est Clang, avec LLVM pour la génération de code et LLD pour l'édition de liens. Le fichier fait environ 257 MiB, et la plus grande partie correspond au compilateur.
 
-Luna est compilé en deux couches. La couche avant est en C et en Lua : la machine virtuelle, les modules `@std` et les commandes. La couche arrière est en C++ : le compilateur, compile une seule fois à partir de sources figées. Les deux couches communiquent par une petite interface C qui transmet de simples listes d'arguments. Aucun type C++ ne traverse cette interface.
+Luna est organisé en deux couches. La couche avant est en C et en Lua : la machine virtuelle, les modules `@std` et les commandes. La couche arrière est en C++ : le compilateur, compilé une seule fois à partir de sources figées. Les deux couches communiquent par une petite interface C qui transmet de simples listes d'arguments. Aucun type C++ ne traverse cette interface.
 
 ## Pourquoi aucun outil de l'hôte
 
@@ -28,8 +28,8 @@ L'exécutable est volumineux. Vous le compilez une fois, à partir des sources, 
 
 ## Les parties du binaire
 
-- **La machine virtuelle et les commandes.** La commande `luna` est un programme Lua compile sur `@std.cli`. Son aide et ses erreurs suivent donc celles de la bibliothèque standard.
+- **La machine virtuelle et les commandes.** La commande `luna` est un programme Lua qui s'appuie sur `@std.cli`. Son aide et ses erreurs suivent donc celles de la bibliothèque standard.
 - **Le compilateur.** `luna cc` et `luna c++` acceptent les options de Clang. `luna ar`, `ranlib`, `nm`, `objcopy`, `strip` et `readelf` sont les outils LLVM, avec les mêmes arguments.
-- **Les données.** Les bundles de cibles, avec la bibliothèque C et les en-têtes de chaque cible, sont des fichiers à côté de l'exécutable, dans `lib/luna/`. Luna les trouve à partir de son propre emplacement, donc un lien symbolique vers `luna` fonctionne aussi.
+- **Les données.** Les bundles des cibles, avec la bibliothèque C et les en-têtes de chaque cible, sont des fichiers à côté de l'exécutable, dans `lib/luna/`. Luna les trouve à partir de son propre emplacement, donc un lien symbolique vers `luna` fonctionne aussi.
 
 Voir aussi : [Exécuter et compiler](runtime.md) pour savoir comment votre programme devient un binaire, et [Un compilateur C à l'intérieur](../curiosities/compiler.md) pour le compilateur.

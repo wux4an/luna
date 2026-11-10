@@ -40,16 +40,16 @@ O pacote é obrigatório. O seu nome é o nome do projeto e do binário.
 
 ## `[build]`
 
-Configurações do `luna build` no modo de projeto. As opções do `luna build` as substituem.
+Configurações do `luna build` no modo de projeto. As flags do `luna build` as substituem.
 
 | Chave | Tipo | Padrão | Significado |
 |---|---|---|---|
 | `entry` | caminho ou `false` | `src/main.lua` | O script de entrada do programa. `false` significa que não há programa: só o script de compilação roda. |
 | `output` | caminho | `dist` | O diretório dos binários. |
 | `optimize` | `speed`, `size` ou `debug` | `speed` | Para o que o binário é otimizado. Veja [Alvos e modos de otimização](targets.md). |
-| `targets` | array de textos | `[]` | Os alvos para os quais gerar, como `"linux/arm64"`. Uma lista vazia significa esta máquina. |
+| `targets` | lista de textos | `[]` | Os alvos para os quais gerar, como `"linux/arm64"`. Uma lista vazia significa esta máquina. |
 | `script` | caminho ou `false` | `build.lua` | O script de compilação, que roda antes da compilação. `false` não roda nenhum. Veja [Execute código antes da compilação](../guides/build-script.md). |
-| `allow` | array de textos | `[]` | Permissões que o script tem sem perguntar: `net`, `run:<nome>`, `env:<NOME>` e `read:<caminho>`. |
+| `allow` | lista de textos | `[]` | Permissões que o script tem sem perguntar: `net`, `run:<nome>`, `env:<NOME>` e `read:<caminho>`. |
 
 Um caminho é relativo ao projeto e não pode conter os componentes `.` ou `..`.
 
@@ -59,7 +59,7 @@ Configurações do `luna test`.
 
 | Chave | Tipo | Padrão | Significado |
 |---|---|---|---|
-| `paths` | array de caminhos | `["tests", "src"]` | Onde o `luna test` procura arquivos de teste. |
+| `paths` | lista de caminhos | `["tests", "src"]` | Onde o `luna test` procura arquivos de teste. |
 | `timeout` | número inteiro de segundos | `60` | O limite de tempo de cada arquivo de teste. `0` significa sem limite. |
 | `jobs` | número inteiro | `0` | Os arquivos de teste que rodam ao mesmo tempo. `0` significa um por núcleo. |
 
@@ -71,8 +71,8 @@ Os trabalhos do projeto, executados por `luna task`. Cada tarefa é uma tabela c
 |---|---|---|---|
 | `desc` | texto | nenhum | Uma linha que `luna task` mostra na sua lista. |
 | `script` | caminho | nenhum | Um arquivo Lua, executado como `luna run <arquivo>` a partir da raiz do projeto. |
-| `luna` | array de textos | nenhum | Os argumentos do próprio luna: `["test", "--filter", "fs"]` executa `luna test --filter fs`. Não pode ser vazio. |
-| `depends` | array de nomes | nenhum | As tarefas que rodam antes desta, na ordem escrita. |
+| `luna` | lista de textos | nenhum | Os argumentos do próprio luna: `["test", "--filter", "fs"]` executa `luna test --filter fs`. Não pode ser vazio. |
+| `depends` | lista de nomes | nenhum | As tarefas que rodam antes desta, na ordem escrita. |
 | `env` | tabela de textos | nenhum | Variáveis adicionadas ao ambiente da tarefa. |
 
 ```toml
@@ -97,8 +97,8 @@ Configurações do `luna lint`, e das verificações que `luna build`, `luna run
 | Chave | Tipo | Padrão | Significado |
 |---|---|---|---|
 | `enabled` | booleano | `true` | `false` desliga as verificações que `luna build`, `luna run` e `luna test` fazem. O `luna lint` continua rodando. |
-| `exclude` | array de textos | `[]` | Padrões glob dos arquivos que o linter ignora. |
-| `globals` | array de textos | `[]` | Nomes globais que estão definidos, por exemplo `"love"`. |
+| `exclude` | lista de textos | `[]` | Padrões glob dos arquivos que o linter ignora. |
+| `globals` | lista de textos | `[]` | Nomes globais que estão definidos, por exemplo `"love"`. |
 | `levels` | tabela | `{}` | O nível de cada lint, por código, por nome ou por grupo. Veja abaixo. |
 
 Os níveis são `"allow"`, `"warn"` ou `"deny"`. Um grupo é um de `correctness`, `suspicious`, `style`, `complexity`, `perf`, `pedantic`, `annotations` e `doc`. Um código ou um nome é um só lint, por exemplo `L3005` ou `redundant-return`:
@@ -113,7 +113,7 @@ A linha de comando muda estes níveis para uma execução: `-W`, `-A` e `-D` em 
 
 ## `[fmt]`
 
-Configurações do `luna fmt`. Cada chave é uma opção do formatador, pelo seu nome. O padrão é o estilo do luna: dois espaços, linhas de 120 colunas e aspas duplas. `exclude` é um array de padrões glob dos arquivos que o `luna fmt` ignora. `sort_requires` (`true` ou `false`, padrão `true`) ordena o bloco inicial de linhas `local x = require("module")` pelo módulo.
+Configurações do `luna fmt`. Cada chave é uma opção do formatador, pelo seu nome. O padrão é o estilo do luna: dois espaços, linhas de 120 colunas e aspas duplas. `exclude` é uma lista de padrões glob dos arquivos que o `luna fmt` ignora. `sort_requires` (`true` ou `false`, padrão `true`) ordena o bloco inicial de linhas `local x = require("module")` pelo módulo.
 
 | Opção | Valores | Padrão |
 |---|---|---|
@@ -196,10 +196,10 @@ Configurações do `luna doc`: o site que ele gera e para onde os nomes apontam.
 | `source` | texto | nenhum | Uma URL com `{path}` e `{line}` para os links "source". |
 | `std_url` | texto | nenhum | Para onde os nomes de @std apontam. |
 | `language` | `en`, `es`, `pt`, `fr`, `it`, `ro` ou `ca` | `en` | O idioma da interface do site e dos guias. As traduções dos guias (`name.es.md`) são geradas em `es/`: veja [Traduza os guias](../guides/document.md#traduza-os-guias). |
-| `exclude` | array de textos | `[]` | Módulos que o site deixa de fora. |
+| `exclude` | lista de textos | `[]` | Módulos que o site deixa de fora. |
 | `private` | booleano | `false` | `true` documenta também os itens privados. |
 | `links` | tabela de URLs | `{}` | Os sites de outros projetos, por nome: `links = { penlight = "https://example.com/penlight/" }`. |
-| `examples` | array de caminhos | `["examples", "tests"]` | Onde o `luna doc` encontra as chamadas de cada função. |
+| `examples` | lista de caminhos | `["examples", "tests"]` | Onde o `luna doc` encontra as chamadas de cada função. |
 
 Veja [Documente seu código](../guides/document.md).
 
@@ -270,5 +270,5 @@ As mensagens acima são copiadas de execuções do luna. Uma tabela `[package]` 
 
 ## Veja também
 
-- [O comando luna](cli.md): as opções que substituem estas configurações.
+- [O comando luna](cli.md): as flags que substituem estas configurações.
 - [Variáveis de ambiente](environment.md): configurações que não pertencem a um projeto.

@@ -16,7 +16,7 @@ I moduli web hanno un modulo per ciascun lato di HTTP. Il server risponde alle r
 | [`@std.http.jar`] | Un cookie jar che segue la Public Suffix List. |
 | [`@std.http.acme`] | Certificati da un'autorità ACME come Let's Encrypt. |
 
-Un gestore di route restituisce la sua risposta. Il middleware di [`@std.http.middleware`] gira prima e dopo ogni gestore.
+Un handler di route restituisce la sua risposta. Il middleware di [`@std.http.middleware`] gira prima e dopo ogni handler.
 
 ## Vedi anche
 

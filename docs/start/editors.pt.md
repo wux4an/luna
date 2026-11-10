@@ -18,7 +18,7 @@ Ao final, seu editor mostra os diagnósticos do luna enquanto você digita. As s
 - **Templates** em arquivos `.lt`, escritos com [`@std.template`]. O Lua dentro das tags `<% %>` funciona nas linhas e colunas do próprio template. Entradas tipadas (`---@param`) e auxiliares (`---@helper`) também funcionam. Uma tag deixada aberta é um erro imediato.
 - **Mudanças no `Luna.toml` valem na hora,** sem reiniciar o servidor.
 
-A raiz de um projeto é a pasta que contém o `Luna.toml`, ou a pasta que o editor abre.
+A raiz de um projeto é o diretório que contém o `Luna.toml`, ou o diretório que o editor abre.
 
 ## Helix
 

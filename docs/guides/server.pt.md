@@ -5,11 +5,11 @@ order: 150
 
 # Servir HTTP
 
-[`@std.http.server`] constrói uma aplicação web: rotas que casam um método e um caminho, os handlers que as respondem, e middleware que roda antes ou depois de cada requisição. Este guia constrói uma pequena aplicação, testa-a sem rede e depois a serve.
+[`@std.http.server`] constrói uma aplicação web: rotas que casam um método e um caminho, os manipuladores que as respondem, e middleware que roda antes ou depois de cada requisição. Este guia constrói uma pequena aplicação, testa-a sem rede e depois a serve.
 
 ## Adicionar uma rota
 
-Crie a aplicação com `server.app()`. Cada rota é um método, como `app:get`, um caminho e um handler. Um segmento do caminho que começa com `:` é um parâmetro, e o handler o lê com `c:param`:
+Crie a aplicação com `server.app()`. Cada rota é um método, como `app:get`, um caminho e um manipulador. Um segmento do caminho que começa com `:` é um parâmetro, e o handler o lê com `c:param`:
 
 ```lua
 local server = require("@std.http.server")
@@ -24,7 +24,7 @@ res.status --> 200
 res:text() --> "Hello, Ada!"
 ```
 
-O handler retorna a resposta. `c:text` responde com texto, `c:html` com HTML e `c:json` com JSON.
+O manipulador retorna a resposta. `c:text` responde com texto, `c:html` com HTML e `c:json` com JSON.
 
 ## Ler JSON de uma requisição
 
@@ -85,9 +85,9 @@ app:test({ method = "GET", path = "/" }).headers.server --> "notes"
 app:test({ method = "DELETE", path = "/" }).status --> 501
 ```
 
-## Ler valores da query string
+## Ler valores da string de consulta
 
-`c:query` lê um valor da query string, e `c:query_int` o lê como número inteiro. Um padrão vale quando o valor falta:
+`c:query` lê um valor da string de consulta, e `c:query_int` o lê como número inteiro. Um padrão vale quando o valor falta:
 
 ```lua
 local server = require("@std.http.server")
@@ -139,7 +139,7 @@ app:test({ method = "GET", path = "/" }).status --> 200
 
 ## Responder a erros
 
-Um handler que gera um erro recebe a resposta `500`, e o servidor continua rodando. O servidor escreve o método, o caminho e o erro na stderr. Uma rota que não existe recebe `404`:
+Um manipulador que gera um erro recebe a resposta `500`, e o servidor continua rodando. O servidor escreve o método, o caminho e o erro na stderr. Uma rota que não existe recebe `404`:
 
 ```lua
 local server = require("@std.http.server")
@@ -173,4 +173,4 @@ Abra `http://127.0.0.1:8080/` em um navegador, ou rode `curl` contra ele. Pare o
 ## Veja também
 
 - [Chamar uma API HTTP](client.md): o outro lado das mesmas requisições.
-- [Usar um banco de dados](database.md): guardar o que os handlers respondem.
+- [Usar um banco de dados](database.md): guardar o que os manipuladores respondem.

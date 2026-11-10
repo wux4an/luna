@@ -5,11 +5,11 @@ order: 140
 
 # Escreva um aplicativo de linha de comando
 
-[`@std.cli`] monta um programa de linha de comando a partir de uma linha de uso e de algumas opções. Ele escreve a ajuda, verifica os argumentos e informa um erro de uso com o código de saída `2`. Este guia começa com um comando, acrescenta subcomandos e depois lê as opções com uma função.
+[`@std.cli`] monta um programa de linha de comando a partir de uma linha de uso e de algumas flags. Ele escreve a ajuda, verifica os argumentos e informa um erro de uso com o código de saída `2`. Este guia começa com um comando, acrescenta subcomandos e depois lê as flags com uma função.
 
 ## Escreva um programa com um comando
 
-[`cli.run`] executa um programa que faz uma só coisa. A linha de uso nomeia os argumentos, e cada opção é um valor que a função lê de `ctx.flags`:
+[`cli.run`] executa um programa que faz uma só coisa. A linha de uso nomeia os argumentos, e cada flag é um valor que a função lê de `ctx.flags`:
 
 ```lua no-run
 local cli = require("@std.cli")
@@ -37,7 +37,7 @@ Options:
   -h, --help  show this help
 ```
 
-Passe os argumentos e as opções depois do nome do script:
+Passe os argumentos e as flags depois do nome do script:
 
 ```sh
 luna run greet.lua Ada --loud
@@ -91,7 +91,7 @@ Options:
   -V, --version  show the version
 ```
 
-Um comando roda com os seus argumentos. A opção `-t` pode se repetir, e cada valor vai para a lista `ctx.flags.tag`:
+Um comando roda com os seus argumentos. A flag `-t` pode se repetir, e cada valor vai para a lista `ctx.flags.tag`:
 
 ```sh
 luna run notes.lua add "buy milk" -t home -t shop
@@ -103,7 +103,7 @@ added "buy milk" with 2 tag(s)
 
 ## Leia os argumentos sem um programa
 
-[`cli.parse`] lê uma lista de argumentos e retorna as opções e os argumentos. Ele não imprime a ajuda e não encerra o programa. Use-o quando o programa precisar tratar os erros por conta própria. O resultado é `nil` e um erro quando um argumento está errado:
+[`cli.parse`] lê uma lista de argumentos e retorna as flags e os argumentos. Ele não imprime a ajuda e não encerra o programa. Use-o quando o programa precisar tratar os erros por conta própria. O resultado é `nil` e um erro quando um argumento está errado:
 
 ```lua
 local cli = require("@std.cli")
@@ -116,9 +116,9 @@ result.flags.jobs --> 4
 result.args.input --> "input.txt"
 ```
 
-## Verifique os valores de uma opção
+## Verifique os valores de uma flag
 
-Cada tipo de opção verifica o seu valor. [`cli.int`] recebe `min` e `max`, e rejeita um valor fora deles. [`cli.file`] e [`cli.dir`] verificam se o caminho existe. [`cli.choice`] lista os valores permitidos na ajuda e sugere um quando há um erro de digitação.
+Cada tipo de flag verifica o seu valor. [`cli.int`] recebe `min` e `max`, e rejeita um valor fora deles. [`cli.file`] e [`cli.dir`] verificam se o caminho existe. [`cli.choice`] lista os valores permitidos na ajuda e sugere um quando há um erro de digitação.
 
 ```lua no-run
 local cli = require("@std.cli")
@@ -136,7 +136,7 @@ greet: missing argument <name>
 Run 'greet --help' for usage.
 ```
 
-Uma opção que o programa não conhece gera o mesmo código de saída:
+Uma flag que o programa não conhece gera o mesmo código de saída:
 
 ```text
 greet: unknown flag --quite

@@ -5,7 +5,7 @@ order: 80
 
 # Esegui i task di un progetto
 
-Un progetto ripete alcuni lavori: generare un file, controllare tutto prima di un commit, costruire la release. Dai un nome a ogni lavoro in `Luna.toml` ed eseguilo con `luna task <nome>`. Luna esegue i task uno alla volta, senza shell, allo stesso modo su ogni sistema. Questa guida mostra come dichiarare i task, unirli, passare argomenti e leggere un fallimento.
+Un progetto ripete alcuni lavori: generare un file, controllare tutto prima di un commit, compilare la release. Dai un nome a ogni lavoro in `Luna.toml` ed eseguilo con `luna task <nome>`. Luna esegue i task uno alla volta, senza shell, allo stesso modo su ogni sistema. Questa guida mostra come dichiarare i task, unirli, passare argomenti e leggere un fallimento.
 
 ## Dichiara un task
 
@@ -137,7 +137,7 @@ Un task ucciso da un segnale termina l'esecuzione con `128` più il numero del s
 | `E1005` | Un task ha sia `script` sia `luna`. |
 | `E1006` | Un task non ha nulla da eseguire e nessun `depends`. |
 | `E1007` | Un task è fallito. |
-| `E1008` | Un nome non rispetta il modello. |
+| `E1008` | Un nome non rispetta il pattern. |
 
 Luna controlla l'intera tabella `[tasks]` quando carica `Luna.toml`, per ogni comando. Un errore di battitura in `depends` o un cerchio è un errore prima che giri qualsiasi task. Un task precedente può creare un file di `script`, quindi un file mancante è un errore solo quando il suo task sta per girare.
 
@@ -152,5 +152,5 @@ Premi Ctrl-C per fermare un task. Luna invia il segnale al task e a tutto ciò c
 ## Vedi anche
 
 - [Luna.toml](../reference/toml.md): le chiavi di `[tasks]`, con i loro tipi e le loro regole.
-- [Il comando luna](../reference/cli.md): le opzioni di `luna task`.
+- [Il comando luna](../reference/cli.md): i flag di `luna task`.
 - [Configura un progetto](config.md): le altre impostazioni di `Luna.toml`.

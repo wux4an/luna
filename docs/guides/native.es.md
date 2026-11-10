@@ -67,7 +67,7 @@ Las herramientas que necesita un toolchain de C están incluidas en `luna`, con 
 ## Qué puede salir mal
 
 - Un error de compilación muestra el mensaje del compilador, y el comando termina con `1`. Lee el primer error: los siguientes suelen venir de él.
-- Un destino que luna todavía no compila se rechaza. Consulta [Targets y modos de optimización](../reference/targets.md).
+- Un target que luna todavía no compila se rechaza. Consulta [Targets y modos de optimización](../reference/targets.md).
 
 ## Ver también
 

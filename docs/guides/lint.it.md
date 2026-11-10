@@ -23,7 +23,7 @@ local fs = require("@std.fs")
 print(fs.raed("x"))
 ```
 
-L'output predefinito mostra il codice, la riga del sorgente e una nota con il nome e il gruppo:
+L'output di default mostra il codice, la riga del sorgente e una nota con il nome e il gruppo:
 
 ```text
 error[L1002]: Undefined field `raed`.
@@ -37,7 +37,7 @@ error[L1002]: Undefined field `raed`.
 luna lint: 1 error(s), 0 warning(s) in 1 file(s)
 ```
 
-L'opzione `--format short` stampa una riga per ogni segnalazione. È utile negli editor e negli script:
+Il flag `--format short` stampa una riga per ogni segnalazione. È utile negli editor e negli script:
 
 ```sh
 luna lint --format short src/typo.lua
@@ -52,7 +52,7 @@ Usa `luna --explain` con il codice o il nome per leggere cosa significa il lint 
 
 ## Cambiare il livello per una sola esecuzione
 
-Ogni opzione accetta un codice, un nome o un gruppo:
+Ogni flag accetta un codice, un nome o un gruppo:
 
 - `-A` (allow) silenzia il lint.
 - `-W` (warn) lo segnala come avviso.
@@ -76,7 +76,7 @@ Lo stesso file con `-A unused-local` non produce alcun output:
 luna lint: 0 error(s), 0 warning(s) in 0 file(s)
 ```
 
-Il codice di uscita di `luna lint` è `1` quando c'è un errore, e `0` altrimenti. Gli avvisi non cambiano il codice di uscita, a meno che `-D` non li trasformi in errori. L'output predefinito dello stesso file mostra l'avviso:
+Il codice di uscita di `luna lint` è `1` quando c'è un errore, e `0` altrimenti. Gli avvisi non cambiano il codice di uscita, a meno che `-D` non li trasformi in errori. L'output di default dello stesso file mostra l'avviso:
 
 ```text
 warning[L3001]: Unused local `unused`.
@@ -101,7 +101,7 @@ unused-local = "allow"
 L3005 = "deny"
 ```
 
-Le opzioni della riga di comando prevalgono su `Luna.toml`. I gruppi e i loro livelli predefiniti sono in [Codici di errore e di lint](../reference/codes.md).
+I flag della riga di comando prevalgono su `Luna.toml`. I gruppi e i loro livelli di default sono in [Codici di errore e di lint](../reference/codes.md).
 
 ## Zittire una riga
 

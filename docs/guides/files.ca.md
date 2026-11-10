@@ -5,7 +5,7 @@ order: 120
 
 # Llegeix, escriu i vigila fitxers
 
-[`@std.fs`] llegeix i escriu fitxers, enumera directoris i vigila els canvis. [`@std.path`] construeix i separa els camins que fa servir. Cada funció que pot fallar retorna `nil`, un missatge i un codi, així que revisa el resultat abans d'usar-lo.
+[`@std.fs`] llegeix i escriu fitxers, enumera directoris i vigila els canvis. [`@std.path`] crea i separa els camins que fa servir. Cada funció que pot fallar retorna `nil`, un missatge i un codi, així que revisa el resultat abans d'usar-lo.
 
 ## Llegeix un fitxer
 
@@ -82,7 +82,7 @@ fs.is_dir("data.bin") --> false
 fs.stat("data.bin").size --> 5
 ```
 
-## Construeix camins
+## Crea camins
 
 [`path.join`] uneix les seves parts amb `/` i neteja el resultat. [`path.basename`], [`path.dirname`] i [`path.ext`] separen un camí:
 

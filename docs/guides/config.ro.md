@@ -69,7 +69,7 @@ Vezi [Organizează și filtrează testele](tests.md).
 
 ## Setează lint-ul, formatarea și documentația
 
-`[lint]` setează nivelurile lint-urilor. `[fmt]` setează stilul lui `luna fmt`. `[doc]` setează site-ul pe care îl construiește `luna doc`. Fiecare are propriul ghid: [Configurează linter-ul](lint.md), [Formatează codul](format.md) și [Documentează codul](document.md).
+`[lint]` setează nivelurile lint-urilor. `[fmt]` setează stilul lui `luna fmt`. `[doc]` setează site-ul pe care îl generează `luna doc`. Fiecare are propriul ghid: [Configurează linter-ul](lint.md), [Formatează codul](format.md) și [Documentează codul](document.md).
 
 ## Verifică fișierul
 

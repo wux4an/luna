@@ -57,11 +57,11 @@ end
 return store
 ```
 
-`json.array()` marchează un tabel gol ca tablou JSON, deci fișierul conține `[]` și nu `{}`. Opțiunea `atomic` a lui `fs.write` scrie un fișier temporar și îl redenumește peste cel vechi. O oprire nu lasă niciodată jumătate de fișier.
+`json.array()` marchează un tabel gol ca listă JSON, deci fișierul conține `[]` și nu `{}`. Opțiunea `atomic` a lui `fs.write` scrie un fișier temporar și îl redenumește peste cel vechi. O oprire nu lasă niciodată jumătate de fișier.
 
 ## Scrie comenzile
 
-Comanda merge în `src/main.lua`. [`@std.cli`] construiește comenzile dintr-o linie de utilizare, o descriere și o funcție. `<text>` este un argument obligatoriu. `<number:int>` este un argument care trebuie să fie un număr întreg.
+Comanda merge în `src/main.lua`. [`@std.cli`] creează comenzile dintr-o linie de utilizare, o descriere și o funcție. `<text>` este un argument obligatoriu. `<number:int>` este un argument care trebuie să fie un număr întreg.
 
 ```lua no-run
 -- src/main.lua
@@ -182,7 +182,7 @@ tests/store_test.lua (0.13 s)
 2 test(s) in 1 file(s): 2 passed, 0 failed (0.1 s)
 ```
 
-## Construiește binarul
+## Compilează binarul
 
 ```sh
 luna build

@@ -38,7 +38,7 @@ El binari conté la VM de Lua i només els mòduls estàndard que el programa fa
 ## Quatre maneres d'entrar
 
 - **Primera vegada amb Lua?** Llegeix [Comença aquí](start/index.md) i, després, [Un recorregut per Lua](tour/index.md).
-- **Coneixes Lua?** Llegeix [Conceptes](concepts/index.md) i, després, [Construeix un programa real](projects/index.md).
+- **Coneixes Lua?** Llegeix [Conceptes](concepts/index.md) i, després, [Crea un programa real](projects/index.md).
 - **Necessites una resposta ara?** Mira a les [guies pràctiques](guides/index.md), al [receptari](cookbook/index.md) o a la [biblioteca estàndard](std/index.md).
 - **Avaluant luna?** Llegeix [luna i altres eines](help/compare.md). Explica quan luna no és l'eina adequada.
 

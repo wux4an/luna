@@ -25,7 +25,7 @@ La tabla de enlaces es una declaración. [`@std.sql`] la crea en la base de dato
 -- src/links.lua
 local sql = require("@std.sql")
 
--- One row per short link. `code` is the part after the host: /abc123.
+-- Una fila por enlace corto. `code` es la parte después del host: /abc123.
 return sql.table("links", {
   id = sql.id(),
   code = sql.text{unique = true},
@@ -48,13 +48,13 @@ local server = require("@std.http.server")
 local random = require("@std.random")
 local links = require("links")
 
--- The characters of a code: no 0, 1 or l, which look like other characters.
+-- Los caracteres de un código: nada de 0, 1 ni l, que se parecen a otros caracteres.
 local ALPHABET = {}
 for c in ("abcdefghijkmnopqrstuvwxyz23456789"):gmatch(".") do
   ALPHABET[#ALPHABET + 1] = c
 end
 
--- A code of six characters from the system's random generator.
+-- Un código de seis caracteres del generador aleatorio del sistema.
 local function new_code()
   local chars = {}
   for i = 1, 6 do
@@ -65,7 +65,7 @@ end
 
 local M = {}
 
--- The application over the database `db` (an open @std.sql connection).
+-- La aplicación sobre la base de datos `db` (una conexión abierta de @std.sql).
 function M.new(db)
   local app = server.app()
 
@@ -118,7 +118,7 @@ assert(db:sync())
 assert(app.new(db):listen(":8080"))
 ```
 
-`db:sync()` crea la tabla si falta, y la cambia cuando cambia la declaración. El archivo `shortener.db` aparece en el directorio desde la que arranca el servidor.
+`db:sync()` crea la tabla si falta, y la cambia cuando cambia la declaración. El archivo `shortener.db` aparece en el directorio desde el que arranca el servidor.
 
 ## Prueba sin red
 

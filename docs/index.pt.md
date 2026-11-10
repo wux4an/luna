@@ -38,7 +38,7 @@ O binário contém a VM do Lua e apenas os módulos padrão que o programa usa. 
 ## Quatro caminhos para começar
 
 - **Primeira vez com Lua?** Leia [Comece aqui](start/index.md) e depois [Um tour pelo Lua](tour/index.md).
-- **Já conhece Lua?** Leia [Conceitos](concepts/index.md) e depois [Construa um programa real](projects/index.md).
+- **Já conhece Lua?** Leia [Conceitos](concepts/index.md) e depois [Compile um programa real](projects/index.md).
 - **Precisa de uma resposta agora?** Consulte os [guias práticos](guides/index.md), o [livro de receitas](cookbook/index.md) ou a [biblioteca padrão](std/index.md).
 - **Avaliando o luna?** Leia [luna e outras ferramentas](help/compare.md). Ele diz quando o luna é a escolha errada.
 

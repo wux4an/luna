@@ -92,7 +92,7 @@ local key = assert(env.get("APP_SECRET"), "APP_SECRET is not set")
 
 - [`password.verify`] retorna `nil`, un missatge i un codi quan el text guardat no és un hash que luna conegui. Tracta-ho com un error, i no acceptis la contrasenya.
 - `crypto.chacha20_poly1305.open` retorna `nil` quan les dades s'han canviat o la clau és errònia. No facis servir les dades que no ha desxifrat.
-- Una clau de llargada incorrecta genera un error. Comprova la llargada d'una clau on la crees.
+- Una clau de llargada incorrecta llança un error. Comprova la llargada d'una clau on la crees.
 
 ## Vegeu també
 

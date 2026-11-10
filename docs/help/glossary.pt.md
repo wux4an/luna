@@ -12,7 +12,7 @@ As palavras que o luna usa, com o seu significado na documentação do luna.
 | binário | Um executável que o `luna build` gera. Ele roda um programa, com o runtime do Lua dentro. |
 | bytecode | A forma compilada de um arquivo Lua, que o luna executa e guarda em cada binário. |
 | cache | O diretório onde o `luna build` guarda o runtime compilado e os módulos de @std. Veja [Variáveis de ambiente](../reference/environment.md). |
-| chunk | Um trecho de código Lua que é carregado e executado como uma unidade. |
+| chunk | Um chunk de código Lua que é carregado e executado como uma unidade. |
 | código | O identificador que o luna imprime com cada mensagem, como `E0299` ou `L1002`. Veja [Códigos de erro e de lint](../reference/codes.md). |
 | doctest | Um exemplo em um comentário de documentação ou em um guia, que o luna executa como teste. |
 | entrada | O script que o `luna run` inicia, ou que o `luna build` transforma em binário. |

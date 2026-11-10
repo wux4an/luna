@@ -5,11 +5,11 @@ order: 20
 
 # De ce hello world este mic
 
-Un program care afișează o linie devine un binar de aproximativ 266 KB. Acel fișier rulează pe orice mașină Linux x86_64, fără să fie instalat altceva. Această pagină arată unde se duc octeții. [Rulare și construire](../concepts/runtime.md) explică designul din spatele lor.
+Un program care afișează o linie devine un binar de aproximativ 266 KB. Acel fișier rulează pe orice mașină Linux x86_64, fără să fie instalat altceva. Această pagină arată unde se duc octeții. [Rulare și compilare](../concepts/runtime.md) explică designul din spatele lor.
 
 ## Dimensiunile
 
-Proiectul din [Primul tău proiect](../start/project.md) se construiește la aceste dimensiuni:
+Proiectul din [Primul tău proiect](../start/project.md) se compilează la aceste dimensiuni:
 
 | Mod | Octeți |
 |---|---|
@@ -41,7 +41,7 @@ Codul este mașina virtuală Lua și funcțiile C pe care le apelează: formatar
 Patru alegeri păstrează binarul mic:
 
 - **Linkare statică.** Binarul conține biblioteca lui C. Nu are nevoie de încărcător dinamic și de bibliotecă partajată, deci fișierul ELF nu are intrare de interpretor. Poți verifica asta cu `luna readelf -l dist/hello`, care nu listează niciun antet `INTERP`.
-- **Bytecode.** Programul este compilat înainte de construire, iar binarul conține doar bytecode-ul, nu un parser.
+- **Bytecode.** Programul este compilat înainte de compilare, iar binarul conține doar bytecode-ul, nu un parser.
 - **Doar modulele standard pe care le cere programul.** Un program fără `require` al unui modul standard nu primește niciunul.
 - **Optimizarea dimensiunii la cerere.** `-O size` face codul mai mic, cu un cost în viteză.
 

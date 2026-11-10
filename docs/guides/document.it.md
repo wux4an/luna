@@ -14,7 +14,7 @@ Un commento di documentazione inizia con `---` e si trova subito sopra la funzio
 ```lua no-run
 local greet = {}
 
---- A greeting for `name`.
+--- Un saluto per `name`.
 ---
 --- ```lua
 --- greet.hello("Luna")  --> "Hello, Luna!"
@@ -51,7 +51,7 @@ luna doc a.lua b.lua
 
 Il terminale mostra ogni modulo dei file con ogni elemento per intero. Un argomento è un file quando è un file esistente, o quando termina con `.lua`. Un file `.lua` che non esiste è l'errore `E0716`. File e nome insieme sono l'errore `E0717`.
 
-Anche le altre opzioni funzionano sui file. `-o dir` e `--serve` creano un sito con solo quei file. `--check` esegue i loro esempi e controlla la loro documentazione. `--coverage` e `--format` usano solo quei file.
+Anche gli altri flag funzionano sui file. `-o dir` e `--serve` creano un sito con solo quei file. `--check` esegue i loro esempi e controlla la loro documentazione. `--coverage` e `--format` usano solo quei file.
 
 ```sh
 luna doc ./hello.lua -o site
@@ -117,7 +117,7 @@ luna doc
 luna doc: 32 page(s) in dist/doc
 ```
 
-Apri `dist/doc/index.html` in un browser. Il sito è una cartella di file statici. Copia la cartella su un web server qualsiasi per pubblicarla.
+Apri `dist/doc/index.html` in un browser. Il sito è una directory di file statici. Copia la directory su un web server qualsiasi per pubblicarla.
 
 Per vedere le modifiche mentre scrivi, esegui `luna doc --serve`. Serve il sito su `localhost`, lo ricostruisce a ogni modifica e ricarica il browser.
 
@@ -132,7 +132,7 @@ order: 30
 ---
 ```
 
-La directory `docs` è quella predefinita. Imposta `guides` in `[doc]` per usare un'altra directory. Per collegare un elemento del codice, scrivi il suo nome tra parentesi quadre e in formato codice, come in ``[`greet.hello`]``.
+La directory `docs` è quella di default. Imposta `guides` in `[doc]` per usare un'altra directory. Per collegare un elemento del codice, scrivi il suo nome tra parentesi quadre e in formato codice, come in ``[`greet.hello`]``.
 
 ## Traduci le guide
 
@@ -149,7 +149,7 @@ docs/
 
 Le lingue sono i valori che `language` accetta in `[doc]`: `en`, `es`, `pt`, `fr`, `it`, `ro` e `ca`. Un nome come `v1.2.md` è una guida normale, perché `2` non è una lingua.
 
-`luna doc` costruisce il sito una volta per ogni lingua che trova. La lingua delle guide (`language`, `en` per impostazione predefinita) è alla radice del sito. Ogni altra lingua sta in una directory propria: `es/index.html`, `es/guide.start.hello.html`, `es/std.fs.html`. In ogni lingua:
+`luna doc` costruisce il sito una volta per ogni lingua che trova. La lingua delle guide (`language`, `en` di default) è alla radice del sito. Ogni altra lingua sta in una directory propria: `es/index.html`, `es/guide.start.hello.html`, `es/std.fs.html`. In ogni lingua:
 
 - Il testo del sito (Search, Parameters, Returns) è in quella lingua.
 - Una guida è la sua traduzione, quando esiste. Altrimenti è l'originale, con una nota che dice che non è ancora tradotta.

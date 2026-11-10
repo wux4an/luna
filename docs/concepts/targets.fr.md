@@ -21,7 +21,7 @@ Chaque cible Linux utilise musl, une petite bibliothèque C, et chaque binaire e
 
 ## Un bundle par cible
 
-Une cible a besoin de son bundle : la bibliothèque C, ses en-têtes et les bibliothèques d'exécution de ce processeur. Le bundle pour `x86_64` vient avec la construction par défaut. Pour les autres, compilez le bundle une fois. [Installer luna](../start/install.md) liste les commandes.
+Une cible a besoin de son bundle : la bibliothèque C, ses en-têtes et les bibliothèques d'exécution de ce processeur. Le bundle pour `x86_64` vient avec la construction par défaut. Pour les autres, installez le bundle une fois. [Installer luna](../start/install.md) liste les commandes.
 
 Luna n'accepte que les cibles 64 bits en petit-boutiste. Le bytecode Lua 5.1 dépend de la taille des nombres et de l'ordre des octets, donc les trois cibles Linux sont celles qui correspondent.
 
@@ -62,4 +62,4 @@ Avec `-o`, vous ne pouvez nommer qu'une seule cible, car un seul fichier ne peut
 
 Le même petit projet donne des tailles différentes pour chaque cible. Mesuré ici avec le mode par défaut `-O speed`, le projet de [Votre premier projet](../start/project.md) donne 266 KB pour `linux/amd64`, 270 KB pour `linux/arm64` et 221 KB pour `linux/rv64`. Les modes `-O` changent la taille sur chaque cible, comme le montre [Exécuter et compiler](runtime.md).
 
-Voir aussi : [Installer luna](../start/install.md) pour les bundles de cibles, et la [référence des cibles](../reference/targets.md) pour le tableau des modes `-O`.
+Voir aussi : [Installer luna](../start/install.md) pour les bundles des cibles, et la [référence des cibles](../reference/targets.md) pour le tableau des modes `-O`.

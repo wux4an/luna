@@ -128,9 +128,9 @@ luna test -j 4 --timeout 10
 
 Sans ces options, luna utilise les réglages `[test]` de `Luna.toml`. Les valeurs par défaut sont un fichier par cœur et 60 secondes. Voir [Luna.toml](../reference/toml.md).
 
-## Comparer une valeur avec un instantané
+## Comparer une valeur avec un snapshot
 
-[`test.snapshot`] compare une valeur avec le texte qu'une exécution précédente a enregistré. La première exécution écrit l'instantané à côté du fichier de test, dans `__snapshots__`. Quand la sortie change volontairement, lancez `luna test --update-snapshots` pour écrire le texte modifié.
+[`test.snapshot`] compare une valeur avec le texte qu'une exécution précédente a enregistré. La première exécution écrit le snapshot à côté du fichier de test, dans `__snapshots__`. Quand la sortie change volontairement, lancez `luna test --update-snapshots` pour écrire le texte modifié.
 
 ```lua no-run
 local test = require("@std.test")

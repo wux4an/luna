@@ -9,7 +9,7 @@ Această pagină compară luna cu uneltele pe care oamenii le iau cel mai des î
 
 ## Lua standard și LuaRocks
 
-Lua 5.1 standard este un interpretor mic. LuaRocks instalează biblioteci publicate de alții. Luna rulează Lua 5.1.5, deci codul scris pentru Lua standard rulează în `luna run`. Luna adaugă modulele standard din `@std` pentru fișiere, rețele, baze de date, text și altele. De asemenea construiește binare și include un linter, un formatator și o unealtă de documentație.
+Lua 5.1 standard este un interpretor mic. LuaRocks instalează biblioteci publicate de alții. Luna rulează Lua 5.1.5, deci codul scris pentru Lua standard rulează în `luna run`. Luna adaugă modulele standard din `@std` pentru fișiere, rețele, baze de date, text și altele. De asemenea compilează binare și include un linter, un formatator și o unealtă de documentație.
 
 Alege luna când vrei un singur executabil care face toate acestea și un binar ca rezultat. Alege Lua standard cu LuaRocks când ai nevoie de o bibliotecă pe care o are doar LuaRocks. Luna nu are încă un manager de pachete: `luna add` nu este implementat.
 
@@ -29,17 +29,17 @@ Alege Deno sau Bun când echipa ta scrie JavaScript sau TypeScript, sau când ai
 
 Go compilează în binare statice. Are tipuri statice, o bibliotecă standard mare și concurență integrată în limbaj.
 
-Alege Go când un program are nevoie de tipuri statice sau când vrei un ecosistem matur și o echipă care cunoaște deja Go. Alege luna când codul este Lua, când utilizatorii sau operatorii trebuie să schimbe scripturile fără o reconstruire sau când echipa ta cunoaște Lua.
+Alege Go când un program are nevoie de tipuri statice sau când vrei un ecosistem matur și o echipă care cunoaște deja Go. Alege luna când codul este Lua, când utilizatorii sau operatorii trebuie să schimbe scripturile fără o recompilare sau când echipa ta cunoaște Lua.
 
 ## Când să nu folosești luna
 
 Folosește altă unealtă când este adevărat unul dintre acestea:
 
-- Ai nevoie de un binar pentru Windows, macOS sau WebAssembly. Luna nu le construiește încă.
+- Ai nevoie de un binar pentru Windows, macOS sau WebAssembly. Luna nu le compilează încă.
 - Ai nevoie de o versiune lansată stabilă. Luna este pre-alpha, iar comenzile și rezultatele ei se pot schimba.
 - Ai nevoie de o bibliotecă ce există doar în LuaRocks sau doar cu LuaJIT.
 
 ## Vezi și
 
 - [Întrebări](faq.md): răspunsuri scurte despre ce este luna și ce nu este.
-- [Ținte și moduri de optimizare](../reference/targets.md): țintele pe care le construiește luna astăzi.
+- [Ținte și moduri de optimizare](../reference/targets.md): țintele pe care le compilează luna astăzi.

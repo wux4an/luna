@@ -45,7 +45,7 @@ La riga `Machine` dice `AArch64`, il nome dell'Arm a 64 bit. Esegui il binario s
 
 ## Compila per più target
 
-Più opzioni `-t` compilano più binari. Senza `-o`, ogni binario prende il nome del programma, del sistema operativo e della CPU. In un progetto, i binari vanno nella directory `output` di `[build]`. Vedi [Configura un progetto](config.md).
+Più flag `-t` compilano più binari. Senza `-o`, ogni binario prende il nome del programma, del sistema operativo e della CPU. In un progetto, i binari vanno nella directory `output` di `[build]`. Vedi [Configura un progetto](config.md).
 
 ```sh
 luna build hello.lua -t linux/amd64 -t linux/arm64

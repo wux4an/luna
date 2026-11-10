@@ -1,11 +1,11 @@
 ---
-title: Construir programes
+title: Crear programes
 order: 110
 ---
 
-# Construir programes
+# Crear programes
 
-Aquests mòduls ajuden a construir programes complets: les seves línies de comandes, la seva sortida, les seves traduccions, les seves proves, els seus punts de referència i els seus fitxers.
+Aquests mòduls ajuden a crear programes complets: les seves línies de comandes, la seva sortida, les seves traduccions, les seves proves, els seus punts de referència i els seus fitxers.
 
 | Mòdul | Per a què serveix |
 |---|---|
@@ -14,7 +14,7 @@ Aquests mòduls ajuden a construir programes complets: les seves línies de coma
 | [`@std.color`] | Colors i estils per a la sortida del terminal. |
 | [`@std.tty`] | Terminals: el cursor, la mida de la pantalla i les tecles que prem una persona. |
 | [`@std.i18n`] | Missatges traduïts, amb les formes plurals de cada idioma. |
-| [`@std.test`] | Proves amb grups, casos, instantànies, espies i temps fictici. |
+| [`@std.test`] | Proves amb grups, casos, snapshots, espies i temps fictici. |
 | [`@std.bench`] | Punts de referència que informen del temps i de la velocitat de cada funció. |
 | [`@std.embed`] | Fitxers que `luna build` posa dins d'un binari. |
 | [`@std.cc`] | Executar els compiladors de C i C++ de luna des d'un script sota `luna run`. |

@@ -19,7 +19,7 @@ Implicitul, `-O speed`, face un binar care rulează mai repede și este puțin m
 
 ## Compară dimensiunile
 
-Aceste dimensiuni vin de la această versiune a lui luna, construită pentru `linux/amd64`. Un program care afișează o linie și programe care cer un modul din `@std`:
+Aceste dimensiuni vin de la această versiune a lui luna, compilată pentru `linux/amd64`. Un program care afișează o linie și programe care cer un modul din `@std`:
 
 | Program | `-O speed` | `-O size` |
 |---|---|---|
@@ -28,7 +28,7 @@ Aceste dimensiuni vin de la această versiune a lui luna, construită pentru `li
 | cere `@std.markdown` | 783,672 bytes | 694,808 bytes |
 | cere `@std.regex` | 973,240 bytes | 796,856 bytes |
 
-Dimensiunile se schimbă între versiunile lui luna. Măsoară propriul program cu `ls -l` după fiecare build.
+Dimensiunile se schimbă între versiunile lui luna. Măsoară propriul program cu `ls -l` după fiecare compilare.
 
 ## Cere doar ce folosești
 

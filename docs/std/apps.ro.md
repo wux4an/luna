@@ -1,11 +1,11 @@
 ---
-title: Construirea programelor
+title: Compilarea programelor
 order: 110
 ---
 
-# Construirea programelor
+# Compilarea programelor
 
-Aceste module te ajută să construiești programe complete: linia lor de comandă, ieșirea lor, traducerile lor, testele, benchmark-urile și fișierele lor.
+Aceste module te ajută să compilezi programe complete: linia lor de comandă, ieșirea lor, traducerile lor, testele, benchmark-urile și fișierele lor.
 
 | Modul | Pentru ce este |
 |---|---|

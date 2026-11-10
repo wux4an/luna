@@ -5,7 +5,7 @@ order: 80
 
 # Objectius
 
-Un objectiu és la plataforma on s'executa un binari. El nomenes amb `-t`, en la forma `os/arch`: `linux/amd64`, `linux/arm64` o `linux/rv64`. Luna tradueix cada nom al triple que fa servir el seu compilador. `amd64` vol dir `x86_64`, `arm64` vol dir `aarch64` i `rv64` vol dir `riscv64`. Un nom sense el SO, com `-t arm64`, vol dir Linux.
+Un objectiu és el sistema operatiu i la CPU on s'executa un binari. El nomenes amb `-t`, en la forma `os/arch`: `linux/amd64`, `linux/arm64` o `linux/rv64`. Luna tradueix cada nom al triple que fa servir el seu compilador. `amd64` vol dir `x86_64`, `arm64` vol dir `aarch64` i `rv64` vol dir `riscv64`. Un nom sense el SO, com `-t arm64`, vol dir Linux.
 
 | Objectiu | Triple | CPU |
 |---|---|---|
@@ -19,15 +19,15 @@ Windows, macOS i WebAssembly estan previstos. Esmentar-ne un ara falla amb un er
 
 Cada objectiu de Linux fa servir musl, una biblioteca de C petita, i cada binari és estàtic. Un binari porta la seva pròpia biblioteca de C, de manera que no necessita `libc.so` ni un carregador dinàmic a la màquina on s'executa. L'alternativa, enllaçar amb la biblioteca de C del sistema, només funciona en màquines amb una versió compatible. Luna va escollir binaris estàtics perquè un binari compilat una vegada s'executi en qualsevol màquina Linux de la seva CPU.
 
-## Un paquet per objectiu
+## Un bundle per objectiu
 
-Un objectiu necessita el seu paquet: la biblioteca de C, les seves capçaleres i les biblioteques de runtime per a aquella CPU. El paquet de `x86_64` ve amb la compilació per defecte. Per als altres, compila el paquet una vegada. [Instal·la luna](../start/install.md) enumera les ordres.
+Un objectiu necessita el seu bundle: la biblioteca de C, les seves capçaleres i les biblioteques de runtime per a aquella CPU. El bundle de `x86_64` ve amb la compilació per defecte. Per als altres, compila el bundle una vegada. [Instal·la luna](../start/install.md) enumera les ordres.
 
 Luna només accepta objectius de 64 bits en little-endian. El bytecode de Lua 5.1 depèn de la mida dels seus nombres i de l'ordre dels bytes, de manera que els tres objectius de Linux són els que coincideixen.
 
 ## Binaris reproduïbles
 
-Luna dona els mateixos bytes per als mateixos fonts. Els noms de fitxer dins d'un binari són relatius a l'arrel del projecte, i no hi entra cap marca de temps ni cap camí de compilació. Compila una còpia d'un projecte en una altra carpeta, i compara els dos binaris:
+Luna dona els mateixos bytes per als mateixos fonts. Els noms de fitxer dins d'un binari són relatius a l'arrel del projecte, i no hi entra cap marca de temps ni cap camí de compilació. Compila una còpia d'un projecte en un altre directori, i compara els dos binaris:
 
 ```sh
 cp -r hello ../hello-copy
@@ -62,4 +62,4 @@ Amb `-o`, només pots nomenar un objectiu, perquè un sol fitxer no pot contenir
 
 El mateix projecte petit es compila a mides diferents per a cada objectiu. Mesurat aquí amb el mode per defecte `-O speed`, el projecte de [El teu primer projecte](../start/project.md) dona 266 KB per a `linux/amd64`, 270 KB per a `linux/arm64` i 221 KB per a `linux/rv64`. Els modes `-O` canvien la mida a cada objectiu, tal com mostra [Executar i compilar](runtime.md).
 
-Vegeu també: [Instal·la luna](../start/install.md) per als paquets d'objectius, i la [referència d'objectius](../reference/targets.md) per a la taula de modes `-O`.
+Vegeu també: [Instal·la luna](../start/install.md) per als bundles d'objectius, i la [referència d'objectius](../reference/targets.md) per a la taula de modes `-O`.

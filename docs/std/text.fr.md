@@ -13,7 +13,7 @@ Ces modules travaillent avec les caractères et les octets d'une chaîne. Un tex
 | [`@std.fmt`] | Formater pour les personnes les nombres, les tailles, les listes et les formes du pluriel. |
 | [`@std.utf8`] | Texte UTF-8 : caractères, longueurs, casse, normalisation et largeur. |
 | [`@std.encoding`] | Base64, base32, base58, hexadécimal, pourcentage et autres encodages d'octets. |
-| [`@std.bytes`] | Données binaires : compiler, lire, découper et empaqueter des octets. |
+| [`@std.bytes`] | Données binaires : créer, lire, découper et empaqueter des octets. |
 | [`@std.bit`] | Opérations sur les bits des entiers. |
 | [`@std.int64`] | Entiers 64 bits, qu'un nombre Lua ne peut pas contenir exactement. |
 | [`@std.pattern`] | Motifs glob de noms de fichiers comme `*.lua` et `**`. |
@@ -28,4 +28,4 @@ Ces modules travaillent avec les caractères et les octets d'une chaîne. Un tex
 ## Voir aussi
 
 - [Analyser du texte](../guides/parsing.md) : choisir entre les outils qui se ressemblent.
-- [Produire du texte et du HTML](../guides/templates.md) : les modèles en pratique.
+- [Produire du texte et du HTML](../guides/templates.md) : les gabarits en pratique.

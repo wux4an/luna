@@ -19,11 +19,11 @@ Nu. Luna conține Clang, LLVM și LLD. Nu rulează niciodată o unealtă din sis
 
 ## Pot descărca o versiune lansată?
 
-Nu încă. Luna nu are versiuni precompilate. Construiește-o din sursă cu xmake și Docker, după cum descrie README-ul depozitului.
+Nu încă. Luna nu are versiuni precompilate. Compilează-o din sursă cu xmake și Docker, după cum descrie README-ul depozitului.
 
-## Pentru ce sisteme poate construi luna?
+## Pentru ce sisteme poate compila luna?
 
-Luna construiește binare Linux care folosesc biblioteca C musl, pentru `linux/amd64`, `linux/arm64` și `linux/rv64`. Windows, macOS și WebAssembly sunt planificate, nu disponibile. Vezi [Ținte și moduri de optimizare](../reference/targets.md).
+Luna compilează binare Linux care folosesc biblioteca C musl, pentru `linux/amd64`, `linux/arm64` și `linux/rv64`. Windows, macOS și WebAssembly sunt planificate, nu disponibile. Vezi [Ținte și moduri de optimizare](../reference/targets.md).
 
 ## Cât de mare este un binar?
 
@@ -31,7 +31,7 @@ Un program care apelează `print` are 271,672 de octeți cu `-O speed` implicit,
 
 ## Luna este stabilă?
 
-Nu. Luna este pre-alpha. Comenzile, steagurile și rezultatele pot să se schimbe de la o versiune la alta. Funcțiile pe care README-ul le marchează ca finalizate funcționează și au teste.
+Nu. Luna este pre-alpha. Comenzile, opțiunile și rezultatele pot să se schimbe de la o versiune la alta. Funcțiile pe care README-ul le marchează ca finalizate funcționează și au teste.
 
 ## Luna rulează codul meu Lua 5.1?
 

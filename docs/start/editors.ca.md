@@ -18,7 +18,7 @@ Al final, el vostre editor mostra els diagnòstics de luna mentre escriviu. Les 
 - **Plantilles** en fitxers `.lt`, escrites amb [`@std.template`]. El Lua dins de les etiquetes `<% %>` funciona a les línies i columnes pròpies de la plantilla. Les entrades tipades (`---@param`) i els ajudants (`---@helper`) també funcionen. Una etiqueta que queda oberta és un error de seguida.
 - **Els canvis a `Luna.toml` s'apliquen de seguida,** sense reiniciar el servidor.
 
-L'arrel d'un projecte és la carpeta que conté `Luna.toml`, o la carpeta que obre l'editor.
+L'arrel d'un projecte és el directori que conté `Luna.toml`, o el directori que obre l'editor.
 
 ## Helix
 
@@ -74,8 +74,8 @@ Poseu això a la vostra configuració. Registra el tipus de fitxer de plantilla,
 ```lua no-run
 # local vim ---@type any
 vim.filetype.add({ extension = { lt = "luatemplate" } })
--- Highlighting: tree-sitter's embedded_template (`:TSInstall embedded_template html lua`)
--- and the injections below.
+-- Ressaltat: embedded_template de tree-sitter (`:TSInstall embedded_template html lua`)
+-- i les injeccions de més avall.
 vim.treesitter.language.register("embedded_template", "luatemplate")
 
 vim.lsp.config("luna", {
@@ -85,7 +85,7 @@ vim.lsp.config("luna", {
 })
 vim.lsp.enable("luna")
 
--- Format on save with luna fmt (through the server).
+-- Formata en desar amb luna fmt (a través del servidor).
 vim.api.nvim_create_autocmd("BufWritePre", {
   pattern = "*.lua",
   callback = function() vim.lsp.buf.format({ name = "luna" }) end,

@@ -1,9 +1,9 @@
 ---
-title: Servir uma pasta de arquivos
+title: Servir um diretório de arquivos
 order: 50
 ---
 
-# Servir uma pasta de arquivos
+# Servir um diretório de arquivos
 
 ```lua
 local fs = require("@std.fs")
@@ -25,4 +25,4 @@ print(app:test({ method = "GET", path = "/nope.html" }).status)
 404
 ```
 
-`mw.static` responde aos pedidos de arquivos de uma pasta com o conteúdo deles. `app:test` passa cada pedido pelo mesmo código de uma conexão real, então a receita verifica as respostas sem abrir uma porta.
+`mw.static` responde às requisições de arquivos de um diretório com o conteúdo deles. `app:test` passa cada requisição pelo mesmo código de uma conexão real, então a receita verifica as respostas sem abrir uma porta.

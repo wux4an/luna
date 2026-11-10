@@ -25,4 +25,4 @@ print("stopped after " .. ticks .. " ticks")
 stopped after 3 ticks
 ```
 
-Il gestore si limita a impostare un flag, quindi non fa nulla che possa fallire dentro un segnale. Il ciclo controlla il flag a ogni giro, il che permette al programma di chiudere i suoi file prima di terminare.
+L'handler si limita a impostare un flag, quindi non fa nulla che possa fallire dentro un segnale. Il ciclo controlla il flag a ogni giro, il che permette al programma di chiudere i suoi file prima di terminare.

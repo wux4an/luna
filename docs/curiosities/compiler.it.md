@@ -39,9 +39,9 @@ Il driver di Clang lavora in due passi. Trasforma i tuoi flag in una lista di jo
 
 Il compilatore non esegue mai nessun programma tranne se stesso. È la regola che rende possibile [un solo binario](../concepts/binary.md): non viene chiamato nulla sulla tua macchina.
 
-## I valori predefiniti stanno in un file
+## I valori di default stanno in un file
 
-I valori predefiniti di ogni target sono in un file di configurazione di Clang, `luna.cfg`, dentro il bundle del target. Il suo percorso compare nell'output di `luna cc --version`. Per `x86_64` imposta il sysroot, che contiene la libreria C e i suoi header. Seleziona compiler-rt e libunwind come librerie di runtime, libc++ come libreria C++, LLD come linker e il collegamento statico. Puoi leggere il file per vedere esattamente che cosa usa una compilazione.
+I valori di default di ogni target sono in un file di configurazione di Clang, `luna.cfg`, dentro il bundle del target. Il suo percorso compare nell'output di `luna cc --version`. Per `x86_64` imposta il sysroot, che contiene la libreria C e le sue intestazioni. Seleziona compiler-rt e libunwind come librerie di runtime, libc++ come libreria C++, LLD come linker e il collegamento statico. Puoi leggere il file per vedere esattamente che cosa usa una compilazione.
 
 ## Gli altri strumenti
 
@@ -60,6 +60,6 @@ Un binario statico non ha un caricatore dinamico, quindi alcuni sanitizer non po
 luna: error: -fsanitize=address is not supported in static binaries: its runtime needs the dynamic loader.
 ```
 
-Il sanitizer per il comportamento indefinito, `-fsanitize=undefined`, funziona, e così le opzioni di copertura e di profilazione.
+Il sanitizer per il comportamento indefinito, `-fsanitize=undefined`, funziona, e così i flag di copertura e di profilazione.
 
 Vedi anche: [Auto-compilazione](selfhosting.md), dove il compilatore compila se stesso.

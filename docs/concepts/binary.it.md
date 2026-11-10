@@ -30,6 +30,6 @@ L'eseguibile è grande. Lo compili una volta sola, dai sorgenti, con xmake e Doc
 
 - **La VM e i comandi.** Il comando `luna` è un programma Lua costruito su `@std.cli`, quindi il suo aiuto e i suoi errori corrispondono a quelli della libreria standard.
 - **Il compilatore.** `luna cc` e `luna c++` accettano i flag di Clang. `luna ar`, `ranlib`, `nm`, `objcopy`, `strip` e `readelf` sono gli strumenti LLVM con gli stessi argomenti.
-- **I dati.** I bundle dei target, con la libreria C e gli header per ogni target, sono file accanto all'eseguibile in `lib/luna/`. Luna li trova a partire dalla propria posizione, quindi funziona anche un collegamento simbolico a `luna`.
+- **I dati.** I bundle dei target, con la libreria C e le intestazioni per ogni target, sono file accanto all'eseguibile in `lib/luna/`. Luna li trova a partire dalla propria posizione, quindi funziona anche un collegamento simbolico a `luna`.
 
 Vedi anche: [Esecuzione e compilazione](runtime.md) per come il tuo programma diventa un binario, e [Un compilatore C dentro](../curiosities/compiler.md) per il compilatore.

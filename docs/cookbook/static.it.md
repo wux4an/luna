@@ -1,9 +1,9 @@
 ---
-title: Servi una cartella di file
+title: Servi una directory di file
 order: 50
 ---
 
-# Servi una cartella di file
+# Servi una directory di file
 
 ```lua
 local fs = require("@std.fs")
@@ -25,4 +25,4 @@ print(app:test({ method = "GET", path = "/nope.html" }).status)
 404
 ```
 
-`mw.static` risponde alle richieste di file di una cartella con il loro contenuto. `app:test` fa passare ogni richiesta attraverso lo stesso codice di una connessione reale, quindi la ricetta verifica le risposte senza aprire una porta.
+`mw.static` risponde alle richieste di file di una directory con il loro contenuto. `app:test` fa passare ogni richiesta attraverso lo stesso codice di una connessione reale, quindi la ricetta verifica le risposte senza aprire una porta.

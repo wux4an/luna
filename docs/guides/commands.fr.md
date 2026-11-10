@@ -5,7 +5,7 @@ order: 140
 
 # Écrire une application en ligne de commande
 
-[`@std.cli`] compile un programme en ligne de commande à partir d'une ligne d'usage et de quelques options. Il écrit l'aide, vérifie les arguments et signale une erreur d'usage avec le code de sortie `2`. Ce guide commence par une seule commande, ajoute des sous-commandes, puis lit les options avec une fonction.
+[`@std.cli`] crée un programme en ligne de commande à partir d'une ligne d'usage et de quelques options. Il écrit l'aide, vérifie les arguments et signale une erreur d'usage avec le code de sortie `2`. Ce guide commence par une seule commande, ajoute des sous-commandes, puis lit les options avec une fonction.
 
 ## Écrire un programme avec une seule commande
 

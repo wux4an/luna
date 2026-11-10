@@ -5,7 +5,7 @@ order: 60
 
 # Documentează codul
 
-`luna doc` construiește un site de documentație din comentariile codului tău Lua. Un comentariu deasupra unei funcții o documentează, iar fiecare exemplu dintr-un comentariu rulează ca test. Acest ghid arată cum scrii comentariile, verifici exemplele și publici site-ul.
+`luna doc` generează un site de documentație din comentariile codului tău Lua. Un comentariu deasupra unei funcții o documentează, iar fiecare exemplu dintr-un comentariu rulează ca test. Acest ghid arată cum scrii comentariile, verifici exemplele și publici site-ul.
 
 ## Scrie un comentariu de documentație
 
@@ -68,7 +68,7 @@ Ca să citești toată documentația lui luna, ghidurile și referința `@std`, 
 luna --tour
 ```
 
-Servește site-ul pe care l-a instalat build-ul lui luna lângă binar, pe `localhost`, de la portul 4242 (sau următorul liber), până apeși Ctrl-C.
+Servește site-ul pe care l-a instalat compilarea lui luna lângă binar, pe `localhost`, de la portul 4242 (sau următorul liber), până apeși Ctrl-C.
 
 Site-ul unui proiect leagă numele din `@std` doar când `[doc] std_url` spune unde este referința lor; fără el, sunt simplu cod.
 
@@ -105,7 +105,7 @@ total   1/4  25%    1/1 100%
 
 Lint-urile `doc` verifică și comentariile. De exemplu, `broken-doc-link` raportează un link către un nume care nu există. Vezi [Codurile de eroare și de lint](../reference/codes.md).
 
-## Construiește site-ul
+## Compilează site-ul
 
 Rulează `luna doc` fără un nume. Scrie site-ul în `dist/doc`, care este `output` din `[doc]`:
 
@@ -119,7 +119,7 @@ luna doc: 32 page(s) in dist/doc
 
 Deschide `dist/doc/index.html` într-un browser. Site-ul este un director cu fișiere statice. Copiază directorul pe orice server web ca să îl publici.
 
-Ca să vezi modificările în timp ce editezi, rulează `luna doc --serve`. Servește site-ul pe `localhost`, îl reconstruiește la fiecare modificare și reîncarcă browserul.
+Ca să vezi modificările în timp ce editezi, rulează `luna doc --serve`. Servește site-ul pe `localhost`, îl regenerează la fiecare modificare și reîncarcă browserul.
 
 ## Adaugă ghiduri
 
@@ -149,7 +149,7 @@ docs/
 
 Limbile sunt valorile pe care le poate lua `language` în `[doc]`: `en`, `es`, `pt`, `fr`, `it`, `ro` și `ca`. Un nume ca `v1.2.md` este un ghid obișnuit, pentru că `2` nu este o limbă.
 
-`luna doc` construiește site-ul o dată pentru fiecare limbă pe care o găsește. Limba ghidurilor (`language`, `en` implicit) este în rădăcina site-ului. Fiecare altă limbă are propriul director: `es/index.html`, `es/guide.start.hello.html`, `es/std.fs.html`. În fiecare limbă:
+`luna doc` generează site-ul o dată pentru fiecare limbă pe care o găsește. Limba ghidurilor (`language`, `en` implicit) este în rădăcina site-ului. Fiecare altă limbă are propriul director: `es/index.html`, `es/guide.start.hello.html`, `es/std.fs.html`. În fiecare limbă:
 
 - Textul site-ului (Search, Parameters, Returns) este în acea limbă.
 - Un ghid este traducerea sa, când există. Altfel este originalul, cu o notă care spune că nu este tradus încă.
@@ -183,7 +183,7 @@ background = "#282a36"
 keyword = "#bd93f9"
 ```
 
-Construiește din nou site-ul ca să le vezi. Fiecare nume pe care îl acceptă tema este în [`[doc.theme]`](../reference/toml.md#doctheme).
+Compilează din nou site-ul ca să le vezi. Fiecare nume pe care îl acceptă tema este în [`[doc.theme]`](../reference/toml.md#doctheme).
 
 ## Ce poate merge prost
 

@@ -57,14 +57,14 @@ Un lien symbolique fonctionne, car luna trouve le dossier du programme qu'il ex�
 
 ## Cibles
 
-La compilation par défaut inclut seulement le paquet pour Linux x86_64. Pour compiler des programmes pour une autre cible Linux, compilez aussi son paquet :
+La compilation par défaut inclut seulement le bundle pour Linux x86_64. Pour compiler des programmes pour une autre cible Linux, compilez aussi son bundle :
 
 ```sh
 xmake bundle aarch64   # programs for linux/arm64
 xmake bundle riscv64   # programs for linux/rv64
 ```
 
-Chaque paquet contient la bibliothèque C, ses en-têtes et les bibliothèques d'exécution pour une cible. Il vous faut le paquet avant de compiler pour sa cible.
+Chaque bundle contient la bibliothèque C, ses en-têtes et les bibliothèques d'exécution pour une cible. Il vous faut le bundle avant de compiler pour sa cible.
 
 ## Lancer les tests (facultatif)
 

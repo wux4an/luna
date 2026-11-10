@@ -30,4 +30,4 @@ Les remplacements se comportent comme les originaux pour tout, sauf les yields. 
 
 La limite qui reste est celle de Lua lui-même : un itérateur appelé par une boucle `for`, et une métaméthode, sont appelés depuis le C. Une attente à cet endroit ne peut pas traverser, et luna signale cette erreur au lieu de bloquer.
 
-Voir aussi : [Coroutines](../tour/coroutines.md) pour les bases des yields, et [Concurrence](../concepts/async.md) pour les tâches compilées dessus.
+Voir aussi : [Coroutines](../tour/coroutines.md) pour les bases des yields, et [Concurrence](../concepts/async.md) pour les tâches qui s'appuient dessus.

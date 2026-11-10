@@ -18,7 +18,7 @@ Alla fine, il tuo editor mostra i diagnostici di luna mentre scrivi. Le sezioni 
 - **Template** nei file `.lt`, scritti con [`@std.template`]. Il Lua dentro i tag `<% %>` funziona sulle righe e sulle colonne del template stesso. Anche gli input tipizzati (`---@param`) e gli helper (`---@helper`) funzionano. Un tag lasciato aperto è subito un errore.
 - **Le modifiche a `Luna.toml` si applicano subito,** senza riavviare il server.
 
-La radice di un progetto è la cartella che contiene `Luna.toml`, oppure la cartella che apre l'editor.
+La radice di un progetto è la directory che contiene `Luna.toml`, oppure la directory che apre l'editor.
 
 ## Helix
 
@@ -74,8 +74,8 @@ Metti questo nella tua configurazione. Registra il tipo di file dei template, av
 ```lua no-run
 # local vim ---@type any
 vim.filetype.add({ extension = { lt = "luatemplate" } })
--- Highlighting: tree-sitter's embedded_template (`:TSInstall embedded_template html lua`)
--- and the injections below.
+-- Evidenziazione: embedded_template di tree-sitter (`:TSInstall embedded_template html lua`)
+-- e le iniezioni qui sotto.
 vim.treesitter.language.register("embedded_template", "luatemplate")
 
 vim.lsp.config("luna", {
@@ -85,7 +85,7 @@ vim.lsp.config("luna", {
 })
 vim.lsp.enable("luna")
 
--- Format on save with luna fmt (through the server).
+-- Formatta al salvataggio con luna fmt (tramite il server).
 vim.api.nvim_create_autocmd("BufWritePre", {
   pattern = "*.lua",
   callback = function() vim.lsp.buf.format({ name = "luna" }) end,

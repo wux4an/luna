@@ -1,11 +1,11 @@
 ---
-title: Valori predefiniti sicuri
+title: Valori di default sicuri
 order: 70
 ---
 
-# Valori predefiniti sicuri
+# Valori di default sicuri
 
-La libreria standard sceglie il comportamento sicuro quando non dici altrimenti. Ogni predefinito protegge da un errore comune: dati persi, memoria esaurita da input ostili, o un programma che attende per sempre. Puoi cambiare la maggior parte di questi valori con un'opzione, e ogni modulo lo dice nella propria pagina. Un cambiamento nel codice è visibile, quindi chi legge vede la decisione.
+La libreria standard sceglie il comportamento sicuro quando non dici altrimenti. Ogni default protegge da un errore comune: dati persi, memoria esaurita da input ostili, o un programma che attende per sempre. Puoi cambiare la maggior parte di questi valori con un'opzione, e ogni modulo lo dice nella propria pagina. Un cambiamento nel codice è visibile, quindi chi legge vede la decisione.
 
 ## Rifiuta una cancellazione senza condizione
 
@@ -42,7 +42,7 @@ Con `match_limit` impostato, [`@std.regex`] interrompe una corrispondenza che ri
 
 [`@std.sqlite`] attiva le chiavi esterne e il write-ahead logging, e attende fino a 5 secondi un blocco prima di fallire. La sua opzione `untrusted` limita ciò che il SQL può fare. Usala per SQL o per un file di database che arriva da fuori.
 
-## Controlla i certificati per impostazione predefinita
+## Controlla i certificati di default
 
 [`@std.tls`] controlla ogni certificato e ogni nome rispetto alle radici fidate del sistema. L'opzione `insecure = true` salta i controlli, e il programma scrive allora un avviso su stderr.
 
@@ -50,12 +50,12 @@ Con `match_limit` impostato, [`@std.regex`] interrompe una corrispondenza che ri
 
 [`@std.process`] esegue un programma da una lista di argomenti. Non passa mai gli argomenti attraverso una shell, quindi un nome di file con uno spazio o un punto e virgola non può eseguire un altro comando. La sua opzione `timeout` ferma il programma e ogni programma che ha avviato.
 
-## Tieni gli archivi dentro la loro cartella
+## Tieni gli archivi dentro la loro directory
 
-[`@std.archive`] rifiuta di estrarre una voce il cui percorso esce dalla cartella di destinazione, tramite `..` o tramite un link.
+[`@std.archive`] rifiuta di estrarre una voce il cui percorso esce dalla directory di destinazione, tramite `..` o tramite un link.
 
-## Perché i valori predefiniti proteggono
+## Perché i valori di default proteggono
 
-L'alternativa è un'API che funziona finché l'input è normale, e poi fallisce in un modo che non avevi previsto. I valori predefiniti di luna falliscono presto e dicono il motivo, con un codice che puoi verificare. Un valore predefinito si allenta scrivendo un'opzione, e l'opzione resta nel codice per il lettore successivo.
+L'alternativa è un'API che funziona finché l'input è normale, e poi fallisce in un modo che non avevi previsto. I valori di default di luna falliscono presto e dicono il motivo, con un codice che puoi verificare. Un valore di default si allenta scrivendo un'opzione, e l'opzione resta nel codice per il lettore successivo.
 
 Vedi anche: [Codici di errore](errors.md) per i codici che questi limiti restituiscono, e [La libreria standard](std.md) per la convenzione che seguono.

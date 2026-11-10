@@ -30,6 +30,6 @@ Si le compilateur contenait un bogue qui modifie sa propre sortie, les générat
 
 ## L'alternative
 
-Luna pourrait livrer un compilateur déjà compile et compiler à partir de lui. Ce serait plus rapide, mais le premier compilateur serait un fichier que personne ne peut vérifier. Luna compile plutôt la génération 0 à partir de sources figées, donc chaque version de la chaîne est une version que vous pouvez recompiler.
+Luna pourrait livrer un compilateur déjà compilé et compiler à partir de lui. Ce serait plus rapide, mais le premier compilateur serait un fichier que personne ne peut vérifier. Luna compile plutôt la génération 0 à partir de sources figées, donc chaque version de la chaîne est une version que vous pouvez recompiler.
 
 Voir aussi : [Un compilateur C à l'intérieur](compiler.md) pour ce que contient le compilateur, et [Un seul binaire](../concepts/binary.md) pour la raison de la taille du binaire.

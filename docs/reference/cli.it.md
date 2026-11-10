@@ -11,7 +11,7 @@ Questa pagina elenca ogni comando e ogni flag di `luna`. Ogni blocco è il testo
 
 | Comando | Cosa fa |
 |---|---|
-| `run` | Esegue uno script Lua, o l'ingresso del progetto. |
+| `run` | Esegue uno script Lua, o il punto di ingresso del progetto. |
 | `build` | Compila un programma, o il progetto, in eseguibili statici. |
 | `test` | Esegue i test scritti con [`@std.test`]. |
 | `init` | Crea un progetto con `Luna.toml`, `src/` e `tests/`. |
@@ -33,7 +33,7 @@ Anche gli strumenti integrati `cc`, `c++`, `ar`, `ranlib`, `objcopy`, `strip`, `
 | Codice | Significato |
 |---|---|
 | `0` | Il comando è riuscito. |
-| `1` | Un errore dell'utente: un file manca, `Luna.toml` è sbagliato, una build o un test è fallito, il linter ha trovato un errore, oppure `luna fmt --check` ha trovato un file che cambierebbe. |
+| `1` | Un errore dell'utente: un file manca, `Luna.toml` è sbagliato, una compilazione o un test è fallito, il linter ha trovato un errore, oppure `luna fmt --check` ha trovato un file che cambierebbe. |
 | `2` | Un errore d'uso: un comando o un flag sconosciuto. Luna stampa il suggerimento dell'aiuto. |
 
 `luna run` termina anche con il codice di uscita dello script. Uno script che chiama `os.exit(3)` termina con `3`. Uno script che solleva un errore che non intercetta termina con `1`.
@@ -122,7 +122,7 @@ entry, output directory, optimization and targets come from its [build] section,
 and the options override them.
 ```
 
-Le opzioni `--allow-net`, `--allow-run`, `--allow-env`, `--allow-read`, `-A` e `--no-prompt` danno permessi allo script di compilazione del progetto, in `luna build`, `luna run` e `luna test`. Vedi [Esegui codice prima della compilazione](../guides/build-script.md).
+I flag `--allow-net`, `--allow-run`, `--allow-env`, `--allow-read`, `-A` e `--no-prompt` danno permessi allo script di compilazione del progetto, in `luna build`, `luna run` e `luna test`. Vedi [Esegui codice prima della compilazione](../guides/build-script.md).
 
 ## `luna test`
 
@@ -213,7 +213,7 @@ Senza nomi, `luna task` elenca i task. Con dei nomi, esegue ogni task dopo i suo
 
 ## `luna lint`
 
-Without paths it checks the project, so it needs a `Luna.toml` here or in a directory above; outside a project it fails with `E0612`. Name the paths to check anything else.
+Senza percorsi controlla il progetto, quindi serve un `Luna.toml` qui o in una directory superiore; fuori da un progetto fallisce con `E0612`. Indica i percorsi da controllare per qualsiasi altra cosa.
 
 ```text
 Check Lua code for bugs and style (like Clippy)
@@ -250,7 +250,7 @@ Levels for the project go in Luna.toml's [lint.levels].
 
 ## `luna fmt`
 
-Without paths it formats the project, so it needs a `Luna.toml` here or in a directory above; outside a project it fails with `E0904`. Name files or directories (`luna fmt src/ main.lua`, or what your shell expands) or give `-` for stdin to work anywhere.
+Senza percorsi formatta il progetto, quindi serve un `Luna.toml` qui o in una directory superiore; fuori da un progetto fallisce con `E0904`. Indica file o directory (`luna fmt src/ main.lua`, o ciò che la shell espande), oppure usa `-` per lo stdin, che funziona ovunque.
 
 ```text
 Format Lua code in luna's style (Luna.toml's [fmt])
@@ -376,4 +376,4 @@ Stampa lo script di completamento della tua shell e salvalo dove la shell legge 
 ## Vedi anche
 
 - [Variabili d'ambiente](environment.md): ciò che luna legge dall'ambiente.
-- [Luna.toml](toml.md): i valori predefiniti dei flag che un progetto imposta.
+- [Luna.toml](toml.md): i valori di default dei flag che un progetto imposta.

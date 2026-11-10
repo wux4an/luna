@@ -5,7 +5,7 @@ order: 40
 
 # Tablas e iteración
 
-Estos módulos trabajan con los valores que guarda un programa: tablas, secuencias, iteradores, números e identificadores.
+Estos módulos trabajan con los valores que guarda un programa: tablas, listas, iteradores, números e identificadores.
 
 | Módulo | Para qué sirve |
 |---|---|

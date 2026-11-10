@@ -14,7 +14,7 @@ Un comentario de documentaciÃ³n empieza con `---` y va justo encima de la funciÃ
 ```lua no-run
 local greet = {}
 
---- A greeting for `name`.
+--- Un saludo para `name`.
 ---
 --- ```lua
 --- greet.hello("Luna")  --> "Hello, Luna!"

@@ -24,7 +24,7 @@ Sub `luna run`, fișierul este citit de pe disc când se rulează apelul. Într-
 
 ## Încorporează un set de fișiere
 
-[`embed.files`] declară fiecare fișier care se potrivește cu modelele sale. Returnează un sistem de fișiere doar pentru citire, cu funcțiile `read`, `list`, `exists` și `size`. Modelele folosesc regulile lui [`pattern.match`]. Cu fișierele `static/index.html` și `static/style.css` lângă script:
+[`embed.files`] declară fiecare fișier care se potrivește cu tiparele sale. Returnează un sistem de fișiere doar pentru citire, cu funcțiile `read`, `list`, `exists` și `size`. Tiparele folosesc regulile lui [`pattern.match`]. Cu fișierele `static/index.html` și `static/style.css` lângă script:
 
 ```lua no-run
 local embed = require("@std.embed")
@@ -34,21 +34,21 @@ print(site:read("static/index.html"))
 print(site:exists("static/missing.html"))
 ```
 
-## Construiește un binar cu fișierele
+## Compilează un binar cu fișierele
 
-`luna build` găsește apelurile `embed.file` și `embed.files` din program și citește fișierele la momentul compilării. Un binar construit așa rulează oriunde, chiar și după ce directorul este șters:
+`luna build` găsește apelurile `embed.file` și `embed.files` din program și citește fișierele la momentul compilării. Un binar compilat așa rulează oriunde, chiar și după ce directorul este șters:
 
 ```sh
 luna build app.lua -o app
 ```
 
-Argumentele lui `embed` trebuie să fie șiruri literale. O cale construită la rulare, cum ar fi `embed.file(dir .. "/x.sql")`, nu este găsită de `luna build`, iar binarul eșuează când se rulează apelul.
+Argumentele lui `embed` trebuie să fie șiruri literale. O cale creată la rulare, cum ar fi `embed.file(dir .. "/x.sql")`, nu este găsită de `luna build`, iar binarul eșuează când se rulează apelul.
 
 ## Ce poate merge prost
 
-- Un model fără niciun fișier potrivit este o eroare. `luna build` o raportează, iar sub `luna run` apelul ridică o eroare.
-- Lint-ul `embed-unresolved` (`L1052`) raportează un apel pe care `luna build` nu îl poate rezolva, cum ar fi o cale care nu este literală. Un lint de corectitudine oprește build-ul până repari apelul.
-- Un fișier care se schimbă după build nu este în binar. Compilează din nou ca să încorporezi textul modificat.
+- Un tipar fără niciun fișier potrivit este o eroare. `luna build` o raportează, iar sub `luna run` apelul ridică o eroare.
+- Lint-ul `embed-unresolved` (`L1052`) raportează un apel pe care `luna build` nu îl poate rezolva, cum ar fi o cale care nu este literală. Un lint de corectitudine oprește compilarea până repari apelul.
+- Un fișier care se schimbă după compilare nu este în binar. Compilează din nou ca să încorporezi textul modificat.
 
 ## Vezi și
 

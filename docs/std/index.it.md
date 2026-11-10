@@ -35,7 +35,7 @@ La libreria standard, `@std`, ha 60 moduli. Ognuno si carica con `require("@std.
 | [`@std.i18n`] | Messaggi tradotti, con le forme plurali di ogni lingua. |
 | [`@std.ini`] | File INI, con le loro sezioni e chiavi. |
 | [`@std.int64`] | Interi a 64 bit, che un numero Lua non può contenere esattamente. |
-| [`@std.iter`] | Iteratori su intervalli, stringhe, tabelle e liste. |
+| [`@std.iter`] | Iteratori su intervalli, stringhe, tabelle e array. |
 | [`@std.json`] | JSON, con JSON Lines e interi esatti. |
 | [`@std.log`] | Log con livelli e campi, come testo o JSON. |
 | [`@std.markdown`] | Markdown come albero di sintassi o come HTML, con front matter. |
@@ -53,9 +53,9 @@ La libreria standard, `@std`, ha 60 moduli. Ognuno si carica con `require("@std.
 | [`@std.semver`] | Versioni semantiche: analizzarle, confrontarle e trovare intervalli. |
 | [`@std.serialize`] | Valori Lua come sorgente Lua, e viceversa, in un ordine deterministico. |
 | [`@std.shlex`] | Divide e unisce le righe di comando come le legge una shell. |
-| [`@std.signal`] | Gestori dei segnali che il sistema invia a un programma, come Ctrl-C. |
+| [`@std.signal`] | Handler dei segnali che il sistema invia a un programma, come Ctrl-C. |
 | [`@std.sql`] | Tabelle dichiarate in Lua, query, relazioni, transazioni e migrazioni. |
-| [`@std.sqlite`] | Un database SQLite, con impostazioni predefinite sicure. |
+| [`@std.sqlite`] | Un database SQLite, con impostazioni di default sicure. |
 | [`@std.tablex`] | Funzioni di supporto per le tabelle: copia, unione, filtro, ricerca e confronto. |
 | [`@std.template`] | Template di testo e HTML, con output con escape. |
 | [`@std.test`] | Test con gruppi, casi a tabella, snapshot, spie e tempo finto. |
@@ -73,7 +73,7 @@ La libreria standard, `@std`, ha 60 moduli. Ognuno si carica con `require("@std.
 ## Quale modulo mi serve?
 
 - Per leggere o scrivere un file di configurazione: [`@std.toml`], [`@std.yaml`], [`@std.json`], [`@std.ini`] o [`@std.dotenv`]. Vedi [Leggi i file di configurazione](../guides/settings.md).
-- Per lavorare con file e cartelle: [`@std.fs`] e [`@std.path`].
+- Per lavorare con file e directory: [`@std.fs`] e [`@std.path`].
 - Per eseguire un altro programma: [`@std.process`].
 - Per creare un programma a riga di comando: [`@std.cli`].
 - Per servire o chiamare HTTP: [`@std.http.server`] e [`@std.http.client`].

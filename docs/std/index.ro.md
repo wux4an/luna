@@ -10,10 +10,10 @@ Biblioteca standard, `@std`, are 60 de module. Fiecare se încarcă cu `require(
 | Modul | Pentru ce este |
 |---|---|
 | [`@std.archive`] | Citește, scrie și extrage arhive `tar` și `zip`, fără ca o arhivă ostilă să iasă din directorul ei. |
-| [`@std.async`] | Taskuri, grupuri, canale, limite de timp și anulare, pe o singură buclă de evenimente. |
+| [`@std.async`] | Sarcini, grupuri, canale, limite de timp și anulare, pe o singură buclă de evenimente. |
 | [`@std.bench`] | Benchmark-uri care raportează timpul și ritmul fiecărei funcții. |
 | [`@std.bit`] | Operații pe biți cu numere întregi. |
-| [`@std.bytes`] | Date binare în șiruri: construiește, citește și împarte octeți. |
+| [`@std.bytes`] | Date binare în șiruri: creează, citește și împarte octeți. |
 | [`@std.cc`] | Rulează compilatoarele C și C++ ale lui luna dintr-un script, sub `luna run`. |
 | [`@std.class`] | Clase cu moștenire și verificări ale clasei unui obiect. |
 | [`@std.cli`] | Programe de linie de comandă cu opțiuni, comenzi, ajutor și întrebări. |
@@ -45,7 +45,7 @@ Biblioteca standard, `@std`, are 60 de module. Fiecare se încarcă cu `require(
 | [`@std.password`] | Hash-uri de parolă cu Argon2id și verificări ale hash-urilor bcrypt. |
 | [`@std.path`] | Unește, împarte și curăță căi ca text, fără să atingă discul. |
 | [`@std.pattern`] | Glob-uri de nume de fișiere, precum `*.lua` și `**`. |
-| [`@std.peg`] | Parsere construite din reguli, cu LPeg. |
+| [`@std.peg`] | Parsere create din reguli, cu LPeg. |
 | [`@std.process`] | Rulează alte programe, citește ieșirea lor și vorbește cu ele cât rulează. |
 | [`@std.random`] | Numere aleatoare: un generator cu sămânță pentru teste și unul sigur pentru secrete. |
 | [`@std.regex`] | Expresii regulate cu PCRE2 și JIT-ul lui. |

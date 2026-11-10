@@ -74,8 +74,8 @@ Pon esto en tu configuración. Registra el tipo de archivo de plantilla, inicia 
 ```lua no-run
 # local vim ---@type any
 vim.filetype.add({ extension = { lt = "luatemplate" } })
--- Highlighting: tree-sitter's embedded_template (`:TSInstall embedded_template html lua`)
--- and the injections below.
+-- Resaltado: el embedded_template de tree-sitter (`:TSInstall embedded_template html lua`)
+-- y las inyecciones de abajo.
 vim.treesitter.language.register("embedded_template", "luatemplate")
 
 vim.lsp.config("luna", {
@@ -85,7 +85,7 @@ vim.lsp.config("luna", {
 })
 vim.lsp.enable("luna")
 
--- Format on save with luna fmt (through the server).
+-- Da formato al guardar con luna fmt (a través del servidor).
 vim.api.nvim_create_autocmd("BufWritePre", {
   pattern = "*.lua",
   callback = function() vim.lsp.buf.format({ name = "luna" }) end,

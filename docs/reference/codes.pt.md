@@ -72,4 +72,4 @@ Para listar todos os lints com o seu grupo e o seu nível padrão, rode `luna li
 ## Veja também
 
 - [Solução de problemas](../help/troubleshooting.md): as mensagens que você mais provavelmente verá, e o que fazer com elas.
-- [O comando luna](cli.md): as opções de `luna lint` e de `luna --explain`.
+- [O comando luna](cli.md): as flags de `luna lint` e de `luna --explain`.

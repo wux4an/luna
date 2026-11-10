@@ -5,7 +5,7 @@ order: 160
 
 # Chiama un'API HTTP
 
-[`@std.http.client`] invia richieste e legge le risposte. `client.fetch` invia una richiesta con un client predefinito. `client.new` crea un client che mantiene le sue impostazioni, come l'URL di base e le intestazioni, per molte richieste. Gli esempi qui sotto chiamano `api.example.com`, che richiede una rete, quindi non vengono eseguiti nei test.
+[`@std.http.client`] invia richieste e legge le risposte. `client.fetch` invia una richiesta con un client di default. `client.new` crea un client che mantiene le sue impostazioni, come l'URL di base e le intestazioni, per molte richieste. Gli esempi qui sotto chiamano `api.example.com`, che richiede una rete, quindi non vengono eseguiti nei test.
 
 ## Ottieni una risorsa
 
@@ -41,7 +41,7 @@ local res = assert(client.fetch("https://api.example.com/users", {
 print(res.status)
 ```
 
-## Aggiungi una query string
+## Aggiungi una stringa di query
 
 Passa i parametri in `query`. Il client li codifica e li aggiunge all'URL:
 

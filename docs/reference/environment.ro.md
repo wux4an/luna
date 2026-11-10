@@ -30,7 +30,7 @@ De exemplu, `LUNA_LANG=es luna --help` afișează ajutorul în spaniolă. Codul 
 
 | Variabilă | Folosită de | Înseamnă |
 |---|---|---|
-| `LUNA_LINT` | `luna build`, `luna run`, `luna test` | `off`, `0`, `false` sau `no` oprește verificările linterului în aceste comenzi: refuzul unui build și ajutorul după un eșec. `luna lint` rulează în continuare. |
+| `LUNA_LINT` | `luna build`, `luna run`, `luna test` | `off`, `0`, `false` sau `no` oprește verificările linterului în aceste comenzi: refuzul unei compilări și ajutorul după un eșec. `luna lint` rulează în continuare. |
 
 ## Jurnale
 
@@ -52,11 +52,11 @@ Aceste variabile câștigă în fața opțiunilor pe care le transmite programul
 | `COLORFGBG` | Culoarea de fundal, când terminalul nu o raportează. |
 | `COLUMNS` | Lățimea ajutorului, când ieșirea nu e un terminal. |
 
-## Construirea lui luna
+## Compilarea lui luna
 
 | Variabilă | Folosită de | Înseamnă |
 |---|---|---|
-| `LUNA_JOBS` | `xmake` | Numărul de joburi paralele din containerul Docker care construiește luna. Implicit `2`. |
+| `LUNA_JOBS` | `xmake` | Numărul de joburi paralele din containerul Docker care compilează luna. Implicit `2`. |
 
 ## Setate de luna
 

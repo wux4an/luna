@@ -90,5 +90,5 @@ end, { loop = true })
 
 ## Vedi anche
 
-- [Organizza e filtra i test](tests.md): i file di test che `luna test` esegue per impostazione predefinita.
+- [Organizza e filtra i test](tests.md): i file di test che `luna test` esegue di default.
 - [`@std.bench`]: le opzioni di ogni funzione e i campi di un risultato.

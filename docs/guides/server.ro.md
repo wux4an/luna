@@ -5,7 +5,7 @@ order: 150
 
 # Servește HTTP
 
-[`@std.http.server`] construiește o aplicație web: rute care se potrivesc cu o metodă și o cale, handler-ele care le răspund și middleware care rulează înainte sau după fiecare cerere. Acest ghid construiește o aplicație mică, o testează fără rețea și apoi o servește.
+[`@std.http.server`] creează o aplicație web: rute care se potrivesc cu o metodă și o cale, handler-ele care le răspund și middleware care rulează înainte sau după fiecare cerere. Acest ghid creează o aplicație mică, o testează fără rețea și apoi o servește.
 
 ## Adaugă o rută
 

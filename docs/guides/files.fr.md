@@ -5,7 +5,7 @@ order: 120
 
 # Lire, écrire et surveiller des fichiers
 
-[`@std.fs`] lit et écrit des fichiers, liste des dossiers et surveille les changements. [`@std.path`] compile et découpe les chemins qu'il utilise. Chaque fonction qui peut échouer renvoie `nil`, un message et un code : vérifiez le résultat avant de l'utiliser.
+[`@std.fs`] lit et écrit des fichiers, liste des dossiers et surveille les changements. [`@std.path`] crée et découpe les chemins qu'il utilise. Chaque fonction qui peut échouer renvoie `nil`, un message et un code : vérifiez le résultat avant de l'utiliser.
 
 ## Lire un fichier
 
@@ -82,7 +82,7 @@ fs.is_dir("data.bin") --> false
 fs.stat("data.bin").size --> 5
 ```
 
-## Compiler des chemins
+## Créer des chemins
 
 [`path.join`] assemble ses parties avec `/` et nettoie le résultat. [`path.basename`], [`path.dirname`] et [`path.ext`] découpent un chemin :
 

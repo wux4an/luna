@@ -1,9 +1,9 @@
 ---
-title: Citește steaguri și argumente
+title: Citește opțiuni și argumente
 order: 20
 ---
 
-# Citește steaguri și argumente
+# Citește opțiuni și argumente
 
 ```lua
 -- cli.parse checks the words against the flags and returns the values.

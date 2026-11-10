@@ -26,7 +26,7 @@ O nome *ponto fixo* vem da matemática. Um compilador está em um ponto fixo qua
 
 ## Por que a verificação importa
 
-Se o compilador tivesse um bug que alterasse a sua própria saída, a geração 2 e a geração 3 seriam diferentes, e a verificação detectaria o problema. Quando são iguais, a cadeia mostra duas coisas. O luna consegue se construir sem nada de fora, e a sua saída depende apenas das suas fontes e opções.
+Se o compilador tivesse um bug que alterasse a sua própria saída, a geração 2 e a geração 3 seriam diferentes, e a verificação detectaria o problema. Quando são iguais, a cadeia mostra duas coisas. O luna consegue se construir sem nada de fora, e a sua saída depende apenas das suas fontes e flags.
 
 ## A alternativa
 

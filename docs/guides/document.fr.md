@@ -14,7 +14,7 @@ Un commentaire de documentation commence par `---` et se place juste au-dessus d
 ```lua no-run
 local greet = {}
 
---- A greeting for `name`.
+--- Un message de bienvenue pour `name`.
 ---
 --- ```lua
 --- greet.hello("Luna")  --> "Hello, Luna!"
@@ -183,7 +183,7 @@ background = "#282a36"
 keyword = "#bd93f9"
 ```
 
-Reconstruisez le site pour voir ces couleurs. Chaque nom que le thème accepte est dans [`[doc.theme]`](../reference/toml.md#doctheme).
+Recompilez le site pour voir ces couleurs. Chaque nom que le thème accepte est dans [`[doc.theme]`](../reference/toml.md#doctheme).
 
 ## Ce qui peut mal tourner
 

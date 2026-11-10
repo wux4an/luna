@@ -44,7 +44,7 @@ Ejecútalo desde `src` con `cd src && luna run`, y el mensaje nombra el mismo ar
 Un mensaje nombra un archivo como `src/greet.lua`, relativo a la raíz, y no con una ruta absoluta. Dos cosas dependen de eso:
 
 - El mismo texto de error aparece desde cualquier directorio. Tu editor, tu terminal y un trabajo de integración continua ven el mismo mensaje.
-- `luna build` escribe los nombres de archivo dentro del binario. Como los nombres son relativos a la raíz, dos copias de un mismo proyecto en directorios distintas producen los mismos bytes. [Un solo binario](binary.md) explica por qué esto importa.
+- `luna build` escribe los nombres de archivo dentro del binario. Como los nombres son relativos a la raíz, dos copias de un mismo proyecto en directorios distintos producen los mismos bytes. [Un solo binario](binary.md) explica por qué esto importa.
 
 La alternativa es la ruta completa que da el sistema operativo. Es más exacta, pero cambia según el directorio donde esté el proyecto.
 

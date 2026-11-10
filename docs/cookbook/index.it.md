@@ -11,7 +11,7 @@ Ogni ricetta risolve un problema in circa dieci-trenta righe. Il codice gira cos
 - [Leggi flag e argomenti](args.md): analizza i flag senza stampare l'aiuto su un argomento sbagliato.
 - [Ripeti una chiamata con attesa crescente](retry.md): attendi più a lungo dopo ogni tentativo fallito.
 - [Leggi le ultime righe di un file](tail.md): tieni in memoria solo le righe che ti servono.
-- [Servi una cartella di file](static.md): rispondi alle richieste di file con un middleware.
+- [Servi una directory di file](static.md): rispondi alle richieste di file con un middleware.
 - [Inserisci una riga o aggiornala](upsert.md): scrivi una riga con una sola istruzione.
 - [Esegui lavoro su più thread](workers.md): esegui funzioni in thread e raccogli i risultati.
 - [Calcola l'hash di un file grande a pezzi](hashfile.md): leggi e calcola l'hash di un file di qualsiasi dimensione.

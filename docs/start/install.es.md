@@ -57,14 +57,14 @@ Un enlace simbólico funciona, porque luna encuentra el directorio del programa 
 
 ## Targets
 
-La compilación por defecto incluye solo el paquete para Linux x86_64. Para compilar programas para otro target de Linux, compila también su paquete:
+La compilación por defecto incluye solo el bundle para Linux x86_64. Para compilar programas para otro target de Linux, compila también su bundle:
 
 ```sh
 xmake bundle aarch64   # programs for linux/arm64
 xmake bundle riscv64   # programs for linux/rv64
 ```
 
-Cada paquete contiene la biblioteca C, sus cabeceras y las bibliotecas de runtime de un target. Necesitas el paquete antes de compilar para su target.
+Cada bundle contiene la biblioteca C, sus cabeceras y las bibliotecas de runtime de un target. Necesitas el bundle antes de compilar para su target.
 
 ## Ejecuta las pruebas (opcional)
 

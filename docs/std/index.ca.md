@@ -10,10 +10,10 @@ La biblioteca estàndard, `@std`, té 60 mòduls. Cada un es carrega amb `requir
 | Mòdul | Per a què serveix |
 |---|---|
 | [`@std.archive`] | Llegir, escriure i extreure arxius `tar` i `zip`, sense deixar que un arxiu hostil surti del seu directori. |
-| [`@std.async`] | Tasques, grups, canals, temps límit i cancel·lació, sobre un sol bucle d'esdeveniments. |
+| [`@std.async`] | Tasques, grups, canals, límit de temps i cancel·lació, sobre un sol bucle d'esdeveniments. |
 | [`@std.bench`] | Punts de referència que informen del temps i de la velocitat de cada funció. |
 | [`@std.bit`] | Operacions de bits sobre enters. |
-| [`@std.bytes`] | Dades binàries en cadenes: construir, llegir i partir bytes. |
+| [`@std.bytes`] | Dades binàries en cadenes: crear, llegir i partir bytes. |
 | [`@std.cc`] | Executar els compiladors de C i C++ de luna des d'un script sota `luna run`. |
 | [`@std.class`] | Classes amb herència, i comprovacions de la classe d'un objecte. |
 | [`@std.cli`] | Programes de línia de comandes amb opcions, comandes, ajuda i preguntes. |
@@ -58,7 +58,7 @@ La biblioteca estàndard, `@std`, té 60 mòduls. Cada un es carrega amb `requir
 | [`@std.sqlite`] | Una base de dades SQLite, amb valors per defecte segurs. |
 | [`@std.tablex`] | Ajudants per a taules: copiar, fusionar, filtrar, buscar i comparar. |
 | [`@std.template`] | Plantilles de text i HTML, amb sortida escapada. |
-| [`@std.test`] | Proves amb grups, casos per taula, instantànies, espies i temps fictici. |
+| [`@std.test`] | Proves amb grups, casos per taula, snapshots, espies i temps fictici. |
 | [`@std.text`] | Retallar, partir, omplir, ajustar i canviar les majúscules del text. |
 | [`@std.time`] | L'hora actual, el rellotge monotònic, durades i pausa. |
 | [`@std.tls`] | Connexions i servidors TLS, amb certificats. |
@@ -73,7 +73,7 @@ La biblioteca estàndard, `@std`, té 60 mòduls. Cada un es carrega amb `requir
 ## Quin mòdul vull?
 
 - Per llegir o escriure un fitxer de configuració: [`@std.toml`], [`@std.yaml`], [`@std.json`], [`@std.ini`] o [`@std.dotenv`]. Vegeu [Llegir fitxers de configuració](../guides/settings.md).
-- Per treballar amb fitxers i carpetes: [`@std.fs`] i [`@std.path`].
+- Per treballar amb fitxers i directoris: [`@std.fs`] i [`@std.path`].
 - Per executar un altre programa: [`@std.process`].
 - Per fer un programa de línia de comandes: [`@std.cli`].
 - Per servir o cridar HTTP: [`@std.http.server`] i [`@std.http.client`].

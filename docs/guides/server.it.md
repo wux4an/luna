@@ -5,7 +5,7 @@ order: 150
 
 # Servire HTTP
 
-[`@std.http.server`] costruisce un'applicazione web: route che corrispondono a un metodo e a un percorso, gli handler che rispondono, e middleware che girano prima o dopo ogni richiesta. Questa guida costruisce una piccola applicazione, la prova senza rete e poi la serve.
+[`@std.http.server`] costruisce un'applicazione web: route che corrispondono a un metodo e a un percorso, gli handler che rispondono, e middleware che girano prima o dopo ogni richiesta. Questa guida costruisce una piccola applicazione, la testa senza rete e poi la serve.
 
 ## Aggiungere una route
 
@@ -70,11 +70,11 @@ app:test({ method = "POST", path = "/upload", body = "PK\3\4 and more" }):text()
 app:test({ method = "POST", path = "/upload", body = "plain text" }).status --> 415
 ```
 
-I limiti restano validi mentre il corpo arriva. Il server risponde `413` quando il corpo supera il `body_limit` dell'applicazione (4 MiB per impostazione predefinita; alza `limits.body_bytes` in `listen` per upload più grandi), e `408` quando il client smette di inviare. Un corpo si legge una sola volta: dopo `c:body_reader`, `c:body`, `c:form` e `c:bind` generano un errore.
+I limiti restano validi mentre il corpo arriva. Il server risponde `413` quando il corpo supera il `body_limit` dell'applicazione (4 MiB di default; alza `limits.body_bytes` in `listen` per upload più grandi), e `408` quando il client smette di inviare. Un corpo si legge una sola volta: dopo `c:body_reader`, `c:body`, `c:form` e `c:bind` generano un errore.
 
 ## Scegliere i metodi e l'intestazione Server
 
-Un'applicazione accetta i metodi standard (non `TRACE`) e risponde `501` a qualsiasi altro. Passa `methods` per accettarne meno: la lista è l'insieme completo, quindi devi nominare `HEAD` e `OPTIONS` se li vuoi. L'intestazione `Server` è disattivata per impostazione predefinita; `server_header = true` invia il `name` dell'applicazione:
+Un'applicazione accetta i metodi standard (non `TRACE`) e risponde `501` a qualsiasi altro. Passa `methods` per accettarne meno: la lista è l'insieme completo, quindi devi nominare `HEAD` e `OPTIONS` se li vuoi. L'intestazione `Server` è disattivata di default; `server_header = true` invia il `name` dell'applicazione:
 
 ```lua
 local server = require("@std.http.server")
@@ -87,7 +87,7 @@ app:test({ method = "DELETE", path = "/" }).status --> 501
 
 ## Leggere i valori della query
 
-`c:query` legge un valore della query string, e `c:query_int` lo legge come numero intero. Un valore predefinito si applica quando il valore manca:
+`c:query` legge un valore della stringa di query, e `c:query_int` lo legge come numero intero. Un valore di default si applica quando il valore manca:
 
 ```lua
 local server = require("@std.http.server")
@@ -139,7 +139,7 @@ app:test({ method = "GET", path = "/" }).status --> 200
 
 ## Rispondere agli errori
 
-Un handler che genera un errore riceve la risposta `500`, e il server continua a girare. Il server scrive il metodo, il percorso e l'errore su stderr. Una route che non esiste riceve `404`:
+Un handler che solleva un errore riceve la risposta `500`, e il server continua a girare. Il server scrive il metodo, il percorso e l'errore su stderr. Una route che non esiste riceve `404`:
 
 ```lua
 local server = require("@std.http.server")
@@ -168,7 +168,7 @@ Apri `http://127.0.0.1:8080/` in un browser, oppure usa `curl` su di esso. Ferma
 
 - Una porta usata da un altro programma fa fallire `listen`. Scegli un'altra porta, oppure ferma il programma che la usa.
 - Un'applicazione non ha un segreto proprio. Un middleware che ne ha bisogno, come `mw.flash` o `mw.encrypt_cookie`, lo riceve come opzione propria.
-- Un corpo di richiesta che non è JSON fa generare un errore a `c:json_body`. Il server risponde `400` con un messaggio che dice che il corpo non è JSON. Controlla il corpo con [`@std.schema`] prima di usarlo.
+- Un corpo di richiesta che non è JSON fa sollevare un errore a `c:json_body`. Il server risponde `400` con un messaggio che dice che il corpo non è JSON. Controlla il corpo con [`@std.schema`] prima di usarlo.
 
 ## Vedi anche
 

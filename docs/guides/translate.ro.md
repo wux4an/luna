@@ -5,7 +5,7 @@ order: 230
 
 # Traduce un program
 
-[`@std.i18n`] traduce mesajele unui program. Un mesaj este scris în engleză în cod, iar un catalog îi dă traducerea pentru fiecare limbă. Traducătorul alege limba pe care i-o dă mediul și folosește forma de plural pe care o cere limba. Acest ghid construiește un traducător cu un catalog în spaniolă și arată ce se întâmplă când un text lipsește.
+[`@std.i18n`] traduce mesajele unui program. Un mesaj este scris în engleză în cod, iar un catalog îi dă traducerea pentru fiecare limbă. Traducătorul alege limba pe care i-o dă mediul și folosește forma de plural pe care o cere limba. Acest ghid compilează un traducător cu un catalog în spaniolă și arată ce se întâmplă când un text lipsește.
 
 ## Scrie un catalog
 
@@ -82,7 +82,7 @@ t("Yes") --> "Oui"
 
 - O traducere cu un substituent pe care textul în engleză nu îl are este afișată așa cum este scrisă. Folosește aceiași substituenți în fiecare limbă.
 - O formă de plural pe care catalogul nu o are afișează textul sursă, cu numărul completat.
-- Un text construit la rulare, cum ar fi `"Hello, " .. name`, nu poate fi găsit de [`i18n.check`]. Scrie tot mesajul cu un substituent.
+- Un text creat la rulare, cum ar fi `"Hello, " .. name`, nu poate fi găsit de [`i18n.check`]. Scrie tot mesajul cu un substituent.
 
 ## Vezi și
 

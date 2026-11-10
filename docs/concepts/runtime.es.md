@@ -45,4 +45,4 @@ Los tamaños salen de un proyecto con un `print` y un módulo. Un programa que u
 
 Luna podría copiar el código fuente dentro del binario y analizarlo al arrancar, como hacen muchas herramientas. Pero luna lo compila, así que el arranque hace menos trabajo, y el binario nunca depende de que exista un archivo fuente. El costo es que compilar necesita luna. El binario por sí solo basta para ejecutar el programa.
 
-Consulta también: [Proyectos y raíces](roots.md) para saber cómo se encuentran los módulos, y [Targets](targets.md) para las targets.
+Consulta también: [Proyectos y raíces](roots.md) para saber cómo se encuentran los módulos, y [Targets](targets.md) para los targets.

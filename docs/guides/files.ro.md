@@ -5,7 +5,7 @@ order: 120
 
 # Citește, scrie și urmărește fișiere
 
-[`@std.fs`] citește și scrie fișiere, listează directoare și urmărește modificările. [`@std.path`] construiește și desparte căile pe care le folosește. Fiecare funcție care poate eșua returnează `nil`, un mesaj și un cod, deci verifică rezultatul înainte să îl folosești.
+[`@std.fs`] citește și scrie fișiere, listează directoare și urmărește modificările. [`@std.path`] creează și desparte căile pe care le folosește. Fiecare funcție care poate eșua returnează `nil`, un mesaj și un cod, deci verifică rezultatul înainte să îl folosești.
 
 ## Citește un fișier
 
@@ -59,7 +59,7 @@ count --> 2
 
 ## Listează un director
 
-[`fs.list`] returnează numele dintr-un director, sortate. [`fs.walk`] returnează fiecare intrare de sub un director, în adâncime, iar [`fs.glob`] returnează căile care se potrivesc cu un model:
+[`fs.list`] returnează numele dintr-un director, sortate. [`fs.walk`] returnează fiecare intrare de sub un director, în adâncime, iar [`fs.glob`] returnează căile care se potrivesc cu un tipar:
 
 ```lua
 local fs = require("@std.fs")
@@ -82,7 +82,7 @@ fs.is_dir("data.bin") --> false
 fs.stat("data.bin").size --> 5
 ```
 
-## Construiește căi
+## Compilează căi
 
 [`path.join`] unește părțile cu `/` și curăță rezultatul. [`path.basename`], [`path.dirname`] și [`path.ext`] despart o cale:
 

@@ -5,7 +5,7 @@ order: 20
 
 # Un scurtător de linkuri
 
-Până la final vei avea un server web. Transformă o adresă lungă într-un cod scurt, redirecționează `/cod` către adresa lungă și numără vizitele. Testele lui rulează fără rețea. Îl construiești și pentru un server arm64.
+Până la final vei avea un server web. Transformă o adresă lungă într-un cod scurt, redirecționează `/cod` către adresa lungă și numără vizitele. Testele lui rulează fără rețea. Îl compilezi și pentru un server arm64.
 
 Serverul folosește [`@std.http`] pentru rute și răspunsuri, [`@std.sql`] pentru baza de date și [`@std.random`] pentru coduri. Nu scrii SQL.
 
@@ -181,7 +181,7 @@ tests/app_test.lua (0.08 s)
 
 ## Rulează serverul
 
-Construiește programul pentru această mașină, apoi pornește-l:
+Compilează programul pentru această mașină, apoi pornește-l:
 
 ```sh
 luna build
@@ -224,9 +224,9 @@ curl -s localhost:8080/links/6hz925
 
 Serverul nu are autentificare. Oricine ajunge la portul 8080 poate crea linkuri, deci pune-l în spatele unui proxy sau al unui firewall înainte să îl publici.
 
-## Construiește pentru un server arm64
+## Compilează pentru un server arm64
 
-Construiește același program pentru `linux/arm64` și dă binarului propriul nume:
+Compilează același program pentru `linux/arm64` și dă binarului propriul nume:
 
 ```sh
 luna build -t linux/arm64 -o dist/shortener-arm64
@@ -236,6 +236,6 @@ luna build -t linux/arm64 -o dist/shortener-arm64
 built dist/shortener-arm64 (linux/arm64, speed) 4.3 MB in 357.7 s
 ```
 
-Prima construire pentru o țintă este lentă. Acest program a durat aici aproximativ șase minute, pentru că luna compilează fiecare modul standard pe care îl folosește pentru acea țintă. Luna păstrează modulele compilate în cache, deci construirile ulterioare sunt mai rapide. Programul tot durează zeci de secunde, pentru că folosește multe module. Copiază `dist/shortener-arm64` pe un server Linux arm64 ca să îl rulezi.
+Prima compilare pentru o țintă este lentă. Acest program a durat aici aproximativ șase minute, pentru că luna compilează fiecare modul standard pe care îl folosește pentru acea țintă. Luna păstrează modulele compilate în cache, deci compilările ulterioare sunt mai rapide. Programul tot durează zeci de secunde, pentru că folosește multe module. Copiază `dist/shortener-arm64` pe un server Linux arm64 ca să îl rulezi.
 
 Urmează: [Un rezumat al jurnalului](digest.md).

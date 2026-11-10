@@ -19,5 +19,5 @@ Socket-urile așteaptă prin [`@std.async`] când un program îl folosește. Fă
 
 ## Vezi și
 
-- [Servește HTTP](../guides/server.md): serverul web, construit pe aceste module.
+- [Servește HTTP](../guides/server.md): serverul web, făcut pe aceste module.
 - [Apelează un API HTTP](../guides/client.md): clientul web.

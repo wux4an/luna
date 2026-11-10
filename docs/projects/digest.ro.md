@@ -5,7 +5,7 @@ order: 30
 
 # Un rezumat al jurnalului
 
-Până la final vei avea un script care citește un jurnal de acces web și scrie două rapoarte. Unul este un fișier CSV cu cererile pe oră și pe stare. Celălalt este un tabel HTML. Scriptul nu are nevoie de un proiect: îl rulezi cu `luna run` și îl poți construi într-un singur binar.
+Până la final vei avea un script care citește un jurnal de acces web și scrie două rapoarte. Unul este un fișier CSV cu cererile pe oră și pe stare. Celălalt este un tabel HTML. Scriptul nu are nevoie de un proiect: îl rulezi cu `luna run` și îl poți compila într-un singur binar.
 
 Scriptul folosește [`@std.regex`] ca să citească fiecare linie, [`@std.datetime`] ca să-i citească ora, [`@std.csv`] pentru fișierul CSV, [`@std.template`] pentru HTML și [`@std.fs`] pentru fișiere.
 
@@ -179,9 +179,9 @@ cat report.html
 </table>
 ```
 
-## Construiește un singur binar
+## Compilează un singur binar
 
-Ca să rulezi scriptul pe o mașină fără luna, construiește-l. Binarul nu are nevoie de alt program:
+Ca să rulezi scriptul pe o mașină fără luna, compilează-l. Binarul nu are nevoie de alt program:
 
 ```sh
 luna build digest.lua -o digest

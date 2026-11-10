@@ -57,14 +57,14 @@ Um link simbólico funciona, porque o luna encontra o diretório do programa que
 
 ## Alvos
 
-O build padrão inclui apenas o pacote para x86_64 Linux. Para gerar programas para outro alvo Linux, compile também o pacote dele:
+O build padrão inclui apenas o pacote para x86_64 Linux. Para gerar programas para outro alvo Linux, compile também o bundle dele:
 
 ```sh
 xmake bundle aarch64   # programs for linux/arm64
 xmake bundle riscv64   # programs for linux/rv64
 ```
 
-Cada pacote traz a biblioteca C, os seus cabeçalhos e as bibliotecas de runtime de um alvo. Você precisa do pacote antes de gerar para o alvo dele.
+Cada bundle traz a biblioteca C, os seus cabeçalhos e as bibliotecas de runtime de um alvo. Você precisa do bundle antes de gerar para o alvo dele.
 
 ## Rode os testes (opcional)
 

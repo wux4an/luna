@@ -72,4 +72,4 @@ As ferramentas que um toolchain de C precisa vêm embutidas no `luna`, com os me
 ## Veja também
 
 - [Compilar para outra CPU](cross.md): os mesmos alvos, para programas Lua.
-- [O comando luna](../reference/cli.md): as ferramentas embutidas e as opções delas.
+- [O comando luna](../reference/cli.md): as ferramentas embutidas e as flags delas.

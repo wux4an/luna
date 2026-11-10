@@ -25,7 +25,7 @@ La taula d'enllaços és una declaració. [`@std.sql`] la crea a la base de dade
 -- src/links.lua
 local sql = require("@std.sql")
 
--- One row per short link. `code` is the part after the host: /abc123.
+-- Una fila per enllaç curt. `code` és la part després del host: /abc123.
 return sql.table("links", {
   id = sql.id(),
   code = sql.text{unique = true},
@@ -48,13 +48,13 @@ local server = require("@std.http.server")
 local random = require("@std.random")
 local links = require("links")
 
--- The characters of a code: no 0, 1 or l, which look like other characters.
+-- Els caràcters d'un codi: ni 0, ni 1, ni l, que s'assemblen a altres caràcters.
 local ALPHABET = {}
 for c in ("abcdefghijkmnopqrstuvwxyz23456789"):gmatch(".") do
   ALPHABET[#ALPHABET + 1] = c
 end
 
--- A code of six characters from the system's random generator.
+-- Un codi de sis caràcters del generador aleatori del sistema.
 local function new_code()
   local chars = {}
   for i = 1, 6 do
@@ -65,7 +65,7 @@ end
 
 local M = {}
 
--- The application over the database `db` (an open @std.sql connection).
+-- L'aplicació sobre la base de dades `db` (una connexió oberta de @std.sql).
 function M.new(db)
   local app = server.app()
 
@@ -118,7 +118,7 @@ assert(db:sync())
 assert(app.new(db):listen(":8080"))
 ```
 
-`db:sync()` crea la taula si falta, i la canvia quan canvia la declaració. El fitxer `shortener.db` apareix a la carpeta on s'inicia el servidor.
+`db:sync()` crea la taula si falta, i la canvia quan canvia la declaració. El fitxer `shortener.db` apareix al directori on s'inicia el servidor.
 
 ## Prova sense xarxa
 

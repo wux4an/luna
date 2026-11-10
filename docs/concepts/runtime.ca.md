@@ -9,7 +9,7 @@ order: 20
 
 El que canvia és d'on venen els mòduls, i com són els errors.
 
-- **`luna run`** troba els mòduls al disc, a la carpeta de l'script i a la seva carpeta `lib/`. També mostra els codis d'error de luna i la línia del codi, tal com ho mostra [El teu primer programa](../start/hello.md).
+- **`luna run`** troba els mòduls al disc, al directori de l'script i al seu directori `lib/`. També mostra els codis d'error de luna i la línia del codi, tal com ho mostra [El teu primer programa](../start/hello.md).
 - **Un binari** té els mòduls a dins. Mai no llegeix un mòdul del disc. Imprimeix el missatge de Lua i el traçat, sense el marc de codi de luna. Un programa que falla de les dues maneres mostra:
 
   ```text
@@ -45,4 +45,4 @@ Les mides provenen d'un projecte amb un `print` i un mòdul. Un programa que fa 
 
 Luna podria copiar el codi font dins del binari i analitzar-lo en iniciar-se, com fan moltes eines. En canvi, el compila, de manera que l'inici fa menys feina i el binari mai depèn que un fitxer de codi font estigui present. El cost és que la compilació necessita luna. El binari sol és suficient per executar el programa.
 
-Vegeu també: [Projectes i arrels](roots.md) per a com es troben els mòduls, i [Objectius](targets.md) per a les plataformes.
+Vegeu també: [Projectes i arrels](roots.md) per a com es troben els mòduls, i [Objectius](targets.md) per als objectius.

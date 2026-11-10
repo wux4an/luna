@@ -126,4 +126,4 @@ db:close()
 ## Vedi anche
 
 - [Esegui le cose nello stesso momento](tasks.md): condividere un database tra task.
-- [Servi HTTP](server.md): gestori che leggono e scrivono nel database.
+- [Servi HTTP](server.md): handler che leggono e scrivono nel database.

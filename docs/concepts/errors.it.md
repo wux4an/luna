@@ -21,22 +21,22 @@ Il codice ha anche un nome, qui `call-nil`. `luna --explain` accetta sia il codi
 
 - **E** è un errore. Luna si ferma, e il programma non parte o non finisce. `E0102` è un errore di sintassi. `E0204` è una chiamata di un campo che contiene `nil`.
 - **W** è un avviso che luna dà da solo, per esempio sui lint di un programma al momento della compilazione. `W0401` è uno di questi.
-- **L** è un lint. I lint vengono da `luna lint`, che controlla il tuo codice prima che giri. Ogni lint appartiene a un gruppo, e il gruppo imposta il livello predefinito.
+- **L** è un lint. I lint vengono da `luna lint`, che controlla il tuo codice prima che giri. Ogni lint appartiene a un gruppo, e il gruppo imposta il livello di default.
 
-I codici E sono raggruppati per parte di luna. `E00` riguarda file e processi. `E01` riguarda la sintassi Lua. `E02` riguarda gli errori a tempo di esecuzione. `E03` riguarda i moduli, `E04` `luna build`, `E05` `@std.embed`, `E06` i progetti, `E07` la riga di comando, `E08` `luna test` ed `E09` `luna fmt`.
+I codici E sono raggruppati per parte di luna. `E00` riguarda file e processi. `E01` riguarda la sintassi Lua. `E02` riguarda gli errori a runtime. `E03` riguarda i moduli, `E04` `luna build`, `E05` `@std.embed`, `E06` i progetti, `E07` la riga di comando, `E08` `luna test` ed `E09` `luna fmt`.
 
 ## Gruppi e livelli dei lint
 
-I gruppi di lint sono quelli di Clippy, e ognuno ha un livello predefinito:
+I gruppi di lint sono quelli di Clippy, e ognuno ha un livello di default:
 
-| Gruppo | Livello predefinito | Che cosa trova |
+| Gruppo | Livello di default | Che cosa trova |
 |---|---|---|
-| `correctness` | deny | Codice sbagliato. Fallisce a tempo di esecuzione, oppure non fa ciò che dice. |
+| `correctness` | deny | Codice sbagliato. Fallisce a runtime, oppure non fa ciò che dice. |
 | `suspicious` | warn | Codice che probabilmente è sbagliato. |
 | `style` | warn | Codice che funziona ma si legge male. |
 | `complexity` | warn | Codice più complicato del necessario. |
 | `perf` | warn | Codice che lavora più del necessario. |
-| `pedantic` | allow | Regole severe, disattivate per impostazione predefinita. |
+| `pedantic` | allow | Regole severe, disattivate di default. |
 | `annotations` | warn | Annotazioni LuaLS sbagliate o mancanti. |
 | `doc` | warn | Problemi della documentazione, come un link a un nome che non esiste. |
 

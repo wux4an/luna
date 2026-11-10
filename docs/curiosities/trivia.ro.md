@@ -26,7 +26,7 @@ Alpine clang version 22.1.3
 
 ## Completarea în shell
 
-`luna completion bash`, `luna completion zsh` și `luna completion fish` afișează un script de completare pentru fiecare shell. Scrie-l în locul unde shell-ul tău caută completările, iar shell-ul completează comenzile și steagurile lunii.
+`luna completion bash`, `luna completion zsh` și `luna completion fish` afișează un script de completare pentru fiecare shell. Scrie-l în locul unde shell-ul tău caută completările, iar shell-ul completează comenzile și opțiunile lunii.
 
 ## Limbi
 

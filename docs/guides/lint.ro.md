@@ -58,7 +58,7 @@ Fiecare opțiune primește un cod, un nume sau un grup:
 - `-W` (warn) o raportează ca avertisment.
 - `-D` (deny) o face eroare.
 
-`-D warnings` transformă fiecare avertisment într-o eroare. Folosește-o în CI, ca un avertisment să facă build-ul să eșueze. Acest fișier are o variabilă locală nefolosită:
+`-D warnings` transformă fiecare avertisment într-o eroare. Folosește-o în CI, ca un avertisment să facă compilarea să eșueze. Acest fișier are o variabilă locală nefolosită:
 
 ```lua no-run
 local unused = 1
@@ -143,9 +143,9 @@ print(y)
 print(x ~= 2)
 ```
 
-## Oprește un build la o eroare
+## Oprește o compilare la o eroare
 
-`luna build` rulează linterul înainte să compileze un program. O constatare cu nivelul `deny` oprește build-ul, iar build-ul o raportează cu codul `E0412`:
+`luna build` rulează linterul înainte să compileze un program. O constatare cu nivelul `deny` oprește compilarea, iar compilarea o raportează cu codul `E0412`:
 
 ```text
 error[L1002]: Undefined field `raed`.
@@ -159,7 +159,7 @@ error[L1002]: Undefined field `raed`.
 error[E0412]: 1 lint error(s) in the program: fix them, or build with --no-lint
 ```
 
-Repară constatarea sau construiește cu `--no-lint` când trebuie totuși să construiești programul. Același lucru este valabil pentru `luna run` și `luna test`: după un eșec, ele afișează linia de ajutor a linterului, iar `--no-lint` o dezactivează.
+Repară constatarea sau compilează cu `--no-lint` când trebuie totuși să compilezi programul. Același lucru este valabil pentru `luna run` și `luna test`: după un eșec, ele afișează linia de ajutor a linterului, iar `--no-lint` o dezactivează.
 
 ## Sari peste fișiere
 

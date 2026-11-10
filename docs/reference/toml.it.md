@@ -7,7 +7,7 @@ order: 20
 
 `Luna.toml` segna un progetto. Luna lo legge dalla directory più vicina che ne contiene uno, prima la directory corrente e poi ciascuna directory superiore. Il file ha sette tabelle: `[package]`, `[build]`, `[test]`, `[tasks]`, `[lint]`, `[fmt]` e `[doc]`. Ogni tabella e ogni chiave sono facoltative tranne `[package]`, il suo `name` e la sua `version`. Tabelle e chiavi sconosciute sono errori.
 
-Un file completo con i valori predefiniti scritti per esteso:
+Un file completo con i valori di default scritti per esteso:
 
 ```toml
 [package]
@@ -32,7 +32,7 @@ jobs = 0
 
 Il pacchetto è obbligatorio. Il suo nome è il nome del progetto e del binario.
 
-| Chiave | Tipo | Predefinito | Significato |
+| Chiave | Tipo | Default | Significato |
 |---|---|---|---|
 | `name` | stringa | obbligatorio | Il nome del pacchetto: `[a-z][a-z0-9_-]*`, al massimo 64 caratteri. |
 | `version` | stringa | obbligatorio | `MAJOR.MINOR.PATCH`, come `0.1.0`, con un suffisso `-` o `+` facoltativo. |
@@ -42,7 +42,7 @@ Il pacchetto è obbligatorio. Il suo nome è il nome del progetto e del binario.
 
 Impostazioni di `luna build` in modalità progetto. I flag di `luna build` le sostituiscono.
 
-| Chiave | Tipo | Predefinito | Significato |
+| Chiave | Tipo | Default | Significato |
 |---|---|---|---|
 | `entry` | percorso o `false` | `src/main.lua` | Lo script di ingresso del programma. `false` significa che non c'è un programma: gira solo lo script di compilazione. |
 | `output` | percorso | `dist` | La directory dei binari. |
@@ -57,7 +57,7 @@ Un percorso è relativo al progetto e non può contenere componenti `.` o `..`.
 
 Impostazioni di `luna test`.
 
-| Chiave | Tipo | Predefinito | Significato |
+| Chiave | Tipo | Default | Significato |
 |---|---|---|---|
 | `paths` | array di percorsi | `["tests", "src"]` | Dove `luna test` cerca i file di test. |
 | `timeout` | numero intero di secondi | `60` | Il limite di tempo di ogni file di test. `0` significa nessun limite. |
@@ -67,7 +67,7 @@ Impostazioni di `luna test`.
 
 I lavori del progetto, eseguiti da `luna task`. Ogni task è una tabella con il nome della sua chiave: `[tasks.gen]`. Vedi [Esegui i task di un progetto](../guides/project-tasks.md).
 
-| Chiave | Tipo | Predefinito | Significato |
+| Chiave | Tipo | Default | Significato |
 |---|---|---|---|
 | `desc` | stringa | nessuno | Una riga che `luna task` mostra nel suo elenco. |
 | `script` | percorso | nessuno | Un file Lua, eseguito come `luna run <file>` dalla radice del progetto. |
@@ -94,7 +94,7 @@ luna = ["fmt", "--check"]
 
 Impostazioni di `luna lint`, e dei controlli che `luna build`, `luna run` e `luna test` fanno con esso.
 
-| Chiave | Tipo | Predefinito | Significato |
+| Chiave | Tipo | Default | Significato |
 |---|---|---|---|
 | `enabled` | booleano | `true` | `false` disattiva i controlli che `luna build`, `luna run` e `luna test` fanno. `luna lint` continua a funzionare. |
 | `exclude` | array di stringhe | `[]` | Pattern glob dei file che il linter salta. |
@@ -113,9 +113,9 @@ La riga di comando cambia questi livelli per una sola esecuzione: `-W`, `-A` e `
 
 ## `[fmt]`
 
-Impostazioni di `luna fmt`. Ogni chiave è un'opzione del formattatore, con il suo nome. Il predefinito è lo stile di luna: due spazi, righe di 120 colonne e virgolette doppie. `exclude` è un array di pattern glob dei file che `luna fmt` salta. `sort_requires` (`true` o `false`, predefinito `true`) ordina il blocco iniziale di righe `local x = require("module")` per modulo.
+Impostazioni di `luna fmt`. Ogni chiave è un'opzione del formattatore, con il suo nome. Il default è lo stile di luna: due spazi, righe di 120 colonne e virgolette doppie. `exclude` è un array di pattern glob dei file che `luna fmt` salta. `sort_requires` (`true` o `false`, predefinito `true`) ordina il blocco iniziale di righe `local x = require("module")` per modulo.
 
-| Opzione | Valori | Predefinito |
+| Flag | Valori | Default |
 |---|---|---|
 | `indent_style` | `space`, `tab` | `space` |
 | `indent_size` | un numero intero, da 1 a 10000 | `2` |
@@ -182,7 +182,7 @@ Vedi [Formattare il codice](../guides/format.md) per come si applicano le opzion
 
 Impostazioni di `luna doc`: il sito che costruisce e dove puntano i suoi nomi.
 
-| Chiave | Tipo | Predefinito | Significato |
+| Chiave | Tipo | Default | Significato |
 |---|---|---|---|
 | `output` | percorso | `dist/doc` | La directory del sito. |
 | `title` | stringa | il nome del pacchetto | Il titolo del sito. |
@@ -264,7 +264,7 @@ Luna controlla l'intero file prima di eseguire un comando. Ogni problema è un e
 | `E1003` | `depends` nomina un task che non esiste. | `error[E1003]: Luna.toml: tasks.check.depends: tset is not a task` |
 | `E1005` | Un task ha sia `script` sia `luna`. | `error[E1005]: Luna.toml: tasks.r: script and luna cannot both be set` |
 | `E1006` | Un task non ha nulla da eseguire e nessun `depends`. | `error[E1006]: Luna.toml: tasks.check: has nothing to run: set script, luna or depends` |
-| `E1008` | Il nome di un task non rispetta il modello. | `error[E1008]: Luna.toml: tasks.Gen Docs: must match [a-z0-9][a-z0-9_:-]* (at most 64 characters)` |
+| `E1008` | Il nome di un task non rispetta il pattern. | `error[E1008]: Luna.toml: tasks.Gen Docs: must match [a-z0-9][a-z0-9_:-]* (at most 64 characters)` |
 
 I messaggi qui sopra sono copiati da esecuzioni di luna. Una tabella `[package]` mancante dà `error[E0603]: Luna.toml: package: required table`.
 

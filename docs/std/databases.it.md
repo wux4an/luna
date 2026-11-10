@@ -9,7 +9,7 @@ Questi moduli salvano dati in un database. [`@std.sqlite`] esegue SQL su un data
 
 | Modulo | A cosa serve |
 |---|---|
-| [`@std.sqlite`] | Un database SQLite, con impostazioni predefinite sicure, transazioni e funzioni Lua. |
+| [`@std.sqlite`] | Un database SQLite, con impostazioni di default sicure, transazioni e funzioni Lua. |
 | [`@std.sql`] | Tabelle dichiarate in Lua, query, relazioni, transazioni e migrazioni. |
 
 Usa [`@std.sqlite`] quando vuoi SQL vero e proprio. Usa [`@std.sql`] quando vuoi descrivere le tabelle una sola volta, in Lua.

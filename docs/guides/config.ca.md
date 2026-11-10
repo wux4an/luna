@@ -41,7 +41,7 @@ built dist/greeter-linux-arm64 (linux/arm64, speed) 270 KB in 0.2 s
   lua: src/main.lua + 1 module
 ```
 
-Els indicadors de `luna build` substitueixen aquesta configuració. Per exemple, `luna build -t linux/rv64` compila només per a un objectiu. Vegeu [Compila per a una altra CPU](cross.md).
+Els flags de `luna build` substitueixen aquesta configuració. Per exemple, `luna build -t linux/rv64` compila només per a un objectiu. Vegeu [Compila per a una altra CPU](cross.md).
 
 ## Tria l'optimització
 
@@ -69,7 +69,7 @@ Vegeu [Organitza i filtra les proves](tests.md).
 
 ## Defineix el lint, el format i la documentació
 
-`[lint]` defineix els nivells dels lints. `[fmt]` defineix l'estil de `luna fmt`. `[doc]` defineix el lloc que construeix `luna doc`. Cada un té la seva guia: [Configura el linter](lint.md), [Formata el codi](format.md) i [Documenta el codi](document.md).
+`[lint]` defineix els nivells dels lints. `[fmt]` defineix l'estil de `luna fmt`. `[doc]` defineix el lloc que compila `luna doc`. Cada un té la seva guia: [Configura el linter](lint.md), [Formata el codi](format.md) i [Documenta el codi](document.md).
 
 ## Comprova el fitxer
 
@@ -78,4 +78,4 @@ Luna rebutja un fitxer amb una clau desconeguda o un valor incorrecte abans que 
 ## Vegeu també
 
 - [Luna.toml](../reference/toml.md): cada taula i clau, amb el seu tipus i el seu valor per defecte.
-- [L'ordre luna](../reference/cli.md): els indicadors que substitueixen aquesta configuració.
+- [L'ordre luna](../reference/cli.md): els flags que substitueixen aquesta configuració.

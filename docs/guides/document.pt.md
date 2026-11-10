@@ -51,7 +51,7 @@ luna doc a.lua b.lua
 
 O terminal mostra cada módulo dos arquivos, com cada item por completo. Um argumento é um arquivo quando existe, ou quando termina em `.lua`. Um arquivo `.lua` que não existe gera o erro `E0716`. Arquivos e um nome juntos geram o erro `E0717`.
 
-As outras opções também funcionam com os arquivos. `-o dir` e `--serve` geram um site só com esses arquivos. `--check` executa os seus exemplos e verifica a documentação. `--coverage` e `--format` usam apenas esses arquivos.
+As outras flags também funcionam com os arquivos. `-o dir` e `--serve` geram um site só com esses arquivos. `--check` executa os seus exemplos e verifica a documentação. `--coverage` e `--format` usam apenas esses arquivos.
 
 ```sh
 luna doc ./hello.lua -o site
@@ -117,7 +117,7 @@ luna doc
 luna doc: 32 page(s) in dist/doc
 ```
 
-Abra `dist/doc/index.html` em um navegador. O site é um diretório de arquivos estáticos. Copie a pasta para qualquer servidor web para publicá-lo.
+Abra `dist/doc/index.html` em um navegador. O site é um diretório de arquivos estáticos. Copie o diretório para qualquer servidor web para publicá-lo.
 
 Para ver as mudanças enquanto edita, execute `luna doc --serve`. Ele serve o site em `localhost`, gera-o de novo a cada alteração e recarrega o navegador.
 

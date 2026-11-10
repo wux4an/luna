@@ -1,9 +1,9 @@
 ---
-title: Construeix un programa real
+title: Crea un programa real
 order: 30
 ---
 
-# Construeix un programa real
+# Crea un programa real
 
 Cada projecte d'aquesta secció és un programa complet. Cadascun combina diversos mòduls estàndard, prova el seu codi i compila un binari.
 

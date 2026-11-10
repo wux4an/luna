@@ -20,7 +20,7 @@ Codul are și un nume, aici `call-nil`. `luna --explain` acceptă fie codul, fie
 ## Trei tipuri de coduri
 
 - **E** este o eroare. Luna se oprește, iar programul nu rulează sau nu se termină. `E0102` este o eroare de sintaxă. `E0204` este un apel al unui câmp care conține `nil`.
-- **W** este un avertisment pe care luna îl dă singură, de exemplu despre lint-urile unui program la construire. `W0401` este unul dintre ele.
+- **W** este un avertisment pe care luna îl dă singură, de exemplu despre lint-urile unui program la compilare. `W0401` este unul dintre ele.
 - **L** este un lint. Lint-urile vin de la `luna lint`, care verifică codul înainte de rulare. Fiecare lint aparține unui grup, iar grupul stabilește nivelul implicit.
 
 Codurile E sunt grupate după partea din luna la care se referă. `E00` acoperă fișierele și procesele. `E01` acoperă sintaxa Lua. `E02` acoperă erorile la rulare. `E03` acoperă modulele, `E04` `luna build`, `E05` `@std.embed`, `E06` proiectele, `E07` linia de comandă, `E08` `luna test` și `E09` `luna fmt`.
@@ -42,15 +42,15 @@ Grupurile de lint-uri sunt cele din Clippy, iar fiecare are un nivel implicit:
 
 Un nivel este `allow`, `warn` sau `deny`. `deny` face din lint o eroare. Schimbă un nivel în `[lint.levels]` din `Luna.toml` sau din linia de comandă cu `-A` (allow), `-W` (warn) și `-D` (deny). Comanda `luna lint -D warnings` transformă fiecare avertisment într-o eroare, ceea ce este potrivit pentru un job de integrare continuă.
 
-## Erorile opresc o construire
+## Erorile opresc o compilare
 
-`luna build` refuză un program care are un lint de nivel eroare. Numește lint-ul și codul și nu construiește nimic:
+`luna build` refuză un program care are un lint de nivel eroare. Numește lint-ul și codul și nu compilează nimic:
 
 ```text
 error[E0412]: 1 lint error(s) in the program: fix them, or build with --no-lint
 ```
 
-Steagul `--no-lint` construiește totuși programul. Folosește-l doar când știi că lint-ul nu se aplică.
+Opțiunea `--no-lint` compilează totuși programul. Folosește-l doar când știi că lint-ul nu se aplică.
 
 ## De ce coduri
 

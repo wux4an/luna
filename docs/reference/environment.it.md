@@ -30,14 +30,14 @@ Per esempio, `LUNA_LANG=es luna --help` stampa l'aiuto in spagnolo. Il codice no
 
 | Variabile | Usata da | Significato |
 |---|---|---|
-| `LUNA_LINT` | `luna build`, `luna run`, `luna test` | `off`, `0`, `false` o `no` disattiva i controlli del linter in questi comandi: il rifiuto di una build e l'aiuto dopo un errore. `luna lint` continua a funzionare. |
+| `LUNA_LINT` | `luna build`, `luna run`, `luna test` | `off`, `0`, `false` o `no` disattiva i controlli del linter in questi comandi: il rifiuto di una compilazione e l'aiuto dopo un errore. `luna lint` continua a funzionare. |
 
 ## Log
 
 | Variabile | Usata da | Significato |
 |---|---|---|
 | `LUNA_LOG` | [`@std.log`] | Il livello più basso e i livelli dei moduli con nome: `LUNA_LOG=debug,db=warn`. I livelli sono `trace`, `debug`, `info`, `warn`, `error` e `off`. |
-| `LUNA_LOG_FORMAT` | [`@std.log`] | `text` (il predefinito) o `json`. |
+| `LUNA_LOG_FORMAT` | [`@std.log`] | `text` (il default) o `json`. |
 
 Queste variabili hanno la precedenza sulle opzioni che il programma passa a [`@std.log`]. Un programma può impostarle solo per sé, così chi lo esegue vede sempre di più.
 
@@ -56,7 +56,7 @@ Queste variabili hanno la precedenza sulle opzioni che il programma passa a [`@s
 
 | Variabile | Usata da | Significato |
 |---|---|---|
-| `LUNA_JOBS` | `xmake` | Il numero di job paralleli nel container Docker che compila luna. Il predefinito è `2`. |
+| `LUNA_JOBS` | `xmake` | Il numero di job paralleli nel container Docker che compila luna. Il default è `2`. |
 
 ## Impostate da luna
 

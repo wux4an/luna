@@ -5,7 +5,7 @@ order: 80
 
 # Execute as tarefas de um projeto
 
-Um projeto repete alguns trabalhos: gerar um arquivo, verificar tudo antes de um commit, construir a versão final. Dê um nome a cada trabalho no `Luna.toml` e execute-o com `luna task <nome>`. O luna executa as tarefas uma de cada vez, sem shell, do mesmo jeito em todos os sistemas. Este guia mostra como declarar tarefas, juntá-las, passar argumentos a elas e ler uma falha.
+Um projeto repete alguns trabalhos: gerar um arquivo, verificar tudo antes de um commit, compilar a versão final. Dê um nome a cada trabalho no `Luna.toml` e execute-o com `luna task <nome>`. O luna executa as tarefas uma de cada vez, sem shell, do mesmo jeito em todos os sistemas. Este guia mostra como declarar tarefas, juntá-las, passar argumentos a elas e ler uma falha.
 
 ## Declare uma tarefa
 
@@ -152,5 +152,5 @@ Pressione Ctrl-C para parar uma tarefa. O luna envia o sinal à tarefa e a tudo 
 ## Veja também
 
 - [Luna.toml](../reference/toml.md): as chaves de `[tasks]`, com seus tipos e regras.
-- [O comando luna](../reference/cli.md): as opções de `luna task`.
+- [O comando luna](../reference/cli.md): as flags de `luna task`.
 - [Configure um projeto](config.md): as outras configurações do `Luna.toml`.

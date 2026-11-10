@@ -1,9 +1,9 @@
 ---
-title: Construa um programa real
+title: Compile um programa real
 order: 30
 ---
 
-# Construa um programa real
+# Compile um programa real
 
 Cada projeto desta seção é um programa completo. Cada um combina vários módulos padrão, testa o seu código e gera um binário.
 

@@ -13,7 +13,7 @@ La bibliothèque standard, `@std`, compte 60 modules. Chaque module se charge av
 | [`@std.async`] | Tâches, groupes, canaux, délais et annulation, sur une seule boucle d'événements. |
 | [`@std.bench`] | Benchmarks qui donnent le temps et le débit de chaque fonction. |
 | [`@std.bit`] | Opérations sur les bits des entiers. |
-| [`@std.bytes`] | Données binaires dans des chaînes : compiler, lire et découper des octets. |
+| [`@std.bytes`] | Données binaires dans des chaînes : créer, lire et découper des octets. |
 | [`@std.cc`] | Lancer les compilateurs C et C++ de luna depuis un script sous `luna run`. |
 | [`@std.class`] | Classes avec héritage, et vérifications de la classe d'un objet. |
 | [`@std.cli`] | Programmes en ligne de commande avec options, commandes, aide et invites. |
