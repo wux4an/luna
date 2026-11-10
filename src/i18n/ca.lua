@@ -543,6 +543,8 @@ return {
   "no s'escriu la còpia de l'editor del que ha fet build.lua: {path} és un enllaç o no un directori",
   ["build.install does not write through a link: {path} is one (or not a directory)"] =
   "build.install no escriu a través d'un enllaç: {path} ho és (o no és un directori)",
+  ["the binary is not written through a link: {path} is one (or not a directory)"] =
+  "el binari no s'escriu a través d'un enllaç: {path} n'és un (o no és un directori)",
   ["the module name {name} clashes with {other} in build.lua"] = "el nom de mòdul {name} xoca amb {other} a build.lua",
   ["{call}: a source is a C or C++ file (.c, .cc, .cpp, .cxx), never assembly or a header: {path} (E1103)"] =
   "{call}: una font és un fitxer C o C++ (.c, .cc, .cpp, .cxx), mai assemblador ni una capçalera: {path} (E1103)",

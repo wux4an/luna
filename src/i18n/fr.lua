@@ -547,6 +547,8 @@ return {
   "la copie de l'éditeur de ce que build.lua a fait n'est pas écrite : {path} est un lien ou pas un répertoire",
   ["build.install does not write through a link: {path} is one (or not a directory)"] =
   "build.install n'écrit pas à travers un lien : {path} en est un (ou n'est pas un répertoire)",
+  ["the binary is not written through a link: {path} is one (or not a directory)"] =
+  "le binaire n'est pas écrit à travers un lien : {path} en est un (ou n'est pas un répertoire)",
   ["the module name {name} clashes with {other} in build.lua"] =
   "le module {name} est en conflit avec {other} dans build.lua",
   ["{call}: a source is a C or C++ file (.c, .cc, .cpp, .cxx), never assembly or a header: {path} (E1103)"] =

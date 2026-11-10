@@ -112,6 +112,17 @@ local function build(options)
     end
   end
 
+  -- The binary goes to [build] output like what build.install copies: never
+  -- through a link (a repository may commit `dist` pointing at $HOME). A
+  -- file given with -o is the user's choice.
+  if project and not no_entry and not options.output then
+    local link = require("luna.cmd.lib.paths").link_in(project.root, project.build.output)
+    if link then
+      fail(t("the binary is not written through a link: {path} is one (or not a directory)",
+        { path = from_cwd(link) }), "E1112")
+    end
+  end
+
   -- build.lua (internals/specs/build-script.md): once for each target, before
   -- anything is resolved or compiled. Project mode only.
   for _, target in ipairs(chosen) do

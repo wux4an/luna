@@ -541,6 +541,8 @@ return {
   "copia editorului a ceea ce a făcut build.lua nu este scrisă: {path} este o legătură sau nu un director",
   ["build.install does not write through a link: {path} is one (or not a directory)"] =
   "build.install nu scrie printr-o legătură: {path} este una (sau nu este un director)",
+  ["the binary is not written through a link: {path} is one (or not a directory)"] =
+  "binarul nu se scrie printr-o legătură: {path} este una (sau nu este un director)",
   ["the module name {name} clashes with {other} in build.lua"] =
   "numele de modul {name} intră în conflict cu {other} în build.lua",
   ["{call}: a source is a C or C++ file (.c, .cc, .cpp, .cxx), never assembly or a header: {path} (E1103)"] =
