@@ -86,6 +86,52 @@ test("changing what the lock installs installs again", function()
   fs.remove(dir, { recursive = true })
 end)
 
+test("a fetch that fails is retried until it succeeds or the attempts end", function()
+  local dir = scratch()
+  assert(fs.write(dir .. "/fetch.lua", ([[
+package.path = "%s/?.lua;" .. package.path
+local deps = require("scripts.lib.deps")
+local fs = require("@std.fs")
+deps.fetch_wait = function() end
+deps.fetch_attempts = 3
+local calls = 0
+deps.fetcher = function(url)
+  calls = calls + 1
+  if calls < 3 then return nil, "http2: the server reset the stream" end
+  return fs.read((url:gsub("^file://", "")))
+end
+deps.fetch()
+print("done " .. calls)
+]]):format(REPO)))
+  local r = fetch(dir)
+  test.eq(r.code, 0, r.stdout)
+  test.ok(r.stdout:find("trying again, attempt 2 of 3", 1, true), r.stdout)
+  test.eq(tonumber(r.stdout:match("done (%d+)")), 3)
+  test.ok(fs.is_file(dir .. "/build/deps/x.stamp"))
+  -- a fetch that never succeeds ends with the last message and installs nothing:
+  -- a fresh scratch, the first one has the dependency already installed
+  fs.remove(dir, { recursive = true })
+  dir = scratch()
+  assert(fs.write(dir .. "/fetch.lua", ([[
+package.path = "%s/?.lua;" .. package.path
+local deps = require("scripts.lib.deps")
+deps.fetch_wait = function() end
+deps.fetch_attempts = 2
+local calls = 0
+deps.fetcher = function()
+  calls = calls + 1
+  return nil, ("tls.connect: timeout (%%d)"):format(calls)
+end
+deps.fetch()
+print("done")
+]]):format(REPO)))
+  r = fetch(dir)
+  test.eq(r.code, 1, r.stdout)
+  test.ok(r.stdout:find("tls.connect: timeout (2)", 1, true), r.stdout)
+  test.ok(not fs.is_file(dir .. "/build/deps/x.stamp"))
+  fs.remove(dir, { recursive = true })
+end)
+
 test("a .tar.bz2 archive is unpacked in Lua (bzip2 has no @std module)", function()
   local dir = scratch()
   -- the fixture: the same tree packed by bzip2 (tests/build/unit/prepare_data/x.tar.bz2)

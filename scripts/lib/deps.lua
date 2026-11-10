@@ -7,6 +7,7 @@ local archive = require("@std.archive")
 local crypto = require("@std.crypto")
 local fs = require("@std.fs")
 local client = require("@std.http.client")
+local time = require("@std.time")
 local toml = require("@std.toml")
 
 local deps = {}
@@ -122,6 +123,17 @@ function deps.fetcher(url)
   return response:body()
 end
 
+---Attempts made before a failed fetch is given up on. Public servers have bad
+---days (HTTP/2 stream resets, lost SYNs), and one transient failure should not
+---stop a whole `luna task prepare`. The tests lower it.
+deps.fetch_attempts = 4
+
+---How long the retry after attempt `attempt` waits, in seconds. The tests replace it.
+---@param attempt integer the attempt that just failed (1, 2, ...)
+deps.fetch_wait = function(attempt)
+  time.sleep(attempt)
+end
+
 ---Downloads (or finds) the archive and checks its sha256; dies on a mismatch.
 ---@param dep table
 ---@return string path
@@ -131,7 +143,17 @@ function deps.download(dep)
   if not data or sha256(data) ~= dep.sha256 then
     print(("luna: downloading %s %s"):format(dep.name, dep.version))
     assert(fs.mkdir(".downloads/deps", { parents = true }))
-    data = assert(deps.fetcher(dep.url))
+    local message
+    for attempt = 1, deps.fetch_attempts do
+      data, message = deps.fetcher(dep.url)
+      if data then break end
+      if attempt < deps.fetch_attempts then
+        print(("luna: %s %s: %s (trying again, attempt %d of %d)"):format(dep.name, dep.version, message,
+          attempt + 1, deps.fetch_attempts))
+        deps.fetch_wait(attempt)
+      end
+    end
+    assert(data, message)
     local got = sha256(data)
     if got ~= dep.sha256 then
       error(("%s %s: sha256 %s, but scripts/deps.lock says %s"):format(dep.name, dep.version, got, dep.sha256), 0)
