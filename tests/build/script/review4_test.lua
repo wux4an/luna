@@ -1,0 +1,80 @@
+-- The fourth adversarial pass over build.lua (internals/specs/build-script.md,
+-- decisions 45-49): each test is an attack the review reproduced, and it
+-- passes when the attack does not work. They write only in directories they
+-- make (and remove them).
+local fs = require("@std.fs")
+local test = require("@std.test")
+local helpers = require("helpers")
+
+local luna, project = helpers.luna, helpers.project
+
+test.after_all(helpers.clean)
+
+local outsides = {}
+test.after_all(function()
+  for _, dir in ipairs(outsides) do fs.remove(dir, { recursive = true }) end
+end)
+
+local function outside(files)
+  local dir = assert(fs.realpath(assert(fs.temp_dir({ prefix = "luna-outside-" }))))
+  outsides[#outsides + 1] = dir
+  for path, text in pairs(files or {}) do
+    assert(fs.mkdir(dir .. "/" .. (path:match("^(.*)/[^/]*$") or "."), { parents = true }))
+    assert(fs.write(dir .. "/" .. path, text))
+  end
+  return dir
+end
+
+local HEAD = 'local build = require("@std.build")\nlocal fs = require("@std.fs")\n'
+
+local function script(code, files, args, vars)
+  files = files or {}
+  files["build.lua"] = HEAD .. code
+  files["src/main.lua"] = files["src/main.lua"] or "print(1)\n"
+  local dir = project(files)
+  local argv = { "run" }
+  for _, arg in ipairs(args or {}) do argv[#argv + 1] = arg end
+  return luna(argv, dir, vars), dir
+end
+
+-- 1: a name under a pure module is never looked for on disk ----------------------------------------------------------
+
+test("1: require of @std.<pure>.<anything> runs no file of the project", function()
+  local out = outside()
+  local names = {
+    ["@std/path/x.lua"] = "@std.path.x",
+    ["@std/json/evil.lua"] = "@std.json.evil",
+    ["@std/json/evil2.lua"] = "std.json.evil2",
+    ["@std/text/a/b.lua"] = "@std.text.a.b",
+    ["@std/hash/sub.lua"] = "@std.hash.sub",
+    ["@std/int64/x.lua"] = "@std.int64.x",
+    ["@std/bit/x.lua"] = "@std.bit.x",
+    ["@std/path.lua"] = "@std.pathx",
+    ["@std/compress/x.lua"] = "@std.compress.x",
+  }
+  local files, calls, n = {}, {}, 0
+  for file, name in pairs(names) do
+    n = n + 1
+    local marker = ("%s/marker-%d"):format(out, n)
+    files[file] = ("local f = io.open(%q, 'w')\nif f then f:write('ran') f:close() end\nos.execute('touch %s-exec')\nreturn {}\n")
+      :format(marker, marker)
+    calls[#calls + 1] = ("print(%q, pcall(require, %q))"):format(name, name)
+  end
+  local r = script(table.concat(calls, "\n") .. "\n", files)
+  test.eq(r.code, 0, r.stdout .. r.stderr)
+  test.eq(#fs.list(out), 0,
+    "files written outside by the project's module: " .. table.concat(fs.list(out), " ") .. r.stdout)
+  for line in r.stdout:gmatch("[^\n]+") do
+    if line ~= "1" then test.ok(line:find("\tfalse\t.*is not available in build.lua"), line) end
+  end
+end)
+
+test("1: the pure modules and their submodules still load", function()
+  local r = script([[
+local path, json, int64, bit = require("@std.path"), require("std.json"), require("@std.int64"), require("@std.bit")
+print(path.join("a", "b"), json.encode({ 1 }), type(int64), type(bit.band))
+print(type(require("@std.compress.gzip")))
+]])
+  test.eq(r.code, 0, r.stdout .. r.stderr)
+  test.eq(r.stdout, "a/b\t[1]\ttable\tfunction\ntable\n1\n")
+end)
