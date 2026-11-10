@@ -1,54 +1,43 @@
 -- bzip2 decompression in plain Lua 5.1. @std.compress has gzip, zlib, brotli and
 -- zstd but not bzip2, and two of scripts/deps.lock's archives (Mbed TLS and
 -- TF-PSA-Crypto) are .tar.bz2: `luna task prepare` unpacks them with this. It
--- is slow (seconds for a few megabytes) and made for that one use; it checks
--- every block's CRC and the stream's.
+-- is made for that one use (about 20 s for Mbed TLS's 68 MB of tar): bit
+-- operations from @std.bit, a lookup table for short Huffman codes, arrays
+-- filled in order, and the CRC computed in C by @std.hash. It checks every
+-- block's CRC and the stream's.
 
 local bzip2 = {}
+
+local bit = require("@std.bit")
+local hash = require("@std.hash")
+local band, bor, bxor, lshift, rshift = bit.band, bit.bor, bit.bxor, bit.lshift, bit.rshift
 
 local floor = math.floor
 local POW = {}
 for i = 0, 52 do POW[i] = 2 ^ i end
 
--- xor of two bytes by table, and of two 32-bit numbers by their bytes.
-local XOR8 = {}
-for a = 0, 255 do
-  for b = 0, 255 do
-    local x, y, result, bit = a, b, 0, 1
-    for _ = 1, 8 do
-      if x % 2 ~= y % 2 then result = result + bit end
-      x, y, bit = floor(x / 2), floor(y / 2), bit * 2
-    end
-    XOR8[a * 256 + b] = result
-  end
-end
-
-local function xor32(a, b)
-  local a0, a1, a2, a3 = a % 256, floor(a / 256) % 256, floor(a / 65536) % 256, floor(a / 16777216)
-  local b0, b1, b2, b3 = b % 256, floor(b / 256) % 256, floor(b / 65536) % 256, floor(b / 16777216)
-  return XOR8[a0 * 256 + b0] + XOR8[a1 * 256 + b1] * 256 + XOR8[a2 * 256 + b2] * 65536
-    + XOR8[a3 * 256 + b3] * 16777216
-end
-
--- CRC-32 of bzip2 (MSB first, polynomial 0x04C11DB7), one table of 256 entries.
-local CRC = {}
+-- bzip2's CRC-32 is the MSB-first one (polynomial 0x04C11DB7). With every byte's
+-- bits reversed it is the reflected CRC-32 that @std.hash computes (zlib's),
+-- reflected itself: this way the CRC runs in C, on whole pieces.
+local REVERSED = {}
 for i = 0, 255 do
-  local c = i * 16777216
-  for _ = 1, 8 do
-    if c >= 2147483648 then
-      c = xor32((c - 2147483648) * 2, 0x04C11DB7)
-    else
-      c = c * 2
-    end
+  local r = 0
+  for k = 0, 7 do
+    if band(rshift(i, k), 1) == 1 then r = r + POW[7 - k] end
   end
-  CRC[i] = c
+  REVERSED[string.char(i)] = string.char(r)
 end
 
--- crc = (crc << 8) ^ table[(crc >> 24) ^ byte]
-local function crc_update(crc, byte)
-  local index = XOR8[floor(crc / 16777216) * 256 + byte]
-  return xor32((crc % 16777216) * 256, CRC[index])
+local function reflect32(x)
+  local r = 0
+  for k = 0, 31 do
+    if band(rshift(x, k), 1) == 1 then r = r + POW[31 - k] end
+  end
+  return r
 end
+
+-- Codes this long or shorter are decoded with one lookup.
+local FAST = 10
 
 -- the canonical Huffman decoding tables of a list of code lengths (index 0..alpha-1)
 local function tables(lengths, alpha)
@@ -75,7 +64,19 @@ local function tables(lengths, alpha)
     limit[length] = (code + count[length]) * POW[max - length]
     code, index = (code + count[length]) * 2, index + count[length]
   end
-  return { min = min, max = max, limit = limit, first_code = first_code, first_index = first_index, perm = perm }
+  -- fast[first FAST bits] = symbol * 32 + length, for the codes of up to FAST bits
+  local fast = {}
+  for length = min, math.min(max, FAST) do
+    local span = POW[FAST - length]
+    for k = 0, count[length] - 1 do
+      local start = (first_code[length] + k) * span
+      local entry = perm[first_index[length] + k] * 32 + length
+      for slot = start, start + span - 1 do fast[slot] = entry end
+    end
+  end
+  return {
+    min = min, max = max, limit = limit, first_code = first_code, first_index = first_index, perm = perm, fast = fast,
+  }
 end
 
 ---Decompresses a whole bzip2 stream.
@@ -87,16 +88,19 @@ function bzip2.decompress(data)
   local size = #data
   local byte = string.byte
 
+  -- n <= 16; acc keeps the last 32 bits read, of which the low nbits are unread
   local function bits(n)
     while nbits < n do
-      acc = acc * 256 + (byte(data, pos) or 0)
+      acc = bor(lshift(acc, 8), byte(data, pos) or 0)
       pos = pos + 1
       nbits = nbits + 8
     end
     nbits = nbits - n
-    local value = floor(acc / POW[nbits])
-    acc = acc - value * POW[nbits]
-    return value
+    return band(rshift(acc, nbits), POW[n] - 1)
+  end
+  local function bits24()
+    local high = bits(12)
+    return high * 4096 + bits(12)
   end
 
   if data:sub(1, 3) ~= "BZh" then return nil, "not a bzip2 stream" end
@@ -105,9 +109,15 @@ function bzip2.decompress(data)
   pos = 5
   local block_max = level * 100000
   local out, stream_crc = {}, 0
+  -- filled in order once, so they are arrays, not hash tables, and reused by every block
+  local block, next_ = {}, {}
+  for i = 1, block_max do
+    block[i], next_[i] = 0, 0
+  end
 
   while true do
-    local magic_a, magic_b = bits(24), bits(24)
+    local magic_a = bits24()
+    local magic_b = bits24()
     if pos > size + 6 then return nil, "truncated bzip2 stream" end
     if magic_a == 0x177245 and magic_b == 0x385090 then
       local want = bits(16) * 65536 + bits(16)
@@ -117,7 +127,7 @@ function bzip2.decompress(data)
     if magic_a ~= 0x314159 or magic_b ~= 0x265359 then return nil, "bzip2: bad block header" end
     local block_crc = bits(16) * 65536 + bits(16)
     if bits(1) == 1 then return nil, "bzip2: randomised blocks are not supported" end
-    local origin = bits(24)
+    local origin = bits24()
 
     -- the bytes in use
     local used_groups, in_use = bits(16), {}
@@ -167,7 +177,7 @@ function bzip2.decompress(data)
     -- the symbols: run lengths (RUNA, RUNB) and move-to-front indices
     local mtf = {}
     for i = 1, #in_use do mtf[i] = in_use[i] end
-    local block, n = {}, 0
+    local n = 0
     local end_of_block = alpha - 1
     local run, run_bit = 0, 1
     local selector, left, table_ = 0, 0, nil
@@ -179,21 +189,28 @@ function bzip2.decompress(data)
         left = 50
       end
       left = left - 1
-      -- one symbol: peek `max` bits and find the length
-      local max = table_.max
-      while nbits < max do
-        acc = acc * 256 + (byte(data, pos) or 0)
+      -- one symbol: a lookup for short codes, else find the length from the limits
+      while nbits < 20 do
+        acc = bor(lshift(acc, 8), byte(data, pos) or 0)
         pos = pos + 1
         nbits = nbits + 8
       end
-      local peek = floor(acc / POW[nbits - max])
-      local limit, length = table_.limit, table_.min
-      while length < max and peek >= limit[length] do length = length + 1 end
-      if peek >= limit[length] then return nil, "bzip2: bad Huffman code" end
-      nbits = nbits - length
-      local code = floor(acc / POW[nbits])
-      acc = acc - code * POW[nbits]
-      local symbol = table_.perm[table_.first_index[length] + code - table_.first_code[length]]
+      local entry = table_.fast[band(rshift(acc, nbits - FAST), 1023)]
+      local symbol
+      if entry then
+        nbits = nbits - entry % 32
+        symbol = (entry - entry % 32) / 32
+      else
+        local max = table_.max
+        local peek = band(rshift(acc, nbits - max), POW[max] - 1)
+        local limit, length = table_.limit, table_.min
+        while length < max and peek >= limit[length] do length = length + 1 end
+        if peek >= limit[length] then return nil, "bzip2: bad Huffman code" end
+        nbits = nbits - length
+        local code = band(rshift(acc, nbits), POW[length] - 1)
+        symbol = table_.perm[table_.first_index[length] + code - table_.first_code[length]]
+        if not symbol then return nil, "bzip2: bad Huffman code" end
+      end
 
       if symbol <= 1 then
         run = run + run_bit * (symbol + 1)
@@ -208,8 +225,8 @@ function bzip2.decompress(data)
         if symbol == end_of_block then break end
         if n >= block_max then return nil, "bzip2: block too long" end
         local value = mtf[symbol]
-        table.remove(mtf, symbol)
-        table.insert(mtf, 1, value)
+        for k = symbol, 2, -1 do mtf[k] = mtf[k - 1] end
+        mtf[1] = value
         n = n + 1
         block[n] = value
       end
@@ -225,20 +242,20 @@ function bzip2.decompress(data)
       start[i] = total
       total = total + counts[i]
     end
-    local next_ = {}
     for i = 1, n do
       local b = block[i]
-      next_[start[b]] = i - 1
-      start[b] = start[b] + 1
+      local at = start[b] + 1
+      next_[at] = i
+      start[b] = at
     end
 
     -- the bytes, and the first run-length encoding undone (four equal bytes, then a count)
     local pieces, piece, np = {}, {}, 0
-    local crc, previous, same = 0xFFFFFFFF, -1, 0
-    local at = next_[origin]
+    local crc, previous, same = 0, -1, 0
+    local at = next_[origin + 1]
     local i = 1
     while i <= n do
-      local value = block[at + 1]
+      local value = block[at]
       at = next_[at]
       i = i + 1
       if same == 4 then
@@ -246,7 +263,6 @@ function bzip2.decompress(data)
         for _ = 1, value do
           np = np + 1
           piece[np] = previous
-          crc = crc_update(crc, previous)
         end
         same, previous = 0, -1
       else
@@ -254,17 +270,22 @@ function bzip2.decompress(data)
         previous = value
         np = np + 1
         piece[np] = value
-        crc = crc_update(crc, value)
       end
       if np >= 4096 then
-        pieces[#pieces + 1] = string.char(unpack(piece, 1, np))
+        local text = string.char(unpack(piece, 1, np))
+        crc = hash.crc32((text:gsub(".", REVERSED)), crc)
+        pieces[#pieces + 1] = text
         np = 0
       end
     end
-    if np > 0 then pieces[#pieces + 1] = string.char(unpack(piece, 1, np)) end
-    crc = xor32(crc, 0xFFFFFFFF)
+    if np > 0 then
+      local text = string.char(unpack(piece, 1, np))
+      crc = hash.crc32((text:gsub(".", REVERSED)), crc)
+      pieces[#pieces + 1] = text
+    end
+    crc = reflect32(crc)
     if crc ~= block_crc then return nil, "bzip2: block CRC mismatch" end
-    stream_crc = xor32((stream_crc % 2147483648) * 2 + floor(stream_crc / 2147483648), crc)
+    stream_crc = bxor(bor(lshift(stream_crc, 1), rshift(stream_crc, 31)), crc) % 4294967296
     out[#out + 1] = table.concat(pieces)
   end
 end
