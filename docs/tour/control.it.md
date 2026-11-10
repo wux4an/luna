@@ -1,15 +1,15 @@
 ---
 title: Controllo di flusso e cicli
-order: 40
+order: 50
 ---
 
 # Controllo di flusso e cicli
 
-Lua ha `if`, `while`, `repeat` e `for`. Ogni blocco termina con `end`. La condizione "diverso" si scrive `~=`, non `!=`.
+Alla fine di questa pagina sai creare rami e cicli in tutte le forme che Lua 5.1 offre, scrivere iteratori e uscire da un ciclo in anticipo. Ogni blocco termina con `end`, tranne `repeat`, che termina con `until`.
 
-## Condizioni
+## Condizioni e while
 
-`if` esegue il primo blocco la cui condizione è vera. Usa `elseif` per altri casi e `else` per il resto:
+`if` esegue il primo blocco la cui condizione è vera. `while` controlla la sua condizione prima di ogni giro:
 
 ```lua
 local function grade(score)
@@ -21,17 +21,8 @@ local function grade(score)
     return "C"
   end
 end
-
-grade(95) --> "A"
 grade(81) --> "B"
-grade(42) --> "C"
-```
 
-## While e repeat
-
-`while` controlla la sua condizione prima di ogni giro. `repeat` esegue prima il suo corpo e controlla la condizione dopo. Le variabili locali del corpo di un `repeat` si possono usare nella sua condizione `until`:
-
-```lua
 local n, steps = 27, 0
 while n ~= 1 do
   if n % 2 == 0 then n = n / 2 else n = 3 * n + 1 end
@@ -39,6 +30,10 @@ while n ~= 1 do
 end
 steps --> 111
 ```
+
+## Repeat until
+
+`repeat` esegue prima il suo corpo e termina quando la condizione di `until` è vera. La condizione può usare le locali del corpo:
 
 ```lua
 local count = 0
@@ -51,48 +46,83 @@ count --> 3
 
 ## For numerico
 
-Un `for` numerico conta dal primo valore all'ultimo. Il passo è facoltativo e vale 1 per impostazione predefinita. La variabile del ciclo esiste solo dentro il ciclo:
+`for i = first, last, step` valuta le sue tre espressioni una sola volta. Il passo vale 1 di default e può essere una frazione. La variabile del ciclo è una copia locale: cambiarla non cambia il conteggio, e non esiste più dopo il ciclo. Il ciclo non viene eseguito se `first` è già oltre `last`:
 
 ```lua
 local out = {}
-for i = 10, 1, -3 do out[#out + 1] = i end
-table.concat(out, " ") --> "10 7 4 1"
+for x = 0, 1, 0.25 do out[#out + 1] = x end
+table.concat(out, " ") --> "0 0.25 0.5 0.75 1"
+
+local seen = {}
+for i = 1, 3 do
+  seen[#seen + 1] = i
+  i = i * 10
+end
+table.concat(seen, " ") --> "1 2 3"
 ```
 
-## Uscire da un ciclo in anticipo
+## For generico
 
-`break` esce dal ciclo più interno:
+`for k, v in explist do` valuta `explist` in tre valori: una funzione iteratore, uno stato e un primo valore di controllo. A ogni giro chiama `iterator(state, control)`. Il primo risultato è il valore di controllo successivo, e il ciclo finisce quando è `nil`. `pairs(t)` restituisce `next, t, nil`.
+
+Un iteratore che non ha bisogno di memoria propria tiene tutto nello stato e nel valore di controllo:
 
 ```lua
-local found
-for i = 1, 100 do
-  if i * i > 50 then
-    found = i
-    break
+local function evens(limit, last)
+  local n = last + 2
+  if n <= limit then return n end
+end
+
+local out = {}
+for n in evens, 10, 0 do out[#out + 1] = n end
+table.concat(out, " ") --> "2 4 6 8 10"
+```
+
+Una closure può invece conservare la posizione:
+
+```lua
+local function words(text)
+  local position = 1
+  return function()
+    local first, last = text:find("%a+", position)
+    if not first then return nil end
+    position = last + 1
+    return text:sub(first, last)
   end
 end
-found --> 8
+
+local out = {}
+for word in words("one two three") do out[#out + 1] = word end
+table.concat(out, ",") --> "one,two,three"
 ```
 
-Lua 5.1 non ha `continue` né l'istruzione `goto`. Per saltare il resto del corpo di un ciclo, racchiudi il corpo in un `if`:
+## Break e return
+
+`break` esce dal ciclo più interno. In Lua 5.1, `break` e `return` devono essere l'ultima istruzione del loro blocco. Per usarne uno a metà, racchiudilo in `do ... end`:
 
 ```lua
-local odd_sum = 0
-for i = 1, 6 do
-  if i % 2 == 1 then
-    odd_sum = odd_sum + i
-  end
+assert(loadstring("while true do break print(1) end")) --> error: 'end' expected near 'print'
+
+local function version()
+  do return "5.1" end
+  print("never reached")
 end
-odd_sum --> 9
+version() --> "5.1"
 ```
 
-## Scegliere un valore
+## Saltare un'iterazione
 
-`and` e `or` scelgono valori oltre che verità. La costruzione `condizione and a or b` dà `b` quando `a` è falso o `nil`. Usala solo quando `a` non può mai essere falso o `nil`:
+Lua 5.1 non ha `continue` né `goto`. Racchiudi il resto del corpo in un `if`, oppure inserisci il corpo in `repeat ... until true`, dove `break` funziona come `continue`:
 
 ```lua
-local n = 5
-(n > 3 and "big" or "small") --> "big"
+local kept = {}
+for _, name in ipairs({"ada", "", "alan", "grace"}) do
+  repeat
+    if name == "" then break end
+    kept[#kept + 1] = name
+  until true
+end
+table.concat(kept, ",") --> "ada,alan,grace"
 ```
 
-Avanti: [Errori](errors.md).
+Avanti: [Stringhe e pattern](strings.md).

@@ -1,100 +1,151 @@
 ---
 title: Tabele
-order: 20
+order: 30
 ---
 
 # Tabele
 
-Un tabel este singura structură de date din Lua. Funcționează ca listă, înregistrare, dicționar sau obiect. Scrii un tabel cu acolade, iar citești un câmp cu punct sau cu paranteze pătrate:
+Până la finalul paginii creezi tabele ca liste și înregistrări, parcurgi tabelele și folosești funcțiile `table`. Tabelul este singura structură de date din Lua: listele, înregistrările, mulțimile și modulele sunt toate tabele.
+
+## Constructori
+
+Elementele fără cheie formează partea de listă și primesc cheile 1, 2, 3. `name = value` setează un câmp de înregistrare. `[expression] = value` setează orice cheie. Desparte elementele cu `,` sau `;`; un separator după ultimul element este permis:
+
+```lua
+local server = {
+  "alpha",
+  "beta",
+  host = "example.com",
+  ["max-conn"] = 100,
+  [8080] = "http-alt",
+}
+server[2] --> "beta"
+server.host --> "example.com"
+server["max-conn"] --> 100
+```
+
+## Citire, scriere și ștergere
+
+`t.name` este același lucru cu `t["name"]`. O cheie lipsă dă `nil`, iar atribuirea lui `nil` șterge cheia:
 
 ```lua
 local ages = {ada = 36, alan = 41}
-ages.ada --> 36
-ages["alan"] --> 41
-ages.grace --> nil
+ages.grace = 45
+ages.alan = nil
+ages.grace --> 45
+ages.alan --> nil
+ages.who --> nil
 ```
 
-O cheie care lipsește dă `nil`. Scrierea lui `nil` într-o cheie o șterge.
+## Chei
 
-## Liste
-
-O listă este un tabel cu cheile 1, 2, 3 și așa mai departe. Lua numără de la 1. Operatorul `#` dă lungimea unei liste:
+O cheie poate fi orice valoare în afară de `nil` și `NaN`, care ridică o eroare. Numerele sunt chei după valoare, deci `1` și `1.0` sunt aceeași cheie, dar `"1"` este alta:
 
 ```lua
-local primes = {2, 3, 5, 7}
-primes[1] --> 2
-primes[0] --> nil
-#primes --> 4
-```
-
-Folosește `table.insert` ca să adaugi o valoare, și `table.remove` ca să scoți una. Ambele lucrează la capătul listei când nu dai o poziție:
-
-```lua
-local queue = { "b", "c" }
-table.insert(queue, "d")
-table.insert(queue, 1, "a")
-table.concat(queue, ", ") --> "a, b, c, d"
-table.remove(queue) --> "d"
-table.remove(queue, 1) --> "a"
-table.concat(queue, ", ") --> "b, c"
-```
-
-Ca să sortezi o listă, dă lui `table.sort` o funcție care spune când o valoare vine prima:
-
-```lua
-local scores = { 72, 95, 88 }
-table.sort(scores, function(a, b) return a > b end)
-table.concat(scores, " ") --> "95 88 72"
-```
-
-## Bucle peste un tabel
-
-`ipairs` parcurge cheile 1, 2, 3 în ordine, și se oprește la primul `nil`. `pairs` parcurge fiecare cheie, într-o ordine nefixată. Sortează singur cheile când ordinea contează:
-
-```lua
-local primes = {2, 3, 5, 7}
-local total = 0
-for _, n in ipairs(primes) do total = total + n end
-total --> 17
-
-local ages = {ada = 36, alan = 41}
-local keys = {}
-for key in pairs(ages) do keys[#keys + 1] = key end
-table.sort(keys)
-table.concat(keys, ", ") --> "ada, alan"
+local t = {}
+t[1] = "number"
+t["1"] = "string"
+t[1.0] --> "number"
+rawset(t, nil, 1) --> error: table index is nil
 ```
 
 ## Tabelele sunt referințe
 
-Atribuirea unui tabel copiază referința, nu conținutul. Ambele nume văd același tabel:
+Atribuirea și transmiterea argumentelor copiază referința, nu tabelul. Două tabele sunt egale doar când sunt același tabel:
 
 ```lua
 local a = {1, 2}
 local b = a
 b[1] = 99
 a[1] --> 99
-a == b --> true
 {1, 2} == {1, 2} --> false
 ```
 
-Două tabele sunt egale doar când sunt același tabel. Ca să copiezi un tabel, scrie o buclă. [`@std.tablex`] are `copy`, iar `copy(t, {deep = true})` copiază și tabelele din interior.
-
-## Tabele imbricate
-
-Un tabel poate ține alte tabele. Citești un câmp imbricat înlănțuind cheile:
+Ca să copiezi un tabel, copiază câmpurile lui într-o buclă. Copia este superficială: tabelele imbricate rămân comune. [`@std.tablex`](../std/data.md) are `copy`, cu o opțiune pentru copiere adâncă.
 
 ```lua
-local people = {{name = "Ada", langs = {"Lua", "C"}}}
-people[1].langs[2] --> "C"
-#people[1].langs --> 2
+local function copy(t)
+  local out = {}
+  for k, v in pairs(t) do out[k] = v end
+  return out
+end
+
+local original = {name = "ada", langs = {"Lua"}}
+local clone = copy(original)
+clone.name = "grace"
+original.name --> "ada"
+clone.langs == original.langs --> true
 ```
 
-## Despachetarea unei liste
+## Liste și operatorul de lungime
 
-În Lua 5.1 funcția se numește `unpack`, nu `table.unpack`. Întoarce valorile unei liste ca mai multe rezultate:
+Lua numără de la 1. `#` dă lungimea unei liste:
 
 ```lua
-unpack({ "a", "b" }) --> "a", "b"
+local primes = {2, 3, 5, 7}
+primes[0] --> nil
+primes[#primes + 1] = 11
+#primes --> 5
 ```
 
-Urmează: [Funcții și closure-uri](functions.md).
+`#` este definit doar pentru o listă fără găuri (fără `nil` între primul și ultimul element). Cu o gaură, poate returna orice margine. Păstrează numărul într-un câmp al tău, pune `false` acolo unde lipsește o valoare sau folosește `table.maxn(t)`, care parcurge tot tabelul:
+
+```lua
+local sparse = {}
+sparse[1] = "a"
+sparse[5] = "e"
+table.maxn(sparse) --> 5
+```
+
+## Bucle cu ipairs, pairs și next
+
+`ipairs` parcurge 1, 2, 3 în ordine și se oprește la primul `nil`. `pairs` parcurge fiecare cheie fără o ordine fixă, deci sortează cheile când ordinea contează. În timpul unei bucle `pairs` poți modifica sau șterge câmpuri, dar adăugarea unei chei este nedefinită:
+
+```lua
+local ages = {ada = 36, alan = 41, grace = 45}
+local names = {}
+for name in pairs(ages) do names[#names + 1] = name end
+table.sort(names)
+table.concat(names, ", ") --> "ada, alan, grace"
+```
+
+`next(t)` returnează prima cheie și valoarea ei, sau `nil` pentru un tabel gol:
+
+```lua
+next({}) == nil --> true
+next({ada = 36}) --> "ada", 36
+```
+
+## Inserare, ștergere, unire
+
+`table.insert(t, v)` adaugă la sfârșit, iar `table.insert(t, pos, v)` mută elementele următoare în sus. `table.remove(t)` șterge ultimul element, iar `table.remove(t, pos)` mută elementele următoare în jos. `table.concat(t, sep)` unește șiruri și numere:
+
+```lua
+local queue = {"b", "c"}
+table.insert(queue, "d")
+table.insert(queue, 1, "a")
+table.concat(queue, ", ") --> "a, b, c, d"
+table.remove(queue) --> "d"
+table.remove(queue, 1) --> "a"
+```
+
+## Sortare
+
+`table.sort` sortează pe loc cu `<`, sau cu o funcție care spune când `a` vine înaintea lui `b`. Sortarea nu este stabilă, iar funcția trebuie să fie o ordine strictă (`<`, nu `<=`):
+
+```lua
+local users = {{name = "grace", age = 45}, {name = "ada", age = 36}}
+table.sort(users, function(a, b) return a.age < b.age end)
+users[1].name --> "ada"
+```
+
+## Despachetare
+
+În Lua 5.1, funcția este `unpack`, globală, nu `table.unpack`. Argumentele opționale dau prima și ultima poziție:
+
+```lua
+unpack({"a", "b", "c"}) --> "a", "b", "c"
+unpack({"a", "b", "c"}, 2, 3) --> "b", "c"
+```
+
+Urmează: [Funcții](functions.md).

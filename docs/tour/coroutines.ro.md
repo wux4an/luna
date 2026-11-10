@@ -1,11 +1,15 @@
 ---
 title: Corutine
-order: 80
+order: 100
 ---
 
 # Corutine
 
-O corutină este o funcție care poate să se oprească la mijloc și să continue mai târziu. Se oprește cu `coroutine.yield` și trimite valori afară. `coroutine.resume` o continuă și trimite valori înăuntru. Corutinele rulează pe rând: nimic nu rulează în paralel cu ele.
+Până la finalul paginii poți suspenda și relua funcții, poți trimite valori în ambele sensuri și poți scrie generatoare. O corutină este o funcție care se poate opri la mijloc și continua mai târziu. Corutinele rulează pe rând: nimic nu rulează în paralel.
+
+## Resume și yield
+
+`coroutine.create(f)` creează o corutină fără să o ruleze. `coroutine.resume(co, ...)` o pornește sau o continuă. `coroutine.yield(...)` o oprește și trimite valori către `resume`. Valorile următorului `resume` ajung înapoi în `yield`, iar valoarea finală returnată este ultimul rezultat al lui `resume`:
 
 ```lua
 local co = coroutine.create(function(a, b)
@@ -13,21 +17,30 @@ local co = coroutine.create(function(a, b)
   return "got " .. c
 end)
 
-local ok, sum = coroutine.resume(co, 1, 2)
-ok --> true
-sum --> 3
+coroutine.resume(co, 1, 2) --> true, 3
 coroutine.status(co) --> "suspended"
-
-local done, text = coroutine.resume(co, "x")
-text --> "got x"
+coroutine.resume(co, "x") --> true, "got x"
 coroutine.status(co) --> "dead"
 ```
 
-Primul `resume` pornește funcția cu `1` și `2`. Funcția cedează `3`. Al doilea `resume` trimite `"x"` înapoi ca rezultat al lui `yield`, iar funcția întoarce o valoare.
+## Stări
+
+`coroutine.status` returnează `suspended` (creată, sau oprită la un `yield`), `running`, `normal` (a reluat altă corutină și așteaptă) sau `dead` (a returnat sau a ridicat o eroare). `coroutine.running()` returnează corutina curentă, sau `nil` în programul principal:
+
+```lua
+local outer
+outer = coroutine.create(function()
+  local inner = coroutine.create(function() return coroutine.status(outer) end)
+  local _, status_of_outer = coroutine.resume(inner)
+  return status_of_outer, coroutine.status(coroutine.running())
+end)
+coroutine.resume(outer) --> true, "normal", "running"
+coroutine.running() --> nil
+```
 
 ## Generatoare
 
-`coroutine.wrap` întoarce o funcție în loc de o corutină. Fiecare apel continuă corutina, iar fiecare `yield` devine un rezultat. Când funcția se termină, apelul nu întoarce nimic. Asta face din funcția învelită un iterator bun pentru `for`:
+`coroutine.wrap(f)` returnează o funcție în loc de o corutină. Fiecare apel o reia, iar fiecare `yield` devine un rezultat. Asta face un iterator bun pentru `for`:
 
 ```lua
 local function range(n)
@@ -41,20 +54,40 @@ for i in range(4) do out[#out + 1] = i end
 table.concat(out, " ") --> "1 2 3 4"
 ```
 
-## Erori și corutine moarte
+## Erori într-o corutină
 
-O eroare într-o corutină o oprește, iar `resume` întoarce `false` cu eroarea. O corutină moartă nu mai poate fi continuată:
+O eroare oprește corutina. `resume` returnează `false` și eroarea, iar corutina este moartă. O funcție făcută de `wrap` ridică din nou eroarea în apelant:
 
 ```lua
 local co = coroutine.create(function() error("failed", 0) end)
-local ok, err = coroutine.resume(co)
-ok --> false
-err --> "failed"
-select(2, coroutine.resume(co)) --> "cannot resume dead coroutine"
+coroutine.resume(co) --> false, "failed"
+coroutine.resume(co) --> false, "cannot resume dead coroutine"
+
+local gen = coroutine.wrap(function() error("failed", 0) end)
+gen() --> error: failed
 ```
+
+## Yield prin pcall
+
+În Lua 5.1 standard, un yield nu poate trece printr-un `pcall`, un `xpcall` sau o metametodă: ridică eroarea „attempt to yield across metamethod/C-call boundary”. Runtime-ul luna înlocuiește `pcall`, `xpcall` și `coroutine.resume`, astfel încât un yield trece prin `pcall` și `xpcall`:
+
+```lua no-run
+local co = coroutine.wrap(function()
+  local ok, value = pcall(function()
+    local answer = coroutine.yield("waiting")
+    return answer * 2
+  end)
+  return ok, value
+end)
+
+print(co()) --> waiting
+print(co(21)) --> true 42
+```
+
+O așteptare în funcția iterator a unui `for` generic, sau într-o metametodă, eșuează în continuare, pentru că Lua apelează amândouă prin C. Apelează un astfel de iterator manual.
 
 ## Așteptare fără blocare
 
-O corutină este mecanismul din spatele așteptării în luna. [`@std.async`] rulează taskuri care așteaptă fișiere, socket-uri și temporizatoare, iar celelalte taskuri rulează cât unul așteaptă. Nu scrii singur planificatorul. [Concurența](../concepts/async.md) explică cum funcționează taskurile și unde o așteptare nu poate avea loc.
+Corutinele sunt mecanismul din spatele așteptării în luna. [`@std.async`](../std/concurrency.md) rulează sarcini care așteaptă fișiere, socket-uri și temporizatoare, iar celelalte sarcini rulează cât timp una așteaptă. [Concurența](../concepts/async.md) explică cum.
 
 Urmează: [Capcanele Lua 5.1](gotchas.md).

@@ -1,22 +1,15 @@
 ---
-title: Valori și șiruri
+title: Valori și tipuri
 order: 10
 ---
 
-# Valori și șiruri
+# Valori și tipuri
 
-Lua are opt tipuri de valori. Tu folosești cel mai des șase dintre ele:
+Până la finalul paginii știi tipurile din Lua 5.1, ce înseamnă o valoare adevărată, cum se comportă numerele și cum funcționează șirurile.
 
-| Tip | Exemple |
-|---|---|
-| `nil` | valoarea unei variabile sau a unui câmp care nu are nimic în el |
-| `boolean` | `true`, `false` |
-| `number` | `42`, `3.5`, `1e6`, `0xff` |
-| `string` | `"text"`, `'text'`, `[[text]]` |
-| `table` | `{1, 2, 3}`, `{name = "Ada"}` |
-| `function` | `print`, `function(x) return x end` |
+## Cele opt tipuri
 
-Funcția `type` îți spune ce tip are o valoare:
+`type` returnează numele tipului unei valori. O variabilă nu are tip: valoarea ei îl are.
 
 ```lua
 type(nil) --> "nil"
@@ -25,80 +18,99 @@ type(42) --> "number"
 type("text") --> "string"
 type({}) --> "table"
 type(print) --> "function"
+type(coroutine.create(function() end)) --> "thread"
+type(io.stdout) --> "userdata"
+```
+
+Un `thread` este o corutină, iar `userdata` este o valoare făcută de cod C, cum ar fi un fișier deschis.
+
+## Nil și booleni
+
+`nil` este valoarea a ceva care nu există: o variabilă nesetată, un câmp lipsă sau un argument lipsă. Doar `nil` și `false` sunt false. Orice altă valoare este adevărată, inclusiv `0` și șirul gol:
+
+```lua
+local config = {port = 8080}
+config.host --> nil
+(0 and "zero is true") --> "zero is true"
+(("") and "empty is true") --> "empty is true"
 ```
 
 ## Numere
 
-Lua 5.1 are un singur tip de număr. Fiecare număr este o valoare în virgulă mobilă pe 64 de biți, deci numerele întregi sunt exacte doar până la 2^53. Pagina [Capcanele Lua 5.1](gotchas.md) explică ce înseamnă asta, iar [`@std.int64`] dă numere întregi exacte.
+Lua 5.1 are un singur tip de număr: un număr în virgulă mobilă de 64 de biți. Nu există numere întregi. Numerele întregi sunt exacte până la 2^53. Scrie numerele în zecimal, cu exponent sau în hexazecimal:
 
 ```lua
-42 / 8 --> 5.25
-7 % 3 --> 1
-2 ^ 10 --> 1024
-1 / 3 .. "" --> "0.33333333333333"
+3 == 3.0 --> true
+2^53 + 1 == 2^53 --> true
+1e3 --> 1000
+0xff --> 255
+```
+
+Împărțirea la zero nu ridică o eroare. Dă infinit sau `NaN` („not a number”) pentru `0/0`. `NaN` este singura valoare care nu este egală cu ea însăși:
+
+```lua
+1 / 0 --> math.huge
+0 / 0 ~= 0 / 0 --> true
 ```
 
 ## Șiruri
 
-Un șir este o secvență de octeți. Șirurile nu se schimbă: fiecare operație întoarce alt șir. Unește șirurile cu `..`:
-
-```lua
-"Lua " .. "5.1" --> "Lua 5.1"
-"Lua " .. 5.1 --> "Lua 5.1"
-("lua"):upper() --> "LUA"
-("%s has %d items"):format("cart", 3) --> "cart has 3 items"
-```
-
-Operatorul `#` numără octeți, nu caractere. Litera `é` ocupă doi octeți în UTF-8, deci `#"héllo"` este 6. Folosește [`@std.utf8`] ca să numeri caractere.
+Un șir este o succesiune de octeți, care nu se poate modifica. Nicio operație nu schimbă un șir: fiecare returnează un alt șir. `#` numără octeții, nu caracterele:
 
 ```lua
 #"Lua" --> 3
 #"héllo" --> 6
 ```
 
-Un șir lung între paranteze pătrate duble nu are escape-uri. Un backslash rămâne backslash:
+Litera `é` ocupă doi octeți în UTF-8. Folosește [`@std.utf8`](../std/text.md) ca să numeri caractere.
+
+Scrie un șir între ghilimele simple sau duble. Secvențele de escape încep cu backslash. `\65` este un octet dat în zecimal; Lua 5.1 nu are `\x41` și nu are `\u{...}`:
+
+```lua
+"tab:\tend" --> "tab:\tend"
+'it\'s' --> "it's"
+"\65\66\67" --> "ABC"
+```
+
+Un șir între paranteze lungi nu are secvențe de escape și poate ocupa mai multe linii. Lua elimină un rând nou care urmează imediat după paranteza de deschidere. Adaugă semne `=` când textul conține `]]`:
 
 ```lua
 [[C:\temp]] --> "C:\\temp"
+[==[a]]b]==] --> "a]]b"
+local poem = [[
+first
+second]]
+poem --> "first\nsecond"
 ```
 
-Ca să formatezi numere și text, folosește `string.format`, sau metoda `:format` a unui șir:
+## Concatenare și conversii
+
+`..` unește șiruri. Lua convertește un șir în număr în aritmetică, și un număr în șir în `..`. Comparațiile nu convertesc niciodată:
 
 ```lua
-string.format("%5.2f", 3.14159) --> " 3.14"
-("%03d"):format(7) --> "007"
-```
-
-## Conversii
-
-Lua convertește un șir într-un număr în aritmetică, și un număr într-un șir în `..`. Celelalte conversii sunt explicite:
-
-```lua
+"Lua " .. 5.1 --> "Lua 5.1"
 "10" + 5 --> 15
-10 .. "" --> "10"
-tostring(12.0) --> "12"
+10 .. 20 --> "1020"
+"10" == 10 --> false
+```
+
+`tostring` și `tonumber` convertesc intenționat. `tonumber` returnează `nil` când textul nu este un număr. Al doilea argument este baza, de la 2 la 36:
+
+```lua
 tonumber("0x1F") --> 31
 tonumber("12abc") --> nil
+tonumber("ff", 16) --> 255
+tostring(12.5) --> "12.5"
 ```
 
-`tonumber` întoarce `nil` când textul nu este un număr.
+## Cum se afișează numerele
 
-## Adevărat și fals
-
-Doar `nil` și `false` sunt false. Zero și șirul gol sunt adevărate. Operatorul `or` întoarce prima lui valoare adevărată, deci dă o valoare implicită:
+`tostring` folosește 14 cifre semnificative și scrie numerele întregi fără punct zecimal:
 
 ```lua
-(0 and "zero is true") --> "zero is true"
-(nil or "default") --> "default"
+tostring(10 / 2) --> "5"
+tostring(0.1 + 0.2) --> "0.3"
+tostring(1e15) --> "1e+15"
 ```
 
-## Comparații
-
-`==` compară valori de același tip. Un șir și un număr nu sunt niciodată egale, chiar dacă arată la fel:
-
-```lua
-"10" == 10 --> false
-"abc" < "abd" --> true
-```
-
-Urmează: [Tabele](tables.md).
+Urmează: [Variabile, domeniu și operatori](variables.md).

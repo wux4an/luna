@@ -1,11 +1,15 @@
 ---
 title: Corrutines
-order: 80
+order: 100
 ---
 
 # Corrutines
 
-Una corrutina és una funció que pot aturar-se a mig camí i continuar més tard. S'atura amb `coroutine.yield`, i treu valors cap a fora. `coroutine.resume` la continua i fa entrar valors. Les corrutines s'executen d'una en una: res no s'executa en paral·lel amb elles.
+Al final d'aquesta pàgina sabràs aturar i reprendre funcions, passar valors en tots dos sentits i escriure generadors. Una corrutina és una funció que pot aturar-se a mig camí i continuar més tard. Les corrutines s'executen d'una en una: res no s'executa en paral·lel.
+
+## Reprendre i yield
+
+`coroutine.create(f)` crea una corrutina sense executar-la. `coroutine.resume(co, ...)` la inicia o la continua. `coroutine.yield(...)` l'atura i envia valors a `resume`. Els valors del següent `resume` arriben a `yield`, i el valor final de retorn és l'últim resultat de `resume`:
 
 ```lua
 local co = coroutine.create(function(a, b)
@@ -13,21 +17,30 @@ local co = coroutine.create(function(a, b)
   return "got " .. c
 end)
 
-local ok, sum = coroutine.resume(co, 1, 2)
-ok --> true
-sum --> 3
+coroutine.resume(co, 1, 2) --> true, 3
 coroutine.status(co) --> "suspended"
-
-local done, text = coroutine.resume(co, "x")
-text --> "got x"
+coroutine.resume(co, "x") --> true, "got x"
 coroutine.status(co) --> "dead"
 ```
 
-El primer `resume` inicia la funció amb `1` i `2`. La funció cedeix `3`. El segon `resume` envia `"x"` de tornada com a resultat de `yield`, i la funció retorna.
+## Estats
+
+`coroutine.status` retorna `suspended` (creada, o aturada en un `yield`), `running`, `normal` (ha reprès una altra corrutina i n'espera el resultat) o `dead` (ha retornat o ha llançat un error). `coroutine.running()` retorna la corrutina actual, o `nil` al programa principal:
+
+```lua
+local outer
+outer = coroutine.create(function()
+  local inner = coroutine.create(function() return coroutine.status(outer) end)
+  local _, status_of_outer = coroutine.resume(inner)
+  return status_of_outer, coroutine.status(coroutine.running())
+end)
+coroutine.resume(outer) --> true, "normal", "running"
+coroutine.running() --> nil
+```
 
 ## Generadors
 
-`coroutine.wrap` retorna una funció en lloc d'una corrutina. Cada crida reprèn la corrutina, i cada `yield` es converteix en un resultat. Quan la funció acaba, la crida no retorna res. Això fa que la funció envoltada sigui un bon iterador per a `for`:
+`coroutine.wrap(f)` retorna una funció en lloc d'una corrutina. Cada crida la reprèn, i cada `yield` esdevé un resultat. Això en fa un bon iterador per a `for`:
 
 ```lua
 local function range(n)
@@ -41,20 +54,40 @@ for i in range(4) do out[#out + 1] = i end
 table.concat(out, " ") --> "1 2 3 4"
 ```
 
-## Errors i corrutines mortes
+## Errors dins d'una corrutina
 
-Un error dins d'una corrutina l'atura, i `resume` retorna `false` amb l'error. Una corrutina morta no es pot reprendre:
+Un error atura la corrutina. `resume` retorna `false` i l'error, i la corrutina queda morta. Una funció creada amb `wrap` torna a llançar l'error a qui la crida:
 
 ```lua
 local co = coroutine.create(function() error("failed", 0) end)
-local ok, err = coroutine.resume(co)
-ok --> false
-err --> "failed"
-select(2, coroutine.resume(co)) --> "cannot resume dead coroutine"
+coroutine.resume(co) --> false, "failed"
+coroutine.resume(co) --> false, "cannot resume dead coroutine"
+
+local gen = coroutine.wrap(function() error("failed", 0) end)
+gen() --> error: failed
 ```
+
+## Yield a través de pcall
+
+A Lua estàndard, un yield no pot travessar un `pcall`, un `xpcall` ni un metamètode: llança l'error "attempt to yield across metamethod/C-call boundary". El runtime de luna substitueix `pcall`, `xpcall` i `coroutine.resume` perquè un yield pugui travessar `pcall` i `xpcall`:
+
+```lua no-run
+local co = coroutine.wrap(function()
+  local ok, value = pcall(function()
+    local answer = coroutine.yield("waiting")
+    return answer * 2
+  end)
+  return ok, value
+end)
+
+print(co()) --> waiting
+print(co(21)) --> true 42
+```
+
+Una espera dins de la funció iteradora d'un `for` genèric, o dins d'un metamètode, continua fallant, perquè Lua els crida a través de C. Crida aquest iterador a mà.
 
 ## Esperar sense bloquejar
 
-Una corrutina és el mecanisme que hi ha darrere d'esperar a luna. [`@std.async`] executa tasques que esperen fitxers, sockets i temporitzadors, i les altres tasques s'executen mentre una espera. Vosaltres no escriviu el planificador. [Concurrència](../concepts/async.md) explica com funcionen les tasques, i on no pot passar una espera.
+Les corrutines són el mecanisme que hi ha darrere de l'espera a luna. [`@std.async`](../std/concurrency.md) executa tasques que esperen fitxers, sockets i temporitzadors, i les altres tasques s'executen mentre una d'elles espera. [Concurrència](../concepts/async.md) explica com.
 
 Següent: [Trampes de Lua 5.1](gotchas.md).

@@ -1,15 +1,15 @@
 ---
 title: Capcanele Lua 5.1
-order: 90
+order: 110
 ---
 
 # Capcanele Lua 5.1
 
-Acestea sunt diferențele față de alte limbaje, și față de versiunile mai noi de Lua, care costă cel mai mult timp. Fiecare are un exemplu. Cele mai multe vin din Lua 5.1 în sine, nu din luna.
+Până la finalul paginii știi diferențele față de alte limbaje și față de versiunile mai noi de Lua, care costă cel mai mult timp. Fiecare capcană are surpriza, un exemplu și remedierea. Majoritatea vin din Lua 5.1 în sine, nu din luna.
 
 ## Listele încep de la 1
 
-Primul element al unei liste este la indexul 1. Indexul 0 este o cheie obișnuită care nu ține nimic:
+Indexul 0 este o cheie obișnuită care nu ține nimic. Parcurge cu `for i = 1, #t` și adaugă cu `t[#t + 1] = value`. `#` nu este definit pentru o listă cu găuri: vezi [Tabele](tables.md).
 
 ```lua
 local t = {"a"}
@@ -17,32 +17,65 @@ t[0] --> nil
 t[1] --> "a"
 ```
 
-## Lungimea unui tabel cu găuri
+## Zero și șirul gol sunt adevărate
 
-`#` numără o listă. După ce setezi ultimul element la `nil`, lungimea scade:
+Doar `nil` și `false` sunt false. Scrie comparația pe care o vrei: `if count == 0 then`.
 
 ```lua
-local t = {1, 2, 3}
-t[3] = nil
-#t --> 2
+local count = 0
+if count then count = "still true" end
+count --> "still true"
 ```
 
-Lua nu definește lungimea unui tabel cu un `nil` la mijloc. Rezultatul poate fi orice margine a tabelului: o poziție care ține o valoare și e urmată de `nil`. Ține listele fără găuri, sau păstrează numărul într-un câmp al tău.
+## Diferit de este ~=
 
-## Fiecare număr este un double
+```lua
+assert(loadstring("return 1 != 2")) --> error: near '!'
+1 ~= 2 --> true
+```
 
-Toate numerele sunt valori în virgulă mobilă pe 64 de biți. Numerele întregi peste 2^53 pierd ultimele cifre, iar `print` arată 14 cifre:
+## Punctul nu este două puncte
+
+`s:upper()` transmite `s` ca primul argument; `s.upper()` nu transmite nimic.
+
+```lua
+local s = "lua"
+s:upper() --> "LUA"
+s.upper() --> error: bad argument #1 to 'upper'
+```
+
+## O greșeală de scriere face o globală
+
+Atribuirea unui nume nedeclarat creează o globală, iar citirea uneia dă `nil`. Scrie `local` pentru fiecare variabilă. Ca să prinzi restul, dă lui `_G` o metatabelă care ridică o eroare la un nume lipsă (blocul acesta o elimină la final):
+
+```lua
+local total = 10
+tota1 = total + 1
+total --> 10
+
+local ok, err = pcall(function()
+  setmetatable(_G, {__index = function(_, name) error("undefined variable: " .. name, 2) end})
+  return missing_name
+end)
+setmetatable(_G, nil)
+err:match("undefined variable: missing_name") --> "undefined variable: missing_name"
+```
+
+## Fiecare număr este în dublă precizie
+
+Întregii de peste 2^53 pierd cifre, `tostring` arată 14 cifre, iar fracțiile zecimale nu sunt exacte. Afișează un număr întreg complet cu `%.0f`, compară numerele reale cu o toleranță și folosește [`@std.int64`](../std/text.md) pentru întregi exacți:
 
 ```lua
 2^53 + 1 == 2^53 --> true
-tostring(2^53) --> "9.007199254741e+15"
+tostring(1e14) --> "1e+14"
+string.format("%.0f", 2^53) --> "9007199254740992"
+0.1 + 0.7 == 0.8 --> false
+math.abs((0.1 + 0.7) - 0.8) < 1e-9 --> true
 ```
 
-Când ai nevoie de numere întregi exacte, folosește [`@std.int64`].
+## Împărțirea întreagă și operatorii pe biți nu există
 
-## Operatorii pe biți și împărțirea întreagă nu există
-
-Lua 5.1 nu are operatorii `&`, `|`, `~`, `<<` sau `>>`, și nici `//`. Folosește funcțiile din [`@std.bit`] pentru biți, și `math.floor(a / b)` pentru împărțirea întreagă. Acest program folosește `&`:
+Nu există `//` și nici `&`, `|`, `~`, `<<` sau `>>`, și nici `goto` sau `continue` ([Controlul fluxului](control.md) are înlocuitorii). Folosește `math.floor(a / b)` pentru împărțire întreagă și [`@std.bit`](../std/text.md) pentru biți. Programul acesta folosește `&`:
 
 ```sh
 echo 'print(5 & 3)' > bits.lua
@@ -59,68 +92,57 @@ error[E0102]: ')' expected near '&'
    = note: `luna --explain E0102`
 ```
 
-## goto și continue
+```lua
+math.floor(-7 / 2) --> -4
+```
 
-Lua 5.1 nu are instrucțiunea `goto` și nu are `continue`. `goto` este un nume obișnuit, deci `local goto = 1` este legal. Folosește un `if` în jurul restului corpului buclei, cum arată [Controlul fluxului și bucle](control.md).
+## Compararea numerelor și șirurilor
 
-## Comparații între numere și șiruri
-
-`==` între un număr și un șir este întotdeauna `false`. Operatorii de ordine `<` și `<=` ridică o eroare pentru perechea aceasta:
+`==` între un număr și un șir este întotdeauna `false`, iar `<` ridică o eroare. Două șiruri se compară ca text. Convertește cu `tonumber` sau `tostring`:
 
 ```lua
 "10" == 10 --> false
 1 < "2" --> error: attempt to compare number with string
+"10" < "9" --> true
 ```
-
-Convertește întâi o parte cu `tonumber` sau `tostring`.
-
-## Tiparele nu sunt expresii regulate
-
-Tiparele lui `string.find`, `match` și `gsub` au clase precum `%d` și `%a`. Nu au alternare, deci `|` este un caracter obișnuit:
-
-```lua
-string.find("dog", "cat|dog") --> nil
-("a1b22"):match("%d+") --> "1"
-```
-
-Pentru expresii regulate, folosește [`@std.regex`], care este PCRE2.
 
 ## string.rep nu primește separator
 
-Al doilea argument al lui `string.rep` este numărul de repetări. Un separator este ignorat în tăcere. Construiește textul unit cu `table.concat`:
+Un al treilea argument este ignorat în tăcere. Folosește `table.concat`:
 
 ```lua
 ("ab"):rep(3, "-") --> "ababab"
-table.concat({ "ab", "ab", "ab" }, "-") --> "ab-ab-ab"
+table.concat({"ab", "ab", "ab"}, "-") --> "ab-ab-ab"
 ```
 
-## Funcții care nu există
+## Nume din versiuni mai noi lipsesc
 
-Unele funcții din versiunile mai noi de Lua lipsesc aici, iar unele au alte nume:
+Citirea unui nume lipsă dă `nil`, iar apelarea lui ridică o eroare.
 
 | Lua mai nou | În Lua 5.1 | Folosește în schimb |
 |---|---|---|
 | `table.unpack` | `unpack` | `unpack` |
-| `table.pack` | niciuna | `{...}` cu `select("#", ...)` |
-| biblioteca `utf8` | niciuna | [`@std.utf8`] |
-| `coroutine.close` | niciuna | niciuna: o corutină se termină când se termină funcția ei |
+| `table.pack` | niciunul | `{n = select("#", ...), ...}` |
+| modulul `utf8` | niciunul | [`@std.utf8`](../std/text.md) |
+| `math.type`, `math.tointeger` | niciunul | [`@std.int64`](../std/text.md) |
+| `rawlen` | niciunul | `#` |
+| `_ENV` | `setfenv`, `getfenv` | [Module și require](modules.md) |
+| `load(text)` | `loadstring(text)` | `loadstring` |
+| `\x41`, `\z`, `\u{41}` | `\65` | `string.char` |
 
-## Metametoda length funcționează doar pentru userdata
+```lua
+table.unpack --> nil
+utf8 --> nil
+_ENV --> nil
+type(unpack) --> "function"
+```
 
-Lua 5.1 ignoră `__len` pe un tabel. Operatorul `#` numără în continuare partea de listă a tabelului:
+## Unele metametode nu funcționează
+
+`__len` este ignorat pe tabele, iar `__pairs` nu există. Vezi [Metatabele și obiectele](objects.md).
 
 ```lua
 #setmetatable({}, {__len = function() return 42 end}) --> 0
 ```
 
-## Directiva %d taie fracția
-
-`%d` formatează un număr întreg. O fracție este tăiată fără eroare:
-
-```lua
-string.format("%d", 3.5) --> "3"
-```
-
-Folosește `%.2f` sau `%g` când vrei fracția.
-
-Urmează: [Proiecte](../projects/index.md), unde construiești programe reale.
+Urmează: [Proiecte](../projects/index.md), unde scrii programe reale.

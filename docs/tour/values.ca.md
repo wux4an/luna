@@ -1,22 +1,15 @@
 ---
-title: Valors i cadenes
+title: Valors i tipus
 order: 10
 ---
 
-# Valors i cadenes
+# Valors i tipus
 
-Lua té vuit tipus de valor. Useu sobretot sis d'ells:
+Al final d'aquesta pàgina coneixeràs els tipus de Lua 5.1, què es considera cert, com es comporten els nombres i com funcionen les cadenes.
 
-| Tipus | Exemples |
-|---|---|
-| `nil` | el valor d'una variable o d'un camp que no conté res |
-| `boolean` | `true`, `false` |
-| `number` | `42`, `3.5`, `1e6`, `0xff` |
-| `string` | `"text"`, `'text'`, `[[text]]` |
-| `table` | `{1, 2, 3}`, `{name = "Ada"}` |
-| `function` | `print`, `function(x) return x end` |
+## Els vuit tipus
 
-La funció `type` indica quin tipus té un valor:
+`type` retorna el nom del tipus d'un valor. Una variable no té tipus: el seu valor sí.
 
 ```lua
 type(nil) --> "nil"
@@ -25,80 +18,99 @@ type(42) --> "number"
 type("text") --> "string"
 type({}) --> "table"
 type(print) --> "function"
+type(coroutine.create(function() end)) --> "thread"
+type(io.stdout) --> "userdata"
+```
+
+Un `thread` és una corrutina, i `userdata` és un valor fet per codi C, com un fitxer obert.
+
+## Nil i booleans
+
+`nil` és el valor d'una cosa que no hi és: una variable sense assignar, un camp que falta o un argument que no s'ha passat. Només `nil` i `false` compten com a fals. Qualsevol altre valor és cert, inclosos `0` i la cadena buida:
+
+```lua
+local config = {port = 8080}
+config.host --> nil
+(0 and "zero is true") --> "zero is true"
+(("") and "empty is true") --> "empty is true"
 ```
 
 ## Nombres
 
-Lua 5.1 té un sol tipus de nombre. Cada nombre és un valor de coma flotant de 64 bits, així que els enters només són exactes fins a 2^53. La pàgina [Trampes de Lua 5.1](gotchas.md) explica què vol dir això, i [`@std.int64`] dona enters exactes.
+Lua 5.1 té un sol tipus de nombre: un nombre de coma flotant de 64 bits. No hi ha enters. Els nombres enters són exactes fins a 2^53. Escriu els nombres en decimal, amb exponent, o en hexadecimal:
 
 ```lua
-42 / 8 --> 5.25
-7 % 3 --> 1
-2 ^ 10 --> 1024
-1 / 3 .. "" --> "0.33333333333333"
+3 == 3.0 --> true
+2^53 + 1 == 2^53 --> true
+1e3 --> 1000
+0xff --> 255
+```
+
+Dividir per zero no llança cap error. Dona infinit, o `NaN` ("not a number") per a `0/0`. `NaN` és l'únic valor que no és igual a si mateix:
+
+```lua
+1 / 0 --> math.huge
+0 / 0 ~= 0 / 0 --> true
 ```
 
 ## Cadenes
 
-Una cadena és una seqüència de bytes. Les cadenes no canvien: cada operació retorna una cadena diferent. Uniu cadenes amb `..`:
-
-```lua
-"Lua " .. "5.1" --> "Lua 5.1"
-"Lua " .. 5.1 --> "Lua 5.1"
-("lua"):upper() --> "LUA"
-("%s has %d items"):format("cart", 3) --> "cart has 3 items"
-```
-
-L'operador `#` compta bytes, no caràcters. La lletra `é` ocupa dos bytes en UTF-8, així que `#"héllo"` és 6. Useu [`@std.utf8`] per comptar caràcters.
+Una cadena és una seqüència immutable de bytes. Cap operació no canvia una cadena: cadascuna en retorna una de diferent. `#` compta bytes, no caràcters:
 
 ```lua
 #"Lua" --> 3
 #"héllo" --> 6
 ```
 
-Una cadena llarga entre claudàtors dobles no té seqüències d'escapament. La barra invertida continua sent una barra invertida:
+La lletra `é` ocupa dos bytes en UTF-8. Usa [`@std.utf8`](../std/text.md) per comptar caràcters.
+
+Escriu una cadena amb cometes simples o dobles. Les seqüències d'escapament comencen amb una barra invertida. `\65` és un valor de byte decimal; Lua 5.1 no té `\x41` ni `\u{...}`:
+
+```lua
+"tab:\tend" --> "tab:\tend"
+'it\'s' --> "it's"
+"\65\66\67" --> "ABC"
+```
+
+Una cadena entre claudàtors llargs no té seqüències d'escapament i pot ocupar diverses línies. Lua descarta un salt de línia just després del claudàtor d'obertura. Afegeix signes `=` quan el text contingui `]]`:
 
 ```lua
 [[C:\temp]] --> "C:\\temp"
+[==[a]]b]==] --> "a]]b"
+local poem = [[
+first
+second]]
+poem --> "first\nsecond"
 ```
 
-Per formatar nombres i text, useu `string.format`, o el mètode `:format` d'una cadena:
+## Unir i convertir
+
+`..` uneix cadenes. Lua converteix una cadena en nombre en les operacions aritmètiques, i un nombre en cadena dins de `..`. Les comparacions mai no converteixen:
 
 ```lua
-string.format("%5.2f", 3.14159) --> " 3.14"
-("%03d"):format(7) --> "007"
-```
-
-## Conversions
-
-Lua converteix una cadena en nombre en les operacions aritmètiques, i un nombre en cadena amb `..`. Les altres conversions són explícites:
-
-```lua
+"Lua " .. 5.1 --> "Lua 5.1"
 "10" + 5 --> 15
-10 .. "" --> "10"
-tostring(12.0) --> "12"
+10 .. 20 --> "1020"
+"10" == 10 --> false
+```
+
+`tostring` i `tonumber` converteixen de manera explícita. `tonumber` retorna `nil` quan el text no és un nombre. El segon argument és la base, de 2 a 36:
+
+```lua
 tonumber("0x1F") --> 31
 tonumber("12abc") --> nil
+tonumber("ff", 16) --> 255
+tostring(12.5) --> "12.5"
 ```
 
-`tonumber` retorna `nil` quan el text no és un nombre.
+## Com s'imprimeixen els nombres
 
-## Cert i fals
-
-Només `nil` i `false` són falsos. El zero i la cadena buida són certs. L'operador `or` retorna el seu primer valor cert, així que dona un valor per defecte:
+`tostring` usa 14 xifres significatives i escriu els nombres enters sense punt decimal:
 
 ```lua
-(0 and "zero is true") --> "zero is true"
-(nil or "default") --> "default"
+tostring(10 / 2) --> "5"
+tostring(0.1 + 0.2) --> "0.3"
+tostring(1e15) --> "1e+15"
 ```
 
-## Comparacions
-
-`==` compara valors del mateix tipus. Una cadena i un nombre mai són iguals, encara que s'assemblin:
-
-```lua
-"10" == 10 --> false
-"abc" < "abd" --> true
-```
-
-Següent: [Taules](tables.md).
+Següent: [Variables, àmbit i operadors](variables.md).
