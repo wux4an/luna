@@ -3,7 +3,11 @@ local fs = require("@std.fs")
 local test = require("@std.test")
 local resolve = require("luna.cmd.build.resolve")
 
-local FIXTURES = "tests/build/fixtures"
+-- A copy outside the repository, whose root has a Luna.toml: the fixtures here are
+-- single files, which a project root would give other chunknames.
+local FIXTURES = assert(fs.temp_dir({ prefix = "luna-resolve-" }))
+assert(fs.copy("tests/build/fixtures", FIXTURES, { recursive = true, overwrite = true }))
+test.after_all(function() fs.remove(FIXTURES, { recursive = true }) end)
 
 local function by_name(program)
   local modules = {}
@@ -29,7 +33,7 @@ end)
 test("syntax errors name the file as it was given", function()
   local program, err = resolve.program(FIXTURES .. "/syntax/main.lua")
   test.eq(program, nil)
-  test.ok(err:find("^" .. FIXTURES .. "/syntax/main.lua:2:"), err)
+  test.eq(err:sub(1, #FIXTURES + #"/syntax/main.lua:2:"), FIXTURES .. "/syntax/main.lua:2:", err)
 end)
 
 test("modules from the directory, nested, from lib/ and transitive", function()

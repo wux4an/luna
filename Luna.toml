@@ -1,0 +1,87 @@
+# Luna's own repository as a luna project (internals/specs/repo-build.md).
+# `luna task` lists what it can do; `luna build` runs build.lua once it exists.
+
+[package]
+name = "luna"
+version = "0.1.0"
+description = "A Lua 5.1 runtime and toolchain in one static binary"
+
+[build]
+entry = false              # only build.lua: it installs what it made
+script = "build.lua"
+output = "."               # luna and lib/luna/ where the prefix discovery looks for them
+
+[test]
+paths = ["tests", "src"]
+timeout = 120
+
+[lint]
+exclude = ["deps/**", "vendor/**", "build/**", "lib/**", ".downloads/**", "src/std/*/deps/**", "tests/*/fixtures/**"]
+
+[fmt]
+exclude = ["deps/**", "vendor/**", "build/**", "lib/**", ".downloads/**", "src/std/*/deps/**", "tests/*/fixtures/**",
+  "tests/lint/codes/**", "tests/lint/fix/**", "tests/std/*_data/**", "src/std/i18n/internal/plural.lua"]
+
+[tasks.smoke]
+desc = "The tests: luna task smoke -- [--changed] [-n] [-v] [suite | suite:items | quick | all]..."
+script = "tests/run.lua"
+
+[tasks.units]
+desc = "luna's unit tests"
+luna = ["test", "tests/build/unit", "tests/project/unit"]
+
+[tasks.test]
+desc = "Every test file of the project (luna test)"
+luna = ["test"]
+
+[tasks.fmt]
+desc = "Lua in luna's style (luna fmt --check)"
+luna = ["fmt", "--check", "src", "scripts", "tests", "xmake.lua"]
+
+[tasks.lint]
+desc = "luna lint over @std, which must stay at no errors"
+luna = ["lint", "src/std"]
+
+[tasks.gen0]
+desc = "gen 0 in docker: LLD, the backend, the host bundle, the gen 0 compiler (then build/gen0.stamp)"
+script = "scripts/tasks/gen0.lua"
+
+[tasks.bundle]
+desc = "A target bundle in docker: luna task bundle -- aarch64"
+script = "scripts/tasks/bundle.lua"
+
+[tasks.prepare]
+desc = "Fetch scripts/deps.lock into the tree and generate the tables (Unicode, CLDR, mime-db, PSL, LPeg, tzdata)"
+script = "scripts/tasks/prepare.lua"
+
+[tasks.tour]
+desc = "luna's documentation site, lib/luna/docs (skipped when its inputs did not change)"
+script = "scripts/tasks/tour.lua"
+
+[tasks.luals]
+desc = "LuaLS for another target: luna task luals -- aarch64 (the host's is part of `luna build`)"
+script = "scripts/tasks/luals.lua"
+
+[tasks.bootstrap]
+desc = "gen 1 -> 2 -> 3, gen 2 == gen 3 byte for byte, then the quick tests with gen 3"
+script = "scripts/tasks/bootstrap.lua"
+
+[tasks.parity]
+desc = "The xmake path and the luna path agree (run after xmake): units, trees, quick tests with both"
+script = "scripts/tasks/parity.lua"
+
+[tasks.check]
+desc = "A checkpoint: fmt, lint, every suite, then the bootstrap"
+script = "scripts/tasks/check.lua"
+
+[tasks.compile]
+desc = "luna build"
+luna = ["build"]
+
+[tasks.all]
+desc = "prepare, compile, tour: what `xmake` builds"
+depends = ["prepare", "compile", "tour"]
+
+[tasks.clean]
+desc = "Delete the tests' cache and logs (build/tests); `-- all` also build/ (not gen 0)"
+script = "scripts/tasks/clean.lua"

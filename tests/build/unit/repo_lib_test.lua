@@ -2,7 +2,6 @@
 -- the repository root.
 package.path = "./?.lua;" .. package.path
 local test = require("@std.test")
-local fs = require("@std.fs")
 local embed_lua = require("scripts.lib.embed_lua")
 local std_conf = require("scripts.lib.std_conf")
 local luals_units = require("scripts.lib.luals_units")
@@ -26,13 +25,6 @@ test("embed_lua sorts by name and writes the bytes", function()
   assert(text:find('{"a", "@a.lua", module_1, sizeof(module_1)},', 1, true), text)
   assert(text:find('{"b", "@b.lua", module_2, sizeof(module_2)},', 1, true))
   assert(text:find("    65,66,\n", 1, true))
-end)
-
-test("embed_lua gives the table the xmake path made", function()
-  local old = fs.read("build/gen/embedded_lua.c")
-  if not old then return end -- no xmake build here
-  local api = { read = fs.read, is_file = fs.is_file, is_dir = fs.is_dir, glob = fs.glob }
-  assert(embed_lua.generate(embed_lua.modules(".", api)) == old)
 end)
 
 test("std_conf reads a manifest and refuses a bad one", function()

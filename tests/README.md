@@ -1,12 +1,14 @@
 # Tests
 
 Every test runs luna with an **empty environment** (`env -i`, no `PATH`):
-it proves luna uses nothing from the host. `tests/run.sh` is the driver;
-`just` and `xmake smoke` call it.
+it proves luna uses nothing from the host. `tests/run.lua` is the driver (Lua,
+with its pure part in `tests/lib/suites.lua`); `luna task smoke`, `xmake smoke`
+and `just` call it.
 
 ```
 tests/
-├── run.sh            the driver: suites, selection, times, summary
+├── run.lua           the driver: suites, selection, times, summary
+├── lib/suites.lua    its selection and the changed-path map (unit-tested)
 ├── README.md         this file
 ├── compiler/         luna cc / c++ and the drop-in tools
 │   ├── smoke.sh        C, C++, assembly, multi-file, cross + qemu   → suite compiler
@@ -53,8 +55,9 @@ tests/
 Times are with a warm build cache (see below); the first run after
 rebuilding luna compiles the runtime and native modules once per target.
 
-Without `just`: `sh tests/run.sh [selection]` (`--list` shows the suites,
-`-n` prints what would run, `-v` streams the output).
+Without `just`: `luna task smoke -- [selection]` (or `luna run tests/run.lua
+[selection]`; `--list` shows the suites, `-n` prints what would run, `-v`
+streams the output).
 
 **Day to day:** `just std <module>` or `just file …` while working on a
 module; `just test-changed` before a commit; `just check` at checkpoints

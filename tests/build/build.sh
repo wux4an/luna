@@ -39,8 +39,10 @@ got: $got"
 else fail "app: compiles" "$log"; fi
 
 # --- arg, ..., os.exit and errors identical to luna run ------------------
-build tests/build/fixtures/parity/parity.lua -o "$out/parity" >/dev/null 2>&1
-run_out="$(env -i "$luna" run tests/build/fixtures/parity/parity.lua a "b c" 2>&1)"
+# (a copy outside the repository, whose root is a project: chunknames would be root-relative)
+mkdir -p "$out/psrc" && cp tests/build/fixtures/parity/parity.lua "$out/psrc/"
+build "$out/psrc/parity.lua" -o "$out/parity" >/dev/null 2>&1
+run_out="$(env -i "$luna" run "$out/psrc/parity.lua" a "b c" 2>&1)"
 bin_out="$(env -i "$out/parity" a "b c" 2>&1)"
 [ "$run_out" = "$bin_out" ] && pass "parity: arg and ..." || fail "parity: arg and ..." "run: $run_out
 bin: $bin_out"
@@ -54,7 +56,7 @@ env -i "$out/parity" exit >/dev/null 2>&1; code=$?
 
 # luna run prints the error with its code (internals/specs/luna-lint.md), a binary
 # plainly; the traceback is the same.
-run_err="$(env -i "$luna" run tests/build/fixtures/parity/parity.lua error 2>&1 >/dev/null)"
+run_err="$(env -i "$luna" run "$out/psrc/parity.lua" error 2>&1 >/dev/null)"
 bin_err="$(env -i "$out/parity" error 2>&1 >/dev/null)"
 env -i "$out/parity" error >/dev/null 2>&1; code=$?
 if [ "$code" -ne 0 ] && [ "$(printf '%s\n' "$run_err" | sed -n '/^stack traceback:/,$p')" = "$(printf '%s\n' "$bin_err" | sed -n '/stack traceback:/,$p')" ] \

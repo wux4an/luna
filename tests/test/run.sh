@@ -5,7 +5,12 @@ set -u
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 luna="${LUNA:-$root/luna}"
 cd "$root"
-f=tests/test/fixtures
+# A copy outside the repository: its root is a project, and `luna test` in a
+# fixture directory would run the repository's tests.
+fx="$(mktemp -d)"
+trap 'rm -rf "$fx"' EXIT
+cp -r tests/test/fixtures "$fx/fixtures"
+f="$fx/fixtures"
 fails=0
 
 pass() { echo "ok    $1"; }

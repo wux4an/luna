@@ -99,8 +99,11 @@ env -i LUNA_TRACE="$out/trace" "$out/app-bin" >/dev/null 2>&1
 # Chunknames are relative to the project root, or to the entry's directory
 # for a single file: the same error from any current directory.
 first_line() { printf '%s\n' "$1" | head -n 1; }
-a="$(env -i "$luna" run tests/build/fixtures/parity/parity.lua error 2>&1 >/dev/null)"
-b="$(cd / && env -i "$luna" run "$root/tests/build/fixtures/parity/parity.lua" error 2>&1 >/dev/null)"
+# (a copy outside the repository: its root has a Luna.toml, so the chunkname of
+# a file inside would be relative to it)
+mkdir -p "$out/parity" && cp tests/build/fixtures/parity/parity.lua "$out/parity/"
+a="$(cd "$out/parity" && env -i "$luna" run parity.lua error 2>&1 >/dev/null)"
+b="$(cd / && env -i "$luna" run "$out/parity/parity.lua" error 2>&1 >/dev/null)"
 [ "$(first_line "$a")" = "error[E0299]: boom" ] && echo "$a" | grep -q "^  --> parity.lua:3$" && [ "$a" = "$b" ] \
     && pass "luna run: single-file chunknames relative to the entry, from any directory" \
     || fail "luna run: single-file chunknames relative to the entry, from any directory" "$(printf '%s\n---\n%s' "$a" "$b")"
@@ -151,8 +154,9 @@ else fail "std.x alias: a missing module is still a require error" "$got"; fi
 # @std.test: live output, messages with file:line, deep eq, raises,
 # describe/each and errors outside a test. Tracebacks (errors of the test
 # itself) are checked apart: their frames are not part of the contract.
-f=tests/run/fixtures/std_fixture.lua
-n=std_fixture.lua # its chunkname: relative to its own directory
+mkdir -p "$out/std" && cp tests/run/fixtures/std_fixture.lua "$out/std/"
+f="$out/std/std_fixture.lua" # outside the repository: its chunkname is relative to its own directory
+n=std_fixture.lua
 got="$(env -i "$luna" run "$f" 2>&1)"; code=$?
 expected="$(cat <<EOF
   ✓ passes

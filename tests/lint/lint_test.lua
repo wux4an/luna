@@ -7,7 +7,14 @@ local test = require("@std.test")
 local codes = require("luna.cmd.diagnostics.codes")
 
 local LUNA = os.getenv("LUNA") or assert(require("@std.env").executable())
-local FIXTURES = assert(fs.absolute("tests/lint/fixtures"))
+-- A copy outside the repository: its root has a Luna.toml, which a fixture without
+-- one of its own would find (and its [lint] exclude names the fixtures).
+local TEMP = assert(fs.temp_dir({ prefix = "luna-lint-" }))
+for _, name in ipairs({ "fixtures", "codes", "fix" }) do
+  assert(fs.copy("tests/lint/" .. name, TEMP .. "/" .. name, { recursive = true }))
+end
+local FIXTURES = TEMP .. "/fixtures"
+test.after_all(function() fs.remove(TEMP, { recursive = true }) end)
 
 local function lint(dir, args)
   local cmd = { LUNA, "lint" }
@@ -107,7 +114,7 @@ end)
 -- tests/lint/codes/<code>.lua: luna's lint <code> fires exactly on the
 -- lines marked `--! <code>` (the others are cases it must leave alone).
 test("luna's own lints: each fires where marked, and only there", function()
-  local dir = assert(fs.absolute("tests/lint/codes"))
+  local dir = TEMP .. "/codes"
   -- (`-W doc`: luna doc's lints are allow by default.)
   local r = assert(process.run({ LUNA, "lint", "-W", "doc", "--format", "json", "." }, { cwd = dir, timeout = 120 }))
   local found = {}
@@ -138,7 +145,7 @@ test("luna's own lints: each fires where marked, and only there", function()
 end)
 
 test("a ---@diagnostic comment silences luna's lints by name, without unknown-diag-code", function()
-  local dir = assert(fs.absolute("tests/lint/codes"))
+  local dir = TEMP .. "/codes"
   local r = assert(process.run({ LUNA, "lint", "--format", "short", "L2053.lua" }, { cwd = dir, timeout = 120 }))
   test.ok(not r.stdout:find("L2053.lua:8:", 1, true), r.stdout)
   test.ok(not r.stdout:find("L7009", 1, true), r.stdout)
@@ -168,7 +175,7 @@ end)
 -- cases a fix must leave alone are there too); a second --fix finds
 -- nothing more to fix.
 test("--fix: each fixable lint's fixture becomes its .fixed.lua", function()
-  local src = assert(fs.absolute("tests/lint/fix"))
+  local src = TEMP .. "/fix"
   local dir = assert(fs.temp_dir())
   local names = {}
   for _, name in ipairs(assert(fs.list(src))) do

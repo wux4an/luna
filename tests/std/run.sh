@@ -1,7 +1,7 @@
 #!/bin/sh
 # Tests of the @std modules (tests/std/*_test.lua), with `luna test` and an
 # empty environment, then the same files as built binaries (binaries.sh).
-# Usage: sh tests/std/run.sh [module...]   (tests/run.sh runs it)
+# Usage: sh tests/std/run.sh [module...]   (tests/run.lua runs it)
 #   module   only the tests of @std.<module> (<module>_test.lua, <module>_*_test.lua)
 #   LUNA=<path> tests another luna; LUNA_TEST_TARGETS chooses the binaries' targets.
 set -u

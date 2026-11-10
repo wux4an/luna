@@ -7,7 +7,7 @@
 # fails on any ✗ line or when no ✓ line was printed. A file whose first
 # line is `-- binaries.sh: skip (<reason>)` only runs under `luna run`.
 #
-# Usage: sh tests/std/binaries.sh [module...]   (tests/run.sh runs it)
+# Usage: sh tests/std/binaries.sh [module...]   (tests/run.lua runs it)
 #   module               only tests/std/<module>_test.lua and <module>_*_test.lua
 #   LUNA=<path>          test another luna
 #   LUNA_TEST_TARGETS    the targets (default: linux/amd64 and every cross

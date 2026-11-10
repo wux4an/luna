@@ -451,7 +451,7 @@ set_menu({
   options = { { nil, "arch", "v", "aarch64", "Architecture (x86_64, aarch64, riscv64)." } },
 })
 
--- The tests: tests/run.sh, every suite unless a selection is given
+-- The tests: tests/run.lua, every suite unless a selection is given
 -- (`xmake smoke std:yaml build`; see tests/README.md).
 task("smoke")
 set_category("plugin")
@@ -459,11 +459,12 @@ on_run(function()
   import("core.base.option")
   os.cd(os.projectdir())
   local selection = option.get("selection")
-  os.execv("sh", table.join({ "tests/run.sh" }, selection and #selection > 0 and selection or { "all" }))
+  os.execv(path.join(os.projectdir(), "luna"),
+    table.join({ "run", "tests/run.lua" }, selection and #selection > 0 and selection or { "all" }))
 end)
 set_menu({
   usage = "xmake smoke [selection...]",
-  description = "Runs the tests (tests/run.sh): every suite, or the suites, suite:items or profile given.",
+  description = "Runs the tests (tests/run.lua): every suite, or the suites, suite:items or profile given.",
   options = {
     { nil, "selection", "vs", nil, "Suites (compiler tools run test watch build project std cross),",
       "suite:items (std:yaml,html) or a profile (quick, all)." } },
@@ -562,7 +563,7 @@ on_run(function()
   print("✅ fixed point: gen 2 == gen 3 byte for byte")
   -- gen 3 runs the quick profile: every suite but the cross binaries
   -- (the compiler suite already builds and runs cross programs).
-  os.execv("sh", { "tests/run.sh", "quick" }, { envs = { LUNA = path.absolute(gen3) } })
+  os.execv(path.absolute(gen3), { "run", "tests/run.lua", "quick" }, { envs = { LUNA = path.absolute(gen3) } })
 end)
 set_menu({
   usage = "xmake bootstrap",
