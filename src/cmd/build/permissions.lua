@@ -226,8 +226,8 @@ function permissions.new(request, where, record)
   local function ask(kind, value, api)
     local flag = permissions.hint(kind)
     local about = value and t('{script} requests {kind} access to "{target}".',
-        { script = request.script, kind = kind, target = value })
-      or t("{script} requests {kind} access.", { script = request.script, kind = kind })
+        { script = request.label or request.script, kind = kind, target = value })
+      or t("{script} requests {kind} access.", { script = request.label or request.script, kind = kind })
     io.stderr:write("┏ ⚠️  ", about, "\n",
       "┠─ ", t("Requested by `{api}` at {where}.", { api = api, where = where() }), "\n",
       kind == "run" and ("┠─ " .. t("The program runs with your rights, outside the sandbox.") .. "\n") or "",
@@ -269,11 +269,19 @@ function permissions.new(request, where, record)
     if record then record("perm", permissions.key(kind, value), decided[key] and "allowed" or "denied") end
     if decided[key] then return true end
     local flag, entry = permissions.hint(kind, named)
+    local prefix = request.label and (request.label .. ": ") or ""
+    local target = value and t(" to {target}", { target = named }) or ""
+    -- A dependency's request is granted by flags and prompts alone: the root's [build] allow is not its.
+    if request.dependency then
+      return nil, prefix .. t("{api} needs {kind} access{target} (E1102): pass {flag}",
+        { api = api, kind = kind, target = target, flag = flag })
+    end
     return nil,
+      prefix ..
       t('{api} needs {kind} access{target} (E1102): pass {flag}, or add "{entry}" to allow in [build] of Luna.toml', {
         api = api,
         kind = kind,
-        target = value and t(" to {target}", { target = named }) or "",
+        target = target,
         flag = flag,
         entry = entry,
       })

@@ -230,7 +230,7 @@ end
 ---@param project table the loaded Luna.toml
 ---@param options {target: {triple: string}, mode: string, flags?: table} `flags`: the permission flags of the command
 ---@return {results: string, out: string, modules: {name: string, file: string}[], files: string}? run nil without a script
-function script.run(project, options)
+local function run_one(project, options)
   local path, path_err, path_code = script.path(project)
   if path_err then ui.fail("build", path_err, path_code) end
   if not path then return nil end
@@ -268,6 +268,9 @@ function script.run(project, options)
     root = project.root,
     prefix = internal.prefix(),
     script = path:sub(#project.root + 2),
+    -- what a prompt calls the script: a dependency's is named
+    dependency = options.dependency and true or nil,
+    label = options.dependency and (options.dependency .. " (" .. path:sub(#project.root + 2) .. ")") or nil,
     out = out,
     cache = cache,
     results = dir .. "/results.lua",
@@ -279,7 +282,8 @@ function script.run(project, options)
     -- The command's variables are not in the request (a file in the cache):
     -- the child gets the ones it may need as its own environment.
     env = { SOURCE_DATE_EPOCH = epoch },
-    grants = require("luna.cmd.build.permissions").grants(project.build.allow, options.flags or {}),
+    grants = require("luna.cmd.build.permissions").grants(options.dependency and {} or project.build.allow,
+      options.flags or {}),
   }
   local current = script.current(results.load(request.results), {
     luna = request.luna,
@@ -293,8 +297,10 @@ function script.run(project, options)
   if current then
     local run = results.load(request.results)
     run.results = request.results
-    check_clashes(project, run)
-    editor_copy(project, run)
+    if not options.dependency then
+      check_clashes(project, run)
+      editor_copy(project, run)
+    end
     return run
   end
   local saved, save_err = results.save(dir .. "/request.lua", request, "600")
@@ -335,9 +341,22 @@ function script.run(project, options)
     ui.fail("build", shown(run.error.message, project, path), run.error.code)
   end
   run.results = request.results
-  check_clashes(project, run)
-  editor_copy(project, run)
+  if not options.dependency then
+    check_clashes(project, run)
+    editor_copy(project, run)
+  end
   return run
+end
+
+---Runs the build scripts of the project's dependencies, then the project's own, for a target and a
+---mode, and ends the command with the error of whichever fails.
+---@param project table the loaded Luna.toml
+---@param options {target: {triple: string}, mode: string, flags?: table, dependency?: string}
+---@return {results: string, out: string, modules: {name: string, file: string}[], files: string}? run nil without any script
+function script.run(project, options)
+  if options.dependency then return run_one(project, options) end
+  local own = run_one(project, options)
+  return require("luna.cmd.deps.scripts").merge(project, own, options, run_one)
 end
 
 return script
