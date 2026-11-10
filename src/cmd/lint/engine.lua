@@ -149,7 +149,7 @@ function engine.luals_options(opts, dir)
     local deps = require("luna.cmd.deps.project")
     pcall(deps.ensure, root, { offline = true })
     libraries = {}
-    for _, template in ipairs(deps.templates(root)) do
+    for _, template in ipairs(deps.templates(root, true)) do
       local dir = template:match("^(.*)/%?%.lua$")
       if dir and fs.is_dir(dir) then libraries[#libraries + 1] = dir end
     end
