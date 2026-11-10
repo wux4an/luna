@@ -16,6 +16,8 @@ Aquesta pàgina enumera cada comanda i cada opció de `luna`. Cada bloc és el t
 | `test` | Executa les proves escrites amb [`@std.test`]. |
 | `init` | Crea un projecte amb `Luna.toml`, `src/` i `tests/`. |
 | `task` | Executa les tasques de la taula `[tasks]` del projecte. |
+| `add` | Afegeix dependències: repositoris git. |
+| `tidy` | Ajusta `Luna.toml` i `Luna.lock` al codi. |
 | `lint` | Revisa el codi Lua per trobar errors i problemes d'estil. |
 | `fmt` | Formata el codi Lua a l'estil de luna. |
 | `lsp` | Serveix un editor amb LuaLS, els lints de luna i l'estil de luna. |
@@ -210,6 +212,53 @@ Examples:
 ```
 
 Sense noms, `luna task` llista les tasques. Amb noms, executa cada tasca després dels seus `depends`, una sola vegada, des de l'arrel del projecte. La primera tasca que falla atura l'execució, i `luna task` acaba amb el codi d'aquesta tasca, o amb `128` més el número del senyal quan un senyal la va matar. Els arguments després de `--` van a l'única tasca nomenada. Fora d'un projecte falla amb `E0607`. Vegeu [Executa les tasques d'un projecte](../guides/project-tasks.md).
+
+## `luna add`
+
+```text
+Add dependencies: git repositories
+
+Usage: luna add [options] <names...>
+
+Arguments:
+  names  the dependencies: <host>/<path>, with @version, @commit or @latest
+
+Options:
+  --offline   never use the network (an error for what must be fetched)
+  -h, --help  show this help
+
+Examples:
+  # the latest tag of a git repository
+  luna add github.com/rxi/json.lua
+  # a git repository, in the 1.x series
+  luna add github.com/ana/strings@v1.2
+  # a git repository at a commit
+  luna add github.com/ana/strings@4f1c0de
+```
+
+`luna add` anomena cada dependència (`<host>/<ruta>`, la ruta d'un repositori git), l'escriu a `[dependencies]`, la resol amb el que fixa `Luna.lock`, descarrega i comprova els fitxers pel seu hash, i escriu `Luna.lock` i `.luna/deps/`. Imprimeix `+` per a un paquet afegit, `~` per a un de canviat i `-` per a un de tret. Fora d'un projecte falla amb `E0607`. Vegeu [Fer servir biblioteques d'altres](../guides/dependencies.md).
+
+## `luna tidy`
+
+```text
+Make Luna.toml and Luna.lock true to the code
+
+Usage: luna tidy [options]
+
+Options:
+  --check     change nothing: list what would change, and exit 1 if anything
+              would
+  --offline   never use the network (an error for what must be fetched)
+  -h, --help  show this help
+
+Examples:
+  # add, remove and check what the code needs
+  luna tidy
+  # for CI: change nothing, fail if anything would change
+  luna tidy --check
+```
+
+`luna tidy` llegeix els mòduls que el projecte requereix, resol les dependències de `Luna.toml` que falten a `Luna.lock`, treu les dependències directes que res no requereix (i els paquets que res no assoleix), descarrega els fitxers que falten i comprova cada arbre fixat amb el seu hash (`E1203` si no coincideix). Un mòdul que cap dependència dona és `E1202`. `--check` no canvia ni descarrega res, llista el que canviaria i surt amb 1 si alguna cosa canviaria. Vegeu [Fer servir biblioteques d'altres](../guides/dependencies.md).
 
 ## `luna lint`
 

@@ -51,7 +51,8 @@ in [`tasks/roadmap.md`](tasks/roadmap.md).
 | `luna doc` (a static site on LuaLS's model: search, guides, sources, Markdown and `llms.txt`; the terminal; doctests in `luna test`, `--check`, `--fix`; the `doc` lints, `--annotate`; Topics, re-exports, inventories; `--serve`, `--coverage`; `luna --tour` serves luna's whole documentation, built by xmake into `lib/luna/docs/`) | ✅ done |
 | `luna task` (`[tasks]` in `Luna.toml`: `script`, `luna`, `depends`, `env`; several names, `--dry-run`, `-- args`; `luna init` writes `check`) | ✅ done |
 | `build.lua` (Cargo's `build.rs`: `@std.build` generates modules and files, compiles C with luna's compiler, runs tools, downloads sources checked by sha256, installs; a sandbox with Deno's permissions; reruns only when what it read changed; before `luna build`, `run` and `test`; `[build] entry = false`) | ✅ done |
-| `luna add`, `tidy`; templates | ❌ spec below |
+| `luna add`, `luna tidy`, `Luna.lock`, `[dependencies]` (git libraries Go style, a dependency's `build.lua` with C modules per target; run/test/build/lint/lsp/doc find them; `.luna/deps/`; `--offline`) | ✅ done |
+| Project templates | ❌ spec below |
 | `@std` round 4 base: `async` (tasks, groups, scopes, channels, select, threads; waits through pcall/coroutines; `time.sleep`, `process`, `fs.watch`, `tty`, signals wait through it) | ✅ done |
 | `@std` round 4: `net` (TCP, Unix streams and datagrams, UDP and multicast, DNS on core threads, IP/CIDR, interfaces), `url` (WHATWG URL Standard), `tls` (Mbed TLS 4.1 in crypto's core), `compress` (zlib, brotli, zstd) | ✅ done |
 | `@std` round 4: `http` (`.server`, `.client`, `.middleware`, `.acme`, `.jar`; HTTP/1.1 over llhttp, HTTP/2 over nghttp2, WebSocket, SSE, workers, ACME) | ✅ done |
@@ -124,6 +125,8 @@ src/cmd/                the command line, and nothing about it elsewhere (intern
   diagnostics/          the registry of codes (codes.lua, codes/<range>.lua), render (rustc's layout,
                         short, json), classify + report (a program's errors), index (internals/errors.md)
   task/                 luna task: task (the cli.command), plan (order from depends), runner (a child per task)
+  add/ tidy/ deps/      luna add, luna tidy and what they share (names, req, semver, resolve, lock, manifest, fetch, tree, git,
+                        modules, sources, apply, project (.luna/deps/), scripts, scan)
   lint/                 luna lint: levels, engine (LuaLS -> luna's codes), fix, middleware
   explain/              `luna --explain <code|name>` (a flag of luna, not a command)
   tour/                 `luna --tour` (a flag too): serves lib/luna/docs/; build.lua makes that site (run by xmake)
@@ -184,6 +187,8 @@ tests/std/              @std modules: *_test.lua run with `luna test`, and binar
                         by gzip, brotli and zstd (make.sh); sql_data/: migrations and
                         luals.sh (row types under lua-language-server, by hand)
 tests/build/            unit/*_test.lua (@std.test, run with `luna test`), build.sh (integration), fixtures/
+tests/deps/             dependencies: unit/ (pure parts, hosts.lua: the servers playing github.com), e2e/ (luna add,
+                        tidy, run, test, build as children)
 tests/lint/             error codes of luna run (errors_test), luna lint (lint_test, fixtures/), the middleware;
                         codes/<code>.lua marks where each of luna's lints fires (`--! <code>`),
                         fix/<code>.lua and its .fixed.lua (luna lint --fix)
@@ -440,7 +445,7 @@ the old code.
 | `luna --llms` | Prints a primer for AI agents on stdout: what luna is, projects, where and how to read the docs, `@std`'s conventions and its module list (done) |
 | `luna lsp` | Language server for editors: LuaLS with luna's lints, style and @std, templates too (done) |
 | `luna init [dir] [--name n] [--no-git]` | Create a project (done) |
-| `luna add <dep>`, `luna tidy` | Dependency management |
+| `luna add <name>[@version\|@commit\|@latest]…`, `luna tidy [--check]` | Dependencies: add, resolve, fetch, pin in `Luna.lock`; keep `Luna.toml`/`Luna.lock` true to the code (done; internals/specs/dependencies.md) |
 | `luna task [names…] [--dry-run] [-- args]` | Run the `[tasks]` of `Luna.toml`, each after its `depends`; no names lists them (done) |
 | `luna cc`, `luna c++` | C/C++ compiler (done) |
 | `luna ar`, `ranlib`, `objcopy`, `strip`, `nm`, `readelf` | LLVM's tools, same arguments (done); `luna --help` lists them apart, like `zig -h` |
@@ -551,8 +556,8 @@ build report are done (internals/specs/build-project.md).
 - Done (internals/specs/luna-task.md): `[tasks.<name>]` (`desc`, `script`,
   `luna`, `depends`, `env`) with `luna task`; `luna init` writes the `check`
   task (`fmt --check`, `lint`, `test`).
-- Still to do: `[dependencies]` + `Luna.lock` with `luna add`/`tidy`;
-  project templates (`npx create-…` style), with the ecosystem.
+- Done (internals/specs/dependencies.md): `[dependencies]` + `Luna.lock` with `luna add`/`tidy`.
+- Still to do: project templates (`npx create-…` style), with the ecosystem.
 - Tests: `tests/test_<name>.lua` or `*_test.lua`, using `@std.test`
   (`test()`, `describe()`, `each()`, `eq()` (deep), `neq()`, `ok()`,
   `fail()`, `raises()`; `skip`, `todo`, `only`, hooks, `snapshot`, `spy`,
@@ -1129,6 +1134,17 @@ build report are done (internals/specs/build-project.md).
   reaches the task's process group through @std.process, which then lets luna
   die by the same signal: `luna task` ends *by the signal* (shell: 130) with
   no failure message; a task killed while luna lives exits `128 + n` (E1007).
+- Dependencies (internals/specs/dependencies.md): one version per package; `Luna.lock` pins **trees**
+  (`h1:` dirhash), never archive bytes; luna runs no git, and fetching runs no program (dependencies are
+  git only). `LUNA_DEPS_TEST_HOSTS` (`host=base,…`, loopback `http://` bases only) points the
+  fetcher at the tests' local servers (tests/deps/unit/hosts.lua plays github.com;
+  `fetch.inject` in unit tests): tests never use the internet. `luna_runtime_use_root` (C) appends
+  `.luna/deps/path` to `package.path`, so run, test children, threads and build agree; `luna run <file>`
+  leaves the fast path when the file's project has a `Luna.lock` whose mirror luna did not seal. A fetched archive is extracted by @std.archive into a temporary
+  under `<cache>/deps/tmp` and renamed into `<cache>/deps/<tree>/`, read-only; `fetch.discard` makes a tree
+  writable to remove it. A dependency's `build.lua` (C modules included) runs
+  through `script.run`'s `dependency` option (prompts name it; the root's `[build] allow` grants it nothing).
+  Never write `.luna/deps` through a link; `luna add`, `tidy` and any fetch rewrite it from the lock.
 - `luna fmt` and `luna lint` without paths work on the project only:
   they need a `Luna.toml` here or above, and outside one they fail at
   once with E0904 and E0612, before LuaLS starts (`luna lint --list` and

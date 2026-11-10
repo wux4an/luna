@@ -17,6 +17,7 @@ Fiecare ghid răspunde la o singură întrebare. Găsește scopul pe care îl ai
 - [Documentează codul](document.md): scrie comentarii de documentare și generează site-ul.
 - [Configurează un proiect](config.md): setează intrarea, ieșirea, țintele și testele în `Luna.toml`.
 - [Rulează sarcinile unui proiect](project-tasks.md): dă nume lucrărilor în `Luna.toml` și rulează-le cu `luna task`.
+- [Folosește bibliotecile altora](dependencies.md): adaugă biblioteci git cu `luna add` și ține-le fidele cu `luna tidy`.
 
 ## Compilare
 

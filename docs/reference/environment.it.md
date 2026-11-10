@@ -14,6 +14,7 @@ Luna legge le variabili qui sotto. Nessuna è obbligatoria. Ogni riga indica i c
 | `LUNA_CACHE_DIR` | `luna build` e i comandi che eseguono LuaLS | La directory della cache. Ha la precedenza. |
 | `XDG_CACHE_HOME` | lo stesso | La base della cache: la cache è `$XDG_CACHE_HOME/luna`. Si usa quando `LUNA_CACHE_DIR` non è impostata. |
 | `HOME` | lo stesso | La base della cache: la cache è `$HOME/.cache/luna`. Si usa quando non sono impostate nessuna delle due precedenti. |
+| `LUNA_OFFLINE` | `luna add`, `tidy`, `run`, `test` e `build` | Non vuota né `0`: non usa mai la rete. Un file fissato che non è nella cache è l'errore `E1207`. |
 
 La cache conserva il runtime Lua compilato e i moduli @std compilati che `luna build` riutilizza. Conserva anche i file di cui LuaLS ha bisogno per `luna lint`, `luna fmt`, `luna doc` e `luna lsp`. Quando nessuna delle tre variabili è impostata, questi comandi si fermano con un messaggio che nomina `LUNA_CACHE_DIR` e `HOME`.
 

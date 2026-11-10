@@ -16,6 +16,8 @@ This page lists every command and flag of `luna`. Each block is the text that `l
 | `test` | Runs the tests written with [`@std.test`]. |
 | `init` | Creates a project with `Luna.toml`, `src/` and `tests/`. |
 | `task` | Runs the tasks of the project's `[tasks]` table. |
+| `add` | Adds dependencies: git repositories. |
+| `tidy` | Makes `Luna.toml` and `Luna.lock` true to the code. |
 | `lint` | Checks Lua code for bugs and style. |
 | `fmt` | Formats Lua code in luna's style. |
 | `lsp` | Serves an editor with LuaLS, luna's lints and luna's style. |
@@ -210,6 +212,53 @@ Examples:
 ```
 
 Without names, `luna task` lists the tasks. With names, it runs each task after its `depends`, once, from the project's root. The first task that fails stops the run, and `luna task` exits with that task's code, or with `128` plus the signal's number when a signal killed it. Arguments after `--` go to the one task named. Outside a project it fails with `E0607`. See [Run the jobs of a project](../guides/project-tasks.md).
+
+## `luna add`
+
+```text
+Add dependencies: git repositories
+
+Usage: luna add [options] <names...>
+
+Arguments:
+  names  the dependencies: <host>/<path>, with @version, @commit or @latest
+
+Options:
+  --offline   never use the network (an error for what must be fetched)
+  -h, --help  show this help
+
+Examples:
+  # the latest tag of a git repository
+  luna add github.com/rxi/json.lua
+  # a git repository, in the 1.x series
+  luna add github.com/ana/strings@v1.2
+  # a git repository at a commit
+  luna add github.com/ana/strings@4f1c0de
+```
+
+`luna add` names each dependency (`<host>/<path>`, the path of a git repository), writes it in `[dependencies]`, resolves it with what `Luna.lock` pins, fetches and hash-checks the files, and writes `Luna.lock` and `.luna/deps/`. It prints `+` for an added package, `~` for a changed one and `-` for a removed one. Outside a project it fails with `E0607`. See [Use libraries from others](../guides/dependencies.md).
+
+## `luna tidy`
+
+```text
+Make Luna.toml and Luna.lock true to the code
+
+Usage: luna tidy [options]
+
+Options:
+  --check     change nothing: list what would change, and exit 1 if anything
+              would
+  --offline   never use the network (an error for what must be fetched)
+  -h, --help  show this help
+
+Examples:
+  # add, remove and check what the code needs
+  luna tidy
+  # for CI: change nothing, fail if anything would change
+  luna tidy --check
+```
+
+`luna tidy` reads the modules the project requires, resolves the dependencies of `Luna.toml` that `Luna.lock` lacks, removes the direct dependencies that nothing requires (and the packages nothing reaches), fetches missing files and checks every pinned tree against its hash (`E1203` on a mismatch). A module that no dependency gives is `E1202`. `--check` changes and fetches nothing, lists what would change and exits with 1 if anything would. See [Use libraries from others](../guides/dependencies.md).
 
 ## `luna lint`
 

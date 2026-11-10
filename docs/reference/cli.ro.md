@@ -16,6 +16,8 @@ Această pagină listează fiecare comandă și fiecare opțiune a lui `luna`. F
 | `test` | Rulează testele scrise cu [`@std.test`]. |
 | `init` | Creează un proiect cu `Luna.toml`, `src/` și `tests/`. |
 | `task` | Rulează sarcinile din tabelul `[tasks]` al proiectului. |
+| `add` | Adaugă dependențe: depozite git. |
+| `tidy` | Aliniază `Luna.toml` și `Luna.lock` la cod. |
 | `lint` | Verifică codul Lua pentru erori și stil. |
 | `fmt` | Formatează codul Lua în stilul luna. |
 | `lsp` | Servește un editor cu LuaLS, lint-urile luna și stilul luna. |
@@ -210,6 +212,53 @@ Examples:
 ```
 
 Fără nume, `luna task` listează sarcinile. Cu nume, rulează fiecare sarcină după `depends` ale ei, o singură dată, din rădăcina proiectului. Prima sarcină care eșuează oprește rularea, iar `luna task` iese cu codul acelei sarcini, sau cu `128` plus numărul semnalului când a omorât-o un semnal. Argumentele de după `--` merg la singura sarcină numită. În afara unui proiect eșuează cu `E0607`. Vezi [Rulează sarcinile unui proiect](../guides/project-tasks.md).
+
+## `luna add`
+
+```text
+Add dependencies: git repositories
+
+Usage: luna add [options] <names...>
+
+Arguments:
+  names  the dependencies: <host>/<path>, with @version, @commit or @latest
+
+Options:
+  --offline   never use the network (an error for what must be fetched)
+  -h, --help  show this help
+
+Examples:
+  # the latest tag of a git repository
+  luna add github.com/rxi/json.lua
+  # a git repository, in the 1.x series
+  luna add github.com/ana/strings@v1.2
+  # a git repository at a commit
+  luna add github.com/ana/strings@4f1c0de
+```
+
+`luna add` numește fiecare dependență (`<gazdă>/<cale>`, calea unui depozit git), o scrie în `[dependencies]`, o rezolvă cu ce fixează `Luna.lock`, descarcă și verifică fișierele după hash și scrie `Luna.lock` și `.luna/deps/`. Afișează `+` pentru un pachet adăugat, `~` pentru unul schimbat și `-` pentru unul eliminat. În afara unui proiect eșuează cu `E0607`. Vezi [Folosește bibliotecile altora](../guides/dependencies.md).
+
+## `luna tidy`
+
+```text
+Make Luna.toml and Luna.lock true to the code
+
+Usage: luna tidy [options]
+
+Options:
+  --check     change nothing: list what would change, and exit 1 if anything
+              would
+  --offline   never use the network (an error for what must be fetched)
+  -h, --help  show this help
+
+Examples:
+  # add, remove and check what the code needs
+  luna tidy
+  # for CI: change nothing, fail if anything would change
+  luna tidy --check
+```
+
+`luna tidy` citește modulele pe care le cere proiectul, rezolvă dependențele din `Luna.toml` care lipsesc din `Luna.lock`, elimină dependențele directe pe care nimic nu le cere (și pachetele la care nu ajunge nimic), descarcă fișierele lipsă și verifică fiecare arbore fixat cu hash-ul lui (`E1203` dacă nu se potrivește). Un modul pe care nicio dependență nu îl oferă este `E1202`. `--check` nu schimbă și nu descarcă nimic, listează ce s-ar schimba și iese cu 1 dacă ceva s-ar schimba. Vezi [Folosește bibliotecile altora](../guides/dependencies.md).
 
 ## `luna lint`
 

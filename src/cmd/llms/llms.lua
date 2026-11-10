@@ -21,9 +21,10 @@ local HEAD = [==[
   the host (no gcc, no make).
 - `luna run` runs Lua; `luna build` turns a Lua program into a standalone static executable (linux/amd64,
   linux/arm64, linux/rv64); `luna test`, `luna lint`, `luna fmt`, `luna lsp` and `luna doc` are the rest of
-  the toolchain. `luna cc` / `luna c++` are a full C/C++ compiler.
+  the toolchain; `luna add` and `luna tidy` manage dependencies. `luna cc` / `luna c++` are a full C/C++
+  compiler.
 - It is NOT LuaJIT, Lua 5.2+ or 5.4: the language is exactly Lua 5.1 (see Gotchas). There is no package
-  manager yet: third-party Lua is copied into the project; the batteries are `@std`.
+  manager of its own to install: dependencies are named with `luna add` (below); the batteries are `@std`.
 - Output follows the locale (en, es, pt, fr, it, ro, ca). Set `LUNA_LANG=en` to get English.
 - Exit codes: 0 ok, 1 the command failed (a test failed, a lint was denied, a user error), 2 a usage error.
 
@@ -43,7 +44,7 @@ README.md  .gitignore  .editorconfig  .luarc.json
 (`entry` = "src/main.lua" or false for no Lua program, `output` = "dist", `optimize` = speed | size | debug,
 `targets` = ["linux/amd64"], `script` = "build.lua" or false, `allow` = permissions of the build script),
 `[test]` (`paths` = ["tests", "src"], `timeout` = 60 seconds, `jobs` = 0 meaning one per core), `[tasks.<name>]`
-(`desc`, `script` = a Lua file, `luna` = luna's own arguments, `depends` = tasks to run first, `env`), `[lint]`
+(`desc`, `script` = a Lua file, `luna` = luna's own arguments, `depends` = tasks to run first, `env`), `[dependencies]` (name = requirement, written by `luna add`), `[lint]`
 (`enabled`, `exclude`, `globals`, `levels`), `[fmt]` (any option of the formatter, `exclude`,
 `sort_requires`) and `[doc]`. Unknown tables and keys are errors. Reference: `guide.reference.toml.md`
 among the guides (see below).
@@ -74,6 +75,20 @@ a project `require("greet")` finds `src/greet.lua`: modules are found from the e
 | `luna cc`, `luna c++`, `luna ar`, `luna ranlib`, `luna objcopy`, `luna strip`, `luna nm`, `luna readelf` | the C/C++ compiler and LLVM's tools, with their usual arguments | no |
 
 `luna completion bash|zsh|fish` prints a shell completion script; `luna version` the version.
+
+## Dependencies
+
+- `luna add github.com/rxi/json.lua` (a git repository, Go style, no scheme; dependencies are git only).
+  `@version`, `@commit` and `@latest` follow a name. It writes `[dependencies]` in `Luna.toml`, pins exact files in `Luna.lock` (commit both) and
+  mirrors the modules into `.luna/deps/` (gitignored). `require("json")` then works in `luna run`, `test`,
+  `build`, `lint` and `lsp`.
+- `luna tidy` makes both files true to the code: it resolves what the lock lacks, removes dependencies nothing
+  requires and fetches missing files; `luna tidy --check` changes nothing and exits 1 if anything would.
+  A required module that no dependency gives is E1202: name its source with `luna add`; luna never guesses.
+- No git program, no network beyond HTTPS downloads; `--offline` or `LUNA_OFFLINE=1` forbids it (E1207).
+  A dependency's `build.lua` (C modules included) runs in the build sandbox when the project builds, runs or
+  tests, with `--allow-*` or `-A` for what it asks. Exit code 1 and an error code (E12xx, `luna --explain`)
+  say what failed.
 
 ## Reading the documentation (do this instead of guessing an API)
 

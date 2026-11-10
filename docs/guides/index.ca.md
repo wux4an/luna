@@ -17,6 +17,7 @@ Cada guia respon a una pregunta. Troba l'objectiu que tens i llegeix la seva gui
 - [Documenta el teu codi](document.md): escriu comentaris de documentació i compila el lloc.
 - [Configura un projecte](config.md): defineix l'entrada, la sortida, els objectius i les proves a `Luna.toml`.
 - [Executa les tasques d'un projecte](project-tasks.md): posa nom als treballs a `Luna.toml` i executa'ls amb `luna task`.
+- [Fer servir biblioteques d'altres](dependencies.md): afegeix biblioteques git amb `luna add` i mantén-los fidels amb `luna tidy`.
 
 ## Compilació
 

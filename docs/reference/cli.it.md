@@ -16,6 +16,8 @@ Questa pagina elenca ogni comando e ogni flag di `luna`. Ogni blocco è il testo
 | `test` | Esegue i test scritti con [`@std.test`]. |
 | `init` | Crea un progetto con `Luna.toml`, `src/` e `tests/`. |
 | `task` | Esegue i task della tabella `[tasks]` del progetto. |
+| `add` | Aggiunge dipendenze: repository git. |
+| `tidy` | Allinea `Luna.toml` e `Luna.lock` al codice. |
 | `lint` | Controlla il codice Lua: bug e stile. |
 | `fmt` | Formatta il codice Lua nello stile di luna. |
 | `lsp` | Serve un editor con LuaLS, i lint di luna e lo stile di luna. |
@@ -210,6 +212,53 @@ Examples:
 ```
 
 Senza nomi, `luna task` elenca i task. Con dei nomi, esegue ogni task dopo i suoi `depends`, una sola volta, dalla radice del progetto. Il primo task che fallisce ferma l'esecuzione, e `luna task` termina con il codice di quel task, o con `128` più il numero del segnale quando un segnale lo ha ucciso. Gli argomenti dopo `--` vanno all'unico task nominato. Fuori da un progetto fallisce con `E0607`. Vedi [Esegui i task di un progetto](../guides/project-tasks.md).
+
+## `luna add`
+
+```text
+Add dependencies: git repositories
+
+Usage: luna add [options] <names...>
+
+Arguments:
+  names  the dependencies: <host>/<path>, with @version, @commit or @latest
+
+Options:
+  --offline   never use the network (an error for what must be fetched)
+  -h, --help  show this help
+
+Examples:
+  # the latest tag of a git repository
+  luna add github.com/rxi/json.lua
+  # a git repository, in the 1.x series
+  luna add github.com/ana/strings@v1.2
+  # a git repository at a commit
+  luna add github.com/ana/strings@4f1c0de
+```
+
+`luna add` nomina ogni dipendenza (`<host>/<percorso>`, il percorso di un repository git), la scrive in `[dependencies]`, la risolve con ciò che fissa `Luna.lock`, scarica e controlla i file con il loro hash, e scrive `Luna.lock` e `.luna/deps/`. Stampa `+` per un pacchetto aggiunto, `~` per uno cambiato e `-` per uno tolto. Fuori da un progetto fallisce con `E0607`. Vedi [Usare le librerie di altri](../guides/dependencies.md).
+
+## `luna tidy`
+
+```text
+Make Luna.toml and Luna.lock true to the code
+
+Usage: luna tidy [options]
+
+Options:
+  --check     change nothing: list what would change, and exit 1 if anything
+              would
+  --offline   never use the network (an error for what must be fetched)
+  -h, --help  show this help
+
+Examples:
+  # add, remove and check what the code needs
+  luna tidy
+  # for CI: change nothing, fail if anything would change
+  luna tidy --check
+```
+
+`luna tidy` legge i moduli che il progetto richiede, risolve le dipendenze di `Luna.toml` che mancano in `Luna.lock`, toglie le dipendenze dirette che nulla richiede (e i pacchetti che nulla raggiunge), scarica i file mancanti e controlla ogni albero fissato con il suo hash (`E1203` se non coincide). Un modulo che nessuna dipendenza dà è `E1202`. `--check` non cambia né scarica nulla, elenca cosa cambierebbe ed esce con 1 se qualcosa cambierebbe. Vedi [Usare le librerie di altri](../guides/dependencies.md).
 
 ## `luna lint`
 

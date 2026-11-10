@@ -17,6 +17,7 @@ Ogni guida risponde a una sola domanda. Trova l'obiettivo che hai e leggi la sua
 - [Documentare il codice](document.md): scrivi i commenti di documentazione e costruisci il sito.
 - [Configurare un progetto](config.md): imposta il punto di ingresso, l'output, i target e i test in `Luna.toml`.
 - [Eseguire i task di un progetto](project-tasks.md): dai un nome ai lavori in `Luna.toml` ed eseguili con `luna task`.
+- [Usare le librerie di altri](dependencies.md): aggiungi librerie git con `luna add` e tienili fedeli con `luna tidy`.
 
 ## Compilazione
 

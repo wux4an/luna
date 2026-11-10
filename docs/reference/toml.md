@@ -37,6 +37,7 @@ The package is required. Its name is the name of the project and of the binary.
 | `name` | string | required | The package name: `[a-z][a-z0-9_-]*`, at most 64 characters. |
 | `version` | string | required | `MAJOR.MINOR.PATCH`, such as `0.1.0`, with an optional `-` or `+` suffix. |
 | `description` | string | none | A sentence about the project. |
+| `modules` | string | `"src"` | Where a library project's modules are, for the projects that depend on it. |
 
 ## `[build]`
 
@@ -89,6 +90,19 @@ luna = ["fmt", "--check"]
 - Every name in `depends` is a task, and no chain of `depends` leads back to its task.
 - A `script` path is relative to the project and follows the rules of the paths above. The file may be missing when `Luna.toml` loads: `luna task` checks it when the task is about to run.
 - Luna checks `[tasks]` every time it loads `Luna.toml`, whatever the command.
+
+## `[dependencies]`
+
+The libraries the project uses (see [Use libraries from others](../guides/dependencies.md)). A key is a dependency's name: `<host>/<path>`, the path of a git repository. A value is a requirement string, or a table with exactly one of `version` and `commit`. luna add writes this table, sorted, and keeps the comments on its lines; everything else in the file is left as it is. `Luna.lock` pins the exact files.
+
+```toml
+[dependencies]
+"github.com/rxi/json.lua" = "v0.1.2"
+"codeberg.org/ana/strings" = { commit = "4f1c0de2" }
+"github.com/kikito/inspect.lua" = "v3.1.3"
+```
+
+A git requirement `v1.2.0` means `>= 1.2.0, < 2.0.0` (`0.x`: below the next minor). A bad name is `E1201`, a bad value `E0603`.
 
 ## `[lint]`
 

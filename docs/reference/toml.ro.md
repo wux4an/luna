@@ -37,6 +37,7 @@ Pachetul este obligatoriu. Numele lui este numele proiectului și al binarului.
 | `name` | șir | obligatoriu | Numele pachetului: `[a-z][a-z0-9_-]*`, cel mult 64 de caractere. |
 | `version` | șir | obligatoriu | `MAJOR.MINOR.PATCH`, de exemplu `0.1.0`, cu un sufix opțional `-` sau `+`. |
 | `description` | șir | niciunul | O propoziție despre proiect. |
+| `modules` | șir | `"src"` | Unde sunt modulele unui proiect bibliotecă, pentru proiectele care depind de el. |
 
 ## `[build]`
 
@@ -89,6 +90,19 @@ luna = ["fmt", "--check"]
 - Fiecare nume din `depends` este o sarcină, iar niciun lanț de `depends` nu se întoarce la propria sarcină.
 - Calea din `script` este relativă la proiect și urmează regulile căilor de mai sus. Fișierul poate lipsi când se încarcă `Luna.toml`: `luna task` îl verifică când sarcina urmează să ruleze.
 - Luna verifică `[tasks]` de fiecare dată când încarcă `Luna.toml`, pentru orice comandă.
+
+## `[dependencies]`
+
+Bibliotecile pe care le folosește proiectul (vezi [Folosește bibliotecile altora](../guides/dependencies.md)). O cheie este numele unei dependențe: `<gazdă>/<cale>`, calea unui depozit git. O valoare este un șir de cerință sau un tabel cu exact una dintre `version` și `commit`. luna add scrie acest tabel, sortat, și păstrează comentariile de pe liniile lui; restul fișierului rămâne cum este. `Luna.lock` fixează fișierele exacte.
+
+```toml
+[dependencies]
+"github.com/rxi/json.lua" = "v0.1.2"
+"codeberg.org/ana/strings" = { commit = "4f1c0de2" }
+"github.com/kikito/inspect.lua" = "v3.1.3"
+```
+
+O cerință git `v1.2.0` înseamnă `>= 1.2.0, < 2.0.0` (`0.x`: sub următoarea minoră). Un nume greșit este `E1201`, o valoare greșită `E0603`.
 
 ## `[lint]`
 
