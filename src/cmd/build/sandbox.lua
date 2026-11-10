@@ -31,6 +31,10 @@ for _, name in ipairs({
   PURE[name] = true
 end
 
+-- The pure modules that are native with no Lua part: the only ones whose
+-- copy comes from the real `require`, by exactly this name.
+local NATIVE = { int64 = true, bit = true }
+
 -- Globals that do not exist for the script, and say why when it reaches for one.
 local DENIED = {
   "getfenv", "setfenv", "dofile", "loadfile", "module", "newproxy", "collectgarbage", "gcinfo", "debug", "package",
@@ -413,15 +417,30 @@ function sandbox.new(request, host, build)
         require = function(module)
           local inner = type(module) == "string" and module:match("^@?std%.(.+)$")
           if inner and pure_name(inner) then return copy_of(inner) end
-          return real_require(module)
+          -- Only what luna registered (the cores, the other @std modules a
+          -- module of luna's asks for): the real `require` also searches
+          -- the project's files, and is never given a name that is not
+          -- already loaded or preloaded.
+          if type(module) == "string" then
+            local registered = inner and "@std." .. inner or module
+            if package.loaded[registered] ~= nil or package.preload[registered] ~= nil then
+              return real_require(registered)
+            end
+          end
+          return not_available(tostring(module))
         end,
         tostring = show,
         print = say,
       }, { __index = _G }))
       value = chunk(full)
-    else
+    elseif NATIVE[std] then
       -- A native module without Lua (int64, bit): a copy of its table.
       value = copy(real_require(full))
+    else
+      -- Not a module of luna's: never looked for on disk (the real
+      -- `require` would run a project's own `@std/…/x.lua`).
+      copies[full] = nil
+      return not_available(full)
     end
     copies[full] = value
     return value
