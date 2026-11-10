@@ -182,14 +182,16 @@ function engine.run(opts)
     local info = absolute and fs.stat(absolute)
     if not info then return nil, t("cannot read {path}", { path = path }), "E0611" end
     local dir = info.type == "dir" and absolute or absolute:match("^(.*)/[^/]*$")
-    -- In a project the workspace is its root (luals.check's `root`):
-    -- modules are found from there, for src/, tests/ and lib/ alike.
-    if root and (dir == root or dir:sub(1, #root + 1) == root .. "/") then dir = root end
     -- luna's own @std (a source tree next to this luna): checked
     -- against its sources, not the installed copy of itself.
     local std = fs.realpath(require("luna.internal").prefix() .. "/src/std")
     local real = absolute and fs.realpath(absolute)
     local std_source = std and real and (real == std or real:sub(1, #std + 1) == std .. "/") and std or nil
+    -- In a project the workspace is its root (luals.check's `root`):
+    -- modules are found from there, for src/, tests/ and lib/ alike. Not
+    -- for @std's own sources, even in luna's own project: that tree is the
+    -- workspace of its check, not the whole repository.
+    if root and not std_source and (dir == root or dir:sub(1, #root + 1) == root .. "/") then dir = root end
     local check = engine.luals_options(opts, dir)
     check.std_source, check.closure, check.root, check.timeout = std_source, opts.closure, root, opts.timeout
     -- A module or a file of @std: the rest of its sources are the library
