@@ -670,4 +670,35 @@ tests/build/script/        fixtures and end-to-end tests (empty environment)
     file has run, so `--watch` does not accumulate them; `luna test` makes
     no `build.install` (its build is not in project mode), so nothing of
     the script is copied next to the programs.
-
+45. A name under a pure `@std` module is never looked for on disk. The
+    script's `require("@std.path.x")` passed `pure_name` (first component
+    only) and fell back to the real `require`, which searched `./?.lua` and
+    ran the project's own `@std/path/x.lua` with the real `io` and `os`. A
+    pure module is available only when it is an embedded `@std` module of
+    the list (`internal.embedded`) or `int64`/`bit` by exactly that name;
+    anything else is E1103. The copies' own `require` (the module's code,
+    not the script's) reaches only what luna registered (`package.loaded`
+    or `package.preload`): the real `require` is never given a name that
+    could be a file.
+46. A write does not go through a link at the end of the path. `canonical`
+    resolves the links that lead somewhere, so a link left in the resolved
+    path leads nowhere: opening it for writing creates its target, wherever
+    that is. `io.open` (write modes), `fs.write` and `fs.mkdir` check every
+    existing component under `build.out` with `lstat`
+    (`luna.cmd.lib.paths.link_below`) and refuse a link (E1103); `fs.remove`
+    takes a link away and is exempt. The child's own writes (`build.file`,
+    `build.module`) check the components below the run's directory the
+    same way. The window between the check and the write is open only to a
+    program the script was allowed to run.
+47. The binary's output directory is decision 31's. `[build] output` (and
+    below it) is checked with `link_in` before anything is built, and a
+    link there is E1112, as for `build.install`. A file given with `-o`
+    stays the user's choice (only the link at the file itself is replaced).
+48. `@std.fs.write`/`append` on a dangling link fail with `loop` (ELOOP)
+    instead of retrying for ever: after `O_CREAT|O_EXCL` found the name and
+    a plain open found nothing, `open_for_write` asks `lstat`; a link is
+    an error, a file removed in between is created again.
+49. `build.lua` itself is a read: it is read through `canonical` and
+    `read_check` like any file of the project, so a script that is a link
+    leading out of the root is E1102 (a granted `--allow-read` lets it
+    through), and its text cannot reach an error message.
