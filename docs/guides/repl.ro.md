@@ -133,6 +133,8 @@ luna -e 'print(...)' one two
 echo 'print("from a pipe")' | luna -
 ```
 
+`luna run -` face la fel și acceptă flagurile lui `luna run`.
+
 Amândouă rulează cum rulează `luna run` un fișier: aceleași module, aceleași coduri de ieșire, iar sarcinile din [`@std.async`] sunt așteptate la sfârșit. Nu rulează `build.lua`.
 
 ## Rulează cod într-o cutie

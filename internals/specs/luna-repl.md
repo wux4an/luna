@@ -28,6 +28,7 @@ luna repl                  the REPL
 luna                       the REPL too, when stdin and stdout are terminals (otherwise: the help, as today)
 luna -e <code> [args…]     run <code> as a chunk, then exit
 luna - [args…]             run the program read from stdin, then exit
+luna run - [args…]         the same as `luna -`
 ```
 
 - `-e` and `-` run like `luna run <file>`, with the same runtime, `arg`, exit codes, traceback and pump
@@ -422,3 +423,9 @@ tests/repl/                 unit tests (completeness, rewrite, history, names, s
     `t("…")` message with its six translations; the key names are not translated. No colour codes when colours are
     off (a pipe, `NO_COLOR`, `tty.colors` 0). A description too wide for the terminal's columns wraps under itself,
     aligned on the same column; a pipe has no width and never wraps.
+30. **`luna run -` is `luna -` (2026-12-05).** A file named `-` is never meant: `luna run -` reads the program from
+    stdin like `luna -` and `luna fmt -`. main.c takes it on the same fast path (`luna_cmd_run_inline`, the
+    arguments after `-` are the program's, `arg[0]` is `-`, the chunk is `=stdin`); the command line's `luna run`
+    (`src/cmd/run/run.lua`) hands it to `luna.cmd.inline` when flags came before the `-` (`luna run --no-lint -`),
+    which gives E1302 on a terminal and the project's dependencies as `luna -` does. `--watch` with it is a usage
+    error (there is nothing to watch: stdin is read once).

@@ -181,7 +181,7 @@ int main(int argc, const char **argv) {
     if (argc >= 3 && strcmp(argv[1], "run") == 0 && argv[2][0] != '-' && project_fast(argv[2]))
         return luna_cmd_run_script(argc - 2, argv + 2);
 
-    /* `luna -e <code> [args]` and `luna - [args]` (internals/specs/luna-repl.md): code without a file,
+    /* `luna -e <code> [args]`, `luna - [args]` and `luna run - [args]` (internals/specs/luna-repl.md): code without a file,
      * on the same fast path, as `luna run <file>`: arg[0] is the flag and the program's arguments follow
      * it. Without code, with a terminal as stdin, or in a project whose dependencies need the command
      * line (see project_fast), the command line deals with it. */
@@ -196,11 +196,18 @@ int main(int argc, const char **argv) {
             return status;
         }
     }
-    if (argc >= 2 && strcmp(argv[1], "-") == 0 && !isatty(0) && inline_fast()) {
+    /* `luna run - [args]` is `luna -`: the same program on standard input (the arguments after the
+     * `-` are the program's, whatever they look like). */
+    int stdin_at = 0;
+    if (argc >= 2 && strcmp(argv[1], "-") == 0)
+        stdin_at = 1;
+    else if (argc >= 3 && strcmp(argv[1], "run") == 0 && strcmp(argv[2], "-") == 0)
+        stdin_at = 2;
+    if (stdin_at && !isatty(0) && inline_fast()) {
         size_t size = 0;
         char *code = read_stdin(&size);
         if (code) {
-            int status = luna_cmd_run_inline("=stdin", code, size, 1, argc - 1, argv + 1);
+            int status = luna_cmd_run_inline("=stdin", code, size, 1, argc - stdin_at, argv + stdin_at);
             free(code);
             return status;
         }

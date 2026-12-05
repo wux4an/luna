@@ -133,6 +133,8 @@ luna -e 'print(...)' one two
 echo 'print("from a pipe")' | luna -
 ```
 
+`luna run -` does the same, and takes the flags of `luna run`.
+
 Both run as `luna run` runs a file: the same modules, the same exit codes, and tasks of [`@std.async`] are waited at the end. They do not run `build.lua`.
 
 ## Run code in a box

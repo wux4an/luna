@@ -15,6 +15,7 @@ return {
   ["--check and --fix need a project (a Luna.toml here or above)"] =
   "--check și --fix cer un proiect (un Luna.toml aici sau mai sus)",
   ["--clear needs --watch"] = "--clear cere --watch",
+  ["--watch cannot watch standard input"] = "--watch nu urmărește intrarea standard",
   ["--port needs --serve"] = "--port cere --serve",
   ["-o needs a single target ({n} given): with several, each binary is <name>-<os>-<arch>"] =
   "-o cere o singură țintă ({n} date): cu mai multe, fiecare binar e <name>-<os>-<arch>",
@@ -347,10 +348,12 @@ return {
   "ieșirea ar suprascrie intrarea ({path}); alegeți alta cu -o",
   ["the program's entry (default: the project's)"] = "intrarea programului (implicit: a proiectului)",
   ["the project's entry, restarted on changes"] = "intrarea proiectului, repornită la schimbări",
+  ["a program on standard input, as luna -"] = "un program pe intrarea standard, ca luna -",
   ["the project's site, in [doc] output (dist/doc)"] = "site-ul proiectului, în [doc] output (dist/doc)",
   ["the project, for two targets"] = "proiectul, pentru două ținte",
   ["the runtime"] = "runtime-ul",
-  ["the script (default: the project's entry)"] = "scriptul (implicit: intrarea proiectului)",
+  ["the script, or - for a program on standard input (default: the project's entry)"] =
+  "scriptul, sau - pentru un program pe intrarea standard (implicit: intrarea proiectului)",
   ["the script's arguments (in `arg` and `...`)"] = "argumentele scriptului (în `arg` și `...`)",
   ["the share of documented items, per module"] = "partea de elemente documentate, pe modul",
   ["the site has no page at {path}"] = "site-ul nu are pagină la {path}",

@@ -19,6 +19,8 @@ luna run --watch [--clear] [file] [-- args...]
   belongs to the program, as without `--watch`. Without a file, the
   project's entry (as `luna run`).
 - `--clear` clears the screen before each start.
+- `--watch` with `-` as the file (`luna run -`, the program on stdin, see luna-repl.md decision 30) is a usage
+  error: stdin is read once and there is nothing to restart.
 
 ## Behavior
 

@@ -61,7 +61,7 @@ in [`tasks/roadmap.md`](tasks/roadmap.md).
 | `@std` round 4: `sql` (an ORM over a driver contract: tables, chained queries, relations in batches, a pool with one writer, transactions, migrations inside the program, `sync`/`diff` with SQLite's rebuild, a CLI command, logs; row types for LuaLS) | ✅ done |
 | `@std.i18n` (catalogs, locale, CLDR plurals, `i18n.check`), @std.cli and luna in es, pt, fr, it, ro, ca (`LUNA_LANG`) | ✅ done |
 | `@std.sandbox` (Lua states with limits: instructions, timeout, interrupt, memory; values copied; `require` limited; tasks pumped from outside; the base of the REPL) | ✅ done |
-| `luna -e`, `luna -` (code without a file, the runtime of `luna run <file>`) | ✅ done |
+| `luna -e`, `luna -`, `luna run -` (code without a file, the runtime of `luna run <file>`) | ✅ done |
 | `luna repl` on a pipe (entries line by line, results as the terminal shows them, session locals, `_`, tasks waited, errors with their code; exit 0, or 1 when the last entry failed) | ✅ done |
 | `luna repl` on a terminal: its own line editor on `@std.tty` (colours as you type, brackets, several lines, Emacs keys, history by prefix and Ctrl-R, bracketed paste, resize, tasks run while typing, Ctrl-C stops an entry), history file (`$XDG_STATE_HOME/luna/history`) | ✅ done |
 | The REPL's completion (Tab: names, fields, `require` strings; a menu with kind and summary; signature hints; from luna doc's model, built in a child process), its commands (`:help :doc :load :reload :reset :clear :quit`), projects (`luna run`'s modules, deps mirror, `build.lua`), the plaque welcome with the moon's phase and the goodbye, `luna repl -q`, a second Ctrl-C that ends a call stuck in C (`@std.signal`'s `escalate`); docs/guides/repl.md | ✅ done |
@@ -448,7 +448,7 @@ the old code.
 
 | Command | Behavior |
 |---|---|
-| `luna run [--watch [--clear]] [file] [-- args]` | Run a script, or the project entry; `--watch` restarts it when a file it loaded changes (done) |
+| `luna run [--watch [--clear]] [file\|-] [-- args]` | Run a script, the program on stdin (`-`, as `luna -`), or the project entry; `--watch` restarts it when a file it loaded changes (done) |
 | `luna build [file] [-t os/arch]… [-O speed\|size\|debug] [-o out] [-q]` | Standalone static binaries, file or project mode (done for Linux; default `-O speed`) |
 | `luna test [paths…] [--filter p] [-j N] [--timeout S] [--watch [--clear]] [--update-snapshots] [--bench]` | Discover and run `@std.test` files, one process per file; `--watch` re-runs the affected ones; `--bench` runs the benchmarks (done) |
 | `luna doc [name] [-o dir] [--format md\|json] [--check\|--fix] [--annotate] [--coverage] [--serve [--port N]] [--private]` | Docs from LuaLS annotations: the project's site, one name in the terminal, `@std`'s modules (terminal only); examples are doctests (done) |

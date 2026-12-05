@@ -15,6 +15,7 @@ return {
   ["--check and --fix need a project (a Luna.toml here or above)"] =
   "--check i --fix necessiten un projecte (un Luna.toml aquí o a sobre)",
   ["--clear needs --watch"] = "--clear requereix --watch",
+  ["--watch cannot watch standard input"] = "--watch no vigila l'entrada estàndard",
   ["--port needs --serve"] = "--port necessita --serve",
   ["-o needs a single target ({n} given): with several, each binary is <name>-<os>-<arch>"] =
   "-o vol un sol objectiu ({n} donats): amb diversos, cada binari és <name>-<os>-<arch>",
@@ -346,10 +347,12 @@ return {
   "la sortida sobreescriuria l'entrada ({path}); trieu-ne una altra amb -o",
   ["the program's entry (default: the project's)"] = "l'entrada del programa (per defecte: la del projecte)",
   ["the project's entry, restarted on changes"] = "l'entrada del projecte, reiniciada en canviar",
+  ["a program on standard input, as luna -"] = "un programa a l'entrada estàndard, com luna -",
   ["the project's site, in [doc] output (dist/doc)"] = "el lloc del projecte, a [doc] output (dist/doc)",
   ["the project, for two targets"] = "el projecte, per a dos objectius",
   ["the runtime"] = "el runtime",
-  ["the script (default: the project's entry)"] = "el script (per defecte: l'entrada del projecte)",
+  ["the script, or - for a program on standard input (default: the project's entry)"] =
+  "el script, o - per a un programa a l'entrada estàndard (per defecte: l'entrada del projecte)",
   ["the script's arguments (in `arg` and `...`)"] = "els arguments del script (a `arg` i `...`)",
   ["the share of documented items, per module"] = "la part d'elements documentats, per mòdul",
   ["the site has no page at {path}"] = "el lloc no té cap pàgina a {path}",

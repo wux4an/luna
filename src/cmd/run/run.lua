@@ -83,6 +83,13 @@ return cli.command("run [file] [args]...", t("Run a Lua script, or the project's
     end
     local args = {}
     for j = i, #rest do args[#args + 1] = rest[j] end
+    -- `luna run -` is `luna -`: the program on standard input (main.c takes it on the fast path when it can).
+    if file == "-" then
+      if watch then
+        ctx:usage_error({ kind = "conflict" }, t("--watch cannot watch standard input"))
+      end
+      return require("luna.cmd.inline").run({ "-", unpack(args) })
+    end
     if watch then
       require("luna.cmd.run.watch")({
         file = file, args = args, clear = clear, lint = lint, permission_words = granted_words })
@@ -119,7 +126,8 @@ return cli.command("run [file] [args]...", t("Run a Lua script, or the project's
     for _, value in ipairs(args) do argv[#argv + 1] = value end
     return native.run_script(argv, { lint = lint, build = generated and generated.results })
   end):passthrough()
-  :arg("file", t("the script (default: the project's entry)"))
+  :arg("file", t("the script, or - for a program on standard input (default: the project's entry)"))
   :arg("args", t("the script's arguments (in `arg` and `...`)"))
   :example("luna run app.lua --port 8080", t("a script and its arguments"))
+  :example("echo 'print(1)' | luna run -", t("a program on standard input, as luna -"))
   :example("luna run --watch", t("the project's entry, restarted on changes"))

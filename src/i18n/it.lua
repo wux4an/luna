@@ -15,6 +15,7 @@ return {
   ["--check and --fix need a project (a Luna.toml here or above)"] =
   "--check e --fix richiedono un progetto (un Luna.toml qui o sopra)",
   ["--clear needs --watch"] = "--clear richiede --watch",
+  ["--watch cannot watch standard input"] = "--watch non segue lo standard input",
   ["--port needs --serve"] = "--port richiede --serve",
   ["-o needs a single target ({n} given): with several, each binary is <name>-<os>-<arch>"] =
   "-o vuole un solo target ({n} dati): con più target, ogni binario è <name>-<os>-<arch>",
@@ -348,10 +349,12 @@ return {
   "l'uscita sovrascriverebbe l'ingresso ({path}); scegline un'altra con -o",
   ["the program's entry (default: the project's)"] = "l'ingresso del programma (default: quello del progetto)",
   ["the project's entry, restarted on changes"] = "l'ingresso del progetto, riavviato ai cambi",
+  ["a program on standard input, as luna -"] = "un programma sullo standard input, come luna -",
   ["the project's site, in [doc] output (dist/doc)"] = "il sito del progetto, in [doc] output (dist/doc)",
   ["the project, for two targets"] = "il progetto, per due target",
   ["the runtime"] = "il runtime",
-  ["the script (default: the project's entry)"] = "lo script (default: l'ingresso del progetto)",
+  ["the script, or - for a program on standard input (default: the project's entry)"] =
+  "lo script, o - per un programma sullo standard input (default: l'ingresso del progetto)",
   ["the script's arguments (in `arg` and `...`)"] = "gli argomenti dello script (in `arg` e `...`)",
   ["the share of documented items, per module"] = "la quota di elementi documentati, per modulo",
   ["the site has no page at {path}"] = "il sito non ha pagine in {path}",
