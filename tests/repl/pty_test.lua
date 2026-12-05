@@ -467,6 +467,14 @@ test.describe("completion on a terminal", function()
 end)
 
 test.describe("the welcome and the goodbye on a terminal", function()
+  -- The editor is back: the cursor is after a prompt (what was typed meanwhile would meet a terminal not in raw mode).
+  local function at_prompt(s)
+    s:until_true(function(screen)
+      local row, column = screen:cursor()
+      return screen:row_text(row) == ">" and column == 2
+    end, "the prompt")
+  end
+
   local function plaque(opts)
     opts = opts or {}
     opts.plaque = true
@@ -535,6 +543,7 @@ test.describe("the welcome and the goodbye on a terminal", function()
     start(function(s)
       s:send("error('x')\r")
       s:expect_text("error[E0299]")
+      at_prompt(s)
       s:send("\4")
       s:expect_text("Houston, we had a problem. Safe travels, astronaut.")
     end)
@@ -543,6 +552,7 @@ test.describe("the welcome and the goodbye on a terminal", function()
       s:expect_text("error[E0299]")
       s:send("1\r")
       s:expect_row("1")
+      at_prompt(s)
       s:send("\4")
       s:expect_text("Mission complete.")
     end)
