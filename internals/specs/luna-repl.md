@@ -285,3 +285,10 @@ tests/repl/                 unit tests (completeness, rewrite, history, names, s
     that crossed as a table is shown with `fmt.inspect`.
 14. **E1302 points to the REPL (2026-12-05, R8).** The message of `luna -` on a terminal ends with
     `or run luna repl`, and the code's explanation says where the REPL is (`luna repl`, or `luna` alone).
+15. **The history file (2026-12-05, R9).** One line per entry; a line break inside an entry is `\n` and a
+    backslash `\\`; the file is created 0600 (its directories with the default mode) and each entry is one
+    `fs.append`, so concurrent REPLs interleave whole entries. The same entry twice in a row is kept once
+    (shells' `ignoredups`). Opening reads the last 1000 lines; a file that holds more than 1500 is
+    rewritten (atomically) with those, which can lose an append made in the same instant by another REPL.
+    A history that cannot be written warns once with W1301 (`luna.cmd.repl.loop.history`) and goes on in
+    memory. A pipe session has no history.

@@ -700,4 +700,6 @@ return {
   "Inicia el REPL: Lua que escrius, amb els resultats",
   ["interrupted"] =
   "interromput",
+  ["cannot write the history: this session's entries are lost ({error})"] =
+  "historial no escrit: les entrades d'aquesta sessió es perden ({error})",
 }

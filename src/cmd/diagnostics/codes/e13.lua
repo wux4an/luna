@@ -33,4 +33,22 @@ command line with `luna -e 'print(1 + 1)'`. To type Lua and see the results as y
 `luna repl` (or just `luna`, in a terminal).
 ]===],
   },
+  {
+    code = "W1301",
+    name = "repl-history-unwritable",
+    summary = "the REPL's history cannot be written: this session's entries are not kept",
+    explain = [===[
+The REPL keeps what you type in `$XDG_STATE_HOME/luna/history` (`~/.local/state/luna/history`), one entry
+at a time as you go. The file or its directory cannot be written (a read-only disk, a file that is
+in the way, a directory that belongs to somebody else), so this session's entries stay in memory and are
+lost when it ends. luna says so once and goes on.
+
+```lua
+-- shell: chmod -w ~/.local/state/luna && luna repl
+```
+
+Make the directory writable, or point `XDG_STATE_HOME` to one that is. The REPL never stops because of its
+history.
+]===],
+  },
 }

@@ -17,7 +17,7 @@
   - Verify: unit tests (pure)
 - [x] **R8: the REPL on a pipe** — repl.lua, agent.lua, show.lua: results, records as tables, `_`, errors, tasks waited, `luna repl`, bare `luna` on a terminal
   - Verify: pipe sessions end to end; tools.sh help list
-- [ ] **R9: history** — history.lua: XDG state, 0600, appends, 1000, leading space
+- [x] **R9: history** — history.lua: XDG state, 0600, appends, 1000, leading space
   - Verify: unit tests, two writers
 - [x] **R10: the editor** — editor.lua on @std.tty: keys, redraw with colours, brackets, multi-line, history (prefix, Ctrl-R), bracketed paste, Ctrl-C (clear / interrupt), resize, tasks run while typing
   - Verify: pty sessions (pty_helper.c)

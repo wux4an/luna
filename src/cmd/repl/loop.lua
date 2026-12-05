@@ -1,8 +1,10 @@
 -- The REPL's loops (internals/specs/luna-repl.md): entries from a pipe, line by line, and, on a terminal,
 -- from the line editor.
 local tty = require("@std.tty")
+local t = require("luna.cmd.lib.i18n")
 local ui = require("luna.cmd.lib.ui")
 local complete = require("luna.cmd.repl.complete")
+local history = require("luna.cmd.repl.history")
 local session = require("luna.cmd.repl.session")
 
 local loop = {}
@@ -38,6 +40,18 @@ function loop.pipe(box, input, prompts)
   if #buffer > 0 then status = box:submit(table.concat(buffer, "\n")) end
   box:pump()
   return status == "ok" and 0 or 1
+end
+
+---The history of this user: its file, and a warning (W1301, once) when it cannot be written.
+---@return table history
+function loop.history()
+  return history.open({
+    path = history.path(),
+    warn = function(message)
+      ui.warn(t("cannot write the history: this session's entries are lost ({error})", { error = message }),
+        "W1301")
+    end,
+  })
 end
 
 ---`luna repl`: the REPL. Returns the exit status.

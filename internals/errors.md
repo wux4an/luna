@@ -32,6 +32,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [Warnings: `luna fmt`](#w09-warnings-luna-fmt): 2
 - [W11](#w11-w11): 2
 - [W12](#w12-w12): 1
+- [W13](#w13-w13): 1
 
 ## E00 General (files, processes)
 
@@ -4407,3 +4408,21 @@ local json = require(name)
 
 Require by a literal name where you can, or remove the dependency yourself
 (`Luna.toml`, then `luna tidy`).
+
+## W13 
+
+### W1301 repl-history-unwritable
+
+*the REPL's history cannot be written: this session's entries are not kept*
+
+The REPL keeps what you type in `$XDG_STATE_HOME/luna/history` (`~/.local/state/luna/history`), one entry
+at a time as you go. The file or its directory cannot be written (a read-only disk, a file that is
+in the way, a directory that belongs to somebody else), so this session's entries stay in memory and are
+lost when it ends. luna says so once and goes on.
+
+```lua
+-- shell: chmod -w ~/.local/state/luna && luna repl
+```
+
+Make the directory writable, or point `XDG_STATE_HOME` to one that is. The REPL never stops because of its
+history.

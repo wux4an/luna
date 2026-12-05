@@ -706,4 +706,6 @@ return {
   "Avvia il REPL: Lua che scrivi, con i suoi risultati",
   ["interrupted"] =
   "interrotto",
+  ["cannot write the history: this session's entries are lost ({error})"] =
+  "cronologia non scritta: le voci di questa sessione si perdono ({error})",
 }

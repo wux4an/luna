@@ -702,4 +702,6 @@ return {
   "Inicia o REPL: Lua que você digita, com os resultados",
   ["interrupted"] =
   "interrompido",
+  ["cannot write the history: this session's entries are lost ({error})"] =
+  "histórico não escrito: as entradas desta sessão se perdem ({error})",
 }

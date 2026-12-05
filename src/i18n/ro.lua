@@ -700,4 +700,6 @@ return {
   "Pornește REPL-ul: Lua pe care îl scrieți, cu rezultatele",
   ["interrupted"] =
   "întrerupt",
+  ["cannot write the history: this session's entries are lost ({error})"] =
+  "istoric nescris: intrările acestei sesiuni se pierd ({error})",
 }

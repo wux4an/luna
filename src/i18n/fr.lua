@@ -709,4 +709,6 @@ return {
   "Lance le REPL : du Lua que vous tapez, avec ses résultats",
   ["interrupted"] =
   "interrompu",
+  ["cannot write the history: this session's entries are lost ({error})"] =
+  "historique non écrit : les entrées de cette session sont perdues ({error})",
 }
