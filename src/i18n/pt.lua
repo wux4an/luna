@@ -710,8 +710,6 @@ return {
   "busca",
   ["no match"] =
   "nenhum",
-  ["keys: arrows, Ctrl-A/E and Alt-B/F move; Ctrl-W/U/K cut, Ctrl-Y pastes\n      Alt-Enter adds a line; Ctrl-L clears the screen; Tab completes\n      Up/Down walk the history by what is typed; Ctrl-R searches it\n      Ctrl-C clears the input or stops what runs; Ctrl-D on an empty input quits"] =
-  "teclas: setas, Ctrl-A/E e Alt-B/F movem; Ctrl-W/U/K cortam, Ctrl-Y cola\n        Alt-Enter adiciona uma linha; Ctrl-L limpa a tela; Tab completa\n        Cima/Baixo percorrem o histórico pelo digitado; Ctrl-R o busca\n        Ctrl-C limpa a entrada ou para o que roda; Ctrl-D em vazio sai",
   ["{usage} needs an argument"] =
   "{usage} precisa de argumento",
   ["{name} is not loaded"] =
@@ -728,8 +726,6 @@ return {
   "(erro sem mensagem)",
   ["stop an entry after this many seconds (default: no limit)"] =
   "interrompe uma entrada após tantos segundos (padrão: sem limite)",
-  ["commands: :help  :doc <name>  :load <file>  :reload [module]\n          :reset  :clear  :quit"] =
-  "comandos: :help  :doc <nome>  :load <arquivo>  :reload [módulo]\n           :reset  :clear  :quit",
   ["July 20, 1969 A.D."] =
   "20 jul. 1969 d.C.",
   ["Here Men from the Planet Earth"] =
@@ -748,4 +744,42 @@ return {
   "Missão cumprida. Boa viagem, astronauta.",
   ["Houston, we had a problem. Safe travels, astronaut."] =
   "Houston, tivemos um problema. Boa viagem, astronauta.",
+  ["Keys"] =
+  "Teclas",
+  ["move along the line"] =
+  "mover na linha",
+  ["move by word"] =
+  "por palavra",
+  ["cut a word, to the start, to the end"] =
+  "corta palavra, ao início, ao fim",
+  ["paste what was cut"] =
+  "cola o que foi cortado",
+  ["add a line"] =
+  "linha nova",
+  ["complete"] =
+  "completa",
+  ["history that starts with what is typed"] =
+  "histórico que começa pelo digitado",
+  ["search the history"] =
+  "busca no histórico",
+  ["clear the screen"] =
+  "limpa a tela",
+  ["clear the input, stop what runs, or quit on an empty line"] =
+  "limpa a entrada, para o que roda, ou sai numa linha vazia",
+  ["quit on an empty line"] =
+  "sai com a linha vazia",
+  ["Commands"] =
+  "Comandos",
+  ["this help"] =
+  "esta ajuda",
+  ["the documentation of a name"] =
+  "a documentação de um nome",
+  ["run a file in the session"] =
+  "executa um arquivo na sessão",
+  ["forget a module, or every project module"] =
+  "esquece um módulo, ou todos os do projeto",
+  ["a new session"] =
+  "uma sessão nova",
+  ["quit"] =
+  "sai",
 }

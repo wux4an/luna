@@ -708,8 +708,6 @@ return {
   "caută",
   ["no match"] =
   "niciunul",
-  ["keys: arrows, Ctrl-A/E and Alt-B/F move; Ctrl-W/U/K cut, Ctrl-Y pastes\n      Alt-Enter adds a line; Ctrl-L clears the screen; Tab completes\n      Up/Down walk the history by what is typed; Ctrl-R searches it\n      Ctrl-C clears the input or stops what runs; Ctrl-D on an empty input quits"] =
-  "taste: săgeți, Ctrl-A/E și Alt-B/F mută; Ctrl-W/U/K taie, Ctrl-Y lipește\n        Alt-Enter adaugă o linie; Ctrl-L curăță ecranul; Tab completează\n        Sus/Jos parcurg istoricul după ce s-a scris; Ctrl-R îl caută\n        Ctrl-C șterge intrarea sau oprește ce rulează; Ctrl-D pe gol iese",
   ["{usage} needs an argument"] =
   "{usage} cere un argument",
   ["{name} is not loaded"] =
@@ -726,8 +724,6 @@ return {
   "(eroare fără mesaj)",
   ["stop an entry after this many seconds (default: no limit)"] =
   "oprește o intrare după atâtea secunde (implicit: fără limită)",
-  ["commands: :help  :doc <name>  :load <file>  :reload [module]\n          :reset  :clear  :quit"] =
-  "comenzi: :help  :doc <nume>  :load <fișier>  :reload [modul]\n         :reset  :clear  :quit",
   ["July 20, 1969 A.D."] =
   "20 iulie 1969 d.Hr.",
   ["Here Men from the Planet Earth"] =
@@ -746,4 +742,42 @@ return {
   "Misiune îndeplinită. Drum bun, astronaut.",
   ["Houston, we had a problem. Safe travels, astronaut."] =
   "Houston, am avut o problemă. Drum bun, astronaut.",
+  ["Keys"] =
+  "Taste",
+  ["move along the line"] =
+  "mută pe linie",
+  ["move by word"] =
+  "pe cuvânt",
+  ["cut a word, to the start, to the end"] =
+  "taie un cuvânt, până la început, la sfârșit",
+  ["paste what was cut"] =
+  "lipește ce s-a tăiat",
+  ["add a line"] =
+  "linie nouă",
+  ["complete"] =
+  "completare",
+  ["history that starts with what is typed"] =
+  "istoric care începe cu ce s-a scris",
+  ["search the history"] =
+  "caută în istoric",
+  ["clear the screen"] =
+  "curăță ecranul",
+  ["clear the input, stop what runs, or quit on an empty line"] =
+  "șterge intrarea, oprește ce rulează, sau iese pe o linie goală",
+  ["quit on an empty line"] =
+  "iese pe linie goală",
+  ["Commands"] =
+  "Comenzi",
+  ["this help"] =
+  "acest ajutor",
+  ["the documentation of a name"] =
+  "documentația unui nume",
+  ["run a file in the session"] =
+  "rulează un fișier în sesiune",
+  ["forget a module, or every project module"] =
+  "uită un modul, sau toate ale proiectului",
+  ["a new session"] =
+  "o sesiune nouă",
+  ["quit"] =
+  "iese",
 }

@@ -34,7 +34,7 @@ function: @std.fs.read(path)   Llegeix un fitxer sencer i en retorna el contingu
 - **Una llista de registres és una taula** quan cap al terminal.
 - **Un error es mostra com luna els mostra tots**, amb el seu codi i el traceback només del teu codi. La sessió continua.
 
-Ctrl-C esborra l'entrada. Mentre corre codi, l'atura i imprimeix `interrupted`; el que ha corregut abans es queda. El codi encallat dins d'una sola funció de C no arriba mai a un punt on luna el pugui aturar: prem Ctrl-C dues vegades en un segon i el REPL acaba.
+Ctrl-C esborra l'entrada; amb l'entrada buida, surt del REPL, com Ctrl-D. Mentre corre codi, l'atura i imprimeix `interrupted`; el que ha corregut abans es queda. El codi encallat dins d'una sola funció de C no arriba mai a un punt on luna el pugui aturar: prem Ctrl-C dues vegades en un segon i el REPL acaba.
 
 ## Tecles
 
@@ -46,6 +46,7 @@ Ctrl-C esborra l'entrada. Mentre corre codi, l'atura i imprimeix `interrupted`; 
 | `Ctrl-R` | cercar a l'historial |
 | `Tab` | completar un nom |
 | `Ctrl-L` | netejar la pantalla |
+| `Ctrl-C` | esborra l'entrada; amb l'entrada buida, surt |
 | `Ctrl-D` | sortir, amb l'entrada buida |
 
 L'historial es guarda a `$XDG_STATE_HOME/luna/history` (`~/.local/state/luna/history`), llegible només per tu. Una entrada que comença amb un espai no es guarda.

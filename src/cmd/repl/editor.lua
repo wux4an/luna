@@ -257,7 +257,7 @@ end
 local MOTION_KEYS = { up = true, down = true, ["ctrl+p"] = true, ["ctrl+n"] = true }
 
 ---Applies a key (a name of @std.tty: a character, `left`, `ctrl+a`, `alt+b`…). Returns what the loop must
----do: `"enter"` (the person asks to run the input), `"eof"` (Ctrl-D on an empty input), `"clear"` (the input
+---do: `"enter"` (the person asks to run the input), `"eof"` (Ctrl-D or Ctrl-C on an empty input), `"clear"` (the input
 ---was cleared), `"screen"` (Ctrl-L) or `"newline"` (a line was added); nil for the rest.
 ---@param key string
 ---@return string? action
@@ -302,6 +302,8 @@ function Editor:key(key)
   elseif key == "ctrl+y" then
     self:insert(self.kill)
   elseif key == "ctrl+c" then
+    -- On an empty input Ctrl-C ends the input, as Ctrl-D does; with text it clears the text.
+    if text == "" then return "eof" end
     self.text, self.pos = "", 1
     return "clear"
   elseif key == "ctrl+l" then
@@ -614,7 +616,7 @@ end
 
 ---Reads one entry on the terminal: raw mode, keys, redraws. `opts.session` is the REPL's session: the keys
 ---are waited for through its box, so its tasks run meanwhile, and what they print goes above the prompt.
----Returns the entry's text, or `nil` at the end of the input (Ctrl-D on an empty input).
+---Returns the entry's text, or `nil` at the end of the input (Ctrl-D or Ctrl-C on an empty input).
 ---@param opts {session: table, history: string[], out?: file*}
 ---@return string? text
 function editor.read(opts)

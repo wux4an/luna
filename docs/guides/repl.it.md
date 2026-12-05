@@ -34,7 +34,7 @@ function: @std.fs.read(path)   Legge un file intero e ne restituisce il contenut
 - **Un elenco di record è una tabella** quando sta nel terminale.
 - **Un errore è mostrato come luna mostra tutti gli errori**, con il suo codice e il traceback del solo tuo codice. La sessione continua.
 
-Ctrl-C cancella l'input. Mentre il codice gira, lo ferma e stampa `interrupted`; ciò che è girato prima resta. Il codice bloccato dentro una sola funzione C non arriva mai a un punto in cui luna possa fermarlo: premi Ctrl-C due volte in un secondo e il REPL termina.
+Ctrl-C cancella l'input; con l'input vuoto esce dal REPL, come Ctrl-D. Mentre il codice gira, lo ferma e stampa `interrupted`; ciò che è girato prima resta. Il codice bloccato dentro una sola funzione C non arriva mai a un punto in cui luna possa fermarlo: premi Ctrl-C due volte in un secondo e il REPL termina.
 
 ## Tasti
 
@@ -46,6 +46,7 @@ Ctrl-C cancella l'input. Mentre il codice gira, lo ferma e stampa `interrupted`;
 | `Ctrl-R` | cercare nella cronologia |
 | `Tab` | completare un nome |
 | `Ctrl-L` | pulire lo schermo |
+| `Ctrl-C` | cancella l'input; con l'input vuoto, esce |
 | `Ctrl-D` | uscire, con l'input vuoto |
 
 La cronologia è in `$XDG_STATE_HOME/luna/history` (`~/.local/state/luna/history`), leggibile solo da te. Un input che inizia con uno spazio non è conservato.

@@ -9,10 +9,10 @@ local test = require("@std.test")
 local LUNA = os.getenv("LUNA") or assert(env.executable())
 
 -- Runs `luna repl` with `input` on its stdin, in `cwd`, with an empty environment.
-local function repl(input, cwd, args)
+local function repl(input, cwd, args, lang)
   local cmd = { LUNA, "repl" }
   for _, a in ipairs(args or {}) do cmd[#cmd + 1] = a end
-  local vars = { LUNA_CACHE_DIR = os.getenv("LUNA_CACHE_DIR"), LUNA_LANG = "en" }
+  local vars = { LUNA_CACHE_DIR = os.getenv("LUNA_CACHE_DIR"), LUNA_LANG = lang or "en" }
   return assert(process.run(cmd, { cwd = cwd, env = vars, clear_env = true, stdin = input, timeout = 60 }))
 end
 
@@ -302,12 +302,64 @@ end)
 
 local TOML = '[package]\nname = "p"\nversion = "0.1.0"\n'
 
+-- The help's commands, as the layout lays them out: their keys are not translated, so their columns do not
+-- depend on the language. The description of a line starts after the key's column (padded to the widest key)
+-- and a gap of two spaces.
+local COMMAND_KEYS = { ":help", ":doc <name>", ":load <file>", ":reload [module]", ":reset", ":clear", ":quit" }
+
+-- The display column where a help line's description starts: the first run of two spaces after the key.
+local function description_column(line)
+  local before = line:match("^(  .-)  %S")
+  if not before then return nil end
+  return require("@std.tty").width(before) + 2
+end
+
+-- The lines under a heading of the help: `count` lines after it.
+local function help_lines(text, heading, count)
+  local lines = {}
+  for line in text:gmatch("([^\n]*)\n") do lines[#lines + 1] = line end
+  for i, line in ipairs(lines) do
+    if line == heading then
+      local section = {}
+      for j = i + 1, i + count do section[#section + 1] = lines[j] or "" end
+      return section
+    end
+  end
+  error("no heading " .. heading .. " in:\n" .. text)
+end
+
 test.describe("luna repl on a pipe: commands", function()
   test(":help lists the commands, without the keys", function()
     local r = session(":help\n")
     test.eq(r.code, 0)
     test.ok(r.stdout:find(":doc <name>", 1, true) and r.stdout:find(":reload [module]", 1, true), r.stdout)
     test.ok(not r.stdout:find("Ctrl-R", 1, true))
+  end)
+
+  test(":help has a heading and its descriptions in one column, with no colour codes", function()
+    local r = session(":help\n")
+    test.eq(r.code, 0)
+    test.ok(not r.stdout:find("\27[", 1, true), r.stdout)
+    local lines = help_lines(r.stdout, "Commands", #COMMAND_KEYS)
+    local columns = {}
+    for i, line in ipairs(lines) do
+      test.ok(line:sub(3, 2 + #COMMAND_KEYS[i]) == COMMAND_KEYS[i], line)
+      columns[i] = description_column(line)
+    end
+    -- The widest key is ":reload [module]" (16 columns): the descriptions start at 2 + 16 + 2.
+    test.eq(columns, { 20, 20, 20, 20, 20, 20, 20 }, r.stdout)
+  end)
+
+  test(":help in Spanish: the same columns", function()
+    with_dir({}, function(dir)
+      local r = repl(":help\n", dir, nil, "es")
+      test.eq(r.code, 0)
+      local columns = {}
+      for i, line in ipairs(help_lines(r.stdout, "Comandos", #COMMAND_KEYS)) do
+        columns[i] = description_column(line)
+      end
+      test.eq(columns, { 20, 20, 20, 20, 20, 20, 20 }, r.stdout)
+    end)
   end)
 
   test(":doc shows luna doc's page of a name of @std, and of a session's name for one", function()

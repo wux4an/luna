@@ -79,7 +79,8 @@ function: @std.fs.read(path)   reads a whole file
 - **Editing.** Emacs keys, as readline has them:
   - moving: arrows, Ctrl-A/E, Alt-B/F, Home and End;
   - deleting: Ctrl-W, Ctrl-U, Ctrl-K, Alt-D, Ctrl-Y (paste the last kill);
-  - Ctrl-L clears the screen, Ctrl-C clears the input, Ctrl-D on an empty input quits.
+  - Ctrl-L clears the screen. Ctrl-C clears the input when it has text, and quits on an empty input; Ctrl-D
+    quits on an empty input (decision 29). Both end the REPL as `:quit` does: the same goodbye, status 0.
   - Bracketed paste brings a multi-line paste in as one input.
   - Widths are those of @std.tty (`tty.width`): CJK and emoji keep the cursor in place.
 - **History.** Up and Down move through earlier entries that start with what is typed (the fish way);
@@ -138,13 +139,13 @@ Ctrl-C within 1 s, when the box does not stop (a C function that blocks), quits 
 
 | Command | Does |
 |---|---|
-| `:help` | The keys and the commands |
+| `:help` | The keys and the commands: two sections, `Keys` (terminal only) and `Commands`, each a bold heading and one item per line (decision 29) |
 | `:doc <name>` | luna doc's terminal page for a name: `@std.fs.read`, a project's `greet.hello`, a session value's documented name |
 | `:load <file>` | Runs a file in the session (its locals stay its own, its globals become the session's) |
 | `:reload [module]` | Forgets a module (`package.loaded`), or every module loaded from the project's files |
 | `:reset` | A new box: no globals, no locals, no modules |
 | `:clear` | Clears the screen |
-| `:quit` | Quits (Ctrl-D on an empty input too) |
+| `:quit` | Quits (Ctrl-D and Ctrl-C on an empty input too) |
 
 A command is recognised only at the start of an input. A line such as `:x()` is not Lua at the top
 level either way.
@@ -329,7 +330,7 @@ tests/repl/                 unit tests (completeness, rewrite, history, names, s
     terminal, so Ctrl-C is a SIGINT; its handler calls `box:interrupt()` and, when it runs again within a second, ends
     the REPL with 130. Handlers run on the box's ticks, so a call stuck inside one C function never reaches
     them: the REPL cannot end that one either (a limit of Lua without a thread), and that remains for Ctrl-\.
-    On the editor's prompt Ctrl-C is a key: it clears the input.
+    On the editor's prompt Ctrl-C is a key: it clears the input, or quits on an empty one (decision 29).
 20. **`:quit`, `:help`, `:clear` (2026-12-05, R10).** The banner promises `:help`, so these three exist on the terminal
     (`luna.cmd.repl.loop`); the others of the spec's table (`:doc`, `:load`, `:reload`, `:reset`) are R12.
 21. **`luna repl` skips the command line (2026-12-05, R10).** `src/cmd/cmd.lua` looks at `arg` before it requires the
@@ -412,3 +413,12 @@ tests/repl/                 unit tests (completeness, rewrite, history, names, s
       kept in the session and not written, and such a line in the file is skipped; the file is read from its end
       (a window of 256 KiB, four times larger until it holds 1.5 times the limit in lines, 32 MiB at most), and
       a file longer than that window is written again with the entries that are kept.
+29. **Ctrl-C on an empty input, and the help's layout (2026-12-05).** Ctrl-C on an empty input ends the REPL exactly as
+    Ctrl-D does: `Editor:key` returns `"eof"` for it, the loop ends, the goodbye is the one of the last entry and the
+    status is 0. With text Ctrl-C clears the input as before; while code runs it interrupts the code (decision 19).
+    `:help` prints two sections. `Keys` (terminal only) and `Commands` each start with a heading in bold; then one
+    item per line: the key (or command) in the accent colour of the banner, padded to the widest key of its section
+    (measured with `tty.width`), a gap of two columns, the description in plain text. Every description is a
+    `t("…")` message with its six translations; the key names are not translated. No colour codes when colours are
+    off (a pipe, `NO_COLOR`, `tty.colors` 0). A description too wide for the terminal's columns wraps under itself,
+    aligned on the same column; a pipe has no width and never wraps.

@@ -124,12 +124,69 @@ test.describe("luna repl on a terminal", function()
     end)
   end)
 
-  test(":help lists the keys and the commands", function()
+  -- The help's keys and commands in two columns: the description of every line starts in the same column.
+  local KEY_COLUMN = 24 -- 2 + the widest key of the keys ("Ctrl-W Ctrl-U Ctrl-K", 20) + a gap of 2
+  local COMMAND_COLUMN = 20 -- 2 + the widest command (":reload [module]", 16) + 2
+
+  local function description_column(line)
+    local before = line:match("^(  .-)  %S")
+    if not before then return nil end
+    return require("@std.tty").width(before) + 2
+  end
+
+  -- The lines under a heading of the screen: `count` rows after it.
+  local function section(screen, heading, count)
+    local rows = screen:rows_text()
+    for i, line in ipairs(rows) do
+      if line == heading then
+        local lines = {}
+        for j = i + 1, i + count do lines[#lines + 1] = rows[j] or "" end
+        return lines
+      end
+    end
+    error(("no heading %q; the screen is:\n%s"):format(heading, screen:dump()), 2)
+  end
+
+  local function help_columns(s, keys_heading, commands_heading)
+    s:send(":help\r")
+    s:expect_row(keys_heading)
+    s:expect_row(commands_heading)
+    s:expect_row("> ")
+    local screen = s.screen
+    local keys = section(screen, keys_heading, 11)
+    local commands = section(screen, commands_heading, 7)
+    local keys_columns, command_columns = {}, {}
+    for i, line in ipairs(keys) do keys_columns[i] = description_column(line) or "none" end
+    for i, line in ipairs(commands) do command_columns[i] = description_column(line) or "none" end
+    test.eq(keys_columns, { KEY_COLUMN, KEY_COLUMN, KEY_COLUMN, KEY_COLUMN, KEY_COLUMN, KEY_COLUMN, KEY_COLUMN,
+      KEY_COLUMN, KEY_COLUMN, KEY_COLUMN, KEY_COLUMN }, table.concat(screen:rows_text(), "\n"))
+    test.eq(command_columns, { COMMAND_COLUMN, COMMAND_COLUMN, COMMAND_COLUMN, COMMAND_COLUMN, COMMAND_COLUMN,
+      COMMAND_COLUMN, COMMAND_COLUMN }, table.concat(screen:rows_text(), "\n"))
+    return keys, commands
+  end
+
+  test(":help shows two sections, the keys and the commands, in aligned columns", function()
+    start(function(s)
+      local keys, commands = help_columns(s, "Keys", "Commands")
+      test.ok(keys[1]:find("move along the line", 1, true), keys[1])
+      test.ok(keys[8]:find("Ctrl-R", 1, true) and keys[8]:find("search the history", 1, true), keys[8])
+      test.ok(commands[1]:find(":help", 1, true) and commands[1]:find("this help", 1, true), commands[1])
+    end, { rows = 40 })
+  end)
+
+  test(":help is in Spanish, with the same columns", function()
+    start(function(s)
+      help_columns(s, "Teclas", "Comandos")
+    end, { rows = 40, vars = { LUNA_LANG = "es" } })
+  end)
+
+  test(":help wraps a description that a narrow terminal cannot hold, under its own column", function()
     start(function(s)
       s:send(":help\r")
-      s:expect_text("Ctrl-R searches it")
-      s:expect_text(":reset  :clear  :quit")
-    end)
+      -- 60 columns less the 24 of the keys leave 36 for a description: "or" still fits on the first line.
+      s:expect_row("  Ctrl-C" .. (" "):rep(16) .. "clear the input, stop what runs, or")
+      s:expect_row((" "):rep(KEY_COLUMN) .. "quit on an empty line")
+    end, { cols = 60, rows = 40 })
   end)
 
   test("Ctrl-C clears the input and goes on", function()
@@ -138,6 +195,27 @@ test.describe("luna repl on a terminal", function()
       s:expect_at(2, "> ")
       s:send("1 + 1\r")
       s:expect_row("2")
+    end)
+  end)
+
+  test("Ctrl-C with text clears it, the REPL goes on, and Ctrl-C on the empty input quits", function()
+    start(function(s)
+      s:send("abc\3")
+      s:expect_at(2, "> ")
+      s:send("1 + 1\r")
+      s:expect_row("2")
+      s:expect_cursor(4, 2)
+      s:send("\3") -- empty now: the REPL ends
+      s:expect_text("Mission complete. Safe travels, astronaut.")
+      test.eq(s:finish(), 0)
+    end)
+  end)
+
+  test("Ctrl-C on an empty input quits with 0 and says goodbye, as Ctrl-D does", function()
+    start(function(s)
+      s:send("\3")
+      s:expect_text("Mission complete. Safe travels, astronaut.")
+      test.eq(s:finish(), 0)
     end)
   end)
 

@@ -34,7 +34,7 @@ function: @std.fs.read(path)   Reads a whole file and returns its contents as by
 - **A list of records is a table** when it fits the terminal.
 - **An error is shown as luna shows every error**, with its code and the traceback of your code only. The session goes on.
 
-Ctrl-C clears the input. While code runs, it stops the code and prints `interrupted`; whatever ran before stays. Code stuck inside one C function never reaches a place where luna can stop it: press Ctrl-C twice within a second and the REPL ends.
+Ctrl-C clears the input; on an empty input it quits the REPL, as Ctrl-D does. While code runs, it stops the code and prints `interrupted`; whatever ran before stays. Code stuck inside one C function never reaches a place where luna can stop it: press Ctrl-C twice within a second and the REPL ends.
 
 ## Keys
 
@@ -46,6 +46,7 @@ Ctrl-C clears the input. While code runs, it stops the code and prints `interrup
 | `Ctrl-R` | search the history |
 | `Tab` | complete a name |
 | `Ctrl-L` | clear the screen |
+| `Ctrl-C` | clear the input; on an empty input, quit |
 | `Ctrl-D` | quit, on an empty input |
 
 The history is kept in `$XDG_STATE_HOME/luna/history` (`~/.local/state/luna/history`), readable by you alone. An input that starts with a space is not kept.

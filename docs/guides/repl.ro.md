@@ -34,7 +34,7 @@ function: @std.fs.read(path)   Citește un fișier întreg și îi întoarce con
 - **O listă de înregistrări este un tabel** când încape în terminal.
 - **O eroare e arătată cum arată luna toate erorile**, cu codul ei și traceback-ul codului tău doar. Sesiunea merge mai departe.
 
-Ctrl-C șterge intrarea. Cât timp rulează cod, îl oprește și afișează `interrupted`; ce a rulat înainte rămâne. Codul blocat într-o singură funcție C nu ajunge niciodată într-un loc unde luna îl poate opri: apasă Ctrl-C de două ori într-o secundă și REPL-ul se termină.
+Ctrl-C șterge intrarea; cu intrarea goală, iese din REPL, ca Ctrl-D. Cât timp rulează cod, îl oprește și afișează `interrupted`; ce a rulat înainte rămâne. Codul blocat într-o singură funcție C nu ajunge niciodată într-un loc unde luna îl poate opri: apasă Ctrl-C de două ori într-o secundă și REPL-ul se termină.
 
 ## Taste
 
@@ -46,6 +46,7 @@ Ctrl-C șterge intrarea. Cât timp rulează cod, îl oprește și afișează `in
 | `Ctrl-R` | caută în istoric |
 | `Tab` | completează un nume |
 | `Ctrl-L` | curăță ecranul |
+| `Ctrl-C` | șterge intrarea; cu intrarea goală, iese |
 | `Ctrl-D` | iese, cu intrarea goală |
 
 Istoricul se păstrează în `$XDG_STATE_HOME/luna/history` (`~/.local/state/luna/history`), citibil doar de tine. O intrare care începe cu un spațiu nu se păstrează.

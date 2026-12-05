@@ -229,6 +229,17 @@ test.describe("lines", function()
     test.eq(ed:key("ctrl+c"), "clear")
     test.eq({ ed.text, ed.pos }, { "", 1 })
   end)
+
+  test("ctrl+c on an empty input ends it, as ctrl+d does", function()
+    test.eq(editor.new():key("ctrl+c"), "eof")
+    test.eq(editor.new():key("ctrl+d"), "eof")
+  end)
+
+  test("ctrl+c on a multi-line input clears it", function()
+    local ed = with("a\nb")
+    test.eq(ed:key("ctrl+c"), "clear")
+    test.eq(ed.text, "")
+  end)
 end)
 
 local function row_text(row)

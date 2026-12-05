@@ -34,7 +34,7 @@ function: @std.fs.read(path)   Lit un fichier entier et renvoie son contenu en o
 - **Une liste d'enregistrements est un tableau** quand elle tient dans le terminal.
 - **Une erreur s'affiche comme luna affiche toutes les erreurs**, avec son code et la trace de votre code seulement. La session continue.
 
-Ctrl-C efface la saisie. Pendant qu'un code s'exécute, il l'arrête et affiche `interrupted` ; ce qui s'est exécuté avant reste. Un code bloqué dans une seule fonction C n'atteint jamais un point où luna peut l'arrêter : appuyez deux fois sur Ctrl-C en une seconde et le REPL se termine.
+Ctrl-C efface la saisie ; sur une saisie vide, il quitte le REPL, comme Ctrl-D. Pendant qu'un code s'exécute, il l'arrête et affiche `interrupted` ; ce qui s'est exécuté avant reste. Un code bloqué dans une seule fonction C n'atteint jamais un point où luna peut l'arrêter : appuyez deux fois sur Ctrl-C en une seconde et le REPL se termine.
 
 ## Touches
 
@@ -46,6 +46,7 @@ Ctrl-C efface la saisie. Pendant qu'un code s'exécute, il l'arrête et affiche 
 | `Ctrl-R` | chercher dans l'historique |
 | `Tab` | compléter un nom |
 | `Ctrl-L` | effacer l'écran |
+| `Ctrl-C` | efface la saisie ; sur une saisie vide, quitte |
 | `Ctrl-D` | quitter, sur une saisie vide |
 
 L'historique est gardé dans `$XDG_STATE_HOME/luna/history` (`~/.local/state/luna/history`), lisible par vous seul. Une saisie qui commence par une espace n'est pas gardée.

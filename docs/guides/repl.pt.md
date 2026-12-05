@@ -34,7 +34,7 @@ function: @std.fs.read(path)   Lê um arquivo inteiro e devolve seu conteúdo co
 - **Uma lista de registros é uma tabela** quando cabe no terminal.
 - **Um erro é mostrado como luna mostra todos**, com seu código e o traceback só do seu código. A sessão continua.
 
-Ctrl-C limpa a entrada. Enquanto o código roda, ele o interrompe e imprime `interrupted`; o que rodou antes permanece. Código preso dentro de uma função de C nunca chega a um ponto em que luna possa pará-lo: pressione Ctrl-C duas vezes em um segundo e o REPL termina.
+Ctrl-C limpa a entrada; com a entrada vazia, sai do REPL, como Ctrl-D. Enquanto o código roda, ele o interrompe e imprime `interrupted`; o que rodou antes permanece. Código preso dentro de uma função de C nunca chega a um ponto em que luna possa pará-lo: pressione Ctrl-C duas vezes em um segundo e o REPL termina.
 
 ## Teclas
 
@@ -46,6 +46,7 @@ Ctrl-C limpa a entrada. Enquanto o código roda, ele o interrompe e imprime `int
 | `Ctrl-R` | buscar no histórico |
 | `Tab` | completar um nome |
 | `Ctrl-L` | limpar a tela |
+| `Ctrl-C` | limpa a entrada; com a entrada vazia, sai |
 | `Ctrl-D` | sair, com a entrada vazia |
 
 O histórico fica em `$XDG_STATE_HOME/luna/history` (`~/.local/state/luna/history`), legível só por você. Uma entrada que começa com um espaço não é guardada.

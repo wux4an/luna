@@ -708,8 +708,6 @@ return {
   "cerca",
   ["no match"] =
   "cap",
-  ["keys: arrows, Ctrl-A/E and Alt-B/F move; Ctrl-W/U/K cut, Ctrl-Y pastes\n      Alt-Enter adds a line; Ctrl-L clears the screen; Tab completes\n      Up/Down walk the history by what is typed; Ctrl-R searches it\n      Ctrl-C clears the input or stops what runs; Ctrl-D on an empty input quits"] =
-  "tecles: fletxes, Ctrl-A/E i Alt-B/F mouen; Ctrl-W/U/K tallen, Ctrl-Y enganxa\n        Alt-Enter afegeix una línia; Ctrl-L neteja la pantalla; Tab completa\n        Amunt/Avall recorren l'historial pel que s'ha escrit; Ctrl-R el cerca\n        Ctrl-C esborra l'entrada o atura el que corre; Ctrl-D en buit surt",
   ["{usage} needs an argument"] =
   "{usage} necessita un argument",
   ["{name} is not loaded"] =
@@ -726,8 +724,6 @@ return {
   "(error sense missatge)",
   ["stop an entry after this many seconds (default: no limit)"] =
   "atura una entrada després d'aquests segons (per defecte: sense límit)",
-  ["commands: :help  :doc <name>  :load <file>  :reload [module]\n          :reset  :clear  :quit"] =
-  "comandes: :help  :doc <nom>  :load <fitxer>  :reload [mòdul]\n          :reset  :clear  :quit",
   ["July 20, 1969 A.D."] =
   "20 jul. 1969 d. C.",
   ["Here Men from the Planet Earth"] =
@@ -746,4 +742,42 @@ return {
   "Missió complerta. Bon viatge, astronauta.",
   ["Houston, we had a problem. Safe travels, astronaut."] =
   "Houston, hem tingut un problema. Bon viatge, astronauta.",
+  ["Keys"] =
+  "Tecles",
+  ["move along the line"] =
+  "mou per la línia",
+  ["move by word"] =
+  "per paraula",
+  ["cut a word, to the start, to the end"] =
+  "talla paraula, a l'inici, al final",
+  ["paste what was cut"] =
+  "enganxa el tallat",
+  ["add a line"] =
+  "línia nova",
+  ["complete"] =
+  "completa",
+  ["history that starts with what is typed"] =
+  "historial que comença pel que s'ha escrit",
+  ["search the history"] =
+  "cerca a l'historial",
+  ["clear the screen"] =
+  "neteja la pantalla",
+  ["clear the input, stop what runs, or quit on an empty line"] =
+  "esborra l'entrada, atura el que corre, o surt en una línia buida",
+  ["quit on an empty line"] =
+  "surt amb la línia buida",
+  ["Commands"] =
+  "Comandes",
+  ["this help"] =
+  "l'ajuda",
+  ["the documentation of a name"] =
+  "la documentació d'un nom",
+  ["run a file in the session"] =
+  "executa un fitxer a la sessió",
+  ["forget a module, or every project module"] =
+  "oblida un mòdul, o tots els del projecte",
+  ["a new session"] =
+  "una sessió nova",
+  ["quit"] =
+  "surt",
 }
