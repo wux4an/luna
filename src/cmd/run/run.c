@@ -26,6 +26,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 /* @std and the internal `luna.*` modules (so the pipelines can be tested
  * with Lua scripts). */
@@ -111,6 +112,76 @@ int luna_cmd_run_script(int argc, const char **argv) {
     return luna_runtime_main("luna", argc, argv, preload, load_script, (void *)argv[0]);
 }
 
+typedef struct {
+    const char *chunkname;
+    const char *code;
+    size_t size;
+    int skip_shebang;
+} Inline;
+
+/* The chunk of `luna -e` and `luna -`: modules are found from the current directory as they are from a
+ * script's, and from the project's root (its dependencies), with the root-relative chunknames of any
+ * module that is a file. */
+static int load_inline(lua_State *L, void *data) {
+    const Inline *in = (const Inline *)data;
+    char *cwd = getcwd(NULL, 0);
+    if (cwd) {
+        char *root = luna_runtime_find_root(cwd);
+        luna_runtime_use_root(L, root ? root : cwd, cwd);
+        free(root);
+        free(cwd);
+    }
+    const char *code = in->code;
+    size_t size = in->size;
+    if (in->skip_shebang && size > 0 && code[0] == '#') {
+        /* like luaL_loadfile: the first line goes, its newline stays, so line numbers do not move */
+        while (size > 0 && *code != '\n') {
+            ++code;
+            --size;
+        }
+    }
+    return luaL_loadbuffer(L, code, size, in->chunkname);
+}
+
+int luna_cmd_run_inline(const char *chunkname, const char *code, size_t size, int skip_shebang, int argc,
+                        const char **argv) {
+    Inline in = {chunkname, code, size, skip_shebang};
+    luna_runtime_set_reporter(report_error);
+    return luna_runtime_main("luna", argc, argv, preload, load_inline, &in);
+}
+
+/* run_inline({flag, arguments...}, code, chunkname, skip_shebang) -> exit status: like run_script, for
+ * code that is not in a file. */
+static int run_inline(lua_State *L) {
+    luaL_checktype(L, 1, LUA_TTABLE);
+    size_t size;
+    const char *code = luaL_checklstring(L, 2, &size);
+    const char *chunkname = luaL_checkstring(L, 3);
+    int skip_shebang = lua_toboolean(L, 4);
+    report_lint = 1;
+    free(build_results);
+    build_results = NULL;
+    int argc = (int)lua_objlen(L, 1);
+    if (argc < 1)
+        return luaL_argerror(L, 1, "the flag is missing");
+    const char **argv = calloc((size_t)argc + 1, sizeof(char *));
+    if (!argv)
+        return luaL_error(L, "out of memory");
+    for (int i = 0; i < argc; ++i) {
+        lua_rawgeti(L, 1, i + 1);
+        argv[i] = lua_tostring(L, -1); /* kept alive by the table */
+        lua_pop(L, 1);
+        if (!argv[i]) {
+            free(argv);
+            return luaL_argerror(L, 1, "strings expected");
+        }
+    }
+    int status = luna_cmd_run_inline(chunkname, code, size, skip_shebang, argc, argv);
+    free(argv);
+    lua_pushinteger(L, status);
+    return 1;
+}
+
 /* run_script({script, arguments...}, opts?) -> exit status: the script in
  * a Lua state of its own (the command line's state stays out of its way).
  * opts.lint = false: a failure is not explained by the linter;
@@ -153,4 +224,6 @@ static int run_script(lua_State *L) {
 void luna_cmd_run_register(lua_State *L) {
     lua_pushcfunction(L, run_script);
     lua_setfield(L, -2, "run_script");
+    lua_pushcfunction(L, run_inline);
+    lua_setfield(L, -2, "run_inline");
 }

@@ -229,3 +229,20 @@ tests/repl/                 unit tests (completeness, rewrite, history, names, s
    there is nothing to keep apart. They get the same runtime as a file, including the pump of
    @std.async and the exit code. The box is for the REPL, where luna's editor runs beside the person's
    code.
+4. **`-e` and `-` in main.c (2026-12-04, R6).** `luna -e <code> [args]` and `luna - [args]` run in
+   `luna_cmd_run_inline` (src/cmd/run/run.c) from main.c, before the command line, with the runtime and
+   reporter of `luna run <file>`. They take the command line only when it must act: `-e` with no code
+   (E1301), `-` with a terminal as stdin (E1302, checked with `isatty`), or a project whose `Luna.lock` has no
+   valid mirror (`project_fast_dir`, the same test as `luna run <file>`, on the current directory):
+   then `luna.cmd.inline` makes the mirror (`deps.project.ensure`) and runs the code with
+   `native.run_inline`. The chunk names are `=(command line)` and `=stdin`; `arg[0]` is the flag; the
+   modules are found from the current directory and its `lib/`, plus `.luna/deps` (`luna_runtime_use_root`
+   with the nearest project root, or the current directory when there is none).
+5. **`build.lua` does not run for `-e` and `-` (2026-12-04, R6).** Like `luna run <file>`, they never run the
+   build script, so the modules it generates are not there. The REPL (R12) is where the project's build
+   script is honoured, as the spec says; `-e` is the fast, plain way to run a line.
+6. **`-` reads all of stdin first (2026-12-04, R6),** up to the end, then runs it: the program sees an empty
+   stdin, and a first line starting with `#` is skipped (like a script's shebang), keeping line numbers.
+7. **Errors of `-e` and `-` use the E13xx range (2026-12-04, R6):** E1301 `inline-code-missing`, E1302
+   `stdin-is-terminal`, both exit 1 with `ui.fail`. The warnings of the REPL (history that cannot be
+   written, a native module) take W13xx numbers when R9 and R12 add them.

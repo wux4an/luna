@@ -30,7 +30,10 @@ test("the map from a changed path to the suites (as run.sh answered)", function(
     ["src/cmd/doc/doc.lua"] = "build doc",
     ["src/cmd/test/test.lua"] = "tools run test build project",
     ["src/cmd/run/run.lua"] = "tools run test build project",
-    ["src/cmd/main.c"] = "tools run test build project",
+    ["src/cmd/main.c"] = "tools run test build project repl",
+    ["src/cmd/inline/inline.lua"] = "tools run test build project repl",
+    ["src/cmd/repl/repl.lua"] = "build repl",
+    ["tests/repl/run.sh"] = "repl",
     ["src/cmd/cmd.lua"] = "tools run test build project",
     ["src/backend/driver.cpp"] = "compiler tools",
     ["scripts/gen0/build.sh"] = "compiler tools",
@@ -76,8 +79,8 @@ test("selections merge per suite and keep the order of the suites", function()
   test.eq(plan("std:yaml", "build", "std:html,yaml"), "build std:yaml,html")
   test.eq(plan("std:yaml", "std"), "std")
   test.eq(plan("std", "std:yaml"), "std")
-  test.eq(plan("quick"), "compiler tools run test watch build project deps luals lint fmt lsp doc std")
-  test.eq(plan("all"), "compiler tools run test watch build project deps luals lint fmt lsp doc std cross")
+  test.eq(plan("quick"), "compiler tools run test watch build project deps luals lint fmt lsp doc repl std")
+  test.eq(plan("all"), "compiler tools run test watch build project deps luals lint fmt lsp doc repl std cross")
   test.eq(plan("cross:yaml", "doc"), "doc cross:yaml")
 end)
 

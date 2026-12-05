@@ -2,6 +2,12 @@
 -- i18n.check keeps each one within its English's width + 25 %.
 
 return {
+  ["- reads a program from standard input, and it is a terminal: pipe a program into it"] =
+  "- legge un programma dallo standard input, ed è un terminale: passagli un programma con una pipe",
+  ["-e needs the code to run: luna -e 'print(1 + 1)'"] =
+  "-e richiede il codice da eseguire: luna -e 'print(1 + 1)'",
+  ["run Lua code from the command line (`luna -` reads it from stdin): luna -e 'print(1 + 1)' [args]"] =
+  "esegue codice Lua dalla riga di comando (`luna -` lo legge da stdin): luna -e 'print(1 + 1)' [args]",
   [" (did you mean {name}?)"] = " (forse {name}?)",
   ["(an empty git repository)"] = "(un repository git vuoto)",
   [", {n} skipped"] = ", {n} saltati",

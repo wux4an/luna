@@ -9,7 +9,8 @@
 local codes = {}
 
 -- The range files, in order.
-local RANGES = { "e01", "e02", "e03", "e04", "e06", "e07", "e08", "e09", "e10", "e11", "e12", "l1", "l2", "l3", "l7",
+local RANGES = { "e01", "e02", "e03", "e04", "e06", "e07", "e08", "e09", "e10", "e11", "e12", "e13", "l1", "l2", "l3",
+  "l7",
   "l8" }
 
 -- Lint groups and their default level (Clippy's).

@@ -18,6 +18,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [E10](#e10-e10): 8
 - [E11](#e11-e11): 13
 - [E12](#e12-e12): 15
+- [E13](#e13-e13): 2
 - [Lints: correctness (deny)](#l1-lints-correctness-deny): 19
 - [Lints: suspicious (warn)](#l2-lints-suspicious-warn): 23
 - [Lints: style (warn)](#l3-lints-style-warn): 11
@@ -2709,6 +2710,36 @@ Anything else, such as a shared CI cache restored from a job you do not trust, i
 
 Fix the owner and mode (`chmod 600` for the key, `chmod 755` for the directories), remove the cache
 so luna makes it again, or set `LUNA_CACHE_DIR` to a directory of your own.
+
+## E13 
+
+### E1301 inline-code-missing
+
+*luna -e needs the code to run*
+
+`luna -e` runs the code that follows it, like Python's `-c`: nothing came after the flag, so there is
+nothing to run. The code is one argument (quote it, so that the shell keeps it whole); the arguments after
+it are the program's, in `arg` and `...`, and `arg[0]` is `-e`.
+
+```lua
+-- shell: luna -e
+```
+
+Give the code: `luna -e 'print(1 + 1)'`. To run a file, use `luna run file.lua`.
+
+### E1302 stdin-is-terminal
+
+*luna - reads a program from standard input, and it is a terminal*
+
+`luna -` runs the program it reads from standard input, until the end of the input. When standard input is
+a terminal there is no program to read, only a person who would have to end the input by hand.
+
+```lua
+-- shell: luna -
+```
+
+Pipe the program in (`echo 'print(1 + 1)' | luna -`, or `luna - < file.lua`), or give the code on the
+command line with `luna -e 'print(1 + 1)'`.
 
 ## L1 Lints: correctness (deny)
 

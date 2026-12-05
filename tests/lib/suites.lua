@@ -5,9 +5,9 @@
 local suites = {}
 
 suites.ALL = { "compiler", "tools", "run", "test", "watch", "build", "project", "deps", "luals", "lint", "fmt", "lsp",
-  "doc", "std", "cross" }
+  "doc", "repl", "std", "cross" }
 suites.QUICK = { "compiler", "tools", "run", "test", "watch", "build", "project", "deps", "luals", "lint", "fmt", "lsp",
-  "doc", "std" }
+  "doc", "repl", "std" }
 
 suites.DESCRIPTIONS = {
   compiler = "luna cc / c++: C, C++, assembly, multi-file, cross (tests/compiler/smoke.sh)",
@@ -23,6 +23,7 @@ suites.DESCRIPTIONS = {
   fmt = "luna fmt (tests/fmt/)",
   lsp = "luna lsp, driven by an LSP client (tests/lsp/)",
   doc = "luna doc: the model, the outputs, doctests (tests/doc/)",
+  repl = "luna -e, luna - and the REPL (tests/repl/)",
   std = "@std modules with luna test, then as linux/amd64 binaries (tests/std/)",
   cross = "@std modules as linux/arm64 and linux/rv64 binaries, under qemu",
 }
@@ -59,6 +60,8 @@ local RULES = {
   { { "src/cmd/fmt/*" }, { "build", "fmt", "lsp" } },
   { { "src/cmd/lsp/*" }, { "build", "lsp" } },
   { { "src/cmd/doc/*" }, { "build", "doc" } },
+  { { "src/cmd/repl/*" }, { "build", "repl" } },
+  { { "src/cmd/main.c", "src/cmd/run/run.c", "src/cmd/inline/*" }, { "tools", "run", "test", "build", "project", "repl" } },
   { { "src/cmd/*", "src/cmd/main.c" }, { "tools", "run", "test", "build", "project" } },
   { { "src/project/*" }, { "project" } },
   { { "src/backend/*", "scripts/gen0/*", "scripts/alpine.lock", "scripts/target.sh", "tests/compiler/*" },
@@ -74,6 +77,7 @@ local RULES = {
   { { "tests/fmt/*" }, { "fmt" } },
   { { "tests/lsp/*" }, { "lsp" } },
   { { "tests/doc/*" }, { "doc" } },
+  { { "tests/repl/*" }, { "repl" } },
 }
 
 ---The suites (and `std:<module>` items) a changed path can affect.

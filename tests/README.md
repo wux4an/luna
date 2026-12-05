@@ -31,6 +31,8 @@ tests/
 ├── lsp/              luna lsp, through an LSP client (lib/client.lua)  → suite lsp
 ├── doc/              luna doc: the model (snapshots), outputs, doctests,
 │                     translated guides (fixtures/translated)       → suite doc
+├── repl/             luna -e, luna - and the REPL (spec luna-repl.md)  → suite repl
+│   └── inline_test.lua  code without a file: output, arg, exit codes, chunk names, modules
 ├── luals/            LuaLS as luna compiles and installs it          → suite luals
 │   ├── luals_test.lua  version, --check, its formatter, no host paths
 │   └── fixtures/
@@ -81,6 +83,8 @@ and before pushing.
 | `src/cmd/fmt/` | build, fmt, lsp |
 | `src/cmd/lsp/` | build, lsp |
 | `src/cmd/doc/` | build, doc |
+| `src/cmd/repl/` | build, repl |
+| `src/cmd/main.c`, `src/cmd/run/run.c`, `src/cmd/inline/` | tools, run, test, build, project, repl |
 | `scripts/xmake/luals.lua` | luals |
 | `tests/<suite>/…` | that suite |
 | `docs/`, `tasks/`, `*.md` | nothing |

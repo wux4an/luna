@@ -25,6 +25,9 @@ app:flags({
   tour = cli.flag("--tour", t("serve luna's documentation on localhost: its guides and @std's reference"),
     { inherit = false }),
   llms = cli.flag("--llms", t("print a primer for AI agents: how to use luna and read its docs"), { inherit = false }),
+  code = cli.string("-e",
+    t("run Lua code from the command line (`luna -` reads it from stdin): luna -e 'print(1 + 1)' [args]"),
+    { placeholder = "code", inherit = false }),
 })
 local run = app.run
 function app:run(argv)
@@ -34,6 +37,9 @@ function app:run(argv)
     require("luna.cmd.tour").run()
     return 0
   end
+  -- `luna -e <code> [args]` and `luna - [args]`: code without a file (main.c runs them itself, except
+  -- for these cases: no code, a terminal as stdin, a project whose dependencies are to be fetched).
+  if argv[1] == "-e" or argv[1] == "-" then return require("luna.cmd.inline").run(argv) end
   -- `luna --llms`: the primer for AI agents (luna.cmd.llms), on stdout.
   if argv[1] == "--llms" and #argv == 1 then return require("luna.cmd.llms").run(io.stdout) end
   local key = argv[1] == "--explain" and argv[2] or (argv[1] or ""):match("^%-%-explain=(.+)$")

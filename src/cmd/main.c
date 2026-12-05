@@ -92,17 +92,8 @@ static int load_app(lua_State *L, void *unused) {
  * the fast path is for a project without a lock, and for one whose mirror `.luna/deps` is the one
  * luna wrote for this lock (a stamp keyed with the machine's key, D34) and whose lock has no C
  * modules. Anything else takes the command line, which makes the mirror. */
-static int project_fast(const char *script) {
-    char *path = realpath(script, NULL);
-    if (!path)
-        return 1;
-    char *slash = strrchr(path, '/');
-    if (slash == path)
-        slash[1] = '\0';
-    else if (slash)
-        *slash = '\0';
-    char *root = luna_runtime_find_root(path);
-    free(path);
+static int project_fast_dir(const char *dir) {
+    char *root = luna_runtime_find_root(dir);
     if (!root)
         return 1;
     size_t n = strlen(root);
@@ -120,6 +111,61 @@ static int project_fast(const char *script) {
     return fast;
 }
 
+static int project_fast(const char *script) {
+    char *path = realpath(script, NULL);
+    if (!path)
+        return 1;
+    char *slash = strrchr(path, '/');
+    if (slash == path)
+        slash[1] = '\0';
+    else if (slash)
+        *slash = '\0';
+    int fast = project_fast_dir(path);
+    free(path);
+    return fast;
+}
+
+/* The same for code without a file (`luna -e`, `luna -`): the project is the current directory's. */
+static int inline_fast(void) {
+    char *cwd = getcwd(NULL, 0);
+    if (!cwd)
+        return 1;
+    int fast = project_fast_dir(cwd);
+    free(cwd);
+    return fast;
+}
+
+/* Reads all of standard input; NULL on an error. */
+static char *read_stdin(size_t *size) {
+    size_t capacity = 64 * 1024, used = 0;
+    char *buffer = malloc(capacity);
+    if (!buffer)
+        return NULL;
+    for (;;) {
+        if (used == capacity) {
+            capacity *= 2;
+            char *grown = realloc(buffer, capacity);
+            if (!grown) {
+                free(buffer);
+                return NULL;
+            }
+            buffer = grown;
+        }
+        ssize_t got = read(0, buffer + used, capacity - used);
+        if (got < 0 && errno == EINTR)
+            continue;
+        if (got < 0) {
+            free(buffer);
+            return NULL;
+        }
+        if (got == 0)
+            break;
+        used += (size_t)got;
+    }
+    *size = used;
+    return buffer;
+}
+
 int main(int argc, const char **argv) {
     /* The compiler and the tools go first: their flags are LLVM's, not
      * luna's, and the internal jobs also invoke them (-cc1, ld.lld). */
@@ -134,6 +180,31 @@ int main(int argc, const char **argv) {
      * flag is the file. */
     if (argc >= 3 && strcmp(argv[1], "run") == 0 && argv[2][0] != '-' && project_fast(argv[2]))
         return luna_cmd_run_script(argc - 2, argv + 2);
+
+    /* `luna -e <code> [args]` and `luna - [args]` (internals/specs/luna-repl.md): code without a file,
+     * on the same fast path, as `luna run <file>`: arg[0] is the flag and the program's arguments follow
+     * it. Without code, with a terminal as stdin, or in a project whose dependencies need the command
+     * line (see project_fast), the command line deals with it. */
+    if (argc >= 3 && strcmp(argv[1], "-e") == 0 && inline_fast()) {
+        const char **av = malloc(((size_t)argc) * sizeof *av);
+        if (av) {
+            av[0] = "-e";
+            for (int i = 3; i < argc; ++i)
+                av[i - 2] = argv[i];
+            int status = luna_cmd_run_inline("=(command line)", argv[2], strlen(argv[2]), 0, argc - 2, av);
+            free(av);
+            return status;
+        }
+    }
+    if (argc >= 2 && strcmp(argv[1], "-") == 0 && !isatty(0) && inline_fast()) {
+        size_t size = 0;
+        char *code = read_stdin(&size);
+        if (code) {
+            int status = luna_cmd_run_inline("=stdin", code, size, 1, argc - 1, argv + 1);
+            free(code);
+            return status;
+        }
+    }
 
     return luna_runtime_main("luna", argc, argv, preload, load_app, NULL);
 }
