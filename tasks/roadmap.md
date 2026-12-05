@@ -34,7 +34,7 @@ in `tasks/`, then TDD.
    4. ✅ `luna add` (`[dependencies]`, `Luna.lock`; internals/specs/dependencies.md, tasks/dependencies/)
 5. ✅ The CLI framework (luna's CLI is already on `@std.cli`) and the documentation site (`luna doc`, `luna --tour`): both done.
 6. Ideas the user set down for later (each gets its spec first):
-   1. **The REPL**: the best REPL there is. Multi-line input that knows
+   1. ✅ **The REPL** (internals/specs/luna-repl.md, std-sandbox.md, tasks/repl/; guide docs/guides/repl.md): the best REPL there is. Multi-line input that knows
       when a statement is complete, Lite XL's colours as you type,
       completion from luna doc's model (@std, the project, locals),
       `:doc @std.fs.read` inline, history across sessions, results

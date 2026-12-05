@@ -63,7 +63,8 @@ in [`tasks/roadmap.md`](tasks/roadmap.md).
 | `@std.sandbox` (Lua states with limits: instructions, timeout, interrupt, memory; values copied; `require` limited; tasks pumped from outside; the base of the REPL) | ✅ done |
 | `luna -e`, `luna -` (code without a file, the runtime of `luna run <file>`) | ✅ done |
 | `luna repl` on a pipe (entries line by line, results as the terminal shows them, session locals, `_`, tasks waited, errors with their code; exit 0, or 1 when the last entry failed) | ✅ done |
-| `luna repl` on a terminal: its own line editor on `@std.tty` (colours as you type, brackets, several lines, Emacs keys, history by prefix and Ctrl-R, bracketed paste, resize, tasks run while typing, Ctrl-C stops an entry), history file (`$XDG_STATE_HOME/luna/history`) | ✅ done (completion, `:doc` and the other `:` commands: later) |
+| `luna repl` on a terminal: its own line editor on `@std.tty` (colours as you type, brackets, several lines, Emacs keys, history by prefix and Ctrl-R, bracketed paste, resize, tasks run while typing, Ctrl-C stops an entry), history file (`$XDG_STATE_HOME/luna/history`) | ✅ done |
+| The REPL's completion (Tab: names, fields, `require` strings; a menu with kind and summary; signature hints; from luna doc's model, built in a child process), its commands (`:help :doc :load :reload :reset :clear :quit`), projects (`luna run`'s modules, deps mirror, `build.lua`), the plaque welcome with the moon's phase and the goodbye, `luna repl -q`, a second Ctrl-C that ends a call stuck in C (`@std.signal`'s `escalate`); docs/guides/repl.md | ✅ done |
 | Rounds 5 (GUI) and 6 (proposals) of the standard library (tasks/std-maps.md) | ❌ beta (tasks/roadmap.md) |
 | Windows / macOS / Wasm targets | ❌ planned |
 | CI | ❌ intentionally none before a stable V1 |
@@ -134,7 +135,9 @@ src/cmd/                the command line, and nothing about it elsewhere (intern
   lint/                 luna lint: levels, engine (LuaLS -> luna's codes), fix, middleware
   explain/              `luna --explain <code|name>` (a flag of luna, not a command)
   tour/                 `luna --tour` (a flag too): serves lib/luna/docs/; build.lua makes that site (run by xmake)
-  repl/                 luna repl: repl (the cli.command), loop (a pipe, and the terminal: entries, Ctrl-C, `:quit`/`:help`/`:clear`),
+  repl/                 luna repl: repl (the cli.command), loop (a pipe, and the terminal: entries, Ctrl-C and its escalation), commands (`:help :doc :load :reload :reset :clear :quit`),
+                        project (the box's modules as `luna run` finds them, build.lua, deps), names (completion outside the box: context,
+                        candidates, `require` strings, the documentation index built by a child), banner (the plaque, the moon, the goodbye),
                         session (a box with the agent: what an entry does from outside), agent (the code that runs inside the
                         box: entries, session locals, `_`, results inspected there, tasks waited, names read without calling,
                         what the code prints while the editor is on screen), complete (is the input whole, the `return` try,
@@ -449,7 +452,7 @@ the old code.
 | `luna build [file] [-t os/arch]… [-O speed\|size\|debug] [-o out] [-q]` | Standalone static binaries, file or project mode (done for Linux; default `-O speed`) |
 | `luna test [paths…] [--filter p] [-j N] [--timeout S] [--watch [--clear]] [--update-snapshots] [--bench]` | Discover and run `@std.test` files, one process per file; `--watch` re-runs the affected ones; `--bench` runs the benchmarks (done) |
 | `luna doc [name] [-o dir] [--format md\|json] [--check\|--fix] [--annotate] [--coverage] [--serve [--port N]] [--private]` | Docs from LuaLS annotations: the project's site, one name in the terminal, `@std`'s modules (terminal only); examples are doctests (done) |
-| `luna repl`, `luna` (on a terminal) | The REPL: on a terminal its line editor, on a pipe entries line by line without colours or editing (exit 0, or 1 when the last entry failed); `luna repl` and a bare `luna` on a terminal skip the command line's modules (about 20 ms to the prompt) (internals/specs/luna-repl.md) |
+| `luna repl [-q]`, `luna` (on a terminal) | The REPL (`:help :doc :load :reload :reset :clear :quit`, Tab completion, a project's modules): on a terminal its line editor, on a pipe entries line by line without colours or editing (exit 0, or 1 when the last entry failed); `luna repl` and a bare `luna` on a terminal skip the command line's modules (about 20 ms to the prompt) (internals/specs/luna-repl.md) |
 | `luna --tour` | Serves luna's own documentation (guides + `@std`'s reference) from `lib/luna/docs/` on localhost (done) |
 | `luna fmt [paths…] [--check]`, `luna fmt -` | Format Lua in luna's style, `[fmt]` over it (done) |
 | `luna lint [paths…] [-W/-A/-D x]… [--format pretty\|short\|json] [--list] [--fix]` | Lint Lua sources: LuaLS's checks and luna's own, Clippy's groups (done) |
@@ -851,8 +854,17 @@ build report are done (internals/specs/build-project.md).
   terminal are not wrapped: their output stays until the next key redraws.
 - `tty.raw` only wraps the reading of one entry: an entry runs in the terminal's normal mode, where Ctrl-C is SIGINT and
   `signal.on("INT")` calls `box:interrupt()`. Handlers run on the box's ticks, so a call stuck in one C function (a
-  catastrophic `string.find`) cannot be interrupted, and the second Ctrl-C (exit 130) only helps when the first one's
-  handler ran but the call went on; for a C call that never returns only Ctrl-\ or a kill remains.
+  catastrophic `string.find`) cannot be interrupted by it: for that, `run_entry` arms `@std.signal.native`'s
+  `escalate("INT", 1, 130)` and the Lua handler calls `settle()`; a second SIGINT within a second while the first's
+  handler has not run ends the process from the C handler with 130. Keep both when the signal code changes.
+- The box's `package.loaded` is a view that cannot be listed: the agent wraps `require` to know which module a table
+  came from (`api.qualify`: documented names, completion summaries, `:doc fs.read`). The box's preload is the program's
+  at start, so a project's generated modules go in through `api.modules`; the project's path and root are set
+  (`luna.cmd.repl.project`) before the box is made, since a box copies them.
+- The REPL's documentation (summaries, signatures, hints) is an index in a file written by a `luna -e` child
+  (`names.child`), polled on the editor's tick: the prompt never waits for LuaLS. The banner takes the date from
+  `banner.today` (`LUNA_REPL_DATE`, `LUNA_REPL_BANNER=line` for tests: the pty tests start with the one-line banner so
+  their rows stay).
 - Tests of the editor on a terminal: `tests/repl/pty_test.lua` over `tests/repl/pty_session.c` (a pty relay compiled with
   `luna cc`; ESC ] R cols ; rows BEL on its input resizes the terminal) and `tests/repl/lib/screen.lua` (a small terminal
   that applies what the REPL wrote, so tests assert on rows and the cursor). Never assert after a fixed sleep: the

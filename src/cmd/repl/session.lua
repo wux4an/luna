@@ -13,10 +13,10 @@ local show = require("luna.cmd.repl.show")
 local session = {}
 session.__index = session
 
----A new session: the person's code runs in a box of its own.
----@param opts? {out?: file*, err?: file*, info?: table, modules?: table[]} where results and errors go (default stdout and stderr), the project's info and the modules build.lua generated
----@return table? session
----@return string? message
+---A box with the agent loaded and the generated modules known: the box and the agent's functions, or nil, a message and a code.
+---@param modules? table[]
+---@return table? box
+---@return any api the agent's functions, or the message of a failure
 ---@return string? code
 local function new_box(modules)
   local box, message, code = sandbox.new({ path = true })
@@ -30,6 +30,11 @@ local function new_box(modules)
   return box, api
 end
 
+---A new session: the person's code runs in a box of its own.
+---@param opts? {out?: file*, err?: file*, info?: table, modules?: table[]} where results and errors go (default stdout and stderr), the project's info and the modules build.lua generated
+---@return table? session
+---@return string? message
+---@return string? code
 function session.new(opts)
   opts = opts or {}
   local box, api, code = new_box(opts.modules)

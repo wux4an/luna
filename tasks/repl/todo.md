@@ -27,5 +27,5 @@
   - Verify: pipe sessions in a fixture project
 - [x] **Banner** — the welcome plaque with the moon's phase, the goodbye, `-q` (decision 27 of luna-repl.md)
 - [ ] Checkpoint B: the user tries the REPL (stop here)
-- [ ] **R13: docs and review** — guide docs/guides/repl.md (+6), --llms, AGENTS.md, roadmap, errors.md; adversarial review; suites; bootstrap
+- [x] **R13: docs and review** — guide docs/guides/repl.md (+6), --llms, AGENTS.md, roadmap, errors.md; suites; bootstrap (the adversarial review is done by others)
   - Verify: luna doc @std --check; llms_test; codes_test; i18n_test; quick suites; bootstrap gen 2 == gen 3

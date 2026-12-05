@@ -152,7 +152,7 @@ test.describe("luna -e", function()
       local started = time.monotonic()
       for _ = 1, 10 do luna(dir, { "-e", "" }) end
       local each = (time.monotonic() - started) / 10
-      test.ok(each < 0.25, each)
+      test.ok(each < 0.25, tostring(each))
     end)
   end)
 
@@ -221,9 +221,9 @@ test.describe("luna -", function()
     with_dir({}, function(dir)
       local helper = dir .. "/pty_helper"
       assert(process.run({ LUNA, "cc", "-O2", "-o", helper, "tests/std/tty_data/pty_helper.c", "-lutil" },
-        { env = { LUNA_CACHE_DIR = os.getenv("LUNA_CACHE_DIR") }, clear_env = true }))
+        { env = { LUNA_CACHE_DIR = os.getenv("LUNA_CACHE_DIR") or false }, clear_env = true }))
       local r = assert(process.run({ helper, "80", "24", "", "0", LUNA, "-" },
-        { env = { LUNA_CACHE_DIR = os.getenv("LUNA_CACHE_DIR"), LUNA_LANG = "en" }, clear_env = true, timeout = 60 }))
+        { env = { LUNA_CACHE_DIR = os.getenv("LUNA_CACHE_DIR") or false, LUNA_LANG = "en" }, clear_env = true, timeout = 60 }))
       test.ok(r.stdout:find("E1302", 1, true), r.stdout)
       test.ok(r.stdout:find("status=exit:1", 1, true), r.stdout)
     end)
