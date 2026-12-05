@@ -21,9 +21,9 @@
   - Verify: unit tests, two writers
 - [x] **R10: the editor** — editor.lua on @std.tty: keys, redraw with colours, brackets, multi-line, history (prefix, Ctrl-R), bracketed paste, Ctrl-C (clear / interrupt), resize, tasks run while typing
   - Verify: pty sessions (pty_helper.c)
-- [ ] **R11: completion** — names.lua + agent: session names, require strings, menu, summaries from the model, signature hints
+- [x] **R11: completion** — names.lua + agent: session names, require strings, menu, summaries from the model, signature hints
   - Verify: unit tests of names; pty: one candidate, a menu
-- [ ] **R12: commands and projects** — :help :doc :load :reload :reset :clear :quit; project package.path, build.lua, deps mirror; native modules said
+- [x] **R12: commands and projects** — :help :doc :load :reload :reset :clear :quit; project package.path, build.lua, deps mirror; native modules said
   - Verify: pipe sessions in a fixture project
 - [ ] Checkpoint B: the user tries the REPL (stop here)
 - [ ] **R13: docs and review** — guide docs/guides/repl.md (+6), --llms, AGENTS.md, roadmap, errors.md; adversarial review; suites; bootstrap

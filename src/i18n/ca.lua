@@ -708,6 +708,20 @@ return {
   "cerca",
   ["no match"] =
   "cap",
-  ["keys: arrows, Ctrl-A/E and Alt-B/F move; Ctrl-W/U/K cut, Ctrl-Y pastes\n      Alt-Enter adds a line; Ctrl-L clears the screen\n      Up/Down walk the history by what is typed; Ctrl-R searches it\n      Ctrl-C clears the input or stops what runs; Ctrl-D on an empty input quits\ncommands: :help  :clear  :quit"] =
-  "tecles: fletxes, Ctrl-A/E i Alt-B/F mouen; Ctrl-W/U/K tallen, Ctrl-Y enganxa\n        Alt-Enter afegeix una línia; Ctrl-L neteja la pantalla\n        Amunt/Avall recorren l'historial pel que has escrit; Ctrl-R el cerca\n        Ctrl-C esborra l'entrada o atura el que corre; Ctrl-D en buit surt\ncomandes: :help  :clear  :quit",
+  ["keys: arrows, Ctrl-A/E and Alt-B/F move; Ctrl-W/U/K cut, Ctrl-Y pastes\n      Alt-Enter adds a line; Ctrl-L clears the screen; Tab completes\n      Up/Down walk the history by what is typed; Ctrl-R searches it\n      Ctrl-C clears the input or stops what runs; Ctrl-D on an empty input quits"] =
+  "tecles: fletxes, Ctrl-A/E i Alt-B/F mouen; Ctrl-W/U/K tallen, Ctrl-Y enganxa\n        Alt-Enter afegeix una línia; Ctrl-L neteja la pantalla; Tab completa\n        Amunt/Avall recorren l'historial pel que s'ha escrit; Ctrl-R el cerca\n        Ctrl-C esborra l'entrada o atura el que corre; Ctrl-D en buit surt",
+  ["{usage} needs an argument"] =
+  "{usage} necessita un argument",
+  ["{name} is not loaded"] =
+  "{name} no està carregat",
+  ["no module is loaded from the project"] =
+  "cap mòdul del projecte està carregat",
+  ["reloaded: {names}"] =
+  "recarregat: {names}",
+  ["the native modules of build.lua cannot be required in the REPL ({names}): luna loads no shared object"] =
+  "els mòduls natius de build.lua no es poden requerir al REPL ({names}): luna no carrega objectes compartits",
+  ["no welcome and no goodbye"] =
+  "sense benvinguda ni comiat",
+  ["commands: :help  :doc <name>  :load <file>  :reload [module]\n          :reset  :clear  :quit"] =
+  "comandes: :help  :doc <nom>  :load <fitxer>  :reload [mòdul]\n          :reset  :clear  :quit",
 }

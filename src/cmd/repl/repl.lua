@@ -3,6 +3,8 @@
 local cli = require("@std.cli")
 local t = require("luna.cmd.lib.i18n")
 
-return cli.command("repl", t("Start the REPL: Lua you type, with its results shown"), {}, function()
-  return require("luna.cmd.repl.loop").run()
+return cli.command("repl", t("Start the REPL: Lua you type, with its results shown"), {
+  quiet = cli.flag("-q, --quiet", t("no welcome and no goodbye")),
+}, function(ctx)
+  return require("luna.cmd.repl.loop").run({ quiet = ctx.flags.quiet })
 end)

@@ -717,6 +717,20 @@ return {
   "cherche",
   ["no match"] =
   "aucun",
-  ["keys: arrows, Ctrl-A/E and Alt-B/F move; Ctrl-W/U/K cut, Ctrl-Y pastes\n      Alt-Enter adds a line; Ctrl-L clears the screen\n      Up/Down walk the history by what is typed; Ctrl-R searches it\n      Ctrl-C clears the input or stops what runs; Ctrl-D on an empty input quits\ncommands: :help  :clear  :quit"] =
-  "touches : flèches, Ctrl-A/E et Alt-B/F déplacent ; Ctrl-W/U/K coupent, Ctrl-Y colle\n          Alt-Enter ajoute une ligne ; Ctrl-L efface l'écran\n          Haut/Bas parcourent l'historique selon la saisie ; Ctrl-R le cherche\n          Ctrl-C efface la saisie ou arrête l'exécution ; Ctrl-D à vide quitte\ncommandes : :help  :clear  :quit",
+  ["keys: arrows, Ctrl-A/E and Alt-B/F move; Ctrl-W/U/K cut, Ctrl-Y pastes\n      Alt-Enter adds a line; Ctrl-L clears the screen; Tab completes\n      Up/Down walk the history by what is typed; Ctrl-R searches it\n      Ctrl-C clears the input or stops what runs; Ctrl-D on an empty input quits"] =
+  "touches : flèches, Ctrl-A/E et Alt-B/F déplacent ; Ctrl-W/U/K coupent, Ctrl-Y colle\n        Alt-Entrée ajoute une ligne ; Ctrl-L efface l'écran ; Tab complète\n        Haut/Bas parcourent l'historique selon la saisie ; Ctrl-R le cherche\n        Ctrl-C efface la saisie ou arrête ce qui tourne ; Ctrl-D à vide quitte",
+  ["{usage} needs an argument"] =
+  "{usage} demande un argument",
+  ["{name} is not loaded"] =
+  "{name} n'est pas chargé",
+  ["no module is loaded from the project"] =
+  "aucun module du projet n'est chargé",
+  ["reloaded: {names}"] =
+  "rechargé : {names}",
+  ["the native modules of build.lua cannot be required in the REPL ({names}): luna loads no shared object"] =
+  "les modules natifs de build.lua ne peuvent pas être requis dans le REPL ({names}) : luna ne charge aucun objet partagé",
+  ["no welcome and no goodbye"] =
+  "sans accueil ni adieu",
+  ["commands: :help  :doc <name>  :load <file>  :reload [module]\n          :reset  :clear  :quit"] =
+  "commandes : :help  :doc <nom>  :load <fichier>  :reload [module]\n            :reset  :clear  :quit",
 }

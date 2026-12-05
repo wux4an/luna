@@ -710,6 +710,20 @@ return {
   "busca",
   ["no match"] =
   "nenhum",
-  ["keys: arrows, Ctrl-A/E and Alt-B/F move; Ctrl-W/U/K cut, Ctrl-Y pastes\n      Alt-Enter adds a line; Ctrl-L clears the screen\n      Up/Down walk the history by what is typed; Ctrl-R searches it\n      Ctrl-C clears the input or stops what runs; Ctrl-D on an empty input quits\ncommands: :help  :clear  :quit"] =
-  "teclas: setas, Ctrl-A/E e Alt-B/F movem; Ctrl-W/U/K cortam, Ctrl-Y cola\n        Alt-Enter adiciona uma linha; Ctrl-L limpa a tela\n        Cima/Baixo percorrem o histórico pelo digitado; Ctrl-R o busca\n        Ctrl-C limpa a entrada ou para o que roda; Ctrl-D em vazio sai\ncomandos: :help  :clear  :quit",
+  ["keys: arrows, Ctrl-A/E and Alt-B/F move; Ctrl-W/U/K cut, Ctrl-Y pastes\n      Alt-Enter adds a line; Ctrl-L clears the screen; Tab completes\n      Up/Down walk the history by what is typed; Ctrl-R searches it\n      Ctrl-C clears the input or stops what runs; Ctrl-D on an empty input quits"] =
+  "teclas: setas, Ctrl-A/E e Alt-B/F movem; Ctrl-W/U/K cortam, Ctrl-Y cola\n        Alt-Enter adiciona uma linha; Ctrl-L limpa a tela; Tab completa\n        Cima/Baixo percorrem o histórico pelo digitado; Ctrl-R o busca\n        Ctrl-C limpa a entrada ou para o que roda; Ctrl-D em vazio sai",
+  ["{usage} needs an argument"] =
+  "{usage} precisa de argumento",
+  ["{name} is not loaded"] =
+  "{name} não carregado",
+  ["no module is loaded from the project"] =
+  "nenhum módulo do projeto está carregado",
+  ["reloaded: {names}"] =
+  "recarga: {names}",
+  ["the native modules of build.lua cannot be required in the REPL ({names}): luna loads no shared object"] =
+  "os módulos nativos do build.lua não podem ser requeridos no REPL ({names}): luna não carrega objetos compartilhados",
+  ["no welcome and no goodbye"] =
+  "sem boas-vindas nem despedida",
+  ["commands: :help  :doc <name>  :load <file>  :reload [module]\n          :reset  :clear  :quit"] =
+  "comandos: :help  :doc <nome>  :load <arquivo>  :reload [módulo]\n           :reset  :clear  :quit",
 }

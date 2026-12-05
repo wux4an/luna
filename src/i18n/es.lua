@@ -717,6 +717,20 @@ return {
   "busca",
   ["no match"] =
   "ninguna",
-  ["keys: arrows, Ctrl-A/E and Alt-B/F move; Ctrl-W/U/K cut, Ctrl-Y pastes\n      Alt-Enter adds a line; Ctrl-L clears the screen\n      Up/Down walk the history by what is typed; Ctrl-R searches it\n      Ctrl-C clears the input or stops what runs; Ctrl-D on an empty input quits\ncommands: :help  :clear  :quit"] =
-  "teclas: flechas, Ctrl-A/E y Alt-B/F mueven; Ctrl-W/U/K cortan, Ctrl-Y pega\n        Alt-Enter añade una línea; Ctrl-L limpia la pantalla\n        Arriba/Abajo recorren el historial por lo escrito; Ctrl-R lo busca\n        Ctrl-C borra la entrada o detiene lo que corre; Ctrl-D en vacío sale\ncomandos: :help  :clear  :quit",
+  ["keys: arrows, Ctrl-A/E and Alt-B/F move; Ctrl-W/U/K cut, Ctrl-Y pastes\n      Alt-Enter adds a line; Ctrl-L clears the screen; Tab completes\n      Up/Down walk the history by what is typed; Ctrl-R searches it\n      Ctrl-C clears the input or stops what runs; Ctrl-D on an empty input quits"] =
+  "teclas: flechas, Ctrl-A/E y Alt-B/F mueven; Ctrl-W/U/K cortan, Ctrl-Y pega\n        Alt-Enter añade una línea; Ctrl-L limpia la pantalla; Tab completa\n        Arriba/Abajo recorren el historial por lo escrito; Ctrl-R lo busca\n        Ctrl-C borra la entrada o detiene lo que corre; Ctrl-D en vacío sale",
+  ["{usage} needs an argument"] =
+  "{usage} necesita un argumento",
+  ["{name} is not loaded"] =
+  "{name} no está cargado",
+  ["no module is loaded from the project"] =
+  "ningún módulo del proyecto está cargado",
+  ["reloaded: {names}"] =
+  "recargado: {names}",
+  ["the native modules of build.lua cannot be required in the REPL ({names}): luna loads no shared object"] =
+  "los módulos nativos de build.lua no se pueden requerir en el REPL ({names}): luna no carga objetos compartidos",
+  ["no welcome and no goodbye"] =
+  "sin bienvenida ni despedida",
+  ["commands: :help  :doc <name>  :load <file>  :reload [module]\n          :reset  :clear  :quit"] =
+  "comandos: :help  :doc <nombre>  :load <archivo>  :reload [módulo]\n           :reset  :clear  :quit",
 }

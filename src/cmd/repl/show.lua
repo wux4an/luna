@@ -87,6 +87,9 @@ local function diagnostic(info, entry, syntax)
       if at then item.column, item.end_column = at, at + #near - 1 end
     end
     if syntax and not item.column then item.column = (line:find("%S")) or 1 end
+  elseif info.file and info.file ~= "repl" and info.line then
+    -- A module or a file the session loaded: its place, and its line when the file is where the chunk says.
+    item.file, item.line = info.file, info.line
   end
   return item
 end
@@ -108,7 +111,8 @@ function show.failure(message, code, entry, opts)
   if not info then
     return render.pretty({ level = "error", message = text }, { depth = opts.depth })
   end
-  local out = { render.pretty(diagnostic(info, entry, syntax), { depth = opts.depth, display = "repl" }) }
+  local item = diagnostic(info, entry, syntax)
+  local out = { render.pretty(item, { depth = opts.depth, display = item.file == "repl" and "repl" or nil }) }
   if not syntax then
     local frames = entry_frames(info.traceback)
     if #frames > 0 then out[#out + 1] = "stack traceback:\n" .. table.concat(frames, "\n") .. "\n" end

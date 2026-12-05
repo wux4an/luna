@@ -23,6 +23,8 @@
 
 #include <signal.h>
 #include <string.h>
+#include <time.h>
+#include <unistd.h>
 
 /* The signals @std.signal handles (internals/specs/std-signal.md). */
 static const struct {
@@ -52,6 +54,20 @@ static int saved_mask, saved_count;
 
 static void dispatch_hook(lua_State *L, lua_Debug *ar);
 
+/* A way out for a program stuck where no Lua instruction runs (a pattern match gone wrong inside one C
+ * function): the REPL asks that a second `number` within `window` ms of the one before, while the handler of
+ * the first has not run (`settle` says it did), ends the process with `status` from the C handler itself. */
+static volatile sig_atomic_t escalate_number;
+static volatile sig_atomic_t escalate_status;
+static volatile long long escalate_window_ms;
+static volatile long long escalate_last_ms = -1;
+
+static long long monotonic_ms(void) {
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (long long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+}
+
 /* Asks for dispatch_hook at the next instruction of the main thread
  * (unless it is already there: what is installed is the state, so a
  * program that replaces the hook cannot leave a signal stuck). */
@@ -66,6 +82,15 @@ static void arm(void) {
 }
 
 static void on_signal(int number) {
+    if (escalate_number != 0 && number == escalate_number) {
+        long long now = monotonic_ms();
+        if (escalate_last_ms >= 0 && now - escalate_last_ms < escalate_window_ms) {
+            ssize_t ignored = write(2, "\n", 1);
+            (void)ignored;
+            _exit(escalate_status);
+        }
+        escalate_last_ms = now;
+    }
     for (size_t i = 0; i < SIGNAL_COUNT; ++i) {
         if (SIGNALS[i].number == number)
             pending[i] = 1;
@@ -198,6 +223,29 @@ static int c_dispatch(lua_State *L) {
     return 0;
 }
 
+/* escalate(name, seconds, status): a second signal within `seconds`, while the first one's handler has not run,
+ * ends the process with `status`. escalate(name) turns it off. */
+static int c_escalate(lua_State *L) {
+    check_main_state(L);
+    int number = check_signal(L, 1);
+    escalate_last_ms = -1;
+    if (lua_isnoneornil(L, 2)) {
+        escalate_number = 0;
+        return 0;
+    }
+    escalate_window_ms = (long long)(luaL_checknumber(L, 2) * 1000);
+    escalate_status = (sig_atomic_t)luaL_checkinteger(L, 3);
+    escalate_number = number;
+    return 0;
+}
+
+/* settle(): the handler of the signal ran: the next one is a first again. */
+static int c_settle(lua_State *L) {
+    (void)L;
+    escalate_last_ms = -1;
+    return 0;
+}
+
 static int c_names(lua_State *L) {
     lua_createtable(L, SIGNAL_COUNT, 0);
     for (size_t i = 0; i < SIGNAL_COUNT; ++i) {
@@ -216,6 +264,8 @@ int luaopen_std_signal_native(lua_State *L) {
         {"raise", c_raise},
         {"dispatch", c_dispatch},
         {"names", c_names},
+        {"escalate", c_escalate},
+        {"settle", c_settle},
         {NULL, NULL},
     };
     lua_getfield(L, LUA_REGISTRYINDEX, "luna.thread");

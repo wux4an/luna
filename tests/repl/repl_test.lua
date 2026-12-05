@@ -221,3 +221,115 @@ test.describe("luna with no command", function()
     end)
   end)
 end)
+
+local TOML = '[package]\nname = "p"\nversion = "0.1.0"\n'
+
+test.describe("luna repl on a pipe: commands", function()
+  test(":help lists the commands, without the keys", function()
+    local r = session(":help\n")
+    test.eq(r.code, 0)
+    test.ok(r.stdout:find(":doc <name>", 1, true) and r.stdout:find(":reload [module]", 1, true), r.stdout)
+    test.ok(not r.stdout:find("Ctrl-R", 1, true))
+  end)
+
+  test(":doc shows luna doc's page of a name of @std, and of a session's name for one", function()
+    local r = session(":doc @std.fs.read\nlocal fs = require('@std.fs')\n:doc fs.read\n")
+    test.eq(r.code, 0, r.stderr)
+    test.ok(select(2, r.stdout:gsub("@std%.fs%.read", "")) >= 2, r.stdout)
+  end)
+
+  test(":doc of a project's module", function()
+    local r = session(":doc greet.hello\n", {
+      ["Luna.toml"] = TOML,
+      ["src/greet.lua"] =
+      "local greet = {}\n---Says hello.\n---@param who string\n---@return string\nfunction greet.hello(who) return 'hi ' .. who end\nreturn greet\n",
+    })
+    test.eq(r.code, 0, r.stderr)
+    test.ok(r.stdout:find("Says hello.", 1, true), r.stdout)
+  end)
+
+  test(":doc of nothing is an error with its code; with no name too", function()
+    local r = session(":doc @std.nothing.here\n")
+    test.eq(r.code, 1)
+    test.ok(r.stderr:find("E0711", 1, true), r.stderr)
+    local empty = session(":doc\n")
+    test.eq(empty.code, 1)
+    test.ok(empty.stderr:find("E1303", 1, true), empty.stderr)
+  end)
+
+  test(":load runs a file in the session: its globals stay, its locals do not", function()
+    local r = session(":load setup.lua\nshared + 1\nmine\n", { ["setup.lua"] = "shared = 41\nlocal mine = 1\n" })
+    test.eq({ r.code, r.stdout, r.stderr }, { 0, "42\nnil\n", "" })
+  end)
+
+  test(":load of a missing file, and of one with an error", function()
+    local r = session(":load nothing.lua\n")
+    test.eq(r.code, 1)
+    test.ok(r.stderr:find("E1304", 1, true), r.stderr)
+    local bad = session(":load bad.lua\n1 + 1\n", { ["bad.lua"] = "x = = 1\n" })
+    test.ok(bad.stderr:find("bad.lua:1", 1, true), bad.stderr)
+    test.eq(bad.stdout, "2\n")
+    local boom = session(":load boom.lua\n", { ["boom.lua"] = "\nerror('boom')\n" })
+    test.ok(boom.stderr:find("boom.lua:2", 1, true) and boom.stderr:find("boom", 1, true), boom.stderr)
+  end)
+
+  test(":reload forgets a module, or every module of the project", function()
+    local files = {
+      ["Luna.toml"] = TOML,
+      ["src/counter.lua"] = "n = (n or 0) + 1 return {n = n}",
+      ["src/other.lua"] = "m = (m or 0) + 1 return {m = m}",
+    }
+    local r = session(
+      "require('counter').n\nrequire('counter').n\n:reload counter\nrequire('counter').n\n:reload\nrequire('other').m\n:reload\n:reload nothing\n",
+      files)
+    test.eq(r.stdout,
+      "1\n1\nreloaded: counter\n2\nreloaded: counter\n1\nreloaded: other\nnothing is not loaded\n")
+  end)
+
+  test(":reset is a new box: no globals, no locals, no modules", function()
+    local r = session("x = 1\nlocal y = 2\nfs = require('@std.fs')\n:reset\nx\ny\n_\n")
+    test.eq({ r.code, r.stdout }, { 0, "nil\nnil\nnil\n" })
+  end)
+
+  test(":clear writes nothing on a pipe; :quit ends the session there", function()
+    local r = session("1\n:clear\n2\n:quit\n3\n")
+    test.eq({ r.code, r.stdout }, { 0, "1\n2\n" })
+  end)
+
+  test("a command is only at the start of an entry", function()
+    local r = session("print(\n:quit\n)\n")
+    test.eq(r.code, 1)
+  end)
+end)
+
+test.describe("luna repl in a project", function()
+  test("the entry's directory, its lib/ and the generated modules are there; the entry is not run", function()
+    local r = session("require('greet').hi()\nrequire('extra').name\nrequire('gen.mod').value\nran\n", {
+      ["Luna.toml"] = TOML,
+      ["src/main.lua"] = "ran = true print('the entry ran')\n",
+      ["src/greet.lua"] = "return {hi = function() return 'hi from the project' end}",
+      ["src/lib/extra.lua"] = "return {name = 'extra'}",
+      ["build.lua"] = 'require("@std.build").module("gen.mod", "return {value = 7}")\n',
+    })
+    test.eq({ r.code, r.stdout, r.stderr }, { 0, '"hi from the project"\n"extra"\n7\nnil\n', "" })
+  end)
+
+  test("a module of a project is named with a root-relative chunk in its errors", function()
+    local r = session("require('bad')\n", { ["Luna.toml"] = TOML, ["src/bad.lua"] = "error('inside')\n" })
+    test.eq(r.code, 1)
+    test.ok(r.stderr:find("src/bad.lua:1", 1, true) and r.stderr:find("inside", 1, true), r.stderr)
+  end)
+
+  test("a project with native modules: said once, the rest works", function()
+    local r = session("1 + 1\nrequire('fast')\n", {
+      ["Luna.toml"] = TOML,
+      ["build.lua"] = 'local build = require("@std.build")\n'
+        .. 'build.native("fast", build.cc({ sources = { "c/fast.c" } }))\n',
+      ["c/fast.c"] = "#include <lua.h>\nint luaopen_fast(lua_State *L) { lua_pushinteger(L, 1); return 1; }\n",
+    })
+    test.eq(r.stdout, "2\n")
+    local count = select(2, r.stderr:gsub("warning%[W1302%]", ""))
+    test.eq(count, 1, r.stderr)
+    test.eq(r.code, 1) -- the require fails
+  end)
+end)

@@ -326,3 +326,38 @@ tests/repl/                 unit tests (completeness, rewrite, history, names, s
     other commands: `luna repl`, and `luna` alone with a terminal on both sides, return a tiny app that starts the REPL.
     About 20 ms to the first prompt instead of 52 (the full app costs 49 ms for `luna version`). `luna repl --help` and
     the rest take the whole app.
+22. **Completion (2026-12-05, R11).** `names.context` finds on the text before the cursor what is being completed (a name,
+    the fields or methods of a path, a `require` string) and `names.complete` asks the agent for the names (`rawget`/`next`,
+    `__index` only when it is a table, no function called) and, for modules, reads the directories of `package.path` and
+    @std's sources or library. The box's `package.loaded` is a view that cannot be listed, so the agent wraps `require` and
+    remembers which table came from which module name (`@std.fs`; `std.fs` is the same), which is how a value gets its
+    documented name (`api.qualify`: a module, or a function that is a field of one). Tab inserts one candidate, or the
+    common prefix and a menu under the line (names in columns, six rows at most, paged, the selected one inverse, a detail
+    line with its signature, kind and summary); Tab and the arrows move, Enter takes, Escape closes, any other key closes it
+    and does its own work.
+23. **The documentation is an index built by a child process (2026-12-05, R11).** luna doc's model for @std (and the
+    project's) is built (or read from luna doc's cache) by a `luna -e` child that writes a plain index
+    (`names.index`: name -> kind, summary, parameters) as JSON to a file; the REPL polls the child on the editor's tick
+    (0.1 s while one is running) and redraws the menu and the hint when it arrives. Nothing in the editor waits for it. @std's
+    starts on the first Tab or the first call the cursor is inside of; the project's at the start of a REPL on a terminal. A pipe
+    waits for the index it needs for a function result (`blocking`), a terminal never does. A function result prints as
+    `function: @std.fs.read(path, opts?)   summary` when the index knows it. The hint (dim, after the last line, cut at the
+    width) is the same signature and summary of the function the cursor is inside of.
+24. **Commands (2026-12-05, R12).** `luna.cmd.repl.commands` runs `:help`, `:doc`, `:load`, `:reload`, `:reset`, `:clear` and
+    `:quit` for the terminal and the pipe: a command is a single line that starts with `:` and a known name; anything else
+    is Lua. `:doc` is luna doc's terminal page in-process (a session's own name, `fs.read` with `fs` a local, is replaced by
+    its documented one; outside a project only @std's names exist). `:load` runs a file with the session's globals under the
+    chunk `@<path>`; `:reload` forgets the modules of the project that are loaded (or the one named); `:reset` makes a new box
+    with the project's modules. New codes: E1303 (a command needs an argument), E1304 (`:load` cannot read the file),
+    W1302 (native modules cannot be required).
+25. **A project (2026-12-05, R12).** `luna.cmd.repl.project` runs before the box is made, since a box takes the program's
+    `package.path` and root as they are: the project's `.luna/deps` mirror is made, `build.lua` runs for the host in debug
+    mode and `luna.internal.use_root` sets the entry's directory, its `lib/`, the dependencies and root-relative chunk
+    names, as `luna run` does; the entry is not run. The modules `build.lua` generated are given to the box as
+    `package.preload` loaders (`api.modules`), because the box's preload is the program's at start. Outside a project the
+    directory is the current one.
+26. **A second Ctrl-C that no instruction sees (2026-12-05, R12).** Decision 19's limit is lifted in C: @std.signal's core has
+    `escalate(name, seconds, status)`, and its handler, when it gets that signal twice within the window while the Lua
+    handler of the first has not run (`settle()` says it did), writes a line break and `_exit(status)`; so a pattern match
+    gone wrong inside one C function ends the REPL with 130, and a first Ctrl-C that the box answers never does. The entry
+    arms it for its run only.

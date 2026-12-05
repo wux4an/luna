@@ -18,7 +18,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [E10](#e10-e10): 8
 - [E11](#e11-e11): 13
 - [E12](#e12-e12): 15
-- [E13](#e13-e13): 2
+- [E13](#e13-e13): 4
 - [Lints: correctness (deny)](#l1-lints-correctness-deny): 19
 - [Lints: suspicious (warn)](#l2-lints-suspicious-warn): 23
 - [Lints: style (warn)](#l3-lints-style-warn): 11
@@ -32,7 +32,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [Warnings: `luna fmt`](#w09-warnings-luna-fmt): 2
 - [W11](#w11-w11): 2
 - [W12](#w12-w12): 1
-- [W13](#w13-w13): 1
+- [W13](#w13-w13): 2
 
 ## E00 General (files, processes)
 
@@ -2743,6 +2743,32 @@ Pipe the program in (`echo 'print(1 + 1)' | luna -`, or `luna - < file.lua`), or
 command line with `luna -e 'print(1 + 1)'`. To type Lua and see the results as you go, start the REPL with
 `luna repl` (or just `luna`, in a terminal).
 
+### E1303 repl-argument-missing
+
+*a REPL command needs an argument*
+
+`:doc` shows the documentation of a name and `:load` runs a file, so each needs what to work on. Nothing
+followed the command.
+
+```lua
+-- in the REPL: :load
+```
+
+Give it: `:doc @std.fs.read`, `:load setup.lua`. `:help` lists the commands.
+
+### E1304 repl-file-unreadable
+
+*the file of :load cannot be read*
+
+`:load <file>` reads the file from the directory the REPL was started in. It does not exist or cannot be
+read, so nothing ran.
+
+```lua
+-- in the REPL: :load missing.lua
+```
+
+Check the path (it is relative to where you started `luna repl`) and the file's permissions.
+
 ## L1 Lints: correctness (deny)
 
 ### L1000 parse-error
@@ -4426,3 +4452,17 @@ lost when it ends. luna says so once and goes on.
 
 Make the directory writable, or point `XDG_STATE_HOME` to one that is. The REPL never stops because of its
 history.
+
+### W1302 repl-native-modules
+
+*the project's native modules cannot be required in the REPL*
+
+The project's `build.lua` makes modules written in C. luna links such modules into a program and loads no
+shared object, so a REPL (a program that does not know them) cannot `require` them. luna says so once, at
+the start, and goes on: everything else of the project is there.
+
+```lua
+-- build.lua: build.native("fast", { ... })
+```
+
+To use a native module, run the code in a program that links it: `luna run`, `luna test` or `luna build`.

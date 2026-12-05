@@ -708,6 +708,20 @@ return {
   "caută",
   ["no match"] =
   "niciunul",
-  ["keys: arrows, Ctrl-A/E and Alt-B/F move; Ctrl-W/U/K cut, Ctrl-Y pastes\n      Alt-Enter adds a line; Ctrl-L clears the screen\n      Up/Down walk the history by what is typed; Ctrl-R searches it\n      Ctrl-C clears the input or stops what runs; Ctrl-D on an empty input quits\ncommands: :help  :clear  :quit"] =
-  "taste: săgețile, Ctrl-A/E și Alt-B/F mută; Ctrl-W/U/K taie, Ctrl-Y lipește\n       Alt-Enter adaugă o linie; Ctrl-L curăță ecranul\n       Sus/Jos parcurg istoricul după ce ai scris; Ctrl-R îl caută\n       Ctrl-C golește intrarea sau oprește execuția; Ctrl-D pe gol iese\ncomenzi: :help  :clear  :quit",
+  ["keys: arrows, Ctrl-A/E and Alt-B/F move; Ctrl-W/U/K cut, Ctrl-Y pastes\n      Alt-Enter adds a line; Ctrl-L clears the screen; Tab completes\n      Up/Down walk the history by what is typed; Ctrl-R searches it\n      Ctrl-C clears the input or stops what runs; Ctrl-D on an empty input quits"] =
+  "taste: săgeți, Ctrl-A/E și Alt-B/F mută; Ctrl-W/U/K taie, Ctrl-Y lipește\n        Alt-Enter adaugă o linie; Ctrl-L curăță ecranul; Tab completează\n        Sus/Jos parcurg istoricul după ce s-a scris; Ctrl-R îl caută\n        Ctrl-C șterge intrarea sau oprește ce rulează; Ctrl-D pe gol iese",
+  ["{usage} needs an argument"] =
+  "{usage} cere un argument",
+  ["{name} is not loaded"] =
+  "{name} nu este încărcat",
+  ["no module is loaded from the project"] =
+  "niciun modul al proiectului nu e încărcat",
+  ["reloaded: {names}"] =
+  "reîncărcat: {names}",
+  ["the native modules of build.lua cannot be required in the REPL ({names}): luna loads no shared object"] =
+  "modulele native din build.lua nu pot fi cerute în REPL ({names}): luna nu încarcă obiecte partajate",
+  ["no welcome and no goodbye"] =
+  "fără salut, fără rămas-bun",
+  ["commands: :help  :doc <name>  :load <file>  :reload [module]\n          :reset  :clear  :quit"] =
+  "comenzi: :help  :doc <nume>  :load <fișier>  :reload [modul]\n         :reset  :clear  :quit",
 }
