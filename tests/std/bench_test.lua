@@ -79,3 +79,19 @@ test("bad arguments raise", function()
   test.raises(function() bench.run(function() end, { speed = 1 }) end, "unknown option 'speed'")
   test.raises(function() bench.group("a", function() bench.group("b", function() end) end) end, "cannot be nested")
 end)
+
+test("fn gets no arguments, and n only with loop", function()
+  local counts = {}
+  local now = 0
+  local clock = function()
+    now = now + 1e-6
+    return now
+  end
+  bench.run(function(...) counts[#counts + 1] = select("#", ...) end, { clock = clock, time = 0.001, warmup = 0 })
+  test.eq(counts[1], 0)
+  for _, n in ipairs(counts) do test.eq(n, 0) end
+  local given = {}
+  bench.run(function(...) given[#given + 1] = { ... } end,
+    { clock = clock, time = 0.001, warmup = 0, loop = true })
+  test.eq(type(given[1][1]), "number")
+end)

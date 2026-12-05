@@ -31,7 +31,7 @@
 --- bench("decode", function() json.decode(doc) end, { time = 0.05 })
 --- ```
 ---@class std.bench
----@overload fun(name: string, fn: fun(n?: integer), opts?: std.bench.options): std.bench.result?
+---@overload fun(name: string, fn: fun(n: integer)|fun(), opts?: std.bench.options): std.bench.result?
 local bench = setmetatable({}, { __call = function(self, name, fn, opts) return self.add(name, fn, opts) end })
 
 --- The options of a benchmark: how long it measures and how it runs.
@@ -99,6 +99,11 @@ end
 --- Runs a warmup, then samples the operation until `time` seconds are spent,
 --- with at least 5 samples. Calls `collectgarbage("collect")` first.
 ---
+--- `fn` is called with **no arguments**, once per operation: the module
+--- picks how many times (`iterations`) and calls it in a loop. Only with
+--- `opts.loop = true` does `fn` receive `n`, the number of operations to run
+--- itself, so that setup stays out of the measured loop.
+---
 --- # Examples
 ---
 --- ```lua
@@ -116,6 +121,17 @@ end
 --- r.iterations >= 1000 --> true
 --- ```
 ---
+--- `fn` gets no arguments, unless `loop` is set, which gives it `n`:
+---
+--- ```lua
+--- local seen = "none"
+--- bench.run(function(...) seen = select("#", ...) end, { time = 0.01, warmup = 0 })
+--- seen --> 0
+--- local count = 0
+--- bench.run(function(n) count = n end, { time = 0.01, warmup = 0, loop = true })
+--- count >= 1 --> true
+--- ```
+---
 --- # Raises
 ---
 --- Raises if `fn` is not a function, or `opts` has a key that is not an option.
@@ -127,7 +143,7 @@ end
 --- # Notes
 ---
 --- - Does not yield: other tasks do not run while it measures.
----@param fn fun(n?: integer) the operation; with `opts.loop`, it runs `n` iterations itself
+---@param fn fun(n: integer)|fun() the operation: called with no arguments, once per iteration; with `opts.loop = true`, called with `n` and it runs the `n` iterations itself
 ---@param opts? std.bench.options how to measure
 ---@return std.bench.result
 function bench.run(fn, opts)
@@ -233,7 +249,8 @@ bench._count = 0 -- benchmarks run, for `luna test --bench`
 
 --- Benchmarks a function under `name` and prints its line; returns its statistics.
 ---
---- `fn` runs once per iteration. With `opts.loop`, it runs the `n` iterations
+--- `fn` is called with no arguments, once per iteration. With `opts.loop`, it
+--- is called with `n` and runs the `n` iterations
 --- itself, so setup stays out of the loop. Inside [`bench.group`], the line
 --- is printed when the group ends. Returns `nil` when `luna test --filter`
 --- leaves the benchmark out.
@@ -272,7 +289,7 @@ bench._count = 0 -- benchmarks run, for `luna test --bench`
 --- bench.add(1, function() end)
 --- ```
 ---@param name string the name shown in the line
----@param fn fun(n?: integer) the operation; with `opts.loop`, it runs `n` iterations itself
+---@param fn fun(n: integer)|fun() the operation: called with no arguments, once per iteration; with `opts.loop = true`, called with `n` and it runs the `n` iterations itself
 ---@param opts? std.bench.options how to measure
 ---@return std.bench.result? result the statistics; `nil` when a filter leaves it out
 function bench.add(name, fn, opts)

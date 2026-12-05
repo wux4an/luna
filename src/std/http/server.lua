@@ -348,6 +348,46 @@ end
 local App = {}
 App.__index = App
 
+--- The context of a request: what a handler receives as `c`.
+---
+--- A new one is made for every request and it stays valid after the handler
+--- returns. Everything a handler needs is a method of it: the path's
+--- parameters, the query, the headers, the cookies and the body to read, and
+--- the builders of the response to return. **Use the methods**: the fields
+--- that start with `_` (`c._params`, `c._route`…) belong to the server, they
+--- change without notice and they are not API. Only `app` and `locals` are
+--- fields.
+---
+--- A value is read the way it is written in the route: `/users/:id` makes
+--- `c:param("id")`, `?page=2` makes `c:query("page")`. The typed readers
+--- (`param_int`, `query_int`…) raise a 400 error when a value is malformed,
+--- and the application answers it.
+---
+--- # Examples
+---
+--- ```lua
+--- local server = require("@std.http.server")
+--- local app = server.app()
+--- app:get("/users/:id", function(c)
+---   return c:json({ id = c:param_int("id"), page = c:query_int("page", 1) })
+--- end)
+--- app:test({method = "GET", path = "/users/7?page=2"}):json().page --> 2
+--- ```
+---
+--- What a handler keeps for the next ones, in `c.locals`:
+---
+--- ```lua
+--- local app = require("@std.http.server").app()
+--- app:use(function(c, next) c.locals.user = "ana" return next() end)
+--- app:get("/", function(c) return c:text(c.locals.user) end)
+--- app:test({method = "GET", path = "/"}).body_text --> "ana"
+--- ```
+---@class std.http.context
+---@field app std.http.app the application, with its `state`
+---@field locals table this request's data for the next handlers
+---@diagnostic disable-next-line: unused-local
+local Context = {} -- its methods are made in @std.http.internal.context
+
 ---A route, as `app:get` returns it.
 ---@class std.http.route
 ---@field package route table the router's entry

@@ -1056,6 +1056,20 @@ local function build_language(m, opts, ctx)
     end
     for _, mod in ipairs(m.modules) do add_source(mod.file) end
     for _, ty in ipairs(m.types) do add_source(ty.file) end
+    -- An item defined in another file than its module's or type's (a class whose methods are written in an
+    -- internal part, as @std.http.context's) links to that file's lines.
+    for _, mod in ipairs(m.modules) do
+      for _, list in ipairs({ mod.functions, mod.values }) do
+        for _, item in ipairs(list) do add_source(item.file) end
+      end
+    end
+    for _, ty in ipairs(m.types) do
+      for _, list in ipairs({ ty.methods, ty.fields }) do
+        for _, item in ipairs(list) do
+          if not item.from then add_source(item.file) end
+        end
+      end
+    end
     -- The files of the calls shown (Found in the code), in their order.
     local list = {}
     for file in pairs(call_files) do list[#list + 1] = file end

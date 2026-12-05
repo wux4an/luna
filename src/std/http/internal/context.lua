@@ -40,8 +40,6 @@ end
 
 ---A request's context.
 ---@class std.http.context
----@field app table the application
----@field locals table this request's data, for the next handlers
 ---@field package request table the parsed head
 ---@field package _params table<string, string>
 ---@field package _status integer?
@@ -72,6 +70,14 @@ end
 -- The request ---------------------------------------------------------------------
 
 ---The method: `"GET"`, `"POST"`…
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:post("/", function(c) return c:text(c:method()) end)
+--- app:test({method = "POST", path = "/"}).body_text --> "POST"
+--- ```
 ---@return string
 function Context:method()
   return self.request.method
@@ -113,6 +119,14 @@ end
 
 ---The path, without the query (percent-encoded, its dot segments
 ---resolved).
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/docs/a", function(c) return c:text(c:path()) end)
+--- app:test({method = "GET", path = "/docs/a?x=1"}).body_text --> "/docs/a"
+--- ```
 ---@return string
 function Context:path()
   local path = self._path
@@ -124,12 +138,28 @@ function Context:path()
 end
 
 ---The target as the client sent it: path and query.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/a", function(c) return c:text(c:original_url()) end)
+--- app:test({method = "GET", path = "/a?x=1"}).body_text --> "/a?x=1"
+--- ```
 ---@return string
 function Context:original_url()
   return self.request.target
 end
 
 ---"HTTP/1.1" or "HTTP/2".
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:text(c:protocol()) end)
+--- app:test({method = "GET", path = "/"}).body_text --> "HTTP/1.1"
+--- ```
 ---@return string
 function Context:protocol()
   return "HTTP/" .. self.request.version
@@ -147,11 +177,19 @@ local function trusted_peer(self)
   return nil
 end
 
----"https" on TLS, or behind a trusted proxy that says so (X-Forwarded-Proto).
----@return "http"|"https"
 -- (for mw.proxy: whether the peer is a proxy listen's `proxy` trusts)
 Context._trusted_peer = trusted_peer
 
+---"https" on TLS, or behind a trusted proxy that says so (X-Forwarded-Proto).
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:text(c:scheme()) end)
+--- app:test({method = "GET", path = "/"}).body_text --> "http"
+--- ```
+---@return "http"|"https"
 function Context:scheme()
   if self._info.secure then return "https" end
   if trusted_peer(self) then
@@ -163,18 +201,42 @@ function Context:scheme()
 end
 
 ---Whether the request came over TLS (or through a trusted proxy's https).
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:text(tostring(c:secure())) end)
+--- app:test({method = "GET", path = "/"}).body_text --> "false"
+--- ```
 ---@return boolean
 function Context:secure()
   return self:scheme() == "https"
 end
 
 ---The Host header (name and port), or "".
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:text(c:host()) end)
+--- app:test({method = "GET", path = "/", headers = {host = "example.com:8080"}}).body_text --> "example.com:8080"
+--- ```
 ---@return string
 function Context:host()
   return self.request.headers.host or ""
 end
 
 ---The host's name, without the port.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:text(c:hostname()) end)
+--- app:test({method = "GET", path = "/", headers = {host = "example.com:8080"}}).body_text --> "example.com"
+--- ```
 ---@return string
 function Context:hostname()
   local host = self:host():lower()
@@ -183,6 +245,14 @@ function Context:hostname()
 end
 
 ---The port the client asked for (from Host), or the listener's.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:text(tostring(c:port())) end)
+--- app:test({method = "GET", path = "/", headers = {host = "example.com:8080"}}).body_text --> "8080"
+--- ```
 ---@return integer?
 function Context:port()
   local port = self:host():match(":(%d+)$")
@@ -191,12 +261,28 @@ function Context:port()
 end
 
 ---The scheme and host: "https://example.com".
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:text(c:base_url()) end)
+--- app:test({method = "GET", path = "/", headers = {host = "example.com"}}).body_text --> "http://example.com"
+--- ```
 ---@return string
 function Context:base_url()
   return self:scheme() .. "://" .. self:host()
 end
 
 ---The whole URL of the request.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/a", function(c) return c:text(c:full_url()) end)
+--- app:test({method = "GET", path = "/a?x=1", headers = {host = "example.com"}}).body_text --> "http://example.com/a?x=1"
+--- ```
 ---@return string
 function Context:full_url()
   return self:base_url() .. self.request.target
@@ -204,6 +290,14 @@ end
 
 ---The host's labels before the last `offset` ones (2 by default: the
 ---domain and its TLD): {"tobi", "ferrets"} for tobi.ferrets.example.com.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:text(table.concat(c:subdomains(), ",")) end)
+--- app:test({method = "GET", path = "/", headers = {host = "tobi.ferrets.example.com"}}).body_text --> "tobi,ferrets"
+--- ```
 ---@param offset? integer
 ---@return string[]
 function Context:subdomains(offset)
@@ -243,6 +337,14 @@ end
 ---The client's address: the peer's, unless the peer is a trusted proxy;
 ---then its header's, walked from the right past trusted addresses.
 ---Never a header taken as it is.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:text(tostring(c:ip())) end)
+--- app:test({method = "GET", path = "/"}).body_text --> "127.0.0.1"
+--- ```
 ---@return string
 function Context:ip()
   local peer = self._info.remote or ""
@@ -272,6 +374,14 @@ function Context:ip()
 end
 
 ---The forwarded chain, only from a trusted proxy (else empty).
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:text(tostring(#c:ips())) end)
+--- app:test({method = "GET", path = "/"}).body_text --> "0"
+--- ```
 ---@return string[]
 function Context:ips()
   if not trusted_peer(self) then return {} end
@@ -279,6 +389,14 @@ function Context:ips()
 end
 
 ---Whether the client is this machine (its address is a loopback one).
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:text(tostring(c:is_from_local())) end)
+--- app:test({method = "GET", path = "/"}).body_text --> "true"
+--- ```
 ---@return boolean
 function Context:is_from_local()
   local ip = net.ip(self:ip())
@@ -286,24 +404,56 @@ function Context:is_from_local()
 end
 
 ---Whether the request says it is an XMLHttpRequest.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:text(tostring(c:xhr())) end)
+--- app:test({method = "GET", path = "/", headers = {["x-requested-with"] = "XMLHttpRequest"}}).body_text --> "true"
+--- ```
 ---@return boolean
 function Context:xhr()
   return (self.request.headers["x-requested-with"] or ""):lower() == "xmlhttprequest"
 end
 
 ---The User-Agent header, or "".
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:text(c:user_agent()) end)
+--- app:test({method = "GET", path = "/", headers = {["user-agent"] = "curl/8"}}).body_text --> "curl/8"
+--- ```
 ---@return string
 function Context:user_agent()
   return self.request.headers["user-agent"] or ""
 end
 
 ---The Referer header, or "".
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:text(c:referer()) end)
+--- app:test({method = "GET", path = "/", headers = {referer = "https://example.com/"}}).body_text --> "https://example.com/"
+--- ```
 ---@return string
 function Context:referer()
   return self.request.headers.referer or ""
 end
 
 ---The route that matched: {method, path, name} (nil before routing or for a 404).
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/users/:id", function(c) return c:text(c:route().path) end)
+--- app:test({method = "GET", path = "/users/7"}).body_text --> "/users/:id"
+--- ```
 ---@return {method: string, path: string, name: string?}?
 function Context:route()
   local r = self._route
@@ -343,6 +493,14 @@ local function typed(what, kind, name, value, default)
 end
 
 ---A route parameter (percent-decoded), or `default`.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/hello/:name", function(c) return c:text("hello " .. c:param("name")) end)
+--- app:test({method = "GET", path = "/hello/ana"}).body_text --> "hello ana"
+--- ```
 ---@param name string
 ---@param default? string
 ---@return string?
@@ -353,18 +511,50 @@ function Context:param(name, default)
 end
 
 ---A route parameter as an integer (absent: `default`; malformed: a 400).
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/users/:id", function(c) return c:text(tostring(c:param_int("id") + 1)) end)
+--- app:test({method = "GET", path = "/users/41"}).body_text --> "42"
+--- ```
 ---@param name string
 ---@param default? integer
 ---@return integer?
 function Context:param_int(name, default) return typed("param", "int", name, self._params[name], default) end
 
 ---As a number. @param name string @param default? number @return number?
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/area/:r", function(c) return c:text(tostring(c:param_float("r") * 2)) end)
+--- app:test({method = "GET", path = "/area/1.5"}).body_text --> "3"
+--- ```
 function Context:param_float(name, default) return typed("param", "float", name, self._params[name], default) end
 
 ---As a boolean. @param name string @param default? boolean @return boolean?
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/flag/:on", function(c) return c:text(tostring(c:param_bool("on"))) end)
+--- app:test({method = "GET", path = "/flag/yes"}).body_text --> "true"
+--- ```
 function Context:param_bool(name, default) return typed("param", "bool", name, self._params[name], default) end
 
 ---A domain parameter (`app:domain(":tenant.example.com")`).
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:domain(":tenant.example.com"):get("/", function(c) return c:text(c:domain_param("tenant")) end)
+--- app:test({method = "GET", path = "/", headers = {host = "acme.example.com"}}).body_text --> "acme"
+--- ```
 ---@param name string
 ---@return string?
 function Context:domain_param(name)
@@ -372,6 +562,14 @@ function Context:domain_param(name)
 end
 
 ---Every query value: a string, or a list for a repeated name.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/tags", function(c) return c:text(table.concat(c:queries().tag, ",")) end)
+--- app:test({method = "GET", path = "/tags?tag=a&tag=b"}).body_text --> "a,b"
+--- ```
 ---@return table<string, string|string[]>
 function Context:queries()
   local q = self._query
@@ -389,6 +587,14 @@ local function first(value)
 end
 
 ---A query value (the first of a repeated name), or `default`.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/search", function(c) return c:text(c:query("q", "nothing")) end)
+--- app:test({method = "GET", path = "/search?q=lua"}).body_text --> "lua"
+--- ```
 ---@param name string
 ---@param default? string
 ---@return string?
@@ -399,18 +605,50 @@ function Context:query(name, default)
 end
 
 ---A query value as an integer (absent: `default`; malformed: a 400).
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/list", function(c) return c:text(tostring(c:query_int("page", 1))) end)
+--- app:test({method = "GET", path = "/list?page=3"}).body_text --> "3"
+--- ```
 ---@param name string
 ---@param default? integer
 ---@return integer?
 function Context:query_int(name, default) return typed("query", "int", name, first(self:queries()[name]), default) end
 
 ---As a number. @param name string @param default? number @return number?
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/price", function(c) return c:text(tostring(c:query_float("max", 0.5))) end)
+--- app:test({method = "GET", path = "/price?max=2.5"}).body_text --> "2.5"
+--- ```
 function Context:query_float(name, default) return typed("query", "float", name, first(self:queries()[name]), default) end
 
 ---As a boolean. @param name string @param default? boolean @return boolean?
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/debug", function(c) return c:text(tostring(c:query_bool("on", false))) end)
+--- app:test({method = "GET", path = "/debug?on=true"}).body_text --> "true"
+--- ```
 function Context:query_bool(name, default) return typed("query", "bool", name, first(self:queries()[name]), default) end
 
 ---A request header (repeated values joined), or nil.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/who", function(c) return c:text(c:header("X-Name") or "nobody") end)
+--- app:test({method = "GET", path = "/who", headers = {["x-name"] = "ana"}}).body_text --> "ana"
+--- ```
 ---@param name string
 ---@return string?
 function Context:header(name)
@@ -418,12 +656,28 @@ function Context:header(name)
 end
 
 ---The request's headers.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/agent", function(c) return c:text(c:headers()["user-agent"] or "none") end)
+--- app:test({method = "GET", path = "/agent", headers = {["user-agent"] = "curl"}}).body_text --> "curl"
+--- ```
 ---@return std.http.headers
 function Context:headers()
   return self.request.headers
 end
 
 ---The request's cookies.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:text(c:cookies().a .. c:cookies().b) end)
+--- app:test({method = "GET", path = "/", headers = {cookie = "a=1; b=2"}}).body_text --> "12"
+--- ```
 ---@return table<string, string>
 function Context:cookies()
   local c = self._cookies
@@ -435,6 +689,14 @@ function Context:cookies()
 end
 
 ---A request cookie, or nil.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:text(c:cookie("session") or "none") end)
+--- app:test({method = "GET", path = "/", headers = {cookie = "session=abc"}}).body_text --> "abc"
+--- ```
 ---@param name string
 ---@return string?
 function Context:cookie(name)
@@ -445,21 +707,61 @@ end
 
 ---The offer the client prefers by Accept (`"json"`, `"html"`, a media
 ---type…), or nil.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:text(c:accepts("json", "html") or "none") end)
+--- app:test({method = "GET", path = "/", headers = {accept = "text/html"}}).body_text --> "html"
+--- ```
 ---@return string?
 function Context:accepts(...)
   return negotiate.media(self.request.headers.accept, { ... })
 end
 
 ---By Accept-Encoding. @return string?
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:text(c:accepts_encodings("br", "gzip") or "none") end)
+--- app:test({method = "GET", path = "/", headers = {["accept-encoding"] = "gzip, deflate"}}).body_text --> "gzip"
+--- ```
 function Context:accepts_encodings(...) return negotiate.encoding(self.request.headers["accept-encoding"], { ... }) end
 
 ---By Accept-Language. @return string?
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:text(c:accepts_languages("es", "en") or "none") end)
+--- app:test({method = "GET", path = "/", headers = {["accept-language"] = "es-ES,es;q=0.9"}}).body_text --> "es"
+--- ```
 function Context:accepts_languages(...) return negotiate.language(self.request.headers["accept-language"], { ... }) end
 
 ---By Accept-Charset. @return string?
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:text(c:accepts_charsets("utf-8") or "none") end)
+--- app:test({method = "GET", path = "/", headers = {["accept-charset"] = "utf-8"}}).body_text --> "utf-8"
+--- ```
 function Context:accepts_charsets(...) return negotiate.charset(self.request.headers["accept-charset"], { ... }) end
 
 ---The request's media type (from Content-Type, lower case), or nil.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:post("/", function(c) return c:text(c:media_type() or "none") end)
+--- app:test({method = "POST", path = "/", headers = {["content-type"] = "application/json; charset=utf-8"}, body = "{}"}).body_text --> "application/json"
+--- ```
 ---@return string?
 function Context:media_type()
   local t = mime.parse(self.request.headers["content-type"] or "")
@@ -467,6 +769,14 @@ function Context:media_type()
 end
 
 ---The request's charset (lower case), or nil.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:post("/", function(c) return c:text(c:charset() or "none") end)
+--- app:test({method = "POST", path = "/", headers = {["content-type"] = "text/plain; charset=UTF-8"}, body = "x"}).body_text --> "utf-8"
+--- ```
 ---@return string?
 function Context:charset()
   local t = mime.parse(self.request.headers["content-type"] or "")
@@ -475,6 +785,14 @@ end
 
 ---Whether the request's Content-Type is `kind` ("json", "form",
 ---"multipart", or a media type).
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:post("/", function(c) return c:text(tostring(c:is("json"))) end)
+--- app:test({method = "POST", path = "/", json = {a = 1}}).body_text --> "true"
+--- ```
 ---@param kind string
 ---@return boolean
 function Context:is(kind)
@@ -487,6 +805,14 @@ local FORMAT_ORDER = { "html", "json", "text", "xml" }
 
 ---One answer per type the client may accept: `{json = fn, html = fn,
 ---default = fn}`. With no type acceptable, `default`, or a 406.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:format({json = function() return c:json({ok = true}) end, text = function() return c:text("ok") end}) end)
+--- app:test({method = "GET", path = "/", headers = {accept = "text/plain"}}).body_text --> "ok"
+--- ```
 ---@param answers table<string, fun(): std.http.response_value>
 function Context:format(answers)
   local offers, seen = {}, {}
@@ -625,6 +951,14 @@ local function read_body(self)
 end
 
 ---The whole body (at most the body limit: a 413 past it).
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:post("/echo", function(c) return c:text(c:body()) end)
+--- app:test({method = "POST", path = "/echo", body = "ping"}).body_text --> "ping"
+--- ```
 ---@return string
 function Context:body()
   local text = self._body_text
@@ -776,6 +1110,14 @@ function Context:body_reader()
 end
 
 ---The body decoded as JSON (a 400 if it is not JSON).
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:post("/add", function(c) local v = c:json_body() return c:text(tostring(v.a + v.b)) end)
+--- app:test({method = "POST", path = "/add", json = {a = 1, b = 2}}).body_text --> "3"
+--- ```
 ---@return any
 function Context:json_body()
   local value, message = json.decode(self:body())
@@ -824,12 +1166,28 @@ local function parse_form(self)
 end
 
 ---The form's fields: urlencoded or multipart (a list for a repeated name).
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:post("/login", function(c) return c:text(c:form().user) end)
+--- app:test({method = "POST", path = "/login", form = {user = "ana"}}).body_text --> "ana"
+--- ```
 ---@return table<string, string|string[]>
 function Context:form()
   return parse_form(self).fields
 end
 
 ---An uploaded file of `field` (the first), or nil.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:post("/up", function(c) local f = c:form_file("doc") return c:text(f.filename .. ":" .. f:read()) end)
+--- app:test({method = "POST", path = "/up", headers = {["content-type"] = "multipart/form-data; boundary=XX"}, body = '--XX\r\nContent-Disposition: form-data; name="doc"; filename="a.txt"\r\nContent-Type: text/plain\r\n\r\nhi\r\n--XX--\r\n'}).body_text --> "a.txt:hi"
+--- ```
 ---@param field string
 ---@return std.http.file?
 function Context:form_file(field)
@@ -838,6 +1196,14 @@ function Context:form_file(field)
 end
 
 ---Every file uploaded in `field`.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:post("/up", function(c) return c:text(tostring(#c:form_files("doc"))) end)
+--- app:test({method = "POST", path = "/up", headers = {["content-type"] = "multipart/form-data; boundary=XX"}, body = '--XX\r\nContent-Disposition: form-data; name="doc"; filename="a.txt"\r\nContent-Type: text/plain\r\n\r\nhi\r\n--XX--\r\n'}).body_text --> "1"
+--- ```
 ---@param field string
 ---@return std.http.file[]
 function Context:form_files(field)
@@ -899,6 +1265,16 @@ end
 ---listing every error. `opts.from`: "body" (by Content-Type; the
 ---default), "query", "params", "header", "cookie", "form", or "all"
 ---(params, body, query, header, cookie: the first that has a key).
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- local schema = require("@std.schema")
+--- local User = schema.table({name = schema.string({min = 1}), age = schema.integer()})
+--- app:post("/users", function(c) local u = c:bind(User) return c:text(u.name .. ":" .. u.age) end)
+--- app:test({method = "POST", path = "/users", json = {name = "ana", age = 30}}).body_text --> "ana:30"
+--- ```
 ---@param s table a @std.schema schema
 ---@param opts? {from?: string}
 ---@return any
@@ -943,6 +1319,14 @@ M.response = response
 
 ---Sets the status of the response built next, and returns the context
 ---(`c:status(201):json(user)`).
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:status(201):text("made") end)
+--- app:test({method = "GET", path = "/"}).status --> 201
+--- ```
 ---@param code integer
 ---@return std.http.context
 function Context:status(code)
@@ -956,6 +1340,14 @@ function Context:status(code)
 end
 
 ---Answers with text (`text/plain; charset=utf-8`).
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:text("hello") end)
+--- app:test({method = "GET", path = "/"}).headers["content-type"] --> "text/plain; charset=utf-8"
+--- ```
 ---@param s string
 ---@return std.http.response_value
 function Context:text(s)
@@ -964,6 +1356,14 @@ function Context:text(s)
 end
 
 ---Answers with HTML (`text/html; charset=utf-8`).
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:html("<h1>hi</h1>") end)
+--- app:test({method = "GET", path = "/"}).headers["content-type"] --> "text/html; charset=utf-8"
+--- ```
 ---@param s string
 ---@return std.http.response_value
 function Context:html(s)
@@ -974,11 +1374,16 @@ end
 ---Answers with `value` encoded as JSON (`application/json; charset=utf-8`).
 ---
 ---```lua
+---# local app = require("@std.http.server").app()
+---# local http = require("@std.http")
+---# local users = {[1] = {name = "Ana"}}
 ---app:get("/users/:id<int>", function(c)
 ---    local user = users[c:param_int("id")]
 ---    if not user then return http.error.not_found("no such user") end
 ---    return c:json(user)
 ---end)
+---app:test({method = "GET", path = "/users/1"}):json().name --> "Ana"
+---app:test({method = "GET", path = "/users/2"}).status --> 404
 ---```
 ---@param value any
 ---@return std.http.response_value
@@ -988,6 +1393,14 @@ end
 
 ---Answers with bytes, of the type set before (`c:type`), or
 ---`application/octet-stream`.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:type("text/csv"):send("a,b") end)
+--- app:test({method = "GET", path = "/"}).headers["content-type"] --> "text/csv; charset=utf-8"
+--- ```
 ---@param data string
 ---@return std.http.response_value
 function Context:send(data)
@@ -996,6 +1409,14 @@ function Context:send(data)
 end
 
 ---Answers with no body (204 unless a status was set).
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:delete("/x", function(c) return c:empty() end)
+--- app:test({method = "DELETE", path = "/x"}).status --> 204
+--- ```
 ---@return std.http.response_value
 function Context:empty()
   local res = response(self, "")
@@ -1004,6 +1425,14 @@ function Context:empty()
 end
 
 ---Sets a header of the response (replacing its values).
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:set_header("Cache-Control", "no-store"):text("ok") end)
+--- app:test({method = "GET", path = "/"}).headers["cache-control"] --> "no-store"
+--- ```
 ---@param name string
 ---@param value string|number
 ---@return std.http.context
@@ -1013,6 +1442,14 @@ function Context:set_header(name, value)
 end
 
 ---Adds a value to a header of the response.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:append_header("Vary", "Accept"):append_header("Vary", "Origin"):text("ok") end)
+--- app:test({method = "GET", path = "/"}).headers["vary"] --> "Accept, Origin"
+--- ```
 ---@param name string
 ---@param value string|number
 ---@return std.http.context
@@ -1024,6 +1461,14 @@ end
 ---Sets the response's Content-Type: a short name (`"json"`, `"html"`,
 ---`"text"`), an extension (`"csv"`) or a media type; text types get
 ---`charset=utf-8`.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:type("json"):send("{}") end)
+--- app:test({method = "GET", path = "/"}).headers["content-type"] --> "application/json; charset=utf-8"
+--- ```
 ---@param kind string
 ---@return std.http.context
 function Context:type(kind)
@@ -1037,6 +1482,14 @@ function Context:type(kind)
 end
 
 ---Adds names to Vary.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:vary("Accept-Language"):text("ok") end)
+--- app:test({method = "GET", path = "/"}).headers["vary"] --> "Accept-Language"
+--- ```
 ---@return std.http.context
 function Context:vary(...)
   for _, name in ipairs({ ... }) do self._headers:add("Vary", name) end
@@ -1044,6 +1497,14 @@ function Context:vary(...)
 end
 
 ---Sets Link from `{rel = url}` (sorted by rel).
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/p/2", function(c) return c:links({next = "/p/3"}):text("ok") end)
+--- app:test({method = "GET", path = "/p/2"}).headers["link"] --> "</p/3>; rel=\"next\""
+--- ```
 ---@param links table<string, string>
 ---@return std.http.context
 function Context:links(links)
@@ -1066,6 +1527,14 @@ local function disposition(kind, name)
 end
 
 ---Marks the response as a download named `name` (Content-Disposition).
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:attachment("data.csv"):text("a,b") end)
+--- app:test({method = "GET", path = "/"}).headers["content-disposition"] --> "attachment; filename=\"data.csv\""
+--- ```
 ---@param name? string
 ---@return std.http.context
 function Context:attachment(name)
@@ -1083,6 +1552,14 @@ end
 
 ---Sets a cookie (Path=/ unless given). Options: `path`, `domain`,
 ---`expires`, `max_age`, `secure`, `http_only`, `same_site`, `partitioned`.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:set_cookie("session", "abc", {http_only = true}):text("ok") end)
+--- app:test({method = "GET", path = "/"}).headers["set-cookie"] --> "session=abc; Path=/; HttpOnly"
+--- ```
 ---@param name string
 ---@param value string
 ---@param opts? table
@@ -1095,6 +1572,14 @@ function Context:set_cookie(name, value, opts)
 end
 
 ---Asks the client to forget a cookie.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:clear_cookie("session"):text("bye") end)
+--- app:test({method = "GET", path = "/"}).headers["set-cookie"] --> "session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0"
+--- ```
 ---@param name string
 ---@param opts? {path?: string, domain?: string}
 ---@return std.http.context
@@ -1119,6 +1604,14 @@ end
 ---Whether the client's cached copy is current: its If-None-Match matches
 ---the response's ETag, or (without one) its If-Modified-Since is not
 ---older than Last-Modified. Only for GET and HEAD.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) c:set_header("ETag", '"v1"') if c:fresh() then return c:status(304):empty() end return c:text("body") end)
+--- app:test({method = "GET", path = "/", headers = {["if-none-match"] = '"v1"'}}).status --> 304
+--- ```
 ---@return boolean
 function Context:fresh()
   local method = self.request.method
@@ -1136,6 +1629,14 @@ local MAX_RANGES = 16
 ---The ranges the client asks for in a body of `size` bytes: a list of
 ---`{first, last}` (0-based, inclusive), nil when it asks for none (or the
 ---Range cannot apply: then the whole body), or a 416 error.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) local r = c:range(100) return c:text(r and (r[1][1] .. "-" .. r[1][2]) or "all") end)
+--- app:test({method = "GET", path = "/", headers = {range = "bytes=0-9"}}).body_text --> "0-9"
+--- ```
 ---@param size integer
 ---@return {[1]: integer, [2]: integer}[]?
 function Context:range(size)
@@ -1183,6 +1684,17 @@ end
 ---Answers with a file: its type by extension, Last-Modified and a weak
 ---ETag, a 304 when the client's copy is current, ranges (206). A missing
 ---file is a 404.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- local fs = require("@std.fs")
+--- local path = assert(fs.temp_file())
+--- assert(fs.write(path, "file body"))
+--- app:get("/f", function(c) return c:send_file(path) end)
+--- app:test({method = "GET", path = "/f"}).body_text --> "file body"
+--- ```
 ---@param path string
 ---@param opts? {type?: string, root?: string}
 ---@return std.http.response_value|std.http.error_value
@@ -1247,6 +1759,17 @@ function Context:send_file(path, opts)
 end
 
 ---A file as a download named `name` (by default its own name).
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- local fs = require("@std.fs")
+--- local path = assert(fs.temp_file())
+--- assert(fs.write(path, "file body"))
+--- app:get("/f", function(c) return c:download(path, "report.txt") end)
+--- app:test({method = "GET", path = "/f"}).headers["content-disposition"] --> "attachment; filename=\"report.txt\""
+--- ```
 ---@param path string
 ---@param name? string
 ---@return std.http.response_value|std.http.error_value
@@ -1256,6 +1779,14 @@ function Context:download(path, name)
 end
 
 ---Answers with what `fn(write)` writes, as it writes it (chunked).
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:stream(function(write) write("one,") write("two") end) end)
+--- app:test({method = "GET", path = "/"}).body_text --> "one,two"
+--- ```
 ---@param fn fun(write: fun(data: string): boolean?)
 ---@return std.http.response_value
 function Context:stream(fn)
@@ -1301,7 +1832,9 @@ end
 ---`opts.ping` (seconds), a comment keeps an idle stream open. The
 ---client's Last-Event-ID is `c:header("Last-Event-ID")`.
 ---
----```lua
+---```lua no-run
+---# local app = require("@std.http.server").app()
+---# local async = require("@std.async")
 ---app:get("/events", function(c)
 ---    return c:sse(function(send)
 ---        for i = 1, 10 do
@@ -1350,6 +1883,15 @@ function Context:sse(fn, opts)
 end
 
 ---Answers with `element` encoded by @std.xml (which the program loads).
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- local xml = require("@std.xml")
+--- app:get("/", function(c) return c:xml({tag = "a", attrs = {x = "1"}, "hi"}) end)
+--- app:test({method = "GET", path = "/"}).body_text --> "<a x=\"1\">hi</a>"
+--- ```
 ---@param element table
 ---@return std.http.response_value
 function Context:xml(element)
@@ -1394,6 +1936,14 @@ end
 
 ---Renders a view (@std.template) with `data`, inside the app's layout if
 ---it has one: HTML.
+---
+--- # Examples
+---
+--- ```lua
+--- local app = require("@std.http.server").app({views = {read = function(_, name) return "<p>hello <%= name %></p>" end}})
+--- app:get("/", function(c) return c:render("page.lt", {name = "ana"}) end)
+--- app:test({method = "GET", path = "/"}).body_text --> "<p>hello ana</p>"
+--- ```
 ---@param name string
 ---@param data? table
 ---@return std.http.response_value
@@ -1484,6 +2034,14 @@ end
 
 ---A redirect to `location` (303 unless `status`), or, without a
 ---location, a builder: `:to`, `:route`, `:back`, `:with`, `:with_input`.
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/old", function(c) return c:redirect("/new") end)
+--- app:test({method = "GET", path = "/old"}).headers["location"] --> "/new"
+--- ```
 ---@param location? string
 ---@param status? integer
 function Context:redirect(location, status)
@@ -1492,6 +2050,20 @@ function Context:redirect(location, status)
 end
 
 ---A message the previous request kept (mw.flash), once.
+---
+--- # Examples
+---
+--- ```lua
+--- # local server = require("@std.http.server")
+--- local mw = require("@std.http.middleware")
+--- local app = server.app()
+--- app:use(mw.flash({secret = string.rep("k", 32)}))
+--- app:post("/save", function(c) return c:redirect():with("notice", "saved"):with_input():to("/") end)
+--- app:get("/", function(c) return c:text((c:flash("notice") or "none") .. "/" .. (c:old_input("name") or "none")) end)
+--- local jar = require("@std.http.jar").new()
+--- app:test({method = "POST", path = "/save", form = {name = "ana"}}, {cookies = jar}).status --> 303
+--- app:test({method = "GET", path = "/"}, {cookies = jar}).body_text --> "saved/ana"
+--- ```
 ---@param key string
 function Context:flash(key)
   local flash = self.locals._flash
@@ -1500,6 +2072,20 @@ function Context:flash(key)
 end
 
 ---What the previous request's form had (mw.flash and with_input).
+---
+--- # Examples
+---
+--- ```lua
+--- # local server = require("@std.http.server")
+--- local mw = require("@std.http.middleware")
+--- local app = server.app()
+--- app:use(mw.flash({secret = string.rep("k", 32)}))
+--- app:post("/save", function(c) return c:redirect():with("notice", "saved"):with_input():to("/") end)
+--- app:get("/", function(c) return c:text((c:flash("notice") or "none") .. "/" .. (c:old_input("name") or "none")) end)
+--- local jar = require("@std.http.jar").new()
+--- app:test({method = "POST", path = "/save", form = {name = "ana"}}, {cookies = jar}).status --> 303
+--- app:test({method = "GET", path = "/"}, {cookies = jar}).body_text --> "saved/ana"
+--- ```
 ---@param name string
 function Context:old_input(name)
   local flash = self.locals._flash
@@ -1509,6 +2095,14 @@ end
 
 ---Sends 103 Early Hints with these Link values before the response
 ---(HTTP/1.1; nothing on HTTP/1.0).
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) c:early_hints({"</app.css>; rel=preload; as=style"}) return c:text("page") end)
+--- app:test({method = "GET", path = "/"}).body_text --> "page"
+--- ```
 ---@param links string[]
 function Context:early_hints(links)
   local conn = self._info.conn
@@ -1523,6 +2117,15 @@ function Context:early_hints(links)
 end
 
 ---Closes the connection without answering (abuse).
+---
+--- # Examples
+---
+--- ```lua
+--- # local app = require("@std.http.server").app()
+--- app:get("/", function(c) return c:drop() end)
+--- local ok = pcall(app.test, app, {method = "GET", path = "/"})
+--- ok --> false
+--- ```
 function Context:drop()
   return setmetatable({ status = 0, headers = self._headers, drop = true }, Response)
 end

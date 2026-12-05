@@ -5,7 +5,9 @@
 -- [`@std.compress.zlib`], [`@std.compress.deflate`], [`@std.compress.brotli`]
 -- and [`@std.compress.zstd`]. Decompression produces at most 64 MiB unless
 -- `max` says otherwise, so a small input cannot exhaust memory. A damaged or
--- truncated input returns `nil, message, code`.
+-- truncated input returns `nil, message, code`. A streaming compressor
+-- buffers what it is written: its output comes out with a later write, with
+-- `flush` or with `finish` (see [`stream`]).
 --
 -- # Examples
 --
@@ -89,6 +91,14 @@ end
 --- the output of the calls, in order, is the whole result. A stream belongs
 --- to the Lua state that made it, and it never waits.
 ---
+--- When the output comes out is up to the codec. A compressor **buffers**
+--- what it is given until it has a block to emit, so `write` often returns
+--- `""` and the output arrives with a later write, with [`stream:flush`]
+--- (everything so far, decodable at once) or, at the latest, with
+--- [`stream:finish`], which returns the last bytes. Keep every piece that a
+--- call returns. A decompressor returns what it can decode of the input it
+--- has, which may be nothing until a whole block has come in.
+---
 --- # Examples
 ---
 --- ```lua
@@ -96,6 +106,35 @@ end
 --- local enc = gzip.compressor()
 --- local packed = assert(enc:write("hello ")) .. assert(enc:write("world")) .. assert(enc:finish())
 --- gzip.decompress(packed) --> "hello world"
+--- ```
+---
+--- Compressing and decompressing in pieces, with zstd, which keeps the
+--- small writes until `flush` or `finish`:
+---
+--- ```lua
+--- local zstd = require("@std.compress.zstd")
+--- local enc = zstd.compressor()
+--- enc:write("hello ") --> ""
+--- enc:write("world") --> ""
+--- local packed = assert(enc:finish()) -- all of the output comes out here
+--- local dec = zstd.decompressor()
+--- local text = {}
+--- for i = 1, #packed, 8 do -- the compressed data arrives in pieces of 8 bytes
+---   text[#text + 1] = assert(dec:write(packed:sub(i, i + 7)))
+--- end
+--- text[#text + 1] = assert(dec:finish()) -- "" for a decompressor: it only checks the end
+--- table.concat(text) --> "hello world"
+--- ```
+---
+--- `flush` makes the output so far available without ending the stream:
+---
+--- ```lua
+--- local zstd = require("@std.compress.zstd")
+--- local enc = zstd.compressor()
+--- assert(enc:write("event 1\n")) --> ""
+--- local part = assert(enc:flush()) -- a reader can decode this now
+--- #part > 0 --> true
+--- zstd.decompressor():write(part) --> "event 1\n"
 --- ```
 ---@class std.compress.stream
 ---@field package core any the core part's stream (at_end, close, run)
@@ -160,7 +199,8 @@ end
 
 --- Feeds `data` to the stream and returns the output it has so far.
 ---
---- The output can be `""`: a compressor keeps data until it has enough to emit.
+--- The output can be `""`: a compressor keeps data until it has enough to emit,
+--- and gives it back with a later `write`, [`stream:flush`] or [`stream:finish`].
 ---
 --- # Examples
 ---

@@ -221,6 +221,10 @@ order; `app:remove_route(path, method?)`.
 A new table per request: what a handler keeps stays valid after it
 returns (decision 13 of the map).
 
+The context is documented as the class `std.http.context` (declared in `server.lua`, whose methods are the
+ones of `internal/context.lua`): every method has docs and an example, `luna doc std.http.context` lists them,
+and the `_` fields (`c._params`…) are the server's, not API (2026-12-05).
+
 **Request**
 
 ```lua

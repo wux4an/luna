@@ -36,7 +36,7 @@ bench/json_bench.lua
 
 | Function | Result |
 |---|---|
-| `bench(name, fn, opts?)` | A benchmark; `fn(n)` may take the iteration count to run the loop itself |
+| `bench(name, fn, opts?)` | A benchmark; `fn()` is called with no arguments once per iteration, and with `loop = true` as `fn(n)`, which runs the loop itself |
 | `bench.group(name, fn)` | Benchmarks compared with each other |
 | `bench.run(fn, opts?)` | Measure in a program (not under `luna test`): returns the statistics |
 
@@ -80,7 +80,9 @@ Runs as a binary (the module).
 ### Taken during implementation
 
 2. **`opts.loop`** says that `fn(n)` runs the iterations itself: Lua 5.1
-   cannot tell a function's number of parameters.
+   cannot tell a function's number of parameters. Without it `fn` gets no
+   arguments (2026-12-05: the annotation said `fun(n?: integer)`, which hid
+   that; it is `fun(n: integer)|fun()` now and the docs say it).
 3. **Bench files** are `bench_*.lua` and `*_bench.lua` that are not test
    files (`bench_test.lua` is a test). In a project, `--bench` searches
    the whole project; it runs one file at a time and without a time
