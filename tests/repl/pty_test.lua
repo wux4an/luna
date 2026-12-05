@@ -83,7 +83,11 @@ test.describe("luna repl on a terminal", function()
       s:send("if true then\r\r")
       s:expect_text("'end' expected")
       s:expect_text("error[E0102]")
-      s:expect_cursor(s.screen.row, 2)
+      -- The error may arrive in several writes: wait for the next prompt, then the cursor on it.
+      s:until_true(function(screen)
+        local row, col = screen:cursor()
+        return col == 2 and screen:row_text(row) == ">"
+      end, "the cursor on a fresh prompt")
     end)
   end)
 
