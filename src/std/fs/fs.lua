@@ -28,6 +28,11 @@
 -- - [`lines`]
 -- - [`std.fs.file`]
 --
+-- ## Named pipes
+-- - [`mkfifo`]
+-- - [`fifo`]
+-- - [`std.fs.fifo`]
+--
 -- ## Metadata
 -- - [`stat`]
 -- - [`lstat`]
@@ -2157,6 +2162,139 @@ function fs.open(p, how, opts)
   opts = check_options(3, "fs.open", opts, OPEN_OPTIONS)
   local mode = parse_mode("fs.open", opts.mode)
   return core.open(p, how, mode, opts.parents, "fs.open")
+end
+
+--- A named pipe (FIFO), opened to read and write without blocking. See [`fifo`].
+---
+--- A pipe is a file that carries bytes from one program to another. This object never waits: a read with
+--- nothing to read and a write into a full pipe answer at once, so a program waits for the pipe's
+--- [`fd`] with [`@std.async`] (`async.readable`, `async.writable`) and then reads or writes. It is opened
+--- for both ways, so the reader never sees the end of the file, whoever closes the other end.
+---@class std.fs.fifo
+--- Returns the number that the system gives the pipe.
+---
+--- Wait for it with `async.readable(fd)` before a read, and `async.writable(fd)` when a write took nothing.
+---
+--- # Examples
+---
+--- ```lua
+--- local pipe = assert(fs.mkfifo("fd.fifo") and fs.fifo("fd.fifo"))
+--- type(pipe:fd()) --> "number"
+--- pipe:close()
+--- ```
+---@field fd fun(self: std.fs.fifo): integer the number the system gives the pipe
+--- Reads up to `n` bytes, and returns what is there now.
+---
+--- It returns `""` when nothing is there: wait for the descriptor to be readable and read again.
+---
+--- # Examples
+---
+--- ```lua
+--- local pipe = assert(fs.mkfifo("read.fifo") and fs.fifo("read.fifo"))
+--- pipe:read(10) --> ""
+--- pipe:write("hello") --> 5
+--- pipe:read(10) --> "hello"
+--- pipe:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the system refuses the read.
+---@field read fun(self: std.fs.fifo, n: integer): string?, string?, string? what is in the pipe, or `""`
+--- Writes as much of `data` as the pipe takes now, and returns how many bytes it took.
+---
+--- It returns `0` when the pipe is full. A caller that must write all of it waits for the descriptor to
+--- be writable and writes the rest.
+---
+--- # Examples
+---
+--- ```lua
+--- local pipe = assert(fs.mkfifo("write.fifo") and fs.fifo("write.fifo"))
+--- pipe:write("abc") --> 3
+--- pipe:read(2) --> "ab"
+--- pipe:read(2) --> "c"
+--- pipe:close()
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code` when the system refuses the data.
+---@field write fun(self: std.fs.fifo, data: string): integer?, string?, string? how many bytes were written
+--- Closes the pipe, and returns `true`.
+---
+--- Closing a closed pipe is fine. Every other method raises on a closed pipe.
+---
+--- # Examples
+---
+--- ```lua
+--- local pipe = assert(fs.mkfifo("close.fifo") and fs.fifo("close.fifo"))
+--- pipe:close() --> true
+--- pipe:close() --> true
+--- ```
+---@field close fun(self: std.fs.fifo): true closes the pipe
+
+--- Makes a named pipe (a FIFO) at `p`.
+---
+--- `mode` is an octal string such as `"600"` (default `"600"`).
+---
+--- # Examples
+---
+--- ```lua
+--- assert(fs.mkfifo("jobs.fifo", "600"))
+--- fs.stat("jobs.fifo").type --> "fifo"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `exists`: `p` exists.
+--- - `not_found`: a directory of `p` does not exist.
+--- - `permission`: the directory of `p` cannot be written.
+---@param p string the path of the new pipe
+---@param mode? string|integer the permissions; `"600"` by default
+---@return true? ok always `true` on success
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+function fs.mkfifo(p, mode)
+  check_string(1, "mkfifo", p)
+  return core.mkfifo(p, parse_mode("fs.mkfifo", mode or "600"), "fs.mkfifo")
+end
+
+--- Opens a named pipe for reading and writing without blocking.
+---
+--- # Examples
+---
+--- ```lua
+--- assert(fs.mkfifo("open.fifo"))
+--- local pipe = assert(fs.fifo("open.fifo"))
+--- pipe:write("ping") --> 4
+--- pipe:read(4) --> "ping"
+--- pipe:close()
+--- ```
+---
+--- A file that is not a pipe is `invalid`:
+---
+--- ```lua
+--- # assert(fs.write("plain.txt", ""))
+--- local pipe, message, code = fs.fifo("plain.txt")
+--- code --> "invalid"
+--- ```
+---
+--- # Errors
+---
+--- Returns `nil, message, code`:
+---
+--- - `not_found`: `p` does not exist.
+--- - `invalid`: `p` is not a named pipe.
+--- - `permission`: `p` cannot be opened for both ways.
+---@param p string the pipe to open
+---@return std.fs.fifo? pipe the pipe
+---@return string? message why it failed
+---@return string? code a stable code (see Errors)
+function fs.fifo(p)
+  check_string(1, "fifo", p)
+  return core.fifo_open(p, "fs.fifo")
 end
 
 --- Returns an iterator over the lines of a file, without their `\n`.

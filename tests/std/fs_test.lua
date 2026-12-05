@@ -789,3 +789,53 @@ end
 test("std.fs alias", function()
   test.ok(require("std.fs") == fs)
 end)
+
+test.describe("named pipes", function()
+  test("mkfifo makes a pipe, fifo opens it and never blocks", sandbox(function(at)
+    test.eq(fs.mkfifo(at("p")), true)
+    test.eq(fs.stat(at("p")).type, "fifo")
+    test.eq(fs.stat(at("p")).mode, "600")
+    local pipe = assert(fs.fifo(at("p")))
+    test.eq(pipe:read(16), "")
+    test.eq(pipe:write("hello"), 5)
+    test.eq(pipe:write(""), 0)
+    test.eq(pipe:read(2), "he")
+    test.eq(pipe:read(16), "llo")
+    test.eq(type(pipe:fd()), "number")
+    test.eq(pipe:close(), true)
+    test.eq(pipe:close(), true)
+    test.raises(function() pipe:read(1) end, "closed fifo")
+  end))
+
+  test("a full pipe takes nothing more, and the other end sees what was written", sandbox(function(at)
+    assert(fs.mkfifo(at("p"), "640"))
+    test.eq(fs.stat(at("p")).mode, "640")
+    local writer, reader = assert(fs.fifo(at("p"))), assert(fs.fifo(at("p")))
+    local total = 0
+    while true do
+      local n = assert(writer:write(("x"):rep(65536)))
+      if n == 0 then break end
+      total = total + n
+    end
+    test.ok(total >= 4096, "the pipe filled")
+    local got = 0
+    while true do
+      local chunk = assert(reader:read(65536))
+      if chunk == "" then break end
+      got = got + #chunk
+    end
+    test.eq(got, total)
+    writer:close()
+    reader:close()
+  end))
+
+  test("errors", sandbox(function(at)
+    assert(fs.write(at("plain"), ""))
+    test.eq(select(3, fs.mkfifo(at("plain"))), "exists")
+    test.eq(select(3, fs.mkfifo(at("missing/p"))), "not_found")
+    test.eq(select(3, fs.fifo(at("missing"))), "not_found")
+    test.eq(select(3, fs.fifo(at("plain"))), "invalid")
+    test.raises(function() fs.mkfifo(1) end, "bad argument #1 to 'mkfifo'")
+    test.raises(function() fs.mkfifo(at("q"), "99") end, "invalid mode")
+  end))
+end)
