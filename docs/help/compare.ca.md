@@ -11,7 +11,7 @@ Aquesta pàgina compara luna amb les eines que la gent sol considerar per al mat
 
 Lua 5.1 pur és un intèrpret petit. Luna executa Lua 5.1.5, de manera que el codi escrit per a Lua pur s'executa amb `luna run`. Luna afegeix els mòduls estàndard de `@std` per a fitxers, xarxes, bases de dades, text i més. També compila binaris, i inclou un linter, un formatador i una eina de documentació.
 
-Tria luna quan vulguis un únic executable que faci tot això, i com a resultat un binari. Luna encara no té un gestor de paquets: `luna add` no està implementat.
+Tria luna quan vulguis un únic executable que faci tot això, i com a resultat un binari. Luna agafa biblioteques de repositoris git amb `luna add`.
 
 ## LuaJIT
 

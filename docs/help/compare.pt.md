@@ -11,7 +11,7 @@ Esta página compara o luna com as ferramentas que as pessoas mais costumam cons
 
 O Lua 5.1 puro é um interpretador pequeno. O luna roda o Lua 5.1.5, então código escrito para o Lua puro roda no `luna run`. O luna acrescenta os módulos padrão de `@std` para arquivos, redes, bancos de dados, texto e mais. Ele também gera binários, e inclui um linter, um formatador e uma ferramenta de documentação.
 
-Escolha o luna quando quiser um único executável que faça tudo isso, com um binário como resultado. O luna ainda não tem um gerenciador de pacotes: o `luna add` não está implementado.
+Escolha o luna quando quiser um único executável que faça tudo isso, com um binário como resultado. O luna pega bibliotecas de repositórios git com o `luna add`.
 
 ## LuaJIT
 

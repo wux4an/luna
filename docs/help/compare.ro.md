@@ -11,7 +11,7 @@ Această pagină compară luna cu uneltele pe care oamenii le iau cel mai des î
 
 Lua 5.1 standard este un interpretor mic. Luna rulează Lua 5.1.5, deci codul scris pentru Lua standard rulează în `luna run`. Luna adaugă modulele standard din `@std` pentru fișiere, rețele, baze de date, text și altele. De asemenea compilează binare și include un linter, un formatator și o unealtă de documentație.
 
-Alege luna când vrei un singur executabil care face toate acestea și un binar ca rezultat. Luna nu are încă un manager de pachete: `luna add` nu este implementat.
+Alege luna când vrei un singur executabil care face toate acestea și un binar ca rezultat. Luna ia bibliotecile din depozite git cu `luna add`.
 
 ## LuaJIT
 

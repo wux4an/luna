@@ -11,7 +11,7 @@ This page compares luna with the tools people most often consider for the same w
 
 Stock Lua 5.1 is a small interpreter. Luna runs Lua 5.1.5, so code written for stock Lua runs in `luna run`. Luna adds the standard modules of `@std` for files, networks, databases, text and more. It also builds binaries, and it includes a linter, a formatter and a documentation tool.
 
-Choose luna when you want one executable that does all of this, and a binary as the result. Luna has no package manager yet: `luna add` is not implemented.
+Choose luna when you want one executable that does all of this, and a binary as the result. Luna takes libraries from git repositories with `luna add`.
 
 ## LuaJIT
 

@@ -11,7 +11,7 @@ Questa pagina confronta luna con gli strumenti che le persone considerano più s
 
 Lua 5.1 standard è un piccolo interprete. Luna esegue Lua 5.1.5, quindi il codice scritto per Lua standard gira in `luna run`. Luna aggiunge i moduli standard di `@std` per file, reti, database, testo e altro. Inoltre compila dei binari, e include un linter, un formattatore e uno strumento di documentazione.
 
-Scegli luna quando vuoi un solo eseguibile che fa tutto questo, e un binario come risultato. Luna non ha ancora un gestore di pacchetti: `luna add` non è implementato.
+Scegli luna quando vuoi un solo eseguibile che fa tutto questo, e un binario come risultato. Luna prende le librerie da repository git con `luna add`.
 
 ## LuaJIT
 
