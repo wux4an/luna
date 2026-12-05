@@ -3,7 +3,7 @@
 -- not the state's real globals, which @std's own modules keep using), the limited `require` and the
 -- dispatcher that every call of the box goes through. Spec: internals/specs/std-sandbox.md.
 
----@param opts {std: string[]?, path: boolean, os: boolean}
+---@param opts {std: string[]?, internal: string[]?, path: boolean, os: boolean}
 ---@return function dispatch the entry of every call: dispatch(op, ...)
 ---@return function handler the message handler of a failed call
 local function boot(opts)
@@ -168,7 +168,11 @@ local function boot(opts)
     return name
   end
 
+  local internal_set = {}
+  for _, name in ipairs(opts.internal or {}) do internal_set[(name:gsub("^@?std%.", ""))] = true end
+
   local function allowed(name)
+    if internal_set[name:match("^@std%.(.+)$") or ""] then return true end
     local top = name:match("^@std%.([^.]+)")
     if not top or is_internal(name) then return false end
     return std_set == nil or std_set[top] == true

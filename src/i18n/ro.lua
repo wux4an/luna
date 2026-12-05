@@ -783,4 +783,42 @@ return {
   "o sesiune nouă",
   ["quit"] =
   "iese",
+  ["a host serves this project already"] =
+  "un host servește deja acest proiect",
+  ["Add luna-side libraries to the bridge's project (luna add)"] =
+  "Adaugă biblioteci de partea luna la proiectul punții (luna add)",
+  ["added [bridge] to {path}"] =
+  "[bridge] adăugat în {path}",
+  ["Build a luna binary that holds only what the bridge uses"] =
+  "Compilează un binar luna doar cu ce folosește puntea",
+  ["built {path} ({count} @std modules)"] =
+  "compilat {path} ({count} module @std)",
+  ["kept {path} as is"] =
+  "{path} intact",
+  ["no Luna.toml in this directory or above: run `luna bridge init` first"] =
+  "nu există Luna.toml aici sau mai sus: rulează întâi `luna bridge init`",
+  ["reload the luna-side modules when they change, and log every call"] =
+  "reîncarcă modulele de partea luna când se schimbă și înregistrează fiecare apel",
+  ["run in the background (the log is in the host's directory)"] =
+  "rulează în fundal (jurnalul e în directorul host-ului)",
+  ["Run luna beside an engine that embeds Lua"] =
+  "Rulează luna lângă un motor care încorporează Lua",
+  ["Run the host for the project in the current directory"] =
+  "Rulează host-ul proiectului din directorul curent",
+  ["the build for {target} failed"] =
+  "compilarea pentru {target} a eșuat",
+  ["the dependencies, as luna add takes them"] =
+  "dependențele, așa cum le primește luna add",
+  ["the engine's project (default: the current directory)"] =
+  "proiectul motorului (implicit: directorul curent)",
+  ["the host did not start: {message} (its log: {log})"] =
+  "host-ul nu a pornit: {message} (jurnalul lui: {log})",
+  ["the SDK, [bridge] and bridge/ in game/"] =
+  "SDK-ul, [bridge] și bridge/ în game/",
+  ["the target, repeatable (linux/amd64, linux/arm64, linux/rv64)"] =
+  "ținta, repetabilă (linux/amd64, linux/arm64, linux/rv64)",
+  ["Write the SDK into an engine's project"] =
+  "Scrie SDK-ul în proiectul unui motor",
+  ["wrote {path}"] =
+  "scris {path}",
 }

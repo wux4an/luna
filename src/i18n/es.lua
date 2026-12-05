@@ -792,4 +792,42 @@ return {
   "una sesión nueva",
   ["quit"] =
   "sale",
+  ["a host serves this project already"] =
+  "ya hay un host sirviendo este proyecto",
+  ["Add luna-side libraries to the bridge's project (luna add)"] =
+  "Añade librerías del lado de luna al proyecto del puente (luna add)",
+  ["added [bridge] to {path}"] =
+  "se añadió [bridge] a {path}",
+  ["Build a luna binary that holds only what the bridge uses"] =
+  "Compila un binario de luna con solo lo que usa el puente",
+  ["built {path} ({count} @std modules)"] =
+  "compilado {path} ({count} módulos @std)",
+  ["kept {path} as is"] =
+  "{path} intacto",
+  ["no Luna.toml in this directory or above: run `luna bridge init` first"] =
+  "no hay Luna.toml en este directorio ni arriba: ejecuta primero `luna bridge init`",
+  ["reload the luna-side modules when they change, and log every call"] =
+  "recarga los módulos del lado de luna al cambiar, y registra cada llamada",
+  ["run in the background (the log is in the host's directory)"] =
+  "se ejecuta en segundo plano (el registro está en el directorio del host)",
+  ["Run luna beside an engine that embeds Lua"] =
+  "Ejecuta luna junto a un motor que incrusta Lua",
+  ["Run the host for the project in the current directory"] =
+  "Ejecuta el host del proyecto del directorio actual",
+  ["the build for {target} failed"] =
+  "falló la compilación para {target}",
+  ["the dependencies, as luna add takes them"] =
+  "las dependencias, como las toma luna add",
+  ["the engine's project (default: the current directory)"] =
+  "el proyecto del motor (por defecto: el directorio actual)",
+  ["the host did not start: {message} (its log: {log})"] =
+  "el host no arrancó: {message} (su registro: {log})",
+  ["the SDK, [bridge] and bridge/ in game/"] =
+  "el SDK, [bridge] y bridge/ en game/",
+  ["the target, repeatable (linux/amd64, linux/arm64, linux/rv64)"] =
+  "el destino, repetible (linux/amd64, linux/arm64, linux/rv64)",
+  ["Write the SDK into an engine's project"] =
+  "Escribe el SDK en el proyecto de un motor",
+  ["wrote {path}"] =
+  "escrito {path}",
 }

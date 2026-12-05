@@ -64,6 +64,7 @@ local sandbox = {}
 ---@class std.sandbox.Options
 ---@field std? string[] the @std modules code in the box may require, such as `{"json", "fmt"}`; every module when nil
 ---@field path? boolean `true`: code in the box may require modules from the program's `package.path` (default `false`)
+---@field internal? string[] internal parts of @std modules the box may require, such as `{"bridge.internal.server"}`: for @std's own code, which runs a part of itself in a box (default: none); only `<module>.internal.<part>` names are accepted, so the list cannot widen `std`
 ---@field os? boolean whether the box has `os` and `io` (default: `true` when `path` is `true` or `std` is nil or lists `"fs"`)
 ---@field memory? number the bytes the box may hold (default: no limit)
 ---@field instructions? number the VM instructions a call may run (default: no limit)
@@ -82,7 +83,7 @@ local Function = {}
 local _ = Function
 
 local OPTIONS = {
-  std = true, path = true, os = true, memory = true, instructions = true, timeout = true, globals = true, name = true,
+  std = true, internal = true, path = true, os = true, memory = true, instructions = true, timeout = true, globals = true, name = true,
 }
 
 local function check_options(opts)
@@ -103,6 +104,17 @@ local function check_options(opts)
     if type(opts.std) ~= "table" then error("sandbox.new: option 'std' must be a list of module names", 3) end
     for _, name in ipairs(opts.std) do
       if type(name) ~= "string" then error("sandbox.new: option 'std' must be a list of module names", 3) end
+    end
+  end
+  if opts.internal ~= nil then
+    if type(opts.internal) ~= "table" then error("sandbox.new: option 'internal' must be a list of module names", 3) end
+    for _, name in ipairs(opts.internal) do
+      if type(name) ~= "string" then error("sandbox.new: option 'internal' must be a list of module names", 3) end
+      if not name:gsub("^@?std%.", ""):match("^[%w_]+%.internal%.[%w_.]+$") then
+        error(
+          ("sandbox.new: option 'internal' lists only internal parts of @std modules (such as 'bridge.internal.server'), not '%s'")
+          :format(name), 3)
+      end
     end
   end
   for _, key in ipairs({ "path", "os" }) do
@@ -164,7 +176,7 @@ function sandbox.new(opts)
     memory = opts.memory,
     instructions = opts.instructions,
     timeout = opts.timeout,
-  }, { std = opts.std, path = opts.path or false, os = use_os })
+  }, { std = opts.std, internal = opts.internal, path = opts.path or false, os = use_os })
   if not handle then return nil, message, code end
   local box = setmetatable({ handle = handle, name = opts.name or "=sandbox" }, Box)
   if opts.globals then

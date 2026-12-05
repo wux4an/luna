@@ -24,6 +24,7 @@ test.describe("validate", function()
       build = { entry = "src/main.lua", output = "dist", optimize = "speed", targets = {}, allow = {} },
       test = { paths = { "tests", "src" }, timeout = 60, jobs = 0 },
       lint = { enabled = true, exclude = {}, globals = {}, levels = {} },
+      bridge = { std = {}, modules = "bridge" },
       fmt = {},
       tasks = {},
       dependencies = {},

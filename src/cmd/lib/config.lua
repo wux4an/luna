@@ -183,6 +183,15 @@ local SCHEMA = schema.table({
         return true, value
       end, nil, { default = {} }),
     }, { "enabled", "exclude", "globals", "levels" }, { default = {} }),
+    -- luna bridge (internals/specs/luna-bridge.md): the luna side of an engine's scripts.
+    bridge = section({
+      std = schema.custom(function(value)
+        local list = string_list(value)
+        if not list then return false, t("must be an array of strings") end
+        return true, list
+      end, nil, { default = toml.array({}) }),
+      modules = path_field("bridge"),
+    }, { "std", "modules" }, { default = {} }),
     -- luna fmt (internals/specs/luna-fmt.md): any option of its style, by name.
     fmt = schema.custom(function(value)
       if type(value) == "table" and getmetatable(value) == toml.array then return false, t("must be a table") end
@@ -235,7 +244,7 @@ local SCHEMA = schema.table({
         "language",
         "exclude", "private", "links", "examples" }, { default = {} }),
   },
-  { strict = true, order = { "package", "build", "test", "lint", "fmt", "doc" }, messages = { unknown = t("unknown table") } })
+  { strict = true, order = { "package", "build", "test", "lint", "bridge", "fmt", "doc" }, messages = { unknown = t("unknown table") } })
 
 -- The code of a schema problem (internals/specs/luna-lint.md), by the message
 -- luna gave it; anything else is a value of the wrong kind.

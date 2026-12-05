@@ -19,6 +19,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [E11](#e11-e11): 13
 - [E12](#e12-e12): 15
 - [E13](#e13-e13): 4
+- [E14](#e14-e14): 4
 - [Lints: correctness (deny)](#l1-lints-correctness-deny): 19
 - [Lints: suspicious (warn)](#l2-lints-suspicious-warn): 23
 - [Lints: style (warn)](#l3-lints-style-warn): 11
@@ -2768,6 +2769,61 @@ read, so nothing ran.
 ```
 
 Check the path (it is relative to where you started `luna repl`) and the file's permissions.
+
+## E14 
+
+### E1401 bridge-no-project
+
+*luna bridge needs a project: there is no Luna.toml here or above*
+
+The bridge's host serves one project: the directory with the `Luna.toml` that `luna bridge init` writes (a
+`[bridge]` table holds its luna-side modules). The command found no `Luna.toml` in the current directory or
+above it.
+
+```lua
+-- shell: cd /tmp && luna bridge serve
+```
+
+Run `luna bridge init` in the engine's project first, or `cd` into it.
+
+### E1402 bridge-host-failed
+
+*the bridge's host did not start*
+
+`luna bridge serve --detach` starts the host in the background and waits for it to serve the project. It did
+not: the host's log, in its directory under `$XDG_RUNTIME_DIR` (or luna's cache, `run/`), says why.
+
+```lua
+-- shell: luna bridge serve --detach   (in a directory that cannot be written)
+```
+
+Run `luna bridge serve` in the foreground to see the problem.
+
+### E1403 bridge-write-failed
+
+*a file of the bridge could not be written*
+
+`luna bridge init` and `luna bridge bundle` write files (the SDK, `Luna.toml`, the binary). The
+system refused one of them.
+
+```lua
+-- shell: luna bridge init /proc/nothing
+```
+
+Check that the directory exists and can be written.
+
+### E1404 bridge-bundle-failed
+
+*luna bridge bundle could not build the host's binary*
+
+`luna bridge bundle` builds the host with `luna build`, holding the @std modules the engine's scripts use and
+the luna-side modules. The build failed; its message comes before this one.
+
+```lua
+-- shell: luna bridge bundle -t windows/amd64
+```
+
+Fix the problem the build names (a luna-side module that does not compile, an unsupported target).
 
 ## L1 Lints: correctness (deny)
 

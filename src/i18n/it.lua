@@ -789,4 +789,42 @@ return {
   "nuova sessione",
   ["quit"] =
   "esce",
+  ["a host serves this project already"] =
+  "un host serve già questo progetto",
+  ["Add luna-side libraries to the bridge's project (luna add)"] =
+  "Aggiunge librerie lato luna al progetto del ponte (luna add)",
+  ["added [bridge] to {path}"] =
+  "[bridge] aggiunto a {path}",
+  ["Build a luna binary that holds only what the bridge uses"] =
+  "Compila un binario luna con solo ciò che il ponte usa",
+  ["built {path} ({count} @std modules)"] =
+  "compilato {path} ({count} moduli @std)",
+  ["kept {path} as is"] =
+  "{path} intatto",
+  ["no Luna.toml in this directory or above: run `luna bridge init` first"] =
+  "nessun Luna.toml qui né sopra: esegui prima `luna bridge init`",
+  ["reload the luna-side modules when they change, and log every call"] =
+  "ricarica i moduli lato luna quando cambiano e registra ogni chiamata",
+  ["run in the background (the log is in the host's directory)"] =
+  "gira in background (il log è nella cartella dell'host)",
+  ["Run luna beside an engine that embeds Lua"] =
+  "Esegue luna accanto a un motore che incorpora Lua",
+  ["Run the host for the project in the current directory"] =
+  "Esegue l'host del progetto della cartella corrente",
+  ["the build for {target} failed"] =
+  "build per {target} fallita",
+  ["the dependencies, as luna add takes them"] =
+  "le dipendenze, come le prende luna add",
+  ["the engine's project (default: the current directory)"] =
+  "il progetto del motore (predefinito: la cartella corrente)",
+  ["the host did not start: {message} (its log: {log})"] =
+  "l'host non è partito: {message} (il suo log: {log})",
+  ["the SDK, [bridge] and bridge/ in game/"] =
+  "l'SDK, [bridge] e bridge/ in game/",
+  ["the target, repeatable (linux/amd64, linux/arm64, linux/rv64)"] =
+  "il target, ripetibile (linux/amd64, linux/arm64, linux/rv64)",
+  ["Write the SDK into an engine's project"] =
+  "Scrive l'SDK nel progetto di un motore",
+  ["wrote {path}"] =
+  "scritto {path}",
 }

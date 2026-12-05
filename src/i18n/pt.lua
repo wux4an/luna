@@ -785,4 +785,42 @@ return {
   "uma sessão nova",
   ["quit"] =
   "sai",
+  ["a host serves this project already"] =
+  "um host já serve este projeto",
+  ["Add luna-side libraries to the bridge's project (luna add)"] =
+  "Adiciona bibliotecas do lado do luna ao projeto da ponte (luna add)",
+  ["added [bridge] to {path}"] =
+  "[bridge] adicionado a {path}",
+  ["Build a luna binary that holds only what the bridge uses"] =
+  "Compila um binário do luna só com o que a ponte usa",
+  ["built {path} ({count} @std modules)"] =
+  "compilado {path} ({count} módulos @std)",
+  ["kept {path} as is"] =
+  "{path} intacto",
+  ["no Luna.toml in this directory or above: run `luna bridge init` first"] =
+  "não há Luna.toml neste diretório nem acima: execute antes `luna bridge init`",
+  ["reload the luna-side modules when they change, and log every call"] =
+  "recarrega os módulos do lado do luna ao mudarem e registra cada chamada",
+  ["run in the background (the log is in the host's directory)"] =
+  "roda em segundo plano (o log fica no diretório do host)",
+  ["Run luna beside an engine that embeds Lua"] =
+  "Executa o luna ao lado de um motor que embute Lua",
+  ["Run the host for the project in the current directory"] =
+  "Executa o host do projeto do diretório atual",
+  ["the build for {target} failed"] =
+  "a compilação para {target} falhou",
+  ["the dependencies, as luna add takes them"] =
+  "as dependências, como o luna add as recebe",
+  ["the engine's project (default: the current directory)"] =
+  "o projeto do motor (padrão: o diretório atual)",
+  ["the host did not start: {message} (its log: {log})"] =
+  "o host não iniciou: {message} (seu log: {log})",
+  ["the SDK, [bridge] and bridge/ in game/"] =
+  "o SDK, [bridge] e bridge/ em game/",
+  ["the target, repeatable (linux/amd64, linux/arm64, linux/rv64)"] =
+  "o alvo, repetível (linux/amd64, linux/arm64, linux/rv64)",
+  ["Write the SDK into an engine's project"] =
+  "Escreve o SDK no projeto de um motor",
+  ["wrote {path}"] =
+  "escrito {path}",
 }

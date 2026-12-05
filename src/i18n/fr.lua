@@ -792,4 +792,42 @@ return {
   "nouvelle session",
   ["quit"] =
   "quitte",
+  ["a host serves this project already"] =
+  "un hôte sert déjà ce projet",
+  ["Add luna-side libraries to the bridge's project (luna add)"] =
+  "Ajoute des bibliothèques côté luna au projet du pont (luna add)",
+  ["added [bridge] to {path}"] =
+  "[bridge] ajouté à {path}",
+  ["Build a luna binary that holds only what the bridge uses"] =
+  "Compile un binaire luna avec seulement ce que le pont utilise",
+  ["built {path} ({count} @std modules)"] =
+  "compilé {path} ({count} modules @std)",
+  ["kept {path} as is"] =
+  "{path} intact",
+  ["no Luna.toml in this directory or above: run `luna bridge init` first"] =
+  "pas de Luna.toml ici ni au-dessus : lancez d'abord `luna bridge init`",
+  ["reload the luna-side modules when they change, and log every call"] =
+  "recharge les modules côté luna quand ils changent, et journalise chaque appel",
+  ["run in the background (the log is in the host's directory)"] =
+  "s'exécute en arrière-plan (le journal est dans le dossier de l'hôte)",
+  ["Run luna beside an engine that embeds Lua"] =
+  "Lance luna à côté d'un moteur qui embarque Lua",
+  ["Run the host for the project in the current directory"] =
+  "Lance l'hôte du projet du dossier courant",
+  ["the build for {target} failed"] =
+  "build de {target} échoué",
+  ["the dependencies, as luna add takes them"] =
+  "les dépendances, comme luna add les prend",
+  ["the engine's project (default: the current directory)"] =
+  "le projet du moteur (défaut : le dossier courant)",
+  ["the host did not start: {message} (its log: {log})"] =
+  "l'hôte n'a pas démarré : {message} (son journal : {log})",
+  ["the SDK, [bridge] and bridge/ in game/"] =
+  "le SDK, [bridge] et bridge/ dans game/",
+  ["the target, repeatable (linux/amd64, linux/arm64, linux/rv64)"] =
+  "la cible, répétable (linux/amd64, linux/arm64, linux/rv64)",
+  ["Write the SDK into an engine's project"] =
+  "Écrit le SDK dans le projet d'un moteur",
+  ["wrote {path}"] =
+  "{path} écrit",
 }

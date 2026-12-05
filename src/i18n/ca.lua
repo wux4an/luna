@@ -783,4 +783,42 @@ return {
   "una sessió nova",
   ["quit"] =
   "surt",
+  ["a host serves this project already"] =
+  "un host ja serveix aquest projecte",
+  ["Add luna-side libraries to the bridge's project (luna add)"] =
+  "Afegeix biblioteques del costat de luna al projecte del pont (luna add)",
+  ["added [bridge] to {path}"] =
+  "[bridge] afegit a {path}",
+  ["Build a luna binary that holds only what the bridge uses"] =
+  "Compila un binari de luna només amb el que usa el pont",
+  ["built {path} ({count} @std modules)"] =
+  "compilat {path} ({count} mòduls @std)",
+  ["kept {path} as is"] =
+  "{path} intacte",
+  ["no Luna.toml in this directory or above: run `luna bridge init` first"] =
+  "no hi ha Luna.toml aquí ni a dalt: executa primer `luna bridge init`",
+  ["reload the luna-side modules when they change, and log every call"] =
+  "recarrega els mòduls del costat de luna quan canvien i registra cada crida",
+  ["run in the background (the log is in the host's directory)"] =
+  "s'executa en segon pla (el registre és al directori del host)",
+  ["Run luna beside an engine that embeds Lua"] =
+  "Executa luna al costat d'un motor que incrusta Lua",
+  ["Run the host for the project in the current directory"] =
+  "Executa el host del projecte del directori actual",
+  ["the build for {target} failed"] =
+  "build per a {target} fallida",
+  ["the dependencies, as luna add takes them"] =
+  "les dependències, com les pren luna add",
+  ["the engine's project (default: the current directory)"] =
+  "el projecte del motor (per defecte: el directori actual)",
+  ["the host did not start: {message} (its log: {log})"] =
+  "el host no ha arrencat: {message} (el seu registre: {log})",
+  ["the SDK, [bridge] and bridge/ in game/"] =
+  "l'SDK, [bridge] i bridge/ a game/",
+  ["the target, repeatable (linux/amd64, linux/arm64, linux/rv64)"] =
+  "el destí, repetible (linux/amd64, linux/arm64, linux/rv64)",
+  ["Write the SDK into an engine's project"] =
+  "Escriu l'SDK al projecte d'un motor",
+  ["wrote {path}"] =
+  "escrit {path}",
 }
