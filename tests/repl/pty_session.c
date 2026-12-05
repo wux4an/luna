@@ -121,6 +121,13 @@ int main(int argc, char **argv) {
                             break;
                     }
                 }
+                /* A test sends the sequence in one write: what is still held at the end of a read is typed (a lone
+                 * Escape is a key). */
+                if (held > 0 && held < 3) {
+                    if (write(master, pending, held) < 0 && errno != EINTR)
+                        input_open = 0;
+                    held = 0;
+                }
             }
         }
         if (!done && waitpid(pid, &status, WNOHANG) == pid)

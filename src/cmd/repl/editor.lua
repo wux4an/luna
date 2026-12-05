@@ -10,6 +10,7 @@ local tty = require("@std.tty")
 local highlight = require("luna.cmd.lib.highlight")
 local t = require("luna.cmd.lib.i18n")
 local complete = require("luna.cmd.repl.complete")
+local names = require("luna.cmd.repl.names")
 
 local editor = {}
 
@@ -26,6 +27,10 @@ local STYLES = {
   prompt = { bold = true },
   more = { dim = true },
   footer = { dim = true },
+  hint = { dim = true },
+  menu = { dim = true },
+  selected = { inverse = true },
+  detail = { fg = "cyan" },
   normal = {},
 }
 for kind, style in pairs(highlight.styles) do STYLES[kind] = style end
@@ -79,7 +84,7 @@ local function printable(key)
 end
 
 ---A new editor.
----@param opts? {history?: string[], width?: integer, depth?: integer} the entries of earlier sessions (oldest first), the terminal's columns (80) and the colors' depth (0: none)
+---@param opts? {history?: string[], width?: integer, depth?: integer, complete?: function, hint?: function} the entries of earlier sessions (oldest first), the terminal's columns (80), the colors' depth (0: none), the completer (`complete(text, pos)`: names.complete's result) and the signature hinter (`hint(text, pos)`: names.hint's)
 ---@return table editor
 function editor.new(opts)
   opts = opts or {}
@@ -90,6 +95,8 @@ function editor.new(opts)
     width = opts.width or 80,
     depth = opts.depth or 0,
     kill = "",
+    completer = opts.complete,
+    hinter = opts.hint,
     cursor_row = 0, -- the row of the cursor, from the first row of what is drawn
     rows = 0,
   }, Editor)
@@ -256,6 +263,7 @@ local MOTION_KEYS = { up = true, down = true, ["ctrl+p"] = true, ["ctrl+n"] = tr
 ---@return string? action
 function Editor:key(key)
   if self.search then return self:search_key(key) end
+  if self.menu and self:menu_key(key) then return end
   if not MOTION_KEYS[key] then self.nav = nil end
   local text, pos = self.text, self.pos
   if key == "left" or key == "ctrl+b" then
@@ -312,11 +320,84 @@ function Editor:key(key)
     self:newline()
     return "newline"
   elseif key == "tab" then
-    -- Completion is the next step; for now a tab indents.
-    if text:sub(line_start(text, pos), pos - 1):find("^%s*$") then self:insert(INDENT) end
+    if text:sub(line_start(text, pos), pos - 1):find("^%s*$") then
+      self:insert(INDENT)
+    else
+      self:complete()
+    end
   else
     local ch = printable(key)
     if ch then self:insert(ch) end
+  end
+end
+
+-- Completion -------------------------------------------------------------------------------------------
+
+-- Replaces the text from `from` to the cursor with `name`.
+function Editor:replace(from, name)
+  self.text = self.text:sub(1, from - 1) .. name .. self.text:sub(self.pos)
+  self.pos = from + #name
+end
+
+---Tab on a name: one candidate is inserted; several insert what they share and open the menu under the line.
+function Editor:complete()
+  self.menu = nil
+  local result = self.completer and self.completer(self.text, self.pos)
+  if not result or #result.items == 0 then return end
+  if #result.items == 1 then
+    self:replace(result.start, result.items[1].name)
+    return
+  end
+  local common = names.common(result.items)
+  if #common > #result.partial then self:replace(result.start, common) end
+  self.menu = { items = result.items, selected = 1, start = result.start }
+end
+
+-- A key while the menu is open. True when the menu took it.
+function Editor:menu_key(key)
+  local menu = self.menu
+  local count = #menu.items
+  if key == "tab" or key == "down" or key == "right" or key == "ctrl+n" then
+    menu.selected = menu.selected % count + 1
+  elseif key == "shift+tab" or key == "up" or key == "left" or key == "ctrl+p" then
+    menu.selected = (menu.selected - 2) % count + 1
+  elseif key == "enter" then
+    self:replace(menu.start, menu.items[menu.selected].name)
+    self.menu = nil
+  elseif key == "escape" then
+    self.menu = nil
+  else
+    self.menu = nil
+    return false
+  end
+  return true
+end
+
+---The menu or hint may have changed because the documentation arrived: asks the completer again for an open
+---menu (keeping the selected name), and the hinter for the line.
+function Editor:refresh()
+  local menu = self.menu
+  if menu and self.completer then
+    local keep = menu.items[menu.selected].name
+    local result = self.completer(self.text, self.pos)
+    if result and #result.items > 1 then
+      menu.items = result.items
+      for i, item in ipairs(result.items) do
+        if item.name == keep then menu.selected = i end
+      end
+    end
+  end
+  self:update_hint()
+end
+
+---Looks at the signature hint for the cursor (the documentation of the function it is inside of).
+function Editor:update_hint()
+  self.hint_text = nil
+  if not self.hinter or self.search or self.menu then return end
+  local hint = self.hinter(self.text, self.pos)
+  if hint then
+    self.hint_text = ("  %s%s"):format(hint.key, hint.sig)
+    if hint.summary and hint.summary ~= "" then self.hint_text = self.hint_text .. "  " .. hint.summary end
   end
 end
 
@@ -399,6 +480,21 @@ function Editor:layout(width)
       at = following
     end
   end
+  if not self.search and not cursor then place() end
+  if self.hint_text and not self.search and not self.menu and row.width > 0 then
+    local room = width - row.width - 1
+    local shown, used = {}, 0
+    for ch in self.hint_text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+      local columns = tty.width(ch) or 1
+      if used + columns > room then
+        if #shown > 0 then shown[#shown] = "…" end
+        break
+      end
+      shown[#shown + 1] = ch
+      used = used + columns
+    end
+    if room >= 8 and #shown > 0 then add("hint", table.concat(shown), math.min(used, room)) end
+  end
   if self.search then
     finish()
     local query = self.search.query
@@ -409,7 +505,52 @@ function Editor:layout(width)
     place()
   end
   finish()
+  if self.menu and not self.search then self:menu_rows(rows, width) end
   return { rows = rows, cursor = cursor }
+end
+
+local MENU_ROWS = 6
+
+-- The menu's rows, after the editor's: the names in columns, the selected one inverse, then a line with its
+-- signature, kind and summary.
+function Editor:menu_rows(rows, width)
+  local menu = self.menu
+  local longest = 0
+  for _, item in ipairs(menu.items) do longest = math.max(longest, tty.width(item.name) or #item.name) end
+  local cell = math.min(longest + 2, width)
+  local columns = math.max(1, math.floor(width / cell))
+  local total = math.ceil(#menu.items / columns)
+  local visible = math.min(total, MENU_ROWS)
+  local selected_row = math.floor((menu.selected - 1) / columns)
+  local first = math.min(math.floor(selected_row / visible) * visible, total - visible)
+  for r = first, first + visible - 1 do
+    local row = { segments = {}, width = 0 }
+    for c = 1, columns do
+      local index = r * columns + c
+      local item = menu.items[index]
+      if not item then break end
+      local columns_used = tty.width(item.name) or #item.name
+      local text = item.name .. (" "):rep(math.max(cell - columns_used, 0))
+      if c == columns then text = item.name end
+      row.segments[#row.segments + 1] = { index == menu.selected and "selected" or "menu", text }
+      row.width = row.width + (c == columns and columns_used or cell)
+    end
+    rows[#rows + 1] = row
+  end
+  local item = menu.items[menu.selected]
+  local detail = item.name .. (item.sig or "") .. "  " .. (item.kind or "")
+  if item.summary and item.summary ~= "" then detail = detail .. "  " .. item.summary end
+  local shown, used = {}, 0
+  for ch in detail:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+    local columns_used = tty.width(ch) or 1
+    if used + columns_used > width - 1 then
+      shown[#shown] = "…"
+      break
+    end
+    shown[#shown + 1] = ch
+    used = used + columns_used
+  end
+  rows[#rows + 1] = { segments = { { "detail", table.concat(shown) } }, width = used }
 end
 
 local function paint_segments(row, depth)
@@ -470,12 +611,24 @@ function editor.read(opts)
   local out = opts.out or io.stdout
   local session = opts.session
   local api = session.api
-  local ed = editor.new({ history = opts.history, width = columns_of(out), depth = tty.colors(out) })
+  local ed = editor.new({
+    history = opts.history,
+    width = columns_of(out),
+    depth = tty.colors(out),
+    complete = function(text, pos) return session:complete(text, pos) end,
+    hint = function(text, pos) return session:hint(text, pos) end,
+  })
   local result
   local function draw()
+    ed:update_hint()
     out:write(ed:render())
     out:flush()
     api.arm(ed.cursor_row)
+  end
+  -- The entry is over: the hint and the menu are not left on the screen.
+  local function settle()
+    ed.menu, ed.hint_text = nil, nil
+    out:write(ed:render())
   end
   local previous
   local ok, message = tty.raw(function()
@@ -493,13 +646,19 @@ function editor.read(opts)
         if code ~= "timeout" then break end -- the input ended
         -- Nothing typed: the box's tasks run until a key arrives, and a tick later we look at what they
         -- printed (the agent erased the editor before the first print, so it is drawn again below it).
-        local readable, _, wait_code = session.box:wait_readable(0, alive > 0 and 0.1 or nil)
+        local docs = session.docs
+        local tick = alive > 0 or (docs ~= nil and docs:pending())
+        local readable, _, wait_code = session.box:wait_readable(0, tick and 0.1 or nil)
         if not readable and wait_code ~= "timeout" then break end
         local status = api.status()
         alive = status and status.alive or 0
+        local arrived = docs ~= nil and docs:poll()
+        if arrived then ed:refresh() end
         if status and status.printed then
           ed.cursor_row = 0
           if status.last and status.last ~= "\n" then out:write("\r\n") end
+          draw()
+        elseif arrived then
           draw()
         end
       else
@@ -524,12 +683,15 @@ function editor.read(opts)
             local what = ed:accept()
             if what == "run" then
               result = ed.text
+              settle()
               break
             elseif what == "empty" then
               result = ""
+              settle()
               break
             end
           elseif action == "eof" then
+            settle()
             break
           elseif action == "screen" then
             out:write("\27[H\27[2J")

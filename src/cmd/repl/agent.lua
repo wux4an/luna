@@ -90,8 +90,44 @@ local function records(value)
   return rows
 end
 
+-- The modules the session required, by the table each gave (`@std.fs`): the box's `package.loaded` cannot be
+-- listed, so `require` is wrapped to remember what it returned. A module required by other names keeps the
+-- first, `@std.` ones first.
+local modules = setmetatable({}, { __mode = "k" })
+local real_require = globals.require
+
+if real_require then
+  globals.require = function(name)
+    local value = real_require(name)
+    if type(name) == "string" and type(value) == "table" then
+      local full = name:sub(1, 4) == "std." and "@" .. name or name
+      local known = modules[value]
+      if known == nil or (full:sub(1, 5) == "@std." and known:sub(1, 5) ~= "@std.") then modules[value] = full end
+    end
+    return value
+  end
+end
+
+local function module_name(value)
+  return modules[value]
+end
+
+-- The qualified name of a function that is a field of a module the session required (`@std.fs.read`), or nil.
+local function function_name(value)
+  local best
+  for loaded, name in next, modules do
+    for key, item in next, loaded do
+      if rawequal(item, value) and type(key) == "string" then
+        local candidate = name .. "." .. key
+        if best == nil or (name:sub(1, 5) == "@std." and best:sub(1, 5) ~= "@std.") then best = candidate end
+      end
+    end
+  end
+  return best
+end
+
 local function show(value, opts)
-  if type(value) == "function" then return { text = tostring(value) } end
+  if type(value) == "function" then return { text = tostring(value), name = function_name(value) } end
   return {
     text = fmt.inspect(value, { depth = 4, max_items = 100, color = opts.color }),
     rows = records(value),
@@ -215,16 +251,38 @@ local function lookup(value, key)
   end
 end
 
+-- The value a path names (`{"fs", "read"}`): the first name is a session local or a global, the rest are fields.
+local function resolve(path)
+  local first = path[1]
+  local value
+  if declared[first] then value = locals[first] else value = rawget(globals, first) end
+  for i = 2, #path do
+    value = lookup(value, path[i])
+  end
+  return value
+end
+
+---The documented name of the value at `path`: a loaded module (`@std.fs`), a function that is a field of one
+---(`@std.fs.read`), or nil.
+function api.qualify(path)
+  if #path == 0 then return nil end
+  local value = resolve(path)
+  if type(value) == "table" then return module_name(value) end
+  if type(value) ~= "function" then return nil end
+  if #path >= 2 then
+    local parent = {}
+    for i = 1, #path - 1 do parent[i] = path[i] end
+    local owner = resolve(parent)
+    owner = type(owner) == "table" and module_name(owner) or nil
+    if owner then return owner .. "." .. path[#path] end
+  end
+  return function_name(value)
+end
+
 function api.names(path)
   local value
-  if #path == 0 then
-    value = nil
-  else
-    local first = path[1]
-    if declared[first] then value = locals[first] else value = rawget(globals, first) end
-    for i = 2, #path do
-      value = lookup(value, path[i])
-    end
+  if #path > 0 then
+    value = resolve(path)
     if value == nil then return {} end
   end
   local out, seen = {}, {}
@@ -259,6 +317,42 @@ function api.names(path)
   end
   table.sort(out, function(a, b) return a.name < b.name end)
   return out
+end
+
+-- Modules the build script generated (`{name, file}`): found by `require` as the chunk `@build/<name>.lua`,
+-- as `luna run` finds them (luna.cmd.build.inject).
+function api.modules(list)
+  for _, module in ipairs(list) do
+    package.preload[module.name] = function(...)
+      local handle, message = io.open(module.file, "rb")
+      if not handle then error(message, 0) end
+      local source = handle:read("*a")
+      handle:close()
+      local chunk, failure = loadstring(source, "@build/" .. module.name:gsub("%.", "/") .. ".lua")
+      if not chunk then error(failure, 0) end
+      return chunk(...)
+    end
+  end
+end
+
+-- Runs a file's text as a chunk of its own, with the session's globals (its locals stay its own).
+function api.load(text, chunkname, args)
+  local fn, message = loadstring(text, chunkname)
+  if not fn then return { syntax = message } end
+  fn(unpack(args or {}))
+  return { loaded = true }
+end
+
+-- Forgets the loaded modules in `list` (and returns which were loaded), so the next `require` runs them again.
+function api.reload(list)
+  local done = {}
+  for _, name in ipairs(list) do
+    if package.loaded[name] ~= nil then
+      package.loaded[name] = nil
+      done[#done + 1] = name
+    end
+  end
+  return done
 end
 
 return api

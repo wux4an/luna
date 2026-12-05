@@ -5,6 +5,7 @@ local sandbox = require("@std.sandbox")
 local tty = require("@std.tty")
 local agent = require("luna.cmd.repl.agent")
 local complete = require("luna.cmd.repl.complete")
+local names = require("luna.cmd.repl.names")
 local show = require("luna.cmd.repl.show")
 
 local session = {}
@@ -24,7 +25,17 @@ function session.new(opts)
     box:close()
     return nil, load_message, load_code
   end
-  local self = setmetatable({ box = box, api = api, out = opts.out or io.stdout, err = opts.err or io.stderr }, session)
+  local self = setmetatable({
+    box = box,
+    api = api,
+    out = opts.out or io.stdout,
+    err = opts.err or io.stderr,
+    docs = names.docs(),
+    -- Modules the build script generated (names), for `require` strings.
+    generated = {},
+    -- A pipe waits for the documentation it needs; a terminal never does.
+    blocking = false,
+  }, session)
   return self
 end
 
@@ -49,22 +60,67 @@ function session:submit(text)
   local kind, payload = complete.check(text)
   if kind == "empty" then return "ok" end
   if kind == "error" or kind == "incomplete" then return self:report(payload, "syntax", text) end
-  local code, names = payload, {}
+  local code, declared = payload, {}
   if kind == "statement" then
-    code, names = complete.locals(payload)
+    code, declared = complete.locals(payload)
   else
     code = text -- an expression: the agent wraps it, so its calls keep their frames
   end
-  local result, message, failure = self.api.run(code, names,
+  local result, message, failure = self.api.run(code, declared,
     { color = tty.colors(self.out) > 0, expression = kind == "expression" })
   if result == nil then return self:report(message, failure, text) end
   if result.syntax then return self:report(result.syntax, "syntax", text) end
-  local shown = show.values(result, { width = self:width() })
+  self:document(result)
+  local shown = show.values(result, { width = self:width(), docs = self.docs })
   if shown ~= "" then
     self.out:write(shown, "\n")
     self.out:flush()
   end
   return "ok"
+end
+
+-- The documentation a function result needs: asked for, and waited for only when `blocking` (a pipe).
+function session:document(result)
+  for _, value in ipairs(result.values) do
+    if value.name and not self.docs:get(value.name) then
+      local kind = value.name:sub(1, 5) == "@std." and "std" or "project"
+      if kind == "std" or self.project then
+        if self.blocking then self.docs:wait(kind) else self.docs:start(kind) end
+      end
+    end
+  end
+end
+
+-- What the completion reads: the agent, the documentation, the generated modules.
+function session:env()
+  return { api = self.api, docs = self.docs, extra = self.generated }
+end
+
+---The candidates for the cursor in `text` (`names.complete`). The first completion starts building @std's
+---documentation in the background.
+---@param text string
+---@param pos integer
+---@return table? result
+function session:complete(text, pos)
+  self.docs:start("std")
+  return names.complete(text, pos, self:env())
+end
+
+---The signature hint of the function the cursor is inside of (`names.hint`).
+---@param text string
+---@param pos integer
+---@return table? hint
+function session:hint(text, pos)
+  local call = names.call(text, pos)
+  if not call then return nil end
+  local key = self.api.qualify(call.path)
+  if not key then return nil end
+  if key:sub(1, 5) == "@std." then
+    self.docs:start("std")
+  elseif self.project then
+    self.docs:start("project")
+  end
+  return names.hint(text, pos, self:env())
 end
 
 ---Lets the box's tasks that are ready run.
@@ -73,6 +129,7 @@ function session:pump()
 end
 
 function session:close()
+  self.docs:close()
   self.box:close()
 end
 

@@ -322,3 +322,118 @@ test.describe("the bytes it writes", function()
     test.ok(ed:render():find("\27[1;35mlocal", 1, true), ed:render())
   end)
 end)
+
+local function completer(items)
+  return function(text, pos)
+    local partial = text:sub(1, pos - 1):match("[%w_]*$")
+    local found = {}
+    for _, item in ipairs(items) do
+      if item.name:sub(1, #partial) == partial then found[#found + 1] = item end
+    end
+    return { start = pos - #partial, partial = partial, items = found }
+  end
+end
+
+local ITEMS = {
+  { name = "read", kind = "function", sig = "(path)", summary = "Reads a file." },
+  { name = "read_lines", kind = "function" },
+  { name = "remove", kind = "function" },
+  { name = "write", kind = "function" },
+}
+
+local function completing(text, keys)
+  local ed = editor.new({ complete = completer(ITEMS), width = 40 })
+  ed:paste(text)
+  for _, key in ipairs(keys or {}) do ed:key(key) end
+  return ed
+end
+
+test.describe("completion", function()
+  test("one candidate is inserted", function()
+    local ed = completing("wr", { "tab" })
+    test.eq({ ed.text, ed.pos, ed.menu }, { "write", 6, nil })
+  end)
+
+  test("several insert what they share and open the menu", function()
+    local ed = completing("re", { "tab" })
+    test.eq(ed.text, "re")
+    test.eq(#ed.menu.items, 3)
+    local one = completing("rea", { "tab" })
+    test.eq(one.text, "read")
+    test.eq(#one.menu.items, 2)
+  end)
+
+  test("nothing to complete leaves the text; at the start of a line a tab indents", function()
+    test.eq(completing("zz", { "tab" }).text, "zz")
+    test.eq(completing("", { "tab" }).text, "  ")
+    test.eq(completing("x = ", { "tab" }).text, "x = ")
+  end)
+
+  test("tab and the arrows move in the menu, around; enter takes the name; escape closes", function()
+    local ed = completing("re", { "tab", "tab" })
+    test.eq(ed.menu.selected, 2)
+    ed:key("down")
+    test.eq(ed.menu.selected, 3)
+    ed:key("tab")
+    test.eq(ed.menu.selected, 1)
+    ed:key("up")
+    test.eq(ed.menu.selected, 3)
+    ed:key("shift+tab")
+    test.eq(ed.menu.selected, 2)
+    test.eq(ed:key("enter"), nil)
+    test.eq({ ed.text, ed.menu }, { "read_lines", nil })
+    local closed = completing("re", { "tab", "escape" })
+    test.eq({ closed.text, closed.menu }, { "re", nil })
+  end)
+
+  test("any other key closes the menu and does its own work", function()
+    local ed = completing("re", { "tab", "a" })
+    test.eq({ ed.text, ed.menu }, { "rea", nil })
+  end)
+
+  test("the menu is drawn under the line: columns, the selected inverse, its detail", function()
+    local ed = completing("re", { "tab" })
+    local layout = ed:layout()
+    test.eq(#layout.rows, 3) -- the line, one row of names (they fit), the detail
+    test.eq(layout.rows[2].segments[1], { "selected", "read        " })
+    test.eq(layout.rows[2].segments[2], { "menu", "read_lines  " })
+    test.eq(layout.rows[3].segments[1], { "detail", "read(path)  function  Reads a file." })
+    test.eq(layout.cursor, { 0, 4 })
+    ed.depth = 16
+    local bytes = ed:render()
+    test.ok(bytes:find("\27[7m", 1, true), "the selected name is inverse")
+  end)
+
+  test("a long menu shows a few rows, the page of the selected one", function()
+    local items = {}
+    for i = 1, 40 do items[i] = { name = ("name%02d_xxxxxxxxxxxxxxxxxxxxx"):format(i), kind = "value" } end
+    local ed = editor.new({ complete = completer(items), width = 40 })
+    ed:paste("na")
+    ed:key("tab")
+    test.eq(#ed:layout().rows, 1 + 6 + 1)
+    for _ = 1, 39 do ed:key("tab") end
+    test.eq(ed.menu.selected, 40)
+    local rows = ed:layout().rows
+    test.ok(rows[#rows - 1].segments[1][2]:find("name40", 1, true) or rows[#rows - 1].segments[1][1] == "selected")
+  end)
+
+  test("the hint is dim text after the line when it fits; the documentation arriving refreshes it", function()
+    local hints = { value = nil }
+    local ed = editor.new({
+      width = 60,
+      hint = function() return hints.value end,
+      complete = completer(ITEMS),
+    })
+    ed:paste("fs.read(")
+    ed:update_hint()
+    test.eq(ed.hint_text, nil)
+    hints.value = { key = "@std.fs.read", sig = "(path)", summary = "Reads a file." }
+    ed:refresh()
+    local layout = ed:layout()
+    test.eq(layout.rows[1].segments[#layout.rows[1].segments], { "hint", "  @std.fs.read(path)  Reads a file." })
+    test.eq(layout.cursor, { 0, 10 })
+    ed.width = 20
+    local narrow = ed:layout().rows[1]
+    test.ok(narrow.width <= 20)
+  end)
+end)

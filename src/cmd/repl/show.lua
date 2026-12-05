@@ -20,8 +20,8 @@ end
 
 ---The text of an entry's results: the values separated by tabs, as `print` separates them; one list of
 ---records as a table when it fits `width` columns. Nothing (`""`) when there are no values.
----@param result {values: {text: string, rows: string[][]?}[]}
----@param opts? {width?: integer}
+---@param result {values: {text: string, rows: string[][]?, name: string?}[]}
+---@param opts? {width?: integer, docs?: table} `docs:get(name)` gives a documented function's signature and summary
 ---@return string text without a final line break
 function show.values(result, opts)
   local values = result.values
@@ -32,7 +32,14 @@ function show.values(result, opts)
     if widest(drawn) <= width then return (drawn:gsub("\n$", "")) end
   end
   local texts = {}
-  for i, value in ipairs(values) do texts[i] = value.text end
+  for i, value in ipairs(values) do
+    texts[i] = value.text
+    local entry = value.name and opts and opts.docs and opts.docs:get(value.name)
+    if entry and entry.kind == "function" then
+      local summary = entry.summary and entry.summary ~= "" and "   " .. entry.summary or ""
+      texts[i] = ("function: %s%s%s"):format(value.name, entry.sig or "", summary)
+    end
+  end
   return table.concat(texts, "\t")
 end
 
