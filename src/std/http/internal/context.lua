@@ -1098,6 +1098,7 @@ end
 ---if the body was already read whole.
 ---@return std.http.body_reader reader the body, with `read(n)` and `chunks()`
 function Context:body_reader()
+  ---@diagnostic disable-next-line: invisible
   if not self.app.opts.stream_request_body then
     error("http: c:body_reader needs server.app({stream_request_body = true})", 2)
   end
@@ -1913,6 +1914,7 @@ end
 local function views(app)
   local v = app._views
   if v then return v end
+  ---@diagnostic disable-next-line: invisible
   local source = app.opts.views or "views"
   local loader
   if type(source) == "string" then
@@ -1960,6 +1962,7 @@ function Context:render(name, data)
     return fn
   end
   local html = compiled(name)(data or {})
+  ---@diagnostic disable-next-line: invisible
   local layout = self.app.opts.layout
   if layout then
     local outer = {}
