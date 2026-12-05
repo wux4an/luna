@@ -91,6 +91,10 @@ test("every flag it mentions exists in some help", function()
       helps[#helps + 1] = luna({ name, "--help" }).stdout
     end
   end
+  -- the commands of a group (luna bridge serve --help)
+  for _, sub in ipairs({ "init", "serve", "add", "bundle" }) do
+    helps[#helps + 1] = luna({ "bridge", sub, "--help" }).stdout
+  end
   local all = table.concat(helps, "\n")
   local seen = 0
   for _, piece in ipairs(code_pieces(primer.stdout)) do
