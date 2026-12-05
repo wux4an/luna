@@ -18,6 +18,7 @@
 
 #include "thread.h"
 
+#include "std/async/copy.h"
 #include "std/errors.h"
 
 #include "lauxlib.h"
@@ -40,7 +41,6 @@
  * eventfd tells the caller's event loop that the thread ended. */
 
 #define THREAD_TYPE "std.async.thread"
-#define MAX_DEPTH 200
 #define STACK_SIZE (8 * 1024 * 1024) /* as a main thread's: musl's default is 128 KiB */
 #define CANCEL_EVERY 1000            /* instructions between two looks at the cancel flag */
 #define SELF "std.async.thread.self" /* the thread's state's registry: its Thread */
@@ -62,85 +62,6 @@ typedef struct {
     int nresults;
     int cancelled;        /* read and written with __atomic builtins */
 } Thread;
-
-/* --- Copying values between states ------------------------------------------- */
-
-/* Copies the value at `index` of `from` onto `to`. `seen` (an index of `to`)
- * maps the tables copied so far (light userdata of `from`'s table -> `to`'s
- * copy), so shared tables and cycles stay so. Returns NULL, or the name of
- * the type that cannot be copied (nothing pushed then). */
-static const char *copy_value(lua_State *from, int index, lua_State *to, int seen, int depth) {
-    if (!lua_checkstack(from, 4) || !lua_checkstack(to, 4))
-        return "value too large";
-    index = index < 0 ? lua_gettop(from) + index + 1 : index;
-    switch (lua_type(from, index)) {
-    case LUA_TNIL:
-        lua_pushnil(to);
-        return NULL;
-    case LUA_TBOOLEAN:
-        lua_pushboolean(to, lua_toboolean(from, index));
-        return NULL;
-    case LUA_TNUMBER:
-        lua_pushnumber(to, lua_tonumber(from, index));
-        return NULL;
-    case LUA_TSTRING: {
-        size_t size;
-        const char *bytes = lua_tolstring(from, index, &size);
-        lua_pushlstring(to, bytes, size);
-        return NULL;
-    }
-    case LUA_TTABLE:
-        break;
-    default:
-        return lua_typename(from, lua_type(from, index));
-    }
-    if (depth > MAX_DEPTH)
-        return "table nested too deep";
-    const void *key = lua_topointer(from, index);
-    lua_pushlightuserdata(to, (void *)key);
-    lua_rawget(to, seen);
-    if (!lua_isnil(to, -1))
-        return NULL;
-    lua_pop(to, 1);
-    lua_newtable(to);
-    lua_pushlightuserdata(to, (void *)key);
-    lua_pushvalue(to, -2);
-    lua_rawset(to, seen);
-    lua_pushnil(from);
-    while (lua_next(from, index) != 0) {
-        const char *bad = copy_value(from, -2, to, seen, depth + 1);
-        if (!bad) {
-            bad = copy_value(from, -1, to, seen, depth + 1);
-            if (bad)
-                lua_pop(to, 1); /* the key */
-        }
-        if (bad) {
-            lua_pop(from, 2);
-            lua_pop(to, 1); /* the table */
-            return bad;
-        }
-        lua_rawset(to, -3);
-        lua_pop(from, 1);
-    }
-    return NULL;
-}
-
-/* Copies `count` values from the top of `from` onto `to`. On failure,
- * nothing is left on `to` and the bad type is returned. */
-static const char *copy_values(lua_State *from, int count, lua_State *to) {
-    int first = lua_gettop(from) - count + 1;
-    lua_newtable(to);
-    int seen = lua_gettop(to);
-    for (int i = 0; i < count; ++i) {
-        const char *bad = copy_value(from, first + i, to, seen, 0);
-        if (bad) {
-            lua_settop(to, seen - 1);
-            return bad;
-        }
-    }
-    lua_remove(to, seen);
-    return NULL;
-}
 
 /* --- The thread ------------------------------------------------------------------- */
 
@@ -258,7 +179,7 @@ static int prepare(lua_State *L) {
     if (luaL_loadbuffer(L, s->bytecode, s->size, "=async.thread") != 0)
         return lua_error(L);
     lua_rawseti(L, -2, 1);
-    const char *bad = copy_values(s->from, s->nargs, L);
+    const char *bad = luna_copy_values(s->from, s->nargs, L);
     if (bad) {
         lua_pushfstring(L, "async.thread: an argument cannot be copied to the thread: a %s cannot be copied", bad);
         return lua_error(L);
@@ -359,7 +280,7 @@ static int thread_result(lua_State *L) {
     lua_State *T = t->L;
     int count = t->ok ? t->nresults : 1;
     lua_pushboolean(L, t->ok);
-    const char *bad = copy_values(T, count, L);
+    const char *bad = luna_copy_values(T, count, L);
     if (bad) {
         lua_pop(L, 1);
         lua_pushboolean(L, 0);
