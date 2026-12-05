@@ -469,7 +469,9 @@ finish = function(task, ok, value, trace)
   local observed = #waiters > 0 or task.group ~= nil
   for _, entry in ipairs({ unpack(waiters) }) do wake(entry) end
   if task.group then task.group:child_done(task) end
-  if not ok and not observed and not async.is_cancelled(value) then
+  -- A task the host stopped (a sandbox's limit, a thread's cancellation) did not fail by itself.
+  local host_stop = debug.getregistry()["luna.cancel"]
+  if not ok and not observed and not async.is_cancelled(value) and (host_stop == nil or value ~= host_stop) then
     io.stderr:write(("async: task %q failed: %s\n"):format(task.name, tostring(trace or value)))
   end
 end

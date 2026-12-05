@@ -241,6 +241,26 @@ local function boot(opts)
     return "ok", E[name]
   end
 
+  -- Tasks (@std.async) left by an earlier call run when the box waits. `pump` runs the ones that are ready
+  -- and, with a timeout, waits for the others, up to the timeout or until none is alive; -> how many are.
+  function ops.pump(timeout)
+    local async = real_loaded["@std.async"]
+    if not async then return "ok", 0 end
+    local deadline = async.now() + timeout
+    while true do
+      async.sleep(0)
+      local alive = #async.tasks()
+      local left = deadline - async.now()
+      if alive == 0 or left <= 0 then return "ok", alive end
+      async.sleep(left < 0.02 and left or 0.02)
+    end
+  end
+
+  -- Runs the box's tasks until the descriptor can be read: true, or nil, message, code.
+  function ops.wait_readable(fd, timeout)
+    return "ok", real_require("@std.async").readable(fd, timeout)
+  end
+
   local function dispatch(op, ...)
     return ops[op](...)
   end

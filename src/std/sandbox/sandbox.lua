@@ -38,7 +38,11 @@ local boot = require("@std.sandbox.internal.boot")
 local core = require("@std.sandbox.native")
 
 local boot_bytecode = string.dump(boot)
-local _ = int64
+
+-- Never called: the box requires @std.async when it waits (pump, wait_readable), and a binary links the
+-- modules its program requires by name.
+local function linked() return require("@std.async") end
+local _ = { int64, linked }
 
 ---@class std.sandbox
 local sandbox = {}
@@ -304,6 +308,70 @@ end
 ---@return number bytes
 function Box:memory()
   return self.handle:memory()
+end
+
+---Runs the box's tasks (see [`@std.async`]) that are ready, and returns how many tasks are still alive.
+---
+---A task a call of the box left behind runs when the box waits. `pump` makes it wait for you: with
+---`timeout` it also waits for tasks that sleep or wait for descriptors, up to `timeout` seconds or until
+---no task is alive. The box's `timeout` limit does not count this wait; its other limits do, and
+---[`std.sandbox.Box:interrupt`] stops it. A program that keeps the box's tasks running while it waits
+---for something else (a prompt) uses this and [`std.sandbox.Box:wait_readable`].
+---
+---Returns `nil, message, code` as [`std.sandbox.Box:run`] does when a limit stops it.
+---
+---# Examples
+---
+---```lua
+---local box = sandbox.new()
+---box:run([[
+---  local async = require("@std.async")
+---  done = false
+---  async.spawn(function() async.sleep(0.01) done = true end)
+---]])
+---box:pump(1) --> 0
+---box:get("done") --> true
+---box:close()
+---```
+---@param timeout? number seconds to wait for tasks that are not ready (default 0: only the ready ones)
+---@return number|nil alive the tasks still alive
+---@return string? message
+---@return string? code
+function Box:pump(timeout)
+  if timeout == nil then timeout = 0 end
+  if type(timeout) ~= "number" or timeout ~= timeout or timeout < 0 then
+    error(("bad argument #1 to 'pump' (seconds expected, got %s)"):format(tostring(timeout)), 2)
+  end
+  return self.handle:wait_call("pump", timeout)
+end
+
+---Runs the box's tasks until the descriptor `fd` can be read, and returns `true`.
+---
+---The tasks keep running while the program waits for `fd`, so what they print or do goes on while the
+---program waits for a key or for a socket. The box's `timeout` limit does not count this wait.
+---
+---Returns `nil, message, "timeout"` when `fd` is not readable in `timeout` seconds,
+---`nil, message, "interrupted"` when [`std.sandbox.Box:interrupt`] stops it, and the other codes of
+---[`std.sandbox.Box:run`] when a limit stops it.
+---
+---# Examples
+---
+---```lua no-run
+---local ok, message, code = box:wait_readable(0, 0.1) -- standard input
+---```
+---@param fd integer the descriptor of a socket or a pipe
+---@param timeout? number seconds to wait; waits without a limit when nil
+---@return true|nil ok
+---@return string? message
+---@return string? code
+function Box:wait_readable(fd, timeout)
+  if type(fd) ~= "number" then
+    error(("bad argument #1 to 'wait_readable' (a descriptor expected, got %s)"):format(type(fd)), 2)
+  end
+  if timeout ~= nil and (type(timeout) ~= "number" or timeout ~= timeout or timeout < 0) then
+    error(("bad argument #2 to 'wait_readable' (seconds expected, got %s)"):format(tostring(timeout)), 2)
+  end
+  return self.handle:wait_call("wait_readable", fd, timeout)
 end
 
 ---Frees the box's state. Calling its methods raises afterwards; closing again does nothing. A box is
