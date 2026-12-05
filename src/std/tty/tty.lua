@@ -634,6 +634,17 @@ function tty.decode_keys(bytes)
   return keys
 end
 
+-- Does the text end in the start of an escape sequence (ESC, ESC [ and digits, ESC O)? A terminal sends a
+-- sequence in one write, but a read may return it cut in two.
+local function ends_unfinished(bytes)
+  local at = bytes:match(".*()\27")
+  if not at then return false end
+  local tail = bytes:sub(at)
+  return tail == "\27" or tail == "\27O" or tail:find("^\27%[[%d;]*$") ~= nil
+end
+
+local SEQUENCE_WAIT_MS = 30 -- how long the rest of a cut sequence is waited for
+
 ---The options of [`read_key`].
 ---@class std.tty.read_options
 ---@field timeout? number seconds to wait for a key; waits without a limit when nil
@@ -662,6 +673,8 @@ end
 ---# Notes
 ---
 ---- Waits through [`@std.async`] when it is loaded: other tasks run meanwhile.
+---- An escape sequence that a read cut (it ended with `ESC`, `ESC [` and digits, or `ESC O`) is completed with
+---  one more read of up to 30 ms before it is decoded, so the Escape key itself comes back 30 ms late.
 ---@param opts? std.tty.read_options
 ---@return string? key the key's name
 ---@return string? message why there is no key
@@ -680,6 +693,17 @@ function tty.read_key(opts)
     return nil, "tty.read_key: timeout", "timeout"
   elseif not bytes then
     return nil, message, code
+  end
+  -- A sequence cut by the read (ESC, then `[D`) is completed before it is decoded; a lone Escape key is the
+  -- same bytes, so it costs the short wait.
+  if ends_unfinished(bytes) then
+    local parts = { bytes }
+    repeat
+      local more = read_input(0, SEQUENCE_WAIT_MS)
+      if not more then break end
+      parts[#parts + 1] = more
+    until not ends_unfinished(table.concat(parts))
+    bytes = table.concat(parts)
   end
   queue = tty.decode_keys(bytes)
   return table.remove(queue, 1)

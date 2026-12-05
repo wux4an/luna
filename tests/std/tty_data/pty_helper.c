@@ -16,6 +16,8 @@
  * or, with PTY_AFTER_TICK=1, when the job writes the byte 0x02 after it.
  * The bytes 0x02 are not printed.
  *
+ * PTY_PAUSE_MS=N writes INPUT in pieces split at each '|', N milliseconds apart.
+ *
  * usage: pty_helper COLS ROWS INPUT SIGNAL command [args...] */
 #include <poll.h>
 #include <pty.h>
@@ -110,8 +112,20 @@ int main(int argc, char **argv) {
             for (ssize_t i = 0; i < got; ++i) {
                 if (buffer[i] == '\x01' && !ready) {
                     ready = 1;
-                    if (*input)
-                        write(master, input, strlen(input));
+                    if (*input) {
+                        /* PTY_PAUSE_MS: INPUT is written in pieces (split at each '|'), that long apart. */
+                        const char *pause = getenv("PTY_PAUSE_MS");
+                        const char *piece = input;
+                        while (*piece) {
+                            const char *bar = pause ? strchr(piece, '|') : NULL;
+                            size_t length = bar ? (size_t)(bar - piece) : strlen(piece);
+                            if (length)
+                                write(master, piece, length);
+                            piece += length + (bar ? 1 : 0);
+                            if (bar && *piece)
+                                usleep((useconds_t)atoi(pause) * 1000);
+                        }
+                    }
                     if (sig)
                         kill(pid, sig);
                 } else if (job_mode && (buffer[i] == '\4' || buffer[i] == '\5')) {

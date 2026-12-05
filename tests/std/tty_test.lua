@@ -168,6 +168,32 @@ print(table.concat(keys, " "))
     test.eq({ output, status, termios }, { "a up ctrl+c ctrl+right\n", "exit:0", "same" })
   end)
 
+  test("read_key joins a sequence that a read cut", function()
+    local source = [[
+local keys = tty.raw(function()
+    io.write("\1"); io.stdout:flush()
+    local keys = {}
+    for i = 1, 5 do keys[i] = assert(tty.read_key({timeout = 10})) end
+    return keys
+end)
+print(table.concat(keys, " "))
+]]
+    -- "ESC [" then "D", "ESC" then "O" then "A", "ESC [ 1 ; 5" then "C", "ESC" then "[" then "C", and a letter.
+    local script = dir .. "/split.lua"
+    assert(fs.write(script, 'local tty = require("@std.tty")\n' .. source))
+    local result = assert(process.run(
+      { helper, "100", "30", "\27[|D\27|OA\27[1;5|C|\27|[|C|x", "0", LUNA, "run", script },
+      { timeout = 60, env = { TERM = "xterm", PTY_PAUSE_MS = "5" } }))
+    local output = result.stdout:match("^(.*)\n%-%-\n")
+    test.eq((output:gsub("\r\n", "\n")), "left up ctrl+right right x\n")
+  end)
+
+  test("a lone Escape is still a key", function()
+    test.eq(
+      { on_pty("print(tty.raw(function() io.write('\\1') io.stdout:flush() return tty.read_key({timeout = 10}) end))",
+        "\27") }, { "escape\n", "exit:0", "same" })
+  end)
+
   test("read_key times out", function()
     test.eq({ on_pty("print(select(3, tty.raw(function() return tty.read_key({timeout = 0.05}) end)))") },
       { "timeout\n", "exit:0", "same" })
