@@ -57,6 +57,8 @@ in `tasks/`, then TDD.
       `luna bridge init|serve|add|bundle`, `@std.bridge` for luna-side
       code to call the engine, and `@std.sandbox` (Lua running Lua with
       limits, shared with the REPL). After `luna task` and `luna add`.
+   4. **Output polish**: `luna build`'s report and other outputs that are ugly or confusing, reviewed command by
+      command (the user's note).
 
 ## The prototype
 
