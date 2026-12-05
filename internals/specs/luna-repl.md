@@ -361,3 +361,16 @@ tests/repl/                 unit tests (completeness, rewrite, history, names, s
     handler of the first has not run (`settle()` says it did), writes a line break and `_exit(status)`; so a pattern match
     gone wrong inside one C function ends the REPL with 130, and a first Ctrl-C that the box answers never does. The entry
     arms it for its run only.
+27. **The welcome is a plaque, the goodbye a line (2026-12-05).** After an old luna that showed the Apollo 11 plaque.
+    `luna.cmd.repl.banner` draws, on a terminal with colour that is at least as wide as the frame, a rounded frame
+    (`╭─╮ │ ╰─╯`, dim) around the plaque's four lines centred (translated: the frame is laid out from the translated
+    widths with `tty.width`, 38 columns at least), today's moon as a glyph in the top border (the phase from the synodic
+    month, 29.530588853 days from the new moon of 2000-01-06 18:14 UTC, rounded to eight phases) and `luna <version> ·
+    Lua 5.1` in the bottom border in the accent colour (the blue of luna's links), and under it one dim line, `:help for
+    help · Ctrl-D to leave`. On July 20 the top border adds `<n> years ago today`. A narrower terminal, or one without
+    colour (`tty.colors` 0, `NO_COLOR`), gets the old one-line banner, with no colour codes; a pipe prints no banner.
+    `luna repl -q` / `--quiet` skips the welcome and the goodbye. The goodbye (`:quit`, Ctrl-D; terminal only) is
+    `Mission complete. Safe travels, astronaut.` in the accent colour, and `Houston, we had a problem. Safe travels,
+    astronaut.` when the last entry (or command) failed. The date comes from one function, `banner.today`, which reads
+    `LUNA_REPL_DATE=YYYY-MM-DD` (noon UTC) when it is set; `LUNA_REPL_BANNER=line` forces the one-line welcome (the pty
+    tests use it so that their screens keep their rows). No randomness: the same day gives the same banner.

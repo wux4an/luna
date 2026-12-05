@@ -87,12 +87,19 @@ end
 
 ---The REPL on a terminal: the line editor, one entry at a time. Returns the exit status.
 ---@param box table a session
+---@param opts? {quiet?: boolean} no welcome and no goodbye
 ---@return integer status
 function loop.terminal(box, opts)
   local editor = require("luna.cmd.repl.editor")
   local native = require("luna.cmd.native")
   local entries = loop.history()
-  io.stdout:write(t("luna {version} · Lua 5.1 · :help for help", { version = native.version }), "\n")
+  local banner = require("luna.cmd.repl.banner")
+  local depth = tty.colors(io.stdout)
+  opts = opts or {}
+  if not opts.quiet then
+    io.stdout:write(banner.welcome({ version = native.version, columns = tty.size(io.stdout) or 80, depth = depth }))
+  end
+  local failed = false
   local ctx = { session = box, out = io.stdout, terminal = true }
   while true do
     local text = editor.read({ session = box, history = entries:entries() })
@@ -101,13 +108,16 @@ function loop.terminal(box, opts)
       entries:add(text)
       local name, argument = commands.parse(text)
       if name then
-        if commands.run(ctx, name, argument) == "quit" then break end
+        local result = commands.run(ctx, name, argument)
+        if result == "quit" then break end
+        failed = result == "error"
         box:pump()
       else
-        run_entry(box, text)
+        failed = run_entry(box, text) == "error"
       end
     end
   end
+  if not opts.quiet then io.stdout:write(banner.goodbye({ depth = depth, failed = failed })) end
   return 0
 end
 

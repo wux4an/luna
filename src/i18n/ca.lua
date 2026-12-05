@@ -724,4 +724,22 @@ return {
   "sense benvinguda ni comiat",
   ["commands: :help  :doc <name>  :load <file>  :reload [module]\n          :reset  :clear  :quit"] =
   "comandes: :help  :doc <nom>  :load <fitxer>  :reload [mòdul]\n          :reset  :clear  :quit",
+  ["July 20, 1969 A.D."] =
+  "20 jul. 1969 d. C.",
+  ["Here Men from the Planet Earth"] =
+  "Aquí homes del planeta Terra",
+  ["First set Foot upon the Moon"] =
+  "van pisar la Lluna primers",
+  ["We came in Peace for all Mankind"] =
+  "Vam venir en pau per a tota la humanitat",
+  ["luna {version} · Lua 5.1"] =
+  "luna {version} · Lua 5.1",
+  [":help for help · Ctrl-D to leave"] =
+  ":help per a l'ajuda · Ctrl-D per sortir",
+  ["{years} years ago today"] =
+  "fa {years} anys, avui",
+  ["Mission complete. Safe travels, astronaut."] =
+  "Missió complerta. Bon viatge, astronauta.",
+  ["Houston, we had a problem. Safe travels, astronaut."] =
+  "Houston, hem tingut un problema. Bon viatge, astronauta.",
 }

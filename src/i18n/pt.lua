@@ -726,4 +726,22 @@ return {
   "sem boas-vindas nem despedida",
   ["commands: :help  :doc <name>  :load <file>  :reload [module]\n          :reset  :clear  :quit"] =
   "comandos: :help  :doc <nome>  :load <arquivo>  :reload [módulo]\n           :reset  :clear  :quit",
+  ["July 20, 1969 A.D."] =
+  "20 jul. 1969 d.C.",
+  ["Here Men from the Planet Earth"] =
+  "Aqui homens do planeta Terra",
+  ["First set Foot upon the Moon"] =
+  "pisaram pela primeira vez a Lua",
+  ["We came in Peace for all Mankind"] =
+  "Viemos em paz por toda a humanidade",
+  ["luna {version} · Lua 5.1"] =
+  "luna {version} · Lua 5.1",
+  [":help for help · Ctrl-D to leave"] =
+  ":help para ajuda · Ctrl-D para sair",
+  ["{years} years ago today"] =
+  "há {years} anos, hoje",
+  ["Mission complete. Safe travels, astronaut."] =
+  "Missão cumprida. Boa viagem, astronauta.",
+  ["Houston, we had a problem. Safe travels, astronaut."] =
+  "Houston, tivemos um problema. Boa viagem, astronauta.",
 }

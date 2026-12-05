@@ -35,6 +35,8 @@ function pty.start(opts)
     LUNA_CACHE_DIR = os.getenv("LUNA_CACHE_DIR"),
     HOME = home,
     XDG_STATE_HOME = home .. "/state",
+    -- The one-line welcome keeps the screens of the tests where they are; `opts.plaque` asks for the real one.
+    LUNA_REPL_BANNER = not opts.plaque and "line" or nil,
   }
   for key, value in pairs(opts.vars or {}) do vars[key] = value end
   local cmd = { pty.helper(), tostring(cols), tostring(rows), pty.LUNA }

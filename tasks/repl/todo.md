@@ -25,6 +25,7 @@
   - Verify: unit tests of names; pty: one candidate, a menu
 - [x] **R12: commands and projects** — :help :doc :load :reload :reset :clear :quit; project package.path, build.lua, deps mirror; native modules said
   - Verify: pipe sessions in a fixture project
+- [x] **Banner** — the welcome plaque with the moon's phase, the goodbye, `-q` (decision 27 of luna-repl.md)
 - [ ] Checkpoint B: the user tries the REPL (stop here)
 - [ ] **R13: docs and review** — guide docs/guides/repl.md (+6), --llms, AGENTS.md, roadmap, errors.md; adversarial review; suites; bootstrap
   - Verify: luna doc @std --check; llms_test; codes_test; i18n_test; quick suites; bootstrap gen 2 == gen 3

@@ -724,4 +724,22 @@ return {
   "fără salut, fără rămas-bun",
   ["commands: :help  :doc <name>  :load <file>  :reload [module]\n          :reset  :clear  :quit"] =
   "comenzi: :help  :doc <nume>  :load <fișier>  :reload [modul]\n         :reset  :clear  :quit",
+  ["July 20, 1969 A.D."] =
+  "20 iulie 1969 d.Hr.",
+  ["Here Men from the Planet Earth"] =
+  "Aici oameni de pe planeta Pământ",
+  ["First set Foot upon the Moon"] =
+  "au pășit întâi pe Lună",
+  ["We came in Peace for all Mankind"] =
+  "Am venit în pace pentru întreaga omenire",
+  ["luna {version} · Lua 5.1"] =
+  "luna {version} · Lua 5.1",
+  [":help for help · Ctrl-D to leave"] =
+  ":help pentru ajutor · Ctrl-D ieșire",
+  ["{years} years ago today"] =
+  "acum {years} de ani, azi",
+  ["Mission complete. Safe travels, astronaut."] =
+  "Misiune îndeplinită. Drum bun, astronaut.",
+  ["Houston, we had a problem. Safe travels, astronaut."] =
+  "Houston, am avut o problemă. Drum bun, astronaut.",
 }
