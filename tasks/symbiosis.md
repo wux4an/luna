@@ -1,7 +1,9 @@
 # Symbiosis: luna inside other Lua engines (proposal)
 
 Status: an idea for feedback, not a spec. Nothing here is decided; the
-open questions are at the end.
+open questions are at the end. The spec (internals/specs/luna-bridge.md)
+settles them: luna knows no engine, and what an engine needs is a bridge
+package (the "Adapters" paragraph below is the first idea, superseded).
 
 ## The problem
 
@@ -46,10 +48,10 @@ it.
 
 | Command | What it does |
 |---|---|
-| `luna bridge init [engine]` | Writes the SDK into the engine's project (`luna/init.lua` and friends), a `Luna.toml` section `[bridge]` and, with an engine name (`love`, `cuberite`), the adapter for it |
+| `luna bridge init [dir]` | Writes the SDK into the engine's project (`luna/init.lua`), a `Luna.toml` section `[bridge]` and the `bridge/` directory; it knows no engine |
 | `luna bridge serve` | Runs the luna side: the engine's SDK connects to it |
 | `luna bridge serve --dev` | The same, reloading the project's luna-side modules when they change (`--watch`'s machinery), with a log of every call |
-| `luna bridge add <lib>` | Adds a luna library or an engine adapter to the bridge (after `luna add`) |
+| `luna bridge add <lib>` | Adds a luna library or a bridge package to the bridge (`luna add`) |
 | `luna bridge bundle` | Builds a standalone luna binary that holds only the @std modules and code the bridge uses (see Bundle) |
 
 ## The SDK (`require("luna")`)
@@ -189,7 +191,7 @@ Luna.toml for what the scan cannot see. The result ships with the game
 
 ## Dependencies on other work
 
-1. `luna task` and `luna add` (adapters and libraries are packages).
+1. `luna task` and `luna add` (bridge packages and libraries are packages).
 2. `@std.sandbox` (new, also for the REPL).
 3. The bridge command and `@std.bridge`.
 4. Windows targets for engines on Windows (planned).
@@ -197,10 +199,17 @@ Luna.toml for what the scan cannot see. The result ships with the game
 ## Open questions
 
 1. The command's name: `bridge`, `sym`, `host`, `embed`?
+R: bridge
 2. `luna.std.x` only, or also `require("@std.x")` through `luna.install()`?
+R: luna.setup() and require("@std.x")
 3. Engines without `os` (sandboxed mods): attach-only, or not supported?
+R: Not supported
 4. One luna process per engine instance, or one shared by several apps
    (a daemon with a sandbox per client)?
-5. Which engines get an adapter first: LÖVE and Cuberite?
+R: Uno compartido, osea para la misma app.
+5. Which engines get a bridge package first: LÖVE and Cuberite?
+R: LÖVE y Cuberite get bridge packages in their own repositories, tested against the real engines there.
 6. How far proxies go: methods only, or also fields (`conn.closed`),
    which costs a round trip per read?
+R: Lo más práctico, fácil y rápido de implementar
+
