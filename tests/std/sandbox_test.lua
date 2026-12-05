@@ -478,3 +478,223 @@ test.describe("escapes", function()
     box:close()
   end)
 end)
+
+test.describe("limits", function()
+  local function stopped_by(box, code, expected, ...)
+    local ok, message, got = box:run(code, ...)
+    return ok == nil and got == expected, message
+  end
+
+  test("instructions: a call over the limit ends with the code instructions", function()
+    local box = sandbox.new({ instructions = 1000000 })
+    local ok, message, code = box:run("while true do end")
+    test.eq({ ok, message, code }, { nil, "sandbox: instruction limit (1000000) reached", "instructions" })
+    test.eq({ box:run("return 'usable'") }, { "usable" })
+    box:close()
+  end)
+
+  test("instructions: the count starts again with each call", function()
+    local box = sandbox.new({ instructions = 5000000 })
+    for _ = 1, 20 do
+      test.eq({ box:run("local n = 0 for i = 1, 100000 do n = n + i end return n") }, { 5000050000 })
+    end
+    box:close()
+  end)
+
+  test("instructions: a pcall in the box cannot keep the limit", function()
+    local box = sandbox.new({ instructions = 1000000 })
+    test.ok(stopped_by(box, [[
+      local ok = pcall(function() while true do end end)
+      return "swallowed", ok
+    ]], "instructions"))
+    test.ok(stopped_by(box, [[
+      while true do pcall(function() while true do end end) end
+    ]], "instructions"))
+    test.ok(stopped_by(box, [[
+      local ok = xpcall(function() while true do end end, function(e) return e end)
+      return "swallowed"
+    ]], "instructions"))
+    test.ok(stopped_by(box, [[
+      local co = coroutine.create(function() while true do end end)
+      local ok = coroutine.resume(co)
+      return "swallowed"
+    ]], "instructions"))
+    test.ok(stopped_by(box, [[
+      local f = coroutine.wrap(function() pcall(function() while true do end end) return "swallowed" end)
+      return f()
+    ]], "instructions"))
+    test.eq({ box:run("return 'usable'") }, { "usable" })
+    box:close()
+  end)
+
+  test("instructions: a Function's call is limited too", function()
+    local box = sandbox.new({ instructions = 1000000 })
+    local spin = assert(box:load("return function() while true do end end")())
+    local ok, _, code = spin()
+    test.eq({ ok, code }, { nil, "instructions" })
+    box:close()
+  end)
+
+  test("timeout: a busy call ends with the code timeout", function()
+    local box = sandbox.new({ timeout = 0.3 })
+    local started = os.clock()
+    local ok, message, code = box:run("while true do end")
+    test.eq({ ok, code }, { nil, "timeout" })
+    test.ok(message:find("time limit", 1, true), message)
+    test.ok(os.clock() - started < 3)
+    test.eq({ box:run("return 'usable'") }, { "usable" })
+    box:close()
+  end)
+
+  test("timeout: a pcall cannot keep it, and a wait inside the box is cut", function()
+    local time = require("@std.time")
+    local box = sandbox.new({ timeout = 0.3 })
+    test.ok(stopped_by(box, "pcall(function() while true do end end) return 'swallowed'", "timeout"))
+    local started = time.monotonic()
+    test.ok(stopped_by(box, [[local async = require("@std.async") async.sleep(30) return 'slept']], "timeout"))
+    test.ok(time.monotonic() - started < 5)
+    test.eq({ box:run("return 'usable'") }, { "usable" })
+    box:close()
+  end)
+
+  test("interrupt: with no call it does nothing, and it never raises", function()
+    local box = sandbox.new()
+    box:interrupt()
+    test.eq({ box:run("return 'not interrupted'") }, { "not interrupted" })
+    box:close()
+    box:interrupt()
+  end)
+
+  test("interrupt: a signal handler of @std.signal stops the call", function()
+    local env = require("@std.env")
+    local fs = require("@std.fs")
+    local process = require("@std.process")
+    local signal = require("@std.signal")
+    local LUNA = os.getenv("LUNA") or assert(env.executable())
+    local dir = assert(fs.temp_dir())
+    assert(fs.write(dir .. "/kill.lua", [[
+      local process, time = require("@std.process"), require("@std.time")
+      time.sleep(0.3)
+      process.kill(tonumber(arg[1]), "USR1")
+    ]]))
+    local box = sandbox.new()
+    signal.on("USR1", function() box:interrupt() end)
+    local child = assert(process.spawn({ LUNA, "run", dir .. "/kill.lua", tostring(env.pid()) }))
+    local ok, message, code = box:run("while true do end")
+    test.eq({ ok, message, code }, { nil, "sandbox: interrupted", "interrupted" })
+    test.eq({ box:run("return 'usable'") }, { "usable" })
+    -- the same, with a pcall around the loop and a wait inside the box
+    local second = assert(process.spawn({ LUNA, "run", dir .. "/kill.lua", tostring(env.pid()) }))
+    local _, _, code2 = box:run([[pcall(function() require("@std.async").sleep(30) end) return 'swallowed']])
+    test.eq(code2, "interrupted")
+    child:wait()
+    second:wait()
+    signal.default("USR1")
+    box:close()
+    fs.remove(dir, { recursive = true })
+  end)
+
+  test("interrupt: it can be called from a task", function()
+    local async = require("@std.async")
+    local box = sandbox.new()
+    local task = async.spawn(function()
+      box:interrupt()
+      return "called"
+    end)
+    test.eq(task:wait(), "called")
+    test.eq({ box:run("return 'not interrupted'") }, { "not interrupted" })
+    box:close()
+  end)
+
+  test("memory: a call over the limit ends with the code memory, and the program goes on", function()
+    local box = sandbox.new({ memory = 4 * 1024 * 1024 })
+    local ok, message, code = box:run("local t = {} for i = 1, 1e9 do t[i] = i end")
+    test.eq({ ok, code }, { nil, "memory" })
+    test.ok(message:find("memory limit", 1, true), message)
+    test.ok(box:memory() < 4 * 1024 * 1024, box:memory())
+    test.eq({ box:run("return 'usable'") }, { "usable" })
+    local big = select(3, box:run("return string.rep('x', 100000000)"))
+    test.eq(big, "memory")
+    box:close()
+  end)
+
+  test("memory: a pcall in the box cannot keep the limit", function()
+    local box = sandbox.new({ memory = 4 * 1024 * 1024 })
+    test.ok(stopped_by(box, [[
+      local ok = pcall(function() local t = {} for i = 1, 1e9 do t[i] = i end end)
+      return "swallowed"
+    ]], "memory"))
+    test.ok(stopped_by(box, [[
+      local ok = pcall(string.rep, "x", 100000000)
+      return "swallowed"
+    ]], "memory"))
+    test.ok(stopped_by(box, [[
+      while true do pcall(function() local t = {} for i = 1, 1e9 do t[i] = i end end) end
+    ]], "memory"))
+    test.eq({ box:run("return 'usable'") }, { "usable" })
+    box:close()
+  end)
+
+  test("memory: what a failed call allocated is collectable", function()
+    local box = sandbox.new({ memory = 4 * 1024 * 1024 })
+    local base = box:memory()
+    for _ = 1, 3 do
+      box:run("local t = {} for i = 1, 1e9 do t[i] = i end")
+    end
+    test.ok(box:memory() < base + 1024 * 1024, box:memory() - base)
+    -- a box under its limit still allocates
+    test.eq({ box:run("local t = {} for i = 1, 1000 do t[i] = i end return #t") }, { 1000 })
+    box:close()
+  end)
+
+  test("memory: a box too small to start is nil, message, memory", function()
+    local ok, _, code = sandbox.new({ memory = 1000 })
+    test.eq({ ok, code }, { nil, "memory" })
+  end)
+
+  test("limits sit beside async waits and tasks", function()
+    local box = sandbox.new({ instructions = 2000000, timeout = 5 })
+    test.ok(stopped_by(box, [[
+      local async = require("@std.async")
+      local task = async.spawn(function() while true do end end)
+      task:wait()
+      return "swallowed"
+    ]], "instructions"))
+    test.eq({ box:run([[local async = require("@std.async") async.sleep(0.01) return "slept"]]) }, { "slept" })
+    box:close()
+  end)
+
+  test("a box that failed to a limit is still collected and closed", function()
+    for _ = 1, 20 do
+      local box = sandbox.new({ instructions = 100000 })
+      box:run("while true do end")
+    end
+    collectgarbage()
+  end)
+
+  test("busy: a handler cannot start a call of the running box", function()
+    local env = require("@std.env")
+    local fs = require("@std.fs")
+    local process = require("@std.process")
+    local signal = require("@std.signal")
+    local LUNA = os.getenv("LUNA") or assert(env.executable())
+    local dir = assert(fs.temp_dir())
+    assert(fs.write(dir .. "/kill.lua", [[
+      require("@std.time").sleep(0.2)
+      require("@std.process").kill(tonumber(arg[1]), "USR2")
+    ]]))
+    local box = sandbox.new({ timeout = 1 })
+    local seen
+    signal.on("USR2", function()
+      seen = { box:run("return 1") }
+      box:interrupt()
+    end)
+    local child = assert(process.spawn({ LUNA, "run", dir .. "/kill.lua", tostring(env.pid()) }))
+    box:run("while true do end")
+    test.eq({ seen[1], seen[3] }, { nil, "busy" })
+    child:wait()
+    signal.default("USR2")
+    box:close()
+    fs.remove(dir, { recursive = true })
+  end)
+end)

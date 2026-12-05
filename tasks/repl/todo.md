@@ -4,7 +4,7 @@
   - Verify: tests/std/async_test.lua unchanged and passing; bootstrap later
 - [x] **R2: @std.sandbox core** — new/run/load/set/get/close, the base library, `require` by the `std` list, `path`, values crossing, Function proxies; codes syntax/runtime/invalid/closed
   - Verify: tests/std/sandbox_test.lua; escapes (metatables, debug, bytecode, getfenv, package.loaded, cores)
-- [ ] **R3: limits** — instructions, timeout, interrupt (signal handler, task), memory allocator (pcall cannot keep it)
+- [x] **R3: limits** — instructions, timeout, interrupt (signal handler, task), memory allocator (pcall cannot keep it)
   - Verify: each limit with and without pcall in the box; the program keeps working; the box stays usable
 - [ ] **R4: async in a box** — tasks resume on the next call; `box:pump`, `box:wait_readable`
   - Verify: a task started in one call finishes in a pump; wait_readable on a pipe

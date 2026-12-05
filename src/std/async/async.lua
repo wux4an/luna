@@ -705,6 +705,13 @@ local function step(target)
     end
     return
   end
+  -- A host that limits the call this code runs in (@std.sandbox) bounds how long a wait may last, and
+  -- stops the call from here when its limits say so.
+  local bound = yield_state.bound
+  if bound then
+    local longest = bound()
+    if longest and (not timeout or timeout < 0 or longest < timeout) then timeout = longest end
+  end
   local fds, events = assert(poller:wait(timeout or -1))
   for i, fd in ipairs(fds) do
     local e = events[i]
