@@ -2,7 +2,7 @@
 
 - [x] **R1: copying out of thread.c** — `src/std/async/copy.h` shared by async.thread and the sandbox
   - Verify: tests/std/async_test.lua unchanged and passing; bootstrap later
-- [ ] **R2: @std.sandbox core** — new/run/load/set/get/close, the base library, `require` by the `std` list, `path`, values crossing, Function proxies; codes syntax/runtime/invalid/closed
+- [x] **R2: @std.sandbox core** — new/run/load/set/get/close, the base library, `require` by the `std` list, `path`, values crossing, Function proxies; codes syntax/runtime/invalid/closed
   - Verify: tests/std/sandbox_test.lua; escapes (metatables, debug, bytecode, getfenv, package.loaded, cores)
 - [ ] **R3: limits** — instructions, timeout, interrupt (signal handler, task), memory allocator (pcall cannot keep it)
   - Verify: each limit with and without pcall in the box; the program keeps working; the box stays usable

@@ -24,6 +24,10 @@
  * (a function, a userdata, a coroutine) cannot cross: its type's name is
  * returned and nothing is pushed.
  *
+ * A module that crosses more types defines LUNA_COPY_OTHER(from, index, to)
+ * before including this file: a function that pushes the copy of the value
+ * on `to` and returns NULL, or returns the name of the type it cannot copy.
+ *
  * Header-only and static, like errors.h: async.thread and @std.sandbox
  * each get their own copy, and a binary that links one has nothing of the
  * other. Only the caller that owns both states at that moment may copy. */
@@ -59,7 +63,11 @@ static const char *luna_copy_value(lua_State *from, int index, lua_State *to, in
     case LUA_TTABLE:
         break;
     default:
+#ifdef LUNA_COPY_OTHER
+        return LUNA_COPY_OTHER(from, index, to);
+#else
         return lua_typename(from, lua_type(from, index));
+#endif
     }
     if (depth > LUNA_COPY_MAX_DEPTH)
         return "table nested too deep";
