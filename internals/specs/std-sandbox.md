@@ -103,6 +103,7 @@ comes out as its `tostring`.
     monotonic clock, counted while the box runs. Lua code cannot remove the hook: `debug` is absent.
     A C function that blocks (a socket read with no deadline) is reached only when it returns.
     @std's blocking calls wait through @std.async when it is loaded, so the hook runs again.
+    The same holds for any single long C call (a catastrophic pattern): see decision 15.
   - `memory` is the state's allocator counting bytes. Past the limit an allocation fails and Lua raises
     "not enough memory". The `pcall` inside the box cannot keep that error: the box marks itself and
     the call ends with `memory` once the stack is back at the boundary.
@@ -133,7 +134,9 @@ tests/std/sandbox_test.lua     every function, every error code, the limits, esc
 - Always: the box never shares a table with the program, and every value is copied.
 - Ask first: limits on file or network access by path or host (that is build.lua's permission model,
   a different thing); loading a project's C modules in a box.
-- Never: `debug` in a box, bytecode into a box, a shared object loaded.
+- Never: `debug` in a box, bytecode into a box (from a string, a reader or a file), a shared object
+  loaded, a Lua finalizer made by the box (decision 14).
+- Known limit: a long C call is not interruptible (decision 15).
 
 ## Decisions
 
@@ -191,3 +194,27 @@ tests/std/sandbox_test.lua     every function, every error code, the limits, esc
 13. **Results and failures share the `nil, message, code` shape** (2026-12-04): a chunk that itself returns
     `nil, "x", "runtime"` cannot be told from a failure, as with every function of @std; use the code
     in the third value only after a first `nil`.
+14. **Nothing of the box runs outside the limits** (2026-12-05, from two adversarial reviews). A Lua finalizer
+    (`__gc`) runs with the debug hooks off (Lua 5.1's `GCTM` sets `allowhook = 0`), so one that loops can
+    never be stopped, and it would run in a collection, in `box:close()` or in the host's own GC, outside any
+    limit. The box therefore cannot make one: `newproxy` is not in it (a table's `__gc` is ignored by 5.1),
+    `getmetatable` of a userdata answers nil, and the metatable of files is made private (its `__index` was
+    itself, so `io.stdout.__index` was the metatable: `boot.lua` gives it a table of methods and
+    `__metatable = false`). No @std userdata shares its metatable with its methods table. The same rule
+    for the host side of a failure: an error value that cannot be copied is named by the type of what is in
+    it (`an error value that cannot be copied (it holds a thread)`), never converted with `tostring` outside
+    the call; a function, userdata or thread error is turned to text inside the call, by the handler.
+15. **What the limits cannot reach** (2026-12-05). They are checked between VM instructions (and while a
+    task waits through @std.async). One C function that runs long (a Lua pattern with catastrophic
+    backtracking, a huge `string.rep`) is reached only when it returns, whatever the limits say; vendored
+    Lua is not modified to count inside its C functions. A program that must stay in control keeps the
+    box where it can end it from outside: the REPL's second Ctrl-C does (exit 130).
+16. **`require` in a box** (2026-12-05): a module that is simply not there fails with Lua's own message
+    (`module 'x' not found:`, `no field package.preload['x']`, the files tried with `path = true`), raised at
+    the caller's level; the sandbox wording (`the sandbox does not allow it`) is only for what the `std`
+    list or the rules refuse (an @std module not in the list, a core, an internal part, a name that is not
+    `@std.` and letters, digits and underscores joined by dots). With `path = true` the box reads the file
+    itself, refuses one that starts with `\27` and compiles the very text it read (nothing is checked and
+    then loaded again), with the root-relative chunk name the runtime's loader gives.
+17. **Limits as numbers** (2026-12-05): the messages print them with `%f` (Lua's `%.14g`, so `3000000000`
+    and not a wrapped `int`); a memory limit over 2^62 (or infinite) is 2^62 and one under 1 byte is 1.

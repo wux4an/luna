@@ -13,6 +13,15 @@
 -- needs. In a program built with `luna build`, a module a box requires from a string is there only if the
 -- program requires it by name too, because the build finds modules by reading the program's code.
 --
+-- # Limits
+--
+-- The `instructions`, `timeout` and `memory` limits, and [`std.sandbox.Box:interrupt`], are looked at
+-- between VM instructions (and while a task of the box waits). A single long C call is reached only when
+-- it returns: a catastrophic Lua pattern (`("a"):rep(100000):find(".-.-.-.-b")`), a huge `string.rep` or
+-- `table.concat` runs to its end, however short the limits are. A program that must stay in control puts
+-- the box where it can be ended from outside (`luna repl` ends with a second Ctrl-C). The box has no
+-- `newproxy` and no way to a userdata's metatable, because a Lua finalizer runs with the limits off.
+--
 -- # Examples
 --
 -- ```lua

@@ -42,7 +42,11 @@
  * and refuses growth past the limit. Whatever stops a call raises the box's
  * registry["luna.cancel"], the value luna's pcall, xpcall and coroutine.resume
  * let through (as an async.thread's cancellation): Lua code in the box
- * cannot catch it. */
+ * cannot catch it.
+ *
+ * What the hook cannot reach: one C function that runs long (a pattern with catastrophic backtracking,
+ * a huge string.rep) is looked at only when it returns, as the hook runs between VM instructions; and
+ * Lua finalizers run with hooks off, so the box can make none (boot.lua). */
 
 #define BOX_TYPE "std.sandbox.box"
 #define FUNCTION_TYPE "std.sandbox.function"
@@ -52,6 +56,7 @@
 #define FUNCTIONS "std.sandbox.fns"     /* the box's registry: id -> function, for the Function objects */
 #define CHECK_EVERY 1000                /* instructions between two looks at the limits */
 #define RESERVE (64 * 1024)             /* bytes past the memory limit that error handling may use */
+#define MAX_LIMIT 4611686018427387904.0 /* 2^62: the largest memory limit kept (a bigger one is this) */
 #define WAKE_EVERY 0.05                 /* the longest an async wait inside a call may sleep (seconds) */
 
 /* runtime.h's struct luna_state_factory (not included: @std depends only
@@ -298,11 +303,11 @@ typedef struct {
 static void push_stop(lua_State *P, Box *b) {
     switch (b->stop) {
     case STOP_MEMORY:
-        lua_pushfstring(P, "sandbox: memory limit (%d bytes) reached", (int)b->memory_limit);
+        lua_pushfstring(P, "sandbox: memory limit (%f bytes) reached", (lua_Number)b->memory_limit);
         lua_pushliteral(P, "memory");
         break;
     case STOP_INSTRUCTIONS:
-        lua_pushfstring(P, "sandbox: instruction limit (%d) reached", (int)b->instruction_limit);
+        lua_pushfstring(P, "sandbox: instruction limit (%f) reached", (lua_Number)b->instruction_limit);
         lua_pushliteral(P, "instructions");
         break;
     case STOP_TIMEOUT:
@@ -371,6 +376,9 @@ static int do_call(lua_State *L) {
         lua_pushnil(P);
         lua_insert(P, -3);
         if (b->stop == STOP_MEMORY) {
+            /* Outside the limits, so no Lua code may run here: a finalizer would be one, and a Lua
+             * finalizer runs with the hooks off, whatever it does (Lua 5.1). boot.lua gives the box no
+             * way to make one (no newproxy, no way to a userdata's metatable); only C finalizers exist. */
             lua_settop(L, 0);
             lua_gc(L, LUA_GCCOLLECT, 0);
         }
@@ -413,12 +421,10 @@ static int do_call(lua_State *L) {
         const char *unsupported = luna_copy_values(L, 1, P);
         copy_context = NULL;
         if (unsupported) {
-            lua_getglobal(L, "tostring");
-            lua_pushvalue(L, -2);
-            if (lua_pcall(L, 1, 1, 0) == 0 && lua_isstring(L, -1))
-                lua_pushstring(P, lua_tostring(L, -1));
-            else
-                lua_pushliteral(P, "sandbox: an error value that cannot be copied");
+            /* Never `tostring` here: this is the program's side, outside the limits, and the value is the
+             * box's (the dispatcher's handler already turned a function, a userdata or a thread to text,
+             * inside the call). */
+            lua_pushfstring(P, "sandbox: an error value that cannot be copied (it holds a %s)", unsupported);
         }
         lua_pushliteral(P, "runtime");
     }
@@ -637,7 +643,15 @@ static int c_new(lua_State *P) {
     int box_index = lua_gettop(P);
 
     lua_getfield(P, 2, "memory");
-    b->memory_limit = (size_t)lua_tonumber(P, -1);
+    {
+        /* A limit past what a size can hold (or infinite) is no limit worth counting: a very large one. */
+        double memory = lua_tonumber(P, -1);
+        if (memory != memory || memory < 0)
+            memory = 0;
+        b->memory_limit = memory >= MAX_LIMIT ? (size_t)MAX_LIMIT : (size_t)memory;
+        if (memory > 0 && b->memory_limit == 0)
+            b->memory_limit = 1;
+    }
     lua_getfield(P, 2, "instructions");
     b->instruction_limit = lua_tonumber(P, -1);
     lua_getfield(P, 2, "timeout");

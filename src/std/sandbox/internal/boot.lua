@@ -12,7 +12,6 @@ local function boot(opts)
   local registry = debug.getregistry()
   local real_require = G.require
   local real_loaded = G.package.loaded
-  local real_loaders = G.package.loaders
   local type, error, setmetatable, getmetatable = type, error, setmetatable, getmetatable
   local real_getfenv, real_setfenv, real_loadstring, real_load = getfenv, setfenv, loadstring, load
   local traceback, getinfo = debug.traceback, debug.getinfo
@@ -20,12 +19,32 @@ local function boot(opts)
 
   local E = {}
 
-  for _, name in ipairs({ "assert", "collectgarbage", "error", "gcinfo", "getmetatable", "ipairs", "newproxy", "next",
+  for _, name in ipairs({ "assert", "collectgarbage", "error", "gcinfo", "getmetatable", "ipairs", "next",
     "pairs", "pcall", "print", "rawequal", "rawget", "rawset", "select", "setmetatable", "tonumber", "tostring",
     "type", "unpack", "xpcall", "_VERSION" }) do
     E[name] = G[name]
   end
   E._G = E
+
+  -- A Lua finalizer runs with the debug hooks off (Lua 5.1 stops them during `__gc`): one that loops can
+  -- never be stopped. A box therefore cannot make one: no `newproxy`, and no way to a userdata's metatable
+  -- (the files' own metatable is its `__index`, so it is given a table of methods instead).
+  if G.io and G.io.stdout then
+    local mt = getmetatable(G.io.stdout)
+    if type(mt) == "table" then
+      local methods = {}
+      for key, value in pairs(mt) do
+        if type(key) == "string" and key:sub(1, 2) ~= "__" then methods[key] = value end
+      end
+      mt.__index = methods
+      mt.__metatable = false
+    end
+  end
+
+  E.getmetatable = function(value)
+    if type(value) == "userdata" then return nil end
+    return getmetatable(value)
+  end
 
   local function copy(t, skip)
     local out = {}
@@ -97,19 +116,35 @@ local function boot(opts)
     return f
   end
 
+  -- The environment of a level or a function, with the errors of the box's own getfenv: the real one would
+  -- name `real_getfenv` and this file.
+  local function environment_of(name, f)
+    local kind = type(f)
+    if kind ~= "number" and kind ~= "function" then
+      error(("bad argument #1 to '%s' (number expected, got %s)"):format(name, kind), 3)
+    end
+    if kind == "number" and (f ~= f or f < 0) then
+      error(("bad argument #1 to '%s' (level must be non-negative)"):format(name), 3)
+    end
+    local ok, env = pcall(real_getfenv, level(f))
+    if not ok then error(("bad argument #1 to '%s' (invalid level)"):format(name), 3) end
+    return env
+  end
+
   E.getfenv = function(f)
     if f == nil then f = 1 end
     if f == 0 then return E end
-    local env = real_getfenv(level(f))
+    local env = environment_of("getfenv", f)
     if env == G then return E end
     return env
   end
 
   E.setfenv = function(f, env)
     if f == 0 then error("cannot change the globals of the box's thread", 2) end
-    local target = level(f)
-    if real_getfenv(target) == G then error("cannot change the environment of a library function", 2) end
-    return real_setfenv(target, env)
+    if environment_of("setfenv", f) == G then error("cannot change the environment of a library function", 2) end
+    local ok, result = pcall(real_setfenv, level(f), env)
+    if not ok then error("'setfenv' cannot change the environment of the given object", 2) end
+    return result
   end
 
   -- require ---------------------------------------------------------------------------------------
@@ -143,30 +178,80 @@ local function boot(opts)
   local loading = {}
   local preload = {}
 
-  local function not_found(name)
-    error(("module '%s' not found: the sandbox does not allow it"):format(name), 3)
+  -- A wrapper of `require` (the REPL's agent) calls it with a second argument, 1: its own frame is not the
+  -- place the error names, the caller's is.
+  local extra = 0
+
+  -- Lua's own words for a module that is not there; the places looked at come after.
+  local function missing(name, tried)
+    error(("module '%s' not found:\n\tno field package.preload['%s']%s"):format(name, name, tried or ""), 3 + extra)
   end
 
-  E.require = function(name)
+  -- What the `std` list (or the name) does not give.
+  local function refused(name)
+    error(("module '%s' not found: the sandbox does not allow it"):format(name), 3 + extra)
+  end
+
+  -- `@std.` and names of letters, digits and underscores joined by dots: no path, no empty part.
+  local function std_form(name)
+    for part in (name:sub(6) .. "."):gmatch("([^.]*)%.") do
+      if not part:find("^[%w_]+$") then return false end
+    end
+    return true
+  end
+
+  local function relative_to_root(path)
+    local root = registry["luna.root"]
+    if type(root) ~= "string" then return path end
+    if root == "/" then return path:sub(1, 1) == "/" and path:sub(2) or path end
+    if path:sub(1, #root + 1) == root .. "/" then return path:sub(#root + 2) end
+    return path
+  end
+
+  -- package.loaders[2] for the box: the file is read here as text and compiled from that very text, so what is
+  -- checked is what loads (a file of bytecode is refused). Returns the loader, or nil and the places tried.
+  local function search_path(name)
+    local module = (name:gsub("%.", "/"))
+    local tried = {}
+    for template in tostring(G.package.path):gmatch("[^;]+") do
+      local file = (template:gsub("%?", function() return module end))
+      local handle = G.io.open(file, "rb")
+      local text = handle and handle:read("*a")
+      if handle then handle:close() end
+      if text then
+        if refuse_bytecode(text) then
+          error(("error loading module '%s' from file '%s':\n\t%s"):format(name, file, BYTECODE), 3 + extra)
+        end
+        if text:sub(1, 1) == "#" then text = "--" .. text end
+        local fn, message = real_loadstring(text, "@" .. relative_to_root(file))
+        if not fn then
+          error(("error loading module '%s' from file '%s':\n\t%s"):format(name, file, message), 3 + extra)
+        end
+        real_setfenv(fn, E)
+        return fn
+      end
+      tried[#tried + 1] = ("\n\tno file '%s'"):format(file)
+    end
+    return nil, table.concat(tried)
+  end
+
+  E.require = function(name, skip)
+    extra = skip == 1 and 1 or 0
     if type(name) ~= "string" then
-      error("bad argument #1 to 'require' (string expected, got " .. type(name) .. ")", 2)
+      error("bad argument #1 to 'require' (string expected, got " .. type(name) .. ")", 2 + extra)
     end
     local full = std_name(name)
     if full:sub(1, 5) == "@std." then
-      if not allowed(full) then not_found(name) end
+      if not std_form(full) or not allowed(full) then refused(name) end
+      if real_loaded[full] == nil and G.package.preload[full] == nil then missing(name) end
       return real_require(full)
     end
     if disk[name] ~= nil then return disk[name] end
-    if loading[name] then error("loop or previous error loading module '" .. name .. "'", 2) end
+    if loading[name] then error("loop or previous error loading module '" .. name .. "'", 2 + extra) end
     local loader = preload[name]
-    if loader == nil and opts.path then
-      local found = real_loaders[2](name)
-      if type(found) == "function" then
-        loader = found
-        real_setfenv(loader, E)
-      end
-    end
-    if loader == nil then not_found(name) end
+    local tried = nil
+    if loader == nil and opts.path then loader, tried = search_path(name) end
+    if loader == nil then missing(name, tried) end
     loading[name] = true
     local ok, result = pcall(loader, name)
     loading[name] = nil
@@ -203,9 +288,10 @@ local function boot(opts)
     local kind = type(err)
     if kind == "string" then
       local lines = {}
-      for line in traceback(err, 2):gmatch("[^\n]+") do lines[#lines + 1] = line end
-      while #lines > 1 and (lines[#lines]:find(short_src, 1, true) or lines[#lines] == "\t[C]: ?"
-          or lines[#lines] == "\t(tail call): ?") do
+      for line in traceback(err, 2):gmatch("[^\n]+") do
+        if #lines == 0 or not line:find(short_src, 1, true) then lines[#lines + 1] = line end
+      end
+      while #lines > 1 and (lines[#lines] == "\t[C]: ?" or lines[#lines] == "\t(tail call): ?") do
         lines[#lines] = nil
       end
       return table.concat(lines, "\n")
