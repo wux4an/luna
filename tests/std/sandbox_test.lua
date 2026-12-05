@@ -952,3 +952,32 @@ test.describe("getfenv", function()
     box:close()
   end)
 end)
+
+test.describe("luna's own modules and internal parts", function()
+  local sandbox = require("@std.sandbox")
+
+  test("no box can require luna's modules, whatever its options", function()
+    for _, opts in ipairs({ { path = true }, {}, { std = { "fs" } }, { path = true, os = true } }) do
+      local box = assert(sandbox.new(opts))
+      local found = box:run([[
+        local out = {}
+        for _, name in ipairs({ "luna.internal", "luna.cmd.build.resolve", "luna.cmd.lib.config", "luna.cmd.bridge.bundle" }) do
+          out[#out + 1] = pcall(require, name) and name or nil
+        end
+        return table.concat(out, ",")
+      ]])
+      test.eq(found, "")
+      box:close()
+    end
+  end)
+
+  test("internal lists only internal parts of @std modules", function()
+    test.raises(function() sandbox.new({ internal = { "fs" } }) end, "internal")
+    test.raises(function() sandbox.new({ internal = { "json.encode" } }) end, "internal")
+    test.raises(function() sandbox.new({ internal = { "@std.fs" } }) end, "internal")
+    local box = assert(sandbox.new({ internal = { "bridge.internal.wire" }, std = { "json" } }))
+    -- (the part itself is not required: a built binary does not hold it)
+    test.eq((box:run('return pcall(require, "@std.fs")')), false)
+    box:close()
+  end)
+end)

@@ -218,3 +218,7 @@ tests/std/sandbox_test.lua     every function, every error code, the limits, esc
     then loaded again), with the root-relative chunk name the runtime's loader gives.
 17. **Limits as numbers** (2026-12-05): the messages print them with `%f` (Lua's `%.14g`, so `3000000000`
     and not a wrapped `int`); a memory limit over 2^62 (or infinite) is 2^62 and one under 1 byte is 1.
+18. **`internal` lists internal parts only** (review fix, 2026-12-05): each name must be `<module>.internal.<part>`
+    (`bridge.internal.server`); anything else raises, so the option cannot widen the `std` list. No option lets a
+    box require a `luna.*` module: they are not in a box's `package.preload`, and `path = true` reads files
+    of `package.path` only (tests/std/sandbox_test.lua).

@@ -231,7 +231,7 @@ got="$(env -i "$luna" version 2>&1)"
 [ "$got" = "$(env -i "$luna" --version 2>&1)" ] && echo "$got" | grep -q "^luna [0-9.]* (backend API [0-9]*)$" \
     && pass "luna version == luna --version" || fail "luna version == luna --version" "$got"
 got="$(env -i "$luna" __complete b 2>&1)"
-[ "$got" = "$(printf 'build\n:none')" ] && pass "completion: luna's commands" || fail "completion: luna's commands" "$got"
+[ "$got" = "$(printf 'bridge\nbuild\n:none')" ] && pass "completion: luna's commands" || fail "completion: luna's commands" "$got"
 env -i "$luna" completion bash | grep -q "complete -F _luna_complete luna" \
     && pass "luna completion bash" || fail "luna completion bash"
 got="$(env -i "$luna" bulid 2>&1)"; code=$?
