@@ -201,6 +201,8 @@ function model.build(opts)
   }, "project\0" .. table.concat(names, "\1"))
   if not m then return nil, err, code end
   if wanted then model.restrict(m, wanted) end
+  -- The language of the documentation, which the headings luna adds follow (not luna's own: decision 48).
+  m.language = project and project.doc and project.doc.language or "en"
   return m
 end
 

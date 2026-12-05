@@ -11,6 +11,7 @@ local terminal = {}
 
 -- The Markdown of what `entry` names in `m`.
 local function markdown_of(m, entry)
+  md.use(m.language)
   local kind, thing = model.find(m, entry.path, entry.kind)
   if kind == "module" then return md.module(thing, m) end
   if kind == "type" then return md.type(thing) end
@@ -87,6 +88,7 @@ end
 ---@return boolean ok
 function terminal.show_files(m, opts)
   local function visible(item) return not item.private or m.private end
+  md.use(m.language)
   local parts = {}
   for _, mod in ipairs(m.modules) do
     parts[#parts + 1] = md.module(mod, m)
@@ -114,8 +116,8 @@ end
 ---@param m table
 ---@param opts {out: table, title: string}
 function terminal.show_index(m, opts)
-  write(opts.out, md.overview(m, opts.title, t("Ask for one: `luna doc @std.fs.read`. All of luna's documentation, "
-    .. "as a site: `luna --tour`.")))
+  md.use(m.language)
+  write(opts.out, md.overview(m, opts.title, md.std_hint()))
 end
 
 return terminal

@@ -3,6 +3,7 @@
 return {
 ["a project: modules by their require names, items, classes, the program"] = [[
 {
+  language = "en",
   model = 1,
   modules = {
     {

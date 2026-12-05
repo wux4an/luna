@@ -209,7 +209,7 @@ Setările lui `luna doc`: site-ul pe care îl generează și unde se leagă nume
 | `guides` | cale | `docs` | Directorul paginilor de ghid. |
 | `source` | șir | niciunul | Un URL cu `{path}` și `{line}` pentru legăturile „source”. |
 | `std_url` | șir | niciunul | Unde se leagă numele din @std. |
-| `language` | `en`, `es`, `pt`, `fr`, `it`, `ro` sau `ca` | `en` | Limba interfeței site-ului și a ghidurilor. Traducerile ghidurilor (`name.es.md`) se generează în `es/`: vezi [Traduce ghidurile](../guides/document.md#traduce-ghidurile). |
+| `language` | `en`, `es`, `pt`, `fr`, `it`, `ro` sau `ca` | `en` | Limba interfeței site-ului și a ghidurilor. Traducerile ghidurilor (`name.es.md`) se generează în `es/`: vezi [Traduce ghidurile](../guides/document.md#traduce-ghidurile). Este și limba titlurilor pe care `luna doc` le adaugă în terminal și în Markdown (`## Funcții`). |
 | `exclude` | listă de șiruri | `[]` | Modulele pe care site-ul le lasă afară. |
 | `private` | boolean | `false` | `true` documentează și elementele private. |
 | `links` | tabel de URL-uri | `{}` | Site-urile altor proiecte, după nume: `links = { penlight = "https://example.com/penlight/" }`. |

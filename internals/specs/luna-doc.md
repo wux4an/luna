@@ -1084,3 +1084,20 @@ tests/doc/                 the suite `doc`: fixtures (a project, templates, guid
       `luna run scripts/tour.lua <dir> --plain` writes the same site
       (sources shared, links relative) with every file as it is and no
       `.br`/`.gz`. xmake builds the compressed form into `lib/luna/docs`.
+
+48. The headings follow the documentation's language, not luna's (2026-12-05). Cause: with `LUNA_LANG=es`,
+    `luna doc @std.toml` printed `## Funciones`, `## Tipos` and `Otros` over a module whose prose and
+    sections (`# Examples`, `# Errors`, the topics) are English, a page in two languages. Decision: the
+    headings and labels luna adds (`Functions`, `Types`, `Parameters`, `Returns`, `Errors`, `Methods`, `Fields`,
+    the kinds, `Extends`, `See also`, the overview's hint) are in the language of what is documented:
+    - @std is English: its pages (the terminal, `--format`, Markdown) have English headings whatever
+      `LUNA_LANG` says.
+    - A project's pages are English unless the project says its docs are in another language with
+      `[doc] language` (`en`, `es`, `pt`, `fr`, `it`, `ro`, `ca`). That key already existed (the language of
+      the site's interface and of the originals of the guides, decision 38's translations): no second key
+      (`lang`) was added, one setting says what language the docs are written in. The model carries it as
+      `m.language` and `luna.cmd.doc.markdown.use` sets the translator (`t.at(lang)`) before each page is made;
+      the site already took its labels from the same key.
+    - luna's own messages (errors, `--help`, progress lines) keep following `LUNA_LANG`.
+    - The tour site's translated guides are unaffected (they are built per language with `site.build`).
+    Tests: tests/doc/terminal_test.lua (@std is the same under `LUNA_LANG=es` and `en`; a project in Spanish).

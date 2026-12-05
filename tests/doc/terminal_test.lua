@@ -113,3 +113,72 @@ test("the unknown name is E0711 with the nearest name, built from the models rea
   test.eq(code, "E0711")
   test.ok(message:find("did you mean @std.fs.read?", 1, true), message)
 end)
+
+-- The headings luna adds follow the language of the documentation, not luna's (luna-doc.md, decision 48).
+local function doc_in(cwd, lang, ...)
+  return assert(process.run({ LUNA, "doc", ... }, {
+    cwd = cwd,
+    clear_env = true,
+    env = { LUNA_CACHE_DIR = os.getenv("LUNA_CACHE_DIR"), LUNA_LANG = lang },
+    timeout = 300,
+  }))
+end
+
+test("@std's pages keep English headings whatever LUNA_LANG says", function()
+  for _, name in ipairs({ "@std.toml", "@std.fs.read" }) do
+    local es = doc_in(PROJECT, "es", name)
+    local en = doc_in(PROJECT, "en", name)
+    test.eq(es.code, 0, es.stderr)
+    test.eq(es.stdout, en.stdout)
+  end
+  local r = doc_in(PROJECT, "es", "@std.toml")
+  test.ok(r.stdout:find("## Functions", 1, true), r.stdout)
+  test.ok(not r.stdout:find("## Funciones", 1, true), r.stdout)
+  test.ok(not r.stdout:find("Tipos", 1, true), r.stdout)
+  local index = doc_in(PROJECT, "es", "@std")
+  test.eq(index.stdout, doc_in(PROJECT, "en", "@std").stdout)
+end)
+
+test("a project's pages are in English unless [doc] language says otherwise", function()
+  local r = doc_in(PROJECT, "es", "greet")
+  test.eq(r.code, 0, r.stderr)
+  test.ok(r.stdout:find("## Functions", 1, true), r.stdout)
+  test.ok(not r.stdout:find("## Funciones", 1, true), r.stdout)
+end)
+
+test("[doc] language sets the headings luna adds, not LUNA_LANG", function()
+  local spanish = "tests/doc/fixtures/spanish"
+  local es = doc_in(spanish, "en", "saludos")
+  test.eq(es.code, 0, es.stderr)
+  test.ok(es.stdout:find("## Funciones", 1, true), es.stdout)
+  test.ok(not es.stdout:find("## Functions", 1, true), es.stdout)
+  local fn = doc_in(spanish, "en", "saludos.hola")
+  test.ok(fn.stdout:find("Parámetros", 1, true), fn.stdout)
+  test.ok(not fn.stdout:find("Parameters", 1, true), fn.stdout)
+  -- luna's own messages still follow LUNA_LANG.
+  local missing = doc_in(spanish, "es", "saludos.nada")
+  test.eq(missing.code, 1)
+  test.ok(missing.stderr:find("nada", 1, true), missing.stderr)
+  test.ok(not missing.stderr:find("nothing is documented", 1, true), missing.stderr)
+end)
+
+test("the server's context is documented: c:param and the other readers, with examples, and no _ fields", function()
+  local class = doc("std.http.context")
+  test.eq(class.code, 0, class.stderr)
+  for _, name in ipairs({ "param", "param_int", "query", "query_int", "header", "headers", "body", "json_body" }) do
+    test.ok(class.stdout:find("`std.http.context:" .. name .. "`", 1, true), name)
+  end
+  test.ok(class.stdout:find("not API", 1, true), class.stdout)
+  local param = doc("std.http.context:param")
+  test.eq(param.code, 0, param.stderr)
+  test.ok(param.stdout:find('c:param("name")', 1, true), param.stdout)
+  test.ok(param.stdout:find("# Examples", 1, true), param.stdout)
+end)
+
+test("bench.run and a compressor's streams say what they really do", function()
+  local run = doc("@std.bench.run")
+  test.ok(run.stdout:find("no arguments", 1, true), run.stdout)
+  test.ok(run.stdout:find("fun(n: integer)", 1, true), run.stdout)
+  local stream = doc("std.compress.stream")
+  test.ok(stream.stdout:find("buffers", 1, true), stream.stdout)
+end)

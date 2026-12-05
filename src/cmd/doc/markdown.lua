@@ -2,9 +2,26 @@
 -- of the model as Markdown, which the terminal draws (luna doc <name>) and
 -- --format md writes. `link(path)` turns a resolved name into a link
 -- target, or nil to leave it as code.
-local t = require("luna.cmd.lib.i18n")
+local i18n = require("luna.cmd.lib.i18n")
+
+-- The headings and labels luna adds follow the language of the documentation, not luna's
+-- (internals/specs/luna-doc.md, decision 48): English until `md.use` says another.
+local t = i18n.at("en")
 
 local md = {}
+
+---Sets the language of the headings and labels that follow: the documentation's (`m.language`, which is
+---`[doc] language` for a project), English for @std.
+---@param lang? string
+function md.use(lang)
+  t = i18n.at(lang or "en")
+end
+
+---The line that ends @std's index, in the language set by `md.use`.
+---@return string
+function md.std_hint()
+  return t("Ask for one: `luna doc @std.fs.read`. All of luna's documentation, " .. "as a site: `luna --tour`.")
+end
 
 -- Inline code.
 local function code(s)

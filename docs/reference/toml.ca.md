@@ -209,7 +209,7 @@ Configuració de `luna doc`: el lloc que compila i on enllacen els seus noms.
 | `guides` | ruta | `docs` | El directori de les pàgines de guia. |
 | `source` | cadena | cap | Una URL amb `{path}` i `{line}` per als enllaços «source». |
 | `std_url` | cadena | cap | On enllacen els noms de @std. |
-| `language` | `en`, `es`, `pt`, `fr`, `it`, `ro` o `ca` | `en` | L'idioma de la interfície del lloc i de les guies. Les traduccions de les guies (`name.es.md`) es compilen sota `es/`: vegeu [Traduir les guies](../guides/document.md#tradueix-les-guies). |
+| `language` | `en`, `es`, `pt`, `fr`, `it`, `ro` o `ca` | `en` | L'idioma de la interfície del lloc i de les guies. Les traduccions de les guies (`name.es.md`) es compilen sota `es/`: vegeu [Traduir les guies](../guides/document.md#tradueix-les-guies). També és l'idioma dels títols que `luna doc` afegeix al terminal i en Markdown (`## Funcions`). |
 | `exclude` | matriu de cadenes | `[]` | Els mòduls que el lloc deixa fora. |
 | `private` | booleà | `false` | `true` documenta també els elements privats. |
 | `links` | taula de URL | `{}` | Els llocs d'altres projectes, per nom: `links = { penlight = "https://example.com/penlight/" }`. |

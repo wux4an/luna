@@ -93,6 +93,7 @@ function export.markdown(m, title, opts)
   local function link(path)
     return owner[path] and file_of(owner[path]) or nil
   end
+  md.use(m.language)
   local files = { ["index.md"] = md.overview(m, title) }
   for _, mod in ipairs(m.modules) do
     local parts = { md.module(mod, m, link) }

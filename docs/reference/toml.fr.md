@@ -209,7 +209,7 @@ Réglages de `luna doc` : le site qu'il compile et l'endroit où ses noms renvoi
 | `guides` | chemin | `docs` | Le dossier des pages de guides. |
 | `source` | chaîne | aucun | Une URL avec `{path}` et `{line}` pour les liens « source ». |
 | `std_url` | chaîne | aucun | Où les noms de @std renvoient. |
-| `language` | `en`, `es`, `pt`, `fr`, `it`, `ro` ou `ca` | `en` | La langue de l'interface du site et des guides. Les traductions des guides (`name.es.md`) se compilent sous `es/` : voir [Traduire les guides](../guides/document.md#traduire-les-guides). |
+| `language` | `en`, `es`, `pt`, `fr`, `it`, `ro` ou `ca` | `en` | La langue de l'interface du site et des guides. Les traductions des guides (`name.es.md`) se compilent sous `es/` : voir [Traduire les guides](../guides/document.md#traduire-les-guides). C'est aussi la langue des titres que `luna doc` ajoute dans le terminal et en Markdown (`## Fonctions`). |
 | `exclude` | liste de chaînes | `[]` | Modules que le site laisse de côté. |
 | `private` | booléen | `false` | `true` documente aussi les éléments privés. |
 | `links` | table d'URL | `{}` | Les sites d'autres projets, par nom : `links = { penlight = "https://example.com/penlight/" }`. |
