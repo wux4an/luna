@@ -292,3 +292,37 @@ tests/repl/                 unit tests (completeness, rewrite, history, names, s
     rewritten (atomically) with those, which can lose an append made in the same instant by another REPL.
     A history that cannot be written warns once with W1301 (`luna.cmd.repl.loop.history`) and goes on in
     memory. A pipe session has no history.
+16. **The editor redraws everything on every key (2026-12-05, R10).** `Editor:render()` goes back up to the first row
+    it drew (relative `\27[nA`), erases to the end of the screen and writes the rows again, then places the
+    cursor with `\r` and `\27[nC`. Painting is cheap at the size of an input and it needs no state about what is
+    on the screen; only relative moves are used, so scrolling does not matter. The editor wraps lines itself
+    (`tty.width` per character, a wide one never splits, a cursor at the end of a full row is on the next one),
+    so it never relies on the terminal's pending wrap. A resize redraws from the old cursor row with the new
+    width (a terminal that reflows its text leaves it a little off, as every line editor).
+17. **Keys (2026-12-05, R10).** Besides the spec's: Ctrl-B/F/P/N are the arrows, Ctrl-Left/Right and Alt-Backspace
+    work as words, Ctrl-U cuts to the start of the line (at its start, the line break before), Ctrl-K to the end
+    (at its end, the line break), Ctrl-W cuts back to a space and Alt-Backspace back to a non-word character. Up
+    and Down move between the lines of a multi-line input and go to the history only at the first or last line; a walk
+    that began (what is typed up to the cursor is the prefix) goes on through multi-line entries. Tab indents by two
+    spaces at the start of a line until completion exists (R11). Enter with the input incomplete adds a line at the
+    end, indented by the blocks and brackets that are open (`complete.depth`); an empty line after a line of an
+    open input runs it, and the error shows. Ctrl-R: the query matches a substring, Ctrl-R again goes back, Enter takes
+    the match into the input (it does not run it), Escape or Ctrl-G or Ctrl-C give it up, any other key takes the match
+    and does what it does.
+18. **Tasks and the editor (2026-12-05, R10).** The editor waits with `box:wait_readable(0)` and, when the agent says
+    tasks are alive, with a 0.1 s tick. The agent wraps `print` and `io.write` in the person's globals: after
+    `arm(up)` the first output erases the editor (`up` rows up, `\r`, erase to the end of the screen) and the loop,
+    on seeing `printed`, ends the line if the output did not, and draws the editor below. Output that does not go
+    through those two functions (a file object, an @std module) is not seen until the next key. After an entry, a last
+    byte that is not a line break gets one before the prompt.
+19. **Ctrl-C (2026-12-05, R10).** `tty.raw` wraps the reading of one entry only. An entry runs in the normal mode of the
+    terminal, so Ctrl-C is a SIGINT; its handler calls `box:interrupt()` and, when it runs again within a second, ends
+    the REPL with 130. Handlers run on the box's ticks, so a call stuck inside one C function never reaches
+    them: the REPL cannot end that one either (a limit of Lua without a thread), and that remains for Ctrl-\.
+    On the editor's prompt Ctrl-C is a key: it clears the input.
+20. **`:quit`, `:help`, `:clear` (2026-12-05, R10).** The banner promises `:help`, so these three exist on the terminal
+    (`luna.cmd.repl.loop`); the others of the spec's table (`:doc`, `:load`, `:reload`, `:reset`) are R12.
+21. **`luna repl` skips the command line (2026-12-05, R10).** `src/cmd/cmd.lua` looks at `arg` before it requires the
+    other commands: `luna repl`, and `luna` alone with a terminal on both sides, return a tiny app that starts the REPL.
+    About 20 ms to the first prompt instead of 52 (the full app costs 49 ms for `luna version`). `luna repl --help` and
+    the rest take the whole app.

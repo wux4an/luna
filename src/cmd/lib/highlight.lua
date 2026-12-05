@@ -9,6 +9,20 @@
 -- brackets with `=` levels, and no time budget.
 local highlight = {}
 
+---The style of each kind of token, as `@std.color.paint` takes it: named colors, so the terminal's theme
+---picks the shades (they read on dark and light backgrounds). `luna --explain`'s code blocks and the
+---REPL's editor use these.
+highlight.styles = {
+  keyword = { fg = "magenta", bold = true },
+  keyword2 = { fg = "cyan" },
+  literal = { fg = "yellow" },
+  string = { fg = "green" },
+  comment = { fg = "bright_black", italic = true },
+  number = { fg = "yellow" },
+  operator = { fg = "red" },
+  ["function"] = { fg = "blue" },
+}
+
 -- A rule is a pattern (anchored at the position) or a delimited span
 -- {open, close, escape}; `type` names the token, or one per capture
 -- before a `()` position capture (a function name and what follows).

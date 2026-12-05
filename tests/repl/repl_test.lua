@@ -20,7 +20,7 @@ local function with_dir(files, fn)
   local dir = assert(fs.realpath(assert(fs.temp_dir())))
   for name, text in pairs(files or {}) do assert(fs.write(dir .. "/" .. name, text, { parents = true })) end
   local ok, err = pcall(fn, dir)
-  fs.remove(dir, { recursive = true })
+  local _ = fs.remove(dir, { recursive = true })
   if not ok then error(err, 0) end
 end
 

@@ -702,4 +702,12 @@ return {
   "întrerupt",
   ["cannot write the history: this session's entries are lost ({error})"] =
   "istoric nescris: intrările acestei sesiuni se pierd ({error})",
+  ["luna {version} · Lua 5.1 · :help for help"] =
+  "luna {version} · Lua 5.1 · :help pentru ajutor",
+  ["search"] =
+  "caută",
+  ["no match"] =
+  "niciunul",
+  ["keys: arrows, Ctrl-A/E and Alt-B/F move; Ctrl-W/U/K cut, Ctrl-Y pastes\n      Alt-Enter adds a line; Ctrl-L clears the screen\n      Up/Down walk the history by what is typed; Ctrl-R searches it\n      Ctrl-C clears the input or stops what runs; Ctrl-D on an empty input quits\ncommands: :help  :clear  :quit"] =
+  "taste: săgețile, Ctrl-A/E și Alt-B/F mută; Ctrl-W/U/K taie, Ctrl-Y lipește\n       Alt-Enter adaugă o linie; Ctrl-L curăță ecranul\n       Sus/Jos parcurg istoricul după ce ai scris; Ctrl-R îl caută\n       Ctrl-C golește intrarea sau oprește execuția; Ctrl-D pe gol iese\ncomenzi: :help  :clear  :quit",
 }

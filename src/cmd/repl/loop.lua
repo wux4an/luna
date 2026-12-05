@@ -54,12 +54,80 @@ function loop.history()
   })
 end
 
+-- Runs an entry that the person asked for. Ctrl-C while it runs stops it (`box:interrupt()`: the terminal is
+-- in its normal mode here, so the key is a SIGINT); a second one within a second, when the first did not
+-- stop it, ends the REPL (130, as an interrupted program).
+local function run_entry(box, text)
+  local signal = require("@std.signal")
+  local time = require("@std.time")
+  local first
+  local previous = signal.on("INT", function()
+    local now = time.monotonic()
+    if first and now - first < 1 then
+      io.stderr:write("\n")
+      os.exit(130)
+    end
+    first = now
+    box.box:interrupt()
+  end)
+  local status = box:submit(text)
+  signal.restore("INT", previous)
+  -- What the code wrote without ending its line: the prompt starts a new one.
+  local seen = box.api.status()
+  if seen.printed and seen.last ~= "\n" then io.stdout:write("\n") end
+  box:pump()
+  return status
+end
+
+-- The commands of the terminal: `:quit`, `:help`, `:clear`. Returns "quit" to end the REPL.
+local function command(name)
+  if name == "quit" then return "quit" end
+  if name == "clear" then
+    io.stdout:write("\27[H\27[2J")
+  elseif name == "help" then
+    io.stdout:write(t("keys: arrows, Ctrl-A/E and Alt-B/F move; Ctrl-W/U/K cut, Ctrl-Y pastes\n"
+      .. "      Alt-Enter adds a line; Ctrl-L clears the screen\n"
+      .. "      Up/Down walk the history by what is typed; Ctrl-R searches it\n"
+      .. "      Ctrl-C clears the input or stops what runs; Ctrl-D on an empty input quits\n"
+      .. "commands: :help  :clear  :quit"), "\n")
+  else
+    return nil
+  end
+  return "done"
+end
+
+---The REPL on a terminal: the line editor, one entry at a time. Returns the exit status.
+---@param box table a session
+---@return integer status
+function loop.terminal(box)
+  local editor = require("luna.cmd.repl.editor")
+  local native = require("luna.cmd.native")
+  local entries = loop.history()
+  io.stdout:write(t("luna {version} · Lua 5.1 · :help for help", { version = native.version }), "\n")
+  while true do
+    local text = editor.read({ session = box, history = entries:entries() })
+    if text == nil then break end
+    if text ~= "" then
+      entries:add(text)
+      local named = command(text:match("^:(%a+)%s*$") or "")
+      if named == "quit" then break end
+      if not named then run_entry(box, text) end
+    end
+  end
+  return 0
+end
+
 ---`luna repl`: the REPL. Returns the exit status.
 ---@return integer status
 function loop.run()
-  local box, message, code = session.new()
+  local box, message = session.new()
   if not box then ui.fail("repl", message, "E0001") end
-  local status = loop.pipe(box, io.stdin, tty.is_terminal(io.stdout))
+  local status
+  if tty.is_terminal(io.stdin) and tty.is_terminal(io.stdout) then
+    status = loop.terminal(box)
+  else
+    status = loop.pipe(box, io.stdin, tty.is_terminal(io.stdout))
+  end
   box:close()
   return status
 end

@@ -26,15 +26,9 @@ local STYLES = {
   rule = { fg = "bright_black" },
   gutter = { fg = "bright_black" },
   lang = { fg = "bright_black", italic = true },
-  keyword = { fg = "magenta", bold = true },
-  keyword2 = { fg = "cyan" },
-  literal = { fg = "yellow" },
-  string = { fg = "green" },
-  comment = { fg = "bright_black", italic = true },
-  number = { fg = "yellow" },
-  operator = { fg = "red" },
-  ["function"] = { fg = "blue" },
 }
+-- The colors of Lua code are the highlighter's.
+for kind, style in pairs(highlight.styles) do STYLES[kind] = style end
 
 -- Control characters as visible text (`^[` for ESC, `<U+009B>` for a C1
 -- control, `\xFF` for a byte that is not UTF-8; a tab is 4 spaces): a

@@ -108,6 +108,46 @@ local function remember(results)
   last = results.n
 end
 
+-- What the person's code writes while the editor is on screen. `print` and `io.write` of the session are
+-- wrapped: the first output after `arm(up)` first erases the editor (the cursor is `up` rows below its first
+-- row), so what the code prints lands where the editor was, and the editor is drawn again below it.
+local out = { up = nil, watching = false, printed = false, last = nil }
+local stdout = globals.io and globals.io.stdout
+
+local function before()
+  out.printed = true
+  if out.up then
+    stdout:write(out.up > 0 and ("\27[%dA\r\27[J"):format(out.up) or "\r\27[J")
+    out.up = nil
+  end
+end
+
+local function after(last)
+  if last and last ~= "" then out.last = last:sub(-1) end
+  if out.watching then stdout:flush() end
+end
+
+if stdout then
+  globals.print = function(...)
+    before()
+    local parts = {}
+    for i = 1, select("#", ...) do parts[i] = tostring((select(i, ...))) end
+    stdout:write(table.concat(parts, "\t"), "\n")
+    after("\n")
+  end
+  globals.io.write = function(...)
+    before()
+    local last
+    for i = 1, select("#", ...) do
+      local value = select(i, ...)
+      if type(value) == "string" or type(value) == "number" then last = tostring(value) end
+    end
+    local file = stdout:write(...)
+    after(last)
+    return file
+  end
+end
+
 local api = {}
 
 -- Runs an entry: `code` is the entry as it is to run (the REPL has rewritten its locals), `declare` the
@@ -138,6 +178,23 @@ function api.run(code, declare, opts)
   local values = {}
   for i = 1, results.n do values[i] = show(results[i], opts) end
   return { values = values }
+end
+
+-- The editor's: it is on screen with its cursor `up` rows below its first row (`arm`), or gone (`disarm`).
+function api.arm(up)
+  out.up, out.watching = up, true
+end
+
+function api.disarm()
+  out.up, out.watching = nil, false
+end
+
+-- What happened since the last call: did the code write, the last byte it wrote, how many tasks are alive.
+function api.status()
+  local async = package.loaded["@std.async"]
+  local status = { printed = out.printed, last = out.last, alive = async and #async.tasks() or 0 }
+  out.printed, out.last = false, nil
+  return status
 end
 
 -- The string keys of the value a path names (`{}` is the session's names): found with rawget and next, a

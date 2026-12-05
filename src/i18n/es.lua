@@ -711,4 +711,12 @@ return {
   "interrumpido",
   ["cannot write the history: this session's entries are lost ({error})"] =
   "historial no escrito: se pierden las entradas de esta sesión ({error})",
+  ["luna {version} · Lua 5.1 · :help for help"] =
+  "luna {version} · Lua 5.1 · :help para ayuda",
+  ["search"] =
+  "busca",
+  ["no match"] =
+  "ninguna",
+  ["keys: arrows, Ctrl-A/E and Alt-B/F move; Ctrl-W/U/K cut, Ctrl-Y pastes\n      Alt-Enter adds a line; Ctrl-L clears the screen\n      Up/Down walk the history by what is typed; Ctrl-R searches it\n      Ctrl-C clears the input or stops what runs; Ctrl-D on an empty input quits\ncommands: :help  :clear  :quit"] =
+  "teclas: flechas, Ctrl-A/E y Alt-B/F mueven; Ctrl-W/U/K cortan, Ctrl-Y pega\n        Alt-Enter añade una línea; Ctrl-L limpia la pantalla\n        Arriba/Abajo recorren el historial por lo escrito; Ctrl-R lo busca\n        Ctrl-C borra la entrada o detiene lo que corre; Ctrl-D en vacío sale\ncomandos: :help  :clear  :quit",
 }

@@ -708,4 +708,12 @@ return {
   "interrotto",
   ["cannot write the history: this session's entries are lost ({error})"] =
   "cronologia non scritta: le voci di questa sessione si perdono ({error})",
+  ["luna {version} · Lua 5.1 · :help for help"] =
+  "luna {version} · Lua 5.1 · :help per l'aiuto",
+  ["search"] =
+  "cerca",
+  ["no match"] =
+  "nessuno",
+  ["keys: arrows, Ctrl-A/E and Alt-B/F move; Ctrl-W/U/K cut, Ctrl-Y pastes\n      Alt-Enter adds a line; Ctrl-L clears the screen\n      Up/Down walk the history by what is typed; Ctrl-R searches it\n      Ctrl-C clears the input or stops what runs; Ctrl-D on an empty input quits\ncommands: :help  :clear  :quit"] =
+  "tasti: frecce, Ctrl-A/E e Alt-B/F spostano; Ctrl-W/U/K tagliano, Ctrl-Y incolla\n       Alt-Enter aggiunge una riga; Ctrl-L pulisce lo schermo\n       Su/Giù scorrono la cronologia per quanto digitato; Ctrl-R la cerca\n       Ctrl-C svuota l'input o ferma l'esecuzione; Ctrl-D a vuoto esce\ncomandi: :help  :clear  :quit",
 }

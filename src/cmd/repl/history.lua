@@ -57,7 +57,7 @@ function history.open(opts)
     if #lines > self.limit * 3 / 2 then
       local kept = {}
       for i = first, #lines do kept[#kept + 1] = lines[i] end
-      fs.write(opts.path, table.concat(kept, "\n") .. "\n", { atomic = true, mode = PRIVATE })
+      local _ = fs.write(opts.path, table.concat(kept, "\n") .. "\n", { atomic = true, mode = PRIVATE })
     end
   end
   return self

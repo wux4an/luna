@@ -7,7 +7,7 @@ local history = require("luna.cmd.repl.history")
 local function with_dir(fn)
   local dir = assert(fs.realpath(assert(fs.temp_dir())))
   local ok, err = pcall(fn, dir)
-  fs.remove(dir, { recursive = true })
+  local _ = fs.remove(dir, { recursive = true })
   if not ok then error(err, 0) end
 end
 

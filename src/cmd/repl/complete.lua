@@ -89,8 +89,76 @@ local function scan(src)
   return tokens
 end
 
+complete.scan = scan
+
 local OPEN = { ["if"] = true, ["do"] = true, ["function"] = true, ["repeat"] = true }
 local CLOSE = { ["end"] = true, ["until"] = true }
+
+local OPENERS = { ["("] = ")", ["["] = "]", ["{"] = "}" }
+local CLOSERS = { [")"] = true, ["]"] = true, ["}"] = true }
+
+---How many blocks and brackets are open at the end of `text`: the indentation (two spaces each) of the line
+---that follows. Strings and comments do not count.
+---@param text string
+---@return integer depth
+function complete.depth(text)
+  local depth = 0
+  for _, token in ipairs(scan(text)) do
+    if token.word then
+      if OPEN[token.text] then
+        depth = depth + 1
+      elseif CLOSE[token.text] then
+        depth = math.max(0, depth - 1)
+      end
+    elseif OPENERS[token.text] then
+      depth = depth + 1
+    elseif CLOSERS[token.text] then
+      depth = math.max(0, depth - 1)
+    end
+  end
+  return depth
+end
+
+---The bracket at the cursor and its partner: `pos` is the byte the cursor is before (the bracket under
+---it, else the one just before it). Returns the two byte positions, or nil when there is none or it has no
+---partner. Brackets in strings and comments are not brackets.
+---@param text string
+---@param pos integer
+---@return integer? first
+---@return integer? second
+function complete.match(text, pos)
+  local brackets, at = {}, {}
+  for _, token in ipairs(scan(text)) do
+    if not token.word and (OPENERS[token.text] or CLOSERS[token.text]) then
+      brackets[#brackets + 1] = token
+      at[token.from] = #brackets
+    end
+  end
+  local index = at[pos] or at[pos - 1]
+  if not index then return nil end
+  local token = brackets[index]
+  local depth = 0
+  if OPENERS[token.text] then
+    for i = index, #brackets do
+      local b = brackets[i]
+      depth = depth + (OPENERS[b.text] and 1 or -1)
+      if depth == 0 then
+        if OPENERS[token.text] ~= b.text then return nil end
+        return token.from, b.from
+      end
+    end
+  else
+    for i = index, 1, -1 do
+      local b = brackets[i]
+      depth = depth + (CLOSERS[b.text] and 1 or -1)
+      if depth == 0 then
+        if OPENERS[b.text] ~= token.text then return nil end
+        return b.from, token.from
+      end
+    end
+  end
+  return nil
+end
 
 ---The entry with its top-level locals made the session's, and their names.
 ---

@@ -1,6 +1,18 @@
 -- luna's command line (internals/specs/luna-cli.md): an @std.cli app made of the
 -- commands in src/cmd/<command>/. main.c runs it for everything but the
 -- backend's tools and `luna run <file>`.
+-- `luna repl`, and `luna` alone with a terminal on both sides, start the REPL without building the command
+-- line (the other commands' modules, about 25 ms): the REPL is what people open to try something, and
+-- starts at once. Anything else about it (`luna repl --help`) takes the whole app.
+if arg and (arg[1] == "repl" and arg[2] == nil or arg[1] == nil) then
+  local tty = require("@std.tty")
+  if arg[1] == "repl" or (tty.is_terminal(io.stdin) and tty.is_terminal(io.stdout)) then
+    return {
+      run = function() return require("luna.cmd.repl.loop").run() end,
+    }
+  end
+end
+
 local cli = require("@std.cli")
 local t = require("luna.cmd.lib.i18n")
 local native = require("luna.cmd.native")
@@ -33,12 +45,6 @@ app:flags({
 local run = app.run
 function app:run(argv)
   argv = argv or {}
-  -- `luna` alone, with a terminal on both sides: the REPL (internals/specs/luna-repl.md). Otherwise the
-  -- help, as it was.
-  if #argv == 0 then
-    local tty = require("@std.tty")
-    if tty.is_terminal(io.stdin) and tty.is_terminal(io.stdout) then return require("luna.cmd.repl.loop").run() end
-  end
   -- `luna --tour`: also handled before a command is asked for.
   if argv[1] == "--tour" and #argv == 1 then
     require("luna.cmd.tour").run()
