@@ -15,6 +15,7 @@
  *               ||--|| *
  */
 
+#define _GNU_SOURCE
 #include <errno.h>
 #include <poll.h>
 #include <pty.h>
@@ -33,6 +34,9 @@
  * ESC ] R <cols> ; <rows> BEL on stdin is not typed: it resizes the terminal (the child gets SIGWINCH).
  * When the command ends, the helper ends with its status (128 + n for a signal) once the terminal has
  * been drained.
+ *
+ * PTY_SIGNAL=<n> in the environment: the helper sends the command that signal when its output first
+ * turns bracketed paste on (ESC [ ? 2004 h), so a test can end the editor while it is on screen.
  *
  * usage: pty_session COLS ROWS command [args...] */
 
@@ -73,6 +77,8 @@ int main(int argc, char **argv) {
     }
     close(slave);
     int status = 0, done = 0, input_open = 1;
+    const char *signal_env = getenv("PTY_SIGNAL");
+    int signal_after = signal_env ? atoi(signal_env) : 0;
     char buffer[4096], pending[64];
     size_t held = 0; /* an escape sequence of ours that the read cut */
     while (1) {
@@ -82,6 +88,10 @@ int main(int argc, char **argv) {
             ssize_t got = read(master, buffer, sizeof buffer);
             if (got <= 0)
                 break;
+            if (signal_after && memmem(buffer, (size_t)got, "\x1b[?2004h", 8)) {
+                kill(pid, signal_after);
+                signal_after = 0;
+            }
             ssize_t off = 0;
             while (off < got) {
                 ssize_t w = write(1, buffer + off, (size_t)(got - off));
@@ -91,7 +101,8 @@ int main(int argc, char **argv) {
             }
         }
         if (n > 0 && input_open && (fds[1].revents & (POLLIN | POLLHUP))) {
-            char in[4096];
+            char in[4096], typed[4096 + 64];
+            size_t typed_n = 0; /* what this read types, written to the terminal in one piece */
             ssize_t got = read(0, in, sizeof in);
             if (got <= 0) {
                 input_open = 0;
@@ -113,20 +124,28 @@ int main(int argc, char **argv) {
                         pending[held++] = c;
                     } else {
                         if (held > 0) {
-                            if (write(master, pending, held) < 0 && errno != EINTR)
-                                break;
+                            memcpy(typed + typed_n, pending, held);
+                            typed_n += held;
                             held = 0;
                         }
-                        if (write(master, &c, 1) < 0 && errno != EINTR)
-                            break;
+                        typed[typed_n++] = c;
                     }
                 }
                 /* A test sends the sequence in one write: what is still held at the end of a read is typed (a lone
                  * Escape is a key). */
                 if (held > 0 && held < 3) {
-                    if (write(master, pending, held) < 0 && errno != EINTR)
-                        input_open = 0;
+                    memcpy(typed + typed_n, pending, held);
+                    typed_n += held;
                     held = 0;
+                }
+                /* Whole chunks: an escape sequence must not reach the program a byte at a time. */
+                for (size_t off = 0; off < typed_n;) {
+                    ssize_t w = write(master, typed + off, typed_n - off);
+                    if (w < 0 && errno == EINTR)
+                        continue;
+                    if (w <= 0)
+                        break;
+                    off += (size_t)w;
                 }
             }
         }

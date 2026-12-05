@@ -262,11 +262,21 @@ tests/repl/                 unit tests (completeness, rewrite, history, names, s
    with no value into an assignment of nils; line numbers do not move. The agent runs each entry with an
    environment table that reads and writes the declared names in a `locals` table and any other name in the
    box's globals, so code loaded from files (their environment is the globals) never sees them, and a later
-   `x = 2` assigns the local, as Lua would.
-10. **An expression runs wrapped (2026-12-05, R8).** The agent compiles `return (...)(<input>\n)` and calls
-    it with a function that returns its arguments: the input's calls are not tail calls, so a traceback keeps
-    their frames (`return g()` would hide `g`), and the line break stops a trailing comment from eating the
-    parenthesis. If the wrapper does not compile (an input ending in `;`) the plain `return <input>` runs.
+   `x = 2` assigns the local, as Lua would. *Corrected 2026-12-05 (review fixes):* a new name starts as the value
+   that was visible before the entry (`local print = print`, `local x = x + 1` read the global on their right),
+   and a name is declared for good only when its entry succeeds (a failed `local print = error("boom")`
+   leaves `print` as it was: the agent undoes the declarations at the next call, since the entry is not run
+   under a `pcall`, which would lose its traceback). **Stated deviations from Lua**, which are not emulated:
+   a name declared again (`local x = 1`, `function f() return x end`, `local x = 2`, `f()`) is one variable,
+   so `f()` gives 2 where Lua gives 1; and a later `local function h` is visible to a function defined
+   earlier. Each entry is its own chunk in Lua: a session's locals are a table, not upvalues.
+10. **An expression runs wrapped (2026-12-05, R8).** The agent compiles
+    `local P = ...; return (function(...) return P(<input>\n) end)()` and calls it with a function that
+    returns its arguments (*corrected 2026-12-05:* it was `return (...)(<input>\n)`, which made the input's own
+    `...` the helper): the input's calls are not tail calls, so a traceback keeps their frames (`return g()`
+    would hide `g`), the line break stops a trailing comment from eating the parenthesis, and the input's `...`
+    is empty. If the wrapper does not compile (an input ending in `;`) the plain `return <input>` runs, with
+    the session's environment as the rest do.
 11. **Results are inspected inside the box (2026-12-05, R8).** A function or userdata cannot cross, so the
     agent returns for each value its `fmt.inspect` text (depth 4, 100 items, colours when the terminal has
     them) and, for a list of 2 to 200 records with the same string keys and plain values, the cells as text
@@ -374,3 +384,31 @@ tests/repl/                 unit tests (completeness, rewrite, history, names, s
     astronaut.` when the last entry (or command) failed. The date comes from one function, `banner.today`, which reads
     `LUNA_REPL_DATE=YYYY-MM-DD` (noon UTC) when it is set; `LUNA_REPL_BANNER=line` forces the one-line welcome (the pty
     tests use it so that their screens keep their rows). No randomness: the same day gives the same banner.
+28. **Fixes from two adversarial reviews (2026-12-05).**
+    - *Terminal text.* Nothing the program or the box prints to the person's terminal can carry a command to
+      it: a message is shown with its control characters (C0 but the line break and the tab, DEL, the C1 pair
+      `\194\128`-`\194\159`) written `\xNN` (`show.failure`, also the entry's lines under the caret); the names that
+      completion offers are identifiers only (`^[%a_][%w_]*$`); the editor draws a control byte of a history
+      entry as `\xNN`. On TERM and HUP the editor writes `ESC [ ? 2004 l` (bracketed paste off) before the
+      terminal is given back, as it does on a normal return.
+    - *Ctrl-C.* `:load`, `:reload` and `:doc` run under the same INT handler and 130-escalation as an entry
+      (`loop.guarded`): the first Ctrl-C stops `:load`'s code in the box (`interrupted`), and raises in luna's
+      own code for `:doc`.
+    - *Keys.* `@std.tty`'s `read_key` completes an escape sequence that a read cut (ESC, `ESC [`, `ESC O`
+      at the end of what was read) with a read of at most 30 ms before it decodes; a lone Escape key costs
+      that wait.
+    - *`require` in the box.* A module that is not found gives Lua's message and the line of the entry; the
+      agent's wrapper passes `1` as a second argument so the error names the caller, not the wrapper; the
+      traceback loses the agent's and boot's frames wherever they are (std-sandbox.md, decision 16).
+    - *Completion.* A string's methods are read with `rawget` from the string library as it was when the
+      agent loaded: the person's `__index` is never called by the editor.
+    - *Errors without a value.* `error(nil)` shows `(error without a message)`, as `luna -e` does.
+    - *Pipes.* `luna repl --timeout <seconds>` limits each entry (the box's `timeout`; 0 or none: no limit),
+      on a terminal and on a pipe; stdout is flushed after every entry; a first line starting with `#!` is
+      skipped as `luna -` skips it. On a pipe a top-level task value is waited, so a task that never ends
+      hangs the session unless `--timeout` is given: assign the task (`t = async.spawn(...)`) to keep it
+      running without waiting.
+    - *History.* An existing history file is made 0600 when opened; an entry whose line is over 64 KiB is
+      kept in the session and not written, and such a line in the file is skipped; the file is read from its end
+      (a window of 256 KiB, four times larger until it holds 1.5 times the limit in lines, 32 MiB at most), and
+      a file longer than that window is written again with the entries that are kept.

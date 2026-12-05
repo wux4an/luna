@@ -29,7 +29,7 @@ function: @std.fs.read(path)   Lee un archivo entero y devuelve su contenido com
 
 - **Una expresión muestra su valor.** `x = 1` no imprime nada y `x` imprime `1`. Varios valores se separan con tabuladores, como lo hace `print`.
 - **Una sentencia sin terminar sigue en la línea siguiente.** El prompt `…` se sangra según los bloques abiertos. Pulsa `Alt-Enter` para añadir una línea a una entrada que ya está completa. Una línea vacía tras una entrada abierta la ejecuta, y se muestra el error.
-- **Un `local` de nivel superior sigue vivo.** `local fs = require("@std.fs")` en una línea, `fs.read` en la siguiente.
+- **Un `local` de nivel superior sigue vivo.** `local fs = require("@std.fs")` en una línea, `fs.read` en la siguiente. Se diferencia de Lua en un punto: un nombre declarado otra vez (`local x = 1`, después `local x = 2`) es una sola variable, así que una función que usó la primera `x` ve la segunda.
 - **`_` guarda el último resultado.** `_1`, `_2` y los demás guardan cada uno de sus valores.
 - **Una lista de registros es una tabla** cuando cabe en la terminal.
 - **Un error se muestra como luna muestra todos**, con su código y el traceback de tu código solamente. La sesión sigue.
@@ -115,6 +115,8 @@ true
 
 Termina con estado 0, o 1 si la última entrada falló.
 
+Una primera línea que empieza con `#!` se salta. Una expresión cuyo valor es una tarea se espera, y una tarea que nunca termina deja la sesión esperando: asígnala (`t = async.spawn(…)`) para dejarla correr, o da a cada entrada un límite de tiempo con `luna repl --timeout 5`. Lo que una entrada imprime se escribe antes de leer la siguiente.
+
 ## Ejecutar código sin archivo
 
 `luna -e` ejecuta el código que le sigue, como `-c` de Python. Los argumentos que siguen están en `arg` y `...`:
@@ -143,3 +145,5 @@ local run = assert(box:load("return 1 + 1"))
 run() --> 2
 box:close()
 ```
+
+Un límite se comprueba entre instrucciones. Una sola llamada larga a una función de C, como un patrón de Lua que retrocede sin fin, solo se alcanza cuando vuelve.

@@ -424,6 +424,15 @@ end
 
 -- The screen --------------------------------------------------------------------------------------------
 
+-- A character the terminal would act on (a control byte of a history entry, say) is drawn as `\xNN`: it is
+-- text on the screen, never a command to it. nil for a character that is drawn as it is.
+local function drawn_as(ch)
+  local first, second = ch:byte(1, 2)
+  if first < 32 or first == 127 or (first == 194 and second and second >= 128 and second < 160) then
+    return (ch:gsub(".", function(c) return ("\\x%02X"):format(c:byte()) end))
+  end
+end
+
 ---The rows the editor draws at `width` columns, and where the cursor is: `{rows = {{segments, width}…},
 ---cursor = {row, column}}` with rows and columns from 0; a segment is `{style, text}`.
 ---@param width? integer
@@ -466,7 +475,8 @@ function Editor:layout(width)
         finish()
         add("more", CONTINUE, PROMPT_WIDTH)
       else
-        local columns = tty.width(ch) or 1
+        local shown = drawn_as(ch)
+        local columns = shown and #shown or tty.width(ch) or 1
         if row.width + columns > width then finish() end
         if byte == self.pos and not self.search then cursor = { #rows, row.width } end
         local style = kind
@@ -474,7 +484,7 @@ function Editor:layout(width)
           style = kind .. "!"
           STYLES[style] = STYLES[style] or bold_of(kind)
         end
-        add(style, ch, columns)
+        add(style, shown or ch, columns)
       end
       byte = byte + #ch
       at = following
@@ -631,7 +641,22 @@ function editor.read(opts)
     out:write(ed:render())
   end
   local previous
+  local ended = {} -- the signals that end the program, and what each did before this editor handled it
+  local function leave_paste()
+    out:write("\27[?2004l")
+    out:flush()
+  end
   local ok, message = tty.raw(function()
+    -- Ended from outside (TERM, HUP): bracketed paste is turned off before the terminal is given back, as
+    -- on a normal return; then what @std.tty.raw would do does it.
+    local signal = require("@std.signal")
+    for _, name in ipairs({ "TERM", "HUP" }) do
+      ended[name] = signal.on(name, function()
+        leave_paste()
+        signal.restore(name, ended[name])
+        signal.raise(name)
+      end)
+    end
     out:write("\27[?2004h")
     draw()
     previous = tty.on_resize(function(columns)
@@ -702,6 +727,7 @@ function editor.read(opts)
       end
     end
     api.disarm()
+    for name, disposition in pairs(ended) do require("@std.signal").restore(name, disposition) end
     out:write(ed:finish(), "\27[?2004l")
     out:flush()
     return true

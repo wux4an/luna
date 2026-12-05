@@ -43,19 +43,29 @@ function show.values(result, opts)
   return table.concat(texts, "\t")
 end
 
--- The part of a traceback that belongs to the entry: the agent's frames and what follows are the REPL's.
+-- The part of a traceback that belongs to the entry: the frames of the agent and of the box's own code
+-- (boot.lua), wherever they are in it, are the REPL's.
 local function entry_frames(traceback)
   local lines = {}
   for line in (traceback or ""):gmatch("[^\n]+") do
-    if line:find("repl.agent:", 1, true) then break end
-    lines[#lines + 1] = line
+    if not line:find("repl.agent:", 1, true) and not line:find("sandbox/internal/boot.lua", 1, true) then
+      lines[#lines + 1] = line
+    end
   end
   while #lines > 0 and (lines[#lines] == "\t[C]: ?" or lines[#lines] == "\t(tail call): ?") do lines[#lines] = nil end
   return lines
 end
 
+-- What a message says on a terminal: a control character is written as `\xNN` (an escape sequence in an
+-- error message must not move the cursor or clear the screen), except the line break and the tab.
+local function safe(text)
+  text = text:gsub("[%z\1-\8\11-\31\127]", function(c) return ("\\x%02X"):format(c:byte()) end)
+  return (text:gsub("\194([\128-\159])", function(c) return ("\\xC2\\x%02X"):format(c:byte()) end))
+end
+
 -- A message that is not text (an error value that crossed as a table).
 local function text_of(message)
+  if message == nil then return t("(error without a message)") end
   if type(message) == "string" then return message end
   if type(message) == "table" then return fmt.inspect(message, { depth = 3, max_items = 20 }) end
   return tostring(message)
@@ -63,7 +73,7 @@ end
 
 local function entry_lines(entry)
   local lines = {}
-  for line in (entry:gsub("\r\n", "\n") .. "\n"):gmatch("([^\n]*)\n") do lines[#lines + 1] = line end
+  for line in (entry:gsub("\r\n", "\n") .. "\n"):gmatch("([^\n]*)\n") do lines[#lines + 1] = safe(line) end
   return lines
 end
 
@@ -105,7 +115,7 @@ end
 function show.failure(message, code, entry, opts)
   opts = opts or {}
   if code == "interrupted" then return t("interrupted") .. "\n" end
-  local text = text_of(message)
+  local text = safe(text_of(message))
   local syntax = code == "syntax"
   local info = classify.error(text, syntax)
   if not info then

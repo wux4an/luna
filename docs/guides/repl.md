@@ -29,7 +29,7 @@ function: @std.fs.read(path)   Reads a whole file and returns its contents as by
 
 - **An expression shows its value.** `x = 1` prints nothing, and `x` prints `1`. Several values are separated by tabs, as `print` separates them.
 - **A statement that is not finished continues on the next line.** The `…` prompt is indented by the blocks that are open. Press `Alt-Enter` to add a line to an input that is already whole. An empty line after an open input runs it, and the error shows.
-- **A top-level `local` lives on.** `local fs = require("@std.fs")` on one line, `fs.read` on the next.
+- **A top-level `local` lives on.** `local fs = require("@std.fs")` on one line, `fs.read` on the next. It differs from Lua in one way: a name declared again (`local x = 1`, later `local x = 2`) is one variable, so a function that used the first `x` sees the second.
 - **`_` holds the last result.** `_1`, `_2` and the rest hold each of its values.
 - **A list of records is a table** when it fits the terminal.
 - **An error is shown as luna shows every error**, with its code and the traceback of your code only. The session goes on.
@@ -115,6 +115,8 @@ true
 
 It ends with status 0, or 1 when the last entry failed.
 
+A first line that starts with `#!` is skipped. An expression whose value is a task is waited, and a task that never ends keeps the session waiting: assign it (`t = async.spawn(…)`) to leave it running, or give each entry a time limit with `luna repl --timeout 5`. What an entry prints is written before the next one is read.
+
 ## Run code without a file
 
 `luna -e` runs the code that follows it, like Python's `-c`. The arguments after it are in `arg` and `...`:
@@ -143,3 +145,5 @@ local run = assert(box:load("return 1 + 1"))
 run() --> 2
 box:close()
 ```
+
+A limit is checked between instructions. One long call of a C function, such as a Lua pattern that backtracks without end, is reached only when it returns.

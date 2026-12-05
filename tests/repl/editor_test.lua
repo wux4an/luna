@@ -271,6 +271,17 @@ test.describe("the rows it draws", function()
     test.eq(narrow.cursor, { 1, 2 })
   end)
 
+  test("control bytes of a history entry are drawn as text, never sent to the terminal", function()
+    local ed = editor.new({ history = { "x = '\27[2J\1\127\194\155'" } })
+    ed:key("up")
+    local row = ed:layout(60).rows[1]
+    local drawn = row_text(row)
+    test.ok(not drawn:find("[%z\1-\31\127]") and not drawn:find("\194\155", 1, true), (drawn:gsub("\27", "<ESC>")))
+    test.eq(drawn, "> x = '\\x1B[2J\\x01\\x7F\\xC2\\x9B'")
+    test.eq(ed:layout(60).cursor, { 0, #drawn })
+    test.eq(row.width, #drawn)
+  end)
+
   test("the cursor in the middle of the text", function()
     local ed = with("abcdef", { "left", "left" })
     test.eq(ed:layout(40).cursor, { 0, 6 })

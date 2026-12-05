@@ -722,6 +722,10 @@ return {
   "modulele native din build.lua nu pot fi cerute în REPL ({names}): luna nu încarcă obiecte partajate",
   ["no welcome and no goodbye"] =
   "fără salut, fără rămas-bun",
+  ["(error without a message)"] =
+  "(eroare fără mesaj)",
+  ["stop an entry after this many seconds (default: no limit)"] =
+  "oprește o intrare după atâtea secunde (implicit: fără limită)",
   ["commands: :help  :doc <name>  :load <file>  :reload [module]\n          :reset  :clear  :quit"] =
   "comenzi: :help  :doc <nume>  :load <fișier>  :reload [modul]\n         :reset  :clear  :quit",
   ["July 20, 1969 A.D."] =

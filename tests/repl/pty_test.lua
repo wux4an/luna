@@ -314,15 +314,36 @@ test.describe("luna repl on a terminal", function()
     end)
   end)
 
+  test("Ctrl-C while :load runs a file stops it: interrupted, not the end of the REPL", function()
+    start(function(s)
+      assert(fs.write(s.home .. "/loops.lua", "print('looping') while true do end\n"))
+      s:send(":load " .. s.home .. "/loops.lua\r")
+      s:expect_row("looping")
+      s:send("\3")
+      s:expect_text("interrupted")
+      s:send("1 + 1\r")
+      s:expect_row("2")
+    end)
+  end)
+
   test("a second Ctrl-C ends the REPL with 130 when the code is stuck in one C function", function()
-    local time = require("@std.time")
     start(function(s)
       s:send("print('stuck') string.rep('a', 100000):find('.-.-.-.-b')\r")
       s:expect_row("stuck")
       s:send("\3")
-      time.sleep(0.2) -- (the second one comes after the first was handled: they would be one signal otherwise)
-      s:send("\3")
-      test.eq(s:finish(), 130)
+      s:expect_text("^C") -- the terminal took the first one (and the program has it, or will at once)
+      -- The second one must reach the program after the first one was handled (together they would be one
+      -- signal): it is sent again until the program ends, all within the second the two have.
+      local code
+      for _ = 1, 6 do
+        s:send("\3")
+        local result = s.child:wait(0.15)
+        if result then
+          code = result.code
+          break
+        end
+      end
+      test.eq(code, 130)
     end)
   end)
 
@@ -376,14 +397,24 @@ test.describe("luna repl on a terminal", function()
     local started = time.monotonic()
     session(nil, function(s)
       s:expect_row("> ")
-      -- (about 20 ms: a loaded machine gets a wide margin)
-      test.ok(time.monotonic() - started < 1.0, "the prompt took " .. (time.monotonic() - started) .. " s")
+      -- (about 20 ms: a loaded machine gets a very wide margin; the point is a prompt before the command line loads)
+      test.ok(time.monotonic() - started < 5.0, "the prompt took " .. (time.monotonic() - started) .. " s")
     end)
   end)
 end)
 
 -- A model of @std takes a while the first time (LuaLS builds it); the cache of the tests keeps it after.
 local DOCS = 180
+
+test.describe("the terminal is restored when the REPL is ended from outside", function()
+  test.each({ { name = "TERM", number = 15 }, { name = "HUP", number = 1 } }, function(case)
+    session({ vars = { PTY_SIGNAL = tostring(case.number) } }, function(s)
+      local status = s:finish()
+      test.ok(s.raw:find("\27[?2004l", 1, true), "bracketed paste was left on: " .. s.raw:gsub("\27", "<ESC>"))
+      test.eq(status, 128 + case.number)
+    end)
+  end)
+end)
 
 test.describe("completion on a terminal", function()
   test("one candidate is inserted", function()

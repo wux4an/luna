@@ -27,14 +27,21 @@ function loop.pipe(box, input, prompts)
     end
   end
   prompt()
+  local first = true
   for line in input:lines() do
     local name, argument
-    if #buffer == 0 then name, argument = commands.parse(line) end
-    if name then
+    -- A `#!` first line is skipped, as `luna -` skips it (a script piped in keeps its shebang).
+    local shebang = first and line:sub(1, 2) == "#!"
+    first = false
+    if #buffer == 0 and not shebang then name, argument = commands.parse(line) end
+    if shebang then
+      -- nothing
+    elseif name then
       local result = commands.run(ctx, name, argument)
       if result == "quit" then break end
       status = result
       box:pump()
+      io.stdout:flush()
     elseif #buffer > 0 or not line:find("^%s*$") then
       buffer[#buffer + 1] = line
       local text = table.concat(buffer, "\n")
@@ -42,6 +49,7 @@ function loop.pipe(box, input, prompts)
         buffer = {}
         status = box:submit(text)
         box:pump()
+        io.stdout:flush() -- what an entry printed is out before the next line is read (a pipe buffers)
       end
     end
     prompt()
@@ -63,21 +71,36 @@ function loop.history()
   })
 end
 
--- Runs an entry that the person asked for. Ctrl-C while it runs stops it (`box:interrupt()`: the terminal is
--- in its normal mode here, so the key is a SIGINT, and its handler runs on the box's ticks). A code stuck in
--- one C function never reaches a tick: there a second Ctrl-C within a second, while the first one's handler
--- has not run, ends the REPL with 130 from the signal's C handler (@std.signal's core, `escalate`).
-local function run_entry(box, text)
+-- Runs what the person asked for: an entry, or a command (`:load` runs code in the box, `:doc` is luna's own
+-- code). Ctrl-C while it runs stops it: the terminal is in its normal mode here, so the key is a SIGINT, and
+-- its handler runs on the box's ticks (`box:interrupt()`), or, for luna's own code (`host`), raises in the
+-- main thread. A code stuck in one C function never reaches a tick: there a second Ctrl-C within a second,
+-- while the first one's handler has not run, ends the REPL with 130 from the signal's C handler
+-- (@std.signal's core, `escalate`).
+local INTERRUPTED = {}
+
+local function guarded(box, fn, host)
   local signal = require("@std.signal")
   local core = require("@std.signal.native")
   core.escalate("INT", 1, 130)
   local previous = signal.on("INT", function()
     core.settle()
+    if host then error(INTERRUPTED, 0) end
     box.box:interrupt()
   end)
-  local status = box:submit(text)
+  local ok, status = pcall(fn)
   signal.restore("INT", previous)
   core.escalate("INT")
+  if not ok then
+    if status ~= INTERRUPTED then error(status, 0) end
+    io.stderr:write(t("interrupted"), "\n")
+    status = "interrupted"
+  end
+  return status
+end
+
+local function run_entry(box, text)
+  local status = guarded(box, function() return box:submit(text) end)
   -- What the code wrote without ending its line: the prompt starts a new one.
   local seen = box.api.status()
   if seen.printed and seen.last ~= "\n" then io.stdout:write("\n") end
@@ -108,7 +131,7 @@ function loop.terminal(box, opts)
       entries:add(text)
       local name, argument = commands.parse(text)
       if name then
-        local result = commands.run(ctx, name, argument)
+        local result = guarded(box, function() return commands.run(ctx, name, argument) end, name == "doc")
         if result == "quit" then break end
         failed = result == "error"
         box:pump()
@@ -130,7 +153,7 @@ function loop.run(opts)
     ui.warn(t("the native modules of build.lua cannot be required in the REPL ({names}): luna loads no shared object",
       { names = table.concat(info.natives, ", ") }), "W1302")
   end
-  local box, message = session.new({ info = info, modules = info.modules })
+  local box, message = session.new({ info = info, modules = info.modules, timeout = opts.timeout })
   if not box then ui.fail("repl", message, "E0001") end
   local status
   if tty.is_terminal(io.stdin) and tty.is_terminal(io.stdout) then

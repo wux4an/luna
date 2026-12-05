@@ -15,7 +15,12 @@ agent.source = [==[
 local fmt = require("@std.fmt")
 
 local globals = _G
+-- The box's own string library, before any of the person's code can change its metatable.
+local real_string = globals.string
+local real_find = real_string.find
 local locals, declared = {}, {}
+-- What an entry that is running declared, to undo it if the entry fails (see `settle`).
+local pending
 -- The environment of the entries: a name a session's `local` declared is read and written in `locals`, any
 -- other is the box's global. Code loaded from files never sees `locals`: it runs with the globals.
 local env = setmetatable({}, {
@@ -98,7 +103,7 @@ local real_require = globals.require
 
 if real_require then
   globals.require = function(name)
-    local value = real_require(name)
+    local value = real_require(name, 1) -- (1: an error names the caller's line, not this one)
     if type(name) == "string" and type(value) == "table" then
       local full = name:sub(1, 4) == "std." and "@" .. name or name
       local known = modules[value]
@@ -189,31 +194,54 @@ local api = {}
 -- Runs an entry: `code` is the entry as it is to run (the REPL has rewritten its locals), `declare` the
 -- names its top-level locals made. A failure is an error of the call, with its traceback.
 function api.run(code, declare, opts)
+  api.settle()
   local fn, message
   if opts.expression then
     -- The values go through a function the chunk is given, so the call is not a tail call and the traceback
-    -- keeps its frame; the line break keeps a trailing comment from eating the parenthesis.
-    local wrapper = loadstring("return (...)(" .. code .. "\n)", "=repl")
+    -- keeps its frame; the line break keeps a trailing comment from eating the parenthesis. The entry's own
+    -- `...` is the inner function's, empty.
+    local wrapper = loadstring("local _REPL_PASS = ...; return (function(...) return _REPL_PASS(" .. code .. "\n) end)()",
+      "=repl")
     if wrapper then
       setfenv(wrapper, env)
       fn = function() return wrapper(pass) end
     else
       fn, message = loadstring("return " .. code, "=repl")
+      if fn then setfenv(fn, env) end
     end
   else
     fn, message = loadstring(code, "=repl")
+    if fn then setfenv(fn, env) end
   end
   if not fn then return { syntax = message } end
-  if not opts.expression then setfenv(fn, env) end
+  -- A name declared here is the global it shadows until the entry assigns it (`local print = print`), and an
+  -- entry that fails declares nothing: what was declared is undone by the next call (the error's traceback
+  -- is made where it was raised, so the entry is not run under a pcall).
+  local before = {}
   for _, name in ipairs(declare) do
-    declared[name] = true
+    if before[name] == nil then
+      before[name] = { declared = declared[name], value = locals[name] }
+      if not declared[name] then locals[name] = globals[name] end
+      declared[name] = true
+    end
   end
+  pending = next(before) ~= nil and before or nil
   local results = pack(fn())
   if results.n > 0 and is_task(results[1]) then results = pack(results[1]:wait()) end
+  pending = nil
   remember(results)
   local values = {}
   for i = 1, results.n do values[i] = show(results[i], opts) end
   return { values = values }
+end
+
+---Undoes what the last entry declared when it failed (its names go back to what they were).
+function api.settle()
+  if pending == nil then return end
+  for name, was in pairs(pending) do
+    declared[name], locals[name] = was.declared, was.value
+  end
+  pending = nil
 end
 
 -- The editor's: it is on screen with its cursor `up` rows below its first row (`arm`), or gone (`disarm`).
@@ -239,7 +267,7 @@ local MAX_NAMES = 2000
 
 local function lookup(value, key)
   local kind = type(value)
-  if kind == "string" then return globals.string[key] end
+  if kind == "string" then return rawget(real_string, key) end
   for _ = 1, 8 do
     if type(value) ~= "table" then return nil end
     local found = rawget(value, key)
@@ -265,6 +293,7 @@ end
 ---The documented name of the value at `path`: a loaded module (`@std.fs`), a function that is a field of one
 ---(`@std.fs.read`), or nil.
 function api.qualify(path)
+  api.settle()
   if #path == 0 then return nil end
   local value = resolve(path)
   if type(value) == "table" then return module_name(value) end
@@ -279,7 +308,14 @@ function api.qualify(path)
   return function_name(value)
 end
 
+-- A name worth offering is one that can be typed after a dot: a name with a control character in it would
+-- write to the terminal when the menu is drawn.
+local function identifier(key)
+  return real_find(key, "^[%a_][%w_]*$") ~= nil
+end
+
 function api.names(path)
+  api.settle()
   local value
   if #path > 0 then
     value = resolve(path)
@@ -289,7 +325,7 @@ function api.names(path)
   local function add(table_)
     local count = 0
     for key, item in next, table_ do
-      if type(key) == "string" and not seen[key] then
+      if type(key) == "string" and identifier(key) and not seen[key] then
         seen[key] = true
         out[#out + 1] = { name = key, kind = type(item) }
         count = count + 1
@@ -305,7 +341,7 @@ function api.names(path)
     add(globals)
   else
     local current = value
-    if type(current) == "string" then current = globals.string end
+    if type(current) == "string" then current = real_string end
     for _ = 1, 8 do
       if type(current) ~= "table" then break end
       add(current)

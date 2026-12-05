@@ -722,6 +722,10 @@ return {
   "els mòduls natius de build.lua no es poden requerir al REPL ({names}): luna no carrega objectes compartits",
   ["no welcome and no goodbye"] =
   "sense benvinguda ni comiat",
+  ["(error without a message)"] =
+  "(error sense missatge)",
+  ["stop an entry after this many seconds (default: no limit)"] =
+  "atura una entrada després d'aquests segons (per defecte: sense límit)",
   ["commands: :help  :doc <name>  :load <file>  :reload [module]\n          :reset  :clear  :quit"] =
   "comandes: :help  :doc <nom>  :load <fitxer>  :reload [mòdul]\n          :reset  :clear  :quit",
   ["July 20, 1969 A.D."] =

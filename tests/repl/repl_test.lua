@@ -211,6 +211,84 @@ test.describe("luna repl on a pipe: async", function()
   end)
 end)
 
+test.describe("luna repl on a pipe: what the reviews found", function()
+  test("a local that shadows a global sees it on its right-hand side", function()
+    test.eq(session("local print = print\nprint('hi')\n").stdout, "hi\n")
+    test.eq(session("x = 5\nlocal x = x + 1\nx\n").stdout, "6\n")
+  end)
+
+  test("a failed local declares nothing", function()
+    local r = session("local print = error('boom')\nprint('still here')\n")
+    test.eq(r.stdout, "still here\n")
+    test.ok(r.stderr:find("boom", 1, true), r.stderr)
+  end)
+
+  test("`...` is empty at the top level", function()
+    test.eq(session("print(select('#', ...))\nselect('#', ...)\n").stdout, "0\n0\n")
+  end)
+
+  test("an expression with a trailing semicolon sees the session's locals", function()
+    test.eq(session("local a = 5\na;\n").stdout, "5\n")
+  end)
+
+  test("an error with no value says so, like luna -e", function()
+    local r = session("error(nil)\n")
+    test.ok(r.stderr:find("error[E0299]: (error without a message)", 1, true), r.stderr)
+  end)
+
+  test("a #! first line is skipped, as luna - skips it", function()
+    local r = session("#!/usr/bin/env luna\n1 + 1\n")
+    test.eq({ r.code, r.stdout, r.stderr }, { 0, "2\n", "" })
+    test.eq(session("1\n#!/not/first\n").code, 1)
+  end)
+
+  test("a module that is not found says what Lua says, at the entry's line", function()
+    local r = session("require('nothing')\n")
+    test.ok(r.stderr:find("module 'nothing' not found:", 1, true), r.stderr)
+    test.ok(r.stderr:find("no field package.preload['nothing']", 1, true), r.stderr)
+    test.ok(r.stderr:find("repl:1", 1, true), r.stderr)
+    test.ok(not r.stderr:find("does not allow", 1, true), r.stderr)
+    test.ok(not r.stderr:find("repl.agent", 1, true), r.stderr)
+    test.ok(not r.stderr:find("boot", 1, true), r.stderr)
+  end)
+
+  test("an error message cannot write escape sequences to the terminal", function()
+    local r = session("error('\\27[2Jboom')\n")
+    test.ok(not r.stderr:find("\27", 1, true), r.stderr)
+    test.ok(r.stderr:find("boom", 1, true), r.stderr)
+  end)
+
+  test("--timeout stops an entry that waits for ever, and the session goes on", function()
+    local r
+    with_dir({}, function(dir)
+      r = repl("local async = require('@std.async')\nasync.spawn(function() async.sleep(1000) end)\n1 + 1\n"
+        .. "while true do end\n3\n", dir, { "--timeout", "1" })
+    end)
+    test.eq(r.stdout, "2\n3\n")
+    test.ok(r.stderr:find("time limit", 1, true), r.stderr)
+  end)
+
+  test("the results of an entry are written before the next line is read", function()
+    local time = require("@std.time")
+    local child = assert(process.spawn({ LUNA, "repl" }, {
+      env = { LUNA_CACHE_DIR = os.getenv("LUNA_CACHE_DIR"), LUNA_LANG = "en" },
+      clear_env = true,
+      stdin = "pipe",
+      stdout = "pipe",
+      stderr = "pipe",
+    }))
+    assert(child:write("print('first')\n"))
+    local deadline = time.monotonic() + 20
+    local got = ""
+    while not got:find("first\n", 1, true) and time.monotonic() < deadline do
+      got = got .. (child:read(nil, 0.5) or "")
+    end
+    test.eq(got, "first\n")
+    child:close_stdin()
+    child:wait(20)
+  end)
+end)
+
 test.describe("luna with no command", function()
   test("prints the help when stdin and stdout are not terminals", function()
     with_dir({}, function(dir)

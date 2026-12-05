@@ -29,7 +29,7 @@ function: @std.fs.read(path)   Legge un file intero e ne restituisce il contenut
 
 - **Un'espressione mostra il suo valore.** `x = 1` non stampa nulla e `x` stampa `1`. Più valori sono separati da tabulazioni, come fa `print`.
 - **Un'istruzione non finita continua sulla riga successiva.** Il prompt `…` è rientrato secondo i blocchi aperti. Premi `Alt-Invio` per aggiungere una riga a un input già completo. Una riga vuota dopo un input aperto lo esegue, e l'errore si vede.
-- **Un `local` di livello superiore resta vivo.** `local fs = require("@std.fs")` su una riga, `fs.read` sulla successiva.
+- **Un `local` di livello superiore resta vivo.** `local fs = require("@std.fs")` su una riga, `fs.read` sulla successiva. Differisce da Lua in un punto: un nome dichiarato di nuovo (`local x = 1`, poi `local x = 2`) è una sola variabile, quindi una funzione che ha usato il primo `x` vede il secondo.
 - **`_` tiene l'ultimo risultato.** `_1`, `_2` e gli altri tengono ciascuno dei suoi valori.
 - **Un elenco di record è una tabella** quando sta nel terminale.
 - **Un errore è mostrato come luna mostra tutti gli errori**, con il suo codice e il traceback del solo tuo codice. La sessione continua.
@@ -115,6 +115,8 @@ true
 
 Termina con stato 0, o 1 se l'ultimo input è fallito.
 
+Una prima riga che inizia con `#!` viene saltata. Un'espressione il cui valore è un task viene attesa, e un task che non finisce mai lascia la sessione in attesa: assegnalo (`t = async.spawn(…)`) per lasciarlo correre, oppure dai a ogni input un limite di tempo con `luna repl --timeout 5`. Ciò che un input stampa viene scritto prima di leggere il successivo.
+
 ## Eseguire codice senza file
 
 `luna -e` esegue il codice che lo segue, come il `-c` di Python. Gli argomenti successivi sono in `arg` e `...`:
@@ -143,3 +145,5 @@ local run = assert(box:load("return 1 + 1"))
 run() --> 2
 box:close()
 ```
+
+Un limite viene controllato tra le istruzioni. Una singola chiamata lunga a una funzione C, come un pattern Lua che torna indietro senza fine, viene raggiunta solo quando ritorna.

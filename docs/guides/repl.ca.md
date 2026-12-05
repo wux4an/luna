@@ -29,7 +29,7 @@ function: @std.fs.read(path)   Llegeix un fitxer sencer i en retorna el contingu
 
 - **Una expressió mostra el seu valor.** `x = 1` no imprimeix res i `x` imprimeix `1`. Diversos valors se separen amb tabuladors, com fa `print`.
 - **Una sentència sense acabar continua a la línia següent.** El prompt `…` se sagna segons els blocs oberts. Prem `Alt-Enter` per afegir una línia a una entrada que ja és completa. Una línia buida després d'una entrada oberta l'executa, i es mostra l'error.
-- **Un `local` de nivell superior continua viu.** `local fs = require("@std.fs")` en una línia, `fs.read` a la següent.
+- **Un `local` de nivell superior continua viu.** `local fs = require("@std.fs")` en una línia, `fs.read` a la següent. Es diferencia de Lua en un punt: un nom declarat un altre cop (`local x = 1`, després `local x = 2`) és una sola variable, així que una funció que va usar la primera `x` veu la segona.
 - **`_` guarda l'últim resultat.** `_1`, `_2` i els altres guarden cadascun dels seus valors.
 - **Una llista de registres és una taula** quan cap al terminal.
 - **Un error es mostra com luna els mostra tots**, amb el seu codi i el traceback només del teu codi. La sessió continua.
@@ -115,6 +115,8 @@ true
 
 Acaba amb estat 0, o 1 si l'última entrada ha fallat.
 
+Una primera línia que comença amb `#!` se salta. Una expressió el valor de la qual és una tasca s'espera, i una tasca que mai no acaba deixa la sessió esperant: assigna-la (`t = async.spawn(…)`) per deixar-la córrer, o dona a cada entrada un límit de temps amb `luna repl --timeout 5`. El que una entrada imprimeix s'escriu abans de llegir la següent.
+
 ## Executar codi sense fitxer
 
 `luna -e` executa el codi que el segueix, com el `-c` de Python. Els arguments següents són a `arg` i `...`:
@@ -143,3 +145,5 @@ local run = assert(box:load("return 1 + 1"))
 run() --> 2
 box:close()
 ```
+
+Un límit es comprova entre instruccions. Una sola crida llarga a una funció de C, com un patró de Lua que retrocedeix sense fi, només s'assoleix quan torna.

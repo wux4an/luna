@@ -731,6 +731,10 @@ return {
   "les modules natifs de build.lua ne peuvent pas être requis dans le REPL ({names}) : luna ne charge aucun objet partagé",
   ["no welcome and no goodbye"] =
   "sans accueil ni adieu",
+  ["(error without a message)"] =
+  "(erreur sans message)",
+  ["stop an entry after this many seconds (default: no limit)"] =
+  "arrête une entrée après ce nombre de secondes (défaut : sans limite)",
   ["commands: :help  :doc <name>  :load <file>  :reload [module]\n          :reset  :clear  :quit"] =
   "commandes : :help  :doc <nom>  :load <fichier>  :reload [module]\n            :reset  :clear  :quit",
   ["July 20, 1969 A.D."] =

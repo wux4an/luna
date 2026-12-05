@@ -29,7 +29,7 @@ function: @std.fs.read(path)   Citește un fișier întreg și îi întoarce con
 
 - **O expresie își arată valoarea.** `x = 1` nu afișează nimic, iar `x` afișează `1`. Mai multe valori sunt separate prin tab-uri, ca la `print`.
 - **O instrucțiune neterminată continuă pe linia următoare.** Promptul `…` e indentat după blocurile deschise. Apasă `Alt-Enter` ca să adaugi o linie la o intrare deja completă. O linie goală după o intrare deschisă o rulează, și eroarea se vede.
-- **Un `local` de nivel superior rămâne viu.** `local fs = require("@std.fs")` pe o linie, `fs.read` pe următoarea.
+- **Un `local` de nivel superior rămâne viu.** `local fs = require("@std.fs")` pe o linie, `fs.read` pe următoarea. Diferă de Lua într-un punct: un nume declarat din nou (`local x = 1`, apoi `local x = 2`) este o singură variabilă, deci o funcție care a folosit primul `x` îl vede pe al doilea.
 - **`_` ține ultimul rezultat.** `_1`, `_2` și celelalte țin fiecare valoare a lui.
 - **O listă de înregistrări este un tabel** când încape în terminal.
 - **O eroare e arătată cum arată luna toate erorile**, cu codul ei și traceback-ul codului tău doar. Sesiunea merge mai departe.
@@ -115,6 +115,8 @@ true
 
 Se termină cu starea 0, sau 1 dacă ultima intrare a eșuat.
 
+O primă linie care începe cu `#!` este sărită. O expresie a cărei valoare este o sarcină este așteptată, iar o sarcină care nu se termină niciodată ține sesiunea în așteptare: atribuie-o (`t = async.spawn(…)`) ca să o lași să ruleze, sau dă fiecărei intrări o limită de timp cu `luna repl --timeout 5`. Ce tipărește o intrare este scris înainte de a citi următoarea.
+
 ## Rulează cod fără fișier
 
 `luna -e` rulează codul care îi urmează, ca `-c` din Python. Argumentele de după sunt în `arg` și `...`:
@@ -143,3 +145,5 @@ local run = assert(box:load("return 1 + 1"))
 run() --> 2
 box:close()
 ```
+
+O limită este verificată între instrucțiuni. Un singur apel lung la o funcție C, cum ar fi un tipar Lua care se întoarce fără sfârșit, este atins doar când se întoarce.

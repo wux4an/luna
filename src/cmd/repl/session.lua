@@ -15,11 +15,12 @@ session.__index = session
 
 ---A box with the agent loaded and the generated modules known: the box and the agent's functions, or nil, a message and a code.
 ---@param modules? table[]
+---@param timeout? number seconds an entry may take (none when nil)
 ---@return table? box
 ---@return any api the agent's functions, or the message of a failure
 ---@return string? code
-local function new_box(modules)
-  local box, message, code = sandbox.new({ path = true })
+local function new_box(modules, timeout)
+  local box, message, code = sandbox.new({ path = true, timeout = timeout })
   if not box then return nil, message, code end
   local api, load_message, load_code = agent.load(box)
   if not api then
@@ -31,15 +32,17 @@ local function new_box(modules)
 end
 
 ---A new session: the person's code runs in a box of its own.
----@param opts? {out?: file*, err?: file*, info?: table, modules?: table[]} where results and errors go (default stdout and stderr), the project's info and the modules build.lua generated
+---@param opts? {out?: file*, err?: file*, info?: table, modules?: table[], timeout?: number} where results and errors go (default stdout and stderr), the project's info, the modules build.lua generated and the seconds an entry may take (none by default)
 ---@return table? session
 ---@return string? message
 ---@return string? code
 function session.new(opts)
   opts = opts or {}
-  local box, api, code = new_box(opts.modules)
+  local timeout = opts.timeout and opts.timeout > 0 and opts.timeout or nil
+  local box, api, code = new_box(opts.modules, timeout)
   if not box then return nil, api, code end
   local self = setmetatable({
+    timeout = timeout,
     box = box,
     api = api,
     -- What the project gave (luna.cmd.repl.project): its root, the modules build.lua generated.
@@ -188,8 +191,9 @@ end
 ---A new box: no globals, no locals, no modules loaded (`:reset`).
 ---@return boolean? ok
 ---@return string? message
+---@return string? code
 function session:reset()
-  local box, api, code = new_box(self.modules)
+  local box, api, code = new_box(self.modules, self.timeout)
   if not box then return nil, api, code end
   self.box:close()
   self.box, self.api = box, api

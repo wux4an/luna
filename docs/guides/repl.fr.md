@@ -29,7 +29,7 @@ function: @std.fs.read(path)   Lit un fichier entier et renvoie son contenu en o
 
 - **Une expression montre sa valeur.** `x = 1` n'affiche rien et `x` affiche `1`. Plusieurs valeurs sont séparées par des tabulations, comme le fait `print`.
 - **Une instruction inachevée continue sur la ligne suivante.** L'invite `…` est indentée selon les blocs ouverts. Appuyez sur `Alt-Entrée` pour ajouter une ligne à une saisie déjà complète. Une ligne vide après une saisie ouverte l'exécute, et l'erreur s'affiche.
-- **Un `local` de niveau supérieur survit.** `local fs = require("@std.fs")` sur une ligne, `fs.read` sur la suivante.
+- **Un `local` de niveau supérieur survit.** `local fs = require("@std.fs")` sur une ligne, `fs.read` sur la suivante. Il diffère de Lua sur un point : un nom déclaré de nouveau (`local x = 1`, puis `local x = 2`) est une seule variable, donc une fonction qui a utilisé le premier `x` voit le second.
 - **`_` garde le dernier résultat.** `_1`, `_2` et les suivants gardent chacune de ses valeurs.
 - **Une liste d'enregistrements est un tableau** quand elle tient dans le terminal.
 - **Une erreur s'affiche comme luna affiche toutes les erreurs**, avec son code et la trace de votre code seulement. La session continue.
@@ -115,6 +115,8 @@ true
 
 Il se termine avec le statut 0, ou 1 si la dernière saisie a échoué.
 
+Une première ligne qui commence par `#!` est ignorée. Une expression dont la valeur est une tâche est attendue, et une tâche qui ne finit jamais laisse la session en attente : affectez-la (`t = async.spawn(…)`) pour la laisser tourner, ou donnez à chaque saisie une limite de temps avec `luna repl --timeout 5`. Ce qu'une saisie affiche est écrit avant la lecture de la suivante.
+
 ## Exécuter du code sans fichier
 
 `luna -e` exécute le code qui le suit, comme le `-c` de Python. Les arguments suivants sont dans `arg` et `...` :
@@ -143,3 +145,5 @@ local run = assert(box:load("return 1 + 1"))
 run() --> 2
 box:close()
 ```
+
+Une limite est vérifiée entre les instructions. Un seul long appel d'une fonction C, comme un motif Lua qui revient en arrière sans fin, n'est atteint qu'à son retour.

@@ -123,6 +123,67 @@ test.describe("entries", function()
   end)
 end)
 
+test.describe("a file that other things have touched", function()
+  test("an existing file that others could read is made private when it is opened", function()
+    with_dir(function(dir)
+      assert(fs.write(dir .. "/h", "old\n", { mode = "644" }))
+      test.eq(assert(fs.stat(dir .. "/h")).mode, "644")
+      test.eq(history.open({ path = dir .. "/h" }):entries(), { "old" })
+      test.eq(assert(fs.stat(dir .. "/h")).mode, "600")
+    end)
+  end)
+
+  test("an entry over 64 KiB stays in the session and is not written", function()
+    with_dir(function(dir)
+      local h = history.open({ path = dir .. "/h" })
+      local big = "x = '" .. ("a"):rep(70 * 1024) .. "'"
+      test.eq(h:add(big), true)
+      test.eq(h:add("small = 1"), true)
+      test.eq(h:entries(), { big, "small = 1" })
+      test.eq(fs.read(dir .. "/h"), "small = 1\n")
+    end)
+  end)
+
+  test("a line over 64 KiB in the file is skipped when it is read", function()
+    with_dir(function(dir)
+      assert(fs.write(dir .. "/h", "a\n" .. ("b"):rep(70 * 1024) .. "\nc\n"))
+      test.eq(history.open({ path = dir .. "/h" }):entries(), { "a", "c" })
+    end)
+  end)
+
+  test("a big file is read from its end: the last entries, whatever the file's size", function()
+    with_dir(function(dir)
+      local lines = {}
+      for i = 1, 60000 do lines[i] = "entry " .. i end
+      assert(fs.write(dir .. "/h", table.concat(lines, "\n") .. "\n"))
+      local entries = history.open({ path = dir .. "/h", limit = 1000 }):entries()
+      test.eq({ #entries, entries[1], entries[1000] }, { 1000, "entry 59001", "entry 60000" })
+      local kept = 0
+      for _ in assert(fs.lines(dir .. "/h")) do kept = kept + 1 end
+      test.eq(kept, 1000)
+    end)
+  end)
+
+  test("long entries that do not fit in the first window are all found", function()
+    with_dir(function(dir)
+      local lines = {}
+      for i = 1, 1200 do lines[i] = "e" .. i .. ("x"):rep(5000) end
+      assert(fs.write(dir .. "/h", table.concat(lines, "\n") .. "\n"))
+      local entries = history.open({ path = dir .. "/h", limit = 1000 }):entries()
+      test.eq(#entries, 1000)
+      test.eq({ entries[1]:sub(1, 5), entries[1000]:sub(1, 6) }, { "e201x", "e1200x" })
+    end)
+  end)
+
+  test("a file of fewer lines than the limit is read whole; a last line without a break is a cut one and is left",
+    function()
+      with_dir(function(dir)
+        assert(fs.write(dir .. "/h", "one\ntwo\nthree"))
+        test.eq(history.open({ path = dir .. "/h" }):entries(), { "one", "two" })
+      end)
+    end)
+end)
+
 test.describe("a file that cannot be written", function()
   test("warns once, and keeps the entries of the session in memory", function()
     with_dir(function(dir)

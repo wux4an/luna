@@ -29,7 +29,7 @@ function: @std.fs.read(path)   Lê um arquivo inteiro e devolve seu conteúdo co
 
 - **Uma expressão mostra seu valor.** `x = 1` não imprime nada e `x` imprime `1`. Vários valores são separados por tabulações, como `print` faz.
 - **Uma instrução que não terminou continua na linha seguinte.** O prompt `…` é recuado conforme os blocos abertos. Pressione `Alt-Enter` para adicionar uma linha a uma entrada que já está completa. Uma linha vazia após uma entrada aberta a executa, e o erro aparece.
-- **Um `local` de nível superior continua vivo.** `local fs = require("@std.fs")` em uma linha, `fs.read` na seguinte.
+- **Um `local` de nível superior continua vivo.** `local fs = require("@std.fs")` em uma linha, `fs.read` na seguinte. Difere de Lua em um ponto: um nome declarado de novo (`local x = 1`, depois `local x = 2`) é uma só variável, então uma função que usou o primeiro `x` vê o segundo.
 - **`_` guarda o último resultado.** `_1`, `_2` e os demais guardam cada um de seus valores.
 - **Uma lista de registros é uma tabela** quando cabe no terminal.
 - **Um erro é mostrado como luna mostra todos**, com seu código e o traceback só do seu código. A sessão continua.
@@ -115,6 +115,8 @@ true
 
 Termina com status 0, ou 1 se a última entrada falhou.
 
+Uma primeira linha que começa com `#!` é ignorada. Uma expressão cujo valor é uma tarefa é esperada, e uma tarefa que nunca termina deixa a sessão esperando: atribua-a (`t = async.spawn(…)`) para deixá-la correr, ou dê a cada entrada um limite de tempo com `luna repl --timeout 5`. O que uma entrada imprime é escrito antes de ler a seguinte.
+
 ## Executar código sem arquivo
 
 `luna -e` executa o código que vem depois dele, como o `-c` do Python. Os argumentos seguintes estão em `arg` e `...`:
@@ -143,3 +145,5 @@ local run = assert(box:load("return 1 + 1"))
 run() --> 2
 box:close()
 ```
+
+Um limite é verificado entre instruções. Uma única chamada longa a uma função de C, como um padrão de Lua que retrocede sem fim, só é alcançada quando retorna.

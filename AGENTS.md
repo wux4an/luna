@@ -452,7 +452,7 @@ the old code.
 | `luna build [file] [-t os/arch]… [-O speed\|size\|debug] [-o out] [-q]` | Standalone static binaries, file or project mode (done for Linux; default `-O speed`) |
 | `luna test [paths…] [--filter p] [-j N] [--timeout S] [--watch [--clear]] [--update-snapshots] [--bench]` | Discover and run `@std.test` files, one process per file; `--watch` re-runs the affected ones; `--bench` runs the benchmarks (done) |
 | `luna doc [name] [-o dir] [--format md\|json] [--check\|--fix] [--annotate] [--coverage] [--serve [--port N]] [--private]` | Docs from LuaLS annotations: the project's site, one name in the terminal, `@std`'s modules (terminal only); examples are doctests (done) |
-| `luna repl [-q]`, `luna` (on a terminal) | The REPL (`:help :doc :load :reload :reset :clear :quit`, Tab completion, a project's modules): on a terminal its line editor, on a pipe entries line by line without colours or editing (exit 0, or 1 when the last entry failed); `luna repl` and a bare `luna` on a terminal skip the command line's modules (about 20 ms to the prompt) (internals/specs/luna-repl.md) |
+| `luna repl [-q] [--timeout s]`, `luna` (on a terminal) | The REPL (`:help :doc :load :reload :reset :clear :quit`, Tab completion, a project's modules): on a terminal its line editor, on a pipe entries line by line without colours or editing (exit 0, or 1 when the last entry failed); `luna repl` and a bare `luna` on a terminal skip the command line's modules (about 20 ms to the prompt) (internals/specs/luna-repl.md) |
 | `luna --tour` | Serves luna's own documentation (guides + `@std`'s reference) from `lib/luna/docs/` on localhost (done) |
 | `luna fmt [paths…] [--check]`, `luna fmt -` | Format Lua in luna's style, `[fmt]` over it (done) |
 | `luna lint [paths…] [-W/-A/-D x]… [--format pretty\|short\|json] [--list] [--fix]` | Lint Lua sources: LuaLS's checks and luna's own, Clippy's groups (done) |
@@ -1268,3 +1268,19 @@ build report are done (internals/specs/build-project.md).
   fails if it names a command, flag or `@std` module that does not exist
   or leaves a module out. Its module list is generated from the module
   sources' first comment (no LuaLS, ~0.1 s), never typed in.
+- A Lua finalizer (`__gc`) runs with the debug hooks off (Lua 5.1 sets `allowhook = 0` in `GCTM`): nothing can
+  stop one that loops, and it runs in collections, `box:close()` and the host's own GC. A `@std.sandbox` box
+  therefore has no `newproxy` and no way to a userdata's metatable (`getmetatable` of one is nil; the files'
+  metatable was its own `__index`, so `boot.lua` gives it a table of methods). A native @std type whose
+  metatable is also its `__index` table would reopen that. The host side of a failed call never calls
+  `tostring` (or anything of the box's) outside the call's limits. A single long C call (a catastrophic Lua
+  pattern) is not interruptible by the hook: the REPL's second Ctrl-C is the answer (std-sandbox.md, 14-16).
+- `luna repl`'s text for the terminal is escaped where it is shown: `show.failure` writes control characters
+  of a message as `\xNN`, completion offers identifiers only, and the editor draws a history entry's control
+  bytes as `\xNN`. A new place that prints text the person's code produced does the same.
+- `@std.tty`'s `read_key` waits up to 30 ms for the rest of an escape sequence that ends a read; tests that
+  type at a pty send whole chunks (`tests/repl/pty_session.c`), and `PTY_PAUSE_MS`/`PTY_SIGNAL` of the two
+  helpers cut a sequence or end a program on purpose.
+- A test that runs `luna` with `env -i` must pass `LUNA_CACHE_DIR` as a real path in that same command (a
+  shell variable that was set by an earlier command is empty): without a cache `build.lua` does not run in a
+  debug `luna repl`/`run`, and the project tests fail with "module not found".
