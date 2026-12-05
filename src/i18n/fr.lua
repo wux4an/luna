@@ -2,8 +2,8 @@
 -- i18n.check keeps each one within its English's width + 25 %.
 
 return {
-  ["- reads a program from standard input, and it is a terminal: pipe a program into it"] =
-  "- lit un programme sur l'entrée standard, et c'est un terminal : envoyez-lui un programme par un tube",
+  ["- reads a program from standard input, and it is a terminal: pipe a program into it, or run luna repl"] =
+  "- lit un programme sur l'entrée standard, et c'est un terminal : envoyez-lui un programme par un tube, ou lancez luna repl",
   ["-e needs the code to run: luna -e 'print(1 + 1)'"] =
   "-e demande le code à exécuter : luna -e 'print(1 + 1)'",
   ["run Lua code from the command line (`luna -` reads it from stdin): luna -e 'print(1 + 1)' [args]"] =
@@ -705,4 +705,8 @@ return {
   ["a git repository, in the 1.x series"] = "un dépôt git, de la série 1.x",
   ["name its source: luna add <host>/<path>"] = "nommez sa source : luna add <hôte>/<chemin>",
   ["Add dependencies: git repositories"] = "Ajoute des dépendances : dépôts git",
+  ["Start the REPL: Lua you type, with its results shown"] =
+  "Lance le REPL : du Lua que vous tapez, avec ses résultats",
+  ["interrupted"] =
+  "interrompu",
 }

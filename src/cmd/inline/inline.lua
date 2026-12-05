@@ -23,7 +23,9 @@ function inline.run(argv)
     args = { unpack(argv, 3) }
   else
     if require("@std.tty").is_terminal(io.stdin) then
-      ui.fail("-", t("- reads a program from standard input, and it is a terminal: pipe a program into it"), "E1302")
+      ui.fail("-",
+        t("- reads a program from standard input, and it is a terminal: pipe a program into it, or run luna repl"),
+        "E1302")
     end
     local text, message = require("@std.fs").stdin:read_all()
     if not text then ui.fail("-", tostring(message), "E0001") end

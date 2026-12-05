@@ -103,7 +103,7 @@ else fail "nm and readelf invoked through a symlink"; fi
 help="$(run "$luna" --help 2>&1)"
 luna_cmds="$(echo "$help" | sed -n '/^Commands:/,/^[^ C]/p' | sed -n 's/^  \([a-z+]*\)  .*/\1/p' | tr '\n' ' ')"
 drop_in="$(echo "$help" | sed -n '/^Drop-in tools/,/^[^ D]/p' | sed -n 's/^  \([a-z+]*\)  .*/\1/p' | tr '\n' ' ')"
-[ "$luna_cmds" = "run build test init task add tidy lint fmt lsp doc version completion help " ] && pass "--help: Luna's commands" || fail "--help: Luna's commands" "$help"
+[ "$luna_cmds" = "run build test init task add tidy lint fmt lsp doc repl version completion help " ] && pass "--help: Luna's commands" || fail "--help: Luna's commands" "$help"
 [ "$drop_in" = "cc c++ ar ranlib objcopy strip nm readelf " ] && pass "--help: drop-in tools apart" \
     || fail "--help: drop-in tools apart" "$help"
 for tool in $drop_in; do

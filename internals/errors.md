@@ -2739,7 +2739,8 @@ a terminal there is no program to read, only a person who would have to end the 
 ```
 
 Pipe the program in (`echo 'print(1 + 1)' | luna -`, or `luna - < file.lua`), or give the code on the
-command line with `luna -e 'print(1 + 1)'`.
+command line with `luna -e 'print(1 + 1)'`. To type Lua and see the results as you go, start the REPL with
+`luna repl` (or just `luna`, in a terminal).
 
 ## L1 Lints: correctness (deny)
 

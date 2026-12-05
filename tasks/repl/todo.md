@@ -13,9 +13,9 @@
 - [x] **R6: `luna -e` and `luna -`** — main.c before the app, runtime like run <file>, project paths, E13xx
   - Verify: tests/repl/e2e (output, arg, exit codes, chunk names, project modules, start time)
 - [ ] Checkpoint A: the user tries `@std.sandbox` and `luna -e` (stop here)
-- [ ] **R7: input logic** — complete.lua: incomplete input, the `return` try, the top-level locals rewrite
+- [x] **R7: input logic** — complete.lua: incomplete input, the `return` try, the top-level locals rewrite
   - Verify: unit tests (pure)
-- [ ] **R8: the REPL on a pipe** — repl.lua, agent.lua, show.lua: results, records as tables, `_`, errors, tasks waited, `luna repl`, bare `luna` on a terminal
+- [x] **R8: the REPL on a pipe** — repl.lua, agent.lua, show.lua: results, records as tables, `_`, errors, tasks waited, `luna repl`, bare `luna` on a terminal
   - Verify: pipe sessions end to end; tools.sh help list
 - [ ] **R9: history** — history.lua: XDG state, 0600, appends, 1000, leading space
   - Verify: unit tests, two writers

@@ -27,7 +27,7 @@ end
 ---bracket, or an operator with nothing after it.
 ---@param input string
 ---@return "empty"|"expression"|"statement"|"incomplete"|"error" kind
----@return string? payload the code to run, or the error message
+---@return string? payload the code to run, or Lua's message (an error, or what the input still needs)
 function complete.check(input)
   if input:find("^%s*$") then return "empty" end
   local as_expression = "return " .. input
@@ -35,7 +35,8 @@ function complete.check(input)
   if fn then return "expression", as_expression end
   local stmt_fn, statement_error = loadstring(input, CHUNK)
   if stmt_fn then return "statement", input end
-  if at_eof(statement_error, input) or at_eof(expression_error, input) then return "incomplete" end
+  if at_eof(statement_error, input) then return "incomplete", statement_error end
+  if at_eof(expression_error, input) then return "incomplete", expression_error end
   if starts_expression(input) then return "error", expression_error end
   return "error", statement_error
 end

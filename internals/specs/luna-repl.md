@@ -178,7 +178,9 @@ history that cannot be written (a warning, once); a native module required in th
 ## Project structure
 
 ```
-src/cmd/repl/repl.lua       the cli.command and the loop: terminal or pipe
+src/cmd/repl/repl.lua       the cli.command
+src/cmd/repl/loop.lua       the loops: a pipe, and the terminal's editor
+src/cmd/repl/session.lua    a box with the agent loaded: what an entry does from outside (check, run, show)
 src/cmd/repl/editor.lua     the line editor on @std.tty: keys, redraw, history, menu, hints
 src/cmd/repl/complete.lua   completeness (incomplete input), the `return` try, the locals rewrite
 src/cmd/repl/agent.lua      code loaded into the box: running an entry, inspecting results, waiting tasks,
@@ -246,3 +248,40 @@ tests/repl/                 unit tests (completeness, rewrite, history, names, s
 7. **Errors of `-e` and `-` use the E13xx range (2026-12-04, R6):** E1301 `inline-code-missing`, E1302
    `stdin-is-terminal`, both exit 1 with `ui.fail`. The warnings of the REPL (history that cannot be
    written, a native module) take W13xx numbers when R9 and R12 add them.
+8. **How an entry is told apart (2026-12-05, R7).** `complete.check` tries `return <input>` first (an
+   expression), then the input as a statement, with Lua's own `loadstring` and the chunk name `repl`. An
+   input is *incomplete* when either attempt fails with a message ending in `near '<eof>'`: blocks, long
+   strings and comments, open brackets and operators. A plain string left open is the exception: Lua says
+   `<eof>` for it too, but the REPL calls it an error unless the text ends with a backslash (nobody wants a
+   prompt that waits for a quote). When both attempts fail the statement's error is shown, except for an
+   input that can only be an expression (it starts with `{`, a quote, a digit or a long bracket): then it
+   is the expression's.
+9. **Locals are a table read before the globals (2026-12-05, R7, R8).** `complete.locals` removes the `local`
+   of `local a, b = …` and `local function f` at depth 0, found on a small lexer (words, depth by
+   `if do function repeat` against `end until`; strings, comments and numbers skipped), and turns a `local`
+   with no value into an assignment of nils; line numbers do not move. The agent runs each entry with an
+   environment table that reads and writes the declared names in a `locals` table and any other name in the
+   box's globals, so code loaded from files (their environment is the globals) never sees them, and a later
+   `x = 2` assigns the local, as Lua would.
+10. **An expression runs wrapped (2026-12-05, R8).** The agent compiles `return (...)(<input>\n)` and calls
+    it with a function that returns its arguments: the input's calls are not tail calls, so a traceback keeps
+    their frames (`return g()` would hide `g`), and the line break stops a trailing comment from eating the
+    parenthesis. If the wrapper does not compile (an input ending in `;`) the plain `return <input>` runs.
+11. **Results are inspected inside the box (2026-12-05, R8).** A function or userdata cannot cross, so the
+    agent returns for each value its `fmt.inspect` text (depth 4, 100 items, colours when the terminal has
+    them) and, for a list of 2 to 200 records with the same string keys and plain values, the cells as text
+    (control characters shown as `\xNN`). `show.values` draws the records with `fmt.table` when they fit the
+    terminal's width (80 on a pipe). A function is shown with `tostring` until the documentation model gives
+    its signature (R11). `_` and `_1`… are globals of the box; an entry with no values keeps them.
+12. **A pipe keeps blank lines inside an open entry (2026-12-05, R8).** The terminal's rule (an empty line
+    runs what is there anyway) is for a person who needs a way out of a mistake; a script has none, and
+    blank lines inside a function are normal, so on a pipe they are part of the entry. Input that ends
+    inside an entry is the error of Lua for it, and the status is 1. After each entry the box's ready tasks
+    run (`box:pump()`); a task nobody waits for does not hold the REPL at the end of the input.
+13. **Errors (2026-12-05, R8).** `show.failure` classifies the message with luna's registry (`classify.error`)
+    and draws it with `render.pretty`, which takes the entry's lines (`lines`) when the source is not a file:
+    the location is `repl:<line>`, the caret is under what the message is near (the end of the line for
+    `<eof>`, a runtime error's whole line), and the traceback keeps the frames before the agent's. An error
+    that crossed as a table is shown with `fmt.inspect`.
+14. **E1302 points to the REPL (2026-12-05, R8).** The message of `luna -` on a terminal ends with
+    `or run luna repl`, and the code's explanation says where the REPL is (`luna repl`, or `luna` alone).

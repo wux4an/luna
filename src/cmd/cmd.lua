@@ -13,7 +13,8 @@ local app = cli.app("luna", t("A Lua 5.1 runtime and toolchain in one static bin
 
 app:add(require("luna.cmd.run"), require("luna.cmd.build"), require("luna.cmd.test"), require("luna.cmd.init"),
   require("luna.cmd.task"), require("luna.cmd.add"), require("luna.cmd.tidy"),
-  require("luna.cmd.lint"), require("luna.cmd.fmt"), require("luna.cmd.lsp"), require("luna.cmd.doc"))
+  require("luna.cmd.lint"), require("luna.cmd.fmt"), require("luna.cmd.lsp"), require("luna.cmd.doc"),
+  require("luna.cmd.repl"))
 
 -- `luna --explain <code|name>` (luna.cmd.explain): luna's own flag, not a
 -- command's (inherit = false); handled before @std.cli would ask for a
@@ -32,6 +33,12 @@ app:flags({
 local run = app.run
 function app:run(argv)
   argv = argv or {}
+  -- `luna` alone, with a terminal on both sides: the REPL (internals/specs/luna-repl.md). Otherwise the
+  -- help, as it was.
+  if #argv == 0 then
+    local tty = require("@std.tty")
+    if tty.is_terminal(io.stdin) and tty.is_terminal(io.stdout) then return require("luna.cmd.repl.loop").run() end
+  end
   -- `luna --tour`: also handled before a command is asked for.
   if argv[1] == "--tour" and #argv == 1 then
     require("luna.cmd.tour").run()

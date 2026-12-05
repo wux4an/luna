@@ -61,6 +61,8 @@ in [`tasks/roadmap.md`](tasks/roadmap.md).
 | `@std` round 4: `sql` (an ORM over a driver contract: tables, chained queries, relations in batches, a pool with one writer, transactions, migrations inside the program, `sync`/`diff` with SQLite's rebuild, a CLI command, logs; row types for LuaLS) | ✅ done |
 | `@std.i18n` (catalogs, locale, CLDR plurals, `i18n.check`), @std.cli and luna in es, pt, fr, it, ro, ca (`LUNA_LANG`) | ✅ done |
 | `@std.sandbox` (Lua states with limits: instructions, timeout, interrupt, memory; values copied; `require` limited; tasks pumped from outside; the base of the REPL) | ✅ done |
+| `luna -e`, `luna -` (code without a file, the runtime of `luna run <file>`) | ✅ done |
+| `luna repl` on a pipe (entries line by line, results as the terminal shows them, session locals, `_`, tasks waited, errors with their code; exit 0, or 1 when the last entry failed) | ✅ done |
 | Rounds 5 (GUI) and 6 (proposals) of the standard library (tasks/std-maps.md) | ❌ beta (tasks/roadmap.md) |
 | Windows / macOS / Wasm targets | ❌ planned |
 | CI | ❌ intentionally none before a stable V1 |
@@ -131,6 +133,10 @@ src/cmd/                the command line, and nothing about it elsewhere (intern
   lint/                 luna lint: levels, engine (LuaLS -> luna's codes), fix, middleware
   explain/              `luna --explain <code|name>` (a flag of luna, not a command)
   tour/                 `luna --tour` (a flag too): serves lib/luna/docs/; build.lua makes that site (run by xmake)
+  repl/                 luna repl: repl (the cli.command), loop (a pipe; the terminal's editor), session (a box with the agent: what an
+                        entry does from outside), agent (the code that runs inside the box: entries, session locals, `_`, results
+                        inspected there, tasks waited, names read without calling), complete (is the input whole, the `return`
+                        try, the top-level locals rewrite), show (results, errors in luna's style)
   llms/                 `luna --llms` (a flag too): the primer for AI agents (English text + the generated @std module list)
   fmt/                  luna fmt: style (the default, [fmt], .editorconfig), format (drives LuaLS), requires
   doc/                  luna doc: model (LuaLS's raw model, src/luals/doc.lua), comments, markdown, terminal, export,
@@ -439,6 +445,7 @@ the old code.
 | `luna build [file] [-t os/arch]… [-O speed\|size\|debug] [-o out] [-q]` | Standalone static binaries, file or project mode (done for Linux; default `-O speed`) |
 | `luna test [paths…] [--filter p] [-j N] [--timeout S] [--watch [--clear]] [--update-snapshots] [--bench]` | Discover and run `@std.test` files, one process per file; `--watch` re-runs the affected ones; `--bench` runs the benchmarks (done) |
 | `luna doc [name] [-o dir] [--format md\|json] [--check\|--fix] [--annotate] [--coverage] [--serve [--port N]] [--private]` | Docs from LuaLS annotations: the project's site, one name in the terminal, `@std`'s modules (terminal only); examples are doctests (done) |
+| `luna repl`, `luna` (on a terminal) | The REPL: on a pipe, entries line by line without colours or editing; exit 0, or 1 when the last entry failed (internals/specs/luna-repl.md) |
 | `luna --tour` | Serves luna's own documentation (guides + `@std`'s reference) from `lib/luna/docs/` on localhost (done) |
 | `luna fmt [paths…] [--check]`, `luna fmt -` | Format Lua in luna's style, `[fmt]` over it (done) |
 | `luna lint [paths…] [-W/-A/-D x]… [--format pretty\|short\|json] [--list] [--fix]` | Lint Lua sources: LuaLS's checks and luna's own, Clippy's groups (done) |
@@ -829,6 +836,13 @@ build report are done (internals/specs/build-project.md).
   `registry["luna.yield"].bound` (set by the box) before it sleeps, which is how waits inside a call
   see the limits, the interrupt and the program's signal handlers (the box runs them itself: the
   program's hook cannot run while the program sits in a call).
+- The REPL's code runs in a box (`luna.cmd.repl.session`): the agent (`agent.source`, a Lua text loaded into the box)
+  runs each entry with an environment whose `__index`/`__newindex` send the names of the session's top-level
+  `local`s (`complete.locals` removes the `local` on the tokens, depth 0) to a table of locals, any other name to
+  the box's globals. An expression runs as `return (...)(<input>\n)` so its calls are not tail calls and the
+  traceback keeps their frames; the REPL's own frames (`repl.agent:`) are cut by `show.failure`. Results are inspected
+  inside the box (`@std.fmt`): a function or userdata cannot cross. A new message of the REPL goes through `t()` with
+  six translations as every message does.
 - A native module that keeps process-wide state (a table built once, a
   registry) must be safe with `async.thread`: `pthread_once`, a mutex.
   Signal handlers run only on the program's main thread (threads start

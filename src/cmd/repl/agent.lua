@@ -1,0 +1,221 @@
+-- The REPL's agent: the code that runs inside the box, beside the person's (internals/specs/luna-repl.md).
+-- The editor and luna's own code run outside the box; what must touch the person's values runs here, and
+-- only data comes out: an entry runs (with the session's locals, `_` and `_1`…), its results are inspected
+-- here (a function or a userdata cannot cross), a top-level @std.async task is waited, and the names for
+-- completion are read without calling a function.
+--
+-- `agent.source` is the text the box loads; `agent.load(box)` returns its functions as a table:
+--   run(code, declare, opts) -> {values = {{text, rows?}, …}} | {syntax = message}
+--   names(path)              -> {{name, kind}, …}, sorted
+local agent = {}
+
+agent.chunkname = "=repl.agent"
+
+agent.source = [==[
+local fmt = require("@std.fmt")
+
+local globals = _G
+local locals, declared = {}, {}
+-- The environment of the entries: a name a session's `local` declared is read and written in `locals`, any
+-- other is the box's global. Code loaded from files never sees `locals`: it runs with the globals.
+local env = setmetatable({}, {
+  __index = function(_, key)
+    if declared[key] then return locals[key] end
+    return globals[key]
+  end,
+  __newindex = function(_, key, value)
+    if declared[key] then locals[key] = value else globals[key] = value end
+  end,
+})
+
+local function is_task(value)
+  local async = package.loaded["@std.async"]
+  if not async or type(value) ~= "table" then return false end
+  local meta = getmetatable(value)
+  return meta ~= nil and meta == getmetatable(async._main())
+end
+
+local function pass(...)
+  return ...
+end
+
+local function pack(...)
+  return { n = select("#", ...), ... }
+end
+
+local function scalar(value)
+  local kind = type(value)
+  return kind == "string" or kind == "number" or kind == "boolean"
+end
+
+-- The rows of a list of 2 to 200 records with the same string keys and plain values (a header, then the
+-- cells as text), or nil.
+local function records(value)
+  if type(value) ~= "table" or getmetatable(value) ~= nil then return nil end
+  local n = #value
+  if n < 2 or n > 200 then return nil end
+  local count = 0
+  for _ in pairs(value) do count = count + 1 end
+  if count ~= n then return nil end
+  local keys
+  for i = 1, n do
+    local row = value[i]
+    if type(row) ~= "table" or getmetatable(row) ~= nil then return nil end
+    local list = {}
+    for key, cell in pairs(row) do
+      if type(key) ~= "string" or not scalar(cell) then return nil end
+      list[#list + 1] = key
+    end
+    if #list == 0 then return nil end
+    table.sort(list)
+    if keys == nil then
+      keys = list
+    else
+      if #keys ~= #list then return nil end
+      for j = 1, #keys do
+        if keys[j] ~= list[j] then return nil end
+      end
+    end
+  end
+  local function text(cell)
+    return (tostring(cell):gsub("%c", function(c) return ("\\x%02X"):format(c:byte()) end))
+  end
+  local rows = { {} }
+  for j, key in ipairs(keys) do rows[1][j] = text(key) end
+  for i = 1, n do
+    local row = {}
+    for j, key in ipairs(keys) do row[j] = text(value[i][key]) end
+    rows[i + 1] = row
+  end
+  return rows
+end
+
+local function show(value, opts)
+  if type(value) == "function" then return { text = tostring(value) } end
+  return {
+    text = fmt.inspect(value, { depth = 4, max_items = 100, color = opts.color }),
+    rows = records(value),
+  }
+end
+
+local last = 0
+
+local function remember(results)
+  if results.n == 0 then return end
+  for i = results.n + 1, last do globals["_" .. i] = nil end
+  for i = 1, results.n do globals["_" .. i] = results[i] end
+  globals._ = results[1]
+  last = results.n
+end
+
+local api = {}
+
+-- Runs an entry: `code` is the entry as it is to run (the REPL has rewritten its locals), `declare` the
+-- names its top-level locals made. A failure is an error of the call, with its traceback.
+function api.run(code, declare, opts)
+  local fn, message
+  if opts.expression then
+    -- The values go through a function the chunk is given, so the call is not a tail call and the traceback
+    -- keeps its frame; the line break keeps a trailing comment from eating the parenthesis.
+    local wrapper = loadstring("return (...)(" .. code .. "\n)", "=repl")
+    if wrapper then
+      setfenv(wrapper, env)
+      fn = function() return wrapper(pass) end
+    else
+      fn, message = loadstring("return " .. code, "=repl")
+    end
+  else
+    fn, message = loadstring(code, "=repl")
+  end
+  if not fn then return { syntax = message } end
+  if not opts.expression then setfenv(fn, env) end
+  for _, name in ipairs(declare) do
+    declared[name] = true
+  end
+  local results = pack(fn())
+  if results.n > 0 and is_task(results[1]) then results = pack(results[1]:wait()) end
+  remember(results)
+  local values = {}
+  for i = 1, results.n do values[i] = show(results[i], opts) end
+  return { values = values }
+end
+
+-- The string keys of the value a path names (`{}` is the session's names): found with rawget and next, a
+-- table's __index followed when it is a table, no function ever called.
+local MAX_NAMES = 2000
+
+local function lookup(value, key)
+  local kind = type(value)
+  if kind == "string" then return globals.string[key] end
+  for _ = 1, 8 do
+    if type(value) ~= "table" then return nil end
+    local found = rawget(value, key)
+    if found ~= nil then return found end
+    local meta = getmetatable(value)
+    local index = type(meta) == "table" and rawget(meta, "__index")
+    if type(index) ~= "table" then return nil end
+    value = index
+  end
+end
+
+function api.names(path)
+  local value
+  if #path == 0 then
+    value = nil
+  else
+    local first = path[1]
+    if declared[first] then value = locals[first] else value = rawget(globals, first) end
+    for i = 2, #path do
+      value = lookup(value, path[i])
+    end
+    if value == nil then return {} end
+  end
+  local out, seen = {}, {}
+  local function add(table_)
+    local count = 0
+    for key, item in next, table_ do
+      if type(key) == "string" and not seen[key] then
+        seen[key] = true
+        out[#out + 1] = { name = key, kind = type(item) }
+        count = count + 1
+        if #out >= MAX_NAMES then return end
+      end
+    end
+  end
+  if #path == 0 then
+    for key in next, declared do
+      seen[key] = true
+      out[#out + 1] = { name = key, kind = type(locals[key]) }
+    end
+    add(globals)
+  else
+    local current = value
+    if type(current) == "string" then current = globals.string end
+    for _ = 1, 8 do
+      if type(current) ~= "table" then break end
+      add(current)
+      local meta = getmetatable(current)
+      local index = type(meta) == "table" and rawget(meta, "__index")
+      if type(index) ~= "table" then break end
+      current = index
+    end
+  end
+  table.sort(out, function(a, b) return a.name < b.name end)
+  return out
+end
+
+return api
+]==]
+
+---Loads the agent into `box` and returns its functions (`run`, `names`).
+---@param box std.sandbox.Box
+---@return table? api
+---@return string? message
+---@return string? code
+function agent.load(box)
+  local loader, message, code = box:load(agent.source, agent.chunkname)
+  if not loader then return nil, message, code end
+  return loader()
+end
+
+return agent

@@ -76,7 +76,7 @@ function render.pretty(d, opts)
   local out = {}
   local head = d.level .. (d.code and "[" .. d.code .. "]" or "")
   out[#out + 1] = paint(d.level, head) .. paint("header", ": " .. d.message)
-  local lines = d.line and source_lines(d.file)
+  local lines = d.line and (d.lines or source_lines(d.file))
   local last = d.end_line or d.line
   local gutter = #tostring(last or 0)
   -- rustc's margin: one space more than the widest line number.
