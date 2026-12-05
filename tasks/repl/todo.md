@@ -1,0 +1,30 @@
+# Todo: the REPL (specs: internals/specs/std-sandbox.md, internals/specs/luna-repl.md)
+
+- [ ] **R1: copying out of thread.c** — `src/std/async/copy.h` shared by async.thread and the sandbox
+  - Verify: tests/std/async_test.lua unchanged and passing; bootstrap later
+- [ ] **R2: @std.sandbox core** — new/run/load/set/get/close, the base library, `require` by the `std` list, `path`, values crossing, Function proxies; codes syntax/runtime/invalid/closed
+  - Verify: tests/std/sandbox_test.lua; escapes (metatables, debug, bytecode, getfenv, package.loaded, cores)
+- [ ] **R3: limits** — instructions, timeout, interrupt (signal handler, task), memory allocator (pcall cannot keep it)
+  - Verify: each limit with and without pcall in the box; the program keeps working; the box stays usable
+- [ ] **R4: async in a box** — tasks resume on the next call; `box:pump`, `box:wait_readable`
+  - Verify: a task started in one call finishes in a pump; wait_readable on a pipe
+- [ ] **R5: sandbox docs** — annotations, examples (doctests), `luna doc @std --coverage` 100 %, binaries.sh, std.h/std.c, AGENTS.md
+  - Verify: luna doc @std --check; tests/std/binaries.sh sandbox
+- [ ] **R6: `luna -e` and `luna -`** — main.c before the app, runtime like run <file>, project paths, E13xx
+  - Verify: tests/repl/e2e (output, arg, exit codes, chunk names, project modules, start time)
+- [ ] Checkpoint A: the user tries `@std.sandbox` and `luna -e` (stop here)
+- [ ] **R7: input logic** — complete.lua: incomplete input, the `return` try, the top-level locals rewrite
+  - Verify: unit tests (pure)
+- [ ] **R8: the REPL on a pipe** — repl.lua, agent.lua, show.lua: results, records as tables, `_`, errors, tasks waited, `luna repl`, bare `luna` on a terminal
+  - Verify: pipe sessions end to end; tools.sh help list
+- [ ] **R9: history** — history.lua: XDG state, 0600, appends, 1000, leading space
+  - Verify: unit tests, two writers
+- [ ] **R10: the editor** — editor.lua on @std.tty: keys, redraw with colours, brackets, multi-line, history (prefix, Ctrl-R), bracketed paste, Ctrl-C (clear / interrupt), resize, tasks run while typing
+  - Verify: pty sessions (pty_helper.c)
+- [ ] **R11: completion** — names.lua + agent: session names, require strings, menu, summaries from the model, signature hints
+  - Verify: unit tests of names; pty: one candidate, a menu
+- [ ] **R12: commands and projects** — :help :doc :load :reload :reset :clear :quit; project package.path, build.lua, deps mirror; native modules said
+  - Verify: pipe sessions in a fixture project
+- [ ] Checkpoint B: the user tries the REPL (stop here)
+- [ ] **R13: docs and review** — guide docs/guides/repl.md (+6), --llms, AGENTS.md, roadmap, errors.md; adversarial review; suites; bootstrap
+  - Verify: luna doc @std --check; llms_test; codes_test; i18n_test; quick suites; bootstrap gen 2 == gen 3

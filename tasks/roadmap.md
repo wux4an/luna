@@ -41,8 +41,10 @@ in `tasks/`, then TDD.
       printed as readable tables, `await` of @std.async at the prompt,
       the project's modules loaded when started inside one. With it,
       code without a file: `luna -e 'print(1 + 1)'` (Python's `-c`) and
-      `luna -` reading a program from stdin. Both run on
-      `@std.sandbox` (below).
+      `luna -` reading a program from stdin. The REPL runs the
+      person's code on `@std.sandbox` (below); `-e` and `-` run as
+      `luna run` does (internals/specs/luna-repl.md, std-sandbox.md,
+      tasks/repl/).
    2. **The module viewer**: how a program's pieces fit, from the same
       `require` scan `luna build` does on bytecode. A tree in the
       terminal (`luna graph`, with @std modules and their native

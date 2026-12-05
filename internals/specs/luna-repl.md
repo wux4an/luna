@@ -1,0 +1,231 @@
+# Spec: the REPL, `luna -e` and `luna -`
+
+Status: **draft** (2026-12-04). Roadmap: item 6.1 of `tasks/roadmap.md`. Builds on `@std.sandbox`
+(internals/specs/std-sandbox.md).
+
+## Objective
+
+The best REPL there is, for Lua:
+- it knows when a statement is complete;
+- it colours code as you type, in Lite XL's colours;
+- it completes names from what is really there and from luna doc's model;
+- `:doc` shows the documentation inline;
+- history is kept across sessions;
+- results print as readable tables;
+- an @std.async task is waited at the prompt;
+- started inside a project, the project's modules can be required.
+
+With it comes code without a file: `luna -e 'print(1 + 1)'` (Python's `-c`) and `luna -` (a program
+on stdin).
+
+Who: anyone trying an idea or an @std module, exploring a project's modules, or teaching Lua. Also
+agents (`luna repl` on a pipe is plain, line by line, and scriptable).
+
+## Command line
+
+```
+luna repl                  the REPL
+luna                       the REPL too, when stdin and stdout are terminals (otherwise: the help, as today)
+luna -e <code> [args…]     run <code> as a chunk, then exit
+luna - [args…]             run the program read from stdin, then exit
+```
+
+- `-e` and `-` run like `luna run <file>`, with the same runtime, `arg`, exit codes, traceback and pump
+  of @std.async at the end. The chunk names are `=(command line)` and `=stdin`. Inside a project (the
+  current directory or above has a `Luna.toml`), modules are found as `luna run` finds them: the
+  entry's directory, its `lib/`, `.luna/deps`, and the build script's modules. Outside a project, from
+  the current directory.
+- `arg[0]` is `-e` or `-`, and the rest of the arguments are `arg[1…]` and `...`.
+- `-e` and `-` are luna's flags, as `--explain` and `--tour` are. They run outside @std.cli's parsing
+  when they are the first argument: like the fast path of `luna run <file>`, they start in about
+  10 ms.
+
+## The REPL on a terminal
+
+```
+luna 0.1.0 · Lua 5.1 · :help for help
+> local fs = require("@std.fs")
+> fs.read
+function: @std.fs.read(path)   reads a whole file
+> for i = 1, 3 do
+…   print(i)
+… end
+1
+2
+3
+> {name = "luna", tags = {"lua", "c"}}
+{name = "luna", tags = {"lua", "c"}}
+> async.spawn(function() async.sleep(1) return 42 end)
+42                              (a task is waited)
+> :doc @std.fs.read
+… luna doc's terminal page …
+```
+
+### Input
+
+- **Complete or not.** On Enter the input is compiled. If it fails only because the input ends too
+  early (Lua's message ends in `'<eof>'`), the input continues on the next line with the `…` prompt,
+  indented by the open blocks. Alt-Enter always adds a line. On a continuation line, an empty line
+  followed by Enter runs what is there anyway, and the error shows.
+- **An expression shows its value.** The input is first tried as `return <input>`. If that compiles,
+  the values are printed; if not, it runs as a statement. `x = 1` prints nothing; `x` prints `1`.
+- **Locals live on.** A top-level `local` of an entry is visible to the next ones: `local fs = …` on
+  one line, `fs.read` on the next. The REPL rewrites a top-level `local a, b = …` and
+  `local function f` (at depth 0, found on the tokens) into the session's locals. These are a table
+  read before the globals and never seen as globals by code that was loaded from files.
+- **Colours as you type.** The line is redrawn with luna's highlighter (`luna.cmd.lib.highlight`, Lite
+  XL's tokenizer) in the colours of `luna --explain`'s code blocks. A bracket next to the cursor and the
+  one that closes it are shown in bold.
+- **Editing.** Emacs keys, as readline has them:
+  - moving: arrows, Ctrl-A/E, Alt-B/F, Home and End;
+  - deleting: Ctrl-W, Ctrl-U, Ctrl-K, Alt-D, Ctrl-Y (paste the last kill);
+  - Ctrl-L clears the screen, Ctrl-C clears the input, Ctrl-D on an empty input quits.
+  - Bracketed paste brings a multi-line paste in as one input.
+  - Widths are those of @std.tty (`tty.width`): CJK and emoji keep the cursor in place.
+- **History.** Up and Down move through earlier entries that start with what is typed (the fish way);
+  Ctrl-R searches. A multi-line entry is one entry. History is kept in
+  `$XDG_STATE_HOME/luna/history` (`~/.local/state/luna/history`): mode 0600, the last 1000 entries,
+  appended after each entry, so two REPLs do not erase each other's. An entry that starts with a space
+  is not kept, as in shells.
+
+### Completion (Tab)
+
+- **Names.**
+  - What the session really has: its locals, its globals, and the fields of the value before a `.` or
+    `:`. The REPL reads tables with `rawget`/`next` and follows `__index` only when it is a table. It
+    never calls a function to complete.
+  - Inside `require("…")`: @std's modules (`@std.` and `std.`), the project's modules (from its
+    `package.path` directories), and dependencies (`.luna/deps`).
+- **One candidate** is inserted. **Several** insert their common prefix and show a menu under the line:
+  the names in columns, the selected one with its kind and its one-line summary. Tab and the arrows move
+  in the menu, Enter takes the name, Escape closes the menu.
+- **Summaries and signatures** come from luna doc's model. For @std it is loaded on the first Tab, from
+  luna doc's cache (the same model `luna doc @std.x` reads). For the project it is built in the
+  background on start, and on a cold cache the menu works without summaries until the model is ready.
+  When the cursor is inside a call of a documented function, its signature is shown dimmed after the
+  line, as a hint.
+
+### Results
+
+- Values are printed with `@std.fmt.inspect` (colours on a terminal, depth 4, 100 items per table).
+  Several values are separated by tabs, as `print` separates them.
+- A function prints as `function: <name>(<params>)`, with its summary when the model knows it.
+- A list of records (tables with the same string keys) of 2 to 200 items prints as a table
+  (`@std.fmt.table`) when it fits the terminal's width. Otherwise it prints with `inspect`.
+- `_` holds the first value of the last result. `_1`, `_2`… hold the last result's values.
+- An error prints in luna's style:
+  - E0001's colours, with the message and the traceback inside the entry only (the REPL's own frames
+    cut);
+  - for a syntax error, the input's line with a caret.
+
+### Async
+
+- The session's code runs in a box of @std.sandbox. @std.async loaded in the session works there.
+- **A task is waited.** A top-level expression whose value is an @std.async `Task` is waited, and the
+  task's results are printed. Ctrl-C stops the wait, and the task goes on. Assign the task to keep it
+  without waiting (`t = async.spawn(…)`).
+- **Tasks keep running while you type.** The editor waits for a key through the box
+  (`box:wait_readable(0)`), so tasks started at the prompt run in between. Their output is written above
+  the prompt, which is drawn again after it.
+
+### Ctrl-C while code runs
+
+Ctrl-C while an entry runs interrupts it (`box:interrupt()`). The REPL prints `interrupted` and goes
+back to the prompt, with the session as it was: what ran before the interruption stays. A second
+Ctrl-C within 1 s, when the box does not stop (a C function that blocks), quits the REPL with 130.
+
+### Commands
+
+| Command | Does |
+|---|---|
+| `:help` | The keys and the commands |
+| `:doc <name>` | luna doc's terminal page for a name: `@std.fs.read`, a project's `greet.hello`, a session value's documented name |
+| `:load <file>` | Runs a file in the session (its locals stay its own, its globals become the session's) |
+| `:reload [module]` | Forgets a module (`package.loaded`), or every module loaded from the project's files |
+| `:reset` | A new box: no globals, no locals, no modules |
+| `:clear` | Clears the screen |
+| `:quit` | Quits (Ctrl-D on an empty input too) |
+
+A command is recognised only at the start of an input. A line such as `:x()` is not Lua at the top
+level either way.
+
+### In a project
+
+When started inside a project, the box's `package.path` is the project's, as `luna run` makes it:
+- the entry's directory and its `lib/`;
+- `.luna/deps`, with the mirror checked and synced as `luna run` does;
+- the build script's modules (`build.lua` run in debug mode first, when it has one).
+
+The entry itself is not run. A project with native C modules: the REPL says that those modules cannot
+be required in the REPL (luna loads no shared object) and goes on.
+
+## The REPL on a pipe
+
+`luna repl` whose stdin is not a terminal reads entries line by line:
+- the same completeness rule;
+- the same results, without colours or editing;
+- no history;
+- the prompts are written only when stdout is a terminal.
+
+The REPL exits 0 at the end of input, or 1 if the last entry failed. This is how the tests drive it,
+and how an agent can use it.
+
+## Errors (codes in the registry, E13xx)
+
+Code for `-e` with no code after it; `-` when stdin is a terminal (nothing to read: use `luna repl`);
+history that cannot be written (a warning, once); a native module required in the REPL.
+
+## Project structure
+
+```
+src/cmd/repl/repl.lua       the cli.command and the loop: terminal or pipe
+src/cmd/repl/editor.lua     the line editor on @std.tty: keys, redraw, history, menu, hints
+src/cmd/repl/complete.lua   completeness (incomplete input), the `return` try, the locals rewrite
+src/cmd/repl/agent.lua      code loaded into the box: running an entry, inspecting results, waiting tasks,
+                            the names for completion (read without calling functions)
+src/cmd/repl/names.lua      completion outside the box: require strings, @std and project names, the model
+src/cmd/repl/history.lua    the history file
+src/cmd/repl/show.lua       results and errors as the terminal shows them
+src/cmd/main.c              `luna -e` and `luna -` before the app (runtime, like `luna run <file>`)
+tests/repl/                 unit tests (completeness, rewrite, history, names, show) and end to end:
+                            pipe sessions, pty sessions (tests/std/tty_data/pty_helper.c), -e and -
+```
+
+## Testing strategy
+
+- **Unit (`luna test`).**
+  - Completeness: incomplete inputs (blocks, strings, long strings, comments, `(`) against complete
+    ones and errors.
+  - The locals rewrite.
+  - History: the file, concurrent appends, the limit, entries starting with a space.
+  - The names of `require` strings.
+  - Results: tables of records, functions with signatures.
+- **End to end on a pipe.** A session's output; errors keep the session alive; `_`; locals across
+  entries; async tasks waited; `:reset`, `:load`, `:doc`; a project's modules.
+- **End to end on a pty.** Colours, multi-line input, Tab with one candidate and with a menu, Up/Down
+  history, Ctrl-C of a `while true do end`, Ctrl-D, bracketed paste, a resized terminal.
+- **`-e` and `-`.** Output, `arg`, exit codes, errors with their chunk names, a project's modules, the
+  ~10 ms start.
+- luna's catalogs: every new message in six languages.
+
+## Boundaries
+
+- Always: the person's code runs in the box, luna's own code outside it; completion never runs the
+  person's functions.
+- Ask first: running the project's entry on start; a configuration file for the REPL (keys, colours).
+- Never: a shell escape (`:!cmd`); loading shared objects.
+
+## Decisions
+
+1. **The line editor is luna's, in Lua on @std.tty, not a C library (2026-12-04).** linenoise,
+   isocline and replxx were considered. Each one blocks in C while it reads keys. Then tasks started
+   at the prompt could not run while the person types, and the highlighter and the completion would be
+   callbacks into Lua from C. @std.tty already has raw mode, key decoding, widths and the cursor;
+   luna's highlighter has the colours. The editor stays internal (`luna.cmd.repl.editor`) until a
+   program needs one: @std.cli's prompts could use it later.
+2. **`luna` alone starts the REPL on a terminal (2026-12-04),** as python, node and deno do. On a pipe
+   it still prints the help.
+3. **`-e` and `-` run like `luna run`, not in a box (2026-12-04).** Nothing else runs beside them, so
+   there is nothing to keep apart. They get the same runtime as a file, including the pump of
+   @std.async and the exit code. The box is for the REPL, where luna's editor runs beside the person's
+   code.
