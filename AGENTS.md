@@ -60,6 +60,7 @@ in [`tasks/roadmap.md`](tasks/roadmap.md).
 | `@std` round 4: `sqlite` (SQLite 3.54.0, synchronous: safe defaults, values by rule, transactions that cannot stay open, Lua functions, backup, an untrusted mode) | ✅ done |
 | `@std` round 4: `sql` (an ORM over a driver contract: tables, chained queries, relations in batches, a pool with one writer, transactions, migrations inside the program, `sync`/`diff` with SQLite's rebuild, a CLI command, logs; row types for LuaLS) | ✅ done |
 | `@std.i18n` (catalogs, locale, CLDR plurals, `i18n.check`), @std.cli and luna in es, pt, fr, it, ro, ca (`LUNA_LANG`) | ✅ done |
+| `@std.sandbox` (Lua states with limits: instructions, timeout, interrupt, memory; values copied; `require` limited; tasks pumped from outside; the base of the REPL) | ✅ done |
 | Rounds 5 (GUI) and 6 (proposals) of the standard library (tasks/std-maps.md) | ❌ beta (tasks/roadmap.md) |
 | Windows / macOS / Wasm targets | ❌ planned |
 | CI | ❌ intentionally none before a stable V1 |
@@ -303,7 +304,7 @@ built by luna use **libc++** from their target bundle.
   `fs`, `env`, `time`, `process`, `bytes`, `encoding`, `hash`, `utf8`,
   `random`, `crypto`, `json`, `toml`, `mime`, `html`, `template`, `yaml`,
   `xml`, `markdown`, `pattern`, `datetime`, `peg`, `regex`, `signal`,
-  `tty`, `async`, `net`, `compress` and `sqlite` are mixed (`compress` with a
+  `tty`, `async`, `net`, `compress`, `sqlite` and `sandbox` are mixed (`compress` with a
   submodule per format, @std.compress.gzip…); `uuid` and `password` are Lua over
   other modules' APIs (`password` also uses the crypto core), and `tls` is
   Lua over crypto's core part `@std.crypto.native.tls` and net. `int64`,
@@ -540,6 +541,10 @@ build report are done (internals/specs/build-project.md).
   the English text, CLDR's plural rules for every language (generated
   from plurals.xml by scripts/xmake/cldr.lua), `i18n.check`; @std.cli's
   own text and luna's command line in the Romance languages.
+- Sandbox (spec: internals/specs/std-sandbox.md): `@std.sandbox`, a Lua state of its own made by
+  the runtime's state factory (as an `async.thread`'s), with its own allocator (memory limit), a count
+  hook (instructions, time, interrupt) and values copied through `src/std/async/copy.h`; what runs
+  inside is `internal/boot.lua`, sent to the state as bytecode.
 - Rounds 1–4 are done (their maps in `tasks/archive/std-maps/`); rounds 5
   (GUI) and 6 (proposals) are for the beta (tasks/std-maps.md,
   tasks/roadmap.md).
@@ -815,6 +820,15 @@ build report are done (internals/specs/build-project.md).
   not use upvalues (it requires its modules). Values are copied in C by
   the thread that owns both states at that moment; a thread's state cannot
   handle signals (@std.signal checks `registry["luna.thread"]`).
+- @std.sandbox: a box stops a call by raising `registry["luna.cancel"]` of its own state, the value
+  luna's `pcall`, `xpcall` and `coroutine.resume` let through (as an `async.thread`'s cancellation), so
+  Lua code in the box cannot keep a limit; the hook raises it again at every tick until the call ends.
+  The person's code runs with its own globals table (`E` in `internal/boot.lua`), never the state's real
+  ones, which @std's modules keep using (they need `debug`, `string.dump`, the real `require`): a new
+  function in the box's globals is a copy or a wrapper made there. @std.async's loop asks
+  `registry["luna.yield"].bound` (set by the box) before it sleeps, which is how waits inside a call
+  see the limits, the interrupt and the program's signal handlers (the box runs them itself: the
+  program's hook cannot run while the program sits in a call).
 - A native module that keeps process-wide state (a table built once, a
   registry) must be safe with `async.thread`: `pthread_once`, a mutex.
   Signal handlers run only on the program's main thread (threads start

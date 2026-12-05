@@ -10,15 +10,19 @@
 -- `io` libraries when the box may have them, and `require` for the @std modules the box is given. There is
 -- never `debug`, `string.dump`, `os.exit` or a way to load bytecode. The modules of @std that a box
 -- requires are real: a box that may require `@std.fs` can write files. Give a box only the modules it
--- needs.
+-- needs. In a program built with `luna build`, a module a box requires from a string is there only if the
+-- program requires it by name too, because the build finds modules by reading the program's code.
 --
 -- # Examples
 --
 -- ```lua
 -- local sandbox = require("@std.sandbox")
--- local box = sandbox.new({ timeout = 2, memory = 64 * 1024 * 1024 })
+-- local box = sandbox.new({ instructions = 1000000, memory = 64 * 1024 * 1024 })
 -- box:run("return 1 + 2") --> 3
 -- local ok, message, code = box:run("while true do end")
+-- ok --> nil
+-- code --> "instructions"
+-- box:run("return 'the box is usable still'") --> "the box is usable still"
 -- box:close()
 -- ```
 --
@@ -113,14 +117,6 @@ local function wants_files(opts)
   end
   return false
 end
-
----What the native core gives for a box (internal).
----@class std.sandbox.Handle
----@field call fun(self: std.sandbox.Handle, op: string, ...: any): ...
----@field wait_call fun(self: std.sandbox.Handle, op: string, ...: any): ...
----@field memory fun(self: std.sandbox.Handle): number
----@field interrupt fun(self: std.sandbox.Handle)
----@field close fun(self: std.sandbox.Handle)
 
 ---A box: a Lua state of its own that runs code under limits.
 ---@class std.sandbox.Box
@@ -289,6 +285,7 @@ end
 ---
 ---```lua no-run
 ---local signal = require("@std.signal")
+---# local box ---@type std.sandbox.Box
 ---signal.on("INT", function() box:interrupt() end)
 ---local ok, message, code = box:run("while true do end") --> nil, ..., "interrupted"
 ---```
@@ -357,6 +354,7 @@ end
 ---# Examples
 ---
 ---```lua no-run
+---# local box ---@type std.sandbox.Box
 ---local ok, message, code = box:wait_readable(0, 0.1) -- standard input
 ---```
 ---@param fd integer the descriptor of a socket or a pipe

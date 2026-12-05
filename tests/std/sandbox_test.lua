@@ -4,6 +4,9 @@ local int64 = require("@std.int64")
 local sandbox = require("@std.sandbox")
 local test = require("@std.test")
 
+-- The boxes below require these from strings, which `luna build` cannot see: the program holds them too.
+local _ = { require("@std.async"), require("@std.json"), require("@std.template"), require("@std.text") }
+
 test.describe("run", function()
   test("returns the results of the chunk", function()
     local box = sandbox.new()

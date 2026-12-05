@@ -1,6 +1,6 @@
 # Spec: `@std.sandbox`
 
-Status: **draft** (2026-12-04). Roadmap: item 6.1 of `tasks/roadmap.md` (the REPL runs on it), and
+Status: **implemented** (R1 to R5 of tasks/repl/todo.md, 2026-12-04). Roadmap: item 6.1 of `tasks/roadmap.md` (the REPL runs on it), and
 6.3 (Symbiosis: a sandbox per bridge client, tasks/symbiosis.md).
 
 ## Objective
@@ -53,6 +53,8 @@ box:close()
 | `box:set(name, value)` / `box:get(name)` | A global of the box, copied in or out |
 | `box:interrupt()` | Stops the running call at its next instruction with the code `"interrupted"`. Safe to call from a signal handler of @std.signal and from another task |
 | `box:memory()` | Bytes the box's state holds |
+| `box:pump(timeout?)` | Runs the box's tasks that are ready; with a timeout it also waits for the others, until none is alive or the time passes. Returns how many are alive |
+| `box:wait_readable(fd, timeout?)` | Runs the box's tasks until `fd` can be read: `true`, or `nil, message, "timeout"` |
 | `box:close()` | Frees the state. Later calls raise. Boxes are also closed when collected |
 
 **Values crossing.** Values cross the boundary as @std.async's threads copy them, through the same C
@@ -74,7 +76,8 @@ code:
 | `timeout` | The call went over `timeout` |
 | `interrupted` | `box:interrupt()` stopped the call |
 | `invalid` | A value could not cross |
-| `closed` | The box was closed |
+| `closed` | The box was closed (a `std.sandbox.Function` of a closed box answers it) |
+| `busy` | A call was started while another of the same box was running (from a signal handler) |
 
 A box's `error()` with a table value comes out as that table, copied, when it can cross. Otherwise it
 comes out as its `tostring`.
@@ -137,3 +140,54 @@ tests/std/sandbox_test.lua     every function, every error code, the limits, esc
 1. A separate `lua_State`, not `setfenv` on one state (2026-12-04). Only a separate state gives a
    memory limit, a hook that cannot be removed, and metatables of strings the box cannot change for the
    program. It costs about 50 KB and 0.3 ms per box.
+
+2. **A closed box raises, its Functions answer `closed`** (2026-12-04). `box:run` and the other methods of a
+   closed box are programming errors and raise; a `std.sandbox.Function` that outlives its box cannot know,
+   so calling it returns `nil, message, "closed"`.
+3. **A code `busy`** (2026-12-04) for a call started while the box runs one: the only code that runs during
+   a call is a handler of @std.signal (the call blocks the program's thread), and it may not call the box
+   except `box:interrupt()`.
+4. **The person's code has globals of its own** (2026-12-04). `internal/boot.lua` builds a table `E` (the base
+   functions, copies of `string`, `table`, `math` and `coroutine`, `require`, `package`, `load*`,
+   `getfenv`, `setfenv`, `os` and `io` when allowed) and every chunk runs with it as its environment. The
+   state's real globals stay for @std's modules, which need `debug`, `string.dump` and the real
+   `require`. `string`'s metatable points to the copy without `dump`. `getfenv` never returns the real globals
+   (it returns `E`) and `setfenv` refuses a function that is not the person's. `loadfile` and `dofile` do not
+   exist; `os` has no `exit` and `execute`, `io` no `popen`. Bytecode is refused by `load`, `loadstring`,
+   `run` and `load` (`syntax`).
+5. **`os` and `io` default** (2026-12-04): present when `path` is true, when `std` is not given, or when it
+   lists `fs`; absent otherwise. `os` can always be forced.
+6. **How a limit stops a call** (2026-12-04). The hook (every 1000 instructions), the allocator and
+   `box:interrupt()` set a reason and raise the registry's `luna.cancel` of the box, which luna's `pcall`,
+   `xpcall` and `coroutine.resume` rethrow. The reason stays set, so every later tick raises again until the
+   call ends (a C function that swallows the error cannot keep it). The allocator refuses growth past `memory`
+   (the state's own bytes, about 130 KB at the start, count) and then allows 64 KiB more for error handling;
+   a call during which it refused ends with `memory` even if Lua code caught the "not enough memory", and
+   the state is collected afterwards.
+7. **Waits inside a call** (2026-12-04). @std.async's `step` asks `registry["luna.yield"].bound` before
+   it sleeps; the box sets it to a function that applies the limits and returns 0.05, the longest a wait
+   may last. So a timeout, an instruction limit or an interrupt reaches a task that sleeps. Tasks the host
+   stopped this way are not reported as failed tasks.
+8. **Signal handlers during a call** (2026-12-04). The program's own hook cannot run while its thread sits in a
+   call, so the box's hook looks at `registry["luna.signal_pending"]` and runs `@std.signal.native.dispatch`
+   in the calling state; errors of the handlers are dropped. This is how `signal.on("INT", function()
+   box:interrupt() end)` works. `interrupt` itself is an atomic flag, safe from any thread; it is cleared when
+   a call starts, so it only stops a call that is running. From a task it is callable, but a call blocks
+   the program's thread, so a task can only run it before or after a call.
+9. **`pump` and `wait_readable`** (2026-12-04) run as calls whose time limit is not counted (waiting for a
+   key must not time out), with the instruction and memory limits and `interrupt`. `pump(timeout)` runs the
+   ready tasks and, for `timeout > 0`, waits for the others in slices of 20 ms until none is alive; it
+   returns the number alive (0 if @std.async was never loaded in the box). Tasks left by a call otherwise
+   resume at the box's next wait.
+10. **Values** (2026-12-04): int64 crosses by value; a function of the box going out becomes a
+    `std.sandbox.Function` (a userdata with `__call`, keeping its box alive; its number in a registry table
+    of the box is released after it is collected, at the next call); a Function going back into its own box
+    is the function again, into another box it is `invalid`. The copier is `src/std/async/copy.h`, extended
+    by `LUNA_COPY_OTHER`.
+11. **Modules in built programs** (2026-12-04): the build finds modules by the program's literal
+    `require`s, so a module that a box requires from a string is in a binary only if the program requires
+    it by name too. `@std.async` (needed by `pump`) and `@std.int64` are linked by `@std.sandbox` itself.
+12. **`name`** (2026-12-04): an option for the chunk name of `run` (default `=sandbox`); `load` takes its own.
+13. **Results and failures share the `nil, message, code` shape** (2026-12-04): a chunk that itself returns
+    `nil, "x", "runtime"` cannot be told from a failure, as with every function of @std; use the code
+    in the third value only after a first `nil`.

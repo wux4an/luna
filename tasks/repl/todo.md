@@ -8,7 +8,7 @@
   - Verify: each limit with and without pcall in the box; the program keeps working; the box stays usable
 - [x] **R4: async in a box** — tasks resume on the next call; `box:pump`, `box:wait_readable`
   - Verify: a task started in one call finishes in a pump; wait_readable on a pipe
-- [ ] **R5: sandbox docs** — annotations, examples (doctests), `luna doc @std --coverage` 100 %, binaries.sh, std.h/std.c, AGENTS.md
+- [x] **R5: sandbox docs** — annotations, examples (doctests), `luna doc @std --coverage` 100 %, binaries.sh, std.h/std.c, AGENTS.md
   - Verify: luna doc @std --check; tests/std/binaries.sh sandbox
 - [ ] **R6: `luna -e` and `luna -`** — main.c before the app, runtime like run <file>, project paths, E13xx
   - Verify: tests/repl/e2e (output, arg, exit codes, chunk names, project modules, start time)
