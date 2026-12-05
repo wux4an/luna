@@ -1,0 +1,50 @@
+-- luna bridge serve --dev: luna-side modules reload when they change, and calls are logged.
+local fs = require("@std.fs")
+local test = require("@std.test")
+local bridge = require("lib.bridge")
+
+test("--dev reloads a luna-side module that changed, and logs every call", function()
+  bridge.with({ ["bridge/answer.lua"] = "return { get = function() return 'one' end }\n" }, function(p)
+    p:serve({ "--dev" })
+    local client = p:engine_start([[
+      local luna = require("luna")
+      luna.config{ server = "attach" }
+      print(luna.call("answer.get"))
+      io.open("step1", "w"):close()
+      while not io.open("step2", "r") do end
+      print(luna.call("answer.get"))
+      luna.close()
+    ]], "dev.lua")
+    bridge.wait(function() return fs.exists(p.root .. "/step1") end, "the first call")
+    local before = fs.read(p:dir() .. "/gen")
+    assert(fs.write(p.root .. "/bridge/answer.lua", "return { get = function() return 'two' end }\n"))
+    bridge.wait(function() return fs.read(p:dir() .. "/gen") ~= before end, "the host to see the change")
+    assert(fs.write(p.root .. "/step2", ""))
+    local result = assert(client:wait(30))
+    test.eq(result.stdout, "one\ntwo\n", result.stderr)
+    local log = fs.read(p:dir() .. "/log")
+    test.ok(log:find("call answer.get", 1, true), log)
+    test.ok(log:find("reloaded", 1, true), log)
+  end)
+end)
+
+test("without --dev a module is not reloaded and calls are not logged", function()
+  bridge.with({ ["bridge/answer.lua"] = "return { get = function() return 'one' end }\n" }, function(p)
+    p:serve()
+    local client = p:engine_start([[
+      local luna = require("luna")
+      luna.config{ server = "attach" }
+      print(luna.call("answer.get"))
+      io.open("step1", "w"):close()
+      while not io.open("step2", "r") do end
+      print(luna.call("answer.get"))
+      luna.close()
+    ]], "nodev.lua")
+    bridge.wait(function() return fs.exists(p.root .. "/step1") end, "the first call")
+    assert(fs.write(p.root .. "/bridge/answer.lua", "return { get = function() return 'two' end }\n"))
+    assert(fs.write(p.root .. "/step2", ""))
+    local result = assert(client:wait(30))
+    test.eq(result.stdout, "one\none\n", result.stderr)
+    test.eq(fs.read(p:dir() .. "/log"):find("call answer", 1, true), nil)
+  end)
+end)

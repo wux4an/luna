@@ -1,0 +1,78 @@
+-- luna bridge init and add (internals/specs/luna-bridge.md): generic, no engine in luna.
+local fs = require("@std.fs")
+local process = require("@std.process")
+local test = require("@std.test")
+local toml = require("@std.toml")
+local bridge = require("lib.bridge")
+
+local function luna(project_or_dir, args)
+  local cmd = { bridge.LUNA }
+  for _, arg in ipairs(args) do cmd[#cmd + 1] = arg end
+  return assert(process.run(cmd, {
+    cwd = project_or_dir, env = { LUNA_CACHE_DIR = os.getenv("LUNA_CACHE_DIR") or false, LUNA_LANG = "en" }, clear_env = true,
+  }))
+end
+
+test.describe("luna bridge init", function()
+  test("writes the SDK, [bridge] and the modules directory", function()
+    local dir = assert(fs.realpath(assert(fs.temp_dir())))
+    local result = luna(dir, { "bridge", "init" })
+    test.eq(result.code, 0, result.stderr)
+    for _, name in ipairs({ "luna/init.lua", "Luna.toml" }) do test.ok(fs.is_file(dir .. "/" .. name), name) end
+    test.eq(fs.exists(dir .. "/luna/adapter.lua"), false)
+    test.eq(fs.exists(dir .. "/luna/engine.lua"), false)
+    test.ok(fs.is_dir(dir .. "/bridge"))
+    local project = assert(toml.decode(assert(fs.read(dir .. "/Luna.toml"))))
+    test.eq(project.bridge, { modules = "bridge" })
+    test.ok(fs.read(dir .. "/luna/init.lua"):find('local ROOT = "' .. dir .. '"', 1, true))
+    -- nothing is overwritten
+    assert(fs.write(dir .. "/luna/init.lua", "mine"))
+    local again = luna(dir, { "bridge", "init" })
+    test.eq(again.code, 0, again.stderr)
+    test.eq(fs.read(dir .. "/luna/init.lua"), "mine")
+    test.ok(again.stdout:find("kept luna/init.lua as is", 1, true), again.stdout)
+    fs.remove(dir, { recursive = true })
+  end)
+
+  test("adds [bridge] to a Luna.toml that has none, and a directory argument", function()
+    local dir = assert(fs.realpath(assert(fs.temp_dir())))
+    assert(fs.write(dir .. "/game/Luna.toml", '[package]\nname = "game"\nversion = "1.0.0"\n', { parents = true }))
+    local result = luna(dir, { "bridge", "init", "game" })
+    test.eq(result.code, 0, result.stderr)
+    local project = assert(toml.decode(assert(fs.read(dir .. "/game/Luna.toml"))))
+    test.eq(project.package.name, "game")
+    test.eq(project.bridge, { modules = "bridge" })
+    test.ok(fs.is_file(dir .. "/game/luna/init.lua"))
+    fs.remove(dir, { recursive = true })
+  end)
+
+  test("an engine name is not an argument: it is a directory", function()
+    local dir = assert(fs.realpath(assert(fs.temp_dir())))
+    local result = luna(dir, { "bridge", "init", "unity" })
+    test.eq(result.code, 0, result.stderr)
+    test.ok(fs.is_file(dir .. "/unity/luna/init.lua"))
+    local extra = luna(dir, { "bridge", "init", "a", "b" })
+    test.eq(extra.code, 2)
+    fs.remove(dir, { recursive = true })
+  end)
+
+  test("serve outside a project is E1401", function()
+    local dir = assert(fs.realpath(assert(fs.temp_dir())))
+    local result = luna(dir, { "bridge", "serve" })
+    test.eq(result.code, 1)
+    test.ok(result.stderr:find("E1401", 1, true), result.stderr)
+    fs.remove(dir, { recursive = true })
+  end)
+end)
+
+test("bridge add is luna add, in the bridge's project", function()
+  local dir = assert(fs.realpath(assert(fs.temp_dir())))
+  local outside = luna(dir, { "bridge", "add", "github.com/ana/strings" })
+  test.eq(outside.code, 1)
+  test.ok(outside.stderr:find("E1401", 1, true), outside.stderr)
+  assert(luna(dir, { "bridge", "init" }).code == 0)
+  local inside = luna(dir, { "bridge", "add", "--offline", "github.com/ana/strings" })
+  test.eq(inside.code, 1)
+  test.ok(inside.stderr:find("offline", 1, true) or inside.stdout:find("offline", 1, true), inside.stderr)
+  fs.remove(dir, { recursive = true })
+end)
