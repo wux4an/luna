@@ -431,16 +431,23 @@ test.describe("luna repl on a terminal", function()
 
   test("a second Ctrl-C after the first one worked is nothing special", function()
     start(function(s)
+      -- The terminal echoes ^C wherever the cursor is (maybe between `one` and its newline): count the
+      -- interruptions and wait for a fresh prompt instead of fixed rows.
+      local function interrupted(n)
+        s:until_true(function(screen)
+          local _, count = table.concat(screen:all(), "\n"):gsub("interrupted", "")
+          local row, col = screen:cursor()
+          return count == n and col == 2 and screen:row_text(row) == ">"
+        end, ("%d interruption(s) and a prompt"):format(n))
+      end
       s:send("print('one') while true do end\r")
       s:expect_row("one")
       s:send("\3")
-      s:expect_at(4, "^Cinterrupted")
-      s:expect_at(5, "> ")
+      interrupted(1)
       s:send("print('two') while true do end\r")
       s:expect_row("two")
       s:send("\3")
-      s:expect_at(7, "^Cinterrupted")
-      s:expect_at(8, "> ")
+      interrupted(2)
       s:send("1 + 1\r")
       s:expect_row("2")
     end)
