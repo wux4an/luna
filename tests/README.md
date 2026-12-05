@@ -32,6 +32,7 @@ tests/
 ├── doc/              luna doc: the model (snapshots), outputs, doctests,
 │                     translated guides (fixtures/translated)       → suite doc
 ├── repl/             luna -e, luna - and the REPL (spec luna-repl.md)  → suite repl
+├── bridge/           luna bridge: wire, host, SDK, packages, bundle (spec luna-bridge.md)  → suite bridge
 │   └── inline_test.lua  code without a file: output, arg, exit codes, chunk names, modules
 ├── luals/            LuaLS as luna compiles and installs it          → suite luals
 │   ├── luals_test.lua  version, --check, its formatter, no host paths
@@ -84,6 +85,7 @@ and before pushing.
 | `src/cmd/lsp/` | build, lsp |
 | `src/cmd/doc/` | build, doc |
 | `src/cmd/repl/` | build, repl |
+| `src/cmd/bridge/` | build, bridge |
 | `src/cmd/main.c`, `src/cmd/run/run.c`, `src/cmd/inline/` | tools, run, test, build, project, repl |
 | `scripts/xmake/luals.lua` | luals |
 | `tests/<suite>/…` | that suite |

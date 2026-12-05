@@ -5,7 +5,7 @@
 --
 -- Usage: luna task smoke -- [options] [selection...]
 --   selection   a suite (compiler tools run test watch build project deps luals lint fmt lsp
---               doc repl std cross), a suite with items (std:yaml,html  cross:yaml), or
+--               doc repl bridge std cross), a suite with items (std:yaml,html  cross:yaml), or
 --               a profile: quick (every suite but cross; the default) or all
 --   --changed [ref]  the suites affected by the files changed since ref
 --               (default HEAD), staged or not, and new files under tests/
@@ -101,6 +101,7 @@ local SCRIPTS = {
   lsp = { "tests/lsp/run.sh" },
   doc = { "tests/doc/run.sh" },
   repl = { "tests/repl/run.sh" },
+  bridge = { "tests/bridge/run.sh" },
   std = { "tests/std/run.sh", vars = { LUNA_TEST_TARGETS = "linux/amd64" } },
   cross = { "tests/std/binaries.sh", vars = { LUNA_TEST_TARGETS = "linux/arm64 linux/rv64" } },
 }

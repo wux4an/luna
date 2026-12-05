@@ -5,9 +5,9 @@
 local suites = {}
 
 suites.ALL = { "compiler", "tools", "run", "test", "watch", "build", "project", "deps", "luals", "lint", "fmt", "lsp",
-  "doc", "repl", "std", "cross" }
+  "doc", "repl", "bridge", "std", "cross" }
 suites.QUICK = { "compiler", "tools", "run", "test", "watch", "build", "project", "deps", "luals", "lint", "fmt", "lsp",
-  "doc", "repl", "std" }
+  "doc", "repl", "bridge", "std" }
 
 suites.DESCRIPTIONS = {
   compiler = "luna cc / c++: C, C++, assembly, multi-file, cross (tests/compiler/smoke.sh)",
@@ -24,6 +24,7 @@ suites.DESCRIPTIONS = {
   lsp = "luna lsp, driven by an LSP client (tests/lsp/)",
   doc = "luna doc: the model, the outputs, doctests (tests/doc/)",
   repl = "luna -e, luna - and the REPL (tests/repl/)",
+  bridge = "luna bridge: wire, host, SDK, packages, bundle (tests/bridge/)",
   std = "@std modules with luna test, then as linux/amd64 binaries (tests/std/)",
   cross = "@std modules as linux/arm64 and linux/rv64 binaries, under qemu",
 }
@@ -46,6 +47,7 @@ end
 local RULES = {
   { { "docs/*", "tasks/*", "*.md", "LICENSE", ".gitignore", ".luarc.json", ".clangd", "internals/*" }, {} },
   { { "src/std/std.c", "src/std/std.h", "src/std/errors.h", "src/std/int64.h" }, { "std" } },
+  { { "src/std/bridge/*", "tests/std/bridge_test.lua" }, { "std:bridge", "bridge", "luals" } },
   { { "src/std/*/*" }, function(path)
     return { "std:" .. path:sub(#"src/std/" + 1):match("^[^/]*"), "luals" } -- also LuaLS's library
   end },
@@ -61,6 +63,7 @@ local RULES = {
   { { "src/cmd/lsp/*" }, { "build", "lsp" } },
   { { "src/cmd/doc/*" }, { "build", "doc" } },
   { { "src/cmd/repl/*" }, { "build", "repl" } },
+  { { "src/cmd/bridge/*" }, { "build", "bridge" } },
   { { "src/cmd/main.c", "src/cmd/run/run.c", "src/cmd/inline/*" }, { "tools", "run", "test", "build", "project", "repl" } },
   { { "src/cmd/*", "src/cmd/main.c" }, { "tools", "run", "test", "build", "project" } },
   { { "src/project/*" }, { "project" } },
@@ -78,6 +81,7 @@ local RULES = {
   { { "tests/lsp/*" }, { "lsp" } },
   { { "tests/doc/*" }, { "doc" } },
   { { "tests/repl/*" }, { "repl" } },
+  { { "tests/bridge/*" }, { "bridge" } },
 }
 
 ---The suites (and `std:<module>` items) a changed path can affect.

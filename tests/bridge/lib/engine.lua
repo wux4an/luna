@@ -1,0 +1,53 @@
+-- The stand-in engine of the bridge's tests: a plain Lua 5.1 interpreter compiled from deps/lua-5.1.5 with luna's
+-- own compiler, with no luna inside. It runs the SDK as any engine would, so the SDK is tested as a stranger's
+-- code. The binary is cached in the test cache (LUNA_CACHE_DIR), made once and renamed into place.
+local env = require("@std.env")
+local fs = require("@std.fs")
+local process = require("@std.process")
+
+local engine = {}
+
+engine.LUNA = os.getenv("LUNA") or assert(env.executable())
+
+local compiled
+
+---The path of the stand-in engine (compiled on the first call).
+---@return string
+function engine.lua()
+  if compiled then return compiled end
+  local cache = os.getenv("LUNA_CACHE_DIR") or assert(fs.temp_dir())
+  local dir = cache .. "/bridge-engine"
+  local path = dir .. "/lua51"
+  if not fs.is_file(path) then
+    assert(fs.mkdir(dir, { parents = true }))
+    local sources = {}
+    for _, name in ipairs(assert(fs.list("deps/lua-5.1.5/src"))) do
+      if name:match("%.c$") and name ~= "luac.c" and name ~= "print.c" then
+        sources[#sources + 1] = "deps/lua-5.1.5/src/" .. name
+      end
+    end
+    local temp = path .. "." .. tostring(env.pid())
+    local cmd = { engine.LUNA, "cc", "-O1", "-w", "-DLUA_USE_POSIX", "-o", temp }
+    for _, source in ipairs(sources) do cmd[#cmd + 1] = source end
+    local result = assert(process.run(cmd, { timeout = 240 }))
+    assert(result.code == 0, result.stderr)
+    assert(fs.rename(temp, path))
+  end
+  compiled = path
+  return path
+end
+
+---Runs `lua <args>` as an engine would, with a small environment. `opts`: `cwd`, `vars`, `timeout` (seconds, 30).
+---@param args string[]
+---@param opts? table
+---@return table result `code`, `stdout`, `stderr`
+function engine.run(args, opts)
+  opts = opts or {}
+  local cmd = { engine.lua() }
+  for _, arg in ipairs(args) do cmd[#cmd + 1] = arg end
+  local vars = { LUNA_CACHE_DIR = os.getenv("LUNA_CACHE_DIR") }
+  for key, value in pairs(opts.vars or {}) do vars[key] = value end
+  return assert(process.run(cmd, { cwd = opts.cwd, env = vars, clear_env = true, timeout = opts.timeout or 30 }))
+end
+
+return engine
