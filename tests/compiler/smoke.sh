@@ -52,7 +52,9 @@ warn="$(run "$luna" cc -c "$src/hello.c" -o "$out/w.o" 2>&1)"
 if [ -z "$warn" ]; then echo "ok    -c without warnings"; else
     echo "FAIL  -c without warnings:"; echo "$warn" | sed 's/^/      /'; fails=$((fails + 1)); fi
 
-check "assembler (.S, -cc1as)" run "$luna" cc "$src/asm_main.c" "$src/answer.S" -o "$out/asm"
+# (the assembly is the machine's: luna compiles for the architecture it runs on)
+arch="$("$luna" version --verbose 2>/dev/null | sed -n 's/^target: *\([^-]*\)-.*/\1/p')"
+check "assembler (.S, -cc1as)" run "$luna" cc "$src/asm_main.c" "$src/answer_${arch}.S" -o "$out/asm"
 check "assembler: run" run "$out/asm"
 
 ln -s "$luna" "$out/clang++"

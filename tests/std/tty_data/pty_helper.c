@@ -48,7 +48,10 @@ int main(int argc, char **argv) {
         perror("openpty");
         return 2;
     }
+    /* (zeroed: libc fills only the kernel's 19 control characters, and same() compares all of them) */
     struct termios before, after;
+    memset(&before, 0, sizeof before);
+    memset(&after, 0, sizeof after);
     tcgetattr(slave, &before);
     int job_mode = getenv("PTY_JOB") != NULL;
     const char *later = getenv("PTY_AFTER");

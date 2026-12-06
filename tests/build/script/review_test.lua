@@ -204,7 +204,11 @@ test("3: the flags of the allow-list still work", function()
     "-fexceptions", "-fno-exceptions", "-fno-rtti", "-ffunction-sections", "-fdata-sections", "-fstack-protector-strong",
     "-fomit-frame-pointer", "-fno-omit-frame-pointer", "-fno-common", "-Wall", "-Wextra", "-Wno-unused",
     "-Werror=implicit-function-declaration", "-Wframe-larger-than=2048", "-O2", "-g1", "-std=c11", "-DX=1", "-DY",
-    "-UZ", "-msse4.2", "-mno-avx", "-march=native", "-pthread" }
+    "-UZ", "-pthread" }
+  -- (x86's own flags)
+  if require("@std.env").arch == "amd64" then
+    for _, flag in ipairs({ "-msse4.2", "-mno-avx", "-march=native" }) do flags[#flags + 1] = flag end
+  end
   local quoted = {}
   for i, flag in ipairs(flags) do quoted[i] = ("%q"):format(flag) end
   -- -fno-exceptions and -std=c11 are for C: some are only warnings there

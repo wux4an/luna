@@ -143,7 +143,8 @@ build.install(exe, "bin/m")
 ]], archive_project({ ["c/second.c"] = "" }))
   -- the archives are made with luna itself, like gen 0's are made by docker
   for _, step in ipairs({
-    { "cc", "--target=x86_64-unknown-linux-musl", "-c", "lib/answer.c", "-o", "lib/answer.o" },
+    { "cc", "--target=" .. ({ amd64 = "x86_64", arm64 = "aarch64", rv64 = "riscv64" })[require("@std.env").arch]
+    .. "-unknown-linux-musl", "-c", "lib/answer.c", "-o", "lib/answer.o" },
     { "ar", "rcs", "lib/libanswer.a", "lib/answer.o" },
     { "ar", "rcs", "lib/libanswer2.a" },
   }) do

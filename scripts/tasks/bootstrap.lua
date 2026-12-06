@@ -12,7 +12,9 @@ local stamp = require("scripts.lib.stamp")
 
 local root = run.root()
 local compiler = assert(fs.realpath(run.luna()))
-if not fs.is_file("build/gen0.stamp") then run.die("gen 0 is missing: run `luna task gen0` (or xmake)") end
+if not fs.is_file("build/gen0.stamp") and #fs.glob("build/backend/*.stamp") == 0 then
+  run.die("the backend is missing: run `luna task backend`, `luna task gen0` (or xmake)")
+end
 
 local hashes = {}
 for gen = 2, 3 do
