@@ -24,14 +24,18 @@ json`).
 
 ```
 luna graph [entry] [flags]
-  --format tree|dot|json|svg   default tree (terminal); svg and dot are files luna writes
+  --format tree|grouped|dot|json|svg|treemap
+                               default tree (terminal); grouped: the project's modules, then packages and
+                               @std in blocks with who uses them; svg and treemap are images luna draws
+  --layout down|right|radial   for svg (default down: layers top to bottom)
+  --style box|dot              for svg: boxes with a stripe of the kind's colour (default), or a dot and the name
   -o, --output <file>          write there (default: stdout; svg needs -o or a pipe)
   --std                        expand @std: its modules, their internal parts and native cores
   --deps                       the packages tree (Luna.toml → Luna.lock), not modules
   --sizes                      what each module adds to a binary: -t/-O as luna build takes them
   -t, --target os/arch         for --sizes (default the host)
   -O, --optimize speed|size|debug   for --sizes (default speed)
-  --focus <module>             only what <module> requires and what requires it
+  --focus <module>             only what <module> depends on and what uses it
   --depth N                    cut the tree at N levels
 ```
 
@@ -64,13 +68,22 @@ luna graph [entry] [flags]
 
   JSON has a `version` field.
 
+## The user's choices (2026-12-06)
+
+From the previews (luna graph previews artifact): the terminal tree with branches is the default and the
+grouped view is selectable (`--format grouped`, "quite useful"); every SVG layout is selectable
+(`--layout`), boxes and dot-and-name both (`--style`); sizes as aligned columns of numbers, the treemap
+when asked (`--format treemap`). A module's relations are worded `depends on` and `used by` (never
+"requires"/"required by" in the output: `--focus` prints `used by` above and `depends on` below).
+
 ## The SVG, drawn by luna
 
-- **Layout:** layered (Sugiyama style).
+- **Layout:** layered (Sugiyama style), top to bottom (`down`) or left to right (`right`); `radial` puts the
+  entry in the centre and each layer on a ring.
   - layers by longest path from the entry, with cycles broken at the edge that closes them;
   - order inside a layer by barycentre sweeps;
   - straight or one-bend edges.
-- **Look:** boxes sized to their labels (widths from the font's advance widths, kept in a table). The
+- **Look (`--style box`, the default):** boxes sized to their labels (widths from the font's advance widths, kept in a table). The
   colours and the font are luna doc's site's: its eight greys and one accent, with dark and light from
   `prefers-color-scheme`. Cycles are drawn in the accent.
 - **The file:** self-contained, with no scripts. Every node is a `<g>` with a `<title>`, so hovering
