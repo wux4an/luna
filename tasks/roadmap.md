@@ -45,6 +45,9 @@ in `tasks/`, then TDD.
       person's code on `@std.sandbox` (below); `-e` and `-` run as
       `luna run` does (internals/specs/luna-repl.md, std-sandbox.md,
       tasks/repl/).
+   1b. **Tests that follow the change** (internals/specs/test-selection.md): a change runs only the tests it
+      reaches (a reach map recorded by every run), `luna test` leaves a core free, `xmake` stops building the
+      tour, `quick` and the bootstrap only at the end of a feature. Before the module viewer.
    2. **The module viewer**: how a program's pieces fit, from the same
       `require` scan `luna build` does on bytecode. A tree in the
       terminal (`luna graph`, with @std modules and their native
