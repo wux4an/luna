@@ -67,8 +67,7 @@ Status: **draft** (2026-12-06). read.txt point 6 (6.1–6.4). Release names: the
      `macos-latest` (arm64), `macos-13` (amd64) and `windows-latest` (amd64); rv64 stays under qemu.
    - What a target cannot do yet (a module that needs epoll or fork on Windows) is skipped by name with
      the reason, never silently.
-   - luna itself running on macOS and Windows (a host port) is not part of this: luna is a Linux program
-     that builds for every target. That port comes after the beta.
+   - luna itself running on macOS and Windows (the host port) is phase 5b, part of the beta.
 4. **Alba, the seed (0.1.0).**
    - When phase 1 is green for every target (3b's matrix included), and phases 2 and 3 give working arm64 and rv64 lunas whose
      tests pass under qemu, the pipeline tags `v0.1.0` and publishes the release **Alba**.
@@ -82,9 +81,30 @@ Status: **draft** (2026-12-06). read.txt point 6 (6.1–6.4). Release names: the
    - The bootstrap's fixed point still holds: the generation built by the seed rebuilds itself byte for
      byte.
    - CI runs without docker.
+5b. **The host port: luna runs on macOS and Windows** (the user, 2026-12-06: "the host port too, in the
+   beta").
+   - **The backend for those hosts.** LLVM, Clang and LLD built as static libraries for
+     `aarch64/x86_64-apple-darwin` and `x86_64-windows-gnu`, by luna from LLVM's pinned sources, cross,
+     in CI. The pins are in `scripts/deps.lock`, and the result is cached and stored as a release asset
+     so it is built once per LLVM version. Phase 2's module grows a "from sources" mode for targets
+     Alpine has no packages for.
+   - **The frontend.** luna's C and @std's native cores behind small platform layers:
+     - the event loop: epoll on Linux, kqueue on macOS, IOCP or WSAPoll on Windows;
+     - processes: fork/exec or posix_spawn, and CreateProcess on Windows;
+     - files and paths, terminals (termios, and the Windows console API), signals (and the console's
+       Ctrl-C events);
+     - `luna run`'s finding of its prefix.
+
+     Each module of @std states per OS what works. Anything missing is a documented `unsupported`
+     error, never a crash.
+   - **luna cross-builds these lunas** with phase 3 (`luna build -t macos/arm64` on luna's tree). The
+     CI matrix of 3b runs the quick suites with those lunas on their runners. The tests that need
+     Linux-only things are skipped by name.
+   - **Distribution:** Lucero ships `luna-0.2.0-{linux,macos,windows}-<arch>` archives (`.zip` for
+     Windows).
 6. **Lucero, the first beta (0.2.0).**
    - Luna.toml's version moves to 0.2.0.
-   - The pipeline, now seeded by Alba and without docker, builds every target, runs the tests, tags
+   - The pipeline, now seeded by Alba and without docker, builds every target and every host (5b), runs the tests, tags
      `v0.2.0` and publishes **Lucero** the same way.
    - Later releases follow this path. Their names are, in order, Cénit, …, and Eclipse at 1.0. The
      version's release name is shown by `luna version` (a `name` field in Luna.toml's
