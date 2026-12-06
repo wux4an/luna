@@ -77,7 +77,13 @@ Status: **draft** (2026-12-06). read.txt point 6 (6.1–6.4). Release names: the
 5. **No docker.**
    - gen 0 becomes "download the seed, check its hash, run phase 2 with it". xmake and the luna path
      both do this.
-   - The Dockerfile and `scripts/gen0/build.sh` are removed.
+   - Docker is not removed: it stops being the default and becomes the check (decision, 2026-12-06, the
+     user left it to Claude). The seed path is how xmake, the luna path, CI and releases build luna; docker's
+     gen 0 stays as the one way to build luna from nothing, with no earlier luna. A CI job runs it on a
+     schedule (weekly) and by hand, and checks that the luna it gives builds the same luna as the
+     seed-built one (gen 2 of both byte for byte). Without it, every luna would descend from Alba alone and
+     nothing would prove that Alba itself is what its sources say (the "trusting trust" problem); with it,
+     the from-nothing path keeps the seed honest at the cost of a weekly job.
    - The bootstrap's fixed point still holds: the generation built by the seed rebuilds itself byte for
      byte.
    - CI runs without docker.
