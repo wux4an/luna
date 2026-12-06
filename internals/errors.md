@@ -20,7 +20,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [E12](#e12-e12): 15
 - [E13](#e13-e13): 4
 - [E14](#e14-e14): 4
-- [E15](#e15-e15): 5
+- [E15](#e15-e15): 6
 - [Lints: correctness (deny)](#l1-lints-correctness-deny): 19
 - [Lints: suspicious (warn)](#l2-lints-suspicious-warn): 23
 - [Lints: style (warn)](#l3-lints-style-warn): 11
@@ -2882,16 +2882,31 @@ Run it inside a project (`luna init` makes one), or draw the modules of a file w
 
 ### E1505 graph-write-failed
 
-*the output file of luna graph could not be written*
+*the output file of luna graph could not be written, or is a module of the program*
 
 `-o <file>` writes the graph to a file. The system refused: the directory does not exist or cannot be
-written.
+written. luna also refuses a file that is the entry or any module of the program (found through
+links too), which the graph would overwrite.
 
 ```lua
 -- shell: luna graph -o /proc/nothing/graph.txt
+-- shell: luna graph -o src/main.lua
 ```
 
-Check the path and its permissions.
+Check the path and its permissions, and write the graph somewhere that is not your source.
+
+### E1506 graph-no-lock
+
+*--deps: Luna.toml has dependencies but there is no Luna.lock*
+
+`luna graph --deps` draws the packages pinned in `Luna.lock`. The project declares `[dependencies]` but has
+no lock yet, so there is nothing to show, and luna graph never fetches or resolves anything itself.
+
+```lua
+-- shell: luna graph --deps     (a project with [dependencies] and no Luna.lock)
+```
+
+Run `luna tidy` to resolve and pin the dependencies, then draw them again.
 
 ## L1 Lints: correctness (deny)
 

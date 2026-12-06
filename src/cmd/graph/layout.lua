@@ -1,7 +1,8 @@
 -- `luna graph --format svg`'s layout (internals/specs/luna-graph.md): layered, Sugiyama style.
 --   layers by longest path from the roots, the edges that close a cycle left out;
 --   an order inside each layer by barycentre sweeps;
---   positions across the layer that follow the neighbours, never closer than the boxes allow;
+--   positions across the layer that follow the neighbours, never closer than the boxes allow; a layer wider
+--   than a budget wraps into rows (`down`) or columns (`right`);
 --   `down` (layers top to bottom), `right` (left to right) or `radial` (a ring per layer, the entry in the middle).
 -- Pure and deterministic: the same graph gives the same numbers.
 local layout = {}
@@ -29,6 +30,8 @@ function layout.text_width(text)
 end
 
 local GAP_ACROSS, GAP_ALONG, MARGIN = 20, 52, 24
+-- A layer wider than BUDGET pixels across wraps into rows (down) or columns (right), GAP_ROW apart.
+local BUDGET, GAP_ROW = 1400, 14
 
 ---The size of a node's footprint.
 ---@param label string
@@ -198,13 +201,30 @@ function layout.compute(graph, opts)
       previous_diag, previous_radius = widest, r
     end
   else
+    -- a layer past the budget wraps: its items, in order, are cut into rows
+    local rows = {}
+    for k = 0, depth do
+      rows[k] = {}
+      local current, used = {}, 0
+      for _, id in ipairs(items[k]) do
+        if #current > 0 and used + across(id) > BUDGET then
+          rows[k][#rows[k] + 1] = current
+          current, used = {}, 0
+        end
+        current[#current + 1] = id
+        used = used + across(id) + GAP_ACROSS
+      end
+      if #current > 0 then rows[k][#rows[k] + 1] = current end
+    end
     -- positions across the layers
     local across_pos = {}
     for k = 0, depth do
-      local x = 0
-      for _, id in ipairs(items[k]) do
-        across_pos[id] = x + across(id) / 2
-        x = x + across(id) + GAP_ACROSS
+      for _, row in ipairs(rows[k]) do
+        local x = 0
+        for _, id in ipairs(row) do
+          across_pos[id] = x + across(id) / 2
+          x = x + across(id) + GAP_ACROSS
+        end
       end
     end
     local function separate(list, desired)
@@ -240,29 +260,31 @@ function layout.compute(graph, opts)
           desired[id] = sum / #list
         end
       end
-      separate(items[k], desired)
+      for _, row in ipairs(rows[k]) do separate(row, desired) end
       for _, id in ipairs(items[k]) do across_pos[id] = desired[id] end
     end
     for _ = 1, 8 do
       for k = 1, depth do pull(k, up) end
       for k = depth - 1, 0, -1 do pull(k, down) end
     end
-    -- the layers along the other axis
+    -- the layers (and the rows of a wrapped one) along the other axis
     local along_pos, at = {}, 0
     for k = 0, depth do
-      local thick = 0
-      for _, id in ipairs(items[k]) do
-        if not size[id].dummy then thick = math.max(thick, along(id)) end
+      for r, row in ipairs(rows[k]) do
+        local thick = 0
+        for _, id in ipairs(row) do
+          if not size[id].dummy then thick = math.max(thick, along(id)) end
+        end
+        for _, id in ipairs(row) do along_pos[id] = at + thick / 2 end
+        at = at + thick + (r < #rows[k] and GAP_ROW or GAP_ALONG)
       end
-      along_pos[k] = at + thick / 2
-      at = at + thick + GAP_ALONG
     end
     for k = 0, depth do
       for _, id in ipairs(items[k]) do
         if mode == "right" then
-          centre[id] = { along_pos[k], across_pos[id] }
+          centre[id] = { along_pos[id], across_pos[id] }
         else
-          centre[id] = { across_pos[id], along_pos[k] }
+          centre[id] = { across_pos[id], along_pos[id] }
         end
       end
     end

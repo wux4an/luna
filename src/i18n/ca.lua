@@ -885,4 +885,15 @@ return {
   ["build.summary: message names {name}, which is not a field"] =
   "build.summary: message anomena {name}, que no és un camp",
   ["build.summary is called once"] = "build.summary: una sola crida",
+  ["generated"] = "generat",
+  ["not fetched"] = "no baixat",
+  ["some dependencies are not fetched: luna tidy fetches them"] =
+  "hi ha dependències sense baixar: luna tidy les baixa",
+  ["not in Luna.lock"] = "no és a Luna.lock",
+  ["{path} is a module of the program: -o would overwrite your source"] =
+  "{path} és un mòdul del programa: -o sobreescriuria el teu codi",
+  ["-t and -O are for --sizes (and --format treemap)"] = "-t i -O són per a --sizes (i --format treemap)",
+  ["Luna.toml has [dependencies] but there is no Luna.lock: run luna tidy to resolve and pin them"] =
+  "Luna.toml té [dependencies] però no hi ha Luna.lock: executa luna tidy per resoldre-les i fixar-les",
+  ["a module name may only hold letters, digits, _, . and -"] = "un nom de mòdul només admet lletres, dígits, _, . i -",
 }

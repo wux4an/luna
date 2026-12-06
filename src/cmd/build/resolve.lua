@@ -65,7 +65,8 @@ end
 -- modules it declared ({name = {name, objects, cxx}}), linked when required;
 -- opts (luna test's program, luna.cmd.test.native): `templates` replaces the
 -- search path, `modules` ({name = file}) are modules found there too, and
--- `root` is the root of the chunknames (else the entry's).
+-- `root` is the root of the chunknames (else the entry's); `absent` ({name = true}, luna graph)
+-- names modules that may be missing: they become `{name, absent = true}` with no code.
 -- -> {entry = {path, chunkname, bytecode},
 --     modules = {{name, path, chunkname, bytecode}, ...},  -- DFS, in require order;
 --                                                          -- @std ones have no path
@@ -269,6 +270,11 @@ function resolve.program(entry, generated, natives, opts)
         return true
       end
       tried[#tried + 1] = file
+    end
+    if opts.absent and opts.absent[name] then
+      -- luna graph: a module of a locked package whose tree is not on disk is a node, never fetched
+      program.modules[#program.modules + 1] = { name = name, absent = true }
+      return true
     end
     return nil, where .. t("module not found: {name}", { name = name }) .. "\n  " .. t("searched in:") .. "\n    "
       .. table.concat(tried, "\n    "), "E0301"

@@ -63,16 +63,33 @@ Run it inside a project (`luna init` makes one), or draw the modules of a file w
   {
     code = "E1505",
     name = "graph-write-failed",
-    summary = "the output file of luna graph could not be written",
+    summary = "the output file of luna graph could not be written, or is a module of the program",
     explain = [===[
 `-o <file>` writes the graph to a file. The system refused: the directory does not exist or cannot be
-written.
+written. luna also refuses a file that is the entry or any module of the program (found through
+links too), which the graph would overwrite.
 
 ```lua
 -- shell: luna graph -o /proc/nothing/graph.txt
+-- shell: luna graph -o src/main.lua
 ```
 
-Check the path and its permissions.
+Check the path and its permissions, and write the graph somewhere that is not your source.
+]===],
+  },
+  {
+    code = "E1506",
+    name = "graph-no-lock",
+    summary = "--deps: Luna.toml has dependencies but there is no Luna.lock",
+    explain = [===[
+`luna graph --deps` draws the packages pinned in `Luna.lock`. The project declares `[dependencies]` but has
+no lock yet, so there is nothing to show, and luna graph never fetches or resolves anything itself.
+
+```lua
+-- shell: luna graph --deps     (a project with [dependencies] and no Luna.lock)
+```
+
+Run `luna tidy` to resolve and pin the dependencies, then draw them again.
 ]===],
   },
 }

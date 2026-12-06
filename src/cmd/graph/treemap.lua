@@ -1,5 +1,7 @@
 -- `luna graph --format treemap` (internals/specs/luna-graph.md): the modules as rectangles whose area is
 -- what each adds to a binary, squarified, coloured by kind. Same file rules as the graph's SVG.
+local utf8 = require("@std.utf8")
+local model = require("luna.cmd.graph.model")
 local sizes = require("luna.cmd.graph.sizes")
 local svg = require("luna.cmd.graph.svg")
 local t = require("luna.cmd.lib.i18n")
@@ -83,20 +85,21 @@ function treemap.render(graph, opts)
     local href = opts.href and opts.href(cell.item.id)
     local body = {
       ('<g class="lg-node lg-%s"><title>%s</title>'):format(node.kind, svg.escape(svg.tooltip(node))),
-      ('<rect class="lg-box" x="%s" y="%s" width="%s" height="%s"/>'):format(svg.number(cell.x + 1),
-        svg.number(cell.y + 1), svg.number(math.max(cell.w - 2, 0)), svg.number(math.max(cell.h - 2, 0))),
-      ('<rect class="lg-stripe-%s" x="%s" y="%s" width="%s" height="3"/>'):format(node.kind, svg.number(cell.x + 1),
-        svg.number(cell.y + 1), svg.number(math.max(cell.w - 2, 0))),
+      ('<rect class="lg-box" %s x="%s" y="%s" width="%s" height="%s"/>'):format(svg.attr.box,
+        svg.number(cell.x + 1), svg.number(cell.y + 1), svg.number(math.max(cell.w - 2, 0)),
+        svg.number(math.max(cell.h - 2, 0))),
+      ('<rect class="lg-stripe-%s" %s x="%s" y="%s" width="%s" height="3"/>'):format(node.kind, svg.fill(node.kind),
+        svg.number(cell.x + 1), svg.number(cell.y + 1), svg.number(math.max(cell.w - 2, 0))),
     }
     -- a label only where it fits
-    local label = cell.item.id
+    local label = node.display or model.show(cell.item.id)
     if cell.w > 60 and cell.h > 34 then
-      local chars = math.floor((cell.w - 12) / 7.8)
-      if #label > chars then label = label:sub(1, math.max(chars - 1, 1)) .. "…" end
-      body[#body + 1] = ('<text x="%s" y="%s">%s</text>'):format(svg.number(cell.x + 8), svg.number(cell.y + 22),
-        svg.escape(label))
-      body[#body + 1] = ('<text class="lg-size" x="%s" y="%s">%s</text>'):format(svg.number(cell.x + 8),
-        svg.number(cell.y + 36), svg.escape(sizes.text(node.own)))
+      local chars = math.max(math.floor((cell.w - 12) / 7.8), 1)
+      label = utf8.truncate(label, chars, "…") or label -- on a character boundary, by columns
+      body[#body + 1] = ('<text %s x="%s" y="%s">%s</text>'):format(svg.text_attr(node.kind), svg.number(cell.x + 8),
+        svg.number(cell.y + 22), svg.escape(label))
+      body[#body + 1] = ('<text class="lg-size" %s x="%s" y="%s">%s</text>'):format(svg.attr.size,
+        svg.number(cell.x + 8), svg.number(cell.y + 36), svg.escape(sizes.text(node.own)))
     end
     body[#body + 1] = "</g>"
     local text = table.concat(body)

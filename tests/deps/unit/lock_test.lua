@@ -114,8 +114,13 @@ test("a tampered lock: a version with a space or a control character is refused,
       local _, _, code = lock.decode((good:gsub('version = "v3.1.3"', bad, 1)))
       test.eq(code, "E1203", bad)
     end
-    local _, _, code = lock.decode((good:gsub('modules = %["inspect"%]', 'modules = ["a/b"]', 1)))
+    local _, message, code = lock.decode((good:gsub('modules = %["inspect"%]', 'modules = ["a/b"]', 1)))
     test.eq(code, "E1203")
+    -- a name with a bad character says the rule, not that the list is not strings
+    test.ok(message:find("letters, digits", 1, true) and not message:find("array of strings", 1, true), message)
+    test.ok(message:find("a/b", 1, true), message)
+    local _, wrong = lock.decode((good:gsub('modules = %["inspect"%]', "modules = 4", 1)))
+    test.ok(wrong:find("array of strings", 1, true), wrong)
   end)
 
 test("a graph becomes a lock", function()

@@ -12,9 +12,43 @@
 -- }
 -- node = { id, kind = "lua"|"std"|"native"|"dependency", path?, package?, version?, generated?, native?,
 --          own?, saves?, cut? }   (own and saves are bytes, set by luna.cmd.graph.sizes)
+local utf8 = require("@std.utf8")
+
 local model = {}
 
 model.VERSION = 1
+
+---A name as it is shown (terminal, DOT, SVG, the doc page): invalid UTF-8 becomes U+FFFD, and control
+---characters (C0, DEL, C1) and the bidirectional overrides become visible escapes (`\x1b`, `\u{202e}`).
+---@param text string
+---@return string
+function model.show(text)
+  text = utf8.sanitize(text)
+  text = text:gsub("[%z\1-\31\127]", function(c) return ("\\x%02x"):format(c:byte()) end)
+  text = text:gsub("\194([\128-\159])", function(c) return ("\\x%02x"):format(c:byte()) end)
+  text = text:gsub("\226\128([\170-\174])", function(c) return ("\\u{%x}"):format(0x2000 + c:byte() - 128) end)
+  text = text:gsub("\226\129([\166-\169])", function(c) return ("\\u{%x}"):format(0x2040 + c:byte() - 128) end)
+  return text
+end
+
+---A name with its exact content for JSON, which must be valid UTF-8: each invalid byte is written `\xNN`.
+---@param text string
+---@return string
+function model.exact(text)
+  if utf8.valid(text) then return text end
+  local out, at = {}, 1
+  while at <= #text do
+    local length, bad = utf8.len(text, at)
+    if length then
+      out[#out + 1] = text:sub(at)
+      break
+    end
+    out[#out + 1] = text:sub(at, bad - 1)
+    out[#out + 1] = ("\\x%02x"):format(text:byte(bad))
+    at = bad + 1
+  end
+  return table.concat(out)
+end
 
 local function is_std(id)
   return id:sub(1, 5) == "@std."
@@ -87,8 +121,38 @@ local function mark_natives(graph)
   end
   for _, id in ipairs(graph.order) do
     local module = model.std_module(id)
-    if module and native[module] then graph.nodes[id].native = true end
+    if module and native[module] then
+      graph.nodes[id].native = true
+      graph.nodes[id].kind = "native"
+    end
   end
+end
+
+---The package each module of a lock belongs to. A module in two packages belongs to the first by name,
+---whatever the order of the table.
+---@param lock? {packages: table<string, table>}
+---@return table<string, table> by module name
+function model.package_of(lock)
+  local out = {}
+  if not lock then return out end
+  local names = {}
+  for name in pairs(lock.packages) do names[#names + 1] = name end
+  table.sort(names)
+  for _, name in ipairs(names) do
+    for _, module in ipairs(lock.packages[name].modules or {}) do
+      if not out[module] then out[module] = lock.packages[name] end
+    end
+  end
+  return out
+end
+
+---The modules of a lock, as a set: what the program may require from packages whose trees are not on disk.
+---@param lock? {packages: table<string, table>}
+---@return table<string, true>
+function model.lock_modules(lock)
+  local out = {}
+  for module in pairs(model.package_of(lock)) do out[module] = true end
+  return out
 end
 
 ---The graph of a program.
@@ -105,19 +169,23 @@ function model.build(program, opts)
     order = {},
     edges = {},
     cycles = {},
-    warnings = program.warnings or {},
+    warnings = {},
   }
+  for i, warning in ipairs(program.warnings or {}) do graph.warnings[i] = model.show(warning) end
   local modules = {}
   for _, module in ipairs(program.modules) do modules[module.name] = module end
   local build_natives = {}
   for _, native in ipairs(program.build_natives or {}) do build_natives[native.name] = native end
-  local package_of = {}
-  if opts.lock then
-    for _, package in pairs(opts.lock.packages) do
-      for _, name in ipairs(package.modules) do package_of[name] = package end
-    end
-  end
-  graph.nodes[entry] = { id = entry, kind = "lua", path = program.entry.chunkname:sub(2), entry = true }
+  local package_of = model.package_of(opts.lock)
+  local shown = {}
+  graph.nodes[entry] = {
+    id = entry,
+    kind = "lua",
+    path = program.entry.chunkname:sub(2),
+    entry = true,
+    display = model.show(entry),
+  }
+  shown[graph.nodes[entry].display] = true
   graph.order[1] = entry
 
   local function add_node(id)
@@ -128,8 +196,11 @@ function model.build(program, opts)
       node.path = not is_std(id) and module.chunkname and module.chunkname:sub(2) or nil
       if is_std(id) then
         node.kind = "std"
-      elseif module.path and module.path:find(".luna/deps/", 1, true) then
+      elseif module.absent or (module.chunkname and module.chunkname:sub(2, 12) == ".luna/deps/") then
+        -- a module under the project's own .luna/deps (chunknames are relative to the root), or one the lock
+        -- gives to a package whose tree is not on disk
         node.kind = "dependency"
+        node.missing = module.absent or nil
         local package = package_of[id]
         if package then node.package, node.version = package.name, package.version end
       else
@@ -144,6 +215,15 @@ function model.build(program, opts)
     else
       node.kind = "lua"
     end
+    -- the name as it is shown: clean, and one per node
+    local display = model.show(id)
+    local taken, n = display, 1
+    while shown[taken] do
+      n = n + 1
+      taken = ("%s (%d)"):format(display, n)
+    end
+    shown[taken] = true
+    node.display = taken
     graph.nodes[id] = node
     graph.order[#graph.order + 1] = id
   end
@@ -238,46 +318,68 @@ function model.collapse(graph)
       if best then out.nodes[best].own = (out.nodes[best].own or 0) + node.own end
     end
   end
+  -- what removing a module saves is counted on the graph that is shown
+  if graph.total then require("luna.cmd.graph.sizes").resave(out) end
   return out
 end
 
--- The tree of first requires: the depth of each node when each is placed under the first module
--- that required it (what the terminal tree shows). -> depth by id
-local function tree_depths(graph)
-  local uses = model.adjacency(graph)
-  local depth = {}
-  local has_in = {}
-  for _, edge in ipairs(graph.edges) do has_in[edge.to] = true end
-  local function walk(id, level)
-    depth[id] = level
-    for _, to in ipairs(uses[id]) do
-      if depth[to] == nil then walk(to, level + 1) end
+-- Breadth first distances along `next_of` from `starts`: id -> number of requires on the shortest path.
+local function distances(starts, next_of)
+  local dist, queue, head = {}, {}, 1
+  for _, id in ipairs(starts) do
+    if dist[id] == nil then
+      dist[id] = 0
+      queue[#queue + 1] = id
     end
   end
-  for _, id in ipairs(graph.order) do
-    if not has_in[id] and depth[id] == nil then walk(id, 0) end
+  while head <= #queue do
+    local id = queue[head]
+    head = head + 1
+    for _, to in ipairs(next_of[id]) do
+      if dist[to] == nil then
+        dist[to] = dist[id] + 1
+        queue[#queue + 1] = to
+      end
+    end
   end
-  for _, id in ipairs(graph.order) do
-    if depth[id] == nil then walk(id, 0) end
-  end
-  return depth
+  return dist
 end
 
----`--depth N`: the nodes at most N levels down the tree of first requires. A node that lost what it
----requires is marked `cut`.
+---`--depth N`: the nodes at most N requires away from the start by their shortest path (never the path the
+---tree happens to show them under): the entry's own requires stay at 1. After `--focus` the start is the
+---focused module and the count goes both ways, down through what it depends on (`cut` marks a node that lost
+---what it depends on) and up through what uses it (`cut_up` marks one that lost its users).
 ---@param graph table
 ---@param limit integer
 ---@return table graph
 function model.depth(graph, limit)
-  local depth = tree_depths(graph)
+  local uses, users = model.adjacency(graph)
+  local down, up
+  if graph.focus then
+    down, up = distances({ graph.focus }, uses), distances({ graph.focus }, users)
+  else
+    local has_in, starts = {}, {}
+    for _, edge in ipairs(graph.edges) do has_in[edge.to] = true end
+    for _, id in ipairs(graph.order) do
+      if not has_in[id] then starts[#starts + 1] = id end
+    end
+    down = distances(starts, uses)
+    for _, id in ipairs(graph.order) do -- what only a cycle leads to
+      if down[id] == nil then
+        for other, d in pairs(distances({ id }, uses)) do down[other] = down[other] or d end
+      end
+    end
+  end
   local keep = {}
   for _, id in ipairs(graph.order) do
-    if depth[id] <= limit then keep[id] = true end
+    if (down[id] and down[id] <= limit) or (up and up[id] and up[id] <= limit) then keep[id] = true end
   end
   local out = restrict(graph, keep)
   for _, edge in ipairs(graph.edges) do
-    if keep[edge.from] and not keep[edge.to] then out.nodes[edge.from].cut = true end
+    if keep[edge.from] and not keep[edge.to] and down[edge.from] then out.nodes[edge.from].cut = true end
+    if up and keep[edge.to] and not keep[edge.from] and up[edge.to] then out.nodes[edge.to].cut_up = true end
   end
+  out.focus = graph.focus
   return out
 end
 

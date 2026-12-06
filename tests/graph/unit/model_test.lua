@@ -101,11 +101,10 @@ end)
 
 test("--depth cuts the tree of first requires and marks what lost its children", function()
   local graph = graph_of("plain/src/main.lua")
-  -- util and tablex are first met under greet, two levels down
+  -- util and tablex are first met under greet, but main requires them too: one level down
   local cut = model.depth(graph, 1)
-  test.eq(cut.order, { "src/main.lua", "greet", "@std.int64" })
-  test.ok(cut.nodes.greet.cut)
-  test.ok(not cut.nodes["@std.int64"].cut)
+  test.eq(cut.order, graph.order)
+  test.ok(not cut.nodes.greet.cut)
   local one = model.depth(graph, 0)
   test.eq(one.order, { "src/main.lua" })
   test.ok(one.nodes["src/main.lua"].cut)
@@ -158,4 +157,107 @@ test("a dependency's module carries its package", function()
   test.eq(graph.nodes.dep.kind, "dependency")
   test.eq(graph.nodes.dep.package, "github.com/x/y")
   test.eq(graph.nodes.dep.version, "v1.2.0")
+end)
+
+-- main requires a and b, a requires b: b is one level down from main by its shortest path
+local function diamond()
+  fs.write(TMP .. "/dia/main.lua", 'require("a")\nrequire("b")\n', { parents = true })
+  fs.write(TMP .. "/dia/a.lua", 'require("b")\nrequire("c")\n')
+  fs.write(TMP .. "/dia/b.lua", "return 1\n")
+  fs.write(TMP .. "/dia/c.lua", 'require("d")\n')
+  fs.write(TMP .. "/dia/d.lua", "return 1\n")
+  return graph_of("dia/main.lua")
+end
+
+test("--depth counts the shortest path from the entry: a module the entry requires itself stays", function()
+  local cut = model.depth(diamond(), 1)
+  test.eq(cut.order, { "main.lua", "a", "b" })
+  test.eq(model.depth(diamond(), 2).order, { "main.lua", "a", "b", "c" })
+  test.eq(model.depth(diamond(), 3).order, { "main.lua", "a", "b", "c", "d" })
+end)
+
+test("a node that lost children is marked cut, and one that lost nothing is not", function()
+  local cut = model.depth(diamond(), 1)
+  test.ok(cut.nodes.a.cut, "a lost c")
+  test.ok(not cut.nodes.b.cut)
+  test.ok(not model.depth(diamond(), 3).nodes.d.cut)
+end)
+
+test("--focus is applied before --depth: the depth counts from the focused module, both ways", function()
+  local graph = diamond()
+  local focused = model.depth(model.focus(graph, "a"), 1)
+  test.eq(focused.order, { "main.lua", "a", "b", "c" })
+  test.ok(focused.nodes.c.cut, "c lost d below it")
+  local up = model.depth(model.focus(graph, "d"), 1)
+  test.eq(up.order, { "c", "d" })
+  test.ok(up.nodes.c.cut_up, "c lost what uses it above")
+  test.ok(not up.nodes.c.cut)
+end)
+
+test("names are shown without control characters or invalid UTF-8", function()
+  test.eq(model.show("a\27[31mb\127"), "a\\x1b[31mb\\x7f")
+  test.eq(model.show("a\255b"), "a\239\191\189b")
+  test.eq(model.show("x\194\133y"), "x\\x85y")
+  test.eq(model.show("é日本"), "é日本")
+  test.eq(model.show("a\226\128\174b"), "a\\u{202e}b")
+  test.eq(model.exact("a\255b"), "a\\xffb")
+  test.eq(model.exact("ok"), "ok")
+end)
+
+test("a node has a display name that is unique and clean", function()
+  fs.write(TMP .. "/ctl/main.lua", 'require("a\\27b")\nrequire("a\\1b")\n', { parents = true })
+  fs.write(TMP .. "/ctl/a\27b.lua", "return 1\n")
+  fs.write(TMP .. "/ctl/a\1b.lua", "return 1\n")
+  local graph = graph_of("ctl/main.lua")
+  test.eq(graph.nodes["a\27b"].display, "a\\x1bb")
+  test.ok(graph.nodes["a\1b"].display ~= graph.nodes["a\27b"].display)
+  for _, id in ipairs(graph.order) do test.ok(not graph.nodes[id].display:find("[%c]"), id) end
+end)
+
+test("an @std module with a native core is kind native, and so are its parts", function()
+  fs.write(TMP .. "/j.lua", 'require("@std.json")\nrequire("@std.tablex")\n')
+  local graph = graph_of("j.lua")
+  test.eq(graph.nodes["@std.json"].kind, "native")
+  test.eq(graph.nodes["@std.json.native"].kind, "native")
+  test.eq(graph.nodes["@std.tablex"].kind, "std")
+  test.eq(model.collapse(graph).nodes["@std.json"].kind, "native")
+end)
+
+test("a dependency's module is found by its place under the project's .luna/deps, not by a name in the path", function()
+  fs.write(TMP .. "/dir.luna/deps/x.lua", "return 1\n", { parents = true })
+  fs.write(TMP .. "/dir.luna/main.lua", 'require("x")\n')
+  local program = assert(resolve.program(TMP .. "/dir.luna/main.lua", nil, nil, {
+    modules = { x = TMP .. "/dir.luna/deps/x.lua" } }))
+  test.eq(model.build(program).nodes.x.kind, "lua")
+end)
+
+test("modules the lock says belong to a package that is not fetched are nodes marked missing", function()
+  fs.write(TMP .. "/miss/main.lua", 'require("gone")\nrequire("util")\n', { parents = true })
+  fs.write(TMP .. "/miss/util.lua", "return 1\n")
+  local lock = {
+    packages = {
+      ["github.com/x/y"] = {
+        name = "github.com/x/y",
+        version = "v1.0.0",
+        modules = { "gone" },
+        requires = {},
+      },
+    },
+  }
+  local program = assert(resolve.program(TMP .. "/miss/main.lua", nil, nil, { absent = { gone = true } }))
+  local graph = model.build(program, { lock = lock })
+  test.eq(graph.nodes.gone.kind, "dependency")
+  test.ok(graph.nodes.gone.missing)
+  test.eq(graph.nodes.gone.package, "github.com/x/y")
+  test.ok(not graph.nodes.util.missing)
+end)
+
+test("a module in two packages belongs to the first by name, whatever the table's order", function()
+  local lock = {
+    packages = {
+      ["github.com/z/z"] = { name = "github.com/z/z", version = "v1", modules = { "m" }, requires = {} },
+      ["github.com/a/a"] = { name = "github.com/a/a", version = "v1", modules = { "m" }, requires = {} },
+    },
+  }
+  test.eq(model.package_of(lock).m.name, "github.com/a/a")
 end)

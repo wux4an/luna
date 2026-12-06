@@ -22,37 +22,53 @@ local function width_of()
   return tonumber(os.getenv("COLUMNS") or "") or 80
 end
 
--- The packages tree (`--deps`): lines.
-local function package_lines(project, lock, opts)
-  local view = model.packages(lock, (function()
-    local names = {}
-    for name in pairs(project.dependencies or {}) do names[#names + 1] = name end
-    return names
-  end)())
+-- The packages tree (`--deps`): lines. A package already shown is `↑`, one that leads back to a package above
+-- it `↺`, one the lock does not have `not in Luna.lock`.
+local function package_lines(project, lock)
+  local direct = {}
+  for name in pairs(project.dependencies or {}) do direct[#direct + 1] = name end
+  table.sort(direct)
+  local view = model.packages(lock, direct)
   local lines = { project.package.name }
-  local shown = {}
+  local shown, stack = {}, {}
   local function walk(name, prefix, last)
     local package = view.packages[name]
-    local text = ("%s%s%s %s"):format(prefix, last and "└── " or "├── ", name, package and package.version or "")
+    local text = ("%s%s%s"):format(prefix, last and "└── " or "├── ", model.show(name))
+    if not package then
+      lines[#lines + 1] = text .. " (" .. t("not in Luna.lock") .. ")"
+      return
+    end
+    text = text .. " " .. package.version
+    if stack[name] then
+      lines[#lines + 1] = text .. " ↺"
+      return
+    end
     if shown[name] then
       lines[#lines + 1] = text .. " ↑"
       return
     end
     shown[name] = true
-    if package and #package.modules > 0 then
-      text = text .. "  " .. t("modules") .. ": " .. table.concat(package.modules, ", ")
+    if #package.modules > 0 then
+      local modules = {}
+      for i, module in ipairs(package.modules) do modules[i] = model.show(module) end
+      text = text .. "  " .. t("modules") .. ": " .. table.concat(modules, ", ")
     end
     lines[#lines + 1] = text
     local below = prefix .. (last and "    " or "│   ")
-    for i, child in ipairs(package and package.requires or {}) do walk(child, below, i == #package.requires) end
+    stack[name] = true
+    for i, child in ipairs(package.requires) do walk(child, below, i == #package.requires) end
+    stack[name] = nil
   end
-  for i, name in ipairs(view.roots) do walk(name, "", i == #view.roots) end
-  if #view.roots == 0 then lines[#lines + 1] = t("no dependencies") end
-  return lines, view
+  for i, name in ipairs(direct) do walk(name, "", i == #direct) end
+  if #direct == 0 then lines[#lines + 1] = t("no dependencies") end
+  return lines, view, direct
 end
 
-local function package_json(project, view)
-  local json = require("@std.json")
+local function package_json(project, view, direct)
+  local function enc(value)
+    local json = require("@std.json")
+    return json.encode(type(value) == "string" and model.exact(value) or value)
+  end
   local items = {}
   local names = {}
   for name in pairs(view.packages) do names[#names + 1] = name end
@@ -60,28 +76,69 @@ local function package_json(project, view)
   for _, name in ipairs(names) do
     local package = view.packages[name]
     local requires, modules = {}, {}
-    for i, n in ipairs(package.requires) do requires[i] = json.encode(n) end
-    for i, n in ipairs(package.modules) do modules[i] = json.encode(n) end
-    items[#items + 1] = ('    {"name":%s,"version":%s,"modules":[%s],"requires":[%s]}'):format(json.encode(name),
-      json.encode(package.version), table.concat(modules, ","), table.concat(requires, ","))
+    for i, n in ipairs(package.requires) do requires[i] = enc(n) end
+    for i, n in ipairs(package.modules) do modules[i] = enc(n) end
+    items[#items + 1] = ('    {"name":%s,"version":%s,"modules":[%s],"requires":[%s]}'):format(enc(name),
+      enc(package.version), table.concat(modules, ","), table.concat(requires, ","))
   end
-  local roots = {}
-  for i, n in ipairs(view.roots) do roots[i] = json.encode(n) end
-  return ('{\n  "version": 1,\n  "project": %s,\n  "roots": [%s],\n  "packages": %s\n}\n'):format(
-    json.encode(project.package.name), table.concat(roots, ","),
+  local roots, unlocked = {}, {}
+  for i, n in ipairs(direct) do
+    roots[i] = enc(n)
+    if not view.packages[n] then unlocked[#unlocked + 1] = enc(n) end
+  end
+  return ('{\n  "version": 1,\n  "project": %s,\n  "roots": [%s],\n  "unlocked": [%s],\n  "packages": %s\n}\n'):format(
+    enc(project.package.name), table.concat(roots, ","), table.concat(unlocked, ","),
     #items == 0 and "[]" or "[\n" .. table.concat(items, ",\n") .. "\n  ]")
 end
 
-local function output(text, path)
+local function package_dot(project, view, direct)
+  local quote = dot.quote
+  local out = { "digraph luna {", "  rankdir=TB;", "  node [shape=box];" }
+  local from = quote(model.show(project.package.name))
+  for _, name in ipairs(direct) do out[#out + 1] = ("  %s -> %s;"):format(from, quote(model.show(name))) end
+  local names = {}
+  for name in pairs(view.packages) do names[#names + 1] = name end
+  table.sort(names)
+  for _, name in ipairs(names) do
+    for _, child in ipairs(view.packages[name].requires) do
+      out[#out + 1] = ("  %s -> %s;"):format(quote(model.show(name)), quote(model.show(child)))
+    end
+  end
+  out[#out + 1] = "}"
+  return table.concat(out, "\n") .. "\n"
+end
+
+-- The files of the program: its entry and every module found on disk, as real paths. `-o` never writes one.
+local function sources_of(program)
+  local set = {}
+  local function add(path)
+    local real = path and fs.realpath(path)
+    if real then set[real] = true end
+  end
+  add(program.entry.path)
+  for _, module in ipairs(program.modules) do
+    if module.path and module.name:sub(1, 5) ~= "@std." then add(module.path) end
+  end
+  return set
+end
+
+local function output(text, path, protected)
   if not path then
     io.stdout:write(text)
     return
+  end
+  local real = fs.realpath(path)
+  if real and protected and protected[real] then
+    fail(t("{path} is a module of the program: -o would overwrite your source", { path = path }), "E1505")
   end
   local ok, err = fs.write(path, text, { atomic = true })
   if not ok then fail(t("write failed: {error}", { error = err }) .. " (" .. path .. ")", "E1505") end
 end
 
--- The graph of a program: resolve, model, sizes, then the view the flags ask for.
+-- The graph of a program: resolve, model, sizes, then the view the flags ask for. Nothing is fetched: the
+-- project's dependencies are what `.luna/deps` holds, and those of Luna.lock that it does not are nodes
+-- marked `not fetched`. build.lua runs, as `luna build` runs it (the modules it generates are part of the
+-- program); it is the only thing that may write under `.luna/`.
 local function build_graph(flags, entry, project)
   local targets = require("luna.cmd.build.targets")
   local target, terr, tcode = targets.resolve(flags.target, internal.host_triple())
@@ -92,9 +149,12 @@ local function build_graph(flags, entry, project)
     local absolute = fs.realpath(entry:match("^(.*)/[^/]*$") or ".")
     root = absolute and internal.find_root(absolute)
   end
+  local lock, absent
   if root then
-    local ok, err, code = require("luna.cmd.deps.project").ensure(root, { offline = false })
-    if not ok then fail(err, code) end
+    local read, lerr, lcode = require("luna.cmd.deps.lock").read(root)
+    if not read then fail(lerr, lcode) end
+    lock = read
+    if read.exists and not internal.mirror_valid(root) then absent = model.lock_modules(read) end
   end
   local generated, natives = {}, {}
   if project and require("luna.cmd.build.script").path(project) then
@@ -102,18 +162,12 @@ local function build_graph(flags, entry, project)
     for _, module in ipairs(script and script.modules or {}) do generated[module.name] = module.file end
     for _, native in ipairs(script and script.natives or {}) do natives[native.name] = native end
   end
-  local program, err, code = require("luna.cmd.build.resolve").program(entry, generated, natives)
+  local program, err, code = require("luna.cmd.build.resolve").program(entry, generated, natives, { absent = absent })
   if not program then fail(err, code) end
-  local lock
-  if root then
-    local read, lerr, lcode = require("luna.cmd.deps.lock").read(root)
-    if not read then fail(lerr, lcode) end
-    lock = read
-  end
   local graph = model.build(program, { lock = lock })
   if flags.sizes or flags.format == "treemap" then
     local runtime = require("luna.cmd.build.runtime")
-    local own, runtime_size, serr, scode
+    local own, runtime_size, scode
     own, runtime_size, scode = sizes.measure(program, graph, function(kind, name)
       if kind == "runtime" then return runtime.object(target, mode, {}) end
       return runtime.std_object(name, target, mode, {})
@@ -122,16 +176,17 @@ local function build_graph(flags, entry, project)
     sizes.apply(graph, own, runtime_size)
   end
   if not flags.std then graph = model.collapse(graph) end
+  -- --focus first, then --depth counts from the focused module
   if flags.focus then
     local id = model.find(graph, flags.focus)
     if not id then
-      fail(t("{name} is not in the graph of this program (@std's parts are shown with --std)", { name = flags.focus }),
-        "E1503")
+      fail(t("{name} is not in the graph of this program (@std's parts are shown with --std)",
+        { name = model.show(flags.focus) }), "E1503")
     end
     graph = model.focus(graph, id)
   end
   if flags.depth then graph = model.depth(graph, flags.depth) end
-  return graph
+  return graph, program
 end
 
 local FORMATS = { "tree", "grouped", "dot", "json", "svg", "treemap" }
@@ -142,6 +197,9 @@ local function run(ctx)
   local image = flags.format == "svg" or flags.format == "treemap"
   if (flags.layout or flags.style) and flags.format ~= "svg" then
     ctx:usage_error({ kind = "conflict" }, t("--layout and --style are for --format svg"))
+  end
+  if (flags.target or flags.optimize) and not (flags.sizes or flags.format == "treemap") then
+    ctx:usage_error({ kind = "conflict" }, t("-t and -O are for --sizes (and --format treemap)"))
   end
   if flags.deps and (flags.sizes or flags.focus or flags.std or flags.depth or ctx.args.entry) then
     ctx:usage_error({ kind = "conflict" },
@@ -169,22 +227,21 @@ local function run(ctx)
     end
     local lock, err, code = require("luna.cmd.deps.lock").read(project.root)
     if not lock then fail(err, code) end
-    local lines, view = package_lines(project, lock, {})
+    if next(project.dependencies or {}) and not lock.exists then
+      fail(t("Luna.toml has [dependencies] but there is no Luna.lock: run luna tidy to resolve and pin them"), "E1506")
+    end
+    local lines, view, direct = package_lines(project, lock)
+    local protected = {}
+    for _, name in ipairs({ "Luna.toml", "Luna.lock" }) do
+      local real = fs.realpath(project.root .. "/" .. name)
+      if real then protected[real] = true end
+    end
     if flags.format == "json" then
-      output(package_json(project, view), flags.output)
+      output(package_json(project, view, direct), flags.output, protected)
     elseif flags.format == "dot" then
-      local out = { "digraph luna {", "  rankdir=TB;", "  node [shape=box];" }
-      for _, name in ipairs(view.roots) do out[#out + 1] = ("  %q -> %q;"):format(project.package.name, name) end
-      local names = {}
-      for name in pairs(view.packages) do names[#names + 1] = name end
-      table.sort(names)
-      for _, name in ipairs(names) do
-        for _, child in ipairs(view.packages[name].requires) do out[#out + 1] = ("  %q -> %q;"):format(name, child) end
-      end
-      out[#out + 1] = "}"
-      output(table.concat(out, "\n") .. "\n", flags.output)
+      output(package_dot(project, view, direct), flags.output, protected)
     else
-      output(table.concat(lines, "\n") .. "\n", flags.output)
+      output(table.concat(lines, "\n") .. "\n", flags.output, protected)
     end
     return 0
   end
@@ -202,7 +259,8 @@ local function run(ctx)
   else
     project = nil -- a file is not the project's build: no build script, no [build]
   end
-  local graph = build_graph(flags, entry, project)
+  local graph, program = build_graph(flags, entry, project)
+  local protected = sources_of(program)
 
   local text
   local format = flags.format
@@ -221,7 +279,7 @@ local function run(ctx)
   else
     text = require("luna.cmd.graph.treemap").render(graph)
   end
-  output(text, flags.output)
+  output(text, flags.output, protected)
   return 0
 end
 

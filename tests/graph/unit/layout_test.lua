@@ -9,6 +9,7 @@ local model = require("luna.cmd.graph.model")
 local sizes = require("luna.cmd.graph.sizes")
 local svg = require("luna.cmd.graph.svg")
 local treemap = require("luna.cmd.graph.treemap")
+local utf8_valid = require("@std.utf8").valid
 
 local TMP = assert(fs.temp_dir({ prefix = "luna-graph-layout-" }))
 assert(fs.copy("tests/graph/fixtures", TMP, { recursive = true, overwrite = true }))
@@ -143,7 +144,7 @@ test("the treemap: valid XML, areas follow the sizes, no cell overlaps another",
   local rects = {}
   for g in text:gmatch('<g class="lg%-node.-</g>') do
     local id = g:match("<title>(.-) ")
-    local x, y, w, h = g:match('<rect class="lg%-box" x="([%d.]+)" y="([%d.]+)" width="([%d.]+)" height="([%d.]+)"')
+    local x, y, w, h = g:match('<rect class="lg%-box"[^>]- x="([%d.]+)" y="([%d.]+)" width="([%d.]+)" height="([%d.]+)"')
     rects[#rects + 1] = { id = id, x = tonumber(x), y = tonumber(y), w = tonumber(w), h = tonumber(h) }
   end
   test.eq(#rects, #graph.order)
@@ -170,4 +171,70 @@ test("the treemap of nothing is an empty, valid image", function()
     warnings = {},
   }
   assert(xml.decode(treemap.render(graph, {})))
+end)
+
+-- an entry that requires 100 modules: one layer of 100 boxes
+local function fan(n)
+  local graph = { version = 1, entry = "main", nodes = {}, order = { "main" }, edges = {}, cycles = {}, warnings = {} }
+  graph.nodes.main = { id = "main", kind = "lua" }
+  for i = 1, n do
+    local id = ("module_number_%03d"):format(i)
+    graph.nodes[id] = { id = id, kind = "lua" }
+    graph.order[#graph.order + 1] = id
+    graph.edges[#graph.edges + 1] = { from = "main", to = id, line = i }
+  end
+  return model.mark_cycles(graph)
+end
+
+for _, mode in ipairs({ "down", "right" }) do
+  test(("a wide layer wraps into rows (%s): the picture stays within a budget"):format(mode), function()
+    local graph = fan(100)
+    local placed = layout.compute(graph, { layout = mode, style = "box" })
+    test.ok(math.max(placed.width, placed.height) < 4000, ("%d x %d"):format(placed.width, placed.height))
+    test.ok(placed.width < 2400 or mode == "right", placed.width)
+    test.ok(placed.height < 2400 or mode == "down", placed.height)
+    for i = 1, #graph.order do
+      for j = i + 1, #graph.order do
+        test.ok(not overlap(placed.nodes[graph.order[i]], placed.nodes[graph.order[j]]), graph.order[i])
+      end
+    end
+    for _, edge in ipairs(placed.edges) do
+      local first, last = edge.points[1], edge.points[#edge.points]
+      if mode == "down" then test.ok(last[2] > first[2]) else test.ok(last[1] > first[1]) end
+    end
+    assert(xml.decode(svg.render(graph, { layout = mode })))
+  end)
+end
+
+test("the SVG carries the light colours as attributes, and CSS variables only inside the dark overrides", function()
+  local text = svg.render(graph_of("plain/src/main.lua"), {})
+  test.ok(text:find('fill="#0d0d0d"', 1, true) and text:find('stroke="#8c8c8c"', 1, true), "light attributes")
+  test.ok(text:find('fill="#f3f3f3"', 1, true), "the box's light fill")
+  local style = text:match("<style>(.-)</style>")
+  test.ok(style:find("prefers%-color%-scheme: dark") and style:find('data%-theme="dark"'))
+  -- outside the dark overrides there is no CSS at all that a viewer without media queries would misread
+  local outside = style:gsub("@media.-\n}\n", "")
+  outside = outside:gsub(':root%[data%-theme="dark"%][^\n]*\n?', "")
+  test.ok(not outside:find("var%(") and not outside:find("{ fill: #0d0d0d"), outside)
+  for _, class in ipairs({ "lg-box", "lg-edge" }) do test.ok(text:find(class, 1, true)) end
+  local map = svg.render(model.collapse(graph_of("plain/src/main.lua")), { style = "dot" })
+  test.ok(map:find('<circle class="lg-dot-lua" fill=', 1, true), map)
+end)
+
+test("the treemap's labels are cut on character boundaries", function()
+  local id = ("módulo_é_日本語_"):rep(8)
+  local graph = {
+    version = 1,
+    entry = id,
+    nodes = { [id] = { id = id, display = id, kind = "lua", own = 5000 } },
+    order = { id },
+    edges = {},
+    cycles = {},
+    warnings = {},
+  }
+  for width = 100, 400, 7 do
+    local text = treemap.render(graph, { width = width, height = 200 })
+    assert(xml.decode(text))
+    test.ok(utf8_valid(text), "width " .. width)
+  end
 end)

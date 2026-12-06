@@ -50,8 +50,17 @@ function sizes.apply(graph, own, runtime)
   graph.runtime = runtime
 end
 
+---Recomputes `saves` and `total` from the `own` sizes of the graph as it is now (after `--std`'s collapse
+---folded the hidden parts into their modules).
+---@param graph table
+function sizes.resave(graph)
+  local saves, total = sizes.savings(graph)
+  for _, id in ipairs(graph.order) do graph.nodes[id].saves = saves[id] end
+  graph.total = total
+end
+
 ---The own sizes of a resolved program: bytecode of its Lua modules, and the object of each native
----module (on the first node of that module: its parts share one object).
+---module (on one node of that module: its parts share one object).
 ---@param program table from `luna.cmd.build.resolve.program`
 ---@param graph table from `model.build`
 ---@param object fun(kind: string, name: string): string?, string?  path of an object (`"std"`, module) or (`"runtime"`)
@@ -62,19 +71,26 @@ function sizes.measure(program, graph, object)
   local own = {}
   own[graph.entry] = #program.entry.bytecode
   for _, module in ipairs(program.modules) do own[module.name] = #(module.bytecode or "") end
-  local counted = {}
+  -- A native module's parts share one object: it is counted once, on the same node whatever the order
+  -- of the graph: the module's core, else the module itself, else the first of its parts.
+  local holder, rank = {}, {}
   for _, id in ipairs(graph.order) do
     local node = graph.nodes[id]
-    if node.kind == "native" and not node.built then
-      local module = model.std_module(id)
-      if module and not counted[module] then
-        counted[module] = true
-        local path, err, code = object("std", module)
-        if not path then return nil, err, code end
-        local info = fs.stat(path)
-        own[id] = info and info.size or 0
-      end
+    local module = model.std_module(id)
+    if node.kind == "native" and not node.built and module then
+      local base = "@std." .. module
+      local r = id == base .. ".native" and 1 or id == base and 2 or 3
+      if not rank[module] or r < rank[module] then holder[module], rank[module] = id, r end
     end
+  end
+  local modules = {}
+  for module in pairs(holder) do modules[#modules + 1] = module end
+  table.sort(modules)
+  for _, module in ipairs(modules) do
+    local path, err, code = object("std", module)
+    if not path then return nil, err, code end
+    local info = fs.stat(path)
+    own[holder[module]] = (own[holder[module]] or 0) + (info and info.size or 0)
   end
   for _, native in ipairs(program.build_natives or {}) do
     local bytes = 0

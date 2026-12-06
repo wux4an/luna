@@ -110,7 +110,9 @@ function lock.decode(text)
     local modules = string_list(raw.modules)
     if not modules then return bad(where .. ": " .. t("modules must be an array of strings")) end
     for _, module in ipairs(modules) do
-      if not module:match("^[%w_.%-]+$") then return bad(where .. ": " .. t("modules must be an array of strings")) end
+      if not module:match("^[%w_.%-]+$") then
+        return bad(where .. ": " .. t("a module name may only hold letters, digits, _, . and -") .. ": " .. module)
+      end
     end
     local requires = string_list(raw.requires)
     if not requires then return bad(where .. ": " .. t("requires must be an array of strings")) end

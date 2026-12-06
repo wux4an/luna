@@ -886,4 +886,15 @@ return {
   ["build.summary: message names {name}, which is not a field"] =
   "build.summary: message numește {name}, care nu e un câmp",
   ["build.summary is called once"] = "build.summary: un singur apel",
+  ["generated"] = "generat",
+  ["not fetched"] = "neobținut",
+  ["some dependencies are not fetched: luna tidy fetches them"] =
+  "unele dependențe nu sunt descărcate: luna tidy le descarcă",
+  ["not in Luna.lock"] = "nu e în Luna.lock",
+  ["{path} is a module of the program: -o would overwrite your source"] =
+  "{path} este un modul al programului: -o ți-ar suprascrie codul",
+  ["-t and -O are for --sizes (and --format treemap)"] = "-t și -O sunt pentru --sizes (și --format treemap)",
+  ["Luna.toml has [dependencies] but there is no Luna.lock: run luna tidy to resolve and pin them"] =
+  "Luna.toml are [dependencies] dar nu există Luna.lock: rulează luna tidy pentru a le rezolva și fixa",
+  ["a module name may only hold letters, digits, _, . and -"] = "un nume de modul admite doar litere, cifre, _, . și -",
 }

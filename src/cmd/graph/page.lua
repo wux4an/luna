@@ -34,23 +34,31 @@ function page.build(root, opts)
   if not project or not project.build.entry then return nil end
   local entry = root .. "/" .. project.build.entry
   if not fs.is_file(entry) then return nil end
-  local program = require("luna.cmd.build.resolve").program(entry, generated_modules(root), {}, { root = root })
-  if not program then return nil end
   local lock = require("luna.cmd.deps.lock").read(root)
+  -- the dependencies whose trees are not on disk are nodes, never fetched
+  local absent = lock and lock.exists and not require("luna.internal").mirror_valid(root) and model.lock_modules(lock)
+  local program = require("luna.cmd.build.resolve").program(entry, generated_modules(root), {},
+    { root = root, absent = absent or nil })
+  if not program then return nil end
   local graph = model.collapse(model.build(program, { lock = lock }))
+  -- the ids travel by number: a name may hold any byte, and the markers are control characters
+  local ids = {}
   local lines = tree.lines(graph, {
     depth = 0,
     width = 100,
-    wrap = function(id, text) return "\1" .. id .. "\2" .. text .. "\3" end,
+    wrap = function(id, text)
+      ids[#ids + 1] = id
+      return "\1" .. #ids .. "\2" .. text .. "\3"
+    end,
   })
   local out = {}
   for _, line in ipairs(lines) do
     local html, at = {}, 1
     while true do
-      local from, to, id, text = line:find("\1(.-)\2(.-)\3", at)
+      local from, to, number, text = line:find("\1(%d+)\2(.-)\3", at)
       if not from then break end
       html[#html + 1] = escape(line:sub(at, from - 1))
-      local href = opts.href and opts.href(id)
+      local href = opts.href and opts.href(ids[tonumber(number)])
       html[#html + 1] = href and ('<a href="%s">%s</a>'):format(escape(href), escape(text)) or escape(text)
       at = to + 1
     end

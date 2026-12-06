@@ -1,12 +1,22 @@
 -- `luna graph --format dot` and `--format json` (internals/specs/luna-graph.md): the same graph for other
 -- tools. Both are the same bytes for the same graph (a fixed order of nodes, edges and keys).
 local json = require("@std.json")
+local model = require("luna.cmd.graph.model")
 
 local dot = {}
 
-local function quote(text)
-  return '"' .. text:gsub('[\\"]', "\\%0"):gsub("\n", "\\n") .. '"'
+-- The inside of a DOT string: backslashes and quotes escaped, a line break as DOT's `\n`.
+local function inner(text)
+  return (text:gsub('[\\"]', "\\%0"):gsub("\n", "\\n"))
 end
+
+---A DOT string literal.
+---@param text string
+---@return string
+local function quote(text)
+  return '"' .. inner(text) .. '"'
+end
+dot.quote = quote
 
 local COLORS = { lua = "#404040", std = "#8a8a8a", native = "#8a8a8a", dependency = "#2a6fbb" }
 
@@ -15,14 +25,20 @@ local COLORS = { lua = "#404040", std = "#8a8a8a", native = "#8a8a8a", dependenc
 ---@return string
 function dot.encode(graph)
   local out = { "digraph luna {", "  rankdir=TB;", '  node [shape=box, fontname="monospace"];' }
+  local function name(id) return graph.nodes[id] and graph.nodes[id].display or model.show(id) end
   for _, id in ipairs(graph.order) do
     local node = graph.nodes[id]
-    local label = id
-    if node.package then label = label .. "\\n[" .. node.package .. "]" end
-    local attrs = { "label=" .. quote(label):gsub("\\\\n", "\\n"), "color=" .. quote(COLORS[node.kind] or "#404040") }
+    -- the label is two strings joined by a real DOT line break, never a pass over the user's text
+    local label = '"' .. inner(name(id))
+    if node.package then label = label .. "\\n[" .. inner(model.show(node.package)) .. "]" end
+    label = label .. '"'
+    local attrs = { "label=" .. label, "color=" .. quote(COLORS[node.kind] or "#404040") }
     if node.kind == "native" then attrs[#attrs + 1] = "style=dashed" end
+    if node.missing then attrs[#attrs + 1] = "style=dotted" end
+    if node.cut or node.cut_up then attrs[#attrs + 1] = "truncated=true" end
+    if node.generated then attrs[#attrs + 1] = "generated=true" end
     if node.own then attrs[#attrs + 1] = "tooltip=" .. quote(("%d bytes"):format(node.own)) end
-    out[#out + 1] = ("  %s [%s];"):format(quote(id), table.concat(attrs, ", "))
+    out[#out + 1] = ("  %s [%s];"):format(quote(name(id)), table.concat(attrs, ", "))
   end
   for _, edge in ipairs(graph.edges) do
     local attrs = { "label=" .. quote(tostring(edge.line)) }
@@ -30,18 +46,20 @@ function dot.encode(graph)
       attrs[#attrs + 1] = 'color="#c0392b"'
       attrs[#attrs + 1] = "style=dashed"
     end
-    out[#out + 1] = ("  %s -> %s [%s];"):format(quote(edge.from), quote(edge.to), table.concat(attrs, ", "))
+    out[#out + 1] = ("  %s -> %s [%s];"):format(quote(name(edge.from)), quote(name(edge.to)), table.concat(attrs, ", "))
   end
   out[#out + 1] = "}"
   return table.concat(out, "\n") .. "\n"
 end
 
+-- A JSON value: the exact text of a name, with an invalid byte written `\xNN` so the output stays UTF-8.
 local function enc(value)
+  if type(value) == "string" then value = model.exact(value) end
   return json.encode(value)
 end
 
----The graph as JSON: `version`, `entry`, `nodes` (kind, path, package, size), `edges` (with the line of the
----`require`), `cycles`, `warnings`.
+---The graph as JSON: `version`, `entry`, `nodes` (kind, path, package, size; `generated`, `missing` and
+---`truncated` when they hold), `edges` (with the line of the `require`), `cycles`, `warnings`.
 ---@param graph table
 ---@return string
 function dot.json(graph)
@@ -55,6 +73,9 @@ function dot.json(graph)
       if node.version then fields[#fields + 1] = '"version":' .. enc(node.version) end
     end
     if node.native then fields[#fields + 1] = '"native":true' end
+    if node.generated then fields[#fields + 1] = '"generated":true' end
+    if node.missing then fields[#fields + 1] = '"missing":true' end
+    if node.cut or node.cut_up then fields[#fields + 1] = '"truncated":true' end
     if node.own then
       fields[#fields + 1] = '"size":' .. ("%d"):format(node.own)
       fields[#fields + 1] = '"saves":' .. ("%d"):format(node.saves or node.own)

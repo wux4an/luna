@@ -894,4 +894,16 @@ return {
   ["build.summary: message names {name}, which is not a field"] =
   "build.summary: message nombra {name}, que no es un campo",
   ["build.summary is called once"] = "build.summary: una sola llamada",
+  ["generated"] = "generado",
+  ["not fetched"] = "no descargado",
+  ["some dependencies are not fetched: luna tidy fetches them"] =
+  "hay dependencias sin descargar: luna tidy las descarga",
+  ["not in Luna.lock"] = "no está en Luna.lock",
+  ["{path} is a module of the program: -o would overwrite your source"] =
+  "{path} es un módulo del programa: -o sobrescribiría tu código",
+  ["-t and -O are for --sizes (and --format treemap)"] = "-t y -O son para --sizes (y --format treemap)",
+  ["Luna.toml has [dependencies] but there is no Luna.lock: run luna tidy to resolve and pin them"] =
+  "Luna.toml tiene [dependencies] pero no hay Luna.lock: ejecuta luna tidy para resolverlas y fijarlas",
+  ["a module name may only hold letters, digits, _, . and -"] =
+  "un nombre de módulo solo admite letras, dígitos, _, . y -",
 }
