@@ -524,10 +524,6 @@ static int h2_new(lua_State *L) {
     };
     int nsettings = role == 0 ? 3 : 4;
     nghttp2_submit_settings(h->s, NGHTTP2_FLAG_NONE, settings, (size_t)nsettings);
-    /* The settings only widen each stream's window; the connection's stays 65535 bytes until it is told
-     * otherwise, which would hold a download to 64 KiB per round trip. */
-    if (window > 65535)
-        nghttp2_session_set_local_window_size(h->s, NGHTTP2_FLAG_NONE, 0, (int32_t)window);
     return 1;
 }
 

@@ -82,7 +82,11 @@ local function sha256_of(path) return stamp.sha256_file(path) end
 ---Fetches `url` into `file.part` as a stream (the packages and the sources are larger than the client's limit for
 ---a body in memory), checking the sha256 as it goes; true, or nil and a message.
 local function fetch_to(url, sha256, file)
-  local response, err = client.fetch(url, { stream = true, timeout = 900, max_response_bytes = 2 * 1024 * 1024 * 1024 })
+  -- (HTTP/1.1: over HTTP/2 the client's connection window of 64 KiB held a download to 400 KB/s)
+  local response, err = client.new({ http2 = false, max_response_bytes = 2 * 1024 * 1024 * 1024 }):fetch(url, {
+    stream = true,
+    timeout = 900,
+  })
   if not response then return nil, err end
   if not response.ok then return nil, ("%s: HTTP %d"):format(url, response.status) end
   local out, open_err = fs.open(file .. ".part", "w")

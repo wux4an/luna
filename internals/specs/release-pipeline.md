@@ -159,9 +159,11 @@ Status: **draft** (2026-12-06). read.txt point 6 (6.1–6.4). Release names: the
 7. **The join is gen 0's.** `luna ld.lld -r` of every object and, in `--start-group`, the sorted
    `libclang*.a` (but `libclang.a`) and `libLLVM*.a` of the target's packages, then `luna ar rcs`. Which members
    `ld -r` pulls depends on the archives' order, so it is fixed.
-8. **The downloads are fast.** @std.http's HTTP/2 client announced a 1 MiB window per stream but left the
-   connection's at 65 535 bytes, which held a download to 64 KiB per round trip (390 KB/s: an hour for the
-   packages). `h2.c` now widens the connection's window to the one the session was asked for.
+8. **The downloads are fast.** Over HTTP/2 @std.http's client leaves the connection's flow-control window at
+   65 535 bytes, which held a download to 64 KiB per round trip (390 KB/s: an hour for the packages), and widening
+   it with `nghttp2_session_set_local_window_size` made `tests/std/http_h2_test.lua` time out (the server's
+   accounting assumes the default). The task streams its downloads over HTTP/1.1 (`http2 = false`) with the
+   body limit lifted, hash by hash. The window is for the HTTP/2 client's own work to fix.
 9. **Cross-compiling luna is `luna build -t`.** `build.lua` builds luna's frontend for any target whose
    backend exists (`lib/luna/host/<triple>/libluna_backend.a` and its stamp); without it only LuaLS is built, with
    a warning, as before. A cross build also installs the target's backend beside its luna and LuaLS's tree with
