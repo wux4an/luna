@@ -17,6 +17,7 @@ local async = require("@std.async")
 local crypto = require("@std.crypto")
 local env = require("@std.env")
 local fs = require("@std.fs")
+local client = require("@std.http.client")
 local process = require("@std.process")
 local units = require("scripts.lib.backend_units")
 local deps = require("scripts.lib.deps")
@@ -78,26 +79,51 @@ local function log(...) print("backend: " .. string.format(...)) end
 
 local function sha256_of(path) return stamp.sha256_file(path) end
 
+---Fetches `url` into `file.part` as a stream (the packages and the sources are larger than the client's limit for
+---a body in memory), checking the sha256 as it goes; true, or nil and a message.
+local function fetch_to(url, sha256, file)
+  local response, err = client.fetch(url, { stream = true, timeout = 900 })
+  if not response then return nil, err end
+  if not response.ok then return nil, ("%s: HTTP %d"):format(url, response.status) end
+  local out, open_err = fs.open(file .. ".part", "w")
+  if not out then return nil, open_err end
+  local hasher = crypto.hasher("sha256")
+  while true do
+    local chunk, read_err = response:read(1024 * 1024)
+    if chunk == nil then
+      if read_err then
+        out:close()
+        return nil, read_err
+      end
+      break
+    end
+    hasher:update(chunk)
+    out:write(chunk)
+  end
+  out:close()
+  local got = hasher:digest()
+  if got ~= sha256 then return nil, ("sha256 %s, but the lock says %s"):format(got, sha256) end
+  return true
+end
+
 ---Downloads `url` to `file` unless the file is there with that sha256; dies on a mismatch.
 local function download(url, sha256, file, label)
   if fs.is_file(file) and sha256_of(file) == sha256 then return end
   log("downloading %s", label)
   assert(fs.mkdir(file:match("^(.*)/[^/]*$"), { parents = true }))
-  local data, message
+  local ok, message
   for attempt = 1, deps.fetch_attempts do
-    data, message = deps.fetcher(url)
-    if data then break end
+    ok, message = fetch_to(url, sha256, file)
+    if ok then break end
     if attempt < deps.fetch_attempts then
       log("%s: %s (attempt %d of %d)", label, message, attempt + 1, deps.fetch_attempts)
       deps.fetch_wait(attempt)
     end
   end
-  assert(data, message)
-  local got = crypto.sha256(data)
-  if got ~= sha256 then
-    error(("%s: sha256 %s, but the lock says %s"):format(label, got, sha256), 0)
+  if not ok then
+    fs.remove(file .. ".part")
+    error(("%s: %s"):format(label, message), 0)
   end
-  assert(fs.write(file .. ".part", data))
   assert(fs.rename(file .. ".part", file))
 end
 
