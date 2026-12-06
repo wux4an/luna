@@ -50,10 +50,16 @@ luna build -t linux/amd64 -t linux/arm64
 ```
 
 ```text
-built dist/hello-linux-amd64 (linux/amd64, speed) 266 KB in 0.3 s
-  lua: src/main.lua + 1 module
-built dist/hello-linux-arm64 (linux/arm64, speed) 270 KB in 0.4 s
-  lua: src/main.lua + 1 module
+☾ luna build  hello 0.1.0 · speed · 2 targets
+  ✓ resolve linux/amd64  lua: src/main.lua + 1 module
+  ✓ compile linux/amd64  3 objects
+  ✓ link linux/amd64     266 KB
+  ✓ resolve linux/arm64  lua: src/main.lua + 1 module
+  ✓ compile linux/arm64  3 objects
+  ✓ link linux/arm64     270 KB
+● built hello 0.1.0 in 0.7 s
+  dist/hello-linux-amd64   266 KB
+  dist/hello-linux-arm64   270 KB
 ```
 
 Avec `-o`, vous ne pouvez nommer qu'une seule cible, car un seul fichier ne peut pas contenir plusieurs programmes. La commande s'arrête alors avec une erreur. [Votre premier projet](../start/project.md) compile une cible à la fois.

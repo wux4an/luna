@@ -189,8 +189,12 @@ luna build digest.lua -o digest
 ```
 
 ```text
-built digest (linux/amd64, speed) 1.4 MB in 1.9 s
-  lua: digest.lua + 0 modules · @std: csv, datetime, env, fs, path, regex, template, template.internal.translate, time
+☾ luna build  digest.lua · speed · linux/amd64
+  ✓ resolve     lua: digest.lua + 0 modules · @std: csv, datetime, env, fs, path, regex, template, template.internal.translate, time
+  ✓ compile     3 objects
+  ✓ link        1.4 MB
+● built digest in 1.9 s
+  digest   1.4 MB
 7 lines, 1 skipped, 2 errors (4xx and 5xx)
 6 rows in report.csv and report.html
 ```

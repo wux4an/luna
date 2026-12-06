@@ -189,11 +189,15 @@ luna build
 ```
 
 ```text
-built dist/todo (linux/amd64, speed) 925 KB in 3.2 s
-  lua: src/main.lua + 1 module · @std: cli, cli.internal.locales, color, env, fmt, fs, i18n, i18n.internal.plural, int64, json, path, signal, text, time, toml, tty, utf8
+☾ luna build  todo 0.1.0 · speed · linux/amd64
+  ✓ resolve     lua: src/main.lua + 1 module · @std: cli, cli.internal.locales, color, env, fmt, fs, i18n, i18n.internal.plural, int64, json, path, signal, text, time, toml, tty, utf8
+  ✓ compile     3 objects
+  ✓ link        925 KB
+● built todo 0.1.0 in 3.2 s
+  dist/todo   925 KB
 ```
 
-The second line lists the modules the binary includes. Only the `@std` modules that the program requires are in it. Run the binary from any folder that should hold `todos.json`:
+The `resolve` line lists the modules the binary includes. Only the `@std` modules that the program requires are in it. Run the binary from any folder that should hold `todos.json`:
 
 ```sh
 ./dist/todo add "ship the binary"

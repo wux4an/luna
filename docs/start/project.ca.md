@@ -110,9 +110,15 @@ Un projecte és un directori amb un fitxer `Luna.toml`. Luna troba el projecte d
    ```
 
    ```text
-   built dist/hello (linux/amd64, speed) 266 KB in 4.1 s
-     lua: src/main.lua + 1 module
+   ☾ luna build  hello 0.1.0 · speed · linux/amd64
+     ✓ resolve     lua: src/main.lua + 1 module
+     ✓ compile     3 objects
+     ✓ link        266 KB
+   ● built hello 0.1.0 in 4.1 s
+     dist/hello   266 KB
    ```
+
+   En un terminal, `luna build` dibuixa una línia viva a baix (una lluna que s'omple, una barra, el percentatge i el pas que s'executa) i deixa a dalt cada pas acabat. En un pipe, en CI o amb `NO_COLOR` no hi ha línia viva: els passos són línies simples. `-q` només imprimeix errors.
 
    Luna escriu `dist/hello`. Executeu-lo en aquesta màquina; no cal Luna per executar-lo:
 
@@ -131,8 +137,12 @@ Un projecte és un directori amb un fitxer `Luna.toml`. Luna troba el projecte d
    ```
 
    ```text
-   built dist/hello-arm64 (linux/arm64, speed) 270 KB in 0.3 s
-     lua: src/main.lua + 1 module
+   ☾ luna build  hello 0.1.0 · speed · linux/arm64
+     ✓ resolve     lua: src/main.lua + 1 module
+     ✓ compile     3 objects
+     ✓ link        270 KB
+   ● built hello 0.1.0 in 0.3 s
+     dist/hello-arm64   270 KB
    ```
 
    La primera compilació per a un objectiu triga uns segons. Luna compila el runtime de Lua per a aquest objectiu una sola vegada i el guarda a la memòria cau. La capçalera ELF del fitxer indica la CPU:

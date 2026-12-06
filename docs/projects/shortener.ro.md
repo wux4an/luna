@@ -189,7 +189,12 @@ luna build
 ```
 
 ```text
-built dist/shortener (linux/amd64, speed) 4.4 MB in 67.2 s
+☾ luna build  shortener 0.1.0 · speed · linux/amd64
+  ✓ resolve
+  ✓ compile     3 objects
+  ✓ link        4.4 MB
+● built shortener 0.1.0 in 67.2 s
+  dist/shortener   4.4 MB
 ```
 
 Raportul listează și modulele pe care le include binarul, ca raportul comenzii [todo](todo.md). Serverul nu afișează nimic. Dintr-un alt terminal, creează un link:
@@ -233,7 +238,12 @@ luna build -t linux/arm64 -o dist/shortener-arm64
 ```
 
 ```text
-built dist/shortener-arm64 (linux/arm64, speed) 4.3 MB in 357.7 s
+☾ luna build  shortener 0.1.0 · speed · linux/arm64
+  ✓ resolve
+  ✓ compile     3 objects
+  ✓ link        4.3 MB
+● built shortener 0.1.0 in 357.7 s
+  dist/shortener-arm64   4.3 MB
 ```
 
 Prima compilare pentru o țintă este lentă. Acest program a durat aici aproximativ șase minute, pentru că luna compilează fiecare modul standard pe care îl folosește pentru acea țintă. Luna păstrează modulele compilate în cache, deci compilările ulterioare sunt mai rapide. Programul tot durează zeci de secunde, pentru că folosește multe module. Copiază `dist/shortener-arm64` pe un server Linux arm64 ca să îl rulezi.

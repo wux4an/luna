@@ -131,6 +131,32 @@ build.install(tool, "bin/tool")
 
 `luna run` no té cap programa per executar en un projecte així (`E1110`). `build.install` i el mateix binari no escriuen a través d'un enllaç: un `dist` que és un enllaç, o un directori de la destinació que ho és, es rebutja (`E1112`).
 
+## Digues què has fet
+
+`build.summary` diu a luna què ha fet l'script. luna l'escriu com a última línia de la compilació, amb el seu estil i en el seu idioma:
+
+```lua ignore
+build.summary({ made = "site", count = 12, unit = "pages", into = "dist", link = "dist/index.html" })
+```
+
+```text
+● built site: 12 pages in dist
+  dist/index.html
+```
+
+`made` és obligatori. `count` (un nombre enter), `unit`, `into` i `link` són text opcional. `message` substitueix la frase de luna, i els camps omplen les seves `{claus}`:
+
+```lua ignore
+local color = require("@std.color")
+
+build.summary({
+  made = "site", count = 12, unit = "pages", into = "dist",
+  message = "{made} ready: " .. color.paint("{count}", { fg = "green" }, 16) .. " {unit} in {into}",
+})
+```
+
+Els colors arriben a un terminal i es treuen en un pipe o amb `NO_COLOR`. L'script no pot preguntar al terminal la seva profunditat, així que dona'n una a `color.paint`. Qualsevol altre caràcter de control es treu. `build.summary` són dades i no necessita permís. Crida'l una vegada: una segona crida, un camp que no existeix o un tipus equivocat és un error. Sense ell, una compilació sense programa Lua diu quants fitxers ha instal·lat.
+
 ## Fes servir els mòduls generats a l'editor
 
 L'última execució també copia els mòduls i els fitxers a `.luna/build/` del projecte. `luna lint`, `luna doc` i `luna lsp` els llegeixen allà, així que `require("version")` té els seus tipus sense executar l'script. `luna init` afegeix `.luna/` a `.gitignore`. L'editor només ofereix `@std.build` a l'script de compilació. Amb diversos objectius, guarda els mòduls de l'últim. No s'escriu a través d'un enllaç: si `.luna` és un enllaç, luna ho avisa (`W1102`) i ho deixa tal com està.

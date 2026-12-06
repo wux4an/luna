@@ -35,10 +35,16 @@ targets = ["linux/amd64", "linux/arm64"]
 Executar `luna build` en aquest projecte escriu dos binaris a `dist`:
 
 ```text
-built dist/greeter-linux-amd64 (linux/amd64, speed) 266 KB in 0.6 s
-  lua: src/main.lua + 1 module
-built dist/greeter-linux-arm64 (linux/arm64, speed) 270 KB in 0.2 s
-  lua: src/main.lua + 1 module
+☾ luna build  greeter 0.1.0 · speed · 2 targets
+  ✓ resolve linux/amd64  lua: src/main.lua + 1 module
+  ✓ compile linux/amd64  3 objects
+  ✓ link linux/amd64     266 KB
+  ✓ resolve linux/arm64  lua: src/main.lua + 1 module
+  ✓ compile linux/arm64  3 objects
+  ✓ link linux/arm64     270 KB
+● built greeter 0.1.0 in 0.8 s
+  dist/greeter-linux-amd64   266 KB
+  dist/greeter-linux-arm64   270 KB
 ```
 
 Els flags de `luna build` substitueixen aquesta configuració. Per exemple, `luna build -t linux/rv64` compila només per a un objectiu. Vegeu [Compila per a una altra CPU](cross.md).

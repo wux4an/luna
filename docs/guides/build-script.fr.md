@@ -131,6 +131,32 @@ build.install(tool, "bin/tool")
 
 `luna run` n'a aucun programme à exécuter dans un tel projet (`E1110`). `build.install` et le binaire lui-même n'écrivent pas à travers un lien : un `dist` qui est un lien, ou un dossier de la destination qui en est un, est refusé (`E1112`).
 
+## Dis ce que tu as fait
+
+`build.summary` dit à luna ce que le script a fait. luna l'écrit comme dernière ligne de la compilation, dans son style et sa langue :
+
+```lua ignore
+build.summary({ made = "site", count = 12, unit = "pages", into = "dist", link = "dist/index.html" })
+```
+
+```text
+● built site: 12 pages in dist
+  dist/index.html
+```
+
+`made` est obligatoire. `count` (un nombre entier), `unit`, `into` et `link` sont du texte facultatif. `message` remplace la phrase de luna, et les champs remplissent ses `{accolades}` :
+
+```lua ignore
+local color = require("@std.color")
+
+build.summary({
+  made = "site", count = 12, unit = "pages", into = "dist",
+  message = "{made} ready: " .. color.paint("{count}", { fg = "green" }, 16) .. " {unit} in {into}",
+})
+```
+
+Les couleurs arrivent à un terminal et sont retirées dans un tube ou avec `NO_COLOR`. Le script ne peut pas demander au terminal sa profondeur : donne-en une à `color.paint`. Tout autre caractère de contrôle est retiré. `build.summary` est une donnée et n'a pas besoin de permission. Appelle-le une fois : un deuxième appel, un champ qui n'existe pas ou un mauvais type est une erreur. Sans lui, une compilation sans programme Lua dit combien de fichiers elle a installés.
+
 ## Utilise les modules générés dans l'éditeur
 
 La dernière exécution copie aussi les modules et les fichiers dans `.luna/build/` du projet. `luna lint`, `luna doc` et `luna lsp` les lisent là, donc `require("version")` a ses types sans exécuter le script. `luna init` ajoute `.luna/` à `.gitignore`. L'éditeur ne propose `@std.build` que dans le script de compilation. Avec plusieurs cibles, elle garde les modules de la dernière. Elle n'est pas écrite à travers un lien : si `.luna` est un lien, luna le signale (`W1102`) et n'y touche pas.

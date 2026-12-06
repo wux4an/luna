@@ -189,7 +189,12 @@ luna build
 ```
 
 ```text
-built dist/shortener (linux/amd64, speed) 4.4 MB in 67.2 s
+☾ luna build  shortener 0.1.0 · speed · linux/amd64
+  ✓ resolve
+  ✓ compile     3 objects
+  ✓ link        4.4 MB
+● built shortener 0.1.0 in 67.2 s
+  dist/shortener   4.4 MB
 ```
 
 Il report elenca anche i moduli che il binario include, come fa il report del [comando todo](todo.md). Il server non stampa nulla. In un altro terminale, crea un link:
@@ -233,7 +238,12 @@ luna build -t linux/arm64 -o dist/shortener-arm64
 ```
 
 ```text
-built dist/shortener-arm64 (linux/arm64, speed) 4.3 MB in 357.7 s
+☾ luna build  shortener 0.1.0 · speed · linux/arm64
+  ✓ resolve
+  ✓ compile     3 objects
+  ✓ link        4.3 MB
+● built shortener 0.1.0 in 357.7 s
+  dist/shortener-arm64   4.3 MB
 ```
 
 La prima compilazione per un target è lenta. Questo programma qui ha richiesto circa sei minuti, perché Luna compila per quel target ogni modulo standard che usa. Luna conserva i moduli compilati nella sua cache, quindi le compilazioni successive sono più veloci. Questo programma richiede comunque decine di secondi, perché usa molti moduli. Copia `dist/shortener-arm64` su un server Linux arm64 per eseguirlo.

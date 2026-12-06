@@ -62,7 +62,8 @@ in `tasks/`, then TDD.
       code to call the engine, and `@std.sandbox` (Lua running Lua with
       limits, shared with the REPL). After `luna task` and `luna add`. Done; reviews of B8 pending.
    4. **Output polish**: `luna build`'s report and other outputs that are ugly or confusing, reviewed command by
-      command (the user's note).
+      command (the user's note). `luna build` is done (internals/specs/build-output.md: phases, summary,
+      `build.summary`); the other commands are still to review.
 
 ## The prototype
 

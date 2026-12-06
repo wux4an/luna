@@ -110,9 +110,15 @@ Un proiect este un director cu un fișier `Luna.toml`. Luna găsește proiectul 
    ```
 
    ```text
-   built dist/hello (linux/amd64, speed) 266 KB in 4.1 s
-     lua: src/main.lua + 1 module
+   ☾ luna build  hello 0.1.0 · speed · linux/amd64
+     ✓ resolve     lua: src/main.lua + 1 module
+     ✓ compile     3 objects
+     ✓ link        266 KB
+   ● built hello 0.1.0 in 4.1 s
+     dist/hello   266 KB
    ```
+
+   Pe un terminal, `luna build` desenează jos o linie vie (o lună care se umple, o bară, procentul și pasul care rulează) și păstrează deasupra fiecare pas încheiat. Într-un pipe, în CI sau cu `NO_COLOR` nu există linie vie: pașii sunt linii simple. `-q` arată doar erorile.
 
    Luna scrie `dist/hello`. Rulează-l pe această mașină; nu ai nevoie de Luna ca să-l rulezi:
 
@@ -131,8 +137,12 @@ Un proiect este un director cu un fișier `Luna.toml`. Luna găsește proiectul 
    ```
 
    ```text
-   built dist/hello-arm64 (linux/arm64, speed) 270 KB in 0.3 s
-     lua: src/main.lua + 1 module
+   ☾ luna build  hello 0.1.0 · speed · linux/arm64
+     ✓ resolve     lua: src/main.lua + 1 module
+     ✓ compile     3 objects
+     ✓ link        270 KB
+   ● built hello 0.1.0 in 0.3 s
+     dist/hello-arm64   270 KB
    ```
 
    Prima compilare pentru o țintă durează câteva secunde. Luna compilează runtime-ul Lua pentru acea țintă o singură dată și îl păstrează într-un cache. Antetul ELF al fișierului numește procesorul:

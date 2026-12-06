@@ -110,9 +110,15 @@ Un projet est un dossier qui contient un fichier `Luna.toml`. Luna trouve le pro
    ```
 
    ```text
-   built dist/hello (linux/amd64, speed) 266 KB in 4.1 s
-     lua: src/main.lua + 1 module
+   ☾ luna build  hello 0.1.0 · speed · linux/amd64
+     ✓ resolve     lua: src/main.lua + 1 module
+     ✓ compile     3 objects
+     ✓ link        266 KB
+   ● built hello 0.1.0 in 4.1 s
+     dist/hello   266 KB
    ```
+
+   Sur un terminal, `luna build` dessine une ligne vivante en bas (une lune qui se remplit, une barre, le pourcentage et l'étape en cours) et garde au-dessus chaque étape terminée. Dans un tube, en CI ou avec `NO_COLOR`, il n'y a pas de ligne vivante : les étapes sont des lignes simples. `-q` n'affiche que les erreurs.
 
    Luna écrit `dist/hello`. Lancez-le sur cette machine : Luna n'est pas nécessaire pour l'exécuter :
 
@@ -131,8 +137,12 @@ Un projet est un dossier qui contient un fichier `Luna.toml`. Luna trouve le pro
    ```
 
    ```text
-   built dist/hello-arm64 (linux/arm64, speed) 270 KB in 0.3 s
-     lua: src/main.lua + 1 module
+   ☾ luna build  hello 0.1.0 · speed · linux/arm64
+     ✓ resolve     lua: src/main.lua + 1 module
+     ✓ compile     3 objects
+     ✓ link        270 KB
+   ● built hello 0.1.0 in 0.3 s
+     dist/hello-arm64   270 KB
    ```
 
    La première compilation pour une cible prend quelques secondes. Luna compile le runtime Lua pour cette cible une seule fois, et le garde dans un cache. L'en-tête ELF du fichier nomme le processeur :

@@ -131,6 +131,32 @@ build.install(tool, "bin/tool")
 
 `luna run` no tiene programa que ejecutar en un proyecto así (`E1110`). `build.install` y el propio binario no escriben a través de un enlace: un `dist` que es un enlace, o un directorio del destino que lo es, se rechaza (`E1112`).
 
+## Decir qué hiciste
+
+`build.summary` dice a luna qué hizo el script. luna lo escribe como la última línea de la compilación, con su estilo y en su idioma:
+
+```lua ignore
+build.summary({ made = "site", count = 12, unit = "pages", into = "dist", link = "dist/index.html" })
+```
+
+```text
+● built site: 12 pages in dist
+  dist/index.html
+```
+
+`made` es obligatorio. `count` (un número entero), `unit`, `into` y `link` son texto opcional. `message` reemplaza la frase de luna, y los campos rellenan sus `{llaves}`:
+
+```lua ignore
+local color = require("@std.color")
+
+build.summary({
+  made = "site", count = 12, unit = "pages", into = "dist",
+  message = "{made} ready: " .. color.paint("{count}", { fg = "green" }, 16) .. " {unit} in {into}",
+})
+```
+
+Los colores llegan a un terminal y se quitan en un pipe o con `NO_COLOR`. El script no puede preguntar al terminal su profundidad, así que dale una a `color.paint`. Cualquier otro carácter de control se quita. `build.summary` son datos y no necesita permiso. Llámalo una vez: una segunda llamada, un campo que no existe o un tipo equivocado es un error. Sin él, una compilación sin programa Lua dice cuántos archivos instaló.
+
 ## Usar los módulos generados en el editor
 
 La última ejecución también copia los módulos y archivos a `.luna/build/` en el proyecto. `luna lint`, `luna doc` y `luna lsp` los leen allí, así que `require("version")` tiene sus tipos sin ejecutar el script. `luna init` añade `.luna/` a `.gitignore`. El editor ofrece `@std.build` solo en el script de compilación. Con varios targets, guarda los módulos del último. No se escribe a través de un enlace: si `.luna` es un enlace, luna lo avisa (`W1102`) y lo deja como está.

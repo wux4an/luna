@@ -33,7 +33,7 @@ in [`tasks/roadmap.md`](tasks/roadmap.md).
 | `luna run [file]` (project entry without a file), `--watch` | ✅ done |
 | `luna build` (Lua modules, `-O`, repeatable `--target` linux/amd64·arm64·rv64) | ✅ done |
 | Projects: `Luna.toml`, root discovery, root-relative chunknames | ✅ done |
-| `luna build` project mode, several targets, reproducible, build report | ✅ done |
+| `luna build` project mode, several targets, reproducible, build report (phases with a live line, a plain summary, `build.summary`) | ✅ done |
 | `luna init` (safe, ready to run/test/build, native `git init`) | ✅ done |
 | `@std` in `luna run` and in binaries (Lua and native, only what is used) | ✅ done |
 | `@std.cc` (`luna run` only), `@std.test`, `@std.json`, `@std.embed`, `@std.toml` | ✅ done |
@@ -1310,6 +1310,12 @@ build report are done (internals/specs/build-project.md).
 - i18n's width check ignores `{placeholders}` and reports one catalog
   line per run; the build suite reads the catalogs embedded in luna, so
   rebuild before running it again.
+- `luna build`'s output (internals/specs/build-output.md): the live line exists only when stdout is a terminal
+  with colors and the build is not `-v`; everything printed meanwhile (errors, warnings, a script's output, the
+  link) must wipe it first (`progress.interrupt()`, `report:suspend()`), and a text from build.lua reaches the
+  terminal only through `luna.cmd.build.summary.clean`. The tests read a pipe: plain lines
+  (`☾ luna build …`, `  ✓ step  detail`, `● built …`); the terminal is tested on a pty
+  (tests/build/script/output_pty_test.lua).
 - `luna --llms` (`src/cmd/llms/llms.lua`) prints a primer for AI agents:
   English only and outside `t()` on purpose (luna-cli.md, decision 7);
   only its `--help` line is translated. The primer must stay true: when

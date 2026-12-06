@@ -189,7 +189,12 @@ luna build
 ```
 
 ```text
-built dist/shortener (linux/amd64, speed) 4.4 MB in 67.2 s
+☾ luna build  shortener 0.1.0 · speed · linux/amd64
+  ✓ resolve
+  ✓ compile     3 objects
+  ✓ link        4.4 MB
+● built shortener 0.1.0 in 67.2 s
+  dist/shortener   4.4 MB
 ```
 
 L'informe també llista els mòduls que inclou el binari, tal com ho fa l'informe de l'[ordre todo](todo.md). El servidor no imprimeix res. En un altre terminal, crea un enllaç:
@@ -233,7 +238,12 @@ luna build -t linux/arm64 -o dist/shortener-arm64
 ```
 
 ```text
-built dist/shortener-arm64 (linux/arm64, speed) 4.3 MB in 357.7 s
+☾ luna build  shortener 0.1.0 · speed · linux/arm64
+  ✓ resolve
+  ✓ compile     3 objects
+  ✓ link        4.3 MB
+● built shortener 0.1.0 in 357.7 s
+  dist/shortener-arm64   4.3 MB
 ```
 
 La primera compilació per a un objectiu és lenta. Aquest programa va trigar uns sis minuts aquí, perquè Luna compila cada mòdul estàndard que fa servir per a aquell objectiu. Luna guarda els mòduls compilats a la seva memòria cau, de manera que les compilacions posteriors són més ràpides. Aquest programa encara triga desenes de segons, perquè fa servir molts mòduls. Copia `dist/shortener-arm64` a un servidor Linux arm64 per executar-lo.
