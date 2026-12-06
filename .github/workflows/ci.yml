@@ -5,11 +5,11 @@
 #
 #   build ──┬── quick (matrix of suite groups)
 #           ├── bootstrap (gen 2 == gen 3)
-#           └── std-binaries (matrix: the @std tests as binaries, per target)
+#           └── std-build (per target) ── std-binaries (run on the target's machine)
 #
 # `build` makes everything once and uploads it; the other jobs only unpack it
 # over a checkout. Artifacts of a green run (luna-linux-amd64, workspace,
-# std-binaries) are what a release job reuses (see "Releases" at the end).
+# std-binaries-<target>) are what a release job reuses (see "Releases" at the end).
 name: ci
 
 on:
@@ -38,18 +38,13 @@ jobs:
 
       - name: Free disk space
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          (sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL &)
           df -h /
 
       - name: Install xmake
         uses: xmake-io/github-action-setup-xmake@v1
         with:
           xmake-version: ${{ env.XMAKE_VERSION }}
-
-      - name: Install qemu-user (runs the cross test binaries only)
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-user zstd
 
       # Everything a build leaves outside git: gen 0, downloads, fetched and
       # generated sources, xmake's objects and build cache, LuaLS, lib/. The key
@@ -93,27 +88,12 @@ jobs:
           xmake bundle aarch64
           xmake bundle riscv64
 
-      - name: Restore the tests' cache
-        uses: actions/cache/restore@v4
-        id: tests_cache
-        with:
-          path: build/tests/cache
-          key: tests-cache-${{ github.sha }}
-          restore-keys: tests-cache-
-
-      # The @std tests as binaries for every target, built here once and run
-      # by the std-binaries matrix on the target's own machine.
-      - name: Build the @std test binaries (every target)
-        run: LUNA_BINARIES_BUILD="$PWD/std-binaries" sh tests/std/binaries.sh
-
       - name: Pack
         run: |
           mkdir -p dist
           sh scripts/ci/pack_tree.sh luna dist/luna-linux-amd64.tar.zst
           sh scripts/ci/pack_tree.sh workspace dist/workspace.tar.zst
-          tar -c --zstd -f dist/std-binaries.tar.zst std-binaries
           sh scripts/ci/pack_tree.sh cache "${{ runner.temp }}/tree-out.tar"
-          du -sh build/tests/cache
 
       - name: Save the build tree
         if: steps.tree.outputs.cache-hit != 'true'
@@ -123,13 +103,6 @@ jobs:
         with:
           path: ${{ runner.temp }}/tree.tar
           key: ${{ steps.tree.outputs.cache-primary-key }}
-
-      - name: Save the tests' cache
-        uses: actions/cache/save@v4
-        if: steps.tests_cache.outputs.cache-hit != 'true'
-        with:
-          path: build/tests/cache
-          key: tests-cache-${{ github.sha }}
 
       - uses: actions/upload-artifact@v4
         with:
@@ -142,13 +115,6 @@ jobs:
         with:
           name: workspace
           path: dist/workspace.tar.zst
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 14
-      - uses: actions/upload-artifact@v4
-        with:
-          name: std-binaries
-          path: dist/std-binaries.tar.zst
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
@@ -179,8 +145,8 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: build/tests/cache
-          key: tests-cache-${{ github.sha }}
-          restore-keys: tests-cache-
+          key: tests-cache-linux-amd64-${{ github.sha }}
+          restore-keys: tests-cache-linux-amd64-
       - name: Install qemu-user (the compiler suite runs cross programs)
         run: |
           sudo apt-get update -qq
@@ -217,9 +183,52 @@ jobs:
       - name: Bootstrap (gen 2 == gen 3)
         run: LUNA_BOOTSTRAP_NOTESTS=1 xmake bootstrap
 
+  # The @std tests as binaries, one target per job (cross compiled here, run by
+  # std-binaries on the target's own machine). The runtime and native modules
+  # are cached per target between runs.
+  std-build:
+    needs: build
+    name: std binaries ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [linux/amd64, linux/arm64, linux/rv64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: luna-linux-amd64
+      - name: Tag
+        run: echo "TAG=$(echo '${{ matrix.target }}' | tr / -)" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@v4
+        id: tests_cache
+        with:
+          path: build/tests/cache
+          key: tests-cache-${{ env.TAG }}-${{ github.sha }}
+          restore-keys: tests-cache-${{ env.TAG }}-
+      - name: Unpack
+        run: tar --zstd -xf luna-linux-amd64.tar.zst
+      - name: Build the @std test binaries
+        run: LUNA_TEST_TARGETS='${{ matrix.target }}' LUNA_BINARIES_BUILD="$PWD/std-binaries" sh tests/std/binaries.sh
+      - uses: actions/cache/save@v4
+        if: steps.tests_cache.outputs.cache-hit != 'true'
+        with:
+          path: build/tests/cache
+          key: tests-cache-${{ env.TAG }}-${{ github.sha }}
+      - run: tar -c --zstd -f std-binaries.tar.zst std-binaries
+      - uses: actions/upload-artifact@v4
+        with:
+          name: std-binaries-${{ env.TAG }}
+          path: std-binaries.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
   # The @std tests run as binaries where the target's machine exists.
   std-binaries:
-    needs: build
+    needs: [build, std-build]
     name: std ${{ matrix.target }} on ${{ matrix.runner }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
@@ -248,8 +257,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          pattern: "{luna-linux-amd64,workspace,std-binaries}"
+          pattern: "{luna-linux-amd64,workspace}"
           merge-multiple: true
+      - name: Tag
+        run: echo "TAG=$(echo '${{ matrix.target }}' | tr / -)" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          name: std-binaries-${{ env.TAG }}
       - name: Install qemu-user (rv64 binaries, and luna itself on arm64) and zstd
         if: ${{ runner.os == 'Linux' }}
         run: |
