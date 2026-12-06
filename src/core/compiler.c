@@ -371,6 +371,12 @@ static int self_exe(lua_State *L) {
     return 1;
 }
 
+/* reach_reset(): luna.cmd calls it once the command line is built (see luna_runtime_reach_reset). */
+static int reach_reset(lua_State *L) {
+    luna_runtime_reach_reset(lua_tostring(L, 1));
+    return 0;
+}
+
 static int cpus(lua_State *L) {
     lua_pushinteger(L, online_cpus());
     return 1;
@@ -1029,6 +1035,7 @@ static int luaopen_luna_internal(lua_State *L) {
     static const luaL_Reg functions[] = {
         {"compile", compile},
         {"cpus", cpus},
+        {"reach_reset", reach_reset},
         {"embed_match", embed_match},
         {"embedded", embedded},
         {"find_root", find_root},

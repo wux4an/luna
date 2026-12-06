@@ -106,4 +106,8 @@ app:env("LUNA_CACHE_DIR", t("where luna build keeps the compiled runtime and @st
 app:epilog(t("The drop-in tools also answer to their own name: with a symlink `cc -> luna`, `cc hello.c` is "
   .. "the same as `luna cc hello.c`."))
 
+-- What the tests record (LUNA_REACH) starts here: the command line above loads every command, and the
+-- first argument (arg[1]) says which one runs.
+require("luna.internal").reach_reset(arg and arg[1])
+
 return app

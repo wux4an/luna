@@ -107,6 +107,7 @@ void luna_runtime_trace(const char *path);
  * nothing when it is not recording (and in every built program). */
 void luna_runtime_reach_module(const char *name);
 void luna_runtime_reach_native(const char *name);
+void luna_runtime_reach_reset(const char *command); /* where the program starts: see runtime.c */
 
 /* Loads the file at `path` (absolute) with a chunkname relative to `root`.
  * Like luaL_loadfile: 0 with the function on top, or an error code with the

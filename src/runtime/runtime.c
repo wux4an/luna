@@ -380,6 +380,103 @@ void luna_runtime_reach_native(const char *name) {
     reach_add('n', name);
 }
 
+/* Forgets what the process used so far, except which module required which (the "e" lines): luna's
+ * command line starts by loading every command and what they need, which says nothing of the
+ * program or the test it then runs, but the edges say what each command needs. `command` (argv[1]
+ * when it names one) is what runs now: it is where the reach of the process starts. */
+void luna_runtime_reach_reset(const char *command) {
+    if (!reach_dir)
+        return;
+    pthread_mutex_lock(&reach_lock);
+    char **old = reach_table;
+    size_t slots = reach_slots;
+    reach_table = NULL;
+    reach_slots = reach_used = reach_bytes = 0;
+    for (size_t i = 0; i < slots; ++i) {
+        if (!old[i])
+            continue;
+        if (old[i][0] == 'e') {
+            /* moved, not copied: put the line back into a fresh table */
+            char *line = old[i];
+            reach_insert(line);
+            free(line);
+        } else {
+            free(old[i]);
+        }
+    }
+    free(old);
+    pthread_mutex_unlock(&reach_lock);
+    if (command && command[0] && command[0] != '-' && strlen(command) < 100) {
+        char name[128];
+        snprintf(name, sizeof(name), "luna.cmd.%s", command);
+        luna_runtime_reach_module(name);
+    }
+}
+
+/* The modules being loaded by require, innermost last: what a module requires is its edge. */
+#define REACH_DEPTH 64
+#define REACH_NAME 192
+static _Thread_local char reach_stack[REACH_DEPTH][REACH_NAME];
+static _Thread_local int reach_depth;
+
+static void reach_edge(const char *parent, const char *child) {
+    size_t a = strlen(parent), b = strlen(child);
+    char *line = malloc(a + b + 3);
+    if (!line)
+        return;
+    line[0] = 'e';
+    memcpy(line + 1, parent, a);
+    line[a + 1] = ' ';
+    memcpy(line + a + 2, child, b + 1);
+    pthread_mutex_lock(&reach_lock);
+    reach_insert(line);
+    pthread_mutex_unlock(&reach_lock);
+    free(line);
+}
+
+/* require, recording what it is asked for (also when the module is already loaded: what a program
+ * uses is what it requires, not only what it was first to load) and by whom. The original is the
+ * upvalue. */
+static int reach_require(lua_State *L) {
+    int top = lua_gettop(L);
+    const char *name = lua_type(L, 1) == LUA_TSTRING ? lua_tostring(L, 1) : NULL;
+    char full[REACH_NAME];
+    int pushed = 0;
+    full[0] = '\0';
+    if (name && strlen(name) < REACH_NAME - 2) {
+        if (strncmp(name, "@std.", 5) == 0 || strncmp(name, "luna.", 5) == 0)
+            snprintf(full, sizeof(full), "%s", name);
+        else if (strncmp(name, "std.", 4) == 0)
+            snprintf(full, sizeof(full), "@%s", name);
+    }
+    if (full[0]) {
+        luna_runtime_reach_module(full);
+        if (reach_depth > 0 && reach_depth <= REACH_DEPTH)
+            reach_edge(reach_stack[reach_depth - 1], full);
+        if (reach_depth < REACH_DEPTH)
+            memcpy(reach_stack[reach_depth], full, strlen(full) + 1);
+        ++reach_depth;
+        pushed = 1;
+    }
+    lua_pushvalue(L, lua_upvalueindex(1));
+    lua_insert(L, 1);
+    int status = lua_pcall(L, top, LUA_MULTRET, 0);
+    if (pushed)
+        --reach_depth;
+    if (status != 0)
+        return lua_error(L);
+    return lua_gettop(L);
+}
+
+/* Installed in every state of a recording process. */
+static void reach_hook(lua_State *L) {
+    if (!reach_dir)
+        return;
+    lua_getglobal(L, "require");
+    lua_pushcclosure(L, reach_require, 1);
+    lua_setglobal(L, "require");
+}
+
 /* mkdir -p: the directory of a test file's record is made by the first process that writes in
  * it, before the directories above it exist. */
 static void reach_mkdirs(const char *path) {
@@ -619,6 +716,7 @@ static int setup_thread_state(lua_State *L) {
     lua_State *from = (lua_State *)lua_touserdata(L, 1);
     lua_settop(L, 0);
     luaL_openlibs(L);
+    reach_hook(L);
     install_yield_passthrough(L);
     if (program_preload)
         program_preload(L);
@@ -684,6 +782,7 @@ int luna_runtime_main(const char *progname, int argc, const char **argv,
         return 1;
     }
     luaL_openlibs(L);
+    reach_hook(L);
     install_yield_passthrough(L);
     program_preload = preload;
     if (preload)
