@@ -235,7 +235,7 @@ got="$(env -i "$luna" version --verbose 2>&1)"
 base="$(grep -m1 '^version' Luna.toml | cut -d'"' -f2)"
 ok=1
 for field in "version: +$base" "base: +$base$" "channel: " "commit: +([0-9a-f]{40}|-)$" "lua: +5\.1\.5$" \
-    "llvm: +[0-9]+\.[0-9]+\.[0-9]+$" "target: +x86_64-unknown-linux-musl$" "backend api: +[0-9]+$"; do
+    "llvm: +[0-9]+\.[0-9]+\.[0-9]+$" "target: +$(uname -m)-unknown-linux-musl$" "backend api: +[0-9]+$"; do
     echo "$got" | grep -Eq "^$field" || ok=0
 done
 [ $ok = 1 ] \

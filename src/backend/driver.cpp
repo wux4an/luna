@@ -55,7 +55,14 @@ int cc1as_main(llvm::ArrayRef<const char *> Argv, const char *Argv0, void *MainA
 
 namespace {
 
+// The machine luna itself runs on (a luna cross-compiled for arm64 or rv64 compiles for its own machine).
+#if defined(__aarch64__)
+constexpr const char *kDefaultTarget = "aarch64-linux-musl";
+#elif defined(__riscv) && __riscv_xlen == 64
+constexpr const char *kDefaultTarget = "riscv64-linux-musl";
+#else
 constexpr const char *kDefaultTarget = "x86_64-linux-musl";
+#endif
 
 std::string self_path() {
     return llvm::sys::fs::getMainExecutable(nullptr, (void *)(intptr_t)&self_path);

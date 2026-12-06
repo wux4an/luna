@@ -338,12 +338,15 @@ jobs:
           comm -13 build/docker.syms build/packages.syms | head -20
       - name: luna linked with it
         run: ./luna task dist -- x86_64 --out dist/x86_64 --jobs 2
-      - name: The compiler and the tools with that luna
-        run: dist/x86_64/luna run tests/run.lua compiler tools run build
+      # (in place of the luna of docker's backend: a luna in the repository finds its src/ and lib/)
+      - name: Put that luna in the tree
+        run: |
+          ls -l luna dist/x86_64/luna
+          cp dist/x86_64/luna ./luna
+      - name: The compiler, tools, run and build suites with that luna
+        run: ./luna run tests/run.lua compiler tools run build
       - name: Bootstrap with that luna (gen 2 == gen 3)
-        run: LUNA="$PWD/dist/x86_64/luna" LUNA_BOOTSTRAP_NOTESTS=1 dist/x86_64/luna task bootstrap
-      - name: Sizes
-        run: ls -l luna dist/x86_64/luna
+        run: LUNA_BOOTSTRAP_NOTESTS=1 ./luna task bootstrap
 
   # Phase 3: luna cross-compiles luna. `luna task dist` builds the target's backend (phase 2),
   # `luna build -t linux/<arch>` of this tree compiles the frontend and @std for it, links a
