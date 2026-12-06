@@ -98,13 +98,54 @@ local function labels(t)
 end
 
 -- The compiled views, from the install.
-local function views(dir)
+local function views(dir, k, ka)
   local template = require("@std.template")
   local out = {}
   for _, name in ipairs({ "layout", "item", "page" }) do
-    out[name] = assert(template.compile_file(dir .. "/" .. name .. ".lt", { helpers = { wbr = html.breakable } }))
+    out[name] = assert(template.compile_file(dir .. "/" .. name .. ".lt", {
+      helpers = { wbr = html.breakable, k = k, ka = ka },
+    }))
   end
   return out
+end
+
+-- The interface's texts that are not in `labels`, as templates (`{name}` is
+-- where a value goes): what a deploy site's catalogs hold beside them.
+local function extras(t)
+  return {
+    since = t("since {version}"),
+    private = t("private"),
+    docs_from = t("docs from {type}"),
+    lua_versions = t("Lua {versions}"),
+    see_also = t("See also: {names}"),
+    extends = t("Extends {types}"),
+    errors_codes = t("Returns nil, a message and a code: {codes}."),
+    errors_plain = t("Returns nil, a message and a code."),
+  }
+end
+
+-- The groups of a page whose title is an interface text (`key` in the catalog).
+local GROUP_KEYS = {
+  functions = true,
+  values = true,
+  metamethods = true,
+  other = true,
+  reexports = true,
+  types = true,
+  fields = true,
+  methods = true,
+  operators = true,
+  programs = true,
+  modules = true,
+}
+
+-- A text with `{name}` placeholders as HTML for the browser to translate: each value (HTML
+-- already) in an element named for it, which the script moves into the translation.
+local function marked(text, args)
+  return (html.escape(text):gsub("{(%w+)}", function(name)
+    if args[name] == nil then return nil end
+    return '<span data-i18n-arg="' .. name .. '">' .. args[name] .. "</span>"
+  end))
 end
 
 -- Plain text of Markdown, or of a parsed node (for the search index): no
@@ -157,6 +198,23 @@ site.search_rules = {
   split = 65536, -- bytes of words over which the words are split by first letter
 }
 
+-- A Lua value as JavaScript (keys sorted: the same bytes every build).
+local function encode(value)
+  local json = require("@std.json")
+  if type(value) ~= "table" then return json.encode(value) end
+  if value[1] ~= nil or next(value) == nil then
+    local list = {}
+    for i, v in ipairs(value) do list[i] = encode(v) end
+    return "[" .. table.concat(list, ",") .. "]"
+  end
+  local keys = {}
+  for k in pairs(value) do keys[#keys + 1] = k end
+  table.sort(keys)
+  local list = {}
+  for i, k in ipairs(keys) do list[i] = json.encode(k) .. ":" .. encode(value[k]) end
+  return "{" .. table.concat(list, ",") .. "}"
+end
+
 -- The words of a text, as the search's word index keys them.
 local function words_of(text, out)
   out = out or {}
@@ -184,20 +242,6 @@ end
 function site.search_files(entries, parents, texts)
   local json = require("@std.json")
   local rules = site.search_rules
-  local function encode(value)
-    if type(value) ~= "table" then return json.encode(value) end
-    if value[1] ~= nil or next(value) == nil then
-      local list = {}
-      for i, v in ipairs(value) do list[i] = encode(v) end
-      return "[" .. table.concat(list, ",") .. "]"
-    end
-    local keys = {}
-    for k in pairs(value) do keys[#keys + 1] = k end
-    table.sort(keys)
-    local list = {}
-    for i, k in ipairs(keys) do list[i] = json.encode(k) .. ":" .. encode(value[k]) end
-    return "{" .. table.concat(list, ",") .. "}"
-  end
   -- The words: `{[letter] = {[word] = {entry…}}}`, entries counted from 0.
   local letters, size = {}, 0
   local rows = {}
@@ -252,6 +296,42 @@ function site.search_files(entries, parents, texts)
   return files
 end
 
+---The guides' part of a deploy site's search (internals/specs/tour-deploy.md): the entries of one
+---language's guides and the words of their text (`{[letter] = {[word] = {entry…}}}`, entries counted
+---from 0), `texts` as `search_files` takes them (the kinds' names and the "no results" line in that
+---language). The script appends them to the shared index when that language is the reader's.
+---@param lang string
+---@param entries table[]
+---@param texts {kinds: table<string, string>, none: string}
+---@return string path
+---@return string text
+function site.guide_search(lang, entries, texts)
+  local json = require("@std.json")
+  local letters, rows = {}, {}
+  for id, e in ipairs(entries) do
+    local list = {}
+    for word in pairs(words_of(e.x or "")) do list[#list + 1] = word end
+    table.sort(list)
+    for _, word in ipairs(list) do
+      local letter = word:sub(1, 1)
+      letters[letter] = letters[letter] or {}
+      letters[letter][word] = letters[letter][word] or {}
+      local ids = letters[letter][word]
+      ids[#ids + 1] = id - 1
+    end
+    local row = {}
+    for _, key in ipairs({ "n", "k", "h", "s" }) do
+      if e[key] ~= nil then row[#row + 1] = json.encode(key) .. ":" .. encode(e[key]) end
+    end
+    rows[id] = "{" .. table.concat(row, ",") .. "}"
+  end
+  local text = "// luna doc's search index of the guides in " .. lang .. " (generated).\n"
+    .. "window.lunaSearch = window.lunaSearch || {};\nlunaSearch.guides = lunaSearch.guides || {};\n"
+    .. "lunaSearch.guides[" .. json.encode(lang) .. "] = {texts:" .. encode(texts) .. ",words:" .. encode(letters)
+    .. ",entries:[\n" .. table.concat(rows, ",\n") .. "\n]};\n"
+  return "search/guides-" .. lang .. ".js", text
+end
+
 -- The site of a model in one language (`ctx`: `lang`, `default`, `languages`,
 -- `scan` (luna.cmd.doc.guides), `calls`, `readmes`): `site.build` below
 -- builds it once per language. Its paths are relative to that language's
@@ -264,8 +344,30 @@ local function build_language(m, opts, ctx)
   local shared = opts.share and lang ~= default
   local t = base_t.at(lang)
   local L = labels(t)
-  local v = views(opts.dir)
+  -- A deploy site (internals/specs/tour-deploy.md): the reference is written once, in the default
+  -- language, its interface texts carrying `data-i18n` keys the browser translates; a translation
+  -- holds only the guides and the home, and reaches the reference at the root (`up`).
+  local deploy = opts.deploy and true or false
+  local refpage = deploy and lang ~= default
+  local marking = deploy and lang == default
+  local ref_up = refpage and up or ""
+  local function K(key)
+    if marking and key then return ' data-i18n="' .. key .. '"' end
+    return ""
+  end
+  -- A text of the interface in a page's own markup: marked, in a span, when the browser translates it.
+  local function S(key, text)
+    if not marking then return html.escape(text) end
+    return "<span" .. K(key) .. ">" .. html.escape(text) .. "</span>"
+  end
+  local function KA(spec)
+    if marking then return ' data-i18n-attr="' .. spec .. '"' end
+    return ""
+  end
+  local v = views(opts.dir, K, KA)
   local guides = guide_files.list(ctx.scan, opts.guides, lang, default)
+  -- The files that belong at the root whatever the language (a translation's search entries).
+  local root_files = ctx.root_files
   -- In @std's docs a type's name is shown as its module's (`@std.fs.file`
   -- for the class `std.fs.file`); its anchors and pages keep the name.
   local is_std = false
@@ -303,7 +405,7 @@ local function build_language(m, opts, ctx)
   -- A path's link from the root: its page, and its anchor for an item.
   local function href(path)
     local page = owner[path]
-    if page then return site.file_of(page) .. (page == path and "" or "#" .. path) end
+    if page then return ref_up .. site.file_of(page) .. (page == path and "" or "#" .. path) end
     return nil
   end
   -- Where @std's names link: a relative `std_url` (a site next to this
@@ -354,9 +456,14 @@ local function build_language(m, opts, ctx)
     if not thing.file then return nil end
     local line = thing.line or 1
     if opts.source then
-      return { href = source_url(thing.file, line), text = L.source }
+      return { href = source_url(thing.file, line), text = L.source, key = "source" }
     end
-    return { href = (shared and up or "") .. "source/" .. thing.file .. ".html#L" .. line, text = L.source }
+    return {
+      href = (shared and up or "") .. "source/" .. thing.file .. ".html#L" .. line,
+      text = L.source,
+      key =
+      "source",
+    }
   end
   local function visible(item)
     return not item.private or opts.private
@@ -386,13 +493,26 @@ local function build_language(m, opts, ctx)
   local function card(item, scope)
     local resolve = resolver(scope)
     local badges = {}
-    if item.since then badges[#badges + 1] = { text = t("since {version}", { version = item.since }) } end
-    if item.deprecated then badges[#badges + 1] = { text = L.deprecated, class = "warn" } end
+    -- (In a deploy site's reference the texts with a value are marked: the browser puts the value in
+    -- the translation.)
+    local function badge(key, text, args, class)
+      local plain = {}
+      for name, value in pairs(args or {}) do plain[name] = html.escape(value) end
+      if marking and args then
+        badges[#badges + 1] = { key = key, html = raw(marked(text, plain)), class = class }
+      elseif marking then
+        badges[#badges + 1] = { key = key, text = t(text), class = class }
+      else
+        badges[#badges + 1] = { text = t(text, args), class = class }
+      end
+    end
+    if item.since then badge("since", "since {version}", { version = item.since }) end
+    if item.deprecated then badges[#badges + 1] = { text = L.deprecated, class = "warn", key = "deprecated" } end
     if item.signature and item.signature.async then badges[#badges + 1] = { text = "async" } end
     if item.signature and item.signature.nodiscard then badges[#badges + 1] = { text = "nodiscard" } end
-    if item.private then badges[#badges + 1] = { text = t("private") } end
-    if item.doc_from then badges[#badges + 1] = { text = t("docs from {type}", { type = item.doc_from }) } end
-    if item.version then badges[#badges + 1] = { text = t("Lua {versions}", { versions = item.version }) } end
+    if item.private then badge("private", "private") end
+    if item.doc_from then badge("docs_from", "docs from {type}", { type = item.doc_from }) end
+    if item.version then badge("lua_versions", "Lua {versions}", { versions = item.version }) end
     if item.generics then badges[#badges + 1] = { text = "<" .. table.concat(item.generics, ", ") .. ">" } end
     local see
     if item.see then
@@ -405,9 +525,24 @@ local function build_language(m, opts, ctx)
           or (target and ('<a class="mono" href="' .. html.escape(target) .. '">' .. html.escape(s) .. "</a>"))
           or ("<code>" .. html.escape(s) .. "</code>")
       end
-      see = t("See also: {names}", { names = table.concat(list, ", ") })
+      local names = table.concat(list, ", ")
+      see = marking and marked("See also: {names}", { names = names }) or t("See also: {names}", { names = names })
     end
-    local errors = item.signature and md.errors(item.signature, t)
+    local errors, errors_key
+    if marking then
+      -- The template and the codes, apart (the codes are for the browser to put in the translation).
+      local text, codes
+      local said = item.signature and md.errors(item.signature, function(message, args)
+        text, codes = message, args and args.codes
+        return message
+      end)
+      if said then
+        errors_key = codes and "errors_codes" or "errors_plain"
+        errors = marked(text, { codes = html.escape(codes or "") })
+      end
+    else
+      errors = item.signature and md.errors(item.signature, t)
+    end
     local found
     for _, call in ipairs(calls[item.path] or {}) do
       found = found or {}
@@ -434,8 +569,10 @@ local function build_language(m, opts, ctx)
         doc = raw(html.render(item_markdown(item), { resolve = resolve, heading = 3, id_prefix = item.path .. "-" })),
         params = typed(item.signature and item.signature.params),
         returns = typed(item.signature and item.signature.returns),
-        errors = errors and raw(html.inline(errors)) or nil,
+        errors = errors and raw(marking and errors or html.inline(errors)) or nil,
+        errors_key = errors_key,
         see = see and raw(see) or nil,
+        see_key = see and marking and "see_also" or nil,
         found = found,
         mentioned = mentioned,
       },
@@ -451,7 +588,12 @@ local function build_language(m, opts, ctx)
     local guide_links, modules, programs = {}, {}, {}
     local sections, names = {}, {}
     for _, g in ipairs(guides) do
-      local link = { href = g.page, text = g.title, current = g.page == current }
+      -- (A guide the language does not translate is the root's page, in the default language.)
+      local link = {
+        href = (refpage and g.untranslated and up or "") .. g.page,
+        text = g.title,
+        current = g.page == current,
+      }
       local section = g.file:match("^([^/]+)/")
       if section then
         if not sections[section] then
@@ -461,6 +603,7 @@ local function build_language(m, opts, ctx)
         local s = sections[section]
         if g.file == section .. "/index.md" then
           s.title, s.order = g.title, g.order
+          s.key = marking and ("s." .. section) or nil
           table.insert(s.links, 1, link)
         else
           s.links[#s.links + 1] = link
@@ -475,13 +618,21 @@ local function build_language(m, opts, ctx)
     end)
     for _, mod in ipairs(m.modules) do
       local list = mod.kind == "program" and programs or modules
-      list[#list + 1] = { href = site.file_of(mod.name), text = mod.name, mono = true, current = mod.name == current }
+      list[#list + 1] = {
+        href = ref_up .. site.file_of(mod.name),
+        text = mod.name,
+        mono = true,
+        current = mod.name == current,
+      }
     end
     local groups = {}
-    if #guide_links > 0 then groups[#groups + 1] = { title = L.guides, links = guide_links } end
-    for _, name in ipairs(names) do groups[#groups + 1] = { title = sections[name].title, links = sections[name].links } end
-    if #programs > 0 then groups[#groups + 1] = { title = L.programs, links = programs } end
-    if #modules > 0 then groups[#groups + 1] = { title = L.modules, links = modules } end
+    if #guide_links > 0 then groups[#groups + 1] = { title = L.guides, key = "guides", links = guide_links } end
+    for _, name in ipairs(names) do
+      groups[#groups + 1] = { title = sections[name].title, key = sections[name].key, links = sections[name].links }
+    end
+    -- (A deploy site's translation does not repeat the modules in every guide: the header's index lists them.)
+    if #programs > 0 and not refpage then groups[#groups + 1] = { title = L.programs, key = "programs", links = programs } end
+    if #modules > 0 and not refpage then groups[#groups + 1] = { title = L.modules, key = "modules", links = modules } end
     return groups
   end
 
@@ -517,28 +668,34 @@ local function build_language(m, opts, ctx)
   local graph_view = opts.graph or nil
 
   -- A page of the site: `path` is its file inside the language's directory.
-  local function page(path, title, current, module_name, body, toc, no_switch)
+  local function page(path, title, current, module_name, body, toc, no_switch, stays)
     local base = ("../"):rep(select(2, path:gsub("/", "")))
     local top = base .. up
-    -- The language switcher: the same page in each language.
+    -- The language switcher: the same page in each language. On a page of a deploy site's reference
+    -- (`stays`) it changes the interface's language and stays; the link it has is the home of the
+    -- language, for a reader without the script.
     local switch
     if #ctx.languages > 1 and not no_switch then
       local items = {}
       for i, code in ipairs(ctx.languages) do
-        items[i] = {
-          code = code,
-          name = guide_files.NAMES[code],
-          href = top .. (code == default and "" or code .. "/") .. path,
-          current = code == lang or nil,
-        }
+        local href = top .. (code == default and "" or code .. "/") .. path
+        if stays then
+          href = code == default and (path:match("[^/]*$")) or top .. code .. "/index.html"
+        elseif deploy and code ~= default and ctx.guide_files[path] and not ctx.translated[code][ctx.guide_files[path]] then
+          -- (A guide this language does not translate stays the root's.)
+          href = top .. path
+        end
+        items[i] = { code = code, name = guide_files.NAMES[code], href = href, current = code == lang or nil }
       end
-      switch = { label = L.language, name = guide_files.NAMES[lang], items = items }
+      switch = { label = L.language, name = guide_files.NAMES[lang], items = items, stay = stays or nil }
     end
     return v.layout({
       lang = lang,
-      data_lang = lang ~= default and lang or nil,
+      data_lang = not deploy and lang ~= default and lang or nil,
+      deploy = deploy or nil,
       base = base,
       top = top,
+      ref = refpage and top or base,
       switch = switch,
       title = title == opts.title and title or title .. " — " .. opts.title,
       site = {
@@ -551,6 +708,7 @@ local function build_language(m, opts, ctx)
         fonts_system = opts.fonts == "system",
         css = opts.css,
         graph = graph_view and L.module_graph or nil,
+        v = deploy and "?v=LUNAV" or nil,
       },
       L = L,
       nav = nav(current, module_name),
@@ -567,19 +725,23 @@ local function build_language(m, opts, ctx)
     return (site.file_of(name):gsub("%.html$", ".md"))
   end
   local function actions_of(source, name)
-    local list = { { href = (shared and up or "") .. md_of(name), text = L.copy_markdown, copy = true } }
+    local list = { { href = (shared and up or "") .. md_of(name), text = L.copy_markdown, copy = true, key = "copy_markdown" } }
     if source then table.insert(list, 1, source) end
     return list
   end
 
+  -- The reference's pages: a translation of a deploy site has none (they are the root's).
+  local reference_modules = refpage and {} or m.modules
+  local reference_types = refpage and {} or m.types
+
   -- A page per module.
-  for _, mod in ipairs(m.modules) do
+  for _, mod in ipairs(reference_modules) do
     -- The contents follow the page: the groups' tables, then the cards.
     local cards, toc, groups, card_toc = {}, {}, {}, {}
     local function group(id, title, items)
       local list = rows(items, mod.name)
       if #list == 0 then return end
-      groups[#groups + 1] = { id = id, title = title, rows = list }
+      groups[#groups + 1] = { id = id, title = title, rows = list, key = GROUP_KEYS[id] and id or nil }
       toc[#toc + 1] = { href = "#" .. id, text = title }
       for _, item in ipairs(items) do
         if visible(item) then
@@ -634,7 +796,7 @@ local function build_language(m, opts, ctx)
       end
     end
     if #reexport_rows > 0 then
-      groups[#groups + 1] = { id = "reexports", title = L.reexports, rows = reexport_rows }
+      groups[#groups + 1] = { id = "reexports", title = L.reexports, rows = reexport_rows, key = "reexports" }
       toc[#toc + 1] = { href = "#reexports", text = L.reexports }
     end
     local type_rows = {}
@@ -650,7 +812,7 @@ local function build_language(m, opts, ctx)
       end
     end
     if #type_rows > 0 then
-      groups[#groups + 1] = { id = "types", title = L.types, rows = type_rows }
+      groups[#groups + 1] = { id = "types", title = L.types, rows = type_rows, key = "types" }
       toc[#toc + 1] = { href = "#types", text = L.types }
     end
     local source = source_of(mod)
@@ -659,6 +821,7 @@ local function build_language(m, opts, ctx)
         crumbs = { { href = "index.html", text = opts.title }, { href = "", text = mod.name } },
         name = mod.name,
         kind = L[mod.kind == "program" and "program" or "module"],
+        kind_key = mod.kind == "program" and "program" or "module",
         actions = actions_of(source, mod.name),
         doc = raw(html.render(mod.doc, { resolve = resolver(mod.name), heading = 1 })),
         call = mod.call and raw(card({
@@ -674,17 +837,17 @@ local function build_language(m, opts, ctx)
       },
     })
     for _, entry in ipairs(card_toc) do toc[#toc + 1] = entry end
-    files[site.file_of(mod.name)] = page(site.file_of(mod.name), mod.name, mod.name, mod.name, body, toc)
+    files[site.file_of(mod.name)] = page(site.file_of(mod.name), mod.name, mod.name, mod.name, body, toc, nil, marking)
   end
 
   -- A page per type.
-  for _, ty in ipairs(m.types) do
+  for _, ty in ipairs(reference_types) do
     -- The contents follow the page: the groups' tables, then the cards.
     local cards, toc, groups, card_toc = {}, {}, {}, {}
     local function group(id, title, items, with_cards)
       local list = rows(items, ty.name, not with_cards and function() return "#" .. id end or nil)
       if #list == 0 then return end
-      groups[#groups + 1] = { id = id, title = title, rows = list }
+      groups[#groups + 1] = { id = id, title = title, rows = list, key = GROUP_KEYS[id] and id or nil }
       toc[#toc + 1] = { href = "#" .. id, text = title }
       for _, item in ipairs(with_cards and items or {}) do
         if visible(item) then
@@ -696,7 +859,7 @@ local function build_language(m, opts, ctx)
     -- An alias's or an enum's values, a class's operators: rows of their own.
     local function plain_rows(id, title, list)
       if #list == 0 then return end
-      groups[#groups + 1] = { id = id, title = title, rows = list }
+      groups[#groups + 1] = { id = id, title = title, rows = list, key = GROUP_KEYS[id] and id or nil }
       toc[#toc + 1] = { href = "#" .. id, text = title }
     end
     local value_rows = {}
@@ -724,7 +887,8 @@ local function build_language(m, opts, ctx)
         list[i] = target and ('<a class="mono" href="' .. html.escape(target) .. '">' .. html.escape(p) .. "</a>")
           or ("<code>" .. html.escape(p) .. "</code>")
       end
-      lede = t("Extends {types}", { types = table.concat(list, ", ") })
+      local types = table.concat(list, ", ")
+      lede = marking and marked("Extends {types}", { types = types }) or t("Extends {types}", { types = types })
     end
     local source = source_of(ty)
     local body = v.page({
@@ -733,8 +897,10 @@ local function build_language(m, opts, ctx)
           { href = "", text = shown(ty.name) } },
         name = shown(ty.name),
         kind = L[ty.kind] or ty.kind,
+        kind_key = L[ty.kind] and ty.kind or nil,
         actions = actions_of(source, ty.name),
         lede = lede and raw(lede) or nil,
+        lede_key = lede and marking and "extends" or nil,
         doc = raw(html.render(ty.doc, { resolve = resolver(ty.name), heading = 1 })
           .. (ty.alias and ('<pre class="code lua"><code>' .. html.lua(ty.alias) .. "</code></pre>") or "")),
         groups = groups,
@@ -742,7 +908,8 @@ local function build_language(m, opts, ctx)
       },
     })
     for _, entry in ipairs(card_toc) do toc[#toc + 1] = entry end
-    files[site.file_of(ty.name)] = page(site.file_of(ty.name), shown(ty.name), ty.name, ty.module, body, toc)
+    files[site.file_of(ty.name)] = page(site.file_of(ty.name), shown(ty.name), ty.name, ty.module, body, toc, nil,
+      marking)
   end
 
   -- A table of rows, as page.lt writes its groups.
@@ -755,10 +922,10 @@ local function build_language(m, opts, ctx)
   -- of their .md files, `a.md` or `../b/c.md#part`: that guide's page
   -- (`ext` its extension, .html or .md); nil for any other link.
   local guide_page = {}
-  for _, g in ipairs(guides) do guide_page[g.file] = g.page end
+  for _, g in ipairs(guides) do guide_page[g.file] = (refpage and g.untranslated and up or "") .. g.page end
   guide_page["index.md"] = "index.html"
   local function md_link(from, ext)
-    return function(href)
+    local inner = function(href)
       local file, anchor = href:match("^([^#?]*%.md)(#?.*)$")
       if not file or file:match("^/") then return nil end
       local parts = {}
@@ -777,6 +944,11 @@ local function build_language(m, opts, ctx)
       if not page then return nil end
       if ext == ".md" then page = page:gsub("%.html$", ".md") end
       return page .. anchor
+    end
+    -- (A deploy site's translation reaches the root's llms*.txt, which it does not repeat.)
+    if not refpage then return inner end
+    return function(href)
+      return inner(href) or (href:match("^llms[%w%-]*%.txt$") and up .. href) or nil
     end
   end
 
@@ -804,14 +976,14 @@ local function build_language(m, opts, ctx)
     local groups, programs, modules = {}, {}, {}
     for _, mod in ipairs(m.modules) do
       local row = {
-        href = site.file_of(mod.name),
+        href = ref_up .. site.file_of(mod.name),
         text = mod.name,
         summary = raw(html.inline(mod.summary or "", { resolve = resolver(nil) })),
       }
       if mod.kind == "program" then programs[#programs + 1] = row else modules[#modules + 1] = row end
     end
-    if #programs > 0 then groups[#groups + 1] = { id = "programs", title = L.programs, rows = programs } end
-    if #modules > 0 then groups[#groups + 1] = { id = "modules", title = L.modules, rows = modules } end
+    if #programs > 0 then groups[#groups + 1] = { id = "programs", title = L.programs, rows = programs, key = "programs" } end
+    if #modules > 0 then groups[#groups + 1] = { id = "modules", title = L.modules, rows = modules, key = "modules" } end
     local toc = {}
     local body = (original and untranslated_note() or "") ..
       '<div class="doc"' .. (original and (' lang="' .. default .. '"') or "") .. ">"
@@ -827,11 +999,14 @@ local function build_language(m, opts, ctx)
 
   -- The guides.
   for _, g in ipairs(guides) do
-    local toc = {}
-    local body = (g.untranslated and untranslated_note() or "")
-      .. '<div class="doc"' .. (g.untranslated and (' lang="' .. default .. '"') or "") .. ">" ..
-      html.render(g.body, { resolve = resolver(nil), link = md_link(g.file), toc = toc }) .. "</div>\n"
-    files[g.page] = page(g.page, g.title, g.page, nil, body, contents(toc))
+    -- (A deploy site's translation holds the guides it translates; the others are the root's.)
+    if not (refpage and g.untranslated) then
+      local toc = {}
+      local body = (g.untranslated and untranslated_note() or "")
+        .. '<div class="doc"' .. (g.untranslated and (' lang="' .. default .. '"') or "") .. ">" ..
+        html.render(g.body, { resolve = resolver(nil), link = md_link(g.file), toc = toc }) .. "</div>\n"
+      files[g.page] = page(g.page, g.title, g.page, nil, body, contents(toc))
+    end
   end
 
   -- The module graph: the picture and the tree as text.
@@ -845,7 +1020,7 @@ local function build_language(m, opts, ctx)
   end
 
   -- Every name, A to Z.
-  do
+  if not refpage then
     local all = {}
     local function add(entry) all[#all + 1] = entry end
     for _, mod in ipairs(m.modules) do
@@ -889,14 +1064,16 @@ local function build_language(m, opts, ctx)
     local toc = {}
     for _, l in ipairs(letters) do toc[#toc + 1] = { href = "#" .. l.id, text = l.title } end
     local body = '<div class="crumbs"><a href="index.html">' .. html.escape(opts.title) .. "</a> / "
-      .. html.escape(L.index) .. '</div>\n<div class="title"><h1>' .. html.escape(L.everything) .. "</h1></div>\n"
-      .. groups_html(letters)
-    files["all.html"] = page("all.html", L.index, "all.html", nil, body, toc)
+      .. S("index", L.index) .. '</div>\n<div class="title"><h1' .. K("everything") .. ">" .. html.escape(L.everything)
+      .. "</h1></div>\n" .. groups_html(letters)
+    files["all.html"] = page("all.html", L.index, "all.html", nil, body, toc, nil, marking)
   end
 
-  -- The search index: every name, a function's types, the guides' text.
+  -- The search index: every name, a function's types, the guides' text. A deploy site keeps the names
+  -- in one index at the root and each language's guides in a file of their own (loaded on demand).
   do
     local entries = {}
+    local guide_entries = deploy and {} or entries
     local function sig_types(sig)
       if not sig then return nil, nil end
       local ins, outs = {}, {}
@@ -919,7 +1096,7 @@ local function build_language(m, opts, ctx)
         x = plain_text(item.doc),
       }
     end
-    for _, mod in ipairs(m.modules) do
+    for _, mod in ipairs(reference_modules) do
       local ins, outs = sig_types(mod.call)
       entries[#entries + 1] = {
         n = mod.name,
@@ -932,7 +1109,7 @@ local function build_language(m, opts, ctx)
       for _, item in ipairs(mod.functions) do add_item(item, item.kind) end
       for _, item in ipairs(mod.values) do add_item(item, "value") end
     end
-    for _, ty in ipairs(m.types) do
+    for _, ty in ipairs(reference_types) do
       entries[#entries + 1] = { n = shown(ty.name), k = ty.kind, h = site.file_of(ty.name), s = plain_text(ty.summary) }
       for _, item in ipairs(ty.methods) do add_item(item, item.kind) end
       for _, item in ipairs(ty.fields) do
@@ -962,10 +1139,11 @@ local function build_language(m, opts, ctx)
       for i, sec in ipairs(sections) do
         local body = plain_text(sec.nodes)
         if i > 1 or body ~= "" or #sections == 1 then
-          entries[#entries + 1] = {
+          guide_entries[#guide_entries + 1] = {
             n = sec.title,
             k = "guide",
-            h = g.page .. (sec.anchor ~= "" and "#" .. sec.anchor or ""),
+            h = (deploy and lang ~= default and not g.untranslated and lang .. "/" or "") .. g.page
+              .. (sec.anchor ~= "" and "#" .. sec.anchor or ""),
             s = sec.title ~= g.title and g.title or nil,
             x = sec.title .. " " .. body,
           }
@@ -973,18 +1151,23 @@ local function build_language(m, opts, ctx)
       end
     end
     local parents = {}
-    for _, ty in ipairs(m.types) do
+    for _, ty in ipairs(reference_types) do
       if ty.parents then parents[ty.name] = ty.parents end
     end
-    for path, text in pairs(site.search_files(entries, parents, { kinds = L.kinds, none = L.no_results })) do
-      files["_luna/" .. path] =
-        text
+    local texts = { kinds = L.kinds, none = L.no_results }
+    if deploy then
+      local path, text = site.guide_search(lang, guide_entries, texts)
+      root_files["_luna/" .. path] = text
+    end
+    if not refpage then
+      for path, text in pairs(site.search_files(entries, parents, texts)) do files["_luna/" .. path] = text end
     end
   end
 
   -- Markdown beside the pages, llms.txt (the index of them) and
-  -- llms-full.txt (all of it in one file).
-  do
+  -- llms-full.txt (all of it in one file). A deploy site's translations have none: they are for
+  -- programs, which read the root's.
+  if not refpage then
     local export = require("luna.cmd.doc.export")
     local md_files = export.markdown(m, opts.title, { file_of = md_of })
     local full = { md_files["index.md"] }
@@ -1040,7 +1223,7 @@ local function build_language(m, opts, ctx)
 
   -- The inventory: every public name and its page, for other sites'
   -- [doc] links (luna.cmd.doc.links).
-  do
+  if not refpage then
     if not m.names then model.index(m) end
     local names = {}
     for name, entry in pairs(m.names) do
@@ -1052,12 +1235,13 @@ local function build_language(m, opts, ctx)
   end
 
   -- The search page (its results come from the script).
-  files["search.html"] = page("search.html", L.search_page, "search.html", nil,
-    '<div class="title"><h1>' .. html.escape(L.search_page) .. "</h1></div>\n"
-    .. '<div id="results" role="region" aria-live="polite"></div>\n'
-    ..
-    "<noscript><p>" ..
-    html.escape(L.no_script) .. ' <a href="all.html">' .. html.escape(L.index) .. "</a></p></noscript>\n")
+  if not refpage then
+    files["search.html"] = page("search.html", L.search_page, "search.html", nil,
+      '<div class="title"><h1' .. K("search_page") .. ">" .. html.escape(L.search_page) .. "</h1></div>\n"
+      .. '<div id="results" role="region" aria-live="polite"></div>\n'
+      .. "<noscript><p>" .. S("no_script", L.no_script) .. ' <a href="all.html">' .. S("index", L.index)
+      .. "</a></p></noscript>\n", nil, nil, marking)
+  end
 
   -- The sources, line by line, each line an anchor.
   if not opts.source and not shared then
@@ -1068,14 +1252,16 @@ local function build_language(m, opts, ctx)
       local text = opts.root and fs.read(opts.root .. "/" .. file)
       if not text then return end
       local path = "source/" .. file .. ".html"
-      local out = { '<div class="title"><h1>' .. html.escape(file) .. '</h1></div>\n<pre class="code lua source"><code>' }
+      local out = { '<div class="title"><h1>' .. html.escape(file) .. '</h1></div>\n<pre class="code lua source'
+      .. (deploy and " counted" or "") .. '"><code>' }
       local lines = html.lua_lines((text:gsub("\n$", "")))
       for i, line in ipairs(lines) do
-        out[#out + 1] = '<span class="line" id="L' .. i .. '"><a class="n" href="#L' .. i .. '">' .. i .. "</a>"
-          .. line .. "</span>"
+        -- (A deploy site's numbers are drawn by the style: a link a line is a third of a source page.)
+        out[#out + 1] = deploy and ('<span class="line" id="L' .. i .. '">' .. line .. "</span>")
+          or ('<span class="line" id="L' .. i .. '"><a class="n" href="#L' .. i .. '">' .. i .. "</a>" .. line .. "</span>")
       end
       out[#out + 1] = "</code></pre>\n"
-      files[path] = page(path, file, path, nil, table.concat(out), nil, opts.share)
+      files[path] = page(path, file, path, nil, table.concat(out), nil, opts.share and not deploy, marking)
     end
     for _, mod in ipairs(m.modules) do add_source(mod.file) end
     for _, ty in ipairs(m.types) do add_source(ty.file) end
@@ -1105,6 +1291,32 @@ local function build_language(m, opts, ctx)
     ["_luna/site.css"] = opts.dir .. "/site.css",
     ["_luna/site.js"] = opts.dir .. "/site.js",
   }
+  if deploy then
+    copies["_luna/i18n.js"] = opts.dir .. "/i18n.js"
+    -- The catalogs of the interface's texts, one per language: what the pages' `data-i18n` keys
+    -- name, the guides' titles (the sidebar and the links to the guides follow the reader's language).
+    if lang == default then
+      for _, code in ipairs(ctx.languages) do
+        local ct = base_t.at(code)
+        local out = {}
+        for key, value in pairs(labels(ct)) do
+          if type(value) == "string" then out[key] = value end
+        end
+        for key, value in pairs(extras(ct)) do out[key] = value end
+        for _, g in ipairs(guide_files.list(ctx.scan, opts.guides, code, default)) do
+          if not g.untranslated then
+            out["g." .. g.page] = g.title
+            local section = g.file:match("^([^/]+)/index%.md$")
+            if section then out["s." .. section] = g.title end
+          end
+        end
+        out["g.index.html"] = opts.title
+        files["_luna/i18n/" .. code .. ".js"] = "// luna doc's interface texts in " .. code .. " (generated).\n"
+          .. "window.lunaI18n = window.lunaI18n || {};\nlunaI18n[" .. require("@std.json").encode(code) .. "] = "
+          .. encode(out) .. ";\n"
+      end
+    end
+  end
   if opts.fonts ~= "system" then
     for _, name in ipairs(fs.list(opts.dir .. "/fonts") or {}) do
       copies["_luna/fonts/" .. name] = opts.dir .. "/fonts/" .. name
@@ -1116,6 +1328,67 @@ local function build_language(m, opts, ctx)
   return { files = files, copies = copies }
 end
 
+-- What a deploy site adds once it is built: the version of its assets in the URLs the pages and
+-- the scripts load them by (so a long cache is safe: a rebuilt asset has another URL), and the
+-- files a static host reads (Netlify: `netlify.toml`, and `_headers` for a directory deployed
+-- as it is).
+local function deploy_files(built, opts)
+  local lines = {}
+  local assets = {}
+  for path in pairs(built.files) do
+    if path:match("^_luna/") then assets[#assets + 1] = path end
+  end
+  for path in pairs(built.copies) do
+    if path:match("^_luna/") and not path:match("^_luna/fonts/") then assets[#assets + 1] = path end
+  end
+  table.sort(assets)
+  for _, path in ipairs(assets) do
+    local text = built.files[path] or fs.read(built.copies[path]) or ""
+    lines[#lines + 1] = path .. " " .. require("@std.crypto").sha256(text)
+  end
+  local version = require("@std.crypto").sha256(table.concat(lines, "\n")):sub(1, 10)
+  for path, text in pairs(built.files) do
+    if path:match("%.html$") then built.files[path] = (text:gsub("%?v=LUNAV", "?v=" .. version)) end
+  end
+  built.files["netlify.toml"] = [==[
+# Netlify's settings for this site (luna doc's deploy profile): publish this directory as it is.
+# Every link is relative, so nothing is rewritten.
+[build]
+  publish = "."
+
+# _luna/ is addressed by a version (?v=...) that changes with its contents: cache it for good.
+[[headers]]
+  for = "/_luna/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+[[headers]]
+  for = "/*.md"
+  [headers.values]
+    Content-Type = "text/markdown; charset=utf-8"
+
+[[headers]]
+  for = "/llms.txt"
+  [headers.values]
+    Content-Type = "text/plain; charset=utf-8"
+
+[[headers]]
+  for = "/llms-full.txt"
+  [headers.values]
+    Content-Type = "text/plain; charset=utf-8"
+]==]
+  built.files["_headers"] = [==[
+/_luna/*
+  Cache-Control: public, max-age=31536000, immutable
+/*.md
+  Content-Type: text/markdown; charset=utf-8
+/llms.txt
+  Content-Type: text/plain; charset=utf-8
+/llms-full.txt
+  Content-Type: text/plain; charset=utf-8
+]==]
+end
+
 ---The site of a model: `files` (`{[path] = text}`, every page) and
 ---`copies` (`{[path] = source file}`: the CSS, the script, the fonts, the
 ---project's logo, favicon and CSS). `opts`: `title`, `version`, `dir`
@@ -1124,6 +1397,11 @@ end
 ---it), `std_url`, `source` (a URL with `{path}` and `{line}`, else the
 ---site's source pages), `private`, `language`, and the look: `logo`,
 ---`favicon`, `accent`, `theme` ([doc.theme]), `css`, `fonts` ("luna" or "system").
+---With `deploy` (internals/specs/tour-deploy.md, a site for a static host) the reference and the sources are
+---written once, in the default language, their interface texts keyed for the browser to translate
+---(`_luna/i18n.js` and `_luna/i18n/<lang>.js`); a translation holds only the guides, and the search index
+---is shared (each language's guides in `_luna/search/guides-<lang>.js`). It writes `netlify.toml` and
+---`_headers`.
 ---
 ---The site is built once per language its guides are translated into
 ---(`name.es.md` beside `name.md`; internals/specs/luna-doc.md, decision 39): the
@@ -1153,13 +1431,31 @@ function site.build(m, opts)
   local calls = opts.root and require("luna.cmd.doc.uses").calls(m, opts.root, opts.examples or { "examples", "tests" })
     or {}
   local built = { files = {}, copies = {} }
+  -- A deploy site is a shared one (internals/specs/tour-deploy.md).
+  if opts.deploy then opts.share = true end
+  local root_files = {}
+  local guide_of, translated = {}, {}
+  for original, page in pairs(scan.pages) do guide_of[page] = original end
+  for _, lang in ipairs(languages) do translated[lang] = scan.translations[lang] or {} end
   for _, lang in ipairs(languages) do
     local one = build_language(m, opts, {
-      lang = lang, default = default, languages = languages, scan = scan, calls = calls, readmes = readmes,
+      lang = lang,
+      default = default,
+      languages = languages,
+      scan = scan,
+      calls = calls,
+      readmes = readmes,
+      root_files = root_files,
+      guide_files = guide_of,
+      translated = translated,
     })
     local prefix = lang == default and "" or lang .. "/"
     for path, text in pairs(one.files) do built.files[prefix .. path] = text end
     if lang == default then built.copies = one.copies end
+  end
+  if opts.deploy then
+    for path, text in pairs(root_files) do built.files[path] = text end
+    deploy_files(built, opts)
   end
   return built
 end

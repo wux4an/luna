@@ -16,6 +16,10 @@
   var luna = script ? script.src.replace(/[^\/]*$/, "") : "_luna/";
   var siteRoot = luna.replace(/_luna\/$/, "");
   var lang = script && script.getAttribute("data-lang");
+  // A deploy site (internals/specs/tour-deploy.md) has one index of names at its root and the guides of
+  // each language in a file of their own; i18n.js says which language is the reader's.
+  var deploy = root.hasAttribute("data-deploy");
+  var version = script && script.src.indexOf("?") >= 0 ? script.src.replace(/^[^?]*/, "") : "";
   if (lang) {
     siteRoot += lang + "/";
     luna = siteRoot + "_luna/";
@@ -36,6 +40,7 @@
         button.setAttribute("aria-label", button.getAttribute(current() === "dark" ? "data-to-light" : "data-to-dark"));
       };
       label();
+      document.addEventListener("luna-i18n", label);
       button.addEventListener("click", function () {
         var next = current() === "dark" ? "light" : "dark";
         root.setAttribute("data-theme", next);
@@ -102,7 +107,7 @@
     if (loading[path]) return loading[path].push(done);
     loading[path] = [done];
     var tag = document.createElement("script");
-    tag.src = luna + path;
+    tag.src = luna + path + (deploy ? version : "");
     tag.onload = tag.onerror = function () {
       var waiting = loading[path];
       loading[path] = true;
@@ -111,6 +116,21 @@
     document.head.appendChild(tag);
   }
   function index() { return window.lunaSearch; }
+
+  // A deploy site: the reader's language's guides, appended to the names' entries (and their words
+  // kept apart, their entries counted from `base`).
+  function withGuides(done) {
+    if (!deploy || !index()) return done();
+    var code = window.lunaLang || "en", data = index();
+    load("search/guides-" + code + ".js", function () {
+      var g = data.guides && data.guides[code];
+      if (!data.base) data.base = data.entries.length, data.names = data.entries, data.nameTexts = data.texts;
+      data.entries = g ? data.names.concat(g.entries) : data.names;
+      data.gwords = g ? g.words : {};
+      data.texts = g ? g.texts : data.nameTexts;
+      done();
+    });
+  }
 
   // The word parts a query needs, then `done`.
   function withWords(words, done) {
@@ -153,9 +173,11 @@
     });
     if (best) return best;
     if (words(entry.s).some(function (w) { return w.indexOf(q) === 0; })) return R.summary;
-    var part = index().words[q.charAt(0)] || {};
+    var data = index(), guide = data.base !== undefined && id >= data.base;
+    var part = (guide ? data.gwords : data.words)[q.charAt(0)] || {};
+    var at = guide ? id - data.base : id;
     for (var word in part) {
-      if ((word === q || (q.length >= 3 && word.indexOf(q) === 0)) && part[word].indexOf(id) >= 0) return R.text;
+      if ((word === q || (q.length >= 3 && word.indexOf(q) === 0)) && part[word].indexOf(at) >= 0) return R.text;
     }
     return 0;
   }
@@ -262,7 +284,9 @@
     load("search/index.js", function () {
       if (!index()) return done([]);
       var query = parse(text);
-      withWords(query.terms || [], function () { done(search(text)); });
+      withGuides(function () {
+        withWords(query.terms || [], function () { done(search(text)); });
+      });
     });
   }
 

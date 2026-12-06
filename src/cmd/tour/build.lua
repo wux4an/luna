@@ -8,7 +8,7 @@ local ui = require("luna.cmd.lib.ui")
 
 ---Builds the site into `dest` (replacing what is there).
 ---@param dest string
----@param opts? {plain?: boolean, level?: integer} `plain`: every file as it is (a site for any static host)
+---@param opts? {plain?: boolean, deploy?: boolean, level?: integer} `plain`: every file as it is (a site for any static host); `deploy`: that, with the reference written once (internals/specs/tour-deploy.md)
 ---@return integer pages
 return function(dest, opts)
   opts = opts or {}
@@ -38,7 +38,8 @@ return function(dest, opts)
     language = "en",
     -- What is the same in every language is written once (decision 47).
     share = true,
-    compress = not opts.plain and {
+    deploy = opts.deploy,
+    compress = not opts.plain and not opts.deploy and {
       format = "br",
       level = opts.level or 10,
       -- The English Markdown and llms*.txt of the root stay readable on

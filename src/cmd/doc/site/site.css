@@ -211,6 +211,7 @@ pre code { font-size: inherit; background: none; padding: 0; }
 .source { font-size: 13.5px; line-height: 1.6; counter-reset: line; }
 .source .line { display: block; white-space: pre; }
 .source .line:target { background: var(--inline-code); }
+.source.counted .line::before { counter-increment: line; content: counter(line); display: inline-block; width: 4.5em; padding-right: 1em; text-align: right; color: var(--muted); user-select: none; }
 .source .n { display: inline-block; width: 4.5em; padding-right: 1em; text-align: right; color: var(--muted); user-select: none; }
 
 /* Where an item is used */
