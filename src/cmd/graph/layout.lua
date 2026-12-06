@@ -293,10 +293,13 @@ function layout.compute(graph, opts)
   -- to the page: everything at least MARGIN from the top left
   local min_x, min_y, max_x, max_y = math.huge, math.huge, -math.huge, -math.huge
   for id, c in pairs(centre) do
-    local half_w, half_h = size[id].w / 2, size[id].h / 2
-    if size[id].dummy then half_w, half_h = 4, 4 end
-    min_x, min_y = math.min(min_x, c[1] - half_w), math.min(min_y, c[2] - half_h)
-    max_x, max_y = math.max(max_x, c[1] + half_w), math.max(max_y, c[2] + half_h)
+    -- (a radial edge is a straight line: its dummies are nowhere, and must not widen the page)
+    if not (mode == "radial" and size[id].dummy) then
+      local half_w, half_h = size[id].w / 2, size[id].h / 2
+      if size[id].dummy then half_w, half_h = 4, 4 end
+      min_x, min_y = math.min(min_x, c[1] - half_w), math.min(min_y, c[2] - half_h)
+      max_x, max_y = math.max(max_x, c[1] + half_w), math.max(max_y, c[2] + half_h)
+    end
   end
   if min_x == math.huge then min_x, min_y, max_x, max_y = 0, 0, 0, 0 end
   local dx, dy = MARGIN - min_x, MARGIN - min_y
@@ -326,7 +329,9 @@ function layout.compute(graph, opts)
   end
   for _, entry in ipairs(chains) do
     local points = { anchor(entry.edge.from, true) }
-    for i = 2, #entry.chain - 1 do points[#points + 1] = centre[entry.chain[i]] end
+    if mode ~= "radial" then
+      for i = 2, #entry.chain - 1 do points[#points + 1] = centre[entry.chain[i]] end
+    end
     points[#points + 1] = anchor(entry.edge.to, false)
     result.edges[#result.edges + 1] = {
       from = entry.edge.from,

@@ -90,6 +90,22 @@ test("the entry is in the middle of a radial layout", function()
   end
 end)
 
+test("a radial edge is a straight line between its modules, and the page holds the modules only", function()
+  for _, case in ipairs(GRAPHS) do
+    local graph = case[2]()
+    local placed = layout.compute(graph, { layout = "radial" })
+    local right, bottom = 0, 0
+    for _, box in pairs(placed.nodes) do
+      right, bottom = math.max(right, box.x + box.w), math.max(bottom, box.y + box.h)
+    end
+    -- (no dummy of a long edge stretches the page: a picture found with stray corners and empty margins)
+    test.ok(placed.width <= right + 40 and placed.height <= bottom + 40, case[1] .. " has empty margins")
+    for _, edge in ipairs(placed.edges) do
+      test.ok(#edge.points == 2, case[1] .. ": " .. edge.from .. " -> " .. edge.to .. " bends in empty space")
+    end
+  end
+end)
+
 test("label widths come from the advance table", function()
   test.eq(layout.text_width(""), 0)
   test.eq(layout.text_width("abcd"), 4 * 600 * layout.FONT_SIZE / 1000)
