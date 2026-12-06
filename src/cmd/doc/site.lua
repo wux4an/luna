@@ -27,7 +27,7 @@ function site.file_of(name)
   local base = name:gsub("^@", ""):gsub("[^%w%._-]", "_")
   -- A module named like a page of the site's own (`src/search.lua`) gets
   -- a page of its own name, `search.module.html`.
-  if base == "index" or base == "all" or base == "search" or base:match("^guide%.") or base:match("^llms") then
+  if base == "index" or base == "all" or base == "modules" or base == "search" or base:match("^guide%.") or base:match("^llms") then
     base = base .. ".module"
   end
   return base .. ".html"
@@ -76,6 +76,8 @@ local function labels(t)
     guides = t("Guides"),
     everything = t("Every documented name"),
     search_page = t("Search"),
+    module_graph = t("The module graph"),
+    as_tree = t("As a tree"),
     language = t("Language"),
     untranslated = t("This page is not translated yet."),
     no_script = t("The search needs JavaScript; the index lists every name."),
@@ -504,6 +506,16 @@ local function build_language(m, opts, ctx)
     return nil
   end
 
+  -- The project's module graph (graph/page.lua), drawn once for every language: nil without a Lua entry.
+  if opts.graph == nil and opts.root and not opts.share then
+    local documented = {}
+    for _, mod in ipairs(m.modules) do documented[mod.name] = site.file_of(mod.name) end
+    opts.graph = require("luna.cmd.graph.page").build(opts.root, {
+      href = function(id) return documented[id] end,
+    }) or false
+  end
+  local graph_view = opts.graph or nil
+
   -- A page of the site: `path` is its file inside the language's directory.
   local function page(path, title, current, module_name, body, toc, no_switch)
     local base = ("../"):rep(select(2, path:gsub("/", "")))
@@ -538,6 +550,7 @@ local function build_language(m, opts, ctx)
         theme = require("luna.cmd.doc.theme").css(opts.theme),
         fonts_system = opts.fonts == "system",
         css = opts.css,
+        graph = graph_view and L.module_graph or nil,
       },
       L = L,
       nav = nav(current, module_name),
@@ -819,6 +832,16 @@ local function build_language(m, opts, ctx)
       .. '<div class="doc"' .. (g.untranslated and (' lang="' .. default .. '"') or "") .. ">" ..
       html.render(g.body, { resolve = resolver(nil), link = md_link(g.file), toc = toc }) .. "</div>\n"
     files[g.page] = page(g.page, g.title, g.page, nil, body, contents(toc))
+  end
+
+  -- The module graph: the picture and the tree as text.
+  if graph_view then
+    local body = '<div class="crumbs"><a href="index.html">' .. html.escape(opts.title) .. "</a> / "
+      .. html.escape(L.module_graph) ..
+      '</div>\n<div class="title"><h1>' .. html.escape(L.module_graph) .. "</h1></div>\n"
+      .. '<div class="graph" style="overflow-x:auto">' .. graph_view.svg .. "</div>\n"
+      .. "<h2>" .. html.escape(L.as_tree) .. "</h2>\n<pre class=\"code\"><code>" .. graph_view.tree .. "</code></pre>\n"
+    files["modules.html"] = page("modules.html", L.module_graph, "modules.html", nil, body, nil)
   end
 
   -- Every name, A to Z.

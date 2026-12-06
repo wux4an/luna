@@ -31,32 +31,22 @@ local function package_lines(project, lock, opts)
   end)())
   local lines = { project.package.name }
   local shown = {}
-  local function walk(name, prefix)
+  local function walk(name, prefix, last)
     local package = view.packages[name]
-    local children = package.requires
-    shown[name] = true
-    if #package.modules > 0 then
-      local mods = prefix .. (#children > 0 and "│   " or "    ") .. "  " .. t("modules") .. ": "
-      lines[#lines + 1] = mods .. table.concat(package.modules, ", ")
+    local text = ("%s%s%s %s"):format(prefix, last and "└── " or "├── ", name, package and package.version or "")
+    if shown[name] then
+      lines[#lines + 1] = text .. " ↑"
+      return
     end
-    for i, child in ipairs(children) do
-      local last = i == #children
-      local other = view.packages[child]
-      local text = ("%s%s%s %s"):format(prefix, last and "└── " or "├── ", child, other and other.version or "")
-      if shown[child] then
-        lines[#lines + 1] = text .. " ↑"
-      else
-        lines[#lines + 1] = text
-        walk(child, prefix .. (last and "    " or "│   "))
-      end
-    end
-  end
-  for i, name in ipairs(view.roots) do
-    local last = i == #view.roots
-    lines[#lines + 1] = ("%s%s %s"):format(last and "└── " or "├── ", name, view.packages[name].version)
     shown[name] = true
-    walk(name, last and "    " or "│   ")
+    if package and #package.modules > 0 then
+      text = text .. "  " .. t("modules") .. ": " .. table.concat(package.modules, ", ")
+    end
+    lines[#lines + 1] = text
+    local below = prefix .. (last and "    " or "│   ")
+    for i, child in ipairs(package and package.requires or {}) do walk(child, below, i == #package.requires) end
   end
+  for i, name in ipairs(view.roots) do walk(name, "", i == #view.roots) end
   if #view.roots == 0 then lines[#lines + 1] = t("no dependencies") end
   return lines, view
 end
@@ -88,7 +78,7 @@ local function output(text, path)
     return
   end
   local ok, err = fs.write(path, text, { atomic = true })
-  if not ok then fail(t("cannot write {path}: {error}", { path = path, error = err }), "E1505") end
+  if not ok then fail(t("write failed: {error}", { error = err }) .. " (" .. path .. ")", "E1505") end
 end
 
 -- The graph of a program: resolve, model, sizes, then the view the flags ask for.

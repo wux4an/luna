@@ -20,6 +20,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [E12](#e12-e12): 15
 - [E13](#e13-e13): 4
 - [E14](#e14-e14): 4
+- [E15](#e15-e15): 5
 - [Lints: correctness (deny)](#l1-lints-correctness-deny): 19
 - [Lints: suspicious (warn)](#l2-lints-suspicious-warn): 23
 - [Lints: style (warn)](#l3-lints-style-warn): 11
@@ -2824,6 +2825,73 @@ the luna-side modules. The build failed; its message comes before this one.
 ```
 
 Fix the problem the build names (a luna-side module that does not compile, an unsupported target).
+
+## E15 
+
+### E1501 graph-no-entry
+
+*this project has no Lua entry: pass a file to luna graph*
+
+`luna graph` without a file draws the project's entry and what it requires. A project with
+`[build] entry = false` has no Lua program (only a build script), so there is nothing to start from.
+
+```lua
+-- shell: luna graph        (in a project whose Luna.toml has `entry = false`)
+```
+
+Pass the file to start from: `luna graph src/app.lua`.
+
+### E1502 graph-image-to-terminal
+
+*an image cannot be written to a terminal: use -o or redirect the output*
+
+`--format svg` and `--format treemap` make images, which a terminal cannot show. luna refuses to fill
+the screen with markup.
+
+```lua
+-- shell: luna graph --format svg
+```
+
+Write it to a file, `luna graph --format svg -o modules.svg`, or pipe it: `luna graph --format svg > modules.svg`.
+
+### E1503 graph-unknown-module
+
+*--focus names a module that is not in the program's graph*
+
+`--focus <module>` keeps what a module depends on and what uses it. The name must be one of the graph's
+nodes: a module as it is required (`greet`), the entry's file, or an @std module (`@std.json`). Without
+`--std`, an @std module's internal parts and native cores are not nodes.
+
+```lua
+-- shell: luna graph --focus nothing
+```
+
+List the names with `luna graph`; add `--std` to see @std's parts.
+
+### E1504 graph-no-project
+
+*--deps needs a project: there is no Luna.toml here or above*
+
+`luna graph --deps` shows the packages of the project's `Luna.lock`. Outside a project there is no lock.
+
+```lua
+-- shell: cd /tmp && luna graph --deps
+```
+
+Run it inside a project (`luna init` makes one), or draw the modules of a file without `--deps`.
+
+### E1505 graph-write-failed
+
+*the output file of luna graph could not be written*
+
+`-o <file>` writes the graph to a file. The system refused: the directory does not exist or cannot be
+written.
+
+```lua
+-- shell: luna graph -o /proc/nothing/graph.txt
+```
+
+Check the path and its permissions.
 
 ## L1 Lints: correctness (deny)
 

@@ -6,7 +6,7 @@
 ---@param data_lang? string
 ---@param switch? {label: string, name: string, items: {code: string, name: string, href: string, current?: boolean}[]}
 ---@param title string
----@param site {title: string, version?: string, logo?: string, favicon?: string, accent?: string, theme?: string, fonts_system?: boolean, css?: string}
+---@param site {title: string, version?: string, logo?: string, favicon?: string, accent?: string, theme?: string, fonts_system?: boolean, css?: string, graph?: string}
 ---@param L table<string, string>
 ---@param nav {title: string, links: {href: string, text: string, current?: boolean, mono?: boolean, deprecated?: boolean}[]}[]
 ---@param toc {href: string, text: string, mono?: boolean}[]
@@ -59,6 +59,9 @@
   </form>
   <nav aria-label="<%= L.site %>">
     <a href="<%= base %>all.html"><%= L.index %></a>
+<% if site.graph then -%>
+    <a href="<%= base %>modules.html"><%= site.graph %></a>
+<% end -%>
 <% if switch then -%>
     <details class="langs">
       <summary aria-label="<%= switch.label %>"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg> <%= switch.name %></summary>

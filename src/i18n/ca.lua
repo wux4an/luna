@@ -821,4 +821,57 @@ return {
   "Escriu l'SDK al projecte d'un motor",
   ["wrote {path}"] =
   "escrit {path}",
+  ["tree (default), grouped, dot, json, svg or treemap (what each module adds)"] =
+  "tree (per defecte), grouped, dot, json, svg o treemap (el que aporta cada mòdul)",
+  ["for svg: down (default), right or radial"] = "per a svg: down (per defecte), right o radial",
+  ["for svg: box (default) or dot"] = "per a svg: box (per defecte) o dot",
+  ["write there (default: standard output)"] = "escriu allà (per defecte: la sortida estàndard)",
+  ["expand @std: its modules, internal parts and native cores"] =
+  "expandeix @std: els seus mòduls, parts internes i nuclis natius",
+  ["the packages of Luna.lock, not the modules"] = "els paquets de Luna.lock, no els mòduls",
+  ["what each module adds to a binary, and what removing it saves"] =
+  "el que cada mòdul afegeix a un binari, i el que estalvia treure'l",
+  ["for --sizes: os/arch (default: the host)"] = "per a --sizes: os/arch (per defecte: l'amfitrió)",
+  ["for --sizes: what to optimize for (default: speed)"] = "per a --sizes: què optimitzar (per defecte: speed)",
+  ["only what a module depends on and what uses it"] = "només d'allò que depèn un mòdul i el que l'usa",
+  ["cut the tree at N levels"] = "talla l'arbre a N nivells",
+  ["the project's modules as a tree"] = "els mòduls del projecte com a arbre",
+  ["a picture of the modules"] = "una imatge dels mòduls",
+  ["The graph comes from the literal requires luna build finds on bytecode; nothing is run."] =
+  "El graf surt dels require literals que luna build troba al bytecode; no s'executa res.",
+  ["{name} is not in the graph of this program (@std's parts are shown with --std)"] =
+  "{name} no és al graf d'aquest programa (les parts de @std es veuen amb --std)",
+  ["--layout and --style are for --format svg"] = "--layout i --style són per a --format svg",
+  ["--deps shows the packages: it takes no file, --sizes, --focus, --std or --depth"] =
+  "--deps mostra els paquets: sense fitxer, --sizes, --focus, --std ni --depth",
+  ["--deps is shown as tree, dot or json"] = "--deps es mostra com a tree, dot o json",
+  ["--format {format} writes an image: use -o <file> or redirect the output"] =
+  "--format {format} escriu una imatge: useu -o <fitxer> o redirigiu la sortida",
+  ["--deps needs a project: there is no Luna.toml in this directory or above"] =
+  "--deps necessita un projecte: no hi ha Luna.toml aquí ni a sobre",
+  ["no input file and no Luna.toml in this directory or above: pass a file (luna graph app.lua) or create a project (luna init)"] =
+  "ni fitxer d'entrada ni Luna.toml aquí o a sobre: passeu un fitxer (luna graph app.lua) o creeu un projecte (luna init)",
+  ["this project has no Lua entry ([build] entry = false): pass a file (luna graph src/app.lua)"] =
+  "aquest projecte no té entrada Lua ([build] entry = false): passeu un fitxer (luna graph src/app.lua)",
+  ["no dependencies"] = "sense dependències",
+  ["modules"] = "mòduls",
+  ["cycles"] = "cicles",
+  ["runtime (the Lua VM): {size}"] = "runtime (la VM de Lua): {size}",
+  ["modules: {size}"] = "mòduls: {size}",
+  ["depends on"] = "depèn de",
+  ["nothing"] = "res",
+  ["project"] = "projecte",
+  ["packages"] = "paquets",
+  ["what each module adds to a binary"] = "el que cada mòdul afegeix a un binari",
+  ["line {n}"] = "línia {n}",
+  ["As a tree"] = "Com a arbre",
+  ["write failed: {error}"] = "no s'ha escrit: {error}",
+  ["own size"] = "mida",
+  ["if removed"] = "en treure'l",
+  ["The module graph"] = "Graf de mòduls",
+  ["non-literal requires"] = "require no literals",
+  ["what each module, @std's too, adds to a binary"] = "el que cada mòdul, també @std, afegeix al binari",
+  ["Show how a program's modules fit: a tree, an image, DOT or JSON"] =
+  "Mostra com encaixen els mòduls d'un programa: arbre, imatge, DOT o JSON",
+  ["used by"] = "usat per",
 }

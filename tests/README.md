@@ -39,6 +39,9 @@ tests/
 ├── luals/            LuaLS as luna compiles and installs it          → suite luals
 │   ├── luals_test.lua  version, --check, its formatter, no host paths
 │   └── fixtures/
+├── graph/            luna graph: model, layout, views, end to end (spec luna-graph.md)  → suite graph
+│   ├── unit/           model, sizes, layout invariants, snapshots of the views
+│   └── fixtures/       plain (a project), cycles, noentry
 └── std/              one file per @std module                       → suites std, cross
     ├── <module>_test.lua      run with luna test, then as binaries
     ├── <module>_data/         its fixtures (embed_data/, crypto_data/…)

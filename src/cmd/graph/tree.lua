@@ -55,7 +55,8 @@ local function forest(graph, roots, next_of, closing, opts)
     local text = label(node) .. (mark and (" " .. mark) or "") .. (node.cut and " …" or "")
     local room = math.max(width - tty.width(prefix) - reserve, 12)
     local shown = fit(text, room)
-    local line = prefix .. paint(shown, mark and DIM or STYLES[node.kind], opts.depth)
+    local painted = paint(shown, mark and DIM or STYLES[node.kind], opts.depth)
+    local line = prefix .. (opts.wrap and opts.wrap(id, painted) or painted)
     if opts.sizes then
       local pad = math.max(width - reserve - tty.width(prefix) - tty.width(shown), 1)
       local own = (not mark) and sizes.text(node.own or 0) or ""
@@ -120,7 +121,7 @@ local function footer(graph, opts, lines)
   end
   if #(graph.warnings or {}) > 0 then
     lines[#lines + 1] = ""
-    lines[#lines + 1] = paint(t("warnings") .. ":", { bold = true }, opts.depth)
+    lines[#lines + 1] = paint(t("non-literal requires") .. ":", { bold = true }, opts.depth)
     for _, warning in ipairs(graph.warnings) do lines[#lines + 1] = "  " .. warning end
   end
 end
@@ -128,7 +129,7 @@ end
 local function header(opts, lines)
   if not opts.sizes then return end
   local width = columns_of(opts)
-  lines[#lines + 1] = (" "):rep(math.max(width - 26, 1)) .. ("%11s %11s"):format(t("own"), t("saves"))
+  lines[#lines + 1] = (" "):rep(math.max(width - 26, 1)) .. ("%11s %11s"):format(t("own size"), t("if removed"))
 end
 
 local function total_lines(graph, opts, lines)
@@ -153,7 +154,7 @@ function tree.lines(graph, opts)
   if graph.focus then
     local focus = graph.focus
     lines[#lines + 1] = paint(t("used by"), { bold = true }, opts.depth)
-    local before = forest(graph, { focus }, users, {}, { depth = opts.depth, width = opts.width })
+    local before = forest(graph, { focus }, users, {}, { depth = opts.depth, width = opts.width, wrap = opts.wrap })
     -- the focus itself is the first line of each forest: the users hang under it
     if #before > 1 then
       for i = 2, #before do lines[#lines + 1] = before[i] end

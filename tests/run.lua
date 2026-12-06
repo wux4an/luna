@@ -8,7 +8,7 @@
 --               ran (build/tests/reach/), a few narrow rules for what no trace sees, and the
 --               suite rules (tests/lib/suites.lua) for an item that never ran
 --   selection   a suite (compiler tools run test watch build project deps luals lint fmt lsp
---               doc repl bridge std cross), a suite with items (std:yaml,html  cross:yaml), or
+--               doc repl bridge graph std cross), a suite with items (std:yaml,html  cross:yaml), or
 --               a profile: quick (every suite but cross) or all. Only when asked for
 --   --changed [ref]  the tests the changes since ref reach (default HEAD), staged or not, and
 --               new files under tests/ and src/; with a selection, both
@@ -109,6 +109,7 @@ local SCRIPTS = {
   doc = { "tests/doc/run.sh" },
   repl = { "tests/repl/run.sh" },
   bridge = { "tests/bridge/run.sh" },
+  graph = { "tests/graph/run.sh" },
   std = { "tests/std/run.sh", vars = { LUNA_TEST_TARGETS = "linux/amd64" } },
   cross = { "tests/std/binaries.sh", vars = { LUNA_TEST_TARGETS = "linux/arm64 linux/rv64" } },
 }

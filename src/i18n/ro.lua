@@ -821,4 +821,57 @@ return {
   "Scrie SDK-ul în proiectul unui motor",
   ["wrote {path}"] =
   "scris {path}",
+  ["tree (default), grouped, dot, json, svg or treemap (what each module adds)"] =
+  "tree (implicit), grouped, dot, json, svg sau treemap (ce aduce fiecare modul)",
+  ["for svg: down (default), right or radial"] = "pentru svg: down (implicit), right sau radial",
+  ["for svg: box (default) or dot"] = "pentru svg: box (implicit) sau dot",
+  ["write there (default: standard output)"] = "scrie acolo (implicit: ieșirea standard)",
+  ["expand @std: its modules, internal parts and native cores"] =
+  "extinde @std: modulele, părțile interne și nucleele native",
+  ["the packages of Luna.lock, not the modules"] = "pachetele din Luna.lock, nu modulele",
+  ["what each module adds to a binary, and what removing it saves"] =
+  "ce adaugă fiecare modul unui binar și ce economisește eliminarea lui",
+  ["for --sizes: os/arch (default: the host)"] = "pentru --sizes: os/arch (implicit: gazda)",
+  ["for --sizes: what to optimize for (default: speed)"] = "pentru --sizes: ce se optimizează (implicit: speed)",
+  ["only what a module depends on and what uses it"] = "doar de ce depinde un modul și ce îl folosește",
+  ["cut the tree at N levels"] = "taie arborele la N niveluri",
+  ["the project's modules as a tree"] = "modulele proiectului ca arbore",
+  ["a picture of the modules"] = "o imagine a modulelor",
+  ["The graph comes from the literal requires luna build finds on bytecode; nothing is run."] =
+  "Graful vine din require-urile literale găsite de luna build în bytecode; nu se execută nimic.",
+  ["{name} is not in the graph of this program (@std's parts are shown with --std)"] =
+  "{name} nu este în graful acestui program (părțile din @std apar cu --std)",
+  ["--layout and --style are for --format svg"] = "--layout și --style sunt pentru --format svg",
+  ["--deps shows the packages: it takes no file, --sizes, --focus, --std or --depth"] =
+  "--deps arată pachetele: fără fișier, --sizes, --focus, --std sau --depth",
+  ["--deps is shown as tree, dot or json"] = "--deps se arată ca tree, dot sau json",
+  ["--format {format} writes an image: use -o <file> or redirect the output"] =
+  "--format {format} scrie o imagine: folosiți -o <fișier> sau redirecționați ieșirea",
+  ["--deps needs a project: there is no Luna.toml in this directory or above"] =
+  "--deps are nevoie de un proiect: nu există Luna.toml aici sau mai sus",
+  ["no input file and no Luna.toml in this directory or above: pass a file (luna graph app.lua) or create a project (luna init)"] =
+  "niciun fișier de intrare și niciun Luna.toml aici sau mai sus: dați un fișier (luna graph app.lua) sau creați un proiect (luna init)",
+  ["this project has no Lua entry ([build] entry = false): pass a file (luna graph src/app.lua)"] =
+  "acest proiect nu are intrare Lua ([build] entry = false): dați un fișier (luna graph src/app.lua)",
+  ["no dependencies"] = "fără dependențe",
+  ["modules"] = "module",
+  ["cycles"] = "cicluri",
+  ["runtime (the Lua VM): {size}"] = "runtime (VM-ul Lua): {size}",
+  ["modules: {size}"] = "module: {size}",
+  ["depends on"] = "depinde de",
+  ["nothing"] = "nimic",
+  ["project"] = "proiect",
+  ["packages"] = "pachete",
+  ["what each module adds to a binary"] = "ce adaugă fiecare modul unui binar",
+  ["line {n}"] = "linia {n}",
+  ["As a tree"] = "Ca arbore",
+  ["write failed: {error}"] = "scriere eșuată: {error}",
+  ["own size"] = "mărime",
+  ["if removed"] = "la scoatere",
+  ["The module graph"] = "Graful modulelor",
+  ["non-literal requires"] = "require-uri neliterale",
+  ["what each module, @std's too, adds to a binary"] = "ce adaugă fiecare modul, și @std, binarului",
+  ["Show how a program's modules fit: a tree, an image, DOT or JSON"] =
+  "Arată cum se îmbină modulele unui program: arbore, imagine, DOT sau JSON",
+  ["used by"] = "apelat de",
 }

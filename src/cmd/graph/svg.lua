@@ -92,8 +92,8 @@ function svg.tooltip(node)
   if node.package then parts[#parts + 1] = node.package .. (node.version and (" " .. node.version) or "") end
   if node.path and node.kind ~= "std" then parts[#parts + 1] = node.path end
   if node.own then
-    parts[#parts + 1] = t("own") .. " " .. sizes.text(node.own)
-    if node.saves and node.saves > node.own then parts[#parts + 1] = t("saves") .. " " .. sizes.text(node.saves) end
+    parts[#parts + 1] = t("own size") .. " " .. sizes.text(node.own)
+    if node.saves and node.saves > node.own then parts[#parts + 1] = t("if removed") .. " " .. sizes.text(node.saves) end
   end
   return table.concat(parts, " · ")
 end
@@ -114,7 +114,7 @@ function svg.render(graph, opts)
   local out = {
     ('<svg xmlns="http://www.w3.org/2000/svg" class="lg" viewBox="0 0 %d %d" width="%d" height="%d" role="img">')
       :format(width, height, width, height),
-    "<title>" .. escape(opts.title or t("module graph")) .. "</title>",
+    "<title>" .. escape(opts.title or t("The module graph")) .. "</title>",
     "<style>" .. svg.style() .. "</style>",
     "<defs>",
     '<marker id="lg-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">'

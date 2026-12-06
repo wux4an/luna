@@ -830,4 +830,57 @@ return {
   "Escribe el SDK en el proyecto de un motor",
   ["wrote {path}"] =
   "escrito {path}",
+  ["tree (default), grouped, dot, json, svg or treemap (what each module adds)"] =
+  "tree (por defecto), grouped, dot, json, svg o treemap (lo que aporta cada módulo)",
+  ["for svg: down (default), right or radial"] = "para svg: down (por defecto), right o radial",
+  ["for svg: box (default) or dot"] = "para svg: box (por defecto) o dot",
+  ["write there (default: standard output)"] = "escribe ahí (por defecto: la salida estándar)",
+  ["expand @std: its modules, internal parts and native cores"] =
+  "expande @std: sus módulos, partes internas y núcleos nativos",
+  ["the packages of Luna.lock, not the modules"] = "los paquetes de Luna.lock, no los módulos",
+  ["what each module adds to a binary, and what removing it saves"] =
+  "lo que cada módulo añade a un binario, y lo que ahorra quitarlo",
+  ["for --sizes: os/arch (default: the host)"] = "para --sizes: os/arch (por defecto: el host)",
+  ["for --sizes: what to optimize for (default: speed)"] = "para --sizes: qué optimizar (por defecto: speed)",
+  ["only what a module depends on and what uses it"] = "solo de lo que depende un módulo y lo que lo usa",
+  ["cut the tree at N levels"] = "corta el árbol en N niveles",
+  ["the project's modules as a tree"] = "los módulos del proyecto como árbol",
+  ["a picture of the modules"] = "una imagen de los módulos",
+  ["The graph comes from the literal requires luna build finds on bytecode; nothing is run."] =
+  "El grafo sale de los require literales que luna build halla en el bytecode; no se ejecuta nada.",
+  ["{name} is not in the graph of this program (@std's parts are shown with --std)"] =
+  "{name} no está en el grafo de este programa (las partes de @std se ven con --std)",
+  ["--layout and --style are for --format svg"] = "--layout y --style son para --format svg",
+  ["--deps shows the packages: it takes no file, --sizes, --focus, --std or --depth"] =
+  "--deps muestra los paquetes: no admite archivo, --sizes, --focus, --std ni --depth",
+  ["--deps is shown as tree, dot or json"] = "--deps se muestra como tree, dot o json",
+  ["--format {format} writes an image: use -o <file> or redirect the output"] =
+  "--format {format} escribe una imagen: usa -o <archivo> o redirige la salida",
+  ["--deps needs a project: there is no Luna.toml in this directory or above"] =
+  "--deps necesita un proyecto: no hay Luna.toml en este directorio ni encima",
+  ["no input file and no Luna.toml in this directory or above: pass a file (luna graph app.lua) or create a project (luna init)"] =
+  "ni archivo de entrada ni Luna.toml en este directorio o encima: pasa un archivo (luna graph app.lua) o crea un proyecto (luna init)",
+  ["this project has no Lua entry ([build] entry = false): pass a file (luna graph src/app.lua)"] =
+  "este proyecto no tiene entrada Lua ([build] entry = false): pasa un archivo (luna graph src/app.lua)",
+  ["no dependencies"] = "sin dependencias",
+  ["modules"] = "módulos",
+  ["cycles"] = "ciclos",
+  ["runtime (the Lua VM): {size}"] = "runtime (la VM de Lua): {size}",
+  ["modules: {size}"] = "módulos: {size}",
+  ["depends on"] = "depende de",
+  ["nothing"] = "nada",
+  ["project"] = "proyecto",
+  ["packages"] = "paquetes",
+  ["what each module adds to a binary"] = "lo que cada módulo añade a un binario",
+  ["line {n}"] = "línea {n}",
+  ["As a tree"] = "Como árbol",
+  ["write failed: {error}"] = "no se escribió: {error}",
+  ["own size"] = "tamaño",
+  ["if removed"] = "al quitar",
+  ["The module graph"] = "Grafo de módulos",
+  ["non-literal requires"] = "require no literales",
+  ["what each module, @std's too, adds to a binary"] = "lo que cada módulo, @std incluido, añade al binario",
+  ["Show how a program's modules fit: a tree, an image, DOT or JSON"] =
+  "Muestra cómo encajan los módulos de un programa: árbol, imagen, DOT o JSON",
+  ["used by"] = "usado por",
 }
