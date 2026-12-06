@@ -127,24 +127,21 @@ jobs:
   std-binaries:
     needs: linux-amd64
     name: std ${{ matrix.target }} on ${{ matrix.runner }}
-    # Entries with `enabled: false` wait for their target (macOS and Windows
-    # are phase 3b of internals/specs/release-pipeline.md): phase 3b flips the
-    # flag, nothing else changes.
-    if: ${{ matrix.enabled }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
-    continue-on-error: ${{ matrix.experimental }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { target: linux/amd64, runner: ubuntu-latest, enabled: true, experimental: false }
-          - { target: linux/arm64, runner: ubuntu-24.04-arm, enabled: true, experimental: false }
+          - { target: linux/amd64, runner: ubuntu-latest }
+          - { target: linux/arm64, runner: ubuntu-24.04-arm }
           # No riscv64 runners: qemu-user on the amd64 one.
-          - { target: linux/rv64, runner: ubuntu-latest, enabled: true, experimental: false }
-          - { target: macos/arm64, runner: macos-latest, enabled: false, experimental: false }
-          - { target: macos/amd64, runner: macos-13, enabled: false, experimental: false }
-          - { target: windows/amd64, runner: windows-latest, enabled: false, experimental: false }
+          - { target: linux/rv64, runner: ubuntu-latest }
+          # Gated off: luna has no macOS or Windows target yet (phase 3b of
+          # internals/specs/release-pipeline.md). Phase 3b uncomments them.
+          # - { target: macos/arm64, runner: macos-latest }
+          # - { target: macos/amd64, runner: macos-13 }
+          # - { target: windows/amd64, runner: windows-latest }
     defaults:
       run:
         shell: bash
