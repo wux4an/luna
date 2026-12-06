@@ -94,3 +94,18 @@ content changes, so no-op builds stay no-op.
    `luna.cmd.native.version` is the full version and `luna.cmd.native.build` the table of fields
    (`version`, `base`, `channel`, `commit`, `lua`, `llvm`, `target`).
 6. A working tree with uncommitted changes is not marked: that needs the index, and git is never run.
+
+7. **A repository that cannot be followed is `unknown`.** A `.git` that is there but whose commit cannot be
+   found (a worktree's git directory refused by build.lua's sandbox, the reftable format, an unborn branch, a HEAD
+   that names nothing, a cycle of refs) never gives a plain release: the channel is `unknown`, the version
+   `<base>-unknown`, the commit empty, and the build says why (`build.warn` on the luna path, `wprint` in xmake).
+   No `.git` at all (a tarball) stays the plain base. The fs table has `exists` for this.
+8. **The worktree on the luna path.** build.lua reads the worktree's git directory (outside the project) through
+   `@std.fs`, which is how the sandbox asks for the read: a terminal gets the prompt, otherwise the refusal
+   (`nil, message, "permission"`) is kept and shown in the warning, which names `--allow-read=<git directory>`. With
+   the permission granted both paths give the same header (parity); without it the luna path says `unknown`
+   and does not guess.
+9. **Hardening.** Symbolic refs are followed five deep (git's limit), then unresolved. A ref must be `refs/…` with no `.`, `..`,
+   empty, control or backslash components, so `ref: ../../x` is never read. A sha is exactly 40 or 64 hex
+   characters (also in `packed-refs` and for peeled lines). The tag name `v<base>` is only looked up when the base is made of
+   letters, digits and `.+-`. The header's quoting escapes `\`, `"`, line breaks, tabs and any other control (octal).

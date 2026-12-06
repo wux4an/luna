@@ -6,16 +6,31 @@ local build_info = require("scripts.lib.build_info")
 local A = string.rep("a", 40)
 local B = string.rep("b", 40)
 
-local function memory(files)
-  return { read = function(path) return files[path] end }
+local function memory(files, refused)
+  return {
+    read = function(path)
+      for _, prefix in ipairs(refused or {}) do
+        if path:sub(1, #prefix) == prefix then return nil, "read of " .. path .. " refused", "permission" end
+      end
+      return files[path]
+    end,
+    exists = function(path)
+      if files[path] ~= nil then return true end
+      for name in pairs(files) do
+        if name:sub(1, #path + 1) == path .. "/" then return true end
+      end
+      return false
+    end,
+  }
 end
 
-local function info(files, base)
-  local commit, release = build_info.git("r", memory(files), base or "0.2.0")
+local function info(files, base, refused)
+  local commit, release, problem = build_info.git("r", memory(files, refused), base or "0.2.0")
   return build_info.fields({
     base = base or "0.2.0",
     commit = commit,
     release = release,
+    problem = problem,
     lua = "5.1.5",
     llvm = "22.1.3",
     target = "x86_64-unknown-linux-musl",
@@ -78,8 +93,67 @@ test("no .git gives the base and no commit", function()
   test.eq(f.channel, "")
 end)
 
-test("a broken HEAD gives no commit", function()
-  test.eq(info({ ["r/.git/HEAD"] = "ref: refs/heads/gone\n" }).commit, "")
+test("a repository whose commit cannot be found is `unknown`, never a plain release", function()
+  -- an unborn branch (or a ref that is not there)
+  local f = info({ ["r/.git/HEAD"] = "ref: refs/heads/gone\n" })
+  test.eq(f.commit, "")
+  test.eq(f.channel, "unknown")
+  test.eq(f.version, "0.2.0-unknown")
+  test.ok(f.warning:find("refs/heads/gone", 1, true), f.warning)
+  -- reftable
+  f = info({ ["r/.git/HEAD"] = "ref: refs/heads/.invalid\n", ["r/.git/reftable/tables.list"] = "x" })
+  test.eq(f.version, "0.2.0-unknown")
+  test.ok(f.warning:find("reftable", 1, true), f.warning)
+  -- a HEAD that is neither
+  test.eq(info({ ["r/.git/HEAD"] = "garbage\n" }).channel, "unknown")
+  -- a .git that is there but unreadable
+  test.eq(info({ ["r/.git/config"] = "x" }).channel, "unknown")
+  -- no .git: a source tarball
+  test.eq(info({}).channel, "")
+end)
+
+test("a worktree whose git directory the sandbox refuses is `unknown`, and says what was refused", function()
+  local files = {
+    ["r/.git"] = "gitdir: /w/wt\n",
+    ["/w/wt/HEAD"] = "ref: refs/heads/x\n",
+    ["/w/wt/refs/heads/x"] = A,
+  }
+  local f = info(files, nil, { "/w/" })
+  test.eq(f.version, "0.2.0-unknown")
+  test.ok(f.warning:find("/w/wt", 1, true) and f.warning:find("refused", 1, true), f.warning)
+  test.eq(info(files).commit, A, "granted: the commit")
+end)
+
+test("symbolic refs are followed five deep, and a cycle is unresolved", function()
+  local files = {
+    ["r/.git/HEAD"] = "ref: refs/heads/a\n",
+    ["r/.git/refs/heads/a"] = "ref: refs/heads/b\n",
+    ["r/.git/refs/heads/b"] = "ref: refs/heads/a\n",
+  }
+  test.eq(info(files).channel, "unknown")
+  files = { ["r/.git/HEAD"] = "ref: refs/heads/r0\n", ["r/.git/refs/heads/r5"] = A }
+  for i = 0, 4 do files["r/.git/refs/heads/r" .. i] = "ref: refs/heads/r" .. (i + 1) .. "\n" end
+  test.eq(info(files).commit, A, "five links")
+  files["r/.git/refs/heads/r5"] = "ref: refs/heads/r6\n"
+  files["r/.git/refs/heads/r6"] = A
+  test.eq(info(files).channel, "unknown", "six links")
+end)
+
+test("a ref stays inside the git directory, and a sha is 40 or 64 hex characters", function()
+  local f = info({ ["r/.git/HEAD"] = "ref: ../../x\n", ["r/x"] = A })
+  test.eq(f.channel, "unknown")
+  f = info({ ["r/.git/HEAD"] = "ref: refs/../../x\n", ["r/.git/refs/../../x"] = A })
+  test.eq(f.channel, "unknown")
+  f = info({ ["r/.git/HEAD"] = "ref: /etc/passwd\n" })
+  test.eq(f.channel, "unknown")
+  test.eq(info({ ["r/.git/HEAD"] = string.rep("a", 41) }).channel, "unknown", "41 characters")
+  test.eq(info({ ["r/.git/HEAD"] = string.rep("a", 39) }).channel, "unknown", "39 characters")
+  test.eq(info({ ["r/.git/HEAD"] = string.rep("a", 64) }).commit, string.rep("a", 64), "SHA-256")
+  -- packed-refs: a short sha is no sha
+  f = info({ ["r/.git/HEAD"] = "ref: refs/heads/m\n", ["r/.git/packed-refs"] = "abc12 refs/heads/m\n" })
+  test.eq(f.channel, "unknown")
+  -- a tag name that could leave refs/tags
+  test.eq(info({ ["r/.git/HEAD"] = A, ["r/refs/tags/v0.2.0"] = A }, "../../r").channel, "creciente")
 end)
 
 test("a worktree's .git file and its commondir", function()
@@ -107,4 +181,15 @@ test("the header has every field and no date", function()
   end
   test.ok(text:find('"0.2.0-creciente+aaaaaaa"', 1, true))
   test.ok(not text:find("__DATE__", 1, true))
+end)
+
+test("the header escapes line breaks and other controls in a field", function()
+  local fields = info({ ["r/.git/HEAD"] = A })
+  fields.base = 'a"b\\c\nd\re\1f'
+  local text = build_info.header(fields)
+  test.ok(text:find('"a\\"b\\\\c\\nd\\re\\001f"', 1, true), text)
+  test.ok(not text:find("\n\n\n", 1, true))
+  for line in text:gmatch("[^\n]+") do
+    test.ok(not line:find("[%c]"), line)
+  end
 end)

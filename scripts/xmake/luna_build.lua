@@ -12,8 +12,17 @@ function update(host_bundle)
     return nil
   end
   -- (a `.git` that is a file is read the same way: only plain files are read)
-  local info = assert(build_info.collect(".", { read = function(file) return (read((file:gsub("^%./", "")))) end },
-    path.filename(host_bundle)))
+  local function plain(file) return (file:gsub("^%./", "")) end
+  local info = assert(build_info.collect(".", {
+    read = function(file) return (read(plain(file))) end,
+    exists = function(file)
+      local full = plain(file)
+      return os.exists(full:sub(1, 1) == "/" and full or path.join(root, full))
+    end,
+  }, path.filename(host_bundle)))
+  if info.warning then
+    wprint("the commit of this build cannot be found (%s): its channel is %s", info.warning, build_info.UNKNOWN)
+  end
   local output = path.join(root, "build/gen/luna_build.h")
   local text = build_info.header(info)
   if not os.isfile(output) or io.readfile(output) ~= text then

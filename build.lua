@@ -88,7 +88,13 @@ if build.target.triple == host then
     { includes = with_base(), defines = { "LUA_USE_POSIX" } })
 
   -- what this build knows about itself: only main.c includes it (internals/specs/build-info.md)
-  local info = assert(build_info.collect(".", { read = fs.read }, host))
+  -- (a worktree's git directory is outside the project: reading it asks for the permission, and a refusal
+  -- is a build of an `unknown` channel with a warning, never a release)
+  local info = assert(build_info.collect(".", { read = fs.read, exists = fs.exists }, host))
+  if info.warning then
+    build.warn("the commit of this build cannot be found (" .. info.warning .. "): its channel is "
+      .. build_info.UNKNOWN .. "; pass --allow-read=<the git directory> for a worktree")
+  end
   local header = build_info.header(info)
   if fs.read(build.out .. "/luna_build.h") ~= header then assert(fs.write(build.out .. "/luna_build.h", header)) end
   cc({ "src/cmd/main.c" }, { includes = with_base({ build.out }), defines = { "LUA_USE_POSIX" } })
