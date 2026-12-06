@@ -7,7 +7,7 @@ local fs = require("@std.fs")
 local reach = {}
 
 ---The format of the files below; a file of another one counts as no map.
-reach.VERSION = 1
+reach.VERSION = 2
 
 local function starts(text, prefix)
   return text:sub(1, #prefix) == prefix
@@ -47,9 +47,9 @@ local IGNORED = { "build/", "lib/", ".luna/", ".git/" }
 
 ---The lines a luna process recorded as repository paths: a file inside `root`, the source of an
 ---embedded module of the command line, and for @std a module's whole directory (`src/std/<m>/`):
----requiring any part of a module, or opening its native core, reaches all of it. A module reaches
----what it requires (the `e<module> <required>` lines: luna's command line loads every command to
----start, and the edges say which of that the command that ran needs).
+---requiring any part of a module, or opening its native core, reaches all of it. A module of luna's
+---command line reaches the luna modules it requires (the `e<module> <required>` lines: the command
+---line loads every command to start, and the edges say which of that the command that ran needs).
 ---@param lines string[] `f<absolute path>`, `m<module>`, `n<module>`, `e<module> <required>`
 ---@param root string the repository, as luna sees paths (its real path)
 ---@param exists fun(path: string): boolean
@@ -70,7 +70,8 @@ function reach.resolve(lines, root, exists)
   local at = 1
   while at <= #queue do
     for _, child in ipairs(edges[queue[at]] or {}) do
-      if not names[child] then
+      -- (only luna's own modules: what a command requires of @std at load is not what a test uses of it)
+      if not names[child] and starts(child, "luna.") then
         names[child] = true
         queue[#queue + 1] = child
       end

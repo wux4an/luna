@@ -44,8 +44,8 @@ local MAPS = {
 }
 
 local TEXT = {
-  ["tests/doc/build_test.lua"] = 'local PROJECT = "tests/doc/fixtures/project"\n-- the guides of docs/ and @std',
-  ["tests/doc/model_test.lua"] = 'doc("@std.fs")',
+  ["tests/doc/build_test.lua"] = 'local PROJECT = "tests/doc/fixtures/project"\n-- the guides of docs/ and lib/luna/docs',
+  ["tests/doc/model_test.lua"] = "local model = std_source",
   ["tests/doc/site_test.lua"] = "-- a project's own site",
   ["tests/build/unit/resolve_test.lua"] = "fixtures/stdlua",
 }

@@ -237,8 +237,9 @@ local function mentions(text, markers)
   return false
 end
 
--- Documentation tests read these: @std's reference (the model of src/std, the site) and the guides.
-local STD_DOCS = { "@std" }
+-- Documentation tests read these: @std's reference (the model of src/std, `luna doc @std`, the site)
+-- and the guides. A test says it does by naming them.
+local STD_DOCS = { "doc @std", '"@std"', "std_source", "src/std", "lib/luna/docs" }
 local GUIDES = { "docs/", "guides" }
 
 ---Which suites the old table (`affected`) names for a path: whole suites, `std` items by module,

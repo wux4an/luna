@@ -35,11 +35,11 @@ test("files inside the repository, modules and natives become paths; @std is kep
   }), "src/cmd/fmt/format.lua src/std/gone/ src/std/http/ src/std/int64/ tests/lint/a_test.lua")
 end)
 
-test("a module reaches what it requires, however deep; the edges of what never ran reach nothing", function()
+test("a luna module reaches the luna modules it requires, however deep, and not what @std it loads", function()
   test.eq(resolved({
     "mluna.cmd.lsp", "eluna.cmd.lsp luna.cmd.fmt.format", "eluna.cmd.fmt.format @std.text",
     "eluna.cmd.doc luna.cmd.doc.site", "eluna.cmd.lsp @std.http.client", "eluna.cmd.fmt.format luna.cmd.lsp",
-  }), "src/cmd/fmt/format.lua src/cmd/lsp/lsp.lua src/std/http/ src/std/text/")
+  }), "src/cmd/fmt/format.lua src/cmd/lsp/lsp.lua")
 end)
 
 local function with_dir(fn)
