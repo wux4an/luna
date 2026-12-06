@@ -61,6 +61,9 @@ jobs:
             lib/luna/targets
           key: gen0-${{ runner.os }}-${{ hashFiles('scripts/alpine.lock', 'scripts/deps.lock', 'scripts/gen0/**', 'scripts/target.sh') }}
 
+      - name: Build gen 0's image
+        run: sh scripts/ci/gen0_image.sh
+
       - name: Build luna (xmake)
         run: xmake -y
 
