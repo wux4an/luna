@@ -28,8 +28,8 @@ Who: game and plugin developers on those engines, and libraries (bridge packages
    `require("luna")`.
 4. One luna host per app, shared by all of that app's engine instances. Each instance is a client with
    its own sandbox.
-5. LÖVE and Cuberite get bridge packages in their own repositories (github.com/wux4an/love_bridge and
-   github.com/wux4an/cuberite_bridge), tested against the real engines there. luna itself has no adapter for any
+5. LÖVE and Cuberite get bridge packages in their own repositories (github.com/lunaboxhq/love_bridge and
+   github.com/lunaboxhq/cuberite_bridge), tested against the real engines there. luna itself has no adapter for any
    engine: it stays generic.
 6. Proxies do what is practical: methods only. A handle's fields are not proxied; data comes back by
    value.
@@ -148,7 +148,7 @@ A call blocks the box's task until the engine answers. Outside a bridge host,
 luna knows no engine. What a given engine needs (its API offered to luna-side code, its annotations) is a
 **bridge package**: an ordinary luna library (internals/specs/dependencies.md: a git repository named
 `<host>/<owner>/<repository>`, with a `Luna.toml` whose `[package]` names it) that follows one contract. The
-first two are `github.com/wux4an/love_bridge` (LÖVE) and `github.com/wux4an/cuberite_bridge` (Cuberite), each in
+first two are `github.com/lunaboxhq/love_bridge` (LÖVE) and `github.com/lunaboxhq/cuberite_bridge` (Cuberite), each in
 a repository of its own and tested against the real engine there.
 
 **The contract.** A package gives a module `<module>` (its name, such as `love_bridge`) and:
@@ -161,12 +161,12 @@ a repository of its own and tested against the real engine there.
   (`local luna = ...`); it calls `luna.expose` for the engine's API and returns a value (a function to call from
   the engine, a table). The luna side never requires it.
 
-A project installs it with `luna bridge add github.com/wux4an/love_bridge` (a dependency, in `Luna.lock` and in
+A project installs it with `luna bridge add github.com/lunaboxhq/love_bridge` (a dependency, in `Luna.lock` and in
 the mirror `.luna/deps/`), and the engine's scripts load its engine side:
 
 ```lua
 local luna = require("luna")
-local love_bridge = luna.use("github.com/wux4an/love_bridge/love_bridge")   -- <package>/<module>
+local love_bridge = luna.use("github.com/lunaboxhq/love_bridge/love_bridge")   -- <package>/<module>
 love_bridge.install(love)                                                    -- what that package defines
 ```
 
@@ -176,7 +176,7 @@ love_bridge.install(love)                                                    -- 
   the module (the rest; dots are slashes), and reads
   `<project root>/.luna/deps/<package directory>/<module>/engine.lua`, the package directory being the
   mirror's (one component, characters other than letters, digits, `.`, `_`, `~` and `-` written `%XX`:
-  `github.com%2Fwux4an%2Flove_bridge`);
+  `github.com%2Flunaboxhq%2Flove_bridge`);
 - refuses a `spec` with `..`, a leading `/` or a component that is not letters, digits, `.`, `_`, `~` or `-`;
 - loads the file with `loadfile` (nothing else is read, no `load` of strings), runs it once with the SDK as
   its argument, and returns its first result (the same value on the next calls);

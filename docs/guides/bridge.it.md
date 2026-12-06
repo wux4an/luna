@@ -145,13 +145,13 @@ Un motore ha un'API che il codice lato luna può voler chiamare (la finestra di 
 Installa un pacchetto con `luna bridge add` e carica il suo lato motore negli script del motore con `luna.use("<pacchetto>/<modulo>")`:
 
 ```sh
-luna bridge add github.com/wux4an/love_bridge
+luna bridge add github.com/lunaboxhq/love_bridge
 ```
 
 ```lua no-run
 # ---@diagnostic disable: undefined-global
 local luna = require("luna")
-local love_bridge = luna.use("github.com/wux4an/love_bridge/love_bridge")
+local love_bridge = luna.use("github.com/lunaboxhq/love_bridge/love_bridge")
 love_bridge.install(love)   -- what that package defines; here, offers love's functions to luna
 ```
 
@@ -180,13 +180,13 @@ function M.score() return bridge.engine.game.score() end
 return M
 ```
 
-I primi due pacchetti sono `github.com/wux4an/love_bridge` e `github.com/wux4an/cuberite_bridge`, ciascuno provato con il motore reale nel proprio repository.
+I primi due pacchetti sono `github.com/lunaboxhq/love_bridge` e `github.com/lunaboxhq/cuberite_bridge`, ciascuno provato con il motore reale nel proprio repository.
 
 ### Esempio: LÖVE
 
 ```sh
 luna bridge init
-luna bridge add github.com/wux4an/love_bridge
+luna bridge add github.com/lunaboxhq/love_bridge
 ```
 
 ```lua no-run
@@ -196,7 +196,7 @@ local luna = require("luna")
 local score_job
 
 function love.load()
-  luna.use("github.com/wux4an/love_bridge/love_bridge").install(love)
+  luna.use("github.com/lunaboxhq/love_bridge/love_bridge").install(love)
   luna.setup()
   local db = luna.std.sqlite.open(love.filesystem.getSaveDirectory() .. "/save.db")
   db:exec("CREATE TABLE IF NOT EXISTS scores (name TEXT, points INTEGER)")
@@ -224,7 +224,7 @@ In `bridge/*.lua`, `local love = require("love_bridge")` dà all'editor i nomi d
 
 ```sh
 luna bridge init
-luna bridge add github.com/wux4an/cuberite_bridge
+luna bridge add github.com/lunaboxhq/cuberite_bridge
 ```
 
 ```lua no-run
@@ -234,7 +234,7 @@ local luna
 
 function Initialize(Plugin)
   luna = require("luna")
-  luna.use("github.com/wux4an/cuberite_bridge/cuberite_bridge").install()
+  luna.use("github.com/lunaboxhq/cuberite_bridge/cuberite_bridge").install()
   cPluginManager.AddHook(cPluginManager.HOOK_TICK, function() luna.update() end)
   cPluginManager.AddHook(cPluginManager.HOOK_CHAT, function(player, message)
     luna.async("chat.record", player:GetName(), message)
