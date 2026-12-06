@@ -19,7 +19,7 @@ end
 local function width_of()
   local columns = tty.size(io.stdout)
   if columns then return columns end
-  return tonumber(os.getenv("COLUMNS") or "") or 100
+  return tonumber(os.getenv("COLUMNS") or "") or 80
 end
 
 -- The packages tree (`--deps`): lines.

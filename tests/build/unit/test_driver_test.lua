@@ -79,8 +79,9 @@ test("selections merge per suite and keep the order of the suites", function()
   test.eq(plan("std:yaml", "build", "std:html,yaml"), "build std:yaml,html")
   test.eq(plan("std:yaml", "std"), "std")
   test.eq(plan("std", "std:yaml"), "std")
-  test.eq(plan("quick"), "compiler tools run test watch build project deps luals lint fmt lsp doc repl bridge std")
-  test.eq(plan("all"), "compiler tools run test watch build project deps luals lint fmt lsp doc repl bridge std cross")
+  test.eq(plan("quick"), "compiler tools run test watch build project deps luals lint fmt lsp doc repl bridge graph std")
+  test.eq(plan("all"),
+    "compiler tools run test watch build project deps luals lint fmt lsp doc repl bridge graph std cross")
   test.eq(plan("cross:yaml", "doc"), "doc cross:yaml")
 end)
 

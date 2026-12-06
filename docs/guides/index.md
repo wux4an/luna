@@ -14,6 +14,7 @@ Each guide answers one question. Find the goal you have, and read its guide. The
 - [Restart on every save](watch.md): run a script or the tests again when a file changes.
 - [Organize and filter tests](tests.md): name the files, group the tests and run some of them.
 - [Benchmark code](bench.md): measure how long a function takes.
+- [See how the modules fit](graph.md): a tree, a picture or a size map of the program's modules, with `luna graph`.
 - [Configure the linter](lint.md): find problems, change their levels and fix them.
 - [Format code](format.md): keep the layout of the code the same in every file.
 - [Document your code](document.md): write doc comments and build the site.

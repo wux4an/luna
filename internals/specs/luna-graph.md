@@ -1,6 +1,6 @@
 # Spec: `luna graph`, the module viewer
 
-Status: **draft** (2026-12-05). Roadmap: item 6.2 of `tasks/roadmap.md`. The user's note: a viewer like the
+Status: **implemented** (2026-12-06). Roadmap: item 6.2 of `tasks/roadmap.md`. The user's note: a viewer like the
 tools that emit a DOT file, "but our own, as we want", plus "a dependency tree printable in the CLI, a tree
 of the project, how each piece joins".
 
@@ -99,7 +99,10 @@ src/cmd/graph/model.lua     the graph from resolve (nodes, edges, cycles), --foc
 src/cmd/graph/sizes.lua     bytecode and native object sizes from the build cache, removal savings
 src/cmd/graph/tree.lua      the terminal tree
 src/cmd/graph/dot.lua       DOT; json through @std.json
-src/cmd/graph/svg.lua       layout + SVG
+src/cmd/graph/layout.lua    layers, order, positions (pure: the invariants are tested on it)
+src/cmd/graph/svg.lua       the graph drawn as SVG (box and dot styles, down, right, radial)
+src/cmd/graph/treemap.lua   the treemap, an SVG of squarified rectangles
+src/cmd/graph/page.lua      the Module graph page of luna doc's site
 src/cmd/build/resolve.lua   records the require edges (with lines) it already walks; no behaviour change
 src/cmd/doc/site/...        the Modules page
 tests/graph/                unit (model, cycles, focus, layout invariants, savings) and end to end (fixture
@@ -133,3 +136,46 @@ tests/graph/                unit (model, cycles, focus, layout invariants, savin
 
 1. `luna graph` is a command of its own, not a flag of `luna build` (2026-12-05): it serves reading and
    docs too, and `luna build`'s report stays short.
+2. Edges come from `resolve.program` (`program.edges`: `{from, to, line}` in require order, `to` canonical:
+   `@std.x` for `std.x`, `@std.x.native` for a core); the entry's `from` is its chunkname. The graph's node
+   ids are the module names as required, the entry's file path relative to the root (`src/main.lua`) and
+   `@std.<name>[.<part>]`. A module required twice by one file is one edge, with the first line.
+3. Kinds: `lua` (also build.lua's generated modules, `generated = true`), `std` (an @std module written in Lua),
+   `native` (an @std module or core that is C, and build.lua's native modules), `dependency` (a module under
+   `.luna/deps/`, its package and version from `Luna.lock`). A std module with a native core is marked `native`
+   (`◆`); `--std` shows the core as a node of its own.
+4. Without `--std` the graph keeps the @std modules some project module requires itself. The size of the parts
+   that hide (cores, internal modules) is added to the module they belong to (the visible one whose name is
+   the longest prefix); "if removed" is the savings computed on the whole graph, so it counts what only that
+   module pulls in.
+5. Savings are computed by removing a node and measuring what stays reachable from the entry: exact, and fast
+   enough (hundreds of nodes). A cycle's modules go with the one that leads into it.
+6. `--depth N` counts levels of the tree of first requires (what the tree shows); nodes below are dropped from
+   every format and a node that lost children is marked `…`. `--focus` takes ids, `std.x`, a file path or a
+   name without `.lua`; an unknown one is E1503.
+7. JSON and DOT are written in a fixed order (nodes in first-met order, edges in require order); `@std.json`
+   does not order keys, so `dot.json` writes the text itself with `json.encode` for each value.
+8. Layout: layers are the longest path over the edges that do not close a cycle (found by a depth first walk
+   in require order); long edges go through one dummy per layer; six barycentre sweeps order each layer; the
+   position across a layer is the mean of a left-pushed and a right-pushed placement (both keep every gap, so
+   the mean does), eight sweeps. `right` is the same layout with the axes swapped (a box's height is its
+   extent across layers). `radial` puts layer k on a ring wide enough that neighbouring boxes' circumscribed
+   circles do not touch; a layer 0 with one node is the centre. Edges that close a cycle are a curve that
+   leaves and returns beside the boxes (a straight line in `radial`).
+9. The font is JetBrains Mono (the site's code font): every glyph is 600/1000 em, East Asian wide characters
+   take two cells; `layout.ADVANCE` is the table. The fallbacks (Menlo, Consolas) are within a few percent.
+10. The SVG's colours are the site's greys with one accent (the cycles); a kind is the stripe's grey
+    (lua darkest, dependencies, then @std and natives lightest). Dark and light follow `prefers-color-scheme`
+    and the site's `data-theme`. Its classes start with `lg-` so it can sit inside a page.
+11. The treemap's area is `own` (what the module adds); the runtime's object is shown apart in the tree (`runtime
+    (the Lua VM)`), not in the treemap.
+12. `--sizes` compiles a native @std module's object into the cache when it is missing, as `luna build` would
+    (the same `runtime.std_object`), and runs build.lua for the host like `luna build` does (project mode only).
+13. The terminal's width comes from `tty.size`, else `COLUMNS`, else 80; a label that does not fit is cut with an
+    ellipsis; colour follows `tty.colors` (none with `-o`).
+14. The header says "own size" and "if removed" (English text chosen so the six translations fit the width rule).
+15. The doc site's page (`modules.html`, linked in the nav next to Index) exists for a project with a Lua entry
+    that resolves; it reads build.lua's modules from `.luna/build/modules` and runs nothing. The module names
+    link to the page of a documented module with that name.
+16. `--deps` shows `tree`, `dot` or `json`; it takes no file, `--sizes`, `--focus`, `--std` or `--depth`. The
+    project's own `[dependencies]` are the roots; a package already shown is marked `↑`.

@@ -49,6 +49,7 @@ in [`tasks/roadmap.md`](tasks/roadmap.md).
 | `luna fmt` (EmmyLuaCodeStyle inside LuaLS, one process, to a fixed point; `[fmt]` for any option; `--check`, `-`; `.editorconfig`; sorted requires) | ✅ done |
 | `luna lsp` (LuaLS behind luna: lint's codes and levels live, fmt's formatting, `--fix` as quick fixes, `Luna.toml` followed; `@std.template` files; docs/start/editors.md) | ✅ done |
 | `luna doc` (a static site on LuaLS's model: search, guides, sources, Markdown and `llms.txt`; the terminal; doctests in `luna test`, `--check`, `--fix`; the `doc` lints, `--annotate`; Topics, re-exports, inventories; `--serve`, `--coverage`; `luna --tour` serves luna's whole documentation, built by `xmake tour` / `luna task tour` into `lib/luna/docs/`) | ✅ done |
+| `luna graph` (the module viewer: the tree of literal requires from bytecode, `--format grouped\|dot\|json\|svg\|treemap`, `--layout down\|right\|radial`, `--style box\|dot`, `--std`, `--deps`, `--sizes`, `--focus`, `--depth`; luna draws the SVG itself; a "Module graph" page in luna doc's site; codes E15xx; guide docs/guides/graph.md) | ✅ done |
 | `luna task` (`[tasks]` in `Luna.toml`: `script`, `luna`, `depends`, `env`; several names, `--dry-run`, `-- args`; `luna init` writes `check`) | ✅ done |
 | `build.lua` (Cargo's `build.rs`: `@std.build` generates modules and files, compiles C with luna's compiler, runs tools, downloads sources checked by sha256, installs; a sandbox with Deno's permissions; reruns only when what it read changed; before `luna build`, `run` and `test`; `[build] entry = false`) | ✅ done |
 | `luna add`, `luna tidy`, `Luna.lock`, `[dependencies]` (git libraries Go style, a dependency's `build.lua` with C modules per target; run/test/build/lint/lsp/doc find them; `.luna/deps/`; `--offline`) | ✅ done |
@@ -149,6 +150,9 @@ src/cmd/                the command line, and nothing about it elsewhere (intern
                         history (the history file)
   bridge/               luna bridge: bridge (the cli.command group), scaffold (`init`), serve (the host's command, `add`), bundle (the scan and the build),
                         sdk/init.lua (the SDK `init` writes: core Lua, its wire copy in step with src/std/bridge/internal/wire.lua)
+  graph/                luna graph: graph (the cli.command), model (the graph from resolve's edges, cycles, collapse, focus, depth: pure), sizes (bytecode and
+                        object sizes, savings), tree (terminal tree and grouped view), dot (DOT and JSON), layout (layers, order, positions: pure),
+                        svg, treemap, page (luna doc's "Module graph" page)
   llms/                 `luna --llms` (a flag too): the primer for AI agents (English text + the generated @std module list)
   fmt/                  luna fmt: style (the default, [fmt], .editorconfig), format (drives LuaLS), requires
   doc/                  luna doc: model (LuaLS's raw model, src/luals/doc.lua), comments, markdown, terminal, export,
@@ -214,6 +218,7 @@ tests/lint/             error codes of luna run (errors_test), luna lint (lint_t
                         fix/<code>.lua and its .fixed.lua (luna lint --fix)
 tests/fmt/              luna fmt (fmt_test), and the repository in luna's style (repo_test)
 tests/lsp/              luna lsp, driven by an LSP client of its own (lib/client.lua, deadlines on every read)
+tests/graph/            luna graph: unit (model, sizes, layout invariants, snapshots of the views) and end to end (e2e_test.lua, run.sh)
 tests/bridge/           luna bridge: wire and scan units, and end to end with a plain Lua 5.1 compiled from deps/lua-5.1.5 as the engine (run.sh; a fixture bridge package from the local git host)
 tests/doc/              luna doc: model, terminal, export, site, search, doctests (fixtures/doctests), lints, --serve
 tests/project/          run.sh: unit/config_test.lua, init.sh (luna init), build.sh (project build/run)
@@ -460,6 +465,7 @@ the old code.
 | `luna test [paths…] [--filter p] [-j N] [--timeout S] [--watch [--clear]] [--update-snapshots] [--bench]` | Discover and run `@std.test` files, one process per file; `--watch` re-runs the affected ones; `--bench` runs the benchmarks (done) |
 | `luna doc [name] [-o dir] [--format md\|json] [--check\|--fix] [--annotate] [--coverage] [--serve [--port N]] [--private]` | Docs from LuaLS annotations: the project's site, one name in the terminal, `@std`'s modules (terminal only); examples are doctests (done) |
 | `luna repl [-q] [--timeout s]`, `luna` (on a terminal) | The REPL (`:help :doc :load :reload :reset :clear :quit`, Tab completion, a project's modules): on a terminal its line editor, on a pipe entries line by line without colours or editing (exit 0, or 1 when the last entry failed); `luna repl` and a bare `luna` on a terminal skip the command line's modules (about 20 ms to the prompt) (internals/specs/luna-repl.md) |
+| `luna graph [file] [--format tree\|grouped\|dot\|json\|svg\|treemap] [--layout down\|right\|radial] [--style box\|dot] [-o out] [--std] [--deps] [--sizes] [-t os/arch] [-O mode] [--focus m] [--depth N]` | How the modules fit, from the literal requires on bytecode (nothing runs); relations are worded "depends on" and "used by"; the SVG and treemap need `-o` or a pipe (done; docs/guides/graph.md) |
 | `luna bridge init [dir]`, `serve [--dev] [--detach]`, `add <libs>…`, `bundle [-t os/arch]…` | Symbiosis: luna runs beside an engine that embeds Lua (LÖVE, Cuberite…: their packages are `github.com/lunaboxhq/love_bridge` and `cuberite_bridge`); its scripts `require("luna")` an SDK and reach `@std` through the host (done; docs/guides/bridge.md) |
 | `luna --tour` | Serves luna's own documentation (guides + `@std`'s reference) from `lib/luna/docs/` on localhost (done) |
 | `luna fmt [paths…] [--check]`, `luna fmt -` | Format Lua in luna's style, `[fmt]` over it (done) |

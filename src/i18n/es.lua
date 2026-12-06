@@ -881,6 +881,6 @@ return {
   ["non-literal requires"] = "require no literales",
   ["what each module, @std's too, adds to a binary"] = "lo que cada módulo, @std incluido, añade al binario",
   ["Show how a program's modules fit: a tree, an image, DOT or JSON"] =
-  "Muestra cómo encajan los módulos de un programa: árbol, imagen, DOT o JSON",
+  "Muestra cómo encajan los módulos: árbol, imagen, DOT o JSON",
   ["used by"] = "usado por",
 }

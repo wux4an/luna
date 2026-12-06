@@ -12,6 +12,7 @@ Fiecare ghid răspunde la o singură întrebare. Găsește scopul pe care îl ai
 - [Repornește la fiecare salvare](watch.md): rulează din nou un script sau testele când se schimbă un fișier.
 - [Organizează și filtrează testele](tests.md): dă nume fișierelor, grupează testele și rulează doar unele dintre ele.
 - [Măsoară codul](bench.md): măsoară cât durează o funcție.
+- [Vezi cum se îmbină modulele](graph.md): un arbore, o imagine sau o hartă a mărimilor modulelor programului, cu `luna graph`.
 - [Configurează linterul](lint.md): găsește problemele, schimbă nivelurile lor și repară ce poate fi reparat.
 - [Formatează codul](format.md): păstrează același aspect al codului în fiecare fișier.
 - [Documentează codul](document.md): scrie comentarii de documentare și generează site-ul.

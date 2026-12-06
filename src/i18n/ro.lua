@@ -872,6 +872,6 @@ return {
   ["non-literal requires"] = "require-uri neliterale",
   ["what each module, @std's too, adds to a binary"] = "ce adaugă fiecare modul, și @std, binarului",
   ["Show how a program's modules fit: a tree, an image, DOT or JSON"] =
-  "Arată cum se îmbină modulele unui program: arbore, imagine, DOT sau JSON",
+  "Arată cum se îmbină modulele: arbore, imagine, DOT, JSON",
   ["used by"] = "apelat de",
 }

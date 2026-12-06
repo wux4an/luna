@@ -90,7 +90,7 @@ end
 function svg.tooltip(node)
   local parts = { node.id }
   if node.package then parts[#parts + 1] = node.package .. (node.version and (" " .. node.version) or "") end
-  if node.path and node.kind ~= "std" then parts[#parts + 1] = node.path end
+  if node.path and node.path ~= node.id and node.kind ~= "std" then parts[#parts + 1] = node.path end
   if node.own then
     parts[#parts + 1] = t("own size") .. " " .. sizes.text(node.own)
     if node.saves and node.saves > node.own then parts[#parts + 1] = t("if removed") .. " " .. sizes.text(node.saves) end

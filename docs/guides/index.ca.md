@@ -12,6 +12,7 @@ Cada guia respon a una pregunta. Troba l'objectiu que tens i llegeix la seva gui
 - [Reinicia a cada desat](watch.md): executa un script o les proves de nou quan canvia un fitxer.
 - [Organitza i filtra les proves](tests.md): posa nom als fitxers, agrupa les proves i executa'n algunes.
 - [Mesura el codi](bench.md): mesura quant triga una funció.
+- [Veure com encaixen els mòduls](graph.md): un arbre, una imatge o un mapa de mides dels mòduls del programa, amb `luna graph`.
 - [Configura el linter](lint.md): troba problemes, canvia'n els nivells i corregeix-los.
 - [Dona format al codi](format.md): manté el disseny del codi igual a tots els fitxers.
 - [Documenta el teu codi](document.md): escriu comentaris de documentació i compila el lloc.

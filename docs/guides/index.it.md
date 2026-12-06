@@ -12,6 +12,7 @@ Ogni guida risponde a una sola domanda. Trova l'obiettivo che hai e leggi la sua
 - [Riavviare a ogni salvataggio](watch.md): esegui di nuovo uno script o i test quando cambia un file.
 - [Organizzare e filtrare i test](tests.md): dai un nome ai file, raggruppa i test ed eseguine alcuni.
 - [Misurare il codice](bench.md): misura quanto tempo impiega una funzione.
+- [Vedere come si incastrano i moduli](graph.md): un albero, un'immagine o una mappa delle dimensioni dei moduli del programma, con `luna graph`.
 - [Configurare il linter](lint.md): trova i problemi, cambia i loro livelli e correggili.
 - [Formattare il codice](format.md): mantieni il layout del codice uguale in ogni file.
 - [Documentare il codice](document.md): scrivi i commenti di documentazione e costruisci il sito.
