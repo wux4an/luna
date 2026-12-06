@@ -40,6 +40,42 @@ function run(argv)
   os.execv(docker.program, args)
 end
 
+-- What defines gen 0: the lock, the container's files, the target script and the backend's sources.
+-- build/gen0/xmake.stamp lists their sha256s once gen 0 was built from them, so a build that finds
+-- it current (a restored CI cache, or nothing changed) needs no docker at all.
+local function inputs()
+  local root = os.projectdir()
+  local files = { path.join(root, "scripts/alpine.lock"), path.join(root, "scripts/target.sh") }
+  table.join2(files, os.files(path.join(root, "scripts/gen0/*")), os.files(path.join(root, "src/backend/**")))
+  table.sort(files)
+  local parts = {}
+  for _, file in ipairs(files) do
+    table.insert(parts, path.relative(file, root) .. " " .. hash.sha256(file))
+  end
+  return table.concat(parts, "\n")
+end
+
+function current()
+  local root = os.projectdir()
+  local stamp = path.join(root, "build/gen0/xmake.stamp")
+  return os.isfile(path.join(root, "build/gen0/luna")) and os.isfile(path.join(root, "build/gen0/clang"))
+    and os.isfile(stamp) and io.readfile(stamp):trim() == inputs():trim()
+end
+
+function mark()
+  io.writefile(path.join(os.projectdir(), "build/gen0/xmake.stamp"), inputs() .. "\n")
+end
+
+-- Runs gen 0's build in the container unless it is current.
+function build()
+  if current() then
+    print("luna: gen 0 is current")
+    return
+  end
+  run({ "sh", "scripts/gen0/build.sh" })
+  mark()
+end
+
 -- gen 0 compiler (build/gen0/clang): builds it if missing. The luna
 -- toolchain's on_check uses it, so that xmake never silently falls back to
 -- the system compiler in a fresh clone.
@@ -47,7 +83,7 @@ function compiler()
   local cc = path.join(os.projectdir(), "build/gen0/clang")
   if not os.isfile(cc) then
     print("luna: building the gen 0 compiler (Alpine container)...")
-    run({ "sh", "scripts/gen0/build.sh" })
+    build()
   end
   return os.isfile(cc) and cc or nil
 end

@@ -191,7 +191,7 @@ else
   set_policy("build.fence", true)
   on_build(function(target)
     import("gen0", { rootdir = path.join(os.projectdir(), "scripts/xmake") })
-    gen0.run({ "sh", "scripts/gen0/build.sh" })
+    gen0.build()
   end)
 
   --- Third-party C sources ---
@@ -571,6 +571,10 @@ on_run(function()
     raise("self-hosting NOT reproducible: gen 2 != gen 3")
   end
   print("✅ fixed point: gen 2 == gen 3 byte for byte")
+  -- LUNA_BOOTSTRAP_NOTESTS=1 (CI, which runs the quick suites in other jobs): the fixed point only.
+  if os.getenv("LUNA_BOOTSTRAP_NOTESTS") then
+    return
+  end
   -- gen 3 runs the quick profile: every suite but the cross binaries
   -- (the compiler suite already builds and runs cross programs).
   os.execv(path.absolute(gen3), { "run", "tests/run.lua", "quick" }, { envs = { LUNA = path.absolute(gen3) } })

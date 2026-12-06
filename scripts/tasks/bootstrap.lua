@@ -36,6 +36,10 @@ end
 if hashes[2] ~= hashes[3] then run.die("self-hosting NOT reproducible: gen 2 != gen 3") end
 print("fixed point: gen 2 == gen 3 byte for byte")
 
+-- LUNA_BOOTSTRAP_NOTESTS=1 (CI, which runs the quick suites in other jobs): the fixed point only.
+local env = require("@std.env")
+if env.get("LUNA_BOOTSTRAP_NOTESTS") then os.exit(0) end
+
 -- gen 3 runs the quick profile: every suite but the cross binaries (the compiler
 -- suite already builds and runs cross programs).
 run.must({ compiler, "run", "tests/run.lua", "quick" }, { env = { LUNA = compiler } })

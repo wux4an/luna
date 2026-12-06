@@ -2,6 +2,14 @@
 # (internals/specs/release-pipeline.md, phase 1). Nothing of the host's
 # compiler is used: xmake drives gen 0's Clang. qemu only runs the cross
 # targets' test binaries.
+#
+#   build ──┬── quick (matrix of suite groups)
+#           ├── bootstrap (gen 2 == gen 3)
+#           └── std-binaries (matrix: the @std tests as binaries, per target)
+#
+# `build` makes everything once and uploads it; the other jobs only unpack it
+# over a checkout. Artifacts of a green run (luna-linux-amd64, workspace,
+# std-binaries) are what a release job reuses (see "Releases" at the end).
 name: ci
 
 on:
@@ -19,11 +27,12 @@ permissions:
 env:
   # Private repositories get 2 cores and 7 GB of RAM.
   LUNA_JOBS: 2
+  XMAKE_VERSION: 3.0.9
 
 jobs:
-  linux-amd64:
+  build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 340
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
@@ -35,114 +44,196 @@ jobs:
       - name: Install xmake
         uses: xmake-io/github-action-setup-xmake@v1
         with:
-          xmake-version: 3.0.9
+          xmake-version: ${{ env.XMAKE_VERSION }}
 
       - name: Install qemu-user (runs the cross test binaries only)
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-user
-          command -v qemu-aarch64 qemu-riscv64
+          sudo apt-get install -y --no-install-recommends qemu-user zstd
 
-      # gen 0 and what it downloads: skipped when scripts/alpine.lock,
-      # scripts/deps.lock, scripts/gen0 and scripts/target.sh are the same.
-      - name: Restore gen 0 and downloads
-        id: cache
+      # Everything a build leaves outside git: gen 0, downloads, fetched and
+      # generated sources, xmake's objects and build cache, LuaLS, lib/. The key
+      # holds what gen 0 and the downloads are made from; the commit makes each
+      # run save its own, and a run of another commit restores the latest.
+      - name: Restore the build tree
+        id: tree
         uses: actions/cache/restore@v4
         with:
-          path: |
-            .downloads
-            vendor
-            build/gen0
-            build/lld
-            build/xmake-gen0
-            build/alpine.lock.sha256
-            lib/clang
-            lib/luna/host
-            lib/luna/targets
-          key: gen0-${{ runner.os }}-${{ hashFiles('scripts/alpine.lock', 'scripts/deps.lock', 'scripts/gen0/**', 'scripts/target.sh') }}
+          path: ${{ runner.temp }}/tree.tar
+          key: tree-${{ hashFiles('scripts/alpine.lock', 'scripts/deps.lock', 'scripts/gen0/**', 'scripts/target.sh', 'src/backend/**') }}-${{ github.sha }}
+          restore-keys: |
+            tree-${{ hashFiles('scripts/alpine.lock', 'scripts/deps.lock', 'scripts/gen0/**', 'scripts/target.sh', 'src/backend/**') }}-
+            tree-
+
+      - name: Unpack the build tree
+        if: steps.tree.outputs.cache-matched-key != ''
+        run: tar -xf "${{ runner.temp }}/tree.tar" && rm "${{ runner.temp }}/tree.tar"
+
+      # gen 0's image is only needed to build gen 0 (xmake skips gen 0 when
+      # build/gen0/xmake.stamp matches its inputs).
+      - name: Is gen 0 current?
+        id: gen0
+        run: |
+          if xmake l scripts/ci/gen0_current.lua; then echo "current=true" >> "$GITHUB_OUTPUT"; else echo "current=false" >> "$GITHUB_OUTPUT"; fi
 
       - name: Build gen 0's image
+        if: steps.gen0.outputs.current != 'true'
         run: sh scripts/ci/gen0_image.sh
 
       - name: Build luna (xmake)
         run: xmake -y
 
-      - name: What xmake installed
-        run: |
-          ls -la luna lib lib/luna
-          ls lib/luna/std | head -5
+      # The runtime cache of luna build is keyed by luna's mtime: a relink that
+      # changed nothing keeps the old one.
+      - name: Keep luna's mtime when its bytes did not change
+        run: sh scripts/ci/stable_mtime.sh luna build/ci/luna.record
 
       - name: Install the arm64 and rv64 bundles
         run: |
           xmake bundle aarch64
           xmake bundle riscv64
 
-      - name: Save gen 0 and downloads
-        if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+      - name: Restore the tests' cache
+        uses: actions/cache/restore@v4
+        id: tests_cache
         with:
-          path: |
-            .downloads
-            vendor
-            build/gen0
-            build/lld
-            build/xmake-gen0
-            build/alpine.lock.sha256
-            lib/clang
-            lib/luna/host
-            lib/luna/targets
-          key: ${{ steps.cache.outputs.cache-primary-key }}
+          path: build/tests/cache
+          key: tests-cache-${{ github.sha }}
+          restore-keys: tests-cache-
 
       # The @std tests as binaries for every target, built here once and run
-      # by the test matrix on the target's own machine.
+      # by the std-binaries matrix on the target's own machine.
       - name: Build the @std test binaries (every target)
         run: LUNA_BINARIES_BUILD="$PWD/std-binaries" sh tests/std/binaries.sh
 
-      - name: Pack luna's tree and the test data
+      - name: Pack
         run: |
-          tar -czf luna-linux-amd64.tar.gz luna lib
-          tar -czf std-binaries.tar.gz std-binaries
-          # What tests/std reads from the tree besides luna (fetched by xmake).
-          tar -czf std-data.tar.gz $(ls -d build/testdata build/unicode build/cldr 2>/dev/null)
+          mkdir -p dist
+          sh scripts/ci/pack_tree.sh luna dist/luna-linux-amd64.tar.zst
+          sh scripts/ci/pack_tree.sh workspace dist/workspace.tar.zst
+          tar -c --zstd -f dist/std-binaries.tar.zst std-binaries
+          sh scripts/ci/pack_tree.sh cache "${{ runner.temp }}/tree-out.tar"
+          du -sh build/tests/cache
 
-      - name: Upload luna
-        uses: actions/upload-artifact@v4
+      - name: Save the build tree
+        if: steps.tree.outputs.cache-hit != 'true'
+        run: mv "${{ runner.temp }}/tree-out.tar" "${{ runner.temp }}/tree.tar"
+      - uses: actions/cache/save@v4
+        if: steps.tree.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/tree.tar
+          key: ${{ steps.tree.outputs.cache-primary-key }}
+
+      - name: Save the tests' cache
+        uses: actions/cache/save@v4
+        if: steps.tests_cache.outputs.cache-hit != 'true'
+        with:
+          path: build/tests/cache
+          key: tests-cache-${{ github.sha }}
+
+      - uses: actions/upload-artifact@v4
         with:
           name: luna-linux-amd64
-          path: luna-linux-amd64.tar.gz
+          path: dist/luna-linux-amd64.tar.zst
           if-no-files-found: error
+          compression-level: 0
           retention-days: 14
-
-      - name: Upload the @std test binaries
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: workspace
+          path: dist/workspace.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
         with:
           name: std-binaries
-          path: |
-            std-binaries.tar.gz
-            std-data.tar.gz
+          path: dist/std-binaries.tar.zst
           if-no-files-found: error
-          retention-days: 3
+          compression-level: 0
+          retention-days: 14
 
-      # cross (the @std binaries of other targets) is the matrix below.
-      - name: Tests (quick)
-        run: ./luna run tests/run.lua quick
+  # The suites of `quick` (tests/run.lua --list), in groups of about the same
+  # time, each in a job of its own from the uploaded tree.
+  quick:
+    needs: build
+    name: quick ${{ matrix.suites }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        suites:
+          - compiler tools run test watch repl bridge graph fmt luals
+          - build project
+          - deps lint
+          - doc
+          - std
+          - lsp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "{luna-linux-amd64,workspace}"
+          merge-multiple: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: build/tests/cache
+          key: tests-cache-${{ github.sha }}
+          restore-keys: tests-cache-
+      - name: Install qemu-user (the compiler suite runs cross programs)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-user zstd
+      - name: Unpack
+        run: |
+          tar --zstd -xf luna-linux-amd64.tar.zst
+          tar --zstd -xf workspace.tar.zst
+      - name: Run the suites
+        run: ./luna run tests/run.lua ${{ matrix.suites }}
 
+  # gen 1 (xmake's luna) builds gen 2, gen 2 builds gen 3, and they must be the
+  # same bytes. The tests of gen 3 are the quick job's (LUNA_BOOTSTRAP_NOTESTS).
+  bootstrap:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "{luna-linux-amd64,workspace}"
+          merge-multiple: true
+      - name: Install xmake
+        uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: ${{ env.XMAKE_VERSION }}
+      - name: Unpack
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends zstd
+          tar --zstd -xf luna-linux-amd64.tar.zst
+          tar --zstd -xf workspace.tar.zst
       - name: Bootstrap (gen 2 == gen 3)
-        if: ${{ !cancelled() }}
-        run: xmake bootstrap
+        run: LUNA_BOOTSTRAP_NOTESTS=1 xmake bootstrap
 
-  # The @std binaries run natively where the target's machine exists.
+  # The @std tests run as binaries where the target's machine exists.
   std-binaries:
-    needs: linux-amd64
+    needs: build
     name: std ${{ matrix.target }} on ${{ matrix.runner }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
+    continue-on-error: ${{ matrix.experimental || false }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - { target: linux/amd64, runner: ubuntu-latest }
-          - { target: linux/arm64, runner: ubuntu-24.04-arm }
+          # luna is amd64 until phase 3 (luna cross-compiles luna): the tests
+          # that compile a helper with the host luna (pty_helper, a stubborn
+          # program) cannot run on arm64 yet, and the ones under qemu-x86_64
+          # are slow. Phase 3 removes `experimental`.
+          - { target: linux/arm64, runner: ubuntu-24.04-arm, experimental: true }
           # No riscv64 runners: qemu-user on the amd64 one.
           - { target: linux/rv64, runner: ubuntu-latest }
           # Gated off: luna has no macOS or Windows target yet (phase 3b of
@@ -155,26 +246,20 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/download-artifact@v4
         with:
-          name: luna-linux-amd64
-      - uses: actions/download-artifact@v4
-        with:
-          name: std-binaries
-
-      - name: Unpack
-        run: |
-          tar -xzf luna-linux-amd64.tar.gz
-          tar -xzf std-binaries.tar.gz
-          tar -xzf std-data.tar.gz
-
-      - name: Install qemu-user (rv64 binaries, and luna itself on arm64)
+          pattern: "{luna-linux-amd64,workspace,std-binaries}"
+          merge-multiple: true
+      - name: Install qemu-user (rv64 binaries, and luna itself on arm64) and zstd
         if: ${{ runner.os == 'Linux' }}
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-user
-
+          sudo apt-get install -y --no-install-recommends qemu-user zstd
+      - name: Unpack
+        run: |
+          tar --zstd -xf luna-linux-amd64.tar.zst
+          tar --zstd -xf workspace.tar.zst
+          tar --zstd -xf std-binaries.tar.zst
       # The binaries of a target start luna (tests of processes, the compiler):
       # the one luna of phase 1 is amd64, so an arm64 machine runs it under
       # qemu-x86_64 through a wrapper. Phase 3 gives it an arm64 luna.
@@ -187,8 +272,13 @@ jobs:
             chmod +x luna-wrapper
             echo "LUNA=$PWD/luna-wrapper" >> "$GITHUB_ENV"
           fi
-
       - name: Run the binaries
         run: |
-          target='${{ matrix.target }}'
-          LUNA_TEST_TARGETS="$target" LUNA_BINARIES_RUN="$PWD/std-binaries" sh tests/std/binaries.sh
+          LUNA_TEST_TARGETS='${{ matrix.target }}' LUNA_BINARIES_RUN="$PWD/std-binaries" sh tests/std/binaries.sh
+
+# Releases (phases 4 and 6 of the spec): a release job of the same commit does
+# not rebuild. It needs a green run of this workflow for `github.sha` and takes
+# its artifacts with actions/download-artifact (`run-id` of that run,
+# `github-token`): luna-linux-amd64 is luna and lib/ as `.tar.zst`, which is
+# what a release publishes (and the seed pins), after the tests of the other
+# targets passed. No job of a release compiles anything.
