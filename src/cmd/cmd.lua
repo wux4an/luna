@@ -23,7 +23,8 @@ local app = cli.app("luna", t("A Lua 5.1 runtime and toolchain in one static bin
   report = require("luna.cmd.lib.ui").usage,
 })
 
-app:add(require("luna.cmd.run"), require("luna.cmd.build"), require("luna.cmd.test"), require("luna.cmd.init"),
+app:add(require("luna.cmd.run"), require("luna.cmd.build"), require("luna.cmd.graph"), require("luna.cmd.test"),
+  require("luna.cmd.init"),
   require("luna.cmd.task"), require("luna.cmd.add"), require("luna.cmd.tidy"),
   require("luna.cmd.lint"), require("luna.cmd.fmt"), require("luna.cmd.lsp"), require("luna.cmd.doc"),
   require("luna.cmd.repl"), require("luna.cmd.bridge"))

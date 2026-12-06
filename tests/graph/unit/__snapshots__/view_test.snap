@@ -1,0 +1,28 @@
+-- Snapshots of view_test.lua (@std.test): compared on every run;
+-- `luna test --update-snapshots` rewrites them.
+return {
+["--focus: used by above, depends on below : focus"] = [[
+"used by\n└── src/main.lua\n\ngreet\ndepends on\n├── util\n└── @std.tablex\n"
+]],
+["DOT : dot"] = [[
+"digraph luna {\n  rankdir=TB;\n  node [shape=box, fontname=\"monospace\"];\n  \"src/main.lua\" [label=\"src/main.lua\", color=\"#404040\"];\n  \"greet\" [label=\"greet\", color=\"#404040\"];\n  \"util\" [label=\"util\", color=\"#404040\"];\n  \"@std.tablex\" [label=\"@std.tablex\", color=\"#8a8a8a\"];\n  \"@std.int64\" [label=\"@std.int64\", color=\"#8a8a8a\", style=dashed];\n  \"src/main.lua\" -> \"greet\" [label=\"1\"];\n  \"greet\" -> \"util\" [label=\"1\"];\n  \"greet\" -> \"@std.tablex\" [label=\"2\"];\n  \"src/main.lua\" -> \"util\" [label=\"2\"];\n  \"src/main.lua\" -> \"@std.tablex\" [label=\"3\"];\n  \"src/main.lua\" -> \"@std.int64\" [label=\"4\"];\n}\n"
+]],
+["DOT : dot cycles"] = [[
+"digraph luna {\n  rankdir=TB;\n  node [shape=box, fontname=\"monospace\"];\n  \"main.lua\" [label=\"main.lua\", color=\"#404040\"];\n  \"a\" [label=\"a\", color=\"#404040\"];\n  \"b\" [label=\"b\", color=\"#404040\"];\n  \"c\" [label=\"c\", color=\"#404040\"];\n  \"d\" [label=\"d\", color=\"#404040\"];\n  \"e\" [label=\"e\", color=\"#404040\"];\n  \"main.lua\" -> \"a\" [label=\"1\"];\n  \"a\" -> \"b\" [label=\"1\"];\n  \"b\" -> \"a\" [label=\"1\", color=\"#c0392b\", style=dashed];\n  \"main.lua\" -> \"c\" [label=\"2\"];\n  \"c\" -> \"d\" [label=\"1\"];\n  \"d\" -> \"e\" [label=\"1\"];\n  \"e\" -> \"c\" [label=\"1\", color=\"#c0392b\", style=dashed];\n}\n"
+]],
+["JSON: a version, nodes with kind and path, edges with the line, cycles : json"] = [[
+"{\n  \"version\": 1,\n  \"entry\": \"src/main.lua\",\n  \"nodes\": [\n    {\"id\":\"src/main.lua\",\"kind\":\"lua\",\"path\":\"src/main.lua\"},\n    {\"id\":\"greet\",\"kind\":\"lua\",\"path\":\"src/greet.lua\"},\n    {\"id\":\"util\",\"kind\":\"lua\",\"path\":\"src/util.lua\"},\n    {\"id\":\"@std.tablex\",\"kind\":\"std\"},\n    {\"id\":\"@std.int64\",\"kind\":\"native\",\"native\":true}\n  ],\n  \"edges\": [\n    {\"from\":\"src/main.lua\",\"to\":\"greet\",\"line\":1},\n    {\"from\":\"greet\",\"to\":\"util\",\"line\":1},\n    {\"from\":\"greet\",\"to\":\"@std.tablex\",\"line\":2},\n    {\"from\":\"src/main.lua\",\"to\":\"util\",\"line\":2},\n    {\"from\":\"src/main.lua\",\"to\":\"@std.tablex\",\"line\":3},\n    {\"from\":\"src/main.lua\",\"to\":\"@std.int64\",\"line\":4}\n  ],\n  \"cycles\": [],\n  \"warnings\": []\n}\n"
+]],
+["a cycle is drawn with a loop and listed with its path : cycles"] = [[
+"main.lua\n├── a\n│   └── b\n│       └── a ↺\n└── c\n    └── d\n        └── e\n            └── c ↺\n\ncycles:\n  a → b → a\n  c → d → e → c\n"
+]],
+["the grouped view: the project, then @std, with who uses them : grouped"] = [[
+"project (3)\n  src/main.lua\n      depends on: @std.int64, @std.tablex, greet, util\n  greet\n      depends on: @std.tablex, util\n  util\n\n@std (2)\n  @std.tablex\n      used by: greet, src/main.lua\n  @std.int64 ◆\n      used by: src/main.lua\n"
+]],
+["the tree with sizes: aligned columns, own and what removing it saves : sizes"] = [[
+"                                                              own       saves\nsrc/main.lua                                               1000 B     14.6 KB\n├── greet                                                  2.0 KB            \n│   ├── util                                               2.9 KB            \n│   └── @std.tablex                                        3.9 KB            \n├── util ↑                                                                   \n├── @std.tablex ↑                                                            \n└── @std.int64 ◆                                           4.9 KB            \n\nruntime (the Lua VM): 87.9 KB\nmodules: 14.6 KB\n"
+]],
+["the tree: each module under the first that required it, repeats with an arrow : tree"] = [[
+"src/main.lua\n├── greet\n│   ├── util\n│   └── @std.tablex\n├── util ↑\n├── @std.tablex ↑\n└── @std.int64 ◆\n"
+]],
+}

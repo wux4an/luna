@@ -25,6 +25,14 @@ local LUA_STDLIB = {
 -- and the native ones installed in lib/luna/std/<name>/ (internals/specs/std.md).
 local STD_LUNA_ONLY = { cc = true }
 
+-- The name a require of `name` points at in the program's graph (`edges`): @std.x and std.x are
+-- "@std.x"; the Lua libraries the VM has are no node (nil).
+function resolve.target(name)
+  if LUA_STDLIB[name] then return nil end
+  local std = name:match("^@std%.(.+)$") or name:match("^std%.(.+)$")
+  return std and "@std." .. std or name
+end
+
 -- Is there a native @std module (or the core of a mixed one) installed in
 -- lib/luna/std/<name>/?
 function resolve.std_native(name)
@@ -65,6 +73,9 @@ end
 --                                            -- ones used, in require order
 --     build_natives = {{name, objects, cxx}, ...},  -- build.lua's native modules the program requires
 --     embeds = {{chunkname, file, dir, line, kind, patterns}, ...},  -- @std.embed declarations
+--     edges = {{from, to, line}, ...},  -- every literal require, in require order (luna graph): `from` is a
+--                                       -- module's name (the entry's is its chunkname), `to` the name of what
+--                                       -- it found (@std ones canonical: "@std.fs", "@std.fs.native")
 --     root = <absolute path>,  -- project root, or the entry's directory
 --     warnings = {"file:line: ...", ...}}
 -- Chunknames are relative to root, like in `luna run` (internals/specs/project.md);
@@ -85,7 +96,7 @@ function resolve.program(entry, generated, natives, opts)
   local entry_dir = entry_path:match("^(.*)/[^/]*$")
   entry_dir = entry_dir == "" and "/" or entry_dir
   local root = opts.root or internal.find_root(entry_dir) or entry_dir
-  local program = { modules = {}, natives = {}, build_natives = {}, embeds = {}, warnings = {}, root = root }
+  local program = { modules = {}, natives = {}, build_natives = {}, embeds = {}, edges = {}, warnings = {}, root = root }
 
   local function chunkname_of(file)
     local absolute = fs.realpath(file) or file
@@ -103,7 +114,8 @@ function resolve.program(entry, generated, natives, opts)
   -- file: the path as given (diagnostics, directory); chunkname: the
   -- root-relative name ("@src/util.lua") or "@std/<name>.lua"; is_std: the
   -- file is the Lua of an @std module
-  local function visit(file, chunkname, text, is_std)
+  -- owner: the name the edges of its requires start from
+  local function visit(file, chunkname, text, is_std, owner)
     local compiled, err = internal.compile(text, chunkname)
     if not compiled then
       local label = chunkname:sub(2)
@@ -132,6 +144,10 @@ function resolve.program(entry, generated, natives, opts)
         .. t("non-static require: the module must be included with a literal require or it will fail at runtime")
     end
     for _, required in ipairs(compiled.requires) do
+      local to = resolve.target(required.name)
+      if to then
+        program.edges[#program.edges + 1] = { from = owner or chunkname, to = to, line = required.line }
+      end
       local ok, add_err, code = add_module(required.name, file, required.line, is_std)
       if not ok then
         return nil, add_err, code
@@ -189,7 +205,7 @@ function resolve.program(entry, generated, natives, opts)
     seen[canonical] = true
     local module = { name = canonical, chunkname = chunkname }
     program.modules[#program.modules + 1] = module
-    local compiled, err, code = visit(chunkname:sub(2), chunkname, source, true)
+    local compiled, err, code = visit(chunkname:sub(2), chunkname, source, true, canonical)
     if not compiled then
       return nil, err, code
     end
@@ -221,7 +237,7 @@ function resolve.program(entry, generated, natives, opts)
       if not text then return nil, where .. read_err, "E0306" end
       local module = { name = name, path = file, chunkname = require("luna.cmd.build.inject").chunkname(name) }
       program.modules[#program.modules + 1] = module
-      local compiled, err, code = visit(file, module.chunkname, text)
+      local compiled, err, code = visit(file, module.chunkname, text, nil, name)
       if not compiled then return nil, err, code end
       module.bytecode = compiled.bytecode
       return true
@@ -232,7 +248,7 @@ function resolve.program(entry, generated, natives, opts)
       if not text then return nil, where .. read_err, "E0306" end
       local module = { name = name, path = file, chunkname = chunkname_of(file) }
       program.modules[#program.modules + 1] = module
-      local compiled, err, code = visit(file, module.chunkname, text)
+      local compiled, err, code = visit(file, module.chunkname, text, nil, name)
       if not compiled then return nil, err, code end
       module.bytecode = compiled.bytecode
       return true
@@ -245,7 +261,7 @@ function resolve.program(entry, generated, natives, opts)
       if text then
         local module = { name = name, path = file, chunkname = chunkname_of(file) }
         program.modules[#program.modules + 1] = module
-        local compiled, err, code = visit(file, module.chunkname, text)
+        local compiled, err, code = visit(file, module.chunkname, text, nil, name)
         if not compiled then
           return nil, err, code
         end
