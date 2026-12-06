@@ -67,6 +67,11 @@ jobs:
       - name: Build luna (xmake)
         run: xmake -y
 
+      - name: What xmake installed
+        run: |
+          ls -la luna lib lib/luna
+          ls lib/luna/std | head -5
+
       - name: Install the arm64 and rv64 bundles
         run: |
           xmake bundle aarch64
