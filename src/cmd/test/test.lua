@@ -345,7 +345,7 @@ local function test(options)
       local reach = env.get("LUNA_REACH")
       if reach and reach ~= "" then
         spawn_options.env = spawn_options.env or {}
-        spawn_options.env.LUNA_REACH = reach .. "/" .. (list[index]:gsub("/", "%%"))
+        spawn_options.env.LUNA_REACH = reach .. "/" .. (list[index]:gsub("%%", "%%25"):gsub("/", "%%2F"))
       end
       slot.child = assert(process.spawn(cmd, spawn_options))
       slot.deadline = timeout > 0 and time.monotonic() + timeout or nil

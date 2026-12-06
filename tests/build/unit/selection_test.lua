@@ -44,9 +44,13 @@ local MAPS = {
 }
 
 local TEXT = {
-  ["tests/doc/build_test.lua"] = 'local PROJECT = "tests/doc/fixtures/project"\n-- the guides of docs/ and lib/luna/docs',
-  ["tests/doc/model_test.lua"] = "local model = std_source",
+  ["tests/doc/build_test.lua"] =
+  'local PROJECT = "tests/doc/fixtures/project"\n-- the guides of docs/guides and lib/luna/docs',
   ["tests/doc/site_test.lua"] = "-- a project's own site",
+  ["tests/fmt/run.sh"] = '. "$root/tests/lib/env.sh"',
+  ["tests/lsp/run.sh"] = '. "$root/tests/lib/env.sh"\n. "$root/tests/lsp/lib/client.sh"',
+  ["tests/doc/run.sh"] = "luna test tests/doc",
+  ["tests/doc/model_test.lua"] = "local model = std_source",
   ["tests/build/unit/resolve_test.lua"] = "fixtures/stdlua",
 }
 
@@ -206,12 +210,70 @@ test("plan entries: the chosen items per suite, in the order of the suites", fun
   test.eq(table.concat(out, " "), "luals=1 fmt=1 lsp=1 doc=2 std=2")
 end)
 
-test("the reach key of an item is its path with the slashes turned into percent signs", function()
-  test.eq(suites.key("tests/std/yaml_test.lua"), "tests%std%yaml_test.lua")
+test("the reach key of an item escapes `%` and `/`, so two paths never share one, and refuses a line break", function()
+  test.eq(suites.key("tests/std/yaml_test.lua"), "tests%2Fstd%2Fyaml_test.lua")
 end)
 
 test("a std item names its module", function()
   test.eq(suites.module("tests/std/yaml_test.lua"), "yaml")
   test.eq(suites.module("tests/std/http_client_test.lua"), "http")
   test.eq(suites.module("tests/fmt/fmt_test.lua"), nil)
+end)
+
+test("keys never collide: a percent sign in a path is escaped; a line break is refused", function()
+  test.ok(suites.key("a/25") ~= suites.key("a%"), "a/25 and a%")
+  test.eq(suites.key("tests/a%b_test.lua"), "tests%2Fa%25b_test.lua")
+  test.raises(function() suites.key("tests/a\nb_test.lua") end, "line break")
+end)
+
+test("a guide selects the doc tests that name its directory or file, not every test that says docs/", function()
+  test.eq(ids(choose({ "docs/guides/x.md" })), "tests/doc/build_test.lua")
+  test.eq(ids(choose({ "docs/start/hello.md" })), "")
+end)
+
+test("a file the suites' scripts source selects the items whose script names it", function()
+  test.eq(ids(choose({ "tests/lib/env.sh" })),
+    "tests/fmt/fmt_test.lua tests/lsp/format_test.lua tests/lsp/hover_test.lua")
+  test.eq(ids(choose({ "tests/lsp/lib/client.sh" })), "tests/lsp/format_test.lua tests/lsp/hover_test.lua")
+end)
+
+test("the app definition selects the quick profile's suites", function()
+  local got = ids(choose({ "src/cmd/cmd.lua" }))
+  test.ok(got:find("tests/fmt/fmt_test.lua", 1, true) and got:find("tests/compiler/smoke.sh", 1, true), got)
+  test.ok(got:find("tests/std/http_test.lua", 1, true), got)
+end)
+
+test("a map recorded while tests were skipped is partial: the suite rules choose its item too", function()
+  local result = suites.select({
+    changed = { "src/cmd/fmt/newfile.lua" },
+    items = ITEMS,
+    maps = MAPS,
+    partial = { ["tests/lsp/hover_test.lua"] = true },
+    text = function(id) return TEXT[id] end,
+  })
+  local got = ids(result)
+  test.ok(got:find("tests/lsp/hover_test.lua", 1, true), got)
+  test.ok(not suites.select({
+    changed = { "src/cmd/fmt/newfile.lua" },
+    items = ITEMS,
+    maps = MAPS,
+    text = function() end,
+  }).items[1].why[1]:find("partial", 1, true))
+end)
+
+test("suites.skipped finds the files that skipped tests, and a skip outside any file", function()
+  local log = table.concat({
+    "tests/a_test.lua (0.10 s)", "  - slow (skipped)", "  ✓ x",
+    "", "tests/b_test.lua (0.20 s)", "  ✓ y",
+  }, "\n")
+  local skipped, loose = suites.skipped(log, { "tests/a_test.lua", "tests/b_test.lua" })
+  test.eq(skipped, { ["tests/a_test.lua"] = true })
+  test.eq(loose, false)
+  _, loose = suites.skipped("  - z (skipped)\n", { "tests/a_test.lua" })
+  test.eq(loose, true)
+end)
+
+test("--why: every reason is shown, grouped by cause", function()
+  local lines = suites.why_lines({ "a.lua (reach)", "b.lua (reach)", "c.lua (narrow rule)", "d.lua (reach)" })
+  test.eq(lines, { "reach: a.lua, b.lua, d.lua", "narrow rule: c.lua" })
 end)

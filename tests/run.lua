@@ -12,7 +12,8 @@
 --               a profile: quick (every suite but cross) or all. Only when asked for
 --   --changed [ref]  the tests the changes since ref reach (default HEAD), staged or not, and
 --               new files under tests/ and src/; with a selection, both
---   --why       print each chosen test and the changed path that chose it, and run nothing
+--   --why[=short]  print each chosen test with every changed path that chose it, grouped by cause,
+--               and run nothing (--why=all is the same; =short keeps the first two)
 --   --list      the suites and profiles
 --   -n          print what would run, and run nothing
 --   -v          print each suite's output as it runs (it always goes to
@@ -28,7 +29,11 @@ local tty = require("@std.tty")
 local reach = require("reach")
 local suites = require("suites")
 
-local root = process.run({ "git", "rev-parse", "--show-toplevel" }, { stderr = "null" }).stdout:gsub("\n$", "")
+-- git is how the changes are found: without it (or outside a repository) the driver says so, and
+-- explicit selections still work from the current directory.
+local git_top = process.run({ "git", "rev-parse", "--show-toplevel" }, { stderr = "null" })
+local git_ok = git_top ~= nil and git_top.code == 0
+local root = git_ok and git_top.stdout:gsub("\n$", "") or fs.absolute(".")
 if not fs.is_dir(root .. "/tests") then root = fs.absolute(".") end
 local logs = root .. "/build/tests/logs"
 
@@ -68,20 +73,26 @@ local function die(message)
   os.exit(2)
 end
 
--- Paths changed since `ref`: new files count where new code appears (tests and sources).
+-- Paths changed since `ref`: new files count wherever they are (ignored ones never do).
 local function changed_paths(ref)
   local seen, list_ = {}, {}
   local function collect(cmd)
-    local result = process.run(cmd, { cwd = root, stderr = "null" })
-    for line in (result and result.stdout or ""):gmatch("[^\n]+") do
+    local result, message = process.run(cmd, { cwd = root, stderr = "capture" })
+    if not result then
+      die("the changes are found with git, which is not available (" .. tostring(message) ..
+        "): name the suites to run instead (--list)")
+    elseif result.code ~= 0 then
+      die("`" .. table.concat(cmd, " ") .. "` failed: " .. (result.stderr or ""):gsub("%s+$", ""))
+    end
+    for line in result.stdout:gmatch("[^\n]+") do
       if not seen[line] then
         seen[line] = true
         list_[#list_ + 1] = line
       end
     end
   end
-  collect({ "git", "diff", "--name-only", ref, "--" })
-  collect({ "git", "ls-files", "--others", "--exclude-standard", "--", "tests", "src" })
+  collect({ "git", "diff", "--name-only", "--no-renames", ref, "--" })
+  collect({ "git", "ls-files", "--others", "--exclude-standard" })
   table.sort(list_)
   return list_
 end
@@ -92,27 +103,11 @@ local function duration(seconds)
   return ("%d.%d s"):format(math.floor(ms / 1000), math.floor(ms % 1000 / 100))
 end
 
--- How a suite runs: the script and the environment its driver adds.
-local SCRIPTS = {
-  compiler = { "tests/compiler/smoke.sh" },
-  tools = { "tests/compiler/tools.sh" },
-  run = { "tests/run/run.sh" },
-  test = { "tests/test/run.sh" },
-  watch = { "tests/watch/run.sh" },
-  build = { "tests/build/run.sh", "tests/build/build.sh" },
-  project = { "tests/project/run.sh" },
-  deps = { "tests/deps/run.sh" },
-  luals = { "tests/luals/run.sh" },
-  lint = { "tests/lint/run.sh" },
-  fmt = { "tests/fmt/run.sh" },
-  lsp = { "tests/lsp/run.sh" },
-  doc = { "tests/doc/run.sh" },
-  repl = { "tests/repl/run.sh" },
-  bridge = { "tests/bridge/run.sh" },
-  graph = { "tests/graph/run.sh" },
-  std = { "tests/std/run.sh", vars = { LUNA_TEST_TARGETS = "linux/amd64" } },
-  cross = { "tests/std/binaries.sh", vars = { LUNA_TEST_TARGETS = "linux/arm64 linux/rv64" } },
-}
+-- How a suite runs: the scripts (suites.RUNNERS) and the environment its driver adds.
+local SCRIPTS = {}
+for suite, scripts in pairs(suites.RUNNERS) do SCRIPTS[suite] = { unpack(scripts) } end
+SCRIPTS.std.vars = { LUNA_TEST_TARGETS = "linux/amd64" }
+SCRIPTS.cross.vars = { LUNA_TEST_TARGETS = "linux/arm64 linux/rv64" }
 
 -- The test files `luna test` finds under a directory, as it finds them (src/cmd/test/discover.lua):
 -- test_*.lua and *_test.lua, recursively, skipping hidden names and the directories that are
@@ -149,7 +144,7 @@ local run_dir = root .. "/build/tests/reach-run"
 
 -- The fresh maps: what each item reached when it last ran, if the item is still the one that ran.
 local function load_maps(items)
-  local maps, missing, stale = {}, 0, 0
+  local maps, partial, missing, stale = {}, {}, 0, 0
   for _, item in ipairs(items) do
     local map = reach.load(store, suites.key(item.id))
     if not map then
@@ -158,9 +153,10 @@ local function load_maps(items)
       stale = stale + 1
     else
       maps[item.id] = map.paths
+      partial[item.id] = map.partial or nil
     end
   end
-  return maps, missing, stale
+  return maps, missing, stale, partial
 end
 
 -- The luna that ran a test, as the build cache tells two apart: its size and mtime.
@@ -213,6 +209,8 @@ local function record_maps(entry, status, luna)
   local real = assert(fs.realpath(root))
   local id = luna_id(luna)
   local function exists(path) return fs.is_file(root .. "/" .. path) end
+  -- a run that skipped tests proves less: the maps of those items say so (and the selection widens)
+  local skipped, loose = suites.skipped(fs.read(logs .. "/" .. entry.suite .. ".log") or "", entry.record)
   for _, item in ipairs(entry.record) do
     local key = suites.key(item)
     local lines = status == 0 and reach.collect(record, key) or {}
@@ -223,6 +221,7 @@ local function record_maps(entry, status, luna)
         sha = reach.sha(root .. "/" .. item) or "",
         luna = id,
         paths = reach.resolve(lines, real, exists),
+        partial = skipped[item] or loose or nil,
       })
     end
   end
@@ -325,7 +324,7 @@ local function comments_changed(ref)
   end
 end
 
-local function print_why(result, paths, ref, counts)
+local function print_why(result, paths, ref, counts, short)
   print(bold(("%d path(s) changed since %s"):format(#paths, ref)))
   for _, path in ipairs(paths) do print("  " .. path) end
   if #result.items == 0 then
@@ -333,10 +332,15 @@ local function print_why(result, paths, ref, counts)
   else
     print(bold(("the %d test(s) they reach"):format(#result.items)))
     for _, item in ipairs(result.items) do
-      local shown = {}
-      for i = 1, math.min(#item.why, 2) do shown[i] = item.why[i] end
-      local more = #item.why > 2 and (" +" .. (#item.why - 2) .. " more") or ""
-      print(("  %-8s %s  %s"):format(item.suite, item.id, dim("<- " .. table.concat(shown, ", ") .. more)))
+      if short then
+        local shown = {}
+        for i = 1, math.min(#item.why, 2) do shown[i] = item.why[i] end
+        local more = #item.why > 2 and (" +" .. (#item.why - 2) .. " more") or ""
+        print(("  %-8s %s  %s"):format(item.suite, item.id, dim("<- " .. table.concat(shown, ", ") .. more)))
+      else
+        print(("  %-8s %s"):format(item.suite, item.id))
+        for _, line in ipairs(suites.why_lines(item.why)) do print(dim("             <- " .. line)) end
+      end
     end
   end
   for _, miss in ipairs(result.unreached) do
@@ -351,7 +355,7 @@ end
 
 local function main(argv)
   local selection = suites.selection()
-  local verbose, dry, use_changed, ref, why, asked = false, false, false, "HEAD", false, false
+  local verbose, dry, use_changed, ref, why, asked, short = false, false, false, "HEAD", false, false, false
   local i = 1
   while i <= #argv do
     local a = argv[i]
@@ -365,8 +369,10 @@ local function main(argv)
       verbose = true
     elseif a == "-n" then
       dry = true
-    elseif a == "--why" then
+    elseif a == "--why" or a == "--why=all" then
       why = true
+    elseif a == "--why=short" then
+      why, short = true, true
     elseif a == "--changed" then
       use_changed = true
       local nxt = argv[i + 1]
@@ -394,16 +400,17 @@ local function main(argv)
       print("no changes since " .. ref .. ": nothing to test")
       return 0
     end
-    local maps, missing, stale = load_maps(items)
+    local maps, missing, stale, partial = load_maps(items)
     local result = suites.select({
       changed = paths,
       items = items,
       maps = maps,
+      partial = partial,
       text = function(id) return fs.read(root .. "/" .. id) end,
       comments_changed = comments_changed(ref),
     })
     if why then
-      print_why(result, paths, ref, { missing = missing, stale = stale })
+      print_why(result, paths, ref, { missing = missing, stale = stale }, short)
       return 0
     end
     chosen, unreached = suites.plan(result), result.unreached

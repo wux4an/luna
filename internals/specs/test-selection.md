@@ -187,3 +187,38 @@ longer includes the site (`tour` is `default: false`).
 Not run, by the load rules: `quick`, `all` and the bootstrap. C changed (`src/runtime/runtime.c`,
 `src/core/compiler.c`, `src/std/std.c`), so the bootstrap is due.
 
+## Decisions from the adversarial review (2026-12-06)
+
+13. **The runner's record is kept apart.** `<run dir>/reach` (what the process that starts a suite recorded,
+    `luna test` itself) reaches an item only through the runner's own code: `reach.runner_lines` drops its
+    `@std` modules and natives and the files of `src/std/`, and keeps `luna.cmd.*` (the runner: `luna.cmd.test.*`,
+    the `luna.cmd.lib.*` it uses) and its edges. A change of `@std.csv` selects csv's items (what each test file's
+    own process loaded), not all 83 that `luna test` happened to start next to. An item whose script has no directory of its own
+    (a suite's script that runs luna directly) keeps the whole record, which is its own.
+14. **Narrow rules added.** A file the suites' scripts source (`tests/lib/*.sh`, `tests/<suite>/lib/*`) selects the
+    items whose script, or whose suite's runner (`suites.RUNNERS`, the one list `tests/run.lua` also runs), names
+    `lib/<file>`. `src/cmd/cmd.lua`, the app definition every command goes through, selects the whole quick
+    profile (when in doubt, run more). A guide (`docs/<dir>/…`) selects the doc tests that name `docs/<dir>` or the
+    file, no longer every test whose text says `docs/`.
+15. **Where a process starts (C).** `luna_runtime_reach_reset` names the root of the reach: `luna.cmd.<command>`
+    for a command, `luna.cmd.explain`/`llms`/`tour`/`inline` for `--explain[=…]`, `--llms`, `--tour`, `-e` and `-`,
+    and the app itself (`luna.cmd`) for `version`, the drop-in tools' names (not modules) and other flags.
+    `reach.resolve` follows the app's edges only into `luna.cmd.lib.*`: it requires every command to build its
+    command line, and none of them is what `luna version` used.
+16. **Changes.** `git diff --name-only --no-renames <ref>` (a rename is two paths: the old one changed too) and
+    `git ls-files --others --exclude-standard` over the whole tree (what `.gitignore` ignores never counts). Without
+    git, or when it fails, the driver says so and asks for a selection (`--list`) instead of failing in Lua.
+17. **`--why`** prints every reason, grouped by cause under each item (`suites.why_lines`): `reach: a, b, c`,
+    `narrow rule: …`. `--why=all` is the same; `--why=short` is the old line with the first two.
+18. **A run that skipped tests proves less.** `luna test` prints `  - name (skipped)` under the file's line; the
+    driver reads the suite's log (`suites.skipped`) and saves the map of an item that skipped, or of every item
+    of the suite when a skip is outside any file section, as `#partial`. A partial map selects by what it
+    reached **and** by the suite rules, so the item runs again when what the skipped tests would have
+    reached changes.
+19. **Paths.** `reach.resolve` takes the real path of a recorded absolute file outside the root (a checkout reached
+    through a link). `suites.key` writes `%` as `%25` and `/` as `%2F` (no two paths share a key; `luna test`
+    and `tests/lib/env.sh` write the same) and raises for a path with a line break. Maps of the older keys are
+    ignored (the items run once and record again).
+20. **`LUNA_REACH` through `clear_env`.** `@std.process` adds it to a child's environment even when the
+    environment is cleared, and only when the parent has it (`env.get("LUNA_REACH")`). It is for luna's own test
+    infrastructure: nothing in a program's own environment handling depends on it. AGENTS.md says so.

@@ -739,6 +739,12 @@ build report are done (internals/specs/build-project.md).
 - Usage errors of luna's commands are @std.cli's: code 2 and
   `Run 'luna <command> --help' for usage.`; user errors of a pipeline are
   `luna <command>: <message>` with code 1 (`luna.cmd.lib.ui`).
+- `LUNA_REACH` (internals/specs/test-selection.md) is luna's own test infrastructure: `@std.process` puts it into
+  a child's environment even with `clear_env` (and only when the parent has it), so the tests, which start luna from an
+  empty environment, still record what they use. A program's own code must not depend on it; the runner's
+  record is kept apart from the items' (`reach.runner_lines`: a runner's `@std` is never an item's).
+- `luna task smoke -- --why` lists every reason of each chosen test (`--why=short`: the first two); a run of an item
+  that skipped tests saves a partial map (the suite rules choose it too).
 - `tests/watch/` drives real watchers with deadlines on every read
   (`child:read(n, timeout)`): never assert after a fixed sleep.
 - `pkill -f <pattern>` also matches the shell running it; find leftover

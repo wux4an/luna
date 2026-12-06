@@ -53,13 +53,20 @@ local IGNORED = { "build/", "lib/", ".luna/", ".git/" }
 ---@param lines string[] `f<absolute path>`, `m<module>`, `n<module>`, `e<module> <required>`
 ---@param root string the repository, as luna sees paths (its real path)
 ---@param exists fun(path: string): boolean
+---@param real? fun(path: string): string? the real path of a file (default: `fs.realpath`), for a file recorded through a link
 ---@return string[] paths sorted, without repetitions
-function reach.resolve(lines, root, exists)
+function reach.resolve(lines, root, exists, real)
+  real = real or fs.realpath
   local set = {}
+  local resolved = {}
   local edges, names, queue = {}, {}, {}
   for _, line in ipairs(lines) do
     local parent, child = line:match("^e(%S+) (%S+)$")
-    if parent then
+    -- (the app, luna.cmd, requires every command to build its command line: `luna version` or a tool
+    -- does not use them, only the libraries the app itself uses)
+    if parent and parent == "luna.cmd" and not starts(child, "luna.cmd.lib.") then
+      -- not an edge
+    elseif parent then
       edges[parent] = edges[parent] or {}
       edges[parent][#edges[parent] + 1] = child
     elseif line:sub(1, 1) == "m" and not names[line:sub(2)] then
@@ -86,6 +93,11 @@ function reach.resolve(lines, root, exists)
   for _, line in ipairs(all) do
     local kind, rest = line:sub(1, 1), line:sub(2)
     if kind == "f" then
+      if rest:sub(1, 1) == "/" and not starts(rest, root .. "/") then
+        -- a checkout reached through a link (or a path with `..`): the real path decides
+        if resolved[rest] == nil then resolved[rest] = real(rest) or false end
+        rest = resolved[rest] or rest
+      end
       if starts(rest, root .. "/") then
         local relative = rest:sub(#root + 2)
         local ignored = false
@@ -119,17 +131,35 @@ local function read_tree(dir, into)
   end
 end
 
+---What the process that starts a suite (`luna test`, a shell script's `luna`) recorded: it says which
+---test items its own code reaches (the runner: luna.cmd.test.*, luna.cmd.lib.*, the runtime), never what
+---@std it loaded to start, which is no test's use of it (a change of @std.csv is csv's tests').
+---@param lines string[]
+---@return string[]
+function reach.runner_lines(lines)
+  local out = {}
+  for _, line in ipairs(lines) do
+    local kind, rest = line:sub(1, 1), line:sub(2)
+    local std = (kind == "m" or kind == "n") and starts(rest, "@std.")
+    local std_file = kind == "f" and rest:find("/src/std/", 1, true)
+    if not std and not std_file and kind ~= "n" then out[#out + 1] = line end
+  end
+  return out
+end
+
 ---What the processes of one item recorded, from the directory LUNA_REACH named for its run.
 ---The item's own directory (`luna test` makes one per file, named by `key`) and what the run's
----own processes recorded at the top (the test driver); an item without a directory of its own
----(a script) has everything the run recorded.
+---own processes recorded at the top (the test driver, as `runner_lines` keeps them); an item without a
+---directory of its own (a script) has everything the run recorded, the top the same way.
 ---@param dir string
 ---@param key string
 ---@return string[] lines
 function reach.collect(dir, key)
   local lines = {}
   if fs.is_dir(dir .. "/" .. key) then
-    read_lines(dir .. "/reach", lines)
+    local top = {}
+    read_lines(dir .. "/reach", top)
+    for _, line in ipairs(reach.runner_lines(top)) do lines[#lines + 1] = line end
     read_tree(dir .. "/" .. key, lines)
   else
     read_tree(dir, lines)
@@ -152,9 +182,10 @@ end
 ---Keeps the map of an item.
 ---@param store string build/tests/reach
 ---@param key string
----@param map {sha: string, luna: string, paths: string[]}
+---@param map {sha: string, luna: string, paths: string[], partial?: boolean} `partial`: the run skipped tests
 function reach.save(store, key, map)
   local out = { "luna-reach " .. reach.VERSION, "item " .. map.sha, "luna " .. map.luna }
+  if map.partial then out[#out + 1] = "#partial" end
   for _, path in ipairs(map.paths) do out[#out + 1] = path end
   assert(fs.write(file_of(store, key), table.concat(out, "\n") .. "\n", { parents = true, atomic = true }))
 end
@@ -162,15 +193,21 @@ end
 ---The map kept for an item, or nil (none, unreadable or of another format).
 ---@param store string
 ---@param key string
----@return {sha: string, luna: string, paths: string[]}?
+---@return {sha: string, luna: string, paths: string[], partial: boolean}?
 function reach.load(store, key)
   local text = fs.read(file_of(store, key))
   if not text then return nil end
   local version, sha, luna, body = text:match("^luna%-reach (%d+)\nitem (%x+)\nluna ([^\n]*)\n(.*)$")
   if tonumber(version) ~= reach.VERSION then return nil end
-  local paths = {}
-  for path in body:gmatch("[^\n]+") do paths[#paths + 1] = path end
-  return { sha = sha, luna = luna, paths = paths }
+  local paths, partial = {}, false
+  for path in body:gmatch("[^\n]+") do
+    if path == "#partial" then
+      partial = true
+    else
+      paths[#paths + 1] = path
+    end
+  end
+  return { sha = sha, luna = luna, paths = paths, partial = partial }
 end
 
 ---Forgets the map of an item (a failed run proves nothing about what it reached).

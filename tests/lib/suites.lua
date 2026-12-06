@@ -207,13 +207,38 @@ function suites.items(api)
   return out
 end
 
----The name of an item's reach record: its path with the slashes as percent signs
----(`luna test` gives each file's process a directory of that name inside LUNA_REACH).
+---The name of an item's reach record: its path with `%` as `%25` and `/` as `%2F`, so two paths never
+---share one (`luna test` gives each file's process a directory of that name inside LUNA_REACH, and
+---tests/lib/env.sh's `run_item` the same). A path with a line break has none: it raises.
 ---@param id string
 ---@return string
 function suites.key(id)
-  return (id:gsub("/", "%%"))
+  if id:find("[\r\n]") then error("a test path cannot hold a line break: " .. id:gsub("[\r\n]", "?"), 2) end
+  return (id:gsub("%%", "%%25"):gsub("/", "%%2F"))
 end
+
+---The scripts that run each suite (tests/run.lua passes them the chosen items): what a change to a
+---file they source reaches.
+suites.RUNNERS = {
+  compiler = { "tests/compiler/smoke.sh" },
+  tools = { "tests/compiler/tools.sh" },
+  run = { "tests/run/run.sh" },
+  test = { "tests/test/run.sh" },
+  watch = { "tests/watch/run.sh" },
+  build = { "tests/build/run.sh", "tests/build/build.sh" },
+  project = { "tests/project/run.sh" },
+  deps = { "tests/deps/run.sh" },
+  luals = { "tests/luals/run.sh" },
+  lint = { "tests/lint/run.sh" },
+  fmt = { "tests/fmt/run.sh" },
+  lsp = { "tests/lsp/run.sh" },
+  doc = { "tests/doc/run.sh" },
+  repl = { "tests/repl/run.sh" },
+  bridge = { "tests/bridge/run.sh" },
+  graph = { "tests/graph/run.sh" },
+  std = { "tests/std/run.sh" },
+  cross = { "tests/std/binaries.sh" },
+}
 
 ---The @std module a test file of tests/std belongs to (`yaml_test.lua`, `http_client_test.lua`).
 ---@param id string
@@ -242,9 +267,8 @@ local function mentions(text, markers)
 end
 
 -- Documentation tests read these: @std's reference (the model of src/std, `luna doc @std`, the site)
--- and the guides. A test says it does by naming them.
+-- and the guides (docs/<directory>/...: a test says it reads one by naming `docs/<directory>` or the file).
 local STD_DOCS = { "doc @std", '"@std"', "std_source", "src/std", "lib/luna/docs" }
-local GUIDES = { "docs/", "guides" }
 
 ---Which suites the old table (`affected`) names for a path: whole suites, `std` items by module,
 ---or `unknown` for what it sent to `quick`.
@@ -291,12 +315,16 @@ local function narrow_suites(path)
     return out
   end
   if matches("src/cmd/doc/site/*", path) then return { "doc" } end
+  -- the app definition: every command runs through it
+  if path == "src/cmd/cmd.lua" then return { unpack(suites.QUICK) } end
   return {}
 end
 
 ---What a set of changed paths reaches.
----@param opts {changed: string[], items: {id: string, suite: string}[], maps: table<string, string[]>, text: fun(id: string): string?, comments_changed?: fun(path: string): boolean}
+---@param opts {changed: string[], items: {id: string, suite: string}[], maps: table<string, string[]>, partial?: table<string, boolean>, text: fun(id: string): string?, comments_changed?: fun(path: string): boolean}
 ---  `maps` holds the fresh reach map of each item that has one (paths, a `dir/` entry is a whole directory);
+---  `partial` names the items whose map is not the whole of what they reach (they skipped tests): the suite
+---  rules choose them too;
 ---  `comments_changed` says whether a changed @std file changed a comment (where its docs and examples are):
 ---  the doc tests that read @std's docs run for those, and a change of code alone leaves them (the module's
 ---  own tests, LuaLS's library and the checkpoint's `luna doc @std --check` cover it)
@@ -304,6 +332,7 @@ end
 function suites.select(opts)
   local chosen, order, unreached = {}, {}, {}
   local sets = {}
+  local partial = opts.partial or {}
   for id, paths in pairs(opts.maps) do
     local set = {}
     for _, path in ipairs(paths) do set[path] = true end
@@ -391,6 +420,20 @@ function suites.select(opts)
       end
     end
 
+    -- A file the suites' scripts source (tests/lib/env.sh, tests/<suite>/lib/...): the items whose script
+    -- or runner names it.
+    local sourced = path:match("^tests/lib/[^/]+%.sh$") and path:match("(lib/.*)$")
+      or path:match("^tests/[^/]+/lib/.+$") and path:match("(lib/.*)$")
+    if sourced then
+      for _, item in ipairs(opts.items) do
+        local uses = mentions(text(item.id), { sourced })
+        for _, runner in ipairs(suites.RUNNERS[item.suite] or {}) do
+          uses = uses or mentions(text(runner), { sourced })
+        end
+        if uses then pick(item, "narrow rule: a script sources it") end
+      end
+    end
+
     -- What no trace sees.
     local narrow = narrow_suites(path)
     if #narrow > 0 then
@@ -411,8 +454,12 @@ function suites.select(opts)
       end
     end
     if matches("docs/*", path) then
+      -- the doc tests that read this guide: they name its directory (docs/guides) or the file itself
+      local markers = { path }
+      local directory = path:match("^(docs/[^/]+)/")
+      if directory then markers[#markers + 1] = directory end
       for _, item in ipairs(opts.items) do
-        if item.suite == "doc" and mentions(text(item.id), GUIDES) then pick(item, "narrow rule: reads the guides") end
+        if item.suite == "doc" and mentions(text(item.id), markers) then pick(item, "narrow rule: reads the guides") end
       end
     end
     if matches("src/i18n/*", path) then
@@ -431,7 +478,9 @@ function suites.select(opts)
     -- Items that have no map yet cannot say: the old suite rules decide for them.
     local rule = old_rule(path)
     for _, item in ipairs(opts.items) do
-      if not sets[item.id] and rule_covers(rule, item) then pick(item, "no map yet: suite rule") end
+      if (not sets[item.id] or partial[item.id]) and rule_covers(rule, item) then
+        pick(item, sets[item.id] and "partial map (it skipped tests): suite rule" or "no map yet: suite rule")
+      end
     end
 
     -- Nobody reaches it: the old suite rules, never `quick`.
@@ -469,6 +518,52 @@ function suites.plan(result)
     entry.files[#entry.files + 1] = item.id
   end
   return plan
+end
+
+---The reasons of a chosen item, grouped by cause so that every one is shown and the list stays readable:
+---`reach: a.lua, b.lua` (the paths whose recorded runs reached it), `narrow rule: ...: path`.
+---@param why string[] `<path> (<cause>)`
+---@return string[] lines
+function suites.why_lines(why)
+  local order, paths = {}, {}
+  for _, reason in ipairs(why) do
+    local path, cause = reason:match("^(.-) %((.*)%)$")
+    path, cause = path or reason, cause or "?"
+    if not paths[cause] then
+      paths[cause] = {}
+      order[#order + 1] = cause
+    end
+    table.insert(paths[cause], path)
+  end
+  local lines = {}
+  for _, cause in ipairs(order) do lines[#lines + 1] = cause .. ": " .. table.concat(paths[cause], ", ") end
+  return lines
+end
+
+---The items of a suite's log that skipped tests (`luna test` prints `  - name (skipped)` under the
+---`<file> (1.23 s)` line of the file it ran): a map recorded by a run that skipped is partial, since what
+---the skipped tests would have reached is not in it.
+---@param log string
+---@param ids string[] the items the suite ran
+---@return table<string, boolean> skipped by item
+---@return boolean unattributed a skip that no file's section holds (a script's own output)
+function suites.skipped(log, ids)
+  local known = {}
+  for _, id in ipairs(ids) do known[id] = true end
+  local out, current, loose = {}, nil, false
+  for line in log:gmatch("[^\n]*") do
+    local file = line:match("^(%S+) %(%d+%.%d+ s%)$")
+    if file then
+      current = file
+    elseif line:match("^  %- .+ %(skipped%)$") then
+      if current and known[current] then
+        out[current] = true
+      else
+        loose = true
+      end
+    end
+  end
+  return out, loose
 end
 
 return suites

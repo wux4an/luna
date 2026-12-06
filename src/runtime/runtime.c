@@ -380,6 +380,36 @@ void luna_runtime_reach_native(const char *name) {
     reach_add('n', name);
 }
 
+/* The module a command line starts from: `luna.cmd.<command>` for a command, the module of the flag
+ * that is a command in disguise (`--explain`, `--llms`, `--tour`, `-e`, `-`), and the app itself
+ * (luna.cmd) for everything its definition holds: `version`, the drop-in tools (their names are not
+ * modules), other flags, no argument. */
+static const char *reach_root(const char *command) {
+    static _Thread_local char name[128];
+    static const struct {
+        const char *argument, *module;
+    } flags[] = {
+        {"--explain", "luna.cmd.explain"}, {"--llms", "luna.cmd.llms"}, {"--tour", "luna.cmd.tour"},
+        {"-e", "luna.cmd.inline"},         {"-", "luna.cmd.inline"},
+    };
+    static const char *const apps[] = {"version", "cc", "c++", "ar", "ranlib", "objcopy", "strip", "nm", "readelf"};
+    if (!command || !command[0] || strlen(command) >= 100)
+        return "luna.cmd";
+    for (size_t i = 0; i < sizeof(flags) / sizeof(flags[0]); ++i) {
+        size_t size = strlen(flags[i].argument);
+        if (strcmp(command, flags[i].argument) == 0 ||
+            (flags[i].argument[1] == '-' && strncmp(command, flags[i].argument, size) == 0 && command[size] == '='))
+            return flags[i].module;
+    }
+    if (command[0] == '-')
+        return "luna.cmd";
+    for (size_t i = 0; i < sizeof(apps) / sizeof(apps[0]); ++i)
+        if (strcmp(command, apps[i]) == 0)
+            return "luna.cmd";
+    snprintf(name, sizeof(name), "luna.cmd.%s", command);
+    return name;
+}
+
 /* Forgets what the process used so far, except which module required which (the "e" lines): luna's
  * command line starts by loading every command and what they need, which says nothing of the
  * program or the test it then runs, but the edges say what each command needs. `command` (argv[1]
@@ -406,11 +436,7 @@ void luna_runtime_reach_reset(const char *command) {
     }
     free(old);
     pthread_mutex_unlock(&reach_lock);
-    if (command && command[0] && command[0] != '-' && strlen(command) < 100) {
-        char name[128];
-        snprintf(name, sizeof(name), "luna.cmd.%s", command);
-        luna_runtime_reach_module(name);
-    }
+    luna_runtime_reach_module(reach_root(command));
 }
 
 /* The modules being loaded by require, innermost last: what a module requires is its edge. */

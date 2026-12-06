@@ -36,12 +36,13 @@ tests_in() {
     done
 }
 
-# run_item <script>: runs a script of the suite as an item of its own, recording what it uses apart.
+# run_item <script>: runs a script of the suite as an item of its own, recording what it uses apart
+# (in a directory named as tests/lib/suites.lua's `key` does: `%` as `%25`, `/` as `%2F`).
 run_item() {
     script="$1"
     shift
     if [ -n "${LUNA_REACH:-}" ]; then
-        LUNA_REACH="$LUNA_REACH/$(printf %s "$script" | tr / %)" sh "$script" "$@"
+        LUNA_REACH="$LUNA_REACH/$(printf %s "$script" | sed 's/%/%25/g; s,/,%2F,g')" sh "$script" "$@"
     else
         sh "$script" "$@"
     fi

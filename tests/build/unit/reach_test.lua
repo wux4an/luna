@@ -108,6 +108,22 @@ test("luna test gives each test file a directory of its own, named by the file",
   end)
 end)
 
+test("a flag that is a command in disguise, and the commands that are not modules, start from their own root", function()
+  with_dir(function(dir)
+    for _, case in ipairs({
+      { { "--llms" }, "mluna.cmd.llms" },
+      { { "--explain", "E0101" }, "mluna.cmd.explain" },
+      { { "--explain=E0101" }, "mluna.cmd.explain" },
+      { { "version" }, "mluna.cmd" },
+    }) do
+      assert(fs.remove(dir .. "/reach.d", { recursive = true }))
+      local r = run(dir, case[1])
+      test.eq(r.code, 0, r.stderr)
+      test.ok(reach_of(dir .. "/reach.d")[case[2]], case[2] .. " for " .. table.concat(case[1], " "))
+    end
+  end)
+end)
+
 test("without LUNA_REACH nothing is written, and an empty value is the same", function()
   with_dir(function(dir)
     assert(fs.write(dir .. "/main.lua", 'require("@std.fs")\n'))
