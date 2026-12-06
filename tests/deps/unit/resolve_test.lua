@@ -1,5 +1,6 @@
 -- luna.cmd.deps.resolve: one version per package (internals/specs/dependencies.md),
 -- against a source made of tables.
+dofile("tests/lib/english.lua") -- the messages compared here are English, whatever the shell's language
 local test = require("@std.test")
 local req = require("luna.cmd.deps.req")
 local resolve = require("luna.cmd.deps.resolve")

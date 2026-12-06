@@ -1,4 +1,5 @@
 -- luna.cmd.task.plan: the order tasks run in (internals/specs/luna-task.md).
+dofile("tests/lib/english.lua") -- the messages compared here are English, whatever the shell's language
 local test = require("@std.test")
 local plan = require("luna.cmd.task.plan")
 

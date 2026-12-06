@@ -1,5 +1,6 @@
 -- luna.cmd.build.runtime: VM + entry compiled per (target, mode) and cached.
 -- Needs LUNA_CACHE_DIR (tests/build/run.sh sets it).
+dofile("tests/lib/english.lua") -- the messages compared here are English, whatever the shell's language
 local test = require("@std.test")
 local runtime = require("luna.cmd.build.runtime")
 

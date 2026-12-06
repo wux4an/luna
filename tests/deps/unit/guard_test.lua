@@ -1,4 +1,5 @@
 -- One luna at a time changes a project's dependencies (review finding M5).
+dofile("tests/lib/english.lua") -- the messages compared here are English, whatever the shell's language
 local fs = require("@std.fs")
 local test = require("@std.test")
 local guard = require("luna.cmd.deps.guard")

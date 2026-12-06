@@ -1,4 +1,5 @@
 -- Luna.lock: read, write, the same bytes for the same graph, E1203.
+dofile("tests/lib/english.lua") -- the messages compared here are English, whatever the shell's language
 local fs = require("@std.fs")
 local test = require("@std.test")
 local lock = require("luna.cmd.deps.lock")

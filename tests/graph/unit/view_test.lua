@@ -1,4 +1,5 @@
 -- The terminal views, DOT and JSON of luna graph, as snapshots on the fixtures (internals/specs/luna-graph.md).
+dofile("tests/lib/english.lua") -- the messages compared here are English, whatever the shell's language
 local fs = require("@std.fs")
 local json = require("@std.json")
 local test = require("@std.test")

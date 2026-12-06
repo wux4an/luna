@@ -1,4 +1,5 @@
 -- luna.cmd.build.resolve: from the entry file to the list of modules of the binary.
+dofile("tests/lib/english.lua") -- the messages compared here are English, whatever the shell's language
 local fs = require("@std.fs")
 local test = require("@std.test")
 local resolve = require("luna.cmd.build.resolve")

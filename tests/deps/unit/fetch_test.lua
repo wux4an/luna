@@ -1,5 +1,6 @@
 -- Tree hashes (Go's dirhash h1:) and the fetching of trees: HTTPS only,
 -- limits, extraction, the cache, offline (internals/specs/dependencies.md).
+dofile("tests/lib/english.lua") -- the messages compared here are English, whatever the shell's language
 local archive = require("@std.archive")
 local async = require("@std.async")
 local fs = require("@std.fs")

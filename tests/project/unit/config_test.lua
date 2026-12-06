@@ -1,5 +1,6 @@
 -- luna.cmd.lib.config: Luna.toml schema, validation and root discovery
 -- (internals/specs/project.md).
+dofile("tests/lib/english.lua") -- the messages compared here are English, whatever the shell's language
 local fs = require("@std.fs")
 local test = require("@std.test")
 local toml = require("@std.toml")

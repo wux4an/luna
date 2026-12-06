@@ -1,4 +1,5 @@
 -- luna.cmd.build.targets: from what the user writes to a supported triple.
+dofile("tests/lib/english.lua") -- the messages compared here are English, whatever the shell's language
 local test = require("@std.test")
 local targets = require("luna.cmd.build.targets")
 
