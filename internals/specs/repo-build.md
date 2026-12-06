@@ -134,7 +134,7 @@ desc = "luna's documentation site, lib/luna/docs (skipped when its inputs did no
 script = "scripts/tasks/tour.lua"
 
 [tasks.all]
-desc = "prepare, compile, tour: what `xmake` builds"
+desc = "prepare, compile, tour: what `xmake` and `xmake tour` build together"
 depends = ["prepare", "compile", "tour"]
 
 [tasks.smoke]
@@ -325,7 +325,8 @@ above the executable) is untouched and tests keep using `./luna`.
 
 | Was | Now | What it runs |
 |---|---|---|
-| `xmake` / `just build` | `luna task all` or `luna build` | prepare, `luna build`, tour |
+| `xmake` / `just build` | `luna build` (after `luna task prepare`) | prepare, `luna build`: the site is not part of it |
+| `xmake tour` / `just tour` | `luna task tour` | the documentation site; `luna task all` is both (test-selection.md) |
 | `xmake bundle <a>` / `just bundle` | `luna task bundle -- <a>` | docker: `target.sh <a>` |
 | (implicit gen 0 of `xmake`) | `luna task gen0` | docker: `build.sh` |
 | `xmake luals <a>` | `luna build -t linux/<a> -o build/luals` | LuaLS only |

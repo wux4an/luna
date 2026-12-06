@@ -15,7 +15,8 @@
 --
 --   xmake                  builds ./luna
 --   xmake bundle <arch>    installs the <arch>-linux-musl target (aarch64, riscv64, ...)
---   xmake smoke            runs every test
+--   xmake smoke            runs the tests the working tree's changes reach (`xmake smoke all`: every test)
+--   xmake tour             builds luna's documentation (lib/luna/docs), which `xmake` leaves out
 --   xmake bootstrap        self-hosting: gen 1 -> gen 2 -> gen 3, checks gen 2 == gen 3
 --   LUNA_JOBS=N xmake      parallelism inside the container (default 2)
 
@@ -454,8 +455,8 @@ set_menu({
   options = { { nil, "arch", "v", "aarch64", "Architecture (x86_64, aarch64, riscv64)." } },
 })
 
--- The tests: tests/run.lua, every suite unless a selection is given
--- (`xmake smoke std:yaml build`; see tests/README.md).
+-- The tests: tests/run.lua, the ones the working tree's changes reach unless a selection is given
+-- (`xmake smoke std:yaml build`, `xmake smoke quick`; see tests/README.md).
 task("smoke")
 set_category("plugin")
 on_run(function()
@@ -463,14 +464,14 @@ on_run(function()
   os.cd(os.projectdir())
   local selection = option.get("selection")
   os.execv(path.join(os.projectdir(), "luna"),
-    table.join({ "run", "tests/run.lua" }, selection and #selection > 0 and selection or { "all" }))
+    table.join({ "run", "tests/run.lua" }, selection and #selection > 0 and selection or {}))
 end)
 set_menu({
   usage = "xmake smoke [selection...]",
-  description = "Runs the tests (tests/run.lua): every suite, or the suites, suite:items or profile given.",
+  description = "Runs the tests (tests/run.lua): those the changes reach, or the suites, suite:items or profile given.",
   options = {
     { nil, "selection", "vs", nil, "Suites (compiler tools run test watch build project std cross),",
-      "suite:items (std:yaml,html) or a profile (quick, all)." } },
+      "suite:items (std:yaml,html) or a profile (quick, all); --why and --changed too." } },
 })
 
 -- Self-hosting: gen N compiles the full luna with its embedded Clang and

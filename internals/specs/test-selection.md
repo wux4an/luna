@@ -1,6 +1,6 @@
 # Spec: tests that follow the change
 
-Status: **draft** (2026-12-05). Builds on internals/specs/tests.md (the driver, suites, profiles, the shared
+Status: **implemented** (2026-12-05). Plan: [`tasks/test-selection.md`](../../tasks/test-selection.md). Builds on internals/specs/tests.md (the driver, suites, profiles, the shared
 cache). Roadmap: the item before `luna graph`.
 
 ## Objective
@@ -117,3 +117,73 @@ tests/*/run.sh           accept a list of files/items
   - selection is explainable (`--why`).
 - Ask first: dropping a suite from `quick`; changing what `luna task check` runs.
 - Never: a test chosen by timing or flakiness; skipping a failing test to save time.
+
+## Decisions taken while implementing
+
+1. **Where a process records.** `LUNA_REACH=<dir>`: luna's frontend (the runtime of a built program never reads
+   it) keeps a set in memory and appends it to `<dir>/reach` with one `write` at exit (`atexit`: errors and
+   `os.exit` included; a process killed by a signal records nothing). Lines: `f<absolute path>` (the load trace's
+   files and `@std.embed`'s reads), `m<module>` (a `require` of an embedded module), `n<module>` (a native opened),
+   `e<module> <module>` (who required what).
+2. **`require` is hooked, not only the loaders.** A module loaded once at start (by luna's command line) and
+   required again by the test would not pass through a loader: the global `require` of every state of a recording
+   process (also `async.thread`'s) is wrapped, so a test is credited with what it asks for.
+3. **The command line's start is forgotten.** `luna` loads every command to build its app (`luna.cmd`), and
+   that says nothing of what a test used: at the end of `src/cmd/cmd.lua` the recorded set is cleared except the
+   `e` lines, and `luna.cmd.<argv[1]>` becomes the root of what runs. At resolve time a module reaches the *luna*
+   modules it requires (the edges; that is how `fmt.lua` reaches `format.lua`, and `lsp`'s format reaches fmt's),
+   and no `@std` module it requires only to load: that closure made `luna build`, which loads the dependency
+   fetcher, reach all of `@std.http`, and every test that builds a binary with it.
+4. **@std is by module.** `m@std.<x>[.…]` and `n@std.<x>[.…]` both mean the directory `src/std/<x>/`: a test that
+   requires any part of a module, or opens its core, reaches all of its files, C and `deps/` included. Coarser
+   than a file, and cheap to be right about.
+5. **Whose reach it is.** `luna test` gives each file's process `LUNA_REACH=<dir>/<path with / as %>` (the file's
+   path as given to it); what the run's own processes recorded (the driver) is `<dir>/reach`. A shell item has
+   the whole run's directory, or `run_item`'s when a script holds several items (project's `init.sh`, `build.sh`).
+   `@std.process` adds `LUNA_REACH` to a child's environment even with `clear_env` (the tests start luna from an
+   empty one), and the suites' `env -i` is a shell function from `tests/lib/env.sh` that keeps it and `LUNA_TEST_JOBS`.
+6. **Staleness is the item's sha256 and the format version** (`reach.VERSION`, 2). A new luna does not stale a map:
+   the paths that changed select by themselves, and a change in C is a narrow rule. The luna's size and mtime are
+   kept in the map for whoever reads it. A suite that fails drops the maps of its items; one that passes rewrites them,
+   so the cost of a first run is paid once.
+7. **An item without a map is selected by the old suite table** (`suites.affected`) for the changed path, not
+   always: a first run in a clean tree is as wide as the old `--changed`, and the next ones are narrow. A path that
+   no map, no narrow rule and no old rule selects is listed ("no test reaches it") and runs nothing; the old table's
+   `quick` answer for unknown paths is gone.
+8. **Items.** Test files of the suites' directories (found as `luna test` finds them) and the scripts that are tests
+   of their own (`suites.LAYOUT`). `tests/std/*_test.lua` runs as a test and as a binary in one item. `cross` has no
+   items: it is only run when asked for.
+9. **The narrow rules** are in `tests/lib/suites.lua` (`narrow_suites` and the rules after it); the doc tests that "read
+   @std's docs" are the ones whose text names `@std`'s docs (`doc @std`, `std_source`, `lib/luna/docs`, `src/std`), and
+   the ones that read guides name `docs/` or `guides`: a test says it does by saying so. Those doc tests are
+   minutes (the site's build alone is 400 s): they run for an @std file only when a **comment line** of it changed
+   (`git diff -U0`; a new file counts), because that is where docs and examples live. A change of code alone is the
+   module's tests, LuaLS's, and the checkpoint's `luna doc @std --check`.
+10. **Load.** `cpus` counts `sched_getaffinity`; `luna test` runs allowed cores less one (at least 1) files at once,
+    and `LUNA_TEST_JOBS` caps it (the driver sets cores less one; a person can lower it). The driver spawns the suites
+    under `nice -n 10`, one after another. `luna test`'s `--help` still says "or the cores": a changed message needs six
+    translations and seven docs, and the number is not what a person depends on.
+11. **The site.** `scripts/lib/tour.lua` holds the inputs of the site, shared by `luna task tour`; `xmake tour` (its
+    own stamp, `build/tour.stamp`, the same inputs with its own script among them) is not part of the default build;
+    the test asks both stamps (`tour.current()`).
+12. **`xmake smoke` follows `luna task smoke`:** without a selection, the changes decide.
+
+## Result
+
+Measured on a 4-core machine under `taskset -c 1-3 nice -n 10`, on a git worktree of the tree (its own driver, the
+suites' maps recorded once: `std:http`, `fmt`, `lsp`, `luals`, `build`):
+
+| Change | Chose | Time |
+|---|---|---|
+| `src/std/csv/csv.lua`, a line of code | `std csv_test`, `luals` | 6 s (before: no arguments meant `quick`, 15 to 18 minutes; `--changed` chose the same two) |
+| `src/std/csv/csv.lua`, a comment | the same and the 6 doc tests that name @std | adds about 7 minutes (the site's build is 400 s of it) |
+| `src/std/http/server.lua` | the 15 http tests, `luals`, 3 build items that fetch (`tool_test`, `prepare_test`, `build.sh`), the doc tests if a comment changed; not fmt, not lsp, not csv | http's tests 66 s |
+| `src/cmd/fmt/format.lua` | `fmt_test`, `repo_test`, `lsp_test`, 4 build unit tests and `build.sh`; no other suite | |
+| `docs/guides/tests.md` | 11 doc tests that read guides; nothing else | |
+
+`luna test` under `taskset -c 1-3` runs 2 files at once; `LUNA_TEST_JOBS=1` runs one. `xmake`'s default build no
+longer includes the site (`tour` is `default: false`).
+
+Not run, by the load rules: `quick`, `all` and the bootstrap. C changed (`src/runtime/runtime.c`,
+`src/core/compiler.c`, `src/std/std.c`), so the bootstrap is due.
+

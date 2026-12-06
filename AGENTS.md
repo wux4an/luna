@@ -48,7 +48,7 @@ in [`tasks/roadmap.md`](tasks/roadmap.md).
 | `luna lint` (LuaLS + luna's lints, Clippy's groups, `[lint]`, `--fix`, cache) and the middleware (`luna build` refuses error-level lints; failing `run`/`test` explained) | ✅ done |
 | `luna fmt` (EmmyLuaCodeStyle inside LuaLS, one process, to a fixed point; `[fmt]` for any option; `--check`, `-`; `.editorconfig`; sorted requires) | ✅ done |
 | `luna lsp` (LuaLS behind luna: lint's codes and levels live, fmt's formatting, `--fix` as quick fixes, `Luna.toml` followed; `@std.template` files; docs/start/editors.md) | ✅ done |
-| `luna doc` (a static site on LuaLS's model: search, guides, sources, Markdown and `llms.txt`; the terminal; doctests in `luna test`, `--check`, `--fix`; the `doc` lints, `--annotate`; Topics, re-exports, inventories; `--serve`, `--coverage`; `luna --tour` serves luna's whole documentation, built by xmake into `lib/luna/docs/`) | ✅ done |
+| `luna doc` (a static site on LuaLS's model: search, guides, sources, Markdown and `llms.txt`; the terminal; doctests in `luna test`, `--check`, `--fix`; the `doc` lints, `--annotate`; Topics, re-exports, inventories; `--serve`, `--coverage`; `luna --tour` serves luna's whole documentation, built by `xmake tour` / `luna task tour` into `lib/luna/docs/`) | ✅ done |
 | `luna task` (`[tasks]` in `Luna.toml`: `script`, `luna`, `depends`, `env`; several names, `--dry-run`, `-- args`; `luna init` writes `check`) | ✅ done |
 | `build.lua` (Cargo's `build.rs`: `@std.build` generates modules and files, compiles C with luna's compiler, runs tools, downloads sources checked by sha256, installs; a sandbox with Deno's permissions; reruns only when what it read changed; before `luna build`, `run` and `test`; `[build] entry = false`) | ✅ done |
 | `luna add`, `luna tidy`, `Luna.lock`, `[dependencies]` (git libraries Go style, a dependency's `build.lua` with C modules per target; run/test/build/lint/lsp/doc find them; `.luna/deps/`; `--offline`) | ✅ done |
@@ -82,16 +82,16 @@ compiler is used for Luna itself. `just` is an optional front door
 |---|---|
 | `luna task prepare` | Fetch `scripts/deps.lock` into the tree and generate the tables (Unicode, CLDR, mime-db, PSL, LPeg, tzdata); stamps skip what is current |
 | `luna build` (in the repo) | Compile luna, the runtime/std/doc mirrors and LuaLS (`build.lua`) into `./luna`, `lib/` and `build/`, the layout xmake makes. Needs gen 0 (`luna task gen0`, or xmake) |
-| `luna task tour` / `all` | luna's documentation site (`lib/luna/docs`); `all` = prepare, compile, tour (what `xmake` builds) |
+| `luna task tour` / `all` | luna's documentation site (`lib/luna/docs`); `all` = prepare, compile, tour. `xmake` does not build the site (minutes after any @std change): `xmake tour` does, and the tests that need it are skipped, with the reason, until it is current |
 | `luna task gen0` / `bundle -- <arch>` / `luals -- <arch>` | gen 0 in docker (then `build/gen0.stamp`); a target bundle in docker; LuaLS for another target |
-| `luna task smoke -- [selection]` | The tests (`tests/run.lua`, Lua): every suite, or the suites/items/profile given (`std:yaml build`); suites `compiler tools run test watch build project luals lint fmt lsp doc std cross`, profiles `quick` (the default) and `all`, `--changed`, `-n`, `-v`, `--list`; see tests/README.md |
+| `luna task smoke -- [selection]` | The tests (`tests/run.lua`, Lua). **With no argument: only the tests the working tree's changes reach** (what each test used when it last ran, `build/tests/reach/`; `--why` says which and why, `--changed <ref>` since a ref). A selection runs what it names (`std:yaml build`; suites `compiler tools run test watch build project deps luals lint fmt lsp doc repl bridge std cross`); profiles `quick` and `all` only when asked for. `-n`, `-v`, `--list`; see tests/README.md |
 | `luna task fmt` / `lint` / `units` / `test` / `clean` | `luna fmt --check`, `luna lint src/std`, luna's unit tests, every test file, delete the tests' cache |
 | `luna task bootstrap` | Self-hosting on the luna path: gen 1 -> 2 -> 3 with `luna build`, **gen 2 == gen 3 byte for byte (a hard gate)**, then `quick` with gen 3 |
 | `luna task parity` | After `xmake`: the xmake path and the luna path agree (translation units, embedded table, installed trees, `quick` with both) |
-| `luna task check` | A checkpoint: fmt, lint, every suite, bootstrap |
-| `xmake` | Build `./luna` the independent way (builds gen 0 in docker if missing) |
-| `xmake smoke [selection]` | The same driver, `tests/run.lua` |
-| `just std <m>…`, `just test-changed`, `just check` | One module's tests and binaries; the suites the changes affect; every suite + bootstrap |
+| `luna task check` | A checkpoint: fmt, lint, the documentation site, every suite, bootstrap |
+| `xmake` | Build `./luna` the independent way (builds gen 0 in docker if missing), without the documentation site (`xmake tour`) |
+| `xmake smoke [selection]` | The same driver, `tests/run.lua` (no selection: the tests the changes reach) |
+| `just std <m>…`, `just test`, `just check` | One module's tests and binaries; the tests the changes reach; every suite + bootstrap |
 | `luna test [paths]` | Run `@std.test` files (`test_*.lua`, `*_test.lua`); from the root it runs Luna's own unit tests (a directory with its own `Luna.toml` is another project and is skipped) |
 | `xmake bootstrap` | Rebuild luna with itself the xmake way: gen 1 → 2 → 3, assert gen 2 == gen 3, then the `quick` tests with gen 3 |
 | `xmake bundle <arch>` | Install target bundle `<arch>-unknown-linux-musl` |
@@ -103,10 +103,12 @@ Two paths build luna and each is the check of the other (internals/specs/repo-bu
 and gen 0). A change to the build is made in both (`xmake.lua`, `scripts/xmake/` and
 `build.lua`, `scripts/lib/`, `scripts/tasks/`) and `luna task parity` proves they agree.
 
-While working, test what the change touches (`just std <module>`,
-`just test-changed`); run every suite (`xmake smoke`) at checkpoints, and
-`luna task bootstrap` (or `xmake bootstrap`) after touching the backend, the build or anything
-linked into luna (`just check` does both).
+While working, run `luna task smoke` (no arguments): it runs the tests the working tree's changes
+reach and nothing else (`--why` shows the choice; `just std <module>` for one module). `quick`, `all`
+and the bootstrap are for the **end of a feature that touched C or the build** (the backend,
+`src/runtime`, `src/core`, `xmake.lua`, `build.lua`, anything linked into luna), at a checkpoint
+(`just check` does both): never after every edit, they load the machine for 15 minutes or more.
+`luna test` uses the cores it is allowed less one (taskset counts) and the driver runs it niced.
 
 Tests run with an **empty environment** (`env -i`, no `PATH`) on purpose:
 they prove luna uses nothing from the host. Keep it that way.
@@ -677,6 +679,17 @@ build report are done (internals/specs/build-project.md).
   (`host.record`) so a change reruns the script. Every message is `t("…")` with six translations.
 - Debug binaries are linked with `-gdwarf-4` for main.c: DWARF 5's line table has an MD5 of main.c, whose
   `#embed` lines name files in luna's cache (build.lua's files), so it would differ between directories.
+- `LUNA_REACH=<dir>` (internals/specs/test-selection.md) makes luna record what a process used: files loaded
+  from disk, the embedded modules `require` was asked for (and by whom: the `e` lines), the natives opened,
+  appended to `<dir>/reach` at exit, one `write`. Unlike `LUNA_TRACE` it stays set: `@std.process` adds it to
+  a child's environment even with `clear_env`, `luna test` gives each file's process `<dir>/<path with / as
+  %>`, and the suites' `env -i` goes through `tests/lib/env.sh` (a shell function that keeps it and
+  `LUNA_TEST_JOBS`). Only luna's frontend records (a built program never reads it). What luna's command line
+  loads to start is forgotten (`luna.internal.reach_reset` at the end of `src/cmd/cmd.lua`; the edges stay): a
+  test reaches the command that ran, the luna modules that command requires, and every `@std` module it
+  required afterwards, as a directory. A new `tests/*/` script must `. "$root/tests/lib/env.sh"` after
+  `luna=` and use `tests_in`/`wanted`/`run_item` for items, or its processes record nothing; the maps in
+  `build/tests/reach/` carry `reach.VERSION` (tests/lib/reach.lua): bump it when what is recorded changes.
 - `luna test` from the repo root runs every `test_*.lua`/`*_test.lua` it
   finds: fixtures that fail on purpose must not match those patterns (pass
   them to `luna test` explicitly).
@@ -1252,13 +1265,13 @@ build report are done (internals/specs/build-project.md).
   through `[doc] std_url`; without it they are plain code.
 - `luna --tour` serves `<prefix>/lib/luna/docs/` as it is (localhost, port
   4242 and up to 20 more; `serve.static`). That directory is made by
-  xmake's `tour` target (scripts/xmake/tour.lua runs
+  `xmake tour` (not part of `xmake`'s default build; scripts/xmake/tour.lua runs
   `luna run scripts/tour.lua lib/luna/docs` after LuaLS, written to a
   temporary and renamed; the stamp `build/tour.stamp` holds the sha256 of
   src/std/**.lua, docs/**, src/cmd/doc/**, src/cmd/tour/**, src/luals/doc.lua
-  and the fonts): editing any of them rebuilds the site on the next
-  `xmake` (a few minutes: brotli 11), and a missing directory is
-  E0719. `luna run` has no `luna.cmd.native` (the app's): the build script
+  and the fonts; `luna task tour` keeps `build/luna-tour.stamp`, the same inputs with its own script): editing any of them makes the
+  site stale until the next `xmake tour` (a few minutes: brotli 11), and a missing directory is
+  E0719. Tests that need the site ask `scripts/lib/tour.lua` (`tour.current()`) and are skipped when it is not. `luna run` has no `luna.cmd.native` (the app's): the build script
   asks `luna version` for the version.
 - The tour's site is stored compressed and shared (luna-doc.md, decision
   47): every text file is `<path>.br`, except the root's `*.md` and

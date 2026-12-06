@@ -23,7 +23,7 @@ exclude = ["deps/**", "vendor/**", "build/**", "lib/**", ".downloads/**", "src/s
   "tests/lint/codes/**", "tests/lint/fix/**", "tests/std/*_data/**", "src/std/i18n/internal/plural.lua"]
 
 [tasks.smoke]
-desc = "The tests: luna task smoke -- [--changed] [-n] [-v] [suite | suite:items | quick | all]..."
+desc = "The tests the changes reach; or luna task smoke -- [--why] [--changed ref] [-n] [-v] [suite | suite:items | quick | all]..."
 script = "tests/run.lua"
 
 [tasks.units]
@@ -79,7 +79,7 @@ desc = "luna build"
 luna = ["build"]
 
 [tasks.all]
-desc = "prepare, compile, tour: what `xmake` builds"
+desc = "prepare, compile, tour: what `xmake` and `xmake tour` build together"
 depends = ["prepare", "compile", "tour"]
 
 [tasks.clean]

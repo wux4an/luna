@@ -23,15 +23,30 @@ bootstrap:
 bundle arch:
     xmake bundle {{arch}}
 
-# Run suites, suites:items or a profile (default quick); `just test --list`
+# The tests the working tree's changes reach; or suites, suites:items or a profile; `just test --list`
 [group('test')]
 test *selection: build
     @./luna run tests/run.lua {{selection}}
 
-# Only the tests the current changes affect (since `ref`)
+# What the changes reach, and why, without running anything
+[group('test')]
+why: build
+    @./luna run tests/run.lua --why
+
+# The tests the changes since `ref` reach (a branch, HEAD~3)
 [group('test')]
 test-changed ref="HEAD": build
     @./luna run tests/run.lua --changed {{ref}}
+
+# Every suite but cross: the end of a feature that touched C or the build (about 15 minutes)
+[group('test')]
+quick: build
+    @./luna run tests/run.lua quick
+
+# luna's documentation site (lib/luna/docs), which `just build` leaves out
+[group('build')]
+tour:
+    xmake tour
 
 # Some @std modules, with luna test and as linux/amd64 binaries: just std yaml html
 [group('test')]
@@ -53,9 +68,9 @@ file +paths: build
 test-all: build
     @./luna run tests/run.lua all
 
-# What a checkpoint needs: every suite, then the self-hosting fixed point
+# What a checkpoint needs: the documentation site, every suite, then the self-hosting fixed point
 [group('check')]
-check: test-all bootstrap
+check: tour test-all bootstrap
 
 # Delete the tests' build cache and logs (build/tests/)
 [group('check')]

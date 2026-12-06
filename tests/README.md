@@ -8,7 +8,9 @@ and `just` call it.
 ```
 tests/
 ├── run.lua           the driver: suites, selection, times, summary
-├── lib/suites.lua    its selection and the changed-path map (unit-tested)
+├── lib/suites.lua    its selection: what a change reaches (unit-tested)
+├── lib/reach.lua     the reach maps of build/tests/reach/ (what each test used when it last ran)
+├── lib/env.sh        sourced by every suite's script: `env -i` that keeps LUNA_REACH, items of a script
 ├── README.md         this file
 ├── compiler/         luna cc / c++ and the drop-in tools
 │   ├── smoke.sh        C, C++, assembly, multi-file, cross + qemu   → suite compiler
@@ -46,54 +48,64 @@ tests/
 
 ## Choosing what to run
 
+**`luna task smoke` with no arguments runs the tests the working tree's changes reach**, and
+nothing else (spec: internals/specs/test-selection.md). `quick`, `all` and the bootstrap are for the
+end of a feature that touched C or the build, and for checkpoints: they run for 15 minutes or more.
+
 | Command | Runs | Typical time |
 |---|---|---|
+| `luna task smoke` / `just test` | the tests the changes since `HEAD` (staged or not, and new files in tests/ and src/) reach | seconds to a few minutes |
+| `luna task smoke -- --why` / `just why` | prints each chosen test and the path that chose it; runs nothing | instant |
+| `luna task smoke -- --changed main` | the same, against a git ref | |
 | `just std yaml html` | those @std modules: `luna test` + amd64 binaries | seconds |
 | `just file tests/std/yaml_test.lua` | one file with `luna test`, nothing else | < 1 s |
-| `just test-changed` | the suites the current changes affect | depends |
-| `just test build project` | whole suites | 1–2 min |
-| `just test` | the `quick` profile: every suite but cross | ~3.5 min |
+| `just test build project` | whole suites | 1–2 min each |
 | `just cross yaml` | those modules as arm64 and rv64 binaries (qemu) | seconds per module |
-| `just test-all` / `xmake smoke` | every suite | ~6.5 min |
-| `just check` | every suite, then `xmake bootstrap` (gen 3 runs `quick`) | checkpoints |
-
-Times are with a warm build cache (see below); the first run after
-rebuilding luna compiles the runtime and native modules once per target.
+| `just quick`, `just test-all` / `xmake smoke all` | `quick` (every suite but cross), every suite | 15+ min |
+| `just check` | the site, every suite, then `xmake bootstrap` | checkpoints |
 
 Without `just`: `luna task smoke -- [selection]` (or `luna run tests/run.lua
 [selection]`; `--list` shows the suites, `-n` prints what would run, `-v`
-streams the output).
+streams the output). The suites run one after another, niced; inside each,
+`luna test` runs files in parallel on the cores it may use (what `taskset`
+allows) less one, at most `LUNA_TEST_JOBS`.
 
-**Day to day:** `just std <module>` or `just file …` while working on a
-module; `just test-changed` before a commit; `just check` at checkpoints
-and before pushing.
+## How the changes choose the tests
 
-## How `--changed` maps files to suites
+An **item** is a test file (run by `luna test`) or a shell script of a suite
+(`tests/build/build.sh`, `tests/project/init.sh`, `tests/run/run.sh`…). Every
+item has a **reach map** in `build/tests/reach/<path with / as %>.txt`: the
+repository files its processes used the last time it passed, recorded by luna
+itself while the suite ran (`LUNA_REACH`: the files it loaded from disk, the
+embedded modules it was asked to `require` and the luna modules those need, the
+native ones it opened; an @std module counts as the directory `src/std/<m>/`).
+A map says which version of the item it describes (sha256): another version, no
+map, or a failed run means the item has none.
 
-| Changed | Suites |
-|---|---|
-| `src/std/<m>/…`, `tests/std/<m>_test.lua`, `tests/std/<m>_data/…` | `std:<m>` |
-| `src/std/std.{c,h}`, `errors.h`, `int64.h`, `tests/std/*.sh` | `std` |
-| `src/runtime/`, `src/core/`, `src/cmd/build/` | run, build, project, std |
-| `src/cmd/`, `src/cmd/main.c` | tools, run, test, build, project |
-| `src/cmd/test/` | test, watch |
-| `src/cmd/run/` | run, watch |
-| `src/project/` | project |
-| `src/backend/`, `scripts/gen0/`, `scripts/alpine.lock`, `tests/compiler/` | compiler, tools |
-| `src/cmd/diagnostics/`, `src/cmd/explain/` | build, lint |
-| `src/cmd/fmt/` | build, fmt, lsp |
-| `src/cmd/lsp/` | build, lsp |
-| `src/cmd/doc/` | build, doc |
-| `src/cmd/repl/` | build, repl |
-| `src/cmd/bridge/` | build, bridge |
-| `src/cmd/main.c`, `src/cmd/run/run.c`, `src/cmd/inline/` | tools, run, test, build, project, repl |
-| `scripts/xmake/luals.lua` | luals |
-| `tests/<suite>/…` | that suite |
-| `docs/`, `tasks/`, `*.md` | nothing |
-| anything else (`xmake.lua`, `scripts/deps.lock`, the driver…) | quick |
+For each changed path, in this order:
 
-Cross binaries are never chosen by `--changed`: add `cross:<module>`
+1. a test file or script selects itself; a module's `<m>_data/` and `<m>_cases.lua` select its tests;
+2. the items whose map holds the path (a directory entry holds what is under it) are selected;
+3. a file under `tests/<dir>/` that no map holds (a fixture read through `@std.fs`, a runner)
+   selects the tests of the directory that name it, else all of them;
+4. what no trace sees, by narrow rules (`narrow_suites` and its neighbours in tests/lib/suites.lua):
+   `xmake.lua`, `build.lua`, `scripts/**` select the build suite; `src/backend/`, the compiler suites;
+   luna's own C (`src/runtime`, `src/core`, `src/cmd/*.c`, `src/luals`) and the `@std` registry, the suites
+   that run it; an `@std` Lua file, LuaLS's items and, when a comment of it changed, the doc tests that
+   name @std; `docs/**`, the doc tests that read guides; `src/i18n/`, `i18n_test`;
+5. an item without a map runs when the old suite table (`suites.affected`) says its suite can be affected;
+6. a path nothing selected falls back to that table's suites; one that table does not know either is
+   reported ("no test reaches it") and never becomes `quick`.
+
+`--why` prints all of it. After a run the maps of the items that passed are rewritten, so the first
+run after a fresh checkout (or a long time) is wider and the next ones are narrow. A suite run whole
+(`just test lint`) records its items too.
+
+Cross binaries are never chosen by the changes: add `cross:<module>`
 for native code, and run `just check` at checkpoints.
+
+The tests that read `lib/luna/docs` (the documentation site) need `xmake tour` (or
+`luna task tour`): `xmake` leaves it out, and they are skipped, saying so, while it is not current.
 
 ## The build cache
 
@@ -115,6 +127,9 @@ their own empty caches on purpose. `just clean-tests` deletes it.
 - Test data fetched from upstream (html5lib, the YAML test suite…) is
   pinned in `scripts/deps.lock` and lands in `build/testdata/`; tests run
   from the repository root.
+- A new test file under a suite's directory is an item at once. A new script of a suite: source
+  `tests/lib/env.sh` after `luna=` (its `env -i` carries `LUNA_REACH`), take the items asked for from
+  its arguments (`tests_in`, `wanted`, `run_item`), and add it to `suites.LAYOUT` in tests/lib/suites.lua.
 - A shell suite prints `ok    <name>` / `FAIL  <name>` lines and exits
   non-zero on a failure: the driver shows the `FAIL` and `✗` lines and
   keeps the full output in `build/tests/logs/<suite>.log`.

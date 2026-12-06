@@ -1,6 +1,8 @@
 # Spec: the test system
 
 Status: **implemented**. Plan: [`tasks/test-system.md`](../../tasks/test-system.md).
+Superseded in part by [`test-selection.md`](test-selection.md): the default of the driver is now the tests the
+changes reach (the reach maps), not `quick`; `--changed`'s path table below is what that spec falls back to.
 
 ## Objective
 
@@ -50,9 +52,9 @@ and affected-test selection in monorepos (map changed paths to tests).
    binaries are left to `all` (the compiler suite still builds and runs
    cross programs with gen 3).
 3. `--changed` never selects `cross` (qemu is slow); it counts new files
-   only under `tests/` and `src/std/`, so unrelated untracked files in a
-   working tree do not trigger a full run. An unknown path selects
-   `quick`.
+   only under `tests/` and `src/`, so unrelated untracked files in a
+   working tree do not trigger a full run. An unknown path used to select
+   `quick`; since test-selection.md it is reported and selects nothing.
 4. `tests/lua/` became `tests/run/`: suites are named after what they
    test (`luna run`), like `test/`, `watch/`, `build/` and `project/`.
 5. The Justfile only calls xmake and tests/run.sh: nothing is defined
