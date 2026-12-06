@@ -216,6 +216,8 @@ else
   before_build(function(target)
     -- @std.datetime's zones, compiled by zic built with gen 0.
     import("tzdata", { rootdir = path.join(os.projectdir(), "scripts/xmake") }).update()
+    -- What the build knows about itself: version, commit, targets (written only when it changes).
+    import("luna_build", { rootdir = path.join(os.projectdir(), "scripts/xmake") }).update(host_bundle)
 
     local gen0 = path.join(os.projectdir(), "build/gen0/luna")
     local out = target:targetfile()
@@ -286,7 +288,9 @@ else
     mirror(doc, path.join(root, "lib/luna/doc"))
   end)
 
-  add_files("src/cmd/main.c", "src/cmd/run/run.c", "src/std/*.c",
+  -- main.c includes build/gen/luna_build.h (scripts/xmake/luna_build.lua, internals/specs/build-info.md)
+  add_files("src/cmd/main.c", { includedirs = "build/gen" })
+  add_files("src/cmd/run/run.c", "src/std/*.c",
     "src/runtime/*.c", "src/core/compiler.c", "src/core/sha256.c")
   add_includedirs("src", "src/backend")
 

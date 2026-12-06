@@ -6,6 +6,7 @@
 -- `luna task gen0` did that.
 local build = require("@std.build")
 local fs = require("@std.fs")
+local build_info = require("scripts.lib.build_info")
 local embed_lua = require("scripts.lib.embed_lua")
 local std_conf = require("scripts.lib.std_conf")
 
@@ -38,7 +39,11 @@ local units = {}
 local function unit(file, spec)
   local defines, includes, flags = {}, {}, {}
   for _, define in ipairs(spec.defines or {}) do defines[#defines + 1] = define end
-  for _, include in ipairs(spec.includes or {}) do includes[#includes + 1] = include end
+  -- (build.out is xmake's build/gen)
+  for _, include in ipairs(spec.includes or {}) do
+    includes[#includes + 1] = include == build.out and "build/gen" or
+      include
+  end
   for _, flag in ipairs(spec.flags or {}) do
     if flag ~= "-fvisibility=hidden" then flags[#flags + 1] = flag end
   end
@@ -79,7 +84,14 @@ if build.target.triple == host then
     "deps/argparse-1.1.0/argparse.c" }
   for _, file in ipairs(fs.glob("src/std/*.c")) do frontend[#frontend + 1] = file end
   for _, file in ipairs(fs.glob("src/runtime/*.c")) do frontend[#frontend + 1] = file end
-  cc(frontend, { includes = with_base(), defines = { "LUA_USE_POSIX" } })
+  cc(filter(frontend, function(file) return file ~= "src/cmd/main.c" end),
+    { includes = with_base(), defines = { "LUA_USE_POSIX" } })
+
+  -- what this build knows about itself: only main.c includes it (internals/specs/build-info.md)
+  local info = assert(build_info.collect(".", { read = fs.read }, host))
+  local header = build_info.header(info)
+  if fs.read(build.out .. "/luna_build.h") ~= header then assert(fs.write(build.out .. "/luna_build.h", header)) end
+  cc({ "src/cmd/main.c" }, { includes = with_base({ build.out }), defines = { "LUA_USE_POSIX" } })
 
   -- Lua 5.1.5 without its programs
   cc(filter(fs.glob("deps/lua-5.1.5/src/*.c"), function(file)

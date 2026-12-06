@@ -72,7 +72,7 @@ test("a luna task runs luna itself; a group runs its depends first, each header 
   local r = task({ "check" })
   test.eq(r.code, 0)
   test.ok(r.stdout:find("^gen task=gen"), r.stdout)
-  test.ok(r.stdout:find("luna %d+%.%d+%.%d+ %(backend API %d+%)\n$"), r.stdout)
+  test.ok(r.stdout:find("luna %d+%.%d+%.%d+[^\n]*\n$"), r.stdout)
   test.eq(r.stderr, "▸ gen\n▸ version\n▸ check\n")
 end)
 

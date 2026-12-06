@@ -3,12 +3,13 @@
 -- lib/): then
 --   1. the translation units: build/luna-units.txt (written by build.lua) against the
 --      ones in xmake's compile_commands.json: file, defines, include paths, extra flags;
---   2. the embedded table of Lua, generated here, against xmake's;
+--   2. the embedded table of Lua and the build info header, generated here, against xmake's;
 --   3. the installed trees (lib/luna/runtime, std, doc): `luna build -o build/parity`
 --      against the root's, file by file;
 --   4. the quick tests with the luna of each path.
 -- Byte-equality of the two luna binaries is a goal, not a gate.
 package.path = "./?.lua;" .. package.path
+local build_info = require("scripts.lib.build_info")
 local embed_lua = require("scripts.lib.embed_lua")
 local fs = require("@std.fs")
 local json = require("@std.json")
@@ -99,6 +100,12 @@ print("embedded table")
 local api = { read = fs.read, is_file = fs.is_file, is_dir = fs.is_dir, glob = fs.glob }
 local ours = embed_lua.generate(embed_lua.modules(root, api))
 report(fs.read("build/gen/embedded_lua.c") == ours, "embedded_lua.c is the one xmake generated")
+
+-- the header of what the build knows (build/gen/luna_build.h): the same text from the same code
+print("build info")
+local info = build_info.collect(".", { read = fs.read }, stamp.host_bundle() and stamp.host_bundle():match("[^/]+$"))
+report(info ~= nil and fs.read("build/gen/luna_build.h") == build_info.header(info),
+  "luna_build.h is the one xmake generated")
 
 -- 3. the installed trees ----------------------------------------------------------------------
 print("installed trees")

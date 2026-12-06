@@ -94,6 +94,8 @@ return {
   ["See also: {names}"] = "Vezi și: {names}",
   ["Serve editors: LuaLS with luna's lints and style"] = "Servește editoarele: LuaLS cu lint-urile și stilul luna",
   ["Show the version (also -V, --version)"] = "Afișează versiunea (și -V, --version)",
+  ["print every field of the build: commit, Lua, LLVM, target"] =
+  "afișează toate câmpurile build-ului: commit, Lua, LLVM, țintă",
   ["Silence one place with a comment: ---@diagnostic disable-next-line: <name>. Levels for the project go in Luna.toml's [lint.levels]."] =
   "Tăceți un loc cu un comentariu: ---@diagnostic disable-next-line: <name>. Nivelurile proiectului în [lint.levels] din Luna.toml.",
   ["Site"] = "Site",

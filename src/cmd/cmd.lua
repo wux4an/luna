@@ -18,7 +18,7 @@ local t = require("luna.cmd.lib.i18n")
 local native = require("luna.cmd.native")
 
 local app = cli.app("luna", t("A Lua 5.1 runtime and toolchain in one static binary."), {
-  version = ("%s (backend API %d)"):format(native.version, native.backend_api),
+  version = require("luna.cmd.lib.version").line(native.build),
   i18n = t,
   report = require("luna.cmd.lib.ui").usage,
 })
@@ -68,9 +68,16 @@ function app:run(argv)
   return run(self, argv)
 end
 
-app:command("version", t("Show the version (also -V, --version)"), function(ctx)
-  ctx:print("luna %s (backend API %d)", native.version, native.backend_api)
-end)
+app:add(cli.command("version", t("Show the version (also -V, --version)"), {
+  verbose = cli.flag("--verbose", t("print every field of the build: commit, Lua, LLVM, target")),
+}, function(ctx)
+  local version = require("luna.cmd.lib.version")
+  if ctx.flags.verbose then
+    ctx:print("%s", version.verbose(native.build, native.backend_api))
+  else
+    ctx:print("luna %s", version.line(native.build))
+  end
+end))
 
 -- The drop-in tools: the backend runs them before the command line starts
 -- (src/backend/dispatch.cpp, tools.cpp); they are here for the help and

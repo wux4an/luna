@@ -15,6 +15,7 @@
  */
 
 #include "luna_backend.h"
+#include "luna_build.h"
 #include "cmd/run/run.h"
 #include "core/compiler.h"
 #include "runtime/runtime.h"
@@ -26,8 +27,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-
-#define LUNA_VERSION "0.1.0"
 
 /* read(fd, n): one read(2) of at most n bytes (luna lsp reads stdin
  * after async.readable, which stdio's buffer would fool): the bytes, ""
@@ -58,8 +57,25 @@ static int native_read(lua_State *L) {
 /* luna.cmd.native: what the command line needs from C. */
 static int open_native(lua_State *L) {
     lua_newtable(L);
+    /* what the build knows (build/gen/luna_build.h, internals/specs/build-info.md) */
     lua_pushliteral(L, LUNA_VERSION);
     lua_setfield(L, -2, "version");
+    lua_newtable(L);
+    lua_pushliteral(L, LUNA_VERSION);
+    lua_setfield(L, -2, "version");
+    lua_pushliteral(L, LUNA_VERSION_BASE);
+    lua_setfield(L, -2, "base");
+    lua_pushliteral(L, LUNA_CHANNEL);
+    lua_setfield(L, -2, "channel");
+    lua_pushliteral(L, LUNA_COMMIT);
+    lua_setfield(L, -2, "commit");
+    lua_pushliteral(L, LUNA_LUA_VERSION);
+    lua_setfield(L, -2, "lua");
+    lua_pushliteral(L, LUNA_LLVM_VERSION);
+    lua_setfield(L, -2, "llvm");
+    lua_pushliteral(L, LUNA_TARGET);
+    lua_setfield(L, -2, "target");
+    lua_setfield(L, -2, "build");
     lua_pushinteger(L, (lua_Integer)luna_backend_api_version());
     lua_setfield(L, -2, "backend_api");
     luna_cmd_run_register(L);
