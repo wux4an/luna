@@ -1,6 +1,6 @@
 # Spec: the tour as a website (a deploy profile)
 
-Status: **draft** (2026-12-06). read.txt point 5: the user will host luna's documentation site on Netlify,
+Status: **done** (2026-12-06). read.txt point 5: the user will host luna's documentation site on Netlify,
 and it weighs too much because of the languages.
 
 ## The problem, measured
@@ -57,3 +57,53 @@ numbers in this spec.
 
 - Ask first: anything Netlify-specific beyond `netlify.toml` (functions, edge redirects).
 - Never: a build step that needs Node or another host tool. Plain files written by luna.
+
+## Decisions and measured numbers
+
+Measured on 2026-12-06 with the tree of this commit:
+
+| Profile | Bytes | Files |
+|---|---|---|
+| `--plain` (before) | 133,263,690 | 4,785 |
+| `--deploy` (after) | 42,947,779 | 1,723 |
+
+The deployed tree is 32.2 % of the plain one (goal: under a third, 44.4 MB). `tests/doc/deploy_test.lua`
+holds the recorded size and fails past +10 %; update it with the spec when the documentation grows on purpose.
+
+1. **How to deploy.** `luna run scripts/tour.lua <dir> --deploy` (in luna's tree, with luna built), then give
+   Netlify the directory `<dir>` as it is (drag and drop, `netlify deploy --dir <dir> --prod`, or a repository
+   whose publish directory it is). The directory holds `_headers` (read by Netlify from the published
+   directory in every kind of deploy) and `netlify.toml` (the same headers, for a deploy from a repository:
+   `publish = "."`). No redirects, no functions. No Node, no other tool.
+2. **`site.build` gets `deploy`** next to `share` (`deploy` implies `share`). `luna.cmd.tour.build` passes
+   it with `--deploy`; the output is plain files (no compression, as `--plain`). `luna --tour` is unchanged.
+3. **What a translation holds:** its home and its guides (and their `search/guides-<lang>.js`). Everything
+   else it links to is the root's (`../std.fs.html`, `../all.html`, `../search.html`, `../llms.txt`). A guide a
+   language does not translate is not written there: its links go to the root's English page. Translations
+   have no Markdown (the Markdown is for programs, and `llms*.txt` are English), no `all.html`, no sources.
+4. **Keys.** In the default language the interface's strings carry `data-i18n="<key>"`, or
+   `data-i18n-attr="attr=key …"` for attributes. The keys are the names of `labels` (`skip`, `parameter`…)
+   and of a few texts with a value (`since`, `see_also`, `extends`, `errors_codes`…), whose values are
+   elements marked `data-i18n-arg="name"` that the script moves into the translated template. The catalogs
+   (`_luna/i18n/<lang>.js`, English too) are built from `labels`, those texts and the guides' titles
+   (`g.<page>`, `s.<section>`, `g.index.html`): the sidebar's titles and the links to the guides follow the
+   language (the sidebar's guide links carry no key: the script reads the title by the link's target).
+5. **The script (`_luna/i18n.js`).** Language: `localStorage` (`luna-doc-lang`), else `navigator.languages`
+   (primary subtag), else English. A reference page (its switcher is marked `data-stay`) changes the
+   language and stays; a guide's switcher is a link to the translation, and the click keeps the choice. A
+   translated page keeps its own language. A reader without JavaScript reads English; the switcher's links
+   lead to each language's home. It does not redirect on load (a back button would loop).
+6. **Search.** `_luna/search/index.js` has the names (no guide) and its word files; each language's guides
+   are `_luna/search/guides-<lang>.js` (entries, their words, the kinds' names in that language), appended
+   by `site.js` for the reader's language (`window.lunaLang`, set by `i18n.js`).
+7. **Cache.** `_luna/` has long, immutable cache headers, so the pages name their assets with
+   `?v=<hash of the assets>` (the scripts reuse their own query for what they load); a rebuilt asset has
+   another URL. Fonts are not part of the hash (their names do not change).
+8. **What made it small** (plain to deploy): the reference once instead of seven times (the largest saving),
+   no `llms*.txt` or Markdown per language, translations without the modules in the sidebar (the header's
+   Index lists them), and a source page's line numbers drawn by CSS counters (a link per line was a third of
+   its weight). The sidebar still repeats in every page: it is the next place to look.
+9. **Tests.** `tests/doc/deploy_test.lua`: tree shape, every relative link (about 10,000), pages complete
+   in English with no script, keys in all seven catalogs (and the placeholders of the templates), switcher
+   markup, search files, Netlify files, size. The browser script has no test of its own (no JavaScript
+   engine in the repository): check it by hand in a browser after changing it.

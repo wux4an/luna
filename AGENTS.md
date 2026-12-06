@@ -1298,6 +1298,14 @@ build report are done (internals/specs/build-project.md).
   must decompress `.br` (tests/doc/build_test.lua's `stored_tree`). For
   a static host (GitHub Pages, `file://`) build the same site plain:
   `luna run scripts/tour.lua <dir> --plain` (no `.br`, same relative links).
+- The tour's deploy profile (`luna run scripts/tour.lua <dir> --deploy`, internals/specs/tour-deploy.md; `site.build`'s
+  `deploy`, which implies `share`): the reference and the sources exist once, in English, with `data-i18n` keys
+  (`K`/`KA` in `build_language`, the views' `k`/`ka` helpers: they write nothing unless the page is the default
+  language's in a deploy site) translated by `_luna/i18n.js` from `_luna/i18n/<lang>.js`; `<lang>/` holds only the
+  guides and the home, and reaches the reference at the root (`ref_up`). A new interface text goes in `labels` (or
+  `extras`) with its six translations and a key in the view. The assets carry `?v=<hash>` (`LUNAV` in the pages is
+  replaced at the end of `site.build`), so `_luna/` is cached for a year: a new asset path must go through the
+  same. Its size is a budget (`RECORDED` in tests/doc/deploy_test.lua, +10 %). Lua 5.1 has no `goto`.
 - `luna doc a.lua b.lua` (an existing file or a name ending in `.lua`;
   E0716 when missing, E0717 for files and a name together) is the whole
   project's model cut to those files (`model.build{files}`,
