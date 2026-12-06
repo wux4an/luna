@@ -16,6 +16,11 @@ on:
   push:
     branches: [moon, pipeline]
   workflow_dispatch:
+    inputs:
+      fresh:
+        description: "Ignore every cache (gen 0 and the whole build from scratch) and save none"
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -52,16 +57,17 @@ jobs:
       # run save its own, and a run of another commit restores the latest.
       - name: Restore the build tree
         id: tree
+        if: ${{ !inputs.fresh }}
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/tree.tar
-          key: tree-${{ hashFiles('scripts/alpine.lock', 'scripts/deps.lock', 'scripts/gen0/**', 'scripts/target.sh', 'src/backend/**') }}-${{ github.sha }}
+          key: tree-${{ hashFiles('scripts/alpine.lock', 'scripts/deps.lock', 'scripts/gen0/**', 'scripts/target.sh', 'src/backend/**', 'xmake.lua', 'scripts/xmake/gen0.lua') }}-${{ github.sha }}
           restore-keys: |
-            tree-${{ hashFiles('scripts/alpine.lock', 'scripts/deps.lock', 'scripts/gen0/**', 'scripts/target.sh', 'src/backend/**') }}-
+            tree-${{ hashFiles('scripts/alpine.lock', 'scripts/deps.lock', 'scripts/gen0/**', 'scripts/target.sh', 'src/backend/**', 'xmake.lua', 'scripts/xmake/gen0.lua') }}-
             tree-
 
       - name: Unpack the build tree
-        if: steps.tree.outputs.cache-matched-key != ''
+        if: ${{ !inputs.fresh && steps.tree.outputs.cache-matched-key != '' }}
         run: tar -xf "${{ runner.temp }}/tree.tar" && rm "${{ runner.temp }}/tree.tar"
 
       # gen 0's image is only needed to build gen 0 (xmake skips gen 0 when
@@ -96,10 +102,10 @@ jobs:
           sh scripts/ci/pack_tree.sh cache "${{ runner.temp }}/tree-out.tar"
 
       - name: Save the build tree
-        if: steps.tree.outputs.cache-hit != 'true'
+        if: ${{ !inputs.fresh && steps.tree.outputs.cache-hit != 'true' }}
         run: mv "${{ runner.temp }}/tree-out.tar" "${{ runner.temp }}/tree.tar"
       - uses: actions/cache/save@v4
-        if: steps.tree.outputs.cache-hit != 'true'
+        if: ${{ !inputs.fresh && steps.tree.outputs.cache-hit != 'true' }}
         with:
           path: ${{ runner.temp }}/tree.tar
           key: ${{ steps.tree.outputs.cache-primary-key }}

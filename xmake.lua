@@ -103,7 +103,11 @@ if in_gen0 then
     for _, pattern in ipairs({ path.join(os.projectdir(), "vendor/backend/lib/liblld*.a"),
       path.join(llvm, "lib/libclang*.a"),
       path.join(llvm, "lib/libLLVM*.a") }) do
-      for _, lib in ipairs(os.files(pattern)) do
+      -- Sorted: os.files lists in the filesystem's order, and `ld -r` pulls a different set of members
+      -- (libclangIncludeFixer's, with symbols that are not linked) when the archives come in another order.
+      local found = os.files(pattern)
+      table.sort(found)
+      for _, lib in ipairs(found) do
         -- libclang.a is libclang's C API (CIndex); we do not use it.
         if path.filename(lib) ~= "libclang.a" then
           table.insert(libs, lib)

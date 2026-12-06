@@ -45,7 +45,9 @@ end
 -- it current (a restored CI cache, or nothing changed) needs no docker at all.
 local function inputs()
   local root = os.projectdir()
-  local files = { path.join(root, "scripts/alpine.lock"), path.join(root, "scripts/target.sh") }
+  -- (xmake.lua and this file are the container's side too: gen 0's link is described there)
+  local files = { path.join(root, "scripts/alpine.lock"), path.join(root, "scripts/target.sh"),
+    path.join(root, "xmake.lua"), path.join(root, "scripts/xmake/gen0.lua") }
   table.join2(files, os.files(path.join(root, "scripts/gen0/*")), os.files(path.join(root, "src/backend/**")))
   table.sort(files)
   local parts = {}
