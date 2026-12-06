@@ -267,7 +267,9 @@ else
     for _, native in ipairs(os.files(path.join(root, "src/std/*/native.c"))) do
       local dir = path.directory(native)
       local name = path.filename(dir)
-      for _, file in ipairs(table.join(os.files(path.join(dir, "*.[ch]")), os.files(path.join(dir, "build.conf")))) do
+      -- Two plain globs: xmake 3.1 does not read a character class (`*.[ch]`) as 3.0 does.
+      for _, file in ipairs(table.join(os.files(path.join(dir, "*.c")), os.files(path.join(dir, "*.h")),
+        os.files(path.join(dir, "build.conf")))) do
         std[path.join(name, path.filename(file))] = file
       end
       for _, file in ipairs(os.files(path.join(dir, "deps/**"))) do
