@@ -100,6 +100,8 @@ function svg.style()
   return table.concat({
     "@media (prefers-color-scheme: dark) {",
     "  " .. dark_rules(':root:not([data-theme="light"]) .lg', "  "),
+    -- the file opened by itself: the root element is the picture (`.lg`), not something inside it
+    "  " .. dark_rules(':root.lg:not([data-theme="light"])', "  "),
     "}",
     dark_rules(':root[data-theme="dark"] .lg', ""),
     ".lg a:hover text { text-decoration: underline; }",

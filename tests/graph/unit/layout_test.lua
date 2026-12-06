@@ -228,6 +228,8 @@ test("the SVG carries the light colours as attributes, and CSS variables only in
   test.ok(text:find('fill="#f3f3f3"', 1, true), "the box's light fill")
   local style = text:match("<style>(.-)</style>")
   test.ok(style:find("prefers%-color%-scheme: dark") and style:find('data%-theme="dark"'))
+  -- a file opened by itself has the picture as its root element: the dark rules reach it too
+  test.ok(style:find(':root.lg:not([data-theme="light"]) .lg-box { fill: #1c1c1c', 1, true), "dark in a file of its own")
   -- outside the dark overrides there is no CSS at all that a viewer without media queries would misread
   local outside = style:gsub("@media.-\n}\n", "")
   outside = outside:gsub(':root%[data%-theme="dark"%][^\n]*\n?', "")
