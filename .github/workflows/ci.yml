@@ -1,11 +1,16 @@
-# luna built and tested on GitHub, as luna builds today: gen 0 in docker
-# (internals/specs/release-pipeline.md, phase 1). Nothing of the host's
-# compiler is used: xmake drives gen 0's Clang. qemu only runs the cross
-# targets' test binaries.
+# luna built and tested on GitHub (internals/specs/release-pipeline.md). Phase 1:
+# gen 0 in docker, xmake drives gen 0's Clang. Phase 2: the backend from Alpine's
+# packages, compiled by luna (`backend`). Phase 3: luna cross-compiles luna
+# (`dist`) and the arm64 and rv64 lunas run the tests (`quick-arm64`, `quick-rv64`,
+# `std-arm64`). qemu only runs what has no machine of its own.
 #
 #   build ──┬── quick (matrix of suite groups)
 #           ├── bootstrap (gen 2 == gen 3)
-#           └── std-build (per target) ── std-binaries (run on the target's machine)
+#           ├── std-build (per target) ── std-binaries (run on the target's machine)
+#           ├── backend (phase 2: x86_64's backend from packages, tests, bootstrap)
+#           └── dist (phase 3: luna for arm64 and rv64) ──┬── quick-arm64 (native)
+#                                                         ├── quick-rv64 (qemu)
+#                                                         └── std-arm64 (native)
 #
 # `build` makes everything once and uploads it; the other jobs only unpack it
 # over a checkout. Artifacts of a green run (luna-linux-amd64, workspace,
@@ -244,11 +249,7 @@ jobs:
       matrix:
         include:
           - { target: linux/amd64, runner: ubuntu-latest }
-          # luna is amd64 until phase 3 (luna cross-compiles luna): the tests
-          # that compile a helper with the host luna (pty_helper, a stubborn
-          # program) cannot run on arm64 yet, and the ones under qemu-x86_64
-          # are slow. Phase 3 removes `experimental`.
-          - { target: linux/arm64, runner: ubuntu-24.04-arm, experimental: true }
+          # (linux/arm64 runs in std-arm64, with the arm64 luna that phase 3 cross-compiles)
           # No riscv64 runners: qemu-user on the amd64 one.
           # (qemu is slow: two shards of the binaries)
           - { target: linux/rv64, runner: ubuntu-latest, shard: '1/2' }
@@ -272,7 +273,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: std-binaries-${{ env.TAG }}
-      - name: Install qemu-user (rv64 binaries, and luna itself on arm64) and zstd
+      - name: Install qemu-user (the rv64 binaries) and zstd
         if: ${{ runner.os == 'Linux' }}
         run: |
           sudo apt-get update -qq
@@ -283,20 +284,205 @@ jobs:
           tar --zstd -xf workspace.tar.zst
           tar --zstd -xf std-binaries.tar.zst
       # The binaries of a target start luna (tests of processes, the compiler):
-      # the one luna of phase 1 is amd64, so an arm64 machine runs it under
-      # qemu-x86_64 through a wrapper. Phase 3 gives it an arm64 luna.
+      # the machine's own luna, amd64 here.
       - name: Choose luna
-        run: |
-          if [ "$(uname -m)" = x86_64 ] || [ "${{ runner.os }}" != Linux ]; then
-            echo "LUNA=$PWD/luna" >> "$GITHUB_ENV"
-          else
-            printf '#!/bin/sh\nexec %s %s "$@"\n' "$(command -v qemu-x86_64)" "$PWD/luna" > "$PWD/luna-wrapper"
-            chmod +x luna-wrapper
-            echo "LUNA=$PWD/luna-wrapper" >> "$GITHUB_ENV"
-          fi
+        run: echo "LUNA=$PWD/luna" >> "$GITHUB_ENV"
       - name: Run the binaries
         run: |
           LUNA_BINARIES_SHARD='${{ matrix.shard }}' LUNA_TEST_TARGETS='${{ matrix.target }}' LUNA_BINARIES_RUN="$PWD/std-binaries" sh tests/std/binaries.sh
+
+  # Phase 2 (internals/specs/release-pipeline.md): the backend of x86_64 made from Alpine's
+  # packages and LLVM's sources by luna, with no docker. It replaces docker's, a luna is linked
+  # with it (`luna task dist`), and that luna runs the suites that exercise the compiler and the
+  # bootstrap (gen 2 == gen 3). The symbols of both archives are compared.
+  backend:
+    needs: build
+    name: backend x86_64 from packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "{luna-linux-amd64,workspace}"
+          merge-multiple: true
+      - uses: actions/cache@v4
+        with:
+          path: |
+            build/backend/x86_64-unknown-linux-musl/obj
+            build/backend/tools
+          key: backend-objects-x86_64-${{ hashFiles('scripts/backend.lock', 'scripts/alpine.lock', 'scripts/lib/backend.lua', 'scripts/lib/backend_units.lua', 'src/backend/**') }}
+      - name: Install qemu-user (the compiler suite runs cross programs) and zstd
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-user zstd
+      - name: Unpack
+        run: |
+          tar --zstd -xf luna-linux-amd64.tar.zst
+          tar --zstd -xf workspace.tar.zst
+      - name: Keep docker's backend to compare
+        run: cp lib/luna/host/x86_64-unknown-linux-musl/libluna_backend.a build/docker_backend.a
+      - name: The backend from packages
+        run: ./luna task backend -- x86_64 --jobs 2
+      - name: Compare with docker's
+        run: |
+          set -eu
+          ls -l build/docker_backend.a lib/luna/host/x86_64-unknown-linux-musl/libluna_backend.a
+          syms() { ./luna nm -g --defined-only "$1" 2>/dev/null | awk 'NF == 3 { print $3 }' | sort -u; }
+          syms build/docker_backend.a > build/docker.syms
+          syms lib/luna/host/x86_64-unknown-linux-musl/libluna_backend.a > build/packages.syms
+          wc -l build/docker.syms build/packages.syms
+          echo "only in docker's: $(comm -23 build/docker.syms build/packages.syms | wc -l)"
+          comm -23 build/docker.syms build/packages.syms | head -20
+          echo "only in the packages': $(comm -13 build/docker.syms build/packages.syms | wc -l)"
+          comm -13 build/docker.syms build/packages.syms | head -20
+      - name: luna linked with it
+        run: ./luna task dist -- x86_64 --out dist/x86_64 --jobs 2
+      - name: The compiler and the tools with that luna
+        run: dist/x86_64/luna run tests/run.lua compiler tools run build
+      - name: Bootstrap with that luna (gen 2 == gen 3)
+        run: LUNA="$PWD/dist/x86_64/luna" LUNA_BOOTSTRAP_NOTESTS=1 dist/x86_64/luna task bootstrap
+      - name: Sizes
+        run: ls -l luna dist/x86_64/luna
+
+  # Phase 3: luna cross-compiles luna. `luna task dist` builds the target's backend (phase 2),
+  # `luna build -t linux/<arch>` of this tree compiles the frontend and @std for it, links a
+  # static luna and lays out its lib/.
+  dist:
+    needs: build
+    name: luna for ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: aarch64, target: linux/arm64 }
+          - { arch: riscv64, target: linux/rv64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "{luna-linux-amd64,workspace}"
+          merge-multiple: true
+      - uses: actions/cache@v4
+        with:
+          path: |
+            build/backend/${{ matrix.arch }}-unknown-linux-musl/obj
+            build/backend/tools
+          key: backend-objects-${{ matrix.arch }}-${{ hashFiles('scripts/backend.lock', 'scripts/alpine.lock', 'scripts/lib/backend.lua', 'scripts/lib/backend_units.lua', 'src/backend/**') }}
+      - name: Tag
+        run: echo "TAG=$(echo '${{ matrix.target }}' | tr / -)" >> "$GITHUB_ENV"
+      - name: Unpack
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends zstd
+          tar --zstd -xf luna-linux-amd64.tar.zst
+          tar --zstd -xf workspace.tar.zst
+      - name: Cross-compile luna
+        run: ./luna task dist -- ${{ matrix.arch }} --out dist/${{ matrix.arch }} --jobs 2
+      - name: Pack
+        run: |
+          file dist/${{ matrix.arch }}/luna || true
+          tar -C dist/${{ matrix.arch }} -c --zstd -f luna-${{ env.TAG }}.tar.zst .
+          ls -l luna-${{ env.TAG }}.tar.zst
+      - uses: actions/upload-artifact@v4
+        with:
+          name: luna-${{ env.TAG }}
+          path: luna-${{ env.TAG }}.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  # The quick suites with the arm64 luna, natively.
+  quick-arm64:
+    needs: [build, dist]
+    name: quick arm64 ${{ matrix.suites }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        suites:
+          - compiler tools run test watch repl bridge graph fmt luals
+          - build project
+          - deps lint
+          - doc
+          - std
+          - lsp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "{luna-linux-arm64,workspace}"
+          merge-multiple: true
+      - name: Install qemu-user (the compiler suite runs programs of other architectures)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-user zstd
+      - name: Unpack
+        run: |
+          tar --zstd -xf workspace.tar.zst
+          tar --zstd -xf luna-linux-arm64.tar.zst
+      - name: Run the suites
+        run: ./luna run tests/run.lua ${{ matrix.suites }}
+
+  # The same with the rv64 luna, under qemu-user: a reduced selection, because everything luna does
+  # (compiling, linking) runs emulated.
+  quick-rv64:
+    needs: [build, dist]
+    name: quick rv64 (qemu) ${{ matrix.suites }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        suites:
+          - run test tools
+          - fmt project
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "{luna-linux-rv64,workspace}"
+          merge-multiple: true
+      - name: Install qemu-user and register it
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-user qemu-user-binfmt zstd
+      - name: Unpack
+        run: |
+          tar --zstd -xf workspace.tar.zst
+          tar --zstd -xf luna-linux-rv64.tar.zst
+      - name: Run the suites
+        run: ./luna run tests/run.lua ${{ matrix.suites }}
+
+  # The @std tests as arm64 binaries on an arm64 machine, with the arm64 luna.
+  std-arm64:
+    needs: [std-build, dist]
+    name: std linux/arm64 on ubuntu-24.04-arm
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "{luna-linux-arm64,workspace,std-binaries-linux-arm64}"
+          merge-multiple: true
+      - name: Install qemu-user and zstd
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-user zstd
+      - name: Unpack
+        run: |
+          tar --zstd -xf workspace.tar.zst
+          tar --zstd -xf luna-linux-arm64.tar.zst
+          tar --zstd -xf std-binaries.tar.zst
+      - name: Run the binaries
+        run: LUNA="$PWD/luna" LUNA_TEST_TARGETS='linux/arm64' LUNA_BINARIES_RUN="$PWD/std-binaries" sh tests/std/binaries.sh
 
 # Releases (phases 4 and 6 of the spec): a release job of the same commit does
 # not rebuild. It needs a green run of this workflow for `github.sha` and takes

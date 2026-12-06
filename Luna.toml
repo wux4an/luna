@@ -46,6 +46,14 @@ luna = ["lint", "src/std"]
 desc = "gen 0 in docker: LLD, the backend, the host bundle, the gen 0 compiler (then build/gen0.stamp)"
 script = "scripts/tasks/gen0.lua"
 
+[tasks.backend]
+desc = "The backend of luna for an architecture from Alpine's packages and LLVM's sources, no docker: luna task backend -- aarch64"
+script = "scripts/tasks/backend.lua"
+
+[tasks.dist]
+desc = "luna cross-compiled for another architecture, laid out in dist/<arch>: luna task dist -- aarch64"
+script = "scripts/tasks/dist.lua"
+
 [tasks.bundle]
 desc = "A target bundle in docker: luna task bundle -- aarch64"
 script = "scripts/tasks/bundle.lua"

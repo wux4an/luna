@@ -125,3 +125,54 @@ Status: **draft** (2026-12-06). read.txt point 6 (6.1–6.4). Release names: the
   - a release is made only when every target's tests pass in CI.
 - Ask first: macOS or Windows runners; making the repository or the releases public.
 - Never: a host compiler in the build (the runner's gcc or clang); a release made from a red pipeline.
+
+## Decisions of phases 2 and 3 (2026-12-06)
+
+1. **Pins in a file of their own.** `scripts/backend.lock` holds the LLVM monorepo's tarball (`llvm-src`, sha256) and,
+   per architecture, the `.apk` files of `llvm22-dev`, `llvm22-static`, `clang22-dev`, `clang22-static`,
+   `clang22-headers`, `libstdc++-dev`, `zlib-dev`/`-static` and `zstd-dev`/`-static` (version and sha256). The
+   branch and the LLVM tag stay in `scripts/alpine.lock`, so a change of either only touches gen 0's stamp when
+   gen 0 is what changed. `tests/build/unit/backend_test.lua` checks that the lock is complete and agrees with
+   gen 0's versions.
+2. **A task, not a build step.** `scripts/lib/backend.lua` is run by `luna task backend -- <arch>`, a plain
+   Lua module that drives a luna given by `--luna` (or `$LUNA`, or the one running the task) as a child:
+   `build.lua`'s sandbox takes only flags that cannot read a file, and a backend needs `-isystem` paths into
+   unpacked packages, a program it built itself (llvm-tblgen) and 100 MB inputs. The task writes
+   `lib/luna/host/<triple>/` (the archive, libstdc++, libz, libzstd) and `lib/clang/22/include`, and
+   `build/backend/<triple>.stamp` (the archive's sha256), which `build.lua` takes in place of gen 0's stamp.
+3. **What is compiled.** LLD (`lldCommon`, `lldELF`: the lists of `lld/*/CMakeLists.txt` in
+   `scripts/lib/backend_units.lua`), luna's glue (`src/backend/*.cpp`) and the unchanged cc1/cc1as and LLVM tools
+   (the same set gen 0 compiles), with `luna c++ -target <triple> -std=c++17 -O2 -DNDEBUG`, against **libstdc++**'s
+   headers (`-nostdinc++ -isystem`, from `libstdc++-dev`: Alpine's LLVM is built with it, a libc++ object would not
+   link). Version and revision files that CMake writes (`lld/Common/Version.inc`, `VCSVersion.inc`) are written by
+   the task.
+4. **llvm-tblgen without LLVM's build.** The options of the tools (`.td`) need `-gen-opt-parser-defs`. The task
+   compiles four of LLVM's own sources (`llvm-min-tblgen.cpp`, `Basic/TableGen.cpp`, `OptionParserEmitter.cpp`,
+   `Common/OptEmitter.cpp`) for the machine that runs it and links them with the host's `libLLVMTableGen.a` and
+   `libLLVMSupport.a`: its output is byte for byte what gen 0's llvm-tblgen writes. No program of the host is used.
+5. **The sources are extracted by luna.** The monorepo's tarball (258 MB) is read with `@std.archive` and a
+   `filter` keeps only the directories listed in `backend_units.source_prefixes` (28 MB, 4 400 files); a sparse
+   `git clone` is gone with docker.
+6. **Objects are keyed by content.** Each object keeps the sha256 of its source (and of luna's own headers)
+   beside it, and the whole directory is cleared when the flags or the pins change: a CI cache restored over a
+   fresh checkout keeps its objects, which a comparison of times would not.
+7. **The join is gen 0's.** `luna ld.lld -r` of every object and, in `--start-group`, the sorted
+   `libclang*.a` (but `libclang.a`) and `libLLVM*.a` of the target's packages, then `luna ar rcs`. Which members
+   `ld -r` pulls depends on the archives' order, so it is fixed.
+8. **The downloads are fast.** @std.http's HTTP/2 client announced a 1 MiB window per stream but left the
+   connection's at 65 535 bytes, which held a download to 64 KiB per round trip (390 KB/s: an hour for the
+   packages). `h2.c` now widens the connection's window to the one the session was asked for.
+9. **Cross-compiling luna is `luna build -t`.** `build.lua` builds luna's frontend for any target whose
+   backend exists (`lib/luna/host/<triple>/libluna_backend.a` and its stamp); without it only LuaLS is built, with
+   a warning, as before. A cross build also installs the target's backend beside its luna and LuaLS's tree with
+   the target's binary (the flat `lua-language-server` stays where `luna task luals` and the cross tests look for it).
+   `luna task dist -- <arch> [--out dir]` runs the backend, the cross build and copies what no architecture
+   changes (`lib/luna/targets`, `lib/luna/docs`, `lib/clang`) from the tree that runs it: `dist/<arch>` is an
+   install of luna for that architecture.
+10. **CI.** `backend` (x86_64): the backend from packages replaces docker's, a luna is linked with it, and that
+    luna runs the compiler, tools, run and build suites and the bootstrap (gen 2 == gen 3); the defined symbols of
+    both archives are compared. `dist` (arm64, rv64): `luna task dist`, packed as `luna-linux-<arch>.tar.zst`.
+    `quick-arm64` runs the quick suites with the arm64 luna on `ubuntu-24.04-arm`, `std-arm64` the @std binaries
+    (no longer `experimental`), `quick-rv64` a reduced selection with the rv64 luna under qemu-user.
+11. **xmake.** The xmake path still makes gen 0 in docker: phase 5 replaces docker in both paths with this module,
+    and `luna task parity` keeps comparing them until then.

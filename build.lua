@@ -14,7 +14,10 @@ local std_conf = require("scripts.lib.std_conf")
 if build.mode == "debug" then return end
 
 local host = build.host.triple
-local bundle = "lib/luna/host/" .. host
+local triple = build.target.triple
+-- The backend of the target (the host's or, to cross-compile luna, another one's: `luna task backend`).
+local bundle = "lib/luna/host/" .. triple
+local cross = triple ~= host
 
 -- What the shared description needs of the tree.
 local api = { read = fs.read, is_file = fs.is_file, is_dir = fs.is_dir, glob = fs.glob }
@@ -52,13 +55,22 @@ local function unit(file, spec)
 end
 
 ---------------------------------------------------------------------------------------------------
--- luna itself: only for the host (the backend exists only for it)
+-- luna itself, for the target whose backend exists (internals/specs/release-pipeline.md): the host's
+-- (gen 0, or `luna task backend`) and, to cross-compile luna, any other's (`luna task backend -- arch`).
+-- Without the backend of another target only LuaLS is built.
 ---------------------------------------------------------------------------------------------------
-if build.target.triple == host then
-  build.input("build/gen0.stamp")
-  if not fs.is_file("build/gen0.stamp") or not fs.is_file(bundle .. "/libluna_backend.a") then
-    build.fail("gen 0 is missing: run `luna task gen0` (docker), or `xmake`")
-  end
+local backend_stamp = "build/backend/" .. triple .. ".stamp"
+local have_backend = fs.is_file(bundle .. "/libluna_backend.a") and
+  (fs.is_file(backend_stamp) or (not cross and fs.is_file("build/gen0.stamp")))
+if cross and not have_backend then
+  build.warn(("the backend of %s is missing (run `luna task backend -- %s`): only LuaLS is built"):format(triple,
+    triple:match("^[^-]+")))
+end
+if not cross and not have_backend then
+  build.fail("gen 0 is missing: run `luna task gen0` (docker), `luna task backend`, or `xmake`")
+end
+if have_backend then
+  build.input(fs.is_file(backend_stamp) and backend_stamp or "build/gen0.stamp")
 
   local objects = {}
   local function cc(files, spec)
@@ -90,7 +102,7 @@ if build.target.triple == host then
   -- what this build knows about itself: only main.c includes it (internals/specs/build-info.md)
   -- (a worktree's git directory is outside the project: reading it asks for the permission, and a refusal
   -- is a build of an `unknown` channel with a warning, never a release)
-  local info = assert(build_info.collect(".", { read = fs.read, exists = fs.exists }, host))
+  local info = assert(build_info.collect(".", { read = fs.read, exists = fs.exists }, triple))
   if info.warning then
     build.warn("the commit of this build cannot be found (" .. info.warning .. "): its channel is "
       .. build_info.UNKNOWN .. "; pass --allow-read=<the git directory> for a worktree")
@@ -164,8 +176,13 @@ if build.target.triple == host then
     function(file) return "lib/luna/doc/" .. file:sub(#"src/cmd/doc/site/" + 1) end)
   mirror(filter(fs.glob("deps/fonts/*/*"), fs.is_file), function(file) return "lib/luna/doc/fonts/" .. basename(file) end)
 
-  assert(fs.write(build.out .. "/units.txt", table.concat(sorted(units), "\n") .. "\n"))
-  build.install(build.out .. "/units.txt", "build/luna-units.txt")
+  if cross then
+    -- the target's backend travels with its luna (it is what `luna build` of luna links with there)
+    for _, file in ipairs(sorted(fs.glob(bundle .. "/*"))) do build.install(file, file) end
+  else
+    assert(fs.write(build.out .. "/units.txt", table.concat(sorted(units), "\n") .. "\n"))
+    build.install(build.out .. "/units.txt", "build/luna-units.txt")
+  end
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -176,7 +193,6 @@ end
 ---------------------------------------------------------------------------------------------------
 local luals_units = require("scripts.lib.luals_units")
 local tree = "deps/luals-" .. luals_units.VERSION
-local triple = build.target.triple
 local os_name = luals_units.os_of(triple)
 if not os_name then build.fail("LuaLS: unsupported target " .. triple) end
 if not fs.is_dir(tree) then build.fail("LuaLS's source is missing: run `luna task prepare`") end
@@ -232,12 +248,10 @@ do
     flags = { "-static", "-pthread" },
   })
 
-  if triple ~= host then
-    build.install(binary, "lua-language-server")
-    return
-  end
+  -- (another target's binary also goes alone, where `luna task luals` and the cross tests look for it)
+  if cross then build.install(binary, "lua-language-server") end
 
-  -- the host's: LuaLS's Lua, luna's plugin and lints, and @std as its library
+  -- the tree of a luna: LuaLS's Lua, luna's plugin and lints, and @std as its library
   local dest = "lib/luna/tools/luals/"
   build.install(binary, dest .. "bin/lua-language-server")
   build.install(tree .. "/make/bootstrap.lua", dest .. "bin/main.lua")

@@ -1,0 +1,45 @@
+# Pinned inputs of the backend that luna builds from packages (scripts/lib/backend.lua,
+# internals/specs/release-pipeline.md, phase 2). Every download is checked by sha256.
+#
+#   llvm-src  <url> <sha256>                       the LLVM monorepo at alpine.lock's `llvm-tag`: LLD, Clang's
+#                                                  cc1 and the LLVM tools are compiled from it
+#   apk <arch> <package> <version> <sha256>        Alpine's packages (the branch in alpine.lock): LLVM and
+#                                                  Clang's static libraries and headers, libstdc++, zlib, zstd
+#
+# To update: change alpine.lock's branch and llvm-tag, the versions and the hashes here together.
+
+llvm-src  https://github.com/llvm/llvm-project/archive/refs/tags/llvmorg-22.1.3.tar.gz  7e144bd6da8177757434cc0dfd1476122f143413df379c6d6cf03843512b5a9e
+
+apk x86_64 clang22-dev 22.1.3-r2 3b87b4836dfbcef3b2ce8cc4b747c7ce2e54587c085be22298d195ac4df024a3
+apk x86_64 clang22-headers 22.1.3-r2 a987e1e1b7e0c42a1868ca44b703fe07367cbdda4a71675a2517d5f5d0bc86fe
+apk x86_64 clang22-static 22.1.3-r2 c52f4f26cd2c08949b1fccc038b5b655f8e615aaade5010f22b3a29362122f0b
+apk x86_64 libstdc++-dev 15.2.0-r5 62ce308cdbf127dcac6eee1520a4ffec8dc98b30974653908842fe4cc7d90b43
+apk x86_64 llvm22-dev 22.1.3-r1 53edc3d7d47bd3bfaf2d82ebc0c250e8a6041e565f40f638c9ef81d0dafb1e3e
+apk x86_64 llvm22-static 22.1.3-r1 47a79c30b52af90d3959ff4a80e951f67a27f238c90f272db5382df3ebffa7ca
+apk x86_64 zlib-dev 1.4-r0 889ed6014fc9acb815a7755732d4099bd84b1176b4845853bb050361d8b876b2
+apk x86_64 zlib-static 1.4-r0 3e02130f63e764b969f14ae62fe1f50b58436f709895c9d9fa2b7496c98a03b5
+apk x86_64 zstd-dev 1.6.0-r1 843c998d7db06681476fc2ec31d38c33789abaca3aa93a4e4428bed4ce4bf5e2
+apk x86_64 zstd-static 1.6.0-r1 24cea37ba49c1fa57309b2414d5f3eece279d38a244d81c121070e97f686d140
+
+apk aarch64 clang22-dev 22.1.3-r2 fa18da3cb26a98d568fc9c3714cf86ea9ca29bd9b44615897b76f92bffb18df0
+apk aarch64 clang22-headers 22.1.3-r2 9740b2bbb74a62270f4014cbbb7fdf50d62914239ec1b5483c86156693dbfac0
+apk aarch64 clang22-static 22.1.3-r2 95d4202c12cb71077dcf66ce4b3f7ff3071775353496e3445bdcea41f7824e87
+apk aarch64 libstdc++-dev 15.2.0-r5 8385c811d93b64ee1877005a5473cde8ebabe82d346301f2b153ff8cb6a71510
+apk aarch64 llvm22-dev 22.1.3-r1 0128b28ff04df0d56ded0db90ca17861eafb8110eec0423d0e82e98bb71d6b10
+apk aarch64 llvm22-static 22.1.3-r1 25da39c019f72fe3b1a378f98d118befb4403b14a76f11970b68576d6809aa67
+apk aarch64 zlib-dev 1.4-r0 a74c9e3ca4e52700066c6cfee6a965dc1bc2e5e7896f987625afd9fdb121ada3
+apk aarch64 zlib-static 1.4-r0 09c420737aa31d37b0b6d2b1dd510078aa4e4794772a0ed9cf86732573b74a15
+apk aarch64 zstd-dev 1.6.0-r1 af2ebb719e619a9d9cd1d31a847fab81f40bc12bd6f3a05ae8eba5570dc32d06
+apk aarch64 zstd-static 1.6.0-r1 8d575e238b7c011d73731a9aa79827192a7f21dc5fcb95caf8b7b1686e113f80
+
+apk riscv64 clang22-dev 22.1.3-r2 9b0ea98063af4458d0a24a3d906ab0f89862d244bb9fcc54c8e1229d38b532cd
+apk riscv64 clang22-headers 22.1.3-r2 90f0013dceb838b266949d7adcb2dbeb8b30b412f4616a74eee4cc29b99a9827
+apk riscv64 clang22-static 22.1.3-r2 15aeaa1b41e00395595b5aefc4e00bbfcf0d2f01385ea47b1a3ce12d0c2a7bde
+apk riscv64 libstdc++-dev 15.2.0-r5 bc2ea3e8c8bd1fcda148b38798e43f6c84330416117e898a14f8cf49f1638736
+apk riscv64 llvm22-dev 22.1.3-r1 16d27deedbf57ef94f8480137b6e0d1412f0c9d7bccf52230a8bd1a2e6c92b25
+apk riscv64 llvm22-static 22.1.3-r1 e6921a5d7fe1002dedc1c74b0beec376d42221c367d9bafb4a84747363c70d00
+apk riscv64 zlib-dev 1.4-r0 945d3a368d2f9d06927dbeb0e6433754d1e2ec705e333ac71b062caba3396888
+apk riscv64 zlib-static 1.4-r0 6ed2cfaf856439e707d4d737c6cdf4776066364c05ee91ef4f3117ce24127c2d
+apk riscv64 zstd-dev 1.6.0-r1 d73730bdcc6c14975677fe2ce111441cbea02ab04be6bbcb9cbdd0113d40cee5
+apk riscv64 zstd-static 1.6.0-r1 d83a859d3813fc5366eec0e847387056988bb9d13a746d010f09a731ea612f6f
+

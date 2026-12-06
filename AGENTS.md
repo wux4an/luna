@@ -53,6 +53,8 @@ in [`tasks/roadmap.md`](tasks/roadmap.md).
 | `luna task` (`[tasks]` in `Luna.toml`: `script`, `luna`, `depends`, `env`; several names, `--dry-run`, `-- args`; `luna init` writes `check`) | ✅ done |
 | `build.lua` (Cargo's `build.rs`: `@std.build` generates modules and files, compiles C with luna's compiler, runs tools, downloads sources checked by sha256, installs; a sandbox with Deno's permissions; reruns only when what it read changed; before `luna build`, `run` and `test`; `[build] entry = false`) | ✅ done |
 | `luna add`, `luna tidy`, `Luna.lock`, `[dependencies]` (git libraries Go style, a dependency's `build.lua` with C modules per target; run/test/build/lint/lsp/doc find them; `.luna/deps/`; `--offline`) | ✅ done |
+| The backend from Alpine's packages and LLVM's sources, compiled by luna (`luna task backend`, no docker; release-pipeline.md phase 2) | ✅ done |
+| luna cross-compiles luna: `luna build -t linux/arm64\|rv64` (`luna task dist`); CI tests the arm64 luna natively and the rv64 one under qemu (phase 3) | ✅ done |
 | Project templates | ❌ spec below |
 | `@std` round 4 base: `async` (tasks, groups, scopes, channels, select, threads; waits through pcall/coroutines; `time.sleep`, `process`, `fs.watch`, `tty`, signals wait through it) | ✅ done |
 | `@std` round 4: `net` (TCP, Unix streams and datagrams, UDP and multicast, DNS on core threads, IP/CIDR, interfaces), `url` (WHATWG URL Standard), `tls` (Mbed TLS 4.1 in crypto's core), `compress` (zlib, brotli, zstd) | ✅ done |
@@ -84,6 +86,7 @@ compiler is used for Luna itself. `just` is an optional front door
 | `luna task prepare` | Fetch `scripts/deps.lock` into the tree and generate the tables (Unicode, CLDR, mime-db, PSL, LPeg, tzdata); stamps skip what is current |
 | `luna build` (in the repo) | Compile luna, the runtime/std/doc mirrors and LuaLS (`build.lua`) into `./luna`, `lib/` and `build/`, the layout xmake makes. Needs gen 0 (`luna task gen0`, or xmake) |
 | `luna task tour` / `all` | luna's documentation site (`lib/luna/docs`); `all` = prepare, compile, tour. `xmake` does not build the site (minutes after any @std change): `xmake tour` does, and the tests that need it are skipped, with the reason, until it is current |
+| `luna task backend -- <arch>` / `dist -- <arch>` | The backend (`lib/luna/host/<triple>/`) from Alpine's packages and LLVM's sources, compiled by the luna that runs it, no docker (`scripts/lib/backend.lua`, pins in `scripts/backend.lock`); `dist`: luna cross-compiled for that architecture into `dist/<arch>` (backend, `luna build -t`, the arch-neutral trees) |
 | `luna task gen0` / `bundle -- <arch>` / `luals -- <arch>` | gen 0 in docker (then `build/gen0.stamp`); a target bundle in docker; LuaLS for another target |
 | `luna task smoke -- [selection]` | The tests (`tests/run.lua`, Lua). **With no argument: only the tests the working tree's changes reach** (what each test used when it last ran, `build/tests/reach/`; `--why` says which and why, `--changed <ref>` since a ref). A selection runs what it names (`std:yaml build`; suites `compiler tools run test watch build project deps luals lint fmt lsp doc repl bridge std cross`); profiles `quick` and `all` only when asked for. `-n`, `-v`, `--list`; see tests/README.md |
 | `luna task fmt` / `lint` / `units` / `test` / `clean` | `luna fmt --check`, `luna lint src/std`, luna's unit tests, every test file, delete the tests' cache |
@@ -188,6 +191,8 @@ src/backend/            C++ compiler backend behind the C API luna_backend.h
   gen0_main.c           compiler-only main for the gen 0 bootstrap compiler
   (LLVM clone)          cc1_main.cpp, cc1as_main.cpp, compiled unchanged in gen 0
 scripts/alpine.lock     pinned Alpine branch + package versions (single source of truth)
+scripts/backend.lock    pins of the backend built without docker: LLVM's tarball and, per arch, the .apk files (sha256)
+scripts/lib/backend.lua the backend from packages (luna task backend); backend_units.lua keeps LLD's file lists
 scripts/deps.lock       pinned third-party sources (URL + sha256), fetched by xmake (scripts/xmake/deps.lua)
 scripts/xmake/unicode.lua  generates @std.utf8's tables from the fetched UCD
 scripts/gen0/           Alpine container: builds LLD, host bundle, gen 0 compiler
