@@ -189,6 +189,18 @@ test("the switcher: a reference page stays and changes the language; a guide goe
   local script = files["_luna/i18n.js"]
   test.ok(script:find("localStorage", 1, true) and script:find("navigator.languages", 1, true))
   test.ok(script:find('return "en"', 1, true))
+  -- The script runs in the head, before the switcher's list exists: the language is read once the
+  -- document is parsed, never at load (a browser run found it always English).
+  local at = assert(script:find('addEventListener("DOMContentLoaded"', 1, true))
+  -- A language read at load also marks the switcher (it said English while the interface was Spanish).
+  test.ok(script:find("mark(list, chosen)", at, true), "the switcher shows the language chosen at load")
+  local from = 1
+  while true do
+    local found = script:find("preferred()", from, true)
+    if not found then break end
+    test.ok(found > at or script:sub(found - 9, found - 1) == "function ", "preferred() is called at load")
+    from = found + 1
+  end
 end)
 
 test("the search: names once at the root, each language's guides in a file of their own", function()

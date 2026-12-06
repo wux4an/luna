@@ -46,7 +46,9 @@
     return "en";
   }
 
-  var current = translated ? pageLang : preferred();
+  // The switcher's list is in the page, below this script (it runs in the head): the reader's language
+  // is known once the document is parsed.
+  var current = translated ? pageLang : "en";
   // (site.js reads it for the search.)
   window.lunaLang = current;
 
@@ -123,6 +125,16 @@
     });
   }
 
+  // The switcher of a reference page shows the language the interface is in.
+  function mark(list, a) {
+    Array.prototype.forEach.call(list.querySelectorAll("[data-lang]"), function (b) {
+      if (b === a) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
+    });
+    var summary = list.querySelector("summary");
+    var label = summary && summary.lastChild;
+    if (label && label.nodeType === 3) label.nodeValue = " " + a.textContent;
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     // The switcher: a choice is kept; on a reference page it changes the language and stays, on
     // a guide it follows its link, to the translation.
@@ -133,19 +145,18 @@
         var list = a.closest(".langs");
         if (list && list.hasAttribute("data-stay") && window.fetch) {
           e.preventDefault();
-          Array.prototype.forEach.call(list.querySelectorAll("[data-lang]"), function (b) {
-            if (b === a) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
-          });
-          var summary = list.querySelector("summary");
-          if (summary) {
-            var label = summary.lastChild;
-            if (label && label.nodeType === 3) label.nodeValue = " " + a.textContent;
-          }
+          mark(list, a);
           list.removeAttribute("open");
           apply(code);
         }
       });
     });
-    if (!translated && current !== "en") apply(current);
+    if (translated) return;
+    var code = preferred();
+    if (code === "en") return;
+    var list = document.querySelector(".langs[data-stay]");
+    var chosen = list && list.querySelector('[data-lang="' + code + '"]');
+    if (chosen) mark(list, chosen);
+    apply(code);
   });
 })();
