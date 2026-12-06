@@ -84,6 +84,27 @@ test("a changed @std file selects the modules' tests through their maps (and the
     test.ok(not got:find("tests/doc/site_test.lua", 1, true), got)
   end)
 
+test("a change of code alone in an @std file leaves the doc tests that read its docs", function()
+  local result = suites.select({
+    changed = { "src/std/http/server.lua" },
+    items = ITEMS,
+    maps = MAPS,
+    text = function(id) return TEXT[id] end,
+    comments_changed = function() return false end,
+  })
+  local got = ids(result)
+  test.ok(got:find("tests/std/http_test.lua", 1, true) and got:find("tests/luals/luals_test.lua", 1, true), got)
+  test.ok(not got:find("tests/doc/", 1, true), got)
+  result = suites.select({
+    changed = { "src/std/http/server.lua" },
+    items = ITEMS,
+    maps = MAPS,
+    text = function(id) return TEXT[id] end,
+    comments_changed = function() return true end,
+  })
+  test.ok(ids(result):find("tests/doc/model_test.lua", 1, true))
+end)
+
 test("a directory entry of a map covers everything below it (a native module's C)", function()
   local got = ids(choose({ "src/std/http/h1.c" }))
   test.eq(got, "tests/std/http_client_test.lua tests/std/http_test.lua")

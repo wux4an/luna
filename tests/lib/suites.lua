@@ -291,8 +291,11 @@ local function narrow_suites(path)
 end
 
 ---What a set of changed paths reaches.
----@param opts {changed: string[], items: {id: string, suite: string}[], maps: table<string, string[]>, text: fun(id: string): string?}
----  `maps` holds the fresh reach map of each item that has one (paths, a `dir/` entry is a whole directory)
+---@param opts {changed: string[], items: {id: string, suite: string}[], maps: table<string, string[]>, text: fun(id: string): string?, comments_changed?: fun(path: string): boolean}
+---  `maps` holds the fresh reach map of each item that has one (paths, a `dir/` entry is a whole directory);
+---  `comments_changed` says whether a changed @std file changed a comment (where its docs and examples are):
+---  the doc tests that read @std's docs run for those, and a change of code alone leaves them (the module's
+---  own tests, LuaLS's library and the checkpoint's `luna doc @std --check` cover it)
 ---@return {items: {id: string, suite: string, why: string[]}[], unreached: {path: string, note: string}[]}
 function suites.select(opts)
   local chosen, order, unreached = {}, {}, {}
@@ -394,11 +397,12 @@ function suites.select(opts)
       end
     end
     if matches("src/std/*/*.lua", path) then
+      local docs = not opts.comments_changed or opts.comments_changed(path)
       for _, item in ipairs(opts.items) do
         if item.suite == "luals" then
           pick(item, "narrow rule: LuaLS's library")
-        elseif item.suite == "doc" and mentions(text(item.id), STD_DOCS) then
-          pick(item, "narrow rule: reads @std's docs")
+        elseif docs and item.suite == "doc" and mentions(text(item.id), STD_DOCS) then
+          pick(item, "narrow rule: a comment changed, and it reads @std's docs")
         end
       end
     end

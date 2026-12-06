@@ -305,6 +305,25 @@ local function label_of(entry)
   return suites.label(entry)
 end
 
+-- Did the change of a file touch a comment line (where @std's docs and examples are)? A file git
+-- cannot diff (a new one) counts as yes.
+local function comments_changed(ref)
+  return function(path)
+    local result = process.run({ "git", "diff", "-U0", ref, "--", path }, { cwd = root, stderr = "null" })
+    local out = result and result.stdout or ""
+    if out == "" then return true end
+    local in_hunk = false
+    for line in out:gmatch("[^\n]+") do
+      if line:sub(1, 2) == "@@" then
+        in_hunk = true
+      elseif in_hunk and (line:sub(1, 1) == "+" or line:sub(1, 1) == "-") and line:sub(2):match("^%s*%-%-") then
+        return true
+      end
+    end
+    return false
+  end
+end
+
 local function print_why(result, paths, ref, counts)
   print(bold(("%d path(s) changed since %s"):format(#paths, ref)))
   for _, path in ipairs(paths) do print("  " .. path) end
@@ -380,6 +399,7 @@ local function main(argv)
       items = items,
       maps = maps,
       text = function(id) return fs.read(root .. "/" .. id) end,
+      comments_changed = comments_changed(ref),
     })
     if why then
       print_why(result, paths, ref, { missing = missing, stale = stale })
