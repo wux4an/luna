@@ -1,6 +1,6 @@
 -- Helpers for tables: keys and values, functional operations over lists and
 -- maps, deep copies and equality, merging, slicing, grouping and a stable
--- sort.
+-- sort, all of them pure (see below).
 --
 -- A list is a table whose keys are exactly 1 to n; any other table is a map.
 -- Functions return tables of their own and never change their arguments, except
