@@ -57,8 +57,20 @@ Status: **draft** (2026-12-06). read.txt point 6 (6.1–6.4). Release names: the
    The target bundles keep coming from Alpine's packages, already arch-neutral downloads. Building
    musl, libc++ and compiler-rt from source for any triple, as Zig does, is the next step after the
    beta, together with macOS and Windows.
+3b. **Windows and macOS targets, tested on their own runners** (the user, 2026-12-06: "use the actions of
+   different OSes to test, and the multitarget win, mac, linux").
+   - luna (on Linux) builds `-t windows/amd64` (mingw-w64 from its packages, LLD's COFF driver),
+     `-t macos/arm64` and `-t macos/amd64` (Zig's approach: Apple's open-source headers and libSystem `.tbd`
+     stubs shipped with luna, LLD's Mach-O driver).
+   - CI's test matrix: the binaries luna builds for each target (@std's test files as binaries, as
+     `tests/std/binaries.sh` builds them) run natively on `ubuntu-latest` (amd64), `ubuntu-24.04-arm` (arm64),
+     `macos-latest` (arm64), `macos-13` (amd64) and `windows-latest` (amd64); rv64 stays under qemu.
+   - What a target cannot do yet (a module that needs epoll or fork on Windows) is skipped by name with
+     the reason, never silently.
+   - luna itself running on macOS and Windows (a host port) is not part of this: luna is a Linux program
+     that builds for every target. That port comes after the beta.
 4. **Alba, the seed (0.1.0).**
-   - When phase 1 is green for every target, and phases 2 and 3 give working arm64 and rv64 lunas whose
+   - When phase 1 is green for every target (3b's matrix included), and phases 2 and 3 give working arm64 and rv64 lunas whose
      tests pass under qemu, the pipeline tags `v0.1.0` and publishes the release **Alba**.
    - It holds `luna-0.1.0-linux-{amd64,arm64,rv64}.tar.gz` (luna and its `lib/`), their sha256 sums, and
      notes.
