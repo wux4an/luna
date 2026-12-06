@@ -159,3 +159,46 @@ test("the costs weigh the steps, and a build moves them halfway", function()
   test.eq(progress.merge({ link = 2 }, { link = 4, compile = 6 }), { link = 3, compile = 6 })
   test.eq(progress.merge(nil, { link = 1 }), { link = 1 })
 end)
+
+test("a narrow live line never reaches the last column, and below 20 columns there is none", function()
+  for width = 20, 60 do
+    local line = progress.live_line(0.5, "compile @std.http.client ◆", width, 0)
+    test.ok(tty.width(line) <= width - 1, ("%d columns: %q is %d wide"):format(width, line, tty.width(line)))
+  end
+  test.eq(progress.fits(80), true)
+  test.eq(progress.fits(19), false)
+  test.eq(progress.fits(0), false)
+  test.eq(progress.fits(nil), false)
+end)
+
+test("the costs file is data: codes are not run, and only finite numbers in (0, 3600] count", function()
+  local encoded = progress.encode_costs({ compile = 8.25, link = 1.5, resolve = 0.5 })
+  test.eq(progress.decode_costs(encoded), { compile = 8.25, link = 1.5, resolve = 0.5 })
+  test.eq(progress.decode_costs('return {["compile"]=8.5,["link"]=2,}'), { compile = 8.5, link = 2 })
+  test.eq(progress.decode_costs('return {["compile"]=1e99,["link"]=-3,["resolve"]=0,["build.lua"]=3601,}'), {},
+    "out of range: the defaults")
+  test.eq(progress.decode_costs('return {["compile"]=inf,}'), nil)
+  test.eq(progress.decode_costs('return {["compile"]=(function() while true do end end)(),}'), nil, "code is refused")
+  test.eq(progress.decode_costs("os.exit(1)"), nil)
+  test.eq(progress.decode_costs(("x"):rep(5000)), nil)
+  test.eq(progress.decode_costs(nil), nil)
+  test.eq(progress.weight({ compile = 1e99 }, "compile"), 8, "an absurd cost is the guess")
+  test.eq(progress.weight({ compile = 0 / 0 }, "compile"), 8)
+  test.eq(progress.weight(nil, "build.lua"), 3)
+end)
+
+test("a reporter that is aborted wipes its line and starts another", function()
+  local out = { chunks = {} }
+  function out:write(...) for _, c in ipairs({ ... }) do self.chunks[#self.chunks + 1] = c end end
+
+  function out:flush() end
+
+  local report = progress.new({ out = out, live = true, width = 80, plan = { { id = "a", name = "x", weight = 1 } } })
+  report:start("a", "x")
+  out.chunks = {}
+  progress.abort()
+  test.eq(table.concat(out.chunks), "\r\27[2K\n")
+  progress.abort()
+  test.eq(table.concat(out.chunks), "\r\27[2K\n", "nothing more once it is closed")
+  report:close()
+end)

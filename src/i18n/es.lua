@@ -889,10 +889,18 @@ return {
   ["{n} target"] = { one = "{n} destino", other = "{n} destinos" },
   ["{n} object"] = { one = "{n} objeto", other = "{n} objetos" },
   ["build.summary takes a table with at least made = \"…\""] = "build.summary recibe una tabla con al menos made = \"…\"",
-  ["build.summary: {field} is not a field, or has the wrong type (text; count is a number)"] =
-  "build.summary: {field} no es un campo, o tiene el tipo equivocado (texto; count es un número)",
   ["build.summary: message names {name}, which is not a field"] =
   "build.summary: message nombra {name}, que no es un campo",
+  ["resolve"] = "resolver",
+  ["compile"] = "compilar",
+  ["link"] = "enlace",
+  ["compile runtime"] = "compilar runtime",
+  ["compile {module} ◆"] = "compilar {module} ◆",
+  ["build.summary: {field} must not be empty"] = "build.summary: {field} no puede estar vacío",
+  ["build.summary: {field} must be a whole number (0 or more)"] =
+  "build.summary: {field} debe ser un número entero (0 o más)",
+  ["build.summary: {field} must be text"] = "build.summary: {field} debe ser texto",
+  ["build.summary: {field} is not a field"] = "build.summary: {field} no es un campo",
   ["build.summary is called once"] = "build.summary: una sola llamada",
   ["generated"] = "generado",
   ["not fetched"] = "no descargado",

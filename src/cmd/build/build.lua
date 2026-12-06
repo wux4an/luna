@@ -48,10 +48,13 @@ local function size_text(bytes)
   return ("%.1f MB"):format(bytes / (1024 * 1024))
 end
 
+-- The names of the steps, in the user's language (the ids and the weights go by kind).
+local STEP_NAMES = { ["build.lua"] = "build.lua", resolve = t("resolve"), compile = t("compile"), link = t("link") }
+
 -- options: {entry?, output?, optimize?, targets = {...}, quiet, verbose, scripts?}
 -- (scripts: the results of build.lua already run, by target triple;
 -- resolve: options of resolve.program, for luna test's program)
-local function build(options)
+local function run_build(options)
   local err, code
 
   -- Project mode: no input file, the nearest Luna.toml upwards.
@@ -107,6 +110,13 @@ local function build(options)
     end
   end
   local no_entry = project and not entry
+  -- Every target's bundle before anything is compiled: a missing one never leaves half of a dist written.
+  if not no_entry then
+    for _, target in ipairs(chosen) do
+      local _, bundle_message, bundle_code = runtime.bundle(target)
+      if bundle_message then fail(bundle_message, bundle_code) end
+    end
+  end
   if options.output and #chosen > 1 and not no_entry then
     fail(t("-o needs a single target ({n} given): with several, each binary is <name>-<os>-<arch>", { n = #chosen }),
       "E0408")
@@ -149,14 +159,15 @@ local function build(options)
   local depth = tty.is_terminal(io.stdout) and tty.colors(io.stdout) or 0
   local cache_dir = runtime.cache_dir()
   local costs_file = cache_dir and cache_dir .. "/build-costs.lua"
-  local costs = costs_file and require("luna.cmd.build.results").load(costs_file) or nil
+  -- (read as data: a file in the cache is never run)
+  local costs = costs_file and progress.decode_costs(fs.read(costs_file)) or nil
   local function label_of(target) return (targets.label(target):gsub("%-", "/", 1)) end
   local plan = {}
   local function step(kind, target)
     plan[#plan + 1] = {
       id = kind .. ":" .. target.triple,
       kind = kind,
-      name = multi and kind .. " " .. label_of(target) or kind,
+      name = multi and STEP_NAMES[kind] .. " " .. label_of(target) or STEP_NAMES[kind],
       weight = progress.weight(costs, kind),
     }
   end
@@ -174,12 +185,13 @@ local function build(options)
   end
   local width = (depth > 0 and tty.size(io.stdout)) or 80
   local report = progress.new({
-    live = depth > 0 and not options.verbose,
+    live = depth > 0 and not options.verbose and progress.fits(width),
     depth = depth,
     width = width,
     quiet = options.quiet,
     plan = plan,
   })
+  report:guard()
   local measured = {}
   local function took(kind, since)
     measured[kind] = math.max(measured[kind] or 0, time.monotonic() - since)
@@ -202,7 +214,7 @@ local function build(options)
     if project and not target.script then
       local id = "build.lua:" .. target.triple
       local began = time.monotonic()
-      report:start(id, "build.lua")
+      report:start(id, STEP_NAMES["build.lua"])
       -- (what the script prints goes to the terminal as it is)
       report:suspend()
       target.script = script_api.run(project, { target = target, mode = mode, flags = options.permissions })
@@ -424,7 +436,7 @@ local function build(options)
   for _, target in ipairs(chosen) do
     local resolve_id = "resolve:" .. target.triple
     local began = time.monotonic()
-    report:start(resolve_id, "resolve")
+    report:start(resolve_id, STEP_NAMES.resolve)
     local program, main_c, details = prepare(target)
     took("resolve", began)
     report:done(resolve_id, table.concat(details, " · "))
@@ -447,10 +459,10 @@ local function build(options)
       report:work(label, finished / units)
       finished = finished + 1
     end
-    report:start(compile_id, "compile")
+    report:start(compile_id, STEP_NAMES.compile)
     local objects = {}
     local object
-    unit("compile runtime")
+    unit(t("compile runtime"))
     object, err, code = runtime.object(target, mode, { verbose = options.verbose })
     if not object then
       cleanup()
@@ -458,7 +470,7 @@ local function build(options)
     end
     objects[1] = object
     for _, module in ipairs(std_modules) do
-      unit("compile @std." .. module .. " ◆")
+      unit(t("compile {module} ◆", { module = "@std." .. module }))
       object, err, code = runtime.std_object(module, target, mode, { verbose = options.verbose })
       if not object then
         cleanup()
@@ -471,7 +483,7 @@ local function build(options)
     local cxx = false
     local linked = {}
     for _, native in ipairs(program.build_natives) do
-      unit("compile " .. native.name .. " ◆")
+      unit(t("compile {module} ◆", { module = native.name }))
       local objects_of = native.objects
       if native.build then
         local made, build_message, build_code = native.build(target, mode, { verbose = options.verbose })
@@ -496,7 +508,7 @@ local function build(options)
 
     local link_id = "link:" .. target.triple
     began = time.monotonic()
-    report:start(link_id, multi and "link " .. label_of(target) or "link")
+    report:start(link_id, multi and STEP_NAMES.link .. " " .. label_of(target) or STEP_NAMES.link)
     local output = target.output
     ok, mkdir_err = fs.mkdir(directory(output), { parents = true })
     if not ok then
@@ -560,9 +572,21 @@ local function build(options)
   for _, line in ipairs(closing) do report:line(line) end
   report:close()
   if costs_file then
-    require("luna.cmd.build.results").save(costs_file, progress.merge(costs, measured))
+    fs.write(costs_file, progress.encode_costs(progress.merge(costs, measured)), { atomic = true })
   end
   cleanup()
+end
+
+-- The build, with the live line closed on any error nobody caught (a bug, a script's failure): the message
+-- and the traceback come after a clean line. (`ui.fail` and `ui.warn` close it themselves, and a signal
+-- through the reporter's guard.)
+local function build(options)
+  -- (Lua 5.1's xpcall passes no arguments: a closure)
+  local ok, problem = xpcall(function() return run_build(options) end, function(message)
+    progress.abort()
+    return type(message) == "string" and debug.traceback(message, 2) or message
+  end)
+  if not ok then error(problem, 0) end
 end
 
 local flags = {

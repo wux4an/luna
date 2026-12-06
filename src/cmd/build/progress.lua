@@ -86,13 +86,30 @@ end
 ---@return string line
 function progress.live_line(fraction, label, width, depth)
   local percent = math.floor(math.max(0, math.min(1, fraction)) * 100 + 0.5)
+  -- "  ◑ " + bar + " 100%" + "  " + label, never reaching the last column (a line that wraps cannot be wiped).
+  local avail = math.max(0, width - 1)
   local bar = BAR
-  -- A narrow terminal loses the bar before the label: "  ◑ " + bar + " 100%  " + label.
-  if width < 4 + bar + 7 + 12 then bar = math.max(8, width - 4 - 7 - 12) end
-  local room = math.max(0, width - 1 - (4 + bar + 7))
-  return ("  %s %s %s  %s"):format(paint(progress.moon(fraction), "moon", depth),
-    paint(progress.bar(fraction, bar), "bar", depth), paint(("%3d%%"):format(percent), "dim", depth),
-    progress.fit(label, room))
+  local room = avail - (4 + bar + 5 + 2)
+  if room < 12 then
+    -- A narrow terminal loses the bar before the label, and the label before it wraps.
+    bar = math.max(4, math.min(BAR, avail - (4 + 5 + 2 + 12)))
+    room = avail - (4 + bar + 5 + 2)
+    if room < 4 then
+      room = 0
+      bar = math.max(4, math.min(BAR, avail - (4 + 5)))
+    end
+  end
+  local line = ("  %s %s %s"):format(paint(progress.moon(fraction), "moon", depth),
+    paint(progress.bar(fraction, bar), "bar", depth), paint(("%3d%%"):format(percent), "dim", depth))
+  if room > 0 then line = line .. "  " .. progress.fit(label, room) end
+  return line
+end
+
+---Is the terminal wide enough for a live line? (below this the steps print as plain lines)
+---@param width integer?
+---@return boolean
+function progress.fits(width)
+  return type(width) == "number" and width >= 20
 end
 
 ---A finished step: `  ✓ name        detail`.
@@ -245,16 +262,54 @@ function Reporter:done(id, detail)
   redraw(self)
 end
 
+---Wipes the live line and moves to a new one: the build is interrupted (a signal, an error nobody caught).
+function Reporter:abort()
+  if self.drawn then
+    write(self, "\r\27[2K\n")
+    self.drawn = false
+  end
+  self.label = nil
+end
+
+-- The signals that end a build from the terminal: the live line is closed first, then the signal takes its
+-- course (luna ends by it, as without the handler).
+local GUARDED = { "INT", "TERM", "HUP" }
+
+---Installs the handlers that close the live line when a signal ends the build; `close` puts back what they replaced.
+function Reporter:guard()
+  if not self.live or self.guarded then return end
+  local signal = require("@std.signal")
+  self.guarded = {}
+  for _, name in ipairs(GUARDED) do
+    self.guarded[name] = signal.on(name, function()
+      self:abort()
+      signal.default(name)
+      signal.raise(name)
+    end)
+  end
+end
+
+---Closes the live line of the reporter that draws one (an error is going to end the build).
+function progress.abort()
+  if current then current:abort() end
+end
+
 ---Ends the live line for good (the build is over or has failed).
 function Reporter:close()
   self:suspend()
   self.label = nil
+  if self.guarded then
+    local signal = require("@std.signal")
+    for name, previous in pairs(self.guarded) do signal.restore(name, previous) end
+    self.guarded = nil
+  end
   if current == self then current = nil end
 end
 
 -- What each kind of step cost the last time, in seconds, kept in luna's cache: the percentage weights the
 -- steps by it.
-local DEFAULT_COSTS = { script = 3, resolve = 0.5, compile = 8, link = 1.5 }
+local DEFAULT_COSTS = { ["build.lua"] = 3, resolve = 0.5, compile = 8, link = 1.5 }
+local CEILING = 3600
 local FLOOR = 0.05
 
 ---The weight of a kind of step: what it cost before, or a guess.
@@ -263,8 +318,39 @@ local FLOOR = 0.05
 ---@return number weight
 function progress.weight(costs, kind)
   local value = costs and costs[kind]
-  if type(value) == "number" and value > 0 then return math.max(value, FLOOR) end
+  if type(value) == "number" and value == value and value > 0 and value <= CEILING then return math.max(value, FLOOR) end
   return DEFAULT_COSTS[kind] or 1
+end
+
+---The costs file as text: `return {["compile"]=8.25,...}`, the kinds of step and their seconds.
+---@param costs table<string, number>
+---@return string
+function progress.encode_costs(costs)
+  local names = {}
+  for kind in pairs(costs) do names[#names + 1] = kind end
+  table.sort(names)
+  local out = {}
+  for _, kind in ipairs(names) do out[#out + 1] = ("[%q]=%.6g,"):format(kind, costs[kind]) end
+  return "return {" .. table.concat(out) .. "}\n"
+end
+
+---The costs a file holds, read as data and never run: only `["kind"]=seconds,` entries of a known kind,
+---with a finite number in (0, 3600]; anything else (code, another shape) is the file not being there.
+---@param text string?
+---@return table<string, number>? costs nil when the text is not a costs file
+function progress.decode_costs(text)
+  if type(text) ~= "string" or #text > 4096 then return nil end
+  local body = text:match("^return {(.*)}%s*$")
+  if not body then return nil end
+  local costs, at = {}, 1
+  while at <= #body do
+    local kind, number, stop = body:match('^%["([%w%.]+)"%]=([%d%.eE%+%-]+),()', at)
+    if not kind then return nil end
+    local value = tonumber(number)
+    if DEFAULT_COSTS[kind] and value and value == value and value > 0 and value <= CEILING then costs[kind] = value end
+    at = stop
+  end
+  return costs
 end
 
 ---The costs after a build: the old ones and the new, half and half.
@@ -274,10 +360,11 @@ end
 function progress.merge(costs, measured)
   local merged = {}
   for kind, value in pairs(costs or {}) do
-    if type(value) == "number" then merged[kind] = value end
+    if type(value) == "number" and value == value and value > 0 and value <= CEILING then merged[kind] = value end
   end
   for kind, seconds in pairs(measured) do
     local old = merged[kind]
+    seconds = math.min(seconds, CEILING)
     merged[kind] = old and (old + seconds) / 2 or seconds
   end
   return merged

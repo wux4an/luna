@@ -881,10 +881,18 @@ return {
   ["{n} object"] = { one = "{n} obiect", few = "{n} obiecte", other = "{n} obiecte" },
   ["build.summary takes a table with at least made = \"…\""] =
   "build.summary primește un tabel cu cel puțin made = \"…\"",
-  ["build.summary: {field} is not a field, or has the wrong type (text; count is a number)"] =
-  "build.summary: {field} nu e un câmp sau are tipul greșit (text; count e un număr)",
   ["build.summary: message names {name}, which is not a field"] =
   "build.summary: message numește {name}, care nu e un câmp",
+  ["resolve"] = "rezolvă",
+  ["compile"] = "compilare",
+  ["link"] = "legare",
+  ["compile runtime"] = "compilare runtime",
+  ["compile {module} ◆"] = "compilare {module} ◆",
+  ["build.summary: {field} must not be empty"] = "build.summary: {field} nu poate fi gol",
+  ["build.summary: {field} must be a whole number (0 or more)"] =
+  "build.summary: {field} trebuie să fie un număr întreg (0 sau mai mult)",
+  ["build.summary: {field} must be text"] = "build.summary: {field} trebuie să fie text",
+  ["build.summary: {field} is not a field"] = "build.summary: {field} nu este un câmp",
   ["build.summary is called once"] = "build.summary: un singur apel",
   ["generated"] = "generat",
   ["not fetched"] = "neobținut",

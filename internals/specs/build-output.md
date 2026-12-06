@@ -93,3 +93,28 @@ build.summary{
    the depth as an argument.
 8. **Default for an install-only build:** the old sentence, in the summary's style: `● installed 3 files in
    dist (linux/amd64, speed)`.
+
+## Decisions from the adversarial review (2026-12-06)
+
+9. **Bundles first.** Every target's bundle (`runtime.bundle`: its `luna.cfg`) is checked before the build
+   writes or compiles anything; a missing one is E0402 and leaves no half of a `dist`.
+10. **Cleaning a script's text** (`summary.clean`) drops whole sequences: CSI, OSC, DCS, SOS, PM and APC with their
+    bodies (up to BEL or ST, or the end), other escapes with their intermediates, a raw 0x9B or any byte that
+    is not UTF-8, C1 controls, bidirectional overrides, embeddings and isolates (U+202A-202E, U+2066-2069,
+    marks U+200E/F, U+061C), zero-width and formatting characters (U+200B-200D, U+2060-2064, U+FEFF, U+00AD, U+180E),
+    and turns line and paragraph separators into spaces. Only SGR colors survive, and only on a terminal.
+11. **Step names are translated** (`resolve`, `compile`, `link`, `compile runtime`, `compile {module} ◆`; `build.lua` is
+    a file name and stays). The ids and the weights go by kind.
+12. **Numbers.** A count prints as digits (`%.0f`: 2^53 is `9007199254740992`, never `9.0e+15`); it must be a whole number
+    from 0 to 2^53, and the messages say which field is wrong and how (`count must be a whole number`, `unit
+    must be text`, `made must not be empty`, `x is not a field`).
+13. **The live line is closed** by an uncaught error (the build runs under `xpcall`; `progress.abort()` wipes the line and
+    starts another before the message and the traceback), by SIGINT, SIGTERM and SIGHUP (`Reporter:guard`, @std.signal:
+    wipe, new line, then the signal takes its course) and by `ui.fail` and `ui.warn` (`progress.interrupt()`).
+    The handlers are put back when the reporter closes (`luna run` builds and then runs the program).
+    Tested on a pseudo-terminal with Ctrl-C (tests/build/script/output_pty_test.lua).
+14. **The costs file is data.** `<cache>/build-costs.lua` is read by `progress.decode_costs` (a strict pattern of
+    `["kind"]=seconds,` entries, at most 4 KiB, never run) and a number counts only when it is finite and in (0, 3600];
+    anything else is the guess. A `build.lua` step's default weight is 3.
+15. **Narrow terminals.** Below 20 columns (or an unknown width) there is no live line, only plain steps; above, the line
+    keeps the bar and the label inside `width - 1` columns, dropping the label before it wraps.

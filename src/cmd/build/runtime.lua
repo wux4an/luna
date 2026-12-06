@@ -91,6 +91,20 @@ local function cache_key(target, mode, spec, bundle)
   return internal.sha256(table.concat(parts, "\0"))
 end
 
+---Is the target's bundle (its toolchain: headers, libc, luna.cfg) installed? Checked for every target before
+---any is compiled, so a missing one never leaves half of a dist written.
+---@param target {triple: string}
+---@return string? bundle its directory
+---@return string? message
+---@return string? code
+function runtime.bundle(target)
+  local bundle = internal.prefix() .. "/lib/luna/targets/" .. target.triple
+  if not fs.exists(bundle .. "/luna.cfg") then
+    return nil, t("target not installed: {triple} (missing {path})", { triple = target.triple, path = bundle }), "E0402"
+  end
+  return bundle
+end
+
 -- Compiles the .c files of spec and joins them (ld.lld -r) into a
 -- relocatable object, cached in <cache>/<spec.name>/<key>/<spec.name>.o.
 -- spec: {name, label ("the runtime"), root, sources (.c relative to root),
@@ -99,10 +113,8 @@ end
 -- -> path of the object, cached (bool) | nil, error
 local function cached_object(target, mode, options, spec)
   options = options or {}
-  local bundle = internal.prefix() .. "/lib/luna/targets/" .. target.triple
-  if not fs.exists(bundle .. "/luna.cfg") then
-    return nil, t("target not installed: {triple} (missing {path})", { triple = target.triple, path = bundle }), "E0402"
-  end
+  local bundle, bundle_message, bundle_code = runtime.bundle(target)
+  if not bundle then return nil, bundle_message, bundle_code end
   local cache, cache_err = runtime.cache_dir(options.getenv)
   if not cache then
     return nil, cache_err, "E0406"

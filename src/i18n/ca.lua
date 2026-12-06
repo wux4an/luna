@@ -880,10 +880,18 @@ return {
   ["{n} target"] = { one = "{n} destí", other = "{n} destins" },
   ["{n} object"] = { one = "{n} objecte", other = "{n} objectes" },
   ["build.summary takes a table with at least made = \"…\""] = "build.summary rep una taula amb almenys made = \"…\"",
-  ["build.summary: {field} is not a field, or has the wrong type (text; count is a number)"] =
-  "build.summary: {field} no és un camp, o té el tipus equivocat (text; count és un número)",
   ["build.summary: message names {name}, which is not a field"] =
   "build.summary: message anomena {name}, que no és un camp",
+  ["resolve"] = "resol",
+  ["compile"] = "compila",
+  ["link"] = "enllaç",
+  ["compile runtime"] = "compila runtime",
+  ["compile {module} ◆"] = "compila {module} ◆",
+  ["build.summary: {field} must not be empty"] = "build.summary: {field} no pot estar buit",
+  ["build.summary: {field} must be a whole number (0 or more)"] =
+  "build.summary: {field} ha de ser un nombre enter (0 o més)",
+  ["build.summary: {field} must be text"] = "build.summary: {field} ha de ser text",
+  ["build.summary: {field} is not a field"] = "build.summary: {field} no és un camp",
   ["build.summary is called once"] = "build.summary: una sola crida",
   ["generated"] = "generat",
   ["not fetched"] = "no baixat",
