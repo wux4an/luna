@@ -21,6 +21,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -301,20 +302,167 @@ static void trace_begin(void) {
     unsetenv("LUNA_TRACE");
 }
 
+/* --- Reach ------------------------------------------------------------------------ */
+
+/* What the tests choose by (internals/specs/test-selection.md): with LUNA_REACH=<dir> set,
+ * luna keeps the set of what the process used (files loaded from disk, embedded Lua modules,
+ * native modules) and appends it to <dir>/reach as one write at exit. Unlike LUNA_TRACE the
+ * variable stays set: the programs this one starts record into the same directory (or the one
+ * they were given). Only luna's own frontend records (it defines luna_mirror_valid): a built
+ * program never reads the variable. Lines are "f<absolute path>", "m<module name>" (an
+ * embedded Lua module) or "n<module name>" (a native one). */
+static pthread_mutex_t reach_lock = PTHREAD_MUTEX_INITIALIZER;
+static char *reach_dir;
+static char **reach_table; /* open addressing; NULL = free */
+static size_t reach_slots, reach_used;
+static size_t reach_bytes;
+
+static size_t reach_hash(const char *text) {
+    size_t h = 5381;
+    for (; *text; ++text)
+        h = h * 33 + (unsigned char)*text;
+    return h;
+}
+
+/* Adds `line` (copied) unless it is there. Under the lock. */
+static void reach_insert(const char *line) {
+    if (reach_used * 2 >= reach_slots) {
+        size_t slots = reach_slots ? reach_slots * 2 : 512;
+        char **table = calloc(slots, sizeof(char *));
+        if (!table)
+            return;
+        for (size_t i = 0; i < reach_slots; ++i) {
+            if (!reach_table[i])
+                continue;
+            size_t at = reach_hash(reach_table[i]) & (slots - 1);
+            while (table[at])
+                at = (at + 1) & (slots - 1);
+            table[at] = reach_table[i];
+        }
+        free(reach_table);
+        reach_table = table;
+        reach_slots = slots;
+    }
+    size_t at = reach_hash(line) & (reach_slots - 1);
+    while (reach_table[at]) {
+        if (strcmp(reach_table[at], line) == 0)
+            return;
+        at = (at + 1) & (reach_slots - 1);
+    }
+    char *copy = strdup(line);
+    if (!copy)
+        return;
+    reach_table[at] = copy;
+    ++reach_used;
+    reach_bytes += strlen(copy) + 1;
+}
+
+static void reach_add(char kind, const char *name) {
+    if (!reach_dir)
+        return;
+    size_t size = strlen(name);
+    char *line = malloc(size + 2);
+    if (!line)
+        return;
+    line[0] = kind;
+    memcpy(line + 1, name, size + 1);
+    pthread_mutex_lock(&reach_lock);
+    reach_insert(line);
+    pthread_mutex_unlock(&reach_lock);
+    free(line);
+}
+
+void luna_runtime_reach_module(const char *name) {
+    reach_add('m', name);
+}
+
+void luna_runtime_reach_native(const char *name) {
+    reach_add('n', name);
+}
+
+/* mkdir -p: the directory of a test file's record is made by the first process that writes in
+ * it, before the directories above it exist. */
+static void reach_mkdirs(const char *path) {
+    char *copy = strdup(path);
+    if (!copy)
+        return;
+    for (char *at = copy + 1; *at; ++at) {
+        if (*at != '/')
+            continue;
+        *at = '\0';
+        (void)mkdir(copy, 0700);
+        *at = '/';
+    }
+    (void)mkdir(copy, 0700);
+    free(copy);
+}
+
+/* One append per process, at exit (also after an error: exit runs it). */
+static void reach_flush(void) {
+    if (!reach_dir || reach_used == 0)
+        return;
+    char *buffer = malloc(reach_bytes);
+    if (!buffer)
+        return;
+    size_t at = 0;
+    for (size_t i = 0; i < reach_slots; ++i) {
+        if (!reach_table[i])
+            continue;
+        size_t size = strlen(reach_table[i]);
+        memcpy(buffer + at, reach_table[i], size);
+        buffer[at + size] = '\n';
+        at += size + 1;
+    }
+    size_t size = strlen(reach_dir);
+    char *file = malloc(size + sizeof("/reach"));
+    if (file) {
+        memcpy(file, reach_dir, size);
+        strcpy(file + size, "/reach");
+        int fd = open(file, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0600);
+        if (fd < 0 && errno == ENOENT) {
+            reach_mkdirs(reach_dir);
+            fd = open(file, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0600);
+        }
+        if (fd >= 0) {
+            /* A single write: with O_APPEND, the processes' sets never interleave. */
+            ssize_t written = write(fd, buffer, at);
+            (void)written;
+            close(fd);
+        }
+        free(file);
+    }
+    free(buffer);
+}
+
+/* Defined by luna's frontend (src/core/compiler.c); a built program does not have it. */
+extern int luna_mirror_valid(const char *root) __attribute__((weak));
+
+static void reach_begin(void) {
+    const char *dir = getenv("LUNA_REACH");
+    if (!luna_mirror_valid || !dir || !*dir || reach_dir)
+        return;
+    reach_dir = strdup(dir);
+    if (reach_dir)
+        atexit(reach_flush);
+}
+
 void luna_runtime_trace(const char *path) {
-    if (trace_fd < 0)
+    if (trace_fd < 0 && !reach_dir)
         return;
     char *absolute = path[0] == '/' ? NULL : realpath(path, NULL);
     const char *name = absolute ? absolute : path;
-    size_t size = strlen(name);
-    char *line = malloc(size + 2);
-    if (line) {
-        memcpy(line, name, size);
-        line[size] = '\n';
-        /* One write per line: with O_APPEND, lines never interleave. */
-        ssize_t written = write(trace_fd, line, size + 1);
-        (void)written;
-        free(line);
+    reach_add('f', name);
+    if (trace_fd >= 0) {
+        size_t size = strlen(name);
+        char *line = malloc(size + 2);
+        if (line) {
+            memcpy(line, name, size);
+            line[size] = '\n';
+            /* One write per line: with O_APPEND, lines never interleave. */
+            ssize_t written = write(trace_fd, line, size + 1);
+            (void)written;
+            free(line);
+        }
     }
     free(absolute);
 }
@@ -529,6 +677,7 @@ void luna_runtime_set_reporter(luna_error_reporter reporter) {
 int luna_runtime_main(const char *progname, int argc, const char **argv,
                       luna_preload_fn preload, luna_load_fn load, void *data) {
     trace_begin();
+    reach_begin();
     lua_State *L = luaL_newstate();
     if (!L) {
         fprintf(stderr, "%s: out of memory for the Lua state\n", progname);

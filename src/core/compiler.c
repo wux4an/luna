@@ -15,6 +15,8 @@
  *               ||--|| *
  */
 
+#define _GNU_SOURCE /* sched_getaffinity, CPU_COUNT */
+
 #include "core/compiler.h"
 
 #include "core/embedded.h"
@@ -36,6 +38,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <sched.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -341,7 +344,15 @@ static int sha256(lua_State *L) {
     return 1;
 }
 
+/* The cores this process may run on: sched_getaffinity, so `taskset -c 1-3` counts 3 (and a
+ * container's cpuset too); the online cores when the call fails. */
 static int online_cpus(void) {
+    cpu_set_t set;
+    if (sched_getaffinity(0, sizeof(set), &set) == 0) {
+        int count = CPU_COUNT(&set);
+        if (count > 0)
+            return count;
+    }
     long cpus = sysconf(_SC_NPROCESSORS_ONLN);
     return cpus > 0 ? (int)cpus : 1;
 }
@@ -457,6 +468,7 @@ static int embedded(lua_State *L) {
         lua_pushnil(L);
         return 1;
     }
+    luna_runtime_reach_module(m->name);
     lua_pushlstring(L, (const char *)m->data, m->size);
     lua_pushstring(L, m->chunkname);
     return 2;
@@ -1059,6 +1071,7 @@ int luna_compiler_load(lua_State *L, const char *name) {
 /* package.preload loader for an embedded module (name in the upvalue). */
 static int require_embedded(lua_State *L) {
     const char *name = lua_tostring(L, lua_upvalueindex(1));
+    luna_runtime_reach_module(name);
     if (luna_compiler_load(L, name) != 0)
         return lua_error(L);
     lua_pushstring(L, name);

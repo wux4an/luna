@@ -168,6 +168,10 @@ local function environment(opts)
     return nil, os.getenv("PATH")
   end
   local vars = opts.clear_env and {} or env.all()
+  -- The tests' reach record (internals/specs/test-selection.md) follows luna through an empty
+  -- environment too: a program that is not luna never reads it, and nobody else sets it.
+  local reach = env.get("LUNA_REACH")
+  if reach and reach ~= "" then vars.LUNA_REACH = reach end
   for name, value in pairs(opts.env or {}) do
     vars[name] = value or nil
   end

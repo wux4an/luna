@@ -3,6 +3,7 @@
 --   options (+ Luna.toml) -> files -> child processes (-j at a time, each
 --   with a timeout) -> per-file blocks in discovery order -> summary
 local cli = require("@std.cli")
+local env = require("@std.env")
 local fs = require("@std.fs")
 local process = require("@std.process")
 local time = require("@std.time")
@@ -183,7 +184,11 @@ local function test(options)
   end
   local jobs = options.jobs or (project and project.test.jobs) or 0
   if jobs == 0 then
-    jobs = internal.cpus()
+    -- The cores luna may use (taskset counts), less one, so the machine stays usable; the test
+    -- driver (tests/run.lua) can ask for fewer with LUNA_TEST_JOBS (internals/specs/test-selection.md).
+    jobs = math.max(1, internal.cpus() - 1)
+    local cap = tonumber(env.get("LUNA_TEST_JOBS") or "")
+    if cap and cap >= 1 then jobs = math.min(jobs, math.floor(cap)) end
   end
   local timeout = options.timeout or (project and project.test.timeout) or 60
   if options.bench then
@@ -335,6 +340,12 @@ local function test(options)
           assert(fs.write(slot.trace, table.concat(program.files, "\n") .. "\n"))
           spawn_options.env = nil
         end
+      end
+      -- The reach record (LUNA_REACH, a directory) of each file is a directory of its own, named by the file.
+      local reach = env.get("LUNA_REACH")
+      if reach and reach ~= "" then
+        spawn_options.env = spawn_options.env or {}
+        spawn_options.env.LUNA_REACH = reach .. "/" .. (list[index]:gsub("/", "%%"))
       end
       slot.child = assert(process.spawn(cmd, spawn_options))
       slot.deadline = timeout > 0 and time.monotonic() + timeout or nil

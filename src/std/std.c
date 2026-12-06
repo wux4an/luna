@@ -17,6 +17,7 @@
 #include "std/std.h"
 
 #include "core/embedded.h"
+#include "runtime/runtime.h"
 
 #include "lauxlib.h"
 
@@ -26,11 +27,20 @@
  * upvalue): like require, it calls the chunk with the module name. */
 static int require_embedded(lua_State *L) {
     const struct luna_embedded_lua *m = (const struct luna_embedded_lua *)lua_touserdata(L, lua_upvalueindex(1));
+    luna_runtime_reach_module(m->name);
     if (luaL_loadbuffer(L, (const char *)m->data, m->size, m->chunkname) != 0)
         return lua_error(L);
     lua_pushstring(L, m->name);
     lua_call(L, 1, 1);
     return 1;
+}
+
+/* package.preload loader of a native module (its entry is the upvalue): says it was opened, for the
+ * tests' reach record (internals/specs/test-selection.md), then opens it. */
+static int open_native(lua_State *L) {
+    const luaL_Reg *m = (const luaL_Reg *)lua_touserdata(L, lua_upvalueindex(1));
+    luna_runtime_reach_native(m->name);
+    return m->func(L);
 }
 
 void luna_std_preload(lua_State *L) {
@@ -82,7 +92,8 @@ void luna_std_preload(lua_State *L) {
     lua_getglobal(L, "package");
     lua_getfield(L, -1, "preload");
     for (const luaL_Reg *m = natives; m->name; ++m) {
-        lua_pushcfunction(L, m->func);
+        lua_pushlightuserdata(L, (void *)m);
+        lua_pushcclosure(L, open_native, 1);
         lua_setfield(L, -2, m->name);
     }
     for (const struct luna_embedded_lua *m = luna_embedded_lua; m->name; ++m) {

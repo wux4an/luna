@@ -101,6 +101,13 @@ void luna_runtime_use_root(lua_State *L, const char *root, const char *dir);
  * never start it, so luna_runtime_trace does nothing there. */
 void luna_runtime_trace(const char *path);
 
+/* The reach record (internals/specs/test-selection.md): with LUNA_REACH=<dir> luna's frontend keeps
+ * what the process used and appends it to <dir>/reach at exit. The trace above feeds it the files
+ * loaded from disk; the embedded Lua modules and the native ones say their names here. Both do
+ * nothing when it is not recording (and in every built program). */
+void luna_runtime_reach_module(const char *name);
+void luna_runtime_reach_native(const char *name);
+
 /* Loads the file at `path` (absolute) with a chunkname relative to `root`.
  * Like luaL_loadfile: 0 with the function on top, or an error code with the
  * message on top. */
