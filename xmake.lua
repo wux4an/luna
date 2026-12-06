@@ -407,9 +407,12 @@ end
 -- luna's documentation for `luna --tour` (internals/specs/luna-doc.md, decision 46):
 -- lib/luna/docs/, built by the luna just built once LuaLS is installed
 -- (scripts/xmake/tour.lua: a stamp of its inputs skips it when nothing changed).
+-- Not part of the default build (a few minutes after any change to an @std file):
+-- `xmake tour`, `luna task tour` and `luna task all` build it, and so does the checkpoint.
 if not in_gen0 then
   target("tour")
   set_kind("phony")
+  set_default(false)
   add_deps("luals")
   on_build(function(target)
     import("tour", { rootdir = path.join(os.projectdir(), "scripts/xmake") })

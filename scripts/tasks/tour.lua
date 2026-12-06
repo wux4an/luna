@@ -4,24 +4,12 @@
 -- and a site in place nothing runs. The site is written to a temporary directory and
 -- renamed (by scripts/tour.lua): a failed build leaves no half of a site.
 package.path = "./?.lua;" .. package.path
-local crypto = require("@std.crypto")
 local fs = require("@std.fs")
 local run = require("scripts.lib.run")
-local stamp = require("scripts.lib.stamp")
+local tour = require("scripts.lib.tour")
 
-local PATTERNS = { "src/std/**/*.lua", "docs/**", "src/cmd/doc/**", "src/cmd/tour/**", "src/luals/doc.lua",
-  "scripts/tour.lua", "deps/fonts/*/*", "scripts/tasks/tour.lua" }
-
-local lines = {}
-for _, pattern in ipairs(PATTERNS) do
-  for _, file in ipairs(fs.glob(pattern)) do
-    if fs.is_file(file) then lines[#lines + 1] = file .. " " .. assert(stamp.sha256_file(file)) end
-  end
-end
-table.sort(lines)
-local now = crypto.sha256(table.concat(lines, "\n"))
-
-local dest, file = "lib/luna/docs", "build/luna-tour.stamp"
+local now = tour.key("scripts/tasks/tour.lua")
+local dest, file = tour.DEST, tour.STAMPS["scripts/tasks/tour.lua"]
 local built = fs.is_file(dest .. "/index.html") or fs.is_file(dest .. "/index.html.br")
 if built and (fs.read(file) or ""):gsub("%s+$", "") == now then
   print("the documentation is current")

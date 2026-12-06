@@ -8,6 +8,9 @@ local fs = require("@std.fs")
 local process = require("@std.process")
 local test = require("@std.test")
 
+package.path = "./?.lua;" .. package.path
+local tour = require("scripts.lib.tour")
+
 local LUNA = os.getenv("LUNA") or assert(env.executable())
 local PROJECT = "tests/doc/fixtures/project"
 
@@ -130,8 +133,12 @@ local function tour_dir()
   return nil
 end
 
-test("luna's documentation (lib/luna/docs): the guides and a page per @std module, links resolved", function()
-  local dir = assert(tour_dir(), "lib/luna/docs: run xmake")
+-- The site is not part of `xmake`'s default build: without a current one the test is skipped, and says so.
+local site_current, site_why = tour.current()
+local site_test = site_current and test or function(name, fn) test.skip(name .. " (" .. site_why .. ")", fn) end
+
+site_test("luna's documentation (lib/luna/docs): the guides and a page per @std module, links resolved", function()
+  local dir = assert(tour_dir(), "lib/luna/docs: run `xmake tour`")
   local files = stored_tree(dir)
   test.ok(files["std.fs.html"] and files["std.fs.html"]:find('id="@std.fs.read"', 1, true))
   test.ok(files["std.fs.file.html"])
