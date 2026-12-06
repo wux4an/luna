@@ -1,6 +1,6 @@
 # Spec: what a luna build knows about itself, and its version
 
-Status: **draft** (2026-12-06). read.txt points 2 and 3.
+Status: **implemented** (2026-12-06). read.txt points 2 and 3.
 
 ## Objective
 
@@ -70,3 +70,27 @@ content changes, so no-op builds stay no-op.
 - `luna version` and `--verbose` in tests/project or tests/build.
 - Parity: both paths, the same header.
 - The bootstrap: gen 2 == gen 3. C changes, so it runs once, at the end.
+
+## Decisions taken during implementation
+
+1. **One module, two loaders.** `scripts/lib/build_info.lua` has no requires and reads files through an
+   `fs.read` table. xmake's Lua 5.4 sandbox has no `load`, `loadfile` or `_G`, and `import` keeps a module's
+   globals, not its returned table: the module also copies its functions into `_ENV` (nil in luna's Lua 5.1).
+   `scripts/xmake/luna_build.lua` writes the header from `before_build`, only when the text changes.
+2. **The luna path writes the header into `build.out`**, not the tree, and compiles `main.c` apart with that
+   directory as an include; the unit record names it `build/gen`, so `luna task parity` sees the same
+   include as xmake's (`add_files("src/cmd/main.c", {includedirs = "build/gen"})`, which keeps the other files'
+   flags unchanged) and compares the header text too.
+3. **Inputs of the header:** Luna.toml (`[package] version`), `scripts/alpine.lock` (`llvm-tag`),
+   `deps/lua-5.1.5/src/lua.h` (`LUA_RELEASE`), the host bundle's name (the target) and `.git`. A missing
+   Luna.toml version, llvm-tag or lua.h is an error, never a guess.
+4. **Git, as plain files:** `HEAD` (a ref or a sha), the ref loose or in `packed-refs`, a `.git` file
+   (`gitdir:`, with `commondir`) for worktrees. A release is a tag `v<base>` at HEAD's commit: loose
+   lightweight, packed lightweight, or packed annotated (its `^` peeled line). A loose annotated tag would
+   need the object database (compressed): it does not count, and the build is a `creciente` one.
+5. **Short forms.** `luna version` and `luna --version` print the same line: `luna 0.1.0 creciente (3f9c2a1)`,
+   `luna 0.1.0 (3f9c2a1)` for a release, `luna 0.1.0` without a commit (the 7 first characters of the sha).
+   The backend API moved to `--verbose`, whose field names are not translated (scripts read them).
+   `luna.cmd.native.version` is the full version and `luna.cmd.native.build` the table of fields
+   (`version`, `base`, `channel`, `commit`, `lua`, `llvm`, `target`).
+6. A working tree with uncommitted changes is not marked: that needs the index, and git is never run.

@@ -36,7 +36,7 @@ Nu ai nevoie de nimic altceva. Compilarea nu folosește un compilator din sistem
    ```
 
    ```text
-   luna 0.1.0 (backend API 1)
+   luna 0.1.0 creciente (3f9c2a1)
    ```
 
 ## Unde ajunge executabilul

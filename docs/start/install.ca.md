@@ -36,7 +36,7 @@ No cal res més. La compilació no fa servir cap compilador del vostre sistema.
    ```
 
    ```text
-   luna 0.1.0 (backend API 1)
+   luna 0.1.0 creciente (3f9c2a1)
    ```
 
 ## On va l'executable

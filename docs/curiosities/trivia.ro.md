@@ -9,7 +9,7 @@ Aceste fapte sunt mici, iar fiecare este adevărată pentru luna de astăzi. Sun
 
 ## Versiunea
 
-`luna --version` afișează `luna 0.1.0 (backend API 1)`. Numărul de după `backend API` este versiunea interfeței dintre cele două straturi ale lunii. `luna version` afișează aceeași linie.
+`luna --version` afișează `luna 0.1.0 creciente (3f9c2a1)`: versiunea spre care se lucrează, `creciente` (crescătoare, ca luna) pentru un build al unui commit care nu este o release, și commitul. O release afișează doar `luna 0.1.0 (3f9c2a1)`. `luna version` afișează aceeași linie, iar `luna version --verbose` toate câmpurile: commitul, versiunile Lua și LLVM, ținta și API-ul backend-ului (interfața dintre cele două straturi ale lunii).
 
 ## Numele uneltelor
 

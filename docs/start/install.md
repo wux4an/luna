@@ -36,7 +36,7 @@ You need nothing else. The build does not use a compiler from your system.
    ```
 
    ```text
-   luna 0.1.0 (backend API 1)
+   luna 0.1.0 creciente (3f9c2a1)
    ```
 
 ## Where the executable goes

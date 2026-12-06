@@ -36,7 +36,7 @@ Non serve altro. La compilazione non usa un compilatore del tuo sistema.
    ```
 
    ```text
-   luna 0.1.0 (backend API 1)
+   luna 0.1.0 creciente (3f9c2a1)
    ```
 
 ## Dove finisce l'eseguibile

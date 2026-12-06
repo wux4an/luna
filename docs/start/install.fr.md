@@ -36,7 +36,7 @@ Rien d'autre n'est nécessaire. La compilation n'utilise aucun compilateur de vo
    ```
 
    ```text
-   luna 0.1.0 (backend API 1)
+   luna 0.1.0 creciente (3f9c2a1)
    ```
 
 ## Où se trouve l'exécutable

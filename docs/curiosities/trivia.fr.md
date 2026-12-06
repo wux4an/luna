@@ -9,7 +9,7 @@ Ces faits sont petits, et chacun est vrai pour luna aujourd'hui. Ils sont réuni
 
 ## La version
 
-`luna --version` affiche `luna 0.1.0 (backend API 1)`. Le nombre après `backend API` est la version de l'interface entre les deux couches de luna. `luna version` affiche la même ligne.
+`luna --version` affiche `luna 0.1.0 creciente (3f9c2a1)` : la version visée, `creciente` (croissante, comme la lune) pour un build d'un commit qui n'est pas une release, et le commit. Une release affiche seulement `luna 0.1.0 (3f9c2a1)`. `luna version` affiche la même ligne et `luna version --verbose` tous les champs : le commit, les versions de Lua et de LLVM, la cible et l'API du backend (l'interface entre les deux couches de luna).
 
 ## Noms des outils
 

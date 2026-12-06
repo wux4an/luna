@@ -120,7 +120,7 @@ they prove luna uses nothing from the host. Keep it that way.
 
 ```
 src/cmd/                the command line, and nothing about it elsewhere (internals/specs/luna-cli.md):
-  main.c                process entry: backend first, the `luna run <file>` fast path, then the app
+  main.c                process entry (includes build/gen/luna_build.h: version, commit): backend first, the `luna run <file>` fast path, then the app
   cmd.lua               the app (luna.cmd): an @std.cli app of the commands below, the drop-in tools
   <command>/<command>.lua  a command (run, build, test, init): its cli.command and what it does
   <command>/*.lua       its pipeline (build: targets, resolve, embed, runtime, codegen, jobs; and build.lua's
@@ -696,6 +696,14 @@ build report are done (internals/specs/build-project.md).
   required afterwards, as a directory. A new `tests/*/` script must `. "$root/tests/lib/env.sh"` after
   `luna=` and use `tests_in`/`wanted`/`run_item` for items, or its processes record nothing; the maps in
   `build/tests/reach/` carry `reach.VERSION` (tests/lib/reach.lua): bump it when what is recorded changes.
+- **The version lives in `Luna.toml`'s `[package] version`** (internals/specs/build-info.md), nowhere else:
+  `build/gen/luna_build.h` is generated (gitignored) by `scripts/lib/build_info.lua`, which both paths use
+  (xmake through `scripts/xmake/luna_build.lua` in the luna target's `before_build`, build.lua through
+  `build.out`) and `src/cmd/main.c` includes it. The commit is read from `.git` as plain files (HEAD, loose
+  refs, packed-refs, the tag `v<base>`; an annotated tag counts only when packed with its peeled line);
+  no clock may reach the header. A release is `<base>`, any other build `<base>-creciente+<short sha>`.
+  `luna.cmd.native.build` has the fields. The module is plain Lua with no requires and also exports its
+  functions through `_ENV`, because xmake's `import` takes globals; keep both.
 - `luna test` from the repo root runs every `test_*.lua`/`*_test.lua` it
   finds: fixtures that fail on purpose must not match those patterns (pass
   them to `luna test` explicitly).

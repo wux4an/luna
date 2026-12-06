@@ -9,7 +9,7 @@ Questi fatti sono piccoli, e ciascuno è vero per luna oggi. Sono raccolti qui p
 
 ## La versione
 
-`luna --version` stampa `luna 0.1.0 (backend API 1)`. Il numero dopo `backend API` è la versione dell'interfaccia tra i due livelli di luna. `luna version` stampa la stessa riga.
+`luna --version` stampa `luna 0.1.0 creciente (3f9c2a1)`: la versione a cui si lavora, `creciente` (crescente, come la luna) per una build di un commit che non è una release, e il commit. Una release stampa solo `luna 0.1.0 (3f9c2a1)`. `luna version` stampa la stessa riga e `luna version --verbose` tutti i campi: il commit, le versioni di Lua e di LLVM, il target e l'API del backend (l'interfaccia tra i due livelli di luna).
 
 ## Nomi degli strumenti
 
