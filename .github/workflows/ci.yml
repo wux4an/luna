@@ -229,7 +229,7 @@ jobs:
   # The @std tests run as binaries where the target's machine exists.
   std-binaries:
     needs: [build, std-build]
-    name: std ${{ matrix.target }} on ${{ matrix.runner }}
+    name: std ${{ matrix.target }} ${{ matrix.shard }} on ${{ matrix.runner }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     continue-on-error: ${{ matrix.experimental || false }}
@@ -244,7 +244,9 @@ jobs:
           # are slow. Phase 3 removes `experimental`.
           - { target: linux/arm64, runner: ubuntu-24.04-arm, experimental: true }
           # No riscv64 runners: qemu-user on the amd64 one.
-          - { target: linux/rv64, runner: ubuntu-latest }
+          # (qemu is slow: two shards of the binaries)
+          - { target: linux/rv64, runner: ubuntu-latest, shard: '1/2' }
+          - { target: linux/rv64, runner: ubuntu-latest, shard: '2/2' }
           # Gated off: luna has no macOS or Windows target yet (phase 3b of
           # internals/specs/release-pipeline.md). Phase 3b uncomments them.
           # - { target: macos/arm64, runner: macos-latest }
@@ -288,7 +290,7 @@ jobs:
           fi
       - name: Run the binaries
         run: |
-          LUNA_TEST_TARGETS='${{ matrix.target }}' LUNA_BINARIES_RUN="$PWD/std-binaries" sh tests/std/binaries.sh
+          LUNA_BINARIES_SHARD='${{ matrix.shard }}' LUNA_TEST_TARGETS='${{ matrix.target }}' LUNA_BINARIES_RUN="$PWD/std-binaries" sh tests/std/binaries.sh
 
 # Releases (phases 4 and 6 of the spec): a release job of the same commit does
 # not rebuild. It needs a green run of this workflow for `github.sha` and takes

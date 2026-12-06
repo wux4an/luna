@@ -16,6 +16,7 @@
 #   LUNA_BINARIES_BUILD=<dir>  only build the binaries, into <dir>/<name>-<os>-<arch> (no qemu needed)
 #   LUNA_BINARIES_RUN=<dir>    only run the binaries built that way; a target of the host's architecture runs
 #                        natively, any other under qemu (CI builds on one runner and runs on several)
+#   LUNA_BINARIES_SHARD=k/n    with LUNA_BINARIES_RUN: only every n-th binary, starting at the k-th (CI splits qemu's slow run)
 #   LUNA_TEST_CACHE      the build cache (default build/tests/cache): kept
 #                        between runs, as its keys include luna and the sources
 set -u
@@ -96,7 +97,13 @@ done
 run_target() {
     target="$1"
     tag="$(echo "$target" | tr / -)"
+    index=0
     for file in $runnable; do
+        index=$((index + 1))
+        if [ -n "${LUNA_BINARIES_SHARD:-}" ] &&
+            [ $((index % ${LUNA_BINARIES_SHARD#*/})) -ne $((${LUNA_BINARIES_SHARD%/*} % ${LUNA_BINARIES_SHARD#*/})) ]; then
+            continue
+        fi
         name="$(basename "$file" .lua)"
         label="$name ($target)"
         bin="$out/$name-$tag"
