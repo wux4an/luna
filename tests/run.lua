@@ -73,10 +73,12 @@ local function die(message)
   os.exit(2)
 end
 
--- Paths changed since `ref`: new files count wherever they are (ignored ones never do).
+-- Paths changed since `ref`. New files count inside the directories the repository tracks (ignored
+-- ones never do); a new file at the root or in a directory git does not know is a person's own (notes,
+-- local tools), not part of luna, until it is added.
 local function changed_paths(ref)
   local seen, list_ = {}, {}
-  local function collect(cmd)
+  local function collect(cmd, keep)
     local result, message = process.run(cmd, { cwd = root, stderr = "capture" })
     if not result then
       die("the changes are found with git, which is not available (" .. tostring(message) ..
@@ -85,14 +87,20 @@ local function changed_paths(ref)
       die("`" .. table.concat(cmd, " ") .. "` failed: " .. (result.stderr or ""):gsub("%s+$", ""))
     end
     for line in result.stdout:gmatch("[^\n]+") do
-      if not seen[line] then
+      if not seen[line] and (not keep or keep(line)) then
         seen[line] = true
         list_[#list_ + 1] = line
       end
     end
   end
   collect({ "git", "diff", "--name-only", "--no-renames", ref, "--" })
-  collect({ "git", "ls-files", "--others", "--exclude-standard" })
+  local tracked = {}
+  local dirs = process.run({ "git", "ls-tree", "--name-only", "-d", "HEAD" }, { cwd = root, stderr = "capture" })
+  for dir in (dirs and dirs.code == 0 and dirs.stdout or ""):gmatch("[^\n]+") do tracked[dir] = true end
+  collect({ "git", "ls-files", "--others", "--exclude-standard" }, function(path)
+    local top = path:match("^([^/]+)/")
+    return top ~= nil and tracked[top] == true
+  end)
   table.sort(list_)
   return list_
 end
