@@ -189,7 +189,7 @@ end
 ---@class std.build.cc_options
 ---@field sources string[] the C and C++ files, relative to the project's root (`.cc`, `.cpp` and `.cxx` are C++)
 ---@field defines? string[] macros, as `"FAST=1"` or `"DEBUG"`
----@field includes? string[] include directories, relative to the project's root
+---@field includes? string[] include directories, relative to the project's root, or `build.out` (what the script wrote there)
 ---@field flags? string[] more compiler flags
 ---@field std? string the language standard, as `"c11"` or `"c++20"`
 ---@field host? boolean compile for the machine that runs the build, not for the target (default `false`); for tools

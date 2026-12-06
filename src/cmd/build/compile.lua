@@ -403,8 +403,13 @@ function compile.new(request, host)
     local triple, bundle = triple_of(spec)
     for _, flag in ipairs(object_flags(triple)) do args[#args + 1] = flag end
     for _, flag in ipairs(date_flags()) do args[#args + 1] = flag end
+    local include_out = false
     for _, dir in ipairs(strings("build.cc", spec, "includes")) do
-      if dir ~= "." then
+      -- build.out, the script's own work directory, may be an include: what the script wrote there
+      -- (a generated header) follows from the inputs it read, like a source written there.
+      if dir == request.out .. "/work" then
+        include_out = true
+      elseif dir ~= "." then
         local ok, problem = child.valid_path(dir)
         if not ok then wrong(problem) end
       end
@@ -457,7 +462,10 @@ function compile.new(request, host)
       lists.pre[i] = { unpack(job) }
       generated_at[i] = generated
       -- (not in the key: the name of the work directory alternates)
-      if generated then lists.pre[i][#lists.pre[i] + 1] = "-ffile-prefix-map=" .. request.out .. "=build.out" end
+      if generated or include_out then
+        lists.pre[i][#lists.pre[i] + 1] = "-ffile-prefix-map=" ..
+          request.out .. "=build.out"
+      end
       for _, word in ipairs({
         "-E", "-MD", "-MF", ("%s/%d.d"):format(tmp, i), "-MT", TARGET, "-o", ("%s/%d.i"):format(tmp, i), argument,
       }) do
@@ -494,7 +502,11 @@ function compile.new(request, host)
       local directive = assembler_reads(text)
       -- The work directory alternates between two names (decision 33): the
       -- key must not hold which.
-      if generated_at[i] then text = text:gsub(request.out:gsub("%p", "%%%0"), "build.out") end
+      local words = table.concat(lists.final[i], " ")
+      if generated_at[i] or include_out then
+        text = text:gsub(request.out:gsub("%p", "%%%0"), "build.out")
+        words = words:gsub(request.out:gsub("%p", "%%%0"), "build.out")
+      end
       if directive then
         refused("E1103",
           t("{call}: the code of {path} has {directive}, which reads a file or makes other directives (E1103)",
@@ -502,14 +514,14 @@ function compile.new(request, host)
       end
       local key = internal.sha256(table.concat({
         "luna-cc-2", backend(), triple, fs.read(bundle .. "/luna.cfg") or "", fs.read(bundle .. "/.packages") or "",
-        neutral(table.concat(lists.final[i], " ")), neutral(text),
+        neutral(words), neutral(text),
       }, "\0")):sub(1, 32)
       keys[i] = key
       objects[i] = ("%s/%s.o"):format(cache, key)
       if not fs.exists(objects[i]) then
         local function with(words)
           local job = { unpack(lists.final[i]) }
-          if generated_at[i] then job[#job + 1] = "-ffile-prefix-map=" .. request.out .. "=build.out" end
+          if generated_at[i] or include_out then job[#job + 1] = "-ffile-prefix-map=" .. request.out .. "=build.out" end
           for _, word in ipairs(words) do job[#job + 1] = word end
           return job
         end

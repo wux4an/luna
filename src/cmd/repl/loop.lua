@@ -120,7 +120,7 @@ function loop.terminal(box, opts)
   local depth = tty.colors(io.stdout)
   opts = opts or {}
   if not opts.quiet then
-    io.stdout:write(banner.welcome({ version = native.version, columns = tty.size(io.stdout) or 80, depth = depth }))
+    io.stdout:write(banner.welcome({ version = native.build.base, columns = tty.size(io.stdout) or 80, depth = depth }))
   end
   local failed = false
   local ctx = { session = box, out = io.stdout, terminal = true }
