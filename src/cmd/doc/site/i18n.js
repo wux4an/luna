@@ -10,6 +10,13 @@
   var luna = script ? script.src.replace(/[^\/?#]*([?#].*)?$/, "") : "_luna/";
   var version = script && script.src.indexOf("?") >= 0 ? script.src.replace(/^[^?]*/, "") : "";
   var KEY = "luna-doc-lang";
+  // What a catalog (or a table of names) holds of its own: never what every object inherits (`constructor`).
+  function has(table, key) {
+    return table != null && Object.prototype.hasOwnProperty.call(table, key);
+  }
+  function own(table, key) {
+    return has(table, key) ? table[key] : null;
+  }
   // A translated page is in its language, whatever the reader prefers.
   var pageLang = root.getAttribute("lang") || "en";
   var translated = pageLang !== "en";
@@ -43,12 +50,12 @@
   // (site.js reads it for the search.)
   window.lunaLang = current;
 
-  var loaded = {};
+  var loaded = Object.create(null);
   function catalog(code, done) {
-    if (loaded[code]) return done(window.lunaI18n[code]);
+    if (loaded[code]) return done(own(window.lunaI18n, code));
     var tag = document.createElement("script");
     tag.src = luna + "i18n/" + code + ".js" + version;
-    tag.onload = function () { loaded[code] = true; done(window.lunaI18n && window.lunaI18n[code]); };
+    tag.onload = function () { loaded[code] = true; done(own(window.lunaI18n, code)); };
     tag.onerror = function () { done(null); };
     document.head.appendChild(tag);
   }
@@ -57,7 +64,7 @@
   // data-i18n-arg, kept on the element the first time).
   function fill(el, text) {
     if (!el._args) {
-      el._args = {};
+      el._args = Object.create(null);
       Array.prototype.forEach.call(el.querySelectorAll("[data-i18n-arg]"), function (a) {
         el._args[a.getAttribute("data-i18n-arg")] = a;
       });
@@ -74,13 +81,13 @@
 
   function texts(cat) {
     Array.prototype.forEach.call(document.querySelectorAll("[data-i18n]"), function (el) {
-      var text = cat[el.getAttribute("data-i18n")];
-      if (text != null) fill(el, text);
+      var text = own(cat, el.getAttribute("data-i18n"));
+      if (typeof text === "string") fill(el, text);
     });
     Array.prototype.forEach.call(document.querySelectorAll("[data-i18n-attr]"), function (el) {
       el.getAttribute("data-i18n-attr").split(/\s+/).forEach(function (pair) {
-        var at = pair.indexOf("="), text = cat[pair.slice(at + 1)];
-        if (at > 0 && text != null) el.setAttribute(pair.slice(0, at), text);
+        var at = pair.indexOf("="), text = own(cat, pair.slice(at + 1));
+        if (at > 0 && typeof text === "string") el.setAttribute(pair.slice(0, at), text);
       });
     });
   }
@@ -93,12 +100,12 @@
       if (a._luna === undefined) a._luna = a.getAttribute("href");
       var m = GUIDE.exec(a._luna);
       if (!m) return;
-      var there = code !== "en" && cat && cat["g." + m[2]] != null;
+      var there = code !== "en" && typeof own(cat, "g." + m[2]) === "string";
       a.setAttribute("href", there ? m[1] + code + "/" + m[2] + (m[3] || "") : a._luna);
       // The sidebar's titles are the guides' (the catalog has them).
       if (a.closest("#side")) {
         if (a._text === undefined) a._text = a.textContent;
-        a.textContent = there ? cat["g." + m[2]] : a._text;
+        a.textContent = there ? own(cat, "g." + m[2]) : a._text;
       }
     });
   }

@@ -215,6 +215,29 @@ test("netlify.toml and _headers: long cache for _luna/, the types of .md and llm
   test.ok(files["es/index.html"]:find("../_luna/i18n.js?v=", 1, true), "a translation keeps the reader's choice")
 end)
 
+test("the fonts are versioned by their contents, so the long cache is safe for them too", function()
+  local files = site().files
+  local css = files["_luna/site.css"]
+  local count = 0
+  for url in css:gmatch("url%((fonts/[^)]*)%)") do
+    count = count + 1
+    test.ok(url:match("%.woff2%?v=%x+$"), "an unversioned font: " .. url)
+  end
+  test.ok(count > 0, "the stylesheet names fonts")
+  -- the page's version covers the stylesheet, which carries the fonts'
+  test.ok(files["std.fs.html"]:find("_luna/site.css?v=", 1, true))
+end)
+
+test("the browser scripts read catalogs by own properties, and the search is refreshed by a language switch", function()
+  local files = site().files
+  local script = files["_luna/i18n.js"]
+  test.ok(script:find("hasOwnProperty", 1, true), "own-property lookups")
+  test.ok(not script:find("cat%[") and not script:find("lunaI18n%[code%]"), "no direct lookup of a catalog")
+  local search = files["_luna/site.js"]
+  test.ok(search:find('addEventListener("luna-i18n"', 1, true), "the search follows the language")
+  test.ok(search:find("hasOwnProperty", 1, true))
+end)
+
 test("size: the deployed tree stays within 10 % of what was measured", function()
   local size = site().size
   test.ok(size <= RECORDED * 1.10, ("the deployed tree is %d bytes; recorded %d (+10 %% is %d)"):format(

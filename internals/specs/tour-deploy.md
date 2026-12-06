@@ -107,3 +107,16 @@ holds the recorded size and fails past +10 %; update it with the spec when the d
    in English with no script, keys in all seven catalogs (and the placeholders of the templates), switcher
    markup, search files, Netlify files, size. The browser script has no test of its own (no JavaScript
    engine in the repository): check it by hand in a browser after changing it.
+
+10. **Fonts are versioned too** (this replaces the last sentence of decision 7). The stylesheet names each font
+    `url(fonts/x.woff2?v=<hash of every font>)`, so a font that changes has another URL and the stylesheet, which the pages
+    version, changes with it: `_luna/*` is immutable in full.
+11. **Catalogs are read by own properties** (`Object.prototype.hasOwnProperty`, null-prototype tables for what
+    the script builds): a key named `constructor` or `__proto__` in a page, an attribute or a catalog is not a text.
+12. **The search follows the language.** The guides' entries are chosen after the words are loaded, right before the
+    search; and a switch of language (`luna-i18n`) searches again what is shown (the popup, the search page).
+13. **Root pages.** The English root pages that are guides (and the home) are English documents: their switcher is a link to the
+    translation (the click keeps the choice and leaves), and with another language preferred the script translates only the
+    interface around them (menus, labels, the sidebar and the links to the guides); the body stays English until the reader
+    follows the switcher. The reference pages (`data-stay`) change language in place. This is what the spec of the profile
+    said for each kind of page; the root guides' mixed state is intended, not a bug.

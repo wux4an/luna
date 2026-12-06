@@ -123,7 +123,7 @@
     if (!deploy || !index()) return done();
     var code = window.lunaLang || "en", data = index();
     load("search/guides-" + code + ".js", function () {
-      var g = data.guides && data.guides[code];
+      var g = data.guides && Object.prototype.hasOwnProperty.call(data.guides, code) ? data.guides[code] : null;
       if (!data.base) data.base = data.entries.length, data.names = data.entries, data.nameTexts = data.texts;
       data.entries = g ? data.names.concat(g.entries) : data.names;
       data.gwords = g ? g.words : {};
@@ -284,8 +284,9 @@
     load("search/index.js", function () {
       if (!index()) return done([]);
       var query = parse(text);
-      withGuides(function () {
-        withWords(query.terms || [], function () { done(search(text)); });
+      // (the guides come last, and the search right after: a language switched meanwhile is the one searched)
+      withWords(query.terms || [], function () {
+        withGuides(function () { done(search(text)); });
       });
     });
   }
@@ -310,7 +311,8 @@
   function resultItem(r, text) {
     var data = index(), a = el("a", "result" + (r.entry.d ? " deprecated" : ""));
     a.href = link(r.entry, text);
-    a.appendChild(el("span", "kind", data.texts.kinds[r.entry.k] || r.entry.k));
+    var kinds = data.texts.kinds, kind = r.entry.k;
+    a.appendChild(el("span", "kind", Object.prototype.hasOwnProperty.call(kinds, kind) ? kinds[kind] : kind));
     a.appendChild(el("code", "name", r.entry.n));
     if (r.entry.s) a.appendChild(el("span", "summary", r.entry.s));
     return a;
@@ -370,8 +372,7 @@
     // The search page: every result of ?q=.
     var page = document.getElementById("results");
     var q = new URLSearchParams(location.search).get("q");
-    if (page && q) {
-      input.value = q;
+    function results_page() {
       run(q, function (results) {
         page.textContent = "";
         if (results.length === 0) page.appendChild(el("p", "none", index() ? index().texts.none : ""));
@@ -384,6 +385,15 @@
         page.appendChild(list);
       });
     }
+    if (page && q) {
+      input.value = q;
+      results_page();
+    }
+    // A language switched on the page: what is shown is searched again, with the new language's guides.
+    document.addEventListener("luna-i18n", function () {
+      if (page && q) results_page();
+      if (!pop.hidden && input.value.trim()) show();
+    });
   }
 
   // For the console: lunaDoc.search("string -> integer", console.log).

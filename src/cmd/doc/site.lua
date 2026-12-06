@@ -1333,6 +1333,21 @@ end
 -- files a static host reads (Netlify: `netlify.toml`, and `_headers` for a directory deployed
 -- as it is).
 local function deploy_files(built, opts)
+  local sha = require("@std.crypto").sha256
+  -- The fonts are versioned by their contents, through the stylesheet that names them (a font that
+  -- changes under the same name would otherwise be served from a cache that never expires).
+  local fonts = {}
+  for path, source in pairs(built.copies) do
+    if path:match("^_luna/fonts/") then fonts[#fonts + 1] = path .. " " .. sha(fs.read(source) or "") end
+  end
+  table.sort(fonts)
+  local fonts_version = sha(table.concat(fonts, "\n")):sub(1, 10)
+  local css = "_luna/site.css"
+  local css_text = built.files[css] or (built.copies[css] and fs.read(built.copies[css]))
+  if css_text and #fonts > 0 then
+    built.files[css] = css_text:gsub("(url%(fonts/[^)%s?]+)%)", "%1?v=" .. fonts_version .. ")")
+    built.copies[css] = nil
+  end
   local lines = {}
   local assets = {}
   for path in pairs(built.files) do
@@ -1344,9 +1359,9 @@ local function deploy_files(built, opts)
   table.sort(assets)
   for _, path in ipairs(assets) do
     local text = built.files[path] or fs.read(built.copies[path]) or ""
-    lines[#lines + 1] = path .. " " .. require("@std.crypto").sha256(text)
+    lines[#lines + 1] = path .. " " .. sha(text)
   end
-  local version = require("@std.crypto").sha256(table.concat(lines, "\n")):sub(1, 10)
+  local version = sha(table.concat(lines, "\n")):sub(1, 10)
   for path, text in pairs(built.files) do
     if path:match("%.html$") then built.files[path] = (text:gsub("%?v=LUNAV", "?v=" .. version)) end
   end
