@@ -1,0 +1,104 @@
+# luna built and tested on GitHub, as luna builds today: gen 0 in docker
+# (internals/specs/release-pipeline.md, phase 1). Nothing of the host's
+# compiler is used: xmake drives gen 0's Clang. qemu only runs the cross
+# targets' test binaries.
+name: ci
+
+on:
+  push:
+    branches: [moon, pipeline]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Private repositories get 2 cores and 7 GB of RAM.
+  LUNA_JOBS: 2
+
+jobs:
+  linux-amd64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Install xmake
+        uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: latest
+
+      - name: Install qemu-user (runs the cross test binaries only)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-user
+          command -v qemu-aarch64 qemu-riscv64
+
+      # gen 0 and what it downloads: skipped when scripts/alpine.lock,
+      # scripts/deps.lock, scripts/gen0 and scripts/target.sh are the same.
+      - name: Restore gen 0 and downloads
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            .downloads
+            vendor
+            build/gen0
+            build/lld
+            build/xmake-gen0
+            build/alpine.lock.sha256
+            lib/clang
+            lib/luna/host
+            lib/luna/targets
+          key: gen0-${{ runner.os }}-${{ hashFiles('scripts/alpine.lock', 'scripts/deps.lock', 'scripts/gen0/**', 'scripts/target.sh') }}
+
+      - name: Build luna (xmake)
+        run: xmake -y
+
+      - name: Install the arm64 and rv64 bundles
+        run: |
+          xmake bundle aarch64
+          xmake bundle riscv64
+
+      - name: Save gen 0 and downloads
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            .downloads
+            vendor
+            build/gen0
+            build/lld
+            build/xmake-gen0
+            build/alpine.lock.sha256
+            lib/clang
+            lib/luna/host
+            lib/luna/targets
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Pack luna's tree
+        run: tar -czf luna-linux-amd64.tar.gz luna lib
+
+      - name: Upload luna
+        uses: actions/upload-artifact@v4
+        with:
+          name: luna-linux-amd64
+          path: luna-linux-amd64.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Tests (quick and cross)
+        run: ./luna run tests/run.lua quick cross
+
+      - name: Bootstrap (gen 2 == gen 3)
+        if: ${{ !cancelled() }}
+        run: xmake bootstrap
