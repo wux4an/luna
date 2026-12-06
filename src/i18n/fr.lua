@@ -138,8 +138,6 @@ return {
   ["also what is private (_name, ---@private, ---@package)"] = "aussi ce qui est privé (_nom, ---@private, ---@package)",
   ["apply the fixes lints mark safe, then report what is left"] = "applique les correctifs sûrs, puis signale le reste",
   ["arguments after -- need exactly one task name"] = "les arguments après -- exigent un seul nom de tâche",
-  ["built {output} ({target}, {mode}) {size} in {seconds} s"] =
-  "compilé {output} ({target}, {mode}) {size} en {seconds} s",
   ["cannot read {path}"] = "illisible : {path}",
   ["class"] = "classe",
   ["code {code}"] = "code {code}",
@@ -885,4 +883,15 @@ return {
   ["Show how a program's modules fit: a tree, an image, DOT or JSON"] =
   "Montre l'assemblage des modules : arbre, image, DOT, JSON",
   ["used by"] = "cité par",
+  ["built {name} in {seconds} s"] = "{name} compilé en {seconds} s",
+  ["built {made}"] = "fait {made}",
+  ["in {into}"] = "à {into}",
+  ["{n} target"] = { one = "{n} cible", other = "{n} cibles" },
+  ["{n} object"] = { one = "{n} objet", other = "{n} objets" },
+  ["build.summary takes a table with at least made = \"…\""] = "build.summary prend une table avec au moins made = \"…\"",
+  ["build.summary: {field} is not a field, or has the wrong type (text; count is a number)"] =
+  "build.summary : {field} n'est pas un champ, ou a le mauvais type (texte ; count est un nombre)",
+  ["build.summary: message names {name}, which is not a field"] =
+  "build.summary : message nomme {name}, qui n'est pas un champ",
+  ["build.summary is called once"] = "build.summary : un seul appel",
 }

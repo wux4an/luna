@@ -138,8 +138,6 @@ return {
   ["also what is private (_name, ---@private, ---@package)"] = "și ce e privat (_nume, ---@private, ---@package)",
   ["apply the fixes lints mark safe, then report what is left"] = "aplică corecturile sigure, apoi raportează restul",
   ["arguments after -- need exactly one task name"] = "argumentele de după -- cer un singur nume de sarcină",
-  ["built {output} ({target}, {mode}) {size} in {seconds} s"] =
-  "compilat {output} ({target}, {mode}) {size} în {seconds} s",
   ["cannot read {path}"] = "nu citesc {path}",
   ["class"] = "clasă",
   ["code {code}"] = "codul {code}",
@@ -876,4 +874,16 @@ return {
   ["Show how a program's modules fit: a tree, an image, DOT or JSON"] =
   "Arată cum se îmbină modulele: arbore, imagine, DOT, JSON",
   ["used by"] = "apelat de",
+  ["built {name} in {seconds} s"] = "gata {name} în {seconds} s",
+  ["built {made}"] = "gata {made}",
+  ["in {into}"] = "în {into}",
+  ["{n} target"] = { one = "{n} țintă", few = "{n} ținte", other = "{n} de ținte" },
+  ["{n} object"] = { one = "{n} obiect", few = "{n} obiecte", other = "{n} obiecte" },
+  ["build.summary takes a table with at least made = \"…\""] =
+  "build.summary primește un tabel cu cel puțin made = \"…\"",
+  ["build.summary: {field} is not a field, or has the wrong type (text; count is a number)"] =
+  "build.summary: {field} nu e un câmp sau are tipul greșit (text; count e un număr)",
+  ["build.summary: message names {name}, which is not a field"] =
+  "build.summary: message numește {name}, care nu e un câmp",
+  ["build.summary is called once"] = "build.summary: un singur apel",
 }

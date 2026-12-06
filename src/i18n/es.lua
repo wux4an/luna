@@ -139,8 +139,6 @@ return {
   ["apply the fixes lints mark safe, then report what is left"] =
   "aplica los arreglos seguros, luego informa lo que queda",
   ["arguments after -- need exactly one task name"] = "los argumentos tras -- necesitan un solo nombre de tarea",
-  ["built {output} ({target}, {mode}) {size} in {seconds} s"] =
-  "compilado {output} ({target}, {mode}) {size} en {seconds} s",
   ["cannot read {path}"] = "no se lee {path}",
   ["class"] = "clase",
   ["code {code}"] = "código {code}",
@@ -885,4 +883,15 @@ return {
   ["Show how a program's modules fit: a tree, an image, DOT or JSON"] =
   "Muestra cómo encajan los módulos: árbol, imagen, DOT o JSON",
   ["used by"] = "usado por",
+  ["built {name} in {seconds} s"] = "hecho {name} en {seconds} s",
+  ["built {made}"] = "hecho {made}",
+  ["in {into}"] = "en {into}",
+  ["{n} target"] = { one = "{n} destino", other = "{n} destinos" },
+  ["{n} object"] = { one = "{n} objeto", other = "{n} objetos" },
+  ["build.summary takes a table with at least made = \"…\""] = "build.summary recibe una tabla con al menos made = \"…\"",
+  ["build.summary: {field} is not a field, or has the wrong type (text; count is a number)"] =
+  "build.summary: {field} no es un campo, o tiene el tipo equivocado (texto; count es un número)",
+  ["build.summary: message names {name}, which is not a field"] =
+  "build.summary: message nombra {name}, que no es un campo",
+  ["build.summary is called once"] = "build.summary: una sola llamada",
 }

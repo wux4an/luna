@@ -139,8 +139,6 @@ return {
   ["apply the fixes lints mark safe, then report what is left"] =
   "aplica els arranjaments segurs, després informa del que queda",
   ["arguments after -- need exactly one task name"] = "arguments després de -- demanen una sola tasca",
-  ["built {output} ({target}, {mode}) {size} in {seconds} s"] =
-  "compilat {output} ({target}, {mode}) {size} en {seconds} s",
   ["cannot read {path}"] = "no es llegeix {path}",
   ["class"] = "classe",
   ["code {code}"] = "codi {code}",
@@ -876,4 +874,15 @@ return {
   ["Show how a program's modules fit: a tree, an image, DOT or JSON"] =
   "Mostra com encaixen els mòduls: arbre, imatge, DOT o JSON",
   ["used by"] = "usat per",
+  ["built {name} in {seconds} s"] = "fet {name} en {seconds} s",
+  ["built {made}"] = "fet {made}",
+  ["in {into}"] = "a {into}",
+  ["{n} target"] = { one = "{n} destí", other = "{n} destins" },
+  ["{n} object"] = { one = "{n} objecte", other = "{n} objectes" },
+  ["build.summary takes a table with at least made = \"…\""] = "build.summary rep una taula amb almenys made = \"…\"",
+  ["build.summary: {field} is not a field, or has the wrong type (text; count is a number)"] =
+  "build.summary: {field} no és un camp, o té el tipus equivocat (text; count és un número)",
+  ["build.summary: message names {name}, which is not a field"] =
+  "build.summary: message anomena {name}, que no és un camp",
+  ["build.summary is called once"] = "build.summary: una sola crida",
 }

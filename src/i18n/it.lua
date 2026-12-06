@@ -140,8 +140,6 @@ return {
   "anche ciò che è privato (_nome, ---@private, ---@package)",
   ["apply the fixes lints mark safe, then report what is left"] = "applica le correzioni sicure, poi segnala il resto",
   ["arguments after -- need exactly one task name"] = "gli argomenti dopo -- richiedono un solo nome di task",
-  ["built {output} ({target}, {mode}) {size} in {seconds} s"] =
-  "compilato {output} ({target}, {mode}) {size} in {seconds} s",
   ["cannot read {path}"] = "illeggibile: {path}",
   ["class"] = "classe",
   ["code {code}"] = "codice {code}",
@@ -882,4 +880,16 @@ return {
   ["Show how a program's modules fit: a tree, an image, DOT or JSON"] =
   "Mostra i moduli: albero, immagine, DOT o JSON",
   ["used by"] = "usato da",
+  ["built {name} in {seconds} s"] = "fatto {name} in {seconds} s",
+  ["built {made}"] = "fatto {made}",
+  ["in {into}"] = "in {into}",
+  ["{n} target"] = { one = "{n} target", other = "{n} target" },
+  ["{n} object"] = { one = "{n} oggetto", other = "{n} oggetti" },
+  ["build.summary takes a table with at least made = \"…\""] =
+  "build.summary accetta una tabella con almeno made = \"…\"",
+  ["build.summary: {field} is not a field, or has the wrong type (text; count is a number)"] =
+  "build.summary: {field} non è un campo, o ha il tipo sbagliato (testo; count è un numero)",
+  ["build.summary: message names {name}, which is not a field"] =
+  "build.summary: message nomina {name}, che non è un campo",
+  ["build.summary is called once"] = "build.summary: una sola chiamata",
 }

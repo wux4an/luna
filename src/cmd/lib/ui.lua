@@ -29,7 +29,14 @@ local function span(file, line, text)
   end
 end
 
+-- A build's live line is wiped before anything else is printed (luna.cmd.build.progress).
+local function interrupt()
+  local progress = package.loaded["luna.cmd.build.progress"]
+  if progress then progress.interrupt() end
+end
+
 local function report(level, message, code)
+  interrupt()
   local render = require("luna.cmd.diagnostics.render")
   -- (a message may carry text of a dependency or of a program: no terminal control reaches the screen)
   message = require("luna.cmd.build.permissions").text(message)
@@ -60,6 +67,7 @@ end
 ---@param message string
 ---@param code? string E0301…; without one, "luna <command>: <message>"
 function ui.fail(command, message, code)
+  interrupt()
   if code then
     report("error", message, code)
   else

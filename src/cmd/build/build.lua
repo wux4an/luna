@@ -4,9 +4,11 @@
 local cli = require("@std.cli")
 local fs = require("@std.fs")
 local time = require("@std.time")
+local tty = require("@std.tty")
 local codegen = require("luna.cmd.build.codegen")
 local embed = require("luna.cmd.build.embed")
 local jobs = require("luna.cmd.build.jobs")
+local progress = require("luna.cmd.build.progress")
 local resolve = require("luna.cmd.build.resolve")
 local runtime = require("luna.cmd.build.runtime")
 local targets = require("luna.cmd.build.targets")
@@ -138,13 +140,98 @@ local function build(options)
     end
   end
 
+  -- The output (internals/specs/build-output.md): the steps this build will do, weighted by what they cost the
+  -- last time, a live line on a terminal and plain lines elsewhere.
+  local started_all = time.monotonic()
+  local script_api = require("luna.cmd.build.script")
+  local has_script = project and script_api.path(project) and true
+  local multi = #chosen > 1
+  local depth = tty.is_terminal(io.stdout) and tty.colors(io.stdout) or 0
+  local cache_dir = runtime.cache_dir()
+  local costs_file = cache_dir and cache_dir .. "/build-costs.lua"
+  local costs = costs_file and require("luna.cmd.build.results").load(costs_file) or nil
+  local function label_of(target) return (targets.label(target):gsub("%-", "/", 1)) end
+  local plan = {}
+  local function step(kind, target)
+    plan[#plan + 1] = {
+      id = kind .. ":" .. target.triple,
+      kind = kind,
+      name = multi and kind .. " " .. label_of(target) or kind,
+      weight = progress.weight(costs, kind),
+    }
+  end
+  if has_script then
+    for _, target in ipairs(chosen) do
+      if not (options.scripts and options.scripts[target.triple]) then step("build.lua", target) end
+    end
+  end
+  if not no_entry then
+    for _, target in ipairs(chosen) do
+      step("resolve", target)
+      step("compile", target)
+      step("link", target)
+    end
+  end
+  local width = (depth > 0 and tty.size(io.stdout)) or 80
+  local report = progress.new({
+    live = depth > 0 and not options.verbose,
+    depth = depth,
+    width = width,
+    quiet = options.quiet,
+    plan = plan,
+  })
+  local measured = {}
+  local function took(kind, since)
+    measured[kind] = math.max(measured[kind] or 0, time.monotonic() - since)
+  end
+  do
+    local what
+    if project then
+      what = project.package.name .. (project.package.version and " " .. project.package.version or "")
+    else
+      what = entry
+    end
+    local aim = multi and t.plural("{n} target", "{n} targets", #chosen) or label_of(chosen[1])
+    report:line(progress.header(table.concat({ what, mode, aim }, " · "), depth))
+  end
+
   -- build.lua (internals/specs/build-script.md): once for each target, before
   -- anything is resolved or compiled. Project mode only.
   for _, target in ipairs(chosen) do
     target.script = options.scripts and options.scripts[target.triple]
     if project and not target.script then
-      target.script = require("luna.cmd.build.script").run(project,
-        { target = target, mode = mode, flags = options.permissions })
+      local id = "build.lua:" .. target.triple
+      local began = time.monotonic()
+      report:start(id, "build.lua")
+      -- (what the script prints goes to the terminal as it is)
+      report:suspend()
+      target.script = script_api.run(project, { target = target, mode = mode, flags = options.permissions })
+      if has_script then
+        took("build.lua", began)
+        local run = target.script or {}
+        local parts = {}
+        if #(run.modules or {}) > 0 then
+          parts[#parts + 1] = t.plural("{n} module", "{n} modules", #run.modules)
+        end
+        if #(run.installs or {}) > 0 then
+          parts[#parts + 1] = t.plural("{n} file", "{n} files", #run.installs)
+        end
+        report:done(id, table.concat(parts, " · "))
+      end
+    end
+  end
+
+  -- What the scripts said they made (build.summary), once each, as lines for the terminal.
+  local function script_summary(target)
+    local spec = target.script and target.script.summary
+    local summary = require("luna.cmd.build.summary")
+    return spec and summary.check(spec) and summary.lines(spec, depth) or nil
+  end
+  local closing, shown = {}, {}
+  local function add_closing(line)
+    if not shown[line] then
+      shown[line] = true
+      closing[#closing + 1] = line
     end
   end
 
@@ -210,16 +297,25 @@ local function build(options)
         end
         files.save(manifest, now)
       end
-      if no_entry and not options.quiet then
-        io.stdout:write(t("installed {files} in {dir} ({target}, {mode})", {
-          files = t.plural("{n} file", "{n} files", #installs),
-          dir = base_dir,
-          target = (targets.label(target):gsub("%-", "/", 1)),
-          mode = mode,
-        }), "\n")
+      if no_entry then
+        local own = script_summary(target)
+        if own then
+          for _, line in ipairs(own) do add_closing(line) end
+        else
+          add_closing(progress.closing(t("installed {files} in {dir} ({target}, {mode})", {
+            files = t.plural("{n} file", "{n} files", #installs),
+            dir = base_dir,
+            target = label_of(target),
+            mode = mode,
+          }), depth))
+        end
       end
     end
-    if no_entry then return end
+    if no_entry then
+      for _, line in ipairs(closing) do report:line(line) end
+      report:close()
+      return
+    end
   end
 
   -- main.c (data only) in a work directory of this process; the program
@@ -260,8 +356,9 @@ local function build(options)
       -- The linter, before anything is compiled (internals/specs/luna-lint.md).
       local middleware = require("luna.cmd.lint.middleware")
       if options.lint ~= false and middleware.enabled(project) then
-        local depth = require("@std.tty").colors(io.stderr)
-        local errors = middleware.gate(entry, project or middleware.project(program.root), depth)
+        local errors_depth = tty.colors(io.stderr)
+        report:suspend()
+        local errors = middleware.gate(entry, project or middleware.project(program.root), errors_depth)
         if errors > 0 then
           cleanup()
           fail(t("{count} lint error(s) in the program: fix them, or build with --no-lint", { count = errors }),
@@ -321,39 +418,60 @@ local function build(options)
     return program, main_c, details
   end
 
+  local made = {}
   -- One link per target; each output is written to a temporary next to it and
   -- published with rename: a failure never leaves a partial binary.
   for _, target in ipairs(chosen) do
-    local started = time.monotonic()
+    local resolve_id = "resolve:" .. target.triple
+    local began = time.monotonic()
+    report:start(resolve_id, "resolve")
     local program, main_c, details = prepare(target)
+    took("resolve", began)
+    report:done(resolve_id, table.concat(details, " · "))
+
+    -- The objects: the runtime, the native @std modules and build.lua's natives. Each is a unit of the step.
+    local compile_id = "compile:" .. target.triple
+    began = time.monotonic()
+    local std_modules, seen_module = {}, {}
+    for _, name in ipairs(program.natives) do
+      -- "fs.native" is compiled from lib/luna/std/fs/, like "json" from json/;
+      -- "crypto.native.tls" is in crypto's object, linked once.
+      local module = name:match("^[^.]+")
+      if not seen_module[module] then
+        seen_module[module] = true
+        std_modules[#std_modules + 1] = module
+      end
+    end
+    local units, finished = 1 + #std_modules + #program.build_natives, 0
+    local function unit(label)
+      report:work(label, finished / units)
+      finished = finished + 1
+    end
+    report:start(compile_id, "compile")
     local objects = {}
     local object
+    unit("compile runtime")
     object, err, code = runtime.object(target, mode, { verbose = options.verbose })
     if not object then
       cleanup()
       fail(err, code)
     end
     objects[1] = object
-    local linked = {}
-    for _, name in ipairs(program.natives) do
-      -- "fs.native" is compiled from lib/luna/std/fs/, like "json" from json/;
-      -- "crypto.native.tls" is in crypto's object, linked once.
-      local module = name:match("^[^.]+")
-      if not linked[module] then
-        linked[module] = true
-        object, err, code = runtime.std_object(module, target, mode, { verbose = options.verbose })
-        if not object then
-          cleanup()
-          fail(err, code)
-        end
-        objects[#objects + 1] = object
+    for _, module in ipairs(std_modules) do
+      unit("compile @std." .. module .. " ◆")
+      object, err, code = runtime.std_object(module, target, mode, { verbose = options.verbose })
+      if not object then
+        cleanup()
+        fail(err, code)
       end
+      objects[#objects + 1] = object
     end
 
     -- build.lua's native modules, the ones the program requires.
     local cxx = false
     local linked = {}
     for _, native in ipairs(program.build_natives) do
+      unit("compile " .. native.name .. " ◆")
       local objects_of = native.objects
       if native.build then
         local made, build_message, build_code = native.build(target, mode, { verbose = options.verbose })
@@ -373,6 +491,12 @@ local function build(options)
       cxx = cxx or native.cxx
     end
 
+    took("compile", began)
+    report:done(compile_id, t.plural("{n} object", "{n} objects", units))
+
+    local link_id = "link:" .. target.triple
+    began = time.monotonic()
+    report:start(link_id, multi and "link " .. label_of(target) or "link")
     local output = target.output
     ok, mkdir_err = fs.mkdir(directory(output), { parents = true })
     if not ok then
@@ -400,6 +524,7 @@ local function build(options)
     if options.verbose then
       io.stderr:write("luna ", table.concat(link, " "), "\n")
     end
+    report:suspend()
     if not jobs.run({ link }, 1) then
       fs.remove(temporary)
       cleanup()
@@ -412,16 +537,30 @@ local function build(options)
       fail(rename_err, "E0001")
     end
 
-    if not options.quiet then
-      local info = fs.stat(output)
-      io.stdout:write(t("built {output} ({target}, {mode}) {size} in {seconds} s", {
-        output = output,
-        target = (targets.label(target):gsub("%-", "/", 1)),
-        mode = mode,
-        size = size_text(info and info.size or 0),
-        seconds = ("%.1f"):format(time.monotonic() - started),
-      }), "\n  ", table.concat(details, " · "), "\n")
-    end
+    local info = fs.stat(output)
+    local size = size_text(info and info.size or 0)
+    took("link", began)
+    report:done(link_id, size)
+    made[#made + 1] = { path = output, size = size }
+    for _, line in ipairs(script_summary(target) or {}) do add_closing(line) end
+  end
+
+  -- The end: what was built and how long it took, then what the build script said.
+  local name
+  if project then
+    name = project.package.name .. (project.package.version and " " .. project.package.version or "")
+  else
+    name = basename(chosen[1].output)
+  end
+  report:line(progress.closing(t("built {name} in {seconds} s", {
+    name = name,
+    seconds = ("%.1f"):format(time.monotonic() - started_all),
+  }), depth))
+  for _, line in ipairs(progress.files(made, depth)) do report:line(line) end
+  for _, line in ipairs(closing) do report:line(line) end
+  report:close()
+  if costs_file then
+    require("luna.cmd.build.results").save(costs_file, progress.merge(costs, measured))
   end
   cleanup()
 end

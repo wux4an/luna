@@ -165,6 +165,14 @@ local function new_host(request)
     run.warnings[#run.warnings + 1] = ("%s: %s"):format(where(), text_of(message))
   end
 
+  -- What the script says it made (luna.cmd.build.summary): data, kept in the results for the driver to write.
+  function host.summary(spec)
+    if run.summary then error(("%s: %s"):format(where(), t("build.summary is called once")), 0) end
+    local kept, problem = require("luna.cmd.build.summary").check(spec)
+    if not kept then error(("%s: %s"):format(where(), problem), 0) end
+    run.summary = kept
+  end
+
   function host.fail(message)
     error(("%s: %s"):format(where(), text_of(message)), 0)
   end

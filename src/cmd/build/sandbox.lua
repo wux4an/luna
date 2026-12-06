@@ -27,7 +27,7 @@ local PURE = {}
 for _, name in ipairs({
   "tablex", "iter", "collections", "class", "schema", "math", "pattern", "regex", "text", "fmt", "semver", "shlex",
   "json", "toml", "yaml", "xml", "html", "markdown", "bytes", "encoding", "hash", "int64", "bit", "utf8", "path",
-  "compress",
+  "compress", "color",
 }) do
   PURE[name] = true
 end

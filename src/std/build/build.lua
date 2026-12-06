@@ -38,6 +38,7 @@
 -- - [`install`]
 -- - [`env`]
 -- - [`input`]
+-- - [`summary`]
 -- - [`warn`]
 -- - [`fail`]
 
@@ -443,6 +444,45 @@ end
 ---@param path string the file, relative to the project's root
 function build.input(path)
   host.input(path)
+end
+
+---What a build script made, for the last line of the build.
+---@class std.build.summary_options
+---@field made string what the script made, as `"site"`
+---@field count? integer how many, as `#pages`
+---@field unit? string what `count` counts, as `"pages"`
+---@field into? string the directory it went to, as `"dist"`
+---@field link? string a file or address to open, written under the line
+---@field message? string the whole line, with the fields as `{made}`, `{count}`, `{unit}`, `{into}` and `{link}`
+
+--- Says what the script made: luna writes it as the last line of the build, in its own style and language.
+---
+--- Without `message`, the line is built from the fields (`built site: 12 pages in dist`). With it, the
+--- project's sentence replaces luna's, and the fields fill its `{braces}`. Text may be painted with
+--- @std.color: pass the depth (`color.paint("12", {fg = "green"}, 16)`), since the script cannot ask the
+--- terminal. Colors reach a terminal and nothing else does: they are dropped when the output is a pipe,
+--- and every other control character is dropped always.
+---
+--- It is data and needs no permission. A script calls it once; without it, a build that only installs
+--- files says how many, in the same style.
+---
+--- # Examples
+---
+--- ```lua no-run
+--- local color = require("@std.color")
+--- build.summary({
+---   made = "site", count = 12, unit = "pages", into = "dist", link = "dist/index.html",
+---   message = "{made} ready: " .. color.paint("{count}", { fg = "green" }, 16) .. " {unit} in {into}",
+--- })
+--- ```
+---
+--- # Raises
+---
+--- Raises if `made` is missing, a field is not text (`count` is a whole number), the table has another
+--- key, `message` names something that is not a field, or the script already called it.
+---@param spec std.build.summary_options
+function build.summary(spec)
+  host.summary(spec)
 end
 
 --- Reports a problem and goes on.
