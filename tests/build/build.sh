@@ -5,6 +5,8 @@
 set -u
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 luna="${LUNA:-$root/luna}"
+. "$root/tests/lib/env.sh"
+wanted tests/build/build.sh || exit 0 # an item of its own: run only when asked for (or when none is)
 fixtures="$root/tests/build/fixtures"
 out="$(mktemp -d)"
 cache="$out/cache"

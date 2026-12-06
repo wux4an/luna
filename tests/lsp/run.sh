@@ -8,8 +8,11 @@ set -u
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 luna="${LUNA:-$root/luna}"
 cd "$root"
+. "$root/tests/lib/env.sh"
+targets="$(tests_in tests/lsp)"
+[ -n "$targets" ] || { echo "no lsp test asked for"; exit 0; }
 
-if env -i LUNA="$luna" "$luna" test --timeout 300 tests/lsp; then
+if env -i LUNA="$luna" "$luna" test --timeout 300 $targets; then
     echo; echo "all lsp tests passed"
 else
     echo; echo "lsp test(s) failed"; exit 1

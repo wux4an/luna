@@ -4,23 +4,28 @@
 -- `xmake smoke` or `luna run tests/run.lua [options] [selection...]`.
 --
 -- Usage: luna task smoke -- [options] [selection...]
+--   (no arguments)   the tests the working tree's changes reach: what each item used when it last
+--               ran (build/tests/reach/), a few narrow rules for what no trace sees, and the
+--               suite rules (tests/lib/suites.lua) for an item that never ran
 --   selection   a suite (compiler tools run test watch build project deps luals lint fmt lsp
 --               doc repl bridge std cross), a suite with items (std:yaml,html  cross:yaml), or
---               a profile: quick (every suite but cross; the default) or all
---   --changed [ref]  the suites affected by the files changed since ref
---               (default HEAD), staged or not, and new files under tests/
---               and src/std/
+--               a profile: quick (every suite but cross) or all. Only when asked for
+--   --changed [ref]  the tests the changes since ref reach (default HEAD), staged or not, and
+--               new files under tests/ and src/; with a selection, both
+--   --why       print each chosen test and the changed path that chose it, and run nothing
 --   --list      the suites and profiles
 --   -n          print what would run, and run nothing
 --   -v          print each suite's output as it runs (it always goes to
 --               build/tests/logs/<suite>.log; failures show their lines)
 --   LUNA=<path> tests another luna (default: the one running the driver)
+--   LUNA_TEST_JOBS=N  at most N test files at once (default: the cores allowed, less one)
 package.path = "./tests/lib/?.lua;" .. package.path
 local env = require("@std.env")
 local fs = require("@std.fs")
 local process = require("@std.process")
 local time = require("@std.time")
 local tty = require("@std.tty")
+local reach = require("reach")
 local suites = require("suites")
 
 local root = process.run({ "git", "rev-parse", "--show-toplevel" }, { stderr = "null" }).stdout:gsub("\n$", "")
@@ -49,8 +54,10 @@ end
 local function list()
   print(bold("suites"))
   for _, suite in ipairs(suites.ALL) do print(("  %-9s %s"):format(suite, suites.DESCRIPTIONS[suite])) end
-  print(bold("profiles"))
-  print(("  %-9s %s"):format("quick", "every suite but cross (the default)"))
+  print(bold("without arguments"))
+  print("  the tests the working tree's changes reach (--why says which and why)")
+  print(bold("profiles (only when asked for)"))
+  print(("  %-9s %s"):format("quick", "every suite but cross"))
   print(("  %-9s %s"):format("all", "every suite"))
   print(bold("items"))
   print("  std:<module,...> and cross:<module,...> run only those @std modules")
@@ -61,7 +68,7 @@ local function die(message)
   os.exit(2)
 end
 
--- Paths changed since `ref`: new files count where new code appears (tests and @std modules).
+-- Paths changed since `ref`: new files count where new code appears (tests and sources).
 local function changed_paths(ref)
   local seen, list_ = {}, {}
   local function collect(cmd)
@@ -74,7 +81,7 @@ local function changed_paths(ref)
     end
   end
   collect({ "git", "diff", "--name-only", ref, "--" })
-  collect({ "git", "ls-files", "--others", "--exclude-standard", "--", "tests", "src/std" })
+  collect({ "git", "ls-files", "--others", "--exclude-standard", "--", "tests", "src" })
   table.sort(list_)
   return list_
 end
@@ -106,19 +113,84 @@ local SCRIPTS = {
   cross = { "tests/std/binaries.sh", vars = { LUNA_TEST_TARGETS = "linux/arm64 linux/rv64" } },
 }
 
+-- The test files `luna test` finds under a directory, as it finds them (src/cmd/test/discover.lua):
+-- test_*.lua and *_test.lua, recursively, skipping hidden names and the directories that are
+-- projects of their own.
+local function test_files(dir)
+  local found = {}
+  local function walk(path)
+    local names = fs.list(root .. "/" .. path)
+    for _, name in ipairs(names or {}) do
+      if name:sub(1, 1) ~= "." then
+        local child = path .. "/" .. name
+        local info = fs.stat(root .. "/" .. child)
+        if info and info.type == "dir" then
+          if not fs.is_file(root .. "/" .. child .. "/Luna.toml") then walk(child) end
+        elseif info and info.type == "file" and (name:match("^test_.*%.lua$") or name:match("_test%.lua$")) then
+          found[#found + 1] = child
+        end
+      end
+    end
+  end
+  walk(dir)
+  return found
+end
+
+local function all_items()
+  return suites.items({
+    tests = test_files,
+    exists = function(path) return fs.is_file(root .. "/" .. path) end,
+  })
+end
+
+local store = root .. "/build/tests/reach"
+local run_dir = root .. "/build/tests/reach-run"
+
+-- The fresh maps: what each item reached when it last ran, if the item is still the one that ran.
+local function load_maps(items)
+  local maps, missing, stale = {}, 0, 0
+  for _, item in ipairs(items) do
+    local map = reach.load(store, suites.key(item.id))
+    if not map then
+      missing = missing + 1
+    elseif map.sha ~= reach.sha(root .. "/" .. item.id) then
+      stale = stale + 1
+    else
+      maps[item.id] = map.paths
+    end
+  end
+  return maps, missing, stale
+end
+
+-- The luna that ran a test, as the build cache tells two apart: its size and mtime.
+local function luna_id(luna)
+  local info = fs.stat(luna)
+  return info and ("%d-%d"):format(info.size, math.floor(info.mtime)) or "unknown"
+end
+
+-- Runs under `nice` (the machine stays usable) when there is one.
+local function spawn(cmd, opts)
+  local niced = { "nice", "-n", "10" }
+  for _, word in ipairs(cmd) do niced[#niced + 1] = word end
+  return process.spawn(niced, opts) or assert(process.spawn(cmd, opts))
+end
+
 -- Runs a suite; its output goes to the log (and to the screen with -v). -> status
 local function run_suite(entry, verbose, luna)
   local spec = SCRIPTS[entry.suite]
   local log = assert(fs.open(logs .. "/" .. entry.suite .. ".log", "w"))
   local status = 0
-  local scripts = {}
-  for _, script in ipairs(spec) do scripts[#scripts + 1] = script end
-  for _, script in ipairs(scripts) do
+  local record = run_dir .. "/" .. entry.suite
+  assert(fs.remove(record, { recursive = true }))
+  assert(fs.mkdir(record, { parents = true }))
+  for _, script in ipairs(spec) do
     local cmd = { "sh", script }
-    for _, item in ipairs(entry.items) do cmd[#cmd + 1] = item end
+    for _, item in ipairs(entry.files or entry.items) do cmd[#cmd + 1] = item end
     local vars = { LUNA = luna }
+    vars.LUNA_REACH = record
+    vars.LUNA_TEST_JOBS = tostring(math.max(1, env.cpus() - 1))
     for name, value in pairs(spec.vars or {}) do vars[name] = value end
-    local child = assert(process.spawn(cmd, { cwd = root, env = vars, stdout = "pipe", stderr = "stdout" }))
+    local child = assert(spawn(cmd, { cwd = root, env = vars, stdout = "pipe", stderr = "stdout" }))
     for line in child:lines() do
       log:write(line, "\n")
       if verbose then io.stdout:write(line, "\n") end
@@ -133,9 +205,133 @@ local function run_suite(entry, verbose, luna)
   return status
 end
 
+-- What a finished suite says about the items it ran: their maps are kept when it passed (what a
+-- failed run reached proves nothing), and dropped when it failed, so they run again.
+local function record_maps(entry, status, luna)
+  local record = run_dir .. "/" .. entry.suite
+  local real = assert(fs.realpath(root))
+  local id = luna_id(luna)
+  local function exists(path) return fs.is_file(root .. "/" .. path) end
+  for _, item in ipairs(entry.record) do
+    local key = suites.key(item)
+    local lines = status == 0 and reach.collect(record, key) or {}
+    if #lines == 0 then
+      reach.drop(store, key)
+    else
+      reach.save(store, key, {
+        sha = reach.sha(root .. "/" .. item) or "",
+        luna = id,
+        paths = reach.resolve(lines, real, exists),
+      })
+    end
+  end
+  fs.remove(record, { recursive = true })
+end
+
+local function is_suite_token(text)
+  local suite = text:match("^([^:]*)")
+  if text == "quick" or text == "all" then return true end
+  for _, name in ipairs(suites.ALL) do
+    if name == suite then return true end
+  end
+  return false
+end
+
+-- The plan: per suite, what to run (the `files` of items, or the whole suite) and which items'
+-- maps it records afterwards. `explicit` is the selection given on the command line, `chosen`
+-- the items the changes reach.
+local function build_plan(explicit, chosen, items)
+  local by_suite = {}
+  local function entry(suite)
+    if not by_suite[suite] then by_suite[suite] = { suite = suite, ids = {} } end
+    return by_suite[suite]
+  end
+  for _, e in ipairs(explicit:plan()) do
+    local this = entry(e.suite)
+    if e.suite == "cross" then
+      this.modules = e.items
+      this.whole = #e.items == 0
+    elseif #e.items == 0 then
+      this.whole = true
+    else
+      for _, item in ipairs(items) do
+        if item.suite == e.suite and suites.module(item.id) then
+          for _, module in ipairs(e.items) do
+            if suites.module(item.id) == module then this.ids[item.id] = true end
+          end
+        end
+      end
+      this.modules = e.items
+    end
+  end
+  for _, e in ipairs(chosen) do
+    local this = entry(e.suite)
+    for _, id in ipairs(e.files) do this.ids[id] = true end
+  end
+  local plan = {}
+  for _, suite in ipairs(suites.ALL) do
+    local this = by_suite[suite]
+    if this then
+      local ids = {}
+      for id in pairs(this.ids) do ids[#ids + 1] = id end
+      table.sort(ids)
+      local out = { suite = suite, items = {}, record = {} }
+      if this.whole then
+        for _, item in ipairs(items) do
+          if item.suite == suite then out.record[#out.record + 1] = item.id end
+        end
+      elseif suite == "cross" then
+        out.items = this.modules or {}
+      else
+        out.files = ids
+        out.record = ids
+        -- a module that has no test file of its own enumerated: let the script say so
+        for _, module in ipairs(this.modules or {}) do
+          local known = false
+          for _, id in ipairs(ids) do known = known or suites.module(id) == module end
+          if not known then out.files[#out.files + 1] = module end
+        end
+      end
+      plan[#plan + 1] = out
+    end
+  end
+  return plan
+end
+
+local function label_of(entry)
+  if entry.files then
+    return ("%s (%d item%s)"):format(entry.suite, #entry.files, #entry.files == 1 and "" or "s")
+  end
+  return suites.label(entry)
+end
+
+local function print_why(result, paths, ref, counts)
+  print(bold(("%d path(s) changed since %s"):format(#paths, ref)))
+  for _, path in ipairs(paths) do print("  " .. path) end
+  if #result.items == 0 then
+    print(bold("they reach no test"))
+  else
+    print(bold(("the %d test(s) they reach"):format(#result.items)))
+    for _, item in ipairs(result.items) do
+      local shown = {}
+      for i = 1, math.min(#item.why, 2) do shown[i] = item.why[i] end
+      local more = #item.why > 2 and (" +" .. (#item.why - 2) .. " more") or ""
+      print(("  %-8s %s  %s"):format(item.suite, item.id, dim("<- " .. table.concat(shown, ", ") .. more)))
+    end
+  end
+  for _, miss in ipairs(result.unreached) do
+    print(yellow("  no test reaches " .. miss.path) .. " (" .. miss.note .. ")")
+  end
+  if counts.missing + counts.stale > 0 then
+    print(dim(("%d item(s) have no current map (%d never ran, %d changed since): the suite rules choose for them")
+      :format(
+        counts.missing + counts.stale, counts.missing, counts.stale)))
+  end
+end
+
 local function main(argv)
   local selection = suites.selection()
-  local verbose, dry, use_changed, ref = false, false, false, "HEAD"
+  local verbose, dry, use_changed, ref, why, asked = false, false, false, "HEAD", false, false
   local i = 1
   while i <= #argv do
     local a = argv[i]
@@ -149,49 +345,62 @@ local function main(argv)
       verbose = true
     elseif a == "-n" then
       dry = true
+    elseif a == "--why" then
+      why = true
     elseif a == "--changed" then
       use_changed = true
       local nxt = argv[i + 1]
-      if nxt and nxt:sub(1, 1) ~= "-" then
-        -- a suite name is not a ref
-        local suite = nxt:match("^([^:]*)")
-        local is_suite = nxt == "quick" or nxt == "all"
-        for _, name in ipairs(suites.ALL) do is_suite = is_suite or name == suite end
-        if not is_suite then
-          ref = nxt
-          i = i + 1
-        end
+      if nxt and nxt:sub(1, 1) ~= "-" and not is_suite_token(nxt) then
+        ref = nxt
+        i = i + 1
       end
     elseif a:sub(1, 1) == "-" then
       die("unknown option " .. a)
     else
       local ok, problem = selection:add(a)
       if not ok then die(problem) end
+      asked = true
     end
     i = i + 1
   end
+  -- Without a selection, the changes decide.
+  if not asked then use_changed = true end
+
+  local items = all_items()
+  local chosen, unreached = {}, {}
   if use_changed then
     local paths = changed_paths(ref)
-    if #paths == 0 then
+    if #paths == 0 and not asked then
       print("no changes since " .. ref .. ": nothing to test")
       return 0
     end
-    for _, path in ipairs(paths) do
-      for _, token in ipairs(suites.affected(path)) do assert(selection:add(token)) end
-    end
-  end
-  local plan = selection:plan()
-  if #plan == 0 then
-    if use_changed then
-      print("the changes affect no suite: nothing to test")
+    local maps, missing, stale = load_maps(items)
+    local result = suites.select({
+      changed = paths,
+      items = items,
+      maps = maps,
+      text = function(id) return fs.read(root .. "/" .. id) end,
+    })
+    if why then
+      print_why(result, paths, ref, { missing = missing, stale = stale })
       return 0
     end
-    assert(selection:add("quick"))
-    plan = selection:plan()
+    chosen, unreached = suites.plan(result), result.unreached
+    for _, miss in ipairs(unreached) do
+      print(yellow("no test reaches " .. miss.path) .. dim(" (" .. miss.note .. ")"))
+    end
+  elseif why then
+    die("--why explains what changes reach: use it without a selection, or with --changed")
+  end
+
+  local plan = build_plan(selection, chosen, items)
+  if #plan == 0 then
+    print("the changes reach no test: nothing to test")
+    return 0
   end
 
   if dry then
-    for _, entry in ipairs(plan) do print(suites.label(entry)) end
+    for _, entry in ipairs(plan) do print(label_of(entry)) end
     return 0
   end
 
@@ -200,10 +409,11 @@ local function main(argv)
   local summary, failed = {}, 0
   local start_all = time.monotonic()
   for _, entry in ipairs(plan) do
-    local label = entry.suite .. (#entry.items > 0 and " (" .. table.concat(entry.items, ",") .. ")" or "")
+    local label = label_of(entry)
     print(yellow("✿ " .. label) .. " " .. dim(suites.DESCRIPTIONS[entry.suite]))
     local start = time.monotonic()
     local status = run_suite(entry, verbose, luna)
+    if entry.suite ~= "cross" then record_maps(entry, status, luna) end
     local elapsed = duration(time.monotonic() - start)
     if status == 0 then
       print(green("✔ " .. label) .. " in " .. elapsed)

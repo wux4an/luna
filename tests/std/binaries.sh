@@ -7,8 +7,9 @@
 # fails on any ✗ line or when no ✓ line was printed. A file whose first
 # line is `-- binaries.sh: skip (<reason>)` only runs under `luna run`.
 #
-# Usage: sh tests/std/binaries.sh [module...]   (tests/run.lua runs it)
+# Usage: sh tests/std/binaries.sh [module | tests/std/<file>_test.lua]...   (tests/run.lua runs it)
 #   module               only tests/std/<module>_test.lua and <module>_*_test.lua
+#   file                 only that test file
 #   LUNA=<path>          test another luna
 #   LUNA_TEST_TARGETS    the targets (default: linux/amd64 and every cross
 #                        target whose bundle and qemu are installed)
@@ -17,6 +18,7 @@
 set -u
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 luna="${LUNA:-$root/luna}"
+. "$root/tests/lib/env.sh"
 cache="${LUNA_TEST_CACHE:-$root/build/tests/cache}"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
@@ -58,7 +60,10 @@ if [ $# -eq 0 ]; then
     files="$(ls tests/std/*_test.lua)"
 else
     for module in "$@"; do
-        found="$(ls tests/std/"$module"_test.lua tests/std/"$module"_*_test.lua 2>/dev/null)"
+        case "$module" in
+            tests/std/*_test.lua) found="$(ls "$module" 2>/dev/null)" ;;
+            *) found="$(ls tests/std/"$module"_test.lua tests/std/"$module"_*_test.lua 2>/dev/null)" ;;
+        esac
         [ -n "$found" ] || { echo "binaries.sh: no tests for @std.$module"; exit 2; }
         files="$files $found"
     done

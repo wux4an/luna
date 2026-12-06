@@ -9,8 +9,11 @@ luna="${LUNA:-$root/luna}"
 cache="$(mktemp -d)"
 trap 'rm -rf "$cache"' EXIT
 cd "$root"
+. "$root/tests/lib/env.sh"
+targets="$(tests_in tests/fmt)"
+[ -n "$targets" ] || { echo "no fmt test asked for"; exit 0; }
 
-if env -i LUNA="$luna" LUNA_CACHE_DIR="$cache" "$luna" test --timeout 180 tests/fmt; then
+if env -i LUNA="$luna" LUNA_CACHE_DIR="$cache" "$luna" test --timeout 180 $targets; then
     echo; echo "all fmt tests passed"
 else
     echo; echo "fmt test(s) failed"; exit 1

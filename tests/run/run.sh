@@ -5,6 +5,7 @@ set -u
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 cache="${LUNA_TEST_CACHE:-$root/build/tests/cache}" # shared by the tests (tests/README.md)
 luna="${LUNA:-$root/luna}"
+. "$root/tests/lib/env.sh"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 cd "$root"

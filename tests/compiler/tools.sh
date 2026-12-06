@@ -5,6 +5,7 @@
 set -u
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 luna="${LUNA:-$root/luna}"
+. "$root/tests/lib/env.sh"
 src="$root/tests/compiler/src"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT

@@ -7,8 +7,11 @@ set -u
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 luna="${LUNA:-$root/luna}"
 cd "$root"
+. "$root/tests/lib/env.sh"
+targets="$(tests_in tests/watch)"
+[ -n "$targets" ] || { echo "no watch test asked for"; exit 0; }
 
-if env -i LUNA="$luna" "$luna" test tests/watch; then
+if env -i LUNA="$luna" "$luna" test $targets; then
     echo; echo "all watch tests passed"
 else
     echo; echo "watch test(s) failed"; exit 1

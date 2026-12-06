@@ -4,6 +4,7 @@
 set -u
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 luna="${LUNA:-$root/luna}"
+. "$root/tests/lib/env.sh"
 cd "$root"
 # A copy outside the repository: its root is a project, and `luna test` in a
 # fixture directory would run the repository's tests.
