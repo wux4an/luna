@@ -77,8 +77,8 @@ echo "$got" | grep -q " U puts$\| U printf$" && pass "nm -u: lists the undefined
     || fail "nm -u: lists the undefined symbols" "$got"
 
 got="$(run "$luna" readelf -h "$out/hello_syms" 2>&1)"
-arch="$("$luna" version --verbose 2>/dev/null | sed -n 's/^target: *\([^-]*\)-.*/\1/p')"
-case "$arch" in aarch64) machine="AArch64" ;; riscv64) machine="RISC-V" ;; *) machine="Advanced Micro Devices X86-64" ;; esac
+host_arch="$("$luna" version --verbose 2>/dev/null | sed -n 's/^target: *\([^-]*\)-.*/\1/p')"
+case "$host_arch" in aarch64) machine="AArch64" ;; riscv64) machine="RISC-V" ;; *) machine="Advanced Micro Devices X86-64" ;; esac
 echo "$got" | grep -q "$machine" && echo "$got" | grep -q "EXEC\|DYN" \
     && pass "readelf -h: reads the ELF header" || fail "readelf -h: reads the ELF header" "$got"
 
@@ -160,7 +160,7 @@ for bundle in "$root"/lib/luna/targets/*; do
 done
 
 # (compiler-rt has no safe-stack runtime for riscv64)
-if [ "$arch" = riscv64 ]; then echo "skip  safe-stack: no runtime for riscv64"
+if [ "$host_arch" = riscv64 ]; then echo "skip  safe-stack: no runtime for riscv64"
 elif log="$(run "$luna" cc -fsanitize=safe-stack "$src/hello.c" -o "$out/safestack" 2>&1)"; then
     got="$(run "$out/safestack" 2>&1)"
     [ "$got" = "hello from C" ] && pass "safe-stack: links and runs" || fail "safe-stack: links and runs" "$got"

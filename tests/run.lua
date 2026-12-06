@@ -114,8 +114,14 @@ end
 -- How a suite runs: the scripts (suites.RUNNERS) and the environment its driver adds.
 local SCRIPTS = {}
 for suite, scripts in pairs(suites.RUNNERS) do SCRIPTS[suite] = { unpack(scripts) } end
-SCRIPTS.std.vars = { LUNA_TEST_TARGETS = "linux/amd64" }
-SCRIPTS.cross.vars = { LUNA_TEST_TARGETS = "linux/arm64 linux/rv64" }
+-- (the binaries of the machine's own architecture run in `std`, the others, under qemu, in `cross`)
+local host_target = "linux/" .. env.arch
+local others = {}
+for _, target in ipairs({ "linux/amd64", "linux/arm64", "linux/rv64" }) do
+  if target ~= host_target then others[#others + 1] = target end
+end
+SCRIPTS.std.vars = { LUNA_TEST_TARGETS = host_target }
+SCRIPTS.cross.vars = { LUNA_TEST_TARGETS = table.concat(others, " ") }
 
 -- The test files `luna test` finds under a directory, as it finds them (src/cmd/test/discover.lua):
 -- test_*.lua and *_test.lua, recursively, skipping hidden names and the directories that are
