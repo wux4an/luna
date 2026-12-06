@@ -10,6 +10,7 @@ Each guide answers one question. Find the goal you have, and read its guide. The
 ## Tooling
 
 - [Try code in the REPL](repl.md): type Lua and see its results, and run code without a file.
+- [Use luna inside LÖVE, Cuberite and other engines](bridge.md): reach `@std` from the Lua of an engine, with `luna bridge`.
 - [Restart on every save](watch.md): run a script or the tests again when a file changes.
 - [Organize and filter tests](tests.md): name the files, group the tests and run some of them.
 - [Benchmark code](bench.md): measure how long a function takes.

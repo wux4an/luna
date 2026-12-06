@@ -51,12 +51,13 @@ in `tasks/`, then TDD.
       parts), cycles shown, what each module adds to a binary's size,
       and the graph as DOT for other tools, but drawn by luna itself
       too (a page of luna doc's site, an SVG), not left to Graphviz.
-   3. **Symbiosis** (tasks/symbiosis.md): luna beside engines that
+   3. ✅ **Symbiosis** (internals/specs/luna-bridge.md, tasks/bridge/, proposal tasks/symbiosis.md; guide
+      docs/guides/bridge.md): luna beside engines that
       embed their own Lua (LÖVE, Cuberite, Neovim), reached from a
       plain `require("luna")` SDK in core Lua over named pipes:
       `luna bridge init|serve|add|bundle`, `@std.bridge` for luna-side
       code to call the engine, and `@std.sandbox` (Lua running Lua with
-      limits, shared with the REPL). After `luna task` and `luna add`.
+      limits, shared with the REPL). After `luna task` and `luna add`. Done; reviews of B8 pending.
    4. **Output polish**: `luna build`'s report and other outputs that are ugly or confusing, reviewed command by
       command (the user's note).
 

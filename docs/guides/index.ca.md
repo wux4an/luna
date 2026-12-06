@@ -18,6 +18,7 @@ Cada guia respon a una pregunta. Troba l'objectiu que tens i llegeix la seva gui
 - [Configura un projecte](config.md): defineix l'entrada, la sortida, els objectius i les proves a `Luna.toml`.
 - [Executa les tasques d'un projecte](project-tasks.md): posa nom als treballs a `Luna.toml` i executa'ls amb `luna task`.
 - [Fer servir biblioteques d'altres](dependencies.md): afegeix biblioteques git amb `luna add` i mantén-los fidels amb `luna tidy`.
+- [Fer servir luna dins de LÖVE, Cuberite i altres motors](bridge.md): arriba a `@std` des del Lua d'un motor, amb `luna bridge`.
 
 ## Compilació
 

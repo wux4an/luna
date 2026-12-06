@@ -65,6 +65,7 @@ in [`tasks/roadmap.md`](tasks/roadmap.md).
 | `luna repl` on a pipe (entries line by line, results as the terminal shows them, session locals, `_`, tasks waited, errors with their code; exit 0, or 1 when the last entry failed) | ✅ done |
 | `luna repl` on a terminal: its own line editor on `@std.tty` (colours as you type, brackets, several lines, Emacs keys, history by prefix and Ctrl-R, bracketed paste, resize, tasks run while typing, Ctrl-C stops an entry), history file (`$XDG_STATE_HOME/luna/history`) | ✅ done |
 | The REPL's completion (Tab: names, fields, `require` strings; a menu with kind and summary; signature hints; from luna doc's model, built in a child process), its commands (`:help :doc :load :reload :reset :clear :quit`), projects (`luna run`'s modules, deps mirror, `build.lua`), the plaque welcome with the moon's phase and the goodbye, `luna repl -q`, a second Ctrl-C that ends a call stuck in C (`@std.signal`'s `escalate`); docs/guides/repl.md | ✅ done |
+| Symbiosis: `luna bridge init`/`serve [--dev] [--detach]`/`add`/`bundle`, the SDK (`luna/init.lua`, core Lua over named pipes), `@std.bridge` (luna-side code calls the engine), bridge packages (`luna bridge add`, `luna.use`; LÖVE's and Cuberite's live in their own repositories), `fs.mkfifo`/`fs.fifo`; guide docs/guides/bridge.md (internals/specs/luna-bridge.md, tasks/bridge/) | ✅ done |
 | Rounds 5 (GUI) and 6 (proposals) of the standard library (tasks/std-maps.md) | ❌ beta (tasks/roadmap.md) |
 | Windows / macOS / Wasm targets | ❌ planned |
 | CI | ❌ intentionally none before a stable V1 |
@@ -144,6 +145,8 @@ src/cmd/                the command line, and nothing about it elsewhere (intern
                         the top-level locals rewrite, block depth, bracket match), show (results, errors in luna's style),
                         editor (the line editor: `Editor` is text and screen with no I/O, `editor.read` the loop on @std.tty),
                         history (the history file)
+  bridge/               luna bridge: bridge (the cli.command group), scaffold (`init`), serve (the host's command, `add`), bundle (the scan and the build),
+                        sdk/init.lua (the SDK `init` writes: core Lua, its wire copy in step with src/std/bridge/internal/wire.lua)
   llms/                 `luna --llms` (a flag too): the primer for AI agents (English text + the generated @std module list)
   fmt/                  luna fmt: style (the default, [fmt], .editorconfig), format (drives LuaLS), requires
   doc/                  luna doc: model (LuaLS's raw model, src/luals/doc.lua), comments, markdown, terminal, export,
@@ -165,6 +168,7 @@ src/luals/              luna's files for LuaLS, installed in its luna/: plugin.l
                         diagnostics/<name>.lua, format.lua (luna fmt), doc.lua (luna doc's export script)
 src/std/build/build.lua @std.build, only in build.lua (its functions call luna.cmd.build.child; for the editor it
                         is installed as library/@luna/build.lua, given to the build script alone by the plugin)
+src/std/bridge/        @std.bridge: bridge.lua (the public part: `engine`, `client`, `main`) and internal/{wire,host,server}.lua (the protocol, the host, a client's server in its box)
 src/std/<name>/         one @std module: <name>.lua (code, or ---@meta stub if native),
                         native.c (luaopen_std_<name>, or luaopen_std_<name>_native for the
                         core of a mixed module), deps/<lib>/ (fetched: scripts/deps.lock),
@@ -208,6 +212,7 @@ tests/lint/             error codes of luna run (errors_test), luna lint (lint_t
                         fix/<code>.lua and its .fixed.lua (luna lint --fix)
 tests/fmt/              luna fmt (fmt_test), and the repository in luna's style (repo_test)
 tests/lsp/              luna lsp, driven by an LSP client of its own (lib/client.lua, deadlines on every read)
+tests/bridge/           luna bridge: wire and scan units, and end to end with a plain Lua 5.1 compiled from deps/lua-5.1.5 as the engine (run.sh; a fixture bridge package from the local git host)
 tests/doc/              luna doc: model, terminal, export, site, search, doctests (fixtures/doctests), lints, --serve
 tests/project/          run.sh: unit/config_test.lua, init.sh (luna init), build.sh (project build/run)
 deps/                   Lua 5.1.5 and argparse, fetched (scripts/deps.lock) — do not modify
@@ -453,6 +458,7 @@ the old code.
 | `luna test [paths…] [--filter p] [-j N] [--timeout S] [--watch [--clear]] [--update-snapshots] [--bench]` | Discover and run `@std.test` files, one process per file; `--watch` re-runs the affected ones; `--bench` runs the benchmarks (done) |
 | `luna doc [name] [-o dir] [--format md\|json] [--check\|--fix] [--annotate] [--coverage] [--serve [--port N]] [--private]` | Docs from LuaLS annotations: the project's site, one name in the terminal, `@std`'s modules (terminal only); examples are doctests (done) |
 | `luna repl [-q] [--timeout s]`, `luna` (on a terminal) | The REPL (`:help :doc :load :reload :reset :clear :quit`, Tab completion, a project's modules): on a terminal its line editor, on a pipe entries line by line without colours or editing (exit 0, or 1 when the last entry failed); `luna repl` and a bare `luna` on a terminal skip the command line's modules (about 20 ms to the prompt) (internals/specs/luna-repl.md) |
+| `luna bridge init [dir]`, `serve [--dev] [--detach]`, `add <libs>…`, `bundle [-t os/arch]…` | Symbiosis: luna runs beside an engine that embeds Lua (LÖVE, Cuberite…: their packages are `github.com/wux4an/love_bridge` and `cuberite_bridge`); its scripts `require("luna")` an SDK and reach `@std` through the host (done; docs/guides/bridge.md) |
 | `luna --tour` | Serves luna's own documentation (guides + `@std`'s reference) from `lib/luna/docs/` on localhost (done) |
 | `luna fmt [paths…] [--check]`, `luna fmt -` | Format Lua in luna's style, `[fmt]` over it (done) |
 | `luna lint [paths…] [-W/-A/-D x]… [--format pretty\|short\|json] [--list] [--fix]` | Lint Lua sources: LuaLS's checks and luna's own, Clippy's groups (done) |
@@ -559,6 +565,10 @@ build report are done (internals/specs/build-project.md).
   the runtime's state factory (as an `async.thread`'s), with its own allocator (memory limit), a count
   hook (instructions, time, interrupt) and values copied through `src/std/async/copy.h`; what runs
   inside is `internal/boot.lua`, sent to the state as bytecode.
+- Bridge (spec: internals/specs/luna-bridge.md): `@std.bridge`, Lua only: the wire (`internal/wire.lua`), the host
+  (`internal/host.lua`), a client's server (`internal/server.lua`, run as the main chunk of the client's box) and
+  `bridge.engine.<name>(…)` for luna-side code to call the engine. `@std.fs` gained `fs.mkfifo` and `fs.fifo`
+  (non-blocking read-write FIFOs, the transport).
 - Rounds 1–4 are done (their maps in `tasks/archive/std-maps/`); rounds 5
   (GUI) and 6 (proposals) are for the beta (tasks/std-maps.md,
   tasks/roadmap.md).
@@ -1208,6 +1218,20 @@ build report are done (internals/specs/build-project.md).
   writable to remove it. A dependency's `build.lua` (C modules included) runs
   through `script.run`'s `dependency` option (prompts name it; the root's `[build] allow` grants it nothing).
   Never write `.luna/deps` through a link; `luna add`, `tidy` and any fetch rewrite it from the lock.
+- Symbiosis (internals/specs/luna-bridge.md): the SDK (`src/cmd/bridge/sdk/init.lua`) holds a copy of
+  `src/std/bridge/internal/wire.lua`'s encoder and decoder (core Lua, no `require`): change them together;
+  `tests/bridge/wire_test.lua` checks they agree. The SDK never `load`s what luna sends and uses no bit operators,
+  `goto` or `//` (Lua 5.1 to 5.4, LuaJIT).
+- `sandbox.new{internal = {...}}` lists the internal parts a box may require (every `.internal.` module is refused
+  otherwise): a client's box gets `@std.bridge.internal.server` that way. A bundled binary is built from @std alone,
+  so the bridge's wire, host and server live in `src/std/bridge/`, not in `src/cmd/bridge/`.
+- The bridge's tests use a stand-in engine: plain Lua 5.1 compiled by the test from `deps/lua-5.1.5` with `luna cc`
+  (core Lua only, no luna inside); luna names no engine and has no adapters. A bridge package's engine side is `<module>/engine.lua`, loaded by `luna.use`; the real engines are tested in each package's own repository.
+  `LUNA_BRIDGE_GRACE` (seconds, default 10) is how long a host waits after its last client: the tests use 1.
+  Never `pkill -f` the hosts they leave: find them with `ps -eo pid,args | grep "[b]ridge serve"`.
+- A bridge host's directory is `<runtime dir>/luna-bridge-<hash of the root>` (0700, a `token` 0600, a `connect` FIFO,
+  `c<id>.req`/`.res`/`.ready` per client); the hash is two 32-bit polynomial hashes in doubles, the same in the SDK
+  and the host. A client that dies without `bye` stays counted until the host ends (Linux only: liveness is `/proc`).
 - `luna fmt` and `luna lint` without paths work on the project only:
   they need a `Luna.toml` here or above, and outside one they fail at
   once with E0904 and E0612, before LuaLS starts (`luna lint --list` and
@@ -1284,3 +1308,9 @@ build report are done (internals/specs/build-project.md).
 - A test that runs `luna` with `env -i` must pass `LUNA_CACHE_DIR` as a real path in that same command (a
   shell variable that was set by an earlier command is empty): without a cache `build.lua` does not run in a
   debug `luna repl`/`run`, and the project tests fail with "module not found".
+- `luna bridge` (internals/specs/luna-bridge.md, decisions 12 to 18): a host is alive by pid **and start time**
+  (`/proc/<pid>/stat` field 22), never by pid alone; its directory is built complete and renamed into place.
+  The SDK opens the pipes `r+b` (a write must never meet a closed pipe: SIGPIPE kills the engine) and polls
+  with `sleep`, never a busy loop. Control values are `{__luna = tag}` tables and data with a `__luna` key is
+  wrapped. @std code loaded by a box runs with the real globals: anything that must run in the box (`luna.run`'s
+  chunk) is compiled with the box's own `loadstring`, which the host passes in.

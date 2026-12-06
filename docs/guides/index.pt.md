@@ -18,6 +18,7 @@ Cada guia responde a uma pergunta. Encontre o objetivo que você tem e leia o gu
 - [Configurar um projeto](config.md): defina a entrada, a saída, os alvos e os testes no `Luna.toml`.
 - [Executar as tarefas de um projeto](project-tasks.md): dê nome aos trabalhos no `Luna.toml` e execute-os com `luna task`.
 - [Usar bibliotecas de outros](dependencies.md): adicione bibliotecas git com `luna add` e mantenha-os fiéis com `luna tidy`.
+- [Usar o luna dentro do LÖVE, Cuberite e outros motores](bridge.md): acesse o `@std` a partir do Lua de um motor, com `luna bridge`.
 
 ## Compilação
 
