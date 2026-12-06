@@ -85,8 +85,17 @@ jobs:
             lib/luna/targets
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-      - name: Pack luna's tree
-        run: tar -czf luna-linux-amd64.tar.gz luna lib
+      # The @std tests as binaries for every target, built here once and run
+      # by the test matrix on the target's own machine.
+      - name: Build the @std test binaries (every target)
+        run: LUNA_BINARIES_BUILD="$PWD/std-binaries" sh tests/std/binaries.sh
+
+      - name: Pack luna's tree and the test data
+        run: |
+          tar -czf luna-linux-amd64.tar.gz luna lib
+          tar -czf std-binaries.tar.gz std-binaries
+          # What tests/std reads from the tree besides luna (fetched by xmake).
+          tar -czf std-data.tar.gz $(ls -d build/testdata build/unicode build/cldr 2>/dev/null)
 
       - name: Upload luna
         uses: actions/upload-artifact@v4
@@ -96,9 +105,85 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Tests (quick and cross)
-        run: ./luna run tests/run.lua quick cross
+      - name: Upload the @std test binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: std-binaries
+          path: |
+            std-binaries.tar.gz
+            std-data.tar.gz
+          if-no-files-found: error
+          retention-days: 3
+
+      # cross (the @std binaries of other targets) is the matrix below.
+      - name: Tests (quick)
+        run: ./luna run tests/run.lua quick
 
       - name: Bootstrap (gen 2 == gen 3)
         if: ${{ !cancelled() }}
         run: xmake bootstrap
+
+  # The @std binaries run natively where the target's machine exists.
+  std-binaries:
+    needs: linux-amd64
+    name: std ${{ matrix.target }} on ${{ matrix.runner }}
+    # Entries with `enabled: false` wait for their target (macOS and Windows
+    # are phase 3b of internals/specs/release-pipeline.md): phase 3b flips the
+    # flag, nothing else changes.
+    if: ${{ matrix.enabled }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux/amd64, runner: ubuntu-latest, enabled: true, experimental: false }
+          - { target: linux/arm64, runner: ubuntu-24.04-arm, enabled: true, experimental: false }
+          # No riscv64 runners: qemu-user on the amd64 one.
+          - { target: linux/rv64, runner: ubuntu-latest, enabled: true, experimental: false }
+          - { target: macos/arm64, runner: macos-latest, enabled: false, experimental: false }
+          - { target: macos/amd64, runner: macos-13, enabled: false, experimental: false }
+          - { target: windows/amd64, runner: windows-latest, enabled: false, experimental: false }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: luna-linux-amd64
+      - uses: actions/download-artifact@v4
+        with:
+          name: std-binaries
+
+      - name: Unpack
+        run: |
+          tar -xzf luna-linux-amd64.tar.gz
+          tar -xzf std-binaries.tar.gz
+          tar -xzf std-data.tar.gz
+
+      - name: Install qemu-user (rv64 binaries, and luna itself on arm64)
+        if: ${{ runner.os == 'Linux' }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-user
+
+      # The binaries of a target start luna (tests of processes, the compiler):
+      # the one luna of phase 1 is amd64, so an arm64 machine runs it under
+      # qemu-x86_64 through a wrapper. Phase 3 gives it an arm64 luna.
+      - name: Choose luna
+        run: |
+          if [ "$(uname -m)" = x86_64 ] || [ "${{ runner.os }}" != Linux ]; then
+            echo "LUNA=$PWD/luna" >> "$GITHUB_ENV"
+          else
+            printf '#!/bin/sh\nexec %s %s "$@"\n' "$(command -v qemu-x86_64)" "$PWD/luna" > "$PWD/luna-wrapper"
+            chmod +x luna-wrapper
+            echo "LUNA=$PWD/luna-wrapper" >> "$GITHUB_ENV"
+          fi
+
+      - name: Run the binaries
+        run: |
+          target='${{ matrix.target }}'
+          LUNA_TEST_TARGETS="$target" LUNA_BINARIES_RUN="$PWD/std-binaries" sh tests/std/binaries.sh

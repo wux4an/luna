@@ -13,6 +13,9 @@
 #   LUNA=<path>          test another luna
 #   LUNA_TEST_TARGETS    the targets (default: linux/amd64 and every cross
 #                        target whose bundle and qemu are installed)
+#   LUNA_BINARIES_BUILD=<dir>  only build the binaries, into <dir>/<name>-<os>-<arch> (no qemu needed)
+#   LUNA_BINARIES_RUN=<dir>    only run the binaries built that way; a target of the host's architecture runs
+#                        natively, any other under qemu (CI builds on one runner and runs on several)
 #   LUNA_TEST_CACHE      the build cache (default build/tests/cache): kept
 #                        between runs, as its keys include luna and the sources
 set -u
@@ -40,7 +43,19 @@ check() {
 
 qemu_arm64="$(command -v qemu-aarch64 || true)"
 qemu_rv64="$(command -v qemu-riscv64 || true)"
+build_only="${LUNA_BINARIES_BUILD:-}"
+run_only="${LUNA_BINARIES_RUN:-}"
+host_arch="$(uname -m)"
+# native <target>: the host runs that target's binaries itself.
+native() {
+    case "$1:$host_arch" in
+        linux/amd64:x86_64 | linux/arm64:aarch64 | linux/arm64:arm64 | linux/rv64:riscv64) return 0 ;;
+    esac
+    return 1
+}
 available() {
+    [ -n "$run_only" ] && native "$1" && return 0
+    [ -n "$build_only" ] && return 0
     case "$1" in
         linux/amd64) return 0 ;;
         linux/arm64) [ -d "$root/lib/luna/targets/aarch64-unknown-linux-musl" ] && [ -n "$qemu_arm64" ] ;;
@@ -85,9 +100,17 @@ run_target() {
         name="$(basename "$file" .lua)"
         label="$name ($target)"
         bin="$out/$name-$tag"
+        [ -n "$build_only" ] && bin="$build_only/$name-$tag"
+        [ -n "$run_only" ] && bin="$run_only/$name-$tag"
         # --no-lint: the tests call @std with wrong values on purpose.
-        if ! log="$(env -i LUNA_CACHE_DIR="$cache" "$luna" build -q --no-lint -t "$target" "$file" -o "$bin" 2>&1)"; then
+        if [ -z "$run_only" ] && ! log="$(env -i LUNA_CACHE_DIR="$cache" "$luna" build -q --no-lint -t "$target" "$file" -o "$bin" 2>&1)"; then
             fail "$label: build" "$log"
+            continue
+        fi
+        [ -n "$build_only" ] && continue
+        if [ -n "$run_only" ] && [ ! -f "$bin" ]; then fail "$label: no binary"; continue; fi
+        if native "$target"; then
+            check "$label" env -i LUNA="$luna" LUNA_TARGET="$target" "$bin"
             continue
         fi
         case "$target" in
