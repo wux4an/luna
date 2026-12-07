@@ -1366,3 +1366,13 @@ build report are done (internals/specs/build-project.md).
   with `sleep`, never a busy loop. Control values are `{__luna = tag}` tables and data with a `__luna` key is
   wrapped. @std code loaded by a box runs with the real globals: anything that must run in the box (`luna.run`'s
   chunk) is compiled with the box's own `loadstring`, which the host passes in.
+- The backend built from packages (`scripts/lib/backend.lua`, `luna task backend`): C++ goes against **libstdc++**'s
+  headers (`-nostdinc++ -isystem`, from `libstdc++-dev`), objects are keyed by the sha256 of their source, and
+  downloads stream over HTTP/1.1 (the client's HTTP/2 connection window is 64 KiB: 400 KB/s, and widening it
+  breaks `http_h2_test`). `luna` takes `build/backend/<triple>.stamp` where it took gen 0's stamp.
+- `luna cc`'s default target is the machine luna runs on (`kDefaultTarget` in `src/backend/driver.cpp`): tests
+  that compile a helper must not assume x86_64; assembly, `readelf` machines and x86 flags follow
+  `luna version --verbose`'s `target`. `tests/run.lua` runs `std` for the machine's own architecture.
+- CI jobs `backend`, `dist`, `quick-arm64`, `quick-rv64`, `std-arm64`: a luna made by `luna task dist` is copied
+  into the tree to be tested there (its `src/` and `lib/` are found by the prefix); under qemu `fmt project` take 20 minutes.
+

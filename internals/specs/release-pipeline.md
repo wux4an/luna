@@ -184,3 +184,19 @@ Status: **draft** (2026-12-06). read.txt point 6 (6.1–6.4). Release names: the
     (no longer `experimental`), `quick-rv64` a reduced selection with the rv64 luna under qemu-user.
 11. **xmake.** The xmake path still makes gen 0 in docker: phase 5 replaces docker in both paths with this module,
     and `luna task parity` keeps comparing them until then.
+
+## Results of phases 2 and 3 (CI run 47715150417, 2026-12-06)
+
+- `backend` (x86_64 from packages, 21 min on 2 cores): 562 835 940 bytes against docker's 535 462 026; the sets
+  of defined symbols differ by templates and inline members (683 only in docker's, 1 916 only in the packages',
+  of 147 078): compiler, tools, run and build suites pass with a luna linked to it, and the bootstrap gives
+  gen 2 == gen 3. The same archive is made on the developer's machine and on the runner (same size).
+- `dist`: luna for arm64 (8 min) and rv64 (11 min) from the amd64 luna. `quick-arm64` (all six groups, native),
+  `std-arm64` and `quick-rv64` pass. The rv64 selection under qemu is `run test tools` (5 min) and `fmt project`
+  (20 min); `compiler`, `build`, `doc` and `std` would take hours emulated.
+- Per-architecture gaps, skipped by name: the safe-stack runtime does not exist for riscv64, and a binary of
+  another architecture than x86_64 keeps brotli's error names (`tests/build/build.sh`, "parts"): the parts of
+  a core are not separated there yet.
+- Blocking phase 3b (Windows, macOS): none from phases 2 and 3. `backend.lua` is Linux and Alpine-only (packages
+  per `arch`, musl triples, `ld -r` of ELF): macOS and Windows need the "from sources" mode of phase 5b; tests that
+  assume Linux (`tests/run.lua`'s targets, helpers compiled with the host luna) now follow `env.arch`, not the OS.
