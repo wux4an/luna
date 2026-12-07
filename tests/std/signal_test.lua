@@ -1,3 +1,4 @@
+-- binaries.sh: skip-on macos,windows (the tests start luna, which has no build for those systems until the host port)
 -- @std.signal (internals/specs/std-signal.md). Signals the process sends itself,
 -- and children (luna running small scripts: $LUNA in a built binary, see
 -- tests/std/binaries.sh) that receive signals from this test.

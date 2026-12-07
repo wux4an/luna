@@ -1,3 +1,4 @@
+-- binaries.sh: skip-on macos,windows (the tests start luna, which has no build for those systems until the host port)
 -- @std.log (internals/specs/std-log.md): exact records with a fixed clock, written
 -- to a temporary file; the environment variables through child programs.
 local env = require("@std.env")
