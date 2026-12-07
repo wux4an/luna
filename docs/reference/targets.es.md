@@ -16,8 +16,13 @@ Luna compila ejecutables estáticos para Linux con la biblioteca C musl. Hoy fun
 | `linux/amd64`, `amd64`, `x86_64`, `x86_64-linux-musl` | `x86_64-unknown-linux-musl` | x86 de 64 bits |
 | `linux/arm64`, `arm64`, `aarch64`, `aarch64-linux-musl` | `aarch64-unknown-linux-musl` | Arm de 64 bits |
 | `linux/rv64`, `rv64`, `riscv64`, `riscv64-linux-musl` | `riscv64-unknown-linux-musl` | RISC-V de 64 bits |
+| `windows/amd64`, `x86_64-windows-gnu` | `x86_64-unknown-windows-gnu` | Windows, x86 de 64 bits (mingw-w64, UCRT) |
+| `macos/arm64`, `aarch64-macos` | `aarch64-apple-darwin` | macOS, Arm de 64 bits |
+| `macos/amd64`, `x86_64-macos` | `x86_64-apple-darwin` | macOS, x86 de 64 bits |
 
 Cada forma nombra el mismo target. La primera forma, `os/arch`, es la que conviene usar. Un nombre de CPU solo, como `arm64`, significa Linux. Los triples `aarch64-linux-musl` y `x86_64-unknown-linux-musl` también se aceptan; cualquier entorno distinto de `musl` se rechaza.
+
+Los programas de Windows y macOS se compilan desde Linux. Aún no todos los módulos de `@std` funcionan allí: un programa que requiere uno que no funciona se rechaza con `E0413`, y `internals/specs/release-pipeline.md` los lista. El binario de Windows es estático sobre la UCRT; el de macOS solo es dinámico sobre libSystem.
 
 ## Targets que luna rechaza
 
@@ -25,7 +30,7 @@ Luna rechaza un target que aún no compila con un código de error. Los códigos
 
 | Escribes | Resultado |
 |---|---|
-| `windows/amd64`, `macos/arm64`, `wasm`, `wasi`, `freebsd` | `E0403`: el sistema operativo aún no está soportado. |
+| `wasm`, `wasi`, `freebsd`, `windows/arm64` | `E0403`: el sistema operativo aún no está soportado. |
 | `linux/arm`, `linux/x86` | `E0403`: el formato del bytecode de Lua es distinto del anfitrión (32 bits). |
 
 Luna escribe bytecode de Lua 5.1, y su tamaño y orden de bytes deben coincidir con los del target. Los tres targets de arriba comparten el formato de 64 bits little-endian del anfitrión, así que el mismo bytecode se ejecuta en todos ellos.

@@ -20,7 +20,16 @@
 
 #include "lauxlib.h"
 
+#ifdef _WIN32
+#include "std/winposix.h"
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
 #include <arpa/inet.h>
+#endif
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -30,7 +39,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#ifndef _WIN32
 #include <sys/socket.h>
+#endif
 #include <unistd.h>
 
 #include "mbedtls/error.h" /* deps/mbedtls (Mbed TLS, configured by mbedtls_config.h) */

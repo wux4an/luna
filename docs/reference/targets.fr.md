@@ -16,8 +16,13 @@ Luna compile des exécutables statiques pour Linux avec la bibliothèque C musl.
 | `linux/amd64`, `amd64`, `x86_64`, `x86_64-linux-musl` | `x86_64-unknown-linux-musl` | x86 64 bits |
 | `linux/arm64`, `arm64`, `aarch64`, `aarch64-linux-musl` | `aarch64-unknown-linux-musl` | Arm 64 bits |
 | `linux/rv64`, `rv64`, `riscv64`, `riscv64-linux-musl` | `riscv64-unknown-linux-musl` | RISC-V 64 bits |
+| `windows/amd64`, `x86_64-windows-gnu` | `x86_64-unknown-windows-gnu` | Windows, x86 64 bits (mingw-w64, UCRT) |
+| `macos/arm64`, `aarch64-macos` | `aarch64-apple-darwin` | macOS, Arm 64 bits |
+| `macos/amd64`, `x86_64-macos` | `x86_64-apple-darwin` | macOS, x86 64 bits |
 
 Chaque forme désigne la même cible. La première forme, `os/arch`, est celle à utiliser. Un simple nom de processeur, comme `arm64`, désigne Linux. Les triplets `aarch64-linux-musl` et `x86_64-unknown-linux-musl` sont aussi acceptés ; tout autre environnement que `musl` est refusé.
+
+Les programmes Windows et macOS sont compilés depuis Linux. Tous les modules `@std` n'y fonctionnent pas encore : un programme qui en exige un qui ne fonctionne pas est refusé avec `E0413`, et `internals/specs/release-pipeline.md` les liste. Le binaire Windows est statique sur l'UCRT ; celui de macOS n'est dynamique que sur libSystem.
 
 ## Cibles que luna refuse
 
@@ -25,7 +30,7 @@ Luna refuse une cible qu'il ne compile pas encore, avec un code d'erreur. Les co
 
 | Vous écrivez | Résultat |
 |---|---|
-| `windows/amd64`, `macos/arm64`, `wasm`, `wasi`, `freebsd` | `E0403` : le système d'exploitation n'est pas encore pris en charge. |
+| `wasm`, `wasi`, `freebsd`, `windows/arm64` | `E0403` : le système d'exploitation n'est pas encore pris en charge. |
 | `linux/arm`, `linux/x86` | `E0403` : le format du bytecode Lua diffère de celui de l'hôte (32 bits). |
 
 Luna écrit du bytecode Lua 5.1, et sa taille ainsi que son ordre des octets doivent correspondre à ceux de la cible. Les trois cibles ci-dessus partagent le format 64 bits à octets de poids faible de l'hôte, donc le même bytecode tourne sur les trois.

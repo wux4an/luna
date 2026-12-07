@@ -15,7 +15,7 @@ Give `-t` the target, and `-o` the name of the binary:
 luna build hello.lua -t linux/arm64 -o hello-arm64
 ```
 
-The targets are `linux/amd64`, `linux/arm64` and `linux/rv64`. Each one also has a short form, such as `arm64` or `rv64`. See [Targets and optimization modes](../reference/targets.md) for every spelling.
+The targets are `linux/amd64`, `linux/arm64`, `linux/rv64`, `windows/amd64`, `macos/arm64` and `macos/amd64`. Each one also has a short form, such as `arm64` or `rv64`. See [Targets and optimization modes](../reference/targets.md) for every spelling.
 
 ## Check the CPU of the binary
 
@@ -53,7 +53,7 @@ luna build hello.lua -t linux/amd64 -t linux/arm64
 
 ## What can go wrong
 
-- `error[E0403]` means that the target is not supported yet. Windows, macOS, WebAssembly and the 32-bit CPUs are not built yet. See [Troubleshooting](../help/troubleshooting.md).
+- `error[E0403]` means that the target is not supported yet. WebAssembly, FreeBSD and the 32-bit CPUs are not built yet. See [Troubleshooting](../help/troubleshooting.md).
 - `error[E0408]` means that `-o` was given with several targets. Remove `-o`, or build each target on its own.
 
 ## See also

@@ -15,7 +15,7 @@ Dă `-t` cu ținta și `-o` cu numele binarului:
 luna build hello.lua -t linux/arm64 -o hello-arm64
 ```
 
-Țintele sunt `linux/amd64`, `linux/arm64` și `linux/rv64`. Fiecare are și o formă scurtă, cum ar fi `arm64` sau `rv64`. Vezi [Ținte și moduri de optimizare](../reference/targets.md) pentru fiecare scriere.
+Țintele sunt `linux/amd64`, `linux/arm64`, `linux/rv64`, `windows/amd64`, `macos/arm64` și `macos/amd64`. Fiecare are și o formă scurtă, cum ar fi `arm64` sau `rv64`. Vezi [Ținte și moduri de optimizare](../reference/targets.md) pentru fiecare scriere.
 
 ## Verifică procesorul binarului
 
@@ -53,7 +53,7 @@ luna build hello.lua -t linux/amd64 -t linux/arm64
 
 ## Ce poate merge prost
 
-- `error[E0403]` înseamnă că ținta nu este încă suportată. Windows, macOS, WebAssembly și procesoarele pe 32 de biți nu sunt încă compilate. Vezi [Rezolvarea problemelor](../help/troubleshooting.md).
+- `error[E0403]` înseamnă că ținta nu este încă suportată. WebAssembly, FreeBSD și procesoarele pe 32 de biți nu sunt încă compilate. Vezi [Rezolvarea problemelor](../help/troubleshooting.md).
 - `error[E0408]` înseamnă că `-o` a fost dat cu mai multe ținte. Scoate `-o` sau compilează fiecare țintă separat.
 
 ## Vezi și

@@ -20,7 +20,7 @@ local HEAD = [==[
   library (`@std`, about 60 modules) and a C/C++ compiler (Clang + LLD). It never calls tools installed on
   the host (no gcc, no make).
 - `luna run` runs Lua; `luna build` turns a Lua program into a standalone static executable (linux/amd64,
-  linux/arm64, linux/rv64); `luna test`, `luna lint`, `luna fmt`, `luna lsp` and `luna doc` are the rest of
+  linux/arm64, linux/rv64, windows/amd64, macos/arm64, macos/amd64); `luna test`, `luna lint`, `luna fmt`, `luna lsp` and `luna doc` are the rest of
   the toolchain; `luna add` and `luna tidy` manage dependencies. `luna cc` / `luna c++` are a full C/C++
   compiler.
 - It is NOT LuaJIT, Lua 5.2+ or 5.4: the language is exactly Lua 5.1 (see Gotchas). There is no package
@@ -182,8 +182,10 @@ local TAIL = [==[
   binary runs.
 - `luna run` runs the script in a state of its own; the project's `src/` is on `package.path` through the
   entry's directory. Do not rely on the current directory for `require`.
-- A target is `os/arch`: `linux/amd64`, `linux/arm64`, `linux/rv64` (Windows, macOS and Wasm are not
-  available yet). Static musl binaries only; a hello world is about 260 KB.
+- A target is `os/arch`: `linux/amd64`, `linux/arm64`, `linux/rv64`, `windows/amd64`, `macos/arm64`,
+  `macos/amd64` (Wasm is not available yet). Linux binaries are static musl ones; Windows and macOS ones lack the
+  `@std` modules that need an event loop, signals or processes there (`luna build` refuses them with E0413); a hello
+  world is about 260 KB.
 - Never guess a function's name or an option: `luna doc @std.<module>` first. A wrong option name raises.
 
 ## Workflow

@@ -200,3 +200,47 @@ Status: **draft** (2026-12-06). read.txt point 6 (6.1–6.4). Release names: the
 - Blocking phase 3b (Windows, macOS): none from phases 2 and 3. `backend.lua` is Linux and Alpine-only (packages
   per `arch`, musl triples, `ld -r` of ELF): macOS and Windows need the "from sources" mode of phase 5b; tests that
   assume Linux (`tests/run.lua`'s targets, helpers compiled with the host luna) now follow `env.arch`, not the OS.
+
+## Decisions of phase 3b (2026-12-07)
+
+1. **Zig's files, pinned.** `scripts/sysroot.lock` pins Zig 0.15.1's source tarball (sha256). From it luna takes `lib/libc/mingw` (mingw-w64's
+   headers, CRT and libmingwex sources, winpthreads, `.def` files), `lib/libc/include/any-windows-any` and `any-macos-any` (the macOS
+   headers), `lib/libc/darwin/libSystem.tbd` and `src/libs/mingw.zig` (whose source lists luna reads instead of copying). Nothing is
+   committed. Licenses: mingw-w64's files are public domain, ZPL-2.1 or BSD-style per file, winpthreads MIT (COPYING.MinGW-w64 is
+   copied into the bundle); the macOS headers are Apple's open-source releases under APSL 2.0, BSD or MIT, per file; libSystem.tbd lists
+   symbol names only; compiler-rt is Apache-2.0 with LLVM exceptions. Each bundle has a `NOTICE`.
+2. **Bundles by `luna task bundle -- <triple>`** (`scripts/lib/sysroot.lua`, run by the luna that has the new backend; no docker):
+   `x86_64-windows-gnu`, `aarch64-apple-darwin`, `x86_64-apple-darwin`. Windows: `include/`, `lib/` with `crt2.o`, `dllcrt2.o`,
+   `libmingw32.a` (generic + x86 + winpthreads sources), empty `libmoldname.a`/`libmingwex.a`, import libraries made by
+   `luna cc -E -P` (for `.def.in`) and `luna dlltool`, and `libmsvcrt.a`, the UCRT's `api-ms-win-crt-*` merged, so clang's MinGW driver links
+   the UCRT. macOS: `usr/include`, `usr/lib/libSystem.tbd`; the builtins go in the bundle's `lib/` and `luna.cfg` hands them to the
+   linker (the resource directory is shared by both architectures). compiler-rt's builtins are compiled from the pinned LLVM sources
+   (the extracted prefixes gain `compiler-rt/lib/builtins/` and `libunwind/include/`).
+3. **Backend.** `luna ld.lld` gains `ld64.lld` and `lld-link`; the driver prepends the right name from the triple; MinGW is `ld.lld -m
+   i386pep`. lldCOFF, lldMinGW and lldMachO are built in gen 0 (build.sh) and by `backend.lua` (`backend_units`, with their `Options.td`).
+   Alpine's LLVM is built with libxml2, which lldCOFF's manifest merger pulls: `src/backend/xml_stub.cpp` stands in for its 16 functions
+   (manifests are never merged). `luna dlltool` is llvm-ar's dlltool mode.
+4. **Mostly static on macOS.** libSystem is dynamic (as Zig's); Windows is static over the UCRT's `api-ms-win-crt-*` DLLs (present on Windows 10+).
+   No C++ library is made for these targets: programs are C (the runtime and @std need nothing else).
+5. **The runtime of these targets** is an archive of its objects (`ar`): COFF's and Mach-O's linkers cannot `-r`. Windows: `-w`, no
+   `LUA_USE_POSIX`, binary mode set at start, `.exe` appended to outputs, import libraries `ws2_32 bcrypt iphlpapi mswsock crypt32 userenv` on the link line.
+   macOS: `-dead_strip`, and `-U _luna_mirror_valid` (a weak reference to luna's own frontend).
+6. **What a system cannot do is refused at build time** (E0413, `src/cmd/build/platforms.lua`), not at run time.
+7. **Tests.** `tests/std/binaries.sh` builds and runs the @std test binaries for the three targets natively on `macos-latest`, `macos-13` and
+   `windows-latest` (Git Bash; no luna there: tests that start luna are skipped through E0413 or `skips.txt`). A module a system lacks is a named
+   skip with the reason (`skip  <test> (<target>): <message>`); a test that fails there is named in `tests/std/skips.txt`. Wine 10 (64-bit) runs
+   the Windows binaries on a Linux machine for a first look.
+
+### @std per system (native cores; a Lua module follows the cores it requires)
+
+| module (native core) | linux | macOS | Windows |
+|---|---|---|---|
+| bit, bytes, int64, encoding, hash, utf8, json, toml, yaml, markdown, mime, pattern, peg, regex, template, compress, embed, random | yes | yes | yes |
+| env, fs, time, datetime, crypto (not tls), xml, html | yes | yes | yes (no POSIX modes or links; `fs.watch` polls) |
+| process, signal, tty | yes | yes | no: `E0413` (CreateProcess, console events, console API: host port) |
+| async, net (and tls, http, sql over them, cli's waits) | yes | no: `E0413` (kqueue is the host port) | no: `E0413` (IOCP) |
+| sandbox (`@std.build`) | yes | no | no |
+| sqlite | yes | yes | yes (its async waits are `E0413` where async is) |
+
+Blockers for Alba (phase 4): none. For the host port (5b): the event loops (kqueue, IOCP), `process` on Windows, `signal`/`tty` on Windows, C++
+bundles (libc++ for these targets), the sandbox, and UTF-8 paths on Windows (the narrow C API is used).

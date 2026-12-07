@@ -46,7 +46,7 @@ Binarul conține mașina virtuală Lua și doar modulele standard pe care le fol
 
 Luna este pre-alpha. Funcțiile marcate ca finalizate funcționează și au teste, dar te aștepți la schimbări incompatibile. Nu există încă versiuni lansate, deci [compilează luna din sursă](start/install.md).
 
-Luna rulează pe x86_64 Linux. Compilează programe pentru `linux/amd64`, `linux/arm64` și `linux/rv64`. Țintele Windows, macOS și WebAssembly sunt planificate.
+Luna rulează pe x86_64 Linux. Compilează programe pentru `linux/amd64`, `linux/arm64` și `linux/rv64`. Compilează și programe pentru Windows (`windows/amd64`) și macOS (`macos/arm64`, `macos/amd64`), cu mai puține module `@std` deocamdată (vezi [Ținte](reference/targets.md)). WebAssembly este planificat.
 
 ## Pentru agenții AI
 

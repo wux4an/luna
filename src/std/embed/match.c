@@ -24,6 +24,19 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#ifdef _WIN32
+/* (mingw-w64's C library has no strndup) */
+static char *luna_strndup(const char *text, size_t length) {
+    char *copy = malloc(length + 1);
+    if (copy) {
+        memcpy(copy, text, length);
+        copy[length] = '\0';
+    }
+    return copy;
+}
+#define strndup luna_strndup
+#endif
+
 /* Growable list of paths; errors are reported through `failed`. */
 struct matcher {
     struct luna_embed_list *out;

@@ -98,7 +98,7 @@ Solution : écrivez `name = "hello"`. Un projet sans table `[package]` échoue a
 ## Une cible est refusée
 
 ```text
-error[E0403]: windows/amd64: operating system not supported yet
+error[E0403]: freebsd/amd64: operating system not supported yet
    = note: `luna --explain E0403`
 ```
 

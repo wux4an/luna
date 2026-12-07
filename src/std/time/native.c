@@ -27,6 +27,33 @@
 #include <string.h>
 #include <time.h>
 
+#ifdef _WIN32
+/* Windows' C library has the same conversions under other names, and no tm_gmtoff or tm_zone. */
+static struct tm *luna_localtime_r(const time_t *secs, struct tm *tm) {
+    return localtime_s(tm, secs) == 0 ? tm : NULL;
+}
+static struct tm *luna_gmtime_r(const time_t *secs, struct tm *tm) {
+    return gmtime_s(tm, secs) == 0 ? tm : NULL;
+}
+#define localtime_r luna_localtime_r
+#define gmtime_r luna_gmtime_r
+#define timegm _mkgmtime
+/* The offset east of UTC and the zone's name of a local broken-down time. */
+static long luna_gmtoff(const struct tm *local) {
+    struct tm copy = *local;
+    time_t as_utc = _mkgmtime(&copy);
+    copy = *local;
+    copy.tm_isdst = local->tm_isdst;
+    time_t as_local = mktime(&copy);
+    return (long)(as_utc - as_local);
+}
+#define LUNA_GMTOFF(tm) luna_gmtoff(&(tm))
+#define LUNA_ZONE(tm) (_tzname[(tm).tm_isdst > 0 ? 1 : 0])
+#else
+#define LUNA_GMTOFF(tm) ((tm).tm_gmtoff)
+#define LUNA_ZONE(tm) ((tm).tm_zone)
+#endif
+
 /* The native core of @std.time (internals/specs/std-time.md): clocks and
  * sleeping. The API and durations are in time.lua. */
 
@@ -115,9 +142,9 @@ static int core_breakdown(lua_State *L) {
     set_int(L, "yday", tm.tm_yday + 1);
     lua_pushboolean(L, zone == ZONE_LOCAL && tm.tm_isdst > 0);
     lua_setfield(L, -2, "isdst");
-    set_int(L, "offset", zone == ZONE_LOCAL ? (lua_Number)tm.tm_gmtoff : (lua_Number)offset);
-    if (zone == ZONE_LOCAL && tm.tm_zone)
-        lua_pushstring(L, tm.tm_zone);
+    set_int(L, "offset", zone == ZONE_LOCAL ? (lua_Number)LUNA_GMTOFF(tm) : (lua_Number)offset);
+    if (zone == ZONE_LOCAL && LUNA_ZONE(tm))
+        lua_pushstring(L, LUNA_ZONE(tm));
     else if (zone == ZONE_UTC)
         lua_pushliteral(L, "UTC");
     else

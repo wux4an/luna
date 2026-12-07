@@ -16,8 +16,13 @@ Luna compila eseguibili statici per Linux con la libreria C musl. Oggi funzionan
 | `linux/amd64`, `amd64`, `x86_64`, `x86_64-linux-musl` | `x86_64-unknown-linux-musl` | x86 a 64 bit |
 | `linux/arm64`, `arm64`, `aarch64`, `aarch64-linux-musl` | `aarch64-unknown-linux-musl` | Arm a 64 bit |
 | `linux/rv64`, `rv64`, `riscv64`, `riscv64-linux-musl` | `riscv64-unknown-linux-musl` | RISC-V a 64 bit |
+| `windows/amd64`, `x86_64-windows-gnu` | `x86_64-unknown-windows-gnu` | Windows, x86 a 64 bit (mingw-w64, UCRT) |
+| `macos/arm64`, `aarch64-macos` | `aarch64-apple-darwin` | macOS, Arm a 64 bit |
+| `macos/amd64`, `x86_64-macos` | `x86_64-apple-darwin` | macOS, x86 a 64 bit |
 
 Ogni forma indica lo stesso target. La prima forma, `os/arch`, è quella da usare. Un nome di CPU da solo, come `arm64`, significa Linux. Sono accettati anche i tripli `aarch64-linux-musl` e `x86_64-unknown-linux-musl`; qualsiasi altro ambiente diverso da `musl` viene rifiutato.
+
+I programmi per Windows e macOS si compilano da Linux. Non tutti i moduli `@std` vi funzionano ancora: un programma che ne richiede uno che non funziona viene rifiutato con `E0413`, e `internals/specs/release-pipeline.md` li elenca. Il binario Windows è statico sulla UCRT; quello macOS è dinamico solo su libSystem.
 
 ## Target che luna rifiuta
 
@@ -25,7 +30,7 @@ Luna rifiuta con un codice di errore un target che non sa ancora compilare. I co
 
 | Scrivi | Risultato |
 |---|---|
-| `windows/amd64`, `macos/arm64`, `wasm`, `wasi`, `freebsd` | `E0403`: il sistema operativo non è ancora supportato. |
+| `wasm`, `wasi`, `freebsd`, `windows/arm64` | `E0403`: il sistema operativo non è ancora supportato. |
 | `linux/arm`, `linux/x86` | `E0403`: il formato del bytecode Lua è diverso da quello dell'host (32 bit). |
 
 Luna scrive bytecode Lua 5.1, e la sua dimensione e l'ordine dei byte devono corrispondere a quelli del target. I tre target qui sopra condividono il formato a 64 bit little-endian dell'host, quindi lo stesso bytecode gira su tutti e tre.

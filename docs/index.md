@@ -46,7 +46,7 @@ The binary holds the Lua VM and only the standard modules that the program uses.
 
 Luna is pre-alpha. The features listed as done work and have tests, but expect breaking changes. Releases do not exist yet, so [build luna from source](start/install.md).
 
-Luna runs on x86_64 Linux. It builds programs for `linux/amd64`, `linux/arm64` and `linux/rv64`. Windows, macOS and WebAssembly targets are planned.
+Luna runs on x86_64 Linux. It builds programs for `linux/amd64`, `linux/arm64` and `linux/rv64`. Windows (`windows/amd64`) and macOS (`macos/arm64`, `macos/amd64`) programs are built too, with fewer `@std` modules for now (see [Targets](reference/targets.md)). WebAssembly is planned.
 
 ## For AI agents
 

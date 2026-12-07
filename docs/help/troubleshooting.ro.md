@@ -98,7 +98,7 @@ Remedierea: scrie `name = "hello"`. Un proiect fără tabelul `[package]` eșuea
 ## O țintă este refuzată
 
 ```text
-error[E0403]: windows/amd64: operating system not supported yet
+error[E0403]: freebsd/amd64: operating system not supported yet
    = note: `luna --explain E0403`
 ```
 

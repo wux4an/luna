@@ -24,7 +24,7 @@
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
-#include <sys/random.h>
+#include "std/os.h"
 
 /* The core of @std.random (internals/specs/std-random.md, @std.random.native):
  * generators and the system's CSPRNG. A generator is xoshiro256** (Blackman
@@ -43,17 +43,8 @@ typedef struct {
 } Generator;
 
 static void system_bytes(lua_State *L, void *buffer, size_t n) {
-    unsigned char *p = (unsigned char *)buffer;
-    while (n) {
-        ssize_t got = getrandom(p, n, 0);
-        if (got < 0) {
-            if (errno == EINTR)
-                continue;
-            luaL_error(L, "random: getrandom failed: %s", strerror(errno));
-        }
-        p += got;
-        n -= (size_t)got;
-    }
+    if (luna_os_random(buffer, n) != 0)
+        luaL_error(L, "random: the system's generator failed: %s", strerror(errno));
 }
 
 static uint64_t splitmix64(uint64_t *x) {

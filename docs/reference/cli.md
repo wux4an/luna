@@ -104,7 +104,8 @@ Options:
                                      only
   -q, --quiet                        no build report
   -t, --target <target>...           os/arch (linux/amd64, linux/arm64,
-                                     linux/rv64), arch or triple; can be
+                                     linux/rv64, windows/amd64, macos/arm64,
+                                     macos/amd64), arch or triple; can be
                                      repeated; default: the host
   -v, --verbose                      show each step and each compiler command
   -h, --help                         show this help

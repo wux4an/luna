@@ -16,6 +16,7 @@
  */
 
 #include "std/std.h"
+#include "std/winposix.h"
 
 #include "lauxlib.h"
 #include "lua.h"

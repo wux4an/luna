@@ -46,7 +46,7 @@ El binario contiene la máquina virtual de Lua y solo los módulos estándar que
 
 Luna está en pre-alpha. Las funciones marcadas como terminadas funcionan y tienen pruebas, pero espera cambios incompatibles. Todavía no existen versiones publicadas, así que [compila luna desde el código fuente](start/install.md).
 
-Luna se ejecuta en Linux x86_64. Compila programas para `linux/amd64`, `linux/arm64` y `linux/rv64`. Los targets de Windows, macOS y WebAssembly están planificados.
+Luna se ejecuta en Linux x86_64. Compila programas para `linux/amd64`, `linux/arm64` y `linux/rv64`. También compila programas para Windows (`windows/amd64`) y macOS (`macos/arm64`, `macos/amd64`), con menos módulos de `@std` por ahora (ver [Targets](reference/targets.md)). WebAssembly está planificado.
 
 ## Para agentes de IA
 

@@ -9,7 +9,7 @@ warning luna gives on its own, **L** a lint of `luna lint` (its level comes from
 - [Syntax (the Lua parser)](#e01-syntax-the-lua-parser): 15
 - [Runtime errors](#e02-runtime-errors): 23
 - [Modules](#e03-modules): 6
-- [`luna build`](#e04-luna-build): 12
+- [`luna build`](#e04-luna-build): 13
 - [`@std.embed`](#e05-stdembed): 5
 - [Projects (`Luna.toml`, `luna init`)](#e06-projects-lunatoml-luna-init): 12
 - [The command line](#e07-the-command-line): 19
@@ -972,15 +972,15 @@ Install it (in a luna checkout), then build again:
 
 *a target luna knows but cannot build for yet*
 
-Windows, macOS and WebAssembly are planned. Targets whose Lua bytecode
-format differs from the host's (32-bit, big-endian) cannot take the
-bytecode luna compiles on the host.
+FreeBSD and WebAssembly are planned (Linux, Windows and macOS are built).
+Targets whose Lua bytecode format differs from the host's (32-bit,
+big-endian) cannot take the bytecode luna compiles on the host.
 
 ```lua
--- luna build -t windows/amd64 app.lua
+-- luna build -t freebsd/amd64 app.lua
 ```
 
-Build for a Linux target for now:
+Build for a target luna has:
 
 ```lua
 -- luna build -t linux/amd64 app.lua
@@ -1148,6 +1148,26 @@ build anyway: `luna build --no-lint` (or `LUNA_LINT=off`).
 
 ```lua
 print(fs.read("notes.txt"))
+```
+
+### E0413 module-unsupported-on-target
+
+*the program uses an @std module its target's system cannot run yet*
+
+Some native `@std` modules need what a system does not give them yet: the
+event loop of `@std.async` is epoll's, which only Linux has until the host
+ports of macOS and Windows. `luna build` refuses a program that requires one
+of them for such a target, with the reason, instead of making a binary that
+fails when it runs. The list is in `internals/specs/release-pipeline.md`.
+
+```lua
+-- luna build -t macos/arm64 app.lua   (app.lua requires @std.async)
+```
+
+Build for Linux, or leave that module out of the program:
+
+```lua
+-- luna build -t linux/arm64 app.lua
 ```
 
 ## E05 `@std.embed`

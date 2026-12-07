@@ -70,7 +70,8 @@ in [`tasks/roadmap.md`](tasks/roadmap.md).
 | The REPL's completion (Tab: names, fields, `require` strings; a menu with kind and summary; signature hints; from luna doc's model, built in a child process), its commands (`:help :doc :load :reload :reset :clear :quit`), projects (`luna run`'s modules, deps mirror, `build.lua`), the plaque welcome with the moon's phase and the goodbye, `luna repl -q`, a second Ctrl-C that ends a call stuck in C (`@std.signal`'s `escalate`); docs/guides/repl.md | ✅ done |
 | Symbiosis: `luna bridge init`/`serve [--dev] [--detach]`/`add`/`bundle`, the SDK (`luna/init.lua`, core Lua over named pipes), `@std.bridge` (luna-side code calls the engine), bridge packages (`luna bridge add`, `luna.use`; LÖVE's and Cuberite's live in their own repositories), `fs.mkfifo`/`fs.fifo`; guide docs/guides/bridge.md (internals/specs/luna-bridge.md, tasks/bridge/) | ✅ done |
 | Rounds 5 (GUI) and 6 (proposals) of the standard library (tasks/std-maps.md) | ❌ beta (tasks/roadmap.md) |
-| Windows / macOS / Wasm targets | ❌ planned |
+| Windows (`x86_64-windows-gnu`) and macOS (`aarch64`/`x86_64-apple-darwin`) targets: `luna build -t windows/amd64\|macos/arm64\|macos/amd64`, bundles by `luna task bundle -- <triple>`, @std per system in internals/specs/release-pipeline.md | ✅ done (a subset of @std; `E0413` for the rest) |
+| Wasm target | ❌ planned |
 | CI | ❌ intentionally none before a stable V1 |
 
 ---
@@ -639,6 +640,17 @@ build report are done (internals/specs/build-project.md).
 ---
 
 ## Gotchas
+
+- **Windows and macOS targets** (internals/specs/release-pipeline.md, phase 3b): bundles `lib/luna/targets/x86_64-unknown-windows-gnu`
+  (mingw-w64 headers and CRT built from Zig's pinned lib/libc, import libraries from `.def` files by `luna dlltool`, UCRT merged
+  as libmsvcrt.a) and `<arch>-apple-darwin` (Zig's macOS headers and `libSystem.tbd`), both with compiler-rt's builtins
+  compiled from LLVM's sources; `scripts/lib/sysroot.lua`, pins in `scripts/sysroot.lock`. LLD's COFF/MinGW/Mach-O drivers
+  are `luna ld64.lld` and `luna lld-link` (the Clang driver picks the name from the triple); WindowsManifest's libxml2 calls
+  are stubs (`src/backend/xml_stub.cpp`). The runtime of those targets is an archive (`ar`), not an `ld -r` object. What a
+  system cannot run is `src/cmd/build/platforms.lua` (E0413); the native modules' platform layers are `src/std/os.h` and
+  `src/std/winposix.h`. Windows binaries need `_set_fmode(_O_BINARY)` (the runtime does it). Tests a system fails are named in
+  `tests/std/skips.txt`, whole modules a system lacks are `E0413` skips in `tests/std/binaries.sh`. C++ is not available for
+  these targets yet (no libc++ bundle).
 
 - **xmake `os.tryrm`/`os.rm` follow symlinks to directories** and delete the
   target's contents. Use `rm -rf` (via `os.vrunv`) for anything that may

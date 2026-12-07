@@ -16,8 +16,13 @@ Luna builds static executables for Linux with the musl C library. Three CPUs wor
 | `linux/amd64`, `amd64`, `x86_64`, `x86_64-linux-musl` | `x86_64-unknown-linux-musl` | 64-bit x86 |
 | `linux/arm64`, `arm64`, `aarch64`, `aarch64-linux-musl` | `aarch64-unknown-linux-musl` | 64-bit Arm |
 | `linux/rv64`, `rv64`, `riscv64`, `riscv64-linux-musl` | `riscv64-unknown-linux-musl` | 64-bit RISC-V |
+| `windows/amd64`, `x86_64-windows-gnu` | `x86_64-unknown-windows-gnu` | Windows, 64-bit x86 (mingw-w64, the UCRT) |
+| `macos/arm64`, `aarch64-macos` | `aarch64-apple-darwin` | macOS, 64-bit Arm |
+| `macos/amd64`, `x86_64-macos` | `x86_64-apple-darwin` | macOS, 64-bit x86 |
 
 Each form names the same target. The first form, `os/arch`, is the one to use. A bare CPU name such as `arm64` means Linux. The triples `aarch64-linux-musl` and `x86_64-unknown-linux-musl` are also accepted; any other environment than `musl` is refused.
+
+Windows and macOS programs are built from Linux. Not every `@std` module runs there yet: a program that requires one that does not is refused with `E0413`, and `internals/specs/release-pipeline.md` lists them. The Windows binary is static over the UCRT; the macOS one is dynamic only over libSystem.
 
 ## Targets that luna refuses
 
@@ -25,7 +30,7 @@ Luna refuses a target it does not build yet with an error code. The codes are de
 
 | You write | Result |
 |---|---|
-| `windows/amd64`, `macos/arm64`, `wasm`, `wasi`, `freebsd` | `E0403`: the operating system is not supported yet. |
+| `wasm`, `wasi`, `freebsd`, `windows/arm64` | `E0403`: the operating system is not supported yet. |
 | `linux/arm`, `linux/x86` | `E0403`: the Lua bytecode format differs from the host's (32 bits). |
 
 Luna writes Lua 5.1 bytecode, and its size and byte order must match the target's. The three targets above share the host's 64-bit little-endian format, so the same bytecode runs on all of them.

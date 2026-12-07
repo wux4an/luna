@@ -18,6 +18,8 @@
 
 #include "std/errors.h"
 #include "std/glob.h"
+#include "std/os.h"
+#include "std/winposix.h"
 #include "std/std.h"
 
 #include "lauxlib.h"
@@ -27,14 +29,37 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <math.h>
+#ifndef _WIN32
 #include <poll.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef __linux__
 #include <sys/inotify.h>
+#endif
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
+
+/* The times of a stat: nanoseconds on Linux and macOS (which names them differently), seconds on Windows. */
+#if defined(_WIN32)
+static struct timespec luna_stat_seconds(time_t t) {
+    struct timespec ts = {t, 0};
+    return ts;
+}
+#define LUNA_MTIM(info) luna_stat_seconds((info)->st_mtime)
+#define LUNA_ATIM(info) luna_stat_seconds((info)->st_atime)
+#define LUNA_CTIM(info) luna_stat_seconds((info)->st_ctime)
+#elif defined(__APPLE__)
+#define LUNA_MTIM(info) ((info)->st_mtimespec)
+#define LUNA_ATIM(info) ((info)->st_atimespec)
+#define LUNA_CTIM(info) ((info)->st_ctimespec)
+#else
+#define LUNA_MTIM(info) ((info)->st_mtim)
+#define LUNA_ATIM(info) ((info)->st_atim)
+#define LUNA_CTIM(info) ((info)->st_ctim)
+#endif
 
 /* The native core of @std.fs (internals/specs/std-fs.md): system calls that
  * return the error convention (internals/specs/std-conventions.md). The public
@@ -505,11 +530,11 @@ static void push_stat(lua_State *L, const struct stat *info) {
     lua_setfield(L, -2, "size");
     push_mode(L, info->st_mode);
     lua_setfield(L, -2, "mode");
-    lua_pushnumber(L, seconds(info->st_mtim));
+    lua_pushnumber(L, seconds(LUNA_MTIM(info)));
     lua_setfield(L, -2, "mtime");
-    lua_pushnumber(L, seconds(info->st_atim));
+    lua_pushnumber(L, seconds(LUNA_ATIM(info)));
     lua_setfield(L, -2, "atime");
-    lua_pushnumber(L, seconds(info->st_ctim));
+    lua_pushnumber(L, seconds(LUNA_CTIM(info)));
     lua_setfield(L, -2, "ctime");
     lua_pushnumber(L, (lua_Number)info->st_uid);
     lua_setfield(L, -2, "uid");
@@ -673,7 +698,7 @@ static int core_copy_file(lua_State *L) {
         }
     }
     if (!err && preserve) {
-        struct timespec times[2] = {info.st_atim, info.st_mtim};
+        struct timespec times[2] = {LUNA_ATIM(&info), LUNA_MTIM(&info)};
         if (fchmod(out, info.st_mode & 07777) != 0 || futimens(out, times) != 0) {
             err = errno;
             failed = to;
@@ -797,7 +822,7 @@ static int core_temp(lua_State *L) {
     static const char alphabet[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     for (int attempt = 0; attempt < 100; ++attempt) {
         unsigned char random[10];
-        if (getentropy(random, sizeof(random)) != 0)
+        if (luna_os_random(random, sizeof(random)) != 0)
             return luna_std_fail_errno(L, func, dir, errno);
         char name[11];
         for (size_t i = 0; i < sizeof(random); ++i)
@@ -1309,6 +1334,15 @@ static int core_pause(lua_State *L) {
     return 0;
 }
 
+#ifndef __linux__
+/* No inotify here (macOS, Windows): fs.watch polls, as it does whenever core.notify() fails. */
+static int core_notify(lua_State *L) {
+    return luna_std_fail(L, "fs.watch", "unsupported", "the system's notifications are not used on this platform");
+}
+static void register_notify_type(lua_State *L) {
+    (void)L;
+}
+#else
 /* inotify, for fs.watch: watches on directories only, used as a wake-up
  * (fs.lua rescans what it watches). */
 #define NOTIFY_TYPE "std.fs.notify"
@@ -1422,6 +1456,7 @@ static void register_notify_type(lua_State *L) {
     lua_setfield(L, -2, "__gc");
     lua_pop(L, 1);
 }
+#endif
 
 static void register_file_type(lua_State *L) {
     static const luaL_Reg methods[] = {

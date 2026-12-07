@@ -98,7 +98,7 @@ Correção: escreva `name = "hello"`. Um projeto sem uma tabela `[package]` falh
 ## Um alvo é recusado
 
 ```text
-error[E0403]: windows/amd64: operating system not supported yet
+error[E0403]: freebsd/amd64: operating system not supported yet
    = note: `luna --explain E0403`
 ```
 

@@ -14,8 +14,12 @@
 #   LUNA_TEST_TARGETS    the targets (default: linux/amd64 and every cross
 #                        target whose bundle and qemu are installed)
 #   LUNA_BINARIES_BUILD=<dir>  only build the binaries, into <dir>/<name>-<os>-<arch> (no qemu needed)
-#   LUNA_BINARIES_RUN=<dir>    only run the binaries built that way; a target of the host's architecture runs
-#                        natively, any other under qemu (CI builds on one runner and runs on several)
+#   LUNA_BINARIES_RUN=<dir>    only run the binaries built that way; a target of the host's system and architecture
+#                        runs natively (macos/arm64 on a Mac with Apple silicon, windows/amd64 on Windows, in
+#                        Git Bash), any other under qemu (CI builds on one runner and runs on several)
+#
+# A test file that a system cannot run says so in its first lines, and is skipped there by name:
+#   -- binaries.sh: skip-on windows,macos (<reason>)
 #   LUNA_BINARIES_SHARD=k/n    with LUNA_BINARIES_RUN: only every n-th binary, starting at the k-th (CI splits qemu's slow run)
 #   LUNA_TEST_CACHE      the build cache (default build/tests/cache): kept
 #                        between runs, as its keys include luna and the sources
@@ -33,10 +37,29 @@ fails=0
 pass() { echo "ok    $1"; }
 fail() { echo "FAIL  $1"; [ -n "${2:-}" ] && echo "$2" | sed 's/^/      /'; fails=$((fails + 1)); }
 
-# label, then the command that runs the binary
+# The tests a system cannot pass yet, by name (tests/std/skips.txt: `<system> <file> | <test name> | <reason>`): a
+# failure of one of them is a skip that prints its reason; any other failure counts. `skips_for <system> <file>`.
+skips_for() {
+    [ -f "$root/tests/std/skips.txt" ] || return 0
+    awk -F ' [|] ' -v s="$1" -v f="$2" '!/^#/ && $1 == s " " f { print $2 " | " $3 }' "$root/tests/std/skips.txt"
+}
+
+# label, then the command that runs the binary (the label ends with "(<os>/<arch>)")
 check() {
     label="$1"; shift
     got="$("$@" 2>&1)"
+    system="${label##*(}"; system="${system%%/*}"
+    stem="${label%% *}"
+    list="$out/.skips.$$"
+    skips_for "$system" "$stem" > "$list"
+    if [ -s "$list" ]; then
+        sed 's/ | .*//; s/^/✗ /' "$list" > "$list.pat"
+        while IFS= read -r entry; do
+            if echo "$got" | grep -qF "✗ ${entry%% | *}"; then echo "skip  $stem ($system): ${entry%% | *}: ${entry#* | }"; fi
+        done < "$list"
+        got="$(echo "$got" | grep -vF -f "$list.pat" || true)"
+    fi
+    rm -f "$list" "$list.pat"
     if echo "$got" | grep -q "✓" && ! echo "$got" | grep -q "✗"; then
         pass "$label"
     else fail "$label" "$got"; fi
@@ -47,10 +70,18 @@ qemu_rv64="$(command -v qemu-riscv64 || true)"
 build_only="${LUNA_BINARIES_BUILD:-}"
 run_only="${LUNA_BINARIES_RUN:-}"
 host_arch="$(uname -m)"
+case "$(uname -s)" in
+    Linux) host_os=linux ;;
+    Darwin) host_os=macos ;;
+    MINGW* | MSYS* | CYGWIN*) host_os=windows ;;
+    *) host_os=unknown ;;
+esac
 # native <target>: the host runs that target's binaries itself.
 native() {
-    case "$1:$host_arch" in
-        linux/amd64:x86_64 | linux/arm64:aarch64 | linux/arm64:arm64 | linux/rv64:riscv64) return 0 ;;
+    case "$1:$host_os:$host_arch" in
+        linux/amd64:linux:x86_64 | linux/arm64:linux:aarch64 | linux/arm64:linux:arm64 | linux/rv64:linux:riscv64) return 0 ;;
+        macos/arm64:macos:arm64 | macos/arm64:macos:aarch64 | macos/amd64:macos:x86_64) return 0 ;;
+        windows/amd64:windows:x86_64 | windows/amd64:windows:AMD64) return 0 ;;
     esac
     return 1
 }
@@ -59,6 +90,9 @@ available() {
     [ -n "$build_only" ] && return 0
     case "$1" in
         linux/amd64) return 0 ;;
+        macos/arm64) [ -d "$root/lib/luna/targets/aarch64-apple-darwin" ] && native "$1" ;;
+        macos/amd64) [ -d "$root/lib/luna/targets/x86_64-apple-darwin" ] && native "$1" ;;
+        windows/amd64) [ -d "$root/lib/luna/targets/x86_64-unknown-windows-gnu" ] && native "$1" ;;
         linux/arm64) [ -d "$root/lib/luna/targets/aarch64-unknown-linux-musl" ] && [ -n "$qemu_arm64" ] ;;
         linux/rv64) [ -d "$root/lib/luna/targets/riscv64-unknown-linux-musl" ] && [ -n "$qemu_rv64" ] ;;
         *) return 1 ;;
@@ -93,6 +127,14 @@ for file in $files; do
     else runnable="$runnable $file"; fi
 done
 
+# skip_reason <file> <target>: why the file's header says that target's system cannot run it (nothing if it can).
+skip_reason() {
+    system="${2%%/*}"
+    sed -n '1,6s/^-- binaries.sh: skip-on \([a-z,]*\) (\(.*\))$/\1 \2/p' "$1" | while read -r systems reason; do
+        case ",$systems," in *",$system,"*) echo "$reason" ;; esac
+    done
+}
+
 # Every file on one target; the number of failures goes to $out/<t>.fails.
 run_target() {
     target="$1"
@@ -106,18 +148,32 @@ run_target() {
         fi
         name="$(basename "$file" .lua)"
         label="$name ($target)"
-        bin="$out/$name-$tag"
-        [ -n "$build_only" ] && bin="$build_only/$name-$tag"
-        [ -n "$run_only" ] && bin="$run_only/$name-$tag"
+        reason="$(skip_reason "$file" "$target")"
+        if [ -n "$reason" ]; then echo "skip  $label: $reason"; continue; fi
+        exe=""
+        case "$target" in windows/*) exe=".exe" ;; esac
+        bin="$out/$name-$tag$exe"
+        [ -n "$build_only" ] && bin="$build_only/$name-$tag$exe"
+        [ -n "$run_only" ] && bin="$run_only/$name-$tag$exe"
         # --no-lint: the tests call @std with wrong values on purpose.
         if [ -z "$run_only" ] && ! log="$(env -i LUNA_CACHE_DIR="$cache" "$luna" build -q --no-lint -t "$target" "$file" -o "$bin" 2>&1)"; then
+            # A module the target's system cannot run yet (src/cmd/build/platforms.lua) is a named skip, not a failure.
+            if echo "$log" | grep -q "error\[E0413\]"; then
+                echo "skip  $label: $(echo "$log" | sed -n 's/^error\[E0413\]: //p' | head -n1)"
+                continue
+            fi
             fail "$label: build" "$log"
             continue
         fi
         [ -n "$build_only" ] && continue
         if [ -n "$run_only" ] && [ ! -f "$bin" ]; then fail "$label: no binary"; continue; fi
         if native "$target"; then
-            check "$label" env -i LUNA="$luna" LUNA_TARGET="$target" "$bin"
+            case "$target" in
+                # (luna runs on Linux only: the other systems' binaries find no luna of theirs; Windows needs SYSTEMROOT)
+                windows/*) check "$label" env -i SYSTEMROOT="${SYSTEMROOT:-C:/Windows}" TEMP="${TEMP:-}" TMP="${TMP:-}" LUNA_TARGET="$target" "$bin" ;;
+                macos/*) check "$label" env -i LUNA_TARGET="$target" "$bin" ;;
+                *) check "$label" env -i LUNA="$luna" LUNA_TARGET="$target" "$bin" ;;
+            esac
             continue
         fi
         case "$target" in

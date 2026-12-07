@@ -35,6 +35,16 @@ function runtime.ldflags(target, mode)
     if mode ~= "debug" then flags[#flags + 1] = "-Wl,-dead_strip" end
     return flags
   end
+  if target.os == "windows" then
+    -- (the system's libraries @std's natives call into: an import library adds nothing to a program that does not
+    -- use it)
+    local flags = {}
+    for _, flag in ipairs(runtime.LDFLAGS[mode]) do flags[#flags + 1] = flag end
+    for _, lib in ipairs({ "ws2_32", "bcrypt", "iphlpapi", "mswsock", "crypt32", "userenv" }) do
+      flags[#flags + 1] = "-l" .. lib
+    end
+    return flags
+  end
   return runtime.LDFLAGS[mode]
 end
 

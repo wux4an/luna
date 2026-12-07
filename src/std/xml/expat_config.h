@@ -1,6 +1,6 @@
 /* expat's configuration for luna (copied over the fetched tree by
  * scripts/deps.lock's overlay): what expat's configure/CMake would write.
- * Every target is Linux with musl. */
+ * The targets are Linux with musl, macOS and Windows (mingw-w64). */
 #ifndef EXPAT_CONFIG_H
 #define EXPAT_CONFIG_H 1
 
@@ -11,9 +11,14 @@
 #define BYTEORDER 1234
 #endif
 
-/* Hash salt entropy: getrandom(2), which musl provides. */
+/* Hash salt entropy: getrandom(2) on Linux (musl provides it), arc4random_buf on macOS, rand_s on Windows
+ * (expat's own choice when _WIN32 is defined). */
+#if defined(__linux__)
 #define HAVE_GETRANDOM 1
 #define HAVE_SYSCALL_GETRANDOM 1
+#elif defined(__APPLE__)
+#define HAVE_ARC4RANDOM_BUF 1
+#endif
 
 #define HAVE_FCNTL_H 1
 #define HAVE_STDINT_H 1

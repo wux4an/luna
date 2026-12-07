@@ -16,8 +16,13 @@ Luna compilează executabile statice pentru Linux, cu biblioteca C musl. Trei pr
 | `linux/amd64`, `amd64`, `x86_64`, `x86_64-linux-musl` | `x86_64-unknown-linux-musl` | x86 pe 64 de biți |
 | `linux/arm64`, `arm64`, `aarch64`, `aarch64-linux-musl` | `aarch64-unknown-linux-musl` | Arm pe 64 de biți |
 | `linux/rv64`, `rv64`, `riscv64`, `riscv64-linux-musl` | `riscv64-unknown-linux-musl` | RISC-V pe 64 de biți |
+| `windows/amd64`, `x86_64-windows-gnu` | `x86_64-unknown-windows-gnu` | Windows, x86 pe 64 de biți (mingw-w64, UCRT) |
+| `macos/arm64`, `aarch64-macos` | `aarch64-apple-darwin` | macOS, Arm pe 64 de biți |
+| `macos/amd64`, `x86_64-macos` | `x86_64-apple-darwin` | macOS, x86 pe 64 de biți |
 
 Fiecare formă numește aceeași țintă. Prima formă, `os/arch`, este cea de folosit. Un nume simplu de procesor, de exemplu `arm64`, înseamnă Linux. Triplele `aarch64-linux-musl` și `x86_64-unknown-linux-musl` sunt și ele acceptate; orice alt mediu decât `musl` este refuzat.
+
+Programele pentru Windows și macOS se compilează din Linux. Nu toate modulele `@std` funcționează încă acolo: un program care cere unul care nu funcționează este refuzat cu `E0413`, iar `internals/specs/release-pipeline.md` le listează. Binarul Windows este static peste UCRT; cel macOS este dinamic doar peste libSystem.
 
 ## Ținte pe care luna le refuză
 
@@ -25,7 +30,7 @@ Luna refuză o țintă pe care nu o compilează încă, cu un cod de eroare. Cod
 
 | Tu scrii | Rezultat |
 |---|---|
-| `windows/amd64`, `macos/arm64`, `wasm`, `wasi`, `freebsd` | `E0403`: sistemul de operare nu este încă suportat. |
+| `wasm`, `wasi`, `freebsd`, `windows/arm64` | `E0403`: sistemul de operare nu este încă suportat. |
 | `linux/arm`, `linux/x86` | `E0403`: formatul de bytecode Lua diferă de cel al gazdei (32 de biți). |
 
 Luna scrie bytecode Lua 5.1, iar dimensiunea și ordinea octeților lui trebuie să se potrivească cu ale țintei. Cele trei ținte de mai sus au același format al gazdei, 64 de biți little-endian, deci același bytecode rulează pe toate.

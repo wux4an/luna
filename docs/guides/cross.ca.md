@@ -15,7 +15,7 @@ Dona a `-t` l'objectiu, i a `-o` el nom del binari:
 luna build hello.lua -t linux/arm64 -o hello-arm64
 ```
 
-Els objectius són `linux/amd64`, `linux/arm64` i `linux/rv64`. Cada un també té una forma curta, com `arm64` o `rv64`. Vegeu [Objectius i modes d'optimització](../reference/targets.md) per a totes les formes d'escriure'ls.
+Els objectius són `linux/amd64`, `linux/arm64`, `linux/rv64`, `windows/amd64`, `macos/arm64` i `macos/amd64`. Cada un també té una forma curta, com `arm64` o `rv64`. Vegeu [Objectius i modes d'optimització](../reference/targets.md) per a totes les formes d'escriure'ls.
 
 ## Comprova la CPU del binari
 
@@ -53,7 +53,7 @@ luna build hello.lua -t linux/amd64 -t linux/arm64
 
 ## Què pot sortir malament
 
-- `error[E0403]` vol dir que l'objectiu encara no està suportat. Windows, macOS, WebAssembly i les CPU de 32 bits encara no es compilen. Vegeu [Resolució de problemes](../help/troubleshooting.md).
+- `error[E0403]` vol dir que l'objectiu encara no està suportat. WebAssembly, FreeBSD i les CPU de 32 bits encara no es compilen. Vegeu [Resolució de problemes](../help/troubleshooting.md).
 - `error[E0408]` vol dir que s'ha donat `-o` amb diversos objectius. Treu `-o`, o compila cada objectiu per separat.
 
 ## Vegeu també

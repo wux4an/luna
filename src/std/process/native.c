@@ -34,10 +34,27 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#ifdef __linux__
 #include <sys/syscall.h>
+#endif
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+
+#ifdef __APPLE__
+/* macOS has no pipe2: the same two descriptors, marked close-on-exec after the fact (nothing forks in between: the
+ * child is made by posix_spawn, which closes them itself). */
+static int luna_pipe2(int fds[2], int flags) {
+    if (pipe(fds) != 0)
+        return -1;
+    if (flags & O_CLOEXEC) {
+        fcntl(fds[0], F_SETFD, FD_CLOEXEC);
+        fcntl(fds[1], F_SETFD, FD_CLOEXEC);
+    }
+    return 0;
+}
+#define pipe2 luna_pipe2
+#endif
 
 /* The native core of @std.process (internals/specs/std-process.md): spawning,
  * pipes, waiting, timeouts and signal forwarding. Options, results and the
@@ -284,8 +301,18 @@ static ssize_t write_quietly(int fd, const char *data, size_t size) {
     ssize_t n = write(fd, data, size);
     int err = errno;
     if (n < 0 && err == EPIPE && !sigismember(&old, SIGPIPE)) {
+#ifdef __APPLE__
+        /* (no sigtimedwait here: the signal is pending, so sigwait takes it at once) */
+        sigset_t pending;
+        sigpending(&pending);
+        if (sigismember(&pending, SIGPIPE)) {
+            int taken;
+            sigwait(&pipe_set, &taken);
+        }
+#else
         struct timespec zero = {0, 0};
         sigtimedwait(&pipe_set, NULL, &zero);
+#endif
     }
     sigprocmask(SIG_SETMASK, &old, NULL);
     errno = err;

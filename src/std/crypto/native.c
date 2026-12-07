@@ -23,7 +23,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/random.h>
+#include "std/os.h"
 
 #include "crypt_blowfish.h" /* deps/crypt_blowfish */
 #include "monocypher-ed25519.h" /* deps/monocypher */
@@ -42,18 +42,7 @@
 /* --- randomness ------------------------------------------------------------ */
 
 static int system_random(void *buffer, size_t n) {
-    unsigned char *p = (unsigned char *)buffer;
-    while (n) {
-        ssize_t got = getrandom(p, n, 0);
-        if (got < 0) {
-            if (errno == EINTR)
-                continue;
-            return -1;
-        }
-        p += got;
-        n -= (size_t)got;
-    }
-    return 0;
+    return luna_os_random(buffer, n);
 }
 
 /* TF-PSA-Crypto's random generator (MBEDTLS_PSA_CRYPTO_EXTERNAL_RNG):

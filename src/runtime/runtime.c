@@ -32,6 +32,7 @@
 /* Windows (mingw-w64): the few POSIX calls the runtime makes, and paths with `/` (the C library takes both). */
 #include <direct.h>
 #include <io.h>
+#include <windows.h>
 #define O_CLOEXEC 0
 #define mkdir(path, mode) _mkdir(path)
 static int luna_unsetenv(const char *name) { return _putenv_s(name, ""); }
@@ -829,6 +830,14 @@ void luna_runtime_set_reporter(luna_error_reporter reporter) {
 
 int luna_runtime_main(const char *progname, int argc, const char **argv,
                       luna_preload_fn preload, luna_load_fn load, void *data) {
+#ifdef _WIN32
+    /* Bytes are bytes: no CRLF translation on files, standard streams or pipes. */
+    _set_fmode(_O_BINARY);
+    _setmode(0, _O_BINARY);
+    _setmode(1, _O_BINARY);
+    _setmode(2, _O_BINARY);
+    SetConsoleOutputCP(CP_UTF8);
+#endif
     trace_begin();
     reach_begin();
     lua_State *L = luaL_newstate();

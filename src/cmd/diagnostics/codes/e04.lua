@@ -45,15 +45,15 @@ Install it (in a luna checkout), then build again:
     name = "unsupported-target",
     summary = "a target luna knows but cannot build for yet",
     explain = [===[
-Windows, macOS and WebAssembly are planned. Targets whose Lua bytecode
-format differs from the host's (32-bit, big-endian) cannot take the
-bytecode luna compiles on the host.
+FreeBSD and WebAssembly are planned (Linux, Windows and macOS are built).
+Targets whose Lua bytecode format differs from the host's (32-bit,
+big-endian) cannot take the bytecode luna compiles on the host.
 
 ```lua
--- luna build -t windows/amd64 app.lua
+-- luna build -t freebsd/amd64 app.lua
 ```
 
-Build for a Linux target for now:
+Build for a target luna has:
 
 ```lua
 -- luna build -t linux/amd64 app.lua
@@ -358,6 +358,28 @@ Embed the whole set with a literal pattern, then pick at run time:
 ```lua
 local pages = embed.files("pages/*.html")
 local page = pages["pages/" .. name .. ".html"]
+```
+]===],
+  },
+  {
+    code = "E0413",
+    name = "module-unsupported-on-target",
+    summary = "the program uses an @std module its target's system cannot run yet",
+    explain = [===[
+Some native `@std` modules need what a system does not give them yet: the
+event loop of `@std.async` is epoll's, which only Linux has until the host
+ports of macOS and Windows. `luna build` refuses a program that requires one
+of them for such a target, with the reason, instead of making a binary that
+fails when it runs. The list is in `internals/specs/release-pipeline.md`.
+
+```lua
+-- luna build -t macos/arm64 app.lua   (app.lua requires @std.async)
+```
+
+Build for Linux, or leave that module out of the program:
+
+```lua
+-- luna build -t linux/arm64 app.lua
 ```
 ]===],
   },

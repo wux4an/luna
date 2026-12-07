@@ -15,7 +15,7 @@ Donnez à `-t` la cible, et à `-o` le nom du binaire :
 luna build hello.lua -t linux/arm64 -o hello-arm64
 ```
 
-Les cibles sont `linux/amd64`, `linux/arm64` et `linux/rv64`. Chacune a aussi une forme courte, comme `arm64` ou `rv64`. Voir [Cibles et modes d'optimisation](../reference/targets.md) pour chaque écriture.
+Les cibles sont `linux/amd64`, `linux/arm64`, `linux/rv64`, `windows/amd64`, `macos/arm64` et `macos/amd64`. Chacune a aussi une forme courte, comme `arm64` ou `rv64`. Voir [Cibles et modes d'optimisation](../reference/targets.md) pour chaque écriture.
 
 ## Vérifier le processeur du binaire
 
@@ -53,7 +53,7 @@ luna build hello.lua -t linux/amd64 -t linux/arm64
 
 ## Ce qui peut mal tourner
 
-- `error[E0403]` signifie que la cible n'est pas encore prise en charge. Windows, macOS, WebAssembly et les processeurs 32 bits ne sont pas encore pris en charge. Voir [Dépannage](../help/troubleshooting.md).
+- `error[E0403]` signifie que la cible n'est pas encore prise en charge. WebAssembly, FreeBSD et les processeurs 32 bits ne sont pas encore pris en charge. Voir [Dépannage](../help/troubleshooting.md).
 - `error[E0408]` signifie que `-o` a été donné avec plusieurs cibles. Retirez `-o`, ou compilez chaque cible séparément.
 
 ## Voir aussi

@@ -42,7 +42,7 @@ return {
   ["Diagnostics are luna lint's (codes, levels, Luna.toml's [lint]) and formatting is luna fmt's. See docs/start/editors.md for each editor's configuration."] =
   "Els diagnòstics són els de luna lint (codis, nivells, el [lint] de Luna.toml) i el format, el de luna fmt. Vegeu docs/start/editors.md per a cada editor.",
   ["Display the structure of an ELF file"] = "Mostra l'estructura d'un fitxer ELF",
-  ["Make Windows import libraries"] = "Crea biblioteques d'importació de Windows",
+  ["Make Windows import libraries"] = "Crea biblioteques d'importació",
   ["Document the project from its annotated Lua (or show one name)"] =
   "Documenta el projecte des del seu Lua anotat (o mostra un nom)",
   ["Drop-in tools (same arguments as their LLVM/binutils counterparts)"] =
@@ -281,6 +281,7 @@ return {
   ["one function, in the terminal"] = "una funció, al terminal",
   ["only musl is supported on linux"] = "a linux només es suporta musl",
   ["only gnu (mingw-w64) is supported on windows"] = "a windows només es suporta gnu (mingw-w64)",
+  ["@std.{module} cannot be used on {system} yet: {reason}"] = "@std.{module} encara no es pot usar a {system}: {reason}",
   ["only some tests"] = "algunes proves",
   ["operating system not supported yet"] = "sistema operatiu encara no suportat",
   ["os/arch (linux/amd64, linux/arm64, linux/rv64, windows/amd64, macos/arm64, macos/amd64), arch or triple; can be repeated; default: the host"] =

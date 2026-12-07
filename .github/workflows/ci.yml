@@ -99,6 +99,14 @@ jobs:
           xmake bundle aarch64
           xmake bundle riscv64
 
+      # Windows and macOS (phase 3b): mingw-w64's and Apple's headers, libSystem's stub and the import libraries,
+      # from Zig's pinned files, and compiler-rt's builtins compiled by the luna just built.
+      - name: Make the Windows and macOS bundles
+        run: |
+          ./luna task bundle -- x86_64-windows-gnu --jobs 2
+          ./luna task bundle -- aarch64-apple-darwin --jobs 2
+          ./luna task bundle -- x86_64-apple-darwin --jobs 2
+
       - name: Pack
         run: |
           mkdir -p dist
@@ -205,7 +213,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [linux/amd64, linux/arm64, linux/rv64]
+        target: [linux/amd64, linux/arm64, linux/rv64, windows/amd64, macos/arm64, macos/amd64]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -254,11 +262,11 @@ jobs:
           # (qemu is slow: two shards of the binaries)
           - { target: linux/rv64, runner: ubuntu-latest, shard: '1/2' }
           - { target: linux/rv64, runner: ubuntu-latest, shard: '2/2' }
-          # Gated off: luna has no macOS or Windows target yet (phase 3b of
-          # internals/specs/release-pipeline.md). Phase 3b uncomments them.
-          # - { target: macos/arm64, runner: macos-latest }
-          # - { target: macos/amd64, runner: macos-13 }
-          # - { target: windows/amd64, runner: windows-latest }
+          # Phase 3b (internals/specs/release-pipeline.md): the binaries luna builds for macOS and Windows run on those
+          # systems' own machines. What a system cannot run yet is skipped by name in the test files (binaries.sh).
+          - { target: macos/arm64, runner: macos-latest }
+          - { target: macos/amd64, runner: macos-13 }
+          - { target: windows/amd64, runner: windows-latest }
     defaults:
       run:
         shell: bash
@@ -266,13 +274,17 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          pattern: "{luna-linux-amd64,workspace}"
+          # (luna's tree is Linux's: macOS and Windows only need the tests' files)
+          pattern: ${{ runner.os == 'Linux' && '{luna-linux-amd64,workspace}' || 'workspace' }}
           merge-multiple: true
       - name: Tag
         run: echo "TAG=$(echo '${{ matrix.target }}' | tr / -)" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
         with:
           name: std-binaries-${{ env.TAG }}
+      - name: Install zstd (macOS)
+        if: ${{ runner.os == 'macOS' }}
+        run: brew list zstd >/dev/null 2>&1 || brew install zstd
       - name: Install qemu-user (the rv64 binaries) and zstd
         if: ${{ runner.os == 'Linux' }}
         run: |
@@ -280,12 +292,13 @@ jobs:
           sudo apt-get install -y --no-install-recommends qemu-user zstd
       - name: Unpack
         run: |
-          tar --zstd -xf luna-linux-amd64.tar.zst
+          if [ "$RUNNER_OS" = Linux ]; then tar --zstd -xf luna-linux-amd64.tar.zst; fi
           tar --zstd -xf workspace.tar.zst
           tar --zstd -xf std-binaries.tar.zst
       # The binaries of a target start luna (tests of processes, the compiler):
-      # the machine's own luna, amd64 here.
+      # the machine's own luna, amd64 here (macOS and Windows have none until the host port).
       - name: Choose luna
+        if: ${{ runner.os == 'Linux' }}
         run: echo "LUNA=$PWD/luna" >> "$GITHUB_ENV"
       - name: Run the binaries
         run: |

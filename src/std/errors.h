@@ -56,7 +56,9 @@ static inline const char *luna_std_errno_code(int err) {
     case EXDEV:
         return "cross_device";
     case ENOSPC:
+#ifdef EDQUOT
     case EDQUOT:
+#endif
         return "no_space";
     case EROFS:
         return "read_only";
@@ -66,6 +68,8 @@ static inline const char *luna_std_errno_code(int err) {
         return "name_too_long";
     case EINVAL:
         return "invalid";
+    case ENOSYS:
+        return "unsupported";
     case ETIMEDOUT:
         return "timeout";
     case ECONNREFUSED:
@@ -73,7 +77,9 @@ static inline const char *luna_std_errno_code(int err) {
     case ENETUNREACH:
     case EHOSTUNREACH:
     case ENETDOWN:
+#ifdef EHOSTDOWN
     case EHOSTDOWN:
+#endif
         return "unreachable";
     case ECONNRESET:
     case ECONNABORTED:

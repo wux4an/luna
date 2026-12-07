@@ -35,6 +35,7 @@ local function without_dot_slash(file)
   return (file:gsub("^%./", ""))
 end
 
+local platforms = require("luna.cmd.build.platforms")
 local from_cwd = require("luna.cmd.lib.paths").from_cwd
 
 local function size_text(bytes)
@@ -362,6 +363,15 @@ local function run_build(options)
     if not program then
       cleanup()
       fail(err, code)
+    end
+    -- What the target's system cannot run yet (src/cmd/build/platforms.lua), before anything is compiled.
+    for _, name in ipairs(program.natives) do
+      local reason = platforms.unsupported(target.os, name)
+      if reason then
+        cleanup()
+        fail(t("@std.{module} cannot be used on {system} yet: {reason}", {
+          module = name:match("^[^.]+"), system = target.os, reason = reason }), "E0413")
+      end
     end
     if first then
       for _, warning in ipairs(program.warnings) do
