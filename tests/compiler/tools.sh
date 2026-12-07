@@ -110,10 +110,12 @@ drop_in="$(echo "$help" | sed -n '/^Drop-in tools/,/^[^ D]/p' | sed -n 's/^  \([
 [ "$drop_in" = "cc c++ ar ranlib objcopy strip nm readelf dlltool " ] && pass "--help: drop-in tools apart" \
     || fail "--help: drop-in tools apart" "$help"
 for tool in $drop_in; do
-    # (llvm-dlltool has no --version: its --help answers)
-    flag=--version
-    [ "$tool" = dlltool ] && flag=--help
-    run "$luna" "$tool" "$flag" >/dev/null 2>&1 || fail "--help: luna $tool $flag answers"
+    # (llvm-dlltool has no --version, and its --help exits with 1: it must name itself)
+    if [ "$tool" = dlltool ]; then
+        run "$luna" dlltool --help 2>&1 | grep -q llvm-dlltool || fail "--help: luna dlltool --help answers"
+    else
+        run "$luna" "$tool" --version >/dev/null 2>&1 || fail "--help: luna $tool --version answers"
+    fi
 done
 [ "$(run "$luna" help 2>&1)" = "$help" ] && pass "luna help == luna --help" || fail "luna help == luna --help"
 run "$luna" version 2>&1 | grep -q "^luna " && pass "luna version" || fail "luna version"
