@@ -1,20 +1,60 @@
 ---
-title: Installa luna
+title: Installare luna
 order: 10
 ---
 
-# Installa luna
+# Installare luna
 
-Alla fine avrai un eseguibile `luna` e `luna --version` stamperà la sua versione. Luna non ha ancora una release, quindi la compili dai sorgenti su Linux x86_64.
+Alla fine hai un eseguibile `luna`, e `luna --version` stampa la sua versione. La prima versione pubblicata è **Alba** (0.1.0). Luna gira su Linux (amd64, arm64 e riscv64); compila programmi per altri sistemi, come dice [Targets](#targets).
 
-Ti servono due programmi sulla tua macchina:
+Puoi scaricare una versione pubblicata, oppure compilare luna dal codice sorgente.
 
-- **xmake**, lo strumento di compilazione. Installalo da [xmake.io](https://xmake.io).
-- **Docker**. La compilazione esegue un container Alpine Linux che compila il compilatore di luna.
+## Scaricare una versione pubblicata
 
-Non serve altro. La compilazione non usa un compilatore del tuo sistema.
+1. Scarica il tarball della tua architettura e il file con le somme di controllo. Usa `linux-arm64` o `linux-rv64` al posto di `linux-amd64` su quelle macchine.
 
-1. Clona il repository ed entra nella directory.
+   ```sh
+   curl -LO https://github.com/wux4an/luna/releases/download/v0.1.0/luna-0.1.0-linux-amd64.tar.gz
+   curl -LO https://github.com/wux4an/luna/releases/download/v0.1.0/SHA256SUMS
+   ```
+
+2. Verifica il tarball con le somme di controllo. Il comando stampa `OK` per esso.
+
+   ```sh
+   sha256sum --check --ignore-missing SHA256SUMS
+   ```
+
+3. Decomprimilo e metti la directory nel tuo `PATH`.
+
+   ```sh
+   tar -xzf luna-0.1.0-linux-amd64.tar.gz
+   export PATH="$PWD/luna-0.1.0-linux-amd64:$PATH"
+   ```
+
+4. Controlla la versione.
+
+   ```sh
+   luna --version
+   ```
+
+   ```text
+   luna 0.1.0 Alba (c29636b)
+   ```
+
+La directory contiene `luna` e la sua `lib/`. Luna trova i suoi file in una directory `lib/luna/`, accanto all'eseguibile e nelle tre directory sopra di esso, quindi tieni `lib/` accanto a `luna` e non spostare l'eseguibile da solo. Un collegamento simbolico a `luna` funziona, perché luna trova la directory del programma che esegue davvero:
+
+```sh
+mkdir -p ~/.local/bin
+ln -s "$PWD/luna-0.1.0-linux-amd64/luna" ~/.local/bin/luna
+```
+
+Luna è un programma statico. Non ha bisogno di nient'altro sulla tua macchina e non usa nessun compilatore del tuo sistema.
+
+## Compilare dal codice sorgente
+
+Ti serve un solo programma: **xmake**, lo strumento di compilazione. Installalo da [xmake.io](https://xmake.io).
+
+1. Clona il repository ed entraci.
 
    ```sh
    git clone https://github.com/wux4an/luna
@@ -27,7 +67,7 @@ Non serve altro. La compilazione non usa un compilatore del tuo sistema.
    xmake
    ```
 
-   La prima compilazione richiede molto tempo, perché compila LLVM e Clang dentro il container. Le compilazioni successive riutilizzano quel lavoro.
+   La prima compilazione richiede molto tempo. Scarica il seme, cioè la versione Alba, e lo verifica con la somma fissata in `scripts/seed.lock`. Poi il seme compila il backend di luna, cioè LLVM, Clang e LLD, dai pacchetti di Alpine e dal codice sorgente di LLVM, e compila luna con esso. Le compilazioni successive riutilizzano quel lavoro.
 
 3. Controlla la versione.
 
@@ -39,35 +79,26 @@ Non serve altro. La compilazione non usa un compilatore del tuo sistema.
    luna 0.1.0 creciente (3f9c2a1)
    ```
 
-## Dove finisce l'eseguibile
+`xmake` scrive l'eseguibile in `./luna`, nella radice del repository. L'eseguibile pesa circa 257 MiB, perché il compilatore è al suo interno.
 
-`xmake` scrive l'eseguibile in `./luna`, nella radice del repository. L'eseguibile occupa circa 257 MiB, perché il compilatore è dentro di esso.
+Docker non serve. È un altro modo di compilare luna, da zero e senza nessun luna precedente: `xmake f --gen0=docker`. È il modo in cui il progetto verifica che il seme sia onesto.
 
-Luna trova i propri file in una directory `lib/luna/`. La cerca accanto all'eseguibile e nelle tre directory sopra di essa. Tieni `lib/` accanto a `luna`, e non spostare da solo l'eseguibile.
+## Targets
 
-Per eseguire `luna` da qualsiasi posto, collegalo a una directory nel tuo `PATH`:
+`luna build` crea eseguibili statici per questi target con lo stesso `luna`, da uno qualsiasi di essi:
 
-```sh
-mkdir -p ~/.local/bin
-ln -s "$PWD/luna" ~/.local/bin/luna
-luna --version
-```
-
-Un link simbolico funziona, perché luna trova la directory del programma che esegue davvero.
-
-## Target
-
-La compilazione di default include il bundle solo per Linux x86_64. Per compilare programmi per un altro target Linux, compila anche il suo bundle:
+- Linux: `linux/amd64`, `linux/arm64` e `linux/rv64`.
+- Windows: `windows/amd64`.
+- macOS: `macos/arm64` e `macos/amd64`.
 
 ```sh
-xmake bundle aarch64   # programs for linux/arm64
-xmake bundle riscv64   # programs for linux/rv64
+luna build -t linux/arm64 -t windows/amd64
 ```
 
-Ogni bundle contiene la libreria C, le sue intestazioni e le librerie di runtime per un solo target. Ti serve il bundle prima di compilare per il suo target.
+I bundle con la libreria C, i suoi header e le librerie di runtime di ogni target arrivano con la versione pubblicata e con una compilazione dal codice sorgente. Non installi nulla per un target.
 
 ## Esegui i test (facoltativo)
 
-`xmake smoke` esegue tutti i test. I test girano con un ambiente vuoto, quindi dimostrano che luna non usa nulla del tuo sistema. L'esecuzione richiede un po' di tempo.
+`xmake smoke` esegue tutti i test. I test girano con un ambiente vuoto, quindi dimostrano che luna non ha bisogno di nulla del tuo sistema. L'esecuzione richiede un po' di tempo.
 
 Avanti: [Il tuo primo programma](hello.md).

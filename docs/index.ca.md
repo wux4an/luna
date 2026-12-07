@@ -44,7 +44,7 @@ El binari conté la VM de Lua i només els mòduls estàndard que el programa fa
 
 ## Estat
 
-Luna és pre-alpha. Les funcions marcades com a fetes funcionen i tenen proves, però cal esperar canvis que trenquin la compatibilitat. Encara no hi ha publicacions, així que [compila luna des del codi font](start/install.md).
+Luna és pre-alpha. Les funcions marcades com a fetes funcionen i tenen proves, però cal esperar canvis que trenquin la compatibilitat. La primera versió publicada és Alba (0.1.0): [descarrega-la o compila luna des del codi font](start/install.md).
 
 Luna funciona en x86_64 Linux. Compila programes per a `linux/amd64`, `linux/arm64` i `linux/rv64`. També compila programes per a Windows (`windows/amd64`) i macOS (`macos/arm64`, `macos/amd64`), amb menys mòduls de `@std` de moment (vegeu [Objectius](reference/targets.md)). WebAssembly està previst.
 

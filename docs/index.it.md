@@ -44,7 +44,7 @@ Il binario contiene la VM Lua e solo i moduli standard che il programma usa. Anc
 
 ## Stato
 
-Luna è in fase pre-alpha. Le funzionalità indicate come completate funzionano e hanno test, ma aspettati modifiche incompatibili. Non esistono ancora release, quindi [compila luna dal sorgente](start/install.md).
+Luna è in fase pre-alpha. Le funzionalità indicate come completate funzionano e hanno test, ma aspettati modifiche incompatibili. La prima release è Alba (0.1.0): [scaricala o compila luna dal sorgente](start/install.md).
 
 Luna gira su Linux x86_64. Produce programmi per `linux/amd64`, `linux/arm64` e `linux/rv64`. Produce anche programmi per Windows (`windows/amd64`) e macOS (`macos/arm64`, `macos/amd64`), con meno moduli `@std` per ora (vedi [Target](reference/targets.md)). WebAssembly è previsto.
 

@@ -44,7 +44,7 @@ Le binaire contient la machine virtuelle Lua et seulement les modules standard q
 
 ## Statut
 
-Luna est en pré-alpha. Les fonctions marquées comme faites fonctionnent et ont des tests, mais attendez-vous à des changements incompatibles. Il n'existe pas encore de version publiée : [compilez luna à partir des sources](start/install.md).
+Luna est en pré-alpha. Les fonctions marquées comme faites fonctionnent et ont des tests, mais attendez-vous à des changements incompatibles. La première version publiée est Alba (0.1.0) : [téléchargez-la ou compilez luna à partir des sources](start/install.md).
 
 Luna fonctionne sur x86_64 Linux. Il compile des programmes pour `linux/amd64`, `linux/arm64` et `linux/rv64`. Il compile aussi pour Windows (`windows/amd64`) et macOS (`macos/arm64`, `macos/amd64`), avec moins de modules `@std` pour l'instant (voir [Cibles](reference/targets.md)). WebAssembly est prévu.
 
