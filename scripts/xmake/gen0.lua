@@ -40,17 +40,43 @@ function run(argv)
   os.execv(docker.program, args)
 end
 
+-- Where gen 0 comes from (internals/specs/release-pipeline.md, phase 5): "seed" (the default: the release pinned in
+-- scripts/seed.lock and `luna task backend`, no docker) or "docker" (from nothing, in the container:
+-- `xmake f --gen0=docker`, or LUNA_GEN0=docker).
+function mode()
+  local value = os.getenv("LUNA_GEN0")
+  if not value or value == "" then
+    value = try({ function() return import("core.project.config").get("gen0") end })
+  end
+  value = value or "seed"
+  assert(value == "seed" or value == "docker", "gen0 is seed or docker, not " .. tostring(value))
+  return value
+end
+
 -- What defines gen 0: the lock, the container's files, the target script and the backend's sources.
 -- build/gen0/xmake.stamp lists their sha256s once gen 0 was built from them, so a build that finds
 -- it current (a restored CI cache, or nothing changed) needs no docker at all.
 local function inputs()
   local root = os.projectdir()
+  if mode() == "seed" then
+    -- the seed and what makes the backend from it
+    local files = { path.join(root, "scripts/seed.lock"), path.join(root, "scripts/backend.lock"),
+      path.join(root, "scripts/alpine.lock"), path.join(root, "xmake.lua"), path.join(root, "scripts/xmake/gen0.lua"),
+      path.join(root, "scripts/xmake/seed.lua") }
+    table.join2(files, os.files(path.join(root, "scripts/lib/backend*.lua")), os.files(path.join(root, "src/backend/**")))
+    table.sort(files)
+    local parts = { "mode seed" }
+    for _, file in ipairs(files) do
+      table.insert(parts, path.relative(file, root) .. " " .. hash.sha256(file))
+    end
+    return table.concat(parts, "\n")
+  end
   -- (xmake.lua and this file are the container's side too: gen 0's link is described there)
   local files = { path.join(root, "scripts/alpine.lock"), path.join(root, "scripts/target.sh"),
     path.join(root, "xmake.lua"), path.join(root, "scripts/xmake/gen0.lua") }
   table.join2(files, os.files(path.join(root, "scripts/gen0/*")), os.files(path.join(root, "src/backend/**")))
   table.sort(files)
-  local parts = {}
+  local parts = { "mode docker" }
   for _, file in ipairs(files) do
     table.insert(parts, path.relative(file, root) .. " " .. hash.sha256(file))
   end
@@ -74,7 +100,11 @@ function build()
     print("luna: gen 0 is current")
     return
   end
-  run({ "sh", "scripts/gen0/build.sh" })
+  if mode() == "seed" then
+    import("seed", { rootdir = path.join(os.projectdir(), "scripts/xmake") }).gen0()
+  else
+    run({ "sh", "scripts/gen0/build.sh" })
+  end
   mark()
 end
 
@@ -84,7 +114,7 @@ end
 function compiler()
   local cc = path.join(os.projectdir(), "build/gen0/clang")
   if not os.isfile(cc) then
-    print("luna: building the gen 0 compiler (Alpine container)...")
+    print("luna: building the gen 0 compiler (%s)...", mode())
     build()
   end
   return os.isfile(cc) and cc or nil

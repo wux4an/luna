@@ -1,13 +1,14 @@
-# luna built and tested on GitHub (internals/specs/release-pipeline.md). Phase 1:
-# gen 0 in docker, xmake drives gen 0's Clang. Phase 2: the backend from Alpine's
-# packages, compiled by luna (`backend`). Phase 3: luna cross-compiles luna
+# luna built and tested on GitHub (internals/specs/release-pipeline.md). Phase 5: no
+# docker. gen 0 is the seed (scripts/seed.lock, the release Alba) plus `luna task backend`
+# (phase 2: the backend from Alpine's packages, compiled by the seed's luna), and xmake
+# drives gen 0's Clang. Docker's gen 0, from nothing, is checked weekly by gen0-docker.yml
+# (gen 2 of both paths, byte for byte). Phase 3: luna cross-compiles luna
 # (`dist`) and the arm64 and rv64 lunas run the tests (`quick-arm64`, `quick-rv64`,
 # `std-arm64`). qemu only runs what has no machine of its own.
 #
 #   build ──┬── quick (matrix of suite groups)
 #           ├── bootstrap (gen 2 == gen 3)
 #           ├── std-build (per target) ── std-binaries (run on the target's machine)
-#           ├── backend (phase 2: x86_64's backend from packages, tests, bootstrap)
 #           └── dist (phase 3: luna for arm64 and rv64) ──┬── quick-arm64 (native)
 #                                                         ├── quick-rv64 (qemu)
 #                                                         └── std-arm64 (native)
@@ -42,7 +43,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
 
@@ -66,26 +67,18 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/tree.tar
-          key: tree-${{ hashFiles('scripts/alpine.lock', 'scripts/deps.lock', 'scripts/gen0/**', 'scripts/target.sh', 'src/backend/**', 'xmake.lua', 'scripts/xmake/gen0.lua') }}-${{ github.sha }}
+          key: tree-${{ hashFiles('scripts/seed.lock', 'scripts/backend.lock', 'scripts/alpine.lock', 'scripts/deps.lock', 'scripts/lib/backend*.lua', 'src/backend/**', 'xmake.lua', 'scripts/xmake/gen0.lua', 'scripts/xmake/seed.lua') }}-${{ github.sha }}
           restore-keys: |
-            tree-${{ hashFiles('scripts/alpine.lock', 'scripts/deps.lock', 'scripts/gen0/**', 'scripts/target.sh', 'src/backend/**', 'xmake.lua', 'scripts/xmake/gen0.lua') }}-
+            tree-${{ hashFiles('scripts/seed.lock', 'scripts/backend.lock', 'scripts/alpine.lock', 'scripts/deps.lock', 'scripts/lib/backend*.lua', 'src/backend/**', 'xmake.lua', 'scripts/xmake/gen0.lua', 'scripts/xmake/seed.lua') }}-
             tree-
 
       - name: Unpack the build tree
         if: ${{ !inputs.fresh && steps.tree.outputs.cache-matched-key != '' }}
         run: tar -xf "${{ runner.temp }}/tree.tar" && rm "${{ runner.temp }}/tree.tar"
 
-      # gen 0's image is only needed to build gen 0 (xmake skips gen 0 when
-      # build/gen0/xmake.stamp matches its inputs).
-      - name: Is gen 0 current?
-        id: gen0
-        run: |
-          if xmake l scripts/ci/gen0_current.lua; then echo "current=true" >> "$GITHUB_OUTPUT"; else echo "current=false" >> "$GITHUB_OUTPUT"; fi
-
-      - name: Build gen 0's image
-        if: steps.gen0.outputs.current != 'true'
-        run: sh scripts/ci/gen0_image.sh
-
+      # gen 0 is the seed and the backend `luna task backend` makes from Alpine's packages
+      # and LLVM's sources (xmake skips both when build/gen0/xmake.stamp matches its
+      # inputs). No docker.
       - name: Build luna (xmake)
         run: xmake -y
 
@@ -93,11 +86,6 @@ jobs:
       # changed nothing keeps the old one.
       - name: Keep luna's mtime when its bytes did not change
         run: sh scripts/ci/stable_mtime.sh luna build/ci/luna.record
-
-      - name: Install the arm64 and rv64 bundles
-        run: |
-          xmake bundle aarch64
-          xmake bundle riscv64
 
       # Windows and macOS (phase 3b): mingw-w64's and Apple's headers, libSystem's stub and the import libraries,
       # from Zig's pinned files, and compiler-rt's builtins compiled by the luna just built.
@@ -307,63 +295,6 @@ jobs:
       - name: Run the binaries
         run: |
           LUNA_BINARIES_SHARD='${{ matrix.shard }}' LUNA_TEST_TARGETS='${{ matrix.target }}' LUNA_BINARIES_RUN="$PWD/std-binaries" sh tests/std/binaries.sh
-
-  # Phase 2 (internals/specs/release-pipeline.md): the backend of x86_64 made from Alpine's
-  # packages and LLVM's sources by luna, with no docker. It replaces docker's, a luna is linked
-  # with it (`luna task dist`), and that luna runs the suites that exercise the compiler and the
-  # bootstrap (gen 2 == gen 3). The symbols of both archives are compared.
-  backend:
-    needs: build
-    name: backend x86_64 from packages
-    runs-on: ubuntu-24.04
-    timeout-minutes: 240
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: "{luna-linux-amd64,workspace}"
-          merge-multiple: true
-      - uses: actions/cache@v4
-        with:
-          path: |
-            build/backend/x86_64-unknown-linux-musl/obj
-            build/backend/tools
-          key: backend-objects-x86_64-${{ hashFiles('scripts/backend.lock', 'scripts/alpine.lock', 'scripts/lib/backend.lua', 'scripts/lib/backend_units.lua', 'src/backend/**') }}
-      - name: Install qemu-user (the compiler suite runs cross programs) and zstd
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-user zstd
-      - name: Unpack
-        run: |
-          tar --zstd -xf luna-linux-amd64.tar.zst
-          tar --zstd -xf workspace.tar.zst
-      - name: Keep docker's backend to compare
-        run: cp lib/luna/host/x86_64-unknown-linux-musl/libluna_backend.a build/docker_backend.a
-      - name: The backend from packages
-        run: ./luna task backend -- x86_64 --jobs 2
-      - name: Compare with docker's
-        run: |
-          set -eu
-          ls -l build/docker_backend.a lib/luna/host/x86_64-unknown-linux-musl/libluna_backend.a
-          syms() { ./luna nm -g --defined-only "$1" 2>/dev/null | awk 'NF == 3 { print $3 }' | sort -u; }
-          syms build/docker_backend.a > build/docker.syms
-          syms lib/luna/host/x86_64-unknown-linux-musl/libluna_backend.a > build/packages.syms
-          wc -l build/docker.syms build/packages.syms
-          echo "only in docker's: $(comm -23 build/docker.syms build/packages.syms | wc -l)"
-          comm -23 build/docker.syms build/packages.syms | head -20
-          echo "only in the packages': $(comm -13 build/docker.syms build/packages.syms | wc -l)"
-          comm -13 build/docker.syms build/packages.syms | head -20
-      - name: luna linked with it
-        run: ./luna task dist -- x86_64 --out dist/x86_64 --jobs 2
-      # (in place of the luna of docker's backend: a luna in the repository finds its src/ and lib/)
-      - name: Put that luna in the tree
-        run: |
-          ls -l luna dist/x86_64/luna
-          cp dist/x86_64/luna ./luna
-      - name: The compiler, tools, run and build suites with that luna
-        run: ./luna run tests/run.lua compiler tools run build
-      - name: Bootstrap with that luna (gen 2 == gen 3)
-        run: LUNA_BOOTSTRAP_NOTESTS=1 ./luna task bootstrap
 
   # Phase 3: luna cross-compiles luna. `luna task dist` builds the target's backend (phase 2),
   # `luna build -t linux/<arch>` of this tree compiles the frontend and @std for it, links a

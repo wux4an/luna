@@ -8,13 +8,16 @@
               ||--|| *
 --]]
 
--- Host dependencies: xmake and docker. The gen 0 toolchain (LLVM, Clang,
--- LLD and the target packages) lives in the scripts/gen0 container; the
--- full luna is compiled by Luna's own compiler. See
+-- Host dependency: xmake. gen 0, the compiler luna is built with, is the seed (the
+-- release pinned in scripts/seed.lock, downloaded and checked by sha256) plus the
+-- backend `luna task backend` makes from Alpine's packages and LLVM's sources; the
+-- full luna is compiled by Luna's own compiler. docker is the other way to make
+-- gen 0, from nothing (the scripts/gen0 container): `xmake f --gen0=docker`. See
 -- internals/compiler.md.
 --
 --   xmake                  builds ./luna
---   xmake bundle <arch>    installs the <arch>-linux-musl target (aarch64, riscv64, ...)
+--   xmake f --gen0=docker  gen 0 in the container (default: seed), the check of the seed
+--   xmake bundle <arch>    installs the <arch>-linux-musl target in the container (the seed carries them)
 --   xmake smoke            runs the tests the working tree's changes reach (`xmake smoke all`: every test)
 --   xmake tour             builds luna's documentation (lib/luna/docs), which `xmake` leaves out
 --   xmake bootstrap        self-hosting: gen 1 -> gen 2 -> gen 3, checks gen 2 == gen 3
@@ -22,6 +25,15 @@
 
 -- NOTE: Rules
 add_rules("mode.debug", "mode.release")
+
+-- Where gen 0 comes from (scripts/xmake/gen0.lua): the seed, or docker from nothing.
+option("gen0")
+set_default("seed")
+set_values("seed", "docker")
+set_showmenu(true)
+set_description("Where gen 0 comes from: seed (scripts/seed.lock and luna task backend) or docker (from nothing)")
+option_end()
+
 -- gnu11 and not c11: Lua with LUA_USE_POSIX uses _longjmp, which musl only
 -- declares outside strict mode.
 set_languages("gnu11", "cxx17")

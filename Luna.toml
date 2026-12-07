@@ -43,8 +43,12 @@ desc = "luna lint over @std, which must stay at no errors"
 luna = ["lint", "src/std"]
 
 [tasks.gen0]
-desc = "gen 0 in docker: LLD, the backend, the host bundle, the gen 0 compiler (then build/gen0.stamp)"
+desc = "gen 0 from the seed (scripts/seed.lock) and the backend, no docker; -- --docker builds it from nothing in the container"
 script = "scripts/tasks/gen0.lua"
+
+[tasks.seed]
+desc = "Download the seed (scripts/seed.lock) for this machine, check its sha256 and unpack it into build/seed"
+script = "scripts/tasks/seed.lua"
 
 [tasks.backend]
 desc = "The backend of luna for an architecture from Alpine's packages and LLVM's sources, no docker: luna task backend -- aarch64"

@@ -249,10 +249,14 @@ compile each target's crt/libc on demand, with a cache.
 ## Generations and self-hosting
 
 ```text
-gen 0  Alpine container
-       builds LLD, builds the host bundle (libluna_backend.a)
-       gcc compiles src/backend/gen0_main.c           -> build/gen0/luna
-       (compiler only, no Lua; clang/clang++ symlinks for xmake)
+gen 0  the seed (scripts/seed.lock: a release, checked by sha256) is the compiler:
+       build/gen0/luna (clang, clang++ symlinks for xmake), with the seed's
+       target bundles and Clang files in lib/; `luna task backend` of that luna
+       makes the host bundle (libluna_backend.a) from Alpine's packages and
+       LLVM's sources. No docker.
+       (From nothing, `--gen0=docker` / `luna task gen0 -- --docker`: Alpine
+       container, LLD built, the host bundle, gcc compiles
+       src/backend/gen0_main.c -> build/gen0/luna, compiler only, no Lua.)
 
 gen 1  xmake, with the `luna` toolchain = build/gen0/clang, compiles the
        full luna (CLI + Lua + @std) and links it with the host bundle -> ./luna
@@ -262,6 +266,13 @@ gen 2  ./luna compiles the same sources                -> luna gen 3
 
 On the host, xmake cannot fall back to the system compiler: the `on_check`
 of the `luna` toolchain builds gen 0 if it is missing, and fails otherwise.
+
+The seed solves the "who compiles the first luna" question once, in public: Alba's
+sources are in the repository at the commit `scripts/seed.lock` names, and docker's
+gen 0 stays as the way to build luna with no earlier luna at all. A weekly workflow
+builds luna both ways, linked with the same backend, and requires gen 2 of both to
+be the same bytes: the seed path and the from-nothing path agree, so nothing
+descends from the seed alone (internals/specs/release-pipeline.md, phase 5).
 
 The **host bundle** (`lib/luna/host/<triple>/`) is what any generation
 needs to link a new Luna:

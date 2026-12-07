@@ -3,7 +3,7 @@
 -- against the host bundle gen 0 made, and installed where xmake installs it: ./luna,
 -- the mirrors of what `luna build` compiles per program (lib/luna/runtime, std, doc)
 -- and LuaLS. It never writes the tree and fetches nothing: `luna task prepare` and
--- `luna task gen0` did that.
+-- `luna task gen0` (the seed and the backend) did that.
 local build = require("@std.build")
 local fs = require("@std.fs")
 local build_info = require("scripts.lib.build_info")
@@ -67,7 +67,8 @@ if cross and not have_backend then
     triple:match("^[^-]+")))
 end
 if not cross and not have_backend then
-  build.fail("gen 0 is missing: run `luna task gen0` (docker), `luna task backend`, or `xmake`")
+  build.fail(
+    "gen 0 is missing: run `luna task gen0` (the seed; `-- --docker` builds it in docker), `luna task backend`, or `xmake`")
 end
 if have_backend then
   build.input(fs.is_file(backend_stamp) and backend_stamp or "build/gen0.stamp")

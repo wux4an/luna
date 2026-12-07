@@ -8,10 +8,10 @@
 set -eu
 what="$1"; out="$2"
 all() { git ls-files -z --others --ignored --exclude-standard; }
-common='^(\.xmake|\.downloads|vendor|\.cache)/|^build/(tests|bootstrap|\.objs|\.build_cache|\.deps|lld|xmake-gen0|luals/objs)/|^compile_commands\.json$'
+common='^(\.xmake|\.downloads|vendor|\.cache)/|^build/(tests|bootstrap|seed|\.objs|\.build_cache|\.deps|lld|xmake-gen0|luals/objs)/|^compile_commands\.json$'
 case "$what" in
     cache)
-        all | grep -zv -E '^\.cache/|^build/(tests|bootstrap)/|^compile_commands\.json$' | tar --null -T - -cf "$out" ;;
+        all | grep -zv -E '^\.cache/|^build/(tests|bootstrap|seed)/|^compile_commands\.json$' | tar --null -T - -cf "$out" ;;
     luna)
         all | grep -z -E '^(luna|lib/.*)$' | tar --null -T - -c --zstd -f "$out" ;;
     workspace)

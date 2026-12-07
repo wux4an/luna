@@ -102,9 +102,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/tree.tar
-          key: tree-${{ hashFiles('scripts/alpine.lock', 'scripts/deps.lock', 'scripts/gen0/**', 'scripts/target.sh', 'src/backend/**', 'xmake.lua', 'scripts/xmake/gen0.lua') }}-${{ github.sha }}
+          key: tree-${{ hashFiles('scripts/seed.lock', 'scripts/backend.lock', 'scripts/alpine.lock', 'scripts/deps.lock', 'scripts/lib/backend*.lua', 'src/backend/**', 'xmake.lua', 'scripts/xmake/gen0.lua', 'scripts/xmake/seed.lua') }}-${{ github.sha }}
           restore-keys: |
-            tree-${{ hashFiles('scripts/alpine.lock', 'scripts/deps.lock', 'scripts/gen0/**', 'scripts/target.sh', 'src/backend/**', 'xmake.lua', 'scripts/xmake/gen0.lua') }}-
+            tree-${{ hashFiles('scripts/seed.lock', 'scripts/backend.lock', 'scripts/alpine.lock', 'scripts/deps.lock', 'scripts/lib/backend*.lua', 'src/backend/**', 'xmake.lua', 'scripts/xmake/gen0.lua', 'scripts/xmake/seed.lua') }}-
             tree-
 
       - name: Unpack the build tree
@@ -128,15 +128,8 @@ jobs:
           tar --zstd -xf workspace.tar.zst
           rm luna-linux-amd64.tar.zst workspace.tar.zst
 
-      - name: Is gen 0 current?
-        id: gen0
-        run: |
-          if xmake l scripts/ci/gen0_current.lua; then echo "current=true" >> "$GITHUB_OUTPUT"; else echo "current=false" >> "$GITHUB_OUTPUT"; fi
-
-      - name: Build gen 0's image
-        if: steps.gen0.outputs.current != 'true'
-        run: sh scripts/ci/gen0_image.sh
-
+      # gen 0 is the seed and its backend (phase 5): no docker. xmake skips both when the tree
+      # of the green run is current.
       - name: Build luna (xmake)
         run: xmake -y
 

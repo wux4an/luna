@@ -78,8 +78,11 @@ in [`tasks/roadmap.md`](tasks/roadmap.md).
 
 ## Build & commands
 
-Host requirements: **xmake** and **docker**. Nothing else — no system
-compiler is used for Luna itself. `just` is an optional front door
+Host requirements: **xmake** (or any luna, for the luna path). Nothing else —
+no system compiler is used for Luna itself, and no docker: gen 0 is the seed
+(a release, pinned by sha256 in `scripts/seed.lock`) plus the backend `luna task backend`
+makes. Docker stays as the from-nothing check (`xmake f --gen0=docker`,
+`luna task gen0 -- --docker`; weekly in CI). `just` is an optional front door
 (`Justfile`: `just` lists the recipes).
 
 | Command | Action |
@@ -88,24 +91,26 @@ compiler is used for Luna itself. `just` is an optional front door
 | `luna build` (in the repo) | Compile luna, the runtime/std/doc mirrors and LuaLS (`build.lua`) into `./luna`, `lib/` and `build/`, the layout xmake makes. Needs gen 0 (`luna task gen0`, or xmake) |
 | `luna task tour` / `all` | luna's documentation site (`lib/luna/docs`); `all` = prepare, compile, tour. `xmake` does not build the site (minutes after any @std change): `xmake tour` does, and the tests that need it are skipped, with the reason, until it is current |
 | `luna task backend -- <arch>` / `dist -- <arch>` | The backend (`lib/luna/host/<triple>/`) from Alpine's packages and LLVM's sources, compiled by the luna that runs it, no docker (`scripts/lib/backend.lua`, pins in `scripts/backend.lock`); `dist`: luna cross-compiled for that architecture into `dist/<arch>` (backend, `luna build -t`, the arch-neutral trees) |
-| `luna task gen0` / `bundle -- <arch>` / `luals -- <arch>` | gen 0 in docker (then `build/gen0.stamp`); a target bundle in docker; LuaLS for another target |
+| `luna task seed` | Download the seed of `scripts/seed.lock` for this machine (a release, checked by sha256) and unpack it into `build/seed/` |
+| `luna task gen0` / `bundle -- <arch>` / `luals -- <arch>` | gen 0 = the seed + `luna task backend`: `build/gen0/{luna,clang,clang++}`, the seed's target bundles and Clang files in `lib/`, the backend (no docker); `gen0 -- --docker` builds it from nothing in the container (then `build/gen0.stamp`); a target bundle in docker; LuaLS for another target |
 | `luna task smoke -- [selection]` | The tests (`tests/run.lua`, Lua). **With no argument: only the tests the working tree's changes reach** (what each test used when it last ran, `build/tests/reach/`; `--why` says which and why, `--changed <ref>` since a ref). A selection runs what it names (`std:yaml build`; suites `compiler tools run test watch build project deps luals lint fmt lsp doc repl bridge std cross`); profiles `quick` and `all` only when asked for. `-n`, `-v`, `--list`; see tests/README.md |
 | `luna task fmt` / `lint` / `units` / `test` / `clean` | `luna fmt --check`, `luna lint src/std`, luna's unit tests, every test file, delete the tests' cache |
 | `luna task bootstrap` | Self-hosting on the luna path: gen 1 -> 2 -> 3 with `luna build`, **gen 2 == gen 3 byte for byte (a hard gate)**, then `quick` with gen 3 |
 | `luna task parity` | After `xmake`: the xmake path and the luna path agree (translation units, embedded table, installed trees, `quick` with both) |
 | `luna task check` | A checkpoint: fmt, lint, the documentation site, every suite, bootstrap |
-| `xmake` | Build `./luna` the independent way (builds gen 0 in docker if missing), without the documentation site (`xmake tour`) |
+| `xmake` | Build `./luna` the independent way (gen 0 from the seed if missing, with xmake's own downloader; `xmake f --gen0=docker` makes it in docker instead), without the documentation site (`xmake tour`) |
 | `xmake smoke [selection]` | The same driver, `tests/run.lua` (no selection: the tests the changes reach) |
 | `just std <m>…`, `just test`, `just check` | One module's tests and binaries; the tests the changes reach; every suite + bootstrap |
 | `luna test [paths]` | Run `@std.test` files (`test_*.lua`, `*_test.lua`); from the root it runs Luna's own unit tests (a directory with its own `Luna.toml` is another project and is skipped) |
 | `xmake bootstrap` | Rebuild luna with itself the xmake way: gen 1 → 2 → 3, assert gen 2 == gen 3, then the `quick` tests with gen 3 |
-| `xmake bundle <arch>` | Install target bundle `<arch>-unknown-linux-musl` |
+| `xmake bundle <arch>` | Install target bundle `<arch>-unknown-linux-musl` in docker (the seed already carries them) |
 | `xmake luals <arch>` | Compile LuaLS for another target into `build/luals/<triple>/` (the host's is built and installed by `xmake`) |
-| `LUNA_JOBS=N xmake` | Parallelism inside the container (default 2) |
+| `LUNA_JOBS=N xmake` | Parallelism of the backend and of the container (default 2) |
 
 Two paths build luna and each is the check of the other (internals/specs/repo-build.md):
-**xmake** (docker + xmake, from nothing) and **luna** (`luna build` with an existing luna
-and gen 0). A change to the build is made in both (`xmake.lua`, `scripts/xmake/` and
+**xmake** (the seed, downloaded by xmake itself, then luna by xmake) and **luna** (`luna build` with an existing luna
+and gen 0). Docker's gen 0 is a third way, the check that nothing descends from the seed alone: a weekly workflow
+(`.github/workflows/gen0-docker.yml`) builds luna from docker's gen 0 and from the seed and compares gen 2 of both. A change to the build is made in both (`xmake.lua`, `scripts/xmake/` and
 `build.lua`, `scripts/lib/`, `scripts/tasks/`) and `luna task parity` proves they agree.
 
 While working, run `luna task smoke` (no arguments): it runs the tests the working tree's changes
@@ -218,7 +223,8 @@ scripts/deps.lock       pinned third-party sources (URL + sha256), fetched by xm
 scripts/xmake/unicode.lua  generates @std.utf8's tables from the fetched UCD
 scripts/gen0/           Alpine container: builds LLD, host bundle, gen 0 compiler
 scripts/target.sh       builds a target bundle from Alpine packages
-scripts/xmake/gen0.lua  docker helpers used by xmake.lua
+scripts/seed.lock       the seed: the release luna is built from (URLs and sha256 per architecture)
+scripts/xmake/gen0.lua  gen 0 for xmake (the seed, or docker) and docker's helpers; scripts/xmake/seed.lua downloads the seed
 scripts/xmake/embed_lua.lua  generates the embedded Lua table (luna.cmd.*, Lua @std)
 scripts/add_header.sh   adds the project file header to C sources
 tests/compiler/         compiler smoke tests (C, C++, multi-file, asm, cross + qemu);
@@ -299,10 +305,12 @@ backend (C++): Clang driver + cc1, LLVM, LLD    ← compiled once, in gen 0
 
 ### Generations
 
-- **gen 0** (docker, Alpine): static LLVM/Clang from Alpine + LLD built from
-  source → **host bundle** `lib/luna/host/<triple>/` (`libluna_backend.a`,
-  a single `ld -r` object with only the LLVM members used, plus
-  libstdc++/zlib/zstd) → compiler-only `build/gen0/luna`.
+- **gen 0**: the **seed** (`scripts/seed.lock`: the release Alba, sha256) is the compiler
+  (`build/gen0/luna`, `clang`, `clang++`), and `luna task backend` makes the **host bundle**
+  `lib/luna/host/<triple>/` (`libluna_backend.a`, a single `ld -r` object with only the LLVM members
+  used, plus libstdc++/zlib/zstd) from Alpine's packages and LLVM's sources, no docker. From nothing
+  (docker, Alpine): static LLVM/Clang + LLD built from source → the same bundle → compiler-only
+  `build/gen0/luna`; the weekly check proves both give the same luna.
 - **gen 1**: xmake compiles the full luna with the gen 0 compiler (xmake
   toolchain `luna`) and links it against the host bundle → `./luna`.
 - **gen 2, 3**: `xmake bootstrap`. Must be byte-identical.
