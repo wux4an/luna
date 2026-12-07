@@ -75,7 +75,8 @@ done
 
 for bundle in "$root"/lib/luna/targets/*; do
     triple="$(basename "$bundle")"
-    case "$triple" in x86_64-*) continue ;; esac
+    # (the host's own target, and the Windows and macOS bundles, which have no C++ library yet)
+    case "$triple" in x86_64-unknown-linux-*) continue ;; *-windows-* | *-apple-*) continue ;; esac
     check "cross $triple" run "$luna" c++ --target="$triple" -O2 "$src/hello.cpp" -o "$out/cross-$triple"
     qemu="$(command -v "qemu-${triple%%-*}" || true)"
     if [ -n "$qemu" ] && [ -f "$out/cross-$triple" ]; then

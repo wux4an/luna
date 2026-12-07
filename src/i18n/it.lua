@@ -283,7 +283,8 @@ return {
   ["one function, in the terminal"] = "una funzione, nel terminale",
   ["only musl is supported on linux"] = "su linux è supportato solo musl",
   ["only gnu (mingw-w64) is supported on windows"] = "su windows è supportato solo gnu (mingw-w64)",
-  ["@std.{module} cannot be used on {system} yet: {reason}"] = "@std.{module} non si può ancora usare su {system}: {reason}",
+  ["@std.{module} cannot be used on {system} yet: {reason}"] =
+  "@std.{module} non si può ancora usare su {system}: {reason}",
   ["only some tests"] = "solo alcuni test",
   ["operating system not supported yet"] = "sistema operativo non ancora supportato",
   ["os/arch (linux/amd64, linux/arm64, linux/rv64, windows/amd64, macos/arm64, macos/amd64), arch or triple; can be repeated; default: the host"] =

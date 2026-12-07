@@ -107,10 +107,13 @@ help="$(run "$luna" --help 2>&1)"
 luna_cmds="$(echo "$help" | sed -n '/^Commands:/,/^[^ C]/p' | sed -n 's/^  \([a-z+]*\)  .*/\1/p' | tr '\n' ' ')"
 drop_in="$(echo "$help" | sed -n '/^Drop-in tools/,/^[^ D]/p' | sed -n 's/^  \([a-z+]*\)  .*/\1/p' | tr '\n' ' ')"
 [ "$luna_cmds" = "run build graph test init task add tidy lint fmt lsp doc repl bridge version completion help " ] && pass "--help: Luna's commands" || fail "--help: Luna's commands" "$help"
-[ "$drop_in" = "cc c++ ar ranlib objcopy strip nm readelf " ] && pass "--help: drop-in tools apart" \
+[ "$drop_in" = "cc c++ ar ranlib objcopy strip nm readelf dlltool " ] && pass "--help: drop-in tools apart" \
     || fail "--help: drop-in tools apart" "$help"
 for tool in $drop_in; do
-    run "$luna" "$tool" --version >/dev/null 2>&1 || fail "--help: luna $tool --version answers"
+    # (llvm-dlltool has no --version: its --help answers)
+    flag=--version
+    [ "$tool" = dlltool ] && flag=--help
+    run "$luna" "$tool" "$flag" >/dev/null 2>&1 || fail "--help: luna $tool $flag answers"
 done
 [ "$(run "$luna" help 2>&1)" = "$help" ] && pass "luna help == luna --help" || fail "luna help == luna --help"
 run "$luna" version 2>&1 | grep -q "^luna " && pass "luna version" || fail "luna version"
