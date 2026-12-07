@@ -42,6 +42,7 @@ return {
   ["Diagnostics are luna lint's (codes, levels, Luna.toml's [lint]) and formatting is luna fmt's. See docs/start/editors.md for each editor's configuration."] =
   "Los diagnósticos son los de luna lint (códigos, niveles, el [lint] de Luna.toml) y el formato, el de luna fmt. Ver docs/start/editors.md para configurar cada editor.",
   ["Display the structure of an ELF file"] = "Muestra la estructura de un archivo ELF",
+  ["Make Windows import libraries"] = "Crea bibliotecas de importación de Windows",
   ["Document the project from its annotated Lua (or show one name)"] =
   "Documenta el proyecto desde su Lua anotado (o muestra un nombre)",
   ["Drop-in tools (same arguments as their LLVM/binutils counterparts)"] =
@@ -281,10 +282,11 @@ return {
   "no hay dónde poner la caché: define LUNA_CACHE_DIR (o HOME)",
   ["one function, in the terminal"] = "una función, en la terminal",
   ["only musl is supported on linux"] = "en linux solo se soporta musl",
+  ["only gnu (mingw-w64) is supported on windows"] = "en windows solo se soporta gnu (mingw-w64)",
   ["only some tests"] = "algunas pruebas",
   ["operating system not supported yet"] = "sistema operativo aún no soportado",
-  ["os/arch (linux/amd64, linux/arm64, linux/rv64), arch or triple; can be repeated; default: the host"] =
-  "os/arch (linux/amd64, linux/arm64, linux/rv64), arquitectura o triple; repetible; por defecto: el host",
+  ["os/arch (linux/amd64, linux/arm64, linux/rv64, windows/amd64, macos/arm64, macos/amd64), arch or triple; can be repeated; default: the host"] =
+  "os/arch (linux/amd64, linux/arm64, linux/rv64, windows/amd64, macos/arm64, macos/amd64), arquitectura o triple; repetible; por defecto: el host",
   ["output binary (default: dist/<name> in a project, the input without .lua in the current directory otherwise); one target only"] =
   "binario de salida (por defecto: dist/<name> en un proyecto, si no la entrada sin .lua en el directorio actual); un solo target",
   ["package name (default: the directory's name)"] = "nombre del paquete (por defecto: el del directorio)",

@@ -42,6 +42,7 @@ return {
   ["Diagnostics are luna lint's (codes, levels, Luna.toml's [lint]) and formatting is luna fmt's. See docs/start/editors.md for each editor's configuration."] =
   "Os diagnósticos são os do luna lint (códigos, níveis, o [lint] do Luna.toml) e a formatação, a do luna fmt. Veja docs/start/editors.md para configurar cada editor.",
   ["Display the structure of an ELF file"] = "Mostra a estrutura de um arquivo ELF",
+  ["Make Windows import libraries"] = "Cria bibliotecas de importação do Windows",
   ["Document the project from its annotated Lua (or show one name)"] =
   "Documenta o projeto a partir do Lua anotado (ou mostra um nome)",
   ["Drop-in tools (same arguments as their LLVM/binutils counterparts)"] =
@@ -278,10 +279,11 @@ return {
   ["nowhere to put the cache: set LUNA_CACHE_DIR (or HOME)"] = "sem lugar para o cache: defina LUNA_CACHE_DIR (ou HOME)",
   ["one function, in the terminal"] = "uma função, no terminal",
   ["only musl is supported on linux"] = "no linux só há suporte a musl",
+  ["only gnu (mingw-w64) is supported on windows"] = "no windows só há suporte a gnu (mingw-w64)",
   ["only some tests"] = "só alguns testes",
   ["operating system not supported yet"] = "sistema operacional ainda sem suporte",
-  ["os/arch (linux/amd64, linux/arm64, linux/rv64), arch or triple; can be repeated; default: the host"] =
-  "os/arch (linux/amd64, linux/arm64, linux/rv64), arquitetura ou triple; repetível; padrão: o host",
+  ["os/arch (linux/amd64, linux/arm64, linux/rv64, windows/amd64, macos/arm64, macos/amd64), arch or triple; can be repeated; default: the host"] =
+  "os/arch (linux/amd64, linux/arm64, linux/rv64, windows/amd64, macos/arm64, macos/amd64), arquitetura ou triple; repetível; padrão: o host",
   ["output binary (default: dist/<name> in a project, the input without .lua in the current directory otherwise); one target only"] =
   "binário de saída (padrão: dist/<name> num projeto, senão a entrada sem .lua no diretório atual); um só alvo",
   ["package name (default: the directory's name)"] = "nome do pacote (padrão: o do diretório)",

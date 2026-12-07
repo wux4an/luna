@@ -42,6 +42,7 @@ return {
   ["Diagnostics are luna lint's (codes, levels, Luna.toml's [lint]) and formatting is luna fmt's. See docs/start/editors.md for each editor's configuration."] =
   "Diagnosticele sunt cele ale luna lint (coduri, niveluri, [lint] din Luna.toml), iar formatarea e cea a luna fmt. Vezi docs/start/editors.md pentru fiecare editor.",
   ["Display the structure of an ELF file"] = "Afișează structura unui fișier ELF",
+  ["Make Windows import libraries"] = "Creează biblioteci de import Windows",
   ["Document the project from its annotated Lua (or show one name)"] =
   "Documentează proiectul din Lua adnotat (sau arată un nume)",
   ["Drop-in tools (same arguments as their LLVM/binutils counterparts)"] =
@@ -279,10 +280,11 @@ return {
   ["nowhere to put the cache: set LUNA_CACHE_DIR (or HOME)"] = "nicăieri pentru cache: setați LUNA_CACHE_DIR (sau HOME)",
   ["one function, in the terminal"] = "o funcție, în terminal",
   ["only musl is supported on linux"] = "pe linux e suportat doar musl",
+  ["only gnu (mingw-w64) is supported on windows"] = "pe windows e suportat doar gnu (mingw-w64)",
   ["only some tests"] = "doar unele teste",
   ["operating system not supported yet"] = "sistem de operare încă nesuportat",
-  ["os/arch (linux/amd64, linux/arm64, linux/rv64), arch or triple; can be repeated; default: the host"] =
-  "os/arch (linux/amd64, linux/arm64, linux/rv64), arhitectură sau triplet; repetabil; implicit: gazda",
+  ["os/arch (linux/amd64, linux/arm64, linux/rv64, windows/amd64, macos/arm64, macos/amd64), arch or triple; can be repeated; default: the host"] =
+  "os/arch (linux/amd64, linux/arm64, linux/rv64, windows/amd64, macos/arm64, macos/amd64), arhitectură sau triplet; repetabil; implicit: gazda",
   ["output binary (default: dist/<name> in a project, the input without .lua in the current directory otherwise); one target only"] =
   "binarul de ieșire (implicit: dist/<name> într-un proiect, altfel intrarea fără .lua în directorul curent); o singură țintă",
   ["package name (default: the directory's name)"] = "numele pachetului (implicit: al directorului)",

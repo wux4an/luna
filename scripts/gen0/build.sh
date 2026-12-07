@@ -38,7 +38,7 @@ fi
 # few MB instead of 159). Recipe based on Alpine's lld22 APKBUILD, but with
 # static libs and only the components luna uses. The rest of $llvm_paths
 # is compiled unchanged into the backend.
-if [ ! -f "$backend/.complete" ]; then
+if [ ! -f "$backend/.complete" ] || [ ! -f "$backend/lib/liblldMachO.a" ]; then
     if [ ! -d "$src/lld" ]; then
         rm -rf "$src"
         git clone --quiet --depth 1 --filter=blob:none --sparse \
@@ -52,14 +52,14 @@ if [ ! -f "$backend/.complete" ]; then
         -DLLVM_DIR="$llvm/lib/cmake/llvm" \
         -DBUILD_SHARED_LIBS=OFF \
         -DLLVM_INCLUDE_TESTS=OFF
-    ninja -C "$root/build/lld" -j "$jobs" lldELF lldCommon
+    ninja -C "$root/build/lld" -j "$jobs" lldELF lldCommon lldCOFF lldMinGW lldMachO
 
     # The LLVM/Clang libs stay in the image (no need to duplicate ~2.5 GB on
     # disk); only LLD's libs and the headers come out here, so that clangd on
     # the host finds them too.
     rm -rf "$backend"
     mkdir -p "$backend/lib" "$backend/include"
-    cp "$root/build/lld/lib/liblldELF.a" "$root/build/lld/lib/liblldCommon.a" "$backend/lib/"
+    cp "$root/build/lld/lib/liblldELF.a" "$root/build/lld/lib/liblldCommon.a" "$root/build/lld/lib/liblldCOFF.a" "$root/build/lld/lib/liblldMinGW.a" "$root/build/lld/lib/liblldMachO.a" "$backend/lib/"
     cp -r "$llvm/include/." "$backend/include/"
     cp -r "$src/lld/include/lld" "$backend/include/"
     if [ -d "$root/build/lld/include/lld" ]; then

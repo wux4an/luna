@@ -36,6 +36,7 @@ struct Tool {
 constexpr Tool kTools[] = {
     {"ar", llvm_ar_main},
     {"ranlib", llvm_ar_main},
+    {"dlltool", llvm_ar_main},
     {"objcopy", llvm_objcopy_main},
     {"strip", llvm_objcopy_main},
     {"nm", llvm_nm_main},

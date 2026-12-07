@@ -14,7 +14,8 @@
  *               ||--|| *
  */
 
-// Embedded LLD: `luna ld.lld ...`. lldMain picks the format from argv[0].
+// Embedded LLD: `luna ld.lld ...` (ELF, and MinGW when `-m i386pep` and kin ask for it), `luna ld64.lld ...`
+// (Mach-O) and `luna lld-link ...` (COFF). lldMain picks the format from argv[0].
 #include "luna_backend.h"
 
 #include "lld/Common/Driver.h"
@@ -22,8 +23,11 @@
 #include "llvm/Support/InitLLVM.h"
 #include "llvm/Support/raw_ostream.h"
 
-// COFF/Mach-O/Wasm are added here when those targets exist.
+// Wasm is added here when that target exists.
 LLD_HAS_DRIVER(elf)
+LLD_HAS_DRIVER(coff)
+LLD_HAS_DRIVER(mingw)
+LLD_HAS_DRIVER(macho)
 
 extern "C" int luna_link(int argc, const char *const *argv) {
     const char **init_argv = const_cast<const char **>(argv);
@@ -31,6 +35,9 @@ extern "C" int luna_link(int argc, const char *const *argv) {
 
     llvm::ArrayRef<const char *> args(argv, argc);
     lld::Result result = lld::lldMain(args, llvm::outs(), llvm::errs(),
-                                      {{lld::Gnu, &lld::elf::link}});
+                                      {{lld::Gnu, &lld::elf::link},
+                                       {lld::WinLink, &lld::coff::link},
+                                       {lld::MinGW, &lld::mingw::link},
+                                       {lld::Darwin, &lld::macho::link}});
     return result.retCode;
 }

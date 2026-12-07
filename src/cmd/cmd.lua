@@ -91,6 +91,7 @@ local TOOLS = {
   { "strip", t("Remove symbols and debug information") },
   { "nm", t("List the symbols of an object file") },
   { "readelf", t("Display the structure of an ELF file") },
+  { "dlltool", t("Make Windows import libraries") },
 }
 for _, tool in ipairs(TOOLS) do
   app:command(tool[1], tool[2], function(ctx)

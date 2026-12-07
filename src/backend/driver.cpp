@@ -202,13 +202,20 @@ extern "C" int luna_cc(int argc, const char *const *argv) {
         }
     }
 
-    // The link job points to --ld-path (this binary, see luna.cfg); "ld.lld"
-    // is prepended so that main.c dispatches it to LLD.
+    // The link job points to --ld-path (this binary, see luna.cfg); the linker's name
+    // is prepended so that main.c dispatches it to LLD, whose flavor it picks: "ld.lld"
+    // (ELF, and MinGW by its `-m`), "ld64.lld" (Mach-O) or "lld-link" (COFF).
+    const llvm::Triple link_triple(triple);
+    const char *linker = "ld.lld";
+    if (link_triple.isOSDarwin())
+        linker = "ld64.lld";
+    else if (link_triple.isOSWindows() && link_triple.isWindowsMSVCEnvironment())
+        linker = "lld-link";
     for (clang::driver::Command &job : compilation->getJobs()) {
         if (!job.getCreator().isLinkJob())
             continue;
         llvm::opt::ArgStringList link_args;
-        link_args.push_back("ld.lld");
+        link_args.push_back(linker);
         link_args.append(job.getArguments().begin(), job.getArguments().end());
         job.replaceExecutable(compilation->getArgs().MakeArgString(self));
         job.replaceArguments(link_args);

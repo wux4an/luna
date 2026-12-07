@@ -131,6 +131,8 @@ local function download(url, sha256, file, label)
   assert(fs.rename(file .. ".part", file))
 end
 
+backend.download = download
+
 local function mirror(lock)
   return (env.get("LUNA_ALPINE_MIRROR") or "https://dl-cdn.alpinelinux.org/alpine") .. "/" .. lock.branch
 end
@@ -241,6 +243,8 @@ local function parallel(list, n, fn)
   end)
   return failure == nil, failure
 end
+
+backend.parallel = parallel
 
 ---What a job's object was made from: the source's sha256 (and, for luna's own files, its headers').
 local function source_key(job)
@@ -359,6 +363,9 @@ local function compile_backend(luna, lock, arch, source, dirs, tblgen, opts)
     ('#define LLD_VERSION_STRING "%s"\n#undef LLD_REVISION\n#undef LLD_REPOSITORY\n'):format(lock.version))
   put(gen .. "/include/VCSVersion.inc", "")
   tablegen(tblgen, llvm_include, source .. "/lld/ELF", { "Options" }, gen .. "/lld-elf")
+  tablegen(tblgen, llvm_include, source .. "/lld/COFF", { "Options" }, gen .. "/lld-coff")
+  tablegen(tblgen, llvm_include, source .. "/lld/MinGW", { "Options" }, gen .. "/lld-mingw")
+  tablegen(tblgen, llvm_include, source .. "/lld/MachO", { "Options" }, gen .. "/lld-macho")
 
   local jobs, objects = {}, {}
   local function add(src, group, flags, salt)
@@ -375,6 +382,15 @@ local function compile_backend(luna, lock, arch, source, dirs, tblgen, opts)
   gen .. "/lld-elf" }
   for _, name in ipairs(units.lld_elf) do
     add(source .. "/lld/ELF/" .. name .. ".cpp", "lld-elf", elf_flags)
+  end
+
+  for _, driver in ipairs({ { "coff", "COFF", "lld_coff" }, { "mingw", "MinGW", "lld_mingw" },
+    { "macho", "MachO", "lld_macho" } }) do
+    local flags = { "-I" .. source .. "/lld/include", "-I" .. source .. "/lld/" .. driver[2], "-I" .. gen .. "/include",
+      "-I" .. gen .. "/lld-" .. driver[1], "-I" .. source .. "/libunwind/include" }
+    for _, name in ipairs(units[driver[3]]) do
+      add(source .. "/lld/" .. driver[2] .. "/" .. name .. ".cpp", "lld-" .. driver[1], flags)
+    end
   end
 
   -- luna's own glue

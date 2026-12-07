@@ -1,0 +1,10 @@
+# Pinned inputs of the target bundles of Windows and macOS (scripts/lib/sysroot.lua, internals/specs/release-pipeline.md,
+# phase 3b). Every download is checked by sha256. The LLVM monorepo (compiler-rt's builtins) is backend.lock's.
+#
+#   zig-src  <url> <sha256>   Zig's source tree, the way luna adapts Zig's approach: its lib/libc holds mingw-w64's
+#                             headers, CRT sources and import library definitions, and the macOS headers and
+#                             libSystem.tbd stub that Apple's open-source releases and SDK interfaces give.
+#
+# To update: change the url and the hash together (and the notes in scripts/lib/sysroot.lua's NOTICE).
+
+zig-src  https://github.com/ziglang/zig/archive/refs/tags/0.15.1.tar.gz  f7d587087e551a206ad2e1c1a10e8124f5ecaec1f1efc69b0de6df89af80245c

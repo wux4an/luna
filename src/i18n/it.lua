@@ -42,6 +42,7 @@ return {
   ["Diagnostics are luna lint's (codes, levels, Luna.toml's [lint]) and formatting is luna fmt's. See docs/start/editors.md for each editor's configuration."] =
   "I diagnostici sono quelli di luna lint (codici, livelli, [lint] di Luna.toml) e la formattazione quella di luna fmt. Vedi docs/start/editors.md per ogni editor.",
   ["Display the structure of an ELF file"] = "Mostra la struttura di un file ELF",
+  ["Make Windows import libraries"] = "Crea librerie di importazione di Windows",
   ["Document the project from its annotated Lua (or show one name)"] =
   "Documenta il progetto dal suo Lua annotato (o mostra un nome)",
   ["Drop-in tools (same arguments as their LLVM/binutils counterparts)"] =
@@ -281,10 +282,11 @@ return {
   "nessun posto per la cache: imposta LUNA_CACHE_DIR (o HOME)",
   ["one function, in the terminal"] = "una funzione, nel terminale",
   ["only musl is supported on linux"] = "su linux è supportato solo musl",
+  ["only gnu (mingw-w64) is supported on windows"] = "su windows è supportato solo gnu (mingw-w64)",
   ["only some tests"] = "solo alcuni test",
   ["operating system not supported yet"] = "sistema operativo non ancora supportato",
-  ["os/arch (linux/amd64, linux/arm64, linux/rv64), arch or triple; can be repeated; default: the host"] =
-  "os/arch (linux/amd64, linux/arm64, linux/rv64), architettura o triple; ripetibile; default: l'host",
+  ["os/arch (linux/amd64, linux/arm64, linux/rv64, windows/amd64, macos/arm64, macos/amd64), arch or triple; can be repeated; default: the host"] =
+  "os/arch (linux/amd64, linux/arm64, linux/rv64, windows/amd64, macos/arm64, macos/amd64), architettura o triple; ripetibile; default: l'host",
   ["output binary (default: dist/<name> in a project, the input without .lua in the current directory otherwise); one target only"] =
   "binario di uscita (default: dist/<name> in un progetto, altrimenti l'ingresso senza .lua nella directory corrente); un solo target",
   ["package name (default: the directory's name)"] = "nome del pacchetto (default: quello della directory)",

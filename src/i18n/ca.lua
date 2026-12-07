@@ -42,6 +42,7 @@ return {
   ["Diagnostics are luna lint's (codes, levels, Luna.toml's [lint]) and formatting is luna fmt's. See docs/start/editors.md for each editor's configuration."] =
   "Els diagnòstics són els de luna lint (codis, nivells, el [lint] de Luna.toml) i el format, el de luna fmt. Vegeu docs/start/editors.md per a cada editor.",
   ["Display the structure of an ELF file"] = "Mostra l'estructura d'un fitxer ELF",
+  ["Make Windows import libraries"] = "Crea biblioteques d'importació de Windows",
   ["Document the project from its annotated Lua (or show one name)"] =
   "Documenta el projecte des del seu Lua anotat (o mostra un nom)",
   ["Drop-in tools (same arguments as their LLVM/binutils counterparts)"] =
@@ -279,10 +280,11 @@ return {
   "no hi ha on posar la memòria cau: definiu LUNA_CACHE_DIR (o HOME)",
   ["one function, in the terminal"] = "una funció, al terminal",
   ["only musl is supported on linux"] = "a linux només es suporta musl",
+  ["only gnu (mingw-w64) is supported on windows"] = "a windows només es suporta gnu (mingw-w64)",
   ["only some tests"] = "algunes proves",
   ["operating system not supported yet"] = "sistema operatiu encara no suportat",
-  ["os/arch (linux/amd64, linux/arm64, linux/rv64), arch or triple; can be repeated; default: the host"] =
-  "os/arch (linux/amd64, linux/arm64, linux/rv64), arquitectura o triple; repetible; per defecte: l'amfitrió",
+  ["os/arch (linux/amd64, linux/arm64, linux/rv64, windows/amd64, macos/arm64, macos/amd64), arch or triple; can be repeated; default: the host"] =
+  "os/arch (linux/amd64, linux/arm64, linux/rv64, windows/amd64, macos/arm64, macos/amd64), arquitectura o triple; repetible; per defecte: l'amfitrió",
   ["output binary (default: dist/<name> in a project, the input without .lua in the current directory otherwise); one target only"] =
   "binari de sortida (per defecte: dist/<name> en un projecte, si no l'entrada sense .lua al directori actual); un sol objectiu",
   ["package name (default: the directory's name)"] = "nom del paquet (per defecte: el del directori)",

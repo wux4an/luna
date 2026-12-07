@@ -23,6 +23,19 @@ units.lld_elf = {
   "SyntheticSections", "Target", "Thunks", "Writer",
 }
 
+-- lldCOFF, lldMinGW and lldMachO: the drivers for Windows and macOS (internals/specs/release-pipeline.md, phase 3b)
+units.lld_coff = {
+  "CallGraphSort", "Chunks", "COFFLinkerContext", "DebugTypes", "DLL", "Driver", "DriverUtils", "ICF", "InputFiles",
+  "LLDMapFile", "LTO", "MapFile", "MarkLive", "MinGW", "PDB", "SymbolTable", "Symbols", "Writer",
+}
+units.lld_mingw = { "Driver" }
+units.lld_macho = {
+  "Arch/ARM64", "Arch/ARM64Common", "Arch/ARM64_32", "Arch/X86_64", "ConcatOutputSection", "Driver", "DriverUtils",
+  "Dwarf", "EhFrame", "ExportTrie", "ICF", "InputFiles", "InputSection", "LinkerOptimizationHints", "LTO", "MapFile",
+  "MarkLive", "ObjC", "OutputSection", "OutputSegment", "Relocations", "BPSectionOrderer", "SectionPriorities",
+  "Sections", "SymbolTable", "Symbols", "SyntheticSections", "Target", "UnwindInfoSection", "Writer",
+}
+
 -- Clang's cc1 and cc1as, and the LLVM tools of `luna ar`, `objcopy`, `strip`, `nm`, `readelf`: their sources
 -- are compiled unchanged. `tablegen` lists the .td files whose -gen-opt-parser-defs output (`<name>.inc`) the
 -- sources include; `files` are the .cpp files, in the tool's directory.
@@ -53,7 +66,7 @@ units.tblgen_libs = { "LLVMTableGen", "LLVMSupport", "LLVMDemangle", "LLVMTarget
 -- What of the LLVM monorepo is extracted (the archive has no use for the rest: 160 000 files).
 units.source_prefixes = {
   "lld/", "llvm/utils/TableGen/", "llvm/tools/llvm-ar/", "llvm/tools/llvm-nm/", "llvm/tools/llvm-objcopy/",
-  "llvm/tools/llvm-readobj/", "clang/tools/driver/",
+  "llvm/tools/llvm-readobj/", "clang/tools/driver/", "libunwind/include/", "compiler-rt/lib/builtins/",
 }
 
 -- The Alpine packages a backend is built from, per architecture (their versions and hashes are in

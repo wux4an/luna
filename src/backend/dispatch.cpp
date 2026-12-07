@@ -59,7 +59,7 @@ extern "C" int luna_backend_main(int argc, const char *const *argv, int *handled
     llvm::StringRef program = llvm::sys::path::filename(argv[0]);
     if (const char *mode = mode_from_program_name(program))
         return run_with_mode(mode, argc, argv);
-    if (program == "ld.lld")
+    if (program == "ld.lld" || program == "ld64.lld" || program == "lld-link")
         return luna_link(argc, argv);
     if (luna_is_tool(program))
         return run_tool_named(program, argc, argv);
@@ -71,7 +71,7 @@ extern "C" int luna_backend_main(int argc, const char *const *argv, int *handled
         return luna_run_tool(argc - 1, argv + 1);
     if (command == "-cc1" || command == "-cc1as")
         return luna_cc1(argc - 1, argv + 1);
-    if (command == "ld.lld")
+    if (command == "ld.lld" || command == "ld64.lld" || command == "lld-link")
         return luna_link(argc - 1, argv + 1);
 
     *handled = 0;
