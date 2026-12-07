@@ -265,12 +265,15 @@ jobs:
           # Phase 3b (internals/specs/release-pipeline.md): the binaries luna builds for macOS and Windows run on those
           # systems' own machines. What a system cannot run yet is skipped by name in the test files (binaries.sh).
           - { target: macos/arm64, runner: macos-latest }
-          - { target: macos/amd64, runner: macos-13 }
+          - { target: macos/amd64, runner: macos-15-intel }
           - { target: windows/amd64, runner: windows-latest }
     defaults:
       run:
         shell: bash
     steps:
+      # (the tests' fixtures are bytes: no CRLF conversion on Windows)
+      - name: Keep line endings
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:

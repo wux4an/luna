@@ -83,3 +83,7 @@ windows time_test | calendar > date in the local zone, with daylight saving time
 windows time_test | calendar > from_date round-trips date | differs on Windows: -0.5: expected -0.5, got nil
 windows time_test | format > every directive | differs on Windows: expected "09 EST", got "09 Eastern Standard Time (Mexico)"
 windows time_test | parse > format and parse round-trip | differs on Windows: 0: expected 0, got nil
+windows archive_test | review > names past 240 bytes extract and write | Windows' paths are limited to 260 characters (MAX_PATH) in the narrow API
+windows archive_test | review > a file whose size is not what stat said is invalid, in both writers | the rename of the temporary fails on Windows: differs on Windows
+windows time_test | format > RFC 3339 by default: offset, and the fraction only when not zero | the CRT's TZ rules (EST5EDT) differ from POSIX's: local time
+windows time_test | parse > without an offset: local time, unless utc or offset say otherwise | the CRT's TZ rules (EST5EDT) differ from POSIX's: local time

@@ -44,10 +44,25 @@ skips_for() {
     awk -F ' [|] ' -v s="$1" -v f="$2" '!/^#/ && $1 == s " " f { print $2 " | " $3 }' "$root/tests/std/skips.txt"
 }
 
+# Runs a command with no input, its output and errors together, and kills it after LUNA_BINARY_TIMEOUT seconds (default
+# 600): a test that waits for a terminal or a peer a machine does not have must not hold the whole run.
+run_limited() {
+    log="$out/.run.$$"
+    "$@" > "$log" 2>&1 < /dev/null &
+    pid=$!
+    ( sleep "${LUNA_BINARY_TIMEOUT:-600}"; kill -9 "$pid" 2>/dev/null ) > /dev/null 2>&1 &
+    watchdog=$!
+    wait "$pid" 2>/dev/null
+    kill "$watchdog" 2>/dev/null
+    wait "$watchdog" 2>/dev/null
+    cat "$log"
+    rm -f "$log"
+}
+
 # label, then the command that runs the binary (the label ends with "(<os>/<arch>)")
 check() {
     label="$1"; shift
-    got="$("$@" 2>&1)"
+    got="$(run_limited "$@")"
     system="${label##*(}"; system="${system%%/*}"
     stem="${label%% *}"
     list="$out/.skips.$$"
