@@ -98,6 +98,8 @@ available() {
         *) return 1 ;;
     esac
 }
+# The tests spell their scratch paths /tmp/...: on Windows that is the root of the current drive.
+if [ "$host_os" = windows ]; then mkdir -p "$(pwd -W | cut -c1-2)/tmp"; fi
 targets=""
 for target in ${LUNA_TEST_TARGETS:-linux/amd64 linux/arm64 linux/rv64}; do
     if available "$target"; then targets="$targets $target"
@@ -159,13 +161,17 @@ run_target() {
         if [ -z "$run_only" ] && ! log="$(env -i LUNA_CACHE_DIR="$cache" "$luna" build -q --no-lint -t "$target" "$file" -o "$bin" 2>&1)"; then
             # A module the target's system cannot run yet (src/cmd/build/platforms.lua) is a named skip, not a failure.
             if echo "$log" | grep -q "error\[E0413\]"; then
-                echo "skip  $label: $(echo "$log" | sed -n 's/^error\[E0413\]: //p' | head -n1)"
+                reason="$(echo "$log" | sed -n 's/^error\[E0413\]: //p' | head -n1)"
+                echo "skip  $label: $reason"
+                # (the run, on another machine, finds the reason next to where the binary would be)
+                [ -n "$build_only" ] && echo "$reason" > "$bin.skipped"
                 continue
             fi
             fail "$label: build" "$log"
             continue
         fi
         [ -n "$build_only" ] && continue
+        if [ -n "$run_only" ] && [ -f "$bin.skipped" ]; then echo "skip  $label: $(cat "$bin.skipped")"; continue; fi
         if [ -n "$run_only" ] && [ ! -f "$bin" ]; then fail "$label: no binary"; continue; fi
         if native "$target"; then
             case "$target" in
