@@ -118,6 +118,26 @@ and the bootstrap are for the **end of a feature that touched C or the build** (
 Tests run with an **empty environment** (`env -i`, no `PATH`) on purpose:
 they prove luna uses nothing from the host. Keep it that way.
 
+### Releases (internals/specs/release-pipeline.md, phase 4)
+
+A release is a tag `v<version>` on a commit whose `ci` run is green. To cut one:
+
+1. `Luna.toml`'s `version` is the release's; `scripts/releases.txt` names it (`0.1.0 Alba`); the notes are
+   `docs/releases/<version>.md` (they become the release's body, with the checksums).
+2. Push the commit to `pipeline` (or `moon`) and wait for `ci` to be green. The release refuses a commit without a
+   green run (`plan` looks for it), and takes its `workspace` artifact for the tests' files.
+3. Dry run: `gh workflow run release.yml --ref pipeline -f tag=v<version>-dryrun`. It does everything but
+   publish (the tag is made locally in the job, so luna says `luna <version> <Name> (<sha>)`).
+4. Push a **lightweight** tag (`git tag v<version> <commit>`, not `-a`): `luna`'s build reads tags as plain files
+   and a loose annotated tag is invisible to it, so the build would say `creciente`. `release.yml` then builds
+   luna from the tag (amd64 by xmake, arm64 and rv64 by `luna task dist`), packs
+   `luna-<version>-linux-<arch>.tar.gz` (`luna` and `lib/` in one directory) and `SHA256SUMS`, verifies each
+   tarball on a clean runner (sums, `luna version`, the quick suites; rv64 a reduced selection under qemu) and
+   only then runs `gh release create`.
+5. A tag push cannot read the caches of a branch (`tree-…`, `backend-objects-…`): the amd64 build starts from
+   the green run's artifacts and compiles luna again (about half an hour), the backends of arm64 and rv64 too.
+6. `scripts/seed.lock` records the release's asset URLs and sha256 (written after the release exists).
+
 ---
 
 ## Repository layout
