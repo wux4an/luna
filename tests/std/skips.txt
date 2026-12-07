@@ -93,3 +93,4 @@ macos compress_test | gzip > its header carries no time or name | zlib writes th
 macos fs_test | errors carry their code > no permission is permission | the runner's file system answers read_only: differs on macOS
 macos fs_test | directories > list: names sorted bytewise, without . and .. | APFS normalizes and folds names: differs on macOS
 macos fs_test | watch (inotify) > the backend | macOS polls (no inotify): the backend is poll
+macos template_test | render > linear time: 100 000 items | a timing test: the Intel runner is too slow for its ratio

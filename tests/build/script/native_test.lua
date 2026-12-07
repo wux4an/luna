@@ -75,17 +75,21 @@ test("a header the source includes is an input: changing it reruns the script an
 end)
 
 test("objects are cached by content: a rerun of the script compiles nothing again", function()
+  -- (a cache of its own: the tests that run beside this one compile the same sources into the shared one)
+  local cache = assert(fs.temp_dir({ prefix = "luna-cc-cache-" }))
+  local vars = { LUNA_CACHE_DIR = cache }
   local dir = project(files())
-  test.eq(luna({ "run" }, dir).code, 0)
+  test.eq(luna({ "run" }, dir, vars).code, 0)
   local function objects()
     local found = {}
-    for _, name in ipairs(fs.list(helpers.CACHE .. "/build-cc") or {}) do found[name] = true end
+    for _, name in ipairs(fs.list(cache .. "/build-cc") or {}) do found[name] = true end
     return found
   end
   local before = objects()
   assert(fs.write(dir .. "/build.lua", BUILD .. "-- another comment\n"))
-  test.eq(luna({ "run" }, dir).code, 0)
+  test.eq(luna({ "run" }, dir, vars).code, 0)
   test.eq(objects(), before)
+  fs.remove(cache, { recursive = true })
 end)
 
 test("a compile error stops the build with luna's diagnostics and E1106", function()
