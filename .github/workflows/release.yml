@@ -1,0 +1,328 @@
+# A release of luna (internals/specs/release-pipeline.md, phase 4). Pushing a tag `v<version>` builds luna from
+# that tag (so `luna version` prints `luna <version> <Name> (<sha>)`, a release and not a build of a commit),
+# packs it for each architecture, checks the tarballs on clean machines with the quick suites, and only then
+# publishes the GitHub release. A manual run (`tag`, such as `v0.1.0-dryrun`) does everything but publish.
+#
+#   plan ── build (amd64, xmake) ──┬── dist (arm64, rv64: luna task dist) ──┐
+#                                  └────────────────────────────────────────┴── sums ── verify ── publish
+#
+# A release is made only from a commit whose CI run (ci.yml) is green: `plan` finds that run, and the jobs take
+# its `workspace` artifact (the generated tables the tests need). Nothing is compiled by the verification jobs.
+# Cut a release: AGENTS.md ("Releases").
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The tag to build as, such as v0.1.0-dryrun (nothing is published; the tag is made locally)"
+        type: string
+        required: true
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  LUNA_JOBS: 2
+  XMAKE_VERSION: 3.0.9
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      base: ${{ steps.plan.outputs.base }}
+      name: ${{ steps.plan.outputs.name }}
+      ci_run: ${{ steps.plan.outputs.ci_run }}
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Plan
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -eu
+          if [ "$GITHUB_EVENT_NAME" = push ]; then tag="$GITHUB_REF_NAME"; else tag="$INPUT_TAG"; fi
+          echo "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$' || { echo "not a version tag: $tag"; exit 1; }
+          base="${tag#v}"; base="${base%%-*}"
+          toml="$(sed -n 's/^version *= *"\(.*\)".*/\1/p' Luna.toml | head -1)"
+          [ "$toml" = "$base" ] || { echo "Luna.toml says $toml, the tag $base"; exit 1; }
+          name="$(awk -v v="$base" '$1 !~ /^#/ && $1 == v { print $2 }' scripts/releases.txt)"
+          [ -f "docs/releases/$base.md" ] || { echo "docs/releases/$base.md (the notes) is missing"; exit 1; }
+          # a release is made only from a green pipeline
+          run="$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+          [ -n "$run" ] || { echo "no green run of ci.yml for $GITHUB_SHA"; exit 1; }
+          publish=false
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$tag" = "v$base" ]; then publish=true; fi
+          { echo "tag=$tag"; echo "base=$base"; echo "name=$name"; echo "ci_run=$run"; echo "publish=$publish"; } >> "$GITHUB_OUTPUT"
+          echo "release $base ${name:-(no name)} from $GITHUB_SHA, tested by run $run, publish=$publish"
+
+  # luna for amd64 by the xmake path, from the tag. A tag push cannot read the caches of a branch, so the tree
+  # comes from the green run's artifacts (a dispatch on a branch also tries the cache, which has the objects).
+  build:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      # a manual run has no tag: make it here, only here (lightweight, as a pushed one is read)
+      - name: The tag
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != push ]; then git tag -f "v${{ needs.plan.outputs.base }}"; fi
+          git tag --points-at HEAD
+
+      - name: Free disk space
+        run: |
+          (sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL &)
+          df -h /
+
+      - name: Install xmake
+        uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: ${{ env.XMAKE_VERSION }}
+
+      - name: Restore the build tree
+        id: tree
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/tree.tar
+          key: tree-${{ hashFiles('scripts/alpine.lock', 'scripts/deps.lock', 'scripts/gen0/**', 'scripts/target.sh', 'src/backend/**', 'xmake.lua', 'scripts/xmake/gen0.lua') }}-${{ github.sha }}
+          restore-keys: |
+            tree-${{ hashFiles('scripts/alpine.lock', 'scripts/deps.lock', 'scripts/gen0/**', 'scripts/target.sh', 'src/backend/**', 'xmake.lua', 'scripts/xmake/gen0.lua') }}-
+            tree-
+
+      - name: Unpack the build tree
+        if: ${{ steps.tree.outputs.cache-matched-key != '' }}
+        run: tar -xf "${{ runner.temp }}/tree.tar" && rm "${{ runner.temp }}/tree.tar"
+
+      - uses: actions/download-artifact@v4
+        if: ${{ steps.tree.outputs.cache-matched-key == '' }}
+        with:
+          pattern: "{luna-linux-amd64,workspace}"
+          merge-multiple: true
+          run-id: ${{ needs.plan.outputs.ci_run }}
+          github-token: ${{ github.token }}
+
+      - name: Unpack the green run's tree
+        if: ${{ steps.tree.outputs.cache-matched-key == '' }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends zstd
+          tar --zstd -xf luna-linux-amd64.tar.zst
+          tar --zstd -xf workspace.tar.zst
+          rm luna-linux-amd64.tar.zst workspace.tar.zst
+
+      - name: Is gen 0 current?
+        id: gen0
+        run: |
+          if xmake l scripts/ci/gen0_current.lua; then echo "current=true" >> "$GITHUB_OUTPUT"; else echo "current=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Build gen 0's image
+        if: steps.gen0.outputs.current != 'true'
+        run: sh scripts/ci/gen0_image.sh
+
+      - name: Build luna (xmake)
+        run: xmake -y
+
+      # What a release says it is: not a build of a commit, and nothing else.
+      - name: luna says what the release is
+        run: |
+          set -eu
+          base='${{ needs.plan.outputs.base }}'; name='${{ needs.plan.outputs.name }}'
+          want="luna $base${name:+ $name} ($(git rev-parse --short=7 HEAD))"
+          got="$(./luna version)"
+          echo "$got"
+          ./luna version --verbose
+          [ "$got" = "$want" ] || { echo "wanted: $want"; exit 1; }
+          ./luna version --verbose | grep -Eq "^version: +$base\$"
+          ./luna version --verbose | grep -Eq '^channel: +-$'
+
+      - name: Pack
+        run: |
+          set -eu
+          sh scripts/ci/pack_tree.sh luna "${{ runner.temp }}/luna-tree.tar.zst"
+          mkdir -p "${{ runner.temp }}/tree-amd64"
+          tar --zstd -C "${{ runner.temp }}/tree-amd64" -xf "${{ runner.temp }}/luna-tree.tar.zst"
+          sh scripts/ci/release_pack.sh "${{ runner.temp }}/tree-amd64" '${{ needs.plan.outputs.base }}' amd64 assets
+          cp "${{ runner.temp }}/luna-tree.tar.zst" luna-tree.tar.zst
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tarball-amd64
+          path: assets/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      # luna and lib/ for the next jobs (they cross-compile with it)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-luna-amd64
+          path: luna-tree.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  # luna cross-compiled for the other architectures with the release's luna (phase 3).
+  dist:
+    needs: [plan, build]
+    name: luna for ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: aarch64, target: linux/arm64, short: arm64, qemu: qemu-aarch64 }
+          - { arch: riscv64, target: linux/rv64, short: rv64, qemu: qemu-riscv64 }
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != push ]; then git tag -f "v${{ needs.plan.outputs.base }}"; fi
+          git tag --points-at HEAD
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-luna-amd64
+      - uses: actions/download-artifact@v4
+        with:
+          name: workspace
+          run-id: ${{ needs.plan.outputs.ci_run }}
+          github-token: ${{ github.token }}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            build/backend/${{ matrix.arch }}-unknown-linux-musl/obj
+            build/backend/tools
+          key: backend-objects-${{ matrix.arch }}-${{ hashFiles('scripts/backend.lock', 'scripts/alpine.lock', 'scripts/lib/backend.lua', 'scripts/lib/backend_units.lua', 'src/backend/**') }}
+      - name: Unpack
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends zstd qemu-user
+          tar --zstd -xf luna-tree.tar.zst
+          tar --zstd -xf workspace.tar.zst
+      - name: Cross-compile luna
+        run: ./luna task dist -- ${{ matrix.arch }} --out dist/${{ matrix.arch }} --jobs 2
+      - name: It says what the release is
+        run: |
+          set -eu
+          base='${{ needs.plan.outputs.base }}'; name='${{ needs.plan.outputs.name }}'
+          want="luna $base${name:+ $name} ($(git rev-parse --short=7 HEAD))"
+          got="$(${{ matrix.qemu }} dist/${{ matrix.arch }}/luna version)"
+          echo "$got"
+          [ "$got" = "$want" ] || { echo "wanted: $want"; exit 1; }
+      - name: Pack
+        run: sh scripts/ci/release_pack.sh dist/${{ matrix.arch }} '${{ needs.plan.outputs.base }}' ${{ matrix.short }} assets
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tarball-${{ matrix.short }}
+          path: assets/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  sums:
+    needs: [plan, build, dist]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: tarball-*
+          merge-multiple: true
+      - name: SHA256SUMS
+        run: |
+          set -eu
+          ls -l
+          sha256sum luna-*.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+          [ "$(wc -l < SHA256SUMS)" = 3 ]
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sha256sums
+          path: SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
+
+  # What a person who downloads the release does, on machines that have nothing of ours: check the sums, unpack,
+  # run luna from another directory, then the quick suites with that luna over a checkout of the tag.
+  verify:
+    needs: [plan, sums]
+    name: verify ${{ matrix.arch }} ${{ matrix.suites }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-latest, build: build, suites: "compiler tools run test watch repl bridge graph fmt luals" }
+          - { arch: amd64, runner: ubuntu-latest, build: build, suites: "build project" }
+          - { arch: amd64, runner: ubuntu-latest, build: build, suites: "deps lint" }
+          - { arch: amd64, runner: ubuntu-latest, build: build, suites: "doc" }
+          - { arch: amd64, runner: ubuntu-latest, build: build, suites: "std" }
+          - { arch: amd64, runner: ubuntu-latest, build: build, suites: "lsp" }
+          - { arch: arm64, runner: ubuntu-24.04-arm, build: build, suites: "compiler tools run test watch repl bridge graph fmt luals" }
+          - { arch: arm64, runner: ubuntu-24.04-arm, build: build, suites: "build project" }
+          - { arch: arm64, runner: ubuntu-24.04-arm, build: build, suites: "deps lint" }
+          - { arch: arm64, runner: ubuntu-24.04-arm, build: build, suites: "doc" }
+          - { arch: arm64, runner: ubuntu-24.04-arm, build: build, suites: "std" }
+          - { arch: arm64, runner: ubuntu-24.04-arm, build: build, suites: "lsp" }
+          # (rv64 runs emulated: a reduced selection, and the program is run, not built)
+          - { arch: rv64, runner: ubuntu-24.04, build: "", suites: "run test tools" }
+          - { arch: rv64, runner: ubuntu-24.04, build: "", suites: "fmt project" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "{tarball-${{ matrix.arch }},sha256sums}"
+          merge-multiple: true
+          path: assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: workspace
+          run-id: ${{ needs.plan.outputs.ci_run }}
+          github-token: ${{ github.token }}
+      - name: Install qemu-user and zstd
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-user qemu-user-binfmt zstd
+      - name: The release's tarball, as downloaded
+        run: sh scripts/ci/release_verify.sh "$PWD/assets" '${{ needs.plan.outputs.base }}' '${{ needs.plan.outputs.name }}' ${{ matrix.arch }} "$(git rev-parse HEAD)" "${{ runner.temp }}/rel" ${{ matrix.build }}
+      - name: Unpack the tests' files and put the release's luna over the checkout
+        run: |
+          tar --zstd -xf workspace.tar.zst
+          cp -a "${{ runner.temp }}/rel/luna-${{ needs.plan.outputs.base }}-linux-${{ matrix.arch }}/." .
+      - name: Run the suites
+        run: ./luna run tests/run.lua ${{ matrix.suites }}
+
+  publish:
+    needs: [plan, sums, verify]
+    if: ${{ needs.plan.outputs.publish == 'true' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "{tarball-*,sha256sums}"
+          merge-multiple: true
+          path: assets
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          base='${{ needs.plan.outputs.base }}'; name='${{ needs.plan.outputs.name }}'; tag='${{ needs.plan.outputs.tag }}'
+          (cd assets && sha256sum -c SHA256SUMS)
+          { cat "docs/releases/$base.md"; printf '\n## Checksums\n\n```text\n'; cat assets/SHA256SUMS; printf '```\n'; } > notes.md
+          gh release create "$tag" assets/*.tar.gz assets/SHA256SUMS --verify-tag --latest \
+            --title "luna $base · $name" --notes-file notes.md

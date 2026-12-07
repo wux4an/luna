@@ -229,12 +229,12 @@ got="$(cd "$out" && env -i "$luna" run 2>&1)"; code=$?
 [ $code -eq 1 ] && echo "$got" | grep -q "^error\[E0607\]: no script and no Luna.toml" \
     && pass "luna run outside a project: a user error" || fail "luna run outside a project: a user error" "$code $got"
 got="$(env -i "$luna" version 2>&1)"
-[ "$got" = "$(env -i "$luna" --version 2>&1)" ] && echo "$got" | grep -Eq "^luna [0-9]+\.[0-9]+\.[0-9]+( creciente)?( \([0-9a-f]{7}\))?$" \
+[ "$got" = "$(env -i "$luna" --version 2>&1)" ] && echo "$got" | grep -Eq "^luna [0-9]+\.[0-9]+\.[0-9]+( creciente| [A-ZÁÉÍÓÚ][^ ]+)?( \([0-9a-f]{7}\))?$" \
     && pass "luna version == luna --version" || fail "luna version == luna --version" "$got"
 got="$(env -i "$luna" version --verbose 2>&1)"
 base="$(grep -m1 '^version' Luna.toml | cut -d'"' -f2)"
 ok=1
-for field in "version: +$base" "base: +$base$" "channel: " "commit: +([0-9a-f]{40}|-)$" "lua: +5\.1\.5$" \
+for field in "version: +$base" "base: +$base$" "name: +" "channel: " "commit: +([0-9a-f]{40}|-)$" "lua: +5\.1\.5$" \
     "llvm: +[0-9]+\.[0-9]+\.[0-9]+$" "target: +[a-z0-9_]+-unknown-linux-musl$" "backend api: +[0-9]+$"; do
     echo "$got" | grep -Eq "^$field" || ok=0
 done

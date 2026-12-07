@@ -65,6 +65,8 @@ static int open_native(lua_State *L) {
     lua_setfield(L, -2, "version");
     lua_pushliteral(L, LUNA_VERSION_BASE);
     lua_setfield(L, -2, "base");
+    lua_pushliteral(L, LUNA_RELEASE_NAME);
+    lua_setfield(L, -2, "name");
     lua_pushliteral(L, LUNA_CHANNEL);
     lua_setfield(L, -2, "channel");
     lua_pushliteral(L, LUNA_COMMIT);

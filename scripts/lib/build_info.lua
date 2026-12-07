@@ -59,6 +59,19 @@ function build_info.llvm_version(text)
   return nil
 end
 
+---The name of a release, from scripts/releases.txt (`<version> <name>` per line, `#` starts a comment):
+---`0.1.0 Alba`. A version without a line has no name.
+---@param text string
+---@param base string Luna.toml's version
+---@return string name "" when the version has none
+function build_info.release_name(text, base)
+  for line in (text .. "\n"):gmatch("(.-)\r?\n") do
+    local version, name = trim((line:gsub("#.*$", ""))):match("^(%S+)%s+(.-)$")
+    if version == base and name ~= "" then return name end
+  end
+  return ""
+end
+
 ---The Lua release of lua.h.
 ---@param text string
 ---@return string? version
@@ -176,7 +189,7 @@ function build_info.git(dir, fs, base)
 end
 
 ---The version and the other fields a build knows.
----@param opts {base: string, commit: string, release: boolean, lua: string, llvm: string, target: string, problem?: string}
+---@param opts {base: string, commit: string, release: boolean, lua: string, llvm: string, target: string, problem?: string, name?: string}
 ---  `problem`: a repository was there but its commit could not be found: the channel is `unknown` and the
 ---  version `<base>-unknown`, never a plain release
 ---@return table fields
@@ -193,6 +206,7 @@ function build_info.fields(opts)
   return {
     version = version,
     base = opts.base,
+    name = opts.name or "",
     channel = channel,
     commit = commit,
     lua = opts.lua,
@@ -219,8 +233,10 @@ function build_info.collect(root, fs, target)
   local lua = header and build_info.lua_version(header)
   if not lua then return nil, "deps/lua-5.1.5/src/lua.h is missing: fetch the sources first" end
   local commit, release, problem = build_info.git(root, fs, base)
+  local names = fs.read(root .. "/scripts/releases.txt")
   return build_info.fields({
     base = base,
+    name = names and build_info.release_name(names, base) or "",
     commit = commit,
     release = release,
     problem = problem,
@@ -243,6 +259,7 @@ function build_info.header(fields)
   local rows = {
     { "LUNA_VERSION", fields.version },
     { "LUNA_VERSION_BASE", fields.base },
+    { "LUNA_RELEASE_NAME", fields.name or "" },
     { "LUNA_CHANNEL", fields.channel },
     { "LUNA_COMMIT", fields.commit },
     { "LUNA_LUA_VERSION", fields.lua },

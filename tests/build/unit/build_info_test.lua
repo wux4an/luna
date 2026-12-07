@@ -173,9 +173,32 @@ test("the version of Luna.toml, the LLVM tag and the Lua release", function()
   test.eq(build_info.lua_version('#define LUA_RELEASE\t"Lua 5.1.5"\n'), "5.1.5")
 end)
 
+test("the name of a release comes from scripts/releases.txt", function()
+  local text = "# names\n0.1.0 Alba   # the seed\n0.2.0 Lucero\n\n0.3.0 Cénit\r\n"
+  test.eq(build_info.release_name(text, "0.1.0"), "Alba")
+  test.eq(build_info.release_name(text, "0.2.0"), "Lucero")
+  test.eq(build_info.release_name(text, "0.3.0"), "Cénit")
+  test.eq(build_info.release_name(text, "0.4.0"), "")
+  test.eq(build_info.release_name(text, "0.1"), "")
+  test.eq(build_info.release_name("0.1.0\n", "0.1.0"), "")
+  local fields = build_info.fields({
+    base = "0.1.0",
+    name = "Alba",
+    commit = A,
+    release = true,
+    lua = "5",
+    llvm = "2",
+    target =
+    "t",
+  })
+  test.eq(fields.name, "Alba")
+  test.eq(fields.version, "0.1.0")
+  test.ok(build_info.header(fields):find('#define LUNA_RELEASE_NAME  "Alba"', 1, true))
+end)
+
 test("the header has every field and no date", function()
   local text = build_info.header(info({ ["r/.git/HEAD"] = A }))
-  for _, name in ipairs({ "LUNA_VERSION", "LUNA_VERSION_BASE", "LUNA_CHANNEL", "LUNA_COMMIT", "LUNA_LUA_VERSION",
+  for _, name in ipairs({ "LUNA_VERSION", "LUNA_VERSION_BASE", "LUNA_RELEASE_NAME", "LUNA_CHANNEL", "LUNA_COMMIT", "LUNA_LUA_VERSION",
     "LUNA_LLVM_VERSION", "LUNA_TARGET" }) do
     test.ok(text:find("#define " .. name .. " ", 1, true), name)
   end
@@ -192,4 +215,25 @@ test("the header escapes line breaks and other controls in a field", function()
   for line in text:gmatch("[^\n]+") do
     test.ok(not line:find("[%c]"), line)
   end
+end)
+
+test("luna version shows the name of a release only", function()
+  local version = dofile("src/cmd/lib/version.lua")
+  local sha = string.rep("a", 40)
+  test.eq(version.line({ base = "0.1.0", name = "Alba", channel = "", commit = sha }), "0.1.0 Alba (aaaaaaa)")
+  test.eq(version.line({ base = "0.1.0", name = "Alba", channel = "creciente", commit = sha }),
+    "0.1.0 creciente (aaaaaaa)")
+  test.eq(version.line({ base = "0.4.0", name = "", channel = "", commit = "" }), "0.4.0")
+  local text = version.verbose({
+    version = "0.1.0",
+    base = "0.1.0",
+    name = "Alba",
+    channel = "",
+    commit = sha,
+    lua = "5.1.5",
+    llvm = "22",
+    target =
+    "t",
+  }, 3)
+  test.ok(text:find("name:        Alba", 1, true), text)
 end)
