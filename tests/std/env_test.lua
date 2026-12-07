@@ -98,7 +98,8 @@ test.describe("directory and platform", function()
   end)
 
   test("os, arch and target match what was built", function()
-    test.eq(env.os, "linux")
+    -- (a binary is told what it was built for; under `luna run` luna's own system is Linux)
+    test.eq(env.os, (os.getenv("LUNA_TARGET") or "linux/"):match("^([^/]+)"))
     local archs = { amd64 = true, arm64 = true, rv64 = true }
     test.ok(archs[env.arch], env.arch)
     test.eq(env.target, env.os .. "/" .. env.arch)
