@@ -79,10 +79,18 @@ got="$(env -i "$luna" run "$f/ctrl_c.lua" "$luna" "$f/hang_pid.lua" "$ctl/hang.p
     || fail "Ctrl-C: luna test and the running test files end" "$got"
 rm -rf "$ctl"
 
+# The limit is shared by every file of the run, so the files that must pass need room: on a machine that runs
+# luna emulated (rv64 under qemu) merely starting a test file took more than the 1 s this used to be, and the
+# files that pass failed too (a flake of the release run). `limit` is 1 s when running the passing files takes
+# less than a second, else it grows with how long they take; the hung file is still killed by it, and the
+# files that pass still must not be.
 start=$(date +%s)
-got="$(env -i "$luna" test --timeout 1 "$f/hang.lua" "$f/pass" 2>&1)"; code=$?
+env -i "$luna" test --timeout 0 "$f/pass" >/dev/null 2>&1
+limit=$(( 1 + 4 * ($(date +%s) - start) ))
+start=$(date +%s)
+got="$(env -i "$luna" test --timeout "$limit" "$f/hang.lua" "$f/pass" 2>&1)"; code=$?
 elapsed=$(( $(date +%s) - start ))
-if [ $code -ne 0 ] && [ $elapsed -lt 10 ] && echo "$got" | grep -q "timed out after 1 s" &&
+if [ $code -ne 0 ] && [ $elapsed -lt $(( 10 + 2 * limit )) ] && echo "$got" | grep -q "timed out after $limit s" &&
    echo "$got" | grep -q "4 test(s) in 3 file(s): 3 passed, 1 failed"; then
     pass "--timeout: a stuck file is killed and counts as a failure"
 else fail "--timeout: a stuck file is killed and counts as a failure" "$(printf 'code %s, %s s

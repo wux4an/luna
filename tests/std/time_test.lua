@@ -41,7 +41,12 @@ test.describe("clocks", function()
   test("sleep lasts at least what was asked", function()
     local start = time.monotonic()
     test.eq(time.sleep(0.05), true)
-    test.ok(time.monotonic() - start >= 0.05, "slept long enough")
+    -- Regression (the release run of Alba): on Windows a 50 ms sleep was measured as 47 ms once. Sleep and the
+    -- monotonic clock tick every 15.6 ms there, so a reading can be one tick short of the sleep it timed. One tick
+    -- of slack on Windows only: elsewhere the sleep must last the 0.05 s, and anywhere a sleep that returned at once
+    -- (0 s, or a few ms) still fails.
+    local slack = env.os == "windows" and 0.016 or 0
+    test.ok(time.monotonic() - start >= 0.05 - slack, "slept long enough")
     start = time.monotonic()
     test.eq(time.sleep(0), true)
     test.ok(time.monotonic() - start < 0.05, "0 returns at once")
