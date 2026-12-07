@@ -1,7 +1,8 @@
 # A release of luna (internals/specs/release-pipeline.md, phase 4). Pushing a tag `v<version>` builds luna from
 # that tag (so `luna version` prints `luna <version> <Name> (<sha>)`, a release and not a build of a commit),
 # packs it for each architecture, checks the tarballs on clean machines with the quick suites, and only then
-# publishes the GitHub release. A manual run (`tag`, such as `v0.1.0-dryrun`) does everything but publish.
+# publishes the GitHub release. A dry run (a tag such as `v0.1.0-dryrun`, or a manual run with `tag` once this file is on the default branch)
+# does everything but publish.
 #
 #   plan ── build (amd64, xmake) ──┬── dist (arm64, rv64: luna task dist) ──┐
 #                                  └────────────────────────────────────────┴── sums ── verify ── publish
@@ -60,9 +61,14 @@ jobs:
           [ -f "docs/releases/$base.md" ] || { echo "docs/releases/$base.md (the notes) is missing"; exit 1; }
           # a release is made only from a green pipeline
           run="$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
-          [ -n "$run" ] || { echo "no green run of ci.yml for $GITHUB_SHA"; exit 1; }
           publish=false
           if [ "$GITHUB_EVENT_NAME" = push ] && [ "$tag" = "v$base" ]; then publish=true; fi
+          if [ -z "$run" ] && [ "$publish" = false ]; then
+            # (a dry run publishes nothing: it may take the tree of the latest green run, whatever its commit)
+            run="$(gh run list --workflow ci.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+            echo "::warning::no green run of ci.yml for $GITHUB_SHA: this dry run uses run $run"
+          fi
+          [ -n "$run" ] || { echo "no green run of ci.yml for $GITHUB_SHA"; exit 1; }
           { echo "tag=$tag"; echo "base=$base"; echo "name=$name"; echo "ci_run=$run"; echo "publish=$publish"; } >> "$GITHUB_OUTPUT"
           echo "release $base ${name:-(no name)} from $GITHUB_SHA, tested by run $run, publish=$publish"
 
@@ -78,7 +84,7 @@ jobs:
       # a manual run has no tag: make it here, only here (lightweight, as a pushed one is read)
       - name: The tag
         run: |
-          if [ "$GITHUB_EVENT_NAME" != push ]; then git tag -f "v${{ needs.plan.outputs.base }}"; fi
+          if [ "${{ needs.plan.outputs.publish }}" != true ]; then git tag -f "v${{ needs.plan.outputs.base }}"; fi
           git tag --points-at HEAD
 
       - name: Free disk space
@@ -188,7 +194,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: The tag
         run: |
-          if [ "$GITHUB_EVENT_NAME" != push ]; then git tag -f "v${{ needs.plan.outputs.base }}"; fi
+          if [ "${{ needs.plan.outputs.publish }}" != true ]; then git tag -f "v${{ needs.plan.outputs.base }}"; fi
           git tag --points-at HEAD
       - uses: actions/download-artifact@v4
         with:
