@@ -174,7 +174,7 @@ expect_build_error "error: non-literal @std.embed declaration" \
 expect_build_error "error: @std.embed pattern without matches" \
     '^error\[E0504\]: embed.files: pattern "nope/.": no matching files' \
     tests/build/fixtures/embed_missing/main.lua -o "$out/embedmissing"
-expect_build_error "error: unsupported target" "^error\[E0403\]: .*not supported" tests/build/fixtures/hello/hello.lua -t windows/amd64
+expect_build_error "error: unsupported target" "^error\[E0403\]: .*not supported" tests/build/fixtures/hello/hello.lua -t freebsd/amd64
 expect_build_error "error: missing input" "^error\[E0306\]: cannot read" tests/build/fixtures/nope.lua
 [ -e "$out/syntax" ] && fail "error: leaves no partial binary" || pass "error: leaves no partial binary"
 

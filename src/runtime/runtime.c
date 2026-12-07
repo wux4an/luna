@@ -28,6 +28,33 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#ifdef _WIN32
+/* Windows (mingw-w64): the few POSIX calls the runtime makes, and paths with `/` (the C library takes both). */
+#include <direct.h>
+#include <io.h>
+#define O_CLOEXEC 0
+#define mkdir(path, mode) _mkdir(path)
+static int luna_unsetenv(const char *name) { return _putenv_s(name, ""); }
+#define unsetenv luna_unsetenv
+static char *luna_realpath(const char *path) { return _fullpath(NULL, path, 0); }
+#define realpath(path, resolved) luna_realpath(path)
+static int luna_is_absolute(const char *path) {
+    return path[0] == '/' || path[0] == '\\' || (path[0] && path[1] == ':');
+}
+/* The root of a path: "C:/" or "/" (the length of the part that is never removed when climbing). */
+static size_t luna_root_length(const char *path) {
+    if (path[0] && path[1] == ':')
+        return path[2] == '/' || path[2] == '\\' ? 3 : 2;
+    return 1;
+}
+#else
+static int luna_is_absolute(const char *path) { return path[0] == '/'; }
+static size_t luna_root_length(const char *path) {
+    (void)path;
+    return 1;
+}
+#endif
+
 /* Adds a traceback to the error message, like lua.c. */
 static int traceback(lua_State *L) {
     lua_getfield(L, LUA_GLOBALSINDEX, "debug");
@@ -261,19 +288,21 @@ char *luna_runtime_find_root(const char *dir) {
     if (!current)
         return NULL;
     memcpy(current, dir, len + 1);
+    size_t floor = luna_root_length(current);
     for (;;) {
         struct stat info;
         size_t n = strlen(current);
-        strcpy(current + n, n > 1 ? "/Luna.toml" : "Luna.toml");
+        int at_root = n <= floor && (n == 1 || current[n - 1] == '/' || current[n - 1] == '\\' || current[n - 1] == ':');
+        strcpy(current + n, at_root ? "Luna.toml" : "/Luna.toml");
         int found = stat(current, &info) == 0 && S_ISREG(info.st_mode);
         current[n] = '\0';
         if (found)
             return current;
         char *slash = strrchr(current, '/');
-        if (!slash || n <= 1)
+        if (!slash || at_root)
             break;
-        if (slash == current)
-            current[1] = '\0'; /* the parent is "/" */
+        if ((size_t)(slash - current) < floor)
+            current[floor] = '\0'; /* the parent is the root: "/" or "C:/" */
         else
             *slash = '\0';
     }
@@ -572,7 +601,7 @@ static void reach_begin(void) {
 void luna_runtime_trace(const char *path) {
     if (trace_fd < 0 && !reach_dir)
         return;
-    char *absolute = path[0] == '/' ? NULL : realpath(path, NULL);
+    char *absolute = luna_is_absolute(path) ? NULL : realpath(path, NULL);
     const char *name = absolute ? absolute : path;
     reach_add('f', name);
     if (trace_fd >= 0) {
@@ -915,6 +944,11 @@ int luna_runtime_bundle_main(int argc, const char **argv,
     bundle_embeds = embeds;
     bundle_embed_count = embed_count;
     const char *slash = strrchr(argv[0], '/');
+#ifdef _WIN32
+    const char *backslash = strrchr(argv[0], '\\');
+    if (backslash > slash)
+        slash = backslash;
+#endif
     const char *progname = slash ? slash + 1 : argv[0];
     return luna_runtime_main(progname, argc, argv, preload_bundle, load_entry, (void *)entry);
 }

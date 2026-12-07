@@ -394,8 +394,8 @@ jobs = 4
     },
     {
       name = "unsupported target",
-      text = MINIMAL .. '[build]\ntargets = ["windows/amd64"]\n',
-      err = "build.targets: windows/amd64: operating system not supported yet",
+      text = MINIMAL .. '[build]\ntargets = ["freebsd/amd64"]\n',
+      err = "build.targets: freebsd/amd64: operating system not supported yet",
     },
     {
       name = "entry outside the root",

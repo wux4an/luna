@@ -23,9 +23,29 @@ runtime.LDFLAGS = {
   debug = {},
 }
 
+-- Link flags of a target: Linux's and Windows' linker (ELF and MinGW) take --gc-sections and -s, macOS's takes
+-- -dead_strip (and keeps its symbols: -s is a different option there).
+---@param target {os?: string}
+---@param mode string speed|size|debug
+---@return string[]
+function runtime.ldflags(target, mode)
+  if target.os == "macos" then
+    -- (luna_mirror_valid is a weak reference to luna's own frontend, which a program does not have)
+    local flags = { "-Wl,-U,_luna_mirror_valid" }
+    if mode ~= "debug" then flags[#flags + 1] = "-Wl,-dead_strip" end
+    return flags
+  end
+  return runtime.LDFLAGS[mode]
+end
+
 -- Common flags: Lua's (like luna) and -w, because they are warnings in
--- third-party code the user cannot fix.
-local COMMON = { "-DLUA_USE_POSIX", "-w" }
+-- third-party code the user cannot fix. Windows has no POSIX layer.
+local function common(target)
+  if target.os == "windows" then
+    return { "-w" }
+  end
+  return { "-DLUA_USE_POSIX", "-w" }
+end
 
 -- $LUNA_CACHE_DIR -> $XDG_CACHE_HOME/luna -> $HOME/.cache/luna.
 -- getenv can be injected for the tests (Lua 5.1 cannot change the environment).
@@ -77,7 +97,7 @@ local function cache_key(target, mode, spec, bundle)
   local exe = assert(fs.stat(internal.self_exe()))
   local parts = {
     "luna-object-1", spec.name, target.triple, mode,
-    table.concat(runtime.CFLAGS[mode], " "), table.concat(COMMON, " "),
+    table.concat(runtime.CFLAGS[mode], " "), table.concat(common(target), " "),
     exe.size .. ":" .. exe.mtime,
     fs.read(bundle .. "/luna.cfg") or "", fs.read(bundle .. "/.packages") or "",
   }
@@ -122,7 +142,10 @@ local function cached_object(target, mode, options, spec)
 
   local key = cache_key(target, mode, spec, bundle)
   local final_dir = ("%s/%s/%s"):format(cache, spec.name, key:sub(1, 32))
-  local final = ("%s/%s.o"):format(final_dir, spec.name)
+  -- (Linux's objects are joined into one relocatable object; COFF and Mach-O linkers cannot make one, so theirs
+  -- are an archive, whose members the link takes as the program asks for them)
+  local joined_as_archive = target.os == "windows" or target.os == "macos"
+  local final = ("%s/%s.%s"):format(final_dir, spec.name, joined_as_archive and "a" or "o")
   if fs.exists(final) then
     return final, true
   end
@@ -145,7 +168,7 @@ local function cached_object(target, mode, options, spec)
     for _, dir in ipairs(spec.includes) do job[#job + 1] = "-I" .. dir end
     for _, define in ipairs(spec.defines or {}) do job[#job + 1] = "-D" .. define end
     for _, flag in ipairs(runtime.CFLAGS[mode]) do job[#job + 1] = flag end
-    for _, flag in ipairs(COMMON) do job[#job + 1] = flag end
+    for _, flag in ipairs(common(target)) do job[#job + 1] = flag end
     job[#job + 1] = "-c"
     job[#job + 1] = spec.root .. "/" .. source
     job[#job + 1] = "-o"
@@ -166,8 +189,13 @@ local function cached_object(target, mode, options, spec)
       "E0404"
   end
 
-  local joined = ("%s/%s.o"):format(work, spec.name)
-  local link = { "ld.lld", "-r", "-o", joined }
+  local joined = ("%s/%s.%s"):format(work, spec.name, joined_as_archive and "a" or "o")
+  local link
+  if joined_as_archive then
+    link = { "ar", "rcs", joined }
+  else
+    link = { "ld.lld", "-r", "-o", joined }
+  end
   for _, object in ipairs(objects) do link[#link + 1] = object end
   if options.verbose then
     io.stderr:write("luna ", table.concat(link, " "), "\n")

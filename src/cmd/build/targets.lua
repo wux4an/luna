@@ -14,7 +14,15 @@ local ARCHES = {
 }
 
 -- Systems that are planned but have no target bundle yet.
-local PLANNED = { windows = true, macos = true, darwin = true, freebsd = true, wasm = true, wasi = true }
+local PLANNED = { freebsd = true, wasm = true, wasi = true }
+
+-- The systems luna builds for besides Linux (internals/specs/release-pipeline.md, phase 3b): the triple of each
+-- architecture they support. Linux's are `<arch>-unknown-linux-musl`.
+local SYSTEMS = {
+  windows = { x86_64 = "x86_64-unknown-windows-gnu" },
+  macos = { x86_64 = "x86_64-apple-darwin", aarch64 = "aarch64-apple-darwin" },
+}
+local SYSTEM_NAMES = { windows = "windows", macos = "macos", darwin = "macos", win32 = "windows" }
 
 local function canonical_arch(name)
   if ARCHES[name] then
@@ -30,10 +38,10 @@ local function canonical_arch(name)
   return nil
 end
 
--- target: {triple, arch} -> "linux-amd64" (the os and the arch's first
+-- target: {triple, arch, os} -> "linux-amd64" (the os and the arch's first
 -- alias), used in file names and reports.
 function targets.label(target)
-  local os_name = target.triple:match("%-(linux)%-") or "linux"
+  local os_name = target.os or "linux"
   local info = ARCHES[target.arch]
   return os_name .. "-" .. (info and info.aliases[1] or target.arch)
 end
@@ -47,12 +55,12 @@ local function split(text, separator)
 end
 
 -- spec: nil | "os/arch" | "arch" | triple ("aarch64-linux-musl",
--- "x86_64-unknown-linux-musl"); host: the host triple.
--- -> {triple, arch} | nil, error
+-- "x86_64-unknown-linux-musl", "x86_64-windows-gnu", "aarch64-apple-darwin"); host: the host triple.
+-- -> {triple, arch, os} | nil, error
 function targets.resolve(spec, host)
   local host_arch = host:match("^[^-]+")
   if spec == nil then
-    return { triple = host, arch = host_arch }
+    return { triple = host, arch = host_arch, os = "linux" }
   end
 
   local os_name, arch_name, env
@@ -65,9 +73,16 @@ function targets.resolve(spec, host)
       os_name, env = parts[2], parts[3]
     elseif #parts == 4 then
       os_name, env = parts[3], parts[4]
+    elseif #parts == 2 then
+      os_name = parts[2]
     end
-  elseif PLANNED[spec] then
+    -- (apple-darwin is a vendor and a system)
+    if os_name == "apple" and env == "darwin" then
+      os_name, env = "darwin", nil
+    end
+  elseif PLANNED[spec] or SYSTEM_NAMES[spec] then
     os_name = spec
+    arch_name = SYSTEM_NAMES[spec] and host_arch or nil
   else
     os_name, arch_name = "linux", spec
   end
@@ -78,11 +93,15 @@ function targets.resolve(spec, host)
   if PLANNED[os_name] then
     return nil, spec .. ": " .. t("operating system not supported yet"), "E0403"
   end
-  if os_name ~= "linux" then
+  os_name = SYSTEM_NAMES[os_name] or os_name
+  if os_name ~= "linux" and not SYSTEMS[os_name] then
     return nil, spec .. ": " .. t("unknown operating system: {name}", { name = os_name }), "E0401"
   end
-  if env and env ~= "musl" then
+  if os_name == "linux" and env and env ~= "musl" then
     return nil, spec .. ": " .. t("only musl is supported on linux"), "E0401"
+  end
+  if os_name == "windows" and env and env ~= "gnu" then
+    return nil, spec .. ": " .. t("only gnu (mingw-w64) is supported on windows"), "E0401"
   end
 
   local arch = canonical_arch(arch_name)
@@ -94,7 +113,14 @@ function targets.resolve(spec, host)
     return nil, spec .. ": " .. t("its Lua bytecode format ({bits} bits, {endian}-endian) differs from the host's; "
       .. "target not supported yet", { bits = info.bits, endian = info.endian }), "E0403"
   end
-  return { triple = arch .. "-unknown-linux-musl", arch = arch }
+  if os_name ~= "linux" then
+    local triple = SYSTEMS[os_name][arch]
+    if not triple then
+      return nil, spec .. ": " .. t("operating system not supported yet"), "E0403"
+    end
+    return { triple = triple, arch = arch, os = os_name }
+  end
+  return { triple = arch .. "-unknown-linux-musl", arch = arch, os = "linux" }
 end
 
 return targets

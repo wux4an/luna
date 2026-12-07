@@ -32,10 +32,24 @@ test("unknown architecture", function()
 end)
 
 test("operating systems not supported yet", function()
-  for _, spec in ipairs({ "windows/amd64", "macos/arm64", "wasm" }) do
+  for _, spec in ipairs({ "freebsd/amd64", "windows/arm64", "wasm" }) do
     local target, err = targets.resolve(spec, HOST)
     assert(target == nil and err:find("not supported"), spec .. ": " .. tostring(err))
   end
+end)
+
+test("windows and macos have their triples", function()
+  local windows = assert(targets.resolve("windows/amd64", HOST))
+  assert(windows.triple == "x86_64-unknown-windows-gnu" and windows.os == "windows", windows.triple)
+  assert(assert(targets.resolve("x86_64-windows-gnu", HOST)).triple == "x86_64-unknown-windows-gnu")
+  assert(assert(targets.resolve("macos/arm64", HOST)).triple == "aarch64-apple-darwin")
+  assert(assert(targets.resolve("macos/amd64", HOST)).triple == "x86_64-apple-darwin")
+  assert(assert(targets.resolve("aarch64-apple-darwin", HOST)).triple == "aarch64-apple-darwin")
+  assert(assert(targets.resolve("x86_64-apple-darwin", HOST)).os == "macos")
+  assert(targets.label(windows) == "windows-amd64", targets.label(windows))
+  assert(targets.label(assert(targets.resolve("macos/arm64", HOST))) == "macos-arm64")
+  local target, err = targets.resolve("x86_64-windows-msvc", HOST)
+  assert(target == nil and err:find("gnu"), err)
 end)
 
 test("only musl on linux", function()

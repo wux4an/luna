@@ -35,8 +35,6 @@ local function without_dot_slash(file)
   return (file:gsub("^%./", ""))
 end
 
-local LDFLAGS = runtime.LDFLAGS
-
 local from_cwd = require("luna.cmd.lib.paths").from_cwd
 
 local function size_text(bytes)
@@ -136,6 +134,10 @@ local function run_build(options)
     if not no_entry and without_dot_slash(target.output) == without_dot_slash(entry) then
       fail(t("the output would overwrite the input ({path}); choose another one with -o", { path = target.output }),
         "E0407")
+    end
+    -- (Windows runs a program by its extension)
+    if not no_entry and target.os == "windows" and not target.output:lower():match("%.exe$") then
+      target.output = target.output .. ".exe"
     end
   end
 
@@ -532,7 +534,7 @@ local function run_build(options)
     for _, file in ipairs(objects) do link[#link + 1] = file end
     link[#link + 1] = "-o"
     link[#link + 1] = temporary
-    for _, flag in ipairs(LDFLAGS[mode]) do link[#link + 1] = flag end
+    for _, flag in ipairs(runtime.ldflags(target, mode)) do link[#link + 1] = flag end
     if options.verbose then
       io.stderr:write("luna ", table.concat(link, " "), "\n")
     end
@@ -592,8 +594,8 @@ end
 local flags = {
   output = cli.path("-o, --output", t("output binary (default: dist/<name> in a project, the input without .lua "
     .. "in the current directory otherwise); one target only")),
-  target = cli.strings("-t, --target", t("os/arch (linux/amd64, linux/arm64, linux/rv64), arch or triple; can be "
-    .. "repeated; default: the host"), { placeholder = "target" }),
+  target = cli.strings("-t, --target", t("os/arch (linux/amd64, linux/arm64, linux/rv64, windows/amd64, macos/arm64, "
+    .. "macos/amd64), arch or triple; can be repeated; default: the host"), { placeholder = "target" }),
   optimize = cli.choice("-O, --optimize", t("what to optimize for (default: speed)"), { "speed", "size", "debug" }),
   quiet = cli.flag("-q, --quiet", t("no build report")),
   verbose = cli.flag("-v, --verbose", t("show each step and each compiler command")),

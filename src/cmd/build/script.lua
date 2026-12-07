@@ -41,7 +41,8 @@ end
 
 -- The platform table of a triple.
 local function platform(triple)
-  return { os = "linux", arch = triple:match("^[^-]+"), triple = triple }
+  local os_name = triple:find("windows", 1, true) and "windows" or triple:find("darwin", 1, true) and "macos" or "linux"
+  return { os = os_name, arch = triple:match("^[^-]+"), triple = triple }
 end
 
 -- The latest SOURCE_DATE_EPOCH: 9999-12-31T23:59:59Z, the last second `os.date`
