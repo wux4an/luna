@@ -1,0 +1,8 @@
+# The seed (internals/specs/release-pipeline.md, phase 5): the release every later luna builds from, pinned by
+# sha256. `<arch> <url> <sha256> <bytes>`. Written after the release exists; a new seed replaces these lines.
+version 0.1.0
+name Alba
+commit c29636b49de9f7c56e0d980cd27103c57fa0f935
+amd64 https://github.com/wux4an/luna/releases/download/v0.1.0/luna-0.1.0-linux-amd64.tar.gz 23901006125142191f3f474b284b61472e318faa1ae308bbd0986fa0baec9deb 337288841
+arm64 https://github.com/wux4an/luna/releases/download/v0.1.0/luna-0.1.0-linux-arm64.tar.gz 2d4a7e348a81c41a41abd29b4d8edafce020abfb5dca28c51966d7cde472b503 319739395
+rv64 https://github.com/wux4an/luna/releases/download/v0.1.0/luna-0.1.0-linux-rv64.tar.gz df7c40c3165e0cc53d491fcb201e408c51662cc711a053d912458ea65f1c442c 435031476

@@ -1,6 +1,6 @@
 # Spec: builds on GitHub, a seed, and releases
 
-Status: **draft** (2026-12-06). read.txt point 6 (6.1–6.4). Release names: the user chose "words of the sky"
+Status: **phases 1 to 4 implemented** (2026-12-07; phase 4: Alba, 0.1.0). read.txt point 6 (6.1–6.4). Release names: the user chose "words of the sky"
 (Palabras del cielo): the seed is **Alba**, the first beta **Lucero**, then **Cénit**, and 1.0 **Eclipse**
 (choice recorded from the names page).
 
@@ -244,3 +244,47 @@ Status: **draft** (2026-12-06). read.txt point 6 (6.1–6.4). Release names: the
 
 Blockers for Alba (phase 4): none. For the host port (5b): the event loops (kqueue, IOCP), `process` on Windows, `signal`/`tty` on Windows, C++
 bundles (libc++ for these targets), the sandbox, and UTF-8 paths on Windows (the narrow C API is used).
+
+
+## Decisions of phase 4: Alba (2026-12-07)
+
+1. **A tag starts it.** `.github/workflows/release.yml` runs on a push of a tag `v*`. A tag that is not exactly
+   `v<Luna.toml's version>` (`v0.1.0-dryrun`) is a dry run: everything but the publication. `workflow_dispatch`
+   (with a `tag`) is also there, but GitHub only runs a manual workflow that is on the default branch (`moon`), so a
+   dry run is a tag push until this file gets there.
+2. **A release is from a green commit.** `plan` finds the green `ci.yml` run of the tagged commit and fails without
+   one (a dry run may use the latest green run). Its `workspace` artifact gives the tests' files; nothing else
+   of CI is reused, because the release must say what it is.
+3. **Built from the tag.** The build reads tags as plain files (build-info.md): the tag must be **lightweight**.
+   `luna version` must print `luna <base> <Name> (<sha7>)` with an empty channel, in the amd64 build and in the
+   arm64 and rv64 lunas (run under qemu in `dist`), or the job fails. A tag push cannot read the caches of a branch,
+   so the amd64 luna is rebuilt from the green run's tree (xmake) and the backends of arm64 and rv64 are
+   compiled again.
+4. **Assets.** `luna-<version>-linux-{amd64,arm64,rv64}.tar.gz` (one directory with `luna`, `lib/` and `LICENSE`;
+   sorted names, no owners, the commit's time: the bytes depend on the tree and the commit) and `SHA256SUMS`.
+   `scripts/ci/release_pack.sh` makes them, `scripts/ci/release_verify.sh` checks them.
+5. **Verification is the user's path.** In clean runners (ubuntu-latest, ubuntu-24.04-arm, and ubuntu-24.04 with
+   qemu for rv64) the tarball is downloaded as an artifact, checked against `SHA256SUMS`, unpacked, run from another
+   directory (`luna version`, a program run, and built except on rv64), then copied over a checkout and the quick
+   suites run (rv64: `run test tools`, `fmt project`). Only `publish` (`gh release create`, title
+   `luna 0.1.0 · Alba`, body `docs/releases/<version>.md` plus the checksums) needs all of them.
+6. **Names.** `scripts/releases.txt` (`<version> <name>`): 0.1.0 Alba, 0.2.0 Lucero, 0.3.0 Cénit (provisional),
+   1.0.0 Eclipse. It becomes `LUNA_RELEASE_NAME` in the build header. A release prints
+   `luna 0.1.0 Alba (3f9c2a1)`; a build of a commit prints `luna 0.1.0 creciente (3f9c2a1)` (no name: it is not the
+   release), and `--verbose` has `name: Alba` in both (the one it works towards).
+7. **Flaky tests met.** Two timing tests failed once each and passed on rerun: `luna test --timeout` under qemu
+   (a 1 s limit on an emulated machine) and `time.sleep` on Windows. They should get margins.
+
+### What phase 5 needs
+
+- `scripts/seed.lock`: the seed's URLs and sha256 (written after the release).
+- A task (`luna task seed`) that downloads the seed for the host architecture, checks the hash and unpacks it;
+  gen 0 becomes "seed + phase 2's `luna task backend`" in `xmake.lua` and in `build.lua`; `ci.yml` stops using docker
+  (`build` job, the gen 0 image) and keeps a weekly job that builds gen 0 in docker and compares gen 2 of both
+  paths byte for byte.
+- A decision on the seed's version: Alba's luna says 0.1.0 and its backend is docker's; a luna built by it
+  has a backend made from packages.
+
+Result: release `v0.1.0` (commit c29636b, CI run of that commit green, release run 47939958558: dry run 47931152161)
+published as "luna 0.1.0 · Alba"; `scripts/seed.lock` pins its assets. The first attempt of `verify rv64 run test tools`
+failed on the `--timeout` flake and passed on rerun.

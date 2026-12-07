@@ -15,6 +15,11 @@ in `tasks/`, then TDD.
 "Pre-release 2", the old name of the milestone after this one, is now
 **beta**.
 
+## Releases
+
+1. ✅ **Alba (0.1.0), the seed**: the pipeline's phases 1 to 4 (internals/specs/release-pipeline.md), published by `release.yml`.
+2. **Lucero (0.2.0), the first beta**: phase 5 (the seed replaces docker) and 5b (the host port), then the same workflow.
+
 ## Order
 
 1. ✅ `@std` rounds 1–4 (tasks/std-maps.md; maps and plans in `archive/`).
