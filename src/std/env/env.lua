@@ -393,6 +393,11 @@ end
 ---@return string dir the directory for temporary files
 function env.temp_dir()
   local dir = os.getenv("TMPDIR")
+  if (not dir or dir == "") and package.config:sub(1, 1) == "\\" then
+    -- (Windows: the user's temporary directory)
+    dir = os.getenv("TEMP") or os.getenv("TMP")
+    dir = dir and dir:gsub("\\", "/")
+  end
   if dir and dir ~= "" then
     return dir
   end
