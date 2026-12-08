@@ -322,13 +322,15 @@ $ luna build -t linux/arm64 -t windows/amd64 -t macos/arm64
   dist/hello-macos-arm64         219 KB
 ```
 
-**Luna itself runs on Linux only** for now. A program built for Windows or macOS
-runs there, but not every `@std` module does yet: `process`, `signal` and `tty` are
-missing on Windows, and `async`, `net`, `tls`, `http` and `sql` on both Windows and
-macOS. A build that uses a module its target cannot run is refused with a clear
+**Luna itself runs on Linux, and on macOS in CI** (a luna cross-built on Linux for
+`macos/arm64` and `macos/amd64`: it runs, compiles C and C++, and builds programs for macOS
+and Linux; it has no `lint`, `fmt`, `lsp` or `doc` yet, and it is not a release asset). A
+program built for Windows or macOS runs there, but not every `@std` module does yet:
+`process`, `signal` and `tty` are missing on Windows, and `async`, `net`, `tls`, `http`
+and `sql` on Windows. A build that uses a module its target cannot run is refused with a clear
 error (`E0413`), never at run time. The table is in the
-[release notes](docs/releases/0.1.0.md). Luna running on macOS and Windows is
-planned for **Lucero**, the next release.
+[release notes](docs/releases/0.1.0.md). Luna running on Windows is
+planned for **Lucero**, the next release, with macOS's release assets.
 
 ## Building from source
 

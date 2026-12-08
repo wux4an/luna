@@ -343,3 +343,19 @@ failed on the `--timeout` flake and passed on rerun.
    `--ld-path=<its own path>` itself (the cfg files say `/proc/self/exe`) and defaults to the host's darwin triple.
 4. **Not yet:** LuaLS is not built for macOS (lint, fmt, lsp, doc), the sandbox of `build.lua` is not ported, `fs.watch`
    polls, and nothing of the above has run on a Mac yet: the first CI run of `dist-macos`/`quick-macos` decides.
+
+### Results of the first stage of 5b (CI run 48033080484, 2026-12-08, commit a531562)
+
+- Green: `dist-macos` (arm64 1 h 44 min, amd64 1 h 22 min, warm from the cache of the earlier failed runs: the objects are saved with
+  `actions/cache/save` under `if: always()`, so a failure keeps its progress; a cold build compiles 2 491 LLVM/Clang files and 71 of libc++,
+  about 2.5 hours at 4 cores), `std binaries macos/*` and `std macos/*` (kqueue's @std.async, net, tls, http, sql pass as macOS binaries),
+  `quick-macos` on `macos-latest` and `macos-15-intel` (`luna version`, `luna run`, `luna build` for macOS and `-t linux/amd64`,
+  `luna cc` and `luna c++`), `bootstrap` and the Linux suites.
+- Not green yet, recorded: the `run test tools` suites on macOS (step marked `continue-on-error`: `tests/compiler/tools.sh` and friends assume ELF
+  and Linux's compiler-rt runtimes), no bootstrap on the Mac runner, no LuaLS (lint, fmt, lsp, doc), no sandbox, `fs.watch` polls, and the
+  named skips of `tests/std/skips.txt` (unnamed-datagram addresses, UDP truncation through `MSG_TRUNC`, `lo0`, bad IP text accepted by
+  macOS's `inet_pton`, closed listener answering reset).
+- What the Windows stage needs: the same layers (`os.h`, `winposix.h`): an IOCP or WSAPoll poller in `async/native.c`, `CreateProcess` in
+  `process`, the console API for `tty`/`signal`, `build.executable`'s flags (the `windows` branch of `runtime.ldflags` is there), a
+  libc++ for the MinGW bundle (`scripts/lib/libcxx.lua` is Mach-O-free), the backend from sources for `x86_64-windows-gnu` (`backend_src.lua`
+  with LLD's COFF in the join), LuaLS and the sandbox for both systems, and the executable path (`GetModuleFileName`) in `os.h`.

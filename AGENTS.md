@@ -71,6 +71,7 @@ in [`tasks/roadmap.md`](tasks/roadmap.md).
 | Symbiosis: `luna bridge init`/`serve [--dev] [--detach]`/`add`/`bundle`, the SDK (`luna/init.lua`, core Lua over named pipes), `@std.bridge` (luna-side code calls the engine), bridge packages (`luna bridge add`, `luna.use`; LÖVE's and Cuberite's live in their own repositories), `fs.mkfifo`/`fs.fifo`; guide docs/guides/bridge.md (internals/specs/luna-bridge.md, tasks/bridge/) | ✅ done |
 | Rounds 5 (GUI) and 6 (proposals) of the standard library (tasks/std-maps.md) | ❌ beta (tasks/roadmap.md) |
 | Windows (`x86_64-windows-gnu`) and macOS (`aarch64`/`x86_64-apple-darwin`) targets: `luna build -t windows/amd64\|macos/arm64\|macos/amd64`, bundles by `luna task bundle -- <triple>`, @std per system in internals/specs/release-pipeline.md | ✅ done (a subset of @std; `E0413` for the rest) |
+| luna running on macOS (arm64, amd64): LLVM and Clang compiled from the pinned sources for darwin by luna (`luna task backend -- macos/arm64`), libc++ in the macOS bundles, kqueue under @std.async/net; `luna task dist -- macos/arm64` in CI (`dist-macos`, `quick-macos`) | ✅ runs, builds for macOS and Linux (no LuaLS: lint/fmt/lsp/doc, no sandbox yet) |
 | Wasm target | ❌ planned |
 | CI | ❌ intentionally none before a stable V1 |
 
@@ -680,6 +681,13 @@ build report are done (internals/specs/build-project.md).
   `tests/std/skips.txt`, whole modules a system lacks are `E0413` skips in `tests/std/binaries.sh`. C++ is not available for
   these targets yet (no libc++ bundle).
 
+- **luna on macOS** (internals/specs/release-pipeline.md, phase 5b): the backend for darwin is `scripts/lib/backend_src.lua` (data read
+  from LLVM's CMake by `scripts/gen_backend_units.lua`: rerun it, and review the diff, when LLVM's version changes), libc++/libc++abi come from
+  `scripts/lib/libcxx.lua` into the macOS bundles, `src/std/os.h` holds the platform layer (notifier, sockets, executable path, cpus),
+  `luna_host_triple` is darwin there, the driver passes `--ld-path=<self>` only on macOS (the cfgs say `/proc/self/exe`), and
+  `build.executable` links with the target's flags. A `luna task backend` for darwin runs hours of compilation (about 80 minutes warm in CI,
+  cached by `dist-macos` with `actions/cache` saved even on failure); never run it whole locally, use `--libs <path>` to try a library.
+  `tests/std/skips.txt` names what macOS binaries cannot test (they have no luna: `/nonexistent/luna`).
 - **xmake `os.tryrm`/`os.rm` follow symlinks to directories** and delete the
   target's contents. Use `rm -rf` (via `os.vrunv`) for anything that may
   contain a directory symlink.
