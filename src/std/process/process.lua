@@ -172,6 +172,11 @@ local function environment(opts)
   -- environment too: a program that is not luna never reads it, and nobody else sets it.
   local reach = env.get("LUNA_REACH")
   if reach and reach ~= "" then vars.LUNA_REACH = reach end
+  -- Windows: a program started without SYSTEMROOT cannot load the system's libraries, so `clear_env` keeps that one.
+  if opts.clear_env and package.config:sub(1, 1) == "\\" then
+    local root = env.get("SYSTEMROOT")
+    if root and root ~= "" then vars.SYSTEMROOT = root end
+  end
   for name, value in pairs(opts.env or {}) do
     vars[name] = value or nil
   end
