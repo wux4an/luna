@@ -288,6 +288,7 @@ for _, dir in ipairs({
   "llvm/lib/Target/AArch64", "llvm/lib/Target/RISCV", "clang/include/clang/AST", "clang/include/clang/Basic",
   "clang/include/clang/Options", "clang/include/clang/Parse", "clang/include/clang/Sema",
   "clang/include/clang/Serialization", "clang/include/clang/StaticAnalyzer/Checkers", "clang/lib/AST", "clang/lib/Sema",
+  "llvm/lib/ToolDrivers/llvm-dlltool", "llvm/lib/ToolDrivers/llvm-lib",
 }) do
   scan_tablegen(dir)
 end

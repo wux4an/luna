@@ -1606,5 +1606,7 @@ return {
     { tool = "clang", dir = "clang/lib/AST", out = "Opcodes.inc", source = "clang/lib/AST/ByteCode/Opcodes.td", args = { "-gen-clang-opcodes" }, includes = {} },
     { tool = "clang", dir = "clang/lib/AST", out = "AttrDocTable.inc", source = "clang/include/clang/Basic/Attr.td", args = { "-gen-clang-attr-doc-table" }, includes = { "clang/include" } },
     { tool = "clang", dir = "clang/lib/Sema", out = "OpenCLBuiltins.inc", source = "clang/lib/Sema/OpenCLBuiltins.td", args = { "-gen-clang-opencl-builtins" }, includes = {} },
+    { tool = "llvm", dir = "llvm/lib/ToolDrivers/llvm-dlltool", out = "Options.inc", source = "llvm/lib/ToolDrivers/llvm-dlltool/Options.td", args = { "-gen-opt-parser-defs" }, includes = {} },
+    { tool = "llvm", dir = "llvm/lib/ToolDrivers/llvm-lib", out = "Options.inc", source = "llvm/lib/ToolDrivers/llvm-lib/Options.td", args = { "-gen-opt-parser-defs" }, includes = {} },
   },
 }
