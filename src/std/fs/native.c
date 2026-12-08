@@ -120,7 +120,13 @@ static int make_dir(const char *path, int mode, int parents, char **failed) {
             continue;
         char saved = *p;
         *p = '\0';
-        if (p > copy && p[-1] != '/') {
+#ifdef _WIN32
+        /* (the drive "C:" of "C:/a/b" is a root, not a directory to make) */
+        int drive = p - copy == 2 && copy[1] == ':';
+#else
+        int drive = 0;
+#endif
+        if (p > copy && p[-1] != '/' && !drive) {
             if (mkdir(copy, mode >= 0 ? (mode_t)mode : 0777) == 0) {
                 if (mode >= 0 && chmod(copy, (mode_t)mode) != 0) {
                     result = errno;
