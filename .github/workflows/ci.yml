@@ -603,6 +603,18 @@ jobs:
           printf 'indent_style=space\n\nsrc/main.lua\tout.lua\n' > req.txt
           "$L/bin/lua-language-server.exe" "$L/luna/format.lua" req.txt; echo "format.lua by hand: exit $?"
           ls -la out.lua
+          cat > cap.lua <<'LUA'
+          local p = require("@std.process")
+          local r = assert(p.run({"cmd", "/c", "echo hi"}))
+          print("cmd:", r.code, #r.stdout, r.stdout, #r.stderr)
+          r = assert(p.run({arg[1] .. "/bin/lua-language-server.exe", arg[1] .. "/luna/format.lua", "req.txt"}))
+          print("luals:", r.code, #r.stdout, r.stdout, #r.stderr, r.stderr)
+          r = assert(p.run({arg[1] .. "/bin/lua-language-server.exe", arg[1] .. "/luna/format.lua", "req.txt"}, {stdin = "inherit"}))
+          print("luals inherit:", r.code, #r.stdout, r.stdout)
+          r = assert(p.run({os.getenv("LUNA_WINDOWS_EXE") or "luna", "version"}))
+          print("luna version:", r.code, #r.stdout, r.stdout)
+          LUA
+          luna run cap.lua "$L"
           luna fmt --check; echo "fmt --check: exit $?"
           luna lint; echo "lint: exit $?"
           luna doc --format md | head -5; echo "doc: exit $?"
