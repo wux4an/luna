@@ -11,7 +11,9 @@ local lint = {}
 
 -- A file uri's path (LuaLS's file-uri).
 local function furi_path(uri)
-  return require("file-uri").decode(uri)
+  -- (Windows: luna spells the drive in capitals and with `/`)
+  local path = require("file-uri").decode(uri):gsub("\\", "/")
+  return (path:gsub("^(%a):", function(drive) return drive:upper() .. ":" end))
 end
 
 -- (Windows: LuaLS may give the file's name with backslashes)

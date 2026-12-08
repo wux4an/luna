@@ -14,7 +14,9 @@ local files = require("files")
 local RAW = 1
 
 local function path_of(uri)
-  return furi.decode(uri)
+  -- (Windows: `file:///d%3A/a/b` is `D:/a/b` for luna, which spells the drive in capitals and with `/`)
+  local path = furi.decode(uri):gsub("\\", "/")
+  return (path:gsub("^(%a):", function(drive) return drive:upper() .. ":" end))
 end
 
 -- A source's line (1-based).

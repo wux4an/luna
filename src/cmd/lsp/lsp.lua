@@ -42,10 +42,14 @@ local function serve()
   -- of its input or when it is not JSON-RPC.
   local function next_messages()
     while true do
-      async.readable(0)
-      local bytes = native.read(0, CHUNK)
+      local debug_lsp = os.getenv("LUNA_DEBUG_LUALS")
+      local ready, ready_err = async.readable(0)
+      if debug_lsp then io.stderr:write("luna lsp: readable: ", tostring(ready), " ", tostring(ready_err), "\n") end
+      local bytes, read_err = native.read(0, CHUNK)
+      if debug_lsp then io.stderr:write("luna lsp: read: ", bytes and #bytes or "nil", " ", tostring(read_err), "\n") end
       if not bytes or bytes == "" then return nil end
       local messages = reader:feed(bytes)
+      if debug_lsp then io.stderr:write("luna lsp: messages: ", tostring(messages and #messages), "\n") end
       if not messages then return nil end
       if #messages > 0 then return messages end
     end
