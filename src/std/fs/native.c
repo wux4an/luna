@@ -535,7 +535,36 @@ static void push_mode(lua_State *L, mode_t mode) {
     lua_pushstring(L, text);
 }
 
-static void push_stat(lua_State *L, const struct stat *info) {
+#ifdef _WIN32
+/* The file's identity on Windows (the volume's serial and the file index), which `struct stat` does not carry (st_ino is
+ * 16 bits and zero for most files): what fs.walk's loop check compares. 0 when the file cannot be opened. */
+static int win_identity(const char *path, double *inode, double *device) {
+    wchar_t wide[32768];
+    if (MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, 32768) <= 0)
+        return 0;
+    HANDLE h = CreateFileW(wide, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
+                           FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    if (h == INVALID_HANDLE_VALUE)
+        return 0;
+    BY_HANDLE_FILE_INFORMATION information;
+    int ok = GetFileInformationByHandle(h, &information);
+    CloseHandle(h);
+    if (!ok)
+        return 0;
+    *inode = (double)(((unsigned long long)information.nFileIndexHigh << 32 | information.nFileIndexLow) &
+                      0x1FFFFFFFFFFFFFULL);
+    *device = (double)information.dwVolumeSerialNumber;
+    return 1;
+}
+#endif
+
+static void push_stat(lua_State *L, const struct stat *info, const char *path) {
+    double inode = (double)info->st_ino, device = (double)info->st_dev;
+#ifdef _WIN32
+    win_identity(path, &inode, &device);
+#else
+    (void)path;
+#endif
     lua_createtable(L, 0, 11);
     lua_pushstring(L, type_name(info->st_mode));
     lua_setfield(L, -2, "type");
@@ -553,9 +582,9 @@ static void push_stat(lua_State *L, const struct stat *info) {
     lua_setfield(L, -2, "uid");
     lua_pushnumber(L, (lua_Number)info->st_gid);
     lua_setfield(L, -2, "gid");
-    lua_pushnumber(L, (lua_Number)info->st_ino);
+    lua_pushnumber(L, (lua_Number)inode);
     lua_setfield(L, -2, "inode");
-    lua_pushnumber(L, (lua_Number)info->st_dev);
+    lua_pushnumber(L, (lua_Number)device);
     lua_setfield(L, -2, "device");
     lua_pushnumber(L, (lua_Number)info->st_nlink);
     lua_setfield(L, -2, "links");
@@ -569,7 +598,7 @@ static int core_stat(lua_State *L) {
     struct stat info;
     if ((follow ? stat(path, &info) : lstat(path, &info)) != 0)
         return luna_std_fail_errno(L, func, path, errno);
-    push_stat(L, &info);
+    push_stat(L, &info, path);
     return 1;
 }
 
@@ -1167,7 +1196,7 @@ static int file_stat(lua_State *L) {
     struct stat info;
     if (fstat(fileno(file->stream), &info) != 0)
         return file_fail(L, file, "stat", errno);
-    push_stat(L, &info);
+    push_stat(L, &info, file->path);
     return 1;
 }
 
