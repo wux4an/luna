@@ -284,8 +284,8 @@ jobs:
       - name: Unpack
         run: |
           if [ "$RUNNER_OS" = Linux ]; then tar --zstd -xf luna-linux-amd64.tar.zst; fi
-          # (gen 0 holds symlinks that Windows cannot make, and nothing here needs it)
-          if [ "$RUNNER_OS" = Linux ]; then tar --zstd -xf workspace.tar.zst; else tar --zstd --exclude='build/gen0' -xf workspace.tar.zst; fi
+          # (gen 0 and the backend's packages hold symlinks that Windows cannot make, and nothing here needs them)
+          if [ "$RUNNER_OS" = Linux ]; then tar --zstd -xf workspace.tar.zst; else tar --zstd --exclude='build/gen0' --exclude='build/backend' -xf workspace.tar.zst; fi
           tar --zstd -xf std-binaries.tar.zst
       # The binaries of a target start luna (tests of processes, the compiler):
       # the machine's own luna, amd64 here (macOS and Windows have none until the host port).

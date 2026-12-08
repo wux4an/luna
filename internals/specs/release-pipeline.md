@@ -1,6 +1,6 @@
 # Spec: builds on GitHub, a seed, and releases
 
-Status: **phases 1 to 4 implemented** (2026-12-07; phase 4: Alba, 0.1.0). read.txt point 6 (6.1–6.4). Release names: the user chose "words of the sky"
+Status: **phases 1 to 5 implemented** (2026-12-07; phase 4: Alba, 0.1.0; phase 5: no docker, the seed). read.txt point 6 (6.1–6.4). Release names: the user chose "words of the sky"
 (Palabras del cielo): the seed is **Alba**, the first beta **Lucero**, then **Cénit**, and 1.0 **Eclipse**
 (choice recorded from the names page).
 
@@ -288,3 +288,25 @@ bundles (libc++ for these targets), the sandbox, and UTF-8 paths on Windows (the
 Result: release `v0.1.0` (commit c29636b, CI run of that commit green, release run 47939958558: dry run 47931152161)
 published as "luna 0.1.0 · Alba"; `scripts/seed.lock` pins its assets. The first attempt of `verify rv64 run test tools`
 failed on the `--timeout` flake and passed on rerun.
+
+## Decisions of phase 5: no docker (2026-12-07)
+
+1. **The seed task.** `luna task seed` (`scripts/lib/seed.lua`) and xmake's `scripts/xmake/seed.lua` read `scripts/seed.lock`,
+   download the tarball of the machine's architecture into `.downloads/seed/`, check its sha256 and unpack it into
+   `build/seed/` (a stamp with the hash skips it). xmake uses its own downloader and `utils.archive`, never a host compiler
+   and no luna.
+2. **gen 0 = seed + backend.** `build/gen0/luna` is a copy of the seed's luna (with `clang` and `clang++` symlinks), so it
+   finds this tree's `lib/luna/`; the seed's `lib/luna/targets` and `lib/clang` are copied there (the Linux, Windows and
+   macOS bundles, so `xmake bundle` is not needed), and `build/gen0/luna task backend` makes `lib/luna/host/<triple>/`.
+   Both paths do it: xmake in `target("gen0")` (`gen0.build()`), the luna path in `luna task gen0`.
+3. **Docker is behind a switch.** `xmake f --gen0=docker` (or `LUNA_GEN0=docker`) and `luna task gen0 -- --docker` build gen 0
+   from nothing as before. The stamp of xmake's gen 0 starts with its mode, so switching rebuilds.
+4. **CI.** `build` has no image step and a cache keyed by the seed's, the backend's and the build's files; the `backend` job
+   (compare with docker's, a luna linked with the packages' backend) is gone: the main luna is that luna. `release.yml` the same.
+5. **The weekly check** (`gen0-docker.yml`, schedule, by hand, and a push to `pipeline` that changes it). `seed` builds luna
+   from the seed and bootstraps it; `docker` builds luna from docker's gen 0, bootstraps it with its own backend (gen 2 == gen 3 in
+   that path too), then bootstraps again linked with the seed path's backend and compares gen 2 of both. The backends are
+   different files made by different compilers, so the comparison links the same one: what it proves is that the luna each
+   compiler builds is the same bytes.
+6. **The seed's version.** Alba's luna says 0.1.0 and its own backend is docker's; a luna built by it has the packages' backend.
+   The next seed is chosen when a release is better than Alba as a starting point (`scripts/seed.lock` is replaced by hand).

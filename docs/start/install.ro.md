@@ -5,7 +5,7 @@ order: 10
 
 # Instalează luna
 
-La final vei avea un executabil `luna`, iar `luna --version` îi afișează versiunea. Prima versiune publicată este **Alba** (0.1.0). Luna rulează pe Linux (amd64, arm64 și riscv64); compilează programe pentru mai multe sisteme, după cum spune [Ținte](#ținte).
+La final vei avea un executabil `luna`, iar `luna --version` îi afișează versiunea. Prima versiune publicată este **Alba** (0.1.0). Luna rulează pe Linux (amd64, arm64 și riscv64); compilează programe pentru mai multe sisteme, după cum spune [Targets](#targets).
 
 Poți descărca o versiune publicată sau poți compila luna din codul sursă.
 
@@ -83,7 +83,7 @@ Ai nevoie de un singur program: **xmake**, instrumentul de compilare. Instaleaz�
 
 Docker nu este necesar. Este încă un mod de a compila luna, de la zero și fără o luna anterioară: `xmake f --gen0=docker`. Așa verifică proiectul că sămânța este cinstită.
 
-## Ținte
+## Targets
 
 `luna build` creează executabile statice pentru aceste ținte cu aceeași `luna`, din oricare dintre ele:
 
