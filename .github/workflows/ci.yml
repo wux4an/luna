@@ -479,9 +479,18 @@ jobs:
           printf '#include <iostream>\nint main(){std::cout<<"c++\\n";}\n' > b.cpp
           luna cc a.c -o a && ./a
           luna c++ b.cpp -o b && ./b
+      - name: The lint, fmt, lsp and doc suites
+        continue-on-error: true
+        run: |
+          luna run tests/run.lua lint fmt lsp doc && exit 0
+          for f in build/tests/logs/*.log; do echo "=== $f"; head -c 4000 "$f"; done
+          exit 1
       - name: Tests (those that need Linux are skipped by name in the driver)
         continue-on-error: true
-        run: luna run tests/run.lua run test tools
+        run: |
+          luna run tests/run.lua run test tools && exit 0
+          for f in build/tests/logs/*.log; do echo "=== $f"; head -c 4000 "$f"; done
+          exit 1
 
   # luna for Windows, cross-compiled like macOS's: LLVM, Clang and libc++ for x86_64-windows-gnu are compiled from the
   # pinned sources (internals/specs/release-pipeline.md, phase 5b, stage 2). The objects are cached and saved even when
