@@ -10,6 +10,16 @@ local internal = require("luna.internal")
 
 local luals = {}
 
+---LuaLS's executable in `home`: `bin/lua-language-server`, with `.exe` on Windows (LuaLS finds its files from the name it
+---was started with, so it is given whole).
+---@param home string
+---@return string
+local function binary(home)
+  local plain = home .. "/bin/lua-language-server"
+  if not fs.is_file(plain) and fs.is_file(plain .. ".exe") then return plain .. ".exe" end
+  return plain
+end
+
 ---The install's directory, or nil and a message when it is missing.
 ---@param prefix? string luna's install prefix (default: this luna's)
 ---@return string? home
@@ -417,7 +427,7 @@ function luals.check(path, opts)
       end
     end
   end
-  local result, run_err = process.run({ home .. "/bin/lua-language-server", "--check=" .. checked,
+  local result, run_err = process.run({ binary(home), "--check=" .. checked,
       "--check_format=json", "--checklevel=Hint", "--configpath=" .. config,
       "--logpath=" .. run, "--metapath=" .. meta, "--locale=" .. locale },
     { timeout = opts.timeout or 600 })
@@ -540,7 +550,7 @@ function luals.doc(dir, opts)
     fs.remove(run, { recursive = true })
     return nil, write_err
   end
-  local result, run_err = process.run({ home .. "/bin/lua-language-server", "--doc=" .. dir, "--doc_out_path=" .. run,
+  local result, run_err = process.run({ binary(home), "--doc=" .. dir, "--doc_out_path=" .. run,
     "--configpath=" .. config, "--logpath=" .. run, "--metapath=" .. meta, "--locale=" .. (opts.locale or "en-us"),
     "--trust_all_plugins=true" }, { timeout = opts.timeout or 600 })
   local text = fs.read(run .. "/luna-doc.json")
@@ -584,7 +594,7 @@ function luals.serve(settings, opts)
     fs.remove(run, { recursive = true })
     return nil, write_err
   end
-  local child, spawn_err = process.spawn({ home .. "/bin/lua-language-server", "--configpath=" .. config,
+  local child, spawn_err = process.spawn({ binary(home), "--configpath=" .. config,
       "--logpath=" .. run, "--metapath=" .. meta, "--locale=" .. (opts and opts.locale or "en-us"),
       -- The plugin is luna's own (the settings file names it over any
       -- .luarc.json): LuaLS would ask the editor to trust it, every session.
@@ -606,7 +616,7 @@ end
 function luals.run_script(script, args)
   local home, err = luals.home()
   if not home then return nil, err end
-  local argv = { home .. "/bin/lua-language-server", script }
+  local argv = { binary(home), script }
   for _, a in ipairs(args or {}) do argv[#argv + 1] = a end
   return process.run(argv)
 end
