@@ -592,6 +592,17 @@ jobs:
           "$L/bin/lua-language-server.exe" --version || true
           "$L/bin/lua-language-server.exe" --check=. --checklevel=Hint --logpath=log --metapath=meta 2>&1 | tail -40 || true
           tail -40 log/*.log 2>/dev/null || true
+      - name: lint, fmt and doc by hand (diagnostics)
+        continue-on-error: true
+        run: |
+          cd "$(cygpath -u "$RUNNER_TEMP")"
+          luna init diag --no-git > /dev/null
+          cd diag
+          luna fmt --check; echo "fmt --check: exit $?"
+          luna fmt src/main.lua -; echo "fmt - : exit $?"
+          luna lint; echo "lint: exit $?"
+          luna doc --format md | head -5; echo "doc: exit $?"
+          luna test; echo "test: exit $?"
       # LuaLS compiled by luna for Windows: lint, fmt, lsp and doc work in a project (Lucero's one release condition)
       - name: lint, fmt and doc in a project
         run: |
