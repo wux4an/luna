@@ -60,7 +60,10 @@ int luna_run_tool(int argc, const char *const *argv) {
     if (!tool)
         return 1;
     const char **init_argv = const_cast<const char **>(argv);
-    llvm::InitLLVM init(argc, init_argv);
+    // (InitLLVM takes both by reference and, on Windows, replaces them with the process's whole command line: a copy of
+    // the count keeps `argc` the length of `argv`)
+    int init_argc = argc;
+    llvm::InitLLVM init(init_argc, init_argv);
 
     /* LLVM's tools take char **; they do not modify it. */
     llvm::SmallVector<char *, 64> args;

@@ -144,7 +144,10 @@ extern "C" const char *luna_backend_prefix(void) {
 
 extern "C" int luna_cc(int argc, const char *const *argv) {
     const char **init_argv = const_cast<const char **>(argv);
-    llvm::InitLLVM init(argc, init_argv);
+    // (InitLLVM takes both by reference and, on Windows, replaces them with the process's whole command line: a copy of
+    // the count keeps `argc` the length of `argv`)
+    int init_argc = argc;
+    llvm::InitLLVM init(init_argc, init_argv);
     llvm::InitializeAllTargets();
 
     const std::string self = self_path();
@@ -252,7 +255,10 @@ extern "C" int luna_cc(int argc, const char *const *argv) {
 
 extern "C" int luna_cc1(int argc, const char *const *argv) {
     const char **init_argv = const_cast<const char **>(argv);
-    llvm::InitLLVM init(argc, init_argv);
+    // (InitLLVM takes both by reference and, on Windows, replaces them with the process's whole command line: a copy of
+    // the count keeps `argc` the length of `argv`)
+    int init_argc = argc;
+    llvm::InitLLVM init(init_argc, init_argv);
 
     // Same as ExecuteCC1Tool in clang: [program, -cc1|-cc1as, ...].
     const std::string self = self_path();

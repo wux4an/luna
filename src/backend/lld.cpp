@@ -31,7 +31,10 @@ LLD_HAS_DRIVER(macho)
 
 extern "C" int luna_link(int argc, const char *const *argv) {
     const char **init_argv = const_cast<const char **>(argv);
-    llvm::InitLLVM init(argc, init_argv);
+    // (InitLLVM takes both by reference and, on Windows, replaces them with the process's whole command line: a copy of
+    // the count keeps `argc` the length of `argv`)
+    int init_argc = argc;
+    llvm::InitLLVM init(init_argc, init_argv);
 
     llvm::ArrayRef<const char *> args(argv, argc);
     lld::Result result = lld::lldMain(args, llvm::outs(), llvm::errs(),
