@@ -16,7 +16,8 @@ local luals = {}
 ---@return string? message
 function luals.home(prefix)
   local home = (prefix or internal.prefix()) .. "/lib/luna/tools/luals"
-  if not fs.is_file(home .. "/bin/lua-language-server") then
+  -- (Windows: `lua-language-server.exe`; spawning a program finds it without the extension)
+  if not fs.is_file(home .. "/bin/lua-language-server") and not fs.is_file(home .. "/bin/lua-language-server.exe") then
     return nil, t("LuaLS is not installed in {path} (build luna with xmake)", { path = home })
   end
   return home
