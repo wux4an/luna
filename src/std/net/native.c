@@ -18,6 +18,7 @@
 #define _GNU_SOURCE /* accept4 */
 
 #include "std/errors.h"
+#include "std/os.h"
 #include "std/std.h"
 
 #include "lauxlib.h"
@@ -39,12 +40,15 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/eventfd.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
+
+#ifndef TCP_KEEPIDLE
+#define TCP_KEEPIDLE TCP_KEEPALIVE /* (macOS names the idle time before the first probe so) */
+#endif
 
 /* The native core of @std.net (internals/specs/std-net.md): sockets, waits,
  * DNS threads and address conversions. The API is net.lua. */
@@ -87,6 +91,7 @@ static int wait_poll(lua_State *L, struct pollfd *fds, int n, int ms) {
     lua_pop(L, 1);
     if (!pending || !main)
         return poll(fds, (nfds_t)n, ms);
+#if defined(__linux__)
     sigset_t all, old;
     sigfillset(&all);
     pthread_sigmask(SIG_BLOCK, &all, &old);
@@ -101,6 +106,26 @@ static int wait_poll(lua_State *L, struct pollfd *fds, int n, int ms) {
     pthread_sigmask(SIG_SETMASK, &old, NULL);
     errno = saved;
     return ready;
+#else
+    /* No ppoll here: wait in slices and look at the mark between them (a signal that arrives during a slice
+     * interrupts it by itself). */
+    int remaining = ms;
+    for (;;) {
+        if (*pending) {
+            errno = EINTR;
+            return -1;
+        }
+        int slice = remaining < 0 || remaining > 20 ? 20 : remaining;
+        int ready = poll(fds, (nfds_t)n, slice);
+        if (ready != 0)
+            return ready;
+        if (remaining >= 0) {
+            remaining -= slice;
+            if (remaining <= 0)
+                return 0;
+        }
+    }
+#endif
 }
 
 /* wait({fd, "r" | "w", ...}, timeout) -> fd, mode | nil, "timeout": poll on
@@ -177,7 +202,7 @@ static int c_wait(lua_State *L) {
 typedef struct Lookup {
     struct Lookup *next;  /* in the queue */
     int refs;             /* __atomic */
-    int fd;               /* eventfd */
+    luna_notifier done;   /* eventfd (a pipe off Linux) */
     int reverse;
     int family;           /* AF_UNSPEC, AF_INET, AF_INET6 */
     char *host;           /* forward: the name */
@@ -200,8 +225,7 @@ static void release(Lookup *lookup) {
     if (lookup->results)
         freeaddrinfo(lookup->results);
     free(lookup->host);
-    if (lookup->fd >= 0)
-        close(lookup->fd);
+    luna_notifier_close(&lookup->done);
     free(lookup);
 }
 
@@ -248,9 +272,7 @@ static void *worker_main(void *arg) {
         /* Nobody waits for it any more (its handle was collected): skip it. */
         if (__atomic_load_n(&lookup->refs, __ATOMIC_ACQUIRE) > 1)
             run_lookup(lookup);
-        uint64_t one = 1;
-        while (write(lookup->fd, &one, sizeof one) < 0 && errno == EINTR) {
-        }
+        luna_notifier_post(lookup->done.wfd);
         release(lookup);
         pthread_mutex_lock(&queue_lock);
     }
@@ -337,7 +359,7 @@ static Lookup *new_lookup(lua_State *L, Lookup **handle) {
     Lookup *lookup = calloc(1, sizeof *lookup);
     if (!lookup)
         luaL_error(L, "net: out of memory");
-    lookup->fd = -1;
+    lookup->done.rfd = lookup->done.wfd = -1;
     lookup->refs = 1;
     *handle = lookup;
     return lookup;
@@ -345,8 +367,7 @@ static Lookup *new_lookup(lua_State *L, Lookup **handle) {
 
 /* Starts the handle's lookup (filled by the caller) -> the handle. */
 static int start_lookup(lua_State *L, Lookup *lookup) {
-    lookup->fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
-    if (lookup->fd < 0)
+    if (luna_notifier_open(&lookup->done) != 0)
         return luna_std_fail_errno(L, "net", "eventfd", errno);
     lookup->refs = 2; /* the handle's and the worker's */
     int err = submit(lookup);
@@ -402,7 +423,7 @@ static int c_reverse(lua_State *L) {
 static int lookup_fd(lua_State *L) {
     Lookup **handle = check_lookup(L);
     luaL_argcheck(L, *handle != NULL, 1, "the lookup is over");
-    lua_pushinteger(L, (*handle)->fd);
+    lua_pushinteger(L, (*handle)->done.rfd);
     return 1;
 }
 
@@ -591,7 +612,7 @@ static int c_socket(lua_State *L) {
     int family = family_values[luaL_checkoption(L, 1, NULL, families)];
     int kind = luaL_checkoption(L, 2, NULL, kinds) == 0 ? SOCK_STREAM : SOCK_DGRAM;
     Socket *sock = push_socket(L, -1, family);
-    sock->fd = socket(family, kind | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    sock->fd = luna_os_socket(family, kind);
     if (sock->fd < 0)
         return fail(L, errno);
     return 1;
@@ -617,9 +638,13 @@ static int c_from_fd(lua_State *L) {
     if (getsockopt((int)fd, SOL_SOCKET, SO_ACCEPTCONN, &value, &len) != 0 || !value)
         return luna_std_fail(L, "net", "invalid", "descriptor %d is not listening", (int)fd);
     int family = 0;
-    len = sizeof family;
-    if (getsockopt((int)fd, SOL_SOCKET, SO_DOMAIN, &family, &len) != 0)
-        return fail(L, errno);
+    {
+        struct sockaddr_storage name;
+        socklen_t name_len = sizeof name;
+        if (getsockname((int)fd, (struct sockaddr *)&name, &name_len) != 0)
+            return fail(L, errno);
+        family = name.ss_family;
+    }
     if (family != AF_INET && family != AF_INET6 && family != AF_UNIX)
         return luna_std_fail(L, "net", "invalid", "descriptor %d is not an IP or Unix socket", (int)fd);
     if (!adopt((int)fd))
@@ -793,7 +818,7 @@ static int sock_accept(lua_State *L) {
     socklen_t len = sizeof address;
     Socket *accepted = push_socket(L, -1, sock->family);
     int fd;
-    while ((fd = accept4(sock->fd, (struct sockaddr *)&address, &len, SOCK_NONBLOCK | SOCK_CLOEXEC)) < 0) {
+    while ((fd = luna_os_accept(sock->fd, (struct sockaddr *)&address, &len)) < 0) {
         if (errno == EINTR)
             continue;
         /* Errors of the connection being accepted: try the next one. */

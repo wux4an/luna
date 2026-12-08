@@ -26,8 +26,11 @@ while arg[i] do
   end
   i = i + 1
 end
-local info = arch and backend.ARCHS[arch]
-if not info then run.die("usage: luna task dist -- <x86_64|aarch64|riscv64> [--out dir] [--jobs N]") end
+local key, info = backend.resolve(arch or "")
+if not info then
+  run.die("usage: luna task dist -- <x86_64|aarch64|riscv64|macos/arm64|macos/amd64> [--out dir] [--jobs N]")
+end
+arch = key
 out = out or ("dist/" .. arch)
 
 backend.build({ arch = arch, jobs = jobs })

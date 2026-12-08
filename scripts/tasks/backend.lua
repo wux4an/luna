@@ -18,6 +18,9 @@ while arg[i] do
   elseif word == "--luna" then
     i = i + 1
     opts.luna = arg[i]
+  elseif word == "--libs" then
+    i = i + 1
+    opts.libs = arg[i]
   elseif word == "--only" then
     i = i + 1
     opts.only = arg[i]
@@ -28,7 +31,11 @@ while arg[i] do
   end
   i = i + 1
 end
-if opts.arch and not backend.ARCHS[opts.arch] then
-  run.die(("unsupported architecture %s (x86_64, aarch64, riscv64)"):format(opts.arch))
+if opts.arch then
+  local key = backend.resolve(opts.arch)
+  if not key then
+    run.die(("unsupported architecture %s (x86_64, aarch64, riscv64, macos/arm64, macos/amd64)"):format(opts.arch))
+  end
+  opts.arch = key
 end
 backend.build(opts)

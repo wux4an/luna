@@ -56,7 +56,11 @@ int cc1as_main(llvm::ArrayRef<const char *> Argv, const char *Argv0, void *MainA
 namespace {
 
 // The machine luna itself runs on (a luna cross-compiled for arm64 or rv64 compiles for its own machine).
-#if defined(__aarch64__)
+#if defined(__APPLE__) && defined(__aarch64__)
+constexpr const char *kDefaultTarget = "aarch64-apple-darwin";
+#elif defined(__APPLE__)
+constexpr const char *kDefaultTarget = "x86_64-apple-darwin";
+#elif defined(__aarch64__)
 constexpr const char *kDefaultTarget = "aarch64-linux-musl";
 #elif defined(__riscv) && __riscv_xlen == 64
 constexpr const char *kDefaultTarget = "riscv64-linux-musl";
@@ -163,11 +167,15 @@ extern "C" int luna_cc(int argc, const char *const *argv) {
     // "argument unused" when compiling with -c.
     const std::string target_arg = "--target=" + triple;
     const std::string config_arg = "--config=" + cfg.str().str();
+    // The linker the link job names: this binary. Given here, after the config file's own line (which says
+    // /proc/self/exe, a path macOS does not have), because the last --ld-path wins.
+    const std::string ld_path_arg = "--ld-path=" + self;
     llvm::SmallVector<const char *, 64> args = {
         self.c_str(),
         cxx ? "--driver-mode=g++" : "--driver-mode=gcc",
         "--no-default-config",
         config_arg.c_str(),
+        ld_path_arg.c_str(),
         target_arg.c_str(),
     };
     args.append(user.begin(), user.end());

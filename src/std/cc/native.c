@@ -14,11 +14,13 @@
  *               ||--|| *
  */
 
+#include "std/os.h"
 #include "std/std.h"
 
 #include "lauxlib.h"
 
 #include <errno.h>
+#include <limits.h>
 #include <spawn.h>
 #include <string.h>
 #include <sys/wait.h>
@@ -49,7 +51,13 @@ static int cc_run(lua_State *L) {
     argv[n + 1] = NULL;
 
     pid_t pid;
-    int err = posix_spawn(&pid, "/proc/self/exe", NULL, NULL, (char *const *)argv, environ);
+    char self[PATH_MAX];
+    if (luna_os_executable(self, sizeof self) != 0) {
+        lua_pushnil(L);
+        lua_pushstring(L, strerror(errno));
+        return 2;
+    }
+    int err = posix_spawn(&pid, self, NULL, NULL, (char *const *)argv, environ);
     if (err != 0) {
         lua_pushnil(L);
         lua_pushstring(L, strerror(err));

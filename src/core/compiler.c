@@ -22,6 +22,7 @@
 #include "core/embedded.h"
 #include "core/sha256.h"
 #include "std/embed/match.h"
+#include "std/os.h"
 #include "luna_backend.h"
 #include "runtime/runtime.h"
 
@@ -43,7 +44,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/file.h>
-#include <sys/random.h>
+
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -347,14 +348,7 @@ static int sha256(lua_State *L) {
 /* The cores this process may run on: sched_getaffinity, so `taskset -c 1-3` counts 3 (and a
  * container's cpuset too); the online cores when the call fails. */
 static int online_cpus(void) {
-    cpu_set_t set;
-    if (sched_getaffinity(0, sizeof(set), &set) == 0) {
-        int count = CPU_COUNT(&set);
-        if (count > 0)
-            return count;
-    }
-    long cpus = sysconf(_SC_NPROCESSORS_ONLN);
-    return cpus > 0 ? (int)cpus : 1;
+    return luna_os_cpus();
 }
 
 static int prefix(lua_State *L) {
@@ -364,10 +358,9 @@ static int prefix(lua_State *L) {
 
 static int self_exe(lua_State *L) {
     char path[PATH_MAX];
-    ssize_t size = readlink("/proc/self/exe", path, sizeof(path));
-    if (size < 0 || (size_t)size >= sizeof(path))
-        return fail_errno(L, "/proc/self/exe");
-    lua_pushlstring(L, path, (size_t)size);
+    if (luna_os_executable(path, sizeof(path)) != 0)
+        return fail_errno(L, "the executable's path");
+    lua_pushstring(L, path);
     return 1;
 }
 
@@ -496,6 +489,18 @@ static int embedded(lua_State *L) {
  * ctime cannot be set by a program), so verifying costs one lstat per entry and no hashing. */
 
 /* a time as nanoseconds: a change in the same second is seen too */
+#ifndef EKEYREJECTED
+/* Linux's "key was rejected by service"; here a private signal between two functions (macOS has no such errno). */
+#define EKEYREJECTED 200
+#endif
+
+#if defined(__APPLE__)
+#define STAT_MTIM(st) ((st).st_mtimespec)
+#define STAT_CTIM(st) ((st).st_ctimespec)
+#else
+#define STAT_MTIM(st) ((st).st_mtim)
+#define STAT_CTIM(st) ((st).st_ctim)
+#endif
 #define NANOS(t) ((long long)(t).tv_sec * 1000000000LL + (long long)(t).tv_nsec)
 #define MIRROR_MAGIC "luna deps 3\n"
 #define MIRROR_MAX_FILE (16u * 1024 * 1024)
@@ -681,7 +686,7 @@ static int mirror_key(char key[65], int create) {
         if (key_refused || !create || attempt)
             break;
         unsigned char random[32];
-        if (getrandom(random, sizeof random, 0) != (ssize_t)sizeof random)
+        if (luna_os_random(random, sizeof random) != 0)
             break;
         char hex[65];
         to_hex(random, 32, hex);
@@ -743,7 +748,7 @@ static int mirror_entries(const char *base, const char *relative, struct mbuf *o
         return -1;
     }
     char line[64];
-    snprintf(line, sizeof line, "d 0 %lld %lld ", NANOS(st.st_mtim), NANOS(st.st_ctim));
+    snprintf(line, sizeof line, "d 0 %lld %lld ", NANOS(STAT_MTIM(st)), NANOS(STAT_CTIM(st)));
     if (mbuf_add(out, line, strlen(line)) || mbuf_add(out, relative, strlen(relative)) || mbuf_add(out, "\n", 1)) {
         free(full);
         return -1;
@@ -769,8 +774,8 @@ static int mirror_entries(const char *base, const char *relative, struct mbuf *o
         } else if (S_ISDIR(st.st_mode)) {
             result = mirror_entries(base, child, out);
         } else if (S_ISREG(st.st_mode)) {
-            snprintf(line, sizeof line, "f %lld %lld %lld ", (long long)st.st_size, NANOS(st.st_mtim),
-                     NANOS(st.st_ctim));
+            snprintf(line, sizeof line, "f %lld %lld %lld ", (long long)st.st_size, NANOS(STAT_MTIM(st)),
+                     NANOS(STAT_CTIM(st)));
             result = mbuf_add(out, line, strlen(line)) || mbuf_add(out, child, strlen(child)) || mbuf_add(out, "\n", 1);
         } else {
             result = -1; /* a link or a special file: not something luna wrote */
@@ -816,8 +821,8 @@ int luna_mirror_seal(const char *root) {
             failed = mirror_entries(base, name, &out);
         } else if (strcmp(name, "path") == 0 && S_ISREG(st.st_mode)) {
             char line[64];
-            snprintf(line, sizeof line, "f %lld %lld %lld path\n", (long long)st.st_size, NANOS(st.st_mtim),
-                     NANOS(st.st_ctim));
+            snprintf(line, sizeof line, "f %lld %lld %lld path\n", (long long)st.st_size, NANOS(STAT_MTIM(st)),
+                     NANOS(STAT_CTIM(st)));
             failed = mbuf_add(&out, line, strlen(line));
         } else {
             failed = 1;
@@ -916,8 +921,8 @@ int luna_mirror_valid(const char *root) {
             goto done;
         char *full = join_path(base, relative);
         struct stat st;
-        int ok = full && lstat(full, &st) == 0 && NANOS(st.st_mtim) == mtime
-            && NANOS(st.st_ctim) == ctime_value
+        int ok = full && lstat(full, &st) == 0 && NANOS(STAT_MTIM(st)) == mtime
+            && NANOS(STAT_CTIM(st)) == ctime_value
             && ((kind == 'd' && S_ISDIR(st.st_mode)) || (kind == 'f' && S_ISREG(st.st_mode) && (long long)st.st_size == entry_size));
         free(full);
         if (!ok)

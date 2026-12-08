@@ -18,6 +18,7 @@ local env = require("@std.env")
 local fs = require("@std.fs")
 local process = require("@std.process")
 local backend = require("scripts.lib.backend")
+local libcxx = require("scripts.lib.libcxx")
 local stamp = require("scripts.lib.stamp")
 
 local sysroot = {}
@@ -138,7 +139,8 @@ end
 local function compile(luna, triple, jobs, n)
   local ok, message = backend.parallel(jobs, n, function(job)
     assert(fs.mkdir(parent(job[2]), { parents = true }))
-    local cmd = { luna, "cc", "--target=" .. triple, "-O2", "-w", "-c", job[1], "-o", job[2] }
+    local driver = job[1]:match("%.cpp$") and "c++" or "cc"
+    local cmd = { luna, driver, "--target=" .. triple, "-O2", "-w", "-c", job[1], "-o", job[2] }
     for _, flag in ipairs(job[3] or {}) do cmd[#cmd + 1] = flag end
     local result, err = process.run(cmd, { stderr = "stdout" })
     if not result or not result.ok then return nil, ("%s: %s"):format(job[1], err or result.stdout) end
@@ -385,6 +387,8 @@ local function macos(luna, triple, info, bundle, work, zig, jobs)
   assert(fs.copy(zig .. "/lib/libc/darwin/libSystem.tbd", bundle .. "/usr/lib/libSystem.tbd", { overwrite = true }))
   -- compiler-rt's builtins, which luna.cfg gives the linker by path (an architecture each: the resource directory is shared).
   builtins(luna, triple, info, work, bundle .. "/lib/libclang_rt.builtins.a", jobs)
+  -- libc++ and libc++abi, compiled from the pinned LLVM sources: macOS programs and luna's backend are C++.
+  libcxx.build(luna, triple, bundle, work, jobs, { compile = compile, archive = make_archive })
 end
 
 ---Makes `lib/luna/targets/<triple>/` (and the compiler-rt of the target) with the compiler `luna`.
@@ -400,7 +404,7 @@ function sysroot.build(triple, opts)
   local pins = lock()
   -- The stamp: the pins and this script (the tools it drives are luna's).
   local sum = stamp.sha256_file("scripts/sysroot.lock") .. stamp.sha256_file("scripts/lib/sysroot.lua")
-    .. stamp.sha256_file("scripts/backend.lock")
+    .. stamp.sha256_file("scripts/backend.lock") .. stamp.sha256_file("scripts/lib/libcxx.lua")
   if fs.read(bundle .. "/.complete") == sum then
     log("%s is current", triple)
     return bundle

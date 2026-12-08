@@ -30,8 +30,9 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/eventfd.h>
 #include <unistd.h>
+
+#include "std/os.h"
 
 /* async.thread's core (internals/specs/std-async.md): a function runs on a
  * pthread in a Lua state of its own, made by luna's runtime as the
@@ -56,7 +57,7 @@ typedef struct {
     lua_State *L;         /* the thread's state; NULL once closed */
     pthread_t id;
     int started, joined;
-    int done_fd;          /* eventfd, written when the function returned */
+    luna_notifier done;   /* an eventfd (a pipe off Linux), written when the function returned */
     int nargs;
     int ok;               /* the function's outcome (after join) */
     int nresults;
@@ -136,9 +137,7 @@ static void *thread_main(void *arg) {
         }
     }
     lua_pop(L, 1);
-    uint64_t one = 1;
-    while (write(t->done_fd, &one, sizeof one) < 0 && errno == EINTR) {
-    }
+    luna_notifier_post(t->done.wfd);
     return NULL;
 }
 
@@ -208,7 +207,7 @@ static int c_thread_start(lua_State *L) {
 
     Thread *t = (Thread *)lua_newuserdata(L, sizeof *t);
     memset(t, 0, sizeof *t);
-    t->done_fd = -1;
+    t->done.rfd = t->done.wfd = -1;
     luaL_getmetatable(L, THREAD_TYPE);
     lua_setmetatable(L, -2);
     lua_insert(L, 2); /* handle, then the arguments */
@@ -223,8 +222,7 @@ static int c_thread_start(lua_State *L) {
     }
     lua_sethook(t->L, cancel_hook, LUA_MASKCOUNT, CANCEL_EVERY);
     t->nargs = nargs;
-    t->done_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
-    if (t->done_fd < 0)
+    if (luna_notifier_open(&t->done) != 0)
         return luna_std_fail_errno(L, "async.thread", "eventfd", errno);
     /* Signals go to the program's main thread only: the new pthread starts
      * with every signal blocked (a handler of @std.signal or @std.process
@@ -247,7 +245,7 @@ static int c_thread_start(lua_State *L) {
 
 /* handle:fd() -> the eventfd, readable once the function returned */
 static int thread_fd(lua_State *L) {
-    lua_pushinteger(L, check_thread(L)->done_fd);
+    lua_pushinteger(L, check_thread(L)->done.rfd);
     return 1;
 }
 
@@ -263,10 +261,7 @@ static void close_thread(Thread *t) {
         lua_close(t->L);
         t->L = NULL;
     }
-    if (t->done_fd >= 0) {
-        close(t->done_fd);
-        t->done_fd = -1;
-    }
+    luna_notifier_close(&t->done);
 }
 
 /* handle:result() -> true, results... | false, error, traceback, once the

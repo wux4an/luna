@@ -24,6 +24,7 @@
 
 #include <errno.h>
 #include <stddef.h>
+#include <string.h>
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -34,6 +35,179 @@ BOOLEAN NTAPI SystemFunction036(PVOID buffer, ULONG length);
 #include <unistd.h>
 #else
 #include <sys/random.h>
+#endif
+
+#if !defined(_WIN32)
+#include <fcntl.h>
+#include <limits.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#if defined(__linux__)
+#include <sched.h>
+#include <sys/eventfd.h>
+#elif defined(__APPLE__)
+#include <mach-o/dyld.h>
+#endif
+
+/* A wake-up that a thread (or a signal's hook) posts and an event loop waits on: an eventfd on Linux, a non-blocking
+ * pipe elsewhere (kqueue has no eventfd). `rfd` is what the loop watches for readability and drains; `wfd` is what a
+ * poster writes (the same descriptor on Linux). */
+typedef struct {
+    int rfd;
+    int wfd;
+} luna_notifier;
+
+/* Opens a notifier: 0, or -1 with errno set. Both ends are non-blocking and close-on-exec. */
+static inline int luna_notifier_open(luna_notifier *n) {
+#if defined(__linux__)
+    int fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+    if (fd < 0)
+        return -1;
+    n->rfd = n->wfd = fd;
+    return 0;
+#else
+    int fds[2];
+    if (pipe(fds) != 0)
+        return -1;
+    for (int i = 0; i < 2; ++i) {
+        if (fcntl(fds[i], F_SETFD, FD_CLOEXEC) != 0 || fcntl(fds[i], F_SETFL, O_NONBLOCK) != 0) {
+            int saved = errno;
+            close(fds[0]);
+            close(fds[1]);
+            errno = saved;
+            return -1;
+        }
+    }
+    n->rfd = fds[0];
+    n->wfd = fds[1];
+    return 0;
+#endif
+}
+
+/* Posts a wake-up through the write end (a full pipe already holds one: nothing is lost). */
+static inline void luna_notifier_post(int wfd) {
+#if defined(__linux__)
+    uint64_t one = 1;
+    while (write(wfd, &one, sizeof one) < 0 && errno == EINTR) {
+    }
+#else
+    char one = 1;
+    while (write(wfd, &one, 1) < 0 && errno == EINTR) {
+    }
+#endif
+}
+
+/* Empties the read end. */
+static inline void luna_notifier_drain(int rfd) {
+#if defined(__linux__)
+    uint64_t count;
+    while (read(rfd, &count, sizeof count) < 0 && errno == EINTR) {
+    }
+#else
+    char buffer[256];
+    ssize_t n;
+    while ((n = read(rfd, buffer, sizeof buffer)) < 0 && errno == EINTR) {
+    }
+    /* (a pipe holds as many bytes as were posted: read until it would block) */
+    while (n == (ssize_t)sizeof buffer && (n = read(rfd, buffer, sizeof buffer)) > 0) {
+    }
+#endif
+}
+
+static inline void luna_notifier_close(luna_notifier *n) {
+    if (n->rfd >= 0)
+        close(n->rfd);
+    if (n->wfd >= 0 && n->wfd != n->rfd)
+        close(n->wfd);
+    n->rfd = n->wfd = -1;
+}
+
+#if !defined(MSG_NOSIGNAL)
+/* (macOS has no per-call flag: SO_NOSIGPIPE is set on each socket instead) */
+#define MSG_NOSIGNAL 0
+#endif
+
+/* A non-blocking, close-on-exec socket (SOCK_NONBLOCK and SOCK_CLOEXEC are Linux's: elsewhere the flags are set after
+ * the fact, and SIGPIPE is turned into EPIPE with SO_NOSIGPIPE). -1 with errno set. */
+static inline int luna_os_prepare_socket(int fd) {
+    if (fd < 0)
+        return fd;
+    int saved = 0;
+    if (fcntl(fd, F_SETFD, FD_CLOEXEC) != 0 || fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK) != 0)
+        saved = errno ? errno : EIO;
+#if defined(SO_NOSIGPIPE)
+    if (!saved) {
+        int on = 1;
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
+    }
+#endif
+    if (saved) {
+        close(fd);
+        errno = saved;
+        return -1;
+    }
+    return fd;
+}
+
+static inline int luna_os_socket(int family, int kind) {
+#if defined(SOCK_NONBLOCK) && defined(SOCK_CLOEXEC)
+    return socket(family, kind | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+#else
+    return luna_os_prepare_socket(socket(family, kind, 0));
+#endif
+}
+
+static inline int luna_os_accept(int fd, struct sockaddr *address, socklen_t *length) {
+#if defined(SOCK_NONBLOCK) && defined(SOCK_CLOEXEC) && defined(__linux__)
+    return accept4(fd, address, length, SOCK_NONBLOCK | SOCK_CLOEXEC);
+#else
+    return luna_os_prepare_socket(accept(fd, address, length));
+#endif
+}
+
+/* The running executable's path (absolute, links resolved) in `path` (PATH_MAX bytes): 0, or -1 with errno set. */
+static inline int luna_os_executable(char *path, size_t size) {
+#if defined(__APPLE__)
+    char raw[PATH_MAX];
+    uint32_t length = sizeof(raw);
+    if (_NSGetExecutablePath(raw, &length) != 0) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    char resolved[PATH_MAX];
+    if (!realpath(raw, resolved))
+        return -1;
+    if (strlen(resolved) >= size) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    strcpy(path, resolved);
+    return 0;
+#else
+    ssize_t n = readlink("/proc/self/exe", path, size - 1);
+    if (n < 0)
+        return -1;
+    path[n] = '\0';
+    return 0;
+#endif
+}
+
+/* The processors this process may run on: its affinity on Linux (a container or taskset limits it), the online ones
+ * elsewhere (macOS has no affinity); at least 1. */
+static inline int luna_os_cpus(void) {
+#if defined(__linux__) && defined(CPU_COUNT)
+    cpu_set_t set;
+    if (sched_getaffinity(0, sizeof set, &set) == 0) {
+        int count = CPU_COUNT(&set);
+        if (count > 0)
+            return count;
+    }
+#endif
+    long online = sysconf(_SC_NPROCESSORS_ONLN);
+    return online > 0 ? (int)online : 1;
+}
 #endif
 
 /* Fills `buffer` with `n` bytes of the system's cryptographic generator: 0, or -1 with errno set. */

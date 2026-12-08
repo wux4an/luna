@@ -18,6 +18,7 @@ local triple = build.target.triple
 -- The backend of the target (the host's or, to cross-compile luna, another one's: `luna task backend`).
 local bundle = "lib/luna/host/" .. triple
 local cross = triple ~= host
+local macos = triple:find("%-apple%-darwin$") ~= nil
 
 -- What the shared description needs of the tree.
 local api = { read = fs.read, is_file = fs.is_file, is_dir = fs.is_dir, glob = fs.glob }
@@ -139,7 +140,8 @@ if have_backend then
     name = "luna",
     objects = objects,
     libdirs = { bundle },
-    libraries = { "luna_backend", "libstdc++.a", "unwind" },
+    -- (the backend's C++ runtime: libstdc++ and the unwinder on Linux, libc++ of the target's bundle on macOS)
+    libraries = macos and { "luna_backend", "c++" } or { "luna_backend", "libstdc++.a", "unwind" },
   })
   build.install(exe, "luna")
 
@@ -192,6 +194,12 @@ end
 -- source list), linked and stripped. For the host it is installed with luna's own files and
 -- @std as its library; for another target only the binary is (`luna build -t linux/arm64 -o dir`).
 ---------------------------------------------------------------------------------------------------
+if macos then
+  -- LuaLS needs bee.lua's macOS sources (Objective-C++ and the system frameworks): not ported yet, so lint, fmt, lsp
+  -- and doc report that on macOS (internals/specs/release-pipeline.md, phase 5b)
+  build.warn("LuaLS is not built for macOS yet: luna lint, fmt, lsp and doc are unavailable there")
+  return
+end
 local luals_units = require("scripts.lib.luals_units")
 local tree = "deps/luals-" .. luals_units.VERSION
 local os_name = luals_units.os_of(triple)

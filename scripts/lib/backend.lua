@@ -30,7 +30,33 @@ backend.ARCHS = {
   x86_64 = { triple = "x86_64-unknown-linux-musl", target = "linux/amd64" },
   aarch64 = { triple = "aarch64-unknown-linux-musl", target = "linux/arm64" },
   riscv64 = { triple = "riscv64-unknown-linux-musl", target = "linux/rv64" },
+  -- macOS: no Alpine packages, so LLVM and Clang are compiled from the pinned sources (backend_src.lua)
+  ["aarch64-macos"] = {
+    triple = "aarch64-apple-darwin",
+    target = "macos/arm64",
+    os = "macos",
+    from_sources = true,
+    native = "AArch64",
+  },
+  ["x86_64-macos"] = {
+    triple = "x86_64-apple-darwin",
+    target = "macos/amd64",
+    os = "macos",
+    from_sources = true,
+    native = "X86",
+  },
 }
+
+---The key of `backend.ARCHS` that a name stands for: the key itself or a `luna build -t` target (`macos/arm64`).
+---@param name string
+---@return string? key
+---@return table? info
+function backend.resolve(name)
+  if backend.ARCHS[name] then return name, backend.ARCHS[name] end
+  for key, info in pairs(backend.ARCHS) do
+    if info.target == name then return key, info end
+  end
+end
 
 ---The architecture of the machine that runs this (`env.arch` names it as `luna build -t` does).
 ---@return string arch `x86_64`, `aarch64` or `riscv64`
@@ -168,12 +194,21 @@ function backend.packages(lock, arch)
 end
 
 ---The LLVM sources the backend compiles, extracted once: the directory of `lld/`, `llvm/`, `clang/`.
+---With `full`, the libraries' sources and headers too (`units.full_keep`), for a target built from sources.
 ---@param lock table
+---@param full? boolean
 ---@return string dir
-function backend.sources(lock)
+function backend.sources(lock, full)
   local file = (".downloads/llvm-project-%s.tar.gz"):format(lock.version)
-  local dest = "build/backend/src/llvm-project-" .. lock.version
-  local key = lock.source.sha256 .. "\n" .. table.concat(units.source_prefixes, "\n")
+  local dest = "build/backend/src/llvm-project-" .. lock.version .. (full and "-full" or "")
+  local prefixes = full and units.full_prefixes or units.source_prefixes
+  local key = lock.source.sha256 .. "\n" .. table.concat(prefixes, "\n") .. (full and "\n" .. table.concat(
+    (function()
+      local names = {}
+      for name in pairs(units.full_targets) do names[#names + 1] = name end
+      table.sort(names)
+      return names
+    end)(), ",") or "")
   if fs.read(dest .. "/.key") == key then return dest end
   download(lock.source.url, lock.source.sha256, file, "LLVM " .. lock.version .. "'s sources")
   assert(fs.remove(dest, { recursive = true }))
@@ -183,7 +218,8 @@ function backend.sources(lock)
     max = false,
     entries = false,
     filter = function(item)
-      for _, prefix in ipairs(units.source_prefixes) do
+      if full then return units.full_keep(item.name) end
+      for _, prefix in ipairs(prefixes) do
         if item.name:sub(1, #prefix) == prefix then return true end
       end
       return false
@@ -246,6 +282,10 @@ end
 
 backend.parallel = parallel
 
+---The pieces the module that builds from sources (backend_src.lua) shares.
+backend.cxx_flags = cxx_flags
+backend.log = log
+
 ---What a job's object was made from: the source's sha256 (and, for luna's own files, its headers').
 local function source_key(job)
   local data = assert(fs.read(job[1]), "backend: " .. job[1] .. " does not exist")
@@ -267,8 +307,17 @@ local function compile(luna, base, jobs, n)
   local ok, message = parallel(todo, n, function(job)
     assert(fs.mkdir(job[2]:match("^(.*)/[^/]*$"), { parents = true }))
     fs.remove(job[2] .. ".key")
-    local cmd = { luna, "c++" }
-    for _, flag in ipairs(base) do cmd[#cmd + 1] = flag end
+    -- (a C file takes its own flags only: the C++ ones, -std=c++17 among them, are not for it)
+    local c_file = job[1]:match("%.c$") ~= nil
+    local cmd = { luna, c_file and "cc" or "c++" }
+    if c_file then
+      for _, flag in ipairs({ "-target", job.triple or base[2], "-O2", "-DNDEBUG", "-w" }) do cmd[#cmd + 1] = flag end
+      for _, flag in ipairs(base) do
+        if flag:match("^%-[IDi]") or flag:match("^%-ffile%-prefix") or flag:match("^%-fdebug") then cmd[#cmd + 1] = flag end
+      end
+    else
+      for _, flag in ipairs(base) do cmd[#cmd + 1] = flag end
+    end
     for _, flag in ipairs(job[3] or {}) do cmd[#cmd + 1] = flag end
     for _, word in ipairs({ "-c", job[1], "-o", job[2] .. ".part" }) do cmd[#cmd + 1] = word end
     local result, err = process.run(cmd, { stderr = "stdout" })
@@ -351,11 +400,11 @@ end
 ---@return string[] objects
 ---@return string[] libs
 ---@return table dirs
-local function compile_backend(luna, lock, arch, source, dirs, tblgen, opts)
-  local triple = backend.ARCHS[arch].triple
+local function compile_backend(luna, lock, info, source, ctx, tblgen, opts)
+  local triple = info.triple
   local work = "build/backend/" .. triple
-  local base = cxx_flags(triple, dirs)
-  local llvm_include = dirs["llvm22-dev"] .. "/usr/lib/llvm22/include"
+  local base = ctx.base
+  local llvm_include = ctx.llvm_include
 
   -- What CMake would write: LLD's version, and no revision.
   local gen = work .. "/gen"
@@ -432,7 +481,11 @@ local function compile_backend(luna, lock, arch, source, dirs, tblgen, opts)
   end
   compile(luna, base, jobs, opts.jobs)
   table.sort(objects)
+  return objects, work
+end
 
+---The static LLVM and Clang libraries of Alpine's packages, in the order they are joined.
+local function package_libs(dirs)
   local libs = {}
   for _, pattern in ipairs({ dirs["clang22-static"] .. "/usr/lib/llvm22/lib/libclang*.a",
     dirs["llvm22-static"] .. "/usr/lib/llvm22/lib/libLLVM*.a" }) do
@@ -445,8 +498,14 @@ local function compile_backend(luna, lock, arch, source, dirs, tblgen, opts)
     end
   end
   assert(#libs > 2, "the static LLVM and Clang libraries were not found")
-  return objects, libs, work
+  return libs
 end
+
+backend.compile = compile
+backend.compile_backend = compile_backend
+backend.put = put
+backend.object_name = object_name
+backend.build_tblgen = build_tblgen
 
 ---Builds `lib/luna/host/<triple>/` (the backend and the C++ libraries luna links with it) for `arch`, and
 ---`lib/clang/22/include`, with the compiler `luna`.
@@ -462,11 +521,20 @@ function backend.build(opts)
   local dest = "lib/luna/host/" .. info.triple
   local out = dest .. "/libluna_backend.a"
 
+  if info.from_sources then
+    -- A target Alpine has no packages for (macOS): LLVM and Clang compiled from the pinned sources.
+    return require("scripts.lib.backend_src").build(backend, luna, lock, arch, info,
+      { jobs = jobs, only = opts.only, libs = opts.libs })
+  end
+
   local source = backend.sources(lock)
   local dirs = backend.packages(lock, arch)
   local tblgen = build_tblgen(luna, lock, source, backend.host_arch(), jobs)
-  local objects, libs, work = compile_backend(luna, lock, arch, source, dirs, tblgen, { jobs = jobs, only = opts.only })
+  local objects, work = compile_backend(luna, lock, info, source,
+    { base = cxx_flags(info.triple, dirs), llvm_include = dirs["llvm22-dev"] .. "/usr/lib/llvm22/include" }, tblgen,
+    { jobs = jobs, only = opts.only })
   if not objects then return dest end
+  local libs = package_libs(dirs)
 
   -- Clang's own headers (the compiler's, not the target's): the package keeps them for every architecture.
   local headers = "lib/clang/22/include"

@@ -69,6 +69,33 @@ units.source_prefixes = {
   "llvm/tools/llvm-readobj/", "clang/tools/driver/", "libunwind/include/", "compiler-rt/lib/builtins/",
 }
 
+-- What of the monorepo the backend made from sources needs (the targets Alpine has no packages for): the includes and
+-- libraries of LLVM and Clang, their generators, libc++ and libc++abi for the macOS bundle and the shared headers of
+-- llvm-libc that libc++ includes. Other targets' code generators are left out: luna builds X86, AArch64 and RISCV.
+units.full_prefixes = {
+  "lld/", "llvm/include/", "llvm/lib/", "llvm/utils/TableGen/", "llvm/tools/llvm-ar/", "llvm/tools/llvm-nm/",
+  "llvm/tools/llvm-objcopy/", "llvm/tools/llvm-readobj/", "clang/include/", "clang/lib/", "clang/tools/driver/",
+  "clang/utils/TableGen/", "libcxx/include/", "libcxx/src/", "libcxx/vendor/", "libcxxabi/include/", "libcxxabi/src/",
+  "libunwind/include/", "compiler-rt/lib/builtins/", "libc/shared/", "libc/src/__support/", "libc/hdr/",
+  "libc/include/", "libc/config/", "third-party/siphash/",
+}
+-- (the targets whose directories under llvm/lib/Target are kept: the ones built, and ARM, whose .td file the
+-- target parser's tables read)
+units.full_targets = { X86 = true, AArch64 = true, RISCV = true, ARM = true, PowerPC = true }
+
+---Is `name` (a path of the monorepo, the archive's own prefix removed) part of the full extraction?
+---@param name string
+---@return boolean
+function units.full_keep(name)
+  local target = name:match("^llvm/lib/Target/([^/]+)/")
+  if target and not units.full_targets[target] then return false end
+  if name:find("^clang/lib/Headers/") then return false end
+  for _, prefix in ipairs(units.full_prefixes) do
+    if name:sub(1, #prefix) == prefix then return true end
+  end
+  return false
+end
+
 -- The Alpine packages a backend is built from, per architecture (their versions and hashes are in
 -- scripts/backend.lock).
 units.packages = {
