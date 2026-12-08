@@ -34,7 +34,8 @@ end
 if opts.arch then
   local key = backend.resolve(opts.arch)
   if not key then
-    run.die(("unsupported architecture %s (x86_64, aarch64, riscv64, macos/arm64, macos/amd64, windows/amd64)"):format(opts.arch))
+    run.die(("unsupported architecture %s (x86_64, aarch64, riscv64, macos/arm64, macos/amd64, windows/amd64)"):format(
+      opts.arch))
   end
   opts.arch = key
 end

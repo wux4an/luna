@@ -301,6 +301,12 @@ local function import_lib(luna, triple, info, mingw, work, name, out)
   else
     return nil
   end
+  if info.arch == "x86_64" then
+    -- (64-bit Windows has no stdcall decoration, but some `.def.in` files (ws2_32's) spell `send@16`)
+    local text = assert(fs.read(prepared))
+    local plain = text:gsub("\n([%w_%.%$%?]+)@%d+", "\n%1")
+    if plain ~= text then assert(fs.write(prepared, plain)) end
+  end
   fs.remove(out)
   run({ luna, "dlltool", "-m", info.machine, "-k", "-d", prepared, "-l", out }, "dlltool " .. name)
   return out

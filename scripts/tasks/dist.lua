@@ -28,7 +28,8 @@ while arg[i] do
 end
 local key, info = backend.resolve(arch or "")
 if not info then
-  run.die("usage: luna task dist -- <x86_64|aarch64|riscv64|macos/arm64|macos/amd64|windows/amd64> [--out dir] [--jobs N]")
+  run.die(
+    "usage: luna task dist -- <x86_64|aarch64|riscv64|macos/arm64|macos/amd64|windows/amd64> [--out dir] [--jobs N]")
 end
 arch = key
 out = out or ("dist/" .. arch)

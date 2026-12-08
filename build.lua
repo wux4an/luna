@@ -145,7 +145,7 @@ if have_backend then
     libdirs = { bundle },
     -- (the backend's C++ runtime: libstdc++ and the unwinder on Linux, libc++ of the target's bundle on macOS and Windows,
     -- and Windows' own libraries, which LLVM's Support layer calls into)
-    libraries = windows and { "luna_backend", "c++", "ole32", "uuid", "psapi", "shell32", "advapi32", "version", "ntdll",
+    libraries = windows and { "luna_backend", "c++", "ole32", "psapi", "shell32", "advapi32", "version", "ntdll",
       "oleaut32" } or macos and { "luna_backend", "c++" } or { "luna_backend", "libstdc++.a", "unwind" },
   })
   build.install(exe, windows and "luna.exe" or "luna")

@@ -359,3 +359,31 @@ failed on the `--timeout` flake and passed on rerun.
   `process`, the console API for `tty`/`signal`, `build.executable`'s flags (the `windows` branch of `runtime.ldflags` is there), a
   libc++ for the MinGW bundle (`scripts/lib/libcxx.lua` is Mach-O-free), the backend from sources for `x86_64-windows-gnu` (`backend_src.lua`
   with LLD's COFF in the join), LuaLS and the sandbox for both systems, and the executable path (`GetModuleFileName`) in `os.h`.
+
+## Decisions of phase 5b, stage 2: luna on Windows (2026-12-08, in progress)
+
+1. **The backend and libc++ from sources, as for macOS.** `scripts/lib/backend_src.lua` compiles the same 109 libraries for
+   `x86_64-unknown-windows-gnu` (`backend.ARCHS["x86_64-windows"]`), with the MinGW configuration of LLVM's headers (no
+   `LLVM_ON_UNIX`, psapi, forward slashes, `.dll`); LLD's COFF and MinGW drivers were already in the join. The bundle gets
+   `scripts/lib/libcxx.lua`'s libc++ and libc++abi plus **libunwind's sources** (`Unwind-seh.cpp` and friends: x86_64 MinGW's
+   exceptions are SEH) in one `lib/libc++.a`; libc++ takes Windows' thread API and builds with
+   `_LIBCPP_DISABLE_VISIBILITY_ANNOTATIONS` (a static library: no dllimport/dllexport). The bundle's `luna.cfg` says
+   `-stdlib=libc++`. A C++ program with exceptions, threads and `std::filesystem` links with the default flags.
+2. **`luna.exe`** is `luna task dist -- windows/amd64` (`dist-windows` in `ci.yml`, cached and saved like `dist-macos`; the macOS
+   jobs now restore any earlier cache by prefix, since each object is already keyed by its source and flags). Lua's libraries
+   are compiled without `LUA_USE_POSIX`, as the programs luna builds for Windows are. LuaLS is not built (no lint, fmt, lsp, doc).
+3. **UTF-8 everywhere without wide APIs.** `src/runtime/runtime.c` carries a hand-written `.rsrc$01` section with an application
+   manifest whose `activeCodePage` is UTF-8 (Windows 10 1903 and later): every narrow API, `argv`, `getenv` and the C library's
+   file functions take and give UTF-8, in luna.exe and in every program luna builds for Windows (no resource compiler needed).
+   The executable path and the processes' command lines and environments are converted to and from UTF-16 explicitly.
+4. **Platform layer.** `src/std/os.h`: the notifier is a manual-reset event, the executable path is `GetModuleFileNameW`, the
+   CPU count is the affinity mask. **@std.async**'s poller watches handles (the module calls them descriptors): waitable ones
+   (processes, events, the console) in one `WaitForMultipleObjects`, pipes with `PeekNamedPipe` on a 2 ms tick while any is
+   watched, files always ready; sockets are not in it. **@std.process** (`win32.c`): `CreateProcessW` with only the three
+   standard handles inherited, a job object for `group`, `kill` ends the program (there are no signals), pipes of a megabyte read
+   by polling, `run`'s input written by a thread, `files` refused. **@std.signal** (`win32.c`): `INT` (Ctrl-C), `QUIT`
+   (Ctrl-Break), `HUP` (console closed) and `TERM` (shutdown) from `SetConsoleCtrlHandler`; the others are unknown there.
+   **@std.tty** (`win32.c`): console modes, virtual terminal processing and input, key events handed on as UTF-8.
+5. **Not ported, refused with `E0413`:** `@std.net` (and tls, http, sql over it: Winsock), `@std.sandbox`. In luna.exe those two
+   modules raise when opened. Dependencies (`luna add`, `tidy`, the mirror and the guard's lock beyond a `LockFileEx`) report
+   `unsupported` on Windows.
