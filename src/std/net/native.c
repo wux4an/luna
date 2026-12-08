@@ -17,6 +17,14 @@
 
 #define _GNU_SOURCE /* accept4 */
 
+#ifdef _WIN32
+/* Not ported to Windows yet (internals/specs/release-pipeline.md, phase 5b): the module raises when it is opened;
+ * `luna build` refuses it for Windows programs with E0413. */
+#include "lauxlib.h"
+int luaopen_std_net_native(lua_State *L) {
+    return luaL_error(L, "@std.net is not available on Windows yet (E0413)");
+}
+#else
 #include "std/errors.h"
 #include "std/os.h"
 #include "std/std.h"
@@ -1373,3 +1381,4 @@ int luaopen_std_net_native(lua_State *L) {
     luaL_register(L, NULL, functions);
     return 1;
 }
+#endif /* _WIN32 */

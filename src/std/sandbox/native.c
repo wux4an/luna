@@ -15,6 +15,14 @@
  *               ||--|| *
  */
 
+#ifdef _WIN32
+/* Not ported to Windows yet (internals/specs/release-pipeline.md, phase 5b): the module raises when it is opened;
+ * `luna build` refuses it for Windows programs with E0413. */
+#include "lauxlib.h"
+int luaopen_std_sandbox_native(lua_State *L) {
+    return luaL_error(L, "@std.sandbox is not available on Windows yet (E0413)");
+}
+#else
 #include "std/errors.h"
 #include "std/int64.h"
 #include "std/std.h"
@@ -719,3 +727,4 @@ int luaopen_std_sandbox_native(lua_State *L) {
     lua_setfield(L, -2, "new");
     return 1;
 }
+#endif /* _WIN32 */

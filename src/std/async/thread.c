@@ -230,11 +230,15 @@ static int c_thread_start(lua_State *L) {
     pthread_attr_t attr;
     pthread_attr_init(&attr);
     pthread_attr_setstacksize(&attr, STACK_SIZE);
+#ifndef _WIN32
     sigset_t all, old;
     sigfillset(&all);
     pthread_sigmask(SIG_SETMASK, &all, &old);
+#endif
     int err = pthread_create(&t->id, &attr, thread_main, t);
+#ifndef _WIN32
     pthread_sigmask(SIG_SETMASK, &old, NULL);
+#endif
     pthread_attr_destroy(&attr);
     if (err != 0)
         return luna_std_fail_errno(L, "async.thread", "pthread_create", err);

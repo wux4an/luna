@@ -32,6 +32,8 @@
 #include <unistd.h>
 #if defined(__linux__)
 #include <sys/epoll.h>
+#elif defined(_WIN32)
+/* (Windows has no poll for anything but sockets: see the poller below) */
 #else
 #include <sys/event.h>
 #include <sys/time.h>
@@ -43,9 +45,29 @@
 
 /* The event loop's poller, level-triggered: epoll on Linux, kqueue elsewhere (macOS, the BSDs). The scheduler keeps,
  * per descriptor, what it waits for (read, write or both). */
+#if defined(_WIN32)
+/* Windows' poller (internals/specs/release-pipeline.md, phase 5b, stage 2). What it watches are handles, which the
+ * module calls descriptors: the process handles, events (wakers, threads) and the console's input are waitable, so
+ * one WaitForMultipleObjects covers them; a pipe is not (its handle is signaled by nothing), so each pipe is looked
+ * at with PeekNamedPipe on a short tick while any is watched; a file is always ready. Sockets are not here: @std.net
+ * is not ported (its descriptors would be WSAPoll's). */
 typedef struct {
     int fd;
-#if !defined(__linux__)
+    unsigned char want; /* 1 read, 2 write */
+    unsigned char kind; /* KIND_* */
+} Watch;
+enum { KIND_WAIT, KIND_PIPE, KIND_READY };
+#define MAX_WAIT 63
+#define PIPE_TICK_MS 2
+#endif
+
+typedef struct {
+    int fd;
+#if defined(_WIN32)
+    Watch *items;
+    int count, capacity;
+    int closed;
+#elif !defined(__linux__)
     /* kqueue has a filter per kind of event: what is registered for each descriptor (1 read, 2 write). */
     unsigned char *registered;
     int capacity;
@@ -54,7 +76,11 @@ typedef struct {
 
 static Poller *check_poller(lua_State *L) {
     Poller *p = luaL_checkudata(L, 1, POLLER);
+#if defined(_WIN32)
+    if (p->closed)
+#else
     if (p->fd < 0)
+#endif
         luaL_error(L, "async: the poller is closed");
     return p;
 }
@@ -67,6 +93,8 @@ static int c_poller(lua_State *L) {
     p->fd = epoll_create1(EPOLL_CLOEXEC);
     if (p->fd < 0)
         return luna_std_fail_errno(L, "async.poller", "epoll_create1", errno);
+#elif defined(_WIN32)
+    p->fd = 0;
 #else
     p->fd = kqueue();
     if (p->fd < 0)
@@ -80,6 +108,14 @@ static int c_poller(lua_State *L) {
 
 static int poller_gc(lua_State *L) {
     Poller *p = luaL_checkudata(L, 1, POLLER);
+#if defined(_WIN32)
+    free(p->items);
+    p->items = NULL;
+    p->count = p->capacity = 0;
+    p->closed = 1;
+    p->fd = -1;
+    return 0;
+#endif
     if (p->fd >= 0)
         close(p->fd);
     p->fd = -1;
@@ -113,6 +149,43 @@ static int poller_set(lua_State *L) {
         }
         return luna_std_fail_errno(L, "async", "epoll_ctl", errno);
     }
+    lua_pushboolean(L, 1);
+    return 1;
+#elif defined(_WIN32)
+    int at = 0;
+    while (at < p->count && p->items[at].fd != fd)
+        ++at;
+    if (!read && !write) {
+        if (at < p->count)
+            p->items[at] = p->items[--p->count];
+        lua_pushboolean(L, 1);
+        return 1;
+    }
+    if (at == p->count) {
+        if (p->count == p->capacity) {
+            int capacity = p->capacity ? p->capacity * 2 : 16;
+            Watch *grown = realloc(p->items, sizeof(Watch) * (size_t)capacity);
+            if (!grown)
+                return luaL_error(L, "async: out of memory");
+            p->items = grown;
+            p->capacity = capacity;
+        }
+        HANDLE handle = (HANDLE)(intptr_t)fd;
+        DWORD type = GetFileType(handle);
+        unsigned char kind = KIND_WAIT;
+        if (type == FILE_TYPE_PIPE)
+            kind = KIND_PIPE;
+        else if (type == FILE_TYPE_DISK)
+            kind = KIND_READY;
+        else if (type == FILE_TYPE_CHAR) {
+            DWORD mode;
+            kind = GetConsoleMode(handle, &mode) ? KIND_WAIT : KIND_READY;
+        }
+        p->items[at].fd = fd;
+        p->items[at].kind = kind;
+        ++p->count;
+    }
+    p->items[at].want = (unsigned char)((read ? 1 : 0) | (write ? 2 : 0));
     lua_pushboolean(L, 1);
     return 1;
 #else
@@ -181,6 +254,85 @@ static int poller_wait(lua_State *L) {
         lua_rawseti(L, -2, i + 1);
     }
     return 2;
+#elif defined(_WIN32)
+    int fds[MAX_EVENTS];
+    int flags[MAX_EVENTS]; /* 1 read, 2 write */
+    int count = 0;
+    LARGE_INTEGER frequency, start;
+    QueryPerformanceFrequency(&frequency);
+    QueryPerformanceCounter(&start);
+    for (;;) {
+        count = 0;
+        HANDLE waiting[MAX_WAIT];
+        int waiting_at[MAX_WAIT];
+        int nwaiting = 0, npipes = 0;
+        for (int i = 0; i < p->count && count < MAX_EVENTS; ++i) {
+            Watch *w = &p->items[i];
+            HANDLE h = (HANDLE)(intptr_t)w->fd;
+            int bits = (w->want & 2) ? 2 : 0;
+            if (w->want & 1) {
+                if (w->kind == KIND_READY) {
+                    bits |= 1;
+                } else if (w->kind == KIND_PIPE) {
+                    DWORD available = 0;
+                    ++npipes;
+                    /* (a broken pipe is readable: the read reports the end) */
+                    if (!PeekNamedPipe(h, NULL, 0, NULL, &available, NULL))
+                        bits |= 3;
+                    else if (available > 0)
+                        bits |= 1;
+                } else if (nwaiting < MAX_WAIT) {
+                    waiting[nwaiting] = h;
+                    waiting_at[nwaiting++] = i;
+                } else if (WaitForSingleObject(h, 0) == WAIT_OBJECT_0) {
+                    bits |= 1;
+                }
+            }
+            if (bits) {
+                fds[count] = w->fd;
+                flags[count++] = bits;
+            }
+        }
+        /* The waitable ones: whichever is signaled now, or the first to be within the slice. */
+        LARGE_INTEGER now;
+        QueryPerformanceCounter(&now);
+        double elapsed = (double)(now.QuadPart - start.QuadPart) / (double)frequency.QuadPart;
+        double left = timeout < 0 ? -1 : timeout - elapsed;
+        int expired = timeout >= 0 && left <= 0;
+        DWORD slice;
+        if (count > 0 || expired)
+            slice = 0;
+        else if (npipes > 0)
+            slice = (timeout >= 0 && left * 1000 < PIPE_TICK_MS) ? (DWORD)(left * 1000 + 0.999) : PIPE_TICK_MS;
+        else
+            slice = timeout < 0 ? INFINITE : (DWORD)(left * 1000 + 0.999);
+        if (nwaiting > 0) {
+            DWORD got = WaitForMultipleObjects((DWORD)nwaiting, waiting, FALSE, slice);
+            if (got < WAIT_OBJECT_0 + (DWORD)nwaiting) {
+                /* the first to be signaled, and any other that is as well */
+                for (int k = 0; k < nwaiting && count < MAX_EVENTS; ++k) {
+                    if (k == (int)(got - WAIT_OBJECT_0) || WaitForSingleObject(waiting[k], 0) == WAIT_OBJECT_0) {
+                        fds[count] = p->items[waiting_at[k]].fd;
+                        flags[count++] = 1;
+                    }
+                }
+            }
+        } else if (slice > 0) {
+            Sleep(slice);
+        }
+        if (count > 0 || expired)
+            break;
+        /* nothing yet: look again (a pipe may have data now, the timeout may be over) */
+    }
+    lua_createtable(L, count, 0);
+    lua_createtable(L, count, 0);
+    for (int i = 0; i < count; ++i) {
+        lua_pushinteger(L, fds[i]);
+        lua_rawseti(L, -3, i + 1);
+        lua_pushstring(L, flags[i] == 3 ? "rw" : flags[i] == 1 ? "r" : "w");
+        lua_rawseti(L, -2, i + 1);
+    }
+    return 2;
 #else
     struct kevent events[MAX_EVENTS];
     struct timespec limit, *wait = NULL;
@@ -235,6 +387,13 @@ static int poller_wait(lua_State *L) {
 
 /* now() -> seconds of the monotonic clock */
 static int c_now(lua_State *L) {
+#if defined(_WIN32)
+    LARGE_INTEGER frequency, now;
+    QueryPerformanceFrequency(&frequency);
+    QueryPerformanceCounter(&now);
+    lua_pushnumber(L, (lua_Number)now.QuadPart / (lua_Number)frequency.QuadPart);
+    return 1;
+#endif
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     lua_pushnumber(L, (lua_Number)ts.tv_sec + (lua_Number)ts.tv_nsec / 1e9);

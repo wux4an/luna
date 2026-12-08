@@ -15,6 +15,7 @@
  *               ||--|| *
  */
 
+#ifndef _WIN32
 #define _GNU_SOURCE /* pipe2, posix_spawn_file_actions_addchdir_np, POSIX_SPAWN_SETSID */
 
 #include "std/errors.h"
@@ -1157,3 +1158,5 @@ int luaopen_std_process_native(lua_State *L) {
     lua_setfield(L, -2, "methods");
     return 1;
 }
+
+#endif /* !_WIN32: win32.c */

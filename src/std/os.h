@@ -210,6 +210,77 @@ static inline int luna_os_cpus(void) {
 }
 #endif
 
+#if defined(_WIN32)
+#include <stdint.h>
+#include <stdio.h>
+
+/* A wake-up that a thread posts and an event loop waits on: a manual-reset event (a waitable handle, which the
+ * @std.async poller waits on). `rfd` and `wfd` are the handle's value (the poller calls descriptors what it
+ * watches: on Windows they are handles). */
+typedef struct {
+    int rfd;
+    int wfd;
+} luna_notifier;
+
+static inline int luna_notifier_open(luna_notifier *n) {
+    HANDLE event = CreateEventA(NULL, TRUE, FALSE, NULL);
+    if (!event) {
+        errno = ENOMEM;
+        return -1;
+    }
+    n->rfd = n->wfd = (int)(intptr_t)event;
+    return 0;
+}
+
+static inline void luna_notifier_post(int wfd) {
+    SetEvent((HANDLE)(intptr_t)wfd);
+}
+
+static inline void luna_notifier_drain(int rfd) {
+    ResetEvent((HANDLE)(intptr_t)rfd);
+}
+
+static inline void luna_notifier_close(luna_notifier *n) {
+    if (n->rfd > 0)
+        CloseHandle((HANDLE)(intptr_t)n->rfd);
+    n->rfd = n->wfd = -1;
+}
+
+/* The running executable's path, absolute, with `/` (UTF-8, whatever the code page): 0, or -1 with errno set. */
+static inline int luna_os_executable(char *path, size_t size) {
+    wchar_t wide[32768];
+    DWORD n = GetModuleFileNameW(NULL, wide, (DWORD)(sizeof wide / sizeof wide[0]));
+    if (n == 0 || n >= sizeof wide / sizeof wide[0]) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    int bytes = WideCharToMultiByte(CP_UTF8, 0, wide, (int)n, path, (int)size - 1, NULL, NULL);
+    if (bytes <= 0) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    path[bytes] = '\0';
+    for (char *at = path; *at; ++at)
+        if (*at == '\\')
+            *at = '/';
+    return 0;
+}
+
+/* The processors this process may run on (its affinity mask), at least 1. */
+static inline int luna_os_cpus(void) {
+    DWORD_PTR process, system;
+    if (GetProcessAffinityMask(GetCurrentProcess(), &process, &system) && process) {
+        int count = 0;
+        for (; process; process &= process - 1)
+            ++count;
+        return count;
+    }
+    SYSTEM_INFO info;
+    GetSystemInfo(&info);
+    return info.dwNumberOfProcessors > 0 ? (int)info.dwNumberOfProcessors : 1;
+}
+#endif
+
 /* Fills `buffer` with `n` bytes of the system's cryptographic generator: 0, or -1 with errno set. */
 static inline int luna_os_random(void *buffer, size_t n) {
     unsigned char *p = (unsigned char *)buffer;

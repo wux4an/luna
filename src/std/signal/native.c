@@ -15,6 +15,7 @@
  *               ||--|| *
  */
 
+#ifndef _WIN32
 #include "std/std.h"
 
 #include "lauxlib.h"
@@ -280,3 +281,4 @@ int luaopen_std_signal_native(lua_State *L) {
     luaL_register(L, NULL, functions);
     return 1;
 }
+#endif /* !_WIN32: win32.c */
