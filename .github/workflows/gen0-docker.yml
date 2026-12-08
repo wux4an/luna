@@ -96,8 +96,11 @@ jobs:
         run: sh scripts/ci/gen0_image.sh
       - name: Build luna (xmake, docker's gen 0)
         run: LUNA_GEN0=docker xmake -y
+      # (xmake leaves no build/gen0.stamp, which the luna path's tasks want as the sign that gen 0 exists)
       - name: Bootstrap with docker's own backend (gen 2 == gen 3)
-        run: LUNA_BOOTSTRAP_NOTESTS=1 ./luna task bootstrap
+        run: |
+          echo "docker, by xmake" > build/gen0.stamp
+          LUNA_BOOTSTRAP_NOTESTS=1 ./luna task bootstrap
       - name: Bootstrap with the seed path's backend
         run: |
           set -eu
