@@ -615,6 +615,19 @@ jobs:
           print("luna version:", r.code, #r.stdout, r.stdout)
           LUA
           luna run cap.lua "$L"
+          cat > walk.lua <<'LUA'
+          local fs = require("@std.fs")
+          for e in fs.walk(".") do print("walk", e.path, e.type, e.err, e.code) end
+          print("list", table.concat(fs.list("src") or {}, ","))
+          local st = fs.stat(".")
+          print("stat .", st and st.type, st and st.inode, st and st.device)
+          local fmt = require("luna.cmd.fmt.format")
+          local files, err = fmt.collect({ "." }, fs.absolute("."), nil)
+          print("collect", files and #files, err)
+          LUA
+          luna run walk.lua
+          luna fmt --check src; echo "fmt --check src: exit $?"
+          luna fmt --check src/main.lua; echo "fmt --check file: exit $?"
           luna fmt --check; echo "fmt --check: exit $?"
           luna lint; echo "lint: exit $?"
           luna doc --format md | head -5; echo "doc: exit $?"
