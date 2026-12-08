@@ -207,12 +207,6 @@ end
 -- source list), linked and stripped. For the host it is installed with luna's own files and
 -- @std as its library; for another target only the binary is (`luna build -t linux/arm64 -o dir`).
 ---------------------------------------------------------------------------------------------------
-if macos then
-  -- LuaLS needs bee.lua's macOS sources (Objective-C++ and the system frameworks): not ported yet, so lint, fmt, lsp
-  -- and doc report that on macOS (internals/specs/release-pipeline.md, phase 5b)
-  build.warn("LuaLS is not built for macOS yet: luna lint, fmt, lsp and doc are unavailable there")
-  return
-end
 local luals_units = require("scripts.lib.luals_units")
 local tree = "deps/luals-" .. luals_units.VERSION
 local os_name = luals_units.os_of(triple)
@@ -225,6 +219,10 @@ end
 -- bee.lua spells Windows' headers the way Windows does (`Windows.h`): on a case-sensitive machine each is a wrapper
 -- around the bundle's lower case one.
 local include_dirs = {}
+if macos then
+  -- (a stand-in for CoreServices' header: bee.lua's filewatch.h includes it)
+  include_dirs[1] = "src/luals/macos"
+end
 if windows then
   for _, name in ipairs({ "Windows", "DbgHelp", "Ws2tcpip", "DbgEng" }) do
     fs.write(build.out .. "/" .. name .. ".h", ("#include <%s.h>\n"):format(name:lower()))
@@ -247,7 +245,8 @@ do
       order[#order + 1] = key
     end
     local sources = groups[key].sources
-    sources[#sources + 1] = tree .. "/" .. entry.source
+    -- (a source of luna's own, not LuaLS's, is written `@luna/<path>`)
+    sources[#sources + 1] = entry.source:find("^@luna/") and entry.source:sub(7) or tree .. "/" .. entry.source
   end
   local objects = {}
   for _, key in ipairs(order) do
@@ -280,8 +279,9 @@ do
     -- (Windows: the system libraries bee.lua calls into)
     libraries = windows and
       { "ole32", "oleaut32", "user32", "version", "ws2_32", "shell32", "advapi32", "ntdll", "dbghelp",
-        "bcrypt", "psapi" } or nil,
-    flags = windows and { "-static" } or { "-static", "-pthread" },
+        "bcrypt", "psapi", "api-ms-win-core-synch-l1-2-0" } or nil,
+    -- (Mach-O has no static executables: libSystem is always dynamic)
+    flags = (windows and { "-static" }) or (macos and { "-pthread" }) or { "-static", "-pthread" },
   })
 
   -- (another target's binary also goes alone, where `luna task luals` and the cross tests look for it)

@@ -117,3 +117,7 @@ macos net_test | interfaces > lo is there, up, a loopback, with 127.0.0.1/8 | ma
 macos net_test | found by the second review > a live socket is never taken over | binding over a live Unix socket's path is not refused the same way on macOS (to look at)
 macos net_test | inherited sockets > a child serves on a listener passed to it (from_fd) | it starts luna
 macos net_test | a descriptor is taken over once | it starts luna
+macos http_server_test | timeouts > a client that trickles its head is closed when the header timeout ends | the reset that follows the server's close reaches the client as an error (read_all gives nil, not "") on macOS
+macos sandbox_test | limits > interrupt: a signal handler of @std.signal stops the call | the test starts luna, which a macOS binary test has not (the same code runs on the real luna in quick-macos)
+macos sandbox_test | limits > busy: a handler cannot start a call of the running box | the test starts luna, which a macOS binary test has not
+macos sandbox_test | async in a box > wait_readable stops with an interrupt | the test starts luna, which a macOS binary test has not
