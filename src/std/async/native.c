@@ -53,9 +53,22 @@
  * is not ported (its descriptors would be WSAPoll's). */
 typedef struct {
     int fd;
+    HANDLE handle;
     unsigned char want; /* 1 read, 2 write */
     unsigned char kind; /* KIND_* */
 } Watch;
+
+/* The handle a descriptor stands for: 0, 1 and 2 are the standard streams (a C runtime's descriptor, which programs
+ * hand to the poller: luna lsp reads fd 0); anything else is already a handle. */
+static HANDLE handle_of_fd(int fd) {
+    if (fd == 0)
+        return GetStdHandle(STD_INPUT_HANDLE);
+    if (fd == 1)
+        return GetStdHandle(STD_OUTPUT_HANDLE);
+    if (fd == 2)
+        return GetStdHandle(STD_ERROR_HANDLE);
+    return (HANDLE)(intptr_t)fd;
+}
 enum { KIND_WAIT, KIND_PIPE, KIND_READY };
 #define MAX_WAIT 63
 #define PIPE_TICK_MS 2
@@ -170,7 +183,8 @@ static int poller_set(lua_State *L) {
             p->items = grown;
             p->capacity = capacity;
         }
-        HANDLE handle = (HANDLE)(intptr_t)fd;
+        HANDLE handle = handle_of_fd(fd);
+        p->items[at].handle = handle;
         DWORD type = GetFileType(handle);
         unsigned char kind = KIND_WAIT;
         if (type == FILE_TYPE_PIPE)
@@ -268,7 +282,7 @@ static int poller_wait(lua_State *L) {
         int nwaiting = 0, npipes = 0;
         for (int i = 0; i < p->count && count < MAX_EVENTS; ++i) {
             Watch *w = &p->items[i];
-            HANDLE h = (HANDLE)(intptr_t)w->fd;
+            HANDLE h = w->handle;
             int bits = (w->want & 2) ? 2 : 0;
             if (w->want & 1) {
                 if (w->kind == KIND_READY) {

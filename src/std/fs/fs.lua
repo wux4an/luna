@@ -978,8 +978,8 @@ local function temp(func, opts, is_dir)
   local dir = opts.dir or os.getenv("TMPDIR")
   if (not dir or dir == "") and package.config:sub(1, 1) == "\\" then
     -- (Windows: the user's temporary directory)
-    dir = os.getenv("TEMP") or os.getenv("TMP")
-    dir = dir and dir:gsub("\\", "/")
+    dir = os.getenv("TEMP") or os.getenv("TMP") or ((os.getenv("SYSTEMROOT") or "C:/Windows") .. "/Temp")
+    dir = dir:gsub("\\", "/")
   end
   if not dir or dir == "" then
     dir = "/tmp"

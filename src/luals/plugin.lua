@@ -17,7 +17,8 @@
 -- sees each module once.
 local furi = require("file-uri")
 
-local here = debug.getinfo(1, "S").source:sub(2):match("^(.*)/[^/]*$")
+-- (Windows: LuaLS may give the file's name with backslashes)
+local here = debug.getinfo(1, "S").source:sub(2):gsub("\\", "/"):match("^(.*)/[^/]*$")
 local LIBRARY = here .. "/library"
 
 local _, _, args = ...

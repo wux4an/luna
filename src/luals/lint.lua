@@ -14,7 +14,8 @@ local function furi_path(uri)
   return require("file-uri").decode(uri)
 end
 
-local here = debug.getinfo(1, "S").source:sub(2):match("^(.*)/[^/]*$")
+-- (Windows: LuaLS may give the file's name with backslashes)
+local here = debug.getinfo(1, "S").source:sub(2):gsub("\\", "/"):match("^(.*)/[^/]*$")
 local LIBRARY = here .. "/library/@std/"
 
 -- Messages by LuaLS's language (luna asks for es-419 or pt-br, else en-us).
