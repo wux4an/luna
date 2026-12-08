@@ -413,3 +413,23 @@ failed on the `--timeout` flake and passed on rerun.
    on macOS, `OpenProcess` + `GetProcessTimes` on Windows (`fs.native.process_start`). The runtime directory is
    `$XDG_RUNTIME_DIR` or luna's cache (`%LOCALAPPDATA%\luna\cache` on Windows). Known limits on Windows: an unconnected server
    pipe is polled on a short tick, pipes use the default DACL, and a plain-Lua SDK cannot learn its own pid.
+
+### Results of the second stage of 5b (CI run 48180303824, 2026-12-08, commit 6636b66)
+
+- Green, every job: `dist-windows` (backend objects cached; warm 6-7 min, cold about 2 h 40 min at 4 cores: 2 345 files of LLVM, Clang and
+  LLD, then LuaLS), `std-windows` (the @std tests as Windows binaries with the Windows luna: process, signal, tty, async, sandbox, bridge's
+  parts that do not start a host), `quick-windows` (`luna version`, `luna run`, `luna build` for Windows and `-t linux/amd64`, `luna cc`
+  and `luna c++`, and in a `luna init` project `fmt --check`, `lint`, `doc`, `test`), `dist-macos` with LuaLS, `quick-macos`, Linux.
+- Not green, recorded (the steps are `continue-on-error`): the `lint fmt lsp doc` and `run test tools` suites on Windows. What they
+  say is the system's, not luna's: tests that make symbolic links, FIFOs and `/tmp` paths, `env -i` expectations in MSYS path
+  spelling, and the LSP client of the tests building `file://C%3A/...` URIs by hand. `luna lsp` itself answers `initialize` through
+  LuaLS (diagnostic step of `quick-windows`). Their Windows port is a task of the beta.
+- `std macos/arm64` was cancelled by the runner (after 15 minutes, no log) in three runs and passed when re-run: an infrastructure
+  flake that a `gh run rerun --failed` clears.
+- Found on the way, each a line in AGENTS.md or the code: `InitLLVM` rewrites `argc`/`argv` on Windows; Clang's MinGW driver appends
+  `.exe`; `fs.stat` gives no inode on Windows (`GetFileInformationByHandle` does); LuaLS writes CRLF to a pipe and lower-case drives in
+  URIs; `clear_env` keeps `SYSTEMROOT`; `@std.path` knows `C:/`.
+- What phase 6 needs: `release.yml` builds `luna-<version>-windows-amd64.zip` (luna.exe, `lib/`) and the macOS archives from the same
+  `luna task dist -- windows/amd64|macos/arm64|macos/amd64`; the cache keys of `dist-*` are by prefix, and a tag cannot read a branch's
+  cache, so a release job starts cold (windows about 2 h 40, macOS about 2 h 30 each: give it `timeout-minutes: 350`); the Windows archive has
+  no symlinks (checked) but is 200 MB, so zip it with `-9`; `verify` jobs on `windows-latest` and `macos-*` can reuse `quick-windows`'s steps.
