@@ -149,7 +149,8 @@ function format.files(files, options)
       fs.remove(dir, { recursive = true })
       return nil, run_err
     end
-    for status, input in result.stdout:gmatch("([%a]+)\t([^\n]*)\n") do
+    -- (LuaLS's stdout is in text mode on Windows: its lines end in \r\n)
+    for status, input in result.stdout:gmatch("([%a]+)\t([^\r\n]*)\r?\n") do
       local job = by_name[input]
       if job then
         local entry = { status = status, original = job.original }

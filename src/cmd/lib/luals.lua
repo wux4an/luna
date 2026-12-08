@@ -274,7 +274,11 @@ local function prune(dir)
 end
 
 local function from_uri(uri)
-  return (uri:gsub("^file://", ""):gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end))
+  local path = uri:gsub("^file://", ""):gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end)
+  -- (Windows: `file:///d%3A/a/b` is the path `D:/a/b`; LuaLS writes the drive in lower case)
+  local drive, rest = path:match("^/(%a):(/.*)$")
+  if drive then path = drive:upper() .. ":" .. rest end
+  return path
 end
 
 -- The last line with text in a process's output.
@@ -455,7 +459,7 @@ function luals.check(path, opts)
     for uri, list in pairs(decoded) do
       local file = from_uri(uri)
       if file:sub(1, #checked + 1) == checked .. "/" then file = dir .. file:sub(#checked + 1) end
-      renamed["file://" .. file:gsub("%%", "%%25")] = list
+      renamed["file://" .. (file:find("^%a:") and "/" or "") .. file:gsub("%%", "%%25")] = list
     end
     decoded, text = renamed, json.encode(renamed)
   end
