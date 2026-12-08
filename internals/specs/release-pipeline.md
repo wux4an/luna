@@ -310,3 +310,16 @@ failed on the `--timeout` flake and passed on rerun.
    compiler builds is the same bytes.
 6. **The seed's version.** Alba's luna says 0.1.0 and its own backend is docker's; a luna built by it has the packages' backend.
    The next seed is chosen when a release is better than Alba as a starting point (`scripts/seed.lock` is replaced by hand).
+
+### Results of phase 5 (2026-12-08)
+
+- CI run 47952406075 (green, every job): `build` 3 min 21 s with the tree cache of the previous run; cold, with the seed
+  and the backend made from nothing, 12 min 52 s (run 47949162918). No docker anywhere in `ci.yml` and `release.yml`.
+- First weekly check, run 47952405996 (green): seed path 10 min 18 s, docker path 19 min 27 s. Gen 2 of docker's gen 0 linked
+  with the seed path's backend == gen 2 of the seed path == gen 3 of both:
+  `224563caf77d4b94274ab96ba08c8aa08b02fd54a39e653d055a1e832efb025b`. With its own backend docker's path is a fixed point too
+  (`2dcb4179...`), a different luna only because the backend archive inside it is a different file.
+- Found on the way: a Windows runner cannot unpack the symlinks of `build/backend/pkgs` (excluded now, as gen 0 is); xmake leaves
+  no `build/gen0.stamp`, which the luna path's bootstrap wants (the docker job writes it); `archive.extract` needs `max`
+  above its 1 GiB default for the seed (about 1.2 GB unpacked).
+- Not run in CI: `luna task parity` (it needs both paths in one tree, as before phase 5); it was not changed.
