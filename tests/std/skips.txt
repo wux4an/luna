@@ -121,3 +121,19 @@ macos http_server_test | timeouts > a client that trickles its head is closed wh
 macos sandbox_test | limits > interrupt: a signal handler of @std.signal stops the call | the test starts luna, which a macOS binary test has not (the same code runs on the real luna in quick-macos)
 macos sandbox_test | limits > busy: a handler cannot start a call of the running box | the test starts luna, which a macOS binary test has not
 macos sandbox_test | async in a box > wait_readable stops with an interrupt | the test starts luna, which a macOS binary test has not
+windows async_io_test | waiting on descriptors > ready: the first descriptor ready, or nil and timeout | the test waits on descriptor 0 and a pipe made by the C runtime: on Windows @std.async's descriptors are handles
+windows async_io_test | waiting on descriptors > a descriptor epoll refuses is an error result, and nothing stays registered | epoll refuses regular files on Linux; Windows' poller takes them as always ready
+windows async_io_test | signals > async.signal wakes every task waiting for it, and the main code | USR1 and the like are POSIX signals: Windows has INT, QUIT, HUP and TERM from the console
+windows async_io_test | signals > a signal that arrives with nobody waiting is kept for the next wait | USR1 is a POSIX signal
+windows async_io_test | signals > a TERM from outside reaches the main code waiting for it | a TERM from outside is a POSIX signal; Windows ends a program with TerminateProcess
+windows async_io_test | signals > SIGQUIT prints the tasks and the program goes on | SIGQUIT is a POSIX signal; Ctrl-Break is the console's QUIT
+windows async_thread_test | async.thread > signals are the program's: a thread cannot handle them | the test uses USR1, which Windows has not
+windows async_thread_test | found by review > signals are never delivered to a thread | the test reads /proc
+windows async_thread_test | found by review > a thread's descriptors are closed when its result is taken | the test lists /proc/self/fd
+windows cli_test | flags > types: number, duration, path, file, dir, value | env.home needs USERPROFILE, which the tests' empty environment has not
+windows cli_test | languages > the catalogs fit and cover every text | fs.walk refuses a link to an ancestor in the checkout of this runner
+windows cli_test | on a terminal > select moves with the arrows and accepts with enter | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
+windows cli_test | on a terminal > multiselect toggles with space | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
+windows cli_test | on a terminal > secret is not shown; backspace edits; ctrl+c cancels | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
+windows cli_test | on a terminal > toggle moves with the arrows | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
+windows cli_test | on a terminal > a missing flag with prompt is asked for | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
