@@ -580,6 +580,19 @@ jobs:
           printf '#include <iostream>\nint main(){std::cout<<"c++\\n";}\n' > b.cpp
           luna cc a.c -o a.exe && ./a.exe
           luna c++ b.cpp -o b.exe && ./b.exe
+      # LuaLS compiled by luna for Windows: lint, fmt, lsp and doc work in a project (Lucero's one release condition)
+      - name: lint, fmt and doc in a project
+        run: |
+          cd "$RUNNER_TEMP"
+          luna init proj --no-git
+          cd proj
+          luna fmt --check
+          luna lint
+          luna doc --format md > /dev/null
+          luna test
+      - name: The lint, fmt, lsp and doc suites
+        continue-on-error: true
+        run: luna run tests/run.lua lint fmt lsp doc
       - name: Tests (those that need Linux are skipped by name in the driver)
         continue-on-error: true
         run: luna run tests/run.lua run test tools

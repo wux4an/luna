@@ -346,6 +346,8 @@ local function lib_jobs(info, source, gen, work)
       if info.native == "AArch64" then files[#files + 1] = "BLAKE3/blake3_neon.c" end
       -- (the reader-writer lock: Linux's closure never pulled it, libc++ on macOS needs it)
       files[#files + 1] = "RWMutex.cpp"
+      -- (Windows: llvm::sys::CompareAndSwap and MemoryFence are out of line there)
+      if info.os == "windows" then files[#files + 1] = "Atomic.cpp" end
     end
     for _, file in ipairs(files) do
       local flags = { "-I" .. source .. "/" .. lib.dir, "-I" .. gen .. "/" .. gen_dir(lib.dir) }

@@ -58,7 +58,8 @@ end
 function units(triple)
   local root = src_root()
   local os_name = os_of(triple)
-  local lua_os = os_name == "darwin" and "LUA_USE_MACOSX" or "LUA_USE_LINUX"
+  -- (Windows: Lua 5.5's luaconf.h picks its own settings from _WIN32)
+  local lua_os = os_name == "darwin" and "LUA_USE_MACOSX" or os_name == "windows" and "LUNA_WINDOWS" or "LUA_USE_LINUX"
   local bee = "3rd/bee.lua"
   local lua55 = bee .. "/3rd/lua55"
   local list = {}

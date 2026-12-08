@@ -145,8 +145,12 @@ if have_backend then
     libdirs = { bundle },
     -- (the backend's C++ runtime: libstdc++ and the unwinder on Linux, libc++ of the target's bundle on macOS and Windows,
     -- and Windows' own libraries, which LLVM's Support layer calls into)
-    libraries = windows and { "luna_backend", "c++", "ole32", "psapi", "shell32", "advapi32", "version", "ntdll",
-      "oleaut32" } or macos and { "luna_backend", "c++" } or { "luna_backend", "libstdc++.a", "unwind" },
+    libraries = windows and
+      { "luna_backend", "c++", "ole32", "psapi", "shell32", "advapi32", "version", "ntdll", "ws2_32", "bcrypt",
+        "iphlpapi",
+        "mswsock",
+        "crypt32", "userenv",
+        "oleaut32" } or macos and { "luna_backend", "c++" } or { "luna_backend", "libstdc++.a", "unwind" },
   })
   build.install(exe, windows and "luna.exe" or "luna")
 
@@ -203,11 +207,6 @@ end
 -- source list), linked and stripped. For the host it is installed with luna's own files and
 -- @std as its library; for another target only the binary is (`luna build -t linux/arm64 -o dir`).
 ---------------------------------------------------------------------------------------------------
-if windows then
-  -- LuaLS needs bee.lua's Windows sources (and a Windows build of its Lua 5.5 toolchain): not ported yet
-  build.warn("LuaLS is not built for Windows yet: luna lint, fmt, lsp and doc are unavailable there")
-  return
-end
 if macos then
   -- LuaLS needs bee.lua's macOS sources (Objective-C++ and the system frameworks): not ported yet, so lint, fmt, lsp
   -- and doc report that on macOS (internals/specs/release-pipeline.md, phase 5b)
@@ -221,6 +220,16 @@ if not os_name then build.fail("LuaLS: unsupported target " .. triple) end
 if not fs.is_dir(tree) then build.fail("LuaLS's source is missing: run `luna task prepare`") end
 if not fs.is_file("lib/luna/targets/" .. triple .. "/luna.cfg") then
   build.fail(("the %s bundle is not installed: run `luna task bundle -- %s`"):format(triple, triple:match("^[^-]+")))
+end
+
+-- bee.lua spells Windows' headers the way Windows does (`Windows.h`): on a case-sensitive machine each is a wrapper
+-- around the bundle's lower case one.
+local include_dirs = {}
+if windows then
+  for _, name in ipairs({ "Windows", "DbgHelp", "Ws2tcpip", "DbgEng" }) do
+    fs.write(build.out .. "/winhdr/" .. name .. ".h", ("#include <%s.h>\n"):format(name:lower()))
+  end
+  include_dirs[1] = build.out .. "/winhdr"
 end
 
 do
@@ -243,7 +252,7 @@ do
   local objects = {}
   for _, key in ipairs(order) do
     local group = groups[key]
-    local includes, defines, flags, rtti = {}, { "NDEBUG" }, { "-w" }, false
+    local includes, defines, flags, rtti = { unpack(include_dirs) }, { "NDEBUG" }, { "-w" }, false
     for _, flag in ipairs(group.flags) do
       if flag:sub(1, 2) == "-I" then
         includes[#includes + 1] = tree .. "/" .. flag:sub(3)
@@ -268,15 +277,17 @@ do
   local binary = build.executable({
     name = "lua-language-server",
     objects = objects,
-    flags = { "-static", "-pthread" },
+    -- (Windows: the system libraries bee.lua calls into)
+    flags = windows and { "-static", "-lole32", "-loleaut32", "-luser32", "-lversion", "-lws2_32", "-lshell32",
+      "-ladvapi32", "-lntdll", "-ldbghelp", "-lbcrypt", "-lpsapi" } or { "-static", "-pthread" },
   })
 
   -- (another target's binary also goes alone, where `luna task luals` and the cross tests look for it)
-  if cross then build.install(binary, "lua-language-server") end
+  if cross then build.install(binary, "lua-language-server" .. (windows and ".exe" or "")) end
 
   -- the tree of a luna: LuaLS's Lua, luna's plugin and lints, and @std as its library
   local dest = "lib/luna/tools/luals/"
-  build.install(binary, dest .. "bin/lua-language-server")
+  build.install(binary, dest .. "bin/lua-language-server" .. (windows and ".exe" or ""))
   build.install(tree .. "/make/bootstrap.lua", dest .. "bin/main.lua")
   for _, name in ipairs({ "main.lua", "changelog.md", "LICENSE" }) do build.install(tree .. "/" .. name, dest .. name) end
   for _, dir in ipairs({ "script", "locale", "meta" }) do

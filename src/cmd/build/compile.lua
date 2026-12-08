@@ -631,7 +631,8 @@ function compile.new(request, host)
     plain_name("build.executable", spec.name)
     local cxx, objects = built("build.executable", spec.objects)
     local triple = triple_of(spec)
-    local out = ("%s/work/%s"):format(request.out, spec.name)
+    -- (Clang's MinGW driver adds .exe to an output that has no extension)
+    local out = ("%s/work/%s%s"):format(request.out, spec.name, triple:find("windows", 1, true) and ".exe" or "")
     fs.remove(out)
     local job = { cxx and "c++" or "cc" }
     for _, word in ipairs(object_flags(triple)) do job[#job + 1] = word end

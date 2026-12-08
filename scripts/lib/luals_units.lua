@@ -53,7 +53,8 @@ end
 ---@param glob fun(pattern: string): string[] paths relative to the tree, sorted by the caller
 ---@return {lang: string, source: string, flags: string[]}[]
 function luals_units.units(os_name, glob)
-  local lua_os = os_name == "darwin" and "LUA_USE_MACOSX" or "LUA_USE_LINUX"
+  -- (Windows: Lua 5.5's luaconf.h picks its own settings from _WIN32)
+  local lua_os = os_name == "darwin" and "LUA_USE_MACOSX" or os_name == "windows" and "LUNA_WINDOWS" or "LUA_USE_LINUX"
   local bee = "3rd/bee.lua"
   local lua55 = bee .. "/3rd/lua55"
   local list = {}
@@ -71,7 +72,16 @@ function luals_units.units(os_name, glob)
   add("c++", { bee .. "/3rd/fmt/format.cc" }, { "-I" .. bee .. "/3rd" })
   local bee_list = bee_sources(os_name, glob)
   table.sort(bee_list)
-  add("c++", bee_list, { "-I" .. bee, "-I" .. lua55 })
+  -- (the crash handler's stack trace asks DbgEng for its interfaces by GUID: INITGUID defines them in that object)
+  local plain = {}
+  for _, source in ipairs(bee_list) do
+    if source:find("stacktrace_win.cpp", 1, true) then
+      add("c++", { source }, { "-DINITGUID", "-I" .. bee, "-I" .. lua55 })
+    else
+      plain[#plain + 1] = source
+    end
+  end
+  add("c++", plain, { "-I" .. bee, "-I" .. lua55 })
   add("c++", rel(bee .. "/binding/*.cpp"), { "-DBEE_STATIC", "-I" .. bee, "-I" .. lua55 })
   add("c", { bee .. "/3rd/lua-patch/bee_newstate.c" }, { "-DBEE_STATIC", "-I" .. bee, "-I" .. lua55 })
   add("c++", { bee .. "/bootstrap/main.cpp", bee .. "/bootstrap/bootstrap_init.cpp" },
