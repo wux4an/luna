@@ -41,7 +41,9 @@ local function bee_sources(os_name, glob)
       end
     end
     -- (macOS: FSEvents needs frameworks luna's bundle does not have: src/luals/macos/filewatch_stub.cpp replaces it)
-    if os_name == "darwin" and rel:find("filewatch_osx.cpp", 1, true) then skip = true end
+    if os_name == "darwin" and (rel:find("filewatch_osx.cpp", 1, true) or rel:find("/bee/version.cpp", 1, true)) then
+      skip = true
+    end
     -- luamake leaves out the crash handler on Linux.
     if os_name == "linux" and rel:find("/bee/crash/linux/", 1, true) then skip = true end
     if not skip then list[#list + 1] = rel end
@@ -84,7 +86,11 @@ function luals_units.units(os_name, glob)
     end
   end
   add("c++", plain, { "-I" .. bee, "-I" .. lua55 })
-  if os_name == "darwin" then add("c++", { "@luna/src/luals/macos/filewatch_stub.cpp" }, { "-I" .. bee, "-I" .. lua55 }) end
+  if os_name == "darwin" then
+    -- (the two files of bee.lua that need frameworks or the Objective-C runtime: see the stand-ins' comments)
+    add("c++", { "@luna/src/luals/macos/filewatch_stub.cpp", "@luna/src/luals/macos/version_stub.cpp" },
+      { "-I" .. bee, "-I" .. lua55 })
+  end
   add("c++", rel(bee .. "/binding/*.cpp"), { "-DBEE_STATIC", "-I" .. bee, "-I" .. lua55 })
   add("c", { bee .. "/3rd/lua-patch/bee_newstate.c" }, { "-DBEE_STATIC", "-I" .. bee, "-I" .. lua55 })
   -- (Windows: Lua's fopen, getenv, system... take and give UTF-8: bee_utf8_prefix.h renames them, this defines them)

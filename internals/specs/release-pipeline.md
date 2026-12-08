@@ -393,3 +393,23 @@ failed on the `--timeout` flake and passed on rerun.
 5. **Not ported, refused with `E0413`:** `@std.net` (and tls, http, sql over it: Winsock), `@std.sandbox`. In luna.exe those two
    modules raise when opened. Dependencies (`luna add`, `tidy`, the mirror and the guard's lock beyond a `LockFileEx`) report
    `unsupported` on Windows.
+6. **LuaLS on Windows and macOS** (Lucero's one release condition). Compiled by luna from `deps/luals-<version>/` with
+   `scripts/lib/luals_units.lua`'s lists, never downloaded. Windows: bee.lua's `_win.cpp` family, `Windows.h`-style includes
+   answered by lower-case wrappers written into `build.out` (the build machine's file system is case sensitive),
+   `stacktrace_win.cpp` with `INITGUID` (DbgEng's interfaces by GUID), `bee_utf8_crt.cpp`, and the import libraries by name
+   (`ole32`, `ws2_32`, `dbghelp`, `api-ms-win-core-synch-l1-2-0` for `WaitOnAddress`...). macOS: no static executable, and bee.lua's
+   file watcher needs the CoreServices framework, which the bundle does not have: `src/luals/macos/CoreServices/CoreServices.h`
+   (the names `filewatch.h` uses) and `filewatch_stub.cpp` take the place of `filewatch_osx.cpp`, so LuaLS there reports no file
+   events (it reads files when asked; editors do their own watching). The binary is installed beside luna by `luna task dist`
+   (`lib/luna/tools/luals/bin/lua-language-server[.exe]`).
+7. **The sandboxes.** `@std.sandbox` is portable C (its allocator, count hook and value copies); only the monotonic clock was
+   POSIX (`QueryPerformanceCounter` on Windows), so it runs on all three systems. build.lua's sandbox is Lua: its path rules
+   (`permissions.lua`: roots `C:/` and `//share`, `\` normalised to `/`, case-insensitive matching only on Windows), `run:<name>`
+   (`name.exe` is `name`), PATH split on `;`, and the environment names (case-insensitive on Windows) are per system; the
+   permission model itself is unchanged.
+8. **The bridge.** The transport is per system: FIFOs on Linux and macOS (`mkfifo`), named pipes on Windows
+   (`\\.\pipe\luna-bridge-<hash of the host directory>-<name>`, made by `src/std/fs/win32pipe.c` and spelled the same way by the SDK,
+   which stays core Lua). A host is alive by pid **and start time**: `/proc/<pid>/stat` field 22 on Linux, `sysctl KERN_PROC_PID`
+   on macOS, `OpenProcess` + `GetProcessTimes` on Windows (`fs.native.process_start`). The runtime directory is
+   `$XDG_RUNTIME_DIR` or luna's cache (`%LOCALAPPDATA%\luna\cache` on Windows). Known limits on Windows: an unconnected server
+   pipe is polled on a short tick, pipes use the default DACL, and a plain-Lua SDK cannot learn its own pid.
