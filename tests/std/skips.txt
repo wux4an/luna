@@ -94,3 +94,14 @@ macos fs_test | errors carry their code > no permission is permission | the runn
 macos fs_test | directories > list: names sorted bytewise, without . and .. | APFS normalizes and folds names: differs on macOS
 macos fs_test | watch (inotify) > the backend | macOS polls (no inotify): the backend is poll
 macos template_test | render > linear time: 100 000 items | a timing test: the Intel runner is too slow for its ratio
+
+# macOS, the host port's first run (internals/specs/release-pipeline.md, phase 5b): tests that start luna or read /proc (a binary
+# test has no luna there: the same code runs on the real luna in quick-macos) and the behaviors macOS answers differently.
+macos net_test | addresses > bad text is invalid | inet_pton accepts a text that Linux's refuses on macOS (to look at)
+macos net_test | DNS > lookups that time out leave nothing behind | it counts /proc/self/fd
+macos net_test | DNS > without @std.async the same calls block | it starts luna
+macos net_test | TCP > without @std.async: a blocking client, and no SIGPIPE | it starts luna
+macos net_test | found by review > without @std.async, a signal handler runs while accept waits | it starts luna
+macos net_test | Unix > the abstract namespace | abstract Unix sockets are Linux's
+macos http_server_test | shutdown > a running request finishes; idle connections and listen end | a closed listener answers reset, not refused, on macOS
+macos http_workers_test | workers share the socket, come back when they die, reload, and stop | it starts luna

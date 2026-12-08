@@ -672,7 +672,8 @@ function compile.new(request, host)
     local flags = strings("build.executable", spec, "flags")
     check_flags("build.executable", flags, true)
     for _, flag in ipairs(flags) do job[#job + 1] = flag end
-    for _, flag in ipairs(runtime.LDFLAGS[request.mode]) do job[#job + 1] = flag end
+    local system = triple:find("%-apple%-darwin$") and "macos" or triple:find("windows") and "windows" or "linux"
+    for _, flag in ipairs(runtime.ldflags({ os = system }, request.mode)) do job[#job + 1] = flag end
     job[#job + 1] = "-o"
     job[#job + 1] = out
     if run_all({ job }) then
