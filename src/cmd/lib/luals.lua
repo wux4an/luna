@@ -477,7 +477,9 @@ end
 -- to the root first.
 local function doc_script_path(dir, script)
   local depth = select(2, dir:gsub("/[^/]+", ""))
-  return "/" .. ("../"):rep(depth) .. script:gsub("^/", "")
+  -- (Windows: the drive is the one of `dir`, and what climbs stops at its root)
+  local plain = script:gsub("^%a:", ""):gsub("^/", "")
+  return "/" .. ("../"):rep(depth) .. plain
 end
 
 ---The cache key of `luals.doc(dir, opts)`'s report (what it depends on:
