@@ -631,6 +631,10 @@ jobs:
           luna fmt --check; echo "fmt --check: exit $?"
           luna lint; echo "lint: exit $?"
           luna doc --format md | head -5; echo "doc: exit $?"
+          printf -- '--- A module.\nlocal m = {}\n--- Says hi.\n---@param name string\nfunction m.hi(name) return name end\nreturn m\n' > src/doc_probe.lua
+          LUNA_DEBUG_LUALS=1 luna doc src/doc_probe.lua 2>&1 | head -60; echo "doc file: exit $?"
+          body='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{}}}'
+          printf 'Content-Length: %s\r\n\r\n%s' "${#body}" "$body" | LUNA_DEBUG_LUALS=1 luna lsp 2>&1 | head -c 1500; echo "lsp: exit $?"
           luna test; echo "test: exit $?"
       # LuaLS compiled by luna for Windows: lint, fmt, lsp and doc work in a project (Lucero's one release condition)
       - name: lint, fmt and doc in a project

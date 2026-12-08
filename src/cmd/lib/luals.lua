@@ -283,6 +283,10 @@ end
 
 -- The last line with text in a process's output.
 local function last_line(result)
+  -- (LUNA_DEBUG_LUALS: everything the run printed, to see what a LuaLS that fails says)
+  if os.getenv("LUNA_DEBUG_LUALS") then
+    return "\n" .. ((result.stderr or "") .. "\n" .. (result.stdout or "")):sub(1, 6000)
+  end
   local last
   for line in ((result.stderr or "") .. "\n" .. (result.stdout or "")):gmatch("[^\n]+") do
     if line:find("%S") then last = line end
