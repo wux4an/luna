@@ -169,13 +169,18 @@ extern "C" int luna_cc(int argc, const char *const *argv) {
     const std::string config_arg = "--config=" + cfg.str().str();
     // The linker the link job names: this binary. Given here, after the config file's own line (which says
     // /proc/self/exe, a path macOS does not have), because the last --ld-path wins.
+#if defined(__APPLE__)
     const std::string ld_path_arg = "--ld-path=" + self;
+#endif
     llvm::SmallVector<const char *, 64> args = {
         self.c_str(),
         cxx ? "--driver-mode=g++" : "--driver-mode=gcc",
         "--no-default-config",
         config_arg.c_str(),
+#if defined(__APPLE__)
         ld_path_arg.c_str(),
+        "-Qunused-arguments", // (--ld-path is not used by a compile)
+#endif
         target_arg.c_str(),
     };
     args.append(user.begin(), user.end());

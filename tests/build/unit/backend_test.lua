@@ -10,8 +10,9 @@ local lock = backend.lock()
 
 test.describe("scripts/backend.lock", function()
   test("pins every package for every architecture by sha256", function()
-    for arch in pairs(backend.ARCHS) do
-      for _, name in ipairs(units.packages) do
+    for arch, info in pairs(backend.ARCHS) do
+      -- (macOS has no packages: its backend is compiled from the sources)
+      for _, name in ipairs(info.from_sources and {} or units.packages) do
         local entry = lock.apk[arch] and lock.apk[arch][name]
         test.ok(entry, arch .. " " .. name)
         test.ok(entry.sha256:match("^%x+$") and #entry.sha256 == 64, arch .. " " .. name .. " has a sha256")
