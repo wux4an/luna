@@ -335,7 +335,7 @@ local function lib_jobs(info, source, gen, work)
         end
       end
       local salt
-      if file == "Compression.cpp" then
+      if file == "Compression.cpp" or file == "CRC.cpp" then
         -- (zlib's and zstd's headers: the copies @std.compress links; the salt is what made the object before them)
         flags[#flags + 1] = "-Isrc/std/compress/deps/zlib"
         flags[#flags + 1] = "-Isrc/std/compress/deps/zstd"
@@ -380,7 +380,14 @@ function src.build(backend, luna, lock, arch, info, opts)
   local objects = {}
   if not opts.libs then
     local small_tblgen = backend.build_tblgen(luna, lock, source, backend.host_arch(), opts.jobs)
-    objects = backend.compile_backend(luna, lock, info, source, { base = base, llvm_include = source .. "/llvm/include" },
+    -- (LLD's ELF driver reads compressed sections with zlib and zstd too)
+    local with_compression = {}
+    for _, flag in ipairs(base) do with_compression[#with_compression + 1] = flag end
+    for _, flag in ipairs({ "-Isrc/std/compress/deps/zlib", "-Isrc/std/compress/deps/zstd" }) do
+      with_compression[#with_compression + 1] = flag
+    end
+    objects = backend.compile_backend(luna, lock, info, source,
+      { base = with_compression, llvm_include = source .. "/llvm/include" },
       small_tblgen, { jobs = opts.jobs, only = opts.only })
     if not objects then return dest end
   end
