@@ -3,6 +3,7 @@
 -- digests before the next run, so they cannot disagree. A digest is a
 -- hash of what the input is now, or "-" when it is missing.
 local fs = require("@std.fs")
+local permissions = require("luna.cmd.build.permissions")
 local internal = require("luna.internal")
 
 local inputs = {}
@@ -44,10 +45,11 @@ function inputs.digest(kind, key, root, env, grants)
     local names = fs.list(key)
     return names and hash(table.concat(names, "\n")) or "-"
   elseif kind == "glob" then
-    local prefix = root .. "/"
-    local paths = fs.glob(key:sub(1, 1) == "/" and key or prefix .. key, { ignore_errors = true })
+    local prefix = permissions.to_slash(root) .. "/"
+    local paths = fs.glob(permissions.is_absolute(key) and key or prefix .. key, { ignore_errors = true })
     if not paths then return "-" end
     for i, path in ipairs(paths) do
+      path = permissions.to_slash(path)
       paths[i] = path:sub(1, #prefix) == prefix and path:sub(#prefix + 1) or path
     end
     return hash(table.concat(paths, "\n"))

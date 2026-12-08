@@ -310,7 +310,8 @@ end
 --- The program is `"luna"` itself, one the script built (what `executable`
 --- returned), or a program of the host granted by `run:<name>` (the
 --- `--allow-run=<name>` flag, or `allow` in `Luna.toml`, or a prompt); it
---- is found on the `PATH` of the command that runs the build. It starts
+--- is found on the `PATH` of the command that runs the build (on Windows
+--- `name` also finds `name.exe`, and `run:<name>` grants both). It starts
 --- with an empty environment, and its output is returned, not printed.
 --- Files it reads that the script does not are `opts.inputs`.
 ---

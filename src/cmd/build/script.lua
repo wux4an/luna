@@ -6,6 +6,7 @@ local env = require("@std.env")
 local fs = require("@std.fs")
 local process = require("@std.process")
 local inputs = require("luna.cmd.build.inputs")
+local permissions = require("luna.cmd.build.permissions")
 local results = require("luna.cmd.build.results")
 local runtime = require("luna.cmd.build.runtime")
 local t = require("luna.cmd.lib.i18n")
@@ -76,11 +77,25 @@ local function visible_env(host_env, grants)
   local tty = require("@std.tty")
   local everything = grants.all or grants.env == true or grants.run == true
     or (not grants.no_prompt and tty.is_terminal(io.stdin) and tty.is_terminal(io.stderr))
-  if everything then return host_env end
-  local names = { PATH = true }
-  for _, name in ipairs(grants.env) do names[name] = true end
+  -- Windows names of variables are case-insensitive (`Path` is PATH): the script's PATH is always PATH, and a
+  -- granted name is kept as the script wrote it.
+  local windows = permissions.is_windows()
+  local function key(name)
+    return windows and name:upper() or name
+  end
+  local wanted = { PATH = "PATH" }
+  if not everything then
+    for _, name in ipairs(grants.env) do wanted[key(name)] = name end
+  end
   local seen = {}
-  for name in pairs(names) do seen[name] = host_env[name] end
+  for name, value in pairs(host_env) do
+    if key(name) == "PATH" then seen.PATH = value end
+    if everything then
+      seen[name] = value
+    elseif wanted[key(name)] then
+      seen[wanted[key(name)]] = value
+    end
+  end
   return seen
 end
 
@@ -169,21 +184,35 @@ end
 ---@param root string the project's root
 ---@return {path: string, recursive: boolean}[] paths
 function script.watched(run, root)
+  root = permissions.to_slash(root)
   local list = {}
   for _, input in ipairs(run.inputs or {}) do
     local kind, key = input[1], input[2]
     if kind == "file" or kind == "kind" or kind == "list" then
       list[#list + 1] = { path = key, recursive = false }
     elseif kind == "glob" then
+      -- (a key is written with `/`, and it is absolute when it has a root: `/`, or a drive on Windows)
+      local key_root, rest = permissions.split(key)
       local base = {}
-      for part in key:gmatch("[^/]+") do
+      for part in rest:gmatch("[^/]+") do
         if part:find("[%*%?%[{\\]") then break end
         base[#base + 1] = part
       end
-      local start = (key:sub(1, 1) == "/" and "/" or root .. "/") .. table.concat(base, "/")
+      local start
+      if permissions.is_absolute(key) then
+        start = key_root .. (rest:sub(1, 1) == "/" and "/" or "") .. table.concat(base, "/")
+      else
+        start = root .. "/" .. table.concat(base, "/")
+      end
       start = start:gsub("/$", "")
+      if start:match("^%a:$") then start = start .. "/" end
       -- A directory that is not there yet: the one above it sees it made.
-      while start ~= "" and not fs.exists(start) do start = start:match("^(.*)/[^/]*$") or "" end
+      while start ~= "" and not fs.exists(start) do
+        local up = start:match("^(.*)/[^/]*$") or ""
+        if up:match("^%a:$") then up = up .. "/" end
+        if up == start then break end
+        start = up
+      end
       list[#list + 1] = { path = start == "" and "/" or start, recursive = key:find("**", 1, true) ~= nil }
     end
   end
@@ -226,12 +255,23 @@ function script.current(run, context)
   return true
 end
 
+---The project with its root written with `/` separators (on Windows `\` is one too): the paths of the
+---script and its checks are built from it.
+---@param project table
+---@return table
+local function rooted(project)
+  local root = permissions.to_slash(project.root)
+  if root == project.root then return project end
+  return setmetatable({ root = root }, { __index = project })
+end
+
 ---Runs the project's build script for a target and a mode, when it has one,
 ---and ends the command with its error when it fails.
 ---@param project table the loaded Luna.toml
 ---@param options {target: {triple: string}, mode: string, flags?: table} `flags`: the permission flags of the command
 ---@return {results: string, out: string, modules: {name: string, file: string}[], files: string}? run nil without a script
 local function run_one(project, options)
+  project = rooted(project)
   local path, path_err, path_code = script.path(project)
   if path_err then ui.fail("build", path_err, path_code) end
   if not path then return nil end
@@ -304,12 +344,15 @@ local function run_one(project, options)
     end
     return run
   end
-  local saved, save_err = results.save(dir .. "/request.lua", request, "600")
+  -- (a file of 0600 is the Unix way; Windows has no such modes)
+  local mode = not permissions.is_windows() and "600" or nil
+  local saved, save_err = results.save(dir .. "/request.lua", request, mode)
   if not saved then ui.fail("build", save_err, "E0001") end
   fs.remove(request.results)
 
   local vars = {}
   for _, name in ipairs(PASSED) do vars[name] = os.getenv(name) end
+  for _, name in ipairs(permissions.system_names()) do vars[name] = os.getenv(name) end
   for name, value in pairs(visible_env(host_env, request.grants)) do vars[inputs.ENV_PREFIX .. name] = value end
   io.stdout:flush()
   io.stderr:flush()
@@ -355,6 +398,7 @@ end
 ---@param options {target: {triple: string}, mode: string, flags?: table, dependency?: string}
 ---@return {results: string, out: string, modules: {name: string, file: string}[], files: string}? run nil without any script
 function script.run(project, options)
+  project = rooted(project)
   if options.dependency then return run_one(project, options) end
   local own = run_one(project, options)
   return require("luna.cmd.deps.scripts").merge(project, own, options, run_one)

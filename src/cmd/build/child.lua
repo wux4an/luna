@@ -5,6 +5,7 @@
 -- does, the driver's own process is not the one that does it.
 local fs = require("@std.fs")
 local inputs = require("luna.cmd.build.inputs")
+local permissions = require("luna.cmd.build.permissions")
 local results = require("luna.cmd.build.results")
 local t = require("luna.cmd.lib.i18n")
 
@@ -24,12 +25,14 @@ function child.valid_module(name)
   return true
 end
 
----A file path a script may generate: relative, inside build.out's files.
+---A file path a script may generate: relative, inside build.out's files. On Windows `\` separates
+---components too, and `:` starts a drive or a stream: neither may appear.
 ---@param path any
 ---@return boolean ok
 ---@return string? problem
 function child.valid_path(path)
-  if type(path) ~= "string" or path == "" or path:sub(1, 1) == "/" or path:find("%c") then
+  if type(path) ~= "string" or path == "" or path:find("%c") or permissions.is_absolute(path)
+    or (permissions.is_windows() and path:find("[\\:]")) then
     return false, t("a file path is relative, as data/table.txt")
   end
   for part in (path .. "/"):gmatch("([^/]*)/") do

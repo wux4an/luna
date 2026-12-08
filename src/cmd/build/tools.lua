@@ -5,16 +5,38 @@
 -- host program granted by `run:<name>`; a download needs `net`.
 local fs = require("@std.fs")
 local process = require("@std.process")
+local permissions = require("luna.cmd.build.permissions")
 local specs = require("luna.cmd.build.spec")
 local t = require("luna.cmd.lib.i18n")
 local internal = require("luna.internal")
 
 local tools = {}
 
-local function inside(path, dir)
-  return path == dir or path:sub(1, #dir + 1) == (dir == "/" and "/" or dir .. "/")
+local inside = permissions.inside
+
+---The directories of a PATH value, in order: separated by `:`, or by `;` on Windows.
+---@param value string?
+---@param windows? boolean
+---@return string[]
+function tools.path_dirs(value, windows)
+  if windows == nil then windows = permissions.is_windows() end
+  local pattern = windows and "[^;]+" or "[^:]+"
+  local dirs = {}
+  for dir in (value or ""):gmatch(pattern) do dirs[#dirs + 1] = dir end
+  return dirs
 end
 
+---The file names a program of PATH may have: its name, and `name.exe` on Windows (unless it has one).
+---@param name string
+---@param windows? boolean
+---@return string[]
+function tools.exe_names(name, windows)
+  if windows == nil then windows = permissions.is_windows() end
+  if not windows or name:lower():match("%.exe$") then return { name } end
+  return { name, name .. ".exe" }
+end
+
+---Creates the tools of a request: `run`, `fetch` and `install` (see the file's head).
 ---@param request table the request of the run
 ---@param host table the collector (child.lua) with `where`, `record`, `permissions`, `input`
 ---@param compile table the C part (`built`)
@@ -39,10 +61,17 @@ function tools.new(request, host, compile)
     return copy
   end
 
+  local root = permissions.to_slash(request.root)
+
   -- A program of the host's PATH (the request's copy of it).
   local function on_path(name)
-    for dir in (request.env.PATH or ""):gmatch("[^:]+") do
-      if dir:sub(1, 1) == "/" and fs.is_file(dir .. "/" .. name) then return dir .. "/" .. name end
+    for _, dir in ipairs(tools.path_dirs(request.env.PATH)) do
+      dir = permissions.to_slash(dir)
+      if permissions.is_absolute(dir) then
+        for _, file in ipairs(tools.exe_names(name)) do
+          if fs.is_file(dir .. "/" .. file) then return dir .. "/" .. file end
+        end
+      end
     end
   end
 
@@ -62,15 +91,16 @@ function tools.new(request, host, compile)
       if not opts then wrong(t("build.run takes its options as a table")) end
     end
     local exe, vars = nil, { LUNA_LANG = os.getenv("LUNA_LANG") }
+    for _, name in ipairs(permissions.system_names()) do vars[name] = os.getenv(name) end
     -- Any program runs with the user's rights, outside the sandbox (a
     -- luna that runs a script, a compiler that writes where it is told):
     -- luna and the ones the script built are permissions like any other.
     if program == "luna" or compile.built(program) then
-      local name = program == "luna" and "luna" or program:match("[^/]*$")
+      local name = program == "luna" and "luna" or permissions.program_name(permissions.base(program))
       local allowed, message = host.permissions.check("run", name, "build.run()")
       if not allowed then return nil, message, "permission" end
       exe = program == "luna" and internal.self_exe() or program
-    elseif not program:find("/", 1, true) then
+    elseif permissions.bare(program) then
       local allowed, message = host.permissions.check("run", program, "build.run()")
       if not allowed then return nil, message, "permission" end
       exe = on_path(program)
@@ -86,12 +116,12 @@ function tools.new(request, host, compile)
       wrong(t("{call}: {field} is a list of strings", { call = "build.run", field = "args" }))
     end
     for _, path in ipairs(opts.inputs or {}) do host.input(path) end
-    local cwd = request.root
+    local cwd = root
     if opts.cwd ~= nil then
       if type(opts.cwd) ~= "string" then wrong(t("build.run: cwd is a directory of the project or build.out")) end
-      cwd = opts.cwd:sub(1, 1) == "/" and opts.cwd or request.root .. "/" .. opts.cwd
+      cwd = permissions.is_absolute(opts.cwd) and permissions.to_slash(opts.cwd) or root .. "/" .. opts.cwd
       local real = host.canonical(cwd)
-      if not (inside(real, host.canonical(request.root)) or inside(real, host.canonical(work))) then
+      if not (inside(real, host.canonical(root)) or inside(real, host.canonical(work))) then
         wrong(t("build.run: cwd is a directory of the project or build.out"))
       end
       cwd = real
@@ -203,6 +233,7 @@ function tools.new(request, host, compile)
     if not ok then wrong(problem) end
     local shown = require("luna.cmd.build.permissions").show
     local real = type(path) == "string" and fs.realpath(path)
+    real = real and permissions.to_slash(real)
     if real and (compile.built(path) or (inside(real, host.canonical(work)) and fs.is_file(real))) then
       host.installs[#host.installs + 1] = { source = real, dest = dest }
       return
@@ -210,7 +241,7 @@ function tools.new(request, host, compile)
     -- A file of the project: a read like any other (the sandbox's rules,
     -- links resolved), and an input of the script.
     if type(path) == "string" and require("luna.cmd.build.child").valid_path(path) then
-      local absolute = request.root .. "/" .. path
+      local absolute = root .. "/" .. path
       local canonical = host.canonical(absolute)
       local allowed, message = host.read_check(canonical, "build.install()", absolute)
       if not allowed then coded("E1102", message) end

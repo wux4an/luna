@@ -278,8 +278,10 @@ do
     name = "lua-language-server",
     objects = objects,
     -- (Windows: the system libraries bee.lua calls into)
-    flags = windows and { "-static", "-lole32", "-loleaut32", "-luser32", "-lversion", "-lws2_32", "-lshell32",
-      "-ladvapi32", "-lntdll", "-ldbghelp", "-lbcrypt", "-lpsapi" } or { "-static", "-pthread" },
+    libraries = windows and
+      { "ole32", "oleaut32", "user32", "version", "ws2_32", "shell32", "advapi32", "ntdll", "dbghelp",
+        "bcrypt", "psapi" } or nil,
+    flags = windows and { "-static" } or { "-static", "-pthread" },
   })
 
   -- (another target's binary also goes alone, where `luna task luals` and the cross tests look for it)

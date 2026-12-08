@@ -15,14 +15,6 @@
  *               ||--|| *
  */
 
-#ifdef _WIN32
-/* Not ported to Windows yet (internals/specs/release-pipeline.md, phase 5b): the module raises when it is opened;
- * `luna build` refuses it for Windows programs with E0413. */
-#include "lauxlib.h"
-int luaopen_std_sandbox_native(lua_State *L) {
-    return luaL_error(L, "@std.sandbox is not available on Windows yet (E0413)");
-}
-#else
 #include "std/errors.h"
 #include "std/int64.h"
 #include "std/std.h"
@@ -37,6 +29,12 @@ int luaopen_std_sandbox_native(lua_State *L) {
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+
+#ifdef _WIN32
+/* The monotonic clock is QueryPerformanceCounter (mingw's clock_gettime comes from winpthreads, not msvcrt). */
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 
 /* The core of @std.sandbox (internals/specs/std-sandbox.md): a box is a Lua
  * state made by luna's runtime as a thread's is (registry["luna.new_state"]),
@@ -100,9 +98,16 @@ typedef struct {
 } Function;
 
 static double monotonic(void) {
+#ifdef _WIN32
+    LARGE_INTEGER count, frequency;
+    QueryPerformanceFrequency(&frequency);
+    QueryPerformanceCounter(&count);
+    return (double)count.QuadPart / (double)frequency.QuadPart;
+#else
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
+#endif
 }
 
 /* --- The allocator ------------------------------------------------------------- */
@@ -135,9 +140,9 @@ static void *box_alloc(void *ud, void *ptr, size_t osize, size_t nsize) {
 typedef struct {
     Box *box;
     int box_index; /* where the program's state holds the Box userdata, to keep it alive from a Function */
-} CopyContext;
+} CopyScope;
 
-static __thread CopyContext *copy_context;
+static __thread CopyScope *copy_context;
 
 static const char *sandbox_other(lua_State *from, int index, lua_State *to);
 #define LUNA_COPY_OTHER sandbox_other
@@ -170,7 +175,7 @@ static int is_function_object(lua_State *L, int index) {
  * of the box going out becomes a Function object, a Function object going
  * back into its box becomes the function again, and an int64 is an int64. */
 static const char *sandbox_other(lua_State *from, int index, lua_State *to) {
-    CopyContext *c = copy_context;
+    CopyScope *c = copy_context;
     int type = lua_type(from, index);
     if (c && type == LUA_TFUNCTION && from == c->box->L) {
         lua_getfield(from, LUA_REGISTRYINDEX, FUNCTIONS);
@@ -336,7 +341,7 @@ static int do_call(lua_State *L) {
     Call *c = (Call *)lua_touserdata(L, 1);
     Box *b = c->box;
     lua_State *P = c->P;
-    CopyContext ctx = {b, c->box_index};
+    CopyScope ctx = {b, c->box_index};
     lua_settop(L, 0);
     lua_getfield(L, LUA_REGISTRYINDEX, HANDLER);
     lua_getfield(L, LUA_REGISTRYINDEX, DISPATCH);
@@ -676,7 +681,7 @@ static int c_new(lua_State *P) {
     lua_pop(P, 1);
 
     Start start = {P, b, bytecode, size, 3};
-    CopyContext ctx = {b, box_index};
+    CopyScope ctx = {b, box_index};
     copy_context = &ctx;
     int status = lua_cpcall(b->L, prepare, &start);
     copy_context = NULL;
@@ -727,4 +732,3 @@ int luaopen_std_sandbox_native(lua_State *L) {
     lua_setfield(L, -2, "new");
     return 1;
 }
-#endif /* _WIN32 */

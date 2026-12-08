@@ -70,13 +70,7 @@ end
 local Refusal = {}
 Refusal.__tostring = function(self) return self.text end
 
----Whether a path is inside a directory (or is it).
----@param path string
----@param dir string
----@return boolean
-local function inside(path, dir)
-  return path == dir or path:sub(1, #dir + 1) == (dir == "/" and "/" or dir .. "/")
-end
+local inside = permissions.inside
 
 ---The world of one build script's run.
 ---@param request table the driver's request (root, script, out, env…)
@@ -85,7 +79,9 @@ end
 ---@return {environment: fun(is_script: boolean): table}
 function sandbox.new(request, host, build)
   local self = {}
-  local script_dir = (request.root .. "/" .. request.script):match("^(.*)/[^/]*$")
+  -- The project's root and the paths of the host with `/` separators (on Windows `\` is one too).
+  local base = permissions.to_slash(request.root)
+  local script_dir = (base .. "/" .. request.script):match("^(.*)/[^/]*$")
   local loaded = {}
 
   -- A refusal: an error object that says where the script was.
@@ -103,18 +99,18 @@ function sandbox.new(request, host, build)
   -- the script gets copies of the pure @std modules (below), never the
   -- tables luna's code (@std.fs, @std.archive, @std.http…) calls, and the
   -- paths are normalised here, not by @std.path.
-  local cwd = assert(fs.absolute("."))
-  local realpath = fs.realpath
+  local cwd = permissions.to_slash(assert(fs.absolute(".")))
+  local function realpath(path)
+    local real = fs.realpath(path)
+    return real and permissions.to_slash(real) or nil
+  end
 
   -- A path as a message names it: absolute, without . and .. (written out
   -- by hand; where a link leads is not shown, and it is not used to open
   -- anything: `canonical` is).
   local function absolute(path)
-    local parts = {}
-    for part in (path:sub(1, 1) == "/" and path or cwd .. "/" .. path):gmatch("[^/]+") do
-      if part == ".." then parts[#parts] = nil elseif part ~= "." then parts[#parts + 1] = part end
-    end
-    return "/" .. table.concat(parts, "/")
+    path = permissions.to_slash(path)
+    return permissions.normalize(permissions.is_absolute(path) and path or cwd .. "/" .. path)
   end
 
   -- A path the script gives: a string, and one the C functions read whole
@@ -132,13 +128,24 @@ function sandbox.new(request, host, build)
   -- that exists is resolved by the system (`realpath`), and what follows
   -- it, which does not exist (no link can be in it), is joined
   -- lexically: a `..` there pops the name before it.
+  -- The directory above `real` (a root is its own parent: `/`, `C:/`).
+  local function parent(real)
+    if real == "/" or real:match("^%a:/?$") then return real end
+    local up = real:match("^(.*)/[^/]*$")
+    if up == "" then return "/" end
+    if up:match("^%a:$") then return up .. "/" end
+    return up
+  end
+
   local function canonical(path)
+    path = permissions.to_slash(path)
+    local root, rest = permissions.split(permissions.is_absolute(path) and path or cwd .. "/" .. path)
     local parts = {}
-    for part in (path:sub(1, 1) == "/" and path or cwd .. "/" .. path):gmatch("[^/]+") do
+    for part in rest:gmatch("[^/]+") do
       if part ~= "." then parts[#parts + 1] = part end
     end
     for count = #parts, 0, -1 do
-      local real = realpath("/" .. table.concat(parts, "/", 1, count))
+      local real = realpath(root .. "/" .. table.concat(parts, "/", 1, count))
       if real then
         local tail = {}
         for index = count + 1, #parts do
@@ -147,15 +154,14 @@ function sandbox.new(request, host, build)
           elseif #tail > 0 then
             tail[#tail] = nil
           else
-            real = real:match("^(.*)/[^/]*$")
-            if real == "" then real = "/" end
+            real = parent(real)
           end
         end
         if #tail == 0 then return real end
-        return (real == "/" and "" or real) .. "/" .. table.concat(tail, "/")
+        return ((real:gsub("/$", ""))) .. "/" .. table.concat(tail, "/")
       end
     end
-    return "/" .. table.concat(parts, "/")
+    return root .. "/" .. table.concat(parts, "/")
   end
 
   -- What a path is called in an input of the script: as the script wrote it,
@@ -163,20 +169,22 @@ function sandbox.new(request, host, build)
   -- and says the same as the file, but a name that does not hold links is
   -- steadier).
   local function key_of(path)
+    path = permissions.to_slash(path)
     if ("/" .. path .. "/"):find("/%.%./") then return canonical(path) end
     return absolute(path)
   end
 
-  local root = realpath(request.root) or request.root
+  local root = realpath(base) or base
   -- build.out: the work directory of the run (modules and files are the
   -- driver's, made through build.module and build.file).
-  local out = realpath(request.out .. "/work") or request.out .. "/work"
+  local out = realpath(request.out .. "/work") or permissions.to_slash(request.out .. "/work")
   -- What the script reads without asking: the project, build.out, and the
   -- files of luna's installation that a compiler reads (its headers and the
   -- runtime's, never the rest of the prefix: it may be a checkout, or a home).
   local readable = { root, out }
+  local prefix = request.prefix and permissions.to_slash(request.prefix)
   for _, dir in ipairs({ "/lib/luna", "/lib/clang" }) do
-    if request.prefix then readable[#readable + 1] = realpath(request.prefix .. dir) or request.prefix .. dir end
+    if prefix then readable[#readable + 1] = realpath(prefix .. dir) or prefix .. dir end
   end
   -- The fetch cache is shared by every project: the script reads the entries
   -- it fetched (by hash), not the others' (host.fetched, tools.fetch).
@@ -186,7 +194,7 @@ function sandbox.new(request, host, build)
     for _, dir in ipairs(readable) do
       if inside(path, dir) then return true end
     end
-    if path:sub(1, #fetched + 1) == fetched .. "/" then
+    if inside(path, fetched) then
       local hash = path:sub(#fetched + 2):match("^(%x+)")
       return hash ~= nil and host.fetched[hash] == true and inside(path, fetched .. "/" .. hash)
     end
@@ -195,7 +203,7 @@ function sandbox.new(request, host, build)
 
   -- Only strictly under build.out.
   local function can_write(path)
-    return path ~= out and inside(path, out)
+    return not permissions.same(path, out) and inside(path, out)
   end
 
   -- Inside the project and luna's files, or granted (and asked for).
@@ -241,13 +249,15 @@ function sandbox.new(request, host, build)
   end
   wrapped_fs.glob = function(pattern, ...)
     check_path(pattern, "fs.glob")
+    pattern = permissions.to_slash(pattern)
     -- Where it starts looking: the pattern up to its first wildcard.
-    local base = {}
-    for part in pattern:gmatch("[^/]+") do
+    local pattern_root, rest = permissions.split(pattern)
+    local parts = {}
+    for part in rest:gmatch("[^/]+") do
       if part:find("[%*%?%[{\\]") then break end
-      base[#base + 1] = part
+      parts[#parts + 1] = part
     end
-    local start = (pattern:sub(1, 1) == "/" and "/" or "") .. table.concat(base, "/")
+    local start = pattern_root .. (rest:sub(1, 1) == "/" and "/" or "") .. table.concat(parts, "/")
     local real = canonical(start == "" and "." or start)
     local allowed, message = read_check(real, "fs.glob()", absolute(start == "" and "." or start))
     if not allowed then return nil, message, "permission" end
@@ -405,7 +415,7 @@ function sandbox.new(request, host, build)
 
   -- The root-relative chunkname of a file of the project.
   local function chunkname(file)
-    return "@" .. (file:sub(1, #request.root + 1) == request.root .. "/" and file:sub(#request.root + 2) or file)
+    return "@" .. (file:sub(1, #base + 1) == base .. "/" and file:sub(#base + 2) or file)
   end
 
   local make_require

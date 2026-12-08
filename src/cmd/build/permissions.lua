@@ -2,8 +2,146 @@
 -- Deno's model): `net`, `run:<name>`, `env:<NAME>` and `read:<absolute path>`.
 local fs = require("@std.fs")
 local t = require("luna.cmd.lib.i18n")
+local internal = require("luna.internal")
 
 local permissions = {}
+
+-- Paths and names on this host (internals/specs/build-script.md): Windows
+-- has drives (`C:/x`) and shares (`//server/share`) that start an absolute
+-- path, `\` separates components as `/` does, and names are
+-- case-insensitive. Each helper takes `windows` (default: this host) so both
+-- kinds of host can be tested from either.
+
+---Whether luna runs on Windows.
+---@return boolean
+function permissions.is_windows()
+  return internal.host_triple():find("windows", 1, true) ~= nil
+end
+
+local function windows_of(windows)
+  if windows == nil then return permissions.is_windows() end
+  return windows
+end
+
+---The path with `/` separators (on Windows `\` is one too).
+---@param path string
+---@param windows? boolean
+---@return string
+function permissions.to_slash(path, windows)
+  if windows_of(windows) then return (path:gsub("\\", "/")) end
+  return path
+end
+
+---Whether a path is absolute: `/…`, and on Windows `C:/…` or `\…`.
+---@param path string
+---@param windows? boolean
+---@return boolean
+function permissions.is_absolute(path, windows)
+  path = permissions.to_slash(path, windows)
+  if path:sub(1, 1) == "/" then return true end
+  return windows_of(windows) and path:match("^%a:/") ~= nil
+end
+
+---Splits a path into its root (`""`, a drive such as `C:`, or a share such as `//server/share`) and the
+---rest, which starts with `/` when the path is absolute.
+---@param path string
+---@param windows? boolean
+---@return string root
+---@return string rest
+function permissions.split(path, windows)
+  path = permissions.to_slash(path, windows)
+  if not windows_of(windows) then return "", path end
+  local drive = path:match("^(%a:)")
+  if drive then return drive, path:sub(3) end
+  local server, share = path:match("^//([^/]+)/([^/]+)")
+  if server then
+    local root = "//" .. server .. "/" .. share
+    return root, path:sub(#root + 1)
+  end
+  return "", path
+end
+
+---An absolute path with its `.` and `..` resolved (lexically: a link is not followed).
+---@param path string an absolute path
+---@param windows? boolean
+---@return string
+function permissions.normalize(path, windows)
+  local root, rest = permissions.split(path, windows)
+  local parts = {}
+  for part in rest:gmatch("[^/]+") do
+    if part == ".." then
+      parts[#parts] = nil
+    elseif part ~= "." then
+      parts[#parts + 1] = part
+    end
+  end
+  return root .. "/" .. table.concat(parts, "/")
+end
+
+---A path as a permission compares it: lower case on Windows, unchanged elsewhere.
+---@param path string
+---@param windows? boolean
+---@return string
+function permissions.folded(path, windows)
+  if windows_of(windows) then return path:lower() end
+  return path
+end
+
+---Whether two paths (or names) are the same.
+---@param a string
+---@param b string
+---@param windows? boolean
+---@return boolean
+function permissions.same(a, b, windows)
+  return permissions.folded(a, windows) == permissions.folded(b, windows)
+end
+
+---Whether a path is inside a directory (or is it).
+---@param path string
+---@param dir string
+---@param windows? boolean
+---@return boolean
+function permissions.inside(path, dir, windows)
+  path = permissions.folded(permissions.to_slash(path, windows), windows)
+  dir = permissions.folded(permissions.to_slash(dir, windows), windows)
+  local prefix = dir:sub(-1) == "/" and dir or dir .. "/"
+  return path == dir or path:sub(1, #prefix) == prefix
+end
+
+---The last component of a path.
+---@param path string
+---@param windows? boolean
+---@return string
+function permissions.base(path, windows)
+  return permissions.to_slash(path, windows):match("[^/]*$")
+end
+
+---A program's name without the `.exe` of Windows (`tool.exe` and `tool` are one program there).
+---@param name string
+---@param windows? boolean
+---@return string
+function permissions.program_name(name, windows)
+  if not windows_of(windows) then return name end
+  return (name:gsub("%.[eE][xX][eE]$", ""))
+end
+
+---Whether a program is a bare name (looked up on `PATH`), not a path.
+---@param name string
+---@param windows? boolean
+---@return boolean
+function permissions.bare(name, windows)
+  if name:find("/", 1, true) then return false end
+  if windows_of(windows) then return not name:find("[\\:]") end
+  return true
+end
+
+---The names of the variables Windows programs need to run (and that a child keeps); none elsewhere.
+---@param windows? boolean
+---@return string[]
+function permissions.system_names(windows)
+  if not windows_of(windows) then return {} end
+  return { "SYSTEMROOT", "TEMP", "TMP" }
+end
 
 -- Valid UTF-8 that a terminal obeys as it would a control: C1 controls
 -- (U+0080-U+009F), the marks that reorder text (U+061C, U+200E, U+200F,
@@ -93,13 +231,16 @@ function permissions.parse(text)
     if value then return nil, t("net takes no value") end
     return { kind = "net" }
   elseif kind == "run" then
-    if not value or value == "" or value:find("[/%z]") then return nil, t("run needs a program name, as run:docker") end
+    local separators = permissions.is_windows() and "[/\\%z]" or "[/%z]"
+    if not value or value == "" or value:find(separators) then
+      return nil, t("run needs a program name, as run:docker")
+    end
     return { kind = "run", value = value }
   elseif kind == "env" then
     if not value or not value:match("^[%w_]+$") then return nil, t("env needs a variable name, as env:HOME") end
     return { kind = "env", value = value }
   elseif kind == "read" then
-    if not value or value:sub(1, 1) ~= "/" or value:find("%z") then
+    if not value or not permissions.is_absolute(value) or value:find("%z") then
       return nil, t("read needs an absolute path, as read:/opt/sdk")
     end
     return { kind = "read", value = value }
@@ -193,15 +334,25 @@ function permissions.grants(allow, flags)
       if list == true then
         grants[kind] = true
       elseif kind == "read" then
-        for i, path in ipairs(list) do list[i] = fs.absolute(path) or path end
+        for i, path in ipairs(list) do list[i] = permissions.absolute(path) end
       end
     end
   end
   -- A path is checked once its links are resolved, so a grant is too.
   if type(grants.read) == "table" then
-    for i, path in ipairs(grants.read) do grants.read[i] = fs.realpath(path) or path end
+    for i, path in ipairs(grants.read) do grants.read[i] = permissions.to_slash(fs.realpath(path) or path) end
   end
   return grants
+end
+
+---An absolute path, from the current directory when it is relative, with `.` and `..` resolved.
+---@param path string
+---@return string
+function permissions.absolute(path)
+  if permissions.is_absolute(path) then return permissions.normalize(path) end
+  local cwd = fs.absolute(".")
+  if not cwd then return path end
+  return permissions.normalize(cwd .. "/" .. path)
 end
 
 ---Whether the grants allow an access.
@@ -215,8 +366,15 @@ function permissions.granted(grants, kind, value)
   local list = grants[kind]
   if list == true then return true end
   for _, item in ipairs(list or {}) do
-    if item == value then return true end
-    if kind == "read" and value and value:sub(1, #item + 1) == (item == "/" and "/" or item .. "/") then return true end
+    if value == nil then
+      -- (nothing to compare)
+    elseif kind == "read" then
+      if permissions.inside(value, item) then return true end
+    elseif kind == "run" then
+      if permissions.same(permissions.program_name(item), permissions.program_name(value)) then return true end
+    elseif permissions.same(item, value) then
+      return true
+    end
   end
   return false
 end

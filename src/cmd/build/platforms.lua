@@ -7,12 +7,9 @@ local platforms = {}
 ---Per system, the native modules a program for it cannot use yet, with the reason.
 ---@type table<string, table<string, string>>
 platforms.UNSUPPORTED = {
-  macos = {
-    sandbox = "build.lua's sandbox is not ported (luna's host port, phase 5b)",
-  },
+  macos = {},
   windows = {
     net = "sockets are the host port's next step: Winsock is not wired into @std.net yet (phase 5b)",
-    sandbox = "build.lua's sandbox is not ported (luna's host port, phase 5b)",
   },
 }
 
