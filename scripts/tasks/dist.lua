@@ -33,6 +33,10 @@ end
 arch = key
 out = out or ("dist/" .. arch)
 
+if info.os == "macos" then
+  -- (its bundle with libc++, which the backend is compiled against and luna links)
+  require("scripts.lib.sysroot").build(info.triple, { jobs = jobs })
+end
 backend.build({ arch = arch, jobs = jobs })
 assert(fs.remove(out, { recursive = true }))
 run.must({ run.luna(), "build", "-t", info.target, "-o", out })

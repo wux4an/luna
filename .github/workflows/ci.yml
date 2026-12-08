@@ -345,6 +345,114 @@ jobs:
           compression-level: 0
           retention-days: 14
 
+  # luna for macOS, cross-compiled: LLVM and Clang for darwin are compiled from the pinned sources
+  # (internals/specs/release-pipeline.md, phase 5b). The objects are cached and saved even when the job
+  # fails or runs out of time, so the next run goes on where this one stopped.
+  dist-macos:
+    needs: build
+    name: luna for ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: aarch64-macos, triple: aarch64-apple-darwin, target: macos/arm64 }
+          - { arch: x86_64-macos, triple: x86_64-apple-darwin, target: macos/amd64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "{luna-linux-amd64,workspace}"
+          merge-multiple: true
+      - name: Unpack
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends zstd
+          tar --zstd -xf luna-linux-amd64.tar.zst
+          tar --zstd -xf workspace.tar.zst
+      - name: Restore the objects
+        id: objects
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            build/backend/${{ matrix.triple }}
+            build/backend/tools
+            build/backend/src
+          key: backend-macos-${{ matrix.triple }}-${{ hashFiles('scripts/backend.lock', 'scripts/lib/backend_src.lua', 'scripts/lib/backend_src_units.lua', 'scripts/lib/libcxx.lua', 'src/backend/**') }}-${{ github.run_id }}
+          restore-keys: |
+            backend-macos-${{ matrix.triple }}-${{ hashFiles('scripts/backend.lock', 'scripts/lib/backend_src.lua', 'scripts/lib/backend_src_units.lua', 'scripts/lib/libcxx.lua', 'src/backend/**') }}-
+      - name: Cross-compile luna
+        run: |
+          start=$(date +%s)
+          ./luna task dist -- ${{ matrix.target }} --out dist/${{ matrix.arch }} --jobs 4
+          echo "dist took $(( $(date +%s) - start )) s" >> "$GITHUB_STEP_SUMMARY"
+      - name: Save the objects
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            build/backend/${{ matrix.triple }}
+            build/backend/tools
+            build/backend/src
+          key: backend-macos-${{ matrix.triple }}-${{ hashFiles('scripts/backend.lock', 'scripts/lib/backend_src.lua', 'scripts/lib/backend_src_units.lua', 'scripts/lib/libcxx.lua', 'src/backend/**') }}-${{ github.run_id }}
+      - name: Pack
+        run: |
+          file dist/${{ matrix.arch }}/luna || true
+          tar -C dist/${{ matrix.arch }} -czf luna-macos-${{ matrix.target == 'macos/arm64' && 'arm64' || 'amd64' }}.tar.gz .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: luna-macos-${{ matrix.target == 'macos/arm64' && 'arm64' || 'amd64' }}
+          path: luna-macos-*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  # luna running on macOS, on the runners of both architectures.
+  quick-macos:
+    needs: dist-macos
+    name: luna on ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-latest, tag: arm64 }
+          - { runner: macos-15-intel, tag: amd64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: luna-macos-${{ matrix.tag }}
+      - name: Unpack
+        run: |
+          mkdir -p "$RUNNER_TEMP/luna"
+          tar -xzf luna-macos-${{ matrix.tag }}.tar.gz -C "$RUNNER_TEMP/luna"
+          echo "$RUNNER_TEMP/luna" >> "$GITHUB_PATH"
+      - name: luna runs
+        run: |
+          luna version
+          printf 'print("hello from lua", #arg)\n' > "$RUNNER_TEMP/hello.lua"
+          luna run "$RUNNER_TEMP/hello.lua"
+      - name: luna builds for macOS and for Linux
+        run: |
+          cd "$RUNNER_TEMP"
+          luna build hello.lua -o hello-native
+          ./hello-native
+          luna build hello.lua -t linux/amd64 -o hello-linux
+          file hello-linux
+      - name: luna compiles C and C++
+        run: |
+          cd "$RUNNER_TEMP"
+          printf '#include <stdio.h>\nint main(void){puts("c");return 0;}\n' > a.c
+          printf '#include <iostream>\nint main(){std::cout<<"c++\\n";}\n' > b.cpp
+          luna cc a.c -o a && ./a
+          luna c++ b.cpp -o b && ./b
+      - name: Tests (those that need Linux are skipped by name in the driver)
+        continue-on-error: true
+        run: luna run tests/run.lua run test tools
+
   # The quick suites with the arm64 luna, natively.
   quick-arm64:
     needs: [build, dist]
