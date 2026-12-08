@@ -119,7 +119,7 @@ static int poller_gc(lua_State *L) {
     if (p->fd >= 0)
         close(p->fd);
     p->fd = -1;
-#if !defined(__linux__)
+#if !defined(__linux__) && !defined(_WIN32)
     free(p->registered);
     p->registered = NULL;
     p->capacity = 0;

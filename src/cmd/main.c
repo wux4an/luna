@@ -27,6 +27,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#ifdef _WIN32
+#include "std/winposix.h" /* realpath */
+#endif
 
 /* read(fd, n): one read(2) of at most n bytes (luna lsp reads stdin
  * after async.readable, which stdio's buffer would fool): the bytes, ""

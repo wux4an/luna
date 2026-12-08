@@ -27,6 +27,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#ifdef _WIN32
+#include "std/winposix.h" /* realpath */
+#endif
 
 /* @std and the internal `luna.*` modules (so the pipelines can be tested
  * with Lua scripts). */

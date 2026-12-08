@@ -48,6 +48,35 @@ static size_t luna_root_length(const char *path) {
         return path[2] == '/' || path[2] == '\\' ? 3 : 2;
     return 1;
 }
+
+/* Windows: an application manifest saying the process's code page is UTF-8 (Windows 10 1903 and later), so every narrow
+ * API (fopen, CreateFileA, getenv, argv, the C runtime's file functions) takes and gives UTF-8, which is what Lua strings
+ * hold. It is a resource: RT_MANIFEST (24), id 1, language 0, written by hand as a `.rsrc$01` section (LLD merges and
+ * places it; a program has no resource compiler). */
+__asm__(
+    ".section .rsrc$01,\"dr\"\n"
+    ".balign 4\n"
+    "luna_rsrc_root:\n"
+    ".long 0, 0, 0\n.short 0, 1\n"                         /* type directory: one id entry */
+    ".long 24, 0x80000000 + (luna_rsrc_name - luna_rsrc_root)\n"
+    "luna_rsrc_name:\n"
+    ".long 0, 0, 0\n.short 0, 1\n"
+    ".long 1, 0x80000000 + (luna_rsrc_lang - luna_rsrc_root)\n"
+    "luna_rsrc_lang:\n"
+    ".long 0, 0, 0\n.short 0, 1\n"
+    ".long 0, luna_rsrc_entry - luna_rsrc_root\n"
+    "luna_rsrc_entry:\n"
+    ".rva luna_rsrc_data\n.long luna_rsrc_end - luna_rsrc_data\n.long 0, 0\n"
+    "luna_rsrc_data:\n"
+    ".ascii \"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-8\\\" standalone=\\\"yes\\\"?>\"\n"
+    ".ascii \"<assembly xmlns=\\\"urn:schemas-microsoft-com:asm.v1\\\" manifestVersion=\\\"1.0\\\">\"\n"
+    ".ascii \"<application><windowsSettings>\"\n"
+    ".ascii \"<activeCodePage xmlns=\\\"http://schemas.microsoft.com/SMI/2019/WindowsSettings\\\">UTF-8</activeCodePage>\"\n"
+    ".ascii \"<longPathAware xmlns=\\\"http://schemas.microsoft.com/SMI/2016/WindowsSettings\\\">true</longPathAware>\"\n"
+    ".ascii \"</windowsSettings></application></assembly>\"\n"
+    "luna_rsrc_end:\n"
+    ".balign 4\n"
+    ".text\n");
 #else
 static int luna_is_absolute(const char *path) { return path[0] == '/'; }
 static size_t luna_root_length(const char *path) {

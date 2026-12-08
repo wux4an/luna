@@ -71,6 +71,14 @@ function runtime.cache_dir(getenv)
     return (fs.absolute(xdg) or xdg) .. "/luna"
   end
   local home = getenv("HOME")
+  if home and home ~= "" and not (getenv("LOCALAPPDATA") and getenv("LOCALAPPDATA") ~= "") then
+    return home .. "/.cache/luna"
+  end
+  -- Windows: %LOCALAPPDATA%\luna\cache
+  local local_app = getenv("LOCALAPPDATA")
+  if local_app and local_app ~= "" then
+    return (local_app:gsub("\\", "/")) .. "/luna/cache"
+  end
   if home and home ~= "" then
     return home .. "/.cache/luna"
   end

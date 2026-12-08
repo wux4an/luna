@@ -20,6 +20,8 @@ local bundle = "lib/luna/host/" .. triple
 local cross = triple ~= host
 local macos = triple:find("%-apple%-darwin$") ~= nil
 local windows = triple:find("%-windows%-gnu$") ~= nil
+-- (Windows has no POSIX layer for Lua's libraries: the programs luna builds for it are compiled the same way)
+local lua_defines = windows and {} or { "LUA_USE_POSIX" }
 
 -- What the shared description needs of the tree.
 local api = { read = fs.read, is_file = fs.is_file, is_dir = fs.is_dir, glob = fs.glob }
@@ -100,7 +102,7 @@ if have_backend then
   for _, file in ipairs(fs.glob("src/std/*.c")) do frontend[#frontend + 1] = file end
   for _, file in ipairs(fs.glob("src/runtime/*.c")) do frontend[#frontend + 1] = file end
   cc(filter(frontend, function(file) return file ~= "src/cmd/main.c" end),
-    { includes = with_base(), defines = { "LUA_USE_POSIX" } })
+    { includes = with_base(), defines = lua_defines })
 
   -- what this build knows about itself: only main.c includes it (internals/specs/build-info.md)
   -- (a worktree's git directory is outside the project: reading it asks for the permission, and a refusal
@@ -112,13 +114,13 @@ if have_backend then
   end
   local header = build_info.header(info)
   if fs.read(build.out .. "/luna_build.h") ~= header then assert(fs.write(build.out .. "/luna_build.h", header)) end
-  cc({ "src/cmd/main.c" }, { includes = with_base({ build.out }), defines = { "LUA_USE_POSIX" } })
+  cc({ "src/cmd/main.c" }, { includes = with_base({ build.out }), defines = lua_defines })
 
   -- Lua 5.1.5 without its programs
   cc(filter(fs.glob("deps/lua-5.1.5/src/*.c"), function(file)
     local name = basename(file)
     return name ~= "lua.c" and name ~= "luac.c" and name ~= "print.c"
-  end), { includes = with_base(), defines = { "LUA_USE_POSIX" }, flags = { "-Wno-parentheses-equality" } })
+  end), { includes = with_base(), defines = lua_defines, flags = { "-Wno-parentheses-equality" } })
 
   -- every @std module's C: its own files and the third-party code of deps/<lib>/ (with -w)
   for _, dir in ipairs(sorted(fs.glob("src/std/*"))) do
@@ -126,7 +128,7 @@ if have_backend then
       for _, group in ipairs(std_conf.groups(dir, api)) do
         cc(group.files, {
           includes = with_base(group.includes),
-          defines = { "LUA_USE_POSIX", unpack(group.defines) },
+          defines = { unpack(lua_defines), unpack(group.defines) },
           flags = { unpack(group.flags) },
         })
       end
@@ -135,7 +137,7 @@ if have_backend then
 
   -- the embedded Lua table: luna.cmd.*, luna.i18n.*, the Lua @std modules
   assert(fs.write(build.out .. "/embedded_lua.c", embed_lua.generate(embed_lua.modules(build.root, api))))
-  cc({ build.out .. "/embedded_lua.c" }, { includes = with_base(), defines = { "LUA_USE_POSIX" } })
+  cc({ build.out .. "/embedded_lua.c" }, { includes = with_base(), defines = lua_defines })
 
   local exe = build.executable({
     name = "luna",

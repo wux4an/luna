@@ -15,6 +15,7 @@
  *               ||--|| *
  */
 
+#ifndef _WIN32
 #include "std/errors.h"
 #include "std/std.h"
 
@@ -169,3 +170,4 @@ int luaopen_std_tty_native(lua_State *L) {
     luaL_register(L, NULL, functions);
     return 1;
 }
+#endif /* !_WIN32: win32.c */

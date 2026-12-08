@@ -4,8 +4,6 @@
 -- data that `luna build` quotes (E0413) and the spec's table lists.
 local platforms = {}
 
-local EPOLL = "its event loop is epoll's (IOCP is the host port, phase 5b)"
-
 ---Per system, the native modules a program for it cannot use yet, with the reason.
 ---@type table<string, table<string, string>>
 platforms.UNSUPPORTED = {
@@ -13,12 +11,8 @@ platforms.UNSUPPORTED = {
     sandbox = "build.lua's sandbox is not ported (luna's host port, phase 5b)",
   },
   windows = {
-    signal = "Windows has no POSIX signals (the console's events are the host port, phase 5b)",
-    process = "it spawns with posix_spawn and waits on pidfds; CreateProcess is the host port (phase 5b)",
-    tty = "it needs termios; the console API is the host port (phase 5b)",
+    net = "sockets are the host port's next step: Winsock is not wired into @std.net yet (phase 5b)",
     sandbox = "build.lua's sandbox is not ported (luna's host port, phase 5b)",
-    async = EPOLL,
-    net = "it waits through @std.async, which has no event loop here yet",
   },
 }
 

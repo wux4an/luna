@@ -35,18 +35,22 @@
 #include "lopcodes.h"
 #include "lstate.h"
 
-#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
-#include <sched.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/file.h>
-
 #include <sys/stat.h>
+#ifdef _WIN32
+#include "std/winposix.h"
+#include <process.h>
+#else
+#include <dirent.h>
+#include <sched.h>
+#include <sys/file.h>
 #include <unistd.h>
+#endif
 
 
 static const char *string_constant(const Proto *p, int index) {
@@ -395,6 +399,8 @@ static int pid(lua_State *L) {
 static int host_triple(lua_State *L) {
 #if defined(__APPLE__)
     lua_pushliteral(L, LUNA_HOST_ARCH "-apple-darwin");
+#elif defined(_WIN32)
+    lua_pushliteral(L, LUNA_HOST_ARCH "-unknown-windows-gnu");
 #else
     lua_pushliteral(L, LUNA_HOST_ARCH "-unknown-linux-musl");
 #endif
@@ -478,6 +484,61 @@ static int embedded(lua_State *L) {
 }
 
 
+#ifdef _WIN32
+/* The mirror of locked dependencies and the guard's lock are POSIX-only for now (their stamp reads inodes, owners and
+ * flock): on Windows `luna add` and `luna tidy` are not available (E0413) and no mirror is ever valid. */
+static int mirror_valid_lua(lua_State *L) {
+    lua_pushboolean(L, 0);
+    return 1;
+}
+
+static int mirror_seal_lua(lua_State *L) {
+    lua_pushnil(L);
+    lua_pushliteral(L, "dependencies are not available on Windows yet");
+    lua_pushliteral(L, "unsupported");
+    return 3;
+}
+
+static int mirror_key_refused_lua(lua_State *L) {
+    lua_pushboolean(L, 0);
+    return 1;
+}
+
+/* A lock held through LockFileEx (the system drops it when the process ends); the handle is the "fd". */
+static int lock_try_lua(lua_State *L) {
+    const char *path = luaL_checkstring(L, 1);
+    const char *pid = luaL_checkstring(L, 2);
+    HANDLE h = CreateFileA(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS,
+                           FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE) {
+        lua_pushnil(L);
+        lua_pushstring(L, "cannot open the lock file");
+        return 2;
+    }
+    OVERLAPPED overlapped;
+    memset(&overlapped, 0, sizeof overlapped);
+    if (!LockFileEx(h, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &overlapped)) {
+        char text[65] = "";
+        DWORD n = 0;
+        ReadFile(h, text, 64, &n, NULL);
+        CloseHandle(h);
+        lua_pushboolean(L, 0);
+        lua_pushlstring(L, text, n);
+        return 2;
+    }
+    DWORD n;
+    SetFilePointer(h, 0, NULL, FILE_BEGIN);
+    SetEndOfFile(h);
+    WriteFile(h, pid, (DWORD)strlen(pid), &n, NULL);
+    lua_pushinteger(L, (lua_Integer)(intptr_t)h);
+    return 1;
+}
+
+static int lock_release_lua(lua_State *L) {
+    CloseHandle((HANDLE)(intptr_t)luaL_checkinteger(L, 1));
+    return 0;
+}
+#else
 /* --- The mirror of the locked dependencies (internals/specs/dependencies.md, D34) ----------------------
  *
  * `.luna/deps/stamp` vouches that the mirror is what luna wrote for this Luna.lock:
@@ -1039,6 +1100,8 @@ static int lock_release_lua(lua_State *L) {
     close((int)luaL_checkinteger(L, 1));
     return 0;
 }
+
+#endif
 
 static int luaopen_luna_internal(lua_State *L) {
     static const luaL_Reg functions[] = {

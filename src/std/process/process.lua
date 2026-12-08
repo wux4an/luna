@@ -185,7 +185,7 @@ end
 
 -- The program's path: as given when it has a '/', else looked up in PATH.
 local function resolve(func, program, path)
-  if program:find("/", 1, true) then
+  if program:find("/", 1, true) or program:find("\\", 1, true) or program:find("^%a:") then
     return program
   end
   local found = core.which(program, path or DEFAULT_PATH)

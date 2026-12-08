@@ -118,13 +118,13 @@ static inline ssize_t luna_readlink(const char *path, char *buffer, size_t size)
 }
 #define readlink luna_readlink
 
-static inline int luna_link(const char *existing, const char *created) {
+static inline int luna_hardlink(const char *existing, const char *created) {
     if (CreateHardLinkA(created, existing, NULL))
         return 0;
     errno = GetLastError() == ERROR_ALREADY_EXISTS ? EEXIST : ENOENT;
     return -1;
 }
-#define link luna_link
+#define link luna_hardlink
 
 /* realpath(path, NULL): the absolute path of something that exists, with `/`. */
 static inline char *luna_realpath(const char *path, char *unused) {
