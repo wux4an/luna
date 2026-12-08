@@ -71,7 +71,8 @@ in [`tasks/roadmap.md`](tasks/roadmap.md).
 | Symbiosis: `luna bridge init`/`serve [--dev] [--detach]`/`add`/`bundle`, the SDK (`luna/init.lua`, core Lua over named pipes), `@std.bridge` (luna-side code calls the engine), bridge packages (`luna bridge add`, `luna.use`; LÖVE's and Cuberite's live in their own repositories), `fs.mkfifo`/`fs.fifo`; guide docs/guides/bridge.md (internals/specs/luna-bridge.md, tasks/bridge/) | ✅ done |
 | Rounds 5 (GUI) and 6 (proposals) of the standard library (tasks/std-maps.md) | ❌ beta (tasks/roadmap.md) |
 | Windows (`x86_64-windows-gnu`) and macOS (`aarch64`/`x86_64-apple-darwin`) targets: `luna build -t windows/amd64\|macos/arm64\|macos/amd64`, bundles by `luna task bundle -- <triple>`, @std per system in internals/specs/release-pipeline.md | ✅ done (a subset of @std; `E0413` for the rest) |
-| luna running on macOS (arm64, amd64): LLVM and Clang compiled from the pinned sources for darwin by luna (`luna task backend -- macos/arm64`), libc++ in the macOS bundles, kqueue under @std.async/net; `luna task dist -- macos/arm64` in CI (`dist-macos`, `quick-macos`) | ✅ runs, builds for macOS and Linux (no LuaLS: lint/fmt/lsp/doc, no sandbox yet) |
+| luna running on macOS (arm64, amd64): LLVM and Clang compiled from the pinned sources for darwin by luna (`luna task backend -- macos/arm64`), libc++ in the macOS bundles, kqueue under @std.async/net, LuaLS with stand-ins for CoreServices and the Objective-C runtime, @std.sandbox and the bridge; `luna task dist -- macos/arm64` in CI (`dist-macos`, `quick-macos`) | ✅ runs, builds for macOS and Linux, lint/fmt/lsp/doc |
+| luna running on Windows (x86_64-windows-gnu): the backend, libc++ (with libunwind's SEH) and LuaLS compiled from the pinned sources by luna, a platform layer (async poller over handles, CreateProcess, console API, UTF-8 manifest), `luna task dist -- windows/amd64` in CI (`dist-windows`, `quick-windows`, `std-windows`) | ✅ runs, builds for Windows and Linux, compiles C and C++, lint/fmt/doc; `@std.net` (and tls, http, sql over it) and dependencies (`luna add`) are `E0413`/unsupported |
 | Wasm target | ❌ planned |
 | CI | ❌ intentionally none before a stable V1 |
 
@@ -1423,4 +1424,11 @@ build report are done (internals/specs/build-project.md).
   `luna version --verbose`'s `target`. `tests/run.lua` runs `std` for the machine's own architecture.
 - CI jobs `backend`, `dist`, `quick-arm64`, `quick-rv64`, `std-arm64`: a luna made by `luna task dist` is copied
   into the tree to be tested there (its `src/` and `lib/` are found by the prefix); under qemu `fmt project` take 20 minutes.
-
+- **luna on Windows** (internals/specs/release-pipeline.md, phase 5b stage 2): the backend is `backend_src.lua` for `x86_64-unknown-windows-gnu` (MinGW
+  config, `Atomic.cpp`), libc++ with libunwind in `lib/libc++.a` of the Windows bundle, `src/runtime/runtime.c` carries a UTF-8 `activeCodePage`
+  manifest as a hand-written `.rsrc$01` section (never use wide APIs for paths), `src/std/{process,signal,tty}/win32.c` are the Windows cores
+  (native.c is wrapped in `#ifndef _WIN32`), the poller watches handles (`src/std/async/native.c`), `src/std/os.h` has the notifier and
+  executable path. `InitLLVM` rebuilds `argv` from the command line on Windows: keep a copy of `argc` for it (`src/backend/*.cpp`). The
+  `.exe` suffix is added by Clang's MinGW driver to an output with no extension (`build.executable` knows). LuaLS's Windows headers are
+  lower-case wrappers in `build.out`. macOS LuaLS: `src/luals/macos/` has the CoreServices stand-in and `filewatch_stub.cpp`/`version_stub.cpp`.
+  Windows gaps: Winsock (`@std.net`), `luna add`/`tidy` (the mirror and lock), pty tests; CI names them in `tests/std/skips.txt`.

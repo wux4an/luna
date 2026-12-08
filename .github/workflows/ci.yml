@@ -595,11 +595,15 @@ jobs:
       - name: lint, fmt and doc by hand (diagnostics)
         continue-on-error: true
         run: |
+          set +e
           cd "$(cygpath -u "$RUNNER_TEMP")"
           luna init diag --no-git > /dev/null
           cd diag
+          L="$(cygpath -m "$RUNNER_TEMP")/luna/lib/luna/tools/luals"
+          printf 'indent_style=space\n\nsrc/main.lua\tout.lua\n' > req.txt
+          "$L/bin/lua-language-server.exe" "$L/luna/format.lua" req.txt; echo "format.lua by hand: exit $?"
+          ls -la out.lua
           luna fmt --check; echo "fmt --check: exit $?"
-          luna fmt src/main.lua -; echo "fmt - : exit $?"
           luna lint; echo "lint: exit $?"
           luna doc --format md | head -5; echo "doc: exit $?"
           luna test; echo "test: exit $?"
