@@ -137,3 +137,4 @@ windows cli_test | on a terminal > multiselect toggles with space | the test run
 windows cli_test | on a terminal > secret is not shown; backspace edits; ctrl+c cancels | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
 windows cli_test | on a terminal > toggle moves with the arrows | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
 windows cli_test | on a terminal > a missing flag with prompt is asked for | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
+windows env_test | user directories > temp_dir: $TMPDIR or /tmp | Windows answers its TEMP when TMPDIR is not set

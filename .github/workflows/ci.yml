@@ -644,10 +644,16 @@ jobs:
           luna test
       - name: The lint, fmt, lsp and doc suites
         continue-on-error: true
-        run: luna run tests/run.lua lint fmt lsp doc
+        run: |
+          luna run tests/run.lua lint fmt lsp doc && exit 0
+          for f in build/tests/logs/*.log; do echo "=== $f"; head -c 3000 "$f"; done
+          exit 1
       - name: Tests (those that need Linux are skipped by name in the driver)
         continue-on-error: true
-        run: luna run tests/run.lua run test tools
+        run: |
+          luna run tests/run.lua run test tools && exit 0
+          for f in build/tests/logs/*.log; do echo "=== $f"; head -c 3000 "$f"; done
+          exit 1
 
   # The quick suites with the arm64 luna, natively.
   quick-arm64:
