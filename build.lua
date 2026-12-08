@@ -175,6 +175,10 @@ if have_backend then
       for _, file in ipairs(fs.glob(dir .. "/deps/**")) do
         if fs.is_file(file) then files[#files + 1] = file end
       end
+      -- (headers a module's build.conf puts on the include path: src/std/http/compat)
+      for _, file in ipairs(fs.glob(dir .. "/compat/**")) do
+        if fs.is_file(file) then files[#files + 1] = file end
+      end
       mirror(files, function(file) return "lib/luna/std/" .. name .. "/" .. file:sub(#dir + 2) end)
     end
   end

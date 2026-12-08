@@ -291,6 +291,10 @@ else
       for _, file in ipairs(os.files(path.join(dir, "deps/**"))) do
         std[path.join(name, path.relative(file, dir))] = file
       end
+      -- (headers a module's build.conf puts on the include path: src/std/http/compat)
+      for _, file in ipairs(os.files(path.join(dir, "compat/**"))) do
+        std[path.join(name, path.relative(file, dir))] = file
+      end
     end
     mirror(std, path.join(root, "lib/luna/std"))
 
