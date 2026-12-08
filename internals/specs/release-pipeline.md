@@ -323,3 +323,23 @@ failed on the `--timeout` flake and passed on rerun.
   no `build/gen0.stamp`, which the luna path's bootstrap wants (the docker job writes it); `archive.extract` needs `max`
   above its 1 GiB default for the seed (about 1.2 GB unpacked).
 - Not run in CI: `luna task parity` (it needs both paths in one tree, as before phase 5); it was not changed.
+
+## Decisions of phase 5b, stage 1: luna on macOS (2026-12-08, in progress)
+
+1. **The backend from sources.** `scripts/lib/backend_src.lua` compiles LLVM's and Clang's libraries for
+   `aarch64/x86_64-apple-darwin` with `luna c++ -target`, against libc++ of the macOS bundle. The file lists
+   (`scripts/lib/backend_src_units.lua`: 109 libraries, 2 491 sources, 236 tablegen commands) are read from the pinned
+   tree's CMake files by `scripts/gen_backend_units.lua`, keeping only the members Alpine's Linux backend pulls in
+   (`ld.lld --why-extract`) and the X86, AArch64 and RISCV targets. llvm-tblgen and clang-tblgen are built for the
+   build machine from the same sources and Alpine's static libraries; `config.h`, `llvm-config.h`, `Targets.def` and the
+   rest are the tree's `.cmake` templates filled in by the module. Compression (zlib, zstd) is off in this backend:
+   luna links @std.compress's copies only. The result is one `ar` archive (Mach-O's linker has no `-r`).
+2. **libc++ for the bundles** (`scripts/lib/libcxx.lua`): libc++ and libc++abi compiled from the same sources into
+   `usr/lib/libc++.a`, headers (with a generated `__config_site`) under `usr/include/c++/v1`, libunwind's headers in
+   `usr/include` (the unwinder is libSystem's). A C++ program for macOS links with the default flags.
+3. **Frontend layer** (`src/std/os.h`): `luna_notifier` (eventfd, a pipe elsewhere), `luna_os_executable`
+   (`_NSGetExecutablePath`), `luna_os_cpus`, sockets without `SOCK_NONBLOCK`/`accept4`/`MSG_NOSIGNAL`. @std.async's poller is
+   epoll on Linux and kqueue elsewhere; @std.net waits in 20 ms slices where `ppoll` is missing. The driver passes
+   `--ld-path=<its own path>` itself (the cfg files say `/proc/self/exe`) and defaults to the host's darwin triple.
+4. **Not yet:** LuaLS is not built for macOS (lint, fmt, lsp, doc), the sandbox of `build.lua` is not ported, `fs.watch`
+   polls, and nothing of the above has run on a Mac yet: the first CI run of `dist-macos`/`quick-macos` decides.
