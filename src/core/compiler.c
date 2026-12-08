@@ -393,7 +393,11 @@ static int pid(lua_State *L) {
 #endif
 
 static int host_triple(lua_State *L) {
+#if defined(__APPLE__)
+    lua_pushliteral(L, LUNA_HOST_ARCH "-apple-darwin");
+#else
     lua_pushliteral(L, LUNA_HOST_ARCH "-unknown-linux-musl");
+#endif
     return 1;
 }
 

@@ -131,9 +131,12 @@ local function config_vars(info, lock)
     LLVM_VERSION_MAJOR = major,
     LLVM_VERSION_MINOR = minor,
     LLVM_VERSION_PATCH = patch,
-    -- (compression: luna links one zlib and one zstd, @std.compress's, and the backend does not use them here)
-    LLVM_ENABLE_ZLIB = 0,
-    LLVM_ENABLE_ZSTD = 0,
+    -- (compression: luna links one zlib and one zstd, @std.compress's: the backend's calls resolve to them, and the
+    -- Linux bundles' debug sections are compressed)
+    LLVM_ENABLE_ZLIB = 1,
+    LLVM_ENABLE_ZSTD = 1,
+    HAVE_ZLIB_H = 1,
+    HAVE_ZSTD_H = 1,
     -- abi-breaking.h
     LLVM_ENABLE_ABI_BREAKING_CHECKS = 0,
     LLVM_ENABLE_REVERSE_ITERATION = 0,
@@ -331,8 +334,15 @@ local function lib_jobs(info, source, gen, work)
           flags[#flags + 1] = define
         end
       end
+      local salt
+      if file == "Compression.cpp" then
+        -- (zlib's and zstd's headers: the copies @std.compress links; the salt is what made the object before them)
+        flags[#flags + 1] = "-Isrc/std/compress/deps/zlib"
+        flags[#flags + 1] = "-Isrc/std/compress/deps/zstd"
+        salt = "zlib+zstd"
+      end
       local object = work .. "/libobj/" .. lib.name .. "/" .. file:gsub("/", "_"):gsub("%.%w+$", "") .. ".o"
-      local job = { source .. "/" .. lib.dir .. "/" .. file, object, flags, nil }
+      local job = { source .. "/" .. lib.dir .. "/" .. file, object, flags, salt }
       if file:match("%.c$") then job.triple = info.triple end
       jobs[#jobs + 1] = job
       by_lib[lib.name] = by_lib[lib.name] or {}
