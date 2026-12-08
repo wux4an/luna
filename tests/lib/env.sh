@@ -10,7 +10,9 @@
 env() {
     if [ "${1:-}" = "-i" ]; then
         shift
-        command env -i ${LUNA_REACH:+LUNA_REACH="$LUNA_REACH"} ${LUNA_TEST_JOBS:+LUNA_TEST_JOBS="$LUNA_TEST_JOBS"} "$@"
+        # (Windows runs nothing without SYSTEMROOT, and its temporary files are in TEMP: Linux has none of the three)
+        command env -i ${LUNA_REACH:+LUNA_REACH="$LUNA_REACH"} ${LUNA_TEST_JOBS:+LUNA_TEST_JOBS="$LUNA_TEST_JOBS"} \
+            ${SYSTEMROOT:+SYSTEMROOT="$SYSTEMROOT"} ${TEMP:+TEMP="$TEMP"} ${TMP:+TMP="$TMP"} "$@"
     else
         command env "$@"
     fi
