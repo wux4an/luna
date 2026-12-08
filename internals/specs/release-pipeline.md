@@ -112,6 +112,12 @@ Status: **phases 1 to 5 implemented** (2026-12-07; phase 4: Alba, 0.1.0; phase 5
    - Luna.toml's version moves to 0.2.0.
    - The pipeline, now seeded by Alba and without docker, builds every target and every host (5b), runs the tests, tags
      `v0.2.0` and publishes **Lucero** the same way.
+   - **The one condition of the user (2026-12-08): Lucero ships with LuaLS on macOS and Windows.** LuaLS has
+     upstream releases for both, so it is portable; luna compiles it from the pinned sources for
+     `aarch64/x86_64-apple-darwin` and `x86_64-windows-gnu` (luamake's per-OS source lists, as for Linux) and installs
+     it beside those lunas, so `luna lint`, `fmt`, `lsp` and `doc` work there, tested on the macOS and Windows runners.
+     Other gaps of the host port (the `build.lua` sandbox, parts of @std as `E0413`) may ship documented in the
+     release notes.
    - Later releases follow this path. Their names are, in order, Cénit, …, and Eclipse at 1.0. The
      version's release name is shown by `luna version` (a `name` field in Luna.toml's
      `[package.metadata]`, or a table in `scripts/releases.lua`).
