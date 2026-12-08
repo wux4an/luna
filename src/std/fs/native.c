@@ -38,7 +38,12 @@
 #ifdef __linux__
 #include <sys/inotify.h>
 #endif
+#include <stdint.h>
 #include <sys/stat.h>
+#include <sys/types.h>
+#ifdef __APPLE__
+#include <sys/sysctl.h>
+#endif
 #include <time.h>
 #include <unistd.h>
 
@@ -340,6 +345,7 @@ static int core_mkdir(lua_State *L) {
     return 1;
 }
 
+#ifndef _WIN32 /* the POSIX FIFOs; Windows has its own in win32pipe.c */
 /* --- Named pipes -------------------------------------------------------------------- */
 
 /* A FIFO opened for reading and writing without blocking: Linux never blocks the open of
@@ -490,6 +496,7 @@ static void register_fifo_type(lua_State *L) {
     lua_setfield(L, -2, "__gc");
     lua_pop(L, 1);
 }
+#endif /* !_WIN32: the POSIX FIFOs (win32pipe.c on Windows) */
 
 /* --- Metadata --------------------------------------------------------------------- */
 
@@ -1478,6 +1485,59 @@ static void register_file_type(lua_State *L) {
     lua_pop(L, 1);
 }
 
+/* --- Process start (the bridge's liveness) ------------------------------------------- */
+
+#ifdef _WIN32
+void luna_fs_win32_fifo_register(lua_State *L); /* win32pipe.c */
+#endif
+
+/* process_start(pid) -> text | nil: when the process started, as text that tells it from another process that
+ * reused its pid. Linux: nil (the bridge reads /proc/<pid>/stat itself). macOS: the kernel's start time, as the
+ * text `ps -o lstart=` prints in the C locale. Windows: the creation time, as a decimal FILETIME. */
+static int core_process_start(lua_State *L) {
+    lua_Integer pid = luaL_checkinteger(L, 1);
+#if defined(_WIN32)
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, (DWORD)pid);
+    FILETIME created, exited, kernel, user;
+    if (!process || !GetProcessTimes(process, &created, &exited, &kernel, &user)) {
+        if (process)
+            CloseHandle(process);
+        lua_pushnil(L);
+        return 1;
+    }
+    CloseHandle(process);
+    uint64_t ticks = ((uint64_t)created.dwHighDateTime << 32) | (uint64_t)created.dwLowDateTime;
+    char digits[24];
+    size_t at = sizeof digits - 1;
+    digits[at] = '\0';
+    do {
+        digits[--at] = (char)('0' + (ticks % 10));
+        ticks /= 10;
+    } while (ticks > 0);
+    lua_pushstring(L, digits + at);
+#elif defined(__APPLE__)
+    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, (int)pid};
+    struct kinfo_proc info;
+    size_t size = sizeof info;
+    if (sysctl(mib, 4, &info, &size, NULL, 0) != 0 || size < sizeof info || info.kp_proc.p_pid != (pid_t)pid) {
+        lua_pushnil(L);
+        return 1;
+    }
+    time_t seconds = (time_t)info.kp_proc.p_starttime.tv_sec;
+    struct tm when;
+    char text[64];
+    if (!localtime_r(&seconds, &when) || strftime(text, sizeof text, "%a %b %e %H:%M:%S %Y", &when) == 0) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushstring(L, text);
+#else
+    (void)pid;
+    lua_pushnil(L);
+#endif
+    return 1;
+}
+
 int luaopen_std_fs_native(lua_State *L) {
     static const luaL_Reg functions[] = {
         {"chmod", core_chmod},         {"copy_file", core_copy_file}, {"cwd", core_cwd},
@@ -1487,13 +1547,21 @@ int luaopen_std_fs_native(lua_State *L) {
         {"symlink", core_symlink},     {"temp", core_temp},           {"touch", core_touch},
         {"write", core_write},         {"open", core_open},           {"stream", core_stream},
         {"match", core_match},         {"glob_check", core_glob_check}, {"glob_expand", core_glob_expand},         {"sort", core_sort},           {"clock", core_clock},
-        {"pause", core_pause},         {"notify", core_notify},       {"mkfifo", core_mkfifo},
-        {"fifo_open", core_fifo_open}, {NULL, NULL},
+        {"pause", core_pause},         {"notify", core_notify},       {"process_start", core_process_start},
+#ifndef _WIN32
+        {"mkfifo", core_mkfifo},       {"fifo_open", core_fifo_open},
+#endif
+        {NULL, NULL},
     };
     register_file_type(L);
     register_notify_type(L);
+#ifndef _WIN32
     register_fifo_type(L);
+#endif
     lua_newtable(L);
     luaL_register(L, NULL, functions);
+#ifdef _WIN32
+    luna_fs_win32_fifo_register(L);
+#endif
     return 1;
 }

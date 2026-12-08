@@ -6,6 +6,7 @@ local server = require("@std.bridge.internal.server")
 local wire = require("@std.bridge.internal.wire")
 local env = require("@std.env")
 local fs = require("@std.fs")
+local native = require("@std.fs.native")
 local process = require("@std.process")
 local random = require("@std.random")
 local sandbox = require("@std.sandbox")
@@ -36,34 +37,59 @@ local function nonempty(name)
   return nil
 end
 
+-- luna's cache directory, as `luna.cmd.build.runtime.cache_dir` makes it (the SDK copies this one too): on
+-- Windows `%LOCALAPPDATA%/luna/cache`, with `/` for the separators.
+local function cache_dir()
+  local cache = nonempty("LUNA_CACHE_DIR")
+  if cache then return cache end
+  local base = nonempty("XDG_CACHE_HOME")
+  if base then return base .. "/luna" end
+  local home, local_app = nonempty("HOME"), nonempty("LOCALAPPDATA")
+  if home and not local_app then return home .. "/.cache/luna" end
+  if local_app then return (local_app:gsub("\\", "/")) .. "/luna/cache" end
+  return (env.get("HOME") or "") .. "/.cache/luna"
+end
+
 -- `$XDG_RUNTIME_DIR`, else `<luna's cache>/run` (`cache` given: as if LUNA_CACHE_DIR were it).
 function host.runtime_dir(cache)
   local xdg = not cache and nonempty("XDG_RUNTIME_DIR")
   if xdg then return xdg end
-  cache = cache or nonempty("LUNA_CACHE_DIR")
-  if not cache then
-    local base = nonempty("XDG_CACHE_HOME")
-    cache = base and (base .. "/luna") or ((env.get("HOME") or "") .. "/.cache/luna")
-  end
-  return cache .. "/run"
+  return (cache or cache_dir()) .. "/run"
+end
+
+--- The key of a project root in the hash: `\\` is `/`, and a drive letter is lower case (a Windows path has
+--- both ways, and the host and the SDK must name the same directory).
+---@param root string
+---@return string
+function host.root_key(root)
+  local key = root:gsub("\\", "/")
+  return (key:gsub("^(%a):", function(drive) return drive:lower() .. ":" end))
 end
 
 --- The directory of the app whose project is `root`.
 ---@param root string
 ---@return string
-function host.dir(root) return host.runtime_dir() .. "/luna-bridge-" .. host.hash(root) end
+function host.dir(root) return host.runtime_dir() .. "/luna-bridge-" .. host.hash(host.root_key(root)) end
 
 --- The same, as a host started with `LUNA_CACHE_DIR=cache` and no `XDG_RUNTIME_DIR` finds it.
 ---@param root string
 ---@param cache string
 ---@return string
-function host.dir_for(root, cache) return host.runtime_dir(cache) .. "/luna-bridge-" .. host.hash(root) end
+function host.dir_for(root, cache)
+  return host.runtime_dir(cache) .. "/luna-bridge-" .. host.hash(host.root_key(root))
+end
 
---- The start time of the process `pid` (field 22 of its `/proc/<pid>/stat`, in clock ticks since boot) as text:
---- with the pid it names one process, since a pid is reused.
+-- Linux has /proc; macOS and Windows answer through the core (fs's `process_start`).
+local has_proc = io.open("/proc/self/stat", "rb")
+if has_proc then has_proc:close() end
+
+--- The start time of the process `pid` as text, which tells it from another process that reused the pid: field
+--- 22 of its `/proc/<pid>/stat` (clock ticks since boot) on Linux, the kernel's start time on macOS, the creation
+--- time on Windows (see fs's native `process_start`).
 ---@param pid integer|string
 ---@return string? start
 function host.starttime(pid)
+  if not has_proc then return native.process_start(tonumber(pid) or -1) end
   -- (io, not fs.read: a file of /proc has no size to read by)
   local file = io.open("/proc/" .. tostring(pid) .. "/stat", "rb")
   local stat = file and file:read("*a")
@@ -78,11 +104,15 @@ function host.starttime(pid)
   return nil
 end
 
---- Whether a process is the one `pid` and `start` name.
+--- Whether a process is the one `pid` and `start` name. A client that cannot say who it is (`0`: the SDK on
+--- Windows has no pid of its own in plain Lua) is taken for alive; its box ends with its goodbye.
 ---@param pid integer|string
 ---@param start string
 ---@return boolean
-function host.process_alive(pid, start) return host.starttime(pid) == tostring(start) end
+function host.process_alive(pid, start)
+  if tostring(pid) == "0" or tostring(start) == "0" then return true end
+  return host.starttime(pid) == tostring(start)
+end
 
 --- Whether a host runs in `dir` (its pid file names a live process: the pid and its start time, so that a
 --- process that reuses the pid is not taken for the host).

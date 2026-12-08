@@ -16,6 +16,9 @@ end
 local MAX, DEPTH = 16 * 1024 * 1024, 100
 local format, byte, sub, find, concat = string.format, string.byte, string.sub, string.find, table.concat
 
+-- Windows: `\` separators, cmd for the shell, named pipes for the FIFOs (src/std/fs/win32pipe.c).
+local WINDOWS = package.config:sub(1, 1) == "\\"
+
 local function escape(c)
   if c == '"' then return '\\"' end
   if c == "\\" then return "\\\\" end
@@ -253,19 +256,28 @@ local function hash(text)
   return format("%08x%08x", a, b)
 end
 
+-- luna's cache (src/cmd/build/runtime.lua's cache_dir, and host.lua's copy): on Windows %LOCALAPPDATA%/luna/cache.
+local function cache_dir()
+  local cache = os.getenv("LUNA_CACHE_DIR")
+  if cache and cache ~= "" then return cache end
+  local base = os.getenv("XDG_CACHE_HOME")
+  if base and base ~= "" then return base .. "/luna" end
+  local home, local_app = os.getenv("HOME"), os.getenv("LOCALAPPDATA")
+  if home and home ~= "" and not (local_app and local_app ~= "") then return home .. "/.cache/luna" end
+  if local_app and local_app ~= "" then return (local_app:gsub("\\", "/")) .. "/luna/cache" end
+  return (home or "") .. "/.cache/luna"
+end
+
 local function runtime_dir()
   local xdg = os.getenv("XDG_RUNTIME_DIR")
   if xdg and xdg ~= "" then return xdg end
-  local cache = os.getenv("LUNA_CACHE_DIR")
-  if not cache or cache == "" then
-    local base = os.getenv("XDG_CACHE_HOME")
-    if base and base ~= "" then
-      cache = base .. "/luna"
-    else
-      cache = (os.getenv("HOME") or "") .. "/.cache/luna"
-    end
-  end
-  return cache .. "/run"
+  return cache_dir() .. "/run"
+end
+
+-- The root as the host keys it (host.root_key): `/` for `\`, a lower-case drive letter.
+local function root_key(root)
+  local key = root:gsub("\\", "/")
+  return (key:gsub("^(%a):", function(drive) return drive:lower() .. ":" end))
 end
 
 local function read_file(path)
@@ -276,54 +288,101 @@ local function read_file(path)
   return data
 end
 
--- The start time of a process (field 22 of /proc/<pid>/stat), which tells a process from another that reuses its pid.
+-- Linux has /proc. Elsewhere the start time comes from `ps` (macOS: the host's native text is the same) and a
+-- Windows process is named by tasklist; the host writes the same identities (host.starttime).
+local PROC = read_file("/proc/self/stat") ~= nil
+
+-- The first line a shell command prints (nil when it prints none).
+local function shell_line(command)
+  if not io.popen then return nil end
+  local f = io.popen(command .. (WINDOWS and " 2>NUL" or " 2>/dev/null"))
+  local text = f and f:read("*l")
+  if f then f:close() end
+  text = text and text:match("^%s*(.-)%s*$")
+  if text == "" then return nil end
+  return text
+end
+
+-- The start time of a process, which tells a process from another that reuses its pid.
 local function starttime(pid)
-  local stat = read_file("/proc/" .. pid .. "/stat")
-  local rest = stat and stat:match("^.*%)%s+(.*)$")
-  if not rest then return nil end
-  local index = 0
-  for word in rest:gmatch("%S+") do
-    index = index + 1
-    if index == 20 then return word end
+  if PROC then
+    local stat = read_file("/proc/" .. pid .. "/stat")
+    local rest = stat and stat:match("^.*%)%s+(.*)$")
+    if not rest then return nil end
+    local index = 0
+    for word in rest:gmatch("%S+") do
+      index = index + 1
+      if index == 20 then return word end
+    end
+    return nil
   end
-  return nil
+  if WINDOWS then return nil end
+  return shell_line("ps -o lstart= -p " .. pid)
+end
+
+-- Whether a process of this pid runs (Windows: tasklist names it).
+local function pid_running(pid)
+  local f = io.popen('tasklist /FI "PID eq ' .. pid .. '" /NH 2>NUL')
+  local text = f and f:read("*a") or ""
+  if f then f:close() end
+  return (" " .. text .. " "):find("%s" .. pid .. "%s") ~= nil
 end
 
 local function alive(dir)
   local text = read_file(dir .. "/pid")
   local pid, start
   if text then pid, start = text:match("^(%d+) (%d+)") end
-  return pid ~= nil and starttime(pid) == start
+  if not pid then return false end
+  if WINDOWS then return pid_running(pid) end
+  return starttime(pid) == start
 end
 
+-- The pid and start time of this process, as the host records a client's ("0" where Lua cannot tell them).
 local function self_identity()
-  local stat = read_file("/proc/self/stat")
-  local pid = stat and stat:match("^(%d+)")
-  return pid or "0", pid and starttime(pid) or "0"
+  if PROC then
+    local stat = read_file("/proc/self/stat")
+    local pid = stat and stat:match("^(%d+)")
+    return pid or "0", pid and starttime(pid) or "0"
+  end
+  if WINDOWS then return "0", "0" end
+  -- (the shell that io.popen starts has this process as its parent)
+  local pid = shell_line("echo $PPID")
+  if not pid or not pid:match("^%d+$") then return "0", "0" end
+  return pid, starttime(pid) or "0"
 end
 
--- Removes `.` and `..` from an absolute path.
+-- An absolute path: `/...`, or `C:/...` on Windows (paths here use `/`).
+local function is_absolute(path)
+  return sub(path, 1, 1) == "/" or path:match("^%a:/") ~= nil
+end
+
+-- Removes `.` and `..` from an absolute path (its drive letter stays).
 local function normalize(path)
+  local drive, rest = path:match("^(%a:)(/.*)$")
+  if not drive then
+    drive, rest = "", path
+  end
   local parts = {}
-  for part in path:gmatch("[^/]+") do
+  for part in rest:gmatch("[^/]+") do
     if part == ".." then
       parts[#parts] = nil
     elseif part ~= "." then
       parts[#parts + 1] = part
     end
   end
-  return "/" .. concat(parts, "/")
+  return drive .. "/" .. concat(parts, "/")
 end
 
 local function working_directory()
-  if io.popen then
-    local f = io.popen("pwd -P 2>/dev/null")
-    local text = f and f:read("*l")
-    if f then f:close() end
-    if text and text:sub(1, 1) == "/" then return text end
+  local text = shell_line(WINDOWS and "cd" or "pwd -P")
+  if text and WINDOWS then
+    text = text:gsub("\\", "/")
+    if text:match("^%a:/") then return text end
+  elseif text and sub(text, 1, 1) == "/" then
+    return text
   end
   local pwd = os.getenv("PWD")
-  if pwd and pwd:sub(1, 1) == "/" then return pwd end
+  if pwd and sub(pwd, 1, 1) == "/" then return pwd end
   return nil
 end
 
@@ -337,12 +396,12 @@ local function script_root()
   local source = info and info.source
   local dir
   if type(source) == "string" and source:sub(1, 1) == "@" then
-    local path = source:sub(2)
+    local path = (source:sub(2):gsub("\\", "/"))
     dir = path:match("^(.*)/luna/init%.lua$") or (path == "luna/init.lua" and ".") or nil
   end
   if not dir and read_file("luna/init.lua") then dir = "." end
   if not dir then return nil end
-  if dir:sub(1, 1) ~= "/" then
+  if not is_absolute(dir) then
     local base = working_directory()
     if not base then return nil end
     dir = base .. "/" .. dir
@@ -364,7 +423,7 @@ local function roots()
   return list
 end
 
-local function dir_of(root) return runtime_dir() .. "/luna-bridge-" .. hash(root) end
+local function dir_of(root) return runtime_dir() .. "/luna-bridge-" .. hash(root_key(root)) end
 
 ---@return string
 local function host_dir()
@@ -398,7 +457,10 @@ local function random_hex(n)
   return concat(out)
 end
 
-local function shell_quote(text) return "'" .. text:gsub("'", "'\\''") .. "'" end
+local function shell_quote(text)
+  if WINDOWS then return '"' .. (text:gsub('"', "")) .. '"' end
+  return "'" .. text:gsub("'", "'\\''") .. "'"
+end
 
 local function command_to_start()
   local root = roots()[1]
@@ -408,7 +470,8 @@ local function command_to_start()
   if settings.bin then
     bundled[1] = settings.bin
   elseif root then
-    for _, name in ipairs({ "linux-amd64", "linux-arm64", "linux-rv64" }) do
+    for _, name in ipairs({ "linux-amd64", "linux-arm64", "linux-rv64", "macos-arm64", "macos-amd64",
+      "windows-amd64.exe" }) do
       local path = root .. "/luna/bin/luna-" .. name
       local f = io.open(path, "rb")
       if f then
@@ -430,7 +493,13 @@ local answers, callbacks, exposed = {}, {}, {}
 local next_id, next_callback = 0, 0
 
 local function pause(seconds)
-  if os.execute then os.execute("sleep " .. format("%.2f", seconds) .. " 2>/dev/null") end
+  if WINDOWS then
+    -- (cmd has no sleep that is short enough: the clock is read until the time is gone)
+    local stop = os.clock() + seconds
+    while os.clock() < stop do end
+  elseif os.execute then
+    os.execute("sleep " .. format("%.2f", seconds) .. " 2>/dev/null")
+  end
 end
 
 -- Polls `predicate` with a pause that grows to 0.2 s (a sleep, not a busy loop), for `timeout` seconds.
@@ -504,6 +573,14 @@ local function read_message()
   return message
 end
 
+-- The FIFO at a path of the host's directory: the file itself, or on Windows the named pipe the host made for it
+-- (\\.\pipe\luna-bridge-<hash of the directory>-<name>, as src/std/fs/win32pipe.c names it).
+local function fifo_path(path)
+  if not WINDOWS then return path end
+  local dir, name = path:match("^(.*)/([^/]*)$")
+  return "\\\\.\\pipe\\luna-bridge-" .. hash(dir or "") .. "-" .. (name or path)
+end
+
 local function connect()
   if conn then return conn end
   local dir = host_dir()
@@ -511,7 +588,7 @@ local function connect()
     if settings.server == "attach" then
       error("[luna] no luna host is running for this project (start it with `luna bridge serve`)", 0)
     end
-    os.execute(command_to_start() .. " >/dev/null 2>&1")
+    os.execute(command_to_start() .. (WINDOWS and " >NUL 2>&1" or " >/dev/null 2>&1"))
     dir = host_dir()
   end
   local token = wait_for(function() return alive(dir) and read_file(dir .. "/token") end,
@@ -519,7 +596,7 @@ local function connect()
   token = token:gsub("%s+", "")
   local id = random_hex(8)
   -- (opened for reading and writing: never blocks, and never makes a file where the pipe is not)
-  local hello = io.open(dir .. "/connect", "r+b")
+  local hello = io.open(fifo_path(dir .. "/connect"), "r+b")
   if not hello then error("[luna] cannot reach the luna host (" .. dir .. ")", 0) end
   local version = (_VERSION or "Lua"):gsub("%s", "_")
   local jit = rawget(_G, "jit")
@@ -535,8 +612,8 @@ local function connect()
     if f then f:close() end
     return f
   end, "the luna host did not answer (a wrong token, or a host that is not for this project)")
-  local res = io.open(dir .. "/c" .. id .. ".res", "rb")
-  local req = io.open(dir .. "/c" .. id .. ".req", "r+b")
+  local res = io.open(fifo_path(dir .. "/c" .. id .. ".res"), "rb")
+  local req = io.open(fifo_path(dir .. "/c" .. id .. ".req"), "r+b")
   if not res or not req then error("[luna] the luna host did not answer", 0) end
   req:setvbuf("full")
   conn = { req = req, res = res, ready = dir .. "/c" .. id .. ".ready", consumed = 0, dir = dir, id = id }
