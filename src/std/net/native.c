@@ -18,19 +18,67 @@
 #define _GNU_SOURCE /* accept4 */
 
 #ifdef _WIN32
-/* Not ported to Windows yet (internals/specs/release-pipeline.md, phase 5b): opening the core works (luna's own command
- * line loads @std.http, which loads @std.net), and every function of it raises when it is called; `luna build` refuses
- * the module for Windows programs with E0413. */
+/* Not ported to Windows yet (internals/specs/release-pipeline.md, phase 5b): the address conversions work (the Lua part
+ * builds its constants with them when it loads, and luna's own command line loads @std.http, which loads @std.net), every
+ * other function of the core raises when called, and `luna build` refuses the module for Windows programs with E0413. */
 #include "lauxlib.h"
+
+#include <string.h>
+#include <winsock2.h>
+#include <ws2tcpip.h>
+
 static int unavailable(lua_State *L) {
     return luaL_error(L, "@std.net is not available on Windows yet (E0413)");
 }
+
 static int unavailable_index(lua_State *L) {
     lua_pushcfunction(L, unavailable);
     return 1;
 }
+
+static int c_pton(lua_State *L) {
+    size_t size;
+    const char *text = luaL_checklstring(L, 1, &size);
+    unsigned char bytes[16];
+    if (strlen(text) != size) {
+        lua_pushnil(L);
+        return 1;
+    }
+    if (inet_pton(AF_INET, text, bytes) == 1) {
+        lua_pushlstring(L, (const char *)bytes, 4);
+        return 1;
+    }
+    if (inet_pton(AF_INET6, text, bytes) == 1) {
+        lua_pushlstring(L, (const char *)bytes, 16);
+        return 1;
+    }
+    lua_pushnil(L);
+    return 1;
+}
+
+static int c_ntop(lua_State *L) {
+    size_t size;
+    const char *bytes = luaL_checklstring(L, 1, &size);
+    char text[INET6_ADDRSTRLEN];
+    if (size != 4 && size != 16)
+        return luaL_argerror(L, 1, "4 or 16 bytes expected");
+    inet_ntop(size == 4 ? AF_INET : AF_INET6, bytes, text, sizeof text);
+    lua_pushstring(L, text);
+    return 1;
+}
+
+static int c_now(lua_State *L) {
+    LARGE_INTEGER frequency, now;
+    QueryPerformanceFrequency(&frequency);
+    QueryPerformanceCounter(&now);
+    lua_pushnumber(L, (lua_Number)now.QuadPart / (lua_Number)frequency.QuadPart);
+    return 1;
+}
+
 int luaopen_std_net_native(lua_State *L) {
+    static const luaL_Reg functions[] = {{"pton", c_pton}, {"ntop", c_ntop}, {"now", c_now}, {NULL, NULL}};
     lua_newtable(L);
+    luaL_register(L, NULL, functions);
     lua_newtable(L);
     lua_pushcfunction(L, unavailable_index);
     lua_setfield(L, -2, "__index");
