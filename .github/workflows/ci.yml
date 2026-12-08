@@ -254,7 +254,7 @@ jobs:
           # systems' own machines. What a system cannot run yet is skipped by name in the test files (binaries.sh).
           - { target: macos/arm64, runner: macos-latest }
           - { target: macos/amd64, runner: macos-15-intel }
-          - { target: windows/amd64, runner: windows-latest }
+          # (windows/amd64 runs in std-windows, with the Windows luna that dist-windows cross-compiles)
     defaults:
       run:
         shell: bash
@@ -295,6 +295,33 @@ jobs:
       - name: Run the binaries
         run: |
           LUNA_BINARIES_SHARD='${{ matrix.shard }}' LUNA_TEST_TARGETS='${{ matrix.target }}' LUNA_BINARIES_RUN="$PWD/std-binaries" sh tests/std/binaries.sh
+
+  # The @std tests as Windows binaries, with the Windows luna for the tests that start one.
+  std-windows:
+    needs: [build, std-build, dist-windows]
+    name: std windows/amd64 on windows-latest
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Keep line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "{workspace,std-binaries-windows-amd64,luna-windows-amd64}"
+          merge-multiple: true
+      - name: Unpack
+        run: |
+          tar --zstd --exclude='build/gen0' --exclude='build/backend' -xf workspace.tar.zst
+          tar --zstd -xf std-binaries.tar.zst
+          mkdir -p "$RUNNER_TEMP/luna"
+          tar -xzf luna-windows-amd64.tar.gz -C "$RUNNER_TEMP/luna"
+          echo "LUNA_WINDOWS=$(cygpath -m "$RUNNER_TEMP/luna/luna.exe")" >> "$GITHUB_ENV"
+      - name: Run the binaries
+        run: LUNA_TEST_TARGETS='windows/amd64' LUNA_BINARIES_RUN="$PWD/std-binaries" sh tests/std/binaries.sh
 
   # Phase 3: luna cross-compiles luna. `luna task dist` builds the target's backend (phase 2),
   # `luna build -t linux/<arch>` of this tree compiles the frontend and @std for it, links a

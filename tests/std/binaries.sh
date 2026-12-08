@@ -191,7 +191,8 @@ run_target() {
         if native "$target"; then
             case "$target" in
                 # (luna runs on Linux only: the other systems' binaries find no luna of theirs; Windows needs SYSTEMROOT)
-                windows/*) check "$label" env -i SYSTEMROOT="${SYSTEMROOT:-C:/Windows}" TEMP="${TEMP:-}" TMP="${TMP:-}" LUNA=/nonexistent/luna LUNA_TARGET="$target" "$bin" ;;
+                # (LUNA_WINDOWS: the Windows luna, when the machine has it (CI's std-windows job))
+                windows/*) check "$label" env -i SYSTEMROOT="${SYSTEMROOT:-C:/Windows}" TEMP="${TEMP:-}" TMP="${TMP:-}" LUNA="${LUNA_WINDOWS:-/nonexistent/luna}" LUNA_TARGET="$target" "$bin" ;;
                 macos/*) check "$label" env -i LUNA=/nonexistent/luna LUNA_TARGET="$target" "$bin" ;;
                 *) check "$label" env -i LUNA="$luna" LUNA_TARGET="$target" "$bin" ;;
             esac
