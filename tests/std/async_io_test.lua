@@ -1,3 +1,4 @@
+-- binaries.sh: skip-on macos (the tests start luna or read /proc, which a macOS binary test has not: the same code runs on the real luna in quick-macos)
 -- @std.async and the modules that wait (internals/specs/std-async.md): waits on
 -- descriptors, time.sleep and @std.process inside tasks. Each module waits
 -- through async only when the program loaded it.

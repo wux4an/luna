@@ -1,3 +1,4 @@
+-- binaries.sh: skip-on macos (the tests start luna or read /proc, which a macOS binary test has not: the same code runs on the real luna in quick-macos)
 -- async.thread and async.threads (internals/specs/std-async.md): functions that
 -- run on a thread of their own, in a Lua state of their own, with their
 -- arguments and results copied.

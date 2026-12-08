@@ -202,6 +202,7 @@ local function write_configs(source, gen, info, lock)
   end
   -- (no repository revision: the build must not depend on one)
   put(gen .. "/include/VCSVersion.inc", "")
+  put(gen .. "/include/llvm/Support/Extension.def", "")
   put(gen .. "/include/llvm/Support/VCSRevision.h", "#undef LLVM_REVISION\n#undef LLVM_REPOSITORY\n")
 end
 
@@ -436,5 +437,9 @@ function src.build(backend, luna, lock, arch, info, opts)
   backend.log("%s ready (%d bytes)", out, made.size)
   return dest
 end
+
+src.lib_flags = lib_flags
+src.lib_jobs = lib_jobs
+src.write_configs = write_configs
 
 return src

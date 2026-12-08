@@ -1,3 +1,4 @@
+-- binaries.sh: skip-on macos (the tests start luna or read /proc, which a macOS binary test has not: the same code runs on the real luna in quick-macos)
 -- @std.async (internals/specs/std-async.md): tasks, sleeps, groups, cancellation,
 -- timeouts, scopes, waits through pcall and user coroutines, errors never
 -- lost, and what happens at the end of the program (child programs).

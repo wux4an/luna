@@ -1,3 +1,4 @@
+-- binaries.sh: skip-on macos (the tests start luna or read /proc, which a macOS binary test has not: the same code runs on the real luna in quick-macos)
 -- @std.http.client (internals/specs/std-http.md): requests, bodies, responses,
 -- timeouts and errors, against a small server written by hand
 -- (http_data/raw_server.lua) on loopback, over HTTP and HTTPS.
