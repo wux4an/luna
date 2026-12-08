@@ -92,6 +92,10 @@ function luals_units.units(os_name, glob)
       { "-I" .. bee, "-I" .. lua55 })
   end
   add("c++", rel(bee .. "/binding/*.cpp"), { "-DBEE_STATIC", "-I" .. bee, "-I" .. lua55 })
+  -- (Windows: the `bee.windows` module, which LuaLS's encoder requires)
+  if os_name == "windows" then
+    add("c++", { bee .. "/binding/port/lua_windows.cpp" }, { "-DBEE_STATIC", "-I" .. bee, "-I" .. lua55 })
+  end
   add("c", { bee .. "/3rd/lua-patch/bee_newstate.c" }, { "-DBEE_STATIC", "-I" .. bee, "-I" .. lua55 })
   -- (Windows: Lua's fopen, getenv, system... take and give UTF-8: bee_utf8_prefix.h renames them, this defines them)
   if os_name == "windows" then add("c++", { bee .. "/3rd/lua-patch/bee_utf8_crt.cpp" }, { "-I" .. bee, "-I" .. lua55 }) end
