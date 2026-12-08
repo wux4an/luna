@@ -4,6 +4,16 @@ local fs = require("@std.fs")
 local process = require("@std.process")
 local test = require("@std.test")
 
+-- Windows has no symbolic links, FIFOs or POSIX modes in @std.fs (internals/specs/release-pipeline.md, phase 5b, stage 3):
+-- a test that needs one is skipped there, with the reason in its name.
+local function posix(name, reason, fn)
+  if require("@std.env").os == "windows" then
+    test.skip(name .. " (skipped on Windows: " .. reason .. ")", fn)
+  else
+    test(name, fn)
+  end
+end
+
 local LUNA = os.getenv("LUNA") or assert(require("@std.env").executable())
 local CACHE = os.getenv("LUNA_CACHE_DIR")
 
@@ -59,7 +69,7 @@ test("syntax errors are L1000 (deny), with their code", function()
   fs.remove(dir, { recursive = true })
 end)
 
-test("the cache: a .gitignore changes nothing; a linked file's change is seen", function()
+posix("the cache: a .gitignore changes nothing; a linked file's change is seen", "symbolic links", function()
   local ext = tree({ ["x.lua"] = "print(1)\n" })
   local dir = tree({ ["b.lua"] = "prnt(1)\n" })
   assert(fs.symlink(ext .. "/x.lua", dir .. "/x.lua"))
@@ -73,7 +83,7 @@ test("the cache: a .gitignore changes nothing; a linked file's change is seen", 
   for _, d in ipairs({ ext, dir, cache }) do fs.remove(d, { recursive = true }) end
 end)
 
-test("a cache directory behind a link, and a malformed cached report", function()
+posix("a cache directory behind a link, and a malformed cached report", "symbolic links", function()
   local real = assert(fs.temp_dir())
   local link = real .. "-link"
   assert(fs.symlink(real, link))
@@ -118,7 +128,7 @@ test("an error line that is not UTF-8 keeps its code", function()
   fs.remove(dir, { recursive = true })
 end)
 
-test("--fix through a link changes the target, the link stays", function()
+posix("--fix through a link changes the target, the link stays", "symbolic links", function()
   local ext = tree({ ["x.lua"] = "local x = nil\nprint(x)\n" })
   local dir = tree({})
   assert(fs.symlink(ext .. "/x.lua", dir .. "/x.lua"))

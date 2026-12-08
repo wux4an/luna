@@ -26,6 +26,9 @@ function client.project(files, fn)
 end
 
 function client.uri(path)
+  -- (Windows: `C:/a/b` is `file:///c%3A/a/b`, as editors write it)
+  local drive, tail = path:match("^(%a):(/.*)$")
+  if drive then path = "/" .. drive:lower() .. ":" .. tail end
   return "file://" .. path:gsub("[^%w/%-%._~]", function(c) return ("%%%02X"):format(c:byte()) end)
 end
 

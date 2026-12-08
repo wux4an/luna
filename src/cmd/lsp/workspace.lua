@@ -13,7 +13,11 @@ local workspace = {}
 function workspace.path(uri)
   local rest = type(uri) == "string" and uri:match("^file://(.*)$")
   if not rest then return nil end
-  return (rest:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end))
+  local path = rest:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end)
+  -- (Windows: `file:///c%3A/a/b` is the path `C:/a/b`)
+  local drive, tail = path:match("^/(%a):(/.*)$")
+  if drive then path = drive:upper() .. ":" .. tail end
+  return path
 end
 
 ---A file uri's path through any links (the project's root is a real
@@ -33,6 +37,9 @@ end
 ---@param path string
 ---@return string
 function workspace.uri(path)
+  -- (Windows: `C:/a/b` is `file:///c%3A/a/b`, as editors write it)
+  local drive, tail = path:match("^(%a):(/.*)$")
+  if drive then path = "/" .. drive:lower() .. ":" .. tail end
   return "file://" .. path:gsub("[^%w/%-%._~]", function(c) return ("%%%02X"):format(c:byte()) end)
 end
 

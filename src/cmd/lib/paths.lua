@@ -15,10 +15,16 @@ function paths.from_cwd(path)
     return path:sub(#cwd + 2)
   end
   local up, base = "", cwd
-  while base ~= "/" and path:sub(1, #base + 1) ~= base .. "/" do
+  -- (a drive's root, `C:/`, is the top on Windows; a path on another drive has no relative spelling)
+  while base ~= "/" and not base:find("^%a:/?$") and path:sub(1, #base + 1) ~= base .. "/" do
     base = base:match("^(.*)/[^/]*$")
     base = base == "" and "/" or base
     up = up .. "../"
+  end
+  if base:find("^%a:/?$") then
+    if path:sub(1, #base) ~= base then return path end
+    base = base:sub(-1) == "/" and base:sub(1, -2) or base
+    return up .. path:sub(#base + 2)
   end
   return up .. path:sub(base == "/" and 2 or #base + 2)
 end

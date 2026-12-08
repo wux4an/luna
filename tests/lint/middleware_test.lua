@@ -9,6 +9,9 @@ local test = require("@std.test")
 local LUNA = os.getenv("LUNA") or assert(require("@std.env").executable())
 local CACHE = os.getenv("LUNA_CACHE_DIR")
 
+-- (the program `luna build app.lua` writes)
+local APP = "/app" .. (require("@std.env").os == "windows" and ".exe" or "")
+
 local BAD = 'local fs = require("@std.fs")\nlocal unused = 1\nprint(fs.raed("x"))\n'
 
 local function luna(dir, args, env)
@@ -33,14 +36,14 @@ test("luna build: an error-level lint stops it (E0412), warnings are counted (W0
   test.ok(r.stderr:find("error[L1002]: Undefined field `raed`.", 1, true), r.stderr)
   test.ok(r.stderr:find("warning[W0401]: 1 lint warning(s) in the program", 1, true), r.stderr)
   test.ok(r.stderr:find("error[E0412]: 1 lint error(s) in the program", 1, true), r.stderr)
-  test.ok(not fs.exists(dir .. "/app"))
+  test.ok(not fs.exists(dir .. APP))
   fs.remove(dir, { recursive = true })
 end)
 
 test("luna build: --no-lint, LUNA_LINT=off and [lint] enabled = false build it", function()
   local dir = program(BAD)
   test.eq(luna(dir, { "build", "-q", "--no-lint", "app.lua" }).code, 0)
-  assert(fs.remove(dir .. "/app"))
+  assert(fs.remove(dir .. APP))
   test.eq(luna(dir, { "build", "-q", "app.lua" }, { LUNA_LINT = "off" }).code, 0)
   fs.remove(dir, { recursive = true })
   dir = program(BAD, '[package]\nname = "app"\nversion = "0.1.0"\n\n[build]\nentry = "app.lua"\n\n'

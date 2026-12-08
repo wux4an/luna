@@ -2,6 +2,16 @@
 -- (lib/client.lua) with a deadline on every wait.
 local fs = require("@std.fs")
 local test = require("@std.test")
+
+-- Windows has no symbolic links, FIFOs or POSIX modes in @std.fs (internals/specs/release-pipeline.md, phase 5b, stage 3):
+-- a test that needs one is skipped there, with the reason in its name.
+local function posix(name, reason, fn)
+  if require("@std.env").os == "windows" then
+    test.skip(name .. " (skipped on Windows: " .. reason .. ")", fn)
+  else
+    test(name, fn)
+  end
+end
 local client = require("client")
 
 -- Runs fn(c, dir, cache) with a server started on a project of `files`,
@@ -729,7 +739,7 @@ test("a NUL byte in a file of the workspace does not end the server", function()
   end)
 end)
 
-test("a project opened through a link keeps its excludes", function()
+posix("a project opened through a link keeps its excludes", "symbolic links", function()
   local files = {
     ["Luna.toml"] = LINTED["Luna.toml"] .. '\n[lint]\nexclude = ["src/gen"]\n[fmt]\nexclude = ["src/gen"]\n',
     ["src/main.lua"] = "local unused = 1\n",

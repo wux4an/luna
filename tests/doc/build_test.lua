@@ -8,6 +8,16 @@ local fs = require("@std.fs")
 local process = require("@std.process")
 local test = require("@std.test")
 
+-- Windows has no symbolic links, FIFOs or POSIX modes in @std.fs (internals/specs/release-pipeline.md, phase 5b, stage 3):
+-- a test that needs one is skipped there, with the reason in its name.
+local function posix(name, reason, fn)
+  if require("@std.env").os == "windows" then
+    test.skip(name .. " (skipped on Windows: " .. reason .. ")", fn)
+  else
+    test(name, fn)
+  end
+end
+
 package.path = "./?.lua;" .. package.path
 local tour = require("scripts.lib.tour")
 
@@ -223,7 +233,7 @@ test("[doc]: the interface's language, the system's fonts, the accent", function
   end)
 end)
 
-test("a stale file behind a link out of the site is neither removed nor written through", function()
+posix("a stale file behind a link out of the site is neither removed nor written through", "symbolic links", function()
   with_site(function(dir)
     local outside = assert(fs.realpath(assert(fs.temp_dir())))
     assert(fs.write(outside .. "/secret.txt", "keep"))

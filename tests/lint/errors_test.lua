@@ -49,7 +49,7 @@ local CASES = {
   E0213 = "assert(false)\n",
   E0214 = '("a.b"):find("[.")\n',
   E0215 = 'print(string.format("%y", 1))\n',
-  E0216 = 'local f = io.open("/dev/null")\nf:close()\nf:read("*a")\n',
+  E0216 = 'local f = io.open(arg[0])\nf:close()\nf:read("*a")\n',
   E0218 = "local co = coroutine.create(function() end)\ncoroutine.resume(co)\nassert(coroutine.resume(co))\n",
   E0219 = "for i = 1, {} do end\n",
   E0220 = 'local async = require("@std.async")\nlocal ch = async.channel()\n'

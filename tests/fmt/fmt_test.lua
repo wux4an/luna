@@ -4,6 +4,16 @@ local fs = require("@std.fs")
 local process = require("@std.process")
 local test = require("@std.test")
 
+-- Windows has no symbolic links, FIFOs or POSIX modes in @std.fs (internals/specs/release-pipeline.md, phase 5b, stage 3):
+-- a test that needs one is skipped there, with the reason in its name.
+local function posix(name, reason, fn)
+  if require("@std.env").os == "windows" then
+    test.skip(name .. " (skipped on Windows: " .. reason .. ")", fn)
+  else
+    test(name, fn)
+  end
+end
+
 local LUNA = os.getenv("LUNA") or assert(require("@std.env").executable())
 local CACHE = os.getenv("LUNA_CACHE_DIR")
 
@@ -112,7 +122,7 @@ test("[fmt]: options over the default, exclude; an unknown option is E0602", fun
   fs.remove(dir, { recursive = true })
 end)
 
-test("a link's target is rewritten (the link stays); a file keeps its mode", function()
+posix("a link's target is rewritten (the link stays); a file keeps its mode", "symbolic links and modes", function()
   local ext = tree({ ["x.lua"] = UGLY })
   local dir = tree({ ["a.lua"] = UGLY })
   assert(fs.chmod(dir .. "/a.lua", "750"))
@@ -186,7 +196,7 @@ test("codestyle-check reports what sorting requires would change, at its line", 
   fs.remove(dir, { recursive = true })
 end)
 
-test("a file luna fmt must not rewrite: read-only refused (E0001), hard links kept, a FIFO refused", function()
+posix("a file luna fmt must not rewrite: read-only refused (E0001), hard links kept, a FIFO refused", "modes and FIFOs", function()
   local dir = tree({ ["ro.lua"] = UGLY, ["a.lua"] = UGLY })
   assert(fs.chmod(dir .. "/ro.lua", "444"))
   assert(fs.link(dir .. "/a.lua", dir .. "/b.lua"))
