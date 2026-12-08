@@ -227,9 +227,9 @@ end
 local include_dirs = {}
 if windows then
   for _, name in ipairs({ "Windows", "DbgHelp", "Ws2tcpip", "DbgEng" }) do
-    fs.write(build.out .. "/winhdr/" .. name .. ".h", ("#include <%s.h>\n"):format(name:lower()))
+    fs.write(build.out .. "/" .. name .. ".h", ("#include <%s.h>\n"):format(name:lower()))
   end
-  include_dirs[1] = build.out .. "/winhdr"
+  include_dirs[1] = build.out
 end
 
 do
