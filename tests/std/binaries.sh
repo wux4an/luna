@@ -70,12 +70,12 @@ check() {
     if [ -s "$list" ]; then
         sed 's/ | .*//; s/^/✗ /' "$list" > "$list.pat"
         while IFS= read -r entry; do
-            if echo "$got" | grep -qF "✗ ${entry%% | *}"; then echo "skip  $stem ($system): ${entry%% | *}: ${entry#* | }"; fi
+            if echo "$got" | grep -aqF "✗ ${entry%% | *}"; then echo "skip  $stem ($system): ${entry%% | *}: ${entry#* | }"; fi
         done < "$list"
-        got="$(echo "$got" | grep -vF -f "$list.pat" || true)"
+        got="$(echo "$got" | grep -avF -f "$list.pat" || true)"
     fi
     rm -f "$list" "$list.pat"
-    if echo "$got" | grep -q "✓" && ! echo "$got" | grep -q "✗"; then
+    if echo "$got" | grep -aq "✓" && ! echo "$got" | grep -aq "✗"; then
         pass "$label"
     else fail "$label" "$got"; fi
 }

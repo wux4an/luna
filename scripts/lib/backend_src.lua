@@ -316,6 +316,8 @@ local function lib_jobs(info, source, gen, work)
       -- BLAKE3's portable code only (its assembly is for ELF and Mach-O alike but not worth the trouble), and
       -- NEON on arm64
       if info.native == "AArch64" then files[#files + 1] = "BLAKE3/blake3_neon.c" end
+      -- (the reader-writer lock: Linux's closure never pulled it, libc++ on macOS needs it)
+      files[#files + 1] = "RWMutex.cpp"
     end
     for _, file in ipairs(files) do
       local flags = { "-I" .. source .. "/" .. lib.dir, "-I" .. gen .. "/" .. gen_dir(lib.dir) }

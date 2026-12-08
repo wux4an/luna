@@ -1,3 +1,4 @@
+-- binaries.sh: skip-on macos (it starts luna workers: the same code runs on the real luna in quick-macos)
 -- @std.http.server's workers (internals/specs/std-http.md, "Workers and
 -- reloads"): a program with `workers = 2` run as a child; its workers share
 -- the supervisor's socket, a dead one is started again, a reload swaps

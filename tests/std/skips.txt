@@ -104,4 +104,9 @@ macos net_test | TCP > without @std.async: a blocking client, and no SIGPIPE | i
 macos net_test | found by review > without @std.async, a signal handler runs while accept waits | it starts luna
 macos net_test | Unix > the abstract namespace | abstract Unix sockets are Linux's
 macos http_server_test | shutdown > a running request finishes; idle connections and listen end | a closed listener answers reset, not refused, on macOS
-macos http_workers_test | workers share the socket, come back when they die, reload, and stop | it starts luna
+macos sql_test | migrations > two processes: the second waits for the lock and finds the work done | it starts luna
+macos tls_test | without @std.async > a client in a program without tasks | it starts luna
+macos tls_test | without @std.async > a server in a program without tasks | it starts luna
+macos tls_test | client options > insecure warns once on stderr | it starts luna
+macos tls_test | client options > SSL_CERT_FILE is the system's store | it starts luna
+macos tls_test | client options > SSLKEYLOGFILE: NSS key log lines, only when set, readable by the owner only | it starts luna
