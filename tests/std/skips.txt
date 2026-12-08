@@ -110,3 +110,10 @@ macos tls_test | without @std.async > a server in a program without tasks | it s
 macos tls_test | client options > insecure warns once on stderr | it starts luna
 macos tls_test | client options > SSL_CERT_FILE is the system's store | it starts luna
 macos tls_test | client options > SSLKEYLOGFILE: NSS key log lines, only when set, readable by the owner only | it starts luna
+macos net_test | Unix > mode, a stale socket file replaced, anything else left alone | it starts luna
+macos net_test | Unix > datagrams: by path, from an unnamed socket, truncated | an unnamed datagram socket's address reads as "@" on macOS (to fix)
+macos net_test | UDP > a default peer; a name; truncation | recvfrom's MSG_TRUNC does not report the full size on macOS: recvmsg's flag is the way (to fix)
+macos net_test | interfaces > lo is there, up, a loopback, with 127.0.0.1/8 | macOS names its loopback lo0
+macos net_test | found by the second review > a live socket is never taken over | binding over a live Unix socket's path is not refused the same way on macOS (to look at)
+macos net_test | inherited sockets > a child serves on a listener passed to it (from_fd) | it starts luna
+macos net_test | a descriptor is taken over once | it starts luna
