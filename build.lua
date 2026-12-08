@@ -19,6 +19,7 @@ local triple = build.target.triple
 local bundle = "lib/luna/host/" .. triple
 local cross = triple ~= host
 local macos = triple:find("%-apple%-darwin$") ~= nil
+local windows = triple:find("%-windows%-gnu$") ~= nil
 
 -- What the shared description needs of the tree.
 local api = { read = fs.read, is_file = fs.is_file, is_dir = fs.is_dir, glob = fs.glob }
@@ -140,10 +141,12 @@ if have_backend then
     name = "luna",
     objects = objects,
     libdirs = { bundle },
-    -- (the backend's C++ runtime: libstdc++ and the unwinder on Linux, libc++ of the target's bundle on macOS)
-    libraries = macos and { "luna_backend", "c++" } or { "luna_backend", "libstdc++.a", "unwind" },
+    -- (the backend's C++ runtime: libstdc++ and the unwinder on Linux, libc++ of the target's bundle on macOS and Windows,
+    -- and Windows' own libraries, which LLVM's Support layer calls into)
+    libraries = windows and { "luna_backend", "c++", "ole32", "uuid", "psapi", "shell32", "advapi32", "version", "ntdll",
+      "oleaut32" } or macos and { "luna_backend", "c++" } or { "luna_backend", "libstdc++.a", "unwind" },
   })
-  build.install(exe, "luna")
+  build.install(exe, windows and "luna.exe" or "luna")
 
   -- what `luna build` compiles per program: exact mirrors of the sources
   local function mirror(files, dest_of)
@@ -194,6 +197,11 @@ end
 -- source list), linked and stripped. For the host it is installed with luna's own files and
 -- @std as its library; for another target only the binary is (`luna build -t linux/arm64 -o dir`).
 ---------------------------------------------------------------------------------------------------
+if windows then
+  -- LuaLS needs bee.lua's Windows sources (and a Windows build of its Lua 5.5 toolchain): not ported yet
+  build.warn("LuaLS is not built for Windows yet: luna lint, fmt, lsp and doc are unavailable there")
+  return
+end
 if macos then
   -- LuaLS needs bee.lua's macOS sources (Objective-C++ and the system frameworks): not ported yet, so lint, fmt, lsp
   -- and doc report that on macOS (internals/specs/release-pipeline.md, phase 5b)

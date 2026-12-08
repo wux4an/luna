@@ -56,7 +56,9 @@ int cc1as_main(llvm::ArrayRef<const char *> Argv, const char *Argv0, void *MainA
 namespace {
 
 // The machine luna itself runs on (a luna cross-compiled for arm64 or rv64 compiles for its own machine).
-#if defined(__APPLE__) && defined(__aarch64__)
+#if defined(_WIN32)
+constexpr const char *kDefaultTarget = "x86_64-unknown-windows-gnu";
+#elif defined(__APPLE__) && defined(__aarch64__)
 constexpr const char *kDefaultTarget = "aarch64-apple-darwin";
 #elif defined(__APPLE__)
 constexpr const char *kDefaultTarget = "x86_64-apple-darwin";
@@ -168,8 +170,8 @@ extern "C" int luna_cc(int argc, const char *const *argv) {
     const std::string target_arg = "--target=" + triple;
     const std::string config_arg = "--config=" + cfg.str().str();
     // The linker the link job names: this binary. Given here, after the config file's own line (which says
-    // /proc/self/exe, a path macOS does not have), because the last --ld-path wins.
-#if defined(__APPLE__)
+    // /proc/self/exe, a path macOS and Windows do not have), because the last --ld-path wins.
+#if defined(__APPLE__) || defined(_WIN32)
     const std::string ld_path_arg = "--ld-path=" + self;
 #endif
     llvm::SmallVector<const char *, 64> args = {
@@ -177,7 +179,7 @@ extern "C" int luna_cc(int argc, const char *const *argv) {
         cxx ? "--driver-mode=g++" : "--driver-mode=gcc",
         "--no-default-config",
         config_arg.c_str(),
-#if defined(__APPLE__)
+#if defined(__APPLE__) || defined(_WIN32)
         ld_path_arg.c_str(),
         "-Qunused-arguments", // (--ld-path is not used by a compile)
 #endif

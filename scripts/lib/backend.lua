@@ -45,6 +45,14 @@ backend.ARCHS = {
     from_sources = true,
     native = "X86",
   },
+  -- Windows (MinGW): the same
+  ["x86_64-windows"] = {
+    triple = "x86_64-unknown-windows-gnu",
+    target = "windows/amd64",
+    os = "windows",
+    from_sources = true,
+    native = "X86",
+  },
 }
 
 ---The key of `backend.ARCHS` that a name stands for: the key itself or a `luna build -t` target (`macos/arm64`).

@@ -252,7 +252,8 @@ local function write_cfg(bundle, info)
     "--ld-path=/proc/self/exe",
   }
   if info.os == "windows" then
-    for _, line in ipairs({ "-static", "-unwindlib=none", "-D__MSVCRT_VERSION__=0xE00",
+    -- (libc++.a holds libc++abi and libunwind: the driver links only -lc++)
+    for _, line in ipairs({ "-static", "-unwindlib=none", "-stdlib=libc++", "-D__MSVCRT_VERSION__=0xE00",
       "-D__USE_MINGW_ANSI_STDIO=0" }) do
       lines[#lines + 1] = line
     end
@@ -377,6 +378,10 @@ local function windows(luna, triple, info, bundle, work, zig, jobs)
 
   -- compiler-rt, where the driver looks for a target's runtimes.
   builtins(luna, triple, info, work, ("lib/clang/%d/lib/%s/libclang_rt.builtins.a"):format(CLANG_MAJOR, triple), jobs)
+
+  -- libc++, libc++abi and libunwind (SEH exceptions), compiled from the pinned LLVM sources: Windows programs and luna's
+  -- backend are C++.
+  libcxx.build(luna, triple, bundle, work, jobs, { compile = compile, archive = make_archive }, info)
 end
 
 local function macos(luna, triple, info, bundle, work, zig, jobs)
@@ -388,7 +393,7 @@ local function macos(luna, triple, info, bundle, work, zig, jobs)
   -- compiler-rt's builtins, which luna.cfg gives the linker by path (an architecture each: the resource directory is shared).
   builtins(luna, triple, info, work, bundle .. "/lib/libclang_rt.builtins.a", jobs)
   -- libc++ and libc++abi, compiled from the pinned LLVM sources: macOS programs and luna's backend are C++.
-  libcxx.build(luna, triple, bundle, work, jobs, { compile = compile, archive = make_archive })
+  libcxx.build(luna, triple, bundle, work, jobs, { compile = compile, archive = make_archive }, info)
 end
 
 ---Makes `lib/luna/targets/<triple>/` (and the compiler-rt of the target) with the compiler `luna`.

@@ -380,8 +380,10 @@ jobs:
             build/backend/tools
             build/backend/src
           key: backend-macos-${{ matrix.triple }}-${{ hashFiles('scripts/backend.lock', 'scripts/lib/backend_src.lua', 'scripts/lib/backend_src_units.lua', 'scripts/lib/libcxx.lua', 'src/backend/**') }}-${{ github.run_id }}
+          # (any earlier run's objects: each object is keyed by its source and flags inside the cache, so a changed
+          # script never uses a stale one, and a change of the backend's files does not start from nothing)
           restore-keys: |
-            backend-macos-${{ matrix.triple }}-${{ hashFiles('scripts/backend.lock', 'scripts/lib/backend_src.lua', 'scripts/lib/backend_src_units.lua', 'scripts/lib/libcxx.lua', 'src/backend/**') }}-
+            backend-macos-${{ matrix.triple }}-
       - name: Cross-compile luna
         run: |
           start=$(date +%s)
@@ -449,6 +451,108 @@ jobs:
           printf '#include <iostream>\nint main(){std::cout<<"c++\\n";}\n' > b.cpp
           luna cc a.c -o a && ./a
           luna c++ b.cpp -o b && ./b
+      - name: Tests (those that need Linux are skipped by name in the driver)
+        continue-on-error: true
+        run: luna run tests/run.lua run test tools
+
+  # luna for Windows, cross-compiled like macOS's: LLVM, Clang and libc++ for x86_64-windows-gnu are compiled from the
+  # pinned sources (internals/specs/release-pipeline.md, phase 5b, stage 2). The objects are cached and saved even when
+  # the job fails or runs out of time.
+  dist-windows:
+    needs: build
+    name: luna for windows/amd64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "{luna-linux-amd64,workspace}"
+          merge-multiple: true
+      - name: Unpack
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends zstd
+          tar --zstd -xf luna-linux-amd64.tar.zst
+          tar --zstd -xf workspace.tar.zst
+      - name: Restore the objects
+        id: objects
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            build/backend/x86_64-unknown-windows-gnu
+            build/backend/tools
+            build/backend/src
+          key: backend-windows-${{ hashFiles('scripts/backend.lock', 'scripts/lib/backend_src.lua', 'scripts/lib/backend_src_units.lua', 'scripts/lib/libcxx.lua', 'src/backend/**') }}-${{ github.run_id }}
+          restore-keys: |
+            backend-windows-
+      - name: Cross-compile luna
+        run: |
+          start=$(date +%s)
+          ./luna task dist -- windows/amd64 --out dist/x86_64-windows --jobs 4
+          echo "dist took $(( $(date +%s) - start )) s" >> "$GITHUB_STEP_SUMMARY"
+      - name: Save the objects
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            build/backend/x86_64-unknown-windows-gnu
+            build/backend/tools
+            build/backend/src
+          key: backend-windows-${{ hashFiles('scripts/backend.lock', 'scripts/lib/backend_src.lua', 'scripts/lib/backend_src_units.lua', 'scripts/lib/libcxx.lua', 'src/backend/**') }}-${{ github.run_id }}
+      - name: Pack
+        run: |
+          file dist/x86_64-windows/luna.exe || true
+          tar -C dist/x86_64-windows -czf luna-windows-amd64.tar.gz .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: luna-windows-amd64
+          path: luna-windows-amd64.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  # luna running on Windows.
+  quick-windows:
+    needs: dist-windows
+    name: luna on windows-latest
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Keep line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: luna-windows-amd64
+      - name: Unpack
+        run: |
+          mkdir -p "$RUNNER_TEMP/luna"
+          tar -xzf luna-windows-amd64.tar.gz -C "$RUNNER_TEMP/luna"
+          echo "$(cygpath -w "$RUNNER_TEMP/luna")" >> "$GITHUB_PATH"
+          echo "LUNA_CACHE_DIR=$(cygpath -w "$RUNNER_TEMP/luna-cache")" >> "$GITHUB_ENV"
+      - name: luna runs
+        run: |
+          luna version
+          printf 'print("hello from lua", #arg)\n' > "$RUNNER_TEMP/hello.lua"
+          luna run "$(cygpath -w "$RUNNER_TEMP/hello.lua")"
+      - name: luna builds for Windows and for Linux
+        run: |
+          cd "$RUNNER_TEMP"
+          luna build hello.lua -o hello-native.exe
+          ./hello-native.exe
+          luna build hello.lua -t linux/amd64 -o hello-linux
+          file hello-linux || true
+      - name: luna compiles C and C++
+        run: |
+          cd "$RUNNER_TEMP"
+          printf '#include <stdio.h>\nint main(void){puts("c");return 0;}\n' > a.c
+          printf '#include <iostream>\nint main(){std::cout<<"c++\\n";}\n' > b.cpp
+          luna cc a.c -o a.exe && ./a.exe
+          luna c++ b.cpp -o b.exe && ./b.exe
       - name: Tests (those that need Linux are skipped by name in the driver)
         continue-on-error: true
         run: luna run tests/run.lua run test tools

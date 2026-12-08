@@ -1,5 +1,5 @@
 -- The backend made from LLVM's sources (internals/specs/release-pipeline.md, phase 5b), for the targets Alpine has no
--- packages for: macOS. Everything backend.lua takes from `.apk` files is compiled here instead:
+-- packages for: macOS and Windows (MinGW). Everything backend.lua takes from `.apk` files is compiled here instead:
 --
 --   * LLVM's and Clang's libraries, the files the `luna` backend pulls from them (scripts/lib/backend_src_units.lua,
 --     read from the pinned tree's CMake files by scripts/gen_backend_units.lua), with `luna c++ -target <triple>`
@@ -9,8 +9,8 @@
 --     `config.h`, `llvm-config.h`, `Targets.def` and the like are the `.cmake` templates of the tree filled in here;
 --   * LLD, luna's glue and the LLVM tools are compiled by backend.lua's own code, with these headers.
 --
--- The result is `lib/luna/host/<triple>/libluna_backend.a`: one archive of every object (Mach-O's linker cannot `-r`, and
--- pulls the members it needs by itself). The compiler is any luna; the host's packages give the generators' libraries.
+-- The result is `lib/luna/host/<triple>/libluna_backend.a`: one archive of every object (Mach-O's and COFF's linkers cannot
+-- `-r`, and pull the members they need by themselves). The compiler is any luna; the host's packages give the generators' libraries.
 local fs = require("@std.fs")
 local process = require("@std.process")
 local gens = require("scripts.lib.backend_src_units")
@@ -177,6 +177,25 @@ local function config_vars(info, lock)
     CLANG_VERSION_PATCHLEVEL = patch,
     MAX_CLANG_ABI_COMPAT_VERSION = major,
   }
+  if info.os == "windows" then
+    -- MinGW: no POSIX layer (LLVM's Windows/*.inc files are chosen by `LLVM_ON_UNIX` being undefined), the system's
+    -- own backtraces and psapi, forward slashes as CMake's MinGW build prefers them, and DLLs.
+    for _, name in ipairs({ "HAVE_BACKTRACE", "HAVE_DECL_ARC4RANDOM", "HAVE_DLOPEN", "HAVE_FUTIMENS", "HAVE_FUTIMES",
+      "HAVE_GETPAGESIZE", "HAVE_GETRUSAGE", "HAVE_ISATTY", "HAVE_LIBPTHREAD", "HAVE_PTHREAD_GETNAME_NP",
+      "HAVE_PTHREAD_SETNAME_NP", "HAVE_MACH_MACH_H", "HAVE_MALLOC_MALLOC_H", "HAVE_MALLOC_ZONE_STATISTICS",
+      "HAVE_POSIX_SPAWN", "HAVE_PREAD", "HAVE_PTHREAD_H", "HAVE_PTHREAD_MUTEX_LOCK", "HAVE_PTHREAD_RWLOCK_INIT",
+      "HAVE_SBRK", "HAVE_SETENV", "HAVE_SIGALTSTACK", "HAVE_STRERROR_R", "HAVE_SYSCONF", "HAVE_SYS_MMAN_H",
+      "HAVE_SYS_IOCTL_H", "HAVE_STRUCT_STAT_ST_MTIMESPEC_TV_NSEC", "HAVE_SYSEXITS_H", "CLANG_HAVE_RLIMITS",
+      "CLANG_HAVE_DLFCN_H", "CLANG_HAVE_DLADDR", "LLVM_ON_UNIX" }) do
+      vars[name] = nil
+    end
+    vars.ENABLE_BACKTRACES = 1
+    vars.HAVE_LIBPSAPI = 1
+    vars.LLVM_WINDOWS_PREFER_FORWARD_SLASH = 1
+    vars.BACKTRACE_HEADER = "windows.h"
+    vars.LTDL_SHLIB_EXT = ".dll"
+    vars.LLVM_PLUGIN_EXT = ".dll"
+  end
   for _, name in ipairs(TARGETS) do vars["LLVM_HAS_" .. name:upper() .. "_TARGET"] = 1 end
   -- (the native target's functions: `LLVMInitialize<Arch>AsmParser` and so on, from the template's `${LLVM_NATIVE_ARCH}`)
   return vars
@@ -306,6 +325,12 @@ local function lib_flags(info, source, gen, bundle)
   local root = assert(fs.absolute("."))
   flags[#flags + 1] = "-ffile-prefix-map=" .. root .. "=."
   flags[#flags + 1] = "-fdebug-compilation-dir=."
+  if info.os == "windows" then
+    -- (LLVM's WindowsSupport.h sets the rest: _WIN32_WINNT, NOMINMAX, WIN32_LEAN_AND_MEAN)
+    for _, flag in ipairs({ "-D_CRT_SECURE_NO_WARNINGS", "-D_CRT_NONSTDC_NO_WARNINGS", "-D__USE_MINGW_ANSI_STDIO=0" }) do
+      flags[#flags + 1] = flag
+    end
+  end
   return flags
 end
 
@@ -367,7 +392,8 @@ function src.build(backend, luna, lock, arch, info, opts)
   local work = "build/backend/" .. triple
   local gen = work .. "/gen"
   local bundle = "lib/luna/targets/" .. triple
-  assert(fs.is_file(bundle .. "/usr/lib/libc++.a"),
+  local libcxx_archive = (info.os == "windows" and bundle .. "/lib" or bundle .. "/usr/lib") .. "/libc++.a"
+  assert(fs.is_file(libcxx_archive),
     ("the %s bundle with libc++ is missing: run `luna task bundle -- %s`"):format(triple, triple))
 
   local source = backend.sources(lock, true)

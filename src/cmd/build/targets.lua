@@ -59,8 +59,8 @@ end
 -- -> {triple, arch, os} | nil, error
 function targets.resolve(spec, host)
   local host_arch = host:match("^[^-]+")
-  if spec == nil and host:find("apple%-darwin$") then
-    -- (luna on macOS builds for macOS unless told otherwise)
+  if spec == nil and (host:find("apple%-darwin$") or host:find("%-windows%-gnu$")) then
+    -- (luna on macOS or Windows builds for that system unless told otherwise)
     spec = host
   end
   if spec == nil then

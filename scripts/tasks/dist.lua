@@ -28,19 +28,20 @@ while arg[i] do
 end
 local key, info = backend.resolve(arch or "")
 if not info then
-  run.die("usage: luna task dist -- <x86_64|aarch64|riscv64|macos/arm64|macos/amd64> [--out dir] [--jobs N]")
+  run.die("usage: luna task dist -- <x86_64|aarch64|riscv64|macos/arm64|macos/amd64|windows/amd64> [--out dir] [--jobs N]")
 end
 arch = key
 out = out or ("dist/" .. arch)
 
-if info.os == "macos" then
+if info.os == "macos" or info.os == "windows" then
   -- (its bundle with libc++, which the backend is compiled against and luna links)
   require("scripts.lib.sysroot").build(info.triple, { jobs = jobs })
 end
 backend.build({ arch = arch, jobs = jobs })
 assert(fs.remove(out, { recursive = true }))
 run.must({ run.luna(), "build", "-t", info.target, "-o", out })
-assert(fs.is_file(out .. "/luna"), "luna build left no luna in " .. out)
+local exe = info.os == "windows" and "/luna.exe" or "/luna"
+assert(fs.is_file(out .. exe), "luna build left no luna in " .. out)
 
 -- what does not depend on the architecture
 for _, dir in ipairs({ "lib/luna/targets", "lib/luna/docs", "lib/clang" }) do

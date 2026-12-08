@@ -76,7 +76,7 @@ units.full_prefixes = {
   "lld/", "llvm/include/", "llvm/lib/", "llvm/utils/TableGen/", "llvm/tools/llvm-ar/", "llvm/tools/llvm-nm/",
   "llvm/tools/llvm-objcopy/", "llvm/tools/llvm-readobj/", "clang/include/", "clang/lib/", "clang/tools/driver/",
   "clang/utils/TableGen/", "libcxx/include/", "libcxx/src/", "libcxx/vendor/", "libcxxabi/include/", "libcxxabi/src/",
-  "libunwind/include/", "compiler-rt/lib/builtins/", "libc/shared/", "libc/src/__support/", "libc/hdr/",
+  "libunwind/include/", "libunwind/src/", "compiler-rt/lib/builtins/", "libc/shared/", "libc/src/__support/", "libc/hdr/",
   "libc/include/", "libc/config/", "third-party/siphash/",
 }
 -- (the targets whose directories under llvm/lib/Target are kept: the ones built, and ARM, whose .td file the
