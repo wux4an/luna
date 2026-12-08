@@ -58,7 +58,17 @@ end
 
 -- The components of a normalized path and whether it is absolute:
 -- "/a/../b" -> {"b"}, true; "../x" -> {"..", "x"}, false; "." -> {}, false.
+-- Windows (Lua's directory separator is `\` there): `\` is a separator too and `C:/` is an absolute root. Text-only, as the
+-- rest of the module: the drive is kept as written.
+local WINDOWS = package.config:sub(1, 1) == "\\"
+
 local function components(p)
+  local drive
+  if WINDOWS then
+    p = p:gsub("\\", "/")
+    drive = p:match("^(%a:)/")
+    if drive then p = p:sub(3) end
+  end
   local absolute = p:sub(1, 1) == "/"
   local out = {}
   for part in p:gmatch("[^/]+") do
@@ -72,13 +82,13 @@ local function components(p)
       out[#out + 1] = part
     end
   end
-  return out, absolute
+  return out, absolute, drive
 end
 
-local function assemble(parts, absolute)
+local function assemble(parts, absolute, drive)
   local joined = table.concat(parts, "/")
   if absolute then
-    return "/" .. joined
+    return (drive or "") .. "/" .. joined
   end
   return joined == "" and "." or joined
 end
@@ -184,9 +194,9 @@ end
 ---@return string[] parts the components; `"/"` first when absolute
 function path.parts(p)
   check(1, "parts", p)
-  local parts, absolute = components(p)
+  local parts, absolute, drive = components(p)
   if absolute then
-    table.insert(parts, 1, "/")
+    table.insert(parts, 1, (drive or "") .. "/")
   end
   return parts
 end
@@ -360,6 +370,7 @@ end
 ---@return boolean absolute whether the path starts with `/`
 function path.is_absolute(p)
   check(1, "is_absolute", p)
+  if WINDOWS and (p:find("^%a:[/\\]") or p:sub(1, 1) == "\\") then return true end
   return p:sub(1, 1) == "/"
 end
 
