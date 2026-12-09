@@ -1991,8 +1991,10 @@ end
 
 -- A Unix socket file's absolute path (a relative one names another file
 -- after a chdir).
+local IS_WINDOWS = package.config:sub(1, 1) == "\\"
+
 local function absolute(path)
-  if path:sub(1, 1) == "/" then return path end
+  if path:sub(1, 1) == "/" or path:sub(1, 1) == "\\" or path:match("^%a:[/\\]") then return path end
   local cwd = core.getcwd()
   return cwd and cwd .. "/" .. path or path
 end
@@ -2005,6 +2007,7 @@ end
 -- identity (nil for an abstract name), or nil, message, code.
 local function bind_unix(sock, path, kind, opts)
   local abstract = path:sub(1, 1) == "@"
+  if abstract and IS_WINDOWS then return nil, "the abstract namespace is Linux's", "unsupported" end
   local mask = opts.mode and 63 or nil -- 077: nobody else until chmod
   local ok, message, code = sock:bind(path, nil, mask)
   if not ok and code == "address_in_use" and not abstract and opts.replace ~= false then
@@ -2067,6 +2070,9 @@ end
 function net.unix.connect(path, opts)
   check_path(path, 1, "connect")
   local deadline = deadline_of(opts or {}, "connect")
+  if IS_WINDOWS and path:sub(1, 1) == "@" then
+    return nil, ("net.unix.connect: %s: the abstract namespace is Linux's"):format(path), "unsupported"
+  end
   local sock, message, code = core.socket("unix", "stream")
   if not sock then return nil, ("net.unix.connect: %s: %s"):format(path, message), code end
   local conn = new_conn(sock, "unix")
@@ -2078,6 +2084,10 @@ function net.unix.connect(path, opts)
   end
   if not ok then
     sock:close()
+    -- (Windows answers a path with no file as a refusal)
+    if IS_WINDOWS and code == "refused" and not core.file_type(absolute(path)) then
+      message, code = "no such file", "not_found"
+    end
     return nil, ("net.unix.connect: %s: %s"):format(path, message), code
   end
   return conn
