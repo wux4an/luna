@@ -80,6 +80,7 @@ function host.dir_for(root, cache)
 end
 
 -- Linux has /proc; macOS and Windows answer through the core (fs's `process_start`).
+host.windows = package.config:sub(1, 1) == "\\"
 local has_proc = io.open("/proc/self/stat", "rb")
 if has_proc then has_proc:close() end
 
@@ -261,7 +262,7 @@ function host.serve(opts)
           local pipe = fs.fifo(client.base .. ".req")
           if pipe then
             -- (a Windows pipe's server end writes toward the client: the box notices the break by itself)
-            local frame = pipe.gone == nil and wire.frame({ kind = "bye" })
+            local frame = not host.windows and wire.frame({ kind = "bye" })
             if frame then pipe:write(frame) end
             pipe:close()
           end
