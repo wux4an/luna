@@ -729,29 +729,58 @@ static int conn_close(lua_State *L) {
     return 0;
 }
 
+/* The errno of the socket call that just failed. Winsock does not set errno: its error is WSAGetLastError()'s, and
+ * reading a stale errno there made a reset look like "would block" (a handshake that never ended) or a refusal. */
+static int socket_errno(void) {
+#ifdef _WIN32
+    switch (WSAGetLastError()) {
+    case WSAEWOULDBLOCK: return EWOULDBLOCK;
+    case WSAEINTR: return EINTR;
+    case WSAECONNRESET: return ECONNRESET;
+    case WSAECONNABORTED: return ECONNABORTED;
+    case WSAETIMEDOUT: return ETIMEDOUT;
+    case WSAENOTCONN: return ENOTCONN;
+    case WSAESHUTDOWN: return EPIPE;
+    case WSAECONNREFUSED: return ECONNREFUSED;
+    case WSAENETRESET: return ENETRESET;
+    case WSAEHOSTUNREACH: return EHOSTUNREACH;
+    case WSAENETUNREACH: return ENETUNREACH;
+    case WSAEACCES: return EACCES;
+    case WSAENOTSOCK: return ENOTSOCK;
+    default: return EIO;
+    }
+#else
+    return errno;
+#endif
+}
+
 static int bio_send(void *p, const unsigned char *buffer, size_t length) {
     Conn *conn = p;
     ssize_t r;
-    while ((r = send(conn->fd, buffer, length, MSG_NOSIGNAL)) < 0 && errno == EINTR) {
+    int err;
+    while ((r = send(conn->fd, (const void *)buffer, length, MSG_NOSIGNAL)) < 0 && (err = socket_errno()) == EINTR) {
     }
     if (r >= 0)
         return (int)r;
-    if (errno == EAGAIN || errno == EWOULDBLOCK)
+    err = socket_errno();
+    if (err == EAGAIN || err == EWOULDBLOCK)
         return MBEDTLS_ERR_SSL_WANT_WRITE;
-    conn->err = errno;
+    conn->err = err;
     return MBEDTLS_ERR_NET_SEND_FAILED;
 }
 
 static int bio_recv(void *p, unsigned char *buffer, size_t length) {
     Conn *conn = p;
     ssize_t r;
-    while ((r = recv(conn->fd, buffer, length, 0)) < 0 && errno == EINTR) {
+    int err;
+    while ((r = recv(conn->fd, (void *)buffer, length, 0)) < 0 && (err = socket_errno()) == EINTR) {
     }
     if (r >= 0)
         return (int)r; /* 0: the peer closed the socket */
-    if (errno == EAGAIN || errno == EWOULDBLOCK)
+    err = socket_errno();
+    if (err == EAGAIN || err == EWOULDBLOCK)
         return MBEDTLS_ERR_SSL_WANT_READ;
-    conn->err = errno;
+    conn->err = err;
     return MBEDTLS_ERR_NET_RECV_FAILED;
 }
 

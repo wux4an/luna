@@ -567,6 +567,22 @@ static int win_identity(const char *path, double *inode, double *device) {
 }
 #endif
 
+#ifdef _WIN32
+/* Is the path an AF_UNIX socket file? The C library calls it a regular file: it is a reparse point whose tag is
+ * IO_REPARSE_TAG_AF_UNIX (0x80000023), which the find data carries. */
+static int win_is_socket(const char *path) {
+    wchar_t wide[32768];
+    if (MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, 32768) <= 0)
+        return 0;
+    WIN32_FIND_DATAW found;
+    HANDLE h = FindFirstFileW(wide, &found);
+    if (h == INVALID_HANDLE_VALUE)
+        return 0;
+    FindClose(h);
+    return (found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && found.dwReserved0 == 0x80000023u;
+}
+#endif
+
 static void push_stat(lua_State *L, const struct stat *info, const char *path) {
     double inode = (double)info->st_ino, device = (double)info->st_dev;
 #ifdef _WIN32
@@ -578,7 +594,11 @@ static void push_stat(lua_State *L, const struct stat *info, const char *path) {
     (void)path;
 #endif
     lua_createtable(L, 0, 11);
+#ifdef _WIN32
+    lua_pushstring(L, S_ISREG(info->st_mode) && win_is_socket(path) ? "socket" : type_name(info->st_mode));
+#else
     lua_pushstring(L, type_name(info->st_mode));
+#endif
     lua_setfield(L, -2, "type");
     lua_pushnumber(L, (lua_Number)info->st_size);
     lua_setfield(L, -2, "size");
