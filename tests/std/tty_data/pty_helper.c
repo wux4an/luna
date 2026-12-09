@@ -165,6 +165,18 @@ int main(int argc, char **argv) {
         printf("\n--\nstatus=exit:%d\n", WEXITSTATUS(status));
     else
         printf("\n--\nstatus=signal:%d\n", WTERMSIG(status));
-    printf("termios=%s\n", same(&before, &after) ? "same" : "changed");
+    if (same(&before, &after)) {
+        printf("termios=same\n");
+    } else {
+        /* (one word, so a test that expects "same" shows what differed: flags before>after, then control characters) */
+        printf("termios=changed:i=%lx>%lx,o=%lx>%lx,c=%lx>%lx,l=%lx>%lx", (unsigned long)before.c_iflag,
+               (unsigned long)after.c_iflag, (unsigned long)before.c_oflag, (unsigned long)after.c_oflag,
+               (unsigned long)before.c_cflag, (unsigned long)after.c_cflag, (unsigned long)before.c_lflag,
+               (unsigned long)after.c_lflag);
+        for (size_t i = 0; i < sizeof before.c_cc; ++i)
+            if (before.c_cc[i] != after.c_cc[i])
+                printf(",cc%zu=%d>%d", i, before.c_cc[i], after.c_cc[i]);
+        printf("\n");
+    }
     return 0;
 }
