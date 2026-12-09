@@ -2,6 +2,15 @@
 dofile("tests/lib/english.lua") -- the messages compared here are English, whatever the shell's language
 local fs = require("@std.fs")
 local test = require("@std.test")
+
+-- A test that needs a symbolic link (or a POSIX mode) is skipped on Windows, by name, with the reason.
+local function posix(name, reason, fn)
+  if require("@std.env").os == "windows" then
+    test.skip(name .. " (skipped on Windows: " .. reason .. ")", fn)
+  else
+    test(name, fn)
+  end
+end
 local guard = require("luna.cmd.deps.guard")
 
 local root
@@ -34,22 +43,23 @@ test("a lock file with any content is no lock: empty, garbage, a pid that is ali
   end
 end)
 
-test("a link or a device as the lock is replaced, never read or written through", function()
-  local target = assert(fs.temp_dir()) .. "/victim"
-  assert(fs.write(target, "keep"))
-  assert(fs.mkdir(root .. "/.luna", { parents = true }))
-  assert(fs.symlink(target, root .. "/.luna/lock"))
-  test.eq(guard.run(root, function() return "link" end), "link")
-  test.eq(fs.read(target), "keep")
-  fs.remove(root .. "/.luna/lock")
-  assert(fs.symlink("/dev/zero", root .. "/.luna/lock"))
-  test.eq(guard.run(root, function() return "device" end), "device")
-  test.eq(fs.lstat(root .. "/.luna/lock").type, "file")
-  fs.remove(root .. "/.luna/lock")
-  assert(fs.mkdir(root .. "/.luna/lock"))
-  test.eq(guard.run(root, function() return "dir" end), "dir")
-  fs.remove(target:match("^(.*)/"), { recursive = true })
-end)
+posix("a link or a device as the lock is replaced, never read or written through", "no symbolic links or modes there",
+  function()
+    local target = assert(fs.temp_dir()) .. "/victim"
+    assert(fs.write(target, "keep"))
+    assert(fs.mkdir(root .. "/.luna", { parents = true }))
+    assert(fs.symlink(target, root .. "/.luna/lock"))
+    test.eq(guard.run(root, function() return "link" end), "link")
+    test.eq(fs.read(target), "keep")
+    fs.remove(root .. "/.luna/lock")
+    assert(fs.symlink("/dev/zero", root .. "/.luna/lock"))
+    test.eq(guard.run(root, function() return "device" end), "device")
+    test.eq(fs.lstat(root .. "/.luna/lock").type, "file")
+    fs.remove(root .. "/.luna/lock")
+    assert(fs.mkdir(root .. "/.luna/lock"))
+    test.eq(guard.run(root, function() return "dir" end), "dir")
+    fs.remove(target:match("^(.*)/"), { recursive = true })
+  end)
 
 -- a lock held by a live luna in another process is waited for, and dies with that process
 local function holder(path)

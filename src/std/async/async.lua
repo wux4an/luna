@@ -2371,6 +2371,21 @@ function async._current()
   return current
 end
 
+-- For @std code only (@std.net on Windows, where a socket cannot be shut down to wake its waiter): the descriptor
+-- was closed, so the tasks that wait on it are woken with a "closed" answer on the next turn and the number is free
+-- for a new socket at once (a closed handle's number is reused, and a new wait on it is "already awaited").
+---@package
+function async._forget(fd)
+  for _, waits in ipairs({ readers, writers }) do
+    local wait = waits[fd]
+    if wait then
+      waits[fd] = nil
+      add_timer(now(), wait, nil, "async: the descriptor was closed", "closed")
+    end
+  end
+  update_poller(fd)
+end
+
 -- For @std code only: the main code's task (what `_current` gives outside
 -- any task).
 ---@package

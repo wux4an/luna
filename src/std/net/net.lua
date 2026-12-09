@@ -674,8 +674,8 @@ local function socket_wait(self, mode, deadline, func)
   return ready, message, code
 end
 
--- (Windows: shutdown does nothing to a listening socket, which would go on accepting connections: it is closed at once,
--- and the poller wakes what waits on it because the handle is invalid)
+-- (Windows: shutdown does nothing to a listening socket, which would go on accepting connections: it is closed at once
+-- and what waits on it is woken by async._forget)
 local IS_WINDOWS = package.config:sub(1, 1) == "\\"
 
 local function close_socket(self)
@@ -683,6 +683,11 @@ local function close_socket(self)
   self.closed = true
   if (self.waiters or 0) > 0 and not IS_WINDOWS then
     self.sock:shutdown("both")
+  elseif (self.waiters or 0) > 0 then
+    local fd = self.sock:fd()
+    self.sock:close()
+    local async = package.loaded["@std.async"]
+    if async and fd then async._forget(fd) end
   else
     self.sock:close()
   end
