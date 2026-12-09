@@ -38,7 +38,8 @@ function runtime.ldflags(target, mode)
   if target.os == "windows" then
     -- (the system's libraries @std's natives call into: an import library adds nothing to a program that does not
     -- use it)
-    local flags = {}
+    -- (and no time of the link in the header: the same sources give the same bytes)
+    local flags = { "-Wl,--no-insert-timestamp" }
     for _, flag in ipairs(runtime.LDFLAGS[mode]) do flags[#flags + 1] = flag end
     for _, lib in ipairs({ "ws2_32", "bcrypt", "iphlpapi", "mswsock", "crypt32", "userenv" }) do
       flags[#flags + 1] = "-l" .. lib
