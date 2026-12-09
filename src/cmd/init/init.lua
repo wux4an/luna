@@ -41,26 +41,33 @@ local function absolute(path)
   end
 end
 
+-- The directory above `path` (absolute), or nil at the top: `/`, or a drive's `C:/` on Windows.
+local function parent_dir(path)
+  if path == "/" or path:match("^%a:/?$") then return nil end
+  local parent = path:match("^(.*)/[^/]*$")
+  if not parent then return nil end
+  if parent == "" then return "/" end
+  return parent:match("^%a:$") and parent .. "/" or parent
+end
+
 -- The nearest existing directory at or above `path` (absolute).
 local function existing(path)
   while not exists(path) do
-    path = path:match("^(.*)/[^/]*$")
-    path = path == "" and "/" or path
+    local parent = parent_dir(path)
+    if not parent then break end
+    path = parent
   end
   return path
 end
 
 local function inside_git(path)
-  while true do
+  while path do
     if exists(path .. "/.git") then
       return true
     end
-    if path == "/" then
-      return false
-    end
-    path = path:match("^(.*)/[^/]*$")
-    path = path == "" and "/" or path
+    path = parent_dir(path)
   end
+  return false
 end
 
 local function write(path, content)

@@ -8,6 +8,16 @@ local client = require("@std.http.client")
 local process = require("@std.process")
 local test = require("@std.test")
 
+-- @std.net is not ported to Windows yet (internals/specs/release-pipeline.md, phase 5b): what serves or fetches over a socket
+-- is skipped there, with the reason in its name.
+local function needs_net(name, fn)
+  if env.os == "windows" then
+    test.skip(name .. " (skipped on Windows: @std.net is not ported)", fn)
+  else
+    test(name, fn)
+  end
+end
+
 local LUNA = os.getenv("LUNA") or assert(env.executable())
 
 -- A copy of the fixture project, given to `fn`.
@@ -24,7 +34,7 @@ local function with_copy(fn)
   if not ok then error(err, 0) end
 end
 
-test("pages from memory, reloads that name what changed, errors in the page, an end on TERM", function()
+needs_net("pages from memory, reloads that name what changed, errors in the page, an end on TERM", function()
   with_copy(function(dir)
     local port = 20000 + env.pid() % 20000
     local child = assert(process.spawn({ LUNA, "doc", "--serve", "--port", tostring(port) }, {
@@ -79,7 +89,7 @@ test("pages from memory, reloads that name what changed, errors in the page, an 
   end)
 end)
 
-test("a busy port: the next one, and its own URL; a first build that fails: its error on a page", function()
+needs_net("a busy port: the next one, and its own URL; a first build that fails: its error on a page", function()
   with_copy(function(dir)
     local net = require("@std.net")
     local port = 20000 + (env.pid() + 7) % 20000
@@ -111,7 +121,7 @@ test("a busy port: the next one, and its own URL; a first build that fails: its 
   end)
 end)
 
-test("only localhost is served: another Host gets 421", function()
+needs_net("only localhost is served: another Host gets 421", function()
   with_copy(function(dir)
     local port = 20000 + (env.pid() + 13) % 20000
     local child = assert(process.spawn({ LUNA, "doc", "--serve", "--port", tostring(port) }, {

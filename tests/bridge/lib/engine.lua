@@ -9,6 +9,17 @@ local engine = {}
 
 local windows_text = env.os == "windows"
 
+---The variables a program of the system's own is always started with: a Lua built by luna's compiler (plain, with no luna
+---runtime) crashes at start on Windows when the environment has no COMSPEC (or PATH), which no real engine ever lacks.
+---@return table<string, string>
+function engine.system_vars()
+  local vars = {}
+  if windows_text then
+    for _, name in ipairs({ "COMSPEC", "PATH", "windir" }) do vars[name] = os.getenv(name) end
+  end
+  return vars
+end
+
 engine.LUNA = os.getenv("LUNA") or assert(env.executable())
 
 local compiled
@@ -49,7 +60,8 @@ function engine.run(args, opts)
   opts = opts or {}
   local cmd = { engine.lua() }
   for _, arg in ipairs(args) do cmd[#cmd + 1] = arg end
-  local vars = { LUNA_CACHE_DIR = os.getenv("LUNA_CACHE_DIR") }
+  local vars = engine.system_vars()
+  vars.LUNA_CACHE_DIR = os.getenv("LUNA_CACHE_DIR")
   for key, value in pairs(opts.vars or {}) do vars[key] = value end
   local result = assert(process.run(cmd, { cwd = opts.cwd, env = vars, clear_env = true, timeout = opts.timeout or 30 }))
   if windows_text then

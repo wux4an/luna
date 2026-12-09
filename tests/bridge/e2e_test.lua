@@ -36,9 +36,15 @@ test.describe("the host", function()
     project(function(p)
       p:serve()
       local dir = p:dir()
-      test.eq(fs.stat(dir).mode, "700")
-      test.eq(fs.stat(dir .. "/token").mode, "600")
-      test.eq(fs.stat(dir .. "/connect").type, "fifo")
+      if require("@std.env").os == "windows" then
+        -- (no modes there, and a pipe is not a file of the directory: the pipe is named by it)
+        local pipe = assert(fs.fifo(dir .. "/connect"))
+        pipe:close()
+      else
+        test.eq(fs.stat(dir).mode, "700")
+        test.eq(fs.stat(dir .. "/token").mode, "600")
+        test.eq(fs.stat(dir .. "/connect").type, "fifo")
+      end
       test.eq(#fs.read(dir .. "/token"), 32)
     end)
   end)

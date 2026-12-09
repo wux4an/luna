@@ -1163,7 +1163,7 @@ function fs.walk(dir, opts)
       names = names,
       index = 0,
       depth = 0,
-      ancestors = root.inode ~= 0 and { [root.device .. ":" .. root.inode] = true } or {},
+      ancestors = root.inode ~= 0 and { [("%.0f:%.0f"):format(root.device, root.inode)] = true } or {},
     }
   else
     failed = setmetatable({ name = path.basename(dir), path = dir, depth = 0, err = err, code = code }, Entry)
@@ -1209,8 +1209,9 @@ function fs.walk(dir, opts)
         end
         entry.type, entry.size = info.type, info.size
         if info.type == "dir" and (not max_depth or entry.depth < max_depth) then
-          -- (an inode of 0 is an identity the system could not give, as on Windows: it names no directory twice)
-          local id = info.inode ~= 0 and (info.device .. ":" .. info.inode) or false
+          -- (an inode of 0 is an identity the system could not give, as on Windows: it names no directory twice; the
+          -- number is written in full: `..` would give it 14 digits, and Windows' file ids have more)
+          local id = info.inode ~= 0 and ("%.0f:%.0f"):format(info.device, info.inode) or false
           if id and frame.ancestors[id] then
             entry.err = ("fs.walk: %s: a link to one of its own ancestors"):format(p)
             entry.code = "loop"

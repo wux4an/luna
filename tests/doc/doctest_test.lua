@@ -73,7 +73,12 @@ test("--check outside a project is E0712", function()
   test.ok(r.stderr:find("E0712", 1, true), r.stderr)
 end)
 
-test("luna doc @std --check: every example of @std passes", function()
+-- @std's examples are written for POSIX paths, signals and links (`/tmp`, `USR1`, a root of `/`): on Windows their run is
+-- the binaries' tests (tests/std, by name in skips.txt), not these.
+local std_examples = env.os == "windows" and
+  function(name) test.skip(name .. " (skipped on Windows: the examples are POSIX)") end
+  or test
+std_examples("luna doc @std --check: every example of @std passes", function()
   local r = luna(".", "doc", "@std", "--check")
   test.eq(r.code, 0, r.stdout)
   test.ok(r.stdout:find(" 0 failed", 1, true), r.stdout)

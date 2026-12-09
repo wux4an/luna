@@ -7,6 +7,16 @@ local fs = require("@std.fs")
 local client = require("@std.http.client")
 local process = require("@std.process")
 local test = require("@std.test")
+
+-- @std.net is not ported to Windows yet (internals/specs/release-pipeline.md, phase 5b): what serves or fetches over a socket
+-- is skipped there, with the reason in its name.
+local function needs_net(name, fn)
+  if env.os == "windows" then
+    test.skip(name .. " (skipped on Windows: @std.net is not ported)", fn)
+  else
+    test(name, fn)
+  end
+end
 local time = require("@std.time")
 
 local LUNA = os.getenv("LUNA") or assert(env.executable())
@@ -256,7 +266,7 @@ test("--check runs the examples of the files, and fails when one does not hold",
   end)
 end)
 
-test("--serve of files: their pages, from memory", function()
+needs_net("--serve of files: their pages, from memory", function()
   with_dir({ ["hello.lua"] = HELLO }, function(dir)
     local port = 20000 + (env.pid() + 37) % 20000
     local child = assert(process.spawn({ LUNA, "doc", "hello.lua", "--serve", "--port", tostring(port) }, {

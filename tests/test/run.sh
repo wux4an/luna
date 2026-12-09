@@ -73,11 +73,16 @@ four="$(env -i "$luna" test -j 4 "$f/slow_fail.lua" "$f/pass" "$f/fail.lua" "$f/
 -j 4:
 %s' "$one" "$four")"
 
-ctl="$(physical_dir "$(mktemp -d)")"
-got="$(env -i "$luna" run "$f/ctrl_c.lua" "$luna" "$f/hang_pid.lua" "$ctl/hang.pid" 2>&1)"
-[ "$got" = "$(printf 'INT\tgone')" ] && pass "Ctrl-C: luna test and the running test files end" \
-    || fail "Ctrl-C: luna test and the running test files end" "$got"
-rm -rf "$ctl"
+case "$(uname -s)" in
+MINGW*|MSYS*|CYGWIN*)
+    echo "skip  Ctrl-C: luna test and the running test files end (Windows has no signals to a process group: Ctrl-C reaches a console, not a pid)" ;;
+*)
+    ctl="$(physical_dir "$(mktemp -d)")"
+    got="$(env -i "$luna" run "$f/ctrl_c.lua" "$luna" "$f/hang_pid.lua" "$ctl/hang.pid" 2>&1)"
+    [ "$got" = "$(printf 'INT\tgone')" ] && pass "Ctrl-C: luna test and the running test files end" \
+        || fail "Ctrl-C: luna test and the running test files end" "$got"
+    rm -rf "$ctl" ;;
+esac
 
 # The limit is shared by every file of the run, so the files that must pass need room: on a machine that runs
 # luna emulated (rv64 under qemu) merely starting a test file took more than the 1 s this used to be, and the

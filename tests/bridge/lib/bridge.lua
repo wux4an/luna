@@ -38,7 +38,8 @@ function bridge.project(files)
 end
 
 function Project:vars(extra)
-  local vars = { LUNA_CACHE_DIR = self.cache, LUNA = bridge.LUNA, LUNA_LANG = "en" }
+  local vars = engine.system_vars()
+  vars.LUNA_CACHE_DIR, vars.LUNA, vars.LUNA_LANG = self.cache, bridge.LUNA, "en"
   for key, value in pairs(extra or {}) do vars[key] = value end
   return vars
 end

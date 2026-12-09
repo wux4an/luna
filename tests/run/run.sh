@@ -6,6 +6,7 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 cache="${LUNA_TEST_CACHE:-$root/build/tests/cache}" # shared by the tests (tests/README.md)
 luna="${LUNA:-$root/luna}"
 . "$root/tests/lib/env.sh"
+root="$(physical_dir "$root")" # (the spelling luna prints: C:/..., not MSYS's /c/...)
 # (the physical path: luna prints real paths, and macOS's /var is /private/var)
 out="$(physical_dir "$(mktemp -d)")"
 trap 'rm -rf "$out"' EXIT

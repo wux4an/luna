@@ -159,7 +159,8 @@ local function binary_name(spec)
 end
 
 local function host_target()
-  return "linux/" .. (ARCH[internal.host_triple():match("^([^-]+)")] or "amd64")
+  -- (the system luna runs on: the engine that starts the bundled host runs there too)
+  return env.os .. "/" .. (ARCH[internal.host_triple():match("^([^-]+)")] or "amd64")
 end
 
 function bundle.run(targets)
