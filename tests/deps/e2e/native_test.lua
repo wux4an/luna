@@ -99,11 +99,11 @@ test("a program that does not require the module links nothing of it", function(
   assert(fs.write(dir .. "/src/main.lua", 'print("no c here")'))
   local r = luna({ "build", "-q" })
   test.eq(r.code, 0, r.stdout .. r.stderr)
-  local without = #fs.read(dir .. "/dist/app")
+  local without = #fs.read(dir .. "/dist/app" .. (require("@std.env").os == "windows" and ".exe" or ""))
   assert(fs.write(dir .. "/src/main.lua", 'print(require("cmod").add(1, 2))'))
   r = luna({ "build", "-q" })
   test.eq(r.code, 0, r.stdout .. r.stderr)
-  test.ok(#fs.read(dir .. "/dist/app") > without, "required: the module is linked")
+  test.ok(#fs.read(dir .. "/dist/app" .. (require("@std.env").os == "windows" and ".exe" or "")) > without, "required: the module is linked")
 end)
 
 test("a C compile error is reported when the program is built, with the build script's file", function()

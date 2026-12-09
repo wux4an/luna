@@ -6,6 +6,15 @@ local harness = require("harness")
 local process = require("@std.process")
 local test = require("@std.test")
 
+-- A test that needs a symbolic link, a POSIX mode or a device is skipped on Windows, by name.
+local function posix(name, reason, fn)
+  if require("@std.env").os == "windows" then
+    test.skip(name .. " (skipped on Windows: " .. reason .. ")", fn)
+  else
+    test(name, fn)
+  end
+end
+
 local h, dir, parent
 test.before_each(function()
   local spec = harness.spec()
@@ -110,7 +119,7 @@ test("M2: doctests and tests of the project itself never see a path line that lu
 end)
 
 -- M3: .luna/lock is the project's file
-test("M3: an empty or foreign lock file does not block luna; a device or link is not read", function()
+posix("M3: an empty or foreign lock file does not block luna; a device or link is not read", "no symbolic links or devices there", function()
   assert(fs.write(dir .. "/src/main.lua", 'print(require("json").version)'))
   assert(luna({ "add", "github.com/rxi/json.lua" }).code == 0)
   for _, make in ipairs({
@@ -129,7 +138,7 @@ test("M3: an empty or foreign lock file does not block luna; a device or link is
 end)
 
 -- L2: the cache is the trust root
-test("L2: a key that others can read, or that is a link, is refused (E1215), never used", function()
+posix("L2: a key that others can read, or that is a link, is refused (E1215), never used", "no modes or symbolic links there", function()
   assert(fs.write(dir .. "/src/main.lua", 'print(require("json").version)'))
   assert(luna({ "add", "github.com/rxi/json.lua" }).code == 0)
   local key = h.cache .. "/deps.key"
@@ -148,7 +157,7 @@ test("L2: a key that others can read, or that is a link, is refused (E1215), nev
   test.ok(r.stderr:find("E1215", 1, true), r.stderr)
 end)
 
-test("L2: a cache of trees that everybody can write to is refused when a tree has to be fetched", function()
+posix("L2: a cache of trees that everybody can write to is refused when a tree has to be fetched", "no modes there", function()
   assert(luna({ "add", "github.com/rxi/json.lua" }).code == 0)
   local fresh = assert(fs.temp_dir())
   assert(fs.mkdir(fresh .. "/deps"))

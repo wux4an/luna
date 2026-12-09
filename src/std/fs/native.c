@@ -700,6 +700,12 @@ static int core_remove(lua_State *L) {
     struct stat info;
     if (lstat(path, &info) != 0)
         return luna_std_fail_errno(L, func, path, errno);
+#ifdef _WIN32
+    /* (a file or directory with the read-only bit cannot be removed there, where POSIX only looks at the directory
+     * that holds it: the bit is cleared first, as `chmod u+w` before an `rm` would) */
+    if (!(info.st_mode & _S_IWRITE))
+        _chmod(path, _S_IREAD | _S_IWRITE);
+#endif
     if (S_ISDIR(info.st_mode)) {
         if (rmdir(path) != 0)
             /* POSIX allows EEXIST for a directory that is not empty. */

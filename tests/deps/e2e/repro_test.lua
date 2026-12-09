@@ -47,7 +47,7 @@ test("two checkouts of one lock, in other directories and with empty caches, bui
   local fresh = assert(fs.temp_dir())
   local second = harness.luna(h, { "build", "-q", "--no-lint" }, { cwd = other, cache = fresh })
   test.eq(second.code, 0, second.stdout .. second.stderr)
-  local a, b = assert(fs.read(dir .. "/dist/app")), assert(fs.read(other .. "/dist/app"))
+  local a, b = assert(fs.read(dir .. "/dist/app" .. (require("@std.env").os == "windows" and ".exe" or ""))), assert(fs.read(other .. "/dist/app" .. (require("@std.env").os == "windows" and ".exe" or "")))
   test.ok(#a > 100000)
   test.eq(#a, #b)
   test.ok(a == b, "the binaries differ")

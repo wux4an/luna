@@ -498,6 +498,9 @@ static int lock_try_lua(lua_State *L) {
     }
     OVERLAPPED overlapped;
     memset(&overlapped, 0, sizeof overlapped);
+    /* (the byte locked is far past the text: a Windows lock is mandatory, so one on the first byte would keep the
+     * owner's text from being read by the process that asks who holds it) */
+    overlapped.Offset = 0x40000000;
     if (!LockFileEx(h, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &overlapped)) {
         char text[65] = "";
         DWORD n = 0;

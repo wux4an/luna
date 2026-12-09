@@ -110,7 +110,7 @@ test("two waiters never hold it together", function()
   fs.remove(script:match("^(.*)/"), { recursive = true })
 end)
 
-test("a link as .luna is E1211", function()
+posix("a link as .luna is E1211", "no symbolic links there", function()
   local elsewhere = assert(fs.temp_dir())
   assert(fs.symlink(elsewhere, root .. "/.luna"))
   local ok, _, code = guard.run(root, function() return "never" end)

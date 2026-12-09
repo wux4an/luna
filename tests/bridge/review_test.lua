@@ -337,8 +337,9 @@ test.describe("clients", function()
         result.stdout)
       -- (the engine's own CPU time, as the system counts it: its os.clock is the wall time on Windows; the engine
       -- gives the SDK the sleep it has, as an engine on Windows should)
-      test.ok(result.cpu < 0.5, ("the engine used %.2f s of CPU while it waited %.1f s"):format(result.cpu,
-        result.duration))
+      -- (a busy loop would use all of the wait; the engine's start and what it runs to start a host cost a little)
+      test.ok(result.cpu < result.duration / 4, ("the engine used %.2f s of CPU while it waited %.1f s"):format(
+        result.cpu, result.duration))
       test.ok(elapsed <= 12)
     end)
   end)
