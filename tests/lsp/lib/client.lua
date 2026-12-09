@@ -40,7 +40,7 @@ function client.start(dir, cache)
     clear_env = true,
     stdin = "pipe",
     stdout = "pipe",
-    stderr = "null",
+    stderr = "inherit", -- (what luna lsp says when it ends on its own shows in the suite's log)
   }))
   return setmetatable({
     child = child,
