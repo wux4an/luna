@@ -51,7 +51,11 @@ function engine.lua()
     for _, source in ipairs(sources) do cmd[#cmd + 1] = source end
     local result = assert(process.run(cmd, { timeout = 240 }))
     assert(result.code == 0, result.stderr)
-    assert(fs.rename(temp, path))
+    -- (another test file may have made it meanwhile, and a running program cannot be replaced on Windows)
+    if not fs.rename(temp, path) then
+      assert(fs.is_file(path), "the stand-in engine could not be installed")
+      fs.remove(temp)
+    end
   end
   compiled = path
   return path

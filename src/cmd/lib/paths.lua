@@ -14,6 +14,9 @@ function paths.from_cwd(path)
   if path:sub(1, #cwd + 1) == cwd .. "/" then
     return path:sub(#cwd + 2)
   end
+  -- (Windows: the same directory may be spelled with its 8.3 names, RUNNER~1: the file system's own spelling is compared)
+  local real = package.config:sub(1, 1) == "\\" and fs.realpath(path)
+  if real and real ~= path then return paths.from_cwd(real) end
   local up, base = "", cwd
   while true do
     -- (an ancestor of the current directory is `..`s only; a path on another drive has no relative spelling)

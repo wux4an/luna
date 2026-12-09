@@ -697,8 +697,7 @@ build report are done (internals/specs/build-project.md).
   no `\|`) and skip what needs ELF files or the Linux compiler-rt runtimes on both systems (`tools.sh`). `quick-macos` and
   `quick-windows` unpack luna into the checkout: the tests of `luna doc` in `src/std` and of the tour need `src/std` and
   `docs/` beside the binary. LuaLS is several times slower on Windows: the lint, lsp and doc suites triple their per file
-  timeout there. `diag.yml` (push of `ci/diag/**` only) runs `ci/diag/probe.sh` with the luna of the run named in
-  `ci/diag/run`, on the systems of `ci/diag/os`, in two minutes: use it to see what a runner does without a full run.
+  timeout there.
 - **Names that differ only in case** (`User` and `user`) are one file on Windows and macOS: `luna doc`'s pages and Markdown
   files spell the one with capitals `User.case.html`/`User.case.md` when another name collides; search parts are named by a
   whole UTF-8 character (a lone byte is no file name there).
