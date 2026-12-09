@@ -51,6 +51,8 @@ luna.config{ server = "auto", luna = "/usr/local/bin/luna", timeout = 10 }
 
 `luna.config` és opcional i va abans de la primera crida. `server = "attach"` espera un host que ja corre, `luna` és la ruta de luna quan no és al `PATH`, i `timeout` és en segons.
 
+`luna.config{ sleep = fn }` dona a l'SDK el sleep propi del motor, una funció de segons que espera sense usar la CPU (`love.timer.sleep` a LÖVE; l'`engine.lua` d'un paquet pot fixar-la). L'SDK espera mentre arrenca l'amfitrió i mentre espera una resposta, i fa servir el sleep del motor a tots els sistemes. Sense, POSIX fa servir el `sleep` del sistema; Windows no té res amb què un Lua pur pugui esperar (els sleeps de `cmd` són de segons sencers, i llançar un procés a cada tic faria parpellejar una consola en un programa amb finestra), així que l'SDK llegeix el rellotge fins que passa el temps: manté un nucli ocupat mentre espera. Un motor a Windows hauria de donar un `sleep`.
+
 **Cridar un mòdul de @std.** `luna.std.<mòdul>.<funció>(…)` és un proxy mandrós: la primera crida connecta.
 
 ```lua no-run
