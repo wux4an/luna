@@ -60,6 +60,7 @@ typedef struct Pipe {
     wchar_t *name;
     HANDLE server;
     int refs;
+    int pinned;  /* the registry's own reference, as a FIFO file stays until it is removed: `fs.remove` lets go of it */
     int connected;
     int left;    /* a client was connected and is gone: its end broke (the bridge's liveness of a client) */
     DWORD idle;  /* the pause of the next call that finds no client: it grows while none comes */
@@ -187,7 +188,7 @@ static void drop_pipe(Pipe *victim) {
 
 static void release_pipe(Pipe *p) {
     lock_pipes();
-    if (--p->refs <= 0)
+    if (--p->refs <= 0 && !p->pinned)
         drop_pipe(p);
     unlock_pipes();
 }
@@ -310,6 +311,7 @@ static int win_mkfifo(lua_State *L) {
     }
     p->name = name;
     p->server = server;
+    p->pinned = 1;
     p->next = pipes;
     pipes = p;
     unlock_pipes();
@@ -467,6 +469,27 @@ static int fifo_gc(lua_State *L) {
     free(fifo->path);
     fifo->path = NULL;
     return 0;
+}
+
+/* fs.remove of a FIFO's path: the registry lets go of the pipe, which goes when no object holds it. A pipe is not a
+ * file there, so without this reference one that is opened and closed (the host's check of a client, before the
+ * client's box has opened it) would be gone for good. 1 when the path was a registered pipe. */
+int luna_fs_win32_unpin(const char *path) {
+    wchar_t *name = pipe_name(path);
+    if (!name)
+        return 0;
+    int found = 0;
+    lock_pipes();
+    Pipe *p = find_pipe(name);
+    if (p) {
+        found = 1;
+        p->pinned = 0;
+        if (p->refs <= 0)
+            drop_pipe(p);
+    }
+    unlock_pipes();
+    free(name);
+    return found;
 }
 
 /* Called by native.c on Windows, with the module's table on top of the stack: registers the FIFO type and the

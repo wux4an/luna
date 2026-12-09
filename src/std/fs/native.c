@@ -692,12 +692,22 @@ static int core_list(lua_State *L) {
     return 1;
 }
 
+#ifdef _WIN32
+int luna_fs_win32_unpin(const char *path); /* win32pipe.c */
+#endif
+
 /* remove(path, func) -> true | nil, message, code: a file, a link or an
  * empty directory. */
 static int core_remove(lua_State *L) {
     const char *path = luaL_checkstring(L, 1);
     const char *func = luaL_checkstring(L, 2);
     struct stat info;
+#ifdef _WIN32
+    if (luna_fs_win32_unpin(path)) { /* (a FIFO: its pipe is let go) */
+        lua_pushboolean(L, 1);
+        return 1;
+    }
+#endif
     if (lstat(path, &info) != 0)
         return luna_std_fail_errno(L, func, path, errno);
 #ifdef _WIN32
@@ -1634,6 +1644,7 @@ static void register_file_type(lua_State *L) {
 
 #ifdef _WIN32
 void luna_fs_win32_fifo_register(lua_State *L); /* win32pipe.c */
+int luna_fs_win32_unpin(const char *path);
 #endif
 
 /* process_start(pid) -> text | nil: when the process started, as text that tells it from another process that

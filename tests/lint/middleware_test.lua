@@ -53,8 +53,17 @@ test("luna build: --no-lint, LUNA_LINT=off and [lint] enabled = false build it",
   fs.remove(dir, { recursive = true })
 end)
 
+-- After a failure the linter has 10 seconds, so that an error is never held up by its explanation (middleware.lua):
+-- on a cold cache a slow machine (LuaLS starts in many seconds there) may not make it, and the explanation is then
+-- left out, which is the design. These tests are about the explanation, so the linter's report is cached first, the
+-- way `luna lint` makes it, and no deadline decides what they see.
+local function warm(dir, file)
+  luna(dir, { "lint", file })
+end
+
 test("luna run: the error at once, then what the linter finds on its line", function()
   local dir = program(BAD)
+  warm(dir, "app.lua")
   local r = luna(dir, { "run", "app.lua" })
   test.eq(r.code, 1)
   local err = r.stderr:find("error[E0204]", 1, true)
@@ -72,6 +81,7 @@ test("luna test: a failure's line explained; --no-lint keeps it out", function()
   local dir = program('local test = require("@std.test")\nlocal fs = require("@std.fs")\n'
     .. 'test("x", function() fs.raed("a") end)\n')
   assert(fs.rename(dir .. "/app.lua", dir .. "/x_test.lua"))
+  warm(dir, "x_test.lua")
   local r = luna(dir, { "test", "x_test.lua" })
   test.ok(r.stdout:find("= help: found by the linter: L1002 undefined-field", 1, true), r.stdout)
   r = luna(dir, { "test", "--no-lint", "x_test.lua" })
