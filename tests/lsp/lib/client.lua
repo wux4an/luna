@@ -57,7 +57,14 @@ end
 function Client:send(message)
   message.jsonrpc = "2.0"
   local body = json.encode(message)
-  assert(self.child:write("Content-Length: " .. #body .. "\r\n\r\n" .. body))
+  local ok, message, code = self.child:write("Content-Length: " .. #body .. "\r\n\r\n" .. body)
+  if not ok then
+    -- (the server is gone: how it ended is what the test needs, since luna lsp says nothing when it dies at once)
+    local result = self.child:wait(5)
+    error(("%s (%s): the server %s"):format(tostring(message), tostring(code),
+      result and ("ended with code %s, signal %s, after %.1f s"):format(tostring(result.code), tostring(result.signal),
+        result.duration) or "is still running"), 0)
+  end
 end
 
 -- Reads one message within `left` seconds: the decoded message, or nil
