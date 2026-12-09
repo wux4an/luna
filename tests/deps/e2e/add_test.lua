@@ -6,6 +6,15 @@ local harness = require("harness")
 local hosts = require("hosts")
 local test = require("@std.test")
 
+-- A test that needs a symbolic link, a file name Windows cannot hold or a POSIX mode is skipped on Windows, by name.
+local function posix(name, reason, fn)
+  if require("@std.env").os == "windows" then
+    test.skip(name .. " (skipped on Windows: " .. reason .. ")", fn)
+  else
+    test(name, fn)
+  end
+end
+
 local h, dir, parent
 test.before_each(function()
   h = harness.start()
@@ -206,7 +215,7 @@ test("init.lua files are laid out as <name>/init.lua", function()
   test.eq({ r.code, r.stdout }, { 0, "other\troot\tdeep\n" }, r.stderr)
 end)
 
-test("a .luna/deps that is a link is never written or emptied: E1211", function()
+posix("a .luna/deps that is a link is never written or emptied: E1211", "no symbolic links there", function()
   local outside = assert(fs.temp_dir())
   assert(fs.write(outside .. "/keep.txt", "mine"))
   assert(fs.mkdir(dir .. "/.luna", { parents = true }))
@@ -225,17 +234,18 @@ local function library(name, files)
   h.spec.repos["ana/" .. name] = { versions = { { tag = "v1.0.0", files = files } } }
 end
 
-test("a library with a file that is not a module name still adds, and the lock reads back (M1)", function()
-  library("weird", { ["we ird.lua"] = "return 1", ["ok.lua"] = "return 2", ['q"uote.lua'] = "return 3" })
-  local r = add("github.com/ana/weird")
-  test.eq(r.code, 0, r.stderr)
-  test.ok(fs.read(dir .. "/Luna.lock"):find('modules = ["ok"]', 1, true), fs.read(dir .. "/Luna.lock"))
-  assert(fs.write(dir .. "/src/main.lua", 'print(require("ok"))'))
-  r = harness.luna(h, { "run" }, { cwd = dir })
-  test.eq({ r.code, r.stdout }, { 0, "2\n" }, r.stderr)
-  r = harness.luna(h, { "tidy", "--check" }, { cwd = dir })
-  test.eq(r.code, 0, r.stdout .. r.stderr)
-end)
+posix("a library with a file that is not a module name still adds, and the lock reads back (M1)",
+  "Windows file names cannot hold a quote", function()
+    library("weird", { ["we ird.lua"] = "return 1", ["ok.lua"] = "return 2", ['q"uote.lua'] = "return 3" })
+    local r = add("github.com/ana/weird")
+    test.eq(r.code, 0, r.stderr)
+    test.ok(fs.read(dir .. "/Luna.lock"):find('modules = ["ok"]', 1, true), fs.read(dir .. "/Luna.lock"))
+    assert(fs.write(dir .. "/src/main.lua", 'print(require("ok"))'))
+    r = harness.luna(h, { "run" }, { cwd = dir })
+    test.eq({ r.code, r.stdout }, { 0, "2\n" }, r.stderr)
+    r = harness.luna(h, { "tidy", "--check" }, { cwd = dir })
+    test.eq(r.code, 0, r.stdout .. r.stderr)
+  end)
 
 test("a library whose dependency is not a git name is E1201, not a crash (L2)", function()
   library("baddep", { ["Luna.toml"] = '[dependencies]\n"-foo" = "v1.0.0"\n', ["src/baddep.lua"] = "return 1" })

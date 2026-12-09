@@ -68,13 +68,14 @@ local function holder(path)
 local guard = require("luna.cmd.deps.guard")
 guard.run(arg[1], function()
   print("held")
+  io.stdout:flush()
   io.read()
 end)
 ]]))
   local process = require("@std.process")
   local child = assert(process.spawn({ require("@std.env").executable(), "run", script, path },
     { stdin = "pipe", stdout = "pipe" }))
-  test.eq(child:lines()(), "held")
+  test.eq(child:read(4, 30), "held") -- (a deadline: a child that never says it holds the lock fails the test)
   return child, script
 end
 

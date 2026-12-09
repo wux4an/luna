@@ -831,6 +831,34 @@ static int core_touch(lua_State *L) {
     int now = lua_isnil(L, 2);
     double mtime = now ? 0 : luaL_checknumber(L, 2);
     const char *func = luaL_checkstring(L, 3);
+#ifdef _WIN32
+    /* (the C library cannot open a directory: its times are set through a handle opened with backup semantics) */
+    struct stat existing;
+    if (stat(path, &existing) == 0 && S_ISDIR(existing.st_mode)) {
+        wchar_t wide[32768];
+        if (MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, 32768) <= 0)
+            return luna_std_fail_errno(L, func, path, ENAMETOOLONG);
+        HANDLE h = CreateFileW(wide, FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+                               OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+        if (h == INVALID_HANDLE_VALUE)
+            return luna_std_fail_errno(L, func, path, EACCES);
+        FILETIME at;
+        if (now) {
+            GetSystemTimeAsFileTime(&at);
+        } else {
+            ULARGE_INTEGER ticks;
+            ticks.QuadPart = (ULONGLONG)(mtime * 1e7) + 116444736000000000ULL;
+            at.dwLowDateTime = ticks.LowPart;
+            at.dwHighDateTime = ticks.HighPart;
+        }
+        BOOL set = SetFileTime(h, NULL, &at, &at);
+        CloseHandle(h);
+        if (!set)
+            return luna_std_fail_errno(L, func, path, EACCES);
+        lua_pushboolean(L, 1);
+        return 1;
+    }
+#endif
     int fd = open(path, O_WRONLY | O_CREAT | O_CLOEXEC, 0666);
     if (fd < 0 && errno == EISDIR)
         fd = open(path, O_RDONLY | O_CLOEXEC);

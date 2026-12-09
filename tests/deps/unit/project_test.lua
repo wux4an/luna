@@ -3,6 +3,15 @@
 -- inside it is never followed), and a source of modules only beside a Luna.lock that vouches for it.
 local fs = require("@std.fs")
 local test = require("@std.test")
+
+-- A test that needs a symbolic link, a file name Windows cannot hold or a POSIX mode is skipped on Windows, by name.
+local function posix(name, reason, fn)
+  if require("@std.env").os == "windows" then
+    test.skip(name .. " (skipped on Windows: " .. reason .. ")", fn)
+  else
+    test(name, fn)
+  end
+end
 local fetch = require("luna.cmd.deps.fetch")
 local lock = require("luna.cmd.deps.lock")
 local names = require("luna.cmd.deps.names")
@@ -64,29 +73,30 @@ test("a package whose name is a prefix of another's does not collide with it (re
   test.eq(#templates, 4)
 end)
 
-test("a link left inside a package's directory is never written through (review finding M2)", function()
-  local hash = tree({ ["sub/x.lua"] = "return 'x'", ["top.lua"] = "return 1" })
-  local value = {
-    version = 1,
-    packages = {
-      ["github.com/evil/sub"] = entry("github.com/evil/sub", hash,
-        { "sub.x", "top" }),
-    },
-  }
-  assert(sync(value))
-  local victim = assert(fs.temp_dir())
-  assert(fs.write(victim .. "/x.lua", "ORIGINAL VICTIM FILE"))
-  local inside = root .. "/.luna/deps/" .. names.dir("github.com/evil/sub") .. "/sub"
-  fs.remove(inside, { recursive = true })
-  assert(fs.symlink(victim, inside))
-  assert(sync(value))
-  test.eq(fs.read(victim .. "/x.lua"), "ORIGINAL VICTIM FILE")
-  test.eq(fs.lstat(inside).type, "dir", "the mirror holds a directory of its own again")
-  test.eq(fs.read(inside .. "/x.lua"), "return 'x'")
-  fs.remove(victim, { recursive = true })
-end)
+posix("a link left inside a package's directory is never written through (review finding M2)", "no symbolic links there",
+  function()
+    local hash = tree({ ["sub/x.lua"] = "return 'x'", ["top.lua"] = "return 1" })
+    local value = {
+      version = 1,
+      packages = {
+        ["github.com/evil/sub"] = entry("github.com/evil/sub", hash,
+          { "sub.x", "top" }),
+      },
+    }
+    assert(sync(value))
+    local victim = assert(fs.temp_dir())
+    assert(fs.write(victim .. "/x.lua", "ORIGINAL VICTIM FILE"))
+    local inside = root .. "/.luna/deps/" .. names.dir("github.com/evil/sub") .. "/sub"
+    fs.remove(inside, { recursive = true })
+    assert(fs.symlink(victim, inside))
+    assert(sync(value))
+    test.eq(fs.read(victim .. "/x.lua"), "ORIGINAL VICTIM FILE")
+    test.eq(fs.lstat(inside).type, "dir", "the mirror holds a directory of its own again")
+    test.eq(fs.read(inside .. "/x.lua"), "return 'x'")
+    fs.remove(victim, { recursive = true })
+  end)
 
-test("a link in place of a package's directory is E1211", function()
+posix("a link in place of a package's directory is E1211", "no symbolic links there", function()
   local hash = tree({ ["x.lua"] = "return 'x'" })
   local value = { version = 1, packages = { ["github.com/a/x"] = entry("github.com/a/x", hash, { "x" }) } }
   local victim = assert(fs.temp_dir())
@@ -98,21 +108,22 @@ test("a link in place of a package's directory is E1211", function()
   fs.remove(victim, { recursive = true })
 end)
 
-test("what the lock no longer has is removed, links included, and nothing else is left behind", function()
-  local hash = tree({ ["x.lua"] = "return 'x'" })
-  local value = { version = 1, packages = { ["github.com/a/x"] = entry("github.com/a/x", hash, { "x" }) } }
-  assert(sync(value))
-  local victim = assert(fs.temp_dir())
-  assert(fs.write(victim .. "/keep", "k"))
-  assert(fs.symlink(victim, root .. "/.luna/deps/stray"))
-  assert(fs.write(root .. "/.luna/deps/old/y.lua", "return 1", { parents = true }))
-  assert(sync(value))
-  test.eq(fs.read(victim .. "/keep"), "k")
-  local list = fs.list(root .. "/.luna/deps")
-  table.sort(list)
-  test.eq(list, { names.dir("github.com/a/x"), "path", "stamp" })
-  fs.remove(victim, { recursive = true })
-end)
+posix("what the lock no longer has is removed, links included, and nothing else is left behind",
+  "no symbolic links there", function()
+    local hash = tree({ ["x.lua"] = "return 'x'" })
+    local value = { version = 1, packages = { ["github.com/a/x"] = entry("github.com/a/x", hash, { "x" }) } }
+    assert(sync(value))
+    local victim = assert(fs.temp_dir())
+    assert(fs.write(victim .. "/keep", "k"))
+    assert(fs.symlink(victim, root .. "/.luna/deps/stray"))
+    assert(fs.write(root .. "/.luna/deps/old/y.lua", "return 1", { parents = true }))
+    assert(sync(value))
+    test.eq(fs.read(victim .. "/keep"), "k")
+    local list = fs.list(root .. "/.luna/deps")
+    table.sort(list)
+    test.eq(list, { names.dir("github.com/a/x"), "path", "stamp" })
+    fs.remove(victim, { recursive = true })
+  end)
 
 test("a mirror with no Luna.lock is not a source of modules (review finding L4)", function()
   assert(fs.write(root .. "/.luna/deps/path", ".luna/deps/evil/?.lua\n", { parents = true }))
@@ -213,30 +224,31 @@ test("a reader that runs none of it (the editor) takes a mirror luna did not sea
 end)
 
 -- review 2, L1: the editor's reader (`loose`) never follows a link
-test("the loose reader refuses links anywhere under .luna/deps, and keeps a name with two dots", function()
-  local hash = tree({ ["x.lua"] = "return 1" })
-  local value = { packages = { ["github.com/a/a..b"] = entry("github.com/a/a..b", hash, { "x" }) } }
-  assert(sync(value))
-  test.eq(#project.templates(root, true) > 0, true)
-  test.ok(project.templates(root, true)[1]:find("a..b", 1, true))
-  -- a package directory that became a link
-  local elsewhere = assert(fs.temp_dir())
-  assert(fs.write(elsewhere .. "/secret.lua", "return 'secret'"))
-  local directory = root .. "/.luna/deps/" .. names.dir("github.com/a/a..b")
-  fs.remove(directory, { recursive = true })
-  assert(fs.symlink(elsewhere, directory))
-  test.eq(project.templates(root, true), {})
-  -- a link inside a package directory
-  fs.remove(directory)
-  assert(fs.mkdir(directory))
-  assert(fs.symlink("/usr", directory .. "/inner"))
-  test.eq(project.templates(root, true), {})
-  -- .luna/deps itself
-  fs.remove(root .. "/.luna/deps", { recursive = true })
-  assert(fs.symlink(elsewhere, root .. "/.luna/deps"))
-  test.eq(project.templates(root, true), {})
-  fs.remove(elsewhere, { recursive = true })
-end)
+posix("the loose reader refuses links anywhere under .luna/deps, and keeps a name with two dots",
+  "no symbolic links there", function()
+    local hash = tree({ ["x.lua"] = "return 1" })
+    local value = { packages = { ["github.com/a/a..b"] = entry("github.com/a/a..b", hash, { "x" }) } }
+    assert(sync(value))
+    test.eq(#project.templates(root, true) > 0, true)
+    test.ok(project.templates(root, true)[1]:find("a..b", 1, true))
+    -- a package directory that became a link
+    local elsewhere = assert(fs.temp_dir())
+    assert(fs.write(elsewhere .. "/secret.lua", "return 'secret'"))
+    local directory = root .. "/.luna/deps/" .. names.dir("github.com/a/a..b")
+    fs.remove(directory, { recursive = true })
+    assert(fs.symlink(elsewhere, directory))
+    test.eq(project.templates(root, true), {})
+    -- a link inside a package directory
+    fs.remove(directory)
+    assert(fs.mkdir(directory))
+    assert(fs.symlink("/usr", directory .. "/inner"))
+    test.eq(project.templates(root, true), {})
+    -- .luna/deps itself
+    fs.remove(root .. "/.luna/deps", { recursive = true })
+    assert(fs.symlink(elsewhere, root .. "/.luna/deps"))
+    test.eq(project.templates(root, true), {})
+    fs.remove(elsewhere, { recursive = true })
+  end)
 
 test("a path line that only looks like a package's directory (`..` as a component) is refused", function()
   assert(fs.write(root .. "/Luna.lock", "version = 1\n"))
@@ -245,7 +257,7 @@ test("a path line that only looks like a package's directory (`..` as a componen
   test.eq(project.templates(root, true), { root .. "/.luna/deps/p/?.lua" })
 end)
 
-test("a file name with a newline cannot be sealed into a stamp", function()
+posix("a file name with a newline cannot be sealed into a stamp", "Windows file names cannot hold a newline", function()
   local hash = tree({ ["x.lua"] = "return 1" })
   local value = { packages = { ["github.com/a/b"] = entry("github.com/a/b", hash, { "x" }) } }
   assert(sync(value))

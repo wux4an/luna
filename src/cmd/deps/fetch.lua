@@ -179,9 +179,12 @@ end
 
 -- A directory of the cache that is this user's: a real directory (never a link), owned by the user, that
 -- no one else can write to (D39: the cache is the trust root of what runs).
+-- (Windows has no owner or mode bits to read: the user's profile is private by its ACLs, so a real directory is it)
 local function private_dir(path)
   local info = fs.lstat(path)
-  return info ~= nil and info.type == "dir" and info.uid == require("@std.env").uid() and not others_write(info.mode)
+  if info == nil or info.type ~= "dir" then return false end
+  if require("@std.env").os == "windows" then return true end
+  return info.uid == require("@std.env").uid() and not others_write(info.mode)
 end
 
 ---Is the cache of trees one this user can trust? A directory that does not exist yet is (it is made by
@@ -201,10 +204,11 @@ end
 ---@param hash string
 ---@return string? dir
 function fetch.have(hash)
+  local env = require("@std.env")
   local dir = fetch.dir_for(hash)
   if not dir then return nil end
   local info = fs.lstat(dir)
-  if info and info.type == "dir" and info.uid == require("@std.env").uid() then return dir end
+  if info and info.type == "dir" and (env.os == "windows" or info.uid == env.uid()) then return dir end
 end
 
 -- The file that remembers which tree a download (by its URL and what it was made with) produced.

@@ -674,14 +674,16 @@ local function socket_wait(self, mode, deadline, func)
   return ready, message, code
 end
 
--- (Windows: shutdown does nothing to a listening socket, which would go on accepting connections: it is closed at once
--- and what waits on it is woken by async._forget)
 local IS_WINDOWS = package.config:sub(1, 1) == "\\"
 
-local function close_socket(self)
+-- `unconnected`: a server or a datagram socket. Windows' shutdown does nothing to those (a listener would go on
+-- accepting connections, and nothing would wake what waits on either), so they are closed at once and what waits on
+-- them is woken by async._forget; a connection is shut down, as everywhere, and closed when its waiters have left (a
+-- TLS context is freed by that close: not under a task that is writing with it).
+local function close_socket(self, unconnected)
   if self.closed then return end
   self.closed = true
-  if (self.waiters or 0) > 0 and not IS_WINDOWS then
+  if (self.waiters or 0) > 0 and not (IS_WINDOWS and unconnected) then
     self.sock:shutdown("both")
   elseif (self.waiters or 0) > 0 then
     local fd = self.sock:fd()
@@ -1379,7 +1381,7 @@ function Server:address() return address_of(self, "local") end
 --- server:accept() --> nil
 --- ```
 function Server:close()
-  close_socket(self)
+  close_socket(self, true)
   remove_socket_file(self)
 end
 
@@ -1933,7 +1935,7 @@ function Datagram:address() return address_of(self, "local") end
 --- sock:send_to("x", "127.0.0.1", 9) --> nil
 --- ```
 function Datagram:close()
-  close_socket(self)
+  close_socket(self, true)
   remove_socket_file(self)
 end
 
