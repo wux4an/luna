@@ -227,7 +227,10 @@ test.describe("shutdown", function()
     test.eq(idle:read(1, { timeout = 2 }), nil)
     idle:close()
     local _, message, code = client.fetch(base .. "/slow")
-    test.eq(code, "refused", tostring(message))
+    local direct, direct_message, direct_code = net.tcp.connect("127.0.0.1", port, { timeout = 3 })
+    if direct then direct:close() end
+    test.eq(code, "refused", ("%s (a direct connect: %s, %s)"):format(tostring(message), tostring(direct_message),
+      tostring(direct_code)))
   end)
 end)
 

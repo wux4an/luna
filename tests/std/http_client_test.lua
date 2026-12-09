@@ -405,6 +405,10 @@ test.describe("retries", function()
     local server = assert(net.tcp.listen("127.0.0.1", 0))
     local _, port = server:address()
     server:close()
+    -- (how long one refusal takes: Windows answers a closed loopback port late)
+    local single = os.time()
+    client.fetch(("http://127.0.0.1:%d/"):format(port))
+    single = os.time() - single
     local started = os.time()
     test.eq(select(3, client.fetch(("http://127.0.0.1:%d/"):format(port),
       { retry = { max = 2, on = { "refused" }, max_delay = 0.01 } })), "refused")
@@ -415,7 +419,8 @@ test.describe("retries", function()
     end)
     test.eq(assert(client.fetch(base .. "/", { retry = { max = 3, on = { 429 }, max_delay = 1 } })).status, 429)
     test.eq(count, 1)
-    assert(os.time() - started < 5, ("the retries took %d s"):format(os.time() - started))
+    assert(os.time() - started < 5, ("the retries took %d s (one refused fetch took %d s)"):format(
+      os.time() - started, single))
   end)
 
   test("bad retry options raise", function()

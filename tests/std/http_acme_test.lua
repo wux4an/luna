@@ -291,9 +291,10 @@ test("HTTP-01: the server starts at once, then serves the CA's certificate", fun
   -- the HTTP-01 server sends plain HTTP to HTTPS
   res = assert(client.fetch(("http://localhost:%d/page?x=1"):format(manager:http01_port()), { redirects = 0 }))
   test.eq({ res.status, res.headers.location }, { 301, "https://localhost/page?x=1" })
-  -- the account, the key and the certificate are cached, private
+  -- the account, the key and the certificate are cached, private (Windows files have no POSIX modes)
   for _, name in ipairs({ "account.key", "account.json", "localhost.key", "localhost.crt" }) do
-    test.eq(assert(fs.stat(o.cache .. "/" .. name)).mode, "600", name)
+    assert(fs.stat(o.cache .. "/" .. name))
+    if package.config:sub(1, 1) == "/" then test.eq(assert(fs.stat(o.cache .. "/" .. name)).mode, "600", name) end
   end
 end)
 
