@@ -8,6 +8,12 @@ local process = require("@std.process")
 local test = require("@std.test")
 local bridge = require("lib.bridge")
 
+-- The local git host is an @std.http server, and @std.net is not ported to Windows yet (internals/specs/release-pipeline.md).
+if require("@std.env").os == "windows" then
+  test.skip("bridge packages (skipped on Windows: the local git host needs @std.net)")
+  return
+end
+
 local PACKAGE = {
   ["Luna.toml"] = '[package]\nname = "fixture_bridge"\nversion = "0.1.0"\n',
   ["src/fixture_bridge.lua"] = [[

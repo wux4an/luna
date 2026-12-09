@@ -224,7 +224,7 @@ test.describe("the SDK", function()
       ]], { name = "b.lua" })
       test.eq(result.code, 0, result.stderr)
       test.eq(result.stdout, "b\t1\n")
-      local out = assert(a:wait(30)).stdout
+      local out = bridge.text(assert(a:wait(30)).stdout)
       test.ok(out:find("a\t1\n", 1, true) and out:find("a again\t2\n", 1, true), out)
       local log = fs.read(p:dir() .. "/log")
       local joined = 0

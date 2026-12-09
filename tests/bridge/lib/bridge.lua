@@ -22,6 +22,11 @@ function bridge.wait(fn, what, timeout)
   error("timed out waiting for " .. what, 2)
 end
 
+---A program's output with Unix line ends (a Lua built for Windows writes CRLF).
+function bridge.text(text)
+  return (text:gsub("\r\n", "\n"))
+end
+
 local Project = {}
 Project.__index = Project
 

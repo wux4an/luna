@@ -65,7 +65,7 @@ got="$(printf 'first\nrest\nof it' | env -i "$luna" run "$out/stdin.lua" 2>&1)"
 
 # Load trace (internals/specs/run-watch.md): every file loaded from disk, as
 # absolute paths, appended as loaded; hidden from the program and its children.
-app="$(cd tests/build/fixtures/app && pwd)"
+app="$(physical_dir tests/build/fixtures/app)"
 env -i LUNA_TRACE="$out/trace" "$luna" run tests/build/fixtures/app/main.lua >/dev/null 2>&1
 got="$(sort "$out/trace" 2>/dev/null | tr '\n' ' ')"
 # cycle_b.lua is only required inside a function that never runs: not loaded.
