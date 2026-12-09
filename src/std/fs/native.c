@@ -842,12 +842,56 @@ static int core_touch(lua_State *L) {
 /* --- Paths on disk ------------------------------------------------------------------ */
 
 /* realpath(path, func) */
+#ifdef _WIN32
+/* The path as Windows names the file: long names (`RUNNER~1` is `runneradmin`), the case on disk and no links, with `/`
+ * for the separator; NULL when it cannot be asked (the caller keeps the C library's answer). */
+static char *win_canonical(const char *path) {
+    wchar_t wide[32768];
+    if (MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, 32768) <= 0)
+        return NULL;
+    HANDLE h = CreateFileW(wide, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
+                           FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    if (h == INVALID_HANDLE_VALUE)
+        return NULL;
+    DWORD got = GetFinalPathNameByHandleW(h, wide, 32768, VOLUME_NAME_DOS);
+    CloseHandle(h);
+    if (got == 0 || got >= 32768)
+        return NULL;
+    const wchar_t *name = wide;
+    if (wcsncmp(name, L"\\\\?\\UNC\\", 8) == 0) {
+        wide[6] = L'\\'; /* \\?\UNC\server\share -> \\server\share */
+        name = wide + 6;
+    } else if (wcsncmp(name, L"\\\\?\\", 4) == 0) {
+        name = wide + 4;
+    }
+    int size = WideCharToMultiByte(CP_UTF8, 0, name, -1, NULL, 0, NULL, NULL);
+    if (size <= 0)
+        return NULL;
+    char *out = (char *)malloc((size_t)size);
+    if (!out)
+        return NULL;
+    WideCharToMultiByte(CP_UTF8, 0, name, -1, out, size, NULL, NULL);
+    for (char *c = out; *c; ++c) {
+        if (*c == '\\')
+            *c = '/';
+    }
+    return out;
+}
+#endif
+
 static int core_realpath(lua_State *L) {
     const char *path = luaL_checkstring(L, 1);
     const char *func = luaL_checkstring(L, 2);
     char *resolved = realpath(path, NULL);
     if (!resolved)
         return luna_std_fail_errno(L, func, path, errno);
+#ifdef _WIN32
+    char *canonical = win_canonical(resolved);
+    if (canonical) {
+        free(resolved);
+        resolved = canonical;
+    }
+#endif
     lua_pushstring(L, resolved);
     free(resolved);
     return 1;

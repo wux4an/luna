@@ -19,7 +19,8 @@ function engine.system_vars()
     -- (the suites start the tests with an empty environment: what a program of the system always has is made from SYSTEMROOT)
     vars.windir = os.getenv("windir") or root
     vars.COMSPEC = os.getenv("COMSPEC") or (root .. "\\System32\\cmd.exe")
-    vars.PATH = os.getenv("PATH") or (root .. "\\System32;" .. root)
+    -- (the PATH a Windows program has: the shell of the suites leaves its own `usr` directory, where tasklist is not)
+    vars.PATH = root .. "\\System32;" .. root
   end
   return vars
 end

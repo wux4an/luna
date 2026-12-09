@@ -117,7 +117,7 @@ end
 --- Whether a client is gone. A client that names its process (`pid` and `start`) is gone when that process is. One
 --- that cannot (`0`: the SDK on Windows, plain Lua with no pid of its own) holds its request pipe open for as long as
 --- it lives, so it is gone when that pipe, once connected, has broken (`fifo:gone()`, Windows only).
----@param client {pid: string|integer, start: string|integer, base: string}
+---@param client {pid: string|integer, start: string, base: string}
 ---@return boolean
 function host.client_gone(client)
   if tostring(client.pid) ~= "0" and tostring(client.start) ~= "0" then
