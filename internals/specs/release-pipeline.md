@@ -488,3 +488,53 @@ runners (`quick-macos`, `quick-windows` in `ci.yml`), not by a by-hand step. Wha
 - `release.yml` (phase 6) needs: the `dist-windows` and `dist-macos` jobs of `ci.yml` (a release job starts cold, see stage 2), a
   `verify` job per system that runs `lint fmt lsp doc run test tools` from the release's own archive unpacked into a checkout (luna
   beside `src/` and `docs/`), and the Lua 5.1.5 download of `ci.yml` for the bridge's suite.
+
+## Decisions of phase 5b, stage 4: the network and the bridge on Windows (2026-12-09, in progress)
+
+Stage 3 left Windows without `@std.net` (so without tls, http, sql's server side, `luna doc --serve`, `luna --tour`), without
+`luna add`/`tidy`, and with a bridge suite that did not gate. Stage 4 closes them: after it nothing of `@std` is `E0413` on
+Windows (`platforms.lua` lists no module there) and the suites that gate on Linux gate on Windows too.
+
+1. **Bridge liveness on Windows** (luna-bridge.md, decision 20). A client that dies is noticed by its request pipe
+   (`fifo:gone()`, `req:gone()` in the box), not by a pid the plain-Lua SDK cannot know; the welcome is sent from a task of
+   its own (a server pipe takes no write before its client connects); the `--dev` generation file is rewritten with retries
+   (Windows refuses the replacement while a box reads it); a failing bridge test prints the host's log. What the first
+   real runs added: a Windows named pipe serves one client at a time, so a test that keeps its end of the host's `connect`
+   pipe open locks every other engine out (the test closes it, as a real client does); and a test that writes its own pid
+   into the host's pid file must remove it before anything can fail, or `Project:close` kills the test process (exit 137).
+2. **The SDK waits with the engine's own sleep** (luna-bridge.md, decision 21): `luna.config{ sleep = fn }`. Core Lua on
+   Windows has no way to wait, so without one the SDK reads the clock (a core busy while it waits, stated in the guide); a
+   process per tick (`ping`) would flash a console window in LÖVE. `@std.process` results gained `cpu` (user plus system
+   seconds: `wait4`'s rusage, `GetProcessTimes`) so the bridge's "waiting is not a busy loop" check reads the engine's CPU
+   time from outside on every system: `os.clock` is the wall time on Windows.
+3. **Dependencies on Windows.** The mirror of locked dependencies (`.luna/deps/stamp`, an HMAC over the lock's hash and
+   every entry's size and times) was POSIX-only and stubbed to "unavailable" on Windows, so `luna add`, `luna bridge add` and
+   a project's modules failed there (`E0002`). `src/core/compiler.c` now has one portable layer (`mirror_lstat`,
+   `mirror_list`) over `lstat`/`scandir` and `GetFileAttributesEx`/`FindFirstFile` (a reparse point is "anything else", like a
+   link); times are 100 ns ticks of the last write and of the creation. The key file's owner and mode checks do not exist
+   there (the profile's ACLs are the privacy), and files are written in binary mode: a text-mode stamp would never verify.
+4. **`@std.net` over Winsock** (`src/std/net/native.c`). A `SOCKET` lives in the module's `int` as handles do elsewhere; each
+   call has a `w_*` wrapper so the bodies read as the POSIX ones, and `wsa_errno` turns `WSAGetLastError` into the errno of
+   the same meaning (`errno` is never read after a Winsock call: `src/std/crypto/tls.c` did, and a reset became "would
+   block", so a handshake with a peer that was not TLS never ended and ACME's fetches failed with "permission denied" from a
+   stale value; `socket_errno()` fixed both). Sockets join the poller as a kind (`src/std/async/native.c`): they are asked
+   with `WSAPoll` on the same short tick as pipes (a failed connect reports `POLLHUP`/`POLLERR` since Windows 10 2004); a
+   closed handle answers `POLLNVAL`, which wakes the waiter. Decisions: `reuse_address` is a no-op (on Windows
+   `SO_REUSEADDR` lets another program take a bound port, and a listener there never waits for TIME_WAIT); `reuse_port` answers
+   `EOPNOTSUPP`; a datagram larger than the buffer is `WSAEMSGSIZE`, which is read as the truncation Linux reports; DNS runs
+   on pthread workers (`getaddrinfo` blocks; the core threads were already the design); a server with a task waiting in
+   `accept` is closed at once (Linux's `shutdown` ends a listener, Windows' does nothing to one and it kept accepting
+   connections until something woke the waiter: a fetch right after `shutdown` was accepted and then reset).
+   AF_UNIX works for streams, with the file as a reparse point: `fs.stat` says `socket` for it (the tag `0x80000023`), a
+   drive path is absolute, and a missing path is `not_found`. The abstract namespace is Linux's (`net.unix` answers
+   `unsupported`) and Windows has no AF_UNIX datagrams (the error is Winsock's, never a crash).
+5. **An HTTP client retry that the system's order of events hid.** A write that fails on a pooled connection the server
+   closed (Windows has the reset already; Linux's write succeeds and the read fails) is retried like the read: `received`
+   still says what the last response did, so the retry condition now also takes "the request was not sent".
+6. **Skips are measured.** `tests/std/skips.txt` names what Windows cannot do, with the reason: modes and links
+   (`"600"` is `"666"`, no `fs.symlink`), the signals it lacks (USR1/USR2; `kill("TERM")` ends a process with no handler),
+   passing descriptors to a program (`from_fd`, `http` workers), AF_UNIX datagrams, `lo` (its loopback is "Loopback
+   Pseudo-Interface 1"), `/proc/self/fd`, the host name for 127.0.0.1, a refused connect to a closed loopback port taking
+   2 s (measured: one refused fetch 2 s, three 6 s, also with `SIO_TCP_INITIAL_RTO` set to no SYN retransmissions, which
+   was removed), a send that takes a 64 MiB write at once (measured: it answers in 0.00 s with the write done), and the RST
+   of a write to a closed connection reaching the next read ahead of the end of the stream. Everything else runs.
