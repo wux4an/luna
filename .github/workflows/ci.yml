@@ -493,7 +493,7 @@ jobs:
           luna run tests/run.lua bridge && exit 0
           for f in build/tests/logs/*.log; do echo "=== $f"; head -c 6000 "$f"; done
           exit 1
-      - name: The lint, fmt, lsp and doc suites (Lucero's one release condition: gating)
+      - name: "The lint, fmt, lsp and doc suites (the release condition, gating)"
         run: |
           luna run tests/run.lua lint fmt lsp doc && exit 0
           for f in build/tests/logs/*.log; do echo "=== $f"; head -c 4000 "$f"; done
@@ -627,7 +627,7 @@ jobs:
           luna run tests/run.lua bridge && exit 0
           for f in build/tests/logs/*.log; do echo "=== $f"; head -c 6000 "$f"; done
           exit 1
-      - name: The lint, fmt, lsp and doc suites (Lucero's one release condition: gating)
+      - name: "The lint, fmt, lsp and doc suites (the release condition, gating)"
         run: |
           luna run tests/run.lua lint fmt lsp doc && exit 0
           for f in build/tests/logs/*.log; do echo "=== $f"; head -c 3000 "$f"; done

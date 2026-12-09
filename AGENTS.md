@@ -73,6 +73,7 @@ in [`tasks/roadmap.md`](tasks/roadmap.md).
 | Windows (`x86_64-windows-gnu`) and macOS (`aarch64`/`x86_64-apple-darwin`) targets: `luna build -t windows/amd64\|macos/arm64\|macos/amd64`, bundles by `luna task bundle -- <triple>`, @std per system in internals/specs/release-pipeline.md | ✅ done (a subset of @std; `E0413` for the rest) |
 | luna running on macOS (arm64, amd64): LLVM and Clang compiled from the pinned sources for darwin by luna (`luna task backend -- macos/arm64`), libc++ in the macOS bundles, kqueue under @std.async/net, LuaLS with stand-ins for CoreServices and the Objective-C runtime, @std.sandbox and the bridge; `luna task dist -- macos/arm64` in CI (`dist-macos`, `quick-macos`) | ✅ runs, builds for macOS and Linux, lint/fmt/lsp/doc |
 | luna running on Windows (x86_64-windows-gnu): the backend, libc++ (with libunwind's SEH) and LuaLS compiled from the pinned sources by luna, a platform layer (async poller over handles, CreateProcess, console API, UTF-8 manifest), `luna task dist -- windows/amd64` in CI (`dist-windows`, `quick-windows`, `std-windows`) | ✅ runs, builds for Windows and Linux, compiles C and C++, lint/fmt/doc; `@std.net` (and tls, http, sql over it) and dependencies (`luna add`) are `E0413`/unsupported |
+| LuaLS on macOS and Windows (phase 5b, stage 3): the `lint`, `fmt`, `lsp` and `doc` suites gate `quick-macos` (both runners) and `quick-windows`; `run`, `test` and `tools` gate on macOS; the bridge's end-to-end suite runs on both (internals/specs/release-pipeline.md) | ✅ done (Windows: `run` and `test` suites still non-gating; `@std.net` and `luna add`/`tidy` not ported) |
 | Wasm target | ❌ planned |
 | CI | ❌ intentionally none before a stable V1 |
 
@@ -689,6 +690,28 @@ build report are done (internals/specs/build-project.md).
   `build.executable` links with the target's flags. A `luna task backend` for darwin runs hours of compilation (about 80 minutes warm in CI,
   cached by `dist-macos` with `actions/cache` saved even on failure); never run it whole locally, use `--libs <path>` to try a library.
   `tests/std/skips.txt` names what macOS binaries cannot test (they have no luna: `/nonexistent/luna`).
+- **Tests on Windows and macOS** (internals/specs/release-pipeline.md, phase 5b, stage 3): a test that needs a symbolic link, a FIFO
+  or a POSIX mode is skipped on Windows by name, with the reason in its name (`posix(name, reason, fn)`, defined in the files
+  that need it); what needs `@std.net` is skipped there the same way (`needs_net`). Shell suites take their temp dirs from
+  `physical_dir` (tests/lib/env.sh: macOS's `/var` is `/private/var`, MSYS's `/tmp` is `C:/...`), use `grep -E` (BSD grep has
+  no `\|`) and skip what needs ELF files or the Linux compiler-rt runtimes on both systems (`tools.sh`). `quick-macos` and
+  `quick-windows` unpack luna into the checkout: the tests of `luna doc` in `src/std` and of the tour need `src/std` and
+  `docs/` beside the binary. LuaLS is several times slower on Windows: the lint, lsp and doc suites triple their per file
+  timeout there. `diag.yml` (push of `ci/diag/**` only) runs `ci/diag/probe.sh` with the luna of the run named in
+  `ci/diag/run`, on the systems of `ci/diag/os`, in two minutes: use it to see what a runner does without a full run.
+- **Names that differ only in case** (`User` and `user`) are one file on Windows and macOS: `luna doc`'s pages and Markdown
+  files spell the one with capitals `User.case.html`/`User.case.md` when another name collides; search parts are named by a
+  whole UTF-8 character (a lone byte is no file name there).
+- **Paths across drives** (Windows): nothing climbs from `C:/` to `D:/`; `paths.from_cwd` gives the absolute path, LuaLS's
+  `docScriptPath` (a string joined to the workspace) needs the script on the workspace's drive (luals.lua copies it), and
+  `--configpath` is given with backslashes (LuaLS compares it with its watcher's paths). A file URI with a drive is
+  `file:///c%3A/a/b` (`luna.cmd.lsp.workspace.path`/`uri`).
+- **`fs.walk` and file ids**: Lua writes a number with 14 digits and NTFS file ids have 15: an identity is spelled with
+  `%.0f` (`("%.0f:%.0f")`), never `..`, or two directories get one key. An inode of 0 is an identity the system could not give.
+- **macOS's file watcher** for LuaLS is a polling stub (`src/luals/macos/filewatch_stub.cpp`, once a second); FSEvents is not in the
+  bundle. A named pipe on Windows (the bridge) has no connect event: an idle server backs off to 40 ms, its end is
+  `fifo:gone()` (the SDK has no pid there), and `ERROR_NO_DATA` from a nonblocking connect means a client that wrote and left:
+  its data is still to be read.
 - **xmake `os.tryrm`/`os.rm` follow symlinks to directories** and delete the
   target's contents. Use `rm -rf` (via `os.vrunv`) for anything that may
   contain a directory symlink.
