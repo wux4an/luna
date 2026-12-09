@@ -250,16 +250,18 @@ end
 
 -- A site served with acme.tls by `ca`: its manager and port.
 local function site(ca, opts)
+  local logs = {}
   local o = {
     domains = { "localhost" },
     email = "ops@example.com",
     directory = ca.directory,
     ca = TLS .. "ca.pem",
     cache = cache_dir(),
-    log = function() end,
+    log = function(level, message) logs[#logs + 1] = level .. ": " .. message end,
   }
   for k, v in pairs(opts or {}) do o[k] = v end
   local manager = acme.tls(o)
+  manager.test_logs = logs
   local app = server.app()
   app:get("/", function(c) return c:text("secured") end)
   local port = start(app, { tls = manager })
@@ -280,7 +282,7 @@ test("HTTP-01: the server starts at once, then serves the CA's certificate", fun
   local ca = new_ca()
   local manager, port, o = site(ca, { challenge = "http-01", http_port = 0 })
   -- before the CA answers: a temporary self-signed certificate
-  assert(manager:wait(20))
+  assert(manager:wait(20), "what the manager logged:\n" .. table.concat(manager.test_logs, "\n"))
   local info = served(ca, port)
   test.eq({ info.issuer, info.sans }, { "CN=Luna Test ACME CA", { "localhost" } })
   test.eq(ca.validations, { "http" })
@@ -298,7 +300,7 @@ end)
 test("TLS-ALPN-01: the challenge is answered on the server's own port", function()
   local ca = new_ca()
   local manager, port = site(ca)
-  assert(manager:wait(20))
+  assert(manager:wait(20), "what the manager logged:\n" .. table.concat(manager.test_logs, "\n"))
   test.eq(ca.validations, { "alpn" })
   test.eq(served(ca, port).issuer, "CN=Luna Test ACME CA")
 end)
@@ -306,10 +308,10 @@ end)
 test("a cached certificate is served without asking the CA again", function()
   local ca = new_ca()
   local first, _, o = site(ca, { challenge = "http-01", http_port = 0 })
-  assert(first:wait(20))
+  assert(first:wait(20), "what the manager logged:\n" .. table.concat(first.test_logs, "\n"))
   local orders = #ca.orders
   local second, port = site(ca, { challenge = "http-01", http_port = 0, cache = o.cache })
-  assert(second:wait(1))
+  assert(second:wait(1), "what the manager logged:\n" .. table.concat(second.test_logs, "\n"))
   test.eq(#ca.orders, orders)
   test.eq(served(ca, port).issuer, "CN=Luna Test ACME CA")
 end)
@@ -324,7 +326,7 @@ test("renewal: ARI's window says when; the new certificate replaces the old whil
     return now + 86400, now + 2 * 86400
   end
   local manager, port = site(ca)
-  assert(manager:wait(20))
+  assert(manager:wait(20), "what the manager logged:\n" .. table.concat(manager.test_logs, "\n"))
   local deadline = os.time() + 20
   while #ca.orders < 2 and os.time() < deadline do async.sleep(0.1) end
   test.eq(#ca.orders, 2)

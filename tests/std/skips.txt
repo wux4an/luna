@@ -138,3 +138,20 @@ windows cli_test | on a terminal > secret is not shown; backspace edits; ctrl+c 
 windows cli_test | on a terminal > toggle moves with the arrows | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
 windows cli_test | on a terminal > a missing flag with prompt is asked for | the test runs a pseudo-terminal helper compiled with luna cc: Windows has no pty (ConPTY is not wired in)
 windows env_test | user directories > temp_dir: $TMPDIR or /tmp | Windows answers its TEMP when TMPDIR is not set
+windows net_test | DNS > reverse and hostname | Windows names 127.0.0.1 by the machine's host name, not localhost
+windows net_test | DNS > lookups that time out leave nothing behind | the test counts descriptors through /proc/self/fd, which Windows has not
+windows net_test | found by review > without @std.async, a signal handler runs while accept waits | kill("TERM") ends a Windows process at once: it has no TERM for a handler to take
+windows net_test | Unix > the abstract namespace | the abstract namespace is Linux's: net.unix answers unsupported
+windows net_test | Unix > datagrams: by path, from an unnamed socket, truncated | Windows has AF_UNIX streams only: net.unix.bind answers an error
+windows net_test | interfaces > lo is there, up, a loopback, with 127.0.0.1/8 | Windows names its loopback "Loopback Pseudo-Interface 1", never lo
+windows net_test | found by the second review > a write's timeout also covers waiting for another task's write | the 64 MiB write does not stay blocked on Windows' socket buffers as on Linux (to look at)
+windows net_test | inherited sockets > a child serves on a listener passed to it (from_fd) | passing descriptors to a program is not available on Windows
+windows net_test | a descriptor is taken over once | passing descriptors to a program is not available on Windows
+windows http_client_test | retries > network errors by code; Retry-After past max_delay stops | Windows retries a refused loopback connect for about 2 s, so three refusals pass the test's 5 s
+windows http_jar_test | rules > kept in a file: persistent cookies only, private | no POSIX links, modes or file names here: expected "600", got "666"
+windows http_middleware_test | review fixes > static: a symbolic link out of the directory is not served | no POSIX links, modes or file names here: fs.symlink: function not implemented
+windows http_workers_test | workers share the socket, come back when they die, reload, and stop | workers get the listening socket as an inherited descriptor, which Windows cannot pass to a program
+windows sandbox_test | limits > interrupt: a signal handler of @std.signal stops the call | Windows has no USR1 or USR2 signals
+windows sandbox_test | limits > busy: a handler cannot start a call of the running box | Windows has no USR1 or USR2 signals
+windows sandbox_test | async in a box > wait_readable stops with an interrupt | Windows has no USR1 or USR2 signals
+windows tls_test | client options > SSLKEYLOGFILE: NSS key log lines, only when set, readable by the owner only | no POSIX links, modes or file names here: expected "600", got "666"

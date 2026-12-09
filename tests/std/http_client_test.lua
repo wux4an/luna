@@ -415,7 +415,7 @@ test.describe("retries", function()
     end)
     test.eq(assert(client.fetch(base .. "/", { retry = { max = 3, on = { 429 }, max_delay = 1 } })).status, 429)
     test.eq(count, 1)
-    assert(os.time() - started < 5)
+    assert(os.time() - started < 5, ("the retries took %d s"):format(os.time() - started))
   end)
 
   test("bad retry options raise", function()
