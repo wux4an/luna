@@ -152,6 +152,7 @@ typedef struct {
     DWORD exit_code;
     int signaled;       /* this core ended it, with this signal */
     int timed_out;
+    double cpu;         /* user + kernel CPU seconds, once reaped */
     double started;
     Buffer stdout_buffer, stderr_buffer;
     Buffer pending;
@@ -249,6 +250,13 @@ static int try_reap(Child *child, DWORD wait_ms) {
     DWORD code = 0;
     GetExitCodeProcess(child->process, &code);
     child->exit_code = code;
+    FILETIME created, exited, kernel, user;
+    if (GetProcessTimes(child->process, &created, &exited, &kernel, &user)) {
+        ULARGE_INTEGER k, u;
+        k.LowPart = kernel.dwLowDateTime, k.HighPart = kernel.dwHighDateTime;
+        u.LowPart = user.dwLowDateTime, u.HighPart = user.dwHighDateTime;
+        child->cpu = (double)(k.QuadPart + u.QuadPart) / 1e7; /* 100 ns ticks */
+    }
     child->reaped = 1;
     close_handle(&child->process);
     return 1;
@@ -430,6 +438,8 @@ static void push_result(lua_State *L, Child *child) {
     lua_setfield(L, -2, "stderr");
     lua_pushnumber(L, monotonic() - child->started);
     lua_setfield(L, -2, "duration");
+    lua_pushnumber(L, child->cpu);
+    lua_setfield(L, -2, "cpu");
     lua_pushinteger(L, (lua_Integer)child->pid);
     lua_setfield(L, -2, "pid");
 }

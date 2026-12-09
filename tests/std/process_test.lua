@@ -56,6 +56,14 @@ test.describe("run", function()
     test.eq({ r.ok, r.code }, { true, 0 })
   end))
 
+  test("the result: the CPU time a program used, which a wait does not spend", sandbox(function(script)
+    local busy = assert(process.run(script("busy.lua", "local at = os.clock() while os.clock() - at < 0.4 do end")()))
+    local asleep = assert(process.run(script("asleep.lua", 'require("@std.time").sleep(0.4)')()))
+    local message = ("a spinning program used %.3f s, a sleeping one %.3f s"):format(busy.cpu, asleep.cpu)
+    test.ok(busy.cpu >= 0.3 and asleep.duration >= 0.3, message)
+    test.ok(busy.cpu - asleep.cpu > 0.2, message)
+  end))
+
   test("a program killed by a signal", sandbox(function(script)
     local suicide = script("kill.lua", [[
             local env = require("@std.env")

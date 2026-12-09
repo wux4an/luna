@@ -251,6 +251,7 @@ end
 ---@field stdout string the output the program wrote to stdout
 ---@field stderr string the output the program wrote to stderr
 ---@field duration number the time the program ran, in seconds
+---@field cpu number the CPU time the program used (user plus system), in seconds
 ---@field pid integer the process id of the program
 
 --- Options of [`run`] and [`output`]: how the program runs, and what happens to its streams.

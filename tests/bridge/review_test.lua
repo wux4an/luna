@@ -326,9 +326,7 @@ test.describe("clients", function()
       local result = p:engine([[
         local luna = require("luna")
         luna.config{ timeout = 2 }
-        local before = os.clock()
         print(pcall(luna.std.path.join, "a"))
-        print(os.clock() - before < 0.5)
       ]], { timeout = 30 })
       local elapsed = os.time() - started
       -- (Project:close would kill the pid in this file: this process, so it goes before anything can fail)
@@ -337,7 +335,9 @@ test.describe("clients", function()
       test.eq(result.code, 0, result.stderr)
       test.ok(result.stdout:find("did not start", 1, true) or result.stdout:find("did not answer", 1, true),
         result.stdout)
-      test.ok(result.stdout:find("\ntrue\n", 1, true), result.stdout)
+      -- (the engine's own CPU time, as the system counts it: its os.clock is the wall time on Windows)
+      test.ok(result.cpu < 0.5, ("the engine used %.2f s of CPU while it waited %.1f s"):format(result.cpu,
+        result.duration))
       test.ok(elapsed <= 12)
     end)
   end)

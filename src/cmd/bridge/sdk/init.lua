@@ -494,8 +494,12 @@ local next_id, next_callback = 0, 0
 
 local function pause(seconds)
   if WINDOWS then
-    -- (cmd has no sleep that is short enough: the clock is read until the time is gone)
+    -- (cmd has no sleep that is short enough, but `ping` waits as long as it is told for a reply that never comes
+    -- from a documentation address; os.clock is the wall time there, and what the ping did not wait is read away)
     local stop = os.clock() + seconds
+    if os.execute then
+      os.execute(format("ping -n 1 -w %d 192.0.2.1 >NUL 2>&1", math.max(1, math.floor(seconds * 1000))))
+    end
     while os.clock() < stop do end
   elseif os.execute then
     os.execute("sleep " .. format("%.2f", seconds) .. " 2>/dev/null")

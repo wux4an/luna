@@ -34,6 +34,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #ifdef __linux__
 #include <sys/syscall.h>
@@ -229,6 +230,7 @@ typedef struct {
     int reaped;
     int status;
     int timed_out;
+    double cpu;          /* user + system CPU seconds, once reaped */
     double started;
     Buffer stdout_buffer, stderr_buffer;
     Buffer pending;      /* read from a "pipe" stdout, not consumed yet */
@@ -392,12 +394,14 @@ static int try_reap(Child *child, int block) {
         return 1;
     int status;
     pid_t done;
+    struct rusage usage;
+    memset(&usage, 0, sizeof usage);
     /* Only a foreground child is waited for with WUNTRACED: it is the one that can
      * be stopped by the terminal. The others behave as ever. */
     int flags = (block ? 0 : WNOHANG) | (child->foreground ? WUNTRACED : 0);
     for (;;) {
         do {
-            done = waitpid(child->pid, &status, flags);
+            done = wait4(child->pid, &status, flags, &usage);
         } while (done < 0 && errno == EINTR);
         if (done != child->pid || !WIFSTOPPED(status))
             break;
@@ -406,6 +410,8 @@ static int try_reap(Child *child, int block) {
             return 0;
     }
     if (done == child->pid) {
+        child->cpu = (double)usage.ru_utime.tv_sec + (double)usage.ru_utime.tv_usec / 1e6 +
+                     (double)usage.ru_stime.tv_sec + (double)usage.ru_stime.tv_usec / 1e6;
         mark_reaped(child, status);
         return 1;
     }
@@ -559,6 +565,8 @@ static void push_result(lua_State *L, Child *child) {
     lua_setfield(L, -2, "stderr");
     lua_pushnumber(L, monotonic() - child->started);
     lua_setfield(L, -2, "duration");
+    lua_pushnumber(L, child->cpu);
+    lua_setfield(L, -2, "cpu");
     lua_pushinteger(L, child->pid);
     lua_setfield(L, -2, "pid");
 }
