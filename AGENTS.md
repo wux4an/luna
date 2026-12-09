@@ -70,10 +70,10 @@ in [`tasks/roadmap.md`](tasks/roadmap.md).
 | The REPL's completion (Tab: names, fields, `require` strings; a menu with kind and summary; signature hints; from luna doc's model, built in a child process), its commands (`:help :doc :load :reload :reset :clear :quit`), projects (`luna run`'s modules, deps mirror, `build.lua`), the plaque welcome with the moon's phase and the goodbye, `luna repl -q`, a second Ctrl-C that ends a call stuck in C (`@std.signal`'s `escalate`); docs/guides/repl.md | ✅ done |
 | Symbiosis: `luna bridge init`/`serve [--dev] [--detach]`/`add`/`bundle`, the SDK (`luna/init.lua`, core Lua over named pipes), `@std.bridge` (luna-side code calls the engine), bridge packages (`luna bridge add`, `luna.use`; LÖVE's and Cuberite's live in their own repositories), `fs.mkfifo`/`fs.fifo`; guide docs/guides/bridge.md (internals/specs/luna-bridge.md, tasks/bridge/) | ✅ done |
 | Rounds 5 (GUI) and 6 (proposals) of the standard library (tasks/std-maps.md) | ❌ beta (tasks/roadmap.md) |
-| Windows (`x86_64-windows-gnu`) and macOS (`aarch64`/`x86_64-apple-darwin`) targets: `luna build -t windows/amd64\|macos/arm64\|macos/amd64`, bundles by `luna task bundle -- <triple>`, @std per system in internals/specs/release-pipeline.md | ✅ done (a subset of @std; `E0413` for the rest) |
+| Windows (`x86_64-windows-gnu`) and macOS (`aarch64`/`x86_64-apple-darwin`) targets: `luna build -t windows/amd64\|macos/arm64\|macos/amd64`, bundles by `luna task bundle -- <triple>`, @std per system in internals/specs/release-pipeline.md | ✅ done (all of @std on Linux, macOS and Windows; what a system cannot do is a named skip in `tests/std/skips.txt`) |
 | luna running on macOS (arm64, amd64): LLVM and Clang compiled from the pinned sources for darwin by luna (`luna task backend -- macos/arm64`), libc++ in the macOS bundles, kqueue under @std.async/net, LuaLS with stand-ins for CoreServices and the Objective-C runtime, @std.sandbox and the bridge; `luna task dist -- macos/arm64` in CI (`dist-macos`, `quick-macos`) | ✅ runs, builds for macOS and Linux, lint/fmt/lsp/doc |
-| luna running on Windows (x86_64-windows-gnu): the backend, libc++ (with libunwind's SEH) and LuaLS compiled from the pinned sources by luna, a platform layer (async poller over handles, CreateProcess, console API, UTF-8 manifest), `luna task dist -- windows/amd64` in CI (`dist-windows`, `quick-windows`, `std-windows`) | ✅ runs, builds for Windows and Linux, compiles C and C++, lint/fmt/doc; `@std.net` (and tls, http, sql over it) and dependencies (`luna add`) are `E0413`/unsupported |
-| LuaLS on macOS and Windows (phase 5b, stage 3): the `lint`, `fmt`, `lsp` and `doc` suites gate `quick-macos` (both runners) and `quick-windows`; `run`, `test` and `tools` gate on both; the bridge's end-to-end suite gates on macOS and runs on Windows (internals/specs/release-pipeline.md) | ✅ done (Windows: the bridge's suite does not gate; `@std.net` and `luna add`/`tidy` not ported) |
+| luna running on Windows (x86_64-windows-gnu): the backend, libc++ (with libunwind's SEH) and LuaLS compiled from the pinned sources by luna, a platform layer (async poller over handles, CreateProcess, console API, UTF-8 manifest), `luna task dist -- windows/amd64` in CI (`dist-windows`, `quick-windows`, `std-windows`) | ✅ runs, builds for Windows and Linux, compiles C and C++, lint/fmt/lsp/doc; `@std.net` over Winsock (and tls, http, sql over it), dependencies (`luna add`/`tidy`, the mirror) and the bridge work (phase 5b stage 4); no module is `E0413` there |
+| LuaLS on macOS and Windows (phase 5b, stage 3): the `lint`, `fmt`, `lsp` and `doc` suites gate `quick-macos` (both runners) and `quick-windows`; `run`, `test` and `tools` gate on both; the bridge's end-to-end suite gates on macOS and runs on Windows (internals/specs/release-pipeline.md) | ✅ done (stage 4: the bridge's suite, the deps suite and every `tests/std` file gate on Windows too) |
 | Wasm target | ❌ planned |
 | CI | ❌ intentionally none before a stable V1 |
 
@@ -1453,4 +1453,28 @@ build report are done (internals/specs/build-project.md).
   executable path. `InitLLVM` rebuilds `argv` from the command line on Windows: keep a copy of `argc` for it (`src/backend/*.cpp`). The
   `.exe` suffix is added by Clang's MinGW driver to an output with no extension (`build.executable` knows). LuaLS's Windows headers are
   lower-case wrappers in `build.out`. macOS LuaLS: `src/luals/macos/` has the CoreServices stand-in and `filewatch_stub.cpp`/`version_stub.cpp`.
-  Windows gaps: Winsock (`@std.net`), `luna add`/`tidy` (the mirror and lock), pty tests; CI names them in `tests/std/skips.txt`.
+  Windows gap that remains: pty tests (ConPTY is not wired in); CI names what else Windows cannot do in `tests/std/skips.txt`.
+- **Winsock and what came with it** (internals/specs/release-pipeline.md, phase 5b stage 4): a `SOCKET` is kept in an `int` and every
+  call has a `w_*` wrapper in `src/std/net/native.c`; **never read `errno` after a Winsock call** (`WSAGetLastError` is the
+  error: `src/std/crypto/tls.c` has `socket_errno()`; a stale errno made a TLS reset look like "would block"). Sockets are
+  polled with `WSAPoll` on the poller's tick (`src/std/async/native.c`). `reuse_address` is a no-op and `reuse_port` is
+  `EOPNOTSUPP` on Windows; `WSAEMSGSIZE` is a truncated datagram; DNS runs on pthread workers. A closed handle's number is reused
+  at once: a server or a datagram socket closed with a task waiting on it is closed immediately and `async._forget(fd)` wakes
+  the waiter (never the shutdown-then-close of POSIX: Windows' shutdown does nothing to a listener, and a connection that a TLS
+  context sits on is closed only after its waiters have left). AF_UNIX works for streams only (no datagrams, no abstract
+  namespace: `unsupported`); `fs.stat` names its file `socket`.
+- **A Windows pipe is not a file** (bridge): the bridge's FIFO paths are named pipes registered by `fs.mkfifo` until `fs.remove`
+  of the path (`luna_fs_win32_unpin`); a named pipe serves one client at a time (a test that keeps its end of the `connect`
+  pipe open locks out every engine); the host notices a dead client by its request pipe (`fifo:gone()`), never by a pid.
+  Core Lua cannot sleep on Windows: the SDK takes the engine's own `luna.config{sleep = fn}` (docs/guides/bridge.md); without
+  one it reads the clock until the time is gone. `os.clock` is the wall time on Windows, so tests measure a program's CPU time
+  with `process.run`'s `cpu` (`wait4`, `GetProcessTimes`).
+- **Windows file semantics that `@std.fs` smooths**: `fs.remove` clears the read-only bit first; `fs.touch` accepts a directory; a
+  lock taken with `LockFileEx` is mandatory (the guard locks a byte far past its pid text so the text stays readable); the
+  cache's owner and mode checks do not exist there (`src/cmd/deps/fetch.lua`); a Windows program is linked with
+  `--no-insert-timestamp` (reproducible builds). A test that needs a symbolic link, a POSIX mode or a file name Windows cannot
+  hold is skipped by name (`posix(name, reason, fn)`); a binary test file whose only test cannot pass is skipped by its header
+  (`-- binaries.sh: skip-on macos,windows (reason)`), because a file with all tests skipped has no passing test.
+- **`luna lsp` dies without a word** on the Windows runner about once in six runs at the start of a test (`child:write:
+  stdin: broken pipe`): `luna lsp` writes which task ended it first when it ends on its own, and the test client says how the
+  server ended when a write to it fails; read that line before anything else if it comes back.

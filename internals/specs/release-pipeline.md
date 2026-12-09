@@ -489,7 +489,7 @@ runners (`quick-macos`, `quick-windows` in `ci.yml`), not by a by-hand step. Wha
   `verify` job per system that runs `lint fmt lsp doc run test tools` from the release's own archive unpacked into a checkout (luna
   beside `src/` and `docs/`), and the Lua 5.1.5 download of `ci.yml` for the bridge's suite.
 
-## Decisions of phase 5b, stage 4: the network and the bridge on Windows (2026-12-09, in progress)
+## Decisions of phase 5b, stage 4: the network and the bridge on Windows (2026-12-09)
 
 Stage 3 left Windows without `@std.net` (so without tls, http, sql's server side, `luna doc --serve`, `luna --tour`), without
 `luna add`/`tidy`, and with a bridge suite that did not gate. Stage 4 closes them: after it nothing of `@std` is `E0413` on
@@ -538,3 +538,54 @@ Windows (`platforms.lua` lists no module there) and the suites that gate on Linu
    2 s (measured: one refused fetch 2 s, three 6 s, also with `SIO_TCP_INITIAL_RTO` set to no SYN retransmissions, which
    was removed), a send that takes a 64 MiB write at once (measured: it answers in 0.00 s with the write done), and the RST
    of a write to a closed connection reaching the next read ahead of the end of the stream. Everything else runs.
+7. **A closed socket frees its number and wakes its waiter** (`async._forget`, package-private). A Windows handle's number
+   is reused at once, and `async.ready` refuses a descriptor already awaited: closing a server with a task in `accept`
+   (needed on Windows, see 4) left the old registration under the number of the next socket, and every HTTP test failed with
+   "already awaited". `net` now closes a server or a datagram socket, calls `async._forget(fd)` (the waiters are woken with a
+   `closed` answer on the next turn) and keeps shutdown-then-close for connections, because a TLS context is freed by the
+   close and must not go under a task that is writing with it.
+8. **`@std.fs` differences that the dependency cache exposed.** `fs.remove` clears the read-only bit first (POSIX removes
+   read-only files; the cache's trees are read-only and `discard` could not delete them); `fs.touch` sets the times of a
+   directory through a handle opened with backup semantics (`luna test` of a native module failed with "permission
+   denied"); `fs.stat` says `socket` for an AF_UNIX file; a FIFO's pipe stays registered until `fs.remove` of its path (the
+   host's check of a client opens and closes the pipe, which dropped it before the client's box had opened it: the
+   `--dev` bridge test failed that way, one run in three); the dependency cache's owner and mode checks do not exist on
+   Windows (a directory that is a real directory is private there), and the guard's `LockFileEx` lock is taken on a byte far past
+   the lock file's text, because a Windows lock is mandatory and the process that asks who holds it could not read the
+   owner's pid.
+9. **Reproducible Windows programs.** `luna build` for Windows links with `--no-insert-timestamp`: the PE header carried the
+   link time, so two builds of one project differed at byte 129. The deps suite's reproducibility test found it.
+10. **The tests that name an OS difference.** The deps and lsp tests that need symbolic links, modes, devices, or file names
+    with a quote or a newline are skipped on Windows by name with `posix(name, reason, fn)`; a binary test file whose only
+    test cannot pass on a system is skipped by the file's header (`skip-on`, as `http_workers_test`: a file with all its
+    tests skipped has no passing test and the driver fails it). A failure message says what it got: the process listing
+    of the lsp tests (PowerShell's first query takes more than a minute on a busy runner: three minutes and a second
+    try), a write to a server that is gone (its exit code), the ACME manager's log, the HTTP tests' codes. The middleware's
+    explanation tests cache the linter's report first: the 10 s budget of the explanation after a failure is a design
+    (an error is never held up by its explanation) and a cold LuaLS on a slow runner can miss it, so no deadline decides
+    what those tests see.
+
+### Results of the fourth stage of 5b
+
+- Run 48370796462 of `ci` on `pipeline` (commit c1ba29f) is green on Linux (amd64, arm64, rv64), macOS (arm64, amd64) and
+  Windows (one macOS job was cancelled by the runner and rerun). What runs on Windows now: `@std.net` (TCP, UDP, DNS, AF_UNIX streams),
+  `tls`, `http` (server, client, h2, WebSocket, SSE, middleware, acme, jar), `sql`/`sqlite`, `luna add`/`tidy`/`bridge add`
+  and the dependency mirror, `luna doc --serve`, `luna --tour`, and the bridge (liveness by pipe, `--dev`, packages).
+  `platforms.lua` lists nothing as unsupported there.
+- Gating on Windows: `std-windows` (every `tests/std` file as a binary), and in `quick-windows` the bridge suite, the lint,
+  fmt, lsp and doc suites, `run`, `test`, `tools`, and the deps suite (unit and end to end, `luna add`, `tidy`, native
+  modules, a reproducible build of one lock from two directories).
+- Remaining Windows skips (`tests/std/skips.txt`, each measured or named by an OS difference): POSIX modes and links; USR1 and
+  USR2 and a TERM that a process can catch; passing descriptors to a program (so `from_fd` and the HTTP workers); AF_UNIX
+  datagrams and the abstract namespace; the loopback is not `lo`; `/proc/self/fd`; reverse DNS of 127.0.0.1 names the
+  machine; a refused connect to a closed loopback port takes 2 s (also with `SIO_TCP_INITIAL_RTO`); `send` takes a 64 MiB write
+  at once; the reset of a write to a closed connection reaches the next read ahead of the end of the stream. Not a skip but
+  unfinished: terminals (ConPTY) are not wired in, so the tests that need a pty are skipped as before.
+- The lsp flake (`child:write: stdin: broken pipe` at the start of a test, once in about six Windows runs) was not
+  reproduced with its cause visible: `luna lsp` prints nothing when it dies, and the test client now reports how the server
+  ended (code, signal, seconds) when a write to it fails, so the next one names it. `luna lsp` also writes which task ended
+  the server first when it ends on its own.
+- `release.yml` (phase 6) needs, beyond stage 3's list: the Windows `verify` job runs the deps suite and the bridge suite
+  (both gate in `quick-windows` now) and `std-windows`' binaries; nothing of the network needs a runner with an
+  open internet (every test serves on loopback); the verify jobs for Windows should allow three minutes for the first
+  PowerShell process listing; and `tests/std/skips.txt` is part of what the release job needs from the checkout.
