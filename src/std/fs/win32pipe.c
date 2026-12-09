@@ -201,9 +201,13 @@ static int pipe_connect(Pipe *p) {
         p->idle = 0;
         return 1;
     }
-    /* a client that left before it was connected: the instance must be disconnected first */
-    if (GetLastError() == ERROR_NO_DATA)
-        DisconnectNamedPipe(p->server);
+    /* a client that wrote and closed before the server looked (the bridge's hello): its data is still in the pipe, to be
+     * read; the first read that finds the pipe empty and broken says the client left */
+    if (GetLastError() == ERROR_NO_DATA) {
+        p->connected = 1;
+        p->idle = 0;
+        return 1;
+    }
     return 0;
 }
 
