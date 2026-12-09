@@ -61,9 +61,12 @@ function Client:send(message)
   if not ok then
     -- (the server is gone: how it ended is what the test needs, since luna lsp says nothing when it dies at once)
     local result = self.child:wait(5)
-    error(("%s (%s): the server %s"):format(tostring(message), tostring(code),
+    -- (and what it had written: a server that ends at once with code 0 may have said why on stdout)
+    local said = self.child:read(400, 0.2)
+    error(("%s (%s): the server %s%s"):format(tostring(message), tostring(code),
       result and ("ended with code %s, signal %s, after %.1f s"):format(tostring(result.code), tostring(result.signal),
-        result.duration) or "is still running"), 0)
+        result.duration) or "is still running",
+      said and said ~= "" and (", having written %q"):format(said) or ", having written nothing"), 0)
   end
 end
 

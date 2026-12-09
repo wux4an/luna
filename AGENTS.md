@@ -711,6 +711,23 @@ build report are done (internals/specs/build-project.md).
   bundle. A named pipe on Windows (the bridge) has no connect event: an idle server backs off to 40 ms, its end is
   `fifo:gone()` (the SDK has no pid there), and `ERROR_NO_DATA` from a nonblocking connect means a client that wrote and left:
   its data is still to be read.
+- **Files on Windows go through `src/std/winfs.h`** (phase 5b, stage 5): included last by a native module, it replaces `open`, `stat`, `mkdir`,
+  `rmdir`, `unlink`, `rename`, `chmod`, `link`, `opendir`/`readdir`, `realpath`, `getcwd`, `chdir` and `mkostemp` with UTF-8 → wide
+  functions that answer as POSIX does (`ENOTDIR`, `EISDIR`, 64-bit sizes, nanosecond times, `FILE_SHARE_DELETE` so an open file can be
+  removed). New Windows file code in a module calls those (or `luna_widen`), never a narrow `*A` function or the C library's `_stat`:
+  the code page and the manifest must not decide what a name means. `struct stat` there is `struct luna_stat` (`st_mtim`...);
+  `fs.mkfifo` leaves an empty system-attribute file as the pipe's marker, which `stat` reads as a `fifo`.
+- **`@std.env` on Windows reads and writes the Win32 environment block** (`core.get`, `win_set`, `core_all`), where a value may be empty;
+  the C library's `getenv` misses what only the block has. `@std.time` on Windows has its own calendar and reads `TZ` as POSIX does
+  (`luna_parse_tz` in `time/native.c`, checked against glibc): never `localtime_s`/`_mkgmtime` (1970 to year 3000, and the system's zone
+  names). `pack`'s `l` is 8 bytes everywhere, gzip's OS byte is 3 everywhere: a result that differs by system is a bug, not a skip.
+- **`tests/std/skips.txt` is for concepts a system lacks or a measured difference, with the reason** (symbolic links and modes on Windows,
+  USR1, pty, `/proc`, a case-insensitive volume...). "Differs on Windows" is not a reason: fix luna, or the test when its expectation is a
+  POSIX spelling (a path starting with `/`, `$TMPDIR`). A test that only a system's skips pass is checked by its run's log: a line that
+  never prints is stale. The tests that start luna and skip macOS binaries run in `quick-macos` through `luna test` (so they must not use
+  `/proc` or Linux's signal numbers); on Windows they run as binaries in `std-windows` (`LUNA_WINDOWS`).
+- **A path in an archive is judged for Windows too**: backslash is a separator there, and `:`, a device name or a trailing dot are unsafe
+  (`windows_unsafe` in `archive/internal/extract.lua`, only on Windows).
 - **xmake `os.tryrm`/`os.rm` follow symlinks to directories** and delete the
   target's contents. Use `rm -rf` (via `os.vrunv`) for anything that may
   contain a directory symlink.

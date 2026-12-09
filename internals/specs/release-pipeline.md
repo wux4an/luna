@@ -589,3 +589,68 @@ Windows (`platforms.lua` lists no module there) and the suites that gate on Linu
   (both gate in `quick-windows` now) and `std-windows`' binaries; nothing of the network needs a runner with an
   open internet (every test serves on loopback); the verify jobs for Windows should allow three minutes for the first
   PowerShell process listing; and `tests/std/skips.txt` is part of what the release job needs from the checkout.
+
+## Decisions of phase 5b, stage 5: @std is correct on Windows and macOS (2026-12-09)
+
+Stage 4 left no module refused, but `tests/std/skips.txt` hid many real bugs behind "differs on Windows". After this stage a line of
+that file is either a concept the system does not have or a measured difference of the system, each with its reason, and every
+other difference is fixed in luna. What was found:
+
+1. **Files on Windows take UTF-8 names through the wide API** (`src/std/winfs.h`, included last by `fs/native.c`, `fs/win32pipe.c`
+   and `env/native.c`). `open`, `stat`, `mkdir`, `rmdir`, `unlink`, `rename`, `chmod`, `link`, `opendir`/`readdir`, `realpath`,
+   `getcwd`, `chdir` and `mkostemp` are replaced there by functions that convert a UTF-8 name to UTF-16 (so `/tmp/ñandú` works whatever
+   the code page and the manifest say), turn `/` into `\`, and put a name of 240 characters or more in its `\\?\` form (no MAX_PATH).
+   Their answers are POSIX's: `ENOTDIR` when an ancestor of a missing path is a file (`PATH_NOT_FOUND` is also what Windows says for
+   that), `EISDIR` when a directory is opened as a file, `EBUSY` for a sharing violation, `ENOTEMPTY`, `EEXIST`...; `fs.stat` has 64-bit
+   sizes, nanosecond times from the 100 ns ticks (`1000000000.5` is no longer `1000000000`) and the volume and file index for
+   `inode`/`device`; `/dev/null` is `NUL`. Files are opened with `FILE_SHARE_DELETE`, so one can be removed or renamed while open, as
+   on POSIX (the "permission denied" of `fs.remove` after a test left a file open); `rename` replaces a read-only destination (POSIX looks
+   only at the directory); `fs.touch` sets the times of a read-only file or a directory through a handle that asks only for
+   `FILE_WRITE_ATTRIBUTES`. `env.cwd` and `fs.cwd` give the directory as it is on disk (`runneradmin`, not `RUNNER~1`).
+2. **`fs.watch` on Windows is `ReadDirectoryChangesW`** (`notify_*` in `fs/native.c`): one overlapped read per watched directory, all
+   signalling one manual-reset event, which `notify:fd()` hands to @std.async's poller; like inotify it is only a wake-up (fs.lua
+   rescans, so the snapshot semantics are unchanged). The backend is named `notify` there (`inotify` on Linux, `poll` where the system
+   has nothing: macOS, whose kqueue sees no change inside the files of a watched directory). A cancelled read is waited for with
+   `HasOverlappedIoCompleted`, never with the shared event.
+3. **FIFOs on Windows leave a marker.** `fs.mkfifo` still makes a named pipe (a namespace of its own) and now also an empty file with the
+   system attribute at the path: `stat` says `fifo` (mode 600) for it, `list` and `exists` see it, `mkfifo` of a taken name is `exists`,
+   `fs.fifo` of a file that is not a pipe is `invalid`, and `fs.remove` lets the pipe go and removes the marker. A Windows pipe still
+   joins a server end to a client end: one process cannot hear its own writes through two ends (a named skip).
+4. **Time on Windows** (`time/native.c`). The C library converts only 1970 to year 3000 and reads the zone from the system's names. The
+   calendar is now computed (Howard Hinnant's algorithms, any 64-bit time, negative times included), and the local zone is `TZ` read as
+   POSIX does (`EST5EDT`, `<-03>3`, `CET-1CEST,M3.5.0,M10.5.0/3`, `Jn` and `n` rules, no rules meaning the United States'), or, without
+   `TZ`, the system's own zone information. The code was compared with glibc over six zones and four billion seconds (gmtime, localtime,
+   mktime, timegm: no difference). A reading that happens twice (the end of DST) is the earlier one, and one that never happens (the start)
+   is moved forward, as glibc does.
+5. **Environment on Windows** (`env/native.c`): the variables are the block Win32 keeps, in UTF-16, where a value may be empty (the C
+   library's copy cannot hold one: `_putenv("X=")` removes it), so `get`, `set`, `unset` and `all` use it (`env.lua` reads through
+   `core.get` there) and the C library's copy is kept in step. `env.home` and `env.user` fall back to the account's profile directory
+   and name when `USERPROFILE` and `USERNAME` are not set (the tests' empty environment). `env.temp_dir` is documented as `%TEMP%` on
+   Windows; the tests for it, `env.executable` and `fs.absolute` expect a drive there.
+6. **Names that mean something else on Windows are unsafe in an archive.** A backslash is a separator in a file name there, whoever made
+   the zip, so `..\evil.txt` leaves the destination: `extract` refuses it (`unsafe`), together with a name that has a colon (a drive or a
+   stream), another character Windows reads otherwise, a trailing dot or space, or a device name (`nul.txt`). Elsewhere those are plain
+   names (the test says both). `extract`'s root arithmetic works for `C:/`.
+7. **Fixed widths and bytes the same everywhere.** `pack`'s `l`/`L` are 8 bytes on every system (`long` is 4 on Windows; the tar reader's
+   base-256 times were read through it: the 32-bit mtime). gzip writes OS byte 3 on every system (`deflateSetHeader`; zlib would write
+   10 on Windows and 19 on macOS), so a compressed file has the same bytes everywhere. `@std.i18n` writes NaN and infinity as `nan`, `inf`
+   and `-inf` on every system (the C library says `-nan(ind)` on Windows).
+8. **macOS.** The IPv4 text is parsed strictly (four decimal parts, no leading zero, at most 255) before `inet_pton`, which BSD's and
+   macOS's accept in more ways; the IPv6 text is checked for its characters and its IPv4 tail the same way. A datagram's truncation is read
+   from `recvmsg`'s `MSG_TRUNC` flag (`recvfrom` does not report the full size there). An unnamed `AF_UNIX` datagram sender is `""` (a leading
+   NUL is the abstract namespace only on Linux). A stale Unix socket file is replaced only when a connect of both kinds is refused: BSD
+   refuses a connect when the backlog of a **live** listener is full, exactly as it refuses a dead file, but a live listener of the other
+   kind answers "wrong type". Measured differences kept as named skips: the root `/` is a sealed read-only volume (`read_only`), the default
+   APFS volume is case-insensitive (`B` and `b` are one file), `fs.watch` polls.
+9. **The five test files that skipped both systems "until the host port"** (`color`, `log`, `process`, `signal`, `tty`) run on Windows as
+   binaries with the Windows luna (`std-windows`), and on macOS through `luna test` in `quick-macos` (their binaries cannot start luna
+   there). They found: the pty helper did not build on macOS (`<util.h>`), `/proc/self/fd` (now `/dev/fd`), SIGSYS is 12 there, and on
+   Windows what it has not (below).
+10. **What remains skipped, and why** (`tests/std/skips.txt`). Windows: symbolic links need a privilege luna does not use (`fs.symlink` is
+    `unsupported`); POSIX modes (a file is read-only or not); USR1 and USR2, and INT or TERM sent to a child (`process.kill` is
+    `TerminateProcess`); signal numbers and `process.kill(-pid)`; execute permission; passing descriptors; no pty (ConPTY is not wired in);
+    AF_UNIX datagrams and the abstract namespace; `lo`; `/proc`; the host name of 127.0.0.1; a refused connect takes 2 s; a 64 MiB `send`
+    is taken at once; the reset of a write to a closed connection; a named pipe joins two ends; NTFS is case-insensitive. macOS: no
+    `/proc`; `lo0`; abstract sockets; a closed listener answers reset; a sealed root; a case-insensitive volume; `fs.watch` polls; and the
+    binary tests that start luna (they run under `luna test` where the five above do).
+

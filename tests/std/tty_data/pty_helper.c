@@ -21,7 +21,10 @@
  * usage: pty_helper COLS ROWS INPUT SIGNAL command [args...] */
 #include <poll.h>
 #ifdef __APPLE__
-#include <util.h> /* openpty */
+/* (libSystem has openpty; luna's macOS headers have no <util.h> to declare it) */
+struct termios;
+struct winsize;
+int openpty(int *, int *, char *, const struct termios *, const struct winsize *);
 #else
 #include <pty.h>
 #endif

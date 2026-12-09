@@ -136,7 +136,7 @@ end)
 test.describe("on a pseudo-terminal", function()
   local dir = assert(fs.temp_dir())
   local helper = dir .. "/pty_helper"
-  assert(process.run({ LUNA, "cc", "-O2", "-o", helper, "tests/std/tty_data/pty_helper.c" }))
+  local built = assert(process.run({ LUNA, "cc", "-O2", "-o", helper, "tests/std/tty_data/pty_helper.c" }))
 
   -- Runs source on a 100x30 pty; input is written and sig (a number)
   -- sent once the script writes "\1". -> output (CRLF as LF), status,
@@ -144,6 +144,7 @@ test.describe("on a pseudo-terminal", function()
   local function on_pty(source, input, sig)
     local script = dir .. "/script.lua"
     assert(fs.write(script, 'local tty = require("@std.tty")\nlocal signal = require("@std.signal")\n' .. source))
+    assert(fs.exists(helper), "the pty helper did not build: " .. tostring(built.stderr))
     local result = assert(process.run({ helper, "100", "30", input or "", tostring(sig or 0), LUNA, "run", script },
       { timeout = 60, env = { TERM = "xterm" } }))
     local output, status, termios = result.stdout:match("^(.*)\n%-%-\nstatus=(%S+)\ntermios=(%S+)\n$")

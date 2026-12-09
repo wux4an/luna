@@ -173,7 +173,8 @@ test.describe("the terminal's background", function()
   test("asked to the terminal (OSC 11)", function()
     local dir = assert(fs.temp_dir())
     local helper = dir .. "/pty_helper"
-    assert(process.run({ LUNA, "cc", "-O2", "-o", helper, "tests/std/tty_data/pty_helper.c" }))
+    local built = assert(process.run({ LUNA, "cc", "-O2", "-o", helper, "tests/std/tty_data/pty_helper.c" }))
+    assert(fs.exists(helper), "the pty helper did not build: " .. tostring(built.stderr))
     local script = dir .. "/bg.lua"
     assert(fs.write(script, [[
 local tty = require("@std.tty")
