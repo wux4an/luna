@@ -8,14 +8,8 @@ local client = require("@std.http.client")
 local process = require("@std.process")
 local test = require("@std.test")
 
--- @std.net is not ported to Windows yet (internals/specs/release-pipeline.md, phase 5b): what serves or fetches over a socket
--- is skipped there, with the reason in its name.
 local function needs_net(name, fn)
-  if env.os == "windows" then
-    test.skip(name .. " (skipped on Windows: @std.net is not ported)", fn)
-  else
-    test(name, fn)
-  end
+  test(name, fn)
 end
 
 local LUNA = os.getenv("LUNA") or assert(env.executable())

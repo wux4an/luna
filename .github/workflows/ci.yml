@@ -635,6 +635,11 @@ jobs:
           luna run tests/run.lua run test tools && exit 0
           for f in build/tests/logs/*.log; do echo "=== $f"; head -c 3000 "$f"; done
           exit 1
+      - name: The deps suite (luna add, tidy and the fetcher, on Windows)
+        run: |
+          luna run tests/run.lua deps && exit 0
+          for f in build/tests/logs/*.log; do echo "=== $f"; head -c 6000 "$f"; done
+          exit 1
 
   # The quick suites with the arm64 luna, natively.
   quick-arm64:
