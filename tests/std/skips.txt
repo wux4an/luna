@@ -148,7 +148,6 @@ windows net_test | inherited sockets > a child serves on a listener passed to it
 windows net_test | a descriptor is taken over once | passing descriptors to a program is not available on Windows
 windows http_jar_test | rules > kept in a file: persistent cookies only, private | no POSIX links, modes or file names here: expected "600", got "666"
 windows http_middleware_test | review fixes > static: a symbolic link out of the directory is not served | no POSIX links, modes or file names here: fs.symlink: function not implemented
-windows http_workers_test | workers share the socket, come back when they die, reload, and stop | workers get the listening socket as an inherited descriptor, which Windows cannot pass to a program
 windows sandbox_test | limits > interrupt: a signal handler of @std.signal stops the call | Windows has no USR1 or USR2 signals
 windows sandbox_test | limits > busy: a handler cannot start a call of the running box | Windows has no USR1 or USR2 signals
 windows sandbox_test | async in a box > wait_readable stops with an interrupt | Windows has no USR1 or USR2 signals

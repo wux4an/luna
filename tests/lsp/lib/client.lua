@@ -261,7 +261,13 @@ function client.processes(text)
     cmd = { "/bin/ps", "-axww", "-o", "pid=,command=" }
     pattern = "^%s*(%d+)%s+(.*)$"
   end
-  local result = process.run(cmd, { clear_env = true, env = { SYSTEMROOT = os.getenv("SYSTEMROOT") }, timeout = 60 })
+  -- (PowerShell's first query of the system's processes is slow on a busy runner: it is given three minutes, and a
+  -- second try when the first ran out of time)
+  local result
+  for _ = 1, 2 do
+    result = process.run(cmd, { clear_env = true, env = { SYSTEMROOT = os.getenv("SYSTEMROOT") }, timeout = 180 })
+    if not (result and result.timed_out) then break end
+  end
   if not result or result.code ~= 0 then
     error(("cannot list the processes: %s (exit %s, timed out: %s, %.1f s)\n%s%s"):format(
       tostring(result and result.stderr), tostring(result and result.code), tostring(result and result.timed_out),

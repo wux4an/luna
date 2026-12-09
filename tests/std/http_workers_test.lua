@@ -1,4 +1,4 @@
--- binaries.sh: skip-on macos (it starts luna workers: the same code runs on the real luna in quick-macos)
+-- binaries.sh: skip-on macos,windows (it starts luna workers, which get the listening socket as an inherited descriptor: macOS runs it on the real luna in quick-macos, and Windows cannot pass a descriptor to a program)
 -- @std.http.server's workers (internals/specs/std-http.md, "Workers and
 -- reloads"): a program with `workers = 2` run as a child; its workers share
 -- the supervisor's socket, a dead one is started again, a reload swaps
