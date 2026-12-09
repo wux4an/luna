@@ -20,7 +20,11 @@
  *
  * usage: pty_helper COLS ROWS INPUT SIGNAL command [args...] */
 #include <poll.h>
+#ifdef __APPLE__
+#include <util.h> /* openpty */
+#else
 #include <pty.h>
+#endif
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>

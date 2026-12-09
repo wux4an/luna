@@ -227,7 +227,8 @@ function host.serve(opts)
     if opts.stderr then io.stderr:write("luna bridge: ", text, "\n") end
   end
   assert(fs.mkfifo(dir .. "/connect", "600"))
-  assert(fs.write(dir .. "/token", token, { mode = "600" }))
+  -- (atomic: a client that sees the file must read all of the token, never the empty file a plain write leaves for a moment)
+  assert(fs.write(dir .. "/token", token, { mode = "600", atomic = true }))
   local connect = assert(fs.fifo(dir .. "/connect"))
   local clients, count, idle_since = {}, 0, async.now()
   local function shutdown()

@@ -30,12 +30,10 @@ windows fs_test | walk > entries carry name, path, type, size and depth | Window
 windows fs_test | walk > hidden = false, max_depth | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
 windows fs_test | walk > entry:skip() does not descend | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
 windows fs_test | walk > follow descends into linked directories and reports cycles | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
-windows fs_test | walk > an unreadable directory is an entry with its error; the walk goes on | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
 windows fs_test | glob > *, ?, [...] within a directory, sorted | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
 windows fs_test | glob > ** matches zero or more directories; at the end, everything below | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
 windows fs_test | glob > dot files only with a leading dot or hidden = true | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
 windows fs_test | glob > no match is an empty list; an invalid pattern is invalid | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
-windows fs_test | glob > unreadable directories: an error, or skipped with ignore_errors | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
 windows fs_test | moving and copying > copy a file: contents and mode; to must not exist | Windows has no POSIX modes: a file is read-only or not ("444" or "666"), a directory is "777"
 windows fs_test | moving and copying > copy a tree needs recursive; links stay links | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
 windows fs_test | moving and copying > write to a dangling link fails with loop, it does not wait for the target to appear | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
@@ -70,7 +68,6 @@ macos http_server_test | timeouts > a client that trickles its head is closed wh
 macos sandbox_test | limits > interrupt: a signal handler of @std.signal stops the call | the test starts luna, which a macOS binary test has not (the same code runs on the real luna in quick-macos)
 macos sandbox_test | limits > busy: a handler cannot start a call of the running box | the test starts luna, which a macOS binary test has not
 macos sandbox_test | async in a box > wait_readable stops with an interrupt | the test starts luna, which a macOS binary test has not
-windows async_io_test | waiting on descriptors > ready: the first descriptor ready, or nil and timeout | the test waits on descriptor 0 and a pipe made by the C runtime: on Windows @std.async's descriptors are handles
 windows async_io_test | waiting on descriptors > a descriptor epoll refuses is an error result, and nothing stays registered | epoll refuses regular files on Linux; Windows' poller takes them as always ready
 windows async_io_test | signals > async.signal wakes every task waiting for it, and the main code | USR1 and the like are POSIX signals: Windows has INT, QUIT, HUP and TERM from the console
 windows async_io_test | signals > a signal that arrives with nobody waiting is kept for the next wait | USR1 is a POSIX signal
@@ -106,8 +103,6 @@ windows http_client_test | retries > network errors by code; Retry-After past ma
 windows archive_test | tar writer > round trips: files, directories, links, long names, modes and times | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
 windows archive_test | extraction > a tar and a zip land as the tools wrote them | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
 windows archive_test | extraction > modes without setuid or group/other write; devices skipped and reported | Windows has no POSIX modes: a file is read-only or not ("444" or "666"), a directory is "777"
-windows archive_test | review > later entries win over a symlink of the same name | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
-windows fs_test | errors carry their code > no permission is permission | Windows has no POSIX modes: a directory of mode 500 stays writable, and an administrator can write to the root of a drive
 windows fs_test | metadata > stat of a directory, a device and special mode bits | Windows has no POSIX modes: a file is read-only or not ("444" or "666"), a directory is "777" (setuid, sticky)
 windows fs_test | moving and copying > copy a tree with preserve and overwrite | Windows has no POSIX modes: a file is read-only or not ("444" or "666"), a directory is "777"
 windows fs_test | moving and copying > symlink, readlink, link | Windows makes symbolic links only with a privilege (administrator or Developer Mode) and luna makes none: fs.symlink answers unsupported
